@@ -11831,7 +11831,7 @@
         "copy": "Copia",
         "copied": "Copiato",
         "internalHint": "Crea la schermata di consenso come app Interna: resta dentro l'organizzazione e non richiede la verifica di Google.",
-        "apisHint": "Abilita l'API Gmail e l'API Google Calendar sullo stesso progetto, poi incolla qui client ID e client secret.",
+        "apisHint": "Abilita l'API Gmail, l'API Google Calendar e l'API Google Drive sullo stesso progetto, poi incolla qui client ID e client secret.",
         "submitAdd": "Aggiungi",
         "submitEdit": "Salva",
         "addAction": "aggiungere l'app Google {{name}}",

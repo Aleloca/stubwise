@@ -11831,7 +11831,7 @@
         "copy": "Copy",
         "copied": "Copied",
         "internalHint": "Create the consent screen as an Internal app: it stays inside your organization and needs no Google verification.",
-        "apisHint": "Enable the Gmail API and the Google Calendar API on the same project, then paste the client ID and the client secret here.",
+        "apisHint": "Enable the Gmail API, the Google Calendar API and the Google Drive API on the same project, then paste the client ID and the client secret here.",
         "submitAdd": "Add",
         "submitEdit": "Save",
         "addAction": "add the Google app {{name}}",
