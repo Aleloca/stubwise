@@ -1,25 +1,32 @@
 ---
 title: AI automation
-description: "Always-on triage (type + effort + decision), per-ticket-type rules, auto/held gate, manual fix start and automatic PR review."
+description: "When Claude starts fixing a task on its own: always-on triage, per-type rules, the held gate, plan approval, cost budget, PR review and the correction loop."
 ---
 
 Automation decides **whether and when** the AI pipeline tries to resolve a
-ticket on its own. A first **triage phase always runs**; the **fix** starts
-automatically only if the rules you set in **Settings → AI Automation** allow
-it, otherwise the job stays **held** and you can start it by hand.
+task on its own. A first **triage phase always runs**; the **fix** starts
+automatically only if the rules you set in **Administration → AI →
+Automation** allow it, otherwise the job stays **held** and someone starts it
+by hand.
+
+:::note[Automations you build are elsewhere]
+This page is about the pipeline: Claude fixing tasks and reviewing pull
+requests. Procedures that start from an event and run steps (create a task,
+send an email, ask Claude…) are [Automations](/docs/app/automations/).
+:::
 
 ## Triage always runs
 
-For every ticket that enters the queue, the pipeline runs a **triage** with the
+For every task that enters the queue, the pipeline runs a **triage** with the
 cheap **haiku** model (see [How it works](/docs/ai-pipeline/how-it-works/)).
 Triage does three things:
 
 1. **Validates and re-classifies the type.** It doesn't trust the incoming type:
-   it decides itself whether the ticket is `bug`, `feature`, `task` or
+   it decides itself whether the task is `bug`, `feature`, `task` or
    `feedback`. It's the re-classified type that counts for the automation rules
    below. The fifth type, `review`, is **reserved**: triage never assigns it —
-   it's used only by the tickets the [PR review](#pr-review) automation creates.
-2. **Estimates the effort**, on a scale from **1 to 5**, saved on the ticket:
+   it's used only by the tasks the [PR review](#pr-review) automation creates.
+2. **Estimates the effort**, on a scale from **1 to 5**, saved on the task:
 
    | Effort | Label        |
    | ------ | ------------ |
@@ -31,29 +38,35 @@ Triage does three things:
 
 3. **Decides** one of three actions: **`fix`** (actionable, worth trying),
    **`skip`** (vague or needing human judgment) or **`duplicate`** (same root
-   cause as a recent ticket).
+   cause as a recent task).
 
 On `skip` and `duplicate` the job closes there, with an `ai` comment explaining
 the reason. Only on `fix` does the gate come into play.
 
-## Per-type rules (Settings → AI Automation)
+## Per-type rules (Administration → AI → Automation)
 
-In **Settings → AI Automation** (needs `settings.manage`) you configure, for each ticket
-type, these parameters:
+In **Administration → AI → Automation** (`https://DOMAIN/#/admin/ai?tab=automation`;
+changing it needs `settings.manage`), the **By task type** table has one row
+per task type — **Bug**, **Feature**, **Activity** — with:
 
 - **Auto-fix** (on/off): whether the pipeline can start the fix on its own for
   that type.
-- **Effort threshold** (`maxEffort`, 1–5): the maximum effort for which the fix
+- **Up to effort** (`maxEffort`, 1–5): the maximum effort for which the fix
   starts automatically.
-- **Plan approval from effort ≥** (`Never`, or 1–5): the threshold beyond which
+- **Plan approval from effort** (**Never**, or 1–5): the threshold beyond which
   the fix stops to have a human approve the plan before writing code. See
   [Plan approval](#plan-approval) below.
-- **Max cost per ticket ($)**: a per-type cap on the real AI cost a single
-  ticket may run up. Empty = no cap. See [Cost budget](#cost-budget) below.
+- **Max cost per task**: a per-type cap on the real AI cost a single task may
+  run up. Empty = **No cap**. See [Cost budget](#cost-budget) below.
+
+The app's three types map onto the pipeline's: **Bug** is `bug`, **Feature**
+is `feature` (and `feedback` shows as a feature), **Activity** is `task` (and
+`review`). The table writes the rules of `bug`, `feature` and `task`; the
+rules of `feedback` and `review` aren't shown and stay as they are.
 
 The seeded default values are:
 
-| Type       | Auto-fix | Effort threshold |
+| Type       | Auto-fix | Up to effort     |
 | ---------- | -------- | ---------------- |
 | `bug`      | on       | ≤ 3 (Medium)     |
 | `task`     | on       | ≤ 2 (Small)      |
@@ -63,9 +76,9 @@ The seeded default values are:
 
 The idea: let the AI handle bugs and small tasks on its own, and keep features
 and feedback for human review. The `review` type is seeded with auto-fix **off**
-on purpose: the tickets created by the [PR review](#pr-review) automation must
-not trigger the fix pipeline in turn (it would loop — a review opens a ticket,
-the ticket opens a PR, the PR gets reviewed…).
+on purpose: the tasks created by the [PR review](#pr-review) automation must
+not trigger the fix pipeline in turn (it would loop — a review opens a task,
+the task opens a PR, the PR gets reviewed…).
 
 ## The gate: starts on its own or stays held
 
@@ -76,11 +89,11 @@ When triage decides **`fix`**, the fix starts **automatically only if**:
 
 If both conditions hold, the job advances to `fixing` and proceeds on its own.
 
-Otherwise the job stays **held**: the ticket goes to the `triaged` state, with
+Otherwise the job stays **held**: the task goes back to waiting (`triaged`), with
 an `ai` comment explaining why it didn't start (auto-fix off, or effort above
-threshold). Nothing is lost: the triage has already been done and the ticket
-carries the estimated type and effort. A held job also fires the
-[`job.held`](/docs/notifications/) event if you have configured notifications.
+threshold). Nothing is lost: the triage has already been done and the task
+carries the estimated type and effort. A held job also fires the `job.held` event (see
+[Notifications](/docs/notifications/)).
 
 ### An example
 
@@ -90,45 +103,54 @@ With the default for bugs (auto-fix on, threshold 3):
 - **a bug at effort 4** exceeds the threshold → the job **stays held**, in the
   `triaged` state, awaiting a human decision.
 
-## Manual start: "Start AI fix"
+## Manual start
 
-On the detail of a ticket that stayed **held**, the **"Start AI fix"** button
-appears: you launch it by hand and the fix starts **bypassing the gate** (it
-ignores auto-fix and threshold). It's the way to give the go-ahead case by case,
+In the task's **Claude** section, **Start** launches the fix by hand (it needs
+`runs.start` in the project; see [Tasks](/docs/app/tasks/)). A manual start
+**bypasses the gate**: it ignores auto-fix and threshold. It's the way to give the go-ahead case by case,
 without loosening the general rules — useful for a feature you've assessed
 yourself, or for a large bug you still want the AI to attempt.
 
 ## Plan approval
 
-For each ticket type you can require that, **beyond a certain difficulty**, a
+For each task type you can require that, **beyond a certain difficulty**, a
 human approve the AI's plan before it touches the code. You set it with the
 **"Plan approval from effort ≥"** threshold: `Never` (default: no gate), or a
 value from **1 to 5**.
 
-If the threshold is set for the ticket's type and **the estimated effort reaches
+If the threshold is set for the task's type and **the estimated effort reaches
 it**, the fix runs **only the planning phase** (Opus, read-only) and then
 **stops**:
 
-- the **plan** is saved and shown as an `ai` comment on the ticket;
-- the job goes to the **`awaiting_plan_approval`** state;
-- the ticket moves to **`in_progress`**;
-- the [`job.plan_review`](/docs/notifications/) event fires (if configured).
+- the **plan** is saved, with a short summary (**In brief**), and shown in the
+  task's **Claude** section and in the session;
+- the job goes to the **`awaiting_plan_approval`** state (*Waiting for
+  approval*);
+- the task moves to its in-progress status;
+- the `job.plan_review` event fires (see [Notifications](/docs/notifications/)).
 
-On the ticket detail the **Approve** / **Reject** buttons appear:
+Someone with `plans.approve` in the project decides, from the plan card:
 
 - **Approve** → the job resumes in **execution mode**, using **exactly the
   approved plan** (Sonnet executes, no re-planning), then commit, push and PR as
-  usual.
-- **Reject** → the job **goes back to planning** (the saved plan is discarded)
-  incorporating your comments as guidance, and **stops again** awaiting
-  approval. To steer the new planning, **write a comment** with what to fix
-  **before** pressing Reject.
+  usual. If the plan changed after you read it, the decision is refused and you
+  read it again.
+- **Reject with instructions** → write what Claude should change (*What should
+  Claude change?*) and **Reject and send**: the job **goes back to planning**
+  (the saved plan is discarded) with your instructions, which are also posted
+  as a comment on the task, and **stops again** awaiting approval.
+
+**Approve the plan in advance** (in the task's **Claude** section, with
+`plans.approve`) lets a saved plan go through without stopping; **Revoke the
+advance approval** takes it back. Neither Claude nor anyone without
+`plans.approve` can approve a plan.
 
 :::note[Orthogonal to the manual start]
 The approval gate is **independent** of how the fix started: a risky fix
-requires plan approval **even if you started it by hand** with "Start AI fix".
-The two thresholds have different purposes: `maxEffort` decides whether the fix
-starts on its own, "Plan approval from effort ≥" decides whether the fix stops
+requires plan approval **even if you started it by hand**. Someone without
+`plans.approve` who starts a run always goes through the gate. The two
+thresholds have different purposes: **Up to effort** decides whether the fix
+starts on its own, **Plan approval from effort** decides whether the fix stops
 to have the plan reviewed.
 :::
 
@@ -139,24 +161,24 @@ work (tokens × model, tracked per job). There are two ceilings, and both are
 **checked before the fix starts and again inside the self-repair loop**, before
 spending on another repair attempt:
 
-- **Per ticket, per type** — the **"Max cost per ticket ($)"** field in
-  **Settings → AI Automation**, next to auto-fix / effort / plan approval, one
-  value for each type (`bug`, `feature`, `task`, `feedback`). It caps the total
-  cost summed across all the AI runs of a single ticket. Empty = no cap.
-- **Monthly, instance-wide** — the **"Monthly budget ($)"** field in
-  **Settings** (content / notifications area), a single global value. It caps the
-  cost summed across **all** jobs of the **current calendar month**. Empty = no
-  cap.
+- **Per task, per type** — **Max cost per task** in **Administration → AI →
+  Automation**, next to auto-fix / effort / plan approval. It caps the total
+  cost summed across all the AI runs of a single task. Empty = no cap.
+- **Monthly, instance-wide** — **Monthly budget** in **Administration → AI →
+  Budget & language**. It counts every AI cost on the instance, in every
+  project, in the **current calendar month**. Empty = no budget. When it's
+  reached, new work waits: starting Claude on a task, asking for changes,
+  server analyses and fixes, and **Ask Claude**; automation steps that use
+  Claude wait and start again on their own. Work already running finishes.
 
 When a ceiling would be exceeded, the job does **not** fail: it goes to the
 `held` state with an `ai` comment explaining the overage, and a **"budget
-exceeded (job held)"** notification fires (the
-[`job.budget_held`](/docs/notifications/) event). Nothing already spent is lost
-and the ticket keeps its triage.
+exceeded (job held)"** notification fires (the `job.budget_held` event). Nothing already spent is lost
+and the task keeps its triage.
 
 :::note[Manual start overrides the budget]
-Starting the fix by hand — **"Start AI fix"** or relaunch — **bypasses both
-ceilings**, exactly as it bypasses the auto-fix gate: a human has decided the
+Starting the fix by hand — **Start** or **Relaunch with instructions** —
+**bypasses both ceilings**, exactly as it bypasses the auto-fix gate: a human has decided the
 spend is worth it. The budget only ever holds back **automatic** work.
 :::
 
@@ -168,8 +190,8 @@ Without this, the repo's own tests would fail with "command not found" (exit
 127) because nothing is installed yet. Which command it runs is, per project,
 either:
 
-- the project's optional **"Install command"** field (Settings → Project, and
-  the new-project wizard), or
+- the repository's optional **Install command** field (**Project → Settings →
+  Repositories**, and the new-repository wizard), or
 - **auto-detected** when that field is empty, from the lockfile present in the
   repo:
 
@@ -194,8 +216,8 @@ agent until they pass (see
 [Self-repair](/docs/ai-pipeline/how-it-works/#self-repair-the-worker-verifies-the-tests)).
 Which command it runs is, per project, either:
 
-- the project's optional **"Test command"** field (Settings → Project, and the
-  new-project wizard), or
+- the repository's optional **Test command** field (**Project → Settings →
+  Repositories**, and the new-repository wizard), or
 - **auto-detected** when that field is empty: the `package.json` `test` script,
   run with the package manager inferred from the lockfile in the repo.
 
@@ -207,20 +229,27 @@ a non-JS repo), self-repair is simply skipped and the PR opens as usual.
 
 Most repos need configuration to install and test: a `.env` at the root, an
 `apps/web/.env.local`, an API token expected by the test suite. You declare
-these **per project** in **Settings → Project** as one or more **environment
-files**, each identified by its path in the repo (for example `.env` or
-`apps/web/.env.local`) and made of **key/value** variables.
+these as **Environment files** in **Project → Settings → Repositories**. Each
+file belongs to one of the project's environments (**Test**, **Staging**,
+**Production**, from **Releases → Environments**), is identified by its path
+relative to the repository root (for example `.env` or `apps/web/.env.local`)
+and is made of **key/value** variables.
 
-- **Smart import** — rather than retyping variables one by one, you **upload a
-  `.env` file** or **paste its contents** and Stubwise parses it, extracting the
-  variables (it understands the usual `KEY=value` lines, comments and quoting),
-  encrypting them and saving them under the file you chose. It's the fastest way
-  to seed a file from an existing local `.env`.
+:::caution[Only the test environment reaches Claude]
+Only the **Test** environment's files are copied into the worktree. Staging and
+production values are kept so people can replace them: they are never shown and
+never used by the pipeline.
+:::
+
+- **Import…** — rather than retyping variables one by one, **choose a `.env`
+  file** or **paste its contents** and Stubwise parses it (`KEY=value`,
+  `export KEY=value`, quoted values; `#` lines and empty lines are ignored; a
+  name already in the file is replaced). Importing asks for your second factor.
 - **Encrypted at rest, masked in the UI** — values are encrypted with the same
   **AES-256-GCM** scheme used for the projects' git credentials (see
   [Security](/docs/ai-pipeline/security/#credentials-encrypted-at-rest)) and are
-  **never returned to the client** in clear text. After saving, the web app
-  shows them **masked**: you can replace a value, but you can't read it back.
+  **never returned to the client** in clear text. Once saved, no one can read a
+  value again, not even you: you can only replace it.
 - **Materialized in the worktree** — right before the [Install
   command](#install-command) and the [Test command](#test-command-for-self-repair)
   run, the worker **recreates each file** at its path in the ephemeral worktree
@@ -233,8 +262,8 @@ files**, each identified by its path in the repo (for example `.env` or
   the diff, the branch or the git history.
 
 Environment files need the `repos.manage` permission in the project: only
-people with it can view the list, add or remove files, import variables or
-edit values. They sit alongside the
+people with it can see them, add or delete files, import variables or replace
+values. They sit alongside the
 install and test commands as the third piece of per-project setup the
 self-repair loop depends on.
 
@@ -247,15 +276,15 @@ of the procedure is in [How it works](/docs/ai-pipeline/how-it-works/);
 the `FIX_*` variables that govern models, timeouts and the two-phase toggle are
 in [Configuration](/docs/ai-pipeline/configuration/).
 
-The **tokens and the cost** are tracked **per ticket** and **per model**
-(distinct `agent_runs` rows for triage, planning and execution): on the ticket
-detail the **"AI usage"** panel shows how much each stage cost. So the estimated
+The **tokens and the cost** are tracked **per task** and **per model**
+(distinct `agent_runs` rows for triage, planning and execution): in the task's
+**Claude** section, **AI usage** shows how much each model cost. So the estimated
 effort isn't just a filter for the gate, but also a lens to read the spend
 after the fact.
 
 ## PR review
 
-Beyond fixing tickets, Stubwise can **review pull requests**: on every PR
+Beyond fixing tasks, Stubwise can **review pull requests**: on every PR
 **opened or updated** on a connected repository, a **read-only** AI agent
 checks out the PR's head, reads the **diff** against the target branch and
 navigates the surrounding codebase, judging correctness, regressions, security
@@ -266,7 +295,9 @@ analysis, with findings pinned to specific files and lines. The comment is
 never fills up with stale AI comments.
 
 It runs on **every** PR, including the ones Stubwise itself opens
-(`stubwise/ticket-N` branches): a second pair of eyes on the fix pipeline.
+(`stubwise/ticket-N` branches): a second pair of eyes on the fix pipeline. For
+PRs opened by people, each repository chooses what Claude does (see
+[Colleagues' pull requests](#colleagues-pull-requests)).
 Close pushes are **debounced** (~90 seconds): several pushes in a row collapse
 into a single review of the final head, and a push landing while a review is
 running queues a fresh review on the updated head.
@@ -280,28 +311,30 @@ by the webhook, so the review can never re-trigger itself.
 
 ### Where the review lands in Stubwise
 
-Besides the comment on the PR, every review is recorded in the ticketing
-system:
+Besides the comment on the PR, the review shows in the PR's panel in the
+project's [Releases](/docs/app/releases/), and every review is recorded on a
+task:
 
 - **PR opened by Stubwise** → the analysis is added as an **`ai` comment on the
-  existing ticket** the PR belongs to.
+  existing task** the PR belongs to.
 - **External PR** (opened by a human or by another tool) → Stubwise creates a
-  **ticket of type `review`** (titled after the PR, linking to it) and puts the
-  analysis there. The ticket **closes itself** when the PR is merged or
+  **task of type `review`** (titled after the PR, linking to it) and puts the
+  analysis there. The task **closes itself** when the PR is merged or
   declined — no manual bookkeeping.
 
-Each re-review adds a **new comment** on the ticket, so the ticket keeps the
+Each re-review adds a **new comment** on the task, so the task keeps the
 full history even though the PR comment is always the latest version. The cost
-of each review is tracked in the ticket's **AI usage** panel like every other
-agent run.
+of each review is tracked in the task's **AI usage** like every other agent
+run.
 
 ### Enabling it
 
-PR review is **off by default**. In **Settings → AI Automation**, the **PR
-review** section has:
+PR review is **off by default**. In **Administration → AI → Automation**, the
+**PR review** section has:
 
-- the global **on/off toggle** (instance-wide, all connected repositories);
-- an optional **"Max cost per review ($)"** cap: if a single review exceeds it,
+- **Review every pull request**, the instance-wide switch (all connected
+  repositories);
+- an optional **Max cost per review** cap: if a single review exceeds it,
   the review is marked failed and its result is **discarded** (nothing is
   published). Empty = no cap. Reviews also respect the instance's
   [monthly budget](#cost-budget): once it's exhausted, reviews stop running.
@@ -312,16 +345,15 @@ configured get reviews, which is also the natural per-repo filter.
 :::caution[Bitbucket repositories configured before this version]
 The Bitbucket webhook subscribes to an explicit list of events, and PR
 **created/updated** were added with this feature. For Bitbucket repositories
-whose webhook was configured **before** this version, open the repository page
-and re-run the automatic webhook configuration (**Reconfigure**) to register
-the PR events. GitHub webhooks already receive all `pull_request` events and
+whose webhook was configured **before** this version, open the repository in
+**Project → Settings → Repositories** and press **Configure again** under
+**Webhook** to register the PR events. GitHub webhooks already receive all `pull_request` events and
 need nothing.
 :::
 
-If you want to be alerted when a review completes, turn on the **"PR review
-completed"** event in **Settings → Notifications**: the
-[`review.completed`](/docs/notifications/) notification carries the verdict and
-the links to the PR and the ticket.
+If you want to be alerted when a review completes, turn on **PR review done**
+in **Preferences → Notifications** (see [Notifications](/docs/notifications/)):
+it carries the verdict and the links to the PR and the task.
 
 ### Tuning (worker variables)
 
@@ -336,11 +368,9 @@ seconds, 50 turns, 15-minute timeout) are fine for most instances; setting
 A review that finds problems is only half the job. On pull requests **opened by
 Stubwise** (`stubwise/ticket-N` branches), Stubwise also **applies** the review:
 it pushes corrections to the **same PR** and reviews it again, until the review
-approves or a cap is reached. PRs written by people are not touched unless a
-maintainer **hands one over** explicitly (see [Handing a PR opened by someone
-else to Stubwise](#handing-a-pr-opened-by-someone-else-to-stubwise)): until
-then the review keeps commenting on them as before, and Stubwise never pushes
-to someone else's branch.
+approves or a cap is reached. On PRs written by people it does so only as the
+repository allows (see [Colleagues' pull
+requests](#colleagues-pull-requests)).
 
 ### How a round works
 
@@ -358,13 +388,13 @@ to someone else's branch.
    automatic cycle has stopped*. The PR stays open.
 
 A correction **does not redesign**: no new plan, no new PR. It applies the
-feedback and writes its report as a comment on the ticket (*Corrections pushed
+feedback and writes its report as a comment on the task (*Corrections pushed
 to the pull request*).
 
 ### The cap
 
-Each project has a **Maximum number of automatic corrections** per series, set
-on the project form (needs `project.settings.manage`): from **0 to 10**, default **3**. `0` turns the
+Each project has a **Correction cap** per series, in **Project → Settings →
+Automations** (needs `project.settings.manage`): from **0 to 10**, default **3**. `0` turns the
 automatic loop off — **manual corrections only**: reviews still run and still
 say what they found, but only a person can start a correction.
 
@@ -376,17 +406,19 @@ from one.
 
 There are two ways, and both reset the count:
 
-- the **Request changes** button in Stubwise — under each PR on the ticket, on the web and in the
-  [mobile app](/docs/getting-started/mobile-app/) — with an optional **Note for
-  the agent** (*"rename the test too"*); the latest review is always included.
-  Anyone who can start a run on the ticket can use it, maintainer or operator,
-  and it goes through **no plan approval**: a correction works on a PR whose
-  plan was already approved (or started by a maintainer). It does respect the
-  [cost budget](#cost-budget) unless a maintainer presses it — see [What stops
-  the loop](#what-stops-the-loop). The button is available only while the PR is
+- **Request changes** in Stubwise — in the task's **Claude** section, under
+  the PR, or in the PR's panel in [Releases](/docs/app/releases/) — where you
+  write **What should change** (*"rename the test too"*) and press **Send to
+  Claude**; the latest review is always included. It needs
+  `corrections.request` in the project (on a colleague's PR, `prs.adopt`), and
+  it goes through **no plan approval**: a correction works on a PR whose plan
+  was already approved. Past the project's correction cap only someone with
+  `plans.approve` can ask for more. It respects the
+  [cost budget](#cost-budget) unless someone with `plans.approve` presses it —
+  see [What stops the loop](#what-stops-the-loop). The button is available only while the PR is
   open, and is greyed out while a correction is already queued and while
-  another job on the ticket is running or on hold: there is **one job per
-  ticket** at a time.
+  another job on the task is running or on hold: there is **one job per
+  task** at a time.
 - a *Request changes* review on the PR itself, on Bitbucket or GitHub. People with
   permission on the repository can restart the loop, whether or not they have a
   Stubwise account; Stubwise records who asked (the linked user, or the
@@ -400,30 +432,31 @@ There are two ways, and both reset the count:
   reviewer): their events are discarded before anything is written. The review
   text and its line comments are sent to the agent together with the latest AI
   review. **Plain comments on the PR don't start anything**: the signal is
-  *Request changes*. Neither does a comment on the ticket — a ticket comment is
+  *Request changes*. Neither does a comment on the task — a task comment is
   read by the *next* correction, it doesn't start one.
 
 When a *Request changes* from the platform doesn't start a correction, it is
-never silent: a **system comment on the ticket** says who asked, on which PR,
+never silent: a **system comment on the task** says who asked, on which PR,
 and why — the account has no write access (*Changes requested on PR #N by an
 account without permission: no correction was started*), Stubwise couldn't
 verify the permission (typically the main git account's token can't read the
 repository's collaborators: fix the token), or Stubwise couldn't tell who its
 own accounts are (see [Tokens](#tokens-what-each-account-needs)). One comment
 per PR and reason, not one per event: a new one appears only after a request
-from the platform has gone through in the meantime. If the request is valid, a maintainer
-can ask for it with the **Request changes** button on the ticket, in Stubwise.
+from the platform has gone through in the meantime. If the request is valid,
+someone who can request corrections can ask for it with **Request changes** in
+Stubwise.
 
 If you request changes on the platform **while a correction is running**,
 nothing is lost: your request waits and runs **instead of** the next review, as
-soon as the current work on the ticket finishes. Several requests in the
+soon as the current work on the task finishes. Several requests in the
 meantime merge into one.
 
-Under each PR, the ticket shows where the loop is, e.g. *Round 2 of 3 ·
-correction in progress*, *Waiting for the review*, *Approved by the review ·
-ready to merge*, *Cycle stopped after 3 automatic corrections*, or *Changes
-requested by mario.rossi on Bitbucket · queued · starts when the current work
-on the ticket finishes*.
+Under each PR, the task's **Claude** section shows where the loop is, e.g.
+*Round 2 of 3 · correction in progress*, *Waiting for the review*, *Approved by
+the review · ready to merge*, *Cycle stopped after 3 automatic corrections*,
+*Changes requested by mario.rossi on the PR*, or *Correction queued · it starts
+when the current work on the task finishes*.
 
 ### What stops the loop
 
@@ -434,38 +467,35 @@ on the ticket finishes*.
   cap, an unreadable answer) — no correction ever starts from a review without
   a verdict, and you get an *Automatic PR corrections stopped* notification;
 - the [cost budget](#cost-budget) is exhausted, or the provider's usage limit
-  is hit — the correction is **held**, like a fix, and the line under the PR
-  says why: *Correction on hold · budget exhausted*, or *Correction on hold ·
-  provider usage limit reached, it resumes by itself*;
+  is hit — the correction is **held**, like a fix (*correction paused*);
 - PR review is turned **off** for the instance: manual corrections still work,
   but after their push nobody reviews the PR.
 
 ### The budget, and who can override it
 
 Unlike starting a fix by hand, asking for a correction **does not bypass the
-budget** for everyone: overriding it is a spending decision, and only a
-**maintainer** makes it. The automatic loop, a *Request changes* on the
-platform (anyone with write access can press it, even without a Stubwise
-account) and the Stubwise **Request changes** button **pressed by an operator**
-all stop at the budget; the same button **pressed by a maintainer** goes past it.
+budget** for everyone: overriding it is a spending decision, and only someone
+with `plans.approve` in the project makes it. The automatic loop, a *Request
+changes* on the platform (anyone with write access can press it, even without
+a Stubwise account) and **Request changes** in Stubwise pressed by someone
+without `plans.approve` all stop at the budget; the same button pressed by
+someone with `plans.approve` goes past it.
 
-A held correction is resumed with **Resume correction**, under the PR on the
-ticket (web and app). While a correction is on hold, **Start AI fix** and
-**Relaunch with instructions** disappear from the ticket: relaunching would
-start a brand-new fix from the default branch instead of finishing the
+A held correction is resumed with **Resume correction**, in the task's
+**Claude** section (it needs `corrections.request`). While a correction is on
+hold, **Start** and **Relaunch with instructions** aren't offered: relaunching
+would start a brand-new fix from the default branch instead of finishing the
 correction.
 
-- **Held for the budget** → only a maintainer can resume it. An operator sees
-  *Correction on hold · budget exhausted · ask a maintainer to resume it* and
-  no button: ask a maintainer. If an operator tries anyway from a stale page,
-  Stubwise refuses (*only a maintainer can resume it: ask one*) and changes
-  nothing.
+- **Held for the budget** → only someone with `plans.approve` can resume it;
+  anyone else is refused (*Only someone who can approve plans can resume this
+  correction*) and nothing changes.
 - **Held for the provider's limit** → it resumes by itself when the limit
-  resets; anyone who can run the ticket can also resume it by hand.
+  resets; anyone who can request corrections can also resume it by hand.
 
 If the correction is no longer on hold when you press **Resume correction** —
-the PR was merged in the meantime, say — nothing starts and the ticket reloads
-(*This correction is no longer on hold*).
+the PR was merged in the meantime, say — nothing starts (*This correction isn't
+on hold any more: reload to see where it is*).
 
 When a correction produces **no changes**, it still counts as a round, and you
 get notified with the agent's answer — often the review asked for something
@@ -473,48 +503,42 @@ that wasn't right. When the **push is rejected** because someone pushed to the
 branch in the meantime, the correction fails with a clear message: Stubwise
 **never force-pushes**, and the next request starts from the updated branch.
 
-### Handing a PR opened by someone else to Stubwise
+### Colleagues' pull requests
 
-A PR opened by a person — or by another tool — gets its review on a ticket of
+A PR opened by a person — or by another tool — gets its review on a task of
 type `review` (see [where the review lands](#where-the-review-lands-in-stubwise)).
-If you want Stubwise to **apply** that review too, a **maintainer** can hand the
-PR over: on the review ticket, in the **Corrections by Stubwise** panel (web)
-or in the same section of the [mobile app](/docs/getting-started/mobile-app/),
-press **Let Stubwise fix it**. Operators see the panel but not the button.
+What Claude does with it is chosen per repository, in **Project → Settings →
+Repositories**, under **Colleagues' pull requests** (needs `repos.manage`):
 
-Before you confirm, the panel shows **the branch Stubwise's commits will go
-to**, as read from the platform. You can add a **note for the first
-correction** (*"keep the existing tests as they are"*).
+- **Analysis only** (the default) — Claude analyses but never pushes to
+  colleagues' branches on its own. The only way to start a correction on such a
+  PR is **Request changes** in Stubwise, by someone with `prs.adopt` in the
+  project; a *Request changes* on the platform isn't enough there.
+- **Analysis and fixes** — Claude analyses every PR and pushes fixes on top, as
+  in the [usual cycle](#how-a-round-works), up to the project's
+  [cap](#the-cap) and within the [budget](#the-budget-and-who-can-override-it).
+  A *Request changes* on the platform restarts it too.
+- **Off** — no analysis: the PRs still appear in Releases, without Claude's
+  notes.
 
-When you confirm:
+PRs opened by Stubwise always follow the review settings above, whatever the
+repository says. Switching a repository to **Analysis only** or **Off** while
+corrections are running asks first: they stop before pushing.
 
-1. Stubwise leaves a **comment on the PR**: a maintainer asked it to fix the PR
-   following the review, its commits will go to that branch, and whoever works
-   on it should **pull them before pushing**.
-2. The **first correction** starts from the latest review's findings plus your
-   note. If the latest review **approved** the PR, nothing starts: there is
-   nothing to correct, and the panel says so. The cycle starts at the next
-   request for changes.
-3. From then on it is the [usual cycle](#how-a-round-works): review, correction,
-   review again, up to the project's [cap](#the-cap), within the
-   [budget](#the-budget-and-who-can-override-it).
+On a single colleague's PR, **Analysis only** (in its panel in
+[Releases](/docs/app/releases/), for its author or someone with `prs.adopt`)
+stops everything, **Request changes** included; a correction in progress stops
+before pushing. **Request changes** and **Resume correction** on a colleague's
+PR need `prs.adopt`.
 
-On a handed-over PR, the **Request changes** button in Stubwise and **Resume
-correction** are for **maintainers only**: the branch belongs to a person, and
-what goes on it is decided by whoever handed it over. Operators keep both on
-PRs that Stubwise opened for its own tickets. A *Request changes* review on the
-platform still works as described above: it is filtered by write access on the
-repository.
-
-**What Stubwise refuses to hand over**, checked against the platform when you
-press the button (and shown on the button, greyed out, when already known):
+**What Stubwise never pushes to**, checked against the platform before the
+worktree and again before the push (an error reading it counts as "no"):
 
 - a PR **from a fork** — or one where the platform doesn't say where the branch
-  lives: the push would land on a branch of the same name in *your*
-  repository;
-- a PR on a **`stubwise/…` branch**, on the **default branch** or on the PR's
-  own **base branch**;
-- a PR on a **protected branch** of the repository (below);
+  lives;
+- a **`stubwise/…` branch**, the **default branch** or the PR's own **base
+  branch**;
+- a **protected branch** of the repository (below);
 - a closed PR.
 
 Stubwise **never force-pushes**, here as everywhere. If someone pushes to the
@@ -523,38 +547,30 @@ correction fails saying so; the next one starts from the updated branch. Before
 pushing, Stubwise checks again that the PR is still open, still on the same
 branch and not from a fork; if anything changed, nothing is pushed.
 
-**Giving it back.** **Stop correcting** (maintainers only) ends the hand-over:
-queued corrections are cancelled, a running one stops before pushing, the
-commits already pushed **stay** on the branch, and Stubwise leaves a comment on
-the PR saying it stopped. **Closing or merging the PR** gives it back too, on
-its own. If the PR is reopened later, it is **not** handed over again: a
-maintainer has to press the button again.
-
 #### Protected branches
 
 Each repository has a list of **protected branches** that Stubwise never pushes
-to, not even on a handed-over PR. Someone with `repos.manage` sets it in the repository form,
-**Protected branches**, one per line: an exact name (`develop`, `staging`) or a
+to, not even on a colleague's PR. Someone with `repos.manage` sets it in the
+repository's **Protected branches** field (**Project → Settings →
+Repositories**), one per line: an exact name (`develop`, `staging`) or a
 prefix with a trailing `*` (`release/*` matches `release/1.2`). An empty list —
 the default — protects nothing beyond the rules above.
 
-A PR on a protected branch can't be handed over. If a branch becomes protected
-**after** its PR was handed over, Stubwise stops there: **Request changes**,
-**Resume correction**, the automatic rounds and a *Request changes* from the
-platform don't start anything (the platform one leaves a comment on the ticket
-saying why). Under the PR the ticket shows *This PR's branch is protected on this
-repository: Stubwise does not push to it*. A correction already running stops
-before pushing, with the same reason. To go on, remove the branch from the
-list, or **stop correcting** the PR.
+If a branch becomes protected while Claude is correcting its PR, Stubwise stops
+there: **Request changes**, **Resume correction**, the automatic rounds and a
+*Request changes* from the platform don't start anything (the platform one
+leaves a comment on the task saying why). Under the PR the task shows
+*Blocked: this branch is protected, Stubwise doesn't push to it.* A correction
+already running stops before pushing, with the same reason. To go on, remove
+the branch from the list.
 
-### In the inbox
+### In your notifications
 
-Every review still arrives in the inbox as a *PR review* card (*Review
-completed* in the app). Its tone tells you
-whether something needs you: the card is **highlighted** when the review asks
-for changes, when the loop stopped at the cap, or when a review failed and
-stopped the loop; it stays **neutral** when the review approves. The same rule
-applies on the web and in the app.
+A finished review arrives as a **PR review done** notification if you follow
+that alert (see [Notifications](/docs/notifications/)). The card tells you
+whether something needs you: it is **highlighted** when the review asks for
+changes, when the loop stopped at the cap, or when a review failed and stopped
+the loop; it stays **neutral** when the review approves.
 
 ### Review status and PR state
 
@@ -576,13 +592,13 @@ permissions it already has; on Bitbucket the `write:repository:bitbucket`
 scope already covers it. Statuses are best-effort: if writing one fails, the loop goes on and
 the truth stays in Stubwise.
 
-:::note[Merging from the release queue]
-The [release queue](/docs/team/release-queue/) doesn't count `stubwise-review`
+:::note[Merging from Releases]
+[Releases](/docs/app/releases/) doesn't count `stubwise-review`
 among the PR's checks — on Bitbucket, where the status would show up as a
 build, it is filtered out; on GitHub it was never among the checks the queue
 reads. The queue already shows the review's verdict in its own column, marked
 **stale** when it was given on an earlier version of the PR. A PR whose review
-asks for changes can still be merged from the queue by a maintainer, who sees
+asks for changes can still be merged by someone with `release.merge`, who sees
 the verdict next to it. Making the review mandatory is done in the branch
 rules on the platform (above), and only there.
 :::
@@ -602,8 +618,9 @@ To set it up:
    give it **write access** to the repositories it will review.
 2. Create a token for it with the [reviewer's
    permissions](#tokens-what-each-account-needs).
-3. In Stubwise, register it among the **git accounts**, then open the
-   repository form and pick it as the **Review account (optional)**.
+3. In Stubwise, register it in **Administration → Git accounts**, then open the
+   repository in **Project → Settings → Repositories** and pick it as its
+   **Review account**.
 
 Saving checks that the reviewer:
 
@@ -651,37 +668,34 @@ passwords. Give the token write on pull requests from the start.
 
 Instead of picking the reviewer repository by repository, someone with
 `git_accounts.manage` can
-mark one git account as the **default reviewer**: in **Settings → Git
-accounts**, tick **Default reviewer** on that account.
+mark one git account as the **default reviewer**: in **Administration → Git
+accounts**, the account's menu → **Make default reviewer** (**Stop being the
+default reviewer** undoes it).
 Repositories on the same platform — on Bitbucket, in the same **workspace** —
 that have no review account of their own then use it.
 
 - **One per platform, or per Bitbucket workspace.** On GitHub the workspace
-  plays no part. Ticking the box on a second account of the same platform or
-  workspace asks first (*This replaces … as the default reviewer.*) and then
-  takes the place of the previous one.
-- **Which reviewer wins.** The **Review account (optional)** chosen in the
-  repository form always wins; only when it is left on *Default — the default
-  reviewer, if there is one* does the default apply. The main account is never
-  the reviewer: on a repository where the default reviewer **is** the main
-  account, the default doesn't apply and the review comments with the main
-  account. Under the field the form says which case applies: *Reviewer:
-  default (…)*, *Reviewer: none — the default (…) is the main account of this
-  repository*, or *Reviewer: none — the review comments with the main
-  account*.
+  plays no part. Making a second account of the same platform or workspace the
+  default asks first (*It replaces … as the default reviewer.*) and then takes
+  the place of the previous one.
+- **Which reviewer wins.** The **Review account** chosen on the repository
+  always wins; only when it is left on the default (*Default reviewer (…)*)
+  does the default apply. The main account is never the reviewer: on a
+  repository where the default reviewer **is** the main account, the default
+  doesn't apply and the review comments with the main account.
 - **What is checked when you set it.** On the account itself, and blocking: a
   Bitbucket account needs its workspace, its credentials must be readable, the
   token must have the [reviewer's scopes](#tokens-what-each-account-needs) and
   Stubwise must be able to read who the account is on the platform. Per
-  repository, without blocking: the account is set anyway, and a list
-  (*Set — but check these repositories:*) names the repositories where it
+  repository, without blocking: the account is set anyway, and a list names
+  the repositories where it
   failed the same checks as an explicit reviewer (pull requests through the
   API, on Bitbucket the token's scopes, identity) or where it is the main
   account, so the default doesn't apply. Where the checks failed the review
   **still tries** with the default reviewer; if the verdict can't be
   submitted, the comment comes from the main account with a line saying so.
-  Give the account access there, or choose a review account in the repository
-  form.
+  Give the account access there, or choose a review account on the
+  repository.
 - **Saving a repository** that falls back on the default reviewer checks it on
   that repository too, and warns without blocking: *Saved, but the default
   reviewer didn't pass the checks on this repository…*.
@@ -709,7 +723,7 @@ permissions under their app-password names: *Repositories: Write*, *Pull
 requests: Write*, *Webhooks: Read and write* (main only) and *Account: Read*
 (the equivalent of `read:user:bitbucket`).
 
-**Validate** (in **Settings → Git accounts**) checks these scopes on Bitbucket.
+**Validate** (in **Administration → Git accounts**) checks these scopes on Bitbucket.
 It compares the scopes the token was actually granted with the ones the
 account's **role** needs, and Stubwise works the role out itself: an account
 that is the main account of some repository needs the main account's scopes,
@@ -728,7 +742,7 @@ On GitHub the main account's token also decides who may restart the loop: it
 reads the permission of a reviewer who isn't an owner, member or collaborator
 of the repository (for example a member whose organization membership is
 private). That needs **Metadata: Read** on the repository (a classic token:
-the `repo` scope). If the token can't read it, the ticket says the permission
+the `repo` scope). If the token can't read it, the task says the permission
 couldn't be verified and the correction doesn't start.
 
 Both tokens on GitHub must belong to a **user**: a GitHub App installation
@@ -743,15 +757,15 @@ the correction loop usually lack it:
 
 - on the **main** account, the repository is still saved, but the form warns
   *Saved, but Stubwise can't read who the main account is on the platform:
-  every "Request changes" made on the PR will be ignored (the ticket will say
+  every "Request changes" made on the PR will be ignored (the task will say
   so)* — on creation and on every save — and every *Request changes* made on
-  Bitbucket is ignored (Stubwise plays safe), with a comment on the ticket
+  Bitbucket is ignored (Stubwise plays safe), with a comment on the task
   explaining it;
 - on the **reviewer**, saving is refused (*Stubwise can't read who the review
   account is on the platform*).
 
 Until you regenerate the tokens with that scope, the **Request changes** button
-on the ticket, in Stubwise, remains the only way to ask for a correction. On GitHub nothing changes:
+on the task, in Stubwise, remains the only way to ask for a correction. On GitHub nothing changes:
 any personal access token can read its own identity.
 :::
 
@@ -759,8 +773,8 @@ any personal access token can read its own identity.
 The webhook must also receive the *changes requested* events (Bitbucket
 `pullrequest:changes_request_created`, GitHub `pull_request_review`). An
 administrator re-syncs the repositories once after upgrading (see
-[Self-hosting](/docs/getting-started/self-hosting/#updates)); for a single
-repository, re-run the automatic webhook configuration from its page
-(**Reconfigure**). Until then, the button on the ticket works but *Request
+[Self-hosting](/docs/getting-started/self-hosting/)); for a single
+repository, press **Configure again** under **Webhook** in **Project →
+Settings → Repositories**. Until then, the button on the task works but *Request
 changes* on the platform doesn't reach Stubwise.
 :::

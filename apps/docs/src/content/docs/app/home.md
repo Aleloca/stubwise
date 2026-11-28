@@ -38,7 +38,7 @@ What can appear in it:
   planning, and a plan waiting for approval (**Approve** or **Reject…**, with
   an optional instruction for Claude; **Read the full plan** opens the
   session). A plan only reaches the Decide of people who can approve plans in
-  that project (`plans.approve`). See [Claude](/docs/app/claude/).
+  that project (`plans.approve`). See [Claude](/docs/app/working-with-claude/).
 - **Questions from the Chat** addressed to you: **Reply** opens the thread,
   **Ignore** removes the question. See [Chat](/docs/app/chat/).
 - **Proposals from mail, meetings and the calendar** that you can see, with

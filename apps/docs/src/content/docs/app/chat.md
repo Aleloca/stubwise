@@ -208,7 +208,7 @@ Claude never answers unless called.
 
 If you can no longer read the channel, or it was archived, Claude's proposals
 can't be confirmed and nothing is changed. Claude's work counts towards the
-instance's monthly budget. See [Claude](/docs/app/claude/).
+instance's monthly budget. See [Claude](/docs/app/working-with-claude/).
 
 ## Keyboard
 

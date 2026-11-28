@@ -193,4 +193,4 @@ section starts, restarts or deploys anything.
   yours has no fix yet).
 - ⌘K finds a release by code or title.
 - Claude can explain a release in a conversation, but never merges: see
-  [Claude](/docs/app/claude/).
+  [Claude](/docs/app/working-with-claude/).

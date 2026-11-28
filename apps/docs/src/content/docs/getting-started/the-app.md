@@ -182,7 +182,7 @@ permissions** when you send. **Don't use this page** removes it. Claude acts as
 you: what it does in the panel, it does with your permissions, and you see
 every action it takes. **Esc** or **⌘J** closes the panel without losing the
 conversation or the text you hadn't sent. Conversations started here are
-private and also appear in **Claude** (see [Claude](/docs/app/claude/)).
+private and also appear in **Claude** (see [Claude](/docs/app/working-with-claude/)).
 
 ## Search and commands (⌘K)
 

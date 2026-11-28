@@ -1,41 +1,45 @@
 ---
 title: How the pipeline works
-description: "From the created ticket to the pull request: triage, fix in an ephemeral worktree and closing on merge."
+description: "From the created task to the pull request: triage, fix in an ephemeral worktree and closing on merge."
 ---
 
-When a ticket enters Stubwise, the AI pipeline can try to resolve it on its own,
+When a task enters Stubwise, the AI pipeline can try to resolve it on its own,
 opening a pull request that a human reviews before merging. Here's the full
 path.
 
-## From ticket to job
+## From task to job
 
-1. A **ticket is created** — by hand, from the SDK (error or feedback) or via API.
-2. For each new ticket an **AI job** is enqueued in the `queued` state in the
+1. A **task is created** — by hand, from the SDK (error or feedback) or via API.
+2. For each new task an **AI job** is enqueued in the `queued` state in the
    queue on Postgres.
 3. The **worker atomically claims** the oldest job (`FOR UPDATE SKIP LOCKED`:
    two workers never take the same job) and moves it to `triaging`.
+
+Every step of the job is visible live in the task's **Claude** section and in
+**Claude → Working now**: see [Agent sessions](/docs/ai-pipeline/agent-sessions/).
 
 ## Phase 1 — Triage
 
 Triage is the **cheap** phase: it uses the **haiku** model and few turns, and
 **doesn't touch the repository** (it runs in an empty directory). It decides
-whether it's worth spending quota on the fix. It receives the ticket and the
-list of the project's most recent tickets, and produces one of three decisions:
+whether it's worth spending quota on the fix. It receives the task and the
+list of the project's most recent tasks, and produces one of three decisions:
 
-- **`fix`** — the ticket is an actionable bug or a small, well-defined feature,
+- **`fix`** — the task is an actionable bug or a small, well-defined feature,
   with enough context: the job advances to `fixing`.
-- **`skip`** — the ticket is vague, not actionable or requires human judgment:
+- **`skip`** — the task is vague, not actionable or requires human judgment:
   the job closes with an `ai` comment explaining the reason.
-- **`duplicate`** — same root cause as a recent ticket: the ticket is closed as
+- **`duplicate`** — same root cause as a recent task: the task is closed as
   a duplicate, with a comment annotating it.
 
 If the model doesn't emit a valid decision, triage **retries once**; then the
 job fails, with both outputs in the log.
 
 :::note[Not every `fix` starts on its own]
-On a `fix` decision, the fix advances automatically only if the per-ticket-type
+On a `fix` decision, the fix advances automatically only if the per-type
 rules allow it (auto-fix on and effort within the threshold). Otherwise the job
-stays **held** and you start it by hand. See
+stays **held** and someone with `runs.start` starts it with **Start**, in the
+task's **Claude** section. See
 [AI automation](/docs/ai-pipeline/automation/).
 :::
 
@@ -103,8 +107,8 @@ With green tests, the **worker** closes the loop:
 - **commits** the changes with author `Stubwise AI <ai@stubwise>`;
 - **pushes** the `stubwise/ticket-<number>` branch;
 - **opens the pull request** with the report as the description;
-- adds an `ai` comment to the ticket with the link to the PR and moves the
-  ticket to **`in_review`**.
+- adds a comment by Claude to the task with the link to the PR and moves the
+  task to its project's **in review** status.
 
 :::note[The agent doesn't commit and doesn't push]
 The prompt explicitly forbids the agent from committing or pushing: the worker
@@ -118,37 +122,38 @@ from an allowlist of test commands. See
 
 When a human **merges the PR**, the git provider sends a webhook to Stubwise
 (if you configured it on the project). Stubwise **verifies its HMAC signature**
-and automatically moves the ticket to **`done`**. If the webhook isn't
-configured, you move the ticket from the board yourself.
+and automatically moves the task to its project's **done** status. If the
+webhook isn't configured, you move the task yourself (see
+[Tasks](/docs/app/tasks/)).
 
 ## Feedback loop
 
 The pipeline isn't one-way: if a PR doesn't pan out, or if you want to guide the
-AI, the ticket comes back into play without starting from scratch.
+AI, the task comes back into play without starting from scratch.
 
 ### Reopening on a rejected PR
 
 When the PR opened by the pipeline is **closed without merge** (on GitHub: PR
-*closed* not merged; on Bitbucket: `pullrequest:rejected`) and the ticket is in
-`in_review`, Stubwise **reopens** it: the ticket goes back to `triaged`, the AI
+*closed* not merged; on Bitbucket: `pullrequest:rejected`) and the task is in
+in review, Stubwise **reopens** it: the task goes back to `triaged`, the AI
 job moves to the `pr_closed` state and a **system comment** annotates *"PR closed
-without merge: &lt;url&gt; — ticket reopened, relaunch the fix whenever you
+without merge: &lt;url&gt; — task reopened, relaunch the fix whenever you
 want"*. If you have configured notifications, the
 [`job.pr_closed`](/docs/notifications/) event fires.
 
-The action is **idempotent**: it acts only if the ticket is in `in_review`, so a
+The action is **idempotent**: it acts only if the task is in review, so a
 webhook delivered twice does no harm. The webhook the pipeline registers on the
 provider also includes the PR rejection event, alongside the merge one.
 
 ### Relaunch with instructions
 
-On the ticket detail, next to **"Start AI fix"**, there's **"Relaunch with
-instructions"**: write a comment with your guidance (what to fix, where to look,
-what to avoid), then relaunch. This relaunch enqueues the job **skipping
+In the task's **Claude** section, once Claude has worked on it, there's
+**Relaunch with instructions**: write what Claude should do differently (what
+to fix, where to look, what to avoid) and press **Relaunch**. This relaunch enqueues the job **skipping
 triage**, straight to the fix.
 
 More generally, **all fixes** — including the automatic ones — include in the
-prompt the latest **user** comments on the ticket (roughly the last 10), in a
+prompt the latest **user** comments on the task (roughly the last 10), in a
 **"team guidance"** block. This block is treated as **untrusted** input: it
 steers the agent but **does not override the security rules**
 (see [Security](/docs/ai-pipeline/security/)).
@@ -156,36 +161,35 @@ steers the agent but **does not override the security rules**
 :::note[Fixing an open PR]
 Relaunching rebuilds the fix from the default branch: it isn't the way to
 change a PR that's already open. For that, use the **Request changes** button under
-the PR on the ticket, in Stubwise, or a *Request changes* review on the PR
+the PR on the task, in Stubwise, or a *Request changes* review on the PR
 itself, on Bitbucket or GitHub — see the [PR
 correction loop](/docs/ai-pipeline/automation/#pr-correction-loop). A comment on
-the ticket on its own doesn't start anything; the next correction reads it.
-While a correction is on hold, **Start AI fix** and **Relaunch with
+the task on its own doesn't start anything; the next correction reads it.
+While a correction is on hold, **Start** and **Relaunch with
 instructions** aren't offered: use **Resume correction** under the PR.
 :::
 
 :::note[Plan approval]
 For the most demanding fixes you can insert a step of **human plan approval**:
 the AI plans, stops and waits for your go-ahead before writing code. You
-configure it per ticket type in
+configure it per task type in
 [AI automation](/docs/ai-pipeline/automation/).
 :::
 
 :::note[The AI can ask you a question]
 While it plans, the AI can stop on a fork it shouldn't settle alone and **ask**:
-a question with two to four options that reaches your inbox, your Slack DMs and
-the ticket page. The job waits for the answer and then picks planning back up.
-See [when the AI asks a
-question](/docs/notifications/#when-the-ai-asks-a-question).
+a question with two to four options that reaches your notifications, the
+task's **Claude** section and the session in **Claude → Working now**. The job waits for the answer and then picks planning back up.
+See [Notifications](/docs/notifications/).
 :::
 
 ## Deduplication
 
-Identical errors do **not** generate a new ticket every time. The ingestion
+Identical errors do **not** generate a new task every time. The ingestion
 computes a **fingerprint** of the error (type plus the first normalized stack
 frames, or type plus the normalized message when the stack isn't usable):
 errors with the same fingerprint in the same project collapse into a single
-`ErrorGroup` tied to a single ticket, and each new occurrence **increments its
+`ErrorGroup` tied to a single task, and each new occurrence **increments its
 `occurrences` counter** without enqueuing a new job. This way the pipeline works
 only once on a recurring bug.
 

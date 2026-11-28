@@ -159,7 +159,7 @@ and there is always at most one main action:
   merged, corrections.
 
 The details — sessions, plans, questions, corrections, budgets — are in
-[Claude](/docs/app/claude/) and in
+[Claude](/docs/app/working-with-claude/) and in
 [How the AI pipeline works](/docs/ai-pipeline/how-it-works/).
 
 ### The two rules that never move
