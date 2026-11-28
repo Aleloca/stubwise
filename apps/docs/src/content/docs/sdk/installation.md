@@ -27,8 +27,8 @@ The package exposes two subpaths:
 
 ## The DSN
 
-Everything starts from the **DSN**, which you find in the **Integration**
-section of the project page in the web app. It has this form:
+Everything starts from the **DSN**, which you find in
+**Project → Settings → Integration**, under **Ingestion key**. It has this form:
 
 ```
 https://INGESTION_KEY@host/p/slug
@@ -40,6 +40,16 @@ https://INGESTION_KEY@host/p/slug
 
 The SDK internally maps the DSN's `/p/slug` path onto the `/ingest/slug`
 endpoint on the wire and sends the key in the `X-Stubwise-Key` header.
+
+The page shows the DSN and a ready-made **SDK snippet** with the key hidden
+(only its last four characters): **Copy DSN** and **Copy SDK snippet** copy that
+masked text. The full key is shown **only once**, when someone makes it with
+**Regenerate key…** — save it then, or regenerate it again later. Regenerating
+needs `project.settings.manage` in the project, and the old key stops working
+at once: every app that sends to the project needs the new one.
+
+The same section has an **SDK guide** (**Copy guide** or **Save as file…**): a
+step-by-step text (install, init, test) to hand to whoever integrates the app.
 
 :::tip[The ingestion key is publishable]
 The ingestion key is meant to live in **client-side** code: it only allows

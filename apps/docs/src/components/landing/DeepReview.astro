@@ -8,12 +8,13 @@ const l = (path: string) => `${base}/${path}`;
 ---
 
 <section class="section" id="review">
-  <p class="section-eyebrow"><span class="t-dim">&gt;</span> review <span class="t-dim">[06/15]</span></p>
+  <p class="section-eyebrow"><span class="t-dim">&gt;</span> review <span class="t-dim">[06/14]</span></p>
   <h3 class="section-title rise">Every PR gets read.</h3>
   <p class="lead rise">
-    Not just the AI's own pull requests: with PR review enabled, every opened
-    or updated PR on your repositories gets a <strong>read-only AI review</strong>
-    — a verdict, focused comments, and a notification on your channels. Human
+    Not just the AI's own pull requests: with PR review on, every opened or
+    updated PR on your connected repositories gets a <strong>read-only AI
+    review</strong> — a verdict, focused comments, and a notification in the
+    app and on your channels. Human
     code review still happens; it just starts warmer.
   </p>
 
@@ -39,7 +40,7 @@ const l = (path: string) => `${base}/${path}`;
         </p>
         <p class="rv-foot">
           <span class="t-green">✓</span> review comment posted
-          <span class="t-dim">→ Slack notified · review.completed</span>
+          <span class="t-dim">→ webhook · review.completed</span>
         </p>
       </div>
     </div>
@@ -58,7 +59,10 @@ const l = (path: string) => `${base}/${path}`;
   <div class="kv rise">
     <div class="kv-row">
       <p class="kv-k">Off by default</p>
-      <p class="kv-v">A per-project toggle: enable it only where you want it.</p>
+      <p class="kv-v">
+        One switch in Administration → AI → Automation, with an optional cap
+        on the cost of each review.
+      </p>
     </div>
     <div class="kv-row">
       <p class="kv-k">Cheap by design</p>

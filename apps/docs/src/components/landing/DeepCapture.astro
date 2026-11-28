@@ -8,12 +8,12 @@ const l = (path: string) => `${base}/${path}`;
 ---
 
 <section class="section" id="capture">
-  <p class="section-eyebrow"><span class="t-dim">&gt;</span> capture <span class="t-dim">[03/15]</span></p>
+  <p class="section-eyebrow"><span class="t-dim">&gt;</span> capture <span class="t-dim">[03/14]</span></p>
   <h3 class="section-title rise">Every error, one line away.</h3>
   <p class="lead rise">
-    One <code>init()</code> and unhandled errors become tickets on your
+    One <code>init()</code> and unhandled errors become tasks on your
     instance — with breadcrumbs, release and environment attached. Similar
-    events collapse by <strong>fingerprint</strong> into a single ticket, so a
+    events collapse by <strong>fingerprint</strong> into a single task, so a
     bug that fires a thousand times is still one conversation.
   </p>
 
@@ -39,17 +39,17 @@ const l = (path: string) => `${base}/${path}`;
         <div class="cap-flow">
           <p><span class="t-red">✗</span> TypeError: cart is undefined <span class="chip">×12</span></p>
           <p><span class="t-dim">fingerprint</span> a3f9c2 <span class="t-dim">→ grouped</span></p>
-          <p><span class="t-amber">●</span> ticket <span class="t-bold">#142</span> <span class="t-dim">· 12 events, 1 ticket</span></p>
+          <p><span class="t-amber">●</span> task <span class="t-bold">ACQ-142</span> <span class="t-dim">· 12 events, 1 task</span></p>
           <p class="cap-sep"><span class="t-dim">———</span></p>
           <p><span class="t-green">✚</span> feedback <span class="t-dim">·</span> "love the new board!"</p>
-          <p><span class="t-blue">⚙</span> <span class="t-dim">routed →</span> backlog intake</p>
+          <p><span class="t-blue">⚙</span> <span class="t-dim">routed →</span> requests intake</p>
         </div>
       </div>
     </div>
 
     <p class="callout" style="top: -1.2rem; right: 10%">
       <span class="callout-k">fingerprint</span>
-      Similar errors collapse into one group and one ticket — no duplicate
+      Similar errors collapse into one group and one task — no duplicate
       noise, ever.
     </p>
     <p class="callout" style="bottom: -1.4rem; right: 30%">
@@ -70,14 +70,15 @@ const l = (path: string) => `${base}/${path}`;
     <div class="kv-row">
       <p class="kv-k">Feedback too</p>
       <p class="kv-v">
-        <code>captureFeedback</code> collects what users write — and with the
-        backlog enabled it feeds discovery instead of the fix pipeline.
+        <code>captureFeedback</code> collects what users write — and with
+        backlog discovery on it lands in the project's Requests instead of the
+        fix pipeline.
       </p>
     </div>
     <div class="kv-row">
       <p class="kv-k">Structured tickets</p>
       <p class="kv-v">
-        <code>createTicket</code> creates typed tickets programmatically, for
+        <code>createTicket</code> creates typed tasks programmatically, for
         reports your app generates itself.
       </p>
     </div>

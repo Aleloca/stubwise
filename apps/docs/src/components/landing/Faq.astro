@@ -16,8 +16,8 @@ const l = (path: string) => `${base}/${path}`;
       <summary>Is the AI mandatory?</summary>
       <p>
         No. Without authenticating the <code>claude</code> CLI, Stubwise is a
-        complete self-hosted issue tracker: ingestion, board, comments,
-        milestones all work. AI jobs just stay queued.
+        complete self-hosted work tracker: ingestion, tasks, planning,
+        comments, milestones all work. AI jobs just stay queued.
       </p>
     </details>
     <details>
@@ -59,7 +59,8 @@ const l = (path: string) => `${base}/${path}`;
       <p>
         Twice over: the worker <em>uses</em> the Claude Code CLI to do its
         jobs, and the <code>@stubwise/mcp</code> server lets Claude Code
-        <em>drive</em> Stubwise — backlog, designs, plans and tickets — from
+        <em>drive</em> Stubwise — requests, designs, plans, tasks and anything
+        else the app does, with your permissions — from
         your <a href={l("integrations/claude-code-mcp/")}>coding session</a>.
       </p>
     </details>

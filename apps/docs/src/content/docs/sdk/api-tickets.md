@@ -29,7 +29,8 @@ createTicket({
 | `type`     | `TicketType` | Yes  | `bug`, `feature`, `task` or `feedback`.         |
 | `priority` | `TicketPriority` | No | `low`, `medium`, `high`, `urgent`. Default `medium`. |
 
-Tickets created this way have source `api`.
+Tickets created this way have source `api`. In the app, tickets are the
+project's **Tasks** (see [Tasks](/docs/app/tasks/)).
 
 ## When to use it
 
@@ -37,7 +38,7 @@ Tickets created this way have source `api`.
   reconciler found N inconsistent records");
 - a **"report a problem"** point where the user chooses type and priority;
 - the integration with an internal flow of yours that wants to open tickets
-  without going through the web app.
+  without going through the app.
 
 If instead you just want to log a crash, use
 [`captureError`](/docs/sdk/error-capture/); for a free-form message from a user,
@@ -53,6 +54,7 @@ with `init()`, the call is a no-op with a single warning.
 
 `createTicket` goes through the **ingestion endpoint** (`/ingest/:slug`,
 authenticated with the ingestion key): it's the path meant for clients. There's
-also a complete, session-authenticated HTTP API to manage tickets, projects,
-comments and jobs from the web app or from privileged scripts: it's documented
-in the [API reference](/docs/reference/api/).
+also a complete, authenticated HTTP API to manage tickets, projects, comments
+and jobs — the same one the Stubwise app uses, and the one privileged scripts
+call with a personal access token: it's documented in the
+[API reference](/docs/reference/api/).

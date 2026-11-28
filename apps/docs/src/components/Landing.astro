@@ -30,7 +30,6 @@ import DeepReview from "./landing/DeepReview.astro";
 import DeepSupport from "./landing/DeepSupport.astro";
 import DeepReport from "./landing/DeepReport.astro";
 import DeepMonitor from "./landing/DeepMonitor.astro";
-import DeepSlack from "./landing/DeepSlack.astro";
 import DeepNotify from "./landing/DeepNotify.astro";
 import DeepApi from "./landing/DeepApi.astro";
 import Trust from "./landing/Trust.astro";
@@ -63,9 +62,9 @@ const GITHUB = "https://github.com/Aleloca/stubwise";
       </h2>
       <p class="tagline reveal" style="--d: 2">
         A self-hosted platform built around your repositories: AI-written docs
-        and release notes, a backlog that talks to Claude Code, tickets that
-        turn into pull requests, daily activity reports and server monitoring —
-        on your infra, with your data.
+        and release notes, requests that talk to Claude Code, tasks that turn
+        into pull requests, daily activity reports and server monitoring — on
+        your infra, with your data.
       </p>
       <div class="cta-row reveal" style="--d: 3">
         <a class="btn btn-primary" href={l("getting-started/self-hosting/")}>
@@ -103,9 +102,9 @@ const GITHUB = "https://github.com/Aleloca/stubwise";
             <span class="t-dim">from 18 commits</span>
           </p>
           <p class="tline" style="--i: 3">
-            <span class="t-blue">⚙</span> backlog
-            <span class="t-dim">·</span> 3 feedback tickets
-            <span class="t-dim">→</span> 1 item
+            <span class="t-blue">⚙</span> requests
+            <span class="t-dim">·</span> 3 feedback reports
+            <span class="t-dim">→</span> 1 request
           </p>
           <p class="tline" style="--i: 4">
             <span class="t-blue">⚙</span> activity
@@ -138,14 +137,13 @@ const GITHUB = "https://github.com/Aleloca/stubwise";
   <DeepSupport />
   <DeepReport />
   <DeepMonitor />
-  <DeepSlack />
   <DeepNotify />
   <DeepApi />
   <Trust />
 
   <!-- ========================== HOW IT WORKS ========================== -->
   <section class="section" id="how">
-    <p class="section-eyebrow"><span class="t-dim">&gt;</span> how it works <span class="t-dim">[14/15]</span></p>
+    <p class="section-eyebrow"><span class="t-dim">&gt;</span> how it works <span class="t-dim">[13/14]</span></p>
     <h3 class="section-title">Install → connect → enable.</h3>
 
     <div class="steps">
@@ -155,8 +153,8 @@ const GITHUB = "https://github.com/Aleloca/stubwise";
           <h4>Self-host the stack</h4>
           <p>
             One Docker Compose file: Postgres, the API server, the AI worker,
-            local embeddings and Caddy with automatic HTTPS. Migrations apply
-            themselves on startup.
+            local embeddings and Caddy with automatic HTTPS, which also serves
+            the app. Migrations apply themselves on startup.
           </p>
           <a class="step-link" href={l("getting-started/self-hosting/")}>Read the self-hosting guide →</a>
         </div>
@@ -174,7 +172,7 @@ const GITHUB = "https://github.com/Aleloca/stubwise";
         <p>
           Link your GitHub or Bitbucket repositories — the worker keeps local
           mirrors and opens PRs with your credentials. Then one
-          <code>init()</code> in your app turns unhandled errors into tickets.
+          <code>init()</code> in your app turns unhandled errors into tasks.
         </p>
         <div class="snippet" data-lang="js">
           <button class="copy" data-copy={`import { init } from "@stubwise/sdk/browser";\n\ninit({ dsn: "https://KEY@your-host/p/app" });`} aria-label="Copy snippet">copy</button>
@@ -189,9 +187,9 @@ const GITHUB = "https://github.com/Aleloca/stubwise";
         <p class="step-index">step 03</p>
         <h4>Enable what you need</h4>
         <p>
-          Docs generation, backlog discovery, activity reports, monitoring,
-          auto-fix, PR review: every capability is a per-project or
-          per-repository toggle. Authenticate the AI worker with an API key or
+          Nightly docs, backlog discovery, daily reports, monitoring, auto-fix,
+          PR review: every capability is a switch, per project or for the
+          instance. Authenticate the AI worker with an API key or
           a subscription login — it runs on your credentials, on your machine.
         </p>
         <a class="step-link" href={l("getting-started/claude-setup/")}>Worker auth →</a>
@@ -204,7 +202,7 @@ const GITHUB = "https://github.com/Aleloca/stubwise";
 
   <!-- ============================== CTA =============================== -->
   <section class="section outro">
-    <p class="section-eyebrow"><span class="t-dim">&gt;</span> get started <span class="t-dim">[15/15]</span></p>
+    <p class="section-eyebrow"><span class="t-dim">&gt;</span> get started <span class="t-dim">[14/14]</span></p>
     <h3 class="outro-title">
       Your repos. Your data.<br />
       <span class="accent">Your rules.</span>
