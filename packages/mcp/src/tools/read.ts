@@ -351,7 +351,7 @@ const listMailProposals: ToolDef = {
       if (items.length === 0) {
         return textResult(
           "Nessuna proposta dalla posta o dal calendario da decidere per te.\n" +
-            "Arrivano solo al proprietario della casella collegata (Impostazioni → Account), solo per email/eventi che rientrano nelle regole di routing di un progetto: l'assenza qui non dice nulla sulla posta non ancora trattata.",
+            "Arrivano solo al proprietario della casella collegata (Preferenze → Account), solo per email/eventi che rientrano nelle regole di routing di un progetto: l'assenza qui non dice nulla sulla posta non ancora trattata.",
         );
       }
       return textResult(

@@ -55,11 +55,13 @@ describe("buildNotices", () => {
     expect(notice).toContain("0.2.0 → 0.3.0");
     // La strada principale: il comando della pagina web, una volta, che accende
     // anche l'aggiornamento automatico.
-    expect(notice).toContain("Impostazioni → Claude Code");
+    expect(notice).toContain("Preferenze → Claude Code");
+    // I nomi delle sezioni sono quelli della nuova app (non più «Impostazioni»).
+    expect(notice).not.toContain("Impostazioni");
     expect(notice).toContain("una volta");
     expect(notice).toContain("aggiornamento automatico");
     // Il vecchio token si revoca: ogni comando nuovo ne crea uno.
-    expect(notice).toContain("Token di accesso");
+    expect(notice).toContain("Preferenze → Token");
     // L'alternativa da terminale resta, per chi è pratico.
     expect(notice).toContain(
       "claude plugin marketplace update stubwise && claude plugin update stubwise@stubwise",
