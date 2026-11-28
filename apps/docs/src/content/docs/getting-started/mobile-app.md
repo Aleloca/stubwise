@@ -3,6 +3,14 @@ title: Mobile app
 description: Installing the iOS/Android app, logging in, notifications, and what you can do from your phone.
 ---
 
+:::caution[The current mobile app no longer works]
+The mobile app described on this page can no longer sign in to an instance
+on the current version of Stubwise: its sign-in route was removed together
+with the previous web app. The mobile app is going to be rebuilt on the new
+Stubwise app. Until then, use [the app in the browser or on the
+Mac](/docs/getting-started/the-app/).
+:::
+
 Stubwise has an official mobile app for iOS and Android, alongside [the app in
 the browser and on the Mac](/docs/getting-started/the-app/). It talks to the same instance and the
 same account — think of it as a lighter, notification-first way in, not a
