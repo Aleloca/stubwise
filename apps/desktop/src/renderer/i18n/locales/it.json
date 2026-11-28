@@ -3145,7 +3145,7 @@
       "deletedRead": "L'account scelto per {{code}} è stato eliminato. Claude usa Automatico finché qualcuno non ne sceglie un altro.",
       "providerGone": "Quell'account non esiste più. Scegline un altro.",
       "runsKeep": "Vale per le esecuzioni che partono da adesso: quelle già partite tengono il loro account.",
-      "none": "Non ci sono ancora account AI su questa istanza. Claude non può lavorare finché qualcuno non ne aggiunge uno in Amministrazione → AI.",
+      "none": "Non ci sono ancora account AI su questa istanza. Finché qualcuno non ne aggiunge uno in Amministrazione → AI, Claude usa il login del container del worker, se ne ha uno.",
       "noneLink": "Apri Amministrazione → AI",
       "current": "Account attuale",
       "currentName": "l'account attuale",
@@ -11402,7 +11402,7 @@
         "replaceToken": "Sostituisci il token…",
         "replaceKey": "Sostituisci la chiave…",
         "delete": "Elimina…",
-        "empty": "Nessun account AI. Claude non può lavorare finché non ne aggiungi uno.",
+        "empty": "Nessun account AI. Finché non ne aggiungi uno, Claude usa il login del container del worker, se ne ha uno.",
         "emptyReadOnly": "Chi può gestire i provider AI può aggiungerne uno.",
         "loadError": "Impossibile caricare gli account AI.",
         "prototype": {
