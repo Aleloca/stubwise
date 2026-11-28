@@ -50,7 +50,7 @@ describe("la lettura di Integration", () => {
     expect(view.ingestion.maskedSnippet.split("\n")).toHaveLength(6);
     expect(view.inbound).toEqual({
       url: "https://stubwise.example.test/api/inbound/ACQ/ticket",
-      auth: `Bearer ••••${last4}`,
+      auth: `••••${last4}`,
     });
     expect(view.gitWebhooks).toEqual([
       {

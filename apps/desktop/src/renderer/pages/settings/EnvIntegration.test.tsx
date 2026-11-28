@@ -445,6 +445,13 @@ describe("Integration", () => {
     expect(within(key).getByRole("button", { name: /^Who can/ })).toBeInTheDocument();
     await user.click(regenerate);
     expect(screen.queryByRole("dialog")).toBeNull();
+    // Il webhook in arrivo come lo legge il server (routes/inbound.ts):
+    // `X-Stubwise-Key` (non `Authorization: Bearer`) e una task, non un evento.
+    const inbound = screen.getByRole("region", { name: "Inbound webhook" });
+    expect(inbound).toHaveTextContent(`Header X-Stubwise-Key: ••••${last4}`);
+    expect(inbound).not.toHaveTextContent(/Bearer|Authorization|automations/);
+    expect(inbound).toHaveTextContent("post here to open a task in ACQ");
+
     // Nessun webhook git per chi non vede i repository; la riga di sola lettura in testa.
     expect(screen.queryByRole("region", { name: "Git webhooks" })).toBeNull();
     expect(document.querySelector('[data-view-only-line="manageProjectSettings"]')).not.toBeNull();

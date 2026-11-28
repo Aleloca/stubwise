@@ -3458,10 +3458,10 @@
       },
       "inbound": {
         "title": "Inbound webhook",
-        "body": "Systems like Audin or HubSpot post events here. They reach {{code}}'s automations as incoming events.",
+        "body": "Other systems, like Audin or HubSpot, post here to open a task in {{code}}: a title, and optionally a body, the type, the priority and the reporter's email.",
         "address": "Address",
         "auth": "Authentication",
-        "authValue": "Header Authorization: {{auth}}",
+        "authValue": "Header X-Stubwise-Key: {{auth}}",
         "authNote": "It's the ingestion key.",
         "example": "Example request",
         "copyAddress": "Copy address",

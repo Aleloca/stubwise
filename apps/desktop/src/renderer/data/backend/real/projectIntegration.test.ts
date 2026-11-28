@@ -66,7 +66,7 @@ describe("Integration dal server", () => {
     });
     expect(view.inbound).toEqual({
       url: "https://stubwise.example.test/api/inbound/acquedotto/ticket",
-      auth: "Bearer ••••4267",
+      auth: "••••4267",
     });
     expect(view.gitWebhooks).toEqual([
       {
