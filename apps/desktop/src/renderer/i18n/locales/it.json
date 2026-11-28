@@ -12619,7 +12619,7 @@
       },
       "manage": {
         "label": "gestire il drive",
-        "hint": "Rinominare, spostare ed eliminare qualunque file del drive."
+        "hint": "Collegare e sincronizzare cartelle di Google Drive, nasconderne i file, eliminare o togliere i file di chiunque e riprovare una lettura non riuscita."
       },
       "history": {
         "label": "vedere chi ha aperto i file del drive",

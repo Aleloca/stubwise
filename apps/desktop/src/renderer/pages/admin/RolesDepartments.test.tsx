@@ -80,6 +80,19 @@ describe("le frasi dei permessi: una per ogni permesso, in en e it", () => {
     expect(missing).toEqual([]);
   });
 
+  it("drive.manage promette solo ciò che il server permette: niente rinomina né spostamento", () => {
+    // apps/server/src/drive/{google,service}.ts: collegare, scollegare e
+    // sincronizzare una cartella, nascondere, togliere o eliminare un file
+    // altrui, «Riprova» l'estrazione. Il Drive non rinomina né sposta.
+    const hintOf = (tree: unknown) =>
+      ((tree as { permissions: { drive: { manage: { hint: string } } } }).permissions.drive.manage.hint);
+    expect(hintOf(en)).toBe(
+      "Link and sync Google Drive folders, hide their files, delete or remove anyone's file, and retry a failed reading.",
+    );
+    expect(hintOf(en)).not.toMatch(/\b(rename|move)\b/i);
+    expect(hintOf(it_)).not.toMatch(/rinomin|spost/i);
+  });
+
   it("le frasi di access.perm non esistono più: una fonte sola", () => {
     expect((en as Record<string, unknown>).access).toBeUndefined();
     expect((it_ as Record<string, unknown>).access).toBeUndefined();

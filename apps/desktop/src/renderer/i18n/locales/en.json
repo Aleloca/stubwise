@@ -12619,7 +12619,7 @@
       },
       "manage": {
         "label": "manage the drive",
-        "hint": "Rename, move and delete any file in the drive."
+        "hint": "Link and sync Google Drive folders, hide their files, delete or remove anyone's file, and retry a failed reading."
       },
       "history": {
         "label": "see who opened drive files",
