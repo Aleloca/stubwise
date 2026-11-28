@@ -1,6 +1,7 @@
 // @ts-check
 import starlight from "@astrojs/starlight";
 import { defineConfig } from "astro/config";
+import starlightLinksValidator from "starlight-links-validator";
 import starlightOpenAPI, { openAPISidebarGroups } from "starlight-openapi";
 
 // Served by Caddy under /guide (handle_path /guide/* strips the prefix and
@@ -93,6 +94,11 @@ export default defineConfig({
         },
       ],
       plugins: [
+        // Fails the build on a broken internal link (a page that no longer
+        // exists, a missing #anchor). The content writes links as /docs/...
+        // (PRIMARY_BASE, rebased in the HTML): the validator reads the
+        // Markdown, so it must know that convention.
+        starlightLinksValidator({ errorOnRelativeLinks: false, exclude: ["/docs/reference/api/**"] }),
         // API reference page generated from the server's OpenAPI spec
         // (src/openapi.json, produced by the gen:openapi prebuild).
         // base "reference/api" nests it in the sidebar's Reference group.
