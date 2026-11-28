@@ -10723,7 +10723,8 @@
       "loadFailed": "Non è stato possibile caricare il link di reset.",
       "noLonger": "Questo link non si può più usare. Chiedine uno nuovo all'amministratore.",
       "spentTitle": "Questo link non funziona più",
-      "spentBody": "Un link di reset vale una volta, entro un'ora. Chiedine uno nuovo all'amministratore.",
+      "spentBody_one": "Un link di reset vale una volta, entro {{count}} ora. Chiedine uno nuovo all'amministratore.",
+      "spentBody_other": "Un link di reset vale una volta, entro {{count}} ore. Chiedine uno nuovo all'amministratore.",
       "invalidTitle": "Questo link non è valido",
       "invalidBody": "Controlla di averlo copiato intero, o chiedine uno nuovo all'amministratore."
     },

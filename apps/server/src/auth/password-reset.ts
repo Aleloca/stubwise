@@ -6,11 +6,10 @@ import { z } from "zod";
 import { personObject, recordChange } from "../services/change-log.js";
 import { hashServerKey } from "../routes/shared.js";
 
-/**
- * Validità di un link di reset della password: 24 ore. Più corta dei 7 giorni
- * di un invito perché il link vale un account GIÀ esistente, con i suoi dati.
- */
-export const PASSWORD_RESET_TTL_MS = 24 * 60 * 60 * 1000;
+import { PASSWORD_RESET_TTL_MS } from "@stubwise/shared";
+
+/** Validità di un link di reset: la costante sta in `@stubwise/shared` (la frase dell'app la usa). */
+export { PASSWORD_RESET_TTL_MS };
 
 /**
  * Policy della password alla CREAZIONE — setup, registrazione, reset, cambio

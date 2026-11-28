@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { PASSWORD_RESET_TTL_HOURS } from "@stubwise/shared";
 import {
   MIN_PASSWORD_LENGTH,
   useResetLink,
@@ -59,7 +60,11 @@ function NotValid({ status }: { status: Exclude<ResetLinkStatus, "valid"> }) {
   const { t } = useTranslation();
   return (
     <section data-reset-status={status}>
-      <EntryHeading title={t(`entry.reset.${status}Title`)} lead={t(`entry.reset.${status}Body`)} />
+      <EntryHeading title={t(`entry.reset.${status}Title`)} lead={
+          status === "spent"
+            ? t("entry.reset.spentBody", { count: PASSWORD_RESET_TTL_HOURS })
+            : t(`entry.reset.${status}Body`)
+        } />
       <Link to="/login" className={`${textButton} text-sm`}>
         {t("entry.register.goToSignIn")}
       </Link>
