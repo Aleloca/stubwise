@@ -59,11 +59,13 @@ function fakeApi(over: Partial<WidgetsApi> = {}) {
 }
 
 const origin = async () => "https://stubwise.acme.test";
+/** Lo slug del progetto: entra nel DSN dello snippet. */
+const slug = async () => "portal";
 
 describe("i widget di Support dal server (area 8, F3)", () => {
   it("l'elenco nella forma del prototipo: i nomi del web tradotti, la chiave e l'origine vera per lo snippet", async () => {
     const { api } = fakeApi();
-    const list = await createRealWidgets(api, origin).listWidgets(PRJ);
+    const list = await createRealWidgets(api, origin, slug).listWidgets(PRJ);
     expect(list.canManage).toBe(true);
     expect(list.widgets[0]).toMatchObject({
       id: W1,
@@ -74,13 +76,14 @@ describe("i widget di Support dal server (area 8, F3)", () => {
       dailyRequestCap: 20,
       conversationCount: 3,
       key: "wk_public_123",
+      projectSlug: "portal",
       snippetOrigin: "https://stubwise.acme.test",
     });
   });
 
   it("senza widget.manage la sezione non c'è: nessun widget, come nel prototipo", async () => {
     const { api } = fakeApi({ list: async () => ({ widgets: [widget()], canManage: false }) });
-    expect(await createRealWidgets(api, origin).listWidgets(PRJ)).toEqual({
+    expect(await createRealWidgets(api, origin, slug).listWidgets(PRJ)).toEqual({
       canManage: false,
       widgets: [],
     });
@@ -88,7 +91,7 @@ describe("i widget di Support dal server (area 8, F3)", () => {
 
   it("modificare manda il corpo INTERO, coi filtri dei repository di prima (la PUT sostituisce)", async () => {
     const { api, calls } = fakeApi();
-    const widgets = createRealWidgets(api, origin);
+    const widgets = createRealWidgets(api, origin, slug);
     await widgets.listWidgets(PRJ);
     const saved = await widgets.updateWidget(W1, { name: "Portal help 2" });
     expect(calls).toEqual([
@@ -114,7 +117,7 @@ describe("i widget di Support dal server (area 8, F3)", () => {
 
   it("togliendo un repository se ne tolgono anche i filtri (altrimenti 422)", async () => {
     const { api, calls } = fakeApi();
-    const widgets = createRealWidgets(api, origin);
+    const widgets = createRealWidgets(api, origin, slug);
     await widgets.listWidgets(PRJ);
     await widgets.updateWidget(W1, { sourceRepositoryIds: [OTHER_REPO] });
     const body = calls[0]!.body as { enabledRepositoryIds: string[]; repositoryFilters: object };
@@ -124,7 +127,7 @@ describe("i widget di Support dal server (area 8, F3)", () => {
 
   it("creare: i campi del prototipo coi nomi del web, coi siti ammessi (area 8, F3)", async () => {
     const { api, calls } = fakeApi();
-    await createRealWidgets(api, origin).createWidget(PRJ, {
+    await createRealWidgets(api, origin, slug).createWidget(PRJ, {
       name: "Site",
       origins: ["https://acq.test"],
       dailyRequestCap: 5,
@@ -145,7 +148,7 @@ describe("i widget di Support dal server (area 8, F3)", () => {
         canManage: true,
       }),
     });
-    const widgets = createRealWidgets(api, origin);
+    const widgets = createRealWidgets(api, origin, slug);
     const [w] = (await widgets.listWidgets(PRJ)).widgets;
     expect(w!.origins).toEqual(["https://shop.test"]);
     await widgets.updateWidget(W1, { title: "Ask us" });
@@ -156,7 +159,7 @@ describe("i widget di Support dal server (area 8, F3)", () => {
 
   it("eliminare usa il progetto del widget; un widget mai letto è not_found", async () => {
     const { api, calls } = fakeApi();
-    const widgets = createRealWidgets(api, origin);
+    const widgets = createRealWidgets(api, origin, slug);
     await expect(widgets.deleteWidget(W1)).rejects.toThrow("not_found");
     await widgets.listWidgets(PRJ);
     await widgets.deleteWidget(W1);
@@ -169,7 +172,7 @@ describe("i widget di Support dal server (area 8, F3)", () => {
         throw new ApiError(422, "validation", "validation");
       },
     });
-    await expect(createRealWidgets(api, origin).createWidget(PRJ, { name: "x" })).rejects.toThrow(
+    await expect(createRealWidgets(api, origin, slug).createWidget(PRJ, { name: "x" })).rejects.toThrow(
       "invalid",
     );
   });
@@ -192,7 +195,7 @@ describe("l'identità dei clienti dal server (API per i siti, S6)", () => {
         canManage: true,
       }),
     });
-    const [w] = (await createRealWidgets(api, origin).listWidgets(PRJ)).widgets;
+    const [w] = (await createRealWidgets(api, origin, slug).listWidgets(PRJ)).widgets;
     expect(w).toMatchObject({
       identitySecretSet: true,
       identitySecretRotatedAt: ROTATED,
@@ -202,7 +205,7 @@ describe("l'identità dei clienti dal server (API per i siti, S6)", () => {
 
   it("il toggle parte nel corpo solo quando lo si cambia; il 422 identity_secret_missing è l'errore del campo", async () => {
     const { api, calls } = fakeApi();
-    const widgets = createRealWidgets(api, origin);
+    const widgets = createRealWidgets(api, origin, slug);
     await widgets.listWidgets(PRJ);
     await widgets.updateWidget(W1, { name: "x" });
     expect(calls.at(-1)!.body).not.toHaveProperty("identityRequired");
@@ -213,7 +216,7 @@ describe("l'identità dei clienti dal server (API per i siti, S6)", () => {
         throw new ApiError(422, "No identity secret", "identity_secret_missing");
       },
     });
-    const w2 = createRealWidgets(refusing.api, origin);
+    const w2 = createRealWidgets(refusing.api, origin, slug);
     await w2.listWidgets(PRJ);
     await expect(w2.updateWidget(W1, { identityRequired: true })).rejects.toThrow(
       "invalid: identityRequired",
@@ -233,7 +236,7 @@ describe("l'identità dei clienti dal server (API per i siti, S6)", () => {
         return { secret: SECRET, rotatedAt: ROTATED };
       },
     });
-    const widgets = createRealWidgets(api, origin);
+    const widgets = createRealWidgets(api, origin, slug);
     await widgets.listWidgets(PRJ);
     expect(await widgets.regenerateIdentitySecret(W1)).toEqual({
       ok: false,
@@ -253,7 +256,7 @@ describe("l'identità dei clienti dal server (API per i siti, S6)", () => {
         throw new ApiError(403, "Forbidden", "forbidden");
       },
     });
-    const widgets = createRealWidgets(api, origin);
+    const widgets = createRealWidgets(api, origin, slug);
     await expect(widgets.regenerateIdentitySecret(W1)).rejects.toThrow("not_found");
     await widgets.listWidgets(PRJ);
     await expect(widgets.regenerateIdentitySecret(W1)).rejects.toThrow("forbidden");

@@ -9,6 +9,7 @@ import type { SupportWidgetView, WidgetInput, WidgetList } from "../../support";
 import type { SupportWidget } from "../../model";
 import { asPrototypeError, inPrototypeWords } from "./automationRefs";
 import { appClient } from "./client";
+import { projectSlugOf } from "./projects";
 
 // I widget di Support nella build app (area 8, F3, R1/R2) sulle rotte di oggi
 // (quelle del web, `client.widgets`), con le firme del prototipo. Il server
@@ -36,7 +37,12 @@ export interface WidgetsApi {
 }
 
 /** Il widget nella forma del prototipo, con la chiave e l'origine per lo snippet. */
-function viewOf(projectId: string, w: Reader<WidgetAdmin>, origin: string): SupportWidgetView {
+function viewOf(
+  projectId: string,
+  w: Reader<WidgetAdmin>,
+  origin: string,
+  projectSlug: string,
+): SupportWidgetView {
   return {
     id: w.id,
     projectId,
@@ -59,6 +65,7 @@ function viewOf(projectId: string, w: Reader<WidgetAdmin>, origin: string): Supp
     createdAt: w.createdAt,
     conversationCount: w.conversationCount,
     key: w.key,
+    projectSlug,
     snippetOrigin: origin,
   };
 }
@@ -123,7 +130,12 @@ async function widgetWrite<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-export function createRealWidgets(api: WidgetsApi, instanceOrigin: () => Promise<string>) {
+export function createRealWidgets(
+  api: WidgetsApi,
+  instanceOrigin: () => Promise<string>,
+  /** Lo slug del progetto, per il DSN dello snippet (le rotte pubbliche sono `/widget/:slug/…`). */
+  projectSlug: (projectId: string) => Promise<string>,
+) {
   /** L'ultimo widget letto, col suo progetto: la PUT vuole il corpo intero e il progetto. */
   const known = new Map<string, { projectId: string; widget: Reader<WidgetAdmin> }>();
 
@@ -135,7 +147,8 @@ export function createRealWidgets(api: WidgetsApi, instanceOrigin: () => Promise
       for (const w of widgets) known.set(w.id, { projectId, widget: w });
       // Come nel prototipo: senza `widget.manage` la sezione non c'è.
       if (!canManage) return { canManage: false, widgets: [] };
-      return { canManage: true, widgets: widgets.map((w) => viewOf(projectId, w, origin)) };
+      const slug = await projectSlug(projectId);
+      return { canManage: true, widgets: widgets.map((w) => viewOf(projectId, w, origin, slug)) };
     },
 
     async createWidget(projectId: string, input: WidgetInput): Promise<SupportWidget> {
@@ -143,7 +156,7 @@ export function createRealWidgets(api: WidgetsApi, instanceOrigin: () => Promise
         widgetWrite(() => api.create(projectId, bodyOf(null, input))),
       );
       known.set(widget.id, { projectId, widget });
-      return viewOf(projectId, widget, await instanceOrigin());
+      return viewOf(projectId, widget, await instanceOrigin(), await projectSlug(projectId));
     },
 
     async updateWidget(id: string, patch: Partial<SupportWidget>): Promise<SupportWidget> {
@@ -153,7 +166,12 @@ export function createRealWidgets(api: WidgetsApi, instanceOrigin: () => Promise
         widgetWrite(() => api.update(before.projectId, id, bodyOf(before.widget, patch))),
       );
       known.set(id, { projectId: before.projectId, widget });
-      return viewOf(before.projectId, widget, await instanceOrigin());
+      return viewOf(
+        before.projectId,
+        widget,
+        await instanceOrigin(),
+        await projectSlug(before.projectId),
+      );
     },
 
     async regenerateIdentitySecret(
@@ -207,4 +225,5 @@ export const liveWidgets = createRealWidgets(
       appClient().widgets.regenerateIdentitySecret(projectId, widgetId),
   },
   instanceOrigin,
+  projectSlugOf,
 );

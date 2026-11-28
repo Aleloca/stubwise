@@ -84,6 +84,17 @@ export async function projectCodesById(): Promise<Map<string, string>> {
   return new Map(rows.map((p) => [p.id, codeOf(p)] as const));
 }
 
+/**
+ * Lo slug di un progetto, per il DSN del widget (`…@host/p/<slug>`): le rotte
+ * pubbliche del widget individuano il progetto dallo slug, non dall'id.
+ */
+export async function projectSlugOf(projectId: string): Promise<string> {
+  const rows = (await appClient().projects.list()) as unknown as ServerProject[];
+  const hit = rows.find((p) => p.id === projectId);
+  if (!hit) throw new Error("not_found");
+  return hit.slug;
+}
+
 /** Un progetto invisibile risponde come uno che non esiste: `null`. */
 export const getProjectByCode: typeof Fake.getProjectByCode = async (code) => {
   const wanted = code.toUpperCase();
