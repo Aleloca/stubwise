@@ -219,7 +219,8 @@ Picking one analyses the email again for that project.
 
 ### Shared proposals
 
-When several people of the same project got the same email, they share **one
+With the new classification turned on (see below), when several people of the
+same project got the same email, they share **one
 proposal**: the card says **Also for …**, and the first person who decides
 closes it for everyone — the others see **Confirmed by …**, **Ignored by …**
 or **Handed to the project by …**. If someone decided while you had it open,
@@ -229,17 +230,17 @@ the card tells you nothing was created twice, and your edits are dropped.
 
 What reaches the model depends on how your instance is set up:
 
-- With the **current classification** (on self-hosted instances,
+- By default, only mail **admitted** by the instance is analysed: mail from
+  a domain of a registered Google Workspace, or matching a project's mail
+  rule. Gmail labels such as Promotions, Social and Spam, and automated mail
+  (newsletters, mailing lists, automatic notifications), are left out. These
+  rules can't be edited from the app.
+- With the **new classification** turned on (on self-hosted instances,
   `MAIL_CLASSIFY_V2=true` on server and worker), every email you receive is
   read by the model, once per email even when several colleagues got it.
   Newsletters, notifications and personal mail stay in the list without a
   project and without proposals (**Not about any of your projects**).
-- Otherwise (the default), the earlier rules still apply: only mail
-  **admitted** by the instance — from a domain of a registered Google
-  Workspace, or matching a project's mail rule — is analysed; Gmail labels
-  such as Promotions, Social and Spam, and automated mail (newsletters,
-  mailing lists, automatic notifications), are left out. These rules can't
-  be edited from the app.
+  [Shared proposals](#shared-proposals) come from this mode.
 
 Either way, the analysis has no tools and no access to files: it reads the
 text, proposes, and Stubwise's own code checks the proposal against real data
