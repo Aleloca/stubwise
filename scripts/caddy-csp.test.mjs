@@ -68,6 +68,18 @@ describe("il Caddyfile", () => {
     assert.match(live, /redir \/inbox \/#\/home 302/);
   });
 
+  it("al server vanno le rotte dell'agente: ingest, config e le correzioni (/monitor/commands…), non /monitor/servers/*", () => {
+    const live = caddyfile.replace(/^\s*#.*$/gm, "");
+    const backend = /@backend\s+path\s+([^\n]+)/.exec(live)?.[1]?.trim().split(/\s+/) ?? [];
+    // Le chiamate dell'agente (packages/agent: ingest-client e operations/loop).
+    for (const p of ["/monitor/ingest", "/monitor/config", "/monitor/commands", "/monitor/commands/*"]) {
+      assert.ok(backend.includes(p), `${p} in @backend`);
+    }
+    // Il resto di /monitor (i percorsi del web vecchio) va ai rimandi, non al server.
+    assert.ok(!backend.includes("/monitor/*") && !backend.includes("/monitor*"), "niente wildcard su /monitor");
+    assert.ok(/@legacyById path [^\n]*\/monitor\/servers\/\*/.test(live));
+  });
+
   it("le risposte del server e il widget NON la ricevono (il grafo si incornicia, il widget si incorpora sui siti dei clienti)", () => {
     for (const opener of ["handle @backend", "handle /widget.js"]) {
       const b = block(opener);
