@@ -4,6 +4,7 @@ import { getProvider, type CommitRuns, type ProjectGitConfig } from "@stubwise/g
 import { decryptGitCredentials, productionForStatus, publishNotification, releaseProductionOf, type NotificationEvent } from "@stubwise/notifications";
 import { countedReleaseRuns, releaseStatusOf, sameCommit, type MandatoryReason, type ReleaseStatus } from "@stubwise/shared";
 import { and, eq, gte, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { processReleasePushes } from "./pushes.js";
 
 /**
  * LO STATO DI UN RILASCIO DOPO IL MERGE (area 8, F1, S4). Un giro rilegge i
@@ -54,6 +55,11 @@ export interface ReleasePollerDeps {
 export async function pollReleasesOnce(deps: ReleasePollerDeps): Promise<number> {
   const now = deps.now?.() ?? new Date();
   const log = deps.log ?? (() => {});
+  // Rilasci unici: prima i push sul ramo di rilascio diventano rilasci, così
+  // lo stesso giro ne legge già la CI. Un errore qui non ferma le letture.
+  await processReleasePushes({ db: deps.db, publicUrl: deps.publicUrl, now: () => now, log }).catch((err: unknown) =>
+    log(`[stubwise-worker] releases: push non trattati: ${err instanceof Error ? err.message : String(err)}`),
+  );
   const rows = await deps.db
     .select({ release: releases, repository: repositories, account: gitAccounts })
     .from(releases)
