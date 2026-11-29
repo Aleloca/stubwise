@@ -6,6 +6,7 @@ import {
   emailProposals,
   googleAccounts,
   googleWorkspaces,
+  instanceSettings,
   notifications,
   projectMembers,
   projects,
@@ -454,5 +455,56 @@ describe("classificazione nuova: il thread (una proposta per richiesta)", () => 
     await classifyNewMessagesV2(deps(runner), account.id);
     const [old] = await db.select().from(emailProposals).where(eq(emailProposals.id, open.proposal.id));
     expect(old!.status).toBe("proposed");
+  });
+});
+
+// Le difese di costo erano provate sulla classificazione di prima (uscita il
+// 29 nov 2026, coi suoi test): qui le stesse sulla nuova, che usa gli stessi
+// aiuti di `classify.ts`.
+describe("classificazione nuova: le difese di costo", () => {
+  it("tetto giornaliero raggiunto → nessun run, riga di log, il messaggio resta `new`", async () => {
+    const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
+    const account = await seedAccount(ada, `a-${randomUUID()}@acme.com`);
+    const done = await seedMessage(account.id, { status: "ignored" });
+    await db.insert(agentRuns).values({ emailMessageId: done.id, operation: "mail_classify", phase: "email_classify", model: "haiku" });
+    await db.insert(agentRuns).values({ emailMessageId: done.id, operation: "mail_reply_judgment", model: "haiku" });
+    const pending = await seedMessage(account.id);
+    const runner = new FakeRunner([JSON.stringify({ importance: "low" })]);
+    const warns: string[] = [];
+
+    const stats = await classifyNewMessagesV2(
+      deps(runner, { maxPerDay: 2, logger: { info: () => {}, warn: (m) => warns.push(m), error: () => {} } }),
+      account.id,
+    );
+
+    expect(stats).toEqual({ classified: 0, ignored: 0, failed: 0 });
+    expect(runner.calls).toEqual([]);
+    expect(warns.some((w) => w.includes("tetto giornaliero"))).toBe(true);
+    const [row] = await db.select().from(emailMessages).where(eq(emailMessages.id, pending.id));
+    expect(row!.status).toBe("new");
+  });
+
+  it("budget mensile superato → nessun run, riga di log col motivo; senza tetto configurato nessun limite", async () => {
+    const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
+    const account = await seedAccount(ada, `a-${randomUUID()}@acme.com`);
+    const pending = await seedMessage(account.id);
+    const warns: string[] = [];
+    const logger = { info: () => {}, warn: (m: string) => warns.push(m), error: () => {} };
+
+    await db.update(instanceSettings).set({ monthlyBudgetUsd: "10" }).where(eq(instanceSettings.id, 1));
+    try {
+      const blocked = new FakeRunner([]);
+      await classifyNewMessagesV2(deps(blocked, { logger, monthlyCostUsdFn: async () => 12 }), account.id);
+      expect(blocked.calls).toEqual([]);
+      expect(warns.some((w) => w.includes("budget mensile superato"))).toBe(true);
+      const [row] = await db.select().from(emailMessages).where(eq(emailMessages.id, pending.id));
+      expect(row!.status).toBe("new");
+    } finally {
+      await db.update(instanceSettings).set({ monthlyBudgetUsd: null }).where(eq(instanceSettings.id, 1));
+    }
+
+    const free = new FakeRunner([JSON.stringify({ importance: "low" })]);
+    await classifyNewMessagesV2(deps(free, { logger, monthlyCostUsdFn: async () => 999_999 }), account.id);
+    expect(free.calls).toHaveLength(1);
   });
 });

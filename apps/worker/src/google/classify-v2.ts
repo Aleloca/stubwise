@@ -178,7 +178,8 @@ export function isoDateOrNull(raw: string | null | undefined): string | null {
  * Rivalida l'output contro i candidati: progetti solo fra i candidati,
  * incaricati solo fra i membri del progetto, task solo fra le aperte date,
  * campi obbligatori presenti. Un'azione con un referente presente ma non
- * valido se ne va (la regola di `revalidateProposal`: mai una «quasi buona»).
+ * valido se ne va (mai una «quasi buona»: era già la regola della
+ * classificazione di prima).
  */
 export function revalidateV2(
   output: Omit<ClassifyV2Output, "threadRelation" | "reply">,

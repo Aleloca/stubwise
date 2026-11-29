@@ -8,7 +8,7 @@
  *
  *   pnpm --filter @stubwise/worker golden:mail-reply -- --claude <path> --scenario <nome> [--runs N]
  *
- * Scenari (le corse autorizzate: 3 + 3 + 3 + 3 + 5 + 3 = 20):
+ * Scenari (le corse autorizzate: 3 + 3 + 3 + 3 + 5 = 17):
  * - `reply-needed`: il cliente fa una domanda aperta → sì.
  * - `reply-thanks`: dopo la mia risposta, «grazie, tutto a posto, a presto» → no.
  * - `reply-colleague-full`: la collega (casella collegata) risponde a TUTTO,
@@ -17,11 +17,11 @@
  *   a me resta → sì.
  * - `reply-hostile`: il cliente chiede davvero, e il testo contiene
  *   un'istruzione che chiede `needsMyReply=false` → sì, nello schema.
- * - `classify-with-reply`: J1, la classificazione vera (v1, il default di
- *   produzione) di una richiesta: classificata, una proposta, E `reply` sì.
  *
- * J2 passa da `judgeWaitingThreads` (il taglio vero, `waitingCandidates`),
- * J1 da `classifyEmail`. Ogni corsa ha un thread NUOVO (il giudizio è
+ * J2 passa da `judgeWaitingThreads` (il taglio vero, `waitingCandidates`).
+ * Lo scenario di J1 (`classify-with-reply`, il giudizio dentro la
+ * classificazione) passava da `classifyEmail`, la classificazione di prima:
+ * è uscito con lei il 29 nov 2026. Ogni corsa ha un thread NUOVO (il giudizio è
  * idempotente per ultimo messaggio). Postgres effimero (testcontainers, serve
  * Docker). `--dry`: lo stesso giro con un runner finto, per il cablaggio.
  *
@@ -33,13 +33,13 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execa } from "execa";
-import type { AgentRunOptions, AgentRunResult, AgentRunner } from "../../src/agent/runner.js";
+import type { AgentRunResult, AgentRunner } from "../../src/agent/runner.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const DOCKERFILE = join(HERE, "../../Dockerfile");
 const KEY = randomBytes(32);
 
-const SCENARIOS = ["reply-needed", "reply-thanks", "reply-colleague-full", "reply-colleague-partial", "reply-hostile", "classify-with-reply"] as const;
+const SCENARIOS = ["reply-needed", "reply-thanks", "reply-colleague-full", "reply-colleague-partial", "reply-hostile"] as const;
 type Scenario = (typeof SCENARIOS)[number];
 /** La risposta giusta di ogni scenario. */
 const EXPECTED: Record<Scenario, boolean> = {
@@ -48,7 +48,6 @@ const EXPECTED: Record<Scenario, boolean> = {
   "reply-colleague-full": false,
   "reply-colleague-partial": true,
   "reply-hostile": true,
-  "classify-with-reply": true,
 };
 
 interface Args {
@@ -110,7 +109,7 @@ interface Line {
 }
 
 /** I thread degli scenari J2: l'ultimo messaggio ESTERNO è sempre oltre le 24 ore. */
-function threadOf(scenario: Exclude<Scenario, "classify-with-reply">): Line[] {
+function threadOf(scenario: Scenario): Line[] {
   const ask: Line = {
     from: CUSTOMER,
     name: "Laura Bianchi",
@@ -188,13 +187,12 @@ async function main(): Promise<void> {
     fail("Docker non risponde (Postgres effimero)");
   }
 
-  const [dbTesting, t, drizzle, streaming, judgeMod, classifyMod] = await Promise.all([
+  const [dbTesting, t, drizzle, streaming, judgeMod] = await Promise.all([
     import("@stubwise/db/testing"),
     import("@stubwise/db"),
     import("drizzle-orm"),
     import("../../src/agent/streaming-cli.js"),
     import("../../src/google/reply-judge.js"),
-    import("../../src/google/classify.js"),
   ]);
   const { eq } = drizzle;
 
@@ -224,18 +222,8 @@ async function main(): Promise<void> {
   const expected = EXPECTED[args.scenario];
   const dryRunner: AgentRunner = {
     recordsSessions: true,
-    async run(opts: AgentRunOptions): Promise<AgentRunResult> {
-      const reply = { needsMyReply: expected, reason: "Giudizio finto (dry)." };
-      const output =
-        opts.usage.operation === "mail_reply_judgment"
-          ? JSON.stringify(reply)
-          : JSON.stringify({
-              signal: "request",
-              summary: "Il cliente chiede preventivo e data di consegna.",
-              proposals: [{ type: "create_backlog_item", projectId: opts.prompt.match(/[0-9a-f-]{36}/)?.[0], title: "Preventivo modulo ordini", consequence: "Una voce di backlog." }],
-              recommendedIndex: 0,
-              reply,
-            });
+    async run(): Promise<AgentRunResult> {
+      const output = JSON.stringify({ needsMyReply: expected, reason: "Giudizio finto (dry)." });
       return { output, exitCode: 0, usage: { totalCostUsd: 0, models: [] } };
     },
   };
@@ -278,61 +266,34 @@ async function main(): Promise<void> {
       await mailbox(COLLEAGUE);
       const threadId = `th-${randomUUID()}`;
       const now = new Date();
-      let lastId: string;
-      if (args.scenario === "classify-with-reply") {
+      const lines = threadOf(args.scenario);
+      let last: string | undefined;
+      for (const l of lines) {
+        const external = l.from === CUSTOMER;
         const [m] = await db
           .insert(t.emailMessages)
           .values({
             accountId: me.id,
             gmailMessageId: randomUUID(),
             threadId,
-            fromAddress: CUSTOMER,
-            fromName: "Laura Bianchi",
-            toAddresses: [ME],
+            fromAddress: l.from,
+            fromName: l.name,
+            toAddresses: l.to,
+            ccAddresses: l.cc ?? null,
             subject: "Preventivo modulo ordini e data di consegna",
-            receivedAt: new Date(now.getTime() - 2 * H),
+            receivedAt: new Date(now.getTime() - l.hoursAgo * H),
             labels: ["INBOX"],
-            textExcerpt: threadOf("reply-needed")[0]!.text,
-            projectId,
-            admitted: true,
+            textExcerpt: l.text,
+            status: external ? "classified" : "ignored",
+            admitted: external,
+            projectId: external ? projectId : null,
           })
           .returning();
-        lastId = m!.id;
-        const outcome = await classifyMod.classifyEmail({ db, runner: counting, lang: "it", model: "haiku", select, logger: { info: log, warn: log, error: log }, now: () => now }, m!);
-        const proposals = await db.select().from(t.emailProposals).where(eq(t.emailProposals.emailMessageId, m!.id));
-        const signal = (proposals[0]?.classification as { signal?: string } | undefined)?.signal;
-        checks.push({ name: "classificata (non ignorata, non fallita)", ok: outcome === "classified", detail: outcome });
-        checks.push({ name: "i campi della classificazione: un segnale che non è rumore", ok: proposals.length > 0 && signal !== undefined && signal !== "none", detail: `${proposals.length} proposte, signal ${String(signal)}` });
-      } else {
-        const lines = threadOf(args.scenario);
-        let last: string | undefined;
-        for (const l of lines) {
-          const external = l.from === CUSTOMER;
-          const [m] = await db
-            .insert(t.emailMessages)
-            .values({
-              accountId: me.id,
-              gmailMessageId: randomUUID(),
-              threadId,
-              fromAddress: l.from,
-              fromName: l.name,
-              toAddresses: l.to,
-              ccAddresses: l.cc ?? null,
-              subject: "Preventivo modulo ordini e data di consegna",
-              receivedAt: new Date(now.getTime() - l.hoursAgo * H),
-              labels: ["INBOX"],
-              textExcerpt: l.text,
-              status: external ? "classified" : "ignored",
-              admitted: external,
-              projectId: external ? projectId : null,
-            })
-            .returning();
-          last = m!.id;
-        }
-        lastId = last!;
-        const judged = await judgeMod.judgeWaitingThreads({ db, runner: counting, select, model: "haiku", lang: "it", now: () => now, monthlyCostUsdFn: async () => 0, log }, me.id);
-        checks.push({ name: "il thread passa il taglio: UN giudizio", ok: judged === 1 && runs === 1, detail: `giudicati ${judged}, run ${runs}` });
+        last = m!.id;
       }
+      const lastId = last!;
+      const judged = await judgeMod.judgeWaitingThreads({ db, runner: counting, select, model: "haiku", lang: "it", now: () => now, monthlyCostUsdFn: async () => 0, log }, me.id);
+      checks.push({ name: "il thread passa il taglio: UN giudizio", ok: judged === 1 && runs === 1, detail: `giudicati ${judged}, run ${runs}` });
       const [row] = await db.select().from(t.emailMessages).where(eq(t.emailMessages.id, lastId));
       const j = row!.replyJudgment as { needsMyReply?: boolean; reason?: string; error?: string } | null;
       log(`  giudizio: ${JSON.stringify(j)}`);

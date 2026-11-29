@@ -8243,28 +8243,42 @@ deploy o di un rollback che la tocca.
     loro `calendar_v2_baseline_at` (il flag era acceso); una casella che non
     l'avesse ancora la fa al primo giro completo, chiudendo come `baseline`
     ciò che diventa candidato.
-  - **Le card di prima** (`mailbox_owner` e lo smistamento `email_triage`)
-    restano decidibili e, finché una è aperta, «Sposta su un altro progetto»
-    la riclassifica col codice di prima: quello resta fino al rilascio della
-    migrazione di drop. Non ne nascono di nuove.
+  - **Le proposte di prima si chiudono SCADUTE** (scelta del maintainer, 29
+    nov 2026; in produzione 197 `mailbox_owner` in `proposed`), con la
+    migrazione 0249: le proposte per casella ancora aperte e lo smistamento
+    `email_triage` di prima passano a `ignored` con `outcome` `{type:
+    "expired", reason: "legacy_classification_retired"}`, e si chiudono le
+    loro card e le copie passate (anche rinviate). Non tocca le decise, le
+    condivise, le card del calendario. È nel PRIMO rilascio, non in uno a sé,
+    perché è sicura per il rollback: ogni immagine di prima conosce `ignored`
+    e una card chiusa, e niente la riapre.
+  - **Via il codice di prima che le decideva**: la classificazione v1, la
+    riclassificazione di «Sposta su un altro progetto»
+    (`reclassifyReassignedProposal`), il pubblicatore delle proposte per
+    casella e dello smistamento. Le proposte di prima restano LEGGIBILI nella
+    storia della posta (`mail-proposals-legacy.ts`, scelta (b) del
+    maintainer), in SOLA LETTURA: decidere risponde `already_handled`. ⚠️ La
+    lettura si toglie in un rilascio futuro, quando quella storia non serve
+    più.
   - **Via anche**: il permesso d'istanza `mail_admission.view`; la schermata
     «Tenute fuori» dell'app mobile e `mail.rejections` di `api-client` (la
     rotta non c'era più dal ritiro del web vecchio); il modulo delle regole
     in `@stubwise/notifications` (restano `normalizeAddress` e
     `parseAddressList`).
-  **Migrazione 0248**, solo dati: `mail_admission.view` esce dalle righe dei
-  ruoli (un ruolo che lo portava non si sarebbe più potuto salvare). Le
+  **Migrazioni 0248 e 0249**, solo dati: la 0248 toglie `mail_admission.view`
+  dalle righe dei ruoli (un ruolo che lo portava non si sarebbe più potuto
+  salvare); la 0249 chiude scadute le proposte di prima (sopra). Le
   tabelle `project_email_routes` ed `email_rejections` e le tre colonne
   `email_admission_*`/`email_admit_*` di `instance_settings` RESTANO: le
   toglie la migrazione del rilascio dopo (voce «La posta solo con la
   classificazione nuova, il drop»), come R3/R3b.
   **Prima del deploy**:
   ```sql
-  -- le card di prima ancora aperte (restano decidibili; servono a sapere quando si può fare il drop)
+  -- quante proposte di prima la 0249 chiuderà (in produzione il 29 nov: 197 `mailbox_owner` in `proposed`)
   select audience, status, count(*) from email_proposals where status in ('classified', 'proposed') group by 1, 2;
-  select count(*) from email_messages where status = 'classified' and classification->>'triage' = 'true' and proposal_notification_id is null;
+  select count(*) from email_messages where status in ('classified', 'proposed') and classification->>'triage' = 'true';
   ```
-  **Deploy**: `server` (applica la 0248), healthy, poi `worker` (senza lavoro
+  **Deploy**: `server` (applica la 0248 e la 0249), healthy, poi `worker` (senza lavoro
   dell'agente in corso), poi `caddy` (il renderer non nomina più il
   permesso). Dall'`.env` si può togliere `MAIL_CLASSIFY_V2`: il codice non la
   legge più, e il compose non la passa più.
@@ -8272,12 +8286,15 @@ deploy o di un rollback che la tocca.
   classificazione nuova» (fetta 2); e `select count(*) from email_rejections
   where rejected_at > now() - interval '1 hour';` resta 0 (nessuno scrive
   più scarti); `select count(*) from roles where 'mail_admission.view' =
-  any(permissions);` è 0.
+  any(permissions);` è 0; `select count(*) from email_proposals where
+  audience = 'mailbox_owner' and status in ('classified', 'proposed');` è 0.
   **Rollback**: si scende `server`, `worker` e `caddy` alle immagini di
   prima, **col compose di prima** (`git checkout` del commit precedente):
   ⚠️ il compose nuovo non passa più `MAIL_CLASSIFY_V2`, e un worker vecchio
   senza la variabile tornerebbe IN SILENZIO all'ammissione e alle regole.
   Con l'`.env` che ha ancora `MAIL_CLASSIFY_V2=true`, il worker di prima
   riparte con la classificazione nuova, cioè quello che girava ieri. La 0248
-  non si annulla ed è innocua: nessuna rotta di prima usa quel permesso. Le
-  regole e le liste sono ancora nel DB, intatte.
+  e la 0249 non si annullano e sono innocue: nessuna rotta di prima usa quel
+  permesso, e le proposte scadute restano chiuse anche sotto l'immagine di
+  prima (la loro card è gestita). Le regole e le liste sono ancora nel DB,
+  intatte.
