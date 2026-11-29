@@ -108,7 +108,11 @@ export async function putAutomationSettings(db: Db, actor: { id: string; email: 
   await db.transaction(async (tx) => {
     const rulesBefore = await loadAllRules(tx as unknown as Db);
     const reviewBefore = await loadPrReviewSettings(tx as unknown as Db);
-    for (const rule of body.rules) {
+    for (const input of body.rules) {
+      // `review` ha SEMPRE l'auto-fix spento (anti-loop: i ticket della PR
+      // Review non devono innescare un fix), qualunque cosa dica il corpo —
+      // dalla pagina, da un PUT a mano o dall'MCP (revisione della #162, M11).
+      const rule = input.type === "review" ? { ...input, autoFix: false } : input;
       // numeric(12,6): drizzle scrive una STRINGA. number → stringa, null resta null.
       const maxCostUsd = rule.maxCostUsd != null ? String(rule.maxCostUsd) : null;
       await tx
