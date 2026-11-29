@@ -85,9 +85,11 @@
   («proposte spente: si legge, non si propone»: messaggi ed eventi ingeriti,
   zero `email_proposals`, zero notifiche, il runner mai chiamato).
   Riaccese, `google_accounts.proposals_since` (scritto dal PATCH solo nel
-  passaggio da spente ad accese) è il TAGLIO: la posta con `created_at`
-  precedente resta `new` e non si classifica mai (`classify.ts`), così
-  riaccenderle non sforna proposte sulla posta già letta. Il calendario non
+  passaggio da spente ad accese, e alla PRIMA connessione della casella,
+  revisione della #164) è il TAGLIO: la posta con `created_at` o
+  `received_at` precedente resta `new` e non si classifica mai
+  (`classify-v2.ts`), così riaccenderle non sforna proposte sulla posta già
+  letta, e collegare una casella non le sforna su mesi di posta ricevuta. Il calendario non
   ha taglio: un appuntamento propone solo se futuro e nella finestra, come al
   primo collegamento. Chi aggiunge una fase che propone la mette sotto lo
   stesso `if`, e chi aggiunge un percorso di classificazione mette lo stesso
@@ -511,7 +513,7 @@
   d'istanza. La riga `email_proposals` resta aperta finché un decisore non
   decide; l'esito si scrive con gli indici della card del proprietario
   (`sourceOptionIndices`) e lui lo legge in `decision`. Una proposta
-  superata nel thread chiude anche le copie passate (`classify.ts`). Il
+  superata nel thread chiude anche le copie passate (`classify-v2.ts`). Il
   calendario non si passa.
 - **Passare al progetto: le regole di contorno e i limiti accettati (22 ott
   2026).** Quattro cose che il punto sopra non dice e che non si deducono:
@@ -539,8 +541,8 @@
   confermano più nulla: la proposta è chiusa).
 - **La classificazione dei segnali email gira con la stessa dottrina
   dell'intake, non un'eccezione per la posta.**
-  `apps/worker/src/google/classify-v2.ts` (e, per le sole riclassificazioni
-  delle proposte di prima, `classify.ts`) lancia il run con
+  `apps/worker/src/google/classify-v2.ts` (l'unica classificazione dal 29 nov
+  2026: `classify.ts` tiene solo gli aiuti condivisi) lancia il run con
   `permissionMode: "default"` (MAI `"plan"`, che è la modalità di
   esplorazione read-only e invita l'agente a guardare il filesystem del
   container), una directory temporanea VUOTA come cwd e nessun tool: il

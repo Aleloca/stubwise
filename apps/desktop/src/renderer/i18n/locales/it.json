@@ -6669,6 +6669,7 @@
     "outcome": {
       "confirmedByYou": "Confermata da te",
       "confirmedBy": "Confermata da {{name}}",
+      "expired": "Non più da decidere: è scaduta, o una mail successiva l'ha sostituita",
       "ignoredByYou": "Ignorata da te",
       "ignoredBy": "Ignorata da {{name}}",
       "handedByYou": "Passata al progetto da te",

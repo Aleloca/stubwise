@@ -508,3 +508,166 @@ describe("classificazione nuova: le difese di costo", () => {
     expect(free.calls).toHaveLength(1);
   });
 });
+
+/** Revisione della #164: progetti, privacy, più caselle, il gemello, la chiusura intera. */
+describe("classificazione nuova: il thread, revisione della #164", () => {
+  const task = (projectId: string, title: string, threadRelation?: string) =>
+    JSON.stringify({ importance: "normal", summary: title, projects: [{ projectId, proposals: [{ type: "create_task", title }] }], ...(threadRelation ? { threadRelation } : {}) });
+  async function open(messageId: string, projectId: string, recipients: string[], opts: { audience?: string; summary?: string; rfc?: string } = {}) {
+    const audience = opts.audience ?? "mail_recipients";
+    const [proposal] = await db
+      .insert(emailProposals)
+      .values({
+        emailMessageId: messageId,
+        projectId,
+        rfcMessageId: audience === "mailbox_owner" ? null : (opts.rfc ?? `<open-${randomUUID()}@cliente.com>`),
+        audience: audience as "mail_recipients",
+        status: "proposed",
+        classification: { version: 2, summary: opts.summary ?? "Export CSV per il cliente", actions: [{ type: "create_task", args: { title: "Export CSV" } }] },
+      })
+      .returning();
+    const cards: string[] = [];
+    for (const userId of recipients) {
+      const [card] = await db.insert(notifications).values({ userId, kind: "google.proposal", event: { kind: "google.proposal" } }).returning();
+      cards.push(card!.id);
+      if (audience === "mailbox_owner") await db.update(emailProposals).set({ proposalNotificationId: card!.id }).where(eq(emailProposals.id, proposal!.id));
+      else await db.insert(emailProposalRecipients).values({ proposalId: proposal!.id, userId, notificationId: card!.id });
+    }
+    return { proposal: proposal!, cards };
+  }
+  const statusOf = async (id: string) => (await db.select({ status: emailProposals.status }).from(emailProposals).where(eq(emailProposals.id, id)))[0]!.status;
+  const cardStatus = async (id: string) => (await db.select({ status: notifications.status }).from(notifications).where(eq(notifications.id, id)))[0]!.status;
+  const old = (accountId: string, threadId: string, extra: Partial<typeof emailMessages.$inferInsert> = {}) =>
+    seedMessage(accountId, { threadId, receivedAt: new Date(Date.now() - 3_600_000), status: "classified", classificationState: "done", ...extra });
+
+  it("due progetti: la nuova nasce su Audin, la aperta di Blog RESTA; e il prompt non vede le aperte di un progetto che la mail non tocca", async () => {
+    const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
+    const audin = await seedProject("Audin", [ada]);
+    const blog = await seedProject("Blog", [ada]);
+    const segreto = await seedProject("Segreto", [await seedUser(`carla-${randomUUID()}@acme.com`)]);
+    const account = await seedAccount(ada, `ada-box-${randomUUID()}@acme.com`);
+    const threadId = `t-${randomUUID()}`;
+    const prev = await old(account.id, threadId);
+    const onBlog = await open(prev.id, blog, [ada], { summary: "Logo nuovo sul blog" });
+    const onAudin = await open(prev.id, audin, [ada], { summary: "Export CSV per il cliente" });
+    const onSegreto = await open(prev.id, segreto, [ada], { summary: "Il riassunto di un progetto non candidato" });
+    await seedMessage(account.id, { threadId, textExcerpt: "Per l'export servono anche le colonne di fatturazione." });
+    const runner = new FakeRunner([task(audin, "Export CSV con fatturazione", "integrates")]);
+    await classifyNewMessagesV2(deps(runner), account.id);
+    expect(runner.calls[0]!.prompt).toContain("Export CSV per il cliente");
+    expect(runner.calls[0]!.prompt).not.toContain("Il riassunto di un progetto non candidato");
+    expect(await statusOf(onAudin.proposal.id)).toBe("ignored");
+    expect(await statusOf(onBlog.proposal.id)).toBe("proposed");
+    expect(await cardStatus(onBlog.cards[0]!)).toBe("open");
+    expect(await statusOf(onSegreto.proposal.id)).toBe("proposed");
+  });
+
+  it("una proposta di una RIUNIONE nello stesso thread non entra nel prompt né si chiude", async () => {
+    const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
+    const audin = await seedProject("Audin", [ada]);
+    const account = await seedAccount(ada, `ada-box-${randomUUID()}@acme.com`);
+    const threadId = `t-${randomUUID()}`;
+    const meeting = await open((await old(account.id, threadId)).id, audin, [ada], { audience: "meeting_invitees", summary: "Le decisioni della riunione" });
+    await seedMessage(account.id, { threadId });
+    const runner = new FakeRunner([task(audin, "Export CSV", "replaces")]);
+    await classifyNewMessagesV2(deps(runner), account.id);
+    expect(runner.calls[0]!.prompt).not.toContain("Le decisioni della riunione");
+    expect(await statusOf(meeting.proposal.id)).toBe("proposed");
+  });
+
+  it("due caselle: la proposta aperta sta sulla copia dell'ALTRA casella; la si ritrova via Message-ID e si chiude", async () => {
+    const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
+    const bruno = await seedUser(`bruno-${randomUUID()}@acme.com`);
+    const audin = await seedProject("Audin", [ada, bruno]);
+    const boxA = await seedAccount(ada, `ada-box-${randomUUID()}@acme.com`);
+    const boxB = await seedAccount(bruno, `bruno-box-${randomUUID()}@acme.com`);
+    const rfc = `<prima-${randomUUID()}@cliente.com>`;
+    const threadA = `tA-${randomUUID()}`;
+    // La prima mail in tutte e due le caselle; la proposta condivisa è sulla copia di B.
+    await old(boxA.id, threadA, { rfcMessageId: rfc });
+    const copyB = await old(boxB.id, `tB-${randomUUID()}`, { rfcMessageId: rfc });
+    const shared = await open(copyB.id, audin, [ada, bruno], { rfc });
+    // La seconda mail arriva nella casella di A, nel suo thread.
+    await seedMessage(boxA.id, { threadId: threadA, rfcMessageId: `<seconda-${randomUUID()}@cliente.com>` });
+    await classifyNewMessagesV2(deps(new FakeRunner([task(audin, "Export CSV con fatturazione", "integrates")])), boxA.id);
+    expect(await statusOf(shared.proposal.id)).toBe("ignored");
+    // Tutte le card dei destinatari si chiudono, non solo quella di chi guida.
+    for (const c of shared.cards) expect(await cardStatus(c)).toBe("handled");
+  });
+
+  it("la chiusura intera: la card di una di PRIMA (`proposal_notification_id`) e le copie PASSATE, anche rinviate", async () => {
+    const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
+    const lead = await seedUser(`lead-${randomUUID()}@acme.com`);
+    const audin = await seedProject("Audin", [ada]);
+    const account = await seedAccount(ada, `ada-box-${randomUUID()}@acme.com`);
+    const threadId = `t-${randomUUID()}`;
+    const legacy = await open((await old(account.id, threadId)).id, audin, [ada], { audience: "mailbox_owner" });
+    const [handed] = await db
+      .insert(notifications)
+      .values({ userId: lead, kind: "google.proposal_handed", event: { kind: "google.proposal_handed", proposalId: legacy.proposal.id }, status: "snoozed", snoozedUntil: new Date(Date.now() + 86_400_000) })
+      .returning();
+    await seedMessage(account.id, { threadId });
+    await classifyNewMessagesV2(deps(new FakeRunner([task(audin, "Export CSV", "replaces")])), account.id);
+    expect(await statusOf(legacy.proposal.id)).toBe("ignored");
+    expect(await cardStatus(legacy.cards[0]!)).toBe("handled");
+    const [h] = await db.select().from(notifications).where(eq(notifications.id, handed!.id));
+    expect(h).toMatchObject({ status: "handled", snoozedUntil: null });
+  });
+
+  it("più destinatari: superata, si chiudono le card di TUTTI, non solo di chi ha la casella", async () => {
+    const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
+    const bruno = await seedUser(`bruno-${randomUUID()}@acme.com`);
+    const audin = await seedProject("Audin", [ada, bruno]);
+    const account = await seedAccount(ada, `ada-box-${randomUUID()}@acme.com`);
+    const threadId = `t-${randomUUID()}`;
+    const shared = await open((await old(account.id, threadId)).id, audin, [ada, bruno]);
+    await seedMessage(account.id, { threadId });
+    await classifyNewMessagesV2(deps(new FakeRunner([task(audin, "Export CSV", "replaces")])), account.id);
+    expect(await statusOf(shared.proposal.id)).toBe("ignored");
+    expect(await cardStatus(shared.cards[0]!)).toBe("handled");
+    expect(await cardStatus(shared.cards[1]!)).toBe("handled");
+  });
+
+  it("l'ultima esce SENZA proposta (un grazie): le precedenti restano al giro dopo", async () => {
+    const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
+    await seedProject("Audin", [ada]);
+    const account = await seedAccount(ada, `ada-box-${randomUUID()}@acme.com`);
+    const threadId = `t-${randomUUID()}`;
+    const first = await seedMessage(account.id, { threadId, receivedAt: new Date(Date.now() - 120_000), textExcerpt: "Ci serve l'export." });
+    await seedMessage(account.id, { threadId, receivedAt: new Date(Date.now() - 60_000), textExcerpt: "Grazie!" });
+    await classifyNewMessagesV2(deps(new FakeRunner([JSON.stringify({ importance: "low", summary: "grazie", projects: [] })])), account.id);
+    const [row] = await db.select().from(emailMessages).where(eq(emailMessages.id, first.id));
+    expect(row).toMatchObject({ status: "new", classificationState: null });
+  });
+
+  it("il gemello: l'ultima copiata da un'altra casella chiude anche lei le precedenti, e una superata si copia superata, senza pagare", async () => {
+    const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
+    const bruno = await seedUser(`bruno-${randomUUID()}@acme.com`);
+    const audin = await seedProject("Audin", [ada, bruno]);
+    const boxA = await seedAccount(ada, `ada-box-${randomUUID()}@acme.com`);
+    const boxB = await seedAccount(bruno, `bruno-box-${randomUUID()}@acme.com`);
+    const [r1, r2] = [`<r1-${randomUUID()}@c>`, `<r2-${randomUUID()}@c>`];
+    const tA = `tA-${randomUUID()}`;
+    const tB = `tB-${randomUUID()}`;
+    const at = (ms: number) => new Date(Date.now() - ms);
+    // Casella A, primo giro: classifica l'ultima e supera la prima.
+    await seedMessage(boxA.id, { threadId: tA, rfcMessageId: r1, receivedAt: at(120_000) });
+    await seedMessage(boxA.id, { threadId: tA, rfcMessageId: r2, receivedAt: at(60_000) });
+    const runner = new FakeRunner([task(audin, "Export CSV")]);
+    await classifyNewMessagesV2(deps(runner), boxA.id);
+    expect(runner.calls).toHaveLength(1);
+    // Casella B, le stesse due mail: l'ultima si copia, la prima si chiude; nessun run.
+    const firstB = await seedMessage(boxB.id, { threadId: tB, rfcMessageId: r1, receivedAt: at(120_000) });
+    const lastB = await seedMessage(boxB.id, { threadId: tB, rfcMessageId: r2, receivedAt: at(60_000) });
+    await classifyNewMessagesV2(deps(runner), boxB.id);
+    expect(runner.calls).toHaveLength(1);
+    const [b1] = await db.select().from(emailMessages).where(eq(emailMessages.id, firstB.id));
+    expect(b1).toMatchObject({ status: "ignored", outcome: { type: "superseded_in_thread", byMessageId: lastB.id } });
+    // E una superata copiata da sola (la sua gemella superata in A) non si paga.
+    const lone = await seedMessage(boxB.id, { threadId: `tC-${randomUUID()}`, rfcMessageId: r1 });
+    await classifyNewMessagesV2(deps(runner), boxB.id);
+    expect(runner.calls).toHaveLength(1);
+    const [l] = await db.select().from(emailMessages).where(eq(emailMessages.id, lone.id));
+    expect(l).toMatchObject({ status: "ignored", classificationState: "done", outcome: { type: "superseded_in_thread" } });
+  });
+});

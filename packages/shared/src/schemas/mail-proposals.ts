@@ -84,7 +84,14 @@ export const mailProposalMeetingOriginSchema = z.object({
   at: z.iso.datetime(),
 });
 
-export const mailProposalStatusSchema = z.enum(["open", "confirmed", "ignored", "handed", "failed"]);
+/**
+ * `expired` (revisione della #164, 29 nov 2026): una proposta che nessuno ha
+ * deciso e che non si decide più — scaduta (la classificazione di prima,
+ * migrazione 0249; un appuntamento uscito dalla finestra) o SUPERATA da una
+ * mail successiva dello stesso thread. Un valore nuovo è additivo per i client
+ * (`readerSchema` lo apre come `UNKNOWN`).
+ */
+export const mailProposalStatusSchema = z.enum(["open", "confirmed", "ignored", "handed", "failed", "expired"]);
 export type MailProposalStatus = z.infer<typeof mailProposalStatusSchema>;
 
 export const mailProposalSchema = z.object({

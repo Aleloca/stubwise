@@ -524,6 +524,17 @@ describe("Contributor: si toglie solo chi questa chiamata ha creato (review dell
   });
 });
 
+describe("revisione della #164: lo stato `expired`", () => {
+  it("una condivisa SUPERATA da una mail successiva si legge `expired`; una ignorata da una persona resta `ignored`", async () => {
+    const { ada, proposal } = await seed();
+    const { eq } = await import("drizzle-orm");
+    await db.update(emailProposals).set({ status: "ignored", outcome: { type: "superseded_by_message", byEmailMessageId: randomUUID() } }).where(eq(emailProposals.id, proposal.id));
+    expect(((await get(ada.headers, `/api/me/mail/proposals/${proposal.id}`)).json() as { status: string }).status).toBe("expired");
+    await db.update(emailProposals).set({ outcome: { type: "ignored" } }).where(eq(emailProposals.id, proposal.id));
+    expect(((await get(ada.headers, `/api/me/mail/proposals/${proposal.id}`)).json() as { status: string }).status).toBe("ignored");
+  });
+});
+
 describe("le proposte di PRIMA in /proposals (una fonte sola)", () => {
   async function legacy() {
     const { ada, carla, message: shared } = await seed();
@@ -570,6 +581,14 @@ describe("le proposte di PRIMA in /proposals (una fonte sola)", () => {
     expect(item.sharedWith).toEqual([]);
     // La classificazione di prima non c'è più: nessuna azione, nemmeno su una ancora aperta.
     expect({ canConfirm: item.canConfirm, canHand: item.canHand, canReassign: item.canReassign }).toEqual({ canConfirm: false, canHand: false, canReassign: false });
+  });
+
+  it("revisione della #164: una di prima SCADUTA (la 0249) si legge `expired`, non «Ignorata»", async () => {
+    const { ada, old } = await legacy();
+    const { eq } = await import("drizzle-orm");
+    await db.update(emailProposals).set({ status: "ignored", outcome: { type: "expired", reason: "legacy_classification_retired" } }).where(eq(emailProposals.id, old.id));
+    const item = (await get(ada.headers, `/api/me/mail/proposals/${old.id}`)).json() as { status: string };
+    expect(item.status).toBe("expired");
   });
 
   it("NEGATIVO: un altro, anche membro del progetto, non la vede", async () => {

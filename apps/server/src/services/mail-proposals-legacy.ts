@@ -84,9 +84,19 @@ export function modelActions(card: CardEvent | null): { action: MailProposalActi
   return out;
 }
 
-export function legacyStatus(status: string): MailProposalStatus {
+/**
+ * Chiusa SENZA che nessuno decidesse: scaduta (`expired`, la 0249) o superata
+ * da una mail successiva del thread (`superseded_by_message`). Si legge
+ * `expired`, non «Ignorata»: nessuno l'ha ignorata (revisione della #164).
+ */
+export function closedUndecided(outcome: unknown): boolean {
+  const type = typeof outcome === "object" && outcome !== null ? (outcome as Record<string, unknown>).type : undefined;
+  return type === "expired" || type === "superseded_by_message";
+}
+
+export function legacyStatus(status: string, outcome?: unknown): MailProposalStatus {
   if (status === "actioned") return "confirmed";
-  if (status === "ignored") return "ignored";
+  if (status === "ignored") return closedUndecided(outcome) ? "expired" : "ignored";
   if (status === "failed") return "failed";
   return "open";
 }
@@ -128,7 +138,7 @@ export function cardRule(stored: MailProposalStatus, card: CardState): {
 }
 
 export function legacyState(row: Pick<LegacyRow, "proposal"> & CardState): ReturnType<typeof cardRule> {
-  return cardRule(legacyStatus(row.proposal.status), row);
+  return cardRule(legacyStatus(row.proposal.status, row.proposal.outcome), row);
 }
 
 /** La stessa regola in SQL, per contare: aperta e con la card (se c'è) non gestita. */

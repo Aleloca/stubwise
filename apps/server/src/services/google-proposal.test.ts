@@ -19,29 +19,28 @@ import {
   ticketEvents,
   tickets,
   users,
-  type Db, ticketColumns } from "@stubwise/db";
+  type Db,
+} from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import { seedRepository, startTestDb } from "@stubwise/db/testing";
 import type { GoogleProposalAction, GoogleProposalEvent } from "@stubwise/notifications";
-import { createTicket } from "../db/tickets.js";
 import type { Actor } from "./jobs.js";
 import { answerGoogleProposal, handGoogleProposal } from "./google-proposal.js";
 
 /**
  * Test di `answerGoogleProposal` (fase 6, Task 11; fase 6b, Task 6): per
- * ciascuna delle sette azioni, claim → mutazione → stato della riga sorgente,
- * più le guardie d'ingresso e i due nuovi errori (`target_gone`,
- * `action_failed`). Segue lo stesso stile di `pulse.test.ts` — Postgres reale
- * via testcontainers, perché quello che conta è un claim guardato e una
- * transazione, cose che un fake `Db` non saprebbe raccontare.
+ * ciascuna azione del calendario, claim → mutazione → stato della riga
+ * sorgente, più le guardie d'ingresso e i due errori (`target_gone`,
+ * `action_failed`). Dal 29 nov 2026 le card della POSTA non si decidono più
+ * (gruppo «le card della POSTA non si decidono più»): i casi che le
+ * esercitavano sono usciti con la classificazione di prima. Segue lo stesso
+ * stile di `pulse.test.ts` — Postgres reale via testcontainers, perché quello
+ * che conta è un claim guardato e una transazione, cose che un fake `Db` non
+ * saprebbe raccontare.
  *
- * Fase 6b: un `email_messages` (il padre) può avere PIÙ figli
- * `email_proposals`, uno per progetto — `seedEmailProposalRow` ne crea uno, e
- * `seedProposal` per `source: "email"` lega la notifica al FIGLIO (il
- * `sourceId` passato è ormai `email_proposals.id`, non più
- * `email_messages.id`). Il gruppo "sorelle" verifica esplicitamente che
- * confermare/fallire un figlio non tocchi gli altri figli dello stesso
- * padre.
+ * Le fixture di posta restano per quel gruppo: `seedEmailProposalRow` crea un
+ * figlio `email_proposals` (fase 6b), e `seedProposal` per `source: "email"`
+ * lega la notifica al FIGLIO.
  */
 
 let testDb: TestDb;
@@ -134,18 +133,6 @@ async function seedOther(): Promise<Actor> {
     .values({ email: `other-${randomUUID()}@acme.test`, passwordHash: "x", role: "admin" })
     .returning({ id: users.id, role: users.role });
   return { id: user!.id, role: user!.role };
-}
-
-/** Un ticket APERTO nel progetto dato. */
-async function seedTicket(projectId: string, overrides: Partial<Parameters<typeof createTicket>[1]> = {}) {
-  return createTicket(db, {
-    projectId,
-    title: "Ticket di test",
-    type: "bug",
-    priority: "medium",
-    source: "manual",
-    ...overrides,
-  });
 }
 
 /** Riga `email_messages` `proposed`, per l'account dato. */
@@ -258,11 +245,13 @@ async function seedProposal(args: {
   actions: GoogleProposalAction[];
   options?: { label: string }[];
   status?: "open" | "handled" | "snoozed";
+  /** Il `source` scritto DENTRO l'evento, se diverso da quello di default (vedi sopra). */
+  eventSource?: string;
 }): Promise<{ notificationId: string; proposalId: string }> {
   const proposalId = randomUUID();
   const options = args.options ?? args.actions.map((a) => ({ label: a.type }));
   const status = args.status ?? "open";
-  const eventSource = args.source === "calendar" ? "calendar" : "email";
+  const eventSource = args.eventSource ?? (args.source === "calendar" ? "calendar" : "email");
   const [row] = await db
     .insert(notifications)
     .values({
@@ -270,7 +259,10 @@ async function seedProposal(args: {
       kind: "google.proposal",
       status,
       handledAt: status === "handled" ? new Date() : null,
-      event: proposalEvent(proposalId, eventSource, options, args.actions) as unknown as Record<string, unknown>,
+      event: {
+        ...(proposalEvent(proposalId, "email", options, args.actions) as unknown as Record<string, unknown>),
+        source: eventSource,
+      },
     })
     .returning({ id: notifications.id });
   if (args.source === "email") {
@@ -290,6 +282,27 @@ async function seedProposal(args: {
       .where(eq(calendarEvents.id, args.sourceId));
   }
   return { notificationId: row!.id, proposalId };
+}
+
+/**
+ * Una card `google.proposal` del CALENDARIO, aperta, per un proprietario
+ * nuovo: le sole card di proposta che si decidono ancora dal 29 nov 2026.
+ * `actions` può dipendere dal progetto del proprietario.
+ */
+async function seedCalendarCard(
+  actions: GoogleProposalAction[] | ((projectId: string) => GoogleProposalAction[]),
+  options?: { label: string }[],
+) {
+  const { owner, projectId, accountId } = await seedOwner();
+  const event = await seedCalendarRow(accountId, projectId);
+  const { notificationId, proposalId } = await seedProposal({
+    ownerId: owner.id,
+    sourceId: event.id,
+    source: "calendar",
+    actions: typeof actions === "function" ? actions(projectId) : actions,
+    ...(options ? { options } : {}),
+  });
+  return { owner, projectId, accountId, event, notificationId, proposalId };
 }
 
 /**
@@ -369,64 +382,35 @@ describe("answerGoogleProposal — guardie d'ingresso", () => {
   });
 
   it("utente diverso dal proprietario (admin incluso) → not_found, mai forbidden", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "ignore" }],
-    });
+    const { owner, event, notificationId } = await seedCalendarCard([{ type: "ignore" }]);
     const other = await seedOther();
 
     const result = await answerGoogleProposal(db, { notificationId, actor: other, optionIndex: 0 });
     expect(result).toEqual({ ok: false, error: "not_found" });
     // Nessun claim è avvenuto: la riga resta aperta per il vero proprietario.
     expect((await readNotification(notificationId))!.status).toBe("open");
+    expect((await readCalendarEvent(event.id))!.outcome).toBeNull();
+    expect(owner.id).not.toBe(other.id);
   });
 
   it("indice fuori range → invalid_answer, niente claim", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "ignore" }],
-    });
+    const { owner, event, notificationId } = await seedCalendarCard([{ type: "ignore" }]);
 
     const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 5 });
     expect(result).toEqual({ ok: false, error: "invalid_answer" });
     expect((await readNotification(notificationId))!.status).toBe("open");
+    expect((await readCalendarEvent(event.id))!.outcome).toBeNull();
   });
 
   it("indice assente → invalid_answer", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "ignore" }],
-    });
+    const { owner, notificationId } = await seedCalendarCard([{ type: "ignore" }]);
 
     const result = await answerGoogleProposal(db, { notificationId, actor: owner });
     expect(result).toEqual({ ok: false, error: "invalid_answer" });
   });
 
   it("riga già gestita → already_handled con chi l'ha gestita", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "ignore" }],
-    });
+    const { owner, notificationId } = await seedCalendarCard([{ type: "ignore" }]);
     await db
       .update(notifications)
       .set({ status: "handled", handledAt: new Date(), handledByUserId: owner.id })
@@ -441,15 +425,7 @@ describe("answerGoogleProposal — guardie d'ingresso", () => {
   });
 
   it("claim perso fra il pre-check e il claim → already_handled (corsa simulata)", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "ignore" }],
-    });
+    const { owner, event, notificationId } = await seedCalendarCard([{ type: "ignore" }]);
     // La riga passa aperta il pre-check; qualcun altro (un secondo tab) la
     // chiude fra il pre-check e il claim vero e proprio non è simulabile senza
     // un secondo processo — qui si verifica lo stesso ESITO chiudendo la riga
@@ -464,6 +440,173 @@ describe("answerGoogleProposal — guardie d'ingresso", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.error).toBe("already_handled");
+    // Niente dispatch: l'esito dell'evento resta da scrivere.
+    expect((await readCalendarEvent(event.id))!.outcome).toBeNull();
+  });
+
+  it("`projectId` su un'ALTRA azione è RIFIUTATO, non ignorato", async () => {
+    const { owner, event, notificationId } = await seedCalendarCard([{ type: "ignore" }]);
+    const { projectId: other } = await seedProject();
+
+    const result = await answerGoogleProposal(db, {
+      notificationId,
+      actor: owner,
+      optionIndex: 0,
+      projectId: other,
+    });
+    // Ignorarlo ne farebbe una porta di servizio che il prossimo che passa usa
+    // «tanto c'è» (design §3.1bis, condizione 2).
+    expect(result).toEqual({ ok: false, error: "invalid_answer" });
+    expect((await readCalendarEvent(event.id))!.outcome).toBeNull();
+    expect((await readNotification(notificationId))!.status).toBe("open");
+  });
+
+  it("`reassign_project` non è eseguibile su una proposta di CALENDARIO", async () => {
+    const { owner, projectId, accountId } = await seedOwner();
+    const { projectId: other } = await seedProject();
+    const event = await seedCalendarRow(accountId, projectId);
+    const { notificationId } = await seedProposal({
+      ownerId: owner.id,
+      sourceId: event.id,
+      source: "calendar",
+      actions: [{ type: "reassign_project" }],
+    });
+
+    const result = await answerGoogleProposal(db, {
+      notificationId,
+      actor: owner,
+      optionIndex: 0,
+      projectId: other,
+    });
+    expect(result).toEqual({ ok: false, error: "proposal_stale" });
+    // Si esce PRIMA del claim: l'evento non è stato toccato e la notifica
+    // resta aperta.
+    expect((await readCalendarEvent(event.id))!.outcome).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Le card della POSTA non si decidono più (29 nov 2026)
+// ---------------------------------------------------------------------------
+
+/**
+ * Revisione della #164: la classificazione di prima della posta è uscita il
+ * 29 nov 2026 (la 0249 ne ha chiuse scadute le proposte aperte). Una card
+ * `google.proposal` con `source` di POSTA (`email`, `email_triage`) rimasta
+ * aperta — un client vecchio, una corsa con la migrazione — non si conferma,
+ * non si ignora e non si passa: `already_handled`, e nessuna riga cambia.
+ * Il calendario per casella risponde come sempre (ultimo caso, per contrasto).
+ */
+describe("answerGoogleProposal / handGoogleProposal — le card della POSTA non si decidono più", () => {
+  /** Una card di posta FIGLIA e una di SMISTAMENTO, aperte, con le loro righe. */
+  async function seedMailCards() {
+    const { owner, projectId, accountId } = await seedOwner();
+    const email = await seedEmailRow(accountId, projectId);
+    const child = await seedEmailProposalRow(email.id, projectId, { status: "proposed" });
+    const mail = await seedProposal({
+      ownerId: owner.id,
+      sourceId: child.id,
+      source: "email",
+      actions: [{ type: "create_backlog_item", projectId, title: "Export CSV" }, { type: "ignore" }],
+    });
+    const triage = await seedTriageEmailRow(accountId);
+    const triageCard = await seedProposal({
+      ownerId: owner.id,
+      sourceId: triage.id,
+      source: "email_triage",
+      eventSource: "email_triage",
+      actions: [{ type: "choose_project", projectId }, { type: "ignore" }],
+    });
+    return { owner, projectId, accountId, email, child, mail, triage, triageCard };
+  }
+
+  it("conferma, «Non fare nulla» e «Passa al progetto» → already_handled; card, righe e voci INVARIATE", async () => {
+    const { owner, projectId, email, child, mail, triage, triageCard } = await seedMailCards();
+    const before = {
+      mailCard: await readNotification(mail.notificationId),
+      triageCard: await readNotification(triageCard.notificationId),
+      child: await readEmailProposal(child.id),
+      email: await readEmailMessage(email.id),
+      triage: await readEmailMessage(triage.id),
+    };
+
+    for (const notificationId of [mail.notificationId, triageCard.notificationId]) {
+      for (const optionIndex of [0, 1]) {
+        expect(await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex })).toEqual({
+          ok: false,
+          error: "already_handled",
+          handledBy: expect.objectContaining({ id: owner.id }),
+        });
+      }
+      expect(await handGoogleProposal(db, { notificationId, actor: owner })).toEqual({
+        ok: false,
+        error: "already_handled",
+        handledBy: expect.objectContaining({ id: owner.id }),
+      });
+    }
+
+    // Niente è cambiato: né le card (ancora aperte), né le righe di posta.
+    expect(await readNotification(mail.notificationId)).toEqual(before.mailCard);
+    expect(await readNotification(triageCard.notificationId)).toEqual(before.triageCard);
+    expect(before.mailCard!.status).toBe("open");
+    expect(await readEmailProposal(child.id)).toEqual(before.child);
+    expect(before.child!.status).toBe("proposed");
+    expect(before.child!.outcome).toBeNull();
+    expect(await readEmailMessage(email.id)).toEqual(before.email);
+    expect(await readEmailMessage(triage.id)).toEqual(before.triage);
+    expect(before.triage!.status).toBe("classified");
+    // Nessuna voce, nessuna card passata.
+    expect(await db.select().from(backlogJobs).where(eq(backlogJobs.projectId, projectId))).toHaveLength(0);
+    expect(
+      await db.select().from(notifications).where(eq(notifications.kind, "google.proposal_handed")),
+    ).toHaveLength(0);
+  });
+
+  it("anche una card PASSATA di posta (`google.proposal_handed`) aperta risponde already_handled", async () => {
+    const { owner, projectId, child } = await seedMailCards();
+    const [handed] = await db
+      .insert(notifications)
+      .values({
+        userId: owner.id,
+        kind: "google.proposal_handed",
+        status: "open",
+        projectId,
+        event: {
+          ...(proposalEvent(child.id, "email", [{ label: "Apri una voce" }, { label: "Non fare nulla" }], [
+            { type: "create_backlog_item", projectId, title: "Export CSV" },
+            { type: "ignore" },
+          ]) as unknown as Record<string, unknown>),
+          kind: "google.proposal_handed",
+          sourceOptionIndices: [0, 1],
+        },
+      })
+      .returning({ id: notifications.id });
+
+    const result = await answerGoogleProposal(db, { notificationId: handed!.id, actor: owner, optionIndex: 0 });
+    expect(result).toMatchObject({ ok: false, error: "already_handled" });
+    expect((await readNotification(handed!.id))!.status).toBe("open");
+    expect((await readEmailProposal(child.id))!.status).toBe("proposed");
+    expect(await db.select().from(backlogJobs).where(eq(backlogJobs.projectId, projectId))).toHaveLength(0);
+  });
+
+  it("per contrasto: la card del CALENDARIO della stessa persona si decide come sempre", async () => {
+    const { owner, projectId, accountId, mail } = await seedMailCards();
+    const event = await seedCalendarRow(accountId, projectId);
+    const { notificationId } = await seedProposal({
+      ownerId: owner.id,
+      sourceId: event.id,
+      source: "calendar",
+      actions: [{ type: "acknowledge_reminder" }, { type: "ignore" }],
+    });
+
+    expect(await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 1 })).toEqual({
+      ok: true,
+      changedNotificationIds: [notificationId],
+    });
+    expect((await readCalendarEvent(event.id))!.outcome).toEqual({ type: "ignored", chosenIndices: [1] });
+    expect((await readNotification(notificationId))!.status).toBe("handled");
+    // La card di posta accanto resta com'era.
+    expect((await readNotification(mail.notificationId))!.status).toBe("open");
   });
 });
 
@@ -472,20 +615,14 @@ describe("answerGoogleProposal — guardie d'ingresso", () => {
 // ---------------------------------------------------------------------------
 
 describe("answerGoogleProposal — create_backlog_item", () => {
-  it("accoda il job intake e chiude la riga actioned", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [
-        { type: "create_backlog_item", projectId, title: "Export CSV", body: "Da un'email di Laura." },
+  it("accoda il job intake e chiude l'esito dell'evento (fonte calendario)", async () => {
+    const { owner, projectId, event, notificationId } = await seedCalendarCard(
+      (projectId) => [
+        { type: "create_backlog_item", projectId, title: "Export CSV", body: "Dalla serie «Demo col cliente»." },
         { type: "ignore" },
       ],
-      options: [{ label: "Apri una voce di backlog: Export CSV" }, { label: "Non fare nulla" }],
-    });
+      [{ label: "Apri una voce di backlog: Export CSV" }, { label: "Non fare nulla" }],
+    );
 
     const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
     expect(result).toEqual({ ok: true, changedNotificationIds: [notificationId] });
@@ -493,35 +630,29 @@ describe("answerGoogleProposal — create_backlog_item", () => {
     const jobs = await db.select().from(backlogJobs).where(eq(backlogJobs.projectId, projectId));
     expect(jobs).toHaveLength(1);
     expect(jobs[0]!.kind).toBe("intake");
-    // Nata da un'email in entrata (review della F3): la richiesta lo ricorderà.
+    // Contenuto esterno (review della F3): la richiesta lo ricorderà.
     expect(jobs[0]!.payload).toMatchObject({ externalOrigin: "email" });
 
-    // Fase 6b: l'esito si scrive sul FIGLIO, non più sul messaggio padre.
-    const proposal = await readEmailProposal(child.id);
-    expect(proposal!.status).toBe("actioned");
-    expect(proposal!.outcome).toMatchObject({ type: "backlog_item" });
+    const row = await readCalendarEvent(event.id);
+    expect(row!.outcome).toEqual({ type: "backlog_item", jobId: jobs[0]!.id, chosenIndices: [0] });
+    // `calendar_events.status` è quello di GOOGLE: mai toccato.
+    expect(row!.status).toBe("confirmed");
 
     expect((await readNotification(notificationId))!.status).toBe("handled");
   });
 
-  it("progetto sparito → target_gone, riga failed e riproponibile", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
+  it("progetto sparito → target_gone, esito failed e riproponibile", async () => {
     const ghostProjectId = randomUUID();
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "create_backlog_item", projectId: ghostProjectId, title: "X" }],
-    });
+    const { owner, event, notificationId } = await seedCalendarCard([
+      { type: "create_backlog_item", projectId: ghostProjectId, title: "X" },
+    ]);
 
     const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
     expect(result).toEqual({ ok: false, error: "target_gone" });
 
-    const proposal = await readEmailProposal(child.id);
-    expect(proposal!.status).toBe("failed");
-    expect(proposal!.error).toContain("target_gone");
+    const row = await readCalendarEvent(event.id);
+    expect(row!.outcome).toMatchObject({ type: "failed", chosenIndices: [0] });
+    expect((row!.outcome as { error?: string }).error).toContain("target_gone");
     // La notifica resta chiusa (il claim è avvenuto): non si ripropone da sola.
     expect((await readNotification(notificationId))!.status).toBe("handled");
   });
@@ -608,557 +739,10 @@ describe("answerGoogleProposal — acknowledge_reminder", () => {
 });
 
 // ---------------------------------------------------------------------------
-// update_ticket
-// ---------------------------------------------------------------------------
-
-describe("answerGoogleProposal — update_ticket", () => {
-  it("applica la patch con l'attore giusto e registra l'evento", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const ticket = await seedTicket(projectId);
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [
-        { type: "update_ticket", ticketId: ticket.id, status: "in_progress", priority: "high" },
-        { type: "ignore" },
-      ],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-    expect(result.ok).toBe(true);
-
-    const [updated] = await db.select(ticketColumns).from(tickets).where(eq(tickets.id, ticket.id));
-    expect(updated!.status).toBe("in_progress");
-    expect(updated!.priority).toBe("high");
-
-    const events = await db.select().from(ticketEvents).where(eq(ticketEvents.ticketId, ticket.id));
-    expect(events.every((e) => e.actorId === owner.id)).toBe(true);
-    expect(events.map((e) => e.kind).sort()).toEqual(["priority_changed", "status_changed"]);
-  });
-
-  it("ticket sparito → target_gone", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const ghostTicketId = randomUUID();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "update_ticket", ticketId: ghostTicketId, status: "done" }],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-    expect(result).toEqual({ ok: false, error: "target_gone" });
-    expect((await readEmailProposal(child.id))!.status).toBe("failed");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// comment_ticket
-// ---------------------------------------------------------------------------
-
-describe("answerGoogleProposal — comment_ticket", () => {
-  it("aggiunge un commento di sistema col link al thread Gmail", async () => {
-    const { owner, projectId, accountId, mailboxEmail } = await seedOwner();
-    const ticket = await seedTicket(projectId);
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [
-        { type: "comment_ticket", ticketId: ticket.id, body: "Laura chiede conferma della data." },
-        { type: "ignore" },
-      ],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-    expect(result.ok).toBe(true);
-
-    const [comment] = await db.select().from(comments).where(eq(comments.ticketId, ticket.id));
-    expect(comment!.authorType).toBe("system");
-    expect(comment!.authorId).toBeNull();
-    expect(comment!.body).toContain("Laura chiede conferma della data.");
-    expect(comment!.body).toContain(encodeURIComponent(mailboxEmail));
-    expect(comment!.body).toContain(email.threadId);
-  });
-
-  it("ticket sparito → target_gone", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const ghostTicketId = randomUUID();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "comment_ticket", ticketId: ghostTicketId, body: "x" }],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-    expect(result).toEqual({ ok: false, error: "target_gone" });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// record_decision
-// ---------------------------------------------------------------------------
-
-describe("answerGoogleProposal — record_decision", () => {
-  it("registra la decisione da un TEMPLATE (mai la prosa dell'azione), sourceKey email:<messageId>", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const ticket = await seedTicket(projectId);
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [
-        {
-          type: "record_decision",
-          projectId,
-          ticketId: ticket.id,
-          title: "Titolo scritto dal modello",
-          decision: "Testo generato dal modello, non deve comparire nel registro.",
-        },
-        { type: "ignore" },
-      ],
-      options: [{ label: "Registra la decisione: Rinviare il rilascio" }, { label: "Non fare nulla" }],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-    expect(result.ok).toBe(true);
-
-    const rows = await db.select().from(projectDecisions).where(eq(projectDecisions.projectId, projectId));
-    expect(rows).toHaveLength(1);
-    const row = rows[0]!;
-    expect(row.source).toBe("email");
-    expect(row.sourceKey).toBe(`email:${email.gmailMessageId}`);
-    expect(row.ticketId).toBe(ticket.id);
-    expect(row.decidedByUserId).toBe(owner.id);
-    // Il TEMPLATE porta l'etichetta dell'opzione (già composta), non la prosa
-    // libera dell'azione.
-    expect(row.decision).toContain("Registra la decisione: Rinviare il rilascio");
-    expect(JSON.stringify(row)).not.toContain("Testo generato dal modello");
-  });
-
-  it("sourceKey idempotente: una seconda `recordDecision` con la stessa chiave non duplica", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "record_decision", projectId, title: "T", decision: "D" }],
-    });
-    await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-
-    // La notifica è già chiusa: una seconda `answerGoogleProposal` sullo
-    // stesso claim non è possibile (è esattamente il punto del claim). Qui si
-    // verifica l'idempotenza dello STESSO scrittore (`recordDecision`, mai
-    // ridichiarato) con la stessa chiave, come farebbe un secondo tick di un
-    // ipotetico retry.
-    const { recordDecision } = await import("@stubwise/db");
-    const again = await recordDecision(db, {
-      projectId,
-      source: "email",
-      sourceKey: `email:${email.gmailMessageId}`,
-      title: "Titolo diverso",
-      decision: "Decisione diversa",
-    });
-    expect(again).toBeNull();
-
-    const rows = await db.select().from(projectDecisions).where(eq(projectDecisions.projectId, projectId));
-    expect(rows).toHaveLength(1);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// choose_project
-// ---------------------------------------------------------------------------
-
-describe("answerGoogleProposal — choose_project (DEPRECATA, solo card storiche, fase 6b Task 6)", () => {
-  it("chiude il FIGLIO corrente con un outcome di riassegnazione, senza spostarne project_id", async () => {
-    const { owner, projectId: originalProjectId, accountId } = await seedOwner();
-    const { projectId: chosenProjectId } = await seedProject();
-    const email = await seedEmailRow(accountId, originalProjectId);
-    // Card storica: un figlio nato prima della fase 6b, per il progetto ambiguo/sbagliato.
-    const child = await seedEmailProposalRow(email.id, originalProjectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [
-        { type: "choose_project", projectId: chosenProjectId },
-        { type: "choose_project", projectId: originalProjectId },
-        { type: "ignore" },
-      ],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-    expect(result.ok).toBe(true);
-
-    const proposal = await readEmailProposal(child.id);
-    // `project_id` del figlio NON si sposta (evita la violazione dell'unique
-    // `(email_message_id, project_id)` se una riga per la coppia esistesse
-    // già): resta quello ORIGINALE, il figlio è solo CHIUSO.
-    expect(proposal!.projectId).toBe(originalProjectId);
-    expect(proposal!.status).toBe("actioned");
-    expect(proposal!.outcome).toMatchObject({ type: "reassigned_project", projectId: chosenProjectId });
-
-    // Il padre NON torna a `new` (romperebbe le eventuali sorelle): l'unica
-    // scrittura sul padre è `updated_at`, via `markSourceOutcome`.
-    const msg = await readEmailMessage(email.id);
-    expect(msg!.status).not.toBe("new");
-    expect(msg!.projectId).toBe(originalProjectId);
-  });
-
-  it("non tocca le proposte sorelle sullo stesso messaggio (per altri progetti)", async () => {
-    const { owner, projectId: originalProjectId, accountId } = await seedOwner();
-    const { projectId: chosenProjectId } = await seedProject();
-    const { projectId: siblingProjectId } = await seedProject();
-    const email = await seedEmailRow(accountId, originalProjectId);
-    const child = await seedEmailProposalRow(email.id, originalProjectId);
-    const sibling = await seedEmailProposalRow(email.id, siblingProjectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "choose_project", projectId: chosenProjectId }, { type: "ignore" }],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-    expect(result.ok).toBe(true);
-
-    // La sorella (progetto diverso, mai coinvolta in questa notifica) resta
-    // esattamente come prima: nessuna proprietà toccata.
-    const siblingAfter = await readEmailProposal(sibling.id);
-    expect(siblingAfter!.status).toBe("classified");
-    expect(siblingAfter!.projectId).toBe(siblingProjectId);
-    expect(siblingAfter!.outcome).toBeNull();
-    expect(siblingAfter!.proposalNotificationId).toBeNull();
-  });
-
-  it("progetto scelto sparito → target_gone, il figlio resta classified (nessuna scrittura)", async () => {
-    const { owner, projectId: originalProjectId, accountId } = await seedOwner();
-    const ghostProjectId = randomUUID();
-    const email = await seedEmailRow(accountId, originalProjectId);
-    const child = await seedEmailProposalRow(email.id, originalProjectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "choose_project", projectId: ghostProjectId }],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-    expect(result).toEqual({ ok: false, error: "target_gone" });
-    // `target_gone` esce PRIMA di ogni mutazione applicativa DENTRO
-    // `dispatchAction` (nessun outcome di riassegnazione scritto), ma
-    // `answerGoogleProposal` marca comunque la riga `failed` fuori da quella
-    // transazione — stesso percorso di ogni altra azione con `target_gone`.
-    const proposal = await readEmailProposal(child.id);
-    expect(proposal!.status).toBe("failed");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// reassign_project
-// ---------------------------------------------------------------------------
-
-/**
- * SPOSTARE UNA PROPOSTA SUL PROGETTO GIUSTO (17 set 2026).
- *
- * Il caso vero che l'ha motivata: una mail attribuita al progetto sbagliato
- * dal routing, che chi legge riconosce come di un altro progetto.
- *
- * Le asserzioni guardano i VALORI prima/dopo, non l'esito della chiamata: è
- * l'invariante della 6b («confermare una proposta non chiude le sorelle») a
- * essere in gioco, e questo batch ne è il candidato più probabile a
- * incrinarla.
- */
-describe("answerGoogleProposal — reassign_project (17 set 2026)", () => {
-  it("chiude la proposta corrente verso il progetto scelto e ne crea una NUOVA col marcatore", async () => {
-    const { owner, projectId: wilco, accountId } = await seedOwner();
-    const { projectId: carelli } = await seedProject();
-    const email = await seedEmailRow(accountId, wilco);
-    const child = await seedEmailProposalRow(email.id, wilco);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "reassign_project" }, { type: "ignore" }],
-    });
-
-    const result = await answerGoogleProposal(db, {
-      notificationId,
-      actor: owner,
-      optionIndex: 0,
-      projectId: carelli,
-    });
-    expect(result.ok).toBe(true);
-
-    // La corrente si chiude, e l'esito dice DOVE è andata — mai un `ignored`
-    // nudo: fra le gestite deve restare leggibile.
-    const closed = await readEmailProposal(child.id);
-    expect(closed!.status).toBe("ignored");
-    expect(closed!.outcome).toMatchObject({ type: "reassigned_to", projectId: carelli });
-    expect(closed!.projectId).toBe(wilco);
-
-    // La riga NUOVA nasce nello stato in cui il poller la pesca, e porta il
-    // marcatore che gli dice di rifare i suggerimenti prima di pubblicare.
-    const [created] = await db
-      .select()
-      .from(emailProposals)
-      .where(and(eq(emailProposals.emailMessageId, email.id), eq(emailProposals.projectId, carelli)));
-    expect(created!.status).toBe("classified");
-    expect(created!.proposalNotificationId).toBeNull();
-    expect(created!.classification).toMatchObject({ needsReclassification: true, reassignedFrom: wilco });
-  });
-
-  it("le SORELLE non si toccano: valori identici prima e dopo", async () => {
-    const { owner, projectId: wilco, accountId } = await seedOwner();
-    const { projectId: carelli } = await seedProject();
-    const { projectId: siblingProjectId } = await seedProject();
-    const email = await seedEmailRow(accountId, wilco);
-    const child = await seedEmailProposalRow(email.id, wilco);
-    const sibling = await seedEmailProposalRow(email.id, siblingProjectId);
-    const siblingBefore = await readEmailProposal(sibling.id);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "reassign_project" }, { type: "ignore" }],
-    });
-
-    const result = await answerGoogleProposal(db, {
-      notificationId,
-      actor: owner,
-      optionIndex: 0,
-      projectId: carelli,
-    });
-    expect(result.ok).toBe(true);
-
-    // I VALORI, non l'assenza di errori: status, progetto, classificazione,
-    // esito e notifica della sorella devono essere gli stessi di prima.
-    const siblingAfter = await readEmailProposal(sibling.id);
-    expect(siblingAfter!.status).toBe(siblingBefore!.status);
-    expect(siblingAfter!.projectId).toBe(siblingBefore!.projectId);
-    expect(siblingAfter!.classification).toEqual(siblingBefore!.classification);
-    expect(siblingAfter!.outcome).toBeNull();
-    expect(siblingAfter!.proposalNotificationId).toBeNull();
-  });
-
-  it("il PADRE non si tocca: solo `updated_at` cambia", async () => {
-    const { owner, projectId: wilco, accountId } = await seedOwner();
-    const { projectId: carelli } = await seedProject();
-    const email = await seedEmailRow(accountId, wilco);
-    const child = await seedEmailProposalRow(email.id, wilco);
-    const before = await readEmailMessage(email.id);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "reassign_project" }],
-    });
-
-    const result = await answerGoogleProposal(db, {
-      notificationId,
-      actor: owner,
-      optionIndex: 0,
-      projectId: carelli,
-    });
-    expect(result.ok).toBe(true);
-
-    const after = await readEmailMessage(email.id);
-    // `project_id` e `scope_project_ids` sono ciò che il ROUTING aveva
-    // dedotto: restano com'erano anche dopo che una persona ha corretto UNA
-    // proposta. Idem `status`, `outcome` e la notifica del padre.
-    expect(after!.status).toBe(before!.status);
-    expect(after!.projectId).toBe(before!.projectId);
-    expect(after!.scopeProjectIds).toEqual(before!.scopeProjectIds);
-    expect(after!.proposalNotificationId).toBe(before!.proposalNotificationId);
-    expect(after!.outcome).toBe(before!.outcome);
-  });
-
-  it("progetto già proposto → `already_proposed`, e la proposta esistente è INVARIATA", async () => {
-    const { owner, projectId: wilco, accountId } = await seedOwner();
-    const { projectId: carelli } = await seedProject();
-    const email = await seedEmailRow(accountId, wilco);
-    const child = await seedEmailProposalRow(email.id, wilco);
-    // Su Carelli una card c'è GIÀ: l'insert del dispatch ha
-    // `onConflictDoUpdate` sulla coppia, quindi senza i due controlli la
-    // sovrascriverebbe in silenzio.
-    const existing = await seedEmailProposalRow(email.id, carelli, { status: "proposed" });
-    const existingBefore = await readEmailProposal(existing.id);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "reassign_project" }],
-    });
-
-    const result = await answerGoogleProposal(db, {
-      notificationId,
-      actor: owner,
-      optionIndex: 0,
-      projectId: carelli,
-    });
-    expect(result).toEqual({ ok: false, error: "already_proposed" });
-
-    // LA PROVA che il conflitto non ha sovrascritto niente.
-    const existingAfter = await readEmailProposal(existing.id);
-    expect(existingAfter!.status).toBe(existingBefore!.status);
-    expect(existingAfter!.classification).toEqual(existingBefore!.classification);
-    expect(existingAfter!.outcome).toBeNull();
-
-    // E il pre-check PRIMA del claim è la ragione per cui la proposta su cui
-    // si è premuto resta viva: senza, `propagateHandled` l'avrebbe chiusa e
-    // `markSourceFailed` l'avrebbe marcata `failed` per un gesto che non
-    // cambia niente.
-    const current = await readEmailProposal(child.id);
-    expect(current!.status).toBe("classified");
-    expect(current!.outcome).toBeNull();
-    const [notification] = await db.select().from(notifications).where(eq(notifications.id, notificationId));
-    expect(notification!.status).toBe("open");
-  });
-
-  it("non è eseguibile su una proposta di CALENDARIO", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const { projectId: other } = await seedProject();
-    const event = await seedCalendarRow(accountId, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: event.id,
-      source: "calendar",
-      actions: [{ type: "reassign_project" }],
-    });
-
-    const result = await answerGoogleProposal(db, {
-      notificationId,
-      actor: owner,
-      optionIndex: 0,
-      projectId: other,
-    });
-    expect(result).toEqual({ ok: false, error: "proposal_stale" });
-    // Si esce PRIMA del claim: l'evento non è stato toccato e la notifica
-    // resta aperta.
-    expect((await readCalendarEvent(event.id))!.outcome).toBeNull();
-  });
-
-  it("non è eseguibile su una proposta di SMISTAMENTO", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const { projectId: other } = await seedProject();
-    const email = await seedEmailRow(accountId, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: email.id,
-      source: "email_triage",
-      actions: [{ type: "reassign_project" }],
-    });
-
-    const result = await answerGoogleProposal(db, {
-      notificationId,
-      actor: owner,
-      optionIndex: 0,
-      projectId: other,
-    });
-    expect(result).toEqual({ ok: false, error: "proposal_stale" });
-    const msg = await readEmailMessage(email.id);
-    expect(msg!.outcome).toBeNull();
-  });
-
-  it("`projectId` su un'ALTRA azione è RIFIUTATO, non ignorato", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const { projectId: other } = await seedProject();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "ignore" }],
-    });
-
-    const result = await answerGoogleProposal(db, {
-      notificationId,
-      actor: owner,
-      optionIndex: 0,
-      projectId: other,
-    });
-    // Ignorarlo ne farebbe una porta di servizio che il prossimo che passa usa
-    // «tanto c'è» (design §3.1bis, condizione 2).
-    expect(result).toEqual({ ok: false, error: "invalid_answer" });
-    expect((await readEmailProposal(child.id))!.status).toBe("classified");
-  });
-
-  it("`reassign_project` senza `projectId` è `invalid_answer`", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "reassign_project" }],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-    expect(result).toEqual({ ok: false, error: "invalid_answer" });
-    expect((await readEmailProposal(child.id))!.status).toBe("classified");
-  });
-
-  it("progetto scelto sparito → `target_gone`, nessuna riga nuova", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "reassign_project" }],
-    });
-
-    const result = await answerGoogleProposal(db, {
-      notificationId,
-      actor: owner,
-      optionIndex: 0,
-      projectId: randomUUID(),
-    });
-    expect(result).toEqual({ ok: false, error: "target_gone" });
-    const rows = await db.select().from(emailProposals).where(eq(emailProposals.emailMessageId, email.id));
-    expect(rows).toHaveLength(1);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // ignore
 // ---------------------------------------------------------------------------
 
 describe("answerGoogleProposal — ignore", () => {
-  it("email: status → ignored", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "ignore" }],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-    expect(result.ok).toBe(true);
-    expect((await readEmailProposal(child.id))!.status).toBe("ignored");
-  });
-
   it("calendario: outcome → ignored, status di Google intatto", async () => {
     const { owner, projectId, accountId } = await seedOwner();
     const event = await seedCalendarRow(accountId, projectId);
@@ -1182,26 +766,21 @@ describe("answerGoogleProposal — ignore", () => {
 // ---------------------------------------------------------------------------
 
 describe("answerGoogleProposal — action_failed", () => {
-  it("un imprevisto durante l'azione marca la riga failed e riproponibile (mai un crash)", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
+  it("un imprevisto durante l'azione marca l'esito failed e riproponibile (mai un crash)", async () => {
+    const { owner, projectId, event, notificationId } = await seedCalendarCard((projectId) => [
       // Una data non valida fa esplodere `new Date(...).toISOString()`
       // DENTRO `createMilestone`, dopo il claim: l'imprevisto che
       // `action_failed` esiste per coprire.
-      actions: [{ type: "create_milestone", projectId, name: "X", dueDate: "non-una-data" }],
-    });
+      { type: "create_milestone", projectId, name: "X", dueDate: "non-una-data" },
+    ]);
 
     const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
     expect(result).toEqual({ ok: false, error: "action_failed" });
 
-    const proposal = await readEmailProposal(child.id);
-    expect(proposal!.status).toBe("failed");
-    expect(proposal!.error).toBeTruthy();
+    const row = await readCalendarEvent(event.id);
+    expect(row!.outcome).toMatchObject({ type: "failed", chosenIndices: [0] });
+    expect((row!.outcome as { error?: string }).error).toBeTruthy();
+    expect(row!.status).toBe("confirmed");
     // Nessuna milestone è stata creata: la transazione dell'azione è rientrata.
     expect(await db.select().from(milestones).where(eq(milestones.projectId, projectId))).toHaveLength(0);
     // La notifica resta comunque CHIUSA (claim avvenuto): non riparte da sola.
@@ -1210,554 +789,43 @@ describe("answerGoogleProposal — action_failed", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Sorelle sullo stesso messaggio (fase 6b, Task 6) — il cuore dell'invariante
-// «confermare una proposta non chiude le sorelle»
+// Più azioni insieme (optionIndices) — solo la posta le sommava
 // ---------------------------------------------------------------------------
-
-describe("answerGoogleProposal — sorelle sullo stesso messaggio (fase 6b, Task 6)", () => {
-  it("confermare una proposta NON chiude la sorella (progetto diverso, stesso messaggio) né la sua notifica", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const { projectId: siblingProjectId } = await seedProject();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const sibling = await seedEmailProposalRow(email.id, siblingProjectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [
-        { type: "create_backlog_item", projectId, title: "Export CSV" },
-        { type: "ignore" },
-      ],
-    });
-    // La sorella ha una SUA notifica, aperta e indipendente.
-    const { notificationId: siblingNotificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: sibling.id,
-      source: "email",
-      actions: [{ type: "ignore" }],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-    expect(result.ok).toBe(true);
-
-    // Il figlio confermato è chiuso...
-    const confirmedChild = await readEmailProposal(child.id);
-    expect(confirmedChild!.status).toBe("actioned");
-
-    // ...la sorella resta ESATTAMENTE come prima: nessuna delle sue colonne
-    // è stata scritta da questa conferma.
-    const siblingAfter = await readEmailProposal(sibling.id);
-    expect(siblingAfter!.status).toBe("classified");
-    expect(siblingAfter!.outcome).toBeNull();
-    expect(siblingAfter!.error).toBeNull();
-
-    // La sua notifica resta aperta: il claim (`propagateHandled`) è per
-    // `proposalId`, non per messaggio — vedi il docblock del modulo.
-    expect((await readNotification(siblingNotificationId))!.status).toBe("open");
-  });
-
-  it("un fallimento (dopo il claim) lascia le sorelle sullo stesso messaggio completamente intatte", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const { projectId: siblingProjectId } = await seedProject();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const sibling = await seedEmailProposalRow(email.id, siblingProjectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      // Data non valida: esplode dentro `createMilestone`, dopo il claim.
-      actions: [{ type: "create_milestone", projectId, name: "X", dueDate: "non-una-data" }],
-    });
-    await seedProposal({
-      ownerId: owner.id,
-      sourceId: sibling.id,
-      source: "email",
-      actions: [{ type: "ignore" }],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-    expect(result).toEqual({ ok: false, error: "action_failed" });
-
-    expect((await readEmailProposal(child.id))!.status).toBe("failed");
-
-    const siblingAfter = await readEmailProposal(sibling.id);
-    expect(siblingAfter!.status).toBe("classified");
-    expect(siblingAfter!.outcome).toBeNull();
-    expect(siblingAfter!.error).toBeNull();
-  });
-
-  it("chiudere un figlio aggiorna updated_at del padre (email_messages) — serve alla retention del Task 7", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const before = (await readEmailMessage(email.id))!.updatedAt;
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "ignore" }],
-    });
-
-    // Piccola attesa: garantisce un timestamp diverso a prescindere dalla
-    // risoluzione del clock del DB.
-    await new Promise((resolve) => setTimeout(resolve, 20));
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-    expect(result.ok).toBe(true);
-
-    const after = (await readEmailMessage(email.id))!.updatedAt;
-    expect(after.getTime()).toBeGreaterThan(before!.getTime());
-  });
-
-  it("record_decision: stessa sourceKey (`email:<gmailMessageId>`), progetti diversi → due decisioni, nessuna collisione", async () => {
-    const { owner, projectId: projectA, accountId } = await seedOwner();
-    const { projectId: projectB } = await seedProject();
-    const ticketA = await seedTicket(projectA);
-    const ticketB = await seedTicket(projectB);
-    const email = await seedEmailRow(accountId, projectA);
-    const childA = await seedEmailProposalRow(email.id, projectA);
-    const childB = await seedEmailProposalRow(email.id, projectB);
-
-    const { notificationId: notifA } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: childA.id,
-      source: "email",
-      actions: [
-        { type: "record_decision", projectId: projectA, ticketId: ticketA.id, title: "A", decision: "A" },
-      ],
-    });
-    const { notificationId: notifB } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: childB.id,
-      source: "email",
-      actions: [
-        { type: "record_decision", projectId: projectB, ticketId: ticketB.id, title: "B", decision: "B" },
-      ],
-    });
-
-    const resultA = await answerGoogleProposal(db, { notificationId: notifA, actor: owner, optionIndex: 0 });
-    expect(resultA.ok).toBe(true);
-    const resultB = await answerGoogleProposal(db, { notificationId: notifB, actor: owner, optionIndex: 0 });
-    expect(resultB.ok).toBe(true);
-
-    const rowsA = await db.select().from(projectDecisions).where(eq(projectDecisions.projectId, projectA));
-    const rowsB = await db.select().from(projectDecisions).where(eq(projectDecisions.projectId, projectB));
-    expect(rowsA).toHaveLength(1);
-    expect(rowsB).toHaveLength(1);
-    // Stessa sourceKey (stesso messaggio email), progetti diversi: l'unique
-    // del registro è `(project_id, source_key)`, quindi non collidono.
-    expect(rowsA[0]!.sourceKey).toBe(`email:${email.gmailMessageId}`);
-    expect(rowsB[0]!.sourceKey).toBe(rowsA[0]!.sourceKey);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Fase 6c (Task 5) — choose_project SUL PADRE: la proposta di smistamento
-// ---------------------------------------------------------------------------
-
-describe("answerGoogleProposal — choose_project sulla proposta di SMISTAMENTO (fase 6c, VIVA)", () => {
-  it("attribuisce il progetto, riassegna il perimetro e RIACCODA il messaggio in classificazione", async () => {
-    const { owner, accountId } = await seedOwner();
-    const { projectId: chosenProjectId } = await seedProject();
-    const triage = await seedTriageEmailRow(accountId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: triage.id,
-      source: "email_triage",
-      actions: [
-        { type: "choose_project", projectId: chosenProjectId },
-        { type: "ignore" },
-      ],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-    expect(result.ok).toBe(true);
-
-    const message = await readEmailMessage(triage.id);
-    // Riaccodato, non "chiuso": lo status è quello che il poller riclassifica.
-    expect(message!.status).toBe("new");
-    expect(message!.projectId).toBe(chosenProjectId);
-    expect(message!.scopeProjectIds).toEqual([chosenProjectId]);
-    expect(message!.proposalNotificationId).toBeNull();
-    // La notifica è comunque chiusa (claim avvenuto): la card non resta aperta.
-    expect((await readNotification(notificationId))!.status).toBe("handled");
-  });
-
-  it("progetto scelto sparito → target_gone, il padre diventa `failed` (riproponibile), non torna `new`", async () => {
-    const { owner, accountId } = await seedOwner();
-    const ghostProjectId = randomUUID();
-    const triage = await seedTriageEmailRow(accountId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: triage.id,
-      source: "email_triage",
-      actions: [{ type: "choose_project", projectId: ghostProjectId }],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-    expect(result).toEqual({ ok: false, error: "target_gone" });
-
-    // `target_gone` esce PRIMA di ogni mutazione DENTRO `dispatchAction`
-    // (nessun riaccodamento scritto), ma `answerGoogleProposal` marca
-    // comunque la riga `failed` FUORI da quella transazione — stesso
-    // percorso di ogni altra azione con `target_gone` (vedi il test gemello
-    // sul figlio storico qui sopra). La riga NON torna `new` — non è stata
-    // riaccodata — e resta riproponibile dalla pagina Posta.
-    const message = await readEmailMessage(triage.id);
-    expect(message!.status).toBe("failed");
-    expect(message!.scopeProjectIds).toEqual([]);
-  });
-
-  it("progetto scelto che il proprietario NON vede → lo stesso target_gone di un progetto sparito, nessuna attribuzione", async () => {
-    const { owner, accountId } = await seedOwner();
-    // Esiste, ma il proprietario non ne è membro.
-    const { projectId: hiddenProjectId } = await seedRepository(db);
-    const triage = await seedTriageEmailRow(accountId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: triage.id,
-      source: "email_triage",
-      actions: [{ type: "choose_project", projectId: hiddenProjectId }],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-    expect(result).toEqual({ ok: false, error: "target_gone" });
-    // Stesso esito del progetto sparito (test qui sopra): `failed`, mai
-    // attribuito al progetto invisibile.
-    const message = await readEmailMessage(triage.id);
-    expect(message!.status).toBe("failed");
-    expect(message!.projectId).toBeNull();
-    expect(message!.scopeProjectIds).toEqual([]);
-  });
-
-  it("«nessuno di questi» chiude il messaggio come ignored con un esito DISTINGUIBILE (`triage_dismissed`, non genericamente ignored)", async () => {
-    const { owner, accountId } = await seedOwner();
-    const triage = await seedTriageEmailRow(accountId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: triage.id,
-      source: "email_triage",
-      actions: [{ type: "ignore" }],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-    expect(result.ok).toBe(true);
-
-    const message = await readEmailMessage(triage.id);
-    expect(message!.status).toBe("ignored");
-    expect(message!.outcome).toMatchObject({ type: "triage_dismissed" });
-    expect(message!.error).toBeNull();
-  });
-
-  it("una proposta di smistamento su un messaggio NON interferisce con i figli/proposte di un ALTRO messaggio", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const { projectId: chosenProjectId } = await seedProject();
-    // Un ALTRO messaggio, con una proposta-figlia NORMALE, aperta.
-    const otherEmail = await seedEmailRow(accountId, projectId);
-    const otherChild = await seedEmailProposalRow(otherEmail.id, projectId);
-    const { notificationId: otherNotificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: otherChild.id,
-      source: "email",
-      actions: [{ type: "ignore" }],
-    });
-
-    const triage = await seedTriageEmailRow(accountId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: triage.id,
-      source: "email_triage",
-      actions: [{ type: "choose_project", projectId: chosenProjectId }, { type: "ignore" }],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-    expect(result.ok).toBe(true);
-
-    // Il messaggio "da smistare" è stato riaccodato...
-    expect((await readEmailMessage(triage.id))!.status).toBe("new");
-    // ...l'ALTRO messaggio e la sua proposta-figlia restano ESATTAMENTE come
-    // prima: nessuna colonna toccata, la notifica ancora aperta.
-    const otherMessage = await readEmailMessage(otherEmail.id);
-    expect(otherMessage!.status).toBe("proposed");
-    const otherChildAfter = await readEmailProposal(otherChild.id);
-    expect(otherChildAfter!.status).toBe("classified");
-    expect(otherChildAfter!.outcome).toBeNull();
-    expect((await readNotification(otherNotificationId))!.status).toBe("open");
-  });
-
-  it("choose_project sul PADRE e choose_project su un FIGLIO storico producono esiti DIVERSI, per contrasto", async () => {
-    const { owner, projectId: originalProjectId, accountId } = await seedOwner();
-    const { projectId: chosenProjectId } = await seedProject();
-
-    // ARM 1: proposta di smistamento SUL PADRE (fase 6c, VIVA).
-    const triage = await seedTriageEmailRow(accountId);
-    const { notificationId: triageNotificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: triage.id,
-      source: "email_triage",
-      actions: [{ type: "choose_project", projectId: chosenProjectId }],
-    });
-
-    // ARM 2: proposta STORICA su un FIGLIO (fase 6b, DEPRECATA in generazione).
-    const legacyEmail = await seedEmailRow(accountId, originalProjectId);
-    const legacyChild = await seedEmailProposalRow(legacyEmail.id, originalProjectId);
-    const { notificationId: legacyNotificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: legacyChild.id,
-      source: "email",
-      actions: [{ type: "choose_project", projectId: chosenProjectId }],
-    });
-
-    const resultTriage = await answerGoogleProposal(db, {
-      notificationId: triageNotificationId,
-      actor: owner,
-      optionIndex: 0,
-    });
-    const resultLegacy = await answerGoogleProposal(db, {
-      notificationId: legacyNotificationId,
-      actor: owner,
-      optionIndex: 0,
-    });
-    expect(resultTriage.ok).toBe(true);
-    expect(resultLegacy.ok).toBe(true);
-
-    // ARM 1 — il PADRE torna ATTIVO (`new`), col progetto scelto attribuito.
-    const triageAfter = await readEmailMessage(triage.id);
-    expect(triageAfter!.status).toBe("new");
-    expect(triageAfter!.projectId).toBe(chosenProjectId);
-
-    // ARM 2 — il FIGLIO storico è CHIUSO (`actioned`), il padre non torna
-    // MAI `new` e il progetto del figlio non si sposta.
-    const legacyChildAfter = await readEmailProposal(legacyChild.id);
-    expect(legacyChildAfter!.status).toBe("actioned");
-    expect(legacyChildAfter!.projectId).toBe(originalProjectId);
-    expect(legacyChildAfter!.outcome).toMatchObject({ type: "reassigned_project", projectId: chosenProjectId });
-    const legacyMessageAfter = await readEmailMessage(legacyEmail.id);
-    expect(legacyMessageAfter!.status).not.toBe("new");
-    expect(legacyMessageAfter!.projectId).toBe(originalProjectId);
-  });
-});
 
 /**
- * «Una mail, più azioni e più progetti» (26 set 2026, design §3): più opzioni
- * confermate INSIEME. La mail di Calvizie del 21 set proponeva tre voci di
- * backlog, tutte giuste; toccarne una chiudeva la card e perdeva le altre due.
+ * «Una mail, più azioni e più progetti» (26 set 2026, design §3): le caselle
+ * le aveva solo la POSTA (`multiSelectableIndices` di `@stubwise/shared`), che
+ * dal 29 nov 2026 non si decide più. Sul calendario `optionIndices` è sempre
+ * fuori contratto, anche con un indice solo.
  */
 describe("answerGoogleProposal — più azioni insieme (optionIndices)", () => {
-  async function seedMulti(extra: { secondProjectId?: string } = {}) {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [
-        { type: "create_backlog_item", projectId, title: "Strumento MCP per le telefonate" },
-        { type: "create_backlog_item", projectId: extra.secondProjectId ?? projectId, title: "Ricerca trattative" },
-        { type: "create_backlog_item", projectId, title: "Filtro sullo stato" },
-        { type: "reassign_project" },
-        { type: "ignore" },
-      ],
-      options: [
-        { label: "Voce: strumento MCP" },
-        { label: "Voce: ricerca trattative" },
-        { label: "Voce: filtro sullo stato" },
-        { label: "Sposta su un altro progetto" },
-        { label: "Non fare nulla" },
-      ],
-    });
-    return { owner, projectId, email, child, notificationId };
-  }
-
-  it("tre voci di backlog: tre job d'intake, UNA chiusura, esito `multiple` con tutti i risultati", async () => {
-    const { owner, projectId, child, notificationId } = await seedMulti();
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndices: [0, 1, 2] });
-    expect(result).toEqual({ ok: true, changedNotificationIds: [notificationId] });
-
-    const jobs = await db.select().from(backlogJobs).where(eq(backlogJobs.projectId, projectId));
-    expect(jobs).toHaveLength(3);
-    const proposal = await readEmailProposal(child.id);
-    expect(proposal!.status).toBe("actioned");
-    expect(proposal!.outcome).toMatchObject({ type: "multiple" });
-    const results = (proposal!.outcome as { results: { type: string }[] }).results;
-    expect(results.map((r) => r.type)).toEqual(["backlog_item", "backlog_item", "backlog_item"]);
-
-    expect((await readNotification(notificationId))!.status).toBe("handled");
-  });
-
-  it("un sottoinsieme crea solo quelle scelte", async () => {
-    const { owner, projectId, notificationId } = await seedMulti();
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndices: [2, 0] });
-    expect(result.ok).toBe(true);
-    const jobs = await db.select().from(backlogJobs).where(eq(backlogJobs.projectId, projectId));
-    expect(jobs).toHaveLength(2);
-  });
-
   it.each([
-    ["«Sposta» non si somma", [0, 3]],
-    ["«Non fare nulla» non si somma", [0, 4]],
-    ["un doppione", [0, 0]],
+    ["un indice solo", [0]],
+    ["due indici", [0, 1]],
     ["una lista vuota", []],
-    ["un indice fuori range", [0, 9]],
-  ])("%s → invalid_answer, e NIENTE scritto né chiuso", async (_label, optionIndices) => {
-    const { owner, projectId, child, notificationId } = await seedMulti();
+  ])("`optionIndices` su una card di calendario (%s) → invalid_answer, e NIENTE scritto né chiuso", async (_label, optionIndices) => {
+    const { owner, projectId, event, notificationId } = await seedCalendarCard((projectId) => [
+      { type: "create_backlog_item", projectId, title: "Export CSV" },
+      { type: "ignore" },
+    ]);
 
     const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndices });
     expect(result).toEqual({ ok: false, error: "invalid_answer" });
 
     expect(await db.select().from(backlogJobs).where(eq(backlogJobs.projectId, projectId))).toHaveLength(0);
-    expect((await readEmailProposal(child.id))!.status).toBe("classified");
+    expect((await readCalendarEvent(event.id))!.outcome).toBeNull();
     // Nessun claim: la card è ancora aperta.
     expect((await readNotification(notificationId))!.status).toBe("open");
-  });
-
-  it("`projectId` insieme a `optionIndices` è rifiutato, non ignorato", async () => {
-    const { owner, projectId, notificationId } = await seedMulti();
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndices: [0, 1], projectId });
-    expect(result).toEqual({ ok: false, error: "invalid_answer" });
-    expect((await readNotification(notificationId))!.status).toBe("open");
-  });
-
-  it("⚠️ O TUTTE O NESSUNA: la seconda che fallisce annulla anche la prima, e la card va failed", async () => {
-    const { owner, projectId, child, notificationId } = await seedMulti({ secondProjectId: randomUUID() });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndices: [0, 1, 2] });
-    expect(result).toEqual({ ok: false, error: "target_gone" });
-
-    // La prima voce NON è rimasta scritta: la transazione è stata annullata.
-    expect(await db.select().from(backlogJobs).where(eq(backlogJobs.projectId, projectId))).toHaveLength(0);
-    const proposal = await readEmailProposal(child.id);
-    expect(proposal!.status).toBe("failed");
-    expect(proposal!.error).toContain("target_gone");
-  });
-
-  it("`optionIndex` singolo su una card multipla funziona ancora: crea quella sola e chiude (Slack, app vecchie)", async () => {
-    const { owner, projectId, child, notificationId } = await seedMulti();
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 1 });
-    expect(result.ok).toBe(true);
-    const jobs = await db.select().from(backlogJobs).where(eq(backlogJobs.projectId, projectId));
-    expect(jobs).toHaveLength(1);
-    expect((await readEmailProposal(child.id))!.outcome).toMatchObject({ type: "backlog_item" });
-  });
-
-  it("`optionIndices` su una card SENZA caselle (una sola azione del modello) → invalid_answer", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "create_backlog_item", projectId, title: "Export CSV" }, { type: "ignore" }],
-    });
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndices: [0] });
-    expect(result).toEqual({ ok: false, error: "invalid_answer" });
-  });
-
-  it("due decisioni scelte insieme sulla stessa mail sono DUE righe del registro, non una", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [
-        { type: "record_decision", projectId, title: "a", decision: "a" },
-        { type: "record_decision", projectId, title: "b", decision: "b" },
-        { type: "ignore" },
-      ],
-      options: [{ label: "Registra: niente SSO" }, { label: "Registra: rilascio venerdì" }, { label: "Non fare nulla" }],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndices: [0, 1] });
-    expect(result.ok).toBe(true);
-    const rows = await db.select().from(projectDecisions).where(eq(projectDecisions.projectId, projectId));
-    expect(rows).toHaveLength(2);
-    // Il testo viene dal TEMPLATE con l'etichetta di ciascuna, mai dalla prosa del modello.
-    expect(rows.map((r) => r.decision).sort().join(" | ")).toMatch(/niente SSO.*rilascio venerdì|rilascio venerdì.*niente SSO/);
-  });
-
-  it("le SORELLE su altri progetti non si toccano (invariante 6b)", async () => {
-    const { owner, projectId, email, notificationId } = await seedMulti();
-    const { projectId: siblingProjectId } = await seedProject();
-    const sibling = await seedEmailProposalRow(email.id, siblingProjectId);
-    const before = await readEmailProposal(sibling.id);
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndices: [0, 1] });
-    expect(result.ok).toBe(true);
-    expect(await readEmailProposal(sibling.id)).toEqual(before);
-    expect(projectId).not.toBe(siblingProjectId);
   });
 });
 
 // ---------------------------------------------------------------------------
 // «Una proposta decisa mostra la decisione» (27 set 2026, design §2): QUALI
 // opzioni sono state scelte resta dentro l'esito che la chiusura già scrive,
-// per tutte e tre le sorgenti, anche quando l'azione fallisce.
+// anche quando l'azione fallisce.
 // ---------------------------------------------------------------------------
 
 describe("answerGoogleProposal — gli indici scelti restano nell'esito (chosenIndices)", () => {
-  it("posta, scelta singola: l'esito porta l'indice accanto al suo tipo", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "ignore" }, { type: "create_backlog_item", projectId, title: "Voce" }],
-    });
-
-    expect((await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 1 })).ok).toBe(true);
-
-    const proposal = await readEmailProposal(child.id);
-    expect(proposal!.outcome).toMatchObject({ type: "backlog_item", chosenIndices: [1] });
-  });
-
-  it("posta, più azioni insieme: l'esito `multiple` porta tutti gli indici, in ordine", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [
-        { type: "create_backlog_item", projectId, title: "Prima" },
-        { type: "create_backlog_item", projectId, title: "Seconda" },
-        { type: "create_backlog_item", projectId, title: "Terza" },
-        { type: "ignore" },
-      ],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndices: [2, 0] });
-    expect(result.ok).toBe(true);
-
-    const proposal = await readEmailProposal(child.id);
-    expect(proposal!.outcome).toMatchObject({ type: "multiple", chosenIndices: [0, 2] });
-  });
-
-  it("smistamento, «nessuno di questi»: l'indice sta sull'esito del PADRE", async () => {
-    const { owner, accountId } = await seedOwner();
-    const triage = await seedTriageEmailRow(accountId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: triage.id,
-      source: "email_triage",
-      actions: [{ type: "ignore" }],
-    });
-
-    expect((await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 })).ok).toBe(true);
-
-    const message = await readEmailMessage(triage.id);
-    expect(message!.outcome).toEqual({ type: "triage_dismissed", chosenIndices: [0] });
-  });
-
   it("calendario: l'indice sta su `calendar_events.outcome`", async () => {
     const { owner, projectId, accountId } = await seedOwner();
     const event = await seedCalendarRow(accountId, projectId);
@@ -1771,64 +839,6 @@ describe("answerGoogleProposal — gli indici scelti restano nell'esito (chosenI
     expect((await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 1 })).ok).toBe(true);
 
     expect((await readCalendarEvent(event.id))!.outcome).toEqual({ type: "reminder", chosenIndices: [1] });
-  });
-
-  it("posta che FALLISCE (target_gone): la riga va `failed` e ricorda cosa si è provato a fare", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [{ type: "ignore" }, { type: "create_backlog_item", projectId: randomUUID(), title: "Sparito" }],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 1 });
-    expect(result).toMatchObject({ ok: false, error: "target_gone" });
-
-    const proposal = await readEmailProposal(child.id);
-    expect(proposal!.status).toBe("failed");
-    expect(proposal!.outcome).toEqual({ chosenIndices: [1] });
-  });
-
-  it("più azioni che FALLISCONO: la riga `failed` ricorda tutti gli indici provati", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    const email = await seedEmailRow(accountId, projectId);
-    const child = await seedEmailProposalRow(email.id, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [
-        { type: "create_backlog_item", projectId, title: "Prima" },
-        { type: "create_backlog_item", projectId: randomUUID(), title: "Sparito" },
-        { type: "ignore" },
-      ],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndices: [0, 1] });
-    expect(result).toMatchObject({ ok: false, error: "target_gone" });
-
-    expect((await readEmailProposal(child.id))!.outcome).toEqual({ chosenIndices: [0, 1] });
-  });
-
-  it("smistamento che FALLISCE (progetto sparito): il padre `failed` ricorda l'indice", async () => {
-    const { owner, accountId } = await seedOwner();
-    const triage = await seedTriageEmailRow(accountId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: triage.id,
-      source: "email_triage",
-      actions: [{ type: "choose_project", projectId: randomUUID() }, { type: "ignore" }],
-    });
-
-    const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
-    expect(result).toMatchObject({ ok: false, error: "target_gone" });
-
-    const message = await readEmailMessage(triage.id);
-    expect(message!.status).toBe("failed");
-    expect(message!.outcome).toEqual({ chosenIndices: [0] });
   });
 
   it("calendario che FALLISCE: l'esito `failed` porta anche gli indici", async () => {
@@ -1854,45 +864,12 @@ describe("answerGoogleProposal — gli indici scelti restano nell'esito (chosenI
 // ---------------------------------------------------------------------------
 
 describe("answerGoogleProposal — proprietario senza il permesso nel progetto (fase permessi)", () => {
-  /** Un utente qualunque (ruolo d'istanza derivato da `role`). */
-  async function seedUser(role: "admin" | "member"): Promise<Actor> {
-    const [user] = await db
-      .insert(users)
-      .values({ email: `u-${randomUUID()}@acme.test`, passwordHash: "x", role })
-      .returning({ id: users.id, role: users.role });
-    return { id: user!.id, role: user!.role };
-  }
-
   /** Il proprietario NON è più `Legacy Member`: ha il ruolo dato, o nessuno. */
   async function demoteOwner(ownerId: string, projectId: string, presetKey: string | null): Promise<void> {
     await db
       .delete(projectMembers)
       .where(and(eq(projectMembers.userId, ownerId), eq(projectMembers.projectId, projectId)));
     if (presetKey) await joinProject(ownerId, projectId, presetKey);
-  }
-
-  /**
-   * Una proposta di posta con una voce di backlog, «Sposta» e «Non fare
-   * nulla» — l'ordine del builder del worker. «Passa al progetto» NON c'è:
-   * è un'azione d'inbox derivata (ruling R36), non un'opzione.
-   */
-  async function seedHandable(opts: { ownerPreset: string | null }) {
-    const seeded = await seedOwner();
-    await demoteOwner(seeded.owner.id, seeded.projectId, opts.ownerPreset);
-    const email = await seedEmailRow(seeded.accountId, seeded.projectId);
-    const child = await seedEmailProposalRow(email.id, seeded.projectId, { status: "proposed" });
-    const { notificationId, proposalId } = await seedProposal({
-      ownerId: seeded.owner.id,
-      sourceId: child.id,
-      source: "email",
-      options: [{ label: "Apri una voce" }, { label: "Sposta" }, { label: "Non fare nulla" }],
-      actions: [
-        { type: "create_backlog_item", projectId: seeded.projectId, title: "Export CSV" },
-        { type: "reassign_project" },
-        { type: "ignore" },
-      ],
-    });
-    return { ...seeded, email, child, notificationId, proposalId };
   }
 
   async function intakeJobs(projectId: string) {
@@ -1906,310 +883,38 @@ describe("answerGoogleProposal — proprietario senza il permesso nel progetto (
   it.each([
     ["senza ruolo nel progetto", null],
     ["Contributor (niente backlog.edit)", "contributor"],
-  ])("%s: confermare → forbidden, nessuna voce, card e riga INVARIATE", async (_label, preset) => {
-    const { owner, projectId, child, notificationId } = await seedHandable({ ownerPreset: preset });
+  ])("%s: confermare → forbidden, nessuna voce, card ed evento INVARIATI", async (_label, preset) => {
+    const { owner, projectId, event, notificationId } = await seedCalendarCard((projectId) => [
+      { type: "create_backlog_item", projectId, title: "Export CSV" },
+      { type: "ignore" },
+    ]);
+    await demoteOwner(owner.id, projectId, preset);
 
     const result = await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 0 });
 
     expect(result).toEqual({ ok: false, error: "forbidden" });
     expect(await intakeJobs(projectId)).toHaveLength(0);
-    // Il rifiuto arriva PRIMA del claim: la card resta aperta, la riga
-    // proposta — il proprietario può ancora passarla o spostarla.
+    // Il rifiuto arriva PRIMA del claim: la card resta aperta, l'evento
+    // ancora da decidere.
     expect((await readNotification(notificationId))!.status).toBe("open");
-    const proposal = await readEmailProposal(child.id);
-    expect(proposal!.status).toBe("proposed");
-    expect(proposal!.outcome).toBeNull();
-  });
-
-  it("più azioni insieme: basta UNA senza permesso per rifiutare tutto, prima del claim", async () => {
-    const seeded = await seedOwner();
-    await demoteOwner(seeded.owner.id, seeded.projectId, "contributor");
-    const email = await seedEmailRow(seeded.accountId, seeded.projectId);
-    const child = await seedEmailProposalRow(email.id, seeded.projectId, { status: "proposed" });
-    const ticket = await seedTicket(seeded.projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: seeded.owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [
-        // Il Contributor può commentare (`tickets.comment`)…
-        { type: "comment_ticket", ticketId: ticket.id, body: "Dal cliente" },
-        // …ma non creare la voce (`backlog.edit`).
-        { type: "create_backlog_item", projectId: seeded.projectId, title: "X" },
-        { type: "ignore" },
-      ],
-    });
-
-    const result = await answerGoogleProposal(db, {
-      notificationId,
-      actor: seeded.owner,
-      optionIndices: [0, 1],
-    });
-
-    expect(result).toEqual({ ok: false, error: "forbidden" });
-    expect(await db.select().from(comments).where(eq(comments.ticketId, ticket.id))).toHaveLength(0);
-    expect(await intakeJobs(seeded.projectId)).toHaveLength(0);
-    expect((await readNotification(notificationId))!.status).toBe("open");
-  });
-
-  it("«Passa al progetto»: la card del proprietario si chiude, ne nasce una per i decisori — non per il proprietario né per gli altri", async () => {
-    const { owner, projectId, child, notificationId } = await seedHandable({ ownerPreset: "contributor" });
-    const admin = await seedUser("admin");
-    const developer = await seedUser("member");
-    const contributor = await seedUser("member");
-    const outsider = await seedUser("member");
-    await joinProject(developer.id, projectId, "developer");
-    await joinProject(contributor.id, projectId, "contributor");
-    const other = await seedRepository(db);
-    await joinProject(outsider.id, other.projectId, "developer");
-
-    const result = await handGoogleProposal(db, {
-      notificationId,
-      actor: owner,
-      publicUrl: "https://stubwise.example.com/",
-    });
-
-    expect(result).toEqual({ ok: true, changedNotificationIds: [notificationId] });
-    const ownerCard = await readNotification(notificationId);
-    expect(ownerCard!.status).toBe("handled");
-    expect(ownerCard!.handledByUserId).toBe(owner.id);
-
-    const handed = await handedCards();
-    const recipients = handed.map((row) => row.userId);
-    expect(recipients).toContain(admin.id);
-    expect(recipients).toContain(developer.id);
-    expect(recipients).not.toContain(owner.id);
-    expect(recipients).not.toContain(contributor.id);
-    expect(recipients).not.toContain(outsider.id);
-    for (const row of handed) {
-      expect(row.projectId).toBe(projectId);
-      expect(row.status).toBe("open");
-    }
-    const event = handed[0]!.event as Record<string, unknown>;
-    // L'ancora è la RIGA, non il `proposalId` (casuale) della card d'origine.
-    expect(event.proposalId).toBe(child.id);
-    expect(event.projectUrl).toMatch(/^https:\/\/stubwise\.example\.com\/#\/p\/[A-Z0-9]+\/overview$/);
-    // Restano solo le scelte da decisore: «Passa» e «Sposta» sono del proprietario.
-    expect((event.actions as { type: string }[]).map((a) => a.type)).toEqual(["create_backlog_item", "ignore"]);
-    expect(event.sourceOptionIndices).toEqual([0, 2]);
-
-    // La proposta resta APERTA: la decide un decisore.
-    const proposal = await readEmailProposal(child.id);
-    expect(proposal!.status).toBe("proposed");
-    expect(await intakeJobs(projectId)).toHaveLength(0);
-    // Mai al webhook d'istanza: è la posta di un collega.
-    expect(
-      await db.select().from(notificationDeliveries).where(eq(notificationDeliveries.channel, "webhook")),
-    ).toHaveLength(0);
-  });
-
-  it("un decisore conferma dalla card passata: voce creata, esito con gli indici del PROPRIETARIO, copie chiuse", async () => {
-    const { owner, projectId, child, notificationId } = await seedHandable({ ownerPreset: null });
-    const developer = await seedUser("member");
-    const lead = await seedUser("member");
-    await joinProject(developer.id, projectId, "developer");
-    await joinProject(lead.id, projectId, "project_lead");
-    expect((await handGoogleProposal(db, { notificationId, actor: owner })).ok).toBe(true);
-    const handed = await handedCards();
-    const developerCard = handed.find((row) => row.userId === developer.id)!;
-    const leadCard = handed.find((row) => row.userId === lead.id)!;
-
-    const result = await answerGoogleProposal(db, {
-      notificationId: developerCard.id,
-      actor: developer,
-      optionIndex: 0,
-    });
-
-    expect(result.ok).toBe(true);
-    const jobs = await intakeJobs(projectId);
-    expect(jobs).toHaveLength(1);
-    const proposal = await readEmailProposal(child.id);
-    expect(proposal!.status).toBe("actioned");
-    // Indice 0 su entrambe le card qui; l'esito lo scrive con quello del
-    // proprietario (vedi il caso di «Non fare nulla» sotto per uno diverso).
-    expect(proposal!.outcome).toMatchObject({ type: "backlog_item", chosenIndices: [0] });
-    // Tutte le copie dei decisori si chiudono, attribuite a chi ha deciso.
-    for (const row of await handedCards()) {
-      expect(row.status).toBe("handled");
-      expect(row.handledByUserId).toBe(developer.id);
-    }
-
-    // Il secondo decisore arriva tardi: già gestita, e da CHI.
-    const late = await answerGoogleProposal(db, { notificationId: leadCard.id, actor: lead, optionIndex: 0 });
-    expect(late).toMatchObject({ ok: false, error: "already_handled", handledBy: { id: developer.id } });
-    expect(await intakeJobs(projectId)).toHaveLength(1);
-  });
-
-  it("«Non fare nulla» dalla card passata: l'esito porta l'indice che l'opzione aveva sulla card del proprietario", async () => {
-    const { owner, projectId, child, notificationId } = await seedHandable({ ownerPreset: null });
-    const developer = await seedUser("member");
-    await joinProject(developer.id, projectId, "developer");
-    await handGoogleProposal(db, { notificationId, actor: owner });
-    const card = (await handedCards()).find((row) => row.userId === developer.id)!;
-
-    const result = await answerGoogleProposal(db, { notificationId: card.id, actor: developer, optionIndex: 1 });
-
-    expect(result.ok).toBe(true);
-    const proposal = await readEmailProposal(child.id);
-    expect(proposal!.status).toBe("ignored");
-    expect(proposal!.outcome).toMatchObject({ type: "ignored", chosenIndices: [2] });
-  });
-
-  it("R39: «Non fare nulla» di un decisore SENZA il permesso di ogni azione chiude solo la sua copia; la proposta resta aperta", async () => {
-    const { owner, projectId, child, notificationId } = await seedHandable({ ownerPreset: null });
-    const developer = await seedUser("member");
-    const lead = await seedUser("member");
-    await joinProject(developer.id, projectId, "developer");
-    await joinProject(lead.id, projectId, "project_lead");
-    await handGoogleProposal(db, { notificationId, actor: owner });
-    const handed = await handedCards();
-    const developerCard = handed.find((row) => row.userId === developer.id)!;
-    const leadCard = handed.find((row) => row.userId === lead.id)!;
-    // Dopo la publish il developer perde `backlog.edit` (diventa Contributor):
-    // ricevuta la card, non potrebbe più confermare la voce.
-    await demoteOwner(developer.id, projectId, "contributor");
-
-    const result = await answerGoogleProposal(db, {
-      notificationId: developerCard.id,
-      actor: developer,
-      optionIndex: 1,
-    });
-
-    expect(result).toEqual({ ok: true, changedNotificationIds: [developerCard.id] });
-    expect((await readNotification(developerCard.id))!.status).toBe("handled");
-    // Nessun veto: la copia del lead resta aperta, la proposta pure…
-    expect((await readNotification(leadCard.id))!.status).toBe("open");
-    const proposal = await readEmailProposal(child.id);
-    expect(proposal!.status).toBe("proposed");
-    expect(proposal!.outcome).toBeNull();
-    // …e il lead può ancora confermare.
-    const confirmed = await answerGoogleProposal(db, { notificationId: leadCard.id, actor: lead, optionIndex: 0 });
-    expect(confirmed.ok).toBe(true);
-    expect(await intakeJobs(projectId)).toHaveLength(1);
-  });
-
-  it("R39: «Non fare nulla» di un decisore CON il permesso di ogni azione chiude la proposta per tutti", async () => {
-    const { owner, projectId, child, notificationId } = await seedHandable({ ownerPreset: null });
-    const developer = await seedUser("member");
-    const lead = await seedUser("member");
-    await joinProject(developer.id, projectId, "developer");
-    await joinProject(lead.id, projectId, "project_lead");
-    await handGoogleProposal(db, { notificationId, actor: owner });
-    const handed = await handedCards();
-    const developerCard = handed.find((row) => row.userId === developer.id)!;
-    const leadCard = handed.find((row) => row.userId === lead.id)!;
-
-    const result = await answerGoogleProposal(db, {
-      notificationId: developerCard.id,
-      actor: developer,
-      optionIndex: 1,
-    });
-
-    expect(result.ok).toBe(true);
-    expect((await readNotification(leadCard.id))!.status).toBe("handled");
-    expect((await readEmailProposal(child.id))!.status).toBe("ignored");
-  });
-
-  it("la card passata la conferma solo il suo destinatario, e chi ha il permesso dell'azione", async () => {
-    const { owner, projectId, notificationId } = await seedHandable({ ownerPreset: null });
-    const developer = await seedUser("member");
-    await joinProject(developer.id, projectId, "developer");
-    await handGoogleProposal(db, { notificationId, actor: owner });
-    const card = (await handedCards()).find((row) => row.userId === developer.id)!;
-
-    // Il proprietario non la vede: non è sua (`not_found`, non `forbidden`).
-    expect(await answerGoogleProposal(db, { notificationId: card.id, actor: owner, optionIndex: 0 })).toEqual({
-      ok: false,
-      error: "not_found",
-    });
-
-    // Il Developer perde `backlog.edit` (diventa Contributor): la sua copia
-    // resta, ma confermare la voce non gli è più concesso.
-    await db
-      .delete(projectMembers)
-      .where(and(eq(projectMembers.userId, developer.id), eq(projectMembers.projectId, projectId)));
-    await joinProject(developer.id, projectId, "contributor");
-    expect(await answerGoogleProposal(db, { notificationId: card.id, actor: developer, optionIndex: 0 })).toEqual({
-      ok: false,
-      error: "forbidden",
-    });
-    expect(await intakeJobs(projectId)).toHaveLength(0);
-  });
-
-  it("«Sposta» verso un progetto che il proprietario VEDE funziona; verso uno che non vede è target_gone, nessuna riga nuova", async () => {
-    const { owner, child, notificationId } = await seedHandable({ ownerPreset: "contributor" });
-    // Progetto visibile: il proprietario ne è membro (anche solo Viewer).
-    const visible = await seedRepository(db);
-    await joinProject(owner.id, visible.projectId, "viewer");
-    // Progetto invisibile: nessuna appartenenza.
-    const hidden = await seedRepository(db);
-
-    const refused = await answerGoogleProposal(db, {
-      notificationId,
-      actor: owner,
-      optionIndex: 1,
-      projectId: hidden.projectId,
-    });
-    expect(refused).toEqual({ ok: false, error: "target_gone" });
-    expect(
-      await db.select().from(emailProposals).where(eq(emailProposals.projectId, hidden.projectId)),
-    ).toHaveLength(0);
-    expect((await readNotification(notificationId))!.status).toBe("open");
-
-    const moved = await answerGoogleProposal(db, {
-      notificationId,
-      actor: owner,
-      optionIndex: 1,
-      projectId: visible.projectId,
-    });
-    expect(moved.ok).toBe(true);
-    expect((await readEmailProposal(child.id))!.outcome).toMatchObject({
-      type: "reassigned_to",
-      projectId: visible.projectId,
-    });
-  });
-
-  it("R36: il proprietario che ORA ha il permesso non può passarla, e conferma; chi lo perde può passarla", async () => {
-    const { owner, projectId, child, notificationId } = await seedHandable({ ownerPreset: "contributor" });
-
-    // Ottiene `backlog.edit` dopo la publish: passarla non è più offerto…
-    await demoteOwner(owner.id, projectId, "developer");
-    expect(await handGoogleProposal(db, { notificationId, actor: owner })).toEqual({
-      ok: false,
-      error: "invalid_action",
-    });
-    expect(await handedCards()).toHaveLength(0);
-    expect((await readNotification(notificationId))!.status).toBe("open");
-
-    // …e torna a perderlo: si passa.
-    await demoteOwner(owner.id, projectId, "contributor");
-    expect((await handGoogleProposal(db, { notificationId, actor: owner })).ok).toBe(true);
-    expect((await handedCards()).length).toBeGreaterThan(0);
-    expect((await readEmailProposal(child.id))!.status).toBe("proposed");
+    expect((await readCalendarEvent(event.id))!.outcome).toBeNull();
   });
 
   it("R36: un'opzione «Passa al progetto» SCRITTA nell'evento non si esegue, nemmeno senza permesso", async () => {
-    const seeded = await seedOwner();
-    await demoteOwner(seeded.owner.id, seeded.projectId, null);
-    const email = await seedEmailRow(seeded.accountId, seeded.projectId);
-    const child = await seedEmailProposalRow(email.id, seeded.projectId, { status: "proposed" });
-    const { notificationId } = await seedProposal({
-      ownerId: seeded.owner.id,
-      sourceId: child.id,
-      source: "email",
-      actions: [
-        { type: "create_backlog_item", projectId: seeded.projectId, title: "X" },
-        { type: "hand_to_project" },
-        { type: "ignore" },
-      ],
-    });
+    const { owner, projectId, event, notificationId } = await seedCalendarCard((projectId) => [
+      { type: "create_backlog_item", projectId, title: "X" },
+      { type: "hand_to_project" },
+      { type: "ignore" },
+    ]);
+    await demoteOwner(owner.id, projectId, null);
 
-    expect(await answerGoogleProposal(db, { notificationId, actor: seeded.owner, optionIndex: 1 })).toEqual({
+    expect(await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 1 })).toEqual({
       ok: false,
       error: "invalid_answer",
     });
     expect(await handedCards()).toHaveLength(0);
     expect((await readNotification(notificationId))!.status).toBe("open");
+    expect((await readCalendarEvent(event.id))!.outcome).toBeNull();
   });
 
   it("«Passa al progetto» non si esegue su una proposta di calendario", async () => {

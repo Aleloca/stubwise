@@ -8278,10 +8278,23 @@ deploy o di un rollback che la tocca.
   select audience, status, count(*) from email_proposals where status in ('classified', 'proposed') group by 1, 2;
   select count(*) from email_messages where status in ('classified', 'proposed') and classification->>'triage' = 'true';
   ```
+  - **Revisione della #164**: «Riproponi» non riapre più le proposte di
+    prima, le scadute e le superate (409 `not_reproposable`), e lo
+    smistamento non si ripropone; le card della posta di prima rispondono
+    `already_handled` anche dall'inbox; una proposta scaduta o superata si
+    legge `expired` (valore nuovo, additivo); collegare una casella scrive la
+    linea di base della posta (`proposals_since = now()`), così la posta
+    ricevuta PRIMA della prima connessione non si classifica.
   **Deploy**: `server` (applica la 0248 e la 0249), healthy, poi `worker` (senza lavoro
   dell'agente in corso), poi `caddy` (il renderer non nomina più il
-  permesso). Dall'`.env` si può togliere `MAIL_CLASSIFY_V2`: il codice non la
-  legge più, e il compose non la passa più.
+  permesso). ⚠️ **Tieni `MAIL_CLASSIFY_V2` nell'`.env` fino al drop**: il
+  codice nuovo non la legge, ma serve al rollback (sotto). Si toglie col
+  rilascio del drop.
+  ⚠️ **Istanza self-hosted col flag SPENTO** (il worker gira ancora la
+  classificazione di prima): **ferma il worker PRIMA del server**
+  (`docker compose stop worker`), poi `server`, healthy, poi `worker` e
+  `caddy`. Altrimenti, fra la 0249 e il worker nuovo, il worker vecchio
+  continua a pubblicare proposte per casella che nascono già indecidibili.
   **Controllo dopo il deploy**: le stesse query del passo 4 di «Accendere la
   classificazione nuova» (fetta 2); e `select count(*) from email_rejections
   where rejected_at > now() - interval '1 hour';` resta 0 (nessuno scrive

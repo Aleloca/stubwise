@@ -2674,7 +2674,8 @@ export interface MailProposal {
   /** L'estratto che Stubwise ha letto: è ciò che vede chi la riceve passata. */
   excerpt: string;
   createdAt: string;
-  status: "open" | "confirmed" | "ignored" | "handed" | "failed";
+  /** `expired`: nessuno l'ha decisa e non si decide più (scaduta, o superata da una mail successiva). */
+  status: "open" | "confirmed" | "ignored" | "handed" | "failed" | "expired";
   decidedById: string | null;
   decidedAt: string | null;
   resultCodes: string[];
