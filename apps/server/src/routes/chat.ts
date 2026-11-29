@@ -293,7 +293,7 @@ export async function chatRoutes(instance: FastifyInstance): Promise<void> {
   );
   app.post(
     "/channels/:id/messages",
-    { config: { access: ACCESS, mcp: { action: "chat.send", summary: "Manda un messaggio: scrivi in un canale o in un thread, con menzioni e allegati già caricati.", effect: "write", note: "Citare @Claude nel messaggio avvia una sua risposta: Avvia lavoro dell'AI: spende budget." } }, schema: { params: idParams, body: postChatMessageSchema, response: { 201: chatMessageSchema, ...errors } } },
+    { config: { access: ACCESS, mcp: { action: "chat.send", summary: "Manda un messaggio: scrivi in un canale o in un thread, con menzioni, allegati già caricati e file del Drive dei progetti (in copia, se chi legge il canale li vede).", effect: "write", note: "Citare @Claude nel messaggio avvia una sua risposta: Avvia lavoro dell'AI: spende budget." } }, schema: { params: idParams, body: postChatMessageSchema, response: { 201: chatMessageSchema, 413: errorSchema, ...errors } } },
     async (request, reply) =>
       handle(reply, async () =>
         reply.code(201).send(
@@ -304,7 +304,8 @@ export async function chatRoutes(instance: FastifyInstance): Promise<void> {
             ...(request.body.asksReply ? { asksReply: true } : {}),
             ...(request.body.citations ? { citations: request.body.citations } : {}),
             ...(request.body.attachmentIds ? { attachmentIds: request.body.attachmentIds } : {}),
-          }),
+            ...(request.body.driveFileIds?.length ? { driveFileIds: request.body.driveFileIds } : {}),
+          }, { storage: request.body.driveFileIds?.length ? await app.storage() : null }),
         ),
       ),
   );

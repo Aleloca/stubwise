@@ -1074,7 +1074,7 @@ describe("resolvePlan", () => {
     const job = await seedAwaitingJob(ticketId);
 
     const result = await resolvePlan(db, { ticketId, actor: maintainer, mode: "execute" });
-    expect(result).toEqual({ ok: true, jobId: job.id, changedNotificationIds: [] });
+    expect(result).toEqual({ ok: true, jobId: job.id, changedNotificationIds: [], stopped: false });
 
     const updated = await readJob(job.id);
     expect(updated?.status).toBe("queued");
@@ -1092,12 +1092,12 @@ describe("resolvePlan", () => {
     expect(cmts[0]!.body).toBe(t("en", "comment.planApproved"));
   });
 
-  it("fix: job queued+fix, piano azzerato per la ripianificazione", async () => {
+  it("fix CON istruzioni: job queued+fix, piano azzerato per la ripianificazione", async () => {
     const ticketId = await seedTicket();
     const job = await seedAwaitingJob(ticketId);
 
-    const result = await resolvePlan(db, { ticketId, actor: maintainer, mode: "fix" });
-    expect(result).toEqual({ ok: true, jobId: job.id, changedNotificationIds: [] });
+    const result = await resolvePlan(db, { ticketId, actor: maintainer, mode: "fix", instructions: "Usa la cache." });
+    expect(result).toEqual({ ok: true, jobId: job.id, changedNotificationIds: [], stopped: false });
 
     const updated = await readJob(job.id);
     expect(updated?.status).toBe("queued");
@@ -1108,8 +1108,35 @@ describe("resolvePlan", () => {
     expect(updated?.planSummary).toBeNull();
 
     const cmts = await readComments(ticketId);
+    expect(cmts.map((c) => c.body)).toEqual(["Usa la cache.", t("en", "comment.planRejected")]);
+  });
+
+  it("fix SENZA istruzioni: il lavoro si ferma (skipped, terminale), niente ripianificazione", async () => {
+    const ticketId = await seedTicket();
+    const job = await seedAwaitingJob(ticketId);
+
+    const result = await resolvePlan(db, { ticketId, actor: maintainer, mode: "fix" });
+    expect(result).toEqual({ ok: true, jobId: job.id, changedNotificationIds: [], stopped: true });
+
+    const updated = await readJob(job.id);
+    expect(updated?.status).toBe("skipped");
+    // Non torna in coda: nessuna ripresa da fare.
+    expect(updated?.resumeMode).not.toBe("fix");
+    expect(updated?.finishedAt).toBeInstanceOf(Date);
+    expect(updated?.cancelRequestedByUserId).toBe(maintainer.id);
+    expect(updated?.planText).toBeNull();
+    expect(updated?.planSummary).toBeNull();
+
+    const cmts = await readComments(ticketId);
     expect(cmts).toHaveLength(1);
-    expect(cmts[0]!.body).toBe(t("en", "comment.planRejected"));
+    expect(cmts[0]!.authorType).toBe("system");
+    expect(cmts[0]!.body).toBe(t("en", "comment.planRejectedStopped"));
+
+    // Il gate è chiuso: un secondo rifiuto non trova più niente.
+    expect(await resolvePlan(db, { ticketId, actor: maintainer, mode: "fix" })).toEqual({
+      ok: false,
+      error: "plan_not_pending",
+    });
   });
 
   it("prende l'ultimo job AWAITING anche con un job più recente in altro stato", async () => {
@@ -1125,7 +1152,7 @@ describe("resolvePlan", () => {
       .returning();
 
     const result = await resolvePlan(db, { ticketId, actor: maintainer, mode: "execute" });
-    expect(result).toEqual({ ok: true, jobId: awaiting.id, changedNotificationIds: [] });
+    expect(result).toEqual({ ok: true, jobId: awaiting.id, changedNotificationIds: [], stopped: false });
 
     // Il job più recente resta intatto.
     const untouched = await readJob(newer!.id);
@@ -1157,9 +1184,25 @@ describe("resolvePlan", () => {
     expect(system!.createdAt.getTime()).toBeGreaterThan(team!.createdAt.getTime());
   });
 
-  it("instructions vuote o solo spazi: nessun commento del team", async () => {
+  it("fix SENZA istruzioni su un job di correzione: la correzione si chiude insieme al job", async () => {
     const ticketId = await seedTicket();
-    await seedAwaitingJob(ticketId);
+    const [repo] = await db.select({ id: repositories.id }).from(repositories).where(eq(repositories.projectId, projectId));
+    const [correction] = await db
+      .insert(prCorrections)
+      .values({ ticketId, repositoryId: repo!.id, prNumber: 9000 + Math.floor(Math.random() * 1000), trigger: "review", status: "queued" })
+      .returning();
+    const job = await seedAwaitingJob(ticketId);
+    await db.update(aiJobs).set({ correctionId: correction!.id }).where(eq(aiJobs.id, job.id));
+
+    expect((await resolvePlan(db, { ticketId, actor: maintainer, mode: "fix" })).ok).toBe(true);
+    expect((await readJob(job.id))?.status).toBe("skipped");
+    const [after] = await db.select().from(prCorrections).where(eq(prCorrections.id, correction!.id));
+    expect(after?.status).toBe("done");
+  });
+
+  it("instructions vuote o solo spazi: nessun commento del team, e valgono come nessuna (il lavoro si ferma)", async () => {
+    const ticketId = await seedTicket();
+    const job = await seedAwaitingJob(ticketId);
 
     const result = await resolvePlan(db, {
       ticketId,
@@ -1172,6 +1215,7 @@ describe("resolvePlan", () => {
     const cmts = await readComments(ticketId);
     expect(cmts).toHaveLength(1);
     expect(cmts[0]!.authorType).toBe("system");
+    expect((await readJob(job.id))?.status).toBe("skipped");
   });
 
   it("idempotenza: la seconda chiamata → plan_not_pending, un solo commento di sistema", async () => {
@@ -1351,13 +1395,15 @@ describe("resolvePlan — registro decisioni", () => {
     );
   });
 
-  it("il rifiuto SENZA istruzioni non registra nulla", async () => {
+  it("il rifiuto SENZA istruzioni registra che il lavoro si è fermato (template, nessun testo libero)", async () => {
     const ticketId = await seedTicket();
     await seedAwaitingJob(ticketId);
 
     expect((await resolvePlan(db, { ticketId, actor: maintainer, mode: "fix" })).ok).toBe(true);
 
-    expect(await readDecisions(ticketId)).toHaveLength(0);
+    const rows = await readDecisions(ticketId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.decision).toBe(t("en", "decision.plan.rejectedStopped"));
   });
 
   it("due cicli sullo stesso job sono due decisioni distinte", async () => {

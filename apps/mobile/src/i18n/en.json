@@ -139,13 +139,13 @@
       },
       "reject": {
         "title": "What needs to change?",
-        "placeholder": "Write your instructions…",
+        "placeholder": "Write your instructions… (empty stops the work)",
         "chipScope": "Reduce the scope",
         "chipCost": "Too expensive",
         "chipLater": "Push it later",
-        "submit": "Send and regenerate the plan",
+        "submit": "Reject the plan",
         "cancel": "Cancel",
-        "hint": "// the next plan will take your instructions into account"
+        "hint": "// with instructions the plan is redone; empty, the work stops"
       },
       "snooze": {
         "title": "Snooze until…",

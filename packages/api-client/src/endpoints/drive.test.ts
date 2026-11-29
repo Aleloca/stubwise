@@ -81,6 +81,16 @@ describe("endpoints drive", () => {
     expect(last(s.fetchImpl).body).toBe("{}");
   });
 
+  it("«Save to Drive» da un allegato di un'email: per posizione, col progetto", async () => {
+    const s = client({ file: row, keptBoth: false, requestedName: "preventivo.pdf" });
+    expect((await s.c.drive.saveFromMail("email_triage", FILE, 2, { projectId: PROJECT })).requestedName).toBe("preventivo.pdf");
+    expect(last(s.fetchImpl)).toMatchObject({
+      url: `/api/me/mail/email_triage/${FILE}/attachments/2/save-to-drive`,
+      method: "POST",
+      body: JSON.stringify({ projectId: PROJECT }),
+    });
+  });
+
   it("«Riprova» (F3.4): POST sul file, risponde con la riga; lo stato del contenuto e lo snippet si leggono", async () => {
     const r = client({ ...row, contentStatus: "pending", snippet: null, permissions: { ...row.permissions, retry: false } });
     expect(await r.c.drive.retry(FILE)).toMatchObject({ id: FILE, contentStatus: "pending" });

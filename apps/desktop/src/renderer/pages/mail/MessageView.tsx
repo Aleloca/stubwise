@@ -505,7 +505,7 @@ export function MessageView({
         )}
         {message.attachments.length > 0 && (
           <ul className="flex flex-wrap gap-2">
-            {message.attachments.map((a) => (
+            {message.attachments.map((a, index) => (
               <li key={a.id} className="group flex h-8 max-w-64 items-center gap-1 rounded-md border border-rule-strong pr-1 pl-2">
                 <button
                   type="button"
@@ -526,6 +526,8 @@ export function MessageView({
                     <SaveToDriveButton
                       attachment={{ id: a.id, name: a.name, sizeBytes: a.sizeBytes, kind: "file" }}
                       projectId={projectId}
+                      // La posizione è quella dell'originale: il server riprende l'allegato da Gmail.
+                      mail={{ messageId: message.id, index }}
                     />
                   </span>
                 )}

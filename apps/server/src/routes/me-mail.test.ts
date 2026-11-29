@@ -798,6 +798,9 @@ const FAKE_TOKENS = { accessToken: "at", expiresInSeconds: 3600, refreshToken: n
 
 describe("GET /api/me/mail/:source/:id/original (fase 7b, Task 7)", () => {
   const fakeGoogleClient: MailOriginalClient = {
+    getAttachmentBytes: async () => {
+      throw new Error("getAttachmentBytes non previsto in questi test");
+    },
     refreshAccessToken: async () => FAKE_TOKENS,
     getMessageFull: async () => fakeGmailMessage(),
     modifyThread: async () => {
@@ -970,6 +973,9 @@ describe("GET /api/me/mail/:source/:id/original (fase 7b, Task 7)", () => {
  */
 describe("GET /api/me/mail/:source/:id/original — la cache (Task 2)", () => {
   const fakeGoogleClient: MailOriginalClient = {
+    getAttachmentBytes: async () => {
+      throw new Error("getAttachmentBytes non previsto in questi test");
+    },
     refreshAccessToken: async () => FAKE_TOKENS,
     getMessageFull: async () => fakeGmailMessage(),
     modifyThread: async () => {
@@ -1749,6 +1755,9 @@ describe("POST /api/me/mail/threads/:threadId/read (area 6, F1.3)", () => {
   const modifyCalls: { accessToken: string; id: string; addLabelIds?: string[]; removeLabelIds?: string[] }[] = [];
   let modifyFailure: unknown = null;
   const fake: MailOriginalClient = {
+    getAttachmentBytes: async () => {
+      throw new Error("getAttachmentBytes non previsto in questi test");
+    },
     refreshAccessToken: async () => ({ ...FAKE_TOKENS, accessToken: "at-della-casella" }),
     getMessageFull: async () => fakeGmailMessage(),
     modifyThread: async (input) => {

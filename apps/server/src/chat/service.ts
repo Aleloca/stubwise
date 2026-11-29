@@ -31,7 +31,7 @@ import type {
   CreateChatChannelInput,
   PatchChatChannelInput,
 } from "@stubwise/shared";
-import { CHAT_DM_MAX_PEOPLE, CHAT_EVENT_KINDS, CHAT_GENERAL_DEFAULT_EVENTS, CHAT_SEARCH_MIN, chatChannelNameSchema } from "@stubwise/shared";
+import { CHAT_ATTACHMENTS_PER_MESSAGE, CHAT_DM_MAX_PEOPLE, CHAT_EVENT_KINDS, CHAT_GENERAL_DEFAULT_EVENTS, CHAT_SEARCH_MIN, chatChannelNameSchema } from "@stubwise/shared";
 import { and, asc, desc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { projectPermissionsFor, projectPermissionsMap, visibleProjectIds, isAllProjects, inProjects } from "../auth/access.js";
 import { isUniqueViolation } from "../routes/shared.js";
@@ -40,7 +40,9 @@ import { requestVisibility } from "../services/project-requests.js";
 import { visibleTasksCondition } from "../services/task-view.js";
 import { citationsToStore, citationViews, hasVisibleCitationSql } from "./citations.js";
 import { eventViews } from "./events.js";
-import { attachmentsOf, bindChatAttachments, chatAttachmentViews, dropChatAttachments, storageKeysOfChannel } from "./attachments.js";
+import { attachmentsOf, bindChatAttachments, ChatAttachmentError, chatAttachmentViews, dropChatAttachments, storageKeysOfChannel } from "./attachments.js";
+import { bindDriveCopies, copyDriveFilesForChat, dropDriveCopies } from "./drive-copies.js";
+import type { ObjectStorage } from "../storage/index.js";
 import { callContext, callsClaude, claudeReplyViews, rootsWithClaudeWorking, startClaudeReply, stopSession } from "./claude.js";
 import {
   accessFrom,
@@ -1060,14 +1062,22 @@ export async function postMessage(
     citations?: readonly ChatCitationRef[];
     /** Gli allegati in sospeso da legare (fetta 4), nell'ordine. */
     attachmentIds?: readonly string[];
+    /** File del Drive da allegare in copia (`drive-copies.ts`), dopo quelli caricati. */
+    driveFileIds?: readonly string[];
   },
+  deps: { storage?: ObjectStorage | null } = {},
 ): Promise<ChatMessageView> {
   const { channel, access } = await readableChannel(db, viewer, channelId);
   if (channel.archivedAt !== null) throw new ChatError(409, "channel_archived", "The channel is archived");
   if (!access.canWrite) throw new ChatError(403, "not_member", "Join the channel to write");
   // Il testo è facoltativo solo con almeno un allegato (fetta 4, come il prototipo).
-  if (input.text.trim() === "" && (input.attachmentIds?.length ?? 0) === 0) {
+  const uploaded = [...new Set(input.attachmentIds ?? [])];
+  const fromDrive = [...new Set(input.driveFileIds ?? [])];
+  if (input.text.trim() === "" && uploaded.length === 0 && fromDrive.length === 0) {
     throw new ChatError(400, "empty_message", "Write something or attach a file");
+  }
+  if (uploaded.length + fromDrive.length > CHAT_ATTACHMENTS_PER_MESSAGE) {
+    throw new ChatAttachmentError(400, "invalid_attachments", `At most ${CHAT_ATTACHMENTS_PER_MESSAGE} attachments`);
   }
   let root: MessageRow | undefined;
   if (input.threadRootId) {
@@ -1086,59 +1096,71 @@ export async function postMessage(
   // `@channel` e `@reparto` (registro, A4 r.169): solo alla creazione, e senza seguire il thread.
   const grouped = await groupNotified(db, channelId, input.text, viewer.id, members, mentioned);
   const [author] = await peopleOf(db, [viewer.id]);
-  const id = await db.transaction(async (tx) => {
-    const [row] = await tx
-      .insert(chatMessages)
-      .values({
-        channelId,
+  // Le copie dal Drive PRIMA della transazione (lo storage non è transazionale);
+  // se il messaggio non nasce, si tolgono.
+  const copies = await copyDriveFilesForChat(db, deps.storage ?? null, viewer, channel, fromDrive);
+  let id: string;
+  try {
+    id = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(chatMessages)
+        .values({
+          channelId,
+          authorId: viewer.id,
+          kind: "person",
+          threadRootId: root?.id ?? null,
+          body: input.text,
+          mentionedIds: mentioned,
+          notifiedIds: mentioned,
+          asksReplyOf: asks,
+          alsoInChannel: Boolean(root && input.alsoInChannel),
+          searchFolded: foldChatText(input.text),
+        })
+        .returning();
+      await writeCitations(tx, row!.id, citations);
+      // Gli allegati (fetta 4): i propri, in sospeso, di questo canale. I loro
+      // nomi entrano nella ricerca (`haystack` del prototipo).
+      const names = [
+        ...(await bindChatAttachments(tx, viewer, channelId, row!.id, uploaded)),
+        ...(await bindDriveCopies(tx, viewer, channelId, row!.id, copies, uploaded.length)),
+      ];
+      if (names.length > 0) {
+        await tx.update(chatMessages).set({ searchFolded: foldChatText([input.text, ...names].join("\n")) }).where(eq(chatMessages.id, row!.id));
+      }
+      // «@Claude»: la risposta nasce SUBITO nel thread di questo messaggio, a nome
+      // di chi scrive (fetta 3). Una modifica che aggiunge «@Claude» non chiama.
+      if (callsClaude(input.text)) {
+        const rootId = root?.id ?? row!.id;
+        await startClaudeReply(tx, { viewer, channel, call: row!, rootId, thread: await callContext(tx, viewer, row!, rootId) });
+      }
+      if (root) {
+        // La radice cambia (risposte, ultima risposta): lo stream la rimanda.
+        await tx.update(chatMessages).set({ updatedAt: sql`now()` }).where(eq(chatMessages.id, root.id));
+        // Seguono il thread: l'autore della radice, chi risponde, chi è nominato.
+        await follow(tx, [...(root.authorId ? [root.authorId] : []), viewer.id, ...mentioned], root.id);
+      } else if (mentioned.length > 0) {
+        await follow(tx, [viewer.id, ...mentioned], row!.id);
+      }
+      // Le menzioni e le domande dirette: una card per persona (D4), con push.
+      // Il canale lo legge, l'ha controllato `mentionedIn` (chi legge il canale);
+      // quelle di gruppo vanno a membri del canale, una card sola per persona.
+      await publishCards(tx, {
+        channel,
+        messageId: row!.id,
         authorId: viewer.id,
-        kind: "person",
-        threadRootId: root?.id ?? null,
-        body: input.text,
-        mentionedIds: mentioned,
-        notifiedIds: mentioned,
-        asksReplyOf: asks,
-        alsoInChannel: Boolean(root && input.alsoInChannel),
-        searchFolded: foldChatText(input.text),
-      })
-      .returning();
-    await writeCitations(tx, row!.id, citations);
-    // Gli allegati (fetta 4): i propri, in sospeso, di questo canale. I loro
-    // nomi entrano nella ricerca (`haystack` del prototipo).
-    const names = await bindChatAttachments(tx, viewer, channelId, row!.id, input.attachmentIds ?? []);
-    if (names.length > 0) {
-      await tx.update(chatMessages).set({ searchFolded: foldChatText([input.text, ...names].join("\n")) }).where(eq(chatMessages.id, row!.id));
-    }
-    // «@Claude»: la risposta nasce SUBITO nel thread di questo messaggio, a nome
-    // di chi scrive (fetta 3). Una modifica che aggiunge «@Claude» non chiama.
-    if (callsClaude(input.text)) {
-      const rootId = root?.id ?? row!.id;
-      await startClaudeReply(tx, { viewer, channel, call: row!, rootId, thread: await callContext(tx, viewer, row!, rootId) });
-    }
-    if (root) {
-      // La radice cambia (risposte, ultima risposta): lo stream la rimanda.
-      await tx.update(chatMessages).set({ updatedAt: sql`now()` }).where(eq(chatMessages.id, root.id));
-      // Seguono il thread: l'autore della radice, chi risponde, chi è nominato.
-      await follow(tx, [...(root.authorId ? [root.authorId] : []), viewer.id, ...mentioned], root.id);
-    } else if (mentioned.length > 0) {
-      await follow(tx, [viewer.id, ...mentioned], row!.id);
-    }
-    // Le menzioni e le domande dirette: una card per persona (D4), con push.
-    // Il canale lo legge, l'ha controllato `mentionedIn` (chi legge il canale);
-    // quelle di gruppo vanno a membri del canale, una card sola per persona.
-    await publishCards(tx, {
-      channel,
-      messageId: row!.id,
-      authorId: viewer.id,
-      authorName: author?.name ?? "",
-      to: [...mentioned, ...grouped.map((g) => g.id)],
-      groups: new Map(grouped.map((g) => [g.id, g.group])),
-      asks,
-      members,
+        authorName: author?.name ?? "",
+        to: [...mentioned, ...grouped.map((g) => g.id)],
+        groups: new Map(grouped.map((g) => [g.id, g.group])),
+        asks,
+        members,
+      });
+      await notifyChannel(tx, channelId);
+      return row!.id;
     });
-    await notifyChannel(tx, channelId);
-    return row!.id;
-  });
+  } catch (error) {
+    await dropDriveCopies(db, deps.storage ?? null, copies);
+    throw error;
+  }
   return getMessage(db, viewer, id);
 }
 

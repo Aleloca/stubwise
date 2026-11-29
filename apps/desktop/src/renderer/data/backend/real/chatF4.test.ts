@@ -158,6 +158,35 @@ describe("gli allegati", () => {
     expect(sent.attachments.map((a) => a.id)).toEqual([A1, A2]);
   });
 
+  it("«From the project's Drive»: i file del Drive vanno come driveFileIds, senza caricarli; i rifiuti si sanno dire", async () => {
+    const DRIVE = "7f1c2a1e-0000-4000-8000-0000000000f1";
+    const { seen } = install({
+      [`POST /api/chat/channels/${CH}/messages`]: {
+        status: 201,
+        body: message({ authorId: ME_ID, text: "ecco", attachments: [attachment(A1, "Capitolato.pdf", "application/pdf")] }),
+      },
+    });
+    await getSessionPerson();
+    await chat.sendMessage(CH, {
+      text: "ecco",
+      attachments: [{ id: `att-drive-${DRIVE}`, name: "Capitolato.pdf", sizeBytes: 9, kind: "file", driveFileId: DRIVE }],
+    });
+    expect(seen.some((r) => r.path === `/api/chat/channels/${CH}/attachments`)).toBe(false);
+    expect(seen.find((r) => r.path === `/api/chat/channels/${CH}/messages`)!.body).toEqual({ text: "ecco", driveFileIds: [DRIVE] });
+
+    for (const [code, error] of [
+      ["drive_file_not_shareable", "invalid: attachmentDriveShare"],
+      ["invalid_drive_files", "invalid: attachmentDriveGone"],
+      ["drive_file_not_copyable", "invalid: attachmentDriveGone"],
+    ] as const) {
+      install({ [`POST /api/chat/channels/${CH}/messages`]: { status: 400, body: { code, message: "x" } } });
+      await getSessionPerson();
+      await expect(
+        chat.sendMessage(CH, { text: "x", attachments: [{ id: "d", name: "a.pdf", sizeBytes: 1, kind: "file", driveFileId: DRIVE }] }),
+      ).rejects.toThrow(error);
+    }
+  });
+
   it("un file rifiutato (tipo, peso, storage spento) ferma l'invio prima del messaggio, con un errore che la casella sa dire", async () => {
     const draft = { id: "d", name: "tool.exe", sizeBytes: 4, kind: "file" as const, file: new Blob(["MZ"]) };
     for (const [status, code, error] of [

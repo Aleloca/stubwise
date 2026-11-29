@@ -118,6 +118,61 @@ describe("gli allegati, nella build app", () => {
     expect(seen.filter((r) => r.path === `/api/chat/channels/${CH}/attachments`)).toHaveLength(1);
   });
 
+  it("«From the project's Drive»: si sceglie un file del Drive del progetto e il messaggio ne manda l'id", async () => {
+    const DRIVE = "7f1c2a1e-0000-4000-8000-0000000000f1";
+    const row = (id: string, name: string, over: Record<string, unknown> = {}) => ({
+      id,
+      code: `AUD-F${id.slice(-1)}`,
+      projectId: PROJECT_ID,
+      projectCode: "AUD",
+      source: "upload",
+      name,
+      mime: "application/pdf",
+      type: "pdf",
+      sizeBytes: 2048,
+      addedById: ME_ID,
+      addedAt: "2026-11-10T09:00:00.000Z",
+      opens90d: 0,
+      lastOpenedAt: null,
+      summaryLine: null,
+      permissions: { delete: true, remove: false, hide: false, retry: false },
+      ...over,
+    });
+    install({
+      [`GET /api/projects/${PROJECT_ID}/drive/files`]: {
+        body: {
+          items: [
+            row(DRIVE, "Capitolato.pdf"),
+            // Un file di Google non si allega (non abbiamo i byte): non è fra le scelte.
+            row("7f1c2a1e-0000-4000-8000-0000000000f2", "Foglio Google", { source: "google", mime: "application/vnd.google-apps.spreadsheet", type: "sheet", sizeBytes: null }),
+          ],
+        },
+      },
+      [`POST /api/chat/channels/${CH}/messages`]: {
+        status: 201,
+        body: message({ id: "7f1c2a1e-0000-4000-8000-0000000000d9", authorId: ME_ID, text: "", attachments: [{ ...pdf, filename: "Capitolato.pdf" }] }),
+      },
+    });
+    const ue = userEvent.setup();
+    renderRoute(`/chat/${CH}`);
+    expect(await screen.findByText("The new layout is up.")).toBeInTheDocument();
+    await ue.click(screen.getByRole("button", { name: "Attach files" }));
+    await ue.click(screen.getByRole("menuitem", { name: "From the project's Drive" }));
+    const dialog = await screen.findByRole("dialog");
+    await ue.click(await within(dialog).findByRole("option", { name: /Capitolato\.pdf/ }));
+    expect(within(dialog).queryByRole("option", { name: /Foglio Google/ })).toBeNull();
+    expect(within(dialog).getByText(/Everyone in the channel gets a copy/)).toBeInTheDocument();
+    await ue.click(within(dialog).getByRole("button", { name: "Attach 1 file" }));
+    await ue.click(screen.getByRole("combobox", { name: /^Message/ }));
+    await ue.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(seen.filter((r) => r.method === "POST" && r.path.endsWith("/messages")).map((r) => r.body)).toEqual([
+        { text: "", driveFileIds: [DRIVE] },
+      ]),
+    );
+    expect(seen.some((r) => r.path === `/api/chat/channels/${CH}/attachments`)).toBe(false);
+  });
+
   it("un eseguibile non entra nella casella: lo dice subito, e niente si carica", async () => {
     install();
     const ue = userEvent.setup({ applyAccept: false });

@@ -5411,7 +5411,8 @@
       "attachMenu": "Attach",
       "upload": "Upload files",
       "drive": "From the project's Drive",
-      "driveSoon": "Available when the project Drive arrives",
+      "driveOff": "Drive files go in project channels and direct messages, not here",
+      "driveNote": "Everyone in the channel gets a copy of the file, including people who join later.",
       "options": "Message options",
       "askReply": "Ask for a reply",
       "askReplyNote": "The people you @mention see it in Decide until they answer.",
@@ -5745,7 +5746,9 @@
         "quota": "too many of your files are waiting to be sent (up to 200 MB): try again later",
         "name": "a file name is too long (up to 255 characters)",
         "rate": "too many uploads in a minute: wait a moment, then Resend",
-        "failed": "a file didn't upload completely: Resend tries again"
+        "failed": "a file didn't upload completely: Resend tries again",
+        "driveShare": "a Drive file you attached can't go here: in a project channel only that project's files, in a direct message only files everyone in it can see",
+        "driveGone": "a Drive file is no longer available, or it's a Google file"
       }
     }
   },

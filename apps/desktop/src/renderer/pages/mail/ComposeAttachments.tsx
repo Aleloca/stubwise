@@ -128,12 +128,18 @@ export function DriveAttachDialog({
   initialProjectId,
   onAttach,
   onClose,
+  accepts,
+  note,
 }: {
   /** I progetti di cui si può scegliere il Drive (quelli che vedo). */
   projects: readonly Project[];
   initialProjectId: string | null;
   onAttach: (files: DriveFileRow[]) => void;
   onClose: () => void;
+  /** Quali file si possono scegliere (la Chat: solo i caricati, niente nascosti). Di base tutti. */
+  accepts?: (file: DriveFileRow) => boolean;
+  /** La riga sotto l'elenco, al posto di quelle della posta (copia, link Google). */
+  note?: string;
 }) {
   const { t, i18n } = useTranslation();
   const [projectId, setProjectId] = useState(initialProjectId);
@@ -149,7 +155,10 @@ export function DriveAttachDialog({
 
   const words = searchWords(q);
   const rows = (files.data ?? []).filter(
-    (f) => !f.unavailable && words.every((w) => fold(`${f.code} ${f.name}`).includes(w)),
+    (f) =>
+      !f.unavailable &&
+      (accepts ? accepts(f) : true) &&
+      words.every((w) => fold(`${f.code} ${f.name}`).includes(w)),
   );
   const isChosen = (f: DriveFileRow) => chosen.some((c) => c.id === f.id);
   const toggle = (f: DriveFileRow) =>
@@ -304,8 +313,14 @@ export function DriveAttachDialog({
         </div>
         <div className="border-y border-rule py-1">{list}</div>
         <div id={noteId} className="flex flex-col gap-0.5 text-xs text-ink-muted">
-          {copies && <p>{t("mail.compose.copyNote")}</p>}
-          {links && <p>{t("mail.compose.linkNote")}</p>}
+          {note ? (
+            <p>{note}</p>
+          ) : (
+            <>
+              {copies && <p>{t("mail.compose.copyNote")}</p>}
+              {links && <p>{t("mail.compose.linkNote")}</p>}
+            </>
+          )}
         </div>
         <div className="-mx-5 -mb-5 flex items-center justify-end gap-2 border-t border-rule px-5 py-3">
           <button type="button" className={secondaryButton} onClick={onClose}>

@@ -154,6 +154,23 @@ describe("PUT /api/settings/automation", () => {
   // che esercitano solo le rules.
   const PR_REVIEW_OFF = { enabled: false, maxCostUsd: null };
 
+  it("review: l'auto-fix resta spento anche se il corpo lo accende (anti-loop)", async () => {
+    const res = await putAutomation(
+      { rules: [{ type: "review", autoFix: true, maxEffort: 4, planApprovalMinEffort: 3, maxCostUsd: 2 }], prReview: PR_REVIEW_OFF },
+      users.adminCookie,
+    );
+    expect(res.statusCode).toBe(200);
+    const after = (await getAutomation(users.adminCookie)).json() as { rules: Rule[] };
+    // Le soglie passano, l'auto-fix no.
+    expect(after.rules.find((r) => r.type === "review")).toEqual({
+      type: "review",
+      autoFix: false,
+      maxEffort: 4,
+      planApprovalMinEffort: 3,
+      maxCostUsd: 2,
+    });
+  });
+
   it("member: 403", async () => {
     const res = await putAutomation(
       { rules: [{ type: "bug", autoFix: false, maxEffort: 1 }], prReview: PR_REVIEW_OFF },

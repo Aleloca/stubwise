@@ -201,6 +201,12 @@ export type ExecuteActionResult =
        */
       runStatus?: "queued" | "awaiting_plan_approval";
       snoozedUntil?: Date;
+      /**
+       * Rifiuto senza istruzioni: il lavoro si è fermato e il ticket è
+       * libero. Le richieste in fila le promuove la ROTTA dopo il commit (un
+       * modulo raggiunto dal catalogo di Claude non esce da solo).
+       */
+      stoppedTicketId?: string;
     }
   | {
       ok: false;
@@ -678,6 +684,7 @@ export async function executeAction(
     notificationJobId: row.jobId,
     changedNotificationIds,
     jobId: outcome.jobId,
+    ...(outcome.stoppedTicketId ? { stoppedTicketId: outcome.stoppedTicketId } : {}),
   };
 }
 
@@ -697,6 +704,8 @@ async function runDecision(
        * propagazione al chiamante.
        */
       changedNotificationIds?: string[];
+      /** Il rifiuto ha fermato il lavoro di questo ticket (vedi `stoppedTicketId` dell'esito). */
+      stoppedTicketId?: string;
     }
   | { ok: false; error: ExecuteActionError; jobStatus?: string }
 > {
@@ -747,6 +756,7 @@ async function runDecision(
       ok: true,
       jobId: result.jobId,
       changedNotificationIds: result.changedNotificationIds,
+      ...(result.stopped ? { stoppedTicketId: ticketId } : {}),
     };
   }
   return {

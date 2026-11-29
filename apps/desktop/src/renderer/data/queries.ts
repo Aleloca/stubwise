@@ -3217,7 +3217,7 @@ export function useUploadFiles() {
   );
 }
 
-/** «Save to Drive» da un allegato della Chat: nel progetto del canale o in quello scelto. */
+/** «Save to Drive» da un allegato della Chat o di un'email: nel progetto del canale o in quello scelto. */
 export function useSaveAttachmentToDrive() {
   return useWrite(
     ({
@@ -3227,7 +3227,7 @@ export function useSaveAttachmentToDrive() {
     }: {
       attachmentId: string;
       input: DriveUploadInput;
-      target: { projectId: string; channelProject: boolean };
+      target: { projectId: string; channelProject: boolean; mail?: { messageId: string; index: number } };
     }) => api.drive.saveAttachmentToDrive(attachmentId, input, target),
     DRIVE_FILE_AREAS,
   );

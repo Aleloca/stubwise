@@ -2579,7 +2579,30 @@ describe("POST /api/tickets/:id/reject-plan", () => {
     }
   });
 
-  it("rifiuta il piano: 202, job queued+fix, planText=null, started/finished/error azzerati, commento system", async () => {
+  it("rifiuta il piano SENZA istruzioni: 202, il lavoro si ferma (skipped), commento system", async () => {
+    const created = (
+      await postTicket({ projectId, title: "Reject stop", type: "bug" })
+    ).json() as { id: string };
+    const job = await seedAwaitingJob(created.id);
+
+    const res = await app.inject({
+      method: "POST",
+      url: `/api/tickets/${created.id}/reject-plan`,
+      headers: { cookie: users.adminCookie },
+    });
+    expect(res.statusCode).toBe(202);
+    expect((res.json() as { jobId: string }).jobId).toBe(job.id);
+
+    const [updated] = await testDb.db.select().from(aiJobs).where(eq(aiJobs.id, job.id));
+    expect(updated?.status).toBe("skipped");
+    expect(updated?.planText).toBeNull();
+    expect(updated?.finishedAt).toBeInstanceOf(Date);
+
+    const cmts = await testDb.db.select().from(comments).where(eq(comments.ticketId, created.id));
+    expect(cmts.map((c) => [c.authorType, c.body])).toEqual([["system", t("en", "comment.planRejectedStopped")]]);
+  });
+
+  it("rifiuta il piano CON istruzioni: 202, job queued+fix, planText=null, started/finished/error azzerati, commento system", async () => {
     const created = (
       await postTicket({ projectId, title: "Reject ok", type: "bug" })
     ).json() as { id: string };
@@ -2589,6 +2612,7 @@ describe("POST /api/tickets/:id/reject-plan", () => {
       method: "POST",
       url: `/api/tickets/${created.id}/reject-plan`,
       headers: { cookie: users.adminCookie },
+      payload: { instructions: "Rifallo più piccolo." },
     });
     expect(res.statusCode).toBe(202);
     expect((res.json() as { jobId: string }).jobId).toBe(job.id);

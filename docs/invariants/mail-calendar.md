@@ -147,6 +147,27 @@
     salvataggio e ricontrollato a Invia col permesso di chi scrive: chi non
     vede più il progetto (o il file è eliminato) riceve
     `attachment_unavailable`, mai i byte.
+  - **Un allegato di un'email entra nel Drive, e SOLO lì** (29 nov 2026,
+    `POST /api/me/mail/:source/:id/attachments/:index/save-to-drive`): il
+    server lo scarica da Gmail con l'account della casella, in memoria, e lo
+    carica nel Drive del progetto con `uploadDriveFile`. Nessun'altra copia:
+    `email_bodies.attachments` resta nome e tipo, nessuna tabella o oggetto
+    di passaggio. Lo fa solo il proprietario della casella (`mailbox_owner`,
+    mai un admin: 404 come una casella che non c'è) con `drive.upload` nel
+    progetto, e i controlli vengono PRIMA di parlare con Google: anche lo
+    storage, l'interruttore degli allegati, la casella non disattivata, il
+    peso dichiarato da Gmail (oltre 100 MB: 413 senza scaricare) e al più
+    due salvataggi in volo per persona (i byte stanno in memoria fino al
+    Drive). Test negativi: `me-mail-save-to-drive.test.ts`.
+    **Contenuto esterno nel Drive** (revisione della #162, M5): l'allegato
+    lo ha scritto chi ha mandato l'email, fuori dal team. Nel Drive diventa
+    un file come gli altri: il worker ne estrae il testo e Claude lo legge e
+    lo cita. È contenuto NON FIDATO come il corpo di un'email, e chi tocca
+    la lettura dei file del Drive da parte di Claude lo tratti così.
+    **TOCTOU** (M6): i permessi si controllano prima del download, che può
+    durare; un `drive.upload` tolto o una casella scollegata in quei secondi
+    non fermano il salvataggio già partito. Accettato: l'esito è lo stesso
+    di un salvataggio fatto un attimo prima.
   - **La firma di Gmail si legge con `gmail.modify`**
     (`users.settings.sendAs`), mai con `gmail.settings.basic` (ristretto, e
     serve solo a scrivere le impostazioni). Il server la mette nel MIME a

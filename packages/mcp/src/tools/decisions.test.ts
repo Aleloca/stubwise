@@ -59,10 +59,19 @@ describe("piani", () => {
     expect(text(r)).toContain("non rilanciare run_ticket");
   });
 
-  it("reject_plan porta le indicazioni", async () => {
+  it("reject_plan porta le indicazioni, e il piano si rifà", async () => {
     const callAction = ok();
-    await tool("reject_plan").handler({ ticket_id: "t1", instructions: "Più piccolo" }, ctxWith(callAction));
+    const r = await tool("reject_plan").handler({ ticket_id: "t1", instructions: "Più piccolo" }, ctxWith(callAction));
     expect(callAction).toHaveBeenCalledWith({ method: "POST", path: "/api/tickets/:id/reject-plan" }, { params: { id: "t1" }, body: { instructions: "Più piccolo" } });
+    expect(text(r)).toContain("si rifà da solo");
+  });
+
+  it("reject_plan senza indicazioni dice che il lavoro si è fermato", async () => {
+    const callAction = ok();
+    const r = await tool("reject_plan").handler({ ticket_id: "t1" }, ctxWith(callAction));
+    expect(callAction).toHaveBeenCalledWith({ method: "POST", path: "/api/tickets/:id/reject-plan" }, { params: { id: "t1" }, body: {} });
+    expect(text(r)).toContain("il lavoro si è fermato");
+    expect(tool("reject_plan").description).toContain("SENZA indicazioni il lavoro si ferma");
   });
 
   it("pre-approvare e togliere la pre-approvazione", async () => {

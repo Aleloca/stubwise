@@ -51,9 +51,50 @@ const SEND_REFUSALS: Record<string, string> = {
   "invalid: attachmentName": "chat.attachments.notSent.name",
   "invalid: attachmentRate": "chat.attachments.notSent.rate",
   "invalid: attachmentFailed": "chat.attachments.notSent.failed",
+  "invalid: attachmentDriveShare": "chat.attachments.notSent.driveShare",
+  "invalid: attachmentDriveGone": "chat.attachments.notSent.driveGone",
 };
 
 /** La chiave i18n del perché di un invio fallito per un allegato; `null` per gli altri errori. */
 export function sendRefusalKey(error: unknown): string | null {
   return error instanceof Error ? (SEND_REFUSALS[error.message] ?? null) : null;
+}
+
+/**
+ * «From the project's Drive» (29 nov 2026): di quali progetti si possono
+ * scegliere i file in questo canale, con la regola del server
+ * (`drive-copies.ts`). Un canale di progetto: solo il suo. Un DM: quelli che
+ * chi scrive vede (il server controlla che li veda ogni partecipante). Un
+ * canale generale, aperto o privato: nessuno (`null`), perché chi entra dopo
+ * leggerebbe la copia.
+ */
+export function driveScopeOf(channel: {
+  kind: string;
+  visibility: "open" | "private";
+  projectId: string | null;
+}): readonly string[] | "any" | null {
+  if (channel.projectId) return [channel.projectId];
+  if (channel.kind === "dm") return "any";
+  return null;
+}
+
+/** I file del Drive come bozze della casella, entro il tetto; quelli già scelti non si ripetono. */
+export function withDriveFiles<D extends { attachment: { id: string; driveFileId?: string } }>(
+  current: readonly D[],
+  files: readonly { id: string; name: string; sizeBytes: number | null; type: string }[],
+  make: (attachment: { id: string; name: string; sizeBytes: number; kind: "image" | "file"; driveFileId: string }) => D,
+): { next: D[]; overflow: boolean } {
+  const next = [...current];
+  let overflow = false;
+  for (const f of files) {
+    if (next.some((d) => d.attachment.driveFileId === f.id)) continue;
+    if (next.length >= CHAT_ATTACHMENTS_PER_MESSAGE) {
+      overflow = true;
+      break;
+    }
+    next.push(
+      make({ id: `att-drive-${f.id}`, name: f.name, sizeBytes: f.sizeBytes ?? 0, kind: f.type === "image" ? "image" : "file", driveFileId: f.id }),
+    );
+  }
+  return { next, overflow };
 }

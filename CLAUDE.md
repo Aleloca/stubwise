@@ -1238,10 +1238,13 @@ una voce ti riguarda.
   per un job PARTITO, perché `startRun` ricicla i job senza toccare
   `createdAt`; la numerazione «correzione K» è per PR, sulle non `cancelled`
   per `created_at`, e NON è `cycle.round` (test d'accordo
-  `ticket-history.cycle.test.ts`). Limiti dichiarati nel design §3: un
-  rifiuto senza istruzioni non lascia traccia, il merge non ha una data
-  affidabile, il `pr_opened` si perde al riciclo del job, nei multi-repo solo
-  la PR primaria, una pre-approvazione rifatta compare una volta sola. Chi
+  `ticket-history.cycle.test.ts`). Limiti dichiarati nel design §3: il
+  merge non ha una data affidabile, il `pr_opened` si perde al riciclo del
+  job, nei multi-repo solo la PR primaria, una pre-approvazione rifatta
+  compare una volta sola. Un rifiuto senza istruzioni, dal 29 nov 2026,
+  FERMA il lavoro (job `skipped`) e lascia la sua voce `plan_review` nel
+  registro decisioni: nella storia compare come `plan_rejected`, senza
+  dettaglio. Chi
   aggiunge un evento lo aggiunga lì, e prima si chieda se il dato lo
   dimostra.
 - **Un commento eliminato non ha più testo, in nessun posto (5 ott 2026).**

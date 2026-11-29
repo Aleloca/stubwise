@@ -76,7 +76,7 @@ riconferma (maintainer); la voce AI si accende scheda per scheda.
 | Outgoing webhooks | `webhooks.ts` | `admin:webhooks` | Il server non ricorda l'ultima prova: la tiene la sessione. Niente riquadro «Prototype only». |
 | AI → Providers | `aiProviders.ts` | `ai-providers` | La prova la fa il worker (si rilegge finché è `pending`); `failed` non distingue credenziale e rete; senza ultime 4 per le credenziali di prima della 0190; la quota la vede chi ha `usage.view`. |
 | AI → Models | `aiModels.ts` | `ai-models` | `workerDefault` com'è (un id intero non si traduce); «—» se il worker non ha mai pubblicato i default. |
-| AI → Automation | `automation.ts` | `ai-automation` | Tre righe (le task); le regole di `feedback` e `review` restano com'erano. |
+| AI → Automation | `automation.ts` | `ai-automation` | Tre righe (le task); `feedback` e `review` seguono la loro famiglia (29 nov 2026): salvando Feature si scrive anche `feedback`, salvando Activity anche `review`, con l'auto-fix di `review` sempre spento (anti-ciclo). |
 | AI → Budget, Usage | — | (spente) | Budget arriva con F4 (`spentUsd`, `budgetReached`, `budgetEffect`); Usage non ha ancora una lettura nel client. |
 | Google Workspace | `googleApps.ts` | `admin:google` | Senza ultime 4 del secret; le caselle collegate solo contate. L'indirizzo di ritorno OAuth è quello del server. |
 | Git accounts | `gitAccounts.ts` | `admin:git-accounts` | Senza ultime 4; validazione ricordata dalla sessione; nessun elenco dei repository che usano un account; il revisore sostituito si sa dopo. |
