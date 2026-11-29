@@ -148,7 +148,8 @@ Every release gets its own **note**, written during the night from the
 commit summaries Stubwise already makes — never from the code, and never
 again once written. It says what changed for the people who use the product,
 which documentation pages it touches (**Pages touched**), and whether it is
-**significant**. Until the night it reads **Note coming tonight**.
+**significant**. Until the night it reads **Note coming tonight**; while
+pushes are still being grouped, it says the note will cover them all.
 
 - With **Docs updated every night** on (see [Docs](/docs/app/docs/)), one run
   of the AI writes the notes of all of a repository's releases of the day.
@@ -162,9 +163,10 @@ note.
 ### History
 
 The release notes written before this change, when they lived in the Docs,
-are the project's **History**: `https://DOMAIN/#/p/ACQ/releases?view=history`,
-newest first, read-only, with search, a repository filter and **Significant
-only**. They are found from ⌘K and the project chat too.
+are the project's **History** (**Notes history** in Releases,
+`https://DOMAIN/#/p/ACQ/releases?view=history`): newest first, read-only,
+with **Search the notes**, a **Repository** filter and **Significant only**.
+They are found from ⌘K and the project chat too.
 
 Its status is **derived**, never set by hand:
 
