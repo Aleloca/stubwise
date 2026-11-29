@@ -36,8 +36,8 @@ What can appear in it:
   («Waiting for *name*'s decision»); answering clears it.
 - **Claude's questions and plans.** A question Claude stopped to ask while
   planning, and a plan waiting for approval (**Approve** or **Reject…**, with
-  an optional instruction for Claude; **Read the full plan** opens the
-  session). A plan only reaches the Decide of people who can approve plans in
+  an optional instruction for Claude — with one Claude plans again, left
+  empty the work stops; **Read the full plan** opens the session). A plan only reaches the Decide of people who can approve plans in
   that project (`plans.approve`). See [Claude](/docs/app/working-with-claude/).
 - **Questions from the Chat** addressed to you: **Reply** opens the thread,
   **Ignore** removes the question. See [Chat](/docs/app/chat/).

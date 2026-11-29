@@ -172,7 +172,8 @@ permission in the task's project, computed by the server, not a role name:
   without `plans.approve` starts a run, it always stops at the plan and waits
   — the section says «Waiting for someone who can approve plans in *CODE*».
   Only someone with `plans.approve` can approve or reject it (here, in the
-  session, or in Decide). They can also **Approve the plan in advance** from
+  session, or in Decide). Rejecting with instructions sends Claude back to
+  planning; rejecting with the field left empty stops the work. They can also **Approve the plan in advance** from
   the section's «⋯» menu, so that the next run goes on without stopping; this
   applies only to the exact plan they read — if the plan changes, the next run
   waits again — and **Revoke the advance approval** undoes it. A run started

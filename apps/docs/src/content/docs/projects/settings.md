@@ -129,9 +129,9 @@ How other systems send the project their errors and events.
   **Copy** gives the text with the key hidden. Regenerating stops the old key
   at once: every app and system that sends to the project needs the new one.
   See [SDK installation](/docs/sdk/installation/).
-- **Inbound webhook** — the address where systems post events, authenticated
-  with the ingestion key in the `Authorization` header, with an example
-  request. The events reach the project's automations. See
+- **Inbound webhook** — the address where other systems post to open a task
+  in the project, authenticated with the ingestion key in the
+  `X-Stubwise-Key` header, with an example request. See
   [Inbound webhook](/docs/integrations/inbound-webhook/).
 - **Git webhooks** — per repository, the address the git platform calls on
   every push and its **Secret**. **Configure automatically** in Repositories

@@ -132,9 +132,9 @@ file can be added to another project, where it gets its own code.
 ### Linking a folder
 
 **Link a Google folder** (in the Drive's **⋯** menu, needs `drive.manage`)
-brings a whole folder into the project. Before you confirm, Stubwise says how
-many people will be able to read its files and that it reads them with your
-account.
+brings a folder into the project: the files directly inside it, not those in
+its subfolders. Before you confirm, Stubwise says how many people will be able
+to read its files and that it reads them with your account.
 
 - Stubwise checks the folder **once a day**; **Sync now** updates it right away.
 - New files come in, changed files are read again, files removed on Google
@@ -169,6 +169,14 @@ An unavailable file keeps its opens, and can be found by name only.
 - **Save to Drive** on a Chat attachment saves a **copy** in a project's Drive
   (up to 100 MB, with `drive.upload`). The copy and the message are
   independent: deleting one doesn't touch the other. See [Chat](/docs/app/chat/).
+- **Attach → From the project's Drive** in the Chat composer attaches a
+  **copy** of an uploaded file: in a project channel only that project's
+  files, in a direct message only files everyone in it can see, never in
+  company channels. Deleting or hiding the file afterwards doesn't remove the
+  copy. See [Chat](/docs/app/chat/#attachments).
 - **Attach → From the Drive** in the mail composer sends an uploaded file as a
   copy, and a Google file as a link. See
   [Mail and Calendar](/docs/app/mail-calendar/#writing).
+- **Save to Drive** on an email attachment saves it in the conversation's
+  project (when it is about a single one), for the mailbox owner with `drive.upload` there. See
+  [Mail and Calendar](/docs/app/mail-calendar/#attachments).

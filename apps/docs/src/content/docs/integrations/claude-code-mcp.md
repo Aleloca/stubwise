@@ -314,7 +314,7 @@ slug Claude passes after you confirmed it.
 | Tool | What it does |
 |---|---|
 | `list_inbox` | Your inbox, as in the app: open cards with their task and the actions available. The place to start for "what's waiting for me?". |
-| `approve_plan`, `reject_plan` | Approve a plan waiting for approval, or reject it with directions (needs `plans.approve`). The run resumes on its own. |
+| `approve_plan`, `reject_plan` | Approve a plan waiting for approval, or reject it (needs `plans.approve`). Approving, or rejecting with directions, resumes the run on its own; rejecting without directions stops the work. |
 | `pre_approve_plan`, `revoke_plan_pre_approval` | Let the next run execute the saved plan without stopping for approval, or take that back. |
 | `answer_agent_question` | Answer the multiple-choice question the agent asked while planning. |
 | `answer_decision_request` | Answer a decision someone asked you on a task, or withdraw one you asked. |
@@ -440,7 +440,7 @@ approval; without one it is queued but stops once the plan is ready. A
 rejects — from the app (the **Decide** block of the Home, or the task) or
 from Claude Code (`approve_plan`,
 `reject_plan`), and the execution then resumes on its own: Claude does not
-re-run the ticket. A maintainer's own run needs no approval.
+re-run the ticket. A rejection without directions stops the work instead. A maintainer's own run needs no approval.
 :::
 
 :::note[Deciding a proposal from the editor]
