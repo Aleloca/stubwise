@@ -16,6 +16,8 @@ export interface NightSnapshot {
   items: { phase: string; key: string; status: string; lastError: string | null }[];
   /** `doc_generations.commit_sha` della generazione corrente. */
   bookmark: string | null;
+  /** Rilasci unici: le note scritte (`release_notes_written`) del repository dopo la notte. */
+  notes: { releaseId: string | null; title: string }[];
 }
 
 /** Le pagine seminate, col loro id. */
@@ -50,11 +52,14 @@ export function nightChecks(snap: NightSnapshot, fx: NightlyFixture, seeded: See
     detail: wrong.length === 0 ? `${withModel.length} col modello (${withModel[0] ? bySha.get(withModel[0].sha)!.model : "-"}), 1 deterministico` : wrong.join(" | "),
   });
 
-  const releases = snap.pages.filter((p) => p.kind === "releases");
+  // Rilasci unici: la nota è del RILASCIO seminato (base..punta), in
+  // `release_notes_written`; nessuna pagina `releases` nei Docs.
+  const releasePages = snap.pages.filter((p) => p.kind === "releases");
+  const releaseNotes = snap.notes.filter((n) => n.releaseId !== null);
   checks.push({
-    name: "una nota di rilascio",
-    passed: releases.length === 1 && snap.items.some((i) => i.phase === "release" && i.status === "done"),
-    detail: `${releases.length} pagine releases (${releases.map((p) => p.slug).join(", ") || "nessuna"}); elementi release: ${snap.items
+    name: "una nota del rilascio, nessuna pagina releases nei Docs",
+    passed: releaseNotes.length === 1 && releasePages.length === 0 && snap.items.some((i) => i.phase === "release" && i.status === "done"),
+    detail: `${releaseNotes.length} note (${releaseNotes.map((n) => n.title).join(", ") || "nessuna"}), ${releasePages.length} pagine releases; elementi release: ${snap.items
       .filter((i) => i.phase === "release")
       .map((i) => i.status)
       .join(", ") || "nessuno"}`,
