@@ -139,13 +139,13 @@
       },
       "reject": {
         "title": "Cosa deve cambiare?",
-        "placeholder": "Scrivi le tue istruzioni…",
+        "placeholder": "Scrivi le tue istruzioni… (vuoto ferma il lavoro)",
         "chipScope": "Riduci lo scope",
         "chipCost": "Costa troppo",
         "chipLater": "Rimanda a dopo",
-        "submit": "Invia e rigenera il piano",
+        "submit": "Rifiuta il piano",
         "cancel": "Annulla",
-        "hint": "// il prossimo piano terrà conto delle tue istruzioni"
+        "hint": "// con le istruzioni il piano si rifà; vuoto, il lavoro si ferma"
       },
       "snooze": {
         "title": "Rimanda a…",
