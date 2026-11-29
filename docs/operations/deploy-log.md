@@ -8146,3 +8146,41 @@ deploy o di un rollback che la tocca.
   di R2 nomina le colonne Slack a ogni richiesta autenticata, e darebbe 500.
   Per tornare a R2 o prima serve il backup fatto prima di R3b (o quello di
   prima di R3), coi dati di dopo persi.
+
+- **«Difetti della guida, seconda parte» (29 nov 2026)**: ramo
+  `feat/difetti-guida-2`, da `main`, un commit per punto. Nessuna
+  migrazione, nessuna env nuova.
+  - **Rifiutare un piano senza indicazioni ferma il lavoro** (server): il
+    job si chiude `skipped` come un «Annulla il lavoro», con la voce nel
+    registro decisioni; con le indicazioni si ripianifica come prima. Vale
+    da ogni superficie (app, inbox, MCP `reject_plan`).
+  - **Le regole di Automazione `feedback` e `review` seguono la famiglia**
+    (renderer): salvando Feature si scrive anche `feedback`, salvando
+    Activity anche `review`, con l'auto-fix di `review` sempre spento.
+    Cambia la riga di `automation_rules` solo al primo salvataggio dopo il
+    deploy.
+  - **«Save to Drive» su un allegato di un'email** (server + renderer):
+    `POST /api/me/mail/:source/:id/attachments/:index/save-to-drive`. Scarica
+    da Gmail con l'account della casella (lo stesso accesso con cui si
+    rilegge già l'originale) e carica nel Drive; nient'altro si conserva.
+  - **«From the project's Drive» nel composer della Chat** (server +
+    renderer): `driveFileIds` sul messaggio, il server copia i file come
+    allegati della Chat. Servono lo storage e l'interruttore degli allegati
+    acceso, come per un caricamento.
+  - **MCP**: changeset patch per `@stubwise/mcp` e `@stubwise/claude-plugin`
+    (la descrizione di `reject_plan`): esce col merge, quando Release ha
+    finito (`npm view @stubwise/mcp version`).
+  **Deploy**: `server`, healthy, poi `caddy` (il renderer chiama le rotte
+  nuove). `worker` no: nessun suo codice cambia.
+  **Controllo dopo il deploy**: nella nuova app, (1) rifiutare senza testo
+  il piano di una task di prova: la task dice che il lavoro si è fermato e
+  non riparte; (2) su un'email con un PDF allegato, «Save to Drive»: il file
+  compare nel Drive del progetto; (3) nel canale di un progetto, Allega →
+  «From the project's Drive», scegliere un file e mandare: il messaggio ha
+  l'allegato e si scarica.
+  **Rollback**: `server` e `caddy` scendono INSIEME all'immagine di prima
+  (un renderer nuovo su un server vecchio chiamerebbe rotte che non ci
+  sono). È sicuro per i dati: i job fermati sono `skipped` (uno stato di
+  sempre), le copie dal Drive sono allegati della Chat come gli altri, i
+  file salvati dalla posta sono file del Drive come gli altri. Sul server
+  vecchio un rifiuto senza indicazioni torna a ripianificare.
