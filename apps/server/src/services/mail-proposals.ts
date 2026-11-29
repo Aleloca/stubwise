@@ -14,7 +14,7 @@ import type { Language, MailProposal, MailProposalAction, MailProposalStatus, Pr
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { coversAll } from "./mail-proposals-decide.js";
 import { calendarParticipantIds, listCalendarProposals } from "./mail-proposals-calendar.js";
-import { legacyRows, legacyView } from "./mail-proposals-legacy.js";
+import { closedUndecided, legacyRows, legacyView } from "./mail-proposals-legacy.js";
 import { meetingOriginFor } from "./meetings.js";
 import { hiddenFor } from "./people-known.js";
 import type { SessionUser } from "../auth/session.js";
@@ -68,9 +68,9 @@ export interface MailProposalFilter {
 }
 
 /** Lo stato pubblico di una riga. */
-export function publicStatus(row: { status: string; handedAt: Date | null }): MailProposalStatus {
+export function publicStatus(row: { status: string; handedAt: Date | null; outcome?: unknown }): MailProposalStatus {
   if (row.status === "actioned") return "confirmed";
-  if (row.status === "ignored") return "ignored";
+  if (row.status === "ignored") return closedUndecided(row.outcome) ? "expired" : "ignored";
   if (row.status === "failed") return "failed";
   return row.handedAt ? "handed" : "open";
 }

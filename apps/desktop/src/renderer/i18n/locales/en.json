@@ -6669,6 +6669,7 @@
     "outcome": {
       "confirmedByYou": "Confirmed by you",
       "confirmedBy": "Confirmed by {{name}}",
+      "expired": "No longer to decide: it expired, or a later email replaced it",
       "ignoredByYou": "Ignored by you",
       "ignoredBy": "Ignored by {{name}}",
       "handedByYou": "Handed to the project by you",

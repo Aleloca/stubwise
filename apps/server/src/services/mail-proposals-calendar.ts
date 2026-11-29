@@ -58,7 +58,8 @@ function calendarStatus(row: CalendarRow): MailProposal["status"] {
   const outcome = (row.event.outcome as { type?: string } | null)?.type;
   if (!outcome) return legacyStatus("proposed");
   if (outcome === "failed" || outcome === "error") return "failed";
-  if (outcome === "ignored" || outcome === "cancelled" || outcome === "declined" || outcome === "expired" || outcome === "baseline") return "ignored";
+  if (outcome === "expired") return "expired";
+  if (outcome === "ignored" || outcome === "cancelled" || outcome === "declined" || outcome === "baseline") return "ignored";
   return "confirmed";
 }
 
