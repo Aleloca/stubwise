@@ -17,7 +17,7 @@ import {
   projectNotArchived, ticketRoleNotIn } from "@stubwise/db";
 import { resolveRecipientUserIds } from "@stubwise/notifications";
 import type { Language } from "@stubwise/shared";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { parseAgentJson, textFromRun } from "../agent/text.js";
 import { NATIVE_TOOLS } from "../agent/native-tools.js";
@@ -47,8 +47,9 @@ import {
 import { monthlyCostUsd } from "@stubwise/db";
 
 /**
- * LA CLASSIFICAZIONE NUOVA DELLA POSTA (area 6, fetta 2, D3 e D4), dietro
- * `MAIL_CLASSIFY_V2`.
+ * LA CLASSIFICAZIONE DELLA POSTA (area 6, fetta 2, D3 e D4; l'unica dal 29 nov
+ * 2026, quando la classificazione di prima e il flag `MAIL_CLASSIFY_V2` sono
+ * usciti).
  *
  * Ogni email ricevuta va al modello (niente ammissione né regole della posta),
  * che dice tre cose: l'IMPORTANZA (`high`/`normal`/`low`), la SCADENZA (una
@@ -65,8 +66,12 @@ import { monthlyCostUsd } from "@stubwise/db";
  * progetto, `audience = mail_recipients`). Senza Message-ID la chiave è
  * `gmail:<casella>:<id>` *(O)*.
  *
- * Il testo di un'email è contenuto NON FIDATO: il run è senza tool (come la
- * classificazione di prima), e ogni riferimento che il modello restituisce
+ * UNA proposta per richiesta, non per messaggio: di un thread si classifica
+ * l'ultima mail, e una proposta aperta dello stesso thread (anche nata in
+ * un'altra casella, e solo dei progetti candidati) si chiude se la nuova la
+ * integra o la sostituisce sullo stesso progetto (`classifyOne`).
+ *
+ * Il testo di un'email è contenuto NON FIDATO: il run è senza tool, e ogni riferimento che il modello restituisce
  * (progetto, incaricato, task) si rivalida contro ciò che gli è stato dato.
  */
 
@@ -466,8 +471,22 @@ export async function classifyNewMessagesV2(deps: ClassifyBatchDeps, accountId: 
   const cooldown = deps.threadCooldownMinutes ?? DEFAULT_GMAIL_THREAD_COOLDOWN_MINUTES;
   // UNA PROPOSTA PER RICHIESTA (il caso del 14 set): di un thread con più
   // messaggi da classificare nello stesso giro si classifica solo l'ULTIMO, che
-  // legge i precedenti come contesto; i precedenti si chiudono dopo, se la sua
-  // classificazione è andata, con un esito che dice da cosa sono superati.
+  // legge i precedenti come contesto; i precedenti si chiudono dopo, SOLO se
+  // l'ultimo esce `classified` (copiato dal gemello o classificato qui), con un
+  // esito che dice da cosa sono superati. Se l'ultimo non propone niente (un
+  // «grazie»), i precedenti restano al giro dopo: la richiesta può stare lì.
+  // Le superate prendono `classification_state = done`: così la copia della
+  // stessa email in un'altra casella le trova (`copyFromTwin`) e non si paga.
+  const closeOlder = async (message: MessageRow) => {
+    for (const older of superseded.filter((m) => m.threadId === message.threadId)) {
+      const closed = await deps.db
+        .update(emailMessages)
+        .set({ status: "ignored", classificationState: "done", outcome: { type: "superseded_in_thread", byMessageId: message.id } })
+        .where(and(eq(emailMessages.id, older.id), eq(emailMessages.status, "new")))
+        .returning({ id: emailMessages.id });
+      stats.ignored += closed.length;
+    }
+  };
   const latestOfThread = new Map<string, MessageRow>();
   for (const message of candidates) latestOfThread.set(message.threadId, message);
   const superseded = candidates.filter((m) => latestOfThread.get(m.threadId) !== m);
@@ -476,23 +495,17 @@ export async function classifyNewMessagesV2(deps: ClassifyBatchDeps, accountId: 
     if (latestOfThread.get(message.threadId) !== message) continue;
     try {
       // La stessa email già classificata da un'altra casella: si copia, non si paga.
-      if (message.rfcMessageId && (await copyFromTwin(deps.db, message))) {
-        stats.classified += 1;
+      const copied = message.rfcMessageId ? await copyFromTwin(deps.db, message) : null;
+      if (copied) {
+        stats[copied] += 1;
+        if (copied === "classified") await closeOlder(message);
         continue;
       }
       if (cooldown > 0 && (await threadClassifiedRecently(deps.db, message.threadId, cooldown))) continue;
       const outcome = await classifyOne(deps, lang, message);
       if (outcome === "deferred") break;
       stats[outcome] += 1;
-      if (outcome !== "failed") {
-        for (const older of superseded.filter((m) => m.threadId === message.threadId)) {
-          await deps.db
-            .update(emailMessages)
-            .set({ status: "ignored", outcome: { type: "superseded_in_thread", byMessageId: message.id } })
-            .where(and(eq(emailMessages.id, older.id), eq(emailMessages.status, "new")));
-          stats.ignored += 1;
-        }
-      }
+      if (outcome === "classified") await closeOlder(message);
     } catch (err) {
       logger.error(`google: classificazione di ${message.id} fallita: ${err instanceof Error ? err.message : String(err)}`);
       await markV2Failed(deps.db, message.id, "classificazione: errore inatteso");
@@ -502,8 +515,12 @@ export async function classifyNewMessagesV2(deps: ClassifyBatchDeps, accountId: 
   return stats;
 }
 
-/** Copia la classificazione di un gemello (stesso Message-ID) già `done`. */
-async function copyFromTwin(db: Db, message: MessageRow): Promise<boolean> {
+/**
+ * Copia la classificazione di un gemello (stesso Message-ID) già `done`, anche
+ * l'esito di una SUPERATA nel suo thread: si paga una volta sola. Restituisce
+ * come esce la copia, o `null` se non c'è un gemello.
+ */
+async function copyFromTwin(db: Db, message: MessageRow): Promise<"classified" | "ignored" | null> {
   const [twin] = await db
     .select()
     .from(emailMessages)
@@ -515,7 +532,8 @@ async function copyFromTwin(db: Db, message: MessageRow): Promise<boolean> {
       ),
     )
     .limit(1);
-  if (!twin) return false;
+  if (!twin) return null;
+  const status = twin.status === "ignored" ? "ignored" : "classified";
   await db
     .update(emailMessages)
     .set({
@@ -525,10 +543,11 @@ async function copyFromTwin(db: Db, message: MessageRow): Promise<boolean> {
       uncertainProjectIds: twin.uncertainProjectIds,
       scopeProjectIds: twin.scopeProjectIds,
       projectId: twin.projectId,
-      status: twin.status === "ignored" ? "ignored" : "classified",
+      status,
+      ...(twin.outcome ? { outcome: twin.outcome } : {}),
     })
     .where(eq(emailMessages.id, message.id));
-  return true;
+  return status;
 }
 
 async function markV2Failed(db: Db, messageId: string, reason: string): Promise<void> {
@@ -561,7 +580,9 @@ async function classifyOne(
     .orderBy(desc(emailMessages.receivedAt))
     .limit(CLASSIFY_THREAD_MESSAGES);
   const replyCtx = await replyContext(deps.db, message.accountId);
-  const openProposals = await loadOpenThreadProposals(deps.db, message);
+  // Solo le aperte dei progetti CANDIDATI di questa mail (privacy: il prompt non
+  // vede riassunti e azioni di progetti che la mail non tocca), revisione della #164.
+  const openProposals = await loadOpenThreadProposals(deps.db, message, candidates.map((c) => c.id));
   const prompt = buildClassifyV2Prompt(lang, {
     from: message.fromName ? `${message.fromName} <${message.fromAddress}>` : message.fromAddress,
     subject: message.subject,
@@ -617,9 +638,12 @@ async function classifyOne(
   const withActions = result.projects.filter((p) => p.actions.length > 0);
   const hasProposal = withActions.length > 0 || result.uncertainProjectIds.length > 0;
   const key = proposalKey(message);
-  // `integrates`/`replaces` chiudono le aperte del thread, ma SOLO se dalla
-  // rivalidazione è sopravvissuto qualcosa: mai la vecchia chiusa senza una nuova.
-  const supersedes = hasProposal && parsed.threadRelation !== "new_request" ? openProposals : [];
+  // `integrates`/`replaces` chiudono le aperte del thread, ma SOLO quelle di un
+  // progetto su cui nasce la nuova (sopravvissuto alla rivalidazione, o fra gli
+  // incerti di una «Quale progetto?»): mai la vecchia chiusa senza una nuova
+  // per chi la riceveva (revisione della #164).
+  const survivors = new Set(withActions.length > 0 ? withActions.map((p) => p.projectId) : result.uncertainProjectIds);
+  const supersedes = hasProposal && parsed.threadRelation !== "new_request" ? openProposals.filter((p) => survivors.has(p.projectId)) : [];
   const supersedesField = supersedes.length > 0 ? { supersedesProposalIds: supersedes.map((p) => p.id) } : {};
   const now = new Date();
   await deps.db.transaction(async (tx) => {
@@ -689,21 +713,42 @@ async function classifyOne(
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 interface OpenThreadProposal {
   id: string;
+  projectId: string;
   classification: Record<string, unknown>;
   proposalNotificationId: string | null;
 }
 
-/** Le proposte ancora aperte degli ALTRI messaggi dello stesso thread della casella. */
-async function loadOpenThreadProposals(db: Db, message: MessageRow): Promise<OpenThreadProposal[]> {
+/**
+ * Le proposte ancora aperte degli ALTRI messaggi dello stesso thread, fra i
+ * progetti `projectIds` (i candidati della mail nuova) e solo di posta
+ * (`mail_recipients`, o `mailbox_owner` di prima: mai una riunione).
+ *
+ * Il thread si risale anche attraverso le ALTRE caselle (revisione della #164):
+ * una proposta condivisa sta sulla copia della casella che l'ha classificata
+ * per prima, che può non essere questa. Quindi: le proposte dei messaggi di
+ * questo thread in questa casella, più quelle la cui chiave (`rfc_message_id`)
+ * è il Message-ID di uno di quei messaggi, in qualunque casella.
+ */
+async function loadOpenThreadProposals(db: Db, message: MessageRow, projectIds: readonly string[]): Promise<OpenThreadProposal[]> {
+  if (projectIds.length === 0) return [];
+  const own = proposalKey(message);
+  const threadRfcs = sql`(select m.rfc_message_id from ${emailMessages} m
+    where m.account_id = ${message.accountId} and m.thread_id = ${message.threadId}
+      and m.id <> ${message.id} and m.rfc_message_id is not null)`;
   return db
-    .select({ id: emailProposals.id, classification: emailProposals.classification, proposalNotificationId: emailProposals.proposalNotificationId })
+    .select({ id: emailProposals.id, projectId: emailProposals.projectId, classification: emailProposals.classification, proposalNotificationId: emailProposals.proposalNotificationId })
     .from(emailProposals)
     .innerJoin(emailMessages, eq(emailMessages.id, emailProposals.emailMessageId))
     .where(
       and(
-        eq(emailMessages.accountId, message.accountId),
-        eq(emailMessages.threadId, message.threadId),
+        or(
+          and(eq(emailMessages.accountId, message.accountId), eq(emailMessages.threadId, message.threadId)),
+          sql`${emailProposals.rfcMessageId} in ${threadRfcs}`,
+        ),
         ne(emailProposals.emailMessageId, message.id),
+        or(isNull(emailProposals.rfcMessageId), ne(emailProposals.rfcMessageId, own)),
+        inArray(emailProposals.projectId, [...projectIds]),
+        inArray(emailProposals.audience, ["mail_recipients", "mailbox_owner"]),
         inArray(emailProposals.status, ["classified", "proposed"]),
       ),
     )
