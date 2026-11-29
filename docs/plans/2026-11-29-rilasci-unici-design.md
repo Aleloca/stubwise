@@ -3,8 +3,8 @@
 > 29 nov 2026, 79. Decisione del maintainer (via 46): oggi ci sono due
 > «Releases» — le note del giro notturno nei Docs e la coda dei rilasci del
 > progetto — e diventano una sola sezione, **Rilasci** nel progetto, per
-> TUTTI i progetti. Questo design viene prima del codice. Le scelte da
-> confermare sono **[RU n]**, in fondo, ognuna con un consiglio.
+> TUTTI i progetti. Le scelte **[RU n]** sono in fondo: **decise dal
+> maintainer il 29 nov 2026** (§10). I numeri di produzione sono al §9.
 
 ## 1. Com'è oggi, misurato nel codice
 
@@ -106,7 +106,7 @@ Un rilascio da push nasce **subito**, al primo push trattato. Così CI e
 **estendono** finché resta aperto, invece di crearne altri. «Aperto» vuol
 dire che valgono tutte queste condizioni:
 
-- l'ultimo push è arrivato da meno di **30 minuti** (`RELEASE_GROUP_QUIET_MS`);
+- l'ultimo push è arrivato da meno di **60 minuti** (`RELEASE_GROUP_QUIET_MS`);
 - il primo push è arrivato da meno di **4 ore** (`RELEASE_GROUP_MAX_MS`):
   una giornata di push continui fa al più un rilascio ogni 4 ore, non uno
   solo che non si chiude mai;
@@ -134,8 +134,9 @@ L'avviso `release.failed`, già partito per la testa vecchia, non si ritira:
 `release.merged` esce **una volta, alla nascita**, come oggi. Le estensioni
 non avvisano.
 
-La finestra di 30 minuti e il tetto di 4 ore sono una proposta da tarare
-sui numeri di produzione (§9, query Q3) — **[RU 1]**.
+Pausa di 60 minuti e tetto di 4 ore: decisi (**[RU 1]**). Con quella pausa
+Q3 dà al più ~2,2 raffiche al giorno per repository (Stubwise), quindi
+pochi rilasci al giorno anche dove si pusha di continuo.
 
 ### 2.4 Force push
 
@@ -261,8 +262,7 @@ Lo storico è in sola lettura: nessuna rotta lo scrive o lo cancella.
 Cosa cambia in `apps/worker/src/nightly/` e in `docs/invariants/nightly.md`:
 
 - **La fase `release` scrive le note dei RILASCI.**
-  - Per ogni repository (non più solo quelli con `doc_auto_update`, §RU 3)
-    raccoglie i rilasci chiusi senza nota, cioè con `open_until` passato o
+  - Per ogni repository raccoglie i rilasci chiusi senza nota, cioè con `open_until` passato o
     null e senza riga in `release_notes_written`.
   - Ne accoda UN elemento per repository e notte: chiave
     `notes:<id1>,<id2>,…`, payload `{ releases: [{ id, fromSha, toSha,
@@ -271,7 +271,12 @@ Cosa cambia in `apps/worker/src/nightly/` e in `docs/invariants/nightly.md`:
   - **Un run solo per repository e notte** scrive tutte le note di quei
     rilasci, una sezione per rilascio fra marcatori (`parseReleaseNotes`
     diventa `parseReleaseNotesBatch`). È lo stesso numero di run di oggi
-    sui progetti col giro acceso — **[RU 3]**.
+    sui progetti col giro acceso.
+  - **Dove «Docs aggiornati ogni notte» è spento** (**[RU 3]**: oggi è
+    acceso su tutti, ma si può spegnere) la nota è **semplice, a zero
+    token**: titolo dall'ultimo commit, elenco degli oggetti dei commit non
+    di rumore. Si scrive lo stesso nella fase `release` della notte, senza
+    run, con `significant = true` se c'è almeno un commit non di rumore.
   - Un rilascio di solo rumore riceve una nota deterministica, senza
     modello: «Maintenance only: dependencies, docs, build files».
 - **Il segnalibro della nota sparisce.** La regola «La nota di rilascio ha il
@@ -482,7 +487,30 @@ group by p.code, r.name, r.release_branch, r.default_branch, p.doc_auto_update
 order by p.code, r.name;
 ```
 
-## 10. Le scelte di prodotto
+### I numeri (29 nov 2026, lanciati da 46 in produzione)
+
+- **Q1**: **719 note su 16 repository** — Audin 277, Stubwise 116, Golli 94,
+  Trion Webapp 86, Trion Mobile API 39, Carelli 26, Hurbanfeed 21 + 23,
+  Panestetic 3 + 9 + 5, Packstation 4 + 3, Farmakom 3, Payphone 1. Tutte
+  diventano storico della sezione Rilasci del loro progetto.
+- **Q2**: solo **126** hanno l'intervallo nella coda (`nightly_items`); le
+  altre 593 arrivano nello storico con `from_sha`/`to_sha`/`commits` null.
+  Non è un problema: lo storico si legge per data, e gli `affectedSlugs` del
+  giro leggono solo note nuove.
+- **Q3**: raffiche al giorno con pausa di 60 minuti — Stubwise ~2,2, Trion
+  Webapp ~1,8, Audin ~1,7, gli altri sotto 1,3.
+- **Q4**: rilasci già nella coda solo su Stubwise (38), Meeting Hub Admin AI
+  (3) e Wilco Hydrogen (4); tutti gli altri 0. Il primo rilascio da push di
+  un repository senza rilasci parte dal `before_sha` del suo primo push
+  (§3.2): niente ricostruzione all'indietro.
+
+## 10. Le scelte di prodotto (decise il 29 nov 2026)
+
+Decisioni del maintainer: **RU 1 = pausa di 60 minuti**, tetto di 4 ore;
+**RU 3 = nota del modello dove i Docs notturni sono accesi (oggi tutti),
+nota semplice a zero token dove sono spenti**; RU 2, 4, 5, 6, 7, 8 come
+consigliato qui sotto. Il testo che segue è la proposta originale.
+
 
 - **[RU 1] La finestra del raggruppamento.** Consiglio 30 minuti di quiete e
   un tetto di 4 ore, da rivedere con Q3. Se Q3 dice più di 6 raffiche al
