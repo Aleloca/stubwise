@@ -2,9 +2,11 @@ import { randomUUID } from "node:crypto";
 import {
   agentRuns,
   emailMessages,
+  emailProposalRecipients,
   emailProposals,
   googleAccounts,
   googleWorkspaces,
+  notifications,
   projectMembers,
   projects,
   roles,
@@ -36,6 +38,8 @@ beforeAll(async () => {
   roleId = (await db.select({ id: roles.id }).from(roles).where(eq(roles.scope, "project")).limit(1))[0]!.id;
 }, 120_000);
 afterEach(async () => {
+  await db.delete(emailProposalRecipients);
+  await db.delete(notifications);
   await db.delete(agentRuns);
   await db.delete(emailProposals);
   await db.delete(emailMessages);
@@ -350,5 +354,105 @@ describe("area 8, «Clienti in attesa» (J1, classificazione nuova)", () => {
     await classifyNewMessagesV2(deps(runner2), account.id);
     const [row] = await db.select().from(emailMessages).where(eq(emailMessages.id, bad.id));
     expect(row).toMatchObject({ classificationState: "done", replyJudgment: null });
+  });
+});
+
+/**
+ * «UNA PROPOSTA PER RICHIESTA, NON PER MESSAGGIO» portata nella v2 (29 nov
+ * 2026, scelta A del maintainer, prima di togliere la v1). Il caso misurato in
+ * produzione il 14 set: tre messaggi dello stesso scambio facevano tre card.
+ */
+describe("classificazione nuova: il thread (una proposta per richiesta)", () => {
+  async function setup() {
+    const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
+    const audin = await seedProject("Audin", [ada]);
+    const account = await seedAccount(ada, `ada-box-${randomUUID()}@acme.com`);
+    return { ada, audin, account, threadId: `t-${randomUUID()}` };
+  }
+  const task = (projectId: string, title: string, threadRelation?: string) =>
+    JSON.stringify({ importance: "normal", summary: title, projects: [{ projectId, proposals: [{ type: "create_task", title }] }], ...(threadRelation ? { threadRelation } : {}) });
+
+  it("il caso del 14 set: tre messaggi nuovi dello stesso thread in un giro fanno UNA classificazione e UNA proposta; i precedenti si chiudono `superseded_in_thread`", async () => {
+    const { audin, account, threadId } = await setup();
+    const t0 = Date.now() - 3 * 60_000;
+    const first = await seedMessage(account.id, { threadId, receivedAt: new Date(t0), textExcerpt: "Ci serve l'export CSV." });
+    const second = await seedMessage(account.id, { threadId, receivedAt: new Date(t0 + 60_000), textExcerpt: "Ah, con le colonne di fatturazione." });
+    const third = await seedMessage(account.id, { threadId, receivedAt: new Date(t0 + 120_000), textExcerpt: "Entro venerdì, grazie." });
+    const runner = new FakeRunner([task(audin, "Export CSV con fatturazione, entro venerdì")]);
+
+    await classifyNewMessagesV2(deps(runner), account.id);
+
+    expect(runner.calls).toHaveLength(1);
+    // Si classifica l'ULTIMO, coi precedenti come contesto.
+    expect(runner.calls[0]!.prompt).toContain("Entro venerdì, grazie.");
+    expect(runner.calls[0]!.prompt).toContain("Ci serve l'export CSV.");
+    const proposals = await db.select().from(emailProposals);
+    expect(proposals).toHaveLength(1);
+    expect(proposals[0]!.emailMessageId).toBe(third.id);
+    for (const older of [first, second]) {
+      const [row] = await db.select().from(emailMessages).where(eq(emailMessages.id, older.id));
+      expect(row).toMatchObject({ status: "ignored", outcome: { type: "superseded_in_thread", byMessageId: third.id } });
+    }
+  });
+
+  async function openProposal(accountId: string, threadId: string, projectId: string, userId: string) {
+    const message = await seedMessage(accountId, { threadId, receivedAt: new Date(Date.now() - 3_600_000), status: "classified", classificationState: "done" });
+    const [proposal] = await db
+      .insert(emailProposals)
+      .values({
+        emailMessageId: message.id,
+        projectId,
+        rfcMessageId: `<open-${randomUUID()}@cliente.com>`,
+        audience: "mail_recipients",
+        status: "proposed",
+        classification: { version: 2, summary: "Export CSV per il cliente", actions: [{ type: "create_task", args: { title: "Export CSV" } }] },
+      })
+      .returning();
+    const [card] = await db.insert(notifications).values({ userId, kind: "google.proposal", event: { kind: "google.proposal" } }).returning();
+    await db.insert(emailProposalRecipients).values({ proposalId: proposal!.id, userId, notificationId: card!.id });
+    return { proposal: proposal!, card: card! };
+  }
+
+  it("`integrates` con una proposta APERTA del thread: la vecchia si chiude (riga e card) e la nuova dice di sostituirla", async () => {
+    const { ada, audin, account, threadId } = await setup();
+    const open = await openProposal(account.id, threadId, audin, ada);
+    const fresh = await seedMessage(account.id, { threadId, textExcerpt: "Aggiungete anche le colonne di fatturazione." });
+    const runner = new FakeRunner([task(audin, "Export CSV con fatturazione", "integrates")]);
+
+    await classifyNewMessagesV2(deps(runner), account.id);
+
+    // Il modello vede la proposta aperta e la domanda sul rapporto.
+    expect(runner.calls[0]!.prompt).toContain("Export CSV per il cliente");
+    expect(runner.calls[0]!.prompt).toContain("threadRelation");
+    const [old] = await db.select().from(emailProposals).where(eq(emailProposals.id, open.proposal.id));
+    expect(old).toMatchObject({ status: "ignored", outcome: { type: "superseded_by_message", byEmailMessageId: fresh.id } });
+    const [card] = await db.select().from(notifications).where(eq(notifications.id, open.card.id));
+    expect(card!.status).toBe("handled");
+    const [next] = await db.select().from(emailProposals).where(eq(emailProposals.emailMessageId, fresh.id));
+    expect((next!.classification as { supersedesProposalIds?: string[] }).supersedesProposalIds).toEqual([open.proposal.id]);
+  });
+
+  it("`new_request`, o il rapporto non detto: la proposta aperta RESTA, e ne nasce una seconda", async () => {
+    for (const relation of ["new_request", undefined, "boh"]) {
+      const { ada, audin, account, threadId } = await setup();
+      const open = await openProposal(account.id, threadId, audin, ada);
+      await seedMessage(account.id, { threadId, textExcerpt: "Poi serve anche il logo nuovo." });
+      await classifyNewMessagesV2(deps(new FakeRunner([task(audin, "Logo nuovo", relation)])), account.id);
+      const [old] = await db.select().from(emailProposals).where(eq(emailProposals.id, open.proposal.id));
+      expect(old!.status, String(relation)).toBe("proposed");
+      const [card] = await db.select().from(notifications).where(eq(notifications.id, open.card.id));
+      expect(card!.status, String(relation)).toBe("open");
+    }
+  });
+
+  it("`replaces` ma dalla rivalidazione non sopravvive niente: la vecchia NON si chiude", async () => {
+    const { ada, audin, account, threadId } = await setup();
+    const open = await openProposal(account.id, threadId, audin, ada);
+    await seedMessage(account.id, { threadId });
+    // Un progetto che non è fra i candidati: la rivalidazione lo toglie, e non resta nessuna proposta.
+    const runner = new FakeRunner([task(randomUUID(), "Fuori dai candidati", "replaces")]);
+    await classifyNewMessagesV2(deps(runner), account.id);
+    const [old] = await db.select().from(emailProposals).where(eq(emailProposals.id, open.proposal.id));
+    expect(old!.status).toBe("proposed");
   });
 });
