@@ -3145,7 +3145,7 @@
       "deletedRead": "The account chosen for {{code}} was deleted. Claude uses Automatic until someone chooses again.",
       "providerGone": "That account no longer exists. Choose another.",
       "runsKeep": "The account is the one each run starts with: runs already started keep theirs.",
-      "none": "There are no AI accounts on this instance yet. Claude can't work until someone adds one in Administration → AI.",
+      "none": "There are no AI accounts on this instance yet. Until someone adds one in Administration → AI, Claude uses the worker container's own login, if it has one.",
       "noneLink": "Open Administration → AI",
       "current": "Current account",
       "currentName": "the current account",
@@ -3458,10 +3458,10 @@
       },
       "inbound": {
         "title": "Inbound webhook",
-        "body": "Systems like Audin or HubSpot post events here. They reach {{code}}'s automations as incoming events.",
+        "body": "Other systems, like Audin or HubSpot, post here to open a task in {{code}}: a title, and optionally a body, the type, the priority and the reporter's email.",
         "address": "Address",
         "auth": "Authentication",
-        "authValue": "Header Authorization: {{auth}}",
+        "authValue": "Header X-Stubwise-Key: {{auth}}",
         "authNote": "It's the ingestion key.",
         "example": "Example request",
         "copyAddress": "Copy address",
@@ -6303,8 +6303,8 @@
       "noMatch": "No folders match “{{q}}”",
       "error": "Couldn't reach Google Drive",
       "retry": "Retry",
-      "warning_one": "Everyone in {{code}} ({{count}} person) will be able to read every file in “{{folder}}” and its subfolders, even people who can't open it on Google. Stubwise reads it with your account, {{email}}.",
-      "warning_other": "Everyone in {{code}} ({{count}} people) will be able to read every file in “{{folder}}” and its subfolders, even people who can't open it on Google. Stubwise reads it with your account, {{email}}.",
+      "warning_one": "Everyone in {{code}} ({{count}} person) will be able to read every file directly inside “{{folder}}” (not the files in its subfolders), even people who can't open it on Google. Stubwise reads it with your account, {{email}}.",
+      "warning_other": "Everyone in {{code}} ({{count}} people) will be able to read every file directly inside “{{folder}}” (not the files in its subfolders), even people who can't open it on Google. Stubwise reads it with your account, {{email}}.",
       "pick": "Choose a folder. Before linking, this says who will be able to read it.",
       "daily": "Stubwise checks the folder every day; Sync now updates it right away.",
       "requested": "Linked “{{name}}”: its files will appear in a moment.",
@@ -10723,7 +10723,8 @@
       "loadFailed": "Couldn't load the reset link.",
       "noLonger": "This link can't be used any more. Ask your administrator for a new one.",
       "spentTitle": "This link doesn't work any more",
-      "spentBody": "A reset link works once, within an hour. Ask your administrator for a new one.",
+      "spentBody_one": "A reset link works once, within {{count}} hour. Ask your administrator for a new one.",
+      "spentBody_other": "A reset link works once, within {{count}} hours. Ask your administrator for a new one.",
       "invalidTitle": "This link isn't valid",
       "invalidBody": "Check that you copied it whole, or ask your administrator for a new one."
     },
@@ -11401,7 +11402,7 @@
         "replaceToken": "Replace token…",
         "replaceKey": "Replace key…",
         "delete": "Delete…",
-        "empty": "No AI accounts yet. Claude can't work until you add one.",
+        "empty": "No AI accounts yet. Until you add one, Claude uses the worker container's own login, if it has one.",
         "emptyReadOnly": "Someone who can manage AI providers can add one.",
         "loadError": "Couldn't load the AI accounts.",
         "prototype": {
@@ -11831,7 +11832,7 @@
         "copy": "Copy",
         "copied": "Copied",
         "internalHint": "Create the consent screen as an Internal app: it stays inside your organization and needs no Google verification.",
-        "apisHint": "Enable the Gmail API and the Google Calendar API on the same project, then paste the client ID and the client secret here.",
+        "apisHint": "Enable the Gmail API, the Google Calendar API and the Google Drive API on the same project, then paste the client ID and the client secret here.",
         "submitAdd": "Add",
         "submitEdit": "Save",
         "addAction": "add the Google app {{name}}",
@@ -12619,7 +12620,7 @@
       },
       "manage": {
         "label": "manage the drive",
-        "hint": "Rename, move and delete any file in the drive."
+        "hint": "Link and sync Google Drive folders, hide their files, delete or remove anyone's file, and retry a failed reading."
       },
       "history": {
         "label": "see who opened drive files",

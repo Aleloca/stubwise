@@ -66,7 +66,7 @@ export function createRealIntegration(api: IntegrationApi) {
           maskedDsn,
           maskedSnippet: snippetOf(maskedDsn),
         },
-        inbound: { url: v.inbound.url, auth: `Bearer ${masked}` },
+        inbound: { url: v.inbound.url, auth: masked },
         gitWebhooks: (v.gitWebhooks ?? []).map((w: Any) => ({
           repositoryId: w.repositoryId,
           name: w.name,

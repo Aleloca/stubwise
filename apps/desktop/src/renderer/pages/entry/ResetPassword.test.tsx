@@ -63,6 +63,10 @@ describe("/reset-password/$token", () => {
     expect(
       await screen.findByRole("heading", { level: 1, name: "This link doesn't work any more" }),
     ).toBeVisible();
+    // La validità è quella del server (PASSWORD_RESET_TTL_MS di @stubwise/shared: 24 ore).
+    expect(
+      screen.getByText("A reset link works once, within 24 hours. Ask your administrator for a new one."),
+    ).toBeVisible();
     expect(screen.queryByLabelText("New password")).toBeNull();
   });
 

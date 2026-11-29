@@ -161,7 +161,7 @@ export function buildNotices({ pluginVersion, latest, manualCopies }: NoticeInpu
   if (pluginVersion === undefined) {
     notices.push(
       "Stubwise funziona, ma non è installato come plugin di Claude Code, quindi non si aggiornerà da solo. " +
-        "Il modo più semplice è rifare la configurazione dalla sezione «Claude Code» nelle impostazioni di Stubwise, " +
+        "Il modo più semplice è rifare la configurazione dalla sezione «Claude Code» nelle preferenze di Stubwise (Preferenze → Claude Code), " +
         "che ti dà un comando pronto da incollare nel Terminale. Se sei pratico di terminale: " +
         `\`${INSTALL_COMMAND}\`, poi togli la voce \`stubwise\` dal tuo \`.mcp.json\` ` +
         "(o `claude mcp remove stubwise` se l'avevi aggiunta così) e riavvia Claude Code.",
@@ -171,9 +171,9 @@ export function buildNotices({ pluginVersion, latest, manualCopies }: NoticeInpu
     if (cmp !== null && cmp < 0) {
       notices.push(
         `C'è una versione nuova del plugin di Stubwise per Claude Code (${pluginVersion} → ${latest}). ` +
-          "Per aggiornarlo: apri Stubwise, vai in Impostazioni → Claude Code, crea il comando e incollalo una volta nel Terminale, " +
+          "Per aggiornarlo: apri Stubwise, vai in Preferenze → Claude Code, crea il comando e incollalo una volta nel Terminale, " +
           "poi riavvia Claude Code. Quel comando accende anche l'aggiornamento automatico, così le prossime versioni arrivano da sole. " +
-          "Crea un token nuovo: quello vecchio («Claude Code») puoi revocarlo in Impostazioni → Token di accesso. " +
+          "Crea un token nuovo: quello vecchio («Claude Code») puoi revocarlo in Preferenze → Token. " +
           `In alternativa, per chi è pratico di terminale: \`${UPDATE_COMMAND}\`, poi riavvia Claude Code. ` +
           "Se non te la senti, chiedi a chi ti ha dato l'accesso a Stubwise.",
       );
