@@ -287,8 +287,8 @@ percorso sul volume.
   `chat-continue` (la continuazione di una pubblica: risponde dal contesto
   dell'originale, un codice che chi continua non vede lo prova a leggere come
   lui e lo dice non visibile, senza dati), e dall'area 6, fetta 2,
-  `mail-classify-v2` (la classificazione nuova della posta, `--model haiku`,
-  da lanciare prima di accendere `MAIL_CLASSIFY_V2`), 3 volte ciascuno
+  `mail-classify-v2` (la classificazione della posta, `--model haiku`, con i
+  due casi del thread; l'unica dal 29 nov 2026), 3 volte ciascuno
   (`chat-no-act` è ritirato: `createTask` è nel catalogo), e dall'area 11,
   fetta 5, `product-doc-email`, `-vague`, `-contradicts`, `-hostile` (il
   lavoro di Claude sulla doc di prodotto, 3 volte ciascuno, al rilascio e a
@@ -548,7 +548,7 @@ una voce ti riguarda.
   - Il modulo che scrive nel registro decisioni non importa MAI un esecutore AI — vale anche per `google-proposal.ts`.
   - Il poller Google non usa il serializer di progetto.
   - UNA PROPOSTA PER RICHIESTA, NON PER MESSAGGIO
-  - Il cancello dell'ammissione si allarga col THREAD, e il limite che lo rende accettabile è `admitted`.
+  - Il CONTESTO del thread è `admitted = false`, e non diventa mai una card (il cancello dell'ammissione non c'è più dal 29 nov 2026).
   - La potatura della posta è legata al THREAD, e va in due passi.
   - Confermare una proposta non chiude le sorelle.
   - `choose_project` ha DUE semantiche diverse, sul padre e sui figli — mai unificarle.
