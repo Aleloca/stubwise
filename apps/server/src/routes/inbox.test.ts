@@ -1241,11 +1241,14 @@ describe("POST /api/inbox/:id/actions/answer — la proposta Google (fase 6, Tas
     for (const optionIndex of [0, 1]) {
       const res = await post(`/api/inbox/${notificationId}/actions/answer`, seeded.memberCookie, { optionIndex });
       expect(res.statusCode).toBe(409);
-      expect(res.json()).toMatchObject({ code: "already_handled", handledBy: { id: seeded.memberId } });
+      // Nessuno l'ha gestita: niente «gestita da te», un messaggio neutro e nessun `handledBy`.
+      expect(res.json()).toMatchObject({ code: "already_handled", message: expect.stringContaining("No longer decidable") });
+      expect(res.json()).not.toHaveProperty("handledBy");
     }
     const handed = await post(`/api/inbox/${notificationId}/actions/hand_to_project`, seeded.memberCookie, {});
     expect(handed.statusCode).toBe(409);
-    expect(handed.json()).toMatchObject({ code: "already_handled", handledBy: { id: seeded.memberId } });
+    expect(handed.json()).toMatchObject({ code: "already_handled", message: expect.stringContaining("No longer decidable") });
+    expect(handed.json()).not.toHaveProperty("handledBy");
 
     expect((await readNotification(notificationId))?.status).toBe("open");
     const [proposal] = await db.select().from(emailProposals).where(eq(emailProposals.id, emailProposal!.id));

@@ -2121,7 +2121,8 @@ describe("google.proposal — contorno della proposta dalla posta", () => {
     expect(item?.question?.allowFreeText).toBe(false);
     // Senza job dietro `answer` c'è comunque (KINDS_WITHOUT_JOB), e la card è
     // archiviabile: non dare seguito a una email è una risposta legittima.
-    expect(item?.actions).toEqual(["answer", "open", "snooze", "handled"]);
+    // Revisione della #164: una card della posta di prima non si decide più, e la lettura non offre «answer».
+    expect(item?.actions).toEqual(["open", "snooze", "handled"]);
     // "Apri" porta ALLA FONTE, non a una pagina di Stubwise.
     expect(item?.url).toBe("https://mail.google.com/mail/u/io%40acme.test/#all/18f3a9c0");
   });
@@ -2193,7 +2194,7 @@ describe("google.proposal — contorno della proposta dalla posta", () => {
     // La card resta intera e confermabile: le opzioni sono ancora quelle
     // persistite, ed è su quelle che il servizio valida l'indice.
     expect(item?.question?.options).toHaveLength(1);
-    expect(item?.actions).toContain("answer");
+    expect(item?.actions).not.toContain("answer");
   });
 
   it("azioni illeggibili → niente blocco `google`, la domanda resta", async () => {
@@ -2239,7 +2240,7 @@ describe("google.proposal — contorno della proposta dalla posta", () => {
     expect(item?.question).toBeUndefined();
     expect(item?.google).toBeUndefined();
     // Le azioni non dipendono dal jsonb: si calcolano dalla colonna `kind`.
-    expect(item?.actions).toContain("answer");
+    expect(item?.actions).not.toContain("answer");
     expect(item?.actions).toContain("handled");
   });
 

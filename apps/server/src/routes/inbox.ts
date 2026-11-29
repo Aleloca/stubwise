@@ -157,9 +157,11 @@ function sendActionError(
       // generico conflitto. `apiError` non veicola dati, quindi si compone qui.
       return reply.code(409).send({
         code: "already_handled",
-        message: result.handledBy
-          ? `Already handled by ${result.handledBy.email}`
-          : "Already handled",
+        message: result.retired
+          ? "No longer decidable: the mail classification that proposed it has been retired"
+          : result.handledBy
+            ? `Already handled by ${result.handledBy.email}`
+            : "Already handled",
         ...(result.handledBy ? { handledBy: result.handledBy } : {}),
       });
     case "job_in_flight":
