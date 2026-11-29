@@ -326,7 +326,7 @@ describe("D9: l'invito di registrazione promette una workspace", () => {
     app.inject({ method: "POST", url: "/api/auth/register", payload: { token, password: "una-password-lunga-123", displayName: "Nuova" }, remoteAddress: `10.9.${Math.floor(++ip / 200)}.${ip % 200}` });
   async function inviter() {
     const s = await seed();
-    await db.update(users).set({ instanceRoleId: (await db.insert(roles).values({ name: `Invita ${randomUUID().slice(0, 6)}`, scope: "instance", permissions: ["users.view_all", "git_accounts.view", "mail_admission.view", "claude.public.view", "chat.general.create", "users.invite", "workspaces.manage"] }).returning())[0]!.id }).where(eq(users.id, s.lea.id));
+    await db.update(users).set({ instanceRoleId: (await db.insert(roles).values({ name: `Invita ${randomUUID().slice(0, 6)}`, scope: "instance", permissions: ["users.view_all", "git_accounts.view", "claude.public.view", "chat.general.create", "users.invite", "workspaces.manage"] }).returning())[0]!.id }).where(eq(users.id, s.lea.id));
     return s;
   }
 

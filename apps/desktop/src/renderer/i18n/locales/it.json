@@ -12360,12 +12360,6 @@
         "hint": "Collegare l'istanza a Google Workspace e ad altri servizi."
       }
     },
-    "mail_admission": {
-      "view": {
-        "label": "vedere le regole d'ammissione della posta",
-        "hint": "Vedere quali email possono diventare proposte."
-      }
-    },
     "monitor": {
       "view": {
         "label": "vedere i server monitorati",
