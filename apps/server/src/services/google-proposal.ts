@@ -1566,6 +1566,12 @@ export async function handGoogleProposal(
   }
   const parsedEvent = storedEventSchema.safeParse(row.event);
   if (!parsedEvent.success) return { ok: false, error: "proposal_stale" };
+  // Revisione della #164: le card della POSTA (`email`, `email_triage`) sono
+  // della classificazione di prima, uscita il 29 nov 2026 (la 0249 le ha chiuse
+  // scadute): non si decidono più. Restano le card del calendario per casella.
+  if (parsedEvent.data.source !== "calendar") {
+    return { ok: false, error: "already_handled", ...(await handledByOf(db, input.notificationId)) };
+  }
   const { proposalId, from, subject, actions } = parsedEvent.data;
 
   const source = await findSourceRow(db, input.notificationId);
@@ -1637,6 +1643,12 @@ export async function answerGoogleProposal(
 
   const parsedEvent = storedEventSchema.safeParse(row.event);
   if (!parsedEvent.success) return { ok: false, error: "proposal_stale" };
+  // Revisione della #164: le card della POSTA (`email`, `email_triage`) sono
+  // della classificazione di prima, uscita il 29 nov 2026 (la 0249 le ha chiuse
+  // scadute): non si decidono più. Restano le card del calendario per casella.
+  if (parsedEvent.data.source !== "calendar") {
+    return { ok: false, error: "already_handled", ...(await handledByOf(db, input.notificationId, kind)) };
+  }
   const { proposalId, from, subject, actions, options } = parsedEvent.data;
 
   // Card passata: gli indici della card del proprietario, uno per opzione.
