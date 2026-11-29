@@ -12,21 +12,13 @@
  * proposte che cambiano forma da un giorno all'altro per lo stesso
  * appuntamento ricorrente.
  *
- * ## Il pre-filtro riusa `matchRoutes`, e la scelta ha un prezzo dichiarato
+ * ## Il candidato lo decidono i membri dei progetti fra gli invitati
  *
- * Le regole di routing sono le stesse della posta ({@link eventToRouting} le
- * applica a partecipanti/organizzatore invece che a mittente/destinatari), con
- * UNA conseguenza voluta: una regola `gmail_label` non combacia MAI con un
- * evento, perché un evento non ha etichette Gmail. Non è un caso da gestire, è
- * il comportamento giusto — chi vuole agganciare il calendario a un progetto
- * usa un dominio, un indirizzo o una parola chiave — ed è ciò che si ottiene
- * gratis passando `labels: []`, invece di reimplementare un secondo motore di
- * regole che poi diverge dal primo.
- *
- * L'altra conseguenza: la `keyword` si confronta con il solo TITOLO (il
- * `subject` di {@link EmailForRouting}), perché la descrizione di un evento non
- * la leggiamo — è il posto dove finiscono i link della videochiamata e le note
- * di chiunque, non una firma del progetto.
+ * Dal 29 nov 2026 (scelta D del maintainer) non ci sono più regole della
+ * posta: un evento è candidato se un invitato o l'organizzatore, escluso il
+ * proprietario, è membro esplicito di un progetto (`attendeeProjects` in
+ * `calendar-guess.ts`, chiamato dal poller). Una riunione con soli esterni
+ * non propone niente: è l'effetto voluto.
  *
  * @see poller.ts per la fase 3 vera e propria (chiamate, cursore, scritture).
  */
@@ -34,12 +26,6 @@ import type { GoogleCalendarEvent } from "@stubwise/google";
 import { GoogleApiError } from "@stubwise/google";
 import { t, type Language } from "@stubwise/i18n";
 import { CALENDAR_CANCELLED_OUTCOME as SHARED_CANCELLED_OUTCOME, CALENDAR_LOOKBACK_DAYS, CALENDAR_WINDOW_DAYS, computeCalendarFingerprint, hasDeclinedInvitation } from "@stubwise/shared";
-import {
-  matchRoutes,
-  type EmailForRouting,
-  type EmailRoute,
-  type EmailRoutingResult,
-} from "@stubwise/notifications";
 
 /**
  * Ampiezza della finestra del PRIMO giro (e di ogni resync): da
@@ -205,34 +191,6 @@ export function normalizeTitle(title: string | null | undefined): string {
 export function computeFingerprint(title: string | null | undefined, startsAt: Date): string {
   // F4: la formula vive in `@stubwise/shared`, perché anche il server scrive righe.
   return computeCalendarFingerprint(title, startsAt);
-}
-
-/**
- * L'evento nella forma che il routing legge.
- *
- * La mappa è quella dichiarata nel docblock del modulo: organizzatore →
- * `fromAddress`, partecipanti → `toAddresses`, titolo → `subject`, nessuna
- * etichetta, nessun testo. `matchRoutes` senza `text` confronta le `keyword`
- * col solo `subject`, che qui è il titolo: è il comportamento voluto, non un
- * ripiego (vedi il docblock).
- */
-export function eventToRouting(event: GoogleCalendarEvent): EmailForRouting {
-  return {
-    fromAddress: event.organizer ?? "",
-    // Fase 9, Task 2: `attendees` porta anche lo stato di risposta — il
-    // routing continua a leggere solo l'email, come prima.
-    toAddresses: event.attendees.map((attendee) => attendee.email),
-    labels: [],
-    subject: event.title,
-  };
-}
-
-/** Il progetto di un evento, con le stesse regole della posta. */
-export function routeEvent(
-  event: GoogleCalendarEvent,
-  routes: EmailRoute[],
-): EmailRoutingResult {
-  return matchRoutes(eventToRouting(event), routes);
 }
 
 /** La proposta deterministica che un evento genererebbe. */

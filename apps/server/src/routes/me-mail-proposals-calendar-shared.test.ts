@@ -37,8 +37,8 @@ let projectId: string;
 beforeAll(async () => {
   testDb = await startTestDb();
   db = testDb.db;
-  // Le proposte del calendario stanno in `/proposals` col flag della dottrina nuova.
-  app = buildApp({ db, sessionSecret: SESSION_SECRET, encryptionKey: Buffer.alloc(32, 7).toString("base64"), mailClassifyV2: true });
+  // Le proposte del calendario stanno in `/proposals` (la dottrina nuova è l'unica).
+  app = buildApp({ db, sessionSecret: SESSION_SECRET, encryptionKey: Buffer.alloc(32, 7).toString("base64") });
   ({ adminCookie } = await seedUsers(app));
 }, 120_000);
 afterEach(async () => {

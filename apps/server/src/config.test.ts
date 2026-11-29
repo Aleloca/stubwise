@@ -21,11 +21,6 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ ...validEnv, VAULT_DESKTOP: "sì" })).toThrow();
   });
 
-  it("MAIL_CLASSIFY_V2: spenta di default e con la stringa vuota, accesa solo con true (area 6, F2)", () => {
-    expect(loadConfig({ ...validEnv }).mailClassifyV2).toBe(false);
-    expect(loadConfig({ ...validEnv, MAIL_CLASSIFY_V2: "" }).mailClassifyV2).toBe(false);
-    expect(loadConfig({ ...validEnv, MAIL_CLASSIFY_V2: "true" }).mailClassifyV2).toBe(true);
-  });
 
   it("restituisce la config parsata con un env valido", () => {
     const config = loadConfig({ ...validEnv, PORT: "8080" });
@@ -36,7 +31,6 @@ describe("loadConfig", () => {
       port: 8080,
       publicUrl: validEnv.PUBLIC_URL,
       // Area 6, F2: la classificazione nuova spenta di default.
-      mailClassifyV2: false,
       vaultDesktop: false,
       trustProxy: false,
       // Default degli embedding (Ollama in-rete, bge-m3, niente API key).

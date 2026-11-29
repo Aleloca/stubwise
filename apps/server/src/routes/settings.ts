@@ -92,14 +92,6 @@ function budgetEffectOf(before: boolean, after: boolean): "released" | "now_reac
 /**
  * Route delle impostazioni, registrate sotto /api/settings. Per lo più solo
  * admin: l'automazione AI tocca quota e PR, è una scelta di amministrazione.
- *
- * Eccezione: `GET /mail-admission` è leggibile da OGNI utente autenticato,
- * come `GET /:projectId/email-routes` in `projects.ts` — l'ammissione
- * d'istanza e l'attribuzione per progetto condividono lo stesso perimetro di
- * lettura, e nascondere all'operatore la ragione per cui un messaggio non
- * arriva mai (perché non è ammesso, non perché nessuna regola combacia)
- * renderebbe la sezione "Posta" del progetto incomprensibile a chi non è
- * admin. La scrittura resta `settings.manage`, come per le regole di progetto.
  */
 /**
  * Cambiano l'endpoint o il bucket dello storage rispetto a quelli salvati?

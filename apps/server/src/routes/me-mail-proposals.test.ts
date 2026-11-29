@@ -816,7 +816,7 @@ describe("GET /api/me/mail/proposals?thread=&account= (le proposte di una conver
 });
 
 
-describe("F3b, task 7: le proposte del CALENDARIO in /proposals (col flag acceso)", () => {
+describe("F3b, task 7: le proposte del CALENDARIO in /proposals", () => {
   async function calendarProposal() {
     const { ada } = await seed();
     const { calendarEvents } = await import("@stubwise/db");
@@ -846,7 +846,7 @@ describe("F3b, task 7: le proposte del CALENDARIO in /proposals (col flag acceso
     await addMember(app, beta!.id, ada.id, "developer");
     // La card dice Beta (il progetto scelto sulla serie), la riga ha ancora quello delle regole.
     await db.update(notifications).set({ event: { ...(card.event as Record<string, unknown>), projectId: beta!.id } }).where(eq(notifications.id, card.id));
-    const v2 = buildApp({ db, sessionSecret: "segreto-di-test-lungo-almeno-32-caratteri!!", mailClassifyV2: true });
+    const v2 = buildApp({ db, sessionSecret: "segreto-di-test-lungo-almeno-32-caratteri!!" });
     try {
       const list = async () => ((await v2.inject({ method: "GET", url: "/api/me/mail/proposals", headers: ada.headers })).json() as { items: Record<string, unknown>[] }).items.find((i) => i.id === ev.id)!;
       expect((await list()).projectId).toBe(beta!.id);
@@ -857,9 +857,9 @@ describe("F3b, task 7: le proposte del CALENDARIO in /proposals (col flag acceso
     }
   });
 
-  it("flag acceso: la proposta del calendario c'è, kind calendar, senza messageId, con l'origine dell'evento; flag spento: no", async () => {
+  it("la proposta del calendario c'è, kind calendar, senza messageId, con l'origine dell'evento", async () => {
     const { ada, ev } = await calendarProposal();
-    const v2 = buildApp({ db, sessionSecret: "segreto-di-test-lungo-almeno-32-caratteri!!", mailClassifyV2: true });
+    const v2 = buildApp({ db, sessionSecret: "segreto-di-test-lungo-almeno-32-caratteri!!" });
     try {
       const items = ((await v2.inject({ method: "GET", url: "/api/me/mail/proposals", headers: ada.headers })).json() as { items: Record<string, unknown>[] }).items;
       const cal = items.find((i) => i.kind === "calendar")!;
@@ -874,15 +874,13 @@ describe("F3b, task 7: le proposte del CALENDARIO in /proposals (col flag acceso
     } finally {
       await v2.close();
     }
-    const listOff = ((await app.inject({ method: "GET", url: "/api/me/mail/proposals", headers: ada.headers })).json() as { items: { kind: string }[] }).items;
-    expect(listOff.filter((i) => i.kind === "calendar")).toEqual([]);
   });
 
   it("produzione, 27 nov 2026: la card archiviata senza esito chiude la proposta, in lista e in decisione", async () => {
     const { ada, ev, card } = await calendarProposal();
     const { eq } = await import("drizzle-orm");
     await db.update(notifications).set({ status: "handled", handledAt: new Date("2026-09-22T10:00:00Z"), handledByUserId: ada.id, handledAction: null }).where(eq(notifications.id, card.id));
-    const v2 = buildApp({ db, sessionSecret: "segreto-di-test-lungo-almeno-32-caratteri!!", mailClassifyV2: true });
+    const v2 = buildApp({ db, sessionSecret: "segreto-di-test-lungo-almeno-32-caratteri!!" });
     try {
       const open = ((await v2.inject({ method: "GET", url: "/api/me/mail/proposals?status=open", headers: ada.headers })).json() as { items: { id: string }[] }).items;
       expect(open.map((i) => i.id)).not.toContain(ev.id);

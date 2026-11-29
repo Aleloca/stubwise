@@ -5,13 +5,9 @@ import {
   emailMessages,
   meetingNotes,
   emailProposals,
-  emailRejections,
   googleAccounts,
   mailOutgoing,
-  googleWorkspaces,
-  instanceSettings,
   notifications,
-  projectEmailRoutes,
   projects,
   type Db,
 } from "@stubwise/db";
@@ -39,14 +35,7 @@ import {
 } from "@stubwise/google/credentials";
 import type { Language } from "@stubwise/i18n";
 import { GOOGLE_SYNC_REQUEST_CHANNEL, hasDeclinedInvitation } from "@stubwise/shared";
-import {
-  admit,
-  matchRoutes,
-  normalizeAddress,
-  type AdmissionConfig,
-  type AdmissionResult,
-  type EmailRoute,
-} from "@stubwise/notifications";
+import { normalizeAddress } from "@stubwise/notifications";
 import {
   and,
   asc,
@@ -81,7 +70,6 @@ import {
   isSyncTokenExpired,
   normalizeStatus,
   resolveCalendarProjectId,
-  routeEvent,
   type CalendarSeriesProposalContext,
 } from "./calendar.js";
 import { executeAutoCalendarAction } from "./calendar-auto.js";
@@ -97,7 +85,6 @@ import {
 } from "./calendar-shared.js";
 import { attendeeProjects, guessCalendarProjects } from "./calendar-guess.js";
 import {
-  classifyNewMessages,
   needsReclassification,
   reclassifyReassignedProposal,
   DEFAULT_CLASSIFY_MAX_PER_TICK,
@@ -123,7 +110,6 @@ import {
   isFromMailbox,
   isHistoryExpired,
   maxHistoryId,
-  messageToRouting,
   nextSyncDelayMs,
   SYNC_BACKOFF_BASE_SECONDS,
   SYNC_BACKOFF_MAX_EXPONENT,
@@ -143,7 +129,7 @@ import {
  *  1. **Gmail**: sincronizzazione incrementale e ingestione dei soli messaggi
  *     in perimetro → {@link syncGmail}.
  *  2. **Classificazione**: i messaggi `new` di questa casella passano dal
- *     modello e diventano proposte → {@link classifyNewMessages}.
+ *     modello e diventano proposte → {@link classifyNewMessagesV2}.
  *  3. **Calendar**: gli eventi del calendario `primary` in perimetro
  *     diventano righe candidate a una proposta di milestone →
  *     {@link syncCalendar}. Qui NON c'è nessun run del modello.
@@ -338,14 +324,6 @@ export interface GooglePollerDeps {
   signal?: AbortSignal;
   /** Orologio iniettabile: solo per il `received_at` di ripiego. */
   now?: () => Date;
-  /**
-   * Area 6, F2 (`MAIL_CLASSIFY_V2`, default spento): la classificazione
-   * nuova. Acceso, l'ingestione non chiama `admit` né `matchRoutes` (D3:
-   * ogni email ricevuta al modello, niente regole della posta) e non scrive
-   * scarti. Spento, tutto come prima: è il rollback, e la regola di rilascio
-   * di D3 (si accende dopo la misura del costo).
-   */
-  classifyV2?: boolean;
 }
 
 /** Riga di `google_accounts` come il claim la restituisce. */
@@ -391,47 +369,8 @@ interface CalendarPhaseStats {
 interface AccountContext {
   credentials: GoogleAccountCredentials;
   accessToken: string;
-  /** Le regole di TUTTI i progetti, caricate una volta per tick. */
-  routes: EmailRoute[];
-  /**
-   * Configurazione dell'AMMISSIONE (fase 6c), caricata una volta per tick
-   * accanto a `routes` — vedi {@link loadAdmissionConfig}. Usata dal
-   * pre-filtro sui metadati in {@link syncGmail}, prima ancora di scaricare
-   * il corpo; `routes` qui sopra resta usata ANCHE da sola per
-   * l'attribuzione (`matchRoutes`) dopo il download e per il routing del
-   * calendario, che non ha ammissione.
-   */
-  admission: AdmissionConfig;
-  /**
-   * Il dominio della casella CHE RICEVE, fase 6c Task 2 — `domainOf(account.email)`,
-   * calcolato una volta per casella in {@link runAccountTick}. Passato ad
-   * {@link admit} come terzo argomento (non dentro `admission`, che è
-   * condivisa fra TUTTE le caselle del tick: infilarci un valore che cambia
-   * per casella avrebbe richiesto ricostruire l'oggetto a ogni giro). Serve
-   * a riconoscere un SECONDO dominio di lavoro fra i destinatari (`to` o
-   * `cc`) escludendo il proprio — vedi il docblock di `admit` in
-   * `@stubwise/notifications`.
-   */
-  receivingDomain: string;
 }
 
-/**
- * Il dominio (dopo l'ultima chiocciola) di un indirizzo email, o stringa
- * vuota — fase 6c Task 2.
- *
- * Serve a ricavare il dominio della casella RICEVENTE da `account.email`, da
- * passare ad `admit` come `receivingDomain` (vedi {@link AccountContext.receivingDomain}).
- * Non è importata da `@stubwise/notifications`: lì `domainOf` è un dettaglio
- * PRIVATO di `email-routing.ts` (non fa parte dell'API pubblica del
- * package — solo `normalizeAddress`, `admit`, `matchRoutes` e poche altre lo
- * sono), e una riga non vale un'esportazione nuova. `normalizeAddress` (già
- * pubblica, già importata qui) fa la stessa normalizzazione di indirizzo che
- * ogni altro dominio confrontato da `admit` riceve.
- */
-function domainOf(address: string): string {
-  const at = address.lastIndexOf("@");
-  return at === -1 ? "" : address.slice(at + 1);
-}
 
 /**
  * Reclama le caselle DOVUTE e, nello stesso UPDATE, sposta avanti
@@ -476,79 +415,6 @@ export async function claimDueAccounts(
       )`,
     )
     .returning();
-}
-
-/** Tutte le regole di tutti i progetti: una query per tick, non una per messaggio. */
-export async function loadAllRoutes(db: Db): Promise<EmailRoute[]> {
-  return db
-    .select({
-      projectId: projectEmailRoutes.projectId,
-      kind: projectEmailRoutes.kind,
-      value: projectEmailRoutes.value,
-    })
-    .from(projectEmailRoutes);
-}
-
-/**
- * TUTTI i domini di TUTTI i `google_workspaces` REGISTRATI — non solo quelli
- * delle caselle attive in questo tick.
- *
- * Deriva apposta dai `GoogleAccountCredentials` caricati per casella non
- * basterebbe: un Workspace registrato in Impostazioni → Google ma senza
- * ancora nessuna casella collegata (l'admin lo registra, nessuno ha ancora
- * fatto l'OAuth) avrebbe comunque i suoi domini nel perimetro
- * dell'ammissione — vedi il docblock di {@link AdmissionConfig.workspaceDomains}
- * in `@stubwise/notifications`: "TUTTI i Workspace registrati", non "con
- * casella collegata". Una query dedicata (per tick, non per casella) è
- * l'unico modo di coprire anche quel caso.
- */
-export async function loadAllWorkspaceDomains(db: Db): Promise<string[]> {
-  const rows = await db.select({ domains: googleWorkspaces.domains }).from(googleWorkspaces);
-  return rows.flatMap((row) => row.domains);
-}
-
-/**
- * Configurazione D'ISTANZA dell'ammissione (fase 6c, `instance_settings`
- * singleton id=1), letta una volta per tick — stesso pattern di
- * `getContentLanguage` in `../settings.js`. Default difensivo se la riga
- * manca (DB ripristinato senza seed): identico a `loadMailAdmission` in
- * `apps/server/src/routes/settings.ts`, che serve la stessa configurazione
- * alla UI — le due letture non devono divergere sui default.
- */
-async function loadInstanceAdmissionSettings(
-  db: Db,
-): Promise<Pick<AdmissionConfig, "admitWorkspaceDomains" | "denyLabels" | "denyAutomated">> {
-  const [row] = await db
-    .select({
-      admitWorkspaceDomains: instanceSettings.emailAdmitWorkspaceDomains,
-      denyLabels: instanceSettings.emailAdmissionDenyLabels,
-      denyAutomated: instanceSettings.emailAdmissionDenyAutomated,
-    })
-    .from(instanceSettings)
-    .where(eq(instanceSettings.id, 1));
-  return {
-    admitWorkspaceDomains: row?.admitWorkspaceDomains ?? true,
-    denyLabels: row?.denyLabels ?? ["CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "SPAM"],
-    denyAutomated: row?.denyAutomated ?? true,
-  };
-}
-
-/**
- * La {@link AdmissionConfig} completa per il tick: configurazione
- * d'istanza + domini Workspace + `routes` (RIUSATE, non ricaricate —
- * `routes` è già la stessa variabile che {@link loadAllRoutes} produce e che
- * `matchRoutes` usa per l'attribuzione dopo il download).
- *
- * Due query indipendenti (`instance_settings`, `google_workspaces`), lanciate
- * in parallelo: nessuna delle due dipende dall'altra, e sono comunque una
- * frazione del costo di un giro che poi scarica messaggi per più caselle.
- */
-export async function loadAdmissionConfig(db: Db, routes: EmailRoute[]): Promise<AdmissionConfig> {
-  const [settings, workspaceDomains] = await Promise.all([
-    loadInstanceAdmissionSettings(db),
-    loadAllWorkspaceDomains(db),
-  ]);
-  return { ...settings, workspaceDomains, routes };
 }
 
 /** Chiude una casella: `disabled_at` + motivo, e da lì il claim non la vede più. */
@@ -873,21 +739,13 @@ async function filterAlreadyIngested(db: Db, accountId: string, ids: string[]): 
  * FASE 1 del giro: dai messaggi nuovi alle righe in perimetro. Ritorna quante
  * righe sono state scritte.
  *
- * L'ordine dei tre filtri è la spesa del tick, e non è negoziabile:
+ * L'ordine dei filtri è la spesa del tick:
  *  1. **già ingerito** — nessuna chiamata a Google;
- *  2. **`format=metadata`** — header ed etichette, non il corpo;
- *  3. **ammissione sui soli metadati** (fase 6c, `admit`) — fuori perimetro
- *     qui significa nessun `messages.get full` e nessuna riga scritta. Una
- *     casella rumorosa costa quindi una `metadata` per messaggio, non un
- *     corpo per messaggio. Non è più `matchRoutes.inScope`: un messaggio può
- *     essere ammesso (dominio Workspace, o una regola di progetto) senza che
- *     nessuna regola di progetto combaci — vedi `matchRoutes` più sotto.
- *
- * `matchRoutes` dopo il download resta l'ATTRIBUZIONE (di quale progetto
- * parla), invariata: non decide più se scaricare, ma risolve `scope_project_ids`
- * — che ora può tornare vuoto su un messaggio comunque ammesso — e può
- * risolvere un progetto che sui soli metadati era ambiguo, perché una keyword
- * del corpo aggiunge un match.
+ *  2. **`format=metadata`** — header ed etichette, non il corpo, per
+ *     riconoscere la posta in USCITA e alimentare le automazioni.
+ * Dal 29 nov 2026 non c'è più un cancello d'ammissione né regole della posta
+ * (scelte B e D del maintainer): ogni mail ricevuta entra e la valuta il
+ * modello, che sceglie anche il progetto fra i candidati dei destinatari.
  */
 /**
  * Tira dentro i FRATELLI del thread di un messaggio appena ammesso, come
@@ -954,87 +812,7 @@ async function ingestThreadContext(
       .returning({ id: emailMessages.id });
     if (rows.length > 0) insertedIds.push(sibling.id);
   }
-  await forgetRejections(deps, account, insertedIds);
   return insertedIds.length;
-}
-
-/**
- * Il dominio del mittente di uno scarto («le mail tenute fuori», design §3):
- * la parte dopo l'ULTIMA chiocciola dell'indirizzo, minuscola. `null` quando
- * non c'è niente di leggibile — mai una stringa vuota, che la schermata
- * dovrebbe interpretare a sé.
- */
-export function senderDomain(from: string | null | undefined): string | null {
-  const address = normalizeAddress(from);
-  const at = address.lastIndexOf("@");
-  if (at === -1) return null;
-  const domain = address.slice(at + 1).trim();
-  return domain === "" ? null : domain;
-}
-
-/**
- * Registra una mail tenuta fuori dal cancello. `onConflictDoNothing`
- * sull'unique `(account_id, gmail_message_id)`: una mail scartata non entra in
- * `email_messages`, quindi a ogni rilettura della casella viene rivalutata —
- * senza, conterebbe due volte.
- *
- * ⚠️ **FAIL-OPEN, sempre.** Il contatore è osservabilità: un errore qui si
- * logga e non sale. Un'eccezione dal ciclo di sync verrebbe letta come guasto
- * della CASELLA (backoff, e poi `sync_failed`) per un problema che non ha
- * niente a che fare con Gmail. È anche ciò che rende innocuo l'ordine di
- * deploy: un worker nuovo davanti a uno schema senza la tabella prosegue.
- */
-async function recordRejection(
-  deps: GooglePollerDeps,
-  account: ClaimedAccount,
-  metadata: GmailMessage,
-  reason: Extract<AdmissionResult, { admitted: false }>["reason"],
-): Promise<void> {
-  const logger = deps.logger ?? defaultLogger;
-  try {
-    await deps.db
-      .insert(emailRejections)
-      .values({
-        accountId: account.id,
-        gmailMessageId: metadata.id,
-        senderDomain: senderDomain(metadata.headers["from"]),
-        reason,
-      })
-      .onConflictDoNothing();
-  } catch (err) {
-    logger.info(`google: scarto di ${metadata.id} non registrato su ${account.email}: ${errText(err)}`);
-  }
-}
-
-/**
- * Una mail che ENTRA in `email_messages` smette di essere uno scarto (design
- * §2): senza, dopo un cambio di regole la stessa mail comparirebbe sia in
- * Posta sia fra le tenute fuori. Vale per l'ammessa e per i fratelli che
- * entrano come contesto — anche quelli si leggono in Posta.
- *
- * FAIL-OPEN come {@link recordRejection}, e qui conta ancora di più: questa
- * cancellazione gira per OGNI mail ammessa, quindi un'eccezione fermerebbe la
- * posta vera, non solo il contatore.
- */
-async function forgetRejections(
-  deps: GooglePollerDeps,
-  account: ClaimedAccount,
-  gmailMessageIds: string[],
-): Promise<void> {
-  if (gmailMessageIds.length === 0) return;
-  const logger = deps.logger ?? defaultLogger;
-  try {
-    await deps.db
-      .delete(emailRejections)
-      .where(
-        and(
-          eq(emailRejections.accountId, account.id),
-          inArray(emailRejections.gmailMessageId, gmailMessageIds),
-        ),
-      );
-  } catch (err) {
-    logger.info(`google: scarti non ripuliti su ${account.email}: ${errText(err)}`);
-  }
 }
 
 async function syncGmail(
@@ -1143,21 +921,11 @@ async function syncGmail(
       logger.warn(`google: automazioni per il messaggio ${id} non riuscite: ${err instanceof Error ? err.message : String(err)}`);
     }
 
-    if (!deps.classifyV2) {
-      const admission = admit(messageToRouting(metadata), ctx.admission, ctx.receivingDomain);
-      if (!admission.admitted) {
-        await recordRejection(deps, account, metadata, admission.reason);
-        continue;
-      }
-    }
-
     const full = await gmail.getMessageFull({ accessToken: ctx.accessToken, id });
     const text = full.payload ? extractText(full.payload) : "";
-    // Con la classificazione nuova i progetti li dice il classificatore (fra
-    // i candidati dei destinatari), non le regole della posta.
-    const resolved = deps.classifyV2
-      ? { projectId: null, candidateProjectIds: [], scopeProjectIds: [] }
-      : matchRoutes(messageToRouting(full, text), ctx.routes);
+    // I progetti li dice il classificatore (fra i candidati dei destinatari),
+    // non regole della posta: dal 29 nov 2026 non ce ne sono più.
+    const resolved = { projectId: null, candidateProjectIds: [] as string[], scopeProjectIds: [] as string[] };
 
     // F5a (C1): l'email degli appunti di Gemini, riconosciuta solo con
     // mittente, esito di Gmail e link al Doc (`gemini.ts`).
@@ -1198,7 +966,6 @@ async function syncGmail(
           .onConflictDoNothing();
       }
     }
-    await forgetRejections(deps, account, [id]);
 
     // IL THREAD INTERO («la posta si legge per conversazione» §2, Task 8).
     // Dopo l'inserimento del messaggio ammesso, non prima: se qui va storto
@@ -1252,8 +1019,8 @@ async function runClassifyPhase(
   // Nessun runner = fase 2 spenta (vedi GooglePollerDeps.runner).
   if (!deps.runner) return empty;
   try {
-    // Area 6, F2: la classificazione nuova dietro MAIL_CLASSIFY_V2.
-    return await (deps.classifyV2 ? classifyNewMessagesV2 : classifyNewMessages)(
+    // Area 6, F2: la classificazione nuova, l'unica dal 29 nov 2026.
+    return await classifyNewMessagesV2(
       {
         db: deps.db,
         runner: deps.runner,
@@ -1352,7 +1119,7 @@ async function collectCalendarEvents(
   // o il primo col flag della dottrina nuova) il token NON vale: serve la
   // finestra intera, o gli eventi già esistenti non entrerebbero mai (review
   // F3b, punto 1 — un worker vecchio può aver salvato un token nuovo).
-  if (account.calendarSyncToken && !calendarBaselinePending(deps, account)) {
+  if (account.calendarSyncToken && !calendarBaselinePending(account)) {
     try {
       return {
         ...(await drainCalendarPages(deps, account, {
@@ -1387,8 +1154,8 @@ async function collectCalendarEvents(
 }
 
 /** Una linea di base del calendario è ancora da fare (F3b)? */
-function calendarBaselinePending(deps: GooglePollerDeps, account: ClaimedAccount): boolean {
-  return account.calendarBaselineAt === null || (deps.classifyV2 === true && account.calendarV2BaselineAt === null);
+function calendarBaselinePending(account: ClaimedAccount): boolean {
+  return account.calendarBaselineAt === null || account.calendarV2BaselineAt === null;
 }
 
 /**
@@ -1474,7 +1241,7 @@ async function syncCalendar(
   // un token e non interrotto (review F3b, punto 1).
   const finish = async (aborted: boolean) => {
     if (aborted) return { syncToken: null, stats };
-    if (full && syncToken !== null) await settleCalendarBaseline(deps.db, account, deps.classifyV2 === true);
+    if (full && syncToken !== null) await settleCalendarBaseline(deps.db, account);
     return { syncToken, stats };
   };
   if (events.length === 0) return finish(false);
@@ -1518,11 +1285,11 @@ async function syncCalendar(
   // della persona), tranne quelli che non sono appuntamenti. Il CANDIDATO a
   // una proposta è esattamente ciò che entrava prima: con un titolo e in
   // perimetro per le regole (`proposal_candidate`). Le proposte non cambiano.
-  // Col flag acceso (F3b, task 7) la DOTTRINA NUOVA: candidato = un invitato
-  // membro esplicito di UN progetto (escluso il proprietario), calcolato per
-  // LOTTO; le regole non contano più. Col flag spento: le regole, come prima.
-  const v2 = deps.classifyV2 === true;
-  const v2Projects = v2 ? await attendeeProjects(deps.db, events, account.userId) : null;
+  // La DOTTRINA NUOVA (F3b, task 7; l'unica dal 29 nov 2026): candidato = un
+  // invitato membro esplicito di UN progetto (escluso il proprietario),
+  // calcolato per LOTTO. Niente regole della posta: una riunione con soli
+  // esterni non è candidata (effetto voluto, scelta D del maintainer).
+  const v2Projects = await attendeeProjects(deps.db, events, account.userId);
   const live = new Map<
     string,
     {
@@ -1547,7 +1314,7 @@ async function syncCalendar(
     let projectId: string | null;
     let projectBy: "rules" | "model" | null;
     let guessed = false;
-    if (v2Projects) {
+    {
       const projects = v2Projects.get(event.id) ?? [];
       // Lotto 9, voce 2 (a): un evento SINGOLO con PIÙ progetti è candidato
       // senza progetto; lo sceglie il modello (`calendar-guess.ts`, una volta
@@ -1557,11 +1324,6 @@ async function syncCalendar(
       candidate = (titled && projects.length === 1) || guessed;
       projectId = candidate && !guessed ? projects[0]! : null;
       projectBy = projectId ? "model" : null;
-    } else {
-      const routed = routeEvent(event, ctx.routes);
-      candidate = titled && routed.inScope;
-      projectId = candidate ? routed.projectId : null;
-      projectBy = candidate && routed.projectId ? "rules" : null;
     }
     live.set(event.id, { event, startsAt, fingerprint: computeFingerprint(event.title, startsAt), candidate, projectId, projectBy, guessed });
   }
@@ -1623,7 +1385,7 @@ async function syncCalendar(
 
   // La linea di base: il primo giro completo dopo «tutti gli eventi», o il
   // primo col flag della dottrina nuova acceso.
-  const v2Baseline = v2 && account.calendarV2BaselineAt === null;
+  const v2Baseline = account.calendarV2BaselineAt === null;
   const baseline = account.calendarBaselineAt === null || v2Baseline;
   let aborted = false;
   for (const { event, startsAt, fingerprint, candidate, projectId: candidateProjectId, projectBy, guessed } of live.values()) {
@@ -1805,7 +1567,7 @@ export const CALENDAR_EXCLUDED_EVENT_TYPES: ReadonlySet<string> = new Set(["work
 export const CALENDAR_BASELINE_OUTCOME = { type: "baseline" } as const;
 
 /** Fine del primo giro completo: da qui in poi un evento nuovo propone come sempre. */
-async function settleCalendarBaseline(db: Db, account: ClaimedAccount, v2 = false): Promise<void> {
+async function settleCalendarBaseline(db: Db, account: ClaimedAccount): Promise<void> {
   if (account.calendarBaselineAt === null) {
     // Le occorrenze già in tabella di una serie accesa col progetto SCELTO
     // diverso da quello della riga: prima del fix a40c1a61 erano scartate in
@@ -1821,7 +1583,7 @@ async function settleCalendarBaseline(db: Db, account: ClaimedAccount, v2 = fals
     `);
     await db.update(googleAccounts).set({ calendarBaselineAt: new Date() }).where(and(eq(googleAccounts.id, account.id), isNull(googleAccounts.calendarBaselineAt)));
   }
-  if (v2 && account.calendarV2BaselineAt === null) {
+  if (account.calendarV2BaselineAt === null) {
     await db.update(googleAccounts).set({ calendarV2BaselineAt: new Date() }).where(and(eq(googleAccounts.id, account.id), isNull(googleAccounts.calendarV2BaselineAt)));
   }
 }
@@ -2312,7 +2074,7 @@ async function runProposePhase(
             runner: deps.runner!,
             lang,
             // ⚠️ La scelta dell'account passa DA QUI, esattamente come per la
-            // fase 2 (`classifyNewMessages` poco sopra): senza, il run
+            // fase 2 (`classifyNewMessagesV2` poco sopra): senza, il run
             // partirebbe senza credenziali, non produrrebbe output, e l'unica
             // traccia sarebbe una riga di log che accusa il modello. È il
             // difetto del 17 set 2026 — due riattribuzioni vere perse — e da
@@ -2563,8 +2325,6 @@ async function runProposePhase(
 async function runAccountTick(
   deps: GooglePollerDeps,
   account: ClaimedAccount,
-  routes: EmailRoute[],
-  admission: AdmissionConfig,
 ): Promise<AccountTickResult | null> {
   const logger = deps.logger ?? defaultLogger;
   const load = deps.loadCredentials ?? loadGoogleAccountCredentials;
@@ -2588,14 +2348,6 @@ async function runAccountTick(
   const ctx: AccountContext = {
     credentials,
     accessToken: tokens.accessToken,
-    routes,
-    admission,
-    // Fase 6c Task 2: il dominio della casella che riceve, sempre disponibile
-    // da `account.email` — vedi il docblock di `AccountContext.receivingDomain`.
-    // `normalizeAddress` prima di `domainOf`: stessa normalizzazione di ogni
-    // altro indirizzo che `admit`/`matchRoutes` confrontano, per sicurezza
-    // anche se `account.email` non arriva mai con un nome visualizzato.
-    receivingDomain: domainOf(normalizeAddress(account.email)),
   };
 
   // Fase 1 — Gmail, e il suo cursore messo al sicuro prima di tutto il resto.
@@ -2662,7 +2414,7 @@ async function runAccountTick(
   // posta); sotto la soglia nasce la «Quale progetto?» condivisa, subito dopo.
   // Con la classificazione nuova e le proposte accese, come la posta.
   // Fail-open: un guasto lascia le righe da indovinare al giro dopo.
-  if (account.proposalsEnabled && deps.classifyV2 && deps.runner) {
+  if (account.proposalsEnabled && deps.runner) {
     try {
       await guessCalendarProjects(
         {
@@ -2718,7 +2470,7 @@ async function runAccountTick(
   // Dopo il calendario (gli allegati degli eventi sono freschi), prima della
   // pubblicazione (le proposte nate qui escono nello stesso giro). Con la
   // classificazione nuova e le proposte accese, come la classificazione.
-  if (account.proposalsEnabled && deps.classifyV2 && deps.runner) {
+  if (account.proposalsEnabled && deps.runner) {
     try {
       await processMeetingNotes({
         db: deps.db,
@@ -2995,25 +2747,6 @@ export async function pruneOldEmails(db: Db, retentionDays: number): Promise<num
 }
 
 /**
- * Quanti giorni si conservano le mail tenute fuori («le mail tenute fuori»,
- * design §2). Una costante e non una env: sono solo numeri, e la schermata
- * guarda al massimo 30 giorni indietro. Indipendente da
- * `GMAIL_RETENTION_DAYS`, che riguarda messaggi con proposte.
- */
-export const REJECTIONS_RETENTION_DAYS = 30;
-
-/** Cancella gli scarti più vecchi di `retentionDays`. Ritorna quanti. */
-export async function pruneOldRejections(db: Db, retentionDays: number): Promise<number> {
-  if (retentionDays <= 0) return 0;
-  const days = Math.round(retentionDays);
-  const deleted = await db
-    .delete(emailRejections)
-    .where(sql`${emailRejections.rejectedAt} < now() - make_interval(days => ${days})`)
-    .returning({ id: emailRejections.id });
-  return deleted.length;
-}
-
-/**
  * Esegue UN giro: potatura, claim, e poi una casella alla volta in SEQUENZA.
  *
  * Le caselle non vanno in parallelo: ogni giro è una raffica di chiamate a
@@ -3048,11 +2781,6 @@ export async function pollGoogleOnce(deps: GooglePollerDeps): Promise<GoogleTick
   } catch (err) {
     logger.error(`google: potatura del calendario fallita: ${errText(err)}`);
   }
-  try {
-    await pruneOldRejections(deps.db, REJECTIONS_RETENTION_DAYS);
-  } catch (err) {
-    logger.error(`google: potatura delle mail tenute fuori fallita: ${errText(err)}`);
-  }
 
   let accounts: ClaimedAccount[];
   try {
@@ -3068,22 +2796,6 @@ export async function pollGoogleOnce(deps: GooglePollerDeps): Promise<GoogleTick
   stats.accounts = accounts.length;
   if (accounts.length === 0) return stats;
 
-  let routes: EmailRoute[];
-  try {
-    routes = await loadAllRoutes(deps.db);
-  } catch (err) {
-    logger.error(`google: lettura delle regole di routing fallita: ${errText(err)}`);
-    return stats;
-  }
-
-  let admission: AdmissionConfig;
-  try {
-    admission = await loadAdmissionConfig(deps.db, routes);
-  } catch (err) {
-    logger.error(`google: lettura della configurazione di ammissione fallita: ${errText(err)}`);
-    return stats;
-  }
-
   for (const [index, account] of accounts.entries()) {
     if (deps.signal?.aborted) {
       // Review della F1 (punto 3): il claim ha spostato `next_sync_at` in
@@ -3093,7 +2805,7 @@ export async function pollGoogleOnce(deps: GooglePollerDeps): Promise<GoogleTick
       break;
     }
     try {
-      await serveAccount(deps, account, routes, admission, stats);
+      await serveAccount(deps, account, stats);
     } finally {
       // «Aggiorna ora»: il giro di questa casella è finito, riuscito o no.
       await settleSyncRequest(deps, account);
@@ -3163,13 +2875,11 @@ async function settleSyncRequest(deps: GooglePollerDeps, account: ClaimedAccount
 async function serveAccount(
   deps: GooglePollerDeps,
   account: ClaimedAccount,
-  routes: EmailRoute[],
-  admission: AdmissionConfig,
   stats: GoogleTickStats,
 ): Promise<void> {
   const logger = deps.logger ?? defaultLogger;
   try {
-    const result = await runAccountTick(deps, account, routes, admission);
+    const result = await runAccountTick(deps, account);
     if (!result) return;
     stats.ingested += result.ingested;
     stats.classified += result.classify.classified;

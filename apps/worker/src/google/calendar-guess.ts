@@ -33,7 +33,7 @@ import { untrusted } from "./classify-v2.js";
 /**
  * IL PROGETTO DI UN APPUNTAMENTO CON PIÙ CANDIDATI (lotto 9, voce 2 (a)).
  *
- * Con la dottrina nuova (`MAIL_CLASSIFY_V2`) un evento è candidato a una
+ * Con la dottrina nuova (l'unica dal 29 nov 2026) un evento è candidato a una
  * proposta per i PROGETTI dei suoi invitati ({@link attendeeProjects}). Con un
  * progetto solo la proposta nasce lì e il modello non serve. Con PIÙ progetti,
  * per un evento SINGOLO (le serie restano per casella e fuori da qui), il
