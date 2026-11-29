@@ -147,6 +147,9 @@ async function seedProposal(
   return row!.id;
 }
 
+/** Una proposta della classificazione NUOVA (condivisa): l'unica che si ripropone (revisione della #164). */
+const shared = () => ({ audience: "mail_recipients" as const, rfcMessageId: `<${randomUUID()}@cliente.test>` });
+
 async function seedCalendar(
   accountId: string,
   overrides: Partial<typeof calendarEvents.$inferInsert> = {},
@@ -536,7 +539,7 @@ describe("POST /api/me/mail/:source/:id/repropose", () => {
     const { accountId } = await seedAccount(adminId);
     const projectId = await seedProject();
     const messageId = await seedEmail(accountId);
-    const proposalId = await seedProposal(messageId, projectId, { status: "failed", error: "boom" });
+    const proposalId = await seedProposal(messageId, projectId, { status: "failed", error: "boom", ...shared() });
 
     const res = await repropose(adminCookie, "email", proposalId);
     expect(res.statusCode).toBe(200);
@@ -552,7 +555,7 @@ describe("POST /api/me/mail/:source/:id/repropose", () => {
     const { accountId } = await seedAccount(adminId);
     const projectId = await seedProject();
     const messageId = await seedEmail(accountId);
-    const proposalId = await seedProposal(messageId, projectId, { status: "ignored" });
+    const proposalId = await seedProposal(messageId, projectId, { status: "ignored", ...shared() });
 
     const res = await repropose(adminCookie, "email", proposalId);
     expect(res.statusCode).toBe(200);
@@ -575,8 +578,9 @@ describe("POST /api/me/mail/:source/:id/repropose", () => {
     const projectA = await seedProject("Alpha");
     const projectB = await seedProject("Bravo");
     const messageId = await seedEmail(accountId);
-    const proposalA = await seedProposal(messageId, projectA, { status: "failed", error: "boom" });
-    const proposalB = await seedProposal(messageId, projectB, { status: "proposed" });
+    const rfc = shared();
+    const proposalA = await seedProposal(messageId, projectA, { status: "failed", error: "boom", ...rfc });
+    const proposalB = await seedProposal(messageId, projectB, { status: "proposed", ...rfc });
 
     const before = await db.select().from(emailProposals).where(eq(emailProposals.id, proposalB));
 
@@ -586,6 +590,22 @@ describe("POST /api/me/mail/:source/:id/repropose", () => {
     const after = await db.select().from(emailProposals).where(eq(emailProposals.id, proposalB));
     expect(after[0]!.status).toBe(before[0]!.status);
     expect(after[0]!.updatedAt).toEqual(before[0]!.updatedAt);
+  });
+
+  it("revisione della #164: una proposta DI PRIMA, una SCADUTA o una SUPERATA non si ripropongono (409), e la riga non cambia", async () => {
+    const { accountId } = await seedAccount(adminId);
+    const projectId = await seedProject();
+    const cases = [
+      await seedProposal(await seedEmail(accountId), projectId, { status: "ignored" }),
+      await seedProposal(await seedEmail(accountId), projectId, { status: "ignored", outcome: { type: "expired", reason: "legacy_classification_retired" }, ...shared() }),
+      await seedProposal(await seedEmail(accountId), projectId, { status: "ignored", outcome: { type: "superseded_by_message", byEmailMessageId: randomUUID() }, ...shared() }),
+    ];
+    for (const id of cases) {
+      const res = await repropose(adminCookie, "email", id);
+      expect(res.statusCode, id).toBe(409);
+      const [row] = await db.select().from(emailProposals).where(eq(emailProposals.id, id));
+      expect(row!.status).toBe("ignored");
+    }
   });
 
   it("calendario failed → outcome e proposal_notification_id azzerati", async () => {
@@ -679,7 +699,7 @@ describe("POST /api/me/mail/:source/:id/repropose", () => {
 });
 
 describe("POST /api/me/mail/email_triage/:id/repropose (fase 6c, fix di review Task 3)", () => {
-  it("uno smistamento CHIUSO con «nessuno di questi» → torna classified, outcome/errore azzerati, notifica non riaperta", async () => {
+  it("revisione della #164: uno smistamento CHIUSO con «nessuno di questi» non si ripropone più (409), la riga e la notifica restano", async () => {
     const { accountId } = await seedAccount(adminId);
     const [notification] = await db
       .insert(notifications)
@@ -698,16 +718,13 @@ describe("POST /api/me/mail/email_triage/:id/repropose (fase 6c, fix di review T
     });
 
     const res = await repropose(adminCookie, "email_triage", messageId);
-    expect(res.statusCode).toBe(200);
+    expect(res.statusCode).toBe(409);
 
+    // Lo smistamento era della classificazione di prima: nessuno lo pubblicherebbe più.
     const [row] = await db.select().from(emailMessages).where(eq(emailMessages.id, messageId));
-    expect(row!.status).toBe("classified");
-    expect(row!.outcome).toBeNull();
-    expect(row!.error).toBeNull();
-    // Il prossimo tick del poller deve poter riclamare la riga: la
-    // condizione di claim (`status = 'classified' AND
-    // proposal_notification_id IS NULL`) deve tornare vera.
-    expect(row!.proposalNotificationId).toBeNull();
+    expect(row!.status).toBe("ignored");
+    expect(row!.outcome).toEqual({ type: "triage_dismissed" });
+    expect(row!.proposalNotificationId).toBe(notification!.id);
 
     const [notificationRow] = await db
       .select()
@@ -1463,7 +1480,10 @@ describe("GET /api/me/mail/threads/:threadId", () => {
       threadId,
       receivedAt: new Date("2026-09-03T08:00:00.000Z"),
     });
-    const fallita = await seedProposal(ammesso, projectId, { status: "failed", error: "boom" });
+    const fallita = await seedProposal(ammesso, projectId, { status: "failed", error: "boom", ...shared() });
+    // Una di PRIMA e una SCADUTA sullo stesso messaggio non offrono niente (revisione della #164).
+    await seedProposal(ammesso, await seedProject("Vecchio"), { status: "ignored" });
+    await seedProposal(ammesso, await seedProject("Scaduto"), { status: "ignored", outcome: { type: "expired" }, ...shared() });
 
     const body = (await getThread(memberCookie, threadId)).json();
     const byId = new Map<string, { reproposals: unknown[] }>(
@@ -1609,9 +1629,8 @@ describe("GET /api/me/mail/threads/:threadId", () => {
     expect(body.messages[0].proposalOutcomes[0].failed).toBe(true);
   });
 
-  it("uno smistamento chiuso con «nessuno di questi» si può riaprire dal messaggio", async () => {
-    // Il messaggio non ha figli: la riproposizione è sul messaggio stesso,
-    // ed è la stessa condizione del ramo `email_triage` della rotta.
+  it("uno smistamento chiuso con «nessuno di questi» NON si riapre più dal messaggio (revisione della #164)", async () => {
+    // Lo smistamento era della classificazione di prima: la rotta lo rifiuta, e il thread non lo offre.
     const { accountId } = await seedAccount(memberId);
     const threadId = `t-${randomUUID()}`;
     const scartato = await seedEmail(accountId, {
@@ -1621,9 +1640,8 @@ describe("GET /api/me/mail/threads/:threadId", () => {
     });
 
     const body = (await getThread(memberCookie, threadId)).json();
-    expect(body.messages[0].reproposals).toEqual([
-      { source: "email_triage", id: scartato, projectName: null },
-    ]);
+    expect(body.messages[0].id).toBe(scartato);
+    expect(body.messages[0].reproposals).toEqual([]);
   });
 
   it("un messaggio ignorato SENZA smistamento non offre niente da riaprire", async () => {
