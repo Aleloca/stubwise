@@ -43,12 +43,12 @@
     consentiti; tutto o niente. Una task nata da qui ha `source = email`:
     contenuto da fuori per la regola «almeno B».
   - Le proposte di PRIMA (`mailbox_owner`, per casella, e le card di
-    smistamento `email_triage`) restano decidibili com'erano e si vedono anche
-    in `/api/me/mail/proposals`, solo dal proprietario; non ne nascono più di
-    nuove. Finché ce n'è una aperta, «Sposta su un altro progetto» la fa
-    riclassificare con la classificazione DI PRIMA (`reclassifyReassignedProposal`
-    in `classify.ts`, che non legge regole): è l'unico uso rimasto di quel
-    codice, e se ne va col rilascio della migrazione di drop.
+    smistamento `email_triage`) non nascono più, e la migrazione 0249 ha
+    chiuso SCADUTE quelle ancora aperte, con le loro card. Si vedono ancora in
+    `/api/me/mail/proposals`, solo dal proprietario, in SOLA LETTURA
+    (`mail-proposals-legacy.ts`: nessun `can*`, decidere risponde
+    `already_handled`; scelta (b) del maintainer, 29 nov 2026). La lettura si
+    toglie in un rilascio futuro.
   - **«Quale progetto?»** (review F2, 12 nov 2026): la ricevono i
     destinatari che vedono ALMENO UNO dei progetti incerti, e ognuno ha la
     SUA card con i soli progetti incerti che vede (`publish-shared.ts`). Lato

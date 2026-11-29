@@ -561,14 +561,15 @@ describe("le proposte di PRIMA in /proposals (una fonte sola)", () => {
     return { ada, carla, message: message!, old: old!, card: card! };
   }
 
-  it("il proprietario della casella la vede nella stessa forma, con le azioni del modello e le loro etichette", async () => {
+  it("il proprietario della casella la vede nella stessa forma, con le azioni del modello e le loro etichette, in SOLA LETTURA (29 nov 2026)", async () => {
     const { ada, old } = await legacy();
-    const item = (await get(ada.headers, `/api/me/mail/proposals/${old.id}`)).json() as { actions: { type: string; label: string; args: Record<string, unknown> }[]; sharedWith: unknown[]; canReassign: boolean; status: string; editable: boolean };
+    const item = (await get(ada.headers, `/api/me/mail/proposals/${old.id}`)).json() as { actions: { type: string; label: string; args: Record<string, unknown> }[]; sharedWith: unknown[]; canReassign: boolean; canConfirm: boolean; canHand: boolean; status: string; editable: boolean };
     expect(item.status).toBe("open");
     expect(item.editable).toBe(false);
     expect(item.actions).toEqual([{ type: "create_backlog_item", label: "Apri la richiesta «Export»", args: expect.objectContaining({ title: "Export", description: "corpo" }) }]);
     expect(item.sharedWith).toEqual([]);
-    expect(item.canReassign).toBe(true);
+    // La classificazione di prima non c'è più: nessuna azione, nemmeno su una ancora aperta.
+    expect({ canConfirm: item.canConfirm, canHand: item.canHand, canReassign: item.canReassign }).toEqual({ canConfirm: false, canHand: false, canReassign: false });
   });
 
   it("NEGATIVO: un altro, anche membro del progetto, non la vede", async () => {
@@ -576,14 +577,16 @@ describe("le proposte di PRIMA in /proposals (una fonte sola)", () => {
     expect((await get(carla.headers, `/api/me/mail/proposals/${old.id}`)).statusCode).toBe(404);
   });
 
-  it("si decide dalle rotte nuove, passando dal servizio di prima: ignorare chiude la card", async () => {
-    const { ada, old, card } = await legacy();
+  it("NON si decide più (29 nov 2026): conferma, ignora, passa e sposta rispondono già gestita, e la riga non cambia", async () => {
+    const { ada, old } = await legacy();
     const { eq } = await import("drizzle-orm");
-    expect((await app.inject({ method: "POST", url: `/api/me/mail/proposals/${old.id}/confirm`, headers: ada.headers, payload: { edits: { "0": { title: "Y" } } } })).json()).toMatchObject({ code: "invalid_edits" });
-    const res = await app.inject({ method: "POST", url: `/api/me/mail/proposals/${old.id}/ignore`, headers: ada.headers, payload: {} });
-    expect(res.json()).toMatchObject({ status: "ignored" });
-    const [n] = await db.select().from(notifications).where(eq(notifications.id, card.id));
-    expect(n!.status).toBe("handled");
+    for (const [action, payload] of [["confirm", {}], ["ignore", {}], ["hand", {}], ["reassign", { projectId }]] as const) {
+      const res = await app.inject({ method: "POST", url: `/api/me/mail/proposals/${old.id}/${action}`, headers: ada.headers, payload });
+      expect(res.statusCode, action).toBe(409);
+      expect(res.json(), action).toMatchObject({ code: "already_handled" });
+    }
+    const [row] = await db.select().from(emailProposals).where(eq(emailProposals.id, old.id));
+    expect(row!.status).toBe("proposed");
   });
 
   /**

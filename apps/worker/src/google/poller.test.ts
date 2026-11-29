@@ -1550,560 +1550,60 @@ describe("fase 2: classificazione dentro il tick", () => {
 // ---------------------------------------------------------------------------
 
 /**
- * ⚠️ È LA FASE CHE RENDE VISIBILE TUTTO IL RESTO. Senza di lei l'intera fase 6
- * gira a vuoto: i messaggi si classificano, gli eventi si tracciano, e nessuno
- * vede niente. Il legame fra le righe e l'inbox non ha un altro guardiano —
- * `proposal.test.ts` copre la costruzione e la transazione, questi test coprono
- * il fatto che il tick le CHIAMI.
- *
- * Fase 6b: la selezione è sui FIGLI (`email_proposals`), non più sul padre
- * `email_messages` — `seedClassified` seed un padre PIÙ un figlio, e i test
- * leggono lo stato dal figlio (il padre non viene più toccato dalla publish).
+ * ⚠️ È LA FASE CHE RENDE VISIBILE TUTTO IL RESTO: `proposal.test.ts` copre la
+ * costruzione e la transazione, questi test coprono il fatto che il tick le
+ * CHIAMI. Dal 29 nov 2026 (via la classificazione di prima, migrazione 0249)
+ * la fase pubblica solo le occorrenze delle serie del calendario, per
+ * casella: i test delle proposte di posta per casella, della riattribuzione e
+ * dello smistamento sono usciti con il loro codice. Le serie hanno i loro test
+ * più sotto («fase 7b»); qui restano i due comportamenti della fase in sé.
  */
 describe("fase 4 — le righe pronte diventano proposte", () => {
-  /** Un messaggio già classificato dal giro precedente, con UN figlio in attesa di proposta. */
-  async function seedClassified(
-    accountId: string,
-    projectId: string,
-  ): Promise<{ messageId: string; childId: string }> {
-    const [message] = await db
-      .insert(emailMessages)
+  const NOW = new Date("2026-09-09T00:00:00.000Z");
+
+  /** Una serie accesa con UN'occorrenza pronta (fra due giorni, anticipo 2). */
+  async function seedReadyOccurrence(accountId: string, projectId: string): Promise<string> {
+    await db
+      .insert(calendarSeries)
+      .values({ accountId, recurringEventId: "serie-1", enabled: true, projectId, leadDays: 2 });
+    const [row] = await db
+      .insert(calendarEvents)
       .values({
         accountId,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        receivedAt: new Date("2026-09-07T08:00:00.000Z"),
+        googleEventId: `occ-${randomUUID()}`,
+        recurringEventId: "serie-1",
+        title: "Pianificazione task",
+        startsAt: new Date("2026-09-11T00:00:00.000Z"),
+        status: "confirmed",
         projectId,
-        status: "classified",
-        signal: "request",
-        classification: {
-          signal: "request",
-          summary: "Chiede l'export.",
-          recommendedIndex: 0,
-          proposals: [
-            {
-              type: "create_backlog_item",
-              projectId,
-              title: "Export CSV",
-              consequence: "Entra nel backlog.",
-            },
-          ],
-        },
+        fingerprint: `f-${randomUUID()}`,
       })
-      .returning({ id: emailMessages.id });
-    const [child] = await db
-      .insert(emailProposals)
-      .values({
-        emailMessageId: message!.id,
-        projectId,
-        status: "classified",
-        classification: {
-          signal: "request",
-          recommendedIndex: 0,
-          proposals: [
-            {
-              type: "create_backlog_item",
-              projectId,
-              title: "Export CSV",
-              consequence: "Entra nel backlog.",
-            },
-          ],
-        },
-      })
-      .returning({ id: emailProposals.id });
-    return { messageId: message!.id, childId: child!.id };
+      .returning({ id: calendarEvents.id });
+    return row!.id;
   }
-
-  it("un figlio classificato diventa una notifica per il proprietario della casella", async () => {
-    const projectId = await seedProject("negozio");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const { messageId, childId } = await seedClassified(account.id, projectId);
-
-    const stats = await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-
-    expect(stats.proposed).toBe(1);
-    const rows = await db.select().from(notifications);
-    expect(rows).toHaveLength(1);
-    // ⚠️ Audience `mailbox_owner`: la card è del proprietario della casella e
-    // di nessun altro — l'invariante di privacy della fase.
-    expect(rows[0]?.userId).toBe(account.userId);
-    expect(rows[0]?.kind).toBe("google.proposal");
-    const [child] = await db.select().from(emailProposals).where(eq(emailProposals.id, childId));
-    expect(child?.status).toBe("proposed");
-    expect(child?.proposalNotificationId).toBe(rows[0]?.id);
-    // Fase 6b: il PADRE non viene mai toccato dalla publish — resta come la
-    // classificazione l'ha lasciato.
-    const [message] = await db.select().from(emailMessages).where(eq(emailMessages.id, messageId));
-    expect(message?.status).toBe("classified");
-    expect(message?.proposalNotificationId).toBeNull();
-  });
-
-  it("il `proposalId` dell'evento pubblicato è l'id del FIGLIO, non un randomUUID senza relazione (App M3, Fase C, Task 7, fix di correttezza)", async () => {
-    // Prima di questo fix, `buildEmailProposalEvent` non riceveva
-    // `proposalId` e `assembleEvent` generava un `randomUUID()` — la card
-    // esisteva ma il suo `proposalId` non apriva NESSUN dettaglio vero
-    // (`GET /api/me/mail/email/:id` non trova nessuna riga con quell'id in
-    // `email_proposals`). `inboxGoogleSchema.proposalId` promette
-    // `email_proposals.id` da `db2e5a3` ("Fase 7b, fix di review, Task 4")
-    // e il link "Leggi in Stubwise" del web se ne fida da allora — questo
-    // test fissa che la promessa sia VERA, non solo documentata.
-    const projectId = await seedProject("negozio");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const { childId } = await seedClassified(account.id, projectId);
-
-    await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-
-    const [row] = await db.select().from(notifications);
-    const event = row?.event as { proposalId?: string } | undefined;
-    expect(event?.proposalId).toBe(childId);
-  });
-
-  /**
-   * 17 set 2026 — IL MARCATORE DELLA RIATTRIBUZIONE.
-   *
-   * Una proposta spostata a mano su un altro progetto nasce `classified` col
-   * marcatore `needsReclassification`: prima di pubblicarla il poller ne rifà
-   * i suggerimenti col contesto del progetto NUOVO. Pubblicarla com'è
-   * significherebbe mostrare a chi legge dei suggerimenti costruiti su un
-   * progetto diverso da quello su cui la card vive.
-   */
-  it("il marcatore fa riclassificare col contesto del progetto NUOVO, e poi sparisce", async () => {
-    const wilco = await seedProject("Wilco");
-    const carelli = await seedProject("Carelli");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const [message] = await db
-      .insert(emailMessages)
-      .values({
-        accountId: account.id,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        subject: "CARELLI — quattro punti prima del passaggio",
-        textExcerpt: "Ci servono quattro chiarimenti prima del passaggio.",
-        receivedAt: new Date("2026-09-17T08:00:00.000Z"),
-        projectId: wilco,
-        scopeProjectIds: [wilco],
-        status: "classified",
-      })
-      .returning({ id: emailMessages.id });
-    const [child] = await db
-      .insert(emailProposals)
-      .values({
-        emailMessageId: message!.id,
-        projectId: carelli,
-        status: "classified",
-        classification: {
-          signal: "request",
-          recommendedIndex: 0,
-          // La classificazione VECCHIA parla di Wilco: è ciò che il
-          // marcatore esiste per non far pubblicare.
-          proposals: [
-            { type: "create_backlog_item", projectId: wilco, title: "Export", consequence: "x" },
-          ],
-          reassignedFrom: wilco,
-          needsReclassification: true,
-        },
-      })
-      .returning({ id: emailProposals.id });
-
-    const runner = fakeRunner(
-      JSON.stringify({
-        signal: "request",
-        summary: "Chiede quattro chiarimenti.",
-        recommendedIndex: 0,
-        proposals: [
-          {
-            type: "create_backlog_item",
-            projectId: carelli,
-            title: "Quattro punti prima del passaggio",
-            consequence: "Entra nel backlog di Carelli.",
-          },
-        ],
-      }),
-    );
-
-    const stats = await pollGoogleOnce({ ...deps(account, fakeGmail({ listed: [] })), runner });
-
-    // ⚠️ QUALI progetti finiscono nel contesto, non solo «il run è avvenuto»:
-    // il perimetro imposto è il progetto NUOVO e SOLO quello.
-    expect(runner.calls).toHaveLength(1);
-    expect(runner.calls[0]!.prompt).toContain("Carelli");
-    expect(runner.calls[0]!.prompt).not.toContain("Wilco");
-
-    // Pubblicata, e senza più il marcatore: al giro dopo non si ripaga il run.
-    expect(stats.proposed).toBe(1);
-    const [after] = await db.select().from(emailProposals).where(eq(emailProposals.id, child!.id));
-    expect(after!.status).toBe("proposed");
-    expect(after!.proposalNotificationId).not.toBeNull();
-    expect(after!.classification).not.toHaveProperty("needsReclassification");
-  });
-
-  /**
-   * 17 set 2026 — IL CABLAGGIO DEL PROVIDER, non la logica.
-   *
-   * Il difetto che questo test esiste per non far tornare: la riattribuzione
-   * chiamava `runner.run` **senza provider AI** — la chiamata nel poller non
-   * passava `encryptionKey` né `loadProviderChainFn`, quindi la catena non
-   * veniva mai letta (dal Task A5 la scelta è `select`, providers/select.ts). In produzione il CLI partiva senza credenziali, il run
-   * non produceva output, e l'unica traccia era una riga di log che accusava
-   * il modello. Due riattribuzioni vere perse.
-   *
-   * ⚠️ **Nessuno dei test esistenti poteva prenderlo**, ed è il punto: il
-   * runner è finto e del provider non sa che farsene, quindi coprivano la
-   * LOGICA e non il CABLAGGIO fra due moduli entrambi testati. Questo asserisce
-   * ciò che arriva al runner, che è l'unico posto in cui il difetto si vedeva.
-   */
-  it("la riattribuzione riceve il provider SCELTO da select, come la classificazione normale", async () => {
-    const wilco = await seedProject("Wilco");
-    const carelli = await seedProject("Carelli");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const [message] = await db
-      .insert(emailMessages)
-      .values({
-        accountId: account.id,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        subject: "CARELLI — quattro punti prima del passaggio",
-        textExcerpt: "Ci servono quattro chiarimenti prima del passaggio.",
-        receivedAt: new Date("2026-09-17T08:00:00.000Z"),
-        projectId: wilco,
-        scopeProjectIds: [wilco],
-        status: "classified",
-      })
-      .returning({ id: emailMessages.id });
-    await db.insert(emailProposals).values({
-      emailMessageId: message!.id,
-      projectId: carelli,
-      status: "classified",
-      classification: {
-        signal: "request",
-        recommendedIndex: 0,
-        proposals: [
-          { type: "create_backlog_item", projectId: wilco, title: "Export", consequence: "x" },
-        ],
-        reassignedFrom: wilco,
-        needsReclassification: true,
-      },
-    });
-
-    const resolved = { id: randomUUID(), kind: "api_key" as const, secret: "sk-test" };
-    const selectProvidersFn = vi.fn().mockResolvedValue({ candidates: [resolved], legacyAuth: false, emptyReason: null });
-    const runner = fakeRunner(
-      JSON.stringify({
-        signal: "request",
-        summary: "Chiede quattro chiarimenti.",
-        recommendedIndex: 0,
-        proposals: [
-          {
-            type: "create_backlog_item",
-            projectId: carelli,
-            title: "Quattro punti",
-            consequence: "Entra nel backlog di Carelli.",
-          },
-        ],
-      }),
-    );
-
-    await pollGoogleOnce({
-      ...deps(account, fakeGmail({ listed: [] })),
-      runner,
-      select: fakeSelect(db, [resolved], { selectProvidersFn }),
-    });
-
-    // La scelta è stata FATTA (classe interactive, nessun progetto preferito)…
-    expect(selectProvidersFn).toHaveBeenCalledWith(expect.anything(), { projectId: null, workClass: "interactive" });
-    // …e il provider risolto è arrivato al run. Senza questa riga il test
-    // passerebbe anche col difetto: `provider` sarebbe `undefined` e il runner
-    // finto non se ne lamenterebbe.
-    expect(runner.calls).toHaveLength(1);
-    expect(runner.calls[0]!.provider).toEqual(resolved);
-  });
-
-  /**
-   * 17 set 2026 — DUE GUASTI, DUE MESSAGGI.
-   *
-   * «Output non interpretabile» su un run che non è mai partito accusa il
-   * modello e manda a cercare nel posto sbagliato: è successo davvero, e ha
-   * fatto perdere tempo a chi diagnosticava. Il messaggio del ramo «niente
-   * testo» deve nominare il CLI e il provider, non il formato.
-   */
-  it("un run senza output lo dice, e non lo chiama «non parsabile»", async () => {
-    const wilco = await seedProject("Wilco");
-    const carelli = await seedProject("Carelli");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const [message] = await db
-      .insert(emailMessages)
-      .values({
-        accountId: account.id,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        textExcerpt: "Ci servono quattro chiarimenti.",
-        receivedAt: new Date("2026-09-17T08:00:00.000Z"),
-        projectId: wilco,
-        scopeProjectIds: [wilco],
-        status: "classified",
-      })
-      .returning({ id: emailMessages.id });
-    const [child] = await db
-      .insert(emailProposals)
-      .values({
-        emailMessageId: message!.id,
-        projectId: carelli,
-        status: "classified",
-        classification: {
-          signal: "request",
-          recommendedIndex: 0,
-          proposals: [
-            { type: "create_backlog_item", projectId: wilco, title: "Export", consequence: "x" },
-          ],
-          reassignedFrom: wilco,
-          needsReclassification: true,
-        },
-      })
-      .returning({ id: emailProposals.id });
-
-    const warn = vi.fn();
-    await pollGoogleOnce({
-      ...deps(account, fakeGmail({ listed: [] })),
-      // Il run "riesce" (exit 0) ma non scrive niente: è ciò che si vede
-      // quando il CLI parte senza credenziali.
-      runner: fakeRunner(""),
-      logger: { info: () => {}, warn, error: () => {} },
-    });
-
-    const messages = warn.mock.calls.map((call) => String(call[0]));
-    const line = messages.find((m) => m.includes("riattribuzione"));
-    expect(line).toBeDefined();
-    expect(line).toContain("non ha prodotto testo");
-    // ⚠️ L'asserzione NEGATIVA è metà del test: è la frase che accusava il
-    // modello, e non deve comparire su questo guasto.
-    expect(line).not.toContain("fuori schema");
-
-    // La riga resta comunque chiusa e riproponibile: l'esito in colonna non
-    // cambia fra i due guasti, solo il log.
-    const [after] = await db.select().from(emailProposals).where(eq(emailProposals.id, child!.id));
-    expect(after!.status).toBe("ignored");
-    expect(after!.outcome).toMatchObject({ type: "reassign_failed" });
-  });
-
-  it("senza marcatore NON si riclassifica: nessun run in più", async () => {
-    // La guardia contro un batch che raddoppia la spesa AI di tutta la posta:
-    // una proposta normale si pubblica senza pagare un secondo run.
-    const projectId = await seedProject("negozio");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const { childId } = await seedClassified(account.id, projectId);
-    const runner = fakeRunner(IGNORED_OUTPUT);
-
-    const stats = await pollGoogleOnce({ ...deps(account, fakeGmail({ listed: [] })), runner });
-
-    expect(stats.proposed).toBe(1);
-    expect(runner.calls).toHaveLength(0);
-    const [child] = await db.select().from(emailProposals).where(eq(emailProposals.id, childId));
-    expect(child!.status).toBe("proposed");
-  });
-
-  it("due figli dello stesso messaggio (progetti diversi) diventano DUE notifiche", async () => {
-    // Il caso che il fan-out introduce: stesso mittente/oggetto, due progetti
-    // del perimetro → due card, ciascuna col proprio figlio.
-    const projectA = await seedProject("negozio");
-    const projectB = await seedProject("portale");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const [message] = await db
-      .insert(emailMessages)
-      .values({
-        accountId: account.id,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        receivedAt: new Date("2026-09-07T08:00:00.000Z"),
-        status: "classified",
-      })
-      .returning({ id: emailMessages.id });
-    const childClassification = (projectId: string) => ({
-      signal: "request",
-      recommendedIndex: 0,
-      proposals: [
-        {
-          type: "create_backlog_item",
-          projectId,
-          title: "Export CSV",
-          consequence: "Entra nel backlog.",
-        },
-      ],
-    });
-    const [childA] = await db
-      .insert(emailProposals)
-      .values({
-        emailMessageId: message!.id,
-        projectId: projectA,
-        status: "classified",
-        classification: childClassification(projectA),
-      })
-      .returning({ id: emailProposals.id });
-    const [childB] = await db
-      .insert(emailProposals)
-      .values({
-        emailMessageId: message!.id,
-        projectId: projectB,
-        status: "classified",
-        classification: childClassification(projectB),
-      })
-      .returning({ id: emailProposals.id });
-
-    const stats = await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-
-    expect(stats.proposed).toBe(2);
-    const rows = await db.select().from(notifications);
-    expect(rows).toHaveLength(2);
-    // Domande DIVERSE: nominano progetti diversi, quindi le card si
-    // distinguono anche se mittente e oggetto sono identici.
-    const questions = rows.map((r) => (r.event as { question: string }).question);
-    expect(new Set(questions).size).toBe(2);
-    const [after1] = await db.select().from(emailProposals).where(eq(emailProposals.id, childA!.id));
-    const [after2] = await db.select().from(emailProposals).where(eq(emailProposals.id, childB!.id));
-    expect(after1?.status).toBe("proposed");
-    expect(after2?.status).toBe("proposed");
-    expect(after1?.proposalNotificationId).not.toBe(after2?.proposalNotificationId);
-  });
-
-  it("un secondo giro non ripropone lo stesso figlio", async () => {
-    // Senza il claim, ogni tick pubblicherebbe una card nuova sulla stessa
-    // email: una ogni cinque minuti, per sempre.
-    const projectId = await seedProject("negozio");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    await seedClassified(account.id, projectId);
-
-    await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-    await db
-      .update(googleAccounts)
-      .set({ nextSyncAt: new Date(Date.now() - 60_000) })
-      .where(eq(googleAccounts.id, account.id));
-    const second = await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-
-    expect(second.proposed).toBe(0);
-    expect(await db.select().from(notifications)).toHaveLength(1);
-  });
-
-  it("un figlio da cui non resta niente chiude la riga invece di ripescarla", async () => {
-    // `classified` senza nessuna azione eseguibile resterebbe candidato a ogni
-    // tick per sempre, occupando uno slot del tetto. `ignored` lo chiude senza
-    // inventare una proposta che non c'è — il PADRE non si tocca.
-    const projectId = await seedProject("negozio");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const [message] = await db
-      .insert(emailMessages)
-      .values({
-        accountId: account.id,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        receivedAt: new Date("2026-09-07T08:00:00.000Z"),
-        projectId,
-        status: "classified",
-      })
-      .returning({ id: emailMessages.id });
-    const [child] = await db
-      .insert(emailProposals)
-      .values({
-        emailMessageId: message!.id,
-        projectId,
-        status: "classified",
-        classification: { signal: "none", recommendedIndex: 0, proposals: [] },
-      })
-      .returning({ id: emailProposals.id });
-
-    const stats = await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-
-    expect(stats.proposed).toBe(0);
-    expect(await db.select().from(notifications)).toHaveLength(0);
-    const [after] = await db.select().from(emailProposals).where(eq(emailProposals.id, child!.id));
-    expect(after?.status).toBe("ignored");
-    const [messageAfter] = await db
-      .select()
-      .from(emailMessages)
-      .where(eq(emailMessages.id, message!.id));
-    expect(messageAfter?.status).toBe("classified");
-  });
 
   it("`proposeMaxPerTick: 0` spegne la sola pubblicazione, le righe restano pronte", async () => {
     const projectId = await seedProject("negozio");
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const { childId } = await seedClassified(account.id, projectId);
+    const rowId = await seedReadyOccurrence(account.id, projectId);
 
     const stats = await pollGoogleOnce(
-      deps(account, fakeGmail({ listed: [] }), { proposeMaxPerTick: 0 }),
+      deps(account, fakeGmail({ listed: [] }), { proposeMaxPerTick: 0, now: () => NOW }),
     );
 
     expect(stats.proposed).toBe(0);
     expect(await db.select().from(notifications)).toHaveLength(0);
-    const [child] = await db.select().from(emailProposals).where(eq(emailProposals.id, childId));
+    const [row] = await db.select().from(calendarEvents).where(eq(calendarEvents.id, rowId));
     // La riga NON viene toccata: al primo tick con la fase riaccesa riparte.
-    expect(child?.status).toBe("classified");
-  });
+    expect(row?.proposalNotificationId).toBeNull();
 
-  it("il tetto per tick conta PROPOSTE, non messaggi: due figli dello stesso messaggio contano due", async () => {
-    // Prima della fase 6b un messaggio produceva al più una card, quindi
-    // `limit` messaggi = al più `limit` card. Col fan-out un messaggio può
-    // produrre più figli: il tetto deve contarli come proposte separate,
-    // altrimenti `proposeMaxPerTick: 1` lascerebbe passare comunque le due
-    // card dello stesso messaggio.
-    const projectA = await seedProject("negozio");
-    const projectB = await seedProject("portale");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const [message] = await db
-      .insert(emailMessages)
-      .values({
-        accountId: account.id,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        receivedAt: new Date("2026-09-07T08:00:00.000Z"),
-        status: "classified",
-      })
-      .returning({ id: emailMessages.id });
-    const childClassification = (projectId: string) => ({
-      signal: "request",
-      recommendedIndex: 0,
-      proposals: [
-        {
-          type: "create_backlog_item",
-          projectId,
-          title: "Export CSV",
-          consequence: "Entra nel backlog.",
-        },
-      ],
-    });
-    await db.insert(emailProposals).values([
-      {
-        emailMessageId: message!.id,
-        projectId: projectA,
-        status: "classified",
-        classification: childClassification(projectA),
-      },
-      {
-        emailMessageId: message!.id,
-        projectId: projectB,
-        status: "classified",
-        classification: childClassification(projectB),
-      },
-    ]);
-
-    const stats = await pollGoogleOnce(
-      deps(account, fakeGmail({ listed: [] }), { proposeMaxPerTick: 1 }),
-    );
-
-    // Solo UNA proposta pubblicata: il tetto ha fermato la selezione a UNA
-    // riga `email_proposals`, non a un messaggio intero.
-    expect(stats.proposed).toBe(1);
-    expect(await db.select().from(notifications)).toHaveLength(1);
-    const remaining = await db
-      .select()
-      .from(emailProposals)
-      .where(eq(emailProposals.status, "classified"));
-    expect(remaining).toHaveLength(1);
+    // La controprova: con la fase accesa la stessa riga si pubblica.
+    await db
+      .update(googleAccounts)
+      .set({ nextSyncAt: new Date(Date.now() - 60_000) })
+      .where(eq(googleAccounts.id, account.id));
+    const again = await pollGoogleOnce(deps(await reload(account.id), fakeGmail({ listed: [] }), { now: () => NOW }));
+    expect(again.proposed).toBe(1);
   });
 
   it("un guasto della fase 4 non mette la casella in backoff", async () => {
@@ -2112,163 +1612,26 @@ describe("fase 4 — le righe pronte diventano proposte", () => {
     // la posta di una persona per un bug del publisher.
     const projectId = await seedProject("negozio");
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    await seedClassified(account.id, projectId);
+    await seedReadyOccurrence(account.id, projectId);
+    let publishCalls = 0;
 
     const stats = await pollGoogleOnce(
       deps(account, fakeGmail({ listed: [] }), {
+        now: () => NOW,
         publish: () => {
+          publishCalls += 1;
           throw new Error("publish esplosa");
         },
       }),
     );
 
+    // Il guasto è avvenuto davvero (la riga era pronta), non è un verde a vuoto.
+    expect(publishCalls).toBeGreaterThan(0);
     expect(stats.proposed).toBe(0);
     expect(stats.disabled).toBe(0);
     const reloaded = await reload(account.id);
     expect(reloaded.syncAttempts).toBe(0);
     expect(reloaded.disabledAt).toBeNull();
-  });
-
-  // -------------------------------------------------------------------------
-  // Fase 6c (Task 5): la proposta di SMISTAMENTO, canale di selezione SEPARATO
-  // -------------------------------------------------------------------------
-
-  /** Un padre «da smistare»: segnale reale, nessun figlio, marcatore `triage`. */
-  async function seedTriage(
-    accountId: string,
-    suggestedProjectIds: string[] = [],
-  ): Promise<{ messageId: string }> {
-    const [message] = await db
-      .insert(emailMessages)
-      .values({
-        accountId,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        subject: "Serve una mano",
-        receivedAt: new Date("2026-09-07T08:00:00.000Z"),
-        status: "classified",
-        signal: "request",
-        classification: {
-          triage: true,
-          signal: "request",
-          summary: "Il cliente chiede qualcosa, ma non è chiaro per quale progetto.",
-          suggestedProjectIds,
-        },
-      })
-      .returning({ id: emailMessages.id });
-    return { messageId: message!.id };
-  }
-
-  it("un messaggio «da smistare» diventa una proposta di smistamento per il proprietario", async () => {
-    const projectId = await seedProject("negozio");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const { messageId } = await seedTriage(account.id, [projectId]);
-
-    const stats = await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-
-    expect(stats.proposed).toBe(1);
-    const rows = await db.select().from(notifications);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.userId).toBe(account.userId);
-    expect(rows[0]?.kind).toBe("google.proposal");
-    const event = rows[0]?.event as { actions: { type: string }[]; options: { label: string }[] };
-    // Un progetto suggerito + «nessuno di questi»: due opzioni, due azioni.
-    expect(event.actions.map((a) => a.type)).toEqual(["choose_project", "ignore"]);
-    expect(event.options).toHaveLength(2);
-    const [message] = await db.select().from(emailMessages).where(eq(emailMessages.id, messageId));
-    expect(message?.status).toBe("proposed");
-    expect(message?.proposalNotificationId).toBe(rows[0]?.id);
-  });
-
-  it("un secondo giro non ripropone lo stesso padre «da smistare»", async () => {
-    const projectId = await seedProject("negozio");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    await seedTriage(account.id, [projectId]);
-
-    await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-    await db
-      .update(googleAccounts)
-      .set({ nextSyncAt: new Date(Date.now() - 60_000) })
-      .where(eq(googleAccounts.id, account.id));
-    const second = await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-
-    expect(second.proposed).toBe(0);
-    expect(await db.select().from(notifications)).toHaveLength(1);
-  });
-
-  it("un messaggio con FIGLI non riceve MAI una proposta di smistamento, anche se qualcosa gli scrivesse (per errore) il marcatore `triage`", async () => {
-    // Difesa in profondità: il marcatore da solo basterebbe (per costruzione
-    // `writeClassification` non lo scrive mai insieme a dei figli), ma il
-    // `NOT EXISTS` nella selezione del poller non si fida solo di quello.
-    const projectId = await seedProject("negozio");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const [message] = await db
-      .insert(emailMessages)
-      .values({
-        accountId: account.id,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        receivedAt: new Date("2026-09-07T08:00:00.000Z"),
-        status: "classified",
-        // Marcatore incongruente col fatto che ha un figlio (non dovrebbe mai
-        // accadere per costruzione — qui lo forziamo per testare la difesa).
-        classification: { triage: true, signal: "request", summary: "s", suggestedProjectIds: [] },
-      })
-      .returning({ id: emailMessages.id });
-    await db.insert(emailProposals).values({
-      emailMessageId: message!.id,
-      projectId,
-      status: "classified",
-      classification: {
-        signal: "request",
-        recommendedIndex: 0,
-        proposals: [
-          { type: "create_backlog_item", projectId, title: "Export CSV", consequence: "Entra nel backlog." },
-        ],
-      },
-    });
-
-    const stats = await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-
-    // Una sola proposta pubblicata: quella del FIGLIO. Nessuna di smistamento.
-    expect(stats.proposed).toBe(1);
-    const rows = await db.select().from(notifications);
-    expect(rows).toHaveLength(1);
-    const [messageAfter] = await db.select().from(emailMessages).where(eq(emailMessages.id, message!.id));
-    // Il padre non ha ricevuto una notifica propria: quella pubblicata è del figlio.
-    expect(messageAfter?.proposalNotificationId).toBeNull();
-  });
-
-  it("una classificazione «da smistare» che non regge più la validazione chiude il padre come ignored, senza inventare una card", async () => {
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const [message] = await db
-      .insert(emailMessages)
-      .values({
-        accountId: account.id,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        receivedAt: new Date("2026-09-07T08:00:00.000Z"),
-        status: "classified",
-        // `triage` come STRINGA e non booleano: `classification->>'triage'`
-        // (confronto testuale, SQL) vale comunque `'true'` — la riga viene
-        // SELEZIONATA — ma `storedTriageClassificationSchema` (zod, in
-        // `buildTriageProposalEvent`) richiede il letterale booleano `true` e
-        // scarta l'intero oggetto: è esattamente il jsonb "malformato" che il
-        // gate SQL da solo non intercetta, e per cui serve la rivalidazione a
-        // valle.
-        classification: { triage: "true" },
-      })
-      .returning({ id: emailMessages.id });
-
-    const stats = await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-
-    expect(stats.proposed).toBe(0);
-    expect(await db.select().from(notifications)).toHaveLength(0);
-    const [after] = await db.select().from(emailMessages).where(eq(emailMessages.id, message!.id));
-    expect(after?.status).toBe("ignored");
   });
 });
 
@@ -3185,23 +2548,6 @@ describe("proposte spente: si legge, non si propone", () => {
     expect(row!.replyJudgment).toMatchObject({ needsMyReply: true });
   });
 
-  it("NEGATIVO: un figlio già classificato prima di spegnerle non viene pubblicato", async () => {
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), proposalsEnabled: false });
-    const projectId = await routed(account);
-    const [parent] = await db
-      .insert(emailMessages)
-      .values({ accountId: account.id, gmailMessageId: "m-x", threadId: "t-x", fromAddress: "a@cliente.com", receivedAt: new Date(), projectId, status: "classified" })
-      .returning({ id: emailMessages.id });
-    await db.insert(emailProposals).values({
-      emailMessageId: parent!.id,
-      projectId,
-      status: "classified",
-      classification: { signal: "request", recommendedIndex: 0, proposals: [{ type: "create_backlog_item", projectId, title: "X", consequence: "Y" }] },
-    });
-    await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-    expect(await db.select().from(notifications)).toEqual([]);
-  });
-
   it("riaccese: la posta ingerita PRIMA di `proposals_since` non si classifica mai, quella dopo sì", async () => {
     // L'orologio del DB, non quello del test (lotto 6, voce 4): `created_at` lo
     // scrive `now()` del DB, e sotto carico l'orologio del container può stare
@@ -3234,47 +2580,10 @@ describe("proposte spente: si legge, non si propone", () => {
 // ---------------------------------------------------------------------------
 
 describe("proposte spente o tagliate: il controllo è nella WHERE", () => {
-  async function seedChild(accountId: string, projectId: string, createdAt?: Date) {
-    const [parent] = await db
-      .insert(emailMessages)
-      .values({
-        accountId,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "a@cliente.com",
-        receivedAt: new Date(),
-        projectId,
-        status: "classified",
-        ...(createdAt ? { createdAt } : {}),
-      })
-      .returning({ id: emailMessages.id });
-    await db.insert(emailProposals).values({
-      emailMessageId: parent!.id,
-      projectId,
-      status: "classified",
-      classification: { signal: "request", recommendedIndex: 0, proposals: [{ type: "create_backlog_item", projectId, title: "X", consequence: "Y" }] },
-    });
-  }
-  async function seedTriageRow(accountId: string, projectId: string, createdAt?: Date) {
-    await db.insert(emailMessages).values({
-      accountId,
-      gmailMessageId: `m-${randomUUID()}`,
-      threadId: `t-${randomUUID()}`,
-      fromAddress: "a@cliente.com",
-      receivedAt: new Date(),
-      status: "classified",
-      signal: "request",
-      classification: { triage: true, signal: "request", summary: "s", suggestedProjectIds: [projectId] },
-      ...(createdAt ? { createdAt } : {}),
-    });
-  }
-
   it("spente FRA il claim e le fasi: niente classificazione e niente pubblicazione", async () => {
     const projectId = await seedProject("Acme");
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
     await clientMemberOf(projectId, account);
-    await seedChild(account.id, projectId);
-    await seedTriageRow(account.id, projectId);
     const gmail = fakeGmail({ history: { addedMessageIds: ["m1"], historyId: "1010" }, messages: { m1: message({ id: "m1" }) } });
     const refresh = gmail.refreshAccessToken.bind(gmail);
     gmail.refreshAccessToken = (async (...args: Parameters<typeof refresh>) => {
@@ -3291,21 +2600,6 @@ describe("proposte spente o tagliate: il controllo è nella WHERE", () => {
     expect(await db.select().from(notifications)).toEqual([]);
     // La lettura invece c'è stata.
     expect((await db.select().from(emailMessages).where(eq(emailMessages.gmailMessageId, "m1"))).length).toBe(1);
-  });
-
-  it("riaccese: un figlio già classificato e una riga da smistare di posta VECCHIA non si pubblicano; quelle nuove sì", async () => {
-    const projectId = await seedProject("Acme");
-    const since = await dbNow(); // l'orologio del DB (lotto 6, voce 4)
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), proposalsSince: since });
-    const before = new Date(since.getTime() - 60_000);
-    await seedChild(account.id, projectId, before);
-    await seedTriageRow(account.id, projectId, before);
-    expect((await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })))).proposed).toBe(0);
-    expect(await db.select().from(notifications)).toEqual([]);
-
-    await seedChild(account.id, projectId);
-    await db.update(googleAccounts).set({ nextSyncAt: sql`now() - interval '1 minute'` }).where(eq(googleAccounts.id, account.id));
-    expect((await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })))).proposed).toBe(1);
   });
 });
 
