@@ -1184,6 +1184,22 @@ describe("resolvePlan", () => {
     expect(system!.createdAt.getTime()).toBeGreaterThan(team!.createdAt.getTime());
   });
 
+  it("fix SENZA istruzioni su un job di correzione: la correzione si chiude insieme al job", async () => {
+    const ticketId = await seedTicket();
+    const [repo] = await db.select({ id: repositories.id }).from(repositories).where(eq(repositories.projectId, projectId));
+    const [correction] = await db
+      .insert(prCorrections)
+      .values({ ticketId, repositoryId: repo!.id, prNumber: 9000 + Math.floor(Math.random() * 1000), trigger: "review", status: "queued" })
+      .returning();
+    const job = await seedAwaitingJob(ticketId);
+    await db.update(aiJobs).set({ correctionId: correction!.id }).where(eq(aiJobs.id, job.id));
+
+    expect((await resolvePlan(db, { ticketId, actor: maintainer, mode: "fix" })).ok).toBe(true);
+    expect((await readJob(job.id))?.status).toBe("skipped");
+    const [after] = await db.select().from(prCorrections).where(eq(prCorrections.id, correction!.id));
+    expect(after?.status).toBe("done");
+  });
+
   it("instructions vuote o solo spazi: nessun commento del team, e valgono come nessuna (il lavoro si ferma)", async () => {
     const ticketId = await seedTicket();
     const job = await seedAwaitingJob(ticketId);

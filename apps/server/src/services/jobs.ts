@@ -39,6 +39,7 @@ import {
   colleagueCorrectionPermitted,
   correctionActionAllowed,
   aiBudgetState,
+  completeCorrection,
   correctionManualTrigger,
   IN_FLIGHT_JOB_STATUSES,
   promotePendingForTicket,
@@ -591,7 +592,7 @@ export async function resolvePlan(db: Db, input: ResolvePlanInput): Promise<Reso
   // assoluto: un job più recente in altro stato renderebbe altrimenti
   // irraggiungibile un piano genuinamente in attesa.
   const [latest] = await db
-    .select({ id: aiJobs.id })
+    .select({ id: aiJobs.id, correctionId: aiJobs.correctionId })
     .from(aiJobs)
     .where(and(eq(aiJobs.ticketId, ticketId), eq(aiJobs.status, "awaiting_plan_approval")))
     .orderBy(desc(aiJobs.createdAt), desc(aiJobs.id))
@@ -613,6 +614,9 @@ export async function resolvePlan(db: Db, input: ResolvePlanInput): Promise<Reso
   const planTextUpdate = mode === "fix" ? { planText: null, planSummary: null } : {};
 
   const resolved = await db.transaction(async (tx) => {
+    // Fermare è un'uscita dal lavoro come «Annulla il lavoro»: lo stesso lock
+    // del ticket di `startRun`/`cancelRun`, così un avvio non si incrocia.
+    if (stop) await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${ticketId}))`);
     const updated = await tx
       .update(aiJobs)
       .set(
@@ -708,8 +712,12 @@ export async function resolvePlan(db: Db, input: ResolvePlanInput): Promise<Reso
             : t(lang, "decision.plan.rejected", { instructions: instructions! }),
       decidedByUserId: actor.id,
     });
-    // Ai follower, come per un annullamento: il lavoro non c'è più.
-    if (stop) await notifyTaskActivity(tx, { ticketId, actorUserId: actor.id, change: "run_cancelled", summary: "" });
+    if (stop) {
+      // Job e correzione si chiudono INSIEME (`docs/invariants/pr-corrections.md`).
+      if (latest.correctionId) await completeCorrection(tx, latest.correctionId);
+      // Ai follower, come per un annullamento: il lavoro non c'è più.
+      await notifyTaskActivity(tx, { ticketId, actorUserId: actor.id, change: "run_cancelled", summary: "" });
+    }
     return updated[0]!;
   });
 
