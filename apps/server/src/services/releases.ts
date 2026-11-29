@@ -98,6 +98,14 @@ export async function recordRelease(db: Db, input: RecordReleaseInput): Promise<
       : [];
     const seq = await nextSeq(tx, repo.projectId);
     const code = `${repo.projectCode}-V${seq}`;
+    // Rilasci unici: la nota copre `from_sha..merge_sha`; da qui in avanti i
+    // rilasci consecutivi del repository piastrellano la storia del ramo.
+    const [previous] = await tx
+      .select({ mergeSha: releases.mergeSha })
+      .from(releases)
+      .where(eq(releases.repositoryId, input.repositoryId))
+      .orderBy(desc(releases.mergedAt), desc(releases.createdAt))
+      .limit(1);
     const [row] = await tx
       .insert(releases)
       .values({
@@ -114,6 +122,7 @@ export async function recordRelease(db: Db, input: RecordReleaseInput): Promise<
         mergedGitName: input.mergedGitName,
         viaStubwise: input.viaStubwise,
         releaseNotes: notes?.body?.trim() ? notes.body : null,
+        fromSha: previous?.mergeSha ?? null,
       })
       .onConflictDoNothing()
       .returning({ id: releases.id });

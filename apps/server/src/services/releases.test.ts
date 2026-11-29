@@ -160,6 +160,14 @@ describe("recordRelease e i rilasci da push (rilasci unici)", () => {
     expect(still!.openUntil!.getTime()).toBeGreaterThan(Date.now());
   });
 
+  it("un rilascio da PR parte dalla testa del rilascio precedente del repository (from_sha); il primo da null", async () => {
+    const r = await repo();
+    await recordRelease(db, input(r.id, r.defaultBranch, { prNumber: 30, mergeSha: "1".repeat(40), mergedAt: new Date("2026-11-01T10:00:00Z") }));
+    await recordRelease(db, input(r.id, r.defaultBranch, { prNumber: 31, mergeSha: "2".repeat(40), mergedAt: new Date("2026-11-02T10:00:00Z") }));
+    const rows = (await releasesOf(r.id)).sort((a, b) => a.seq - b.seq);
+    expect(rows.map((x) => x.fromSha)).toEqual([null, "1".repeat(40)]);
+  });
+
   it("un rilascio da PR con lo stesso sha di un'ALTRA PR non viene convertito (si guarda solo un rilascio da push)", async () => {
     const r = await repo();
     await recordRelease(db, input(r.id, r.defaultBranch, { prNumber: 20, mergeSha: "f".repeat(40) }));
