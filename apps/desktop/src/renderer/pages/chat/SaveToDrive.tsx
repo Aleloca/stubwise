@@ -54,9 +54,12 @@ export function uploadInputOf(attachment: Attachment): DriveUploadInput {
 export function SaveToDriveButton({
   attachment,
   projectId,
+  mail,
 }: {
   attachment: Attachment;
   projectId: string | null;
+  /** Un allegato di un'email: il messaggio e la sua posizione (il server lo scarica da Gmail). */
+  mail?: { messageId: string; index: number };
 }) {
   const { t } = useTranslation();
   const toast = useToast();
@@ -80,7 +83,7 @@ export function SaveToDriveButton({
         attachmentId: attachment.id,
         input: uploadInputOf(attachment),
         // Nel canale di progetto il progetto è il suo: il server non lo vuole sentire.
-        target: { projectId: project.id, channelProject: here !== null && here.id === project.id },
+        target: { projectId: project.id, channelProject: here !== null && here.id === project.id, ...(mail ? { mail } : {}) },
       },
       {
         onSuccess: (result) => {

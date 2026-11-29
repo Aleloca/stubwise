@@ -487,6 +487,8 @@ const uploadFiles: Drive["uploadFiles"] = async (
  * «Save to Drive» da un allegato della Chat (`POST …/save-to-drive`): la
  * copia la fa il server. In un canale di progetto il progetto non si manda
  * (è il suo: un altro sarebbe `project_mismatch`); in un DM o in un generale sì.
+ * Da un'email (`target.mail`) il server scarica l'allegato da Gmail con
+ * l'account della casella, e il progetto si manda sempre.
  */
 const saveAttachmentToDrive: Drive["saveAttachmentToDrive"] = async (
   attachmentId,
@@ -494,11 +496,14 @@ const saveAttachmentToDrive: Drive["saveAttachmentToDrive"] = async (
   target,
 ) => {
   try {
+    const mail = target.mail;
     const out = await write(() =>
-      appClient().drive.saveFromChat(
-        attachmentId,
-        target.channelProject ? {} : { projectId: target.projectId },
-      ),
+      mail
+        ? appClient().drive.saveFromMail("email_triage", mail.messageId, mail.index, { projectId: target.projectId })
+        : appClient().drive.saveFromChat(
+            attachmentId,
+            target.channelProject ? {} : { projectId: target.projectId },
+          ),
     );
     const [row] = await rowsOf([out.file as ServerDriveFileRow]);
     return { name: input.name, file: row!, error: null };

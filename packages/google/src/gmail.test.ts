@@ -3,6 +3,8 @@ import { GoogleApiError, isFatalGoogleError } from "./errors.js";
 import {
   extractRawBody,
   extractText,
+  attachmentPart,
+  getAttachmentBytes,
   getMessageFull,
   getThreadFull,
   getMessageMetadata,
@@ -648,5 +650,42 @@ describe("modifyThread (area 6, F1.3)", () => {
       jsonResponse({ error: { code: 403, message: "Insufficient Permission", errors: [{ reason: "insufficientPermissions" }] } }, { status: 403 }),
     ]);
     await expect(modifyThread({ accessToken: "at", id: "t1", addLabelIds: ["UNREAD"] }, { fetchImpl: impl })).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe("allegati: la parte e i byte", () => {
+  const payload: GmailPayload = {
+    mimeType: "multipart/mixed",
+    parts: [
+      { mimeType: "text/plain", body: { data: b64url("corpo") } },
+      { mimeType: "application/pdf", filename: "a.pdf", body: { attachmentId: "att-a", size: 10 } },
+      {
+        mimeType: "multipart/related",
+        parts: [{ mimeType: "text/plain", filename: "nota.txt", body: { data: b64url("in linea") } }],
+      },
+    ],
+  };
+
+  it("attachmentPart segue l'ordine di listAttachments", () => {
+    expect(listAttachments(payload).map((a) => a.filename)).toEqual(["a.pdf", "nota.txt"]);
+    expect(attachmentPart(payload, 0)?.filename).toBe("a.pdf");
+    expect(attachmentPart(payload, 1)?.filename).toBe("nota.txt");
+    expect(attachmentPart(payload, 2)).toBeNull();
+    expect(attachmentPart(payload, -1)).toBeNull();
+  });
+
+  it("i byte in linea non chiamano Google", async () => {
+    const { impl, calls } = fakeFetch([]);
+    const bytes = await getAttachmentBytes({ accessToken: "at", messageId: "m1", part: attachmentPart(payload, 1)! }, { fetchImpl: impl });
+    expect(bytes.toString("utf8")).toBe("in linea");
+    expect(calls).toHaveLength(0);
+  });
+
+  it("con attachmentId li chiede a messages.attachments.get", async () => {
+    const { impl, calls } = fakeFetch([jsonResponse({ size: 3, data: Buffer.from([1, 2, 3]).toString("base64url") })]);
+    const bytes = await getAttachmentBytes({ accessToken: "at", messageId: "m1", part: attachmentPart(payload, 0)! }, { fetchImpl: impl });
+    expect([...bytes]).toEqual([1, 2, 3]);
+    expect(calls[0]?.url.startsWith("https://gmail.googleapis.com/gmail/v1/users/me/messages/m1/attachments/att-a")).toBe(true);
+    expect(calls[0]?.headers.authorization).toBe("Bearer at");
   });
 });

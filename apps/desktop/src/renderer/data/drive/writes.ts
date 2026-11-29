@@ -140,16 +140,23 @@ export async function uploadFiles(
   return results;
 }
 
+/** Dove sta l'allegato di un'email: il messaggio e la posizione fra i suoi allegati. */
+export interface MailAttachmentRef {
+  messageId: string;
+  index: number;
+}
+
 /**
- * «Save to Drive» da un allegato della Chat: una copia nel Drive del
- * progetto (`channelProject`: quello del canale, altrimenti scelto). Il
- * prototipo la carica come un file scelto dal disco; nella build app la fa il
- * server dall'allegato (`attachmentId`).
+ * «Save to Drive» da un allegato della Chat o di un'email: una copia nel
+ * Drive del progetto (`channelProject`: quello del canale, altrimenti
+ * scelto). Il prototipo la carica come un file scelto dal disco; nella build
+ * app la fa il server dall'allegato (`attachmentId`, o `mail` per la posta:
+ * il server lo scarica da Gmail).
  */
 export async function saveAttachmentToDrive(
   _attachmentId: string,
   input: DriveUploadInput,
-  target: { projectId: string; channelProject: boolean },
+  target: { projectId: string; channelProject: boolean; mail?: MailAttachmentRef },
 ): Promise<DriveUploadResult> {
   const [result] = await uploadFiles(target.projectId, [input]);
   return result!;

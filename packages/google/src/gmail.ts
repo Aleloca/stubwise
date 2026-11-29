@@ -598,6 +598,51 @@ export function listAttachments(payload: GmailPayload): GmailAttachment[] {
   return found;
 }
 
+/**
+ * La parte MIME dell'allegato in posizione `index`, nello STESSO ordine di
+ * {@link listAttachments} (la posizione è quella che i client vedono). `null`
+ * se non c'è. Un messaggio Gmail non cambia, quindi la posizione è stabile.
+ */
+export function attachmentPart(payload: GmailPayload, index: number): GmailPayload | null {
+  if (!Number.isInteger(index) || index < 0) return null;
+  const found: GmailPayload[] = [];
+  const walk = (node: GmailPayload): void => {
+    for (const part of node.parts ?? []) walk(part);
+    if (node.filename) found.push(node);
+  };
+  walk(payload);
+  return found[index] ?? null;
+}
+
+const attachmentBodySchema = z.object({ data: z.string().optional() });
+
+/**
+ * I byte di un allegato (area 6, «Save to Drive» dalla posta): quelli in
+ * linea nella parte se Gmail li ha già dati, altrimenti
+ * `messages.attachments.get`. Tornano IN MEMORIA a chi chiama, e non si
+ * conservano qui: è chi chiama a decidere dove vanno (il Drive, e solo quello).
+ */
+export async function getAttachmentBytes(
+  input: { accessToken: string; messageId: string; part: GmailPayload },
+  options: GoogleClientOptions = {},
+): Promise<Buffer> {
+  const inline = input.part.body?.data;
+  if (inline !== undefined && !input.part.body?.attachmentId) return Buffer.from(inline, "base64url");
+  const attachmentId = input.part.body?.attachmentId;
+  if (!attachmentId) return Buffer.alloc(0);
+  const api = "gmail.messages.attachments.get";
+  const payload = await requestGoogle(
+    {
+      api,
+      url: `${GMAIL_API_BASE}/messages/${encodeURIComponent(input.messageId)}/attachments/${encodeURIComponent(attachmentId)}`,
+      accessToken: input.accessToken,
+    },
+    options,
+  );
+  const raw = parseGoogleJson(api, attachmentBodySchema, payload);
+  return Buffer.from(raw.data ?? "", "base64url");
+}
+
 /** Solo http/https: qualunque altro schema (`javascript:`, `data:`, ...) è scartato. */
 function isSafeRemoteUrl(value: string | undefined): value is string {
   return value !== undefined && /^https?:\/\//i.test(value.trim());

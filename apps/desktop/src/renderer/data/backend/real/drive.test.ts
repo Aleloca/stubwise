@@ -595,6 +595,34 @@ describe("il Drive nella build app: «Save to Drive» da un allegato della Chat"
   });
 });
 
+describe("il Drive nella build app: «Save to Drive» da un allegato di un'email", () => {
+  const MESSAGE = "66666666-6666-4666-8666-666666666666";
+  const input = { name: "preventivo.pdf", mime: "application/pdf", sizeBytes: 0 };
+  const saved = { file: serverRow({ name: "preventivo.pdf" }), keptBoth: false, requestedName: "preventivo.pdf" };
+
+  it("chiama la rotta della posta per posizione, col progetto anche se è quello della vista", async () => {
+    const { seen } = installFakeServer({
+      [`POST /api/me/mail/email_triage/${MESSAGE}/attachments/1/save-to-drive`]: { status: 201, body: saved },
+    });
+    const out = await drive.saveAttachmentToDrive(`${MESSAGE}:1`, input, {
+      projectId: PROJECT_ID,
+      channelProject: true,
+      mail: { messageId: MESSAGE, index: 1 },
+    });
+    expect(out).toEqual({ name: "preventivo.pdf", file: expect.objectContaining({ id: FILE_ID }), error: null });
+    expect(seen.map((r) => r.body)).toEqual([{ projectId: PROJECT_ID }]);
+  });
+
+  it("una casella non sua (404) è un errore, non un esito", async () => {
+    installFakeServer({
+      [`POST /api/me/mail/email_triage/${MESSAGE}/attachments/0/save-to-drive`]: { status: 404, body: { code: "not_found", message: "x" } },
+    });
+    await expect(
+      drive.saveAttachmentToDrive(`${MESSAGE}:0`, input, { projectId: PROJECT_ID, channelProject: true, mail: { messageId: MESSAGE, index: 0 } }),
+    ).rejects.toThrow();
+  });
+});
+
 describe("il Drive nella build app: al più 3 caricamenti alla volta per finestra", () => {
   it("il quarto aspetta che uno finisca; uno annullato in coda non parte nemmeno", async () => {
     const releases: ((v: unknown) => void)[] = [];

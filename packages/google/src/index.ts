@@ -58,6 +58,8 @@ export {
   DEFAULT_METADATA_HEADERS,
   extractRawBody,
   extractText,
+  attachmentPart,
+  getAttachmentBytes,
   getMessageFull,
   getMessageMetadata,
   getThreadFull,

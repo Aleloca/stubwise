@@ -86,6 +86,21 @@ export function createDriveEndpoints(request: ApiRequest) {
       return request("POST", `/api/chat/attachments/${seg(attachmentId)}/save-to-drive`, input, driveUploadResultSchema);
     },
     /**
+     * «Save to Drive» da un allegato di un'email delle proprie caselle: il
+     * server lo scarica da Gmail con l'account della casella e lo mette nel
+     * Drive del progetto. L'allegato si indica per POSIZIONE, nell'ordine di
+     * `mail.original().attachments`. 404 su una casella altrui (anche per un
+     * admin), 403 senza `drive.upload`, 409 `token_expired`/`message_gone`.
+     */
+    saveFromMail(source: "email" | "email_triage", messageId: string, index: number, input: { projectId: string }) {
+      return request(
+        "POST",
+        `/api/me/mail/${seg(source)}/${seg(messageId)}/attachments/${seg(String(index))}/save-to-drive`,
+        input,
+        driveUploadResultSchema,
+      );
+    },
+    /**
      * «Riprova» (F3.4): rimette in coda l'estrazione del contenuto di un file
      * `no_text` o `error`. Risponde con la riga, già `pending`. 403 senza
      * `drive.manage`, 409 `not_retryable` in un altro stato.
