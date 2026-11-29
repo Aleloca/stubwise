@@ -98,11 +98,11 @@ See [Docs](/docs/app/docs/).
 | `DOC_AGENT_TIMEOUT_MS`        | No       | `480000` | Timeout (8') of each docs agent call; a hung call is retried once then failed without blocking the rest of the DAG. |
 | `DOC_PRODUCT_MAX_PAGES`       | No       | `12`     | Page budget **per public product surface** (root + journey guides + FAQ). `0` disables the product phase. |
 | `NIGHTLY_START`               | No       | `02:00`  | Start time (`HH:MM`, Europe/Rome) of the nightly run: commit summaries, daily reports, release notes and Docs pages. |
-| `NIGHTLY_ALERT_RUNS`          | No       | `50`     | A repository whose nightly plan exceeds this many Sonnet runs (release note + pages to update + pages to create) still runs in full, and maintainers get an inbox card with the numbers. |
+| `NIGHTLY_ALERT_RUNS`          | No       | `50`     | A repository whose nightly plan exceeds this many Sonnet runs (the release notes run + pages to update + pages to create) still runs in full, and maintainers get an inbox card with the numbers. |
 | `COMMIT_SUMMARY_WINDOW_DAYS`  | No       | `30`     | How far back the nightly run looks for commits to summarize (so the first run does not summarize the whole history). |
 | `COMMIT_DIFF_MAX_CHARS`       | No       | `20000`  | Diff size cap in a commit-summary prompt; the full per-file numstat is always included. |
 | `COMMIT_SUMMARY_MODEL`        | No       | `haiku`  | Model of the per-commit summaries. |
-| `RELEASE_NOTES_MODEL`         | No       | `sonnet` | Model of the nightly release note. |
+| `RELEASE_NOTES_MODEL`         | No       | `sonnet` | Model of the release notes, written in one run per repository and night where **Docs updated every night** is on. |
 | `DOCS_NIGHTLY_MODEL`          | No       | `sonnet` | Model of the Docs pages updated or created at night. |
 
 ## Backlog discovery (worker)

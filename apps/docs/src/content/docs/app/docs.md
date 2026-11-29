@@ -41,7 +41,6 @@ ACQ"**. Someone with `project.settings.manage` can press **Turn on Docs** there
 - **Decisions** — the latest entries of the project's decision register, with
   **See the whole register** (it lives in the
   [Overview](/docs/app/overview/));
-- **What's new** — the latest release notes of every repository.
 
 On the right sits the project chat (see [Asking the docs](#asking-the-docs)).
 
@@ -52,11 +51,10 @@ someone with `repos.manage` gets **Add a repository**, which leads to
 ## A repository's space
 
 `#/p/<code>/docs/<repository>` opens a repository's space. The bar at the top
-has **Index**, **Brief**, **Release notes**, **Graph**, **Search** and
-**Chat**; **Pages** (⌘\\) shows or hides the page list on the left.
+has **Index**, **Brief**, **Graph**, **Search** and **Chat**; **Pages** (⌘\\) shows or hides the page list on the left.
 
 - **Index** — the brief in short, **Start here**, one row per category with
-  its count, **What's new**, **Recently updated** and **Most read** (counted
+  its count, **Recently updated** and **Most read** (counted
   from page views).
 - **The page list** — four groups, **Technical**, **Functional**, **Product
   overview** and **Manual**, each a nested tree you can expand to any depth
@@ -207,12 +205,12 @@ repositories of every project that has it on, taking turns between them:
   (commits that only touch lockfiles, docs/plans folders or generated or
   vendored code get a fixed one, without the model). The same summaries feed
   the project's daily report.
-- The commits that reached the default branch since the last note become a
-  **release note** (**Release notes** in the space, and **What's new**),
-  linked to the pages it touches. A merged branch counts too, even if its
-  commits are older. **Significant only** hides the minor notes.
-- The pages whose source files those commits touched, or that the note names,
-  are **updated in place**: each run reads only the changed files and either
+- Each release of the day gets its **note**, in the project's
+  [Releases](/docs/app/releases/#the-release-note) — release notes are no
+  longer part of the Docs, and the ones written before are its
+  [History](/docs/app/releases/#history).
+- The pages whose source files those commits touched, or that a release note
+  names, are **updated in place**: each run reads only the changed files and either
   rewrites the affected sections or answers "no change".
 - Each **new area** no page covers yet gets a **new page**.
 
@@ -227,9 +225,9 @@ fails is retried the next night; after **three nights** it goes to the
 maintainers' inbox (**Docs need attention**) and the rest of the space moves
 on without it.
 
-With the switch off, the Docs say so: **"The nightly update is off for ACQ:
-pages don't change with new commits, and no release notes are written."** The
-nightly run only sees commits Stubwise hears about, so the repository's
+With the switch off, the Docs say so, and pages don't change with new
+commits; release notes are still written, as a plain list of the commit
+subjects. The nightly run only sees commits Stubwise hears about, so the repository's
 webhook must be configured (see [Repositories](/docs/projects/repositories/)).
 
 ## Manual pages

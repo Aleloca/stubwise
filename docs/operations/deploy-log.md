@@ -8204,3 +8204,43 @@ deploy o di un rollback che la tocca.
   sempre), le copie dal Drive sono allegati della Chat come gli altri, i
   file salvati dalla posta sono file del Drive come gli altri. Sul server
   vecchio un rifiuto senza indicazioni torna a ripianificare.
+
+- **«Un solo posto per i rilasci» (29 nov 2026)**: ramo `docs/rilasci-unici`.
+  Design `docs/plans/2026-11-29-rilasci-unici-design.md`, invarianti
+  `docs/invariants/releases.md` e `docs/invariants/nightly.md`. Un push
+  diretto sul ramo di rilascio diventa un rilascio (raggruppati: 60′ di
+  pausa, tetto 4 h); ogni rilascio ha la sua nota, scritta di notte dai
+  riassunti dei commit; le note escono dai Docs e quelle di prima sono lo
+  STORICO della sezione Rilasci (719 note su 16 repository al 29 nov 2026).
+  - **Migrazione 0251** (dopo le 0248–0250 della posta): colonne nuove su
+    `releases` (`origin`, `from_sha`, `open_until`, `group_started_at`,
+    `rewritten`), tabelle `release_pushes` e `release_notes_written`, e la
+    COPIA dello storico da `doc_pages` kind `releases` (idempotente su
+    `legacy_doc_page_id`; le note di un repository staccato restano solo nei
+    Docs). Le `doc_pages` restano: si tolgono in un rilascio successivo, con
+    il backup.
+  - **Nessuna env nuova, nessun `notification_kind` nuovo**
+    (`docs.release_note` smette di uscire, il valore resta).
+  **Ordine**: backup del DB; `server` (applica la 0251; healthy, poi
+  `select count(*) from release_notes_written` = le note di Q1 del design,
+  meno quelle dei repository staccati); `worker` solo senza giro notturno in
+  corso né generazioni Docs vive (le regole di sempre, «Worker
+  fail-on-restart» in CLAUDE.md); `caddy` (nuova app e guida).
+  **Controllo dopo il deploy**: (1) un push diretto sul ramo di rilascio di
+  un progetto di prova: dopo un paio di minuti c'è il rilascio «Direct
+  push» con la CI; un secondo push entro l'ora lo estende invece di farne
+  un altro; (2) la sezione Rilasci di Audin ha lo Storico con le note di
+  prima, cercabili da ⌘K; (3) i Docs non hanno più la scheda «Release
+  notes»; (4) la mattina dopo il primo giro, i rilasci del giorno hanno la
+  nota e `select count(*) from doc_pages where kind = 'releases' and
+  created_at > <ora del deploy>` è 0.
+  **Rollback**: `server`, `worker` e `caddy` scendono INSIEME. Lo schema è
+  solo additivo: il server di prima ignora colonne e tabelle nuove e legge i
+  rilasci da push come rilasci col link al confronto al posto della PR
+  (`pr_url` non è mai null); il worker di prima riparte con le note
+  giornaliere dal `toSha` dell'ultimo elemento `release` (il payload nuovo lo
+  tiene), senza rifare giorni già coperti. Le note scritte dopo il deploy
+  restano solo in `release_notes_written` (non compaiono nei Docs di prima):
+  limite accettato. Da togliere prima di riportare su il rilascio dopo un
+  rollback: niente (le righe `pending` di `release_pushes` si trattano al
+  primo giro del worker nuovo).

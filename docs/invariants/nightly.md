@@ -20,8 +20,10 @@ dell'account non riconosciuto). Le regole qui sotto sono quelle che, tolte
   resta solo finché una migrazione a parte non la toglie).
 - **Un commit si riassume UNA volta.** `commit_summaries` ha PK
   `(repository_id, sha)` e la scrittura è `ON CONFLICT DO NOTHING`: daily
-  report, nota di rilascio e pagine leggono i riassunti salvati, non rileggono
-  i diff. Chi aggiunge un consumatore legge la tabella; chi «rinfresca» un
+  report, note dei rilasci e pagine leggono i riassunti salvati, non rileggono
+  i diff. Un repository nel giro SOLO per le note dei rilasci (report e Docs
+  notturni spenti, modulo Rilasci acceso) non ne fa nessuno: la sua nota è
+  quella semplice, dagli oggetti dei commit nel mirror. Chi aggiunge un consumatore legge la tabella; chi «rinfresca» un
   riassunto rompe l'idea che il costo di un commit si paghi una volta.
 - **La regola del rumore è una lista DICHIARATA** (`nightly/noise.ts`):
   lockfile, cartelle di processo (`plans/`, `docs/`, `manual/`, `guides/`,
@@ -40,10 +42,21 @@ dell'account non riconosciuto). Le regole qui sotto sono quelle che, tolte
   scritture, o dare a una delle due la data del JS, fa mentire l'avviso. La
   scrittura è guardata sulla generazione corrente: il segnalibro non va
   all'indietro dopo una rigenerazione completa.
-- **La nota di rilascio ha il SUO punto di partenza**: il `toSha`
-  dell'ultimo elemento `release` del repository (qualunque stato), altrimenti
-  il segnalibro. Una nota scritta non si riscrive quando il segnalibro aspetta,
-  e una nota fallita si riprova sul suo stesso intervallo.
+- **La nota è di un RILASCIO, e si scrive una volta** (rilasci unici, 29
+  nov 2026; prima c'era una nota per intervallo col suo segnalibro). La fase
+  `release` prende i rilasci CHIUSI del repository senza nota
+  (`release_notes_written.release_id`), nella finestra dei riassunti, al più
+  `RELEASE_NOTES_PER_ITEM` per elemento, e mai uno già in un elemento in
+  attesa. La nota copre `from_sha..merge_sha` del suo rilascio
+  (`listCommitsBetween`). Con i Docs notturni accesi UN run per elemento
+  scrive tutte le note (`buildReleasesBatchPrompt`, un blocco per codice); un
+  blocco mancante fa fallire l'elemento, che si riprova SOLO per i rilasci
+  ancora senza nota. Spenti, o per un rilascio di solo rumore, la nota
+  semplice a zero token (`simpleReleaseNote`). Niente più pagine `doc_pages`
+  di kind `releases`, niente più `docs.release_note`. Il payload tiene
+  `toSha` (la testa più recente) per il worker di prima di un rollback, e
+  `planToSha`/`noteIds` per i link alle pagine della stessa notte. Un rilascio
+  con la nota non si estende più (`docs/invariants/releases.md`).
 - **Una pagina in escalation TIENE l'avviso.** Dopo 3 notti di fallimento un
   `page_update` va `escalated` (card in inbox) e il segnalibro avanza; i
   commit che la pagina non ha assorbito restano legati a lei in
