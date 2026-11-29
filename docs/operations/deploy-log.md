@@ -8281,3 +8281,30 @@ deploy o di un rollback che la tocca.
   riparte con la classificazione nuova, cioè quello che girava ieri. La 0248
   non si annulla ed è innocua: nessuna rotta di prima usa quel permesso. Le
   regole e le liste sono ancora nel DB, intatte.
+
+- **«La posta solo con la classificazione nuova», il drop (rilascio dopo il
+  primo)**: ramo `feat/posta-solo-v2-drop`, sopra `feat/posta-solo-v2`. Si
+  rilascia SOLO dopo che il primo rilascio è verificato in produzione (il
+  controllo della sua voce tutto verde, e qualche giorno di posta e
+  calendario senza sorprese). Come R3/R3b.
+  - **Migrazione `0249_posta_solo_v2_drop`** (DISTRUTTIVA): via
+    `project_email_routes` (le 52 regole), `email_rejections` e le colonne
+    `email_admit_workspace_domains`, `email_admission_deny_labels`,
+    `email_admission_deny_automated` di `instance_settings`. Nessun codice del
+    primo rilascio le nomina: basta che il server la applichi.
+  - **Codice**: solo lo schema Drizzle e i test di schema che le provavano.
+  **Prima del deploy**: un backup del DB, fatto DOPO il primo rilascio. Le
+  regole, se servisse rileggerle, sono lì dentro:
+  ```sql
+  select p.name, r.kind, r.value from project_email_routes r join projects p on p.id = r.project_id order by 1, 2, 3;
+  ```
+  **Deploy**: `server` (applica la 0249 all'avvio), healthy. `worker` e
+  `caddy` no: non cambiano.
+  **Controllo dopo il deploy**:
+  ```sql
+  select table_name from information_schema.tables where table_name in ('project_email_routes', 'email_rejections');   -- nessuna riga
+  select column_name from information_schema.columns where table_name = 'instance_settings' and column_name like 'email_admi%';   -- nessuna riga
+  ```
+  **Rollback**: si scende AL MASSIMO al primo rilascio (immagini e compose
+  della 0248), che non nomina tabelle e colonne tolte. Sotto, il codice di
+  prima le nomina e darebbe errore: serve il backup, coi dati di dopo persi.

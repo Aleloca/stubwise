@@ -13,7 +13,6 @@ import {
   notificationSettings,
   notifications,
   oauthStates,
-  projectEmailRoutes,
   projects,
   users,
 } from "./schema.js";
@@ -196,49 +195,6 @@ describe("schema: Gmail e Calendar (fase 6)", () => {
         })
         .returning();
       expect(row?.consumedAt).toBeNull();
-    });
-  });
-
-  describe("project_email_routes", () => {
-    it("la stessa regola non entra due volte nello stesso progetto", async () => {
-      const projectId = await seedProject();
-      await db
-        .insert(projectEmailRoutes)
-        .values({ projectId, kind: "sender_domain", value: "acme.test" });
-
-      await expectSqlState(
-        db
-          .insert(projectEmailRoutes)
-          .values({ projectId, kind: "sender_domain", value: "acme.test" }),
-        "23505",
-      );
-    });
-
-    it("lo stesso valore con un kind diverso è un'altra regola", async () => {
-      const projectId = await seedProject();
-      await db
-        .insert(projectEmailRoutes)
-        .values({ projectId, kind: "keyword", value: "fattura" });
-      await db
-        .insert(projectEmailRoutes)
-        .values({ projectId, kind: "gmail_label", value: "fattura" });
-
-      const rows = await db
-        .select()
-        .from(projectEmailRoutes)
-        .where(eq(projectEmailRoutes.projectId, projectId));
-      expect(rows).toHaveLength(2);
-    });
-
-    it("un kind di regola fuori dalla lista è rifiutato dal CHECK", async () => {
-      const projectId = await seedProject();
-
-      await expectSqlState(
-        db
-          .insert(projectEmailRoutes)
-          .values({ projectId, kind: "mittente" as "sender_domain", value: "acme.test" }),
-        "23514",
-      );
     });
   });
 
