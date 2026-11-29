@@ -8095,14 +8095,105 @@ export const releases = pgTable(
     ciUnreadableAt: timestamp("ci_unreadable_at", { withTimezone: true }),
     /** Review F1 (0176): quando il poller l'ha guardato l'ultima volta (il turno: i meno recenti prima). */
     lastPolledAt: timestamp("last_polled_at", { withTimezone: true }),
+    /**
+     * Rilasci unici (0251, 29 nov 2026): da dove è nato. `push` = push diretto
+     * sul ramo di rilascio; `pr_url` resta NOT NULL anche lì (il confronto sul
+     * provider), perché il server del rollback lo valida come URL.
+     */
+    origin: text("origin").$type<"pr" | "push">().notNull().default("pr"),
+    /** La testa del rilascio precedente del repository (o il `before` del primo push): la nota copre `from_sha..merge_sha`. */
+    fromSha: text("from_sha"),
+    /** Fine del raggruppamento dei push; null = chiuso (sempre null per una PR). */
+    openUntil: timestamp("open_until", { withTimezone: true }),
+    /** Il primo push del gruppo: il tetto del raggruppamento si conta da qui. */
+    groupStartedAt: timestamp("group_started_at", { withTimezone: true }),
+    /** Nato da un force push: la storia del ramo è stata riscritta. */
+    rewritten: boolean("rewritten").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    check("releases_origin_chk", sql`${table.origin} IN ('pr', 'push')`),
     uniqueIndex("releases_code_idx").on(table.code),
     uniqueIndex("releases_project_seq_idx").on(table.projectId, table.seq),
     uniqueIndex("releases_repository_merge_idx").on(table.repositoryId, table.mergeSha),
     uniqueIndex("releases_repository_pr_idx").on(table.repositoryId, table.prNumber).where(sql`${table.prNumber} IS NOT NULL`),
     index("releases_project_merged_idx").on(table.projectId, table.mergedAt.desc()),
+  ],
+);
+
+/**
+ * Rilasci unici (0251): un push sul ramo di rilascio, registrato dal webhook
+ * e trasformato in rilascio dal worker dopo la grazia (`releases/pushes.ts`).
+ * `absorbed` = era il push del merge di una PR (il rilascio è quello della PR).
+ */
+export const releasePushes = pgTable(
+  "release_pushes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    repositoryId: uuid("repository_id")
+      .notNull()
+      .references(() => repositories.id, { onDelete: "cascade" }),
+    beforeSha: text("before_sha").notNull(),
+    afterSha: text("after_sha").notNull(),
+    forced: boolean("forced").notNull().default(false),
+    pusherGitName: text("pusher_git_name"),
+    /** L'oggetto del commit di testa, dal webhook: il titolo provvisorio del rilascio. */
+    headSubject: text("head_subject"),
+    commitCount: integer("commit_count").notNull().default(0),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    state: text("state").$type<"pending" | "absorbed" | "released">().notNull().default("pending"),
+    releaseId: uuid("release_id").references(() => releases.id, { onDelete: "set null" }),
+  },
+  (table) => [
+    uniqueIndex("release_pushes_repository_after_idx").on(table.repositoryId, table.afterSha),
+    index("release_pushes_pending_idx").on(table.receivedAt).where(sql`${table.state} = 'pending'`),
+    check("release_pushes_state_chk", sql`${table.state} IN ('pending', 'absorbed', 'released')`),
+  ],
+);
+
+/**
+ * Rilasci unici (0251): le note scritte dai riassunti dei commit. Una per
+ * rilascio (`release_id`), o STORICO (`release_id` null, `source =
+ * 'nightly_history'`): le pagine `doc_pages` di kind `releases` copiate dalla
+ * 0251 (`legacy_doc_page_id`). Sola lettura per l'app.
+ */
+export const releaseNotesWritten = pgTable(
+  "release_notes_written",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    repositoryId: uuid("repository_id")
+      .notNull()
+      .references(() => repositories.id, { onDelete: "cascade" }),
+    releaseId: uuid("release_id").references(() => releases.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    significant: boolean("significant").notNull().default(true),
+    fromSha: text("from_sha"),
+    toSha: text("to_sha"),
+    commits: text("commits").array().notNull().default(sql`'{}'`),
+    /** Le pagine dei Docs toccate: [{type,slug,title}], come `doc_pages.links`. */
+    links: jsonb("links"),
+    source: text("source").$type<"release" | "nightly_history">().notNull(),
+    writtenAt: timestamp("written_at", { withTimezone: true }).notNull().defaultNow(),
+    legacyDocPageId: uuid("legacy_doc_page_id"),
+    searchTsv: tsvector("search_tsv").generatedAlwaysAs(
+      (): SQL =>
+        sql`to_tsvector('english', coalesce(${releaseNotesWritten.title}, '') || ' ' || coalesce(${releaseNotesWritten.body}, ''))`,
+    ),
+  },
+  (table) => [
+    uniqueIndex("release_notes_written_release_idx").on(table.releaseId),
+    uniqueIndex("release_notes_written_legacy_idx").on(table.legacyDocPageId),
+    index("release_notes_written_project_idx").on(table.projectId, table.writtenAt.desc()),
+    index("release_notes_written_tsv_idx").using("gin", table.searchTsv),
+    check("release_notes_written_source_chk", sql`${table.source} IN ('release', 'nightly_history')`),
+    check(
+      "release_notes_written_history_chk",
+      sql`(${table.source} = 'release') = (${table.releaseId} IS NOT NULL)`,
+    ),
   ],
 );
 

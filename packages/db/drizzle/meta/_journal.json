@@ -1695,6 +1695,13 @@
       "when": 1805760000000,
       "tag": "0247_slack_colonne",
       "breakpoints": true
+    },
+    {
+      "idx": 251,
+      "version": "7",
+      "when": 1806105600000,
+      "tag": "0251_rilasci_unici",
+      "breakpoints": true
     }
   ]
 }
