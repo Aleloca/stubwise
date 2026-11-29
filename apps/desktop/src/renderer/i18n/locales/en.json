@@ -3162,7 +3162,7 @@
         "weeklyBrief": "Weekly brief"
       },
       "effects": {
-        "docsNightly": "Every night Claude updates the Docs pages touched by new commits and writes the release note. Off: the Docs say they aren't updated.",
+        "docsNightly": "Every night Claude updates the Docs pages touched by new commits. Off: the Docs say they aren't updated. Release notes are in Releases either way.",
         "dailyReport": "Every night, a summary of the day's commits in the project's repositories. Off: Activity says it's off, and you can still generate one by hand.",
         "backlogDiscovery": "Feedback and feature requests go to the backlog to be gathered and refined, instead of straight to work.",
         "pulse": "When {{code}} sits still, Claude proposes backlog items to restart from.",
@@ -5757,11 +5757,9 @@
     "loadError": "Couldn't load the docs.",
     "forbidden": "You can't see this project's docs",
     "forbiddenBody": "Your role in this project doesn't include the documentation. A project lead can give you access.",
-    "minor": "Minor",
     "groups": {
       "startHere": "Start here",
       "decisions": "Decisions",
-      "whatsNew": "What's new",
       "categories": "Categories",
       "recent": "Recently updated",
       "mostRead": "Most read",
@@ -5816,7 +5814,6 @@
       "decidedBy": "decided by {{name}}",
       "someone": "someone no longer here",
       "noDecisions": "No decisions recorded yet.",
-      "noReleases": "No release notes yet: they're written every night from new commits.",
       "indexOf": "Everything in {{name}}",
       "productName": "Product",
       "productUpdated": "Updated {{date}} by {{name}}",
@@ -5836,7 +5833,6 @@
       "resize": "Resize the page list",
       "columnLabel": "Docs spaces of {{code}}",
       "brief": "Brief",
-      "releases": "Release notes",
       "graph": "Graph",
       "search": "Search",
       "chat": "Chat",
@@ -5970,15 +5966,6 @@
       "none": "None",
       "empty": "No brief yet: it's written with the first generation",
       "error": "Couldn't load the brief."
-    },
-    "releases": {
-      "title": "Release notes",
-      "search": "Search release notes",
-      "significant": "Significant only",
-      "pagesTouched": "Pages touched",
-      "empty": "No release notes yet: they're written every night from new commits",
-      "noMatch": "No release notes match “{{query}}”",
-      "noMatchSignificant": "No significant release notes"
     },
     "graph": {
       "title": "Graph",
@@ -9226,7 +9213,8 @@
     "parts": {
       "prs": "Pull requests",
       "releases": "Releases",
-      "environments": "Environments"
+      "environments": "Environments",
+      "history": "History"
     },
     "groups": {
       "attention": "Needs attention",
@@ -9353,7 +9341,8 @@
       "outsideBy": "{{name}} outside Stubwise",
       "outsideUnlinked": "{{login}} (not linked to anyone) outside Stubwise",
       "fixing": "{{task}} fixing",
-      "fixingWord": "fixing"
+      "fixingWord": "fixing",
+      "directPush": "Direct push"
     },
     "attention": {
       "failedAt": "failed at “{{step}}” · {{run}}",
@@ -9431,7 +9420,10 @@
       "copyLink": "Copy link",
       "linkCopied": "Link copied",
       "linkError": "Couldn't copy the link.",
-      "error": "Couldn't load this release."
+      "error": "Couldn't load this release.",
+      "pushed": "Pushed by {{who}} on {{date}} at {{time}}",
+      "seeChanges": "See the changes",
+      "rewritten": "History rewritten"
     },
     "run": {
       "status": {
@@ -9606,6 +9598,31 @@
       "failed": "Couldn't save",
       "saveAgain": "Save again",
       "none": "No release notes yet."
+    },
+    "note": {
+      "heading": "Release note",
+      "minor": "Minor",
+      "pagesTouched": "Pages touched",
+      "comingTonight": "Note coming tonight: it's written from the release's commits.",
+      "collecting": "Note coming tonight. This release is still collecting pushes, and the note will cover them all."
+    },
+    "history": {
+      "link": "Notes history",
+      "intro": "The release notes written before each release had its own. Read-only.",
+      "search": "Search the notes",
+      "significant": "Significant only",
+      "repository": "Repository",
+      "allRepositories": "All repositories",
+      "empty": "No notes in the history of {{code}}.",
+      "noMatch": "No notes match “{{query}}”",
+      "noMatchSignificant": "No significant notes",
+      "loadMore": "Load more",
+      "error": "Couldn't load the history.",
+      "noteError": "Couldn't load this note.",
+      "notFound": "This note doesn't exist, or you can't see it.",
+      "written": "Written on {{date}}",
+      "release": "From release {{code}}",
+      "searchDetail": "Release note · {{date}}"
     }
   },
   "support": {
@@ -13144,9 +13161,7 @@
       "offWritten": "The weekly brief is off: no new ones arrive. This one stays readable."
     },
     "docs": {
-      "home": "The nightly update is off for {{code}}: pages don't change with new commits, and no release notes are written.",
-      "noReleases": "No release notes yet: the nightly update is off for {{code}}.",
-      "releasesWritten": "The nightly update is off: no new notes are written."
+      "home": "The nightly update is off for {{code}}: pages don't change with new commits."
     },
     "pulse": {
       "proposalsOff": "restart proposals are off"

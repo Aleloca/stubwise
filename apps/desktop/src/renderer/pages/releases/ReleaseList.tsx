@@ -9,7 +9,7 @@ import { ReleaseStatusWord } from "./glyphs";
 
 // I rilasci del progetto (shape releases.md §6, «Releases»): una riga da
 // 44px — codice · titolo della PR · glifo + parola · chi e quando; fuori da
-// Stubwise «· outside Stubwise»; con la task di riparazione «· AUD-140
+// Stubwise «· outside Stubwise»; un push diretto «Direct push · chi»; con la task di riparazione «· AUD-140
 // fixing», che non si troncano mai (si va a capo). Nella pagina gli ultimi 10 e «Show all N» (`?view=releases`), lì
 // a pagine da 50.
 
@@ -24,7 +24,13 @@ export function ReleaseRow({ release }: { release: ReleaseView }) {
   const people = usePeople().data;
   const person = (id: string | null) =>
     id ? (people?.find((p) => p.id === id)?.name ?? null) : null;
-  const who = `${mergedBy(release, t, person)} · ${ago(release.mergedAt, t, i18n.language)}`;
+  // Rilasci unici: un push diretto non ha una PR, e lo dice al posto suo; poi chi ha pushato.
+  const push = release.origin === "push";
+  const who = [
+    ...(push ? [t("releases.list.directPush")] : []),
+    mergedBy(release, t, person),
+    ago(release.mergedAt, t, i18n.language),
+  ].join(" · ");
   const fixing = release.fixTask?.open ? release.fixTask.code : null;
   const label = [release.code, release.title, releaseWord(release, t), who]
     .concat(fixing ? [t("releases.list.fixing", { task: fixing })] : [])

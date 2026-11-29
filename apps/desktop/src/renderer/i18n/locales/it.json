@@ -3162,7 +3162,7 @@
         "weeklyBrief": "Brief settimanale"
       },
       "effects": {
-        "docsNightly": "Ogni notte Claude aggiorna le pagine dei Docs toccate dai commit nuovi e scrive la nota di rilascio. Spento: i Docs dicono che non si aggiornano.",
+        "docsNightly": "Ogni notte Claude aggiorna le pagine dei Docs toccate dai commit nuovi. Spento: i Docs dicono che non si aggiornano. Le note di rilascio stanno comunque nei Rilasci.",
         "dailyReport": "Ogni notte, un riassunto dei commit del giorno nei repository del progetto. Spento: Attività dice che è spento, e lo puoi ancora generare a mano.",
         "backlogDiscovery": "Feedback e richieste di funzionalità vanno nel backlog per essere raccolte e raffinate, invece che direttamente al lavoro.",
         "pulse": "Quando {{code}} è fermo, Claude propone voci di backlog da cui ripartire.",
@@ -5757,11 +5757,9 @@
     "loadError": "Non è stato possibile caricare i documenti.",
     "forbidden": "Non puoi vedere i documenti di questo progetto",
     "forbiddenBody": "Il tuo ruolo in questo progetto non comprende la documentazione. Un project lead può darti l'accesso.",
-    "minor": "Minore",
     "groups": {
       "startHere": "Inizia da qui",
       "decisions": "Decisioni",
-      "whatsNew": "Novità",
       "categories": "Categorie",
       "recent": "Aggiornate di recente",
       "mostRead": "Più lette",
@@ -5816,7 +5814,6 @@
       "decidedBy": "decisa da {{name}}",
       "someone": "una persona che non c'è più",
       "noDecisions": "Nessuna decisione registrata.",
-      "noReleases": "Ancora nessuna nota di rilascio: si scrivono ogni notte dai commit nuovi.",
       "indexOf": "Tutto in {{name}}",
       "productName": "Prodotto",
       "productUpdated": "Aggiornata il {{date}} da {{name}}",
@@ -5836,7 +5833,6 @@
       "resize": "Ridimensiona l'elenco delle pagine",
       "columnLabel": "Spazi dei documenti di {{code}}",
       "brief": "Brief",
-      "releases": "Note di rilascio",
       "graph": "Grafo",
       "search": "Cerca",
       "chat": "Chat",
@@ -5970,15 +5966,6 @@
       "none": "Nessuno",
       "empty": "Ancora nessun brief: si scrive con la prima generazione",
       "error": "Non è stato possibile caricare il brief."
-    },
-    "releases": {
-      "title": "Note di rilascio",
-      "search": "Cerca nelle note di rilascio",
-      "significant": "Solo significative",
-      "pagesTouched": "Pagine toccate",
-      "empty": "Ancora nessuna nota di rilascio: si scrivono ogni notte dai commit nuovi",
-      "noMatch": "Nessuna nota di rilascio corrisponde a «{{query}}»",
-      "noMatchSignificant": "Nessuna nota di rilascio significativa"
     },
     "graph": {
       "title": "Grafo",
@@ -9226,7 +9213,8 @@
     "parts": {
       "prs": "Pull request",
       "releases": "Rilasci",
-      "environments": "Ambienti"
+      "environments": "Ambienti",
+      "history": "Storico"
     },
     "groups": {
       "attention": "Da guardare",
@@ -9353,7 +9341,8 @@
       "outsideBy": "{{name}} fuori da Stubwise",
       "outsideUnlinked": "{{login}} (non collegato a nessuno) fuori da Stubwise",
       "fixing": "{{task}} in riparazione",
-      "fixingWord": "in riparazione"
+      "fixingWord": "in riparazione",
+      "directPush": "Push diretto"
     },
     "attention": {
       "failedAt": "fallito a «{{step}}» · {{run}}",
@@ -9431,7 +9420,10 @@
       "copyLink": "Copia il link",
       "linkCopied": "Link copiato",
       "linkError": "Non è stato possibile copiare il link.",
-      "error": "Non è stato possibile caricare questo rilascio."
+      "error": "Non è stato possibile caricare questo rilascio.",
+      "pushed": "Pushato da {{who}} il {{date}} alle {{time}}",
+      "seeChanges": "Vedi le modifiche",
+      "rewritten": "Storia riscritta"
     },
     "run": {
       "status": {
@@ -9606,6 +9598,31 @@
       "failed": "Non salvate",
       "saveAgain": "Salva di nuovo",
       "none": "Ancora nessuna nota di rilascio."
+    },
+    "note": {
+      "heading": "Nota del rilascio",
+      "minor": "Minore",
+      "pagesTouched": "Pagine toccate",
+      "comingTonight": "La nota arriva stanotte: si scrive dai commit del rilascio.",
+      "collecting": "La nota arriva stanotte. Questo rilascio sta ancora raccogliendo i push, e la nota li coprirà tutti."
+    },
+    "history": {
+      "link": "Storico delle note",
+      "intro": "Le note di rilascio scritte prima che ogni rilascio avesse la sua. In sola lettura.",
+      "search": "Cerca nelle note",
+      "significant": "Solo significative",
+      "repository": "Repository",
+      "allRepositories": "Tutti i repository",
+      "empty": "Nessuna nota nello storico di {{code}}.",
+      "noMatch": "Nessuna nota corrisponde a «{{query}}»",
+      "noMatchSignificant": "Nessuna nota significativa",
+      "loadMore": "Carica altre",
+      "error": "Non è stato possibile caricare lo storico.",
+      "noteError": "Non è stato possibile caricare questa nota.",
+      "notFound": "Questa nota non esiste, o non la puoi vedere.",
+      "written": "Scritta il {{date}}",
+      "release": "Dal rilascio {{code}}",
+      "searchDetail": "Nota di rilascio · {{date}}"
     }
   },
   "support": {
@@ -13144,9 +13161,7 @@
       "offWritten": "Il brief settimanale è spento: non ne arrivano di nuovi. Questo resta leggibile."
     },
     "docs": {
-      "home": "L'aggiornamento notturno è spento per {{code}}: le pagine non cambiano con i commit nuovi, e non si scrivono note di rilascio.",
-      "noReleases": "Nessuna nota di rilascio: per {{code}} l'aggiornamento notturno è spento.",
-      "releasesWritten": "L'aggiornamento notturno è spento: non si scrivono note nuove."
+      "home": "L'aggiornamento notturno è spento per {{code}}: le pagine non cambiano con i commit nuovi."
     },
     "pulse": {
       "proposalsOff": "le proposte per ripartire sono spente"

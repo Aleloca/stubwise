@@ -100,7 +100,12 @@ export function FixDialog({ release, onClose }: { release: ReleaseView; onClose:
         <div className="flex gap-2">
           <dt className="w-16 shrink-0 text-ink-muted">{t("releases.fix.linked")}</dt>
           <dd className="min-w-0 text-ink">
-            <span className="num">{prCode(release.pr)}</span>
+            {/* Un push diretto non ha una PR (`#0` sarebbe inventato). */}
+            {release.origin === "push" ? (
+              <span>{t("releases.list.directPush")}</span>
+            ) : (
+              <span className="num">{prCode(release.pr)}</span>
+            )}
             {preview.relatedTaskCode && (
               <span className="text-ink-muted">
                 {" · "}

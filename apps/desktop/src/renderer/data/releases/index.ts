@@ -7,16 +7,19 @@
 
 export {
   getRelease,
+  getReleaseHistoryNote,
   getRepositorySettings,
   listEnvironments,
   listMyReleases,
   listOpenPrs,
   listReleaseQueue,
+  listReleaseHistory,
   listReleases,
   searchReleases,
   type EnvironmentList,
   type EnvironmentView,
   type MyReleases,
+  type ReleaseNoteSearchResult,
   type ReleaseSearchResult,
   type RepositorySettings,
 } from "./reads";
@@ -46,4 +49,15 @@ export {
   simulateRunOutcome,
   simulateSeenOnServer,
 } from "./simulate";
-export type { OpenPrView, QueueItem, ReleaseView, RunView } from "./visibility";
+export type {
+  OpenPrView,
+  QueueItem,
+  ReleaseHistoryNoteView,
+  ReleaseHistoryPage,
+  ReleaseHistoryQuery,
+  ReleaseHistoryRowView,
+  ReleaseNotePage,
+  ReleaseNoteView,
+  ReleaseView,
+  RunView,
+} from "./visibility";

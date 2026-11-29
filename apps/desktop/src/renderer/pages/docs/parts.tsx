@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import type {
   DocGeneration,
   DocPageRef,
-  DocRelease,
   DocSpaceView,
   DocTreeCategory,
   DocTreeNode,
@@ -215,23 +214,6 @@ export function productPages(categories: readonly DocTreeCategory[], n = 2): Doc
   const leaves = (nodes: DocTreeNode[]): DocPageRef[] =>
     nodes.flatMap((node) => (node.page ? [node.page] : leaves(node.children)));
   return leaves(categories.find((c) => c.kind === "product")?.nodes ?? []).slice(0, n);
-}
-
-/** La prima riga di una release (senza segni del Markdown), per gli elenchi. */
-export const releaseFirstLine = (release: DocRelease) =>
-  (release.text.split("\n").find((l) => l.trim()) ?? "")
-    .replace(/[*_`#>]/g, "")
-    .replace(/^\s*[-\d.]+\s+/, "")
-    .trim();
-
-/** «Minor» in parola, col filetto: mai il solo colore. */
-export function MinorMark() {
-  const { t } = useTranslation();
-  return (
-    <span className="shrink-0 rounded-sm border border-rule-strong px-1.5 text-xs text-ink-muted">
-      {t("docs.minor")}
-    </span>
-  );
 }
 
 /**

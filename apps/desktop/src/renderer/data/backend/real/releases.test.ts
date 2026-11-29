@@ -215,3 +215,137 @@ describe("la ricerca dei rilasci", () => {
     expect(seen).toEqual(["v7"]);
   });
 });
+
+describe("rilasci unici nella build app", () => {
+  const note = {
+    id: "n1",
+    title: "Checkout in one step",
+    body: "## Changed\n- One step",
+    significant: true,
+    links: [{ slug: "checkout", title: "Checkout" }],
+    writtenAt: "2026-11-14T02:00:00.000Z",
+  };
+
+  it("un server di prima (senza i campi nuovi): un rilascio da PR, chiuso, senza nota", async () => {
+    const { api } = fakeApi();
+    const r = (await createRealReleases(api, codeOf).getRelease("AUD-V3"))!;
+    expect(r).toMatchObject({ origin: "pr", rewritten: false, open: false, hasNote: false, note: null });
+    const [listed] = await createRealReleases(api, codeOf).listReleases("p1");
+    expect(listed).toMatchObject({ origin: "pr", hasNote: false, note: null });
+  });
+
+  it("un push: `origin`, `rewritten`, `open` e il link al confronto passano; la nota con le pagine e lo spazio Docs", async () => {
+    const spaces: string[] = [];
+    const { api } = fakeApi({
+      get: async () =>
+        detail({
+          origin: "push",
+          prNumber: null,
+          prUrl: "https://github.com/audin/audin-app/compare/a...b",
+          fromSha: "a",
+          rewritten: true,
+          open: false,
+          hasNote: true,
+          note,
+        }),
+    });
+    const r = (await createRealReleases(api, codeOf, async (repo) => (spaces.push(repo), "audin-app")).getRelease("AUD-V3"))!;
+    expect(r).toMatchObject({
+      origin: "push",
+      prUrl: "https://github.com/audin/audin-app/compare/a...b",
+      fromSha: "a",
+      rewritten: true,
+      hasNote: true,
+      pr: { number: 0 },
+      note: {
+        id: "n1",
+        title: "Checkout in one step",
+        body: "## Changed\n- One step",
+        significant: true,
+        pages: [{ slug: "checkout", title: "Checkout", code: null }],
+        docsSpace: "audin-app",
+      },
+    });
+    expect(spaces).toEqual(["repo1"]);
+  });
+
+  it("chi non legge i Docs: le pagine toccate restano testo (nessuno spazio)", async () => {
+    const { api } = fakeApi({ get: async () => detail({ note }) });
+    const r = (await createRealReleases(api, codeOf, async () => null).getRelease("AUD-V3"))!;
+    expect(r.note).toMatchObject({ docsSpace: null, pages: [{ slug: "checkout" }] });
+  });
+
+  it("lo storico: i filtri vanno alla rotta, il cursore torna; 404 e server di prima: vuoto", async () => {
+    const seen: unknown[] = [];
+    const { api } = fakeApi({
+      history: async (projectId, opts) => (
+        seen.push([projectId, opts]),
+        {
+          items: [
+            { id: "h1", repositoryId: "repo1", repositoryName: "audin-app", title: "2.4.0", significant: false, writtenAt: "2026-11-01T03:00:00.000Z", excerpt: "Export" },
+          ],
+          next: "2026-11-01T03:00:00.000Z",
+        }
+      ),
+    });
+    const r = createRealReleases(api, codeOf);
+    expect(
+      await r.listReleaseHistory("p1", { q: " export ", repositoryId: "repo1", significant: true, before: "2026-11-20T00:00:00.000Z" }),
+    ).toEqual({
+      items: [{ id: "h1", repositoryId: "repo1", repositoryName: "audin-app", title: "2.4.0", significant: false, writtenAt: "2026-11-01T03:00:00.000Z", excerpt: "Export" }],
+      next: "2026-11-01T03:00:00.000Z",
+    });
+    await r.listReleaseHistory("p1", { q: " ", significant: false });
+    expect(seen).toEqual([
+      ["p1", { q: "export", repositoryId: "repo1", significant: true, before: "2026-11-20T00:00:00.000Z" }],
+      ["p1", {}],
+    ]);
+    const hidden = createRealReleases(
+      fakeApi({ history: async () => { throw new ApiError(404, "not_found", "not_found"); } }).api,
+      codeOf,
+    );
+    expect(await hidden.listReleaseHistory("p1")).toEqual({ items: [], next: null });
+    expect(await createRealReleases(fakeApi().api, codeOf).listReleaseHistory("p1")).toEqual({ items: [], next: null });
+  });
+
+  it("una nota dello storico: il codice del progetto e lo spazio Docs; 404 = null", async () => {
+    const { api } = fakeApi({
+      historyNote: async () => ({
+        ...note,
+        projectId: "p1",
+        repositoryId: "repo1",
+        repositoryName: "audin-app",
+        fromSha: null,
+        toSha: "b",
+        releaseCode: null,
+      }),
+    });
+    expect(await createRealReleases(api, codeOf, async () => "audin-app").getReleaseHistoryNote("n1")).toMatchObject({
+      id: "n1",
+      projectCode: "AUD",
+      repositoryName: "audin-app",
+      toSha: "b",
+      releaseCode: null,
+      docsSpace: "audin-app",
+      pages: [{ slug: "checkout", title: "Checkout" }],
+    });
+    const missing = createRealReleases(
+      fakeApi({ historyNote: async () => { throw new ApiError(404, "not_found", "not_found"); } }).api,
+      codeOf,
+    );
+    expect(await missing.getReleaseHistoryNote("n1")).toBeNull();
+  });
+
+  it("⌘K: una nota dello storico apre la vista Storico; un tipo sconosciuto non dà righe", async () => {
+    const { api } = fakeApi({
+      search: async () =>
+        [
+          { kind: "release_note", id: "n 1", label: "2.4.0", projectId: "p1", projectCode: "AUD", writtenAt: "2026-11-01T03:00:00.000Z" },
+          { kind: "future_kind", id: "x" },
+        ] as never,
+    });
+    expect(await createRealReleases(api, codeOf).searchReleases("export")).toEqual([
+      { kind: "release_note", id: "n 1", label: "2.4.0", route: "#/p/AUD/releases?view=history&note=n%201", writtenAt: "2026-11-01T03:00:00.000Z" },
+    ]);
+  });
+});

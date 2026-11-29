@@ -1,12 +1,25 @@
 import type {
   ReleaseDetail,
+  ReleaseHistoryNote,
+  ReleaseHistoryRow,
+  ReleaseNote,
+  ReleaseNoteSearchResult as ServerReleaseNoteSearchResult,
   ReleaseRow,
   ReleaseSearchResult as ServerReleaseSearchResult,
   ReleaseStatus,
 } from "@stubwise/shared";
 import type { Conversation } from "../../model";
-import { releaseHref } from "../../hrefs";
-import type { FixResult, ReleaseSearchResult, ReleaseView } from "../../releases";
+import { releaseHref, releaseNoteHref } from "../../hrefs";
+import type {
+  FixResult,
+  ReleaseHistoryNoteView,
+  ReleaseHistoryPage,
+  ReleaseHistoryQuery,
+  ReleaseNoteSearchResult,
+  ReleaseNoteView,
+  ReleaseSearchResult,
+  ReleaseView,
+} from "../../releases";
 import { inPrototypeWords, orNull } from "./automationRefs";
 
 // I rilasci della build app (area 8, F1) sopra le rotte vere, con le firme
@@ -44,15 +57,44 @@ export interface ReleasesApi {
     noteAdded?: boolean;
     started?: boolean;
   }>;
-  /** ⌘K (rimandi, lotto 5): `GET /api/releases/search?q=`. */
-  search(q: string): Promise<ServerReleaseSearchResult[]>;
+  /** ⌘K (rimandi, lotto 5): `GET /api/releases/search?q=`; dai rilasci unici anche le note dello storico. */
+  search(q: string): Promise<(ServerReleaseSearchResult | ServerReleaseNoteSearchResult)[]>;
+  /** Rilasci unici: lo storico delle note di un progetto (`GET /api/projects/:id/release-history`). */
+  history?(
+    projectId: string,
+    opts: ReleaseHistoryQuery,
+  ): Promise<{ items: ReleaseHistoryRow[]; next: string | null }>;
+  /** Una nota dello storico (`GET /api/release-notes/:id`). */
+  historyNote?(id: string): Promise<ReleaseHistoryNote>;
+}
+
+/**
+ * La chiave dello spazio Docs di un repository (il suo slug) per chi guarda,
+ * per i link di «Pages touched»; `null` se non ne legge i Docs.
+ */
+export type DocsSpaceKeyOf = (repositoryId: string) => Promise<string | null>;
+
+/** La nota del server nella forma delle pagine; le pagine toccate sono i `links` (slug e titolo). */
+function noteViewOf(note: ReleaseNote, docsSpace: string | null): ReleaseNoteView {
+  return {
+    id: note.id,
+    title: note.title,
+    body: note.body,
+    significant: note.significant,
+    writtenAt: note.writtenAt,
+    pages: (note.links ?? []).map((l) => ({ slug: l.slug, title: l.title, code: null })),
+    docsSpace,
+  };
 }
 
 function viewOf(
   r: (ReleaseRow & RowExtras) | (ReleaseDetail & DetailExtras),
   projectCode: string,
+  docsSpace: string | null = null,
 ): ReleaseView {
   const d = "runs" in r ? (r as ReleaseDetail & DetailExtras) : null;
+  // Rilasci unici: un server di prima non manda i campi nuovi (un rilascio da PR, senza nota).
+  const note = d?.note ? noteViewOf(d.note, docsSpace) : null;
   const runs = (d?.runs ?? []).map((x) => ({
     id: x.id,
     name: x.name,
@@ -72,6 +114,14 @@ function viewOf(
     repositoryId: r.repositoryId,
     // `owner/repo` (il nome da solo da un server di prima).
     pr: { repo: r.repositoryFullName ?? r.repositoryName, number: r.prNumber ?? 0 },
+    // Della PR o, per un push, del confronto delle modifiche (mai inventato: "" = nessun link).
+    prUrl: r.prUrl ?? "",
+    origin: r.origin ?? "pr",
+    fromSha: r.fromSha ?? null,
+    rewritten: r.rewritten ?? false,
+    open: r.open ?? false,
+    hasNote: r.hasNote ?? note !== null,
+    note,
     title: r.title,
     mergeSha: r.mergeSha,
     mergedAt: r.mergedAt,
@@ -112,7 +162,15 @@ export function createRealReleases(
   api: ReleasesApi,
   /** Il codice di un progetto (`AUD`) dal suo id, per i link delle pagine. */
   projectCodeOf: (projectId: string) => Promise<string>,
+  /** Lo spazio Docs di un repository per i link delle pagine toccate (assente: testo). */
+  docsSpaceOf: DocsSpaceKeyOf = async () => null,
 ) {
+  /** Lo spazio Docs per i link della nota, solo se c'è una nota da mostrare. */
+  const spaceFor = async (d: ReleaseDetail) =>
+    d.note && (d.note.links ?? []).length > 0
+      ? await docsSpaceOf(d.repositoryId).catch(() => null)
+      : null;
+
   return {
     async listReleases(projectId: string): Promise<ReleaseView[]> {
       // Un progetto invisibile (404) non ha rilasci, come nel prototipo.
@@ -129,7 +187,7 @@ export function createRealReleases(
 
     async getRelease(code: string): Promise<ReleaseView | null> {
       const d = await orNull(() => api.get(code));
-      return d ? viewOf(d, await projectCodeOf(d.projectId)) : null;
+      return d ? viewOf(d, await projectCodeOf(d.projectId), await spaceFor(d)) : null;
     },
 
     /** «Fai sistemare a Claude»: le pagine leggono codice ed esito (`existing`, `noteAdded`). */
@@ -147,18 +205,84 @@ export function createRealReleases(
       } as FixResult;
     },
 
-    /** ⌘K: i rilasci trovati dal server; il link del dettaglio lo fa il client (`projectCode`). */
-    async searchReleases(q: string): Promise<ReleaseSearchResult[]> {
+    /** ⌘K: i rilasci e le note dello storico trovati dal server; il link lo fa il client (`projectCode`). */
+    async searchReleases(q: string): Promise<(ReleaseSearchResult | ReleaseNoteSearchResult)[]> {
       const needle = q.trim();
       if (!needle) return [];
-      return (await api.search(needle)).map((r) => ({
-        kind: "release" as const,
-        id: r.id,
-        code: r.code,
-        label: r.label,
-        route: releaseHref(r.projectCode, r.code),
-        status: r.status,
-      }));
+      return (await api.search(needle)).flatMap(
+        (r): (ReleaseSearchResult | ReleaseNoteSearchResult)[] => {
+          if (r.kind === "release_note") {
+            return [
+              {
+                kind: "release_note" as const,
+                id: r.id,
+                label: r.label,
+                route: releaseNoteHref(r.projectCode, r.id),
+                writtenAt: r.writtenAt,
+              },
+            ];
+          }
+          // Un tipo che questo client non conosce (un server più nuovo) non ha una riga.
+          if (r.kind !== "release") return [];
+          return [
+            {
+              kind: "release" as const,
+              id: r.id,
+              code: r.code,
+              label: r.label,
+              route: releaseHref(r.projectCode, r.code),
+              status: r.status,
+            },
+          ];
+        },
+      );
+    },
+
+    /** Rilasci unici: lo storico delle note; un progetto invisibile (404) o un server di prima non ne ha. */
+    async listReleaseHistory(
+      projectId: string,
+      query: ReleaseHistoryQuery = {},
+    ): Promise<ReleaseHistoryPage> {
+      if (!api.history) return { items: [], next: null };
+      const opts: ReleaseHistoryQuery = {
+        ...(query.q?.trim() ? { q: query.q.trim() } : {}),
+        ...(query.repositoryId ? { repositoryId: query.repositoryId } : {}),
+        ...(query.significant ? { significant: true } : {}),
+        ...(query.before ? { before: query.before } : {}),
+      };
+      const page = await orNull(() => api.history!(projectId, opts));
+      if (!page) return { items: [], next: null };
+      return {
+        items: page.items.map((n) => ({
+          id: n.id,
+          repositoryId: n.repositoryId,
+          repositoryName: n.repositoryName,
+          title: n.title,
+          significant: n.significant,
+          writtenAt: n.writtenAt,
+          excerpt: n.excerpt,
+        })),
+        next: page.next ?? null,
+      };
+    },
+
+    /** Una nota dello storico (`null`: invisibile o inesistente, 404). */
+    async getReleaseHistoryNote(id: string): Promise<ReleaseHistoryNoteView | null> {
+      if (!api.historyNote) return null;
+      const n = await orNull(() => api.historyNote!(id));
+      if (!n) return null;
+      const space =
+        (n.links ?? []).length > 0 ? await docsSpaceOf(n.repositoryId).catch(() => null) : null;
+      return {
+        ...noteViewOf(n, space),
+        projectId: n.projectId,
+        projectCode: await projectCodeOf(n.projectId),
+        repositoryId: n.repositoryId,
+        repositoryName: n.repositoryName,
+        fromSha: n.fromSha ?? null,
+        toSha: n.toSha ?? null,
+        releaseCode: n.releaseCode ?? null,
+      };
     },
   };
 }

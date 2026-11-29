@@ -155,6 +155,14 @@ export const queryKeys = {
   myReleases: (personId: string) => ["as", personId, "releases", "mine"] as const,
   releaseSearch: (personId: string, q: string) =>
     ["as", personId, "releases", "search", q] as const,
+  /** Rilasci unici: lo storico delle note, coi filtri, e una nota dello storico. */
+  releaseHistory: (
+    personId: string,
+    projectId: string,
+    filter: { q: string; repositoryId: string; significant: boolean },
+  ) => ["as", personId, "releases", "history", projectId, filter] as const,
+  releaseHistoryNote: (personId: string, id: string) =>
+    ["as", personId, "releases", "historyNote", id] as const,
   repositorySettings: (personId: string, projectId: string) =>
     ["as", personId, "releases", "repositories", projectId] as const,
   /** Support (area 8a): tutto nell'area «support». */

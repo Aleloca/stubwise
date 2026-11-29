@@ -767,6 +767,9 @@ const INTEGRATED_CALLS = new Set([
   "releases.explainRelease",
   // La ricerca ⌘K dei rilasci (rimandi, lotto 5).
   "releases.searchReleases",
+  // Rilasci unici: lo storico delle note (vista Storico della sezione Rilasci).
+  "releases.listReleaseHistory",
+  "releases.getReleaseHistoryNote",
   // Area 7, F4 (accesa): sorgenti webhook, tabella cliente → progetto, tetto del
   // webhook (`data/backend/real/automationSources.ts`, `automations.ts`).
   "automations.listSources",

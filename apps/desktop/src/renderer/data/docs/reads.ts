@@ -208,12 +208,6 @@ export async function getProjectDocsHome(projectId: string): Promise<ProjectDocs
       : null,
     spaces,
     decisions: { total: decisions.length, recent: decisions.slice(0, 3).map(copy) },
-    whatsNew: spaces
-      .flatMap((s) =>
-        s.releases.map((r) => ({ ...r, repositoryId: s.repositoryId, repositoryName: s.name })),
-      )
-      .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id))
-      .slice(0, 5),
     chatAvailable: state.docsChatProvider !== null,
     chatSuggestions: chatSuggestions(
       state.docPages.filter((p) => spaces.some((s) => s.repositoryId === p.repositoryId)),

@@ -17,7 +17,6 @@ import type {
   DocLink,
   DocPageRef,
   DocPageView,
-  DocRelease,
   DocSearchHit,
   DocSpaceView,
   DocTreeCategory,
@@ -51,7 +50,7 @@ type Docs = typeof Fake.docs;
 type Node = Reader<ServerNode>;
 type Page = Reader<ServerPage>;
 
-/** Le quattro categorie dell'albero, nell'ordine del prototipo (le note di rilascio sono Releases). */
+/** Le quattro categorie dell'albero, nell'ordine del prototipo (le note di rilascio stanno nei Rilasci, rilasci unici). */
 const DOC_KINDS: readonly DocKind[] = ["technical", "functional", "product", "manual"];
 
 // --- memorie della sessione ---------------------------------------------------------
@@ -65,7 +64,6 @@ export function forgetDocsCaches(): void {
   spaceOf.clear();
   pageWhere.clear();
   reports.clear();
-  releaseTexts.clear();
   slowParts.clear();
 }
 
@@ -97,6 +95,16 @@ async function readOrNone<T>(run: () => Promise<T>): Promise<T | null> {
     if (error instanceof ApiError && (error.status === 404 || error.status === 403)) return null;
     throw error;
   }
+}
+
+/**
+ * Rilasci unici: la chiave dello spazio Docs di un repository (il suo slug)
+ * per chi guarda, per i link di «Pages touched» di una nota; `null` se chi
+ * guarda non ne legge i Docs (gli spazi li filtra il server).
+ */
+export async function docsSpaceKeyOf(repositoryId: string): Promise<string | null> {
+  if (!spaceOf.has(repositoryId)) await projectOfRepository(repositoryId);
+  return spaceOf.get(repositoryId)?.slug ?? null;
 }
 
 /**
@@ -214,36 +222,6 @@ function briefOf(b: Reader<DocBriefResponse> | null): RepoBrief | null {
     excludedPages: b.productExclusions.map((e) => ({ title: e.title, reason: e.fact })),
   };
 }
-
-/** Il testo di ogni nota di rilascio letta, per id: una nota non cambia, il polling non la rilegge. */
-const releaseTexts = new Map<string, string>();
-
-/** Le note di rilascio dello spazio, dalla più recente, coi testi delle più recenti (letti una volta per nota). */
-async function releasesOf(repositoryId: string, nodes: readonly Node[]): Promise<DocRelease[]> {
-  const rows = nodes
-    .filter((n) => n.kind === "releases")
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const texts = await Promise.all(
-    rows.slice(0, RELEASE_TEXTS).map(async (n) => {
-      const known = releaseTexts.get(n.id);
-      if (known !== undefined) return known;
-      const page = await read(() => appClient().docs.page(repositoryId, n.slug)).catch(() => null);
-      if (page) releaseTexts.set(n.id, page.body);
-      return page?.body ?? "";
-    }),
-  );
-  return rows.map((n, i) => ({
-    id: n.id,
-    version: n.title,
-    date: n.createdAt,
-    text: texts[i] ?? "",
-    minor: n.significant === false,
-    // Le pagine toccate da una nota il server non le dice (differenza dichiarata).
-    pageIds: [],
-  }));
-}
-/** Quante note di rilascio si leggono per intero aprendo uno spazio. */
-const RELEASE_TEXTS = 30;
 
 // --- il grafo del codice (passo 2d) ---------------------------------------------------
 
@@ -368,7 +346,7 @@ async function treeOf(repositoryId: string, projectId: string) {
 }
 
 /**
- * Le parti «lente» di uno spazio (albero, highlights, brief, note di rilascio),
+ * Le parti «lente» di uno spazio (albero, highlights, brief),
  * per repository, con la chiave dello stato da cui sono state lette: il polling
  * a 1 s di una generazione in corso rilegge solo stato e grafo, e queste si
  * rileggono quando lo stato cambia (una generazione che finisce) o dopo una
@@ -381,7 +359,6 @@ const slowParts = new Map<
     tree: Awaited<ReturnType<typeof treeOf>>;
     highlights: Reader<RepoHighlights> | null;
     brief: Reader<DocBriefResponse> | null;
-    releases: DocRelease[];
   }
 >();
 const stale = (repositoryId: string) => slowParts.delete(repositoryId);
@@ -406,7 +383,7 @@ async function spaceView(
       read(() => appClient().docs.repoHighlights(s.repositoryId)),
       read(() => appClient().docs.brief(s.repositoryId)),
     ]);
-    slow = { key, tree, highlights, brief, releases: await releasesOf(s.repositoryId, tree.nodes) };
+    slow = { key, tree, highlights, brief };
     slowParts.set(s.repositoryId, slow);
   }
   const { refs } = slow.tree;
@@ -423,7 +400,6 @@ async function spaceView(
     ...(s.slug ? { slug: s.slug } : {}),
     generation: generationOf(status),
     brief: briefOf(brief),
-    releases: slow.releases,
     graph,
     pageCount: refs.length,
     manualOnly: refs.length > 0 && refs.every((r) => r.kind === "manual"),
@@ -598,10 +574,6 @@ const getProjectDocsHome: Docs["getProjectDocsHome"] = async (projectId) => {
     startHere: main ? { repositoryId: main.repositoryId, name: main.name, hasBrief: main.brief !== null } : null,
     spaces: views,
     decisions: { total: decisions.length, recent: sorted.slice(0, 3) },
-    whatsNew: views
-      .flatMap((s) => s.releases.map((r) => ({ ...r, repositoryId: s.repositoryId, repositoryName: s.name })))
-      .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id))
-      .slice(0, 5),
     chatAvailable: true,
     chatSuggestions: chatSuggestions(views.flatMap((s) => s.chatSuggestions)),
     // Lo spazio Prodotto (area 11, F1): la card dallo spazio, se chi guarda lo legge.

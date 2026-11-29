@@ -1889,18 +1889,6 @@ export interface RepoBrief {
   excludedPages: { title: string; reason: string }[];
 }
 
-/** Una voce di Releases dei Docs (scritta la notte): `minor` = non significativa. */
-export interface DocRelease {
-  id: string;
-  version: string;
-  date: string;
-  /** Markdown. */
-  text: string;
-  minor: boolean;
-  /** Le pagine toccate. */
-  pageIds: string[];
-}
-
 export interface DocSpace {
   repositoryId: string;
   projectId: string;
@@ -1914,7 +1902,6 @@ export interface DocSpace {
   slug?: string;
   generation: DocGeneration;
   brief: RepoBrief | null;
-  releases: DocRelease[];
   graph: GraphState;
 }
 
@@ -1981,12 +1968,6 @@ export interface DocPageView extends DocPage {
   permissions: { edit: boolean; delete: boolean };
 }
 
-/** Una voce di «Novità» della pagina iniziale: una release col suo spazio. */
-export interface DocReleaseRow extends DocRelease {
-  repositoryId: string;
-  repositoryName: string;
-}
-
 /** La pagina iniziale dei Docs di un progetto. */
 export interface ProjectDocsHome {
   projectId: string;
@@ -1997,8 +1978,6 @@ export interface ProjectDocsHome {
   spaces: DocSpaceView[];
   /** Sintesi del registro decisioni (il registro intero sta in Overview). */
   decisions: { total: number; recent: DecisionLogEntry[] };
-  /** «Novità»: le releases di tutti gli spazi, dalla più recente (al più 5). */
-  whatsNew: DocReleaseRow[];
   /** La chat del progetto c'è (serve un provider con chiave API). */
   chatAvailable: boolean;
   /** Le pagine da cui nascono le domande suggerite (al più 4, da tutti gli spazi). */
@@ -3438,6 +3417,46 @@ export interface Release {
   fixTaskId: string | null;
   /** Area 10b (S6b): le note della PR al momento del merge; assente o `null`: nessuna. */
   releaseNotes?: string | null;
+  /**
+   * Rilasci unici (29 nov 2026): `push` = un push diretto sul ramo di
+   * rilascio, senza PR (`pr.number` 0, `prUrl` il confronto delle
+   * modifiche). Assente = `pr`.
+   */
+  origin?: "pr" | "push";
+  /** L'indirizzo della PR o, per un push, del confronto delle modifiche (assente: quello di GitHub). */
+  prUrl?: string;
+  /** Da dove parte: la testa del rilascio precedente (`null`/assente: non si sa). */
+  fromSha?: string | null;
+  /** Nato da un force push: la storia del ramo è stata riscritta. */
+  rewritten?: boolean;
+  /** I push si stanno ancora raggruppando in questo rilascio (la nota arriva dopo). */
+  open?: boolean;
+  /** La nota del rilascio, scritta dal giro della notte; assente o `null`: non ancora. */
+  note?: ReleaseNoteRecord | null;
+}
+
+/** La nota di un rilascio o dello storico: scritta dai riassunti dei commit, in sola lettura. */
+export interface ReleaseNoteRecord {
+  id: string;
+  title: string;
+  /** Markdown. */
+  body: string;
+  /** `false` = cambiamenti minori, senza effetto per chi usa il prodotto. */
+  significant: boolean;
+  /** Le pagine dei Docs del repository che la nota tocca (si mostrano solo quelle che chi guarda legge). */
+  pageIds: string[];
+  writtenAt: string;
+}
+
+/**
+ * Una nota dello STORICO dei rilasci (le note del giro notturno di prima,
+ * che stavano nei Docs): di un repository, senza un rilascio.
+ */
+export interface ReleaseHistoryNoteRecord extends ReleaseNoteRecord {
+  projectId: string;
+  repositoryId: string;
+  fromSha: string | null;
+  toSha: string | null;
 }
 
 /**

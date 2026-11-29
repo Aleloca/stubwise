@@ -412,7 +412,6 @@ export function addDocSpace(repository: Repository): void {
       reason: null,
     },
     brief: null,
-    releases: [],
     graph: { status: "disabled" },
   });
 }

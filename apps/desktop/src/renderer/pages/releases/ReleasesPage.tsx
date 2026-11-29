@@ -16,6 +16,7 @@ import { smallSecondary } from "../task/parts";
 import { Environments } from "./Environments";
 import { NeedsAttention, attentionCases } from "./NeedsAttention";
 import { NO_PR_FILTERS, PrFilterBar, PrList, type PrFilters } from "./PrList";
+import { ReleaseHistory } from "./ReleaseHistory";
 import { ReleaseList } from "./ReleaseList";
 
 // La sezione Releases di un progetto (`#/p/AUD/releases`, shape releases.md
@@ -23,9 +24,10 @@ import { ReleaseList } from "./ReleaseList";
 // lista a due gruppi, i rilasci, gli ambienti. Ogni parte ha i suoi stati:
 // l'errore di una non abbatte le altre. `?view=prs|releases|environments` è
 // l'elenco intero di una parte ([R 3]); `?pr=` il pannello (layout).
+// `?view=history` è lo storico delle note (rilasci unici), con `&note=`.
 // Stubwise mergia, la pipeline rilascia: nessun bottone primario di pagina.
 
-type View = "prs" | "releases" | "environments";
+type View = "prs" | "releases" | "environments" | "history";
 
 function Part({
   id,
@@ -88,9 +90,12 @@ const loading = (rows: number) => (
 export function ReleasesPage({ projectCode }: { projectCode: string }) {
   const { t } = useTranslation();
   const me = useSessionPersonId();
-  const search = useSearch({ strict: false }) as { view?: string };
+  const search = useSearch({ strict: false }) as { view?: string; note?: string };
   const view: View | null =
-    search.view === "prs" || search.view === "releases" || search.view === "environments"
+    search.view === "prs" ||
+    search.view === "releases" ||
+    search.view === "environments" ||
+    search.view === "history"
       ? search.view
       : null;
   const project = useProject(projectCode).data ?? undefined;
@@ -153,7 +158,25 @@ export function ReleasesPage({ projectCode }: { projectCode: string }) {
   );
 
   const releasesPart = (
-    <Part id="releases-part" title={t("releases.parts.releases")} count={releases.data?.length}>
+    <Part
+      id="releases-part"
+      title={t("releases.parts.releases")}
+      count={releases.data?.length}
+      action={
+        // Rilasci unici: lo storico delle note di prima, in sola lettura.
+        releasesIntegrated() ? (
+          <Link
+            to="/p/$code/$section"
+            params={{ code: projectCode, section: "releases" }}
+            search={{ view: "history" } as never}
+            data-history-link
+            className="rounded-sm text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+          >
+            {t("releases.history.link")}
+          </Link>
+        ) : undefined
+      }
+    >
       {!releasesIntegrated() ? (
         <PartComingSoon />
       ) : releases.isError ? (
@@ -234,6 +257,18 @@ export function ReleasesPage({ projectCode }: { projectCode: string }) {
           releasesPart
         ) : view === "environments" ? (
           envsPart
+        ) : view === "history" ? (
+          !releasesIntegrated() ? (
+            <PartComingSoon />
+          ) : project ? (
+            <ReleaseHistory
+              projectId={project.id}
+              projectCode={projectCode}
+              noteId={search.note ?? null}
+            />
+          ) : (
+            loading(3)
+          )
         ) : (
           <>
             <NeedsAttention cases={cases} />

@@ -291,3 +291,66 @@ describe("Release detail — prototipo e R-G5", () => {
     expect(screen.queryByText("Invoices with the VAT number")).toBeNull();
   });
 });
+
+describe("Release detail — rilasci unici: la nota e i push diretti", () => {
+  it("la nota del giro della notte: titolo, testo in Markdown, le pagine toccate portano ai Docs; le note della PR stanno sopra", async () => {
+    release("STW-V1").releaseNotes = "- STW-9: focus ring";
+    const router = await openRelease("STW-V1");
+    const note = screen.getByRole("region", { name: "Release note" });
+    expect(note).toHaveTextContent("A visible focus ring in the notifications panel");
+    expect(note).toHaveTextContent("Moving through the notifications with the keyboard");
+    expect(within(note).getByText("Minor")).toBeInTheDocument();
+    const prNotes = screen.getByRole("region", { name: "Release notes" });
+    // [RU 6]: le note della PR prima della nota generata.
+    expect(
+      prNotes.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await userEvent.click(within(note).getByRole("link", { name: /Notifications and quiet hours/ }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toMatch(/^\/p\/STW\/docs\/stubwise\//),
+    );
+  });
+
+  it("senza nota: «Note coming tonight»; un rilascio che raccoglie ancora push lo dice", async () => {
+    await openRelease("AUD-V3");
+    expect(screen.getByRole("region", { name: "Release note" })).toHaveTextContent(
+      "Note coming tonight: it's written from the release's commits.",
+    );
+  });
+
+  it("un push diretto: «Direct push» al posto della PR, chi ha pushato, «See the changes», «History rewritten», la nota in arrivo", async () => {
+    Object.assign(release("STW-V2"), {
+      origin: "push",
+      prUrl: "https://github.com/stubwise/stubwise/compare/aaaaaaa...d4e5f6a",
+      rewritten: true,
+      open: true,
+      note: null,
+      viaStubwise: false,
+    });
+    await openRelease("STW-V2");
+    const header = screen.getByRole("heading", { level: 1 }).parentElement!;
+    expect(header).toHaveTextContent("Pushed by Marco");
+    expect(header).toHaveTextContent("Direct push");
+    expect(header).not.toHaveTextContent("#405");
+    expect(header).not.toHaveTextContent("outside Stubwise");
+    expect(header).toHaveTextContent("History rewritten");
+    expect(screen.getByRole("link", { name: /See the changes/ })).toHaveAttribute(
+      "href",
+      "https://github.com/stubwise/stubwise/compare/aaaaaaa...d4e5f6a",
+    );
+    expect(screen.getByRole("region", { name: "Release note" })).toHaveTextContent(
+      "This release is still collecting pushes",
+    );
+  });
+
+  it("in italiano: «Push diretto», «Nota del rilascio», «La nota arriva stanotte»", async () => {
+    act(() => setLanguage("it"));
+    Object.assign(release("STW-V2"), { origin: "push", prUrl: "https://example.test/c" });
+    renderRoute("/p/STW/releases/STW-V2", "p-laura");
+    await screen.findByRole("region", { name: "Adesso" });
+    expect(screen.getAllByText("Push diretto").length).toBeGreaterThan(0);
+    expect(screen.getByRole("region", { name: "Nota del rilascio" })).toHaveTextContent(
+      "La nota arriva stanotte",
+    );
+  });
+});

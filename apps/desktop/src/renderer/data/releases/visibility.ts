@@ -14,6 +14,7 @@ import { releaseStatus, sameCommit, type ReleaseStatus } from "../../domain/rele
 import { releaseMandatory } from "../alerts/publish";
 import { budgetReached } from "../instance/blocks";
 import { holds, sees } from "../access";
+import { canReadDocPage, docPageById, docsAccess, docSpaceOf } from "../docs/reads";
 import { eventsOf, now, state } from "../store";
 import type {
   CiRun,
@@ -21,6 +22,7 @@ import type {
   PrRef,
   ProjectEnvironment,
   Release,
+  ReleaseNoteRecord,
   Repository,
   Task,
 } from "../types";
@@ -252,7 +254,118 @@ export const queueItem = (me: string, view: OpenPrView): QueueItem => ({
 /** Una run come la legge chi guarda: senza `repos.view` il log non c'è. */
 export type RunView = CiRun & { logHidden: boolean };
 
-export interface ReleaseView extends Omit<Release, "runs"> {
+/** Una pagina dei Docs che una nota tocca: solo quelle che chi guarda legge (`code` assente nella build app). */
+export interface ReleaseNotePage {
+  slug: string;
+  title: string;
+  code: string | null;
+}
+
+/**
+ * La nota di un rilascio o dello storico come la legge chi guarda (rilasci
+ * unici): `docsSpace` è la chiave dello spazio Docs del repository per i
+ * link a «Pages touched» (`null`: chi guarda non legge i Docs, le pagine
+ * restano testo).
+ */
+export interface ReleaseNoteView {
+  id: string;
+  title: string;
+  /** Markdown. */
+  body: string;
+  significant: boolean;
+  writtenAt: string;
+  pages: ReleaseNotePage[];
+  docsSpace: string | null;
+}
+
+/** Una riga dello storico delle note di un progetto. */
+export interface ReleaseHistoryRowView {
+  id: string;
+  repositoryId: string;
+  repositoryName: string;
+  title: string;
+  significant: boolean;
+  writtenAt: string;
+  /** Le prime righe del testo, senza Markdown. */
+  excerpt: string;
+}
+
+/** Una pagina dello storico, dalla più recente; `next` = il cursore della pagina dopo (`null`: finite). */
+export interface ReleaseHistoryPage {
+  items: ReleaseHistoryRowView[];
+  next: string | null;
+}
+
+/** I filtri dello storico (gli stessi della rotta del server). */
+export interface ReleaseHistoryQuery {
+  q?: string;
+  repositoryId?: string;
+  significant?: boolean;
+  before?: string;
+}
+
+/** Una nota dello storico, intera, in sola lettura. */
+export interface ReleaseHistoryNoteView extends ReleaseNoteView {
+  projectId: string;
+  projectCode: string;
+  repositoryId: string;
+  repositoryName: string;
+  fromSha: string | null;
+  toSha: string | null;
+  /** Il rilascio della nota, se ne ha uno (le note dello storico no). */
+  releaseCode: string | null;
+}
+
+/** Quanto è lungo al più l'estratto di una nota (come sul server). */
+const EXCERPT_CHARS = 220;
+
+/** Le prime righe del testo di una nota, senza i segni del Markdown (la regola dell'estratto del server). */
+export function plainExcerpt(body: string, max = EXCERPT_CHARS): string {
+  const plain = body
+    .replace(/^#+\s*/gm, "")
+    .replace(/^\s*[-*>]\s+/gm, "")
+    .replace(/[*_`]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return plain.length > max ? `${plain.slice(0, max - 1).trimEnd()}…` : plain;
+}
+
+/** La nota come la legge `me`: le pagine toccate solo se le legge, e lo spazio Docs per i link. */
+export function noteViewOf(
+  me: string,
+  repositoryId: string,
+  projectId: string,
+  note: ReleaseNoteRecord,
+): ReleaseNoteView {
+  const reads = docsAccess(me, projectId) === "read";
+  const pages = note.pageIds.flatMap((id) => {
+    const page = docPageById(id);
+    return page && page.repositoryId === repositoryId && canReadDocPage(me, page)
+      ? [{ slug: page.slug, title: page.title, code: page.code }]
+      : [];
+  });
+  return {
+    id: note.id,
+    title: note.title,
+    body: note.body,
+    significant: note.significant,
+    writtenAt: note.writtenAt,
+    pages,
+    docsSpace: reads ? (docSpaceOf(repositoryId)?.name ?? repositoryById(repositoryId)?.name ?? null) : null,
+  };
+}
+
+export interface ReleaseView extends Omit<Release, "runs" | "note"> {
+  /** `push` = un push diretto sul ramo di rilascio (nessuna PR: `pr.number` 0). */
+  origin: "pr" | "push";
+  /** Nato da un force push. */
+  rewritten: boolean;
+  /** I push si stanno ancora raggruppando: la nota arriva dopo. */
+  open: boolean;
+  /** C'è la nota (il testo è nel dettaglio: nell'elenco della build app `note` è `null`). */
+  hasNote: boolean;
+  /** La nota del giro della notte; `null` = non ancora scritta (o, in un elenco dell'app, non letta). */
+  note: ReleaseNoteView | null;
   projectCode: string;
   status: ReleaseStatus;
   runs: RunView[];
@@ -345,11 +458,16 @@ export function releaseView(
 ): ReleaseView {
   const viewLog = holds(me, "repos.view", r.projectId);
   const task = r.fixTaskId ? state.tasksById.get(r.fixTaskId) : undefined;
-  const { runs, ...rest } = structuredClone(r);
+  const { runs, note, ...rest } = structuredClone(r);
   const production = productionOf(r.projectId);
   const server = production ? environmentServerFor(production, r.repositoryId) : null;
   return {
     ...rest,
+    origin: rest.origin ?? "pr",
+    rewritten: rest.rewritten ?? false,
+    open: rest.open ?? false,
+    hasNote: !!note,
+    note: note ? noteViewOf(me, r.repositoryId, r.projectId, note) : null,
     // R.1414 (lotto 3): chi ha mergiato, se chi guarda non lo conosce.
     mergedById: rest.mergedById === null ? null : mask(rest.mergedById),
     productionServer: server
@@ -387,7 +505,7 @@ function startFixOf(me: string, projectId: string): Pick<ReleaseView, "canStartF
 }
 
 /** Gli indirizzi di un rilascio e di una PR aperta: stanno in `hrefs.ts` (senza import). */
-export { prHref, releaseHref } from "../hrefs";
+export { prHref, releaseHref, releaseNoteHref } from "../hrefs";
 
 /** Le PR aperte di un progetto, viste da `me` (vuoto se non lo vede). */
 export function openPrViews(me: string, projectId: string): OpenPrView[] {

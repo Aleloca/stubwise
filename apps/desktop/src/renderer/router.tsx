@@ -75,7 +75,6 @@ import { DocsHome, DocsProjectGate } from "./pages/docs/DocsHome";
 import { DocSpace, RepoIndex } from "./pages/docs/DocSpace";
 import { DocPageRoute } from "./pages/docs/DocPageView";
 import { DocGraph } from "./pages/docs/DocGraph";
-import { DocReleases } from "./pages/docs/DocReleases";
 import { RepoBrief } from "./pages/docs/RepoBrief";
 import { EditManualPageRoute, NewManualPageRoute } from "./pages/docs/ManualPageForm";
 import { ProductSpace } from "./pages/productDocs/ProductSpace";
@@ -1272,10 +1271,23 @@ const docBriefRoute = createRoute({
   component: RepoBrief,
 });
 
+/**
+ * Rilasci unici (29 nov 2026): le note di rilascio escono dai Docs. Il
+ * vecchio indirizzo `…/docs/<repo>/releases` (link salvati, avvisi di
+ * prima) apre lo storico delle note nella sezione Rilasci del progetto; lo
+ * slug `releases` resta riservato (`RESERVED_DOC_PAGE_SLUGS`).
+ */
 const docReleasesRoute = createRoute({
   getParentRoute: () => docSpaceRoute,
   path: "releases",
-  component: DocReleases,
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: "/p/$code/$section",
+      params: { code: params.code.toUpperCase(), section: "releases" },
+      search: { view: "history" } as never,
+      replace: true,
+    });
+  },
 });
 
 const docGraphRoute = createRoute({

@@ -54,7 +54,7 @@ function withoutProduct() {
 }
 
 describe("Docs — pagina iniziale", () => {
-  it("identità, inizia da qui, spazi con lo stato in parole, decisioni e novità", async () => {
+  it("identità, inizia da qui, spazi con lo stato in parole, decisioni; le novità stanno nei Rilasci", async () => {
     renderRoute("/p/AUD/docs", "p-laura");
     expect(await screen.findByRole("heading", { level: 1, name: "Docs" })).toBeInTheDocument();
     const spaces = await screen.findByRole("list", { name: "Code" });
@@ -63,7 +63,9 @@ describe("Docs — pagina iniziale", () => {
     expect(row).toHaveTextContent(/\d+ pages/);
     expect(screen.getByRole("list", { name: "Start here" })).toHaveTextContent("AUD-D7");
     expect(screen.getByRole("link", { name: "See the whole register" })).toBeInTheDocument();
-    expect(screen.getByRole("list", { name: "What's new" })).toHaveTextContent("2.4.0");
+    // Rilasci unici: nessun «What's new» delle note di rilascio.
+    expect(screen.queryByRole("list", { name: "What's new" })).toBeNull();
+    expect(document.body).not.toHaveTextContent("2.4.0");
   });
 
   it("uno spazio porta all'indice del repository", async () => {
@@ -542,7 +544,7 @@ describe("Docs — aggiornamento notturno spento (area 9c, Task 6)", () => {
     await screen.findByRole("list", { name: "Code" });
     await waitFor(() => expect(offLine()).not.toBeNull());
     expect(offLine()).toHaveTextContent(
-      "The nightly update is off for STW: pages don't change with new commits, and no release notes are written. Settings → Automations",
+      "The nightly update is off for STW: pages don't change with new commits. Settings → Automations",
     );
     expect(document.body).not.toHaveTextContent(/every night/);
   });
@@ -551,33 +553,5 @@ describe("Docs — aggiornamento notturno spento (area 9c, Task 6)", () => {
     renderRoute("/p/STW/docs", "p-laura");
     await screen.findByRole("list", { name: "Code" });
     expect(offLine()).toBeNull();
-  });
-
-  it("note vuote coi Docs notturni spenti: «No release notes yet: the nightly update is off for CBV.»", async () => {
-    nightly("prj-cbv", false);
-    renderRoute("/p/CBV/docs/bellavista-store/releases", "p-roberta");
-    await screen.findByRole("heading", { level: 1, name: "Release notes" });
-    expect(
-      await screen.findByText("No release notes yet: the nightly update is off for CBV.", {
-        exact: false,
-      }),
-    ).toBeInTheDocument();
-    expect(document.body).not.toHaveTextContent(/every night/);
-    cleanup();
-    nightly("prj-cbv", true);
-    renderRoute("/p/CBV/docs/bellavista-store/releases", "p-roberta");
-    await screen.findByRole("heading", { level: 1, name: "Release notes" });
-    expect(
-      await screen.findByText("No release notes yet: they're written every night from new commits"),
-    ).toBeInTheDocument();
-  });
-
-  it("note già scritte coi Docs notturni spenti: la riga in testa all'elenco", async () => {
-    nightly("prj-stw", false);
-    renderRoute("/p/STW/docs/stubwise/releases", "p-laura");
-    await screen.findByRole("list", { name: "Release notes" });
-    await waitFor(() =>
-      expect(offLine()).toHaveTextContent("The nightly update is off: no new notes are written."),
-    );
   });
 });

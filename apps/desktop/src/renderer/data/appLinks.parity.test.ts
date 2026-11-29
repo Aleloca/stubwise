@@ -25,6 +25,7 @@ const perCode = (code: string): AppTarget[] => [
   { to: "productPage", projectCode: code, pageCode: `${code}-D5` },
   { to: "server", projectCode: code, serverCode: "SRV-2" },
   { to: "release", projectCode: code, releaseCode: `${code}-V3` },
+  { to: "releaseNote", projectCode: code, noteId: UUID },
   { to: "automation", automationCode: `${code}-A1` },
   { to: "automation", automationCode: `${code}-A1`, runNumber: 2 },
 ];
@@ -86,7 +87,7 @@ describe("i link del server (app-links) e la grammatica del router", () => {
     const covered = new Set([...TARGETS, ...OUTSIDE.map((o) => o.target)].map((t) => t.to));
     const all: Record<AppTarget["to"], true> = {
       home: true, task: true, requests: true, project: true, projectMembers: true, docs: true, productPage: true,
-      server: true, adminServer: true, release: true, pullRequest: true, chatMessage: true, automation: true,
+      server: true, adminServer: true, release: true, releaseNote: true, pullRequest: true, chatMessage: true, automation: true,
       preferences: true, resetPassword: true, emailChange: true, desktopGoogle: true,
       register: true, desktopLogin: true, adminPerson: true, route: true, vault: true, login: true,
     };

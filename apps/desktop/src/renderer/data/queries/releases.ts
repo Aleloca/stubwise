@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import * as api from "@backend/api";
 import { featureIntegrated } from "../integration";
 import { MIN_QUERY } from "../../pages/chat/search";
@@ -119,6 +119,41 @@ export function useReleaseSearch(q: string, enabled = true) {
     enabled: enabled && q.trim().length >= MIN_QUERY && featureIntegrated("releases-search"),
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[1] === me ? keepPreviousData(previous) : undefined,
+  });
+}
+
+/**
+ * Rilasci unici: lo storico delle note di un progetto, dalla più recente, a
+ * pagine («Load more» col cursore `next`). I filtri sono quelli della rotta.
+ */
+export function useReleaseHistory(
+  projectId: string | undefined,
+  filter: { q: string; repositoryId: string; significant: boolean },
+) {
+  const me = useSessionPersonId();
+  return useInfiniteQuery({
+    queryKey: queryKeys.releaseHistory(me, projectId ?? "", filter),
+    queryFn: ({ pageParam }) =>
+      api.releases.listReleaseHistory(projectId!, {
+        ...(filter.q.trim() ? { q: filter.q.trim() } : {}),
+        ...(filter.repositoryId ? { repositoryId: filter.repositoryId } : {}),
+        ...(filter.significant ? { significant: true } : {}),
+        ...(pageParam ? { before: pageParam } : {}),
+      }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next ?? undefined,
+    enabled: !!projectId && releasesIntegrated(),
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** Una nota dello storico (`null`: di un progetto che non si vede, o inesistente). */
+export function useReleaseHistoryNote(id: string | undefined) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: queryKeys.releaseHistoryNote(me, id ?? ""),
+    queryFn: () => api.releases.getReleaseHistoryNote(id!),
+    enabled: !!id && releasesIntegrated(),
   });
 }
 

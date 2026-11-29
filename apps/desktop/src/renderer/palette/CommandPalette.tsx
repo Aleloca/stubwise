@@ -746,13 +746,19 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
       );
     }
     // I rilasci (shape releases.md §6): codice · titolo della PR · stato in parola.
+    // Rilasci unici: anche le note dello storico (titolo · «Release note» · data), verso lo Storico.
     if (chatSearching) {
       byGroup.releases = (releaseSearch.data ?? []).slice(0, GROUP_LIMIT).map(
         (r): Item => ({
           key: `release-${r.id}`,
-          code: r.code,
+          ...(r.kind === "release"
+            ? { code: r.code, detail: t(`releases.status.${r.status}`) }
+            : {
+                detail: t("releases.history.searchDetail", {
+                  date: formatDate(r.writtenAt, i18n.language),
+                }),
+              }),
           label: r.label,
-          detail: t(`releases.status.${r.status}`),
           fromSearch: true,
           select: () => {
             router.history.push(r.route.replace(/^#/, ""));
