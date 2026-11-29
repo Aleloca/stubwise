@@ -8,11 +8,13 @@ import {
   gitAccounts,
   nightlyItems,
   projects,
+  releaseNotesWritten,
+  releases,
   repositories,
   type Db,
 } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
-import { REFRESH_NO_CHANGE_MARKER } from "@stubwise/docs-engine";
+import { REFRESH_NO_CHANGE_MARKER, releaseBlockMarkers } from "@stubwise/docs-engine";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AgentRunOptions, AgentRunResult } from "../agent/runner.js";
@@ -482,6 +484,36 @@ describe("runNight: daily report saltati", () => {
   });
 });
 
+/**
+ * Rilasci unici: un rilascio CHIUSO del repository (la nota del giro è per
+ * rilascio). `mergedAt` nella finestra dei riassunti.
+ */
+async function seedClosedRelease(a: SeededRepo, mergeSha: string): Promise<string> {
+  const [row] = await db
+    .insert(releases)
+    .values({
+      code: `${a.repositoryId.slice(0, 4)}-V1`,
+      seq: 1,
+      projectId: a.projectId,
+      repositoryId: a.repositoryId,
+      prNumber: 1,
+      prUrl: "https://example.test/pr/1",
+      title: "Rilascio",
+      mergeSha,
+      mergedAt: new Date(NOW.getTime() - 60 * 60_000),
+      viaStubwise: false,
+      fromSha: sha("0"),
+    })
+    .returning({ code: releases.code });
+  return row!.code;
+}
+
+/** La risposta del run delle note: un blocco per ogni codice che il prompt chiede. */
+function notesFor(prompt: string, inner: string): string {
+  const codes = [...prompt.matchAll(/^===RELEASE (\S+)===$/gm)].map((m) => m[1]!).filter((c) => c !== "NOTES");
+  return [...new Set(codes)].map((c) => [releaseBlockMarkers(c).start, inner, releaseBlockMarkers(c).end].join("\n")).join("\n");
+}
+
 describe("runNight: Docs", () => {
   const BOOKMARK = sha("0");
   const HEAD = sha("f");
@@ -501,7 +533,7 @@ describe("runNight: Docs", () => {
   function docsRunner() {
     return async (opts: AgentRunOptions) => {
       if (opts.prompt.includes("Commit subject:")) return ok(SUMMARY_OK(subjectOf(opts.prompt)));
-      if (opts.prompt.includes("===RELEASE NOTES===")) return ok(RELEASE);
+      if (opts.prompt.includes("===RELEASE NOTES===")) return ok(notesFor(opts.prompt, RELEASE));
       return ok(REFRESH_NO_CHANGE_MARKER);
     };
   }
@@ -510,12 +542,14 @@ describe("runNight: Docs", () => {
     const a = await seedNightRepo("alpha", { docs: true });
     const gen = await seedCurrentGeneration(db, a.repositoryId, BOOKMARK);
     await seedGenerationPage(db, a.repositoryId, gen, { slug: "app", sourcePath: "src" });
+    await seedClosedRelease(a, HEAD);
     const remove = vi.fn(async () => undefined);
     const openWorktreeAtSha = vi.fn(async () => ({ dir: "/srv/none/wt", remove }));
     const h = harness({
       commitsByUrl: { [a.url]: [commit("1", "a1")] },
       run: docsRunner(),
       mirrors: {
+        listCommitsBetween: vi.fn(async () => ({ commits: [sha("1")], fallback: false })),
         listDefaultBranchCommitsSince: vi.fn(async () => ({ commits: [sha("1")], headSha: HEAD, fallback: false })),
         listAncestorsSince: vi.fn(async () => []),
         openWorktreeAtSha,
@@ -590,6 +624,7 @@ describe("runNight: Docs", () => {
     await seedGenerationPage(db, a.repositoryId, gen, { slug: "lib", sourcePath: "src/lib" });
     const c1 = { ...commit("1", "a1"), files: [{ path: "src/app/x.ts", additions: 1, deletions: 0 }] };
     const c2 = { ...commit("2", "a2"), files: [{ path: "src/lib/y.ts", additions: 1, deletions: 0 }] };
+    await seedClosedRelease(a, HEAD);
     let pageRuns = 0;
     let quotaOut = true;
     const h = harness({
@@ -601,6 +636,7 @@ describe("runNight: Docs", () => {
         return pageRuns === 5 && quotaOut ? empty("all_over_threshold") : usable;
       },
       mirrors: {
+        listCommitsBetween: vi.fn(async () => ({ commits: [sha("2"), sha("1")], fallback: false })),
         listDefaultBranchCommitsSince: vi.fn(async () => ({ commits: [sha("2"), sha("1")], headSha: HEAD, fallback: false })),
         listAncestorsSince: vi.fn(async () => []),
         openWorktreeAtSha: vi.fn(async () => ({ dir: "/srv/none/wt", remove: async () => undefined })),
@@ -624,24 +660,60 @@ describe("runNight: Docs", () => {
   });
 });
 
+describe("runNight: note dei rilasci (rilasci unici)", () => {
+  it("report e Docs notturni SPENTI, Rilasci acceso: la nota semplice dagli oggetti del mirror, nessun run, nemmeno i riassunti", async () => {
+    const a = await seedNightRepo("alpha", { docs: false, dailyReport: false });
+    await seedClosedRelease(a, sha("f"));
+    const h = harness({
+      commitsByUrl: { [a.url]: [commit("1", "a1")] },
+      run: async () => {
+        throw new Error("nessun run: la nota semplice è a zero token");
+      },
+      mirrors: { listCommitsBetween: vi.fn(async () => ({ commits: [sha("1")], subjects: ["a1"], fallback: false })) } as never,
+    });
+    const res = await runNight(h.deps, NOW);
+    expect(res.itemsPending).toBe(0);
+    expect(await itemsOf(a.repositoryId, "summary")).toEqual([]);
+    expect(await itemsOf(a.repositoryId, "release")).toEqual([expect.objectContaining({ status: "done" })]);
+    const notes = await db.select().from(releaseNotesWritten).where(eq(releaseNotesWritten.repositoryId, a.repositoryId));
+    expect(notes).toEqual([expect.objectContaining({ title: "a1", significant: true })]);
+    expect(h.run).not.toHaveBeenCalled();
+  });
+
+  it("con la sezione Rilasci spenta e niente report né Docs, il repository resta fuori dal giro", async () => {
+    const a = await seedNightRepo("alpha", { docs: false, dailyReport: false });
+    await db.update(projects).set({ modules: ["docs"] }).where(eq(projects.id, a.projectId));
+    await seedClosedRelease(a, sha("f"));
+    const h = harness({ commitsByUrl: { [a.url]: [commit("1", "a1")] }, mirrors: { listCommitsBetween: vi.fn() } as never });
+    const res = await runNight(h.deps, NOW);
+    expect(res.repositories).toBe(0);
+    expect(await itemsOf(a.repositoryId, "release")).toEqual([]);
+  });
+});
+
 describe("runNight: commit sparito", () => {
   it("uno sha mancante non più leggibile (force-push + gc) → escluso dalla nota, Docs non fermi", async () => {
     const a = await seedNightRepo("alpha", { docs: true });
     const gen = await seedCurrentGeneration(db, a.repositoryId, sha("0"));
     await seedGenerationPage(db, a.repositoryId, gen, { slug: "app", sourcePath: "src" });
     const gone = sha("9");
+    await seedClosedRelease(a, sha("f"));
     const h = harness({
       commitsByUrl: { [a.url]: [commit("1", "a1")] },
       run: async (opts) => {
         if (opts.prompt.includes("Commit subject:")) return ok(SUMMARY_OK(subjectOf(opts.prompt)));
         if (opts.prompt.includes("===RELEASE NOTES===")) {
           return ok(
-            "===RELEASE NOTES===\nSIGNIFICANT: false\nTITLE: T\n===AFFECTED SLUGS===\n===END AFFECTED SLUGS===\n===RELEASE BODY===\nx\n===END RELEASE BODY===\n===END RELEASE NOTES===",
+            notesFor(
+              opts.prompt,
+              "===RELEASE NOTES===\nSIGNIFICANT: false\nTITLE: T\n===AFFECTED SLUGS===\n===END AFFECTED SLUGS===\n===RELEASE BODY===\nx\n===END RELEASE BODY===\n===END RELEASE NOTES===",
+            ),
           );
         }
         return ok(REFRESH_NO_CHANGE_MARKER);
       },
       mirrors: {
+        listCommitsBetween: vi.fn(async () => ({ commits: [sha("1"), gone], fallback: false })),
         listDefaultBranchCommitsSince: vi.fn(async () => ({ commits: [sha("1"), gone], headSha: sha("f"), fallback: false })),
         listAncestorsSince: vi.fn(async () => []),
         getCommitWithFiles: vi.fn(async () => {

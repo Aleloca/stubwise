@@ -453,21 +453,24 @@ export async function advanceBookmarkIfDone(deps: NightlyDeps, repo: NightlyRepo
 /**
  * Le pagine aggiornate o create per questo `toSha` (`resultPageId` nel payload
  * degli elementi chiusi) entrano nei link «related» di ogni nota di rilascio
- * che finisce a questo `toSha`.
+ * scritta per lo stesso piano (`planToSha`, rilasci unici: le note stanno in
+ * `release_notes_written`, i loro id in `noteIds`).
  */
 async function linkNightPagesFromNotes(db: Db, repositoryId: string, toSha: string): Promise<void> {
   const notes = await db
-    .select({ pageId: sql<string | null>`${nightlyItems.payload} ->> 'pageId'` })
+    .select({ noteIds: sql<unknown>`${nightlyItems.payload} -> 'noteIds'` })
     .from(nightlyItems)
     .where(
       and(
         eq(nightlyItems.repositoryId, repositoryId),
         eq(nightlyItems.phase, "release"),
         eq(nightlyItems.status, "done"),
-        sql`${nightlyItems.payload} ->> 'toSha' = ${toSha}`,
+        sql`${nightlyItems.payload} ->> 'planToSha' = ${toSha}`,
       ),
     );
-  const notePageIds = notes.map((n) => n.pageId).filter((id): id is string => typeof id === "string" && id !== "");
+  const notePageIds = notes
+    .flatMap((n) => (Array.isArray(n.noteIds) ? n.noteIds : []))
+    .filter((id): id is string => typeof id === "string" && id !== "");
   if (notePageIds.length === 0) return;
   // `resultPageIds`: un `page_create` può creare più pagine per la sua area (B8).
   const results = await db
