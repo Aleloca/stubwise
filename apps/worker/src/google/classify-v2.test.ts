@@ -614,6 +614,20 @@ describe("classificazione nuova: il thread, revisione della #164", () => {
     expect(h).toMatchObject({ status: "handled", snoozedUntil: null });
   });
 
+  it("più destinatari: superata, si chiudono le card di TUTTI, non solo di chi ha la casella", async () => {
+    const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
+    const bruno = await seedUser(`bruno-${randomUUID()}@acme.com`);
+    const audin = await seedProject("Audin", [ada, bruno]);
+    const account = await seedAccount(ada, `ada-box-${randomUUID()}@acme.com`);
+    const threadId = `t-${randomUUID()}`;
+    const shared = await open((await old(account.id, threadId)).id, audin, [ada, bruno]);
+    await seedMessage(account.id, { threadId });
+    await classifyNewMessagesV2(deps(new FakeRunner([task(audin, "Export CSV", "replaces")])), account.id);
+    expect(await statusOf(shared.proposal.id)).toBe("ignored");
+    expect(await cardStatus(shared.cards[0]!)).toBe("handled");
+    expect(await cardStatus(shared.cards[1]!)).toBe("handled");
+  });
+
   it("l'ultima esce SENZA proposta (un grazie): le precedenti restano al giro dopo", async () => {
     const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
     await seedProject("Audin", [ada]);
