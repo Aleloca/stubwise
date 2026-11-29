@@ -87,8 +87,8 @@ select date_trunc('day', r.rejected_at)::date   as giorno,
 
 `motivo`: `no_match` (nessuna regola di progetto la prendeva), `denied_label`
 (etichetta in lista d'esclusione), `automated` (mittente automatico). Con la
-v2 diventano TUTTE classificazioni, `automated` compresa: è di solito la
-parte più grossa, e per questo la query la tiene separata.
+v2 diventano TUTTE classificazioni, `automated` compresa; la query la
+tiene separata perché è la parte che oggi non costa nulla.
 
 `email_rejections` è potata per data: se la finestra è più corta di 30
 giorni, la media al giorno si calcola sui giorni che ci sono.
