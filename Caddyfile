@@ -70,13 +70,15 @@
 	# e X-Forwarded-For: il server con TRUST_PROXY=true li onora (cookie Secure).
 	# Dentro un `handle` (mutuamente esclusivo con gli altri handle sotto) così
 	# ha la precedenza sul file_server della SPA.
-	# NB: di /monitor si proxano SOLO i due path API della superficie agente
-	# (esatti, niente wildcard): /monitor/servers/<uuid> è un percorso del web
-	# vecchio, che va ai rimandi (sotto). Gli id server sono uuid, quindi non
-	# collide mai con ingest/config.
+	# NB: di /monitor si proxano SOLO i path API della superficie agente:
+	# /monitor/ingest e /monitor/config (esatti) e le correzioni sui server
+	# (STUBWISE_OPERATIONS=1: GET /monitor/commands, POST
+	# /monitor/commands/<id>/result). Niente /monitor/*: /monitor/servers/<uuid>
+	# è un percorso del web vecchio, che va ai rimandi (sotto). Gli id server
+	# sono uuid, quindi non collide mai con ingest/config/commands.
 	# /go/* sono i rimandi dei link del web vecchio verso la nuova app
 	# (`apps/server/src/routes/go.ts`).
-	@backend path /api/* /ingest/* /webhooks/* /widget/* /monitor/ingest /monitor/config /go/*
+	@backend path /api/* /ingest/* /webhooks/* /widget/* /monitor/ingest /monitor/config /monitor/commands /monitor/commands/* /go/*
 	handle @backend {
 		reverse_proxy {$SERVER_UPSTREAM:server:3000}
 	}

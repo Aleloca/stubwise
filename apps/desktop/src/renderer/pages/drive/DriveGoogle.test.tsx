@@ -94,7 +94,7 @@ describe("Collegare una cartella", () => {
     const link = within(dialog).getByRole("button", { name: "Link folder" });
     // La frase di visibilità è letta anche da chi va dritto al bottone.
     expect(link).toHaveAccessibleDescription(
-      /Everyone in MKX \(\d+ people\) will be able to read every file in “Cantina Bellavista – materiali” and its subfolders, even people who can't open it on Google\. Stubwise reads it with your account, giulia\.ferri@example\.com\./,
+      /Everyone in MKX \(\d+ people\) will be able to read every file directly inside “Cantina Bellavista – materiali” \(not the files in its subfolders\), even people who can't open it on Google\. Stubwise reads it with your account, giulia\.ferri@example\.com\./,
     );
     await userEvent.click(link);
     await waitFor(() =>

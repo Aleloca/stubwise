@@ -8,17 +8,31 @@ import type { SupportWidget } from "../../data/types";
 const ORIGIN = "https://stubwise.example.com";
 
 /**
- * Nella build app (area 8, F3) il widget porta la sua chiave pubblica e
- * l'indirizzo vero dell'istanza; il prototipo no (l'istanza finta, l'id).
+ * Nella build app (area 8, F3) il widget porta la sua chiave pubblica, lo
+ * slug del suo progetto e l'indirizzo vero dell'istanza; il prototipo no
+ * (l'istanza finta, l'id del widget e quello del progetto).
  */
 type SnippetWidget = Pick<SupportWidget, "id" | "projectId"> & {
   key?: string;
+  projectSlug?: string;
   snippetOrigin?: string;
 };
 
 const originOf = (w: SnippetWidget) => w.snippetOrigin ?? ORIGIN;
 
-const dsnOf = (w: SnippetWidget) => `${originOf(w)}/widget/${w.projectId}?key=${w.key ?? w.id}`;
+/**
+ * Il DSN nella sola forma che il widget accetta (`parseWidgetDsn` di
+ * `packages/widget/src/core/dsn.ts`): `https://KEY@host[/prefisso]/p/<slug>`,
+ * con lo SLUG del progetto (le rotte pubbliche sono `/widget/:slug/…`) e la
+ * chiave del widget come utente dell'URL. Il test lo fa parsare al widget vero.
+ */
+export function widgetDsn(w: SnippetWidget): string {
+  const url = new URL(originOf(w));
+  const prefix = url.pathname.replace(/\/+$/, "");
+  const key = encodeURIComponent(w.key ?? w.id);
+  const slug = encodeURIComponent(w.projectSlug ?? w.projectId);
+  return `${url.protocol}//${key}@${url.host}${prefix}/p/${slug}`;
+}
 
 export function widgetSnippet(w: SnippetWidget): string {
   return [
@@ -26,7 +40,7 @@ export function widgetSnippet(w: SnippetWidget): string {
     "<script>",
     '  window.addEventListener("stubwise:ready", function () {',
     "    Stubwise.initWidget({",
-    `      dsn: "${dsnOf(w)}",`,
+    `      dsn: "${widgetDsn(w)}",`,
     '      user: { id: "USER_ID", email: "USER_EMAIL", name: "USER_NAME" },',
     "    });",
     "  });",
@@ -63,7 +77,7 @@ export function widgetGuide(w: SupportWidget & Omit<SnippetWidget, "id" | "proje
     "",
     "## Key facts",
     "",
-    `- DSN: \`${dsnOf(w)}\``,
+    `- DSN: \`${widgetDsn(w)}\``,
     // Elenco vuoto: qualunque sito lo carica (area 8, F3, decisione del maintainer).
     `- Allowed sites: ${w.origins.length ? w.origins.map((o) => `\`${o}\``).join(", ") : "any site (the list is empty)"}`,
     `- Language: ${w.language === "it" ? "Italian" : "English"}`,

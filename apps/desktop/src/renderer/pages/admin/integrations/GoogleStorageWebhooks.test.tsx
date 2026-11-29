@@ -88,7 +88,6 @@ describe("Google Workspace", () => {
     await screen.findByRole("list", { name: "Google apps" });
     await user.click(screen.getByRole("button", { name: "Add an app" }));
     const dialog = screen.getByRole("dialog", { name: "Add a Google app" });
-
     // I campi vuoti dicono cosa manca.
     await user.click(within(dialog).getByRole("button", { name: "Add" }));
     expect(within(dialog).getByText("Give it a name.")).toBeVisible();
@@ -124,6 +123,10 @@ describe("Google Workspace", () => {
     await user.click(setup);
     expect(
       within(dialog).getByText("https://stubwise.example.test/api/me/google/callback"),
+    ).toBeVisible();
+    // Le API da abilitare sono le tre che il server chiama (gmail, calendar e drive/v3).
+    expect(
+      within(dialog).getByText(/Enable the Gmail API, the Google Calendar API and the Google Drive API on the same project/),
     ).toBeVisible();
 
     await user.click(within(dialog).getByRole("button", { name: "Add" }));

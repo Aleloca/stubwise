@@ -3145,7 +3145,7 @@
       "deletedRead": "L'account scelto per {{code}} è stato eliminato. Claude usa Automatico finché qualcuno non ne sceglie un altro.",
       "providerGone": "Quell'account non esiste più. Scegline un altro.",
       "runsKeep": "Vale per le esecuzioni che partono da adesso: quelle già partite tengono il loro account.",
-      "none": "Non ci sono ancora account AI su questa istanza. Claude non può lavorare finché qualcuno non ne aggiunge uno in Amministrazione → AI.",
+      "none": "Non ci sono ancora account AI su questa istanza. Finché qualcuno non ne aggiunge uno in Amministrazione → AI, Claude usa il login del container del worker, se ne ha uno.",
       "noneLink": "Apri Amministrazione → AI",
       "current": "Account attuale",
       "currentName": "l'account attuale",
@@ -3458,10 +3458,10 @@
       },
       "inbound": {
         "title": "Webhook in arrivo",
-        "body": "Sistemi come Audin o HubSpot mandano qui i loro eventi. Arrivano alle automazioni di {{code}} come eventi in arrivo.",
+        "body": "Altri sistemi, come Audin o HubSpot, scrivono qui per aprire una task in {{code}}: un titolo e, se vogliono, il testo, il tipo, la priorità e l'email di chi segnala.",
         "address": "Indirizzo",
         "auth": "Autenticazione",
-        "authValue": "Intestazione Authorization: {{auth}}",
+        "authValue": "Intestazione X-Stubwise-Key: {{auth}}",
         "authNote": "È la chiave d'ingestione.",
         "example": "Richiesta d'esempio",
         "copyAddress": "Copia l'indirizzo",
@@ -6306,8 +6306,8 @@
       "noMatch": "Nessuna cartella corrisponde a «{{q}}»",
       "error": "Google Drive non risponde",
       "retry": "Riprova",
-      "warning_one": "Tutti i membri di {{code}} ({{count}} persona) potranno leggere ogni file di «{{folder}}» e delle sue sottocartelle, anche chi su Google non può aprirla. Stubwise la legge con il tuo account, {{email}}.",
-      "warning_other": "Tutti i membri di {{code}} ({{count}} persone) potranno leggere ogni file di «{{folder}}» e delle sue sottocartelle, anche chi su Google non può aprirla. Stubwise la legge con il tuo account, {{email}}.",
+      "warning_one": "Tutti i membri di {{code}} ({{count}} persona) potranno leggere ogni file che sta direttamente in «{{folder}}» (non quelli delle sue sottocartelle), anche chi su Google non può aprirla. Stubwise la legge con il tuo account, {{email}}.",
+      "warning_other": "Tutti i membri di {{code}} ({{count}} persone) potranno leggere ogni file che sta direttamente in «{{folder}}» (non quelli delle sue sottocartelle), anche chi su Google non può aprirla. Stubwise la legge con il tuo account, {{email}}.",
       "pick": "Scegli una cartella. Prima di collegarla, qui leggi chi potrà vederne il contenuto.",
       "daily": "Stubwise ricontrolla la cartella ogni giorno; Sincronizza ora la aggiorna subito.",
       "requested": "Collegata «{{name}}»: i suoi file arrivano fra poco.",
@@ -10726,7 +10726,8 @@
       "loadFailed": "Non è stato possibile caricare il link di reset.",
       "noLonger": "Questo link non si può più usare. Chiedine uno nuovo all'amministratore.",
       "spentTitle": "Questo link non funziona più",
-      "spentBody": "Un link di reset vale una volta, entro un'ora. Chiedine uno nuovo all'amministratore.",
+      "spentBody_one": "Un link di reset vale una volta, entro {{count}} ora. Chiedine uno nuovo all'amministratore.",
+      "spentBody_other": "Un link di reset vale una volta, entro {{count}} ore. Chiedine uno nuovo all'amministratore.",
       "invalidTitle": "Questo link non è valido",
       "invalidBody": "Controlla di averlo copiato intero, o chiedine uno nuovo all'amministratore."
     },
@@ -11404,7 +11405,7 @@
         "replaceToken": "Sostituisci il token…",
         "replaceKey": "Sostituisci la chiave…",
         "delete": "Elimina…",
-        "empty": "Nessun account AI. Claude non può lavorare finché non ne aggiungi uno.",
+        "empty": "Nessun account AI. Finché non ne aggiungi uno, Claude usa il login del container del worker, se ne ha uno.",
         "emptyReadOnly": "Chi può gestire i provider AI può aggiungerne uno.",
         "loadError": "Impossibile caricare gli account AI.",
         "prototype": {
@@ -11834,7 +11835,7 @@
         "copy": "Copia",
         "copied": "Copiato",
         "internalHint": "Crea la schermata di consenso come app Interna: resta dentro l'organizzazione e non richiede la verifica di Google.",
-        "apisHint": "Abilita l'API Gmail e l'API Google Calendar sullo stesso progetto, poi incolla qui client ID e client secret.",
+        "apisHint": "Abilita l'API Gmail, l'API Google Calendar e l'API Google Drive sullo stesso progetto, poi incolla qui client ID e client secret.",
         "submitAdd": "Aggiungi",
         "submitEdit": "Salva",
         "addAction": "aggiungere l'app Google {{name}}",
@@ -12622,7 +12623,7 @@
       },
       "manage": {
         "label": "gestire il drive",
-        "hint": "Rinominare, spostare ed eliminare qualunque file del drive."
+        "hint": "Collegare e sincronizzare cartelle di Google Drive, nasconderne i file, eliminare o togliere i file di chiunque e riprovare una lettura non riuscita."
       },
       "history": {
         "label": "vedere chi ha aperto i file del drive",

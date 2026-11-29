@@ -104,7 +104,7 @@ export async function getIntegration(projectId: string): Promise<IntegrationView
       maskedDsn,
       maskedSnippet: snippetOf(maskedDsn),
     },
-    inbound: { url: inboundUrlOf(project), auth: `Bearer ${masked}` },
+    inbound: { url: inboundUrlOf(project), auth: masked },
     gitWebhooks:
       canManageRepos || canI(me, "repos.view", project.id)
         ? state.repositories

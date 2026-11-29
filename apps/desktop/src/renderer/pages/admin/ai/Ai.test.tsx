@@ -628,8 +628,10 @@ describe("l'istanza vuota", () => {
     if (!created.ok) throw new Error(created.error);
     await auth.login({ email: "ada@example.com", password: "a-long-one" });
     renderRoute("/admin/ai", created.personId);
+    // Con la catena vuota il worker ripiega sull'auth del container
+    // (`legacyAuth` in apps/worker/src/providers/select.ts): la frase non dice «non può lavorare».
     expect(
-      await screen.findByText("No AI accounts yet. Claude can't work until you add one."),
+      await screen.findByText("No AI accounts yet. Until you add one, Claude uses the worker container's own login, if it has one."),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Add account" })).toBeEnabled();
   });
