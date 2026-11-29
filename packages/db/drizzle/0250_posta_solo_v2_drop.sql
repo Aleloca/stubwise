@@ -1,12 +1,12 @@
 -- La posta solo con la classificazione nuova, il DROP (rilascio successivo
--- alla 0248; voce «La posta solo con la classificazione nuova, il drop» del
+-- alla 0249; voce «La posta solo con la classificazione nuova, il drop» del
 -- deploy-log). Si applica SOLO dopo che il primo rilascio è verificato in
 -- produzione: da lì nessun codice legge né scrive queste tabelle e colonne.
 --
 -- ⚠️ DISTRUTTIVA: le 52 regole della posta dei progetti e le liste
 -- d'esclusione d'istanza se ne vanno con i loro dati (scelte B e D del
 -- maintainer, 29 nov 2026). Dopo questa migrazione si scende AL MASSIMO al
--- primo rilascio (0248): il codice di prima della 0248 nomina queste colonne
+-- primo rilascio (0248 e 0249): il codice di prima della 0248 nomina queste colonne
 -- e darebbe errore. Per tornare più indietro serve il backup fatto prima.
 -- Ogni DROP in uno statement a sé.
 
