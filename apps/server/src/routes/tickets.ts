@@ -1438,15 +1438,16 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
     },
   );
 
-  // Rifiuto del piano: porta l'ultimo job (se in awaiting_plan_approval) a queued
-  // con resume_mode="fix" e planText=null — il worker ri-pianifica. Le
-  // `instructions` opzionali diventano un commento del team sul ticket, cioè
-  // proprio ciò che il re-plan rilegge ("rilancia con istruzioni"). Solo con
-  // `plans.approve`.
+  // Rifiuto del piano. Con le `instructions`: porta l'ultimo job (se in
+  // awaiting_plan_approval) a queued con resume_mode="fix" e planText=null — il
+  // worker ri-pianifica, e le istruzioni diventano un commento del team sul
+  // ticket, cioè proprio ciò che il re-plan rilegge. SENZA: il lavoro si ferma
+  // (job `skipped`, come «Annulla il lavoro»; decisione del 29 nov 2026). Solo
+  // con `plans.approve`.
   app.post(
     "/:id/reject-plan",
     {
-      config: { access: onTicket("plans.approve"), mcp: { action: "tickets.rejectPlan", summary: "Rifiuta il piano di un ticket, con le indicazioni per rifarlo.", effect: "write", tool: "reject_plan" } },
+      config: { access: onTicket("plans.approve"), mcp: { action: "tickets.rejectPlan", summary: "Rifiuta il piano di un ticket: con le indicazioni si rifà, senza il lavoro si ferma.", effect: "write", tool: "reject_plan" } },
       schema: {
         params: idParamsSchema,
         // nullish come run-ai: il client può non mandare corpo affatto.

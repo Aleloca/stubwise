@@ -36,6 +36,7 @@ export const en: Catalog = {
   "comment.agentQuestionAnswered": "{actor} answered the AI question (question {round}): {answer}",
   "comment.planApproved": "Plan approved — execution in progress",
   "comment.planRejected": "Plan rejected — replanning in progress",
+  "comment.planRejectedStopped": "Plan rejected without instructions — the work stops here",
   "comment.reportFooter": "Generated automatically by Stubwise AI for ticket #{number}.",
   "comment.reportMissing":
     "The agent did not generate a report ({filename} missing). Review the PR diff.",
@@ -487,8 +488,6 @@ export const en: Catalog = {
   "notify.inbox.rejectTitle": "Reject plan",
   "notify.inbox.rejectSubmit": "Reject",
   "notify.inbox.rejectClose": "Cancel",
-  "notify.inbox.rejectLabel": "Instructions for replanning (optional)",
-  "notify.inbox.rejectPlaceholder": "What is wrong with the plan? The AI will use this to replan.",
   // Domanda dell'agente sul DM: bottone del testo libero (le altre etichette
   // sono le opzioni stesse, che scrive l'agente) e modal che lo raccoglie.
   // "consigliata" NON ha una chiave sua: è la stessa parola del commento sul
@@ -747,6 +746,7 @@ export const en: Catalog = {
   "decision.askUser.title": "Agent question: {question}",
   "decision.plan.approved": "Plan approved: execution can start.",
   "decision.plan.rejected": "Plan rejected, replanning with these instructions: {instructions}",
+  "decision.plan.rejectedStopped": "Plan rejected without instructions: the work stops here.",
   // Pre-approvazione (fase 7): un maintainer approva in anticipo il piano
   // corrente, così un operator può far partire il fix senza fermarsi sul
   // gate. Decade da sola se il piano cambia — non serve dirlo qui, lo dice
@@ -843,6 +843,7 @@ export const it: Catalog = {
     "{actor} ha risposto alla domanda dell'AI (domanda {round}): {answer}",
   "comment.planApproved": "Piano approvato — esecuzione in corso",
   "comment.planRejected": "Piano rifiutato — ripianificazione in corso",
+  "comment.planRejectedStopped": "Piano rifiutato senza indicazioni — il lavoro si ferma qui",
   "comment.reportFooter": "Generato automaticamente da Stubwise AI per il ticket #{number}.",
   "comment.reportMissing":
     "Il report non è stato generato dall'agente ({filename} mancante). Esaminare il diff della PR.",
@@ -1194,9 +1195,6 @@ export const it: Catalog = {
   "notify.inbox.rejectTitle": "Rifiuta il piano",
   "notify.inbox.rejectSubmit": "Rifiuta",
   "notify.inbox.rejectClose": "Annulla",
-  "notify.inbox.rejectLabel": "Istruzioni per la ripianificazione (opzionale)",
-  "notify.inbox.rejectPlaceholder":
-    "Cosa non va nel piano? L'AI userà queste indicazioni per ripianificare.",
   "notify.inbox.answerOther": "Altro…",
   "notify.inbox.createAll": "Crea tutte ({count})",
   "notify.inbox.answerTitle": "Rispondi all'AI",
@@ -1384,6 +1382,7 @@ export const it: Catalog = {
   "decision.plan.approved": "Piano approvato: l'esecuzione può partire.",
   "decision.plan.rejected":
     "Piano rifiutato, si ripianifica con queste indicazioni: {instructions}",
+  "decision.plan.rejectedStopped": "Piano rifiutato senza indicazioni: il lavoro si ferma qui.",
   "decision.plan.preApproved": "Piano approvato in anticipo: un operatore può ora avviarlo direttamente.",
   "decision.pulse.proceed": "Si procede con: {title}",
   "decision.pulse.alternatives": "Alternative scartate: {alternatives}",

@@ -114,11 +114,11 @@ const approvePlan: ToolDef = {
 const rejectPlan: ToolDef = {
   name: "reject_plan",
   description:
-    "Rifiuta il piano di un ticket in attesa di approvazione, con le indicazioni per rifarlo (come «Rifiuta» nell'app). Serve plans.approve nel progetto. Le indicazioni diventano un commento del team e il registro decisioni lo tiene; il piano si rifà da solo, non rilanciare run_ticket." +
+    "Rifiuta il piano di un ticket in attesa di approvazione (come «Rifiuta» nell'app). Serve plans.approve nel progetto. Con le indicazioni: diventano un commento del team, il registro decisioni le tiene e il piano si rifà da solo (non rilanciare run_ticket). SENZA indicazioni il lavoro si ferma e non si ripianifica." +
     RULES,
   inputSchema: {
     ticket_id: TICKET,
-    instructions: z.string().max(4000).optional().describe("Cosa cambiare nel piano, con le parole dell'utente."),
+    instructions: z.string().max(4000).optional().describe("Cosa cambiare nel piano, con le parole dell'utente. Senza, il lavoro si ferma."),
     plan_digest: z.string().max(128).optional().describe("Facoltativo: l'impronta del piano letto (409 se è cambiato)."),
   },
   handler: (args, ctx) =>
@@ -133,7 +133,10 @@ const rejectPlan: ToolDef = {
           ...(args.plan_digest ? { planDigest: args.plan_digest } : {}),
         },
       },
-      () => "Piano rifiutato con le indicazioni. Il piano si rifà da solo: non rilanciare run_ticket.",
+      () =>
+        String(args.instructions ?? "").trim()
+          ? "Piano rifiutato con le indicazioni. Il piano si rifà da solo: non rilanciare run_ticket."
+          : "Piano rifiutato senza indicazioni: il lavoro si è fermato e non si ripianifica.",
     ),
 };
 

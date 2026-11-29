@@ -41,6 +41,7 @@ import {
   aiBudgetState,
   correctionManualTrigger,
   IN_FLIGHT_JOB_STATUSES,
+  promotePendingForTicket,
   publishNotification,
 } from "@stubwise/notifications";
 import { isAdoptedBranchProtected, type ProjectPermission } from "@stubwise/shared";
@@ -49,6 +50,7 @@ import { projectPermissionsOfUser } from "../auth/access.js";
 import { ticketUrl } from "../ingest/shared.js";
 import { getContentLanguage } from "../settings.js";
 import { propagateDecision } from "./notifications-propagation.js";
+import { notifyTaskActivity } from "./task-notify.js";
 
 /**
  * Chi chiede l'azione col solo ruolo d'istanza derivato: lo usano ancora i
@@ -534,7 +536,10 @@ export type ResolvePlanResult =
 export interface ResolvePlanInput {
   ticketId: string;
   actor: ProjectActor;
-  /** `"execute"` approva (il piano si esegue), `"fix"` rifiuta (si ripianifica). */
+  /**
+   * `"execute"` approva (il piano si esegue), `"fix"` rifiuta: con le
+   * `instructions` si ripianifica, senza il lavoro si ferma (`skipped`).
+   */
   mode: "execute" | "fix";
   /**
    * Indicazioni con cui rilanciare la pianificazione: finiscono in un commento
@@ -595,6 +600,11 @@ export async function resolvePlan(db: Db, input: ResolvePlanInput): Promise<Reso
 
   const lang = await getContentLanguage(db);
   const instructions = input.instructions?.trim();
+  // RIFIUTO SENZA ISTRUZIONI = IL LAVORO SI FERMA (scelta del maintainer, 29
+  // nov 2026): il job si chiude `skipped`, terminale come un «Annulla il
+  // lavoro» (`cancel-run.ts`). Ripianificare senza sapere cosa cambiare
+  // rifarebbe lo stesso piano; con le istruzioni si ripianifica come prima.
+  const stop = mode === "fix" && !instructions;
   // planText: conservato in execute (è il piano approvato), azzerato in fix.
   // Il riassunto "in breve" (fase 5) segue il piano nello STESSO oggetto e non
   // in una scrittura a parte: è la faccia leggibile di QUEL piano, e un
@@ -605,17 +615,29 @@ export async function resolvePlan(db: Db, input: ResolvePlanInput): Promise<Reso
   const resolved = await db.transaction(async (tx) => {
     const updated = await tx
       .update(aiJobs)
-      .set({
-        status: "queued",
-        resumeMode: mode,
-        ...planTextUpdate,
-        startedAt: null,
-        finishedAt: null,
-        error: null,
-        // Un annullamento chiesto prima del parcheggio non vale per la ripresa.
-        ...CANCEL_REQUEST_CLEARED,
-        lastActivityAt: sql`now()`,
-      })
+      .set(
+        stop
+          ? {
+              status: "skipped",
+              ...planTextUpdate,
+              finishedAt: sql`now()`,
+              lastActivityAt: sql`now()`,
+              // Chi ha fermato il lavoro, come in `cancelRun`.
+              cancelRequestedAt: sql`now()`,
+              cancelRequestedByUserId: actor.id,
+            }
+          : {
+              status: "queued",
+              resumeMode: mode,
+              ...planTextUpdate,
+              startedAt: null,
+              finishedAt: null,
+              error: null,
+              // Un annullamento chiesto prima del parcheggio non vale per la ripresa.
+              ...CANCEL_REQUEST_CLEARED,
+              lastActivityAt: sql`now()`,
+            },
+      )
       .where(
         and(
           eq(aiJobs.id, latest.id),
@@ -645,7 +667,7 @@ export async function resolvePlan(db: Db, input: ResolvePlanInput): Promise<Reso
     await tx.insert(comments).values({
       ticketId,
       authorType: "system",
-      body: t(lang, mode === "execute" ? "comment.planApproved" : "comment.planRejected"),
+      body: t(lang, mode === "execute" ? "comment.planApproved" : stop ? "comment.planRejectedStopped" : "comment.planRejected"),
       // clock_timestamp() e non il default now(): dentro una transazione now()
       // è l'istante di INIZIO, identico per i due insert, e la timeline (che
       // ordina per createdAt) potrebbe mostrarli invertiti.
@@ -664,28 +686,30 @@ export async function resolvePlan(db: Db, input: ResolvePlanInput): Promise<Reso
     // registro contiene solo fatti. Chi vuole rileggere quel piano parte da
     // `sourceRef.jobId`.
     //
-    // RIFIUTO SENZA ISTRUZIONI = NESSUNA VOCE: "rifiutato e basta" non è una
-    // decisione da tramandare, è un giro di ripianificazione. Con le istruzioni
-    // lo diventa, perché dicono cosa il team ha stabilito.
-    if (mode === "execute" || instructions) {
-      await recordDecision(tx, {
-        projectId: ticket.projectId,
-        source: "plan_review",
-        // `n` distingue i cicli di gate dello STESSO job (rifiuta → ripianifica
-        // → riparcheggia → approva). Si conta dentro la transazione, dopo
-        // l'UPDATE guardato che ha già stabilito che questo ciclo è nostro:
-        // due risoluzioni concorrenti non possono arrivare entrambe qui.
-        sourceKey: `plan_review:${latest.id}:${(await planReviewRound(tx, latest.id)) + 1}`,
-        sourceRef: { jobId: latest.id, mode },
-        ticketId,
-        title: ticket.title,
-        decision:
-          mode === "execute"
-            ? t(lang, "decision.plan.approved")
+    // RIFIUTO SENZA ISTRUZIONI: dal 29 nov 2026 ferma il lavoro, ed è quindi
+    // una decisione da tramandare («il team ha detto di no»), col suo
+    // template. Con le istruzioni la voce dice cosa il team ha stabilito.
+    await recordDecision(tx, {
+      projectId: ticket.projectId,
+      source: "plan_review",
+      // `n` distingue i cicli di gate dello STESSO job (rifiuta → ripianifica
+      // → riparcheggia → approva). Si conta dentro la transazione, dopo
+      // l'UPDATE guardato che ha già stabilito che questo ciclo è nostro:
+      // due risoluzioni concorrenti non possono arrivare entrambe qui.
+      sourceKey: `plan_review:${latest.id}:${(await planReviewRound(tx, latest.id)) + 1}`,
+      sourceRef: { jobId: latest.id, mode },
+      ticketId,
+      title: ticket.title,
+      decision:
+        mode === "execute"
+          ? t(lang, "decision.plan.approved")
+          : stop
+            ? t(lang, "decision.plan.rejectedStopped")
             : t(lang, "decision.plan.rejected", { instructions: instructions! }),
-        decidedByUserId: actor.id,
-      });
-    }
+      decidedByUserId: actor.id,
+    });
+    // Ai follower, come per un annullamento: il lavoro non c'è più.
+    if (stop) await notifyTaskActivity(tx, { ticketId, actorUserId: actor.id, change: "run_cancelled", summary: "" });
     return updated[0]!;
   });
 
@@ -700,6 +724,9 @@ export async function resolvePlan(db: Db, input: ResolvePlanInput): Promise<Reso
     target: { jobId: resolved.id, kind: "job.plan_review" },
     actorId: actor.id,
   });
+  // Un lavoro fermato libera il ticket: le richieste in fila si promuovono
+  // ora, come dopo un annullamento (best-effort: la ripesca il tick del worker).
+  if (stop) await promotePendingForTicket(db, ticketId).catch(() => undefined);
   return { ok: true, jobId: resolved.id, changedNotificationIds };
 }
 
