@@ -3977,6 +3977,10 @@ deploy o di un rollback che la tocca.
      email_proposals where audience = 'mail_recipients' group by 1;`.
   Lo spegnimento è lo stesso passo con `false`: tornano l'ammissione e le
   regole; le proposte condivise già nate restano decidibili.
+  ⚠️ **Dal 29 nov 2026 il flag non esiste più**: acceso in produzione lo
+  stesso giorno, la classificazione nuova è diventata l'unica (voce «La posta
+  solo con la classificazione nuova»). Lo spegnimento qui sopra vale solo per
+  le immagini di prima.
 
   **Rollback d'immagine**: un worker vecchio non conosce la classificazione
   nuova (col flag acceso l'ammissione torna da sola); un server vecchio non ha
@@ -8211,3 +8215,69 @@ deploy o di un rollback che la tocca.
   sempre), le copie dal Drive sono allegati della Chat come gli altri, i
   file salvati dalla posta sono file del Drive come gli altri. Sul server
   vecchio un rifiuto senza indicazioni torna a ripianificare.
+
+- **«La posta solo con la classificazione nuova», primo rilascio (29 nov
+  2026)**: ramo `feat/posta-solo-v2`. Scelte del maintainer A–D (29 nov 2026)
+  dopo la misura del costo e il golden della voce «Integrazione area 6, fetta
+  2». Il flag `MAIL_CLASSIFY_V2` era già acceso in produzione: qui la
+  classificazione nuova diventa l'UNICA e il flag sparisce.
+  - **A, una proposta per richiesta**: portata nella classificazione nuova.
+    Di un thread con più mail da classificare nello stesso giro si classifica
+    l'ultima e le precedenti si chiudono `superseded_in_thread`; con una
+    proposta già aperta nel thread il modello dice se la mail nuova la
+    integra o la sostituisce (la vecchia si chiude, riga e card) o è una
+    richiesta nuova (resta).
+  - **B e C, niente cancello**: via le liste d'esclusione (in produzione
+    Promozioni, Social, Spam e la posta automatica) e il cancello
+    d'ammissione. Il modello valuta OGNI mail ricevuta, automatica compresa:
+    è il costo misurato nella voce della fetta 2 (≈ 40 mail al giorno, ≈ 54 $
+    al mese equivalenti sugli abbonamenti).
+  - **D, niente regole della posta**: via le 52 regole su 14 progetti (27
+    domini e 25 parole chiave). Il progetto lo decide il modello dal
+    contenuto e dai membri fra i destinatari. ⚠️ **Effetto voluto**: una
+    riunione con soli esterni (nessun invitato membro di un progetto) non
+    propone più niente, nemmeno se il dominio del cliente era in una regola;
+    lo stesso per una mail che arriva solo a chi non è membro di nessun
+    progetto (si classifica per l'importanza, nessuna proposta).
+  - **Il calendario**: la dottrina nuova è l'unica. Le caselle hanno già la
+    loro `calendar_v2_baseline_at` (il flag era acceso); una casella che non
+    l'avesse ancora la fa al primo giro completo, chiudendo come `baseline`
+    ciò che diventa candidato.
+  - **Le card di prima** (`mailbox_owner` e lo smistamento `email_triage`)
+    restano decidibili e, finché una è aperta, «Sposta su un altro progetto»
+    la riclassifica col codice di prima: quello resta fino al rilascio della
+    migrazione di drop. Non ne nascono di nuove.
+  - **Via anche**: il permesso d'istanza `mail_admission.view`; la schermata
+    «Tenute fuori» dell'app mobile e `mail.rejections` di `api-client` (la
+    rotta non c'era più dal ritiro del web vecchio); il modulo delle regole
+    in `@stubwise/notifications` (restano `normalizeAddress` e
+    `parseAddressList`).
+  **Migrazione 0248**, solo dati: `mail_admission.view` esce dalle righe dei
+  ruoli (un ruolo che lo portava non si sarebbe più potuto salvare). Le
+  tabelle `project_email_routes` ed `email_rejections` e le tre colonne
+  `email_admission_*`/`email_admit_*` di `instance_settings` RESTANO: le
+  toglie la migrazione del rilascio dopo (voce «La posta solo con la
+  classificazione nuova, il drop»), come R3/R3b.
+  **Prima del deploy**:
+  ```sql
+  -- le card di prima ancora aperte (restano decidibili; servono a sapere quando si può fare il drop)
+  select audience, status, count(*) from email_proposals where status in ('classified', 'proposed') group by 1, 2;
+  select count(*) from email_messages where status = 'classified' and classification->>'triage' = 'true' and proposal_notification_id is null;
+  ```
+  **Deploy**: `server` (applica la 0248), healthy, poi `worker` (senza lavoro
+  dell'agente in corso), poi `caddy` (il renderer non nomina più il
+  permesso). Dall'`.env` si può togliere `MAIL_CLASSIFY_V2`: il codice non la
+  legge più, e il compose non la passa più.
+  **Controllo dopo il deploy**: le stesse query del passo 4 di «Accendere la
+  classificazione nuova» (fetta 2); e `select count(*) from email_rejections
+  where rejected_at > now() - interval '1 hour';` resta 0 (nessuno scrive
+  più scarti); `select count(*) from roles where 'mail_admission.view' =
+  any(permissions);` è 0.
+  **Rollback**: si scende `server`, `worker` e `caddy` alle immagini di
+  prima, **col compose di prima** (`git checkout` del commit precedente):
+  ⚠️ il compose nuovo non passa più `MAIL_CLASSIFY_V2`, e un worker vecchio
+  senza la variabile tornerebbe IN SILENZIO all'ammissione e alle regole.
+  Con l'`.env` che ha ancora `MAIL_CLASSIFY_V2=true`, il worker di prima
+  riparte con la classificazione nuova, cioè quello che girava ieri. La 0248
+  non si annulla ed è innocua: nessuna rotta di prima usa quel permesso. Le
+  regole e le liste sono ancora nel DB, intatte.

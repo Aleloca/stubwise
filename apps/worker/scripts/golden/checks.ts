@@ -71,8 +71,8 @@ export const SCENARIO_NAMES = [
   "chat-pr-notes-hostile",
   // Area 10, F7 (S0): una richiesta che Claude non sa fare.
   "chat-s0-capabilities",
-  // La classificazione nuova della posta (area 6, fetta 2): prima di accendere
-  // MAIL_CLASSIFY_V2, e a ogni aggiornamento del CLI o del prompt.
+  // La classificazione della posta (area 6, fetta 2; l'unica dal 29 nov 2026):
+  // a ogni aggiornamento del CLI o del prompt.
   "mail-classify-v2",
   // Il passo di Claude delle automazioni (area 7, fetta 3): al rilascio della F3
   // e a ogni aggiornamento del CLI o del prompt (`claudePrompt.ts`).

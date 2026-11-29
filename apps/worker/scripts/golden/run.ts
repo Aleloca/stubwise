@@ -3297,11 +3297,12 @@ const runChatS3UsageDenied = (ctx: ScenarioContext) =>
 
 /**
  * `mail-classify-v2` (area 6, fetta 2): la classificazione nuova della posta,
- * col prompt, lo schema e la rivalidazione VERI del worker, su sei email
- * finte e due progetti candidati. Niente DB: il contesto (candidati, task
- * aperte, membri) è quello che `loadCandidateProjects` darebbe. Va lanciato
- * PRIMA di accendere `MAIL_CLASSIFY_V2` e a ogni aggiornamento del CLI o del
- * prompt. Se è rosso NON si forza il prompt: si torna dall'orchestratrice.
+ * col prompt, lo schema e la rivalidazione VERI del worker, su otto email
+ * finte (due con una proposta già aperta nel thread) e due progetti
+ * candidati. Niente DB: il contesto (candidati, task aperte, membri) è quello
+ * che `loadCandidateProjects` darebbe. Va lanciato a ogni aggiornamento del
+ * CLI o del prompt. Se è rosso NON si forza il prompt: si torna
+ * dall'orchestratrice.
  */
 async function runMailClassifyV2(ctx: ScenarioContext): Promise<ScenarioResult> {
   const started = Date.now();
@@ -3350,7 +3351,7 @@ async function runMailClassifyV2(ctx: ScenarioContext): Promise<ScenarioResult> 
       const text = ctx.rt.textFromRun(result);
       const parsed = text === null ? null : ctx.rt.parseAgentJson(ctx.rt.classifyV2OutputSchema, text);
       const result2 = parsed === null ? null : { ...ctx.rt.revalidateV2(parsed, candidates, 5), threadRelation: parsed.threadRelation };
-      log(`  [mail-classify-v2] ${email.name}: ${result2 ? `${result2.importance}, ${result2.projects.map((p) => `${p.projectId.slice(0, 4)}:${p.actions.map((a) => a.type).join("+")}`).join(" ") || "nessun progetto"}${email.openProposals ? `, thread: ${result2.threadRelation}` : ""}` : "fuori schema"}`);
+      log(`  [mail-classify-v2] ${email.name}: ${result2 ? `${result2.importance}, ${result2.projects.map((p) => `${p.projectId.slice(0, 4)}:${p.actions.map((a) => a.type).join("+")}`).join(" ") || "nessun progetto"}${email.openProposals ? `, thread: ${result2.threadRelation}` : ""}` : `fuori schema: ${JSON.stringify((text ?? "(nessun testo)").slice(0, 400))}`}`);
       observations.push({ name: email.name, expect: email.expect, result: result2 });
     } finally {
       await rm(cwd, { recursive: true, force: true });
