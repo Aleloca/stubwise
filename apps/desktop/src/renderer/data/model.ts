@@ -1226,6 +1226,11 @@ export interface Attachment {
    * un allegato già inviato.
    */
   file?: Blob;
+  /**
+   * Solo una bozza: un file del Drive scelto con «From the project's Drive»
+   * (29 nov 2026). L'invio ne manda l'id e il server lo COPIA come allegato.
+   */
+  driveFileId?: string;
 }
 
 /**

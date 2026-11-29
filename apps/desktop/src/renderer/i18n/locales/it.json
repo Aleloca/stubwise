@@ -5411,7 +5411,8 @@
       "attachMenu": "Allega",
       "upload": "Carica file",
       "drive": "Dal Drive del progetto",
-      "driveSoon": "Disponibile quando arriva il Drive del progetto",
+      "driveOff": "Questo canale lo legge chiunque: qui non si allegano file del Drive",
+      "driveNote": "Chi è nel canale riceve una copia del file. Solo file che qui tutti vedono nel Drive.",
       "options": "Opzioni del messaggio",
       "askReply": "Chiedi una risposta",
       "askReplyNote": "Le persone che @menzioni lo vedono in Da decidere finché non rispondono.",
@@ -5745,7 +5746,9 @@
         "quota": "hai troppi file in attesa di invio (fino a 200 MB): riprova più tardi",
         "name": "il nome di un file è troppo lungo (fino a 255 caratteri)",
         "rate": "troppi caricamenti in un minuto: aspetta un attimo, poi «Rimanda»",
-        "failed": "un file non si è caricato per intero: «Rimanda» ci riprova"
+        "failed": "un file non si è caricato per intero: «Rimanda» ci riprova",
+        "driveShare": "qualcuno in questo canale non vede un file del Drive che hai allegato",
+        "driveGone": "un file del Drive non è più disponibile, o è un file di Google"
       }
     }
   },

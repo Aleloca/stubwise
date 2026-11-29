@@ -37,6 +37,7 @@ import type {
   ChannelView as ChannelData,
   ChatMessageView,
   CitationRef,
+  DriveFileRow,
 } from "../../data/types";
 import { copyText } from "../../tasks-ui/exportFile";
 import { itemClass, MenuGroup } from "../../tasks-ui/Menu";
@@ -59,7 +60,7 @@ import { MessageList } from "./MessageList";
 import { PrivateChannelPage } from "./PrivateChannelPage";
 import { BackToResults } from "./ChatSearch";
 import { SystemCard } from "./SystemCard";
-import { attachmentLimits, attachmentRefusal, sendRefusalKey } from "./attachments";
+import { attachmentLimits, attachmentRefusal, driveScopeOf, sendRefusalKey, withDriveFiles } from "./attachments";
 import { channelName, type ChannelName } from "../../domain/chatLabel";
 
 // Il canale: testata (nome, aperto/privato, membri, argomento, «People
@@ -396,6 +397,16 @@ function ChannelBody({
   }, [stream.messages, me, t]);
 
   // --- allegati: graffetta, incolla, trascina; 10 file da 20 MB ---
+  // «From the project's Drive» (29 nov 2026): bozze col solo id del file, le copia il server all'invio.
+  const addDriveFiles = (files: DriveFileRow[]) => {
+    if (!channel.canWrite || files.length === 0) return;
+    setAttachError(null);
+    setDrafts((current) => {
+      const { next, overflow } = withDriveFiles(current, files, (attachment) => ({ attachment }));
+      if (overflow) setAttachError(t("claude.conversation.attachments.tooMany", { count: attachmentLimits().count }));
+      return next;
+    });
+  };
   const addFiles = useCallback(
     (files: File[]) => {
       if (!channel.canWrite || files.length === 0) return;
@@ -796,6 +807,8 @@ function ChannelBody({
                 attachments={drafts}
                 attachError={attachError}
                 onAddFiles={addFiles}
+                driveScope={driveScopeOf(channel)}
+                onAddDriveFiles={addDriveFiles}
                 onRemoveAttachment={(id) =>
                   setDrafts((list) => list.filter((d) => d.attachment.id !== id))
                 }

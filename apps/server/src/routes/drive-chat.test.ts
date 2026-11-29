@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { and, eq } from "drizzle-orm";
-import { chatChannels, chatMessageAttachments, driveContentJobs, driveFiles } from "@stubwise/db";
+import { chatChannels, chatMessageAttachments, chatMessages, driveContentJobs, driveFiles } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { buildApp } from "../app.js";
 import { StorageObjectNotFound, type ObjectStorage } from "../storage/index.js";
@@ -179,6 +179,76 @@ describe("«Save to Drive» dalla Chat", () => {
     const m = multipart("sospeso.pdf", "application/pdf");
     const up = await app.inject({ method: "POST", url: `/api/chat/channels/${g}/attachments`, headers: { cookie: dev.headers.cookie, ...m.headers }, payload: m.payload });
     expect((await as(dev, "POST", `/api/chat/attachments/${idOf(up)}/save-to-drive`, {})).statusCode).toBe(404);
+  });
+});
+
+type Att = { id: string; filename: string; mimeType: string; sizeBytes: number };
+const attachmentsOfMessage = async (u: U, messageId: string) =>
+  ((await as(u, "GET", `/api/chat/messages/${messageId}`)).json() as { attachments: Att[] }).attachments;
+
+describe("«From the project's Drive»: allegare un file del Drive a un messaggio", () => {
+  it("nel canale del progetto: una COPIA sotto una chiave della Chat, dopo gli allegati caricati", async () => {
+    const g = await general(projectId);
+    const file = await driveUpload(dev, projectId, "Capitolato.pdf");
+    const m = multipart("foto.pdf", "application/pdf");
+    const up = await app.inject({ method: "POST", url: `/api/chat/channels/${g}/attachments`, headers: { cookie: dev.headers.cookie, ...m.headers }, payload: m.payload });
+    const res = await as(dev, "POST", `/api/chat/channels/${g}/messages`, { text: "", attachmentIds: [idOf(up)], driveFileIds: [file.id] });
+    expect(res.statusCode, res.body).toBe(201);
+    const atts = await attachmentsOfMessage(viewer, idOf(res));
+    expect(atts.map((a) => a.filename)).toEqual(["foto.pdf", "Capitolato.pdf"]);
+    const [copy] = await t.db.select().from(chatMessageAttachments).where(eq(chatMessageAttachments.id, atts[1]!.id));
+    const [src] = await t.db.select().from(driveFiles).where(eq(driveFiles.id, file.id));
+    expect(copy!.storageKey.startsWith(`chat/${g}/`)).toBe(true);
+    expect(copy!.storageKey).not.toBe(src!.storageKey);
+    expect(storage.objects.get(copy!.storageKey)).toEqual(storage.objects.get(src!.storageKey!));
+    // Chi legge il canale lo scarica come ogni allegato.
+    expect((await as(viewer, "GET", `/api/chat/attachments/${atts[1]!.id}/download`)).statusCode).toBe(302);
+  });
+
+  it("un file di UN ALTRO PROGETTO è rifiutato: chi legge il canale non lo vede; niente si copia, niente messaggio", async () => {
+    const g = await general(projectId);
+    const foreign = await driveUpload(dev, otherProjectId, "Riservato.pdf");
+    const before = storage.objects.size;
+    const res = await as(dev, "POST", `/api/chat/channels/${g}/messages`, { text: "guarda", driveFileIds: [foreign.id] });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: "drive_file_not_shareable" });
+    expect(storage.objects.size).toBe(before);
+    expect(storage.copyObject).not.toHaveBeenCalled();
+    expect(await t.db.select().from(chatMessages).where(eq(chatMessages.body, "guarda"))).toHaveLength(0);
+  });
+
+  it("un file che chi scrive non vede: 400 come uno che non c'è", async () => {
+    const g = await general(projectId);
+    const foreign = await driveUpload(dev, otherProjectId, "Altrove.pdf");
+    const res = await as(lead, "POST", `/api/chat/channels/${g}/messages`, { text: "x", driveFileIds: [foreign.id] });
+    expect(res.json()).toMatchObject({ code: "invalid_drive_files" });
+  });
+
+  it("in un DM: va se TUTTI i membri vedono il file, no se uno non lo vede", async () => {
+    const file = await driveUpload(dev, otherProjectId, "Condiviso.pdf");
+    const both = idOf(await as(dev, "POST", "/api/chat/dm", { personIds: [outsider.id] }));
+    const ok = await as(dev, "POST", `/api/chat/channels/${both}/messages`, { text: "ecco", driveFileIds: [file.id] });
+    expect(ok.statusCode, ok.body).toBe(201);
+    const withLead = idOf(await as(dev, "POST", "/api/chat/dm", { personIds: [lead.id] }));
+    const no = await as(dev, "POST", `/api/chat/channels/${withLead}/messages`, { text: "ecco", driveFileIds: [file.id] });
+    expect(no.json()).toMatchObject({ code: "drive_file_not_shareable" });
+  });
+
+  it("un file nascosto non si allega; il tetto conta caricati e file del Drive insieme", async () => {
+    const g = await general(projectId);
+    const file = await driveUpload(dev, projectId, "Nascosto.pdf");
+    await t.db.update(driveFiles).set({ hidden: true }).where(eq(driveFiles.id, file.id));
+    expect((await as(lead, "POST", `/api/chat/channels/${g}/messages`, { text: "x", driveFileIds: [file.id] })).json()).toMatchObject({
+      code: "drive_file_not_shareable",
+    });
+    const many = await Promise.all(Array.from({ length: 6 }, (_, i) => driveUpload(dev, projectId, `f${i}.pdf`)));
+    const ups = [];
+    for (let i = 0; i < 5; i++) {
+      const m = multipart(`u${i}.pdf`, "application/pdf");
+      ups.push(idOf(await app.inject({ method: "POST", url: `/api/chat/channels/${g}/attachments`, headers: { cookie: dev.headers.cookie, ...m.headers }, payload: m.payload })));
+    }
+    const res = await as(dev, "POST", `/api/chat/channels/${g}/messages`, { text: "x", attachmentIds: ups, driveFileIds: many.map((f) => f.id) });
+    expect(res.json()).toMatchObject({ code: "invalid_attachments" });
   });
 });
 

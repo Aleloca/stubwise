@@ -567,6 +567,13 @@ export const postChatMessageSchema = z
   .object({
     text: z.string().trim().max(CHAT_MESSAGE_MAX).default(""),
     attachmentIds: z.array(z.uuid()).max(CHAT_ATTACHMENTS_PER_MESSAGE).optional(),
+    /**
+     * File del Drive dei progetti da allegare (29 nov 2026): il server li
+     * COPIA come allegati del messaggio, solo se ogni persona che legge il
+     * canale vede il file. Contano nel tetto degli allegati insieme ad
+     * `attachmentIds`.
+     */
+    driveFileIds: z.array(z.uuid()).max(CHAT_ATTACHMENTS_PER_MESSAGE).optional(),
     /** Una risposta: la radice del thread (un livello solo). */
     threadRootId: z.uuid().optional(),
     /** Solo una risposta: «Rispondi anche nel canale». */
@@ -576,7 +583,7 @@ export const postChatMessageSchema = z
     /** Gli oggetti scelti con «#»/«@»: il server tiene quelli che chi scrive vede e che il testo nomina. */
     citations: z.array(chatCitationRefSchema).max(50).optional(),
   })
-  .refine((b) => b.text.length > 0 || (b.attachmentIds?.length ?? 0) > 0, {
+  .refine((b) => b.text.length > 0 || (b.attachmentIds?.length ?? 0) > 0 || (b.driveFileIds?.length ?? 0) > 0, {
     message: "text or attachments required",
     path: ["text"],
   });

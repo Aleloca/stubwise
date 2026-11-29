@@ -64,6 +64,10 @@ const INVALID_OF: Record<string, string> = {
   invalid_filename: "attachmentName",
   empty_message: "text",
   invalid_attachments: "attachments",
+  // «From the project's Drive» (29 nov 2026): chi legge il canale non vede il file; il file non c'è più o è di Google.
+  drive_file_not_shareable: "attachmentDriveShare",
+  invalid_drive_files: "attachmentDriveGone",
+  drive_file_not_copyable: "attachmentDriveGone",
   // Review della fetta 2 dell'area 5 (server): un upload interrotto, un multipart con campi in più.
   upload_incomplete: "attachmentFailed",
   invalid_multipart: "attachmentFailed",
@@ -609,7 +613,13 @@ async function sendWith(
   input: Parameters<Chat["sendMessage"]>[1],
   attachmentIds: string[],
 ): ReturnType<Chat["sendMessage"]> {
+  const driveFileIds: string[] = [];
   for (const a of input.attachments ?? []) {
+    // Un file del Drive non si carica: lo copia il server dal Drive.
+    if (a.driveFileId) {
+      driveFileIds.push(a.driveFileId);
+      continue;
+    }
     if (!a.file) continue;
     const file = a.file;
     const uploaded = await call(async () => {
@@ -628,6 +638,7 @@ async function sendWith(
       appClient().chat.messages.send(channelId, {
         text: input.text,
         ...(attachmentIds.length ? { attachmentIds } : {}),
+        ...(driveFileIds.length ? { driveFileIds } : {}),
         ...(input.threadOf ? { threadRootId: input.threadOf } : {}),
         ...(input.alsoInChannel ? { alsoInChannel: true } : {}),
         ...(input.asksReply ? { asksReply: true } : {}),

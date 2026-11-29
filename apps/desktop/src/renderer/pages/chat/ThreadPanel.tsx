@@ -31,6 +31,7 @@ import type {
   ChannelView as ChannelData,
   ChatMessageView,
   CitationRef,
+  DriveFileRow,
   ThreadView,
 } from "../../data/types";
 import {
@@ -60,7 +61,7 @@ import { mostUsed } from "./emoji";
 import { mergeThread, threadRows } from "./flow";
 import { flashMessage } from "./search";
 import { ChatAvatar, MessageItem } from "./MessageItem";
-import { attachmentLimits, attachmentRefusal, sendRefusalKey } from "./attachments";
+import { attachmentLimits, attachmentRefusal, driveScopeOf, sendRefusalKey, withDriveFiles } from "./attachments";
 
 // Il pannello del thread (`?thread=<radice>`): lo stesso posto del dettaglio
 // della task — 400px agganciato da 1200px, sovrapposto con il velo sotto —
@@ -485,6 +486,16 @@ function ThreadBody({
   // --- allegati: come nel canale, 10 file da 20 MB ---
   const [drafts, setDrafts] = useState<DraftAttachment[]>([]);
   const [attachError, setAttachError] = useState<string | null>(null);
+  // «From the project's Drive» (29 nov 2026): bozze col solo id del file, le copia il server all'invio.
+  const addDriveFiles = (files: DriveFileRow[]) => {
+    if (!channel.canWrite || files.length === 0) return;
+    setAttachError(null);
+    setDrafts((current) => {
+      const { next, overflow } = withDriveFiles(current, files, (attachment) => ({ attachment }));
+      if (overflow) setAttachError(t("claude.conversation.attachments.tooMany", { count: attachmentLimits().count }));
+      return next;
+    });
+  };
   const addFiles = (files: File[]) => {
     if (!channel.canWrite || files.length === 0) return;
     setAttachError(null);
@@ -794,6 +805,8 @@ function ThreadBody({
             attachments={drafts}
             attachError={attachError}
             onAddFiles={addFiles}
+            driveScope={driveScopeOf(channel)}
+            onAddDriveFiles={addDriveFiles}
             onRemoveAttachment={(id) =>
               setDrafts((list) => list.filter((d) => d.attachment.id !== id))
             }

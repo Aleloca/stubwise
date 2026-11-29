@@ -104,6 +104,18 @@ test `apps/server/src/routes/drive.test.ts`.
 - In gara con l'eliminazione del messaggio l'oggetto della Chat può non esserci
   più: `copyObject` lancia `StorageObjectNotFound` (S3 `NoSuchKey`) e la
   rotta risponde 404, non 500.
+- **Il verso opposto è una COPIA anche lui** (29 nov 2026, «From the
+  project's Drive» nel composer della Chat; `apps/server/src/chat/drive-copies.ts`):
+  `driveFileIds` del messaggio copia l'oggetto del Drive sotto una chiave della
+  Chat e ne fa un allegato come uno caricato. Eliminare o nascondere il file
+  nel Drive DOPO non lo toglie dai messaggi già mandati: è il prezzo accettato
+  della copia, e per questo il controllo sta PRIMA. Si allega solo un file che
+  OGNI persona che legge il canale vede già (canale aperto di progetto: chi
+  vede il progetto; privato o DM: ogni membro), mai in un generale aperto, mai
+  un nascosto, mai un riferimento Google (non abbiamo i byte). Test negativo:
+  `drive-chat.test.ts`, «un file di UN ALTRO PROGETTO è rifiutato».
+- **Un allegato di un'email entra nel Drive scaricandolo da Gmail** (29 nov
+  2026): vedi `docs/invariants/mail-calendar.md`, la sola copia è quella del Drive.
 
 ## Il contenuto (fetta 3): il worker LEGGE lo storage, e solo quello
 

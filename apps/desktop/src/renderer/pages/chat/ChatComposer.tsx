@@ -1,8 +1,9 @@
 import { useCallback, useId, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { featureIntegrated } from "../../data/integration";
-import { useDepartments, usePeople, useStorageAllowsUploads } from "../../data/queries";
-import type { Attachment, CitationRef } from "../../data/types";
+import { useDepartments, usePeople, useProjects, useStorageAllowsUploads } from "../../data/queries";
+import type { Attachment, CitationRef, DriveFileRow } from "../../data/types";
+import { DriveAttachDialog } from "../mail/ComposeAttachments";
 import { CheckItem, itemClass, MenuGroup, MenuNote } from "../../tasks-ui/Menu";
 import { MenuButton } from "../tasks/controls";
 import { AttachmentChip } from "../claude/conversation/AttachmentChip";
@@ -129,6 +130,8 @@ export function ChatComposer({
   placeholder,
   alsoSendTo,
   compact = false,
+  driveScope = null,
+  onAddDriveFiles,
 }: {
   channelId: string;
   /** «AUD · general»: il segnaposto e il nome del campo. */
@@ -150,6 +153,13 @@ export function ChatComposer({
   alsoSendTo?: string;
   /** Nel pannello del thread: margini stretti. */
   compact?: boolean;
+  /**
+   * «From the project's Drive»: i progetti di cui si scelgono i file
+   * (`driveScopeOf`), `"any"` quelli che vedo, `null` nessuno (un canale che
+   * legge chiunque: la voce resta, spenta, col perché).
+   */
+  driveScope?: readonly string[] | "any" | null;
+  onAddDriveFiles?: (files: DriveFileRow[]) => void;
 }) {
   const { t } = useTranslation();
   const [text, setTextState] = useState(() => readDraft(viewerId, draftKey));
@@ -162,6 +172,12 @@ export function ChatComposer({
   const [alsoInChannel, setAlsoInChannel] = useState(false);
   const alsoId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
+  const [drivePicker, setDrivePicker] = useState(false);
+  const allProjects = useProjects().data;
+  const driveProjects =
+    driveScope === null
+      ? []
+      : (allProjects ?? []).filter((p) => driveScope === "any" || driveScope.includes(p.id));
   const menuId = useId();
   const hintId = useId();
 
@@ -380,16 +396,33 @@ export function ChatComposer({
                       {t("chat.composer.upload")}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    aria-disabled="true"
-                    className={`${itemClass} cursor-default flex-col items-start gap-0 opacity-60 hover:bg-transparent`}
-                    onClick={(e) => e.preventDefault()}
-                  >
-                    <span>{t("chat.composer.drive")}</span>
-                    <span className="text-xs text-ink-muted">{t("chat.composer.driveSoon")}</span>
-                  </button>
+                  {onAddDriveFiles && driveScope !== null && !uploadsOff ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className={itemClass}
+                      onClick={() => {
+                        close();
+                        setDrivePicker(true);
+                      }}
+                    >
+                      {t("chat.composer.drive")}
+                    </button>
+                  ) : (
+                    // Spenta col perché: un canale che legge chiunque, o i caricamenti spenti.
+                    <button
+                      type="button"
+                      role="menuitem"
+                      aria-disabled="true"
+                      className={`${itemClass} cursor-default flex-col items-start gap-0 opacity-60 hover:bg-transparent`}
+                      onClick={(e) => e.preventDefault()}
+                    >
+                      <span>{t("chat.composer.drive")}</span>
+                      <span className="text-xs text-ink-muted">
+                        {uploadsOff ? t("instanceEffects.storage.attach") : t("chat.composer.driveOff")}
+                      </span>
+                    </button>
+                  )}
                 </MenuGroup>
               )}
             </MenuButton>
@@ -437,6 +470,20 @@ export function ChatComposer({
               : ""}
         </p>
       </div>
+      {drivePicker && onAddDriveFiles && (
+        <DriveAttachDialog
+          projects={driveProjects}
+          initialProjectId={driveProjects.length === 1 ? driveProjects[0]!.id : null}
+          // Solo i caricati, niente nascosti: un file di Google non ha i byte da copiare.
+          accepts={(f) => f.source === "upload" && !f.hidden}
+          note={t("chat.composer.driveNote")}
+          onClose={() => setDrivePicker(false)}
+          onAttach={(files) => {
+            setDrivePicker(false);
+            onAddDriveFiles(files);
+          }}
+        />
+      )}
     </div>
   );
 }
