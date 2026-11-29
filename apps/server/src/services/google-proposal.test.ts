@@ -535,13 +535,14 @@ describe("answerGoogleProposal / handGoogleProposal — le card della POSTA non 
         expect(await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex })).toEqual({
           ok: false,
           error: "already_handled",
-          handledBy: expect.objectContaining({ id: owner.id }),
+          // Nessuno l'ha gestita: niente `handledBy` (era il proprietario stesso, «gestita da te»).
+          retired: true,
         });
       }
       expect(await handGoogleProposal(db, { notificationId, actor: owner })).toEqual({
         ok: false,
         error: "already_handled",
-        handledBy: expect.objectContaining({ id: owner.id }),
+        retired: true,
       });
     }
 
@@ -583,7 +584,7 @@ describe("answerGoogleProposal / handGoogleProposal — le card della POSTA non 
       .returning({ id: notifications.id });
 
     const result = await answerGoogleProposal(db, { notificationId: handed!.id, actor: owner, optionIndex: 0 });
-    expect(result).toMatchObject({ ok: false, error: "already_handled" });
+    expect(result).toEqual({ ok: false, error: "already_handled", retired: true });
     expect((await readNotification(handed!.id))!.status).toBe("open");
     expect((await readEmailProposal(child.id))!.status).toBe("proposed");
     expect(await db.select().from(backlogJobs).where(eq(backlogJobs.projectId, projectId))).toHaveLength(0);
