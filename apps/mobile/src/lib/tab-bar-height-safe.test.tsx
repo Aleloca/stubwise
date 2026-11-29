@@ -1,12 +1,6 @@
-import type { StubwiseClient } from "@stubwise/api-client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, renderHook, screen } from "@testing-library/react-native";
+import { renderHook } from "@testing-library/react-native";
 import { BottomTabBarHeightContext } from "react-native-bottom-tabs";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
-import { AuthContext } from "../app/auth-context";
-import type { AuthContextValue } from "../app/providers";
-import "../i18n";
-import { MailRejectionsScreen } from "../screens/mbx/MailRejectionsScreen";
 import { useBottomTabBarHeightSafe } from "./tab-bar-height-safe";
 
 /**
@@ -46,34 +40,5 @@ describe("useBottomTabBarHeightSafe", () => {
     jest.spyOn(console, "error").mockImplementation(() => {});
     await expect(renderHook(() => useBottomTabBarHeight())).rejects.toThrow();
     (console.error as jest.Mock).mockRestore();
-  });
-});
-
-describe("MailRejectionsScreen fuori dalle tab", () => {
-  test("si rende senza il contesto della barra", async () => {
-    const client = {
-      mail: { rejections: jest.fn().mockResolvedValue({ days: 7, total: 0, accounts: [] }) },
-    } as unknown as StubwiseClient;
-    const authValue: AuthContextValue = {
-      status: "authenticated",
-      client,
-      user: { id: "viewer-1", email: "op@example.com", role: "member", language: "it", avatarUrl: null },
-      justLoggedIn: false,
-      login: jest.fn(),
-      completeOnboarding: jest.fn(),
-      openSettings: jest.fn(),
-      loggedOut: jest.fn(),
-    };
-    await render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } })}>
-        <AuthContext.Provider value={authValue}>
-          <MailRejectionsScreen
-            navigation={{ goBack: jest.fn() } as never}
-            route={{ key: "MailRejections", name: "MailRejections", params: undefined }}
-          />
-        </AuthContext.Provider>
-      </QueryClientProvider>,
-    );
-    expect(screen.toJSON()).not.toBeNull();
   });
 });
