@@ -1,5 +1,5 @@
 import { appUrl } from "@stubwise/shared";
-import { comments, createTicket, prReleaseNotes, prReviews, projects, releaseCiRuns, releaseCodeSeqs, releases, repositories, servers, ticketRepositories, tickets, type Db } from "@stubwise/db";
+import { comments, createTicket, prReleaseNotes, prReviews, projects, releaseCiRuns, releaseCodeSeqs, releaseNotesWritten, releases, repositories, servers, ticketRepositories, tickets, type Db } from "@stubwise/db";
 import { aiBudgetState, productionForStatus, publishNotification, releaseProductionOf } from "@stubwise/notifications";
 import {
   countedReleaseRuns,
@@ -17,6 +17,7 @@ import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import { inProjectsStrict, isAllProjects, projectPermissionsFor, visibleProjectIds } from "../auth/access.js";
 import type { SessionUser } from "../auth/session.js";
 import { startRun } from "./jobs.js";
+import { releaseNoteOf } from "./release-history.js";
 
 /**
  * IL RILASCIO NASCE DAL MERGE (area 8, F1, S3). Un rilascio = un merge di una
@@ -332,6 +333,11 @@ async function rowOf(db: Db, viewer: Viewer, release: ReleaseRecord, now: Date, 
       fixTask,
       permissions: { fix, startFix: fix && scope.perms?.has("runs.start") === true && !scope.budgetExhausted },
       waitsOnViewer: status.kind === "failed" && !fixOpen && release.mergedBy === viewer.id,
+      origin: release.origin,
+      fromSha: release.fromSha,
+      rewritten: release.rewritten,
+      open: release.openUntil !== null && release.openUntil.getTime() > now.getTime(),
+      hasNote: (await db.select({ id: releaseNotesWritten.id }).from(releaseNotesWritten).where(eq(releaseNotesWritten.releaseId, release.id)).limit(1)).length > 0,
     },
   };
 }
@@ -442,6 +448,7 @@ export async function getRelease(db: Db, viewer: Viewer, code: string, now = new
     relatedTaskCode: await relatedTaskCodeOf(db, viewer, r),
     fixBlock: scope.budgetExhausted ? { reason: "monthly_budget" } : null,
     productionServer: production.serverId && server ? { serverId: production.serverId, serverName: server.name, reportedSha: production.reportedSha } : null,
+    note: await releaseNoteOf(db, r.id),
   };
 }
 

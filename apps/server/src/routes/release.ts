@@ -10,6 +10,7 @@ import { listReleaseQueue, releasePullRequest } from "../services/release.js";
 import { fixRelease, getRelease, listProjectReleases, ReleaseError, searchReleases } from "../services/releases.js";
 import { listOpenPulls, setPrAnalysisOnly } from "../services/pulls.js";
 import { getPrReleaseNotes, putPrReleaseNotes } from "../services/pr-release-notes.js";
+import { getReleaseHistoryNote, listReleaseHistory } from "../services/release-history.js";
 import { authErrorResponses, errorSchema } from "./shared.js";
 
 const releaseParamsSchema = z.object({ id: z.uuid(), repositoryId: z.uuid() });
@@ -40,6 +41,40 @@ export async function releaseRoutes(instance: FastifyInstance): Promise<void> {
   };
   app.get("/projects/:projectId/releases", { config: { access: { kind: "user" }, mcp: { action: "releases.list", summary: "I rilasci di un progetto, con stato e PR comprese.", effect: "read" } }, schema: { params: z.object({ projectId: z.uuid() }) } }, async (request, reply) =>
     handle(reply, async () => ({ items: await listProjectReleases(app.db, request.user!, request.params.projectId) })),
+  );
+  // Rilasci unici (29 nov 2026): lo STORICO delle note (le note del giro
+  // notturno di prima), per chi vede il progetto (404 altrimenti, nel servizio).
+  app.get(
+    "/projects/:projectId/release-history",
+    {
+      config: { access: { kind: "user" }, mcp: { action: "releases.history", summary: "Lo storico delle note di rilascio di un progetto (le note del giro notturno di prima), dalla più recente; `q` cerca nel testo.", effect: "read" } },
+      schema: {
+        params: z.object({ projectId: z.uuid() }),
+        querystring: z.object({
+          q: z.string().max(200).optional(),
+          repositoryId: z.uuid().optional(),
+          significant: z.enum(["true", "false"]).optional(),
+          before: z.iso.datetime().optional(),
+        }),
+      },
+    },
+    async (request, reply) =>
+      handle(reply, () =>
+        listReleaseHistory(app.db, request.user!, request.params.projectId, {
+          ...(request.query.q ? { q: request.query.q } : {}),
+          ...(request.query.repositoryId ? { repositoryId: request.query.repositoryId } : {}),
+          significant: request.query.significant === "true",
+          ...(request.query.before ? { before: new Date(request.query.before) } : {}),
+        }),
+      ),
+  );
+  app.get(
+    "/release-notes/:id",
+    {
+      config: { access: { kind: "user" }, mcp: { action: "releases.historyNote", summary: "Una nota di rilascio intera (dello storico o di un rilascio), dal suo id.", effect: "read" } },
+      schema: { params: z.object({ id: z.uuid() }) },
+    },
+    async (request, reply) => handle(reply, () => getReleaseHistoryNote(app.db, request.user!, request.params.id)),
   );
   // S5b: le PR aperte del progetto, a chi lo vede (la coda resta di `release.merge`).
   app.get("/projects/:projectId/pulls", { config: { access: { kind: "user" }, mcp: { action: "pulls.list", summary: "Le PR aperte di un progetto, con review, stato dei controlli e task collegata.", effect: "read" } }, schema: { params: z.object({ projectId: z.uuid() }) } }, async (request, reply) =>

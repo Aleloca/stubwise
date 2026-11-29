@@ -42,6 +42,18 @@ describe("client.releases", () => {
     expect(call(fetchImpl)).toMatchObject({ method: "GET", url: "https://x.test/api/releases/search?q=v7+%26+co" });
   });
 
+  it("rilasci unici: lo storico delle note, coi filtri in query, e una nota per id", async () => {
+    const { c, fetchImpl } = client({ items: [], next: null });
+    await c.releases.history("p1");
+    await c.releases.history("p1", { q: "checkout", repositoryId: "r1", significant: true, before: "2026-11-01T03:00:00.000Z" });
+    await c.releases.historyNote("n1");
+    expect(call(fetchImpl)).toMatchObject({ method: "GET", url: "https://x.test/api/projects/p1/release-history" });
+    expect(call(fetchImpl, 1).url).toBe(
+      "https://x.test/api/projects/p1/release-history?q=checkout&repositoryId=r1&significant=true&before=2026-11-01T03%3A00%3A00.000Z",
+    );
+    expect(call(fetchImpl, 2)).toMatchObject({ method: "GET", url: "https://x.test/api/release-notes/n1" });
+  });
+
   it("le note di una PR e «Solo analisi»", async () => {
     const { c, fetchImpl } = client({});
     await c.releases.releaseNotes("r1", 42);
