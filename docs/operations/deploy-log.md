@@ -8146,3 +8146,23 @@ deploy o di un rollback che la tocca.
   di R2 nomina le colonne Slack a ogni richiesta autenticata, e darebbe 500.
   Per tornare a R2 o prima serve il backup fatto prima di R3b (o quello di
   prima di R3), coi dati di dopo persi.
+
+- **«Widget e correzioni sui server raggiungibili» (28 nov 2026)**: ramo
+  `fix/widget-monitor`, due difetti trovati riscrivendo la guida.
+  - **Correzioni sui server**: il Caddyfile passava al server solo
+    `/monitor/ingest` e `/monitor/config`; l'agente con
+    `STUBWISE_OPERATIONS=1` chiama anche `GET /monitor/commands` e
+    `POST /monitor/commands/<id>/result`, che ricevevano l'app (200
+    `text/html`) invece del server. Ora `@backend` li proxa.
+  - **Snippet del widget**: l'app faceva copiare un DSN
+    (`https://host/widget/<id progetto>?key=…`) che il widget rifiuta
+    («DSN malformato»); ora è `https://KEY@host/p/<slug del progetto>`, la
+    forma di `parseWidgetDsn`. Chi ha già incollato lo snippet vecchio deve
+    ricopiarlo (quello vecchio non è mai partito).
+  **Deploy**: solo `caddy` (Caddyfile e renderer). Server, worker e
+  l'agente sui server monitorati NON si toccano: l'agente chiama già quei
+  percorsi, e riprende da solo al giro dopo il deploy.
+  **Controllo dopo il deploy**: `curl -s -o /dev/null -w '%{http_code} %{content_type}\n' https://<dominio>/monitor/commands`
+  non deve più dire `text/html` (senza chiave: la 401 JSON del server).
+  **Rollback**: si scende `caddy` all'immagine di prima, senza altro da
+  ripulire (tornano i due difetti).
