@@ -407,7 +407,9 @@ export async function runNight(
         runs.push({
           repo,
           exclusive: l.exclusive,
-          stage: "summary",
+          // Un repository nel giro solo per le note dei rilasci non paga
+          // nemmeno i riassunti rimasti in coda da quando report o Docs erano accesi (revisione).
+          stage: repo.dailyReport || repo.docsNightly ? "summary" : "release",
           plan: plan === null || plan === "generation_running" ? null : plan,
           notes: [],
           releaseWaits: new Set(),
@@ -777,9 +779,19 @@ export async function hasPendingNightWork(deps: Pick<NightlyDeps, "db">, night: 
         eq(nightlyItems.status, "pending"),
         sql`(${nightlyItems.claimedAt} IS NULL OR ${nightlyItems.claimedAt} < now() - ${NIGHTLY_ITEM_LEASE_MS} * interval '1 millisecond')`,
         sql`(${nightlyItems.lastFailedNight} IS NULL OR ${nightlyItems.lastFailedNight} <> ${night}::date)`,
-        or(eq(projects.dailyReportEnabled, true), docsNightlyOn),
-        // Gli elementi dei Docs di un progetto col modulo spento aspettano in coda: non fanno ripartire il giro.
-        or(inArray(nightlyItems.phase, ["summary", "daily_report"]), sql`'docs' = any(${projects.modules})`),
+        // Per fase, come il giro li consuma (revisione dei rilasci unici):
+        // riassunti e report col report o i Docs notturni accesi; le note dei
+        // rilasci anche col solo modulo Rilasci (`loadRepos`); gli elementi
+        // dei Docs di un progetto col modulo spento aspettano in coda.
+        or(
+          and(inArray(nightlyItems.phase, ["summary", "daily_report"]), or(eq(projects.dailyReportEnabled, true), docsNightlyOn)),
+          and(eq(nightlyItems.phase, "release"), or(releasesOn, docsNightlyOn)),
+          and(
+            inArray(nightlyItems.phase, ["page_update", "page_create"]),
+            or(eq(projects.dailyReportEnabled, true), docsNightlyOn),
+            sql`'docs' = any(${projects.modules})`,
+          ),
+        ),
         // Gli elementi di un progetto in pausa non fanno ripartire il giro (review M4).
         // La pausa di F4 e l'archivio di F6, dal frammento condiviso.
         projectQueueRunnable(sql`${projects.id}`),

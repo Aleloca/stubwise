@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   alertSubscriptions,
+  nightlyItems,
   notifications,
   projectMembers,
   releaseCiRuns,
@@ -204,6 +205,26 @@ describe("processReleasePushes", () => {
       await run(13);
       expect((await releasesOf(s.repositoryId)).length, acted).toBe(2);
     }
+  });
+
+  it("revisione: un rilascio la cui nota è già in coda (elemento `release` in attesa) non si estende più", async () => {
+    const s = await setup();
+    await push(s.repositoryId, 0);
+    await run(3);
+    const [rel] = await releasesOf(s.repositoryId);
+    await t.db.insert(nightlyItems).values({
+      repositoryId: s.repositoryId,
+      projectId: s.projectId,
+      phase: "release",
+      key: `notes:${rel!.code}`,
+      payload: { releases: [{ id: rel!.id, code: rel!.code, fromSha: null, toSha: rel!.mergeSha, commits: [], subjects: [], rewritten: false }], toSha: rel!.mergeSha, planToSha: null },
+      night: "2026-11-29",
+    });
+    await push(s.repositoryId, 10);
+    await run(13);
+    const rows = await releasesOf(s.repositoryId);
+    expect(rows).toHaveLength(2);
+    expect(rows[0]!.mergeSha).toBe(rel!.mergeSha);
   });
 
   it("più push in attesa nello stesso giro si trattano in ordine d'arrivo, per repository", async () => {

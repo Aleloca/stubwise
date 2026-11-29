@@ -54,7 +54,8 @@ export async function releaseRoutes(instance: FastifyInstance): Promise<void> {
           q: z.string().max(200).optional(),
           repositoryId: z.uuid().optional(),
           significant: z.enum(["true", "false"]).optional(),
-          before: z.iso.datetime().optional(),
+          // Il cursore `next` della pagina prima (`<data ISO>|<id>`).
+          before: z.string().max(100).optional(),
         }),
       },
     },
@@ -64,7 +65,7 @@ export async function releaseRoutes(instance: FastifyInstance): Promise<void> {
           ...(request.query.q ? { q: request.query.q } : {}),
           ...(request.query.repositoryId ? { repositoryId: request.query.repositoryId } : {}),
           significant: request.query.significant === "true",
-          ...(request.query.before ? { before: new Date(request.query.before) } : {}),
+          ...(request.query.before ? { before: request.query.before } : {}),
         }),
       ),
   );

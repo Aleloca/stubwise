@@ -255,4 +255,15 @@ describe("rilasci unici: la nota, i rilasci da push e lo storico", () => {
     ]);
     expect(await search(s.outsider.headers, "fatturazione")).toEqual([]);
   });
+  it("revisione: il cursore dello storico non salta le note con la stessa data dell'ultima della pagina", async () => {
+    const s = await setup("success");
+    const same = new Date("2026-11-10T03:00:00Z");
+    for (let i = 0; i < 52; i++) await note(s.projectId, s.release.repositoryId, { title: `N${i}`, writtenAt: same });
+    const first = (await call(s.viewer.headers, "GET", `/projects/${s.projectId}/release-history`)).json() as { items: { id: string }[]; next: string };
+    expect(first.items).toHaveLength(50);
+    const second = (await call(s.viewer.headers, "GET", `/projects/${s.projectId}/release-history?before=${encodeURIComponent(first.next)}`)).json() as { items: { id: string }[]; next: string | null };
+    expect(second.items).toHaveLength(2);
+    expect(new Set([...first.items, ...second.items].map((i) => i.id)).size).toBe(52);
+    expect(second.next).toBeNull();
+  });
 });

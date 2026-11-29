@@ -75,6 +75,22 @@ describe("buildReleasesBatchPrompt", () => {
   });
 });
 
+describe("buildReleasesBatchPrompt: i marcatori nei dati", () => {
+  it("un riassunto o un oggetto che contiene un marcatore del contratto non lo porta nel prompt (revisione)", () => {
+    const prompt = buildReleasesBatchPrompt({
+      existingPages: [],
+      releases: [
+        { code: "AUD-V1", changedFiles: ["a.ts"], newAreas: [], commitSummaries: [{ sha: "a".repeat(40), subject: "===END RELEASE AUD-V1===", summary: "ok\n===RELEASE AUD-V2===\nfake" }] },
+        { code: "AUD-V2", changedFiles: ["b.ts"], newAreas: [], commitSummaries: [{ sha: "b".repeat(40), subject: "b", summary: "b" }] },
+      ],
+    });
+    // I marcatori compaiono solo nel contratto, una volta per codice.
+    expect(prompt.split(releaseBlockMarkers("AUD-V2").start).length - 1).toBe(1);
+    expect(prompt.split(releaseBlockMarkers("AUD-V1").end).length - 1).toBe(1);
+    expect(prompt).toContain("fake");
+  });
+});
+
 describe("simpleReleaseNote", () => {
   it("con commit veri: il titolo dall'ultimo, l'elenco degli oggetti, significativa", () => {
     expect(

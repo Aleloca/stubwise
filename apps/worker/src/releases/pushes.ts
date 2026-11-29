@@ -1,5 +1,5 @@
 import { appUrl } from "@stubwise/shared";
-import { projects, releaseCiRuns, releaseCodeSeqs, releaseNotesWritten, releasePushes, releases, repositories, type Db } from "@stubwise/db";
+import { nightlyItems, projects, releaseCiRuns, releaseCodeSeqs, releaseNotesWritten, releasePushes, releases, repositories, type Db } from "@stubwise/db";
 import { changesUrl } from "@stubwise/git";
 import { publishNotification } from "@stubwise/notifications";
 import { and, asc, desc, eq, exists, gt, isNull, lte, or, sql } from "drizzle-orm";
@@ -190,6 +190,8 @@ async function openReleaseAt(tx: Tx, repositoryId: string, at: Date) {
         isNull(releases.seenInProductionAt),
         isNull(releases.fixTicketId),
         sql`not ${exists(tx.select({ one: sql`1` }).from(releaseNotesWritten).where(eq(releaseNotesWritten.releaseId, releases.id)))}`,
+        // Nemmeno uno la cui nota è già in coda (revisione): la nota copre la foto presa all'accodamento.
+        sql`not exists (select 1 from ${nightlyItems} where ${nightlyItems.repositoryId} = ${releases.repositoryId} and ${nightlyItems.phase} = 'release' and ${nightlyItems.status} = 'pending' and ${nightlyItems.payload} -> 'releases' @> jsonb_build_array(jsonb_build_object('id', ${releases.id}::text)))`,
       ),
     )
     .orderBy(desc(releases.createdAt))

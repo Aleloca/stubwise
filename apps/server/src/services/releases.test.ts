@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { prReleaseNotes, releases, repositories, users, type Db } from "@stubwise/db";
+import { prReleaseNotes, releasePushes, releases, repositories, users, type Db } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import { seedRepository, startTestDb } from "@stubwise/db/testing";
 import { eq, sql } from "drizzle-orm";
@@ -166,6 +166,38 @@ describe("recordRelease e i rilasci da push (rilasci unici)", () => {
     await recordRelease(db, input(r.id, r.defaultBranch, { prNumber: 31, mergeSha: "2".repeat(40), mergedAt: new Date("2026-11-02T10:00:00Z") }));
     const rows = (await releasesOf(r.id)).sort((a, b) => a.seq - b.seq);
     expect(rows.map((x) => x.fromSha)).toEqual([null, "1".repeat(40)]);
+  });
+
+  it("revisione: il push del merge DENTRO un gruppo poi avanzato oltre (merge in ritardo) converte quel rilascio, non ne crea un secondo", async () => {
+    const r = await repo();
+    const pushed = await pushRelease(r, "9".repeat(40), 1);
+    // Il gruppo: il push del merge (8…) e poi un push diretto che ha spostato la testa a 9….
+    await db.insert(releasePushes).values([
+      { repositoryId: r.id, beforeSha: "7".repeat(40), afterSha: "8".repeat(40), state: "released", releaseId: pushed.id },
+      { repositoryId: r.id, beforeSha: "8".repeat(40), afterSha: "9".repeat(40), state: "released", releaseId: pushed.id },
+    ]);
+    const out = await recordRelease(db, input(r.id, r.defaultBranch, { prNumber: 40, mergeSha: "8".repeat(40) }));
+    expect(out).toMatchObject({ releaseId: pushed.id, created: false });
+    expect(await releasesOf(r.id)).toHaveLength(1);
+  });
+
+  it("revisione: recordRelease prende lo stesso lock del worker sui push del repository", async () => {
+    const r = await repo();
+    await pushRelease(r, "6".repeat(40), 1);
+    // Il worker tiene il lock (una transazione aperta): il merge aspetta, poi converte.
+    let release!: () => void;
+    const held = db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`release-push:${r.id}`}))`);
+      await new Promise<void>((resolve) => (release = resolve));
+    });
+    await new Promise((res) => setTimeout(res, 50));
+    let done = false;
+    const merging = recordRelease(db, input(r.id, r.defaultBranch, { prNumber: 41, mergeSha: "6".repeat(40) })).then((x) => ((done = true), x));
+    await new Promise((res) => setTimeout(res, 300));
+    expect(done).toBe(false);
+    release();
+    await held;
+    expect(await merging).toMatchObject({ created: false });
   });
 
   it("un rilascio da PR con lo stesso sha di un'ALTRA PR non viene convertito (si guarda solo un rilascio da push)", async () => {

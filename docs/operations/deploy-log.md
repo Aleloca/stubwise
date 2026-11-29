@@ -8239,7 +8239,12 @@ deploy o di un rollback che la tocca.
   rilasci da push come rilasci col link al confronto al posto della PR
   (`pr_url` non è mai null); il worker di prima riparte con le note
   giornaliere dal `toSha` dell'ultimo elemento `release` (il payload nuovo lo
-  tiene), senza rifare giorni già coperti. Le note scritte dopo il deploy
+  tiene), senza rifare giorni già coperti — esatto quando il ramo di
+  rilascio è il ramo di default; con un `release_branch` diverso quel
+  `toSha` non è sul ramo che il worker di prima pianifica, e la sua prima
+  nota ripiega sui commit della finestra (`listDefaultBranchCommitsSince`).
+  Gli elementi `release` del formato di prima ancora in coda al deploy il
+  worker nuovo li chiude senza note. Le note scritte dopo il deploy
   restano solo in `release_notes_written` (non compaiono nei Docs di prima):
   limite accettato. Da togliere prima di riportare su il rilascio dopo un
   rollback: niente (le righe `pending` di `release_pushes` si trattano al

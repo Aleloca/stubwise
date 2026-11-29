@@ -166,6 +166,12 @@ async function loadExistingPages(db: Db, repositoryId: string) {
  * `unavailable`/`failed` non scrivono niente; `waiting` vuole `releaseItem`.
  */
 export async function runReleaseItem(deps: NightlyDeps, repo: NightlyRepo, item: NightlyItem): Promise<ReleaseItemOutcome> {
+  // Un elemento del formato di prima (una nota per intervallo, prima dei
+  // rilasci unici): non c'è più niente da scrivere da lì, si chiude.
+  if (!Array.isArray(item.payload.releases) && typeof item.payload.toSha === "string") {
+    await completeWith(deps.db, item.id, item.payload, []);
+    return { status: "done", notes: [], noteIds: [] };
+  }
   const listed = readReleases(item.payload);
   if (listed === null) return { status: "failed", error: "payload delle note non valido" };
   // Solo i rilasci che esistono ancora e non hanno già la nota (un giro prima ne ha scritte alcune).
@@ -174,7 +180,7 @@ export async function runReleaseItem(deps: NightlyDeps, repo: NightlyRepo, item:
     ids.length === 0
       ? []
       : await deps.db
-          .select({ id: releases.id, origin: releases.origin })
+          .select({ id: releases.id, origin: releases.origin, mergeSha: releases.mergeSha })
           .from(releases)
           .where(
             and(
@@ -183,7 +189,10 @@ export async function runReleaseItem(deps: NightlyDeps, repo: NightlyRepo, item:
             ),
           );
   const originOf = new Map(alive.map((r) => [r.id, r.origin]));
-  const todo = listed.filter((r) => originOf.has(r.id));
+  const headOf = new Map(alive.map((r) => [r.id, r.mergeSha]));
+  // Una testa cambiata dopo l'accodamento (revisione): la nota sul range
+  // vecchio mentirebbe. Si salta; la notte dopo il rilascio si riaccoda.
+  const todo = listed.filter((r) => originOf.has(r.id) && headOf.get(r.id) === r.toSha);
   if (todo.length === 0) {
     await completeWith(deps.db, item.id, item.payload, []);
     return { status: "done", notes: [], noteIds: [] };

@@ -23,12 +23,19 @@ rollback.
   il cui `after_sha` è il commit di un rilascio del repository (per prefisso,
   nei due versi) diventa `absorbed`. Se il merge arriva DOPO che il push è
   diventato un rilascio, `recordRelease` lo trova per `merge_sha` (solo
-  `origin = 'push'`) e lo converte in quello della PR: stesso codice, stesse
-  run, stessa nota. Una PR non si converte mai in un'altra.
+  `origin = 'push'`, la testa O uno qualunque dei suoi push: il push del
+  merge può stare dentro un gruppo già avanzato) e lo converte in quello
+  della PR: stesso codice, stesse run, stessa nota; i push diretti dello
+  stesso gruppo restano in quel rilascio, ora della PR (limite accettato). Una
+  PR non si converte mai in un'altra. `recordRelease` prende lo STESSO
+  advisory lock del worker (`release-push:<repository>`): merge e push dello
+  stesso commit non si incrociano fra il controllo e l'insert.
 - **I push si raggruppano ESTENDENDO il rilascio aperto, mai uno su cui
   qualcuno ha già agito.** Aperto = `open_until` (ultimo push + 60′) dopo il
   push, `group_started_at` entro 4 h, nessun «visto in produzione», nessuna
-  task di «Fai sistemare a Claude», nessuna nota scritta, push non forzato.
+  task di «Fai sistemare a Claude», nessuna nota scritta NÉ in coda (un
+  elemento `release` in attesa lo nomina), push non forzato. La fase delle
+  note salta comunque un rilascio la cui testa non è più quella accodata.
   Estendere sposta `merge_sha` sulla testa e azzera le run e i loro avvisi
   (la CI che conta è quella della testa); `release.merged` esce solo alla
   nascita. Un merge di PR e un force push chiudono il gruppo aperto.

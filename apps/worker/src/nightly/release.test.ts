@@ -326,6 +326,24 @@ describe("runReleaseItem", () => {
     expect(run).toHaveBeenCalledTimes(1);
   });
 
+  it("revisione: un rilascio la cui testa è cambiata dopo l'accodamento non riceve una nota sul range vecchio (la notte dopo si riaccoda)", async () => {
+    const r = await seedRelease();
+    const { deps, run } = makeDeps({ subjectsOf: { [r.mergeSha]: ["a"] } });
+    const item = await enqueueAndClaim(deps, repoFor(null, false));
+    await testDb.db.update(releases).set({ mergeSha: `b${"0".repeat(39)}` }).where(eq(releases.id, r.id));
+    expect(await runReleaseItem(deps, repoFor(null, false), item)).toEqual({ status: "done", notes: [], noteIds: [] });
+    expect(run).not.toHaveBeenCalled();
+    expect(await notesOf()).toEqual([]);
+  });
+
+  it("revisione: un elemento del formato di prima (una nota per intervallo) si chiude senza note, non fallisce ogni notte", async () => {
+    await enqueueItems(testDb.db, [{ repositoryId, projectId, phase: "release", key: "a..b", payload: { fromSha: sha("a"), toSha: sha("b"), commits: [sha("1")] } }], NIGHT1);
+    const { deps, run } = makeDeps();
+    const item = (await claimNext(testDb.db, repositoryId, "release"))!;
+    expect(await runReleaseItem(deps, repoFor(null), item)).toEqual({ status: "done", notes: [], noteIds: [] });
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it("un rilascio eliminato, o già annotato, non si riscrive: l'elemento si chiude", async () => {
     const r = await seedRelease();
     const { deps, run } = makeDeps();

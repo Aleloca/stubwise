@@ -1,5 +1,5 @@
 import { appUrl } from "@stubwise/shared";
-import { comments, createTicket, prReleaseNotes, prReviews, projects, releaseCiRuns, releaseCodeSeqs, releaseNotesWritten, releases, repositories, servers, ticketRepositories, tickets, type Db } from "@stubwise/db";
+import { comments, createTicket, prReleaseNotes, prReviews, projects, releaseCiRuns, releaseCodeSeqs, releaseNotesWritten, releasePushes, releases, repositories, servers, ticketRepositories, tickets, type Db } from "@stubwise/db";
 import { aiBudgetState, productionForStatus, publishNotification, releaseProductionOf } from "@stubwise/notifications";
 import {
   countedReleaseRuns,
@@ -72,6 +72,10 @@ async function nextSeq(tx: Tx, projectId: string): Promise<number> {
 
 export async function recordRelease(db: Db, input: RecordReleaseInput): Promise<RecordReleaseResult> {
   return db.transaction(async (tx) => {
+    // Rilasci unici (revisione): lo STESSO lock del worker che trasforma i
+    // push in rilasci (`releases/pushes.ts`): il merge e il push dello stesso
+    // commit non si incrociano mai fra il controllo e l'insert.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`release-push:${input.repositoryId}`}))`);
     const [repo] = await tx
       .select({ projectId: projects.id, defaultBranch: repositories.defaultBranch, releaseBranch: repositories.releaseBranch, projectCode: projects.code })
       .from(repositories)
@@ -188,9 +192,16 @@ async function findPushRelease(tx: Tx, input: RecordReleaseInput): Promise<{ id:
       and(
         eq(releases.repositoryId, input.repositoryId),
         eq(releases.origin, "push"),
-        or(sql`starts_with(${releases.mergeSha}, ${input.mergeSha})`, sql`starts_with(${input.mergeSha}, ${releases.mergeSha})`),
+        or(
+          sql`starts_with(${releases.mergeSha}, ${input.mergeSha})`,
+          sql`starts_with(${input.mergeSha}, ${releases.mergeSha})`,
+          // Il push del merge può stare DENTRO il gruppo, con la testa già
+          // avanzata oltre (revisione): conta ogni push del rilascio.
+          sql`exists (select 1 from ${releasePushes} where ${releasePushes.releaseId} = ${releases.id} and (starts_with(${releasePushes.afterSha}, ${input.mergeSha}) or starts_with(${input.mergeSha}, ${releasePushes.afterSha})))`,
+        ),
       ),
     )
+    .limit(1)
     .for("update");
   return row ?? null;
 }

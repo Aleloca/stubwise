@@ -680,6 +680,18 @@ describe("runNight: note dei rilasci (rilasci unici)", () => {
     expect(h.run).not.toHaveBeenCalled();
   });
 
+  it("revisione: solo Rilasci acceso → i riassunti rimasti in coda non si fanno, e un elemento delle note in attesa fa ripartire il giro", async () => {
+    const a = await seedNightRepo("alpha", { docs: false, dailyReport: false });
+    await db.insert(nightlyItems).values({ projectId: a.projectId, repositoryId: a.repositoryId, phase: "summary", key: sha("3"), payload: {}, night: NIGHT } as never);
+    const h = harness({ commitsByUrl: { [a.url]: [commit("3", "c3")] }, mirrors: { listCommitsBetween: vi.fn() } as never });
+    await runNight(h.deps, NOW);
+    expect(h.run).not.toHaveBeenCalled();
+    expect(await itemsOf(a.repositoryId, "summary")).toEqual([expect.objectContaining({ status: "pending" })]);
+    await db.delete(nightlyItems);
+    await db.insert(nightlyItems).values({ projectId: a.projectId, repositoryId: a.repositoryId, phase: "release", key: "notes:X-V1", payload: {}, night: NIGHT } as never);
+    expect(await hasPendingNightWork({ db }, NIGHT)).toBe(true);
+  });
+
   it("con la sezione Rilasci spenta e niente report né Docs, il repository resta fuori dal giro", async () => {
     const a = await seedNightRepo("alpha", { docs: false, dailyReport: false });
     await db.update(projects).set({ modules: ["docs"] }).where(eq(projects.id, a.projectId));

@@ -26,8 +26,9 @@ export interface ReleaseSearchResult {
 
 /**
  * Rilasci unici: una nota dello STORICO trovata da ⌘K (il testo combacia).
- * Il link è la vista Storico della sezione Rilasci del progetto. Un client di
- * prima non lo riceve mai: arriva solo da un server che lo conosce.
+ * Il link è la vista Storico della sezione Rilasci del progetto. Limite
+ * accettato: un'app desktop di prima, contro un server nuovo, lo riceve e lo
+ * mostra come un rilascio senza stato (il dmg si aggiorna a mano).
  */
 export interface ReleaseNoteSearchResult {
   kind: "release_note";

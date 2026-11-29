@@ -1,6 +1,6 @@
 import { releaseNotesWritten, releases, repositories, type Db } from "@stubwise/db";
 import type { ReleaseHistoryNote, ReleaseHistoryRow, ReleaseNote, ReleaseNoteLink } from "@stubwise/shared";
-import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { projectPermissionsFor } from "../auth/access.js";
 import type { SessionUser } from "../auth/session.js";
 import { ReleaseError } from "./releases.js";
@@ -63,7 +63,7 @@ export async function listReleaseHistory(
   db: Db,
   viewer: Viewer,
   projectId: string,
-  opts: { q?: string; repositoryId?: string; significant?: boolean; before?: Date } = {},
+  opts: { q?: string; repositoryId?: string; significant?: boolean; before?: string } = {},
 ): Promise<{ items: ReleaseHistoryRow[]; next: string | null }> {
   if ((await projectPermissionsFor(db, viewer, projectId)) === null) throw notFound();
   const q = opts.q?.trim() ?? "";
@@ -78,7 +78,7 @@ export async function listReleaseHistory(
         isNull(releaseNotesWritten.releaseId),
         opts.repositoryId ? eq(releaseNotesWritten.repositoryId, opts.repositoryId) : undefined,
         opts.significant === true ? eq(releaseNotesWritten.significant, true) : undefined,
-        opts.before ? lt(releaseNotesWritten.writtenAt, opts.before) : undefined,
+        cursorWhere(opts.before),
         q.length > 0 ? sql`${releaseNotesWritten.searchTsv} @@ websearch_to_tsquery('english', ${q})` : undefined,
       ),
     )
@@ -95,8 +95,23 @@ export async function listReleaseHistory(
       writtenAt: note.writtenAt.toISOString(),
       excerpt: excerptOf(note.body),
     })),
-    next: rows.length > HISTORY_PAGE ? page.at(-1)!.note.writtenAt.toISOString() : null,
+    next: rows.length > HISTORY_PAGE ? `${page.at(-1)!.note.writtenAt.toISOString()}|${page.at(-1)!.note.id}` : null,
   };
+}
+
+/**
+ * Il cursore dello storico: `<data ISO>|<id>` (l'ordine è data e id
+ * decrescenti, e più note possono avere la stessa data, revisione). Una data
+ * sola, senza id, vale «prima di quella data». Un cursore illeggibile non
+ * filtra niente.
+ */
+function cursorWhere(before: string | undefined) {
+  if (!before) return undefined;
+  const [iso, id] = before.split("|");
+  const at = new Date(iso ?? "");
+  if (Number.isNaN(at.getTime())) return undefined;
+  if (!id || !/^[0-9a-f-]{36}$/i.test(id)) return lt(releaseNotesWritten.writtenAt, at);
+  return or(lt(releaseNotesWritten.writtenAt, at), and(eq(releaseNotesWritten.writtenAt, at), lt(releaseNotesWritten.id, id)));
 }
 
 /** Una nota intera (dello storico o di un rilascio), per id; 404 se chi guarda non ne vede il progetto. */
