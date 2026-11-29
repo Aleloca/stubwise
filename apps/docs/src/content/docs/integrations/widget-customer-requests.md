@@ -34,7 +34,7 @@ token signed with the secret, and the secret only lives on your server.
 
 ## 1. Generate the identity secret
 
-In **Support → Widgets**, open your widget with **Edit …** and go to the
+In **Project → Support → Widgets**, open your widget with **Edit** and go to the
 **Customer identity** section. Choose **Make a secret…**, then **Make secret**;
 Stubwise asks you to confirm your second factor. The secret is shown only
 then ("This secret is shown only now."): **Copy** it, store it like any other
@@ -54,7 +54,7 @@ widget refuse a chat without a valid token. Turn it on once your site always
 passes the token: from then on, nobody can chat while claiming to be another
 customer. Without a secret the switch is disabled ("Make a secret first.").
 
-In a conversation's detail, your team sees whether the customer is a
+In a conversation's detail in [Support](/docs/app/support/), your team sees whether the customer is a
 **Verified customer** or was **Declared by the site**.
 
 ## 2. Sign the token on your backend
@@ -145,7 +145,8 @@ Stubwise.initWidget({
 With a token, the email and name in the token win over the ones in `user`.
 
 Only conversations opened **with a token** appear on the requests page. The
-ones opened before you added it stay in your team's Support view. A customer
+ones opened before you added it stay in your team's
+[Support](/docs/app/support/) section. A customer
 who comes back signed, to a conversation the widget remembers from before,
 continues in a new conversation: what they write signed is always on the
 requests page.

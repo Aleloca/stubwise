@@ -9,10 +9,10 @@ const l = (path: string) => `${base}/${path}`;
 ---
 
 <section class="section" id="fix">
-  <p class="section-eyebrow"><span class="t-dim">&gt;</span> fix <span class="t-dim">[05/15]</span></p>
+  <p class="section-eyebrow"><span class="t-dim">&gt;</span> fix <span class="t-dim">[05/14]</span></p>
   <h3 class="section-title rise">A fix that earns its merge.</h3>
   <p class="lead rise">
-    Errors from the SDKs collapse into <strong>one ticket per fingerprint</strong>.
+    Errors from the SDKs collapse into <strong>one task per fingerprint</strong>.
     The worker triages it, plans with a strong model in read-only mode,
     executes with a cheaper one in an ephemeral worktree, and runs
     <strong>your</strong> tests — the pull request opens only when they pass.
@@ -23,7 +23,7 @@ const l = (path: string) => `${base}/${path}`;
     <div class="term mock-fix" aria-hidden="true">
       <div class="term-bar">
         <span class="tl tl-red"></span><span class="tl tl-yellow"></span><span class="tl tl-green"></span>
-        <span class="term-title">ticket #142 · ai activity</span>
+        <span class="term-title">ACQ-142 · claude</span>
       </div>
       <div class="tlx">
         <div class="tlx-row">
@@ -69,7 +69,7 @@ const l = (path: string) => `${base}/${path}`;
         <div class="tlx-row">
           <p class="tlx-time">13:02</p>
           <p class="tlx-dot t-green">✓</p>
-          <p class="tlx-text"><span class="t-bold">merged</span> <span class="t-dim">→ ticket closed (webhook)</span></p>
+          <p class="tlx-text"><span class="t-bold">merged</span> <span class="t-dim">→ task closed (webhook)</span></p>
         </div>
       </div>
     </div>
@@ -86,14 +86,14 @@ const l = (path: string) => `${base}/${path}`;
     </p>
     <p class="callout" style="bottom: 2%; right: -1rem">
       <span class="callout-k">in control</span>
-      Gates by type and effort, plan approval, per-ticket and monthly budgets,
-      held jobs.
+      Auto-fix by task type and effort, plan approval, per-task and monthly
+      budgets, held jobs.
     </p>
   </div>
 
   <div class="kv rise">
     <div class="kv-row">
-      <p class="kv-k">One ticket, not twelve</p>
+      <p class="kv-k">One task, not twelve</p>
       <p class="kv-v">Similar errors collapse by fingerprint before any AI runs.</p>
     </div>
     <div class="kv-row">

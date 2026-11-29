@@ -70,12 +70,13 @@ job.
 - With **`FIX_TWO_PHASE=false`** the fix reverts to a **single run** with
   `FIX_EXECUTE_MODEL` (historic behavior, for comparison/rollback).
 
-Since the models-per-operation release, each AI operation's model can also be
-chosen in **Settings → Automation** (needs `settings.manage`). Precedence: the setting, then
-the worker environment variable above, then the built-in default. A change
-applies from the next run, without restarting the worker (a Docs generation
-keeps the model it started with). Token usage of every operation is grouped in
-**Usage**.
+Each AI operation's model can also be chosen in **Administration → AI →
+Models** (needs `settings.manage`; **Use default** goes back to the default).
+Precedence: the setting, then the worker environment variable above, then the
+built-in default. A change applies from the next run, without restarting the
+worker (a Docs generation keeps the model it started with). The cost of every
+operation is in **Administration → AI → Usage**, grouped by day, model,
+project, provider or operation.
 
 These parameters are configurable via environment variables; the auth's model is
 the one you authenticated the CLI with (API key or OAuth/MAX login, see
@@ -83,13 +84,14 @@ the one you authenticated the CLI with (API key or OAuth/MAX login, see
 
 ## Content language
 
-The language the AI **writes in** — its comments on tickets and pull requests
-across triage, plan and fix, and the text of the
-[notification](/docs/notifications/) messages — is the **content language** set
-once per instance in **Settings** (`instance_settings.content_language`).
-English is the default; Italian is also supported. This is an instance-wide
-setting, separate from each user's per-account UI language; see
-[Language & localization](/docs/getting-started/web-app/#language--localization).
+The language Claude **writes in** for the team — its comments on tasks and pull
+requests across triage, plan and fix, pull request reports, and the text of
+the [notification](/docs/notifications/) messages — is the **Content
+language**, set once per instance in **Administration → AI → Budget &
+language** (`instance_settings.content_language`). English is the default;
+Italian is also supported. This is an instance-wide setting, separate from
+each person's interface language, which is in
+[Preferences](/docs/app/preferences/).
 
 ## Commands allowed to the fix agent
 

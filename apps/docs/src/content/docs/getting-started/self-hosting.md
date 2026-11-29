@@ -6,7 +6,7 @@ description: Install Stubwise on your own server in a few minutes with Docker Co
 Stubwise self-hosts with Docker Compose. The stack runs in **six
 containers**:
 
-- **`postgres`** — the database, PostgreSQL with pgvector (tickets, projects,
+- **`postgres`** — the database, PostgreSQL with pgvector (tasks, projects,
   users, docs, embeddings, job queues);
 - **`ollama`** — the local embedding model (`bge-m3`) behind an
   OpenAI-compatible API, used by vector search and the RAG chats;
@@ -16,12 +16,14 @@ containers**:
   starts only after the server is healthy;
 - **`graphify`** — the MCP server over the code knowledge graphs, on the
   internal network only (see [Code graph](/docs/documentation/code-graph/));
-- **`caddy`** — serves the static web app and the documentation, and acts as a
-  reverse proxy to the server, with automatic HTTPS.
+- **`caddy`** — serves the app and this guide, and acts as a reverse proxy to
+  the server, with automatic HTTPS.
+
+There is no separate web service: the app is built into the Caddy image.
 
 :::note[The AI is optional]
 If you don't authenticate the `claude` CLI in the worker, the issue tracker
-works all the same: errors, feedback, tickets, board and comments stay fully
+works all the same: errors, feedback, tasks, requests and comments stay fully
 operational. Only the AI jobs stay queued or fail, without affecting the rest.
 See [Worker auth](/docs/getting-started/claude-setup/).
 :::
@@ -99,18 +101,37 @@ Embedding calls fail and docs generation errors out; everything else keeps
 working.
 :::
 
-## 3. Initial setup from the UI
+## 3. Initial setup from the app
 
-1. On first open you create the **admin** user: the first to register is the admin.
-2. You create a **project**. From the project page you find:
-   - the **DSN** to configure the SDK in your app (see
-     [SDK installation](/docs/sdk/installation/));
-   - the URL and the git **webhook secret** to set on the provider
-     (GitHub/Bitbucket) to close tickets when the PR is merged;
-   - the repo's **git credentials** that the worker will use to clone and open
-     PRs (they are encrypted at rest with `ENCRYPTION_KEY`).
+1. On first open, **Set up Stubwise** creates the **admin** account: the first
+   account is the instance's full admin. Right after, you set up two-step
+   verification (see [Two-step verification](/docs/app/two-factor/)).
+2. Add at least one AI account in **Administration → AI → Providers** (see
+   [Worker auth](/docs/getting-started/claude-setup/)).
+3. Create a **project** from **All projects → New project**. Then, in the
+   project's **Settings**:
+   - **Repositories** connects the git repositories the worker clones and opens
+     pull requests on (see [Repositories](/docs/projects/repositories/));
+   - **Integration** has the **DSN** and the SDK snippet for your app (see
+     [SDK installation](/docs/sdk/installation/)) and the git webhooks.
 
-The full tour of the UI is described in [The web app](/docs/getting-started/web-app/).
+The app is served at the root of your domain, `https://DOMAIN/`; see
+[The app](/docs/getting-started/the-app/) for a tour.
+
+### What Caddy serves
+
+| Path | What |
+| --- | --- |
+| `/` | the app (addresses like `https://DOMAIN/#/home`) |
+| `/vault/` | the vault's own page (see [Vault](/docs/app/vault/)) |
+| `/guide/` | this guide |
+| `/api/*`, `/ingest/*`, `/webhooks/*`, `/widget/*` | proxied to the server |
+| `/widget.js` | the embeddable [widget](/docs/integrations/widget/) |
+| `/app`, `/app/*` | a permanent redirect to the root, for older links and desktop apps |
+
+Paths of the previous web interface (`/tickets/…`, `/projects/…`,
+`/settings/…`, `/inbox` and similar) are redirected to the matching page of the
+app.
 
 ## Operational notes
 
@@ -122,6 +143,14 @@ The server applies the migrations on startup **without an advisory lock**: don't
 scale it to multiple replicas, otherwise two processes would try to apply the
 migrations at the same time. A single replica is enough for a self-hosted
 deploy.
+
+### Outgoing email (optional)
+
+Stubwise sends a single kind of email: the confirmation link when someone
+changes their sign-in email (plus a notice to the old address). To enable it,
+set `SMTP_URL` and `MAIL_FROM` in `.env`. Without them, sign-in emails are
+changed by an administrator. Invites and password reset links are never
+emailed: the app shows the link, and you send it yourself.
 
 ### Worker resource limits
 
@@ -147,12 +176,15 @@ until they fill the host's disk.
 
 The persistent data lives in the Docker volumes:
 
-- **`pgdata`** — the database (tickets, projects, users, docs, embeddings, job
+- **`pgdata`** — the database (tasks, projects, users, docs, embeddings, job
   queues): it's the unrecoverable data, it goes in the backup.
 - **`mirrors`** — the git mirrors of the project repositories: rebuildable from
   scratch, but the backup avoids a full re-clone.
 - **`graphs`** — the generated code knowledge graphs: rebuildable.
 - **`ollama`** — the downloaded embedding model: re-downloadable.
+- **`claude-config`** — the `claude` CLI configuration of the worker.
+- **`claude-plugins`** — the plugins of the instance registry: rebuildable.
+- **`caddy-data`**, **`caddy-config`** — Caddy's certificates and state.
 
 Database dump:
 
@@ -169,8 +201,8 @@ docker compose up -d --build
 
 New migrations are applied by the server on startup.
 
-After upgrading to a version that adds webhook events (for example the [PR
-correction loop](/docs/ai-pipeline/automation/#pr-correction-loop)), re-register
+After upgrading to a version that adds webhook events (for example the PR
+correction loop, see [Automation](/docs/ai-pipeline/automation/)), re-register
 the webhooks once, from inside the server container — dry run first:
 
 ```bash
@@ -185,8 +217,8 @@ events that trigger reviews and corrections. It is idempotent: running it twice
 does no harm.
 
 Optionally, after that, align the pull requests that were closed before the
-upgrade and are still shown as open (in the release queue, with the correction
-button on):
+upgrade and are still shown as open (in **Releases**, with **Request changes**
+still available):
 
 ```bash
 docker compose exec server node dist/scripts/backfill-pr-states.js --dry-run

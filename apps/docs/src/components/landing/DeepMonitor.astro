@@ -8,13 +8,13 @@ const l = (path: string) => `${base}/${path}`;
 ---
 
 <section class="section" id="monitor">
-  <p class="section-eyebrow"><span class="t-dim">&gt;</span> monitor <span class="t-dim">[09/15]</span></p>
+  <p class="section-eyebrow"><span class="t-dim">&gt;</span> monitor <span class="t-dim">[09/14]</span></p>
   <h3 class="section-title rise">Your hosts, phoning home.</h3>
   <p class="lead rise">
     A lightweight agent container on each of your hosts <strong>pushes</strong>
     metrics, service states and explicit checks to your instance — no inbound
     ports on the monitored machines, no third-party service. Thresholds turn
-    into alerts on the notification channels you already use.
+    into alerts in the app, on your phone and on your outgoing webhooks.
   </p>
 
   <div class="mockwrap rise">
@@ -68,8 +68,8 @@ const l = (path: string) => `${base}/${path}`;
     </p>
     <p class="callout" style="bottom: -1.4rem; left: 20%">
       <span class="callout-k">thresholds</span>
-      CPU, RAM, disk and check alerts land on your notification webhook —
-      Slack, Discord or JSON.
+      CPU, RAM, disk and check alerts reach the app, the phone and your
+      outgoing webhooks.
     </p>
   </div>
 
@@ -85,14 +85,15 @@ const l = (path: string) => `${base}/${path}`;
     <div class="kv-row">
       <p class="kv-k">Charts &amp; history</p>
       <p class="kv-v">
-        Each server has a detail page with metric charts, services, disks and
-        checks; projects get their own aggregated view.
+        Each server has a page with metric charts, services, disks, checks and
+        thresholds; each project lists the servers it runs on.
       </p>
     </div>
     <div class="kv-row">
       <p class="kv-k">Explicit checks</p>
       <p class="kv-v">
-        HTTP checks with status and latency, alongside the passive metrics.
+        HTTP, TCP, process, PostgreSQL and MySQL checks, alongside the passive
+        metrics.
       </p>
     </div>
   </div>

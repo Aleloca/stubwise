@@ -44,7 +44,7 @@ Stubwise over the API. It is unrelated to
   server it was released with, so updating the plugin also updates the server.
 - It authenticates to the Stubwise HTTP API with a **Personal Access Token**
   (PAT) sent as a Bearer token. The PAT inherits *your* permissions: the MCP can
-  do exactly what you could do in the web app, nothing more.
+  do exactly what you could do in the app, nothing more.
 - **Developers**: it reads which Stubwise **project** the current repository
   maps to from a small `.stubwise.json` file committed in the repo.
   **Collaborators**: there is no repository, so Claude works out which project
@@ -63,10 +63,11 @@ Claude Code ── stdio ──> @stubwise/mcp ── HTTPS (Bearer PAT) ──>
 - **Claude Code** installed.
 - A Stubwise account on your instance.
 
-## 1. Set up from the web app (recommended)
+## 1. Set up from the app (recommended)
 
-In Stubwise, open **Settings → Claude Code** and create the token. The page
-shows **one command**: copy it and paste it into the Terminal on macOS or Linux,
+In Stubwise, open **Preferences → Claude Code**
+(`https://DOMAIN/#/preferences/claude-code`) and press **Create the command**.
+The page shows **one command**: copy it and paste it into the Terminal on macOS or Linux,
 or into PowerShell 7+ on Windows (it does not work in Windows PowerShell 5.1,
 the preinstalled one). It does three things, in this order:
 
@@ -91,21 +92,22 @@ claude plugin marketplace add Aleloca/stubwise --sparse .claude-plugin plugins \
 Running the whole command again is safe: with the marketplace and the plugin
 already there, the first two commands just say so and `setup` runs anyway.
 Each command you generate creates a new **Claude Code** token, though: revoke
-the old one in **Settings → Access tokens**.
+the old one in **Preferences → Tokens** (the previous command keeps working
+until you do).
 
-Then restart Claude Code. The page creates a token named **Claude Code**.
+Then restart Claude Code. The page creates a token named after the day it was
+made, like **Claude Code · Oct 29**.
 
 :::caution[Treat it like a password]
 A PAT grants the same access as your account, and **the command contains it**:
 it is shown once, and it ends up in your **shell history**. Keep it out of
-repositories and chats. If it leaks, revoke it in **Settings → Access tokens**
+repositories and chats. If it leaks, revoke it in **Preferences → Tokens**
 and generate a new command.
 :::
 
 ### Manual alternative: environment variables
 
-Instead of the file you can create a token yourself (**Settings → Access
-tokens → Create token**, shown once) and set two variables:
+Instead of the file you can create a token yourself (**Preferences → Tokens → New token**, shown once) and set two variables:
 
 - `STUBWISE_TOKEN` — your PAT;
 - `STUBWISE_URL` — your instance (defaults to `http://localhost:3000`, only
@@ -277,7 +279,7 @@ slug Claude passes after you confirmed it.
 | `get_ticket` | Full detail of one ticket. |
 | `list_proposals` | The open [pulse proposals](/docs/notifications/#the-pulse-on-idle-projects) addressed to **you**: idle projects, and the backlog items suggested to restart from. |
 | `list_mail_proposals` | The proposals born from your mail, calendar or meetings that wait for **you** (only the mailbox owner sees them, never an admin), with their actions numbered; `decide_mail_proposal` decides one. |
-| `get_project_brief` | The latest [weekly brief](/docs/team/roadmap-briefs-decisions/) of a project, as generated narrative. Empty if the project has none yet. |
+| `get_project_brief` | The latest [weekly brief](/docs/app/overview/) of a project, as generated narrative. Empty if the project has none yet. |
 | `list_decisions` | The project's decision log (facts decided by people, never written by AI); superseded decisions are marked. |
 
 **Docs**
@@ -296,7 +298,7 @@ slug Claude passes after you confirmed it.
 | `create_backlog_from_design` | Create a backlog item from a **finished design doc**: the document is stored verbatim and the AI only estimates the metadata. |
 | `convert_backlog_to_ticket` | Turn a backlog item into a ticket (admin). |
 | `set_ticket_status` | Move a ticket between `open`, `triaged`, `in_progress`, `in_review`, `done`, `closed`. |
-| `run_ticket` | Start the AI run on a ticket (the same as **Run AI** in the web app). With a saved plan the worker executes *that* plan; pass `mode: "ai_plan"` to set it aside for that run and re-plan from scratch (the plan saved on the ticket is kept). On a `review` ticket it is refused (`review_ticket_not_runnable`): to have Stubwise fix a PR opened by someone else, a maintainer [hands it over](/docs/ai-pipeline/automation/#handing-a-pr-opened-by-someone-else-to-stubwise) from the ticket. |
+| `run_ticket` | Start the AI run on a ticket (the same as **Start** in the task's **Claude** section). With a saved plan the worker executes *that* plan; pass `mode: "ai_plan"` to set it aside for that run and re-plan from scratch (the plan saved on the ticket is kept). On a `review` ticket it is refused (`review_ticket_not_runnable`): to have Stubwise fix a PR opened by someone else, a maintainer [hands it over](/docs/ai-pipeline/automation/) from the ticket. |
 
 **Tasks**
 
@@ -379,7 +381,7 @@ you can trigger all of them in plain language.
   with. It uses `create_backlog_item`: the request may be **merged** into a
   similar open one (Claude tells you, and you still find it among yours), and
   if the project's backlog is off it becomes a **`feature` ticket**. Either
-  way the **maintainers are notified** (inbox card and push, `request.created`)
+  way the **maintainers are notified** (a notification in the app and on the phone, `request.created`)
   when a member opens a bug or request.
 - **Following your requests.** "What are my requests?" calls `my_requests`.
   To add something, open a new report or write to the maintainer; changing a
@@ -393,7 +395,7 @@ you can trigger all of them in plain language.
 - **"Is anything waiting for me?"** — at the start of a session Claude calls
   `list_proposals` and reports the open pulse proposals addressed to you, with
   the projects that have gone quiet. You start one from here
-  (`decide_pulse_proposal`), from the web app or from Slack.
+  (`decide_pulse_proposal`), or from the **Decide** block of your Home in the app.
 - **Design/plan → backlog.** When you write a design or plan for something that
   isn't tracked yet, Claude creates a backlog item with `create_backlog_item` and
   links the local doc's frontmatter to it.
@@ -423,25 +425,27 @@ you can trigger all of them in plain language.
   written in your editor session.
 
 :::tip[A saved plan can run the fix pipeline]
-For a **ticket** that has a saved implementation plan, clicking **Run AI** in
-Stubwise (or calling `run_ticket`) executes *that* plan directly — the pipeline
+For a **ticket** that has a saved implementation plan, pressing **Start** in
+the task's **Claude** section (or calling `run_ticket`) executes *that* plan directly — the pipeline
 skips its own triage and planning and goes straight to the change. See
 [How the AI pipeline works](/docs/ai-pipeline/how-it-works/).
 :::
 
 :::note[Roles: operator runs await maintainer approval]
-Runs started by an **operator** (a `member`) always pass through the plan
+Runs started by an **operator** (someone without `plans.approve` in the
+project) always pass through the plan
 approval gate: with a saved plan the job is created already waiting for
 approval; without one it is queued but stops once the plan is ready. A
 **maintainer** (whoever has `plans.approve` in the project) approves — or
-rejects — from the web app, Slack, or Claude Code (`approve_plan`,
+rejects — from the app (the **Decide** block of the Home, or the task) or
+from Claude Code (`approve_plan`,
 `reject_plan`), and the execution then resumes on its own: Claude does not
 re-run the ticket. A maintainer's own run needs no approval.
 :::
 
 :::note[Deciding a proposal from the editor]
 `list_proposals` tells you what is waiting, and `decide_pulse_proposal` picks
-one, exactly like the inbox card in the web app or the Slack DM: Stubwise
+one, exactly like **Start** in the **Decide** block of the app: Stubwise
 creates the ticket and starts the run (which then waits for plan approval) on
 its own.
 
@@ -455,12 +459,12 @@ nothing to work on (that's `list_backlog`); and each proposal carries the
 ## Security
 
 - A PAT authenticates as **you** and inherits your permissions (see
-  [Roles and members](/docs/team/roles-and-members/)). There are no per-token scopes: a token can do
+  [Roles and members](/docs/admin/roles-and-members/)). There are no per-token scopes: a token can do
   exactly what you can do in each project — converting a backlog item, for
   example, needs `backlog.edit` there.
 - At rest the server stores only a **hash** of the token; the plaintext is shown
   once and never again.
-- Revoke a token any time from **Settings → Access tokens**. Set an expiration
+- Revoke a token any time from **Preferences → Tokens**. Set an expiration
   for tokens you use in less trusted places.
 - The token never lands in a repository: it lives in your environment, your
   user Claude Code settings or `~/.config/stubwise/config.json` (mode 0600); `.stubwise.json` contains only a project slug.
@@ -469,7 +473,7 @@ nothing to work on (that's `list_backlog`); and each proposal carries the
 
 - **`/mcp` doesn't list the Stubwise server, or shows an error** — check that
   the plugin is installed and enabled (`claude plugin list`), and that the
-  token and URL are configured — by the command from **Settings → Claude Code**
+  token and URL are configured — by the command from **Preferences → Claude Code**
   (`~/.config/stubwise/config.json`) or by `STUBWISE_TOKEN`/`STUBWISE_URL` in
   the environment Claude Code runs in; then restart Claude Code (the server is
   launched at session start).
@@ -479,11 +483,11 @@ nothing to work on (that's `list_backlog`); and each proposal carries the
   run `/stubwise:init` (or create `.stubwise.json` by hand). The server reads
   `.stubwise.json` per call, so after `init` no restart is needed.
 - **401 / "token invalid or expired"** — the PAT was revoked or expired.
-  Generate a new command in **Settings → Claude Code** and run it again (if you
+  Generate a new command in **Preferences → Claude Code** and run it again (if you
   use environment variables, update `STUBWISE_TOKEN` instead).
 - **"Stubwise is not configured yet"** (the server won't start) — neither the
   environment nor `~/.config/stubwise/config.json` has a token: run the
-  command from **Settings → Claude Code**.
+  command from **Preferences → Claude Code**.
 - **"The configuration file … is not readable" / "doesn't have the expected
   shape"** — `~/.config/stubwise/config.json` (or the path in `STUBWISE_CONFIG`)
   is broken JSON or lacks `url`/`token` strings: fix it or run `setup` again.
@@ -505,7 +509,7 @@ Skill, commands and server are versioned together: every Stubwise release of
 the plugin carries all three, and the plugin pins the exact version of the MCP
 server, so a plugin update also brings the new server.
 
-**If you installed from Settings → Claude Code, updates arrive on their own.**
+**If you installed from Preferences → Claude Code, updates arrive on their own.**
 The command turns on Claude Code's automatic updates for the `stubwise`
 marketplace. Claude Code checks for a new version in the background **after the
 first message of a session**; the download takes up to about **ten minutes**,
@@ -519,9 +523,9 @@ in the Claude Code documentation.
 
 :::note[Installed before automatic updates?]
 If you set up the plugin before this version, automatic updates are still off:
-generate a new command in **Settings → Claude Code** and run it **once more**
-(then revoke the previous **Claude Code** token in **Settings → Access
-tokens**: each command creates a new one).
+generate a new command in **Preferences → Claude Code** and run it **once more**
+(then revoke the previous **Claude Code** token in **Preferences →
+Tokens**: each command creates a new one).
 The same applies if you run `claude plugin marketplace add` again by hand: it
 rewrites the marketplace entry and turns automatic updates off, while the full
 command turns them back on at the end.
@@ -555,11 +559,11 @@ per session, at the end of the first tool answer, Claude relays a plain-words
 note when:
 
 - your plugin is older than the latest: it names both versions and tells you
-  to generate the command again in **Settings → Claude Code** and run it once
+  to generate the command again in **Preferences → Claude Code** and run it once
   (which also turns automatic updates on), then restart; the two terminal
   commands above are given as an alternative;
 - the server runs **without the plugin** (a hand-made `.mcp.json` or
-  `claude mcp add`): it suggests redoing the setup from **Settings → Claude
+  `claude mcp add`): it suggests redoing the setup from **Preferences → Claude
   Code**, or the install commands plus removing the old entry;
 - an old manual copy of the skill or commands is still in `~/.claude`: it lists
   the folders to delete (Claude can do it for you if you ask).

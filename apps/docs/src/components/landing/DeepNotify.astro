@@ -8,13 +8,13 @@ const l = (path: string) => `${base}/${path}`;
 ---
 
 <section class="section" id="notify">
-  <p class="section-eyebrow"><span class="t-dim">&gt;</span> notify <span class="t-dim">[11/15]</span></p>
+  <p class="section-eyebrow"><span class="t-dim">&gt;</span> notify <span class="t-dim">[10/14]</span></p>
   <h3 class="section-title rise">One webhook, every signal.</h3>
   <p class="lead rise">
-    Everything the platform does can announce itself on <strong>one outgoing
-    webhook</strong> — formatted for Slack, Discord or as generic JSON for
-    anything else. You pick the events; the master switch pauses them all
-    without losing the configuration.
+    Everything the platform does can announce itself on your <strong>outgoing
+    webhooks</strong> — formatted for Slack, Discord or as generic JSON for
+    anything else. Each webhook picks its own events and can be paused
+    without losing its configuration.
   </p>
 
   <div class="mockwrap rise">
@@ -26,14 +26,14 @@ const l = (path: string) => `${base}/${path}`;
         </div>
         <div class="ntf-msg">
           <p><span class="t-amber">↗</span> <span class="t-bold">PR #87 opened</span> — fix: guard empty cart on checkout</p>
-          <p class="t-dim">ticket #142 · acme-api · by the AI pipeline</p>
-          <p class="ntf-link"><span class="t-dim">→</span> https://stubwise.example.com/tickets/142</p>
+          <p class="t-dim">#142 · acme-api · by the AI pipeline</p>
+          <p class="ntf-link"><span class="t-dim">→</span> https://stubwise.example.com/#/p/ACQ/tasks?task=ACQ-142</p>
         </div>
       </div>
       <div class="term">
         <div class="term-bar">
           <span class="tl tl-red"></span><span class="tl tl-yellow"></span><span class="tl tl-green"></span>
-          <span class="term-title">settings · events</span>
+          <span class="term-title">webhook · events</span>
         </div>
         <div class="ntf-toggles">
           <p><span class="t-green">✓</span> ticket.created</p>
@@ -49,13 +49,13 @@ const l = (path: string) => `${base}/${path}`;
 
     <p class="callout" style="top: -1.2rem; right: 8%">
       <span class="callout-k">three formats</span>
-      Slack blocks, Discord embeds or a generic JSON body — with a preview per
-      format in settings.
+      A Slack message, a Discord message or a generic JSON body — with a live
+      preview of each event.
     </p>
     <p class="callout" style="bottom: -1.4rem; left: 24%">
-      <span class="callout-k">per-event toggles</span>
-      Nine events today, each with its own switch — subscribe to exactly what
-      you care about.
+      <span class="callout-k">signed</span>
+      Up to 20 webhooks, each with its own events and a signing secret;
+      failed deliveries are retried.
     </p>
   </div>
 
@@ -63,15 +63,17 @@ const l = (path: string) => `${base}/${path}`;
     <div class="kv-row">
       <p class="kv-k">The whole platform</p>
       <p class="kv-v">
-        New tickets, PRs opened and closed, plans to approve, failed fixes,
-        budget holds, completed reviews, paused docs generations.
+        New tasks and requests, plans to approve, Claude's questions, PRs and
+        releases, failed fixes, budget holds, completed reviews, Docs that need
+        attention, weekly briefs.
       </p>
     </div>
     <div class="kv-row">
       <p class="kv-k">Monitoring alerts too</p>
       <p class="kv-v">
         Threshold and check alerts from server monitoring ride the same
-        channel.
+        webhooks — and every person chooses, project by project, what reaches
+        their app and phone.
       </p>
     </div>
   </div>

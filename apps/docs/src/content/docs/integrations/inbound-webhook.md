@@ -1,9 +1,10 @@
 ---
 title: Inbound webhook
-description: Create a ticket from a single HTTP request, for integrations that don't use the SDK — Zapier, n8n or a script.
+description: Create a task from a single HTTP request, for integrations that don't use the SDK — Zapier, n8n or a script.
 ---
 
-The **inbound webhook** turns a single HTTP request into a ticket. It's the path
+The **inbound webhook** turns a single HTTP request into a ticket — a task in
+the project's [Tasks](/docs/app/tasks/). It's the path
 for integrations that don't use the [SDK](/docs/sdk/installation/): a Zapier or
 n8n workflow, a shell script, a cron job, or any tool that can do a `POST`.
 
@@ -20,7 +21,11 @@ POST {publicUrl}/api/inbound/{slug}/ticket
 ```
 
 - `{publicUrl}` is your instance's public URL.
-- `{slug}` is the project slug (visible in the project settings).
+- `{slug}` is the project slug.
+
+You don't have to compose it: **Project → Settings → Integration** shows the
+full address under **Inbound webhook** (**Copy address**), together with an
+**Example request** body.
 
 ## Authentication
 
@@ -30,8 +35,11 @@ Send the project's **ingestion key** in the `X-Stubwise-Key` header:
 X-Stubwise-Key: <project ingestion key>
 ```
 
-It's the same ingestion key the SDK uses, shown in the project settings
-(**Settings → Projects**, *Copy ingestion key*). A missing header, an unknown
+It's the same ingestion key the SDK uses, in **Project → Settings →
+Integration** under **Ingestion key**. The page shows it masked; the full key
+is shown only once, when it is made with **Regenerate key…** (see
+[SDK installation](/docs/sdk/installation/#the-dsn)). Regenerating it stops the
+old key at once, for the SDK and for this webhook alike. A missing header, an unknown
 slug or a wrong key all return the same **`401`** — the responses are
 indistinguishable, so the slugs can't be enumerated.
 
@@ -57,8 +65,8 @@ The body is a JSON object with `Content-Type: application/json`.
 
 If `reporterEmail` matches a Stubwise user, the ticket is **assigned** to that
 user. Otherwise it stays unassigned and the reporter (with the email, when
-provided) is noted in the ticket body. Either way the ticket carries the
-**Webhook** source badge.
+provided) is noted in the ticket body. Either way the ticket has the source
+`webhook`.
 
 ## Response
 
@@ -68,11 +76,12 @@ On success the endpoint returns **`201`** with the created ticket:
 {
   "id": "tkt_3f9a…",
   "number": 142,
-  "url": "https://stubwise.example.com/tickets/tkt_3f9a…"
+  "url": "https://stubwise.example.com/#/p/WEB/tasks?task=WEB-142"
 }
 ```
 
-`url` is present when the instance has a public URL configured. An invalid
+`url` is present when the instance has a public URL configured: it opens the
+task in the Stubwise app. An invalid
 payload (missing `title`, unknown `type`, malformed `reporterEmail`, …) returns
 **`422`**; an authentication failure returns **`401`** (see above).
 

@@ -52,7 +52,9 @@ available at runtime (install it as a dependency of your app) when you enable
 screenshots.
 
 The screenshot is saved as an **attachment** of the feedback ticket, but only if
-the instance has [storage configured](/docs/getting-started/web-app/#storage-s3-compatible).
+the instance has storage configured (an S3-compatible bucket, set up by an
+admin in **Administration → Storage**, see [Administration](/docs/admin/)). In
+the app it shows up in the task's **Attachments**.
 The capture is entirely **best-effort**: if `html2canvas` is missing, the capture
 fails, or storage is not configured, the feedback is still sent and the ticket is
 still created — just without the screenshot. As with the rest of the SDK, this
@@ -86,7 +88,7 @@ call it without guards. The event is enqueued and sent at the next flush.
 ## Where feedback ends up
 
 A piece of feedback becomes a ticket in the project identified by the DSN, with
-type `feedback` and source `sdk_feedback`. You manage it from the web app like
-any other ticket: in AI triage a vague piece of feedback will typically be
+type `feedback` and source `sdk_feedback`. You manage it in the project's
+[Tasks](/docs/app/tasks/) like any other task: in AI triage a vague piece of feedback will typically be
 classified as `skip`, while an actionable one can enter the pipeline. See
 [How the pipeline works](/docs/ai-pipeline/how-it-works/).

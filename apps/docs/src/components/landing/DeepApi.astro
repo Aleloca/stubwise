@@ -9,13 +9,13 @@ const l = (path: string) => `${base}/${path}`;
 ---
 
 <section class="section" id="automate">
-  <p class="section-eyebrow"><span class="t-dim">&gt;</span> automate <span class="t-dim">[12/15]</span></p>
+  <p class="section-eyebrow"><span class="t-dim">&gt;</span> automate <span class="t-dim">[11/14]</span></p>
   <h3 class="section-title rise">Everything has an API.</h3>
   <p class="lead rise">
-    The web app runs on the same HTTP API you can script against — described
+    The Stubwise app runs on the same HTTP API you can script against — described
     by an <strong>OpenAPI 3.1 spec derived from the routes' Zod schemas</strong>,
     so it can't drift from the code. And for tools that just need to open a
-    ticket, one authenticated POST is enough.
+    task, one authenticated POST is enough.
   </p>
 
   <div class="mockwrap rise">
@@ -25,7 +25,7 @@ const l = (path: string) => `${base}/${path}`;
     -H <span class="t-green">"X-Stubwise-Key: &lt;ingestion key&gt;"</span> \
     -H <span class="t-green">"Content-Type: application/json"</span> \
     -d <span class="t-green">'{"{"}"title":"Nightly import failed","type":"bug"{"}"}'</span>
-<span class="t-dim">→</span> <span class="t-green">201</span> · ticket <span class="t-bold">#220</span> created <span class="t-dim">— enters triage like any other</span>
+<span class="t-dim">→</span> <span class="t-green">201</span> · task <span class="t-bold">ACQ-220</span> created <span class="t-dim">— enters triage like any other</span>
 
 <span class="t-dim">$</span> curl https://stubwise.example.com<span class="t-amber">/api/openapi.json</span>
 <span class="t-dim">→</span> OpenAPI 3.1 <span class="t-dim">· generated from the server's Zod schemas</span></code></pre>
@@ -34,7 +34,7 @@ const l = (path: string) => `${base}/${path}`;
     <p class="callout" style="top: -1.2rem; right: 8%">
       <span class="callout-k">zapier-ready</span>
       Zapier, n8n, cron jobs, shell scripts: anything that can POST can open a
-      ticket.
+      task.
     </p>
     <p class="callout" style="bottom: -1.4rem; right: 20%">
       <span class="callout-k">rate-limited</span>
@@ -55,14 +55,15 @@ const l = (path: string) => `${base}/${path}`;
       <p class="kv-k">Personal access tokens</p>
       <p class="kv-v">
         Privileged scripts and the <code>@stubwise/mcp</code> server
-        authenticate with PATs (<code>stw_pat_…</code>) from your settings.
+        authenticate with PATs (<code>stw_pat_…</code>) from Preferences →
+        Tokens.
       </p>
     </div>
     <div class="kv-row">
       <p class="kv-k">Into the pipeline</p>
       <p class="kv-v">
-        Inbound tickets go through triage and your automation rules exactly
-        like SDK ones.
+        Inbound tasks go through triage and your automation rules exactly like
+        SDK ones.
       </p>
     </div>
   </div>

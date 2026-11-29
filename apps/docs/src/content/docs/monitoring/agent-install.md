@@ -141,26 +141,55 @@ Line by line:
 - `alelocadev/stubwise-agent` — the public image on Docker Hub; `docker run`
   pulls it automatically.
 
-The filesystem mounts are **read-only** and the agent only reads: it never
-writes to the host. The Docker socket is the exception to "read-only" (see
-above): the agent uses it only to read, but the socket itself allows more.
+### With fix actions
+
+If you ticked **Let the agent run fix actions** when you created the server
+(or regenerated its key), the command has two more lines:
+
+```bash
+  -e STUBWISE_OPERATIONS=1 -e STUBWISE_COMMAND_PUBLIC_KEY=… \
+  -v stubwise-agent-state:/var/lib/stubwise-agent \
+```
+
+- `STUBWISE_OPERATIONS=1` turns on the [fixes](/docs/monitoring/#fixes): the
+  agent asks Stubwise for a command, over the same outbound HTTPS, and runs
+  it only if it is one of the allowed actions (restart, stop or start a
+  container, free up space), for its own server and a container it reports,
+  and signed by your instance.
+- `STUBWISE_COMMAND_PUBLIC_KEY` is the public key that verifies that
+  signature. It is fixed in the command: the agent never downloads it.
+- The `stubwise-agent-state` volume keeps the commands already seen, so a
+  recreated container can't run one twice.
+
+Without these lines the agent only reads. With them, it uses the Docker
+socket to act on containers too — only for the steps of a plan a person
+approved. To turn the option on or off later, re-run the install command
+with or without it.
+
+The filesystem mounts are **read-only** and the agent never writes to the
+host's files. The Docker socket is the exception to "read-only" (see above):
+without fix actions the agent uses it only to read, but the socket itself
+allows more.
 
 ## Getting the key
 
 The server key is minted when you **register the server** and is shown **only
 once**:
 
-1. In Stubwise open the **Monitor** section (needs `monitor.manage`) and create a server with
-   **New server** (or, for an existing one, open its detail and use **Regenerate
-   key**).
-2. A side panel opens with the full `docker run` command, the key already
-   interpolated. Copy it now — the key is **not stored in clear and cannot be
-   retrieved later**. If you lose it, regenerate the key (which invalidates the
-   old one) and re-run the container.
+1. With `monitor.manage`, create the server with **New server**, from
+   **Project → Servers** or from **Administration → Servers** (see
+   [Adding a server](/docs/monitoring/#adding-a-server)). For an existing
+   server, open it and use **Settings → Regenerate key**.
+2. Stubwise shows the **Agent key** and the full `docker run` command under
+   **Install the agent on the server**, the key already filled in. Copy it
+   now — **"This key is shown only now."**: it is stored hashed and can't be
+   retrieved later. If you lose it, regenerate the key (the old one stops
+   working at once) and re-run the container.
 
 ## Verify and troubleshoot
 
-The server turns **online** within about a minute of the agent's first push.
+The server leaves **Waiting for the agent** within about a minute of the
+agent's first push.
 Watch the container's logs:
 
 ```bash
@@ -169,7 +198,7 @@ docker logs -f stubwise-agent
 
 If things don't line up:
 
-- **Server stays "never connected"** — the agent isn't reaching Stubwise. Check
+- **Server stays "Never connected"** — the agent isn't reaching Stubwise. Check
   `docker logs stubwise-agent` for connection errors, confirm `STUBWISE_URL` is
   correct and reachable from the host (`curl -I "$STUBWISE_URL"`), and make sure
   the host's **outbound firewall** allows HTTPS to it.
@@ -201,6 +230,9 @@ docker rm -f stubwise-agent
 # re-run the docker run command above with -e STUBWISE_URL="$URL" -e STUBWISE_SERVER_KEY="$KEY"
 ```
 
+With fix actions, read `STUBWISE_OPERATIONS` and `STUBWISE_COMMAND_PUBLIC_KEY`
+the same way and keep the `stubwise-agent-state` volume.
+
 ## Uninstall
 
 Stop and remove the container:
@@ -209,6 +241,7 @@ Stop and remove the container:
 docker rm -f stubwise-agent
 ```
 
-This leaves no state behind on the host (the agent is stateless). To also stop
-monitoring the server in Stubwise, delete it from the server's detail page in the
-**Monitor** section.
+Without fix actions this leaves no state behind on the host; with them, also
+remove the volume (`docker volume rm stubwise-agent-state`). To also stop
+monitoring the server in Stubwise, open it and use **Settings → Delete
+server**.

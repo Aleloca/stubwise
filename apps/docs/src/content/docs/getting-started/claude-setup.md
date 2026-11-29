@@ -1,62 +1,69 @@
 ---
 title: Worker auth (Claude)
-description: Configure the Claude credentials for the AI pipeline from Settings → AI providers, with an ordered credential chain, failover and usage monitoring.
+description: Configure the Claude credentials for the AI pipeline from Administration → AI → Providers, with an ordered chain of accounts, failover and usage monitoring.
 ---
 
 The AI pipeline is run by the **worker**, which invokes the `claude` CLI in
 headless mode to triage and fix tickets. For it to work, the worker needs at
-least one valid **Claude credential**. You configure these in the web app, under
-**Settings → AI providers**.
+least one valid **Claude credential**. You configure these in the app, under
+**Administration → AI → Providers** (`https://DOMAIN/#/admin/ai`), with the
+`ai_providers.manage` permission.
 
 :::note[The AI is optional]
 Without a valid credential the rest of Stubwise still works: the issue tracker
-(projects, tickets, board, comments, error ingestion) is fully operational. Only
+(projects, tasks, requests, comments, error ingestion) is fully operational. Only
 the AI jobs stay queued or fail — the pipeline is disabled, silently and with no
 side effects on the tracker.
 :::
 
 ## The credential chain
 
-**Settings → AI providers** holds an **ordered chain of credentials**. The
-worker tries them **top to bottom**; the first one is the preferred credential.
-Each entry is one of two types:
+**Providers** holds an **ordered chain of AI accounts**. The worker tries them
+**top to bottom**; the first one is the preferred account. Each entry is one of
+two types:
 
 - **API key** — a key created in the
   [Anthropic Console](https://console.anthropic.com/) (it starts with
   `sk-ant-…`). Injected into the CLI as `ANTHROPIC_API_KEY`.
-- **Account** — a long-lived OAuth token tied to a Claude subscription
-  (e.g. Claude MAX). Injected into the CLI as `CLAUDE_CODE_OAUTH_TOKEN`.
+- **Claude subscription** — a long-lived OAuth token tied to a Claude
+  subscription (e.g. Claude Max). Injected into the CLI as
+  `CLAUDE_CODE_OAUTH_TOKEN`.
 
-To add a credential, click **New AI provider**, pick the type, give it a label
-(e.g. `Console production`) and paste the secret. Secrets are **write-only**:
-they're encrypted at rest and never shown again. To change a secret, delete the
-provider and create it again. You can **reorder** entries (move up/down),
-**enable/disable** them, and **delete** them.
+To add one, click **Add account**, pick the type, give it a **Name** (e.g.
+`Team Max 2`) and paste the token or key. It goes to the bottom of the chain,
+turned on. Secrets are **write-only**: they're encrypted at rest and never
+shown again; to change one, use **Replace token…** or **Replace key…** from the
+account's menu (work already running finishes with the old one). You can
+**reorder** accounts (drag, or **Move up** / **Move down**), turn them **On** or
+**Off**, **Rename…**, **Delete…** them, and **Test** one to check that its
+credentials work. Adding, replacing and deleting ask you to confirm it's you
+(see [Two-step verification](/docs/app/two-factor/)).
 
 ### How to get each secret
 
 - **API key**: in the [Anthropic Console](https://console.anthropic.com/), go to
-  **API keys**, create a key and copy it. Paste it into a provider of type
+  **API keys**, create a key and copy it. Paste it into an account of type
   **API key**.
-- **Account**: on a machine **with a browser**, run:
+- **Claude subscription**: on a machine **with a browser**, run:
 
   ```bash
   claude setup-token
   ```
 
   Complete the login in the browser; the command prints a long-lived OAuth
-  token. Copy it and paste it into a provider of type **Account**. You only run
+  token. Copy it and paste it into an account of type **Claude subscription**. You only run
   this on your own machine — the worker container does not need a browser.
 
 ## Failover and quota
 
 The worker picks the account for **every** `claude` run. The order is:
 
-1. The project's **preferred account** (set in the project settings), if any.
-2. Your enabled **accounts** (subscriptions), top to bottom.
+1. The project's **account**, if one is chosen in **Project → Settings → AI**
+   (otherwise **Automatic**).
+2. The instance's enabled **subscriptions**, top to bottom.
 
-If the preferred account is not available, the worker moves on to the other
-accounts. Turn on **Use only this account** on the project to make the preferred account
+If the project's account is not available, the worker moves on to the other
+accounts. Turn on **Use only this account** in **Project → Settings → AI** to make it
 the *only* one: the job then never uses another account and stays held if that
 one is unavailable.
 
@@ -103,29 +110,29 @@ leave the `ANTHROPIC_API_KEY=` line empty in `.env`.
 
 ## Usage & costs
 
-The web app exposes two complementary views:
+**Administration → AI** has two complementary views:
 
-- **Usage & costs** aggregates the **tokens and cost** consumed by the AI jobs,
-  so you can see how much the pipeline is spending.
-- For **Account** credentials, the worker also records the **remaining
+- **Usage** aggregates the **cost, runs and tokens** consumed by the AI work,
+  per day and over a period you choose, so you can see how much the pipeline is
+  spending. A project's own usage is in **Project → Settings → Usage**, for
+  whoever has `project.usage.view`.
+- For **Claude subscription** accounts, the worker also records the **remaining
   subscription usage** (the **weekly** window, and the 5-hour **session** window
   when the plan has one) from the rate-limit event the CLI emits on every run;
   accounts that are idle get a minimal probe run now and then. This is shown next
-  to the provider in **Settings → AI providers**.
+  to each account in **Providers** («5h … · week …», or **At the limit until …**).
 
-The older reader that scraped the CLI's `/usage` screen has been retired; the
-**diagnostic banner** with raw text now only appears for old snapshots it left
-behind. Usage reading only informs the limit logic (it can lift an early
+Usage reading only informs the limit logic (it can lift an early
 "at limit" mark or hold back background work near the weekly threshold); it
 never decides by itself whether a job runs.
 
 :::caution[Terms of Service: multiple accounts]
-Chaining **two or more Account credentials to get past usage limits is
+Chaining **two or more Claude subscriptions to get past usage limits is
 discouraged by Anthropic** and may lead to **account suspension**. For
 production automation Anthropic recommends an **API key**, which is the safer
 choice for additional capacity. Using multiple subscriptions is ultimately the
-administrator's decision and at their own risk; the app shows a warning when more
-than one Account credential is configured.
+administrator's decision and at their own risk; **Providers** shows a warning
+when more than one subscription is configured.
 :::
 
 ## What the subprocess sees (and doesn't see)
@@ -138,8 +145,8 @@ builds an explicit **allowlist**. Only these reach the subprocess:
 - all variables starting with `ANTHROPIC_` or `CLAUDE_`.
 
 When the worker injects a credential from the chain it also avoids mixing auths:
-for an **API key** it strips any inherited `CLAUDE_CODE_OAUTH_TOKEN`, and for an
-**Account** it strips any inherited `ANTHROPIC_API_KEY`.
+for an **API key** it strips any inherited `CLAUDE_CODE_OAUTH_TOKEN`, and for a
+**Claude subscription** it strips any inherited `ANTHROPIC_API_KEY`.
 
 In particular, the master secrets **never** reach the CLI:
 `ENCRYPTION_KEY`, `DATABASE_URL` and `SESSION_SECRET` are in a denylist that
@@ -151,9 +158,9 @@ credentials of all the projects. See
 
 ## Verify
 
-After configuring at least one credential, create a test ticket (manual, from
-the web app or via SDK) on a project with valid git credentials and watch the AI
-job timeline in the ticket detail: you should see the triage start. If no
-credential is usable, the job fails with an authentication error visible in the
-job log; if every credential is rate-limited, the job goes to `held` and retries
-after the reset.
+After adding an account, **Test** it in **Providers**: the row says whether it
+works. Then create a test task (from the app or via the SDK) on a project with
+a connected repository, **Assign to Claude**, and follow the **Claude** section
+of the task. If no account is usable, the work fails with an authentication
+error; if every account is at its limit, it is held and starts again after the
+reset.

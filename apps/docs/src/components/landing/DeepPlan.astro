@@ -1,7 +1,7 @@
 ---
 /**
- * Deep section: PLAN. Reconstructed backlog item + refinement chat (CODE
- * mode), and the Claude Code MCP flow as a snippet. Shared primitives come
+ * Deep section: PLAN. Reconstructed request + refinement session with
+ * Claude, and the Claude Code MCP flow as a snippet. Shared primitives come
  * from Landing.astro's global styles.
  */
 const base = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -9,14 +9,14 @@ const l = (path: string) => `${base}/${path}`;
 ---
 
 <section class="section" id="plan">
-  <p class="section-eyebrow"><span class="t-dim">&gt;</span> plan <span class="t-dim">[02/15]</span></p>
+  <p class="section-eyebrow"><span class="t-dim">&gt;</span> plan <span class="t-dim">[02/14]</span></p>
   <h3 class="section-title rise">From recurring feedback to a plan.</h3>
   <p class="lead rise">
     Feedback and feature requests skip the fix pipeline: an agent distills them
-    into backlog items, embeddings keep the backlog <strong>deduplicated</strong>,
-    and every item carries its own design document, estimates and refinement
-    chat. When it's ready, it becomes a ticket — from the web UI or straight
-    from Claude Code.
+    into the project's <strong>Requests</strong>, embeddings keep them
+    <strong>deduplicated</strong>, and every request carries its own design,
+    plan and estimate, refined with Claude. When it's ready, it becomes a task —
+    from the app or straight from Claude Code.
   </p>
 
   <div class="mockwrap rise">
@@ -24,19 +24,19 @@ const l = (path: string) => `${base}/${path}`;
       <div class="term">
         <div class="term-bar">
           <span class="tl tl-red"></span><span class="tl tl-yellow"></span><span class="tl tl-green"></span>
-          <span class="term-title">backlog · item</span>
+          <span class="term-title">requests · ACQ</span>
         </div>
         <div class="item-body">
           <p class="item-badges">
-            <span class="chip chip-amber">Refining</span>
-            <span class="chip">E3</span>
+            <span class="chip chip-amber">Being refined</span>
+            <span class="chip">Size M</span>
             <span class="chip">High urgency</span>
             <span class="chip">Medium risk</span>
           </p>
           <p class="item-title">Bulk CSV export</p>
           <p class="item-meta">
             Requested <span class="t-bold">7</span> times
-            <span class="t-dim">·</span> ≈ similar to
+            <span class="t-dim">·</span> Similar to
             <span class="t-amber">“Excel export”</span>
           </p>
           <p class="item-doc">
@@ -44,10 +44,10 @@ const l = (path: string) => `${base}/${path}`;
             CSV stream; respect column visibility…
           </p>
           <div class="item-suggest">
-            <p class="suggest-k">ai suggestions</p>
+            <p class="suggest-k">suggested by the intake</p>
             <p>
-              effort 3 <span class="t-dim">→</span> <span class="t-amber">4</span>
-              <span class="t-dim">· Reason: export touches billing</span>
+              size S <span class="t-dim">→</span> <span class="t-amber">M</span>
+              <span class="t-dim">· Why: export touches billing</span>
             </p>
             <p class="suggest-actions">
               <span class="chip chip-green">Accept all</span>
@@ -60,17 +60,17 @@ const l = (path: string) => `${base}/${path}`;
       <div class="term">
         <div class="term-bar">
           <span class="tl tl-red"></span><span class="tl tl-yellow"></span><span class="tl tl-green"></span>
-          <span class="term-title">refinement chat</span>
+          <span class="term-title">refine with claude</span>
         </div>
         <div class="chat-body">
           <p class="chat-modes">
-            <span class="chip">DOCS</span>
-            <span class="chip chip-amber">CODE — acme-api</span>
+            <span class="chip chip-amber">Design</span>
+            <span class="chip">Plan · not approved</span>
           </p>
           <p class="msg-you"><span class="t-dim">you ·</span> Where would the export hook in?</p>
-          <p class="msg-status">⚙ Investigating the code…</p>
+          <p class="msg-status">⚙ Claude is writing…</p>
           <p class="msg-agent">
-            <span class="t-dim">agent ·</span> <span class="t-amber">orders/list.ts</span>
+            <span class="t-dim">claude ·</span> <span class="t-amber">orders/list.ts</span>
             already streams filtered rows; a CSV writer can reuse the same
             query and column set.
             <span class="chip">orders/list.ts:41</span>
@@ -81,27 +81,27 @@ const l = (path: string) => `${base}/${path}`;
 
     <p class="callout" style="top: -1.2rem; left: 32%">
       <span class="callout-k">dedup</span>
-      ≥ 0.90 similarity merges into the existing item; the grey zone gets
-      flagged “similar to”.
+      ≥ 0.90 similarity merges into the existing request; the grey zone gets
+      flagged “Similar to”.
     </p>
     <p class="callout" style="bottom: -1.2rem; right: 24%">
-      <span class="callout-k">code sessions</span>
-      A read-only agent session investigates the repo and keeps its context
-      across turns.
+      <span class="callout-k">refinement</span>
+      Claude reads the request and the similar ones, then writes the design,
+      the plan and the estimate as you talk — read-only on the code.
     </p>
   </div>
 
   <div class="mcp-row rise">
     <div class="snippet" data-lang="claude code">
       <pre><code><span class="t-dim">&gt;</span> /stubwise:start
-<span class="t-green">✓</span> item <span class="t-amber">"Bulk CSV export"</span> <span class="t-dim">→</span> ticket <span class="t-bold">#218</span>
+<span class="t-green">✓</span> request <span class="t-amber">"Bulk CSV export"</span> <span class="t-dim">→</span> task <span class="t-bold">ACQ-218</span>
 <span class="t-green">✓</span> design + implementation plan attached
 <span class="t-blue">⚙</span> status <span class="t-dim">→</span> in_progress</code></pre>
     </div>
     <p class="mcp-note">
       <span class="callout-k">mcp</span>
-      <code>@stubwise/mcp</code> brings the backlog into Claude Code: consult
-      items, attach designs and plans, convert to tickets, advance status —
+      <code>@stubwise/mcp</code> brings the requests into Claude Code: consult
+      them, attach designs and plans, turn them into tasks, advance status —
       without leaving the editor.
     </p>
   </div>
@@ -110,25 +110,29 @@ const l = (path: string) => `${base}/${path}`;
     <div class="kv-row">
       <p class="kv-k">Every channel</p>
       <p class="kv-v">
-        SDK feedback, widget, Slack, inbound webhook, manual tickets: they all
-        funnel into the same intake; the origin ticket is closed automatically.
+        SDK feedback, widget, inbound webhook, Claude Code, requests opened in
+        the app: they all funnel into the same intake; the origin ticket is
+        closed automatically.
       </p>
     </div>
     <div class="kv-row">
-      <p class="kv-k">Deep dive</p>
+      <p class="kv-k">Merge</p>
       <p class="kv-v">
-        On demand, the agent analyzes a repository on a read-only worktree and
-        writes a technical-analysis section into the document.
+        Fold a duplicate into another request: whoever asked for it follows the
+        one that stays.
       </p>
     </div>
     <div class="kv-row">
       <p class="kv-k">Exit ready</p>
-      <p class="kv-v">Convert to task, export as markdown, or keep refining.</p>
+      <p class="kv-v">
+        Turn it into a task, or keep refining. A plan written while refining
+        still needs approval before any code changes.
+      </p>
     </div>
   </div>
 
   <p class="rise">
-    <a class="step-link" href={l("team/backlog/")}>Backlog discovery →</a>
+    <a class="step-link" href={l("app/requests/")}>Requests →</a>
     <a class="step-link" href={l("integrations/claude-code-mcp/")}>Claude Code integration →</a>
   </p>
 </section>
