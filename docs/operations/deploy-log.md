@@ -3943,24 +3943,31 @@ deploy o di un rollback che la tocca.
   prima; si accende SOLO dopo la misura del costo scritta qui (la sezione 1
   del piano) e il golden `mail-classify-v2`.
 
-  **Il costo** (D3): da sostituire con la misura su produzione (le tre query di
-  sola lettura di `cost.sql`, da lanciare dal maintainer: classificazioni dei
-  30 giorni coi token e `cost_usd`, email al giorno per casella, posta tenuta
-  fuori dall'ammissione). Stima dichiarata intanto: ≈ 0,008 $ per email con
-  Haiku a listino, ≈ 190 $ al mese con l'ipotesi di 800 email al giorno; una
-  classificazione per Message-ID, il cooldown, il tetto giornaliero
-  (`GMAIL_MAX_PER_DAY`) e il budget mensile la frenano.
-  ⚠️ **La misura resta da fare** prima di accendere `MAIL_CLASSIFY_V2`: la
-  funzione esce SPENTA col «Rilascio dell'integrazione: aree 2–11 e rimandi
-  (lotti 1–10)», che non la richiede. `cost.sql` era un file temporaneo di
-  una sessione passata e non è nel repository: le tre query vanno riscritte
-  quando si accende.
+  **Il costo** (D3), misurato in produzione il 29 nov 2026 con le tre query
+  di sola lettura di `docs/plans/2026-11-29-posta-solo-v2-costo.md`:
+  - **0,0447 $ per email** in media (Haiku, 554 classificazioni in 30
+    giorni), quasi sei volte la stima dichiarata prima (≈ 0,008 $);
+  - **≈ 19 email ammesse al giorno**, più **≈ 21 oggi tenute fuori** dal
+    cancello, che la v2 classifica anche loro: `automated` 11,8,
+    `no_match` 7,3, `denied_label` 2,1 al giorno;
+  - 4 caselle su 4 con le proposte accese;
+  - quindi **≈ 54 $ al mese di costo EQUIVALENTE** (0,0447 $ × 40 email ×
+    30 giorni).
+  È un costo equivalente, non una spesa: tutte le classificazioni passano
+  dagli account Claude (abbonamenti), nessuna dalla chiave API. **Decisione
+  del maintainer (29 nov 2026)**: nessun budget mensile d'istanza, e la
+  chiave API resta in fondo alla catena dei provider come emergenza. Restano
+  i freni di sempre: una classificazione per Message-ID, il cooldown del
+  thread, il tetto giornaliero (`GMAIL_MAX_PER_DAY`). Se la catena dovesse
+  scendere sulla chiave API, quella diventa spesa vera: è lì che il numero
+  qui sopra va riguardato.
 
   **Accendere la classificazione nuova** (dopo questo rilascio, non con lui):
-  1. la misura del costo scritta qui sopra, e il budget mensile d'istanza
-     impostato di conseguenza;
+  1. la misura del costo scritta qui sopra (fatta il 29 nov 2026; nessun
+     budget mensile, per decisione del maintainer);
   2. il golden `mail-classify-v2` (`--model haiku`, 3 volte) verde col CLI
-     pinnato (12 nov 2026, CLI 2.1.322: 3/3);
+     pinnato (12 nov 2026, CLI 2.1.322: 3/3; rifatto il 29 nov 2026, stesso
+     CLI: 3/3, 17/17 controlli a giro);
   3. `MAIL_CLASSIFY_V2=true` nell'`.env`, poi `docker compose up -d server`
      e `worker` (la leggono entrambi: il worker per classificare, il server
      per dire alle superfici dell'ammissione che non contano più);
