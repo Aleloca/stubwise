@@ -1,5 +1,11 @@
 # @stubwise/claude-plugin
 
+## 0.12.3
+
+### Patch Changes
+
+- decbe05: `reject_plan`: un rifiuto senza indicazioni ferma il lavoro invece di ripianificare, e il tool lo dice.
+
 ## 0.12.2
 
 ### Patch Changes
