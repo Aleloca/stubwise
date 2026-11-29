@@ -108,7 +108,8 @@ Each entry says where it came from:
 
 - **Answer to Claude's question** — someone answered a question Claude asked
   while planning;
-- **Plan review** — a plan was approved, or rejected with instructions;
+- **Plan review** — a plan was approved, rejected with instructions, or
+  rejected without instructions (which stops the work);
 - **Proposal accepted** — someone started a [pulse proposal](/docs/app/home/#pulse-proposals);
 - **Confirmed from email** — a mail proposal was confirmed;
 - **Recorded by hand** — a decision taken elsewhere: a call, a meeting.

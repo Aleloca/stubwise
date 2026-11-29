@@ -169,6 +169,21 @@ are kept in the instance's storage, not in the Drive, and always download as
 files. They are deleted with their message or their channel. Files uploaded
 but never sent are removed after 24 hours.
 
+**Attach → From the project's Drive** attaches files that are already in a
+Drive, as a **copy**: everyone in the channel gets the file, including people
+who join later, and hiding or deleting it in the Drive afterwards doesn't
+remove it from messages already sent. So what you can pick depends on where
+you write:
+
+- in a **project channel** (the general one, open or private), only files of
+  **that project's** Drive;
+- in a **direct message**, only files that everyone in it can see;
+- in a **company channel**, none (*Drive files go in project channels and
+  direct messages, not here*).
+
+Only uploaded files can be copied — not Google Drive files, nor hidden ones —
+and each still has to fit the limits above (25 MB, an allowed type).
+
 **Save to Drive** on an attachment copies it into a project's Drive, for files
 up to 100 MB, if you can upload there (`drive.upload`): the project of the
 channel, or one you choose in direct messages and company channels. See

@@ -132,6 +132,22 @@ HTML version, **Show original** opens it inside an isolated frame:
 
 **Show text** goes back to the clean text.
 
+### Attachments
+
+A message's attachments are listed under it. Clicking one opens it in Gmail:
+Stubwise doesn't keep attachments, only their name and type.
+
+**Save to Drive** (on the attachment, when the conversation is about a single
+project) puts the file in that project's [Drive](/docs/app/drive/), where the team finds
+it with everything else. Stubwise fetches it from Gmail at that moment, with
+the mailbox's account, and the Drive is the only place it's kept. Only the
+owner of the mailbox can do it — never an administrator — and only with
+`drive.upload` in the project. Files over 100 MB can't go in the Drive.
+
+In the Drive it becomes a file like the others, which Claude can read and
+cite — but its content comes from whoever sent the email, outside your team,
+just like the email itself.
+
 Messages marked **Earlier in the conversation · Stubwise didn't make
 proposals from this message** came in as context for the rest of the
 exchange: they are there to be read and never produce a proposal.

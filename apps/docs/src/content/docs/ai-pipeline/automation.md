@@ -61,8 +61,10 @@ per task type — **Bug**, **Feature**, **Activity** — with:
 
 The app's three types map onto the pipeline's: **Bug** is `bug`, **Feature**
 is `feature` (and `feedback` shows as a feature), **Activity** is `task` (and
-`review`). The table writes the rules of `bug`, `feature` and `task`; the
-rules of `feedback` and `review` aren't shown and stay as they are.
+`review`). The table shows three rows, and `feedback` and `review` follow
+their family: saving **Feature** writes the same values for `feedback`, saving
+**Activity** writes them for `review` — except auto-fix, which stays **off**
+for `review` whatever Activity says (see below why).
 
 The seeded default values are:
 
@@ -139,6 +141,11 @@ Someone with `plans.approve` in the project decides, from the plan card:
   Claude change?*) and **Reject and send**: the job **goes back to planning**
   (the saved plan is discarded) with your instructions, which are also posted
   as a comment on the task, and **stops again** awaiting approval.
+- **Reject without instructions** → leave the field empty and **Reject and
+  send**: the work **stops here**. Claude doesn't plan again (it would write
+  the same plan), the job ends as stopped, the task gets the comment *Plan
+  rejected without instructions — the work stops here*, and the decision log
+  records it. To try again, start Claude on the task again.
 
 **Approve the plan in advance** (in the task's **Claude** section, with
 `plans.approve`) lets a saved plan go through without stopping; **Revoke the
