@@ -831,12 +831,17 @@ export function projectToolResult(tool: ChatReadToolName, json: unknown, path = 
       fixTask: r["fixTask"],
       seenInProductionAt: r["seenInProductionAt"],
       productionServer: r["productionServer"],
+      // Rilasci unici: un push diretto (allora `prUrl` è il confronto delle modifiche), e se la storia è stata riscritta.
+      origin: r["origin"] ?? "pr",
+      rewritten: r["rewritten"] === true,
       untrusted_content: {
         note: UNTRUSTED_RELEASE_NOTE,
         title: r["title"],
         // Il login sulla piattaforma di chi ha fatto il merge: lo sceglie lui (review F1).
         mergedGitName: r["mergedGitName"],
         releaseNotes: r["releaseNotes"],
+        // Rilasci unici: la nota del rilascio, GENERATA dai riassunti dei commit (testo non fidato come gli altri).
+        releaseNote: releaseNoteOf(r["note"]),
         runs: runs.map((run) => ({ name: run["name"], status: run["status"], failedStep: run["failedStep"], url: run["url"], startedAt: run["startedAt"], endedAt: run["endedAt"] })),
       },
     };
@@ -1200,5 +1205,18 @@ export async function startChatBridge(deps: {
         server.close(() => resolve());
         server.closeAllConnections();
       }),
+  };
+}
+
+/** La nota di un rilascio per `read_release` (rilasci unici): titolo, testo, significativa, pagine toccate; null se non c'è. */
+function releaseNoteOf(raw: unknown): { title: unknown; body: unknown; significant: boolean; pagesTouched: string[] } | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const n = raw as Record<string, unknown>;
+  const links = Array.isArray(n["links"]) ? (n["links"] as Record<string, unknown>[]) : [];
+  return {
+    title: n["title"],
+    body: n["body"],
+    significant: n["significant"] !== false,
+    pagesTouched: links.flatMap((l) => (typeof l["title"] === "string" ? [l["title"]] : [])),
   };
 }
