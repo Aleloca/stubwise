@@ -444,8 +444,11 @@ export async function classifyNewMessagesV2(deps: ClassifyBatchDeps, accountId: 
         // della riunione (`meetings.ts`), non quelle di un'email.
         eq(emailMessages.kind, "email"),
         isNull(emailMessages.classificationState),
+        // Il taglio (`proposals_since`): né la posta letta prima di riaccendere
+        // le proposte (`created_at`), né quella RICEVUTA prima della prima
+        // connessione della casella (`received_at`, revisione della #164).
         sql`exists (select 1 from ${googleAccounts} where ${googleAccounts.id} = ${emailMessages.accountId} and ${googleAccounts.proposalsEnabled}
-          and (${googleAccounts.proposalsSince} is null or ${emailMessages.createdAt} >= ${googleAccounts.proposalsSince}))`,
+          and (${googleAccounts.proposalsSince} is null or (${emailMessages.createdAt} >= ${googleAccounts.proposalsSince} and ${emailMessages.receivedAt} >= ${googleAccounts.proposalsSince})))`,
         // UNA classificazione per Message-ID (review F2, punto 8): fra le copie
         // della stessa email ancora in attesa (dopo «Quale progetto?» lo
         // diventano tutte, o due caselle nello stesso giro) guida quella con
@@ -459,7 +462,7 @@ export async function classifyNewMessagesV2(deps: ClassifyBatchDeps, accountId: 
             and o.id < ${emailMessages.id}
             and o.status = 'new' and o.admitted and o.classification_state is null
             and oa.proposals_enabled and oa.disabled_at is null
-            and (oa.proposals_since is null or o.created_at >= oa.proposals_since)
+            and (oa.proposals_since is null or (o.created_at >= oa.proposals_since and o.received_at >= oa.proposals_since))
         ))`,
       ),
     )

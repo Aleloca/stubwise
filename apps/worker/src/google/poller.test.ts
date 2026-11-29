@@ -209,6 +209,8 @@ function message(input: {
   historyId?: string;
   /** Per i test del thread: più messaggi nella stessa conversazione. */
   threadId?: string;
+  /** Quando è arrivata (di base il 7 set 2026). */
+  internalDate?: Date;
 }) {
   const headers: Record<string, string> = {
     from: input.from ?? "Cliente <cliente@cliente.com>",
@@ -225,7 +227,7 @@ function message(input: {
     labelIds: input.labels ?? ["INBOX"],
     snippet: "",
     historyId: input.historyId ?? null,
-    internalDate: new Date("2026-09-07T08:00:00.000Z"),
+    internalDate: input.internalDate ?? new Date("2026-09-07T08:00:00.000Z"),
     headers,
     payload: {
       mimeType: "text/plain",
@@ -2564,14 +2566,16 @@ describe("proposte spente: si legge, non si propone", () => {
       receivedAt: new Date(Date.now() - 3_600_000),
       createdAt: new Date(since.getTime() - 60_000),
     });
-    const gmail = fakeGmail({ history: { addedMessageIds: ["m1"], historyId: "1010" }, messages: { m1: message({ id: "m1" }) } });
+    // Arrivata DOPO il taglio: anche `received_at` lo rispetta (revisione della #164).
+    const gmail = fakeGmail({ history: { addedMessageIds: ["m1", "m0"], historyId: "1010" }, messages: { m1: message({ id: "m1", internalDate: new Date(since.getTime() + 60_000) }), m0: message({ id: "m0", threadId: "t-m0", internalDate: new Date(since.getTime() - 86_400_000) }) } });
     const runner = fakeRunner(IGNORED_OUTPUT);
 
     await pollGoogleOnce({ ...deps(account, gmail), runner });
 
     expect(runner.calls).toHaveLength(1);
     const rows = await db.select({ id: emailMessages.gmailMessageId, status: emailMessages.status }).from(emailMessages);
-    expect(Object.fromEntries(rows.map((r) => [r.id, r.status]))).toEqual({ vecchia: "new", m1: "ignored" });
+    // `m0` è letta ADESSO ma era arrivata PRIMA del taglio (la linea di base della prima connessione): non si classifica.
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.status]))).toEqual({ vecchia: "new", m1: "ignored", m0: "new" });
   });
 });
 

@@ -441,9 +441,14 @@ export async function completeCallback(
     refreshTokenEncrypted: encrypt(tokens.refreshToken, deps.encryptionKey),
     scopes: tokens.scopes,
   };
+  // `proposals_since` = adesso SOLO alla prima connessione (revisione della
+  // #164): è la linea di base della posta, come quella del calendario. La posta
+  // RICEVUTA prima non si classifica (`classifyNewMessagesV2`), così collegare
+  // una casella non sforna proposte su mesi di posta. Un ricollegamento non lo
+  // tocca (non è nel SET qui sotto).
   const [account] = await deps.db
     .insert(googleAccounts)
-    .values({ ...values, connectedAt: sql`now()`, nextSyncAt: sql`now()` })
+    .values({ ...values, connectedAt: sql`now()`, nextSyncAt: sql`now()`, proposalsSince: sql`now()` })
     .onConflictDoUpdate({
       target: googleAccounts.email,
       set: {
