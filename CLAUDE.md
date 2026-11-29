@@ -167,9 +167,10 @@ I Docs generati, i daily report e le note di rilascio si aggiornano col **giro
 notturno** del worker (`apps/worker/src/nightly/`, dal 16 ott 2026), non più a
 ogni push: alle `NIGHTLY_START` (default `02:00`, ora di Roma) riassume ogni
 commit nuovo una volta sola (`commit_summaries`, Haiku), accoda i daily report
-del giorno UTC chiuso, poi per i progetti con «Docs aggiornati ogni notte»
-(`projects.doc_auto_update`) scrive la nota di rilascio e aggiorna/crea le
-pagine, a turno fra i repository, fermandosi alla quota e riprendendo dalla
+del giorno UTC chiuso, scrive la nota di ogni RILASCIO chiuso del giorno (un
+run per repository e notte; nota semplice a zero token se «Docs aggiornati
+ogni notte» è spento), poi per i progetti con quell'interruttore
+(`projects.doc_auto_update`) aggiorna/crea le pagine, a turno fra i repository, fermandosi alla quota e riprendendo dalla
 coda `nightly_items`. Il webhook push accoda solo recount dei report e build
 del grafo; `doc_auto_update_jobs` resta come tabella ma non ha più
 consumatori. Un giro su un solo repository, a mano (rollout):
@@ -690,6 +691,12 @@ una voce ti riguarda.
   - Contenuto personale (posta, calendario, canali privati, DM, automazioni generali) solo in una conversazione libera privata; letta, la conversazione non si pubblica (area 10, F1).
 - **Automazioni → `docs/invariants/automations.md`**:
   - Claude scrive solo BOZZE di automazione: pubblicare e accendere non sono mai nel catalogo (area 10).
+- **Rilasci (merge di PR e push diretti) → `docs/invariants/releases.md`** (29 nov 2026):
+  - Un push sul ramo di rilascio diventa un rilascio dopo la grazia; il push di un merge di PR è assorbito, un merge arrivato dopo CONVERTE il rilascio da push.
+  - I push si raggruppano estendendo il rilascio aperto (60′ di pausa, tetto 4 h), mai uno su cui qualcuno ha già agito.
+  - `releases.pr_url` non è mai null (per un push è il confronto): il server vecchio del rollback lo valida.
+  - Le note stanno in `release_notes_written` (rilasci e storico), non più in `doc_pages`.
+  - `recordRelease` e il worker prendono lo stesso advisory lock `release-push:<repository>`.
 - **Account e provider dell'agente → `docs/invariants/providers.md`**:
   - La scelta dell'account sta in `providers/select.ts`, e la ripresa usa la stessa funzione (15 ott 2026).
 - **Giro notturno → `docs/invariants/nightly.md`**:
