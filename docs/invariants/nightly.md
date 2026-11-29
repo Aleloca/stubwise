@@ -55,8 +55,14 @@ dell'account non riconosciuto). Le regole qui sotto sono quelle che, tolte
   semplice a zero token (`simpleReleaseNote`). Niente più pagine `doc_pages`
   di kind `releases`, niente più `docs.release_note`. Il payload tiene
   `toSha` (la testa più recente) per il worker di prima di un rollback, e
-  `planToSha`/`noteIds` per i link alle pagine della stessa notte. Un rilascio
-  con la nota non si estende più (`docs/invariants/releases.md`).
+  `planToSha`/`noteIds` per i link alle pagine della stessa notte (limite
+  accettato il 29 nov 2026: un elemento delle note ripreso in una notte
+  diversa da quella del suo piano non riceve i link «related» delle pagine).
+  Un rilascio con la nota non si estende più (`docs/invariants/releases.md`).
+  **La nota semplice anche coi Docs accesi** per un rilascio fuori dalla
+  finestra dei riassunti (non resta mai con «Note coming tonight») e per uno
+  la cui nota del modello è andata in escalation (non si ripaga ogni notte):
+  `simple` nel payload, al più 200 per elemento, accanto ai 20 col modello.
 - **Una pagina in escalation TIENE l'avviso.** Dopo 3 notti di fallimento un
   `page_update` va `escalated` (card in inbox) e il segnalibro avanza; i
   commit che la pagina non ha assorbito restano legati a lei in

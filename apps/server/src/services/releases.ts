@@ -395,10 +395,12 @@ export async function searchReleases(db: Db, viewer: Viewer, q: string, now = ne
     .limit(SEARCH_LIMIT);
   // E le note dello STORICO (senza rilascio), nello stesso filtro dei progetti.
   const history = await db
-    .select({ id: releaseNotesWritten.id, title: releaseNotesWritten.title, projectId: releaseNotesWritten.projectId, writtenAt: releaseNotesWritten.writtenAt, projectCode: projects.code })
+    .select({ id: releaseNotesWritten.id, title: releaseNotesWritten.title, projectId: projects.id, writtenAt: releaseNotesWritten.writtenAt, projectCode: projects.code })
     .from(releaseNotesWritten)
-    .innerJoin(projects, eq(projects.id, releaseNotesWritten.projectId))
-    .where(and(inProjectsStrict(releaseNotesWritten.projectId, scope), isNull(releaseNotesWritten.releaseId), sql`${releaseNotesWritten.searchTsv} @@ ${tsq}`))
+    // Il progetto ATTUALE del repository (una nota segue il repository spostato).
+    .innerJoin(repositories, eq(repositories.id, releaseNotesWritten.repositoryId))
+    .innerJoin(projects, eq(projects.id, repositories.projectId))
+    .where(and(inProjectsStrict(projects.id, scope), isNull(releaseNotesWritten.releaseId), sql`${releaseNotesWritten.searchTsv} @@ ${tsq}`))
     .orderBy(sql`ts_rank_cd(${releaseNotesWritten.searchTsv}, ${tsq}, 32) desc`, desc(releaseNotesWritten.writtenAt))
     .limit(Math.max(0, SEARCH_LIMIT - rows.length));
   // In blocco (review del lotto 5, M-9): repository e run in due query, la

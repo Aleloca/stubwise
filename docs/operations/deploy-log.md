@@ -8206,6 +8206,12 @@ deploy o di un rollback che la tocca.
   vecchio un rifiuto senza indicazioni torna a ripianificare.
 
 - **«Un solo posto per i rilasci» (29 nov 2026)**: ramo `docs/rilasci-unici`.
+  ⚠️ **Ordine dei merge e dei deploy: prima #164 (posta, 0248–0249), poi il
+  drop della posta (0250), POI questo (0251).** Drizzle applica per `when`:
+  una migrazione con un `when` minore di una già applicata si salta IN
+  SILENZIO, quindi la 0251 in produzione prima della 0250 farebbe saltare il
+  drop per sempre. Dopo il merge di main sul ramo, il test del journal
+  (`migration-0245.test.ts`) deve restare verde.
   Design `docs/plans/2026-11-29-rilasci-unici-design.md`, invarianti
   `docs/invariants/releases.md` e `docs/invariants/nightly.md`. Un push
   diretto sul ramo di rilascio diventa un rilascio (raggruppati: 60′ di

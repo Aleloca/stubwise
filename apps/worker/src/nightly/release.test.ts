@@ -143,20 +143,31 @@ describe("enqueueReleaseNotesItem", () => {
     const a = await seedRelease();
     const b = await seedRelease({ origin: "push", rewritten: true });
     await seedRelease({ origin: "push", openUntil: new Date(NOW.getTime() + 60_000) }); // ancora aperto
-    await seedRelease({ mergedAt: new Date("2026-08-01T10:00:00Z") }); // fuori dalla finestra dei riassunti
     const { deps, listCommitsBetween } = makeDeps();
     const key = await enqueueReleaseNotesItem(deps, repoFor(null), NIGHT1, sha("9"));
     expect(key).toBe(`notes:${a.code},${b.code}`);
     const [item] = await releaseItems();
     expect(item!.payload).toEqual({
       releases: [
-        { id: a.id, code: a.code, fromSha: sha("0"), toSha: a.mergeSha, commits: [sha("2"), sha("1")], subjects: [], rewritten: false },
-        { id: b.id, code: b.code, fromSha: sha("0"), toSha: b.mergeSha, commits: [sha("2"), sha("1")], subjects: [], rewritten: true },
+        { id: a.id, code: a.code, fromSha: sha("0"), toSha: a.mergeSha, commits: [sha("2"), sha("1")], subjects: [], rewritten: false, simple: false },
+        { id: b.id, code: b.code, fromSha: sha("0"), toSha: b.mergeSha, commits: [sha("2"), sha("1")], subjects: [], rewritten: true, simple: false },
       ],
       toSha: b.mergeSha,
       planToSha: sha("9"),
     });
     expect(listCommitsBetween).toHaveBeenCalledWith(expect.anything(), sha("0"), a.mergeSha, { skipFetch: true });
+  });
+
+  it("decisione (b): un rilascio fuori dalla finestra dei riassunti entra con la nota semplice; (a) uno di un elemento in escalation anche", async () => {
+    const old = await seedRelease({ mergedAt: new Date("2026-08-01T10:00:00Z") });
+    const stuck = await seedRelease();
+    await enqueueItems(testDb.db, [{ repositoryId, projectId, phase: "release", key: "notes:STUCK", payload: { releases: [{ id: stuck.id, code: stuck.code, toSha: stuck.mergeSha, commits: [] }] } }], NIGHT1);
+    await testDb.db.update(nightlyItems).set({ status: "escalated" }).where(eq(nightlyItems.key, "notes:STUCK"));
+    const { deps } = makeDeps();
+    await enqueueReleaseNotesItem(deps, repoFor(null), "2026-10-16", null);
+    const item = (await releaseItems()).find((i) => i.status === "pending")!;
+    const listed = item.payload.releases as { id: string; simple: boolean }[];
+    expect(listed.map((r) => [r.id, r.simple]).sort()).toEqual([[old.id, true], [stuck.id, true]].sort());
   });
 
   it("un rilascio già in un elemento che aspetta non entra in un secondo; uno con la nota non entra più", async () => {
@@ -264,6 +275,17 @@ describe("runReleaseItem", () => {
     expect((await runReleaseItem(deps, repoFor(null, false), await enqueueAndClaim(deps, repoFor(null, false)))).status).toBe("done");
     expect(run).not.toHaveBeenCalled();
     expect((await notesOf())[0]).toMatchObject({ title: "fix: logout", links: null });
+  });
+
+  it("decisioni (a)/(b): un rilascio `simple` riceve la nota semplice anche coi Docs accesi, senza run e senza aspettare riassunti", async () => {
+    await seedCurrentGeneration(testDb.db, repositoryId, sha("0"));
+    const r = await seedRelease({ mergedAt: new Date("2026-08-01T10:00:00Z") });
+    await enqueueItems(testDb.db, [{ repositoryId, projectId, phase: "summary", key: sha("2") }], NIGHT1);
+    const { deps, run } = makeDeps({ output: "", subjectsOf: { [r.mergeSha]: ["fix: vecchio", "feat: antico"] } });
+    const out = await runReleaseItem(deps, repoFor(null), await enqueueAndClaim(deps, repoFor(null)));
+    expect(out).toMatchObject({ status: "done", notes: [] });
+    expect(run).not.toHaveBeenCalled();
+    expect((await notesOf())[0]).toMatchObject({ title: "fix: vecchio", body: "- fix: vecchio\n- feat: antico" });
   });
 
   it("un rilascio di solo rumore: «Maintenance only» senza run; uno riscritto lo dice in testa", async () => {

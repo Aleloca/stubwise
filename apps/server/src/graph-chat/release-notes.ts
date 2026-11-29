@@ -77,7 +77,8 @@ async function retrieve(db: Db, where: ReturnType<typeof eq>, question: string, 
 
 /** Le note del progetto pertinenti alla domanda (chi chiama ha già controllato `docs.view`). */
 export function retrieveReleaseNotesContext(db: Db, { projectId, question }: { projectId: string; question: string }, logger: ReleaseNotesContextLogger): Promise<string | null> {
-  return retrieve(db, eq(releaseNotesWritten.projectId, projectId), question, logger, { projectId });
+  // Il progetto ATTUALE del repository, come lo storico.
+  return retrieve(db, eq(repositories.projectId, projectId), question, logger, { projectId });
 }
 
 /** Le note di un repository, per la chat dei Docs di un repository. */

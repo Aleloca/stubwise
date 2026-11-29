@@ -73,7 +73,9 @@ export async function listReleaseHistory(
     .innerJoin(repositories, eq(repositories.id, releaseNotesWritten.repositoryId))
     .where(
       and(
-        eq(releaseNotesWritten.projectId, projectId),
+        // Il progetto ATTUALE del repository (decisione del 29 nov 2026): una
+        // nota segue il suo repository quando si sposta, come la chat.
+        eq(repositories.projectId, projectId),
         // Lo storico: le note di prima. Quella di un rilascio sta nel rilascio.
         isNull(releaseNotesWritten.releaseId),
         opts.repositoryId ? eq(releaseNotesWritten.repositoryId, opts.repositoryId) : undefined,
@@ -117,15 +119,17 @@ function cursorWhere(before: string | undefined) {
 /** Una nota intera (dello storico o di un rilascio), per id; 404 se chi guarda non ne vede il progetto. */
 export async function getReleaseHistoryNote(db: Db, viewer: Viewer, id: string): Promise<ReleaseHistoryNote> {
   const [row] = await db
-    .select({ note: releaseNotesWritten, repositoryName: repositories.name, releaseCode: releases.code })
+    .select({ note: releaseNotesWritten, repositoryName: repositories.name, releaseCode: releases.code, projectId: repositories.projectId })
     .from(releaseNotesWritten)
     .innerJoin(repositories, eq(repositories.id, releaseNotesWritten.repositoryId))
     .leftJoin(releases, eq(releases.id, releaseNotesWritten.releaseId))
     .where(eq(releaseNotesWritten.id, id));
-  if (!row || (await projectPermissionsFor(db, viewer, row.note.projectId)) === null) throw notFound();
+  // Il progetto ATTUALE del repository; un repository staccato non ha una sezione Rilasci.
+  const projectId = row?.projectId ?? null;
+  if (!row || projectId === null || (await projectPermissionsFor(db, viewer, projectId)) === null) throw notFound();
   return {
     ...noteOf(row.note),
-    projectId: row.note.projectId,
+    projectId,
     repositoryId: row.note.repositoryId,
     repositoryName: row.repositoryName,
     fromSha: row.note.fromSha,

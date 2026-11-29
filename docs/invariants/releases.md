@@ -54,6 +54,11 @@ rollback.
   rotta scrive o cancella una nota. Le letture (`release-history`,
   `release-notes/:id`, ⌘K) filtrano sui progetti visibili; un progetto
   invisibile è 404. La chat le legge come blocco di testo, mai come
-  citazione.
+  citazione, marcato come dato non fidato. **Una nota segue il progetto
+  ATTUALE del suo repository** (`repositories.project_id`, decisione del 29
+  nov 2026), nello storico, per id, in ⌘K e nella chat:
+  `release_notes_written.project_id` è quello del momento della scrittura e
+  nessuna lettura lo usa per i permessi; un repository staccato non mostra
+  le sue note a nessuno.
 - **Stubwise non fa deploy, nemmeno qui.** Un rilascio da push LEGGE CI e
   produzione come uno da PR; non lancia pipeline né tocca ambienti.

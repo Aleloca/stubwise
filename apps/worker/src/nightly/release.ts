@@ -8,7 +8,7 @@ import {
   type ExistingPage,
   type ReleaseNotes,
 } from "@stubwise/docs-engine";
-import { and, asc, eq, gte, inArray, isNull, lte, notExists, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, lte, notExists, or, sql } from "drizzle-orm";
 import { runAgentTextRaw, textFromRun } from "../agent/text.js";
 import { limitTextOfRun, runWithProviders, type EmptyReason } from "../providers/select.js";
 import { isNoise } from "./noise.js";
@@ -45,8 +45,10 @@ import type { NightlyDeps, NightlyRepo } from "./types.js";
 const DAY_MS = 24 * 60 * 60_000;
 /** Turni del run delle note: è solo testo. */
 const RELEASE_MAX_TURNS = 3;
-/** Tetto di rilasci per elemento: il prompt resta leggibile; gli altri vanno nell'elemento dopo. */
+/** Tetto di rilasci col modello per elemento: il prompt resta leggibile; gli altri vanno nell'elemento dopo. */
 export const RELEASE_NOTES_PER_ITEM = 20;
+/** Tetto delle note semplici per elemento (zero token: solo il mirror). */
+const SIMPLE_NOTES_PER_ITEM = 200;
 const REWRITTEN_LINE = "_History rewritten: some earlier commits are no longer on the branch._";
 
 export type ReleaseItemOutcome =
@@ -66,6 +68,12 @@ interface PayloadRelease {
   /** Gli oggetti dei commit dal mirror, allineati a `commits`: la nota semplice si scrive da qui. */
   subjects: string[];
   rewritten: boolean;
+  /**
+   * La nota SEMPLICE a zero token anche coi Docs accesi: rilascio fuori dalla
+   * finestra dei riassunti (decisione (b) del 29 nov 2026) o la cui nota del
+   * modello è andata in escalation (decisione (a)): non si ripaga ogni notte.
+   */
+  simple: boolean;
 }
 
 function errText(err: unknown): string {
@@ -88,6 +96,7 @@ function readReleases(payload: Record<string, unknown>): PayloadRelease[] | null
       commits: r.commits.filter((c): c is string => typeof c === "string"),
       subjects: Array.isArray(r.subjects) ? r.subjects.map((x) => (typeof x === "string" ? x : "")) : [],
       rewritten: r.rewritten === true,
+      simple: r.simple === true,
     });
   }
   return out;
@@ -112,19 +121,30 @@ export async function enqueueReleaseNotesItem(
     .where(and(eq(nightlyItems.repositoryId, repo.repositoryId), eq(nightlyItems.phase, "release"), eq(nightlyItems.status, "pending")));
   // Già in un elemento che aspetta (fallito, o in attesa dei riassunti): li riprova lui.
   const covered = new Set(pending.flatMap((p) => (readReleases(p.payload) ?? []).map((r) => r.id)));
+  // In un elemento finito in escalation (tre notti di nota fallita): da qui la nota semplice.
+  const escalatedItems = await deps.db
+    .select({ payload: nightlyItems.payload })
+    .from(nightlyItems)
+    .where(and(eq(nightlyItems.repositoryId, repo.repositoryId), eq(nightlyItems.phase, "release"), eq(nightlyItems.status, "escalated")));
+  const escalated = new Set(escalatedItems.flatMap((p) => (Array.isArray(p.payload.releases) ? (p.payload.releases as { id?: unknown }[]) : []).map((r) => String(r.id))));
+  const windowStart = new Date(now.getTime() - deps.config.summaryWindowDays * DAY_MS);
   const rows = await deps.db
-    .select({ id: releases.id, code: releases.code, fromSha: releases.fromSha, mergeSha: releases.mergeSha, rewritten: releases.rewritten })
+    .select({ id: releases.id, code: releases.code, fromSha: releases.fromSha, mergeSha: releases.mergeSha, rewritten: releases.rewritten, mergedAt: releases.mergedAt })
     .from(releases)
     .where(
       and(
         eq(releases.repositoryId, repo.repositoryId),
         or(isNull(releases.openUntil), lte(releases.openUntil, now)),
-        gte(releases.mergedAt, new Date(now.getTime() - deps.config.summaryWindowDays * DAY_MS)),
         notExists(deps.db.select({ one: sql`1` }).from(releaseNotesWritten).where(eq(releaseNotesWritten.releaseId, releases.id))),
       ),
     )
     .orderBy(asc(releases.mergedAt), asc(releases.seq));
-  const todo = rows.filter((r) => !covered.has(r.id)).slice(0, RELEASE_NOTES_PER_ITEM);
+  const open = rows.filter((r) => !covered.has(r.id));
+  const isSimple = (r: (typeof rows)[number]) => r.mergedAt < windowStart || escalated.has(r.id);
+  const todo = [
+    ...open.filter((r) => !isSimple(r)).slice(0, RELEASE_NOTES_PER_ITEM),
+    ...open.filter(isSimple).slice(0, SIMPLE_NOTES_PER_ITEM),
+  ].sort((a, b) => a.mergedAt.getTime() - b.mergedAt.getTime());
   if (todo.length === 0) return null;
   const list: PayloadRelease[] = [];
   for (const r of todo) {
@@ -132,7 +152,7 @@ export async function enqueueReleaseNotesItem(
     if (listed.fallback) {
       deps.log(`[stubwise-worker] notte: ${r.code} di ${repo.repositoryName}: l'inizio del rilascio non è nel mirror, la nota copre i commit che porta la testa`);
     }
-    list.push({ id: r.id, code: r.code, fromSha: r.fromSha, toSha: r.mergeSha, commits: listed.commits, subjects: listed.subjects, rewritten: r.rewritten });
+    list.push({ id: r.id, code: r.code, fromSha: r.fromSha, toSha: r.mergeSha, commits: listed.commits, subjects: listed.subjects, rewritten: r.rewritten, simple: isSimple(r) });
   }
   const key = `notes:${list.map((r) => r.code).join(",")}`;
   await enqueueItems(
@@ -199,6 +219,8 @@ export async function runReleaseItem(deps: NightlyDeps, repo: NightlyRepo, item:
   }
 
   const allCommits = [...new Set(todo.flatMap((r) => r.commits))];
+  // I commit che servono al modello: una nota semplice non aspetta riassunti.
+  const modelCommits = repo.docsNightly ? [...new Set(todo.filter((r) => !r.simple).flatMap((r) => r.commits))] : [];
   const rows =
     allCommits.length === 0
       ? []
@@ -211,7 +233,7 @@ export async function runReleaseItem(deps: NightlyDeps, repo: NightlyRepo, item:
   // Con i Docs notturni spenti la nota è quella semplice, dagli oggetti del
   // mirror: non aspetta riassunti (che lì possono non farsi affatto).
   const found = new Set(rows.map((r) => r.sha));
-  const missing = repo.docsNightly ? allCommits.filter((c) => !found.has(c)) : [];
+  const missing = modelCommits.filter((c) => !found.has(c));
   if (missing.length > 0) {
     const summaryItems = await deps.db
       .select({ key: nightlyItems.key, status: nightlyItems.status })
@@ -238,7 +260,7 @@ export async function runReleaseItem(deps: NightlyDeps, repo: NightlyRepo, item:
 
   const refs = await loadExistingPages(deps.db, repo.repositoryId);
   const existingPages: ExistingPage[] = refs.map((p) => ({ slug: p.slug, title: p.title, sourcePath: p.sourcePath }));
-  const forModel = repo.docsNightly ? prepared.filter((p) => p.material.length > 0) : [];
+  const forModel = repo.docsNightly ? prepared.filter((p) => !p.release.simple && p.material.length > 0) : [];
   const batch: (BatchRelease & { newAreas: string[] })[] = forModel.map((p) => {
     const changedFiles = [...new Set(p.material.flatMap((m) => m.files))];
     return {
@@ -286,7 +308,7 @@ export async function runReleaseItem(deps: NightlyDeps, repo: NightlyRepo, item:
       else lost.push(p.release.code);
       continue;
     }
-    const commits = repo.docsNightly
+    const commits = repo.docsNightly && !p.release.simple
       ? p.summaries.map((s) => ({ subject: s.subject, noise: s.noise || s.files.every((f) => isNoise(f)) }))
       : p.release.commits.map((sha, i) => {
           const known = bySha.get(sha);

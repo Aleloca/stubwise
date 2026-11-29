@@ -266,4 +266,20 @@ describe("rilasci unici: la nota, i rilasci da push e lo storico", () => {
     expect(new Set([...first.items, ...second.items].map((i) => i.id)).size).toBe(52);
     expect(second.next).toBeNull();
   });
+  it("decisione (i): una nota segue il progetto ATTUALE del suo repository, nello storico, per id e in ⌘K", async () => {
+    const a = await setup("success");
+    const b = await setup("success");
+    const moved = await note(a.projectId, a.release.repositoryId, { title: "Spostata", body: "Zanzibar export" });
+    await db.update(repositories).set({ projectId: b.projectId }).where(eq(repositories.id, a.release.repositoryId));
+    const titles = async (h: { cookie: string }, projectId: string) =>
+      ((await call(h, "GET", `/projects/${projectId}/release-history`)).json() as { items: { title: string }[] }).items.map((i) => i.title);
+    expect(await titles(b.viewer.headers, b.projectId)).toContain("Spostata");
+    expect(await titles(a.viewer.headers, a.projectId)).not.toContain("Spostata");
+    expect((await call(a.viewer.headers, "GET", `/release-notes/${moved.id}`)).statusCode).toBe(404);
+    expect((await call(b.viewer.headers, "GET", `/release-notes/${moved.id}`)).json()).toMatchObject({ projectId: b.projectId });
+    const search = async (h: { cookie: string }) =>
+      ((await app.inject({ method: "GET", url: `/api/releases/search?q=zanzibar`, headers: h })).json() as { items: { id: string }[] }).items.map((i) => i.id);
+    expect(await search(b.viewer.headers)).toContain(moved.id);
+    expect(await search(a.viewer.headers)).not.toContain(moved.id);
+  });
 });
