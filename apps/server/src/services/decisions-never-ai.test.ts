@@ -8,6 +8,7 @@ import {
   aiJobs,
   backlogItems,
   emailMessages,
+  emailProposalRecipients,
   emailProposals,
   googleAccounts,
   googleWorkspaces,
@@ -60,7 +61,7 @@ vi.mock("@anthropic-ai/sdk", () => ({
   },
 }));
 
-import { answerGoogleProposal } from "./google-proposal.js";
+import { confirmMailProposal } from "./mail-proposals-decide.js";
 import { PROJECT_PERMISSIONS, type ProjectPermission } from "@stubwise/shared";
 import { preApprovePlan, resolvePlan, type Actor } from "./jobs.js";
 import { proceedWithProposal } from "./pulse.js";
@@ -243,68 +244,44 @@ describe("il registro decisioni non è mai scritto dall'AI — a runtime", () =>
         status: "proposed",
       })
       .returning({ id: emailMessages.id });
-    // Fase 6b: `answerGoogleProposal` legge/scrive ormai sul FIGLIO
-    // (`email_proposals`), mai più su `email_messages` — vedi
-    // `google-proposal.test.ts`. `proposal_notification_id` vive qui.
+    // Revisione della #164: la posta si decide solo dalle proposte CONDIVISE
+    // (`mail_recipients`, la classificazione nuova), con `confirmMailProposal`;
+    // le card della posta di prima rispondono `already_handled`.
+    const rfcMessageId = `<${randomUUID()}@cliente.test>`;
     const [emailProposal] = await db
       .insert(emailProposals)
       .values({
         emailMessageId: message!.id,
         projectId,
+        rfcMessageId,
+        audience: "mail_recipients",
         status: "proposed",
-        classification: { summary: "test", proposals: [], recommendedIndex: 0 },
-      })
-      .returning({ id: emailProposals.id });
-
-    const proposalId = randomUUID();
-    const [notification] = await db
-      .insert(notifications)
-      .values({
-        userId: maintainer.id,
-        projectId,
-        kind: "google.proposal",
-        status: "open",
-        event: {
-          kind: "google.proposal",
-          proposalId,
-          source: "email",
-          messageUrl: "https://mail.google.com/mail/u/x/#all/t",
-          signal: "decision",
-          from: "Laura <laura@cliente.test>",
-          subject: "Rinviamo il rilascio?",
-          question: "Laura scrive a proposito di «Rinviamo il rilascio?». Come diamo seguito?",
-          options: [
-            { label: "Registra la decisione: Rinviare il rilascio" },
-            { label: "Non fare nulla" },
-          ],
+        classification: {
+          version: 2,
+          summary: "Rinviamo il rilascio?",
           actions: [
             {
               type: "record_decision",
-              projectId,
-              ticketId,
-              title: "Rinviare il rilascio",
-              // Testo che, se finisse nel registro, farebbe fallire questo
-              // stesso test: `answerGoogleProposal` NON lo deve mai usare.
-              decision: "Testo generato dal modello, mai usato nel registro.",
+              args: {
+                ticketId,
+                title: "Rinviare il rilascio",
+                // Testo che, se finisse nel registro, farebbe fallire questo
+                // stesso test: la conferma NON lo deve mai usare.
+                decision: "Testo generato dal modello, mai usato nel registro.",
+              },
             },
-            { type: "ignore" },
           ],
-          recommendedIndex: 0,
-          allowFreeText: false,
         },
       })
+      .returning({ id: emailProposals.id });
+    const [notification] = await db
+      .insert(notifications)
+      .values({ userId: maintainer.id, projectId, kind: "google.proposal", status: "open", event: { kind: "google.proposal", proposalId: emailProposal!.id } })
       .returning({ id: notifications.id });
-    await db
-      .update(emailProposals)
-      .set({ proposalNotificationId: notification!.id })
-      .where(eq(emailProposals.id, emailProposal!.id));
+    await db.insert(emailProposalRecipients).values({ proposalId: emailProposal!.id, userId: maintainer.id, notificationId: notification!.id });
 
-    const result = await answerGoogleProposal(db, {
-      notificationId: notification!.id,
-      actor: maintainer,
-      optionIndex: 0,
-    });
-    expect(result.ok).toBe(true);
+    const result = await confirmMailProposal(db, { id: maintainer.id }, emailProposal!.id, {}, "it");
+    expect(result).toMatchObject({ ok: true });
 
     const rows = await decisionsOf(ticketId);
     expect(rows).toHaveLength(1);
