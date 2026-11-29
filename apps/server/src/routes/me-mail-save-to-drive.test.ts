@@ -1,7 +1,8 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { driveFiles, emailBodies, emailMessages, encrypt, googleAccounts, googleWorkspaces } from "@stubwise/db";
+import { driveFiles, emailBodies, emailMessages, encrypt, googleAccounts, googleWorkspaces, instanceSettings } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { GoogleApiError, type GmailPayload } from "@stubwise/google";
+import { DRIVE_FILE_MAX_BYTES } from "@stubwise/shared";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../app.js";
@@ -66,6 +67,9 @@ const google = {
   getAttachmentBytes: vi.fn(async () => PDF),
 };
 
+const messageWith = (p: GmailPayload) => ({ id: "gmail-1", threadId: "t1", labelIds: [], snippet: "", historyId: null, internalDate: null, headers: {}, payload: p });
+const withPart = (part: GmailPayload) => messageWith({ mimeType: "multipart/mixed", parts: [part] });
+
 let t: TestDb;
 let app: ReturnType<typeof buildApp>;
 let storage: ReturnType<typeof fakeStorage>;
@@ -107,7 +111,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-async function seedMailbox(userId: string): Promise<string> {
+async function seedMailbox(userId: string, opts: { disabled?: boolean } = {}): Promise<string> {
   const [workspace] = await t.db
     .insert(googleWorkspaces)
     .values({ name: "Acme", domains: ["acme.test"], clientId: "client-id", clientSecretEncrypted: encrypt("client-secret", ENCRYPTION_KEY) })
@@ -120,6 +124,7 @@ async function seedMailbox(userId: string): Promise<string> {
       email: `mailbox-${randomUUID()}@acme.test`,
       googleSub: `sub-${randomUUID()}`,
       refreshTokenEncrypted: encrypt("refresh-token", ENCRYPTION_KEY),
+      ...(opts.disabled ? { disabledAt: new Date() } : {}),
     })
     .returning({ id: googleAccounts.id });
   const [message] = await t.db
@@ -204,6 +209,82 @@ describe("POST /api/me/mail/:source/:id/attachments/:index/save-to-drive", () =>
     google.refreshAccessToken.mockRejectedValueOnce(new GoogleApiError({ api: "oauth.token.refresh_token", status: 400, code: "invalid_grant", reason: "invalid_grant" }));
     expect((await save(owner.headers.cookie, messageId, 0, { projectId })).json()).toMatchObject({ code: "token_expired" });
     expect(storage.objects.size).toBe(0);
+  });
+
+  it("un allegato oltre i 100 MB DICHIARATI: 413 senza scaricarlo", async () => {
+    const messageId = await seedMailbox(owner.id);
+    google.getMessageFull.mockResolvedValueOnce(
+      withPart({ mimeType: "application/pdf", filename: "enorme.pdf", body: { attachmentId: "att-big", size: DRIVE_FILE_MAX_BYTES + 1 } }),
+    );
+    const res = await save(owner.headers.cookie, messageId, 0, { projectId });
+    expect(res.statusCode).toBe(413);
+    expect(google.getAttachmentBytes).not.toHaveBeenCalled();
+    expect(storage.objects.size).toBe(0);
+  });
+
+  it("al più due in volo per persona: la terza insieme è 429", async () => {
+    const messageId = await seedMailbox(owner.id);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    google.getAttachmentBytes.mockImplementation(async () => {
+      await gate;
+      return PDF;
+    });
+    const first = save(owner.headers.cookie, messageId, 0, { projectId });
+    const second = save(owner.headers.cookie, messageId, 0, { projectId });
+    await vi.waitFor(() => expect(google.getAttachmentBytes).toHaveBeenCalledTimes(2));
+    const third = await save(owner.headers.cookie, messageId, 0, { projectId });
+    expect(third.statusCode).toBe(429);
+    release();
+    expect((await first).statusCode).toBe(201);
+    expect((await second).statusCode).toBe(201);
+    google.getAttachmentBytes.mockImplementation(async () => PDF);
+    // Finite le due, si riparte.
+    expect((await save(owner.headers.cookie, messageId, 0, { projectId })).statusCode).toBe(201);
+  });
+
+  it("una parte senza byte (né da scaricare né in linea): 404 attachment_not_found", async () => {
+    const messageId = await seedMailbox(owner.id);
+    google.getMessageFull.mockResolvedValueOnce(withPart({ mimeType: "application/pdf", filename: "vuoto.pdf", body: { size: 0 } }));
+    const res = await save(owner.headers.cookie, messageId, 0, { projectId });
+    expect((res.json() as { code: string }).code).toBe("attachment_not_found");
+    expect(google.getAttachmentBytes).not.toHaveBeenCalled();
+  });
+
+  it("il tipo: in minuscolo, e dall'estensione quando Gmail dice octet-stream", async () => {
+    const messageId = await seedMailbox(owner.id);
+    google.getMessageFull.mockResolvedValueOnce(
+      withPart({ mimeType: "application/octet-stream", filename: "offerta.pdf", body: { attachmentId: "a", size: PDF.length } }),
+    );
+    const one = (await save(owner.headers.cookie, messageId, 0, { projectId })).json() as { file: { id: string } };
+    google.getMessageFull.mockResolvedValueOnce(
+      withPart({ mimeType: "Application/PDF", filename: "maiuscolo.pdf", body: { attachmentId: "b", size: PDF.length } }),
+    );
+    const two = (await save(owner.headers.cookie, messageId, 0, { projectId })).json() as { file: { id: string } };
+    const rows = await t.db.select({ id: driveFiles.id, mime: driveFiles.mime }).from(driveFiles);
+    expect(rows.find((r) => r.id === one.file.id)?.mime).toBe("application/pdf");
+    expect(rows.find((r) => r.id === two.file.id)?.mime).toBe("application/pdf");
+  });
+
+  it("gli allegati spenti sull'istanza: 409 attachments_off, e Google non si chiama", async () => {
+    const messageId = await seedMailbox(owner.id);
+    await t.db.insert(instanceSettings).values({ id: 1, attachmentsSwitch: false }).onConflictDoUpdate({ target: instanceSettings.id, set: { attachmentsSwitch: false } });
+    try {
+      const res = await save(owner.headers.cookie, messageId, 0, { projectId });
+      expect(res.statusCode).toBe(409);
+      expect((res.json() as { code: string }).code).toBe("attachments_off");
+      expect(google.refreshAccessToken).not.toHaveBeenCalled();
+    } finally {
+      await t.db.update(instanceSettings).set({ attachmentsSwitch: true }).where(eq(instanceSettings.id, 1));
+    }
+  });
+
+  it("una casella disattivata: 409 account_unavailable, e Google non si chiama", async () => {
+    const messageId = await seedMailbox(owner.id, { disabled: true });
+    const res = await save(owner.headers.cookie, messageId, 0, { projectId });
+    expect(res.statusCode).toBe(409);
+    expect((res.json() as { code: string }).code).toBe("account_unavailable");
+    expect(google.refreshAccessToken).not.toHaveBeenCalled();
   });
 
   it("senza storage configurato: 400 storage_not_configured", async () => {

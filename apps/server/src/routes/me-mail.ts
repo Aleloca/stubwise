@@ -4,6 +4,7 @@ import {
   emailMessages,
   emailProposals,
   googleAccounts,
+  instanceSettings,
   mailDrafts,
   mailOutgoing,
   projects,
@@ -30,6 +31,8 @@ import { projectPermissionsOfUser } from "@stubwise/notifications";
 import { isAllProjects, scopeIncludes, visibleProjectIds, type ProjectScope } from "../auth/access.js";
 import { t } from "@stubwise/i18n";
 import {
+  CHAT_ATTACHMENT_TYPES,
+  DRIVE_FILE_MAX_BYTES,
   driveUploadResultSchema,
   closedReason,
   closedReasonProjectId,
@@ -130,6 +133,23 @@ function originalHtml(raw: string): string {
 }
 
 const imagesInFlight = new Map<string, number>();
+
+/** «Save to Drive» da un allegato (revisione della #162, I2): quante per persona insieme, e chi ne ha in volo. */
+const MAX_ATTACHMENT_SAVES_IN_FLIGHT_PER_USER = 2;
+const savesInFlight = new Map<string, number>();
+
+/**
+ * Il tipo con cui l'allegato entra nel Drive: quello dichiarato, in
+ * minuscolo; se è generico (`application/octet-stream`, o assente), quello
+ * dell'estensione fra i tipi ammessi. Il Drive poi lo controlla col nome.
+ */
+function mailAttachmentMime(filename: string, declared: string | undefined): string {
+  const mime = (declared ?? "").trim().toLowerCase();
+  if (mime && mime !== "application/octet-stream") return mime;
+  const ext = /\.([a-z0-9]+)$/i.exec(filename)?.[1]?.toLowerCase();
+  const byExt = ext ? Object.entries(CHAT_ATTACHMENT_TYPES).find(([, exts]) => exts.includes(ext))?.[0] : undefined;
+  return byExt ?? "application/octet-stream";
+}
 
 /**
  * PAGINA POSTA (fase 6, Task 12; fase 6b, Task 8), sotto `/api/me/mail`: i
@@ -1883,6 +1903,7 @@ export async function meMailRoutes(
           404: errorSchema,
           409: errorSchema,
           413: errorSchema,
+          429: errorSchema,
           502: errorSchema,
           ...authErrorResponses,
         },
@@ -1890,7 +1911,8 @@ export async function meMailRoutes(
     },
     async (request, reply) => {
       const { source, id, index } = request.params;
-      const message = await resolveEmailMessage(app.db, request.user!.id, source, id);
+      const userId = request.user!.id;
+      const message = await resolveEmailMessage(app.db, userId, source, id);
       if (!message) return apiError(reply, 404, "not_found", "Message not found");
       try {
         await assertCanUploadDrive(app.db, request.user!, request.body.projectId);
@@ -1898,42 +1920,65 @@ export async function meMailRoutes(
         if (error instanceof DriveError) return apiError(reply, error.status, error.code, error.message);
         throw error;
       }
+      // Tutto ciò che può dire di no si chiede PRIMA di parlare con Google
+      // (revisione della #162): lo storage, l'interruttore degli allegati, la
+      // casella, quante ne ha in volo chi chiede.
       const storage = await app.storage();
       if (!storage) return apiError(reply, 400, "storage_not_configured", "Object storage is not configured");
+      const [settings] = await app.db.select({ on: instanceSettings.attachmentsSwitch }).from(instanceSettings).limit(1);
+      if (settings && !settings.on) return apiError(reply, 409, "attachments_off", "Attachments are turned off for this instance");
       const credentials = await loadGoogleAccountCredentials(app.db, app.encryptionKey, message.accountId);
-      if (!credentials) return apiError(reply, 409, "account_unavailable", "Google account credentials are not usable");
-
-      let file: { filename: string; mime: string; bytes: Buffer };
-      try {
-        const tokens = await googleClient.refreshAccessToken({
-          clientId: credentials.clientId,
-          clientSecret: credentials.clientSecret,
-          refreshToken: credentials.refreshToken,
-        });
-        const full = await googleClient.getMessageFull({ accessToken: tokens.accessToken, id: message.gmailMessageId });
-        const part = full.payload ? attachmentPart(full.payload, index) : null;
-        if (!part?.filename) return apiError(reply, 404, "attachment_not_found", "This message has no attachment at that position");
-        const bytes = await googleClient.getAttachmentBytes({ accessToken: tokens.accessToken, messageId: message.gmailMessageId, part });
-        file = { filename: part.filename, mime: part.mimeType ?? "application/octet-stream", bytes };
-      } catch (error) {
-        if (error instanceof GoogleApiError) {
-          if (error.status === 404 || error.status === 410) return apiError(reply, 409, "message_gone", "This message no longer exists on Gmail");
-          if (error.code === "invalid_grant" || error.status === 401) return apiError(reply, 409, "token_expired", "The Google account needs to be reconnected");
-        }
-        request.log.warn({ err: error, accountId: message.accountId }, "allegato non scaricato da Gmail");
-        return apiError(reply, 502, "google_unavailable", "Could not reach Google");
+      if (!credentials || credentials.disabledAt !== null) {
+        return apiError(reply, 409, "account_unavailable", "Google account credentials are not usable");
       }
+      // Al più due in volo per persona: i byte stanno in memoria finché non
+      // sono nel Drive, e trenta richieste parallele la esaurirebbero.
+      const inFlight = savesInFlight.get(userId) ?? 0;
+      if (inFlight >= MAX_ATTACHMENT_SAVES_IN_FLIGHT_PER_USER) return apiError(reply, 429, "too_many_saves", "Too many attachments being saved at once");
+      savesInFlight.set(userId, inFlight + 1);
       try {
-        const saved = await uploadDriveFile(app.db, storage, request.user!, request.body.projectId, {
-          filename: file.filename,
-          mime: file.mime,
-          stream: Readable.from([file.bytes]),
-          truncated: () => false,
-        });
-        return reply.code(201).send(saved);
-      } catch (error) {
-        if (error instanceof DriveError) return apiError(reply, error.status, error.code, error.message);
-        throw error;
+        let file: { filename: string; mime: string; bytes: Buffer };
+        try {
+          const tokens = await googleClient.refreshAccessToken({
+            clientId: credentials.clientId,
+            clientSecret: credentials.clientSecret,
+            refreshToken: credentials.refreshToken,
+          });
+          const full = await googleClient.getMessageFull({ accessToken: tokens.accessToken, id: message.gmailMessageId });
+          const part = full.payload ? attachmentPart(full.payload, index) : null;
+          // Senza nome, o senza byte né da scaricare né in linea: non è un allegato.
+          if (!part?.filename || (!part.body?.attachmentId && part.body?.data === undefined)) {
+            return apiError(reply, 404, "attachment_not_found", "This message has no attachment at that position");
+          }
+          // Il peso lo dichiara Gmail: oltre il tetto del Drive non si scarica nemmeno.
+          if ((part.body?.size ?? 0) > DRIVE_FILE_MAX_BYTES) return apiError(reply, 413, "file_too_large", "File exceeds the 100 MB limit");
+          const bytes = await googleClient.getAttachmentBytes({ accessToken: tokens.accessToken, messageId: message.gmailMessageId, part });
+          if (bytes.length > DRIVE_FILE_MAX_BYTES) return apiError(reply, 413, "file_too_large", "File exceeds the 100 MB limit");
+          file = { filename: part.filename, mime: mailAttachmentMime(part.filename, part.mimeType), bytes };
+        } catch (error) {
+          if (error instanceof GoogleApiError) {
+            if (error.status === 404 || error.status === 410) return apiError(reply, 409, "message_gone", "This message no longer exists on Gmail");
+            if (error.code === "invalid_grant" || error.status === 401) return apiError(reply, 409, "token_expired", "The Google account needs to be reconnected");
+          }
+          request.log.warn({ err: error, accountId: message.accountId }, "allegato non scaricato da Gmail");
+          return apiError(reply, 502, "google_unavailable", "Could not reach Google");
+        }
+        try {
+          const saved = await uploadDriveFile(app.db, storage, request.user!, request.body.projectId, {
+            filename: file.filename,
+            mime: file.mime,
+            stream: Readable.from([file.bytes]),
+            truncated: () => false,
+          });
+          return reply.code(201).send(saved);
+        } catch (error) {
+          if (error instanceof DriveError) return apiError(reply, error.status, error.code, error.message);
+          throw error;
+        }
+      } finally {
+        const left = (savesInFlight.get(userId) ?? 1) - 1;
+        if (left > 0) savesInFlight.set(userId, left);
+        else savesInFlight.delete(userId);
       }
     },
   );
