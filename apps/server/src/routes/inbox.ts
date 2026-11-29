@@ -1,3 +1,4 @@
+import { promotePendingForTicket } from "@stubwise/notifications";
 import {
   ANSWER_TEXT_MAX_CHARS,
   inboxAnswerBodySchema,
@@ -474,6 +475,13 @@ export async function inboxRoutes(instance: FastifyInstance): Promise<void> {
         ...(publicUrl ? { publicUrl } : {}),
       });
       if (!result.ok) return sendActionError(reply, result);
+      // Un rifiuto senza istruzioni ha fermato il lavoro: le richieste in fila del ticket si promuovono ora.
+      if (result.stoppedTicketId) {
+        const ticketId = result.stoppedTicketId;
+        await promotePendingForTicket(app.db, ticketId).catch((err: unknown) =>
+          request.log.warn({ err, ticketId }, "inbox: promozione della pending non riuscita"),
+        );
+      }
       return {
         kind: result.kind,
         ...(result.jobId === undefined ? {} : { jobId: result.jobId }),

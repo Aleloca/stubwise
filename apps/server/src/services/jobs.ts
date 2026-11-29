@@ -42,7 +42,6 @@ import {
   completeCorrection,
   correctionManualTrigger,
   IN_FLIGHT_JOB_STATUSES,
-  promotePendingForTicket,
   publishNotification,
 } from "@stubwise/notifications";
 import { isAdoptedBranchProtected, type ProjectPermission } from "@stubwise/shared";
@@ -531,6 +530,8 @@ export type ResolvePlanResult =
        * riferire cos'è cambiato.
        */
       changedNotificationIds: string[];
+      /** Rifiuto senza istruzioni: il lavoro si è fermato e il ticket è libero (il chiamante promuove le richieste in fila). */
+      stopped: boolean;
     }
   | { ok: false; error: "ticket_not_found" | "plan_not_pending" | "plan_changed" | "forbidden" };
 
@@ -732,10 +733,11 @@ export async function resolvePlan(db: Db, input: ResolvePlanInput): Promise<Reso
     target: { jobId: resolved.id, kind: "job.plan_review" },
     actorId: actor.id,
   });
-  // Un lavoro fermato libera il ticket: le richieste in fila si promuovono
-  // ora, come dopo un annullamento (best-effort: la ripesca il tick del worker).
-  if (stop) await promotePendingForTicket(db, ticketId).catch(() => undefined);
-  return { ok: true, jobId: resolved.id, changedNotificationIds };
+  // Un lavoro fermato libera il ticket: le richieste in fila le promuove il
+  // CHIAMANTE dopo il commit (`stopped`), non questo modulo, che il catalogo
+  // di Claude raggiunge e da cui nessuna uscita parte da sola
+  // (`claude-actions-effects.test.ts`). Se nessuno lo fa, la ripesca il tick del worker.
+  return { ok: true, jobId: resolved.id, changedNotificationIds, stopped: stop };
 }
 
 export type PreApprovePlanResult =

@@ -1074,7 +1074,7 @@ describe("resolvePlan", () => {
     const job = await seedAwaitingJob(ticketId);
 
     const result = await resolvePlan(db, { ticketId, actor: maintainer, mode: "execute" });
-    expect(result).toEqual({ ok: true, jobId: job.id, changedNotificationIds: [] });
+    expect(result).toEqual({ ok: true, jobId: job.id, changedNotificationIds: [], stopped: false });
 
     const updated = await readJob(job.id);
     expect(updated?.status).toBe("queued");
@@ -1097,7 +1097,7 @@ describe("resolvePlan", () => {
     const job = await seedAwaitingJob(ticketId);
 
     const result = await resolvePlan(db, { ticketId, actor: maintainer, mode: "fix", instructions: "Usa la cache." });
-    expect(result).toEqual({ ok: true, jobId: job.id, changedNotificationIds: [] });
+    expect(result).toEqual({ ok: true, jobId: job.id, changedNotificationIds: [], stopped: false });
 
     const updated = await readJob(job.id);
     expect(updated?.status).toBe("queued");
@@ -1116,7 +1116,7 @@ describe("resolvePlan", () => {
     const job = await seedAwaitingJob(ticketId);
 
     const result = await resolvePlan(db, { ticketId, actor: maintainer, mode: "fix" });
-    expect(result).toEqual({ ok: true, jobId: job.id, changedNotificationIds: [] });
+    expect(result).toEqual({ ok: true, jobId: job.id, changedNotificationIds: [], stopped: true });
 
     const updated = await readJob(job.id);
     expect(updated?.status).toBe("skipped");
@@ -1152,7 +1152,7 @@ describe("resolvePlan", () => {
       .returning();
 
     const result = await resolvePlan(db, { ticketId, actor: maintainer, mode: "execute" });
-    expect(result).toEqual({ ok: true, jobId: awaiting.id, changedNotificationIds: [] });
+    expect(result).toEqual({ ok: true, jobId: awaiting.id, changedNotificationIds: [], stopped: false });
 
     // Il job più recente resta intatto.
     const untouched = await readJob(newer!.id);

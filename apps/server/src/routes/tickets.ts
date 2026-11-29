@@ -1,5 +1,5 @@
 import { appPath } from "@stubwise/shared";
-import { projectCodeOf } from "@stubwise/notifications";
+import { projectCodeOf, promotePendingForTicket } from "@stubwise/notifications";
 import {
   answerBodySchema,
   inboxActionErrorSchema,
@@ -1468,6 +1468,13 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
         instructions: request.body?.instructions,
         ...(request.body?.planDigest ? { expectedPlanDigest: request.body.planDigest } : {}),
       });
+      // Lavoro fermato (rifiuto senza istruzioni): il ticket è libero, le richieste
+      // in fila si promuovono ora, dopo il commit; un errore qui non costa il rifiuto.
+      if (result.ok && result.stopped) {
+        await promotePendingForTicket(app.db, request.params.id).catch((err: unknown) =>
+          request.log.warn({ err, ticketId: request.params.id }, "reject-plan: promozione della pending non riuscita"),
+        );
+      }
       return sendResolvePlan(reply, result);
     },
   );
