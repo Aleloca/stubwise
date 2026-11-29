@@ -890,6 +890,8 @@ export class BitbucketProvider implements GitProvider {
     if (typeof body !== "object" || body === null) return null;
     const changes = (body as { push?: { changes?: unknown } }).push?.changes;
     if (!Array.isArray(changes)) return null;
+    const actor = (body as { actor?: { display_name?: unknown } }).actor?.display_name;
+    const pusher = typeof actor === "string" && actor !== "" ? { pusherName: actor } : {};
     // Solo i change che riguardano un branch (new.type === "branch"): i tag e i
     // delete (new === null) non interessano.
     for (const raw of changes) {
@@ -898,6 +900,7 @@ export class BitbucketProvider implements GitProvider {
         old?: { target?: { hash?: unknown } };
         new?: { type?: unknown; name?: unknown; target?: { hash?: unknown } };
         commits?: unknown;
+        forced?: unknown;
       };
       const next = change.new;
       if (!next || next.type !== "branch") continue;
@@ -912,7 +915,14 @@ export class BitbucketProvider implements GitProvider {
             return [{ sha: commit.hash, message: commit.message }];
           })
         : [];
-      return { branch: next.name, beforeSha, afterSha: next.target.hash, commits };
+      return {
+        branch: next.name,
+        beforeSha,
+        afterSha: next.target.hash,
+        commits,
+        ...(typeof change.forced === "boolean" ? { forced: change.forced } : {}),
+        ...pusher,
+      };
     }
     return null;
   }

@@ -1528,6 +1528,21 @@ describe("BitbucketProvider.parsePushEvent", () => {
     expect(provider.parsePushEvent({ "x-event-key": "repo:push" }, pushBody)).not.toBeNull();
   });
 
+  it("rilasci unici: dice se è un force push e chi ha pushato", () => {
+    const change = pushBody.push.changes[0]!;
+    const body = { actor: { display_name: "Ada Lovelace" }, push: { changes: [{ ...change, forced: true }] } };
+    const event = provider.parsePushEvent({ "x-event-key": "repo:push" }, body);
+    expect(event?.forced).toBe(true);
+    expect(event?.pusherName).toBe("Ada Lovelace");
+  });
+
+  it("rilasci unici: senza forced né actor i due campi mancano, non è un errore", () => {
+    const event = provider.parsePushEvent({ "x-event-key": "repo:push" }, pushBody);
+    expect(event).not.toBeNull();
+    expect(event?.forced).toBeUndefined();
+    expect(event?.pusherName).toBeUndefined();
+  });
+
   it("uses 0*40 as beforeSha when old is absent (new branch)", () => {
     const body = {
       push: {
