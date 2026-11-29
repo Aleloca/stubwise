@@ -24,6 +24,20 @@ export interface ReleaseSearchResult {
   status: ReleaseStatus["kind"];
 }
 
+/**
+ * Rilasci unici: una nota dello STORICO trovata da ⌘K (il testo combacia).
+ * Il link è la vista Storico della sezione Rilasci del progetto. Un client di
+ * prima non lo riceve mai: arriva solo da un server che lo conosce.
+ */
+export interface ReleaseNoteSearchResult {
+  kind: "release_note";
+  id: string;
+  label: string;
+  projectId: string;
+  projectCode: string;
+  writtenAt: string;
+}
+
 /** Una run di CI del commit di merge, come l'ha letta il provider. Il log sta sul provider (P-1 = a): `url`. */
 export interface ReleaseRun {
   id: string;

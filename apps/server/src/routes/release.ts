@@ -104,14 +104,18 @@ export async function releaseRoutes(instance: FastifyInstance): Promise<void> {
   app.get(
     "/releases/search",
     {
-      config: { access: { kind: "user" }, mcp: { action: "releases.search", summary: "Cerca un rilascio per codice o titolo nei progetti che vedi.", effect: "read" } },
+      config: { access: { kind: "user" }, mcp: { action: "releases.search", summary: "Cerca un rilascio per codice, titolo o testo della nota, e le note dello storico, nei progetti che vedi.", effect: "read" } },
       schema: {
         querystring: z.object({ q: z.string().max(200).default("") }),
         // Lo schema della risposta (review del lotto 5, M-9): la forma di `ReleaseSearchResult`.
         response: {
           200: z.object({
             items: z.array(
-              z.object({ kind: z.literal("release"), id: z.uuid(), code: z.string(), label: z.string(), projectId: z.uuid(), projectCode: z.string(), status: z.string() }),
+              z.union([
+                z.object({ kind: z.literal("release"), id: z.uuid(), code: z.string(), label: z.string(), projectId: z.uuid(), projectCode: z.string(), status: z.string() }),
+                // Rilasci unici: una nota dello storico il cui testo combacia.
+                z.object({ kind: z.literal("release_note"), id: z.uuid(), label: z.string(), projectId: z.uuid(), projectCode: z.string(), writtenAt: z.string() }),
+              ]),
             ),
           }),
           ...authErrorResponses,

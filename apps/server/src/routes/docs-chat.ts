@@ -31,6 +31,7 @@
  * sempre.
  */
 
+import { appendReleaseNotesContext, retrieveReleaseNotesContextForRepository } from "../graph-chat/release-notes.js";
 import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
@@ -204,7 +205,7 @@ export async function docsChatRoutes(instance: FastifyInstance): Promise<void> {
       // Insieme a loro il REGISTRO DECISIONI del PROGETTO a cui il repository
       // appartiene (fase 5): le decisioni sono di progetto, non di repo, e una
       // chat sui Docs di un repo deve conoscerle lo stesso. Fail-open.
-      const [chunks, graphBlock, decisionBlock] = await Promise.all([
+      const [chunks, graphBlock, decisionBlock, releaseNotesBlock] = await Promise.all([
         retrieveChunks(app.db, app.embeddingClient, repositoryId, message, {
           k: CHAT_RETRIEVAL_K,
           logger: request.log,
@@ -222,12 +223,14 @@ export async function docsChatRoutes(instance: FastifyInstance): Promise<void> {
           { repositoryId, question: message },
           request.log,
         ),
+        // Rilasci unici: le note dei rilasci del repository, fuori dai Docs ma nella chat. Fail-open.
+        retrieveReleaseNotesContextForRepository(app.db, { repositoryId, question: message }, request.log),
       ]);
       // Il codice D di ogni fonte (area 5, fetta 1).
       const citations = await withDocCodes(app.db, buildCitations(chunks));
       // Le decisioni per ULTIME (vedi `appendDecisionContext`).
       const system = appendDecisionContext(
-        appendGraphContext(buildDocsSystemPrompt(chunks), graphBlock),
+        appendReleaseNotesContext(appendGraphContext(buildDocsSystemPrompt(chunks), graphBlock), releaseNotesBlock),
         decisionBlock,
       );
       const history = await loadHistory(app.db, resolvedSessionId);

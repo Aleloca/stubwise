@@ -1324,13 +1324,8 @@ describe("GET /api/repositories/:repositoryId/docs/highlights", () => {
     expect(body.recentlyUpdated.length).toBeGreaterThan(0);
     expect(body.recentlyUpdated.some((p) => p.slug.startsWith("release-"))).toBe(false);
 
-    // latestReleases: position asc → la più recente per prima, con metadati.
-    expect(body.latestReleases.map((r) => r.slug)).toEqual([
-      "release-20260724-1200-abc1234",
-      "release-20260720-0900-def5678",
-    ]);
-    expect(body.latestReleases[0]!.significant).toBe(true);
-    expect(new Date(body.latestReleases[0]!.createdAt).getTime()).not.toBeNaN();
+    // Rilasci unici (29 nov 2026): le note escono dai Docs; il campo resta, vuoto.
+    expect(body.latestReleases).toEqual([]);
   });
 
   it("repository senza documentazione: conteggi a zero e liste vuote", async () => {

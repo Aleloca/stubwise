@@ -829,3 +829,16 @@ describe("retrieveChunks (per-repo): campi repository popolati", () => {
     expect(res[0]!.repositoryName).toBe("Repo Solo");
   });
 });
+
+describe("rilasci unici: le note di rilascio non entrano più dal full-text dei Docs", () => {
+  it("una pagina `releases` (lo storico già copiato nella sezione Rilasci) non esce dalla gamba full-text", async () => {
+    const projectId = await seedProject();
+    const repo = await seedRepoInProject(projectId, "Repo Note");
+    const gen = await seedGeneration(repo.id);
+    await db.insert(docPages).values({ repositoryId: repo.id, generationId: null, kind: "releases", slug: "release-x", title: "Zanzibar release", body: "Zanzibar checkout" });
+    const page = await seedPageWithChunk(repo.id, gen, { title: "Zanzibar guide", body: "Zanzibar is the codename.", chunkContent: "unrelated chunk content" });
+    const res = await retrieveChunks(db, embeddingClient, repo.id, "zanzibar");
+    expect(res.map((r) => r.slug)).toContain(page);
+    expect(res.map((r) => r.slug)).not.toContain("release-x");
+  });
+});

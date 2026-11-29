@@ -852,7 +852,10 @@ export async function docsRoutes(instance: FastifyInstance): Promise<void> {
       const visible = and(eq(docPages.repositoryId, repositoryId), genFilter);
       const visibleNonRelease = and(visible, ne(docPages.kind, "releases"));
 
-      const [counts, topViewed, recentlyUpdated, releases] = await Promise.all([
+      // Rilasci unici (29 nov 2026): le note escono dai Docs. `latestReleases`
+      // resta nella risposta, vuoto, per un client di prima.
+      const releases: { slug: string; title: string; createdAt: Date; significant: boolean | null }[] = [];
+      const [counts, topViewed, recentlyUpdated] = await Promise.all([
         app.db
           .select({ kind: docPages.kind, count: sql<number>`count(*)::int` })
           .from(docPages)
@@ -880,19 +883,6 @@ export async function docsRoutes(instance: FastifyInstance): Promise<void> {
           .where(visibleNonRelease)
           .orderBy(desc(docPages.updatedAt))
           .limit(HIGHLIGHT_LIMITS.repoRecentlyUpdated),
-        app.db
-          .select({
-            slug: docPages.slug,
-            title: docPages.title,
-            createdAt: docPages.createdAt,
-            significant: docPages.significant,
-          })
-          .from(docPages)
-          // Le release sono persistenti (generationId null): position decrescente
-          // nel tempo, quindi `position asc` mette in cima le più recenti.
-          .where(and(eq(docPages.repositoryId, repositoryId), eq(docPages.kind, "releases")))
-          .orderBy(asc(docPages.position))
-          .limit(HIGHLIGHT_LIMITS.repoReleases),
       ]);
 
       const countsByKind = emptyCountsByKind();

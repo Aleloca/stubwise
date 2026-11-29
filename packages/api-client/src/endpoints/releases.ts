@@ -12,6 +12,7 @@ import {
   type ReleaseFixResult,
   type ReleaseHistoryNote,
   type ReleaseHistoryRow,
+  type ReleaseNoteSearchResult,
   type ReleaseQueueItem,
   type ReleaseRow,
   type ReleaseSearchResult,
@@ -37,8 +38,8 @@ export function createReleaseEndpoints(request: ApiRequest) {
      * ⌘K (rimandi, lotto 5): i rilasci per codice o titolo nei progetti
      * visibili, dal più recente, al massimo 20; meno di 2 caratteri: nessuno.
      */
-    async search(q: string): Promise<ReleaseSearchResult[]> {
-      return (await request<{ items: ReleaseSearchResult[] }>("GET", `/api/releases/search${toQuery({ q })}`)).items;
+    async search(q: string): Promise<(ReleaseSearchResult | ReleaseNoteSearchResult)[]> {
+      return (await request<{ items: (ReleaseSearchResult | ReleaseNoteSearchResult)[] }>("GET", `/api/releases/search${toQuery({ q })}`)).items;
     },
     /** Un rilascio per codice (`AUD-V7`). */
     get(code: string): Promise<ReleaseDetail> {

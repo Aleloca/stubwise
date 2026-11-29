@@ -10,10 +10,11 @@ import {
   type ReleaseFixResult,
   type ReleasePipeline,
   type ReleaseRow,
+  type ReleaseNoteSearchResult,
   type ReleaseSearchResult,
   type ReleaseStatus,
 } from "@stubwise/shared";
-import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { inProjectsStrict, isAllProjects, projectPermissionsFor, visibleProjectIds } from "../auth/access.js";
 import type { SessionUser } from "../auth/session.js";
 import { startRun } from "./jobs.js";
@@ -366,22 +367,33 @@ export const likeNeedle = (q: string) => `%${q.trim().replace(/[\\%_]/g, (c) => 
  * rilascio di un progetto invisibile non esce nemmeno come conteggio. Dal più
  * recente; lo stato è quello derivato delle pagine.
  */
-export async function searchReleases(db: Db, viewer: Viewer, q: string, now = new Date()): Promise<ReleaseSearchResult[]> {
+export async function searchReleases(db: Db, viewer: Viewer, q: string, now = new Date()): Promise<(ReleaseSearchResult | ReleaseNoteSearchResult)[]> {
   if (q.trim().length < SEARCH_MIN_CHARS) return [];
   const scope = await visibleProjectIds(db, viewer);
   if (!isAllProjects(scope) && scope.length === 0) return [];
   const needle = likeNeedle(q);
+  // Rilasci unici: anche il testo della nota del rilascio (full-text).
+  const tsq = sql`websearch_to_tsquery('english', ${q.trim()})`;
+  const noteMatches = sql`exists (select 1 from ${releaseNotesWritten} where ${releaseNotesWritten.releaseId} = ${releases.id} and ${releaseNotesWritten.searchTsv} @@ ${tsq})`;
   const rows = await db
     .select({ release: releases, projectCode: projects.code })
     .from(releases)
     .innerJoin(projects, eq(projects.id, releases.projectId))
-    .where(and(inProjectsStrict(releases.projectId, scope), or(ilike(releases.code, needle), ilike(releases.title, needle))))
+    .where(and(inProjectsStrict(releases.projectId, scope), or(ilike(releases.code, needle), ilike(releases.title, needle), noteMatches)))
     .orderBy(desc(releases.mergedAt))
     .limit(SEARCH_LIMIT);
+  // E le note dello STORICO (senza rilascio), nello stesso filtro dei progetti.
+  const history = await db
+    .select({ id: releaseNotesWritten.id, title: releaseNotesWritten.title, projectId: releaseNotesWritten.projectId, writtenAt: releaseNotesWritten.writtenAt, projectCode: projects.code })
+    .from(releaseNotesWritten)
+    .innerJoin(projects, eq(projects.id, releaseNotesWritten.projectId))
+    .where(and(inProjectsStrict(releaseNotesWritten.projectId, scope), isNull(releaseNotesWritten.releaseId), sql`${releaseNotesWritten.searchTsv} @@ ${tsq}`))
+    .orderBy(sql`ts_rank_cd(${releaseNotesWritten.searchTsv}, ${tsq}, 32) desc`, desc(releaseNotesWritten.writtenAt))
+    .limit(Math.max(0, SEARCH_LIMIT - rows.length));
   // In blocco (review del lotto 5, M-9): repository e run in due query, la
   // produzione una volta per repository; lo stato con la regola delle pagine.
   const statuses = await releaseStatusesOf(db, rows.map((r) => r.release), now);
-  return rows.map(({ release, projectCode }) => ({
+  const found: (ReleaseSearchResult | ReleaseNoteSearchResult)[] = rows.map(({ release, projectCode }) => ({
     kind: "release" as const,
     id: release.id,
     code: release.code,
@@ -390,6 +402,10 @@ export async function searchReleases(db: Db, viewer: Viewer, q: string, now = ne
     projectCode,
     status: statuses.get(release.id)?.kind ?? "unknown",
   }));
+  for (const n of history) {
+    found.push({ kind: "release_note", id: n.id, label: n.title, projectId: n.projectId, projectCode: n.projectCode, writtenAt: n.writtenAt.toISOString() });
+  }
+  return found;
 }
 
 /** Lo stato derivato di più rilasci, letti in blocco: la stessa regola di {@link releaseStatusById}. */

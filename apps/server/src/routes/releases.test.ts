@@ -242,4 +242,17 @@ describe("rilasci unici: la nota, i rilasci da push e lo storico", () => {
     expect((await call(s.outsider.headers, "GET", `/release-notes/${recent.id}`)).statusCode).toBe(404);
     expect((await call(s.viewer.headers, "GET", `/release-notes/${randomUUID()}`)).statusCode).toBe(404);
   });
+  it("⌘K: un rilascio si trova anche dal testo della sua nota, e le note dello storico escono come release_note; mai di un progetto che non si vede", async () => {
+    const s = await setup("success");
+    await note(s.projectId, s.release.repositoryId, { releaseId: s.release.id, title: "Nota del rilascio", body: "Fatturazione elettronica nuova" });
+    const old = await note(s.projectId, s.release.repositoryId, { title: "Nota vecchia", body: "Fatturazione in PDF" });
+    const search = async (headers: { cookie: string }, q: string) =>
+      ((await app.inject({ method: "GET", url: `/api/releases/search?q=${encodeURIComponent(q)}`, headers })).json() as { items: { kind: string; id: string }[] }).items;
+    const found = await search(s.viewer.headers, "fatturazione");
+    expect(found).toEqual([
+      expect.objectContaining({ kind: "release", id: s.release.id }),
+      expect.objectContaining({ kind: "release_note", id: old.id, label: "Nota vecchia", projectId: s.projectId }),
+    ]);
+    expect(await search(s.outsider.headers, "fatturazione")).toEqual([]);
+  });
 });
