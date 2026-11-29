@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { prReleaseNotes, releases, repositories, users, type Db } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import { seedRepository, startTestDb } from "@stubwise/db/testing";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { recordRelease, type RecordReleaseInput } from "./releases.js";
 
@@ -94,5 +94,76 @@ describe("recordRelease", () => {
     const rows = await releasesOf(r.id);
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ viaStubwise: true, mergedGitName: "marta" });
+  });
+});
+
+describe("recordRelease e i rilasci da push (rilasci unici)", () => {
+  /** Un rilascio da push come lo crea il worker: aperto, col link di confronto. */
+  async function pushRelease(r: { id: string; projectId: string | null }, mergeSha: string, seq: number) {
+    const [row] = await db
+      .insert(releases)
+      .values({
+        code: `P${seq}-${randomUUID().slice(0, 6)}`,
+        seq,
+        projectId: r.projectId!,
+        repositoryId: r.id,
+        prNumber: null,
+        prUrl: `https://github.com/acme/shop/commit/${mergeSha}`,
+        title: "Pagamenti più veloci",
+        mergeSha,
+        mergedAt: new Date(),
+        mergedGitName: "octo",
+        viaStubwise: false,
+        origin: "push",
+        openUntil: sql`now() + interval '1 hour'`,
+        groupStartedAt: new Date(),
+      })
+      .returning();
+    return row!;
+  }
+
+  it("il merge arrivato DOPO il push dello stesso commit CONVERTE il rilascio da push: stesso codice, niente duplicati", async () => {
+    const r = await repo();
+    const pushed = await pushRelease(r, "b".repeat(40), 1);
+    const out = await recordRelease(db, input(r.id, r.defaultBranch, { prNumber: 12, prUrl: "https://x/pr/12", title: "Checkout nuovo", mergeSha: "b".repeat(40), mergedGitName: "marta" }));
+    expect(out).toEqual({ recorded: true, releaseId: pushed.id, code: pushed.code, created: false });
+    const rows = await releasesOf(r.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      origin: "pr",
+      prNumber: 12,
+      prUrl: "https://x/pr/12",
+      title: "Checkout nuovo",
+      openUntil: null,
+      // I fatti si uniscono, non si sostituiscono: il nome di chi ha pushato resta.
+      mergedGitName: "octo",
+    });
+  });
+
+  it("anche con lo sha abbreviato da una delle due strade", async () => {
+    const r = await repo();
+    const pushed = await pushRelease(r, "c".repeat(40), 1);
+    expect(await recordRelease(db, input(r.id, r.defaultBranch, { prNumber: 3, mergeSha: "c".repeat(12) }))).toMatchObject({ releaseId: pushed.id, created: false });
+    expect(await releasesOf(r.id)).toHaveLength(1);
+  });
+
+  it("un rilascio da PR nuovo chiude il rilascio da push aperto dello stesso repository, non quello degli altri", async () => {
+    const r = await repo();
+    const other = await repo();
+    const open = await pushRelease(r, "d".repeat(40), 1);
+    const elsewhere = await pushRelease(other, "d".repeat(40), 1);
+    await db.update(releases).set({ seq: 9 }).where(eq(releases.id, open.id));
+    expect(await recordRelease(db, input(r.id, r.defaultBranch, { prNumber: 4, mergeSha: "e".repeat(40) }))).toMatchObject({ created: true });
+    const [closed] = await db.select().from(releases).where(eq(releases.id, open.id));
+    expect(closed!.openUntil!.getTime()).toBeLessThanOrEqual(Date.now());
+    const [still] = await db.select().from(releases).where(eq(releases.id, elsewhere.id));
+    expect(still!.openUntil!.getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it("un rilascio da PR con lo stesso sha di un'ALTRA PR non viene convertito (si guarda solo un rilascio da push)", async () => {
+    const r = await repo();
+    await recordRelease(db, input(r.id, r.defaultBranch, { prNumber: 20, mergeSha: "f".repeat(40) }));
+    await expect(recordRelease(db, input(r.id, r.defaultBranch, { prNumber: 21, mergeSha: "f".repeat(40) }))).rejects.toThrow();
+    expect((await releasesOf(r.id)).map((x) => x.prNumber)).toEqual([20]);
   });
 });

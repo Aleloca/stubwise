@@ -84,6 +84,14 @@ export async function recordRelease(db: Db, input: RecordReleaseInput): Promise<
       await mergeFacts(tx, existing.id, input);
       return { recorded: true, releaseId: existing.id, code: existing.code, created: false } as const;
     }
+    // Rilasci unici: il push dello stesso merge è già diventato un rilascio
+    // (il webhook `merged` è arrivato oltre la grazia). Quel rilascio È la PR:
+    // lo si CONVERTE, tenendo codice, run e nota.
+    const pushed = await findPushRelease(tx, input);
+    if (pushed) {
+      await convertPushRelease(tx, pushed.id, input);
+      return { recorded: true, releaseId: pushed.id, code: pushed.code, created: false } as const;
+    }
 
     const [notes] = input.prNumber !== null
       ? await tx.select({ body: prReleaseNotes.body }).from(prReleaseNotes).where(and(eq(prReleaseNotes.repositoryId, input.repositoryId), eq(prReleaseNotes.prNumber, input.prNumber)))
@@ -110,6 +118,12 @@ export async function recordRelease(db: Db, input: RecordReleaseInput): Promise<
       .onConflictDoNothing()
       .returning({ id: releases.id });
     if (row) {
+      // Rilasci unici: una PR mergiata chiude il raggruppamento dei push
+      // aperto sullo stesso repository (i push di prima restano il loro rilascio).
+      await tx
+        .update(releases)
+        .set({ openUntil: sql`now()` })
+        .where(and(eq(releases.repositoryId, input.repositoryId), eq(releases.origin, "push"), sql`${releases.openUntil} > now()`));
       // Area 8, F2 (S4): `release.merged`, UNA volta per rilascio — solo per uno
       // NUOVO, nella stessa transazione (le riconsegne e il merge da Stubwise
       // della stessa PR trovano quello esistente e non avvisano di nuovo).
@@ -148,6 +162,35 @@ async function mergeFacts(tx: Tx, releaseId: string, input: RecordReleaseInput):
       ...(input.mergedGitName ? { mergedGitName: sql`coalesce(${releases.mergedGitName}, ${input.mergedGitName})` } : {}),
     })
     .where(eq(releases.id, releaseId));
+}
+
+/**
+ * Il rilascio da push dello stesso commit (rilasci unici): lo sha si confronta
+ * per prefisso nei due versi, come `sameCommit`, perché una strada può dare lo
+ * sha abbreviato. Solo `origin = 'push'`: una PR non si converte in un'altra.
+ */
+async function findPushRelease(tx: Tx, input: RecordReleaseInput): Promise<{ id: string; code: string } | null> {
+  const [row] = await tx
+    .select({ id: releases.id, code: releases.code })
+    .from(releases)
+    .where(
+      and(
+        eq(releases.repositoryId, input.repositoryId),
+        eq(releases.origin, "push"),
+        or(sql`starts_with(${releases.mergeSha}, ${input.mergeSha})`, sql`starts_with(${input.mergeSha}, ${releases.mergeSha})`),
+      ),
+    )
+    .for("update");
+  return row ?? null;
+}
+
+/** Il rilascio da push diventa quello della PR: i dati della PR, il raggruppamento chiuso, i fatti uniti. */
+async function convertPushRelease(tx: Tx, releaseId: string, input: RecordReleaseInput): Promise<void> {
+  await tx
+    .update(releases)
+    .set({ origin: "pr", prNumber: input.prNumber, prUrl: input.prUrl, title: input.title, openUntil: null })
+    .where(eq(releases.id, releaseId));
+  await mergeFacts(tx, releaseId, input);
 }
 
 async function findExisting(tx: Tx, input: RecordReleaseInput): Promise<{ id: string; code: string } | null> {

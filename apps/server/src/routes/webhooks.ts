@@ -25,6 +25,7 @@ import {
   projectStatuses,
   recordTicketStatusChange,
   repoGraphs,
+  releasePushes,
   repositories,
   ticketRepositories,
   tickets, ticketStatusSql, ticketRoleNotIn, roleUpdate } from "@stubwise/db";
@@ -284,6 +285,7 @@ export async function webhookRoutes(instance: FastifyInstance): Promise<void> {
             // Dal progetto unito, non dal repository: l'inner join esclude uno staccato (F6).
             projectId: projects.id,
             defaultBranch: repositories.defaultBranch,
+            releaseBranch: repositories.releaseBranch,
             dailyReportEnabled: projects.dailyReportEnabled,
             graphEnabled: repositories.graphEnabled,
           })
@@ -318,6 +320,37 @@ export async function webhookRoutes(instance: FastifyInstance): Promise<void> {
             await enqueueGraphBuildOnPush(instance.db, context.repositoryId);
           } catch (error) {
             instance.log.error({ err: error }, "accodamento della build del grafo fallito");
+          }
+        }
+
+        // Rilasci unici (29 nov 2026): un push sul ramo di rilascio è un
+        // rilascio. Qui si REGISTRA soltanto: il worker lo trasforma in
+        // rilascio dopo la grazia (`apps/worker/src/releases/pushes.ts`), così
+        // il webhook `merged` di una PR, che produce anche questo push, arriva
+        // prima e il push si assorbe. Unico per (repository, after): una
+        // riconsegna non duplica. Una cancellazione del ramo (after tutto
+        // zeri) non è un rilascio. Best-effort come il grafo.
+        if (
+          repository &&
+          push.branch === (repository.releaseBranch ?? repository.defaultBranch) &&
+          !/^0+$/.test(push.afterSha)
+        ) {
+          const head = push.commits.at(-1);
+          try {
+            await instance.db
+              .insert(releasePushes)
+              .values({
+                repositoryId: context.repositoryId,
+                beforeSha: push.beforeSha,
+                afterSha: push.afterSha,
+                forced: push.forced === true,
+                pusherGitName: push.pusherName ?? null,
+                headSubject: head ? (head.message.split("\n")[0] ?? "").trim().slice(0, 300) || null : null,
+                commitCount: push.commits.length,
+              })
+              .onConflictDoNothing();
+          } catch (error) {
+            instance.log.error({ err: error }, "registrazione del push di rilascio fallita");
           }
         }
 
