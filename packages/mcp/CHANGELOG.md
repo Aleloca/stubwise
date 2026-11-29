@@ -1,5 +1,11 @@
 # @stubwise/mcp
 
+## 0.12.2
+
+### Patch Changes
+
+- dc68978: Gli avvisi del server MCP nominano le sezioni della nuova app: Preferenze → Claude Code e Preferenze → Token (non più «Impostazioni → Token di accesso»).
+
 ## 0.12.1
 
 ### Patch Changes
