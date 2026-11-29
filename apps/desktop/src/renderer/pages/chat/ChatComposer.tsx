@@ -409,7 +409,7 @@ export function ChatComposer({
                       {t("chat.composer.drive")}
                     </button>
                   ) : (
-                    // Spenta col perché: un canale che legge chiunque, o i caricamenti spenti.
+                    // Spenta col perché: un canale generale, o i caricamenti spenti.
                     <button
                       type="button"
                       role="menuitem"

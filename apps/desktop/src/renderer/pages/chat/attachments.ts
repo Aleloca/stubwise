@@ -62,9 +62,11 @@ export function sendRefusalKey(error: unknown): string | null {
 
 /**
  * «From the project's Drive» (29 nov 2026): di quali progetti si possono
- * scegliere i file in questo canale. Un canale di progetto: il suo. Un DM o
- * un privato: quelli che chi scrive vede (il server controlla che li vedano
- * tutti i membri). Un generale aperto lo legge chiunque: nessuno (`null`).
+ * scegliere i file in questo canale, con la regola del server
+ * (`drive-copies.ts`). Un canale di progetto: solo il suo. Un DM: quelli che
+ * chi scrive vede (il server controlla che li veda ogni partecipante). Un
+ * canale generale, aperto o privato: nessuno (`null`), perché chi entra dopo
+ * leggerebbe la copia.
  */
 export function driveScopeOf(channel: {
   kind: string;
@@ -72,8 +74,8 @@ export function driveScopeOf(channel: {
   projectId: string | null;
 }): readonly string[] | "any" | null {
   if (channel.projectId) return [channel.projectId];
-  if (channel.kind !== "dm" && channel.visibility === "open") return null;
-  return "any";
+  if (channel.kind === "dm") return "any";
+  return null;
 }
 
 /** I file del Drive come bozze della casella, entro il tetto; quelli già scelti non si ripetono. */

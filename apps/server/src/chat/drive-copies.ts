@@ -5,7 +5,7 @@ import { CHAT_ATTACHMENT_MAX_BYTES, chatAttachmentAllowed } from "@stubwise/shar
 import { visibleDriveFile } from "../drive/service.js";
 import { StorageObjectNotFound, type ObjectStorage } from "../storage/index.js";
 import { removeOrRecordOrphan } from "../storage/orphans.js";
-import { channelMemberIds, type ChannelRow, type ChatViewer } from "./access.js";
+import { channelReaderIds, type ChannelRow, type ChatViewer } from "./access.js";
 import { ChatAttachmentError } from "./attachments.js";
 
 /**
@@ -22,17 +22,27 @@ import { ChatAttachmentError } from "./attachments.js";
  * a ogni lettura, per ogni lettore, e un oggetto condiviso fra due cicli di
  * vita (la Chat pota i suoi).
  *
- * LA REGOLA, che rende la copia accettabile: si allega solo un file che
- * OGNI persona che legge il canale vede già nel Drive. Quindi:
- * - un canale aperto di progetto (e il suo «general») lo leggono quelli che
- *   vedono il progetto: va un file di QUEL progetto (o di uno che vedono
- *   tutti loro);
- * - un privato o un DM: lo leggono i membri, e ognuno deve vedere il file;
- * - un canale generale aperto lo legge chiunque, anche chi arriva domani:
- *   nessun file del Drive (`drive_file_not_shareable`).
+ * LA REGOLA, che rende la copia accettabile: la copia resta nella storia del
+ * canale, e la Chat non filtra la storia per data di ingresso (chi entra dopo
+ * legge e scarica i messaggi di prima). Quindi non basta che i lettori di
+ * OGGI vedano il file: deve vederlo anche chi potrà leggere domani. Perciò
+ * (revisione di sicurezza della #162, I1):
+ * - in un canale di PROGETTO (aperto, «general» o privato) si allegano SOLO
+ *   file del progetto del canale: chi lo legge, oggi o domani, vede il
+ *   progetto per costruzione (`channelReaderIds` lo filtra così);
+ * - in un canale GENERALE (aperto o privato) nessun file del Drive: l'aperto
+ *   lo legge chiunque, nel privato chi lo gestisce può invitare chiunque dopo
+ *   (`drive_file_not_shareable`);
+ * - in un DM sì, se ogni partecipante vede il file: le persone di un DM non
+ *   cambiano (`dm_key`).
  * Un file NASCOSTO (lo vede solo chi gestisce il Drive) non si allega mai, e
  * nemmeno un riferimento Google (non abbiamo i byte: si cita con «#»).
  * Chi scrive deve vedere il file; uno che non vede è 400 come uno che non c'è.
+ *
+ * Limiti accettati: il controllo è all'invio (TOCTOU: un file nascosto o un
+ * permesso tolto nell'istante fra il controllo e la copia non la ferma), e le
+ * copie non hanno una quota propria oltre al tetto di 10 allegati da 25 MB
+ * per messaggio (non contano nei 200 MB dei sospesi: non sono mai sospese).
  */
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -43,15 +53,6 @@ export interface DriveCopy {
   mimeType: string;
   sizeBytes: number;
   storageKey: string;
-}
-
-/** Le persone che LEGGONO il canale, o null se lo legge chiunque (generale aperto). */
-async function channelReaders(db: Db, channel: ChannelRow): Promise<Set<string> | null> {
-  if (channel.kind === "general" && channel.visibility === "open") return null;
-  if (channel.kind === "project" && channel.projectId && (channel.visibility === "open" || channel.isGeneral)) {
-    return new Set(await projectViewerIds(db, channel.projectId));
-  }
-  return new Set(await channelMemberIds(db, channel));
 }
 
 function sanitizeForKey(filename: string): string {
@@ -75,7 +76,8 @@ export async function copyDriveFilesForChat(
   const unique = [...new Set(driveFileIds)];
   if (unique.length === 0) return [];
   if (!storage) throw new ChatAttachmentError(400, "storage_not_configured", "Object storage is not configured");
-  const readers = await channelReaders(db, channel);
+  // Solo un DM ha un insieme di lettori che non cambia: lì si controlla persona per persona.
+  const dmReaders = channel.kind === "dm" ? await channelReaderIds(db, channel) : null;
   const viewersByProject = new Map<string, Set<string>>();
   const sources: { filename: string; mimeType: string; sizeBytes: number; storageKey: string }[] = [];
   for (const id of unique) {
@@ -86,22 +88,31 @@ export async function copyDriveFilesForChat(
       throw new ChatAttachmentError(400, "drive_file_not_copyable", "A Google file can't be attached: cite it with #");
     }
     if (file.hidden) throw new ChatAttachmentError(400, "drive_file_not_shareable", "A hidden file can't be attached");
-    if (readers === null) {
-      throw new ChatAttachmentError(400, "drive_file_not_shareable", "Anyone can read this channel: Drive files can't be attached here");
-    }
-    let viewers = viewersByProject.get(file.projectId);
-    if (!viewers) {
-      viewers = new Set(await projectViewerIds(db, file.projectId));
-      viewersByProject.set(file.projectId, viewers);
-    }
-    for (const reader of readers) {
-      if (!viewers.has(reader)) {
-        throw new ChatAttachmentError(400, "drive_file_not_shareable", "Someone who reads this channel can't see this file");
+    if (channel.kind === "project") {
+      if (file.projectId !== channel.projectId) {
+        throw new ChatAttachmentError(400, "drive_file_not_shareable", "In a project channel, attach files of that project's Drive");
+      }
+    } else if (channel.kind === "general") {
+      throw new ChatAttachmentError(400, "drive_file_not_shareable", "Drive files can't be attached in a general channel");
+    } else {
+      let viewers = viewersByProject.get(file.projectId);
+      if (!viewers) {
+        viewers = new Set(await projectViewerIds(db, file.projectId));
+        viewersByProject.set(file.projectId, viewers);
+      }
+      for (const reader of dmReaders ?? []) {
+        if (!viewers.has(reader)) {
+          throw new ChatAttachmentError(400, "drive_file_not_shareable", "Someone in this conversation can't see this file");
+        }
       }
     }
-    if ((file.sizeBytes ?? 0) > CHAT_ATTACHMENT_MAX_BYTES) throw new ChatAttachmentError(413, "file_too_large", "File exceeds the 25 MB limit");
+    // Il peso lo conosce il Drive: senza (una riga vecchia, un'anomalia) non si copia alla cieca.
+    if (file.sizeBytes === null || file.sizeBytes === undefined) {
+      throw new ChatAttachmentError(400, "drive_file_not_copyable", "This Drive file has no known size");
+    }
+    if (file.sizeBytes > CHAT_ATTACHMENT_MAX_BYTES) throw new ChatAttachmentError(413, "file_too_large", "File exceeds the 25 MB limit");
     if (!chatAttachmentAllowed(file.name, file.mime)) throw new ChatAttachmentError(400, "unsupported_type", "Unsupported file type");
-    sources.push({ filename: file.name, mimeType: file.mime, sizeBytes: file.sizeBytes ?? 0, storageKey: file.storageKey });
+    sources.push({ filename: file.name, mimeType: file.mime, sizeBytes: file.sizeBytes, storageKey: file.storageKey });
   }
   const copies: DriveCopy[] = [];
   try {

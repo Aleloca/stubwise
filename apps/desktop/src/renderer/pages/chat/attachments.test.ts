@@ -36,12 +36,12 @@ describe("sendRefusalKey", () => {
 });
 
 describe("«From the project's Drive»: di quali progetti si scelgono i file", () => {
-  it("un canale di progetto il suo; un DM o un privato quelli che vedo; un generale aperto nessuno", async () => {
+  it("un canale di progetto il suo; un DM quelli che vedo; un generale, aperto o privato, nessuno", async () => {
     const { driveScopeOf } = await import("./attachments");
     expect(driveScopeOf({ kind: "project", visibility: "open", projectId: "p1" })).toEqual(["p1"]);
     expect(driveScopeOf({ kind: "project", visibility: "private", projectId: "p1" })).toEqual(["p1"]);
     expect(driveScopeOf({ kind: "dm", visibility: "private", projectId: null })).toBe("any");
-    expect(driveScopeOf({ kind: "general", visibility: "private", projectId: null })).toBe("any");
+    expect(driveScopeOf({ kind: "general", visibility: "private", projectId: null })).toBeNull();
     expect(driveScopeOf({ kind: "general", visibility: "open", projectId: null })).toBeNull();
   });
 });

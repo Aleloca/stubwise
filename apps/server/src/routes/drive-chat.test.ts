@@ -234,6 +234,30 @@ describe("«From the project's Drive»: allegare un file del Drive a un messaggi
     expect(no.json()).toMatchObject({ code: "drive_file_not_shareable" });
   });
 
+  it("un membro aggiunto DOPO: in un privato di progetto solo file di quel progetto, anche se oggi tutti vedono l'altro", async () => {
+    // dev vede entrambi i progetti ed è l'unico membro: col controllo sui lettori di oggi passerebbe.
+    const priv = idOf(await as(dev, "POST", "/api/chat/channels", { projectId, name: `riservato-${Date.now()}`, visibility: "private" }));
+    const foreign = await driveUpload(dev, otherProjectId, "Altro progetto.pdf");
+    const no = await as(dev, "POST", `/api/chat/channels/${priv}/messages`, { text: "x", driveFileIds: [foreign.id] });
+    expect(no.json()).toMatchObject({ code: "drive_file_not_shareable" });
+    expect(storage.copyObject).not.toHaveBeenCalled();
+    // Un file del progetto del canale sì; e chi entra dopo lo legge perché vede il progetto per costruzione.
+    const own = await driveUpload(dev, projectId, "Del progetto.pdf");
+    const ok = await as(dev, "POST", `/api/chat/channels/${priv}/messages`, { text: "y", driveFileIds: [own.id] });
+    expect(ok.statusCode, ok.body).toBe(201);
+    expect((await as(dev, "POST", `/api/chat/channels/${priv}/members`, { personIds: [lead.id] })).statusCode).toBe(200);
+    const [att] = await attachmentsOfMessage(lead, idOf(ok));
+    expect((await as(lead, "GET", `/api/chat/attachments/${att!.id}/download`)).statusCode).toBe(302);
+  });
+
+  it("un canale generale, anche privato: nessun file del Drive (chi lo gestisce può invitare chiunque dopo)", async () => {
+    const gen = idOf(await as(dev, "POST", "/api/chat/channels", { projectId: null, name: `generale-${Date.now()}`, visibility: "private" }));
+    const own = await driveUpload(dev, projectId, "Qualsiasi.pdf");
+    expect((await as(dev, "POST", `/api/chat/channels/${gen}/messages`, { text: "x", driveFileIds: [own.id] })).json()).toMatchObject({
+      code: "drive_file_not_shareable",
+    });
+  });
+
   it("un file nascosto non si allega; il tetto conta caricati e file del Drive insieme", async () => {
     const g = await general(projectId);
     const file = await driveUpload(dev, projectId, "Nascosto.pdf");
