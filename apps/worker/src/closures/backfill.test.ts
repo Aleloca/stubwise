@@ -5,7 +5,6 @@ import {
   backlogJobs,
   closures,
   commitSummaries,
-  docPages,
   emailMessages,
   emailProposals,
   googleAccounts,
@@ -518,22 +517,19 @@ describe("le card dai rilasci e dai commit", () => {
   });
 });
 
-describe("le note STORICHE hanno la data della loro pagina Docs, non quella della copia", () => {
-  it("una nota storica di prima della richiesta, copiata oggi dalla 0251, non entra fra le prove; una di dopo sì; pagina sparita → fuori", async () => {
+describe("le note STORICHE valgono con il loro `written_at`", () => {
+  it("una nota storica di prima della richiesta non entra fra le prove, una di dopo sì (la 0251 ha messo in `written_at` la data della pagina Docs)", async () => {
     const p = await project();
     await request(p.projectId, "Nuova", ago(5));
-    const page = async (title: string, createdAt: Date) =>
-      (await db.insert(docPages).values({ repositoryId: p.repositoryId, kind: "releases", slug: `rel-${randomUUID()}`, title, createdAt }).returning())[0]!.id;
-    // `written_at` di oggi (la copia), la pagina vera di prima o di dopo la richiesta.
-    await db.insert(releaseNotesWritten).values({ projectId: p.projectId, repositoryId: p.repositoryId, releaseId: null, legacyDocPageId: await page("Vecchia", ago(30)), title: "Nota vecchia", body: "Consegnata la nota vecchia.", source: "nightly_history" });
-    await db.insert(releaseNotesWritten).values({ projectId: p.projectId, repositoryId: p.repositoryId, releaseId: null, legacyDocPageId: await page("Recente", ago(2)), title: "Nota recente", body: "Consegnata la nota recente.", source: "nightly_history" });
-    await db.insert(releaseNotesWritten).values({ projectId: p.projectId, repositoryId: p.repositoryId, releaseId: null, legacyDocPageId: randomUUID(), title: "Nota orfana", body: "Pagina d'origine sparita.", source: "nightly_history" });
+    const historical = (title: string, writtenAt: Date) =>
+      db.insert(releaseNotesWritten).values({ projectId: p.projectId, repositoryId: p.repositoryId, releaseId: null, legacyDocPageId: randomUUID(), title, body: `Consegnata la ${title}.`, source: "nightly_history", writtenAt });
+    await historical("Nota vecchia", ago(30));
+    await historical("Nota recente", ago(2));
     const runner = new FakeRunner(() => ({ resolutions: [] }));
     await runBackfill(deps(runner, []), options());
     const prompt = runner.calls[0]!.prompt;
     expect(prompt).toContain("Nota recente");
     expect(prompt).not.toContain("Nota vecchia");
-    expect(prompt).not.toContain("Nota orfana");
   });
 });
 
