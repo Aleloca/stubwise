@@ -129,6 +129,12 @@ Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
 - **`--max-usd` frena due volte**: sulla stima, prima di ogni run, e sul
   costo VERO sommato lotto per lotto (l'uso del run; senza, la stima del
   lotto): oltre il tetto lo script si ferma prima del lotto successivo.
+- **Il marcatore del giro** (0255): ogni riga che un giro scrive (una
+  chiusura automatica, una card NUOVA) porta `backfill_run_id`, l'id che lo
+  script stampa all'inizio; una card della posta a cui il giro si unisce no.
+  La posta, i rilasci e le persone non lo scrivono mai. Il rollback del giro
+  nel deploy-log lo usa per non toccare il lavoro della #170, e un test lo
+  esegue dal deploy-log stesso.
 - **Nessuna notifica** (`notify: false`). Un lotto non mescola mai due
   progetti. `--dry` non scrive niente (runner non avvolto e `record: false`).
 

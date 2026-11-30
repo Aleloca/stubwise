@@ -507,7 +507,15 @@ export type ApplyClosureResult =
  */
 export async function applyClosure(
   tx: DbOrTx,
-  params: { target: ClosureTarget; source: ClosureSourceRef; auto: boolean; actorId: string | null; suggestionId?: string },
+  params: {
+    target: ClosureTarget;
+    source: ClosureSourceRef;
+    auto: boolean;
+    actorId: string | null;
+    suggestionId?: string;
+    /** Il giro del backfill che chiude (0255): il marcatore del suo rollback. Assente fuori dal backfill. */
+    backfillRunId?: string;
+  },
 ): Promise<ApplyClosureResult> {
   const { target, source, auto } = params;
   const actorId = auto ? null : params.actorId;
@@ -575,6 +583,7 @@ export async function applyClosure(
     previous: previous as unknown as Record<string, unknown>,
     decidedByUserId: actorId,
     decidedAt: sql`now()`,
+    ...(params.backfillRunId ? { backfillRunId: params.backfillRunId } : {}),
   };
   if (existingId) {
     await tx.update(closures).set(row).where(eq(closures.id, existingId));
@@ -597,7 +606,15 @@ export type SuggestClosureResult =
  * aperta» vale per la FONTE (posta, rilasci, backfill) e per la PROVA (un
  * commit e il rilascio che lo contiene): {@link closureDismissedFor}.
  */
-export async function suggestClosure(tx: DbOrTx, params: { target: ClosureTarget; source: ClosureSourceRef }): Promise<SuggestClosureResult> {
+export async function suggestClosure(
+  tx: DbOrTx,
+  params: {
+    target: ClosureTarget;
+    source: ClosureSourceRef;
+    /** Il giro del backfill che propone (0255): solo una card NUOVA lo porta, una unita a una già aperta no. */
+    backfillRunId?: string;
+  },
+): Promise<SuggestClosureResult> {
   const { target, source } = params;
   const check = await revalidateTarget(tx, target, source);
   if (!check.ok && !CLOSURE_BUSY_REASONS.includes(check.reason)) return check;
@@ -611,6 +628,7 @@ export async function suggestClosure(tx: DbOrTx, params: { target: ClosureTarget
       ...sourceColumns(source),
       state: "suggested",
       auto: false,
+      backfillRunId: params.backfillRunId ?? null,
     })
     .onConflictDoNothing()
     .returning({ id: closures.id });

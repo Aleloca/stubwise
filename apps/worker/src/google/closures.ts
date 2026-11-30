@@ -200,6 +200,8 @@ export interface ApplyResolutionsParams {
    * nessuna notifica, le chiuse stanno nel blocco «Chiuse da sole»).
    */
   notify?: boolean;
+  /** Il giro del backfill (0255): marca le righe che scrive, per il suo rollback. Assente per la posta. */
+  backfillRunId?: string;
   logger?: ClassifyLogger;
 }
 
@@ -252,7 +254,7 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
       // legata per Message-ID (falsificabile dal mittente) resta una card.
       // `applyClosure` lo ricontrolla comunque (`not_same_mailbox_thread`).
       if (confidence === "high" && params.closuresAuto && budget > 0 && shown.sameMailboxThread) {
-        const res = await db.transaction((tx) => applyClosure(tx, { target, source, auto: true, actorId: null }));
+        const res = await db.transaction((tx) => applyClosure(tx, { target, source, auto: true, actorId: null, ...(params.backfillRunId ? { backfillRunId: params.backfillRunId } : {}) }));
         if (res.ok) {
           budget -= 1;
           stats.applied += 1;
@@ -270,7 +272,7 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
       // card davanti ai suoi destinatari, che la decidono (o la chiude il thread).
       if (target.kind === "email_proposal") continue;
       // `low` su una task o una richiesta, tetto pieno, `CLOSURES_AUTO` spento, o voce occupata: la card.
-      const res = await db.transaction((tx) => suggestClosure(tx, { target, source }));
+      const res = await db.transaction((tx) => suggestClosure(tx, { target, source, ...(params.backfillRunId ? { backfillRunId: params.backfillRunId } : {}) }));
       if (res.ok) {
         stats.suggested += 1;
         logger.info(`google: card di chiusura ${res.closureId} (${target.kind} ${target.id}) dalla mail ${params.emailMessageId}${res.created ? "" : " (unita a una già aperta)"}`);

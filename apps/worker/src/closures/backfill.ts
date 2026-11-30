@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import {
   agentRuns,
@@ -650,7 +651,7 @@ const isBusy = (reason: string): boolean => (CLOSURE_BUSY_REASONS as readonly st
  * posta della #170 (`applyResolutions`: tetti, rivalidazione, card se la voce
  * è occupata) senza notifica; la card da `suggestClosure`.
  */
-async function execute(db: Db, d: BackfillDecision, closuresAuto: boolean, log: (line: string) => void): Promise<{ result: AppliedResult; detail?: string }> {
+async function execute(db: Db, d: BackfillDecision, closuresAuto: boolean, runId: string, log: (line: string) => void): Promise<{ result: AppliedResult; detail?: string }> {
   const target: ClosureTarget = { kind: d.item.kind, id: d.item.id, projectId: d.item.projectId };
   if (d.outcome.action === "none") return { result: "nothing", detail: d.outcome.reason };
   if (d.outcome.action === "auto") {
@@ -661,6 +662,7 @@ async function execute(db: Db, d: BackfillDecision, closuresAuto: boolean, log: 
       mailRecipientIds: [],
       closuresAuto,
       notify: false,
+      backfillRunId: runId,
       logger: { info: log, warn: log, error: log },
     });
     if (stats.applied > 0) return { result: "closed" };
@@ -668,7 +670,7 @@ async function execute(db: Db, d: BackfillDecision, closuresAuto: boolean, log: 
     return { result: "nothing", detail: "rifiutata dalla rivalidazione" };
   }
   const source = d.outcome.source;
-  const res = await db.transaction((tx) => suggestClosure(tx, { target, source }));
+  const res = await db.transaction((tx) => suggestClosure(tx, { target, source, backfillRunId: runId }));
   if (!res.ok) return { result: "nothing", detail: res.reason };
   return { result: res.created ? "card" : "card_merged" };
 }
@@ -739,9 +741,17 @@ export interface BackfillDeps {
   /** Dove va l'uscita (il piano, le righe per voce, il riepilogo). */
   out: (line: string) => void;
   now?: () => Date;
+  /** L'id del giro; assente = uno nuovo. */
+  runId?: string;
 }
 
 export interface BackfillReport {
+  /**
+   * L'id del giro (0255): sta in `closures.backfill_run_id` di ogni riga che
+   * il giro scrive, ed è il marcatore del suo rollback (voce «Backfill delle
+   * chiusure» del deploy-log). Si stampa all'inizio.
+   */
+  runId: string;
   aborted: boolean;
   batches: number;
   items: number;
@@ -793,7 +803,7 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
   const { db, out } = deps;
   const now = deps.now ?? (() => new Date());
   const startedAt = now();
-  const report: BackfillReport = { aborted: false, batches: 0, items: 0, skipped: 0, estimateUsd: 0, costUsd: 0, closed: 0, cards: 0, nothing: 0, dropped: 0, failedBatches: 0, stoppedByLimit: false, stoppedByBudget: false };
+  const report: BackfillReport = { runId: deps.runId ?? randomUUID(), aborted: false, batches: 0, items: 0, skipped: 0, estimateUsd: 0, costUsd: 0, closed: 0, cards: 0, nothing: 0, dropped: 0, failedBatches: 0, stoppedByLimit: false, stoppedByBudget: false };
 
   const projectRows = await db
     .select({ id: projects.id, code: projects.code })
@@ -818,6 +828,8 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
   report.batches = batches.length;
   report.items = batches.reduce((n, b) => n + b.items.length, 0);
   out(`Backfill delle chiusure${opts.dry ? " (--dry: niente sarà scritto)" : ""}, modello ${deps.model}, lotti di al più ${opts.batch} voci.`);
+  // Il marcatore del rollback: ogni riga scritta da questo giro lo porta in `closures.backfill_run_id`.
+  if (!opts.dry) out(`Giro ${report.runId} (closures.backfill_run_id: serve al rollback).`);
   out("Piano:");
   let inTok = 0;
   let outTok = 0;
@@ -912,7 +924,7 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
       try {
         done = opts.dry
           ? await simulate(db, d, deps.closuresAuto, batch, dry)
-          : await execute(db, d, deps.closuresAuto, () => {});
+          : await execute(db, d, deps.closuresAuto, report.runId, () => {});
       } catch (err) {
         out(`  ${d.item.code ?? d.item.id} (${d.item.shortId}): errore (${err instanceof Error ? err.name : "errore"})`);
         report.nothing += 1;

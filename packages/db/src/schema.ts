@@ -8408,8 +8408,8 @@ export const closures = pgTable(
     sourceRef: uuid("source_ref"),
     /**
      * Il codice del rilascio (`MEE-V12`), per il motivo della card; null per la
-     * posta. Per `backfill` la prova in forma breve (lo sha corto di un commit,
-     * «mail di un altro thread»).
+     * posta. Per `backfill` la prova come codice (`commit:<sha>`,
+     * `other_thread`, `legacy_note`).
      */
     sourceCode: text("source_code"),
     state: text("state").$type<"suggested" | "applied" | "dismissed" | "reopened">().notNull(),
@@ -8421,6 +8421,12 @@ export const closures = pgTable(
     reopenedByUserId: uuid("reopened_by_user_id").references(() => users.id, { onDelete: "set null" }),
     reopenedAt: timestamp("reopened_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * Il giro del backfill che ha scritto la riga (0255): una chiusura
+     * automatica o una card nuova dello script. Null per tutto il resto (posta,
+     * rilasci, persone). È il marcatore del rollback del backfill.
+     */
+    backfillRunId: uuid("backfill_run_id"),
   },
   (table) => [
     uniqueIndex("closures_suggested_target_idx")
@@ -8428,6 +8434,9 @@ export const closures = pgTable(
       .where(sql`${table.state} = 'suggested'`),
     index("closures_project_state_created_idx").on(table.projectId, table.state, table.createdAt),
     index("closures_target_idx").on(table.targetKind, table.targetId),
+    index("closures_backfill_run_idx")
+      .on(table.backfillRunId)
+      .where(sql`${table.backfillRunId} IS NOT NULL`),
     check("closures_target_kind_chk", sql`${table.targetKind} IN ('task', 'request', 'email_proposal')`),
     check("closures_source_chk", sql`${table.source} IN ('email', 'release', 'backfill')`),
     check("closures_source_ref_chk", sql`${table.source} = 'backfill' OR ${table.sourceRef} IS NOT NULL`),

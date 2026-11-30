@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import {
   agentRuns,
+  applyClosure,
   backlogItems,
   backlogJobs,
   closures,
@@ -17,12 +19,13 @@ import {
   releases,
   reopenClosure,
   roles,
+  suggestClosure,
   tickets,
   users,
   type Db,
 } from "@stubwise/db";
 import { roleInsert, seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createModelResolver } from "../agent/model-settings.js";
 import type { AgentRunOptions, AgentRunResult, AgentRunner } from "../agent/runner.js";
@@ -558,6 +561,65 @@ describe("le note STORICHE valgono con il loro `written_at`", () => {
     const prompt = runner.calls[0]!.prompt;
     expect(prompt).toContain("Nota recente");
     expect(prompt).not.toContain("Nota vecchia");
+  });
+});
+
+describe("il marcatore del giro (0255) e il rollback del deploy-log", () => {
+  it("le righe del giro portano `backfill_run_id`, quelle della posta (#170) no; il rollback del deploy-log riapre e toglie SOLO il lavoro del giro", async () => {
+    const p = await project();
+    const account = await mailbox();
+    const byBackfill = await task(p.projectId, "Spostare DB Hotel");
+    await threadFor(account, p.projectId, [byBackfill]);
+    const cardByBackfill = await request(p.projectId, "Filtro per data");
+    await commit(p.repositoryId, "feat: filtro per data", "Aggiunge il filtro per data.");
+    const by170 = await task(p.projectId, "Chiusa dalla posta");
+    const card170 = await task(p.projectId, "Card dalla posta");
+    const inizio = new Date(Date.now() - 60_000);
+    const runner = new FakeRunner((prompt) => ({
+      resolutions: [
+        { target: itemId(prompt, "Spostare DB Hotel"), confidence: "high", evidence: [evidenceId(prompt, SECRET_MAIL_TEXT)] },
+        { target: itemId(prompt, "Filtro per data"), confidence: "high", evidence: [evidenceId(prompt, "filtro per data")] },
+      ],
+    }));
+    const lines: string[] = [];
+    const report = await runBackfill(deps(runner, lines), options());
+    expect(report).toMatchObject({ closed: 1, cards: 1 });
+    expect(lines.join("\n")).toContain(`Giro ${report.runId}`);
+    // Nella stessa finestra, la posta della #170 chiude una task e ne propone un'altra.
+    const th170 = await threadFor(account, p.projectId, [by170]);
+    expect(await db.transaction((tx) => applyClosure(tx, { target: { kind: "task", id: by170, projectId: p.projectId }, source: { kind: "email", emailMessageId: th170.resolved!.id }, auto: true, actorId: null }))).toMatchObject({ ok: true });
+    const thCard = await threadFor(account, p.projectId, [card170]);
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: { kind: "task", id: card170, projectId: p.projectId }, source: { kind: "email", emailMessageId: thCard.resolved!.id } }))).toMatchObject({ ok: true });
+
+    const marker = async (targetId: string) => (await db.select({ m: closures.backfillRunId }).from(closures).where(eq(closures.targetId, targetId)))[0]!.m;
+    expect(await marker(byBackfill)).toBe(report.runId);
+    expect(await marker(cardByBackfill)).toBe(report.runId);
+    expect(await marker(by170)).toBeNull();
+    expect(await marker(card170)).toBeNull();
+
+    // La SQL della voce «Backfill delle chiusure», com'è scritta.
+    const log = readFileSync(new URL("../../../../docs/operations/deploy-log.md", import.meta.url), "utf8");
+    const from = log.indexOf("-- ROLLBACK DEL GIRO DEL BACKFILL");
+    expect(from).toBeGreaterThan(0);
+    const block = log.slice(from, log.indexOf("```", from)).replaceAll("<giro>", report.runId).replaceAll("<inizio>", inizio.toISOString());
+    const statements = block.split(/;\s*$/m).map((st) => st.trim()).filter((st) => st.replace(/--.*$/gm, "").trim() !== "");
+    expect(statements).toHaveLength(3);
+    for (const st of statements) await db.execute(sql.raw(st));
+
+    expect(await family(byBackfill)).not.toBe("closed");
+    expect((await db.select().from(closures).where(eq(closures.targetId, byBackfill)))[0]).toMatchObject({ state: "reopened" });
+    expect(await db.select().from(closures).where(eq(closures.targetId, cardByBackfill))).toEqual([]);
+    expect(await family(by170)).toBe("closed");
+    expect((await db.select().from(closures).where(eq(closures.targetId, by170)))[0]).toMatchObject({ state: "applied" });
+    expect((await db.select().from(closures).where(eq(closures.targetId, card170)))[0]).toMatchObject({ state: "suggested" });
+  });
+
+  it("--dry non scrive righe, quindi nessun marcatore; il giro non lo stampa", async () => {
+    const p = await project();
+    await task(p.projectId, "Qualcosa");
+    const lines: string[] = [];
+    await runBackfill(deps(new FakeRunner(() => ({ resolutions: [] })), lines, true), options({ dry: true }));
+    expect(lines.join("\n")).not.toContain("Giro ");
   });
 });
 

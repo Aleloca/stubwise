@@ -8495,12 +8495,18 @@ deploy o di un rollback che la tocca.
     `closures.source_ref` nullable SOLO per `backfill`
     (`closures_source_ref_chk`) e aggiunge `closures_backfill` ai CHECK di
     `agent_runs` e `ai_model_settings`. Solo additiva, nessun enum Postgres.
+  - **Migrazione 0255** (revisione, 1 dic 2026): la colonna nullable
+    `closures.backfill_run_id` (uuid) con un indice parziale. È il MARCATORE
+    del rollback: ogni riga che un giro del backfill scrive (una chiusura
+    automatica, una card nuova) porta l'id del giro, che lo script stampa
+    all'inizio (`Giro <uuid> …`); le righe della posta (#170), dei rilasci e
+    delle persone restano null. Solo additiva.
   - **Nessuna env nuova.** `CLOSURES_AUTO=false` vale anche per lo script
     (ogni chiusura «certa» diventa una card).
   **Ordine**:
   1. backup del DB;
-  2. `server` (applica la 0254 e legge la fonte `backfill`), poi aspetta che
-     sia healthy;
+  2. `server` (applica la 0254 e la 0255 e legge la fonte `backfill`), poi
+     aspetta che sia healthy;
   3. `worker` (lo script è `dist/closures/backfill.js`), senza lavoro
      dell'agente in corso né giro notturno («Worker fail-on-restart» in
      CLAUDE.md);
@@ -8516,12 +8522,13 @@ deploy o di un rollback che la tocca.
   2. SOLO col loro via: un progetto alla volta,
      `docker compose exec worker node dist/closures/backfill.js --project <CODE>`,
      poi gli altri. Annota l'ora di inizio (`select now();`): è il `<inizio>`
-     del rollback. Lo script si ferma da solo se la stima supera `--max-usd`
+     del rollback; e annota l'id del giro che lo script stampa nella seconda
+     riga (`Giro <uuid> …`): è il `<giro>` del rollback, uno per progetto. Lo script si ferma da solo se la stima supera `--max-usd`
      (default 5 $) e stampa il costo vero alla fine (da `agent_runs`).
   **Controllo dopo il giro**:
   ```sql
-  -- quello che ha fatto il backfill
-  select source, state, auto, target_kind, count(*) from closures where created_at >= '<inizio>' or decided_at >= '<inizio>' group by 1, 2, 3, 4;
+  -- quello che ha fatto il backfill (il marcatore del giro, 0255)
+  select backfill_run_id, source, state, auto, target_kind, count(*) from closures where backfill_run_id is not null group by 1, 2, 3, 4, 5;
   -- mai più di 2 automatiche per mail (il tetto della #170 vale anche qui)
   select source_ref, count(*) from closures where source = 'email' and auto group by 1 having count(*) > 2;
   -- il costo
@@ -8529,20 +8536,62 @@ deploy o di un rollback che la tocca.
   ```
   La seconda query deve restituire 0 righe. Nessuna riga `closures` con
   `source = 'backfill'` e `auto` vero (lo scrittore la rifiuta).
-  **Rollback del GIRO** (le immagini restano): le chiusure automatiche del
-  backfill si riaprono con la SQL di riapertura in blocco della voce
-  «Chiusure automatiche» qui sopra, con `<inizio>` = l'ora annotata (filtra
-  già su `decided_at`, che è la data della chiusura, e tocca solo le voci non
-  modificate dopo); una proposta della posta chiusa da sola resta chiusa e si
-  ripropone dalla Posta. Le card nate dal giro si tolgono da Decide con:
+  **Rollback del GIRO** (le immagini restano): prende SOLO il lavoro del
+  backfill, grazie al marcatore `backfill_run_id` (0255), anche se nella
+  stessa finestra la posta della #170 ha chiuso o proposto altro. Elenca in
+  `giri` gli id annotati (uno per giro); `<inizio>` = l'ora annotata. Le task
+  e le richieste chiuse da sole dal giro si riaprono solo se nessuno le ha
+  toccate dopo (la stessa guardia di «Riapri»); una proposta della posta
+  chiusa da sola resta chiusa e si ripropone dalla Posta. Le card nuove del
+  giro si CANCELLANO (nessuno le ha decise: così un giro successivo le può
+  riproporre); una card della posta a cui il giro si è solo unito non porta
+  il marcatore e resta.
   ```sql
-  update closures set state = 'dismissed', decided_at = now()
-   where state = 'suggested' and created_at >= '<inizio>';
+  -- ROLLBACK DEL GIRO DEL BACKFILL
+  with giri(id) as (values ('<giro>'::uuid)),
+  riaperte as (
+    update tickets t set status_id = (c.previous->>'statusId')::uuid,
+           triaged_at = (c.previous->>'triagedAt')::timestamptz,
+           updated_at = now()
+      from closures c
+     where c.backfill_run_id in (select id from giri)
+       and c.target_kind = 'task' and c.state = 'applied' and c.auto
+       and c.decided_at >= '<inizio>' and t.id = c.target_id
+       and t.status_id = (c.previous->>'closedStatusId')::uuid
+       and exists (select 1 from project_statuses s
+                    where s.id = (c.previous->>'statusId')::uuid and s.project_id = t.project_id)
+       and not exists (select 1 from ticket_events e where e.ticket_id = t.id
+                        and e.created_at >= c.decided_at
+                        and coalesce(e.payload->>'closureId', '') <> c.id::text)
+    returning c.id
+  )
+  update closures c set state = 'reopened', reopened_at = now()
+    from riaperte r where c.id = r.id;
+
+  with giri(id) as (values ('<giro>'::uuid)),
+  riaperte as (
+    update backlog_items b set status = (c.previous->>'status')::backlog_item_status,
+           updated_at = now()
+      from closures c
+     where c.backfill_run_id in (select id from giri)
+       and c.target_kind = 'request' and c.state = 'applied' and c.auto
+       and c.decided_at >= '<inizio>' and b.id = c.target_id
+       and b.status = 'archived' and b.updated_at <= c.decided_at
+    returning c.id
+  )
+  update closures c set state = 'reopened', reopened_at = now()
+    from riaperte r where c.id = r.id;
+
+  with giri(id) as (values ('<giro>'::uuid))
+  delete from closures c
+   where c.backfill_run_id in (select id from giri) and c.state = 'suggested';
   ```
-  ⚠️ `dismissed` vale come «Lascia aperta»: la stessa fonte non riproporrà
-  quella voce. Se un giro successivo deve poterla riproporre, cancella invece
-  le righe (`delete from closures where state = 'suggested' and created_at
-  >= '<inizio>'`).
+  Con più giri: `values ('<giro1>'::uuid), ('<giro2>'::uuid)`. ⚠️ Una task
+  riaperta così porta una riga `reopened`: da lì non si chiude più da sola
+  (`reopened_before`, solo card), come dopo un «Riapri» di una persona. La
+  SQL è provata da `apps/worker/src/closures/backfill.test.ts` («il rollback
+  del deploy-log…»), che la legge da qui: chi la cambia tenga la prima riga
+  di commento.
   **Rollback delle IMMAGINI**: `server`, `worker` e `caddy` scendono INSIEME.
   ⚠️ Prima della discesa del server: il server di prima valida le risposte
   con la fonte a due valori, e una riga `backfill` (una card, o una chiusura
