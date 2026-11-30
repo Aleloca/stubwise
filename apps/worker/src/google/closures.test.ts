@@ -337,6 +337,30 @@ describe("le risoluzioni dopo la classificazione", () => {
     expect(rows.filter((r) => r.state === "suggested").map((r) => r.targetId)).toEqual([t2]);
   });
 
+  it("tetto per thread: dopo 2 chiusure automatiche nel thread nelle ultime 24 ore, una mail nuova dello stesso thread fa solo card", async () => {
+    const s = await scenario({ taskCount: 3 });
+    const [t1, t2, t3] = s.taskIds as [string, string, string];
+    // La prima risposta chiude T1 e T2 (il suo tetto per mail).
+    await classifyNewMessagesV2(deps(new FakeRunner([reply([{ target: "T1", confidence: "high" }, { target: "T2", confidence: "high" }])])), s.account.id);
+    expect([await closed(t1), await closed(t2)]).toEqual([true, true]);
+    // Una seconda mail dello stesso thread: il tetto della mail è vuoto, quello del thread no.
+    await mail(s.account.id, s.threadId);
+    const runner = new FakeRunner([reply([{ target: "T1", confidence: "high" }])]);
+    await classifyNewMessagesV2(deps(runner), s.account.id);
+    expect(runner.calls[0]!.prompt).toContain(`T1 | task ${s.projectCode}-`);
+    expect(await closed(t3)).toBe(false);
+    expect((await closureRows()).filter((r) => r.targetId === t3).map((r) => [r.state, r.auto])).toEqual([["suggested", false]]);
+  });
+
+  it("tetto per thread: le chiusure automatiche di più di 24 ore fa non contano", async () => {
+    const s = await scenario({ taskCount: 3 });
+    await classifyNewMessagesV2(deps(new FakeRunner([reply([{ target: "T1", confidence: "high" }, { target: "T2", confidence: "high" }])])), s.account.id);
+    await db.update(closures).set({ decidedAt: new Date(Date.now() - 25 * 3_600_000) });
+    await mail(s.account.id, s.threadId);
+    await classifyNewMessagesV2(deps(new FakeRunner([reply([{ target: "T1", confidence: "high" }])])), s.account.id);
+    expect(await closed(s.taskIds[2]!)).toBe(true);
+  });
+
   it("low su una task → card; low su una proposta ancora aperta → niente (è già una card)", async () => {
     const s = await scenario();
     const openFirst = await mail(s.account.id, s.threadId, { status: "classified", classificationState: "done", receivedAt: new Date(Date.now() - 1_800_000) });

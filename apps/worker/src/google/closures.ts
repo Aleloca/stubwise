@@ -3,6 +3,7 @@ import {
   backlogItemRequesters,
   CLOSURE_BUSY_REASONS,
   closures,
+  emailMessages,
   projectAccess,
   projectAccessRowCounts,
   projects,
@@ -34,7 +35,8 @@ type ClosureAppliedEvent = Extract<NotificationEvent, { kind: "closure.applied" 
  * - un id che non è fra quelli mostrati si scarta; al più
  *   {@link CLOSURES_MAX_PER_MAIL} voci per mail;
  * - si chiude da sola solo una voce `high`, entro il TETTO di
- *   {@link CLOSURES_MAX_AUTO_PER_MAIL} chiusure automatiche per mail, con
+ *   {@link CLOSURES_MAX_AUTO_PER_MAIL} chiusure automatiche per mail e di
+ *   {@link CLOSURES_MAX_AUTO_PER_THREAD} per thread in 24 ore, con
  *   `CLOSURES_AUTO` acceso, e se la rivalidazione di `applyClosure` passa
  *   (che rifà anche «la voce è del thread di questa mail»: un id mostrato ma
  *   non del thread non esiste, per costruzione);
@@ -55,6 +57,13 @@ type ClosureAppliedEvent = Extract<NotificationEvent, { kind: "closure.applied" 
 export const CLOSURES_MAX_PER_MAIL = 5;
 /** Al più tante chiusure AUTOMATICHE per mail (§2.1); dalla terza in poi, card. */
 export const CLOSURES_MAX_AUTO_PER_MAIL = 2;
+/**
+ * Al più tante chiusure AUTOMATICHE per THREAD (della stessa casella) in
+ * {@link CLOSURES_THREAD_WINDOW_HOURS} ore, oltre al tetto per mail: una
+ * raffica di mail nello stesso thread non chiude più di così. Oltre, card.
+ */
+export const CLOSURES_MAX_AUTO_PER_THREAD = 2;
+export const CLOSURES_THREAD_WINDOW_HOURS = 24;
 /** Quante voci del thread entrano nel prompt (le più vecchie per prime: l'ordine di `closureTargetsOfThread`). */
 export const CLOSURES_MAX_SHOWN = 20;
 
@@ -110,6 +119,27 @@ async function autoClosuresOfMail(db: Db, emailMessageId: string): Promise<numbe
     .select({ n: sql<number>`count(*)::int` })
     .from(closures)
     .where(and(eq(closures.source, "email"), eq(closures.sourceRef, emailMessageId), eq(closures.auto, true)));
+  return row?.n ?? 0;
+}
+
+/**
+ * Le chiusure automatiche delle ultime {@link CLOSURES_THREAD_WINDOW_HOURS}
+ * ore venute da una mail dello stesso thread (stessa casella) di questa,
+ * contando anche quelle poi riaperte: il tetto non si riapre con «Riapri».
+ */
+async function autoClosuresOfThread(db: Db, emailMessageId: string): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(closures)
+    .innerJoin(emailMessages, eq(emailMessages.id, closures.sourceRef))
+    .where(
+      and(
+        eq(closures.source, "email"),
+        eq(closures.auto, true),
+        sql`${closures.decidedAt} >= now() - make_interval(hours => ${CLOSURES_THREAD_WINDOW_HOURS})`,
+        sql`(${emailMessages.accountId}, ${emailMessages.threadId}) = (select m.account_id, m.thread_id from ${emailMessages} m where m.id = ${emailMessageId})`,
+      ),
+    );
   return row?.n ?? 0;
 }
 
@@ -196,7 +226,11 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
   if (stats.dropped > 0) logger.warn(`google: mail ${params.emailMessageId}: ${stats.dropped} risoluzioni scartate (id non mostrati)`);
   if (picked.length === 0) return stats;
 
-  let budget = CLOSURES_MAX_AUTO_PER_MAIL - (await autoClosuresOfMail(db, params.emailMessageId));
+  // Il tetto è il più stretto fra quello della mail e quello del thread nelle ultime 24 ore.
+  let budget = Math.min(
+    CLOSURES_MAX_AUTO_PER_MAIL - (await autoClosuresOfMail(db, params.emailMessageId)),
+    CLOSURES_MAX_AUTO_PER_THREAD - (await autoClosuresOfThread(db, params.emailMessageId)),
+  );
   const source: ClosureSourceRef = { kind: "email", emailMessageId: params.emailMessageId };
 
   for (const { target: shown, confidence } of picked.slice(0, CLOSURES_MAX_PER_MAIL)) {

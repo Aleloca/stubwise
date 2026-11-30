@@ -41,7 +41,9 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   maintainer): anche una mail del cliente chiude.
 - **Al più 2 chiusure automatiche per mail** (`CLOSURES_MAX_AUTO_PER_MAIL`),
   contate sulle righe già scritte per quella mail: anche una
-  riclassificazione non riapre il tetto.
+  riclassificazione non riapre il tetto. **E al più 2 per THREAD (della
+  stessa casella) in 24 ore** (`CLOSURES_MAX_AUTO_PER_THREAD`), contando
+  anche quelle poi riaperte: oltre, card.
 - **Una voce che non è del thread non si chiude MAI da sola.** Non entra
   nell'elenco delle voci CHIUDIBILI del prompt, gli id sono corti e mappati
   in codice, e un id sconosciuto si scarta (nel log solo il conteggio). ⚠️ I
