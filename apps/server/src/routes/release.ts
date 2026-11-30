@@ -70,15 +70,20 @@ export async function releaseRoutes(instance: FastifyInstance): Promise<void> {
         },
       },
     },
-    async (request, reply) =>
-      handle(reply, () =>
-        listReleaseHistory(app.db, request.user!, request.params.projectId, {
+    async (request, reply) => {
+      try {
+        return await listReleaseHistory(app.db, request.user!, request.params.projectId, {
           ...(request.query.q ? { q: request.query.q } : {}),
           ...(request.query.repositoryId ? { repositoryId: request.query.repositoryId } : {}),
           significant: request.query.significant === "true",
           ...(request.query.before ? { before: request.query.before } : {}),
-        }),
-      ),
+        });
+      } catch (error) {
+        // Il servizio dello storico risponde solo 404 (progetto invisibile = inesistente).
+        if (error instanceof ReleaseError) return reply.code(404).send({ code: error.code, message: error.message });
+        throw error;
+      }
+    },
   );
   app.get(
     "/release-notes/:id",
@@ -106,7 +111,14 @@ export async function releaseRoutes(instance: FastifyInstance): Promise<void> {
         },
       },
     },
-    async (request, reply) => handle(reply, () => getReleaseHistoryNote(app.db, request.user!, request.params.id)),
+    async (request, reply) => {
+      try {
+        return await getReleaseHistoryNote(app.db, request.user!, request.params.id);
+      } catch (error) {
+        if (error instanceof ReleaseError) return reply.code(404).send({ code: error.code, message: error.message });
+        throw error;
+      }
+    },
   );
   // S5b: le PR aperte del progetto, a chi lo vede (la coda resta di `release.merge`).
   app.get("/projects/:projectId/pulls", { config: { access: { kind: "user" }, mcp: { action: "pulls.list", summary: "Le PR aperte di un progetto, con review, stato dei controlli e task collegata.", effect: "read" } }, schema: { params: z.object({ projectId: z.uuid() }) } }, async (request, reply) =>
