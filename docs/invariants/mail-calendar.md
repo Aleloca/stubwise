@@ -600,19 +600,19 @@
   messaggio email può avere PIÙ proposte aperte contemporaneamente, una per
   progetto del perimetro (`email_proposals`): il claim di conferma
   (`propagateHandled`, poi lo stato terminale) è per RIGA FIGLIA, non per
-  messaggio. `markSourceOutcome`/`markSourceFailed`
-  (`apps/server/src/services/google-proposal.ts`) scrivono lo stato, l'esito
-  e l'errore SOLO sul figlio (`source.rowId` in `email_proposals`) e toccano
-  il padre (`email_messages`) unicamente per `updated_at` (serve alla
-  retention, vedi sopra) — mai `status`, mai `proposal_notification_id`, mai
-  `outcome`/`error` del padre. Confermare, ignorare o far fallire una
-  proposta non cambia lo stato di nessun'altra proposta sullo stesso
-  messaggio: è la proprietà verificata da
+  messaggio. Dal 29 nov 2026 la posta si decide dalle proposte condivise
+  (`apps/server/src/services/mail-proposals-decide.ts`): ogni decisione
+  scrive stato, esito e risultati SOLO sulla sua riga (`email_proposals.id`)
+  — mai sul padre (`email_messages`), mai sulle sorelle. Confermare, ignorare
+  o far fallire una proposta non cambia lo stato di nessun'altra proposta
+  sullo stesso messaggio: è la proprietà verificata da
   `apps/worker/src/google/proposal.test.ts` (due proposte dallo stesso
   messaggio pubblicate indipendentemente, notifiche distinte),
-  `apps/server/src/services/google-proposal.test.ts` (confermarne una non
-  tocca le altre) e `apps/worker/src/google/poller.test.ts` (un figlio ancora
-  aperto blocca la retention dell'intero messaggio). ⚠️ Insidia per chi tocca
+  `apps/server/src/routes/me-mail-proposals.test.ts` («non tocca la SORELLA
+  dello stesso messaggio su un altro progetto»), `me-mail.test.ts`
+  («riproponi UNA proposta non tocca le sorelle») e
+  `apps/worker/src/google/poller.test.ts` (un figlio ancora aperto blocca la
+  retention dell'intero messaggio). ⚠️ Insidia per chi tocca
   questo codice in futuro: dalla classificazione in poi
   `email_messages.status`, `.proposal_notification_id`, `.outcome` ed
   `.error` sul padre **non sono più la fonte di verità per l'email** —
