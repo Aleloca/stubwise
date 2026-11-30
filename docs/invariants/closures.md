@@ -135,6 +135,10 @@ Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
   La posta, i rilasci e le persone non lo scrivono mai. Il rollback del giro
   nel deploy-log lo usa per non toccare il lavoro della #170, e un test lo
   esegue dal deploy-log stesso.
+- **Lavoro di sfondo** (`workClass: "background"`): la scelta dell'account
+  salta gli abbonamenti oltre la soglia settimanale
+  (`BACKGROUND_WEEKLY_THRESHOLD`), così il backfill non mangia la riserva
+  del lavoro interattivo; con tutti oltre la soglia lo script si ferma.
 - **Nessuna notifica** (`notify: false`). Un lotto non mescola mai due
   progetti. `--dry` non scrive niente (runner non avvolto e `record: false`).
 

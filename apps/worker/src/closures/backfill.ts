@@ -880,7 +880,11 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
     try {
       run = await runWithProviders(
         deps.select,
-        { projectId: batch.project.id, workClass: "interactive" },
+        // Lavoro di SFONDO: un abbonamento oltre la soglia settimanale
+        // (`BACKGROUND_WEEKLY_THRESHOLD`, con una lettura fresca) non si usa,
+        // così il backfill non consuma la riserva del lavoro interattivo; con
+        // tutti oltre la soglia lo script si ferma (`all_over_threshold`).
+        { projectId: batch.project.id, workClass: "background" },
         (provider) =>
           runAgentTextRaw(deps.runner, {
             prompt: batch.prompt,

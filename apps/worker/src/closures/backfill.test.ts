@@ -32,6 +32,7 @@ import type { AgentRunOptions, AgentRunResult, AgentRunner } from "../agent/runn
 import { TrackingAgentRunner } from "../agent/tracking-runner.js";
 import { EMAIL_DELIMITER_END, EMAIL_DELIMITER_START } from "../google/classify.js";
 import { fakeSelect } from "../providers/select-fake.js";
+import type { SelectDeps, SelectInput } from "../providers/select.js";
 import {
   BACKFILL_CHARS_PER_TOKEN,
   BACKFILL_RUN_OVERHEAD_TOKENS,
@@ -312,6 +313,23 @@ describe("il piano e il freno del costo", () => {
     const none = new FakeRunner(() => ({ resolutions: [] }));
     expect(await runBackfill(deps(none, []), options())).toMatchObject({ batches: 0, skipped: 4 });
     expect(none.calls).toHaveLength(0);
+  });
+
+  it("i run sono lavoro di SFONDO (la soglia settimanale): con tutti gli account oltre la soglia lo script si ferma senza run", async () => {
+    const p = await project();
+    await task(p.projectId, "Una");
+    const inputs: SelectInput[] = [];
+    const select = { ...fakeSelect(db, "legacy"), selectProvidersFn: async (_d: SelectDeps, input: SelectInput) => (inputs.push(input), { candidates: [], legacyAuth: true, emptyReason: null }) };
+    const runner = new FakeRunner(() => ({ resolutions: [] }));
+    await runBackfill({ ...deps(runner, []), select }, options());
+    expect(inputs).toEqual([{ projectId: p.projectId, workClass: "background" }]);
+
+    const over = new FakeRunner(() => ({ resolutions: [] }));
+    const lines: string[] = [];
+    const report = await runBackfill({ ...deps(over, lines), select: fakeSelect(db, { emptyReason: "all_over_threshold" }) }, options());
+    expect(over.calls).toHaveLength(0);
+    expect(report.stoppedByLimit).toBe(true);
+    expect(lines.join("\n")).toContain("all_over_threshold");
   });
 
   it("--project di un codice che non c'è: niente run", async () => {

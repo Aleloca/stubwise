@@ -8524,7 +8524,14 @@ deploy o di un rollback che la tocca.
      poi gli altri. Annota l'ora di inizio (`select now();`): è il `<inizio>`
      del rollback; e annota l'id del giro che lo script stampa nella seconda
      riga (`Giro <uuid> …`): è il `<giro>` del rollback, uno per progetto. Lo script si ferma da solo se la stima supera `--max-usd`
-     (default 5 $) e stampa il costo vero alla fine (da `agent_runs`).
+     (default 5 $), o se il costo VERO sommato lotto per lotto lo supera, e
+     stampa il costo vero alla fine (da `agent_runs`). I run sono lavoro di
+     SFONDO: un abbonamento oltre `BACKGROUND_WEEKLY_THRESHOLD` (default 90%
+     della settimana, con una lettura d'uso fresca) non si usa, e con tutti
+     gli abbonamenti oltre la soglia lo script si ferma
+     (`all_over_threshold`) e va rilanciato dopo il reset settimanale o con
+     la soglia alzata. La chiave API, se è il provider del progetto, resta
+     ammessa.
   **Controllo dopo il giro**:
   ```sql
   -- quello che ha fatto il backfill (il marcatore del giro, 0255)
