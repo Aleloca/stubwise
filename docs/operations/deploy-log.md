@@ -8393,9 +8393,12 @@ deploy o di un rollback che la tocca.
   Design `docs/plans/2026-11-30-chiusure-automatiche-design.md`, piano
   accanto; invarianti `docs/invariants/closures.md`. Una mail del thread che
   dice «fatto» chiude da sola la voce legata a quel thread: la proposta
-  aperta, o la task o la richiesta nata da una proposta confermata. Le
-  chiusure automatiche sono al più 2 per mail, e ognuna ha «Riapri». Il
-  resto, compresi i rilasci, diventa una card «Sembra fatta» in Decide.
+  aperta, o la task o la richiesta nata da una proposta confermata, solo
+  se è del thread della stessa casella (revisione di sicurezza: il legame per
+  Message-ID fra caselle resta per le card). Le chiusure automatiche sono al
+  più 2 per mail e 2 per thread in 24 ore, e ognuna ha «Riapri», anche sulla
+  voce stessa. Il resto, compresi i rilasci e le task in lavorazione,
+  diventa una card «Sembra fatta» in Decide.
   - **Migrazioni 0252 e 0253**:
     - la 0252 crea la tabella `closures` e allarga il CHECK
       `project_decisions_source_chk` all'origine `closure`;
