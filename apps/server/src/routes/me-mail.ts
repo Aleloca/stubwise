@@ -427,8 +427,7 @@ function decodeCursor(raw: string): MailCursor | null {
 // --- Link al thread Gmail -----------------------------------------------
 //
 // Duplicato (non importato) da `apps/worker/src/google/proposal.ts`: il
-// server non dipende dal worker, ed è una funzione pura di poche righe —
-// vedi la stessa scelta in `services/google-proposal.ts` (`gmailThreadUrl`).
+// server non dipende dal worker, ed è una funzione pura di poche righe.
 // Lo stato normalizzato del calendario e il link alla giornata, invece, sono
 // condivisi con `me-calendar.ts` via `./calendar-status.js`: qui il confine
 // non è di pacchetto/deploy, e duplicarli aprirebbe la stessa deriva che il
@@ -537,6 +536,11 @@ async function queryEmailCandidates(db: Db, input: ListMailInput): Promise<MailI
 }
 
 /**
+ * ⚠️ Dal 29 nov 2026 lo smistamento non nasce più e non si decide più (la
+ * 0249 ha chiuso scadute le righe aperte, e `google-proposal.ts` non ha più i
+ * suoi rami): questa fonte mostra solo la STORIA. Il resto del docblock dice
+ * com'era, e perché le righe hanno quella forma.
+ *
  * Fase 6c (fix di review, Task 3): legge i PADRI `email_messages` in stato
  * «da smistare» (fase 6c, Task 5, `classify.ts`/`EmailTriageClassification`)
  * — la TERZA fonte della lista, oltre alle proposte normali
@@ -549,18 +553,17 @@ async function queryEmailCandidates(db: Db, input: ListMailInput): Promise<MailI
  * Righe incluse: ATTIVE (`classification->>'triage' = 'true'` E
  * `status` `classified`/`proposed`/`failed` — prima e dopo la pubblicazione
  * della notifica, e anche su un fallimento del dispatch, es. `target_gone`
- * su `choose_project` con un progetto suggerito cancellato, che
- * `markSourceFailed` in `google-proposal.ts` scrive come `status: 'failed'`)
+ * su `choose_project` con un progetto suggerito cancellato, che l'esecutore
+ * di allora scriveva come `status: 'failed'`)
  * oppure CHIUSE con «nessuno di questi»
  * (`outcome->>'type' = 'triage_dismissed'` — per costruzione `status:
- * 'ignored'`, vedi il case `"ignore"` di `dispatchAction` in
- * `google-proposal.ts`, che per `source: "email_triage"` scrive SEMPRE
+ * 'ignored'`: l'esecutore di allora, per lo smistamento, scriveva SEMPRE
  * quell'esito, mai un `ignored` generico).
  *
  * ⚠️ `status: 'new'` NON compare qui anche quando `classification.triage`
  * porta ancora il marcatore STANTIO di una classificazione precedente: è il
- * caso del `choose_project` VIVO su una proposta di smistamento (fase 6c,
- * ramo 1 del case `choose_project` in `google-proposal.ts`), che riaccoda il
+ * caso del `choose_project` su una proposta di smistamento (fase 6c, il ramo
+ * del padre nell'esecutore di allora), che riaccodava il
  * messaggio per la riclassificazione del prossimo tick SENZA cancellare
  * `classification`. Quel messaggio non è più «da smistare»: sta per
  * ridiventare una proposta normale (o tornare `ignored` se il segnale non

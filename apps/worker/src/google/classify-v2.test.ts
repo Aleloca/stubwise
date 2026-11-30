@@ -287,6 +287,22 @@ describe("classifyNewMessagesV2", () => {
     expect(row).toMatchObject({ classificationState: "failed", status: "failed" });
   });
 
+  it("output fuori schema: il log dice PERCHÉ, senza una parola della mail né dell'output (dopo la #164)", async () => {
+    const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
+    const account = await seedAccount(ada, `a-${randomUUID()}@acme.com`);
+    const message = await seedMessage(account.id, { subject: "Ricarica Zanzibar", textExcerpt: "Il conto Zanzibar è stato ricaricato di 50 euro." });
+    const warns: string[] = [];
+    const output = JSON.stringify({ importance: "urgente", summary: "Ricarica del conto Zanzibar di 50 euro", projects: [] });
+    await classifyNewMessagesV2(deps(new FakeRunner([output]), { logger: { info: () => {}, warn: (m) => warns.push(m), error: () => {} } }), account.id);
+    const line = warns.find((w) => w.includes(message.id));
+    expect(line).toBeDefined();
+    expect(line).toContain("fuori schema");
+    expect(line).toContain("importance: invalid_value");
+    expect(line).not.toContain("Zanzibar");
+    expect(line).not.toContain("urgente");
+    expect(line).not.toContain("50 euro");
+  });
+
   it("il run è senza tool e conta per il tetto giornaliero (operation e phase di prima)", async () => {
     const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
     const account = await seedAccount(ada, `a-${randomUUID()}@acme.com`);

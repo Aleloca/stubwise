@@ -155,6 +155,52 @@ export function parseAgentJson<T>(schema: z.ZodType<T>, raw: string): T | null {
 }
 
 /**
+ * PERCHÉ un output non è passato da {@link parseAgentJson}, SENZA il suo testo
+ * (revisione dopo la #164, 30 nov 2026): l'output di un run che legge una mail
+ * ne cita il contenuto, e i log non sono un posto per il contenuto della posta.
+ * Dice solo la FORMA: se era JSON (intero, in un recinto, dentro altro testo, o
+ * niente), la lunghezza, e per ogni problema dello schema il percorso, il
+ * codice e i valori attesi — che vengono dallo SCHEMA, mai dall'output. Una
+ * chiave del percorso che non ha la faccia di un nome di campo (una chiave
+ * scelta dal modello) diventa `?`, e le chiavi in più si contano soltanto.
+ */
+export function diagnoseAgentJson(schema: z.ZodType<unknown>, raw: string): string {
+  let text = raw.trim();
+  const fence = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(text);
+  if (fence) text = fence[1]!.trim();
+  let shape: string;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+    shape = fence ? "json in un recinto" : "json";
+  } catch {
+    const start = text.indexOf("{");
+    const end = text.lastIndexOf("}");
+    try {
+      if (start === -1 || end <= start) throw new Error("no object");
+      parsed = JSON.parse(text.slice(start, end + 1));
+      shape = "json dentro altro testo";
+    } catch {
+      return `non è json (lunghezza ${raw.length})`;
+    }
+  }
+  const result = schema.safeParse(parsed);
+  if (result.success) return `${shape} valido (lunghezza ${raw.length})`;
+  const FIELD = /^[A-Za-z_][A-Za-z0-9_]{0,40}$/;
+  const issues = result.error.issues.slice(0, 10).map((issue) => {
+    const path = issue.path.map((p) => (typeof p === "number" ? String(p) : typeof p === "string" && FIELD.test(p) ? p : "?")).join(".") || "(radice)";
+    const details: string[] = [issue.code];
+    const extra = issue as { expected?: unknown; values?: unknown; keys?: unknown };
+    if (typeof extra.expected === "string") details.push(`atteso ${extra.expected}`);
+    if (Array.isArray(extra.values)) details.push(`valori ${extra.values.map((v) => JSON.stringify(v)).join("|")}`);
+    if (Array.isArray(extra.keys)) details.push(`${extra.keys.length} chiavi in più`);
+    return `${path}: ${details.join(", ")}`;
+  });
+  const more = result.error.issues.length > 10 ? ` (+${result.error.issues.length - 10})` : "";
+  return `${shape} fuori schema (lunghezza ${raw.length}): ${issues.join("; ")}${more}`;
+}
+
+/**
  * Tronca `text` a `maxChars` caratteri **senza spezzare una riga a metà** e
  * appende `marker` quando qualcosa è stato tolto. La prima riga è sempre
  * tenuta, anche se da sola supera il tetto: meglio un input parziale e

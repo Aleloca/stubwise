@@ -233,6 +233,21 @@ describe("decidere una proposta condivisa (F2, task 6)", () => {
     expect((await get(ada.headers, `/api/me/mail/proposals/${proposal.id}`)).json()).toMatchObject({ status: "confirmed", confirmedIndices: [1], decidedBy: { name: "Ada" } });
   });
 
+  it("confermare o ignorare una proposta non tocca la SORELLA dello stesso messaggio su un altro progetto", async () => {
+    const { ada, message, proposal } = await seed();
+    const { eq } = await import("drizzle-orm");
+    const [other] = await db.insert(projects).values({ name: "Blog", slug: `blog-${randomUUID().slice(0, 6)}`, ingestionKey: randomUUID() }).returning();
+    const [sister] = await db
+      .insert(emailProposals)
+      .values({ emailMessageId: message.id, projectId: other!.id, rfcMessageId: "<e@x>", audience: "mail_recipients", status: "proposed", classification: { version: 2, summary: "Logo", actions: [] } })
+      .returning();
+    const before = (await db.select().from(emailProposals).where(eq(emailProposals.id, sister!.id)))[0]!;
+    expect((await post(ada.headers, `/api/me/mail/proposals/${proposal.id}/confirm`, { indices: [1] })).statusCode).toBe(200);
+    expect((await db.select().from(emailProposals).where(eq(emailProposals.id, sister!.id)))[0]).toEqual(before);
+    const [parent] = await db.select().from(emailMessages).where(eq(emailMessages.id, message.id));
+    expect(parent!.status).toBe(message.status);
+  });
+
   it("il secondo che decide: 409 already_handled con chi ha deciso, e niente nasce due volte", async () => {
     const { ada, bruno, proposal } = await seed();
     await post(ada.headers, `/api/me/mail/proposals/${proposal.id}/confirm`, { indices: [1] });

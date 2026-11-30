@@ -35,8 +35,10 @@ export type ActionId =
    * Fase permessi (ruling R36): «Passa al progetto» sulla card `google.proposal`
    * del proprietario. NON sta nel catalogo per kind: dipende dai permessi
    * ATTUALI del proprietario per le azioni di QUELLA proposta, che un modulo
-   * puro non conosce. La deriva il server a lettura (`listInbox`) e la
-   * ricontrolla all'esecuzione (`handGoogleProposal`), con la stessa regola.
+   * puro non conosce. Dal 29 nov 2026 non la offre più nessuna card (la posta
+   * di prima non si decide più, il calendario non si passa): il server la
+   * rifiuta con `invalid_action`, e l'id resta perché i client possono ancora
+   * mandarla.
    */
   | "hand_to_project";
 

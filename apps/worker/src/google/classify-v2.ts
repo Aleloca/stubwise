@@ -19,7 +19,7 @@ import { resolveRecipientUserIds } from "@stubwise/notifications";
 import type { Language } from "@stubwise/shared";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
-import { parseAgentJson, textFromRun } from "../agent/text.js";
+import { diagnoseAgentJson, parseAgentJson, textFromRun } from "../agent/text.js";
 import { NATIVE_TOOLS } from "../agent/native-tools.js";
 import { getContentLanguage } from "../settings.js";
 import { emailMessageSession, sessionOption } from "../sessions/owners.js";
@@ -630,6 +630,10 @@ async function classifyOne(
   const output = textFromRun(run.result);
   const parsed = output === null ? null : parseAgentJson(classifyV2OutputSchema, output);
   if (parsed === null) {
+    // La diagnosi, mai il testo: l'output cita la mail (vedi `diagnoseAgentJson`).
+    deps.logger?.warn(
+      `google: classificazione di ${message.id} fuori schema: ${output === null ? "nessun testo dal run" : diagnoseAgentJson(classifyV2OutputSchema, output)}`,
+    );
     await markV2Failed(deps.db, message.id, "classificazione: output non parsabile o fuori schema");
     return "failed";
   }
