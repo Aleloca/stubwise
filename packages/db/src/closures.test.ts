@@ -449,6 +449,37 @@ describe("applyClosure e reopenClosure: la task", () => {
   });
 });
 
+describe("una voce RIAPERTA non si chiude più da sola (`reopened_before`)", () => {
+  it("dopo «Riapri», né la stessa mail né una nuova la chiudono da sole; la card sì, e una persona la può confermare", async () => {
+    const th = await threadWithEverything();
+    const r = await db.transaction((tx) => applyClosure(tx, { target: task(th.t1.id), source: viaEmail(th.resolving.id), auto: true, actorId: null }));
+    await db.transaction((tx) => reopenClosure(tx, { closureId: (r as { closureId: string }).closureId, actorId: userId }));
+    expect((await statusOf(th.t1.id)).status).toBe("open");
+
+    // La stessa mail (il tetto per mail ha ancora un posto) e una nuova dello stesso thread.
+    expect(await db.transaction((tx) => applyClosure(tx, { target: task(th.t1.id), source: viaEmail(th.resolving.id), auto: true, actorId: null }))).toEqual({ ok: false, reason: "reopened_before" });
+    const later = await message(th.threadId);
+    expect(await revalidateTarget(db, task(th.t1.id), viaEmail(later.id), { auto: true })).toEqual({ ok: false, reason: "reopened_before" });
+    expect((await statusOf(th.t1.id)).status).toBe("open");
+    // Senza `auto` la regola non c'è: la card nasce, e chi la conferma chiude.
+    expect(await revalidateTarget(db, task(th.t1.id), viaEmail(later.id))).toEqual({ ok: true });
+    const s = await db.transaction((tx) => suggestClosure(tx, { target: task(th.t1.id), source: viaEmail(later.id) }));
+    expect(s).toMatchObject({ ok: true, created: true });
+    const suggestionId = (s as { closureId: string }).closureId;
+    expect(await db.transaction((tx) => applyClosure(tx, { target: task(th.t1.id), source: viaEmail(later.id), auto: false, actorId: userId, suggestionId }))).toEqual({ ok: true, closureId: suggestionId });
+  });
+
+  it("vale per ogni tipo di voce: una richiesta e una proposta riaperte", async () => {
+    const th = await threadWithEverything();
+    const rr = await db.transaction((tx) => applyClosure(tx, { target: request(th.r1.id), source: viaEmail(th.resolving.id), auto: true, actorId: null }));
+    await db.transaction((tx) => reopenClosure(tx, { closureId: (rr as { closureId: string }).closureId, actorId: userId }));
+    expect(await db.transaction((tx) => applyClosure(tx, { target: request(th.r1.id), source: viaEmail(th.resolving.id), auto: true, actorId: null }))).toEqual({ ok: false, reason: "reopened_before" });
+    const rp = await db.transaction((tx) => applyClosure(tx, { target: prop(th.open), source: viaEmail(th.resolving.id), auto: true, actorId: null }));
+    await db.transaction((tx) => reopenClosure(tx, { closureId: (rp as { closureId: string }).closureId, actorId: userId }));
+    expect(await db.transaction((tx) => applyClosure(tx, { target: prop(th.open), source: viaEmail(th.resolving.id), auto: true, actorId: null }))).toEqual({ ok: false, reason: "reopened_before" });
+  });
+});
+
 describe("applyClosure e reopenClosure: la richiesta", () => {
   it("`archived` e `previous`; «Riapri» rimette lo stato; una modifica dopo la chiusura dà changed_after", async () => {
     const th = await threadWithEverything();

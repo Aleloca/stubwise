@@ -38,6 +38,13 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   (`payload.itemId` di una stima o `result_item_id`): `backlog_job_alive`,
   card.
 - **Proposta**: ancora `classified`/`proposed`.
+- **Una voce RIAPERTA non si chiude più da sola** (1 dic 2026, revisione del
+  backfill): con `auto`, se la voce ha una chiusura qualsiasi in stato
+  `reopened`, `revalidateTarget` risponde `reopened_before`, un motivo da
+  card. Vale per ogni fonte e per sempre, nemmeno con la STESSA mail: i tetti
+  per mail e per thread lasciavano spazio (quello per thread dura 24 ore), e
+  «Riapri» è una persona che ha detto «non è fatta». Sta nello scrittore,
+  quindi copre la posta della #170 e il backfill.
 
 ## La posta: cosa si chiude da solo
 

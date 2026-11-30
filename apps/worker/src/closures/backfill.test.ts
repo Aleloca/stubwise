@@ -16,6 +16,7 @@ import {
   projects,
   releaseNotesWritten,
   releases,
+  reopenClosure,
   roles,
   tickets,
   users,
@@ -359,6 +360,28 @@ describe("chiudere da sola: solo con la mail del thread della STESSA casella (le
     const rows = await db.select().from(closures);
     expect(rows.filter((r) => r.state === "applied" && r.auto)).toHaveLength(2);
     expect(rows.filter((r) => r.state === "suggested" && r.source === "email")).toHaveLength(1);
+  });
+
+  it("una task chiusa dal backfill e RIAPERTA da una persona: un giro nuovo con la stessa mail non la richiude, entro le 24 ore e dopo", async () => {
+    const p = await project();
+    const account = await mailbox();
+    const id = await task(p.projectId, "Spostare DB Hotel");
+    await threadFor(account, p.projectId, [id]);
+    const runner = new FakeRunner((prompt) => ({ resolutions: [{ target: itemId(prompt, "Spostare DB Hotel"), confidence: "high", evidence: [evidenceId(prompt, SECRET_MAIL_TEXT)] }] }));
+    expect(await runBackfill(deps(runner, []), options())).toMatchObject({ closed: 1 });
+    const [auto] = await db.select().from(closures).where(eq(closures.targetId, id));
+    expect(await db.transaction((tx) => reopenClosure(tx, { closureId: auto!.id, actorId: null }))).toMatchObject({ ok: true });
+
+    // Entro le 24 ore: la stessa mail ha ancora un posto nel tetto per mail e in quello del thread.
+    const again = await runBackfill(deps(runner, []), options());
+    expect(again.closed).toBe(0);
+    expect(await family(id)).not.toBe("closed");
+    // Dopo le 24 ore: i tetti sono vuoti, la regola resta.
+    await db.update(closures).set({ decidedAt: ago(2) }).where(eq(closures.id, auto!.id));
+    const later = await runBackfill(deps(runner, []), options());
+    expect(later.closed).toBe(0);
+    expect(await family(id)).not.toBe("closed");
+    expect((await db.select().from(closures).where(eq(closures.targetId, id))).filter((r) => r.state === "applied")).toEqual([]);
   });
 
   it("low con la mail del thread: una card con fonte email, la task resta aperta", async () => {

@@ -13,6 +13,7 @@ import {
   projectMembers,
   projectStatuses,
   projects,
+  reopenClosure,
   roles,
   ticketEvents,
   tickets,
@@ -371,6 +372,29 @@ describe("le risoluzioni dopo la classificazione", () => {
     await mail(s.account.id, s.threadId);
     await classifyNewMessagesV2(deps(new FakeRunner([reply([{ target: "T1", confidence: "high" }])])), s.account.id);
     expect(await closed(s.taskIds[2]!)).toBe(true);
+  });
+
+  it("una task RIAPERTA da una persona non si richiude da sola: una mail nuova del thread fa una card, entro le 24 ore e dopo (`reopened_before`)", async () => {
+    const s = await scenario();
+    const t1 = s.taskIds[0]!;
+    await classifyNewMessagesV2(deps(new FakeRunner([reply([{ target: "T1", confidence: "high" }])])), s.account.id);
+    expect(await closed(t1)).toBe(true);
+    const [auto] = await closureRows();
+    expect(await db.transaction((tx) => reopenClosure(tx, { closureId: auto!.id, actorId: s.ada }))).toMatchObject({ ok: true });
+    expect(await closed(t1)).toBe(false);
+
+    // Entro le 24 ore: il tetto del thread (2) avrebbe ancora un posto.
+    await mail(s.account.id, s.threadId);
+    await classifyNewMessagesV2(deps(new FakeRunner([reply([{ target: "T1", confidence: "high" }])])), s.account.id);
+    expect(await closed(t1)).toBe(false);
+    expect((await closureRows()).filter((r) => r.targetId === t1).map((r) => [r.state, r.auto]).sort()).toEqual([["reopened", true], ["suggested", false]]);
+
+    // Dopo le 24 ore: il tetto del thread è vuoto, la regola resta.
+    await db.update(closures).set({ decidedAt: new Date(Date.now() - 25 * 3_600_000) }).where(eq(closures.id, auto!.id));
+    await mail(s.account.id, s.threadId);
+    await classifyNewMessagesV2(deps(new FakeRunner([reply([{ target: "T1", confidence: "high" }])])), s.account.id);
+    expect(await closed(t1)).toBe(false);
+    expect((await closureRows()).filter((r) => r.state === "applied")).toEqual([]);
   });
 
   it("low su una task → card; low su una proposta ancora aperta → niente (è già una card)", async () => {

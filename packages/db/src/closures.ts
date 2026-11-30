@@ -95,7 +95,12 @@ export type ClosureRejectReason =
   | "backlog_job_alive"
   | "proposal_not_open"
   /** Una fonte che propone soltanto (`backfill`): mai una chiusura automatica, sempre una card. */
-  | "suggest_only";
+  | "suggest_only"
+  /**
+   * Una persona ha già RIAPERTO una chiusura di questa voce («Riapri»): da lì
+   * in poi la voce non si chiude più da sola, da nessuna fonte (al più una card).
+   */
+  | "reopened_before";
 
 /**
  * I motivi che fermano solo la chiusura AUTOMATICA: con uno di questi la voce
@@ -103,7 +108,7 @@ export type ClosureRejectReason =
  * questi, niente chiusura automatica: diventa una card»). Gli altri motivi
  * (voce sparita, già chiusa, fuori dal thread…) non fanno nemmeno la card.
  */
-export const CLOSURE_BUSY_REASONS: readonly ClosureRejectReason[] = ["not_same_mailbox_thread", "task_active", "decision_open", "question_open", "plan_awaiting", "job_alive", "pr_open", "refine_alive", "backlog_job_alive", "suggest_only"];
+export const CLOSURE_BUSY_REASONS: readonly ClosureRejectReason[] = ["not_same_mailbox_thread", "task_active", "decision_open", "question_open", "plan_awaiting", "job_alive", "pr_open", "refine_alive", "backlog_job_alive", "suggest_only", "reopened_before"];
 
 export type RevalidateResult = { ok: true } | { ok: false; reason: ClosureRejectReason };
 
@@ -316,6 +321,12 @@ export async function closureTargetsOfThread(
  * Con `auto` e una fonte `backfill`: `suggest_only`, sempre (la fonte propone
  * e basta, design del backfill §4); senza `auto` (la card, la sua conferma)
  * vale come un rilascio: stesso progetto, e mai una proposta della posta.
+ * Con `auto`, qualunque fonte: se una persona ha già RIAPERTO una chiusura di
+ * questa voce (una riga `reopened`), `reopened_before` — la voce non si chiude
+ * più da sola, nemmeno con la stessa mail: i tetti per mail e per thread
+ * lasciano spazio (il tetto per thread vale 24 ore, quello per mail conta la
+ * riga riaperta una volta sola), e «Riapri» è una persona che ha detto «non è
+ * fatta». È un motivo da card ({@link CLOSURE_BUSY_REASONS}).
  * Lo decide il codice qui, non il chiamante: {@link applyClosure} lo passa da sé.
  */
 export async function revalidateTarget(
@@ -323,6 +334,24 @@ export async function revalidateTarget(
   target: ClosureTarget,
   source?: ClosureSourceRef,
   opts: { auto?: boolean } = {},
+): Promise<RevalidateResult> {
+  const check = await revalidateState(db, target, source, opts);
+  if (!check.ok || !opts.auto) return check;
+  const [reopened] = await db
+    .select({ id: closures.id })
+    .from(closures)
+    .where(and(eq(closures.targetKind, target.kind), eq(closures.targetId, target.id), eq(closures.state, "reopened")))
+    .limit(1);
+  if (reopened) return { ok: false, reason: "reopened_before" };
+  return check;
+}
+
+/** Il corpo di {@link revalidateTarget}: la voce, la fonte e lo stato. */
+async function revalidateState(
+  db: DbOrTx,
+  target: ClosureTarget,
+  source: ClosureSourceRef | undefined,
+  opts: { auto?: boolean },
 ): Promise<RevalidateResult> {
   const no = (reason: ClosureRejectReason): RevalidateResult => ({ ok: false, reason });
 
