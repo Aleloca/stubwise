@@ -11,6 +11,10 @@ import { TASKS } from "./tasks";
 // cliente dice fatte — e una
 // chiusura AUTOMATICA di ieri, MKX-1 (una mail del thread dice che è fatta),
 // col suo «Riapri» nel blocco «Chiuse da sole» e la notifica `closure.applied`.
+// E una card del CONTROLLO DELLE VOCI APERTE (il backfill, 30 nov 2026):
+// STW-12 di Simone, che un commit dice fatta (fonte `backfill`, la prova breve
+// è lo sha corto). Simone non può modificare le task di STW, quindi la vede
+// Laura, Project Lead (il ripiego, come sul server).
 
 const ago = (hours: number) =>
   new Date(Date.parse(CLOCK_START) - hours * 3_600_000).toISOString().replace(".000Z", "Z");
@@ -94,6 +98,31 @@ export const CLOSURES: ClosureDef[] = [
     applied: null,
   },
   {
+    id: "clo-stw-12",
+    projectId: "prj-stw",
+    target: { kind: "task", id: "t-stw-12" },
+    reason: {
+      source: "backfill",
+      fromName: null,
+      fromAddress: null,
+      receivedAt: null,
+      excerpt: null,
+      releaseId: null,
+      releaseCode: null,
+      evidence: "4f9c2e1",
+    },
+    mailPersonIds: [],
+    state: "suggested",
+    auto: false,
+    createdAt: ago(6),
+    decidedAt: null,
+    decidedById: null,
+    reopenedAt: null,
+    reopenedById: null,
+    previous: null,
+    applied: null,
+  },
+  {
     id: "clo-mkx-1",
     projectId: project("MKX").id,
     target: { kind: "task", id: "t-mkx-1" },
@@ -131,5 +160,5 @@ export const CLOSURE_ACTIVITY: ActivityEntry[] = CLOSURES.filter((c) => c.state 
   field: "status",
   from: statusName(c.previous?.statusId),
   to: statusName(c.applied?.statusId),
-  closure: { closureId: c.id, action: "closed", source: c.reason.source, auto: c.auto, releaseCode: c.reason.releaseCode },
+  closure: { closureId: c.id, action: "closed", source: c.reason.source, auto: c.auto, releaseCode: c.reason.releaseCode, evidence: c.reason.evidence ?? null },
 }));

@@ -405,7 +405,7 @@ export interface ItemClosure {
   id: string;
   canReopen: boolean;
   /** `null`: una fonte che questo client non conosce (enum aperto). */
-  source: "email" | "release" | null;
+  source: "email" | "release" | "backfill" | null;
   auto: boolean;
   closedAt: string | null;
 }
@@ -665,9 +665,11 @@ export interface ActivityClosure {
   closureId: string;
   action: "closed" | "reopened";
   /** `null` se il motivo non si sa più (la riga della chiusura non c'è). */
-  source: "email" | "release" | null;
+  source: "email" | "release" | "backfill" | null;
   auto: boolean;
   releaseCode: string | null;
+  /** Solo per `backfill`: la prova breve. */
+  evidence?: string | null;
 }
 
 export interface ActivityEntry {

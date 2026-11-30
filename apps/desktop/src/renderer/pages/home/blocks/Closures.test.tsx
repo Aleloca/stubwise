@@ -127,6 +127,27 @@ describe("Decide: «Sembra fatta: chiudere?»", () => {
   });
 });
 
+describe("la card del controllo delle voci aperte (backfill)", () => {
+  it("il motivo è «Dal controllo delle voci aperte» con la prova breve, e la fonte lo dice", () => {
+    const view: ClosureView = {
+      id: "clo-b",
+      projectId: "prj-stw",
+      projectCode: "STW",
+      target: { kind: "task", id: "t-stw-12", code: "STW-12", title: "Timeline view of planned weeks" },
+      reason: { source: "backfill", fromName: null, fromAddress: null, receivedAt: null, excerpt: null, releaseId: null, releaseCode: null, evidence: "4f9c2e1" },
+      state: "suggested",
+      auto: false,
+      createdAt: now(),
+      decidedAt: null,
+      canDecide: true,
+      canReopen: false,
+    };
+    renderWithData(<ClosureDecisionItem closure={view} onOpenTask={() => {}} />, { personId: ME });
+    expect(document.querySelector("[data-closure-reason='backfill']")?.textContent).toBe("From the open items check: 4f9c2e1");
+    expect(screen.getAllByText("From the open items check").length).toBeGreaterThan(0);
+  });
+});
+
 describe("il blocco «Chiuse da sole»", () => {
   beforeEach(() => {
     state.personalHomes = state.personalHomes.filter((h) => h.personId !== ME);

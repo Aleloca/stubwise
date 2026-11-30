@@ -169,7 +169,7 @@ export interface HistoryStatusEventRow {
 /** Riga di `closures` nominata da un evento del ticket: quanto basta a dire il perché. */
 export interface HistoryClosureRow {
   id: string;
-  source: "email" | "release";
+  source: "email" | "release" | "backfill";
   auto: boolean;
   /** Il codice del rilascio (`MEE-V12`); null per la posta. */
   sourceCode: string | null;
@@ -178,7 +178,7 @@ export interface HistoryClosureRow {
 /** Il perché di un `ticket_closed` scritto da una chiusura (campo additivo). */
 export interface TicketHistoryClosure {
   id: string;
-  source: "email" | "release";
+  source: "email" | "release" | "backfill";
   auto: boolean;
   releaseCode: string | null;
 }

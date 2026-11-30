@@ -11,8 +11,13 @@ import { personRefSchema } from "./person-ref.js";
 export const closureTargetKindSchema = z.enum(["task", "request", "email_proposal"]);
 export type ClosureTargetKind = z.infer<typeof closureTargetKindSchema>;
 
-/** Da dove viene: una mail del thread o un rilascio (i legami si leggono, non si scrivono qui). */
-export const closureSourceSchema = z.enum(["email", "release"]);
+/**
+ * Da dove viene: una mail del thread, un rilascio, o il controllo delle voci
+ * aperte (`backfill`, 30 nov 2026: lo script a mano, la cui prova breve sta in
+ * `reason.evidence`). Un valore nuovo qui è additivo per i client che leggono
+ * da `readerSchema` (lo aprono e riportano l'ignoto come `UNKNOWN`).
+ */
+export const closureSourceSchema = z.enum(["email", "release", "backfill"]);
 export type ClosureSource = z.infer<typeof closureSourceSchema>;
 
 /**
@@ -38,6 +43,11 @@ export const closureReasonSchema = z.object({
   releaseId: z.uuid().nullable().default(null),
   /** Il codice del rilascio (`MEE-V12`). */
   releaseCode: z.string().nullable().default(null),
+  /**
+   * Solo per `backfill`: la prova in forma breve, dai dati (lo sha corto di un
+   * commit, «mail di un altro thread», «nota di rilascio storica»). Additivo.
+   */
+  evidence: z.string().nullable().default(null),
 });
 export type ClosureReason = z.infer<typeof closureReasonSchema>;
 

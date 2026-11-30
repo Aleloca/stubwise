@@ -53,9 +53,10 @@ function closureOf(c: TaskActivityEntryView["closure"]): Pick<ActivityEntry, "cl
     closure: {
       closureId: c.closureId,
       action: c.action,
-      source: c.source === "email" || c.source === "release" ? c.source : null,
+      source: c.source === "email" || c.source === "release" || c.source === "backfill" ? c.source : null,
       auto: c.auto === true,
       releaseCode: c.releaseCode ?? null,
+      evidence: c.evidence ?? null,
     },
   };
 }

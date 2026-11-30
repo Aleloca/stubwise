@@ -139,7 +139,7 @@ export async function confirmClosure(id: string): Promise<ClosureWriteResult> {
     task.closedAt = at;
     task.lastActivityAt = at;
     c.applied = { statusId: to };
-    statusEntry(task, me, from, to, { closureId: c.id, action: "closed", source: c.reason.source, auto: false, releaseCode: c.reason.releaseCode });
+    statusEntry(task, me, from, to, { closureId: c.id, action: "closed", source: c.reason.source, auto: false, releaseCode: c.reason.releaseCode, evidence: c.reason.evidence ?? null });
   } else if (request) {
     if (request.status !== "new" && request.status !== "refining" && request.status !== "ready")
       return { ok: false, reason: "changed" };
@@ -188,7 +188,7 @@ export async function reopenClosure(id: string): Promise<ClosureWriteResult> {
     task.statusId = back;
     task.closedAt = null;
     task.lastActivityAt = now();
-    statusEntry(task, me, from, back, { closureId: c.id, action: "reopened", source: c.reason.source, auto: c.auto, releaseCode: c.reason.releaseCode });
+    statusEntry(task, me, from, back, { closureId: c.id, action: "reopened", source: c.reason.source, auto: c.auto, releaseCode: c.reason.releaseCode, evidence: c.reason.evidence ?? null });
   } else if (request) {
     const back = c.previous?.requestStatus;
     if (request.status !== "archived" || !back) return { ok: false, reason: "changed_after" };

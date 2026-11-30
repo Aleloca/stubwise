@@ -95,6 +95,8 @@ describe("createRealClosures", () => {
         excerpt: "È online.",
         releaseId: null,
         releaseCode: null,
+        // La fixture non ha `evidence` apposta: un server di prima non lo manda.
+        evidence: null,
       },
       state: "suggested",
       auto: false,
@@ -105,6 +107,14 @@ describe("createRealClosures", () => {
     });
     await real.listAutoClosures();
     expect(api.list).toHaveBeenLastCalledWith("applied");
+  });
+
+  it("il controllo delle voci aperte (`backfill`): la fonte e la prova breve arrivano alla vista; anche sulla voce e nella storia", () => {
+    const view = toClosureView(closure({ reason: { source: "backfill", evidence: "4f9c2e1" } }));
+    expect(view?.reason).toMatchObject({ source: "backfill", evidence: "4f9c2e1", releaseCode: null, fromAddress: null });
+    expect(itemClosureOf({ id: ID, canReopen: true, source: "backfill", auto: false, closedAt: null })).toEqual({
+      closure: { id: ID, canReopen: true, source: "backfill", auto: false, closedAt: null },
+    });
   });
 
   it("un server di prima delle chiusure (404 sull'elenco): nessuna chiusura, nessun errore", async () => {

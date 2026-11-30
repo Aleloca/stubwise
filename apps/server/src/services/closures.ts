@@ -186,7 +186,8 @@ const projectNotArchivedSql = sql<boolean>`exists (select 1 from ${projects} p_a
  * Una card `suggested` ancora DA DECIDERE: la voce esiste ed è ancora aperta
  * (una task fuori dalla famiglia `closed`, una richiesta `new`/`refining`/
  * `ready`, una proposta da decidere) e la fonte c'è ancora (la mail non è stata
- * potata, il rilascio esiste). Altrimenti la card sparisce da Decide da sola,
+ * potata, il rilascio esiste; il backfill una riga non ce l'ha, e vale finché
+ * la voce è aperta). Altrimenti la card sparisce da Decide da sola,
  * qualunque strada abbia chiuso o cancellato la voce — a mano, da un'altra
  * card, da una cancellazione, dalla potatura della posta — senza che ognuna
  * debba ricordarsi di marcarla. La riga resta `suggested` (e «Chiudi» darebbe
@@ -204,6 +205,7 @@ const liveSuggestionSql = sql<boolean>`(
 ) and (
   (${closures.source} = 'email' and exists (select 1 from ${emailMessages} m_o where m_o.id = ${closures.sourceRef}))
   or (${closures.source} = 'release' and exists (select 1 from ${releases} r_o where r_o.id = ${closures.sourceRef}))
+  or ${closures.source} = 'backfill'
 )`;
 
 /** Le righe della vista: la chiusura, la voce, la fonte. Una query per elenco, mai una per riga. */
@@ -277,6 +279,8 @@ async function loadViews(db: Db, viewer: Viewer, conditions: (SQL | undefined)[]
         excerpt: r.source === "email" ? (r.excerpt ?? null) : null,
         releaseId: r.source === "release" ? r.sourceRef : null,
         releaseCode: r.source === "release" ? (r.sourceCode ?? r.releaseCode ?? null) : null,
+        // Il backfill (design del backfill §5): la prova breve, mai testo del modello.
+        evidence: r.source === "backfill" ? (r.sourceCode ?? null) : null,
       },
       state: r.state,
       auto: r.auto,
@@ -324,7 +328,7 @@ async function closureView(db: Db, viewer: Viewer, id: string): Promise<Closure>
 /** L'ultima chiusura `applied` di una voce, come la porta la vista della voce (`itemClosureSchema`), senza `canReopen`. */
 export interface LatestAppliedClosure {
   id: string;
-  source: "email" | "release";
+  source: "email" | "release" | "backfill";
   auto: boolean;
   closedAt: string | null;
 }
@@ -370,8 +374,13 @@ async function authorize(db: Db, viewer: Viewer, id: string): Promise<{ ok: true
 }
 
 const targetOf = (row: ClosureRow): ClosureTarget => ({ kind: row.targetKind, id: row.targetId, projectId: row.projectId });
+/** La fonte della riga per lo scrittore: `source_ref` c'è sempre per posta e rilasci (CHECK della 0254), mai per il backfill. */
 const sourceOf = (row: ClosureRow): ClosureSourceRef =>
-  row.source === "email" ? { kind: "email", emailMessageId: row.sourceRef } : { kind: "release", releaseId: row.sourceRef, code: row.sourceCode };
+  row.source === "email"
+    ? { kind: "email", emailMessageId: row.sourceRef! }
+    : row.source === "release"
+      ? { kind: "release", releaseId: row.sourceRef!, code: row.sourceCode }
+      : { kind: "backfill", code: row.sourceCode };
 
 /**
  * Il CODICE della voce per il registro, dai dati: `MEE-12`, `MEE-R3`; per una
@@ -426,7 +435,9 @@ export async function confirmClosure(db: Db, viewer: Viewer, id: string): Promis
     const source =
       row.source === "email"
         ? t(lang, "decision.closure.source.email")
-        : t(lang, "decision.closure.source.release", { release: row.sourceCode ?? "" });
+        : row.source === "release"
+          ? t(lang, "decision.closure.source.release", { release: row.sourceCode ?? "" })
+          : t(lang, "decision.closure.source.backfill", { evidence: row.sourceCode ?? "" });
     await recordDecision(tx, {
       projectId: row.projectId,
       source: "closure",

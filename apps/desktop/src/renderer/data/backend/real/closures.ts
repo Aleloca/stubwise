@@ -21,7 +21,7 @@ export interface ClosuresApi {
 /** Una chiusura del server nella forma dell'app; un tipo di voce ignoto resta fuori. */
 export function toClosureView(c: Reader<Closure>): ClosureView | null {
   if (c.target.kind !== "task" && c.target.kind !== "request" && c.target.kind !== "email_proposal") return null;
-  const source = c.reason.source === "email" || c.reason.source === "release" ? c.reason.source : null;
+  const source = c.reason.source === "email" || c.reason.source === "release" || c.reason.source === "backfill" ? c.reason.source : null;
   if (!source) return null;
   const state = (["suggested", "applied", "dismissed", "reopened"] as const).find((s) => s === c.state);
   if (!state) return null;
@@ -38,6 +38,8 @@ export function toClosureView(c: Reader<Closure>): ClosureView | null {
       excerpt: c.reason.excerpt ?? null,
       releaseId: c.reason.releaseId ?? null,
       releaseCode: c.reason.releaseCode ?? null,
+      // Additivo: un server di prima non lo manda.
+      evidence: c.reason.evidence ?? null,
     },
     state,
     auto: c.auto === true,

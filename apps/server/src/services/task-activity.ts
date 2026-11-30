@@ -159,6 +159,7 @@ export async function taskActivity(
         source: row?.source ?? null,
         auto: row?.auto ?? false,
         releaseCode: row?.source === "release" ? (row.sourceCode ?? row.releaseCode ?? null) : null,
+        evidence: row?.source === "backfill" ? (row.sourceCode ?? null) : null,
       },
     };
   };

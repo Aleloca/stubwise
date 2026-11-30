@@ -62,7 +62,8 @@ export function ClosureTarget({ closure: c, onOpenTask }: { closure: ClosureView
 /**
  * Il motivo, sempre dai dati: per la posta chi l'ha scritta, quando, e
  * l'estratto (contenuto non fidato: solo testo); per un rilascio il suo
- * codice, che apre la nota dove la sezione Releases c'è.
+ * codice, che apre la nota dove la sezione Releases c'è; per il controllo
+ * delle voci aperte (`backfill`) la prova in breve.
  */
 export function ClosureReasonLine({ closure: c }: { closure: ClosureView }) {
   const { t, i18n } = useTranslation();
@@ -82,6 +83,22 @@ export function ClosureReasonLine({ closure: c }: { closure: ClosureView }) {
           </Link>
         ) : (
           <span className="num font-semibold text-ink">{releaseCode ?? t("home.closures.reason.aRelease")}</span>
+        )}
+      </p>
+    );
+  }
+  if (r.source === "backfill") {
+    // Il controllo delle voci aperte: la prova breve, dai dati (uno sha, «mail di un altro thread»).
+    return (
+      <p data-closure-reason="backfill" className="max-w-[72ch] text-sm text-ink-muted">
+        {t("home.closures.reason.backfill")}
+        {r.evidence ? (
+          <>
+            {": "}
+            <span className="num font-semibold text-ink [overflow-wrap:anywhere]">{r.evidence}</span>
+          </>
+        ) : (
+          "."
         )}
       </p>
     );
