@@ -43,10 +43,26 @@ export interface ClosureTarget {
   projectId: string;
 }
 
-/** La fonte: una mail del thread (`email_messages.id`) o un rilascio (`releases.id`, col suo codice). */
+/**
+ * La fonte: una mail del thread (`email_messages.id`), un rilascio
+ * (`releases.id`, col suo codice) o il BACKFILL (0254,
+ * `docs/plans/2026-11-30-chiusure-backfill-design.md` §5): il controllo a mano
+ * delle voci aperte, la cui prova (un commit fuori da ogni rilascio, una mail
+ * di un altro thread) non ha una riga a cui puntare — `code` la dice in breve
+ * (lo sha corto, «mail di un altro thread»). Una fonte `backfill` PROPONE e
+ * basta: {@link revalidateTarget} con `auto` la rifiuta (`suggest_only`).
+ */
 export type ClosureSourceRef =
   | { kind: "email"; emailMessageId: string }
-  | { kind: "release"; releaseId: string; code?: string | null };
+  | { kind: "release"; releaseId: string; code?: string | null }
+  | { kind: "backfill"; code: string | null };
+
+/** Le colonne della fonte di una riga di `closures`: `source_ref` è null solo per `backfill` (CHECK della 0254). */
+function sourceColumns(source: ClosureSourceRef): { source: ClosureSourceRef["kind"]; sourceRef: string | null; sourceCode: string | null } {
+  if (source.kind === "email") return { source: "email", sourceRef: source.emailMessageId, sourceCode: null };
+  if (source.kind === "release") return { source: "release", sourceRef: source.releaseId, sourceCode: source.code ?? null };
+  return { source: "backfill", sourceRef: null, sourceCode: source.code };
+}
 
 /**
  * Gli stati di un `ai_jobs` che vogliono dire «c'è lavoro dell'agente sulla
@@ -77,7 +93,9 @@ export type ClosureRejectReason =
   | "request_not_open"
   | "refine_alive"
   | "backlog_job_alive"
-  | "proposal_not_open";
+  | "proposal_not_open"
+  /** Una fonte che propone soltanto (`backfill`): mai una chiusura automatica, sempre una card. */
+  | "suggest_only";
 
 /**
  * I motivi che fermano solo la chiusura AUTOMATICA: con uno di questi la voce
@@ -85,7 +103,7 @@ export type ClosureRejectReason =
  * questi, niente chiusura automatica: diventa una card»). Gli altri motivi
  * (voce sparita, già chiusa, fuori dal thread…) non fanno nemmeno la card.
  */
-export const CLOSURE_BUSY_REASONS: readonly ClosureRejectReason[] = ["not_same_mailbox_thread", "task_active", "decision_open", "question_open", "plan_awaiting", "job_alive", "pr_open", "refine_alive", "backlog_job_alive"];
+export const CLOSURE_BUSY_REASONS: readonly ClosureRejectReason[] = ["not_same_mailbox_thread", "task_active", "decision_open", "question_open", "plan_awaiting", "job_alive", "pr_open", "refine_alive", "backlog_job_alive", "suggest_only"];
 
 export type RevalidateResult = { ok: true } | { ok: false; reason: ClosureRejectReason };
 
@@ -295,6 +313,9 @@ export async function closureTargetsOfThread(
  * - una task nella famiglia `active` (qualcuno ci lavora) → `task_active`, o
  *   con una richiesta di decisione aperta (`decision_requests`) →
  *   `decision_open`: anche queste restano card.
+ * Con `auto` e una fonte `backfill`: `suggest_only`, sempre (la fonte propone
+ * e basta, design del backfill §4); senza `auto` (la card, la sua conferma)
+ * vale come un rilascio: stesso progetto, e mai una proposta della posta.
  * Lo decide il codice qui, non il chiamante: {@link applyClosure} lo passa da sé.
  */
 export async function revalidateTarget(
@@ -343,6 +364,9 @@ export async function revalidateTarget(
     const [release] = await db.select({ projectId: releases.projectId }).from(releases).where(eq(releases.id, source.releaseId));
     if (!release) return no("not_found");
     if (release.projectId !== target.projectId) return no("other_project");
+  } else if (source?.kind === "backfill") {
+    if (target.kind === "email_proposal") return no("source_mismatch");
+    if (opts.auto) return no("suggest_only");
   }
 
   // 3. Lo stato della voce.
@@ -510,9 +534,7 @@ export async function applyClosure(
   const row = {
     state: "applied" as const,
     auto,
-    source: source.kind,
-    sourceRef: source.kind === "email" ? source.emailMessageId : source.releaseId,
-    sourceCode: source.kind === "release" ? (source.code ?? null) : null,
+    ...sourceColumns(source),
     previous: previous as unknown as Record<string, unknown>,
     decidedByUserId: actorId,
     decidedAt: sql`now()`,
@@ -549,9 +571,7 @@ export async function suggestClosure(tx: DbOrTx, params: { target: ClosureTarget
       projectId: target.projectId,
       targetKind: target.kind,
       targetId: target.id,
-      source: source.kind,
-      sourceRef: source.kind === "email" ? source.emailMessageId : source.releaseId,
-      sourceCode: source.kind === "release" ? (source.code ?? null) : null,
+      ...sourceColumns(source),
       state: "suggested",
       auto: false,
     })
@@ -662,7 +682,7 @@ async function lockTarget(tx: DbOrTx, target: ClosureTarget): Promise<void> {
   else await tx.select({ id: emailProposals.id }).from(emailProposals).where(eq(emailProposals.id, target.id)).for("update");
 }
 
-/** Qualcuno ha già detto «Lascia aperta» a una card di questa voce dalla stessa fonte (posta o rilasci). */
+/** Qualcuno ha già detto «Lascia aperta» a una card di questa voce dalla stessa fonte (posta, rilasci o backfill). */
 async function dismissedBySameSource(db: DbOrTx, target: ClosureTarget, source: ClosureSourceRef): Promise<boolean> {
   const [row] = await db
     .select({ id: closures.id })
