@@ -1,6 +1,19 @@
-import { commitSummaries, docGenerations, docPages, nightlyItems, notifications, releaseNotesWritten, releases, repositories } from "@stubwise/db";
-import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
-import { releaseBlockMarkers } from "@stubwise/docs-engine";
+import {
+  backlogItems,
+  closures,
+  commitSummaries,
+  docGenerations,
+  docPages,
+  nightlyItems,
+  notifications,
+  projects,
+  releaseNotesWritten,
+  releases,
+  repositories,
+  tickets,
+} from "@stubwise/db";
+import { roleInsert, seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
+import { RELEASE_RESOLVES_END_MARKER, RELEASE_RESOLVES_START_MARKER, releaseBlockMarkers } from "@stubwise/docs-engine";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { AgentRunOptions, AgentRunResult } from "../agent/runner.js";
@@ -10,7 +23,20 @@ import type { SelectDeps } from "../providers/select.js";
 import { fakeNightlyDeps, fakeNightlyRepo, seedCommitSummary, seedCurrentGeneration, seedGenerationPage, sha } from "./nightly-fake.js";
 import { planPages, type DocsPlan } from "./plan.js";
 import { claimNext, enqueueItems, failItem, releaseItem } from "./queue.js";
-import { enqueueReleaseNotesItem, RELEASE_NOTES_PER_ITEM, runReleaseItem } from "./release.js";
+import { codesInSubjects, enqueueReleaseNotesItem, loadOpenItems, RELEASE_NOTES_PER_ITEM, runReleaseItem } from "./release.js";
+
+// `suggestClosure` vera, salvo un test che la fa fallire apposta.
+const closureFault = vi.hoisted(() => ({ fail: false }));
+vi.mock("@stubwise/db", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@stubwise/db")>();
+  return {
+    ...actual,
+    suggestClosure: (async (...args: Parameters<typeof actual.suggestClosure>) => {
+      if (closureFault.fail) throw new Error("db giù");
+      return actual.suggestClosure(...args);
+    }) as typeof actual.suggestClosure,
+  };
+});
 import { appendRelatedLinks } from "./release-page.js";
 
 /**
@@ -31,6 +57,10 @@ beforeAll(async () => {
 
 afterEach(async () => {
   const db = testDb.db;
+  closureFault.fail = false;
+  await db.delete(closures);
+  await db.delete(tickets);
+  await db.delete(backlogItems);
   await db.delete(nightlyItems);
   await db.delete(releaseNotesWritten);
   await db.delete(releases);
@@ -386,6 +416,135 @@ describe("runReleaseItem", () => {
     const plan: DocsPlan = { generationId: gen, fromSha: sha("0"), toSha: sha("9"), commits: [], changedFiles: [], mapped: [], newAreas: [], missingSummaries: [] };
     const res = await planPages(deps, repoFor(gen), plan, out.notes, NIGHT1);
     expect(res.candidates).toBe(1);
+  });
+});
+
+/**
+ * Chiusure automatiche (design §2.2): le voci aperte del progetto nello
+ * STESSO run della nota, e dopo la nota le card «Sembra fatta» dai codici di
+ * `RESOLVES` e da quelli nominati negli oggetti dei commit. Sempre card, mai
+ * chiusure; la nota semplice non ne fa; un errore delle card non tocca la nota.
+ */
+describe("runReleaseItem: le card di chiusura dai rilasci", () => {
+  let taskSeq = 100;
+  async function projectCode() {
+    const [p] = await testDb.db.select({ code: projects.code }).from(projects).where(eq(projects.id, projectId));
+    return p!.code!;
+  }
+  async function newTask(role: "open" | "in_progress" | "done" = "in_progress", title = `Task ${taskSeq + 1}`) {
+    const [row] = await testDb.db
+      .insert(tickets)
+      .values({ projectId, number: ++taskSeq, title, type: "task", priority: "medium", source: "manual", ...roleInsert(projectId, role) })
+      .returning({ id: tickets.id, number: tickets.number });
+    return { ...row!, code: `${await projectCode()}-${row!.number}` };
+  }
+  async function newRequest(status: "new" | "converted" = "new", title = "Filtro per data") {
+    const [row] = await testDb.db.insert(backlogItems).values({ projectId, title, source: "manual", status }).returning({ id: backlogItems.id, number: backlogItems.number });
+    return { ...row!, code: `${await projectCode()}-R${row!.number}` };
+  }
+  const withResolves = (code: string, title: string, resolved: string[]) => {
+    const lines = noteBlock(code, title, []).split("\n");
+    return [...lines.slice(0, -1), RELEASE_RESOLVES_START_MARKER, ...resolved, RELEASE_RESOLVES_END_MARKER, lines.at(-1)!].join("\n");
+  };
+  const closureRows = () => testDb.db.select().from(closures).where(eq(closures.projectId, projectId));
+
+  it("RESOLVES con un codice dell'elenco e uno fuori → UNA card `suggested`, fonte `release` col codice del rilascio; la task resta aperta", async () => {
+    const gen = await seedCurrentGeneration(testDb.db, repositoryId, sha("0"));
+    await seedTwoCommits(gen);
+    const task = await newTask("in_progress", "Export CSV");
+    const closed = await newTask("done", "Già fatta");
+    const r = await seedRelease();
+    const [before] = await testDb.db.select({ statusId: tickets.statusId }).from(tickets).where(eq(tickets.id, task.id));
+    const { deps, run } = makeDeps({ output: withResolves(r.code, "Export", [task.code, "ZZZ-9", closed.code]) });
+
+    const out = await runReleaseItem(deps, repoFor(gen), await enqueueAndClaim(deps, repoFor(gen)));
+
+    expect(out.status).toBe("done");
+    expect(run).toHaveBeenCalledTimes(1);
+    const prompt = run.mock.calls[0]![0].prompt;
+    expect(prompt).toContain(`- ${task.code} :: Export CSV`);
+    expect(prompt).not.toContain(closed.code);
+    expect(prompt).toContain(RELEASE_RESOLVES_START_MARKER);
+    const rows = await closureRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ targetKind: "task", targetId: task.id, state: "suggested", auto: false, source: "release", sourceRef: r.id, sourceCode: r.code });
+    const [after] = await testDb.db.select({ statusId: tickets.statusId }).from(tickets).where(eq(tickets.id, task.id));
+    expect(after!.statusId).toBe(before!.statusId);
+    expect((await notesOf())[0]).toMatchObject({ title: "Export" });
+  });
+
+  it("un oggetto di commit che nomina un codice dell'elenco aggiunge una card, anche senza RESOLVES", async () => {
+    const gen = await seedCurrentGeneration(testDb.db, repositoryId, sha("0"));
+    const request = await newRequest();
+    const other = await newTask();
+    await seedCommitSummary(testDb.db, repositoryId, sha("1"), { subject: `feat: filtro per data (${request.code.toLowerCase()})`, files: ["src/a.ts"] });
+    await seedCommitSummary(testDb.db, repositoryId, sha("2"), { subject: `fix: ${other.code}0`, files: ["src/b.ts"] });
+    const r = await seedRelease();
+    const { deps } = makeDeps({ output: noteBlock(r.code, "Filtro", []) });
+    expect((await runReleaseItem(deps, repoFor(gen), await enqueueAndClaim(deps, repoFor(gen)))).status).toBe("done");
+    const rows = await closureRows();
+    expect(rows.map((x) => [x.targetKind, x.targetId, x.state, x.sourceCode])).toEqual([["request", request.id, "suggested", r.code]]);
+  });
+
+  it("la nota semplice (Docs notturni spenti) non carica voci e non fa card, anche con un codice nell'oggetto", async () => {
+    const task = await newTask();
+    const r = await seedRelease();
+    const { deps, run } = makeDeps({ subjectsOf: { [r.mergeSha]: [`fix: ${task.code}`] } });
+    expect((await runReleaseItem(deps, repoFor(null, false), await enqueueAndClaim(deps, repoFor(null, false)))).status).toBe("done");
+    expect(run).not.toHaveBeenCalled();
+    expect(await closureRows()).toEqual([]);
+  });
+
+  it("un errore delle card non fa fallire l'elemento: la nota è scritta e l'elemento chiuso", async () => {
+    const gen = await seedCurrentGeneration(testDb.db, repositoryId, sha("0"));
+    await seedTwoCommits(gen);
+    const task = await newTask();
+    const r = await seedRelease();
+    closureFault.fail = true;
+    const { deps } = makeDeps({ output: withResolves(r.code, "Export", [task.code]) });
+    const log = vi.fn();
+    (deps as { log: unknown }).log = log;
+    const out = await runReleaseItem(deps, repoFor(gen), await enqueueAndClaim(deps, repoFor(gen)));
+    expect(out.status).toBe("done");
+    expect(await notesOf()).toHaveLength(1);
+    expect((await releaseItems())[0]).toMatchObject({ status: "done" });
+    expect(await closureRows()).toEqual([]);
+    const line = log.mock.calls.map((c) => String(c[0])).find((l) => l.includes("card di chiusura fallita"));
+    expect(line).toContain(task.id);
+    expect(line).not.toContain("Task");
+  });
+
+  it("senza voci aperte il prompt è quello di prima: niente elenco né RESOLVES", async () => {
+    const gen = await seedCurrentGeneration(testDb.db, repositoryId, sha("0"));
+    await seedTwoCommits(gen);
+    const r = await seedRelease();
+    const { deps, run } = makeDeps({ output: noteBlock(r.code, "Login") });
+    expect((await runReleaseItem(deps, repoFor(gen), await enqueueAndClaim(deps, repoFor(gen)))).status).toBe("done");
+    expect(run.mock.calls[0]![0].prompt).not.toContain("OPEN TASKS AND REQUESTS");
+    expect(run.mock.calls[0]![0].prompt).not.toContain(RELEASE_RESOLVES_START_MARKER);
+  });
+
+  it("loadOpenItems: task todo/active e richieste new/refining/ready, le più recenti per prime; niente chiuse né convertite", async () => {
+    const old = await newTask("open");
+    await testDb.db.update(tickets).set({ createdAt: new Date("2026-01-01T00:00:00Z") }).where(eq(tickets.id, old.id));
+    const done = await newTask("done");
+    const fresh = await newTask("in_progress");
+    const request = await newRequest("new");
+    const converted = await newRequest("converted");
+    const items = await loadOpenItems(testDb.db, projectId);
+    const codes = items.map((i) => i.code);
+    expect(codes).toContain(fresh.code);
+    expect(codes).toContain(request.code);
+    expect(codes.at(-1)).toBe(old.code);
+    expect(codes).not.toContain(done.code);
+    expect(codes).not.toContain(converted.code);
+  });
+
+  it("codesInSubjects: parola intera, senza maiuscole; MEE-1 non è MEE-12 né XMEE-1", () => {
+    const items = [{ code: "MEE-1" }, { code: "MEE-12" }, { code: "MEE-R3" }];
+    expect(codesInSubjects(["fix XMEE-1", "feat: MEE-12 export"], items)).toEqual(["MEE-12"]);
+    expect(codesInSubjects(["chiude mee-r3."], items)).toEqual(["MEE-R3"]);
+    expect(codesInSubjects(["MEE-1: ok"], items)).toEqual(["MEE-1"]);
   });
 });
 
