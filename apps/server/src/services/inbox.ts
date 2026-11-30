@@ -1108,6 +1108,13 @@ export async function listInbox(db: Db, input: ListInboxInput): Promise<ListInbo
     page.filter((r) => r.kind === "google.proposal_handed").map((r) => r.id),
   );
   for (const [notificationId, proposalId] of handedShared) sourceProposalIds.set(notificationId, proposalId);
+  // Le card delle proposte CONDIVISE (la classificazione nuova, anche passate):
+  // hanno `source: "email"` come quelle di prima ma si decidono, dal loro
+  // servizio (`executeAction` → `mail-proposals-decide.ts`). Non sono «posta di prima».
+  const sharedCards = new Set([
+    ...(await sharedRecipientCardIds(db, userId, page.filter((r) => r.kind === "google.proposal").map((r) => r.id))),
+    ...handedShared.keys(),
+  ]);
   const handedFacts = await handedFactsOf(db, [...new Set(handedShared.values())]);
   // Solo per le proposte GESTITE: su un'aperta non c'è niente di deciso.
   const decisionRows = await decisionRowsByNotification(
@@ -1198,8 +1205,12 @@ export async function listInbox(db: Db, input: ListInboxInput): Promise<ListInbo
     // dal jsonb. Sta fra le decisioni, prima dell'igiene.
     // Una card della posta di PRIMA non si decide più (revisione della #164):
     // la lettura segue il cancello di `answerGoogleProposal`, con la stessa regola.
+    // ⚠️ Solo le card della posta di PRIMA: una condivisa ha anche lei
+    // `source: "email"`, e si decide (non è il caso di `answerGoogleProposal`,
+    // che `executeAction` raggiunge solo DOPO il ramo delle condivise).
     const retired =
       (r.kind === "google.proposal" || r.kind === "google.proposal_handed") &&
+      !sharedCards.has(r.id) &&
       retiredMailSource((r.event as { source?: unknown }).source);
     const actions: ActionId[] = retired
       ? baseActions.filter((a) => a !== "answer")
@@ -2032,6 +2043,16 @@ async function decisionRequestsOfCards(
     }
   }
   return out;
+}
+
+/** Fra le card date, quelle di chi è DESTINATARIO di una proposta condivisa (UNA query per pagina). */
+async function sharedRecipientCardIds(db: Db, userId: string, notificationIds: string[]): Promise<string[]> {
+  if (notificationIds.length === 0) return [];
+  const rows = await db
+    .select({ notificationId: emailProposalRecipients.notificationId })
+    .from(emailProposalRecipients)
+    .where(and(inArray(emailProposalRecipients.notificationId, notificationIds), eq(emailProposalRecipients.userId, userId)));
+  return rows.flatMap((r) => (r.notificationId ? [r.notificationId] : []));
 }
 
 async function sourceProposalIdsByNotification(
