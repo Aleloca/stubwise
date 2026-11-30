@@ -699,11 +699,11 @@ una voce ti riguarda.
   - `recordRelease` e il worker prendono lo stesso advisory lock `release-push:<repository>`.
 - **Chiusure automatiche → `docs/invariants/closures.md`** (30 nov 2026):
   - Uno scrittore solo, `packages/db/src/closures.ts`, e `applyClosure` rivalida da sé.
-  - Dalla posta si chiude da sola solo una voce del THREAD, con confidenza alta: al più 2 per mail, il mittente non conta; una proposta aperta non diventa mai una card.
+  - Dalla posta si chiude da sola solo una voce del THREAD DELLA STESSA CASELLA (il legame per Message-ID è falsificabile: solo contesto e card), con confidenza alta: al più 2 per mail e 2 per thread in 24 ore, il mittente non conta; una task in lavorazione o con una decisione aperta diventa una card; una proposta aperta non diventa mai una card.
   - I rilasci propongono e basta.
   - Il pubblico ha due gemelli (worker per la notifica, server per le card): chi cambia l'uno cambia l'altro.
   - Registro decisioni solo alla conferma umana, da template; nessuna decisione nella notifica `closure.applied`.
-  - «Riapri» solo se nessuno ha toccato la voce dopo.
+  - «Riapri» sta sulla voce stessa (`closure` delle viste, `canReopen` dal server), solo se nessuno l'ha toccata dopo.
 - **Account e provider dell'agente → `docs/invariants/providers.md`**:
   - La scelta dell'account sta in `providers/select.ts`, e la ripresa usa la stessa funzione (15 ott 2026).
 - **Giro notturno → `docs/invariants/nightly.md`**:
