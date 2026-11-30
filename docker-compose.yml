@@ -333,6 +333,11 @@ services:
       # STESSO thread — un thread già classificato nella finestra viene saltato
       # (resta `new`) senza bloccare il resto della coda. 0 = disattivato.
       - GMAIL_THREAD_COOLDOWN_MINUTES=${GMAIL_THREAD_COOLDOWN_MINUTES:-60}
+      # Chiusure automatiche (design 2026-11-30): una mail del thread che dice
+      # «fatto» chiude da sola al più 2 voci del SUO thread, con avviso e
+      # «Riapri». false = ogni chiusura «certa» diventa una card da confermare
+      # (l'interruttore per tornare indietro senza scendere d'immagine).
+      - CLOSURES_AUTO=${CLOSURES_AUTO:-true}
       # --- Backlog di discovery (poller separato dal loop dei job) ---
       # Reclama i job backlog_jobs (intake + stima) ed esegue gli agenti nella
       # catena PER-PROGETTO. Soglie del dedup semantico: merge (fusione automatica)

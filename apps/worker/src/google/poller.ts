@@ -299,6 +299,11 @@ export interface GooglePollerDeps {
    * disattivato.
    */
   gmailThreadCooldownMinutes?: number;
+  /**
+   * Chiusure automatiche (`CLOSURES_AUTO`, design §9): assente = acceso;
+   * `false` = ogni chiusura «certa» dalla posta diventa una card.
+   */
+  closuresAuto?: boolean;
   /** Scelta dell'account per i run della posta (providers/select.ts), la
    * stessa di tutto il worker. Obbligatoria: un run della posta senza
    * credenziali è il difetto del 17 set 2026 (vedi `runMailAgent`). */
@@ -1027,6 +1032,7 @@ async function runClassifyPhase(
         ...(deps.gmailThreadCooldownMinutes !== undefined
           ? { threadCooldownMinutes: deps.gmailThreadCooldownMinutes }
           : {}),
+        ...(deps.closuresAuto !== undefined ? { closuresAuto: deps.closuresAuto } : {}),
         logger,
         ...(deps.signal !== undefined ? { signal: deps.signal } : {}),
         ...(deps.now !== undefined ? { now: deps.now } : {}),

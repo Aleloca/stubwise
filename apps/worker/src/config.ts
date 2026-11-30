@@ -1066,6 +1066,13 @@ const envSchema = z.object({
       .min(0, "deve essere un intero ≥ 0 in minuti (es. 60; 0 = disattivato)")
       .default(60),
   ),
+  // Chiusure automatiche (design 2026-11-30, §9): acceso di default; a false
+  // (o 0) ogni chiusura «certa» dalla posta diventa una card «Sembra fatta».
+  // È l'interruttore per tornare indietro senza scendere d'immagine.
+  CLOSURES_AUTO: z.preprocess(
+    (value) => (value === "" ? undefined : value === "true" || value === "1" ? true : value === "false" || value === "0" ? false : value),
+    z.boolean({ error: "deve essere true o false (o 1/0)" }).default(true),
+  ),
 }).refine(
   (env) => env.BACKLOG_SIMILAR_THRESHOLD <= env.BACKLOG_MERGE_THRESHOLD,
   {
@@ -1317,6 +1324,11 @@ export interface WorkerConfig {
    */
   gmailThreadCooldownMinutes: number;
   /**
+   * Chiusure automatiche dalla posta (`CLOSURES_AUTO`, default true): spente,
+   * ogni chiusura «certa» diventa una card.
+   */
+  closuresAuto: boolean;
+  /**
    * Relay a cui spedire le notifiche push, o `null` = PUSH SPENTE.
    *
    * Le tre forme di `PUSH_RELAY_URL` (assente = relay pubblico, vuota = spente,
@@ -1562,6 +1574,7 @@ export function loadWorkerConfig(env: Record<string, string | undefined> = proce
     gmailMaxProjectsPerMessage: parsed.GMAIL_MAX_PROJECTS_PER_MESSAGE,
     gmailMaxPerDay: parsed.GMAIL_MAX_PER_DAY,
     gmailThreadCooldownMinutes: parsed.GMAIL_THREAD_COOLDOWN_MINUTES,
+    closuresAuto: parsed.CLOSURES_AUTO,
     // Letta dall'env GREZZO, non da `parsed`: `envSchema` non la conosce (e non
     // deve, vedi il campo `push` di WorkerConfig). LANCIA su un valore
     // inutilizzabile — un relay in chiaro o con credenziali — così il worker
