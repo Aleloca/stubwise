@@ -419,15 +419,14 @@ export async function inboxRoutes(instance: FastifyInstance): Promise<void> {
             instructions: z.string().max(4000).optional(),
             optionIndex: z.number().int().nonnegative().optional(),
             // Più azioni di una proposta di posta insieme (26 set 2026): il
-            // contratto stretto sta in `inboxAnswerBodySchema`, le regole di
-            // merito (quali indici si sommano) in `answerGoogleProposal`.
+            // contratto stretto sta in `inboxAnswerBodySchema`; le accetta solo
+            // una proposta CONDIVISA (`mail-proposals-decide.ts`), il
+            // calendario per casella (`answerGoogleProposal`) le rifiuta.
             optionIndices: z.array(z.number().int().nonnegative()).max(50).optional(),
             text: z.string().max(ANSWER_TEXT_MAX_CHARS).optional(),
-            // Solo per `answer` su una proposta di posta con l'azione
-            // `reassign_project`. Volutamente FUORI da `inboxAnswerBodySchema`: là
-            // il refine dice «esattamente uno fra optionIndex e text», e
-            // questo campo è ortogonale ai due — accompagna l'indice, non lo
-            // sostituisce. Su ogni altra azione il servizio lo RIFIUTA
+            // Era per `reassign_project` («Sposta su un altro progetto») della
+            // posta di prima, tolta il 30 nov 2026. Resta nel body perché un
+            // client vecchio può ancora mandarlo: il servizio lo RIFIUTA
             // (`invalid_answer`), non lo ignora.
             projectId: z.uuid().optional(),
           })

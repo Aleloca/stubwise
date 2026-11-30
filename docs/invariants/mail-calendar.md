@@ -622,7 +622,10 @@
   proposta email guarda `email_proposals`, mai il padre; lo stato
   "aggregato" del messaggio (es. per la pagina Posta) si CALCOLA in lettura
   dai suoi figli, non si persiste da nessuna parte. ⚠️ **Aggiornamento dalla
-  fase 6c**: questo paragrafo, scritto in 6b, non è più letteralmente
+  fase 6c** (storia: dal 29 nov 2026 lo smistamento non nasce più, la 0249
+  lo ha chiuso scaduto e dal 30 nov `google-proposal.ts` non ha più i suoi
+  rami; il paragrafo spiega la forma delle righe che restano): questo
+  paragrafo, scritto in 6b, non è più letteralmente
   esatto — la fase 6c aggiunge un TERZO caso, oltre al calendario e alle
   righe legacy pre-6b, in cui `email_messages.status`/
   `.proposal_notification_id`/`.outcome`/`.error` sul padre TORNANO a
