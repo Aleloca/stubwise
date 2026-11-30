@@ -314,6 +314,12 @@ export const en: Catalog = {
   "notify.productDocGone": "A product page you can no longer see",
   "notify.productDocUpdated": "Claude updated {code}",
   "notify.productDocQuestion": "Claude has a question about {code}",
+  // Chiusure automatiche (design §5): la notifica DICE cosa si è chiuso e
+  // perché, da template; `title` è il titolo della task o della richiesta
+  // (scritto da persone, o nato da una mail: non fidato, va con l'escape).
+  "closure.notify.email": "Closed automatically: {code} {title}, an email in the thread says it's done",
+  "closure.notify.release": "Closed automatically: {code} {title}, release {release} says it's done",
+  "closure.notify.gone": "Something that closed automatically and you can no longer see",
   "notify.chatMention": "{author} mentioned you in #{channel}",
   "notify.chatQuestion": "{author} asked you in #{channel}",
   "notify.chatMention.dm": "{author} mentioned you in a direct message",
@@ -559,6 +565,7 @@ export const en: Catalog = {
   "push.title.product_doc.mention": "You were mentioned in the product docs",
   "push.title.product_doc.updated": "A product page was updated",
   "push.title.product_doc.question": "A question about a product page",
+  "push.title.closure.applied": "Something closed automatically",
   "push.title.chat.mention": "You were mentioned in the chat",
   "push.title.chat.mention.group": "{group} was mentioned in the chat",
   "push.title.chat.question": "A question for you in the chat",
@@ -766,6 +773,21 @@ export const en: Catalog = {
   // l'organizzatore), nessun mittente, nessun testo del modello.
   "decision.meeting.title": "Meeting decision",
   "decision.meeting.decision": "Decided from the notes of a meeting.",
+  // Chiusure automatiche (design §5): una persona conferma una card «Sembra
+  // fatta». SOLO codice e fonte, da template: mai il testo della mail né del
+  // modello. Una chiusura automatica non entra nel registro.
+  "decision.closure.title": "Closed as done: {code}",
+  "decision.closure.decision": "Closed as done: {code}, from {source}",
+  "decision.closure.source.email": "an email in the thread",
+  "decision.closure.source.release": "release {release}",
+  // Il motivo della card «Sembra fatta: chiudere?» (§2.4).
+  "closure.reason.email": "An email in the thread says it's done",
+  "closure.reason.release": "Release {release} seems to resolve it",
+  // La storia della task (§5): il perché della chiusura, da `closureId`.
+  "history.closure.auto.email": "Closed automatically: an email in the thread says it's done",
+  "history.closure.confirmed.email": "Closed by {actor}: an email in the thread said it was done",
+  "history.closure.confirmed.release": "Closed by {actor}: release {release} seemed to resolve it",
+  "history.closure.reopened": "Reopened by {actor}: the closure was undone",
   "meeting.execution.commentBody": "{body}\n\n— from the notes of a meeting",
 
   // --- closedReason.* — PERCHÉ una card chiusa è finita lì (21 set 2026).
@@ -1054,6 +1076,9 @@ export const it: Catalog = {
   "notify.productDocGone": "Una pagina di prodotto che non vedi più",
   "notify.productDocUpdated": "Claude ha aggiornato {code}",
   "notify.productDocQuestion": "Claude ha una domanda su {code}",
+  "closure.notify.email": "Chiusa da sola: {code} {title}, una mail del thread dice che è fatta",
+  "closure.notify.release": "Chiusa da sola: {code} {title}, il rilascio {release} dice che è fatta",
+  "closure.notify.gone": "Una voce chiusa da sola che non vedi più",
   "notify.chatMention": "{author} ti ha nominato in #{channel}",
   "notify.chatQuestion": "{author} ti ha chiesto in #{channel}",
   "notify.chatMention.dm": "{author} ti ha nominato in un messaggio diretto",
@@ -1241,6 +1266,7 @@ export const it: Catalog = {
   "push.title.product_doc.mention": "Ti hanno menzionato nella doc di prodotto",
   "push.title.product_doc.updated": "Una pagina di prodotto è stata aggiornata",
   "push.title.product_doc.question": "Una domanda su una pagina di prodotto",
+  "push.title.closure.applied": "Una voce si è chiusa da sola",
   "push.title.chat.mention": "Ti hanno nominato nella chat",
   "push.title.chat.mention.group": "Hanno nominato {group} nella chat",
   "push.title.chat.question": "Una domanda per te nella chat",
@@ -1390,6 +1416,16 @@ export const it: Catalog = {
   "decision.email.decision": "Confermata dall'email di {from}: {option}",
   "decision.meeting.title": "Decisione da una riunione",
   "decision.meeting.decision": "Decisa dalle note di una riunione.",
+  "decision.closure.title": "Chiusa perché fatta: {code}",
+  "decision.closure.decision": "Chiusa perché fatta: {code}, da {source}",
+  "decision.closure.source.email": "una mail del thread",
+  "decision.closure.source.release": "il rilascio {release}",
+  "closure.reason.email": "Una mail del thread dice che è fatta",
+  "closure.reason.release": "Il rilascio {release} sembra risolverla",
+  "history.closure.auto.email": "Chiusa da sola: una mail del thread dice che è fatta",
+  "history.closure.confirmed.email": "Chiusa da {actor}: una mail del thread diceva che è fatta",
+  "history.closure.confirmed.release": "Chiusa da {actor}: il rilascio {release} sembrava risolverla",
+  "history.closure.reopened": "Riaperta da {actor}: la chiusura è stata annullata",
   "meeting.execution.commentBody": "{body}\n\n— dalle note di una riunione",
 
   // --- closedReason.* — vedi il blocco gemello in `en` per il ragionamento.

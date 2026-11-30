@@ -65,6 +65,22 @@ describe("recordTicketStatusChange", () => {
     expect(rows[0]?.actorId).toBe(user!.id);
   });
 
+  it("il payload in più (closureId) entra nel jsonb, ma non scavalca from e to", async () => {
+    const { ticketId } = await seedTicket(db);
+    const closureId = randomUUID();
+
+    await recordTicketStatusChange(db, {
+      ticketId,
+      from: "in_progress",
+      to: "done",
+      actorId: null,
+      payload: { closureId, from: "falso", to: "falso" },
+    });
+
+    const rows = await eventsOf(ticketId);
+    expect(rows[0]?.payload).toEqual({ closureId, from: "in_progress", to: "done" });
+  });
+
   it("from === to → no-op: nessun evento (non è una transizione)", async () => {
     const { ticketId } = await seedTicket(db);
 

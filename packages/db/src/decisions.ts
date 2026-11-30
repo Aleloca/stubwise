@@ -9,8 +9,10 @@ type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
  * 6) è la conferma di una proposta nata dalla posta o dal calendario: come le
  * altre automatiche, i suoi testi vengono da template i18n — mai da un run del
  * modello (vedi l'invariante nel docblock di {@link recordDecision}).
+ * `closure` (0252) è la conferma umana di una card «Sembra fatta: chiudere?»:
+ * una chiusura AUTOMATICA non entra mai qui.
  */
-export type DecisionSource = "ask_user" | "plan_review" | "pulse" | "manual" | "email";
+export type DecisionSource = "ask_user" | "plan_review" | "pulse" | "manual" | "email" | "closure";
 
 export interface RecordDecisionParams {
   projectId: string;

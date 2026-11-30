@@ -4,10 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   emailMessages,
-  emailProposalRecipients,
   emailProposals,
   googleAccounts,
-  notifications,
   projectAccess,
   projectAccessRowCounts,
   projects,
@@ -17,7 +15,7 @@ import {
   projectNotArchived, ticketRoleNotIn } from "@stubwise/db";
 import { resolveRecipientUserIds } from "@stubwise/notifications";
 import type { Language } from "@stubwise/shared";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { diagnoseAgentJson, parseAgentJson, textFromRun } from "../agent/text.js";
 import { NATIVE_TOOLS } from "../agent/native-tools.js";
@@ -44,7 +42,7 @@ import {
   type ClassifyBatchStats,
   type MailRun,
 } from "./classify.js";
-import { monthlyCostUsd } from "@stubwise/db";
+import { closeProposalCards, monthlyCostUsd } from "@stubwise/db";
 
 /**
  * LA CLASSIFICAZIONE DELLA POSTA (area 6, fetta 2, D3 e D4; l'unica dal 29 nov
@@ -717,7 +715,6 @@ async function classifyOne(
   return hasProposal ? "classified" : "ignored";
 }
 
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 interface OpenThreadProposal {
   id: string;
   projectId: string;
@@ -779,34 +776,4 @@ function describeOpenProposal(classification: Record<string, unknown>): { summar
     ...v1.map((p) => (typeof p.consequence === "string" ? p.consequence.slice(0, 200) : "")),
   ].filter((a) => a !== "");
   return { summary: summary.slice(0, 400), actions };
-}
-
-/**
- * Le card di una proposta superata, tutte: quelle dei destinatari di una
- * condivisa (`email_proposal_recipients`), quella del proprietario di una di
- * prima (`proposal_notification_id`) e le copie di chi l'aveva ricevuta PASSATA
- * (`google.proposal_handed`, anche rinviate: torneranno, e non devono).
- */
-async function closeProposalCards(tx: Tx, stale: OpenThreadProposal, now: Date): Promise<void> {
-  const shared = await tx
-    .select({ notificationId: emailProposalRecipients.notificationId })
-    .from(emailProposalRecipients)
-    .where(and(eq(emailProposalRecipients.proposalId, stale.id), isNotNull(emailProposalRecipients.notificationId)));
-  const ids = [...shared.map((r) => r.notificationId!), ...(stale.proposalNotificationId ? [stale.proposalNotificationId] : [])];
-  if (ids.length > 0) {
-    await tx
-      .update(notifications)
-      .set({ status: "handled", handledAt: now, snoozedUntil: null })
-      .where(and(inArray(notifications.id, ids), ne(notifications.status, "handled")));
-  }
-  await tx
-    .update(notifications)
-    .set({ status: "handled", handledAt: now, snoozedUntil: null })
-    .where(
-      and(
-        eq(notifications.kind, "google.proposal_handed"),
-        sql`${notifications.event}->>'proposalId' = ${stale.id}`,
-        ne(notifications.status, "handled"),
-      ),
-    );
 }

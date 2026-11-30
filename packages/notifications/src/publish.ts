@@ -195,7 +195,9 @@ export async function publishNotification(
       // `monitor.*` senza progetto) resta sul routing di oggi (S-4).
       const alertType = projectId !== null && isLiveAlertType(event.kind) ? alertTypeOf(event.kind) : undefined;
       const catalog = alertType && projectId !== null ? await resolveCatalogRecipients(inner, alertType, projectId, opts) : null;
-      const only = opts.onlyUserIds ? new Set(opts.onlyUserIds) : null;
+      // Un tipo a pubblico del produttore (`audienceOnly`, chiusure automatiche):
+      // senza `onlyUserIds` nessuno — mai «tutti quelli con la riga accesa».
+      const only = opts.onlyUserIds ? new Set(opts.onlyUserIds) : alertTypeOf(event.kind)?.audienceOnly === true ? new Set<string>() : null;
       const recipients = (catalog ? catalog.app : recipientsFor(event, await resolveRoutingContext(inner, event, opts, projectId))).filter(
         (id) => !agentIds.has(id) && (only === null || only.has(id)),
       );

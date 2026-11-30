@@ -135,6 +135,10 @@ async function decorate<R extends CommonRow>(db: Db, viewer: Viewer, rows: R[]):
       // Area 8, F3 (S6): la conversazione di Support da cui è nata, derivata a lettura.
       origin: originOf.get(r.id) ?? null,
       productOrigin: productOriginOf.get(r.id) ?? null,
+      // Chiusure automatiche (design §2.3): «Fatta» lo deriva il pezzo B del
+      // piano (convertita con tutte le task chiuse, o archiviata da una
+      // chiusura); fino ad allora `false`, come da un server di prima.
+      done: false,
       createdAt: r.createdAt.toISOString(),
       suggestions: suggested
         ? {

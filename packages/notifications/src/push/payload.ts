@@ -59,6 +59,7 @@ export const PUSH_TITLE_KEY: Record<NotificationKind, string> = {
   "docs.release_note": "push.title.docs.release_note",
   "support.request": "push.title.support.request",
   "member.added": "push.title.member.added",
+  "closure.applied": "push.title.closure.applied",
   "product_doc.mention": "push.title.product_doc.mention",
   "product_doc.updated": "push.title.product_doc.updated",
   "product_doc.question": "push.title.product_doc.question",

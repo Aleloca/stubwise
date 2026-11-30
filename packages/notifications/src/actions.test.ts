@@ -418,6 +418,23 @@ describe("openUrl: le card di una task, anche quelle di prima (ritiro del web ve
   });
 });
 
+describe("chiusure automatiche: closure.applied (design §5)", () => {
+  const applied = sampleEvents("https://x.test").find((e) => e.kind === "closure.applied")!;
+
+  it("solo `open` e l'igiene: nessuna decisione sulla card («Riapri» sta sulla voce)", () => {
+    expect(kindOffers("closure.applied", "approve_plan")).toBe(false);
+    expect(kindOffers("closure.applied", "handled")).toBe(true);
+  });
+
+  it("«Apri» porta alla task (col codice di adesso se c'è) o alla richiesta nella nuova app; senza radice pubblica nessun link", () => {
+    expect(openUrl(applied, "https://stubwise.test", { taskCode: "ACQ-9" })).toBe("https://stubwise.test/#/p/ACQ/tasks?task=ACQ-9");
+    expect(openUrl(applied, "https://stubwise.test")).toBe("https://stubwise.test/#/p/NEG/tasks?task=NEG-57");
+    const req = { ...applied, targetKind: "request", targetCode: "NEG-R3" } as typeof applied;
+    expect(openUrl(req, "https://stubwise.test")).toMatch(/^https:\/\/stubwise\.test\/#\/p\/NEG\/requests/);
+    expect(openUrl(applied)).toBe("");
+  });
+});
+
 describe("openUrl", () => {
   it("gli eventi il cui soggetto è la PR portano alla PR, gli altri al ticket", () => {
     expect(

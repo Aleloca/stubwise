@@ -98,6 +98,23 @@ describe("area 11, F2: la doc di prodotto (N-1 = a)", () => {
   });
 });
 
+describe("chiusure automatiche: closure.applied (design §5)", () => {
+  it("nella famiglia delle task, con un notification_kind, il pubblico dal produttore (audienceOnly), nessun obbligatorio", () => {
+    const t = alertTypeOf("closure.applied");
+    expect(KINDS.has("closure.applied")).toBe(true);
+    expect(t).toMatchObject({ group: "tasks", audienceOnly: true, mandatory: [], defaultPhone: false });
+    // Spegnibile: non è «solo obbligatorio», quindi ha la sua riga.
+    expect(t?.mandatoryOnly).toBeUndefined();
+    expect(rowTypeOf("closure.applied")).toBe("closure.applied");
+  });
+
+  it("acceso di partenza (per chi è nel pubblico), e vivo: col routing di prima il pubblico del produttore non arriverebbe a nessuno", () => {
+    expect(defaultApplies(alertTypeOf("closure.applied")!.defaultOn, () => false)).toBe(true);
+    expect(isLiveAlertType("closure.applied")).toBe(true);
+    expect(liveRowTypes()).toContain("closure.applied");
+  });
+});
+
 describe("le righe delle Preferenze", () => {
   it("i kind di prima confluiti stanno nella riga del tipo nuovo, che li scrive insieme", () => {
     expect(rowTypeOf("monitor.alert")).toBe("server.trouble");

@@ -1367,6 +1367,7 @@ describe("sampleEvents", () => {
       "planning.changed",
       "task.assigned",
       "member.added",
+      "closure.applied",
       "product_doc.mention",
       "product_doc.updated",
       "product_doc.question",
@@ -1416,6 +1417,7 @@ describe("sampleEvents", () => {
         event.kind === "planning.changed" ||
         event.kind === "task.assigned" ||
         event.kind === "member.added" ||
+        event.kind === "closure.applied" ||
         isProductDocEvent(event) ||
         event.kind === "chat.mention" ||
         event.kind === "chat.question" ||
@@ -1658,6 +1660,30 @@ describe("area 11, F2: gli eventi della doc di prodotto", () => {
 
   it("su Slack il nome di chi ha scritto è escapato (lo sceglie una persona)", () => {
     const event = { ...mention, authorName: "A & <b>" } as NotificationEvent;
+    const { body } = formatNotification(event, "slack");
+    expect(JSON.stringify(body)).toContain("A &amp; &lt;b&gt;");
+  });
+});
+
+describe("chiusure automatiche: closure.applied (design §5)", () => {
+  const applied = sampleEvents("https://app.example.com").find((e) => e.kind === "closure.applied")!;
+
+  it("la frase dice cosa si è chiuso e perché, nelle due lingue, da template", () => {
+    expect(formatNotificationText(applied, "it")).toContain("Chiusa da sola: NEG-57 Spostare il posizionamento di DB Hotel a Verona, una mail del thread dice che è fatta");
+    expect(formatNotificationText(applied, "en")).toContain("Closed automatically: NEG-57 Spostare il posizionamento di DB Hotel a Verona, an email in the thread says it's done");
+  });
+
+  it("da un rilascio la frase nomina il rilascio", () => {
+    const event = { ...applied, source: "release", releaseCode: "NEG-V12" } as NotificationEvent;
+    expect(formatNotificationText(event, "it")).toContain("il rilascio NEG-V12 dice che è fatta");
+  });
+
+  it("nel jsonb codice, titolo e id: mai il testo della mail né un link", () => {
+    expect(Object.keys(applied).filter((k) => /body|text|excerpt|subject|from|url/i.test(k))).toEqual([]);
+  });
+
+  it("su Slack il titolo è escapato (lo scrive una persona, o nasce da una mail)", () => {
+    const event = { ...applied, targetTitle: "A & <b>" } as NotificationEvent;
     const { body } = formatNotification(event, "slack");
     expect(JSON.stringify(body)).toContain("A &amp; &lt;b&gt;");
   });

@@ -24,16 +24,20 @@ type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
  * `from === to` è un no-op: non è una transizione, e registrarla riempirebbe la
  * timeline di righe che non dicono nulla (i chiamanti fanno UPDATE guardati che
  * a volte non toccano niente).
+ *
+ * `payload` (chiusure automatiche, 0252): campi IN PIÙ nel jsonb dell'evento,
+ * additivi — `closureId` per la chiusura che l'ha scritta, così la storia dice
+ * perché si è chiusa invece di «automatico». `from` e `to` non si scavalcano.
  */
 export async function recordTicketStatusChange(
   db: DbOrTx,
-  params: { ticketId: string; from: string; to: string; actorId: string | null },
+  params: { ticketId: string; from: string; to: string; actorId: string | null; payload?: Record<string, unknown> },
 ): Promise<void> {
   if (params.from === params.to) return;
   await db.insert(ticketEvents).values({
     ticketId: params.ticketId,
     actorId: params.actorId,
     kind: "status_changed",
-    payload: { from: params.from, to: params.to },
+    payload: { ...params.payload, from: params.from, to: params.to },
   });
 }

@@ -126,6 +126,8 @@ const AUDIENCE_FOR_KIND: Record<NotificationKind, Audience> = {
   "support.request": "deciders",
   // Area 10, F5: un avviso del catalogo (sempre con un progetto); il routing di oggi non serve.
   "member.added": "deciders",
+  // Chiusure automatiche: un avviso del catalogo col pubblico del produttore (`onlyUserIds`); `deciders` non è mai consultato da vivo.
+  "closure.applied": "deciders",
   // Area 11, F2: avvisi del catalogo (sempre con un progetto); `deciders` non è mai consultato.
   "product_doc.mention": "deciders",
   "product_doc.updated": "deciders",
@@ -232,6 +234,7 @@ export const PERMISSION_FOR_KIND: Record<NotificationKind, KindPermission> = {
   "docs.release_note": null,
   "support.request": null,
   "member.added": null,
+  "closure.applied": null,
   "product_doc.mention": null,
   "product_doc.updated": null,
   "product_doc.question": null,

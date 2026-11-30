@@ -78,6 +78,12 @@ export const projectRequestViewSchema = z.object({
     .default(null),
   /** Area 11, F6: la pagina da cui nasce (`productOriginSchema`), derivata a lettura; null a chi non la legge. Additivo. */
   productOrigin: productOriginSchema.nullable().default(null),
+  /**
+   * Chiusure automatiche (design §2.3): la richiesta è FATTA — convertita con
+   * tutte le sue task nella famiglia `closed`, o archiviata da una chiusura.
+   * Derivato a lettura; `false` da un server più vecchio. Additivo.
+   */
+  done: z.boolean().default(false),
   createdAt: z.iso.datetime(),
   /** Le proposte dell'intake ancora da decidere (testo dell'AI), o null. */
   suggestions: z

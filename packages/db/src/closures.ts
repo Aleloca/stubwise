@@ -1,0 +1,599 @@
+import { randomUUID } from "node:crypto";
+import { and, asc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import type { Db } from "./client.js";
+import { closeProposalCards } from "./email-proposal-cards.js";
+import {
+  agentQuestions,
+  aiJobs,
+  backlogItems,
+  backlogJobs,
+  backlogRefineSessions,
+  closures,
+  emailMessages,
+  emailProposals,
+  notifications,
+  projectStatuses,
+  projects,
+  releases,
+  ticketEvents,
+  ticketRepositories,
+  tickets,
+} from "./schema.js";
+import { recordTicketStatusChange } from "./ticket-events.js";
+import { roleUpdate, ticketStatusSql } from "./ticket-status.js";
+
+// Chiusure automatiche (`docs/plans/2026-11-30-chiusure-automatiche-design.md`):
+// lo SCRITTORE UNICO delle chiusure. Il worker (chiusure automatiche e card
+// dalla posta e dai rilasci) e il server (conferma di una card, «Riapri»)
+// passano tutti da qui, così la rivalidazione (§3) e ciò che cambia sulla
+// voce (§4) sono una regola sola. ⚠️ Nessun testo del modello entra qui: le
+// righe dicono solo QUALE voce, da QUALE fonte, in che stato.
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+/** `Db` o una transazione drizzle: le scritture vanno dove sta il chiamante. */
+type DbOrTx = Db | Tx;
+
+export type ClosureTargetKind = "task" | "request" | "email_proposal";
+
+/** Una voce da chiudere: il tipo, l'id e il progetto in cui il chiamante la crede. */
+export interface ClosureTarget {
+  kind: ClosureTargetKind;
+  id: string;
+  projectId: string;
+}
+
+/** La fonte: una mail del thread (`email_messages.id`) o un rilascio (`releases.id`, col suo codice). */
+export type ClosureSourceRef =
+  | { kind: "email"; emailMessageId: string }
+  | { kind: "release"; releaseId: string; code?: string | null };
+
+/**
+ * Gli stati di un `ai_jobs` che vogliono dire «c'è lavoro dell'agente sulla
+ * task»: `IN_FLIGHT_JOB_STATUSES` di `@stubwise/notifications` più `held`
+ * (limite, budget o gate: una decisione umana pendente). `db` non può
+ * importare da `notifications` (ciclo di dipendenze): la parità la verifica
+ * `closures-parity.test.ts` di `packages/notifications`.
+ */
+export const CLOSURE_LIVE_JOB_STATUSES = ["queued", "triaging", "fixing", "awaiting_plan_approval", "awaiting_input", "held"] as const;
+
+/** Perché una voce non si chiude (§3). */
+export type ClosureRejectReason =
+  | "not_found"
+  | "other_project"
+  | "not_in_thread"
+  | "source_mismatch"
+  | "task_closed"
+  | "question_open"
+  | "plan_awaiting"
+  | "job_alive"
+  | "pr_open"
+  | "request_not_open"
+  | "refine_alive"
+  | "proposal_not_open";
+
+/**
+ * I motivi che fermano solo la chiusura AUTOMATICA: con uno di questi la voce
+ * resta chiudibile da una persona, quindi diventa una card (§3: «con uno di
+ * questi, niente chiusura automatica: diventa una card»). Gli altri motivi
+ * (voce sparita, già chiusa, fuori dal thread…) non fanno nemmeno la card.
+ */
+export const CLOSURE_BUSY_REASONS: readonly ClosureRejectReason[] = ["question_open", "plan_awaiting", "job_alive", "pr_open", "refine_alive"];
+
+export type RevalidateResult = { ok: true } | { ok: false; reason: ClosureRejectReason };
+
+/** Una voce del thread come la vede il prompt della classificazione (§2.1). */
+export interface ThreadClosureTarget extends ClosureTarget {
+  /** `MEE-12`, `MEE-R3`; null per una proposta. */
+  code: string | null;
+  /** Il titolo della task o della richiesta; il riassunto per una proposta. */
+  title: string;
+  /** Lo stato di adesso: il ruolo di una task, lo stato di una richiesta o di una proposta. */
+  status: string;
+  /** La voce è ancora aperta (una task fuori dalla famiglia `closed`, una richiesta `new`/`refining`/`ready`, una proposta da decidere). */
+  open: boolean;
+  /** La proposta del thread da cui nasce (la proposta stessa, per una proposta aperta). */
+  proposalId: string;
+}
+
+const OPEN_PROPOSAL = ["classified", "proposed"] as const;
+const OPEN_REQUEST = ["new", "refining", "ready"] as const;
+
+/**
+ * Le voci di un THREAD, fra i progetti `projectIds`: le proposte CONDIVISE
+ * (`mail_recipients`) ancora da decidere, più le task e le richieste nate da
+ * proposte CONFERMATE del thread (`email_proposals.results`: `task` → il
+ * ticket, `request` → `backlog_jobs.result_item_id` del job d'intake), con lo
+ * stato di adesso. Il legame si DERIVA (§1), nessuna colonna.
+ *
+ * Il thread si risale come `loadOpenThreadProposals` della classificazione:
+ * i messaggi di questo thread in questa casella, più le proposte la cui chiave
+ * (`rfc_message_id`) è il Message-ID di uno di quei messaggi, in qualunque
+ * casella (una condivisa sta sulla copia della casella che l'ha classificata
+ * per prima). `excludeEmailMessageId` toglie la mail in esame e la sua chiave:
+ * una mail non risolve sé stessa.
+ */
+export async function closureTargetsOfThread(
+  db: DbOrTx,
+  params: { accountId: string; threadId: string; projectIds: readonly string[]; excludeEmailMessageId?: string },
+): Promise<ThreadClosureTarget[]> {
+  if (params.projectIds.length === 0) return [];
+  const exclude = params.excludeEmailMessageId ?? null;
+  const threadRfcs = sql`(select m.rfc_message_id from ${emailMessages} m
+    where m.account_id = ${params.accountId} and m.thread_id = ${params.threadId}
+      and m.rfc_message_id is not null
+      ${exclude ? sql`and m.id <> ${exclude}` : sql``})`;
+  const ownRfc = exclude ? sql`(select m.rfc_message_id from ${emailMessages} m where m.id = ${exclude})` : null;
+  const rows = await db
+    .select({
+      id: emailProposals.id,
+      projectId: emailProposals.projectId,
+      status: emailProposals.status,
+      classification: emailProposals.classification,
+      results: emailProposals.results,
+    })
+    .from(emailProposals)
+    .innerJoin(emailMessages, eq(emailMessages.id, emailProposals.emailMessageId))
+    .where(
+      and(
+        or(
+          and(eq(emailMessages.accountId, params.accountId), eq(emailMessages.threadId, params.threadId)),
+          sql`${emailProposals.rfcMessageId} in ${threadRfcs}`,
+        ),
+        exclude ? ne(emailProposals.emailMessageId, exclude) : undefined,
+        ownRfc ? sql`(${emailProposals.rfcMessageId} is null or ${emailProposals.rfcMessageId} is distinct from ${ownRfc})` : undefined,
+        inArray(emailProposals.projectId, [...params.projectIds]),
+        eq(emailProposals.audience, "mail_recipients"),
+        inArray(emailProposals.status, [...OPEN_PROPOSAL, "actioned"]),
+      ),
+    )
+    .orderBy(asc(emailProposals.createdAt), asc(emailProposals.id));
+
+  const out: ThreadClosureTarget[] = [];
+  const seen = new Set<string>();
+  const push = (t: ThreadClosureTarget) => {
+    const key = `${t.kind}:${t.id}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(t);
+  };
+  for (const r of rows) {
+    if (r.status === "actioned") continue;
+    const summary = typeof r.classification.summary === "string" ? r.classification.summary.slice(0, 200) : "";
+    push({ kind: "email_proposal", id: r.id, projectId: r.projectId, code: null, title: summary, status: r.status, open: true, proposalId: r.id });
+  }
+
+  // Le voci nate dalle confermate: il progetto è quello della proposta (mai una task di un altro progetto).
+  const taskFrom = new Map<string, { proposalId: string; projectId: string }>();
+  const jobFrom = new Map<string, { proposalId: string; projectId: string }>();
+  for (const r of rows) {
+    if (r.status !== "actioned" || !Array.isArray(r.results)) continue;
+    for (const res of r.results) {
+      if (typeof res?.id !== "string" || res.id === "") continue;
+      if (res.kind === "task" && !taskFrom.has(res.id)) taskFrom.set(res.id, { proposalId: r.id, projectId: r.projectId });
+      if (res.kind === "request" && !jobFrom.has(res.id)) jobFrom.set(res.id, { proposalId: r.id, projectId: r.projectId });
+    }
+  }
+  if (taskFrom.size > 0) {
+    const taskRows = await db
+      .select({
+        id: tickets.id,
+        projectId: tickets.projectId,
+        number: tickets.number,
+        title: tickets.title,
+        status: ticketStatusSql,
+        family: projectStatuses.family,
+        projectCode: projects.code,
+      })
+      .from(tickets)
+      .innerJoin(projectStatuses, eq(projectStatuses.id, tickets.statusId))
+      .innerJoin(projects, eq(projects.id, tickets.projectId))
+      .where(inArray(tickets.id, [...taskFrom.keys()]));
+    const byId = new Map(taskRows.map((t) => [t.id, t]));
+    for (const [id, from] of taskFrom) {
+      const t = byId.get(id);
+      if (!t || t.projectId !== from.projectId) continue;
+      push({
+        kind: "task",
+        id: t.id,
+        projectId: t.projectId,
+        code: t.projectCode ? `${t.projectCode}-${t.number}` : null,
+        title: t.title,
+        status: t.status,
+        open: t.family !== "closed",
+        proposalId: from.proposalId,
+      });
+    }
+  }
+  if (jobFrom.size > 0) {
+    const itemRows = await db
+      .select({
+        jobId: backlogJobs.id,
+        id: backlogItems.id,
+        projectId: backlogItems.projectId,
+        number: backlogItems.number,
+        title: backlogItems.title,
+        status: backlogItems.status,
+        projectCode: projects.code,
+      })
+      .from(backlogJobs)
+      .innerJoin(backlogItems, eq(backlogItems.id, backlogJobs.resultItemId))
+      .innerJoin(projects, eq(projects.id, backlogItems.projectId))
+      .where(inArray(backlogJobs.id, [...jobFrom.keys()]));
+    const byJob = new Map(itemRows.map((i) => [i.jobId, i]));
+    for (const [jobId, from] of jobFrom) {
+      const i = byJob.get(jobId);
+      if (!i || i.projectId !== from.projectId) continue;
+      push({
+        kind: "request",
+        id: i.id,
+        projectId: i.projectId,
+        code: i.projectCode ? `${i.projectCode}-R${i.number}` : null,
+        title: i.title,
+        status: i.status,
+        open: (OPEN_REQUEST as readonly string[]).includes(i.status),
+        proposalId: from.proposalId,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * La RIVALIDAZIONE (§3), uguale per ogni chiusura — automatica, card,
+ * conferma — e rifatta da {@link applyClosure} prima di scrivere:
+ * - la voce esiste ed è del progetto che il chiamante crede;
+ * - con una fonte `email`: la voce è del THREAD di quella mail
+ *   ({@link closureTargetsOfThread}), così un id mostrato al modello ma non del
+ *   thread non esiste per costruzione; con una fonte `release`: il rilascio è
+ *   dello stesso progetto, e una proposta della posta non si chiude da un
+ *   rilascio;
+ * - task: fuori dalla famiglia `closed`, nessuna domanda `ask_user` aperta,
+ *   nessun piano in attesa d'approvazione, nessun `ai_jobs` vivo né `held`,
+ *   nessuna PR aperta;
+ * - richiesta: `new`/`refining`/`ready`, nessuna sessione di refinement attiva;
+ * - proposta: ancora `classified`/`proposed`.
+ * I motivi di {@link CLOSURE_BUSY_REASONS} fermano solo la chiusura automatica.
+ */
+export async function revalidateTarget(db: DbOrTx, target: ClosureTarget, source?: ClosureSourceRef): Promise<RevalidateResult> {
+  const no = (reason: ClosureRejectReason): RevalidateResult => ({ ok: false, reason });
+
+  // 1. Esiste, ed è del progetto giusto.
+  let state: { projectId: string; status: string; closed?: boolean } | undefined;
+  if (target.kind === "task") {
+    [state] = await db
+      .select({ projectId: tickets.projectId, status: ticketStatusSql, family: projectStatuses.family })
+      .from(tickets)
+      .innerJoin(projectStatuses, eq(projectStatuses.id, tickets.statusId))
+      .where(eq(tickets.id, target.id))
+      .then((r) => r.map((t) => ({ projectId: t.projectId, status: t.status, closed: t.family === "closed" })));
+  } else if (target.kind === "request") {
+    [state] = await db.select({ projectId: backlogItems.projectId, status: backlogItems.status }).from(backlogItems).where(eq(backlogItems.id, target.id));
+  } else {
+    [state] = await db.select({ projectId: emailProposals.projectId, status: emailProposals.status }).from(emailProposals).where(eq(emailProposals.id, target.id));
+  }
+  if (!state) return no("not_found");
+  if (state.projectId !== target.projectId) return no("other_project");
+
+  // 2. La fonte: il thread della mail, o il progetto del rilascio.
+  if (source?.kind === "email") {
+    const [message] = await db
+      .select({ accountId: emailMessages.accountId, threadId: emailMessages.threadId })
+      .from(emailMessages)
+      .where(eq(emailMessages.id, source.emailMessageId));
+    if (!message) return no("not_in_thread");
+    const inThread = await closureTargetsOfThread(db, {
+      accountId: message.accountId,
+      threadId: message.threadId,
+      projectIds: [target.projectId],
+      excludeEmailMessageId: source.emailMessageId,
+    });
+    if (!inThread.some((t) => t.kind === target.kind && t.id === target.id)) return no("not_in_thread");
+  } else if (source?.kind === "release") {
+    if (target.kind === "email_proposal") return no("source_mismatch");
+    const [release] = await db.select({ projectId: releases.projectId }).from(releases).where(eq(releases.id, source.releaseId));
+    if (!release) return no("not_found");
+    if (release.projectId !== target.projectId) return no("other_project");
+  }
+
+  // 3. Lo stato della voce.
+  if (target.kind === "task") {
+    if (state.closed) return no("task_closed");
+    const [question] = await db
+      .select({ id: agentQuestions.id })
+      .from(agentQuestions)
+      .where(and(eq(agentQuestions.ticketId, target.id), isNull(agentQuestions.answeredAt), isNull(agentQuestions.cancelledAt)))
+      .limit(1);
+    if (question) return no("question_open");
+    const jobs = await db
+      .select({ status: aiJobs.status })
+      .from(aiJobs)
+      .where(and(eq(aiJobs.ticketId, target.id), inArray(aiJobs.status, [...CLOSURE_LIVE_JOB_STATUSES])));
+    if (jobs.some((j) => j.status === "awaiting_plan_approval")) return no("plan_awaiting");
+    if (jobs.length > 0) return no("job_alive");
+    const [pr] = await db
+      .select({ id: ticketRepositories.id })
+      .from(ticketRepositories)
+      .where(and(eq(ticketRepositories.ticketId, target.id), eq(ticketRepositories.prState, "open"), sql`${ticketRepositories.prUrl} is not null`))
+      .limit(1);
+    if (pr) return no("pr_open");
+    return { ok: true };
+  }
+  if (target.kind === "request") {
+    if (!(OPEN_REQUEST as readonly string[]).includes(state.status)) return no("request_not_open");
+    const [session] = await db
+      .select({ id: backlogRefineSessions.id })
+      .from(backlogRefineSessions)
+      .where(and(eq(backlogRefineSessions.itemId, target.id), eq(backlogRefineSessions.status, "active")))
+      .limit(1);
+    if (session) return no("refine_alive");
+    return { ok: true };
+  }
+  if (!(OPEN_PROPOSAL as readonly string[]).includes(state.status)) return no("proposal_not_open");
+  return { ok: true };
+}
+
+/** Lo stato di prima di una task, per «Riapri». */
+interface TaskPrevious {
+  statusId: string;
+  triagedAt: string | null;
+  status: string;
+  /** Lo stato in cui la chiusura l'ha messa: se non è più quello, qualcuno l'ha toccata. */
+  closedStatusId: string;
+}
+interface RequestPrevious {
+  status: string;
+}
+interface ProposalPrevious {
+  status: string;
+  outcome: Record<string, unknown> | null;
+  /** Le card chiuse dalla chiusura: «Riapri» le rimette aperte. */
+  notificationIds: string[];
+}
+
+export type ApplyClosureResult =
+  | { ok: true; closureId: string }
+  | { ok: false; reason: ClosureRejectReason | "dismissed" | "suggestion_not_open" };
+
+/**
+ * APPLICA una chiusura (§4), dentro la transazione del chiamante:
+ * - task: `roleUpdate("done")` e `recordTicketStatusChange` con `closureId`
+ *   nel payload, attore nullo se automatica, la persona se confermata;
+ * - richiesta: `archived` (la vista la dice «Fatta» dalla chiusura);
+ * - proposta: `ignored` con `outcome {type: "resolved_by_message",
+ *   byEmailMessageId}`, e le sue card chiuse come per una superata.
+ * Salva `previous` e scrive la riga `applied`.
+ *
+ * Rifà SEMPRE {@link revalidateTarget} dopo aver preso il lock della voce:
+ * nessun chiamante la può saltare. `suggestionId` = la conferma di una card
+ * («Chiudi»): quella riga diventa `applied`. Senza, una card già aperta sulla
+ * stessa voce si unisce alla chiusura (una riga sola), altrimenti ne nasce una.
+ * Una chiusura automatica non tocca una voce per cui qualcuno ha già detto
+ * «Lascia aperta» a una card della stessa fonte (`dismissed`).
+ */
+export async function applyClosure(
+  tx: DbOrTx,
+  params: { target: ClosureTarget; source: ClosureSourceRef; auto: boolean; actorId: string | null; suggestionId?: string },
+): Promise<ApplyClosureResult> {
+  const { target, source, auto } = params;
+  const actorId = auto ? null : params.actorId;
+  await lockTarget(tx, target);
+  const check = await revalidateTarget(tx, target, source);
+  if (!check.ok) return check;
+  if (target.kind === "email_proposal" && source.kind !== "email") return { ok: false, reason: "source_mismatch" };
+
+  // La riga: la card confermata, quella già aperta sulla voce, o una nuova.
+  let existingId: string | null = null;
+  if (params.suggestionId) {
+    const [row] = await tx
+      .select({ id: closures.id, state: closures.state, targetKind: closures.targetKind, targetId: closures.targetId })
+      .from(closures)
+      .where(eq(closures.id, params.suggestionId))
+      .for("update");
+    if (!row || row.state !== "suggested" || row.targetKind !== target.kind || row.targetId !== target.id) return { ok: false, reason: "suggestion_not_open" };
+    existingId = row.id;
+  } else {
+    if (auto && (await dismissedBySameSource(tx, target, source))) return { ok: false, reason: "dismissed" };
+    const [row] = await tx
+      .select({ id: closures.id })
+      .from(closures)
+      .where(and(eq(closures.targetKind, target.kind), eq(closures.targetId, target.id), eq(closures.state, "suggested")))
+      .for("update");
+    existingId = row?.id ?? null;
+  }
+  const closureId = existingId ?? randomUUID();
+
+  let previous: TaskPrevious | RequestPrevious | ProposalPrevious;
+  if (target.kind === "task") {
+    const [before] = await tx
+      .select({ statusId: tickets.statusId, triagedAt: tickets.triagedAt, status: ticketStatusSql })
+      .from(tickets)
+      .where(eq(tickets.id, target.id));
+    const [after] = await tx
+      .update(tickets)
+      .set({ ...roleUpdate("done"), updatedAt: sql`now()` })
+      .where(eq(tickets.id, target.id))
+      .returning({ statusId: tickets.statusId, status: ticketStatusSql });
+    await recordTicketStatusChange(tx, { ticketId: target.id, from: before!.status, to: after!.status, actorId, payload: { closureId } });
+    previous = { statusId: before!.statusId, triagedAt: before!.triagedAt?.toISOString() ?? null, status: before!.status, closedStatusId: after!.statusId };
+  } else if (target.kind === "request") {
+    const [before] = await tx.select({ status: backlogItems.status }).from(backlogItems).where(eq(backlogItems.id, target.id));
+    await tx.update(backlogItems).set({ status: "archived", updatedAt: sql`now()` }).where(eq(backlogItems.id, target.id));
+    previous = { status: before!.status };
+  } else {
+    const emailMessageId = (source as { emailMessageId: string }).emailMessageId;
+    const [before] = await tx
+      .select({ status: emailProposals.status, outcome: emailProposals.outcome, proposalNotificationId: emailProposals.proposalNotificationId })
+      .from(emailProposals)
+      .where(eq(emailProposals.id, target.id));
+    await tx
+      .update(emailProposals)
+      .set({ status: "ignored", outcome: { type: "resolved_by_message", byEmailMessageId: emailMessageId }, updatedAt: sql`now()` })
+      .where(eq(emailProposals.id, target.id));
+    const notificationIds = await closeProposalCards(tx, { id: target.id, proposalNotificationId: before!.proposalNotificationId }, sql`now()`);
+    previous = { status: before!.status, outcome: before!.outcome ?? null, notificationIds };
+  }
+
+  const row = {
+    state: "applied" as const,
+    auto,
+    source: source.kind,
+    sourceRef: source.kind === "email" ? source.emailMessageId : source.releaseId,
+    sourceCode: source.kind === "release" ? (source.code ?? null) : null,
+    previous: previous as unknown as Record<string, unknown>,
+    decidedByUserId: actorId,
+    decidedAt: sql`now()`,
+  };
+  if (existingId) {
+    await tx.update(closures).set(row).where(eq(closures.id, existingId));
+  } else {
+    await tx.insert(closures).values({ id: closureId, projectId: target.projectId, targetKind: target.kind, targetId: target.id, ...row });
+  }
+  return { ok: true, closureId };
+}
+
+export type SuggestClosureResult =
+  | { ok: true; closureId: string; created: boolean }
+  | { ok: false; reason: ClosureRejectReason | "dismissed" };
+
+/**
+ * La card «Sembra fatta: chiudere?» (§2.4): una riga `suggested`. Idempotente
+ * sull'indice unico parziale — una sola card per voce, e la seconda fonte si
+ * unisce alla prima (`created: false`, l'id di quella che c'è). Rivalida come
+ * ogni chiusura, ma i motivi «occupata» ({@link CLOSURE_BUSY_REASONS}) non la
+ * fermano: sono proprio i casi in cui una persona deve decidere. «Lascia
+ * aperta» vale per la FONTE (posta, rilasci): la stessa fonte non ripropone
+ * la stessa voce.
+ */
+export async function suggestClosure(tx: DbOrTx, params: { target: ClosureTarget; source: ClosureSourceRef }): Promise<SuggestClosureResult> {
+  const { target, source } = params;
+  const check = await revalidateTarget(tx, target, source);
+  if (!check.ok && !CLOSURE_BUSY_REASONS.includes(check.reason)) return check;
+  if (await dismissedBySameSource(tx, target, source)) return { ok: false, reason: "dismissed" };
+  const [created] = await tx
+    .insert(closures)
+    .values({
+      projectId: target.projectId,
+      targetKind: target.kind,
+      targetId: target.id,
+      source: source.kind,
+      sourceRef: source.kind === "email" ? source.emailMessageId : source.releaseId,
+      sourceCode: source.kind === "release" ? (source.code ?? null) : null,
+      state: "suggested",
+      auto: false,
+    })
+    .onConflictDoNothing()
+    .returning({ id: closures.id });
+  if (created) return { ok: true, closureId: created.id, created: true };
+  const [existing] = await tx
+    .select({ id: closures.id })
+    .from(closures)
+    .where(and(eq(closures.targetKind, target.kind), eq(closures.targetId, target.id), eq(closures.state, "suggested")));
+  return { ok: true, closureId: existing!.id, created: false };
+}
+
+export type ReopenClosureResult =
+  | { ok: true; target: ClosureTarget }
+  | { ok: false; error: "not_found" | "not_applied" | "changed_after" };
+
+/**
+ * «Riapri» (§6): rimette `previous` sulla voce, solo se NESSUNO l'ha toccata
+ * dopo la chiusura — altrimenti `changed_after`, e la persona la riapre a mano
+ * dalla voce. «Toccata»:
+ * - task: un `ticket_events` successivo che non sia quello della chiusura, o
+ *   uno stato diverso da quello in cui la chiusura l'ha messa;
+ * - richiesta: non più `archived`, o aggiornata dopo;
+ * - proposta: non più `ignored` con l'esito di questa chiusura.
+ * Per una task scrive un `status_changed` con chi riapre (`reopenedClosureId`
+ * nel payload, così la storia non lo legge come una chiusura); per una
+ * proposta rimette aperte le card che la chiusura aveva chiuso. Nessun
+ * registro decisioni (§5), nessun limite di tempo (§10, 8).
+ */
+export async function reopenClosure(tx: DbOrTx, params: { closureId: string; actorId: string | null }): Promise<ReopenClosureResult> {
+  const [row] = await tx.select().from(closures).where(eq(closures.id, params.closureId)).for("update");
+  if (!row) return { ok: false, error: "not_found" };
+  if (row.state !== "applied" || !row.previous || !row.decidedAt) return { ok: false, error: "not_applied" };
+  const target: ClosureTarget = { kind: row.targetKind, id: row.targetId, projectId: row.projectId };
+  await lockTarget(tx, target);
+  const changed = { ok: false as const, error: "changed_after" as const };
+  // Il confronto in SQL sulla colonna: un `Date` di JS perde i microsecondi, e
+  // un `updated_at` scritto nella stessa transazione della chiusura risulterebbe «dopo».
+  const decidedAt = sql`(select c.decided_at from ${closures} c where c.id = ${row.id})`;
+
+  if (target.kind === "task") {
+    const previous = row.previous as unknown as TaskPrevious;
+    const [now] = await tx
+      .select({ statusId: tickets.statusId, projectId: tickets.projectId, status: ticketStatusSql })
+      .from(tickets)
+      .where(eq(tickets.id, target.id));
+    if (!now || now.statusId !== previous.closedStatusId) return changed;
+    const [touched] = await tx
+      .select({ id: ticketEvents.id })
+      .from(ticketEvents)
+      .where(
+        and(
+          eq(ticketEvents.ticketId, target.id),
+          sql`${ticketEvents.createdAt} >= ${decidedAt}`,
+          sql`coalesce(${ticketEvents.payload}->>'closureId', '') <> ${row.id}`,
+        ),
+      )
+      .limit(1);
+    if (touched) return changed;
+    // Lo stato di prima deve esistere ancora nel progetto della task.
+    const [status] = await tx
+      .select({ id: projectStatuses.id })
+      .from(projectStatuses)
+      .where(and(eq(projectStatuses.id, previous.statusId), eq(projectStatuses.projectId, now.projectId)));
+    if (!status) return changed;
+    const [after] = await tx
+      .update(tickets)
+      .set({ statusId: previous.statusId, triagedAt: previous.triagedAt ? new Date(previous.triagedAt) : null, updatedAt: sql`now()` })
+      .where(eq(tickets.id, target.id))
+      .returning({ status: ticketStatusSql });
+    await recordTicketStatusChange(tx, { ticketId: target.id, from: now.status, to: after!.status, actorId: params.actorId, payload: { reopenedClosureId: row.id } });
+  } else if (target.kind === "request") {
+    const previous = row.previous as unknown as RequestPrevious;
+    const [now] = await tx
+      .select({ status: backlogItems.status, touched: sql<boolean>`${backlogItems.updatedAt} > ${decidedAt}` })
+      .from(backlogItems)
+      .where(eq(backlogItems.id, target.id));
+    if (!now || now.status !== "archived" || now.touched) return changed;
+    await tx
+      .update(backlogItems)
+      .set({ status: previous.status as (typeof OPEN_REQUEST)[number], updatedAt: sql`now()` })
+      .where(eq(backlogItems.id, target.id));
+  } else {
+    const previous = row.previous as unknown as ProposalPrevious;
+    const [now] = await tx.select({ status: emailProposals.status, outcome: emailProposals.outcome }).from(emailProposals).where(eq(emailProposals.id, target.id));
+    const outcome = now?.outcome as { type?: unknown; byEmailMessageId?: unknown } | null | undefined;
+    if (!now || now.status !== "ignored" || outcome?.type !== "resolved_by_message" || outcome.byEmailMessageId !== row.sourceRef) return changed;
+    await tx
+      .update(emailProposals)
+      .set({ status: previous.status as (typeof OPEN_PROPOSAL)[number], outcome: previous.outcome, updatedAt: sql`now()` })
+      .where(eq(emailProposals.id, target.id));
+    if (previous.notificationIds.length > 0) {
+      await tx
+        .update(notifications)
+        .set({ status: "open", handledAt: null, handledByUserId: null, handledAction: null })
+        .where(and(inArray(notifications.id, previous.notificationIds), eq(notifications.status, "handled")));
+    }
+  }
+  await tx.update(closures).set({ state: "reopened", reopenedByUserId: params.actorId, reopenedAt: sql`now()` }).where(eq(closures.id, row.id));
+  return { ok: true, target };
+}
+
+/** Il lock della voce, prima di rileggerla: due chiusure della stessa voce non si incrociano. */
+async function lockTarget(tx: DbOrTx, target: ClosureTarget): Promise<void> {
+  if (target.kind === "task") await tx.select({ id: tickets.id }).from(tickets).where(eq(tickets.id, target.id)).for("update");
+  else if (target.kind === "request") await tx.select({ id: backlogItems.id }).from(backlogItems).where(eq(backlogItems.id, target.id)).for("update");
+  else await tx.select({ id: emailProposals.id }).from(emailProposals).where(eq(emailProposals.id, target.id)).for("update");
+}
+
+/** Qualcuno ha già detto «Lascia aperta» a una card di questa voce dalla stessa fonte (posta o rilasci). */
+async function dismissedBySameSource(db: DbOrTx, target: ClosureTarget, source: ClosureSourceRef): Promise<boolean> {
+  const [row] = await db
+    .select({ id: closures.id })
+    .from(closures)
+    .where(and(eq(closures.targetKind, target.kind), eq(closures.targetId, target.id), eq(closures.source, source.kind), eq(closures.state, "dismissed")))
+    .limit(1);
+  return row !== undefined;
+}

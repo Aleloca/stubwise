@@ -68,3 +68,26 @@ export {
   type MilestoneRow,
 } from "./milestone-create.js";
 export { createRequestItem, type CreateRequestItemInput } from "./request-create.js";
+// Chiusure automatiche (0252): lo scrittore UNICO delle chiusure — il worker
+// (automatiche e card) e il server (conferma, «Riapri»). Vive qui perché la
+// rivalidazione e ciò che cambia sulla voce devono essere una regola sola.
+export {
+  applyClosure,
+  closureTargetsOfThread,
+  CLOSURE_BUSY_REASONS,
+  CLOSURE_LIVE_JOB_STATUSES,
+  reopenClosure,
+  revalidateTarget,
+  suggestClosure,
+  type ApplyClosureResult,
+  type ClosureRejectReason,
+  type ClosureSourceRef,
+  type ClosureTarget,
+  type ClosureTargetKind,
+  type ReopenClosureResult,
+  type RevalidateResult,
+  type SuggestClosureResult,
+  type ThreadClosureTarget,
+} from "./closures.js";
+// Le card di una proposta della posta che non è più da decidere (superata o risolta).
+export { closeProposalCards } from "./email-proposal-cards.js";

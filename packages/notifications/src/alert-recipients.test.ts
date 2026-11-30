@@ -143,3 +143,14 @@ describe("area 11, F2: la doc di prodotto (N-1 = a)", () => {
     expect(catalogRecipients(t("product_doc.updated"), dctx({ mandatory: [{ userId: "x", reason: "follower" }] })).app).toEqual(["w"]);
   });
 });
+
+describe("chiusure automatiche: closure.applied (design §5)", () => {
+  it("acceso di partenza per ogni membro, telefono spento; la riga spenta lo toglie (spegnibile), e nessun obbligatorio scavalca la riga", () => {
+    expect(catalogRecipients(t("closure.applied"), ctx())).toEqual({ app: ["a", "b", "c", "d"], phone: new Set(), mandatory: new Map() });
+    const subscriptions = new Map([["c", { app: false, phone: false }]]);
+    // Un motivo obbligatorio qualunque non vale: il tipo non ne prevede.
+    const out = catalogRecipients(t("closure.applied"), ctx({ subscriptions, mandatory: [{ userId: "c", reason: "assignee" }] }));
+    expect(out.app).toEqual(["a", "b", "d"]);
+    expect(out.mandatory.size).toBe(0);
+  });
+});
