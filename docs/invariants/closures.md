@@ -1,0 +1,92 @@
+# Chiusure automatiche
+
+Design: `docs/plans/2026-11-30-chiusure-automatiche-design.md` (30 nov 2026,
+con le scelte del maintainer in §10). Piano accanto. Deploy e rollback:
+voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
+
+## Uno scrittore solo: `packages/db/src/closures.ts`
+
+- Ogni chiusura, riapertura e card passa da lì: dal worker (posta,
+  rilasci) e dal server (conferma, «Lascia aperta», «Riapri»). Le funzioni
+  sono `applyClosure`, `suggestClosure` e `reopenClosure`.
+- `applyClosure` RIVALIDA da sé dentro la transazione, col lock della voce:
+  nessun chiamante può saltare la rivalidazione.
+- Una copia della regola in un'app è la divergenza che lo scrittore esiste
+  per evitare.
+
+## La rivalidazione (`revalidateTarget`)
+
+- **Stesso progetto**, e con una fonte mail la voce dev'essere del THREAD
+  di quella mail. Lo ricontrolla il codice, non lo dice il prompt.
+- **Task**: non già chiusa. Nessun job dell'agente vivo né `held`, nessuna
+  domanda `ask_user` aperta, nessun piano in attesa, nessuna PR aperta. Una
+  task occupata non si chiude da sola: diventa una card.
+- **Richiesta**: `new`/`refining`/`ready`, nessuna sessione di refinement
+  attiva.
+- **Proposta**: ancora `classified`/`proposed`.
+
+## La posta: cosa si chiude da solo
+
+- Si chiude da sola solo con `confidence: "high"`, e solo una voce del
+  thread che passa la rivalidazione. **Il mittente non conta** (scelta 1 del
+  maintainer): anche una mail del cliente chiude.
+- **Al più 2 chiusure automatiche per mail** (`CLOSURES_MAX_AUTO_PER_MAIL`),
+  contate sulle righe già scritte per quella mail: anche una
+  riclassificazione non riapre il tetto.
+- **Una voce che non è del thread non si chiude MAI da sola.** Non entra
+  nel prompt, gli id sono corti e mappati in codice, e un id sconosciuto si
+  scarta (nel log solo il conteggio).
+- Il resto diventa una card: `low` su task o richiesta, tetto pieno,
+  `CLOSURES_AUTO=false`, voce occupata. **Una proposta aperta non diventa
+  mai una card**, perché è già una card davanti ai suoi destinatari.
+- Una copia della stessa mail in un'altra casella (`copyFromTwin`) NON rifà
+  le risoluzioni.
+- Golden: `pnpm --filter @stubwise/worker golden:closures`, con lo scenario
+  `hostile` a 5 giri, che asserisce sugli effetti nel DB. Va rilanciato
+  quando cambiano il prompt della classificazione o della nota, o il CLI
+  pinnato.
+
+## I rilasci: sempre una card
+
+- Nello stesso run della nota: l'elenco delle voci aperte del progetto e il
+  blocco `RESOLVES`. Il parser tiene solo i codici dell'elenco e non tocca
+  mai la nota.
+- Più i codici nominati negli oggetti dei commit (a parola intera).
+- Mai `applyClosure`. Un errore delle card non ferma la nota.
+
+## Chi vede, chi decide
+
+- **Il pubblico ha due gemelli che devono restare d'accordo**:
+  `closureAudience` del worker (`apps/worker/src/google/closures.ts`, per la
+  notifica) e la WHERE di `GET /api/closures`
+  (`apps/server/src/services/closures.ts`, per le card e il blocco).
+- La regola: chi ha il permesso della voce (`tickets.edit` o
+  `backlog.edit`, full admin compresi) ED è l'assegnatario, un richiedente,
+  o fra mittente, to, cc e casella della mail. Se nessuno di loro ha il
+  permesso, i Project Lead. Chi cambia l'uno cambia l'altro.
+- Confermare, lasciare aperta o riaprire chiede il permesso della voce,
+  calcolato dal server (`canDecide`, `canReopen`).
+
+## Il registro decisioni e la notifica
+
+- **Il registro solo alla conferma di una persona**, origine `closure`,
+  testo da template `decision.closure.*`, mai dal modello. Una chiusura
+  automatica e un «Riapri» non vanno nel registro (`decisions-never-ai.test.ts`).
+- **`closure.applied` non porta decisioni**: dice cosa è stato chiuso e
+  apre la voce. «Riapri» sta sulla voce e nel blocco «Chiuse da sole» della
+  Home.
+- Va solo ai destinatari che sceglie il produttore (`audienceOnly`). Una
+  proposta chiusa da sola non la manda.
+- È un `notification_kind` nuovo: prima di scendere d'immagine sul server,
+  la pulizia del deploy-log.
+
+## «Riapri»
+
+- Rimette `previous` solo se nessuno ha toccato la voce dopo la chiusura,
+  altrimenti `changed_after`, e si riapre a mano.
+- Per una task: lo stato è ancora `closedStatusId`, e nessun
+  `ticket_events` successivo che non sia quello della chiusura. La
+  riapertura scrive un `status_changed` con `reopenedClosureId`, che la
+  storia non scambia per una chiusura.
+- Una proposta si riapre con un annullamento FEDELE: tornano stato ed
+  esito, e si riaprono le sue card.
