@@ -74,6 +74,31 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
 - Più i codici nominati negli oggetti dei commit (a parola intera).
 - Mai `applyClosure`. Un errore delle card non ferma la nota.
 
+## Il backfill: lo script sulle voci aperte
+
+Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
+`apps/worker/src/closures/backfill.ts` (`dist/closures/backfill.js`), a mano.
+
+- **Le regole della posta, senza eccezioni.** Si chiude da sola solo una voce
+  `high` con, fra le prove, un messaggio del thread della STESSA casella
+  (`closureTargetsOfThread` lo ridice, `sameMailboxThread`), e passa dal
+  percorso della posta (`applyResolutions`: tetti per mail e per thread,
+  rivalidazione di `applyClosure`) con quel messaggio come fonte.
+- **La fonte `backfill` propone e basta**: `revalidateTarget` con `auto` la
+  rifiuta (`suggest_only`, un motivo da card). `source_ref` è null solo per
+  lei (CHECK della 0254); la prova breve sta in `source_code` (sha corto,
+  «mail di un altro thread», «nota di rilascio storica»), dai dati.
+- Tutto il resto è una card: una nota con un rilascio → `release`; la mail
+  del thread ma `low` → `email`; una mail di un altro thread, una nota
+  storica o un commit → `backfill`. Una proposta della posta non diventa mai
+  una card.
+- Il modello vede id corti per voci (`T1`, `R1`, `P1`) e prove (`E1`, `N1`,
+  `C1`); un id sconosciuto si scarta, e così una prova che non vale per
+  quella voce (di prima della sua nascita, una mail di un thread non suo) e
+  una voce senza prove.
+- **Nessuna notifica** (`notify: false`). Un lotto non mescola mai due
+  progetti. `--dry` non scrive niente (runner non avvolto e `record: false`).
+
 ## Chi vede, chi decide
 
 - **Il pubblico ha due gemelli che devono restare d'accordo**:
