@@ -8480,3 +8480,81 @@ deploy o di un rollback che la tocca.
   Una proposta resta chiusa: la si ripropone dalla Posta.
   Dopo un rollback, prima di riportare su il rilascio non c'è niente da
   togliere.
+- **«Backfill delle chiusure» (30 nov 2026)**: ramo `feat/chiusure-backfill`.
+  Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; invarianti
+  `docs/invariants/closures.md` (le regole della voce precedente valgono
+  tutte). Uno script a mano sul worker controlla se le voci aperte di oggi
+  (task `todo`/`active`, richieste `new`/`refining`/`ready`, proposte
+  condivise da decidere) lo sono davvero: chiude da sola solo una voce che un
+  messaggio del suo thread (stessa casella) dice fatta, coi tetti della #170;
+  il resto diventa una card in Decide (fonte `release`, `email` o la nuova
+  `backfill`: «Dal controllo delle voci aperte» con la prova breve). Nessuna
+  notifica. Un run del modello per lotto (`closures_backfill`, Sonnet di
+  default, sceglibile in Impostazioni → Modelli).
+  - **Migrazione 0254**: allarga `closures_source_chk` a `backfill`, rende
+    `closures.source_ref` nullable SOLO per `backfill`
+    (`closures_source_ref_chk`) e aggiunge `closures_backfill` ai CHECK di
+    `agent_runs` e `ai_model_settings`. Solo additiva, nessun enum Postgres.
+  - **Nessuna env nuova.** `CLOSURES_AUTO=false` vale anche per lo script
+    (ogni chiusura «certa» diventa una card).
+  **Ordine**:
+  1. backup del DB;
+  2. `server` (applica la 0254 e legge la fonte `backfill`), poi aspetta che
+     sia healthy;
+  3. `worker` (lo script è `dist/closures/backfill.js`), senza lavoro
+     dell'agente in corso né giro notturno («Worker fail-on-restart» in
+     CLAUDE.md);
+  4. `caddy` (il motivo «Dal controllo delle voci aperte» nelle card e sulla
+     voce).
+  **Il giro, a mano**:
+  1. `docker compose exec worker node dist/closures/backfill.js --dry`
+     → l'uscita (il piano con la stima, poi per ogni voce cosa farebbe, con
+     gli id e i tipi delle prove, mai il testo di una mail) va
+     all'orchestratrice, che la guarda col maintainer. Il `--dry` chiama il
+     modello (il costo vero è nell'ultima riga) ma non scrive niente: né
+     `closures`, né le voci, né `agent_runs`.
+  2. SOLO col loro via: un progetto alla volta,
+     `docker compose exec worker node dist/closures/backfill.js --project <CODE>`,
+     poi gli altri. Annota l'ora di inizio (`select now();`): è il `<inizio>`
+     del rollback. Lo script si ferma da solo se la stima supera `--max-usd`
+     (default 5 $) e stampa il costo vero alla fine (da `agent_runs`).
+  **Controllo dopo il giro**:
+  ```sql
+  -- quello che ha fatto il backfill
+  select source, state, auto, target_kind, count(*) from closures where created_at >= '<inizio>' or decided_at >= '<inizio>' group by 1, 2, 3, 4;
+  -- mai più di 2 automatiche per mail (il tetto della #170 vale anche qui)
+  select source_ref, count(*) from closures where source = 'email' and auto group by 1 having count(*) > 2;
+  -- il costo
+  select count(*), sum(cost_usd) from agent_runs where operation = 'closures_backfill' and created_at >= '<inizio>';
+  ```
+  La seconda query deve restituire 0 righe. Nessuna riga `closures` con
+  `source = 'backfill'` e `auto` vero (lo scrittore la rifiuta).
+  **Rollback del GIRO** (le immagini restano): le chiusure automatiche del
+  backfill si riaprono con la SQL di riapertura in blocco della voce
+  «Chiusure automatiche» qui sopra, con `<inizio>` = l'ora annotata (filtra
+  già su `decided_at`, che è la data della chiusura, e tocca solo le voci non
+  modificate dopo); una proposta della posta chiusa da sola resta chiusa e si
+  ripropone dalla Posta. Le card nate dal giro si tolgono da Decide con:
+  ```sql
+  update closures set state = 'dismissed', decided_at = now()
+   where state = 'suggested' and created_at >= '<inizio>';
+  ```
+  ⚠️ `dismissed` vale come «Lascia aperta»: la stessa fonte non riproporrà
+  quella voce. Se un giro successivo deve poterla riproporre, cancella invece
+  le righe (`delete from closures where state = 'suggested' and created_at
+  >= '<inizio>'`).
+  **Rollback delle IMMAGINI**: `server`, `worker` e `caddy` scendono INSIEME.
+  ⚠️ Prima della discesa del server: il server di prima valida le risposte
+  con la fonte a due valori, e una riga `backfill` (una card, o una chiusura
+  confermata che la vista della task porta per «Riapri») gli darebbe un
+  errore. Quindi:
+  ```sql
+  delete from closures where source = 'backfill';
+  ```
+  Le voci chiuse confermando una card del backfill RESTANO chiuse (senza
+  «Riapri» sotto l'immagine di prima); la loro riga del registro decisioni
+  resta. La migrazione 0254 resta: i CHECK allargati e `source_ref` nullable
+  sono innocui per il codice di prima, e le righe `agent_runs` con
+  `closures_backfill` le legge solo l'Utilizzo (un'operazione che non conosce
+  si mostra col suo nome). Dopo un rollback, prima di riportare su il
+  rilascio non c'è niente da togliere.
