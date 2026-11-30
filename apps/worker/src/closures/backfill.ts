@@ -287,20 +287,35 @@ async function originProposals(db: Db, item: Omit<BackfillItem, "shortId">): Pro
 }
 
 /**
- * I messaggi dei thread di una voce, nati DOPO di lei: i thread (di qualunque
- * casella) che contengono il messaggio di una sua proposta d'origine, o un
- * messaggio con la sua chiave (`rfc_message_id`). Il legame vero — e se è
- * della STESSA casella — lo ridice `closureTargetsOfThread` al momento di
- * decidere: qui si raccolgono soltanto le prove da mostrare.
+ * I messaggi dei thread di una voce, nati DOPO di lei, che possono fare da
+ * PROVA. Il legame vero — e se è della STESSA casella — lo ridice
+ * `closureTargetsOfThread` al momento di decidere: qui si sceglie solo cosa
+ * mostrare, e si mostra poco:
+ * - solo messaggi AMMESSI (`admitted = true`): il contesto del thread (la
+ *   posta mandata dalla casella, i fratelli tirati dentro col thread) esiste
+ *   per farsi leggere e non diventa mai una card né una chiusura
+ *   (`docs/invariants/mail-calendar.md`);
+ * - dal thread della casella di una proposta d'origine (`account_id` +
+ *   `thread_id` del suo messaggio), ogni messaggio ammesso;
+ * - da un'ALTRA casella (legata per `rfc_message_id`, la chiave che sceglie il
+ *   mittente) solo un messaggio che è a sua volta il messaggio di una proposta
+ *   CONDIVISA (`mail_recipients`) dello stesso progetto, cioè già davanti al
+ *   team; il resto di quella casella — magari personale — non entra nel prompt.
  */
 async function threadMessagesOf(db: Db, item: Omit<BackfillItem, "shortId">, limit: number) {
   const origins = await originProposals(db, item);
   if (origins.length === 0) return [];
-  const anchors = origins.map((o) =>
-    o.rfcMessageId
-      ? sql`(k.id = ${o.emailMessageId} or k.rfc_message_id = ${o.rfcMessageId})`
-      : sql`k.id = ${o.emailMessageId}`,
-  );
+  const originIds = origins.map((o) => sql`${o.emailMessageId}`);
+  const rfcs = origins.flatMap((o) => (o.rfcMessageId ? [sql`${o.rfcMessageId}`] : []));
+  const sameMailbox = sql`exists (select 1 from ${emailMessages} k where k.account_id = ${emailMessages.accountId} and k.thread_id = ${emailMessages.threadId}
+    and k.id in (${sql.join(originIds, sql`, `)}))`;
+  const otherMailbox =
+    rfcs.length > 0
+      ? sql`(exists (select 1 from ${emailMessages} k where k.account_id = ${emailMessages.accountId} and k.thread_id = ${emailMessages.threadId}
+          and k.rfc_message_id in (${sql.join(rfcs, sql`, `)}))
+        and exists (select 1 from ${emailProposals} ep where ep.email_message_id = ${emailMessages.id}
+          and ep.project_id = ${item.projectId} and ep.audience = 'mail_recipients'))`
+      : sql`false`;
   return db
     .select({
       id: emailMessages.id,
@@ -313,12 +328,7 @@ async function threadMessagesOf(db: Db, item: Omit<BackfillItem, "shortId">, lim
       text: emailMessages.textExcerpt,
     })
     .from(emailMessages)
-    .where(
-      and(
-        gt(emailMessages.receivedAt, item.createdAt),
-        sql`exists (select 1 from ${emailMessages} k where k.account_id = ${emailMessages.accountId} and k.thread_id = ${emailMessages.threadId} and (${sql.join(anchors, sql` or `)}))`,
-      ),
-    )
+    .where(and(gt(emailMessages.receivedAt, item.createdAt), eq(emailMessages.admitted, true), sql`(${sameMailbox} or ${otherMailbox})`))
     .orderBy(desc(emailMessages.receivedAt), asc(emailMessages.id))
     .limit(limit);
 }

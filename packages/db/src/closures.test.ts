@@ -221,6 +221,17 @@ describe("revalidateTarget", () => {
     expect(await revalidateTarget(db, task(th.t1.id), viaEmail(randomUUID()))).toEqual({ ok: false, reason: "not_in_thread" });
   });
 
+  it("con la fonte email: una mail di CONTESTO del thread (`admitted = false`) non è mai una fonte, né per la chiusura né per la card", async () => {
+    const th = await threadWithEverything();
+    const context = await message(th.threadId);
+    await db.update(emailMessages).set({ admitted: false }).where(eq(emailMessages.id, context.id));
+    expect(await revalidateTarget(db, task(th.t1.id), viaEmail(context.id), { auto: true })).toEqual({ ok: false, reason: "source_not_admitted" });
+    expect(await revalidateTarget(db, task(th.t1.id), viaEmail(context.id))).toEqual({ ok: false, reason: "source_not_admitted" });
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(th.t1.id), source: viaEmail(context.id) }))).toEqual({ ok: false, reason: "source_not_admitted" });
+    expect(await db.transaction((tx) => applyClosure(tx, { target: task(th.t1.id), source: viaEmail(context.id), auto: true, actorId: null }))).toEqual({ ok: false, reason: "source_not_admitted" });
+    expect(await db.select().from(closures).where(eq(closures.targetId, th.t1.id))).toEqual([]);
+  });
+
   it("con la fonte release: lo stesso progetto, e mai una proposta della posta", async () => {
     const [rel] = await db
       .insert(releases)

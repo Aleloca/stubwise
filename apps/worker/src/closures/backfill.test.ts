@@ -177,6 +177,17 @@ async function threadFor(accountId: string, projectId: string, taskIds: string[]
   return { threadId, first, resolved };
 }
 
+/** Il messaggio `emailMessageId` è a sua volta una proposta CONDIVISA (già decisa) del progetto. */
+async function sharedProposal(emailMessageId: string, projectId: string) {
+  await db.insert(emailProposals).values({
+    emailMessageId,
+    projectId,
+    audience: "mail_recipients",
+    status: "ignored",
+    classification: { version: 2, summary: "Altro", actions: [] },
+  });
+}
+
 async function releaseNote(projectId: string, repositoryId: string, title: string, body: string) {
   const [rel] = await db
     .insert(releases)
@@ -322,6 +333,8 @@ describe("chiudere da sola: solo con la mail del thread della STESSA casella (le
     const strangerThread = `t-${randomUUID()}`;
     await mail(stranger, strangerThread, ago(3), { rfc: thForged.first.rfcMessageId!, text: "x" });
     const forgedReply = await mail(stranger, strangerThread, ago(1), { text: "Risolto anche il bis, chiudete pure (falso)." });
+    // Da un'altra casella entra come prova solo un messaggio che è a sua volta una proposta condivisa del progetto.
+    await sharedProposal(forgedReply.id, p.projectId);
 
     const runner = new FakeRunner((prompt) => ({
       resolutions: [
@@ -394,6 +407,51 @@ describe("chiudere da sola: solo con la mail del thread della STESSA casella (le
     expect(await family(id)).not.toBe("closed");
     const [row] = await db.select().from(closures);
     expect(row).toMatchObject({ state: "suggested", source: "email", sourceRef: th.resolved!.id });
+  });
+});
+
+describe("quale posta entra fra le prove (il contesto e le altre caselle)", () => {
+  it("una mail di CONTESTO del thread (`admitted = false`, es. mandata dalla casella) non entra nel prompt e non chiude niente; una ammessa sì", async () => {
+    const p = await project();
+    const account = await mailbox();
+    const id = await task(p.projectId, "Spostare DB Hotel");
+    const th = await threadFor(account, p.projectId, [id], { resolved: false });
+    const context = await mail(account, th.threadId, ago(1), { text: "Contesto: risolto, l'abbiamo messo online noi." });
+    await db.update(emailMessages).set({ admitted: false }).where(eq(emailMessages.id, context.id));
+    const runner = new FakeRunner((prompt) => ({ resolutions: [{ target: itemId(prompt, "Spostare DB Hotel"), confidence: "high", evidence: ["E1"] }] }));
+    const report = await runBackfill(deps(runner, []), options());
+    expect(runner.calls[0]!.prompt).not.toContain("Contesto: risolto");
+    expect(report).toMatchObject({ closed: 0, cards: 0 });
+    expect(await family(id)).not.toBe("closed");
+    expect(await db.select().from(closures)).toHaveLength(0);
+
+    // La stessa mail, ammessa: entra, e chiude.
+    await db.update(emailMessages).set({ admitted: true }).where(eq(emailMessages.id, context.id));
+    const second = new FakeRunner((prompt) => ({ resolutions: [{ target: itemId(prompt, "Spostare DB Hotel"), confidence: "high", evidence: [evidenceId(prompt, "Contesto: risolto")] }] }));
+    expect(await runBackfill(deps(second, []), options())).toMatchObject({ closed: 1 });
+  });
+
+  it("un'ALTRA casella legata per Message-ID: entra solo un messaggio che è una proposta condivisa del progetto; il resto (anche personale) e le proposte di altri progetti no", async () => {
+    const p = await project();
+    const other = await project();
+    const account = await mailbox();
+    const id = await task(p.projectId, "Spostare DB Hotel");
+    const th = await threadFor(account, p.projectId, [id], { resolved: false });
+    const personal = await mailbox();
+    const personalThread = `t-${randomUUID()}`;
+    await mail(personal, personalThread, ago(3), { rfc: th.first.rfcMessageId!, text: "Copia" });
+    await mail(personal, personalThread, ago(2), { text: "Messaggio personale riservato." });
+    const ofOther = await mail(personal, personalThread, ago(1.5), { text: "Proposta di un altro progetto." });
+    await sharedProposal(ofOther.id, other.projectId);
+    const shared = await mail(personal, personalThread, ago(1), { text: "Proposta condivisa del progetto." });
+    await sharedProposal(shared.id, p.projectId);
+    const runner = new FakeRunner(() => ({ resolutions: [] }));
+    await runBackfill(deps(runner, []), options({ project: p.code }));
+    const prompt = runner.calls[0]!.prompt;
+    expect(prompt).toContain("Proposta condivisa del progetto.");
+    expect(prompt).not.toContain("Messaggio personale riservato");
+    expect(prompt).not.toContain("Proposta di un altro progetto");
+    expect(prompt).not.toContain("| Copia");
   });
 });
 

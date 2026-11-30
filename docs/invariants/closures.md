@@ -91,6 +91,14 @@ Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
   (`closureTargetsOfThread` lo ridice, `sameMailboxThread`), e passa dal
   percorso della posta (`applyResolutions`: tetti per mail e per thread,
   rivalidazione di `applyClosure`) con quel messaggio come fonte.
+- **Quale posta è una prova** (1 dic 2026): solo messaggi AMMESSI
+  (`admitted = true`; il contesto del thread non è mai una prova, una card o
+  una chiusura). Dal thread della casella di una proposta d'origine, ogni
+  messaggio ammesso; da un'ALTRA casella (legata per Message-ID) solo un
+  messaggio che è a sua volta il messaggio di una proposta condivisa
+  (`mail_recipients`) dello stesso progetto, il resto — magari una casella
+  personale — non entra nemmeno nel prompt. E lo scrittore rifiuta una fonte
+  `email` non ammessa (`source_not_admitted`, né card né chiusura).
 - **La fonte `backfill` propone e basta**: `revalidateTarget` con `auto` la
   rifiuta (`suggest_only`, un motivo da card). `source_ref` è null solo per
   lei (CHECK della 0254); la prova breve sta in `source_code` (sha corto,

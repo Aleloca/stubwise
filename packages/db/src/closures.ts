@@ -100,7 +100,9 @@ export type ClosureRejectReason =
    * Una persona ha già RIAPERTO una chiusura di questa voce («Riapri»): da lì
    * in poi la voce non si chiude più da sola, da nessuna fonte (al più una card).
    */
-  | "reopened_before";
+  | "reopened_before"
+  /** La mail fonte è CONTESTO del thread (`admitted = false`): non diventa mai una card né una chiusura. */
+  | "source_not_admitted";
 
 /**
  * I motivi che fermano solo la chiusura AUTOMATICA: con uno di questi la voce
@@ -298,7 +300,8 @@ export async function closureTargetsOfThread(
  * La RIVALIDAZIONE (§3), uguale per ogni chiusura — automatica, card,
  * conferma — e rifatta da {@link applyClosure} prima di scrivere:
  * - la voce esiste ed è del progetto che il chiamante crede;
- * - con una fonte `email`: la voce è del THREAD di quella mail
+ * - con una fonte `email`: la mail è AMMESSA (`admitted`; il contesto del
+ *   thread non è mai una fonte → `source_not_admitted`) e la voce è del THREAD di quella mail
  *   ({@link closureTargetsOfThread}), così un id mostrato al modello ma non del
  *   thread non esiste per costruzione; con una fonte `release`: il rilascio è
  *   dello stesso progetto, e una proposta della posta non si chiude da un
@@ -375,10 +378,13 @@ async function revalidateState(
   // 2. La fonte: il thread della mail, o il progetto del rilascio.
   if (source?.kind === "email") {
     const [message] = await db
-      .select({ accountId: emailMessages.accountId, threadId: emailMessages.threadId })
+      .select({ accountId: emailMessages.accountId, threadId: emailMessages.threadId, admitted: emailMessages.admitted })
       .from(emailMessages)
       .where(eq(emailMessages.id, source.emailMessageId));
     if (!message) return no("not_in_thread");
+    // Il contesto del thread (posta mandata dalla casella, fratelli tirati
+    // dentro) esiste per farsi leggere: mai la fonte di una card o di una chiusura.
+    if (!message.admitted) return no("source_not_admitted");
     const inThread = await closureTargetsOfThread(db, {
       accountId: message.accountId,
       threadId: message.threadId,
