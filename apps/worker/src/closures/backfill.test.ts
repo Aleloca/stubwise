@@ -283,6 +283,34 @@ describe("il piano e il freno del costo", () => {
     expect(out).toContain("fermo per --max-usd");
   });
 
+  it("le voci con già una card o una decisione (suggested, applied, dismissed, reopened) si saltano PRIMA del modello, e si stampano", async () => {
+    const p = await project();
+    const states = ["suggested", "applied", "dismissed", "reopened"] as const;
+    const decided: string[] = [];
+    for (const state of states) {
+      const id = await task(p.projectId, `Decisa ${state}`);
+      decided.push(id);
+      await db.insert(closures).values({ projectId: p.projectId, targetKind: "task", targetId: id, source: "backfill", sourceRef: null, sourceCode: "other_thread", state, auto: false });
+    }
+    await task(p.projectId, "Mai vista");
+    const runner = new FakeRunner(() => ({ resolutions: [] }));
+    const lines: string[] = [];
+    const report = await runBackfill(deps(runner, lines), options());
+    expect(report).toMatchObject({ items: 1, skipped: 4 });
+    const prompt = runner.calls[0]!.prompt;
+    expect(prompt).toContain("Mai vista");
+    for (const state of states) expect(prompt).not.toContain(`Decisa ${state}`);
+    const out = lines.join("\n");
+    expect(out).toMatch(/4 saltate — .*\(card aperta\).*\(già chiusa\).*\(lasciata aperta\).*\(riaperta\)/);
+    expect(out).toContain("(4 saltate)");
+
+    // Tutte saltate: nessun run.
+    await db.delete(tickets).where(eq(tickets.title, "Mai vista"));
+    const none = new FakeRunner(() => ({ resolutions: [] }));
+    expect(await runBackfill(deps(none, []), options())).toMatchObject({ batches: 0, skipped: 4 });
+    expect(none.calls).toHaveLength(0);
+  });
+
   it("--project di un codice che non c'è: niente run", async () => {
     const runner = new FakeRunner(() => ({ resolutions: [] }));
     const lines: string[] = [];

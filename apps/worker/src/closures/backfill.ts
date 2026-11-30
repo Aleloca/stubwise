@@ -4,6 +4,7 @@ import {
   backlogItemTickets,
   backlogItems,
   backlogJobs,
+  closureDismissedFor,
   closures,
   closureTargetsOfThread,
   CLOSURE_BUSY_REASONS,
@@ -60,6 +61,10 @@ import { limitTextOfRun, runWithProviders, type SelectDeps } from "../providers/
  *   lotti di al più `--batch` (default 25): UN run del modello per lotto, mai
  *   uno per voce, con l'operazione `closures_backfill` (il modello si sceglie
  *   in `ai_model_settings`, poi il default di codice: Sonnet, §7).
+ * - Una voce che ha GIÀ una riga in `closures` (una card aperta, una
+ *   chiusura, un «Lascia aperta», un «Riapri») si salta PRIMA del modello, e
+ *   si stampa fra le saltate: c'è già qualcosa davanti a una persona, o una
+ *   persona ha già deciso.
  * - Le prove (§2), tutte DOPO la nascita della voce: i messaggi dei thread
  *   legati alla voce (la regola del thread della #170), le note dei rilasci
  *   del progetto (storico compreso) e i riassunti dei commit dei suoi
@@ -448,9 +453,50 @@ export function buildBackfillPrompt(items: readonly BackfillItem[], evidence: re
   ].join("\n");
 }
 
-/** Le voci a lotti di al più `size`, per progetto: un lotto non mescola mai due progetti. */
-export async function buildBatches(db: Db, project: { id: string; code: string }, size: number): Promise<BackfillBatch[]> {
-  const all = await loadOpenItems(db, project);
+/** Una voce che il backfill non porta al modello: ha già una card aperta o una decisione (lo stato più recente). */
+export interface BackfillSkipped {
+  kind: ClosureTargetKind;
+  id: string;
+  code: string | null;
+  state: "suggested" | "applied" | "dismissed" | "reopened";
+}
+
+/**
+ * Le voci che hanno GIÀ una riga in `closures` (una card `suggested`, una
+ * chiusura `applied`, un «Lascia aperta» `dismissed`, un «Riapri»
+ * `reopened`) restano fuori dal modello: c'è già qualcosa davanti a una
+ * persona, o una persona ha già deciso, e pagare il modello per ridirlo non
+ * serve. Lo stato riportato è quello della riga più recente.
+ */
+async function alreadyDecided(db: Db, items: readonly Omit<BackfillItem, "shortId">[]): Promise<Map<string, BackfillSkipped["state"]>> {
+  const out = new Map<string, BackfillSkipped["state"]>();
+  if (items.length === 0) return out;
+  const rows = await db
+    .select({ kind: closures.targetKind, id: closures.targetId, state: closures.state })
+    .from(closures)
+    .where(inArray(closures.targetId, items.map((i) => i.id)))
+    .orderBy(desc(closures.createdAt));
+  for (const r of rows) {
+    const key = `${r.kind}:${r.id}`;
+    if (!out.has(key)) out.set(key, r.state);
+  }
+  return out;
+}
+
+/**
+ * Le voci a lotti di al più `size`, per progetto: un lotto non mescola mai due
+ * progetti. Le voci con già una card o una decisione non entrano nei lotti
+ * ({@link alreadyDecided}): tornano in `skipped`.
+ */
+export async function buildBatches(db: Db, project: { id: string; code: string }, size: number): Promise<{ batches: BackfillBatch[]; skipped: BackfillSkipped[] }> {
+  const open = await loadOpenItems(db, project);
+  const decided = await alreadyDecided(db, open);
+  const skipped: BackfillSkipped[] = [];
+  const all = open.filter((i) => {
+    const state = decided.get(`${i.kind}:${i.id}`);
+    if (state) skipped.push({ kind: i.kind, id: i.id, code: i.code, state });
+    return !state;
+  });
   const batches: BackfillBatch[] = [];
   for (let start = 0; start < all.length; start += size) {
     const counters: Record<string, number> = { T: 0, R: 0, P: 0 };
@@ -462,7 +508,7 @@ export async function buildBatches(db: Db, project: { id: string; code: string }
     const evidence = await loadEvidence(db, project, items);
     batches.push({ project, items, evidence, prompt: buildBackfillPrompt(items, evidence) });
   }
-  return batches;
+  return { batches, skipped };
 }
 
 // ---------------------------------------------------------------------------
@@ -597,16 +643,6 @@ export async function decide(db: Db, batch: BackfillBatch, resolutions: readonly
 
 export type AppliedResult = "closed" | "card_email" | "card" | "card_merged" | "nothing";
 
-/** Qualcuno ha già detto «Lascia aperta» a una card della voce dalla stessa fonte (sola lettura, per --dry). */
-async function dismissedAlready(db: Db, item: BackfillItem, kind: ClosureSourceRef["kind"]): Promise<boolean> {
-  const [row] = await db
-    .select({ id: closures.id })
-    .from(closures)
-    .where(and(eq(closures.targetKind, item.kind), eq(closures.targetId, item.id), eq(closures.source, kind), eq(closures.state, "dismissed")))
-    .limit(1);
-  return row !== undefined;
-}
-
 const isBusy = (reason: string): boolean => (CLOSURE_BUSY_REASONS as readonly string[]).includes(reason);
 
 /**
@@ -655,7 +691,7 @@ async function simulate(db: Db, d: BackfillDecision, closuresAuto: boolean, batc
       CLOSURES_MAX_AUTO_PER_MAIL - (await autoClosuresOfMail(db, mail.id)) - (dry.mail.get(mail.id) ?? 0),
       CLOSURES_MAX_AUTO_PER_THREAD - (await autoClosuresOfThread(db, mail.id)) - (dry.thread.get(threadKey) ?? 0),
     );
-    if (closuresAuto && budget > 0 && !(await dismissedAlready(db, d.item, "email"))) {
+    if (closuresAuto && budget > 0 && !(await closureDismissedFor(db, target, source))) {
       const check = await revalidateTarget(db, target, source, { auto: true });
       if (check.ok) {
         dry.mail.set(mail.id, (dry.mail.get(mail.id) ?? 0) + 1);
@@ -665,15 +701,15 @@ async function simulate(db: Db, d: BackfillDecision, closuresAuto: boolean, batc
       if (!isBusy(check.reason)) return { result: "nothing", detail: check.reason };
     }
     if (target.kind === "email_proposal") return { result: "nothing", detail: "proposta_mai_card" };
-    return simulateCard(db, d.item, target, source, "card_email");
+    return simulateCard(db, target, source, "card_email");
   }
-  return simulateCard(db, d.item, target, d.outcome.source, "card");
+  return simulateCard(db, target, d.outcome.source, "card");
 }
 
-async function simulateCard(db: Db, item: BackfillItem, target: ClosureTarget, source: ClosureSourceRef, as: AppliedResult): Promise<{ result: AppliedResult; detail?: string }> {
+async function simulateCard(db: Db, target: ClosureTarget, source: ClosureSourceRef, as: AppliedResult): Promise<{ result: AppliedResult; detail?: string }> {
   const check = await revalidateTarget(db, target, source);
   if (!check.ok && !isBusy(check.reason)) return { result: "nothing", detail: check.reason satisfies ClosureRejectReason };
-  if (await dismissedAlready(db, item, source.kind)) return { result: "nothing", detail: "dismissed" };
+  if (await closureDismissedFor(db, target, source)) return { result: "nothing", detail: "dismissed" };
   return { result: as };
 }
 
@@ -709,6 +745,8 @@ export interface BackfillReport {
   aborted: boolean;
   batches: number;
   items: number;
+  /** Le voci aperte saltate prima del modello (una card aperta o una decisione già presa). */
+  skipped: number;
   estimateUsd: number;
   costUsd: number;
   closed: number;
@@ -755,7 +793,7 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
   const { db, out } = deps;
   const now = deps.now ?? (() => new Date());
   const startedAt = now();
-  const report: BackfillReport = { aborted: false, batches: 0, items: 0, estimateUsd: 0, costUsd: 0, closed: 0, cards: 0, nothing: 0, dropped: 0, failedBatches: 0, stoppedByLimit: false, stoppedByBudget: false };
+  const report: BackfillReport = { aborted: false, batches: 0, items: 0, skipped: 0, estimateUsd: 0, costUsd: 0, closed: 0, cards: 0, nothing: 0, dropped: 0, failedBatches: 0, stoppedByLimit: false, stoppedByBudget: false };
 
   const projectRows = await db
     .select({ id: projects.id, code: projects.code })
@@ -770,14 +808,26 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
 
   // 1. Il piano: tutti i lotti (solo letture), la stima, e il freno PRIMA di ogni run.
   const batches: BackfillBatch[] = [];
-  for (const p of projectRows) batches.push(...(await buildBatches(db, p, opts.batch)));
+  const skipped = new Map<string, BackfillSkipped[]>();
+  for (const p of projectRows) {
+    const built = await buildBatches(db, p, opts.batch);
+    batches.push(...built.batches);
+    skipped.set(p.id, built.skipped);
+    report.skipped += built.skipped.length;
+  }
   report.batches = batches.length;
   report.items = batches.reduce((n, b) => n + b.items.length, 0);
   out(`Backfill delle chiusure${opts.dry ? " (--dry: niente sarà scritto)" : ""}, modello ${deps.model}, lotti di al più ${opts.batch} voci.`);
   out("Piano:");
   let inTok = 0;
   let outTok = 0;
+  const SKIP_LABEL: Record<BackfillSkipped["state"], string> = { suggested: "card aperta", applied: "già chiusa", dismissed: "lasciata aperta", reopened: "riaperta" };
   for (const p of projectRows) {
+    const mySkipped = skipped.get(p.id) ?? [];
+    if (mySkipped.length > 0) {
+      // Saltate PRIMA del modello: hanno già una card o una decisione di una persona.
+      out(`  ${p.code}: ${mySkipped.length} saltate — ${mySkipped.map((k) => `${k.code ?? `proposta ${k.id}`} (${SKIP_LABEL[k.state]})`).join(", ")}`);
+    }
     const mine = batches.filter((b) => b.project.id === p.id);
     if (mine.length === 0) continue;
     const est = mine.map((b) => estimateBatch(b.prompt.length, b.items.length, deps.model));
@@ -791,7 +841,7 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
       `  ${p.code}: ${mine.length} lotti, ${kinds("task")} task, ${kinds("request")} richieste, ${kinds("email_proposal")} proposte; prove ${ev("mail")} mail, ${ev("note")} note, ${ev("commit")} commit; stima ${usd(pUsd)}`,
     );
   }
-  out(`Totale: ${report.batches} lotti, ${report.items} voci, ~${inTok} token in ingresso e ~${outTok} in uscita, stima ${usd(report.estimateUsd)} (tetto ${usd(opts.maxUsd)}).`);
+  out(`Totale: ${report.batches} lotti, ${report.items} voci${report.skipped > 0 ? ` (${report.skipped} saltate)` : ""}, ~${inTok} token in ingresso e ~${outTok} in uscita, stima ${usd(report.estimateUsd)} (tetto ${usd(opts.maxUsd)}).`);
   if (report.batches === 0) {
     out("Nessuna voce aperta: niente da fare.");
     return report;

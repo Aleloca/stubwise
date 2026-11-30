@@ -111,6 +111,17 @@ Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
   del thread ma `low` → `email`; una mail di un altro thread, una nota
   storica o un commit → `backfill`. Una proposta della posta non diventa mai
   una card.
+- **Una voce con già una riga in `closures` non va al modello** (1 dic
+  2026): una card aperta (`suggested`), una chiusura (`applied`), un «Lascia
+  aperta» (`dismissed`) o un «Riapri» (`reopened`) — lo script la stampa fra
+  le saltate e non paga il modello per ridirlo.
+- **«Lascia aperta» vale per la fonte E per la prova**
+  (`closureDismissedFor`, lo scrittore): la stessa fonte non ripropone la
+  voce (come nella #170), e nemmeno un'altra fonte con la STESSA prova — un
+  commit e il rilascio che lo contiene (`merge_sha` o i `commits` della sua
+  nota, per prefisso dello sha corto). Una card `backfill` `commit:<sha>`
+  lasciata aperta ferma la card `release` del rilascio di quel commit, e
+  viceversa. Una mail non ha questo legame: lì vale solo la stessa fonte.
 - Il modello vede id corti per voci (`T1`, `R1`, `P1`) e prove (`E1`, `N1`,
   `C1`); un id sconosciuto si scarta, e così una prova che non vale per
   quella voce (di prima della sua nascita, una mail di un thread non suo) e

@@ -17,6 +17,7 @@ import {
   emailProposals,
   notifications,
   projects,
+  releaseNotesWritten,
   releases,
   ticketEvents,
   tickets,
@@ -641,5 +642,45 @@ describe("la fonte `backfill` (design del backfill §4, §5): propone e basta", 
     const s = await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: viaBackfill() }));
     await db.update(closures).set({ state: "dismissed" }).where(eq(closures.id, (s as { closureId: string }).closureId));
     expect(await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: viaBackfill("commit:def5678") }))).toEqual({ ok: false, reason: "dismissed" });
+  });
+});
+
+describe("«Lascia aperta» vale anche per la stessa PROVA da un'altra fonte (un commit e il rilascio che lo contiene)", () => {
+  let relSeq = 100;
+  async function release(mergeSha: string, noteCommits: string[] = []) {
+    const [rel] = await db
+      .insert(releases)
+      .values({ code: `${projectCode}-V${++relSeq}`, seq: relSeq, projectId, repositoryId, prUrl: "https://x/pr/9", title: "R", mergeSha, mergedAt: new Date(), viaStubwise: false })
+      .returning({ id: releases.id, code: releases.code });
+    if (noteCommits.length > 0) {
+      await db.insert(releaseNotesWritten).values({ projectId, repositoryId, releaseId: rel!.id, title: "Nota", body: "x", source: "release", commits: noteCommits });
+    }
+    return rel!;
+  }
+  async function dismiss(closureId: string) {
+    await db.update(closures).set({ state: "dismissed", decidedByUserId: userId, decidedAt: new Date() }).where(eq(closures.id, closureId));
+  }
+  const viaRelease = (r: { id: string; code: string }): ClosureSourceRef => ({ kind: "release", releaseId: r.id, code: r.code });
+
+  it("lasciata aperta la card `commit:<sha>`: un rilascio con quel commit (merge o nella nota) non la ripropone; un altro rilascio sì", async () => {
+    const tk = await newTask({ role: "open" });
+    const s = await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: { kind: "backfill", code: "commit:abc1234" } }));
+    await dismiss((s as { closureId: string }).closureId);
+    const byMerge = await release("abc1234ffffffffffffffffffffffffffffffff");
+    const byNote = await release("0000000000000000000000000000000000000000", ["1111111", "abc1234deadbeefdeadbeefdeadbeefdeadbeef"]);
+    const unrelated = await release("9999999999999999999999999999999999999999", ["8888888"]);
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: viaRelease(byMerge) }))).toEqual({ ok: false, reason: "dismissed" });
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: viaRelease(byNote) }))).toEqual({ ok: false, reason: "dismissed" });
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: viaRelease(unrelated) }))).toMatchObject({ ok: true, created: true });
+  });
+
+  it("lasciata aperta la card di un rilascio: il backfill non ripropone un suo commit; un commit d'altro sì (la fonte backfill non è stata lasciata aperta)", async () => {
+    const tk = await newTask({ role: "open" });
+    const rel = await release("cafe1234ffffffffffffffffffffffffffffffff", ["beef5678aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]);
+    const s = await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: viaRelease(rel) }));
+    await dismiss((s as { closureId: string }).closureId);
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: { kind: "backfill", code: "commit:cafe123" } }))).toEqual({ ok: false, reason: "dismissed" });
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: { kind: "backfill", code: "commit:beef567" } }))).toEqual({ ok: false, reason: "dismissed" });
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: { kind: "backfill", code: "other_thread" } }))).toMatchObject({ ok: true, created: true });
   });
 });
