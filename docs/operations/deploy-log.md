@@ -8438,24 +8438,42 @@ deploy o di un rollback che la tocca.
   riaprire in blocco le task chiuse da sole in una finestra, PRIMA della
   discesa e solo per quelle non toccate dopo:
   ```sql
-  -- task chiuse da sole dal <inizio>, non toccate dopo la chiusura
-  update tickets t set status_id = (c.previous->>'statusId')::uuid,
-         triaged_at = nullif(c.previous->>'triagedAt', '')::timestamptz
-    from closures c
-   where c.target_kind = 'task' and c.state = 'applied' and c.auto
-     and c.created_at >= '<inizio>' and t.id = c.target_id
-     and t.status_id = (c.previous->>'closedStatusId')::uuid
-     and not exists (select 1 from ticket_events e where e.ticket_id = t.id
-                      and e.created_at > c.created_at
-                      and coalesce(e.payload->>'closureId', '') <> c.id::text);
-  -- solo quelle riaperte davvero dalla update sopra (la task è tornata allo stato di prima)
+  -- task chiuse da sole dal <inizio> (la data della CHIUSURA: decided_at, non
+  -- created_at, che per una card poi chiusa da sola è la data della card), non
+  -- toccate dopo, con lo stato di prima ancora nel progetto; la seconda UPDATE
+  -- marca `reopened` SOLO le chiusure che la prima ha riaperto davvero.
+  with riaperte as (
+    update tickets t set status_id = (c.previous->>'statusId')::uuid,
+           triaged_at = (c.previous->>'triagedAt')::timestamptz,
+           updated_at = now()
+      from closures c
+     where c.target_kind = 'task' and c.state = 'applied' and c.auto
+       and c.decided_at >= '<inizio>' and t.id = c.target_id
+       and t.status_id = (c.previous->>'closedStatusId')::uuid
+       and exists (select 1 from project_statuses s
+                    where s.id = (c.previous->>'statusId')::uuid and s.project_id = t.project_id)
+       and not exists (select 1 from ticket_events e where e.ticket_id = t.id
+                        and e.created_at >= c.decided_at
+                        and coalesce(e.payload->>'closureId', '') <> c.id::text)
+    returning c.id
+  )
   update closures c set state = 'reopened', reopened_at = now()
-    from tickets t
-   where c.target_kind = 'task' and c.state = 'applied' and c.auto
-     and c.created_at >= '<inizio>' and t.id = c.target_id
-     and t.status_id = (c.previous->>'statusId')::uuid;
+    from riaperte r where c.id = r.id;
+
+  -- le richieste, con la stessa forma (`previous` = {status}; toccata = non più
+  -- archiviata o aggiornata dopo la chiusura)
+  with riaperte as (
+    update backlog_items b set status = (c.previous->>'status')::backlog_item_status,
+           updated_at = now()
+      from closures c
+     where c.target_kind = 'request' and c.state = 'applied' and c.auto
+       and c.decided_at >= '<inizio>' and b.id = c.target_id
+       and b.status = 'archived' and b.updated_at <= c.decided_at
+    returning c.id
+  )
+  update closures c set state = 'reopened', reopened_at = now()
+    from riaperte r where c.id = r.id;
   ```
-  Le richieste chiuse da sole tornano allo stato `previous->>'status'` con la
-  stessa forma. Una proposta resta chiusa: la si ripropone dalla Posta.
+  Una proposta resta chiusa: la si ripropone dalla Posta.
   Dopo un rollback, prima di riportare su il rilascio non c'è niente da
   togliere.
