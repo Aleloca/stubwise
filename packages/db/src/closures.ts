@@ -9,6 +9,7 @@ import {
   backlogJobs,
   backlogRefineSessions,
   closures,
+  decisionRequests,
   emailMessages,
   emailProposals,
   notifications,
@@ -64,6 +65,8 @@ export type ClosureRejectReason =
   | "not_same_mailbox_thread"
   | "source_mismatch"
   | "task_closed"
+  | "task_active"
+  | "decision_open"
   | "question_open"
   | "plan_awaiting"
   | "job_alive"
@@ -78,7 +81,7 @@ export type ClosureRejectReason =
  * questi, niente chiusura automatica: diventa una card»). Gli altri motivi
  * (voce sparita, già chiusa, fuori dal thread…) non fanno nemmeno la card.
  */
-export const CLOSURE_BUSY_REASONS: readonly ClosureRejectReason[] = ["not_same_mailbox_thread", "question_open", "plan_awaiting", "job_alive", "pr_open", "refine_alive"];
+export const CLOSURE_BUSY_REASONS: readonly ClosureRejectReason[] = ["not_same_mailbox_thread", "task_active", "decision_open", "question_open", "plan_awaiting", "job_alive", "pr_open", "refine_alive"];
 
 export type RevalidateResult = { ok: true } | { ok: false; reason: ClosureRejectReason };
 
@@ -283,7 +286,10 @@ export async function closureTargetsOfThread(
  * Con `auto` (una chiusura AUTOMATICA) e una fonte `email`, in più:
  * - la voce dev'essere del thread della STESSA casella della mail
  *   (`sameMailboxThread`), non solo legata per Message-ID, che il mittente può
- *   falsificare → `not_same_mailbox_thread` (resta una card).
+ *   falsificare → `not_same_mailbox_thread` (resta una card);
+ * - una task nella famiglia `active` (qualcuno ci lavora) → `task_active`, o
+ *   con una richiesta di decisione aperta (`decision_requests`) →
+ *   `decision_open`: anche queste restano card.
  * Lo decide il codice qui, non il chiamante: {@link applyClosure} lo passa da sé.
  */
 export async function revalidateTarget(
@@ -295,14 +301,14 @@ export async function revalidateTarget(
   const no = (reason: ClosureRejectReason): RevalidateResult => ({ ok: false, reason });
 
   // 1. Esiste, ed è del progetto giusto.
-  let state: { projectId: string; status: string; closed?: boolean } | undefined;
+  let state: { projectId: string; status: string; closed?: boolean; active?: boolean } | undefined;
   if (target.kind === "task") {
     [state] = await db
       .select({ projectId: tickets.projectId, status: ticketStatusSql, family: projectStatuses.family })
       .from(tickets)
       .innerJoin(projectStatuses, eq(projectStatuses.id, tickets.statusId))
       .where(eq(tickets.id, target.id))
-      .then((r) => r.map((t) => ({ projectId: t.projectId, status: t.status, closed: t.family === "closed" })));
+      .then((r) => r.map((t) => ({ projectId: t.projectId, status: t.status, closed: t.family === "closed", active: t.family === "active" })));
   } else if (target.kind === "request") {
     [state] = await db.select({ projectId: backlogItems.projectId, status: backlogItems.status }).from(backlogItems).where(eq(backlogItems.id, target.id));
   } else {
@@ -355,6 +361,17 @@ export async function revalidateTarget(
       .where(and(eq(ticketRepositories.ticketId, target.id), eq(ticketRepositories.prState, "open"), sql`${ticketRepositories.prUrl} is not null`))
       .limit(1);
     if (pr) return no("pr_open");
+    if (opts.auto && source?.kind === "email") {
+      // Qualcuno ci sta lavorando (famiglia `active`) o aspetta una decisione di
+      // una persona: una mail non la chiude da sola, la decide una persona (card).
+      if (state.active) return no("task_active");
+      const [decision] = await db
+        .select({ id: decisionRequests.id })
+        .from(decisionRequests)
+        .where(and(eq(decisionRequests.ticketId, target.id), isNull(decisionRequests.answeredAt), isNull(decisionRequests.withdrawnAt)))
+        .limit(1);
+      if (decision) return no("decision_open");
+    }
     return { ok: true };
   }
   if (target.kind === "request") {

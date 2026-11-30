@@ -11,6 +11,7 @@ import {
   backlogJobs,
   backlogRefineSessions,
   closures,
+  decisionRequests,
   emailMessages,
   emailProposalRecipients,
   emailProposals,
@@ -134,7 +135,8 @@ async function threadWithEverything() {
   const threadId = randomUUID();
   const first = await message(threadId);
   const second = await message(threadId);
-  const t1 = await newTask();
+  // Da fare (famiglia `todo`): una task in lavorazione non si chiude da sola dalla posta.
+  const t1 = await newTask({ role: "open" });
   const r1 = await newRequest();
   const job = await intakeJob(r1.id);
   const confirmed = await proposal(first.id, { status: "actioned", rfc: first.rfc, results: [{ kind: "task", id: t1.id, code: null }, { kind: "request", id: job, code: null }, { kind: "milestone", id: randomUUID(), code: null }] });
@@ -152,7 +154,7 @@ describe("closureTargetsOfThread", () => {
       ["task", th.t1.id],
       ["request", th.r1.id],
     ]);
-    expect(out[1]).toMatchObject({ code: `${projectCode}-${th.t1.number}`, status: "in_progress", open: true, proposalId: th.confirmed });
+    expect(out[1]).toMatchObject({ code: `${projectCode}-${th.t1.number}`, status: "open", open: true, proposalId: th.confirmed });
     expect(out[2]).toMatchObject({ code: `${projectCode}-R${th.r1.number}`, status: "new", open: true, proposalId: th.confirmed });
     expect(out[0]).toMatchObject({ code: null, title: "Spostare DB Hotel a Verona", open: true, proposalId: th.open });
   });
@@ -332,6 +334,28 @@ describe("il Message-ID falsificato (revisione di sicurezza, punto 1)", () => {
   });
 });
 
+describe("la posta non chiude da sola una task in lavorazione o in attesa di una decisione (punto 4)", () => {
+  it("famiglia `active` → `task_active`: la card sì, l'automatica no; un rilascio o una persona non ne risentono", async () => {
+    const th = await threadWithEverything();
+    await db.update(tickets).set({ statusId: await firstStatusOf(db, projectId, "active") }).where(eq(tickets.id, th.t1.id));
+    expect(await revalidateTarget(db, task(th.t1.id), viaEmail(th.resolving.id), { auto: true })).toEqual({ ok: false, reason: "task_active" });
+    const r = await db.transaction((tx) => applyClosure(tx, { target: task(th.t1.id), source: viaEmail(th.resolving.id), auto: true, actorId: null }));
+    expect(r).toEqual({ ok: false, reason: "task_active" });
+    expect(await db.select().from(closures).where(eq(closures.targetId, th.t1.id))).toEqual([]);
+    expect(await revalidateTarget(db, task(th.t1.id), viaEmail(th.resolving.id))).toEqual({ ok: true });
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(th.t1.id), source: viaEmail(th.resolving.id) }))).toMatchObject({ ok: true, created: true });
+  });
+
+  it("una richiesta di decisione aperta → `decision_open`; risposta o ritirata non ferma più", async () => {
+    const th = await threadWithEverything();
+    const [d] = await db.insert(decisionRequests).values({ ticketId: th.t1.id, askedOfUserId: userId, question: "Va bene così?" }).returning({ id: decisionRequests.id });
+    expect(await revalidateTarget(db, task(th.t1.id), viaEmail(th.resolving.id), { auto: true })).toEqual({ ok: false, reason: "decision_open" });
+    expect(await db.transaction((tx) => applyClosure(tx, { target: task(th.t1.id), source: viaEmail(th.resolving.id), auto: true, actorId: null }))).toEqual({ ok: false, reason: "decision_open" });
+    await db.update(decisionRequests).set({ withdrawnAt: new Date() }).where(eq(decisionRequests.id, d!.id));
+    expect(await revalidateTarget(db, task(th.t1.id), viaEmail(th.resolving.id), { auto: true })).toEqual({ ok: true });
+  });
+});
+
 describe("applyClosure e reopenClosure: la task", () => {
   it("automatica: `done`, un evento col closureId e attore nullo, `previous`; «Riapri» rimette lo stato con chi riapre", async () => {
     const th = await threadWithEverything();
@@ -342,16 +366,16 @@ describe("applyClosure e reopenClosure: la task", () => {
     expect((await statusOf(th.t1.id)).status).toBe("done");
     const events = await db.select().from(ticketEvents).where(eq(ticketEvents.ticketId, th.t1.id));
     expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ kind: "status_changed", actorId: null, payload: { closureId, from: "in_progress", to: "done" } });
+    expect(events[0]).toMatchObject({ kind: "status_changed", actorId: null, payload: { closureId, from: "open", to: "done" } });
     const [row] = await db.select().from(closures).where(eq(closures.id, closureId));
     expect(row).toMatchObject({ state: "applied", auto: true, source: "email", sourceRef: th.resolving.id, decidedByUserId: null, targetKind: "task" });
-    expect(row!.previous).toMatchObject({ statusId: before.statusId, status: "in_progress", triagedAt: null });
+    expect(row!.previous).toMatchObject({ statusId: before.statusId, status: "open", triagedAt: null });
 
     const back = await db.transaction((tx) => reopenClosure(tx, { closureId, actorId: userId }));
     expect(back).toEqual({ ok: true, target: task(th.t1.id) });
     expect(await statusOf(th.t1.id)).toEqual(before);
     const after = await db.select().from(ticketEvents).where(eq(ticketEvents.ticketId, th.t1.id));
-    expect(after.find((e) => (e.payload as { reopenedClosureId?: string }).reopenedClosureId === closureId)).toMatchObject({ actorId: userId, payload: { from: "done", to: "in_progress" } });
+    expect(after.find((e) => (e.payload as { reopenedClosureId?: string }).reopenedClosureId === closureId)).toMatchObject({ actorId: userId, payload: { from: "done", to: "open" } });
     const [reopened] = await db.select().from(closures).where(eq(closures.id, closureId));
     expect(reopened).toMatchObject({ state: "reopened", reopenedByUserId: userId });
     expect(reopened!.reopenedAt).toBeInstanceOf(Date);
@@ -391,7 +415,7 @@ describe("applyClosure e reopenClosure: la task", () => {
     await db.insert(aiJobs).values({ ticketId: th.t1.id, status: "queued" });
     const r = await db.transaction((tx) => applyClosure(tx, { target: task(th.t1.id), source: viaEmail(th.resolving.id), auto: true, actorId: null }));
     expect(r).toEqual({ ok: false, reason: "job_alive" });
-    expect((await statusOf(th.t1.id)).status).toBe("in_progress");
+    expect((await statusOf(th.t1.id)).status).toBe("open");
     expect(await db.select().from(closures).where(eq(closures.targetId, th.t1.id))).toEqual([]);
     expect(await db.select().from(ticketEvents).where(eq(ticketEvents.ticketId, th.t1.id))).toEqual([]);
   });

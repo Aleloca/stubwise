@@ -3,6 +3,7 @@ import {
   agentRuns,
   aiJobs,
   closures,
+  decisionRequests,
   emailMessages,
   emailProposalRecipients,
   emailProposals,
@@ -51,6 +52,7 @@ beforeAll(async () => {
 }, 120_000);
 afterEach(async () => {
   await db.delete(closures);
+  await db.delete(decisionRequests);
   await db.delete(ticketEvents);
   await db.delete(aiJobs);
   await db.delete(emailProposalRecipients);
@@ -144,7 +146,8 @@ async function mail(accountId: string, threadId: string, overrides: Partial<type
 async function task(projectId: string, title: string, assigneeId: string | null = null): Promise<string> {
   const [row] = await db
     .insert(tickets)
-    .values({ projectId, number: ++ticketSeq, title, type: "task", priority: "medium", source: "email", assigneeId, ...roleInsert(projectId, "in_progress") })
+    // Da fare (famiglia `todo`): una task in lavorazione la posta non la chiude da sola.
+    .values({ projectId, number: ++ticketSeq, title, type: "task", priority: "medium", source: "email", assigneeId, ...roleInsert(projectId, "open") })
     .returning({ id: tickets.id });
   return row!.id;
 }
@@ -414,6 +417,22 @@ describe("le risoluzioni dopo la classificazione", () => {
 
     expect(await closed(s.taskIds[0]!)).toBe(false);
     expect((await closureRows()).map((r) => [r.targetId, r.state, r.auto])).toEqual([[s.taskIds[0], "suggested", false]]);
+    expect(await appliedCards(s.projectId)).toEqual([]);
+  });
+
+  it("una task in lavorazione (famiglia `active`) o con una richiesta di decisione aperta: card, non chiusura automatica", async () => {
+    const s = await scenario({ taskCount: 2 });
+    const [t1, t2] = s.taskIds as [string, string];
+    const [active] = await db.select({ id: projectStatuses.id }).from(projectStatuses).where(and(eq(projectStatuses.projectId, s.projectId), eq(projectStatuses.family, "active"))).limit(1);
+    await db.update(tickets).set({ statusId: active!.id }).where(eq(tickets.id, t1));
+    await db.insert(decisionRequests).values({ ticketId: t2, askedOfUserId: s.carla, question: "La chiudiamo?" });
+    const runner = new FakeRunner([reply([{ target: "T1", confidence: "high" }, { target: "T2", confidence: "high" }])]);
+
+    await classifyNewMessagesV2(deps(runner), s.account.id);
+
+    expect([await closed(t1), await closed(t2)]).toEqual([false, false]);
+    const rows = await closureRows();
+    expect(rows.map((r) => [r.targetId, r.state, r.auto]).sort()).toEqual([[t1, "suggested", false], [t2, "suggested", false]].sort());
     expect(await appliedCards(s.projectId)).toEqual([]);
   });
 

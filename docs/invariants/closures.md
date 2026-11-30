@@ -29,7 +29,10 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   tenta da sola solo quelle, e `applyClosure` lo ricontrolla comunque.
 - **Task**: non già chiusa. Nessun job dell'agente vivo né `held`, nessuna
   domanda `ask_user` aperta, nessun piano in attesa, nessuna PR aperta. Una
-  task occupata non si chiude da sola: diventa una card.
+  task occupata non si chiude da sola: diventa una card. **Dalla posta, da
+  sola**, in più: non nella famiglia `active` (`task_active`) e nessuna
+  `decision_requests` aperta (`decision_open`) — anche queste card. Una
+  persona che conferma la card la chiude comunque.
 - **Richiesta**: `new`/`refining`/`ready`, nessuna sessione di refinement
   attiva.
 - **Proposta**: ancora `classified`/`proposed`.
