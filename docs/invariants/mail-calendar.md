@@ -489,56 +489,25 @@
     `choose_project` di là continua a rifiutare il calendario — le sue due
     semantiche (voce più sotto) non si toccano.
 - **Confermare una proposta chiede il permesso nel progetto; chi non ce l'ha
-  la PASSA, e la card passata è una card NUOVA (fase permessi, 22 ott
-  2026).** La classificazione considera tutti i progetti, quindi il
-  proprietario può ricevere una proposta per un progetto in cui non può fare
-  quella cosa. `answerGoogleProposal`
-  (`apps/server/src/services/google-proposal.ts`) controlla, PRIMA del claim,
-  il permesso dell'azione nel suo progetto (`permissionForProposalAction` in
-  `packages/notifications/src/proposal-permissions.ts`, l'unica copia della
-  mappa: voce → `backlog.edit`, milestone e aggiornamento ticket →
-  `tickets.edit`, commento → `tickets.comment`, decisione →
-  `decisions.record`); senza, `forbidden` e nulla si chiude. La card offre
-  allora «Passa al progetto»: l'azione d'inbox `hand_to_project`, DERIVATA A
-  LETTURA (`listInbox`) coi permessi ATTUALI del proprietario e
-  ricontrollata all'esecuzione (`handGoogleProposal`), MAI scritta
-  nell'evento (ruling R36). Chiude la card del proprietario e
-  pubblica, nella stessa transazione, `google.proposal_handed` con audience
-  `project_deciders` — chi nel progetto ha almeno uno dei permessi delle
-  azioni, più i full admin, MAI il proprietario. Questo NON allarga
-  `mailbox_owner`: la card del proprietario resta sua sola; quella passata è
-  un'altra card, di progetto (filtrata a lettura per appartenenza, per
-  questo `notificationVisibleToRecipient` esenta solo `google.proposal`, non
-  `google.*`), e come la proposta d'origine non va MAI al webhook
-  d'istanza. La riga `email_proposals` resta aperta finché un decisore non
-  decide; l'esito si scrive con gli indici della card del proprietario
-  (`sourceOptionIndices`) e lui lo legge in `decision`. Una proposta
-  superata nel thread chiude anche le copie passate (`classify-v2.ts`). Il
-  calendario non si passa.
-- **Passare al progetto: le regole di contorno e i limiti accettati (22 ott
-  2026).** Quattro cose che il punto sopra non dice e che non si deducono:
-  (1) **la mappa azione → permesso è quella della ROTTA corrispondente**, non
-  `tickets.create` come diceva il design (ruling R35): nessuna azione di
-  posta crea un ticket (`create_backlog_item` accoda un intake: il test «un
-  decisore conferma» asserisce il job di intake, ruling R40), quindi chiedere
-  `tickets.create` avrebbe dato il bottone a chi non può fare l'azione vera.
-  (2) **Il calendario non si passa** (ruling R37): una proposta di calendario
-  non ha la riga figlia su cui il decisore scriverebbe l'esito, quindi
-  `hand_to_project` non le è offerta. Il proprietario senza permesso la
-  ignora, o la sposta su un progetto che vede (`reassign_project`). Serve un
-  design a sé, non un ramo in più in `handToProject`. (3) **«Non fare nulla»
-  di un decisore chiude la proposta per tutti SOLO se avrebbe potuto
-  confermare OGNI azione della card** (ruling R39, `answerGoogleProposal`):
-  altrimenti chiude soltanto la propria copia, e la proposta resta aperta per
-  gli altri decisori — un decisore con meno permessi non ha il veto su ciò che
-  un altro deciderebbe. Una copia chiusa così non scrive l'esito sulla riga. (4) **Una proposta passata
-  resta ORFANA se tutti i decisori archiviano la propria copia** senza
-  decidere: la riga `email_proposals` resta aperta, il proprietario non ha
-  più il bottone (l'ha già passata) e nessuno la vede. Limite accettato: si
-  chiude da sola se il thread la supera. Le copie dei decisori, poi, non
-  mostrano l'esito deciso da un altro decisore, e la chiusura per
-  superamento non aggiorna i loro DM Slack (i bottoni rimasti non
-  confermano più nulla: la proposta è chiusa).
+  la PASSA (fase permessi, 22 ott 2026; riscritta il 30 nov 2026).** La mappa
+  azione → permesso è UNA, `permissionForProposalAction`
+  (`packages/notifications/src/proposal-permissions.ts`): voce →
+  `backlog.edit`, milestone e aggiornamento ticket → `tickets.edit`, commento
+  → `tickets.comment`, decisione → `decisions.record`. È quella della ROTTA
+  corrispondente, non `tickets.create` (ruling R35: nessuna azione di posta
+  crea un ticket). Senza il permesso, `forbidden` e nulla si chiude.
+  Dal 29 nov 2026 si decidono e si passano solo le proposte CONDIVISE
+  (`apps/server/src/services/mail-proposals-decide.ts`, `handMailProposal`):
+  i decisori del progetto ricevono una `google.proposal_handed`, mai il
+  webhook d'istanza. Le card per casella della posta di PRIMA non si
+  decidono né si passano più (`already_handled` con `retired`), e la lettura
+  non offre loro azioni (`retiredMailSource`; ⚠️ una card CONDIVISA ha anche
+  lei `source: "email"` e si decide: `listInbox` la esclude dalla regola,
+  #167). Il loro codice (`handGoogleProposal`, R36/R39, gli indici della
+  card del proprietario) è stato tolto da `google-proposal.ts` il 30 nov
+  2026. **Il calendario non si passa** (ruling R37): l'azione
+  `hand_to_project` dell'inbox resta solo come id fuori catalogo
+  (`invalid_action`).
 - **La classificazione dei segnali email gira con la stessa dottrina
   dell'intake, non un'eccezione per la posta.**
   `apps/worker/src/google/classify-v2.ts` (l'unica classificazione dal 29 nov
@@ -663,48 +632,19 @@
   che `markSourceOutcome`/`markSourceFailed` scrivano direttamente lì. Il
   principio resta valido per ogni riga CON figli (`email_proposals`); non
   vale più come regola assoluta per ogni riga di `email_messages`.
-- **`choose_project` ha DUE semantiche diverse, sul padre e sui figli — mai
-  unificarle.** Dalla fase 6c la stessa azione (`choose_project`, l'unione
-  che il server e il worker si scambiano) si comporta in modo opposto a
-  seconda di cosa `ProposalSource.source` vale
-  (`apps/server/src/services/google-proposal.ts`, case `choose_project` in
-  `dispatchAction`): su `"email_triage"` (il PADRE, la proposta di
-  smistamento) è **viva** — attribuisce il messaggio e lo **rimette in
-  coda** di classificazione (`status: "new"`, niente
-  `markSourceOutcome`, il messaggio resta ATTIVO); su `"email"` (un FIGLIO,
-  una proposta della fase 6b) resta **deprecata in generazione** e
-  **chiude** il figlio con l'esito `reassigned_project`, comportamento
-  storico invariato. Il motivo per cui `choose_project` non è mai stata
-  rimossa dall'unione, solo deprecata in generazione per i figli in 6b, è
-  esattamente questo: la 6c aveva già bisogno della stessa azione con
-  un'altra semantica sul padre. Chi tocca questo case può condividere la
-  validazione comune (il progetto scelto deve esistere ancora) ma **non**
-  ne unifichi i due rami: sono percorsi indipendenti con effetti opposti
-  (chiude vs. riapre), e un refactor "per non ripetersi" che li facesse
-  convergere romperebbe uno dei due silenziosamente. Verificato leggendo il
-  commento esplicito sopra quel case nel sorgente e i test
-  `apps/server/src/services/google-proposal.test.ts` (entrambi i rami,
-  con asserzioni opposte su `email_messages.status` ed `email_proposals`).
-  ⚠️ **Dal 17 set 2026 le cose sono TRE, e la terza ha un nome diverso
-  apposta.** `reassign_project` («Sposta su un altro progetto») fa una cosa
-  che nessuno dei due rami di `choose_project` fa: chiude la proposta corrente
-  **e CREA** la riga sul progetto scelto — il ramo `"email"` chiude e basta
-  (non sposta `project_id`, non crea niente), il ramo `"email_triage"` non
-  chiude affatto e rimette il PADRE in coda. Non è stata infilata dentro
-  `choose_project` proprio per questa invariante: aggiungere una TERZA
-  semantica a un nome che ne ha già due opposte è esattamente l'errore che il
-  paragrafo qui sopra esiste per impedire, e il prossimo che legge quel case
-  troverebbe tre rami senza un filo che li tenga. Un nome suo costa un valore
-  in due enum minori — `inboxGoogleActionTypeSchema` e `storedActionSchema`,
-  già gemelli per `acknowledge_reminder` — e in cambio ogni ramo resta
-  leggibile da solo. Le tre non si toccano fra loro: `choose_project` non è
-  stata modificata da quel commit, e i suoi test asseriscono ancora il
-  comportamento storico.
-  La «Quale progetto?» CONDIVISA (della posta, `chooseMailProposalProject`,
-  e dal lotto 9, voce 2 (a), del calendario,
-  `chooseCalendarProposalProject`) porta un `choose_project` sulla card ma
-  ha un servizio SUO e non arriva mai a quel case: non è una terza
-  semantica di `dispatchAction`, che sul calendario continua a rifiutarla.
+- **`choose_project`: la «Quale progetto?» ha un servizio SUO, mai
+  `dispatchAction` (riscritta il 30 nov 2026).** Fino al 29 nov 2026 la
+  stessa azione aveva due semantiche opposte nella posta di prima (sul padre
+  dello smistamento riapriva, sul figlio chiudeva) e una terza cugina,
+  `reassign_project`, con un nome suo apposta. Con la posta di prima sono
+  uscite tutte e tre da `apps/server/src/services/google-proposal.ts`. Oggi
+  la «Quale progetto?» condivisa della posta (`chooseMailProposalProject`) e
+  quella del calendario (`chooseCalendarProposalProject`) portano un
+  `choose_project` sulla card, ma la decide `executeAction` col loro
+  servizio, prima di `answerGoogleProposal`; il case di `dispatchAction`
+  resta solo a rifiutarla (`action_failed`). La lezione resta: un nome
+  d'azione con più semantiche non si unifica «per non ripetersi», gli si dà
+  un servizio o un nome suo.
 - **Una serie ricorrente è spenta di default, e la sua azione automatica non
   avvia MAI lavoro.** È la lezione diretta dell'incidente del 9 settembre
   2026 (fase 7b, design §1): `calendar_series.enabled` nasce `false` — senza
