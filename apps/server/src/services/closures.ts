@@ -9,6 +9,7 @@ import {
   googleAccounts,
   projectAccess,
   projectAccessPermissionsSql,
+  projectStatuses,
   projects,
   recordDecision,
   releases,
@@ -172,6 +173,30 @@ function audienceSql(viewerId: string, scopes: ViewerScopes): SQL {
   ))`;
 }
 
+/**
+ * Una card `suggested` ancora DA DECIDERE: la voce esiste ed è ancora aperta
+ * (una task fuori dalla famiglia `closed`, una richiesta `new`/`refining`/
+ * `ready`, una proposta da decidere) e la fonte c'è ancora (la mail non è stata
+ * potata, il rilascio esiste). Altrimenti la card sparisce da Decide da sola,
+ * qualunque strada abbia chiuso o cancellato la voce — a mano, da un'altra
+ * card, da una cancellazione, dalla potatura della posta — senza che ognuna
+ * debba ricordarsi di marcarla. La riga resta `suggested` (e «Chiudi» darebbe
+ * comunque 409 dalla rivalidazione); l'indice unico parziale non ne risente,
+ * perché una voce chiusa non riceve card nuove.
+ */
+const liveSuggestionSql = sql<boolean>`(
+  (${closures.targetKind} = 'task' and exists (
+    select 1 from ${tickets} t_o join ${projectStatuses} s_o on s_o.id = t_o.status_id
+    where t_o.id = ${closures.targetId} and s_o.family <> 'closed'))
+  or (${closures.targetKind} = 'request' and exists (
+    select 1 from ${backlogItems} b_o where b_o.id = ${closures.targetId} and b_o.status in ('new', 'refining', 'ready')))
+  or (${closures.targetKind} = 'email_proposal' and exists (
+    select 1 from ${emailProposals} p_o where p_o.id = ${closures.targetId} and p_o.status in ('classified', 'proposed')))
+) and (
+  (${closures.source} = 'email' and exists (select 1 from ${emailMessages} m_o where m_o.id = ${closures.sourceRef}))
+  or (${closures.source} = 'release' and exists (select 1 from ${releases} r_o where r_o.id = ${closures.sourceRef}))
+)`;
+
 /** Le righe della vista: la chiusura, la voce, la fonte. Una query per elenco, mai una per riga. */
 async function loadViews(db: Db, viewer: Viewer, conditions: (SQL | undefined)[], order: SQL[], limit?: number): Promise<Closure[]> {
   const scopes = await viewerScopes(db, viewer);
@@ -258,7 +283,8 @@ async function loadViews(db: Db, viewer: Viewer, conditions: (SQL | undefined)[]
 }
 
 /**
- * `GET /api/closures`: `suggested` = le card «Sembra fatta: chiudere?»;
+ * `GET /api/closures`: `suggested` = le card «Sembra fatta: chiudere?» ancora
+ * da decidere ({@link liveSuggestionSql});
  * `applied` = il blocco «Chiuse da sole» (chiuse da SOLE negli ultimi 7
  * giorni). Il pubblico è {@link audienceSql}, nella WHERE.
  */
@@ -269,7 +295,7 @@ export async function listClosures(db: Db, viewer: Viewer, query: { state: "sugg
     query.project ? eq(closures.projectId, query.project) : undefined,
   ];
   if (query.state === "suggested") {
-    conditions.push(eq(closures.state, "suggested"));
+    conditions.push(eq(closures.state, "suggested"), liveSuggestionSql);
     return loadViews(db, viewer, conditions, [desc(closures.createdAt), desc(closures.id)], LIST_LIMIT);
   }
   conditions.push(

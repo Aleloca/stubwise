@@ -61,11 +61,23 @@ function present(me: string, c: ClosureDef): ClosureView {
   };
 }
 
+/**
+ * Una card ancora da decidere: la voce c'è ed è aperta. Come la WHERE del
+ * server (`liveSuggestionSql`): una voce chiusa o cancellata per un'altra
+ * strada fa sparire la card da Decide, senza marcarla.
+ */
+function stillOpen(c: ClosureDef): boolean {
+  const task = taskOf(c);
+  if (c.target.kind === "task") return task !== undefined && familyOf(task) !== "closed";
+  const request = requestOf(c);
+  return request !== undefined && (request.status === "new" || request.status === "refining" || request.status === "ready");
+}
+
 /** Decide della Home: le card «Sembra fatta: chiudere?» che riguardano chi guarda, dalla più recente. */
 export async function listClosureSuggestions(): Promise<ClosureView[]> {
   const me = await gate("closures.listClosureSuggestions");
   return state.closures
-    .filter((c) => c.state === "suggested" && seen(me, c))
+    .filter((c) => c.state === "suggested" && stillOpen(c) && seen(me, c))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .map((c) => present(me, c));
 }

@@ -192,6 +192,37 @@ describe("GET /api/closures — il pubblico", () => {
   });
 });
 
+describe("GET /api/closures — le card di voci non più aperte spariscono da Decide", () => {
+  it("una task chiusa a mano, una richiesta archiviata, una voce cancellata, una mail potata: fuori; una card viva resta", async () => {
+    const live = await task({ assigneeId: assignee.id });
+    const closedByHand = await task({ assigneeId: assignee.id });
+    const deleted = await task({ assigneeId: assignee.id });
+    const pruned = await task({ assigneeId: assignee.id });
+    const [item] = await testDb.db.insert(backlogItems).values({ projectId, title: "Voce", source: "manual", status: "ready" }).returning();
+    await testDb.db.insert(backlogItemRequesters).values({ itemId: item!.id, userId: assignee.id });
+    const mail = await seedEmailMessage(testDb.db);
+    const ids = {
+      live: await suggested("task", live.id),
+      closedByHand: await suggested("task", closedByHand.id),
+      deleted: await suggested("task", deleted.id),
+      pruned: await suggested("task", pruned.id, { kind: "email", messageId: mail.messageId }),
+      request: await suggested("request", item!.id),
+    };
+    const before = (await list(assignee)).map((c) => c.id);
+    expect(before).toEqual(expect.arrayContaining(Object.values(ids)));
+
+    const [closedStatus] = await testDb.db.select({ id: projectStatuses.id }).from(projectStatuses).where(and(eq(projectStatuses.projectId, projectId), eq(projectStatuses.family, "closed"))).limit(1);
+    await testDb.db.update(tickets).set({ statusId: closedStatus!.id }).where(eq(tickets.id, closedByHand.id));
+    await testDb.db.delete(tickets).where(eq(tickets.id, deleted.id));
+    await testDb.db.delete(emailMessages).where(eq(emailMessages.id, mail.messageId));
+    await testDb.db.update(backlogItems).set({ status: "archived" }).where(eq(backlogItems.id, item!.id));
+
+    const after = (await list(assignee)).map((c) => c.id);
+    expect(after).toContain(ids.live);
+    for (const gone of [ids.closedByHand, ids.deleted, ids.pruned, ids.request]) expect(after).not.toContain(gone);
+  });
+});
+
 describe("GET /api/closures — il gemello del worker (closureAudience)", () => {
   it("il MITTENTE della mail fonte (anche come «Nome <indirizzo>») e chi è in copia sono persone della card", async () => {
     const mail = await seedEmailMessage(testDb.db);

@@ -45,6 +45,20 @@ describe("il seme delle chiusure", () => {
   });
 });
 
+describe("le card di voci non più aperte spariscono da Decide", () => {
+  it("una task chiusa a mano o cancellata, una richiesta archiviata: la card non c'è più", async () => {
+    as("p-giulia");
+    expect((await api.closures.listClosureSuggestions()).map((c) => c.id)).toEqual(["clo-olv-r1", "clo-olv-1"]);
+    const task = state.tasksById.get("t-olv-1")!;
+    task.statusId = state.statuses.find((s) => s.projectId === task.projectId && s.family === "closed")!.id;
+    state.requests.find((r) => r.id === "req-olv-1")!.status = "archived";
+    expect(await api.closures.listClosureSuggestions()).toEqual([]);
+    task.statusId = state.statuses.find((s) => s.projectId === task.projectId && s.family !== "closed")!.id;
+    state.tasksById.delete("t-olv-1");
+    expect(await api.closures.listClosureSuggestions()).toEqual([]);
+  });
+});
+
 describe("il pubblico: il ripiego sui Project Lead", () => {
   it("se nessuna persona della card ha il permesso, la card va ai Project Lead del progetto (che non possono decidere senza permesso)", async () => {
     const c = state.closures.find((x) => x.id === "clo-olv-1")!;

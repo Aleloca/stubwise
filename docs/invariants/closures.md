@@ -84,6 +84,11 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   `backlog.edit`, full admin compresi) ED è l'assegnatario, un richiedente,
   o fra mittente, to, cc e casella della mail. Se nessuno di loro ha il
   permesso, i Project Lead. Chi cambia l'uno cambia l'altro.
+- **Una card di una voce non più aperta sparisce da Decide da sola**: la
+  WHERE di `GET /api/closures?state=suggested` (`liveSuggestionSql`) tiene
+  solo le card la cui voce esiste ed è aperta e la cui fonte (mail o
+  rilascio) c'è ancora. Nessuno scrittore deve ricordarsi di marcarla; la
+  riga resta `suggested`. Il prototipo fa lo stesso (`stillOpen`).
 - Confermare, lasciare aperta o riaprire chiede il permesso della voce,
   calcolato dal server (`canDecide`, `canReopen`).
 
