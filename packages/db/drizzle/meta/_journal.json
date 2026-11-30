@@ -1709,6 +1709,13 @@
       "when": 1805932800000,
       "tag": "0249_proposte_di_prima_scadute",
       "breakpoints": true
+    },
+    {
+      "idx": 250,
+      "version": "7",
+      "when": 1806019200000,
+      "tag": "0250_posta_solo_v2_drop",
+      "breakpoints": true
     }
   ]
 }

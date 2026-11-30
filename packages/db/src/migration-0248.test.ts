@@ -53,7 +53,8 @@ describe("migrazione 0248: `mail_admission.view` esce dai ruoli, le tabelle dell
       insert into "roles" ("name", "scope", "permissions")
       values ('Lettori', 'instance', array['users.view_all', 'mail_admission.view', 'git_accounts.view']),
              ('Senza', 'instance', array['users.view_all'])`);
-    await migrate(db, { migrationsFolder: DRIZZLE_DIR });
+    // Fino alla 0248 compresa: la 0249 (il drop del rilascio dopo) ha il suo test.
+    await migrate(db, { migrationsFolder: await migrationsFolderUpTo(IDX + 1) });
   }, 180_000);
 
   afterAll(async () => {
