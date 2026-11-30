@@ -25,6 +25,16 @@ import { prNumberFromUrl, type TicketHistory, type TicketHistoryEvent } from "@s
  * | `ticket_closed` | `ticket_events.status_changed` verso `done` o `closed` |
  * | `status_changed` | ogni altro `ticket_events.status_changed` |
  *
+ * **Chiusure automatiche** (`docs/plans/2026-11-30-chiusure-automatiche-design.md`
+ * §5): un `ticket_closed` il cui evento porta `closureId` nel payload dice
+ * PERCHÉ, col campo additivo `closure` (fonte, automatica o no, codice del
+ * rilascio) — ma SOLO se la riga di `closures` è fra quelle passate: senza la
+ * riga la storia non sa la fonte, e resta un `ticket_closed` come gli altri.
+ * Una chiusura automatica ha attore `system` (la riga dice `auto`: nessuna
+ * persona l'ha decisa, ed è un fatto, non un ripiego su `null`). Un evento
+ * con `reopenedClosureId` è «Riapri»: un `status_changed` con
+ * `reopenedClosureId`, MAI una chiusura, qualunque sia lo stato d'arrivo.
+ *
  * **La chiusura ha un kind suo** (`ticket_closed`, `detail` = `done`/`closed`)
  * perché si legga da sola come chiusura e non come un cambio di stato
  * generico: la regola «done e closed sono chiusure» sta qui, una volta, e i
@@ -150,7 +160,38 @@ export interface HistoryStatusEventRow {
   to: string | null;
   actorName: string | null;
   createdAt: Date;
+  /** Chiusure automatiche: la chiusura che ha scritto l'evento (`payload.closureId`). Facoltativo per i chiamanti di prima. */
+  closureId?: string | null;
+  /** «Riapri» di una chiusura (`payload.reopenedClosureId`). */
+  reopenedClosureId?: string | null;
 }
+
+/** Riga di `closures` nominata da un evento del ticket: quanto basta a dire il perché. */
+export interface HistoryClosureRow {
+  id: string;
+  source: "email" | "release";
+  auto: boolean;
+  /** Il codice del rilascio (`MEE-V12`); null per la posta. */
+  sourceCode: string | null;
+}
+
+/** Il perché di un `ticket_closed` scritto da una chiusura (campo additivo). */
+export interface TicketHistoryClosure {
+  id: string;
+  source: "email" | "release";
+  auto: boolean;
+  releaseCode: string | null;
+}
+
+/**
+ * Un evento della storia coi campi additivi delle chiusure: `closure` su un
+ * `ticket_closed` scritto da una chiusura nota, `reopenedClosureId` su un
+ * «Riapri». Assenti altrimenti (la forma di prima, campo per campo).
+ */
+export type TicketHistoryEventWithClosure = TicketHistoryEvent & {
+  closure?: TicketHistoryClosure;
+  reopenedClosureId?: string;
+};
 
 /** L'URL di ogni PR del ticket, da `ticket_repositories`. */
 export interface HistoryPrUrlRow {
@@ -167,6 +208,8 @@ export interface TicketHistoryRows {
   corrections: HistoryCorrectionRow[];
   statusEvents: HistoryStatusEventRow[];
   prUrls: HistoryPrUrlRow[];
+  /** Le chiusure nominate dagli eventi (`closureId`). Facoltativo: senza, nessun perché. */
+  closures?: HistoryClosureRow[];
 }
 
 /** Gli stati di un job che ha pushato (la PR c'è): il merge/chiusura li sposta tutti insieme. */
@@ -176,6 +219,7 @@ const CLOSING_STATUSES = new Set(["done", "closed"]);
 
 type Actor = TicketHistoryEvent["actor"];
 const AI: Actor = { type: "ai", name: null };
+const SYSTEM: Actor = { type: "system", name: null };
 const user = (name: string | null): Actor => (name === null ? null : { type: "user", name });
 
 interface Draft {
@@ -188,6 +232,8 @@ interface Draft {
   round?: number | null;
   detail?: string | null;
   fromStatus?: string | null;
+  closure?: TicketHistoryClosure;
+  reopenedClosureId?: string;
 }
 
 const prKey = (repositoryId: string, prNumber: number) => `${repositoryId}#${prNumber}`;
@@ -235,8 +281,9 @@ function planDecisionKind(
 export function buildTicketHistory(
   rows: TicketHistoryRows,
   opts: { limit: number },
-): TicketHistory {
+): Omit<TicketHistory, "events"> & { events: TicketHistoryEventWithClosure[] } {
   const drafts: Draft[] = [];
+  const closuresById = new Map((rows.closures ?? []).map((c) => [c.id, c]));
   const urls = new Map(rows.prUrls.map((r) => [prKey(r.repositoryId, r.prNumber), r.prUrl]));
   const rounds = correctionRounds(rows.corrections);
   const correctionsById = new Map(rows.corrections.map((c) => [c.id, c]));
@@ -346,18 +393,24 @@ export function buildTicketHistory(
 
   for (const e of rows.statusEvents) {
     if (e.to === null) continue;
-    const closing = CLOSING_STATUSES.has(e.to);
+    // «Riapri» non è mai una chiusura, qualunque sia lo stato d'arrivo.
+    const reopenedClosureId = e.reopenedClosureId ?? null;
+    const closing = reopenedClosureId === null && CLOSING_STATUSES.has(e.to);
+    // Il perché solo da una riga di `closures` nota: senza, non lo sappiamo.
+    const closure = closing && e.closureId ? closuresById.get(e.closureId) : undefined;
     drafts.push({
       kind: closing ? "ticket_closed" : "status_changed",
       rowId: e.id,
       at: e.createdAt,
-      actor: user(e.actorName),
+      actor: closure?.auto ? SYSTEM : user(e.actorName),
       detail: e.to,
       fromStatus: closing ? null : e.from,
+      ...(closure ? { closure: { id: closure.id, source: closure.source, auto: closure.auto, releaseCode: closure.source === "release" ? closure.sourceCode : null } } : {}),
+      ...(reopenedClosureId !== null ? { reopenedClosureId } : {}),
     });
   }
 
-  const events: TicketHistoryEvent[] = drafts
+  const events: TicketHistoryEventWithClosure[] = drafts
     .map((d) => ({
       id: `${d.kind}:${d.rowId}`,
       kind: d.kind,
@@ -368,6 +421,8 @@ export function buildTicketHistory(
       round: d.round ?? null,
       detail: d.detail ?? null,
       fromStatus: d.fromStatus ?? null,
+      ...(d.closure ? { closure: d.closure } : {}),
+      ...(d.reopenedClosureId ? { reopenedClosureId: d.reopenedClosureId } : {}),
     }))
     .sort((a, b) => cmp(b.at, a.at) || cmp(a.id, b.id));
 

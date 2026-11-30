@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { emailProposalReproposable } from "./me-mail.js";
 import {
   emailMessages,
   emailProposalRecipients,
@@ -547,6 +548,22 @@ describe("revisione della #164: lo stato `expired`", () => {
     expect(((await get(ada.headers, `/api/me/mail/proposals/${proposal.id}`)).json() as { status: string }).status).toBe("expired");
     await db.update(emailProposals).set({ outcome: { type: "ignored" } }).where(eq(emailProposals.id, proposal.id));
     expect(((await get(ada.headers, `/api/me/mail/proposals/${proposal.id}`)).json() as { status: string }).status).toBe("ignored");
+  });
+});
+
+describe("chiusure automatiche: una proposta RISOLTA da una mail del thread", () => {
+  it("si legge `expired` («Non più da decidere»), non `ignored`", async () => {
+    const { ada, proposal } = await seed();
+    const { eq } = await import("drizzle-orm");
+    await db.update(emailProposals).set({ status: "ignored", outcome: { type: "resolved_by_message", byEmailMessageId: randomUUID() } }).where(eq(emailProposals.id, proposal.id));
+    expect(((await get(ada.headers, `/api/me/mail/proposals/${proposal.id}`)).json() as { status: string }).status).toBe("expired");
+  });
+
+  it("resta riproponibile (il «Riproponi» è un'altra cosa da «Riapri»), a differenza di scaduta e superata", () => {
+    const row = (type: string) => ({ status: "ignored", audience: "mail_recipients", outcome: { type, byEmailMessageId: randomUUID() } });
+    expect(emailProposalReproposable(row("resolved_by_message"))).toBe(true);
+    expect(emailProposalReproposable(row("superseded_by_message"))).toBe(false);
+    expect(emailProposalReproposable(row("expired"))).toBe(false);
   });
 });
 

@@ -7,6 +7,7 @@ import {
   agentQuestions,
   aiJobs,
   backlogItems,
+  closures,
   emailMessages,
   emailProposalRecipients,
   emailProposals,
@@ -19,7 +20,7 @@ import {
   type Db,
 } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
-import { seedRepository, startTestDb } from "@stubwise/db/testing";
+import { roleInsert, seedEmailMessage, seedRepository, startTestDb } from "@stubwise/db/testing";
 import { createTicket } from "../db/tickets.js";
 
 /**
@@ -61,6 +62,7 @@ vi.mock("@anthropic-ai/sdk", () => ({
   },
 }));
 
+import { confirmClosure } from "./closures.js";
 import { confirmMailProposal } from "./mail-proposals-decide.js";
 import { PROJECT_PERMISSIONS, type ProjectPermission } from "@stubwise/shared";
 import { preApprovePlan, resolvePlan, type Actor } from "./jobs.js";
@@ -292,6 +294,48 @@ describe("il registro decisioni non è mai scritto dall'AI — a runtime", () =>
   });
 });
 
+describe("il registro decisioni non è mai scritto dall'AI — la conferma di una chiusura", () => {
+  it("«Chiudi» su una card «Sembra fatta» scrive la decisione da template, senza chiamare nessun agente", async () => {
+    const [task] = await db
+      .insert(tickets)
+      .values({ projectId, number: 9001, title: "Task dalla posta", type: "task", priority: "medium", source: "email", ...roleInsert(projectId, "in_progress") })
+      .returning({ id: tickets.id });
+    // La fonte è una mail il cui estratto, se finisse nel registro, farebbe fallire il test.
+    const mail = await seedEmailMessage(db);
+    await db.update(emailMessages).set({ textExcerpt: "Estratto della mail, mai nel registro." }).where(eq(emailMessages.id, mail.messageId));
+    const [card] = await db
+      .insert(closures)
+      .values({ projectId, targetKind: "task", targetId: task!.id, source: "email", sourceRef: mail.messageId, state: "suggested" })
+      .returning({ id: closures.id });
+    // La conferma rivalida: la task deve essere del THREAD della mail, cioè nata
+    // da una proposta confermata del thread (`email_proposals.results`).
+    const [threadMessage] = await db.select({ accountId: emailMessages.accountId, threadId: emailMessages.threadId }).from(emailMessages).where(eq(emailMessages.id, mail.messageId));
+    const [origin] = await db
+      .insert(emailMessages)
+      .values({ accountId: threadMessage!.accountId, threadId: threadMessage!.threadId, gmailMessageId: `g-${randomUUID()}`, fromAddress: "cliente@acme.test", receivedAt: new Date(Date.now() - 60_000) })
+      .returning({ id: emailMessages.id });
+    await db.insert(emailProposals).values({
+      emailMessageId: origin!.id,
+      projectId,
+      audience: "mail_recipients",
+      status: "actioned",
+      classification: { version: 2, summary: "Riassunto del modello, mai nel registro.", actions: [] },
+      results: [{ kind: "task", id: task!.id, code: null }],
+    });
+    const admin = { id: maintainer.id, instancePermissions: new Set(["instance.full_admin"]) } as unknown as Parameters<typeof confirmClosure>[1];
+
+    const result = await confirmClosure(db, admin, card!.id);
+    expect(result).toMatchObject({ ok: true });
+
+    const rows = await decisionsOf(task!.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.source).toBe("closure");
+    expect(JSON.stringify(rows[0])).not.toContain("Estratto della mail");
+    expect(JSON.stringify(rows[0])).not.toContain("Riassunto del modello");
+    expectNoAgentCalled();
+  });
+});
+
 describe("il registro decisioni non è mai scritto dall'AI — sul sorgente", () => {
   /**
    * Nomi che indicano un ESECUTORE di agenti, non un dato già scritto. Non c'è
@@ -338,6 +382,11 @@ describe("il registro decisioni non è mai scritto dall'AI — sul sorgente", ()
     // Review F5a, punto 4: chi conferma una proposta (anche di una riunione)
     // scrive nel registro da TEMPLATE (`decision.meeting.*`), mai un run.
     "./mail-proposals-decide.ts",
+    // Chiusure automatiche: la conferma di una card «Sembra fatta» scrive nel
+    // registro da TEMPLATE (`decision.closure.*`), e lo scrittore unico delle
+    // chiusure non esegue run (le automatiche non entrano nel registro).
+    "./closures.ts",
+    "../../../../packages/db/src/closures.ts",
     // Area 11, F5: lo scrittore delle modifiche di Claude alla doc di prodotto
     // (worker e risposte del server): applica FATTI già validati, non esegue
     // run e non scrive nel registro (`product-docs/job.test.ts` lo verifica

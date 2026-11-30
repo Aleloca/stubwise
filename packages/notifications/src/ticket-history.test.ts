@@ -293,6 +293,63 @@ describe("buildTicketHistory — cambi di stato (D3)", () => {
   });
 });
 
+describe("buildTicketHistory — chiusure automatiche", () => {
+  it("una chiusura AUTOMATICA dalla posta: ticket_closed con il perché e attore system", () => {
+    const rows = emptyRows();
+    rows.statusEvents = [{ id: "c", from: "in_progress", to: "done", actorName: null, createdAt: t(10, 0), closureId: "cl-1" }];
+    rows.closures = [{ id: "cl-1", source: "email", auto: true, sourceCode: null }];
+    const { events } = buildTicketHistory(rows, { limit: 200 });
+    expect(events).toEqual([
+      {
+        id: "ticket_closed:c",
+        kind: "ticket_closed",
+        at: iso(t(10, 0)),
+        actor: { type: "system", name: null },
+        prNumber: null,
+        prUrl: null,
+        round: null,
+        detail: "done",
+        fromStatus: null,
+        closure: { id: "cl-1", source: "email", auto: true, releaseCode: null },
+      },
+    ]);
+  });
+
+  it("una chiusura CONFERMATA da un rilascio: l'attore è la persona, col codice del rilascio", () => {
+    const rows = emptyRows();
+    rows.statusEvents = [{ id: "c", from: "todo", to: "done", actorName: "ale@x.test", createdAt: t(10, 0), closureId: "cl-2" }];
+    rows.closures = [{ id: "cl-2", source: "release", auto: false, sourceCode: "MEE-V12" }];
+    const [event] = buildTicketHistory(rows, { limit: 200 }).events;
+    expect(event).toMatchObject({
+      kind: "ticket_closed",
+      actor: { type: "user", name: "ale@x.test" },
+      closure: { id: "cl-2", source: "release", auto: false, releaseCode: "MEE-V12" },
+    });
+  });
+
+  it("un closureId senza la sua riga non afferma il perché: resta un ticket_closed come gli altri", () => {
+    const rows = emptyRows();
+    rows.statusEvents = [{ id: "c", from: "todo", to: "done", actorName: null, createdAt: t(10, 0), closureId: "sconosciuta" }];
+    const [event] = buildTicketHistory(rows, { limit: 200 }).events;
+    expect(event).toEqual({ id: "ticket_closed:c", kind: "ticket_closed", at: iso(t(10, 0)), actor: null, prNumber: null, prUrl: null, round: null, detail: "done", fromStatus: null });
+  });
+
+  it("«Riapri» è un cambio di stato con reopenedClosureId, mai una chiusura (anche verso uno stato di chiusura)", () => {
+    const rows = emptyRows();
+    rows.statusEvents = [
+      { id: "r", from: "done", to: "in_progress", actorName: "ale@x.test", createdAt: t(11, 0), reopenedClosureId: "cl-1" },
+      { id: "r2", from: "done", to: "closed", actorName: "ale@x.test", createdAt: t(11, 1), reopenedClosureId: "cl-3" },
+    ];
+    rows.closures = [{ id: "cl-1", source: "email", auto: true, sourceCode: null }];
+    const { events } = buildTicketHistory(rows, { limit: 200 });
+    expect(events.map((e) => [e.id, e.kind, e.reopenedClosureId, e.closure])).toEqual([
+      ["status_changed:r2", "status_changed", "cl-3", undefined],
+      ["status_changed:r", "status_changed", "cl-1", undefined],
+    ]);
+    expect(events[1]).toMatchObject({ actor: { type: "user", name: "ale@x.test" }, fromStatus: "done", detail: "in_progress" });
+  });
+});
+
 describe("buildTicketHistory — job", () => {
   it("una correzione fallita è correction_failed; una skipped non è un evento; un fix senza PR non ha pr_opened", () => {
     const rows = emptyRows();

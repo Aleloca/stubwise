@@ -96,6 +96,7 @@ import { requestRoutes } from "./routes/requests.js";
 import { overviewRoutes } from "./routes/overview.js";
 import { projectRequestRoutes } from "./routes/project-requests.js";
 import { decisionRoutes } from "./routes/decisions.js";
+import { closureRoutes } from "./routes/closures.js";
 import { projectDocsRoutes } from "./routes/project-docs.js";
 import { projectEnvFileRoutes } from "./routes/project-env-files.js";
 import { projectEnvironmentRoutes } from "./routes/project-environments.js";
@@ -846,6 +847,8 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   void app.register(overviewRoutes, { prefix: "/api" });
   void app.register(projectRequestRoutes, { prefix: "/api" });
   void app.register(decisionRoutes, { prefix: "/api/decisions" });
+  // Chiusure automatiche: le card «Sembra fatta», «Chiuse da sole» e «Riapri».
+  void app.register(closureRoutes, { prefix: "/api/closures" });
   // Ricerca globale (spotlight Cmd/K): full-text federata cross-entità e
   // cronologia unificata dei risultati cliccati. Path: /api/search[/history].
   void app.register(searchRoutes, { prefix: "/api/search" });
