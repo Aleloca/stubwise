@@ -757,11 +757,10 @@ export const en: Catalog = {
   // Proposta Google confermata (fase 6, Task 11): il testo è composto SOLO da
   // `from`/`subject` (non fidati, mai interpretati) e `option`, l'etichetta
   // GIÀ TEMPLATA dell'opzione scelta — mai il titolo/la decisione che il
-  // classificatore aveva suggerito. Vedi il docblock di
-  // `apps/server/src/services/google-proposal.ts`.
+  // classificatore aveva suggerito. Le usa
+  // `apps/server/src/services/mail-proposals-decide.ts`.
   "decision.email.title": "Email decision: {subject}",
   "decision.email.decision": "Confirmed via email from {from}: {option}",
-  "decision.email.reassigned": "Email from {from} moved from project {fromProject} to {toProject}",
   // Area 6, review F5a (punto 4): una decisione nata dalle note di una
   // riunione registrata. NESSUN titolo della riunione (lo sceglie
   // l'organizzatore), nessun mittente, nessun testo del modello.
@@ -1389,7 +1388,6 @@ export const it: Catalog = {
   // Proposta Google confermata (vedi la nota nel catalogo `en`).
   "decision.email.title": "Decisione dalla posta: {subject}",
   "decision.email.decision": "Confermata dall'email di {from}: {option}",
-  "decision.email.reassigned": "Email di {from} spostata dal progetto {fromProject} al progetto {toProject}",
   "decision.meeting.title": "Decisione da una riunione",
   "decision.meeting.decision": "Decisa dalle note di una riunione.",
   "meeting.execution.commentBody": "{body}\n\n— dalle note di una riunione",

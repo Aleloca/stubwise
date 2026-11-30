@@ -543,8 +543,7 @@ una voce ti riguarda.
   - Nessuna scrittura verso Google senza un gesto della persona, e lo stato locale solo dopo il sì di Google (area 6).
   - «Aggiorna ora» non ha un percorso a parte (area 6).
   - L'audience `mailbox_owner` non include MAI gli admin.
-  - Confermare una proposta chiede il permesso nel progetto; chi non ce l'ha la PASSA, e la card passata è una card NUOVA (22 ott 2026).
-  - Passare al progetto: le regole di contorno e i limiti accettati (calendario escluso, veto di «Non fare nulla», proposta orfana).
+  - Confermare una proposta chiede il permesso nel progetto; chi non ce l'ha la PASSA — solo le condivise, il calendario no (22 ott 2026, riscritta il 30 nov 2026).
   - La classificazione dei segnali email gira con la stessa dottrina dell'intake, non un'eccezione per la posta.
   - Il modulo che scrive nel registro decisioni non importa MAI un esecutore AI — vale anche per `google-proposal.ts`.
   - Il poller Google non usa il serializer di progetto.
@@ -552,7 +551,7 @@ una voce ti riguarda.
   - Il CONTESTO del thread è `admitted = false`, e non diventa mai una card (il cancello dell'ammissione non c'è più dal 29 nov 2026).
   - La potatura della posta è legata al THREAD, e va in due passi.
   - Confermare una proposta non chiude le sorelle.
-  - `choose_project` ha DUE semantiche diverse, sul padre e sui figli — mai unificarle.
+  - `choose_project`: la «Quale progetto?» ha un servizio SUO, mai `dispatchAction` (riscritta il 30 nov 2026).
   - Una serie ricorrente è spenta di default, e la sua azione automatica non avvia MAI lavoro.
   - Un appuntamento passato non diventa MAI una proposta (fase 9, fix di review).
   - Il corpo HTML di un'email: dove si conserva, e dove no.

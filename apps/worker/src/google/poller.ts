@@ -1027,7 +1027,7 @@ async function runClassifyPhase(
         ...(deps.gmailThreadCooldownMinutes !== undefined
           ? { threadCooldownMinutes: deps.gmailThreadCooldownMinutes }
           : {}),
-        ...(deps.logger !== undefined ? { logger: deps.logger } : {}),
+        logger,
         ...(deps.signal !== undefined ? { signal: deps.signal } : {}),
         ...(deps.now !== undefined ? { now: deps.now } : {}),
       },

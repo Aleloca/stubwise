@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { FakeAgentRunner } from "./fake.js";
 import type { UsageTag } from "./runner.js";
-import { capText, outputOrThrow, parseAgentJson, runAgentText, runAgentTextRaw } from "./text.js";
+import { capText, diagnoseAgentJson, outputOrThrow, parseAgentJson, runAgentText, runAgentTextRaw } from "./text.js";
 
 const TAG: UsageTag = { operation: "summary", projectId: null };
 
@@ -211,5 +211,34 @@ describe("outputOrThrow", () => {
     expect(() => outputOrThrow({ output: "x", exitCode: 1 }, "intake (merge)")).toThrow(
       /intake \(merge\).*exit 1/,
     );
+  });
+});
+
+describe("diagnoseAgentJson: la forma di un output scartato, mai il suo testo", () => {
+  const schema = z.object({ importance: z.enum(["high", "normal", "low"]), summary: z.string(), projects: z.array(z.object({ projectId: z.string() })) }).strict();
+  const SECRET = "Il codice IBAN del cliente Rossi è IT60X0542811101000000123456";
+
+  it("non json: solo la lunghezza", () => {
+    expect(diagnoseAgentJson(schema, SECRET)).toBe(`non è json (lunghezza ${SECRET.length})`);
+  });
+
+  it("un enum sbagliato, un campo mancante e chiavi in più: percorso, codice e valori attesi dallo schema", () => {
+    const raw = JSON.stringify({ importance: "urgente", projects: [{}], [SECRET]: 1 });
+    const out = diagnoseAgentJson(schema, raw);
+    expect(out).toContain("json fuori schema");
+    expect(out).toContain(`importance: invalid_value, valori "high"|"normal"|"low"`);
+    expect(out).toContain("summary: invalid_type, atteso string");
+    expect(out).toContain("projects.0.projectId: invalid_type, atteso string");
+    expect(out).toContain("1 chiavi in più");
+    // Niente del contenuto dell'output: né il valore sbagliato né una chiave scelta dal modello.
+    expect(out).not.toContain("urgente");
+    expect(out).not.toContain("IBAN");
+    expect(out).not.toContain("Rossi");
+  });
+
+  it("json dentro altro testo, o in un recinto: lo dice, e il testo intorno non compare", () => {
+    expect(diagnoseAgentJson(schema, `Ecco: ${SECRET} {"importance":"low"}`)).toMatch(/^json dentro altro testo fuori schema/);
+    expect(diagnoseAgentJson(schema, `Ecco: ${SECRET} {"importance":"low"}`)).not.toContain("Rossi");
+    expect(diagnoseAgentJson(schema, '```json\n{"importance":"low","summary":"x","projects":[]}\n```')).toMatch(/^json in un recinto valido/);
   });
 });
