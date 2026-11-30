@@ -5,6 +5,7 @@ import {
   backlogJobs,
   closures,
   commitSummaries,
+  docPages,
   emailMessages,
   emailProposals,
   googleAccounts,
@@ -414,6 +415,25 @@ describe("le card dai rilasci e dai commit", () => {
     // Il commit di prima della richiesta non entra nemmeno fra le prove del lotto.
     expect(runner.calls[0]!.prompt).not.toContain("Commit di prima della richiesta");
     expect(lines.join("\n")).toContain("2 risoluzioni scartate");
+  });
+});
+
+describe("le note STORICHE hanno la data della loro pagina Docs, non quella della copia", () => {
+  it("una nota storica di prima della richiesta, copiata oggi dalla 0251, non entra fra le prove; una di dopo sì; pagina sparita → fuori", async () => {
+    const p = await project();
+    await request(p.projectId, "Nuova", ago(5));
+    const page = async (title: string, createdAt: Date) =>
+      (await db.insert(docPages).values({ repositoryId: p.repositoryId, kind: "releases", slug: `rel-${randomUUID()}`, title, createdAt }).returning())[0]!.id;
+    // `written_at` di oggi (la copia), la pagina vera di prima o di dopo la richiesta.
+    await db.insert(releaseNotesWritten).values({ projectId: p.projectId, repositoryId: p.repositoryId, releaseId: null, legacyDocPageId: await page("Vecchia", ago(30)), title: "Nota vecchia", body: "Consegnata la nota vecchia.", source: "nightly_history" });
+    await db.insert(releaseNotesWritten).values({ projectId: p.projectId, repositoryId: p.repositoryId, releaseId: null, legacyDocPageId: await page("Recente", ago(2)), title: "Nota recente", body: "Consegnata la nota recente.", source: "nightly_history" });
+    await db.insert(releaseNotesWritten).values({ projectId: p.projectId, repositoryId: p.repositoryId, releaseId: null, legacyDocPageId: randomUUID(), title: "Nota orfana", body: "Pagina d'origine sparita.", source: "nightly_history" });
+    const runner = new FakeRunner(() => ({ resolutions: [] }));
+    await runBackfill(deps(runner, []), options());
+    const prompt = runner.calls[0]!.prompt;
+    expect(prompt).toContain("Nota recente");
+    expect(prompt).not.toContain("Nota vecchia");
+    expect(prompt).not.toContain("Nota orfana");
   });
 });
 

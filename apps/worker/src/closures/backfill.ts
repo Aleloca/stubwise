@@ -3,6 +3,7 @@ import {
   agentRuns,
   backlogItemTickets,
   backlogItems,
+  docPages,
   backlogJobs,
   closures,
   closureTargetsOfThread,
@@ -359,12 +360,20 @@ async function loadEvidence(db: Db, project: { id: string }, items: BackfillItem
     .filter((m) => take(m.text.length + m.subject.length + m.from.length + 60))
     .slice(0, BACKFILL_MAX_MAILS);
 
-  // Le note dei rilasci (storico compreso): la data è il merge del rilascio, o quella della nota storica.
-  const noteAt = sql<Date>`coalesce(${releases.mergedAt}, ${releaseNotesWritten.writtenAt})`;
+  // Le note dei rilasci (storico compreso): la data è il merge del rilascio.
+  // ⚠️ Una nota STORICA (copiata dai Docs dalla 0251) ha un `written_at` del
+  // giorno della copia, non di quando è stata scritta: la sua data vera è
+  // quella della pagina Docs d'origine (`legacy_doc_page_id`). Pagina sparita
+  // → nessuna data, e la nota resta fuori: meglio una prova in meno che una
+  // nota di mesi fa scambiata per «dopo la nascita della voce».
+  const noteAt = sql<Date>`case when ${releaseNotesWritten.legacyDocPageId} is null
+    then coalesce(${releases.mergedAt}, ${releaseNotesWritten.writtenAt})
+    else coalesce(${releases.mergedAt}, ${docPages.createdAt}) end`;
   const noteRows = await db
     .select({ id: releaseNotesWritten.id, releaseId: releaseNotesWritten.releaseId, releaseCode: releases.code, at: noteAt, title: releaseNotesWritten.title, body: releaseNotesWritten.body })
     .from(releaseNotesWritten)
     .leftJoin(releases, eq(releases.id, releaseNotesWritten.releaseId))
+    .leftJoin(docPages, eq(docPages.id, releaseNotesWritten.legacyDocPageId))
     .where(and(eq(releaseNotesWritten.projectId, project.id), sql`${noteAt} > ${since.toISOString()}::timestamptz`))
     .orderBy(desc(noteAt), asc(releaseNotesWritten.id))
     .limit(BACKFILL_MAX_NOTES);
