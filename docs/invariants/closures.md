@@ -111,6 +111,9 @@ Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
   `C1`); un id sconosciuto si scarta, e così una prova che non vale per
   quella voce (di prima della sua nascita, una mail di un thread non suo) e
   una voce senza prove.
+- **`--max-usd` frena due volte**: sulla stima, prima di ogni run, e sul
+  costo VERO sommato lotto per lotto (l'uso del run; senza, la stima del
+  lotto): oltre il tetto lo script si ferma prima del lotto successivo.
 - **Nessuna notifica** (`notify: false`). Un lotto non mescola mai due
   progetti. `--dry` non scrive niente (runner non avvolto e `record: false`).
 

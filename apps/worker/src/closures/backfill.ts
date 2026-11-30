@@ -79,8 +79,10 @@ import { limitTextOfRun, runWithProviders, type SelectDeps } from "../providers/
  *   Una proposta della posta non diventa mai una card (§4, come la #170).
  * - Nessuna notifica (§6): `notify: false` al percorso della posta.
  * - Prima di ogni run stampa il PIANO con la stima del costo, e si ferma se
- *   supera `--max-usd` (default 5 $) senza chiamare il modello. Alla fine il
- *   costo vero: da `agent_runs`, o dai run stessi con `--dry`.
+ *   supera `--max-usd` (default 5 $) senza chiamare il modello. Durante il
+ *   giro somma il costo VERO di ogni lotto (dall'uso del run) e lo stampa; se
+ *   supera `--max-usd` si ferma prima del lotto successivo. Alla fine il costo
+ *   vero: da `agent_runs`, o dai run stessi con `--dry`.
  * - `--dry` non scrive NIENTE (né `closures`, né le voci, né `agent_runs`:
  *   il runner non è avvolto dal `TrackingAgentRunner` e il tag ha `record:
  *   false`), ma chiama il modello: è l'unico modo di sapere cosa farebbe. Le
@@ -719,6 +721,8 @@ export interface BackfillReport {
   dropped: number;
   failedBatches: number;
   stoppedByLimit: boolean;
+  /** Il costo VERO dei run fatti ha superato `--max-usd`: lo script si è fermato prima del lotto successivo. */
+  stoppedByBudget: boolean;
 }
 
 /**
@@ -755,7 +759,7 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
   const { db, out } = deps;
   const now = deps.now ?? (() => new Date());
   const startedAt = now();
-  const report: BackfillReport = { aborted: false, batches: 0, items: 0, estimateUsd: 0, costUsd: 0, closed: 0, cards: 0, nothing: 0, dropped: 0, failedBatches: 0, stoppedByLimit: false };
+  const report: BackfillReport = { aborted: false, batches: 0, items: 0, estimateUsd: 0, costUsd: 0, closed: 0, cards: 0, nothing: 0, dropped: 0, failedBatches: 0, stoppedByLimit: false, stoppedByBudget: false };
 
   const projectRows = await db
     .select({ id: projects.id, code: projects.code })
@@ -802,11 +806,18 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
     return report;
   }
 
-  // 2. Un run per lotto, poi le decisioni.
-  let dryCost = 0;
+  // 2. Un run per lotto, poi le decisioni. Il costo VERO si somma lotto per
+  // lotto (dall'uso del run; senza, vale la stima del lotto, per eccesso): oltre
+  // `--max-usd` lo script si ferma, perché la stima è un freno, non una garanzia.
+  let spent = 0;
   const dry: DryBudget = { mail: new Map(), thread: new Map() };
   for (const [index, batch] of batches.entries()) {
     const label = `${batch.project.code} lotto ${index + 1}/${batches.length}`;
+    if (spent > opts.maxUsd) {
+      out(`FERMO: il costo vero ${usd(spent)} ha superato --max-usd ${usd(opts.maxUsd)}; restano ${batches.length - index} lotti non fatti. Rilancia con --project o alza --max-usd.`);
+      report.stoppedByBudget = true;
+      break;
+    }
     let run;
     try {
       run = await runWithProviders(
@@ -836,7 +847,9 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
       report.stoppedByLimit = true;
       break;
     }
-    dryCost += run.value.usage?.totalCostUsd ?? 0;
+    const batchCost = run.value.usage?.totalCostUsd ?? estimateBatch(batch.prompt.length, batch.items.length, deps.model).usd;
+    spent += batchCost;
+    out(`${label}: costo ${usd(batchCost)}, finora ${usd(spent)} (tetto ${usd(opts.maxUsd)}).`);
     const text = textFromRun(run.value);
     const parsed = text === null ? null : parseAgentJson(backfillOutputSchema, text);
     if (parsed === null) {
@@ -878,7 +891,7 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
 
   // 3. Il costo vero: dalle righe di `agent_runs` del giro, o dai run stessi con --dry (che non ne scrive).
   if (opts.dry) {
-    report.costUsd = dryCost;
+    report.costUsd = spent;
   } else {
     const [row] = await db
       .select({ cost: sql<number>`coalesce(sum(${agentRuns.costUsd}), 0)::float8` })
@@ -887,7 +900,7 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
     report.costUsd = row?.cost ?? 0;
   }
   out(
-    `Fatto${opts.dry ? " (--dry, niente scritto)" : ""}: ${report.closed} ${opts.dry ? "chiuderebbe da sola" : "chiuse da sole"}, ${report.cards} card, ${report.nothing} niente, ${report.dropped} scartate, ${report.failedBatches} lotti falliti${report.stoppedByLimit ? ", fermo per limite" : ""}. Costo vero ${usd(report.costUsd)} (stima ${usd(report.estimateUsd)}).`,
+    `Fatto${opts.dry ? " (--dry, niente scritto)" : ""}: ${report.closed} ${opts.dry ? "chiuderebbe da sola" : "chiuse da sole"}, ${report.cards} card, ${report.nothing} niente, ${report.dropped} scartate, ${report.failedBatches} lotti falliti${report.stoppedByLimit ? ", fermo per limite" : ""}${report.stoppedByBudget ? ", fermo per --max-usd" : ""}. Costo vero ${usd(report.costUsd)} (stima ${usd(report.estimateUsd)}).`,
   );
   return report;
 }

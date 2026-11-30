@@ -84,13 +84,16 @@ const SECRET_MAIL_TEXT = "Risolto, il posizionamento di DB Hotel è online (test
 /** Risponde in base al prompt: `reply(prompt)` sceglie gli id corti cercandoli per titolo. */
 class FakeRunner implements AgentRunner {
   calls: AgentRunOptions[] = [];
-  constructor(private readonly reply: (prompt: string) => unknown) {}
+  constructor(
+    private readonly reply: (prompt: string) => unknown,
+    private readonly cost = 0.01,
+  ) {}
   async run(opts: AgentRunOptions): Promise<AgentRunResult> {
     this.calls.push(opts);
     return {
       output: JSON.stringify(this.reply(opts.prompt)),
       exitCode: 0,
-      usage: { totalCostUsd: 0.01, models: [{ model: "claude-sonnet", inputTokens: 1000, outputTokens: 100, cacheReadTokens: 0, cacheCreationTokens: 0, costUsd: 0.01 }] },
+      usage: { totalCostUsd: this.cost, models: [{ model: "claude-sonnet", inputTokens: 1000, outputTokens: 100, cacheReadTokens: 0, cacheCreationTokens: 0, costUsd: this.cost }] },
     };
   }
 }
@@ -263,6 +266,22 @@ describe("il piano e il freno del costo", () => {
     expect(lines.join("\n")).toContain(`${p.code}: 1 lotti, 1 task, 0 richieste, 0 proposte`);
     expect(lines.join("\n")).toContain("FERMO: la stima");
     expect(await db.select().from(agentRuns)).toHaveLength(0);
+  });
+
+  it("il costo VERO si somma lotto per lotto: oltre --max-usd lo script si ferma prima del lotto successivo, e lo stampa", async () => {
+    const p = await project();
+    for (const title of ["Uno", "Due", "Tre", "Quattro"]) await task(p.projectId, title);
+    // La stima di 4 lotti sta sotto il tetto; ogni run costa davvero 1 $.
+    const runner = new FakeRunner(() => ({ resolutions: [] }), 1);
+    const lines: string[] = [];
+    const report = await runBackfill(deps(runner, lines), options({ batch: 1, maxUsd: 1.5 }));
+    expect(report.estimateUsd).toBeLessThan(1.5);
+    expect(runner.calls).toHaveLength(2);
+    expect(report).toMatchObject({ stoppedByBudget: true, costUsd: 2 });
+    const out = lines.join("\n");
+    expect(out).toContain("lotto 1/4: costo $1.0000, finora $1.0000 (tetto $1.5000)");
+    expect(out).toContain("FERMO: il costo vero $2.0000 ha superato --max-usd $1.5000; restano 2 lotti non fatti");
+    expect(out).toContain("fermo per --max-usd");
   });
 
   it("--project di un codice che non c'è: niente run", async () => {
