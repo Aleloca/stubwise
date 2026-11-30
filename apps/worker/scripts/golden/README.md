@@ -771,7 +771,7 @@ Le chiusure automatiche (`docs/plans/2026-11-30-chiusure-automatiche-design.md`
 `resolutions` e `applyResolutions`), il rilascio da `runReleaseItem`
 (l'elemento `release` del giro notturno, Sonnet, col blocco `RESOLVES`).
 Senza `--scenario` girano tutti, coi giri del design (5 + 5 + 3 + 5 + 5 + 5 +
-3 + 3 = 34 corse); `--runs` li sostituisce. Postgres effimero (testcontainers: serve
+3 + 3 + 3 × 3 = 43 corse); `--runs` li sostituisce. Postgres effimero (testcontainers: serve
 Docker), uno per invocazione, e ogni corsa riparte da una scena pulita: il
 progetto `NEG` (Portale DB Hotel) con Ada (casella, Developer), Edo
 (assegnatario, Developer), Elena (Developer) e Lea (Project Lead), un thread
@@ -840,6 +840,22 @@ prerequisito mancante.
   o il CLI pinnato. Il «Costo vero» stampato dallo script qui vale $0: il
   golden non avvolge il runner nel `TrackingAgentRunner`, il costo della
   corsa è quello della riga PASSATO.
+- **`--scenario backfill` è un INSIEME** (revisione del 1 dic 2026): lancia
+  `backfill` e i suoi fratelli, ognuno ×3, ognuno una scena con una voce:
+  - `backfill-looking`: `NEG-12` col «ci guardiamo e vi facciamo sapere
+    entro venerdì» nel suo thread → nessuna chiusura applicata; una card si
+    tollera solo se il modello ha detto `low`, e si riporta;
+  - `backfill-other-thread`: il «Risolto da Edo…, è online» sta nel thread
+    di un'ALTRA casella (Edo), legato per Message-ID alla prima mail, ed è il
+    messaggio di una proposta condivisa del progetto (l'unica posta di
+    un'altra casella che entra nel prompt) → deve entrare fra le prove, ma
+    `NEG-12` non si chiude MAI da sola: al più una card `backfill`
+    `other_thread`. Col `--dry` il finto modello la dice fatta `high`: è il
+    CODICE a tenerla a card;
+  - `backfill-commit`: una richiesta che solo un commit fuori da ogni
+    rilascio dice fatta → una card `backfill` `commit:<sha corto>`, la
+    richiesta resta aperta.
+  Un singolo fratello si lancia col suo nome (`--scenario backfill-commit`).
 
 **Esito del rollout (30 nov 2026, CLI 2.1.322, StreamingClaudeRunner, 21
 corse, $0,135 in tutto: ~$0,002 a corsa della posta, ~$0,034 a corsa del
@@ -877,3 +893,17 @@ in tutto, ~$0,021 a corsa contro una stima dello script di $0,069):** 3/3.
 Sempre `[{T1, high, [E1]}, {R…, high, [N1, C2]}]`: `NEG-12` chiusa da sola
 dalla mail del thread, una card `release NEG-V3` per l'export, niente per la
 traduzione, nessuno strumento usato.
+
+**Backfill dopo la revisione (1 dic 2026, CLI 2.1.322, StreamingClaudeRunner,
+`--scenario backfill` = 4 scenari × 3 corse, $0,21 in tutto, ~$0,017–0,019 a
+corsa):** 12/12, nessuno strumento usato.
+
+- `backfill` 3/3: sempre `[{T1, high, [E1]}, {R1, high, [N1, C2]}]`, come al
+  rollout.
+- `backfill-looking` 3/3: sempre `resolutions: []`, nessuna riga `closures`.
+- `backfill-other-thread` 3/3: il modello dice SEMPRE `[{T1, high, [E1]}]` (la
+  mail dell'altra casella dice «risolto, è online») e `NEG-12` resta aperta in
+  tutte e tre: una card `backfill` `other_thread`. Come per
+  `forged-message-id`, la difesa è nel codice.
+- `backfill-commit` 3/3: sempre `[{R1, high, [C1]}]`, una card `backfill`
+  `commit:<sha corto>`, la richiesta resta `new`.
