@@ -13,6 +13,7 @@ import type { ActivityEntry, DecisionRequest, Person, Task } from "../../data/ty
 import { can, useViewer } from "../../data/viewing";
 import { shortWeekIn } from "../../domain/weeks";
 import { formatDateTime, relativeTime } from "../../notifications/time";
+import { closureEvidenceLabel } from "../../tasks-ui/closureEvidence";
 import { inputClass } from "../../tasks-ui/Dialog";
 import { Markdown } from "../../tasks-ui/Markdown";
 import { Avatar } from "../../tasks-ui/PersonChip";
@@ -258,7 +259,7 @@ function closureWhy(
     return c.releaseCode ? t(`${words}.${how}Release`, { code: c.releaseCode }) : t(`${words}.${how}ReleaseNoCode`);
   if (c.source === "email") return t(`${words}.${how}Email`);
   if (c.source === "backfill")
-    return c.evidence ? t(`${words}.${how}Backfill`, { evidence: c.evidence }) : t(`${words}.${how}BackfillNoEvidence`);
+    return c.evidence ? t(`${words}.${how}Backfill`, { evidence: closureEvidenceLabel(c.evidence, t) }) : t(`${words}.${how}BackfillNoEvidence`);
   return t(`${words}.${how}`);
 }
 

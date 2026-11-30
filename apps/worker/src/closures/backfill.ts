@@ -26,6 +26,7 @@ import {
   type Db,
   type ThreadClosureTarget,
 } from "@stubwise/db";
+import { closureEvidenceCode } from "@stubwise/shared";
 import { and, asc, desc, eq, gt, gte, inArray, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ClaudeCliRunner } from "../agent/claude-cli.js";
@@ -581,9 +582,10 @@ export async function decide(db: Db, batch: BackfillBatch, resolutions: readonly
     let source: ClosureSourceRef;
     if (release) source = { kind: "release", releaseId: release.releaseId!, code: release.releaseCode };
     else if (mailFirst) source = { kind: "email", emailMessageId: mailFirst.mail.id };
-    else if (notes.length > 0) source = { kind: "backfill", code: "nota di rilascio storica" };
-    else if (otherMails.length > 0) source = { kind: "backfill", code: "mail di un altro thread" };
-    else source = { kind: "backfill", code: commits[0]!.id.slice(0, 7) };
+    // La prova del backfill è un CODICE (`commit:<sha>`, `other_thread`, `legacy_note`): il client la traduce.
+    else if (notes.length > 0) source = { kind: "backfill", code: closureEvidenceCode({ kind: "legacy_note" }) };
+    else if (otherMails.length > 0) source = { kind: "backfill", code: closureEvidenceCode({ kind: "other_thread" }) };
+    else source = { kind: "backfill", code: closureEvidenceCode({ kind: "commit", sha: commits[0]!.id.slice(0, 7) }) };
     decisions.push({ ...base, outcome: { action: "card", source } });
   }
   return { decisions, dropped };
@@ -733,7 +735,7 @@ const usd = (n: number): string => `$${n.toFixed(4)}`;
 function describeSource(source: ClosureSourceRef): string {
   if (source.kind === "email") return `email ${source.emailMessageId}`;
   if (source.kind === "release") return `release ${source.code ?? source.releaseId}`;
-  return `backfill «${source.code ?? ""}»`;
+  return `backfill ${source.code ?? ""}`;
 }
 
 function describeEvidence(list: readonly BackfillEvidence[]): string {

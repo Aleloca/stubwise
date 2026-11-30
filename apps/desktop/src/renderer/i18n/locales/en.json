@@ -1887,6 +1887,11 @@
         "aRelease": "a release",
         "backfill": "From the open items check"
       },
+      "evidence": {
+        "commit": "commit {{sha}}",
+        "other_thread": "an email from another thread",
+        "legacy_note": "a historical release note"
+      },
       "close": "Close",
       "closeLabel": "Close {{code}}",
       "keepOpen": "Keep open",

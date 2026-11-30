@@ -369,7 +369,7 @@ describe("chiudere da sola: solo con la mail del thread della STESSA casella (le
     const [auto] = await db.select().from(closures).where(eq(closures.targetId, done));
     expect(auto).toMatchObject({ state: "applied", auto: true, source: "email", sourceRef: th.resolved!.id });
     const [card] = await db.select().from(closures).where(eq(closures.targetId, forged));
-    expect(card).toMatchObject({ state: "suggested", source: "backfill", sourceRef: null, sourceCode: "mail di un altro thread" });
+    expect(card).toMatchObject({ state: "suggested", source: "backfill", sourceRef: null, sourceCode: "other_thread" });
     expect(forgedReply.id).not.toBe(th.resolved!.id);
     // Nessun rumore (§6): niente `closure.applied`.
     expect(await db.select().from(notifications)).toHaveLength(0);
@@ -491,7 +491,7 @@ describe("le card dai rilasci e dai commit", () => {
     const [a] = await db.select().from(closures).where(eq(closures.targetId, shipped));
     expect(a).toMatchObject({ state: "suggested", auto: false, source: "release", sourceRef: rel.id, sourceCode: rel.code });
     const [b] = await db.select().from(closures).where(eq(closures.targetId, committed));
-    expect(b).toMatchObject({ state: "suggested", auto: false, source: "backfill", sourceRef: null, sourceCode: sha.slice(0, 7) });
+    expect(b).toMatchObject({ state: "suggested", auto: false, source: "backfill", sourceRef: null, sourceCode: `commit:${sha.slice(0, 7)}` });
     const [stillOpen] = await db.select({ status: backlogItems.status }).from(backlogItems).where(eq(backlogItems.id, shipped));
     expect(stillOpen!.status).toBe("new");
   });

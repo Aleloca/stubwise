@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { ClosureView } from "../../../data/closures/types";
 import { featureIntegrated } from "../../../data/integration";
 import { formatDateTime } from "../../../notifications/time";
+import { closureEvidenceLabel } from "../../../tasks-ui/closureEvidence";
 
 // Pezzi comuni alla card «Sembra fatta: chiudere?» (Decide) e al blocco
 // «Chiuse da sole»: la voce (codice e titolo, che la aprono) e il motivo.
@@ -88,14 +89,14 @@ export function ClosureReasonLine({ closure: c }: { closure: ClosureView }) {
     );
   }
   if (r.source === "backfill") {
-    // Il controllo delle voci aperte: la prova breve, dai dati (uno sha, «mail di un altro thread»).
+    // Il controllo delle voci aperte: la prova, dai dati come codice, tradotta qui.
     return (
       <p data-closure-reason="backfill" className="max-w-[72ch] text-sm text-ink-muted">
         {t("home.closures.reason.backfill")}
         {r.evidence ? (
           <>
             {": "}
-            <span className="num font-semibold text-ink [overflow-wrap:anywhere]">{r.evidence}</span>
+            <span className="num font-semibold text-ink [overflow-wrap:anywhere]">{closureEvidenceLabel(r.evidence, t)}</span>
           </>
         ) : (
           "."

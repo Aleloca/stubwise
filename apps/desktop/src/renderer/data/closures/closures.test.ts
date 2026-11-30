@@ -51,11 +51,11 @@ describe("la card del controllo delle voci aperte (backfill, 30 nov 2026)", () =
     expect(await api.closures.listClosureSuggestions()).toEqual([]);
     as("p-laura");
     const card = (await api.closures.listClosureSuggestions()).find((c) => c.id === "clo-stw-12");
-    expect(card).toMatchObject({ id: "clo-stw-12", target: { code: "STW-12" }, reason: { source: "backfill", evidence: "4f9c2e1" }, canDecide: true });
+    expect(card).toMatchObject({ id: "clo-stw-12", target: { code: "STW-12" }, reason: { source: "backfill", evidence: { kind: "commit", sha: "4f9c2e1" } }, canDecide: true });
     expect(await api.closures.confirmClosure("clo-stw-12")).toEqual({ ok: true });
     expect(familyOf(state.tasksById.get("t-stw-12")!)).toBe("closed");
     const entry = state.activity.find((e) => e.closure?.closureId === "clo-stw-12")!;
-    expect(entry).toMatchObject({ authorId: "p-laura", closure: { action: "closed", source: "backfill", auto: false, evidence: "4f9c2e1" } });
+    expect(entry).toMatchObject({ authorId: "p-laura", closure: { action: "closed", source: "backfill", auto: false, evidence: { kind: "commit", sha: "4f9c2e1" } } });
   });
 });
 

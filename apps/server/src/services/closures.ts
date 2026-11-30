@@ -24,7 +24,7 @@ import {
 } from "@stubwise/db";
 import { t, type Language } from "@stubwise/i18n";
 import { userIsFullAdmin } from "@stubwise/notifications";
-import type { Closure, ProjectPermission } from "@stubwise/shared";
+import { parseClosureEvidenceCode, type Closure, type ClosureEvidenceKind, type ProjectPermission } from "@stubwise/shared";
 import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { inProjects, projectIdsWithPermission, projectPermissionsFor, scopeIncludes, type ProjectScope } from "../auth/access.js";
 import type { SessionUser } from "../auth/session.js";
@@ -208,6 +208,27 @@ const liveSuggestionSql = sql<boolean>`(
   or ${closures.source} = 'backfill'
 )`;
 
+/**
+ * La prova di una fonte `backfill` per le viste (Decide, la storia della
+ * task): il CODICE grezzo di `source_code` e, ricavati da lui, il tipo e lo
+ * sha corto, che il client traduce. Per le altre fonti tutto null.
+ */
+export function backfillEvidence(
+  source: string | null | undefined,
+  code: string | null | undefined,
+): { evidence: string | null; evidenceKind: ClosureEvidenceKind | null; evidenceSha: string | null } {
+  if (source !== "backfill") return { evidence: null, evidenceKind: null, evidenceSha: null };
+  const parsed = parseClosureEvidenceCode(code);
+  return { evidence: code ?? null, evidenceKind: parsed?.kind ?? null, evidenceSha: parsed?.kind === "commit" ? parsed.sha : null };
+}
+
+/** La prova del backfill per il registro decisioni, da template: il codice grezzo solo se ignoto. */
+function evidenceText(lang: Language, code: string | null): string {
+  const parsed = parseClosureEvidenceCode(code);
+  if (!parsed) return code ?? "";
+  return parsed.kind === "commit" ? t(lang, "decision.closure.evidence.commit", { sha: parsed.sha }) : t(lang, `decision.closure.evidence.${parsed.kind}`);
+}
+
 /** Le righe della vista: la chiusura, la voce, la fonte. Una query per elenco, mai una per riga. */
 async function loadViews(db: Db, viewer: Viewer, conditions: (SQL | undefined)[], order: SQL[], limit?: number): Promise<Closure[]> {
   const scopes = await viewerScopes(db, viewer);
@@ -279,8 +300,8 @@ async function loadViews(db: Db, viewer: Viewer, conditions: (SQL | undefined)[]
         excerpt: r.source === "email" ? (r.excerpt ?? null) : null,
         releaseId: r.source === "release" ? r.sourceRef : null,
         releaseCode: r.source === "release" ? (r.sourceCode ?? r.releaseCode ?? null) : null,
-        // Il backfill (design del backfill §5): la prova breve, mai testo del modello.
-        evidence: r.source === "backfill" ? (r.sourceCode ?? null) : null,
+        // Il backfill (design del backfill §5): la prova come CODICE, mai testo del modello; il client la traduce.
+        ...backfillEvidence(r.source, r.sourceCode),
       },
       state: r.state,
       auto: r.auto,
@@ -437,7 +458,7 @@ export async function confirmClosure(db: Db, viewer: Viewer, id: string): Promis
         ? t(lang, "decision.closure.source.email")
         : row.source === "release"
           ? t(lang, "decision.closure.source.release", { release: row.sourceCode ?? "" })
-          : t(lang, "decision.closure.source.backfill", { evidence: row.sourceCode ?? "" });
+          : t(lang, "decision.closure.source.backfill", { evidence: evidenceText(lang, row.sourceCode) });
     await recordDecision(tx, {
       projectId: row.projectId,
       source: "closure",

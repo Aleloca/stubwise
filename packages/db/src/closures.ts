@@ -49,7 +49,7 @@ export interface ClosureTarget {
  * `docs/plans/2026-11-30-chiusure-backfill-design.md` §5): il controllo a mano
  * delle voci aperte, la cui prova (un commit fuori da ogni rilascio, una mail
  * di un altro thread) non ha una riga a cui puntare — `code` la dice in breve
- * (lo sha corto, «mail di un altro thread»). Una fonte `backfill` PROPONE e
+ * come CODICE (`commit:<sha>`, `other_thread`, `legacy_note`). Una fonte `backfill` PROPONE e
  * basta: {@link revalidateTarget} con `auto` la rifiuta (`suggest_only`).
  */
 export type ClosureSourceRef =

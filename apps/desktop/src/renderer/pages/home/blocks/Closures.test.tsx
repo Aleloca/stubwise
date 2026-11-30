@@ -134,7 +134,7 @@ describe("la card del controllo delle voci aperte (backfill)", () => {
       projectId: "prj-stw",
       projectCode: "STW",
       target: { kind: "task", id: "t-stw-12", code: "STW-12", title: "Timeline view of planned weeks" },
-      reason: { source: "backfill", fromName: null, fromAddress: null, receivedAt: null, excerpt: null, releaseId: null, releaseCode: null, evidence: "4f9c2e1" },
+      reason: { source: "backfill", fromName: null, fromAddress: null, receivedAt: null, excerpt: null, releaseId: null, releaseCode: null, evidence: { kind: "commit", sha: "4f9c2e1" } },
       state: "suggested",
       auto: false,
       createdAt: now(),
@@ -143,8 +143,29 @@ describe("la card del controllo delle voci aperte (backfill)", () => {
       canReopen: false,
     };
     renderWithData(<ClosureDecisionItem closure={view} onOpenTask={() => {}} />, { personId: ME });
-    expect(document.querySelector("[data-closure-reason='backfill']")?.textContent).toBe("From the open items check: 4f9c2e1");
+    expect(document.querySelector("[data-closure-reason='backfill']")?.textContent).toBe("From the open items check: commit 4f9c2e1");
     expect(screen.getAllByText("From the open items check").length).toBeGreaterThan(0);
+  });
+
+  it("la prova arriva come codice e si traduce: una mail di un altro thread, una nota storica", () => {
+    const base: ClosureView = {
+      id: "clo-c",
+      projectId: "prj-stw",
+      projectCode: "STW",
+      target: { kind: "task", id: "t-stw-12", code: "STW-12", title: "Timeline view of planned weeks" },
+      reason: { source: "backfill", fromName: null, fromAddress: null, receivedAt: null, excerpt: null, releaseId: null, releaseCode: null, evidence: { kind: "other_thread" } },
+      state: "suggested",
+      auto: false,
+      createdAt: now(),
+      decidedAt: null,
+      canDecide: true,
+      canReopen: false,
+    };
+    const { unmount } = renderWithData(<ClosureDecisionItem closure={base} onOpenTask={() => {}} />, { personId: ME });
+    expect(document.querySelector("[data-closure-reason='backfill']")?.textContent).toBe("From the open items check: an email from another thread");
+    unmount();
+    renderWithData(<ClosureDecisionItem closure={{ ...base, reason: { ...base.reason, evidence: { kind: "legacy_note" } } }} onOpenTask={() => {}} />, { personId: ME });
+    expect(document.querySelector("[data-closure-reason='backfill']")?.textContent).toBe("From the open items check: a historical release note");
   });
 });
 

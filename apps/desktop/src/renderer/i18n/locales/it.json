@@ -1887,6 +1887,11 @@
         "aRelease": "un rilascio",
         "backfill": "Dal controllo delle voci aperte"
       },
+      "evidence": {
+        "commit": "il commit {{sha}}",
+        "other_thread": "una mail di un altro thread",
+        "legacy_note": "una nota di rilascio storica"
+      },
       "close": "Chiudi",
       "closeLabel": "Chiudi {{code}}",
       "keepOpen": "Lascia aperta",

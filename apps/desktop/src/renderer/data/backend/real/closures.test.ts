@@ -110,8 +110,12 @@ describe("createRealClosures", () => {
   });
 
   it("il controllo delle voci aperte (`backfill`): la fonte e la prova breve arrivano alla vista; anche sulla voce e nella storia", () => {
-    const view = toClosureView(closure({ reason: { source: "backfill", evidence: "4f9c2e1" } }));
-    expect(view?.reason).toMatchObject({ source: "backfill", evidence: "4f9c2e1", releaseCode: null, fromAddress: null });
+    const view = toClosureView(closure({ reason: { source: "backfill", evidence: "commit:4f9c2e1", evidenceKind: "commit", evidenceSha: "4f9c2e1" } }));
+    expect(view?.reason).toMatchObject({ source: "backfill", evidence: { kind: "commit", sha: "4f9c2e1" }, releaseCode: null, fromAddress: null });
+    // Il codice grezzo non si mostra mai: senza il tipo (un server di prima, un tipo nuovo) la prova non c'è.
+    expect(toClosureView(closure({ reason: { source: "backfill", evidence: "commit:4f9c2e1" } }))?.reason.evidence).toBeNull();
+    expect(toClosureView(closure({ reason: { source: "backfill", evidence: "x", evidenceKind: "UNKNOWN" as never } }))?.reason.evidence).toBeNull();
+    expect(toClosureView(closure({ reason: { source: "backfill", evidence: "other_thread", evidenceKind: "other_thread" } }))?.reason.evidence).toEqual({ kind: "other_thread" });
     expect(itemClosureOf({ id: ID, canReopen: true, source: "backfill", auto: false, closedAt: null })).toEqual({
       closure: { id: ID, canReopen: true, source: "backfill", auto: false, closedAt: null },
     });

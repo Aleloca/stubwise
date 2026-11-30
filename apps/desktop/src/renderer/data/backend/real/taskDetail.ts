@@ -2,6 +2,7 @@ import type { DecisionRequestView, TaskActivityEntryView } from "@stubwise/share
 import type * as Fake from "../../api";
 import type { ActivityEntry, DecisionRequest, StoredLinkKind } from "../../types";
 import { appClient } from "./client";
+import { evidenceOf } from "./closures";
 import { reread } from "./tasks";
 
 // Il dettaglio della task nella build app (integrazione area 2, fetta 1):
@@ -56,7 +57,7 @@ function closureOf(c: TaskActivityEntryView["closure"]): Pick<ActivityEntry, "cl
       source: c.source === "email" || c.source === "release" || c.source === "backfill" ? c.source : null,
       auto: c.auto === true,
       releaseCode: c.releaseCode ?? null,
-      evidence: c.evidence ?? null,
+      evidence: evidenceOf(c.evidenceKind, c.evidenceSha),
     },
   };
 }

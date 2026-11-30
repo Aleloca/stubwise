@@ -109,7 +109,7 @@ export const CLOSURES: ClosureDef[] = [
       excerpt: null,
       releaseId: null,
       releaseCode: null,
-      evidence: "4f9c2e1",
+      evidence: { kind: "commit", sha: "4f9c2e1" },
     },
     mailPersonIds: [],
     state: "suggested",

@@ -4,7 +4,9 @@
 // Decide (`suggested`) e il blocco «Chiuse da sole» (le automatiche degli
 // ultimi 7 giorni, con «Riapri»).
 
-/** `backfill` = il controllo delle voci aperte (30 nov 2026): la prova breve sta in `reason.evidence`. */
+import type { ClosureEvidence } from "../model";
+
+/** `backfill` = il controllo delle voci aperte (30 nov 2026): la prova sta in `reason.evidence`. */
 export type ClosureSource = "email" | "release" | "backfill";
 export type ClosureState = "suggested" | "applied" | "dismissed" | "reopened";
 
@@ -18,8 +20,8 @@ export interface ClosureReason {
   releaseId: string | null;
   /** `AUD-V3`. */
   releaseCode: string | null;
-  /** Solo per `backfill`: la prova breve (lo sha corto di un commit, «mail di un altro thread»). */
-  evidence?: string | null;
+  /** Solo per `backfill`: la prova (un commit, una mail di un altro thread, una nota storica), da tradurre. */
+  evidence?: ClosureEvidence | null;
 }
 
 /** Una chiusura come la legge chi guarda. */

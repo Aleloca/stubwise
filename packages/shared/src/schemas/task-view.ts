@@ -309,8 +309,12 @@ export const taskActivityEntryViewSchema = z.object({
       source: z.enum(["email", "release", "backfill"]).nullable().default(null),
       auto: z.boolean().default(false),
       releaseCode: z.string().nullable().default(null),
-      /** Solo per `backfill`: la prova breve (sha corto, «mail di un altro thread»). Additivo. */
+      /** Solo per `backfill`: il CODICE grezzo della prova (`commit:<sha>`, `other_thread`, `legacy_note`). Additivo. */
       evidence: z.string().nullable().default(null),
+      /** Solo per `backfill`: il tipo della prova, ricavato dal server dal codice; il client lo traduce. Additivo. */
+      evidenceKind: z.enum(["commit", "other_thread", "legacy_note"]).nullable().default(null),
+      /** Solo per una prova `commit`: lo sha corto. Additivo. */
+      evidenceSha: z.string().nullable().default(null),
     })
     .optional(),
 });

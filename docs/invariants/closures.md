@@ -101,8 +101,12 @@ Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
   `email` non ammessa (`source_not_admitted`, né card né chiusura).
 - **La fonte `backfill` propone e basta**: `revalidateTarget` con `auto` la
   rifiuta (`suggest_only`, un motivo da card). `source_ref` è null solo per
-  lei (CHECK della 0254); la prova breve sta in `source_code` (sha corto,
-  «mail di un altro thread», «nota di rilascio storica»), dai dati.
+  lei (CHECK della 0254); la prova sta in `source_code` come CODICE
+  (`commit:<sha corto>`, `other_thread`, `legacy_note`;
+  `closureEvidenceCode`/`parseClosureEvidenceCode` di `@stubwise/shared`),
+  mai come testo in una lingua: il server ne ricava `evidenceKind` ed
+  `evidenceSha` (additivi, accanto al codice grezzo `evidence`), il desktop e
+  il registro decisioni (`decision.closure.evidence.*`) la traducono.
 - Tutto il resto è una card: una nota con un rilascio → `release`; la mail
   del thread ma `low` → `email`; una mail di un altro thread, una nota
   storica o un commit → `backfill`. Una proposta della posta non diventa mai

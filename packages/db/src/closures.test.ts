@@ -603,14 +603,14 @@ describe("reopenClosure: i rifiuti", () => {
 
 
 describe("la fonte `backfill` (design del backfill §4, §5): propone e basta", () => {
-  const viaBackfill = (code: string | null = "abc1234"): ClosureSourceRef => ({ kind: "backfill", code });
+  const viaBackfill = (code: string | null = "commit:abc1234"): ClosureSourceRef => ({ kind: "backfill", code });
 
   it("la card nasce senza `source_ref`, con la prova breve in `source_code`", async () => {
     const tk = await newTask();
     const s = await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: viaBackfill() }));
     expect(s).toMatchObject({ ok: true, created: true });
     const [row] = await db.select().from(closures).where(eq(closures.id, (s as { closureId: string }).closureId));
-    expect(row).toMatchObject({ source: "backfill", sourceRef: null, sourceCode: "abc1234", state: "suggested", auto: false });
+    expect(row).toMatchObject({ source: "backfill", sourceRef: null, sourceCode: "commit:abc1234", state: "suggested", auto: false });
   });
 
   it("una chiusura AUTOMATICA dal backfill si rifiuta (`suggest_only`, un motivo da card): la task resta aperta, niente righe", async () => {
@@ -623,10 +623,10 @@ describe("la fonte `backfill` (design del backfill §4, §5): propone e basta", 
 
   it("una persona conferma la card: chiusa, `applied` con chi ha confermato, la fonte resta `backfill`", async () => {
     const r = await newRequest();
-    const s = await db.transaction((tx) => suggestClosure(tx, { target: request(r.id), source: viaBackfill("mail di un altro thread") }));
+    const s = await db.transaction((tx) => suggestClosure(tx, { target: request(r.id), source: viaBackfill("other_thread") }));
     const suggestionId = (s as { closureId: string }).closureId;
     expect(
-      await db.transaction((tx) => applyClosure(tx, { target: request(r.id), source: viaBackfill("mail di un altro thread"), auto: false, actorId: userId, suggestionId })),
+      await db.transaction((tx) => applyClosure(tx, { target: request(r.id), source: viaBackfill("other_thread"), auto: false, actorId: userId, suggestionId })),
     ).toEqual({ ok: true, closureId: suggestionId });
     const [row] = await db.select().from(closures).where(eq(closures.id, suggestionId));
     expect(row).toMatchObject({ state: "applied", auto: false, decidedByUserId: userId, source: "backfill", sourceRef: null });
@@ -640,6 +640,6 @@ describe("la fonte `backfill` (design del backfill §4, §5): propone e basta", 
     const tk = await newTask();
     const s = await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: viaBackfill() }));
     await db.update(closures).set({ state: "dismissed" }).where(eq(closures.id, (s as { closureId: string }).closureId));
-    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: viaBackfill("def5678") }))).toEqual({ ok: false, reason: "dismissed" });
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: viaBackfill("commit:def5678") }))).toEqual({ ok: false, reason: "dismissed" });
   });
 });
