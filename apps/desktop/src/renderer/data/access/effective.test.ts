@@ -105,6 +105,12 @@ const LOST_AFTER_FIXTURE: Readonly<Record<string, { who: string; reason: string 
     who: "anyone",
     reason: "area 8, F4a-1: `monitor.view` fuori dal preset `User`",
   },
+  // 29 nov 2026: le regole d'ammissione della posta non esistono più, e il
+  // permesso di vederle con loro (la classificazione nuova è l'unica).
+  "mail_admission.view": {
+    who: "anyone",
+    reason: "29 nov 2026: niente più ammissione della posta",
+  },
 };
 
 /** Chi guadagna `support.manage` dal reparto perché il seme lo fa Contributor (`persona|progetto`). */
@@ -295,7 +301,8 @@ describe("Claude, insieme fisso (R-L9, R-L11)", () => {
       (p) => INSTANCE_SET.has(p) && hexToBits(rows[p]!, projects.length)[0],
     );
     expect([...CLAUDE_PROJECT_PERMISSIONS].sort()).toEqual(
-      projectBefore.filter((p) => LOST_AFTER_FIXTURE[p]?.who !== CLAUDE_ID).sort(),
+      // Un permesso perso «per tutti» e tolto dal codice (`mail_admission.view`) non è più né d'istanza né di progetto.
+      projectBefore.filter((p) => LOST_AFTER_FIXTURE[p]?.who !== CLAUDE_ID && LOST_AFTER_FIXTURE[p]?.who !== "anyone").sort(),
     );
     expect([...CLAUDE_INSTANCE_PERMISSIONS].sort()).toEqual(instanceBefore.sort());
   });

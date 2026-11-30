@@ -8,12 +8,15 @@
 > `docs/invariants/*.md`.
 
 - **La proposta CONDIVISA (area 6, F2, D4): chi la riceve, chi la vede, chi
-  la decide.** La classificazione nuova (`MAIL_CLASSIFY_V2`, `classify-v2.ts`)
-  manda OGNI email ricevuta al modello (niente `admit` né regole della posta;
-  `admitted` resta il confine fra «classificabile» e «contesto del thread»),
-  UNA volta per Message-ID, e produce una proposta per email e progetto
-  (`email_proposals.rfc_message_id` unico col progetto, `audience =
-  mail_recipients`).
+  la decide.** La classificazione (`classify-v2.ts`; dal 29 nov 2026 l'UNICA:
+  il flag `MAIL_CLASSIFY_V2` non c'è più) manda OGNI email ricevuta al modello
+  — niente cancello d'ammissione, niente liste d'esclusione, niente regole
+  della posta (scelte B, C e D del maintainer); `admitted` resta il confine fra
+  «classificabile» e «contesto del thread» —, UNA volta per Message-ID, e
+  produce una proposta per email e progetto (`email_proposals.rfc_message_id`
+  unico col progetto, `audience = mail_recipients`). Il progetto lo sceglie il
+  modello fra i candidati dei destinatari; una mail senza candidati si
+  classifica lo stesso (l'importanza serve) e non propone niente.
   - **Chi la riceve** (`publish-shared.ts`): i destinatari di ogni copia
     dell'email (mittente, to, cc, mai bcc; i proprietari delle caselle) che
     sono persone di Stubwise (`resolveRecipientUserIds`) E vedono il
@@ -39,8 +42,13 @@
     tutte le card chiuse); conferma parziale e modifiche dei soli campi
     consentiti; tutto o niente. Una task nata da qui ha `source = email`:
     contenuto da fuori per la regola «almeno B».
-  - Le proposte di PRIMA (`mailbox_owner`, per casella) restano com'erano e
-    si vedono anche in `/api/me/mail/proposals`, solo dal proprietario.
+  - Le proposte di PRIMA (`mailbox_owner`, per casella, e le card di
+    smistamento `email_triage`) non nascono più, e la migrazione 0249 ha
+    chiuso SCADUTE quelle ancora aperte, con le loro card. Si vedono ancora in
+    `/api/me/mail/proposals`, solo dal proprietario, in SOLA LETTURA
+    (`mail-proposals-legacy.ts`: nessun `can*`, decidere risponde
+    `already_handled`; scelta (b) del maintainer, 29 nov 2026). La lettura si
+    toglie in un rilascio futuro.
   - **«Quale progetto?»** (review F2, 12 nov 2026): la ricevono i
     destinatari che vedono ALMENO UNO dei progetti incerti, e ognuno ha la
     SUA card con i soli progetti incerti che vede (`publish-shared.ts`). Lato
@@ -77,9 +85,11 @@
   («proposte spente: si legge, non si propone»: messaggi ed eventi ingeriti,
   zero `email_proposals`, zero notifiche, il runner mai chiamato).
   Riaccese, `google_accounts.proposals_since` (scritto dal PATCH solo nel
-  passaggio da spente ad accese) è il TAGLIO: la posta con `created_at`
-  precedente resta `new` e non si classifica mai (`classify.ts`), così
-  riaccenderle non sforna proposte sulla posta già letta. Il calendario non
+  passaggio da spente ad accese, e alla PRIMA connessione della casella,
+  revisione della #164) è il TAGLIO: la posta con `created_at` o
+  `received_at` precedente resta `new` e non si classifica mai
+  (`classify-v2.ts`), così riaccenderle non sforna proposte sulla posta già
+  letta, e collegare una casella non le sforna su mesi di posta ricevuta. Il calendario non
   ha taglio: un appuntamento propone solo se futuro e nella finestra, come al
   primo collegamento. Chi aggiunge una fase che propone la mette sotto lo
   stesso `if`, e chi aggiunge un percorso di classificazione mette lo stesso
@@ -89,21 +99,21 @@
   principale (tranne `workingLocation` e `birthday`); solo una riga con
   `proposal_candidate` può diventare una proposta, e la fase delle proposte
   lo filtra in SQL, anche per le occorrenze delle serie accese.
-  - **A flag spento il candidato è ESATTAMENTE quello di prima**: un titolo
-    e in perimetro per le regole (`routeEvent(...).inScope`). Un candidato
-    non torna indietro, e il suo progetto si tocca solo come prima. Test
-    «flag spento: stessi candidati e stesse proposte su un insieme misto».
-  - **A flag acceso** (`MAIL_CLASSIFY_V2`): un invitato o l'organizzatore,
-    escluso il proprietario, membro esplicito di UN progetto
-    (`projectBy: model`), calcolato per lotto. Con più progetti un evento
+  - **Il candidato** (la dottrina nuova, l'unica dal 29 nov 2026): un
+    invitato o l'organizzatore, escluso il proprietario, membro esplicito di
+    UN progetto (`projectBy: model`), calcolato per lotto. Niente regole della
+    posta: una riunione con soli esterni non propone niente, nemmeno se il
+    dominio del cliente era nelle regole di un progetto (scelta D del
+    maintainer, effetto voluto). Un candidato non torna indietro. Con più progetti un evento
     SINGOLO è candidato SENZA progetto e il progetto lo sceglie il modello,
     o lo chiede la «Quale progetto?» condivisa (lotto 9, voce 2 (a): la voce
     «Il progetto di un appuntamento con più candidati» più sotto); le
     occorrenze delle serie con più progetti restano senza proposta.
   - **Le due linee di base**: il primo giro completo dopo il deploy
     (`calendar_baseline_at`; il syncToken azzerato forza il resync) e il
-    primo giro col flag acceso (`calendar_v2_baseline_at`) chiudono
-    (`baseline`) ogni riga che vi DIVENTA candidata. Una casella collegata
+    primo giro con la dottrina nuova (`calendar_v2_baseline_at`) chiudono
+    (`baseline`) ogni riga che vi DIVENTA candidata. Senza il flag, una
+    casella con la seconda ancora vuota la fa al primo giro completo. Una casella collegata
     dopo il deploy nasce con la prima già fatta. Chi aggiunge un percorso
     che fa nascere candidati gli metta la stessa linea di base.
   - **La potatura** (`pruneOldCalendarEvents`): via le righe prima di −31
@@ -114,7 +124,7 @@
     senza il parametro `range` resta quello di prima, perché web e app
     leggono ancora i campi pesanti da lì.
   - Le proposte del calendario stanno anche in `/api/me/mail/proposals`
-    (col flag acceso, `kind: calendar`), decise dalla loro card. Dal lotto 9
+    (`kind: calendar`), decise dalla loro card. Dal lotto 9
     (voce 2 (d)) quelle degli eventi SINGOLI sono condivise fra gli
     invitati (audience `event_invitees`, la voce più sotto); le occorrenze
     delle serie e le proposte di prima restano `mailbox_owner`.
@@ -418,7 +428,7 @@
     dei dati).
 - **Il progetto di un appuntamento con più candidati, e la «Quale
   progetto?» condivisa del calendario (lotto 9, voce 2 (a), 24 nov 2026).**
-  Col flag acceso un evento SINGOLO i cui invitati portano a PIÙ progetti
+  Un evento SINGOLO i cui invitati portano a PIÙ progetti
   (quelli che il titolare della casella vede) non resta senza proposta.
   `apps/worker/src/google/calendar-guess.ts`, `calendar-shared.ts`
   (`publishCalendarChooseProposals`), server
@@ -503,7 +513,7 @@
   d'istanza. La riga `email_proposals` resta aperta finché un decisore non
   decide; l'esito si scrive con gli indici della card del proprietario
   (`sourceOptionIndices`) e lui lo legge in `decision`. Una proposta
-  superata nel thread chiude anche le copie passate (`classify.ts`). Il
+  superata nel thread chiude anche le copie passate (`classify-v2.ts`). Il
   calendario non si passa.
 - **Passare al progetto: le regole di contorno e i limiti accettati (22 ott
   2026).** Quattro cose che il punto sopra non dice e che non si deducono:
@@ -531,7 +541,8 @@
   confermano più nulla: la proposta è chiusa).
 - **La classificazione dei segnali email gira con la stessa dottrina
   dell'intake, non un'eccezione per la posta.**
-  `apps/worker/src/google/classify.ts` chiama `runAgentText` con
+  `apps/worker/src/google/classify-v2.ts` (l'unica classificazione dal 29 nov
+  2026: `classify.ts` tiene solo gli aiuti condivisi) lancia il run con
   `permissionMode: "default"` (MAI `"plan"`, che è la modalità di
   esplorazione read-only e invita l'agente a guardare il filesystem del
   container), una directory temporanea VUOTA come cwd e nessun tool: il
@@ -539,8 +550,8 @@
   non deve avere niente da toccare né niente da leggere oltre al messaggio
   stesso. La difesa vera però non è il prompt: è la RIVALIDAZIONE nel
   codice di ogni referente che il modello nomina (`projectId` dev'essere fra
-  i candidati del routing, `ticketNumber` fra i ticket aperti di quel
-  progetto, `dueDate` nel futuro) — un'azione che perde un referente
+  i candidati dei destinatari, l'incaricato fra i membri, `ticketNumber` fra
+  i ticket aperti di quel progetto, `dueDate` una data vera) — un'azione che perde un referente
   sparisce, e se non ne resta nessuna il messaggio diventa `ignored` senza
   proposta. Stessa forma di `apps/worker/src/backlog/prompts.ts` per
   l'intake: chi aggiunge un nuovo punto che manda testo non fidato al
@@ -571,8 +582,10 @@
   tocca `runAccountTick` non ci infili un accodamento per-progetto "per
   sicurezza": romperebbe l'indipendenza che il poller ha di proposito.
 - **UNA PROPOSTA PER RICHIESTA, NON PER MESSAGGIO** («la posta si legge per
-  conversazione», 14 set 2026). Di un thread si classifica **l'ULTIMO**
-  messaggio ammesso, valutando la conversazione, non ognuno: le tre card che
+  conversazione», 14 set 2026; portata nella classificazione nuova il 29 nov
+  2026, scelta A del maintainer, `classifyNewMessagesV2` e `classifyOne` in
+  `classify-v2.ts`). Di un thread con più messaggi da classificare nello
+  stesso giro si classifica **l'ULTIMO**, valutando la conversazione, non ognuno: le tre card che
   in produzione erano tre messaggi dello stesso scambio erano tre messaggi
   contati come tre richieste. I precedenti si chiudono `ignored` con un
   outcome che dice da cosa sono superati (`superseded_in_thread`), mai in
@@ -581,22 +594,27 @@
   Quando il thread ha già una proposta APERTA, la classificazione la riceve
   e dice che rapporto ha il messaggio nuovo con essa: `integrates` e
   `replaces` chiudono la vecchia e ne lasciano UNA riscritta, `new_request`
-  ne fa nascere una seconda. **Il default, quando il modello non lo dice, è
-  `new_request`**: una card in più costa un tap, una chiusa per sbaglio costa
-  un pezzo di lavoro che nessuno rivede. E la vecchia si chiude SOLO se dalle
-  nuove è sopravvissuto qualcosa alla rivalidazione della fase 6, che questa
-  aggiunta non scavalca — c'è un test su entrambe le cose
-  (`apps/worker/src/google/classify.test.ts`).
-- **Il cancello dell'ammissione si allarga col THREAD, e il limite che lo
-  rende accettabile è `admitted`.** Quando l'ammissione (fase 6c) fa passare
-  un messaggio, il poller tira dentro TUTTO il suo thread: i fratelli entrano
-  con `email_messages.admitted = false`, cioè come CONTESTO. È una decisione
-  del maintainer e fa entrare anche messaggi che il cancello della 6c
-  avrebbe scartato — quello che la rende accettabile è che **`admitted =
-  false` non diventa mai una card, in nessun percorso**: non viene
-  classificato, non genera proposte, esiste per farsi leggere. Chi aggiunge
-  un percorso che parte da `email_messages` verifichi quel campo, o riapre
-  esattamente il buco che questo limite chiude.
+  ne fa nascere una seconda. **Il default, quando il modello non lo dice o
+  dice altro, è `new_request`**: una card in più costa un tap, una chiusa per
+  sbaglio costa un pezzo di lavoro che nessuno rivede. E la vecchia si chiude
+  SOLO se dalle nuove è sopravvissuto qualcosa alla rivalidazione, che questa
+  aggiunta non scavalca. Chiudere la vecchia vuol dire, nella STESSA
+  transazione che scrive la nuova: la riga `ignored` con l'esito
+  `superseded_by_message`, le card di OGNI destinatario
+  (`email_proposal_recipients`), quella del proprietario di una di prima e le
+  copie PASSATE (`google.proposal_handed`); la nuova porta
+  `supersedesProposalIds`. Test in `classify-v2.test.ts` («il caso del 14
+  set…», «`integrates`…», «`new_request`, o il rapporto non detto…»,
+  «`replaces` ma dalla rivalidazione non sopravvive niente…») e nel golden
+  `mail-classify-v2` (`thread-integra`, `thread-nuova`).
+- **Il CONTESTO del thread è `admitted = false`, e non diventa mai una card.**
+  Il cancello dell'ammissione (fase 6c) non c'è più dal 29 nov 2026: ogni
+  mail RICEVUTA entra ammessa. Entrano come contesto (`admitted = false`) la
+  posta MANDATA dalla casella in un thread che Stubwise ha, e i fratelli
+  tirati dentro col thread quando entra un messaggio (`ingestThreadContext`).
+  **`admitted = false` non diventa mai una card, in nessun percorso**: non
+  viene classificato, non genera proposte, esiste per farsi leggere. Chi
+  aggiunge un percorso che parte da `email_messages` verifichi quel campo.
   Non è un valore di `status` di proposito: lo stato è un PERCORSO (`new →
   classified → …`) che un messaggio di contesto non fa mai.
 - **La potatura della posta è legata al THREAD, e va in due passi.** Un
@@ -605,8 +623,8 @@
   OPPOSTI — le soddisfa banalmente (sarebbe il primo a sparire, lasciando una
   conversazione coi buchi) ma `status <> 'new'` lo escluderebbe sempre
   (non sparirebbe mai). `pruneOldEmails` pota quindi prima gli AMMESSI con le
-  regole di sempre, poi il contesto dei thread in cui non è rimasto nessun
-  ammesso — se un ammesso non era potabile è ancora lì e trattiene il suo
+  condizioni di sempre, poi il contesto dei thread in cui non è rimasto nessun
+  ammesso (invariato senza il cancello: cambia solo chi è ammesso) — se un ammesso non era potabile è ancora lì e trattiene il suo
   contesto. Il confronto è su `(account_id, thread_id)`: due caselle possono
   avere lo stesso thread Gmail.
 - **Confermare una proposta non chiude le sorelle.** Dalla fase 6b un

@@ -6669,6 +6669,7 @@
     "outcome": {
       "confirmedByYou": "Confermata da te",
       "confirmedBy": "Confermata da {{name}}",
+      "expired": "Non più da decidere: è scaduta, o una mail successiva l'ha sostituita",
       "ignoredByYou": "Ignorata da te",
       "ignoredBy": "Ignorata da {{name}}",
       "handedByYou": "Passata al progetto da te",
@@ -12358,12 +12359,6 @@
       "manage": {
         "label": "gestire le integrazioni",
         "hint": "Collegare l'istanza a Google Workspace e ad altri servizi."
-      }
-    },
-    "mail_admission": {
-      "view": {
-        "label": "vedere le regole d'ammissione della posta",
-        "hint": "Vedere quali email possono diventare proposte."
       }
     },
     "monitor": {

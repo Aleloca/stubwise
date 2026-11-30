@@ -10,14 +10,13 @@ import {
   calendarSeries,
   emailMessages,
   emailProposals,
-  emailRejections,
   googleAccounts,
   googleWorkspaces,
-  instanceSettings,
   milestones,
   notifications,
-  projectEmailRoutes,
+  projectMembers,
   projects,
+  roles,
   users,
   type Db,
 } from "@stubwise/db";
@@ -37,8 +36,6 @@ import {
   claimDueAccounts,
   pollGoogleOnce,
   pruneOldEmails,
-  pruneOldRejections,
-  senderDomain,
   recoverSyncRequests,
   startGooglePoller,
   type CalendarClient,
@@ -55,9 +52,11 @@ import { GMAIL_HISTORY_MAX_PAGES, GMAIL_MAX_SYNC_ATTEMPTS, GMAIL_RESYNC_MAX_MESS
  * dai test di `@stubwise/google`, e rifarlo qui vorrebbe dire testare due volte
  * la stessa cosa e nessuna volta ciò che questo file presidia:
  *
- *  1. **La spesa.** Il pre-filtro deve tagliare PRIMA del corpo: un messaggio
- *     fuori perimetro non deve produrre nemmeno una `messages.get full`. Lo si
- *     verifica contando le chiamate al fake, non guardando il DB.
+ *  1. **La spesa.** La posta MANDATA dalla casella (su un thread che Stubwise
+ *     non ha) si scarta PRIMA del corpo: non deve produrre nemmeno una
+ *     `messages.get full`. Lo si verifica contando le chiamate al fake, non
+ *     guardando il DB. La posta ricevuta entra tutta (nessuna ammissione, nessuna
+ *     regola: dal 29 nov 2026 c'è solo la classificazione nuova).
  *  2. **L'idempotenza.** Due giri sulla stessa history non scrivono due righe:
  *     è l'unique `(account_id, gmail_message_id)` + `onConflictDoNothing`.
  *  3. **La reazione all'errore.** Fatale = casella spenta subito e senza
@@ -69,6 +68,7 @@ vi.setConfig({ testTimeout: 60_000 });
 
 let testDb: TestDb;
 let db: Db;
+let roleId: string;
 
 const ENCRYPTION_KEY = randomBytes(32);
 const MAILBOX = "operatore@acme.com";
@@ -81,6 +81,7 @@ function att(email: string): { email: string; responseStatus: null } {
 beforeAll(async () => {
   testDb = await startTestDb();
   db = testDb.db;
+  roleId = (await db.select({ id: roles.id }).from(roles).where(eq(roles.scope, "project")).limit(1))[0]!.id;
 }, 120_000);
 
 afterEach(async () => {
@@ -91,12 +92,8 @@ afterEach(async () => {
   await db.delete(calendarEvents);
   await db.delete(googleAccounts);
   await db.delete(googleWorkspaces);
-  await db.delete(projectEmailRoutes);
   await deleteAllProjects(db);
   await db.delete(users);
-  // Singleton (id=1): senza questa riga un test che tocca l'ammissione
-  // lascerebbe la configurazione sporca per quelli dopo.
-  await db.delete(instanceSettings);
   vi.restoreAllMocks();
 });
 
@@ -144,10 +141,40 @@ async function seedAccount(
       email: MAILBOX,
       googleSub: `sub-${randomUUID()}`,
       refreshTokenEncrypted: "blob",
+      // La linea di base della dottrina del calendario già chiusa: una casella
+      // di questo file non è «di prima», salvo i test della linea di base, che
+      // la rimettono a null (`calendarBaselineAt` ha già `now()` di default).
+      calendarV2BaselineAt: new Date(Date.now() - 86_400_000),
       ...overrides,
     })
     .returning();
   return account!;
+}
+
+/** Il cliente: il mittente di default di {@link message}, un invitato di default di `calendarEvent`. */
+const CLIENT = "cliente@cliente.com";
+
+/**
+ * Mette posta ed eventi del cliente nel perimetro di `projectId`, con la
+ * dottrina che c'è: il cliente è membro ESPLICITO del progetto e il
+ * proprietario della casella lo vede (la card va a lui). Per la posta il
+ * progetto è così un candidato del classificatore; per il calendario un
+ * invitato membro di UN progetto fa dell'evento un candidato. È il posto che
+ * una volta era di una regola `sender_domain`.
+ */
+async function clientMemberOf(projectId: string, account: typeof googleAccounts.$inferSelect): Promise<string> {
+  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, CLIENT));
+  const clientId =
+    existing?.id ??
+    (await db.insert(users).values({ email: CLIENT, passwordHash: "x", role: "member" }).returning({ id: users.id }))[0]!.id;
+  await db
+    .insert(projectMembers)
+    .values([
+      { projectId, userId: clientId, roleId },
+      { projectId, userId: account.userId, roleId },
+    ])
+    .onConflictDoNothing();
+  return clientId;
 }
 
 /** Le credenziali che il poller userebbe: il decrypt vero non c'entra col tick. */
@@ -182,6 +209,8 @@ function message(input: {
   historyId?: string;
   /** Per i test del thread: più messaggi nella stessa conversazione. */
   threadId?: string;
+  /** Quando è arrivata (di base il 7 set 2026). */
+  internalDate?: Date;
 }) {
   const headers: Record<string, string> = {
     from: input.from ?? "Cliente <cliente@cliente.com>",
@@ -198,7 +227,7 @@ function message(input: {
     labelIds: input.labels ?? ["INBOX"],
     snippet: "",
     historyId: input.historyId ?? null,
-    internalDate: new Date("2026-09-07T08:00:00.000Z"),
+    internalDate: input.internalDate ?? new Date("2026-09-07T08:00:00.000Z"),
     headers,
     payload: {
       mimeType: "text/plain",
@@ -443,10 +472,6 @@ describe("sincronizzazione Gmail", () => {
   });
 
   it("dopo un resync con messaggi il cursore riparte dal più recente", async () => {
-    const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
     const gmail = fakeGmail({
       listed: ["m1", "m2"],
@@ -463,18 +488,14 @@ describe("sincronizzazione Gmail", () => {
   });
 
   it("scarta un messaggio spedito dalla casella stessa, senza scaricarne il corpo", async () => {
-    const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "acme.com" });
     const account = await seedAccount({
       nextSyncAt: new Date(Date.now() - 60_000),
       gmailHistoryId: "1000",
     });
     const gmail = fakeGmail({
       history: { addedMessageIds: ["m1"], historyId: "1010" },
-      // Mandata DALLA casella: la regola sul dominio combacerebbe (il `To` è
-      // interno), ma la posta in uscita non è una richiesta ricevuta.
+      // Mandata DALLA casella, su un thread che Stubwise non ha: la posta in
+      // uscita non è una richiesta ricevuta.
       messages: { m1: message({ id: "m1", from: `Operatore <${MAILBOX}>`, to: "cliente@acme.com" }) },
     });
 
@@ -485,59 +506,29 @@ describe("sincronizzazione Gmail", () => {
     expect(await db.select().from(emailMessages)).toEqual([]);
   });
 
-  it("fuori perimetro: nessun download del corpo e nessuna riga", async () => {
-    await seedProject("Acme");
-    const account = await seedAccount({
-      nextSyncAt: new Date(Date.now() - 60_000),
-      gmailHistoryId: "1000",
-    });
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["m1"], historyId: "1010" },
-      messages: { m1: message({ id: "m1", from: "news@spam.example" }) },
-    });
-
-    const stats = await pollGoogleOnce(deps(account, gmail));
-
-    expect(stats.ingested).toBe(0);
-    // Nessun `full:m1`: è il pre-filtro che ha risparmiato la chiamata.
-    expect(gmail.calls).toEqual(["refresh", "history", "metadata:m1"]);
-    expect(await db.select().from(emailMessages)).toEqual([]);
-  });
-
-  it("area 7, F2 (F2-1 = tutte): un messaggio RIFIUTATO dall'ammissione entra nelle automazioni della casella; uno mandato dalla casella no; senza automazioni nessun download in più", async () => {
+  it("area 7, F2 (F2-1 = tutte): un messaggio RICEVUTO entra nelle automazioni della casella (e fra la posta); uno mandato dalla casella no", async () => {
     const projectId = await seedProject("Acme");
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
-    // Prima, nessuna automazione: il pre-filtro risparmia il download come sempre.
-    const quiet = fakeGmail({ history: { addedMessageIds: ["m0"], historyId: "1005" }, messages: { m0: message({ id: "m0", from: "news@spam.example" }) } });
-    await pollGoogleOnce(deps(account, quiet));
-    expect(quiet.calls).toEqual(["refresh", "history", "metadata:m0"]);
-    // Poi un'automazione del proprietario che ascolta la casella.
+    // Un'automazione del proprietario che ascolta la casella.
     const [a] = await db
       .insert(automations)
       .values({ code: "ACM-A1", seq: 1, name: "In", projectId, ownerId: account.userId, status: "active", activeSince: new Date(Date.now() - 60_000), mailboxAccountId: account.id, listensMail: true })
       .returning();
     await db.insert(automationVersions).values({ automationId: a!.id, n: 1, flow: { trigger: { kind: "stubwise", event: "mail_received" }, steps: [], titleTemplate: "t" }, publishedAt: new Date(), publishedBy: account.userId });
-    await db.update(googleAccounts).set({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1005" }).where(eq(googleAccounts.id, account.id));
-    const [fresh] = await db.select().from(googleAccounts).where(eq(googleAccounts.id, account.id));
     const gmail = fakeGmail({
       history: { addedMessageIds: ["m1", "m2"], historyId: "1010" },
       messages: { m1: message({ id: "m1", from: "news@spam.example", subject: "Offerta" }), m2: message({ id: "m2", from: `Operatore <${MAILBOX}>`, to: "cliente@acme.com" }) },
     });
-    await pollGoogleOnce(deps(fresh!, gmail));
-    // m1 è fuori perimetro (nessuna riga), ma la sua email arriva all'automazione.
-    expect(await db.select().from(emailMessages)).toEqual([]);
+    await pollGoogleOnce(deps(account, gmail));
+    // m1 entra fra la posta (nessuna ammissione), e la sua email arriva all'automazione.
+    expect((await db.select().from(emailMessages)).map((r) => r.gmailMessageId)).toEqual(["m1"]);
     const events = await db.select().from(automationEvents).where(eq(automationEvents.accountId, account.id));
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ kind: "mail_received", dedupeKey: `mail:${account.id}:m1`, payload: { email: { mittente: "news@spam.example", oggetto: "Offerta" } } });
-    expect(gmail.calls).toContain("full:m1");
     expect(gmail.calls).not.toContain("full:m2");
   });
 
-  it("in perimetro: scrive la riga col progetto risolto e il testo capato", async () => {
-    const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_address", value: "cliente@cliente.com" });
+  it("un messaggio ricevuto: scrive la riga SENZA progetto (lo dice il classificatore) e il testo capato", async () => {
     const account = await seedAccount({
       nextSyncAt: new Date(Date.now() - 60_000),
       gmailHistoryId: "1000",
@@ -568,9 +559,12 @@ describe("sincronizzazione Gmail", () => {
       toAddresses: [MAILBOX],
       subject: "Serve il portale",
       labels: ["INBOX"],
-      projectId,
+      // Nessuna regola della posta: all'ingestione nessun progetto, lo
+      // sceglie la classificazione fra i progetti dei destinatari.
+      projectId: null,
       candidateProjectIds: [],
-      scopeProjectIds: [projectId],
+      scopeProjectIds: [],
+      admitted: true,
       status: "new",
     });
     expect(row!.textExcerpt).toHaveLength(MAX_TEXT_LENGTH);
@@ -582,76 +576,7 @@ describe("sincronizzazione Gmail", () => {
     expect(reloaded.lastSyncAt).not.toBeNull();
   });
 
-  it("in parità fra due progetti lascia project_id nullo e registra i candidati", async () => {
-    const first = await seedProject("Alfa");
-    const second = await seedProject("Beta");
-    await db.insert(projectEmailRoutes).values([
-      { projectId: first, kind: "sender_domain", value: "cliente.com" },
-      { projectId: second, kind: "keyword", value: "portale" },
-    ]);
-    const account = await seedAccount({
-      nextSyncAt: new Date(Date.now() - 60_000),
-      gmailHistoryId: "1000",
-    });
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["m1"], historyId: "1010" },
-      messages: { m1: message({ id: "m1", subject: "Il portale non va" }) },
-    });
-
-    await pollGoogleOnce(deps(account, gmail));
-
-    const [row] = await db.select().from(emailMessages);
-    expect(row!.projectId).toBeNull();
-    expect(row!.candidateProjectIds.sort()).toEqual([first, second].sort());
-  });
-
-  it("tre progetti in perimetro: scope_project_ids elenca tutti e tre, il vincitore ne soddisfa di più", async () => {
-    const winner = await seedProject("Acme");
-    const second = await seedProject("Beta");
-    const third = await seedProject("Gamma");
-    // winner: 2 regole soddisfatte; second e third: 1 ciascuno.
-    await db.insert(projectEmailRoutes).values([
-      { projectId: winner, kind: "sender_domain", value: "cliente.com" },
-      { projectId: winner, kind: "keyword", value: "preventivo" },
-      { projectId: second, kind: "keyword", value: "portale" },
-      { projectId: third, kind: "keyword", value: "urgente" },
-    ]);
-    const account = await seedAccount({
-      nextSyncAt: new Date(Date.now() - 60_000),
-      gmailHistoryId: "1000",
-    });
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["m1"], historyId: "1010" },
-      messages: {
-        m1: message({
-          id: "m1",
-          from: "cliente@cliente.com",
-          subject: "Preventivo portale urgente",
-        }),
-      },
-    });
-
-    await pollGoogleOnce(deps(account, gmail));
-
-    const [row] = await db.select().from(emailMessages);
-    expect(row!.projectId).toBe(winner);
-    expect(row!.candidateProjectIds).toEqual([]);
-    // Il valore persistito viene direttamente da `matchRoutes` (Task 2), non
-    // solo dal vincitore: tutti e tre i progetti, col vincitore per primo
-    // (conteggio 2 contro 1). L'ordine fra `second` e `third` (entrambi a 1)
-    // dipende dal loro id — non lo prediciamo qui, lo verifica già
-    // `email-routing.test.ts` — quindi si controlla solo l'insieme e la
-    // posizione del vincitore.
-    expect(row!.scopeProjectIds).toHaveLength(3);
-    expect(row!.scopeProjectIds[0]).toBe(winner);
-    expect(new Set(row!.scopeProjectIds)).toEqual(new Set([winner, second, third]));
-  });
-
   it("rieseguire lo stesso giro non scrive righe nuove", async () => {
-    const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({
       nextSyncAt: new Date(Date.now() - 60_000),
       gmailHistoryId: "1000",
@@ -678,10 +603,6 @@ describe("sincronizzazione Gmail", () => {
   });
 
   it("più di GMAIL_RESYNC_MAX_MESSAGES messaggi nuovi: il cursore resta al lotto processato, il tick dopo prende il resto", async () => {
-    const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({
       nextSyncAt: new Date(Date.now() - 60_000),
       gmailHistoryId: "1000",
@@ -735,10 +656,6 @@ describe("sincronizzazione Gmail", () => {
   });
 
   it("abort a metà lotto: il cursore resta all'ultimo messaggio inserito, la ripresa non duplica", async () => {
-    const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({
       nextSyncAt: new Date(Date.now() - 60_000),
       gmailHistoryId: "1000",
@@ -823,541 +740,6 @@ describe("lotto 8, voce 2: gli alias della casella sono «io» (W1)", () => {
     const [row] = await db.select({ sendAs: googleAccounts.sendAs, at: googleAccounts.sendAsFetchedAt }).from(googleAccounts).where(eq(googleAccounts.id, account.id));
     expect(row!.sendAs.map((a) => a.email)).toEqual(["supporto@acme.com"]);
     expect(row!.at).not.toBeNull();
-  });
-});
-
-describe("ammissione (fase 6c)", () => {
-  it("dominio Workspace REGISTRATO, senza nessuna regola di progetto: ingerito con scope_project_ids vuoto", async () => {
-    // Nessun progetto, nessuna regola: prima di questa fase questo messaggio
-    // sarebbe rimasto fuori perimetro e non sarebbe mai stato scaricato.
-    const account = await seedAccount({
-      nextSyncAt: new Date(Date.now() - 60_000),
-      gmailHistoryId: "1000",
-    });
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["m1"], historyId: "1010" },
-      // Un collega sullo STESSO dominio Workspace (acme.com) della casella,
-      // non la casella stessa: `isFromMailbox` non lo scarta.
-      messages: { m1: message({ id: "m1", from: "collega@acme.com" }) },
-    });
-
-    const stats = await pollGoogleOnce(deps(account, gmail));
-
-    expect(stats.ingested).toBe(1);
-    // Ammesso ⇒ il corpo viene scaricato, come per qualunque messaggio ammesso.
-    expect(gmail.calls).toContain("full:m1");
-    const [row] = await db.select().from(emailMessages);
-    expect(row).toMatchObject({
-      fromAddress: "collega@acme.com",
-      // Nessuna regola di progetto combacia: perimetro vuoto, non "fuori".
-      projectId: null,
-      candidateProjectIds: [],
-      scopeProjectIds: [],
-      status: "new",
-    });
-  });
-
-  it("un Workspace REGISTRATO ma SENZA nessuna casella collegata ammette comunque (query dedicata, non derivata dalle credenziali della casella)", async () => {
-    // Se `workspaceDomains` venisse derivato solo dalle `GoogleAccountCredentials`
-    // caricate per le caselle di questo tick, i domini di un Workspace SENZA
-    // nessuna casella collegata non comparirebbero mai: `loadAllWorkspaceDomains`
-    // interroga `google_workspaces` direttamente, non le caselle attive.
-    await db.insert(googleWorkspaces).values({
-      name: "Filiale",
-      domains: ["filiale.acme.com"],
-      clientId: "altro-client-id",
-      clientSecretEncrypted: "blob",
-    });
-    const account = await seedAccount({
-      nextSyncAt: new Date(Date.now() - 60_000),
-      gmailHistoryId: "1000",
-    });
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["m1"], historyId: "1010" },
-      messages: { m1: message({ id: "m1", from: "socio@filiale.acme.com" }) },
-    });
-
-    const stats = await pollGoogleOnce(deps(account, gmail));
-
-    expect(stats.ingested).toBe(1);
-  });
-
-  it("regola di progetto che combacia AMMETTE anche con un'etichetta esclusa (Task 1, fase 6c): il corpo viene scaricato", async () => {
-    // Decisione del maintainer (8 set 2026): una regola di progetto è una
-    // scelta deliberata su un mittente preciso e ammette SEMPRE, esclusioni
-    // comprese — le esclusioni servono a contenere l'ammissione LARGA per
-    // dominio di lavoro, non a limitare quella MIRATA.
-    const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
-    const account = await seedAccount({
-      nextSyncAt: new Date(Date.now() - 60_000),
-      gmailHistoryId: "1000",
-    });
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["m1"], historyId: "1010" },
-      messages: {
-        m1: message({
-          id: "m1",
-          from: "cliente@cliente.com",
-          labels: ["INBOX", "CATEGORY_PROMOTIONS"],
-        }),
-      },
-    });
-
-    const stats = await pollGoogleOnce(deps(account, gmail));
-
-    expect(stats.ingested).toBe(1);
-    expect(gmail.calls).toContain("full:m1");
-    const [row] = await db.select().from(emailMessages);
-    expect(row).toMatchObject({ fromAddress: "cliente@cliente.com", projectId });
-  });
-
-  it("dominio Workspace SENZA regola di progetto che combaci + etichetta esclusa: NESSUN download (le esclusioni restano attive sull'ammissione larga)", async () => {
-    const account = await seedAccount({
-      nextSyncAt: new Date(Date.now() - 60_000),
-      gmailHistoryId: "1000",
-    });
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["m1"], historyId: "1010" },
-      messages: {
-        m1: message({
-          id: "m1",
-          // Dominio Workspace della casella (acme.com), nessuna regola di
-          // progetto configurata: qui l'ammissione passa SOLO dal dominio di
-          // lavoro, dove le esclusioni si applicano.
-          from: "collega@acme.com",
-          labels: ["INBOX", "CATEGORY_PROMOTIONS"],
-        }),
-      },
-    });
-
-    const stats = await pollGoogleOnce(deps(account, gmail));
-
-    expect(stats.ingested).toBe(0);
-    // Nessun `full:m1`: la deny label ha bloccato PRIMA del download, sui
-    // soli metadati — è la garanzia di privacy/costo di questo task.
-    expect(gmail.calls).toEqual(["refresh", "history", "metadata:m1"]);
-    expect(await db.select().from(emailMessages)).toEqual([]);
-  });
-
-  it("interruttore admitWorkspaceDomains spento: un dominio Workspace senza regola NON ammette più (comportamento della fase 6)", async () => {
-    await db.insert(instanceSettings).values({ id: 1, emailAdmitWorkspaceDomains: false });
-    const account = await seedAccount({
-      nextSyncAt: new Date(Date.now() - 60_000),
-      gmailHistoryId: "1000",
-    });
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["m1"], historyId: "1010" },
-      // Stesso messaggio del primo test di questo blocco: con l'interruttore
-      // spento NON basta più il dominio Workspace, serve una regola.
-      messages: { m1: message({ id: "m1", from: "collega@acme.com" }) },
-    });
-
-    const stats = await pollGoogleOnce(deps(account, gmail));
-
-    expect(stats.ingested).toBe(0);
-    expect(gmail.calls).toEqual(["refresh", "history", "metadata:m1"]);
-    expect(await db.select().from(emailMessages)).toEqual([]);
-  });
-
-  it("interruttore admitWorkspaceDomains spento MA una regola di progetto combacia: ammesso come prima", async () => {
-    await db.insert(instanceSettings).values({ id: 1, emailAdmitWorkspaceDomains: false });
-    const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
-    const account = await seedAccount({
-      nextSyncAt: new Date(Date.now() - 60_000),
-      gmailHistoryId: "1000",
-    });
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["m1"], historyId: "1010" },
-      messages: { m1: message({ id: "m1", from: "cliente@cliente.com" }) },
-    });
-
-    const stats = await pollGoogleOnce(deps(account, gmail));
-
-    expect(stats.ingested).toBe(1);
-    const [row] = await db.select().from(emailMessages);
-    expect(row!.projectId).toBe(projectId);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Ammissione (fase 6c) — Task 2: un secondo dominio di lavoro fra i
-// destinatari ammette, `to` o `cc` indifferentemente — ESCLUSO il dominio
-// della casella che riceve (`account.email`, passato come `receivingDomain`
-// ad `admit()`). La tabella dei casi è quella del maintainer, verbatim.
-//
-// Questi test provano anche che il poller passa DAVVERO `receivingDomain` ad
-// `admit`: se `runAccountTick`/`syncGmail` lo lasciassero vuoto (o sbagliato),
-// il primo test qui sotto ammetterebbe per errore (il dominio della casella
-// stessa, non escluso, comparirebbe come "secondo dominio di lavoro").
-// ---------------------------------------------------------------------------
-
-describe("ammissione (fase 6c, Task 2) — dominio di lavoro fra i destinatari", () => {
-  /** Registra i due Workspace usati dalla tabella del maintainer. */
-  async function seedFarmakomAndTheCove(): Promise<void> {
-    await db.insert(googleWorkspaces).values([
-      {
-        name: "Farmakom",
-        domains: ["farmakom.it"],
-        clientId: "farmakom-client-id",
-        clientSecretEncrypted: "blob",
-      },
-      {
-        name: "The Cove",
-        domains: ["thecove.it"],
-        clientId: "thecove-client-id",
-        clientSecretEncrypted: "blob",
-      },
-    ]);
-  }
-
-  it("cliente esterno → solo la casella ricevente (it@farmakom.it) fra i destinatari: NON ammessa (nessun secondo dominio di lavoro coinvolto)", async () => {
-    await seedFarmakomAndTheCove();
-    const account = await seedAccount({
-      email: "it@farmakom.it",
-      nextSyncAt: new Date(Date.now() - 60_000),
-      gmailHistoryId: "1000",
-    });
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["m1"], historyId: "1010" },
-      messages: {
-        m1: message({ id: "m1", from: "cliente@esterno.org", to: "it@farmakom.it" }),
-      },
-    });
-
-    const stats = await pollGoogleOnce(deps(account, gmail));
-
-    expect(stats.ingested).toBe(0);
-    expect(await db.select().from(emailMessages)).toEqual([]);
-  });
-
-  it("cliente esterno → it@farmakom.it con a.locatelli@thecove.it IN COPIA: AMMESSA", async () => {
-    await seedFarmakomAndTheCove();
-    const account = await seedAccount({
-      email: "it@farmakom.it",
-      nextSyncAt: new Date(Date.now() - 60_000),
-      gmailHistoryId: "1000",
-    });
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["m1"], historyId: "1010" },
-      messages: {
-        m1: message({
-          id: "m1",
-          from: "cliente@esterno.org",
-          to: "it@farmakom.it",
-          cc: "a.locatelli@thecove.it",
-        }),
-      },
-    });
-
-    const stats = await pollGoogleOnce(deps(account, gmail));
-
-    expect(stats.ingested).toBe(1);
-    expect(gmail.calls).toContain("full:m1");
-  });
-
-  it("cliente esterno → entrambi fra i destinatari DIRETTI (to): AMMESSA — è il caso che prima falliva", async () => {
-    await seedFarmakomAndTheCove();
-    const account = await seedAccount({
-      email: "it@farmakom.it",
-      nextSyncAt: new Date(Date.now() - 60_000),
-      gmailHistoryId: "1000",
-    });
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["m1"], historyId: "1010" },
-      messages: {
-        m1: message({
-          id: "m1",
-          from: "cliente@esterno.org",
-          to: "it@farmakom.it, a.locatelli@thecove.it",
-        }),
-      },
-    });
-
-    const stats = await pollGoogleOnce(deps(account, gmail));
-
-    expect(stats.ingested).toBe(1);
-    expect(gmail.calls).toContain("full:m1");
-  });
-
-  it("due indirizzi ENTRAMBI del dominio della casella ricevente (to + cc): NON ammessa (nessun secondo dominio di lavoro coinvolto)", async () => {
-    await seedFarmakomAndTheCove();
-    const account = await seedAccount({
-      email: "it@farmakom.it",
-      nextSyncAt: new Date(Date.now() - 60_000),
-      gmailHistoryId: "1000",
-    });
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["m1"], historyId: "1010" },
-      messages: {
-        m1: message({
-          id: "m1",
-          from: "cliente@esterno.org",
-          to: "it@farmakom.it",
-          cc: "altro@farmakom.it",
-        }),
-      },
-    });
-
-    const stats = await pollGoogleOnce(deps(account, gmail));
-
-    expect(stats.ingested).toBe(0);
-    expect(await db.select().from(emailMessages)).toEqual([]);
-  });
-
-  it("mittente di un dominio di lavoro: ammette comunque, indipendentemente dai destinatari (invariato)", async () => {
-    await seedFarmakomAndTheCove();
-    const account = await seedAccount({
-      email: "it@farmakom.it",
-      nextSyncAt: new Date(Date.now() - 60_000),
-      gmailHistoryId: "1000",
-    });
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["m1"], historyId: "1010" },
-      messages: {
-        m1: message({
-          id: "m1",
-          from: "collega@thecove.it",
-          to: "it@farmakom.it",
-        }),
-      },
-    });
-
-    const stats = await pollGoogleOnce(deps(account, gmail));
-
-    expect(stats.ingested).toBe(1);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// Errori
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// Le mail tenute fuori (25 set 2026): ogni scarto del cancello lascia UNA
-// riga in `email_rejections`, senza contenuto. Il contatore è osservabilità:
-// non deve mai fermare la sincronizzazione (fail-open), e non deve contare due
-// volte la stessa mail riletta (l'unique è l'idempotenza).
-// ---------------------------------------------------------------------------
-
-describe("senderDomain", () => {
-  it("il dominio dopo l'ULTIMA chiocciola, minuscolo, anche col nome visualizzato", () => {
-    expect(senderDomain("Cliente <Mario@Cliente.COM>")).toBe("cliente.com");
-    expect(senderDomain("  noreply@github.com ")).toBe("github.com");
-    expect(senderDomain('"a@b" <x@y@Strano.it>')).toBe("strano.it");
-  });
-
-  it("senza chiocciola, o senza niente dopo, è null: mittente non leggibile", () => {
-    expect(senderDomain("Mittente sconosciuto")).toBeNull();
-    expect(senderDomain("")).toBeNull();
-    expect(senderDomain(undefined)).toBeNull();
-    expect(senderDomain("rotto@")).toBeNull();
-  });
-});
-
-describe("le mail tenute fuori", () => {
-  /** Una mail con l'aria di posta automatica (header di una lista). */
-  function automated(id: string) {
-    const base = message({ id, from: "GitHub <notifications@GitHub.com>" });
-    return { ...base, headers: { ...base.headers, "list-unsubscribe": "<mailto:unsub@github.com>" } };
-  }
-
-  async function dueAccount() {
-    return seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
-  }
-
-  async function makeDue(id: string): Promise<void> {
-    await db
-      .update(googleAccounts)
-      .set({ nextSyncAt: new Date(Date.now() - 60_000) })
-      .where(eq(googleAccounts.id, id));
-  }
-
-  it("un solo scarto per motivo: automatica, etichetta esclusa, nessuna regola — col dominio giusto e senza scaricare il corpo", async () => {
-    const account = await dueAccount();
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["auto", "promo", "nessuna"], historyId: "1010" },
-      messages: {
-        auto: automated("auto"),
-        promo: message({ id: "promo", from: "Negozio <offerte@negozio.it>", labels: ["INBOX", "CATEGORY_PROMOTIONS"] }),
-        nessuna: message({ id: "nessuna", from: "Cliente <cliente@cliente.com>" }),
-      },
-    });
-
-    const stats = await pollGoogleOnce(deps(account, gmail));
-
-    expect(stats.ingested).toBe(0);
-    expect(gmail.calls.filter((c) => c.startsWith("full:"))).toEqual([]);
-    const rows = await db.select().from(emailRejections);
-    const byId = new Map(rows.map((row) => [row.gmailMessageId, row]));
-    expect(rows).toHaveLength(3);
-    expect(byId.get("auto")).toMatchObject({ accountId: account.id, reason: "automated", senderDomain: "github.com" });
-    expect(byId.get("promo")).toMatchObject({ reason: "denied_label", senderDomain: "negozio.it" });
-    expect(byId.get("nessuna")).toMatchObject({ reason: "no_match", senderDomain: "cliente.com" });
-  });
-
-  it("la stessa mail riletta due volte resta UNA riga", async () => {
-    const account = await dueAccount();
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["m1"], historyId: "1010" },
-      messages: { m1: message({ id: "m1", from: "cliente@cliente.com" }) },
-    });
-
-    const logged: string[] = [];
-    const logger = {
-      info: (m: string) => logged.push(m),
-      warn: (m: string) => logged.push(m),
-      error: (m: string) => logged.push(m),
-    };
-
-    await pollGoogleOnce(deps(account, gmail, { logger }));
-    await makeDue(account.id);
-    await pollGoogleOnce(deps(account, gmail, { logger }));
-
-    // La mail è stata davvero riletta (due `metadata`), non saltata.
-    expect(gmail.calls.filter((c) => c === "metadata:m1")).toHaveLength(2);
-    expect(await db.select().from(emailRejections)).toHaveLength(1);
-    // Il doppione è il caso NORMALE, non un errore da assorbire col fail-open.
-    expect(logged.filter((m) => m.includes("non registrato"))).toEqual([]);
-  });
-
-  it("la posta in USCITA non è uno scarto: nessuna riga", async () => {
-    const account = await dueAccount();
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["m1"], historyId: "1010" },
-      messages: { m1: message({ id: "m1", from: `Operatore <${MAILBOX}>`, to: "cliente@cliente.com" }) },
-    });
-
-    await pollGoogleOnce(deps(account, gmail));
-
-    expect(await db.select().from(emailRejections)).toEqual([]);
-  });
-
-  it("una mail ammessa non lascia nessuno scarto", async () => {
-    const account = await dueAccount();
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["m1"], historyId: "1010" },
-      messages: { m1: message({ id: "m1", from: "collega@acme.com" }) },
-    });
-
-    const stats = await pollGoogleOnce(deps(account, gmail));
-
-    expect(stats.ingested).toBe(1);
-    expect(await db.select().from(emailRejections)).toEqual([]);
-  });
-
-  it("scartata e poi, con una regola nuova, ammessa: lo scarto sparisce", async () => {
-    const account = await dueAccount();
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["m1"], historyId: "1010" },
-      messages: { m1: message({ id: "m1", from: "cliente@cliente.com" }) },
-    });
-    await pollGoogleOnce(deps(account, gmail));
-    expect(await db.select().from(emailRejections)).toHaveLength(1);
-
-    const projectId = await seedProject("Acme");
-    await db.insert(projectEmailRoutes).values({ projectId, kind: "sender_domain", value: "cliente.com" });
-    await makeDue(account.id);
-    const stats = await pollGoogleOnce(deps(account, gmail));
-
-    expect(stats.ingested).toBe(1);
-    expect(await db.select().from(emailRejections)).toEqual([]);
-  });
-
-  it("scartata e poi entrata come CONTESTO del thread di un'ammessa: lo scarto sparisce", async () => {
-    const account = await dueAccount();
-    const scartata = message({ id: "m1", threadId: "t1", from: "cliente@cliente.com" });
-    const first = fakeGmail({
-      history: { addedMessageIds: ["m1"], historyId: "1010" },
-      messages: { m1: scartata },
-    });
-    await pollGoogleOnce(deps(account, first));
-    expect(await db.select().from(emailRejections)).toHaveLength(1);
-
-    const ammessa = message({ id: "m2", threadId: "t1", from: "collega@acme.com" });
-    const second = fakeGmail({
-      history: { addedMessageIds: ["m2"], historyId: "1020" },
-      messages: { m2: ammessa },
-      threads: { t1: [scartata, ammessa] },
-    });
-    await makeDue(account.id);
-    await pollGoogleOnce(deps(account, second));
-
-    // Ora si legge in Posta: non può comparire anche fra le tenute fuori.
-    const [context] = await db.select().from(emailMessages).where(eq(emailMessages.gmailMessageId, "m1"));
-    expect(context?.admitted).toBe(false);
-    expect(await db.select().from(emailRejections)).toEqual([]);
-  });
-
-  it("FAIL-OPEN: se la tabella degli scarti non c'è, il tick prosegue e le ammesse entrano comunque", async () => {
-    const account = await dueAccount();
-    const errors: string[] = [];
-    const infos: string[] = [];
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["scartata", "ammessa"], historyId: "1010" },
-      messages: {
-        scartata: message({ id: "scartata", from: "cliente@cliente.com" }),
-        ammessa: message({ id: "ammessa", from: "collega@acme.com" }),
-      },
-    });
-
-    // Come un worker nuovo davanti a uno schema senza la 0080.
-    await db.execute(sql`alter table email_rejections rename to email_rejections_altrove`);
-    try {
-      const stats = await pollGoogleOnce(
-        deps(account, gmail, {
-          logger: {
-            info: (m: string) => infos.push(m),
-            warn: (m: string) => infos.push(m),
-            error: (m: string) => errors.push(m),
-          },
-        }),
-      );
-
-      expect(stats.ingested).toBe(1);
-      expect(stats.disabled).toBe(0);
-    } finally {
-      await db.execute(sql`alter table email_rejections_altrove rename to email_rejections`);
-    }
-    const [row] = await db.select().from(emailMessages);
-    expect(row?.gmailMessageId).toBe("ammessa");
-    // La casella non ha registrato un guasto: niente backoff, cursore avanzato.
-    const reloaded = await reload(account.id);
-    expect(reloaded.syncAttempts).toBe(0);
-    expect(reloaded.gmailHistoryId).toBe("1010");
-    expect(infos.some((m) => m.includes("scarto"))).toBe(true);
-  });
-
-  it("potatura: oltre i 30 giorni se ne va, entro resta", async () => {
-    const account = await seedAccount();
-    const day = 24 * 60 * 60 * 1000;
-    await db.insert(emailRejections).values([
-      { accountId: account.id, gmailMessageId: "vecchia", reason: "no_match", rejectedAt: new Date(Date.now() - 31 * day) },
-      { accountId: account.id, gmailMessageId: "recente", reason: "no_match", rejectedAt: new Date(Date.now() - 29 * day) },
-    ]);
-
-    expect(await pruneOldRejections(db, 30)).toBe(1);
-    const rows = await db.select().from(emailRejections);
-    expect(rows.map((r) => r.gmailMessageId)).toEqual(["recente"]);
-  });
-
-  it("il tick pota gli scarti anche quando nessuna casella è dovuta", async () => {
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() + 3_600_000) });
-    await db.insert(emailRejections).values({
-      accountId: account.id,
-      gmailMessageId: "vecchia",
-      reason: "automated",
-      rejectedAt: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000),
-    });
-
-    await pollGoogleOnce(deps(account, fakeGmail({})));
-
-    expect(await db.select().from(emailRejections)).toEqual([]);
   });
 });
 
@@ -1815,17 +1197,13 @@ describe("startGooglePoller", () => {
 // ---------------------------------------------------------------------------
 
 describe("il thread di un messaggio ammesso entra come contesto", () => {
-  /** Una casella con una regola che ammette il dominio del cliente. */
+  /** Una casella con un cursore: ogni messaggio ricevuto entra ammesso. */
   async function seedAdmittingMailbox() {
-    const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({
       nextSyncAt: new Date(Date.now() - 60_000),
       gmailHistoryId: "1000",
     });
-    return { account, projectId };
+    return { account };
   }
 
   it("un thread da tre con UN solo messaggio ammesso: tre righe, una ammessa e due di contesto", async () => {
@@ -1960,22 +1338,6 @@ describe("il thread di un messaggio ammesso entra come contesto", () => {
     expect(reloaded.disabledAt).toBeNull();
     expect(reloaded.gmailHistoryId).toBe("1010");
   });
-
-  it("un messaggio NON ammesso non tira dentro nessun thread", async () => {
-    // Il cancello resta il cancello: si allarga a valle di un'ammissione,
-    // non al posto suo.
-    const { account } = await seedAdmittingMailbox();
-    const gmail = fakeGmail({
-      history: { addedMessageIds: ["m9"], historyId: "1010" },
-      messages: { m9: message({ id: "m9", from: "spam@estraneo.test", threadId: "t9" }) },
-      threads: { t9: [message({ id: "m8", threadId: "t9" })] },
-    });
-
-    await pollGoogleOnce(deps(account, gmail));
-
-    expect(await db.select().from(emailMessages)).toHaveLength(0);
-    expect(gmail.calls.some((c) => c.startsWith("thread:"))).toBe(false);
-  });
 });
 
 // ---------------------------------------------------------------------------
@@ -1984,10 +1346,6 @@ describe("il thread di un messaggio ammesso entra come contesto", () => {
 
 describe("più caselle nello stesso tick", () => {
   it("un errore su una casella non ferma le altre", async () => {
-    const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const broken = await seedAccount({ nextSyncAt: new Date(Date.now() - 120_000) });
     const healthy = await seedAccount({
       email: `sana-${randomUUID()}@acme.com`,
@@ -2044,19 +1402,15 @@ function fakeRunner(reply: string | Error): AgentRunner & { calls: AgentRunOptio
   };
 }
 
+/** Una classificazione (nuova) senza proposte: il messaggio diventa `ignored`. */
 const IGNORED_OUTPUT = JSON.stringify({
-  signal: "none",
+  importance: "low",
   summary: "Niente da fare.",
-  proposals: [],
-  recommendedIndex: 0,
+  projects: [],
 });
 
 describe("fase 2: classificazione dentro il tick", () => {
   it("classifica i messaggi ingeriti e li conta nelle statistiche", async () => {
-    const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({
       nextSyncAt: new Date(Date.now() - 60_000),
       gmailHistoryId: "1000",
@@ -2081,10 +1435,6 @@ describe("fase 2: classificazione dentro il tick", () => {
   });
 
   it("senza runner la fase 2 non gira: i messaggi restano `new`", async () => {
-    const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({
       nextSyncAt: new Date(Date.now() - 60_000),
       gmailHistoryId: "1000",
@@ -2105,10 +1455,6 @@ describe("fase 2: classificazione dentro il tick", () => {
   });
 
   it("rispetta GMAIL_MAX_PER_TICK e riprende dal più vecchio al giro dopo", async () => {
-    const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({
       nextSyncAt: new Date(Date.now() - 60_000),
       gmailHistoryId: "1000",
@@ -2136,10 +1482,6 @@ describe("fase 2: classificazione dentro il tick", () => {
   });
 
   it("un run di classificazione che esplode NON disabilita la casella", async () => {
-    const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({
       nextSyncAt: new Date(Date.now() - 60_000),
       gmailHistoryId: "1000",
@@ -2166,36 +1508,29 @@ describe("fase 2: classificazione dentro il tick", () => {
 
   it("collega `maxProjectsPerMessage` alla classificazione: il tetto sul fan-out arriva dal poller", async () => {
     // `GMAIL_MAX_PROJECTS_PER_MESSAGE` (config) non era ancora collegato dal
-    // poller alla classificazione: senza il filo, `classifyEmail` userebbe
-    // sempre il default (5) di `classify.ts`, e con 3 soli progetti in
-    // perimetro il tetto non taglierebbe mai niente. Qui il tetto passato è
-    // 1: se il filo manca, sopravvivono i 3 progetti; se il filo c'è, ne
-    // sopravvive UNO solo.
+    // poller alla classificazione: senza il filo, la classificazione userebbe
+    // sempre il default (5), e con 3 soli progetti candidati il tetto non
+    // taglierebbe mai niente. Qui il tetto passato è 1: se il filo manca,
+    // sopravvivono i 3 progetti; se il filo c'è, ne sopravvive UNO solo.
     const p1 = await seedProject("Uno");
     const p2 = await seedProject("Due");
     const p3 = await seedProject("Tre");
-    for (const projectId of [p1, p2, p3]) {
-      await db
-        .insert(projectEmailRoutes)
-        .values({ projectId, kind: "sender_domain", value: "cliente.com" });
-    }
     const account = await seedAccount({
       nextSyncAt: new Date(Date.now() - 60_000),
       gmailHistoryId: "1000",
     });
+    // Il mittente è membro dei tre progetti: sono i tre candidati.
+    for (const projectId of [p1, p2, p3]) await clientMemberOf(projectId, account);
     const gmail = fakeGmail({
       history: { addedMessageIds: ["m1"], historyId: "1010" },
       messages: { m1: message({ id: "m1" }) },
     });
     const reply = JSON.stringify({
-      signal: "request",
+      importance: "normal",
       summary: "Chiede una mano.",
-      recommendedIndex: 0,
-      proposals: [p1, p2, p3].map((projectId, index) => ({
-        type: "create_backlog_item",
+      projects: [p1, p2, p3].map((projectId, index) => ({
         projectId,
-        title: `Voce ${index}`,
-        consequence: "Entra nel backlog.",
+        proposals: [{ type: "create_task", title: `Voce ${index}` }],
       })),
     });
     const runner = fakeRunner(reply);
@@ -2217,560 +1552,60 @@ describe("fase 2: classificazione dentro il tick", () => {
 // ---------------------------------------------------------------------------
 
 /**
- * ⚠️ È LA FASE CHE RENDE VISIBILE TUTTO IL RESTO. Senza di lei l'intera fase 6
- * gira a vuoto: i messaggi si classificano, gli eventi si tracciano, e nessuno
- * vede niente. Il legame fra le righe e l'inbox non ha un altro guardiano —
- * `proposal.test.ts` copre la costruzione e la transazione, questi test coprono
- * il fatto che il tick le CHIAMI.
- *
- * Fase 6b: la selezione è sui FIGLI (`email_proposals`), non più sul padre
- * `email_messages` — `seedClassified` seed un padre PIÙ un figlio, e i test
- * leggono lo stato dal figlio (il padre non viene più toccato dalla publish).
+ * ⚠️ È LA FASE CHE RENDE VISIBILE TUTTO IL RESTO: `proposal.test.ts` copre la
+ * costruzione e la transazione, questi test coprono il fatto che il tick le
+ * CHIAMI. Dal 29 nov 2026 (via la classificazione di prima, migrazione 0249)
+ * la fase pubblica solo le occorrenze delle serie del calendario, per
+ * casella: i test delle proposte di posta per casella, della riattribuzione e
+ * dello smistamento sono usciti con il loro codice. Le serie hanno i loro test
+ * più sotto («fase 7b»); qui restano i due comportamenti della fase in sé.
  */
 describe("fase 4 — le righe pronte diventano proposte", () => {
-  /** Un messaggio già classificato dal giro precedente, con UN figlio in attesa di proposta. */
-  async function seedClassified(
-    accountId: string,
-    projectId: string,
-  ): Promise<{ messageId: string; childId: string }> {
-    const [message] = await db
-      .insert(emailMessages)
+  const NOW = new Date("2026-09-09T00:00:00.000Z");
+
+  /** Una serie accesa con UN'occorrenza pronta (fra due giorni, anticipo 2). */
+  async function seedReadyOccurrence(accountId: string, projectId: string): Promise<string> {
+    await db
+      .insert(calendarSeries)
+      .values({ accountId, recurringEventId: "serie-1", enabled: true, projectId, leadDays: 2 });
+    const [row] = await db
+      .insert(calendarEvents)
       .values({
         accountId,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        receivedAt: new Date("2026-09-07T08:00:00.000Z"),
+        googleEventId: `occ-${randomUUID()}`,
+        recurringEventId: "serie-1",
+        title: "Pianificazione task",
+        startsAt: new Date("2026-09-11T00:00:00.000Z"),
+        status: "confirmed",
         projectId,
-        status: "classified",
-        signal: "request",
-        classification: {
-          signal: "request",
-          summary: "Chiede l'export.",
-          recommendedIndex: 0,
-          proposals: [
-            {
-              type: "create_backlog_item",
-              projectId,
-              title: "Export CSV",
-              consequence: "Entra nel backlog.",
-            },
-          ],
-        },
+        fingerprint: `f-${randomUUID()}`,
       })
-      .returning({ id: emailMessages.id });
-    const [child] = await db
-      .insert(emailProposals)
-      .values({
-        emailMessageId: message!.id,
-        projectId,
-        status: "classified",
-        classification: {
-          signal: "request",
-          recommendedIndex: 0,
-          proposals: [
-            {
-              type: "create_backlog_item",
-              projectId,
-              title: "Export CSV",
-              consequence: "Entra nel backlog.",
-            },
-          ],
-        },
-      })
-      .returning({ id: emailProposals.id });
-    return { messageId: message!.id, childId: child!.id };
+      .returning({ id: calendarEvents.id });
+    return row!.id;
   }
-
-  it("un figlio classificato diventa una notifica per il proprietario della casella", async () => {
-    const projectId = await seedProject("negozio");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const { messageId, childId } = await seedClassified(account.id, projectId);
-
-    const stats = await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-
-    expect(stats.proposed).toBe(1);
-    const rows = await db.select().from(notifications);
-    expect(rows).toHaveLength(1);
-    // ⚠️ Audience `mailbox_owner`: la card è del proprietario della casella e
-    // di nessun altro — l'invariante di privacy della fase.
-    expect(rows[0]?.userId).toBe(account.userId);
-    expect(rows[0]?.kind).toBe("google.proposal");
-    const [child] = await db.select().from(emailProposals).where(eq(emailProposals.id, childId));
-    expect(child?.status).toBe("proposed");
-    expect(child?.proposalNotificationId).toBe(rows[0]?.id);
-    // Fase 6b: il PADRE non viene mai toccato dalla publish — resta come la
-    // classificazione l'ha lasciato.
-    const [message] = await db.select().from(emailMessages).where(eq(emailMessages.id, messageId));
-    expect(message?.status).toBe("classified");
-    expect(message?.proposalNotificationId).toBeNull();
-  });
-
-  it("il `proposalId` dell'evento pubblicato è l'id del FIGLIO, non un randomUUID senza relazione (App M3, Fase C, Task 7, fix di correttezza)", async () => {
-    // Prima di questo fix, `buildEmailProposalEvent` non riceveva
-    // `proposalId` e `assembleEvent` generava un `randomUUID()` — la card
-    // esisteva ma il suo `proposalId` non apriva NESSUN dettaglio vero
-    // (`GET /api/me/mail/email/:id` non trova nessuna riga con quell'id in
-    // `email_proposals`). `inboxGoogleSchema.proposalId` promette
-    // `email_proposals.id` da `db2e5a3` ("Fase 7b, fix di review, Task 4")
-    // e il link "Leggi in Stubwise" del web se ne fida da allora — questo
-    // test fissa che la promessa sia VERA, non solo documentata.
-    const projectId = await seedProject("negozio");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const { childId } = await seedClassified(account.id, projectId);
-
-    await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-
-    const [row] = await db.select().from(notifications);
-    const event = row?.event as { proposalId?: string } | undefined;
-    expect(event?.proposalId).toBe(childId);
-  });
-
-  /**
-   * 17 set 2026 — IL MARCATORE DELLA RIATTRIBUZIONE.
-   *
-   * Una proposta spostata a mano su un altro progetto nasce `classified` col
-   * marcatore `needsReclassification`: prima di pubblicarla il poller ne rifà
-   * i suggerimenti col contesto del progetto NUOVO. Pubblicarla com'è
-   * significherebbe mostrare a chi legge dei suggerimenti costruiti su un
-   * progetto diverso da quello su cui la card vive.
-   */
-  it("il marcatore fa riclassificare col contesto del progetto NUOVO, e poi sparisce", async () => {
-    const wilco = await seedProject("Wilco");
-    const carelli = await seedProject("Carelli");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const [message] = await db
-      .insert(emailMessages)
-      .values({
-        accountId: account.id,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        subject: "CARELLI — quattro punti prima del passaggio",
-        textExcerpt: "Ci servono quattro chiarimenti prima del passaggio.",
-        receivedAt: new Date("2026-09-17T08:00:00.000Z"),
-        projectId: wilco,
-        scopeProjectIds: [wilco],
-        status: "classified",
-      })
-      .returning({ id: emailMessages.id });
-    const [child] = await db
-      .insert(emailProposals)
-      .values({
-        emailMessageId: message!.id,
-        projectId: carelli,
-        status: "classified",
-        classification: {
-          signal: "request",
-          recommendedIndex: 0,
-          // La classificazione VECCHIA parla di Wilco: è ciò che il
-          // marcatore esiste per non far pubblicare.
-          proposals: [
-            { type: "create_backlog_item", projectId: wilco, title: "Export", consequence: "x" },
-          ],
-          reassignedFrom: wilco,
-          needsReclassification: true,
-        },
-      })
-      .returning({ id: emailProposals.id });
-
-    const runner = fakeRunner(
-      JSON.stringify({
-        signal: "request",
-        summary: "Chiede quattro chiarimenti.",
-        recommendedIndex: 0,
-        proposals: [
-          {
-            type: "create_backlog_item",
-            projectId: carelli,
-            title: "Quattro punti prima del passaggio",
-            consequence: "Entra nel backlog di Carelli.",
-          },
-        ],
-      }),
-    );
-
-    const stats = await pollGoogleOnce({ ...deps(account, fakeGmail({ listed: [] })), runner });
-
-    // ⚠️ QUALI progetti finiscono nel contesto, non solo «il run è avvenuto»:
-    // il perimetro imposto è il progetto NUOVO e SOLO quello.
-    expect(runner.calls).toHaveLength(1);
-    expect(runner.calls[0]!.prompt).toContain("Carelli");
-    expect(runner.calls[0]!.prompt).not.toContain("Wilco");
-
-    // Pubblicata, e senza più il marcatore: al giro dopo non si ripaga il run.
-    expect(stats.proposed).toBe(1);
-    const [after] = await db.select().from(emailProposals).where(eq(emailProposals.id, child!.id));
-    expect(after!.status).toBe("proposed");
-    expect(after!.proposalNotificationId).not.toBeNull();
-    expect(after!.classification).not.toHaveProperty("needsReclassification");
-  });
-
-  /**
-   * 17 set 2026 — IL CABLAGGIO DEL PROVIDER, non la logica.
-   *
-   * Il difetto che questo test esiste per non far tornare: la riattribuzione
-   * chiamava `runner.run` **senza provider AI** — la chiamata nel poller non
-   * passava `encryptionKey` né `loadProviderChainFn`, quindi la catena non
-   * veniva mai letta (dal Task A5 la scelta è `select`, providers/select.ts). In produzione il CLI partiva senza credenziali, il run
-   * non produceva output, e l'unica traccia era una riga di log che accusava
-   * il modello. Due riattribuzioni vere perse.
-   *
-   * ⚠️ **Nessuno dei test esistenti poteva prenderlo**, ed è il punto: il
-   * runner è finto e del provider non sa che farsene, quindi coprivano la
-   * LOGICA e non il CABLAGGIO fra due moduli entrambi testati. Questo asserisce
-   * ciò che arriva al runner, che è l'unico posto in cui il difetto si vedeva.
-   */
-  it("la riattribuzione riceve il provider SCELTO da select, come la classificazione normale", async () => {
-    const wilco = await seedProject("Wilco");
-    const carelli = await seedProject("Carelli");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const [message] = await db
-      .insert(emailMessages)
-      .values({
-        accountId: account.id,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        subject: "CARELLI — quattro punti prima del passaggio",
-        textExcerpt: "Ci servono quattro chiarimenti prima del passaggio.",
-        receivedAt: new Date("2026-09-17T08:00:00.000Z"),
-        projectId: wilco,
-        scopeProjectIds: [wilco],
-        status: "classified",
-      })
-      .returning({ id: emailMessages.id });
-    await db.insert(emailProposals).values({
-      emailMessageId: message!.id,
-      projectId: carelli,
-      status: "classified",
-      classification: {
-        signal: "request",
-        recommendedIndex: 0,
-        proposals: [
-          { type: "create_backlog_item", projectId: wilco, title: "Export", consequence: "x" },
-        ],
-        reassignedFrom: wilco,
-        needsReclassification: true,
-      },
-    });
-
-    const resolved = { id: randomUUID(), kind: "api_key" as const, secret: "sk-test" };
-    const selectProvidersFn = vi.fn().mockResolvedValue({ candidates: [resolved], legacyAuth: false, emptyReason: null });
-    const runner = fakeRunner(
-      JSON.stringify({
-        signal: "request",
-        summary: "Chiede quattro chiarimenti.",
-        recommendedIndex: 0,
-        proposals: [
-          {
-            type: "create_backlog_item",
-            projectId: carelli,
-            title: "Quattro punti",
-            consequence: "Entra nel backlog di Carelli.",
-          },
-        ],
-      }),
-    );
-
-    await pollGoogleOnce({
-      ...deps(account, fakeGmail({ listed: [] })),
-      runner,
-      select: fakeSelect(db, [resolved], { selectProvidersFn }),
-    });
-
-    // La scelta è stata FATTA (classe interactive, nessun progetto preferito)…
-    expect(selectProvidersFn).toHaveBeenCalledWith(expect.anything(), { projectId: null, workClass: "interactive" });
-    // …e il provider risolto è arrivato al run. Senza questa riga il test
-    // passerebbe anche col difetto: `provider` sarebbe `undefined` e il runner
-    // finto non se ne lamenterebbe.
-    expect(runner.calls).toHaveLength(1);
-    expect(runner.calls[0]!.provider).toEqual(resolved);
-  });
-
-  /**
-   * 17 set 2026 — DUE GUASTI, DUE MESSAGGI.
-   *
-   * «Output non interpretabile» su un run che non è mai partito accusa il
-   * modello e manda a cercare nel posto sbagliato: è successo davvero, e ha
-   * fatto perdere tempo a chi diagnosticava. Il messaggio del ramo «niente
-   * testo» deve nominare il CLI e il provider, non il formato.
-   */
-  it("un run senza output lo dice, e non lo chiama «non parsabile»", async () => {
-    const wilco = await seedProject("Wilco");
-    const carelli = await seedProject("Carelli");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const [message] = await db
-      .insert(emailMessages)
-      .values({
-        accountId: account.id,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        textExcerpt: "Ci servono quattro chiarimenti.",
-        receivedAt: new Date("2026-09-17T08:00:00.000Z"),
-        projectId: wilco,
-        scopeProjectIds: [wilco],
-        status: "classified",
-      })
-      .returning({ id: emailMessages.id });
-    const [child] = await db
-      .insert(emailProposals)
-      .values({
-        emailMessageId: message!.id,
-        projectId: carelli,
-        status: "classified",
-        classification: {
-          signal: "request",
-          recommendedIndex: 0,
-          proposals: [
-            { type: "create_backlog_item", projectId: wilco, title: "Export", consequence: "x" },
-          ],
-          reassignedFrom: wilco,
-          needsReclassification: true,
-        },
-      })
-      .returning({ id: emailProposals.id });
-
-    const warn = vi.fn();
-    await pollGoogleOnce({
-      ...deps(account, fakeGmail({ listed: [] })),
-      // Il run "riesce" (exit 0) ma non scrive niente: è ciò che si vede
-      // quando il CLI parte senza credenziali.
-      runner: fakeRunner(""),
-      logger: { info: () => {}, warn, error: () => {} },
-    });
-
-    const messages = warn.mock.calls.map((call) => String(call[0]));
-    const line = messages.find((m) => m.includes("riattribuzione"));
-    expect(line).toBeDefined();
-    expect(line).toContain("non ha prodotto testo");
-    // ⚠️ L'asserzione NEGATIVA è metà del test: è la frase che accusava il
-    // modello, e non deve comparire su questo guasto.
-    expect(line).not.toContain("fuori schema");
-
-    // La riga resta comunque chiusa e riproponibile: l'esito in colonna non
-    // cambia fra i due guasti, solo il log.
-    const [after] = await db.select().from(emailProposals).where(eq(emailProposals.id, child!.id));
-    expect(after!.status).toBe("ignored");
-    expect(after!.outcome).toMatchObject({ type: "reassign_failed" });
-  });
-
-  it("senza marcatore NON si riclassifica: nessun run in più", async () => {
-    // La guardia contro un batch che raddoppia la spesa AI di tutta la posta:
-    // una proposta normale si pubblica senza pagare un secondo run.
-    const projectId = await seedProject("negozio");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const { childId } = await seedClassified(account.id, projectId);
-    const runner = fakeRunner(IGNORED_OUTPUT);
-
-    const stats = await pollGoogleOnce({ ...deps(account, fakeGmail({ listed: [] })), runner });
-
-    expect(stats.proposed).toBe(1);
-    expect(runner.calls).toHaveLength(0);
-    const [child] = await db.select().from(emailProposals).where(eq(emailProposals.id, childId));
-    expect(child!.status).toBe("proposed");
-  });
-
-  it("due figli dello stesso messaggio (progetti diversi) diventano DUE notifiche", async () => {
-    // Il caso che il fan-out introduce: stesso mittente/oggetto, due progetti
-    // del perimetro → due card, ciascuna col proprio figlio.
-    const projectA = await seedProject("negozio");
-    const projectB = await seedProject("portale");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const [message] = await db
-      .insert(emailMessages)
-      .values({
-        accountId: account.id,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        receivedAt: new Date("2026-09-07T08:00:00.000Z"),
-        status: "classified",
-      })
-      .returning({ id: emailMessages.id });
-    const childClassification = (projectId: string) => ({
-      signal: "request",
-      recommendedIndex: 0,
-      proposals: [
-        {
-          type: "create_backlog_item",
-          projectId,
-          title: "Export CSV",
-          consequence: "Entra nel backlog.",
-        },
-      ],
-    });
-    const [childA] = await db
-      .insert(emailProposals)
-      .values({
-        emailMessageId: message!.id,
-        projectId: projectA,
-        status: "classified",
-        classification: childClassification(projectA),
-      })
-      .returning({ id: emailProposals.id });
-    const [childB] = await db
-      .insert(emailProposals)
-      .values({
-        emailMessageId: message!.id,
-        projectId: projectB,
-        status: "classified",
-        classification: childClassification(projectB),
-      })
-      .returning({ id: emailProposals.id });
-
-    const stats = await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-
-    expect(stats.proposed).toBe(2);
-    const rows = await db.select().from(notifications);
-    expect(rows).toHaveLength(2);
-    // Domande DIVERSE: nominano progetti diversi, quindi le card si
-    // distinguono anche se mittente e oggetto sono identici.
-    const questions = rows.map((r) => (r.event as { question: string }).question);
-    expect(new Set(questions).size).toBe(2);
-    const [after1] = await db.select().from(emailProposals).where(eq(emailProposals.id, childA!.id));
-    const [after2] = await db.select().from(emailProposals).where(eq(emailProposals.id, childB!.id));
-    expect(after1?.status).toBe("proposed");
-    expect(after2?.status).toBe("proposed");
-    expect(after1?.proposalNotificationId).not.toBe(after2?.proposalNotificationId);
-  });
-
-  it("un secondo giro non ripropone lo stesso figlio", async () => {
-    // Senza il claim, ogni tick pubblicherebbe una card nuova sulla stessa
-    // email: una ogni cinque minuti, per sempre.
-    const projectId = await seedProject("negozio");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    await seedClassified(account.id, projectId);
-
-    await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-    await db
-      .update(googleAccounts)
-      .set({ nextSyncAt: new Date(Date.now() - 60_000) })
-      .where(eq(googleAccounts.id, account.id));
-    const second = await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-
-    expect(second.proposed).toBe(0);
-    expect(await db.select().from(notifications)).toHaveLength(1);
-  });
-
-  it("un figlio da cui non resta niente chiude la riga invece di ripescarla", async () => {
-    // `classified` senza nessuna azione eseguibile resterebbe candidato a ogni
-    // tick per sempre, occupando uno slot del tetto. `ignored` lo chiude senza
-    // inventare una proposta che non c'è — il PADRE non si tocca.
-    const projectId = await seedProject("negozio");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const [message] = await db
-      .insert(emailMessages)
-      .values({
-        accountId: account.id,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        receivedAt: new Date("2026-09-07T08:00:00.000Z"),
-        projectId,
-        status: "classified",
-      })
-      .returning({ id: emailMessages.id });
-    const [child] = await db
-      .insert(emailProposals)
-      .values({
-        emailMessageId: message!.id,
-        projectId,
-        status: "classified",
-        classification: { signal: "none", recommendedIndex: 0, proposals: [] },
-      })
-      .returning({ id: emailProposals.id });
-
-    const stats = await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-
-    expect(stats.proposed).toBe(0);
-    expect(await db.select().from(notifications)).toHaveLength(0);
-    const [after] = await db.select().from(emailProposals).where(eq(emailProposals.id, child!.id));
-    expect(after?.status).toBe("ignored");
-    const [messageAfter] = await db
-      .select()
-      .from(emailMessages)
-      .where(eq(emailMessages.id, message!.id));
-    expect(messageAfter?.status).toBe("classified");
-  });
 
   it("`proposeMaxPerTick: 0` spegne la sola pubblicazione, le righe restano pronte", async () => {
     const projectId = await seedProject("negozio");
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const { childId } = await seedClassified(account.id, projectId);
+    const rowId = await seedReadyOccurrence(account.id, projectId);
 
     const stats = await pollGoogleOnce(
-      deps(account, fakeGmail({ listed: [] }), { proposeMaxPerTick: 0 }),
+      deps(account, fakeGmail({ listed: [] }), { proposeMaxPerTick: 0, now: () => NOW }),
     );
 
     expect(stats.proposed).toBe(0);
     expect(await db.select().from(notifications)).toHaveLength(0);
-    const [child] = await db.select().from(emailProposals).where(eq(emailProposals.id, childId));
+    const [row] = await db.select().from(calendarEvents).where(eq(calendarEvents.id, rowId));
     // La riga NON viene toccata: al primo tick con la fase riaccesa riparte.
-    expect(child?.status).toBe("classified");
-  });
+    expect(row?.proposalNotificationId).toBeNull();
 
-  it("il tetto per tick conta PROPOSTE, non messaggi: due figli dello stesso messaggio contano due", async () => {
-    // Prima della fase 6b un messaggio produceva al più una card, quindi
-    // `limit` messaggi = al più `limit` card. Col fan-out un messaggio può
-    // produrre più figli: il tetto deve contarli come proposte separate,
-    // altrimenti `proposeMaxPerTick: 1` lascerebbe passare comunque le due
-    // card dello stesso messaggio.
-    const projectA = await seedProject("negozio");
-    const projectB = await seedProject("portale");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const [message] = await db
-      .insert(emailMessages)
-      .values({
-        accountId: account.id,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        receivedAt: new Date("2026-09-07T08:00:00.000Z"),
-        status: "classified",
-      })
-      .returning({ id: emailMessages.id });
-    const childClassification = (projectId: string) => ({
-      signal: "request",
-      recommendedIndex: 0,
-      proposals: [
-        {
-          type: "create_backlog_item",
-          projectId,
-          title: "Export CSV",
-          consequence: "Entra nel backlog.",
-        },
-      ],
-    });
-    await db.insert(emailProposals).values([
-      {
-        emailMessageId: message!.id,
-        projectId: projectA,
-        status: "classified",
-        classification: childClassification(projectA),
-      },
-      {
-        emailMessageId: message!.id,
-        projectId: projectB,
-        status: "classified",
-        classification: childClassification(projectB),
-      },
-    ]);
-
-    const stats = await pollGoogleOnce(
-      deps(account, fakeGmail({ listed: [] }), { proposeMaxPerTick: 1 }),
-    );
-
-    // Solo UNA proposta pubblicata: il tetto ha fermato la selezione a UNA
-    // riga `email_proposals`, non a un messaggio intero.
-    expect(stats.proposed).toBe(1);
-    expect(await db.select().from(notifications)).toHaveLength(1);
-    const remaining = await db
-      .select()
-      .from(emailProposals)
-      .where(eq(emailProposals.status, "classified"));
-    expect(remaining).toHaveLength(1);
+    // La controprova: con la fase accesa la stessa riga si pubblica.
+    await db
+      .update(googleAccounts)
+      .set({ nextSyncAt: new Date(Date.now() - 60_000) })
+      .where(eq(googleAccounts.id, account.id));
+    const again = await pollGoogleOnce(deps(await reload(account.id), fakeGmail({ listed: [] }), { now: () => NOW }));
+    expect(again.proposed).toBe(1);
   });
 
   it("un guasto della fase 4 non mette la casella in backoff", async () => {
@@ -2779,163 +1614,26 @@ describe("fase 4 — le righe pronte diventano proposte", () => {
     // la posta di una persona per un bug del publisher.
     const projectId = await seedProject("negozio");
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    await seedClassified(account.id, projectId);
+    await seedReadyOccurrence(account.id, projectId);
+    let publishCalls = 0;
 
     const stats = await pollGoogleOnce(
       deps(account, fakeGmail({ listed: [] }), {
+        now: () => NOW,
         publish: () => {
+          publishCalls += 1;
           throw new Error("publish esplosa");
         },
       }),
     );
 
+    // Il guasto è avvenuto davvero (la riga era pronta), non è un verde a vuoto.
+    expect(publishCalls).toBeGreaterThan(0);
     expect(stats.proposed).toBe(0);
     expect(stats.disabled).toBe(0);
     const reloaded = await reload(account.id);
     expect(reloaded.syncAttempts).toBe(0);
     expect(reloaded.disabledAt).toBeNull();
-  });
-
-  // -------------------------------------------------------------------------
-  // Fase 6c (Task 5): la proposta di SMISTAMENTO, canale di selezione SEPARATO
-  // -------------------------------------------------------------------------
-
-  /** Un padre «da smistare»: segnale reale, nessun figlio, marcatore `triage`. */
-  async function seedTriage(
-    accountId: string,
-    suggestedProjectIds: string[] = [],
-  ): Promise<{ messageId: string }> {
-    const [message] = await db
-      .insert(emailMessages)
-      .values({
-        accountId,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        subject: "Serve una mano",
-        receivedAt: new Date("2026-09-07T08:00:00.000Z"),
-        status: "classified",
-        signal: "request",
-        classification: {
-          triage: true,
-          signal: "request",
-          summary: "Il cliente chiede qualcosa, ma non è chiaro per quale progetto.",
-          suggestedProjectIds,
-        },
-      })
-      .returning({ id: emailMessages.id });
-    return { messageId: message!.id };
-  }
-
-  it("un messaggio «da smistare» diventa una proposta di smistamento per il proprietario", async () => {
-    const projectId = await seedProject("negozio");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const { messageId } = await seedTriage(account.id, [projectId]);
-
-    const stats = await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-
-    expect(stats.proposed).toBe(1);
-    const rows = await db.select().from(notifications);
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.userId).toBe(account.userId);
-    expect(rows[0]?.kind).toBe("google.proposal");
-    const event = rows[0]?.event as { actions: { type: string }[]; options: { label: string }[] };
-    // Un progetto suggerito + «nessuno di questi»: due opzioni, due azioni.
-    expect(event.actions.map((a) => a.type)).toEqual(["choose_project", "ignore"]);
-    expect(event.options).toHaveLength(2);
-    const [message] = await db.select().from(emailMessages).where(eq(emailMessages.id, messageId));
-    expect(message?.status).toBe("proposed");
-    expect(message?.proposalNotificationId).toBe(rows[0]?.id);
-  });
-
-  it("un secondo giro non ripropone lo stesso padre «da smistare»", async () => {
-    const projectId = await seedProject("negozio");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    await seedTriage(account.id, [projectId]);
-
-    await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-    await db
-      .update(googleAccounts)
-      .set({ nextSyncAt: new Date(Date.now() - 60_000) })
-      .where(eq(googleAccounts.id, account.id));
-    const second = await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-
-    expect(second.proposed).toBe(0);
-    expect(await db.select().from(notifications)).toHaveLength(1);
-  });
-
-  it("un messaggio con FIGLI non riceve MAI una proposta di smistamento, anche se qualcosa gli scrivesse (per errore) il marcatore `triage`", async () => {
-    // Difesa in profondità: il marcatore da solo basterebbe (per costruzione
-    // `writeClassification` non lo scrive mai insieme a dei figli), ma il
-    // `NOT EXISTS` nella selezione del poller non si fida solo di quello.
-    const projectId = await seedProject("negozio");
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const [message] = await db
-      .insert(emailMessages)
-      .values({
-        accountId: account.id,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        receivedAt: new Date("2026-09-07T08:00:00.000Z"),
-        status: "classified",
-        // Marcatore incongruente col fatto che ha un figlio (non dovrebbe mai
-        // accadere per costruzione — qui lo forziamo per testare la difesa).
-        classification: { triage: true, signal: "request", summary: "s", suggestedProjectIds: [] },
-      })
-      .returning({ id: emailMessages.id });
-    await db.insert(emailProposals).values({
-      emailMessageId: message!.id,
-      projectId,
-      status: "classified",
-      classification: {
-        signal: "request",
-        recommendedIndex: 0,
-        proposals: [
-          { type: "create_backlog_item", projectId, title: "Export CSV", consequence: "Entra nel backlog." },
-        ],
-      },
-    });
-
-    const stats = await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-
-    // Una sola proposta pubblicata: quella del FIGLIO. Nessuna di smistamento.
-    expect(stats.proposed).toBe(1);
-    const rows = await db.select().from(notifications);
-    expect(rows).toHaveLength(1);
-    const [messageAfter] = await db.select().from(emailMessages).where(eq(emailMessages.id, message!.id));
-    // Il padre non ha ricevuto una notifica propria: quella pubblicata è del figlio.
-    expect(messageAfter?.proposalNotificationId).toBeNull();
-  });
-
-  it("una classificazione «da smistare» che non regge più la validazione chiude il padre come ignored, senza inventare una card", async () => {
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
-    const [message] = await db
-      .insert(emailMessages)
-      .values({
-        accountId: account.id,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "cliente@cliente.com",
-        receivedAt: new Date("2026-09-07T08:00:00.000Z"),
-        status: "classified",
-        // `triage` come STRINGA e non booleano: `classification->>'triage'`
-        // (confronto testuale, SQL) vale comunque `'true'` — la riga viene
-        // SELEZIONATA — ma `storedTriageClassificationSchema` (zod, in
-        // `buildTriageProposalEvent`) richiede il letterale booleano `true` e
-        // scarta l'intero oggetto: è esattamente il jsonb "malformato" che il
-        // gate SQL da solo non intercetta, e per cui serve la rivalidazione a
-        // valle.
-        classification: { triage: "true" },
-      })
-      .returning({ id: emailMessages.id });
-
-    const stats = await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-
-    expect(stats.proposed).toBe(0);
-    expect(await db.select().from(notifications)).toHaveLength(0);
-    const [after] = await db.select().from(emailMessages).where(eq(emailMessages.id, message!.id));
-    expect(after?.status).toBe("ignored");
   });
 });
 
@@ -3035,10 +1733,8 @@ async function sharedCardOf(userId: string): Promise<string | null> {
 describe("il resync del calendario dopo un 410 vede anche le cancellazioni", () => {
   it("un evento proposto, cancellato prima del prossimo sync, poi un 410: la riga risulta cancelled", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
+    await clientMemberOf(projectId, account);
 
     // Primo giro: nessun `calendarSyncToken` → resync per finestra (primo
     // giro), crea la riga e la fase 4 (accesa di default in questo file) la
@@ -3110,10 +1806,8 @@ describe("il resync del calendario dopo un 410 vede anche le cancellazioni", () 
 describe("fase 7b — la serie ricorrente entra nel modello", () => {
   it("un'occorrenza con recurringEventId scrive la colonna; un evento singolo la lascia null", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
+    await clientMemberOf(projectId, account);
 
     await pollGoogleOnce(
       deps(account, fakeGmail({ listed: [] }), {
@@ -3151,10 +1845,8 @@ describe("fase 7b — la serie ricorrente entra nel modello", () => {
 describe("fase 7b — la finestra dei 60 giorni vale anche in scrittura", () => {
   it("un'occorrenza fra cinque anni non scrive nessuna riga; una dentro i 60 giorni sì", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
+    await clientMemberOf(projectId, account);
 
     // Simula esattamente l'incidente: un giro incrementale (con syncToken, la
     // finestra non è nemmeno mandabile a Google) che riceve un mix di
@@ -3752,13 +2444,7 @@ describe("«Aggiorna ora»", () => {
 // ---------------------------------------------------------------------------
 
 describe("letto / non letto da Gmail", () => {
-  async function admittedSetup() {
-    const projectId = await seedProject("Acme");
-    await db.insert(projectEmailRoutes).values({ projectId, kind: "sender_address", value: "cliente@cliente.com" });
-  }
-
   it("all'ingestione `unread` viene dall'etichetta UNREAD (anche per il contesto del thread)", async () => {
-    await admittedSetup();
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
     const gmail = fakeGmail({
       history: { addedMessageIds: ["m1", "m2"], historyId: "1010" },
@@ -3823,15 +2509,16 @@ describe("letto / non letto da Gmail", () => {
 // ---------------------------------------------------------------------------
 
 describe("proposte spente: si legge, non si propone", () => {
-  async function routed(): Promise<string> {
+  /** Il progetto del cliente: la sua posta ha un candidato, i suoi eventi sono candidati. */
+  async function routed(account: typeof googleAccounts.$inferSelect): Promise<string> {
     const projectId = await seedProject("Acme");
-    await db.insert(projectEmailRoutes).values({ projectId, kind: "sender_domain", value: "cliente.com" });
+    await clientMemberOf(projectId, account);
     return projectId;
   }
 
   it("NEGATIVO: posta ed eventi ingeriti, ma zero classificazioni, zero email_proposals, zero notifiche", async () => {
-    await routed();
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000", proposalsEnabled: false });
+    await routed(account);
     const gmail = fakeGmail({ history: { addedMessageIds: ["m1"], historyId: "1010" }, messages: { m1: message({ id: "m1" }) } });
     const runner = fakeRunner(IGNORED_OUTPUT);
     const calendar = fakeCalendarSequence([{ events: [calendarEvent({ id: "e1" })], nextSyncToken: "s1" }]);
@@ -3849,8 +2536,8 @@ describe("proposte spente: si legge, non si propone", () => {
   });
 
   it("«Clienti in attesa» (W-3 = a): con le proposte spente il giudizio sul thread in attesa gira lo stesso, e nessuna classificazione", async () => {
-    const projectId = await routed();
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), proposalsEnabled: false });
+    const projectId = await routed(account);
     const [waiting] = await db
       .insert(emailMessages)
       .values({ accountId: account.id, gmailMessageId: "m-attesa", threadId: "t-attesa", fromAddress: "a@cliente.com", receivedAt: new Date(Date.now() - 2 * 86_400_000), projectId, admitted: true })
@@ -3863,30 +2550,13 @@ describe("proposte spente: si legge, non si propone", () => {
     expect(row!.replyJudgment).toMatchObject({ needsMyReply: true });
   });
 
-  it("NEGATIVO: un figlio già classificato prima di spegnerle non viene pubblicato", async () => {
-    const projectId = await routed();
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), proposalsEnabled: false });
-    const [parent] = await db
-      .insert(emailMessages)
-      .values({ accountId: account.id, gmailMessageId: "m-x", threadId: "t-x", fromAddress: "a@cliente.com", receivedAt: new Date(), projectId, status: "classified" })
-      .returning({ id: emailMessages.id });
-    await db.insert(emailProposals).values({
-      emailMessageId: parent!.id,
-      projectId,
-      status: "classified",
-      classification: { signal: "request", recommendedIndex: 0, proposals: [{ type: "create_backlog_item", projectId, title: "X", consequence: "Y" }] },
-    });
-    await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })));
-    expect(await db.select().from(notifications)).toEqual([]);
-  });
-
   it("riaccese: la posta ingerita PRIMA di `proposals_since` non si classifica mai, quella dopo sì", async () => {
-    await routed();
     // L'orologio del DB, non quello del test (lotto 6, voce 4): `created_at` lo
     // scrive `now()` del DB, e sotto carico l'orologio del container può stare
     // dietro a quello dell'host — la posta «dopo» finiva «prima» del taglio.
     const since = await dbNow();
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000", proposalsSince: since });
+    await routed(account);
     // Ingerita a proposte spente (prima del taglio), ancora `new`.
     await db.insert(emailMessages).values({
       accountId: account.id,
@@ -3896,14 +2566,16 @@ describe("proposte spente: si legge, non si propone", () => {
       receivedAt: new Date(Date.now() - 3_600_000),
       createdAt: new Date(since.getTime() - 60_000),
     });
-    const gmail = fakeGmail({ history: { addedMessageIds: ["m1"], historyId: "1010" }, messages: { m1: message({ id: "m1" }) } });
+    // Arrivata DOPO il taglio: anche `received_at` lo rispetta (revisione della #164).
+    const gmail = fakeGmail({ history: { addedMessageIds: ["m1", "m0"], historyId: "1010" }, messages: { m1: message({ id: "m1", internalDate: new Date(since.getTime() + 60_000) }), m0: message({ id: "m0", threadId: "t-m0", internalDate: new Date(since.getTime() - 86_400_000) }) } });
     const runner = fakeRunner(IGNORED_OUTPUT);
 
     await pollGoogleOnce({ ...deps(account, gmail), runner });
 
     expect(runner.calls).toHaveLength(1);
     const rows = await db.select({ id: emailMessages.gmailMessageId, status: emailMessages.status }).from(emailMessages);
-    expect(Object.fromEntries(rows.map((r) => [r.id, r.status]))).toEqual({ vecchia: "new", m1: "ignored" });
+    // `m0` è letta ADESSO ma era arrivata PRIMA del taglio (la linea di base della prima connessione): non si classifica.
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.status]))).toEqual({ vecchia: "new", m1: "ignored", m0: "new" });
   });
 });
 
@@ -3912,47 +2584,10 @@ describe("proposte spente: si legge, non si propone", () => {
 // ---------------------------------------------------------------------------
 
 describe("proposte spente o tagliate: il controllo è nella WHERE", () => {
-  async function seedChild(accountId: string, projectId: string, createdAt?: Date) {
-    const [parent] = await db
-      .insert(emailMessages)
-      .values({
-        accountId,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "a@cliente.com",
-        receivedAt: new Date(),
-        projectId,
-        status: "classified",
-        ...(createdAt ? { createdAt } : {}),
-      })
-      .returning({ id: emailMessages.id });
-    await db.insert(emailProposals).values({
-      emailMessageId: parent!.id,
-      projectId,
-      status: "classified",
-      classification: { signal: "request", recommendedIndex: 0, proposals: [{ type: "create_backlog_item", projectId, title: "X", consequence: "Y" }] },
-    });
-  }
-  async function seedTriageRow(accountId: string, projectId: string, createdAt?: Date) {
-    await db.insert(emailMessages).values({
-      accountId,
-      gmailMessageId: `m-${randomUUID()}`,
-      threadId: `t-${randomUUID()}`,
-      fromAddress: "a@cliente.com",
-      receivedAt: new Date(),
-      status: "classified",
-      signal: "request",
-      classification: { triage: true, signal: "request", summary: "s", suggestedProjectIds: [projectId] },
-      ...(createdAt ? { createdAt } : {}),
-    });
-  }
-
   it("spente FRA il claim e le fasi: niente classificazione e niente pubblicazione", async () => {
     const projectId = await seedProject("Acme");
-    await db.insert(projectEmailRoutes).values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
-    await seedChild(account.id, projectId);
-    await seedTriageRow(account.id, projectId);
+    await clientMemberOf(projectId, account);
     const gmail = fakeGmail({ history: { addedMessageIds: ["m1"], historyId: "1010" }, messages: { m1: message({ id: "m1" }) } });
     const refresh = gmail.refreshAccessToken.bind(gmail);
     gmail.refreshAccessToken = (async (...args: Parameters<typeof refresh>) => {
@@ -3969,21 +2604,6 @@ describe("proposte spente o tagliate: il controllo è nella WHERE", () => {
     expect(await db.select().from(notifications)).toEqual([]);
     // La lettura invece c'è stata.
     expect((await db.select().from(emailMessages).where(eq(emailMessages.gmailMessageId, "m1"))).length).toBe(1);
-  });
-
-  it("riaccese: un figlio già classificato e una riga da smistare di posta VECCHIA non si pubblicano; quelle nuove sì", async () => {
-    const projectId = await seedProject("Acme");
-    const since = await dbNow(); // l'orologio del DB (lotto 6, voce 4)
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), proposalsSince: since });
-    const before = new Date(since.getTime() - 60_000);
-    await seedChild(account.id, projectId, before);
-    await seedTriageRow(account.id, projectId, before);
-    expect((await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })))).proposed).toBe(0);
-    expect(await db.select().from(notifications)).toEqual([]);
-
-    await seedChild(account.id, projectId);
-    await db.update(googleAccounts).set({ nextSyncAt: sql`now() - interval '1 minute'` }).where(eq(googleAccounts.id, account.id));
-    expect((await pollGoogleOnce(deps(account, fakeGmail({ listed: [] })))).proposed).toBe(1);
   });
 });
 
@@ -4051,7 +2671,7 @@ describe("history fatta solo di cambi di etichetta (review F1, punto 6)", () => 
 });
 
 // ---------------------------------------------------------------------------
-// Area 6, F2 (task 2): l'ingestione senza ammissione, dietro MAIL_CLASSIFY_V2
+// Area 6, F2 (task 2): l'ingestione senza ammissione (l'unica dal 29 nov 2026)
 // ---------------------------------------------------------------------------
 
 describe("ingestione della classificazione nuova (F2)", () => {
@@ -4062,51 +2682,31 @@ describe("ingestione della classificazione nuova (F2)", () => {
     return m;
   }
 
-  it("con il flag acceso entra TUTTA la posta ricevuta: nessuna ammissione, nessuno scarto, il Message-ID salvato", async () => {
+  it("entra TUTTA la posta ricevuta, anche quella automatica: nessuna ammissione, nessuno scarto, il Message-ID salvato", async () => {
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
     const gmail = fakeGmail({ history: { addedMessageIds: ["n1"], historyId: "1010" }, messages: { n1: newsletter("n1") } });
 
-    const stats = await pollGoogleOnce({ ...deps(account, gmail), classifyV2: true });
+    const stats = await pollGoogleOnce({ ...deps(account, gmail) });
 
     expect(stats.ingested).toBe(1);
     const [row] = await db.select().from(emailMessages);
     expect(row).toMatchObject({ gmailMessageId: "n1", admitted: true, rfcMessageId: "<n1@negozio-qualunque.it>", projectId: null, scopeProjectIds: [] });
-    expect(await db.select().from(emailRejections)).toEqual([]);
   });
 
-  it("con il flag acceso la posta MANDATA dalla casella resta fuori (non è una richiesta ricevuta)", async () => {
+  it("la posta MANDATA dalla casella resta fuori (non è una richiesta ricevuta)", async () => {
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
     const gmail = fakeGmail({ history: { addedMessageIds: ["s1"], historyId: "1010" }, messages: { s1: message({ id: "s1", from: `Io <${MAILBOX}>` }) } });
-    await pollGoogleOnce({ ...deps(account, gmail), classifyV2: true });
+    await pollGoogleOnce({ ...deps(account, gmail) });
     expect(await db.select().from(emailMessages)).toEqual([]);
-  });
-
-  it("con il flag spento resta l'ammissione di oggi: la newsletter è tenuta fuori", async () => {
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
-    const gmail = fakeGmail({ history: { addedMessageIds: ["n1"], historyId: "1010" }, messages: { n1: newsletter("n1") } });
-    await pollGoogleOnce(deps(account, gmail));
-    expect(await db.select().from(emailMessages)).toEqual([]);
-    expect(await db.select().from(emailRejections)).toHaveLength(1);
-  });
-
-  it("il Message-ID si salva anche col flag spento", async () => {
-    const projectId = await seedProject("Acme");
-    await db.insert(projectEmailRoutes).values({ projectId, kind: "sender_domain", value: "cliente.com" });
-    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
-    const m1 = message({ id: "m1" });
-    m1.headers["message-id"] = "<m1@cliente.com>";
-    await pollGoogleOnce(deps(account, fakeGmail({ history: { addedMessageIds: ["m1"], historyId: "1010" }, messages: { m1 } })));
-    const [row] = await db.select().from(emailMessages);
-    expect(row!.rfcMessageId).toBe("<m1@cliente.com>");
   });
 });
 
-describe("il giro col flag della classificazione nuova (F2, task 3)", () => {
-  it("con MAIL_CLASSIFY_V2 la fase 2 usa la classificazione nuova (importanza e stato), col flag spento quella di prima", async () => {
+describe("il giro con la classificazione nuova (F2, task 3)", () => {
+  it("la fase 2 usa la classificazione nuova (importanza e stato)", async () => {
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
     const gmail = fakeGmail({ history: { addedMessageIds: ["m1"], historyId: "1010" }, messages: { m1: message({ id: "m1" }) } });
     const runner = fakeRunner(JSON.stringify({ importance: "low", summary: "", projects: [] }));
-    await pollGoogleOnce({ ...deps(account, gmail), runner, classifyV2: true });
+    await pollGoogleOnce({ ...deps(account, gmail), runner });
     const [row] = await db.select().from(emailMessages);
     expect(row).toMatchObject({ classificationState: "done", importance: "low" });
   });
@@ -4122,7 +2722,7 @@ describe("la posta MANDATA nei thread che Stubwise ha (area 6, F3)", () => {
     const runner = fakeRunner(IGNORED_OUTPUT);
     const gmail = fakeGmail({ history: { addedMessageIds: ["mandata", "altra"], historyId: "1010" }, messages: { mandata: mine, altra: stray } });
 
-    await pollGoogleOnce({ ...deps(account, gmail), runner, classifyV2: true });
+    await pollGoogleOnce({ ...deps(account, gmail), runner });
 
     const rows = await db.select().from(emailMessages).where(eq(emailMessages.accountId, account.id));
     const sent = rows.find((r) => r.gmailMessageId === "mandata");
@@ -4146,7 +2746,7 @@ describe("la posta MANDATA nei thread che Stubwise ha (area 6, F3)", () => {
       },
     });
 
-    await pollGoogleOnce({ ...deps(account, gmail), runner, classifyV2: true });
+    await pollGoogleOnce({ ...deps(account, gmail), runner });
 
     const rows = await db.select().from(emailMessages).where(eq(emailMessages.accountId, account.id));
     expect(rows.find((r) => r.gmailMessageId === "risposta")).toMatchObject({ admitted: false, status: "ignored", threadId: "thread-noto" });
@@ -4169,7 +2769,7 @@ describe("la posta MANDATA nei thread che Stubwise ha (area 6, F3)", () => {
       threads: { "thread-x": [message({ id: "domanda", threadId: "thread-x", from: "Cliente <c@cliente.com>", body: "Mi mandate il preventivo?" })] },
     });
 
-    await pollGoogleOnce({ ...deps(account, gmail), runner, classifyV2: true });
+    await pollGoogleOnce({ ...deps(account, gmail), runner });
 
     const rows = await db.select().from(emailMessages).where(eq(emailMessages.accountId, account.id));
     expect(rows.find((r) => r.gmailMessageId === "risposta")).toMatchObject({ admitted: false, threadId: "thread-x" });
@@ -4180,7 +2780,7 @@ describe("la posta MANDATA nei thread che Stubwise ha (area 6, F3)", () => {
     const { mailOutgoing } = await import("@stubwise/db");
     await db.insert(mailOutgoing).values({ userId: account.userId, accountId: account.id, gmailDraftId: "d", sendAt: new Date(), state: "sent", gmailMessageId: "nuova" });
     const gmail = fakeGmail({ history: { addedMessageIds: ["nuova"], historyId: "1010" }, messages: { nuova: message({ id: "nuova", threadId: "thread-nuovo", from: `Io <${MAILBOX}>` }) } });
-    await pollGoogleOnce({ ...deps(account, gmail), classifyV2: true });
+    await pollGoogleOnce({ ...deps(account, gmail) });
     const [row] = await db.select().from(emailMessages).where(eq(emailMessages.gmailMessageId, "nuova"));
     expect(row).toMatchObject({ admitted: false, threadId: "thread-nuovo" });
     await db.delete(mailOutgoing);
@@ -4193,14 +2793,14 @@ describe("la posta MANDATA nei thread che Stubwise ha (area 6, F3)", () => {
     const m = message({ id: "presto", threadId: "thread-presto", from: `Io <${MAILBOX}>` });
     m.headers["message-id"] = "<stubwise.abc@acme.com>";
     const gmail = fakeGmail({ history: { addedMessageIds: ["presto"], historyId: "1010" }, messages: { presto: m } });
-    await pollGoogleOnce({ ...deps(account, gmail), classifyV2: true });
+    await pollGoogleOnce({ ...deps(account, gmail) });
     const [row] = await db.select().from(emailMessages).where(eq(emailMessages.gmailMessageId, "presto"));
     expect(row).toMatchObject({ admitted: false, threadId: "thread-presto" });
     await db.delete(mailOutgoing);
   });
 });
 
-describe("review F2, punto 1 (critico): col flag acceso le proposte CONDIVISE arrivano dal giro intero", () => {
+describe("review F2, punto 1 (critico): le proposte CONDIVISE arrivano dal giro intero", () => {
   it("una proposta v2 (audience mail_recipients) classificata diventa una card per il destinatario membro, non `ignored`", async () => {
     const { projectMembers, roles, emailProposalRecipients } = await import("@stubwise/db");
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
@@ -4224,7 +2824,7 @@ describe("review F2, punto 1 (critico): col flag acceso le proposte CONDIVISE ar
       })
       .returning();
 
-    await pollGoogleOnce({ ...deps(account, fakeGmail({})), runner: fakeRunner(IGNORED_OUTPUT), classifyV2: true });
+    await pollGoogleOnce({ ...deps(account, fakeGmail({})), runner: fakeRunner(IGNORED_OUTPUT) });
 
     const [row] = await db.select().from(emailProposals).where(eq(emailProposals.id, proposal!.id));
     expect(row!.status).toBe("proposed");
@@ -4240,7 +2840,7 @@ describe("F3b: il calendario con TUTTI gli eventi", () => {
     await db.update(googleAccounts).set({ nextSyncAt: new Date(Date.now() - 60_000) }).where(eq(googleAccounts.id, account.id));
     await pollGoogleOnce(deps(account, fakeGmail({ listed: [] }), { calendar: fakeCalendarSequence([{ events, nextSyncToken: "tok" }]) }));
   }
-  /** L'insieme misto: ciò che entrava prima (candidato) e ciò che prima restava fuori. */
+  /** L'insieme misto: un appuntamento di lavoro (col cliente, candidato) e ciò che non lo è. */
   const mixed = () => [
     calendarEvent({ id: "lavoro" }),
     calendarEvent({ id: "lavoro-senza-titolo", title: "" }),
@@ -4250,28 +2850,30 @@ describe("F3b: il calendario con TUTTI gli eventi", () => {
     calendarEvent({ id: "compleanno", title: "Compleanno di Ada", attendees: [att(MAILBOX)], eventType: "birthday" }),
   ];
 
-  it("flag spento: entrano tutti (tranne posizione e compleanni), ma i CANDIDATI e le PROPOSTE sono esattamente quelli di prima", async () => {
+  it("entrano tutti (tranne posizione e compleanni), ma candidato e proposta è solo l'appuntamento di lavoro", async () => {
     const projectId = await seedProject("Acme");
-    await db.insert(projectEmailRoutes).values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
+    const client = await clientMemberOf(projectId, account);
     await tick(account, mixed());
 
     const rows = await calendarRows();
     expect(rows.map((r) => r.googleEventId)).toEqual(["ferie", "lavoro", "lavoro-senza-titolo", "personale"]);
-    // Prima entrava SOLO «lavoro»: è l'unico candidato, e l'unico proposto
-    // (lotto 9, voce 2 (d): come proposta condivisa, legata alla riga).
+    // «lavoro» (col cliente membro, e un titolo) è l'unico candidato, e
+    // l'unico proposto (lotto 9, voce 2 (d): come proposta condivisa, legata
+    // alla riga); quello senza titolo non può diventare una proposta.
     expect(rows.filter((r) => r.proposalCandidate).map((r) => r.googleEventId)).toEqual(["lavoro"]);
     expect(rows.filter((r) => r.calendarProposalId !== null).map((r) => r.googleEventId)).toEqual(["lavoro"]);
-    expect(rows.find((r) => r.googleEventId === "lavoro")).toMatchObject({ projectId, projectBy: "rules" });
+    expect(rows.find((r) => r.googleEventId === "lavoro")).toMatchObject({ projectId, projectBy: "model" });
     expect(rows.find((r) => r.googleEventId === "personale")).toMatchObject({ projectId: null, projectBy: null, outcome: null });
     expect(rows.find((r) => r.googleEventId === "ferie")).toMatchObject({ eventType: "outOfOffice", transparency: "transparent" });
-    expect((await db.select().from(notifications)).length).toBe(1);
+    // Una card a testa per la sola proposta: il proprietario e il cliente invitato.
+    expect((await db.select().from(notifications)).map((n) => n.userId).sort()).toEqual([account.userId, client].sort());
   });
 
   it("un evento solo visto, cancellato su Google, se ne va; un candidato cancellato si chiude come prima", async () => {
     const projectId = await seedProject("Acme");
-    await db.insert(projectEmailRoutes).values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
+    await clientMemberOf(projectId, account);
     await tick(account, mixed());
     await tick(account, [
       calendarEvent({ id: "personale", status: "cancelled", title: "", attendees: [] }),
@@ -4284,8 +2886,8 @@ describe("F3b: il calendario con TUTTI gli eventi", () => {
 
   it("la LINEA DI BASE: una casella di prima, al primo giro completo, non propone sugli eventi già esistenti — nemmeno uno in perimetro; dal giro dopo sì", async () => {
     const projectId = await seedProject("Acme");
-    await db.insert(projectEmailRoutes).values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), calendarBaselineAt: null });
+    await clientMemberOf(projectId, account);
     await tick(account, mixed());
     const first = await calendarRows();
     expect(first.find((r) => r.googleEventId === "lavoro")).toMatchObject({ proposalCandidate: true, outcome: { type: "baseline" }, proposalNotificationId: null });
@@ -4308,11 +2910,12 @@ describe("F3b: il calendario con TUTTI gli eventi", () => {
     expect(await db.select().from(notifications)).toEqual([]);
   });
 
-  it("un'occorrenza di serie col progetto scelto sulla serie (DIVERSO da quello delle regole) propone su quello — prima spariva in silenzio", async () => {
+  it("un'occorrenza di serie col progetto scelto sulla serie (DIVERSO da quello degli invitati) propone su quello — prima spariva in silenzio", async () => {
     const routed = await seedProject("Acme");
     const chosen = await seedProject("Scelto");
-    await db.insert(projectEmailRoutes).values({ projectId: routed, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
+    // Il cliente invitato porta la riga su «Acme»; la serie ha scelto «Scelto».
+    await clientMemberOf(routed, account);
     const { calendarSeries } = await import("@stubwise/db");
     await db.insert(calendarSeries).values({ accountId: account.id, recurringEventId: "serie-sal", enabled: true, projectId: chosen, leadDays: 30 });
     await tick(account, [calendarEvent({ id: "sal-1", title: "SAL mensile", recurringEventId: "serie-sal" })]);
@@ -4322,20 +2925,20 @@ describe("F3b: il calendario con TUTTI gli eventi", () => {
     expect(card!.projectId).toBe(chosen);
   });
 
-  it("un candidato SENZA proposta (proposte spente) uscito dalle regole tiene il suo progetto", async () => {
+  it("un candidato SENZA proposta (proposte spente) che perde l'invitato membro tiene il suo progetto", async () => {
     const projectId = await seedProject("Acme");
-    await db.insert(projectEmailRoutes).values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), proposalsEnabled: false });
+    await clientMemberOf(projectId, account);
     await tick(account, [calendarEvent({ id: "lavoro" })]);
     await tick(account, [calendarEvent({ id: "lavoro", title: "Revisione (spostata)", attendees: [att(MAILBOX)] })]);
     const [row] = await calendarRows();
     expect(row).toMatchObject({ title: "Revisione (spostata)", proposalCandidate: true, projectId, proposalNotificationId: null });
   });
 
-  it("un candidato non torna indietro: uscito dalle regole, la riga si aggiorna ma resta candidata col suo progetto", async () => {
+  it("un candidato non torna indietro: senza più l'invitato membro, la riga si aggiorna ma resta candidata col suo progetto", async () => {
     const projectId = await seedProject("Acme");
-    await db.insert(projectEmailRoutes).values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
+    await clientMemberOf(projectId, account);
     await tick(account, [calendarEvent({ id: "lavoro" })]);
     await tick(account, [calendarEvent({ id: "lavoro", title: "Revisione (spostata)", attendees: [att(MAILBOX)] })]);
     const [row] = await calendarRows();
@@ -4371,10 +2974,10 @@ describe("F3b, task 5: la potatura del calendario", () => {
   });
 });
 
-describe("F3b, task 7: la dottrina nuova sul calendario (flag acceso)", () => {
+describe("F3b, task 7: la dottrina nuova sul calendario", () => {
   async function tickV2(account: typeof googleAccounts.$inferSelect, events: GoogleCalendarEvent[]) {
     await db.update(googleAccounts).set({ nextSyncAt: new Date(Date.now() - 60_000) }).where(eq(googleAccounts.id, account.id));
-    await pollGoogleOnce({ ...deps(account, fakeGmail({ listed: [] }), { calendar: fakeCalendarSequence([{ events, nextSyncToken: "tok" }]) }), classifyV2: true });
+    await pollGoogleOnce({ ...deps(account, fakeGmail({ listed: [] }), { calendar: fakeCalendarSequence([{ events, nextSyncToken: "tok" }]) }) });
   }
   async function ownerSees(account: typeof googleAccounts.$inferSelect, projectId: string) {
     const { projectMembers, roles } = await import("@stubwise/db");
@@ -4389,22 +2992,20 @@ describe("F3b, task 7: la dottrina nuova sul calendario (flag acceso)", () => {
     return u!.id;
   }
 
-  it("candidato = un invitato membro di UN progetto (le regole non contano più); projectBy model; la prima volta è la linea di base, poi propone", async () => {
+  it("candidato = un invitato membro di UN progetto; projectBy model; la prima volta è la linea di base, poi propone", async () => {
     const projectId = await seedProject("Audin");
-    const other = await seedProject("Altro");
-    await db.insert(projectEmailRoutes).values({ projectId: other, kind: "sender_domain", value: "cliente.com" });
     await member(projectId, `marta-${crypto.randomUUID()}@acme.com`);
     const mate = (await db.select().from(users).where(eq(users.role, "member")).orderBy(users.createdAt)).at(-1)!;
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), calendarV2BaselineAt: null });
     await ownerSees(account, projectId);
     await tickV2(account, [
       calendarEvent({ id: "con-marta", title: "Revisione", attendees: [att(MAILBOX), att(mate.email)] }),
-      // In perimetro per le REGOLE, ma nessun invitato membro: col flag acceso non è lavoro.
-      calendarEvent({ id: "solo-regole", title: "Demo", attendees: [att(MAILBOX), att("cliente@cliente.com")] }),
+      // Solo un esterno, nessun invitato membro: non è lavoro.
+      calendarEvent({ id: "solo-esterni", title: "Demo", attendees: [att(MAILBOX), att("cliente@cliente.com")] }),
     ]);
     let rows = await calendarRows();
     expect(rows.find((r) => r.googleEventId === "con-marta")).toMatchObject({ proposalCandidate: true, projectId, projectBy: "model", outcome: { type: "baseline" } });
-    expect(rows.find((r) => r.googleEventId === "solo-regole")).toMatchObject({ proposalCandidate: false, projectId: null });
+    expect(rows.find((r) => r.googleEventId === "solo-esterni")).toMatchObject({ proposalCandidate: false, projectId: null });
     expect(await db.select().from(notifications)).toEqual([]);
     const [after] = await db.select().from(googleAccounts).where(eq(googleAccounts.id, account.id));
     expect(after!.calendarV2BaselineAt).toBeInstanceOf(Date);
@@ -4415,19 +3016,16 @@ describe("F3b, task 7: la dottrina nuova sul calendario (flag acceso)", () => {
     expect((await db.select().from(notifications)).map((n) => n.userId).sort()).toEqual([account.userId, mate.id].sort());
   });
 
-  it("un evento visto col flag SPENTO che diventa candidato al primo giro col flag acceso: chiuso dalla linea di base, nessuna proposta", async () => {
+  it("una riga VISTA da prima (non candidata) che diventa candidata alla linea di base della dottrina nuova: chiusa dalla linea di base, nessuna proposta", async () => {
     const projectId = await seedProject("Audin");
     const marta = `marta-${crypto.randomUUID()}@acme.com`;
     await member(projectId, marta);
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), calendarV2BaselineAt: null });
     await ownerSees(account, projectId);
     const ev = calendarEvent({ id: "gia-visto", title: "Revisione", attendees: [att(MAILBOX), att(marta)] });
-    // Flag spento: nessuna regola, quindi solo visto.
-    await db.update(googleAccounts).set({ nextSyncAt: new Date(Date.now() - 60_000) }).where(eq(googleAccounts.id, account.id));
-    await pollGoogleOnce(deps(account, fakeGmail({ listed: [] }), { calendar: fakeCalendarSequence([{ events: [ev], nextSyncToken: "tok" }]) }));
-    expect((await calendarRows())[0]).toMatchObject({ proposalCandidate: false });
-    const [fresh] = await db.select().from(googleAccounts).where(eq(googleAccounts.id, account.id));
-    await tickV2(fresh!, [ev]);
+    // La riga com'era prima della dottrina nuova: vista, non candidata, nessun esito.
+    await db.insert(calendarEvents).values({ accountId: account.id, googleEventId: "gia-visto", title: "Revisione", startsAt: ev.startsAt!, fingerprint: "gia-visto", proposalCandidate: false });
+    await tickV2(account, [ev]);
     expect((await calendarRows())[0]).toMatchObject({ proposalCandidate: true, projectId, outcome: { type: "baseline" }, proposalNotificationId: null });
     expect(await db.select().from(notifications)).toEqual([]);
   });
@@ -4500,10 +3098,10 @@ describe("review F3b, punto 1: la linea di base si chiude SOLO dopo un resync co
     expect((await calendarRows()).map((r) => r.googleEventId)).toEqual(["personale"]);
   });
 
-  it("flag acceso col token e la linea di base v2 null: anche qui la finestra intera, non l'incrementale", async () => {
+  it("col token e la linea di base v2 null: anche qui la finestra intera, non l'incrementale", async () => {
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), calendarV2BaselineAt: null, calendarSyncToken: "tok" });
     const calendar = fakeCalendarSequence([{ events: [], nextSyncToken: "tok-2" }]);
-    const after = await runWith(account, calendar, { classifyV2: true });
+    const after = await runWith(account, calendar, {});
     expect(calendar.calls[0]!.syncToken ?? null).toBeNull();
     expect(after.calendarV2BaselineAt).toBeInstanceOf(Date);
   });
@@ -4533,8 +3131,8 @@ describe("review F3b, punto 1: la linea di base si chiude SOLO dopo un resync co
 describe("review F3b, punto 2: un evento cancellato chiude la sua card, e la potatura non toglie una riga con la card aperta", () => {
   it("cancellato su Google: outcome cancelled E card chiusa, nella stessa transazione", async () => {
     const projectId = await seedProject("Acme");
-    await db.insert(projectEmailRoutes).values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
+    await clientMemberOf(projectId, account);
     await pollGoogleOnce(deps(account, fakeGmail({ listed: [] }), { calendar: fakeCalendarSequence([{ events: [calendarEvent({ id: "e1" })], nextSyncToken: "t1" }]) }));
     // Lotto 9, voce 2 (d): la card è quella del destinatario della proposta condivisa.
     const cardId = await sharedCardOf(account.userId);
@@ -4560,11 +3158,10 @@ describe("review F3b, minore: le serie col progetto scelto diverso, prima scarta
   it("un'occorrenza già in tabella di una serie col progetto scelto diverso, alla linea di base del deploy, si chiude invece di proporre", async () => {
     const routed = await seedProject("Acme");
     const chosen = await seedProject("Scelto");
-    await db.insert(projectEmailRoutes).values({ projectId: routed, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), calendarBaselineAt: null });
     const { calendarSeries } = await import("@stubwise/db");
     await db.insert(calendarSeries).values({ accountId: account.id, recurringEventId: "serie-sal", enabled: true, projectId: chosen, leadDays: 30 });
-    // Riga di PRIMA del deploy: candidata col progetto delle regole, mai proposta (era scartata).
+    // Riga di PRIMA del deploy: candidata col progetto che aveva allora, mai proposta (era scartata).
     await db.insert(calendarEvents).values({ accountId: account.id, googleEventId: "sal-1", title: "SAL mensile", startsAt: new Date(Date.now() + 7 * 86_400_000), fingerprint: "sal", recurringEventId: "serie-sal", projectId: routed, proposalCandidate: true });
     await db.update(googleAccounts).set({ nextSyncAt: new Date(Date.now() - 60_000) }).where(eq(googleAccounts.id, account.id));
     await pollGoogleOnce(deps(account, fakeGmail({ listed: [] }), { calendar: fakeCalendarSequence([{ events: [calendarEvent({ id: "sal-1", title: "SAL mensile", recurringEventId: "serie-sal" })], nextSyncToken: "t" }]) }));

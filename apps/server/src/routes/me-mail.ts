@@ -825,8 +825,24 @@ const EMAIL_MESSAGE_COLUMNS = {
  * repropose — `ignored` con un outcome `triage_dismissed`, mai un `failed`
  * (vedi il docblock di quella rotta per il perché dell'asimmetria).
  */
+/**
+ * Una proposta della posta si può riproporre? (revisione della #164) La regola
+ * è UNA, per la rotta di repropose e per `reproposals`: una `failed` o
+ * `ignored` della classificazione NUOVA. Mai una di PRIMA (`mailbox_owner`: la
+ * classificazione che la pubblicava non c'è più, riaperta resterebbe
+ * indecidibile), mai una SCADUTA (`expired`, la 0249) né una SUPERATA da una
+ * mail successiva del thread (`superseded_by_message`: riaperta sarebbe un
+ * doppione della proposta che l'ha sostituita).
+ */
+export function emailProposalReproposable(row: { status: string; audience: string; outcome: unknown }): boolean {
+  if (row.status !== "failed" && row.status !== "ignored") return false;
+  if (row.audience === "mailbox_owner") return false;
+  const type = typeof row.outcome === "object" && row.outcome !== null ? (row.outcome as Record<string, unknown>).type : undefined;
+  return type !== "expired" && type !== "superseded_by_message";
+}
+
 function reproposalsFor(
-  row: { id: string; admitted: boolean; status: string; outcome: unknown },
+  row: { id: string; admitted: boolean },
   fromProposals: MailThreadReproposal[],
 ): MailThreadReproposal[] {
   // Un messaggio di CONTESTO non è mai stato classificato: non ha figli e
@@ -835,14 +851,9 @@ function reproposalsFor(
   // (CLAUDE.md: «`admitted = false` non diventa mai una card, in nessun
   // percorso») — chi cambia le righe seguenti non deve poterlo perdere.
   if (!row.admitted) return [];
-  const dismissed =
-    row.status === "ignored" &&
-    typeof row.outcome === "object" &&
-    row.outcome !== null &&
-    (row.outcome as Record<string, unknown>).type === "triage_dismissed";
-  return dismissed
-    ? [...fromProposals, { source: "email_triage" as const, id: row.id, projectName: null }]
-    : fromProposals;
+  // Lo smistamento era della classificazione di prima (uscita il 29 nov 2026):
+  // non si ripropone più, quindi nessuna voce `email_triage`.
+  return fromProposals;
 }
 
 async function resolveEmailMessage(
@@ -1000,6 +1011,7 @@ export async function meMailRoutes(
         id: emailProposals.id,
         emailMessageId: emailProposals.emailMessageId,
         status: emailProposals.status,
+        audience: emailProposals.audience,
         projectName: projects.name,
         // 21 set 2026: il PERCHÉ una proposta chiusa è finita lì. Il server
         // già leggeva questa tabella per `reproposals`: l'esito è una
@@ -1043,9 +1055,9 @@ export async function meMailRoutes(
       const list = proposalsByMessage.get(row.emailMessageId) ?? [];
       list.push(row.id);
       proposalsByMessage.set(row.emailMessageId, list);
-      // Stessa condizione del cancello della rotta di repropose, ramo
-      // `"email"`: una copia che diverga qui darebbe un bottone da 409.
-      if (row.status === "failed" || row.status === "ignored") {
+      // La stessa regola del cancello della rotta di repropose, ramo
+      // `"email"` (`emailProposalReproposable`): una copia che diverga qui darebbe un bottone da 409.
+      if (emailProposalReproposable(row)) {
         const actions = reproposalsByMessage.get(row.emailMessageId) ?? [];
         actions.push({ source: "email", id: row.id, projectName: row.projectName });
         reproposalsByMessage.set(row.emailMessageId, actions);
@@ -1491,29 +1503,16 @@ export async function meMailRoutes(
    * mutazione così piccola aggiungerebbe un modo di sbagliare (mandare l'id
    * giusto col `source` sbagliato) che il path elimina per costruzione.
    *
-   * Fase 6c (fix di review, Task 3) — TERZA sorgente, `source: "email_triage"`:
-   * `:id` è `email_messages.id` (il PADRE della proposta di smistamento,
-   * NESSUN figlio da cui distinguerlo — vedi {@link queryTriageCandidates}).
-   * Riproponibile SOLO da uno smistamento CHIUSO con «nessuno di questi»
-   * (`status: 'ignored'` E `outcome.type === 'triage_dismissed'`) — non un
-   * `ignored` qualsiasi: qui, a differenza delle altre due sorgenti, non
-   * esiste un `ignored` "generico" (vedi il docblock di
-   * `queryTriageCandidates`), e riproporre un `failed` (un dispatch fallito
-   * su una scelta specifica) non avrebbe senso — l'utente rivede la STESSA
-   * card e sceglie di nuovo, non una nuova classificazione. Reset a
-   * `classified` con `outcome`/`error`/`proposal_notification_id` azzerati —
-   * verificato in `google-proposal.ts` che la chiusura per «nessuno di
-   * questi» (`markSourceOutcome`, ramo `"email_triage"`) NON tocca
-   * `proposal_notification_id`, che quindi resta ancora quello della
-   * notifica appena chiusa: va azzerato QUI, esplicitamente, come per le
-   * altre due sorgenti, perché la condizione di claim del poller (`status =
-   * 'classified' AND proposal_notification_id IS NULL`, `publishProposal`)
-   * torni vera e la riga sia riselezionabile al prossimo tick.
+   * ⚠️ Revisione della #164 (29 nov 2026): una proposta della posta si
+   * ripropone solo se è della classificazione NUOVA e non è scaduta né
+   * superata (`emailProposalReproposable`, la stessa regola di
+   * `reproposals`); la sorgente `email_triage` (lo smistamento della
+   * classificazione di prima) risponde sempre 409 `not_reproposable`.
    */
   app.post(
     "/:source/:id/repropose",
     {
-      config: { access: { kind: "user" }, mcp: { action: "mail.repropose", summary: "Riproponi un'email scartata o fallita: il prossimo giro dello smistamento la riprende.", effect: "write" } },
+      config: { access: { kind: "user" }, mcp: { action: "mail.repropose", summary: "Riproponi una proposta della posta scartata o fallita, o un appuntamento: il prossimo giro la riprende. Non le proposte di prima, scadute o superate.", effect: "write" } },
       schema: {
         params: sourceParamsSchema,
         response: { 200: mailReproposeResultSchema, 404: errorSchema, 409: errorSchema, ...authErrorResponses },
@@ -1525,13 +1524,13 @@ export async function meMailRoutes(
 
       if (source === "email") {
         const [row] = await app.db
-          .select({ id: emailProposals.id, status: emailProposals.status })
+          .select({ id: emailProposals.id, status: emailProposals.status, audience: emailProposals.audience, outcome: emailProposals.outcome })
           .from(emailProposals)
           .innerJoin(emailMessages, eq(emailMessages.id, emailProposals.emailMessageId))
           .innerJoin(googleAccounts, eq(googleAccounts.id, emailMessages.accountId))
           .where(and(eq(emailProposals.id, id), eq(googleAccounts.userId, userId)));
         if (!row) return apiError(reply, 404, "not_found", "Proposal not found");
-        if (row.status !== "failed" && row.status !== "ignored") {
+        if (!emailProposalReproposable(row)) {
           return apiError(reply, 409, "not_reproposable", "This proposal cannot be reproposed");
         }
         await app.db
@@ -1542,25 +1541,15 @@ export async function meMailRoutes(
       }
 
       if (source === "email_triage") {
+        // Lo smistamento era della classificazione di prima (uscita il 29 nov
+        // 2026, la 0249 lo ha chiuso scaduto): non si ripropone più.
         const [row] = await app.db
-          .select({ id: emailMessages.id, status: emailMessages.status, outcome: emailMessages.outcome })
+          .select({ id: emailMessages.id })
           .from(emailMessages)
           .innerJoin(googleAccounts, eq(googleAccounts.id, emailMessages.accountId))
           .where(and(eq(emailMessages.id, id), eq(googleAccounts.userId, userId)));
         if (!row) return apiError(reply, 404, "not_found", "Proposal not found");
-        const dismissed =
-          row.status === "ignored" &&
-          typeof row.outcome === "object" &&
-          row.outcome !== null &&
-          (row.outcome as Record<string, unknown>).type === "triage_dismissed";
-        if (!dismissed) {
-          return apiError(reply, 409, "not_reproposable", "This proposal cannot be reproposed");
-        }
-        await app.db
-          .update(emailMessages)
-          .set({ status: "classified", error: null, outcome: null, proposalNotificationId: null })
-          .where(eq(emailMessages.id, id));
-        return { ok: true as const };
+        return apiError(reply, 409, "not_reproposable", "This proposal cannot be reproposed");
       }
 
       const [row] = await app.db

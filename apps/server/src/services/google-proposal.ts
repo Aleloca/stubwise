@@ -157,7 +157,16 @@ export type AnswerGoogleProposalError =
 
 export type AnswerGoogleProposalResult =
   | { ok: true; changedNotificationIds: string[] }
-  | { ok: false; error: AnswerGoogleProposalError; handledBy?: HandledBy };
+  | {
+      ok: false;
+      error: AnswerGoogleProposalError;
+      handledBy?: HandledBy;
+      /**
+       * Su `already_handled`: la card è della posta di PRIMA, che non si decide
+       * più (revisione della #164). Nessun `handledBy`: nessuno l'ha gestita.
+       */
+      retired?: true;
+    };
 
 export interface AnswerGoogleProposalInput {
   notificationId: string;
@@ -1203,6 +1212,17 @@ const CLAIM_KEY: Record<ProposalCardKind, string> = {
  * card PASSATA no: le copie sono dei decisori, e l'ha gestita chi ha vinto il
  * claim (`handled_by_user_id`).
  */
+/**
+ * LA REGOLA, in un posto (revisione della #164): una card `google.proposal` o
+ * `google.proposal_handed` che non viene dal calendario è della posta di PRIMA
+ * (`email`, `email_triage`), uscita il 29 nov 2026: non si decide più. La usano
+ * il cancello qui e la lettura dell'inbox (`listInbox`), che non offre azioni
+ * che il servizio rifiuterebbe.
+ */
+export function retiredMailSource(source: unknown): boolean {
+  return source !== "calendar";
+}
+
 async function handledByOf(
   db: Db,
   notificationId: string,
@@ -1566,6 +1586,10 @@ export async function handGoogleProposal(
   }
   const parsedEvent = storedEventSchema.safeParse(row.event);
   if (!parsedEvent.success) return { ok: false, error: "proposal_stale" };
+  // Revisione della #164: le card della POSTA (`email`, `email_triage`) sono
+  // della classificazione di prima, uscita il 29 nov 2026 (la 0249 le ha chiuse
+  // scadute): non si decidono più. Restano le card del calendario per casella.
+  if (retiredMailSource(parsedEvent.data.source)) return { ok: false, error: "already_handled", retired: true };
   const { proposalId, from, subject, actions } = parsedEvent.data;
 
   const source = await findSourceRow(db, input.notificationId);
@@ -1637,6 +1661,10 @@ export async function answerGoogleProposal(
 
   const parsedEvent = storedEventSchema.safeParse(row.event);
   if (!parsedEvent.success) return { ok: false, error: "proposal_stale" };
+  // Revisione della #164: le card della POSTA (`email`, `email_triage`) sono
+  // della classificazione di prima, uscita il 29 nov 2026 (la 0249 le ha chiuse
+  // scadute): non si decidono più. Restano le card del calendario per casella.
+  if (retiredMailSource(parsedEvent.data.source)) return { ok: false, error: "already_handled", retired: true };
   const { proposalId, from, subject, actions, options } = parsedEvent.data;
 
   // Card passata: gli indici della card del proprietario, uno per opzione.

@@ -7,8 +7,9 @@ import {
   googleAccounts,
   googleWorkspaces,
   notifications,
-  projectEmailRoutes,
+  projectMembers,
   projects,
+  roles,
   users,
   type Db,
 } from "@stubwise/db";
@@ -23,10 +24,8 @@ import {
   CALENDAR_LOOKBACK_DAYS,
   CALENDAR_WINDOW_DAYS,
   computeFingerprint,
-  eventToRouting,
   isReadyForProposal,
   resolveCalendarProjectId,
-  routeEvent,
   type CalendarSeriesProposalContext,
 } from "./calendar.js";
 import { pollGoogleOnce, type CalendarClient, type GmailClient, type GooglePollerDeps } from "./poller.js";
@@ -36,10 +35,11 @@ import { pollGoogleOnce, type CalendarClient, type GmailClient, type GooglePolle
  *
  * Il file presidia tre cose che il resto del poller non copre:
  *
- *  1. **Il pre-filtro senza AI.** Un evento entra in perimetro per i domini
- *     dei partecipanti o per una parola chiave nel TITOLO, e diventa
- *     candidato a una proposta solo se il progetto è UNO. In parità la riga
- *     esiste ma non è candidata — la stessa regola della posta.
+ *  1. **Il pre-filtro senza AI.** Un evento diventa candidato a una proposta
+ *     quando un invitato (o l'organizzatore), escluso il proprietario della
+ *     casella, è membro esplicito di UN progetto; senza nessuno la riga è
+ *     solo vista. Il caso con più progetti (la scelta del modello) ha i suoi
+ *     test in `calendar-guess.test.ts`.
  *  2. **Il non-riproporre.** L'impronta giorno+titolo è ciò che rende «lo
  *     stesso appuntamento» un invito ricreato con un id nuovo e una riunione
  *     spostata di qualche ora: in nessuno dei due casi nasce una seconda
@@ -53,6 +53,7 @@ vi.setConfig({ testTimeout: 60_000 });
 
 let testDb: TestDb;
 let db: Db;
+let roleId: string;
 
 const ENCRYPTION_KEY = randomBytes(32);
 const MAILBOX = "operatore@acme.com";
@@ -109,6 +110,7 @@ function att(email: string): { email: string; responseStatus: null } {
 beforeAll(async () => {
   testDb = await startTestDb();
   db = testDb.db;
+  roleId = (await db.select({ id: roles.id }).from(roles).where(eq(roles.scope, "project")).limit(1))[0]!.id;
 }, 120_000);
 
 afterEach(async () => {
@@ -116,7 +118,6 @@ afterEach(async () => {
   await db.delete(notifications);
   await db.delete(googleAccounts);
   await db.delete(googleWorkspaces);
-  await db.delete(projectEmailRoutes);
   await deleteAllProjects(db);
   await db.delete(users);
   vi.restoreAllMocks();
@@ -167,10 +168,37 @@ async function seedAccount(
       googleSub: `sub-${randomUUID()}`,
       refreshTokenEncrypted: "blob",
       nextSyncAt: new Date(Date.now() - 60_000),
+      // La linea di base della dottrina nuova già chiusa: qui una casella non
+      // è «di prima», e il primo giro propone (la linea di base ha i suoi
+      // test in `poller.test.ts`).
+      calendarV2BaselineAt: new Date(Date.now() - 86_400_000),
       ...overrides,
     })
     .returning();
   return account!;
+}
+
+/** Il cliente fra gli invitati di default di {@link event}. */
+const CLIENT = "cliente@cliente.com";
+
+/**
+ * Mette gli eventi del cliente nel perimetro di `projectId` con la dottrina
+ * del calendario: il cliente invitato è membro ESPLICITO del progetto, e il
+ * proprietario della casella lo vede (la card va a lui). Il posto che una
+ * volta era di una regola `sender_domain`.
+ */
+async function clientMemberOf(projectId: string, account: typeof googleAccounts.$inferSelect): Promise<void> {
+  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, CLIENT));
+  const clientId =
+    existing?.id ??
+    (await db.insert(users).values({ email: CLIENT, passwordHash: "x", role: "member" }).returning({ id: users.id }))[0]!.id;
+  await db
+    .insert(projectMembers)
+    .values([
+      { projectId, userId: clientId, roleId },
+      { projectId, userId: account.userId, roleId },
+    ])
+    .onConflictDoNothing();
 }
 
 function credentialsFor(account: typeof googleAccounts.$inferSelect): GoogleAccountCredentials {
@@ -379,26 +407,6 @@ describe("impronta e proposta (funzioni pure)", () => {
 
     expect(morning).toBe(evening);
     expect(nextDay).not.toBe(morning);
-  });
-
-  it("il routing legge organizzatore e partecipanti, mai le etichette", () => {
-    const routing = eventToRouting(event({ id: "e1" }));
-
-    expect(routing.fromAddress).toBe(MAILBOX);
-    expect(routing.toAddresses).toEqual(["cliente@cliente.com", MAILBOX]);
-    expect(routing.subject).toBe("Revisione portale");
-    // Un evento non ha etichette Gmail: una regola `gmail_label` non combacia
-    // mai, ed è il comportamento voluto.
-    expect(routing.labels).toEqual([]);
-    expect(routing.text).toBeUndefined();
-  });
-
-  it("una regola gmail_label non fa entrare un evento in perimetro", () => {
-    const result = routeEvent(event({ id: "e1" }), [
-      { projectId: "p1", kind: "gmail_label", value: "revisione portale" },
-    ]);
-
-    expect(result.inScope).toBe(false);
   });
 
   it("la proposta è «<titolo> entro il <data>», e manca se manca il titolo", () => {
@@ -642,12 +650,10 @@ describe("impronta e proposta (funzioni pure)", () => {
 // ---------------------------------------------------------------------------
 
 describe("pre-filtro degli eventi", () => {
-  it("un partecipante del dominio di una regola risolve il progetto", async () => {
+  it("un invitato membro esplicito di un progetto risolve il progetto", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
     const calendar = fakeCalendar([{ events: [event({ id: "e1" })], nextSyncToken: "tok-1" }]);
 
     const stats = await pollGoogleOnce(deps(account, calendar));
@@ -676,10 +682,8 @@ describe("pre-filtro degli eventi", () => {
 
   it("lo stato di risposta e il link diretto si scrivono (fase 9, Task 2)", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
     const calendar = fakeCalendar([
       {
         events: [
@@ -708,30 +712,10 @@ describe("pre-filtro degli eventi", () => {
     expect(row!.projectId).toBe(projectId);
   });
 
-  it("una parola chiave nel titolo basta a risolvere il progetto", async () => {
-    const projectId = await seedProject("Acme");
-    await db.insert(projectEmailRoutes).values({ projectId, kind: "keyword", value: "portale" });
-    const account = await seedAccount();
-    const calendar = fakeCalendar([
-      {
-        events: [event({ id: "e1", attendees: [att("esterno@altro.example")], organizer: null })],
-        nextSyncToken: "tok-1",
-      },
-    ]);
-
-    await pollGoogleOnce(deps(account, calendar));
-
-    const [row] = await rows();
-    expect(row!.projectId).toBe(projectId);
-    expect(readyForProposal(row!)).toBe(true);
-  });
-
   it("un evento di tre settimane fa viene scritto ma NON è pronto per una proposta; uno di sei mesi fa non entra nemmeno (fix di review, fase 9)", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
     // ⚠️ Date RELATIVE a «adesso», mai fisse. Questo test è esploso il 17 set
     // 2026 alle 09:27 UTC in CI, con `expected false to be true`: l'evento
     // «futuro» era fissato al 2026-09-17T09:00Z, cioè quel giorno stesso, e
@@ -774,7 +758,7 @@ describe("pre-filtro degli eventi", () => {
     expect(readyForProposal(futureRow)).toBe(true);
   });
 
-  it("F3b: un evento che nessuna regola riconosce diventa una riga VISTA, non candidata, senza progetto né proposta", async () => {
+  it("F3b: un evento senza invitati membri di un progetto diventa una riga VISTA, non candidata, senza progetto né proposta", async () => {
     await seedProject("Acme");
     const account = await seedAccount();
     const calendar = fakeCalendar([
@@ -787,32 +771,13 @@ describe("pre-filtro degli eventi", () => {
     expect(row).toMatchObject({ googleEventId: "e1", proposalCandidate: false, projectId: null, proposalNotificationId: null });
   });
 
-  it("in parità fra due progetti la riga esiste ma NON è candidata", async () => {
-    const first = await seedProject("Alfa");
-    const second = await seedProject("Beta");
-    await db.insert(projectEmailRoutes).values([
-      { projectId: first, kind: "sender_domain", value: "cliente.com" },
-      { projectId: second, kind: "keyword", value: "portale" },
-    ]);
-    const account = await seedAccount();
-    const calendar = fakeCalendar([{ events: [event({ id: "e1" })], nextSyncToken: "tok-1" }]);
-
-    const stats = await pollGoogleOnce(deps(account, calendar));
-
-    expect(stats).toMatchObject({ calendarEvents: 1, calendarReady: 0 });
-    const [row] = await rows();
-    expect(row!.projectId).toBeNull();
-    expect(readyForProposal(row!)).toBe(false);
-  });
 });
 
 describe("non riproporre lo stesso appuntamento", () => {
   it("stesso giorno e stesso titolo sotto un ID nuovo: riga duplicata, non candidata", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
 
     const first = fakeCalendar([{ events: [event({ id: "e1" })], nextSyncToken: "tok-1" }]);
     expect((await pollGoogleOnce(deps(account, first))).calendarReady).toBe(1);
@@ -842,10 +807,8 @@ describe("non riproporre lo stesso appuntamento", () => {
 
   it("due eventi con la stessa impronta nello STESSO giro: una sola candidata", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
     const calendar = fakeCalendar([
       {
         events: [
@@ -864,10 +827,8 @@ describe("non riproporre lo stesso appuntamento", () => {
 
   it("stesso evento spostato di qualche ora: dati freschi, nessuna riga nuova", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
 
     const first = fakeCalendar([{ events: [event({ id: "e1" })], nextSyncToken: "tok-1" }]);
     await pollGoogleOnce(deps(account, first));
@@ -916,10 +877,8 @@ describe("non riproporre lo stesso appuntamento", () => {
 describe("cancellazioni", () => {
   it("un evento cancellato chiude la riga con outcome `cancelled`, senza altro", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
 
     await pollGoogleOnce(
       deps(account, fakeCalendar([{ events: [event({ id: "e1" })], nextSyncToken: "tok-1" }])),
@@ -952,10 +911,8 @@ describe("cancellazioni", () => {
 
   it("un evento cancellato mai visto non crea nessuna riga", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
     const calendar = fakeCalendar([
       { events: [event({ id: "mai-visto", status: "cancelled" })], nextSyncToken: "tok-1" },
     ]);
@@ -1003,10 +960,8 @@ describe("cursore del calendario", () => {
 
   it("410: azzera il token PRIMA del resync, poi riparte dalla finestra", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount({ calendarSyncToken: "vecchio" });
+    await clientMemberOf(projectId, account);
     const calendar = fakeCalendar([
       {
         error: new GoogleApiError({
@@ -1056,10 +1011,8 @@ describe("cursore del calendario", () => {
 
   it("paginazione: il token si salva solo dall'ULTIMA pagina", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
     const calendar = fakeCalendar([
       { events: [event({ id: "e1" })], nextPageToken: "p2" },
       {
@@ -1136,10 +1089,8 @@ describe("errori della fase 3 e i due cursori", () => {
 describe("la regola di ricorrenza: una chiamata per SERIE", () => {
   it("⚠️ venti occorrenze della stessa serie → UNA sola lettura del padre", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
 
     // Venti occorrenze, giorni diversi (impronte diverse, così nessuna viene
     // scartata come duplicata), TUTTE della stessa serie.
@@ -1168,10 +1119,8 @@ describe("la regola di ricorrenza: una chiamata per SERIE", () => {
 
   it("serie diverse: una chiamata ciascuna, non una per occorrenza", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
 
     const events = [
       event({ id: "a1", title: "A 1", startsAt: daysFromNow(1), recurringEventId: "serie-a" }),
@@ -1190,10 +1139,8 @@ describe("la regola di ricorrenza: una chiamata per SERIE", () => {
 
   it("una serie già nota non si ri-legge al tick dopo", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
     const occurrence = event({
       id: "occ-1",
       startsAt: futureAt(9),
@@ -1217,10 +1164,8 @@ describe("la regola di ricorrenza: una chiamata per SERIE", () => {
 
   it("un padre cancellato non fa ritentare all'infinito: regola vuota e basta", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
     const calendar = fakeCalendar([
       {
         events: [
@@ -1246,10 +1191,8 @@ describe("la regola di ricorrenza: una chiamata per SERIE", () => {
 
   it("⚠️ un guasto sulla ricorrenza NON ferma l'ingestione: è un ornamento", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
     const calendar = fakeCalendar([
       {
         events: [
@@ -1277,10 +1220,8 @@ describe("la regola di ricorrenza: una chiamata per SERIE", () => {
 describe("dalla riga candidata alla proposta in inbox", () => {
   it("una riga pronta diventa una proposta nello STESSO giro", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
     const calendar = fakeCalendar([{ events: [event({ id: "e1" })], nextSyncToken: "tok-1" }]);
 
     const stats = await pollGoogleOnce(deps(account, calendar, { proposeMaxPerTick: 20 }));
@@ -1291,25 +1232,25 @@ describe("dalla riga candidata alla proposta in inbox", () => {
     // si chiude, non una riga persa.
     expect(readyForProposal(row!)).toBe(false);
     const cards = await db.select().from(notifications);
-    expect(cards).toHaveLength(1);
-    expect(cards[0]?.kind).toBe("google.proposal");
-    // ⚠️ Audience `mailbox_owner`: la vede solo chi ha collegato la casella.
-    expect(cards[0]?.userId).toBe(account.userId);
+    expect(cards.every((card) => card.kind === "google.proposal")).toBe(true);
+    // ⚠️ Audience `event_invitees`: il proprietario della casella e gli
+    // invitati membri espliciti del progetto (qui il cliente), nessun altro.
+    const client = (await db.select({ id: users.id }).from(users).where(eq(users.email, CLIENT)))[0]!.id;
+    expect(cards.map((card) => card.userId).sort()).toEqual([account.userId, client].sort());
+    const ownerCard = cards.find((card) => card.userId === account.userId)!;
     // Lotto 9, voce 2 (d): un evento singolo è una proposta CONDIVISA; la
     // card del proprietario sta fra i suoi destinatari, non sulla riga.
     expect(row!.proposalNotificationId).toBeNull();
     const [proposal] = await db.select().from(calendarProposals);
     expect(row!.calendarProposalId).toBe(proposal!.id);
-    const [recipient] = await db.select().from(calendarProposalRecipients);
-    expect(recipient).toMatchObject({ userId: account.userId, notificationId: cards[0]?.id });
+    const [recipient] = await db.select().from(calendarProposalRecipients).where(eq(calendarProposalRecipients.userId, account.userId));
+    expect(recipient).toMatchObject({ userId: account.userId, notificationId: ownerCard.id });
   });
 
   it("un appuntamento RIFIUTATO non diventa mai una proposta, e non è contato pronto (15 set 2026, §1)", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
     // L'orologio vero: l'appuntamento è a 25 giorni da OGGI (`futureAt`), e
     // un «adesso» fisso lo farebbe uscire dalla finestra col passare dei giorni.
     const now = new Date();
@@ -1344,10 +1285,8 @@ describe("dalla riga candidata alla proposta in inbox", () => {
 
   it("lo stesso appuntamento con «forse»: una proposta — solo `declined` blocca", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
     const now = new Date();
     const calendar = fakeCalendar([
       {
@@ -1366,7 +1305,8 @@ describe("dalla riga candidata alla proposta in inbox", () => {
     );
 
     expect(stats).toMatchObject({ calendarEvents: 1, calendarReady: 1, proposed: 1 });
-    expect(await db.select().from(notifications)).toHaveLength(1);
+    // Una proposta: la card del proprietario («forse») e quella del cliente invitato.
+    expect((await db.select().from(notifications)).filter((card) => card.userId === account.userId)).toHaveLength(1);
   });
 
   // -------------------------------------------------------------------------
@@ -1376,15 +1316,14 @@ describe("dalla riga candidata alla proposta in inbox", () => {
 
   it("rifiutare DOPO che la card è uscita la CHIUDE, dicendo da cosa", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
 
     // Primo giro: l'appuntamento è normale, la proposta esce.
     const first = fakeCalendar([{ events: [event({ id: "e1" })], nextSyncToken: "tok-1" }]);
     expect((await pollGoogleOnce(deps(account, first, { proposeMaxPerTick: 20 }))).proposed).toBe(1);
-    const [card] = await db.select().from(notifications);
+    const ownerCards = () => db.select().from(notifications).where(eq(notifications.userId, account.userId));
+    const [card] = await ownerCards();
     expect(card!.status).toBe("open");
 
     // Secondo giro: lo stesso appuntamento, ora rifiutato su Google.
@@ -1410,23 +1349,23 @@ describe("dalla riga candidata alla proposta in inbox", () => {
     // (`declined_at`); la riga non porta l'esito, che è della proposta.
     const [row] = await rows();
     expect(row!.outcome).toBeNull();
-    const [recipient] = await db.select().from(calendarProposalRecipients);
+    const [recipient] = await db.select().from(calendarProposalRecipients).where(eq(calendarProposalRecipients.userId, account.userId));
     expect(recipient!.declinedAt).not.toBeNull();
     // (b) La card è chiusa, non sparita: resta leggibile fra le gestite.
-    const [closed] = await db.select().from(notifications);
+    const [closed] = await ownerCards();
     expect(closed!.id).toBe(card!.id);
     expect(closed!.status).toBe("handled");
     expect(closed!.handledAt).not.toBeNull();
     // E non ne nasce una seconda al giro dopo.
-    expect(await db.select().from(notifications)).toHaveLength(1);
+    expect(await ownerCards()).toHaveLength(1);
+    // Il cliente invitato non ha rifiutato: la sua card resta aperta.
+    expect((await db.select().from(notifications)).filter((c) => c.userId !== account.userId).map((c) => c.status)).toEqual(["open"]);
   });
 
   it("una proposta GIÀ CONFERMATA non si tocca: la milestone esiste", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
 
     const first = fakeCalendar([{ events: [event({ id: "e1" })], nextSyncToken: "tok-1" }]);
     await pollGoogleOnce(deps(account, first, { proposeMaxPerTick: 20 }));
@@ -1458,10 +1397,8 @@ describe("dalla riga candidata alla proposta in inbox", () => {
 
   it("rifiutare un appuntamento MAI proposto non inventa un esito: resta aperto", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
     // Fase 4 spenta: la riga nasce candidata ma nessuna card esce.
     const first = fakeCalendar([{ events: [event({ id: "e1" })], nextSyncToken: "tok-1" }]);
     await pollGoogleOnce(deps(account, first));
@@ -1493,10 +1430,8 @@ describe("dalla riga candidata alla proposta in inbox", () => {
 
   it("trenta riunioni di lavoro del mese scorso: zero proposte (fix di review, fase 9 — l'incidente da una porta nuova)", async () => {
     const projectId = await seedProject("Acme");
-    await db
-      .insert(projectEmailRoutes)
-      .values({ projectId, kind: "sender_domain", value: "cliente.com" });
     const account = await seedAccount();
+    await clientMemberOf(projectId, account);
     const now = new Date("2026-09-10T12:00:00Z");
     // Trenta riunioni di lavoro, ognuna in un giorno diverso dell'ultimo
     // mese: tutte dentro i 30gg indietro del Task 1, tutte nel PASSATO.

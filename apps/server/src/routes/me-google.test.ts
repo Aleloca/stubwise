@@ -781,21 +781,40 @@ describe("caselle dell'utente", () => {
   });
 
   it("riaccendere le proposte scrive il taglio `proposals_since`; spegnerle o riscrivere «accese» non lo sposta", async () => {
+    const connected = Date.now();
     const id = await connectedAccountId();
     const patch = (proposalsEnabled: boolean) =>
       app.inject({ method: "PATCH", url: `/api/me/google/accounts/${id}`, headers: { cookie: memberCookie }, payload: { proposalsEnabled } });
-    // Accese da sempre: nessun taglio, anche riscrivendole.
+    // Revisione della #164: la prima connessione scrive la linea di base della posta.
+    const baseline = (await accountRows())[0]!.proposalsSince;
+    expect(baseline).not.toBeNull();
+    expect(baseline!.getTime()).toBeGreaterThanOrEqual(connected - 1000);
+    // Accese da sempre: riscriverle o spegnerle non la sposta.
     await patch(true);
-    expect((await accountRows())[0]!.proposalsSince).toBeNull();
+    expect((await accountRows())[0]!.proposalsSince!.getTime()).toBe(baseline!.getTime());
     await patch(false);
-    expect((await accountRows())[0]!.proposalsSince).toBeNull();
+    expect((await accountRows())[0]!.proposalsSince!.getTime()).toBe(baseline!.getTime());
+    await new Promise((r) => setTimeout(r, 20));
     const before = Date.now();
     await patch(true);
     const since = (await accountRows())[0]!.proposalsSince;
     expect(since).not.toBeNull();
     expect(since!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+    expect(since!.getTime()).toBeGreaterThan(baseline!.getTime());
     await patch(true);
     expect((await accountRows())[0]!.proposalsSince!.getTime()).toBe(since!.getTime());
+  });
+
+  it("revisione della #164: un RICOLLEGAMENTO non sposta la linea di base della posta", async () => {
+    const workspaceId = await createWorkspace();
+    await callback(await stateFor(workspaceId));
+    const first = (await accountRows())[0]!.proposalsSince;
+    expect(first).not.toBeNull();
+    await new Promise((r) => setTimeout(r, 20));
+    await callback(await stateFor(workspaceId));
+    const rows = await accountRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.proposalsSince!.getTime()).toBe(first!.getTime());
   });
 
   it("PATCH di un altro utente: 404 e la riga resta invariata", async () => {

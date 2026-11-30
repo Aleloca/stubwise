@@ -54,7 +54,6 @@ export const INSTANCE_GROUPS: readonly PermissionGroup[] = [
       "git_accounts.manage",
       "plugins.manage",
       "integrations.manage",
-      "mail_admission.view",
     ],
   },
   // `servers.ssh.manage` (area 8, F4b) è nel registro condiviso: nel gruppo del monitor, come il web.

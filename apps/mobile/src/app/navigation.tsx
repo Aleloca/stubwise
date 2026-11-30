@@ -42,7 +42,6 @@ import { RepoBriefScreen } from "../screens/docs/RepoBriefScreen";
 import { RepoDocsScreen } from "../screens/docs/RepoDocsScreen";
 import { MailDetailScreen } from "../screens/mbx/MailDetailScreen";
 import { MbxScreen } from "../screens/mbx/MbxScreen";
-import { MailRejectionsScreen } from "../screens/mbx/MailRejectionsScreen";
 import { ThreadDetailScreen } from "../screens/mbx/ThreadDetailScreen";
 import { WiseyScreen } from "../screens/wisey/WiseyScreen";
 import { AgentSessionByJobScreen } from "../screens/agents/AgentSessionByJobScreen";
@@ -312,7 +311,6 @@ export type MbxStackParamList = {
    */
   ThreadDetail: { threadId: string; highlightMessageId?: string };
   /** Le mail tenute fuori dal cancello, per motivo e dominio (25 set 2026). */
-  MailRejections: undefined;
 };
 
 /**
@@ -490,7 +488,6 @@ function MbxNavigator() {
       <MbxStack.Screen name="List" component={MbxScreen} />
       <MbxStack.Screen name="MailDetail" component={MailDetailScreen} />
       <MbxStack.Screen name="ThreadDetail" component={ThreadDetailScreen} />
-      <MbxStack.Screen name="MailRejections" component={MailRejectionsScreen} />
     </MbxStack.Navigator>
   );
 }

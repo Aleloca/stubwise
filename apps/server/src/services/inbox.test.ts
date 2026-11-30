@@ -2121,7 +2121,8 @@ describe("google.proposal — contorno della proposta dalla posta", () => {
     expect(item?.question?.allowFreeText).toBe(false);
     // Senza job dietro `answer` c'è comunque (KINDS_WITHOUT_JOB), e la card è
     // archiviabile: non dare seguito a una email è una risposta legittima.
-    expect(item?.actions).toEqual(["answer", "open", "snooze", "handled"]);
+    // Revisione della #164: una card della posta di prima non si decide più, e la lettura non offre «answer».
+    expect(item?.actions).toEqual(["open", "snooze", "handled"]);
     // "Apri" porta ALLA FONTE, non a una pagina di Stubwise.
     expect(item?.url).toBe("https://mail.google.com/mail/u/io%40acme.test/#all/18f3a9c0");
   });
@@ -2193,7 +2194,7 @@ describe("google.proposal — contorno della proposta dalla posta", () => {
     // La card resta intera e confermabile: le opzioni sono ancora quelle
     // persistite, ed è su quelle che il servizio valida l'indice.
     expect(item?.question?.options).toHaveLength(1);
-    expect(item?.actions).toContain("answer");
+    expect(item?.actions).not.toContain("answer");
   });
 
   it("azioni illeggibili → niente blocco `google`, la domanda resta", async () => {
@@ -2239,7 +2240,7 @@ describe("google.proposal — contorno della proposta dalla posta", () => {
     expect(item?.question).toBeUndefined();
     expect(item?.google).toBeUndefined();
     // Le azioni non dipendono dal jsonb: si calcolano dalla colonna `kind`.
-    expect(item?.actions).toContain("answer");
+    expect(item?.actions).not.toContain("answer");
     expect(item?.actions).toContain("handled");
   });
 
@@ -2919,237 +2920,6 @@ describe("docs.limit_paused — limite o soglia, derivato a lettura", () => {
     const text = items.find((i) => i.id === notificationId)?.text;
     expect(text).toContain("above the reserve threshold for background work");
     expect(text).not.toContain("background_threshold");
-  });
-});
-
-describe("google.proposal — passata al progetto (fase permessi)", () => {
-  /** Un progetto nuovo con un proprietario di casella che lì è solo Contributor. */
-  async function seedScenario() {
-    const { projectId: pid } = await seedRepository(db);
-    const owner = await seedUser("member");
-    const developer = await seedUser("member");
-    const [contributorRole] = await db.select({ id: roles.id }).from(roles).where(eq(roles.presetKey, "contributor"));
-    const [developerRole] = await db.select({ id: roles.id }).from(roles).where(eq(roles.presetKey, "developer"));
-    await db.insert(projectMembers).values({ userId: owner.id, projectId: pid, roleId: contributorRole!.id });
-    await db.insert(projectMembers).values({ userId: developer.id, projectId: pid, roleId: developerRole!.id });
-
-    const [workspace] = await db
-      .insert(googleWorkspaces)
-      .values({ name: "Acme", domains: ["acme.test"], clientId: `client-${randomUUID()}`, clientSecretEncrypted: "blob" })
-      .returning({ id: googleWorkspaces.id });
-    const [account] = await db
-      .insert(googleAccounts)
-      .values({
-        userId: owner.id,
-        workspaceId: workspace!.id,
-        email: `mailbox-${randomUUID()}@acme.test`,
-        googleSub: `sub-${randomUUID()}`,
-        refreshTokenEncrypted: "blob",
-      })
-      .returning({ id: googleAccounts.id });
-    const [message] = await db
-      .insert(emailMessages)
-      .values({
-        accountId: account!.id,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "laura@cliente.test",
-        receivedAt: new Date("2026-09-07T08:14:00.000Z"),
-        projectId: pid,
-        status: "proposed",
-      })
-      .returning({ id: emailMessages.id });
-    const [notification] = await db
-      .insert(notifications)
-      .values({
-        userId: owner.id,
-        kind: "google.proposal",
-        projectId: pid,
-        status: "open",
-        event: {
-          kind: "google.proposal",
-          proposalId: randomUUID(),
-          source: "email",
-          messageUrl: "https://mail.google.com/mail/u/io%40acme.test/#all/18f3a9c0",
-          projectId: pid,
-          projectName: "Progetto",
-          signal: "request",
-          from: "Laura <laura@cliente.test>",
-          subject: "Export CSV",
-          question: "Come diamo seguito?",
-          options: [{ label: "Voce: export" }, { label: "Sposta" }, { label: "Non fare nulla" }],
-          actions: [
-            { type: "create_backlog_item", projectId: pid, title: "Export" },
-            { type: "reassign_project" },
-            { type: "ignore" },
-          ],
-          recommendedIndex: 0,
-          allowFreeText: false,
-        },
-      })
-      .returning({ id: notifications.id });
-    await db.insert(emailProposals).values({
-      emailMessageId: message!.id,
-      projectId: pid,
-      status: "proposed",
-      classification: { summary: "test", proposals: [], recommendedIndex: 0 },
-      proposalNotificationId: notification!.id,
-    });
-    return {
-      pid,
-      owner,
-      developer,
-      ownerCardId: notification!.id,
-      developerRoleId: developerRole!.id,
-      contributorRoleId: contributorRole!.id,
-    };
-  }
-
-  /** Cambia il ruolo di `userId` nel progetto `pid`. */
-  async function setRole(userId: string, pid: string, roleId: string): Promise<void> {
-    await db.update(projectMembers).set({ roleId }).where(and(eq(projectMembers.userId, userId), eq(projectMembers.projectId, pid)));
-  }
-
-  async function ownerCard(userId: string, id: string, status: "open" | "handled" = "open") {
-    return (await listInbox(db, { userId, lang: "it", status })).items.find((i) => i.id === id);
-  }
-
-  it("R36: ottiene il permesso dopo la publish → l'azione sparisce e confermare funziona; lo perde → ricompare", async () => {
-    const { pid, owner, ownerCardId, developerRoleId, contributorRoleId } = await seedScenario();
-    expect((await ownerCard(owner.id, ownerCardId))?.actions).toContain("hand_to_project");
-
-    // Lo perde e lo riguadagna più volte: decide la lettura, ogni volta.
-    await setRole(owner.id, pid, developerRoleId);
-    const promoted = await ownerCard(owner.id, ownerCardId);
-    expect(promoted?.actions).not.toContain("hand_to_project");
-    expect(promoted?.google?.blockedIndices).toEqual([]);
-    expect(
-      await executeAction(db, { notificationId: ownerCardId, action: "hand_to_project", actor: owner }),
-    ).toMatchObject({ ok: false, error: "invalid_action" });
-
-    await setRole(owner.id, pid, contributorRoleId);
-    expect((await ownerCard(owner.id, ownerCardId))?.actions).toContain("hand_to_project");
-
-    // Di nuovo Developer: conferma la voce da sé.
-    await setRole(owner.id, pid, developerRoleId);
-    const confirmed = await executeAction(db, {
-      notificationId: ownerCardId,
-      action: "answer",
-      actor: owner,
-      payload: { answer: { optionIndex: 0 } },
-    });
-    expect(confirmed.ok).toBe(true);
-    expect((await ownerCard(owner.id, ownerCardId, "handled"))?.google?.decision?.status).toBe("actioned");
-  });
-
-  it("R36: un'opzione «Passa al progetto» SCRITTA nell'evento non si offre a chi ha il permesso, ed è spenta", async () => {
-    const { pid, owner, ownerCardId, developerRoleId } = await seedScenario();
-    // Una card scritta con l'opzione dentro (sviluppo): la derivazione la scavalca.
-    await db
-      .update(notifications)
-      .set({
-        event: sql`jsonb_set(jsonb_set(${notifications.event}, '{options}', '[{"label":"Voce: export"},{"label":"Passa al progetto"},{"label":"Non fare nulla"}]'::jsonb), '{actions}', ${JSON.stringify([
-          { type: "create_backlog_item", projectId: pid, title: "Export" },
-          { type: "hand_to_project" },
-          { type: "ignore" },
-        ])}::jsonb)`,
-      })
-      .where(eq(notifications.id, ownerCardId));
-    await setRole(owner.id, pid, developerRoleId);
-
-    const card = await ownerCard(owner.id, ownerCardId);
-    expect(card?.actions).not.toContain("hand_to_project");
-    expect(card?.google?.blockedIndices).toEqual([1]);
-    expect(
-      await executeAction(db, {
-        notificationId: ownerCardId,
-        action: "answer",
-        actor: owner,
-        payload: { answer: { optionIndex: 1 } },
-      }),
-    ).toMatchObject({ ok: false, error: "invalid_answer" });
-    expect(
-      await db
-        .select()
-        .from(notifications)
-        .where(and(eq(notifications.kind, "google.proposal_handed"), eq(notifications.projectId, pid))),
-    ).toHaveLength(0);
-  });
-
-  it("il proprietario vede quali opzioni non può confermare, la passa, e poi ne vede l'esito; il decisore la riceve e la decide", async () => {
-    const { pid, owner, developer, ownerCardId, developerRoleId } = await seedScenario();
-
-    // 1. La card del proprietario dice QUALI opzioni gli sono negate (la voce:
-    //    `backlog.edit`), calcolato dal server coi suoi permessi.
-    const before = (await listInbox(db, { userId: owner.id, lang: "it" })).items.find((i) => i.id === ownerCardId);
-    expect(before?.google?.blockedIndices).toEqual([0]);
-    expect(before?.google?.handed).toBe(false);
-    // «Passa al progetto» è un'AZIONE derivata, fra le decisioni.
-    expect(before?.actions).toEqual(["answer", "hand_to_project", "open", "snooze", "handled"]);
-
-    // Confermare la voce dall'inbox: 403, niente chiuso.
-    const refused = await executeAction(db, {
-      notificationId: ownerCardId,
-      action: "answer",
-      actor: owner,
-      payload: { answer: { optionIndex: 0 } },
-    });
-    expect(refused).toMatchObject({ ok: false, error: "forbidden" });
-
-    // 2. «Passa al progetto».
-    const handed = await executeAction(db, {
-      notificationId: ownerCardId,
-      action: "hand_to_project",
-      actor: owner,
-    });
-    expect(handed.ok).toBe(true);
-    const afterHand = (await listInbox(db, { userId: owner.id, lang: "it", status: "handled" })).items.find(
-      (i) => i.id === ownerCardId,
-    );
-    expect(afterHand?.google?.handed).toBe(true);
-    expect(afterHand?.google?.decision).toBeNull();
-    // Gestita: non si offre più.
-    expect(afterHand?.actions).not.toContain("hand_to_project");
-
-    // 3. Il decisore la riceve: card con le sue opzioni, nessuna negata.
-    const devInbox = await listInbox(db, { userId: developer.id, lang: "it", kind: "google.proposal_handed" });
-    const devCard = devInbox.items.find((i) => i.projectId === pid)!;
-    expect(devCard).toBeDefined();
-    expect(devCard.question?.options.map((o) => o.label)).toEqual(["Voce: export", "Non fare nulla"]);
-    expect(devCard.google?.blockedIndices).toEqual([]);
-    expect(devCard.google?.handed).toBe(false);
-    expect(devCard.actions).toContain("answer");
-
-    // Tolto dal progetto, la card non c'è più per lui (filtro a lettura):
-    // la card passata è di PROGETTO, non della casella.
-    await db.delete(projectMembers).where(and(eq(projectMembers.userId, developer.id), eq(projectMembers.projectId, pid)));
-    expect(
-      (await listInbox(db, { userId: developer.id, lang: "it", kind: "google.proposal_handed" })).items.find(
-        (i) => i.id === devCard.id,
-      ),
-    ).toBeUndefined();
-    expect(
-      await executeAction(db, {
-        notificationId: devCard.id,
-        action: "answer",
-        actor: developer,
-        payload: { answer: { optionIndex: 0 } },
-      }),
-    ).toMatchObject({ ok: false, error: "not_found" });
-
-    // 4. Rientrato, la decide: il proprietario vede l'esito con le SUE etichette.
-    await db.insert(projectMembers).values({ userId: developer.id, projectId: pid, roleId: developerRoleId });
-    const decided = await executeAction(db, {
-      notificationId: devCard.id,
-      action: "answer",
-      actor: developer,
-      payload: { answer: { optionIndex: 0 } },
-    });
-    expect(decided.ok).toBe(true);
-    const ownerAfter = (await listInbox(db, { userId: owner.id, lang: "it", status: "handled" })).items.find(
-      (i) => i.id === ownerCardId,
-    );
-    expect(ownerAfter?.google?.decision).toEqual({ status: "actioned", chosen: ["Voce: export"], error: null });
   });
 });
 

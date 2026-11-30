@@ -1,6 +1,6 @@
 import { googleAccounts, users, type Db } from "@stubwise/db";
 import { and, eq, inArray } from "drizzle-orm";
-import { normalizeAddress } from "./email-routing.js";
+import { normalizeAddress } from "./email-address.js";
 
 /**
  * I destinatari di un'email che sono persone di Stubwise (area 6, F2, D4):

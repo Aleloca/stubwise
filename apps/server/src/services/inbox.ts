@@ -96,7 +96,7 @@ import {
 import { and, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { calendarStatusCaseSql } from "../routes/calendar-status.js";
-import { answerGoogleProposal, handableFrom, handGoogleProposal } from "./google-proposal.js";
+import { answerGoogleProposal, handableFrom, handGoogleProposal, retiredMailSource } from "./google-proposal.js";
 import { projectActorForTicket, resolvePlan, startRun, type Actor } from "./jobs.js";
 import { propagateDecision } from "./notifications-propagation.js";
 import { proceedWithProposal } from "./pulse.js";
@@ -212,6 +212,8 @@ export type ExecuteActionResult =
       ok: false;
       error: ExecuteActionError;
       handledBy?: HandledBy;
+      /** Su `already_handled`: una card della posta di prima, non più decidibile (revisione della #164). */
+      retired?: true;
       jobStatus?: string;
       /** Solo su `run_not_started`: il ticket c'è comunque, e si può aprire. */
       ticketId?: string;
@@ -333,6 +335,7 @@ export async function executeAction(
         ok: false,
         error: handed.error,
         ...("handledBy" in handed && handed.handledBy ? { handledBy: handed.handledBy } : {}),
+        ...("retired" in handed && handed.retired ? { retired: true as const } : {}),
       };
     }
     return {
@@ -505,6 +508,7 @@ export async function executeAction(
           ok: false,
           error: answered.error,
           ...(answered.handledBy ? { handledBy: answered.handledBy } : {}),
+          ...(answered.retired ? { retired: true as const } : {}),
         };
       }
       return {
@@ -1192,7 +1196,14 @@ export async function listInbox(db: Db, input: ListInboxInput): Promise<ListInbo
     );
     // «Passa al progetto» (ruling R36): derivata QUI, coi permessi di ora, mai
     // dal jsonb. Sta fra le decisioni, prima dell'igiene.
-    const actions: ActionId[] = offersHand(
+    // Una card della posta di PRIMA non si decide più (revisione della #164):
+    // la lettura segue il cancello di `answerGoogleProposal`, con la stessa regola.
+    const retired =
+      (r.kind === "google.proposal" || r.kind === "google.proposal_handed") &&
+      retiredMailSource((r.event as { source?: unknown }).source);
+    const actions: ActionId[] = retired
+      ? baseActions.filter((a) => a !== "answer")
+      : offersHand(
       r,
       rendered.google,
       sourceProposalIds.get(r.id) ?? null,

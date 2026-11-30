@@ -353,8 +353,6 @@ export interface BuildAppOptions {
   calendarWriteClient?: CalendarWriteClient;
   /** Area 6, F5b: il client di Drive (picker, cartelle), iniettabile nei test. */
   driveGoogleClient?: DriveGoogleClient;
-  /** Area 6, F2: la classificazione nuova è accesa (`MAIL_CLASSIFY_V2`). Default false. */
-  mailClassifyV2?: boolean;
   /**
    * Lotto 10: la cassaforte dal desktop è accesa (`VAULT_DESKTOP`). Default
    * false: l'associazione e le rotte aperte al Mac rispondono 404.
@@ -1008,7 +1006,7 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   // la stessa ragione di leggibilità (un file, un pezzo di superficie).
   // Area 6, F2: le proposte condivise, PRIMA di `meMailRoutes` (la parte
   // letterale `/proposals` sullo stesso prefisso di `/:source/:id`).
-  void app.register(meMailProposalsRoutes, { prefix: "/api/me/mail/proposals", mailClassifyV2: opts.mailClassifyV2 ?? false });
+  void app.register(meMailProposalsRoutes, { prefix: "/api/me/mail/proposals" });
   // Area 6, F3: le bozze, anch'esse prima di `meMailRoutes`.
   void app.register(meMailDraftsRoutes, { prefix: "/api/me/mail/drafts", ...(opts.mailComposeClient ? { client: opts.mailComposeClient } : {}) });
   void app.register(meMailOutgoingRoutes, { prefix: "/api/me/mail/outgoing", ...(opts.mailComposeClient ? { client: opts.mailComposeClient } : {}) });

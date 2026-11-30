@@ -30,9 +30,9 @@ import { authErrorResponses, errorSchema } from "./shared.js";
  * parte letterale sullo stesso prefisso di `/:source/:id` (la trappola di
  * routing di Fastify, CLAUDE.md).
  */
-export async function meMailProposalsRoutes(instance: FastifyInstance, opts: { mailClassifyV2?: boolean } = {}): Promise<void> {
-  // F3b: col flag della dottrina nuova anche le proposte del calendario.
-  const includeCalendar = opts.mailClassifyV2 === true;
+export async function meMailProposalsRoutes(instance: FastifyInstance): Promise<void> {
+  // F3b: anche le proposte del calendario (la dottrina nuova è l'unica dal 29 nov 2026).
+  const includeCalendar = true;
   const app = instance.withTypeProvider<ZodTypeProvider>();
   // Registro, A11 r.1414: chi ha deciso o passato, se chi guarda non lo conosce, è un segnaposto.
   app.addHook("preSerialization", async (request, _reply, payload) => (request.user && !alreadyMasked(payload) ? maskMailDeciders(app.db, request.user, payload) : payload));

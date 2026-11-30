@@ -2,7 +2,6 @@ import { emailMessages, emailProposals, googleAccounts, notifications, users, ty
 import { permissionForProposalAction, projectPermissionsOfUser } from "@stubwise/notifications";
 import type { MailProposal, MailProposalAction, MailProposalStatus } from "@stubwise/shared";
 import { and, eq, sql } from "drizzle-orm";
-import { answerGoogleProposal, handGoogleProposal } from "./google-proposal.js";
 import type { DecideResult } from "./mail-proposals-decide.js";
 import { decideCalendar } from "./mail-proposals-calendar.js";
 
@@ -11,10 +10,13 @@ import { decideCalendar } from "./mail-proposals-calendar.js";
  * *(O)* per UNA fonte sola nel renderer): le `email_proposals` per casella
  * (`audience = mailbox_owner`), viste SOLO dal proprietario della casella,
  * come oggi. La vista si costruisce dalla loro CARD (le azioni del modello, in
- * ordine, con l'indice dell'opzione), e si decidono dal servizio dell'inbox di
- * oggi (`google-proposal.ts`): la card si chiude come prima, e l'app mobile
- * non vede differenze. Limiti dichiarati: niente `edits` (il servizio di oggi
- * non li conosce: `invalid_edits`), `decidedBy` e `results` vuoti.
+ * ordine, con l'indice dell'opzione).
+ *
+ * Dal 29 nov 2026 SOLA LETTURA (scelta (b) del maintainer): la classificazione
+ * di prima non c'è più e la migrazione 0249 ha chiuso scadute quelle ancora
+ * aperte. Restano visibili nella storia della posta come decise, passate o
+ * scadute; decidere risponde `already_handled`. Il modulo si toglie in un
+ * rilascio futuro, quando la storia non serve più.
  */
 
 /** I tipi del modello sulla card (le opzioni «Sposta» e «Non fare nulla» no). */
@@ -82,9 +84,19 @@ export function modelActions(card: CardEvent | null): { action: MailProposalActi
   return out;
 }
 
-export function legacyStatus(status: string): MailProposalStatus {
+/**
+ * Chiusa SENZA che nessuno decidesse: scaduta (`expired`, la 0249) o superata
+ * da una mail successiva del thread (`superseded_by_message`). Si legge
+ * `expired`, non «Ignorata»: nessuno l'ha ignorata (revisione della #164).
+ */
+export function closedUndecided(outcome: unknown): boolean {
+  const type = typeof outcome === "object" && outcome !== null ? (outcome as Record<string, unknown>).type : undefined;
+  return type === "expired" || type === "superseded_by_message";
+}
+
+export function legacyStatus(status: string, outcome?: unknown): MailProposalStatus {
   if (status === "actioned") return "confirmed";
-  if (status === "ignored") return "ignored";
+  if (status === "ignored") return closedUndecided(outcome) ? "expired" : "ignored";
   if (status === "failed") return "failed";
   return "open";
 }
@@ -126,7 +138,7 @@ export function cardRule(stored: MailProposalStatus, card: CardState): {
 }
 
 export function legacyState(row: Pick<LegacyRow, "proposal"> & CardState): ReturnType<typeof cardRule> {
-  return cardRule(legacyStatus(row.proposal.status), row);
+  return cardRule(legacyStatus(row.proposal.status, row.proposal.outcome), row);
 }
 
 /** La stessa regola in SQL, per contare: aperta e con la card (se c'è) non gestita. */
@@ -134,17 +146,21 @@ export const legacyOpenSql = sql`(${emailProposals.status} in ('classified', 'pr
   select 1 from ${notifications} c where c.id = ${emailProposals.proposalNotificationId} and c.status = 'handled'
 ))`;
 
-/** La vista di una proposta di prima, coi permessi veri del proprietario. */
+/**
+ * La vista di una proposta di prima, in SOLA LETTURA (29 nov 2026, scelta (b)
+ * del maintainer): resta nella storia della posta come decisa o scaduta, ma
+ * nessuna azione è possibile (la 0249 le ha chiuse; la classificazione di
+ * prima non c'è più). La lettura si toglie in un rilascio futuro.
+ */
 export async function legacyView(db: Db, viewerId: string, row: LegacyRow): Promise<MailProposal | null> {
   const permissions = await projectPermissionsOfUser(db, viewerId, row.proposal.projectId);
   if (!permissions) return null;
   const actions = modelActions(row.card);
-  const { status, open, closedAt, closedBy } = legacyState(row);
+  const { status, closedAt, closedBy } = legacyState(row);
   const blockedIndices = actions.flatMap((a, i) => {
     const needed = permissionForProposalAction(a.action.type);
     return needed && !permissions.has(needed) ? [i] : [];
   });
-  const canConfirm = open && actions.length > 0 && blockedIndices.length === 0;
   return {
     id: row.proposal.id,
     kind: "email",
@@ -156,9 +172,9 @@ export async function legacyView(db: Db, viewerId: string, row: LegacyRow): Prom
     createdAt: row.proposal.createdAt.toISOString(),
     excerpt: (row.message.textExcerpt ?? "").slice(0, 500),
     actions: actions.map((a) => a.action),
-    canConfirm,
-    canHand: open && !canConfirm,
-    canReassign: open && (row.card?.actions ?? []).some((a) => a.type === "reassign_project"),
+    canConfirm: false,
+    canHand: false,
+    canReassign: false,
     // Il servizio di prima non conosce le modifiche ai campi.
     editable: false,
     blockedIndices,
@@ -181,7 +197,13 @@ export async function legacyView(db: Db, viewerId: string, row: LegacyRow): Prom
   };
 }
 
-/** Decidere una proposta di prima, dal servizio dell'inbox. `null` = non è una proposta di prima di chi guarda. */
+/**
+ * Decidere da `/api/me/mail/proposals/:id/*` un id che non è una proposta
+ * condivisa. Una proposta DI PRIMA non si decide più (29 nov 2026: la 0249 le
+ * ha chiuse scadute, e la classificazione di prima non c'è più): risponde
+ * `already_handled`, con chi l'aveva chiusa se si sa. Un id che non è di prima
+ * può essere una proposta del calendario (F3b).
+ */
 export async function decideLegacy(
   db: Db,
   viewerId: string,
@@ -193,46 +215,9 @@ export async function decideLegacy(
     | { kind: "reassign"; projectId: string },
 ): Promise<DecideResult | null> {
   const [row] = await legacyRows(db, viewerId, { id });
-  // F3b: un id che non è una proposta di prima può essere una proposta del calendario.
   if (!row) return decideCalendar(db, viewerId, id, decision);
   const state = legacyState(row);
-  if (!row.notificationId || !state.open) {
-    return { ok: false, error: "already_handled", decidedBy: state.closedBy ? ((await personOf(db, state.closedBy)) ?? null) : null };
-  }
-  const [user] = await db.select({ role: users.role }).from(users).where(eq(users.id, viewerId));
-  const actor = { id: viewerId, role: user?.role ?? "member" };
-  const cardActions = row.card?.actions ?? [];
-  if (decision.kind === "hand") {
-    const handed = await handGoogleProposal(db, { notificationId: row.notificationId, actor });
-    return handed.ok ? { ok: true, status: "handed" } : mapError(handed.error);
-  }
-  let optionIndices: number[];
-  let projectId: string | undefined;
-  if (decision.kind === "confirm") {
-    if (decision.edits !== undefined && Object.keys(decision.edits as object).length > 0) return { ok: false, error: "invalid_edits" };
-    const actions = modelActions(row.card);
-    const picked = decision.indices ?? actions.map((_, i) => i);
-    if (picked.length === 0 || picked.some((i) => !Number.isInteger(i) || i < 0 || i >= actions.length) || new Set(picked).size !== picked.length) {
-      return { ok: false, error: "invalid_selection" };
-    }
-    optionIndices = picked.map((i) => actions[i]!.optionIndex);
-  } else {
-    const wanted = decision.kind === "ignore" ? "ignore" : "reassign_project";
-    const index = cardActions.findIndex((a) => a.type === wanted);
-    if (index < 0) return { ok: false, error: "invalid_selection" };
-    optionIndices = [index];
-    if (decision.kind === "reassign") projectId = decision.projectId;
-  }
-  const answered = await answerGoogleProposal(db, {
-    notificationId: row.notificationId,
-    actor,
-    ...(optionIndices.length === 1 ? { optionIndex: optionIndices[0]! } : { optionIndices }),
-    ...(projectId ? { projectId } : {}),
-  });
-  if (!answered.ok) return mapError(answered.error);
-  if (decision.kind === "ignore") return { ok: true, status: "ignored" };
-  if (decision.kind === "reassign") return { ok: true, status: "moved", projectId: projectId! };
-  return { ok: true, status: "confirmed", results: [] };
+  return { ok: false, error: "already_handled", decidedBy: state.closedBy ? ((await personOf(db, state.closedBy)) ?? null) : null };
 }
 
 /** Il nome di una persona, mai la sua email intera (come `peopleByIds`). */

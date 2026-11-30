@@ -12,7 +12,7 @@
  */
 import type { GmailMessage } from "@stubwise/google";
 import { GMAIL_UNREAD_LABEL, GoogleApiError, isFatalGoogleError } from "@stubwise/google";
-import { normalizeAddress, parseAddressList, type EmailForRouting } from "@stubwise/notifications";
+import { normalizeAddress, parseAddressList } from "@stubwise/notifications";
 
 /**
  * Tentativi transitori consecutivi dopo i quali la casella viene disabilitata
@@ -216,35 +216,6 @@ export function isFromMailbox(message: GmailMessage, mailboxEmail: string, alias
   return from === normalizeAddress(mailboxEmail) || aliases.some((a) => normalizeAddress(a) === from);
 }
 
-/**
- * Il messaggio nella forma che routing e ammissione leggono.
- *
- * `text` è opzionale ed è l'INTERO punto della funzione: al pre-filtro non c'è
- * (si hanno solo header ed etichette, e scaricare il corpo è ciò che si sta
- * cercando di evitare), alla risoluzione definitiva sì.
- *
- * `headers` (fase 6c) porta TUTTI gli header che il client ha richiesto
- * (`DEFAULT_METADATA_HEADERS` in `@stubwise/google/gmail.ts`), non solo
- * quelli che questa funzione già usa per `from`/`to`/`cc`/`subject`: è ciò
- * che serve ad `admit` per riconoscere la posta automatica
- * (`List-Unsubscribe`, `List-Id`, `Precedence`, `Auto-Submitted`). Le chiavi
- * sono già in minuscolo — `message.headers` le normalizza così a monte, in
- * `toMessage` di `gmail.ts` — quindi si passa l'oggetto direttamente, senza
- * ricostruirlo.
- */
-export function messageToRouting(message: GmailMessage, text?: string): EmailForRouting {
-  const routing: EmailForRouting = {
-    fromAddress: message.headers["from"] ?? "",
-    toAddresses: parseAddressList(message.headers["to"]),
-    ccAddresses: parseAddressList(message.headers["cc"]),
-    labels: message.labelIds,
-    subject: message.headers["subject"] ?? "",
-    headers: message.headers,
-  };
-  if (text !== undefined) routing.text = text;
-  return routing;
-}
-
 /** La riga di `email_messages` da inserire, già pronta per l'insert. */
 export interface EmailMessageInsert {
   accountId: string;
@@ -313,9 +284,8 @@ export function buildEmailMessageInsert(input: {
     toAddresses: parseAddressList(message.headers["to"]),
     // ⚠️ Nessuna chiamata nuova a Gmail: `Cc` è già in
     // `DEFAULT_METADATA_HEADERS` e arriva nella STESSA risposta
-    // `format=metadata` degli altri header — `messageToRouting`, poche righe
-    // sopra, lo parsa già per l'ammissione della fase 6c. Questa riga smette
-    // di buttarlo via, non lo va a prendere.
+    // `format=metadata` degli altri header. Questa riga lo conserva, non lo
+    // va a prendere.
     ccAddresses: parseAddressList(message.headers["cc"]),
     subject: subject ? subject : null,
     receivedAt: message.internalDate ?? input.now,

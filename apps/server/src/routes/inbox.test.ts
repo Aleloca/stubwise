@@ -6,6 +6,7 @@ import {
   agentQuestions,
   aiJobs,
   backlogItems,
+  calendarEvents,
   comments,
   emailMessages,
   emailProposals,
@@ -1050,10 +1051,11 @@ describe("POST /api/inbox/:id/actions/answer — la proposta Google (fase 6, Tas
    * arrivi al servizio giusto e traduca i suoi esiti nello status atteso.
    * Il MEMBER è il proprietario della casella (audience `mailbox_owner`, mai
    * un admin): si usa `seeded.memberCookie`/`memberId` di proposito.
+   *
+   * Dal 29 nov 2026 si decidono solo le card del CALENDARIO: quelle di posta
+   * rispondono `already_handled` (ultimo caso).
    */
-  async function seedGoogleProposal(
-    actions: { type: string; [key: string]: unknown }[],
-  ): Promise<{ notificationId: string; emailMessageId: string }> {
+  async function seedMailbox(): Promise<{ accountId: string }> {
     const [workspace] = await db
       .insert(googleWorkspaces)
       .values({ name: "Acme", domains: ["acme.test"], clientId: "client-id", clientSecretEncrypted: "blob" })
@@ -1068,55 +1070,67 @@ describe("POST /api/inbox/:id/actions/answer — la proposta Google (fase 6, Tas
         refreshTokenEncrypted: "blob",
       })
       .returning({ id: googleAccounts.id });
-    const [message] = await db
-      .insert(emailMessages)
+    return { accountId: account!.id };
+  }
+
+  function proposalEventOf(
+    source: "email" | "calendar",
+    actions: { type: string; [key: string]: unknown }[],
+  ): NotificationEvent {
+    return {
+      kind: "google.proposal",
+      proposalId: randomUUID(),
+      source,
+      messageUrl: "https://mail.google.com/mail/u/x/#all/t",
+      signal: "request",
+      from: "Laura <laura@cliente.test>",
+      subject: "Rinviamo il rilascio?",
+      question: "Laura scrive a proposito di «Rinviamo il rilascio?». Come diamo seguito?",
+      options: actions.map((a) => ({ label: a.type })),
+      actions,
+      allowFreeText: false,
+    } as NotificationEvent;
+  }
+
+  /** Una card del CALENDARIO per casella, legata al suo `calendar_events`. */
+  async function seedGoogleProposal(
+    actions: { type: string; [key: string]: unknown }[],
+  ): Promise<{ notificationId: string; calendarEventId: string }> {
+    const { accountId } = await seedMailbox();
+    const [event] = await db
+      .insert(calendarEvents)
       .values({
-        accountId: account!.id,
-        gmailMessageId: `m-${randomUUID()}`,
-        threadId: `t-${randomUUID()}`,
-        fromAddress: "laura@cliente.test",
-        receivedAt: new Date(),
+        accountId,
+        googleEventId: `e-${randomUUID()}`,
+        title: "Demo col cliente",
+        startsAt: new Date("2026-12-20T10:00:00.000Z"),
+        status: "confirmed",
         projectId,
-        status: "proposed",
+        fingerprint: "2026-12-20 demo col cliente",
       })
-      .returning({ id: emailMessages.id });
-    // Fase 6b: la notifica si lega ormai al FIGLIO (`email_proposals`), non
-    // più al messaggio padre — vedi `google-proposal.test.ts`.
-    const [emailProposal] = await db
-      .insert(emailProposals)
-      .values({
-        emailMessageId: message!.id,
-        projectId,
-        status: "proposed",
-        classification: { summary: "test", proposals: [], recommendedIndex: 0 },
-      })
-      .returning({ id: emailProposals.id });
+      .returning({ id: calendarEvents.id });
     const notificationId = await seedNotification({
       userId: seeded.memberId,
       kind: "google.proposal",
-      event: {
-        kind: "google.proposal",
-        proposalId: randomUUID(),
-        source: "email",
-        messageUrl: "https://mail.google.com/mail/u/x/#all/t",
-        signal: "request",
-        from: "Laura <laura@cliente.test>",
-        subject: "Rinviamo il rilascio?",
-        question: "Laura scrive a proposito di «Rinviamo il rilascio?». Come diamo seguito?",
-        options: actions.map((a) => ({ label: a.type })),
-        actions,
-        allowFreeText: false,
-      } as NotificationEvent,
+      event: proposalEventOf("calendar", actions),
     });
     await db
-      .update(emailProposals)
+      .update(calendarEvents)
       .set({ proposalNotificationId: notificationId })
-      .where(eq(emailProposals.id, emailProposal!.id));
-    return { notificationId, emailMessageId: message!.id };
+      .where(eq(calendarEvents.id, event!.id));
+    return { notificationId, calendarEventId: event!.id };
+  }
+
+  async function readOutcome(calendarEventId: string) {
+    const [row] = await db
+      .select({ outcome: calendarEvents.outcome })
+      .from(calendarEvents)
+      .where(eq(calendarEvents.id, calendarEventId));
+    return row?.outcome;
   }
 
   it("200: ignore chiude la riga e riferisce le copie cambiate", async () => {
-    const { notificationId } = await seedGoogleProposal([{ type: "ignore" }]);
+    const { notificationId, calendarEventId } = await seedGoogleProposal([{ type: "ignore" }]);
     const res = await post(`/api/inbox/${notificationId}/actions/answer`, seeded.memberCookie, {
       optionIndex: 0,
     });
@@ -1124,6 +1138,7 @@ describe("POST /api/inbox/:id/actions/answer — la proposta Google (fase 6, Tas
     const body = res.json() as { kind: string; changedNotificationIds: string[] };
     expect(body.kind).toBe("google.proposal");
     expect(body.changedNotificationIds).toEqual([notificationId]);
+    expect(await readOutcome(calendarEventId)).toEqual({ type: "ignored", chosenIndices: [0] });
   });
 
   it("404: un admin che NON è il proprietario della casella non vede la notifica (mai 403)", async () => {
@@ -1141,6 +1156,7 @@ describe("POST /api/inbox/:id/actions/answer — la proposta Google (fase 6, Tas
     });
     expect(res.statusCode).toBe(400);
     expect((res.json() as { code: string }).code).toBe("invalid_answer");
+    expect((await readNotification(notificationId))?.status).toBe("open");
   });
 
   it("409 target_gone: il progetto dietro create_backlog_item non esiste più", async () => {
@@ -1171,25 +1187,10 @@ describe("POST /api/inbox/:id/actions/answer — la proposta Google (fase 6, Tas
     });
   });
 
-  // Più azioni insieme (26 set 2026): il body largo porta `optionIndices` fino
-  // al servizio. Le regole vere sono in `google-proposal.test.ts`.
-  it("200: `optionIndices` conferma più voci di backlog in un colpo", async () => {
-    const { notificationId } = await seedGoogleProposal([
-      { type: "create_backlog_item", projectId, title: "Prima" },
-      { type: "create_backlog_item", projectId, title: "Seconda" },
-      { type: "ignore" },
-    ]);
-    const res = await post(`/api/inbox/${notificationId}/actions/answer`, seeded.memberCookie, {
-      optionIndices: [0, 1],
-    });
-    expect(res.statusCode).toBe(200);
-    expect((res.json() as { changedNotificationIds: string[] }).changedNotificationIds).toEqual([notificationId]);
-  });
-
   it("400 invalid_answer: `optionIndices` insieme a `optionIndex`", async () => {
     const { notificationId } = await seedGoogleProposal([
       { type: "create_backlog_item", projectId, title: "Prima" },
-      { type: "create_backlog_item", projectId, title: "Seconda" },
+      { type: "ignore" },
     ]);
     const res = await post(`/api/inbox/${notificationId}/actions/answer`, seeded.memberCookie, {
       optionIndex: 0,
@@ -1198,5 +1199,68 @@ describe("POST /api/inbox/:id/actions/answer — la proposta Google (fase 6, Tas
     expect(res.statusCode).toBe(400);
     expect((res.json() as { code: string }).code).toBe("invalid_answer");
     expect((await readNotification(notificationId))?.status).toBe("open");
+  });
+
+  it("409 already_handled su una card di POSTA aperta (29 nov 2026): conferma, ignora e «Passa» non toccano niente", async () => {
+    const { accountId } = await seedMailbox();
+    const [message] = await db
+      .insert(emailMessages)
+      .values({
+        accountId,
+        gmailMessageId: `m-${randomUUID()}`,
+        threadId: `t-${randomUUID()}`,
+        fromAddress: "laura@cliente.test",
+        receivedAt: new Date(),
+        projectId,
+        status: "proposed",
+      })
+      .returning({ id: emailMessages.id });
+    const [emailProposal] = await db
+      .insert(emailProposals)
+      .values({
+        emailMessageId: message!.id,
+        projectId,
+        status: "proposed",
+        classification: { summary: "test", proposals: [], recommendedIndex: 0 },
+      })
+      .returning({ id: emailProposals.id });
+    const notificationId = await seedNotification({
+      userId: seeded.memberId,
+      kind: "google.proposal",
+      event: proposalEventOf("email", [
+        { type: "create_backlog_item", projectId, title: "Export CSV" },
+        { type: "ignore" },
+      ]),
+    });
+    await db
+      .update(emailProposals)
+      .set({ proposalNotificationId: notificationId })
+      .where(eq(emailProposals.id, emailProposal!.id));
+    const backlogBefore = await db.select({ id: backlogItems.id }).from(backlogItems).where(eq(backlogItems.projectId, projectId));
+
+    for (const optionIndex of [0, 1]) {
+      const res = await post(`/api/inbox/${notificationId}/actions/answer`, seeded.memberCookie, { optionIndex });
+      expect(res.statusCode).toBe(409);
+      // Nessuno l'ha gestita: niente «gestita da te», un messaggio neutro e nessun `handledBy`.
+      expect(res.json()).toMatchObject({ code: "already_handled", message: expect.stringContaining("No longer decidable") });
+      expect(res.json()).not.toHaveProperty("handledBy");
+    }
+    const handed = await post(`/api/inbox/${notificationId}/actions/hand_to_project`, seeded.memberCookie, {});
+    expect(handed.statusCode).toBe(409);
+    expect(handed.json()).toMatchObject({ code: "already_handled", message: expect.stringContaining("No longer decidable") });
+    expect(handed.json()).not.toHaveProperty("handledBy");
+
+    expect((await readNotification(notificationId))?.status).toBe("open");
+    const [proposal] = await db.select().from(emailProposals).where(eq(emailProposals.id, emailProposal!.id));
+    expect(proposal!.status).toBe("proposed");
+    expect(proposal!.outcome).toBeNull();
+    const [parent] = await db.select().from(emailMessages).where(eq(emailMessages.id, message!.id));
+    expect(parent!.status).toBe("proposed");
+    expect(
+      await db.select({ id: backlogItems.id }).from(backlogItems).where(eq(backlogItems.projectId, projectId)),
+    ).toEqual(backlogBefore);
+    expect(
+      await db.select().from(notifications).where(eq(notifications.kind, "google.proposal_handed")),
+    ).toHaveLength(0);
   });
 });

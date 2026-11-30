@@ -100,7 +100,6 @@ export const CLAUDE_INSTANCE_PERMISSIONS: ReadonlySet<string> = new Set([
   "monitor.view",
   "users.view_all",
   "git_accounts.view",
-  "mail_admission.view",
   "claude.public.view",
   "chat.general.create",
 ]);

@@ -306,43 +306,6 @@ export type GoogleCallbackOutcome = (typeof googleCallbackOutcomes)[number];
 // app (`appPath`), o il web vecchio finché esiste (`legacyWebPath`).
 
 // ---------------------------------------------------------------------------
-// Regole di routing della posta verso un progetto (Task 6)
-// ---------------------------------------------------------------------------
-
-/**
- * I quattro criteri con cui un messaggio finisce su un progetto. Sono gli
- * stessi valori del CHECK su `project_email_routes.kind` (text con CHECK, non
- * un enum Postgres) e della `EmailRouteKind` di `@stubwise/notifications`:
- * allargarli vuol dire toccare tutti e tre i posti nella stessa PR.
- */
-export const emailRouteKindSchema = z.enum([
-  "sender_domain",
-  "sender_address",
-  "gmail_label",
-  "keyword",
-]);
-export type EmailRouteKind = z.infer<typeof emailRouteKindSchema>;
-
-/**
- * Una regola: il criterio e il suo valore.
- *
- * Qui il `value` è solo *ripulito* (trim, non vuoto, cappato): la forma
- * canonica vera — minuscolo, indirizzo estratto dalle parentesi angolari,
- * dominio senza `@` — la applica il server con `normalizeRouteValue` di
- * `@stubwise/notifications`, che è la STESSA funzione che il poller usa per
- * confrontare. Uno schema che normalizzasse per conto suo sarebbe una seconda
- * implementazione destinata a divergere da quella del match.
- *
- * `projectId` non c'è di proposito: viene dal path della rotta, e averlo anche
- * nel corpo aprirebbe la domanda "cosa faccio se non coincidono?".
- */
-export const emailRouteSchema = z.object({
-  kind: emailRouteKindSchema,
-  value: z.string().trim().min(1).max(200),
-});
-export type EmailRoute = z.infer<typeof emailRouteSchema>;
-
-// ---------------------------------------------------------------------------
 // Ammissione della posta (fase 6c): configurazione D'ISTANZA, separata
 // dall'attribuzione per progetto (le regole sopra, invariate).
 // ---------------------------------------------------------------------------
@@ -842,48 +805,6 @@ export const mailThreadReadBodySchema = z.object({
   read: z.boolean(),
 });
 export type MailThreadReadBody = z.infer<typeof mailThreadReadBodySchema>;
-
-/**
- * Perché il cancello di ammissione (`admit()`, fase 6c) ha tenuto fuori una
- * mail. Sono i soli esiti NEGATIVI di `AdmissionResult`: gli esiti positivi
- * (`workspace_domain`, `project_rule`) non producono uno scarto. Un client lo
- * legge via `readerSchema`, quindi un motivo aggiunto domani arriva come
- * `UNKNOWN` invece di far fallire la risposta.
- */
-export const mailRejectionReasonSchema = z.enum(["automated", "denied_label", "no_match"]);
-export type MailRejectionReason = z.infer<typeof mailRejectionReasonSchema>;
-
-/**
- * Risposta di `GET /api/me/mail/rejections` («le mail tenute fuori», 25 set
- * 2026): quante mail il cancello ha scartato nelle caselle di CHI CHIEDE, per
- * motivo e dominio del mittente. Solo le proprie caselle, nessun ruolo
- * scavalca (invariante `mailbox_owner`).
- *
- * `domain: null` = mittente non leggibile. `domains` sono i primi 10 per
- * conteggio; `otherDomains` conta le MAIL oltre quei dieci (non i domini), così
- * che la somma torni sempre a `count`. Una casella senza scarti nel periodo
- * non compare.
- */
-export const mailRejectionsSchema = z.object({
-  days: z.number().int().min(1),
-  total: z.number().int().min(0),
-  accounts: z.array(
-    z.object({
-      accountId: z.uuid(),
-      email: z.string(),
-      total: z.number().int().min(0),
-      reasons: z.array(
-        z.object({
-          reason: mailRejectionReasonSchema,
-          count: z.number().int().min(0),
-          domains: z.array(z.object({ domain: z.string().nullable(), count: z.number().int().min(0) })),
-          otherDomains: z.number().int().min(0),
-        }),
-      ),
-    }),
-  ),
-});
-export type MailRejections = z.infer<typeof mailRejectionsSchema>;
 
 /** Risposta di `POST /api/me/mail/:source/:id/repropose`: nessun dato oltre l'esito. */
 export const mailReproposeResultSchema = z.object({ ok: z.literal(true) });
