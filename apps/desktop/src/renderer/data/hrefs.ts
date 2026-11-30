@@ -17,6 +17,10 @@ export const releaseHref = (projectCode: string, code: string): string =>
 export const prHref = (projectCode: string, prId: string): string =>
   `#/p/${projectCode}/releases?pr=${prId}`;
 
-/** Una nota dello storico dei rilasci (⌘K, rilasci unici): la vista Storico con la nota aperta. */
+/**
+ * Una nota dello storico dei rilasci (⌘K, rilasci unici): la sezione Rilasci
+ * con la nota aperta (elenco unico, 30 nov 2026; il vecchio
+ * `?view=history&note=` ci riporta da sé).
+ */
 export const releaseNoteHref = (projectCode: string, noteId: string): string =>
-  `#/p/${projectCode}/releases?view=history&note=${encodeURIComponent(noteId)}`;
+  `#/p/${projectCode}/releases?note=${encodeURIComponent(noteId)}`;

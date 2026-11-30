@@ -152,12 +152,14 @@ describe("Docs — le note di rilascio stanno nei Rilasci (rilasci unici)", () =
     expect(screen.queryByRole("list", { name: "What's new" })).toBeNull();
   });
 
-  it("il vecchio indirizzo …/docs/<repo>/releases apre lo storico delle note del progetto", async () => {
+  it("il vecchio indirizzo …/docs/<repo>/releases apre l'elenco unico dei rilasci, con le note dello storico", async () => {
     const router = renderRoute("/p/STW/docs/stubwise/releases", "p-laura");
-    expect(await screen.findByRole("heading", { level: 1, name: "History" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Releases" })).toBeInTheDocument();
     expect(path(router)).toBe("/p/STW/releases");
-    expect(router.state.location.search).toMatchObject({ view: "history" });
-    expect(await screen.findByRole("list", { name: "History" })).toHaveTextContent("0.9.0");
+    expect(router.state.location.search).toEqual({ view: "releases" });
+    await waitFor(() =>
+      expect(screen.getByRole("list", { name: "Releases" })).toHaveTextContent("0.9.0"),
+    );
   });
 });
 

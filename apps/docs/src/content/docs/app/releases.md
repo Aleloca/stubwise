@@ -120,6 +120,41 @@ merged into it, or commits **pushed directly** to it. Each one has a code
 (`ACQ-V7`) and its own page, `https://DOMAIN/#/p/ACQ/releases/ACQ-V7`, with
 who merged or pushed and when.
 
+Its status is **derived**, never set by hand:
+
+- with a pipeline, from the CI runs the merge commit (or the last pushed
+  commit) started on the release branch: **In progress**, **Succeeded** or **Failed**, with the run and the
+  step that failed (**Failed at "Run migrations" in "Deploy prod"**);
+- with no pipeline run within **30 minutes** of the merge, Stubwise follows
+  the production server instead: **In production** once the agent there
+  reports the merged commit, **Not in production yet** until then;
+- **Status unavailable** when there is nothing to follow (no production
+  environment, or no server linked to it for that repository), **Status
+  unknown** when the CI runs couldn't be read.
+
+Which runs count is set per repository in **Project → Settings →
+Repositories**: **Release pipeline** (**Automatic**: every run started by the
+merge commit on the release branch; or **Only these** workflow or pipeline
+names) and the **Release branch**.
+
+The page shows the **Runs** with their duration, and the log of the failed
+one: the last lines first, **Show all**, **Find in log**, **Copy**. The log is
+visible to people who can see the project's code (`repos.view`).
+
+On a failed release:
+
+- **Fix it with Claude** opens a bug task with the run's error attached (the
+  failed step, the last 40 lines of the log and the link to the run), and,
+  for someone who can start Claude, starts it. Claude writes a plan first,
+  approved by someone with `plans.approve`. If a task is already fixing that
+  release, your note is added to it as a comment.
+- **Ask Claude to explain** opens a conversation with Claude about why it
+  failed.
+
+A failed release always alerts whoever did the merge. The other release alerts
+(**Release merged**, **Release succeeded**, **Release failed**) are in
+[Preferences → Notifications](/docs/notifications/).
+
 ### Releases from direct pushes
 
 Teams that push straight to the release branch get releases too, without
@@ -160,48 +195,18 @@ pushes are still being grouped, it says the note will cover them all.
 A pull request's own **Release notes**, written by a person, stay above the
 note.
 
-### History
+### One list, with the history
 
-The release notes written before this change, when they lived in the Docs,
-are the project's **History** (**Notes history** in Releases,
-`https://DOMAIN/#/p/ACQ/releases?view=history`): newest first, read-only,
-with **Search the notes**, a **Repository** filter and **Significant only**.
-They are found from ⌘K and the project chat too.
-
-Its status is **derived**, never set by hand:
-
-- with a pipeline, from the CI runs the merge commit (or the last pushed
-  commit) started on the release branch: **In progress**, **Succeeded** or **Failed**, with the run and the
-  step that failed (**Failed at "Run migrations" in "Deploy prod"**);
-- with no pipeline run within **30 minutes** of the merge, Stubwise follows
-  the production server instead: **In production** once the agent there
-  reports the merged commit, **Not in production yet** until then;
-- **Status unavailable** when there is nothing to follow (no production
-  environment, or no server linked to it for that repository), **Status
-  unknown** when the CI runs couldn't be read.
-
-Which runs count is set per repository in **Project → Settings →
-Repositories**: **Release pipeline** (**Automatic**: every run started by the
-merge commit on the release branch; or **Only these** workflow or pipeline
-names) and the **Release branch**.
-
-The page shows the **Runs** with their duration, and the log of the failed
-one: the last lines first, **Show all**, **Find in log**, **Copy**. The log is
-visible to people who can see the project's code (`repos.view`).
-
-On a failed release:
-
-- **Fix it with Claude** opens a bug task with the run's error attached (the
-  failed step, the last 40 lines of the log and the link to the run), and,
-  for someone who can start Claude, starts it. Claude writes a plan first,
-  approved by someone with `plans.approve`. If a task is already fixing that
-  release, your note is added to it as a comment.
-- **Ask Claude to explain** opens a conversation with Claude about why it
-  failed.
-
-A failed release always alerts whoever did the merge. The other release alerts
-(**Release merged**, **Release succeeded**, **Release failed**) are in
-[Preferences → Notifications](/docs/notifications/).
+Releases are **one list**, newest first, below the open pull requests. The
+release notes written before releases had their own — when they lived in the
+Docs — sit in the same list by date, marked as **history**: they have no
+status, no CI and no production, and open read-only. The section shows the
+latest ten; **Show all releases and notes** opens the whole list, with a
+**Repository** filter, a search that also looks inside the notes, and
+**Significant only**, which hides minor notes and releases whose note is
+minor; **Load more** goes further back. Notes are found from ⌘K and the
+project chat too. An old link to the separate history view
+(`…/releases?view=history`) opens the whole list.
 
 ## Environments
 

@@ -54,7 +54,7 @@ export type AppTarget =
   | { to: "adminServer"; serverCode: string }
   /** Un rilascio: `#/p/ACQ/releases/ACQ-V3`. */
   | { to: "release"; projectCode: string; releaseCode: string }
-  /** Una nota dello storico dei rilasci: `#/p/ACQ/releases?view=history&note=<id>`. */
+  /** Una nota dello storico dei rilasci: `#/p/ACQ/releases?note=<id>` (il vecchio `?view=history&note=` resta valido). */
   | { to: "releaseNote"; projectCode: string; noteId: string }
   /** Il pannello di una PR nei rilasci: `#/p/ACQ/releases?pr=<repositoryId>%23<n>`. */
   | { to: "pullRequest"; projectCode: string; repositoryId: string; prNumber: number }
@@ -139,7 +139,7 @@ export function appRoute(target: AppTarget): string {
     case "release":
       return `/p/${seg(target.projectCode)}/releases/${seg(target.releaseCode)}`;
     case "releaseNote":
-      return `/p/${seg(target.projectCode)}/releases${query({ view: "history", note: target.noteId })}`;
+      return `/p/${seg(target.projectCode)}/releases${query({ note: target.noteId })}`;
     case "pullRequest":
       // `#` nel valore: `%23`, come lo legge il pannello delle PR.
       return `/p/${seg(target.projectCode)}/releases?pr=${seg(target.repositoryId)}%23${target.prNumber}`;

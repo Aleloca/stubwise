@@ -16,18 +16,20 @@ import { smallSecondary } from "../task/parts";
 import { Environments } from "./Environments";
 import { NeedsAttention, attentionCases } from "./NeedsAttention";
 import { NO_PR_FILTERS, PrFilterBar, PrList, type PrFilters } from "./PrList";
-import { ReleaseHistory } from "./ReleaseHistory";
-import { ReleaseList } from "./ReleaseList";
+import { HistoryNote } from "./HistoryNote";
+import { ReleaseFeed } from "./ReleaseList";
 
 // La sezione Releases di un progetto (`#/p/AUD/releases`, shape releases.md
 // §3 e §6): una pagina che scorre — «Needs attention» se serve, le PR in una
 // lista a due gruppi, i rilasci, gli ambienti. Ogni parte ha i suoi stati:
 // l'errore di una non abbatte le altre. `?view=prs|releases|environments` è
 // l'elenco intero di una parte ([R 3]); `?pr=` il pannello (layout).
-// `?view=history` è lo storico delle note (rilasci unici), con `&note=`.
+// I rilasci sono un elenco UNICO coi rilasci e le note dello storico (30 nov
+// 2026, `ReleaseList.tsx`); `?note=<id>` apre una nota in sola lettura (il
+// vecchio `?view=history` lo riporta all'elenco il router).
 // Stubwise mergia, la pipeline rilascia: nessun bottone primario di pagina.
 
-type View = "prs" | "releases" | "environments" | "history";
+type View = "prs" | "releases" | "environments";
 
 function Part({
   id,
@@ -94,8 +96,7 @@ export function ReleasesPage({ projectCode }: { projectCode: string }) {
   const view: View | null =
     search.view === "prs" ||
     search.view === "releases" ||
-    search.view === "environments" ||
-    search.view === "history"
+    search.view === "environments"
       ? search.view
       : null;
   const project = useProject(projectCode).data ?? undefined;
@@ -162,34 +163,17 @@ export function ReleasesPage({ projectCode }: { projectCode: string }) {
       id="releases-part"
       title={t("releases.parts.releases")}
       count={releases.data?.length}
-      action={
-        // Rilasci unici: lo storico delle note di prima, in sola lettura.
-        releasesIntegrated() ? (
-          <Link
-            to="/p/$code/$section"
-            params={{ code: projectCode, section: "releases" }}
-            search={{ view: "history" } as never}
-            data-history-link
-            className="rounded-sm text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline"
-          >
-            {t("releases.history.link")}
-          </Link>
-        ) : undefined
-      }
     >
       {!releasesIntegrated() ? (
         <PartComingSoon />
       ) : releases.isError ? (
         <PartError message={t("releases.errors.releases")} retry={() => void releases.refetch()} />
-      ) : !releases.data ? (
+      ) : !releases.data || !project ? (
         loading(3)
-      ) : releases.data.length === 0 ? (
-        <p className="border-t border-rule py-3 pl-3 text-md text-ink-muted">
-          {t("releases.empty.releases")}
-        </p>
       ) : (
-        <ReleaseList
+        <ReleaseFeed
           releases={releases.data}
+          projectId={project.id}
           projectCode={projectCode}
           full={view === "releases"}
         />
@@ -225,6 +209,17 @@ export function ReleasesPage({ projectCode }: { projectCode: string }) {
   const noRepos = repos.data?.repositories.length === 0;
   const cases = releases.data && prs.data ? attentionCases(releases.data, prs.data, me) : [];
 
+  // Una nota dello storico aperta dall'elenco unico: la pagina è la nota.
+  if (search.note && releasesIntegrated()) {
+    return (
+      <section className="flex min-h-full flex-col pb-16 pl-8">
+        <div className="flex w-full max-w-[960px] flex-col gap-4 pr-8">
+          <HistoryNote projectCode={projectCode} noteId={search.note} />
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section className="flex min-h-full flex-col pb-16 pl-8">
       <div className="flex w-full max-w-[960px] flex-col gap-8 pr-8">
@@ -257,18 +252,6 @@ export function ReleasesPage({ projectCode }: { projectCode: string }) {
           releasesPart
         ) : view === "environments" ? (
           envsPart
-        ) : view === "history" ? (
-          !releasesIntegrated() ? (
-            <PartComingSoon />
-          ) : project ? (
-            <ReleaseHistory
-              projectId={project.id}
-              projectCode={projectCode}
-              noteId={search.note ?? null}
-            />
-          ) : (
-            loading(3)
-          )
         ) : (
           <>
             <NeedsAttention cases={cases} />

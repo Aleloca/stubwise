@@ -231,7 +231,21 @@ describe("rilasci unici nella build app", () => {
     const r = (await createRealReleases(api, codeOf).getRelease("AUD-V3"))!;
     expect(r).toMatchObject({ origin: "pr", rewritten: false, open: false, hasNote: false, note: null });
     const [listed] = await createRealReleases(api, codeOf).listReleases("p1");
-    expect(listed).toMatchObject({ origin: "pr", hasNote: false, note: null });
+    expect(listed).toMatchObject({ origin: "pr", hasNote: false, note: null, noteSignificant: null });
+  });
+
+  it("elenco unico: `noteSignificant` dalla riga del server (null = nessuna nota ancora)", async () => {
+    const { api } = fakeApi({
+      list: async () => ({
+        items: [
+          row({ id: "a", hasNote: true, noteSignificant: false }),
+          row({ id: "b", hasNote: true, noteSignificant: true }),
+          row({ id: "c", hasNote: false, noteSignificant: null }),
+        ],
+      }),
+    });
+    const listed = await createRealReleases(api, codeOf).listReleases("p1");
+    expect(listed.map((r) => r.noteSignificant)).toEqual([false, true, null]);
   });
 
   it("un push: `origin`, `rewritten`, `open` e il link al confronto passano; la nota con le pagine e lo spazio Docs", async () => {
@@ -336,7 +350,7 @@ describe("rilasci unici nella build app", () => {
     expect(await missing.getReleaseHistoryNote("n1")).toBeNull();
   });
 
-  it("⌘K: una nota dello storico apre la vista Storico; un tipo sconosciuto non dà righe", async () => {
+  it("⌘K: una nota dello storico si apre nell'elenco unico (`?note=`); un tipo sconosciuto non dà righe", async () => {
     const { api } = fakeApi({
       search: async () =>
         [
@@ -345,7 +359,7 @@ describe("rilasci unici nella build app", () => {
         ] as never,
     });
     expect(await createRealReleases(api, codeOf).searchReleases("export")).toEqual([
-      { kind: "release_note", id: "n 1", label: "2.4.0", route: "#/p/AUD/releases?view=history&note=n%201", writtenAt: "2026-11-01T03:00:00.000Z" },
+      { kind: "release_note", id: "n 1", label: "2.4.0", route: "#/p/AUD/releases?note=n%201", writtenAt: "2026-11-01T03:00:00.000Z" },
     ]);
   });
 });

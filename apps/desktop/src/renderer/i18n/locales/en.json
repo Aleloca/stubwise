@@ -9214,8 +9214,7 @@
     "parts": {
       "prs": "Pull requests",
       "releases": "Releases",
-      "environments": "Environments",
-      "history": "History"
+      "environments": "Environments"
     },
     "groups": {
       "attention": "Needs attention",
@@ -9230,7 +9229,6 @@
     "cancel": "Cancel",
     "openOn": "Open on {{platform}}",
     "showAll": "Show all {{count}}",
-    "showMore": "Show {{count}} more",
     "notVisible": "This release doesn't exist or you can't see it.",
     "empty": {
       "prs": "No open pull requests in {{code}}.",
@@ -9608,22 +9606,24 @@
       "collecting": "Note coming tonight. This release is still collecting pushes, and the note will cover them all."
     },
     "history": {
-      "link": "Notes history",
-      "intro": "The release notes written before each release had its own. Read-only.",
-      "search": "Search the notes",
-      "significant": "Significant only",
-      "repository": "Repository",
-      "allRepositories": "All repositories",
-      "empty": "No notes in the history of {{code}}.",
-      "noMatch": "No notes match “{{query}}”",
-      "noMatchSignificant": "No significant notes",
-      "loadMore": "Load more",
-      "error": "Couldn't load the history.",
       "noteError": "Couldn't load this note.",
       "notFound": "This note doesn't exist, or you can't see it.",
       "written": "Written on {{date}}",
       "release": "From release {{code}}",
-      "searchDetail": "Release note · {{date}}"
+      "searchDetail": "Release note · {{date}}",
+      "badge": "History",
+      "heading": "Release note"
+    },
+    "feed": {
+      "search": "Search releases and notes",
+      "significant": "Significant only",
+      "repository": "Repository",
+      "allRepositories": "All repositories",
+      "noMatch": "Nothing matches “{{query}}”",
+      "noMatchSignificant": "No significant releases or notes",
+      "loadMore": "Load more",
+      "error": "Couldn't load the notes history.",
+      "showAll": "Show all releases and notes"
     }
   },
   "support": {

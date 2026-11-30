@@ -1067,13 +1067,17 @@ function ProjectSectionPage() {
 const projectSectionRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/p/$code/$section",
-  beforeLoad: ({ params }) => {
+  beforeLoad: ({ params, search }) => {
     const section = isProjectSection(params.section) ? params.section : landingSection();
-    if (section !== params.section || upperCaseCode(params.code)) {
+    // Elenco unico dei rilasci (30 nov 2026): la vista Storico non c'è più, e
+    // `?view=history` (con o senza `&note=`) porta all'elenco intero.
+    const oldHistory = section === "releases" && (search as { view?: string }).view === "history";
+    if (section !== params.section || upperCaseCode(params.code) || oldHistory) {
       throw redirect({
         to: "/p/$code/$section",
         params: { code: params.code.toUpperCase(), section },
-        search: (prev) => prev,
+        search: ((prev: Record<string, unknown>) =>
+          oldHistory ? { ...prev, view: "releases" } : prev) as never,
         replace: true,
       });
     }
@@ -1274,8 +1278,9 @@ const docBriefRoute = createRoute({
 /**
  * Rilasci unici (29 nov 2026): le note di rilascio escono dai Docs. Il
  * vecchio indirizzo `…/docs/<repo>/releases` (link salvati, avvisi di
- * prima) apre lo storico delle note nella sezione Rilasci del progetto; lo
- * slug `releases` resta riservato (`RESERVED_DOC_PAGE_SLUGS`).
+ * prima) apre l'elenco unico dei rilasci del progetto, dove stanno anche le
+ * note dello storico; lo slug `releases` resta riservato
+ * (`RESERVED_DOC_PAGE_SLUGS`).
  */
 const docReleasesRoute = createRoute({
   getParentRoute: () => docSpaceRoute,
@@ -1284,7 +1289,7 @@ const docReleasesRoute = createRoute({
     throw redirect({
       to: "/p/$code/$section",
       params: { code: params.code.toUpperCase(), section: "releases" },
-      search: { view: "history" } as never,
+      search: { view: "releases" } as never,
       replace: true,
     });
   },

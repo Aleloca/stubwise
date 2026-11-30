@@ -9214,8 +9214,7 @@
     "parts": {
       "prs": "Pull request",
       "releases": "Rilasci",
-      "environments": "Ambienti",
-      "history": "Storico"
+      "environments": "Ambienti"
     },
     "groups": {
       "attention": "Da guardare",
@@ -9230,7 +9229,6 @@
     "cancel": "Annulla",
     "openOn": "Apri su {{platform}}",
     "showAll": "Vedi tutte {{count}}",
-    "showMore": "Mostra altre {{count}}",
     "notVisible": "Questo rilascio non esiste o non puoi vederlo.",
     "empty": {
       "prs": "Nessuna pull request aperta in {{code}}.",
@@ -9608,22 +9606,24 @@
       "collecting": "La nota arriva stanotte. Questo rilascio sta ancora raccogliendo i push, e la nota li coprirà tutti."
     },
     "history": {
-      "link": "Storico delle note",
-      "intro": "Le note di rilascio scritte prima che ogni rilascio avesse la sua. In sola lettura.",
-      "search": "Cerca nelle note",
-      "significant": "Solo significative",
-      "repository": "Repository",
-      "allRepositories": "Tutti i repository",
-      "empty": "Nessuna nota nello storico di {{code}}.",
-      "noMatch": "Nessuna nota corrisponde a «{{query}}»",
-      "noMatchSignificant": "Nessuna nota significativa",
-      "loadMore": "Carica altre",
-      "error": "Non è stato possibile caricare lo storico.",
       "noteError": "Non è stato possibile caricare questa nota.",
       "notFound": "Questa nota non esiste, o non la puoi vedere.",
       "written": "Scritta il {{date}}",
       "release": "Dal rilascio {{code}}",
-      "searchDetail": "Nota di rilascio · {{date}}"
+      "searchDetail": "Nota di rilascio · {{date}}",
+      "badge": "Storico",
+      "heading": "Nota di rilascio"
+    },
+    "feed": {
+      "search": "Cerca nei rilasci e nelle note",
+      "significant": "Solo significativi",
+      "repository": "Repository",
+      "allRepositories": "Tutti i repository",
+      "noMatch": "Niente corrisponde a «{{query}}»",
+      "noMatchSignificant": "Nessun rilascio o nota significativa",
+      "loadMore": "Carica altri",
+      "error": "Non è stato possibile caricare lo storico delle note.",
+      "showAll": "Vedi tutti i rilasci e le note"
     }
   },
   "support": {
