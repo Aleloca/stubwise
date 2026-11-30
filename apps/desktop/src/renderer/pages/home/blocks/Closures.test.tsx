@@ -172,11 +172,12 @@ describe("il blocco «Chiuse da sole»", () => {
     expect(task("t-mkx-1").statusId).toBe(closedStatus);
   });
 
-  it("senza chiusure, lo stato vuoto lo spiega", async () => {
+  it("senza chiusure il blocco non si mostra (visibile solo se non vuoto, maintainer 30 nov 2026)", async () => {
     state.closures = [];
     renderRoute("/home", ME);
-    const block = await screen.findByRole("region", { name: "Closed on their own" });
-    expect(await within(block).findByText("Nothing closed on its own")).toBeInTheDocument();
+    // La Home è caricata (Decide c'è), e «Chiuse da sole» no.
+    await screen.findByRole("region", { name: "Decide" });
+    expect(screen.queryByRole("region", { name: "Closed on their own" })).not.toBeInTheDocument();
   });
 });
 

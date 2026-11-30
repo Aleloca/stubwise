@@ -79,7 +79,9 @@ export async function meHome(db: Db, viewer: Viewer): Promise<MeHomeView> {
     : null;
   // Area 8, F1, S10: il blocco «Rilasci» per chi ha `release.merge` in
   // qualche progetto, solo nelle Home NUOVE (senza personale: [R 22]).
-  const extras = (await seesReleasesBlock(db, viewer)) ? (["releases"] as const) : [];
+  // Chiusure automatiche (design §5, maintainer 30 nov 2026): «Chiuse da
+  // sole» per tutti, in fondo; il blocco non si mostra finché è vuoto.
+  const extras = [...((await seesReleasesBlock(db, viewer)) ? (["releases"] as const) : []), "autoClosed" as const];
   const { blocks, departmentChanged } = resolveHome({ departmentIds }, homes, personal, extras);
   return {
     blocks,

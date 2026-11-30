@@ -20,6 +20,9 @@ export function AutoClosedBlock() {
   const closures = useAutoClosures();
   const openTask = useOpenTask();
   const rows = closures.data ?? [];
+  // Visibile solo se non vuoto (maintainer, 30 nov 2026): sta nella Home di
+  // default di tutti, e un blocco vuoto lì sarebbe solo rumore. Un errore si vede.
+  if (!closures.isError && rows.length === 0) return null;
   const state = queryState([closures], {
     when: rows.length === 0,
     text: t("home.closures.autoEmpty"),
