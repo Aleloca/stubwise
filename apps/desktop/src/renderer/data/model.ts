@@ -393,6 +393,23 @@ export interface ManualStall {
   byId: string | null;
 }
 
+/**
+ * La chiusura che ha chiuso una voce (chiusure automatiche, revisione del 30
+ * nov 2026, punto 2): «Riapri» sta sulla voce stessa — task, richiesta,
+ * proposta della posta — non solo nel blocco «Chiuse da sole». Si DERIVA a
+ * lettura (server vero: `closure` della vista; prototipo: dalle chiusure del
+ * seme), solo finché la voce resta chiusa. `canReopen` lo calcola il server
+ * (il permesso della voce): il client lo legge, non lo deduce.
+ */
+export interface ItemClosure {
+  id: string;
+  canReopen: boolean;
+  /** `null`: una fonte che questo client non conosce (enum aperto). */
+  source: "email" | "release" | null;
+  auto: boolean;
+  closedAt: string | null;
+}
+
 export interface Task {
   id: string;
   /** `${project.code}-${n}` */
@@ -448,6 +465,8 @@ export interface Task {
    * è nata, per «View conversation». Si deriva a lettura, non si salva.
    */
   supportConversationCode?: string | null;
+  /** La chiusura che l'ha chiusa, con «Riapri» ({@link ItemClosure}); assente se non c'è. */
+  closure?: ItemClosure;
   /** Creata da un'esecuzione di un'automazione (area 7): «Creata dall'automazione X · esecuzione Y». */
   automationRef?: AutomationRef;
   /** Creata da «Fai sistemare a Claude» su un rilascio fallito (area 8a). */
@@ -641,6 +660,16 @@ export interface ModelUsage {
   costUsd: number;
 }
 
+/** Il motivo di un cambio di stato scritto da una chiusura o da «Riapri» (`ActivityEntry.closure`). */
+export interface ActivityClosure {
+  closureId: string;
+  action: "closed" | "reopened";
+  /** `null` se il motivo non si sa più (la riga della chiusura non c'è). */
+  source: "email" | "release" | null;
+  auto: boolean;
+  releaseCode: string | null;
+}
+
 export interface ActivityEntry {
   id: string;
   taskId: string;
@@ -662,6 +691,13 @@ export interface ActivityEntry {
    * server più vecchio.
    */
   viaClaudeCode?: boolean;
+  /**
+   * Chiusure automatiche (design §5): un cambio di stato scritto da una
+   * chiusura (`closed`) o da «Riapri» (`reopened`), col motivo — la fonte,
+   * se si è chiusa da sola, il codice del rilascio. Assente sugli altri
+   * eventi e da un server più vecchio.
+   */
+  closure?: ActivityClosure;
   /** Area 10a: scritta da Claude per `authorId`; assente se a mano o nata prima. */
   via?: "claude";
   /**
@@ -726,6 +762,15 @@ export interface ProjectRequest {
   mergedIntoId: string | null;
   taskIds: string[];
   createdAt: string;
+  /**
+   * «Fatta» (chiusure automatiche, design §2.3): convertita con tutte le sue
+   * task chiuse, o archiviata da una chiusura (finché non si riapre). Si
+   * DERIVA a lettura (server vero: `done` della vista; prototipo:
+   * `requestView`). Assente da un server più vecchio: si legge «no».
+   */
+  done?: boolean;
+  /** La chiusura che l'ha archiviata, con «Riapri» ({@link ItemClosure}); assente se non c'è. */
+  closure?: ItemClosure;
   /**
    * Solo sul server vero (fetta 4): la risposta a «Nuova richiesta» è questa
    * richiesta perché l'intake vi ha fuso quella appena mandata («Unita a R12»).
@@ -889,6 +934,7 @@ export type HomeBlockKind =
   | "automations"
   | "releases"
   | "waitingCustomers"
+  | "autoClosed"
   | "filter";
 
 export interface HomeBlockRef {
@@ -2712,6 +2758,8 @@ export interface MailProposalView {
    * server (falso sulle proposte di prima); assente nel prototipo = sì.
    */
   editable?: boolean;
+  /** Build app: la chiusura che l'ha risolta (una mail del thread), con «Riapri»; assente se non c'è. */
+  closure?: ItemClosure;
 }
 
 /** L'origine di una proposta della posta, come la vede chi guarda. */

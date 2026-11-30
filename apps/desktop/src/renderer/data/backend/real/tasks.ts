@@ -4,6 +4,7 @@ import type * as Fake from "../../api";
 import type { FilterCriteria, Task, TaskPatch } from "../../types";
 import { isIntegrated } from "../../integration";
 import { appClient } from "./client";
+import { itemClosureOf } from "./itemClosure";
 import { withPlaceholderErrors } from "./placeholderErrors";
 import { NotIntegratedError } from "./notIntegrated";
 
@@ -96,6 +97,8 @@ export function toTask(view: TaskViewData): Task {
     ...(view.canPlan !== undefined ? { canPlan: view.canPlan } : {}),
     // Aperta dal widget (area 8, F3, S-9): la conversazione, per «View conversation».
     ...(view.supportConversationCode ? { supportConversationCode: view.supportConversationCode } : {}),
+    // Chiusure automatiche: la chiusura che l'ha chiusa, per «Riapri» sulla task.
+    ...itemClosureOf(view.closure),
   } as Task;
 }
 

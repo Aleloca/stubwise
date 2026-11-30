@@ -861,6 +861,10 @@ export const decisionSourceSchema = z.enum([
   "pulse",
   "manual",
   "email",
+  // Chiusure automatiche (design §5): una persona ha confermato una card
+  // «Sembra fatta: chiudere?». Testo da template (`decision.closure.*`); una
+  // chiusura AUTOMATICA non entra mai nel registro, perché nessuno l'ha decisa.
+  "closure",
 ]);
 export type DecisionSource = z.infer<typeof decisionSourceSchema>;
 

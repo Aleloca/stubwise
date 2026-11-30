@@ -1723,6 +1723,20 @@
       "when": 1806105600000,
       "tag": "0251_rilasci_unici",
       "breakpoints": true
+    },
+    {
+      "idx": 252,
+      "version": "7",
+      "when": 1806192000000,
+      "tag": "0252_closures",
+      "breakpoints": true
+    },
+    {
+      "idx": 253,
+      "version": "7",
+      "when": 1806278400000,
+      "tag": "0253_closure_applied",
+      "breakpoints": true
     }
   ]
 }

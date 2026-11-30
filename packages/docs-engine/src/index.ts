@@ -106,7 +106,11 @@ export {
 export {
   buildReleasesBatchPrompt,
   parseReleaseNotesBatch,
+  parseReleaseResolvesBatch,
   releaseBlockMarkers,
+  RELEASE_RESOLVES_START_MARKER,
+  RELEASE_RESOLVES_END_MARKER,
+  MAX_OPEN_ITEMS,
   simpleReleaseNote,
   type BatchRelease,
   type ReleasesBatchInput,

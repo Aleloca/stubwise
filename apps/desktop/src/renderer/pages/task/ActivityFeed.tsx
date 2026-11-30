@@ -227,14 +227,37 @@ function FieldChangeRow({ entry, person }: { entry: ActivityEntry; person: Perso
   } else {
     what = t("taskDetail.activity.cleared", { field: fieldName(field, t) });
   }
+  // Chiusure automatiche (design §5): il cambio di stato di una chiusura dice
+  // perché («chiusa da sola: una mail del thread dice che è fatta»), quello di
+  // «Riapri» lo dice; una chiusura automatica non ha autore, è Stubwise.
+  const why = entry.closure ? closureWhy(entry.closure, t) : null;
   return (
-    <li data-activity="field_change" className="flex items-baseline gap-2 py-1 pl-[30px]">
+    <li
+      data-activity="field_change"
+      data-closure={entry.closure?.action}
+      className="flex items-baseline gap-2 py-1 pl-[30px]"
+    >
       <p className="min-w-0 flex-1 text-sm text-ink-muted [overflow-wrap:anywhere]">
         <span className="font-medium text-ink">{who}</span> · {what}
+        {why && <span data-closure-why> · {why}</span>}
       </p>
       <When at={entry.at} />
     </li>
   );
+}
+
+/** Il perché di un cambio di stato scritto da una chiusura o da «Riapri». */
+function closureWhy(
+  c: NonNullable<ActivityEntry["closure"]>,
+  t: (key: string, opts?: Record<string, unknown>) => string,
+): string {
+  const words = "taskDetail.activity.closure";
+  if (c.action === "reopened") return t(`${words}.reopened`);
+  const how = c.auto ? "auto" : "confirmed";
+  if (c.source === "release")
+    return c.releaseCode ? t(`${words}.${how}Release`, { code: c.releaseCode }) : t(`${words}.${how}ReleaseNoCode`);
+  if (c.source === "email") return t(`${words}.${how}Email`);
+  return t(`${words}.${how}`);
 }
 
 function DecisionRow({

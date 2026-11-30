@@ -1,6 +1,7 @@
 import type { MailProposal as ServerProposal, MailProposalActionType } from "@stubwise/shared";
 import type { MailProposal, MailProposalView, ProposedAction } from "../../types";
 import { threadKey } from "./mailKeys";
+import { itemClosureOf } from "./itemClosure";
 
 // Una proposta della F2 (`MailProposal` di `@stubwise/shared`, la rotta
 // `/api/me/mail/proposals`) come la legge la Posta del prototipo. Le azioni
@@ -127,6 +128,8 @@ export function proposalViewOf(raw: ServerProposal): MailProposalView {
     decidedBy: p.decidedBy ? person(p.decidedBy) : null,
     sharedWith: p.sharedWith.map(person),
     editable: p.editable,
+    // Chiusure automatiche: risolta da una mail del thread, con «Riapri» per i destinatari.
+    ...itemClosureOf(p.closure),
     origin: fromCalendar
       ? calendarOrigin
       : fromMeeting

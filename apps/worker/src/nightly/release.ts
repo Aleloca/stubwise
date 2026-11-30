@@ -1,14 +1,29 @@
-import { commitSummaries, nightlyItems, releaseNotesWritten, releases, repositories, type Db } from "@stubwise/db";
+import {
+  backlogItems,
+  commitSummaries,
+  nightlyItems,
+  projects,
+  projectStatuses,
+  releaseNotesWritten,
+  releases,
+  repositories,
+  suggestClosure,
+  tickets,
+  type ClosureTargetKind,
+  type Db,
+} from "@stubwise/db";
 import {
   buildReleasesBatchPrompt,
   mapAffectedPages,
+  MAX_OPEN_ITEMS,
   parseReleaseNotesBatch,
+  parseReleaseResolvesBatch,
   simpleReleaseNote,
   type BatchRelease,
   type ExistingPage,
   type ReleaseNotes,
 } from "@stubwise/docs-engine";
-import { and, asc, eq, inArray, isNull, lte, notExists, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lte, notExists, or, sql } from "drizzle-orm";
 import { runAgentTextRaw, textFromRun } from "../agent/text.js";
 import { limitTextOfRun, runWithProviders, type EmptyReason } from "../providers/select.js";
 import { isNoise } from "./noise.js";
@@ -40,6 +55,18 @@ import type { NightlyDeps, NightlyRepo } from "./types.js";
  *
  * PROMPT INJECTION: oggetti e riassunti dei commit sono input NON FIDATO; il
  * run è di solo testo: il caso peggiore è una nota fuorviante, non un'azione.
+ *
+ * CHIUSURE AUTOMATICHE (30 nov 2026,
+ * `docs/plans/2026-11-30-chiusure-automatiche-design.md` §2.2): solo sulla
+ * strada del modello, lo stesso run riceve le task e le richieste aperte del
+ * progetto ({@link loadOpenItems}) e può restituire il blocco `RESOLVES`. Dopo
+ * la nota, quei codici più quelli nominati negli oggetti dei commit non di
+ * rumore diventano CARD (`suggestClosure`, fonte `release`): mai una chiusura,
+ * perché un riassunto di commit dice cosa è cambiato, non che la richiesta di
+ * una persona è soddisfatta. Le card non fanno mai fallire né aspettare la
+ * nota: si scrivono dopo la sua transazione, e un errore si scrive nel log.
+ * Anche un titolo di task è input non fidato: il caso peggiore resta una card
+ * sbagliata, che una persona scarta.
  */
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -171,6 +198,63 @@ export async function enqueueReleaseNotesItem(
   return key;
 }
 
+/** Una voce aperta del progetto, come la vede il prompt della nota (codice :: titolo). */
+interface OpenItem {
+  kind: Extract<ClosureTargetKind, "task" | "request">;
+  id: string;
+  code: string;
+  title: string;
+}
+
+/**
+ * Le voci APERTE del progetto per il blocco `RESOLVES` (design §2.2): le task
+ * nelle famiglie `todo`/`active` e le richieste `new`/`refining`/`ready`, le
+ * più recenti per prime, al più {@link MAX_OPEN_ITEMS} in tutto, coi codici
+ * `<PRJ>-<n>` / `<PRJ>-R<n>`. Un progetto senza codice non ne ha: niente
+ * elenco, il prompt resta quello di prima.
+ */
+export async function loadOpenItems(db: Db, projectId: string): Promise<OpenItem[]> {
+  const [project] = await db.select({ code: projects.code }).from(projects).where(eq(projects.id, projectId));
+  const prefix = project?.code;
+  if (!prefix) return [];
+  const [taskRows, requestRows] = await Promise.all([
+    db
+      .select({ id: tickets.id, number: tickets.number, title: tickets.title, createdAt: tickets.createdAt })
+      .from(tickets)
+      .innerJoin(projectStatuses, eq(projectStatuses.id, tickets.statusId))
+      .where(and(eq(tickets.projectId, projectId), inArray(projectStatuses.family, ["todo", "active"])))
+      .orderBy(desc(tickets.createdAt), desc(tickets.number))
+      .limit(MAX_OPEN_ITEMS),
+    db
+      .select({ id: backlogItems.id, number: backlogItems.number, title: backlogItems.title, createdAt: backlogItems.createdAt })
+      .from(backlogItems)
+      .where(and(eq(backlogItems.projectId, projectId), inArray(backlogItems.status, ["new", "refining", "ready"])))
+      .orderBy(desc(backlogItems.createdAt), desc(backlogItems.number))
+      .limit(MAX_OPEN_ITEMS),
+  ]);
+  return [
+    ...taskRows.map((t) => ({ kind: "task" as const, id: t.id, code: `${prefix}-${t.number}`, title: t.title, at: t.createdAt })),
+    ...requestRows.map((r) => ({ kind: "request" as const, id: r.id, code: `${prefix}-R${r.number}`, title: r.title, at: r.createdAt })),
+  ]
+    .sort((a, b) => b.at.getTime() - a.at.getTime())
+    .slice(0, MAX_OPEN_ITEMS)
+    .map(({ kind, id, code, title }) => ({ kind, id, code, title }));
+}
+
+/**
+ * I codici dell'elenco nominati negli oggetti dei commit (design §2.2, il
+ * segnale gratuito senza modello): confronto a parola intera, senza badare
+ * alle maiuscole — `MEE-1` non coincide con `MEE-12` né con `XMEE-1`.
+ */
+export function codesInSubjects(subjects: readonly string[], items: readonly Pick<OpenItem, "code">[]): string[] {
+  const out: string[] = [];
+  for (const { code } of items) {
+    const re = new RegExp(`(?<![A-Za-z0-9-])${code.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9])`, "i");
+    if (subjects.some((s) => re.test(s))) out.push(code);
+  }
+  return out;
+}
+
 async function loadExistingPages(db: Db, repositoryId: string) {
   const [row] = await db
     .select({ generationId: repositories.currentDocGenerationId })
@@ -261,6 +345,9 @@ export async function runReleaseItem(deps: NightlyDeps, repo: NightlyRepo, item:
   const refs = await loadExistingPages(deps.db, repo.repositoryId);
   const existingPages: ExistingPage[] = refs.map((p) => ({ slug: p.slug, title: p.title, sourcePath: p.sourcePath }));
   const forModel = repo.docsNightly ? prepared.filter((p) => !p.release.simple && p.material.length > 0) : [];
+  // Le voci aperte servono solo al run del modello: la nota semplice non ne carica.
+  const openItems = forModel.length > 0 ? await loadOpenItemsSafely(deps, repo) : [];
+  const promptItems = openItems.map((i) => ({ code: i.code, title: i.title }));
   const batch: (BatchRelease & { newAreas: string[] })[] = forModel.map((p) => {
     const changedFiles = [...new Set(p.material.flatMap((m) => m.files))];
     return {
@@ -268,10 +355,12 @@ export async function runReleaseItem(deps: NightlyDeps, repo: NightlyRepo, item:
       changedFiles,
       newAreas: mapAffectedPages(changedFiles, refs, Number.MAX_SAFE_INTEGER).newAreas,
       commitSummaries: p.material.map((m) => ({ sha: m.sha, subject: m.subject, summary: m.summary })),
+      ...(promptItems.length > 0 ? { openItems: promptItems } : {}),
     };
   });
 
   let modelNotes = new Map<string, ReleaseNotes>();
+  let resolvedByModel = new Map<string, string[]>();
   if (batch.length > 0) {
     let run;
     try {
@@ -296,6 +385,8 @@ export async function runReleaseItem(deps: NightlyDeps, repo: NightlyRepo, item:
     if (run.kind === "unavailable") return { status: "unavailable", reason: run.reason };
     const text = textFromRun(run.value);
     modelNotes = text === null ? new Map() : parseReleaseNotesBatch(text, batch.map((b) => b.code));
+    // Accanto alla nota, mai al posto suo: un `RESOLVES` rotto vale [].
+    resolvedByModel = text === null || openItems.length === 0 ? new Map() : parseReleaseResolvesBatch(text, batch);
   }
 
   const written: { release: PayloadRelease; notes: ReleaseNotes; fromModel: boolean; newAreas: string[] }[] = [];
@@ -317,6 +408,7 @@ export async function runReleaseItem(deps: NightlyDeps, repo: NightlyRepo, item:
     written.push({ release: p.release, notes: simpleReleaseNote(commits), fromModel: false, newAreas: [] });
   }
 
+  const stored: string[] = [];
   const noteIds = await deps.db.transaction(async (tx) => {
     const ids: string[] = [];
     for (const w of written) {
@@ -343,6 +435,7 @@ export async function runReleaseItem(deps: NightlyDeps, repo: NightlyRepo, item:
         .returning({ id: releaseNotesWritten.id });
       if (!row) continue;
       ids.push(row.id);
+      stored.push(w.release.id);
       // Un rilascio da push non ha un titolo suo: prende quello della nota (una PR tiene il suo).
       if (originOf.get(w.release.id) === "push") {
         await tx.update(releases).set({ title: w.notes.title }).where(eq(releases.id, w.release.id));
@@ -351,11 +444,50 @@ export async function runReleaseItem(deps: NightlyDeps, repo: NightlyRepo, item:
     if (lost.length === 0) await completeWith(tx as unknown as Db, item.id, item.payload, ids);
     return ids;
   });
+  // Le card «Sembra fatta» DOPO la nota, fuori dalla sua transazione: un errore
+  // qui non la tocca. Solo i rilasci la cui nota del modello è stata scritta ora.
+  const storedSet = new Set(stored);
+  for (const w of written) {
+    if (!w.fromModel || !storedSet.has(w.release.id)) continue;
+    const p = prepared.find((x) => x.release.id === w.release.id)!;
+    const codes = new Set([...(resolvedByModel.get(w.release.code) ?? []), ...codesInSubjects(p.material.map((m) => m.subject), openItems)]);
+    await suggestFromRelease(deps, repo, w.release, openItems.filter((i) => codes.has(i.code)));
+  }
+
   deps.log(
     `[stubwise-worker] notte: note di ${repo.repositoryName}: ${noteIds.length} scritte (${written.filter((w) => w.fromModel).length} dal modello)${lost.length > 0 ? `, mancano ${lost.join(", ")}` : ""}`,
   );
   if (lost.length > 0) return { status: "failed", error: `note senza i marcatori del contratto: ${lost.join(", ")}` };
   return { status: "done", notes: written.filter((w) => w.fromModel).map((w) => w.notes), noteIds };
+}
+
+/** {@link loadOpenItems} che non ferma la nota: un errore vuol dire «nessuna voce», col log. */
+async function loadOpenItemsSafely(deps: NightlyDeps, repo: NightlyRepo): Promise<OpenItem[]> {
+  try {
+    return await loadOpenItems(deps.db, repo.projectId);
+  } catch (err) {
+    deps.log(`[stubwise-worker] notte: voci aperte del progetto ${repo.projectId} non lette, note senza RESOLVES: ${errText(err)}`);
+    return [];
+  }
+}
+
+/**
+ * Una card per voce (fonte `release`, col codice del rilascio): SEMPRE una
+ * proposta, mai una chiusura (design §2.2, scelta 5). Ogni voce a sé, ogni
+ * errore nel log (solo id) senza fermare le altre né la nota.
+ */
+async function suggestFromRelease(deps: NightlyDeps, repo: NightlyRepo, release: PayloadRelease, items: readonly OpenItem[]): Promise<void> {
+  for (const item of items) {
+    try {
+      const res = await suggestClosure(deps.db, {
+        target: { kind: item.kind, id: item.id, projectId: repo.projectId },
+        source: { kind: "release", releaseId: release.id, code: release.code },
+      });
+      if (!res.ok) deps.log(`[stubwise-worker] notte: card di chiusura non scritta (rilascio ${release.id}, ${item.kind} ${item.id}): ${res.reason}`);
+    } catch (err) {
+      deps.log(`[stubwise-worker] notte: card di chiusura fallita (rilascio ${release.id}, ${item.kind} ${item.id}): ${errText(err)}`);
+    }
+  }
 }
 
 /** Chiude l'elemento `release` registrando le note scritte. */

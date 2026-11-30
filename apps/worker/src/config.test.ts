@@ -699,6 +699,25 @@ describe("loadWorkerConfig", () => {
     expect(example.split("\n").filter((line) => /^AGENT_STREAMING=$/.test(line))).toHaveLength(1);
   });
 
+  it("CLOSURES_AUTO: default true (anche vuota), false/0 spengono le chiusure automatiche, altro è rifiutato", () => {
+    expect(loadWorkerConfig(VALID).closuresAuto).toBe(true);
+    expect(loadWorkerConfig({ ...VALID, CLOSURES_AUTO: "" }).closuresAuto).toBe(true);
+    expect(loadWorkerConfig({ ...VALID, CLOSURES_AUTO: "true" }).closuresAuto).toBe(true);
+    expect(loadWorkerConfig({ ...VALID, CLOSURES_AUTO: "1" }).closuresAuto).toBe(true);
+    expect(loadWorkerConfig({ ...VALID, CLOSURES_AUTO: "false" }).closuresAuto).toBe(false);
+    expect(loadWorkerConfig({ ...VALID, CLOSURES_AUTO: "0" }).closuresAuto).toBe(false);
+    expect(() => loadWorkerConfig({ ...VALID, CLOSURES_AUTO: "forse" })).toThrow(/CLOSURES_AUTO/);
+  });
+
+  /** Senza la riga nel compose, `CLOSURES_AUTO=false` in `.env` non arriverebbe al worker: l'interruttore del rollback sarebbe inerte. */
+  it("CLOSURES_AUTO arriva al worker dal compose", () => {
+    const compose = readFileSync(
+      fileURLToPath(new URL("../../../docker-compose.yml", import.meta.url)),
+      "utf8",
+    );
+    expect(compose).toContain("- CLOSURES_AUTO=${CLOSURES_AUTO:-true}");
+  });
+
   it("rispetta AGENT_QUESTION_MAX_ROUNDS e rifiuta i valori sotto 1", () => {
     const config = loadWorkerConfig({ ...VALID, AGENT_QUESTION_MAX_ROUNDS: "2" });
     expect(config.agentQuestionMaxRounds).toBe(2);

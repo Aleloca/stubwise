@@ -1,7 +1,8 @@
-import { backlogItemRequesters, backlogItemTickets, backlogItems, projects, type Db } from "@stubwise/db";
+import { backlogItemRequesters, backlogItemTickets, backlogItems, closures, projectStatuses, projects, tickets, type Db } from "@stubwise/db";
 import { REQUEST_EXCERPT_LENGTH, sizeFromEffort, type ProjectRequestSummary, type ProjectRequestView } from "@stubwise/shared";
 import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
-import { projectIdsWithPermission } from "../auth/access.js";
+import { projectIdsWithPermission, projectPermissionsMap } from "../auth/access.js";
+import { latestAppliedClosures } from "./closures.js";
 import type { SessionUser } from "../auth/session.js";
 import { deletedTaskCodesOf } from "./task-delete.js";
 import { supportOriginsForRequests } from "./support-links.js";
@@ -76,6 +77,39 @@ type CommonRow = {
 };
 type CommonView = Omit<ProjectRequestView, "description" | "design" | "plan">;
 
+/**
+ * Chiusure automatiche (design §2.3 e §4): le richieste FATTE fra `ids`, in
+ * UNA query per pagina. Fatta = convertita con almeno una task di conversione
+ * (`backlog_item_tickets.role = 'converted_to'`) e tutte quelle task nella
+ * famiglia `closed`, oppure archiviata da una chiusura ancora `applied` (una
+ * riaperta non conta). Nessuna colonna: si deriva, così vale anche per le
+ * richieste di prima.
+ */
+async function doneRequestIds(db: Db, ids: readonly string[]): Promise<ReadonlySet<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ id: backlogItems.id })
+    .from(backlogItems)
+    .where(
+      and(
+        inArray(backlogItems.id, [...ids]),
+        sql`(
+          (${backlogItems.status} = 'converted'
+            and exists (select 1 from ${backlogItemTickets} bt_d where bt_d.item_id = ${backlogItems.id} and bt_d.role = 'converted_to')
+            and not exists (
+              select 1 from ${backlogItemTickets} bt_o
+              join ${tickets} t_o on t_o.id = bt_o.ticket_id
+              join ${projectStatuses} ps_o on ps_o.id = t_o.status_id
+              where bt_o.item_id = ${backlogItems.id} and bt_o.role = 'converted_to' and ps_o.family <> 'closed'
+            ))
+          or (${backlogItems.status} = 'archived'
+            and exists (select 1 from ${closures} c_d where c_d.target_kind = 'request' and c_d.target_id = ${backlogItems.id} and c_d.state = 'applied'))
+        )`,
+      ),
+    );
+  return new Set(rows.map((r) => r.id));
+}
+
 /** Le parti comuni a elenco e dettaglio, caricate in blocco: richiedenti, task nate, codice della fusa. */
 async function decorate<R extends CommonRow>(db: Db, viewer: Viewer, rows: R[]): Promise<{ row: R; view: CommonView }[]> {
   if (rows.length === 0) return [];
@@ -111,6 +145,11 @@ async function decorate<R extends CommonRow>(db: Db, viewer: Viewer, rows: R[]):
   const originOf = await supportOriginsForRequests(db, ids);
   // Area 11, F6: la pagina da cui nasce, derivata per chi guarda (null a chi non la legge).
   const productOriginOf = await productOriginsForItems(db, viewer, ids);
+  const doneIds = await doneRequestIds(db, ids);
+  // Chiusure automatiche: «Riapri» sulla richiesta, solo per quelle ancora archiviate da una chiusura.
+  const archived = rows.filter((r) => r.status === "archived").map((r) => r.id);
+  const closureOf = await latestAppliedClosures(db, "request", archived);
+  const permissions = closureOf.size > 0 ? await projectPermissionsMap(db, viewer) : {};
   return rows.map((r) => {
     const urgency = levelOf(r.urgency);
     const suggested = r.suggested;
@@ -135,6 +174,13 @@ async function decorate<R extends CommonRow>(db: Db, viewer: Viewer, rows: R[]):
       // Area 8, F3 (S6): la conversazione di Support da cui è nata, derivata a lettura.
       origin: originOf.get(r.id) ?? null,
       productOrigin: productOriginOf.get(r.id) ?? null,
+      // Chiusure automatiche (design §2.3): «Fatta», derivato a lettura.
+      done: doneIds.has(r.id),
+      ...(() => {
+        const closure = r.status === "archived" ? closureOf.get(r.id) : undefined;
+        if (!closure) return {};
+        return { closure: { ...closure, canReopen: (permissions[r.projectId] ?? []).includes("backlog.edit") } };
+      })(),
       createdAt: r.createdAt.toISOString(),
       suggestions: suggested
         ? {

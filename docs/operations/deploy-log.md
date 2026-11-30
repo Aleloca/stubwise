@@ -8389,3 +8389,94 @@ deploy o di un rollback che la tocca.
   limite accettato. Da togliere prima di riportare su il rilascio dopo un
   rollback: niente (le righe `pending` di `release_pushes` si trattano al
   primo giro del worker nuovo).
+- **«Chiusure automatiche» (30 nov 2026)**: ramo `feat/chiusure-automatiche`.
+  Design `docs/plans/2026-11-30-chiusure-automatiche-design.md`, piano
+  accanto; invarianti `docs/invariants/closures.md`. Una mail del thread che
+  dice «fatto» chiude da sola la voce legata a quel thread: la proposta
+  aperta, o la task o la richiesta nata da una proposta confermata, solo
+  se è del thread della stessa casella (revisione di sicurezza: il legame per
+  Message-ID fra caselle resta per le card). Le chiusure automatiche sono al
+  più 2 per mail e 2 per thread in 24 ore, e ognuna ha «Riapri», anche sulla
+  voce stessa. Il resto, compresi i rilasci e le task in lavorazione,
+  diventa una card «Sembra fatta» in Decide.
+  - **Migrazioni 0252 e 0253**:
+    - la 0252 crea la tabella `closures` e allarga il CHECK
+      `project_decisions_source_chk` all'origine `closure`;
+    - la 0253 è SOLO `ALTER TYPE notification_kind ADD VALUE
+      'closure.applied'`.
+  - **Env nuova sul worker**: `CLOSURES_AUTO` (default `true`; `false` o `0`
+    trasforma ogni chiusura automatica in una card). Il compose la passa.
+    Lasciala vuota al primo deploy; è l'interruttore per spegnere le
+    chiusure automatiche senza scendere d'immagine.
+  - **`notification_kind` nuovo**: `closure.applied` (vedi il rollback).
+  **Ordine**:
+  1. backup del DB;
+  2. `server` (applica la 0252 e la 0253), poi aspetta che sia healthy;
+  3. `worker`, senza lavoro dell'agente in corso né giro notturno («Worker
+     fail-on-restart» in CLAUDE.md);
+  4. `caddy` (card, blocco «Chiuse da sole», notifica, «Fatta» sulle
+     richieste).
+  **Controllo dopo il deploy**:
+  ```sql
+  -- nelle prime ore: chiusure per fonte, stato e tipo
+  select source, state, auto, target_kind, count(*) from closures group by 1, 2, 3, 4;
+  -- mai più di 2 automatiche per mail
+  select source_ref, count(*) from closures where source = 'email' and auto group by 1 having count(*) > 2;
+  ```
+  La seconda query deve restituire 0 righe. La mattina dopo il primo giro
+  notturno, le card con `source = 'release'` hanno `source_code` = il codice
+  del rilascio.
+  **Rollback**: `server`, `worker` e `caddy` scendono INSIEME. ⚠️ Prima della
+  discesa del server, siccome `closure.applied` è un `notification_kind`
+  nuovo (500 su `/api/inbox` per il server di prima finché ne esistono
+  righe):
+  ```sql
+  delete from notifications where kind = 'closure.applied';
+  ```
+  Si perde solo l'avviso: la chiusura resta sulla voce e in `closures`. Il
+  valore dell'enum Postgres resta, ed è innocuo. La tabella `closures` e il
+  CHECK allargato restano: il server di prima non li legge, e le sue righe
+  del registro passano anche il CHECK nuovo. Le voci chiuse RESTANO chiuse,
+  come stati normali (senza «Riapri» sotto l'immagine di prima). Per
+  riaprire in blocco le task chiuse da sole in una finestra, PRIMA della
+  discesa e solo per quelle non toccate dopo:
+  ```sql
+  -- task chiuse da sole dal <inizio> (la data della CHIUSURA: decided_at, non
+  -- created_at, che per una card poi chiusa da sola è la data della card), non
+  -- toccate dopo, con lo stato di prima ancora nel progetto; la seconda UPDATE
+  -- marca `reopened` SOLO le chiusure che la prima ha riaperto davvero.
+  with riaperte as (
+    update tickets t set status_id = (c.previous->>'statusId')::uuid,
+           triaged_at = (c.previous->>'triagedAt')::timestamptz,
+           updated_at = now()
+      from closures c
+     where c.target_kind = 'task' and c.state = 'applied' and c.auto
+       and c.decided_at >= '<inizio>' and t.id = c.target_id
+       and t.status_id = (c.previous->>'closedStatusId')::uuid
+       and exists (select 1 from project_statuses s
+                    where s.id = (c.previous->>'statusId')::uuid and s.project_id = t.project_id)
+       and not exists (select 1 from ticket_events e where e.ticket_id = t.id
+                        and e.created_at >= c.decided_at
+                        and coalesce(e.payload->>'closureId', '') <> c.id::text)
+    returning c.id
+  )
+  update closures c set state = 'reopened', reopened_at = now()
+    from riaperte r where c.id = r.id;
+
+  -- le richieste, con la stessa forma (`previous` = {status}; toccata = non più
+  -- archiviata o aggiornata dopo la chiusura)
+  with riaperte as (
+    update backlog_items b set status = (c.previous->>'status')::backlog_item_status,
+           updated_at = now()
+      from closures c
+     where c.target_kind = 'request' and c.state = 'applied' and c.auto
+       and c.decided_at >= '<inizio>' and b.id = c.target_id
+       and b.status = 'archived' and b.updated_at <= c.decided_at
+    returning c.id
+  )
+  update closures c set state = 'reopened', reopened_at = now()
+    from riaperte r where c.id = r.id;
+  ```
+  Una proposta resta chiusa: la si ripropone dalla Posta.
+  Dopo un rollback, prima di riportare su il rilascio non c'è niente da
+  togliere.

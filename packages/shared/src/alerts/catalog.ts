@@ -92,6 +92,15 @@ export interface AlertType {
    * tutto (una menzione a chi non legge più i Docs del progetto non arriva).
    */
   seePerm?: AlertPermission;
+  /**
+   * Chiusure automatiche (design §5): il PUBBLICO lo decide il produttore
+   * (`onlyUserIds` di `publishNotification`), e la riga lo filtra — chi la
+   * spegne non la riceve, chi non è nel pubblico non la riceve mai, anche con
+   * la riga accesa. Senza un pubblico dato, nessuno (fail-closed, in
+   * `publish.ts`). Non sono obbligatori: un obbligatorio la riceverebbe anche
+   * con la riga spenta.
+   */
+  audienceOnly?: boolean;
 }
 
 const label = (type: string) => `alerts.types.${type.replace(/\./g, "_")}`;
@@ -143,6 +152,11 @@ export const ALERT_TYPES: readonly AlertType[] = [
   row("docs.release_note", "docs", "docs.view", "off", false),
   row("task.created", "tasks", "tickets.view_all", "off", false),
   row("task.created_by_automation", "tasks", "tickets.view_all", "off", false, ["assignee"]),
+  // Chiusure automatiche (design §5, scelta 4 del maintainer): una task o una
+  // richiesta chiusa DA SOLA. Il pubblico è quello della card «Sembra fatta»
+  // (il produttore lo passa come `onlyUserIds`), acceso di partenza e spegnibile
+  // dalla riga; il Telefono spento di partenza.
+  row("closure.applied", "tasks", "member", "members", false, [], { audienceOnly: true }),
   row("support.request", "support", "backlog.view_all", { perm: "backlog.edit" }, false),
   row("job.pr_opened", "prs", "member", "members", false),
   row("review.completed", "prs", "member", "members", false),
@@ -213,6 +227,11 @@ export const LIVE_ALERT_TYPES: readonly string[] = [
   // Area 11, F5: le modifiche e le domande di Claude dalle fonti (`writeClaudeFacts`).
   "product_doc.updated",
   "product_doc.question",
+  // Chiusure automatiche (design §5): vivo col kind, perché il pubblico è SOLO
+  // quello del produttore (`audienceOnly`), che col routing di prima non
+  // arriverebbe a nessuno; il produttore (la posta, pezzo C del piano) esce
+  // nello stesso rilascio.
+  "closure.applied",
 ];
 
 export const alertTypeOf = (kind: string): AlertType | undefined =>

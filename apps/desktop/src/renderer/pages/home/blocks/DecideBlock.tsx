@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import {
   useAnswerDecisionNow,
   useChatClaudeQuestions,
+  useClosureSuggestions,
   useChatQuestions,
   useClaudeDecisions,
   useDecisionRequests,
@@ -43,6 +44,8 @@ import { ClaudeDecisionItem } from "./ClaudeDecisionItem";
 import { MailDecisionItem } from "./MailDecisionItem";
 import { PulseDecisionItem } from "./PulseDecisionItem";
 import type { PulseProposalView } from "../../../data/pulse/types";
+import type { ClosureView } from "../../../data/closures/types";
+import { ClosureDecisionItem } from "./ClosureDecisionItem";
 
 type Item =
   | { kind: "decision"; id: string; decision: DecisionRequest; task: Task | undefined }
@@ -52,6 +55,7 @@ type Item =
   | { kind: "mail"; id: string; view: MailProposalView }
   | { kind: "automation"; id: string; decision: AutomationDecision }
   | { kind: "pulse"; id: string; proposal: PulseProposalView }
+  | { kind: "closure"; id: string; closure: ClosureView }
   | { kind: "request"; id: string; request: ProjectRequest; project: Project | undefined };
 
 /**
@@ -63,7 +67,7 @@ type Item =
  * thread, «Ignore» la toglie), a quelle di @Claude a chi l'ha chiamato e
  * alle proposte della posta che vedo (la scheda della Posta, area 6) e ai
  * passi delle automazioni da approvare o il cui progetto devo scegliere
- * (area 7);
+ * (area 7), e le voci che una fonte dice fatte («Sembra fatta: chiudere?»);
  * poi le richieste nuove nei progetti dove posso creare task, con
  * «Turn into task». Una risposta
  * chiude subito la voce (collassa in 200 ms) e parte dopo la finestra
@@ -79,6 +83,7 @@ export function DecideBlock() {
   const mail = useMailProposalDecisions();
   const automations = useMyAutomationApprovals();
   const pulse = usePulseProposals();
+  const closures = useClosureSuggestions();
   const tasks = useTasks();
   const requests = useRequestsToConvert();
   const projects = useProjects();
@@ -130,6 +135,12 @@ export function DecideBlock() {
   ];
   const items: Item[] = [
     ...asked.sort((a, b) => a.at.localeCompare(b.at)).map((a) => a.item),
+    // «Sembra fatta: chiudere?» (chiusure automatiche, design §2.4): dopo ciò
+    // che una persona o Claude chiedono, prima delle richieste da trasformare.
+    // Una voce già fatta aspetta meno di una domanda.
+    ...[...(closures.data ?? [])]
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((c): Item => ({ kind: "closure", id: c.id, closure: c })),
     ...(requests.data ?? [])
       .filter((r) => r.status === "new")
       .map(
@@ -153,6 +164,7 @@ export function DecideBlock() {
     ...(featureIntegrated("mail") ? [mail] : []),
     ...(featureIntegrated("automations") ? [automations] : []),
     ...(featureIntegrated("pulse-proposals") ? [pulse] : []),
+    closures,
     tasks,
     requests,
     projects,
@@ -173,7 +185,11 @@ export function DecideBlock() {
         items={items}
         closing={(item) => pending.has(item.id)}
         render={(item) =>
-          item.kind === "pulse" ? (
+          item.kind === "closure" ? (
+            <Collapsible key={item.id} closed={pending.has(item.id)}>
+              <ClosureDecisionItem closure={item.closure} onOpenTask={openTask} />
+            </Collapsible>
+          ) : item.kind === "pulse" ? (
             <Collapsible key={item.id} closed={pending.has(item.id)}>
               <PulseDecisionItem proposal={item.proposal} onOpenTask={openTask} />
             </Collapsible>

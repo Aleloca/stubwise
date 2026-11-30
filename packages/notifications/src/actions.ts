@@ -159,6 +159,8 @@ const CATALOG_FOR_KIND: Record<
   "docs.release_note": { decisions: [], permission: null, archivable: true },
   "support.request": { decisions: [], permission: null, archivable: true },
   "member.added": { decisions: [], permission: null, archivable: true },
+  // Chiusure automatiche (design §5): solo `open` e l'igiene, NESSUNA decisione — «Riapri» sta sulla voce e nella Home.
+  "closure.applied": { decisions: [], permission: null, archivable: true },
   "product_doc.mention": { decisions: [], permission: null, archivable: true },
   "product_doc.updated": { decisions: [], permission: null, archivable: true },
   "product_doc.question": { decisions: [], permission: null, archivable: true },
@@ -549,6 +551,13 @@ export function openUrl(
       return publicUrl
         ? appUrl(base, event.projectCode ? { to: "projectMembers", projectCode: event.projectCode } : { to: "home" })
         : "";
+    // Chiusure automatiche: la voce chiusa — la task dal suo codice di ADESSO
+    // (`notifications.ticket_id`), altrimenti da quello dell'evento; la
+    // richiesta nelle richieste del progetto.
+    case "closure.applied":
+      if (!publicUrl) return "";
+      if (event.targetKind === "task") return task ?? taskLink(base, event.targetCode);
+      return appUrl(base, { to: "requests", projectCode: project ?? event.projectCode, requestId: event.targetId });
     // Area 11, F2: la pagina di prodotto nell'app nuova (la doc di prodotto vive
     // solo lì). Dai codici del jsonb: una pagina non cambia progetto né codice.
     case "product_doc.mention":

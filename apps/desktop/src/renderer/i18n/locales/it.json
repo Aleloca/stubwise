@@ -1369,6 +1369,17 @@
         "labels": "etichette",
         "links": "task collegate",
         "attachments": "allegati"
+      },
+      "closure": {
+        "auto": "chiusa da sola",
+        "autoEmail": "chiusa da sola: una mail del thread dice che è fatta",
+        "autoRelease": "chiusa da sola: il rilascio {{code}} la risolve",
+        "autoReleaseNoCode": "chiusa da sola: un rilascio la risolve",
+        "confirmed": "chiusa perché fatta",
+        "confirmedEmail": "chiusa perché una mail del thread dice che è fatta",
+        "confirmedRelease": "chiusa perché il rilascio {{code}} la risolve",
+        "confirmedReleaseNoCode": "chiusa perché un rilascio la risolve",
+        "reopened": "riaperta: la chiusura è stata annullata"
       }
     },
     "more": "Altre azioni per {{code}}",
@@ -1610,7 +1621,8 @@
       "importantMail": "Email importanti",
       "automations": "Automazioni",
       "releases": "Rilasci",
-      "waitingCustomers": "Clienti in attesa"
+      "waitingCustomers": "Clienti in attesa",
+      "autoClosed": "Chiuse da sole"
     },
     "block": {
       "error": "Impossibile caricare {{title}}.",
@@ -1854,6 +1866,51 @@
         "deadline": "Scadenza",
         "blocker": "Bloccante"
       }
+    },
+    "closures": {
+      "question": "Sembra fatta: chiudere?",
+      "source": {
+        "email": "Da una mail",
+        "release": "Da un rilascio"
+      },
+      "openTask": "Apri {{code}}: {{title}}",
+      "openRequest": "Apri la richiesta {{code}}: {{title}}",
+      "reason": {
+        "email": "{{name}} ha scritto che è fatta.",
+        "emailOn": "{{name}} ha scritto che è fatta, il {{when}}.",
+        "release": "Il rilascio dice che la risolve:",
+        "aRelease": "un rilascio"
+      },
+      "close": "Chiudi",
+      "closeLabel": "Chiudi {{code}}",
+      "keepOpen": "Lascia aperta",
+      "keepOpenLabel": "Lascia aperta {{code}}",
+      "noPermission": "In questo progetto non puoi chiuderla: decide chi può modificarla.",
+      "closed": "{{code}} chiusa.",
+      "keptOpen": "{{code}} resta aperta. Questa fonte non la proporrà più.",
+      "changed": "{{code}} è cambiata nel frattempo: non è stato chiuso niente. Ecco com'è adesso.",
+      "failed": "Non è stato possibile salvare la decisione su {{code}}. Non è cambiato niente.",
+      "autoEmpty": "Niente si è chiuso da solo",
+      "autoEmptyBody": "Le task e le richieste che una mail del thread dice fatte compaiono qui per 7 giorni, con Riapri.",
+      "reopen": "Riapri",
+      "reopenLabel": "Riapri {{code}}",
+      "reopened": "{{code}} riaperta, com'era prima.",
+      "changedAfter": "{{code}} è stata modificata dopo: riaprila dalla task.",
+      "reopenFailed": "Non è stato possibile riaprire {{code}}. È ancora chiusa.",
+      "item": {
+        "auto": {
+          "email": "Chiusa da sola: una mail del thread dice che è fatta.",
+          "release": "Chiusa da sola: un rilascio dice che la risolve.",
+          "unknown": "Chiusa da sola."
+        },
+        "confirmed": {
+          "email": "Chiusa perché una mail del thread dice che è fatta.",
+          "release": "Chiusa perché un rilascio dice che la risolve.",
+          "unknown": "Chiusa perché qualcuno l'ha confermata fatta."
+        },
+        "proposal": "Risolta da una mail del thread: non c'è più niente da decidere.",
+        "changedAfter": "{{code}} è stata modificata dopo la chiusura: non è stata riaperta. Riaprila a mano."
+      }
     }
   },
   "week": {
@@ -2025,7 +2082,8 @@
       "refining": "In rifinitura",
       "ready": "Pronta",
       "converted": "Diventata task",
-      "archived": "Archiviata"
+      "archived": "Archiviata",
+      "done": "Fatta"
     },
     "statusLabel": "Stato: {{name}}",
     "urgency": {
@@ -2120,7 +2178,8 @@
         "archived": "Archiviata. Questa richiesta è in sola lettura.",
         "reopenHint": "Riaprila per lavorarci di nuovo.",
         "mergedTail": "Chi l'aveva chiesta ora segue quella richiesta.",
-        "mergedMissing": "Fusa in un'altra richiesta"
+        "mergedMissing": "Fusa in un'altra richiesta",
+        "done": "Fatta: il lavoro che chiedeva è chiuso. Qui non si cambia più niente."
       },
       "actions": {
         "convert": "Trasforma in task",
@@ -9073,6 +9132,7 @@
       "product_doc_question": "Claude chiede di una pagina di prodotto",
       "task_created": "Nuova task",
       "task_created_by_automation": "Nuova task da un'automazione",
+      "closure_applied": "Una task o una richiesta si è chiusa da sola",
       "support_request": "Nuova richiesta",
       "job_pr_opened": "Claude ha aperto una PR",
       "review_completed": "Revisione della PR conclusa",
@@ -9102,6 +9162,7 @@
       "product_doc_question": "Quando Claude chiede qualcosa su una pagina di prodotto di {{code}}",
       "task_created": "Quando si crea una task in {{code}}",
       "task_created_by_automation": "Quando un'automazione crea una task in {{code}}",
+      "closure_applied": "Quando una task o una richiesta di {{code}} si chiude da sola perché una mail del thread dice che è fatta",
       "support_request": "Quando si apre una richiesta in {{code}}, da un cliente o da un collega",
       "job_pr_opened": "Quando Claude apre una PR per una task di {{code}}",
       "review_completed": "Quando Claude finisce di rivedere una PR di {{code}}",

@@ -94,6 +94,8 @@ describe("GET /api/me/home", () => {
       { kind: "newRequests" },
       { kind: "myTasks" },
       { kind: "filter", filterId: f },
+      // Chiusure automatiche: «Chiuse da sole» in fondo alla Home non personale.
+      { kind: "autoClosed" },
     ]);
     expect(home.personal).toBeNull();
     expect(home.departmentChanged).toEqual([]);
@@ -104,7 +106,7 @@ describe("GET /api/me/home", () => {
   it("chi sta in un reparto senza Home sua vede i fissi", async () => {
     const empty = await department();
     const p = await personIn([empty]);
-    expect((await myHome(p.headers.cookie)).blocks).toEqual([{ kind: "decide" }, { kind: "myWeek" }]);
+    expect((await myHome(p.headers.cookie)).blocks).toEqual([{ kind: "decide" }, { kind: "myWeek" }, { kind: "autoClosed" }]);
   });
 });
 
@@ -140,7 +142,7 @@ describe("Home personale", () => {
     expect((await call("DELETE", "/api/me/home", p.headers.cookie)).statusCode).toBe(204);
     const back = await myHome(p.headers.cookie);
     expect(back.personal).toBeNull();
-    expect(back.blocks).toEqual([{ kind: "decide" }, { kind: "myWeek" }, { kind: "myTasks" }]);
+    expect(back.blocks).toEqual([{ kind: "decide" }, { kind: "myWeek" }, { kind: "myTasks" }, { kind: "autoClosed" }]);
   });
 
   it("la Home del reparto cambia dopo: «è cambiata», con le novità; vista, la riga sparisce", async () => {

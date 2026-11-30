@@ -92,6 +92,11 @@ export const notificationKindSchema = z.enum([
   "product_doc.mention",
   "product_doc.updated",
   "product_doc.question",
+  // Chiusure automatiche (0253, `docs/plans/2026-11-30-chiusure-automatiche-design.md`
+  // §5): una task o una richiesta chiusa DA SOLA perché una mail del thread dice
+  // che è fatta. Nel catalogo degli avvisi (gruppo task, spegnibile), solo
+  // `open` e l'igiene: nessuna decisione sulla card, «Riapri» sta sulla voce.
+  "closure.applied",
 ]);
 
 /**

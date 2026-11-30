@@ -5,6 +5,7 @@ import { featureIntegrated } from "../../../data/integration";
 import { can } from "../../../data/viewing";
 import { MyWeekBlock } from "../../week/MyWeekBlock";
 import { AutomationsBlock } from "./AutomationsBlock";
+import { AutoClosedBlock } from "./AutoClosedBlock";
 import { ClaudeForMeBlock } from "./ClaudeForMeBlock";
 import { DecideBlock } from "./DecideBlock";
 import { FilterBlock } from "./FilterBlock";
@@ -140,6 +141,10 @@ export const BLOCKS: Record<HomeBlockKind, BlockDef> = {
     ...ofArea("mail-waiting", always),
     personalOnly: true,
   },
+  // Chiusure automatiche (30 nov 2026, design §5): le voci chiuse da sole negli
+  // ultimi 7 giorni, con «Riapri». Nel catalogo di tutti; l'avviso arriva anche
+  // come notifica `closure.applied`.
+  autoClosed: { titleKey: "home.blocks.autoClosed", component: AutoClosedBlock, available: always },
   filter: { titleKey: "home.blocks.filter", component: FilterBlock, available: always },
 };
 

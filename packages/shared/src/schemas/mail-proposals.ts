@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { itemClosureSchema } from "./closures.js";
 import { personRefSchema } from "./person-ref.js";
 
 /**
@@ -134,6 +135,8 @@ export const mailProposalSchema = z.object({
   calendarOrigin: mailProposalCalendarOriginSchema.nullable().default(null),
   /** F5a: l'origine di una proposta di una RIUNIONE registrata (`kind: "meeting"`). */
   meetingOrigin: mailProposalMeetingOriginSchema.nullable().default(null),
+  /** Chiusure automatiche: la chiusura che l'ha risolta (una mail del thread), con «Riapri». Additivo. */
+  closure: itemClosureSchema.optional(),
 });
 export type MailProposal = z.infer<typeof mailProposalSchema>;
 

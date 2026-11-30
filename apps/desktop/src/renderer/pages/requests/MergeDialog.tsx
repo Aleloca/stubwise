@@ -160,7 +160,7 @@ export function MergeDialog({
                     </span>
                   )}
                   <span className="w-[132px] shrink-0">
-                    <RequestStatusLabel status={r.status} />
+                    <RequestStatusLabel status={r.status} done={r.done === true} />
                   </span>
                 </label>
               ))

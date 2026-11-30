@@ -85,13 +85,15 @@ export function modelActions(card: CardEvent | null): { action: MailProposalActi
 }
 
 /**
- * Chiusa SENZA che nessuno decidesse: scaduta (`expired`, la 0249) o superata
- * da una mail successiva del thread (`superseded_by_message`). Si legge
- * `expired`, non «Ignorata»: nessuno l'ha ignorata (revisione della #164).
+ * Chiusa SENZA che nessuno decidesse: scaduta (`expired`, la 0249), superata
+ * da una mail successiva del thread (`superseded_by_message`) o risolta da una
+ * mail del thread (`resolved_by_message`, chiusure automatiche §4). Si legge
+ * `expired` («Non più da decidere»), non «Ignorata»: nessuno l'ha ignorata
+ * (revisione della #164).
  */
 export function closedUndecided(outcome: unknown): boolean {
   const type = typeof outcome === "object" && outcome !== null ? (outcome as Record<string, unknown>).type : undefined;
-  return type === "expired" || type === "superseded_by_message";
+  return type === "expired" || type === "superseded_by_message" || type === "resolved_by_message";
 }
 
 export function legacyStatus(status: string, outcome?: unknown): MailProposalStatus {

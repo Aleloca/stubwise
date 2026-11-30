@@ -615,7 +615,8 @@ export function useHome() {
             person,
             departmentHomes: homes.data,
             personal: personal.data,
-            ...resolveHome(person, homes.data, personal.data, canRelease ? ["releases"] : []),
+            // «Chiuse da sole» in fondo per tutti (chiusure automatiche, design §5), come sul server.
+            ...resolveHome(person, homes.data, personal.data, [...(canRelease ? (["releases"] as const) : []), "autoClosed"]),
           }
         : undefined,
     [person, homes.data, personal.data, canRelease],
@@ -4690,6 +4691,7 @@ export * from "./queries/admin";
 export * from "./queries/workspaces";
 export * from "./queries/docsDownloads";
 export * from "./queries/pulseProposals";
+export * from "./queries/closures";
 export * from "./queries/entry";
 export * from "./queries/me";
 export * from "./queries/instance";

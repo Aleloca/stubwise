@@ -1057,6 +1057,7 @@ startGooglePoller({
   // default di `classify.ts`).
   gmailMaxPerDay: config.gmailMaxPerDay,
   gmailThreadCooldownMinutes: config.gmailThreadCooldownMinutes,
+  closuresAuto: config.closuresAuto,
   signal: controller.signal,
 });
 

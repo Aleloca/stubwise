@@ -40,6 +40,7 @@ export const checkOpenProposal: typeof Fake.checkOpenProposal = notIntegratedSyn
 export const claude: typeof Fake.claude = notIntegratedNamespace("claude") as never;
 export const clearManualStall: typeof Fake.clearManualStall = notIntegrated("clearManualStall") as never;
 export const closeRefine: typeof Fake.closeRefine = notIntegrated("closeRefine") as never;
+export const closures: typeof Fake.closures = notIntegratedNamespace("closures") as never;
 export const completeEditedProposal: typeof Fake.completeEditedProposal = notIntegrated("completeEditedProposal") as never;
 export const confirmProposal: typeof Fake.confirmProposal = notIntegrated("confirmProposal") as never;
 export const contextIdOf: typeof Fake.contextIdOf = notIntegrated("contextIdOf") as never;

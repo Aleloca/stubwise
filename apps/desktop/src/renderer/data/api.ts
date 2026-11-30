@@ -1,5 +1,6 @@
 import { matches } from "../domain/filters";
 import { DEFAULT_CORRECTION_CAP } from "../domain/releases/prState";
+import { itemClosureFor } from "./closures/item";
 import type { Stall } from "../domain/stalled";
 import { accessState } from "./access/index";
 import { isHiddenId, maskedStalled, maskedTask, personMasker } from "./access/hidden";
@@ -47,6 +48,7 @@ import {
   projectMasker,
   copy,
   eventsOf,
+  familyOf,
   filterContext,
   gate,
   hasOpenPr,
@@ -201,6 +203,8 @@ export * as projectSettings from "./projectSettings";
 export * as claude from "./claude";
 // Le proposte del polso (shape `pulse-proposals.md`).
 export * as pulse from "./pulse";
+// Le chiusure automatiche: «Sembra fatta», «Chiuse da sole», Riapri (design 2026-11-30).
+export * as closures from "./closures";
 // Design e piano salvati su una task (shape `design-plan-remove.md`).
 export { getTaskDesignPlan, removeTaskDesign, removeTaskPlan, type TaskDesignPlan } from "./taskDesign";
 
@@ -362,10 +366,13 @@ export async function getTaskByCode(code: string): Promise<Task | null> {
   if (!task || !visibleProjectIds(me).has(task.projectId)) return null;
   // Aperta dal widget (area 8, F3, S-9): la conversazione da cui è nata, derivata a lettura.
   const conversation = state.supportConversations.find((c) => c.taskId === task.id);
+  // Chiusure automatiche: «Riapri» sulla task, finché resta chiusa da una chiusura.
+  const closure = familyOf(task) === "closed" ? itemClosureFor(me, "task", task.id) : undefined;
   return {
     ...taskView(task, personMasker(me)),
     assigneeStatus: assigneeStatusOf(task.assigneeId),
     supportConversationCode: conversation?.code ?? null,
+    ...(closure ? { closure } : {}),
   };
 }
 
@@ -516,6 +523,18 @@ function requestView(
     .map((d) => d.code);
   if (deleted.length > 0) out.deletedTaskCodes = deleted;
   out.taskCount = request.taskIds.length - deleted.length;
+  // «Fatta» (chiusure automatiche, design §2.3), derivata a lettura come sul
+  // server: convertita con tutte le sue task chiuse, o archiviata da una
+  // chiusura (finché non si riapre).
+  const live = request.taskIds.flatMap((id) => state.tasksById.get(id) ?? []);
+  const doneByTasks = request.status === "converted" && live.length > 0 && live.every((t) => familyOf(t) === "closed");
+  const doneByClosure =
+    request.status === "archived" &&
+    state.closures.some((c) => c.target.kind === "request" && c.target.id === request.id && c.state === "applied");
+  if (doneByTasks || doneByClosure) out.done = true;
+  // «Riapri» sulla richiesta, finché resta archiviata da una chiusura.
+  const closure = request.status === "archived" ? itemClosureFor(me, "request", request.id) : undefined;
+  if (closure) out.closure = closure;
   return out;
 }
 

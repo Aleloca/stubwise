@@ -1,0 +1,313 @@
+import {
+  applyClosure,
+  backlogItemRequesters,
+  CLOSURE_BUSY_REASONS,
+  closures,
+  emailMessages,
+  projectAccess,
+  projectAccessRowCounts,
+  projects,
+  roles,
+  suggestClosure,
+  tickets,
+  type ClosureSourceRef,
+  type ClosureTarget,
+  type Db,
+  type ThreadClosureTarget,
+} from "@stubwise/db";
+import { publishNotification, userIdsWithPermission, type NotificationEvent } from "@stubwise/notifications";
+import { and, eq, sql } from "drizzle-orm";
+import { z } from "zod";
+import type { ClassifyLogger } from "./classify.js";
+
+/** `ClosureAppliedEvent` del pezzo A (`packages/notifications/src/format.ts`), dall'unione esportata. */
+type ClosureAppliedEvent = Extract<NotificationEvent, { kind: "closure.applied" }>;
+
+/**
+ * CHIUSURE AUTOMATICHE DALLA POSTA (`docs/plans/2026-11-30-chiusure-automatiche-design.md`
+ * §2.1, §3, §5; pezzo C del piano). La classificazione di una mail mostra al
+ * modello le voci APERTE del suo thread (le proposte da decidere, e le task e
+ * le richieste nate da proposte confermate del thread), ognuna con un id
+ * CORTO (`P1`, `T1`, `R1`) mappato qui: il modello non vede né scrive uuid.
+ * Il modello risponde `resolutions`: le voci che QUESTA mail dice fatte.
+ *
+ * Il modello PROPONE, il codice DECIDE (la stessa dottrina dell'intake):
+ * - un id che non è fra quelli mostrati si scarta; al più
+ *   {@link CLOSURES_MAX_PER_MAIL} voci per mail;
+ * - si chiude da sola solo una voce `high`, entro il TETTO di
+ *   {@link CLOSURES_MAX_AUTO_PER_MAIL} chiusure automatiche per mail e di
+ *   {@link CLOSURES_MAX_AUTO_PER_THREAD} per thread in 24 ore, con
+ *   `CLOSURES_AUTO` acceso, e se la rivalidazione di `applyClosure` passa
+ *   (che rifà anche «la voce è del thread di questa mail»: un id mostrato ma
+ *   non del thread non esiste, per costruzione);
+ * - il resto diventa una card «Sembra fatta» (`suggestClosure`), tranne `low`
+ *   su una proposta ancora aperta: la proposta è già una card davanti a qualcuno.
+ * Il mittente NON conta (scelta 1 del maintainer): la difesa contro una mail
+ * ostile è il legame col thread più il tetto. E si chiude da sola solo una voce
+ * del thread della STESSA casella (`sameMailboxThread`): il legame per
+ * Message-ID fra caselle lo può falsificare il mittente, quindi vale solo per
+ * il contesto e per le card.
+ *
+ * ⚠️ Nessun testo della mail né del modello esce di qui: le righe di
+ * `closures` dicono quale voce e da quale mail, la notifica è un template
+ * (codice e titolo della voce), i log portano solo id.
+ */
+
+/** Al più tante voci per mail: le altre si scartano (§3). */
+export const CLOSURES_MAX_PER_MAIL = 5;
+/** Al più tante chiusure AUTOMATICHE per mail (§2.1); dalla terza in poi, card. */
+export const CLOSURES_MAX_AUTO_PER_MAIL = 2;
+/**
+ * Al più tante chiusure AUTOMATICHE per THREAD (della stessa casella) in
+ * {@link CLOSURES_THREAD_WINDOW_HOURS} ore, oltre al tetto per mail: una
+ * raffica di mail nello stesso thread non chiude più di così. Oltre, card.
+ */
+export const CLOSURES_MAX_AUTO_PER_THREAD = 2;
+export const CLOSURES_THREAD_WINDOW_HOURS = 24;
+/** Quante voci del thread entrano nel prompt (le più vecchie per prime: l'ordine di `closureTargetsOfThread`). */
+export const CLOSURES_MAX_SHOWN = 20;
+
+/**
+ * Il campo del modello. MAI la causa di una classificazione fallita: un valore
+ * fuori vocabolario vale `[]`, e una lista più lunga di
+ * {@link CLOSURES_MAX_PER_MAIL} si tronca invece di far fallire il parse.
+ */
+export const resolutionsSchema = z
+  .preprocess(
+    (value) => (Array.isArray(value) ? value.slice(0, CLOSURES_MAX_PER_MAIL) : value),
+    z.array(z.object({ target: z.string(), confidence: z.enum(["high", "low"]) })).max(CLOSURES_MAX_PER_MAIL),
+  )
+  .catch([])
+  .default([]);
+export type Resolution = { target: string; confidence: "high" | "low" };
+
+/** Una voce del thread come entra nel prompt: col suo id corto. */
+export interface ShownClosureTarget extends ThreadClosureTarget {
+  shortId: string;
+}
+
+const PREFIX: Record<ThreadClosureTarget["kind"], string> = { email_proposal: "P", task: "T", request: "R" };
+
+/**
+ * Le voci da mostrare: solo le APERTE (una chiusa non si risolve due volte),
+ * al più {@link CLOSURES_MAX_SHOWN}, con un id corto stabile per tipo
+ * nell'ordine dato.
+ */
+export function shortIdsFor(targets: readonly ThreadClosureTarget[]): ShownClosureTarget[] {
+  const counters: Record<string, number> = { P: 0, T: 0, R: 0 };
+  return targets
+    .filter((t) => t.open)
+    .slice(0, CLOSURES_MAX_SHOWN)
+    .map((t) => {
+      const prefix = PREFIX[t.kind];
+      counters[prefix] = (counters[prefix] ?? 0) + 1;
+      return { ...t, shortId: `${prefix}${counters[prefix]}` };
+    });
+}
+
+/** Le righe dell'elenco per il prompt (vanno FRA i delimitatori: i titoli nascono da email). */
+export function closureTargetLines(shown: readonly ShownClosureTarget[], clean: (text: string) => string): string[] {
+  return shown.map((t) => {
+    const what = t.kind === "email_proposal" ? "open proposal" : t.kind === "task" ? `task ${t.code ?? ""}`.trim() : `request ${t.code ?? ""}`.trim();
+    return `- ${t.shortId} | ${what} | ${clean(t.title.slice(0, 200))} | status: ${t.status}`;
+  });
+}
+
+/** Le chiusure automatiche già fatte da questa mail (una riclassificazione dopo «Quale progetto?» non riapre il tetto). */
+async function autoClosuresOfMail(db: Db, emailMessageId: string): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(closures)
+    .where(and(eq(closures.source, "email"), eq(closures.sourceRef, emailMessageId), eq(closures.auto, true)));
+  return row?.n ?? 0;
+}
+
+/**
+ * Le chiusure automatiche delle ultime {@link CLOSURES_THREAD_WINDOW_HOURS}
+ * ore venute da una mail dello stesso thread (stessa casella) di questa,
+ * contando anche quelle poi riaperte: il tetto non si riapre con «Riapri».
+ */
+async function autoClosuresOfThread(db: Db, emailMessageId: string): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(closures)
+    .innerJoin(emailMessages, eq(emailMessages.id, closures.sourceRef))
+    .where(
+      and(
+        eq(closures.source, "email"),
+        eq(closures.auto, true),
+        sql`${closures.decidedAt} >= now() - make_interval(hours => ${CLOSURES_THREAD_WINDOW_HOURS})`,
+        sql`(${emailMessages.accountId}, ${emailMessages.threadId}) = (select m.account_id, m.thread_id from ${emailMessages} m where m.id = ${emailMessageId})`,
+      ),
+    );
+  return row?.n ?? 0;
+}
+
+/**
+ * Chi riceve `closure.applied` (§2.4, la stessa regola della card): chi ha il
+ * permesso di chiudere la voce nel progetto (`tickets.edit` per una task,
+ * `backlog.edit` per una richiesta) ED è l'assegnatario della task, un
+ * richiedente della richiesta o un destinatario della mail (mittente, to, cc,
+ * la casella: gli stessi da cui la classificazione trova i candidati). Se
+ * nessuno di loro ha il permesso, i Project Lead del progetto (preset
+ * `project_lead`, membri espliciti o di workspace).
+ *
+ * Un progetto ARCHIVIATO non ha pubblico (nessuno, nemmeno i Project Lead):
+ * come l'elenco del server.
+ *
+ * ⚠️ GEMELLO: il server calcola lo stesso pubblico per l'elenco delle card
+ * (`GET /api/closures`, pezzo B). Il worker non può importare dal server: chi
+ * cambia la regola la cambia in tutt'e due.
+ */
+export async function closureAudience(
+  db: Db,
+  params: { target: ClosureTarget & { kind: "task" | "request" }; mailRecipientIds: readonly string[] },
+): Promise<string[]> {
+  const { target } = params;
+  const [project] = await db.select({ archivedAt: projects.archivedAt }).from(projects).where(eq(projects.id, target.projectId));
+  if (!project || project.archivedAt) return [];
+  const permission = target.kind === "task" ? "tickets.edit" : "backlog.edit";
+  const holders = new Set(await userIdsWithPermission(db, permission, target.projectId));
+  const people = new Set<string>(params.mailRecipientIds);
+  if (target.kind === "task") {
+    const [row] = await db.select({ assigneeId: tickets.assigneeId }).from(tickets).where(eq(tickets.id, target.id));
+    if (row?.assigneeId) people.add(row.assigneeId);
+  } else {
+    const rows = await db.select({ userId: backlogItemRequesters.userId }).from(backlogItemRequesters).where(eq(backlogItemRequesters.itemId, target.id));
+    for (const r of rows) people.add(r.userId);
+  }
+  const audience = [...people].filter((id) => holders.has(id));
+  if (audience.length > 0) return audience.sort();
+  const leads = await db
+    .selectDistinct({ id: projectAccess.userId })
+    .from(projectAccess)
+    .innerJoin(roles, eq(roles.id, projectAccess.roleId))
+    .where(and(eq(projectAccess.projectId, target.projectId), eq(roles.presetKey, "project_lead"), projectAccessRowCounts));
+  return leads.map((l) => l.id).sort();
+}
+
+export interface ApplyResolutionsParams {
+  emailMessageId: string;
+  resolutions: readonly Resolution[];
+  shown: readonly ShownClosureTarget[];
+  /** Gli utenti Stubwise fra mittente, to, cc e la casella. */
+  mailRecipientIds: readonly string[];
+  /** `CLOSURES_AUTO`: spento, ogni chiusura «certa» diventa una card. */
+  closuresAuto: boolean;
+  logger?: ClassifyLogger;
+}
+
+export interface ApplyResolutionsStats {
+  applied: number;
+  suggested: number;
+  dropped: number;
+}
+
+/**
+ * Le risoluzioni del modello, DOPO la transazione della classificazione e
+ * ognuna nella SUA transazione: la classificazione è già scritta e una
+ * chiusura che fallisce non la deve disfare; ogni voce ha il suo lock
+ * (`applyClosure`), e una transazione corta per voce non tiene ferme le altre.
+ * Non lancia: un errore su una voce si logga (con gli id) e si passa alla
+ * successiva.
+ */
+export async function applyResolutions(db: Db, params: ApplyResolutionsParams): Promise<ApplyResolutionsStats> {
+  const stats: ApplyResolutionsStats = { applied: 0, suggested: 0, dropped: 0 };
+  const logger = params.logger ?? { info: () => {}, warn: () => {}, error: () => {} };
+  const byShortId = new Map(params.shown.map((t) => [t.shortId, t]));
+  const picked: { target: ShownClosureTarget; confidence: "high" | "low" }[] = [];
+  const seen = new Set<string>();
+  for (const r of params.resolutions) {
+    const target = byShortId.get(r.target.trim().toUpperCase());
+    // Un id inventato (o un uuid, un codice, «tutto»): via. Nel log solo il conteggio, mai ciò che ha scritto il modello.
+    if (!target) {
+      stats.dropped += 1;
+      continue;
+    }
+    if (seen.has(target.shortId)) continue;
+    seen.add(target.shortId);
+    picked.push({ target, confidence: r.confidence });
+  }
+  if (stats.dropped > 0) logger.warn(`google: mail ${params.emailMessageId}: ${stats.dropped} risoluzioni scartate (id non mostrati)`);
+  if (picked.length === 0) return stats;
+
+  // Il tetto è il più stretto fra quello della mail e quello del thread nelle ultime 24 ore.
+  let budget = Math.min(
+    CLOSURES_MAX_AUTO_PER_MAIL - (await autoClosuresOfMail(db, params.emailMessageId)),
+    CLOSURES_MAX_AUTO_PER_THREAD - (await autoClosuresOfThread(db, params.emailMessageId)),
+  );
+  const source: ClosureSourceRef = { kind: "email", emailMessageId: params.emailMessageId };
+
+  for (const { target: shown, confidence } of picked.slice(0, CLOSURES_MAX_PER_MAIL)) {
+    const target: ClosureTarget = { kind: shown.kind, id: shown.id, projectId: shown.projectId };
+    try {
+      if (confidence === "low" && target.kind === "email_proposal") continue;
+      // Solo una voce del thread della STESSA casella si chiude da sola: una
+      // legata per Message-ID (falsificabile dal mittente) resta una card.
+      // `applyClosure` lo ricontrolla comunque (`not_same_mailbox_thread`).
+      if (confidence === "high" && params.closuresAuto && budget > 0 && shown.sameMailboxThread) {
+        const res = await db.transaction((tx) => applyClosure(tx, { target, source, auto: true, actorId: null }));
+        if (res.ok) {
+          budget -= 1;
+          stats.applied += 1;
+          logger.info(`google: chiusura automatica ${res.closureId} (${target.kind} ${target.id}) dalla mail ${params.emailMessageId}`);
+          if (target.kind !== "email_proposal") await notifyApplied(db, { closureId: res.closureId, target: { ...target, kind: target.kind }, shown, mailRecipientIds: params.mailRecipientIds, logger });
+          continue;
+        }
+        // Solo una voce «occupata» resta da decidere a una persona; le altre (già chiusa, fuori dal thread…) niente card.
+        if (!(CLOSURE_BUSY_REASONS as readonly string[]).includes(res.reason)) {
+          logger.info(`google: chiusura di ${target.kind} ${target.id} dalla mail ${params.emailMessageId} non applicata (${res.reason})`);
+          continue;
+        }
+      }
+      // Una proposta aperta non diventa MAI una card «Sembra fatta»: è già una
+      // card davanti ai suoi destinatari, che la decidono (o la chiude il thread).
+      if (target.kind === "email_proposal") continue;
+      // `low` su una task o una richiesta, tetto pieno, `CLOSURES_AUTO` spento, o voce occupata: la card.
+      const res = await db.transaction((tx) => suggestClosure(tx, { target, source }));
+      if (res.ok) {
+        stats.suggested += 1;
+        logger.info(`google: card di chiusura ${res.closureId} (${target.kind} ${target.id}) dalla mail ${params.emailMessageId}${res.created ? "" : " (unita a una già aperta)"}`);
+      } else {
+        logger.info(`google: card di chiusura per ${target.kind} ${target.id} dalla mail ${params.emailMessageId} non creata (${res.reason})`);
+      }
+    } catch (err) {
+      logger.error(`google: chiusura di ${target.kind} ${target.id} dalla mail ${params.emailMessageId} fallita: ${err instanceof Error ? err.name : "errore"}`);
+    }
+  }
+  return stats;
+}
+
+/** `closure.applied` (§5) per una task o una richiesta chiusa da sola: un template, mai testo della mail. */
+async function notifyApplied(
+  db: Db,
+  params: {
+    closureId: string;
+    target: ClosureTarget & { kind: "task" | "request" };
+    shown: ShownClosureTarget;
+    mailRecipientIds: readonly string[];
+    logger: ClassifyLogger;
+  },
+): Promise<void> {
+  const { target } = params;
+  const [project] = await db.select({ code: projects.code }).from(projects).where(eq(projects.id, target.projectId));
+  const event: ClosureAppliedEvent = {
+    kind: "closure.applied",
+    closureId: params.closureId,
+    projectId: target.projectId,
+    projectCode: project?.code ?? "",
+    targetKind: target.kind,
+    targetId: target.id,
+    targetCode: params.shown.code ?? "",
+    targetTitle: params.shown.title,
+    source: "email",
+    releaseCode: null,
+  };
+  const onlyUserIds = await closureAudience(db, { target, mailRecipientIds: params.mailRecipientIds });
+  const out = await publishNotification(db, event, {
+    projectId: target.projectId,
+    onlyUserIds,
+    ...(target.kind === "task" ? { ticketId: target.id } : {}),
+  });
+  if (out.failed) params.logger.warn(`google: avviso della chiusura ${params.closureId} non pubblicato`);
+}

@@ -13,6 +13,7 @@ import { canSeeMeeting, permissionForMailAction, projectPermissionsOfUser, proje
 import type { Language, MailProposal, MailProposalAction, MailProposalStatus, ProjectPermission } from "@stubwise/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { coversAll } from "./mail-proposals-decide.js";
+import { latestAppliedClosures } from "./closures.js";
 import { calendarParticipantIds, listCalendarProposals } from "./mail-proposals-calendar.js";
 import { closedUndecided, legacyRows, legacyView } from "./mail-proposals-legacy.js";
 import { meetingOriginFor } from "./meetings.js";
@@ -148,7 +149,7 @@ export async function listMailProposals(
     if (!recipient && !(proposal.handedAt && coversAll(proposal, permissions))) continue;
     // Review F5a, punto 6: l'estratto è dell'email di Gemini di UNA casella;
     // per una riunione lo vede solo chi ne ha la sua copia (`buildView`).
-    const view = await buildView(db, viewer, proposal, recipient ? excerpt : "", permissions, lang);
+    const view = await buildView(db, viewer, proposal, recipient ? excerpt : "", permissions, lang, recipientRow !== null);
     if (filter.status && view.status !== filter.status) continue;
     out.push(view);
   }
@@ -176,6 +177,8 @@ async function buildView(
   excerpt: string | null,
   permissions: ReadonlySet<ProjectPermission>,
   lang: Language,
+  /** Chi guarda è fra i destinatari (`email_proposal_recipients`): il «permesso» di riaprire una proposta. */
+  isRecipient = false,
 ): Promise<MailProposal> {
   const stored = proposal.classification as StoredV2;
   const status = publicStatus(proposal);
@@ -252,7 +255,12 @@ async function buildView(
   // F5a: una proposta di riunione dice da QUALE riunione viene; il messaggio è
   // la MIA copia dell'email di Gemini, se l'ho (mai la copia di un altro).
   const meeting = proposal.audience === "meeting_invitees" && proposal.meetingNoteId ? await meetingOriginFor(db, viewer.id, proposal.meetingNoteId) : null;
+  // Chiusure automatiche: una proposta risolta da una mail del thread porta la
+  // sua chiusura, con «Riapri» per i destinatari (`authorize` di `closures.ts`).
+  const resolved = proposal.status === "ignored" && (proposal.outcome as { type?: unknown } | null)?.type === "resolved_by_message";
+  const closure = resolved ? (await latestAppliedClosures(db, "email_proposal", [proposal.id])).get(proposal.id) : undefined;
   return {
+    ...(closure ? { closure: { ...closure, canReopen: isRecipient } } : {}),
     id: proposal.id,
     kind: meeting ? "meeting" : "email",
     calendarOrigin: null,

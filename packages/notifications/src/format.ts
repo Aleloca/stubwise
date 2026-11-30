@@ -1043,6 +1043,28 @@ export type ProductDocEvent = ProductDocMentionEvent | ProductDocUpdatedEvent | 
 export const isProductDocEvent = (event: NotificationEvent): event is ProductDocEvent =>
   event.kind === "product_doc.mention" || event.kind === "product_doc.updated" || event.kind === "product_doc.question";
 
+/**
+ * Chiusure automatiche (design §5): una task o una richiesta chiusa DA SOLA
+ * perché una fonte dice che è fatta (oggi solo una mail del thread: un
+ * rilascio propone, non chiude). Nel jsonb codice e titolo di ALLORA (per le
+ * frasi fuori dall'app) e gli id; nessuna decisione sulla card: «Riapri» sta
+ * sulla voce e nel blocco della Home. Mai testo della mail né del modello.
+ */
+export interface ClosureAppliedEvent {
+  kind: "closure.applied";
+  closureId: string;
+  projectId: string;
+  projectCode: string;
+  targetKind: "task" | "request";
+  targetId: string;
+  /** `MEE-12` o `MEE-R3`. */
+  targetCode: string;
+  targetTitle: string;
+  source: "email" | "release";
+  /** Il codice del rilascio, per una fonte `release`; null per la posta. */
+  releaseCode: string | null;
+}
+
 /** Una task ricevuta da un'altra persona (audience `task_people`, mai l'attore). */
 export interface TaskAssignedEvent {
   kind: "task.assigned";
@@ -1133,6 +1155,7 @@ export type NotificationEvent =
   | ChatQuestionEvent
   | MemberAddedEvent
   | ProductDocEvent
+  | ClosureAppliedEvent
   | AutomationNotificationEvent;
 
 /**
@@ -1163,6 +1186,7 @@ type NonTicketedEvent =
   | ChatQuestionEvent
   | MemberAddedEvent
   | ProductDocEvent
+  | ClosureAppliedEvent
   | AutomationNotificationEvent;
 
 /**
@@ -1200,6 +1224,7 @@ function hasTicket(event: NotificationEvent): event is TicketedEvent {
     event.kind !== "planning.changed" &&
     event.kind !== "task.assigned" &&
     event.kind !== "member.added" &&
+    event.kind !== "closure.applied" &&
     event.kind !== "product_doc.mention" &&
     event.kind !== "product_doc.updated" &&
     event.kind !== "product_doc.question" &&
@@ -1277,6 +1302,7 @@ const EMOJI: Record<NotificationKind, string> = {
   "google.proposal_handed": "📨",
   "security.alert": "🔐",
   "member.added": "👋",
+  "closure.applied": "✅",
   "product_doc.mention": "💬",
   "product_doc.updated": "📝",
   "product_doc.question": "❓",
@@ -1430,6 +1456,7 @@ function linkParam(
     case "planning.changed":
     case "task.assigned":
     case "member.added":
+    case "closure.applied":
     case "product_doc.mention":
     case "product_doc.updated":
     case "product_doc.question":
@@ -1473,6 +1500,8 @@ const KEY_FOR_KIND: Record<NotificationKind, string> = {
   "job.awaiting_input": "notify.awaitingInput",
   "project.pulse": "notify.pulse",
   "member.added": "notify.memberAdded",
+  // Chiusure automatiche: la frase della fonte (la posta; un rilascio in `templateKey`).
+  "closure.applied": "closure.notify.email",
   "product_doc.mention": "notify.productDocMention",
   "product_doc.updated": "notify.productDocUpdated",
   "product_doc.question": "notify.productDocQuestion",
@@ -1632,6 +1661,7 @@ function templateKey(event: NotificationEvent): string {
   if (isDirectMessageEvent(event)) {
     return event.kind === "chat.question" ? "notify.chatQuestion.dm" : "notify.chatMention.dm";
   }
+  if (event.kind === "closure.applied" && event.source === "release") return "closure.notify.release";
   if (event.kind === "security.alert") {
     // Un jsonb anomalo (soggetto ignoto) lancia qui: lo prende il recinto di
     // chi rende la card, che degrada al `kind`.
@@ -1789,6 +1819,9 @@ function textParams(
     if (event.kind === "member.added") {
       return { person: event.addedName, project: event.projectCode, role: event.roleName };
     }
+    if (event.kind === "closure.applied") {
+      return { code: event.targetCode, title: event.targetTitle, release: event.releaseCode ?? "" };
+    }
     if (event.kind === "product_doc.mention") {
       return { author: event.authorName, code: event.pageCode };
     }
@@ -1903,6 +1936,8 @@ const UNTRUSTED_SLACK_PARAMS: Partial<Record<NotificationKind, readonly string[]
   "chat.question": ["author", "channel"],
   // Area 11, F2: il nome di chi ha scritto il commento lo sceglie una persona.
   "product_doc.mention": ["author"],
+  // Chiusure automatiche: il titolo della voce lo scrive una persona, o nasce da una mail.
+  "closure.applied": ["title"],
   // Il nome dell'automazione e il testo di `notify` li scrivono le persone.
   "automation.approval": ["automation"],
   "automation.failed": ["automation"],
@@ -2175,6 +2210,10 @@ function formatGeneric(event: NotificationEvent, lang: Language): Record<string,
     if (isProductDocEvent(event)) {
       // Area 11, F2: un avviso del catalogo, mai sul webhook (M3): il ramo c'è per l'esaustività.
       return { event: event.kind, projectId: event.projectId, pageId: event.pageId, pageCode: event.pageCode, message: formatNotificationText(event, lang) };
+    }
+    if (event.kind === "closure.applied") {
+      // Chiusure automatiche: un avviso del catalogo, mai sul webhook (M3): il ramo c'è per l'esaustività.
+      return { event: event.kind, projectId: event.projectId, targetKind: event.targetKind, targetCode: event.targetCode, message: formatNotificationText(event, lang) };
     }
     if (event.kind === "member.added") {
       // Area 10, F5: un webhook lo riceve solo dove l'evento è scelto (E-2).
@@ -2607,6 +2646,18 @@ export function sampleEvents(baseUrl: string): NotificationEvent[] {
       actorName: "Ada Lovelace",
       viaClaude: false,
       changeLogEntryId: null,
+    },
+    {
+      kind: "closure.applied",
+      closureId: "4b5c6d7e-1111-4222-8333-999988887777",
+      projectId: "2e5a8c4b-9999-4aaa-8bbb-ccccddddeeee",
+      projectCode: "NEG",
+      targetKind: "task",
+      targetId: "7c1d2e3f-aaaa-4bbb-8ccc-ddddeeeeffff",
+      targetCode: "NEG-57",
+      targetTitle: "Spostare il posizionamento di DB Hotel a Verona",
+      source: "email",
+      releaseCode: null,
     },
     {
       kind: "product_doc.mention",

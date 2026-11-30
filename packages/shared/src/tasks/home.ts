@@ -20,6 +20,8 @@ export const HOME_BLOCK_KINDS = [
   "automations",
   "releases",
   "waitingCustomers",
+  // Chiusure automatiche (30 nov 2026): le voci chiuse da sole negli ultimi 7 giorni.
+  "autoClosed",
   "filter",
 ] as const;
 

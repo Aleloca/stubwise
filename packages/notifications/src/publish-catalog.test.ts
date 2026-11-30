@@ -153,6 +153,27 @@ describe("avvisi del catalogo alla pubblicazione (area 8, F2)", () => {
     expect(last.filter((n) => n.userId === s.admin).every((n) => (n.event as { alertMandatory?: string }).alertMandatory === undefined)).toBe(true);
   });
 
+  it("chiusure automatiche: closure.applied va SOLO al pubblico del produttore (`onlyUserIds`); senza, a nessuno", async () => {
+    const s = await scenario();
+    const event: NotificationEvent = {
+      kind: "closure.applied",
+      closureId: randomUUID(),
+      projectId: s.projectId,
+      projectCode: "ACQ",
+      targetKind: "task",
+      targetId: randomUUID(),
+      targetCode: "ACQ-1",
+      targetTitle: "Checkout",
+      source: "email",
+      releaseCode: null,
+    };
+    expect(alertTypeOf("closure.applied")?.audienceOnly).toBe(true);
+    await publishNotification(db, event, { projectId: s.projectId });
+    expect(await cardsOf("closure.applied")).toEqual([]);
+    await publishNotification(db, event, { projectId: s.projectId, onlyUserIds: [s.dev] });
+    expect(await cardsOf("closure.applied")).toEqual([s.dev]);
+  });
+
   it("un tipo non ancora vivo (non in LIVE_ALERT_TYPES) resta sul routing di oggi; uno vivo spento di partenza va a chi si è iscritto", async () => {
     const s = await scenario();
     // `docs.nightly_attention` è nel catalogo ma resta sul routing di oggi (S-4).

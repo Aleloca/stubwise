@@ -369,7 +369,7 @@ function RequestRow({
           )}
         </span>
         <span className="relative flex w-[132px] shrink-0 @max-[560px]:w-4">
-          <RequestStatusLabel status={request.status} nameClassName="@max-[560px]:sr-only" />
+          <RequestStatusLabel status={request.status} done={request.done === true} nameClassName="@max-[560px]:sr-only" />
         </span>
         <span className="relative flex w-[76px] shrink-0 @max-[560px]:w-3">
           <UrgencyMark urgency={request.urgency} urgent={request.urgent} nameClassName="@max-[560px]:sr-only" />

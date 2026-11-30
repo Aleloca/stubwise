@@ -26,6 +26,7 @@ const KNOWN_KINDS: Record<HomeBlockKind, true> = {
   automations: true,
   releases: true,
   waitingCustomers: true,
+  autoClosed: true,
   filter: true,
 };
 
