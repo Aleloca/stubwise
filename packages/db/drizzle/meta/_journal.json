@@ -1737,6 +1737,13 @@
       "when": 1806278400000,
       "tag": "0253_closure_applied",
       "breakpoints": true
+    },
+    {
+      "idx": 254,
+      "version": "7",
+      "when": 1806364800000,
+      "tag": "0254_closures_backfill",
+      "breakpoints": true
     }
   ]
 }

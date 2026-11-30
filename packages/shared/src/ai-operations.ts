@@ -46,6 +46,8 @@ export const AI_OPERATIONS = [
   "mail_reply_judgment",
   // Area 11, F5: Claude aggiorna la doc di prodotto dalle fonti (fatti strutturati, nessuno strumento).
   "product_doc_update",
+  // Il backfill delle chiusure (30 nov 2026): lo script a mano sulle voci aperte, un run per lotto (Sonnet).
+  "closures_backfill",
 ] as const;
 
 export type AiOperation = (typeof AI_OPERATIONS)[number];
@@ -70,7 +72,7 @@ export const AI_OPERATION_GROUPS: {
   group: AiOperationGroupKey;
   operations: AiOperation[];
 }[] = [
-  { group: "tickets", operations: ["triage", "fix_plan", "fix_execute", "pr_review", "summary"] },
+  { group: "tickets", operations: ["triage", "fix_plan", "fix_execute", "pr_review", "summary", "closures_backfill"] },
   { group: "backlog", operations: ["backlog_intake", "backlog_refine"] },
   { group: "nightly", operations: ["commit_summary", "release_notes", "docs_nightly"] },
   { group: "docs", operations: ["docs_generation", "drive_summary", "product_doc_update"] },
