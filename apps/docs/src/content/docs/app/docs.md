@@ -208,7 +208,7 @@ repositories of every project that has it on, taking turns between them:
 - Each release of the day gets its **note**, in the project's
   [Releases](/docs/app/releases/#the-release-note) — release notes are no
   longer part of the Docs, and the ones written before are its
-  [History](/docs/app/releases/#history).
+  [history](/docs/app/releases/#one-list-with-the-history), in the same list.
 - The pages whose source files those commits touched, or that a release note
   names, are **updated in place**: each run reads only the changed files and either
   rewrites the affected sections or answers "no change".

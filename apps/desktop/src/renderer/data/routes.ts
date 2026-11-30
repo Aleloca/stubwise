@@ -386,7 +386,7 @@ export function isValidSearchParam(path: string, key: string, value: string): bo
     // Releases (area 8a): il pannello di una PR aperta.
     case "pr":
       return isReleasesPath(path) && /^[\w-]+$/.test(value);
-    // Rilasci unici: una nota dello storico (`?view=history&note=<id>`).
+    // Rilasci unici: una nota dello storico aperta nell'elenco unico (`?note=<id>`).
     case "note":
       return isReleasesPath(path) && /^[\w-]+$/.test(value);
     // Support (area 8a): il pannello di un widget (l'id, o `new`).
@@ -446,7 +446,15 @@ export function isValidSearchParam(path: string, key: string, value: string): bo
 
 /**
  * Gli elenchi interi della sezione Releases (`?view=`, shape releases.md
- * [R 3]); `history` è lo storico delle note (rilasci unici, 29 nov 2026).
+ * [R 3]). `history` era lo storico delle note (rilasci unici, 29 nov 2026):
+ * dall'elenco unico (30 nov 2026) il router lo riporta a `releases`, e resta
+ * qui perché i link di prima restino indirizzi dell'app.
+ */
+/**
+ * Le viste intere della sezione Rilasci. `history` resta SOLO per
+ * compatibilità: la vista Storico separata non c'è più (elenco unico, #169), e
+ * il router la manda su `releases` (con `&note=` apre la nota). Tenerla fra i
+ * valori accettati fa restare validi gli indirizzi che i link di prima scrivono.
  */
 export const RELEASES_VIEWS = ["prs", "releases", "environments", "history"] as const;
 

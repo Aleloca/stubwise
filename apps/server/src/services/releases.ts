@@ -305,10 +305,24 @@ async function scopeOf(db: Db, viewer: Viewer, projectId: string): Promise<Viewe
   return { perms, budgetExhausted: !(perms?.has("plans.approve") ?? false) && (await aiBudgetState(db)).exhausted };
 }
 
+/** C'è la nota del rilascio, e se è significativa (l'elenco unico la filtra con «Significant only»). */
+async function noteFlagsOf(db: Db, releaseId: string): Promise<{ hasNote: boolean; noteSignificant: boolean | null }> {
+  const [note] = await db.select({ significant: releaseNotesWritten.significant }).from(releaseNotesWritten).where(eq(releaseNotesWritten.releaseId, releaseId)).limit(1);
+  return { hasNote: note !== undefined, noteSignificant: note?.significant ?? null };
+}
+
 /** `owner/repo` da un indirizzo https del provider. */
 const fullNameOf = (url: string) => url.replace(/\.git$/, "").replace(/\/+$/, "").split("/").slice(-2).join("/");
 
-async function rowOf(db: Db, viewer: Viewer, release: ReleaseRecord, now: Date, scope: ViewerScope): Promise<{ row: ReleaseRow; runs: (typeof releaseCiRuns.$inferSelect)[] }> {
+async function rowOf(
+  db: Db,
+  viewer: Viewer,
+  release: ReleaseRecord,
+  now: Date,
+  scope: ViewerScope,
+  /** Già lette per tutto l'elenco (una query sola); assenti = si leggono qui. */
+  noteFlags?: { hasNote: boolean; noteSignificant: boolean | null },
+): Promise<{ row: ReleaseRow; runs: (typeof releaseCiRuns.$inferSelect)[] }> {
   const [repo] = await db.select({ name: repositories.name, repoUrl: repositories.repoUrl, ciProvider: repositories.ciProvider, releasePipeline: repositories.releasePipeline }).from(repositories).where(eq(repositories.id, release.repositoryId));
   const runs = await db.select().from(releaseCiRuns).where(eq(releaseCiRuns.releaseId, release.id)).orderBy(releaseCiRuns.name);
   const status = await statusOf(db, release, repo ?? { ciProvider: null, releasePipeline: null }, runs, now);
@@ -349,7 +363,7 @@ async function rowOf(db: Db, viewer: Viewer, release: ReleaseRecord, now: Date, 
       fromSha: release.fromSha,
       rewritten: release.rewritten,
       open: release.openUntil !== null && release.openUntil.getTime() > now.getTime(),
-      hasNote: (await db.select({ id: releaseNotesWritten.id }).from(releaseNotesWritten).where(eq(releaseNotesWritten.releaseId, release.id)).limit(1)).length > 0,
+      ...(noteFlags ?? (await noteFlagsOf(db, release.id))),
     },
   };
 }
@@ -359,8 +373,14 @@ export async function listProjectReleases(db: Db, viewer: Viewer, projectId: str
   const scope = await scopeOf(db, viewer, projectId);
   if (!scope.perms) throw notFound();
   const records = await db.select().from(releases).where(eq(releases.projectId, projectId)).orderBy(desc(releases.mergedAt)).limit(100);
+  // Le note di tutto l'elenco in UNA query (revisione della #169), non una per riga.
+  const notes = records.length === 0 ? [] : await db.select({ releaseId: releaseNotesWritten.releaseId, significant: releaseNotesWritten.significant }).from(releaseNotesWritten).where(inArray(releaseNotesWritten.releaseId, records.map((r) => r.id)));
+  const significantOf = new Map(notes.map((n) => [n.releaseId, n.significant]));
   const out: ReleaseRow[] = [];
-  for (const r of records) out.push((await rowOf(db, viewer, r, now, scope)).row);
+  for (const r of records) {
+    const flags = { hasNote: significantOf.has(r.id), noteSignificant: significantOf.get(r.id) ?? null };
+    out.push((await rowOf(db, viewer, r, now, scope, flags)).row);
+  }
   return out;
 }
 

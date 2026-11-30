@@ -203,10 +203,12 @@ describe("rilasci unici: la nota, i rilasci da push e lo storico", () => {
   it("il dettaglio porta la nota (null finché non è scritta) e la riga dice da dove nasce il rilascio", async () => {
     const s = await setup("success");
     const before = (await call(s.lead.headers, "GET", `/releases/${s.release.code}`)).json() as { note: unknown; origin: string; open: boolean; hasNote: boolean };
-    expect(before).toMatchObject({ note: null, origin: "pr", open: false, hasNote: false });
-    await note(s.projectId, s.release.repositoryId, { releaseId: s.release.id, title: "Checkout più veloce" });
+    expect(before).toMatchObject({ note: null, origin: "pr", open: false, hasNote: false, noteSignificant: null });
+    await note(s.projectId, s.release.repositoryId, { releaseId: s.release.id, title: "Checkout più veloce", significant: false });
+    const [row] = ((await call(s.lead.headers, "GET", `/projects/${s.projectId}/releases`)).json() as { items: { noteSignificant: boolean | null }[] }).items;
+    expect(row!.noteSignificant).toBe(false);
     const after = (await call(s.lead.headers, "GET", `/releases/${s.release.code}`)).json() as { note: { title: string; links: unknown[] }; hasNote: boolean };
-    expect(after.note).toMatchObject({ title: "Checkout più veloce", significant: true, links: [{ slug: "checkout", title: "Checkout" }] });
+    expect(after.note).toMatchObject({ title: "Checkout più veloce", significant: false, links: [{ slug: "checkout", title: "Checkout" }] });
     expect(after.hasNote).toBe(true);
   });
 

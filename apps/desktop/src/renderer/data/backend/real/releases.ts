@@ -121,6 +121,8 @@ function viewOf(
     rewritten: r.rewritten ?? false,
     open: r.open ?? false,
     hasNote: r.hasNote ?? note !== null,
+    // Un server di prima non lo manda: dalla nota del dettaglio, se c'è (se no «non si sa» = nessuna nota).
+    noteSignificant: r.noteSignificant ?? (note ? note.significant : null),
     note,
     title: r.title,
     mergeSha: r.mergeSha,

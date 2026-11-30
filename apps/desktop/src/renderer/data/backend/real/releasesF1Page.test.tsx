@@ -191,6 +191,80 @@ describe("i rilasci nella build app (area 8, F1, releases)", () => {
     expect(seen.some((r) => r.path.includes("/environments"))).toBe(false);
   });
 
+  it("elenco unico: rilasci e note dello storico per data; «Significant only» va alla rotta e toglie il rilascio con nota minore", async () => {
+    const historyRow = (id: string, writtenAt: string, significant = true) => ({
+      id,
+      repositoryId: REPO,
+      repositoryName: "audin-app",
+      title: id,
+      significant,
+      writtenAt,
+      excerpt: `Excerpt of ${id}`,
+    });
+    install({
+      routes: {
+        [`GET /api/projects/${PROJECT_ID}/releases`]: {
+          body: {
+            items: [
+              failedRow({ noteSignificant: null }),
+              failedRow({
+                id: "66666666-6666-4666-8666-666666666666",
+                code: "AUD-V2",
+                mergedAt: "2026-11-01T09:00:00.000Z",
+                status: { kind: "succeeded" },
+                hasNote: true,
+                noteSignificant: false,
+              }),
+            ],
+          },
+        },
+        [`GET /api/projects/${PROJECT_ID}/release-history`]: (req: { path: string }) => ({
+          body: {
+            items: req.path.includes("significant=true")
+              ? [historyRow("2.3.0", "2026-10-20T03:00:00.000Z")]
+              : [
+                  historyRow("2.4.0", "2026-11-05T03:00:00.000Z", false),
+                  historyRow("2.3.0", "2026-10-20T03:00:00.000Z"),
+                ],
+            next: null,
+          },
+        }),
+      },
+    });
+    renderRoute("/p/AUD/releases?view=releases");
+    const order = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-release-row], [data-history-note]")].map(
+        (el) => el.dataset.releaseRow ?? el.dataset.historyNote,
+      );
+    await waitFor(() => expect(order()).toEqual(["AUD-V3", "2.4.0", "AUD-V2", "2.3.0"]), {
+      timeout: 3000,
+    });
+    await userEvent.click(screen.getByRole("switch", { name: "Significant only" }));
+    await waitFor(() => expect(order()).toEqual(["AUD-V3", "2.3.0"]));
+    expect(seen.some((r) => r.path.includes("/release-history?significant=true"))).toBe(true);
+  });
+
+  it("revisione: se lo storico risponde 500 i rilasci restano; l'errore dello storico è una riga a parte, col «Retry»", async () => {
+    let fail = true;
+    install({
+      routes: {
+        [`GET /api/projects/${PROJECT_ID}/releases`]: { body: { items: [failedRow()] } },
+        [`GET /api/projects/${PROJECT_ID}/release-history`]: () =>
+          fail ? { status: 500, body: { code: "boom", message: "boom" } } : { body: { items: [], next: null } },
+      },
+    });
+    renderRoute("/p/AUD/releases?view=releases");
+    await waitFor(() => expect(document.querySelector("[data-release-row='AUD-V3']")).toBeTruthy(), { timeout: 3000 });
+    const alert = await screen.findByRole("alert", {}, { timeout: 5000 });
+    expect(alert.textContent).toContain("Couldn't load the notes history");
+    // I rilasci sono ancora lì, accanto all'errore.
+    expect(document.querySelector("[data-release-row='AUD-V3']")).toBeTruthy();
+    fail = false;
+    await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(document.querySelector("[data-release-row='AUD-V3']")).toBeTruthy();
+  });
+
   // Registro, r.142: dal dettaglio del rilascio, il riquadro di Claude ha il
   // chip del rilascio (il codice, riletto dal server).
   it("⌘J dal dettaglio del rilascio: il chip «AUD-V3 · release»", async () => {

@@ -1051,6 +1051,14 @@ describe("rilasci unici: la nota, i push e lo storico (prototipo)", () => {
       pages: [{ slug: expect.any(String), title: "Notifications and quiet hours" }],
     });
     expect((await releases.getRelease("AUD-V3"))!).toMatchObject({ hasNote: false, note: null });
+    // Elenco unico: «Significant only» legge la nota dalla riga (null = nessuna nota ancora).
+    const listed = await releases.listReleases("prj-stw");
+    expect(listed.map((r) => [r.code, r.noteSignificant])).toEqual(
+      expect.arrayContaining([
+        ["STW-V1", false],
+        ["STW-V2", null],
+      ]),
+    );
     // Una pagina eliminata (o che non c'è) sparisce dalle toccate.
     state.docPages = state.docPages.filter((p) => p.id !== "doc-stw-notifications");
     expect((await releases.getRelease("STW-V1"))!.note!.pages).toEqual([]);
@@ -1083,7 +1091,7 @@ describe("rilasci unici: la nota, i push e lo storico (prototipo)", () => {
     expect(await releases.getReleaseHistoryNote("rh-nope")).toBeNull();
     const found = await releases.searchReleases("background job");
     expect(found).toEqual([
-      expect.objectContaining({ kind: "release_note", id: "rh-aud-2", route: "#/p/AUD/releases?view=history&note=rh-aud-2" }),
+      expect.objectContaining({ kind: "release_note", id: "rh-aud-2", route: "#/p/AUD/releases?note=rh-aud-2" }),
     ]);
     expect(await releases.searchReleases("legacy sms")).toEqual([
       expect.objectContaining({ kind: "release", code: "AUD-V1" }),

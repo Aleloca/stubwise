@@ -364,6 +364,11 @@ export interface ReleaseView extends Omit<Release, "runs" | "note"> {
   open: boolean;
   /** C'è la nota (il testo è nel dettaglio: nell'elenco della build app `note` è `null`). */
   hasNote: boolean;
+  /**
+   * Se la nota è significativa (`null` = nessuna nota ancora): «Significant
+   * only» dell'elenco unico nasconde solo i rilasci con una nota minore.
+   */
+  noteSignificant: boolean | null;
   /** La nota del giro della notte; `null` = non ancora scritta (o, in un elenco dell'app, non letta). */
   note: ReleaseNoteView | null;
   projectCode: string;
@@ -467,6 +472,7 @@ export function releaseView(
     rewritten: rest.rewritten ?? false,
     open: rest.open ?? false,
     hasNote: !!note,
+    noteSignificant: note ? note.significant : null,
     note: note ? noteViewOf(me, r.repositoryId, r.projectId, note) : null,
     // R.1414 (lotto 3): chi ha mergiato, se chi guarda non lo conosce.
     mergedById: rest.mergedById === null ? null : mask(rest.mergedById),

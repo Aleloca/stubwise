@@ -22,7 +22,7 @@ describe("i link della nuova app (app-links)", () => {
     expect(appPath({ to: "pullRequest", projectCode: "NEG", repositoryId: repo, prNumber: 88 })).toBe(`/#/p/NEG/releases?pr=${repo}%2388`);
     expect(appPath({ to: "release", projectCode: "NEG", releaseCode: "NEG-V12" })).toBe("/#/p/NEG/releases/NEG-V12");
     expect(appPath({ to: "releaseNote", projectCode: "NEG", noteId: "7b2c9d1e-4444-4555-8666-777788889999" })).toBe(
-      "/#/p/NEG/releases?view=history&note=7b2c9d1e-4444-4555-8666-777788889999",
+      "/#/p/NEG/releases?note=7b2c9d1e-4444-4555-8666-777788889999",
     );
     expect(appPath({ to: "docs", projectCode: "NEG" })).toBe("/#/p/NEG/docs");
     expect(appPath({ to: "chatMessage", channelId: "c1", messageId: "m1" })).toBe("/#/chat/c1?message=m1");
