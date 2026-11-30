@@ -2870,8 +2870,9 @@ describe("google.proposal — la decisione, derivata a lettura", () => {
     for (const id of ids) expect(items.find((i) => i.id === id)?.google?.decision?.status).toBe("actioned");
     // Righe, conteggio, job, review, utenti, fonte + UNA per tabella della
     // decisione (posta, smistamento, calendario) + i codici dei progetti per il
-    // link della nuova app (`linkContextsFor`): non cresce con le card.
-    expect(counted).toBeLessThanOrEqual(12);
+    // link della nuova app (`linkContextsFor`) + le card dei destinatari delle
+    // condivise (`sharedRecipientCardIds`, dopo la #164): non cresce con le card.
+    expect(counted).toBeLessThanOrEqual(13);
   });
 });
 
