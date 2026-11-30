@@ -513,6 +513,7 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «Il taglio del web vecchio, R2» (28 nov 2026; server poi worker, nessuna migrazione; via Slack, il gruppo (e), le 9 rotte della sola mobile e le loro azioni MCP; le 12 rotte dei tool dedicati restano, `owner: "mcp"`; campi Slack inerti nelle risposte fino a R3; rollback con le immagini `pre-r2`)
   - «Il taglio del web vecchio, R3» (28 nov 2026; con la 0245 degli stati e la 0246: consegne Slack e saved_views via, token degli inviti come hash; backup prima, server poi worker e caddy; rollback fino a R2, gli inviti in sospeso non si aprono su R2; Mac e mobile fermi fino al pacchetto nuovo)
   - «Il taglio del web vecchio, R3b» (28 nov 2026; la 0247: colonne Slack via ed enum `delivery_channel` ricreato; dopo la verifica di R3, backup nuovo prima; rollback solo fino a R3, sotto solo col backup)
+  - «Chiusure automatiche» (30 nov 2026; migrazioni 0252 additiva e 0253 col solo `ADD VALUE` di `closure.applied`, env `CLOSURES_AUTO` sul worker; backup, server poi worker poi caddy; rollback con server, worker e caddy insieme, PRIMA la pulizia delle notifiche `closure.applied`)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.
@@ -696,6 +697,13 @@ una voce ti riguarda.
   - `releases.pr_url` non è mai null (per un push è il confronto): il server vecchio del rollback lo valida.
   - Le note stanno in `release_notes_written` (rilasci e storico), non più in `doc_pages`.
   - `recordRelease` e il worker prendono lo stesso advisory lock `release-push:<repository>`.
+- **Chiusure automatiche → `docs/invariants/closures.md`** (30 nov 2026):
+  - Uno scrittore solo, `packages/db/src/closures.ts`, e `applyClosure` rivalida da sé.
+  - Dalla posta si chiude da sola solo una voce del THREAD, con confidenza alta: al più 2 per mail, il mittente non conta; una proposta aperta non diventa mai una card.
+  - I rilasci propongono e basta.
+  - Il pubblico ha due gemelli (worker per la notifica, server per le card): chi cambia l'uno cambia l'altro.
+  - Registro decisioni solo alla conferma umana, da template; nessuna decisione nella notifica `closure.applied`.
+  - «Riapri» solo se nessuno ha toccato la voce dopo.
 - **Account e provider dell'agente → `docs/invariants/providers.md`**:
   - La scelta dell'account sta in `providers/select.ts`, e la ripresa usa la stessa funzione (15 ott 2026).
 - **Giro notturno → `docs/invariants/nightly.md`**:
