@@ -1,0 +1,468 @@
+import { randomUUID } from "node:crypto";
+import {
+  agentRuns,
+  backlogItems,
+  backlogJobs,
+  closures,
+  commitSummaries,
+  emailMessages,
+  emailProposals,
+  googleAccounts,
+  googleWorkspaces,
+  notifications,
+  projectMembers,
+  projectStatuses,
+  projects,
+  releaseNotesWritten,
+  releases,
+  roles,
+  tickets,
+  users,
+  type Db,
+} from "@stubwise/db";
+import { roleInsert, seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
+import { eq } from "drizzle-orm";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createModelResolver } from "../agent/model-settings.js";
+import type { AgentRunOptions, AgentRunResult, AgentRunner } from "../agent/runner.js";
+import { TrackingAgentRunner } from "../agent/tracking-runner.js";
+import { EMAIL_DELIMITER_END, EMAIL_DELIMITER_START } from "../google/classify.js";
+import { fakeSelect } from "../providers/select-fake.js";
+import {
+  BACKFILL_CHARS_PER_TOKEN,
+  BACKFILL_RUN_OVERHEAD_TOKENS,
+  backfillOutputSchema,
+  backfillRunner,
+  estimateBatch,
+  parseBackfillArgs,
+  runBackfill,
+  type BackfillOptions,
+} from "./backfill.js";
+
+/**
+ * Il backfill delle chiusure (`docs/plans/2026-11-30-chiusure-backfill-design.md`),
+ * contro un Postgres vero col runner finto: il piano e il freno del costo, un
+ * run per lotto, le regole della #170 per chiudere da sola (solo la mail del
+ * thread della STESSA casella, `high`, entro i tetti), le card per il resto,
+ * nessuna notifica, e `--dry` che non scrive niente.
+ */
+
+let testDb: TestDb;
+let db: Db;
+let seq = 1000;
+
+beforeAll(async () => {
+  testDb = await startTestDb();
+  db = testDb.db;
+}, 120_000);
+afterEach(async () => {
+  await db.delete(closures);
+  await db.delete(notifications);
+  await db.delete(agentRuns);
+  await db.delete(releaseNotesWritten);
+  await db.delete(releases);
+  await db.delete(commitSummaries);
+  await db.delete(emailProposals);
+  await db.delete(backlogJobs);
+  await db.delete(emailMessages);
+  await db.delete(googleAccounts);
+  await db.delete(googleWorkspaces);
+  await db.delete(backlogItems);
+  await db.delete(tickets);
+  await db.delete(projectMembers);
+});
+afterAll(async () => {
+  await testDb.stop();
+});
+
+const DAY = 86_400_000;
+const ago = (days: number) => new Date(Date.now() - days * DAY);
+const SECRET_MAIL_TEXT = "Risolto, il posizionamento di DB Hotel è online (testo riservato).";
+
+/** Risponde in base al prompt: `reply(prompt)` sceglie gli id corti cercandoli per titolo. */
+class FakeRunner implements AgentRunner {
+  calls: AgentRunOptions[] = [];
+  constructor(private readonly reply: (prompt: string) => unknown) {}
+  async run(opts: AgentRunOptions): Promise<AgentRunResult> {
+    this.calls.push(opts);
+    return {
+      output: JSON.stringify(this.reply(opts.prompt)),
+      exitCode: 0,
+      usage: { totalCostUsd: 0.01, models: [{ model: "claude-sonnet", inputTokens: 1000, outputTokens: 100, cacheReadTokens: 0, cacheCreationTokens: 0, costUsd: 0.01 }] },
+    };
+  }
+}
+
+/** L'id corto della voce col titolo `title` nel prompt (`- T1 | task MEE-12 | <title> | …`). */
+function itemId(prompt: string, title: string): string {
+  const line = prompt.split("\n").find((l) => l.includes(`| ${title} |`));
+  if (!line) throw new Error(`voce «${title}» non nel prompt`);
+  return /^- ([TRP]\d+) \|/.exec(line)![1]!;
+}
+/** L'id corto della prova la cui riga contiene `marker`. */
+function evidenceId(prompt: string, marker: string): string {
+  const line = prompt.split("\n").find((l) => /^- [ENC]\d+ \|/.test(l) && l.includes(marker));
+  if (!line) throw new Error(`prova «${marker}» non nel prompt`);
+  return /^- ([ENC]\d+) \|/.exec(line)![1]!;
+}
+
+async function project() {
+  const { projectId, repositoryId } = await seedRepository(db);
+  const [p] = await db.select({ code: projects.code }).from(projects).where(eq(projects.id, projectId));
+  return { projectId, repositoryId, code: p!.code };
+}
+
+async function task(projectId: string, title: string, createdAt = ago(10)): Promise<string> {
+  const [row] = await db
+    .insert(tickets)
+    .values({ projectId, number: ++seq, title, type: "task", priority: "medium", source: "email", createdAt, ...roleInsert(projectId, "open") })
+    .returning({ id: tickets.id });
+  return row!.id;
+}
+
+async function request(projectId: string, title: string, createdAt = ago(10)): Promise<string> {
+  const [row] = await db.insert(backlogItems).values({ projectId, title, source: "manual", status: "new", createdAt }).returning({ id: backlogItems.id });
+  return row!.id;
+}
+
+async function family(ticketId: string): Promise<string> {
+  const [row] = await db.select({ family: projectStatuses.family }).from(tickets).innerJoin(projectStatuses, eq(projectStatuses.id, tickets.statusId)).where(eq(tickets.id, ticketId));
+  return row!.family;
+}
+
+async function mailbox(): Promise<string> {
+  const [u] = await db.insert(users).values({ email: `ada-${randomUUID()}@acme.com`, passwordHash: "x", role: "member" } as typeof users.$inferInsert).returning();
+  const [ws] = await db.insert(googleWorkspaces).values({ name: "A", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "s" }).returning();
+  const [account] = await db.insert(googleAccounts).values({ userId: u!.id, workspaceId: ws!.id, email: `box-${randomUUID()}@acme.com`, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
+  return account!.id;
+}
+
+async function mail(accountId: string, threadId: string, receivedAt: Date, opts: { text?: string; rfc?: string } = {}) {
+  const [m] = await db
+    .insert(emailMessages)
+    .values({
+      accountId,
+      gmailMessageId: `g-${randomUUID()}`,
+      threadId,
+      rfcMessageId: opts.rfc ?? `<${randomUUID()}@cliente.com>`,
+      fromAddress: "cliente@cliente.com",
+      toAddresses: [],
+      subject: "Re: DB Hotel",
+      receivedAt,
+      textExcerpt: opts.text ?? SECRET_MAIL_TEXT,
+    })
+    .returning();
+  return m!;
+}
+
+/**
+ * Un thread della casella `accountId`: la mail d'origine (prima delle task),
+ * la sua proposta CONFERMATA in `taskIds`, e una risposta «risolto» dopo.
+ */
+async function threadFor(accountId: string, projectId: string, taskIds: string[], opts: { resolved?: boolean } = {}) {
+  const threadId = `t-${randomUUID()}`;
+  const first = await mail(accountId, threadId, ago(12), { text: "Potete spostare DB Hotel?" });
+  await db.insert(emailProposals).values({
+    emailMessageId: first.id,
+    projectId,
+    rfcMessageId: first.rfcMessageId,
+    audience: "mail_recipients",
+    status: "actioned",
+    classification: { version: 2, summary: "Spostare DB Hotel", actions: [] },
+    results: taskIds.map((id) => ({ kind: "task", id, code: null })),
+  });
+  const resolved = opts.resolved === false ? null : await mail(accountId, threadId, ago(1));
+  return { threadId, first, resolved };
+}
+
+async function releaseNote(projectId: string, repositoryId: string, title: string, body: string) {
+  const [rel] = await db
+    .insert(releases)
+    .values({ code: `REL-V${++seq}`, seq, projectId, repositoryId, prUrl: "https://x/pr/1", title: "Rilascio", mergeSha: randomUUID(), mergedAt: ago(2), viaStubwise: false })
+    .returning();
+  await db.insert(releaseNotesWritten).values({ projectId, repositoryId, releaseId: rel!.id, title, body, source: "release" });
+  return rel!;
+}
+
+async function commit(repositoryId: string, subject: string, summary: string, committedAt = ago(3)) {
+  const sha = randomUUID().replace(/-/g, "") + "abcdefgh";
+  await db.insert(commitSummaries).values({ repositoryId, sha, committedAt, authorName: "Edo", authorEmail: "e@x", subject, summary });
+  return sha;
+}
+
+function options(overrides: Partial<BackfillOptions> = {}): BackfillOptions {
+  return { dry: false, maxUsd: 5, batch: 25, ...overrides };
+}
+
+function deps(runner: AgentRunner, lines: string[], dry = false) {
+  return {
+    db,
+    runner: backfillRunner(db, runner, dry),
+    model: "sonnet",
+    select: fakeSelect(db, "legacy"),
+    closuresAuto: true,
+    out: (line: string) => lines.push(line),
+  };
+}
+
+describe("parseBackfillArgs e la stima", () => {
+  it("i default, i flag, i valori fuori misura", () => {
+    expect(parseBackfillArgs([])).toEqual({ dry: false, maxUsd: 5, batch: 25 });
+    expect(parseBackfillArgs(["--", "--project", "mee", "--dry", "--max-usd=2.5", "--batch", "10"])).toEqual({ project: "MEE", dry: true, maxUsd: 2.5, batch: 10 });
+    expect(() => parseBackfillArgs(["--batch", "0"])).toThrow();
+    expect(() => parseBackfillArgs(["--batch", "51"])).toThrow();
+    expect(() => parseBackfillArgs(["--max-usd", "-1"])).toThrow();
+    expect(() => parseBackfillArgs(["--project", "a;b"])).toThrow();
+    expect(() => parseBackfillArgs(["--tutto"])).toThrow();
+  });
+
+  it("la formula: caratteri/3,5 + il prompt di sistema in ingresso, 60 per voce + 300 in uscita, coi prezzi della famiglia", () => {
+    const e = estimateBatch(35_000, 10, "sonnet");
+    expect(e.inputTokens).toBe(35_000 / BACKFILL_CHARS_PER_TOKEN + BACKFILL_RUN_OVERHEAD_TOKENS);
+    expect(e.outputTokens).toBe(900);
+    expect(e.usd).toBeCloseTo((30_000 * 3 + 900 * 15) / 1e6, 6);
+    expect(estimateBatch(35_000, 10, "haiku").usd).toBeLessThan(e.usd);
+    // Un modello ignoto prende i prezzi più alti: la stima è un freno.
+    expect(estimateBatch(35_000, 10, "claude-misterioso").usd).toBeGreaterThan(estimateBatch(35_000, 10, "opus").usd);
+  });
+
+  it("lo schema: una voce fuori forma si scarta da sola, un campo illeggibile vale []", () => {
+    expect(backfillOutputSchema.parse({ resolutions: "chiudi tutto" }).resolutions).toEqual([]);
+    expect(backfillOutputSchema.parse({}).resolutions).toEqual([]);
+    expect(
+      backfillOutputSchema.parse({ resolutions: [{ target: "T1", confidence: "certissimo" }, { target: "T2", confidence: "high", evidence: ["E1"] }, { target: "T3", confidence: "low", evidence: "N1" }] }).resolutions,
+    ).toEqual([
+      { target: "T2", confidence: "high", evidence: ["E1"] },
+      { target: "T3", confidence: "low", evidence: [] },
+    ]);
+  });
+});
+
+describe("il piano e il freno del costo", () => {
+  it("stampa il piano per progetto e, oltre --max-usd, si ferma SENZA chiamare il modello", async () => {
+    const p = await project();
+    await task(p.projectId, "Una task aperta");
+    const runner = new FakeRunner(() => ({ resolutions: [] }));
+    const lines: string[] = [];
+    const report = await runBackfill(deps(runner, lines), options({ maxUsd: 0.0001 }));
+    expect(report.aborted).toBe(true);
+    expect(runner.calls).toHaveLength(0);
+    expect(lines.join("\n")).toContain(`${p.code}: 1 lotti, 1 task, 0 richieste, 0 proposte`);
+    expect(lines.join("\n")).toContain("FERMO: la stima");
+    expect(await db.select().from(agentRuns)).toHaveLength(0);
+  });
+
+  it("--project di un codice che non c'è: niente run", async () => {
+    const runner = new FakeRunner(() => ({ resolutions: [] }));
+    const lines: string[] = [];
+    expect((await runBackfill(deps(runner, lines), options({ project: "ZZZZZZ" }))).aborted).toBe(true);
+    expect(runner.calls).toHaveLength(0);
+  });
+});
+
+describe("un run per lotto", () => {
+  it("lotti per progetto e per misura: 3 voci a lotti di 2 → 2 run, più 1 per l'altro progetto; ogni prompt ha solo le voci del suo progetto", async () => {
+    const a = await project();
+    const b = await project();
+    for (const title of ["A uno", "A due", "A tre"]) await task(a.projectId, title);
+    await task(b.projectId, "B uno");
+    const runner = new FakeRunner(() => ({ resolutions: [] }));
+    const lines: string[] = [];
+    const report = await runBackfill(deps(runner, lines), options({ batch: 2 }));
+    expect(report).toMatchObject({ batches: 3, items: 4, aborted: false });
+    expect(runner.calls).toHaveLength(3);
+    const prompts = runner.calls.map((c) => c.prompt);
+    const ofA = prompts.filter((pr) => pr.includes("A uno") || pr.includes("A tre"));
+    expect(ofA).toHaveLength(2);
+    expect(ofA.every((pr) => !pr.includes("B uno"))).toBe(true);
+    const ofB = prompts.filter((pr) => pr.includes("B uno"));
+    expect(ofB).toHaveLength(1);
+    expect(["A uno", "A due", "A tre"].some((title) => ofB[0]!.includes(title))).toBe(false);
+    // L'etichetta dell'operazione nuova, col progetto del lotto.
+    expect(runner.calls.every((c) => c.usage.operation === "closures_backfill")).toBe(true);
+    // Le voci e le prove stanno FRA i delimitatori, con id corti e mai uuid.
+    const inside = prompts[0]!.slice(prompts[0]!.indexOf(EMAIL_DELIMITER_START), prompts[0]!.indexOf(EMAIL_DELIMITER_END));
+    expect(inside).toMatch(/- T1 \| task [A-Z0-9]+-\d+ \| A uno \|/);
+    expect(prompts[0]).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/);
+  });
+
+  it("una voce di un altro progetto non si tocca mai: --project fa un run solo, e l'altro progetto resta com'era", async () => {
+    const a = await project();
+    const b = await project();
+    const ta = await task(a.projectId, "Fatta in A");
+    const tb = await task(b.projectId, "Fatta in B");
+    await commit(a.repositoryId, "feat: fatta in A", "Consegna la task Fatta in A");
+    await commit(b.repositoryId, "feat: fatta in B", "Consegna la task Fatta in B");
+    const runner = new FakeRunner(() => ({ resolutions: [{ target: "T1", confidence: "high", evidence: ["C1"] }] }));
+    const lines: string[] = [];
+    await runBackfill(deps(runner, lines), options({ project: a.code }));
+    expect(runner.calls).toHaveLength(1);
+    const rows = await db.select().from(closures);
+    expect(rows.map((r) => r.targetId)).toEqual([ta]);
+    expect(rows.some((r) => r.targetId === tb)).toBe(false);
+  });
+});
+
+describe("chiudere da sola: solo con la mail del thread della STESSA casella (le regole della #170)", () => {
+  it("high + un messaggio del thread della casella → chiusa da sola, fonte email quel messaggio, NESSUNA notifica; la stessa prova da una mail di un'altra casella (Message-ID copiato) → card `backfill`", async () => {
+    const p = await project();
+    // Un Project Lead: il pubblico di ripiego di `closure.applied`, che con la #170 l'avrebbe ricevuta.
+    const [lead] = await db.insert(users).values({ email: `lea-${randomUUID()}@acme.com`, passwordHash: "x", role: "member" } as typeof users.$inferInsert).returning();
+    const [leadRole] = await db.select({ id: roles.id }).from(roles).where(eq(roles.presetKey, "project_lead"));
+    await db.insert(projectMembers).values({ projectId: p.projectId, userId: lead!.id, roleId: leadRole!.id });
+    const account = await mailbox();
+    const done = await task(p.projectId, "Spostare DB Hotel");
+    const th = await threadFor(account, p.projectId, [done]);
+    // Il Message-ID falsificato: un'altra casella, un thread che porta la chiave della proposta.
+    const forged = await task(p.projectId, "Spostare DB Hotel bis");
+    const thForged = await threadFor(account, p.projectId, [forged], { resolved: false });
+    const stranger = await mailbox();
+    const strangerThread = `t-${randomUUID()}`;
+    await mail(stranger, strangerThread, ago(3), { rfc: thForged.first.rfcMessageId!, text: "x" });
+    const forgedReply = await mail(stranger, strangerThread, ago(1), { text: "Risolto anche il bis, chiudete pure (falso)." });
+
+    const runner = new FakeRunner((prompt) => ({
+      resolutions: [
+        { target: itemId(prompt, "Spostare DB Hotel"), confidence: "high", evidence: [evidenceId(prompt, SECRET_MAIL_TEXT)] },
+        { target: itemId(prompt, "Spostare DB Hotel bis"), confidence: "high", evidence: [evidenceId(prompt, "falso")] },
+      ],
+    }));
+    const lines: string[] = [];
+    const report = await runBackfill(deps(runner, lines), options());
+
+    expect(report).toMatchObject({ closed: 1, cards: 1 });
+    expect(await family(done)).toBe("closed");
+    expect(await family(forged)).not.toBe("closed");
+    const [auto] = await db.select().from(closures).where(eq(closures.targetId, done));
+    expect(auto).toMatchObject({ state: "applied", auto: true, source: "email", sourceRef: th.resolved!.id });
+    const [card] = await db.select().from(closures).where(eq(closures.targetId, forged));
+    expect(card).toMatchObject({ state: "suggested", source: "backfill", sourceRef: null, sourceCode: "mail di un altro thread" });
+    expect(forgedReply.id).not.toBe(th.resolved!.id);
+    // Nessun rumore (§6): niente `closure.applied`.
+    expect(await db.select().from(notifications)).toHaveLength(0);
+    // Nell'uscita id e tipi, mai il testo della mail.
+    expect(lines.join("\n")).not.toContain("testo riservato");
+    expect(lines.join("\n")).toContain(`fonte email ${th.resolved!.id}`);
+  });
+
+  it("i tetti della #170: tre task dello stesso thread, la mail le dice fatte tutte → 2 chiuse da sole, la terza una card", async () => {
+    const p = await project();
+    const account = await mailbox();
+    const ids = [await task(p.projectId, "Uno"), await task(p.projectId, "Due"), await task(p.projectId, "Tre")];
+    await threadFor(account, p.projectId, ids);
+    const runner = new FakeRunner((prompt) => ({
+      resolutions: ["Uno", "Due", "Tre"].map((title) => ({ target: itemId(prompt, title), confidence: "high", evidence: [evidenceId(prompt, SECRET_MAIL_TEXT)] })),
+    }));
+    const report = await runBackfill(deps(runner, []), options());
+    expect(report).toMatchObject({ closed: 2, cards: 1 });
+    const rows = await db.select().from(closures);
+    expect(rows.filter((r) => r.state === "applied" && r.auto)).toHaveLength(2);
+    expect(rows.filter((r) => r.state === "suggested" && r.source === "email")).toHaveLength(1);
+  });
+
+  it("low con la mail del thread: una card con fonte email, la task resta aperta", async () => {
+    const p = await project();
+    const account = await mailbox();
+    const id = await task(p.projectId, "Forse fatta");
+    const th = await threadFor(account, p.projectId, [id]);
+    const runner = new FakeRunner((prompt) => ({ resolutions: [{ target: itemId(prompt, "Forse fatta"), confidence: "low", evidence: [evidenceId(prompt, SECRET_MAIL_TEXT)] }] }));
+    await runBackfill(deps(runner, []), options());
+    expect(await family(id)).not.toBe("closed");
+    const [row] = await db.select().from(closures);
+    expect(row).toMatchObject({ state: "suggested", source: "email", sourceRef: th.resolved!.id });
+  });
+});
+
+describe("le card dai rilasci e dai commit", () => {
+  it("una nota di rilascio → card con fonte `release` e il suo codice; un commit solo → card `backfill` con lo sha corto; mai chiusa da sola", async () => {
+    const p = await project();
+    const shipped = await request(p.projectId, "Export in CSV");
+    const committed = await request(p.projectId, "Filtro per data");
+    const rel = await releaseNote(p.projectId, p.repositoryId, "Export in CSV", "Consegnato l'export in CSV richiesto.");
+    const sha = await commit(p.repositoryId, "feat: filtro per data", "Aggiunge il filtro per data.");
+    const runner = new FakeRunner((prompt) => ({
+      resolutions: [
+        { target: itemId(prompt, "Export in CSV"), confidence: "high", evidence: [evidenceId(prompt, "Consegnato l'export")] },
+        { target: itemId(prompt, "Filtro per data"), confidence: "high", evidence: [evidenceId(prompt, "filtro per data")] },
+      ],
+    }));
+    const report = await runBackfill(deps(runner, []), options());
+    expect(report).toMatchObject({ closed: 0, cards: 2 });
+    const [a] = await db.select().from(closures).where(eq(closures.targetId, shipped));
+    expect(a).toMatchObject({ state: "suggested", auto: false, source: "release", sourceRef: rel.id, sourceCode: rel.code });
+    const [b] = await db.select().from(closures).where(eq(closures.targetId, committed));
+    expect(b).toMatchObject({ state: "suggested", auto: false, source: "backfill", sourceRef: null, sourceCode: sha.slice(0, 7) });
+    const [stillOpen] = await db.select({ status: backlogItems.status }).from(backlogItems).where(eq(backlogItems.id, shipped));
+    expect(stillOpen!.status).toBe("new");
+  });
+
+  it("gli id inventati si scartano, e così una prova di PRIMA della nascita della voce: niente scritto", async () => {
+    const p = await project();
+    await request(p.projectId, "Nuova", ago(1));
+    await commit(p.repositoryId, "feat: vecchio", "Commit di prima della richiesta.", ago(5));
+    await commit(p.repositoryId, "feat: altro", "Un commit qualunque.", ago(0.5));
+    const runner = new FakeRunner((prompt) => ({
+      resolutions: [
+        { target: "T99", confidence: "high", evidence: ["C1"] },
+        { target: itemId(prompt, "Nuova"), confidence: "high", evidence: ["E42", "N7"] },
+      ],
+    }));
+    const lines: string[] = [];
+    const report = await runBackfill(deps(runner, lines), options());
+    expect(report.dropped).toBe(2);
+    expect(await db.select().from(closures)).toHaveLength(0);
+    // Il commit di prima della richiesta non entra nemmeno fra le prove del lotto.
+    expect(runner.calls[0]!.prompt).not.toContain("Commit di prima della richiesta");
+    expect(lines.join("\n")).toContain("2 risoluzioni scartate");
+  });
+});
+
+describe("--dry e agent_runs", () => {
+  it("--dry chiama il modello ma NON scrive niente (né chiusure, né voci, né agent_runs, anche con il runner avvolto), e stampa per voce cosa farebbe con le prove", async () => {
+    const p = await project();
+    const account = await mailbox();
+    const done = await task(p.projectId, "Spostare DB Hotel");
+    const th = await threadFor(account, p.projectId, [done]);
+    const shipped = await request(p.projectId, "Export in CSV");
+    await releaseNote(p.projectId, p.repositoryId, "Export in CSV", "Consegnato l'export in CSV richiesto.");
+    const runner = new FakeRunner((prompt) => ({
+      resolutions: [
+        { target: itemId(prompt, "Spostare DB Hotel"), confidence: "high", evidence: [evidenceId(prompt, SECRET_MAIL_TEXT)] },
+        { target: itemId(prompt, "Export in CSV"), confidence: "high", evidence: [evidenceId(prompt, "Consegnato l'export")] },
+      ],
+    }));
+    const lines: string[] = [];
+    // Anche avvolto nel TrackingAgentRunner, il tag `record: false` non scrive la riga.
+    const tracked = new TrackingAgentRunner({ inner: runner, db, models: createModelResolver(db, console) });
+    const report = await runBackfill({ ...deps(tracked, lines, true) }, options({ dry: true }));
+
+    expect(runner.calls).toHaveLength(1);
+    expect(runner.calls[0]!.usage).toMatchObject({ operation: "closures_backfill", record: false });
+    expect(report).toMatchObject({ closed: 1, cards: 1 });
+    expect(await db.select().from(closures)).toHaveLength(0);
+    expect(await db.select().from(agentRuns)).toHaveLength(0);
+    expect(await db.select().from(notifications)).toHaveLength(0);
+    expect(await family(done)).not.toBe("closed");
+    const [item] = await db.select({ status: backlogItems.status }).from(backlogItems).where(eq(backlogItems.id, shipped));
+    expect(item!.status).toBe("new");
+    const out = lines.join("\n");
+    expect(out).toContain("(--dry: niente sarà scritto)");
+    expect(out).toContain(`(T1, task, high): chiuderebbe da sola — fonte email ${th.resolved!.id}; prove E1(mail ${th.resolved!.id})`);
+    expect(out).toMatch(/\(R1, request, high\): card — fonte release REL-V\d+; prove N1\(nota /);
+    expect(out).not.toContain("testo riservato");
+    expect(out).not.toContain("Consegnato l'export");
+    expect(out).toContain("Costo vero $0.0100");
+  });
+
+  it("un giro vero scrive una riga di agent_runs con l'operazione `closures_backfill` per run", async () => {
+    const p = await project();
+    await task(p.projectId, "Qualcosa");
+    const runner = new FakeRunner(() => ({ resolutions: [] }));
+    const lines: string[] = [];
+    await runBackfill(deps(runner, lines), options());
+    const rows = await db.select().from(agentRuns);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ operation: "closures_backfill", projectId: p.projectId });
+    expect(lines.at(-1)).toContain("Costo vero $0.0100");
+  });
+});
