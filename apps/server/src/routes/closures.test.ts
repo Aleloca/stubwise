@@ -192,6 +192,31 @@ describe("GET /api/closures — il pubblico", () => {
   });
 });
 
+describe("GET /api/closures — un progetto archiviato non ha pubblico", () => {
+  it("nemmeno nel ripiego sui Project Lead", async () => {
+    const { projectId: archivedId } = await seedRepository(testDb.db);
+    await addMember(app, archivedId, lead.id, "project_lead");
+    seq += 1;
+    const [orphan] = await testDb.db
+      .insert(tickets)
+      .values({ projectId: archivedId, number: seq, title: "Senza nessuno", type: "task", priority: "medium", source: "manual", ...roleInsert(archivedId, "open") })
+      .returning({ id: tickets.id });
+    const [card] = await testDb.db
+      .insert(closures)
+      .values({ projectId: archivedId, targetKind: "task", targetId: orphan!.id, source: "release", sourceRef: releaseId, state: "suggested" })
+      .returning({ id: closures.id });
+    const seenBy = async () => {
+      const res = await app.inject({ method: "GET", url: "/api/closures?state=suggested", headers: lead.headers });
+      expect(res.statusCode, res.body).toBe(200);
+      return closureListResponseSchema.parse(res.json()).closures.map((c) => c.id);
+    };
+    // Aperto: nessuna persona della card, la vede il Project Lead.
+    expect(await seenBy()).toContain(card!.id);
+    await testDb.db.update(projects).set({ archivedAt: new Date() }).where(eq(projects.id, archivedId));
+    expect(await seenBy()).not.toContain(card!.id);
+  });
+});
+
 describe("GET /api/closures — le card di voci non più aperte spariscono da Decide", () => {
   it("una task chiusa a mano, una richiesta archiviata, una voce cancellata, una mail potata: fuori; una card viva resta", async () => {
     const live = await task({ assigneeId: assignee.id });

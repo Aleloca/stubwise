@@ -26,7 +26,7 @@ import type { AgentRunOptions, AgentRunResult, AgentRunner } from "../agent/runn
 import { fakeSelect } from "../providers/select-fake.js";
 import { EMAIL_DELIMITER_END, EMAIL_DELIMITER_START } from "./classify.js";
 import { buildClassifyV2Prompt, classifyNewMessagesV2, classifyV2OutputSchema, type ClassifyV2Deps } from "./classify-v2.js";
-import { CLOSURES_MAX_PER_MAIL, resolutionsSchema, shortIdsFor } from "./closures.js";
+import { closureAudience, CLOSURES_MAX_PER_MAIL, resolutionsSchema, shortIdsFor } from "./closures.js";
 
 /**
  * Chiusure automatiche dalla posta (design 2026-11-30 §2.1, §3, §5; pezzo C):
@@ -272,6 +272,15 @@ describe("le risoluzioni dopo la classificazione", () => {
     await classifyNewMessagesV2(deps(runner), s.account.id);
     expect(await closed(s.taskIds[0]!)).toBe(true);
     expect(await appliedCards(s.projectId)).toEqual([s.lea]);
+  });
+
+  it("closureAudience: un progetto archiviato non ha pubblico, nemmeno i Project Lead del ripiego", async () => {
+    const s = await scenario();
+    await db.update(tickets).set({ assigneeId: null }).where(eq(tickets.id, s.taskIds[0]!));
+    const target = { kind: "task" as const, id: s.taskIds[0]!, projectId: s.projectId };
+    expect(await closureAudience(db, { target, mailRecipientIds: [] })).toEqual([s.lea]);
+    await db.update(projects).set({ archivedAt: new Date() }).where(eq(projects.id, s.projectId));
+    expect(await closureAudience(db, { target, mailRecipientIds: [s.ada] })).toEqual([]);
   });
 
   it("id inventati e voci di ALTRI thread: mai toccate, anche se il modello le nomina (uuid, codice, id corto non mostrato)", async () => {

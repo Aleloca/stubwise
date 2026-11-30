@@ -36,6 +36,8 @@ function holders(c: ClosureDef): string[] {
 }
 
 const seen = (me: string, c: ClosureDef) => {
+  // Un progetto archiviato non ha pubblico, nemmeno nel ripiego (come server e worker).
+  if (state.projectsById.get(c.projectId)?.archived) return false;
   const people = holders(c);
   if (canAct(me, c) && people.includes(me)) return true;
   // Il ripiego (design §2.4): nessuna persona della card può chiuderla.

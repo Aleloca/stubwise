@@ -71,6 +71,16 @@ describe("il pubblico: il ripiego sui Project Lead", () => {
     expect((await api.closures.listClosureSuggestions()).map((x) => x.id)).toContain("clo-olv-1");
   });
 
+  it("un progetto archiviato non ha pubblico, nemmeno nel ripiego sui Project Lead", async () => {
+    const c = state.closures.find((x) => x.id === "clo-olv-1")!;
+    c.mailPersonIds = [];
+    state.tasksById.get("t-olv-1")!.assigneeId = "p-tommaso";
+    as("p-giulia");
+    expect((await api.closures.listClosureSuggestions()).map((x) => x.id)).toContain("clo-olv-1");
+    state.projectsById.get(c.projectId)!.archived = true;
+    expect((await api.closures.listClosureSuggestions()).map((x) => x.id)).not.toContain("clo-olv-1");
+  });
+
   it("se una persona della card ha il permesso, i Project Lead che non sono della card non la vedono", async () => {
     const c = state.closures.find((x) => x.id === "clo-olv-1")!;
     // Marco, della card e col permesso nel progetto, la vede; Giulia (Project Lead, non della card) no.

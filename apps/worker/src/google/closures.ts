@@ -152,6 +152,9 @@ async function autoClosuresOfThread(db: Db, emailMessageId: string): Promise<num
  * nessuno di loro ha il permesso, i Project Lead del progetto (preset
  * `project_lead`, membri espliciti o di workspace).
  *
+ * Un progetto ARCHIVIATO non ha pubblico (nessuno, nemmeno i Project Lead):
+ * come l'elenco del server.
+ *
  * ⚠️ GEMELLO: il server calcola lo stesso pubblico per l'elenco delle card
  * (`GET /api/closures`, pezzo B). Il worker non può importare dal server: chi
  * cambia la regola la cambia in tutt'e due.
@@ -161,6 +164,8 @@ export async function closureAudience(
   params: { target: ClosureTarget & { kind: "task" | "request" }; mailRecipientIds: readonly string[] },
 ): Promise<string[]> {
   const { target } = params;
+  const [project] = await db.select({ archivedAt: projects.archivedAt }).from(projects).where(eq(projects.id, target.projectId));
+  if (!project || project.archivedAt) return [];
   const permission = target.kind === "task" ? "tickets.edit" : "backlog.edit";
   const holders = new Set(await userIdsWithPermission(db, permission, target.projectId));
   const people = new Set<string>(params.mailRecipientIds);

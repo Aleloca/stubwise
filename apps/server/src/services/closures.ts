@@ -163,15 +163,18 @@ function viewerCanSql(scopes: ViewerScopes): SQL {
  * ⚠️ GEMELLO: `closureAudience` in `apps/worker/src/google/closures.ts` (i
  * destinatari della notifica `closure.applied`) calcola lo STESSO pubblico in
  * JS. Il server non importa dal worker né viceversa: chi cambia la regola la
- * cambia in tutt'e due. Unica differenza voluta: qui un progetto archiviato
- * non mostra niente (come ogni elenco, `projectIdsWithPermission`).
+ * cambia in tutt'e due. Un progetto ARCHIVIATO non ha pubblico in nessuno dei
+ * due rami — né qui (anche il ripiego sui Project Lead) né nel worker.
  */
 function audienceSql(viewerId: string, scopes: ViewerScopes): SQL {
-  return sql`(${closures.targetKind} <> 'email_proposal' and (
+  return sql`(${closures.targetKind} <> 'email_proposal' and ${projectNotArchivedSql} and (
     (${viewerCanSql(scopes)} and ${viewerId}::uuid in (select uid from ${holdersSql} h_v))
     or (not ${someHolderCanSql} and ${viewerIsProjectLead(viewerId)})
   ))`;
 }
+
+/** Il progetto della chiusura non è archiviato: vale per TUTTO il pubblico, ripiego sui Project Lead compreso. */
+const projectNotArchivedSql = sql<boolean>`exists (select 1 from ${projects} p_a where p_a.id = ${closures.projectId} and p_a.archived_at is null)`;
 
 /**
  * Una card `suggested` ancora DA DECIDERE: la voce esiste ed è ancora aperta
