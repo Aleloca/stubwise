@@ -17,6 +17,7 @@ import { can, useViewer } from "../../data/viewing";
 import { useReauth } from "../../layout/useReauth";
 import { hasModKey } from "../../platform/platform";
 import { useToast } from "../../tasks-ui/Toast";
+import { ItemClosureNote } from "../../tasks-ui/ItemClosureNote";
 import { useMissingWords, useRefusalWords, type UiRefusal } from "../admin/parts";
 import { CheckBox, MenuGroup, itemClass } from "../../tasks-ui/Menu";
 import {
@@ -351,6 +352,8 @@ export function MailProposalCard({
           </p>
         )}
         <Outcome view={view} code={code} ability={ability} me={me} added={added} />
+        {/* Chiusure automatiche: risolta da una mail del thread, con «Riapri» per i destinatari. */}
+        {view.closure && <ItemClosureNote closure={view.closure} code={code} kind="email_proposal" inset={false} />}
       </section>
     );
   }

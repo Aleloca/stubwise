@@ -393,6 +393,23 @@ export interface ManualStall {
   byId: string | null;
 }
 
+/**
+ * La chiusura che ha chiuso una voce (chiusure automatiche, revisione del 30
+ * nov 2026, punto 2): «Riapri» sta sulla voce stessa — task, richiesta,
+ * proposta della posta — non solo nel blocco «Chiuse da sole». Si DERIVA a
+ * lettura (server vero: `closure` della vista; prototipo: dalle chiusure del
+ * seme), solo finché la voce resta chiusa. `canReopen` lo calcola il server
+ * (il permesso della voce): il client lo legge, non lo deduce.
+ */
+export interface ItemClosure {
+  id: string;
+  canReopen: boolean;
+  /** `null`: una fonte che questo client non conosce (enum aperto). */
+  source: "email" | "release" | null;
+  auto: boolean;
+  closedAt: string | null;
+}
+
 export interface Task {
   id: string;
   /** `${project.code}-${n}` */
@@ -448,6 +465,8 @@ export interface Task {
    * è nata, per «View conversation». Si deriva a lettura, non si salva.
    */
   supportConversationCode?: string | null;
+  /** La chiusura che l'ha chiusa, con «Riapri» ({@link ItemClosure}); assente se non c'è. */
+  closure?: ItemClosure;
   /** Creata da un'esecuzione di un'automazione (area 7): «Creata dall'automazione X · esecuzione Y». */
   automationRef?: AutomationRef;
   /** Creata da «Fai sistemare a Claude» su un rilascio fallito (area 8a). */
@@ -750,6 +769,8 @@ export interface ProjectRequest {
    * `requestView`). Assente da un server più vecchio: si legge «no».
    */
   done?: boolean;
+  /** La chiusura che l'ha archiviata, con «Riapri» ({@link ItemClosure}); assente se non c'è. */
+  closure?: ItemClosure;
   /**
    * Solo sul server vero (fetta 4): la risposta a «Nuova richiesta» è questa
    * richiesta perché l'intake vi ha fuso quella appena mandata («Unita a R12»).
@@ -2737,6 +2758,8 @@ export interface MailProposalView {
    * server (falso sulle proposte di prima); assente nel prototipo = sì.
    */
   editable?: boolean;
+  /** Build app: la chiusura che l'ha risolta (una mail del thread), con «Riapri»; assente se non c'è. */
+  closure?: ItemClosure;
 }
 
 /** L'origine di una proposta della posta, come la vede chi guarda. */

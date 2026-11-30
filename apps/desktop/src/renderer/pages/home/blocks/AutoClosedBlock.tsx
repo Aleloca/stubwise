@@ -62,7 +62,9 @@ function AutoClosedRow({ closure: c, onOpenTask }: { closure: ClosureView; onOpe
     toast.error(
       t(
         r.reason === "changed_after"
-          ? "home.closures.changedAfter"
+          ? c.target.kind === "task"
+            ? "home.closures.changedAfter"
+            : "home.closures.item.changedAfter"
           : r.reason === "changed"
             ? "home.closures.changed"
             : "home.closures.reopenFailed",

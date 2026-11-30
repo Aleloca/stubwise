@@ -1,5 +1,6 @@
 import { matches } from "../domain/filters";
 import { DEFAULT_CORRECTION_CAP } from "../domain/releases/prState";
+import { itemClosureFor } from "./closures/item";
 import type { Stall } from "../domain/stalled";
 import { accessState } from "./access/index";
 import { isHiddenId, maskedStalled, maskedTask, personMasker } from "./access/hidden";
@@ -365,10 +366,13 @@ export async function getTaskByCode(code: string): Promise<Task | null> {
   if (!task || !visibleProjectIds(me).has(task.projectId)) return null;
   // Aperta dal widget (area 8, F3, S-9): la conversazione da cui è nata, derivata a lettura.
   const conversation = state.supportConversations.find((c) => c.taskId === task.id);
+  // Chiusure automatiche: «Riapri» sulla task, finché resta chiusa da una chiusura.
+  const closure = familyOf(task) === "closed" ? itemClosureFor(me, "task", task.id) : undefined;
   return {
     ...taskView(task, personMasker(me)),
     assigneeStatus: assigneeStatusOf(task.assigneeId),
     supportConversationCode: conversation?.code ?? null,
+    ...(closure ? { closure } : {}),
   };
 }
 
@@ -528,6 +532,9 @@ function requestView(
     request.status === "archived" &&
     state.closures.some((c) => c.target.kind === "request" && c.target.id === request.id && c.state === "applied");
   if (doneByTasks || doneByClosure) out.done = true;
+  // «Riapri» sulla richiesta, finché resta archiviata da una chiusura.
+  const closure = request.status === "archived" ? itemClosureFor(me, "request", request.id) : undefined;
+  if (closure) out.closure = closure;
   return out;
 }
 

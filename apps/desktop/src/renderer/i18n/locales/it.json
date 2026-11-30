@@ -1896,7 +1896,21 @@
       "reopenLabel": "Riapri {{code}}",
       "reopened": "{{code}} riaperta, com'era prima.",
       "changedAfter": "{{code}} è stata modificata dopo: riaprila dalla task.",
-      "reopenFailed": "Non è stato possibile riaprire {{code}}. È ancora chiusa."
+      "reopenFailed": "Non è stato possibile riaprire {{code}}. È ancora chiusa.",
+      "item": {
+        "auto": {
+          "email": "Chiusa da sola: una mail del thread dice che è fatta.",
+          "release": "Chiusa da sola: un rilascio dice che la risolve.",
+          "unknown": "Chiusa da sola."
+        },
+        "confirmed": {
+          "email": "Chiusa perché una mail del thread dice che è fatta.",
+          "release": "Chiusa perché un rilascio dice che la risolve.",
+          "unknown": "Chiusa perché qualcuno l'ha confermata fatta."
+        },
+        "proposal": "Risolta da una mail del thread: non c'è più niente da decidere.",
+        "changedAfter": "{{code}} è stata modificata dopo la chiusura: non è stata riaperta. Riaprila a mano."
+      }
     }
   },
   "week": {

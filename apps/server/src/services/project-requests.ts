@@ -1,7 +1,8 @@
 import { backlogItemRequesters, backlogItemTickets, backlogItems, closures, projectStatuses, projects, tickets, type Db } from "@stubwise/db";
 import { REQUEST_EXCERPT_LENGTH, sizeFromEffort, type ProjectRequestSummary, type ProjectRequestView } from "@stubwise/shared";
 import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
-import { projectIdsWithPermission } from "../auth/access.js";
+import { projectIdsWithPermission, projectPermissionsMap } from "../auth/access.js";
+import { latestAppliedClosures } from "./closures.js";
 import type { SessionUser } from "../auth/session.js";
 import { deletedTaskCodesOf } from "./task-delete.js";
 import { supportOriginsForRequests } from "./support-links.js";
@@ -145,6 +146,10 @@ async function decorate<R extends CommonRow>(db: Db, viewer: Viewer, rows: R[]):
   // Area 11, F6: la pagina da cui nasce, derivata per chi guarda (null a chi non la legge).
   const productOriginOf = await productOriginsForItems(db, viewer, ids);
   const doneIds = await doneRequestIds(db, ids);
+  // Chiusure automatiche: «Riapri» sulla richiesta, solo per quelle ancora archiviate da una chiusura.
+  const archived = rows.filter((r) => r.status === "archived").map((r) => r.id);
+  const closureOf = await latestAppliedClosures(db, "request", archived);
+  const permissions = closureOf.size > 0 ? await projectPermissionsMap(db, viewer) : {};
   return rows.map((r) => {
     const urgency = levelOf(r.urgency);
     const suggested = r.suggested;
@@ -171,6 +176,11 @@ async function decorate<R extends CommonRow>(db: Db, viewer: Viewer, rows: R[]):
       productOrigin: productOriginOf.get(r.id) ?? null,
       // Chiusure automatiche (design §2.3): «Fatta», derivato a lettura.
       done: doneIds.has(r.id),
+      ...(() => {
+        const closure = r.status === "archived" ? closureOf.get(r.id) : undefined;
+        if (!closure) return {};
+        return { closure: { ...closure, canReopen: (permissions[r.projectId] ?? []).includes("backlog.edit") } };
+      })(),
       createdAt: r.createdAt.toISOString(),
       suggestions: suggested
         ? {

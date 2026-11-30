@@ -31,7 +31,8 @@ export function useAutoClosures() {
  * Anche dopo un 409: la card cambiata sparisce, o si mostra com'è adesso.
  */
 export function useClosureDecide() {
-  const invalidate = useInvalidate([AREA, ...TASK_AREAS, ...REQUEST_AREAS, "personalHome"]);
+  // `mail`: una proposta della posta riaperta torna da decidere nella Posta.
+  const invalidate = useInvalidate([AREA, ...TASK_AREAS, ...REQUEST_AREAS, "personalHome", "mail"]);
   const settle = async <R,>(call: Promise<R>): Promise<R> => {
     try {
       return await call;

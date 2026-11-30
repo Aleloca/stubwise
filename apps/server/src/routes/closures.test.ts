@@ -17,7 +17,7 @@ import {
 } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import { roleInsert, seedEmailMessage, seedRepository, startTestDb } from "@stubwise/db/testing";
-import { closureListResponseSchema, closureSchema, projectRequestViewSchema, taskActivityEntryViewSchema, type Closure } from "@stubwise/shared";
+import { closureListResponseSchema, closureSchema, mailProposalSchema, projectRequestViewSchema, taskActivityEntryViewSchema, taskViewSchema, type Closure } from "@stubwise/shared";
 import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -263,7 +263,7 @@ describe("GET /api/closures — il gemello del worker (closureAudience)", () => 
     expect((await list(lead)).map((c) => c.id)).not.toContain(id);
   });
 
-  it("una proposta della posta risolta da sola non compare in nessuno dei due elenchi", async () => {
+  it("una proposta della posta risolta da sola: in «Chiuse da sole» per i suoi destinatari (che la possono riaprire), non per gli altri, mai fra le card", async () => {
     const mail = await seedEmailMessage(testDb.db);
     const [proposal] = await testDb.db
       .insert(emailProposals)
@@ -274,8 +274,11 @@ describe("GET /api/closures — il gemello del worker (closureAudience)", () => 
       .insert(closures)
       .values({ projectId, targetKind: "email_proposal", targetId: proposal!.id, source: "email", sourceRef: mail.messageId, state: "applied", auto: true, decidedAt: new Date() })
       .returning({ id: closures.id });
-    expect((await list(lead, "applied")).map((c) => c.id)).not.toContain(row!.id);
+    const mine = (await list(lead, "applied")).find((c) => c.id === row!.id);
+    expect(mine).toMatchObject({ target: { kind: "email_proposal", id: proposal!.id, code: null }, state: "applied", auto: true, canReopen: true });
     expect((await list(lead)).map((c) => c.id)).not.toContain(row!.id);
+    // Il Developer ha i permessi del progetto ma non è un destinatario.
+    expect((await list(developer, "applied")).map((c) => c.id)).not.toContain(row!.id);
   });
 });
 
@@ -385,6 +388,99 @@ describe("POST /api/closures/:id/reopen", () => {
     const id = await suggested("task", t.id);
     expect((await post(assignee, id, "reopen")).json()).toMatchObject({ code: "not_applied" });
     expect((await post(assignee, randomUUID(), "reopen")).statusCode).toBe(404);
+  });
+});
+
+describe("«Riapri» sulla VOCE: la chiusura nella vista di task, richiesta e proposta (revisione, punto 2)", () => {
+  const taskView = async (who: Person, number: number) => {
+    const res = await app.inject({ method: "GET", url: `/api/tasks/by-code/${projectCode}-${number}`, headers: who.headers });
+    expect(res.statusCode, res.body).toBe(200);
+    return taskViewSchema.parse(res.json());
+  };
+
+  it("task chiusa da sola: la vista porta la chiusura, `canReopen` dal permesso; dopo «Riapri» non c'è più", async () => {
+    const t = await task({ assigneeId: assignee.id });
+    expect((await taskView(assignee, t.number)).closure).toBeUndefined();
+    const id = await autoClosed(t.id);
+    expect((await taskView(assignee, t.number)).closure).toMatchObject({ id, canReopen: true, source: "release", auto: true });
+    // Un Viewer la vede ma non ha `tickets.edit`: niente «Riapri».
+    const viewer = await createUserWithSession(app, `viewer-${randomUUID().slice(0, 6)}@example.com`);
+    await addMember(app, projectId, viewer.id, "viewer");
+    expect((await taskView(viewer, t.number)).closure).toMatchObject({ id, canReopen: false });
+    expect((await post(assignee, id, "reopen")).statusCode).toBe(200);
+    expect((await taskView(assignee, t.number)).closure).toBeUndefined();
+  });
+
+  it("task chiusa da una persona e più vecchia di 7 giorni: fuori da «Chiuse da sole», ma «Riapri» resta sulla task", async () => {
+    const t = await task({ assigneeId: assignee.id });
+    const card = await suggested("task", t.id);
+    expect((await post(assignee, card, "confirm")).statusCode).toBe(200);
+    await testDb.db.update(closures).set({ decidedAt: new Date(Date.now() - 10 * 86_400_000) }).where(eq(closures.id, card));
+    expect((await list(assignee, "applied")).map((c) => c.id)).not.toContain(card);
+    expect((await taskView(assignee, t.number)).closure).toMatchObject({ id: card, canReopen: true, auto: false });
+  });
+
+  it("una task chiusa a mano dopo una riapertura non porta la vecchia chiusura", async () => {
+    const t = await task({ assigneeId: assignee.id, role: "done" });
+    expect((await taskView(assignee, t.number)).closure).toBeUndefined();
+  });
+
+  it("richiesta archiviata da una chiusura: la vista la porta (`backlog.edit`); riaperta, no", async () => {
+    const [item] = await testDb.db.insert(backlogItems).values({ projectId, title: "Da chiudere", source: "manual", status: "ready" }).returning({ id: backlogItems.id });
+    const applied = await testDb.db.transaction((tx) =>
+      applyClosure(tx, { target: { kind: "request", id: item!.id, projectId }, source: { kind: "release", releaseId }, auto: false, actorId: lead.id }),
+    );
+    const closureId = (applied as { closureId: string }).closureId;
+    const read = async (who: Person) => {
+      const res = await app.inject({ method: "GET", url: `/api/requests/${item!.id}`, headers: who.headers });
+      expect(res.statusCode, res.body).toBe(200);
+      return projectRequestViewSchema.parse(res.json());
+    };
+    expect((await read(lead)).closure).toMatchObject({ id: closureId, canReopen: true, auto: false, source: "release" });
+    expect((await post(lead, closureId, "reopen")).statusCode).toBe(200);
+    expect((await read(lead)).closure).toBeUndefined();
+  });
+
+  it("proposta risolta da una mail: il destinatario la vede con «Riapri», e riaprirla la rimette da decidere", async () => {
+    const mail = await seedEmailMessage(testDb.db);
+    await addMember(app, projectId, mail.userId, "developer");
+    const who = { id: mail.userId, headers: { cookie: await fullSessionCookie(app, mail.userId) } };
+    const [proposal] = await testDb.db
+      .insert(emailProposals)
+      .values({
+        emailMessageId: mail.messageId,
+        projectId,
+        audience: "mail_recipients",
+        status: "ignored",
+        outcome: { type: "resolved_by_message", byEmailMessageId: mail.messageId },
+        classification: { version: 2, summary: "s", actions: [] },
+      })
+      .returning({ id: emailProposals.id });
+    await testDb.db.insert(emailProposalRecipients).values({ proposalId: proposal!.id, userId: mail.userId });
+    const [row] = await testDb.db
+      .insert(closures)
+      .values({
+        projectId,
+        targetKind: "email_proposal",
+        targetId: proposal!.id,
+        source: "email",
+        sourceRef: mail.messageId,
+        state: "applied",
+        auto: true,
+        decidedAt: new Date(),
+        previous: { status: "proposed", outcome: null, notificationIds: [] },
+      })
+      .returning({ id: closures.id });
+    const read = async () => {
+      const res = await app.inject({ method: "GET", url: `/api/me/mail/proposals/${proposal!.id}`, headers: who.headers });
+      expect(res.statusCode, res.body).toBe(200);
+      return mailProposalSchema.parse(res.json());
+    };
+    expect((await read()).closure).toMatchObject({ id: row!.id, canReopen: true, source: "email", auto: true });
+    expect((await post(who, row!.id, "reopen")).statusCode).toBe(200);
+    const after = await read();
+    expect(after.closure).toBeUndefined();
+    expect(after.status).toBe("open");
   });
 });
 

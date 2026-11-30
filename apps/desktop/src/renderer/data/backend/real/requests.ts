@@ -4,6 +4,7 @@ import type { ProjectRequestSummary, ProjectRequestView, RequestJobView, Request
 import type * as Fake from "../../api";
 import type { ProjectRequest, RequestLevel } from "../../types";
 import { appClient, session } from "./client";
+import { itemClosureOf } from "./itemClosure";
 import { createTask } from "./tasks";
 
 // Le Requests della build app (integrazione area 2, fetta 4): elenco,
@@ -86,6 +87,8 @@ function fromView(v: ProjectRequestView): ProjectRequest {
     createdAt: v.createdAt,
     // «Fatta» (chiusure automatiche): derivato dal server; un server vecchio non lo manda.
     ...(v.done === true ? { done: true } : {}),
+    // La chiusura che l'ha archiviata, per «Riapri» sulla richiesta.
+    ...itemClosureOf(v.closure),
     suggestions: v.suggestions ?? null,
     // F6: «From the doc», la pagina da cui nasce come la legge chi guarda (derivata
     // dal server); solo coi gesti di Claude sulla doc accesi (`product-claude-actions`).

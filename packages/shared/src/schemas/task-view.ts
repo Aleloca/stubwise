@@ -5,6 +5,7 @@ import { TASK_SIZES } from "../tasks/sizes.js";
 import { UI_TASK_TYPES } from "../tasks/types.js";
 import { isIsoWeek } from "../tasks/weeks.js";
 import { viaClaudeShape } from "./actor.js";
+import { itemClosureSchema } from "./closures.js";
 import { productOriginSchema } from "./product-docs.js";
 import { ticketPrioritySchema } from "./ticket.js";
 
@@ -206,6 +207,8 @@ export const taskViewSchema = z.object({
    * `widget_messages.ticket_id`. Null per le altre e da un server più vecchio.
    */
   supportConversationCode: z.string().nullable().default(null),
+  /** Chiusure automatiche: la chiusura che ha chiuso la task, con «Riapri» (assente se non c'è). Additivo. */
+  closure: itemClosureSchema.optional(),
 });
 export type TaskViewData = z.infer<typeof taskViewSchema>;
 

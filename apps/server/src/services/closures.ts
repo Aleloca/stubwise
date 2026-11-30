@@ -25,7 +25,7 @@ import {
 import { t, type Language } from "@stubwise/i18n";
 import { userIsFullAdmin } from "@stubwise/notifications";
 import type { Closure, ProjectPermission } from "@stubwise/shared";
-import { and, desc, eq, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { inProjects, projectIdsWithPermission, projectPermissionsFor, scopeIncludes, type ProjectScope } from "../auth/access.js";
 import type { SessionUser } from "../auth/session.js";
 import { getContentLanguage } from "../settings.js";
@@ -156,20 +156,26 @@ function viewerCanSql(scopes: ViewerScopes): SQL {
  *   mail fonte: mittente, to, cc o la casella), oppure
  * - nessuna persona della card ha il permesso, e chi guarda ha il preset
  *   Project Lead nel progetto.
- * Le proposte della posta restano fuori da entrambi gli elenchi: una card
- * `suggested` su una proposta non nasce mai (la proposta è già una card), e
- * una proposta risolta da sola chiude la sua card, che basta.
+ * Una proposta della posta la vedono i suoi DESTINATARI
+ * (`email_proposal_recipients`), gli stessi che possono riaprirla: in pratica
+ * solo nel blocco «Chiuse da sole», perché una card `suggested` su una
+ * proposta non nasce mai (la proposta è già una card davanti a loro).
  *
  * ⚠️ GEMELLO: `closureAudience` in `apps/worker/src/google/closures.ts` (i
  * destinatari della notifica `closure.applied`) calcola lo STESSO pubblico in
  * JS. Il server non importa dal worker né viceversa: chi cambia la regola la
  * cambia in tutt'e due. Un progetto ARCHIVIATO non ha pubblico in nessuno dei
- * due rami — né qui (anche il ripiego sui Project Lead) né nel worker.
+ * due rami — né qui (anche il ripiego sui Project Lead) né nel worker. Per le
+ * proposte il gemello non c'è: il worker non manda `closure.applied` per una
+ * proposta (la sua card chiusa basta), e qui la vedono i destinatari.
  */
 function audienceSql(viewerId: string, scopes: ViewerScopes): SQL {
-  return sql`(${closures.targetKind} <> 'email_proposal' and ${projectNotArchivedSql} and (
-    (${viewerCanSql(scopes)} and ${viewerId}::uuid in (select uid from ${holdersSql} h_v))
-    or (not ${someHolderCanSql} and ${viewerIsProjectLead(viewerId)})
+  return sql`(${projectNotArchivedSql} and (
+    (${closures.targetKind} = 'email_proposal' and ${viewerIsProposalRecipient(viewerId)})
+    or (${closures.targetKind} <> 'email_proposal' and (
+      (${viewerCanSql(scopes)} and ${viewerId}::uuid in (select uid from ${holdersSql} h_v))
+      or (not ${someHolderCanSql} and ${viewerIsProjectLead(viewerId)})
+    ))
   ))`;
 }
 
@@ -313,6 +319,31 @@ export async function listClosures(db: Db, viewer: Viewer, query: { state: "sugg
 async function closureView(db: Db, viewer: Viewer, id: string): Promise<Closure> {
   const [view] = await loadViews(db, viewer, [eq(closures.id, id)], [desc(closures.createdAt)]);
   return view!;
+}
+
+/** L'ultima chiusura `applied` di una voce, come la porta la vista della voce (`itemClosureSchema`), senza `canReopen`. */
+export interface LatestAppliedClosure {
+  id: string;
+  source: "email" | "release";
+  auto: boolean;
+  closedAt: string | null;
+}
+
+/**
+ * Le ultime chiusure `applied` delle voci `ids` di un tipo, in UNA query
+ * (`distinct on`): per la vista della task, della richiesta e della proposta,
+ * che porta «Riapri» sulla voce stessa (revisione di sicurezza, punto 2). Chi
+ * chiama la mostra solo se la voce è ANCORA chiusa, e calcola `canReopen` col
+ * permesso della voce (la stessa regola di {@link authorize}).
+ */
+export async function latestAppliedClosures(db: Db, kind: "task" | "request" | "email_proposal", ids: readonly string[]): Promise<Map<string, LatestAppliedClosure>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .selectDistinctOn([closures.targetId], { targetId: closures.targetId, id: closures.id, source: closures.source, auto: closures.auto, decidedAt: closures.decidedAt })
+    .from(closures)
+    .where(and(eq(closures.targetKind, kind), eq(closures.state, "applied"), inArray(closures.targetId, [...ids])))
+    .orderBy(closures.targetId, desc(closures.decidedAt), desc(closures.createdAt));
+  return new Map(rows.map((r) => [r.targetId, { id: r.id, source: r.source, auto: r.auto, closedAt: r.decidedAt?.toISOString() ?? null }]));
 }
 
 type ClosureRow = typeof closures.$inferSelect;

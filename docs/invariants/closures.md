@@ -84,6 +84,12 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   `backlog.edit`, full admin compresi) ED è l'assegnatario, un richiedente,
   o fra mittente, to, cc e casella della mail. Se nessuno di loro ha il
   permesso, i Project Lead. Chi cambia l'uno cambia l'altro.
+- **Una proposta della posta la vedono i suoi destinatari**
+  (`email_proposal_recipients`): nella WHERE del server, in «Chiuse da
+  sole» (una card `suggested` su una proposta non nasce mai). Qui il
+  gemello del worker non c'è, ed è voluto: il worker non manda
+  `closure.applied` per una proposta, perché la sua card chiusa davanti ai
+  destinatari basta.
 - **Un progetto archiviato non ha pubblico**, in nessuno dei due rami (né
   le persone della card né il ripiego sui Project Lead), in entrambi i
   gemelli e nel prototipo.
@@ -101,8 +107,8 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   testo da template `decision.closure.*`, mai dal modello. Una chiusura
   automatica e un «Riapri» non vanno nel registro (`decisions-never-ai.test.ts`).
 - **`closure.applied` non porta decisioni**: dice cosa è stato chiuso e
-  apre la voce. «Riapri» sta sulla voce e nel blocco «Chiuse da sole» della
-  Home.
+  apre la voce. «Riapri» sta sulla voce (vedi sotto) e nel blocco «Chiuse da
+  sole» della Home.
 - Va solo ai destinatari che sceglie il produttore (`audienceOnly`). Una
   proposta chiusa da sola non la manda.
 - È un `notification_kind` nuovo: prima di scendere d'immagine sul server,
@@ -110,6 +116,15 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
 
 ## «Riapri»
 
+- **Sta sulla VOCE stessa**: le viste della task, della richiesta e della
+  proposta della posta portano `closure` (`itemClosureSchema`: id, fonte,
+  `auto`, data, `canReopen`) dell'ultima chiusura `applied`, finché la voce
+  è ancora chiusa (`latestAppliedClosures` del server). Così si riapre
+  anche una chiusura confermata da una persona o più vecchia dei 7 giorni
+  di «Chiuse da sole». `canReopen` lo calcola il server con la regola di
+  `authorize` (`tickets.edit`, `backlog.edit`; per una proposta esserne
+  destinatario); il desktop lo legge (`ItemClosureNote`, nel pannello della
+  task, nel dettaglio della richiesta e nella scheda della proposta).
 - Rimette `previous` solo se nessuno ha toccato la voce dopo la chiusura,
   altrimenti `changed_after`, e si riapre a mano.
 - Per una task: lo stato è ancora `closedStatusId`, e nessun

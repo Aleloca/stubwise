@@ -23,6 +23,7 @@ import { LinksSection } from "./LinksSection";
 import { ServerSection } from "./ServerSection";
 import { CloseIcon, ghostButton } from "./parts";
 import { StallControl } from "./StallControl";
+import { ItemClosureNote } from "../../tasks-ui/ItemClosureNote";
 import { TaskHeader } from "./TaskHeader";
 import { TaskDesignPlanSections } from "./TaskDesignPlan";
 import { TechnicalSection } from "./TechnicalSection";
@@ -290,6 +291,8 @@ function TaskSections({
         notice={<ClaudeWaitingNotice task={task} />}
       />
       <StallControl task={task} stall={stall ?? null} canEdit={canEdit} />
+      {/* Chiusure automatiche: chiusa da una chiusura, con «Riapri» (`canReopen` dal server). */}
+      {task.closure && <ItemClosureNote closure={task.closure} code={task.code} kind="task" />}
       {/* Una task di server: il server è il contesto, in testa (area 8b). */}
       {/* I server (area 8b) non sono integrati nella build app. */}
       {task.serverRef && featureIntegrated("servers") && <ServerSection task={task} />}

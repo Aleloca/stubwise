@@ -25,9 +25,10 @@ export interface ClosureView {
   projectId: string;
   projectCode: string | null;
   target: {
-    kind: "task" | "request";
+    /** Una proposta della posta compare solo nella build app, in «Chiuse da sole», per i suoi destinatari. */
+    kind: "task" | "request" | "email_proposal";
     id: string;
-    /** `AUD-12`, `AUD-R3`. */
+    /** `AUD-12`, `AUD-R3`; null per una proposta. */
     code: string | null;
     title: string;
   };

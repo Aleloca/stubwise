@@ -77,7 +77,7 @@ describe("il pubblico: il ripiego sui Project Lead", () => {
     state.tasksById.get("t-olv-1")!.assigneeId = "p-tommaso";
     as("p-giulia");
     expect((await api.closures.listClosureSuggestions()).map((x) => x.id)).toContain("clo-olv-1");
-    state.projectsById.get(c.projectId)!.archived = true;
+    state.projectsById.get(c.projectId)!.archived = { at: "2026-11-30T09:00:00.000Z", byId: "p-giulia" };
     expect((await api.closures.listClosureSuggestions()).map((x) => x.id)).not.toContain("clo-olv-1");
   });
 

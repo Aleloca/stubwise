@@ -1896,7 +1896,21 @@
       "reopenLabel": "Reopen {{code}}",
       "reopened": "{{code}} reopened, as it was before.",
       "changedAfter": "{{code}} was changed after it closed: reopen it from the task.",
-      "reopenFailed": "Couldn't reopen {{code}}. It's still closed."
+      "reopenFailed": "Couldn't reopen {{code}}. It's still closed.",
+      "item": {
+        "auto": {
+          "email": "Closed on its own: an email in the thread says it's done.",
+          "release": "Closed on its own: a release says it resolves it.",
+          "unknown": "Closed on its own."
+        },
+        "confirmed": {
+          "email": "Closed because an email in the thread says it's done.",
+          "release": "Closed because a release says it resolves it.",
+          "unknown": "Closed because someone confirmed it done."
+        },
+        "proposal": "Resolved by an email in the thread: nothing left to decide.",
+        "changedAfter": "{{code}} was changed after it closed, so it wasn't reopened. Reopen it by hand."
+      }
     }
   },
   "week": {

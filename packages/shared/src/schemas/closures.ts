@@ -68,6 +68,24 @@ export const closureSchema = z.object({
 });
 export type Closure = z.infer<typeof closureSchema>;
 
+/**
+ * La chiusura sulla VOCE stessa (revisione di sicurezza, punto 2): la vista di
+ * una task, di una richiesta o di una proposta della posta la porta quando la
+ * voce è chiusa da una chiusura `applied` (l'ultima), così «Riapri» sta sulla
+ * voce e non solo nel blocco «Chiuse da sole» (che tiene 7 giorni e solo le
+ * automatiche). `canReopen` lo calcola il SERVER (il permesso della voce; per
+ * una proposta: esserne destinatario): il client lo legge, non lo deduce. Una
+ * voce toccata dopo la chiusura risponde comunque 409 `changed_after`.
+ */
+export const itemClosureSchema = z.object({
+  id: z.uuid(),
+  canReopen: z.boolean().default(false),
+  source: closureSourceSchema,
+  auto: z.boolean().default(false),
+  closedAt: z.iso.datetime().nullable().default(null),
+});
+export type ItemClosure = z.infer<typeof itemClosureSchema>;
+
 export const closureListResponseSchema = z.object({
   closures: z.array(closureSchema).default([]),
 });

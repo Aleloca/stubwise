@@ -1,5 +1,6 @@
 import { personRefSchema } from "./person-ref.js";
 import { z } from "zod";
+import { itemClosureSchema } from "./closures.js";
 import { backlogItemStatusSchema, backlogJobStatusSchema, backlogUrgencySchema } from "./backlog.js";
 import { productOriginSchema } from "./product-docs.js";
 import { taskSizeSchema } from "./task-view.js";
@@ -84,6 +85,8 @@ export const projectRequestViewSchema = z.object({
    * Derivato a lettura; `false` da un server più vecchio. Additivo.
    */
   done: z.boolean().default(false),
+  /** La chiusura che l'ha archiviata, con «Riapri» (assente se non c'è). Additivo. */
+  closure: itemClosureSchema.optional(),
   createdAt: z.iso.datetime(),
   /** Le proposte dell'intake ancora da decidere (testo dell'AI), o null. */
   suggestions: z

@@ -2,6 +2,7 @@ import { ApiError, createStubwiseClient } from "@stubwise/api-client";
 import type { Closure, InboxItem, Reader } from "@stubwise/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRealClosures, toClosureView, type ClosuresApi } from "./closures";
+import { itemClosureOf } from "./itemClosure";
 import { presentInboxItem } from "./notifications";
 
 // Le chiusure automatiche nella build app (design 2026-11-30, §2.4 e §6): le
@@ -118,8 +119,9 @@ describe("createRealClosures", () => {
     expect(await real.listAutoClosures()).toEqual([]);
   });
 
-  it("una proposta della posta o una fonte che l'app non conosce restano fuori, senza rompere l'elenco", () => {
-    expect(toClosureView(closure({ target: { kind: "email_proposal", id: TASK, code: null, title: "x" } }))).toBeNull();
+  it("una fonte o un tipo di voce che l'app non conosce restano fuori, senza rompere l'elenco; una proposta della posta entra (destinatari)", () => {
+    expect(toClosureView(closure({ target: { kind: "email_proposal", id: TASK, code: null, title: "x" } }))).toMatchObject({ target: { kind: "email_proposal", code: null, title: "x" } });
+    expect(toClosureView(closure({ target: { kind: "UNKNOWN", id: TASK, code: null, title: "x" } }))).toBeNull();
     expect(toClosureView(closure({ reason: { ...closure().reason, source: "UNKNOWN" } }))).toBeNull();
     expect(toClosureView(closure())).not.toBeNull();
   });
@@ -144,6 +146,16 @@ describe("createRealClosures", () => {
     );
     expect(await forbidden.confirmClosure(ID)).toEqual({ ok: false, reason: "forbidden" });
     expect(await createRealClosures(fakeApi()).reopenClosure(ID)).toEqual({ ok: true });
+  });
+});
+
+describe("la chiusura sulla voce (`closure` delle viste)", () => {
+  it("la forma dell'app; una fonte ignota diventa null; un server vecchio (assente) non dà «Riapri»", () => {
+    expect(itemClosureOf({ id: ID, canReopen: true, source: "email", auto: true, closedAt: "2026-11-29T10:00:00.000Z" })).toEqual({
+      closure: { id: ID, canReopen: true, source: "email", auto: true, closedAt: "2026-11-29T10:00:00.000Z" },
+    });
+    expect(itemClosureOf({ id: ID, source: "UNKNOWN" })).toEqual({ closure: { id: ID, canReopen: false, source: null, auto: false, closedAt: null } });
+    expect(itemClosureOf(undefined)).toEqual({});
   });
 });
 

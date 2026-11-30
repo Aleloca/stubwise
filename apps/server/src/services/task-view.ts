@@ -33,6 +33,7 @@ import {
 } from "@stubwise/shared";
 import { supportCodesForTickets } from "./support-links.js";
 import { productOriginsForItems } from "./product-origins.js";
+import { latestAppliedClosures } from "./closures.js";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
 import {
   inProjects,
@@ -426,6 +427,8 @@ export async function loadTaskViews(
   const requestOf = new Map(requests.map((r) => [r.ticketId, r.itemId]));
   // Area 11, F6: «From the doc», la pagina della richiesta d'origine (null a chi non la legge).
   const productOriginOf = await productOriginsForItems(db, viewer, [...new Set(requests.map((r) => r.itemId))]);
+  // Chiusure automatiche: «Riapri» sulla task, solo per le task ancora chiuse da una chiusura.
+  const closureOf = await latestAppliedClosures(db, "task", rows.filter((r) => r.family === "closed").map((r) => r.t.id));
 
   const canPlanOf = (task: { projectId: string; assigneeId: string | null; closedAt: Date | null }) => {
     const perms = new Set(permissionsByProject[task.projectId] ?? []);
@@ -485,6 +488,12 @@ export async function loadTaskViews(
       canPlan: canPlanOf(t),
       claudeRun: null,
       supportConversationCode: supportCodeOf.get(t.id) ?? null,
+      ...(() => {
+        const closure = family === "closed" ? closureOf.get(t.id) : undefined;
+        if (!closure) return {};
+        const canReopen = (permissionsByProject[t.projectId] ?? []).includes("tickets.edit");
+        return { closure: { ...closure, canReopen } };
+      })(),
     },
   }));
 }

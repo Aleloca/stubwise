@@ -1,5 +1,6 @@
 import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { useCallback, useState, type ReactNode } from "react";
+import { ItemClosureNote } from "../../tasks-ui/ItemClosureNote";
 import { useTranslation } from "react-i18next";
 import {
   useArchiveRequest,
@@ -478,6 +479,8 @@ function RequestBody({
         canEdit={canEdit}
         onOpenRequest={goRequest}
       />
+      {/* Chiusure automatiche: archiviata da una chiusura, con «Riapri» (`canReopen` dal server). */}
+      {request.closure && <ItemClosureNote closure={request.closure} code={request.code} kind="request" />}
 
       {request.status === "refining" && (
         <p className="mx-4 mb-3 flex items-start gap-2 text-sm text-ink-muted">
