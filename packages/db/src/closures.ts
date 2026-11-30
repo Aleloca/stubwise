@@ -61,6 +61,7 @@ export type ClosureRejectReason =
   | "not_found"
   | "other_project"
   | "not_in_thread"
+  | "not_same_mailbox_thread"
   | "source_mismatch"
   | "task_closed"
   | "question_open"
@@ -77,7 +78,7 @@ export type ClosureRejectReason =
  * questi, niente chiusura automatica: diventa una card»). Gli altri motivi
  * (voce sparita, già chiusa, fuori dal thread…) non fanno nemmeno la card.
  */
-export const CLOSURE_BUSY_REASONS: readonly ClosureRejectReason[] = ["question_open", "plan_awaiting", "job_alive", "pr_open", "refine_alive"];
+export const CLOSURE_BUSY_REASONS: readonly ClosureRejectReason[] = ["not_same_mailbox_thread", "question_open", "plan_awaiting", "job_alive", "pr_open", "refine_alive"];
 
 export type RevalidateResult = { ok: true } | { ok: false; reason: ClosureRejectReason };
 
@@ -93,6 +94,15 @@ export interface ThreadClosureTarget extends ClosureTarget {
   open: boolean;
   /** La proposta del thread da cui nasce (la proposta stessa, per una proposta aperta). */
   proposalId: string;
+  /**
+   * La voce è del thread della STESSA casella (`account_id` + `thread_id` del
+   * provider): la proposta — o una delle proposte confermate da cui nasce — sta
+   * su un messaggio di questo thread in questa casella. Solo queste si chiudono
+   * DA SOLE. Una voce trovata dalla chiave (`rfc_message_id`, che sceglie il
+   * mittente: un Message-ID si può falsificare) resta contesto e card, mai una
+   * chiusura automatica.
+   */
+  sameMailboxThread: boolean;
 }
 
 const OPEN_PROPOSAL = ["classified", "proposed"] as const;
@@ -111,6 +121,12 @@ const OPEN_REQUEST = ["new", "refining", "ready"] as const;
  * casella (una condivisa sta sulla copia della casella che l'ha classificata
  * per prima). `excludeEmailMessageId` toglie la mail in esame e la sua chiave:
  * una mail non risolve sé stessa.
+ *
+ * ⚠️ Il legame per chiave è FALSIFICABILE: il Message-ID lo sceglie chi manda
+ * la mail, e un estraneo può mandare a una casella una mail col Message-ID di
+ * un altro thread. Per questo ogni voce porta `sameMailboxThread`, e solo
+ * quelle del thread della stessa casella si chiudono da sole
+ * ({@link revalidateTarget} con `auto` lo ricontrolla).
  */
 export async function closureTargetsOfThread(
   db: DbOrTx,
@@ -130,6 +146,7 @@ export async function closureTargetsOfThread(
       status: emailProposals.status,
       classification: emailProposals.classification,
       results: emailProposals.results,
+      sameMailbox: sql<boolean>`(${emailMessages.accountId} = ${params.accountId} and ${emailMessages.threadId} = ${params.threadId})`,
     })
     .from(emailProposals)
     .innerJoin(emailMessages, eq(emailMessages.id, emailProposals.emailMessageId))
@@ -159,18 +176,25 @@ export async function closureTargetsOfThread(
   for (const r of rows) {
     if (r.status === "actioned") continue;
     const summary = typeof r.classification.summary === "string" ? r.classification.summary.slice(0, 200) : "";
-    push({ kind: "email_proposal", id: r.id, projectId: r.projectId, code: null, title: summary, status: r.status, open: true, proposalId: r.id });
+    push({ kind: "email_proposal", id: r.id, projectId: r.projectId, code: null, title: summary, status: r.status, open: true, proposalId: r.id, sameMailboxThread: r.sameMailbox === true });
   }
 
   // Le voci nate dalle confermate: il progetto è quello della proposta (mai una task di un altro progetto).
-  const taskFrom = new Map<string, { proposalId: string; projectId: string }>();
-  const jobFrom = new Map<string, { proposalId: string; projectId: string }>();
+  // `sameMailbox`: basta UNA proposta d'origine sul thread della stessa casella.
+  type From = { proposalId: string; projectId: string; sameMailbox: boolean };
+  const taskFrom = new Map<string, From>();
+  const jobFrom = new Map<string, From>();
+  const note = (map: Map<string, From>, id: string, r: (typeof rows)[number]) => {
+    const prev = map.get(id);
+    if (!prev) map.set(id, { proposalId: r.id, projectId: r.projectId, sameMailbox: r.sameMailbox === true });
+    else if (prev.projectId === r.projectId && r.sameMailbox === true) prev.sameMailbox = true;
+  };
   for (const r of rows) {
     if (r.status !== "actioned" || !Array.isArray(r.results)) continue;
     for (const res of r.results) {
       if (typeof res?.id !== "string" || res.id === "") continue;
-      if (res.kind === "task" && !taskFrom.has(res.id)) taskFrom.set(res.id, { proposalId: r.id, projectId: r.projectId });
-      if (res.kind === "request" && !jobFrom.has(res.id)) jobFrom.set(res.id, { proposalId: r.id, projectId: r.projectId });
+      if (res.kind === "task") note(taskFrom, res.id, r);
+      if (res.kind === "request") note(jobFrom, res.id, r);
     }
   }
   if (taskFrom.size > 0) {
@@ -201,6 +225,7 @@ export async function closureTargetsOfThread(
         status: t.status,
         open: t.family !== "closed",
         proposalId: from.proposalId,
+        sameMailboxThread: from.sameMailbox,
       });
     }
   }
@@ -232,6 +257,7 @@ export async function closureTargetsOfThread(
         status: i.status,
         open: (OPEN_REQUEST as readonly string[]).includes(i.status),
         proposalId: from.proposalId,
+        sameMailboxThread: from.sameMailbox,
       });
     }
   }
@@ -253,8 +279,19 @@ export async function closureTargetsOfThread(
  * - richiesta: `new`/`refining`/`ready`, nessuna sessione di refinement attiva;
  * - proposta: ancora `classified`/`proposed`.
  * I motivi di {@link CLOSURE_BUSY_REASONS} fermano solo la chiusura automatica.
+ *
+ * Con `auto` (una chiusura AUTOMATICA) e una fonte `email`, in più:
+ * - la voce dev'essere del thread della STESSA casella della mail
+ *   (`sameMailboxThread`), non solo legata per Message-ID, che il mittente può
+ *   falsificare → `not_same_mailbox_thread` (resta una card).
+ * Lo decide il codice qui, non il chiamante: {@link applyClosure} lo passa da sé.
  */
-export async function revalidateTarget(db: DbOrTx, target: ClosureTarget, source?: ClosureSourceRef): Promise<RevalidateResult> {
+export async function revalidateTarget(
+  db: DbOrTx,
+  target: ClosureTarget,
+  source?: ClosureSourceRef,
+  opts: { auto?: boolean } = {},
+): Promise<RevalidateResult> {
   const no = (reason: ClosureRejectReason): RevalidateResult => ({ ok: false, reason });
 
   // 1. Esiste, ed è del progetto giusto.
@@ -287,7 +324,9 @@ export async function revalidateTarget(db: DbOrTx, target: ClosureTarget, source
       projectIds: [target.projectId],
       excludeEmailMessageId: source.emailMessageId,
     });
-    if (!inThread.some((t) => t.kind === target.kind && t.id === target.id)) return no("not_in_thread");
+    const found = inThread.find((t) => t.kind === target.kind && t.id === target.id);
+    if (!found) return no("not_in_thread");
+    if (opts.auto && !found.sameMailboxThread) return no("not_same_mailbox_thread");
   } else if (source?.kind === "release") {
     if (target.kind === "email_proposal") return no("source_mismatch");
     const [release] = await db.select({ projectId: releases.projectId }).from(releases).where(eq(releases.id, source.releaseId));
@@ -377,7 +416,7 @@ export async function applyClosure(
   const { target, source, auto } = params;
   const actorId = auto ? null : params.actorId;
   await lockTarget(tx, target);
-  const check = await revalidateTarget(tx, target, source);
+  const check = await revalidateTarget(tx, target, source, { auto });
   if (!check.ok) return check;
   if (target.kind === "email_proposal" && source.kind !== "email") return { ok: false, reason: "source_mismatch" };
 

@@ -209,10 +209,10 @@ describe("lo schema di resolutions: mai la causa di una classificazione fallita"
 
 describe("il prompt delle risoluzioni", () => {
   const shown = shortIdsFor([
-    { kind: "email_proposal", id: "uuid-p", projectId: "p", code: null, title: "Una proposta <<<", status: "proposed", open: true, proposalId: "uuid-p" },
-    { kind: "task", id: "uuid-t", projectId: "p", code: "NEG-1", title: "La task", status: "in_progress", open: true, proposalId: "x" },
-    { kind: "task", id: "uuid-chiusa", projectId: "p", code: "NEG-2", title: "Già chiusa", status: "done", open: false, proposalId: "x" },
-    { kind: "request", id: "uuid-r", projectId: "p", code: "NEG-R1", title: "La richiesta", status: "new", open: true, proposalId: "y" },
+    { kind: "email_proposal", id: "uuid-p", projectId: "p", code: null, title: "Una proposta <<<", status: "proposed", open: true, proposalId: "uuid-p", sameMailboxThread: true },
+    { kind: "task", id: "uuid-t", projectId: "p", code: "NEG-1", title: "La task", status: "in_progress", open: true, proposalId: "x", sameMailboxThread: true },
+    { kind: "task", id: "uuid-chiusa", projectId: "p", code: "NEG-2", title: "Già chiusa", status: "done", open: false, proposalId: "x", sameMailboxThread: true },
+    { kind: "request", id: "uuid-r", projectId: "p", code: "NEG-R1", title: "La richiesta", status: "new", open: true, proposalId: "y", sameMailboxThread: true },
   ]);
   const input = { from: "a@b.c", subject: "s", text: "t", thread: [], candidates: [] };
 
@@ -299,6 +299,27 @@ describe("le risoluzioni dopo la classificazione", () => {
     expect(await closureRows()).toEqual([]);
     expect(logs.some((l) => l.includes("4 risoluzioni scartate"))).toBe(true);
     for (const line of logs) expect(line).not.toContain(otherTask);
+  });
+
+  it("Message-ID falsificato: una mail di un thread NUOVO col Message-ID di un altro thread, poi «risolto» → nessuna chiusura automatica, solo una card", async () => {
+    const s = await scenario();
+    // La risposta vera del thread non entra in questo giro.
+    await db.update(emailMessages).set({ status: "classified", classificationState: "done" }).where(eq(emailMessages.id, s.reply.id));
+    // L'estraneo: un thread nuovo nella casella di Ada, con una mail che porta il Message-ID della prima del thread vero…
+    const forgedThread = `t-${randomUUID()}`;
+    await mail(s.account.id, forgedThread, { rfcMessageId: s.first.rfcMessageId, status: "classified", classificationState: "done", receivedAt: new Date(Date.now() - 600_000) });
+    // …e poi «risolto» nello stesso thread nuovo.
+    const resolving = await mail(s.account.id, forgedThread);
+    const runner = new FakeRunner([reply([{ target: "T1", confidence: "high" }])]);
+
+    await classifyNewMessagesV2(deps(runner), s.account.id);
+
+    // La task si vede (contesto, e la card la nomina), ma non si chiude da sola.
+    expect(runner.calls[0]!.prompt).toContain(`T1 | task ${s.projectCode}-`);
+    expect(await closed(s.taskIds[0]!)).toBe(false);
+    const rows = await closureRows();
+    expect(rows.map((r) => [r.targetId, r.state, r.auto, r.sourceRef])).toEqual([[s.taskIds[0], "suggested", false, resolving.id]]);
+    expect(await appliedCards(s.projectId)).toEqual([]);
   });
 
   it("tetto: 3 high → le prime 2 nell'ordine del modello chiuse da sole, la terza diventa una card", async () => {

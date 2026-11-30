@@ -180,6 +180,14 @@ describe("closureTargetsOfThread", () => {
     const shared = await proposal(copy.id, { rfc: mine.rfc });
     const out = await closureTargetsOfThread(db, { accountId, threadId, projectIds: [projectId] });
     expect(out.map((x) => x.id)).toEqual([shared]);
+    // Trovata per chiave, non per thread della casella: mai chiudibile da sola.
+    expect(out[0]!.sameMailboxThread).toBe(false);
+  });
+
+  it("le voci del thread della stessa casella hanno `sameMailboxThread`", async () => {
+    const th = await threadWithEverything();
+    const out = await closureTargetsOfThread(db, { accountId, threadId: th.threadId, projectIds: [projectId], excludeEmailMessageId: th.resolving.id });
+    expect(out.map((x) => x.sameMailboxThread)).toEqual([true, true, true]);
   });
 
   it("una task chiusa resta nell'elenco, con `open: false`; una task di un altro progetto nei risultati no", async () => {
@@ -274,6 +282,53 @@ describe("revalidateTarget", () => {
     const m = await message(randomUUID());
     expect(await revalidateTarget(db, prop(await proposal(m.id, { status: "classified" })))).toEqual({ ok: true });
     expect(await revalidateTarget(db, prop(await proposal((await message(randomUUID())).id, { status: "actioned" })))).toEqual({ ok: false, reason: "proposal_not_open" });
+  });
+});
+
+describe("il Message-ID falsificato (revisione di sicurezza, punto 1)", () => {
+  /**
+   * Un estraneo manda a questa casella, in un thread NUOVO, una mail col
+   * Message-ID di un messaggio di un ALTRO thread (qui di un'altra casella), e
+   * poi «risolto» nello stesso thread nuovo. La task dell'altro thread si trova
+   * per chiave, ma non è del thread di questa casella: niente chiusura
+   * automatica (una card sì, la decide una persona).
+   */
+  async function forged() {
+    const other = await seedEmailMessage(db);
+    const realThread = randomUUID();
+    const original = await message(realThread, { account: other.accountId });
+    const victim = await newTask({ role: "open" });
+    await proposal(original.id, { status: "actioned", rfc: original.rfc, results: [{ kind: "task", id: victim.id, code: null }] });
+    const forgedThread = randomUUID();
+    await message(forgedThread, { rfc: original.rfc });
+    const resolving = await message(forgedThread);
+    return { victim, forgedThread, resolving };
+  }
+
+  it("la voce compare (contesto) ma con `sameMailboxThread: false`", async () => {
+    const f = await forged();
+    const out = await closureTargetsOfThread(db, { accountId, threadId: f.forgedThread, projectIds: [projectId], excludeEmailMessageId: f.resolving.id });
+    expect(out.map((x) => [x.id, x.sameMailboxThread])).toEqual([[f.victim.id, false]]);
+  });
+
+  it("applyClosure automatica: `not_same_mailbox_thread`, la task resta aperta e non si scrive niente", async () => {
+    const f = await forged();
+    const before = await statusOf(f.victim.id);
+    expect(await revalidateTarget(db, task(f.victim.id), viaEmail(f.resolving.id), { auto: true })).toEqual({ ok: false, reason: "not_same_mailbox_thread" });
+    const r = await db.transaction((tx) => applyClosure(tx, { target: task(f.victim.id), source: viaEmail(f.resolving.id), auto: true, actorId: null }));
+    expect(r).toEqual({ ok: false, reason: "not_same_mailbox_thread" });
+    expect(await statusOf(f.victim.id)).toEqual(before);
+    expect(await db.select().from(closures).where(eq(closures.targetId, f.victim.id))).toEqual([]);
+    expect(await db.select().from(ticketEvents).where(eq(ticketEvents.ticketId, f.victim.id))).toEqual([]);
+  });
+
+  it("una card sì, e una persona la può confermare", async () => {
+    const f = await forged();
+    const s = await db.transaction((tx) => suggestClosure(tx, { target: task(f.victim.id), source: viaEmail(f.resolving.id) }));
+    expect(s).toMatchObject({ ok: true, created: true });
+    const suggestionId = (s as { closureId: string }).closureId;
+    const r = await db.transaction((tx) => applyClosure(tx, { target: task(f.victim.id), source: viaEmail(f.resolving.id), auto: false, actorId: userId, suggestionId }));
+    expect(r).toEqual({ ok: true, closureId: suggestionId });
   });
 });
 

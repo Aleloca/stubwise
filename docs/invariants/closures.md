@@ -18,6 +18,15 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
 
 - **Stesso progetto**, e con una fonte mail la voce dev'essere del THREAD
   di quella mail. Lo ricontrolla il codice, non lo dice il prompt.
+- **Una chiusura AUTOMATICA vuole il thread della STESSA casella**
+  (`thread_id` del provider + `account_id`): `revalidateTarget` con `auto`
+  rifiuta con `not_same_mailbox_thread` una voce legata solo per
+  `rfc_message_id`. Il Message-ID lo sceglie chi manda la mail: un estraneo
+  può mandare una mail col Message-ID di un altro thread e poi «risolto». Il
+  legame fra caselle per chiave resta per il contesto del prompt e per le
+  card (decisione del maintainer, revisione di sicurezza del 30 nov 2026).
+  Le voci di `closureTargetsOfThread` portano `sameMailboxThread`; il worker
+  tenta da sola solo quelle, e `applyClosure` lo ricontrolla comunque.
 - **Task**: non già chiusa. Nessun job dell'agente vivo né `held`, nessuna
   domanda `ask_user` aperta, nessun piano in attesa, nessuna PR aperta. Una
   task occupata non si chiude da sola: diventa una card.

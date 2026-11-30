@@ -41,7 +41,10 @@ type ClosureAppliedEvent = Extract<NotificationEvent, { kind: "closure.applied" 
  * - il resto diventa una card «Sembra fatta» (`suggestClosure`), tranne `low`
  *   su una proposta ancora aperta: la proposta è già una card davanti a qualcuno.
  * Il mittente NON conta (scelta 1 del maintainer): la difesa contro una mail
- * ostile è il legame col thread più il tetto.
+ * ostile è il legame col thread più il tetto. E si chiude da sola solo una voce
+ * del thread della STESSA casella (`sameMailboxThread`): il legame per
+ * Message-ID fra caselle lo può falsificare il mittente, quindi vale solo per
+ * il contesto e per le card.
  *
  * ⚠️ Nessun testo della mail né del modello esce di qui: le righe di
  * `closures` dicono quale voce e da quale mail, la notifica è un template
@@ -200,7 +203,10 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
     const target: ClosureTarget = { kind: shown.kind, id: shown.id, projectId: shown.projectId };
     try {
       if (confidence === "low" && target.kind === "email_proposal") continue;
-      if (confidence === "high" && params.closuresAuto && budget > 0) {
+      // Solo una voce del thread della STESSA casella si chiude da sola: una
+      // legata per Message-ID (falsificabile dal mittente) resta una card.
+      // `applyClosure` lo ricontrolla comunque (`not_same_mailbox_thread`).
+      if (confidence === "high" && params.closuresAuto && budget > 0 && shown.sameMailboxThread) {
         const res = await db.transaction((tx) => applyClosure(tx, { target, source, auto: true, actorId: null }));
         if (res.ok) {
           budget -= 1;
