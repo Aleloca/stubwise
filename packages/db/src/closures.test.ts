@@ -280,6 +280,27 @@ describe("revalidateTarget", () => {
     expect(await revalidateTarget(db, request(refining.id))).toEqual({ ok: true });
   });
 
+  it("richiesta: un job del backlog vivo sulla voce (stima in coda o in corso) → `backlog_job_alive`, e la posta ne fa una card", async () => {
+    const th = await threadWithEverything();
+    const [j] = await db
+      .insert(backlogJobs)
+      .values({ projectId, kind: "estimate", status: "running", payload: { itemId: th.r1.id } as never })
+      .returning({ id: backlogJobs.id });
+    expect(await revalidateTarget(db, request(th.r1.id))).toEqual({ ok: false, reason: "backlog_job_alive" });
+    expect(await db.transaction((tx) => applyClosure(tx, { target: request(th.r1.id), source: viaEmail(th.resolving.id), auto: true, actorId: null }))).toEqual({
+      ok: false,
+      reason: "backlog_job_alive",
+    });
+    expect((await db.select().from(backlogItems).where(eq(backlogItems.id, th.r1.id)))[0]!.status).toBe("new");
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: request(th.r1.id), source: viaEmail(th.resolving.id) }))).toMatchObject({ ok: true, created: true });
+    // Finito, non ferma più.
+    await db.update(backlogJobs).set({ status: "done" }).where(eq(backlogJobs.id, j!.id));
+    expect(await revalidateTarget(db, request(th.r1.id))).toEqual({ ok: true });
+    // Un intake in coda già legato alla voce (fusione) conta come vivo.
+    await db.insert(backlogJobs).values({ projectId, kind: "intake", status: "queued", payload: { title: "x", body: "y" } as never, resultItemId: th.r1.id });
+    expect(await revalidateTarget(db, request(th.r1.id))).toEqual({ ok: false, reason: "backlog_job_alive" });
+  });
+
   it("proposta: solo `classified`/`proposed`", async () => {
     const m = await message(randomUUID());
     expect(await revalidateTarget(db, prop(await proposal(m.id, { status: "classified" })))).toEqual({ ok: true });

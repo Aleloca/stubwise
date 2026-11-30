@@ -34,7 +34,9 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   `decision_requests` aperta (`decision_open`) — anche queste card. Una
   persona che conferma la card la chiude comunque.
 - **Richiesta**: `new`/`refining`/`ready`, nessuna sessione di refinement
-  attiva.
+  attiva, nessun `backlog_jobs` vivo (`queued`/`running`) sulla voce
+  (`payload.itemId` di una stima o `result_item_id`): `backlog_job_alive`,
+  card.
 - **Proposta**: ancora `classified`/`proposed`.
 
 ## La posta: cosa si chiude da solo

@@ -57,6 +57,9 @@ export type ClosureSourceRef =
  */
 export const CLOSURE_LIVE_JOB_STATUSES = ["queued", "triaging", "fixing", "awaiting_plan_approval", "awaiting_input", "held"] as const;
 
+/** Gli stati di un `backlog_jobs` ancora vivo (`backlogJobStatusSchema`: `done` e `failed` sono finali). */
+export const CLOSURE_LIVE_BACKLOG_JOB_STATUSES = ["queued", "running"] as const;
+
 /** Perché una voce non si chiude (§3). */
 export type ClosureRejectReason =
   | "not_found"
@@ -73,6 +76,7 @@ export type ClosureRejectReason =
   | "pr_open"
   | "request_not_open"
   | "refine_alive"
+  | "backlog_job_alive"
   | "proposal_not_open";
 
 /**
@@ -81,7 +85,7 @@ export type ClosureRejectReason =
  * questi, niente chiusura automatica: diventa una card»). Gli altri motivi
  * (voce sparita, già chiusa, fuori dal thread…) non fanno nemmeno la card.
  */
-export const CLOSURE_BUSY_REASONS: readonly ClosureRejectReason[] = ["not_same_mailbox_thread", "task_active", "decision_open", "question_open", "plan_awaiting", "job_alive", "pr_open", "refine_alive"];
+export const CLOSURE_BUSY_REASONS: readonly ClosureRejectReason[] = ["not_same_mailbox_thread", "task_active", "decision_open", "question_open", "plan_awaiting", "job_alive", "pr_open", "refine_alive", "backlog_job_alive"];
 
 export type RevalidateResult = { ok: true } | { ok: false; reason: ClosureRejectReason };
 
@@ -279,7 +283,8 @@ export async function closureTargetsOfThread(
  * - task: fuori dalla famiglia `closed`, nessuna domanda `ask_user` aperta,
  *   nessun piano in attesa d'approvazione, nessun `ai_jobs` vivo né `held`,
  *   nessuna PR aperta;
- * - richiesta: `new`/`refining`/`ready`, nessuna sessione di refinement attiva;
+ * - richiesta: `new`/`refining`/`ready`, nessuna sessione di refinement attiva,
+ *   nessun `backlog_jobs` vivo sulla voce;
  * - proposta: ancora `classified`/`proposed`.
  * I motivi di {@link CLOSURE_BUSY_REASONS} fermano solo la chiusura automatica.
  *
@@ -382,6 +387,19 @@ export async function revalidateTarget(
       .where(and(eq(backlogRefineSessions.itemId, target.id), eq(backlogRefineSessions.status, "active")))
       .limit(1);
     if (session) return no("refine_alive");
+    // Un job del backlog vivo sulla voce: una stima (`payload.itemId`) o un
+    // intake che l'ha già prodotta o ci si sta fondendo (`result_item_id`).
+    const [job] = await db
+      .select({ id: backlogJobs.id })
+      .from(backlogJobs)
+      .where(
+        and(
+          inArray(backlogJobs.status, [...CLOSURE_LIVE_BACKLOG_JOB_STATUSES]),
+          or(sql`${backlogJobs.payload}->>'itemId' = ${target.id}`, eq(backlogJobs.resultItemId, target.id)),
+        ),
+      )
+      .limit(1);
+    if (job) return no("backlog_job_alive");
     return { ok: true };
   }
   if (!(OPEN_PROPOSAL as readonly string[]).includes(state.status)) return no("proposal_not_open");
