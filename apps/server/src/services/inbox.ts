@@ -96,7 +96,7 @@ import {
 import { and, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { calendarStatusCaseSql } from "../routes/calendar-status.js";
-import { answerGoogleProposal, handableFrom, handGoogleProposal, retiredMailSource } from "./google-proposal.js";
+import { answerGoogleProposal, retiredMailSource } from "./google-proposal.js";
 import { projectActorForTicket, resolvePlan, startRun, type Actor } from "./jobs.js";
 import { propagateDecision } from "./notifications-propagation.js";
 import { proceedWithProposal } from "./pulse.js";
@@ -320,32 +320,12 @@ export async function executeAction(
 
   if (action === "open") return { ok: false, error: "invalid_action" };
 
-  // «Passa al progetto» (ruling R36): fuori dal catalogo per kind, perché
-  // dipende dai permessi ATTUALI del proprietario per QUELLA proposta. Il
-  // servizio ricontrolla la stessa regola con cui `listInbox` la offre.
-  if (action === "hand_to_project") {
-    if (row.kind !== "google.proposal") return { ok: false, error: "invalid_action" };
-    const handed = await handGoogleProposal(db, {
-      notificationId: row.id,
-      actor,
-      ...(input.publicUrl ? { publicUrl: input.publicUrl } : {}),
-    });
-    if (!handed.ok) {
-      return {
-        ok: false,
-        error: handed.error,
-        ...("handledBy" in handed && handed.handledBy ? { handledBy: handed.handledBy } : {}),
-        ...("retired" in handed && handed.retired ? { retired: true as const } : {}),
-      };
-    }
-    return {
-      ok: true,
-      action,
-      kind: row.kind,
-      notificationJobId: row.jobId,
-      changedNotificationIds: handed.changedNotificationIds,
-    };
-  }
+  // «Passa al progetto» (ruling R36): passava una proposta di POSTA di prima
+  // ai decisori del progetto. Dal 29 nov 2026 quella posta non si decide più
+  // e il calendario non si passa, quindi nessuna card la offre: resta solo
+  // la risposta di un'azione fuori catalogo, perché un client vecchio può
+  // ancora mandarla (l'id resta nell'enum delle azioni).
+  if (action === "hand_to_project") return { ok: false, error: "invalid_action" };
 
   // `answer` NON scivola nel ramo delle decisioni sul piano (`runDecision` non
   // saprebbe cosa farne): ha un servizio suo per ciascun kind che la offre — la
@@ -500,8 +480,6 @@ export async function executeAction(
         // Inoltrato GREZZO: è `answerGoogleProposal` a decidere se quell'azione
         // lo ammette — qui rifiutarlo sarebbe una seconda copia della regola.
         ...(input.payload?.projectId === undefined ? {} : { projectId: input.payload.projectId }),
-        // Il link al progetto della card passata («Passa al progetto»).
-        ...(input.publicUrl ? { publicUrl: input.publicUrl } : {}),
       });
       if (!answered.ok) {
         return {
@@ -1194,23 +1172,12 @@ export async function listInbox(db: Db, input: ListInboxInput): Promise<ListInbo
         permissions: permissionsByCard.get(r.id) ?? null,
       },
     );
-    // «Passa al progetto» (ruling R36): derivata QUI, coi permessi di ora, mai
-    // dal jsonb. Sta fra le decisioni, prima dell'igiene.
     // Una card della posta di PRIMA non si decide più (revisione della #164):
     // la lettura segue il cancello di `answerGoogleProposal`, con la stessa regola.
     const retired =
       (r.kind === "google.proposal" || r.kind === "google.proposal_handed") &&
       retiredMailSource((r.event as { source?: unknown }).source);
-    const actions: ActionId[] = retired
-      ? baseActions.filter((a) => a !== "answer")
-      : offersHand(
-      r,
-      rendered.google,
-      sourceProposalIds.get(r.id) ?? null,
-      permissionsByCard.get(r.id) ?? null,
-    )
-      ? [...baseActions.filter((a) => a === "answer"), "hand_to_project", ...baseActions.filter((a) => a !== "answer")]
-      : baseActions;
+    const actions: ActionId[] = retired ? baseActions.filter((a) => a !== "answer") : baseActions;
     const eventTicketId = (r.event as { ticketId?: unknown }).ticketId;
     const isChat = r.kind === "chat.mention" || r.kind === "chat.question";
     const chat = isChat ? (chatCards.get(r.id) ?? null) : null;
@@ -1507,26 +1474,6 @@ function permissionBlocked(
 ): boolean {
   const permission = permissionForProposalAction(action.type);
   return permission !== null && !(permissions?.has(permission) ?? false);
-}
-
-/**
- * «Passa al progetto» si offre su QUESTA card? (ruling R36, derivato a
- * lettura): card del proprietario ancora aperta, proposta di posta figlia
- * (ha una riga `email_proposals`), e almeno un'azione che chi guarda ORA non
- * può confermare — la stessa regola che `handGoogleProposal` ricontrolla
- * all'esecuzione (`handableFrom`).
- */
-function offersHand(
-  r: { kind: NotificationKind; status: string },
-  google: InboxGoogle | undefined,
-  sourceProposalId: string | null,
-  permissions: ReadonlySet<ProjectPermission> | null,
-): boolean {
-  if (r.kind !== "google.proposal" || r.status !== "open") return false;
-  if (!google || google.source !== "email" || sourceProposalId === null) return false;
-  return handableFrom(
-    google.actions.flatMap((action, index) => (permissionBlocked(action, permissions) ? [index] : [])),
-  );
 }
 
 /** Chi guarda la card di posta: i suoi permessi nel progetto e se l'ha passata. */

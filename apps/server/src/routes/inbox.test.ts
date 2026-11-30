@@ -1187,6 +1187,21 @@ describe("POST /api/inbox/:id/actions/answer — la proposta Google (fase 6, Tas
     });
   });
 
+  it("400 invalid_action: «Passa al progetto» su una card del CALENDARIO, e niente cambia", async () => {
+    const { notificationId, calendarEventId } = await seedGoogleProposal([
+      { type: "create_milestone", projectId, name: "Demo" },
+      { type: "ignore" },
+    ]);
+    const res = await post(`/api/inbox/${notificationId}/actions/hand_to_project`, seeded.memberCookie, {});
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: "invalid_action" });
+    expect((await readNotification(notificationId))?.status).toBe("open");
+    expect(await readOutcome(calendarEventId)).toBeNull();
+    expect(
+      await db.select().from(notifications).where(eq(notifications.kind, "google.proposal_handed")),
+    ).toHaveLength(0);
+  });
+
   it("400 invalid_answer: `optionIndices` insieme a `optionIndex`", async () => {
     const { notificationId } = await seedGoogleProposal([
       { type: "create_backlog_item", projectId, title: "Prima" },
@@ -1201,7 +1216,7 @@ describe("POST /api/inbox/:id/actions/answer — la proposta Google (fase 6, Tas
     expect((await readNotification(notificationId))?.status).toBe("open");
   });
 
-  it("409 already_handled su una card di POSTA aperta (29 nov 2026): conferma, ignora e «Passa» non toccano niente", async () => {
+  it("409 already_handled su una card di POSTA aperta (29 nov 2026): conferma e ignora non toccano niente; «Passa» è fuori catalogo", async () => {
     const { accountId } = await seedMailbox();
     const [message] = await db
       .insert(emailMessages)
@@ -1245,9 +1260,11 @@ describe("POST /api/inbox/:id/actions/answer — la proposta Google (fase 6, Tas
       expect(res.json()).toMatchObject({ code: "already_handled", message: expect.stringContaining("No longer decidable") });
       expect(res.json()).not.toHaveProperty("handledBy");
     }
+    // «Passa al progetto» non la offre più nessuna card: un client vecchio che
+    // la manda riceve la risposta di un'azione fuori catalogo.
     const handed = await post(`/api/inbox/${notificationId}/actions/hand_to_project`, seeded.memberCookie, {});
-    expect(handed.statusCode).toBe(409);
-    expect(handed.json()).toMatchObject({ code: "already_handled", message: expect.stringContaining("No longer decidable") });
+    expect(handed.statusCode).toBe(400);
+    expect(handed.json()).toMatchObject({ code: "invalid_action" });
     expect(handed.json()).not.toHaveProperty("handledBy");
 
     expect((await readNotification(notificationId))?.status).toBe("open");

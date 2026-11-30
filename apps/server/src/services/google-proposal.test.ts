@@ -25,7 +25,7 @@ import type { TestDb } from "@stubwise/db/testing";
 import { seedRepository, startTestDb } from "@stubwise/db/testing";
 import type { GoogleProposalAction, GoogleProposalEvent } from "@stubwise/notifications";
 import type { Actor } from "./jobs.js";
-import { answerGoogleProposal, handGoogleProposal } from "./google-proposal.js";
+import { answerGoogleProposal } from "./google-proposal.js";
 
 /**
  * Test di `answerGoogleProposal` (fase 6, Task 11; fase 6b, Task 6): per
@@ -497,7 +497,7 @@ describe("answerGoogleProposal — guardie d'ingresso", () => {
  * non si ignora e non si passa: `already_handled`, e nessuna riga cambia.
  * Il calendario per casella risponde come sempre (ultimo caso, per contrasto).
  */
-describe("answerGoogleProposal / handGoogleProposal — le card della POSTA non si decidono più", () => {
+describe("answerGoogleProposal — le card della POSTA non si decidono più", () => {
   /** Una card di posta FIGLIA e una di SMISTAMENTO, aperte, con le loro righe. */
   async function seedMailCards() {
     const { owner, projectId, accountId } = await seedOwner();
@@ -520,7 +520,7 @@ describe("answerGoogleProposal / handGoogleProposal — le card della POSTA non 
     return { owner, projectId, accountId, email, child, mail, triage, triageCard };
   }
 
-  it("conferma, «Non fare nulla» e «Passa al progetto» → already_handled; card, righe e voci INVARIATE", async () => {
+  it("conferma e «Non fare nulla» → already_handled; card, righe e voci INVARIATE", async () => {
     const { owner, projectId, email, child, mail, triage, triageCard } = await seedMailCards();
     const before = {
       mailCard: await readNotification(mail.notificationId),
@@ -539,11 +539,6 @@ describe("answerGoogleProposal / handGoogleProposal — le card della POSTA non 
           retired: true,
         });
       }
-      expect(await handGoogleProposal(db, { notificationId, actor: owner })).toEqual({
-        ok: false,
-        error: "already_handled",
-        retired: true,
-      });
     }
 
     // Niente è cambiato: né le card (ancora aperte), né le righe di posta.
@@ -901,7 +896,7 @@ describe("answerGoogleProposal — proprietario senza il permesso nel progetto (
     expect((await readCalendarEvent(event.id))!.outcome).toBeNull();
   });
 
-  it("R36: un'opzione «Passa al progetto» SCRITTA nell'evento non si esegue, nemmeno senza permesso", async () => {
+  it("R36: un'opzione «Passa al progetto» SCRITTA nell'evento non si esegue, nemmeno senza permesso (tipo che il calendario non porta: proposal_stale)", async () => {
     const { owner, projectId, event, notificationId } = await seedCalendarCard((projectId) => [
       { type: "create_backlog_item", projectId, title: "X" },
       { type: "hand_to_project" },
@@ -911,29 +906,10 @@ describe("answerGoogleProposal — proprietario senza il permesso nel progetto (
 
     expect(await answerGoogleProposal(db, { notificationId, actor: owner, optionIndex: 1 })).toEqual({
       ok: false,
-      error: "invalid_answer",
+      error: "proposal_stale",
     });
     expect(await handedCards()).toHaveLength(0);
     expect((await readNotification(notificationId))!.status).toBe("open");
     expect((await readCalendarEvent(event.id))!.outcome).toBeNull();
-  });
-
-  it("«Passa al progetto» non si esegue su una proposta di calendario", async () => {
-    const { owner, projectId, accountId } = await seedOwner();
-    await demoteOwner(owner.id, projectId, null);
-    const event = await seedCalendarRow(accountId, projectId);
-    const { notificationId } = await seedProposal({
-      ownerId: owner.id,
-      sourceId: event.id,
-      source: "calendar",
-      actions: [{ type: "create_milestone", projectId, name: "Demo" }, { type: "ignore" }],
-    });
-
-    expect(await handGoogleProposal(db, { notificationId, actor: owner })).toEqual({
-      ok: false,
-      error: "invalid_action",
-    });
-    expect(await handedCards()).toHaveLength(0);
-    expect((await readNotification(notificationId))!.status).toBe("open");
   });
 });
