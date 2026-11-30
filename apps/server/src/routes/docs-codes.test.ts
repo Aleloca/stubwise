@@ -80,15 +80,17 @@ describe("i codici delle pagine nelle letture", () => {
     expect(forOutsider.docs.items).toEqual([]);
   });
 
-  it("con `citable=true` (il «#» e ⌘K del desktop) il gruppo docs della ricerca globale non ha le note di rilascio, che non hanno codice; senza, le ha come prima (il web)", async () => {
+  it("il gruppo docs della ricerca globale non ha MAI le note di rilascio (rilasci unici: stanno in Rilasci), con `citable` o senza", async () => {
     await t.db.insert(docPages).values({ repositoryId, kind: "releases", slug: "release-20261111-0900-zib", title: "Release", body: "Novità zibaldone della notte" });
     type G = { docs: { items: { slug: string }[] } };
     const citable = (await as(lead, "GET", `/api/search?q=zibaldone&citable=true`)).json() as G;
     expect(citable.docs.items.length).toBeGreaterThan(0);
     expect(citable.docs.items.some((r) => r.slug.startsWith("release-"))).toBe(false);
     const web = (await as(lead, "GET", `/api/search?q=zibaldone`)).json() as G;
-    expect(web.docs.items.some((r) => r.slug.startsWith("release-"))).toBe(true);
-    expect((await as(lead, "GET", `/api/search?q=zibaldone&citable=false`)).json()).toMatchObject({ docs: { items: expect.arrayContaining([expect.objectContaining({ slug: "release-20261111-0900-zib" })]) } });
+    expect(web.docs.items.length).toBeGreaterThan(0);
+    expect(web.docs.items.some((r) => r.slug.startsWith("release-"))).toBe(false);
+    const notCitable = (await as(lead, "GET", `/api/search?q=zibaldone&citable=false`)).json() as G;
+    expect(notCitable.docs.items.some((r) => r.slug.startsWith("release-"))).toBe(false);
   });
 });
 

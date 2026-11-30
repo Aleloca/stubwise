@@ -1,4 +1,4 @@
-import { commitSummaries, docChunks, docPageCodes, docGenerations, docPages, nightlyItems, repositories } from "@stubwise/db";
+import { commitSummaries, docChunks, docPageCodes, docGenerations, docPages, nightlyItems, releaseNotesWritten, repositories } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import {
   EXPLORE_BODY_END_MARKER,
@@ -447,13 +447,14 @@ describe("runPageCreateItem", () => {
 
   it("la pagina creata entra nei link «related» della nota della notte (advanceBookmarkIfDone)", async () => {
     const gen = await seedCurrentGeneration(testDb.db, repositoryId, BOOKMARK);
+    // Rilasci unici: la nota è una riga di `release_notes_written`, legata al piano da `planToSha`.
     const [note] = await testDb.db
-      .insert(docPages)
-      .values({ repositoryId, generationId: null, kind: "releases", slug: "release-x", title: "Release", body: "x" })
-      .returning({ id: docPages.id });
+      .insert(releaseNotesWritten)
+      .values({ projectId, repositoryId, title: "Release", body: "x", source: "nightly_history" })
+      .returning({ id: releaseNotesWritten.id });
     await enqueueItems(
       testDb.db,
-      [{ repositoryId, projectId, phase: "release", key: `${BOOKMARK}..${HEAD}`, payload: { toSha: HEAD, pageId: note!.id } }],
+      [{ repositoryId, projectId, phase: "release", key: "notes:X-V1", payload: { toSha: HEAD, planToSha: HEAD, noteIds: [note!.id] } }],
       NIGHT,
     );
     await testDb.db.update(nightlyItems).set({ status: "done" }).where(eq(nightlyItems.phase, "release"));
@@ -481,7 +482,7 @@ describe("runPageCreateItem", () => {
       missingSummaries: [],
     };
     expect(await advanceBookmarkIfDone(deps, repo(), plan)).toBe(true);
-    const [row] = await testDb.db.select({ links: docPages.links }).from(docPages).where(eq(docPages.id, note!.id));
+    const [row] = await testDb.db.select({ links: releaseNotesWritten.links }).from(releaseNotesWritten).where(eq(releaseNotesWritten.id, note!.id));
     expect((row!.links as { title: string }[]).map((l) => l.title).sort()).toEqual(["Fatture", "Imposte"]);
   });
 });
