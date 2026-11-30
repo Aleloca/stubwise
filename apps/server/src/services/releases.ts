@@ -1,5 +1,5 @@
 import { appUrl } from "@stubwise/shared";
-import { comments, createTicket, prReleaseNotes, prReviews, projects, releaseCiRuns, releaseCodeSeqs, releases, repositories, servers, ticketRepositories, tickets, type Db } from "@stubwise/db";
+import { comments, createTicket, prReleaseNotes, prReviews, projects, releaseCiRuns, releaseCodeSeqs, releaseNotesWritten, releasePushes, releases, repositories, servers, ticketRepositories, tickets, type Db } from "@stubwise/db";
 import { aiBudgetState, productionForStatus, publishNotification, releaseProductionOf } from "@stubwise/notifications";
 import {
   countedReleaseRuns,
@@ -10,13 +10,15 @@ import {
   type ReleaseFixResult,
   type ReleasePipeline,
   type ReleaseRow,
+  type ReleaseNoteSearchResult,
   type ReleaseSearchResult,
   type ReleaseStatus,
 } from "@stubwise/shared";
-import { and, desc, eq, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { inProjectsStrict, isAllProjects, projectPermissionsFor, visibleProjectIds } from "../auth/access.js";
 import type { SessionUser } from "../auth/session.js";
 import { startRun } from "./jobs.js";
+import { releaseNoteOf } from "./release-history.js";
 
 /**
  * IL RILASCIO NASCE DAL MERGE (area 8, F1, S3). Un rilascio = un merge di una
@@ -70,6 +72,10 @@ async function nextSeq(tx: Tx, projectId: string): Promise<number> {
 
 export async function recordRelease(db: Db, input: RecordReleaseInput): Promise<RecordReleaseResult> {
   return db.transaction(async (tx) => {
+    // Rilasci unici (revisione): lo STESSO lock del worker che trasforma i
+    // push in rilasci (`releases/pushes.ts`): il merge e il push dello stesso
+    // commit non si incrociano mai fra il controllo e l'insert.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`release-push:${input.repositoryId}`}))`);
     const [repo] = await tx
       .select({ projectId: projects.id, defaultBranch: repositories.defaultBranch, releaseBranch: repositories.releaseBranch, projectCode: projects.code })
       .from(repositories)
@@ -84,12 +90,28 @@ export async function recordRelease(db: Db, input: RecordReleaseInput): Promise<
       await mergeFacts(tx, existing.id, input);
       return { recorded: true, releaseId: existing.id, code: existing.code, created: false } as const;
     }
+    // Rilasci unici: il push dello stesso merge è già diventato un rilascio
+    // (il webhook `merged` è arrivato oltre la grazia). Quel rilascio È la PR:
+    // lo si CONVERTE, tenendo codice, run e nota.
+    const pushed = await findPushRelease(tx, input);
+    if (pushed) {
+      await convertPushRelease(tx, pushed.id, input);
+      return { recorded: true, releaseId: pushed.id, code: pushed.code, created: false } as const;
+    }
 
     const [notes] = input.prNumber !== null
       ? await tx.select({ body: prReleaseNotes.body }).from(prReleaseNotes).where(and(eq(prReleaseNotes.repositoryId, input.repositoryId), eq(prReleaseNotes.prNumber, input.prNumber)))
       : [];
     const seq = await nextSeq(tx, repo.projectId);
     const code = `${repo.projectCode}-V${seq}`;
+    // Rilasci unici: la nota copre `from_sha..merge_sha`; da qui in avanti i
+    // rilasci consecutivi del repository piastrellano la storia del ramo.
+    const [previous] = await tx
+      .select({ mergeSha: releases.mergeSha })
+      .from(releases)
+      .where(eq(releases.repositoryId, input.repositoryId))
+      .orderBy(desc(releases.mergedAt), desc(releases.createdAt))
+      .limit(1);
     const [row] = await tx
       .insert(releases)
       .values({
@@ -106,10 +128,17 @@ export async function recordRelease(db: Db, input: RecordReleaseInput): Promise<
         mergedGitName: input.mergedGitName,
         viaStubwise: input.viaStubwise,
         releaseNotes: notes?.body?.trim() ? notes.body : null,
+        fromSha: previous?.mergeSha ?? null,
       })
       .onConflictDoNothing()
       .returning({ id: releases.id });
     if (row) {
+      // Rilasci unici: una PR mergiata chiude il raggruppamento dei push
+      // aperto sullo stesso repository (i push di prima restano il loro rilascio).
+      await tx
+        .update(releases)
+        .set({ openUntil: sql`now()` })
+        .where(and(eq(releases.repositoryId, input.repositoryId), eq(releases.origin, "push"), sql`${releases.openUntil} > now()`));
       // Area 8, F2 (S4): `release.merged`, UNA volta per rilascio — solo per uno
       // NUOVO, nella stessa transazione (le riconsegne e il merge da Stubwise
       // della stessa PR trovano quello esistente e non avvisano di nuovo).
@@ -148,6 +177,42 @@ async function mergeFacts(tx: Tx, releaseId: string, input: RecordReleaseInput):
       ...(input.mergedGitName ? { mergedGitName: sql`coalesce(${releases.mergedGitName}, ${input.mergedGitName})` } : {}),
     })
     .where(eq(releases.id, releaseId));
+}
+
+/**
+ * Il rilascio da push dello stesso commit (rilasci unici): lo sha si confronta
+ * per prefisso nei due versi, come `sameCommit`, perché una strada può dare lo
+ * sha abbreviato. Solo `origin = 'push'`: una PR non si converte in un'altra.
+ */
+async function findPushRelease(tx: Tx, input: RecordReleaseInput): Promise<{ id: string; code: string } | null> {
+  const [row] = await tx
+    .select({ id: releases.id, code: releases.code })
+    .from(releases)
+    .where(
+      and(
+        eq(releases.repositoryId, input.repositoryId),
+        eq(releases.origin, "push"),
+        or(
+          sql`starts_with(${releases.mergeSha}, ${input.mergeSha})`,
+          sql`starts_with(${input.mergeSha}, ${releases.mergeSha})`,
+          // Il push del merge può stare DENTRO il gruppo, con la testa già
+          // avanzata oltre (revisione): conta ogni push del rilascio.
+          sql`exists (select 1 from ${releasePushes} where ${releasePushes.releaseId} = ${releases.id} and (starts_with(${releasePushes.afterSha}, ${input.mergeSha}) or starts_with(${input.mergeSha}, ${releasePushes.afterSha})))`,
+        ),
+      ),
+    )
+    .limit(1)
+    .for("update");
+  return row ?? null;
+}
+
+/** Il rilascio da push diventa quello della PR: i dati della PR, il raggruppamento chiuso, i fatti uniti. */
+async function convertPushRelease(tx: Tx, releaseId: string, input: RecordReleaseInput): Promise<void> {
+  await tx
+    .update(releases)
+    .set({ origin: "pr", prNumber: input.prNumber, prUrl: input.prUrl, title: input.title, openUntil: null })
+    .where(eq(releases.id, releaseId));
+  await mergeFacts(tx, releaseId, input);
 }
 
 async function findExisting(tx: Tx, input: RecordReleaseInput): Promise<{ id: string; code: string } | null> {
@@ -280,6 +345,11 @@ async function rowOf(db: Db, viewer: Viewer, release: ReleaseRecord, now: Date, 
       fixTask,
       permissions: { fix, startFix: fix && scope.perms?.has("runs.start") === true && !scope.budgetExhausted },
       waitsOnViewer: status.kind === "failed" && !fixOpen && release.mergedBy === viewer.id,
+      origin: release.origin,
+      fromSha: release.fromSha,
+      rewritten: release.rewritten,
+      open: release.openUntil !== null && release.openUntil.getTime() > now.getTime(),
+      hasNote: (await db.select({ id: releaseNotesWritten.id }).from(releaseNotesWritten).where(eq(releaseNotesWritten.releaseId, release.id)).limit(1)).length > 0,
     },
   };
 }
@@ -308,22 +378,35 @@ export const likeNeedle = (q: string) => `%${q.trim().replace(/[\\%_]/g, (c) => 
  * rilascio di un progetto invisibile non esce nemmeno come conteggio. Dal più
  * recente; lo stato è quello derivato delle pagine.
  */
-export async function searchReleases(db: Db, viewer: Viewer, q: string, now = new Date()): Promise<ReleaseSearchResult[]> {
+export async function searchReleases(db: Db, viewer: Viewer, q: string, now = new Date()): Promise<(ReleaseSearchResult | ReleaseNoteSearchResult)[]> {
   if (q.trim().length < SEARCH_MIN_CHARS) return [];
   const scope = await visibleProjectIds(db, viewer);
   if (!isAllProjects(scope) && scope.length === 0) return [];
   const needle = likeNeedle(q);
+  // Rilasci unici: anche il testo della nota del rilascio (full-text).
+  const tsq = sql`websearch_to_tsquery('english', ${q.trim()})`;
+  const noteMatches = sql`exists (select 1 from ${releaseNotesWritten} where ${releaseNotesWritten.releaseId} = ${releases.id} and ${releaseNotesWritten.searchTsv} @@ ${tsq})`;
   const rows = await db
     .select({ release: releases, projectCode: projects.code })
     .from(releases)
     .innerJoin(projects, eq(projects.id, releases.projectId))
-    .where(and(inProjectsStrict(releases.projectId, scope), or(ilike(releases.code, needle), ilike(releases.title, needle))))
+    .where(and(inProjectsStrict(releases.projectId, scope), or(ilike(releases.code, needle), ilike(releases.title, needle), noteMatches)))
     .orderBy(desc(releases.mergedAt))
     .limit(SEARCH_LIMIT);
+  // E le note dello STORICO (senza rilascio), nello stesso filtro dei progetti.
+  const history = await db
+    .select({ id: releaseNotesWritten.id, title: releaseNotesWritten.title, projectId: projects.id, writtenAt: releaseNotesWritten.writtenAt, projectCode: projects.code })
+    .from(releaseNotesWritten)
+    // Il progetto ATTUALE del repository (una nota segue il repository spostato).
+    .innerJoin(repositories, eq(repositories.id, releaseNotesWritten.repositoryId))
+    .innerJoin(projects, eq(projects.id, repositories.projectId))
+    .where(and(inProjectsStrict(projects.id, scope), isNull(releaseNotesWritten.releaseId), sql`${releaseNotesWritten.searchTsv} @@ ${tsq}`))
+    .orderBy(sql`ts_rank_cd(${releaseNotesWritten.searchTsv}, ${tsq}, 32) desc`, desc(releaseNotesWritten.writtenAt))
+    .limit(Math.max(0, SEARCH_LIMIT - rows.length));
   // In blocco (review del lotto 5, M-9): repository e run in due query, la
   // produzione una volta per repository; lo stato con la regola delle pagine.
   const statuses = await releaseStatusesOf(db, rows.map((r) => r.release), now);
-  return rows.map(({ release, projectCode }) => ({
+  const found: (ReleaseSearchResult | ReleaseNoteSearchResult)[] = rows.map(({ release, projectCode }) => ({
     kind: "release" as const,
     id: release.id,
     code: release.code,
@@ -332,6 +415,10 @@ export async function searchReleases(db: Db, viewer: Viewer, q: string, now = ne
     projectCode,
     status: statuses.get(release.id)?.kind ?? "unknown",
   }));
+  for (const n of history) {
+    found.push({ kind: "release_note", id: n.id, label: n.title, projectId: n.projectId, projectCode: n.projectCode, writtenAt: n.writtenAt.toISOString() });
+  }
+  return found;
 }
 
 /** Lo stato derivato di più rilasci, letti in blocco: la stessa regola di {@link releaseStatusById}. */
@@ -390,6 +477,7 @@ export async function getRelease(db: Db, viewer: Viewer, code: string, now = new
     relatedTaskCode: await relatedTaskCodeOf(db, viewer, r),
     fixBlock: scope.budgetExhausted ? { reason: "monthly_budget" } : null,
     productionServer: production.serverId && server ? { serverId: production.serverId, serverName: server.name, reportedSha: production.reportedSha } : null,
+    note: await releaseNoteOf(db, r.id),
   };
 }
 

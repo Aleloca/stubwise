@@ -34,12 +34,10 @@ import {
   DocsForbidden,
   DocsGroup,
   GenerationLine,
-  MinorMark,
   PageRefRow,
   ReadingSkeleton,
   isForbidden,
   productPages,
-  releaseFirstLine,
   rowLinkClass,
   spaceLink,
   spaceKey,
@@ -353,8 +351,8 @@ function HomeColumn({
 }
 
 /**
- * I Docs notturni del progetto sono spenti (area 9c, Task 6): DocsHome e le
- * note di rilascio non promettono niente «every night». Finché gli
+ * I Docs notturni del progetto sono spenti (area 9c, Task 6): DocsHome non
+ * promette niente «every night». Finché gli
  * interruttori non sono letti, falso: mai «off» per sicurezza.
  */
 export function useNightlyOff(projectId: string): boolean {
@@ -364,7 +362,6 @@ export function useNightlyOff(projectId: string): boolean {
 
 function HomeBody({ project, home }: { project: Project; home: ProjectDocsHome }) {
   const { t, i18n } = useTranslation();
-  const nightlyOff = useNightlyOff(project.id);
   const { viewer } = useViewer();
   const people = usePeople().data;
   // Lo spazio Prodotto (area 11a): c'è quando la lettura lo porta; una
@@ -476,41 +473,6 @@ function HomeBody({ project, home }: { project: Project; home: ProjectDocsHome }
         )}
       </DocsGroup>
 
-      {/* Senza repository non ci sono commit né note di rilascio: niente WHAT'S NEW ([PS 4]). */}
-      {home.spaces.length > 0 && (
-        <DocsGroup title={t("docs.groups.whatsNew")}>
-          {home.whatsNew.length === 0 ? (
-            <p className="border-t border-rule px-2 py-3 text-md text-ink-muted">
-              {nightlyOff
-                ? t("projectEffects.docs.noReleases", { code: project.code })
-                : t("docs.home.noReleases")}
-            </p>
-          ) : (
-            <ul aria-label={t("docs.groups.whatsNew")} className="border-t border-rule">
-              {home.whatsNew.map((r) => (
-                <li
-                  key={r.id}
-                  className="grid grid-cols-[56px_minmax(0,1fr)] gap-x-3 gap-y-0.5 border-b border-rule px-2 py-2.5"
-                >
-                  <span className="num text-md font-semibold text-ink">{r.version}</span>
-                  <span className="flex min-w-0 items-center gap-2 text-xs text-ink-muted">
-                    <span className="truncate">{r.repositoryName}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="num shrink-0">{formatDate(r.date, i18n.language)}</span>
-                    {r.minor && <MinorMark />}
-                  </span>
-                  <span
-                    className="col-start-2 truncate text-md text-ink"
-                    title={releaseFirstLine(r)}
-                  >
-                    {releaseFirstLine(r)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </DocsGroup>
-      )}
     </>
   );
 }

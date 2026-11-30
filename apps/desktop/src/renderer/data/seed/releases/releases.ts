@@ -16,6 +16,11 @@ import { daysFromToday } from "../dates";
 //   suo commit.
 // - STW-V2 (#405, STW-1): senza pipeline, mergiato da Marco fuori da
 //   Stubwise, non ancora in produzione.
+//
+// Rilasci unici (29 nov 2026): AUD-V1 e STW-V1 hanno la nota del giro della
+// notte (STW-V1 tocca una pagina dei Docs); gli altri la aspettano ancora
+// («Note coming tonight»). Le note di prima stanno nello storico
+// (`history.ts`).
 
 const at = (days: number, hms: string) => `${daysFromToday(-days)}T${hms}Z`;
 
@@ -106,6 +111,15 @@ export const RELEASES: Release[] = [
     ],
     seenInProductionAt: at(15, "12:42:00"),
     fixTaskId: null,
+    // Rilasci unici: la nota scritta dal giro della notte dopo il merge.
+    note: {
+      id: "rn-aud-1",
+      title: "The legacy SMS module is gone",
+      body: "Reminders and follow-ups are sent by email only.\n\n- The SMS settings page is removed.\n- Old SMS reminders are kept in the call history.",
+      significant: true,
+      pageIds: [],
+      writtenAt: at(14, "03:00:00"),
+    },
   },
   {
     id: "rel8-aud-2",
@@ -169,6 +183,14 @@ export const RELEASES: Release[] = [
     runs: [],
     seenInProductionAt: at(6, "16:05:00"),
     fixTaskId: null,
+    note: {
+      id: "rn-stw-1",
+      title: "A visible focus ring in the notifications panel",
+      body: "Moving through the notifications with the keyboard now shows where the focus is.",
+      significant: false,
+      pageIds: ["doc-stw-notifications"],
+      writtenAt: at(5, "03:00:00"),
+    },
   },
   {
     id: "rel8-stw-2",

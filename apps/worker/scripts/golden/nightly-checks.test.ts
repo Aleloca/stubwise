@@ -86,7 +86,6 @@ describe("nightChecks", () => {
           body: p.touched ? `${p.body}\n\naggiornata` : p.body,
           generationId: GEN,
         })),
-        { id: "rel", slug: "release-x", kind: "releases", sourcePath: null, body: "nota", generationId: null },
         { id: "new", slug: "spedizioni", kind: "technical", sourcePath: "src/shipping", body: "spedizioni", generationId: GEN },
       ],
       items: [
@@ -95,6 +94,7 @@ describe("nightChecks", () => {
         { phase: "page_create", key: `src/shipping@${fx.headSha}`, status: "done", lastError: null },
       ],
       bookmark: fx.headSha,
+      notes: [{ releaseId: "rel", title: "Golden release" }],
     };
   }
 

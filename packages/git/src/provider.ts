@@ -203,6 +203,10 @@ export interface PushWebhookEvent {
   afterSha: string;
   /** Commit inclusi nel push, dal più vecchio al più recente come li espone il provider. */
   commits: { sha: string; message: string }[];
+  /** Rilasci unici (29 nov 2026): un force push (la storia del ramo è riscritta). Assente se il provider non lo dice. */
+  forced?: boolean;
+  /** Chi ha pushato, col nome del provider (GitHub `pusher.name`, Bitbucket `actor.display_name`). */
+  pusherName?: string;
 }
 
 /**

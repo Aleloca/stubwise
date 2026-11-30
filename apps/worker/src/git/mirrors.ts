@@ -1374,6 +1374,38 @@ export class MirrorManager {
   }
 
   /**
+   * Rilasci unici (29 nov 2026): i commit (non merge) di un rilascio,
+   * `from..to`, dal più recente. `from` è la testa del rilascio precedente;
+   * assente, o non più nel mirror, vale `to^1..to` (i commit che il merge
+   * porta, o il commit di un push), con `fallback: true` se `from` c'era.
+   * `to` che non c'è più: nessun commit, `fallback: true`. Sha validati.
+   */
+  async listCommitsBetween(
+    project: MirrorProject,
+    fromSha: string | null,
+    toSha: string,
+    opts?: { skipFetch?: boolean }
+  ): Promise<{ commits: string[]; subjects: string[]; fallback: boolean }> {
+    if (!SHA_RE.test(toSha)) throw new InvalidShaError(toSha);
+    const cwd = await this.mirrorDirForRead(project, opts);
+    if (!(await this.commitExists(cwd, toSha))) return { commits: [], subjects: [], fallback: true };
+    const usable = fromSha !== null && SHA_RE.test(fromSha) && (await this.commitExists(cwd, fromSha));
+    let range: string[];
+    if (usable) range = [`${fromSha}..${toSha}`];
+    else {
+      const parents = (await this.git(["rev-list", "--parents", "-n", "1", toSha, "--"], { cwd })).trim().split(/\s+/).slice(1);
+      range = parents.length > 0 ? [`${toSha}^1..${toSha}`] : [toSha];
+    }
+    // Sha e oggetto (la nota semplice si scrive da qui, senza riassunti): un commit per riga.
+    const out = await this.git(["log", "--no-merges", "--format=%H%x09%s", ...range, "--"], { cwd });
+    const rows = nonEmptyLines(out).map((line) => {
+      const tab = line.indexOf("\t");
+      return tab === -1 ? { sha: line, subject: "" } : { sha: line.slice(0, tab), subject: line.slice(tab + 1) };
+    });
+    return { commits: rows.map((r) => r.sha), subjects: rows.map((r) => r.subject), fallback: !usable && fromSha !== null };
+  }
+
+  /**
    * Antenati (non merge) di `sha`, compreso, con committer date >= `since`:
    * l'ascendenza ESATTA che serve alla rete di D32 (`planDocs`) e alla
    * contabilità di `finalizeGeneration` (R4). Sha validato.

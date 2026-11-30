@@ -23,7 +23,7 @@ import {
   type NightlyItem,
   type NightlyPhase,
 } from "./queue.js";
-import { enqueueReleaseItem, runReleaseItem } from "./release.js";
+import { enqueueReleaseNotesItem, runReleaseItem } from "./release.js";
 import { nightNeedsResume, type NightlyDeps, type NightlyRepo, type NightResult } from "./types.js";
 
 /**
@@ -110,6 +110,9 @@ interface LoadedRepo {
  */
 const docsNightlyOn = sql<boolean>`(${projects.docAutoUpdate} AND 'docs' = any(${projects.modules}))`;
 
+/** Rilasci unici: la sezione Rilasci del progetto è accesa (modulo `releases`). */
+const releasesOn = sql<boolean>`('releases' = any(${projects.modules}))`;
+
 async function loadRepos(deps: NightlyDeps, repositoryId: string | undefined): Promise<LoadedRepo[]> {
   const rows = await deps.db
     .select({
@@ -131,7 +134,10 @@ async function loadRepos(deps: NightlyDeps, repositoryId: string | undefined): P
     .innerJoin(gitAccounts, eq(repositories.gitAccountId, gitAccounts.id))
     .where(
       and(
-        or(eq(projects.dailyReportEnabled, true), docsNightlyOn),
+        // Rilasci unici: anche la sezione Rilasci accesa porta il repository nel
+        // giro, per la nota dei suoi rilasci (semplice, a zero token, se i Docs
+        // notturni sono spenti; senza report né Docs, nemmeno i riassunti).
+        or(eq(projects.dailyReportEnabled, true), docsNightlyOn, releasesOn),
         // Area 9, F4 (review I1): un progetto con la coda in pausa resta FUORI
         // dal giro intero — niente mirror, niente worktree, niente pagine
         // pianificate su riassunti a metà (un claim nullo per la pausa non è
@@ -401,7 +407,9 @@ export async function runNight(
         runs.push({
           repo,
           exclusive: l.exclusive,
-          stage: "summary",
+          // Un repository nel giro solo per le note dei rilasci non paga
+          // nemmeno i riassunti rimasti in coda da quando report o Docs erano accesi (revisione).
+          stage: repo.dailyReport || repo.docsNightly ? "summary" : "release",
           plan: plan === null || plan === "generation_running" ? null : plan,
           notes: [],
           releaseWaits: new Set(),
@@ -503,11 +511,28 @@ async function planRepository(
     await deps.mirrors.ensureMirror(repo.project);
   }
   const since = new Date(now.getTime() - deps.config.summaryWindowDays * DAY_MS);
-  const recent = await deps.mirrors.listRecentCommits(repo.project, since, { skipFetch: true });
+  // I riassunti servono al report e ai Docs: un repository nel giro solo per
+  // la nota dei rilasci (entrambi spenti) non ne paga nessuno.
+  const recent = repo.dailyReport || repo.docsNightly ? await deps.mirrors.listRecentCommits(repo.project, since, { skipFetch: true }) : [];
   await enqueueSummaries(deps, repo, recent, night);
+  const plan = await planDocsIfOn(deps, repo, recent, night, generationRunning);
+  // Rilasci unici: la nota di ogni rilascio chiuso, su OGNI repository (con i
+  // Docs notturni spenti è la nota semplice, a zero token). `planToSha` lega
+  // le note alle pagine della stessa notte (i link a fine fase 4).
+  await enqueueReleaseNotesItem(deps, repo, night, typeof plan === "object" && plan !== null ? plan.toSha : null);
+  return plan;
+}
+
+/** Il piano dei Docs della notte, solo con «Docs aggiornati ogni notte» acceso. */
+async function planDocsIfOn(
+  deps: NightlyDeps,
+  repo: NightlyRepo,
+  recent: { sha: string }[],
+  night: string,
+  generationRunning: boolean,
+): Promise<DocsPlan | "generation_running" | null> {
   if (!repo.docsNightly) return null;
   if (generationRunning) return "generation_running";
-
   const plan = await planDocs(deps, repo);
   if (isPlanSkip(plan)) return plan.skipped === "generation_running" ? "generation_running" : null;
   if (plan.missingSummaries.length > 0) {
@@ -515,7 +540,6 @@ async function planRepository(
     const outside = plan.missingSummaries.filter((s) => !listed.has(s));
     await enqueueSummaries(deps, repo, await commitsBySha(deps, repo, outside, night), night);
   }
-  await enqueueReleaseItem(deps, repo, plan, night);
   return plan;
 }
 
@@ -608,7 +632,8 @@ async function stepRepository(
     if (run.stage === "summary") {
       const item = await claim(deps, run, "summary", night);
       if (!item) {
-        run.stage = run.plan ? "release" : "done";
+        // Le note dei rilasci per tutti; le pagine dopo, solo con un piano dei Docs.
+        run.stage = "release";
         continue;
       }
       const commit = readCommit(item.payload);
@@ -636,9 +661,13 @@ async function stepRepository(
     }
 
     if (run.stage === "release") {
-      const plan = run.plan!;
+      const plan = run.plan;
       const item = await claim(deps, run, "release", night);
       if (!item) {
+        if (!plan) {
+          run.stage = "done";
+          return "idle";
+        }
         await planPages(deps, repo, plan, run.notes, night);
         run.stage = "pages";
         continue;
@@ -646,7 +675,7 @@ async function stepRepository(
       const out = await runReleaseItem(deps, repo, item);
       if (out.status === "done") {
         // runReleaseItem ha già chiuso l'elemento.
-        if (out.notes) run.notes.push(out.notes);
+        run.notes.push(...out.notes);
         result.itemsDone++;
         return "progress";
       }
@@ -750,9 +779,19 @@ export async function hasPendingNightWork(deps: Pick<NightlyDeps, "db">, night: 
         eq(nightlyItems.status, "pending"),
         sql`(${nightlyItems.claimedAt} IS NULL OR ${nightlyItems.claimedAt} < now() - ${NIGHTLY_ITEM_LEASE_MS} * interval '1 millisecond')`,
         sql`(${nightlyItems.lastFailedNight} IS NULL OR ${nightlyItems.lastFailedNight} <> ${night}::date)`,
-        or(eq(projects.dailyReportEnabled, true), docsNightlyOn),
-        // Gli elementi dei Docs di un progetto col modulo spento aspettano in coda: non fanno ripartire il giro.
-        or(inArray(nightlyItems.phase, ["summary", "daily_report"]), sql`'docs' = any(${projects.modules})`),
+        // Per fase, come il giro li consuma (revisione dei rilasci unici):
+        // riassunti e report col report o i Docs notturni accesi; le note dei
+        // rilasci anche col solo modulo Rilasci (`loadRepos`); gli elementi
+        // dei Docs di un progetto col modulo spento aspettano in coda.
+        or(
+          and(inArray(nightlyItems.phase, ["summary", "daily_report"]), or(eq(projects.dailyReportEnabled, true), docsNightlyOn)),
+          and(eq(nightlyItems.phase, "release"), or(releasesOn, docsNightlyOn)),
+          and(
+            inArray(nightlyItems.phase, ["page_update", "page_create"]),
+            or(eq(projects.dailyReportEnabled, true), docsNightlyOn),
+            sql`'docs' = any(${projects.modules})`,
+          ),
+        ),
         // Gli elementi di un progetto in pausa non fanno ripartire il giro (review M4).
         // La pausa di F4 e l'archivio di F6, dal frammento condiviso.
         projectQueueRunnable(sql`${projects.id}`),

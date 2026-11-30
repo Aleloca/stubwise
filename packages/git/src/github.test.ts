@@ -1097,6 +1097,23 @@ describe("GitHubProvider.parsePushEvent", () => {
     ).toEqual([]);
   });
 
+  it("rilasci unici: dice se è un force push e chi ha pushato", () => {
+    const event = provider.parsePushEvent(
+      { "x-github-event": "push" },
+      { ...pushBody, forced: true, pusher: { name: "octo", email: "o@example.com" } }
+    );
+    expect(event?.forced).toBe(true);
+    expect(event?.pusherName).toBe("octo");
+    expect(provider.parsePushEvent({ "x-github-event": "push" }, { ...pushBody, forced: false })?.forced).toBe(false);
+  });
+
+  it("rilasci unici: senza forced né pusher i due campi mancano, non è un errore", () => {
+    const event = provider.parsePushEvent({ "x-github-event": "push" }, { ...pushBody, forced: "yes", pusher: { name: 3 } });
+    expect(event).not.toBeNull();
+    expect(event?.forced).toBeUndefined();
+    expect(event?.pusherName).toBeUndefined();
+  });
+
   it("returns null for tag pushes (refs/tags/...)", () => {
     expect(
       provider.parsePushEvent({ "x-github-event": "push" }, { ...pushBody, ref: "refs/tags/v1.0.0" })

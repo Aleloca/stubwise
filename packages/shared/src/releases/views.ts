@@ -24,6 +24,21 @@ export interface ReleaseSearchResult {
   status: ReleaseStatus["kind"];
 }
 
+/**
+ * Rilasci unici: una nota dello STORICO trovata da ⌘K (il testo combacia).
+ * Il link è la vista Storico della sezione Rilasci del progetto. Limite
+ * accettato: un'app desktop di prima, contro un server nuovo, lo riceve e lo
+ * mostra come un rilascio senza stato (il dmg si aggiorna a mano).
+ */
+export interface ReleaseNoteSearchResult {
+  kind: "release_note";
+  id: string;
+  label: string;
+  projectId: string;
+  projectCode: string;
+  writtenAt: string;
+}
+
 /** Una run di CI del commit di merge, come l'ha letta il provider. Il log sta sul provider (P-1 = a): `url`. */
 export interface ReleaseRun {
   id: string;
@@ -68,6 +83,65 @@ export interface ReleaseRow {
   permissions?: { fix: boolean; startFix?: boolean };
   /** Fallito, nessuna task di riparazione aperta, e il merge l'ha fatto chi guarda ([R 6]). */
   waitsOnViewer?: boolean;
+  /**
+   * Rilasci unici (29 nov 2026): `push` = un push diretto sul ramo di
+   * rilascio (allora `prNumber` è null e `prUrl` è il confronto delle
+   * modifiche). Assente da un server più vecchio = `pr`.
+   */
+  origin?: "pr" | "push";
+  /** Da dove parte: la testa del rilascio precedente (null = non si sa). */
+  fromSha?: string | null;
+  /** Nato da un force push: la storia del ramo è stata riscritta. */
+  rewritten?: boolean;
+  /** I push si stanno ancora raggruppando in questo rilascio (la nota arriva dopo). */
+  open?: boolean;
+  /** C'è la nota del rilascio (il testo è nel dettaglio). */
+  hasNote?: boolean;
+}
+
+/** Una pagina dei Docs che la nota tocca. */
+export interface ReleaseNoteLink {
+  slug: string;
+  title: string;
+}
+
+/**
+ * La nota di un rilascio, o una dello STORICO (le note del giro notturno di
+ * prima, nella sezione Rilasci): scritta dai riassunti dei commit, in sola
+ * lettura.
+ */
+export interface ReleaseNote {
+  id: string;
+  title: string;
+  /** Markdown. */
+  body: string;
+  /** false = cambiamenti minori, senza effetto per chi usa il prodotto. */
+  significant: boolean;
+  links: ReleaseNoteLink[];
+  writtenAt: string;
+}
+
+/** Una riga dello storico delle note di un progetto. */
+export interface ReleaseHistoryRow {
+  id: string;
+  repositoryId: string;
+  repositoryName: string;
+  title: string;
+  significant: boolean;
+  writtenAt: string;
+  /** Le prime righe del testo, senza markdown. */
+  excerpt: string;
+}
+
+/** `GET /api/release-notes/:id`: una nota dello storico, intera. */
+export interface ReleaseHistoryNote extends ReleaseNote {
+  projectId: string;
+  repositoryId: string;
+  repositoryName: string;
+  fromSha: string | null;
+  toSha: string | null;
+  /** Il rilascio della nota, se ne ha uno (le note dello storico no). */
+  releaseCode: string | null;
 }
 
 /** `GET /api/releases/:code`: il rilascio intero. */
@@ -83,6 +157,8 @@ export interface ReleaseDetail extends ReleaseRow {
   fixBlock?: { reason: "monthly_budget" } | null;
   /** Il server della repository nell'ambiente di produzione e il commit che riporta (R-L2). */
   productionServer?: { serverId: string; serverName: string; reportedSha: string | null } | null;
+  /** Rilasci unici: la nota del rilascio; null = non ancora scritta (arriva col giro della notte). */
+  note?: ReleaseNote | null;
 }
 
 /** `POST /api/releases/:code/fix`: la task (nuova o già aperta), se la nota è entrata, se Claude è partito. */

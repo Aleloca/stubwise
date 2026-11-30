@@ -1716,6 +1716,13 @@
       "when": 1806019200000,
       "tag": "0250_posta_solo_v2_drop",
       "breakpoints": true
+    },
+    {
+      "idx": 251,
+      "version": "7",
+      "when": 1806105600000,
+      "tag": "0251_rilasci_unici",
+      "breakpoints": true
     }
   ]
 }

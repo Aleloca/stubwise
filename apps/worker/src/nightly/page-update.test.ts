@@ -5,6 +5,7 @@ import {
   docPagePendingCommits,
   docPages,
   nightlyItems,
+  releaseNotesWritten,
   repositories,
 } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
@@ -489,13 +490,14 @@ describe("advanceBookmarkIfDone", () => {
     const gen = await seedCurrentGeneration(testDb.db, repositoryId, BOOKMARK);
     const page = await seedPage(gen);
     await seedCommitSummary(testDb.db, repositoryId, sha("1"), { files: ["src/auth/login.ts"], onDefaultBranch: true });
+    // Rilasci unici: la nota è una riga di `release_notes_written`, legata al piano da `planToSha`.
     const [note] = await testDb.db
-      .insert(docPages)
-      .values({ repositoryId, generationId: null, kind: "releases", slug: "release-x", title: "Release", body: "x" })
-      .returning({ id: docPages.id });
+      .insert(releaseNotesWritten)
+      .values({ projectId, repositoryId, title: "Release", body: "x", source: "nightly_history" })
+      .returning({ id: releaseNotesWritten.id });
     await enqueueItems(
       testDb.db,
-      [{ repositoryId, projectId, phase: "release", key: `${BOOKMARK}..${HEAD}`, payload: { toSha: HEAD, pageId: note!.id } }],
+      [{ repositoryId, projectId, phase: "release", key: `notes:X-V1`, payload: { toSha: sha("a"), planToSha: HEAD, noteIds: [note!.id] } }],
       NIGHT3,
     );
     await testDb.db.update(nightlyItems).set({ status: "done" }).where(eq(nightlyItems.phase, "release"));
@@ -503,7 +505,7 @@ describe("advanceBookmarkIfDone", () => {
     const { deps } = makeDeps();
     expect(await runPageUpdateItem(deps, repo(), WT, await claim())).toBe("updated");
     expect(await advanceBookmarkIfDone(deps, repo(), planOf(gen))).toBe(true);
-    const [row] = await testDb.db.select({ links: docPages.links }).from(docPages).where(eq(docPages.id, note!.id));
+    const [row] = await testDb.db.select({ links: releaseNotesWritten.links }).from(releaseNotesWritten).where(eq(releaseNotesWritten.id, note!.id));
     expect(row!.links).toEqual([{ type: "related", slug: "auth", title: "Authentication" }]);
   });
 });

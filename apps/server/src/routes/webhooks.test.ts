@@ -18,6 +18,7 @@ import {
   prReviewJobs,
   prReviews,
   projects,
+  releasePushes,
   releases,
   repoGraphs,
   repositories,
@@ -1730,6 +1731,76 @@ describe("POST /webhooks/git/:projectSlug — push (build del grafo)", () => {
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
     expect(await graphJobsOf(project.id)).toHaveLength(0);
+  });
+});
+
+describe("POST /webhooks/git/:projectSlug — push sul ramo di rilascio (rilasci unici)", () => {
+  const SHA = (c: string) => c.repeat(40);
+
+  function postPush(slug: string, secret: string, body: string) {
+    return app.inject({
+      method: "POST",
+      url: `/webhooks/git/${slug}`,
+      headers: { "content-type": "application/json", "x-github-event": "push", "x-hub-signature-256": sign(secret, body) },
+      payload: body,
+    });
+  }
+  const pushBody = (branch: string, before: string, after: string, extra: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      ref: `refs/heads/${branch}`,
+      before,
+      after,
+      commits: [
+        { id: SHA("c"), message: "Prima modifica" },
+        { id: after, message: "Pagamenti più veloci\n\nIl corpo del commit" },
+      ],
+      ...extra,
+    });
+  const pushesOf = (repositoryId: string) =>
+    testDb.db.select().from(releasePushes).where(eq(releasePushes.repositoryId, repositoryId)).orderBy(asc(releasePushes.receivedAt));
+  const newProject = (name: string) =>
+    createProject({ name, provider: "github", repoUrl: `https://github.com/acme/${name.toLowerCase().replace(/ /g, "-")}`, defaultBranch: "main", credentials: { token: "tok" } });
+
+  it("un push sul ramo di rilascio si registra, in attesa, con chi ha pushato e l'oggetto della testa", async () => {
+    const project = await newProject("Push Release");
+    const res = await postPush(project.slug, project.webhookSecret, pushBody("main", SHA("a"), SHA("b"), { forced: true, pusher: { name: "octo" } }));
+    expect(res.statusCode).toBe(204);
+    const rows = await pushesOf(project.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      beforeSha: SHA("a"),
+      afterSha: SHA("b"),
+      forced: true,
+      pusherGitName: "octo",
+      headSubject: "Pagamenti più veloci",
+      commitCount: 2,
+      state: "pending",
+      releaseId: null,
+    });
+  });
+
+  it("una riconsegna dello stesso push non duplica la riga", async () => {
+    const project = await newProject("Push Redelivery");
+    const body = pushBody("main", SHA("a"), SHA("d"));
+    expect((await postPush(project.slug, project.webhookSecret, body)).statusCode).toBe(204);
+    expect((await postPush(project.slug, project.webhookSecret, body)).statusCode).toBe(204);
+    expect(await pushesOf(project.id)).toHaveLength(1);
+  });
+
+  it("un altro ramo, o la cancellazione del ramo, non registrano niente", async () => {
+    const project = await newProject("Push Other");
+    await postPush(project.slug, project.webhookSecret, pushBody("feature/x", SHA("a"), SHA("b")));
+    await postPush(project.slug, project.webhookSecret, pushBody("main", SHA("a"), SHA("0")));
+    expect(await pushesOf(project.id)).toHaveLength(0);
+  });
+
+  it("col ramo di rilascio impostato conta quello, non il ramo di default", async () => {
+    const project = await newProject("Push Release Branch");
+    await testDb.db.update(repositories).set({ releaseBranch: "production" }).where(eq(repositories.id, project.id));
+    await postPush(project.slug, project.webhookSecret, pushBody("main", SHA("a"), SHA("b")));
+    expect(await pushesOf(project.id)).toHaveLength(0);
+    await postPush(project.slug, project.webhookSecret, pushBody("production", SHA("a"), SHA("e")));
+    expect((await pushesOf(project.id)).map((r) => r.afterSha)).toEqual([SHA("e")]);
   });
 });
 

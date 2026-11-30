@@ -46,6 +46,9 @@ describe("anti-obiettivo 1: api.releases non avvia mai un rilascio", () => {
         "listMyReleases",
         "getRepositorySettings",
         "searchReleases",
+        // Rilasci unici: lo storico delle note, in sola lettura.
+        "listReleaseHistory",
+        "getReleaseHistoryNote",
         "mergePr",
         "setRepoPrMode",
         "setReleasePipeline",
@@ -1033,5 +1036,60 @@ describe("generazioni e ripristino", () => {
     );
     const res = await releases.mergePr("opr-aud-244");
     expect(res.ok && res.release!.code).toBe("AUD-V4");
+  });
+});
+
+describe("rilasci unici: la nota, i push e lo storico (prototipo)", () => {
+  it("la nota di un rilascio: le pagine toccate solo se chi guarda le legge; senza nota `null`", async () => {
+    as("p-laura");
+    const stw = (await releases.getRelease("STW-V1"))!;
+    expect(stw).toMatchObject({ origin: "pr", rewritten: false, open: false, hasNote: true });
+    expect(stw.note).toMatchObject({
+      id: "rn-stw-1",
+      significant: false,
+      docsSpace: "stubwise",
+      pages: [{ slug: expect.any(String), title: "Notifications and quiet hours" }],
+    });
+    expect((await releases.getRelease("AUD-V3"))!).toMatchObject({ hasNote: false, note: null });
+    // Una pagina eliminata (o che non c'è) sparisce dalle toccate.
+    state.docPages = state.docPages.filter((p) => p.id !== "doc-stw-notifications");
+    expect((await releases.getRelease("STW-V1"))!.note!.pages).toEqual([]);
+  });
+
+  it("lo storico: dal più recente, filtri, cursore; vuoto per chi non vede il progetto", async () => {
+    as("p-laura");
+    const all = await releases.listReleaseHistory(STW);
+    expect(all.items.map((n) => n.id)).toEqual(["rh-stw-3", "rh-stw-2", "rh-stw-1"]);
+    expect(all.next).toBeNull();
+    expect(all.items[0]).toMatchObject({ repositoryName: "stubwise", title: "0.9.0", excerpt: expect.stringContaining("Stalled") });
+    expect((await releases.listReleaseHistory(STW, { significant: true })).items.map((n) => n.id)).toEqual(["rh-stw-3", "rh-stw-1"]);
+    expect((await releases.listReleaseHistory(STW, { q: "PIPELINE" })).items.map((n) => n.id)).toEqual(["rh-stw-1"]);
+    expect((await releases.listReleaseHistory(STW, { before: all.items[0]!.writtenAt })).items.map((n) => n.id)).toEqual(["rh-stw-2", "rh-stw-1"]);
+    expect((await releases.listReleaseHistory(STW, { repositoryId: "repo-aud" })).items).toEqual([]);
+    as("p-sara");
+    expect(await releases.listReleaseHistory(AUD)).toEqual({ items: [], next: null });
+    expect(await releases.getReleaseHistoryNote("rh-aud-2")).toBeNull();
+  });
+
+  it("una nota dello storico, intera; ⌘K trova le note per testo e i rilasci per la loro nota", async () => {
+    as("p-laura");
+    expect(await releases.getReleaseHistoryNote("rh-aud-2")).toMatchObject({
+      projectCode: "AUD",
+      repositoryName: "audin-app",
+      body: "The call history export page and its background job.",
+      releaseCode: null,
+      pages: [{ title: "Exporting the call history" }, { title: "Export job" }],
+    });
+    expect(await releases.getReleaseHistoryNote("rh-nope")).toBeNull();
+    const found = await releases.searchReleases("background job");
+    expect(found).toEqual([
+      expect.objectContaining({ kind: "release_note", id: "rh-aud-2", route: "#/p/AUD/releases?view=history&note=rh-aud-2" }),
+    ]);
+    expect(await releases.searchReleases("legacy sms")).toEqual([
+      expect.objectContaining({ kind: "release", code: "AUD-V1" }),
+    ]);
+    expect(await releases.searchReleases("email only")).toEqual([
+      expect.objectContaining({ kind: "release", code: "AUD-V1" }),
+    ]);
   });
 });

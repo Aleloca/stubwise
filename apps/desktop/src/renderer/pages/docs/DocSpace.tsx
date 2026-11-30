@@ -36,14 +36,12 @@ import {
   DocsForbidden,
   DocsGroup,
   GenerationLine,
-  MinorMark,
   PageRefRow,
   ReadingSkeleton,
   SpaceContext,
   backLinkClass,
   isForbidden,
   productPages,
-  releaseFirstLine,
   rowLinkClass,
   useSpace,
   spaceKey,
@@ -380,10 +378,11 @@ type OptionalBarItem = (typeof OPTIONAL_BAR)[number];
 
 /**
  * La barra secondaria dello spazio (shape §3, §6): nome del repository ·
- * Index · Brief · Releases N · Graph, a destra «Search ⌘K» e «Chat». Le voci
- * non vanno mai a capo: quando la barra è stretta (1024, italiano, nome
- * lungo) Search, Graph e Brief passano, in quest'ordine, nel menu «More».
- * Index, Releases e Chat restano sempre. Le larghezze si misurano su una
+ * Index · Brief · Graph, a destra «Search ⌘K» e «Chat» (le note di rilascio
+ * stanno nei Rilasci dai rilasci unici). Le voci non vanno mai a capo:
+ * quando la barra è stretta (1024, italiano, nome lungo) Search, Graph e
+ * Brief passano, in quest'ordine, nel menu «More». Index e Chat restano
+ * sempre. Le larghezze si misurano su una
  * copia invisibile della barra intera.
  */
 function SpaceBar({
@@ -424,7 +423,7 @@ function SpaceBar({
       bar.clientWidth -
       (parseFloat(style.paddingLeft) || 0) -
       (parseFloat(style.paddingRight) || 0);
-    const fixed = ["pages", "name", "index", "releases", "chat"].reduce(
+    const fixed = ["pages", "name", "index", "chat"].reduce(
       (sum, id) => sum + width(id) + 4,
       0,
     );
@@ -437,7 +436,7 @@ function SpaceBar({
     setHidden((prev) => (prev.join() === next.join() ? prev : next));
   }, []);
 
-  useLayoutEffect(fit, [fit, i18n.language, space.name, space.releases.length, pagesButton]);
+  useLayoutEffect(fit, [fit, i18n.language, space.name, pagesButton]);
   useEffect(() => {
     const bar = nav.current;
     if (!bar || typeof ResizeObserver === "undefined") return;
@@ -447,7 +446,7 @@ function SpaceBar({
   }, [fit]);
 
   const shows = (id: OptionalBarItem) => !hidden.includes(id);
-  const viewLink = (view: "brief" | "releases" | "graph") => (
+  const viewLink = (view: "brief" | "graph") => (
     <Link
       key={view}
       to={`/p/$code/docs/$repo/${view}`}
@@ -455,9 +454,6 @@ function SpaceBar({
       className={barItem}
     >
       {t(`docs.space.${view}`)}
-      {view === "releases" && space.releases.length > 0 && (
-        <span className="num ml-1.5 text-xs text-ink-faint">{space.releases.length}</span>
-      )}
     </Link>
   );
   const nameClass = "max-w-[240px] truncate px-2 text-md font-semibold text-ink";
@@ -489,10 +485,6 @@ function SpaceBar({
           </span>
           <span data-bar="brief" className={barItem}>
             {t("docs.space.brief")}
-          </span>
-          <span data-bar="releases" className={barItem}>
-            {t("docs.space.releases")}
-            <span className="num ml-1.5 text-xs">{space.releases.length}</span>
           </span>
           <span data-bar="graph" className={barItem}>
             {t("docs.space.graph")}
@@ -536,7 +528,6 @@ function SpaceBar({
         {t("docs.space.index")}
       </Link>
       {shows("brief") && viewLink("brief")}
-      {viewLink("releases")}
       {shows("graph") && viewLink("graph")}
       {hidden.length > 0 && (
         <MenuButton
@@ -677,14 +668,14 @@ function useIndexKeys(root: RefObject<HTMLElement | null>) {
 /**
  * L'indice del repository (shape §3): h1 = nome, lo stato della
  * generazione in parole, il riassunto del brief, «Start here», le
- * categorie, le novità, le aggiornate di recente e le più lette.
+ * categorie, le aggiornate di recente e le più lette (le novità stanno nei
+ * Rilasci, dai rilasci unici).
  */
 export function RepoIndex() {
   const { t, i18n } = useTranslation();
   const { project, space, revealCategory } = useSpace();
   const tree = useDocTree(space.repositoryId);
   const product = productPages(tree.data ?? []);
-  const releases = [...space.releases].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
   const article = useRef<HTMLElement>(null);
   useIndexKeys(article);
 
@@ -787,33 +778,6 @@ export function RepoIndex() {
               </ul>
             )}
           </DocsGroup>
-
-          {releases.length > 0 && (
-            <DocsGroup title={t("docs.groups.whatsNew")}>
-              <ul aria-label={t("docs.groups.whatsNew")} className="border-t border-rule">
-                {releases.map((r) => (
-                  <li
-                    key={r.id}
-                    className="flex min-h-11 min-w-0 items-center gap-3 border-b border-rule px-2 py-2"
-                  >
-                    <span className="num w-[60px] shrink-0 text-md font-semibold text-ink">
-                      {r.version}
-                    </span>
-                    <span className="num w-14 shrink-0 text-xs text-ink-muted">
-                      {formatDate(r.date, i18n.language)}
-                    </span>
-                    <span
-                      className="min-w-0 flex-1 truncate text-md text-ink"
-                      title={releaseFirstLine(r)}
-                    >
-                      {releaseFirstLine(r)}
-                    </span>
-                    {r.minor && <MinorMark />}
-                  </li>
-                ))}
-              </ul>
-            </DocsGroup>
-          )}
 
           <DocsGroup title={t("docs.groups.recent")}>
             <ul aria-label={t("docs.groups.recent")} className="border-t border-rule">

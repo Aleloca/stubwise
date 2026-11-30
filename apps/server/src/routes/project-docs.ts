@@ -16,6 +16,7 @@
  * tutto condiviso con le route per-repository, senza duplicazione.
  */
 
+import { appendReleaseNotesContext, retrieveReleaseNotesContext } from "../graph-chat/release-notes.js";
 import {
   docsChatAnswerSchema,
   docSpaceSchema,
@@ -306,7 +307,7 @@ export async function projectDocsRoutes(instance: FastifyInstance): Promise<void
       // scelte già prese dal team su questo progetto, che il modello deve
       // rispettare invece di riproporre le alternative scartate. Fail-open
       // come il grafo — `null` = system identico a prima.
-      const [chunks, graphBlock, decisionBlock, productPagesFound] = await Promise.all([
+      const [chunks, graphBlock, decisionBlock, productPagesFound, releaseNotesBlock] = await Promise.all([
         retrieveChunksForProject(app.db, app.embeddingClient, projectId, message, {
           logger: request.log,
         }),
@@ -324,13 +325,15 @@ export async function projectDocsRoutes(instance: FastifyInstance): Promise<void
           request.log.warn({ err: error, projectId }, "pagine di prodotto non recuperate per la chat dei Docs");
           return [];
         }),
+        // Rilasci unici: le note dei rilasci e lo storico, fuori dai Docs ma nella chat. Fail-open.
+        retrieveReleaseNotesContext(app.db, { projectId, question: message }, request.log),
       ]);
       // Il codice D di ogni fonte (area 5, fetta 1).
       const citations = await withDocCodes(app.db, buildCitations(chunks));
       // Le decisioni per ULTIME: sono vincoli che valgono nonostante ciò che
       // le fonti descrittive dicono (vedi `appendDecisionContext`).
       const system = appendDecisionContext(
-        appendProductContext(appendGraphContext(buildDocsSystemPrompt(chunks), graphBlock), productPagesFound),
+        appendReleaseNotesContext(appendProductContext(appendGraphContext(buildDocsSystemPrompt(chunks), graphBlock), productPagesFound), releaseNotesBlock),
         decisionBlock,
       );
       const history = await loadHistory(app.db, resolvedSessionId);

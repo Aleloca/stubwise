@@ -286,10 +286,10 @@ export async function searchRoutes(instance: FastifyInstance): Promise<void> {
           .where(
             and(
               sql`${docPages.searchTsv} @@ ${tsq}`,
-              // Con `citable=true` le note di rilascio no (review della fetta 1
-              // dell'area 5): non hanno un codice, e nel prototipo non sono
-              // pagine, quindi non si citano col «#» né si aprono da ⌘K.
-              request.query.citable === "true" ? ne(docPages.kind, "releases") : undefined,
+              // Le note di rilascio MAI (rilasci unici, 29 nov 2026): stanno
+              // nella sezione Rilasci (`/api/releases/search`), non nei Docs; le
+              // pagine `releases` rimaste sono lo storico già copiato lì.
+              ne(docPages.kind, "releases"),
               // Solo la generazione corrente del repo (o le pagine manuali,
               // generation_id null): le generazioni stale non compaiono.
               or(

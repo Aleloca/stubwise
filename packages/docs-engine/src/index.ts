@@ -103,6 +103,14 @@ export {
   RELEASE_BODY_START_MARKER,
   RELEASE_BODY_END_MARKER,
 } from "./releases.js";
+export {
+  buildReleasesBatchPrompt,
+  parseReleaseNotesBatch,
+  releaseBlockMarkers,
+  simpleReleaseNote,
+  type BatchRelease,
+  type ReleasesBatchInput,
+} from "./releases-batch.js";
 export type { ReleaseInput, ReleaseNotes, ExistingPage } from "./releases.js";
 
 // ── Auto-aggiornamento Docs (Fase 2): file cambiati → pagine impattate ────────────────

@@ -10,6 +10,7 @@ import { listReleaseQueue, releasePullRequest } from "../services/release.js";
 import { fixRelease, getRelease, listProjectReleases, ReleaseError, searchReleases } from "../services/releases.js";
 import { listOpenPulls, setPrAnalysisOnly } from "../services/pulls.js";
 import { getPrReleaseNotes, putPrReleaseNotes } from "../services/pr-release-notes.js";
+import { getReleaseHistoryNote, listReleaseHistory } from "../services/release-history.js";
 import { authErrorResponses, errorSchema } from "./shared.js";
 
 const releaseParamsSchema = z.object({ id: z.uuid(), repositoryId: z.uuid() });
@@ -41,6 +42,84 @@ export async function releaseRoutes(instance: FastifyInstance): Promise<void> {
   app.get("/projects/:projectId/releases", { config: { access: { kind: "user" }, mcp: { action: "releases.list", summary: "I rilasci di un progetto, con stato e PR comprese.", effect: "read" } }, schema: { params: z.object({ projectId: z.uuid() }) } }, async (request, reply) =>
     handle(reply, async () => ({ items: await listProjectReleases(app.db, request.user!, request.params.projectId) })),
   );
+  // Rilasci unici (29 nov 2026): lo STORICO delle note (le note del giro
+  // notturno di prima), per chi vede il progetto (404 altrimenti, nel servizio).
+  app.get(
+    "/projects/:projectId/release-history",
+    {
+      config: { access: { kind: "user" }, mcp: { action: "releases.history", summary: "Lo storico delle note di rilascio di un progetto (le note del giro notturno di prima), dalla più recente; `q` cerca nel testo.", effect: "read" } },
+      schema: {
+        params: z.object({ projectId: z.uuid() }),
+        querystring: z.object({
+          q: z.string().max(200).optional(),
+          repositoryId: z.uuid().optional(),
+          significant: z.enum(["true", "false"]).optional(),
+          // Il cursore `next` della pagina prima (`<data ISO>|<id>`).
+          before: z.string().max(100).optional(),
+        }),
+        // Lo schema della risposta (mcp-parity, I3a): il serializzatore tiene solo questi campi.
+        response: {
+          200: z.object({
+            items: z.array(
+              z.object({ id: z.uuid(), repositoryId: z.uuid(), repositoryName: z.string(), title: z.string(), significant: z.boolean(), writtenAt: z.string(), excerpt: z.string() }),
+            ),
+            next: z.string().nullable(),
+          }),
+          404: errorSchema,
+          ...authErrorResponses,
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await listReleaseHistory(app.db, request.user!, request.params.projectId, {
+          ...(request.query.q ? { q: request.query.q } : {}),
+          ...(request.query.repositoryId ? { repositoryId: request.query.repositoryId } : {}),
+          significant: request.query.significant === "true",
+          ...(request.query.before ? { before: request.query.before } : {}),
+        });
+      } catch (error) {
+        // Il servizio dello storico risponde solo 404 (progetto invisibile = inesistente).
+        if (error instanceof ReleaseError) return reply.code(404).send({ code: error.code, message: error.message });
+        throw error;
+      }
+    },
+  );
+  app.get(
+    "/release-notes/:id",
+    {
+      config: { access: { kind: "user" }, mcp: { action: "releases.historyNote", summary: "Una nota di rilascio intera (dello storico o di un rilascio), dal suo id.", effect: "read" } },
+      schema: {
+        params: z.object({ id: z.uuid() }),
+        response: {
+          200: z.object({
+            id: z.uuid(),
+            title: z.string(),
+            body: z.string(),
+            significant: z.boolean(),
+            links: z.array(z.object({ slug: z.string(), title: z.string() })),
+            writtenAt: z.string(),
+            projectId: z.uuid(),
+            repositoryId: z.uuid(),
+            repositoryName: z.string(),
+            fromSha: z.string().nullable(),
+            toSha: z.string().nullable(),
+            releaseCode: z.string().nullable(),
+          }),
+          404: errorSchema,
+          ...authErrorResponses,
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await getReleaseHistoryNote(app.db, request.user!, request.params.id);
+      } catch (error) {
+        if (error instanceof ReleaseError) return reply.code(404).send({ code: error.code, message: error.message });
+        throw error;
+      }
+    },
+  );
   // S5b: le PR aperte del progetto, a chi lo vede (la coda resta di `release.merge`).
   app.get("/projects/:projectId/pulls", { config: { access: { kind: "user" }, mcp: { action: "pulls.list", summary: "Le PR aperte di un progetto, con review, stato dei controlli e task collegata.", effect: "read" } }, schema: { params: z.object({ projectId: z.uuid() }) } }, async (request, reply) =>
     handle(reply, async () => ({ items: await listOpenPulls(app.db, app.encryptionKey, request.user!, request.params.projectId) })),
@@ -69,14 +148,18 @@ export async function releaseRoutes(instance: FastifyInstance): Promise<void> {
   app.get(
     "/releases/search",
     {
-      config: { access: { kind: "user" }, mcp: { action: "releases.search", summary: "Cerca un rilascio per codice o titolo nei progetti che vedi.", effect: "read" } },
+      config: { access: { kind: "user" }, mcp: { action: "releases.search", summary: "Cerca un rilascio per codice, titolo o testo della nota, e le note dello storico, nei progetti che vedi.", effect: "read" } },
       schema: {
         querystring: z.object({ q: z.string().max(200).default("") }),
         // Lo schema della risposta (review del lotto 5, M-9): la forma di `ReleaseSearchResult`.
         response: {
           200: z.object({
             items: z.array(
-              z.object({ kind: z.literal("release"), id: z.uuid(), code: z.string(), label: z.string(), projectId: z.uuid(), projectCode: z.string(), status: z.string() }),
+              z.union([
+                z.object({ kind: z.literal("release"), id: z.uuid(), code: z.string(), label: z.string(), projectId: z.uuid(), projectCode: z.string(), status: z.string() }),
+                // Rilasci unici: una nota dello storico il cui testo combacia.
+                z.object({ kind: z.literal("release_note"), id: z.uuid(), label: z.string(), projectId: z.uuid(), projectCode: z.string(), writtenAt: z.string() }),
+              ]),
             ),
           }),
           ...authErrorResponses,

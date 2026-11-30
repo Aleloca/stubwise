@@ -21,6 +21,9 @@ describe("i link della nuova app (app-links)", () => {
     const repo = "7b2c9d1e-4444-4555-8666-777788889999";
     expect(appPath({ to: "pullRequest", projectCode: "NEG", repositoryId: repo, prNumber: 88 })).toBe(`/#/p/NEG/releases?pr=${repo}%2388`);
     expect(appPath({ to: "release", projectCode: "NEG", releaseCode: "NEG-V12" })).toBe("/#/p/NEG/releases/NEG-V12");
+    expect(appPath({ to: "releaseNote", projectCode: "NEG", noteId: "7b2c9d1e-4444-4555-8666-777788889999" })).toBe(
+      "/#/p/NEG/releases?view=history&note=7b2c9d1e-4444-4555-8666-777788889999",
+    );
     expect(appPath({ to: "docs", projectCode: "NEG" })).toBe("/#/p/NEG/docs");
     expect(appPath({ to: "chatMessage", channelId: "c1", messageId: "m1" })).toBe("/#/chat/c1?message=m1");
     expect(appPath({ to: "automation", automationCode: "AUD-A1", runNumber: 2 })).toBe("/#/automations/AUD-A1/runs/2");
@@ -72,6 +75,7 @@ describe("revisione dei link: codici vuoti e slug riservati", () => {
   it("M3: un codice di progetto vuoto porta alla Home, mai a /p//…", () => {
     expect(appPath({ to: "docs", projectCode: "" })).toBe("/#/home");
     expect(appPath({ to: "release", projectCode: "", releaseCode: "X-V1" })).toBe("/#/home");
+    expect(appPath({ to: "releaseNote", projectCode: "", noteId: "n1" })).toBe("/#/home");
     expect(appPath({ to: "pullRequest", projectCode: "", repositoryId: "r", prNumber: 1 })).toBe("/#/home");
   });
 

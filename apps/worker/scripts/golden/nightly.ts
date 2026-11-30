@@ -332,6 +332,21 @@ async function main(): Promise<void> {
       seeded.push({ ...p, id: row!.id });
     }
 
+    // Rilasci unici: un rilascio chiuso base..punta, la nota della notte è la sua.
+    await db.insert(t.releases).values({
+      code: "GLD-V1",
+      seq: 1,
+      projectId,
+      repositoryId,
+      prNumber: 1,
+      prUrl: "https://example.test/pr/1",
+      title: "Golden release",
+      mergeSha: fx.headSha,
+      mergedAt: new Date(),
+      viaStubwise: false,
+      fromSha: fx.baseSha,
+    });
+
     const mirrors = new rt.mirrors.MirrorManager({ mirrorsDir });
     const inner: AgentRunner = args.classic
       ? new rt.cli.ClaudeCliRunner({ claudePath: args.claude })
@@ -409,8 +424,14 @@ async function main(): Promise<void> {
       .from(t.docGenerations)
       .where(and(eq(t.docGenerations.id, generationId), eq(t.docGenerations.repositoryId, repositoryId)));
 
+    const notes = await db
+      .select({ releaseId: t.releaseNotesWritten.releaseId, title: t.releaseNotesWritten.title })
+      .from(t.releaseNotesWritten)
+      .where(eq(t.releaseNotesWritten.repositoryId, repositoryId));
+
     const snapshot: NightSnapshot = {
       result,
+      notes,
       summaries: summaries.map((s) => ({ ...s, documented: s.documentedAt !== null })),
       pages: pages.map((p) => ({ ...p, kind: String(p.kind), body: p.body ?? "" })),
       items: items.map((i) => ({ ...i, phase: String(i.phase), status: String(i.status) })),

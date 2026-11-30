@@ -102,7 +102,7 @@ start from events are in the project's **Automations** section (see
 
 | Switch | What it does |
 | --- | --- |
-| **Docs updated every night** | Every night Claude updates the Docs pages touched by new commits and writes the release note. Off: the Docs say they aren't updated. |
+| **Docs updated every night** | Every night Claude updates the Docs pages touched by new commits. Off: the Docs say they aren't updated. Release notes are in Releases either way. |
 | **Daily report** | Every night, a summary of the day's commits in the project's repositories. Off: you can still generate one by hand. |
 | **Backlog discovery** | Feedback and feature requests go to the backlog to be gathered and refined, instead of straight to work. |
 | **Pulse** | When the project sits still, Claude proposes backlog items to restart from, every 1 to 30 days. It needs backlog discovery. |

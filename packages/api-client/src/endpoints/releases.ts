@@ -10,6 +10,9 @@ import {
   type Reader,
   type ReleaseDetail,
   type ReleaseFixResult,
+  type ReleaseHistoryNote,
+  type ReleaseHistoryRow,
+  type ReleaseNoteSearchResult,
   type ReleaseQueueItem,
   type ReleaseRow,
   type ReleaseSearchResult,
@@ -35,8 +38,8 @@ export function createReleaseEndpoints(request: ApiRequest) {
      * ⌘K (rimandi, lotto 5): i rilasci per codice o titolo nei progetti
      * visibili, dal più recente, al massimo 20; meno di 2 caratteri: nessuno.
      */
-    async search(q: string): Promise<ReleaseSearchResult[]> {
-      return (await request<{ items: ReleaseSearchResult[] }>("GET", `/api/releases/search${toQuery({ q })}`)).items;
+    async search(q: string): Promise<(ReleaseSearchResult | ReleaseNoteSearchResult)[]> {
+      return (await request<{ items: (ReleaseSearchResult | ReleaseNoteSearchResult)[] }>("GET", `/api/releases/search${toQuery({ q })}`)).items;
     },
     /** Un rilascio per codice (`AUD-V7`). */
     get(code: string): Promise<ReleaseDetail> {
@@ -69,7 +72,26 @@ export function createReleaseEndpoints(request: ApiRequest) {
     putReleaseNotes(repositoryId: string, prNumber: number, body: string): Promise<PrReleaseNotes> {
       return request("PUT", `/api/repositories/${seg(repositoryId)}/pulls/${prNumber}/release-notes`, { body });
     },
-    /** «Solo analisi» su una PR di un collega (`prs.adopt`). */
+    /**
+     * Rilasci unici: lo storico delle note di un progetto (le note del giro
+     * notturno di prima), dalla più recente; `before` è il cursore `next`.
+     */
+    history(projectId: string, opts: { q?: string; repositoryId?: string; significant?: boolean; before?: string } = {}): Promise<{ items: ReleaseHistoryRow[]; next: string | null }> {
+      return request(
+        "GET",
+        `/api/projects/${seg(projectId)}/release-history${toQuery({
+          q: opts.q,
+          repositoryId: opts.repositoryId,
+          significant: opts.significant ? "true" : undefined,
+          before: opts.before,
+        })}`,
+      );
+    },
+    /** Una nota intera, per id. */
+    historyNote(id: string): Promise<ReleaseHistoryNote> {
+      return request("GET", `/api/release-notes/${seg(id)}`);
+    },
+        /** «Solo analisi» su una PR di un collega (`prs.adopt`). */
     analysisOnly(repositoryId: string, prNumber: number, on: boolean): Promise<{ analysisOnly: { byId: string | null; at: string } | null }> {
       return request(on ? "POST" : "DELETE", `/api/repositories/${seg(repositoryId)}/pulls/${prNumber}/analysis-only`);
     },

@@ -179,7 +179,7 @@ test** posts a sample event to the *saved* address and tells you the outcome
 | | `release.succeeded` | Release succeeded |
 | | `release.failed` | Release failed |
 | Docs | `docs.limit_paused` | Docs paused, or the nightly run needs attention (`docs.nightly_attention`) |
-| | `docs.release_note` | New release note |
+| | `docs.release_note` | New release note — no longer sent: a release announces itself with `release.merged` |
 | Servers | `monitor` | Server in trouble, down or back to normal (`monitor.alert`, `monitor.recovered`) |
 | | `server.diagnosis_ready` | Claude's diagnosis of a server is ready |
 | Project | `project.pulse` | [Proposal for an idle project](#the-pulse-on-idle-projects) |

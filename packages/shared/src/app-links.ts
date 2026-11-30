@@ -54,6 +54,8 @@ export type AppTarget =
   | { to: "adminServer"; serverCode: string }
   /** Un rilascio: `#/p/ACQ/releases/ACQ-V3`. */
   | { to: "release"; projectCode: string; releaseCode: string }
+  /** Una nota dello storico dei rilasci: `#/p/ACQ/releases?view=history&note=<id>`. */
+  | { to: "releaseNote"; projectCode: string; noteId: string }
   /** Il pannello di una PR nei rilasci: `#/p/ACQ/releases?pr=<repositoryId>%23<n>`. */
   | { to: "pullRequest"; projectCode: string; repositoryId: string; prNumber: number }
   /** Un messaggio della Chat: `#/chat/<canale>?message=<id>`. */
@@ -94,7 +96,9 @@ const query = (params: Record<string, string>) => {
  * repository o una pagina non possono avere (revisione dei link, M4):
  * `#/p/<P>/docs/product` è lo spazio Prodotto, e dentro lo spazio di un
  * repository `new`, `brief`, `releases` e `graph` sono pagine dell'app
- * (`router.tsx`, figli di `/p/$code/docs/$repo`). Uno slug così prende un
+ * (`router.tsx`, figli di `/p/$code/docs/$repo`; `releases` dai rilasci
+ * unici è solo il vecchio indirizzo delle note, che rimanda allo storico
+ * dei Rilasci, e resta riservato). Uno slug così prende un
  * suffisso ({@link unreservedSlug}).
  */
 export const RESERVED_REPOSITORY_SLUGS: readonly string[] = ["product"];
@@ -134,6 +138,8 @@ export function appRoute(target: AppTarget): string {
       return `/admin/servers/${seg(target.serverCode)}`;
     case "release":
       return `/p/${seg(target.projectCode)}/releases/${seg(target.releaseCode)}`;
+    case "releaseNote":
+      return `/p/${seg(target.projectCode)}/releases${query({ view: "history", note: target.noteId })}`;
     case "pullRequest":
       // `#` nel valore: `%23`, come lo legge il pannello delle PR.
       return `/p/${seg(target.projectCode)}/releases?pr=${seg(target.repositoryId)}%23${target.prNumber}`;

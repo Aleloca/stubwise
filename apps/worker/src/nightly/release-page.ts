@@ -1,63 +1,13 @@
-import { docPages, type Db } from "@stubwise/db";
+import { releaseNotesWritten, type Db } from "@stubwise/db";
 import type { ExistingPage } from "@stubwise/docs-engine";
-import { and, eq, isNull } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 /**
- * Pezzi della pagina `releases` della nota di rilascio del giro notturno
- * (Task B6). Spostati IMMUTATI dal vecchio aggiornamento a ogni push
- * (`docs/auto-update.ts`, rimosso dal Task B11), più {@link appendRelatedLinks}
- * che completa i link «related» a fine fase 4 (Task B7).
+ * Pezzi della nota di rilascio del giro notturno: i link «related» alle pagine
+ * dei Docs ({@link buildRelatedLinks} alla scrittura, {@link appendRelatedLinks}
+ * a fine fase 4) e la sezione delle aree non documentate. Dai rilasci unici
+ * (29 nov 2026) la nota è una riga di `release_notes_written`.
  */
-
-/** Sha breve (7 char) per lo slug della release; tollera sha più corti. */
-function shortSha(sha: string): string {
-  return sha.slice(0, 7);
-}
-
-/** Timestamp `YYYYMMDD-HHmm` (UTC) per lo slug della release. */
-function timestampForSlug(now: Date): string {
-  const p = (n: number): string => String(n).padStart(2, "0");
-  return (
-    `${now.getUTCFullYear()}${p(now.getUTCMonth() + 1)}${p(now.getUTCDate())}` +
-    `-${p(now.getUTCHours())}${p(now.getUTCMinutes())}`
-  );
-}
-
-/**
- * Costruisce uno slug univoco per la release: `release-<YYYYMMDD-HHmm>-<shortSha>`. Se
- * collide con una pagina release già esistente (stesso minuto + stesso sha breve) appende
- * un suffisso numerico. Lo slug è univoco tra le pagine PERSISTENTI (generation_id null)
- * del repository (vincolo parziale doc_pages_manual_slug_unique).
- */
-export async function uniqueReleaseSlug(
-  db: Db,
-  repositoryId: string,
-  toSha: string,
-  now: Date,
-): Promise<string> {
-  const base = `release-${timestampForSlug(now)}-${shortSha(toSha)}`;
-  let slug = base;
-  let suffix = 1;
-  // Loop limitato: in pratica al massimo una/due iterazioni (collisione = doppio push
-  // nello stesso minuto sullo stesso sha breve, raro).
-  for (let i = 0; i < 100; i++) {
-    const [existing] = await db
-      .select({ id: docPages.id })
-      .from(docPages)
-      .where(
-        and(
-          eq(docPages.repositoryId, repositoryId),
-          eq(docPages.slug, slug),
-          isNull(docPages.generationId),
-        ),
-      );
-    if (!existing) return slug;
-    slug = `${base}-${suffix}`;
-    suffix += 1;
-  }
-  // Fallback estremo: aggiungi un componente casuale (non dovrebbe mai servire).
-  return `${base}-${Math.random().toString(36).slice(2, 8)}`;
-}
 
 export type RelatedLink = { type: "related"; slug: string; title: string };
 
@@ -92,13 +42,14 @@ export function buildRelatedLinks(
  */
 export async function appendRelatedLinks(
   db: Db,
-  pageId: string,
+  noteId: string,
   pages: { slug: string; title: string }[],
 ): Promise<number> {
+  // Rilasci unici: la nota è una riga di `release_notes_written`, non più una pagina.
   const [page] = await db
-    .select({ links: docPages.links })
-    .from(docPages)
-    .where(and(eq(docPages.id, pageId), eq(docPages.kind, "releases")));
+    .select({ links: releaseNotesWritten.links })
+    .from(releaseNotesWritten)
+    .where(eq(releaseNotesWritten.id, noteId));
   if (!page) return 0;
   const current = Array.isArray(page.links) ? (page.links as RelatedLink[]) : [];
   const seen = new Set(current.map((l) => l.slug));
@@ -110,9 +61,9 @@ export async function appendRelatedLinks(
   }
   if (added.length === 0) return 0;
   await db
-    .update(docPages)
+    .update(releaseNotesWritten)
     .set({ links: [...current, ...added] })
-    .where(eq(docPages.id, pageId));
+    .where(eq(releaseNotesWritten.id, noteId));
   return added.length;
 }
 

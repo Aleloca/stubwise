@@ -10,8 +10,8 @@ import { DOCKED_PANEL_QUERY } from "../../layout/useDetailPanel";
 import { setMatchMedia } from "../../test/setup";
 import { renderRoute } from "../../test/renderRoute";
 
-// Task 3 dei Docs: pannello di generazione, brief, releases, grafo, chat del
-// progetto e del repository.
+// Task 3 dei Docs: pannello di generazione, brief, grafo, chat del progetto e
+// del repository (le note di rilascio, dai rilasci unici, stanno nei Rilasci).
 
 const path = (router: ReturnType<typeof renderRoute>) => router.state.location.pathname;
 const spaceOf = (repositoryId: string) =>
@@ -143,51 +143,21 @@ describe("Docs — brief del repository", () => {
   });
 });
 
-describe("Docs — note di rilascio", () => {
-  it("cerca, «Significant only» toglie le minori, le pagine toccate portano alla pagina", async () => {
-    const router = renderRoute("/p/STW/docs/stubwise", "p-laura");
+describe("Docs — le note di rilascio stanno nei Rilasci (rilasci unici)", () => {
+  it("la barra dello spazio non ha più «Release notes», l'indice nessun «What's new»", async () => {
+    renderRoute("/p/STW/docs/stubwise", "p-laura");
     await screen.findByRole("heading", { level: 1, name: "stubwise" });
     const bar = screen.getByRole("navigation", { name: "stubwise docs" });
-    await userEvent.click(within(bar).getByRole("link", { name: /Release notes 3/ }));
-    expect(await screen.findByRole("heading", { level: 1, name: "Release notes" })).toBeInTheDocument();
-    const list = screen.getByRole("list", { name: "Release notes" });
-    const releases = () => list.querySelectorAll("[data-release]");
-    expect(releases()).toHaveLength(3);
-    // L'elemento della lista non ha un nome suo: lo dice il suo contenuto.
-    expect(within(list).getAllByRole("listitem")[0]).not.toHaveAttribute("aria-label");
-    expect(within(list).getByText("Minor")).toBeInTheDocument();
-    const toggle = screen.getByRole("switch", { name: "Significant only" });
-    expect(toggle).toHaveAttribute("aria-checked", "false");
-    await userEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-checked", "true");
-    expect(releases()).toHaveLength(2);
-    expect(within(list).queryByText("Minor")).toBeNull();
-    await userEvent.type(screen.getByRole("searchbox", { name: "Search release notes" }), "pipeline");
-    expect(releases()).toHaveLength(1);
-    // Cercando il testo resta Markdown (un paragrafo), con la parola evidenziata dentro.
-    const mark = releases()[0]!.querySelector("p mark");
-    expect(mark).toHaveTextContent("pipeline");
-    await userEvent.click(within(list).getByRole("link", { name: /STW-D\d+ Worker pipeline/ }));
-    expect(
-      await screen.findByRole("heading", { level: 1, name: "Worker pipeline" }),
-    ).toBeInTheDocument();
-    expect(path(router)).toBe("/p/STW/docs/stubwise/worker-pipeline");
+    expect(within(bar).queryByRole("link", { name: /Release notes/ })).toBeNull();
+    expect(screen.queryByRole("list", { name: "What's new" })).toBeNull();
   });
 
-  it("nessun risultato lo dice; uno spazio senza note di rilascio anche", async () => {
-    renderRoute("/p/STW/docs/stubwise/releases", "p-laura");
-    await userEvent.type(
-      await screen.findByRole("searchbox", { name: "Search release notes" }),
-      "export",
-    );
-    expect(await screen.findByText("No release notes match “export”")).toBeInTheDocument();
-  });
-
-  it("vuoto", async () => {
-    renderRoute("/p/CBV/docs/bellavista-store/releases", "p-roberta");
-    expect(
-      await screen.findByText("No release notes yet: they're written every night from new commits"),
-    ).toBeInTheDocument();
+  it("il vecchio indirizzo …/docs/<repo>/releases apre lo storico delle note del progetto", async () => {
+    const router = renderRoute("/p/STW/docs/stubwise/releases", "p-laura");
+    expect(await screen.findByRole("heading", { level: 1, name: "History" })).toBeInTheDocument();
+    expect(path(router)).toBe("/p/STW/releases");
+    expect(router.state.location.search).toMatchObject({ view: "history" });
+    expect(await screen.findByRole("list", { name: "History" })).toHaveTextContent("0.9.0");
   });
 });
 
@@ -334,7 +304,7 @@ describe("Docs — grafo", () => {
 });
 
 describe("Docs — barra secondaria", () => {
-  it("a 1024, in italiano e con un nome lungo: Brief, Grafo e Cerca vanno in «Altro»; Note di rilascio resta", async () => {
+  it("a 1024, in italiano e con un nome lungo: Brief, Grafo e Cerca vanno in «Altro»; Indice resta", async () => {
     setMatchMedia(DOCKED_PANEL_QUERY, false);
     act(() => setLanguage("it"));
     const name = "audin-app-mobile-desktop-and-web-clients-of-the-team";
@@ -360,7 +330,8 @@ describe("Docs — barra secondaria", () => {
       const router = renderRoute(`/p/AUD/docs/${name}`, "p-laura");
       await screen.findByRole("heading", { level: 1, name });
       const bar = screen.getByRole("navigation", { name: `Documenti di ${name}` });
-      expect(within(bar).getByRole("link", { name: /Note di rilascio 2/ })).toBeInTheDocument();
+      // Rilasci unici: le note di rilascio non stanno più nella barra.
+      expect(within(bar).queryByRole("link", { name: /Note di rilascio/ })).toBeNull();
       expect(within(bar).getByRole("link", { name: "Indice" })).toBeInTheDocument();
       expect(within(bar).queryByRole("link", { name: "Brief" })).toBeNull();
       expect(within(bar).queryByRole("link", { name: "Grafo" })).toBeNull();
@@ -386,7 +357,7 @@ describe("Docs — barra secondaria", () => {
     await screen.findByRole("heading", { level: 1, name: "audin-app" });
     const bar = screen.getByRole("navigation", { name: "audin-app docs" });
     expect(within(bar).queryByRole("button", { name: /More/ })).toBeNull();
-    for (const name of ["Index", "Brief", /Release notes 2/, "Graph"]) {
+    for (const name of ["Index", "Brief", "Graph"]) {
       expect(within(bar).getByRole("link", { name })).toBeInTheDocument();
     }
   });

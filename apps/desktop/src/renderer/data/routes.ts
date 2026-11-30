@@ -386,6 +386,9 @@ export function isValidSearchParam(path: string, key: string, value: string): bo
     // Releases (area 8a): il pannello di una PR aperta.
     case "pr":
       return isReleasesPath(path) && /^[\w-]+$/.test(value);
+    // Rilasci unici: una nota dello storico (`?view=history&note=<id>`).
+    case "note":
+      return isReleasesPath(path) && /^[\w-]+$/.test(value);
     // Support (area 8a): il pannello di un widget (l'id, o `new`).
     case "widget":
       return isSupportPath(path) && /^[\w-]+$/.test(value);
@@ -441,8 +444,11 @@ export function isValidSearchParam(path: string, key: string, value: string): bo
   }
 }
 
-/** Gli elenchi interi della sezione Releases (`?view=`, shape releases.md [R 3]). */
-export const RELEASES_VIEWS = ["prs", "releases", "environments"] as const;
+/**
+ * Gli elenchi interi della sezione Releases (`?view=`, shape releases.md
+ * [R 3]); `history` è lo storico delle note (rilasci unici, 29 nov 2026).
+ */
+export const RELEASES_VIEWS = ["prs", "releases", "environments", "history"] as const;
 
 /** La sezione Support di un progetto. */
 function isSupportPath(path: string): boolean {

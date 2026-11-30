@@ -1008,7 +1008,7 @@ export class GitHubProvider implements GitProvider {
   parsePushEvent(headers: Record<string, string>, body: unknown): PushWebhookEvent | null {
     if (getHeader(headers, "x-github-event") !== "push") return null;
     if (typeof body !== "object" || body === null) return null;
-    const payload = body as { ref?: unknown; before?: unknown; after?: unknown; commits?: unknown };
+    const payload = body as { ref?: unknown; before?: unknown; after?: unknown; commits?: unknown; forced?: unknown; pusher?: { name?: unknown } };
     if (typeof payload.ref !== "string") return null;
     const prefix = "refs/heads/";
     // Solo i push di branch: i tag (refs/tags/...) e altri ref non interessano.
@@ -1024,7 +1024,14 @@ export class GitHubProvider implements GitProvider {
           return [{ sha: commit.id, message: commit.message }];
         })
       : [];
-    return { branch, beforeSha: payload.before, afterSha: payload.after, commits };
+    return {
+      branch,
+      beforeSha: payload.before,
+      afterSha: payload.after,
+      commits,
+      ...(typeof payload.forced === "boolean" ? { forced: payload.forced } : {}),
+      ...(typeof payload.pusher?.name === "string" && payload.pusher.name !== "" ? { pusherName: payload.pusher.name } : {}),
+    };
   }
 
   verifyWebhook(headers: Record<string, string>, rawBody: string | Buffer, secret: string): boolean {

@@ -13,12 +13,18 @@ import {
   openFixTask,
   openPrViews,
   queueItem,
+  noteViewOf,
+  plainExcerpt,
   releaseHref,
+  releaseNoteHref,
   releaseView,
   sees,
   statusOf,
   type OpenPrView,
   type QueueItem,
+  type ReleaseHistoryNoteView,
+  type ReleaseHistoryPage,
+  type ReleaseHistoryQuery,
   type ReleaseView,
 } from "./visibility";
 
@@ -212,14 +218,39 @@ export interface ReleaseSearchResult {
   status: ReleaseView["status"]["kind"];
 }
 
-/** ⌘K: i rilasci per codice (o titolo), solo nei progetti che chi cerca vede. */
-export async function searchReleases(q: string): Promise<ReleaseSearchResult[]> {
+/** ⌘K (rilasci unici): una nota dello storico il cui testo combacia; apre la vista Storico. */
+export interface ReleaseNoteSearchResult {
+  kind: "release_note";
+  id: string;
+  label: string;
+  route: string;
+  writtenAt: string;
+}
+
+/** Ogni parola della ricerca è nel testo (le stesse regole, piegate, della ricerca del prototipo). */
+const matchesAll = (needle: string, ...texts: string[]): boolean => {
+  const hay = fold(texts.join(" "));
+  return needle.split(/\s+/).every((w) => hay.includes(w));
+};
+
+/**
+ * ⌘K: i rilasci per codice o titolo (o per il testo della loro nota), e le
+ * note dello storico per il testo, solo nei progetti che chi cerca vede.
+ */
+export async function searchReleases(
+  q: string,
+): Promise<(ReleaseSearchResult | ReleaseNoteSearchResult)[]> {
   const me = await gate("releases.searchReleases");
   const needle = fold(q.trim());
   if (!needle) return [];
-  return state.releases
+  const found: (ReleaseSearchResult | ReleaseNoteSearchResult)[] = state.releases
     .filter((r) => sees(me, r.projectId))
-    .filter((r) => fold(r.code).includes(needle) || fold(r.title).includes(needle))
+    .filter(
+      (r) =>
+        fold(r.code).includes(needle) ||
+        fold(r.title).includes(needle) ||
+        (r.note ? matchesAll(needle, r.note.title, r.note.body) : false),
+    )
     .map((r) => ({
       kind: "release" as const,
       id: r.id,
@@ -228,4 +259,73 @@ export async function searchReleases(q: string): Promise<ReleaseSearchResult[]> 
       route: releaseHref(state.projectsById.get(r.projectId)!.code, r.code),
       status: statusOf(r).kind,
     }));
+  const notes = state.releaseHistory
+    .filter((n) => sees(me, n.projectId) && matchesAll(needle, n.title, n.body))
+    .sort((a, b) => b.writtenAt.localeCompare(a.writtenAt))
+    .map((n) => ({
+      kind: "release_note" as const,
+      id: n.id,
+      label: n.title,
+      route: releaseNoteHref(state.projectsById.get(n.projectId)!.code, n.id),
+      writtenAt: n.writtenAt,
+    }));
+  return [...found, ...notes];
+}
+
+/** Quante righe dà una pagina dello storico (come il server). */
+export const HISTORY_PAGE = 50;
+
+/**
+ * Lo STORICO delle note di un progetto (rilasci unici), dalla più recente:
+ * filtro per repository, ricerca nel testo, «Significant only», a pagine
+ * (`before` = la data dell'ultima riga vista). Un progetto che chi guarda
+ * non vede ha lo storico vuoto (R-G5).
+ */
+export async function listReleaseHistory(
+  projectId: string,
+  query: ReleaseHistoryQuery = {},
+): Promise<ReleaseHistoryPage> {
+  const me = await gate("releases.listReleaseHistory");
+  if (!sees(me, projectId)) return { items: [], next: null };
+  const needle = fold(query.q?.trim() ?? "");
+  const rows = state.releaseHistory
+    .filter(
+      (n) =>
+        n.projectId === projectId &&
+        (!query.repositoryId || n.repositoryId === query.repositoryId) &&
+        (!query.significant || n.significant) &&
+        (!query.before || n.writtenAt < query.before) &&
+        (!needle || matchesAll(needle, n.title, n.body)),
+    )
+    .sort((a, b) => b.writtenAt.localeCompare(a.writtenAt) || b.id.localeCompare(a.id));
+  const page = rows.slice(0, HISTORY_PAGE);
+  return {
+    items: page.map((n) => ({
+      id: n.id,
+      repositoryId: n.repositoryId,
+      repositoryName: state.repositories.find((r) => r.id === n.repositoryId)?.name ?? "",
+      title: n.title,
+      significant: n.significant,
+      writtenAt: n.writtenAt,
+      excerpt: plainExcerpt(n.body),
+    })),
+    next: rows.length > HISTORY_PAGE ? page.at(-1)!.writtenAt : null,
+  };
+}
+
+/** Una nota dello storico, intera (`null`: di un progetto che non si vede, o inesistente). */
+export async function getReleaseHistoryNote(id: string): Promise<ReleaseHistoryNoteView | null> {
+  const me = await gate("releases.getReleaseHistoryNote");
+  const n = state.releaseHistory.find((x) => x.id === id);
+  if (!n || !sees(me, n.projectId)) return null;
+  return {
+    ...noteViewOf(me, n.repositoryId, n.projectId, n),
+    projectId: n.projectId,
+    projectCode: state.projectsById.get(n.projectId)!.code,
+    repositoryId: n.repositoryId,
+    repositoryName: state.repositories.find((r) => r.id === n.repositoryId)?.name ?? "",
+    fromSha: n.fromSha,
+    toSha: n.toSha,
+    releaseCode: null,
+  };
 }

@@ -18,8 +18,17 @@ import { PrototypeBox } from "../automations/shared";
 import { ChevronGlyph } from "../preferences/glyphs";
 import { smallPrimary, smallSecondary } from "../task/parts";
 import { FixDialog, useExplain } from "./FixDialog";
-import { clock, duration, mergedBy, nowSentence, platformOf, prCode, shortSha } from "./format";
+import {
+  clock,
+  duration,
+  mergedBy,
+  nowSentence,
+  platformOf,
+  prCode,
+  shortSha,
+} from "./format";
 import { ExternalGlyph, ReleaseGlyph } from "./glyphs";
+import { ReleaseNoteSection } from "./ReleaseNote";
 import { ReleaseNotesProse } from "./ReleaseNotesField";
 import { RunLog } from "./RunLog";
 import { WhoCanLink } from "../../components/WhoCanLink";
@@ -321,6 +330,9 @@ export function ReleaseDetail({ projectCode, code }: { projectCode: string; code
   if (!release || release.projectCode !== projectCode) return <NotVisible />;
   const person = (id: string | null) =>
     id ? (people?.find((p) => p.id === id)?.name ?? null) : null;
+  // Rilasci unici: un push diretto (nessuna PR). Il confronto viene dal server; mai un link inventato.
+  const push = release.origin === "push";
+  const changesUrl = push ? release.prUrl || null : null;
   const copyLink = () => {
     const url = `${window.location.origin}${window.location.pathname}#/p/${projectCode}/releases/${release.code}`;
     void navigator.clipboard?.writeText(url).then(
@@ -355,20 +367,46 @@ export function ReleaseDetail({ projectCode, code }: { projectCode: string; code
             {release.title}
           </h1>
           <p className="text-md text-ink-muted">
-            {t("releases.detail.merged", {
+            {t(push ? "releases.detail.pushed" : "releases.detail.merged", {
               who: mergedBy(release, t, person),
               date: formatDate(release.mergedAt, i18n.language),
               time: clock(release.mergedAt, i18n.language),
             })}
             {" · "}
-            <span className="num font-semibold text-ink">{prCode(release.pr)}</span>
+            {push ? (
+              <span className="font-semibold text-ink">{t("releases.list.directPush")}</span>
+            ) : (
+              <span className="num font-semibold text-ink">{prCode(release.pr)}</span>
+            )}
             {" · "}
             <span className="num">{shortSha(release.mergeSha)}</span>
+            {release.rewritten && (
+              <>
+                {" · "}
+                <span data-history-rewritten className="text-ink">
+                  {t("releases.detail.rewritten")}
+                </span>
+              </>
+            )}
           </p>
+          {/* Un push non ha una PR: il link è il confronto delle modifiche sul provider. */}
+          {push && changesUrl && (
+            <a
+              href={changesUrl}
+              target="_blank"
+              rel="noreferrer"
+              className={`${linkClass} self-start`}
+            >
+              {t("releases.detail.seeChanges")}
+              <ExternalGlyph />
+            </a>
+          )}
         </header>
         <NowBox release={release} />
-        {/* Area 10b: le note della PR, copiate al merge; senza note la sezione non c'è. */}
+        {/* Area 10b: le note della PR, copiate al merge; senza note la sezione non c'è. Sopra la nota ([RU 6]). */}
         <ReleaseNotesProse notes={release.releaseNotes} />
+        {/* Rilasci unici: la nota del giro della notte, o «Note coming tonight». */}
+        <ReleaseNoteSection note={release.note} open={release.open} projectCode={projectCode} />
         <Simulate release={release} />
         <section aria-labelledby="release-runs" className="flex flex-col">
           <h2

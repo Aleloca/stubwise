@@ -16,3 +16,7 @@ export const releaseHref = (projectCode: string, code: string): string =>
 /** L'indirizzo di una PR aperta (avvisi `pr.*`): la sezione col suo pannello. */
 export const prHref = (projectCode: string, prId: string): string =>
   `#/p/${projectCode}/releases?pr=${prId}`;
+
+/** Una nota dello storico dei rilasci (⌘K, rilasci unici): la vista Storico con la nota aperta. */
+export const releaseNoteHref = (projectCode: string, noteId: string): string =>
+  `#/p/${projectCode}/releases?view=history&note=${encodeURIComponent(noteId)}`;

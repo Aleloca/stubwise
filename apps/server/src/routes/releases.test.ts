@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { aiJobs, comments, instanceSettings, projects, releaseCiRuns, releases, repositories, tickets, type Db } from "@stubwise/db";
+import { aiJobs, comments, instanceSettings, projects, releaseCiRuns, releaseNotesWritten, releases, repositories, tickets, type Db } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import { seedRepository, startTestDb } from "@stubwise/db/testing";
 import { eq } from "drizzle-orm";
@@ -179,5 +179,107 @@ describe("i rilasci", () => {
     expect((await call(s.viewer.headers, "POST", `/releases/${s.release.code}/fix`, {})).statusCode).toBe(403);
     expect((await db.select().from(tickets).where(eq(tickets.projectId, s.projectId))).length).toBe(before);
     expect(((await call(s.viewer.headers, "GET", `/releases/${s.release.code}`)).json() as { permissions: { fix: boolean } }).permissions.fix).toBe(false);
+  });
+});
+
+describe("rilasci unici: la nota, i rilasci da push e lo storico", () => {
+  const note = (projectId: string, repositoryId: string, o: { releaseId?: string; title: string; body?: string; significant?: boolean; writtenAt?: Date }) =>
+    db
+      .insert(releaseNotesWritten)
+      .values({
+        projectId,
+        repositoryId,
+        releaseId: o.releaseId ?? null,
+        title: o.title,
+        body: o.body ?? `Il corpo di ${o.title}`,
+        significant: o.significant ?? true,
+        source: o.releaseId ? "release" : "nightly_history",
+        links: [{ type: "related", slug: "checkout", title: "Checkout" }],
+        ...(o.writtenAt ? { writtenAt: o.writtenAt } : {}),
+      })
+      .returning()
+      .then((r) => r[0]!);
+
+  it("il dettaglio porta la nota (null finché non è scritta) e la riga dice da dove nasce il rilascio", async () => {
+    const s = await setup("success");
+    const before = (await call(s.lead.headers, "GET", `/releases/${s.release.code}`)).json() as { note: unknown; origin: string; open: boolean; hasNote: boolean };
+    expect(before).toMatchObject({ note: null, origin: "pr", open: false, hasNote: false });
+    await note(s.projectId, s.release.repositoryId, { releaseId: s.release.id, title: "Checkout più veloce" });
+    const after = (await call(s.lead.headers, "GET", `/releases/${s.release.code}`)).json() as { note: { title: string; links: unknown[] }; hasNote: boolean };
+    expect(after.note).toMatchObject({ title: "Checkout più veloce", significant: true, links: [{ slug: "checkout", title: "Checkout" }] });
+    expect(after.hasNote).toBe(true);
+  });
+
+  it("un rilascio da push ancora aperto: origin push, open, rewritten", async () => {
+    const s = await setup("success");
+    await db.update(releases).set({ origin: "push", prNumber: null, openUntil: new Date(Date.now() + 3_600_000), rewritten: true }).where(eq(releases.id, s.release.id));
+    const [row] = ((await call(s.lead.headers, "GET", `/projects/${s.projectId}/releases`)).json() as { items: { origin: string; open: boolean; rewritten: boolean; prNumber: number | null }[] }).items;
+    expect(row).toMatchObject({ origin: "push", open: true, rewritten: true, prNumber: null });
+  });
+
+  it("lo storico: dalla più recente, solo le note senza rilascio, con ricerca, filtri e cursore; 404 a chi non vede il progetto", async () => {
+    const s = await setup("success");
+    const repo = s.release.repositoryId;
+    await note(s.projectId, repo, { title: "Vecchia", body: "Fatture in PDF", writtenAt: new Date("2026-10-01T03:00:00Z"), significant: false });
+    const recent = await note(s.projectId, repo, { title: "Recente", body: "## Changed\n- Il **checkout** è più veloce", writtenAt: new Date("2026-11-01T03:00:00Z") });
+    await note(s.projectId, repo, { releaseId: s.release.id, title: "Del rilascio" });
+
+    const all = (await call(s.viewer.headers, "GET", `/projects/${s.projectId}/release-history`)).json() as { items: { title: string; excerpt: string }[]; next: string | null };
+    expect(all.items.map((i) => i.title)).toEqual(["Recente", "Vecchia"]);
+    expect(all.items[0]!.excerpt).toBe("Changed Il checkout è più veloce");
+    expect(all.next).toBeNull();
+    const found = (await call(s.viewer.headers, "GET", `/projects/${s.projectId}/release-history?q=fatture`)).json() as { items: { title: string }[] };
+    expect(found.items.map((i) => i.title)).toEqual(["Vecchia"]);
+    const significant = (await call(s.viewer.headers, "GET", `/projects/${s.projectId}/release-history?significant=true`)).json() as { items: { title: string }[] };
+    expect(significant.items.map((i) => i.title)).toEqual(["Recente"]);
+    const older = (await call(s.viewer.headers, "GET", `/projects/${s.projectId}/release-history?before=${encodeURIComponent("2026-11-01T03:00:00.000Z")}`)).json() as { items: { title: string }[] };
+    expect(older.items.map((i) => i.title)).toEqual(["Vecchia"]);
+    expect((await call(s.outsider.headers, "GET", `/projects/${s.projectId}/release-history`)).statusCode).toBe(404);
+
+    const one = await call(s.viewer.headers, "GET", `/release-notes/${recent.id}`);
+    expect(one.statusCode).toBe(200);
+    expect(one.json()).toMatchObject({ id: recent.id, title: "Recente", releaseCode: null, repositoryId: repo });
+    expect((await call(s.outsider.headers, "GET", `/release-notes/${recent.id}`)).statusCode).toBe(404);
+    expect((await call(s.viewer.headers, "GET", `/release-notes/${randomUUID()}`)).statusCode).toBe(404);
+  });
+  it("⌘K: un rilascio si trova anche dal testo della sua nota, e le note dello storico escono come release_note; mai di un progetto che non si vede", async () => {
+    const s = await setup("success");
+    await note(s.projectId, s.release.repositoryId, { releaseId: s.release.id, title: "Nota del rilascio", body: "Fatturazione elettronica nuova" });
+    const old = await note(s.projectId, s.release.repositoryId, { title: "Nota vecchia", body: "Fatturazione in PDF" });
+    const search = async (headers: { cookie: string }, q: string) =>
+      ((await app.inject({ method: "GET", url: `/api/releases/search?q=${encodeURIComponent(q)}`, headers })).json() as { items: { kind: string; id: string }[] }).items;
+    const found = await search(s.viewer.headers, "fatturazione");
+    expect(found).toEqual([
+      expect.objectContaining({ kind: "release", id: s.release.id }),
+      expect.objectContaining({ kind: "release_note", id: old.id, label: "Nota vecchia", projectId: s.projectId }),
+    ]);
+    expect(await search(s.outsider.headers, "fatturazione")).toEqual([]);
+  });
+  it("revisione: il cursore dello storico non salta le note con la stessa data dell'ultima della pagina", async () => {
+    const s = await setup("success");
+    const same = new Date("2026-11-10T03:00:00Z");
+    for (let i = 0; i < 52; i++) await note(s.projectId, s.release.repositoryId, { title: `N${i}`, writtenAt: same });
+    const first = (await call(s.viewer.headers, "GET", `/projects/${s.projectId}/release-history`)).json() as { items: { id: string }[]; next: string };
+    expect(first.items).toHaveLength(50);
+    const second = (await call(s.viewer.headers, "GET", `/projects/${s.projectId}/release-history?before=${encodeURIComponent(first.next)}`)).json() as { items: { id: string }[]; next: string | null };
+    expect(second.items).toHaveLength(2);
+    expect(new Set([...first.items, ...second.items].map((i) => i.id)).size).toBe(52);
+    expect(second.next).toBeNull();
+  });
+  it("decisione (i): una nota segue il progetto ATTUALE del suo repository, nello storico, per id e in ⌘K", async () => {
+    const a = await setup("success");
+    const b = await setup("success");
+    const moved = await note(a.projectId, a.release.repositoryId, { title: "Spostata", body: "Zanzibar export" });
+    await db.update(repositories).set({ projectId: b.projectId }).where(eq(repositories.id, a.release.repositoryId));
+    const titles = async (h: { cookie: string }, projectId: string) =>
+      ((await call(h, "GET", `/projects/${projectId}/release-history`)).json() as { items: { title: string }[] }).items.map((i) => i.title);
+    expect(await titles(b.viewer.headers, b.projectId)).toContain("Spostata");
+    expect(await titles(a.viewer.headers, a.projectId)).not.toContain("Spostata");
+    expect((await call(a.viewer.headers, "GET", `/release-notes/${moved.id}`)).statusCode).toBe(404);
+    expect((await call(b.viewer.headers, "GET", `/release-notes/${moved.id}`)).json()).toMatchObject({ projectId: b.projectId });
+    const search = async (h: { cookie: string }) =>
+      ((await app.inject({ method: "GET", url: `/api/releases/search?q=zanzibar`, headers: h })).json() as { items: { id: string }[] }).items.map((i) => i.id);
+    expect(await search(b.viewer.headers)).toContain(moved.id);
+    expect(await search(a.viewer.headers)).not.toContain(moved.id);
   });
 });

@@ -3,9 +3,10 @@ import { daysFromToday } from "../dates";
 import { GENERATED_AT } from "../docPages";
 import { GRAPHS } from "./graphs";
 
-// Lo spazio dei Docs di ogni repository: generazione, brief, releases e
-// grafo. STW: generato, grafo pronto. AUD: generazione in pausa sul limite
-// d'uso, grafo spento. CBV: mai generato, solo pagine manuali.
+// Lo spazio dei Docs di ogni repository: generazione, brief e grafo (le
+// note di rilascio stanno nei Rilasci, `seed/releases/history.ts`). STW:
+// generato, grafo pronto. AUD: generazione in pausa sul limite d'uso, grafo
+// spento. CBV: mai generato, solo pagine manuali.
 
 const at = (days: number, time = "03:00") => `${daysFromToday(-days)}T${time}:00Z`;
 
@@ -75,32 +76,6 @@ export const DOC_SPACES: DocSpace[] = [
       ],
       excludedPages: [{ title: "Deploy log", reason: "Operations of our own server" }],
     },
-    releases: [
-      {
-        id: "dr-stw-3",
-        version: "0.9.0",
-        date: daysFromToday(-4),
-        text: "Stalled tasks now count a task waiting for an answer to Claude.",
-        minor: false,
-        pageIds: ["doc-stw-stalled", "doc-stw-stall-service"],
-      },
-      {
-        id: "dr-stw-2",
-        version: "0.8.3",
-        date: daysFromToday(-11),
-        text: "Typos fixed in the notifications guide.",
-        minor: true,
-        pageIds: ["doc-stw-notifications"],
-      },
-      {
-        id: "dr-stw-1",
-        version: "0.8.2",
-        date: daysFromToday(-18),
-        text: "The worker pipeline page describes the pull request step.",
-        minor: false,
-        pageIds: ["doc-stw-worker-pipeline"],
-      },
-    ],
     graph: { status: "ready", updatedAt: at(1, "16:40"), ...structuredClone(GRAPHS["repo-stw"]!) },
   },
   {
@@ -154,24 +129,6 @@ export const DOC_SPACES: DocSpace[] = [
       ],
       excludedPages: [{ title: "Internal admin tools", reason: "Not for customers" }],
     },
-    releases: [
-      {
-        id: "dr-aud-2",
-        version: "2.4.0",
-        date: daysFromToday(-6),
-        text: "The call history export page and its background job.",
-        minor: false,
-        pageIds: ["doc-aud-export", "doc-aud-export-job"],
-      },
-      {
-        id: "dr-aud-1",
-        version: "2.3.1",
-        date: daysFromToday(-9),
-        text: "Wording of the reminders section.",
-        minor: true,
-        pageIds: ["doc-aud-callbacks"],
-      },
-    ],
     graph: { status: "disabled" },
   },
   {
@@ -187,7 +144,6 @@ export const DOC_SPACES: DocSpace[] = [
       reason: null,
     },
     brief: null,
-    releases: [],
     graph: { status: "disabled" },
   },
   // Area 9c: RNC, l'archiviato. Mai generato, due pagine scritte a mano.
@@ -204,7 +160,6 @@ export const DOC_SPACES: DocSpace[] = [
       reason: null,
     },
     brief: null,
-    releases: [],
     graph: { status: "disabled" },
   },
   // Area 11a: ACQ, mai generato, due pagine scritte a mano (P2).
@@ -221,7 +176,6 @@ export const DOC_SPACES: DocSpace[] = [
       reason: null,
     },
     brief: null,
-    releases: [],
     graph: { status: "disabled" },
   },
 ];

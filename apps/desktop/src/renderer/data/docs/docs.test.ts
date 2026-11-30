@@ -88,7 +88,8 @@ describe("spazi e albero", () => {
     expect(aud!.generation.reason).toBe("usage_limit");
     expect(stw!.generation.status).toBe("succeeded");
     expect(stw!.brief?.identity).toBeTruthy();
-    expect(aud!.releases.some((r) => r.minor)).toBe(true);
+    // Rilasci unici: le note stanno nei Rilasci, non nello spazio.
+    expect(aud).not.toHaveProperty("releases");
     expect(aud!.permissions).toEqual({ edit: true, generate: true, manageRepository: true });
   });
 
@@ -143,7 +144,7 @@ describe("spazi e albero", () => {
     expect(titles(guide.children)).toContain("Scheduled callbacks");
   });
 
-  it("la pagina iniziale del progetto: identità, inizia da qui, spazi, decisioni, novità", async () => {
+  it("la pagina iniziale del progetto: identità, inizia da qui, spazi, decisioni (le novità stanno nei Rilasci)", async () => {
     const home = (await docs.getProjectDocsHome("prj-aud"))!;
     expect(home.identity).toBeTruthy();
     expect(home.startHere?.repositoryId).toBe("repo-aud");
@@ -151,9 +152,7 @@ describe("spazi e albero", () => {
     expect(home.decisions.total).toBe(
       state.decisionLog.filter((d) => d.projectId === "prj-aud").length,
     );
-    expect(home.whatsNew.length).toBeGreaterThan(0);
-    const dates = home.whatsNew.map((r) => r.date);
-    expect([...dates].sort().reverse()).toEqual(dates);
+    expect(home).not.toHaveProperty("whatsNew");
   });
 });
 

@@ -23,7 +23,7 @@
  * il client reale e `request.log` li soddisfano senza import.
  */
 
-import { and, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { docChunks, docPages, repositories } from "./schema.js";
 import type { Db } from "./client.js";
 
@@ -619,7 +619,10 @@ async function retrieveWithScope(
     })
     .from(docPages)
     .innerJoin(repositories, eq(docPages.repositoryId, repositories.id))
-    .where(and(scope(docPages), sql`${docPages.searchTsv} @@ ${tsq}`))
+    // Rilasci unici (29 nov 2026): le note di rilascio non sono più Docs. Le
+    // pagine `releases` rimaste sono lo storico già copiato nella sezione
+    // Rilasci, che la chat legge da lì (`graph-chat/release-notes.ts`).
+    .where(and(scope(docPages), ne(docPages.kind, "releases"), sql`${docPages.searchTsv} @@ ${tsq}`))
     .orderBy(sql`ts_rank_cd(${docPages.searchTsv}, ${tsq}, 32) DESC`)
     .limit(k);
 

@@ -23,8 +23,13 @@ const releases = createRealReleases(
     get: (code) => appClient().releases.get(code),
     fix: (code, body) => appClient().releases.fix(code, body),
     search: (q) => appClient().releases.search(q),
+    // Rilasci unici: lo storico delle note.
+    history: (projectId, opts) => appClient().releases.history(projectId, opts),
+    historyNote: (id) => appClient().releases.historyNote(id),
   },
   codeOf,
+  // Lo spazio Docs del repository, per i link delle pagine toccate (import a chiamata: i Docs leggono molto).
+  async (repositoryId) => (await import("./docs")).docsSpaceKeyOf(repositoryId),
 );
 
 const prs = createRealPrs(
@@ -95,8 +100,11 @@ export const liveReleases: Partial<typeof Fake.releases> = {
   listReleases: releases.listReleases,
   getRelease: releases.getRelease,
   fixRelease: releases.fixRelease,
-  // `releases-search` (rimandi, lotto 5): la ricerca ⌘K.
+  // `releases-search` (rimandi, lotto 5): la ricerca ⌘K, coi rilasci e le note dello storico.
   searchReleases: releases.searchReleases,
+  // Rilasci unici: lo storico delle note (vista Storico della sezione Rilasci).
+  listReleaseHistory: releases.listReleaseHistory,
+  getReleaseHistoryNote: releases.getReleaseHistoryNote,
   // `releases-explain`.
   explainRelease: explain.explainRelease,
   listMyReleases: prs.listMyReleases,

@@ -229,14 +229,18 @@ export function nowSentence(r: ReleaseView, t: TFunction, language: string): str
   }
 }
 
-/** Chi ha fatto il merge: persona, o l'identità git non collegata, e se fuori da Stubwise. */
+/**
+ * Chi ha fatto il merge (o, per un push diretto, chi ha pushato): persona, o
+ * l'identità git non collegata, e se fuori da Stubwise.
+ */
 export function mergedBy(
   r: ReleaseView,
   t: TFunction,
   person: (id: string | null) => string | null,
 ): string {
   const name = person(r.mergedById);
-  if (r.viaStubwise) return name ?? r.mergedGitName;
+  // Un push diretto è fuori da Stubwise per costruzione: chi ha pushato, senza «outside Stubwise».
+  if (r.viaStubwise || r.origin === "push") return name ?? r.mergedGitName;
   return name
     ? t("releases.list.outsideBy", { name })
     : t("releases.list.outsideUnlinked", { login: r.mergedGitName });

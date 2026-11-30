@@ -115,14 +115,63 @@ saved for the project can't merge it.
 
 ## Releases
 
-A **release** starts when a pull request is merged into the release branch.
-Each one has a code (`ACQ-V7`) and its own page,
-`https://DOMAIN/#/p/ACQ/releases/ACQ-V7`, with who merged it and when.
+A **release** is every step forward of the release branch: a pull request
+merged into it, or commits **pushed directly** to it. Each one has a code
+(`ACQ-V7`) and its own page, `https://DOMAIN/#/p/ACQ/releases/ACQ-V7`, with
+who merged or pushed and when.
+
+### Releases from direct pushes
+
+Teams that push straight to the release branch get releases too, without
+pull requests:
+
+- pushes close together make **one** release: each push within **60 minutes**
+  of the previous one joins the release still open, up to **4 hours** from
+  its first push. A push that fixes a broken build therefore turns the same
+  release from failed to succeeded;
+- a release stops collecting pushes as soon as someone acts on it — it's seen
+  in production, someone asks Claude to fix it — or a pull request is merged
+  into the same branch;
+- the release shows **Direct push** instead of a pull request number, who
+  pushed, and **See the changes**, the comparison on GitHub or Bitbucket;
+- a **force push** starts a new release marked **History rewritten**;
+- the merge of a pull request also arrives as a push: Stubwise waits a couple
+  of minutes for the merge and counts it once, as the pull request's release.
+
+CI, production and **Fix it with Claude** work the same as for a merged pull
+request. **Request changes** stays on pull requests: a direct push has none
+to correct.
+
+### The release note
+
+Every release gets its own **note**, written during the night from the
+commit summaries Stubwise already makes — never from the code, and never
+again once written. It says what changed for the people who use the product,
+which documentation pages it touches (**Pages touched**), and whether it is
+**significant**. Until the night it reads **Note coming tonight**; while
+pushes are still being grouped, it says the note will cover them all.
+
+- With **Docs updated every night** on (see [Docs](/docs/app/docs/)), one run
+  of the AI writes the notes of all of a repository's releases of the day.
+- With it off, the note is a plain list of the commit subjects, with no AI.
+- A release that only touches maintenance files (dependencies, docs, build
+  files) gets **Maintenance only**, with no AI either.
+
+A pull request's own **Release notes**, written by a person, stay above the
+note.
+
+### History
+
+The release notes written before this change, when they lived in the Docs,
+are the project's **History** (**Notes history** in Releases,
+`https://DOMAIN/#/p/ACQ/releases?view=history`): newest first, read-only,
+with **Search the notes**, a **Repository** filter and **Significant only**.
+They are found from ⌘K and the project chat too.
 
 Its status is **derived**, never set by hand:
 
-- with a pipeline, from the CI runs the merge commit started on the release
-  branch: **In progress**, **Succeeded** or **Failed**, with the run and the
+- with a pipeline, from the CI runs the merge commit (or the last pushed
+  commit) started on the release branch: **In progress**, **Succeeded** or **Failed**, with the run and the
   step that failed (**Failed at "Run migrations" in "Deploy prod"**);
 - with no pipeline run within **30 minutes** of the merge, Stubwise follows
   the production server instead: **In production** once the agent there

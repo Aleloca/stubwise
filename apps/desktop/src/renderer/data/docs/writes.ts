@@ -142,9 +142,7 @@ export async function deleteManualPage(id: string): Promise<void> {
   const page = manualPageFor(me, id);
   state.docPages = state.docPages.filter((p) => p.id !== page.id);
   for (const p of state.docPages) p.links = p.links.filter((l) => l.pageId !== page.id);
-  for (const s of state.docSpaces) {
-    for (const r of s.releases) r.pageIds = r.pageIds.filter((pid) => pid !== page.id);
-  }
+  // Le note dei rilasci che la toccavano la perdono da sole: si mostrano solo le pagine che ci sono.
 }
 
 /** Una visita alla pagina («più lette»): nessun legame col Drive. */

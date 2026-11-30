@@ -88,6 +88,7 @@ import { REPOSITORIES } from "./seed/docs/repositories";
 import { ENVIRONMENTS } from "./seed/releases/environments";
 import { OPEN_PRS } from "./seed/releases/prs";
 import { RELEASES } from "./seed/releases/releases";
+import { RELEASE_HISTORY } from "./seed/releases/history";
 import { SUPPORT_CONVERSATIONS } from "./seed/support/conversations";
 import { SUPPORT_WIDGETS } from "./seed/support/widgets";
 import { SERVER_ACCESS } from "./seed/servers/access";
@@ -174,6 +175,7 @@ import type {
   OpenPullRequest,
   ProjectEnvironment,
   Release,
+  ReleaseHistoryNoteRecord,
   Repository,
   DetachedRepository,
   EnvFile,
@@ -656,6 +658,8 @@ export type ApiFnName =
   | "releases.listMyReleases"
   | "releases.getRepositorySettings"
   | "releases.searchReleases"
+  | "releases.listReleaseHistory"
+  | "releases.getReleaseHistoryNote"
   | "releases.mergePr"
   | "releases.setRepoPrMode"
   | "releases.setReleasePipeline"
@@ -1323,6 +1327,8 @@ interface State {
   /** Le PR aperte, di Stubwise e dei colleghi (stessa forma). */
   openPrs: OpenPullRequest[];
   releases: Release[];
+  /** Lo storico delle note dei rilasci (rilasci unici): le note di prima, senza un rilascio. */
+  releaseHistory: ReleaseHistoryNoteRecord[];
   environments: ProjectEnvironment[];
   /** Solo le iscrizioni diverse dal default del catalogo (nessuna riga = default). */
   alertSubscriptions: AlertSubscription[];
@@ -1572,6 +1578,7 @@ function freshState(): State {
     repositories: REPOSITORIES.map(copy),
     openPrs: OPEN_PRS.map(copy),
     releases: RELEASES.map(copy),
+    releaseHistory: RELEASE_HISTORY.map(copy),
     environments: ENVIRONMENTS.map(copy),
     alertSubscriptions: ALERT_SUBSCRIPTIONS.map(copy),
     notificationMarks: new Map(),

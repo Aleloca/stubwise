@@ -1918,6 +1918,47 @@ describe("MirrorManager — scoperta dei commit del giro notturno", () => {
     });
   });
 
+  describe("listCommitsBetween (rilasci unici)", () => {
+    it("from..to senza merge, dal più recente; il punto di partenza escluso", async () => {
+      const { manager, project, work } = await makeWorkUpstream();
+      const from = await commitAt(work, { files: { "a.ts": "a\n" }, date: daysAgo(3), message: "base" });
+      const one = await commitAt(work, { files: { "b.ts": "b\n" }, date: daysAgo(2), message: "uno" });
+      const two = await commitAt(work, { files: { "c.ts": "c\n" }, date: daysAgo(1), message: "due" });
+      await git(["push", "origin", "main"], work);
+      expect(await manager.listCommitsBetween(project, from, two)).toEqual({ commits: [two, one], subjects: ["due", "uno"], fallback: false });
+    });
+
+    it("from assente: i commit che il merge porta (to^1..to), o il solo commit di un push", async () => {
+      const { manager, project, work } = await makeWorkUpstream();
+      await commitAt(work, { files: { "base.ts": "b\n" }, date: daysAgo(5), message: "base" });
+      await git(["switch", "-C", "feature", "main"], work);
+      const f1 = await commitAt(work, { files: { "f1.ts": "1\n" }, date: daysAgo(4), message: "f1" });
+      const f2 = await commitAt(work, { files: { "f2.ts": "2\n" }, date: daysAgo(3), message: "f2" });
+      await git(["switch", "main"], work);
+      const merge = await mergeAt(work, "feature", daysAgo(2));
+      const after = await commitAt(work, { files: { "d.ts": "d\n" }, date: daysAgo(1), message: "diretto" });
+      await git(["push", "origin", "main", "feature"], work);
+      expect([...(await manager.listCommitsBetween(project, null, merge)).commits].sort()).toEqual([f1, f2].sort());
+      expect(await manager.listCommitsBetween(project, null, after)).toEqual({ commits: [after], subjects: ["diretto"], fallback: false });
+    });
+
+    it("from non più nel mirror: ripiego su to^1..to, con fallback=true", async () => {
+      const { manager, project, work } = await makeWorkUpstream();
+      await commitAt(work, { files: { "a.ts": "a\n" }, date: daysAgo(2), message: "a" });
+      const to = await commitAt(work, { files: { "b.ts": "b\n" }, date: daysAgo(1), message: "b" });
+      await git(["push", "origin", "main"], work);
+      expect(await manager.listCommitsBetween(project, "0123456789abcdef0123456789abcdef01234567", to)).toEqual({ commits: [to], subjects: ["b"], fallback: true });
+    });
+
+    it("to non più nel mirror: nessun commit; uno sha malformato non arriva mai a git", async () => {
+      const { manager, project, work } = await makeWorkUpstream();
+      await commitAt(work, { files: { "a.ts": "a\n" }, date: daysAgo(1), message: "a" });
+      await git(["push", "origin", "main"], work);
+      expect(await manager.listCommitsBetween(project, null, "0123456789abcdef0123456789abcdef01234567")).toEqual({ commits: [], subjects: [], fallback: true });
+      await expect(manager.listCommitsBetween(project, null, "--all")).rejects.toBeInstanceOf(InvalidShaError);
+    });
+  });
+
   describe("listDefaultBranchCommitsSince", () => {
     it("Review Focus #1: un branch VECCHIO mergiato oggi compare, coi commit di 20 giorni fa", async () => {
       const { manager, project, work } = await makeWorkUpstream();
