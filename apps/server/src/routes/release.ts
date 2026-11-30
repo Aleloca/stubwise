@@ -57,6 +57,17 @@ export async function releaseRoutes(instance: FastifyInstance): Promise<void> {
           // Il cursore `next` della pagina prima (`<data ISO>|<id>`).
           before: z.string().max(100).optional(),
         }),
+        // Lo schema della risposta (mcp-parity, I3a): il serializzatore tiene solo questi campi.
+        response: {
+          200: z.object({
+            items: z.array(
+              z.object({ id: z.uuid(), repositoryId: z.uuid(), repositoryName: z.string(), title: z.string(), significant: z.boolean(), writtenAt: z.string(), excerpt: z.string() }),
+            ),
+            next: z.string().nullable(),
+          }),
+          404: errorSchema,
+          ...authErrorResponses,
+        },
       },
     },
     async (request, reply) =>
@@ -73,7 +84,27 @@ export async function releaseRoutes(instance: FastifyInstance): Promise<void> {
     "/release-notes/:id",
     {
       config: { access: { kind: "user" }, mcp: { action: "releases.historyNote", summary: "Una nota di rilascio intera (dello storico o di un rilascio), dal suo id.", effect: "read" } },
-      schema: { params: z.object({ id: z.uuid() }) },
+      schema: {
+        params: z.object({ id: z.uuid() }),
+        response: {
+          200: z.object({
+            id: z.uuid(),
+            title: z.string(),
+            body: z.string(),
+            significant: z.boolean(),
+            links: z.array(z.object({ slug: z.string(), title: z.string() })),
+            writtenAt: z.string(),
+            projectId: z.uuid(),
+            repositoryId: z.uuid(),
+            repositoryName: z.string(),
+            fromSha: z.string().nullable(),
+            toSha: z.string().nullable(),
+            releaseCode: z.string().nullable(),
+          }),
+          404: errorSchema,
+          ...authErrorResponses,
+        },
+      },
     },
     async (request, reply) => handle(reply, () => getReleaseHistoryNote(app.db, request.user!, request.params.id)),
   );
