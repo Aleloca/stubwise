@@ -201,8 +201,9 @@ Un indice unico parziale su `(target_kind, target_id)` dove `state =
 
 - **Registro decisioni**: solo quando una PERSONA conferma una card
   («Chiudi»), come una proposta del pulse accettata. Origine nuova `closure`
-  in `decisionSourceSchema`: è additiva, il campo è `text` e i client passano
-  da `readerSchema`. Il testo viene da TEMPLATE i18n (`decision.closure.*`:
+  in `decisionSourceSchema`, additiva per i client (`readerSchema`). La
+  colonna ha un CHECK (`project_decisions_source_chk`), che la 0252 allarga:
+  le righe di prima lo passano, quindi scendere d'immagine resta sicuro. Il testo viene da TEMPLATE i18n (`decision.closure.*`:
   «Chiusa perché fatta: {code}, da {fonte}»), mai dal modello:
   `decisions-never-ai.test.ts` coprirà anche questo writer. Una chiusura
   automatica NON va nel registro, perché nessuno l'ha decisa. «Riapri» non
@@ -245,9 +246,10 @@ Rotte nuove, ognuna con `config.access` e `config.mcp` (parità totale col PAT):
   `ticket_events` successivo che non sia della chiusura, una richiesta
   cambiata). Altrimenti 409 `changed_after`, e la persona la riapre a mano
   dalla task;
-- una proposta della posta si riapre col «Riproponi» che c'è già:
-  `emailProposalReproposable` ammette `resolved_by_message`, che non è né
-  `expired` né `superseded_by_message`;
+- una proposta della posta si riapre come le altre voci, con un annullamento
+  FEDELE: tornano stato ed esito di prima e si riaprono le card chiuse (pezzo
+  A). Il «Riproponi» resta un'altra cosa, perché rimette la proposta al giro
+  di classificazione;
 - nessun limite di tempo: la riga `closures` tiene `previous`.
 
 ## 7. Golden col modello vero
