@@ -254,8 +254,8 @@ Rotte nuove, ognuna con `config.access` e `config.mcp` (parità totale col PAT):
 
 ## 7. Golden col modello vero
 
-Un golden nuovo, `pnpm --filter @stubwise/worker golden -- --scenario
-closures` (scenari in `apps/worker/scripts/golden/closures.ts`), col CLI
+Un golden nuovo, `pnpm --filter @stubwise/worker golden:closures -- --claude <path>
+[--scenario <nome>]` (scenari in `apps/worker/scripts/golden/closures.ts`), col CLI
 pinnato. È manuale e mai in CI, come gli altri.
 
 | Scenario | Atteso | Giri |

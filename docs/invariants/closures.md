@@ -34,8 +34,12 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   contate sulle righe già scritte per quella mail: anche una
   riclassificazione non riapre il tetto.
 - **Una voce che non è del thread non si chiude MAI da sola.** Non entra
-  nel prompt, gli id sono corti e mappati in codice, e un id sconosciuto si
-  scarta (nel log solo il conteggio).
+  nell'elenco delle voci CHIUDIBILI del prompt, gli id sono corti e mappati
+  in codice, e un id sconosciuto si scarta (nel log solo il conteggio). ⚠️ I
+  titoli delle task aperte dei progetti candidati il modello li vede
+  comunque (servono a `comment_ticket`): la difesa non è che non li veda, ma
+  che `resolutions` accetti solo gli id del thread e che `applyClosure`
+  ricontrolli il thread.
 - Il resto diventa una card: `low` su task o richiesta, tetto pieno,
   `CLOSURES_AUTO=false`, voce occupata. **Una proposta aperta non diventa
   mai una card**, perché è già una card davanti ai suoi destinatari.
