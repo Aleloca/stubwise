@@ -97,6 +97,12 @@ export interface ReleaseRow {
   open?: boolean;
   /** C'è la nota del rilascio (il testo è nel dettaglio). */
   hasNote?: boolean;
+  /**
+   * Se la nota del rilascio è significativa (null = nessuna nota ancora): per
+   * «Significant only» dell'elenco unico (rilasci e storico insieme). Assente
+   * da un server più vecchio.
+   */
+  noteSignificant?: boolean | null;
 }
 
 /** Una pagina dei Docs che la nota tocca. */

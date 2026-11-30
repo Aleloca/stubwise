@@ -305,6 +305,12 @@ async function scopeOf(db: Db, viewer: Viewer, projectId: string): Promise<Viewe
   return { perms, budgetExhausted: !(perms?.has("plans.approve") ?? false) && (await aiBudgetState(db)).exhausted };
 }
 
+/** C'è la nota del rilascio, e se è significativa (l'elenco unico la filtra con «Significant only»). */
+async function noteFlagsOf(db: Db, releaseId: string): Promise<{ hasNote: boolean; noteSignificant: boolean | null }> {
+  const [note] = await db.select({ significant: releaseNotesWritten.significant }).from(releaseNotesWritten).where(eq(releaseNotesWritten.releaseId, releaseId)).limit(1);
+  return { hasNote: note !== undefined, noteSignificant: note?.significant ?? null };
+}
+
 /** `owner/repo` da un indirizzo https del provider. */
 const fullNameOf = (url: string) => url.replace(/\.git$/, "").replace(/\/+$/, "").split("/").slice(-2).join("/");
 
@@ -349,7 +355,7 @@ async function rowOf(db: Db, viewer: Viewer, release: ReleaseRecord, now: Date, 
       fromSha: release.fromSha,
       rewritten: release.rewritten,
       open: release.openUntil !== null && release.openUntil.getTime() > now.getTime(),
-      hasNote: (await db.select({ id: releaseNotesWritten.id }).from(releaseNotesWritten).where(eq(releaseNotesWritten.releaseId, release.id)).limit(1)).length > 0,
+      ...(await noteFlagsOf(db, release.id)),
     },
   };
 }
