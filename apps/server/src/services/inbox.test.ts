@@ -2420,6 +2420,32 @@ describe("google.proposal — la fonte, derivata a lettura", () => {
     expect(items.find((i) => i.id === notificationId)?.google?.sourceProposalId).toBe(proposal!.id);
   });
 
+  it("dopo la #164: una card CONDIVISA (destinatario o passata) offre ancora «answer»; una di posta di PRIMA no", async () => {
+    // Il caso di produzione del 30 nov 2026: la regola «source ≠ calendar = posta
+    // di prima» toglieva «answer» anche alle condivise, che hanno `source: "email"`.
+    const user = await seedUser("member");
+    const accountId = await seedMailbox(user.id);
+    const [message] = await db
+      .insert(emailMessages)
+      .values({ accountId, gmailMessageId: `m-${randomUUID()}`, threadId: "t", fromAddress: "a@x.it", receivedAt: new Date(), status: "classified" })
+      .returning({ id: emailMessages.id });
+    const [proposal] = await db
+      .insert(emailProposals)
+      .values({ emailMessageId: message!.id, projectId, status: "proposed", audience: "mail_recipients", rfcMessageId: `<${randomUUID()}@x>`, classification: { version: 2, actions: [] } })
+      .returning({ id: emailProposals.id });
+    const recipientCard = await seedRawNotification({ userId: user.id, kind: "google.proposal", event: event({ proposalId: proposal!.id }) });
+    await db.insert(emailProposalRecipients).values({ proposalId: proposal!.id, userId: user.id, notificationId: recipientCard });
+    const handedCard = await seedRawNotification({ userId: user.id, kind: "google.proposal_handed", event: event({ kind: "google.proposal_handed", proposalId: proposal!.id }) });
+    const legacyCard = await seedRawNotification({ userId: user.id, kind: "google.proposal", event: event({ proposalId: randomUUID() }) });
+
+    const { items } = await listInbox(db, { userId: user.id, lang: "it" });
+    const actionsOf = (id: string) => items.find((i) => i.id === id)?.actions;
+    expect(actionsOf(recipientCard)).toContain("answer");
+    expect(actionsOf(handedCard)).toContain("answer");
+    expect(actionsOf(legacyCard)).toBeDefined();
+    expect(actionsOf(legacyCard)).not.toContain("answer");
+  });
+
   it("è `null` per il CALENDARIO: non c'è nessuna classificazione AI da mostrare", async () => {
     const user = await seedUser("member");
     const accountId = await seedMailbox(user.id);
