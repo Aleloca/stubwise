@@ -39,7 +39,6 @@ export const INSTANCE_PERMISSIONS = [
   // Letture d'istanza aperte oggi a ogni utente autenticato, aggiunte con
   // l'audit del ruling R1 (vedi il commento sopra `PRESET_ROLES`).
   "git_accounts.view",
-  "mail_admission.view",
   // Integrazione area 2 (9 nov 2026): la pagina Reparti dell'amministrazione.
   "departments.manage",
   // Workspace (0239, D4): creare, rinominare ed eliminare le workspace e
@@ -269,8 +268,6 @@ const LEGACY_MEMBER_EXCLUDED: readonly ProjectPermission[] = [
  *   servers-checks.ts `GET` dei check (due rotte `requireAuth`).
  * - `git_accounts.view`: git-accounts.ts `GET /api/git-accounts` e `GET
  *   /api/git-accounts/:id`.
- * - `mail_admission.view`: settings.ts `GET /api/settings/mail-admission`
- *   (unica GET di settings aperta a tutti, vedi il suo docblock).
  *
  * Verificate e NON incluse perché oggi `requireAdmin`: usage-costs.ts,
  * usage-snapshots.ts (quindi `usage.view` NON è in `User`), plugins.ts,
@@ -284,7 +281,6 @@ const USER_INSTANCE_PERMISSIONS: readonly InstancePermission[] = [
   // dei suoi progetti, dagli ambienti (F4a-1 = a, il modello del prototipo).
   "users.view_all",
   "git_accounts.view",
-  "mail_admission.view",
   "claude.public.view",
   "chat.general.create",
 ];

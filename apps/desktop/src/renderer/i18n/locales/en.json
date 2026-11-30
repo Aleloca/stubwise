@@ -6656,6 +6656,7 @@
     "outcome": {
       "confirmedByYou": "Confirmed by you",
       "confirmedBy": "Confirmed by {{name}}",
+      "expired": "No longer to decide: it expired, or a later email replaced it",
       "ignoredByYou": "Ignored by you",
       "ignoredBy": "Ignored by {{name}}",
       "handedByYou": "Handed to the project by you",
@@ -12375,12 +12376,6 @@
       "manage": {
         "label": "manage integrations",
         "hint": "Connect the instance to Google Workspace and other services."
-      }
-    },
-    "mail_admission": {
-      "view": {
-        "label": "see mail admission rules",
-        "hint": "See which emails may become proposals."
       }
     },
     "monitor": {

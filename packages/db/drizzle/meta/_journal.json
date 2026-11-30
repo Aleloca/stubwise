@@ -1697,6 +1697,27 @@
       "breakpoints": true
     },
     {
+      "idx": 248,
+      "version": "7",
+      "when": 1805846400000,
+      "tag": "0248_posta_solo_v2",
+      "breakpoints": true
+    },
+    {
+      "idx": 249,
+      "version": "7",
+      "when": 1805932800000,
+      "tag": "0249_proposte_di_prima_scadute",
+      "breakpoints": true
+    },
+    {
+      "idx": 250,
+      "version": "7",
+      "when": 1806019200000,
+      "tag": "0250_posta_solo_v2_drop",
+      "breakpoints": true
+    },
+    {
       "idx": 251,
       "version": "7",
       "when": 1806105600000,

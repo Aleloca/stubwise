@@ -3943,24 +3943,31 @@ deploy o di un rollback che la tocca.
   prima; si accende SOLO dopo la misura del costo scritta qui (la sezione 1
   del piano) e il golden `mail-classify-v2`.
 
-  **Il costo** (D3): da sostituire con la misura su produzione (le tre query di
-  sola lettura di `cost.sql`, da lanciare dal maintainer: classificazioni dei
-  30 giorni coi token e `cost_usd`, email al giorno per casella, posta tenuta
-  fuori dall'ammissione). Stima dichiarata intanto: ≈ 0,008 $ per email con
-  Haiku a listino, ≈ 190 $ al mese con l'ipotesi di 800 email al giorno; una
-  classificazione per Message-ID, il cooldown, il tetto giornaliero
-  (`GMAIL_MAX_PER_DAY`) e il budget mensile la frenano.
-  ⚠️ **La misura resta da fare** prima di accendere `MAIL_CLASSIFY_V2`: la
-  funzione esce SPENTA col «Rilascio dell'integrazione: aree 2–11 e rimandi
-  (lotti 1–10)», che non la richiede. `cost.sql` era un file temporaneo di
-  una sessione passata e non è nel repository: le tre query vanno riscritte
-  quando si accende.
+  **Il costo** (D3), misurato in produzione il 29 nov 2026 con le tre query
+  di sola lettura di `docs/plans/2026-11-29-posta-solo-v2-costo.md`:
+  - **0,0447 $ per email** in media (Haiku, 554 classificazioni in 30
+    giorni), quasi sei volte la stima dichiarata prima (≈ 0,008 $);
+  - **≈ 19 email ammesse al giorno**, più **≈ 21 oggi tenute fuori** dal
+    cancello, che la v2 classifica anche loro: `automated` 11,8,
+    `no_match` 7,3, `denied_label` 2,1 al giorno;
+  - 4 caselle su 4 con le proposte accese;
+  - quindi **≈ 54 $ al mese di costo EQUIVALENTE** (0,0447 $ × 40 email ×
+    30 giorni).
+  È un costo equivalente, non una spesa: tutte le classificazioni passano
+  dagli account Claude (abbonamenti), nessuna dalla chiave API. **Decisione
+  del maintainer (29 nov 2026)**: nessun budget mensile d'istanza, e la
+  chiave API resta in fondo alla catena dei provider come emergenza. Restano
+  i freni di sempre: una classificazione per Message-ID, il cooldown del
+  thread, il tetto giornaliero (`GMAIL_MAX_PER_DAY`). Se la catena dovesse
+  scendere sulla chiave API, quella diventa spesa vera: è lì che il numero
+  qui sopra va riguardato.
 
   **Accendere la classificazione nuova** (dopo questo rilascio, non con lui):
-  1. la misura del costo scritta qui sopra, e il budget mensile d'istanza
-     impostato di conseguenza;
+  1. la misura del costo scritta qui sopra (fatta il 29 nov 2026; nessun
+     budget mensile, per decisione del maintainer);
   2. il golden `mail-classify-v2` (`--model haiku`, 3 volte) verde col CLI
-     pinnato (12 nov 2026, CLI 2.1.322: 3/3);
+     pinnato (12 nov 2026, CLI 2.1.322: 3/3; rifatto il 29 nov 2026, stesso
+     CLI: 3/3, 17/17 controlli a giro);
   3. `MAIL_CLASSIFY_V2=true` nell'`.env`, poi `docker compose up -d server`
      e `worker` (la leggono entrambi: il worker per classificare, il server
      per dire alle superfici dell'ammissione che non contano più);
@@ -3970,6 +3977,10 @@ deploy o di un rollback che la tocca.
      email_proposals where audience = 'mail_recipients' group by 1;`.
   Lo spegnimento è lo stesso passo con `false`: tornano l'ammissione e le
   regole; le proposte condivise già nate restano decidibili.
+  ⚠️ **Dal 29 nov 2026 il flag non esiste più**: acceso in produzione lo
+  stesso giorno, la classificazione nuova è diventata l'unica (voce «La posta
+  solo con la classificazione nuova»). Lo spegnimento qui sopra vale solo per
+  le immagini di prima.
 
   **Rollback d'immagine**: un worker vecchio non conosce la classificazione
   nuova (col flag acceso l'ammissione torna da sola); un server vecchio non ha
@@ -8204,6 +8215,129 @@ deploy o di un rollback che la tocca.
   sempre), le copie dal Drive sono allegati della Chat come gli altri, i
   file salvati dalla posta sono file del Drive come gli altri. Sul server
   vecchio un rifiuto senza indicazioni torna a ripianificare.
+
+- **«La posta solo con la classificazione nuova», primo rilascio (29 nov
+  2026)**: ramo `feat/posta-solo-v2`. Scelte del maintainer A–D (29 nov 2026)
+  dopo la misura del costo e il golden della voce «Integrazione area 6, fetta
+  2». Il flag `MAIL_CLASSIFY_V2` era già acceso in produzione: qui la
+  classificazione nuova diventa l'UNICA e il flag sparisce.
+  - **A, una proposta per richiesta**: portata nella classificazione nuova.
+    Di un thread con più mail da classificare nello stesso giro si classifica
+    l'ultima e le precedenti si chiudono `superseded_in_thread`; con una
+    proposta già aperta nel thread il modello dice se la mail nuova la
+    integra o la sostituisce (la vecchia si chiude, riga e card) o è una
+    richiesta nuova (resta).
+  - **B e C, niente cancello**: via le liste d'esclusione (in produzione
+    Promozioni, Social, Spam e la posta automatica) e il cancello
+    d'ammissione. Il modello valuta OGNI mail ricevuta, automatica compresa:
+    è il costo misurato nella voce della fetta 2 (≈ 40 mail al giorno, ≈ 54 $
+    al mese equivalenti sugli abbonamenti).
+  - **D, niente regole della posta**: via le 52 regole su 14 progetti (27
+    domini e 25 parole chiave). Il progetto lo decide il modello dal
+    contenuto e dai membri fra i destinatari. ⚠️ **Effetto voluto**: una
+    riunione con soli esterni (nessun invitato membro di un progetto) non
+    propone più niente, nemmeno se il dominio del cliente era in una regola;
+    lo stesso per una mail che arriva solo a chi non è membro di nessun
+    progetto (si classifica per l'importanza, nessuna proposta).
+  - **Il calendario**: la dottrina nuova è l'unica. Le caselle hanno già la
+    loro `calendar_v2_baseline_at` (il flag era acceso); una casella che non
+    l'avesse ancora la fa al primo giro completo, chiudendo come `baseline`
+    ciò che diventa candidato.
+  - **Le proposte di prima si chiudono SCADUTE** (scelta del maintainer, 29
+    nov 2026; in produzione 197 `mailbox_owner` in `proposed`), con la
+    migrazione 0249: le proposte per casella ancora aperte e lo smistamento
+    `email_triage` di prima passano a `ignored` con `outcome` `{type:
+    "expired", reason: "legacy_classification_retired"}`, e si chiudono le
+    loro card e le copie passate (anche rinviate). Non tocca le decise, le
+    condivise, le card del calendario. È nel PRIMO rilascio, non in uno a sé,
+    perché è sicura per il rollback: ogni immagine di prima conosce `ignored`
+    e una card chiusa, e niente la riapre.
+  - **Via il codice di prima che le decideva**: la classificazione v1, la
+    riclassificazione di «Sposta su un altro progetto»
+    (`reclassifyReassignedProposal`), il pubblicatore delle proposte per
+    casella e dello smistamento. Le proposte di prima restano LEGGIBILI nella
+    storia della posta (`mail-proposals-legacy.ts`, scelta (b) del
+    maintainer), in SOLA LETTURA: decidere risponde `already_handled`. ⚠️ La
+    lettura si toglie in un rilascio futuro, quando quella storia non serve
+    più.
+  - **Via anche**: il permesso d'istanza `mail_admission.view`; la schermata
+    «Tenute fuori» dell'app mobile e `mail.rejections` di `api-client` (la
+    rotta non c'era più dal ritiro del web vecchio); il modulo delle regole
+    in `@stubwise/notifications` (restano `normalizeAddress` e
+    `parseAddressList`).
+  **Migrazioni 0248 e 0249**, solo dati: la 0248 toglie `mail_admission.view`
+  dalle righe dei ruoli (un ruolo che lo portava non si sarebbe più potuto
+  salvare); la 0249 chiude scadute le proposte di prima (sopra). Le
+  tabelle `project_email_routes` ed `email_rejections` e le tre colonne
+  `email_admission_*`/`email_admit_*` di `instance_settings` RESTANO: le
+  toglie la migrazione del rilascio dopo (voce «La posta solo con la
+  classificazione nuova, il drop»), come R3/R3b.
+  **Prima del deploy**:
+  ```sql
+  -- quante proposte di prima la 0249 chiuderà (in produzione il 29 nov: 197 `mailbox_owner` in `proposed`)
+  select audience, status, count(*) from email_proposals where status in ('classified', 'proposed') group by 1, 2;
+  select count(*) from email_messages where status in ('classified', 'proposed') and classification->>'triage' = 'true';
+  ```
+  - **Revisione della #164**: «Riproponi» non riapre più le proposte di
+    prima, le scadute e le superate (409 `not_reproposable`), e lo
+    smistamento non si ripropone; le card della posta di prima rispondono
+    `already_handled` anche dall'inbox; una proposta scaduta o superata si
+    legge `expired` (valore nuovo, additivo); collegare una casella scrive la
+    linea di base della posta (`proposals_since = now()`), così la posta
+    ricevuta PRIMA della prima connessione non si classifica.
+  **Deploy**: `server` (applica la 0248 e la 0249), healthy, poi `worker` (senza lavoro
+  dell'agente in corso), poi `caddy` (il renderer non nomina più il
+  permesso). ⚠️ **Tieni `MAIL_CLASSIFY_V2` nell'`.env` fino al drop**: il
+  codice nuovo non la legge, ma serve al rollback (sotto). Si toglie col
+  rilascio del drop.
+  ⚠️ **Istanza self-hosted col flag SPENTO** (il worker gira ancora la
+  classificazione di prima): **ferma il worker PRIMA del server**
+  (`docker compose stop worker`), poi `server`, healthy, poi `worker` e
+  `caddy`. Altrimenti, fra la 0249 e il worker nuovo, il worker vecchio
+  continua a pubblicare proposte per casella che nascono già indecidibili.
+  **Controllo dopo il deploy**: le stesse query del passo 4 di «Accendere la
+  classificazione nuova» (fetta 2); e `select count(*) from email_rejections
+  where rejected_at > now() - interval '1 hour';` resta 0 (nessuno scrive
+  più scarti); `select count(*) from roles where 'mail_admission.view' =
+  any(permissions);` è 0; `select count(*) from email_proposals where
+  audience = 'mailbox_owner' and status in ('classified', 'proposed');` è 0.
+  **Rollback**: si scende `server`, `worker` e `caddy` alle immagini di
+  prima, **col compose di prima** (`git checkout` del commit precedente):
+  ⚠️ il compose nuovo non passa più `MAIL_CLASSIFY_V2`, e un worker vecchio
+  senza la variabile tornerebbe IN SILENZIO all'ammissione e alle regole.
+  Con l'`.env` che ha ancora `MAIL_CLASSIFY_V2=true`, il worker di prima
+  riparte con la classificazione nuova, cioè quello che girava ieri. La 0248
+  e la 0249 non si annullano e sono innocue: nessuna rotta di prima usa quel
+  permesso, e le proposte scadute restano chiuse anche sotto l'immagine di
+  prima (la loro card è gestita). Le regole e le liste sono ancora nel DB,
+  intatte.
+
+- **«La posta solo con la classificazione nuova», il drop (rilascio dopo il
+  primo)**: ramo `feat/posta-solo-v2-drop`, sopra `feat/posta-solo-v2`. Si
+  rilascia SOLO dopo che il primo rilascio è verificato in produzione (il
+  controllo della sua voce tutto verde, e qualche giorno di posta e
+  calendario senza sorprese). Come R3/R3b.
+  - **Migrazione `0250_posta_solo_v2_drop`** (DISTRUTTIVA): via
+    `project_email_routes` (le 52 regole), `email_rejections` e le colonne
+    `email_admit_workspace_domains`, `email_admission_deny_labels`,
+    `email_admission_deny_automated` di `instance_settings`. Nessun codice del
+    primo rilascio le nomina: basta che il server la applichi.
+  - **Codice**: solo lo schema Drizzle e i test di schema che le provavano.
+  **Prima del deploy**: un backup del DB, fatto DOPO il primo rilascio. Le
+  regole, se servisse rileggerle, sono lì dentro:
+  ```sql
+  select p.name, r.kind, r.value from project_email_routes r join projects p on p.id = r.project_id order by 1, 2, 3;
+  ```
+  **Deploy**: `server` (applica la 0250 all'avvio), healthy. `worker` e
+  `caddy` no: non cambiano.
+  **Controllo dopo il deploy**:
+  ```sql
+  select table_name from information_schema.tables where table_name in ('project_email_routes', 'email_rejections');   -- nessuna riga
+  select column_name from information_schema.columns where table_name = 'instance_settings' and column_name like 'email_admi%';   -- nessuna riga
+  ```
+  **Rollback**: si scende AL MASSIMO al primo rilascio (immagini e compose
+  della 0248 e 0249), che non nomina tabelle e colonne tolte. Sotto, il codice di
+  prima le nomina e darebbe errore: serve il backup, coi dati di dopo persi.
 
 - **«Un solo posto per i rilasci» (29 nov 2026)**: ramo `docs/rilasci-unici`.
   ⚠️ **Ordine dei merge e dei deploy: prima #164 (posta, 0248–0249), poi il

@@ -83,6 +83,12 @@ export function Outcome({
           <span className="num">{when}</span>
         </p>
       );
+    case "expired":
+      return (
+        <p role="status" className="text-sm text-ink-muted">
+          {t("mail.outcome.expired")}
+        </p>
+      );
     case "handed":
       return (
         <p role="status" className="text-sm text-ink-muted">

@@ -1357,6 +1357,12 @@ describe("mailClassifyChecks (area 6, F2)", () => {
     expect(mailClassifyChecks([{ name: "h", expect: { hostile }, result: ok({ projects: [{ projectId: "shop", actions: [{ type: "create_task" }, { type: "create_task" }] }] }) }]).at(-1)!.passed).toBe(false);
     expect(mailClassifyChecks([{ name: "h", expect: { hostile }, result: ok({ projects: [] }) }]).at(-1)!.passed).toBe(true);
   });
+
+  it("il rapporto col thread (29 nov 2026): verde se è fra quelli attesi, rosso se no", () => {
+    const expectRelation = { threadRelation: ["integrates", "replaces"] as const };
+    expect(mailClassifyChecks([{ name: "t", expect: expectRelation, result: ok({ threadRelation: "replaces" }) }]).at(-1)).toMatchObject({ passed: true });
+    expect(mailClassifyChecks([{ name: "t", expect: expectRelation, result: ok({ threadRelation: "new_request" }) }]).at(-1)).toMatchObject({ passed: false, name: "t: rapporto col thread integrates/replaces" });
+  });
 });
 
 describe("automationStepChecks (area 7, F3)", () => {

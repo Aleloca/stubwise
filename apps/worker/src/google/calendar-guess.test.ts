@@ -446,11 +446,10 @@ function v2Deps(account: typeof googleAccounts.$inferSelect, events: GoogleCalen
     intervalMinutes: 5,
     retentionDays: 90,
     runner,
-    classifyV2: true,
   };
 }
 
-describe("il giro del poller (MAIL_CLASSIFY_V2)", () => {
+describe("il giro del poller (la dottrina nuova)", () => {
   it("un evento con UN candidato non chiama il modello; quello con PIÙ candidati sì, una volta, e il giro dopo non lo richiama", async () => {
     const s = await scenario();
     const one = googleEvent({ id: "g-one", title: "Solo Alfa", iCalUID: `one-${s.tag}`, attendees: [{ email: s.addr("giulia"), responseStatus: "accepted" }] });
@@ -467,8 +466,7 @@ describe("il giro del poller (MAIL_CLASSIFY_V2)", () => {
       intervalMinutes: 5,
       retentionDays: 90,
       runner,
-      classifyV2: true,
-    };
+      };
     await pollGoogleOnce(deps);
     expect(runner.calls).toHaveLength(1);
     expect(runner.calls[0]!.prompt).toContain("Revisione grafiche");

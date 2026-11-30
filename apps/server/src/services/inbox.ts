@@ -96,7 +96,7 @@ import {
 import { and, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { calendarStatusCaseSql } from "../routes/calendar-status.js";
-import { answerGoogleProposal, handableFrom, handGoogleProposal } from "./google-proposal.js";
+import { answerGoogleProposal, handableFrom, handGoogleProposal, retiredMailSource } from "./google-proposal.js";
 import { projectActorForTicket, resolvePlan, startRun, type Actor } from "./jobs.js";
 import { propagateDecision } from "./notifications-propagation.js";
 import { proceedWithProposal } from "./pulse.js";
@@ -212,6 +212,8 @@ export type ExecuteActionResult =
       ok: false;
       error: ExecuteActionError;
       handledBy?: HandledBy;
+      /** Su `already_handled`: una card della posta di prima, non più decidibile (revisione della #164). */
+      retired?: true;
       jobStatus?: string;
       /** Solo su `run_not_started`: il ticket c'è comunque, e si può aprire. */
       ticketId?: string;
@@ -333,6 +335,7 @@ export async function executeAction(
         ok: false,
         error: handed.error,
         ...("handledBy" in handed && handed.handledBy ? { handledBy: handed.handledBy } : {}),
+        ...("retired" in handed && handed.retired ? { retired: true as const } : {}),
       };
     }
     return {
@@ -505,6 +508,7 @@ export async function executeAction(
           ok: false,
           error: answered.error,
           ...(answered.handledBy ? { handledBy: answered.handledBy } : {}),
+          ...(answered.retired ? { retired: true as const } : {}),
         };
       }
       return {
@@ -1104,6 +1108,13 @@ export async function listInbox(db: Db, input: ListInboxInput): Promise<ListInbo
     page.filter((r) => r.kind === "google.proposal_handed").map((r) => r.id),
   );
   for (const [notificationId, proposalId] of handedShared) sourceProposalIds.set(notificationId, proposalId);
+  // Le card delle proposte CONDIVISE (la classificazione nuova, anche passate):
+  // hanno `source: "email"` come quelle di prima ma si decidono, dal loro
+  // servizio (`executeAction` → `mail-proposals-decide.ts`). Non sono «posta di prima».
+  const sharedCards = new Set([
+    ...(await sharedRecipientCardIds(db, userId, page.filter((r) => r.kind === "google.proposal").map((r) => r.id))),
+    ...handedShared.keys(),
+  ]);
   const handedFacts = await handedFactsOf(db, [...new Set(handedShared.values())]);
   // Solo per le proposte GESTITE: su un'aperta non c'è niente di deciso.
   const decisionRows = await decisionRowsByNotification(
@@ -1192,7 +1203,18 @@ export async function listInbox(db: Db, input: ListInboxInput): Promise<ListInbo
     );
     // «Passa al progetto» (ruling R36): derivata QUI, coi permessi di ora, mai
     // dal jsonb. Sta fra le decisioni, prima dell'igiene.
-    const actions: ActionId[] = offersHand(
+    // Una card della posta di PRIMA non si decide più (revisione della #164):
+    // la lettura segue il cancello di `answerGoogleProposal`, con la stessa regola.
+    // ⚠️ Solo le card della posta di PRIMA: una condivisa ha anche lei
+    // `source: "email"`, e si decide (non è il caso di `answerGoogleProposal`,
+    // che `executeAction` raggiunge solo DOPO il ramo delle condivise).
+    const retired =
+      (r.kind === "google.proposal" || r.kind === "google.proposal_handed") &&
+      !sharedCards.has(r.id) &&
+      retiredMailSource((r.event as { source?: unknown }).source);
+    const actions: ActionId[] = retired
+      ? baseActions.filter((a) => a !== "answer")
+      : offersHand(
       r,
       rendered.google,
       sourceProposalIds.get(r.id) ?? null,
@@ -2021,6 +2043,16 @@ async function decisionRequestsOfCards(
     }
   }
   return out;
+}
+
+/** Fra le card date, quelle di chi è DESTINATARIO di una proposta condivisa (UNA query per pagina). */
+async function sharedRecipientCardIds(db: Db, userId: string, notificationIds: string[]): Promise<string[]> {
+  if (notificationIds.length === 0) return [];
+  const rows = await db
+    .select({ notificationId: emailProposalRecipients.notificationId })
+    .from(emailProposalRecipients)
+    .where(and(inArray(emailProposalRecipients.notificationId, notificationIds), eq(emailProposalRecipients.userId, userId)));
+  return rows.flatMap((r) => (r.notificationId ? [r.notificationId] : []));
 }
 
 async function sourceProposalIdsByNotification(

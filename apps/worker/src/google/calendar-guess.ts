@@ -33,7 +33,7 @@ import { untrusted } from "./classify-v2.js";
 /**
  * IL PROGETTO DI UN APPUNTAMENTO CON PIÙ CANDIDATI (lotto 9, voce 2 (a)).
  *
- * Con la dottrina nuova (`MAIL_CLASSIFY_V2`) un evento è candidato a una
+ * Con la dottrina nuova (l'unica dal 29 nov 2026) un evento è candidato a una
  * proposta per i PROGETTI dei suoi invitati ({@link attendeeProjects}). Con un
  * progetto solo la proposta nasce lì e il modello non serve. Con PIÙ progetti,
  * per un evento SINGOLO (le serie restano per casella e fuori da qui), il
@@ -47,8 +47,8 @@ import { untrusted } from "./classify-v2.js";
  *   PRIMA del blocco. Il run non ha tool, la cwd è una dir temporanea vuota,
  *   `permissionMode: "default"`, pochi turni;
  * - **la difesa vera è la RIVALIDAZIONE**: il modello sceglie SOLO fra i
- *   candidati, e un id fuori elenco vale come `null` (come
- *   `extractSuggestedProjectIds` per la posta). Un evento ostile non porta una
+ *   candidati, e un id fuori elenco vale come `null` (come `revalidateV2`
+ *   per la posta). Un evento ostile non porta una
  *   proposta su un progetto che non lo riguarda;
  * - **la soglia è il `null`**: il modello risponde `null` quando non è sicuro,
  *   e allora nasce UNA «Quale progetto?» condivisa fra gli invitati
@@ -192,7 +192,7 @@ const guessOutputSchema = z.object({
 
 /**
  * La RIVALIDAZIONE: un id che non è fra i candidati vale come «non sicuro»,
- * come un progetto inventato in `extractSuggestedProjectIds`.
+ * come un progetto fuori dai candidati in `revalidateV2` per la posta.
  */
 export function revalidateGuess(projectId: string | null, candidateIds: readonly string[]): string | null {
   return projectId !== null && candidateIds.includes(projectId) ? projectId : null;

@@ -524,6 +524,17 @@ describe("Contributor: si toglie solo chi questa chiamata ha creato (review dell
   });
 });
 
+describe("revisione della #164: lo stato `expired`", () => {
+  it("una condivisa SUPERATA da una mail successiva si legge `expired`; una ignorata da una persona resta `ignored`", async () => {
+    const { ada, proposal } = await seed();
+    const { eq } = await import("drizzle-orm");
+    await db.update(emailProposals).set({ status: "ignored", outcome: { type: "superseded_by_message", byEmailMessageId: randomUUID() } }).where(eq(emailProposals.id, proposal.id));
+    expect(((await get(ada.headers, `/api/me/mail/proposals/${proposal.id}`)).json() as { status: string }).status).toBe("expired");
+    await db.update(emailProposals).set({ outcome: { type: "ignored" } }).where(eq(emailProposals.id, proposal.id));
+    expect(((await get(ada.headers, `/api/me/mail/proposals/${proposal.id}`)).json() as { status: string }).status).toBe("ignored");
+  });
+});
+
 describe("le proposte di PRIMA in /proposals (una fonte sola)", () => {
   async function legacy() {
     const { ada, carla, message: shared } = await seed();
@@ -561,14 +572,23 @@ describe("le proposte di PRIMA in /proposals (una fonte sola)", () => {
     return { ada, carla, message: message!, old: old!, card: card! };
   }
 
-  it("il proprietario della casella la vede nella stessa forma, con le azioni del modello e le loro etichette", async () => {
+  it("il proprietario della casella la vede nella stessa forma, con le azioni del modello e le loro etichette, in SOLA LETTURA (29 nov 2026)", async () => {
     const { ada, old } = await legacy();
-    const item = (await get(ada.headers, `/api/me/mail/proposals/${old.id}`)).json() as { actions: { type: string; label: string; args: Record<string, unknown> }[]; sharedWith: unknown[]; canReassign: boolean; status: string; editable: boolean };
+    const item = (await get(ada.headers, `/api/me/mail/proposals/${old.id}`)).json() as { actions: { type: string; label: string; args: Record<string, unknown> }[]; sharedWith: unknown[]; canReassign: boolean; canConfirm: boolean; canHand: boolean; status: string; editable: boolean };
     expect(item.status).toBe("open");
     expect(item.editable).toBe(false);
     expect(item.actions).toEqual([{ type: "create_backlog_item", label: "Apri la richiesta «Export»", args: expect.objectContaining({ title: "Export", description: "corpo" }) }]);
     expect(item.sharedWith).toEqual([]);
-    expect(item.canReassign).toBe(true);
+    // La classificazione di prima non c'è più: nessuna azione, nemmeno su una ancora aperta.
+    expect({ canConfirm: item.canConfirm, canHand: item.canHand, canReassign: item.canReassign }).toEqual({ canConfirm: false, canHand: false, canReassign: false });
+  });
+
+  it("revisione della #164: una di prima SCADUTA (la 0249) si legge `expired`, non «Ignorata»", async () => {
+    const { ada, old } = await legacy();
+    const { eq } = await import("drizzle-orm");
+    await db.update(emailProposals).set({ status: "ignored", outcome: { type: "expired", reason: "legacy_classification_retired" } }).where(eq(emailProposals.id, old.id));
+    const item = (await get(ada.headers, `/api/me/mail/proposals/${old.id}`)).json() as { status: string };
+    expect(item.status).toBe("expired");
   });
 
   it("NEGATIVO: un altro, anche membro del progetto, non la vede", async () => {
@@ -576,14 +596,16 @@ describe("le proposte di PRIMA in /proposals (una fonte sola)", () => {
     expect((await get(carla.headers, `/api/me/mail/proposals/${old.id}`)).statusCode).toBe(404);
   });
 
-  it("si decide dalle rotte nuove, passando dal servizio di prima: ignorare chiude la card", async () => {
-    const { ada, old, card } = await legacy();
+  it("NON si decide più (29 nov 2026): conferma, ignora, passa e sposta rispondono già gestita, e la riga non cambia", async () => {
+    const { ada, old } = await legacy();
     const { eq } = await import("drizzle-orm");
-    expect((await app.inject({ method: "POST", url: `/api/me/mail/proposals/${old.id}/confirm`, headers: ada.headers, payload: { edits: { "0": { title: "Y" } } } })).json()).toMatchObject({ code: "invalid_edits" });
-    const res = await app.inject({ method: "POST", url: `/api/me/mail/proposals/${old.id}/ignore`, headers: ada.headers, payload: {} });
-    expect(res.json()).toMatchObject({ status: "ignored" });
-    const [n] = await db.select().from(notifications).where(eq(notifications.id, card.id));
-    expect(n!.status).toBe("handled");
+    for (const [action, payload] of [["confirm", {}], ["ignore", {}], ["hand", {}], ["reassign", { projectId }]] as const) {
+      const res = await app.inject({ method: "POST", url: `/api/me/mail/proposals/${old.id}/${action}`, headers: ada.headers, payload });
+      expect(res.statusCode, action).toBe(409);
+      expect(res.json(), action).toMatchObject({ code: "already_handled" });
+    }
+    const [row] = await db.select().from(emailProposals).where(eq(emailProposals.id, old.id));
+    expect(row!.status).toBe("proposed");
   });
 
   /**
@@ -816,7 +838,7 @@ describe("GET /api/me/mail/proposals?thread=&account= (le proposte di una conver
 });
 
 
-describe("F3b, task 7: le proposte del CALENDARIO in /proposals (col flag acceso)", () => {
+describe("F3b, task 7: le proposte del CALENDARIO in /proposals", () => {
   async function calendarProposal() {
     const { ada } = await seed();
     const { calendarEvents } = await import("@stubwise/db");
@@ -846,7 +868,7 @@ describe("F3b, task 7: le proposte del CALENDARIO in /proposals (col flag acceso
     await addMember(app, beta!.id, ada.id, "developer");
     // La card dice Beta (il progetto scelto sulla serie), la riga ha ancora quello delle regole.
     await db.update(notifications).set({ event: { ...(card.event as Record<string, unknown>), projectId: beta!.id } }).where(eq(notifications.id, card.id));
-    const v2 = buildApp({ db, sessionSecret: "segreto-di-test-lungo-almeno-32-caratteri!!", mailClassifyV2: true });
+    const v2 = buildApp({ db, sessionSecret: "segreto-di-test-lungo-almeno-32-caratteri!!" });
     try {
       const list = async () => ((await v2.inject({ method: "GET", url: "/api/me/mail/proposals", headers: ada.headers })).json() as { items: Record<string, unknown>[] }).items.find((i) => i.id === ev.id)!;
       expect((await list()).projectId).toBe(beta!.id);
@@ -857,9 +879,9 @@ describe("F3b, task 7: le proposte del CALENDARIO in /proposals (col flag acceso
     }
   });
 
-  it("flag acceso: la proposta del calendario c'è, kind calendar, senza messageId, con l'origine dell'evento; flag spento: no", async () => {
+  it("la proposta del calendario c'è, kind calendar, senza messageId, con l'origine dell'evento", async () => {
     const { ada, ev } = await calendarProposal();
-    const v2 = buildApp({ db, sessionSecret: "segreto-di-test-lungo-almeno-32-caratteri!!", mailClassifyV2: true });
+    const v2 = buildApp({ db, sessionSecret: "segreto-di-test-lungo-almeno-32-caratteri!!" });
     try {
       const items = ((await v2.inject({ method: "GET", url: "/api/me/mail/proposals", headers: ada.headers })).json() as { items: Record<string, unknown>[] }).items;
       const cal = items.find((i) => i.kind === "calendar")!;
@@ -874,15 +896,13 @@ describe("F3b, task 7: le proposte del CALENDARIO in /proposals (col flag acceso
     } finally {
       await v2.close();
     }
-    const listOff = ((await app.inject({ method: "GET", url: "/api/me/mail/proposals", headers: ada.headers })).json() as { items: { kind: string }[] }).items;
-    expect(listOff.filter((i) => i.kind === "calendar")).toEqual([]);
   });
 
   it("produzione, 27 nov 2026: la card archiviata senza esito chiude la proposta, in lista e in decisione", async () => {
     const { ada, ev, card } = await calendarProposal();
     const { eq } = await import("drizzle-orm");
     await db.update(notifications).set({ status: "handled", handledAt: new Date("2026-09-22T10:00:00Z"), handledByUserId: ada.id, handledAction: null }).where(eq(notifications.id, card.id));
-    const v2 = buildApp({ db, sessionSecret: "segreto-di-test-lungo-almeno-32-caratteri!!", mailClassifyV2: true });
+    const v2 = buildApp({ db, sessionSecret: "segreto-di-test-lungo-almeno-32-caratteri!!" });
     try {
       const open = ((await v2.inject({ method: "GET", url: "/api/me/mail/proposals?status=open", headers: ada.headers })).json() as { items: { id: string }[] }).items;
       expect(open.map((i) => i.id)).not.toContain(ev.id);

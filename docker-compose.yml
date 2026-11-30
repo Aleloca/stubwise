@@ -68,9 +68,6 @@ services:
       ENCRYPTION_KEY: ${ENCRYPTION_KEY}
       PUBLIC_URL: ${PUBLIC_URL}
       PORT: ${PORT:-3000}
-      # Area 6, F2: la stessa variabile del worker. Il server la dice alle
-      # superfici dell'ammissione della posta (che con lei non si applica più).
-      MAIL_CLASSIFY_V2: ${MAIL_CLASSIFY_V2:-false}
       # Lotto 10: la cassaforte dal desktop (la chiave del Mac). SPENTA di
       # default; si accende SOLO quando l'app desktop distribuita è il build
       # FIRMATO (docs/operations/deploy-log.md, «Rimandi dell'integrazione»).
@@ -336,7 +333,6 @@ services:
       # STESSO thread — un thread già classificato nella finestra viene saltato
       # (resta `new`) senza bloccare il resto della coda. 0 = disattivato.
       - GMAIL_THREAD_COOLDOWN_MINUTES=${GMAIL_THREAD_COOLDOWN_MINUTES:-60}
-      - MAIL_CLASSIFY_V2=${MAIL_CLASSIFY_V2:-false}
       # --- Backlog di discovery (poller separato dal loop dei job) ---
       # Reclama i job backlog_jobs (intake + stima) ed esegue gli agenti nella
       # catena PER-PROGETTO. Soglie del dedup semantico: merge (fusione automatica)

@@ -7,7 +7,6 @@ import {
   googleAccounts,
   googleWorkspaces,
   notifications,
-  projectEmailRoutes,
   projectMembers,
   projects,
   roles,
@@ -49,7 +48,6 @@ afterEach(async () => {
   await db.delete(calendarEvents);
   await db.delete(googleAccounts);
   await db.delete(googleWorkspaces);
-  await db.delete(projectEmailRoutes);
   await db.delete(projectMembers);
   await deleteAllProjects(db);
 });
@@ -64,12 +62,16 @@ async function user(email: string, role: "member" | "admin" = "member"): Promise
   return (await db.insert(users).values({ email, passwordHash: "x", role } as typeof users.$inferInsert).returning())[0]!.id;
 }
 
+// Le linee di base del calendario già chiuse: queste caselle non sono «di
+// prima», e il loro primo giro deve poter proporre (la linea di base ha i suoi
+// test in `poller.test.ts`).
 async function mailbox(userId: string, email: string) {
   const [ws] = await db.insert(googleWorkspaces).values({ name: "A", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "s" }).returning();
+  const settled = new Date(Date.now() - 86_400_000);
   return (
     await db
       .insert(googleAccounts)
-      .values({ userId, workspaceId: ws!.id, email, googleSub: randomUUID(), refreshTokenEncrypted: "r", nextSyncAt: new Date(Date.now() - 60_000) })
+      .values({ userId, workspaceId: ws!.id, email, googleSub: randomUUID(), refreshTokenEncrypted: "r", nextSyncAt: new Date(Date.now() - 60_000), calendarBaselineAt: settled, calendarV2BaselineAt: settled })
       .returning()
   )[0]!;
 }
@@ -390,8 +392,8 @@ function tickDeps(account: typeof googleAccounts.$inferSelect, calendar: Calenda
 describe("il giro del poller", () => {
   it("due caselle invitate allo stesso appuntamento: una proposta, una card a testa; un'occorrenza di SERIE resta per casella", async () => {
     const s = await scenario();
-    // Il routing di oggi (flag spento): il dominio del cliente fra gli invitati porta il progetto.
-    await db.insert(projectEmailRoutes).values({ projectId: s.project.id, kind: "sender_domain", value: "esterno.it" });
+    // Il progetto lo porta un invitato membro esplicito (Giulia per la casella
+    // di Matteo, Matteo per quella di Giulia), escluso il titolare.
     // La serie di Matteo, accesa e col progetto scelto.
     await db.insert(calendarSeries).values({ accountId: s.matteoBox.id, recurringEventId: "weekly", enabled: true, leadDays: 30, action: "milestone", auto: false, projectId: s.project.id });
     const single = (id: string) => googleEvent({ id, iCalUID: s.uid, attendees: s.attendees, organizer: s.addr("matteo-box") });

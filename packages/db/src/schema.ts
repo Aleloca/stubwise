@@ -2113,26 +2113,6 @@ export const instanceSettings = pgTable("instance_settings", {
   s3SecretKeyLast4: text("s3_secret_key_last4"),
   /** L'interruttore degli allegati (0228, lotto 6): spento, niente caricamenti nuovi; la lettura resta. */
   attachmentsSwitch: boolean("attachments_switch").notNull().default(true),
-  // Configurazione d'istanza dell'AMMISSIONE della posta (fase 6c), separata
-  // dall'ATTRIBUZIONE (project_email_routes, fase 6, invariata). I default
-  // sono un ALLARGAMENTO del perimetro di oggi, mai un restringimento: chi ha
-  // già regole di progetto continua ad ammettere esattamente come prima.
-  // I mittenti — o un SECONDO dominio di lavoro fra i destinatari, `to` o
-  // `cc` indifferentemente (Task 2, fase 6c) — dei domini di un Google
-  // Workspace registrato ammettono senza bisogno di una regola di progetto.
-  emailAdmitWorkspaceDomains: boolean("email_admit_workspace_domains").notNull().default(true),
-  // Etichette Gmail che escludono la posta ammessa per DOMINIO DI LAVORO
-  // (colonna sopra): una regola di progetto è una scelta deliberata
-  // dell'admin su un mittente preciso e ammette SEMPRE, esclusioni comprese
-  // — vedi `admit()` in packages/notifications/src/email-routing.ts.
-  emailAdmissionDenyLabels: text("email_admission_deny_labels")
-    .array()
-    .notNull()
-    .default(["CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "SPAM"]),
-  // Scarta la posta automatica (List-Unsubscribe, List-Id, Precedence: bulk,
-  // Auto-Submitted diverso da "no"). Default true: prima di questa fase il
-  // poller non aveva alcuna difesa contro mailing list e notifiche automatiche.
-  emailAdmissionDenyAutomated: boolean("email_admission_deny_automated").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
@@ -5484,52 +5464,14 @@ export const oauthStates = pgTable(
 );
 
 /**
- * REGOLE DI ROUTING della posta verso un progetto (Fase 6).
- *
- * Un messaggio è "in perimetro" se almeno una regola di almeno un progetto
- * combacia; il progetto risolto è quello che ne soddisfa il numero maggiore, e
- * in caso di parità la posta resta senza progetto con i candidati registrati.
- *
- * `value` lo normalizza lowercase chi scrive, così l'unique
- * `(projectId, kind, value)` è davvero la stessa regola e non due grafie della
- * stessa cosa. `kind` è text con CHECK (non un enum Postgres): allargarlo si fa
- * dentro la migrazione che serve.
- */
-export const projectEmailRoutes = pgTable(
-  "project_email_routes",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    projectId: uuid("project_id")
-      .notNull()
-      .references(() => projects.id, { onDelete: "cascade" }),
-    kind: text("kind")
-      .$type<"sender_domain" | "sender_address" | "gmail_label" | "keyword">()
-      .notNull(),
-    value: text("value").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => [
-    uniqueIndex("project_email_routes_project_kind_value_unique").on(
-      table.projectId,
-      table.kind,
-      table.value,
-    ),
-    check(
-      "project_email_routes_kind_chk",
-      sql`kind in ('sender_domain', 'sender_address', 'gmail_label', 'keyword')`,
-    ),
-  ],
-);
-
-/**
- * MESSAGGIO GMAIL in perimetro (Fase 6): quelli che nessuna regola riconosce
- * non vengono nemmeno scaricati e qui dentro non esistono.
+ * MESSAGGIO GMAIL (Fase 6): ogni mail ricevuta (dal 29 nov 2026 non c'è più
+ * un cancello né regole della posta), più il contesto dei thread.
  *
  * `textExcerpt` è il testo già ripulito e CAPATO (≤ 20k con marcatore): il MIME
  * originale non si conserva e gli allegati non entrano affatto — di un allegato
- * resta il link al thread. `projectId` è il progetto risolto dalle regole (SET
- * NULL: cancellarlo non cancella la posta), `candidateProjectIds` i progetti in
- * parità quando le regole non decidono.
+ * resta il link al thread. `projectId` è il progetto scelto dalla
+ * classificazione quando è uno solo (SET NULL: cancellarlo non cancella la
+ * posta); `candidateProjectIds` è rimasto dalle regole di prima (oggi vuoto).
  *
  * `status` e `signal` sono text con CHECK e non enum Postgres, per la stessa
  * ragione di `project_briefs.status`: sostituire un CHECK si fa nella
@@ -5743,45 +5685,6 @@ export const emailBodies = pgTable("email_bodies", {
   /** Quando è stato letto da Gmail: la risposta lo espone, così la copy dice la verità. */
   fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
 });
-
-/**
- * MAIL TENUTA FUORI dal cancello di ammissione («le mail tenute fuori», 25
- * set 2026): una riga per mail scartata da `admit()`, per poter dire quante,
- * perché e da quali domini.
- *
- * Senza CONTENUTO, apposta: niente oggetto (sarebbe posta fuori da
- * `pruneOldEmails`) e niente indirizzo completo (un dato personale di un
- * terzo in una tabella in più). Il dominio basta alla domanda che la
- * schermata esiste per rispondere — «il cancello sta tagliando un cliente?».
- *
- * L'unique `(account_id, gmail_message_id)` è l'idempotenza: una mail
- * scartata non entra in `email_messages`, quindi `filterAlreadyIngested` non
- * la riconosce e a ogni rilettura della casella viene rivalutata. Un
- * contatore che incrementa conterebbe due volte.
- *
- * `reason` è un CHECK e non un pgEnum per restare in un solo batch di
- * migrazione, come `calendar_series.action`.
- */
-export const emailRejections = pgTable(
-  "email_rejections",
-  {
-    id: uuid("id").primaryKey().defaultRandom(),
-    accountId: uuid("account_id")
-      .notNull()
-      .references(() => googleAccounts.id, { onDelete: "cascade" }),
-    gmailMessageId: text("gmail_message_id").notNull(),
-    /** Minuscolo. `null` = mittente non leggibile (niente `@`). */
-    senderDomain: text("sender_domain"),
-    reason: text("reason").$type<"automated" | "denied_label" | "no_match">().notNull(),
-    rejectedAt: timestamp("rejected_at", { withTimezone: true }).notNull().defaultNow(),
-  },
-  (table) => [
-    uniqueIndex("email_rejections_account_message_unique").on(table.accountId, table.gmailMessageId),
-    // La rotta legge gli scarti di una casella in una finestra; la potatura per data.
-    index("email_rejections_account_rejected_at_idx").on(table.accountId, table.rejectedAt),
-    check("email_rejections_reason_chk", sql`reason in ('automated', 'denied_label', 'no_match')`),
-  ],
-);
 
 /**
  * Lotto 9, voce 2 (a): la scelta del progetto di un evento singolo con più
@@ -6323,8 +6226,6 @@ export type GoogleWorkspaceRow = typeof googleWorkspaces.$inferSelect;
 export type GoogleAccountRow = typeof googleAccounts.$inferSelect;
 /** Riga di `oauth_states`: il nonce monouso di un flusso OAuth in corso. */
 export type OauthStateRow = typeof oauthStates.$inferSelect;
-/** Riga di `project_email_routes`: una regola di routing della posta. */
-export type ProjectEmailRouteRow = typeof projectEmailRoutes.$inferSelect;
 /** Riga di `email_messages`: un messaggio Gmail in perimetro. */
 export type EmailMessageRow = typeof emailMessages.$inferSelect;
 /** Riga di `calendar_events`: un evento di calendario in perimetro. */

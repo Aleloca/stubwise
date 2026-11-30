@@ -117,24 +117,11 @@ export {
   type RoutingContext,
 } from "./routing.js";
 
-// --- routing della posta verso un progetto (Fase 6) ---
+// --- gli indirizzi della posta ---
 //
-// Puro: lo usa il SERVER per normalizzare le regole che l'admin salva e il
-// WORKER (poller Gmail, Task 7) per applicarle a ogni messaggio. Una sola
-// implementazione perché le due normalizzazioni non possano divergere.
-export {
-  admit,
-  matchRoutes,
-  normalizeAddress,
-  normalizeRouteValue,
-  parseAddressList,
-  type AdmissionConfig,
-  type AdmissionResult,
-  type EmailForRouting,
-  type EmailRoute,
-  type EmailRouteKind,
-  type EmailRoutingResult,
-} from "./email-routing.js";
+// Puri, usati da server e worker. Le regole della posta e il cancello
+// d'ammissione non ci sono più dal 29 nov 2026 (la classificazione nuova è l'unica).
+export { normalizeAddress, parseAddressList } from "./email-address.js";
 
 // --- push (Fase 4) ---
 //

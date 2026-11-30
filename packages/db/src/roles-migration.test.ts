@@ -264,6 +264,8 @@ describe("migrazione 0097: ruoli, membri di progetto e conversione", () => {
     await applyRoleUpdates(db, "0179_support.sql");
     // E `monitor.view` fuori dal preset User, con la 0180 (area 8, F4a).
     await applyRoleUpdates(db, "0180_servers_codes_episodes.sql");
+    // E `mail_admission.view` fuori da ogni ruolo, con la 0248 (la posta solo con la classificazione nuova).
+    await applyRoleUpdates(db, "0248_posta_solo_v2.sql");
     const rows = await db.execute<{
       preset_key: string;
       name: string;

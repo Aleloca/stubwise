@@ -43,15 +43,6 @@ const envSchema = z.object({
   // non vede l'HTTPS terminato dal proxy e non imposta il flag Secure.
   // Default false (sviluppo diretto, niente proxy davanti); il compose lo
   // imposta a true. Accetta booleani e le stringhe true/false/1/0 da .env.
-  // Area 6, F2: la classificazione nuova della posta (la stessa variabile del
-  // worker): il server la dice alle superfici dell'ammissione.
-  MAIL_CLASSIFY_V2: z.preprocess(
-    (value) => (value === "" ? undefined : value),
-    z
-      .union([z.boolean(), z.enum(["true", "false"])])
-      .transform((value) => value === true || value === "true")
-      .default(false),
-  ),
   // Lotto 10 (decisione di 46, 25 nov 2026): la cassaforte dal desktop.
   // SPENTA di default: si accende SOLO quando l'app desktop distribuita è il
   // build FIRMATO (chiave del Mac nel Secure Enclave). Spenta, l'associazione
@@ -214,8 +205,6 @@ export interface Config {
   encryptionKey: string;
   port: number;
   publicUrl: string;
-  /** Area 6, F2: la classificazione nuova della posta (MAIL_CLASSIFY_V2, default false). */
-  mailClassifyV2: boolean;
   /** Lotto 10: la cassaforte dal desktop (VAULT_DESKTOP, default false). */
   vaultDesktop: boolean;
   /** Fidarsi degli header X-Forwarded-* (dietro reverse proxy). */
@@ -285,7 +274,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     encryptionKey: parsed.ENCRYPTION_KEY,
     port: parsed.PORT,
     publicUrl: parsed.PUBLIC_URL,
-    mailClassifyV2: parsed.MAIL_CLASSIFY_V2,
     vaultDesktop: parsed.VAULT_DESKTOP,
     trustProxy: parsed.TRUST_PROXY,
     embeddingBaseUrl: parsed.EMBEDDING_BASE_URL,
