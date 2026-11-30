@@ -74,7 +74,7 @@ type Row = [
   number,
   boolean,
   string[]?,
-  Pick<AppNotification, "actorId" | "plannedWeek" | "roleId" | "memberId" | "mandatory">?,
+  (Pick<AppNotification, "actorId" | "plannedWeek" | "roleId" | "memberId" | "mandatory"> & Partial<Pick<AppNotification, "link">>)?,
 ];
 
 const ROWS: Row[] = [
@@ -357,6 +357,20 @@ const ROWS: Row[] = [
     3,
     false,
     ["p-laura", "p-marco"],
+  ],
+  // 30 nov 2026 (chiusure automatiche, design §5): MKX-1 si è chiusa da sola
+  // (`seed/closures.ts`). La card informa e apre la task; «Riapri» sta nella
+  // Home («Chiuse da sole») e sulla voce, mai qui. In fondo: gli id di prima non cambiano.
+  [
+    "closure.applied",
+    "MKX",
+    "MKX-1",
+    "Closed on its own: MKX-1 Spring campaign brief",
+    "An email in the thread says it's done. You can reopen it from Home.",
+    20,
+    false,
+    ["p-giulia"],
+    { link: "#/p/MKX/tasks?task=MKX-1" },
   ],
 ];
 

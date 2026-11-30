@@ -154,6 +154,8 @@ export { vault } from "@backend/vault";
 
 // Ritiro del web vecchio (inventario 1.4): le proposte del polso, dalle card dell'inbox.
 export { pulse } from "./pulse";
+// Chiusure automatiche (design 2026-11-30): «Sembra fatta», «Chiuse da sole», Riapri.
+export { closures } from "./closures";
 // Design e piano salvati su una task (shape `design-plan-remove.md`).
 export { getTaskDesignPlan, removeTaskDesign, removeTaskPlan } from "./taskDesign";
 export const servers: typeof Fake.servers = partialNamespace<typeof Fake.servers>("servers", {

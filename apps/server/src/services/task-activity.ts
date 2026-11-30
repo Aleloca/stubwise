@@ -1,8 +1,8 @@
 import type { SessionUser } from "../auth/session.js";
 import { hiddenFor } from "./people-known.js";
-import { comments, decisionRequests, departments, milestones, projectStatuses, ticketEvents, tickets, users, type Db } from "@stubwise/db";
+import { closures, comments, decisionRequests, departments, milestones, projectStatuses, releases, ticketEvents, tickets, users, type Db } from "@stubwise/db";
 import { sizeFromEffort, type TaskActivityEntryView } from "@stubwise/shared";
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { personName } from "./people.js";
 import { loadViaClaude, NOT_VIA_CLAUDE } from "./via-claude.js";
@@ -125,6 +125,43 @@ export async function taskActivity(
     ...eventRows.map((e) => e.viaClaudeActionId),
   ]);
   const milestoneName = new Map(milestoneRows.map((m) => [m.id, m.name]));
+  // Chiusure automatiche (design §5): il motivo di un cambio di stato scritto da
+  // una chiusura o da «Riapri», dalla riga `closures`. UNA query, solo sugli id che compaiono.
+  const closureRefOf = (payload: Record<string, unknown>): { closureId: string; action: "closed" | "reopened" } | null => {
+    if (typeof payload.closureId === "string") return { closureId: payload.closureId, action: "closed" };
+    if (typeof payload.reopenedClosureId === "string") return { closureId: payload.reopenedClosureId, action: "reopened" };
+    return null;
+  };
+  const closureIds = [
+    ...new Set(
+      eventRows
+        .filter((e) => e.kind === "status_changed")
+        .map((e) => closureRefOf((e.payload ?? {}) as Record<string, unknown>)?.closureId)
+        .filter((id): id is string => typeof id === "string" && z.uuid().safeParse(id).success),
+    ),
+  ];
+  const closureRows = closureIds.length
+    ? await db
+        .select({ id: closures.id, source: closures.source, auto: closures.auto, sourceCode: closures.sourceCode, releaseCode: releases.code })
+        .from(closures)
+        .leftJoin(releases, and(eq(closures.source, "release"), eq(releases.id, closures.sourceRef)))
+        .where(inArray(closures.id, closureIds))
+    : [];
+  const closureById = new Map(closureRows.map((c) => [c.id, c]));
+  const closureOf = (kind: string, payload: Record<string, unknown>): Pick<TaskActivityEntryView, "closure"> => {
+    if (kind !== "status_changed") return {};
+    const ref = closureRefOf(payload);
+    if (!ref) return {};
+    const row = closureById.get(ref.closureId);
+    return {
+      closure: {
+        ...ref,
+        source: row?.source ?? null,
+        auto: row?.auto ?? false,
+        releaseCode: row?.source === "release" ? (row.sourceCode ?? row.releaseCode ?? null) : null,
+      },
+    };
+  };
   const entries: (TaskActivityEntryView & { sortAt: number })[] = [
     ...commentRows.map((c) => ({
       id: c.id,
@@ -155,6 +192,7 @@ export async function taskActivity(
         to: valueOf(e.kind, payload, "to"),
         ...via(e.viaClaudeActionId),
         viaClaudeCode: e.actorId !== null && e.viaClient === "claude_code",
+        ...closureOf(e.kind, payload),
         sortAt: e.createdAt.getTime(),
       };
     }),

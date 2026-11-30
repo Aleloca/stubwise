@@ -462,7 +462,7 @@ function RequestBody({
       <dl className="grid grid-cols-[88px_minmax(0,1fr)] gap-x-3 px-4 pb-3">
         <Field label={t("requests.detail.fields.status")}>
           <span className="text-ink">
-            <RequestStatusLabel status={request.status} />
+            <RequestStatusLabel status={request.status} done={request.done === true} />
           </span>
         </Field>
         <Metadata request={request} canEdit={canEdit && open} />
@@ -581,7 +581,7 @@ function RequestBody({
                   onClick={() => goRequest(r.id)}
                   className="-mx-1.5 flex min-h-8 w-[calc(100%+12px)] min-w-0 items-center gap-2 rounded-md px-1.5 text-left hover:bg-ink/6"
                 >
-                  <RequestStatusLabel status={r.status} compact />
+                  <RequestStatusLabel status={r.status} done={r.done === true} compact />
                   <span className="min-w-0 flex-1 truncate text-sm text-ink" title={r.title}>
                     {r.title}
                   </span>
@@ -828,7 +828,11 @@ function ReadOnlyBanner({
   const { t } = useTranslation();
   if (request.status !== "converted" && request.status !== "archived") return null;
   let text: ReactNode;
-  if (request.status === "converted") {
+  // Chiusure automatiche (design §2.3): «Fatta» dice che il lavoro è chiuso
+  // (le task nate da qui tutte chiuse, o una chiusura che l'ha archiviata).
+  if (request.done === true && !request.mergedIntoId) {
+    text = t("requests.detail.banner.done");
+  } else if (request.status === "converted") {
     // Area 10a: se le task nate da lei sono tutte eliminate, «qui sotto» non c'è
     // lavoro da seguire (il conteggio viene dal livello dati).
     text =
@@ -859,10 +863,11 @@ function ReadOnlyBanner({
     <div
       role="note"
       data-read-only={request.status}
+      data-done={request.done === true || undefined}
       className="mx-4 mb-3 flex items-start gap-2 rounded-md bg-ink/4 px-3 py-2.5 text-sm text-ink"
     >
       <span className="mt-[3px]">
-        <RequestStatusSign status={request.status} />
+        <RequestStatusSign status={request.status} done={request.done === true && !request.mergedIntoId} />
       </span>
       <p className="min-w-0">{text}</p>
     </div>

@@ -17,10 +17,11 @@ import {
 } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import { roleInsert, seedEmailMessage, seedRepository, startTestDb } from "@stubwise/db/testing";
-import { closureListResponseSchema, closureSchema, projectRequestViewSchema, type Closure } from "@stubwise/shared";
+import { closureListResponseSchema, closureSchema, projectRequestViewSchema, taskActivityEntryViewSchema, type Closure } from "@stubwise/shared";
 import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 import { buildApp } from "../app.js";
 import { catalogEntries, createRouteCollector } from "../mcp/catalog.js";
 import { addMember, createUserWithSession, fullSessionCookie } from "../test/fixtures.js";
@@ -328,6 +329,40 @@ describe("POST /api/closures/:id/reopen", () => {
     const id = await suggested("task", t.id);
     expect((await post(assignee, id, "reopen")).json()).toMatchObject({ code: "not_applied" });
     expect((await post(assignee, randomUUID(), "reopen")).statusCode).toBe(404);
+  });
+});
+
+describe("la storia della task (GET /api/tasks/:id/activity) dice il motivo", () => {
+  const statusEntries = async (who: Person, ticketId: string) => {
+    const res = await app.inject({ method: "GET", url: `/api/tasks/${ticketId}/activity`, headers: who.headers });
+    expect(res.statusCode, res.body).toBe(200);
+    return z
+      .array(taskActivityEntryViewSchema)
+      .parse(res.json())
+      .filter((e) => e.field === "status");
+  };
+
+  it("una chiusura automatica da un rilascio porta fonte, auto e codice; «Riapri» è un reopened con chi ha riaperto", async () => {
+    const t = await task({ assigneeId: assignee.id });
+    const id = await autoClosed(t.id);
+    const [closed] = await statusEntries(assignee, t.id);
+    expect(closed).toMatchObject({ authorId: null, closure: { closureId: id, action: "closed", source: "release", auto: true, releaseCode: `${projectCode}-V1` } });
+    expect((await post(assignee, id, "reopen")).statusCode).toBe(200);
+    const entries = await statusEntries(assignee, t.id);
+    expect(entries).toHaveLength(2);
+    expect(entries[1]).toMatchObject({ authorId: assignee.id, closure: { closureId: id, action: "reopened", source: "release", auto: true } });
+  });
+
+  it("una chiusura confermata da una persona: auto falso, con chi l'ha decisa; un cambio di stato a mano non ha il campo", async () => {
+    const t = await task({ assigneeId: assignee.id });
+    const id = await suggested("task", t.id);
+    const res = await post(assignee, id, "confirm");
+    expect(res.statusCode, res.body).toBe(200);
+    const [closed] = await statusEntries(assignee, t.id);
+    expect(closed).toMatchObject({ authorId: assignee.id, closure: { closureId: id, action: "closed", source: "release", auto: false, releaseCode: `${projectCode}-V1` } });
+    await testDb.db.insert(ticketEvents).values({ ticketId: t.id, actorId: assignee.id, kind: "status_changed", payload: { from: "done", to: "in_progress" } });
+    const manual = (await statusEntries(assignee, t.id)).at(-1)!;
+    expect(manual.closure).toBeUndefined();
   });
 });
 

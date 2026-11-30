@@ -90,6 +90,17 @@ const REASONS: Record<string, ClosedReason> = {
     needsProject: false,
     failed: false,
   },
+  /**
+   * `@stubwise/db`, `applyClosure` (chiusure automatiche, design §4) →
+   * `email_proposals`: un messaggio successivo del thread dice che la
+   * richiesta è FATTA, e la proposta aperta si chiude da sola. Si legge
+   * «Non più da decidere» come una superata, ma il perché è un altro.
+   */
+  resolved_by_message: {
+    key: "closedReason.resolvedByMessage",
+    needsProject: false,
+    failed: false,
+  },
 };
 
 /**

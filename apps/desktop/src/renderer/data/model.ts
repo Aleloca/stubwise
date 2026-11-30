@@ -641,6 +641,16 @@ export interface ModelUsage {
   costUsd: number;
 }
 
+/** Il motivo di un cambio di stato scritto da una chiusura o da «Riapri» (`ActivityEntry.closure`). */
+export interface ActivityClosure {
+  closureId: string;
+  action: "closed" | "reopened";
+  /** `null` se il motivo non si sa più (la riga della chiusura non c'è). */
+  source: "email" | "release" | null;
+  auto: boolean;
+  releaseCode: string | null;
+}
+
 export interface ActivityEntry {
   id: string;
   taskId: string;
@@ -662,6 +672,13 @@ export interface ActivityEntry {
    * server più vecchio.
    */
   viaClaudeCode?: boolean;
+  /**
+   * Chiusure automatiche (design §5): un cambio di stato scritto da una
+   * chiusura (`closed`) o da «Riapri» (`reopened`), col motivo — la fonte,
+   * se si è chiusa da sola, il codice del rilascio. Assente sugli altri
+   * eventi e da un server più vecchio.
+   */
+  closure?: ActivityClosure;
   /** Area 10a: scritta da Claude per `authorId`; assente se a mano o nata prima. */
   via?: "claude";
   /**
@@ -726,6 +743,13 @@ export interface ProjectRequest {
   mergedIntoId: string | null;
   taskIds: string[];
   createdAt: string;
+  /**
+   * «Fatta» (chiusure automatiche, design §2.3): convertita con tutte le sue
+   * task chiuse, o archiviata da una chiusura (finché non si riapre). Si
+   * DERIVA a lettura (server vero: `done` della vista; prototipo:
+   * `requestView`). Assente da un server più vecchio: si legge «no».
+   */
+  done?: boolean;
   /**
    * Solo sul server vero (fetta 4): la risposta a «Nuova richiesta» è questa
    * richiesta perché l'intake vi ha fuso quella appena mandata («Unita a R12»).
@@ -889,6 +913,7 @@ export type HomeBlockKind =
   | "automations"
   | "releases"
   | "waitingCustomers"
+  | "autoClosed"
   | "filter";
 
 export interface HomeBlockRef {

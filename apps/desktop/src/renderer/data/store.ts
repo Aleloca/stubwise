@@ -1,8 +1,10 @@
 import { prLines, type PrLine } from "../domain/claude/taskWork";
 import { SEED_REPLY_JUDGMENTS } from "./seed/mail/replyJudgments";
 import { PULSE_PROPOSALS } from "./seed/pulse";
+import { CLOSURE_ACTIVITY, CLOSURES } from "./seed/closures";
 import { TASK_DESIGNS } from "./seed/taskDesigns";
 import type { PulseProposalDef } from "./pulse/types";
+import type { ClosureDef } from "./closures/types";
 import { stallOf, type Stall } from "../domain/stalled";
 import { currentWeek } from "../domain/weeks";
 import { matches, type FilterContext } from "../domain/filters";
@@ -426,6 +428,12 @@ export type ApiFnName =
   | "pulse.listPulseProposals"
   | "pulse.startPulseProposal"
   | "pulse.dismissPulseProposal"
+  // Chiusure automatiche (design 2026-11-30)
+  | "closures.listClosureSuggestions"
+  | "closures.listAutoClosures"
+  | "closures.confirmClosure"
+  | "closures.dismissClosure"
+  | "closures.reopenClosure"
   | "docs.exportCategory"
   | "docs.downloadGraphJson"
   | "docs.listDocSpaces"
@@ -1291,6 +1299,8 @@ interface State {
   mailProposals: MailProposal[];
   /** Le proposte del polso (shape `pulse-proposals.md`). */
   pulseProposals: PulseProposalDef[];
+  /** Le chiusure automatiche (design 2026-11-30): card, chiuse da sole, decise e riaperte. */
+  closures: ClosureDef[];
   /** Design e piano salvati sulle task (shape `design-plan-remove.md`), per id. */
   taskDesigns: Record<string, { design: string | null; plan: string | null }>;
   /** Le bozze, per persona e conversazione. */
@@ -1481,7 +1491,7 @@ function freshState(): State {
     statuses: PROJECT_STATUSES.map(copy),
     tasks: TASKS.map(copy).map(withClaudeSeedActivity),
     deletedTasks: [],
-    activity: ACTIVITY.map(copy),
+    activity: [...ACTIVITY, ...CLOSURE_ACTIVITY].map(copy),
     decisions: DECISION_REQUESTS.map(copy),
     requests: REQUESTS.map(copy),
     milestones: MILESTONES.map(copy),
@@ -1561,6 +1571,7 @@ function freshState(): State {
     meetingTranscripts: MEETING_TRANSCRIPTS.map(copy),
     mailProposals: [...MAIL_PROPOSALS, ...CALENDAR_PROPOSALS].map(copy),
     pulseProposals: PULSE_PROPOSALS.map(copy),
+    closures: CLOSURES.map(copy),
     taskDesigns: structuredClone(TASK_DESIGNS),
     mailDrafts: MAIL_DRAFTS.map(copy),
     mailIncoming: MAIL_INCOMING.map(copy),

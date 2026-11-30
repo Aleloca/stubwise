@@ -131,7 +131,7 @@ function RequestBrief({ id, refine }: { id: string; refine: boolean }) {
       <Heading code={r.code} title={r.title} />
       <Facts
         rows={[
-          [t("claude.destination.page.status"), <RequestStatusLabel key="s" status={r.status} />],
+          [t("claude.destination.page.status"), <RequestStatusLabel key="s" status={r.status} done={r.done === true} />],
           [
             t("claude.destination.page.requestedBy"),
             <PersonChip key="p" personId={r.requesterIds[0] ?? null} />,

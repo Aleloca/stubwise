@@ -58,7 +58,30 @@ const STATUS_TONE: Record<RequestStatus, string> = {
  * Trasformata: cerchio con la freccia (è diventata una task). Archiviata:
  * la scatola.
  */
-export function RequestStatusSign({ status }: { status: RequestStatus }) {
+export function RequestStatusSign({ status, done = false }: { status: RequestStatus; done?: boolean }) {
+  // Chiusure automatiche (design §2.3): «Fatta» è una LETTURA sopra lo stato
+  // (convertita con le task chiuse, o archiviata da una chiusura): il segno è
+  // il cerchio con la spunta, nel tono di «trasformata».
+  if (done)
+    return (
+      <svg
+        viewBox="0 0 16 16"
+        width={14}
+        height={14}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        focusable="false"
+        data-request-sign="done"
+        className="shrink-0 text-positive"
+      >
+        <circle cx="8" cy="8" r="6" />
+        <path d="M5.5 8.25 7.25 10l3.25-3.75" />
+      </svg>
+    );
   return (
     <svg
       viewBox="0 0 16 16"
@@ -101,22 +124,26 @@ export function RequestStatusSign({ status }: { status: RequestStatus }) {
 /** Lo stato di una richiesta: segno + nome. `compact` lascia il segno, col nome per i lettori di schermo. */
 export function RequestStatusLabel({
   status,
+  done = false,
   compact = false,
   nameClassName = "",
 }: {
   status: RequestStatus;
+  /** «Fatta» (`ProjectRequest.done`, derivato dal server): prende il posto del nome dello stato. */
+  done?: boolean;
   compact?: boolean;
   nameClassName?: string;
 }) {
   const { t } = useTranslation();
-  const name = t(`requests.status.${status}`);
+  const name = done ? t("requests.status.done") : t(`requests.status.${status}`);
   return (
     <span
       data-request-status={status}
+      data-request-done={done || undefined}
       title={t("requests.statusLabel", { name })}
       className="flex min-w-0 items-center gap-1.5 text-sm text-ink-muted"
     >
-      <RequestStatusSign status={status} />
+      <RequestStatusSign status={status} done={done} />
       <span className={compact ? "sr-only" : `truncate ${nameClassName}`}>{name}</span>
     </span>
   );

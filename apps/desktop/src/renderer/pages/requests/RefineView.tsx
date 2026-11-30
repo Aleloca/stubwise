@@ -564,7 +564,7 @@ function RefineSide({
           {request.title}
         </h2>
         <span className="text-sm text-ink">
-          <RequestStatusLabel status={request.status} />
+          <RequestStatusLabel status={request.status} done={request.done === true} />
         </span>
         {born.map((task) => (
           <Link

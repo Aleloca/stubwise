@@ -29,12 +29,35 @@ function viaOf(v: { viaClaude?: boolean; viaClaudeActionId?: string | null }): P
 
 function toEntry(v: TaskActivityEntryView): ActivityEntry {
   if (v.kind === "comment") ticketOfComment.set(v.id, v.taskId);
-  const { viaClaude: _v, viaClaudeActionId: _a, viaClaudeRequesterId: _r, viaClaudeCode, ...rest } = v;
+  const { viaClaude: _v, viaClaudeActionId: _a, viaClaudeRequesterId: _r, viaClaudeCode, closure, ...rest } = v;
   void _v;
   void _a;
   void _r;
   // «via Claude Code» (D4 della parità MCP): solo se vero, come il segno di Claude.
-  return { ...rest, ...viaOf(v), ...(viaClaudeCode ? { viaClaudeCode: true } : {}) } as ActivityEntry;
+  return {
+    ...rest,
+    ...viaOf(v),
+    ...(viaClaudeCode ? { viaClaudeCode: true } : {}),
+    ...closureOf(closure),
+  } as ActivityEntry;
+}
+
+/**
+ * Chiusure automatiche (design §5): il motivo di un cambio di stato scritto da
+ * una chiusura o da «Riapri». Una fonte che l'app non conosce (enum aperto) si
+ * legge «non si sa», mai un'altra fonte.
+ */
+function closureOf(c: TaskActivityEntryView["closure"]): Pick<ActivityEntry, "closure"> {
+  if (!c || (c.action !== "closed" && c.action !== "reopened")) return {};
+  return {
+    closure: {
+      closureId: c.closureId,
+      action: c.action,
+      source: c.source === "email" || c.source === "release" ? c.source : null,
+      auto: c.auto === true,
+      releaseCode: c.releaseCode ?? null,
+    },
+  };
 }
 
 export const listActivity: typeof Fake.listActivity = async (taskId) =>

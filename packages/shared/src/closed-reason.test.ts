@@ -28,6 +28,13 @@ describe("closedReason", () => {
     expect(closedReason({ type: "superseded_by_message" })?.key).toBe(
       "closedReason.supersededByMessage",
     );
+    // Chiusure automatiche (30 nov 2026): una mail successiva del thread dice
+    // che la richiesta è fatta — non «superata», un perché diverso.
+    expect(closedReason({ type: "resolved_by_message", byEmailMessageId: "m1" })).toEqual({
+      key: "closedReason.resolvedByMessage",
+      needsProject: false,
+      failed: false,
+    });
 
     // Solo la riattribuzione porta un progetto da nominare: se un domani ne
     // arrivasse un secondo, questa riga lo fa notare invece di lasciarlo
@@ -102,6 +109,7 @@ describe("la mappa e la tabella che l'unico chiamante legge", () => {
       "reassign_no_signal",
       "reassign_target_gone",
       "superseded_by_message",
+      "resolved_by_message",
     ];
     for (const type of spiegati) {
       expect(closedReason({ type })).not.toBeNull();

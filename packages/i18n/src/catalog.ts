@@ -808,6 +808,7 @@ export const en: Catalog = {
   "closedReason.reassignNoSignal": "nothing to propose on that project",
   "closedReason.reassignTargetGone": "the chosen project no longer exists",
   "closedReason.supersededByMessage": "superseded by a later message",
+  "closedReason.resolvedByMessage": "a later message says it is done",
 
   // --- plan.* — label delle sezioni del piano di fix ---
   "plan.rootCause": "Root cause",
@@ -1435,6 +1436,7 @@ export const it: Catalog = {
   "closedReason.reassignNoSignal": "su quel progetto non c'era nulla da proporre",
   "closedReason.reassignTargetGone": "il progetto scelto non esiste più",
   "closedReason.supersededByMessage": "superata da un messaggio successivo",
+  "closedReason.resolvedByMessage": "un messaggio successivo dice che è fatta",
 
   // --- plan.* ---
   "plan.rootCause": "Causa radice",

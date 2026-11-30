@@ -84,6 +84,8 @@ function fromView(v: ProjectRequestView): ProjectRequest {
     // Le task nate da qui e poi eliminate: «La task MKX-31 è stata eliminata» (dalla lapide).
     ...(v.deletedTaskCodes && v.deletedTaskCodes.length > 0 ? { deletedTaskCodes: v.deletedTaskCodes } : {}),
     createdAt: v.createdAt,
+    // «Fatta» (chiusure automatiche): derivato dal server; un server vecchio non lo manda.
+    ...(v.done === true ? { done: true } : {}),
     suggestions: v.suggestions ?? null,
     // F6: «From the doc», la pagina da cui nasce come la legge chi guarda (derivata
     // dal server); solo coi gesti di Claude sulla doc accesi (`product-claude-actions`).

@@ -1369,6 +1369,17 @@
         "labels": "labels",
         "links": "linked tasks",
         "attachments": "attachments"
+      },
+      "closure": {
+        "auto": "closed on its own",
+        "autoEmail": "closed on its own: an email in the thread says it is done",
+        "autoRelease": "closed on its own: release {{code}} solves it",
+        "autoReleaseNoCode": "closed on its own: a release solves it",
+        "confirmed": "closed because it was done",
+        "confirmedEmail": "closed because an email in the thread says it is done",
+        "confirmedRelease": "closed because release {{code}} solves it",
+        "confirmedReleaseNoCode": "closed because a release solves it",
+        "reopened": "reopened: the closure was undone"
       }
     },
     "more": "More actions for {{code}}",
@@ -1610,7 +1621,8 @@
       "importantMail": "Important email",
       "automations": "Automations",
       "releases": "Releases",
-      "waitingCustomers": "Customers waiting"
+      "waitingCustomers": "Customers waiting",
+      "autoClosed": "Closed on their own"
     },
     "block": {
       "error": "Couldn't load {{title}}.",
@@ -1854,6 +1866,37 @@
         "deadline": "Deadline",
         "blocker": "Blocker"
       }
+    },
+    "closures": {
+      "question": "Looks done: close it?",
+      "source": {
+        "email": "From an email",
+        "release": "From a release"
+      },
+      "openTask": "Open {{code}}: {{title}}",
+      "openRequest": "Open request {{code}}: {{title}}",
+      "reason": {
+        "email": "{{name}} wrote that it is done.",
+        "emailOn": "{{name}} wrote that it is done, on {{when}}.",
+        "release": "The release says it solves it:",
+        "aRelease": "a release"
+      },
+      "close": "Close",
+      "closeLabel": "Close {{code}}",
+      "keepOpen": "Keep open",
+      "keepOpenLabel": "Keep {{code}} open",
+      "noPermission": "You can't close it in this project: someone who can edit it decides.",
+      "closed": "{{code}} closed.",
+      "keptOpen": "{{code}} stays open. This source won't suggest it again.",
+      "changed": "{{code}} has changed in the meantime: nothing was closed. Here is how it is now.",
+      "failed": "Couldn't save the decision on {{code}}. Nothing changed.",
+      "autoEmpty": "Nothing closed on its own",
+      "autoEmptyBody": "Tasks and requests that an email in the thread says are done appear here for 7 days, with Reopen.",
+      "reopen": "Reopen",
+      "reopenLabel": "Reopen {{code}}",
+      "reopened": "{{code}} reopened, as it was before.",
+      "changedAfter": "{{code}} was changed after it closed: reopen it from the task.",
+      "reopenFailed": "Couldn't reopen {{code}}. It's still closed."
     }
   },
   "week": {
@@ -2025,7 +2068,8 @@
       "refining": "Being refined",
       "ready": "Ready",
       "converted": "Turned into task",
-      "archived": "Archived"
+      "archived": "Archived",
+      "done": "Done"
     },
     "statusLabel": "Status: {{name}}",
     "urgency": {
@@ -2120,7 +2164,8 @@
         "archived": "Archived. This request is read-only.",
         "reopenHint": "Reopen it to work on it again.",
         "mergedTail": "The people who asked for it now follow that request.",
-        "mergedMissing": "Merged into another request"
+        "mergedMissing": "Merged into another request",
+        "done": "Done: the work it asked for is closed. Nothing changes here anymore."
       },
       "actions": {
         "convert": "Turn into task",

@@ -289,6 +289,25 @@ export const taskActivityEntryViewSchema = z.object({
    * server più vecchio.
    */
   viaClaudeCode: z.boolean().default(false),
+  /**
+   * Chiusure automatiche (design §5): un cambio di stato scritto da una
+   * chiusura (`closureId` nel payload dell'evento) o da «Riapri»
+   * (`reopenedClosureId`) dice il MOTIVO — la fonte (una mail del thread o un
+   * rilascio), se si è chiusa da sola, il codice del rilascio. Derivato a
+   * lettura dalla riga `closures`; additivo e opzionale: assente sugli altri
+   * eventi e da un server più vecchio.
+   */
+  closure: z
+    .object({
+      closureId: z.string(),
+      /** `closed` = la chiusura; `reopened` = «Riapri» di quella chiusura. */
+      action: z.enum(["closed", "reopened"]),
+      /** null se la riga `closures` non c'è più. */
+      source: z.enum(["email", "release"]).nullable().default(null),
+      auto: z.boolean().default(false),
+      releaseCode: z.string().nullable().default(null),
+    })
+    .optional(),
 });
 export type TaskActivityEntryView = z.infer<typeof taskActivityEntryViewSchema>;
 

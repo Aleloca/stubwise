@@ -49,6 +49,7 @@ import { createSearchEndpoints } from "./endpoints/search.js";
 import { createServersEndpoints } from "./endpoints/servers.js";
 import { createTicketsEndpoints } from "./endpoints/tickets.js";
 import { createUsersEndpoints } from "./endpoints/users.js";
+import { createClosuresEndpoints } from "./endpoints/closures.js";
 import { createDecisionsEndpoints } from "./endpoints/decisions.js";
 import { createProductDocsEndpoints } from "./endpoints/product-docs.js";
 import { createDepartmentsEndpoints } from "./endpoints/departments.js";
@@ -174,6 +175,8 @@ export function createEndpoints(request: ApiRequest) {
     // Integrazione area 2 (fetta 1): l'app nuova.
     tasks: createTasksEndpoints(request),
     decisions: createDecisionsEndpoints(request),
+    // Chiusure automatiche (30 nov 2026): «Sembra fatta», «Chiuse da sole», Riapri.
+    closures: createClosuresEndpoints(request),
     // Area 11, F1: la documentazione di prodotto.
     productDocs: createProductDocsEndpoints(request),
     departments: createDepartmentsEndpoints(request),
