@@ -9623,7 +9623,8 @@
       "noMatchSignificant": "Nessun rilascio o nota significativa",
       "loadMore": "Carica altri",
       "error": "Non è stato possibile caricare lo storico delle note.",
-      "showAll": "Vedi tutti i rilasci e le note"
+      "showAll": "Vedi tutti i rilasci e le note",
+      "searching": "Cerco nelle note dei rilasci…"
     }
   },
   "support": {

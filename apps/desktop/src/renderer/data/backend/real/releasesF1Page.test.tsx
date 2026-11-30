@@ -244,6 +244,27 @@ describe("i rilasci nella build app (area 8, F1, releases)", () => {
     expect(seen.some((r) => r.path.includes("/release-history?significant=true"))).toBe(true);
   });
 
+  it("revisione: se lo storico risponde 500 i rilasci restano; l'errore dello storico è una riga a parte, col «Retry»", async () => {
+    let fail = true;
+    install({
+      routes: {
+        [`GET /api/projects/${PROJECT_ID}/releases`]: { body: { items: [failedRow()] } },
+        [`GET /api/projects/${PROJECT_ID}/release-history`]: () =>
+          fail ? { status: 500, body: { code: "boom", message: "boom" } } : { body: { items: [], next: null } },
+      },
+    });
+    renderRoute("/p/AUD/releases?view=releases");
+    await waitFor(() => expect(document.querySelector("[data-release-row='AUD-V3']")).toBeTruthy(), { timeout: 3000 });
+    const alert = await screen.findByRole("alert", {}, { timeout: 5000 });
+    expect(alert.textContent).toContain("Couldn't load the notes history");
+    // I rilasci sono ancora lì, accanto all'errore.
+    expect(document.querySelector("[data-release-row='AUD-V3']")).toBeTruthy();
+    fail = false;
+    await userEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    expect(document.querySelector("[data-release-row='AUD-V3']")).toBeTruthy();
+  });
+
   // Registro, r.142: dal dettaglio del rilascio, il riquadro di Claude ha il
   // chip del rilascio (il codice, riletto dal server).
   it("⌘J dal dettaglio del rilascio: il chip «AUD-V3 · release»", async () => {

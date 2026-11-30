@@ -162,11 +162,18 @@ export function ReleaseFeed({
       ),
     [filter.q, search.data, search.isPlaceholderData],
   );
-  const notes = useMemo(() => history.data?.pages.flatMap((p) => p.items) ?? [], [history.data]);
+  // Lo storico non nasconde MAI i rilasci (revisione della #169): finché non
+  // risponde, o se è in errore, l'elenco ha i soli rilasci (nessuna nota,
+  // nessun confine di pagina) e lo stato dello storico è una riga a parte.
+  const historyReady = history.data !== undefined && !history.isError;
+  const notes = useMemo(() => (historyReady ? (history.data?.pages.flatMap((p) => p.items) ?? []) : []), [historyReady, history.data]);
+  const hasMoreNotes = historyReady && history.hasNextPage;
   const items = useMemo(
-    () => mergeFeed(filterReleases(releases, filter, foundIds), notes, history.hasNextPage),
-    [releases, filter, foundIds, notes, history.hasNextPage],
+    () => mergeFeed(filterReleases(releases, filter, foundIds), notes, hasMoreNotes),
+    [releases, filter, foundIds, notes, hasMoreNotes],
   );
+  // La ricerca dei rilasci per il testo della nota non ha ancora risposto: lo si dice, invece di far sparire e ricomparire righe.
+  const searching = full && filter.q !== "" && (search.isPending || search.isPlaceholderData);
   const repos = useRepositorySettings(projectId).data?.repositories;
   // Le repository del filtro: quelle del progetto, o quelle che lo storico nomina.
   const options = useMemo(() => {
@@ -224,18 +231,12 @@ export function ReleaseFeed({
   return (
     <div className="@container flex flex-col">
       {filters}
-      {history.isError ? (
-        <div role="alert" className="flex items-center gap-3 border-t border-rule py-3 pl-3">
-          <p className="text-md text-ink">{t("releases.feed.error")}</p>
-          <button type="button" className={smallSecondary} onClick={() => void history.refetch()}>
-            {t("taskUi.states.retry")}
-          </button>
-        </div>
-      ) : !history.data ? (
-        <div className="border-t border-rule">
-          <PageSkeleton rows={3} />
-        </div>
-      ) : items.length === 0 ? (
+      {searching && (
+        <p role="status" className="pb-2 text-sm text-ink-muted">
+          {t("releases.feed.searching")}
+        </p>
+      )}
+      {items.length === 0 && !historyReady ? null : items.length === 0 ? (
         <p role="status" className="border-t border-rule py-3 pl-3 text-md text-ink-muted">
           {!filtered
             ? t("releases.empty.releases")
@@ -257,7 +258,7 @@ export function ReleaseFeed({
               ),
             )}
           </ul>
-          {full && history.hasNextPage && (
+          {full && hasMoreNotes && (
             <button
               type="button"
               className={`${ghostButton} mt-1 self-start`}
@@ -267,7 +268,7 @@ export function ReleaseFeed({
               {t("releases.feed.loadMore")}
             </button>
           )}
-          {!full && (items.length > RELEASES_PAGE || history.hasNextPage) && (
+          {!full && (items.length > RELEASES_PAGE || hasMoreNotes) && (
             <Link
               to="/p/$code/$section"
               params={{ code: projectCode, section: "releases" }}
@@ -279,6 +280,19 @@ export function ReleaseFeed({
           )}
         </>
       )}
+      {/* Lo stato dello storico, sotto l'elenco: mai al posto dei rilasci. */}
+      {history.isError ? (
+        <div role="alert" className="flex items-center gap-3 border-t border-rule py-3 pl-3">
+          <p className="text-md text-ink">{t("releases.feed.error")}</p>
+          <button type="button" className={smallSecondary} onClick={() => void history.refetch()}>
+            {t("taskUi.states.retry")}
+          </button>
+        </div>
+      ) : history.data === undefined ? (
+        <div className="border-t border-rule">
+          <PageSkeleton rows={items.length === 0 ? 3 : 1} />
+        </div>
+      ) : null}
     </div>
   );
 }

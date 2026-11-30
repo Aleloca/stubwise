@@ -9623,7 +9623,8 @@
       "noMatchSignificant": "No significant releases or notes",
       "loadMore": "Load more",
       "error": "Couldn't load the notes history.",
-      "showAll": "Show all releases and notes"
+      "showAll": "Show all releases and notes",
+      "searching": "Searching the release notes…"
     }
   },
   "support": {

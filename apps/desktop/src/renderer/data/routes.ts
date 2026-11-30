@@ -450,6 +450,12 @@ export function isValidSearchParam(path: string, key: string, value: string): bo
  * dall'elenco unico (30 nov 2026) il router lo riporta a `releases`, e resta
  * qui perché i link di prima restino indirizzi dell'app.
  */
+/**
+ * Le viste intere della sezione Rilasci. `history` resta SOLO per
+ * compatibilità: la vista Storico separata non c'è più (elenco unico, #169), e
+ * il router la manda su `releases` (con `&note=` apre la nota). Tenerla fra i
+ * valori accettati fa restare validi gli indirizzi che i link di prima scrivono.
+ */
 export const RELEASES_VIEWS = ["prs", "releases", "environments", "history"] as const;
 
 /** La sezione Support di un progetto. */
