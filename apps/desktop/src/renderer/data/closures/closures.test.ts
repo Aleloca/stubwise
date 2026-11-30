@@ -45,6 +45,30 @@ describe("il seme delle chiusure", () => {
   });
 });
 
+describe("il pubblico: il ripiego sui Project Lead", () => {
+  it("se nessuna persona della card ha il permesso, la card va ai Project Lead del progetto (che non possono decidere senza permesso)", async () => {
+    const c = state.closures.find((x) => x.id === "clo-olv-1")!;
+    // Nessun destinatario della mail, e la task assegnata a chi non può chiuderla.
+    c.mailPersonIds = [];
+    state.tasksById.get("t-olv-1")!.assigneeId = "p-tommaso";
+    as("p-tommaso");
+    expect((await api.closures.listClosureSuggestions()).map((x) => x.id)).not.toContain("clo-olv-1");
+    as("p-giulia");
+    expect((await api.closures.listClosureSuggestions()).map((x) => x.id)).toContain("clo-olv-1");
+  });
+
+  it("se una persona della card ha il permesso, i Project Lead che non sono della card non la vedono", async () => {
+    const c = state.closures.find((x) => x.id === "clo-olv-1")!;
+    // Marco, della card e col permesso nel progetto, la vede; Giulia (Project Lead, non della card) no.
+    c.mailPersonIds = ["p-marco"];
+    state.tasksById.get("t-olv-1")!.assigneeId = null;
+    as("p-marco");
+    expect((await api.closures.listClosureSuggestions()).find((x) => x.id === "clo-olv-1")).toMatchObject({ canDecide: true });
+    as("p-giulia");
+    expect((await api.closures.listClosureSuggestions()).map((x) => x.id)).not.toContain("clo-olv-1");
+  });
+});
+
 describe("Chiudi, Lascia aperta, Riapri", () => {
   it("chi non ha il permesso della voce riceve forbidden e niente cambia", async () => {
     as("p-sara");

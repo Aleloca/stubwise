@@ -1,14 +1,16 @@
 import { familyOf, gate, newId, now, state, visibleProjectIds } from "../store";
 import type { ActivityEntry, ProjectRequest, Task } from "../types";
 import { can, viewerFor } from "../viewer";
+import { projectRoleOf } from "../access/effective";
 import type { ClosureDef, ClosureView, ClosureWriteResult } from "./types";
 
 // Le chiusure automatiche nel prototipo (design §2.4, §3, §6). Come sul
 // server: le vede chi ha il permesso della voce nel progetto (`tickets.edit`
 // per una task, `backlog.edit` per una richiesta) ed è una persona della card
-// (l'assegnataria, un richiedente, un destinatario della mail fonte). Il
-// ripiego sui Project Lead quando nessuna persona della card ha il permesso
-// non c'è: il seme non ne ha bisogno. «Chiudi» rivalida (una voce cambiata è
+// (l'assegnataria, un richiedente, un destinatario della mail fonte). Se
+// nessuna persona della card ha il permesso, la vedono i Project Lead del
+// progetto (anche senza permesso: decidere resta a chi ce l'ha), come il
+// server e il worker (`closureAudience`). «Chiudi» rivalida (una voce cambiata è
 // `changed`), «Riapri» rimette lo stato di prima se nessuno l'ha toccata dopo.
 
 export type { ClosureReason, ClosureView, ClosureWriteResult } from "./types";
@@ -33,7 +35,12 @@ function holders(c: ClosureDef): string[] {
   return [...(task?.assigneeId ? [task.assigneeId] : []), ...(request?.requesterIds ?? []), ...c.mailPersonIds];
 }
 
-const seen = (me: string, c: ClosureDef) => canAct(me, c) && holders(c).includes(me);
+const seen = (me: string, c: ClosureDef) => {
+  const people = holders(c);
+  if (canAct(me, c) && people.includes(me)) return true;
+  // Il ripiego (design §2.4): nessuna persona della card può chiuderla.
+  return !people.some((p) => canAct(p, c)) && projectRoleOf(me, c.projectId)?.key === "project_lead";
+};
 
 function present(me: string, c: ClosureDef): ClosureView {
   const task = taskOf(c);
