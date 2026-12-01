@@ -833,6 +833,8 @@ export const en: Catalog = {
   "closedReason.reassignTargetGone": "the chosen project no longer exists",
   "closedReason.supersededByMessage": "superseded by a later message",
   "closedReason.resolvedByMessage": "a later message says it is done",
+  // «Già fatta» (1 dic 2026): eseguita, con ciò che è nato già chiuso.
+  "closedReason.alreadyDone": "marked already done",
 
   // --- plan.* — label delle sezioni del piano di fix ---
   "plan.rootCause": "Root cause",
@@ -1479,6 +1481,7 @@ export const it: Catalog = {
   "closedReason.reassignTargetGone": "il progetto scelto non esiste più",
   "closedReason.supersededByMessage": "superata da un messaggio successivo",
   "closedReason.resolvedByMessage": "un messaggio successivo dice che è fatta",
+  "closedReason.alreadyDone": "segnata già fatta",
 
   // --- plan.* ---
   "plan.rootCause": "Causa radice",

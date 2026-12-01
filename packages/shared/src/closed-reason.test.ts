@@ -35,6 +35,12 @@ describe("closedReason", () => {
       needsProject: false,
       failed: false,
     });
+    // «Già fatta» (1 dic 2026): eseguita, ma con i risultati nati già chiusi.
+    expect(closedReason({ type: "already_done" })).toEqual({
+      key: "closedReason.alreadyDone",
+      needsProject: false,
+      failed: false,
+    });
 
     // Solo la riattribuzione porta un progetto da nominare: se un domani ne
     // arrivasse un secondo, questa riga lo fa notare invece di lasciarlo
@@ -110,6 +116,7 @@ describe("la mappa e la tabella che l'unico chiamante legge", () => {
       "reassign_target_gone",
       "superseded_by_message",
       "resolved_by_message",
+      "already_done",
     ];
     for (const type of spiegati) {
       expect(closedReason({ type })).not.toBeNull();

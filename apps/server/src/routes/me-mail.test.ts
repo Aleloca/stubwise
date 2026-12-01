@@ -1553,6 +1553,20 @@ describe("GET /api/me/mail/threads/:threadId", () => {
     expect(outcome.failed).toBe(false);
   });
 
+  it("«GIÀ FATTA»: una proposta eseguita con i risultati nati chiusi lo dice, accanto allo stato", async () => {
+    // Revisione della PR #172, M4: `confirmed` da solo non distingue «Già fatta» dalla conferma.
+    const { accountId } = await seedAccount(memberId);
+    const projectId = await seedProject("Apollo");
+    const threadId = `t-${randomUUID()}`;
+    const messaggio = await seedEmail(accountId, { threadId });
+    await seedProposal(messaggio, projectId, { status: "actioned", outcome: { type: "already_done" } });
+
+    const body = (await getThread(memberCookie, threadId)).json();
+    const outcome = body.messages[0].proposalOutcomes[0];
+    expect(outcome.label).toBe("marked already done");
+    expect(outcome.failed).toBe(false);
+  });
+
   it("gli esiti che vivono su ALTRE tabelle non producono un'etichetta qui", async () => {
     // `superseded_in_thread` si scrive su `email_messages`, non su
     // `email_proposals`: se una riga lo portasse comunque (scritta a mano,
