@@ -31,4 +31,21 @@ describe("openOnGoogle", () => {
     openOnGoogle("https://www.google.com/url?q=https://evil.test");
     expect(open).not.toHaveBeenCalled();
   });
+
+  it("revisione della #178: `..` e `%2e%2e` non portano fuori da /maps/ o /calendar/ (il redirect di Google)", () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    openOnGoogle("https://www.google.com/maps/../url?q=https://evil.test");
+    openOnGoogle("https://www.google.com/maps/%2e%2e/url?q=https://evil.test");
+    openOnGoogle("https://www.google.com/calendar/%2E%2E/url?q=https://evil.test");
+    openOnGoogle("https://www.google.com/mapsx/url");
+    openOnGoogle("http://mail.google.com/mail/");
+    openOnGoogle("https://user@mail.google.com.evil.test/");
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("il link di un evento di Google Calendar (htmlLink: www.google.com/calendar/event?eid=…) si apre", () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    openOnGoogle("https://www.google.com/calendar/event?eid=YWJjIGRlZkBn");
+    expect(open).toHaveBeenCalledTimes(1);
+  });
 });
