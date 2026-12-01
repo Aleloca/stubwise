@@ -209,6 +209,8 @@
   "notifications": {
     "title": "Notifications",
     "close": "Close notifications",
+    "markAllRead": "Mark all as read",
+    "markAllReadError": "Couldn't mark them as read. Nothing changed.",
     "unread": "Unread",
     "until": "Until {{when}}",
     "loading": "Loading…",

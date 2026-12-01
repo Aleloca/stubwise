@@ -975,6 +975,24 @@ export async function markNotification(
   state.notificationMarks.set(key, { ...state.notificationMarks.get(key), ...change });
 }
 
+/**
+ * «Segna tutte come lette» (1 dic 2026): ogni notifica che chi guarda riceve,
+ * letta per lui soltanto. Tocca solo `read`: archiviate e rinviate restano
+ * dove sono, e le decisioni di Decide non si chiudono. Quante ne ha segnate.
+ */
+export async function markAllNotificationsRead(): Promise<number> {
+  const me = await gate("markAllNotificationsRead");
+  let count = 0;
+  for (const n of state.notifications) {
+    const delivered = deliveredTo(me, n);
+    if (!delivered || delivered.read) continue;
+    const key = chatKey(me, n.id);
+    state.notificationMarks.set(key, { ...state.notificationMarks.get(key), read: true });
+    count += 1;
+  }
+  return count;
+}
+
 // --- conversazioni con Claude -----------------------------------------------
 
 const FINISHED_WINDOW_DAYS = 14;

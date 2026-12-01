@@ -209,6 +209,8 @@
   "notifications": {
     "title": "Notifiche",
     "close": "Chiudi le notifiche",
+    "markAllRead": "Segna tutte come lette",
+    "markAllReadError": "Non è stato possibile segnarle come lette. Non è cambiato niente.",
     "unread": "Non letta",
     "until": "Fino a {{when}}",
     "loading": "Caricamento…",

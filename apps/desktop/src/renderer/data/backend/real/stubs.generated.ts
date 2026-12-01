@@ -134,6 +134,7 @@ export const listTimeline: typeof Fake.listTimeline = notIntegrated("listTimelin
 export const listTimelinePage: typeof Fake.listTimelinePage = notIntegrated("listTimelinePage") as never;
 export const listWaitingOnMeProjectIds: typeof Fake.listWaitingOnMeProjectIds = notIntegrated("listWaitingOnMeProjectIds") as never;
 export const mail: typeof Fake.mail = notIntegratedNamespace("mail") as never;
+export const markAllNotificationsRead: typeof Fake.markAllNotificationsRead = notIntegrated("markAllNotificationsRead") as never;
 export const markDepartmentHomeSeen: typeof Fake.markDepartmentHomeSeen = notIntegrated("markDepartmentHomeSeen") as never;
 export const markNotification: typeof Fake.markNotification = notIntegrated("markNotification") as never;
 export const me: typeof Fake.me = notIntegratedNamespace("me") as never;

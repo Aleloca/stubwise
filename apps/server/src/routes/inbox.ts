@@ -12,6 +12,7 @@ import {
   snoozeResultSchema,
   snoozeUntilSchema,
   unreadCountSchema,
+  inboxReadAllResultSchema,
   type InboxAnswerBodyFields,
   type InboxAction,
   type InboxDecisionAction,
@@ -25,6 +26,7 @@ import { publicUrlOrUndefined } from "../ingest/shared.js";
 import {
   executeAction,
   listInbox,
+  markAllRead,
   markRead,
   unreadCount,
   transitionNotification,
@@ -285,6 +287,42 @@ export async function inboxRoutes(instance: FastifyInstance): Promise<void> {
       },
     },
     async (request) => ({ count: await unreadCount(app.db, request.user!.id) }),
+  );
+
+  /**
+   * «Segna tutte come lette»: `read_at` su ogni notifica non letta di chi
+   * chiede, in un'unica UPDATE (`markAllRead`). I filtri facoltativi sono
+   * quelli della lista (`projectId`, `kind`): senza, tutte. Non tocca lo stato:
+   * letta non vuol dire gestita, le card di Decide restano. Letterale, quindi
+   * registrata prima delle rotte `/:id/…`.
+   */
+  app.post(
+    "/read-all",
+    {
+      config: {
+        access: { kind: "user" },
+        mcp: {
+          action: "inbox.markAllRead",
+          summary: "Segna come lette tutte le tue notifiche non lette (facoltativo: solo un progetto o un tipo). Non le archivia né le gestisce.",
+          effect: "write",
+        },
+      },
+      schema: {
+        querystring: z.object({
+          projectId: z.uuid().optional(),
+          kind: notificationKindSchema.optional(),
+        }),
+        response: { 200: inboxReadAllResultSchema, 400: errorSchema, ...authErrorResponses },
+      },
+    },
+    async (request) => {
+      const { projectId, kind } = request.query;
+      return markAllRead(app.db, {
+        userId: request.user!.id,
+        ...(projectId ? { projectId } : {}),
+        ...(kind === undefined ? {} : { kind }),
+      });
+    },
   );
 
   /**

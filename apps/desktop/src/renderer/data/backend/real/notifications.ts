@@ -618,6 +618,10 @@ function snoozeOption(until: string): SnoozeUntil {
  * (409 `invalid_state`, per esempio una card chiusa da una decisione) non si
  * scrive: il pannello rilegge l'inbox e mostra lo stato vero.
  */
+/** «Segna tutte come lette»: una chiamata sola, il server fa un'unica UPDATE. */
+export const markAllNotificationsRead: typeof Fake.markAllNotificationsRead = async () =>
+  (await appClient().inbox.readAll()).count;
+
 export const markNotification: typeof Fake.markNotification = async (id, change) => {
   const inbox = appClient().inbox;
   try {
