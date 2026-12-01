@@ -1,0 +1,124 @@
+import { describe, expect, it } from "vitest";
+import { splitQuotedHtml, splitQuotedText } from "./quotedReply";
+
+/**
+ * La citazione della mail a cui si risponde, compressa come i «…» di Gmail
+ * (1° dic 2026). Fixture ANONIME costruite sulle forme vere, nella forma in cui
+ * le vede il lettore: l'HTML è già passato da `sanitizeEmailHtml`, che toglie
+ * `class` e `id` (niente `gmail_quote`, `appendonsend`, `divRplyFwdMsg`) e
+ * tiene `<blockquote>`, `<hr>` e il testo.
+ */
+
+describe("splitQuotedText", () => {
+  it("«Il giorno … ha scritto:» e le righe «>»: si comprime dalla riga d'attacco in poi", () => {
+    const text = "Va bene, procediamo.\n\nCiao\nAnna\n\nIl giorno lun 3 nov 2026 alle 10:00 Mario Rossi <mario@example.test> ha scritto:\n> Possiamo spostare la consegna?\n> Grazie";
+    expect(splitQuotedText(text)).toEqual({
+      text: "Va bene, procediamo.\n\nCiao\nAnna",
+      quoted: "Il giorno lun 3 nov 2026 alle 10:00 Mario Rossi <mario@example.test> ha scritto:\n> Possiamo spostare la consegna?\n> Grazie",
+    });
+  });
+
+  it("«On … wrote:» spezzato su due righe, inglese", () => {
+    const text = "Sounds good.\n\nOn Mon, Nov 3, 2026 at 10:00 AM Jane Doe <jane@example.test>\nwrote:\n> Can we move the delivery?";
+    expect(splitQuotedText(text)).toEqual({
+      text: "Sounds good.",
+      quoted: "On Mon, Nov 3, 2026 at 10:00 AM Jane Doe <jane@example.test>\nwrote:\n> Can we move the delivery?",
+    });
+  });
+
+  it("intestazione di Outlook «Da: / Inviato:» (col separatore) e «From: / Sent:»", () => {
+    const it_ = "Ricevuto.\n\n________________________________\nDa: Mario Rossi <mario@example.test>\nInviato: lunedì 3 novembre 2026 10:00\nA: Anna Bianchi\nOggetto: Consegna\n\nTesto della mail di prima";
+    expect(splitQuotedText(it_).text).toBe("Ricevuto.");
+    expect(splitQuotedText(it_).quoted?.startsWith("________________________________\nDa: Mario Rossi")).toBe(true);
+    const en = "Thanks!\n\nFrom: Jane Doe <jane@example.test>\nSent: Monday, November 3, 2026 10:00 AM\nTo: John\nSubject: Delivery\n\nPrevious text";
+    expect(splitQuotedText(en).text).toBe("Thanks!");
+  });
+
+  it("«Original Message», francese e tedesco", () => {
+    expect(splitQuotedText("Ok.\n\n-----Original Message-----\nFrom: x\nprima").text).toBe("Ok.");
+    expect(splitQuotedText("D'accord.\n\nLe lun. 3 nov. 2026 à 10:00, Jean Dupont <jean@example.test> a écrit :\n> Bonjour").text).toBe("D'accord.");
+    expect(splitQuotedText("Gut.\n\nAm Mo., 3. Nov. 2026 um 10:00 Uhr schrieb Hans Muster <hans@example.test>:\n> Hallo").text).toBe("Gut.");
+    expect(splitQuotedText("Gut.\n\nVon: Hans Muster\nGesendet: Montag, 3. November 2026\nAn: Anna\n\nalt").text).toBe("Gut.");
+  });
+
+  it("le risposte inline del mittente NON si nascondono", () => {
+    const text = "Rispondo sotto.\n\nIl giorno lun 3 nov 2026 Mario <mario@example.test> ha scritto:\n> Prima domanda?\nSì, va bene.\n> Seconda domanda?\nNo, la settimana dopo.";
+    expect(splitQuotedText(text)).toEqual({ text, quoted: null });
+  });
+
+  it("una mail che è SOLO citazione, o senza testo nuovo, non si comprime", () => {
+    const only = "> solo citazione\n> nient'altro";
+    expect(splitQuotedText(only)).toEqual({ text: only, quoted: null });
+    const empty = "\n\nIl giorno lun 3 nov 2026 Mario <mario@example.test> ha scritto:\n> prima";
+    expect(splitQuotedText(empty)).toEqual({ text: empty, quoted: null });
+  });
+
+  it("un'inoltrata: il contenuto inoltrato è il messaggio, non si comprime", () => {
+    const fwd = "Ti giro questa.\n\n---------- Messaggio inoltrato ---------\nDa: Mario Rossi <mario@example.test>\nDate: lun 3 nov 2026\nSubject: Consegna\n\nTesto inoltrato";
+    expect(splitQuotedText(fwd)).toEqual({ text: fwd, quoted: null });
+    const en = "FYI\n\n---------- Forwarded message ---------\nFrom: Jane <jane@example.test>\nDate: Mon\n\nForwarded body";
+    expect(splitQuotedText(en).quoted).toBeNull();
+  });
+
+  it("niente marcatori: il testo resta com'è", () => {
+    expect(splitQuotedText("Solo testo nuovo.\nSeconda riga.")).toEqual({ text: "Solo testo nuovo.\nSeconda riga.", quoted: null });
+  });
+});
+
+describe("splitQuotedHtml", () => {
+  it("Gmail (gmail_quote dopo la sanificazione: attacco + blockquote): si comprime da «Il giorno … ha scritto:»", () => {
+    const html =
+      '<div dir="ltr"><div>Va bene, procediamo.</div><div><br></div></div><br><div><div>Il giorno lun 3 nov 2026 alle 10:00 Mario Rossi &lt;<a href="mailto:mario@example.test">mario@example.test</a>&gt; ha scritto:<br></div><blockquote style="color:#555555"><div>Possiamo spostare la consegna?</div></blockquote></div>';
+    const out = splitQuotedHtml(html);
+    expect(out.quoted).not.toBeNull();
+    expect(out.html).toContain("Va bene, procediamo.");
+    expect(out.html).not.toContain("ha scritto");
+    expect(out.html).not.toContain("Possiamo spostare");
+    expect(out.quoted).toContain("ha scritto");
+    expect(out.quoted).toContain("Possiamo spostare");
+  });
+
+  it("solo <blockquote> (un client senza riga d'attacco)", () => {
+    const out = splitQuotedHtml("<p>Ok, grazie.</p><blockquote><p>Testo di prima</p></blockquote>");
+    expect(out.html).toBe("<p>Ok, grazie.</p>");
+    expect(out.quoted).toBe("<blockquote><p>Testo di prima</p></blockquote>");
+  });
+
+  it("Outlook (appendonsend + <hr> + divRplyFwdMsg «Da: … Inviato:», sanificato): si comprime dall'<hr>", () => {
+    const html =
+      '<div><p>Ricevuto, grazie.</p></div><div></div><hr><div><font face="Calibri"><b>Da:</b> Mario Rossi &lt;mario@example.test&gt;<br><b>Inviato:</b> lunedì 3 novembre 2026 10:00<br><b>A:</b> Anna Bianchi<br><b>Oggetto:</b> Consegna</font><div></div></div><div><p>Testo della mail di prima</p></div>';
+    const out = splitQuotedHtml(html);
+    expect(out.html).toContain("Ricevuto, grazie.");
+    expect(out.html).not.toContain("<hr>");
+    expect(out.html).not.toContain("Inviato:");
+    expect(out.quoted?.startsWith("<hr>")).toBe(true);
+    expect(out.quoted).toContain("Testo della mail di prima");
+  });
+
+  it("Outlook in inglese senza <hr> («From: … Sent:» in un div)", () => {
+    const out = splitQuotedHtml("<p>Thanks!</p><div><b>From:</b> Jane Doe<br><b>Sent:</b> Monday<br><b>To:</b> John</div><p>Previous text</p>");
+    expect(out.html).toBe("<p>Thanks!</p>");
+    expect(out.quoted).toContain("Previous text");
+  });
+
+  it("le risposte inline dentro la citazione NON si nascondono", () => {
+    const html =
+      "<p>Rispondo sotto.</p><div><div>Il giorno lun 3 nov 2026 Mario ha scritto:</div><blockquote>Prima domanda?</blockquote><div>Sì, va bene.</div><blockquote>Seconda domanda?</blockquote><div>No.</div></div>";
+    expect(splitQuotedHtml(html)).toEqual({ html, quoted: null });
+  });
+
+  it("solo citazione, testo nuovo vuoto, inoltrata: non si comprime", () => {
+    const only = "<blockquote><p>Solo citazione</p></blockquote>";
+    expect(splitQuotedHtml(only)).toEqual({ html: only, quoted: null });
+    const empty = "<div><br></div><blockquote><p>Prima</p></blockquote>";
+    expect(splitQuotedHtml(empty)).toEqual({ html: empty, quoted: null });
+    const fwd =
+      "<p>Ti giro questa.</p><div>---------- Forwarded message ---------<br>From: Jane &lt;jane@example.test&gt;<br>Date: Mon</div><div><blockquote>citazione dentro l'inoltrata</blockquote></div>";
+    expect(splitQuotedHtml(fwd)).toEqual({ html: fwd, quoted: null });
+  });
+
+  it("niente marcatori: l'HTML resta com'è", () => {
+    const html = "<p>Solo testo nuovo</p><p>Seconda riga</p>";
+    expect(splitQuotedHtml(html)).toEqual({ html, quoted: null });
+  });
+});

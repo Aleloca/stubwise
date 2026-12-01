@@ -70,6 +70,9 @@ const detail = {
 
 /** La conversazione che il server finto risponde (un test può cambiarla). */
 let threadDetail: unknown = detail;
+/** L'originale di M1 (un test può cambiarlo). */
+const ORIGINAL_M1 = { subject: "Preventivo Rossi", from: "Bob Rossi <bob@client.test>", to: [], cc: [], bodyText: null as string | null, bodyHtml: null as string | null, attachments: [{ filename: "preventivo.pdf", mimeType: "application/pdf" }] };
+let originalM1 = ORIGINAL_M1;
 
 /** La proposta condivisa del messaggio (`/api/me/mail/proposals`, area 6 F2). */
 const proposal = {
@@ -103,6 +106,7 @@ beforeEach(() => {
   confirmAnswer = { body: { status: "confirmed", results: [{ kind: "request", id: "r", code: "AUD-R9" }] } };
   readAnswer = { body: detail };
   threadDetail = detail;
+  originalM1 = ORIGINAL_M1;
   setAppClientForTests(null);
   vi.stubEnv("VITE_STUBWISE_BUILD", "app");
   seen = installFakeServer({
@@ -118,9 +122,7 @@ beforeEach(() => {
     "GET /api/me/google/accounts": { body: [account] },
     "GET /api/me/mail/threads": () => ({ body: { items: threads, nextCursor: null } }),
     "GET /api/me/mail/threads/t-1": () => ({ body: threadDetail }),
-    [`GET /api/me/mail/email_triage/${M1}/original`]: {
-      body: { subject: "Preventivo Rossi", from: "Bob Rossi <bob@client.test>", to: [], cc: [], bodyText: null, bodyHtml: null, attachments: [{ filename: "preventivo.pdf", mimeType: "application/pdf" }] },
-    },
+    [`GET /api/me/mail/email_triage/${M1}/original`]: () => ({ body: originalM1 }),
     "POST /api/me/mail/threads/t-1/read": () => readAnswer,
     "GET /api/me/mail/threads/t-2": { body: { ...detail, threadId: "t-2", messages: [{ ...detail.messages[0], id: M2, unread: true }] } },
     [`GET /api/me/mail/email_triage/${M2}/original`]: { status: 404, body: { code: "not_found", message: "x" } },
@@ -163,6 +165,35 @@ describe("la Posta nella build app", () => {
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Open in Gmail" }));
     expect(open).toHaveBeenCalledWith("https://mail.google.com/mail/#all/t-1", "_blank", "noopener");
+  });
+
+  it("1° dic 2026: la mail a cui si risponde è compressa dietro «···» (testo e originale), e si apre", async () => {
+    // Fixture anonima nella forma di una risposta di Gmail (testo e HTML già sanificato).
+    originalM1 = {
+      ...ORIGINAL_M1,
+      bodyText: "Confermo la consegna.\n\nIl giorno lun 3 nov 2026 Mario Rossi <mario@example.test> ha scritto:\n> Possiamo spostare la consegna?",
+      bodyHtml: "<div>Confermo la consegna.</div><br><div><div>Il giorno lun 3 nov 2026 Mario Rossi ha scritto:<br></div><blockquote><div>Possiamo spostare la consegna?</div></blockquote></div>",
+    };
+    renderRoute(`/mail/${KEY}`);
+    expect(await screen.findByText("Confermo la consegna.")).toBeInTheDocument();
+    expect(screen.queryByText(/Possiamo spostare/)).toBeNull();
+    const show = screen.getByRole("button", { name: "Show quoted text" });
+    expect(show).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(show);
+    expect(await screen.findByText(/Possiamo spostare/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hide quoted text" })).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Hide quoted text" }));
+    // L'originale: senza la citazione finché non la si apre.
+    fireEvent.click(screen.getAllByRole("button", { name: "Show original" }).at(-1)!);
+    const frame = await waitFor(() => {
+      const f = document.querySelector("iframe");
+      if (!f) throw new Error("no frame yet");
+      return f;
+    });
+    await waitFor(() => expect(frame.getAttribute("srcdoc") ?? "").toContain("Confermo la consegna."));
+    expect(frame.getAttribute("srcdoc")).not.toContain("Possiamo spostare");
+    fireEvent.click(screen.getByRole("button", { name: "Show quoted text" }));
+    await waitFor(() => expect(document.querySelector("iframe")!.getAttribute("srcdoc")).toContain("Possiamo spostare"));
   });
 
   it("«Conferma» decide la proposta sul server, con tutte le sue azioni", async () => {
