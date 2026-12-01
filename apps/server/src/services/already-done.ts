@@ -54,8 +54,12 @@ type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
  *
  * L'evento `status_changed` (da `open`, il ruolo che la task avrebbe avuto
  * con la conferma, a `done`) dice CHI l'ha chiusa: è ciò che la storia della
- * task mostra come chiusura, con l'autore; `alreadyDone: true` nel payload
- * dice perché è nata chiusa.
+ * task (`buildTicketHistory`, l'attività della task) mostra come chiusura,
+ * con l'autore. `alreadyDone` e `proposalId` nel payload sono un dato per
+ * chi indaga sul DB, e basta: OGGI NESSUN LETTORE LI MOSTRA (storia e
+ * attività leggono `from`, `to`, gli id di stato e l'autore). Chi vuole far
+ * dire alla task «segnata già fatta da una proposta» deve aggiungere quel
+ * lettore, non supporre che ci sia.
  */
 export async function createTaskAlreadyDone(
   tx: DbOrTx,

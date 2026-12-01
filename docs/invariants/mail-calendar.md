@@ -517,8 +517,9 @@
   sorelle restano aperte, il pubblico `mailbox_owner` non cambia. Cambia solo
   lo stato di ciò che nasce, e in UN posto
   (`apps/server/src/services/already-done.ts`, condiviso da
-  `mail-proposals-decide.ts` e `google-proposal.ts`): task nella famiglia
-  `done` con il suo `status_changed` (`alreadyDone: true`), traguardo
+  `mail-proposals-decide.ts` e `google-proposal.ts`): task INSERITA nello
+  stato `done` con il suo `status_changed` di chi decide (`alreadyDone: true`
+  nel payload è solo un dato: nessun lettore lo mostra), traguardo
   `closed` (uno che c'era già non si tocca), richiesta `archived` creata
   sincrona da `createRequestItem` **senza intake né job di stima**.
   **Ciò che nasce già fatto non accende automazioni né Chat, la doc di
