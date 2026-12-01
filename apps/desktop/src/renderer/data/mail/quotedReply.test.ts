@@ -267,3 +267,55 @@ describe("le forme del thread in produzione (dicembre 2026)", () => {
     expect(splitQuotedMessage(text, null).text.text).toBe("Ok.");
   });
 });
+
+/**
+ * Le righe d'attacco VERE del thread (forma anonima, controllata sul server):
+ * il testo ha CRLF su ogni riga; il msg 1 (Gmail) ha l'attacco su DUE righe;
+ * il msg 2 ha l'attacco su UNA riga che comincia con «Il» e una data in cifre,
+ * non con «Il giorno»; dentro la citazione c'è un secondo attacco con due
+ * indirizzi.
+ */
+const crlf = (s: string) => s.split("\n").join("\r\n");
+const INNER = "Il giorno 11 nov 2026 alle ore 10:38 Nome Cognome <uno@example.test> <due@example.test> ha scritto:";
+
+describe("le righe d'attacco vere del thread, con CRLF", () => {
+  it("msg 1 (Gmail): attacco su due righe, CRLF", () => {
+    const text = crlf(`Testo nuovo del messaggio.\n\nFirma\n\nIl giorno 11 nov 2026 alle ore 10:38 Nome Cognome Altro\nmario@example.test ha scritto:\n\nRiga citata.\n\n${INNER}\nRiga più vecchia.`);
+    const out = splitQuotedText(text);
+    expect(out.text).toBe("Testo nuovo del messaggio.\n\nFirma");
+    expect(out.quoted?.startsWith("Il giorno 11 nov 2026 alle ore 10:38 Nome Cognome Altro")).toBe(true);
+    expect(out.quoted).toContain("Riga più vecchia.");
+  });
+
+  it("msg 2: attacco su una riga che comincia con «Il» e una data in cifre, CRLF", () => {
+    const text = crlf(`Risposta del maintainer.\n\nIl 01/12/2026, 21:30 Nome Cognome <mario@example.test> ha scritto:\n\nRiga citata.\n\n${INNER}\nRiga più vecchia.`);
+    const out = splitQuotedText(text);
+    expect(out.text).toBe("Risposta del maintainer.");
+    expect(out.quoted?.startsWith("Il 01/12/2026, 21:30")).toBe(true);
+  });
+
+  it("«Il …» senza data, ora né indirizzo non è un attacco", () => {
+    const text = "Ok.\n\nIl capo ha scritto:\n\nnote";
+    expect(splitQuotedText(text)).toEqual({ text, quoted: null });
+  });
+
+  it("msg 2 con l'HTML: l'attacco nel primo <p> del blockquote decide, e il testo CRLF si taglia alla stessa riga", () => {
+    const text = crlf(`Risposta del maintainer.\n\nIl 01/12/2026, 21:30 Nome Cognome <mario@example.test> ha scritto:\n\nRiga citata.\n\n${INNER}\nRiga più vecchia.`);
+    const html =
+      "<div>Risposta del maintainer.</div><blockquote><p>Il 01/12/2026, 21:30 Nome Cognome &lt;mario@example.test&gt; ha scritto:</p><div>Riga citata.</div><div><div>Il giorno 11 nov 2026 alle ore 10:38 Nome Cognome &lt;uno@example.test&gt; &lt;due@example.test&gt; ha scritto:</div><blockquote><div>Riga più vecchia.</div></blockquote></div></blockquote>";
+    const out = splitQuotedMessage(text, html);
+    expect(out.html?.html).toBe("<div>Risposta del maintainer.</div>");
+    expect(out.html?.quoted).toContain("Riga più vecchia.");
+    expect(out.text.text).toBe("Risposta del maintainer.");
+    expect(out.text.quoted?.startsWith("Il 01/12/2026, 21:30")).toBe(true);
+  });
+
+  it("msg 1 con l'HTML (Gmail, attacco su due righe nel testo): il testo CRLF si taglia alla riga dell'HTML", () => {
+    const text = crlf("Testo nuovo del messaggio.\n\nFirma\n\nIl giorno 11 nov 2026 alle ore 10:38 Nome Cognome Altro\nmario@example.test ha scritto:\n\nRiga citata.");
+    const html =
+      "<div>Testo nuovo del messaggio.</div><div><br></div><div>Firma</div><br><div><div>Il giorno 11 nov 2026 alle ore 10:38 Nome Cognome Altro &lt;<a href=\"mailto:mario@example.test\">mario@example.test</a>&gt; ha scritto:<br></div><blockquote><div>Riga citata.</div></blockquote></div>";
+    const out = splitQuotedMessage(text, html);
+    expect(out.html?.quoted).toContain("Riga citata.");
+    expect(out.text.text).toBe("Testo nuovo del messaggio.\n\nFirma");
+  });
+});

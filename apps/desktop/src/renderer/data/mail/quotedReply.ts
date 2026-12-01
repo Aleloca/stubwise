@@ -50,8 +50,8 @@ const MAX_CHARS = 256 * 1024;
  */
 const MAX_DEPTH = 400;
 
-/** «Il giorno … ha scritto:», «On … wrote:», «Le … a écrit :», «Am … schrieb …:», «El … escribió:». */
-const ATTRIBUTION = /^(?:il giorno\b.*\bha scritto\s*:|on\b.*\bwrote\s*:|le\b.*\ba écrit\s*:|am\b.*\bschrieb\b.*:|el\b.*\bescribió\s*:)\s*$/i;
+/** «Il giorno … ha scritto:» e «Il 01/12/2026, 21:30 … ha scritto:» (con la data in cifre), «On … wrote:», «Le … a écrit :», «Am … schrieb …:», «El … escribió:». */
+const ATTRIBUTION = /^(?:il\b.*\bha scritto\s*:|on\b.*\bwrote\s*:|le\b.*\ba écrit\s*:|am\b.*\bschrieb\b.*:|el\b.*\bescribió\s*:)\s*$/i;
 /** La prima riga di un'intestazione di Outlook. */
 const HEADER_FROM = /^\*?(?:from|da|de|von)\s*:\s*\S/i;
 /** La riga che la conferma, entro poche righe. */
@@ -116,8 +116,12 @@ function firstMarker(lines: readonly string[], isQuote: (i: number) => boolean):
 /** La riga d'intestazione di un'inoltrata prima del marcatore (o sulla sua riga): il contenuto inoltrato è il messaggio. */
 const forwardedBefore = (lines: readonly string[], at: number) => lines.slice(0, at + 1).some((l) => FORWARD_LINE.test(l));
 
-export function splitQuotedText(text: string): QuotedText {
-  if (text.length > MAX_CHARS) return { text, quoted: null };
+/** Gli a capo di Gmail sono CRLF su ogni riga: si normalizzano prima di tutto. */
+const lf = (text: string) => text.replace(/\r\n?/g, "\n");
+
+export function splitQuotedText(input: string): QuotedText {
+  if (input.length > MAX_CHARS) return { text: input, quoted: null };
+  const text = lf(input);
   const raw = text.split("\n");
   const lines = raw.map(norm);
   const marker = firstMarker(lines, (i) => isQuoteLine(raw[i]!));
@@ -344,8 +348,9 @@ function lineOf(raw: readonly string[], markerLine: string): number {
  * l'HTML dice di non comprimere, il testo non si comprime. Il testo da solo
  * vale quando l'HTML manca, o non ha citazioni, o la sua riga non si ritrova.
  */
-export function splitQuotedMessage(text: string, html: string | null): { text: QuotedText; html: QuotedHtml | null } {
-  if (!html) return { text: splitQuotedText(text), html: null };
+export function splitQuotedMessage(input: string, html: string | null): { text: QuotedText; html: QuotedHtml | null } {
+  if (!html) return { text: splitQuotedText(input), html: null };
+  const text = lf(input);
   const decided = analyzeHtml(html);
   if (decided.verdict === "keep") return { text: { text, quoted: null }, html: decided.result };
   if (decided.verdict === "cut" && decided.markerLine && text.length <= MAX_CHARS) {
