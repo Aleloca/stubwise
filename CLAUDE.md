@@ -63,7 +63,8 @@ repo, ricerca vettoriale e chat RAG.
   API Google chiamata da nessun altro punto del monorepo), `i18n`,
   `notifications`, `sdk`, `shared`, `widget` (bundle embeddabile del customer
   service, servito come `/widget.js` da caddy).
-  `notifications` ospita anche i moduli **puri e condivisi fra server e
+  `notifications` ospita anche `createTicket`, la sola porta di creazione dei
+  ticket per server e worker, e i moduli **puri e condivisi fra server e
   worker** che leggono lo stato di un progetto: `project-signals.ts` (i
   segnali del pulse) e, dalla fase 5, `project-timeline.ts` — l'unione degli
   eventi di un progetto in una finestra temporale. La timeline serve sia alla
@@ -516,6 +517,7 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «Chiusure automatiche» (30 nov 2026; migrazioni 0252 additiva e 0253 col solo `ADD VALUE` di `closure.applied`, env `CLOSURES_AUTO` sul worker; backup, server poi worker poi caddy; rollback con server, worker e caddy insieme, PRIMA la pulizia delle notifiche `closure.applied`)
   - «Backfill delle chiusure» (30 nov 2026; migrazioni 0254 e 0255 additive, server poi worker e caddy; poi --dry all'orchestratrice, il vero solo col via, un progetto alla volta; rollback col marcatore `backfill_run_id`, delete delle closures backfill prima della discesa del server)
   - «Già fatta» (1 dic 2026)
+  - «L'avviso di assegnazione nasce con la task» (1 dic 2026)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.
@@ -640,6 +642,7 @@ una voce ti riguarda.
   - La settimana pianificata è un lunedì; la settimana corrente è nel fuso Europe/Rome, in una funzione SQL e una TS (fetta 2).
   - Lo slittamento si DERIVA a lettura, nessun job lo scrive; il trigger `tickets_consolidate_slip` lo consolida quando cambia la settimana.
   - Le sistemazioni per giorno sono PERSONALI dell'assegnatario e valgono per quella settimana effettiva e quell'assegnatario.
+  - Un ticket si crea SOLO con `createTicket` di `@stubwise/notifications` (`actorId` obbligatorio nel tipo): pubblica `task.assigned` a chi riceve da un altro una task aperta; mai a sé, a Claude, a una task nata chiusa, alle automazioni né alle sorgenti esterne (1 dic 2026). `insertTicketRow` di `@stubwise/db` è lo scrittore grezzo, vietato dalla guardia.
   - Eliminare una task è VERO (lapide, FK decise una per una, numero mai riusato, chi lo decide il server) (10 nov 2026).
 - **Richieste: numeri e fusione → `docs/invariants/requests.md`** (10 nov 2026):
   - I codici R<n> sono un contatore per progetto, dato dal trigger, mai riusato.
