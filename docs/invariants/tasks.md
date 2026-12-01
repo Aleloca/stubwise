@@ -195,8 +195,9 @@ il NEGATIVO dell'automazione in `apps/worker/src/automations/executor.test.ts`.
   - a Claude (l'utente agente, R-K5);
   - per una task **nata chiusa** (uno stato della famiglia `closed`
     all'INSERT, che `tickets_state` riconosce mettendo `closed_at`: «Già
-    fatta», uno stato chiuso scelto nel dialogo di creazione). Qui il server
-    è più stretto del prototipo, che avvisava anche una task nata fatta;
+    fatta», uno stato chiuso scelto nel dialogo di creazione). Il prototipo
+    fa lo stesso (`createTaskAs` e `convertRequestAs` escono prima
+    dell'avviso, `claude/classes.ts` dice A): nessuna divergenza;
   - senza una persona che crea (`actorId: null`);
   - per le sorgenti fuori da `ASSIGNED_NOTICE_ON_CREATE`, un `Record` su
     TUTTE le `TicketSource` (una sorgente nuova non compila finché non si
