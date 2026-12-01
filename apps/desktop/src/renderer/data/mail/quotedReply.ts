@@ -1,3 +1,5 @@
+import { parseInertHtml } from "../../platform/trustedHtml";
+
 /**
  * LA CITAZIONE DELLA MAIL A CUI SI RISPONDE (1° dic 2026, scelta del
  * maintainer): compressa e nascosta di default, come i «…» di Gmail. Funzioni
@@ -143,11 +145,11 @@ function firstHtmlMarker(body: HTMLElement): Element | null {
 /** Nel contenitore della prima citazione: citazione, testo proprio, citazione → risposte inline. */
 function hasInlineHtmlReplies(body: HTMLElement): boolean {
   const first = body.querySelector("blockquote");
-  const parent = first?.parentElement;
-  if (!first || !parent) return false;
+  const holderOfQuote = first?.parentElement;
+  if (!first || !holderOfQuote) return false;
   let ownText = false;
   let seen = false;
-  for (const child of Array.from(parent.childNodes)) {
+  for (const child of Array.from(holderOfQuote.childNodes)) {
     if (child === first) {
       seen = true;
       continue;
@@ -171,24 +173,24 @@ function cutFrom(marker: Element, body: HTMLElement): HTMLElement {
   let current: Node = marker;
   let carried: Node | null = null;
   for (;;) {
-    const parent = current.parentNode!;
+    const up = current.parentNode!;
     const following: Node[] = [];
     for (let n = current.nextSibling; n; n = n.nextSibling) following.push(n);
     const moving = [carried ?? current, ...following];
-    if (parent === body) {
+    if (up === body) {
       for (const n of moving) holder.appendChild(n);
       return holder;
     }
-    const clone = parent.cloneNode(false);
+    const clone = up.cloneNode(false);
     for (const n of moving) clone.appendChild(n);
     carried = clone;
-    current = parent;
+    current = up;
   }
 }
 
 export function splitQuotedHtml(html: string): QuotedHtml {
-  if (typeof DOMParser === "undefined") return { html, quoted: null };
-  const doc = new DOMParser().parseFromString(`<!doctype html><body>${html}</body>`, "text/html");
+  // Un documento INERTE dalla politica Trusted Types (`platform/trustedHtml.tsx`): i suoi nodi non escono da qui.
+  const doc = parseInertHtml(`<!doctype html><body>${html}</body>`);
   const body = doc.body;
   const marker = firstHtmlMarker(body);
   if (!marker) return { html, quoted: null };
