@@ -508,6 +508,40 @@
   2026. **Il calendario non si passa** (ruling R37): l'azione
   `hand_to_project` dell'inbox resta solo come id fuori catalogo
   (`invalid_action`).
+- **«Già fatta» è la conferma con i risultati nati già chiusi (1 dic 2026,
+  `docs/plans/2026-12-01-gia-fatta.md`).** `POST
+  /api/me/mail/proposals/:id/already-done` (posta, calendario per casella e
+  condiviso) segue TUTTE le regole della conferma qui sopra: lo stesso
+  permesso per ogni azione scelta (senza, `forbidden` e nulla si chiude), gli
+  stessi `indices` e `edits`, il primo che decide chiude per tutti, le
+  sorelle restano aperte, il pubblico `mailbox_owner` non cambia. Cambia solo
+  lo stato di ciò che nasce, e in UN posto
+  (`apps/server/src/services/already-done.ts`, condiviso da
+  `mail-proposals-decide.ts` e `google-proposal.ts`): task nella famiglia
+  `done` con il suo `status_changed` (`alreadyDone: true`), traguardo
+  `closed` (uno che c'era già non si tocca), richiesta `archived` creata
+  sincrona da `createRequestItem` **senza intake né job di stima**. Commento,
+  patch, decisione e promemoria girano come nella conferma. Chi aggiunge un
+  tipo d'azione decida il suo stato finale lì e nella tabella del piano.
+  - **Lo stato resta `confirmed`**; «già fatta» è `alreadyDone`, DERIVATO a
+    lettura (`isAlreadyDoneOutcome`) da `email_proposals.outcome = {type:
+    "already_done"}` o da `alreadyDone: true` nell'esito del calendario. Non
+    è un valore nuovo di `mailProposalStatusSchema`: un client vecchio deve
+    continuare a leggere una proposta eseguita come confermata.
+  - **`canAlreadyDone` lo calcola il server** (oggi = `canConfirm`) e il
+    client lo legge: assente (server di prima) = niente bottone.
+  - **Il registro**: UNA riga per decisione, nella sua transazione, origine
+    `email`, chiave `email:already_done:<id>` / `calendar:already_done:<id>`,
+    testo da `decision.alreadyDone.*` con soli dati strutturati (oggetto e
+    mittente, «da una riunione», la DATA dell'appuntamento — mai il titolo di
+    una riunione o di un evento — e i codici nati). `already-done.ts` è in
+    `decisions-never-ai.test.ts`.
+  - Nessun ramo «aggiungi come Contributor»: un incaricato fuori dal
+    progetto è `invalid_assignee`.
+  - Le proposte su un appuntamento PASSATO restano in «Da decidere» (nessuna
+    scadenza per data, scelta del maintainer): «Già fatta» è il modo di
+    toglierle. La potatura della finestra del calendario
+    (`pruneOldCalendarEvents`, oltre 30+1 giorni) resta com'era.
 - **La classificazione dei segnali email gira con la stessa dottrina
   dell'intake, non un'eccezione per la posta.**
   `apps/worker/src/google/classify-v2.ts` (l'unica classificazione dal 29 nov

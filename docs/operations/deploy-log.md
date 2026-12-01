@@ -8614,3 +8614,34 @@ deploy o di un rollback che la tocca.
   `closures_backfill` le legge solo l'Utilizzo (un'operazione che non conosce
   si mostra col suo nome). Dopo un rollback, prima di riportare su il
   rilascio non c'è niente da togliere.
+- **«Già fatta» (1 dic 2026)**: ramo `feat/gia-fatta`. Piano
+  `docs/plans/2026-12-01-gia-fatta.md`; invariante in
+  `docs/invariants/mail-calendar.md`. Un bottone «Già fatta» accanto a
+  Conferma sulle proposte della posta e del calendario: le azioni si
+  eseguono come la conferma ma nascono già chiuse (task fatta, traguardo
+  completato, richiesta archiviata senza stima), la proposta resta
+  `confirmed` con `alreadyDone`, e il registro decisioni prende una riga da
+  template. Rotta nuova `POST /api/me/mail/proposals/:id/already-done`;
+  `decide_mail_proposal` dell'MCP guadagna `already_done` (changeset
+  `@stubwise/mcp` + `@stubwise/claude-plugin`, esce con Release).
+  - **Nessuna migrazione, nessuna env, nessun `notification_kind` nuovo.**
+    Gli esiti sono jsonb senza CHECK (`email_proposals.outcome` `{type:
+    "already_done"}`, `alreadyDone: true` negli esiti del calendario).
+  **Ordine**: `server`, poi `caddy` (il bottone e le etichette). Il
+  `worker` non cambia comportamento (nessun suo file è toccato): non serve
+  ribuildarlo.
+  **Controllo dopo il deploy**: in «Da decidere» una proposta che posso
+  confermare ha «Già fatta»; dopo, la Posta dice «Segnata già fatta da te».
+  ```sql
+  select id, status, outcome from email_proposals where outcome->>'type' = 'already_done' order by decided_at desc limit 5;
+  select title, source_key from project_decisions where source_key like '%:already_done:%' order by decided_at desc limit 5;
+  ```
+  **Rollback**: `server` e `caddy` scendono INSIEME (un caddy nuovo su un
+  server di prima non mostra il bottone, perché `canAlreadyDone` manca, ma
+  tenerli allineati evita sorprese). È sicuro: il server di prima legge una
+  proposta «già fatta» come una confermata qualunque (lo stato è
+  `actioned`), ignora l'esito, e le task, i traguardi, le richieste e le
+  righe del registro nate già chiuse restano tali. Niente da ripulire. Il
+  pacchetto `@stubwise/mcp` già pubblicato con `already_done` contro un
+  server di prima riceve 404 su quella decisione (le altre funzionano).
+
