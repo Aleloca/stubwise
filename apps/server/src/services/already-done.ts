@@ -6,9 +6,6 @@ import {
   projects,
   recordDecision,
   recordTicketStatusChange,
-  roleUpdate,
-  ticketStatusSql,
-  tickets,
   type CreateMilestoneResult,
   type CreateTicketInput,
   type Db,
@@ -41,11 +38,24 @@ import { eq, sql } from "drizzle-orm";
 type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /**
- * Una task nata CHIUSA: la crea `createTicket` (numero, progetto, origine come
- * la conferma), poi la porta nella famiglia `done` del progetto
- * (`roleUpdate("done")`, la regola di 0108) e scrive l'evento `status_changed`
- * con chi ha deciso e `alreadyDone: true` nel payload — così la storia della
- * task dice perché è nata chiusa, come `closureId` per una chiusura.
+ * Una task nata CHIUSA: `createTicket` la inserisce DIRETTAMENTE nello stato
+ * «done» del progetto (`stubwise_status_for_legacy(progetto, 'done', NULL)`,
+ * la regola di 0108; il trigger `tickets_state` le mette `closed_at`), senza
+ * passare da uno stato aperto. Così, per la 0256, i trigger la riconoscono
+ * dallo STATO della riga all'INSERT: niente `task_created` delle automazioni
+ * (una task nata chiusa non è da fare), e nessun UPDATE che entri in «closed»,
+ * quindi niente `task_closed` né messaggio della Chat (decisione del
+ * maintainer: nulla di ciò che nasce già fatto accende automazioni o Chat).
+ *
+ * La doc di prodotto invece SI aggiorna (la funzionalità esiste davvero), ma
+ * `tickets_product_doc_closed` scatta solo sull'UPDATE: la accodiamo qui,
+ * con la STESSA funzione SQL del trigger (`product_doc_enqueue`: solo se il
+ * progetto ha una doc di prodotto, una volta sola).
+ *
+ * L'evento `status_changed` (da `open`, il ruolo che la task avrebbe avuto
+ * con la conferma, a `done`) dice CHI l'ha chiusa: è ciò che la storia della
+ * task mostra come chiusura, con l'autore; `alreadyDone: true` nel payload
+ * dice perché è nata chiusa.
  */
 export async function createTaskAlreadyDone(
   tx: DbOrTx,
@@ -53,20 +63,17 @@ export async function createTaskAlreadyDone(
   actorId: string,
   ref: { proposalId: string },
 ): Promise<Ticket> {
-  const ticket = await createTicket(tx, input);
-  const [after] = await tx
-    .update(tickets)
-    .set({ ...roleUpdate("done"), updatedAt: sql`now()` })
-    .where(eq(tickets.id, ticket.id))
-    .returning({ status: ticketStatusSql });
+  const [closed] = await tx.execute<{ id: string }>(sql`select stubwise_status_for_legacy(${input.projectId}::uuid, 'done', null) as "id"`);
+  const ticket = await createTicket(tx, { ...input, statusId: closed!.id });
   await recordTicketStatusChange(tx, {
     ticketId: ticket.id,
-    from: ticket.status,
-    to: after!.status,
+    from: "open",
+    to: ticket.status,
     actorId,
     payload: { alreadyDone: true, proposalId: ref.proposalId },
   });
-  return { ...ticket, status: after!.status };
+  await tx.execute(sql`select product_doc_enqueue(${input.projectId}::uuid, 'task', ${ticket.id}::uuid)`);
+  return ticket;
 }
 
 /**

@@ -520,7 +520,13 @@
   `mail-proposals-decide.ts` e `google-proposal.ts`): task nella famiglia
   `done` con il suo `status_changed` (`alreadyDone: true`), traguardo
   `closed` (uno che c'era già non si tocca), richiesta `archived` creata
-  sincrona da `createRequestItem` **senza intake né job di stima**. Commento,
+  sincrona da `createRequestItem` **senza intake né job di stima**.
+  **Ciò che nasce già fatto non accende automazioni né Chat, la doc di
+  prodotto sì** (decisione del maintainer, revisione I1): il segnale è lo
+  STATO della riga all'INSERT (0256 — task nata «closed», richiesta nata
+  `archived`; il traguardo nato `closed` era già zitto), e il lavoro `task`
+  di `product_doc_jobs` lo accoda `createTaskAlreadyDone` con
+  `product_doc_enqueue`. La tabella delle righe nate sta nel piano. Commento,
   patch, decisione e promemoria girano come nella conferma. Chi aggiunge un
   tipo d'azione decida il suo stato finale lì e nella tabella del piano.
   - **Lo stato resta `confirmed`**; «già fatta» è `alreadyDone`, DERIVATO a

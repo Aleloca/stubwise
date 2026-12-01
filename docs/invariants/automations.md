@@ -13,16 +13,20 @@ motore condiviso (`packages/shared/src/automations/`).
   inserisce in quella tabella; chi pensa di doverlo fare sta aggiungendo uno
   scrittore che i trigger coprono già.
 - I trigger e il loro evento:
-  - `tickets` AFTER INSERT → `task_created`;
+  - `tickets` AFTER INSERT → `task_created`, **tranne una task nata in uno
+    stato della famiglia `closed`** (0256, «Già fatta»: ciò che nasce già
+    fatto non accende automazioni; il filtro è nella funzione, il WHEN non
+    legge `project_statuses`);
   - `tickets` AFTER UPDATE quando `status_id` ENTRA nella famiglia `closed`
     (`project_statuses.family`) → `task_closed`. Fra due stati chiusi no;
     riaperta e richiusa sì. Vale per ogni scrittore dello stato (un ruolo con
     `roleUpdate`, o `status_id` scritto: l'enum `tickets.status` non c'è più
     dalla 0245); il filtro sta nel WHEN del trigger, non in `UPDATE OF` (un
     BEFORE trigger, che può riscrivere `status_id`, non conta per `UPDATE OF`);
-  - `backlog_items` AFTER INSERT con `merged_into_id IS NULL` →
-    `request_created` (la fusione dell'intake aggiorna una voce che c'è: non
-    pubblica);
+  - `backlog_items` AFTER INSERT con `merged_into_id IS NULL` e `status <>
+    'archived'` → `request_created` (la fusione dell'intake aggiorna una voce
+    che c'è: non pubblica; una richiesta nata archiviata — «Già fatta», 0256 —
+    nemmeno, e lo stesso vale per il messaggio `request_new` della Chat);
   - `backlog_item_tickets` AFTER INSERT con `role = 'converted_to'` →
     `request_converted` (la conversione di `convertBacklogItem`);
   - `milestones` AFTER UPDATE `open → closed` → `milestone_reached`.

@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
 import {
+  automationEvents,
   backlogItems,
   backlogJobs,
   calendarEvents,
+  chatChannels,
+  chatMessages,
   calendarProposalRecipients,
   calendarProposals,
   comments,
@@ -14,6 +17,8 @@ import {
   milestones,
   notifications,
   projectDecisions,
+  productDocJobs,
+  productPages,
   projects,
   ticketEvents,
   ticketStatusSql,
@@ -23,7 +28,7 @@ import {
 } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import { startTestDb } from "@stubwise/db/testing";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
@@ -404,5 +409,95 @@ describe("POST /api/me/mail/proposals/:id/already-done — il calendario", () =>
     expect(row!.outcome).toMatchObject({ type: "backlog_item", itemId: item!.id, alreadyDone: true });
     expect(await view(ada.headers, ev!.id)).toMatchObject({ status: "confirmed", alreadyDone: true });
     expect(await decisionsOfProject()).toHaveLength(1);
+  });
+});
+
+/**
+ * CIÒ CHE NASCE INTORNO (revisione della PR #172, punto I1; decisione del
+ * maintainer): ciò che nasce già fatto — task, richiesta, traguardo — non
+ * accende automazioni né messaggi della Chat; la doc di prodotto SÌ si
+ * aggiorna, perché la funzionalità esiste davvero. Il segnale è lo stato
+ * della riga all'INSERT (migrazione 0256). Qui si fissano ESATTAMENTE le
+ * righe nate in `automation_events`, nei messaggi di sistema della Chat e in
+ * `product_doc_jobs` — e che la conferma normale le produce come prima.
+ */
+describe("«Già fatta» — automazioni, Chat e doc di prodotto", () => {
+  /** Il progetto ha una doc di prodotto e il «general» pubblica gli eventi di task, richieste e traguardi. */
+  async function watchProject(id: string) {
+    await db.insert(productPages).values({ projectId: id, title: "Doc" });
+    await db.update(chatChannels).set({ publishedEvents: ["task_closed", "request_new", "milestone_reached"] }).where(eq(chatChannels.projectId, id));
+  }
+
+  /** Le righe nate durante `run`, per il progetto: eventi delle automazioni, messaggi di sistema della Chat, lavori della doc. */
+  async function bornDuring(id: string, run: () => Promise<void>) {
+    const channelIds = (await db.select({ id: chatChannels.id }).from(chatChannels).where(eq(chatChannels.projectId, id))).map((r) => r.id);
+    const read = async () => ({
+      automation: await db.select({ id: automationEvents.id, kind: automationEvents.kind, objectId: automationEvents.objectId }).from(automationEvents).where(eq(automationEvents.projectId, id)),
+      chat: await db
+        .select({ id: chatMessages.id, kind: chatMessages.eventKind, refId: chatMessages.eventRefId })
+        .from(chatMessages)
+        .where(and(inArray(chatMessages.channelId, channelIds), isNotNull(chatMessages.eventKind))),
+      jobs: await db.select({ id: productDocJobs.id, kind: productDocJobs.sourceKind, sourceId: productDocJobs.sourceId }).from(productDocJobs).where(eq(productDocJobs.projectId, id)),
+    });
+    const before = await read();
+    await run();
+    const after = await read();
+    const fresh = <T extends { id: string; kind: string | null }>(rows: T[], old: { id: string }[]) =>
+      rows
+        .filter((r) => !old.some((o) => o.id === r.id))
+        .map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "id")))
+        .sort((x, y) => String(x.kind).localeCompare(String(y.kind)));
+    return { automation: fresh(after.automation, before.automation), chat: fresh(after.chat, before.chat), jobs: fresh(after.jobs, before.jobs) };
+  }
+
+  it("la posta: task, richiesta e traguardo nati già fatti non pubblicano niente; la doc prende la task e le decisioni", async () => {
+    const { ada, proposal } = await seedMail();
+    await watchProject(projectId);
+    let results: { kind: string; id: string }[] = [];
+    const born = await bornDuring(projectId, async () => {
+      const res = await post(ada.headers, proposal.id, "already-done");
+      expect(res.statusCode, res.body).toBe(200);
+      results = (res.json() as { results: { kind: string; id: string }[] }).results;
+    });
+    expect(born.automation).toEqual([]);
+    expect(born.chat).toEqual([]);
+    const task = results.find((r) => r.kind === "task")!;
+    const decisions = await decisionsOfProject();
+    expect(decisions).toHaveLength(2);
+    // La task (accodata da `already-done.ts`) e le due decisioni (la `record_decision` e la riga di «Già fatta», dal trigger del registro).
+    expect(born.jobs).toEqual(
+      expect.arrayContaining([
+        { kind: "task", sourceId: task.id },
+        ...decisions.map((d) => ({ kind: "decision", sourceId: d.id })),
+      ]),
+    );
+    expect(born.jobs).toHaveLength(3);
+  });
+
+  it("la conferma normale resta com'era: `task_created` per la task, il traguardo aperto zitto, la richiesta all'intake, nessun lavoro della doc", async () => {
+    const { ada, proposal } = await seedMail();
+    await watchProject(projectId);
+    let results: { kind: string; id: string }[] = [];
+    const born = await bornDuring(projectId, async () => {
+      const res = await post(ada.headers, proposal.id, "confirm", { indices: [0, 1, 2] });
+      expect(res.statusCode, res.body).toBe(200);
+      results = (res.json() as { results: { kind: string; id: string }[] }).results;
+    });
+    expect(born.automation).toEqual([{ kind: "task_created", objectId: results.find((r) => r.kind === "task")!.id }]);
+    expect(born.chat).toEqual([]);
+    expect(born.jobs).toEqual([]);
+    expect((await jobsOfProject()).map((j) => j.kind)).toEqual(["intake"]);
+  });
+
+  it("il calendario condiviso: il traguardo nato completato non pubblica `milestone_reached`; la doc prende solo la decisione", async () => {
+    const { matteo, proposal } = await seedCalendarShared();
+    await watchProject(projectId);
+    const born = await bornDuring(projectId, async () => {
+      expect((await post(matteo.headers, proposal.id, "already-done")).statusCode).toBe(200);
+    });
+    expect(born.automation).toEqual([]);
+    expect(born.chat).toEqual([]);
+    const [decision] = await decisionsOfProject();
+    expect(born.jobs).toEqual([{ kind: "decision", sourceId: decision!.id }]);
   });
 });
