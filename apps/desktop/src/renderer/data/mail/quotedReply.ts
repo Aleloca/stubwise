@@ -6,17 +6,22 @@ import { parseInertHtml } from "../../platform/trustedHtml";
  * PURE, per il testo semplice e per l'HTML GIÀ SANIFICATO del lettore
  * (`sanitizeEmailHtml` toglie `class` e `id`: qui non ci sono `gmail_quote`,
  * `appendonsend` né `divRplyFwdMsg`; restano `<blockquote>`, `<hr>` e il
- * testo, ed è su quelli che si riconosce). La sanificazione non si tocca.
+ * testo, ed è su quelli che si riconosce). La sanificazione non si tocca, e
+ * l'HTML si legge solo da un documento INERTE (`parseInertHtml`, Trusted
+ * Types): i suoi nodi non escono da qui.
  *
- * Le regole:
+ * Le regole (revisione della #180: in caso di dubbio NON si comprime):
  * - si comprime dal PRIMO marcatore in poi, riga d'attacco compresa
- *   («Il giorno … ha scritto:», «On … wrote:», l'intestazione «Da:/Inviato:»
- *   o «From:/Sent:» di Outlook col suo separatore, «Original Message», le
- *   righe «>», un `<blockquote>`);
+ *   («Il giorno … ha scritto:», «On … wrote:»; l'intestazione «Da:/Inviato:»
+ *   o «From:/Sent:» di Outlook col suo separatore; «Original Message»; le
+ *   righe «>»; un `<blockquote>`);
  * - una mail che è SOLO citazione, o senza testo nuovo, non si comprime;
  * - un'inoltrata non si comprime: il contenuto inoltrato è il messaggio;
- * - le risposte inline del mittente dentro la citazione non si nascondono:
- *   in quel caso non si comprime niente.
+ * - dopo una citazione «>» o `<blockquote>` non deve esserci testo proprio
+ *   (risposte inline, o una risposta scritta SOTTO la citazione): se c'è, non
+ *   si comprime niente. Anche una firma conta come testo proprio;
+ * - oltre {@link MAX_CHARS} caratteri non si comprime: il conto gira nel
+ *   render, e l'HTML si legge in UN passaggio lineare.
  */
 
 export interface QuotedText {
@@ -31,135 +36,141 @@ export interface QuotedHtml {
   quoted: string | null;
 }
 
+/** Oltre questa lunghezza (testo o HTML) non si cerca niente: il messaggio resta intero. */
+const MAX_CHARS = 256 * 1024;
+
 /** «Il giorno … ha scritto:», «On … wrote:», «Le … a écrit :», «Am … schrieb …:», «El … escribió:». */
 const ATTRIBUTION = /^(?:il giorno\b.*\bha scritto\s*:|on\b.*\bwrote\s*:|le\b.*\ba écrit\s*:|am\b.*\bschrieb\b.*:|el\b.*\bescribió\s*:)\s*$/i;
 /** La prima riga di un'intestazione di Outlook. */
-const HEADER_FROM = /^(?:\*?)(?:from|da|de|von)\s*:\s*\S/i;
+const HEADER_FROM = /^\*?(?:from|da|de|von)\s*:\s*\S/i;
 /** La riga che la conferma, entro poche righe. */
-const HEADER_SENT = /^(?:\*?)(?:sent|inviato|envoyé|gesendet|date|data)\s*:/i;
+const HEADER_SENT = /^\*?(?:sent|inviato|envoyé|gesendet|date|data)\s*:/i;
 /** «-----Original Message-----» e le sue lingue. */
-const ORIGINAL = /^-{2,}\s*(?:original message|messaggio originale|message d'origine|ursprüngliche nachricht)\s*-{2,}\s*$/i;
+const ORIGINAL = /^-{2,}\s*(?:original message|messaggio originale|message d'origine|ursprüngliche nachricht)\s*-{2,}$/i;
 /** Il separatore che Outlook mette prima dell'intestazione. */
-const SEPARATOR = /^_{10,}\s*$/;
+const SEPARATOR = /^_{10,}$/;
 /** Un'inoltrata: il contenuto è il messaggio. */
 const FORWARD = /(?:forwarded message|messaggio inoltrato|begin forwarded message|message transféré|weitergeleitete nachricht)/i;
 
 const isQuoteLine = (line: string) => /^\s*>/.test(line);
+const isAttribution = (line: string) => ATTRIBUTION.test(line);
 
-/** L'indice della prima riga che apre la citazione, o -1. */
-function firstMarker(lines: readonly string[]): number {
+type MarkerKind = "attribution" | "quote" | "header" | "original";
+
+/** Il primo marcatore nelle righe (già senza spazi ai lati), o null. */
+function firstMarker(lines: readonly string[], isQuote: (i: number) => boolean): { at: number; kind: MarkerKind } | null {
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!.trim();
-    if (ATTRIBUTION.test(line)) return i;
+    const line = lines[i]!;
+    if (isQuote(i)) return { at: i, kind: "quote" };
+    if (isAttribution(line)) return { at: i, kind: "attribution" };
     // «On … <x@y>» e «wrote:» su due righe.
-    if (i + 1 < lines.length && ATTRIBUTION.test(`${line} ${lines[i + 1]!.trim()}`)) return i;
-    if (ORIGINAL.test(line)) return i;
-    if (HEADER_FROM.test(line) && lines.slice(i + 1, i + 5).some((l) => HEADER_SENT.test(l.trim()))) {
-      return i > 0 && SEPARATOR.test(lines[i - 1]!.trim()) ? i - 1 : i;
-    }
-    if (isQuoteLine(lines[i]!)) return i;
-  }
-  return -1;
-}
-
-/**
- * Dopo la prima riga «>» c'è testo proprio non vuoto: risposte inline, o una
- * risposta scritta SOTTO la citazione (bottom-posting). Anche una firma conta:
- * nel dubbio non si comprime (revisione della #180).
- */
-function hasOwnTextAfterQuote(lines: readonly string[]): boolean {
-  const first = lines.findIndex(isQuoteLine);
-  return first !== -1 && lines.slice(first + 1).some((l) => !isQuoteLine(l) && l.trim() !== "");
-}
-
-export function splitQuotedText(text: string): QuotedText {
-  const lines = text.split("\n");
-  const at = firstMarker(lines);
-  if (at === -1) return { text, quoted: null };
-  const before = lines.slice(0, at).join("\n").replace(/\s+$/, "");
-  const after = lines.slice(at);
-  // Un'inoltrata prima della citazione: il contenuto inoltrato è il messaggio.
-  if (FORWARD.test(lines.slice(0, at + 1).join("\n"))) return { text, quoted: null };
-  if (before.trim() === "" || hasOwnTextAfterQuote(after)) return { text, quoted: null };
-  return { text: before, quoted: after.join("\n") };
-}
-
-// --- HTML ---------------------------------------------------------------------
-
-const BLOCK = new Set(["P", "DIV", "LI", "TR", "TABLE", "BLOCKQUOTE", "PRE", "H1", "H2", "H3", "H4", "H5", "H6", "HR"]);
-
-/**
- * Il testo di un elemento, con un a capo per ogni `<br>` e attorno agli
- * elementi di blocco (`textContent` li incolla: «Jane DoeSent:»), poi spazi
- * compattati.
- */
-function textOf(el: Element): string {
-  let out = "";
-  const walk = (node: Node) => {
-    if (node.nodeType === 3) out += node.textContent ?? "";
-    else if (node.nodeType === 1) {
-      const tag = (node as Element).tagName;
-      if (tag === "BR") out += "\n";
-      if (BLOCK.has(tag)) out += "\n";
-      for (const child of Array.from(node.childNodes)) walk(child);
-      if (BLOCK.has(tag)) out += "\n";
-    }
-  };
-  walk(el);
-  return out.replace(/\s+/g, " ").trim();
-}
-
-/** Un elemento la cui intestazione è «Da: … Inviato:» (Outlook), con il testo dentro. */
-function isHeaderBlock(el: Element): boolean {
-  const text = textOf(el);
-  if (text.length > 1200) return false;
-  return /^(?:from|da|de|von)\s*:/i.test(text) && /\b(?:sent|inviato|envoyé|gesendet|date|data)\s*:/i.test(text.slice(0, 600));
-}
-
-/** Il primo elemento, in ordine di documento, che apre la citazione. */
-function firstHtmlMarker(body: HTMLElement): Element | null {
-  for (const el of body.querySelectorAll("*")) {
-    if (el.tagName === "BLOCKQUOTE") return el;
-    const text = textOf(el);
-    if (text === "") continue;
-    // L'elemento più piccolo che è SOLO la riga d'attacco (il genitore ha anche la citazione).
-    if (ATTRIBUTION.test(text) && !el.querySelector("blockquote")) return el;
-    if (ORIGINAL.test(text)) return el;
-    if (isHeaderBlock(el) && !Array.from(el.children).some(isHeaderBlock)) {
-      // Si risale al blocco che contiene SOLO l'intestazione (il `<font>` di
-      // Outlook sta in un `<div>`): è lì accanto che c'è il separatore.
-      let block: Element = el;
-      while (block.parentElement && block.parentElement !== body && textOf(block.parentElement) === textOf(block)) block = block.parentElement;
-      // Il separatore di Outlook (`<hr>`) subito prima, se c'è, entra nella citazione.
-      let prev = block.previousElementSibling;
-      while (prev && prev.tagName !== "HR" && textOf(prev) === "" && !prev.querySelector("img")) prev = prev.previousElementSibling;
-      return prev?.tagName === "HR" ? prev : block;
+    if (i + 1 < lines.length && isAttribution(`${line} ${lines[i + 1]!}`)) return { at: i, kind: "attribution" };
+    if (ORIGINAL.test(line)) return { at: i, kind: "original" };
+    if (HEADER_FROM.test(line) && lines.slice(i + 1, i + 5).some((l) => HEADER_SENT.test(l))) {
+      return { at: i > 0 && SEPARATOR.test(lines[i - 1]!) ? i - 1 : i, kind: "header" };
     }
   }
   return null;
 }
 
-/** Il testo di un nodo fuori dalle citazioni (quello che c'è dentro un `<blockquote>` non conta). */
-function ownText(node: Node): string {
-  if (node.nodeType === 3) return node.textContent ?? "";
-  if (node.nodeType !== 1 || (node as Element).tagName === "BLOCKQUOTE") return "";
-  let out = "";
-  for (const child of Array.from(node.childNodes)) out += ownText(child);
-  return out;
+/** Un'inoltrata prima del marcatore (o sulla sua riga). */
+const forwardedBefore = (lines: readonly string[], at: number) => FORWARD.test(lines.slice(0, at + 1).join("\n"));
+
+export function splitQuotedText(text: string): QuotedText {
+  if (text.length > MAX_CHARS) return { text, quoted: null };
+  const raw = text.split("\n");
+  const lines = raw.map((l) => l.trim());
+  const marker = firstMarker(lines, (i) => isQuoteLine(raw[i]!));
+  if (!marker || forwardedBefore(lines, marker.at)) return { text, quoted: null };
+  const before = raw.slice(0, marker.at).join("\n").replace(/\s+$/, "");
+  if (before.trim() === "") return { text, quoted: null };
+  // Dopo una citazione «>», testo proprio (inline o sotto la citazione): non si comprime.
+  if (marker.kind === "quote" || marker.kind === "attribution") {
+    const firstQuote = raw.findIndex((l, i) => i >= marker.at && isQuoteLine(l));
+    if (firstQuote !== -1 && raw.slice(firstQuote + 1).some((l) => !isQuoteLine(l) && l.trim() !== "")) return { text, quoted: null };
+  }
+  return { text: before, quoted: raw.slice(marker.at).join("\n") };
+}
+
+// --- HTML ---------------------------------------------------------------------
+
+const BLOCK = new Set(["P", "DIV", "LI", "TR", "TABLE", "BLOCKQUOTE", "PRE", "H1", "H2", "H3", "H4", "H5", "H6", "HR", "UL", "OL"]);
+
+interface HtmlLine {
+  text: string;
+  /** Il primo nodo di testo della riga. */
+  first: Node | null;
+  /** Dentro un `<blockquote>`. */
+  inQuote: boolean;
 }
 
 /**
- * Dopo il primo `<blockquote>` c'è testo proprio fuori dalle citazioni:
- * risposte inline, o una risposta scritta sotto (bottom-posting). Nel dubbio
- * non si comprime (revisione della #180).
+ * UN attraversamento lineare del documento (revisione della #180: prima il
+ * testo si ricalcolava per ogni elemento, in modo quadratico): le righe
+ * (spezzate da `<br>` e dai blocchi), il primo `<blockquote>`, e per ogni
+ * elemento la riga in cui comincia. Iterativo: una mail annidata in
+ * profondità non consuma lo stack.
  */
-function hasOwnTextAfterHtmlQuote(body: HTMLElement): boolean {
-  const first = body.querySelector("blockquote");
-  if (!first) return false;
-  for (let cur: Node = first; cur !== body && cur.parentNode; cur = cur.parentNode) {
-    for (let n = cur.nextSibling; n; n = n.nextSibling) if (ownText(n).trim() !== "") return true;
+function scan(body: HTMLElement) {
+  const lines: HtmlLine[] = [];
+  const startLine = new Map<Node, number>();
+  let buffer = "";
+  let first: Node | null = null;
+  let depth = 0;
+  let firstQuote: { el: Element; startLine: number; endLine: number } | null = null;
+  const flush = () => {
+    if (buffer.trim() !== "") lines.push({ text: buffer.replace(/\s+/g, " ").trim(), first, inQuote: depth > 0 });
+    buffer = "";
+    first = null;
+  };
+  const stack: { node: Node; leaving: boolean }[] = [];
+  for (let n = body.lastChild; n; n = n.previousSibling) stack.push({ node: n, leaving: false });
+  while (stack.length > 0) {
+    const { node, leaving } = stack.pop()!;
+    if (node.nodeType === 3) {
+      const value = node.textContent ?? "";
+      if (value.trim() !== "" && !first) first = node;
+      buffer += value;
+      continue;
+    }
+    if (node.nodeType !== 1) continue;
+    const tag = (node as Element).tagName;
+    if (leaving) {
+      if (BLOCK.has(tag)) flush();
+      if (tag === "BLOCKQUOTE") {
+        depth--;
+        if (firstQuote && firstQuote.el === node) firstQuote.endLine = lines.length;
+      }
+      continue;
+    }
+    if (tag === "BR") {
+      flush();
+      continue;
+    }
+    if (BLOCK.has(tag)) flush();
+    startLine.set(node, lines.length);
+    if (tag === "BLOCKQUOTE") {
+      if (!firstQuote) firstQuote = { el: node as Element, startLine: lines.length, endLine: -1 };
+      depth++;
+    }
+    stack.push({ node, leaving: true });
+    for (let c = node.lastChild; c; c = c.previousSibling) stack.push({ node: c, leaving: false });
   }
-  return false;
+  flush();
+  return { lines, startLine, firstQuote };
+}
+
+/** Il nodo da cui tagliare per la riga `at`: si risale finché l'antenato comincia proprio lì. */
+function nodeOfLine(first: Node, at: number, body: HTMLElement, startLine: Map<Node, number>): Node {
+  let node = first;
+  while (node.parentNode && node.parentNode !== body && startLine.get(node.parentNode) === at) node = node.parentNode;
+  return node;
+}
+
+/** Un nodo senza testo né immagini (il `<div id="appendonsend">` di Outlook, svuotato; gli a capo). */
+function isBlank(n: Node): boolean {
+  if (n.nodeType === 3) return (n.textContent ?? "").trim() === "";
+  return n.nodeType === 1 && (n as Element).tagName !== "HR" && (n.textContent ?? "").trim() === "" && !(n as Element).querySelector("img");
 }
 
 /**
@@ -168,7 +179,7 @@ function hasOwnTextAfterHtmlQuote(body: HTMLElement): boolean {
  * antenati del marcatore si duplicano vuoti, la parte prima resta dov'è). A
  * mano e non con `Range.extractContents`, che happy-dom non implementa.
  */
-function cutFrom(marker: Element, body: HTMLElement): HTMLElement {
+function cutFrom(marker: Node, body: HTMLElement): HTMLElement {
   const holder = body.ownerDocument.createElement("div");
   let current: Node = marker;
   let carried: Node | null = null;
@@ -189,35 +200,47 @@ function cutFrom(marker: Element, body: HTMLElement): HTMLElement {
 }
 
 export function splitQuotedHtml(html: string): QuotedHtml {
-  // Un documento INERTE dalla politica Trusted Types (`platform/trustedHtml.tsx`): i suoi nodi non escono da qui.
-  const doc = parseInertHtml(`<!doctype html><body>${html}</body>`);
-  const body = doc.body;
-  const marker = firstHtmlMarker(body);
-  if (!marker) return { html, quoted: null };
-  if (FORWARD.test(textOf(marker)) || hasOwnTextAfterHtmlQuote(body)) return { html, quoted: null };
+  if (html.length > MAX_CHARS) return { html, quoted: null };
+  // Un documento INERTE dalla politica Trusted Types (`platform/trustedHtml.tsx`).
+  const body = parseInertHtml(`<!doctype html><body>${html}</body>`).body;
+  const { lines, startLine, firstQuote } = scan(body);
+  const texts = lines.map((l) => l.text);
+  const lineMarker = firstMarker(texts, () => false);
+  // Il primo fra il primo `<blockquote>` e il primo marcatore di testo.
+  const quoteFirst = firstQuote !== null && (!lineMarker || firstQuote.startLine <= lineMarker.at);
+  const at = quoteFirst ? firstQuote.startLine : lineMarker?.at;
+  if (at === undefined || forwardedBefore(texts, Math.min(at, texts.length - 1))) return { html, quoted: null };
+  const kind: MarkerKind = quoteFirst ? "quote" : lineMarker!.kind;
+  // Dopo il primo `<blockquote>`, testo proprio fuori dalle citazioni: non si comprime.
+  if ((kind === "quote" || kind === "attribution") && firstQuote && firstQuote.endLine !== -1) {
+    if (lines.slice(firstQuote.endLine).some((l) => !l.inQuote)) return { html, quoted: null };
+  }
+  let marker: Node;
+  if (quoteFirst) marker = firstQuote.el;
+  else {
+    const first = lines[lineMarker!.at]!.first;
+    if (!first) return { html, quoted: null };
+    marker = nodeOfLine(first, lineMarker!.at, body, startLine);
+    if (kind === "header") {
+      // Il separatore di Outlook (`<hr>`) subito prima, se c'è, entra nella citazione.
+      let prev = marker.previousSibling;
+      while (prev && isBlank(prev)) prev = prev.previousSibling;
+      if (prev && prev.nodeType === 1 && (prev as Element).tagName === "HR") marker = prev;
+    }
+  }
   const holder = cutFrom(marker, body);
-  // Un'inoltrata prima della citazione: il contenuto inoltrato è il messaggio.
-  if (FORWARD.test(body.textContent ?? "")) return { html, quoted: null };
   if ((body.textContent ?? "").trim() === "" && !body.querySelector("img")) return { html, quoted: null };
-  // Gli antenati rimasti vuoti dopo il taglio (un <div> che conteneva solo la citazione) vanno via.
+  // Gli antenati rimasti vuoti dopo il taglio vanno via, e gli a capo in coda.
   for (const el of Array.from(body.querySelectorAll("*")).reverse()) {
     if (el.childNodes.length === 0 && !["BR", "IMG", "HR"].includes(el.tagName)) el.remove();
   }
   while (body.lastChild && (body.lastChild.nodeName === "BR" || (body.lastChild.nodeType === 3 && (body.lastChild.textContent ?? "").trim() === ""))) {
     body.lastChild.remove();
   }
-  return { html: body.innerHTML, quoted: unwrap(holder).innerHTML };
-}
-
-/** Toglie i contenitori duplicati che non hanno altro che la citazione. */
-function unwrap(holder: HTMLElement): HTMLElement {
-  let node: HTMLElement = holder;
-  while (
-    node.childNodes.length === 1 &&
-    node.firstElementChild?.tagName === "DIV" &&
-    node.firstElementChild.attributes.length === 0
-  ) {
-    node = node.firstElementChild as HTMLElement;
+  let quotedRoot: Element = holder;
+  // Toglie i contenitori duplicati che non hanno altro che la citazione.
+  while (quotedRoot.childNodes.length === 1 && quotedRoot.firstElementChild?.tagName === "DIV" && quotedRoot.firstElementChild.attributes.length === 0) {
+    quotedRoot = quotedRoot.firstElementChild;
   }
-  return node;
+  return { html: body.innerHTML, quoted: quotedRoot.innerHTML };
 }

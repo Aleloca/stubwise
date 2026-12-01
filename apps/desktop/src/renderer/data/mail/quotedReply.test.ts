@@ -131,6 +131,25 @@ describe("splitQuotedHtml", () => {
     expect(splitQuotedHtml(fwd)).toEqual({ html: fwd, quoted: null });
   });
 
+  it("revisione della #180: una mail lunga e annidata si legge in un passaggio lineare, non quadratico", () => {
+    // Sintetica: 3000 <div> annidati con una riga ciascuno, poi l'attacco e la citazione.
+    const depth = 3000;
+    const html = `${"<div>riga di testo".repeat(depth)}${"</div>".repeat(depth)}<div>Il giorno lun 3 nov 2026 alle 10:00 Mario ha scritto:</div><blockquote>prima</blockquote>`;
+    const started = performance.now();
+    const out = splitQuotedHtml(html);
+    expect(performance.now() - started).toBeLessThan(1500);
+    expect(out.quoted).toContain("prima");
+    expect(out.html).not.toContain("ha scritto");
+  });
+
+  it("revisione della #180: oltre il tetto di dimensione non si comprime (testo e HTML)", () => {
+    const big = "x".repeat(300 * 1024);
+    const html = `<p>${big}</p><blockquote>prima</blockquote>`;
+    expect(splitQuotedHtml(html)).toEqual({ html, quoted: null });
+    const text = `${big}\n\nIl giorno lun 3 nov 2026 alle 10:00 Mario <mario@example.test> ha scritto:\n> prima`;
+    expect(splitQuotedText(text)).toEqual({ text, quoted: null });
+  });
+
   it("niente marcatori: l'HTML resta com'è", () => {
     const html = "<p>Solo testo nuovo</p><p>Seconda riga</p>";
     expect(splitQuotedHtml(html)).toEqual({ html, quoted: null });
