@@ -403,7 +403,12 @@ describe("Posta — proposte condivise (Review Focus 2)", () => {
     // L'email di oggi, aperta: il citato è piegato dietro «···».
     const today = p.querySelector<HTMLElement>(`article[data-message="${MAIL_CASES.stwHigh}"]`)!;
     expect(within(today).queryByText(/Draft schedule for the preview build attached/)).toBeNull();
+    // Il testo nuovo resta, senza la riga d'attacco; il controllo dice se è aperto.
+    expect(today).toHaveTextContent("Laura");
+    expect(today).not.toHaveTextContent("Laura Costa wrote");
+    expect(within(today).getByRole("button", { name: "Show quoted text" })).toHaveAttribute("aria-expanded", "false");
     await user.click(within(today).getByRole("button", { name: "Show quoted text" }));
+    expect(within(today).getByRole("button", { name: "Hide quoted text" })).toHaveAttribute("aria-expanded", "true");
     expect(
       within(today).getByText(/Draft schedule for the preview build attached/),
     ).toBeInTheDocument();

@@ -126,8 +126,10 @@ export const PROJECT_MESSAGES: MailMessage[] = [
     to: [GIULIA],
     subject: "Desktop preview: copy freeze tomorrow",
     at: at(0, "10:15"),
-    text: "Giulia,\n\nwe freeze the copy of the desktop preview tomorrow at 17:00. Anything still open in the onboarding screens needs to land before then, otherwise it moves to the next build.\n\nLaura",
-    quoted: "On Tue, Laura Costa wrote:\n> Draft schedule for the preview build attached.",
+    // La citazione dentro il testo, come arriva da Gmail: la comprime il
+    // lettore (`splitQuotedText`, 1° dic 2026), non il seme.
+    text: "Giulia,\n\nwe freeze the copy of the desktop preview tomorrow at 17:00. Anything still open in the onboarding screens needs to land before then, otherwise it moves to the next build.\n\nLaura\n\nOn Tue, Nov 25, 2026 at 09:10, Laura Costa <laura.costa@example.com> wrote:\n> Draft schedule for the preview build attached.",
+    quoted: null,
     mailboxPersonIds: ["p-giulia"],
     classification: done([STW], "high", daysFromToday(1)),
   }),

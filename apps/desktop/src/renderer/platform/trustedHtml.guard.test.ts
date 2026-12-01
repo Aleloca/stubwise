@@ -46,10 +46,10 @@ export function inertLeaks(source: string): string[] {
   return out;
 }
 
-const INERT_READERS = ["../pages/mail/mailHtml.ts", "../domain/productDocs/pasteHtml.ts"];
+const INERT_READERS = ["../pages/mail/mailHtml.ts", "../domain/productDocs/pasteHtml.ts", "../data/mail/quotedReply.ts"];
 
 describe("m-6: i nodi del documento inerte restano dentro chi lo legge", () => {
-  it("i due moduli che importano `parseInertHtml` non toccano il documento vivo e non restituiscono nodi", () => {
+  it("i moduli che importano `parseInertHtml` non toccano il documento vivo e non restituiscono nodi", () => {
     const found = INERT_READERS.flatMap((path) => {
       expect(SOURCES[path], path).toBeDefined();
       return inertLeaks(SOURCES[path]!).map((w) => `${path}: ${w}`);
@@ -97,7 +97,7 @@ describe("l'HTML si scrive solo dalla politica", () => {
     const ALLOWED_IMPORTERS: Record<string, string[]> = {
       TrustedSvg: ["../pages/productDocs/editor/WireframeBlock.tsx", "../pages/productDocs/export/PrintView.tsx"],
       trustedSketchHtml: [],
-      parseInertHtml: ["../pages/mail/mailHtml.ts", "../domain/productDocs/pasteHtml.ts"],
+      parseInertHtml: ["../pages/mail/mailHtml.ts", "../domain/productDocs/pasteHtml.ts", "../data/mail/quotedReply.ts"],
       TrustedMailFrame: ["../pages/mail/UntrustedHtmlFrame.tsx"],
     };
     const wrong: string[] = [];

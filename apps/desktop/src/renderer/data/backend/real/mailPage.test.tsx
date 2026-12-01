@@ -70,6 +70,8 @@ const detail = {
 
 /** La conversazione che il server finto risponde (un test può cambiarla). */
 let threadDetail: unknown = detail;
+/** L'originale di M1 (un test che ne vuole un altro reinstalla il server con il suo). */
+const ORIGINAL_M1 = { subject: "Preventivo Rossi", from: "Bob Rossi <bob@client.test>", to: [], cc: [], bodyText: null as string | null, bodyHtml: null as string | null, attachments: [{ filename: "preventivo.pdf", mimeType: "application/pdf" }] };
 
 /** La proposta condivisa del messaggio (`/api/me/mail/proposals`, area 6 F2). */
 const proposal = {
@@ -97,6 +99,28 @@ let confirmAnswer: { status?: number; body: unknown } = { body: {} };
 /** Come risponde Gmail (via server) a «letto / non letto». */
 let readAnswer: { status?: number; body: unknown } = { body: detail };
 
+/** Le rotte del server finto di questo file (un test ne sovrascrive una reinstallandolo). */
+const routes = (): Parameters<typeof installFakeServer>[0] => ({
+  "GET /api/auth/me": { body: me() },
+  "GET /api/projects": { body: [serverProject({ memberIds: [ME_ID] })] },
+  "GET /api/me/follows": { body: { projectIds: [PROJECT_ID] } },
+  "GET /api/people": { body: [{ id: ME_ID, name: "Ada", initials: "AD", departmentIds: [], email: "ada@example.com" }] },
+  "GET /api/departments": { body: [] },
+  "GET /api/inbox": { body: { items: [], nextCursor: null } },
+  "GET /api/me/mail/proposals": () => ({ body: { items: proposals } }),
+  [`POST /api/me/mail/proposals/${P1}/choose-project`]: { body: { status: "moved", projectId: PROJECT_ID } },
+  [`POST /api/me/mail/proposals/${P1}/confirm`]: () => confirmAnswer,
+  "GET /api/me/google/accounts": { body: [account] },
+  "GET /api/me/mail/threads": () => ({ body: { items: threads, nextCursor: null } }),
+  "GET /api/me/mail/threads/t-1": () => ({ body: threadDetail }),
+  [`GET /api/me/mail/email_triage/${M1}/original`]: { body: ORIGINAL_M1 },
+  "POST /api/me/mail/threads/t-1/read": () => readAnswer,
+  "GET /api/me/mail/threads/t-2": { body: { ...detail, threadId: "t-2", messages: [{ ...detail.messages[0], id: M2, unread: true }] } },
+  [`GET /api/me/mail/email_triage/${M2}/original`]: { status: 404, body: { code: "not_found", message: "x" } },
+  "POST /api/me/mail/threads/t-2/read": () => readAnswer,
+  "GET /api/me/google/workspaces": { body: [] },
+});
+
 beforeEach(() => {
   threads = [thread];
   proposals = [proposal];
@@ -105,28 +129,7 @@ beforeEach(() => {
   threadDetail = detail;
   setAppClientForTests(null);
   vi.stubEnv("VITE_STUBWISE_BUILD", "app");
-  seen = installFakeServer({
-    "GET /api/auth/me": { body: me() },
-    "GET /api/projects": { body: [serverProject({ memberIds: [ME_ID] })] },
-    "GET /api/me/follows": { body: { projectIds: [PROJECT_ID] } },
-    "GET /api/people": { body: [{ id: ME_ID, name: "Ada", initials: "AD", departmentIds: [], email: "ada@example.com" }] },
-    "GET /api/departments": { body: [] },
-    "GET /api/inbox": { body: { items: [], nextCursor: null } },
-    "GET /api/me/mail/proposals": () => ({ body: { items: proposals } }),
-    [`POST /api/me/mail/proposals/${P1}/choose-project`]: { body: { status: "moved", projectId: PROJECT_ID } },
-    [`POST /api/me/mail/proposals/${P1}/confirm`]: () => confirmAnswer,
-    "GET /api/me/google/accounts": { body: [account] },
-    "GET /api/me/mail/threads": () => ({ body: { items: threads, nextCursor: null } }),
-    "GET /api/me/mail/threads/t-1": () => ({ body: threadDetail }),
-    [`GET /api/me/mail/email_triage/${M1}/original`]: {
-      body: { subject: "Preventivo Rossi", from: "Bob Rossi <bob@client.test>", to: [], cc: [], bodyText: null, bodyHtml: null, attachments: [{ filename: "preventivo.pdf", mimeType: "application/pdf" }] },
-    },
-    "POST /api/me/mail/threads/t-1/read": () => readAnswer,
-    "GET /api/me/mail/threads/t-2": { body: { ...detail, threadId: "t-2", messages: [{ ...detail.messages[0], id: M2, unread: true }] } },
-    [`GET /api/me/mail/email_triage/${M2}/original`]: { status: 404, body: { code: "not_found", message: "x" } },
-    "POST /api/me/mail/threads/t-2/read": () => readAnswer,
-    "GET /api/me/google/workspaces": { body: [] },
-  }).seen;
+  seen = installFakeServer(routes()).seen;
 });
 
 afterEach(() => {
@@ -163,6 +166,41 @@ describe("la Posta nella build app", () => {
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
     fireEvent.click(await screen.findByRole("menuitem", { name: "Open in Gmail" }));
     expect(open).toHaveBeenCalledWith("https://mail.google.com/mail/#all/t-1", "_blank", "noopener");
+  });
+
+  it("1° dic 2026: la mail a cui si risponde è compressa dietro «···» (testo e originale), e si apre", async () => {
+    // Fixture anonima nella forma di una risposta di Gmail (testo e HTML già sanificato),
+    // solo per questo test: il server finto si reinstalla con questo originale.
+    seen = installFakeServer({
+      ...routes(),
+      [`GET /api/me/mail/email_triage/${M1}/original`]: {
+        body: {
+          ...ORIGINAL_M1,
+          bodyText: "Confermo la consegna.\n\nIl giorno lun 3 nov 2026 Mario Rossi <mario@example.test> ha scritto:\n> Possiamo spostare la consegna?",
+          bodyHtml: "<div>Confermo la consegna.</div><br><div><div>Il giorno lun 3 nov 2026 Mario Rossi ha scritto:<br></div><blockquote><div>Possiamo spostare la consegna?</div></blockquote></div>",
+        },
+      },
+    }).seen;
+    renderRoute(`/mail/${KEY}`);
+    expect(await screen.findByText("Confermo la consegna.")).toBeInTheDocument();
+    expect(screen.queryByText(/Possiamo spostare/)).toBeNull();
+    const show = screen.getByRole("button", { name: "Show quoted text" });
+    expect(show).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(show);
+    expect(await screen.findByText(/Possiamo spostare/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hide quoted text" })).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Hide quoted text" }));
+    // L'originale: senza la citazione finché non la si apre.
+    fireEvent.click(screen.getAllByRole("button", { name: "Show original" }).at(-1)!);
+    const frame = await waitFor(() => {
+      const f = document.querySelector("iframe");
+      if (!f) throw new Error("no frame yet");
+      return f;
+    });
+    await waitFor(() => expect(frame.getAttribute("srcdoc") ?? "").toContain("Confermo la consegna."));
+    expect(frame.getAttribute("srcdoc")).not.toContain("Possiamo spostare");
+    fireEvent.click(screen.getByRole("button", { name: "Show quoted text" }));
+    await waitFor(() => expect(document.querySelector("iframe")!.getAttribute("srcdoc")).toContain("Possiamo spostare"));
   });
 
   // 1° dic 2026: «Open Gmail» in fondo all'elenco apre Gmail; l'avviso del

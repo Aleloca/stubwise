@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { MailAddress, MailMessageView, Person } from "../../data/types";
 import { WorkingRing } from "../claude/conversation/parts";
@@ -14,6 +14,7 @@ import { UntrustedHtmlFrame } from "./UntrustedHtmlFrame";
 import { useMessageImageLoader } from "../../data/queries";
 import { openInGmail, openOnGoogle } from "./mailFeatures";
 import { isAppBuild } from "../../data/build";
+import { splitQuotedHtml, splitQuotedText } from "../../data/mail/quotedReply";
 
 // Un messaggio della conversazione (shape mail.md §3, §5): espanso — chi,
 // a chi, il testo pulito (l'originale HTML a richiesta, A9), il testo
@@ -388,7 +389,16 @@ export function MessageView({
   // «Show images» dal proxy del server, per posizione (design delle immagini della posta).
   const loadImage = useMessageImageLoader(message.id);
   const toast = useToast();
+  // La citazione della mail a cui si risponde, chiusa di default (come i «…»
+  // di Gmail, 1° dic 2026): per mail, non si ricorda. Dal testo e dall'HTML
+  // del lettore, con la stessa funzione pura nel prototipo e nell'app vera;
+  // un `quoted` già separato (il seme) vale com'è.
   const [quoted, setQuoted] = useState(false);
+  const textParts = useMemo(
+    () => (message.quoted !== null ? { text: message.text, quoted: message.quoted } : splitQuotedText(message.text)),
+    [message.text, message.quoted],
+  );
+  const htmlParts = useMemo(() => (message.html ? splitQuotedHtml(message.html) : null), [message.html]);
   const headingId = useId();
   const from = message.from;
 
@@ -467,12 +477,13 @@ export function MessageView({
         <MeetingBlock message={message} />
         {original && message.html ? (
           <UntrustedHtmlFrame
-            html={message.html}
+            // Citazione chiusa: l'HTML senza; aperta: l'originale intero.
+            html={quoted || !htmlParts?.quoted ? message.html : htmlParts.html}
             title={t("mail.message.originalTitle", { name: nameOf(from) })}
             loadImage={loadImage}
           />
         ) : (
-          <Body text={message.text} muted={message.delivery?.state === "sending"} />
+          <Body text={textParts.text} muted={message.delivery?.state === "sending"} />
         )}
         <Delivery message={message} actions={delivery} />
         {message.html && (
@@ -484,7 +495,7 @@ export function MessageView({
             {original ? t("mail.message.showText") : t("mail.message.showOriginal")}
           </button>
         )}
-        {message.quoted && (
+        {(original && message.html ? htmlParts?.quoted : textParts.quoted) && (
           <div className="flex flex-col gap-2">
             <button
               type="button"
@@ -496,9 +507,10 @@ export function MessageView({
               <span aria-hidden="true">···</span>
               <span className="sr-only">{quoted ? t("mail.message.hideQuoted") : t("mail.message.showQuoted")}</span>
             </button>
-            {quoted && (
+            {/* Nell'originale la citazione aperta è nel frame, al suo posto. */}
+            {quoted && !(original && message.html) && (
               <blockquote className="max-w-[68ch] border-l border-rule-strong pl-3 text-sm whitespace-pre-line text-ink-muted">
-                {message.quoted}
+                {textParts.quoted}
               </blockquote>
             )}
           </div>
