@@ -1,3 +1,4 @@
+import { ApiError } from "@stubwise/api-client";
 import type * as Fake from "../../api";
 import { appClient } from "./client";
 import { toMilestone } from "./statuses";
@@ -9,27 +10,41 @@ import { toMilestone } from "./statuses";
 // giorno, sul filo un istante a mezzogiorno UTC come lo scrive il web vecchio
 // (`milestone-manager.tsx`): si legge il giorno UTC (`toMilestone`).
 
+/**
+ * Il 409 `milestone_exists` del server (l'indice unico su progetto e nome)
+ * diventa lo stesso errore del prototipo (`milestoneExists()`), così la
+ * finestra dei traguardi dice la stessa cosa nelle due build.
+ */
+async function sameNameAsError<T>(call: Promise<T>): Promise<T> {
+  try {
+    return await call;
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "milestone_exists") throw new Error("milestone_exists");
+    throw error;
+  }
+}
+
 const dueOf = (day: string | null | undefined) => (day ? `${day}T12:00:00.000Z` : null);
 const descriptionOf = (text: string | undefined) => (text?.trim() ? text : null);
 
 export const createMilestone: typeof Fake.createMilestone = async (projectId, input) =>
   toMilestone(
-    await appClient().milestones.create({
+    await sameNameAsError(appClient().milestones.create({
       projectId,
       name: input.name.trim(),
       description: descriptionOf(input.description),
       dueDate: dueOf(input.dueDate),
-    }),
+    })),
   );
 
 export const updateMilestone: typeof Fake.updateMilestone = async (id, patch) =>
   toMilestone(
-    await appClient().milestones.update(id, {
+    await sameNameAsError(appClient().milestones.update(id, {
       ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
       ...(patch.description !== undefined ? { description: descriptionOf(patch.description) } : {}),
       ...(patch.dueDate !== undefined ? { dueDate: dueOf(patch.dueDate) } : {}),
       ...(patch.closed !== undefined ? { status: patch.closed ? "closed" : "open" } : {}),
-    }),
+    })),
   );
 
 /** Le task del traguardo restano, senza traguardo (lo fa il server). */

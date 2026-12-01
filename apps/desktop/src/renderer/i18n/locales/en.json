@@ -2375,6 +2375,7 @@
       "deleteConfirmEmpty": "Delete {{name}}?",
       "done": "Done",
       "failed": "That didn't go through, nothing was changed. Try again.",
+      "nameTaken": "A milestone with this name already exists in the project.",
       "error": "Couldn't load the milestones.",
       "noneOpen": "No open milestones"
     },
