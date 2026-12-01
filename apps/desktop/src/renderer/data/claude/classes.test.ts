@@ -116,9 +116,10 @@ describe("classOf: creare una task", () => {
   });
 
   // 0256 (1 dic 2026): una task nata in uno stato «closed» nasce fatta, e
-  // `createTaskAs` non segnala né «Nuova task» né `task_created`: la classe
-  // dice ciò che la scrittura fa.
-  it("creata GIÀ CHIUSA: niente «Nuova task» né automazione su task_created — A; `task.assigned` resta", async () => {
+  // `createTaskAs` non segnala né «Nuova task» né `task_created` né
+  // `task.assigned` (sul server la creazione non lo pubblica): la classe dice
+  // ciò che la scrittura fa.
+  it("creata GIÀ CHIUSA: niente «Nuova task», automazione su task_created né `task.assigned` — A", async () => {
     const closedOf = (projectId: string) =>
       state.statuses
         .filter((s) => s.projectId === projectId && s.family === "closed")
@@ -126,10 +127,7 @@ describe("classOf: creare una task", () => {
     expect(classOf(GIULIA, create({ projectId: AUD, assigneeId: GIULIA, statusId: closedOf(AUD) }))).toEqual(A);
     await automationOn("task_created", MKX);
     expect(classOf(GIULIA, create({ projectId: MKX, assigneeId: GIULIA, statusId: closedOf(MKX) }))).toEqual(A);
-    expect(classOf(GIULIA, create({ projectId: OLV, assigneeId: MARCO, statusId: closedOf(OLV) }))).toEqual({
-      cls: "B",
-      reasons: [{ kind: "notifies", personIds: [MARCO], more: false }],
-    });
+    expect(classOf(GIULIA, create({ projectId: OLV, assigneeId: MARCO, statusId: closedOf(OLV) }))).toEqual(A);
   });
 });
 
