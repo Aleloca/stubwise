@@ -136,6 +136,23 @@ export function canMove(task: PlannableTask, rights: PlanRights): boolean {
 }
 
 /**
+ * Chi riceve `task.assigned` quando `me` dà una task ad `assigneeId`: mai
+ * nessuno se la task resta senza persona, mai chi se la dà da sé, mai un
+ * agente (Claude, R-K5). È la regola del prototipo (`assignedRecipientOf` di
+ * `data/api-mutations.ts`), UNA per la riassegnazione (`planRecipientsOf`,
+ * sull'UPDATE) e per la nascita (`createTicket` di `@stubwise/notifications`,
+ * sull'INSERT). Chi VEDE la task lo decide poi la pubblicazione.
+ */
+export function assignedRecipientOf(
+  me: string,
+  assigneeId: string | null,
+  isAgent: (id: string) => boolean = () => false,
+): string | null {
+  if (assigneeId === null || assigneeId === me || isAgent(assigneeId)) return null;
+  return assigneeId;
+}
+
+/**
  * Chi avvisare pianificando così una task (spostato dal prototipo,
  * `data/api-mutations.ts`): `assigned` è chi la RICEVE da un altro
  * (`task.assigned`), `planningChanged` chi la PERDE o la tiene spostata di
@@ -151,10 +168,7 @@ export function planRecipientsOf(
   const reassigned = task.assigneeId !== plan.assigneeId;
   const moved = task.plannedWeek !== plan.week;
   const interested = reassigned || moved ? task.assigneeId : null;
-  const assigned =
-    reassigned && plan.assigneeId !== null && plan.assigneeId !== me && !isAgent(plan.assigneeId)
-      ? plan.assigneeId
-      : null;
+  const assigned = reassigned ? assignedRecipientOf(me, plan.assigneeId, isAgent) : null;
   return {
     assigned,
     planningChanged: interested && interested !== me ? [interested] : [],

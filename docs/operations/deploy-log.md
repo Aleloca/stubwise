@@ -8676,3 +8676,37 @@ deploy o di un rollback che la tocca.
   pacchetto `@stubwise/mcp` già pubblicato con `already_done` contro un
   server di prima riceve 404 su quella decisione (le altre funzionano).
 
+- **«L'avviso di assegnazione nasce con la task» (1 dic 2026)**: ramo
+  `feat/assegnazione-alla-creazione`. Regole in `docs/invariants/tasks.md`
+  («L'avviso di assegnazione nasce con la task»). Il server pubblica
+  `task.assigned` anche quando una task NASCE aperta e assegnata a un'altra
+  persona, da ogni porta che crea (app, REST/MCP, conversione di una
+  richiesta, fix di un rilascio, conferma di una proposta della posta o del
+  calendario). Non avvisa chi se la assegna da sé, Claude, una task nata
+  chiusa («Già fatta», uno stato chiuso scelto alla creazione), le
+  automazioni (hanno già `task.created_by_automation`) né le sorgenti
+  esterne (webhook in entrata, ingestion SDK, widget).
+  - ⚠️ **CAMBIO DI COMPORTAMENTO (voluto)**: da questo rilascio chi riceve
+    una task alla creazione trova la card «assegnata» in inbox (con gli
+    stessi canali), come la riceveva già per una riassegnazione. Nessun `notification_kind` nuovo (`task.assigned`
+    esiste dalla fetta 2), nessuna migrazione, nessuna env.
+  - Nel codice: `createTicket` si sposta da `@stubwise/db` (dove resta lo
+    scrittore grezzo, rinominato `insertTicketRow`) a
+    `@stubwise/notifications`, con `actorId` obbligatorio. Server e worker
+    lo usano entrambi.
+  **Ordine**: `server` e `worker`, in qualunque ordine (nessuna migrazione;
+  il worker cambia solo l'import, le automazioni non avvisano). Il worker
+  segue le regole di sempre: nessun riavvio con lavoro dell'agente o
+  generazioni Docs in corso. `caddy` non cambia.
+  **Controllo dopo il deploy**: creare dall'app una task assegnata a un
+  collega → lui ha la card «assegnata»; assegnata a sé → nessuna card.
+  ```sql
+  select n.created_at, n.user_id, n.ticket_id from notifications n
+    join tickets t on t.id = n.ticket_id
+   where n.kind = 'task.assigned' and n.created_at - t.created_at < interval '5 seconds'
+   order by n.created_at desc limit 5;
+  ```
+  **Rollback**: `server` e `worker` scendono senza pulizie: le card nate
+  alla creazione restano normali `task.assigned` (kind già noto al server
+  di prima), e il server di prima smette solo di pubblicarne di nuove alla
+  creazione.

@@ -232,6 +232,8 @@ async function processErrorEvent(
           type: "bug",
           priority: "medium",
           source: "sdk_error",
+          // Ingestion SDK: nessuna persona di Stubwise la crea.
+          actorId: null,
           technicalPayload: {
             message: event.message,
             stack: event.stack,
@@ -290,6 +292,7 @@ async function processFeedbackEvent(
       type: "feedback",
       priority: "medium",
       source: "sdk_feedback",
+      actorId: null,
     });
     // Sui progetti con backlogEnabled il feedback va all'intake del backlog,
     // NON alla pipeline fix.
@@ -362,6 +365,9 @@ export async function createExternalTicketWithOutcome(
       source: input.source,
       assigneeId: input.assigneeId ?? undefined,
       requestedByUserId: input.requestedByUserId ?? null,
+      // Una sorgente esterna (SDK, webhook in entrata): l'assegnatario lo
+      // decide il contenuto che arriva da fuori, nessun `task.assigned`.
+      actorId: null,
     });
     // Feedback/feature su progetto con backlogEnabled → intake del backlog al
     // posto del job di automazione fix (vale per tutte le sorgenti esterne).

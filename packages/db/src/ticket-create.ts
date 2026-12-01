@@ -12,7 +12,7 @@ import { projects, tickets } from "./schema.js";
 export type Ticket = typeof tickets.$inferSelect & { status: TicketRole };
 
 /**
- * Lanciato da {@link createTicket} quando il progetto bersaglio indicato non
+ * Lanciato da {@link insertTicketRow} quando il progetto bersaglio indicato non
  * esiste. Dalla Fase 3 il ticket appartiene solo al PROGETTO: il numero
  * sequenziale è per-progetto e non esiste più un "repo di origine". I chiamanti
  * (ingest/inbound/slack) mappano questo errore su una risposta di "progetto
@@ -25,7 +25,12 @@ export class ProjectNotFoundError extends Error {
   }
 }
 
-export interface CreateTicketInput {
+/**
+ * La riga di un ticket nuovo, senza chi lo crea: è l'input dello scrittore
+ * grezzo {@link insertTicketRow}. La porta delle app è `CreateTicketInput` di
+ * `@stubwise/notifications`, che aggiunge `actorId` OBBLIGATORIO.
+ */
+export interface TicketRowInput {
   /**
    * Progetto (gruppo) bersaglio del ticket: da qui si claima il numero
    * sequenziale per-progetto (Fase 3). Il ticket appartiene solo al progetto:
@@ -70,19 +75,24 @@ export interface CreateTicketInput {
 }
 
 /**
- * Crea un ticket assegnandogli atomicamente il prossimo numero sequenziale del
- * PROGETTO bersaglio. L'UPDATE su `projects.next_ticket_number` prende il row
- * lock sul progetto: creazioni concorrenti sullo stesso progetto si
- * serializzano lì, quindi i numeri (per-progetto) escono senza buchi né
- * duplicati. Tutto in transazione: se l'insert fallisce il contatore non
- * avanza.
+ * Lo scrittore GREZZO della riga di un ticket: le assegna atomicamente il
+ * prossimo numero sequenziale del PROGETTO bersaglio. L'UPDATE su
+ * `projects.next_ticket_number` prende il row lock sul progetto: creazioni
+ * concorrenti sullo stesso progetto si serializzano lì, quindi i numeri
+ * (per-progetto) escono senza buchi né duplicati. Tutto in transazione: se
+ * l'insert fallisce il contatore non avanza. `db` può essere una transazione
+ * aperta (drizzle apre un savepoint).
  *
- * Riusato dalle route HTTP, dall'ingestion SDK e (area 7) dall'esecutore
- * delle automazioni nel worker: sta in `@stubwise/db` per questo, e
- * `apps/server/src/db/tickets.ts` lo ri-esporta. `db` può essere una
- * transazione aperta (drizzle apre un savepoint).
+ * ⚠️ NON È LA PORTA DELLE APP (1 dic 2026). Server e worker creano un ticket
+ * con `createTicket` di `@stubwise/notifications`, che chiama questa funzione
+ * e, nella stessa transazione, pubblica `task.assigned` a chi riceve la task
+ * da un altro (`docs/invariants/tasks.md`, «L'avviso di assegnazione nasce con
+ * la task»). Sta qui, e non lì, solo perché `@stubwise/db` non può dipendere
+ * da `@stubwise/notifications`; il nome dice «riga» apposta. La guardia
+ * `packages/notifications/src/ticket-create-guard.test.ts` fa fallire ogni
+ * altro chiamante nei sorgenti.
  */
-export async function createTicket(db: Db | Parameters<Parameters<Db["transaction"]>[0]>[0], input: CreateTicketInput): Promise<Ticket> {
+export async function insertTicketRow(db: Db | Parameters<Parameters<Db["transaction"]>[0]>[0], input: TicketRowInput): Promise<Ticket> {
   return (db as Db).transaction(async (tx) => {
     const [claimed] = await tx
       .update(projects)

@@ -98,6 +98,7 @@ async function seedTicket(title: string): Promise<string> {
     type: "bug",
     priority: "medium",
     source: "manual",
+    actorId: null,
   });
   return ticket.id;
 }

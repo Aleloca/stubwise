@@ -9,13 +9,12 @@ import {
   clientProjectLinks,
   createMilestone,
   createRequestItem,
-  createTicket,
   mailOutgoing,
   milestones,
   projects,
   type Db,
 } from "@stubwise/db";
-import { automationMailboxOf, automationOwnerInScope, loadPlanWorld, milestoneNameTaken, projectPermissionsOfUser, publishNotification } from "@stubwise/notifications";
+import { automationMailboxOf, automationOwnerInScope, createTicket, loadPlanWorld, milestoneNameTaken, projectPermissionsOfUser, publishNotification } from "@stubwise/notifications";
 import {
   clientKeyOf,
   eventIsUntrusted,
@@ -48,8 +47,8 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
  * L'UNICO ESECUTORE DEGLI EFFETTI delle automazioni nel worker (area 7,
  * fetta 1; la specifica è `data/automations/effects.ts` del prototipo). Il
  * motore chiede (`EffectRequest`), questo modulo fa — con le scritture di
- * oggi (`createTicket`, `createMilestone`, `createRequestItem` di
- * `@stubwise/db`, `publishNotification`), a nome del PROPRIETARIO e coi suoi
+ * oggi (`createTicket` e `publishNotification` di `@stubwise/notifications`,
+ * `createMilestone` e `createRequestItem` di `@stubwise/db`), a nome del PROPRIETARIO e coi suoi
  * permessi, ricontrollati a OGNI effetto dai piani condivisi (`plans.ts`) —
  * e risponde con l'input che rientra nel motore.
  *
@@ -289,6 +288,10 @@ export async function executeEffect(eff: EffectRequest, env: EffectEnv): Promise
           priority: "medium",
           source: "automation",
           requestedByUserId: owner,
+          // Il proprietario, per conto del quale gira: `source: "automation"`
+          // non dà `task.assigned` (l'assegnatario riceve già
+          // `task.created_by_automation`, obbligatorio).
+          actorId: owner,
           automationRunId: env.runId,
           ...(plan.assignee.assigneeId ? { assigneeId: plan.assignee.assigneeId } : {}),
           ...(plan.departmentId ? { departmentId: plan.departmentId } : {}),

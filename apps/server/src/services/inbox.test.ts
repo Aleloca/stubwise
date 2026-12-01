@@ -79,6 +79,7 @@ async function seedTicket(plan?: string): Promise<string> {
     type: "bug",
     priority: "medium",
     source: "manual",
+    actorId: null,
     ...(plan === undefined ? {} : { implementationPlan: plan }),
   });
   return ticket.id;

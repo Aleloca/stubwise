@@ -157,6 +157,60 @@ Task 2. Migrazione: `packages/db/drizzle/0108_project_statuses.sql`. Test:
   l'inbox (un commento eliminato si legge «comment deleted»). Push e Slack
   dicono solo «New comment on <ref>».
 
+## L'avviso di assegnazione nasce con la task (1 dic 2026)
+
+Decisione del maintainer: `task.assigned` va a chi riceve una task da un
+altro anche quando la task NASCE assegnata, come nel prototipo
+(`createTaskAs` → `publishAssigned` in `apps/desktop/src/renderer/data/api-mutations.ts`).
+Test: `apps/server/src/services/task-assigned-on-create.test.ts`, il blocco
+«task.assigned alla nascita» di `routes/me-mail-proposals-already-done.test.ts`,
+il NEGATIVO dell'automazione in `apps/worker/src/automations/executor.test.ts`.
+
+- **Una porta sola per creare un ticket: `createTicket` di
+  `@stubwise/notifications`** (`packages/notifications/src/ticket-create.ts`).
+  Scrive la riga con `insertTicketRow` di `@stubwise/db` e, nella STESSA
+  transazione, pubblica l'avviso. Sta lì e non in `@stubwise/db` perché
+  `db` non può dipendere da `notifications`. `CreateTicketInput` chiede
+  **`actorId: string | null` nel tipo** (null = nessuna persona di Stubwise
+  crea: ingestion SDK, webhook in entrata, widget): una porta nuova che
+  non lo dice non compila. Chiamare lo scrittore grezzo da un'app la fa
+  fallire la guardia `packages/notifications/src/ticket-create-guard.test.ts`.
+  Le porte di oggi: l'app (`services/task-writes.ts`, anche la conversione
+  di una richiesta e le azioni di Claude), REST/MCP (`routes/tickets.ts`),
+  `services/backlog.ts` (conversione), `services/releases.ts` (fix di un
+  rilascio), conferma e «Già fatta» delle proposte
+  (`mail-proposals-decide.ts`, `already-done.ts`), widget, ingestion e
+  webhook (`ingest/processor.ts`), le automazioni del worker
+  (`automations/effects.ts`). Due scrittori del worker inseriscono la riga
+  a mano senza assegnatario (`server-ops/fix-task.ts`, i ticket di review
+  di `review/run-review.ts`): chi ci aggiunge un assegnatario li porti su
+  `createTicket`.
+- **Chi riceve è UNA regola per UPDATE e INSERT**: `assignedRecipientOf` di
+  `@stubwise/shared` (dentro `planRecipientsOf` per la riassegnazione, in
+  `assignedOnCreateRecipient` per la nascita). La pubblicazione è UNA,
+  `publishTaskAssigned` (la usa anche `notifyTaskPeople`): stessa forma
+  dell'evento, stesso pubblico `task_people` (solo chi vede la task).
+- **Le eccezioni alla nascita** — nessun `task.assigned`:
+  - a chi se la assegna da sé (assegnatario = chi crea);
+  - a Claude (l'utente agente, R-K5);
+  - per una task **nata chiusa** (uno stato della famiglia `closed`
+    all'INSERT, che `tickets_state` riconosce mettendo `closed_at`: «Già
+    fatta», uno stato chiuso scelto nel dialogo di creazione). Il prototipo
+    fa lo stesso (`createTaskAs` e `convertRequestAs` escono prima
+    dell'avviso, `claude/classes.ts` dice A): nessuna divergenza;
+  - senza una persona che crea (`actorId: null`);
+  - per le sorgenti fuori da `ASSIGNED_NOTICE_ON_CREATE`, un `Record` su
+    TUTTE le `TicketSource` (una sorgente nuova non compila finché non si
+    decide): avvisano solo `manual` ed `email` (una proposta confermata da
+    una persona). `automation` no — l'assegnatario riceve già
+    `task.created_by_automation`, obbligatorio: un fatto, un avviso —, e
+    nemmeno le esterne `webhook` (il webhook in entrata assegna a chi
+    segnala), `api`, `sdk_error`, `sdk_feedback`, `slack`, `widget`,
+    `server`.
+- **La riassegnazione non cambia**: `applyTaskPatch` avvisa come prima, e
+  ora passa anche lui «chi è un agente» alla regola (prima ci pensava solo
+  il filtro degli agenti di `publishNotification`, che resta).
+
 ## La settimana pianificata e lo slittamento (fetta 2, 9 nov 2026)
 
 - **Nel DB il lunedì, sul filo `YYYY-Www`**: `tickets.planned_week date`

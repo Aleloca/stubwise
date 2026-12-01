@@ -2,16 +2,15 @@ import {
   backlogItems,
   createMilestone,
   createRequestItem,
-  createTicket,
   projects,
   recordDecision,
   recordTicketStatusChange,
   type CreateMilestoneResult,
-  type CreateTicketInput,
   type Db,
   type Ticket,
 } from "@stubwise/db";
 import { t, type Language } from "@stubwise/i18n";
+import { createTicket, type CreateTicketInput } from "@stubwise/notifications";
 import type { MailProposal } from "@stubwise/shared";
 import { eq, sql } from "drizzle-orm";
 
@@ -46,6 +45,8 @@ type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
  * (una task nata chiusa non è da fare), e nessun UPDATE che entri in «closed»,
  * quindi niente `task_closed` né messaggio della Chat (decisione del
  * maintainer: nulla di ciò che nasce già fatto accende automazioni o Chat).
+ * Né `task.assigned`: `createTicket` non avvisa per una task nata chiusa
+ * (`docs/invariants/tasks.md`).
  *
  * La doc di prodotto invece SI aggiorna (la funzionalità esiste davvero), ma
  * `tickets_product_doc_closed` scatta solo sull'UPDATE: la accodiamo qui,

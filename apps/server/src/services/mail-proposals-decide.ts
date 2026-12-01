@@ -327,6 +327,7 @@ async function executeMailProposal(
               ...(typeof a.assigneeId === "string" ? { assigneeId: a.assigneeId } : {}),
               ...(typeof a.dueDate === "string" ? { dueDate: a.dueDate } : {}),
               requestedByUserId: viewer.id,
+              actorId: viewer.id,
             } as const;
             const ticket = alreadyDone
               ? await createTaskAlreadyDone(tx, ticketInput, viewer.id, { proposalId: proposal.id })

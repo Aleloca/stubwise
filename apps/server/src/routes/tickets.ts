@@ -500,6 +500,7 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
             assigneeId,
             labels,
             requestedByUserId: request.user!.id,
+            actorId: request.user!.id,
           });
           // Feedback/feature su progetto con backlogEnabled → job intake nel
           // backlog di discovery. La creazione manuale non ha mai accodato

@@ -105,6 +105,7 @@ export async function convertBacklogItem(
       // Il ticket eredita design (originContent) e piano dalla voce.
       implementationPlan: item.implementationPlan,
       originContent: item.originContent,
+      actorId: input.actor.id,
     });
     // createTicket non copre l'effort: lo propaghiamo dalla voce (già stimato).
     if (item.effort !== null) {

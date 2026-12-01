@@ -899,6 +899,8 @@ export async function widgetRoutes(
           type,
           priority: "medium",
           source: "widget",
+          // Un visitatore del widget, non una persona di Stubwise.
+          actorId: null,
         });
 
         // Feedback/feature su progetto con backlogEnabled → job intake nel

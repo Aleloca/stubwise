@@ -195,6 +195,7 @@ describe("propagateHandled — i target preesistenti restano invariati", () => {
       type: "bug",
       priority: "medium",
       source: "manual",
+      actorId: null,
     });
     const [job] = await db
       .insert(aiJobs)

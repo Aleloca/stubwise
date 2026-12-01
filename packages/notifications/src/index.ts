@@ -21,6 +21,15 @@ export * from "./docs-pause-reason.js";
 
 export { MANDATORY_KINDS, publishNotification, type PublishOpts } from "./publish.js";
 export { isCollaboratorRequest, publishRequestCreated, type RequestCreatedInput } from "./request-created.js";
+// La sola porta per creare un ticket: la riga e l'avviso `task.assigned`
+// nella stessa transazione (`docs/invariants/tasks.md`).
+export {
+  ASSIGNED_NOTICE_ON_CREATE,
+  assignedOnCreateRecipient,
+  createTicket,
+  publishTaskAssigned,
+  type CreateTicketInput,
+} from "./ticket-create.js";
 export {
   buildDocsNightlyAttentionEvent,
   publishDocsNightlyAttention,

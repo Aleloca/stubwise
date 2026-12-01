@@ -7,6 +7,7 @@ import {
   monthlyCostUsd,
   prReviewJobs,
   prReviews,
+  ProjectNotFoundError,
   projects,
   repositories,
   tickets,
@@ -14,7 +15,7 @@ import {
 } from "@stubwise/db";
 import { getProvider, type GitProvider } from "@stubwise/git";
 import { t, type Language } from "@stubwise/i18n";
-import { publishNotification, type DbOrTx } from "@stubwise/notifications";
+import { createTicket, publishNotification, type DbOrTx } from "@stubwise/notifications";
 import { STUBWISE_BRANCH_RE, type GitProviderKind } from "@stubwise/shared";
 import { and, desc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -482,27 +483,23 @@ async function resolveTicket(
     url: job.prUrl,
     branch: job.sourceBranch,
   });
-  return db.transaction(async (tx) => {
-    const [claimed] = await tx
-      .update(projects)
-      .set({ nextTicketNumber: sql`${projects.nextTicketNumber} + 1` })
-      .where(eq(projects.id, ctx.projectId))
-      .returning({ nextTicketNumber: projects.nextTicketNumber });
-    if (!claimed) return null; // progetto sparito nel frattempo.
-    const [ticket] = await tx
-      .insert(tickets)
-      .values({
-        projectId: ctx.projectId,
-        number: claimed.nextTicketNumber - 1,
-        title,
-        body,
-        type: "review",
-        priority: "medium",
-        source: "webhook",
-      })
-      .returning({ id: tickets.id, number: tickets.number, title: tickets.title });
-    return ticket ?? null;
-  });
+  // La porta unica dei ticket (`createTicket`, revisione della #175): senza
+  // una persona che crea e senza assegnatario. Progetto sparito nel frattempo → null.
+  try {
+    const ticket = await createTicket(db, {
+      actorId: null,
+      projectId: ctx.projectId,
+      title,
+      body,
+      type: "review",
+      priority: "medium",
+      source: "webhook",
+    });
+    return { id: ticket.id, number: ticket.number, title: ticket.title };
+  } catch (error) {
+    if (error instanceof ProjectNotFoundError) return null;
+    throw error;
+  }
 }
 
 /**
