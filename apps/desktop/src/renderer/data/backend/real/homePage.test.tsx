@@ -325,19 +325,24 @@ describe("la Home nella build app", () => {
     chatQuestionsMissing = true;
     renderRoute("/home");
     const decide = await screen.findByRole("region", { name: /^Decide/ });
-    expect(await within(decide).findByText("AUD-R4")).toBeInTheDocument();
+    // Il blocco c'è, senza errore; il resto della Home pure (le richieste stanno in «New requests» dal 1° dic 2026).
+    const requests = await screen.findByRole("region", { name: /^New requests/ });
+    expect(await within(requests).findByText("AUD-R4")).toBeInTheDocument();
+    expect(within(decide).queryByRole("alert")).toBeNull();
   });
 
-  it("«Da decidere»: una richiesta da trasformare apre il suo pannello in Requests (fetta 4)", async () => {
+  it("«New requests»: una richiesta da trasformare apre il suo pannello in Requests (fetta 4); in «Da decidere» non c'è più", async () => {
     const open = vi.fn();
     window.open = open as never;
     const router = renderRoute("/home");
-    const decide = await screen.findByRole("region", { name: /^Decide/ });
-    expect(await within(decide).findByText("AUD-R4")).toBeInTheDocument();
+    const requests = await screen.findByRole("region", { name: /^New requests/ });
+    expect(await within(requests).findByText("AUD-R4")).toBeInTheDocument();
     expect(
-      within(decide).getByRole("button", { name: "Turn into task: Export to CSV" }),
+      within(requests).getByRole("button", { name: "Turn into task: Export to CSV" }),
     ).toBeInTheDocument();
-    fireEvent.click(within(decide).getByRole("link", { name: "Open request Export to CSV" }));
+    const decide = screen.getByRole("region", { name: /^Decide/ });
+    expect(within(decide).queryByText("AUD-R4")).toBeNull();
+    fireEvent.click(within(requests).getByRole("link", { name: "Open request Export to CSV" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/p/AUD/requests"));
     expect(router.state.location.search).toMatchObject({
       request: "33333333-3333-4333-8333-333333333333",

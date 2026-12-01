@@ -1,14 +1,14 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { departmentMembers, departmentRoles, departments, personalHomeSeen } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
-import { startTestDb } from "@stubwise/db/testing";
+import { seedRepository, startTestDb } from "@stubwise/db/testing";
 import { departmentHomeViewSchema, meHomeViewSchema, sessionResponseSchema } from "@stubwise/shared";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { buildApp } from "../app.js";
-import { createUserWithSession, seedUsers, type SeededUsers } from "../test/fixtures.js";
+import { addMember, createUserWithSession, seedUsers, type SeededUsers } from "../test/fixtures.js";
 
 /**
  * La Home a blocchi e i ruoli di reparto (integrazione area 2, fetta 3): il
@@ -107,6 +107,14 @@ describe("GET /api/me/home", () => {
     const empty = await department();
     const p = await personIn([empty]);
     expect((await myHome(p.headers.cookie)).blocks).toEqual([{ kind: "decide" }, { kind: "myWeek" }, { kind: "autoClosed" }]);
+  });
+
+  it("chi può creare task in un progetto (`tickets.create`) ha «New requests» subito dopo «Decide» nella Home di default (1° dic 2026)", async () => {
+    const empty = await department();
+    const p = await personIn([empty]);
+    const { projectId } = await seedRepository(testDb.db);
+    await addMember(app, projectId, p.id, "developer");
+    expect((await myHome(p.headers.cookie)).blocks).toEqual([{ kind: "decide" }, { kind: "newRequests" }, { kind: "myWeek" }, { kind: "autoClosed" }]);
   });
 });
 

@@ -501,3 +501,18 @@ describe("Decide: piano di correzione con l'approvazione spenta (area 8b, I1)", 
     await waitFor(() => expect(router.state.location.search).toMatchObject({ task: "ACQ-6" }));
   });
 });
+
+describe("Decide senza richieste (1° dic 2026)", () => {
+  it("le richieste nuove da trasformare non sono in Decide: stanno in «New requests»", async () => {
+    // Il seme ha richieste `new` nei progetti di Giulia.
+    expect(state.requests.some((r) => r.status === "new")).toBe(true);
+    renderRoute("/home", "p-giulia");
+    const decide = await screen.findByRole("region", { name: "Decide" }, { timeout: 3000 });
+    await waitFor(() => expect(decide.querySelector("[data-decision], [data-closure], [data-thread]") ?? decide.querySelector("li")).not.toBeNull());
+    for (const more of within(decide).queryAllByRole("button", { name: /^Show \d+ more$/ })) await userEvent.click(more);
+    expect(decide.querySelector("[data-request]")).toBeNull();
+    expect(within(decide).queryByRole("button", { name: /^Turn into task/ })).toBeNull();
+    const requests = await screen.findByRole("region", { name: "New requests" });
+    await waitFor(() => expect(requests.querySelector("[data-request]")).not.toBeNull());
+  });
+});

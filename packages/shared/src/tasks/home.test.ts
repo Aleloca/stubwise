@@ -36,6 +36,21 @@ const HOMES: DepartmentHomeData[] = [
 ];
 
 describe("resolveHome", () => {
+  it("`afterDecide`: subito dopo «Decide» nella Home non personale, una volta sola; la personale non cambia", () => {
+    const only = [{ departmentId: "d9", blocks: [{ kind: "myTasks" }], updatedAt: "2026-10-01T09:00:00Z" }] as unknown as DepartmentHomeData<{ kind: string }>[];
+    expect(resolveHome({ departmentIds: ["d9"] }, only, null, ["autoClosed"], ["newRequests"]).blocks.map((b) => b.kind)).toEqual([
+      "decide",
+      "newRequests",
+      "myWeek",
+      "myTasks",
+      "autoClosed",
+    ]);
+    // Già nella Home del reparto: resta dov'è, non si duplica.
+    expect(resolveHome({ departmentIds: ["d1", "d2"] }, HOMES, null, [], ["newRequests"]).blocks.filter((b) => b.kind === "newRequests")).toHaveLength(1);
+    const personal = { blocks: [{ kind: "decide" }, { kind: "myWeek" }], seenDepartmentUpdates: {} };
+    expect(resolveHome({ departmentIds: ["d9"] }, only, personal, ["autoClosed"], ["newRequests"]).blocks.map((b) => b.kind)).toEqual(["decide", "myWeek"]);
+  });
+
   it("senza Home personale: l'unione dei reparti nell'ordine del primo, lo stesso blocco una volta sola", () => {
     expect(resolveHome({ departmentIds: ["d1", "d2"] }, HOMES, null)).toEqual({
       blocks: [

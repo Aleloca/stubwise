@@ -1648,7 +1648,6 @@
       "undo": "Undo",
       "undone": "Answer on {{code}} not sent.",
       "answerFailed": "Couldn't send your answer on {{code}}. It's back in Decide.",
-      "request": "Request",
       "requestedBy": "{{name}} asked",
       "requestedTimes_one": "asked once",
       "requestedTimes_other": "asked {{count}} times",

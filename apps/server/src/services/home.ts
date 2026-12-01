@@ -19,6 +19,7 @@ import {
 } from "@stubwise/shared";
 import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
 import { z } from "zod";
+import { isAllProjects, projectIdsWithPermission } from "../auth/access.js";
 import type { SessionUser } from "../auth/session.js";
 import { seesReleasesBlock } from "./my-releases.js";
 
@@ -82,7 +83,12 @@ export async function meHome(db: Db, viewer: Viewer): Promise<MeHomeView> {
   // Chiusure automatiche (design §5, maintainer 30 nov 2026): «Chiuse da
   // sole» per tutti, in fondo; il blocco non si mostra finché è vuoto.
   const extras = [...((await seesReleasesBlock(db, viewer)) ? (["releases"] as const) : []), "autoClosed" as const];
-  const { blocks, departmentChanged } = resolveHome({ departmentIds }, homes, personal, extras);
+  // «New requests» subito dopo «Decide» (maintainer, 1° dic 2026: le
+  // richieste escono da Decide) per chi può trasformarle (`tickets.create`,
+  // come il catalogo dei blocchi); non si mostra finché è vuoto.
+  const createIds = await projectIdsWithPermission(db, viewer, "tickets.create");
+  const afterDecide = isAllProjects(createIds) || createIds.length > 0 ? (["newRequests"] as const) : [];
+  const { blocks, departmentChanged } = resolveHome({ departmentIds }, homes, personal, extras, afterDecide);
   return {
     blocks,
     departmentChanged,
