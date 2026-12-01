@@ -40,6 +40,15 @@ export interface QuotedHtml {
 
 /** Oltre questa lunghezza (testo o HTML) non si cerca niente: il messaggio resta intero. */
 const MAX_CHARS = 256 * 1024;
+/**
+ * Oltre questa profondità di elementi annidati non si comprime, e soprattutto
+ * non si SERIALIZZA niente: la fine di `splitQuotedHtml` rilegge `innerHTML`
+ * del testo nuovo e della citazione, e il serializzatore (ricorsivo in
+ * happy-dom; nei browser nativo) su un albero molto profondo può esaurire lo
+ * stack. Una mail vera non arriva a qualche decina di livelli; il tetto di
+ * {@link MAX_CHARS} limita comunque la profondità a qualche decina di migliaia.
+ */
+const MAX_DEPTH = 400;
 
 /** «Il giorno … ha scritto:», «On … wrote:», «Le … a écrit :», «Am … schrieb …:», «El … escribió:». */
 const ATTRIBUTION = /^(?:il giorno\b.*\bha scritto\s*:|on\b.*\bwrote\s*:|le\b.*\ba écrit\s*:|am\b.*\bschrieb\b.*:|el\b.*\bescribió\s*:)\s*$/i;
@@ -138,6 +147,8 @@ function scan(body: HTMLElement) {
   let first: Node | null = null;
   let depth = 0;
   let firstQuote: { el: Element; startLine: number; endLine: number } | null = null;
+  let nesting = 0;
+  let maxNesting = 0;
   const flush = () => {
     if (buffer.trim() !== "") lines.push({ text: buffer.replace(/\s+/g, " ").trim(), first, inQuote: depth > 0 });
     buffer = "";
@@ -158,6 +169,7 @@ function scan(body: HTMLElement) {
     if (node.nodeType !== 1) continue;
     const tag = (node as Element).tagName;
     if (leaving) {
+      nesting--;
       if (BLOCK.has(tag)) flush();
       if (tag === "BLOCKQUOTE") {
         depth--;
@@ -171,6 +183,8 @@ function scan(body: HTMLElement) {
     }
     if (BLOCK.has(tag)) flush();
     startLine.set(node, lines.length);
+    nesting++;
+    if (nesting > maxNesting) maxNesting = nesting;
     if (tag === "BLOCKQUOTE") {
       if (!firstQuote) firstQuote = { el: node as Element, startLine: lines.length, endLine: -1 };
       depth++;
@@ -180,7 +194,7 @@ function scan(body: HTMLElement) {
   }
   flush();
   lastScanSteps = steps;
-  return { lines, startLine, firstQuote };
+  return { lines, startLine, firstQuote, maxNesting };
 }
 
 /** Il nodo da cui tagliare per la riga `at`: si risale finché l'antenato comincia proprio lì. */
@@ -226,7 +240,9 @@ export function splitQuotedHtml(html: string): QuotedHtml {
   if (html.length > MAX_CHARS) return { html, quoted: null };
   // Un documento INERTE dalla politica Trusted Types (`platform/trustedHtml.tsx`).
   const body = parseInertHtml(`<!doctype html><body>${html}</body>`).body;
-  const { lines, startLine, firstQuote } = scan(body);
+  const { lines, startLine, firstQuote, maxNesting } = scan(body);
+  // Troppo profonda: niente compressione e niente serializzazione (vedi MAX_DEPTH).
+  if (maxNesting > MAX_DEPTH) return { html, quoted: null };
   const texts = lines.map((l) => l.text);
   const lineMarker = firstMarker(texts, () => false);
   // Il primo fra il primo `<blockquote>` e il primo marcatore di testo.

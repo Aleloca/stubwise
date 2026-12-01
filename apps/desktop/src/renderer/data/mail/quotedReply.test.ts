@@ -150,21 +150,28 @@ describe("splitQuotedHtml", () => {
     expect(splitQuotedHtml(fwd)).toEqual({ html: fwd, quoted: null });
   });
 
-  it("revisione della #180: una mail lunga e annidata si legge in un passaggio lineare (misura il LAVORO, non l'orologio)", () => {
-    // Sintetica: N <div> annidati con una riga ciascuno, poi l'attacco e la citazione.
+  it("revisione della #180: una mail lunga si legge in un passaggio lineare (misura il LAVORO, non l'orologio)", () => {
+    // Sintetica: profondità modesta (100 livelli), e la LUNGHEZZA che cresce in larghezza:
+    // n blocchi in sequenza dentro, poi l'attacco e la citazione.
     const mail = (n: number) =>
-      `${"<div>riga di testo".repeat(n)}${"</div>".repeat(n)}<div>Il giorno lun 3 nov 2026 alle 10:00 Mario ha scritto:</div><blockquote>prima</blockquote>`;
-    const out = splitQuotedHtml(mail(1500));
+      `${"<div>".repeat(100)}${"<div>riga di testo</div>".repeat(n)}${"</div>".repeat(100)}<div>Il giorno lun 3 nov 2026 alle 10:00 Mario ha scritto:</div><blockquote>prima</blockquote>`;
+    const out = splitQuotedHtml(mail(2000));
     expect(out.quoted).toContain("prima");
     expect(out.html).not.toContain("ha scritto");
     const visitsN = quotedScanWorkForTests();
-    splitQuotedHtml(mail(3000));
+    splitQuotedHtml(mail(4000));
     const visits2N = quotedScanWorkForTests();
     // Il doppio dei nodi, circa il doppio del lavoro (quadratico sarebbe ~4 volte), con margine largo.
     expect(visits2N / visitsN).toBeGreaterThan(1.5);
     expect(visits2N / visitsN).toBeLessThan(2.5);
     // E ogni nodo si visita un numero costante di volte (entrata e uscita).
-    expect(visits2N).toBeLessThan(3000 * 2 * 3);
+    expect(visits2N).toBeLessThan((4000 * 2 + 100) * 3);
+  });
+
+  it("revisione della #180: oltre la profondità massima non si comprime, e non si serializza niente", () => {
+    // 600 livelli: più di quanti una mail vera ne abbia; il serializzatore (ricorsivo in happy-dom) non parte.
+    const html = `<p>Ok</p>${"<div>".repeat(600)}x${"</div>".repeat(600)}<blockquote>prima</blockquote>`;
+    expect(splitQuotedHtml(html)).toEqual({ html, quoted: null });
   });
 
   it("revisione della #180: oltre il tetto di dimensione non si comprime (testo e HTML)", () => {
