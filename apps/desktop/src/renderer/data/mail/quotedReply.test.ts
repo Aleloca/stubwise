@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitQuotedHtml, splitQuotedText } from "./quotedReply";
+import { quotedScanWorkForTests, splitQuotedHtml, splitQuotedText } from "./quotedReply";
 
 /**
  * La citazione della mail a cui si risponde, compressa come i «…» di Gmail
@@ -150,15 +150,21 @@ describe("splitQuotedHtml", () => {
     expect(splitQuotedHtml(fwd)).toEqual({ html: fwd, quoted: null });
   });
 
-  it("revisione della #180: una mail lunga e annidata si legge in un passaggio lineare, non quadratico", () => {
-    // Sintetica: 3000 <div> annidati con una riga ciascuno, poi l'attacco e la citazione.
-    const depth = 3000;
-    const html = `${"<div>riga di testo".repeat(depth)}${"</div>".repeat(depth)}<div>Il giorno lun 3 nov 2026 alle 10:00 Mario ha scritto:</div><blockquote>prima</blockquote>`;
-    const started = performance.now();
-    const out = splitQuotedHtml(html);
-    expect(performance.now() - started).toBeLessThan(1500);
+  it("revisione della #180: una mail lunga e annidata si legge in un passaggio lineare (misura il LAVORO, non l'orologio)", () => {
+    // Sintetica: N <div> annidati con una riga ciascuno, poi l'attacco e la citazione.
+    const mail = (n: number) =>
+      `${"<div>riga di testo".repeat(n)}${"</div>".repeat(n)}<div>Il giorno lun 3 nov 2026 alle 10:00 Mario ha scritto:</div><blockquote>prima</blockquote>`;
+    const out = splitQuotedHtml(mail(1500));
     expect(out.quoted).toContain("prima");
     expect(out.html).not.toContain("ha scritto");
+    const visitsN = quotedScanWorkForTests();
+    splitQuotedHtml(mail(3000));
+    const visits2N = quotedScanWorkForTests();
+    // Il doppio dei nodi, circa il doppio del lavoro (quadratico sarebbe ~4 volte), con margine largo.
+    expect(visits2N / visitsN).toBeGreaterThan(1.5);
+    expect(visits2N / visitsN).toBeLessThan(2.5);
+    // E ogni nodo si visita un numero costante di volte (entrata e uscita).
+    expect(visits2N).toBeLessThan(3000 * 2 * 3);
   });
 
   it("revisione della #180: oltre il tetto di dimensione non si comprime (testo e HTML)", () => {

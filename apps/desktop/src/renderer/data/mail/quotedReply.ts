@@ -106,6 +106,14 @@ export function splitQuotedText(text: string): QuotedText {
 
 // --- HTML ---------------------------------------------------------------------
 
+/** Quanti passi ha fatto l'ultimo `scan` (entrate e uscite dei nodi): il test misura il lavoro, non l'orologio. */
+let lastScanSteps = 0;
+
+/** Solo per i test: il lavoro dell'ultima lettura dell'HTML, in passi. */
+export function quotedScanWorkForTests(): number {
+  return lastScanSteps;
+}
+
 const BLOCK = new Set(["P", "DIV", "LI", "TR", "TABLE", "BLOCKQUOTE", "PRE", "H1", "H2", "H3", "H4", "H5", "H6", "HR", "UL", "OL"]);
 
 interface HtmlLine {
@@ -137,8 +145,10 @@ function scan(body: HTMLElement) {
   };
   const stack: { node: Node; leaving: boolean }[] = [];
   for (let n = body.lastChild; n; n = n.previousSibling) stack.push({ node: n, leaving: false });
+  let steps = 0;
   while (stack.length > 0) {
     const { node, leaving } = stack.pop()!;
+    steps++;
     if (node.nodeType === 3) {
       const value = node.textContent ?? "";
       if (value.trim() !== "" && !first) first = node;
@@ -169,6 +179,7 @@ function scan(body: HTMLElement) {
     for (let c = node.lastChild; c; c = c.previousSibling) stack.push({ node: c, leaving: false });
   }
   flush();
+  lastScanSteps = steps;
   return { lines, startLine, firstQuote };
 }
 
