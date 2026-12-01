@@ -37,7 +37,7 @@ export {
   sampleEvents,
 } from "./format.js";
 
-export { permissionForMailAction, permissionForProposalAction, permissionsForProposalActions } from "./proposal-permissions.js";
+export { permissionForMailAction, permissionForMailAlreadyDone, permissionForProposalAction, permissionsForProposalActions } from "./proposal-permissions.js";
 
 export {
   actionsFor,

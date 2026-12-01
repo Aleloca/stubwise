@@ -18,6 +18,7 @@ import {
   canSeeMeeting,
   ignoreProposalOption,
   permissionForMailAction,
+  permissionForMailAlreadyDone,
   projectPermissionsOfUser,
   projectViewerIds,
   publishNotification,
@@ -285,8 +286,10 @@ async function executeMailProposal(
   }
   if (input.edits && Object.keys(input.edits).some((k) => !indices.includes(Number(k)))) return { ok: false, error: "invalid_edits" };
 
+  // «Già fatta» chiede `backlog.edit` per la richiesta (nasce archiviata): M3.
+  const permissionFor = alreadyDone ? permissionForMailAlreadyDone : permissionForMailAction;
   for (const action of chosen) {
-    const needed = permissionForMailAction(action.type);
+    const needed = permissionFor(action.type);
     if (needed && !permissions.has(needed as ProjectPermission)) return { ok: false, error: "forbidden" };
   }
   // Un incaricato fuori dal progetto: lo si aggiunge come Contributor

@@ -89,3 +89,17 @@ export function permissionForMailAction(type: string): ProjectPermission | null 
   if (type === "create_backlog_item") return "backlog.create";
   return permissionForProposalAction(type);
 }
+
+/**
+ * «Già fatta» (1 dic 2026; revisione della PR #172, punto M3): il permesso per
+ * SEGNARE GIÀ FATTA un'azione della posta. Uguale alla conferma
+ * ({@link permissionForMailAction}), tranne `create_backlog_item`: con
+ * «Già fatta» la richiesta nasce ARCHIVIATA, cioè chiusa — un atto da chi
+ * cura il backlog (`backlog.edit`), non da chi può solo chiedere
+ * (`backlog.create`). La capacità `canAlreadyDone` della vista si calcola con
+ * questa funzione, e la rotta la riverifica.
+ */
+export function permissionForMailAlreadyDone(type: string): ProjectPermission | null {
+  if (type === "create_backlog_item") return "backlog.edit";
+  return permissionForMailAction(type);
+}

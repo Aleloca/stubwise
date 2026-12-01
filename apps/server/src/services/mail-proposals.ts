@@ -9,7 +9,7 @@ import {
   type Db,
 } from "@stubwise/db";
 import { t } from "@stubwise/i18n";
-import { canSeeMeeting, permissionForMailAction, projectPermissionsOfUser, projectViewerIds } from "@stubwise/notifications";
+import { canSeeMeeting, permissionForMailAction, permissionForMailAlreadyDone, projectPermissionsOfUser, projectViewerIds } from "@stubwise/notifications";
 import type { Language, MailProposal, MailProposalAction, MailProposalStatus, ProjectPermission } from "@stubwise/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { coversAll } from "./mail-proposals-decide.js";
@@ -274,8 +274,12 @@ async function buildView(
     excerpt: meeting && !meeting.ownMessageId ? "" : (excerpt ?? "").slice(0, 500),
     actions,
     canConfirm,
-    // «Già fatta» (1 dic 2026): la regola della conferma, calcolata qui.
-    canAlreadyDone: canConfirm,
+    // «Già fatta» (1 dic 2026): la regola della conferma, con `backlog.edit`
+    // per una richiesta (nasce archiviata, M3: `permissionForMailAlreadyDone`).
+    canAlreadyDone: canConfirm && actions.every((a) => {
+      const needed = permissionForMailAlreadyDone(a.type);
+      return !needed || permissions.has(needed);
+    }),
     canHand: open && !choose && !canConfirm,
     canReassign: open && !choose && actions.length > 0 && actions.every((a) => PORTABLE_TYPES.has(a.type)),
     editable: canConfirm,

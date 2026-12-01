@@ -141,6 +141,18 @@ function canConfirmNow(me: string, p: MailProposal): boolean {
 }
 
 /**
+ * «Già fatta» chiede ciò che chiede la conferma e, per una richiesta, anche
+ * `backlog.edit`: la richiesta nasce ARCHIVIATA, un atto da chi cura il
+ * backlog (come il server, `permissionForMailAlreadyDone`, revisione M3).
+ */
+function canMarkAlreadyDone(me: string, p: MailProposal, actions: ProposedAction[]): boolean {
+  return (
+    canDo(me, p, actions) &&
+    (!actions.some((a) => a.fn === "createRequest") || can(viewerFor(me), "backlog.edit", p.projectId))
+  );
+}
+
+/**
  * La proposta come la vede chi guarda. Di una `chooseProject` restano solo
  * i progetti di cui è membro (e le loro azioni): gli altri non li nomina.
  */
@@ -191,8 +203,8 @@ function viewOf(
   return {
     proposal,
     canConfirm,
-    // «Già fatta»: la regola della conferma (come il server).
-    canAlreadyDone: canConfirm,
+    // «Già fatta»: la regola della conferma, con `backlog.edit` per una richiesta (come il server).
+    canAlreadyDone: canConfirm && canMarkAlreadyDone(me, p, p.actions),
     canHand: p.status === "open" && p.source !== "calendar" && !isChoosing(p) && !canConfirm,
     canReassign:
       reassignable(me, p) &&
@@ -513,7 +525,7 @@ export async function alreadyDoneMailProposal(
   if (!isPending(p)) throw alreadyHandled(me, p);
   if (p.actions.some((a) => !MAIL_FNS.has(a.fn))) throw invalidAction();
   const { actions, indexes } = chosenActions(p, input);
-  if (!canDo(me, p, actions)) throw forbidden();
+  if (!canMarkAlreadyDone(me, p, actions)) throw forbidden();
   if (outsidersOf(p, actions).length > 0) throw invalid("assignee");
   const closed = closedStatusOf(p.projectId);
   const born = actions.map((a) =>

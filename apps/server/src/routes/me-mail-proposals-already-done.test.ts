@@ -387,6 +387,47 @@ describe("POST /api/me/mail/proposals/:id/already-done — la posta", () => {
     expect((await tasksOf("Export CSV"))[0]!.status === "done").toBe(winner === "already-done");
   });
 
+  it("NEGATIVO: la richiesta «già fatta» nasce archiviata e chiede `backlog.edit` — chi ha solo `backlog.create` conferma ma non segna (403, niente nasce)", async () => {
+    const { bruno, proposal } = await seedMail();
+    // Contributor: `tickets.create` e `backlog.create`, non `backlog.edit`.
+    await addMember(app, projectId, bruno.id, "contributor");
+    await db
+      .update(emailProposals)
+      .set({
+        classification: {
+          version: 2,
+          summary: "Export",
+          actions: [
+            { type: "create_task", args: { title: "Export CSV", description: "", assigneeId: null, dueDate: null } },
+            { type: "create_backlog_item", args: { title: "Export PDF", description: "Anche il PDF" } },
+          ],
+        },
+      })
+      .where(eq(emailProposals.id, proposal.id));
+    expect(await view(bruno.headers, proposal.id)).toMatchObject({ canConfirm: true, canAlreadyDone: false });
+
+    const res = await post(bruno.headers, proposal.id, "already-done");
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toMatchObject({ code: "forbidden" });
+    expect(await tasksOf("Export CSV")).toEqual([]);
+    expect(await db.select().from(backlogItems).where(eq(backlogItems.projectId, projectId))).toEqual([]);
+    expect(await decisionsOfProject()).toEqual([]);
+    // Solo la task, che non chiede `backlog.edit`: si segna.
+    expect((await post(bruno.headers, proposal.id, "already-done", { indices: [0] })).statusCode).toBe(200);
+    expect((await tasksOf("Export CSV"))[0]!.status).toBe("done");
+  });
+
+  it("con `backlog.edit` la richiesta si segna già fatta, e il bottone c'è", async () => {
+    const { bruno, proposal } = await seedMail();
+    await addMember(app, projectId, bruno.id, "developer");
+    await db
+      .update(emailProposals)
+      .set({ classification: { version: 2, summary: "Export", actions: [{ type: "create_backlog_item", args: { title: "Export PDF", description: "Anche il PDF" } }] } })
+      .where(eq(emailProposals.id, proposal.id));
+    expect(await view(bruno.headers, proposal.id)).toMatchObject({ canConfirm: true, canAlreadyDone: true });
+    expect((await post(bruno.headers, proposal.id, "already-done")).statusCode).toBe(200);
+  });
+
   it("vuole una sessione", async () => {
     expect((await app.inject({ method: "POST", url: `/api/me/mail/proposals/${randomUUID()}/already-done`, payload: {} })).statusCode).toBe(401);
   });

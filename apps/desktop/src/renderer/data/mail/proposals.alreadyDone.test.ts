@@ -115,6 +115,18 @@ describe("«Già fatta» sulle proposte della posta (prototipo)", () => {
     expect(state.milestones.find((m) => m.name === "Billing close")?.closed).toBe(true);
   });
 
+  it("NEGATIVO: la richiesta «già fatta» nasce archiviata e chiede `backlog.edit` — chi ha solo `backlog.create` conferma ma non segna", async () => {
+    as("p-giulia");
+    grantProjectRole("p-giulia", AUD, "contributor");
+    const id = addProposal([{ fn: "createRequest", args: { projectId: AUD, title: "Export to CSV" }, summary: "Request" }]);
+    expect(await mail.getMailProposal(id)).toMatchObject({ canConfirm: true, canAlreadyDone: false });
+    expect(await errorOf(mail.alreadyDoneMailProposal(id))).toMatchObject({ message: "forbidden" });
+    expect(state.requests.filter((r) => r.title === "Export to CSV")).toHaveLength(0);
+    expect(proposal(id).status).toBe("open");
+    grantProjectRole("p-giulia", AUD, "developer");
+    expect(await mail.getMailProposal(id)).toMatchObject({ canAlreadyDone: true });
+  });
+
   it("la conferma resta la conferma: la task nasce aperta e la proposta non è «già fatta»", async () => {
     await mail.confirmMailProposal(SHARED);
     expect(familyOf(tasksTitled(VAT_TASK)[0]!.statusId)).not.toBe("closed");

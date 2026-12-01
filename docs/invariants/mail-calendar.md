@@ -512,7 +512,8 @@
   `docs/plans/2026-12-01-gia-fatta.md`).** `POST
   /api/me/mail/proposals/:id/already-done` (posta, calendario per casella e
   condiviso) segue TUTTE le regole della conferma qui sopra: lo stesso
-  permesso per ogni azione scelta (senza, `forbidden` e nulla si chiude), gli
+  permesso per ogni azione scelta (tranne la richiesta della posta, che
+  chiede `backlog.edit`: vedi sotto) (senza, `forbidden` e nulla si chiude), gli
   stessi `indices` e `edits`, il primo che decide chiude per tutti, le
   sorelle restano aperte, il pubblico `mailbox_owner` non cambia. Cambia solo
   lo stato di ciò che nasce, e in UN posto
@@ -535,8 +536,11 @@
     "already_done"}` o da `alreadyDone: true` nell'esito del calendario. Non
     è un valore nuovo di `mailProposalStatusSchema`: un client vecchio deve
     continuare a leggere una proposta eseguita come confermata.
-  - **`canAlreadyDone` lo calcola il server** (oggi = `canConfirm`) e il
-    client lo legge: assente (server di prima) = niente bottone.
+  - **`canAlreadyDone` lo calcola il server** e il client lo legge: assente
+    (server di prima) = niente bottone. È `canConfirm` con UNA differenza:
+    una richiesta della posta chiede `backlog.edit` (nasce archiviata),
+    non `backlog.create` — `permissionForMailAlreadyDone`, unica copia,
+    usata da vista e rotta (revisione M3).
   - **Il registro**: UNA riga per decisione, nella sua transazione, origine
     `email`, chiave `email:already_done:<id>` / `calendar:already_done:<id>`,
     testo da `decision.alreadyDone.*` con soli dati strutturati (oggetto e
