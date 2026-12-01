@@ -1,6 +1,6 @@
 import { memberAddedMandatoryOf } from "../admin/members";
 import { splitByVisibility, wouldNotify } from "../alerts/visibility";
-import { assignedRecipientOf, nextTaskNumber, planRecipientsOf } from "../api-mutations";
+import { assignedRecipientOf, bornDone, nextTaskNumber, planRecipientsOf } from "../api-mutations";
 import { automationsStartingOn, taskHappening } from "../automations/sources";
 import { docsAccess } from "../docs/reads";
 import type { NewTaskInput, ProposedAction, Task, TaskPatch } from "../model";
@@ -117,9 +117,13 @@ function dataReasons(me: string, action: Action): ClassReason[] {
           .filter((s) => s.projectId === project.id && s.family === "todo")
           .sort((a, b) => a.order - b.order)[0]?.id ??
         "";
+      // Nata in uno stato «closed», nasce fatta (0256): né «Nuova task» né
+      // `task_created`, come `createTaskAs`; resta solo `task.assigned`.
+      const assigned = notifiesOf(me, [assignedRecipientOf(me, assigneeId)], project.id);
+      if (bornDone({ statusId })) return [assigned];
       return [
         // La notifica diretta `task.assigned` (decisione del maintainer, 2 nov 2026).
-        notifiesOf(me, [assignedRecipientOf(me, assigneeId)], project.id),
+        assigned,
         {
           kind: "notifies",
           ...wouldNotify(me, { kind: "task.created", projectId: project.id }),

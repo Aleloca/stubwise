@@ -15,7 +15,10 @@ import { applyProductSource } from "./claude";
 //   alle domande di Claude e dalle revisioni dei piani NON sono fonti: non
 //   passano da lì;
 // - una task che passa a uno stato chiuso (`commitTaskPatch`, dove parte
-//   `task_closed`);
+//   `task_closed`), o che NASCE chiusa da «Già fatta» di una proposta
+//   (`alreadyDoneMailProposal`, `data/mail/proposals.ts`, come
+//   `createTaskAlreadyDone` sul server). Una task creata chiusa da altre
+//   porte non è una fonte: sul server non la accoda nessuno (0256);
 // - il merge di una PR che fa nascere un rilascio (`mergePr`,
 //   `data/releases/writes.ts`).
 // Una fonte già passata non riscrive niente (`productSourcesSeen` del

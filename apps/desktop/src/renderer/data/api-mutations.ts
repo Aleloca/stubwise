@@ -434,11 +434,37 @@ export function createTaskAs(
 ): Task {
   const task = { ...buildTask(me, input), ...copy(extra) };
   addTask(task);
-  signalAutomations({ kind: "task_created", taskId: task.id });
-  // «Nuova task» del catalogo (area 8a): da ogni porta che crea una task,
-  // «Fai sistemare a Claude» compreso; chi la riceve si calcola a lettura.
-  // Quella di un'automazione ha il suo tipo, sempre all'assegnatario (29 ott
-  // 2026): un avviso solo anche se è pure iscritto, perché la riga è una.
+  // Una task nata in uno stato «closed» NASCE FATTA (0256, decisione del
+  // maintainer del 1 dic 2026): niente `task_created` né avviso «Nuova task»,
+  // e niente `task_closed`/messaggio della Chat/doc di prodotto, perché non
+  // ENTRA in «closed» (quelli stanno in `commitTaskPatch`, sull'UPDATE).
+  if (!bornDone(task)) {
+    signalAutomations({ kind: "task_created", taskId: task.id });
+    publishCreated(me, task);
+  }
+  // Quella di un'automazione arriva già all'assegnatario come obbligatoria:
+  // un fatto, un avviso.
+  if (task.source !== "automation") publishAssigned(me, task);
+  return task;
+}
+
+/**
+ * Una task nata GIÀ in uno stato della famiglia «closed»: come il server
+ * (`automation_event_task_created` della 0256), il segnale è lo STATO alla
+ * nascita, non un flag, così vale per ogni scrittore del prototipo. La doc di
+ * prodotto la aggiorna esplicitamente solo «Già fatta» (`mail/proposals.ts`),
+ * come `createTaskAlreadyDone` sul server.
+ */
+export const bornDone = (task: Pick<Task, "statusId">): boolean =>
+  state.statusById.get(task.statusId)?.family === "closed";
+
+/**
+ * «Nuova task» del catalogo (area 8a): da ogni porta che crea una task,
+ * «Fai sistemare a Claude» compreso; chi la riceve si calcola a lettura.
+ * Quella di un'automazione ha il suo tipo, sempre all'assegnatario (29 ott
+ * 2026): un avviso solo anche se è pure iscritto, perché la riga è una.
+ */
+function publishCreated(me: string, task: Task): void {
   const code = state.projectsById.get(task.projectId)!.code;
   const byAutomation = task.source === "automation";
   publishAlert({
@@ -452,10 +478,6 @@ export function createTaskAs(
     mandatory:
       byAutomation && task.assigneeId ? [{ personId: task.assigneeId, reason: "assignee" }] : [],
   });
-  // Quella di un'automazione arriva già all'assegnatario come obbligatoria:
-  // un fatto, un avviso.
-  if (!byAutomation) publishAssigned(me, task);
-  return task;
 }
 
 export async function createTask(input: NewTaskInput): Promise<Task> {
@@ -1012,8 +1034,19 @@ export function checkNewRequest(
   return project;
 }
 
-export function createRequestAs(me: string, input: NewRequestInput): ProjectRequest {
+/**
+ * `archived`: la richiesta NASCE archiviata («Già fatta» di una proposta,
+ * come `createRequestAlreadyDone` sul server): niente intake simulato, niente
+ * `request_created` né `request_new` (vedi `insertRequest`). Chiede anche
+ * `backlog.edit` (revisione M3: archiviare è di chi cura il backlog).
+ */
+export function createRequestAs(
+  me: string,
+  input: NewRequestInput,
+  { archived = false }: { archived?: boolean } = {},
+): ProjectRequest {
   const project = checkNewRequest(me, input);
+  if (archived) need(me, "backlog.edit", project.id);
   // Da una conversazione di Support: anche `support.manage` (review F3, m6),
   // come «Apri la richiesta»; nessuna strada più larga.
   if (input.origin?.kind === "support" && !can(viewerFor(me), "support.manage", project.id)) {
@@ -1023,7 +1056,9 @@ export function createRequestAs(me: string, input: NewRequestInput): ProjectRequ
   // parte, e la domanda (se c'è) si chiude nella stessa scrittura.
   const fromDoc = input.origin?.kind === "product_doc" ? input.origin : null;
   if (fromDoc) checkProductDocOrigin(me, project.id, fromDoc);
-  const request = insertRequest(project, input, input.origin?.kind === "support" ? [] : [me]);
+  const request = insertRequest(project, input, input.origin?.kind === "support" ? [] : [me], {
+    archived,
+  });
   if (fromDoc?.questionId !== undefined)
     answerProductQuestionWithRequest(me, fromDoc.questionId, request.id);
   return request;
@@ -1064,12 +1099,14 @@ export function insertRequest(
   project: Project,
   input: NewRequestInput,
   requesterIds: string[],
-  { triage = false }: { triage?: boolean } = {},
+  { triage = false, archived = false }: { triage?: boolean; archived?: boolean } = {},
 ): ProjectRequest {
   if (!input.title.trim()) throw invalid("title");
   const conv = supportOriginOf(project, input.origin, triage);
-  // Al posto dell'intake: la richiesta aperta dello stesso progetto con più parole in comune.
-  const similar = findSimilarRequest(input.title, project.id, state.requests);
+  // Al posto dell'intake: la richiesta aperta dello stesso progetto con più
+  // parole in comune. Una nata archiviata non passa dall'intake (sul server
+  // `createRequestItem` con `estimate: false`): nessuna somiglianza.
+  const similar = archived ? undefined : findSimilarRequest(input.title, project.id, state.requests);
   // Il numero dopo il più alto del progetto: le richieste non si cancellano,
   // quindi un codice non torna mai libero.
   const last = state.requests
@@ -1082,7 +1119,7 @@ export function insertRequest(
     title: input.title.trim(),
     description: input.description ?? "",
     requesterIds,
-    status: "new",
+    status: archived ? "archived" : "new",
     urgency: input.urgency ?? "medium",
     size: null,
     risk: null,
@@ -1099,8 +1136,12 @@ export function insertRequest(
   };
   state.requests.push(request);
   if (conv) conv.requestId = request.id;
-  void publishChatEvent(project.id, "request_new", { kind: "request", id: request.id });
-  signalAutomations({ kind: "request_created", requestId: request.id });
+  // Una richiesta nata archiviata non è una richiesta nuova da guardare
+  // (0256: il WHEN dei trigger `request_created` e `request_new`).
+  if (!archived) {
+    void publishChatEvent(project.id, "request_new", { kind: "request", id: request.id });
+    signalAutomations({ kind: "request_created", requestId: request.id });
+  }
   return request;
 }
 
@@ -1286,7 +1327,8 @@ export function convertRequestAs(
   // Q5 = a *(M)*: «richiesta convertita» E «task creata» (prima la conversione
   // non segnalava niente: `addTask` non è `createTaskAs`).
   signalAutomations({ kind: "request_converted", requestId: id, taskId: task.id });
-  signalAutomations({ kind: "task_created", taskId: task.id });
+  // Una task nata chiusa non è un evento (0256): la conversione sì.
+  if (!bornDone(task)) signalAutomations({ kind: "task_created", taskId: task.id });
   // Una task nata assegnata, come da `createTaskAs` (area 10a).
   publishAssigned(me, task);
   return task;
@@ -1810,15 +1852,25 @@ export function checkNewMilestone(me: string, projectId: string, input: Mileston
   checkMilestone(input);
 }
 
-export function createMilestoneAs(me: string, projectId: string, input: MilestoneInput): Milestone {
+/**
+ * `closed`: nasce completato («Già fatta»), senza `milestone_reached` (sul
+ * server è AFTER UPDATE `open → closed`).
+ */
+export function createMilestoneAs(
+  me: string,
+  projectId: string,
+  input: MilestoneInput,
+  { closed = false }: { closed?: boolean } = {},
+): Milestone {
   checkNewMilestone(me, projectId, input);
+  const name = input.name.trim();
   const milestone: Milestone = {
     id: newId("ms"),
     projectId,
-    name: input.name.trim(),
+    name,
     description: input.description?.trim() ?? "",
     dueDate: input.dueDate || null,
-    closed: false,
+    closed,
   };
   state.milestones.push(milestone);
   return milestone;

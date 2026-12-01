@@ -1,6 +1,6 @@
 import i18n from "../../i18n";
 import { applyActions } from "../api-mutations";
-import { noteMailSource } from "../productDocs/sourceEvents";
+import { noteMailSource, noteProductSource } from "../productDocs/sourceEvents";
 import { PEOPLE } from "../seed/people";
 import { isHiddenId, personMasker } from "../access/hidden";
 import { copy, gate, newId, now, state } from "../store";
@@ -527,9 +527,17 @@ export async function alreadyDoneMailProposal(
   const { actions, indexes } = chosenActions(p, input);
   if (!canMarkAlreadyDone(me, p, actions)) throw forbidden();
   if (outsidersOf(p, actions).length > 0) throw invalid("assignee");
+  // Ciò che nasce, nasce GIÀ nel suo stato finale — non ci arriva dopo: gli
+  // scrittori riconoscono lo stato alla nascita e non pubblicano niente
+  // (0256: niente `task_created`, `request_created`, `request_new`, né le
+  // chiusure).
   const closed = closedStatusOf(p.projectId);
   const born = actions.map((a) =>
-    a.fn === "createTask" && closed ? { ...a, args: { ...a.args, statusId: closed } } : a,
+    a.fn === "createTask" && closed
+      ? { ...a, args: { ...a.args, statusId: closed } }
+      : a.fn === "createRequest" || a.fn === "createMilestone"
+        ? { ...a, args: { ...a.args, alreadyDone: true } }
+        : a,
   );
   const result = applyActions(me, withEmailWords(p, born));
   if (!result.ok) {
@@ -537,18 +545,17 @@ export async function alreadyDoneMailProposal(
     p.error = result.code;
     return { status: "failed", error: result.code };
   }
-  // La richiesta archiviata e il traguardo completato: ciò che è nato da QUESTE azioni.
-  for (const run of result.catalogRuns) {
+  // La doc di prodotto SI aggiorna (la funzionalità esiste davvero): la task
+  // non ENTRA in «closed», quindi la fonte la porta questa scrittura, come
+  // `createTaskAlreadyDone` sul server accoda `product_doc_enqueue`.
+  // Solo le task NATE qui (un `updateTask` ha anche lui la sua task fra gli oggetti).
+  result.catalogRuns.forEach((run, i) => {
+    if (born[i]?.fn !== "createTask") return;
     for (const object of run?.objects ?? []) {
-      if (object.kind === "request") {
-        const request = state.requests.find((r) => r.id === object.id);
-        if (request) request.status = "archived";
-      } else if (object.kind === "milestone") {
-        const milestone = state.milestones.find((m) => m.id === object.id);
-        if (milestone) milestone.closed = true;
-      }
+      const task = object.kind === "task" ? state.tasksById.get(object.id) : undefined;
+      if (task) noteProductSource({ kind: "task", id: task.id }, [task.projectId]);
     }
-  }
+  });
   state.decisionLog.push({
     id: newId("dec"),
     projectId: p.projectId,
