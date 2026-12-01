@@ -219,6 +219,12 @@ interface ProposalSource {
   /** L'inizio dell'appuntamento: la data nel registro di «Già fatta» (mai il titolo). */
   startsAt: Date;
   /**
+   * Il progetto della RIGA (`calendar_proposals.project_id`, sempre presente
+   * qui; `calendar_events.project_id`, che può mancare): il progetto del
+   * registro di «Già fatta» quando la card non lo dice (un promemoria).
+   */
+  projectId: string | null;
+  /**
    * Lotto 9, voce 2 (d): la proposta del calendario CONDIVISA fra gli
    * invitati (`calendar_proposals`, `rowId` è il suo id). Per le azioni è un
    * appuntamento come gli altri, ma l'esito si scrive sulla proposta
@@ -247,14 +253,14 @@ async function findSourceRow(db: DbOrTx, notificationId: string): Promise<Propos
     // riga d'origine il chiamante risponde `proposal_stale` PRIMA del claim:
     // niente si chiude.
     if (sharedRow.projectId === null) return null;
-    return { rowId: sharedRow.id, startsAt: sharedRow.startsAt, calendarShared: { deciderId: sharedRow.userId } };
+    return { rowId: sharedRow.id, startsAt: sharedRow.startsAt, projectId: sharedRow.projectId, calendarShared: { deciderId: sharedRow.userId } };
   }
 
   const [calendarRow] = await db
-    .select({ id: calendarEvents.id, startsAt: calendarEvents.startsAt })
+    .select({ id: calendarEvents.id, startsAt: calendarEvents.startsAt, projectId: calendarEvents.projectId })
     .from(calendarEvents)
     .where(eq(calendarEvents.proposalNotificationId, notificationId));
-  return calendarRow ? { rowId: calendarRow.id, startsAt: calendarRow.startsAt } : null;
+  return calendarRow ? { rowId: calendarRow.id, startsAt: calendarRow.startsAt, projectId: calendarRow.projectId } : null;
 }
 
 /**
@@ -488,7 +494,12 @@ async function dispatchAction(
         // `ignore` generico (l'utente ha detto "sì, ricordamelo", non
         // "questo non mi interessa").
         await markSourceOutcome(tx, args.source, { status: "actioned", detail: { type: "reminder", ...flag } }, args.chosenIndices);
-        await recordDone(tx, done?.cardProjectId, { kind: "reminder" });
+        // Il promemoria non ha un progetto suo: quello della card, se no quello
+        // della riga del calendario. ⚠️ Un appuntamento senza progetto né
+        // sull'una né sull'altra NON scrive il registro — il registro è di un
+        // progetto, e non ce n'è uno a cui darlo —: l'esito `alreadyDone` resta
+        // sulla riga, ed è l'unica eccezione (revisione della PR #172, M2).
+        await recordDone(tx, done?.cardProjectId ?? args.source.projectId ?? undefined, { kind: "reminder" });
         return { ok: true };
     }
   });

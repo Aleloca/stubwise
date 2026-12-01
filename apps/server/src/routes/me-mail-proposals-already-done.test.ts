@@ -511,6 +511,59 @@ describe("POST /api/me/mail/proposals/:id/already-done — il calendario", () =>
     expect(await decisionsOfProject()).toEqual([]);
   });
 
+  /** Una card di promemoria per casella (una serie con `action: "reminder"`): la card non dice il progetto. */
+  async function seedReminder(eventProjectId: string | null) {
+    const project = await newProject("Faro");
+    projectId = project.id;
+    const ada = await person("project_lead", "Ada");
+    const [ws] = await db.insert(googleWorkspaces).values({ name: "A", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "s" }).returning();
+    const [box] = await db.insert(googleAccounts).values({ userId: ada.id, workspaceId: ws!.id, email: `r-${randomUUID()}@acme.com`, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
+    const [ev] = await db
+      .insert(calendarEvents)
+      .values({
+        accountId: box!.id,
+        googleEventId: `g-${randomUUID()}`,
+        icalUid: `u-${randomUUID()}`,
+        title: "Stand-up",
+        startsAt: new Date(Date.now() - 86_400_000),
+        allDay: false,
+        fingerprint: "f",
+        projectId: eventProjectId === "project" ? project.id : null,
+      })
+      .returning();
+    const [card] = await db
+      .insert(notifications)
+      .values({
+        userId: ada.id,
+        kind: "google.proposal",
+        projectId: null,
+        status: "open",
+        event: { kind: "google.proposal", proposalId: ev!.id, source: "calendar", subject: "Stand-up", options: [{ label: "Ricordamelo" }, { label: "Non fare nulla" }], actions: [{ type: "acknowledge_reminder" }, { type: "ignore" }] },
+      })
+      .returning();
+    await db.update(calendarEvents).set({ proposalNotificationId: card!.id }).where(eq(calendarEvents.id, ev!.id));
+    return { ada, ev: ev! };
+  }
+
+  it("un promemoria senza progetto sulla card scrive il registro nel progetto della riga del calendario", async () => {
+    const { ada, ev } = await seedReminder("project");
+    const res = await post(ada.headers, ev.id, "already-done");
+    expect(res.statusCode, res.body).toBe(200);
+    const [row] = await db.select().from(calendarEvents).where(eq(calendarEvents.id, ev.id));
+    expect(row!.outcome).toMatchObject({ type: "reminder", alreadyDone: true });
+    const [decision] = await decisionsOfProject();
+    expect(decision).toMatchObject({ sourceKey: `calendar:already_done:${ev.id}`, decidedByUserId: ada.id });
+  });
+
+  it("un promemoria su un appuntamento senza progetto (né card né riga): l'esito c'è, il registro no — l'unica eccezione, documentata", async () => {
+    const { ada, ev } = await seedReminder(null);
+    const res = await post(ada.headers, ev.id, "already-done");
+    expect(res.statusCode, res.body).toBe(200);
+    const [row] = await db.select().from(calendarEvents).where(eq(calendarEvents.id, ev.id));
+    expect(row!.outcome).toMatchObject({ type: "reminder", alreadyDone: true });
+    expect(await db.select().from(projectDecisions).where(eq(projectDecisions.sourceKey, `calendar:already_done:${ev.id}`))).toEqual([]);
+  });
+
   it("una card del calendario per casella: la richiesta nasce archiviata senza job, l'esito lo dice", async () => {
     const project = await newProject("Olivo");
     projectId = project.id;

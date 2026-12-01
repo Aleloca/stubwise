@@ -542,7 +542,10 @@
     testo da `decision.alreadyDone.*` con soli dati strutturati (oggetto e
     mittente, «da una riunione», la DATA dell'appuntamento — mai il titolo di
     una riunione o di un evento — e i codici nati). `already-done.ts` è in
-    `decisions-never-ai.test.ts`.
+    `decisions-never-ai.test.ts`. Il progetto: quello della card, se no
+    quello della riga del calendario (`ProposalSource.projectId`, per un
+    promemoria); un appuntamento senza progetto non scrive il registro —
+    l'unica eccezione, voluta: il registro è di un progetto.
   - Nessun ramo «aggiungi come Contributor»: un incaricato fuori dal
     progetto è `invalid_assignee`.
   - Le proposte su un appuntamento PASSATO restano in «Da decidere» (nessuna
