@@ -32,8 +32,12 @@ export function openInGmail(url: string): void {
 export const GMAIL_HOME = "https://mail.google.com/mail/";
 
 /**
- * Un link di Google (Gmail, un Google Doc) fuori dall'app; un altro host non
- * si apre, qualunque cosa abbia mandato il server (review F5a, 5).
+ * Un link di Google (Gmail, Docs, Drive, Calendar, Meet, Maps) fuori
+ * dall'app; un altro host non si apre, qualunque cosa abbia mandato il
+ * server (review F5a, 5). L'allowlist vale per i link che il renderer
+ * COSTRUISCE da dati, non per quelli che l'utente clicca (un link nel corpo
+ * di un'email apre qualunque sito: il main controlla solo lo schema,
+ * `isExternalOpenAllowed`, revisione della #178).
  */
 export function openOnGoogle(url: string): void {
   if (!isOpenableOnGoogle(url)) return;
