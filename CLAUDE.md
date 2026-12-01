@@ -515,6 +515,7 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «Il taglio del web vecchio, R3b» (28 nov 2026; la 0247: colonne Slack via ed enum `delivery_channel` ricreato; dopo la verifica di R3, backup nuovo prima; rollback solo fino a R3, sotto solo col backup)
   - «Chiusure automatiche» (30 nov 2026; migrazioni 0252 additiva e 0253 col solo `ADD VALUE` di `closure.applied`, env `CLOSURES_AUTO` sul worker; backup, server poi worker poi caddy; rollback con server, worker e caddy insieme, PRIMA la pulizia delle notifiche `closure.applied`)
   - «Backfill delle chiusure» (30 nov 2026; migrazioni 0254 e 0255 additive, server poi worker e caddy; poi --dry all'orchestratrice, il vero solo col via, un progetto alla volta; rollback col marcatore `backfill_run_id`, delete delle closures backfill prima della discesa del server)
+  - «Già fatta» (1 dic 2026)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.
@@ -564,6 +565,7 @@ una voce ti riguarda.
   - La ricerca della posta non incrina `mailbox_owner`, e il test che lo verifica è NEGATIVO (15 set 2026, design §3).
   - La posta NON entra nella cronologia della ricerca, ed è una scelta di RETENZIONE prima che di enum (15 set 2026).
   - Una serie resta raggiungibile anche senza occorrenze nella finestra visibile (fase 9, fix di review).
+  - «Già fatta» è la conferma con i risultati nati già chiusi: stato confirmed + alreadyDone derivato, canAlreadyDone dal server, uno scrittore solo (already-done.ts), registro da template (1 dic 2026).
 - **Review, correzioni post-PR, revisore e adozione → `docs/invariants/pr-corrections.md`**:
   - Il ciclo di correzione non si innesca da sé, e la difesa è fail-closed (1 ott 2026).
   - Il revisore effettivo si risolve in UN posto (1 ott 2026).
