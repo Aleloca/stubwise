@@ -32,6 +32,7 @@ import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
+import { answerGoogleProposal } from "../services/google-proposal.js";
 import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
 
 /**
@@ -154,6 +155,34 @@ const tasksOf = (title: string) => db.select({ id: tickets.id, status: ticketSta
 const decisionsOfProject = (id = projectId) => db.select().from(projectDecisions).where(eq(projectDecisions.projectId, id));
 const jobsOfProject = () => db.select().from(backlogJobs).where(eq(backlogJobs.projectId, projectId));
 
+/** Il progetto ha una doc di prodotto e il «general» pubblica gli eventi di task, richieste e traguardi. */
+async function watchProject(id: string) {
+  await db.insert(productPages).values({ projectId: id, title: "Doc" });
+  await db.update(chatChannels).set({ publishedEvents: ["task_closed", "request_new", "milestone_reached"] }).where(eq(chatChannels.projectId, id));
+}
+
+/** Le righe nate durante `run`, per il progetto: eventi delle automazioni, messaggi di sistema della Chat, lavori della doc. */
+async function bornDuring(id: string, run: () => Promise<void>) {
+  const channelIds = (await db.select({ id: chatChannels.id }).from(chatChannels).where(eq(chatChannels.projectId, id))).map((r) => r.id);
+  const read = async () => ({
+    automation: await db.select({ id: automationEvents.id, kind: automationEvents.kind, objectId: automationEvents.objectId }).from(automationEvents).where(eq(automationEvents.projectId, id)),
+    chat: await db
+      .select({ id: chatMessages.id, kind: chatMessages.eventKind, refId: chatMessages.eventRefId })
+      .from(chatMessages)
+      .where(and(inArray(chatMessages.channelId, channelIds), isNotNull(chatMessages.eventKind))),
+    jobs: await db.select({ id: productDocJobs.id, kind: productDocJobs.sourceKind, sourceId: productDocJobs.sourceId }).from(productDocJobs).where(eq(productDocJobs.projectId, id)),
+  });
+  const before = await read();
+  await run();
+  const after = await read();
+  const fresh = <T extends { id: string; kind: string | null }>(rows: T[], old: { id: string }[]) =>
+    rows
+      .filter((r) => !old.some((o) => o.id === r.id))
+      .map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "id")))
+      .sort((x, y) => String(x.kind).localeCompare(String(y.kind)));
+  return { automation: fresh(after.automation, before.automation), chat: fresh(after.chat, before.chat), jobs: fresh(after.jobs, before.jobs) };
+}
+
 describe("POST /api/me/mail/proposals/:id/already-done — la posta", () => {
   it("esegue tutte le azioni: task chiusa con l'evento, richiesta archiviata senza stima, traguardo completato, commento e decisione come la conferma", async () => {
     const { ada, ticket, proposal } = await seedMail();
@@ -268,6 +297,96 @@ describe("POST /api/me/mail/proposals/:id/already-done — la posta", () => {
     expect(await decisionsOfProject()).toEqual([]);
   });
 
+  it("NEGATIVO: chi non è destinatario (anche Project Lead del progetto) ha 404, e niente nasce né cambia", async () => {
+    const { proposal } = await seedMail();
+    const carla = await person("project_lead", "Carla");
+    const res = await post(carla.headers, proposal.id, "already-done");
+    expect(res.statusCode).toBe(404);
+    expect(await tasksOf("Export CSV")).toEqual([]);
+    expect(await decisionsOfProject()).toEqual([]);
+    const [row] = await db.select().from(emailProposals).where(eq(emailProposals.id, proposal.id));
+    expect(row).toMatchObject({ status: "proposed", outcome: null, decidedByUserId: null });
+  });
+
+  it("una proposta PASSATA la segna già fatta chi, senza esserne destinatario, ha il permesso di OGNI sua azione", async () => {
+    const { bruno, proposal } = await seedMail();
+    await db.update(emailProposals).set({ handedAt: new Date(), handedByUserId: bruno.id }).where(eq(emailProposals.id, proposal.id));
+    const carla = await person("project_lead", "Carla");
+    expect((await view(carla.headers, proposal.id)).canAlreadyDone).toBe(true);
+    const res = await post(carla.headers, proposal.id, "already-done");
+    expect(res.statusCode, res.body).toBe(200);
+    expect((await tasksOf("Export CSV"))[0]!.status).toBe("done");
+    const [row] = await db.select().from(emailProposals).where(eq(emailProposals.id, proposal.id));
+    expect(row).toMatchObject({ status: "actioned", outcome: { type: "already_done" }, decidedByUserId: carla.id });
+  });
+
+  it("NEGATIVO: una proposta PASSATA, a chi non ha il permesso di tutte le azioni, è 404 e niente nasce", async () => {
+    const { bruno, proposal } = await seedMail();
+    await db.update(emailProposals).set({ handedAt: new Date(), handedByUserId: bruno.id }).where(eq(emailProposals.id, proposal.id));
+    // Contributor: crea task e commenta, ma non tocca traguardi né il registro.
+    const dario = await person("contributor", "Dario");
+    const res = await post(dario.headers, proposal.id, "already-done");
+    expect(res.statusCode).toBe(404);
+    expect(await tasksOf("Export CSV")).toEqual([]);
+    expect(await decisionsOfProject()).toEqual([]);
+    const [row] = await db.select().from(emailProposals).where(eq(emailProposals.id, proposal.id));
+    expect(row).toMatchObject({ status: "proposed", outcome: null, decidedByUserId: null });
+  });
+
+  it("NEGATIVO: un'azione che fallisce (commento su una task cancellata) annulla tutto — task chiusa, richiesta, traguardo, registro — e la proposta va in `failed`, come la conferma", async () => {
+    const { ada, ticket, proposal } = await seedMail();
+    await db.delete(tickets).where(eq(tickets.id, ticket.id));
+    await watchProject(projectId);
+    const born = await bornDuring(projectId, async () => {
+      const res = await post(ada.headers, proposal.id, "already-done", { indices: [0, 1, 2, 3] });
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.json()).toMatchObject({ status: "failed", error: "target_gone" });
+    });
+    expect(await tasksOf("Export CSV")).toEqual([]);
+    expect(await db.select().from(backlogItems).where(eq(backlogItems.projectId, projectId))).toEqual([]);
+    expect(await db.select().from(milestones).where(eq(milestones.projectId, projectId))).toEqual([]);
+    expect(await decisionsOfProject()).toEqual([]);
+    expect(born).toEqual({ automation: [], chat: [], jobs: [] });
+    const [row] = await db.select().from(emailProposals).where(eq(emailProposals.id, proposal.id));
+    expect(row).toMatchObject({ status: "failed", error: "target_gone", outcome: null, decidedByUserId: ada.id });
+    expect(await view(ada.headers, proposal.id)).toMatchObject({ status: "failed", alreadyDone: false });
+  });
+
+  it("NEGATIVO: una «Quale progetto?» non si segna già fatta (`invalid_selection`), e resta aperta", async () => {
+    const { ada, proposal } = await seedMail();
+    await db.update(emailProposals).set({ classification: { version: 2, summary: "", actions: [], choose: { projectIds: [projectId, randomUUID()] } } }).where(eq(emailProposals.id, proposal.id));
+    const res = await post(ada.headers, proposal.id, "already-done");
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: "invalid_selection" });
+    const [row] = await db.select().from(emailProposals).where(eq(emailProposals.id, proposal.id));
+    expect(row).toMatchObject({ status: "proposed", decidedByUserId: null });
+  });
+
+  it("NEGATIVO: un incaricato fuori dal progetto è `invalid_assignee` (nessun ramo «aggiungi»), e niente nasce", async () => {
+    const { ada, proposal } = await seedMail();
+    const outsider = await createUserWithSession(app, `fuori-${randomUUID()}@acme.com`);
+    const res = await post(ada.headers, proposal.id, "already-done", { indices: [0], edits: { "0": { assigneeId: outsider.id } } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: "invalid_assignee" });
+    expect(await tasksOf("Export CSV")).toEqual([]);
+    const [row] = await db.select().from(emailProposals).where(eq(emailProposals.id, proposal.id));
+    expect(row).toMatchObject({ status: "proposed", decidedByUserId: null });
+  });
+
+  it("Conferma e «Già fatta» insieme: vince una sola, l'altra ha 409, e nasce una task sola", async () => {
+    const { ada, bruno, proposal } = await seedMail();
+    // Bruno può confermare la sola task se diventa Developer: due persone, due verbi, nello stesso istante.
+    await addMember(app, projectId, bruno.id, "developer");
+    const [a, b] = await Promise.all([post(ada.headers, proposal.id, "already-done", { indices: [0] }), post(bruno.headers, proposal.id, "confirm", { indices: [0] })]);
+    expect([a.statusCode, b.statusCode].sort()).toEqual([200, 409]);
+    expect(await tasksOf("Export CSV")).toHaveLength(1);
+    const [row] = await db.select().from(emailProposals).where(eq(emailProposals.id, proposal.id));
+    expect(row!.status).toBe("actioned");
+    const winner = a.statusCode === 200 ? "already-done" : "confirm";
+    expect(row!.outcome).toEqual(winner === "already-done" ? { type: "already_done" } : null);
+    expect((await tasksOf("Export CSV"))[0]!.status === "done").toBe(winner === "already-done");
+  });
+
   it("vuole una sessione", async () => {
     expect((await app.inject({ method: "POST", url: `/api/me/mail/proposals/${randomUUID()}/already-done`, payload: {} })).statusCode).toBe(401);
   });
@@ -370,6 +489,28 @@ describe("POST /api/me/mail/proposals/:id/already-done — il calendario", () =>
     expect(await decisionsOfProject()).toEqual([]);
   });
 
+  it("NEGATIVO: «Non fare nulla» non si segna già fatta — dalla rotta non è un'azione sceglibile (`invalid_selection`), dal servizio è `invalid_answer` — e niente si chiude", async () => {
+    const { matteo, proposal } = await seedCalendarShared();
+    // La rotta indicizza le sole azioni del modello: l'indice 1 sarebbe «Non fare nulla».
+    const res = await post(matteo.headers, proposal.id, "already-done", { indices: [1] });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: "invalid_selection" });
+    // Il servizio, sull'opzione «Non fare nulla» della card: fuori contratto, prima del claim.
+    const [recipient] = await db
+      .select({ notificationId: calendarProposalRecipients.notificationId })
+      .from(calendarProposalRecipients)
+      .where(and(eq(calendarProposalRecipients.proposalId, proposal.id), eq(calendarProposalRecipients.userId, matteo.id)));
+    expect(await answerGoogleProposal(db, { notificationId: recipient!.notificationId!, actor: { id: matteo.id, role: "member" }, optionIndex: 1, alreadyDone: true })).toEqual({
+      ok: false,
+      error: "invalid_answer",
+    });
+    const [row] = await db.select().from(calendarProposals).where(eq(calendarProposals.id, proposal.id));
+    expect(row).toMatchObject({ status: "proposed", decidedByUserId: null });
+    const open = await db.select().from(notifications).where(and(eq(notifications.kind, "google.proposal"), eq(notifications.status, "open")));
+    expect(open).toHaveLength(2);
+    expect(await decisionsOfProject()).toEqual([]);
+  });
+
   it("una card del calendario per casella: la richiesta nasce archiviata senza job, l'esito lo dice", async () => {
     const project = await newProject("Olivo");
     projectId = project.id;
@@ -422,34 +563,6 @@ describe("POST /api/me/mail/proposals/:id/already-done — il calendario", () =>
  * `product_doc_jobs` — e che la conferma normale le produce come prima.
  */
 describe("«Già fatta» — automazioni, Chat e doc di prodotto", () => {
-  /** Il progetto ha una doc di prodotto e il «general» pubblica gli eventi di task, richieste e traguardi. */
-  async function watchProject(id: string) {
-    await db.insert(productPages).values({ projectId: id, title: "Doc" });
-    await db.update(chatChannels).set({ publishedEvents: ["task_closed", "request_new", "milestone_reached"] }).where(eq(chatChannels.projectId, id));
-  }
-
-  /** Le righe nate durante `run`, per il progetto: eventi delle automazioni, messaggi di sistema della Chat, lavori della doc. */
-  async function bornDuring(id: string, run: () => Promise<void>) {
-    const channelIds = (await db.select({ id: chatChannels.id }).from(chatChannels).where(eq(chatChannels.projectId, id))).map((r) => r.id);
-    const read = async () => ({
-      automation: await db.select({ id: automationEvents.id, kind: automationEvents.kind, objectId: automationEvents.objectId }).from(automationEvents).where(eq(automationEvents.projectId, id)),
-      chat: await db
-        .select({ id: chatMessages.id, kind: chatMessages.eventKind, refId: chatMessages.eventRefId })
-        .from(chatMessages)
-        .where(and(inArray(chatMessages.channelId, channelIds), isNotNull(chatMessages.eventKind))),
-      jobs: await db.select({ id: productDocJobs.id, kind: productDocJobs.sourceKind, sourceId: productDocJobs.sourceId }).from(productDocJobs).where(eq(productDocJobs.projectId, id)),
-    });
-    const before = await read();
-    await run();
-    const after = await read();
-    const fresh = <T extends { id: string; kind: string | null }>(rows: T[], old: { id: string }[]) =>
-      rows
-        .filter((r) => !old.some((o) => o.id === r.id))
-        .map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => k !== "id")))
-        .sort((x, y) => String(x.kind).localeCompare(String(y.kind)));
-    return { automation: fresh(after.automation, before.automation), chat: fresh(after.chat, before.chat), jobs: fresh(after.jobs, before.jobs) };
-  }
-
   it("la posta: task, richiesta e traguardo nati già fatti non pubblicano niente; la doc prende la task e le decisioni", async () => {
     const { ada, proposal } = await seedMail();
     await watchProject(projectId);
