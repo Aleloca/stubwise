@@ -13,11 +13,22 @@ describe("openOnGoogle", () => {
     expect(open).toHaveBeenCalledTimes(2);
   });
 
+  // 1° dic 2026: Meet, Calendar e Maps nella build app («Join», «Open in Google Calendar», il luogo).
+  it("Meet, Google Calendar e un luogo su Google Maps si aprono", () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    openOnGoogle("https://meet.google.com/abc-defg-hij");
+    openOnGoogle("https://calendar.google.com/calendar/");
+    openOnGoogle("https://www.google.com/maps/search/?api=1&query=Milano");
+    expect(open).toHaveBeenCalledTimes(3);
+  });
+
   it("un altro host no (anche uno che lo imita)", () => {
     const open = vi.spyOn(window, "open").mockImplementation(() => null);
     openOnGoogle("https://evil.test/document/d/abc");
     openOnGoogle("https://docs.google.com.evil.test/document/d/abc");
     openOnGoogle("javascript:alert(1)");
+    openOnGoogle("https://meet.google.com.evil.test/abc");
+    openOnGoogle("https://www.google.com/url?q=https://evil.test");
     expect(open).not.toHaveBeenCalled();
   });
 });

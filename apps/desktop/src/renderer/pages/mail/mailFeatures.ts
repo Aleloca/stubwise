@@ -28,6 +28,9 @@ export function openInGmail(url: string): void {
   openOnGoogle(url);
 }
 
+/** Gmail, senza una conversazione: la posta oltre i 90 giorni (build app). */
+export const GMAIL_HOME = "https://mail.google.com/mail/";
+
 /**
  * Un link di Google (Gmail, un Google Doc) fuori dall'app; un altro host non
  * si apre, qualunque cosa abbia mandato il server (review F5a, 5).

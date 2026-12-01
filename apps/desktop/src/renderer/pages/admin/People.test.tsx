@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { admin, auth, failNext, resetApi, setLatency } from "../../data/api";
 import { markReauthenticated } from "../../data/auth/reauth";
 import { setSessionPersonId } from "../../data/session";
@@ -9,6 +9,7 @@ import { adminSections, administersSomething, canSeeAdmin } from "../../data/adm
 import { state } from "../../data/store";
 import {
   grantInstancePermission,
+  grantProjectPermission,
   viewerFor,
   type LocalInstancePermission,
 } from "../../data/viewer";
@@ -225,6 +226,22 @@ describe("People: l'elenco", () => {
 });
 
 describe("la pagina di una persona", () => {
+  // 1° dic 2026: una concessione senza autore non si legge «from the seed»
+  // nella build app (sul server: chi l'ha data non c'è più), ma «given on <data>».
+  it("build app: una concessione senza autore non dice «from the seed»", async () => {
+    vi.stubEnv("VITE_STUBWISE_BUILD", "app");
+    try {
+      setSessionPersonId(ROBERTA);
+      grantProjectPermission(MARCO, "prj-acq", "plans.approve");
+      renderRoute("/admin/people/p-marco", ROBERTA);
+      expect(await heading("Marco Bellini")).toBeVisible();
+      expect(await screen.findByText(/\+ approve plans — given on /)).toBeVisible();
+      expect(screen.queryByText(/from the seed/)).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("ruolo d'istanza, progetti, reparti, identità e registro; le azioni rare nel «⋯»", async () => {
     const user = userEvent.setup();
     renderRoute("/admin/people/p-marco", ROBERTA);

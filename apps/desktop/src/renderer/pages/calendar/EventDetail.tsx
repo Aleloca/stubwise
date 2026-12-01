@@ -11,6 +11,7 @@ import {
   useSessionPersonId,
   useSetEventProject,
 } from "../../data/queries";
+import { isAppBuild } from "../../data/build";
 import { now } from "../../data/dates";
 import type {
   CalendarAttendee,
@@ -35,6 +36,8 @@ import { calendarWrites, canEditEvent, canRespondTo, meetingNotes } from "./cale
 import { useRecurrenceWords } from "./SeriesSidebar";
 import { MeetingPrep } from "./MeetingPrep";
 import { MeetingSummary } from "./MeetingSummary";
+import { openOnGoogle } from "../mail/mailFeatures";
+import { CALENDAR_HOME, mapsUrl } from "./googleLinks";
 
 // Il dettaglio di un evento nel pannello (`?event=`, shape calendar.md §6),
 // dall'alto: avviso di rifiuto, titolo e orario, ricorrenza, Join Google
@@ -184,6 +187,16 @@ function Detail({
     ...(e.allDay ? { timeZone: "UTC" } : {}),
   }).format(new Date(e.startsAt));
   const notice = (key: string) => toast.show(t(key));
+  // Build app (1° dic 2026): Meet, il luogo e Google Calendar si aprono davvero;
+  // nel prototipo resta in Stubwise, e l'avviso lo dice.
+  const app = isAppBuild();
+  // Il numero per entrare al telefono: quello vero di Google nella build app
+  // (nessuno se l'evento non ce l'ha), uno inventato ma stabile nel prototipo.
+  const phone = !e.meetUrl
+    ? null
+    : app
+      ? (e.meetPhone ?? null)
+      : { number: "+39 02 3046 4417", pin: pinOf(e.meetUrl) };
 
   const doDelete = (scope: CalendarScope) =>
     remove.mutate(
@@ -288,7 +301,7 @@ function Detail({
         <div className="flex flex-col gap-1.5 px-4 pb-4">
           <button
             type="button"
-            onClick={() => notice("calendar.meetNotice")}
+            onClick={() => (app ? openOnGoogle(e.meetUrl!) : notice("calendar.meetNotice"))}
             className={`${secondaryButton} h-9 w-full justify-center`}
           >
             <VideoGlyph />
@@ -307,18 +320,22 @@ function Detail({
               {t("calendar.detail.copyLink")}
             </button>
           </p>
-          <button
-            type="button"
-            aria-expanded={moreWays}
-            onClick={() => setMoreWays((v) => !v)}
-            className="flex items-center gap-1 self-start rounded-sm text-xs font-medium text-ink-muted hover:text-ink"
-          >
-            <DisclosureGlyph open={moreWays} />
-            {t("calendar.detail.moreWays")}
-          </button>
-          {moreWays && (
+          {phone && (
+            <button
+              type="button"
+              aria-expanded={moreWays}
+              onClick={() => setMoreWays((v) => !v)}
+              className="flex items-center gap-1 self-start rounded-sm text-xs font-medium text-ink-muted hover:text-ink"
+            >
+              <DisclosureGlyph open={moreWays} />
+              {t("calendar.detail.moreWays")}
+            </button>
+          )}
+          {phone && moreWays && (
             <p className="num pl-4 text-xs text-ink-muted">
-              {t("calendar.detail.phone", { number: "+39 02 3046 4417", pin: pinOf(e.meetUrl) })}
+              {phone.pin
+                ? t("calendar.detail.phone", { number: phone.number, pin: phone.pin })
+                : t("calendar.detail.phoneNoPin", { number: phone.number })}
             </p>
           )}
         </div>
@@ -345,7 +362,9 @@ function Detail({
           {/\d/.test(e.location) ? (
             <button
               type="button"
-              onClick={() => notice("calendar.mapNotice")}
+              onClick={() =>
+                app ? openOnGoogle(mapsUrl(e.location!)) : notice("calendar.mapNotice")
+              }
               className="text-left text-sm text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-ink"
             >
               {e.location}
@@ -408,10 +427,13 @@ function Detail({
           <button
             type="button"
             onClick={() =>
-              // Build app: l'evento su Google Calendar; il prototipo resta in Stubwise.
+              // Build app: l'evento su Google Calendar (o il calendario, senza il
+              // suo link); il prototipo resta in Stubwise.
               e.googleUrl
                 ? window.open(e.googleUrl, "_blank", "noopener")
-                : notice("calendar.googleNotice")
+                : app
+                  ? openOnGoogle(CALENDAR_HOME)
+                  : notice("calendar.googleNotice")
             }
             className={ghostButton}
           >
@@ -486,7 +508,7 @@ function Detail({
 /** Il giorno di oggi del prototipo (locale): le parole «Today»/«Tomorrow». */
 const todayKey = () => localDayKey(new Date(now()));
 
-/** Un PIN finto ma stabile per «More ways to join». */
+/** Un PIN finto ma stabile per «More ways to join» (solo il prototipo). */
 function pinOf(url: string): string {
   let h = 0;
   for (const c of url) h = (h * 31 + c.charCodeAt(0)) % 1_000_000_000;

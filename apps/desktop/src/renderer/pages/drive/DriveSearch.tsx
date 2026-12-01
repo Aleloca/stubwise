@@ -511,7 +511,8 @@ function OutsideRow({
   onKey: (e: KeyboardEvent<HTMLElement>, run: { open: () => void }) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const open = () => openGoogleOutsideFile({ googleFileId: hit.googleFileId, name: hit.name });
+  const open = () =>
+    openGoogleOutsideFile({ googleFileId: hit.googleFileId, name: hit.name, url: hit.url });
   const typeName = t(`drive.googleTypes.${hit.type}`);
   return (
     <li className="relative">

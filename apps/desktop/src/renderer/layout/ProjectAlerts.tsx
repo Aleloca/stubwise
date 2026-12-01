@@ -11,6 +11,7 @@ import {
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { SubscriptionRow as Row } from "../data/alerts";
+import { isAppBuild } from "../data/build";
 import { featureIntegrated } from "../data/integration";
 import { useAlertSubscriptions } from "../data/queries";
 import { useMuteProject } from "../pages/preferences/useAlertActions";
@@ -227,7 +228,10 @@ function Popover({
                 {t("alerts.phone")}
               </span>
             </div>
-            <p className="pt-1 text-xs text-ink-faint">{t("alerts.prototypePhone")}</p>
+            {/* Nella build app il Telefono è la push vera (come in Preferenze → Notifiche). */}
+            <p className="pt-1 text-xs text-ink-faint">
+              {t(isAppBuild() ? "alerts.appPhone" : "alerts.prototypePhone")}
+            </p>
           </div>
           <div className="max-h-[420px] overflow-y-auto px-3 pb-2">
             {project.rows.length === 0 ? (

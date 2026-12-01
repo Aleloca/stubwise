@@ -1,5 +1,5 @@
 import { ApiError } from "@stubwise/api-client";
-import { DRIVE_FILE_TYPES } from "@stubwise/shared";
+import { DRIVE_FILE_TYPES, googleOpenUrl } from "@stubwise/shared";
 import type * as Fake from "../../api";
 import type {
   DriveFileRow,
@@ -159,6 +159,7 @@ export async function googleOutsideHits(q: string): Promise<GoogleOutsideHit[]> 
     modifiedAt: f.modifiedAt ?? "",
     summary: "",
     passage: null,
+    url: googleOpenUrl(f.mime, f.googleFileId),
   }));
 }
 

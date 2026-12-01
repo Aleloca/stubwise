@@ -8,6 +8,7 @@ import {
   type SecondFactorInput,
   type TotpSetup,
 } from "../data/queries";
+import { isAppBuild } from "../data/build";
 import { PrototypeBox } from "../pages/automations/shared";
 import {
   BackupCodeInput,
@@ -445,9 +446,12 @@ function EnrollDuringReauth({
                   label={t("entry.reauth.enroll.qrLabel")}
                   className="size-40 rounded-md border border-rule bg-white p-2"
                 />
-                <figcaption className="text-xs text-ink-muted">
-                  {t("entry.reauth.enroll.qrNote")}
-                </figcaption>
+                {/* Il QR del prototipo è inventato; quello della build app è vero. */}
+                {!isAppBuild() && (
+                  <figcaption className="text-xs text-ink-muted">
+                    {t("entry.reauth.enroll.qrNote")}
+                  </figcaption>
+                )}
               </figure>
               <div className="flex flex-col gap-1.5">
                 <span className="text-sm text-ink-muted">{t("entry.reauth.enroll.cantScan")}</span>

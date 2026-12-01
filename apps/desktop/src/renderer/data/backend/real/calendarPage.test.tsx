@@ -189,6 +189,47 @@ describe("il Calendario nella build app", () => {
     );
   });
 
+  // 1° dic 2026: Meet, il numero di telefono e il luogo sono quelli veri di
+  // Google, e si aprono davvero; nessun avviso del prototipo.
+  it("Meet, telefono e luogo veri: «Join» apre Meet, il luogo apre Maps, il numero è quello di Google", async () => {
+    const open = vi.fn();
+    window.open = open as never;
+    events = [
+      item({
+        hangoutLink: "https://meet.google.com/abc-defg-hij",
+        location: "Via Roma 1, Milano",
+        conferenceEntryPoints: [
+          { type: "video", uri: "https://meet.google.com/abc-defg-hij", label: null, pin: null },
+          { type: "phone", uri: "tel:+39-02-1234-5678", label: "+39 02 1234 5678", pin: "987654321" },
+        ],
+      }),
+    ];
+    renderRoute(`/calendar?event=${EV}`);
+    const panel = await eventPanel();
+    await within(panel).findByRole("heading", { name: "Sprint review" });
+    fireEvent.click(within(panel).getByRole("button", { name: "Join Google Meet" }));
+    expect(open).toHaveBeenLastCalledWith("https://meet.google.com/abc-defg-hij", "_blank", "noopener");
+    fireEvent.click(within(panel).getByRole("button", { name: "Via Roma 1, Milano" }));
+    expect(open).toHaveBeenLastCalledWith(
+      "https://www.google.com/maps/search/?api=1&query=Via%20Roma%201%2C%20Milano",
+      "_blank",
+      "noopener",
+    );
+    fireEvent.click(within(panel).getByRole("button", { name: "More ways to join" }));
+    expect(within(panel).getByText("Join by phone: +39 02 1234 5678 · PIN 987654321")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/prototype/i);
+  });
+
+  it("Meet senza numero di Google: niente «More ways to join» (nessun numero inventato)", async () => {
+    events = [item({ hangoutLink: "https://meet.google.com/abc-defg-hij" })];
+    renderRoute(`/calendar?event=${EV}`);
+    const panel = await eventPanel();
+    await within(panel).findByRole("heading", { name: "Sprint review" });
+    expect(within(panel).getByRole("button", { name: "Join Google Meet" })).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: "More ways to join" })).toBeNull();
+    expect(panel).not.toHaveTextContent("3046 4417");
+  });
+
   // Si accende da sé quando lo schema condiviso porta `canEdit` (task 1 del piano della F4,
   // di 72): oggi il client lo toglie al parse e vale il ripiego dell'organizzatore.
   it.skipIf(!("canEdit" in calendarEventItemSchema.shape))(

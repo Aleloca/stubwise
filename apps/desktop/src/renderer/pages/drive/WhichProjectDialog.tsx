@@ -15,12 +15,14 @@ import {
   useProjects,
   useSessionPersonId,
 } from "../../data/queries";
+import { isAppBuild } from "../../data/build";
 import { onBeforePersonaChange } from "../../data/session";
 import type { Project } from "../../data/types";
 import { can, useViewer } from "../../data/viewing";
 import { hasModKey } from "../../platform/platform";
 import { Dialog } from "../../tasks-ui/Dialog";
 import { useToast } from "../../tasks-ui/Toast";
+import { openOnGoogle } from "../mail/mailFeatures";
 import { primaryButton, secondaryButton } from "../tasks/controls";
 import { CheckGlyph } from "./glyphs";
 import { PickerNote, PickerSearch, optionClass, useListKeys } from "./Picker";
@@ -39,6 +41,8 @@ import { PickerNote, PickerSearch, optionClass, useListKeys } from "./Picker";
 export interface OutsideGoogleFile {
   googleFileId: string;
   name: string;
+  /** Build app: dove si apre su Google (dalla ricerca vera); il prototipo non ce l'ha. */
+  url?: string | undefined;
 }
 
 let pending: OutsideGoogleFile | null = null;
@@ -49,9 +53,13 @@ const emit = () => listeners.forEach((l) => l());
 /**
  * Apre un file Google fuori dai progetti: avviso «Opened in Google Drive»
  * (nel prototipo nessun browser; un file senza riferimento non ha aperture
- * da contare) e poi «Which project?». Riusata dalla ricerca (Task 8).
+ * da contare) e poi «Which project?». Riusata dalla ricerca (Task 8). Nella
+ * build app (1° dic 2026) si apre DAVVERO su Google, qui, dentro il clic che
+ * la chiama (un `window.open` da un effetto lo bloccherebbe il browser), e
+ * l'avviso del prototipo non c'è.
  */
 export function openGoogleOutsideFile(file: OutsideGoogleFile): void {
+  if (isAppBuild() && file.url) openOnGoogle(file.url);
   pending = { ...file };
   seq += 1;
   emit();
@@ -123,7 +131,7 @@ function WhichProject({ file, onClose }: { file: OutsideGoogleFile; onClose: () 
       onClose();
       return;
     }
-    toast.show(t("drive.google.opened"));
+    if (!isAppBuild()) toast.show(t("drive.google.opened"));
   }, [eligible, toast, t, onClose]);
 
   if (!eligible || eligible.length === 0) return null;

@@ -1,7 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { failNext, resetApi, setLatency } from "../../data/api";
+import { setSessionPersonId } from "../../data/session";
 import { notifyInstanceChange, state } from "../../data/store";
 import type { DriveFile } from "../../data/types";
 import { resetViewerGrants, revokeProjectPermission } from "../../data/viewer";
@@ -186,6 +187,26 @@ describe("Drive del progetto — elenco", () => {
 });
 
 describe("Drive — dettaglio e aperture", () => {
+  // 1° dic 2026: nella build app la miniatura senza contenuto non parla del
+  // prototipo; dice di aprire il file (l'anteprima la apre il server, al clic).
+  it("build app: la miniatura senza contenuto dice di aprire il file, non «prototype session»", async () => {
+    vi.stubEnv("VITE_STUBWISE_BUILD", "app");
+    try {
+      setSessionPersonId("p-laura");
+      const router = await openDrive("/p/AUD/drive");
+      await screen.findByRole("grid");
+      await userEvent.click(within(row("AUD-F2")!).getByText(/Specifiche funzionali dialer v3/));
+      await waitFor(() => expect(search(router).file).toBe("AUD-F2"));
+      const panel = await screen
+        .findByRole("region", { name: "File AUD-F2" })
+        .catch(() => screen.findByLabelText("File AUD-F2"));
+      expect(await within(panel).findByText("Open the file to see its content")).toBeInTheDocument();
+      expect(panel).not.toHaveTextContent(/prototype/i);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("clic su una riga apre il dettaglio; la miniatura non conta, l'anteprima intera sì, e riaprirla subito no", async () => {
     const router = await openDrive("/p/AUD/drive");
     await screen.findByRole("grid");

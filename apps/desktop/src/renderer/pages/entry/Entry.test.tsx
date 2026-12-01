@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { roleIdOf } from "../../data/access/index";
 import { accessState } from "../../data/access/index";
 import { admin, auth, me, resetApi, setLatency } from "../../data/api";
@@ -485,6 +485,26 @@ describe("iscrizione al volo (Sara, senza secondo fattore)", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(await screen.findByText("created")).toBeInTheDocument();
     expect(state.tokens.some((t) => t.personId === "p-sara" && t.name === "Laptop")).toBe(true);
+  });
+
+  // 1° dic 2026: nella build app il QR è vero, e la didascalia del prototipo
+  // («this QR code is made up») non c'è, come il riquadro «Prototype only».
+  it("build app: il QR dell'iscrizione non dice di essere inventato", async () => {
+    vi.stubEnv("VITE_STUBWISE_BUILD", "app");
+    try {
+      renderWithData(<CreateToken />, { personId: "p-sara" });
+      setSessionPersonId("p-sara");
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: "Create token" }));
+      const dialog = await screen.findByRole("dialog", { name: "Confirm it's you" });
+      expect(
+        await within(dialog).findByRole("img", { name: "QR code for your authenticator app" }),
+      ).toBeInTheDocument();
+      expect(within(dialog).queryByText("Prototype: this QR code is made up.")).toBeNull();
+      expect(dialog.querySelector("[data-prototype-only]")).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("annullata a metà non attiva niente", async () => {

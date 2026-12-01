@@ -2350,6 +2350,11 @@ export interface GoogleOutsideHit {
   modifiedAt: string;
   summary: string;
   passage: string | null;
+  /**
+   * Build app: dove si apre su Google (`googleOpenUrl` dal mime del server).
+   * Il prototipo non ce l'ha: lì nessun browser si apre.
+   */
+  url?: string | undefined;
 }
 
 /** La ricerca del Drive: i file dei progetti per pertinenza, poi quelli fuori dai progetti. */
@@ -3076,6 +3081,12 @@ export interface CalendarEvent {
   allDay: boolean;
   location: string | null;
   meetUrl: string | null;
+  /**
+   * Build app: il numero per entrare al telefono, dal punto d'accesso `phone`
+   * della conferenza di Google; `null` senza. Il prototipo non ce l'ha (ne
+   * inventa uno).
+   */
+  meetPhone?: { number: string; pin: string | null } | null | undefined;
   attendees: CalendarAttendee[];
   reminders: { minutes: number; method: "popup" | "email" }[] | "default";
   seriesId: string | null;

@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetApi, setLatency } from "../../data/api";
 import { disconnectGoogle, whenDriveIdle } from "../../data/drive/writes";
 import { PEOPLE } from "../../data/seed/people";
@@ -299,6 +299,25 @@ describe("«Which project?»", () => {
       state.driveFiles.some((f) => f.projectId === "prj-aud" && f.googleFileId === outside.googleFileId),
     ).toBe(true);
     await act(whenDriveIdle);
+  });
+
+  // 1° dic 2026: nella build app il file si apre DAVVERO su Google (l'indirizzo
+  // dalla ricerca vera), e l'avviso del prototipo («no browser opens») non c'è.
+  it("build app: si apre su Google col suo indirizzo, senza l'avviso del prototipo", async () => {
+    vi.stubEnv("VITE_STUBWISE_BUILD", "app");
+    const opened = vi.spyOn(window, "open").mockImplementation(() => null);
+    try {
+      setSessionPersonId("p-giulia");
+      await openDrive("/p/MKX/drive", "p-giulia");
+      const url = "https://docs.google.com/document/d/gfile-out-bellavista-offer/edit";
+      act(() => openGoogleOutsideFile({ ...outside, url }));
+      expect(opened).toHaveBeenCalledWith(url, "_blank", "noopener");
+      expect(await screen.findByRole("dialog", { name: /to a project\?/ })).toBeInTheDocument();
+      expect(screen.queryByText(/In the prototype no browser opens/)).toBeNull();
+    } finally {
+      opened.mockRestore();
+      vi.unstubAllEnvs();
+    }
   });
 
   it("«Not now» chiude senza collegare", async () => {
