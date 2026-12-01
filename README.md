@@ -11,10 +11,10 @@ the background:
 - **documents** — Confluence-like docs and dated release notes generated from
   your code, refreshed every night, with vector search and a RAG chat
   grounded by per-repository knowledge graphs;
-- **plans** — user feedback distilled into a deduplicated backlog, refined in
-  chat and synced with Claude Code via MCP;
-- **fixes** — a complete issue tracker where errors captured by the SDKs
-  become tickets, and the worker proposes the fix as a pull request a human
+- **plans** — requests distilled into a deduplicated backlog, refined with
+  Claude, planned week by week, and reachable from Claude Code via MCP;
+- **fixes** — a complete task tracker where errors captured by the SDKs
+  become tasks, and the worker proposes the fix as a pull request a human
   reviews and merges;
 - **watches** — daily AI activity reports from your commits, server monitoring
   with a push agent, and notifications on the events you care about.
@@ -29,6 +29,29 @@ Stubwise still works as a complete self-hosted issue tracker.
 **📖 Documentation: <https://aleloca.github.io/stubwise/>**
 
 ## Features
+
+### Work — one app for the team
+
+- **One app, in the browser and on the Mac**: served at the root of every
+  instance, and as a macOS desktop app (signed and notarized), with the same
+  screens.
+- **Home and Decide**: everything waiting for *your* decision in one block —
+  Claude's questions and plans, decision requests, mail proposals,
+  automation approvals, tasks that look done — answered on the spot; then
+  your week and the blocks you or your department chose.
+- **Mail and Calendar**: your Gmail and Google Calendar inside Stubwise. Every
+  email you receive is read by the AI, which proposes tasks, requests,
+  comments, decisions and milestones for the right project; a proposal is
+  shared by everyone on the email and decided once (**Confirm**, **Already
+  done**, **Hand to the project**, **Ignore**).
+- **Work that closes itself**: when an email in the conversation says a task
+  or a request is done, Stubwise closes it (within strict limits) or asks
+  first; releases suggest what they solve. Everything can be reopened.
+- **Automations**: rules that start from an event, a schedule or an incoming
+  webhook and run steps — create, notify, send an email, wait, ask Claude —
+  with approvals where you want them.
+- **Chat, Drive and Vault**: channels and direct messages, files shared with
+  the team and with Claude, and an end-to-end encrypted credential vault.
 
 ### Document — living docs
 
@@ -45,16 +68,19 @@ Stubwise still works as a complete self-hosted issue tracker.
 
 ### Plan — backlog & Claude Code
 
-- **Backlog discovery**: feedback and feature-request tickets are distilled into
-  deduplicated backlog items (embedding-based merge), refined in a
-  refinement session with a Claude Code agent that reads the project's
-  repositories read-only and writes the design, the plan and the estimates
-  straight into the item — and converted into actionable tickets.
+- **Requests**: feedback and feature requests are distilled into
+  deduplicated requests (embedding-based merge), refined in a refinement
+  session with a Claude Code agent that reads the project's repositories
+  read-only and writes the design, the plan and the estimates straight into
+  the request — and turned into tasks.
+- **Planning**: tasks planned by week, per-person load in sizes, slipped work
+  tracked, saved filters and per-project statuses.
 - **Claude Code integration**: the `stubwise` Claude Code plugin — the
   [`@stubwise/mcp`](https://www.npmjs.com/package/@stubwise/mcp) MCP server plus
-  the `/stubwise:*` commands and skill — exposes backlog and tickets as tools — consult the backlog, attach
-  designs and implementation plans, convert items into tickets and advance
-  their status without leaving your coding session.
+  the `/stubwise:*` commands and skill. Anything you do in the app you can ask
+  Claude Code to do, with your own permissions — approving a plan and merging
+  a PR included; only vault passwords and identity re-confirmations stay in
+  the app.
 
 ### Fix — ticketing & intake
 
@@ -64,14 +90,13 @@ Stubwise still works as a complete self-hosted issue tracker.
   programmatically (`createTicket`).
 - **Fingerprint deduplication**: similar errors collapse into a single group and
   a single ticket — no noise.
-- **Full ticketing**: list, detail, comments, status transitions and a Kanban
-  board.
-- **Attachments** on tickets, stored on an S3-compatible bucket.
-- **Milestones**: group a project's tickets into milestones with a due date and
+- **Full task tracking**: list, board and timeline, comments, decisions,
+  links, activity, and statuses you define per project.
+- **Attachments** on tasks, stored on an S3-compatible bucket.
+- **Milestones**: group a project's tasks into milestones with a due date and
   completion progress.
-- **Saved filters**: save a combination of task filters and re-apply it in
-  one click.
-- **Inbound channels beyond the SDK**: manual tickets and an inbound webhook.
+- **Inbound channels beyond the SDK**: tasks created in the app, by Claude,
+  from mail, and through an inbound webhook.
 - **Customer-service widget**: an embeddable chat widget (`/widget.js`) that
   answers from your docs via RAG and can open tickets from user reports.
   Multiple widgets per project, per-widget keys, path filters and daily caps.
@@ -106,16 +131,21 @@ Stubwise still works as a complete self-hosted issue tracker.
   third-party service, no inbound ports on the monitored hosts. The Monitor
   section shows per-server charts, services, disks and checks, with alert
   thresholds wired into your notification channels.
-- **Notifications**: an outgoing webhook (Slack, Discord or generic JSON) on the
-  key events — new ticket, PR opened/closed, held job, plan to approve, failed
-  fix, and more.
+- **Notifications**: in the app and as phone push, per project and per kind;
+  plus outgoing webhooks (Slack, Discord or generic JSON) on the key events —
+  new task, PR opened/closed, held job, plan to approve, failed fix, and
+  more.
 
 ### Platform
 
-- **Team management**: invites, admin/member roles, and per-member linking of
-  git and Bitbucket identities (used by activity reports).
+- **Team management**: invites, departments, roles built from permissions and
+  assigned per project, two-step verification (authenticator app or passkey), and
+  per-member linking of git identities (used by activity reports).
+- **Releases**: one list per project — pull requests, releases and
+  environments; the only release action is merging a PR that is already
+  open. Stubwise never deploys.
 - **Pluggable git providers**: GitHub and Bitbucket Cloud included; merged-PR
-  webhooks close the ticket.
+  webhooks close the task.
 - **Fully self-hostable**: one Docker Compose stack, automatic HTTPS via Caddy,
   no data leaving your infrastructure.
 - **i18n**: English and Italian UI.
@@ -174,9 +204,9 @@ The production stack runs six containers:
 - `worker` — the AI pipeline (triage, fixes, docs generation, backlog intake,
   activity reports, knowledge-graph builds); needs git and the `claude` CLI.
 - `graphify` — MCP server over the knowledge graphs (internal network only).
-- `caddy` — serves the static web app, the documentation site (`/guide`) and
-  the widget bundle (`/widget.js`), and reverse-proxies the API with automatic
-  HTTPS.
+- `caddy` — serves the app at the root (`/app` redirects there, for older
+  links), the documentation site (`/guide`) and the widget bundle
+  (`/widget.js`), and reverse-proxies the API with automatic HTTPS.
 
 The monorepo (pnpm, Node 22):
 
@@ -254,39 +284,25 @@ out; everything else keeps working.
 
 ### 4. Initial setup from the UI
 
-1. On first open you create the **admin** user (the first registered user is
-   admin).
-2. Create a **project**. From the project page you'll find:
-   - the **DSN** to configure the SDK in your app (see below);
-   - the endpoint and **git webhook secret** to set on your provider
-     (GitHub/Bitbucket) so merged PRs close the ticket;
-   - the **git credentials** of the repository the worker will use to clone and
-     open PRs (encrypted with `ENCRYPTION_KEY`).
+1. On first open, **Set up Stubwise** creates the **admin** account (the
+   first account is the instance's full admin), then asks you to set up
+   two-step verification.
+2. Add at least one AI account in **Administration → AI → Providers**: an
+   Anthropic API key, or a Claude subscription token from `claude
+   setup-token`. Accounts form an ordered chain with failover; see
+   [Worker auth](https://aleloca.github.io/stubwise/getting-started/claude-setup/).
+   Without one, everything but the AI work keeps working.
+3. Create a **project** from **All projects → New project**. In its
+   **Settings**:
+   - **Repositories** connects the git repositories the worker clones and
+     opens pull requests on (credentials encrypted with `ENCRYPTION_KEY`);
+   - **Integration** has the **DSN** for the SDK (see below) and the git
+     webhooks, so merged PRs close the task.
 
-Several features are opt-in per project or per repository from the UI: docs
-generation, backlog discovery, daily activity reports, PR review, knowledge
-graphs and the customer-service widget.
-
-### 5. Worker auth (claude CLI)
-
-The worker invokes the `claude` CLI for triage, fixes and docs generation, so
-it needs authentication. Pick **one** of the two options.
-
-**a) API key (recommended in production).** Set `ANTHROPIC_API_KEY` in `.env`
-and restart the worker:
-
-```bash
-docker compose up -d worker
-```
-
-**b) OAuth/Max login.** Leave `ANTHROPIC_API_KEY` empty and log in
-interactively inside the container; the token persists in the `claude-config`
-volume (mounted at `CLAUDE_CONFIG_DIR=/home/worker/.claude`), so it survives
-restarts and rebuilds:
-
-```bash
-docker compose exec worker claude login
-```
+Several features are opt-in per project or per repository from the app: docs
+generation, requests, daily activity reports, PR review, knowledge graphs,
+the customer-service widget. Mail and Calendar need a Google app registered
+in **Administration → Google Workspace**.
 
 ### Backups
 
@@ -312,13 +328,17 @@ git pull
 docker compose up -d --build
 ```
 
-New migrations are applied by the server on startup.
+New migrations are applied by the server on startup. Some releases need a
+manual step after the upgrade (re-registering webhooks, the one-off check of
+the items already open): the
+[self-hosting guide](https://aleloca.github.io/stubwise/getting-started/self-hosting/#updates)
+lists them.
 
 ## Quick start (SDK)
 
 Install the SDK in your application and initialize it with the DSN from the
-project page. From then on, unhandled errors become tickets on your instance,
-deduplicated by fingerprint.
+project's settings. From then on, unhandled errors become tasks on your
+instance, deduplicated by fingerprint.
 
 Browser:
 
@@ -366,25 +386,28 @@ Stubwise ships a **Claude Code plugin**, `stubwise`, that bundles the
 [`@stubwise/mcp`](https://www.npmjs.com/package/@stubwise/mcp) server (your
 backlog and tickets as MCP tools), the `/stubwise:init`, `/stubwise:start` and
 `/stubwise:run` commands and the `stubwise` skill — installed and updated
-together. Set a Personal Access Token from your Stubwise settings in
-`STUBWISE_TOKEN` (and your instance URL in `STUBWISE_URL`), in your shell or in
-the `env` block of `~/.claude/settings.json`, then:
+together. Anything you do in the app, Claude Code can do for you with your
+own permissions.
+
+The simplest way in is **Preferences → Claude Code** in the app: it creates a
+Personal Access Token and gives you one command that adds the marketplace,
+installs the plugin, saves the token and turns on automatic updates. By hand:
 
 ```bash
 claude plugin marketplace add Aleloca/stubwise --sparse .claude-plugin plugins
 claude plugin install stubwise@stubwise
+npx -y @stubwise/mcp@latest setup --url https://DOMAIN --token stw_pat_...
 ```
 
-To update: `claude plugin marketplace update stubwise && claude plugin update
-stubwise@stubwise` (or turn on auto-update for the marketplace from `/plugin`);
-the MCP server tells you when a newer plugin is out. See the
+The MCP server tells you when a newer plugin is out. See the
 [integration guide](https://aleloca.github.io/stubwise/integrations/claude-code-mcp/)
 for the tool list and for moving from the old manual setup.
 
 ## Documentation
 
 The documentation site (Astro Starlight) is published at
-**<https://aleloca.github.io/stubwise/>** and covers self-hosting,
+**<https://aleloca.github.io/stubwise/>** and covers self-hosting, the app
+(Home, tasks, requests, mail and calendar, automations and the rest),
 configuration, the SDK, the AI pipeline, the Docs section, monitoring,
 notifications and the API reference. It lives in `apps/docs`; to read it
 locally:

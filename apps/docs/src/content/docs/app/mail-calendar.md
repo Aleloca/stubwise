@@ -207,6 +207,15 @@ line you can read:
 - **Edit** opens a line in place so you can fix the title, description,
   assignee or date before confirming; **Reset** goes back to what was
   proposed. Your edits apply only to your confirmation.
+- **Already done** is for work that already happened: it carries out the
+  same changes, but everything is created **already closed** — the task done,
+  the milestone completed, the request archived. With several lines it reads
+  **Already done: 2 of 3**. It's recorded in the project's decision log, and
+  the project's product documentation still learns about it, but nothing
+  born closed starts an [automation](/docs/app/automations/) or posts in the
+  [Chat](/docs/app/chat/). Like **Confirm**, the first person who decides
+  closes it for everyone. It's also the way to clear a proposal about a
+  meeting that is already past.
 - **Ignore** closes it without doing anything.
 - **Move to another project** (in the card's **⋯**) when it landed on the wrong
   project.
@@ -235,35 +244,55 @@ Picking one analyses the email again for that project.
 
 ### Shared proposals
 
-With the new classification turned on (see below), when several people of the
-same project got the same email, they share **one
-proposal**: the card says **Also for …**, and the first person who decides
-closes it for everyone — the others see **Confirmed by …**, **Ignored by …**
-or **Handed to the project by …**. If someone decided while you had it open,
-the card tells you nothing was created twice, and your edits are dropped.
+A proposal belongs to the **email**, not to a mailbox: everyone on it —
+sender, recipients and people in copy, never blind copy — who is a person on
+Stubwise and can see the project gets the **same proposal**. The card says
+**Also for …**, and the first person who decides closes it for everyone — the
+others see **Confirmed by …**, **Ignored by …**, **Handed to the project by
+…** or **Marked as already done by …**. If someone decided while you had it
+open, the card tells you nothing was created twice, and your edits are
+dropped.
+
+A recipient who hasn't connected their mailbox still gets the proposal, with
+the excerpt Stubwise read, but never the email itself. An administrator gets
+it only as a recipient, like anyone else.
 
 ### Which emails become proposals
 
-What reaches the model depends on how your instance is set up:
+Every email you **receive** is read by the analysis model — once per email,
+even when several colleagues got it. There are no mail rules and no
+exclusion lists to maintain: the model itself tells a request from a
+newsletter. Newsletters, notifications and personal mail stay in the list
+without a project and without proposals (**Not about any of your
+projects**).
 
-- By default, only mail **admitted** by the instance is analysed: mail from
-  a domain of a registered Google Workspace, or matching a project's mail
-  rule. Gmail labels such as Promotions, Social and Spam, and automated mail
-  (newsletters, mailing lists, automatic notifications), are left out. These
-  rules can't be edited from the app.
-- With the **new classification** turned on (on self-hosted instances,
-  `MAIL_CLASSIFY_V2=true` on server and worker), every email you receive is
-  read by the model, once per email even when several colleagues got it.
-  Newsletters, notifications and personal mail stay in the list without a
-  project and without proposals (**Not about any of your projects**).
-  [Shared proposals](#shared-proposals) come from this mode.
+- **The project** is chosen among the projects of the people on the email:
+  the ones where at least one of them is a member. An email with no such
+  project still gets read, for its importance, but proposes nothing. When
+  the model can't tell between a few projects, you get **Which project is
+  this about?** (above).
+- **One proposal per request, not per message.** Of a conversation, Stubwise
+  reads the latest email with the rest as context, so a five-email thread
+  gives one proposal, not five. When the conversation already has a proposal
+  waiting, a new email either updates it — the old card closes and a
+  rewritten one takes its place — or, when it asks for something else, adds a
+  second proposal. A card that a later email replaced says **No longer to
+  decide: it expired, or a later email replaced it.**
+- **Your own messages are context.** Mail you send, and the earlier messages
+  of a conversation that came in with it, are there to be read (**Earlier in
+  the conversation**) and never produce a proposal.
+- **Only from now on.** Connecting a mailbox, or turning its **Proposals**
+  back on, doesn't make proposals from mail already received.
+- **An email can also close work.** When a later email in the conversation
+  says that something is done, Stubwise can close the task, request or
+  proposal it came from, or ask you first. See
+  [Closing what's done](/docs/app/closures/).
 
-Either way, the analysis has no tools and no access to files: it reads the
-text, proposes, and Stubwise's own code checks the proposal against real data
-before anyone sees it. Of a long exchange only the latest message is
-analysed, with the earlier ones as context, so a five-email thread gives one
-proposal, not five. There are daily and per-sync limits on how many emails a
-mailbox sends to the model, and the instance's monthly AI budget applies.
+The analysis has no tools and no access to files: it reads the text,
+proposes, and Stubwise's own code checks every proposal against real data
+(the project, the assignee, the task it names, the date) before anyone sees
+it. There are daily and per-sync limits on how many emails a mailbox sends to
+the model, and the instance's monthly AI budget applies.
 
 ## Calendar
 

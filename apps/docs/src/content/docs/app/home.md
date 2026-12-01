@@ -42,14 +42,17 @@ What can appear in it:
 - **Questions from the Chat** addressed to you: **Reply** opens the thread,
   **Ignore** removes the question. See [Chat](/docs/app/chat/).
 - **Proposals from mail, meetings and the calendar** that you can see, with
-  **Confirm**, **Pass to project** and **Ignore**. See
+  **Confirm**, **Already done**, **Pass to project** and **Ignore**. See
   [Mail and Calendar](/docs/app/mail-calendar/).
+- **Looks done: close it?** — a task or a request that an email or a release
+  says is done, with **Close** and **Keep open**. See
+  [Closing what's done](/docs/app/closures/).
 - **Automation steps** waiting for your approval, or for you to choose the
   project. See [Automations](/docs/app/automations/).
 - **Pulse proposals** for an idle project (below).
-- **New requests**, last, in the projects where you can create tasks
-  (`tickets.create`): **Turn into task** opens the new-task dialog filled from
-  the request. See [Requests](/docs/app/requests/).
+
+New requests waiting to become tasks are not in Decide: they have their own
+block, [New requests](#new-requests).
 
 Answering is optimistic: the row closes at once and a toast offers **Undo**
 for a few seconds before the answer is actually sent. If sending fails, the
@@ -84,7 +87,8 @@ receive just opens the Home. Accepting one is recorded in the project's
 
 ## My week
 
-**My week** is always the second block, and also a full page
+**My week** always comes right after Decide (after New requests, when that
+block is there), and is also a full page
 (`https://DOMAIN/#/home?view=week`, **My week** in the column). It shows the
 tasks **assigned to you and planned for a week**, by day.
 
@@ -110,6 +114,15 @@ Which week a task belongs to is decided in [Planning](/docs/app/planning/)
 or in the task's **Week** field; My week only arranges your own days inside
 it.
 
+## New requests
+
+**New requests** lists the requests waiting to become tasks, in the projects
+where you can create tasks (`tickets.create`): **Turn into task** opens the
+new-task dialog filled from the request. See [Requests](/docs/app/requests/).
+In the default Home it comes right after Decide, before My week, unless your
+department's Home already places it elsewhere; it shows only when there is
+something in it.
+
 ## The other blocks
 
 The rest of the Home comes from a catalogue. Some blocks appear only if they
@@ -122,7 +135,8 @@ make sense for you:
 | **My tasks** | Your open tasks in three tabs — **Assigned to me**, **Delegated**, **Following** — grouped Overdue, Today, This week, Later, No date. |
 | **Claude's work for me** | What Claude is doing on your tasks: working, waiting for an answer or an approval, stopped. |
 | **Stalled in my projects** | Stalled tasks in your projects, with the reason. |
-| **New requests** | Requests waiting to become tasks. Only if you can create tasks somewhere. |
+| **New requests** | Requests waiting to become tasks (above). Only if you can create tasks somewhere. |
+| **Closed on their own** | Tasks, requests and proposals that closed by themselves in the last 7 days, with **Reopen**. In the default Home; shows only when there is something. See [Closing what's done](/docs/app/closures/#closed-on-their-own-and-reopen). |
 | **Upcoming milestones** | Milestones due in the next 4 weeks, with how many tasks are closed. |
 | **Automations** | Automation runs that need you. Only if you can see at least one automation. |
 | **Releases** | What there is to release and failed releases. Only if you can merge (`release.merge`) somewhere. |
@@ -137,7 +151,9 @@ deletes it or makes it private, the block says so and offers **Remove block**.
 Every department has a **department Home**. If you never customized yours, you
 see your departments' Homes merged (in the order of your first department,
 without duplicates), plus the blocks that come with your permissions (for
-example **Releases**). Decide and My week are always on top.
+example **Releases**). Decide and My week are always on top, with **New
+requests** right after Decide when you can create tasks. A Home you
+customized stays as you arranged it.
 
 **Customize** puts the page in edit mode without leaving it:
 

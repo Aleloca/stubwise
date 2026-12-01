@@ -188,8 +188,17 @@ from the request. The task keeps the link to the request, and the request
 becomes **Turned into task**, read-only, with the task under **Tasks from this
 request**. Work on the task from there: see [Tasks](/docs/app/tasks/).
 
+The requests waiting for this also appear on your Home, in the **New
+requests** block, if you can create tasks in their project: **Turn into
+task** works from there too. They don't appear in Decide. See
+[Home](/docs/app/home/#new-requests).
+
 **Archive** sets a request aside (with **Undo** right after); **Reopen** brings
 it back to the status it had.
+
+A request can also be archived on its own, when an email in its conversation
+says it's done, or be suggested for closing by a release; **Reopen** undoes
+it. See [Closing what's done](/docs/app/closures/).
 
 ## Configuration
 

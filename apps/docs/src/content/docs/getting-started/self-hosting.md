@@ -228,3 +228,31 @@ docker compose exec server node dist/scripts/backfill-pr-states.js
 It asks the provider about each PR and writes only what it can verify: a PR it
 can't check (an error, a timeout, missing credentials) is left untouched and
 reported as unverified.
+
+### Check the items already open
+
+[Automatic closures](/docs/app/closures/) only look at mail that arrives
+after the upgrade. To check the tasks, requests and mail proposals that were
+**already open**, run the **open items check** once, from inside the worker
+container. Try it first with `--dry`, which calls the model (and costs what
+it costs) but writes nothing, and prints for each item what it would do:
+
+```bash
+docker compose exec worker node dist/closures/backfill.js --dry
+docker compose exec worker node dist/closures/backfill.js --project <CODE>
+```
+
+- It reads, for each open item, the emails of its conversations, the release
+  notes and the commit summaries of the project, and asks the model which
+  items are done, in batches (`--batch`, default 25 items per run).
+- It **closes on its own** only what the email rules allow (an email of the
+  same conversation and mailbox, surely saying it's done, within the same
+  limits); everything else it finds becomes a **Looks done: close it?** card.
+  It sends no notifications. With `CLOSURES_AUTO=false` it only suggests.
+- Items that already had a card, a closure, a **Keep open** or a **Reopen**
+  are skipped without asking the model.
+- `--max-usd` (default 5) stops it before the first run if the estimate is
+  higher, and between batches if the real cost goes over. Its runs count as
+  background work: AI accounts past the weekly threshold are left alone.
+- `--project <CODE>` limits it to one project; without it, it goes through
+  them all. Take a database backup first.
