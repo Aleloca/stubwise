@@ -8633,8 +8633,28 @@ deploy o di un rollback che la tocca.
     env, nessun `notification_kind` nuovo. Gli esiti sono jsonb senza CHECK
     (`email_proposals.outcome` `{type: "already_done"}`, `alreadyDone: true`
     negli esiti del calendario).
-    ⚠️ Effetto anche fuori da «Già fatta», voluto: una task creata dall'app
-    direttamente in uno stato «closed» non pubblica più `task_created`.
+  - ⚠️ **CAMBIO DI COMPORTAMENTO, anche fuori da «Già fatta» (voluto,
+    decisione del maintainer)**: una task creata GIÀ CHIUSA da qualunque
+    porta (l'app con «Fatto» scelto nel dialogo di creazione, l'MCP, Claude,
+    «Già fatta») «nasce fatta»: non pubblica `task_created`, non pubblica
+    `task_closed` (né l'evento delle automazioni né il messaggio della Chat:
+    quei trigger sono sull'UPDATE che ENTRA in «closed», e una task nata
+    chiusa non ci entra), e non accoda la doc di prodotto (lo fa solo
+    «Già fatta», esplicitamente). Una richiesta creata `archived` non
+    pubblica `request_created` né `request_new`. **Per le automazioni
+    esistenti con inizio «task creata»**: fino a questo rilascio una task
+    creata direttamente chiusa le faceva partire, da qui no — e non parte
+    nemmeno un'automazione su «task chiusa». Prima del deploy, se un progetto
+    conta su quel comportamento, il proprietario dell'automazione va
+    avvisato: la task va creata aperta e poi chiusa. Per sapere se succede:
+    ```sql
+    select count(*) from tickets t join project_statuses s on s.id = t.status_id
+     where s.family = 'closed' and t.closed_at - t.created_at < interval '1 second'
+       and t.created_at > now() - interval '90 days';
+    ```
+    (le task nate chiuse negli ultimi 90 giorni; quelle di «Già fatta» ci
+    entrano solo dopo il deploy). Regola: `docs/invariants/automations.md`,
+    «Ciò che NASCE già fatto non è un evento».
   **Ordine**: `server`, poi `caddy` (il bottone e le etichette). Il
   `worker` non cambia comportamento (nessun suo file è toccato): non serve
   ribuildarlo.

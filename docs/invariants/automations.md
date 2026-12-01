@@ -30,6 +30,37 @@ motore condiviso (`packages/shared/src/automations/`).
   - `backlog_item_tickets` AFTER INSERT con `role = 'converted_to'` →
     `request_converted` (la conversione di `convertBacklogItem`);
   - `milestones` AFTER UPDATE `open → closed` → `milestone_reached`.
+- **Ciò che NASCE già fatto non è un evento — da qualunque porta (1 dic
+  2026, decisione del maintainer, CAMBIO DI COMPORTAMENTO).** Una task
+  inserita DIRETTAMENTE in uno stato della famiglia `closed` «nasce fatta»,
+  chiunque la scriva — «Già fatta» di una proposta, ma anche l'app, l'MCP,
+  Claude o ogni scrittore futuro che passi lo stato all'INSERT:
+  - niente `task_created` (la funzione della 0256 la salta);
+  - niente `task_closed`, né dell'automazione né il messaggio `task_closed`
+    della Chat: quei trigger sono AFTER UPDATE quando `status_id` ENTRA in
+    `closed`, e una task nata chiusa non ci entra mai;
+  - niente lavoro della doc di prodotto dal trigger
+    (`tickets_product_doc_closed`, anch'esso sull'UPDATE). Lo accoda solo chi
+    lo vuole esplicitamente, con la stessa `product_doc_enqueue`: oggi SOLO
+    `createTaskAlreadyDone` (`apps/server/src/services/already-done.ts`).
+    Una task creata chiusa dall'app non aggiorna la doc di prodotto.
+  Lo stesso per una richiesta inserita `archived`: né `request_created` né il
+  messaggio `request_new` della Chat (il WHEN dei due trigger). Un traguardo
+  inserito `closed` era già zitto (`milestone_reached` è sull'UPDATE).
+  **Cosa cambia per le automazioni esistenti** con inizio «task creata»: fino
+  alla 0256 una task creata dall'app direttamente in uno stato chiuso (per
+  esempio «Fatto» scelto nel dialogo di creazione) le faceva partire; da lì
+  NON più, e non parte nemmeno «task chiusa». Chi vuole che un'automazione
+  scatti deve creare la task aperta e poi chiuderla (due eventi: `task_created`
+  e `task_closed`). Il segnale è lo STATO della riga all'INSERT, non un flag:
+  nessuno scrittore può dimenticarlo, e nessuno lo può aggirare se non
+  creando la riga in uno stato aperto. Il prototipo del desktop fa lo stesso
+  negli scrittori stessi (`createTaskAs`, `convertRequestAs`, `insertRequest`
+  di `apps/desktop/src/renderer/data/api-mutations.ts`), e la classe di
+  Claude di un `createTask` chiuso non dice «Avvisa» né «automazione».
+  Fissato da `packages/db/src/migration-0256.test.ts` e da
+  `me-mail-proposals-already-done.test.ts` sul server, da
+  `born-done.test.ts` nel prototipo.
 - **L'ordine nella stessa transazione** (Q5: prima la conversione, poi la task
   che ne nasce) lo dà il CONSUMATORE: gli eventi hanno `txid`
   (`txid_current()`), e quelli di una stessa transazione si leggono con
