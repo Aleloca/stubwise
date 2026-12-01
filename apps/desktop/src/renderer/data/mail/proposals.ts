@@ -482,7 +482,7 @@ export async function confirmMailProposal(
   }
   if (adding.length > 0 && requireReauth(me, "admin.addMember"))
     return { status: "refused", ok: false, error: "reauth_required" };
-  const result = applyActions(me, withEmailWords(p, actions));
+  const result = applyActions(me, withEmailWords(p, actions), { existingMilestoneOk: true });
   if (!result.ok) {
     decide(p, me, "failed");
     p.error = result.code;
@@ -530,7 +530,7 @@ export async function alreadyDoneMailProposal(
   // Ciò che nasce, nasce GIÀ nel suo stato finale — non ci arriva dopo: gli
   // scrittori riconoscono lo stato alla nascita e non pubblicano niente
   // (0256: niente `task_created`, `request_created`, `request_new`, né le
-  // chiusure).
+  // chiusure). Un traguardo che c'è già col nome non si tocca.
   const closed = closedStatusOf(p.projectId);
   const born = actions.map((a) =>
     a.fn === "createTask" && closed
@@ -539,7 +539,7 @@ export async function alreadyDoneMailProposal(
         ? { ...a, args: { ...a.args, alreadyDone: true } }
         : a,
   );
-  const result = applyActions(me, withEmailWords(p, born));
+  const result = applyActions(me, withEmailWords(p, born), { existingMilestoneOk: true });
   if (!result.ok) {
     decide(p, me, "failed");
     p.error = result.code;

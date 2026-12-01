@@ -16,7 +16,8 @@ import { canSeeEvent, inWindow } from "./visibility";
  * resta `failed`, col codice.
  */
 function settleAutomatically(actor: string, p: MailProposal): void {
-  const result = applyActions(actor, p.actions);
+  // Un traguardo col nome di uno che c'è già: successo, come sul server (`exists`).
+  const result = applyActions(actor, p.actions, { existingMilestoneOk: true });
   p.decidedAt = now();
   if (result.ok) {
     p.status = "confirmed";

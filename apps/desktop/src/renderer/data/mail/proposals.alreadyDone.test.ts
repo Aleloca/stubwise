@@ -127,14 +127,29 @@ describe("«Già fatta» sulle proposte della posta (prototipo)", () => {
     expect(await mail.getMailProposal(id)).toMatchObject({ canAlreadyDone: true });
   });
 
-  it("chiude SOLO il traguardo nato dalla proposta: uno che c'era già con lo stesso nome resta aperto", async () => {
-    // Revisione della PR #172, M5: il traguardo di qualcun altro, aperto per buone ragioni, non si tocca.
+  it("un traguardo con lo stesso nome che c'è già non si tocca né si duplica: successo, come `milestone_exists` sul server", async () => {
+    // Revisione della PR #172, M5: il traguardo di qualcun altro, aperto per
+    // buone ragioni, non si tocca; e il nome è unico nel progetto, quindi non
+    // nasce un doppione (sul server `createMilestone` risponde `milestone_exists`,
+    // e la decisione lo legge come un successo).
     state.milestones.push({ id: "ms-existing", projectId: AUD, name: "Billing close", description: "", dueDate: null, closed: false });
     const id = addProposal([{ fn: "createMilestone", args: { projectId: AUD, name: "Billing close", dueDate: "2026-10-26" }, summary: "Milestone" }]);
-    await mail.alreadyDoneMailProposal(id);
-    expect(state.milestones.find((m) => m.id === "ms-existing")?.closed).toBe(false);
-    const born = state.milestones.filter((m) => m.name === "Billing close" && m.id !== "ms-existing");
-    expect(born.map((m) => m.closed)).toEqual([true]);
+    expect(await mail.alreadyDoneMailProposal(id)).toMatchObject({ status: "confirmed" });
+    expect(state.milestones.filter((m) => m.name === "Billing close")).toEqual([
+      expect.objectContaining({ id: "ms-existing", closed: false }),
+    ]);
+    expect(proposal(id)).toMatchObject({ status: "confirmed", alreadyDone: true });
+  });
+
+  it("anche la conferma: un traguardo col nome di uno che c'è già è un successo senza doppione", async () => {
+    state.milestones.push({ id: "ms-existing", projectId: AUD, name: "Billing close", description: "", dueDate: null, closed: false });
+    const id = addProposal([
+      { fn: "createMilestone", args: { projectId: AUD, name: "Billing close", dueDate: "2026-10-26" }, summary: "Milestone" },
+      { fn: "createMilestone", args: { projectId: AUD, name: "Billing open", dueDate: null }, summary: "Milestone" },
+    ]);
+    expect(await mail.confirmMailProposal(id)).toMatchObject({ status: "confirmed" });
+    expect(state.milestones.filter((m) => m.name === "Billing close").map((m) => m.id)).toEqual(["ms-existing"]);
+    expect(state.milestones.filter((m) => m.name === "Billing open")).toHaveLength(1);
   });
 
   it("la conferma resta la conferma: la task nasce aperta e la proposta non è «già fatta»", async () => {

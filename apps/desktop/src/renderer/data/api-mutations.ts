@@ -1825,6 +1825,9 @@ export async function setDecisionSuperseded(
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Un traguardo con quel nome c'è già nel progetto (sul server: 409 `milestone_exists`). */
+export const milestoneExists = () => new Error("milestone_exists");
+
 function milestoneFor(me: string, id: string): Milestone {
   const milestone = state.milestones.find((m) => m.id === id);
   if (!milestone || !visibleProjectIds(me).has(milestone.projectId)) throw notFound();
@@ -1853,8 +1856,13 @@ export function checkNewMilestone(me: string, projectId: string, input: Mileston
 }
 
 /**
- * `closed`: nasce completato («Già fatta»), senza `milestone_reached` (sul
- * server è AFTER UPDATE `open → closed`).
+ * Il nome è unico nel progetto, come sul server (`createMilestone` di
+ * `@stubwise/db`, confronto esatto: le maiuscole contano): uno già usato è
+ * `milestone_exists` (la rotta risponde 409), mai un doppione. Le proposte
+ * della posta e del calendario lo leggono come un successo senza traguardo
+ * nuovo (`applyActions` con `existingMilestoneOk`). `closed`: nasce
+ * completato («Già fatta»), senza `milestone_reached` (sul server è AFTER
+ * UPDATE `open → closed`).
  */
 export function createMilestoneAs(
   me: string,
@@ -1864,6 +1872,9 @@ export function createMilestoneAs(
 ): Milestone {
   checkNewMilestone(me, projectId, input);
   const name = input.name.trim();
+  if (state.milestones.some((m) => m.projectId === projectId && m.name === name)) {
+    throw milestoneExists();
+  }
   const milestone: Milestone = {
     id: newId("ms"),
     projectId,
@@ -3579,6 +3590,14 @@ export function applyActions(
      * col ripristino, se il gruppo fallisce.
      */
     mark?: (index: number) => ViaClaude;
+    /**
+     * Le proposte della posta e del calendario (conferma e «Già fatta»): un
+     * `createMilestone` col nome di un traguardo che c'è già è un SUCCESSO
+     * senza traguardo nuovo, come sul server (`milestone_exists` nella
+     * conferma, `mail-proposals-decide.ts` e `google-proposal.ts`); quello che
+     * c'è non si tocca. Fuori dalle proposte (Claude) resta un conflitto.
+     */
+    existingMilestoneOk?: boolean;
   } = {},
 ): Applied {
   if (options.catalogOnly) {
@@ -3602,9 +3621,16 @@ export function applyActions(
       if (isCatalogFn(fn)) {
         const runArgs = catalogArgs(fn, args, catalogRuns);
         const entry = CLAUDE_CATALOG[fn];
-        const run = options.mark
-          ? runAsClaude(options.mark(index), () => entry.run(me, runArgs))
-          : entry.run(me, runArgs);
+        const exec = () => {
+          try {
+            return entry.run(me, runArgs);
+          } catch (error) {
+            if (fn !== "createMilestone" || !options.existingMilestoneOk) throw error;
+            if (!(error instanceof Error) || error.message !== "milestone_exists") throw error;
+            return { codes: [], projectIds: [runArgs.projectId as string], inverse: null, objects: [] };
+          }
+        };
+        const run = options.mark ? runAsClaude(options.mark(index), exec) : exec();
         catalogRuns[index] = run;
         if (fn === "startRun") {
           // Due «Avvia» sulla stessa task nello stesso gruppo: il secondo è un conflitto.
@@ -3761,6 +3787,8 @@ function busyReasonsOf(error: unknown): (BusyReason | TaskBusyReason)[] | null {
 
 function failureCode(error: unknown): FailureCode {
   const message = error instanceof Error ? error.message : "";
+  // Un nome di traguardo già usato: il catalogo del server lo rifiuta come `conflict`.
+  if (message === "milestone_exists") return "conflict";
   if (
     message === "forbidden" ||
     message === "not_found" ||
