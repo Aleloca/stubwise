@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { isAppBuild } from "../../data/build";
 import type { AdminRefusal, GiveReach, SourceView } from "../../data/queries";
 import { formatDate } from "../../notifications/time";
 import type { RowContext } from "./PermissionTable";
@@ -175,7 +176,9 @@ export function useSourceWords() {
   return (s: SourceView): string => {
     switch (s.kind) {
       case "grant":
-        if (s.origin === "seed") return t("admin.person.projects.seed");
+        // «from the seed» solo nel prototipo: nella build app è una concessione
+        // vera il cui autore non c'è più (1° dic 2026).
+        if (s.origin === "seed" && !isAppBuild()) return t("admin.person.projects.seed");
         return s.grantedByName
           ? t("admin.person.projects.given", {
               name: s.grantedByName,

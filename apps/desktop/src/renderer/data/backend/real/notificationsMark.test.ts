@@ -1,7 +1,8 @@
+import { ApiError } from "@stubwise/api-client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { setAppClientForTests } from "./client";
 import { installFakeServer } from "./fakeServer";
-import { markNotification } from "./notifications";
+import { markAllNotificationsRead, markNotification } from "./notifications";
 
 // Area 9, F1, R10: «Restore», «Move to New» e «non letta» dell'Inbox sulle
 // rotte nuove del server (`POST /api/inbox/:id/restore|move-to-new|unread`).
@@ -36,5 +37,22 @@ describe("i cambi di una card dell'Inbox sul server (area 9, R10)", () => {
       },
     });
     await expect(markNotification(ID, { archived: false })).resolves.toBeUndefined();
+  });
+});
+
+describe("«Mark all as read» sul server (1 dic 2026)", () => {
+  it("una chiamata sola a POST /api/inbox/read-all, senza filtri, e torna il conteggio", async () => {
+    const { seen } = installFakeServer({
+      "POST /api/inbox/read-all": { status: 200, body: { count: 4 } },
+    });
+    await expect(markAllNotificationsRead()).resolves.toBe(4);
+    expect(seen.map((r) => `${r.method} ${r.path}`)).toEqual(["POST /api/inbox/read-all"]);
+  });
+
+  it("un errore del server arriva a chi chiama (il pannello rimette il contatore)", async () => {
+    installFakeServer({
+      "POST /api/inbox/read-all": { status: 500, body: { code: "internal", message: "x" } },
+    });
+    await expect(markAllNotificationsRead()).rejects.toBeInstanceOf(ApiError);
   });
 });

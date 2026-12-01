@@ -290,6 +290,7 @@ export type ApiFnName =
   | "searchHistory.clearRecentResults"
   | "listNotifications"
   | "markNotification"
+  | "markAllNotificationsRead"
   | "search"
   | "createTask"
   // «Elimina task» (area 10a, Task 2)

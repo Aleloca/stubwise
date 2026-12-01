@@ -969,6 +969,10 @@ export type InboxPage = z.infer<typeof inboxPageSchema>;
 export const unreadCountSchema = z.object({ count: z.number().int() });
 export type UnreadCount = z.infer<typeof unreadCountSchema>;
 
+/** «Segna tutte come lette» (`POST /api/inbox/read-all`): quante ne ha segnate. */
+export const inboxReadAllResultSchema = z.object({ count: z.number().int().min(0) });
+export type InboxReadAllResult = z.infer<typeof inboxReadAllResultSchema>;
+
 /**
  * Esito di `POST /api/inbox/:id/snooze`. `nullable` per difesa: la scadenza la
  * calcola il DB e c'è sempre, ma il contratto non deve poter far esplodere la

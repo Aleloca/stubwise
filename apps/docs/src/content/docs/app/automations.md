@@ -71,6 +71,13 @@ steps from top to bottom; changes are saved as you go, and the list of
 
 A start can have a filter: an event that doesn't match it doesn't start a run.
 
+A task or a request that is **born already closed** is not an event: a task
+created directly in a closed status (for example **Done** chosen when
+creating it, or **Already done** on a mail proposal) starts neither **When a
+task is created** nor **When a task is closed**, and a request created
+archived doesn't start **When a request arrives**. To start those
+automations, create the task open and then close it.
+
 **Steps**:
 
 | Step | What it does |

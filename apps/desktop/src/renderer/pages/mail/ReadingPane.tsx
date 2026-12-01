@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
+import { isAppBuild } from "../../data/build";
 import {
   useDeleteFailedMailSend,
   useMailDrafts,
@@ -34,7 +35,7 @@ import { MailProposalCard } from "./MailProposalCard";
 import { isLiveProposal } from "./proposalText";
 import { MessageView } from "./MessageView";
 import { DueLabel } from "./ThreadRow";
-import { mailWrites, openInGmail } from "./mailFeatures";
+import { GMAIL_HOME, mailWrites, openInGmail } from "./mailFeatures";
 import { useReadStateError } from "./readErrors";
 
 // Il pannello di lettura (shape mail.md §3, §5): la testata della
@@ -495,7 +496,7 @@ export function ReadingPane({
           >
             {(close) => (
               <>
-                <button type="button" role="menuitem" tabIndex={-1} className={itemClass} onClick={() => (close(), data.gmailUrl ? openInGmail(data.gmailUrl) : toast.show(t("mail.gmailNotice")))}>
+                <button type="button" role="menuitem" tabIndex={-1} className={itemClass} onClick={() => (close(), data.gmailUrl ? openInGmail(data.gmailUrl) : isAppBuild() ? openInGmail(GMAIL_HOME) : toast.show(t("mail.gmailNotice")))}>
                   {t("mail.reading.openInGmail")}
                 </button>
                 <button type="button" role="menuitem" tabIndex={-1} className={itemClass} onClick={() => (close(), unread())}>

@@ -50,7 +50,7 @@ export {
   listWaitingOnMeProjectIds,
   setPinned,
 } from "./projects";
-export { listNotifications, markNotification } from "./notifications";
+export { listNotifications, markAllNotificationsRead, markNotification } from "./notifications";
 export { search } from "./search";
 
 /** Amministrazione: solo Reparti (e le persone che la pagina legge) nella fetta 1. */

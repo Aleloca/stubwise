@@ -521,6 +521,81 @@ describe("POST /api/inbox/:id/read", () => {
   });
 });
 
+describe("POST /api/inbox/read-all", () => {
+  it("segna lette SOLO le proprie non lette, in ogni stato, e non tocca stato né gestione", async () => {
+    await clearInbox();
+    const open = await seedNotification({ userId: seeded.adminId });
+    const snoozed = await seedNotification({ userId: seeded.adminId, status: "snoozed", snoozedUntil: new Date(Date.now() + 3_600_000) });
+    const handled = await seedNotification({ userId: seeded.adminId, status: "handled" });
+    const alreadyRead = await seedNotification({ userId: seeded.adminId });
+    await post(`/api/inbox/${alreadyRead}/read`, seeded.adminCookie);
+    const firstReadAt = (await readNotification(alreadyRead))?.readAt?.getTime();
+    const others = await seedNotification({ userId: seeded.memberId });
+
+    const res = await post("/api/inbox/read-all", seeded.adminCookie);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ count: 3 });
+
+    for (const [id, status] of [
+      [open, "open"],
+      [snoozed, "snoozed"],
+      [handled, "handled"],
+    ] as const) {
+      const row = await readNotification(id);
+      expect(row?.readAt).toBeInstanceOf(Date);
+      // «Letta» non vuol dire «gestita»: lo stato, la gestione e il rinvio restano.
+      expect(row?.status).toBe(status);
+    }
+    expect((await readNotification(open))?.handledAt).toBeNull();
+    expect((await readNotification(snoozed))?.snoozedUntil).toBeInstanceOf(Date);
+    // Una già letta tiene la PRIMA apertura.
+    expect((await readNotification(alreadyRead))?.readAt?.getTime()).toBe(firstReadAt);
+    // Quelle di un altro utente non si toccano.
+    expect((await readNotification(others))?.readAt).toBeNull();
+
+    // Di nuovo: niente da leggere, 0.
+    expect((await post("/api/inbox/read-all", seeded.adminCookie)).json()).toEqual({ count: 0 });
+  });
+
+  it("con un filtro (progetto, tipo) segna solo quelle che lo soddisfano", async () => {
+    await clearInbox();
+    const here = await seedNotification({ userId: seeded.adminId });
+    const elsewhere = await seedNotification({ userId: seeded.adminId, projectId: otherProjectId });
+    const otherKind = await seedNotification({ userId: seeded.adminId, event: awaitingInputEvent() });
+
+    const byProject = await app.inject({
+      method: "POST",
+      url: "/api/inbox/read-all",
+      query: { projectId: otherProjectId },
+      headers: { cookie: seeded.adminCookie },
+    });
+    expect(byProject.json()).toEqual({ count: 1 });
+    expect((await readNotification(elsewhere))?.readAt).toBeInstanceOf(Date);
+    expect((await readNotification(here))?.readAt).toBeNull();
+
+    const byKind = await app.inject({
+      method: "POST",
+      url: "/api/inbox/read-all",
+      query: { kind: "job.awaiting_input" },
+      headers: { cookie: seeded.adminCookie },
+    });
+    expect(byKind.json()).toEqual({ count: 1 });
+    expect((await readNotification(otherKind))?.readAt).toBeInstanceOf(Date);
+    expect((await readNotification(here))?.readAt).toBeNull();
+  });
+
+  it("rifiuta un tipo fuori enum e risponde 401 senza sessione", async () => {
+    const bad = await app.inject({
+      method: "POST",
+      url: "/api/inbox/read-all",
+      query: { kind: "non.esiste" },
+      headers: { cookie: seeded.adminCookie },
+    });
+    expect(bad.statusCode).toBe(400);
+    expect((await app.inject({ method: "POST", url: "/api/inbox/read-all" })).statusCode).toBe(401);
+  });
+});
+
 describe("POST /api/inbox/:id/snooze", () => {
   it.each(["1h", "tomorrow", "3d"] as const)("rinvia con durata %s", async (until) => {
     const id = await seedNotification({ userId: seeded.adminId });

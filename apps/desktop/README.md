@@ -10,7 +10,7 @@ contro il server vero:
 | Build | Dati | Dove | Login |
 |---|---|---|---|
 | `prototype` | finti, in memoria | `dev`, `preview:web`, i test | nessuno («View as») |
-| `app` desktop | server vero | Electron, dmg locale non firmato (`package:mac`) | dal browser di sistema |
+| `app` desktop | server vero | Electron, dmg firmato e notarizzato (`package:mac`) o locale non firmato (`package:mac:unsigned`) | dal browser di sistema |
 | `app` web | server vero | alla radice dell'istanza (`/`, da R1), servita da caddy | cookie di sessione del browser |
 
 Il modo lo sceglie `STUBWISE_BUILD` (default `prototype`): `vite.backend.ts`
@@ -37,11 +37,13 @@ pnpm --filter @stubwise/desktop typecheck
 STUBWISE_BUILD=app pnpm --filter @stubwise/desktop dev   # Electron contro l'istanza scelta al primo avvio
 pnpm --filter @stubwise/desktop build:web                # l'app per la radice dell'istanza (in dist-web/), come in Dockerfile.caddy
 node apps/desktop/scripts/check-no-seed.mjs apps/desktop/dist-web   # nessun dato del seed nel bundle
-pnpm --filter @stubwise/desktop package:mac              # .dmg locale non firmato in release/
+pnpm --filter @stubwise/desktop package:mac              # .dmg firmato e notarizzato in release/ (identità e chiave App Store Connect da env)
+pnpm --filter @stubwise/desktop package:mac:unsigned     # .dmg locale non firmato, cassaforte dal desktop spenta
 ```
 
-`package:mac` builda in modo «app» e impacchetta con `electron-builder.yml`:
-niente firma, notarizzazione né auto-update (non obiettivi), e il protocollo
+`package:mac` builda in modo «app» e impacchetta con `electron-builder.yml`
+(firma Developer ID con hardened runtime, notarizzazione, fuse: il perché e le
+variabili stanno nel commento in testa al file; niente auto-update), e il protocollo
 `stubwise://` registrato nel pacchetto. Al primo avvio si sceglie l'indirizzo
 dell'istanza; il **login passa dal browser di sistema** (passkey compresa):
 l'app apre `<istanza>/#/desktop-login` con un challenge PKCE (i Mac di prima

@@ -31,8 +31,41 @@ From an alert in the notifications panel you can also turn that kind off for
 its project in one gesture (**Don't alert me about this in ACQ**), with an undo. The
 panel has three tabs — **New**, **Snoozed**, **Archived** — and each card can
 be marked as read, snoozed or archived.
+**Mark all as read**, at the top of the panel, marks every unread
+notification as read in one go (it's off when there is nothing to read). It
+only marks them read: nothing is archived, and what waits for you in Decide
+stays there.
 
 More on the preferences page in [Preferences](/docs/app/preferences/).
+
+## When a task is assigned to you
+
+When someone else gives you a task, you get **A task was assigned to you**:
+when they move an existing task to you, and also when they **create** a task
+already assigned to you — from the app, from Claude Code, by turning a
+request into a task, or by confirming a mail or meeting proposal. It is
+personal: it reaches only you, and only if you can see the task.
+
+You don't get it when:
+
+- you assign the task to **yourself**;
+- the task is **born closed** (for example created directly as done, or with
+  **Already done** on a mail proposal);
+- the task goes to **Claude**;
+- the task comes from **outside**: the SDK, the support widget, an incoming
+  webhook, the API — there the assignee is set by what arrives, not by a
+  person;
+- the task is created by an **automation**: you get **Task created by
+  automation** instead, one alert for one fact.
+
+## When something closes on its own
+
+When a task or a request closes by itself because an email in its
+conversation says it's done, the people involved who can edit it get
+**Something closed automatically**, with the item and the reason, and
+**Reopen** on the item. The row is on by default in **Preferences →
+Notifications** and can be turned off there; the **Phone** switch starts
+off. See [Closing what's done](/docs/app/closures/).
 
 ## When the AI asks a question
 

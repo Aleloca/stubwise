@@ -124,6 +124,10 @@ describe("/#/desktop-login (la conferma nel browser)", () => {
     await ue.click(await screen.findByRole("button", { name: "Allow" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Confirm it's you");
+    // Nella build app niente riquadro del prototipo (1° dic 2026, visto in produzione):
+    // né «Prototype only», né il codice di prova, né le passkey simulate.
+    expect(dialog.querySelector("[data-prototype-only]")).toBeNull();
+    expect(dialog).not.toHaveTextContent(/prototype|123456|simulate/i);
     // Sei cifre: il codice si invia da solo, come nel prototipo.
     await ue.type(screen.getByLabelText("Code"), "654321");
     await waitFor(() => expect(assign).toHaveBeenCalledWith(`stubwise://auth?code=DOPO&state=${STATE}`));

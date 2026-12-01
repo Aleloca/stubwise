@@ -351,9 +351,12 @@ function AppPart({
                       label={t("prefs.security.app.qrLabel")}
                       className="size-40 rounded-md border border-rule bg-white p-2"
                     />
-                    <figcaption className="text-xs text-ink-muted">
-                      {t("prefs.security.app.qrNote")}
-                    </figcaption>
+                    {/* Il QR del prototipo è inventato; quello della build app è vero. */}
+                    {!isAppBuild() && (
+                      <figcaption className="text-xs text-ink-muted">
+                        {t("prefs.security.app.qrNote")}
+                      </figcaption>
+                    )}
                   </figure>
                   <form
                     noValidate

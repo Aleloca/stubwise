@@ -131,6 +131,14 @@ These variables set the **instance-wide** schedule; the pulse itself is enabled
 | `PULSE_SEND_HOUR`      | No       | `9`     | Local hour (`0`–`23`, in `PULSE_TIMEZONE`) at which the send window opens. The window is one hour long.    |
 | `PULSE_WEEKDAYS_ONLY`  | No       | `true`  | `true` = no pulse on Saturday and Sunday. It's a standup, not an alert.                                    |
 
+## Automatic closures (worker)
+
+See [Closing what's done](/docs/app/closures/).
+
+| Variable        | Required | Default | Notes |
+| --------------- | -------- | ------- | ----- |
+| `CLOSURES_AUTO` | No       | `true`  | `true` = a task, request or proposal that an email in its own conversation surely says is done closes on its own (within the limits on that page). `false` (or `0`) = nothing closes on its own: every such case becomes a **Looks done: close it?** card in Decide. It's the switch to go back without downgrading. It applies to the [open items check](/docs/getting-started/self-hosting/#check-the-items-already-open) too. Releases only ever suggest, whatever it says. |
+
 ## Summaries and weekly brief (worker)
 
 See [Overview](/docs/app/overview/). The

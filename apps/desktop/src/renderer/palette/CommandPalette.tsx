@@ -639,7 +639,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
           fromSearch: true,
           select: () => {
             onClose();
-            openGoogleOutsideFile({ googleFileId: o.googleFileId, name: o.name });
+            openGoogleOutsideFile({ googleFileId: o.googleFileId, name: o.name, url: o.url });
           },
         }),
       );

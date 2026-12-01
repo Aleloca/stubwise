@@ -1,12 +1,13 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetApi, setLatency } from "../../data/api";
 import { accessState, roleIdOf, writeAccess } from "../../data/access/index";
 import { markReauthenticated } from "../../data/auth/reauth";
 import { whenFixesIdle } from "../../data/servers/fix";
 import { state } from "../../data/store";
-import { can, viewerFor } from "../../data/viewer";
+import { setSessionPersonId } from "../../data/session";
+import { can, grantProjectPermission, viewerFor } from "../../data/viewer";
 import i18n from "../../i18n";
 import { DOCKED_PANEL_QUERY } from "../../layout/useDetailPanel";
 import { resetReauthForTest } from "../../layout/useReauth";
@@ -115,6 +116,42 @@ describe("l'elenco", () => {
     // Ciò che viene dal ruolo è spuntato e fisso.
     expect(box(p, "manage Support conversations")).toBeChecked();
     expect(box(p, "manage Support conversations")).toBeDisabled();
+  });
+});
+
+describe("build app", () => {
+  // 1° dic 2026: una concessione senza autore (sul server: chi l'ha data non
+  // c'è più) non si legge «sample data» nella build app, ma «given <data>».
+  it("una concessione senza autore non dice «sample data»", async () => {
+    vi.stubEnv("VITE_STUBWISE_BUILD", "app");
+    try {
+      setSessionPersonId(LAURA);
+      grantProjectPermission(MARCO, ACQ, "plans.approve");
+      const user = userEvent.setup();
+      await openMembers(LAURA);
+      const list = await members();
+      expect(within(list).getByRole("button", { name: /^Marco/ })).toHaveTextContent(/given /);
+      expect(list).not.toHaveTextContent(/sample data/);
+      const p = await openPanel(user, "Marco");
+      const row = box(p, "approve plans").closest("li")!;
+      expect(row).toHaveTextContent(/Given on /);
+      expect(p).not.toHaveTextContent(/sample data/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("Settings → Automations non ha la nota del prototipo", async () => {
+    vi.stubEnv("VITE_STUBWISE_BUILD", "app");
+    try {
+      setSessionPersonId(LAURA);
+      renderRoute("/p/ACQ/settings/automations", LAURA);
+      expect(await screen.findByRole("heading", { level: 1, name: "Automations" })).toBeVisible();
+      expect(await screen.findByText("Correction cap")).toBeVisible();
+      expect(screen.queryByText(/^Prototype:/)).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 

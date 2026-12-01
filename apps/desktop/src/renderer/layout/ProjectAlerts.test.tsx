@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { alerts, failNext, resetApi, setLatency } from "../data/api";
 import { setSessionPersonId } from "../data/session";
 import { grantProjectRole } from "../data/viewer";
@@ -46,6 +46,23 @@ describe("popover «Alerts»", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Alerts in AUD" })).toBeNull());
     expect(await bell()).toHaveFocus();
+  });
+
+  // 1° dic 2026: nella build app il Telefono è la push vera, come in Preferenze.
+  it("build app: la nota del Telefono dice la push, non il prototipo", async () => {
+    vi.stubEnv("VITE_STUBWISE_BUILD", "app");
+    try {
+      setSessionPersonId(LAURA);
+      renderRoute("/p/AUD/overview", LAURA);
+      const user = userEvent.setup();
+      const pop = await openPopover(user);
+      expect(
+        within(pop).getByText("Sent as a push notification to the Stubwise app on your phone."),
+      ).toBeVisible();
+      expect(pop).not.toHaveTextContent(/prototype/i);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("m9: cambiando pagina (tastiera, ⌘K) il popover si chiude", async () => {

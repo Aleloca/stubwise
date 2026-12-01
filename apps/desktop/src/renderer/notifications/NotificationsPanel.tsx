@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import {
   useAlertSubscriptions,
+  useMarkAllNotificationsRead,
   useMarkNotification,
   useMuteFromNotification,
   useNotifications,
@@ -26,7 +27,7 @@ import { useRestoreFocus } from "../layout/useRestoreFocus";
 import { NOTIFICATIONS_EVENT } from "../layout/useShortcuts";
 import { DeptLegend } from "../layout/DeptStrip";
 import { NotificationItem, type AlertOfNotification, type Change } from "./NotificationItem";
-import { tabOf, type Tab } from "./time";
+import { tabOf, unreadCount, type Tab } from "./time";
 
 const TABS: Tab[] = ["new", "snoozed", "archived"];
 
@@ -65,6 +66,7 @@ function Panel({ onClose }: { onClose: () => void }) {
   const notifications = useNotifications();
   const projects = useProjects();
   const mark = useMarkNotification();
+  const markAll = useMarkAllNotificationsRead();
   const reach = useReachChatMessage();
   const toast = useToast();
   const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({
@@ -96,6 +98,12 @@ function Panel({ onClose }: { onClose: () => void }) {
   }, [notifications.data]);
 
   const visible = grouped[tab];
+  // «Segna tutte come lette»: spento se non c'è niente da leggere (lo stesso
+  // conteggio della campanella). Ottimistico: un errore rimette le cache e lo dice.
+  const unread = notifications.data ? unreadCount(notifications.data) : 0;
+  function markAllRead() {
+    markAll.mutate(undefined, { onError: () => toast.error(t("notifications.markAllReadError")) });
+  }
 
   // Gli avvisi del catalogo: il menu «⋯» legge lo stato di adesso della riga
   // dalle Preferenze (la stessa query della pagina e del popover).
@@ -204,26 +212,36 @@ function Panel({ onClose }: { onClose: () => void }) {
     >
       <div className="flex h-14 shrink-0 items-center justify-between border-b border-rule pr-3 pl-4">
         <h2 className="text-lg font-semibold text-ink">{t("notifications.title")}</h2>
-        <button
-          type="button"
-          aria-label={t("notifications.close")}
-          onClick={onClose}
-          className="grid size-8 place-items-center rounded-lg text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
-        >
-          <svg
-            viewBox="0 0 16 16"
-            width={16}
-            height={16}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.5}
-            strokeLinecap="round"
-            aria-hidden="true"
-            focusable="false"
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={markAllRead}
+            disabled={unread === 0}
+            className="rounded-md px-2 py-1 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink disabled:pointer-events-none disabled:opacity-50"
           >
-            <path d="m4 4 8 8M12 4l-8 8" />
-          </svg>
-        </button>
+            {t("notifications.markAllRead")}
+          </button>
+          <button
+            type="button"
+            aria-label={t("notifications.close")}
+            onClick={onClose}
+            className="grid size-8 place-items-center rounded-lg text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+          >
+            <svg
+              viewBox="0 0 16 16"
+              width={16}
+              height={16}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.5}
+              strokeLinecap="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <path d="m4 4 8 8M12 4l-8 8" />
+            </svg>
+          </button>
+        </div>
       </div>
 
       <div

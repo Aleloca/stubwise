@@ -661,4 +661,39 @@ describe("le azioni che la build app non ha (review F4, I1)", () => {
     // Il menu «⋯» della riga aveva solo «Disconnect»: non c'è.
     expect(within(row).queryByRole("button", { name: "More actions for Ordini" })).toBeNull();
   });
+
+  // 1° dic 2026: su una sorgente non collegata la riga non ha «Simulate» spento
+  // (era del prototipo, col perché «Reconnect … to receive events»).
+  it("una sorgente scaduta: nessun «Simulate» spento sulla riga", async () => {
+    instance.permissions = ["integrations.manage"];
+    const SOURCE_ID = "99999999-9999-4999-8999-999999999992";
+    const source = {
+      id: SOURCE_ID,
+      kind: "webhook",
+      name: "Resi",
+      status: "expired",
+      connectedById: ME_ID,
+      connectedAt: "2026-11-13T09:00:00.000Z",
+      sampleEvents: [],
+      fields: [],
+      permissions: { manage: true },
+      usedBy: null,
+    };
+    install({
+      "GET /api/automation-sources": { body: { items: [source] } },
+      "GET /api/client-links": { body: { items: [] } },
+    });
+    renderRoute("/automations/sources");
+    const rowEl = await waitFor(
+      () => {
+        const el = document.querySelector<HTMLElement>(`[data-source-row="${SOURCE_ID}"]`);
+        expect(el).not.toBeNull();
+        return el!;
+      },
+      { timeout: 3000 },
+    );
+    const row = rowEl.closest("li")!;
+    expect(within(row).queryByRole("button", { name: /Simulate/ })).toBeNull();
+    expect(row.textContent).not.toMatch(/Simulate|to receive events/);
+  });
 });

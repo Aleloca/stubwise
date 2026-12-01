@@ -9,6 +9,7 @@ import {
   type ProjectSettingsView,
   type ProjectSwitch,
 } from "../../data/queries";
+import { isAppBuild } from "../../data/build";
 import type { Project } from "../../data/types";
 import { SaveBar } from "../admin/parts";
 import { ErrorLine } from "../entry/parts";
@@ -297,7 +298,11 @@ function AutomationForm({ view, onReload }: { view: ProjectSettingsView; onReloa
         </div>
       </section>
 
-      <p className="mt-8 text-xs text-ink-faint">{t("settings.automations.prototype")}</p>
+      {/* Nel prototipo gli interruttori accendono solo le parti visibili; nella
+          build app sono quelli veri del server (1° dic 2026): la nota no. */}
+      {!isAppBuild() && (
+        <p className="mt-8 text-xs text-ink-faint">{t("settings.automations.prototype")}</p>
+      )}
 
       {canEdit && (changes > 0 || justSaved || write.message) && (
         // Figlia diretta della colonna del contenuto, senza involucro: `sticky`

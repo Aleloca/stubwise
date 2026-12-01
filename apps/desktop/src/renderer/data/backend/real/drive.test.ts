@@ -126,6 +126,8 @@ describe("il Drive nella build app: le letture", () => {
     });
     const google = await drive.searchDrive("piano", { source: "google" });
     expect(google.outside.map((o) => o.googleFileId)).toEqual(["g-9"]);
+    // Dove si apre su Google (1° dic 2026): dal mime del server, come `recordOpen`.
+    expect(google.outside[0]!.url).toBe("https://docs.google.com/document/d/g-9/edit");
     expect(query(seen.find((r) => r.path.startsWith("/api/drive/files"))!.path).get("source")).toBe("google");
     // Solo caricati, o i file di una persona: niente Drive fuori dai progetti.
     const before = seen.filter((r) => r.path.startsWith("/api/drive/google/outside")).length;

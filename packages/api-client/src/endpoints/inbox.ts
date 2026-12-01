@@ -6,6 +6,7 @@ import {
   type notificationKindSchema,
   snoozeResultSchema,
   unreadCountSchema,
+  inboxReadAllResultSchema,
 } from "@stubwise/shared";
 import type {
   AlertMuteResult,
@@ -18,6 +19,7 @@ import type {
   SnoozeResult,
   SnoozeUntil,
   UnreadCount,
+  InboxReadAllResult,
 } from "@stubwise/shared";
 import type { ApiRequest } from "../client.js";
 import { seg, toQuery } from "../query.js";
@@ -108,6 +110,15 @@ export function createInboxEndpoints(request: ApiRequest) {
     /** Segna la notifica come letta. Idempotente (204 anche se lo era già). */
     read(id: string): Promise<void> {
       return request("POST", `/api/inbox/${seg(id)}/read`);
+    },
+
+    /**
+     * «Segna tutte come lette»: `read_at` su ogni notifica non letta, con i
+     * filtri facoltativi della lista (progetto, tipo). Non tocca lo stato.
+     */
+    readAll(filters: Pick<InboxFilters, "projectId" | "kind"> = {}): Promise<Reader<InboxReadAllResult>> {
+      const query = toQuery({ projectId: filters.projectId, kind: filters.kind });
+      return request("POST", `/api/inbox/read-all${query}`, undefined, inboxReadAllResultSchema);
     },
 
     /** Rinvia la notifica; la scadenza torna indietro per dirlo senza ricaricare. */

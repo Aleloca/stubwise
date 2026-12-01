@@ -129,6 +129,7 @@ export default defineConfig({
             { label: "Tasks", slug: "app/tasks" },
             { label: "Planning and filters", slug: "app/planning" },
             { label: "Requests", slug: "app/requests" },
+            { label: "Closing what's done", slug: "app/closures" },
             { label: "Claude", slug: "app/working-with-claude" },
             { label: "Automations", slug: "app/automations" },
             { label: "Mail and calendar", slug: "app/mail-calendar" },
