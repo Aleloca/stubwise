@@ -127,6 +127,16 @@ describe("«Già fatta» sulle proposte della posta (prototipo)", () => {
     expect(await mail.getMailProposal(id)).toMatchObject({ canAlreadyDone: true });
   });
 
+  it("chiude SOLO il traguardo nato dalla proposta: uno che c'era già con lo stesso nome resta aperto", async () => {
+    // Revisione della PR #172, M5: il traguardo di qualcun altro, aperto per buone ragioni, non si tocca.
+    state.milestones.push({ id: "ms-existing", projectId: AUD, name: "Billing close", description: "", dueDate: null, closed: false });
+    const id = addProposal([{ fn: "createMilestone", args: { projectId: AUD, name: "Billing close", dueDate: "2026-10-26" }, summary: "Milestone" }]);
+    await mail.alreadyDoneMailProposal(id);
+    expect(state.milestones.find((m) => m.id === "ms-existing")?.closed).toBe(false);
+    const born = state.milestones.filter((m) => m.name === "Billing close" && m.id !== "ms-existing");
+    expect(born.map((m) => m.closed)).toEqual([true]);
+  });
+
   it("la conferma resta la conferma: la task nasce aperta e la proposta non è «già fatta»", async () => {
     await mail.confirmMailProposal(SHARED);
     expect(familyOf(tasksTitled(VAT_TASK)[0]!.statusId)).not.toBe("closed");
