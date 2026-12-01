@@ -58,7 +58,13 @@ export function Outcome({
       return (
         <p role="status" className="text-sm text-ink [overflow-wrap:anywhere]">
           <span className="font-semibold">
-            {mine ? t("mail.outcome.confirmedByYou") : t("mail.outcome.confirmedBy", { name })}
+            {p.alreadyDone
+              ? mine
+                ? t("mail.outcome.alreadyDoneByYou")
+                : t("mail.outcome.alreadyDoneBy", { name })
+              : mine
+                ? t("mail.outcome.confirmedByYou")
+                : t("mail.outcome.confirmedBy", { name })}
           </span>
           <span className="num text-ink-muted">{when}</span>
           <Codes codes={p.resultCodes} />

@@ -2,6 +2,7 @@ import { calendarEvents, calendarProposalRecipients, calendarProposals, googleAc
 import { permissionForProposalAction, projectPermissionsOfUser } from "@stubwise/notifications";
 import type { MailProposal } from "@stubwise/shared";
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { isAlreadyDoneOutcome } from "./already-done.js";
 import { answerGoogleProposal } from "./google-proposal.js";
 import type { DecideResult } from "./mail-proposals-decide.js";
 import { cardRule, legacyStatus, mapError, modelActions, personOf, type CardEvent, type CardState } from "./mail-proposals-legacy.js";
@@ -96,6 +97,8 @@ export async function listCalendarProposals(db: Db, viewerId: string, filter: { 
       excerpt: "",
       actions: actions.map((a) => a.action),
       canConfirm,
+      // «Già fatta»: la regola della conferma (1 dic 2026).
+      canAlreadyDone: canConfirm,
       canHand: false,
       canReassign: false,
       editable: false,
@@ -105,6 +108,7 @@ export async function listCalendarProposals(db: Db, viewerId: string, filter: { 
       decidedAt: closedAt?.toISOString() ?? null,
       confirmedIndices: [],
       results: [],
+      alreadyDone: status === "confirmed" && isAlreadyDoneOutcome(row.event.outcome),
       error: null,
       handedAt: null,
       handedBy: null,
@@ -122,7 +126,7 @@ export async function decideCalendar(
   db: Db,
   viewerId: string,
   id: string,
-  decision: { kind: "confirm"; indices?: number[] | undefined; edits?: unknown } | { kind: "ignore" } | { kind: "hand" } | { kind: "reassign"; projectId: string },
+  decision: { kind: "confirm"; indices?: number[] | undefined; edits?: unknown; alreadyDone?: true } | { kind: "ignore" } | { kind: "hand" } | { kind: "reassign"; projectId: string },
 ): Promise<DecideResult | null> {
   const [row] = await calendarRows(db, viewerId, { id });
   if (!row) return decideShared(db, viewerId, id, decision);
@@ -145,13 +149,15 @@ export async function decideCalendar(
     if (index < 0) return { ok: false, error: "invalid_selection" };
     optionIndices = [index];
   }
+  const alreadyDone = decision.kind === "confirm" && decision.alreadyDone === true;
   const answered = await answerGoogleProposal(db, {
     notificationId: row.notificationId,
     actor,
     ...(optionIndices.length === 1 ? { optionIndex: optionIndices[0]! } : { optionIndices }),
+    ...(alreadyDone ? { alreadyDone: true } : {}),
   });
   if (!answered.ok) return mapError(answered.error);
-  return decision.kind === "ignore" ? { ok: true, status: "ignored" } : { ok: true, status: "confirmed", results: [] };
+  return decision.kind === "ignore" ? { ok: true, status: "ignored" } : { ok: true, status: "confirmed", results: [], ...(alreadyDone ? { alreadyDone: true } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -283,6 +289,7 @@ async function sharedView(db: Db, viewerId: string, row: SharedRow): Promise<Mai
     excerpt: sharedExcerpt(proposal),
     actions: actions.map((a) => a.action),
     canConfirm,
+    canAlreadyDone: canConfirm,
     // Il calendario non si passa né si sposta (ruling R37).
     canHand: false,
     canReassign: false,
@@ -294,6 +301,7 @@ async function sharedView(db: Db, viewerId: string, row: SharedRow): Promise<Mai
     // Gli indici della card sono indici di OPZIONE: qui quelli delle azioni.
     confirmedIndices: status === "confirmed" ? actions.flatMap((a, i) => (chosen.includes(a.optionIndex) ? [i] : [])) : [],
     results: [],
+    alreadyDone: status === "confirmed" && isAlreadyDoneOutcome(proposal.outcome),
     error: proposal.error,
     handedAt: null,
     handedBy: null,
@@ -342,6 +350,7 @@ async function chooseView(db: Db, viewerId: string, row: SharedRow): Promise<Mai
     excerpt: sharedExcerpt(proposal),
     actions: [{ type: "choose_project", args: { projectIds: choosable }, label: "" }],
     canConfirm: false,
+    canAlreadyDone: false,
     canHand: false,
     canReassign: false,
     editable: false,
@@ -351,6 +360,7 @@ async function chooseView(db: Db, viewerId: string, row: SharedRow): Promise<Mai
     decidedAt: proposal.decidedAt?.toISOString() ?? null,
     confirmedIndices: [],
     results: [],
+    alreadyDone: false,
     error: proposal.error,
     handedAt: null,
     handedBy: null,
@@ -495,7 +505,7 @@ async function decideShared(
   db: Db,
   viewerId: string,
   id: string,
-  decision: { kind: "confirm"; indices?: number[] | undefined; edits?: unknown } | { kind: "ignore" } | { kind: "hand" } | { kind: "reassign"; projectId: string },
+  decision: { kind: "confirm"; indices?: number[] | undefined; edits?: unknown; alreadyDone?: true } | { kind: "ignore" } | { kind: "hand" } | { kind: "reassign"; projectId: string },
 ): Promise<DecideResult | null> {
   const [row] = await sharedRows(db, viewerId, { id });
   if (!row) return null;
@@ -526,10 +536,12 @@ async function decideShared(
     if (index < 0) return { ok: false, error: "invalid_selection" };
     optionIndices = [index];
   }
+  const alreadyDone = decision.kind === "confirm" && decision.alreadyDone === true;
   const answered = await answerGoogleProposal(db, {
     notificationId: row.notificationId,
     actor,
     ...(optionIndices.length === 1 ? { optionIndex: optionIndices[0]! } : { optionIndices }),
+    ...(alreadyDone ? { alreadyDone: true } : {}),
   });
   if (!answered.ok) {
     if (answered.error === "already_handled") {
@@ -538,7 +550,7 @@ async function decideShared(
     }
     return mapError(answered.error);
   }
-  return decision.kind === "ignore" ? { ok: true, status: "ignored" } : { ok: true, status: "confirmed", results: [] };
+  return decision.kind === "ignore" ? { ok: true, status: "ignored" } : { ok: true, status: "confirmed", results: [], ...(alreadyDone ? { alreadyDone: true } : {}) };
 }
 
 /** Le persone che una proposta condivisa del calendario nomina (per il 409 `already_handled`, come `mailParticipantIds`). */

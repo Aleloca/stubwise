@@ -8614,3 +8614,65 @@ deploy o di un rollback che la tocca.
   `closures_backfill` le legge solo l'Utilizzo (un'operazione che non conosce
   si mostra col suo nome). Dopo un rollback, prima di riportare su il
   rilascio non c'è niente da togliere.
+- **«Già fatta» (1 dic 2026)**: ramo `feat/gia-fatta`. Piano
+  `docs/plans/2026-12-01-gia-fatta.md`; invariante in
+  `docs/invariants/mail-calendar.md`. Un bottone «Già fatta» accanto a
+  Conferma sulle proposte della posta e del calendario: le azioni si
+  eseguono come la conferma ma nascono già chiuse (task fatta, traguardo
+  completato, richiesta archiviata senza stima), la proposta resta
+  `confirmed` con `alreadyDone`, e il registro decisioni prende una riga da
+  template. Rotta nuova `POST /api/me/mail/proposals/:id/already-done`;
+  `decide_mail_proposal` dell'MCP guadagna `already_done` (changeset
+  `@stubwise/mcp` + `@stubwise/claude-plugin`, esce con Release).
+  - **Una migrazione, `0256_gia_fatta_nasce_zitto`** (revisione della PR,
+    I1): ciò che nasce già fatto non accende automazioni né Chat. Riscrive
+    `automation_event_task_created` (salta una task nata in uno stato
+    «closed») e ricrea `backlog_items_automation_request_created` e
+    `backlog_items_chat_request_new` con `status <> 'archived'` nel WHEN.
+    Nessuna colonna, nessun enum: la applica il server all'avvio. Nessuna
+    env, nessun `notification_kind` nuovo. Gli esiti sono jsonb senza CHECK
+    (`email_proposals.outcome` `{type: "already_done"}`, `alreadyDone: true`
+    negli esiti del calendario).
+  - ⚠️ **CAMBIO DI COMPORTAMENTO, anche fuori da «Già fatta» (voluto,
+    decisione del maintainer)**: una task creata GIÀ CHIUSA da qualunque
+    porta (l'app con «Fatto» scelto nel dialogo di creazione, l'MCP, Claude,
+    «Già fatta») «nasce fatta»: non pubblica `task_created`, non pubblica
+    `task_closed` (né l'evento delle automazioni né il messaggio della Chat:
+    quei trigger sono sull'UPDATE che ENTRA in «closed», e una task nata
+    chiusa non ci entra), e non accoda la doc di prodotto (lo fa solo
+    «Già fatta», esplicitamente). Una richiesta creata `archived` non
+    pubblica `request_created` né `request_new`. **Per le automazioni
+    esistenti con inizio «task creata»**: fino a questo rilascio una task
+    creata direttamente chiusa le faceva partire, da qui no — e non parte
+    nemmeno un'automazione su «task chiusa». Prima del deploy, se un progetto
+    conta su quel comportamento, il proprietario dell'automazione va
+    avvisato: la task va creata aperta e poi chiusa. Per sapere se succede:
+    ```sql
+    select count(*) from tickets t join project_statuses s on s.id = t.status_id
+     where s.family = 'closed' and t.closed_at - t.created_at < interval '1 second'
+       and t.created_at > now() - interval '90 days';
+    ```
+    (le task nate chiuse negli ultimi 90 giorni; quelle di «Già fatta» ci
+    entrano solo dopo il deploy). Regola: `docs/invariants/automations.md`,
+    «Ciò che NASCE già fatto non è un evento».
+  **Ordine**: `server`, poi `caddy` (il bottone e le etichette). Il
+  `worker` non cambia comportamento (nessun suo file è toccato): non serve
+  ribuildarlo.
+  **Controllo dopo il deploy**: in «Da decidere» una proposta che posso
+  confermare ha «Già fatta»; dopo, la Posta dice «Segnata già fatta da te».
+  ```sql
+  select id, status, outcome from email_proposals where outcome->>'type' = 'already_done' order by decided_at desc limit 5;
+  select title, source_key from project_decisions where source_key like '%:already_done:%' order by decided_at desc limit 5;
+  ```
+  **Rollback**: `server` e `caddy` scendono INSIEME (un caddy nuovo su un
+  server di prima non mostra il bottone, perché `canAlreadyDone` manca, ma
+  tenerli allineati evita sorprese). È sicuro: il server di prima legge una
+  proposta «già fatta» come una confermata qualunque (lo stato è
+  `actioned`), ignora l'esito, e le task, i traguardi, le richieste e le
+  righe del registro nate già chiuse restano tali. Niente da ripulire. La
+  0256 resta applicata ed è innocua per il server di prima: crea la task
+  «già fatta» aperta e poi la chiude con un UPDATE, quindi pubblica
+  `task_created` e `task_closed` come faceva prima della revisione. Il
+  pacchetto `@stubwise/mcp` già pubblicato con `already_done` contro un
+  server di prima riceve 404 su quella decisione (le altre funzionano).
+

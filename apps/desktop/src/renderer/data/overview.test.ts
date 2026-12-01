@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  applyActions,
   createMilestone,
   deleteMilestone,
   failNext,
@@ -184,6 +185,27 @@ describe("traguardi (R-A6)", () => {
     expect((await updateMilestone(m.id, { closed: true })).closed).toBe(true);
     expect((await updateMilestone(m.id, { closed: false })).closed).toBe(false);
     await expect(updateMilestone(m.id, { name: "" })).rejects.toThrow("invalid: name");
+  });
+
+  it("un nome già usato nel progetto è `milestone_exists` (409 sul server), mai un doppione; le maiuscole contano", async () => {
+    setSessionPersonId("p-giulia");
+    await createMilestone("prj-mkx", { name: "Summer" });
+    const count = () => state.milestones.filter((m) => m.projectId === "prj-mkx" && m.name === "Summer").length;
+    await expect(createMilestone("prj-mkx", { name: " Summer " })).rejects.toThrow("milestone_exists");
+    expect(count()).toBe(1);
+    // Come `createMilestone` di `@stubwise/db`: confronto esatto, e per progetto.
+    expect((await createMilestone("prj-mkx", { name: "summer" })).name).toBe("summer");
+    expect((await createMilestone("prj-olv", { name: "Summer" })).projectId).toBe("prj-olv");
+  });
+
+  it("da Claude (fuori dalle proposte della posta) il doppione è un conflitto, come il catalogo del server", async () => {
+    setSessionPersonId("p-giulia");
+    await createMilestone("prj-mkx", { name: "Summer" });
+    const applied = applyActions("p-giulia", [
+      { fn: "createMilestone", args: { projectId: "prj-mkx", name: "Summer" }, summary: "Milestone" },
+    ]);
+    expect(applied).toMatchObject({ ok: false, index: 0, code: "conflict" });
+    expect(state.milestones.filter((m) => m.projectId === "prj-mkx" && m.name === "Summer")).toHaveLength(1);
   });
 
   it("eliminare un traguardo lascia le sue task, senza traguardo", async () => {

@@ -302,6 +302,7 @@ interface MailProposalView {
   actions?: Array<{ type: string; label: string; args?: Record<string, unknown> }>;
   blockedIndices?: number[];
   canConfirm?: boolean;
+  canAlreadyDone?: boolean;
   canHand?: boolean;
   canReassign?: boolean;
   origin?: { from: string; subject: string | null } | null;
@@ -329,7 +330,7 @@ function renderMailProposal(p: MailProposalView): string {
   const actions = choose
     ? [`    scegli il progetto (choose_project con project_id): ${candidates.join(", ") || "nessun candidato"}`]
     : (p.actions ?? []).map((a, i) => `    ${i}. ${a.label || a.type}${blocked.has(i) ? " (bloccata: ti manca il permesso nel progetto)" : ""}`);
-  const can = [p.canConfirm ? "confermare" : null, p.canHand ? "passare" : null, p.canReassign ? "spostare" : null].filter(Boolean);
+  const can = [p.canConfirm ? "confermare" : null, p.canAlreadyDone ? "segnare già fatta" : null, p.canHand ? "passare" : null, p.canReassign ? "spostare" : null].filter(Boolean);
   return [
     `- [${KIND_LABEL[kind] ?? kind}] ${what} (proposta: ${p.id}, ${status})`,
     ...actions,

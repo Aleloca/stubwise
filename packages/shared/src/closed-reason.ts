@@ -101,6 +101,15 @@ const REASONS: Record<string, ClosedReason> = {
     needsProject: false,
     failed: false,
   },
+  /**
+   * `apps/server/src/services/mail-proposals-decide.ts`,
+   * `executeMailProposal` con `alreadyDone` → `email_proposals` («Già
+   * fatta», 1 dic 2026; revisione della PR #172, M4): la proposta è eseguita
+   * (stato «confermata») ma ciò che è nato è nato già chiuso. A differenza
+   * degli esiti di {@link SUCCESSFUL_PROPOSAL_OUTCOMES}, qui il perché dice
+   * qualcosa che lo stato non dice: «Segnata già fatta».
+   */
+  already_done: { key: "closedReason.alreadyDone", needsProject: false, failed: false },
 };
 
 /**

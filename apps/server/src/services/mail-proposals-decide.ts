@@ -18,6 +18,7 @@ import {
   canSeeMeeting,
   ignoreProposalOption,
   permissionForMailAction,
+  permissionForMailAlreadyDone,
   projectPermissionsOfUser,
   projectViewerIds,
   publishNotification,
@@ -37,6 +38,13 @@ import { addSystemComment } from "./comments.js";
 import { createMilestone } from "./milestones.js";
 import { patchTicket } from "./tickets.js";
 import { assigneeIdsOf, proposalPermissionsOf } from "./mail-proposals.js";
+import {
+  createMilestoneAlreadyDone,
+  createRequestAlreadyDone,
+  createTaskAlreadyDone,
+  recordAlreadyDoneDecision,
+  type AlreadyDoneResult,
+} from "./already-done.js";
 
 /**
  * DECIDERE UNA PROPOSTA CONDIVISA DELLA POSTA (area 6, fetta 2, D4).
@@ -58,6 +66,12 @@ import { assigneeIdsOf, proposalPermissionsOf } from "./mail-proposals.js";
  * milestone, patch e commento delle task, registro decisioni da TEMPLATE, mai
  * prosa del modello), più la task (`createTicket`, con `source = email`:
  * contenuto venuto da fuori per la regola «almeno B»).
+ *
+ * «Già fatta» (1 dic 2026, {@link alreadyDoneMailProposal}) è la STESSA
+ * conferma — stesse regole, stessi indici, stesse modifiche, stessi permessi —
+ * ma ciò che nasce nasce già chiuso (`already-done.ts`), la proposta si chiude
+ * con l'esito `{ type: "already_done" }` e il registro decisioni prende una
+ * riga da template.
  */
 
 export type DecideError =
@@ -70,7 +84,7 @@ export type DecideError =
   | "invalid_target";
 
 export type DecideResult =
-  | { ok: true; status: "confirmed"; results: MailProposal["results"] }
+  | { ok: true; status: "confirmed"; results: MailProposal["results"]; alreadyDone?: boolean }
   | { ok: true; status: "failed"; error: string }
   | { ok: true; status: "ignored" }
   | { ok: true; status: "handed" }
@@ -219,15 +233,38 @@ function assigneeOf(action: StoredAction): string | null {
 
 class ActionFailed extends Error {}
 
-export async function confirmMailProposal(
+type ConfirmInput = { indices?: number[] | undefined; edits?: Record<string, Record<string, unknown>> | undefined };
+
+export function confirmMailProposal(db: Db, viewer: Viewer, id: string, input: ConfirmInput, lang: Language): Promise<DecideResult> {
+  return executeMailProposal(db, viewer, id, input, lang, false);
+}
+
+/**
+ * «Già fatta»: la conferma (stesso corpo, stesse regole) con i risultati nati
+ * già chiusi. Un id che non è una proposta condivisa della posta va al
+ * calendario, come la conferma (`decideLegacy` → `decideCalendar`).
+ */
+export function alreadyDoneMailProposal(db: Db, viewer: Viewer, id: string, input: ConfirmInput, lang: Language): Promise<DecideResult> {
+  return executeMailProposal(db, viewer, id, input, lang, true);
+}
+
+async function executeMailProposal(
   db: Db,
   viewer: Viewer,
   id: string,
-  input: { indices?: number[] | undefined; edits?: Record<string, Record<string, unknown>> | undefined },
+  input: ConfirmInput,
   lang: Language,
+  alreadyDone: boolean,
 ): Promise<DecideResult> {
   const loaded = await loadDecidable(db, viewer, id);
-  if (!loaded) return (await decideLegacy(db, viewer.id, id, { kind: "confirm", indices: input.indices, edits: input.edits })) ?? { ok: false, error: "not_found" };
+  if (!loaded) {
+    return (
+      (await decideLegacy(db, viewer.id, id, { kind: "confirm", indices: input.indices, edits: input.edits, ...(alreadyDone ? { alreadyDone: true as const } : {}) })) ?? {
+        ok: false,
+        error: "not_found",
+      }
+    );
+  }
   const { proposal, message, mailboxEmail, permissions } = loaded;
   if (!OPEN.has(proposal.status)) {
     return { ok: false, error: "already_handled", decidedBy: await decidedByOf(db, proposal.decidedByUserId) };
@@ -249,8 +286,10 @@ export async function confirmMailProposal(
   }
   if (input.edits && Object.keys(input.edits).some((k) => !indices.includes(Number(k)))) return { ok: false, error: "invalid_edits" };
 
+  // «Già fatta» chiede `backlog.edit` per la richiesta (nasce archiviata): M3.
+  const permissionFor = alreadyDone ? permissionForMailAlreadyDone : permissionForMailAction;
   for (const action of chosen) {
-    const needed = permissionForMailAction(action.type);
+    const needed = permissionFor(action.type);
     if (needed && !permissions.has(needed as ProjectPermission)) return { ok: false, error: "forbidden" };
   }
   // Un incaricato fuori dal progetto: lo si aggiunge come Contributor
@@ -277,7 +316,7 @@ export async function confirmMailProposal(
         const a = action.args;
         switch (action.type) {
           case "create_task": {
-            const ticket = await createTicket(tx as unknown as Db, {
+            const ticketInput = {
               projectId: proposal.projectId,
               title: String(a.title),
               body: typeof a.description === "string" ? a.description : "",
@@ -288,11 +327,26 @@ export async function confirmMailProposal(
               ...(typeof a.assigneeId === "string" ? { assigneeId: a.assigneeId } : {}),
               ...(typeof a.dueDate === "string" ? { dueDate: a.dueDate } : {}),
               requestedByUserId: viewer.id,
-            });
+            } as const;
+            const ticket = alreadyDone
+              ? await createTaskAlreadyDone(tx, ticketInput, viewer.id, { proposalId: proposal.id })
+              : await createTicket(tx as unknown as Db, ticketInput);
             results.push({ kind: "task", id: ticket.id, code: project?.code ? `${project.code}-${ticket.number}` : null });
             break;
           }
           case "create_backlog_item": {
+            if (alreadyDone) {
+              // Nata archiviata, senza intake né stima (`already-done.ts`).
+              const done = await createRequestAlreadyDone(tx, {
+                projectId: proposal.projectId,
+                title: String(a.title),
+                body: (typeof a.description === "string" && a.description.trim()) || subject,
+                requesterId: viewer.id,
+              });
+              if (!done.ok) throw new ActionFailed("target_gone");
+              results.push({ kind: "request", id: done.id, code: done.code });
+              break;
+            }
             const r = await enqueueBacklogIntake(tx, {
               projectId: proposal.projectId,
               title: String(a.title),
@@ -305,7 +359,8 @@ export async function confirmMailProposal(
             break;
           }
           case "create_milestone": {
-            const r = await createMilestone(tx, { projectId: proposal.projectId, name: String(a.name), dueDate: typeof a.dueDate === "string" ? a.dueDate : null });
+            const milestoneInput = { projectId: proposal.projectId, name: String(a.name), dueDate: typeof a.dueDate === "string" ? a.dueDate : null };
+            const r = alreadyDone ? await createMilestoneAlreadyDone(tx, milestoneInput) : await createMilestone(tx, milestoneInput);
             if (!r.ok && r.error !== "milestone_exists") throw new ActionFailed("target_gone");
             results.push({ kind: "milestone", id: r.ok ? r.milestone.id : "", code: null });
             break;
@@ -371,10 +426,23 @@ export async function confirmMailProposal(
           decidedAt: new Date(),
           confirmedIndices: indices.length < all.length ? indices : null,
           results,
+          // «Già fatta»: l'esito distinto, letto a lettura (`isAlreadyDoneOutcome`).
+          ...(alreadyDone ? { outcome: { type: "already_done" } } : {}),
         })
         .where(eq(emailProposals.id, id));
+      if (alreadyDone) {
+        await recordAlreadyDoneDecision(tx, {
+          projectId: proposal.projectId,
+          lang,
+          decidedByUserId: viewer.id,
+          // Un traguardo che c'era già (id vuoto) non è stato «completato».
+          results: results.map((r): AlreadyDoneResult => (r.kind === "milestone" && r.id === "" ? { kind: "milestone_exists" } : r)),
+          sourceRef: { proposalId: proposal.id },
+          origin: isMeeting ? { kind: "meeting", proposalId: proposal.id } : { kind: "email", proposalId: proposal.id, from, subject },
+        });
+      }
       await closeCards(tx, id);
-      return { ok: true as const, status: "confirmed" as const, results };
+      return { ok: true as const, status: "confirmed" as const, results, ...(alreadyDone ? { alreadyDone: true } : {}) };
     });
   } catch (err) {
     if (!(err instanceof ActionFailed)) throw err;

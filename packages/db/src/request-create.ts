@@ -20,6 +20,14 @@ export interface CreateRequestItemInput {
    * passo della F1 avvia lavoro AI senza nessuno davanti.
    */
   estimate?: boolean;
+  /**
+   * «Già fatta» (1 dic 2026): la richiesta nasce già chiusa (`archived`).
+   * Va con `estimate: false`: una stima di una richiesta chiusa è lavoro
+   * dell'AI senza scopo. Assente = `new`, come sempre.
+   */
+  status?: "archived";
+  /** Nata da fuori (un'email, un invito): la voce lo ricorda, come l'intake. */
+  externalOrigin?: "email";
 }
 
 /**
@@ -38,6 +46,8 @@ export async function createRequestItem(db: DbOrTx, input: CreateRequestItemInpu
         title: input.title,
         document: input.document,
         source: "manual",
+        ...(input.status ? { status: input.status } : {}),
+        ...(input.externalOrigin ? { externalOrigin: input.externalOrigin } : {}),
         ...(input.automationRunId ? { automationRunId: input.automationRunId } : {}),
         ...(input.supportConversationId ? { supportConversationId: input.supportConversationId } : {}),
       })

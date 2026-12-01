@@ -263,7 +263,10 @@ const ENTRIES: Record<Exclude<ClaudeActionFn, MoreCatalogFn>, Declaration> = {
     undoable: false,
     whoAction: "addRequests",
     run(me, args) {
-      const request = createRequestAs(me, args as unknown as NewRequestInput);
+      // `alreadyDone`: la mette solo «Già fatta» della posta (`mail/proposals.ts`).
+      const request = createRequestAs(me, args as unknown as NewRequestInput, {
+        archived: args.alreadyDone === true,
+      });
       return {
         codes: [request.code],
         projectIds: [request.projectId],
@@ -341,7 +344,10 @@ const ENTRIES: Record<Exclude<ClaudeActionFn, MoreCatalogFn>, Declaration> = {
         ...(args.description !== undefined ? { description: args.description as string } : {}),
         dueDate: (args.dueDate as string | null | undefined) ?? null,
       };
-      const milestone = createMilestoneAs(me, args.projectId as string, input);
+      // `alreadyDone`: la mette solo «Già fatta» della posta (`mail/proposals.ts`).
+      const milestone = createMilestoneAs(me, args.projectId as string, input, {
+        closed: args.alreadyDone === true,
+      });
       return {
         codes: [],
         projectIds: [milestone.projectId],

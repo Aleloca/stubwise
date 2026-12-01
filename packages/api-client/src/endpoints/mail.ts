@@ -190,6 +190,13 @@ export function createMailEndpoints(request: ApiRequest) {
     confirmProposal(id: string, body: { indices?: number[]; edits?: Record<string, Record<string, unknown>> } = {}): Promise<Reader<MailProposalDecision>> {
       return request("POST", `/api/me/mail/proposals/${seg(id)}/confirm`, body, mailProposalDecisionSchema);
     },
+    /**
+     * «Già fatta» (1 dic 2026): come la conferma (stesso corpo, stessi
+     * errori), ma ciò che nasce nasce già chiuso; l'esito ha `alreadyDone`.
+     */
+    alreadyDoneProposal(id: string, body: { indices?: number[]; edits?: Record<string, Record<string, unknown>> } = {}): Promise<Reader<MailProposalDecision>> {
+      return request("POST", `/api/me/mail/proposals/${seg(id)}/already-done`, body, mailProposalDecisionSchema);
+    },
     /** Conferma aggiungendo come Contributor gli incaricati fuori dal progetto: chiede la riconferma (`reauth_required`). */
     confirmProposalWithMembers(
       id: string,

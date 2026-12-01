@@ -63,7 +63,7 @@ vi.mock("@anthropic-ai/sdk", () => ({
 }));
 
 import { confirmClosure } from "./closures.js";
-import { confirmMailProposal } from "./mail-proposals-decide.js";
+import { alreadyDoneMailProposal, confirmMailProposal } from "./mail-proposals-decide.js";
 import { PROJECT_PERMISSIONS, type ProjectPermission } from "@stubwise/shared";
 import { preApprovePlan, resolvePlan, type Actor } from "./jobs.js";
 import { proceedWithProposal } from "./pulse.js";
@@ -294,6 +294,53 @@ describe("il registro decisioni non è mai scritto dall'AI — a runtime", () =>
   });
 });
 
+describe("il registro decisioni non è mai scritto dall'AI — «Già fatta»", () => {
+  it("«Già fatta» su una proposta della posta scrive la sua riga da template, senza chiamare nessun agente", async () => {
+    const ticketId = await seedTicket("Ticket da segnare già fatto");
+    const [workspace] = await db
+      .insert(googleWorkspaces)
+      .values({ name: "Acme", domains: ["acme.test"], clientId: "client-id", clientSecretEncrypted: "blob" })
+      .returning({ id: googleWorkspaces.id });
+    const [account] = await db
+      .insert(googleAccounts)
+      .values({ userId: maintainer.id, workspaceId: workspace!.id, email: `done-${randomUUID()}@acme.test`, googleSub: `sub-${randomUUID()}`, refreshTokenEncrypted: "blob" })
+      .returning({ id: googleAccounts.id });
+    const [message] = await db
+      .insert(emailMessages)
+      .values({ accountId: account!.id, gmailMessageId: `m-${randomUUID()}`, threadId: `t-${randomUUID()}`, fromAddress: "laura@cliente.test", subject: "Fatto", receivedAt: new Date(), projectId, status: "proposed" })
+      .returning({ id: emailMessages.id });
+    const [proposal] = await db
+      .insert(emailProposals)
+      .values({
+        emailMessageId: message!.id,
+        projectId,
+        rfcMessageId: `<${randomUUID()}@cliente.test>`,
+        audience: "mail_recipients",
+        status: "proposed",
+        classification: {
+          version: 2,
+          summary: "Fatto",
+          actions: [
+            { type: "create_task", args: { title: "Prosa del modello come titolo", description: "", assigneeId: null, dueDate: null } },
+            { type: "record_decision", args: { ticketId, title: "x", decision: "Testo generato dal modello, mai usato nel registro." } },
+          ],
+        },
+      })
+      .returning({ id: emailProposals.id });
+    await db.insert(emailProposalRecipients).values({ proposalId: proposal!.id, userId: maintainer.id, notificationId: null });
+
+    const result = await alreadyDoneMailProposal(db, { id: maintainer.id }, proposal!.id, {}, "it");
+    expect(result).toMatchObject({ ok: true, status: "confirmed", alreadyDone: true });
+
+    const [row] = await db.select().from(projectDecisions).where(eq(projectDecisions.sourceKey, `email:already_done:${proposal!.id}`));
+    expect(row!.title).toBe("Già fatta: Fatto");
+    // Né il testo né il titolo del modello: solo template, mittente, oggetto e codici.
+    expect(JSON.stringify(row)).not.toContain("Testo generato dal modello");
+    expect(JSON.stringify(row)).not.toContain("Prosa del modello");
+    expectNoAgentCalled();
+  });
+});
+
 describe("il registro decisioni non è mai scritto dall'AI — la conferma di una chiusura", () => {
   it("«Chiudi» su una card «Sembra fatta» scrive la decisione da template, senza chiamare nessun agente", async () => {
     const [task] = await db
@@ -382,6 +429,9 @@ describe("il registro decisioni non è mai scritto dall'AI — sul sorgente", ()
     // Review F5a, punto 4: chi conferma una proposta (anche di una riunione)
     // scrive nel registro da TEMPLATE (`decision.meeting.*`), mai un run.
     "./mail-proposals-decide.ts",
+    // «Già fatta» (1 dic 2026): lo stato finale di ciò che nasce e la riga
+    // del registro da TEMPLATE (`decision.alreadyDone.*`), per posta e calendario.
+    "./already-done.ts",
     // Chiusure automatiche: la conferma di una card «Sembra fatta» scrive nel
     // registro da TEMPLATE (`decision.closure.*`), e lo scrittore unico delle
     // chiusure non esegue run (le automatiche non entrano nel registro).

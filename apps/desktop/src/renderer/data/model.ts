@@ -2720,6 +2720,11 @@ export interface MailProposal {
   handedById: string | null;
   /** Confermata solo in parte: gli indici delle azioni eseguite. */
   confirmedActions?: number[];
+  /**
+   * Decisa con «Già fatta» (1 dic 2026): `status` resta `confirmed` (le azioni
+   * sono state eseguite) e ciò che è nato è nato già chiuso. Assente = no.
+   */
+  alreadyDone?: boolean;
   /** Chi ha scelto il progetto di un'email incerta (`chooseProject` risolta). */
   projectChosenById?: string;
 }
@@ -2740,6 +2745,13 @@ export interface MailProposalFilters {
 export interface MailProposalView {
   proposal: MailProposal;
   canConfirm: boolean;
+  /**
+   * «Già fatta»: eseguire le azioni creandole già chiuse. La regola è quella
+   * della conferma, ma la dice il livello dati (il server nella build app):
+   * la scheda la legge, non la deduce da `canConfirm`. Assente = no (un server
+   * di prima non ha la rotta).
+   */
+  canAlreadyDone?: boolean;
   canHand: boolean;
   /**
    * Chi guarda può spostarla su un altro progetto di cui è membro

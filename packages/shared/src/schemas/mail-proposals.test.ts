@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readerSchema, UNKNOWN } from "../reader.js";
 import { mailThreadItemSchema, mailThreadMessageSchema } from "./google.js";
-import { mailProposalListSchema, mailProposalSchema } from "./mail-proposals.js";
+import { mailProposalDecisionSchema, mailProposalListSchema, mailProposalSchema } from "./mail-proposals.js";
 
 /**
  * Area 6, F2: i campi nuovi della Posta (importanza, scadenza, progetti per
@@ -106,5 +106,22 @@ describe("F5a, review del renderer: `MeetingSummary.email.accountId`", () => {
     const { meetingSummarySchema } = await import("./google.js");
     const old = readerSchema(meetingSummarySchema).parse({ noteId: "11111111-1111-4111-8111-111111111111", doc: "ready", email: { threadId: "t1", messageId: "22222222-2222-4222-8222-222222222222", at: "2026-11-13T09:00:00.000Z" } });
     expect(old.email).toMatchObject({ threadId: "t1", accountId: null });
+  });
+});
+
+describe("«Già fatta» (1 dic 2026): i campi nuovi sono additivi", () => {
+  it("una proposta di un server di prima, senza `alreadyDone` né `canAlreadyDone`, si legge con falso", () => {
+    const p = readerSchema(mailProposalSchema).parse(PROPOSAL);
+    expect(p.alreadyDone).toBe(false);
+    expect(p.canAlreadyDone).toBe(false);
+  });
+
+  it("un esito di decisione di un server di prima, senza `alreadyDone`, si legge con falso", () => {
+    expect(readerSchema(mailProposalDecisionSchema).parse({ status: "confirmed" }).alreadyDone).toBe(false);
+  });
+
+  it("i campi, quando ci sono, arrivano", () => {
+    const p = readerSchema(mailProposalSchema).parse({ ...PROPOSAL, status: "confirmed", alreadyDone: true, canAlreadyDone: false });
+    expect(p).toMatchObject({ status: "confirmed", alreadyDone: true });
   });
 });

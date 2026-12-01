@@ -3525,6 +3525,8 @@ export function useDecideMailProposalNow() {
   return {
     confirm: (id: string, input: api.mail.ConfirmMailProposalInput) =>
       settle(api.mail.confirmMailProposal(id, input)),
+    alreadyDone: (id: string, input: api.mail.AlreadyDoneMailProposalInput) =>
+      settle(api.mail.alreadyDoneMailProposal(id, input)),
     ignore: (id: string) => settle(api.mail.ignoreMailProposal(id)),
     hand: (id: string) => settle(api.mail.handMailProposal(id)),
     /** Rilegge la proposta dopo un `already_handled`: chi l'ha decisa, come, cosa è nato. */
@@ -3536,6 +3538,15 @@ export function useConfirmMailProposal() {
   return useWrite(
     ({ id, ...input }: { id: string } & api.mail.ConfirmMailProposalInput) =>
       api.mail.confirmMailProposal(id, input),
+    MAIL_CONFIRM_AREAS,
+  );
+}
+
+/** «Già fatta»: come la conferma, con i risultati nati già chiusi (rilegge le stesse aree). */
+export function useAlreadyDoneMailProposal() {
+  return useWrite(
+    ({ id, ...input }: { id: string } & api.mail.AlreadyDoneMailProposalInput) =>
+      api.mail.alreadyDoneMailProposal(id, input),
     MAIL_CONFIRM_AREAS,
   );
 }

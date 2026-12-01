@@ -230,12 +230,14 @@ describe("endpoints mail", () => {
     });
     const c = createStubwiseClient({ baseUrl: "", getAuthHeader: () => null, fetch: fetchImpl });
     const out = await c.mail.confirmProposal(ID, { indices: [0], edits: { "0": { title: "X" } } });
-    expect(out).toEqual({ status: "confirmed", results: [{ kind: "task", id: "t1", code: "AUD-12" }], error: null, projectId: null });
+    // Un server di prima non manda `alreadyDone`: falso.
+    expect(out).toEqual({ status: "confirmed", results: [{ kind: "task", id: "t1", code: "AUD-12" }], alreadyDone: false, error: null, projectId: null });
     await c.mail.confirmProposalWithMembers(ID, { addOutsiders: [ID] });
     await c.mail.ignoreProposal(ID);
     await c.mail.handProposal(ID);
     await c.mail.reassignProposal(ID, ID);
     await c.mail.chooseProposalProject(ID, ID);
+    await c.mail.alreadyDoneProposal(ID, { indices: [1] });
     expect(calls.map(([url]) => url.replace(`/api/me/mail/proposals/${ID}`, ""))).toEqual([
       "/confirm",
       "/confirm-with-members",
@@ -243,8 +245,10 @@ describe("endpoints mail", () => {
       "/hand",
       "/reassign",
       "/choose-project",
+      "/already-done",
     ]);
     expect(calls[0]![1]).toEqual({ indices: [0], edits: { "0": { title: "X" } } });
+    expect(calls[6]![1]).toEqual({ indices: [1] });
     expect(calls[4]![1]).toEqual({ projectId: ID });
   });
 

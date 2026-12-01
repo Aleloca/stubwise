@@ -6,6 +6,7 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { apiError } from "../errors.js";
 import {
+  alreadyDoneMailProposal,
   chooseMailProposalProject,
   confirmMailProposal,
   confirmMailProposalWithMembers,
@@ -95,7 +96,7 @@ export async function meMailProposalsRoutes(instance: FastifyInstance): Promise<
     if (result.ok) {
       switch (result.status) {
         case "confirmed":
-          return { status: result.status, results: result.results };
+          return { status: result.status, results: result.results, alreadyDone: result.alreadyDone ?? false };
         case "failed":
           return { status: result.status, error: result.error };
         case "moved":
@@ -145,6 +146,40 @@ export async function meMailProposalsRoutes(instance: FastifyInstance): Promise<
     },
     async (request, reply) =>
       send(request, reply, await confirmMailProposal(app.db, request.user!, request.params.id, request.body, request.user!.language)),
+  );
+
+  /**
+   * «Già fatta» (1 dic 2026): come la conferma — stesso corpo, stesse regole,
+   * stessi permessi per ogni azione scelta — ma ciò che nasce nasce già chiuso
+   * (la task nella famiglia `done`, il traguardo completato, la richiesta
+   * archiviata senza stima) e la proposta si chiude con l'esito «già fatta».
+   * Vale per le proposte della posta e del calendario (per casella e
+   * condivise). Nessun ramo «con membri»: un incaricato fuori dal progetto è
+   * `invalid_assignee`, si sceglie un altro o si lascia senza.
+   */
+  app.post(
+    "/:id/already-done",
+    {
+      config: {
+        access: { kind: "user" },
+        mcp: {
+          action: "mail.alreadyDoneProposal",
+          summary: "Segna come già fatta una proposta della posta o del calendario: esegue le azioni creandole già chiuse.",
+          effect: "write",
+          tool: "decide_mail_proposal",
+        },
+      },
+      schema: {
+        params: idParams,
+        body: z.object({
+          indices: z.array(z.number().int().nonnegative()).max(20).optional(),
+          edits: z.record(z.string(), z.record(z.string(), z.unknown())).optional(),
+        }),
+        response: decideResponses,
+      },
+    },
+    async (request, reply) =>
+      send(request, reply, await alreadyDoneMailProposal(app.db, request.user!, request.params.id, request.body, request.user!.language)),
   );
 
   /** «Ignora»: la chiude per tutti i destinatari. */

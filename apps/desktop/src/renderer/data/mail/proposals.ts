@@ -1,6 +1,6 @@
 import i18n from "../../i18n";
 import { applyActions } from "../api-mutations";
-import { noteMailSource } from "../productDocs/sourceEvents";
+import { noteMailSource, noteProductSource } from "../productDocs/sourceEvents";
 import { PEOPLE } from "../seed/people";
 import { isHiddenId, personMasker } from "../access/hidden";
 import { copy, gate, newId, now, state } from "../store";
@@ -141,6 +141,18 @@ function canConfirmNow(me: string, p: MailProposal): boolean {
 }
 
 /**
+ * «Già fatta» chiede ciò che chiede la conferma e, per una richiesta, anche
+ * `backlog.edit`: la richiesta nasce ARCHIVIATA, un atto da chi cura il
+ * backlog (come il server, `permissionForMailAlreadyDone`, revisione M3).
+ */
+function canMarkAlreadyDone(me: string, p: MailProposal, actions: ProposedAction[]): boolean {
+  return (
+    canDo(me, p, actions) &&
+    (!actions.some((a) => a.fn === "createRequest") || can(viewerFor(me), "backlog.edit", p.projectId))
+  );
+}
+
+/**
  * La proposta come la vede chi guarda. Di una `chooseProject` restano solo
  * i progetti di cui è membro (e le loro azioni): gli altri non li nomina.
  */
@@ -191,6 +203,8 @@ function viewOf(
   return {
     proposal,
     canConfirm,
+    // «Già fatta»: la regola della conferma, con `backlog.edit` per una richiesta (come il server).
+    canAlreadyDone: canConfirm && canMarkAlreadyDone(me, p, p.actions),
     canHand: p.status === "open" && p.source !== "calendar" && !isChoosing(p) && !canConfirm,
     canReassign:
       reassignable(me, p) &&
@@ -468,7 +482,7 @@ export async function confirmMailProposal(
   }
   if (adding.length > 0 && requireReauth(me, "admin.addMember"))
     return { status: "refused", ok: false, error: "reauth_required" };
-  const result = applyActions(me, withEmailWords(p, actions));
+  const result = applyActions(me, withEmailWords(p, actions), { existingMilestoneOk: true });
   if (!result.ok) {
     decide(p, me, "failed");
     p.error = result.code;
@@ -480,6 +494,98 @@ export async function confirmMailProposal(
   p.resultCodes = result.codes;
   if (indexes) p.confirmedActions = indexes;
   return { status: "confirmed", resultCodes: [...result.codes] };
+}
+
+/** «Già fatta»: le azioni da eseguire e i campi cambiati, come la conferma (senza chi aggiungere). */
+export type AlreadyDoneMailProposalInput = Pick<ConfirmMailProposalInput, "actionIndexes" | "edits">;
+
+/** Il primo stato della famiglia «closed» del progetto: dove nasce una task già fatta. */
+function closedStatusOf(projectId: string): string | undefined {
+  return state.statuses
+    .filter((s) => s.projectId === projectId && s.family === "closed")
+    .sort((a, b) => a.order - b.order)[0]?.id;
+}
+
+/**
+ * «Già fatta» (1 dic 2026, come il server: `docs/plans/2026-12-01-gia-fatta.md`):
+ * la conferma, con le stesse regole (permessi di ogni azione scelta, indici,
+ * campi cambiati, il primo che decide chiude per tutti), ma ciò che nasce
+ * nasce GIÀ CHIUSO — la task nel primo stato «closed» del progetto, la
+ * richiesta archiviata, il traguardo completato — e il registro prende una
+ * riga da template («Già fatta: …»), mai un testo del modello. Un incaricato
+ * fuori dal progetto non si aggiunge qui (`invalid: assignee`): si sceglie
+ * un altro o si lascia senza, come sul server.
+ */
+export async function alreadyDoneMailProposal(
+  id: string,
+  input: AlreadyDoneMailProposalInput = {},
+): Promise<MailProposalOutcome> {
+  const me = await writer("mail.alreadyDoneProposal");
+  const p = proposalFor(me, id);
+  if (!isPending(p)) throw alreadyHandled(me, p);
+  if (p.actions.some((a) => !MAIL_FNS.has(a.fn))) throw invalidAction();
+  const { actions, indexes } = chosenActions(p, input);
+  if (!canMarkAlreadyDone(me, p, actions)) throw forbidden();
+  if (outsidersOf(p, actions).length > 0) throw invalid("assignee");
+  // Ciò che nasce, nasce GIÀ nel suo stato finale — non ci arriva dopo: gli
+  // scrittori riconoscono lo stato alla nascita e non pubblicano niente
+  // (0256: niente `task_created`, `request_created`, `request_new`, né le
+  // chiusure). Un traguardo che c'è già col nome non si tocca.
+  const closed = closedStatusOf(p.projectId);
+  const born = actions.map((a) =>
+    a.fn === "createTask" && closed
+      ? { ...a, args: { ...a.args, statusId: closed } }
+      : a.fn === "createRequest" || a.fn === "createMilestone"
+        ? { ...a, args: { ...a.args, alreadyDone: true } }
+        : a,
+  );
+  const result = applyActions(me, withEmailWords(p, born), { existingMilestoneOk: true });
+  if (!result.ok) {
+    decide(p, me, "failed");
+    p.error = result.code;
+    return { status: "failed", error: result.code };
+  }
+  // La doc di prodotto SI aggiorna (la funzionalità esiste davvero): la task
+  // non ENTRA in «closed», quindi la fonte la porta questa scrittura, come
+  // `createTaskAlreadyDone` sul server accoda `product_doc_enqueue`.
+  // Solo le task NATE qui (un `updateTask` ha anche lui la sua task fra gli oggetti).
+  result.catalogRuns.forEach((run, i) => {
+    if (born[i]?.fn !== "createTask") return;
+    for (const object of run?.objects ?? []) {
+      const task = object.kind === "task" ? state.tasksById.get(object.id) : undefined;
+      if (task) noteProductSource({ kind: "task", id: task.id }, [task.projectId]);
+    }
+  });
+  state.decisionLog.push({
+    id: newId("dec"),
+    projectId: p.projectId,
+    source: "email",
+    taskId: null,
+    title: alreadyDoneTitle(p),
+    context: null,
+    decision: i18n.t("claude.decisionLog.alreadyDoneDecision", {
+      codes: result.codes.join(", ") || "—",
+    }),
+    decidedById: me,
+    decidedAt: now(),
+    supersededById: null,
+  });
+  decide(p, me, "confirmed");
+  p.alreadyDone = true;
+  p.resultCodes = result.codes;
+  if (indexes) p.confirmedActions = indexes;
+  return { status: "confirmed", resultCodes: [...result.codes] };
+}
+
+/** Il titolo della riga del registro: l'oggetto dell'email; mai il titolo di una riunione o di un evento. */
+function alreadyDoneTitle(p: MailProposal): string {
+  if (p.source === "calendar") {
+    const e = state.calendarEvents.find((x) => x.id === p.sourceId);
+    return i18n.t("claude.decisionLog.alreadyDoneCalendarTitle", { date: e?.startsAt.slice(0, 10) ?? "" });
+  }
+  if (p.source === "transcript") return i18n.t("claude.decisionLog.alreadyDoneMeetingTitle");
+  const message = state.mailMessages.find((m) => m.messageId === p.sourceId);
+  return i18n.t("claude.decisionLog.alreadyDoneTitle", { subject: message?.subject ?? "" });
 }
 
 /**

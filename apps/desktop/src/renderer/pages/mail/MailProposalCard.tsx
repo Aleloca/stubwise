@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  useAlreadyDoneMailProposal,
   useChooseMailProject,
   useConfirmMailProposal,
   useDecideMailProposalNow,
@@ -62,7 +63,7 @@ import { mailContributors, mailProposalEdits } from "./mailFeatures";
 // scheda guarda i membri del progetto (e la conferma lo ricontrolla comunque).
 
 /** Le decisioni che «Da decidere» tiene nella finestra dell'«Undo». */
-export type MailDecisionKind = "confirm" | "ignore" | "hand";
+export type MailDecisionKind = "confirm" | "alreadyDone" | "ignore" | "hand";
 
 export function MailProposalCard({
   view,
@@ -97,6 +98,7 @@ export function MailProposalCard({
   const needsTasks = p.actions.some((a) => a.fn === "updateTask" || a.fn === "addComment");
   const taskList = useTasks(undefined, { enabled: needsTasks }).data;
   const confirm = useConfirmMailProposal();
+  const alreadyDone = useAlreadyDoneMailProposal();
   const ignore = useIgnoreMailProposal();
   const hand = useHandMailProposal();
   const choose = useChooseMailProject();
@@ -143,7 +145,7 @@ export function MailProposalCard({
   // Aspetta me = posso decidere, passarla o sceglierne il progetto.
   const live = isLiveProposal(view);
   const resolvedRef = useFocusWhenResolved<HTMLElement>(!live);
-  const busy = confirm.isPending || ignore.isPending || hand.isPending || choose.isPending || reassign.isPending;
+  const busy = confirm.isPending || alreadyDone.isPending || ignore.isPending || hand.isPending || choose.isPending || reassign.isPending;
   const many = p.actions.length > 1;
   const indexes = selected.flatMap((on, i) => (on ? [i] : []));
   const waitsOnMe = live;
@@ -291,6 +293,32 @@ export function MailProposalCard({
       setEditing({ index, focus: "assignee" });
     }
   };
+  /**
+   * «Già fatta» (1 dic 2026): le azioni scelte, coi campi cambiati, eseguite
+   * come la conferma ma create già chiuse. Un incaricato fuori dal progetto
+   * non si aggiunge da qui (il server: `invalid_assignee`): lo si dice prima.
+   */
+  const doAlreadyDone = () => {
+    if (busy || indexes.length === 0) return;
+    setError(null);
+    if (outsidersNow().length > 0) {
+      setEditing(null);
+      setError(t("mail.proposal.alreadyDoneOutsider", { code }));
+      return;
+    }
+    const all = indexes.length === p.actions.length;
+    const payload = editsFor();
+    const input = {
+      ...(all ? {} : { actionIndexes: indexes }),
+      ...(Object.keys(payload).length ? { edits: payload } : {}),
+    };
+    if (onDecide) {
+      setAsking(null);
+      onDecide("alreadyDone", () => decideNow.alreadyDone(p.id, input));
+      return;
+    }
+    alreadyDone.mutateAsync({ id: p.id, ...input }).catch(fail);
+  };
   const doIgnore = () => {
     setError(null);
     if (onDecide) onDecide("ignore", () => decideNow.ignore(p.id));
@@ -344,7 +372,7 @@ export function MailProposalCard({
         </h3>
         {raced && (
           <p className="text-sm text-ink">
-            {t(`mail.outcome.raced_${status === "ignored" ? "ignored" : status === "handed" ? "handed" : "confirmed"}`, {
+            {t(`mail.outcome.raced_${status === "ignored" ? "ignored" : status === "handed" ? "handed" : p.alreadyDone ? "alreadyDone" : "confirmed"}`, {
               // R.1414: chi guarda non lo conosce (nome vuoto) → «Someone».
               name: view.decidedBy?.name || t("mail.someone"),
             })}
@@ -598,6 +626,21 @@ export function MailProposalCard({
           <button type="button" className={secondaryButton} disabled={busy} onClick={doIgnore}>
             {t("mail.proposal.ignore")}
           </button>
+          {/* «Già fatta»: la capacità la dice il livello dati (`canAlreadyDone`), mai dedotta. */}
+          {decidable && view.canAlreadyDone === true && (
+            <button
+              type="button"
+              className={secondaryButton}
+              disabled={busy || indexes.length === 0}
+              onClick={doAlreadyDone}
+              title={t("mail.proposal.alreadyDoneHint")}
+              data-already-done
+            >
+              {indexes.length === p.actions.length || !many
+                ? t("mail.proposal.alreadyDone")
+                : t("mail.proposal.alreadyDoneSome", { n: indexes.length, count: p.actions.length })}
+            </button>
+          )}
           {decidable ? (
             <button
               type="button"

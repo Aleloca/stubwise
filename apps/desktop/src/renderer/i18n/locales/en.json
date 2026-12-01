@@ -1712,7 +1712,9 @@
         "already_ignored": "Already ignored by {{name}}. Nothing was created.",
         "already_handed": "Already handed to the project by {{name}}. Nothing was created.",
         "openCode": "Open {{code}}",
-        "confirmFailed": "The proposal for {{code}} couldn't be completed. Nothing was changed."
+        "confirmFailed": "The proposal for {{code}} couldn't be completed. Nothing was changed.",
+        "alreadyDone": "Marked as already done for {{code}}",
+        "already_alreadyDone": "Already marked as done by {{name}}. Nothing was created twice."
       },
       "product": {
         "proposed": "Proposed: “{{text}}”",
@@ -5020,7 +5022,11 @@
       "answerWithNote": "{{option}} — {{note}}",
       "emailTitle": "From the email “{{subject}}”",
       "emailDecision": "{{sender}} wrote: “{{excerpt}}”",
-      "meetingDecision": "Decided from the notes of a meeting."
+      "meetingDecision": "Decided from the notes of a meeting.",
+      "alreadyDoneTitle": "Already done: “{{subject}}”",
+      "alreadyDoneMeetingTitle": "Already done, from a meeting",
+      "alreadyDoneCalendarTitle": "Already done: appointment on {{date}}",
+      "alreadyDoneDecision": "Marked as already done; created closed: {{codes}}"
     },
     "mailDraft": {
       "greeting": "Hi {{name}},",
@@ -6710,7 +6716,11 @@
         "outsideProject": "Not in {{code}}"
       },
       "moreActions_one": "+{{count}} more",
-      "moreActions_other": "+{{count}} more"
+      "moreActions_other": "+{{count}} more",
+      "alreadyDone": "Already done",
+      "alreadyDoneSome": "Already done: {{n}} of {{count}}",
+      "alreadyDoneHint": "Creates everything already closed: the task done, the milestone completed, the request archived.",
+      "alreadyDoneOutsider": "To mark it as already done, pick someone in {{code}} or leave it unassigned."
     },
     "outsider": {
       "and": "and",
@@ -6747,7 +6757,10 @@
         "conflict": "something changed in the meantime",
         "invalid": "some of its values aren't valid any more",
         "other": "something went wrong"
-      }
+      },
+      "alreadyDoneByYou": "Marked as already done by you",
+      "alreadyDoneBy": "Marked as already done by {{name}}",
+      "raced_alreadyDone": "{{name}} marked this as already done a moment ago. Nothing was created twice."
     },
     "connect": {
       "body": "Connect your Google account to read your mail here. Stubwise reads your mail to suggest tasks for your projects; only you see your messages.",

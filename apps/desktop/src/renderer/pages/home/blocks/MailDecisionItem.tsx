@@ -18,7 +18,7 @@ import { useOpenTask } from "./BlockSection";
  * Una proposta della posta in «Da decidere» (shape home.md §8): la riga
  * d'origine («From an email · Elena Rossi · Export CSV: new deadline», «From
  * the meeting …», «From your calendar …») con il link all'email o
- * all'evento, poi la stessa scheda della Posta. Conferma, «Ignore» e «Pass
+ * all'evento, poi la stessa scheda della Posta. Conferma, «Già fatta», «Ignore» e «Pass
  * to project» seguono la finestra dell'«Undo» come le altre risposte [A 2]:
  * la voce si chiude subito e la decisione parte allo scadere. Se un collega
  * ha deciso prima, il messaggio dice chi, e nulla nasce due volte (lo
@@ -54,7 +54,9 @@ export function MailDecisionItem({ view }: { view: MailProposalView }) {
     const who = fresh?.decidedBy?.name || name(byId);
     const status = p?.status;
     const text =
-      status === "confirmed" || status === "ignored" || status === "handed"
+      status === "confirmed" && p?.alreadyDone
+        ? t("home.decide.mail.already_alreadyDone", { name: who })
+        : status === "confirmed" || status === "ignored" || status === "handed"
         ? t(`home.decide.mail.already_${status}`, { name: who })
         : t("home.decide.claude.alreadyDecided", { name: who });
     const born =
@@ -69,6 +71,7 @@ export function MailDecisionItem({ view }: { view: MailProposalView }) {
   const onDecide = (kind: MailDecisionKind, send: () => Promise<unknown>) => {
     const done = {
       confirm: t("home.decide.mail.confirmed", { code }),
+      alreadyDone: t("home.decide.mail.alreadyDone", { code }),
       ignore: t("home.decide.mail.ignored", { code }),
       hand: t("home.decide.mail.handed", { code }),
     }[kind];

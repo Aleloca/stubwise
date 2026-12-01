@@ -9,13 +9,14 @@ import {
   type Db,
 } from "@stubwise/db";
 import { t } from "@stubwise/i18n";
-import { canSeeMeeting, permissionForMailAction, projectPermissionsOfUser, projectViewerIds } from "@stubwise/notifications";
+import { canSeeMeeting, permissionForMailAction, permissionForMailAlreadyDone, projectPermissionsOfUser, projectViewerIds } from "@stubwise/notifications";
 import type { Language, MailProposal, MailProposalAction, MailProposalStatus, ProjectPermission } from "@stubwise/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { coversAll } from "./mail-proposals-decide.js";
 import { latestAppliedClosures } from "./closures.js";
 import { calendarParticipantIds, listCalendarProposals } from "./mail-proposals-calendar.js";
 import { closedUndecided, legacyRows, legacyView } from "./mail-proposals-legacy.js";
+import { isAlreadyDoneOutcome } from "./already-done.js";
 import { meetingOriginFor } from "./meetings.js";
 import { hiddenFor } from "./people-known.js";
 import type { SessionUser } from "../auth/session.js";
@@ -273,6 +274,12 @@ async function buildView(
     excerpt: meeting && !meeting.ownMessageId ? "" : (excerpt ?? "").slice(0, 500),
     actions,
     canConfirm,
+    // «Già fatta» (1 dic 2026): la regola della conferma, con `backlog.edit`
+    // per una richiesta (nasce archiviata, M3: `permissionForMailAlreadyDone`).
+    canAlreadyDone: canConfirm && actions.every((a) => {
+      const needed = permissionForMailAlreadyDone(a.type);
+      return !needed || permissions.has(needed);
+    }),
     canHand: open && !choose && !canConfirm,
     canReassign: open && !choose && actions.length > 0 && actions.every((a) => PORTABLE_TYPES.has(a.type)),
     editable: canConfirm,
@@ -282,6 +289,7 @@ async function buildView(
     decidedAt: proposal.decidedAt?.toISOString() ?? null,
     confirmedIndices: proposal.confirmedIndices ?? [],
     results: (proposal.results ?? []).map((r) => ({ kind: r.kind as MailProposal["results"][number]["kind"], id: r.id, code: r.code })),
+    alreadyDone: status === "confirmed" && isAlreadyDoneOutcome(proposal.outcome),
     error: proposal.error,
     handedAt: proposal.handedAt?.toISOString() ?? null,
     handedBy: handedBy ?? null,

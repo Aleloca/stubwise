@@ -393,3 +393,33 @@ describe("F5a: la proposta di una riunione dalla risposta vera", () => {
     });
   });
 });
+
+describe("«Già fatta» (1 dic 2026)", () => {
+  it("la capacità e l'esito li dice il server; un server di prima non li manda: assenti = no", async () => {
+    installFakeServer({ "GET /api/me/mail/proposals": list([proposal(), proposal({ id: P2, status: "confirmed", canConfirm: false, canAlreadyDone: false, alreadyDone: true })]) });
+    const [old, done] = await mail.listMailProposals({});
+    expect(old!.canAlreadyDone).toBe(false);
+    expect(old!.proposal.alreadyDone).toBeUndefined();
+    expect(done!.proposal).toMatchObject({ status: "confirmed", alreadyDone: true });
+    installFakeServer({ "GET /api/me/mail/proposals": list([proposal({ canAlreadyDone: true })]) });
+    expect((await mail.listMailProposals({}))[0]!.canAlreadyDone).toBe(true);
+  });
+
+  it("va alla sua rotta, con gli indici e le modifiche come la conferma; i rifiuti con le stesse parole", async () => {
+    const { seen } = installFakeServer({
+      [`POST /api/me/mail/proposals/${P1}/already-done`]: { body: { status: "confirmed", alreadyDone: true, results: [{ kind: "task", id: "x", code: "AUD-13" }] } },
+    });
+    expect(await mail.alreadyDoneMailProposal(P1, { actionIndexes: [0], edits: { 0: { title: "Export XLSX" } } })).toEqual({
+      status: "confirmed",
+      resultCodes: ["AUD-13"],
+    });
+    expect(seen.map((r) => r.path)).toEqual([`/api/me/mail/proposals/${P1}/already-done`]);
+    expect(seen[0]!.body).toEqual({ indices: [0], edits: { 0: { title: "Export XLSX" } } });
+    installFakeServer({ [`POST /api/me/mail/proposals/${P1}/already-done`]: { status: 403, body: { code: "forbidden", message: "x" } } });
+    await expect(mail.alreadyDoneMailProposal(P1, {})).rejects.toThrow("forbidden");
+    installFakeServer({
+      [`POST /api/me/mail/proposals/${P1}/already-done`]: { status: 409, body: { code: "already_handled", message: "x", decidedBy: { userId: CARLA, name: "Carla" } } },
+    });
+    await expect(mail.alreadyDoneMailProposal(P1, {})).rejects.toMatchObject({ message: "already_handled", byId: CARLA });
+  });
+});

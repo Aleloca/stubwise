@@ -773,6 +773,26 @@ export const en: Catalog = {
   // l'organizzatore), nessun mittente, nessun testo del modello.
   "decision.meeting.title": "Meeting decision",
   "decision.meeting.decision": "Decided from the notes of a meeting.",
+  // «Già fatta» (1 dic 2026): chi decide una proposta della posta o del
+  // calendario dice che è già stata fatta, e le azioni nascono già chiuse. Il
+  // testo è composto SOLO da dati strutturati (oggetto e mittente dell'email,
+  // la data dell'appuntamento, i codici di ciò che è nato): mai il testo del
+  // modello, mai il titolo di una riunione o di un evento (li sceglie chi li
+  // organizza e il registro lo legge tutto il progetto).
+  "decision.alreadyDone.title": "Already done: {subject}",
+  "decision.alreadyDone.meetingTitle": "Already done, from a meeting",
+  "decision.alreadyDone.calendarTitle": "Already done: appointment on {date}",
+  "decision.alreadyDone.decision": "Marked as already done from the email from {from}: {results}",
+  "decision.alreadyDone.meetingDecision": "Marked as already done from the notes of a meeting: {results}",
+  "decision.alreadyDone.calendarDecision": "Marked as already done from an appointment in the calendar: {results}",
+  "decision.alreadyDone.result.task": "task {code} closed",
+  "decision.alreadyDone.result.request": "request {code} archived",
+  "decision.alreadyDone.result.milestone": "milestone completed",
+  "decision.alreadyDone.result.milestoneExists": "milestone already there",
+  "decision.alreadyDone.result.comment": "comment on {code}",
+  "decision.alreadyDone.result.ticket_update": "{code} updated",
+  "decision.alreadyDone.result.decision": "decision recorded",
+  "decision.alreadyDone.result.reminder": "reminder acknowledged",
   // Chiusure automatiche (design §5): una persona conferma una card «Sembra
   // fatta». SOLO codice e fonte, da template: mai il testo della mail né del
   // modello. Una chiusura automatica non entra nel registro.
@@ -813,6 +833,8 @@ export const en: Catalog = {
   "closedReason.reassignTargetGone": "the chosen project no longer exists",
   "closedReason.supersededByMessage": "superseded by a later message",
   "closedReason.resolvedByMessage": "a later message says it is done",
+  // «Già fatta» (1 dic 2026): eseguita, con ciò che è nato già chiuso.
+  "closedReason.alreadyDone": "marked already done",
 
   // --- plan.* — label delle sezioni del piano di fix ---
   "plan.rootCause": "Root cause",
@@ -1421,6 +1443,20 @@ export const it: Catalog = {
   "decision.email.decision": "Confermata dall'email di {from}: {option}",
   "decision.meeting.title": "Decisione da una riunione",
   "decision.meeting.decision": "Decisa dalle note di una riunione.",
+  "decision.alreadyDone.title": "Già fatta: {subject}",
+  "decision.alreadyDone.meetingTitle": "Già fatta, da una riunione",
+  "decision.alreadyDone.calendarTitle": "Già fatta: appuntamento del {date}",
+  "decision.alreadyDone.decision": "Segnata come già fatta dall'email di {from}: {results}",
+  "decision.alreadyDone.meetingDecision": "Segnata come già fatta dalle note di una riunione: {results}",
+  "decision.alreadyDone.calendarDecision": "Segnata come già fatta da un appuntamento del calendario: {results}",
+  "decision.alreadyDone.result.task": "task {code} chiusa",
+  "decision.alreadyDone.result.request": "richiesta {code} archiviata",
+  "decision.alreadyDone.result.milestone": "traguardo completato",
+  "decision.alreadyDone.result.milestoneExists": "traguardo già presente",
+  "decision.alreadyDone.result.comment": "commento su {code}",
+  "decision.alreadyDone.result.ticket_update": "{code} aggiornata",
+  "decision.alreadyDone.result.decision": "decisione registrata",
+  "decision.alreadyDone.result.reminder": "promemoria preso in carico",
   "decision.closure.title": "Chiusa perché fatta: {code}",
   "decision.closure.decision": "Chiusa perché fatta: {code}, da {source}",
   "decision.closure.source.email": "una mail del thread",
@@ -1445,6 +1481,7 @@ export const it: Catalog = {
   "closedReason.reassignTargetGone": "il progetto scelto non esiste più",
   "closedReason.supersededByMessage": "superata da un messaggio successivo",
   "closedReason.resolvedByMessage": "un messaggio successivo dice che è fatta",
+  "closedReason.alreadyDone": "segnata già fatta",
 
   // --- plan.* ---
   "plan.rootCause": "Causa radice",

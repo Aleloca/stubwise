@@ -102,6 +102,7 @@ export {
 
 export {
   permissionForMailAction,
+  permissionForMailAlreadyDone,
   permissionForProposalAction,
   permissionsForProposalActions,
 } from "./proposal-permissions.js";

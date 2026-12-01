@@ -1712,7 +1712,9 @@
         "already_ignored": "Già ignorata da {{name}}. Non è stato creato niente.",
         "already_handed": "Già passata al progetto da {{name}}. Non è stato creato niente.",
         "openCode": "Apri {{code}}",
-        "confirmFailed": "Non è stato possibile completare la proposta per {{code}}. Non è cambiato niente."
+        "confirmFailed": "Non è stato possibile completare la proposta per {{code}}. Non è cambiato niente.",
+        "alreadyDone": "Segnata già fatta per {{code}}",
+        "already_alreadyDone": "Già segnata fatta da {{name}}. Niente è stato creato due volte."
       },
       "product": {
         "proposed": "Proposta: «{{text}}»",
@@ -5020,7 +5022,11 @@
       "answerWithNote": "{{option}} — {{note}}",
       "emailTitle": "Dall’email «{{subject}}»",
       "emailDecision": "{{sender}} ha scritto: «{{excerpt}}»",
-      "meetingDecision": "Deciso dalle note di una riunione."
+      "meetingDecision": "Deciso dalle note di una riunione.",
+      "alreadyDoneTitle": "Già fatta: «{{subject}}»",
+      "alreadyDoneMeetingTitle": "Già fatta, da una riunione",
+      "alreadyDoneCalendarTitle": "Già fatta: appuntamento del {{date}}",
+      "alreadyDoneDecision": "Segnata come già fatta; creato già chiuso: {{codes}}"
     },
     "mailDraft": {
       "greeting": "Ciao {{name}},",
@@ -6710,7 +6716,11 @@
         "outsideProject": "Non in {{code}}"
       },
       "moreActions_one": "+{{count}} altra",
-      "moreActions_other": "+{{count}} altre"
+      "moreActions_other": "+{{count}} altre",
+      "alreadyDone": "Già fatta",
+      "alreadyDoneSome": "Già fatta: {{n}} di {{count}}",
+      "alreadyDoneHint": "Crea tutto già chiuso: la task fatta, il traguardo completato, la richiesta archiviata.",
+      "alreadyDoneOutsider": "Per segnarla già fatta, scegli una persona di {{code}} o lasciala senza incaricato."
     },
     "outsider": {
       "and": "e",
@@ -6747,7 +6757,10 @@
         "conflict": "qualcosa è cambiato nel frattempo",
         "invalid": "alcuni valori non sono più validi",
         "other": "qualcosa non ha funzionato"
-      }
+      },
+      "alreadyDoneByYou": "Segnata già fatta da te",
+      "alreadyDoneBy": "Segnata già fatta da {{name}}",
+      "raced_alreadyDone": "{{name}} l'ha appena segnata già fatta. Non è stato creato nulla due volte."
     },
     "connect": {
       "body": "Collega il tuo account Google per leggere qui la tua posta. Stubwise legge la tua posta per proporre task per i tuoi progetti; i tuoi messaggi li vedi solo tu.",
