@@ -603,7 +603,10 @@ export function useHome() {
   const me = useSessionPersonId();
   // [R 22]: «Releases» nella Home non personalizzata di chi può rilasciare,
   // dove i rilasci sono integrati (nella build app non ancora: fetta 3).
-  const canRelease = can(useViewer().viewer, "release.merge") && featureIntegrated("releases");
+  const viewerNow = useViewer().viewer;
+  const canRelease = can(viewerNow, "release.merge") && featureIntegrated("releases");
+  // Chi può trasformare le richieste in task: lo stesso controllo del catalogo dei blocchi.
+  const canCreate = can(viewerNow, "tickets.create");
   const people = usePeople();
   const homes = useDepartmentHomes();
   const personal = usePersonalHome();
@@ -616,10 +619,17 @@ export function useHome() {
             departmentHomes: homes.data,
             personal: personal.data,
             // «Chiuse da sole» in fondo per tutti (chiusure automatiche, design §5), come sul server.
-            ...resolveHome(person, homes.data, personal.data, [...(canRelease ? (["releases"] as const) : []), "autoClosed"]),
+            // «New requests» subito dopo «Decide» per chi può trasformarle, come sul server.
+            ...resolveHome(
+              person,
+              homes.data,
+              personal.data,
+              [...(canRelease ? (["releases"] as const) : []), "autoClosed"],
+              canCreate ? ["newRequests"] : [],
+            ),
           }
         : undefined,
-    [person, homes.data, personal.data, canRelease],
+    [person, homes.data, personal.data, canRelease, canCreate],
   );
   const parts = [people, homes, personal];
   return {

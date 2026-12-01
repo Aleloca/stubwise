@@ -4,7 +4,7 @@ import { usePeople, useProjects, useRequestsToConvert } from "../../../data/quer
 import { useToast } from "../../../tasks-ui/Toast";
 import { NewTaskDialog } from "../../task/NewTaskDialog";
 import { BlockSection, Capped, queryState, useOpenTask } from "./BlockSection";
-import { RequestItem } from "./DecideBlock";
+import { RequestItem } from "./RequestItem";
 
 /**
  * «New requests»: le richieste arrivate nei progetti dove posso creare task
@@ -21,6 +21,9 @@ export function NewRequestsBlock() {
   const people = usePeople();
   const [converting, setConverting] = useState<string | null>(null);
   const list = requests.data ?? [];
+  // Visibile solo se non vuoto (maintainer, 1° dic 2026): sta nella Home di
+  // default di tutti, come «Chiuse da sole». Un errore si vede.
+  if (!requests.isError && requests.data !== undefined && list.length === 0) return null;
   const state = queryState([requests, projects], {
     when: list.length === 0,
     text: t("home.requests.empty"),
@@ -32,7 +35,6 @@ export function NewRequestsBlock() {
         render={(r) => (
           <li key={r.id}>
             <RequestItem
-              labelled={false}
               request={r}
               project={projects.data?.find((p) => p.id === r.projectId)}
               requester={people.data?.find((p) => p.id === r.requesterIds[0])}

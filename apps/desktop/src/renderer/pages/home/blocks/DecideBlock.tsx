@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -12,8 +11,6 @@ import {
   useMyAutomationApprovals,
   usePulseProposals,
   usePeople,
-  useProjects,
-  useRequestsToConvert,
   useSessionPersonId,
   useTasks,
 } from "../../../data/queries";
@@ -25,8 +22,6 @@ import type {
   DecisionRequest,
   MailProposalView,
   Person,
-  Project,
-  ProjectRequest,
   Task,
 } from "../../../data/types";
 import { featureIntegrated } from "../../../data/integration";
@@ -34,7 +29,6 @@ import { relativeTime } from "../../../notifications/time";
 import { inputClass } from "../../../tasks-ui/Dialog";
 import { Avatar } from "../../../tasks-ui/PersonChip";
 import { useToast } from "../../../tasks-ui/Toast";
-import { NewTaskDialog } from "../../task/NewTaskDialog";
 import { ghostButton, smallPrimary, smallSecondary } from "../../task/parts";
 import { deferAnswer, usePendingAnswers } from "../pendingAnswers";
 import { AutomationDecisionItem } from "./AutomationDecisionItem";
@@ -55,8 +49,7 @@ type Item =
   | { kind: "mail"; id: string; view: MailProposalView }
   | { kind: "automation"; id: string; decision: AutomationDecision }
   | { kind: "pulse"; id: string; proposal: PulseProposalView }
-  | { kind: "closure"; id: string; closure: ClosureView }
-  | { kind: "request"; id: string; request: ProjectRequest; project: Project | undefined };
+  | { kind: "closure"; id: string; closure: ClosureView };
 
 /**
  * «Decide»: ciò che aspetta una mia decisione, risolvibile sul posto. Le
@@ -85,12 +78,8 @@ export function DecideBlock() {
   const pulse = usePulseProposals();
   const closures = useClosureSuggestions();
   const tasks = useTasks();
-  const requests = useRequestsToConvert();
-  const projects = useProjects();
   const people = usePeople();
   const pending = usePendingAnswers();
-  const [converting, setConverting] = useState<string | null>(null);
-  const toast = useToast();
   const openTask = useOpenTask();
 
   // Persone e Claude insieme, dalla domanda più vecchia.
@@ -141,16 +130,6 @@ export function DecideBlock() {
     ...[...(closures.data ?? [])]
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       .map((c): Item => ({ kind: "closure", id: c.id, closure: c })),
-    ...(requests.data ?? [])
-      .filter((r) => r.status === "new")
-      .map(
-        (r): Item => ({
-          kind: "request",
-          id: r.id,
-          request: r,
-          project: projects.data?.find((p) => p.id === r.projectId),
-        }),
-      ),
   ];
   const visible = items.filter((i) => !pending.has(i.id));
   // Le sorgenti di un'area non integrata non partono (build app): non contano
@@ -166,8 +145,6 @@ export function DecideBlock() {
     ...(featureIntegrated("pulse-proposals") ? [pulse] : []),
     closures,
     tasks,
-    requests,
-    projects,
   ];
   const state = queryState(
     sources,
@@ -213,7 +190,7 @@ export function DecideBlock() {
             <Collapsible key={item.id} closed={pending.has(item.id)}>
               <ClaudeDecisionItem decision={item.claude} onOpenTask={openTask} />
             </Collapsible>
-          ) : item.kind === "decision" ? (
+          ) : (
             <Collapsible key={item.id} closed={pending.has(item.id)}>
               <DecisionItem
                 decision={item.decision}
@@ -222,29 +199,9 @@ export function DecideBlock() {
                 onOpenTask={openTask}
               />
             </Collapsible>
-          ) : (
-            <Collapsible key={item.id} closed={false}>
-              <RequestItem
-                request={item.request}
-                project={item.project}
-                requester={person(item.request.requesterIds[0] ?? "")}
-                onConvert={() => setConverting(item.request.id)}
-              />
-            </Collapsible>
           )
         }
       />
-      {converting && (
-        <NewTaskDialog
-          fromRequestId={converting}
-          onClose={() => setConverting(null)}
-          onCreated={(task) => {
-            setConverting(null);
-            toast.show(t("home.decide.created", { code: task.code }));
-            openTask(task.code);
-          }}
-        />
-      )}
     </BlockSection>
   );
 }
@@ -396,69 +353,3 @@ function DecisionItem({
   );
 }
 
-/**
- * Una richiesta da trasformare: progetto e titolo (che apre la richiesta
- * nel suo progetto), chi l'ha chiesta o quante volte, «Turn into task».
- * In «Decide» porta l'etichetta «Request», perché sta fra le decisioni.
- */
-export function RequestItem({
-  request,
-  project,
-  requester,
-  onConvert,
-  labelled = true,
-}: {
-  request: ProjectRequest;
-  project: Project | undefined;
-  requester: Person | undefined;
-  onConvert: () => void;
-  labelled?: boolean;
-}) {
-  const { t } = useTranslation();
-  const times = request.requesterIds.length;
-  return (
-    <div
-      data-request={request.id}
-      className="flex items-center gap-3 border-b border-rule py-2.5 pr-3 pl-4"
-    >
-      {labelled && (
-        <span className="w-16 shrink-0 text-xs text-ink-muted">{t("home.decide.request")}</span>
-      )}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <span className="flex min-w-0 items-baseline gap-2">
-          {/* Il codice della richiesta porta già quello del progetto (STW-R3). */}
-          <span className="num shrink-0 text-xs font-semibold tracking-[0.02em] text-ink">
-            {request.code}
-          </span>
-          {project ? (
-            <Link
-              to="/p/$code/$section"
-              params={{ code: project.code, section: "requests" }}
-              search={{ request: request.id }}
-              aria-label={t("home.decide.openRequest", { title: request.title })}
-              title={request.title}
-              className="min-w-0 truncate text-md text-ink hover:underline hover:underline-offset-4"
-            >
-              {request.title}
-            </Link>
-          ) : (
-            <span className="min-w-0 truncate text-md text-ink">{request.title}</span>
-          )}
-        </span>
-        <span className="text-xs text-ink-muted">
-          {times > 1
-            ? t("home.decide.requestedTimes", { count: times })
-            : t("home.decide.requestedBy", { name: requester?.name ?? t("taskUi.stall.someone") })}
-        </span>
-      </div>
-      <button
-        type="button"
-        aria-label={t("home.decide.turnIntoTaskLabel", { title: request.title })}
-        className={smallSecondary}
-        onClick={onConvert}
-      >
-        {t("home.decide.turnIntoTask")}
-      </button>
-    </div>
-  );
-}

@@ -95,14 +95,22 @@ export function resolveHome<B extends HomeBlockLike>(
   departmentHomes: readonly DepartmentHomeData<B>[],
   personal: PersonalHomeData<B> | null,
   extras: readonly B["kind"][] = [],
+  /**
+   * Come `extras`, ma subito dopo «Decide» (non in coda): «New requests» nella
+   * Home di default (maintainer, 1° dic 2026). Un blocco già presente resta
+   * dov'è. Solo nella Home non personale.
+   */
+  afterDecide: readonly B["kind"][] = [],
 ): { blocks: B[]; departmentChanged: string[] } {
   const mine = person.departmentIds.flatMap((id) => {
     const home = departmentHomes.find((h) => h.departmentId === id);
     return home ? [home] : [];
   });
   if (!personal) {
-    const blocks = [...mine.flatMap((h) => h.blocks), ...extras.map((kind) => ({ kind }) as B)];
-    return { blocks: normalizeBlocks(blocks), departmentChanged: [] };
+    const blocks = normalizeBlocks([...mine.flatMap((h) => h.blocks), ...extras.map((kind) => ({ kind }) as B)]);
+    const missing = afterDecide.filter((kind) => !blocks.some((b) => b.kind === kind));
+    blocks.splice(blocks.findIndex((b) => b.kind === "decide") + 1, 0, ...missing.map((kind) => ({ kind }) as B));
+    return { blocks, departmentChanged: [] };
   }
   const departmentChanged = mine
     .filter((h) => {

@@ -1648,7 +1648,6 @@
       "undo": "Annulla",
       "undone": "Risposta su {{code}} non inviata.",
       "answerFailed": "Impossibile inviare la risposta su {{code}}. È tornata in Da decidere.",
-      "request": "Richiesta",
       "requestedBy": "chiesta da {{name}}",
       "requestedTimes_one": "chiesta una volta",
       "requestedTimes_other": "chiesta {{count}} volte",

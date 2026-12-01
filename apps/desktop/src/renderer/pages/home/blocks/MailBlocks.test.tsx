@@ -81,8 +81,10 @@ describe("Home: catalogo e Home nuove", () => {
     renderRoute("/home", "p-giulia");
     await block("Decide");
     const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(titles.slice(0, 5)).toEqual([
+    // «New requests» subito dopo Decide per chi può trasformarle (1° dic 2026).
+    expect(titles.slice(0, 6)).toEqual([
       "Decide",
+      "New requests",
       "My week",
       "Upcoming",
       "Important email",

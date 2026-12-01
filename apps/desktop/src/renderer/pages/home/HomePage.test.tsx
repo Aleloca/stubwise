@@ -57,8 +57,10 @@ describe("HomePage", () => {
     await block("Decide");
     const titles = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     // Le Home nuove aprono con agenda e posta importante (area 6, shape home.md §8).
-    expect(titles.slice(0, 6)).toEqual([
+    // «New requests» subito dopo Decide per chi può trasformarle (1° dic 2026).
+    expect(titles.slice(0, 7)).toEqual([
       "Decide",
+      "New requests",
       "My week",
       "Upcoming",
       "Important email",
@@ -129,12 +131,15 @@ describe("HomePage", () => {
     );
   });
 
-  it("«Turn into task» apre la nuova task dalla richiesta e la richiesta esce da Decide", async () => {
+  it("le richieste non sono più in Decide (1° dic 2026): «Turn into task» sta in «New requests» e la richiesta ne esce", async () => {
     const router = renderRoute("/home", "p-giulia");
     const decide = await block("Decide");
-    // Le domande della Chat a Giulia vengono prima: la richiesta è oltre le prime cinque.
-    await userEvent.click(await within(decide).findByRole("button", { name: /^Show \d+ more$/ }));
-    const turn = await within(decide).findByRole("button", {
+    await waitFor(() => expect(within(decide).queryAllByRole("button", { name: /^Show \d+ more$/ }).length).toBeLessThan(2));
+    for (const more of within(decide).queryAllByRole("button", { name: /^Show \d+ more$/ })) await userEvent.click(more);
+    expect(decide.querySelector("[data-request]")).toBeNull();
+    expect(within(decide).queryByRole("button", { name: /^Turn into task/ })).toBeNull();
+    const requests = await block("New requests");
+    const turn = await within(requests).findByRole("button", {
       name: "Turn into task: Landing page for the showroom event",
     });
     await userEvent.click(turn);
@@ -155,7 +160,7 @@ describe("HomePage", () => {
     );
     await waitFor(() =>
       expect(
-        within(decide).queryByRole("button", {
+        screen.queryByRole("button", {
           name: "Turn into task: Landing page for the showroom event",
         }),
       ).toBeNull(),
@@ -267,11 +272,11 @@ describe("HomePage", () => {
     const handle = await screen.findByRole("button", { name: "Move Upcoming milestones" });
     handle.focus();
     await userEvent.keyboard(" ");
-    expect(screen.getByText("Picked up Upcoming milestones, position 6 of 9.")).toBeInTheDocument();
+    expect(screen.getByText("Picked up Upcoming milestones, position 7 of 10.")).toBeInTheDocument();
     await userEvent.keyboard("{ArrowUp}");
     await userEvent.keyboard(" ");
     expect(
-      screen.getByText(/Upcoming milestones dropped at position 5 of 9\./),
+      screen.getByText(/Upcoming milestones dropped at position 6 of 10\./),
     ).toBeInTheDocument();
     // I fissi non si nascondono.
     const list = screen.getByRole("list", { name: "Blocks of the Home" });
@@ -282,6 +287,7 @@ describe("HomePage", () => {
     setSessionPersonId("p-giulia");
     expect((await getPersonalHome())!.blocks.map((b) => b.kind)).toEqual([
       "decide",
+      "newRequests",
       "myWeek",
       "upcomingEvents",
       "importantMail",
@@ -309,12 +315,13 @@ describe("HomePage", () => {
       expect(handle()).toHaveAttribute("aria-pressed", "true");
     }
     await userEvent.keyboard(" ");
-    expect(screen.getByText("My week dropped at position 4 of 9.")).toBeInTheDocument();
+    expect(screen.getByText("My week dropped at position 5 of 10.")).toBeInTheDocument();
     const rows = [...document.querySelectorAll("[data-editor-row]")].map((el) =>
       el.getAttribute("data-editor-row"),
     );
     expect(rows).toEqual([
       "decide",
+      "newRequests",
       "upcomingEvents",
       "importantMail",
       "myWeek",
