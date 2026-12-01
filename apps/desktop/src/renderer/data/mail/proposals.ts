@@ -191,6 +191,8 @@ function viewOf(
   return {
     proposal,
     canConfirm,
+    // «Già fatta»: la regola della conferma (come il server).
+    canAlreadyDone: canConfirm,
     canHand: p.status === "open" && p.source !== "calendar" && !isChoosing(p) && !canConfirm,
     canReassign:
       reassignable(me, p) &&
@@ -480,6 +482,91 @@ export async function confirmMailProposal(
   p.resultCodes = result.codes;
   if (indexes) p.confirmedActions = indexes;
   return { status: "confirmed", resultCodes: [...result.codes] };
+}
+
+/** «Già fatta»: le azioni da eseguire e i campi cambiati, come la conferma (senza chi aggiungere). */
+export type AlreadyDoneMailProposalInput = Pick<ConfirmMailProposalInput, "actionIndexes" | "edits">;
+
+/** Il primo stato della famiglia «closed» del progetto: dove nasce una task già fatta. */
+function closedStatusOf(projectId: string): string | undefined {
+  return state.statuses
+    .filter((s) => s.projectId === projectId && s.family === "closed")
+    .sort((a, b) => a.order - b.order)[0]?.id;
+}
+
+/**
+ * «Già fatta» (1 dic 2026, come il server: `docs/plans/2026-12-01-gia-fatta.md`):
+ * la conferma, con le stesse regole (permessi di ogni azione scelta, indici,
+ * campi cambiati, il primo che decide chiude per tutti), ma ciò che nasce
+ * nasce GIÀ CHIUSO — la task nel primo stato «closed» del progetto, la
+ * richiesta archiviata, il traguardo completato — e il registro prende una
+ * riga da template («Già fatta: …»), mai un testo del modello. Un incaricato
+ * fuori dal progetto non si aggiunge qui (`invalid: assignee`): si sceglie
+ * un altro o si lascia senza, come sul server.
+ */
+export async function alreadyDoneMailProposal(
+  id: string,
+  input: AlreadyDoneMailProposalInput = {},
+): Promise<MailProposalOutcome> {
+  const me = await writer("mail.alreadyDoneProposal");
+  const p = proposalFor(me, id);
+  if (!isPending(p)) throw alreadyHandled(me, p);
+  if (p.actions.some((a) => !MAIL_FNS.has(a.fn))) throw invalidAction();
+  const { actions, indexes } = chosenActions(p, input);
+  if (!canDo(me, p, actions)) throw forbidden();
+  if (outsidersOf(p, actions).length > 0) throw invalid("assignee");
+  const closed = closedStatusOf(p.projectId);
+  const born = actions.map((a) =>
+    a.fn === "createTask" && closed ? { ...a, args: { ...a.args, statusId: closed } } : a,
+  );
+  const result = applyActions(me, withEmailWords(p, born));
+  if (!result.ok) {
+    decide(p, me, "failed");
+    p.error = result.code;
+    return { status: "failed", error: result.code };
+  }
+  // La richiesta archiviata e il traguardo completato: ciò che è nato da QUESTE azioni.
+  for (const run of result.catalogRuns) {
+    for (const object of run?.objects ?? []) {
+      if (object.kind === "request") {
+        const request = state.requests.find((r) => r.id === object.id);
+        if (request) request.status = "archived";
+      } else if (object.kind === "milestone") {
+        const milestone = state.milestones.find((m) => m.id === object.id);
+        if (milestone) milestone.closed = true;
+      }
+    }
+  }
+  state.decisionLog.push({
+    id: newId("dec"),
+    projectId: p.projectId,
+    source: "email",
+    taskId: null,
+    title: alreadyDoneTitle(p),
+    context: null,
+    decision: i18n.t("claude.decisionLog.alreadyDoneDecision", {
+      codes: result.codes.join(", ") || "—",
+    }),
+    decidedById: me,
+    decidedAt: now(),
+    supersededById: null,
+  });
+  decide(p, me, "confirmed");
+  p.alreadyDone = true;
+  p.resultCodes = result.codes;
+  if (indexes) p.confirmedActions = indexes;
+  return { status: "confirmed", resultCodes: [...result.codes] };
+}
+
+/** Il titolo della riga del registro: l'oggetto dell'email; mai il titolo di una riunione o di un evento. */
+function alreadyDoneTitle(p: MailProposal): string {
+  if (p.source === "calendar") {
+    const e = state.calendarEvents.find((x) => x.id === p.sourceId);
+    return i18n.t("claude.decisionLog.alreadyDoneCalendarTitle", { date: e?.startsAt.slice(0, 10) ?? "" });
+  }
+  if (p.source === "transcript") return i18n.t("claude.decisionLog.alreadyDoneMeetingTitle");
+  const message = state.mailMessages.find((m) => m.messageId === p.sourceId);
+  return i18n.t("claude.decisionLog.alreadyDoneTitle", { subject: message?.subject ?? "" });
 }
 
 /**

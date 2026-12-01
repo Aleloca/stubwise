@@ -544,6 +544,7 @@ export type ApiFnName =
   | "mail.getMailProposal"
   | "mail.listMailDecisions"
   | "mail.confirmProposal"
+  | "mail.alreadyDoneProposal"
   | "mail.ignoreProposal"
   | "mail.handProposal"
   | "mail.chooseProject"

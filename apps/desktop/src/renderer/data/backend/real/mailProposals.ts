@@ -133,6 +133,23 @@ const confirmMailProposal: Mail["confirmMailProposal"] = async (id, input = {}) 
   return { status: "failed", error: result.status };
 };
 
+/**
+ * «Già fatta»: la conferma con i risultati nati già chiusi (`…/already-done`),
+ * stesso corpo e stessi errori. Nessun ramo per gli incaricati fuori dal
+ * progetto: il server risponde `invalid_assignee`.
+ */
+const alreadyDoneMailProposal: Mail["alreadyDoneMailProposal"] = async (id, input = {}) => {
+  const body: { indices?: number[]; edits?: Edits } = {};
+  if (input.actionIndexes !== undefined) body.indices = [...input.actionIndexes];
+  if (input.edits && Object.keys(input.edits).length > 0) body.edits = input.edits as Edits;
+  const result = await decide(() => appClient().mail.alreadyDoneProposal(id, body));
+  if (result.status === "confirmed") {
+    return { status: "confirmed", resultCodes: result.results.flatMap((r) => (r.code ? [r.code] : [])) };
+  }
+  if (result.status === "failed") return { status: "failed", error: result.error ?? "other" };
+  return { status: "failed", error: result.status };
+};
+
 const ignoreMailProposal: Mail["ignoreMailProposal"] = async (id) => {
   await decide(() => appClient().mail.ignoreProposal(id));
 };
@@ -157,6 +174,7 @@ export const mailProposalFunctions: Partial<Mail> = {
   getMailProposal,
   listMailDecisions,
   confirmMailProposal,
+  alreadyDoneMailProposal,
   ignoreMailProposal,
   handMailProposal,
   reassignMailProposal,

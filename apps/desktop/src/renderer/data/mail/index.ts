@@ -24,6 +24,7 @@ export {
   whenMailSynced,
 } from "./writes";
 export {
+  alreadyDoneMailProposal,
   chooseProjectFor,
   confirmMailProposal,
   getMailProposal,
@@ -32,6 +33,7 @@ export {
   listMailDecisions,
   listMailProposals,
   reassignMailProposal,
+  type AlreadyDoneMailProposalInput,
   type ConfirmMailProposalInput,
   type MailProposalOutcome,
 } from "./proposals";

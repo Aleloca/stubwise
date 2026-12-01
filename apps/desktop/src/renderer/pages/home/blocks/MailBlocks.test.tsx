@@ -640,3 +640,37 @@ describe("Decide: la proposta di una riunione per chi non ha l'email", () => {
     await waitFor(() => expect(searchOf(router).task).toBe(code));
   });
 });
+
+describe("«Already done» sulle proposte in «Decide» (1 dic 2026)", () => {
+  it("accanto a Confirm: la task nasce chiusa, la proposta esce da «Decide», e la Posta dice «Marked as already done by you»", async () => {
+    const user = userEvent.setup();
+    const router = renderRoute("/home", "p-giulia");
+    const item = await mailItem(SHARED_PROPOSAL);
+    const tasksBefore = state.tasks.length;
+    await user.click(within(item).getByRole("button", { name: "Already done" }));
+    expect(await screen.findByText("Marked as already done for AUD")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(state.mailProposals.find((p) => p.id === SHARED_PROPOSAL)).toMatchObject({
+        status: "confirmed",
+        alreadyDone: true,
+      }),
+    );
+    expect(state.tasks.length).toBe(tasksBefore + 1);
+    const born = state.tasks.at(-1)!;
+    expect(state.statuses.find((s) => s.id === born.statusId)?.family).toBe("closed");
+    const decide = await block("Decide");
+    await waitFor(() => expect(decide.querySelector(`[data-mail-decision="${SHARED_PROPOSAL}"]`)).toBeNull());
+
+    await act(() => router.navigate({ to: "/mail/$threadId", params: { threadId: SHARED_THREAD } }));
+    expect(await screen.findByText("Marked as already done by you")).toBeInTheDocument();
+  });
+
+  it("NEGATIVO: chi non può confermarla (Viewer) non ha il bottone", async () => {
+    grantProjectRole("p-giulia", "prj-aud", "viewer");
+    renderRoute("/home", "p-giulia");
+    const item = await mailItem(SHARED_PROPOSAL);
+    expect(within(item).queryByRole("button", { name: "Already done" })).toBeNull();
+    expect(within(item).queryByRole("button", { name: "Confirm" })).toBeNull();
+    expect(state.mailProposals.find((p) => p.id === SHARED_PROPOSAL)!.status).toBe("open");
+  });
+});

@@ -119,9 +119,13 @@ export function proposalViewOf(raw: ServerProposal): MailProposalView {
     handedById: p.handedBy?.userId ?? null,
   };
   if (p.confirmedIndices.length > 0) proposal.confirmedActions = [...p.confirmedIndices];
+  // «Già fatta» (1 dic 2026): la build web non parsa (`as`), quindi un server
+  // di prima arriva senza i campi: assenti = no.
+  if (p.alreadyDone === true) proposal.alreadyDone = true;
   return {
     proposal,
     canConfirm: p.canConfirm,
+    canAlreadyDone: p.canAlreadyDone ?? false,
     canHand: p.canHand,
     canReassign: p.canReassign,
     outsiders: p.outsiders.map(person),
