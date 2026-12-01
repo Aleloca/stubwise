@@ -12,6 +12,7 @@ import {
   useSetEventProject,
 } from "../../data/queries";
 import { isAppBuild } from "../../data/build";
+import { isOpenableOnGoogle } from "../../data/googleDoc";
 import { now } from "../../data/dates";
 import type {
   CalendarAttendee,
@@ -428,9 +429,10 @@ function Detail({
             type="button"
             onClick={() =>
               // Build app: l'evento su Google Calendar (o il calendario, senza il
-              // suo link); il prototipo resta in Stubwise.
-              e.googleUrl
-                ? window.open(e.googleUrl, "_blank", "noopener")
+              // suo link o con un link che non è di Google: passa da openOnGoogle,
+              // revisione della #178); il prototipo resta in Stubwise.
+              e.googleUrl && isOpenableOnGoogle(e.googleUrl)
+                ? openOnGoogle(e.googleUrl)
                 : app
                   ? openOnGoogle(CALENDAR_HOME)
                   : notice("calendar.googleNotice")

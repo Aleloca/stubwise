@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { calendarEventItemSchema } from "@stubwise/shared";
 import { now } from "../../dates";
@@ -187,6 +187,25 @@ describe("il Calendario nella build app", () => {
       "_blank",
       "noopener",
     );
+  });
+
+  it("revisione della #178: «Open in Google Calendar» passa da openOnGoogle: l'htmlLink vero si apre, un altro host no (si apre il calendario)", async () => {
+    const open = vi.fn();
+    window.open = open as never;
+    events = [item({ canEdit: true, canRespond: false, eventUrl: "https://www.google.com/calendar/event?eid=YWJj" })];
+    renderRoute(`/calendar?event=${EV}`);
+    let panel = await eventPanel();
+    await within(panel).findByRole("heading", { name: "Sprint review" });
+    fireEvent.click(within(panel).getByRole("button", { name: /Open in Google Calendar/ }));
+    expect(open).toHaveBeenLastCalledWith("https://www.google.com/calendar/event?eid=YWJj", "_blank", "noopener");
+    cleanup();
+    events = [item({ canEdit: true, canRespond: false, eventUrl: "https://evil.test/calendar/event?eid=1" })];
+    renderRoute(`/calendar?event=${EV}`);
+    panel = await eventPanel();
+    await within(panel).findByRole("heading", { name: "Sprint review" });
+    fireEvent.click(within(panel).getByRole("button", { name: /Open in Google Calendar/ }));
+    expect(open).toHaveBeenLastCalledWith("https://calendar.google.com/calendar/", "_blank", "noopener");
+    expect(open).not.toHaveBeenCalledWith(expect.stringContaining("evil.test"), expect.anything(), expect.anything());
   });
 
   // 1° dic 2026: Meet, il numero di telefono e il luogo sono quelli veri di
