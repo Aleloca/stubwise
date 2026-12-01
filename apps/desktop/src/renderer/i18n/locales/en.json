@@ -1375,10 +1375,14 @@
         "autoEmail": "closed on its own: an email in the thread says it is done",
         "autoRelease": "closed on its own: release {{code}} solves it",
         "autoReleaseNoCode": "closed on its own: a release solves it",
+        "autoBackfill": "closed by the open items check: {{evidence}}",
+        "autoBackfillNoEvidence": "closed by the open items check",
         "confirmed": "closed because it was done",
         "confirmedEmail": "closed because an email in the thread says it is done",
         "confirmedRelease": "closed because release {{code}} solves it",
         "confirmedReleaseNoCode": "closed because a release solves it",
+        "confirmedBackfill": "closed because the open items check found it done: {{evidence}}",
+        "confirmedBackfillNoEvidence": "closed because the open items check found it done",
         "reopened": "reopened: the closure was undone"
       }
     },
@@ -1871,7 +1875,8 @@
       "question": "Looks done: close it?",
       "source": {
         "email": "From an email",
-        "release": "From a release"
+        "release": "From a release",
+        "backfill": "From the open items check"
       },
       "openTask": "Open {{code}}: {{title}}",
       "openRequest": "Open request {{code}}: {{title}}",
@@ -1879,7 +1884,13 @@
         "email": "{{name}} wrote that it is done.",
         "emailOn": "{{name}} wrote that it is done, on {{when}}.",
         "release": "The release says it solves it:",
-        "aRelease": "a release"
+        "aRelease": "a release",
+        "backfill": "From the open items check"
+      },
+      "evidence": {
+        "commit": "commit {{sha}}",
+        "other_thread": "an email from another thread",
+        "legacy_note": "a historical release note"
       },
       "close": "Close",
       "closeLabel": "Close {{code}}",
@@ -1901,11 +1912,13 @@
         "auto": {
           "email": "Closed on its own: an email in the thread says it's done.",
           "release": "Closed on its own: a release says it resolves it.",
+          "backfill": "Closed by the open items check.",
           "unknown": "Closed on its own."
         },
         "confirmed": {
           "email": "Closed because an email in the thread says it's done.",
           "release": "Closed because a release says it resolves it.",
+          "backfill": "Closed because the open items check found it done.",
           "unknown": "Closed because someone confirmed it done."
         },
         "proposal": "Resolved by an email in the thread: nothing left to decide.",
@@ -13162,7 +13175,8 @@
       "server_analysis": "Servers: analysis",
       "server_fix_plan": "Servers: fix plan",
       "mail_reply_judgment": "Mail: does it need my reply?",
-      "product_doc_update": "Product docs: updates from sources"
+      "product_doc_update": "Product docs: updates from sources",
+      "closures_backfill": "Closures: open items check"
     }
   },
   "instanceEffects": {

@@ -305,10 +305,16 @@ export const taskActivityEntryViewSchema = z.object({
       closureId: z.string(),
       /** `closed` = la chiusura; `reopened` = «Riapri» di quella chiusura. */
       action: z.enum(["closed", "reopened"]),
-      /** null se la riga `closures` non c'è più. */
-      source: z.enum(["email", "release"]).nullable().default(null),
+      /** null se la riga `closures` non c'è più; `backfill` = il controllo delle voci aperte (30 nov 2026). */
+      source: z.enum(["email", "release", "backfill"]).nullable().default(null),
       auto: z.boolean().default(false),
       releaseCode: z.string().nullable().default(null),
+      /** Solo per `backfill`: il CODICE grezzo della prova (`commit:<sha>`, `other_thread`, `legacy_note`). Additivo. */
+      evidence: z.string().nullable().default(null),
+      /** Solo per `backfill`: il tipo della prova, ricavato dal server dal codice; il client lo traduce. Additivo. */
+      evidenceKind: z.enum(["commit", "other_thread", "legacy_note"]).nullable().default(null),
+      /** Solo per una prova `commit`: lo sha corto. Additivo. */
+      evidenceSha: z.string().nullable().default(null),
     })
     .optional(),
 });

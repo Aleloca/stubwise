@@ -4,7 +4,10 @@
 // Decide (`suggested`) e il blocco «Chiuse da sole» (le automatiche degli
 // ultimi 7 giorni, con «Riapri»).
 
-export type ClosureSource = "email" | "release";
+import type { ClosureEvidence } from "../model";
+
+/** `backfill` = il controllo delle voci aperte (30 nov 2026): la prova sta in `reason.evidence`. */
+export type ClosureSource = "email" | "release" | "backfill";
 export type ClosureState = "suggested" | "applied" | "dismissed" | "reopened";
 
 /** Il motivo, sempre dai dati (mai testo del modello): per la posta mittente, data ed estratto; per un rilascio il codice. */
@@ -17,6 +20,8 @@ export interface ClosureReason {
   releaseId: string | null;
   /** `AUD-V3`. */
   releaseCode: string | null;
+  /** Solo per `backfill`: la prova (un commit, una mail di un altro thread, una nota storica), da tradurre. */
+  evidence?: ClosureEvidence | null;
 }
 
 /** Una chiusura come la legge chi guarda. */

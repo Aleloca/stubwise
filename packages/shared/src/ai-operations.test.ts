@@ -22,7 +22,9 @@ describe("catalogo operazioni AI", () => {
       expect(CONFIGURABLE_AI_OPERATIONS).not.toContain(op);
       expect(isConfigurableAiOperation(op)).toBe(false);
     }
-    expect(CONFIGURABLE_AI_OPERATIONS).toHaveLength(26);
+    // 27 con `closures_backfill` (il backfill delle chiusure, 30 nov 2026, gruppo tickets).
+    expect(CONFIGURABLE_AI_OPERATIONS).toHaveLength(27);
+    expect(isConfigurableAiOperation("closures_backfill")).toBe(true);
     expect(isConfigurableAiOperation("product_doc_update")).toBe(true);
     expect(isConfigurableAiOperation("mail_reply_judgment")).toBe(true);
     expect(isConfigurableAiOperation("support_triage_check")).toBe(true);
@@ -43,7 +45,7 @@ describe("catalogo operazioni AI", () => {
 
   it("i gruppi coincidono con il design §1", () => {
     expect(AI_OPERATION_GROUPS).toEqual([
-      { group: "tickets", operations: ["triage", "fix_plan", "fix_execute", "pr_review", "summary"] },
+      { group: "tickets", operations: ["triage", "fix_plan", "fix_execute", "pr_review", "summary", "closures_backfill"] },
       { group: "backlog", operations: ["backlog_intake", "backlog_refine"] },
       { group: "nightly", operations: ["commit_summary", "release_notes", "docs_nightly"] },
       { group: "docs", operations: ["docs_generation", "drive_summary", "product_doc_update"] },

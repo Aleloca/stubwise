@@ -15,7 +15,8 @@
     "golden:mail-reply": "tsx scripts/golden/mail-reply.ts",
     "golden:closures": "tsx scripts/golden/closures.ts",
     "typecheck": "tsc --noEmit && tsc -p scripts/tsconfig.json",
-    "nightly:once": "node dist/nightly/once.js"
+    "nightly:once": "node dist/nightly/once.js",
+    "closures:backfill": "node dist/closures/backfill.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1069.0",

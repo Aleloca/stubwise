@@ -16,7 +16,7 @@ export function itemClosureOf(c: { id: string; canReopen?: boolean; source: stri
     closure: {
       id: c.id,
       canReopen: c.canReopen === true,
-      source: c.source === "email" || c.source === "release" ? c.source : null,
+      source: c.source === "email" || c.source === "release" || c.source === "backfill" ? c.source : null,
       auto: c.auto === true,
       closedAt: c.closedAt ?? null,
     },

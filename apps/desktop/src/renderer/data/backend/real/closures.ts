@@ -2,6 +2,7 @@ import { ApiError } from "@stubwise/api-client";
 import type { Closure, Reader } from "@stubwise/shared";
 import type * as Fake from "../../api";
 import type { ClosureView, ClosureWriteResult } from "../../closures/types";
+import type { ClosureEvidence } from "../../model";
 import { appClient } from "./client";
 
 // Le chiusure automatiche nella build app (design 2026-11-30, §2.4 e §6), sulle
@@ -18,10 +19,21 @@ export interface ClosuresApi {
   reopen(id: string): Promise<unknown>;
 }
 
+/**
+ * La prova del backfill come la manda il server (tipo e sha, ricavati dal
+ * codice): un tipo ignoto (enum aperto) o un commit senza sha non è una prova
+ * da mostrare.
+ */
+export function evidenceOf(kind: string | null | undefined, sha: string | null | undefined): ClosureEvidence | null {
+  if (kind === "commit") return sha ? { kind: "commit", sha } : null;
+  if (kind === "other_thread" || kind === "legacy_note") return { kind };
+  return null;
+}
+
 /** Una chiusura del server nella forma dell'app; un tipo di voce ignoto resta fuori. */
 export function toClosureView(c: Reader<Closure>): ClosureView | null {
   if (c.target.kind !== "task" && c.target.kind !== "request" && c.target.kind !== "email_proposal") return null;
-  const source = c.reason.source === "email" || c.reason.source === "release" ? c.reason.source : null;
+  const source = c.reason.source === "email" || c.reason.source === "release" || c.reason.source === "backfill" ? c.reason.source : null;
   if (!source) return null;
   const state = (["suggested", "applied", "dismissed", "reopened"] as const).find((s) => s === c.state);
   if (!state) return null;
@@ -38,6 +50,8 @@ export function toClosureView(c: Reader<Closure>): ClosureView | null {
       excerpt: c.reason.excerpt ?? null,
       releaseId: c.reason.releaseId ?? null,
       releaseCode: c.reason.releaseCode ?? null,
+      // Additivo: un server di prima non lo manda.
+      evidence: evidenceOf(c.reason.evidenceKind, c.reason.evidenceSha),
     },
     state,
     auto: c.auto === true,

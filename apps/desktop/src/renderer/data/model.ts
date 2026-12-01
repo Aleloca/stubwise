@@ -405,7 +405,7 @@ export interface ItemClosure {
   id: string;
   canReopen: boolean;
   /** `null`: una fonte che questo client non conosce (enum aperto). */
-  source: "email" | "release" | null;
+  source: "email" | "release" | "backfill" | null;
   auto: boolean;
   closedAt: string | null;
 }
@@ -660,14 +660,24 @@ export interface ModelUsage {
   costUsd: number;
 }
 
+/**
+ * La prova di una chiusura del controllo delle voci aperte (`backfill`): un
+ * commit (con lo sha corto), una mail di un altro thread o una nota di
+ * rilascio storica. Dal server arriva come CODICE, e l'app la traduce
+ * (`closureEvidenceLabel`): mai testo in una lingua dai dati.
+ */
+export type ClosureEvidence = { kind: "commit"; sha: string } | { kind: "other_thread" } | { kind: "legacy_note" };
+
 /** Il motivo di un cambio di stato scritto da una chiusura o da «Riapri» (`ActivityEntry.closure`). */
 export interface ActivityClosure {
   closureId: string;
   action: "closed" | "reopened";
   /** `null` se il motivo non si sa più (la riga della chiusura non c'è). */
-  source: "email" | "release" | null;
+  source: "email" | "release" | "backfill" | null;
   auto: boolean;
   releaseCode: string | null;
+  /** Solo per `backfill`: la prova, da tradurre. */
+  evidence?: ClosureEvidence | null;
 }
 
 export interface ActivityEntry {

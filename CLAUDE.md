@@ -514,6 +514,7 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «Il taglio del web vecchio, R3» (28 nov 2026; con la 0245 degli stati e la 0246: consegne Slack e saved_views via, token degli inviti come hash; backup prima, server poi worker e caddy; rollback fino a R2, gli inviti in sospeso non si aprono su R2; Mac e mobile fermi fino al pacchetto nuovo)
   - «Il taglio del web vecchio, R3b» (28 nov 2026; la 0247: colonne Slack via ed enum `delivery_channel` ricreato; dopo la verifica di R3, backup nuovo prima; rollback solo fino a R3, sotto solo col backup)
   - «Chiusure automatiche» (30 nov 2026; migrazioni 0252 additiva e 0253 col solo `ADD VALUE` di `closure.applied`, env `CLOSURES_AUTO` sul worker; backup, server poi worker poi caddy; rollback con server, worker e caddy insieme, PRIMA la pulizia delle notifiche `closure.applied`)
+  - «Backfill delle chiusure» (30 nov 2026; migrazioni 0254 e 0255 additive, server poi worker e caddy; poi --dry all'orchestratrice, il vero solo col via, un progetto alla volta; rollback col marcatore `backfill_run_id`, delete delle closures backfill prima della discesa del server)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.
@@ -704,6 +705,11 @@ una voce ti riguarda.
   - Il pubblico ha due gemelli (worker per la notifica, server per le card): chi cambia l'uno cambia l'altro.
   - Registro decisioni solo alla conferma umana, da template; nessuna decisione nella notifica `closure.applied`.
   - «Riapri» sta sulla voce stessa (`closure` delle viste, `canReopen` dal server), solo se nessuno l'ha toccata dopo.
+  - La fonte `backfill` propone e basta (`suggest_only`); il backfill chiude da solo solo dalla mail del thread della stessa casella, senza notifica.
+  - Una voce RIAPERTA non si chiude più da sola, da nessuna fonte (`reopened_before`, solo card).
+  - Il contesto del thread (`admitted = false`) non è mai una fonte (`source_not_admitted`).
+  - «Lascia aperta» vale per la fonte E per la prova (`closureDismissedFor`).
+  - Il backfill: prova come codice, voci già decise saltate prima del modello, marcatore `backfill_run_id`, lavoro di sfondo.
 - **Account e provider dell'agente → `docs/invariants/providers.md`**:
   - La scelta dell'account sta in `providers/select.ts`, e la ripresa usa la stessa funzione (15 ott 2026).
 - **Giro notturno → `docs/invariants/nightly.md`**:

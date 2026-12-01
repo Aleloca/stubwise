@@ -8390,7 +8390,9 @@ export type WorkerHeartbeat = typeof workerHeartbeats.$inferSelect;
  * chiusura, `dismissed` «Lascia aperta», `reopened` «Riapri». `previous` è lo
  * stato di prima della voce, per «Riapri». `source_ref` è l'id della mail
  * (`email_messages`) o del rilascio (`releases`), senza FK: punta a due
- * tabelle. Lo scrittore unico è `closures.ts` di questo package.
+ * tabelle; null per `backfill` (0254, il controllo delle voci aperte, la cui
+ * prova sta in breve in `source_code`). Lo scrittore unico è `closures.ts` di
+ * questo package.
  */
 export const closures = pgTable(
   "closures",
@@ -8401,9 +8403,14 @@ export const closures = pgTable(
       .references(() => projects.id, { onDelete: "cascade" }),
     targetKind: text("target_kind").$type<"task" | "request" | "email_proposal">().notNull(),
     targetId: uuid("target_id").notNull(),
-    source: text("source").$type<"email" | "release">().notNull(),
-    sourceRef: uuid("source_ref").notNull(),
-    /** Il codice del rilascio (`MEE-V12`), per il motivo della card; null per la posta. */
+    source: text("source").$type<"email" | "release" | "backfill">().notNull(),
+    /** Null SOLO per `backfill` (0254: la prova del controllo non ha una riga a cui puntare). */
+    sourceRef: uuid("source_ref"),
+    /**
+     * Il codice del rilascio (`MEE-V12`), per il motivo della card; null per la
+     * posta. Per `backfill` la prova come codice (`commit:<sha>`,
+     * `other_thread`, `legacy_note`).
+     */
     sourceCode: text("source_code"),
     state: text("state").$type<"suggested" | "applied" | "dismissed" | "reopened">().notNull(),
     /** Chiusa da sola: nessuno l'ha decisa (e quindi niente registro decisioni). */
@@ -8414,6 +8421,12 @@ export const closures = pgTable(
     reopenedByUserId: uuid("reopened_by_user_id").references(() => users.id, { onDelete: "set null" }),
     reopenedAt: timestamp("reopened_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /**
+     * Il giro del backfill che ha scritto la riga (0255): una chiusura
+     * automatica o una card nuova dello script. Null per tutto il resto (posta,
+     * rilasci, persone). È il marcatore del rollback del backfill.
+     */
+    backfillRunId: uuid("backfill_run_id"),
   },
   (table) => [
     uniqueIndex("closures_suggested_target_idx")
@@ -8421,8 +8434,12 @@ export const closures = pgTable(
       .where(sql`${table.state} = 'suggested'`),
     index("closures_project_state_created_idx").on(table.projectId, table.state, table.createdAt),
     index("closures_target_idx").on(table.targetKind, table.targetId),
+    index("closures_backfill_run_idx")
+      .on(table.backfillRunId)
+      .where(sql`${table.backfillRunId} IS NOT NULL`),
     check("closures_target_kind_chk", sql`${table.targetKind} IN ('task', 'request', 'email_proposal')`),
-    check("closures_source_chk", sql`${table.source} IN ('email', 'release')`),
+    check("closures_source_chk", sql`${table.source} IN ('email', 'release', 'backfill')`),
+    check("closures_source_ref_chk", sql`${table.source} = 'backfill' OR ${table.sourceRef} IS NOT NULL`),
     check("closures_state_chk", sql`${table.state} IN ('suggested', 'applied', 'dismissed', 'reopened')`),
   ],
 );

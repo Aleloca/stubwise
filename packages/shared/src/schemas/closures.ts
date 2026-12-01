@@ -11,9 +11,38 @@ import { personRefSchema } from "./person-ref.js";
 export const closureTargetKindSchema = z.enum(["task", "request", "email_proposal"]);
 export type ClosureTargetKind = z.infer<typeof closureTargetKindSchema>;
 
-/** Da dove viene: una mail del thread o un rilascio (i legami si leggono, non si scrivono qui). */
-export const closureSourceSchema = z.enum(["email", "release"]);
+/**
+ * Da dove viene: una mail del thread, un rilascio, o il controllo delle voci
+ * aperte (`backfill`, 30 nov 2026: lo script a mano, la cui prova breve sta in
+ * `reason.evidence`, come codice). Un valore nuovo qui è additivo per i client che leggono
+ * da `readerSchema` (lo aprono e riportano l'ignoto come `UNKNOWN`).
+ */
+export const closureSourceSchema = z.enum(["email", "release", "backfill"]);
 export type ClosureSource = z.infer<typeof closureSourceSchema>;
+
+/**
+ * La prova breve di una fonte `backfill`, come CODICE (1 dic 2026: mai testo
+ * in una lingua nel database; il client la traduce). In `closures.source_code`:
+ * - `commit:<sha corto>` — un commit fuori da ogni rilascio;
+ * - `other_thread` — una mail di un altro thread (un'altra casella);
+ * - `legacy_note` — una nota di rilascio storica (senza un rilascio).
+ */
+export const closureEvidenceKindSchema = z.enum(["commit", "other_thread", "legacy_note"]);
+export type ClosureEvidenceKind = z.infer<typeof closureEvidenceKindSchema>;
+export type ClosureEvidence = { kind: "commit"; sha: string } | { kind: "other_thread" } | { kind: "legacy_note" };
+
+/** Il codice da scrivere in `source_code` per una prova del backfill. */
+export function closureEvidenceCode(evidence: ClosureEvidence): string {
+  return evidence.kind === "commit" ? `commit:${evidence.sha}` : evidence.kind;
+}
+
+/** Il codice letto da `source_code`; null se non è un codice noto (una riga di prima, un valore nuovo). */
+export function parseClosureEvidenceCode(code: string | null | undefined): ClosureEvidence | null {
+  if (!code) return null;
+  if (code === "other_thread" || code === "legacy_note") return { kind: code };
+  const commit = /^commit:([0-9a-f]{4,40})$/.exec(code);
+  return commit ? { kind: "commit", sha: commit[1]! } : null;
+}
 
 /**
  * `suggested` = la card «Sembra fatta: chiudere?»; `applied` = chiusa (da sola
@@ -38,6 +67,16 @@ export const closureReasonSchema = z.object({
   releaseId: z.uuid().nullable().default(null),
   /** Il codice del rilascio (`MEE-V12`). */
   releaseCode: z.string().nullable().default(null),
+  /**
+   * Solo per `backfill`: il CODICE grezzo della prova (`commit:<sha>`,
+   * `other_thread`, `legacy_note`). Additivo; i client leggono i due campi
+   * sotto, che il server ne ricava, e traducono.
+   */
+  evidence: z.string().nullable().default(null),
+  /** Solo per `backfill`: il tipo della prova ({@link closureEvidenceKindSchema}). Additivo. */
+  evidenceKind: closureEvidenceKindSchema.nullable().default(null),
+  /** Solo per una prova `commit`: lo sha corto. Additivo. */
+  evidenceSha: z.string().nullable().default(null),
 });
 export type ClosureReason = z.infer<typeof closureReasonSchema>;
 

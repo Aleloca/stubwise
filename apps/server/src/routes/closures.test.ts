@@ -518,6 +518,65 @@ describe("la storia della task (GET /api/tasks/:id/activity) dice il motivo", ()
   });
 });
 
+describe("la fonte `backfill` (il controllo delle voci aperte, 30 nov 2026)", () => {
+  /** Una card del backfill: nessuna riga a cui puntare, la prova come CODICE in `source_code`. */
+  async function backfillCard(targetKind: "task" | "request", targetId: string, evidence: string | null = "commit:abc1234") {
+    const [row] = await testDb.db
+      .insert(closures)
+      .values({ projectId, targetKind, targetId, source: "backfill", sourceRef: null, sourceCode: evidence, state: "suggested" })
+      .returning({ id: closures.id });
+    return row!.id;
+  }
+
+  it("la card sta in Decide con la prova come codice, il suo tipo e lo sha (e niente mail o rilascio), finché la voce è aperta", async () => {
+    const t = await task({ assigneeId: assignee.id });
+    const id = await backfillCard("task", t.id);
+    const card = (await list(assignee)).find((c) => c.id === id);
+    expect(card).toMatchObject({
+      reason: { source: "backfill", evidence: "commit:abc1234", evidenceKind: "commit", evidenceSha: "abc1234", releaseId: null, releaseCode: null, fromAddress: null, excerpt: null },
+      canDecide: true,
+    });
+    // Un codice ignoto (una riga di prima, un valore nuovo): il grezzo resta, il tipo no.
+    const odd = await task({ assigneeId: assignee.id });
+    const oddId = await backfillCard("task", odd.id, "qualcosa di nuovo");
+    expect((await list(assignee)).find((c) => c.id === oddId)).toMatchObject({ reason: { evidence: "qualcosa di nuovo", evidenceKind: null, evidenceSha: null } });
+    await testDb.db.update(tickets).set(roleInsert(projectId, "done")).where(eq(tickets.id, t.id));
+    expect((await list(assignee)).some((c) => c.id === id)).toBe(false);
+  });
+
+  it("«Chiudi»: la task si chiude e la decisione dice la fonte dal template; la storia porta fonte ed evidenza", async () => {
+    const t = await task({ assigneeId: assignee.id });
+    const id = await backfillCard("task", t.id, "other_thread");
+    const res = await post(assignee, id, "confirm");
+    expect(res.statusCode, res.body).toBe(200);
+    expect(closureSchema.parse(res.json())).toMatchObject({ state: "applied", auto: false, reason: { source: "backfill", evidence: "other_thread", evidenceKind: "other_thread", evidenceSha: null } });
+    expect((await familyOf(t.id)).family).toBe("closed");
+    const mine = (await closureDecisions()).find((r) => r.sourceKey === `closure:${id}`)!;
+    expect(mine.decision).toBe(`Closed as done: ${projectCode}-${t.number}, from the open items check (an email from another thread)`);
+    const activity = await app.inject({ method: "GET", url: `/api/tasks/${t.id}/activity`, headers: assignee.headers });
+    const closed = z.array(taskActivityEntryViewSchema).parse(activity.json()).find((e) => e.field === "status");
+    expect(closed).toMatchObject({ closure: { closureId: id, action: "closed", source: "backfill", auto: false, releaseCode: null, evidence: "other_thread", evidenceKind: "other_thread", evidenceSha: null } });
+    // «Riapri» sulla voce stessa porta la fonte nuova.
+    const view = await app.inject({ method: "GET", url: `/api/tasks/by-code/${projectCode}-${t.number}`, headers: assignee.headers });
+    expect(view.statusCode, view.body).toBe(200);
+    expect(taskViewSchema.parse(view.json()).closure).toMatchObject({ id, source: "backfill", canReopen: true });
+  });
+
+  it("un client vecchio senza `evidence` nella risposta parsa comunque (il campo nasce col default)", () => {
+    const parsed = closureSchema.parse({
+      id: randomUUID(),
+      projectId: randomUUID(),
+      target: { kind: "task", id: randomUUID(), title: "x" },
+      reason: { source: "release" },
+      state: "suggested",
+      createdAt: new Date().toISOString(),
+    });
+    expect(parsed.reason.evidence).toBeNull();
+    expect(parsed.reason.evidenceKind).toBeNull();
+    expect(parsed.reason.evidenceSha).toBeNull();
+  });
+});
+
 describe("la richiesta «Fatta» (done, derivato a lettura)", () => {
   async function requests(): Promise<{ id: string; done: boolean }[]> {
     const res = await app.inject({ method: "GET", url: `/api/requests?projectId=${projectId}`, headers: lead.headers });

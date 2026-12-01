@@ -17,6 +17,7 @@ import {
   emailProposals,
   notifications,
   projects,
+  releaseNotesWritten,
   releases,
   ticketEvents,
   tickets,
@@ -219,6 +220,17 @@ describe("revalidateTarget", () => {
     expect(await revalidateTarget(db, task(stranger.id), viaEmail(th.resolving.id))).toEqual({ ok: false, reason: "not_in_thread" });
     expect(await revalidateTarget(db, task(th.t1.id), viaEmail(th.resolving.id))).toEqual({ ok: true });
     expect(await revalidateTarget(db, task(th.t1.id), viaEmail(randomUUID()))).toEqual({ ok: false, reason: "not_in_thread" });
+  });
+
+  it("con la fonte email: una mail di CONTESTO del thread (`admitted = false`) non è mai una fonte, né per la chiusura né per la card", async () => {
+    const th = await threadWithEverything();
+    const context = await message(th.threadId);
+    await db.update(emailMessages).set({ admitted: false }).where(eq(emailMessages.id, context.id));
+    expect(await revalidateTarget(db, task(th.t1.id), viaEmail(context.id), { auto: true })).toEqual({ ok: false, reason: "source_not_admitted" });
+    expect(await revalidateTarget(db, task(th.t1.id), viaEmail(context.id))).toEqual({ ok: false, reason: "source_not_admitted" });
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(th.t1.id), source: viaEmail(context.id) }))).toEqual({ ok: false, reason: "source_not_admitted" });
+    expect(await db.transaction((tx) => applyClosure(tx, { target: task(th.t1.id), source: viaEmail(context.id), auto: true, actorId: null }))).toEqual({ ok: false, reason: "source_not_admitted" });
+    expect(await db.select().from(closures).where(eq(closures.targetId, th.t1.id))).toEqual([]);
   });
 
   it("con la fonte release: lo stesso progetto, e mai una proposta della posta", async () => {
@@ -449,6 +461,37 @@ describe("applyClosure e reopenClosure: la task", () => {
   });
 });
 
+describe("una voce RIAPERTA non si chiude più da sola (`reopened_before`)", () => {
+  it("dopo «Riapri», né la stessa mail né una nuova la chiudono da sole; la card sì, e una persona la può confermare", async () => {
+    const th = await threadWithEverything();
+    const r = await db.transaction((tx) => applyClosure(tx, { target: task(th.t1.id), source: viaEmail(th.resolving.id), auto: true, actorId: null }));
+    await db.transaction((tx) => reopenClosure(tx, { closureId: (r as { closureId: string }).closureId, actorId: userId }));
+    expect((await statusOf(th.t1.id)).status).toBe("open");
+
+    // La stessa mail (il tetto per mail ha ancora un posto) e una nuova dello stesso thread.
+    expect(await db.transaction((tx) => applyClosure(tx, { target: task(th.t1.id), source: viaEmail(th.resolving.id), auto: true, actorId: null }))).toEqual({ ok: false, reason: "reopened_before" });
+    const later = await message(th.threadId);
+    expect(await revalidateTarget(db, task(th.t1.id), viaEmail(later.id), { auto: true })).toEqual({ ok: false, reason: "reopened_before" });
+    expect((await statusOf(th.t1.id)).status).toBe("open");
+    // Senza `auto` la regola non c'è: la card nasce, e chi la conferma chiude.
+    expect(await revalidateTarget(db, task(th.t1.id), viaEmail(later.id))).toEqual({ ok: true });
+    const s = await db.transaction((tx) => suggestClosure(tx, { target: task(th.t1.id), source: viaEmail(later.id) }));
+    expect(s).toMatchObject({ ok: true, created: true });
+    const suggestionId = (s as { closureId: string }).closureId;
+    expect(await db.transaction((tx) => applyClosure(tx, { target: task(th.t1.id), source: viaEmail(later.id), auto: false, actorId: userId, suggestionId }))).toEqual({ ok: true, closureId: suggestionId });
+  });
+
+  it("vale per ogni tipo di voce: una richiesta e una proposta riaperte", async () => {
+    const th = await threadWithEverything();
+    const rr = await db.transaction((tx) => applyClosure(tx, { target: request(th.r1.id), source: viaEmail(th.resolving.id), auto: true, actorId: null }));
+    await db.transaction((tx) => reopenClosure(tx, { closureId: (rr as { closureId: string }).closureId, actorId: userId }));
+    expect(await db.transaction((tx) => applyClosure(tx, { target: request(th.r1.id), source: viaEmail(th.resolving.id), auto: true, actorId: null }))).toEqual({ ok: false, reason: "reopened_before" });
+    const rp = await db.transaction((tx) => applyClosure(tx, { target: prop(th.open), source: viaEmail(th.resolving.id), auto: true, actorId: null }));
+    await db.transaction((tx) => reopenClosure(tx, { closureId: (rp as { closureId: string }).closureId, actorId: userId }));
+    expect(await db.transaction((tx) => applyClosure(tx, { target: prop(th.open), source: viaEmail(th.resolving.id), auto: true, actorId: null }))).toEqual({ ok: false, reason: "reopened_before" });
+  });
+});
+
 describe("applyClosure e reopenClosure: la richiesta", () => {
   it("`archived` e `previous`; «Riapri» rimette lo stato; una modifica dopo la chiusura dà changed_after", async () => {
     const th = await threadWithEverything();
@@ -559,3 +602,85 @@ describe("reopenClosure: i rifiuti", () => {
   });
 });
 
+
+describe("la fonte `backfill` (design del backfill §4, §5): propone e basta", () => {
+  const viaBackfill = (code: string | null = "commit:abc1234"): ClosureSourceRef => ({ kind: "backfill", code });
+
+  it("la card nasce senza `source_ref`, con la prova breve in `source_code`", async () => {
+    const tk = await newTask();
+    const s = await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: viaBackfill() }));
+    expect(s).toMatchObject({ ok: true, created: true });
+    const [row] = await db.select().from(closures).where(eq(closures.id, (s as { closureId: string }).closureId));
+    expect(row).toMatchObject({ source: "backfill", sourceRef: null, sourceCode: "commit:abc1234", state: "suggested", auto: false });
+  });
+
+  it("una chiusura AUTOMATICA dal backfill si rifiuta (`suggest_only`, un motivo da card): la task resta aperta, niente righe", async () => {
+    const tk = await newTask();
+    expect(await revalidateTarget(db, task(tk.id), viaBackfill(), { auto: true })).toEqual({ ok: false, reason: "suggest_only" });
+    expect(await db.transaction((tx) => applyClosure(tx, { target: task(tk.id), source: viaBackfill(), auto: true, actorId: null }))).toEqual({ ok: false, reason: "suggest_only" });
+    expect((await statusOf(tk.id)).status).not.toBe("done");
+    expect(await db.select().from(closures).where(eq(closures.targetId, tk.id))).toHaveLength(0);
+  });
+
+  it("una persona conferma la card: chiusa, `applied` con chi ha confermato, la fonte resta `backfill`", async () => {
+    const r = await newRequest();
+    const s = await db.transaction((tx) => suggestClosure(tx, { target: request(r.id), source: viaBackfill("other_thread") }));
+    const suggestionId = (s as { closureId: string }).closureId;
+    expect(
+      await db.transaction((tx) => applyClosure(tx, { target: request(r.id), source: viaBackfill("other_thread"), auto: false, actorId: userId, suggestionId })),
+    ).toEqual({ ok: true, closureId: suggestionId });
+    const [row] = await db.select().from(closures).where(eq(closures.id, suggestionId));
+    expect(row).toMatchObject({ state: "applied", auto: false, decidedByUserId: userId, source: "backfill", sourceRef: null });
+  });
+
+  it("stesso progetto, e mai una proposta della posta; «Lascia aperta» vale anche per il backfill", async () => {
+    const foreign = await newTask({ projectId: otherProjectId });
+    expect(await revalidateTarget(db, task(foreign.id), viaBackfill())).toEqual({ ok: false, reason: "other_project" });
+    const m = await message(randomUUID());
+    expect(await revalidateTarget(db, prop(await proposal(m.id)), viaBackfill())).toEqual({ ok: false, reason: "source_mismatch" });
+    const tk = await newTask();
+    const s = await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: viaBackfill() }));
+    await db.update(closures).set({ state: "dismissed" }).where(eq(closures.id, (s as { closureId: string }).closureId));
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: viaBackfill("commit:def5678") }))).toEqual({ ok: false, reason: "dismissed" });
+  });
+});
+
+describe("«Lascia aperta» vale anche per la stessa PROVA da un'altra fonte (un commit e il rilascio che lo contiene)", () => {
+  let relSeq = 100;
+  async function release(mergeSha: string, noteCommits: string[] = []) {
+    const [rel] = await db
+      .insert(releases)
+      .values({ code: `${projectCode}-V${++relSeq}`, seq: relSeq, projectId, repositoryId, prUrl: "https://x/pr/9", title: "R", mergeSha, mergedAt: new Date(), viaStubwise: false })
+      .returning({ id: releases.id, code: releases.code });
+    if (noteCommits.length > 0) {
+      await db.insert(releaseNotesWritten).values({ projectId, repositoryId, releaseId: rel!.id, title: "Nota", body: "x", source: "release", commits: noteCommits });
+    }
+    return rel!;
+  }
+  async function dismiss(closureId: string) {
+    await db.update(closures).set({ state: "dismissed", decidedByUserId: userId, decidedAt: new Date() }).where(eq(closures.id, closureId));
+  }
+  const viaRelease = (r: { id: string; code: string }): ClosureSourceRef => ({ kind: "release", releaseId: r.id, code: r.code });
+
+  it("lasciata aperta la card `commit:<sha>`: un rilascio con quel commit (merge o nella nota) non la ripropone; un altro rilascio sì", async () => {
+    const tk = await newTask({ role: "open" });
+    const s = await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: { kind: "backfill", code: "commit:abc1234" } }));
+    await dismiss((s as { closureId: string }).closureId);
+    const byMerge = await release("abc1234ffffffffffffffffffffffffffffffff");
+    const byNote = await release("0000000000000000000000000000000000000000", ["1111111", "abc1234deadbeefdeadbeefdeadbeefdeadbeef"]);
+    const unrelated = await release("9999999999999999999999999999999999999999", ["8888888"]);
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: viaRelease(byMerge) }))).toEqual({ ok: false, reason: "dismissed" });
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: viaRelease(byNote) }))).toEqual({ ok: false, reason: "dismissed" });
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: viaRelease(unrelated) }))).toMatchObject({ ok: true, created: true });
+  });
+
+  it("lasciata aperta la card di un rilascio: il backfill non ripropone un suo commit; un commit d'altro sì (la fonte backfill non è stata lasciata aperta)", async () => {
+    const tk = await newTask({ role: "open" });
+    const rel = await release("cafe1234ffffffffffffffffffffffffffffffff", ["beef5678aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]);
+    const s = await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: viaRelease(rel) }));
+    await dismiss((s as { closureId: string }).closureId);
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: { kind: "backfill", code: "commit:cafe123" } }))).toEqual({ ok: false, reason: "dismissed" });
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: { kind: "backfill", code: "commit:beef567" } }))).toEqual({ ok: false, reason: "dismissed" });
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: { kind: "backfill", code: "other_thread" } }))).toMatchObject({ ok: true, created: true });
+  });
+});

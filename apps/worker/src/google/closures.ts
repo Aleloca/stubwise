@@ -114,7 +114,7 @@ export function closureTargetLines(shown: readonly ShownClosureTarget[], clean: 
 }
 
 /** Le chiusure automatiche già fatte da questa mail (una riclassificazione dopo «Quale progetto?» non riapre il tetto). */
-async function autoClosuresOfMail(db: Db, emailMessageId: string): Promise<number> {
+export async function autoClosuresOfMail(db: Db, emailMessageId: string): Promise<number> {
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(closures)
@@ -127,7 +127,7 @@ async function autoClosuresOfMail(db: Db, emailMessageId: string): Promise<numbe
  * ore venute da una mail dello stesso thread (stessa casella) di questa,
  * contando anche quelle poi riaperte: il tetto non si riapre con «Riapri».
  */
-async function autoClosuresOfThread(db: Db, emailMessageId: string): Promise<number> {
+export async function autoClosuresOfThread(db: Db, emailMessageId: string): Promise<number> {
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(closures)
@@ -194,6 +194,14 @@ export interface ApplyResolutionsParams {
   mailRecipientIds: readonly string[];
   /** `CLOSURES_AUTO`: spento, ogni chiusura «certa» diventa una card. */
   closuresAuto: boolean;
+  /**
+   * `closure.applied` per una task o una richiesta chiusa da sola: assente =
+   * sì. Il backfill delle chiusure passa `false` (design del backfill §6:
+   * nessuna notifica, le chiuse stanno nel blocco «Chiuse da sole»).
+   */
+  notify?: boolean;
+  /** Il giro del backfill (0255): marca le righe che scrive, per il suo rollback. Assente per la posta. */
+  backfillRunId?: string;
   logger?: ClassifyLogger;
 }
 
@@ -246,12 +254,12 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
       // legata per Message-ID (falsificabile dal mittente) resta una card.
       // `applyClosure` lo ricontrolla comunque (`not_same_mailbox_thread`).
       if (confidence === "high" && params.closuresAuto && budget > 0 && shown.sameMailboxThread) {
-        const res = await db.transaction((tx) => applyClosure(tx, { target, source, auto: true, actorId: null }));
+        const res = await db.transaction((tx) => applyClosure(tx, { target, source, auto: true, actorId: null, ...(params.backfillRunId ? { backfillRunId: params.backfillRunId } : {}) }));
         if (res.ok) {
           budget -= 1;
           stats.applied += 1;
           logger.info(`google: chiusura automatica ${res.closureId} (${target.kind} ${target.id}) dalla mail ${params.emailMessageId}`);
-          if (target.kind !== "email_proposal") await notifyApplied(db, { closureId: res.closureId, target: { ...target, kind: target.kind }, shown, mailRecipientIds: params.mailRecipientIds, logger });
+          if (target.kind !== "email_proposal" && params.notify !== false) await notifyApplied(db, { closureId: res.closureId, target: { ...target, kind: target.kind }, shown, mailRecipientIds: params.mailRecipientIds, logger });
           continue;
         }
         // Solo una voce «occupata» resta da decidere a una persona; le altre (già chiusa, fuori dal thread…) niente card.
@@ -264,7 +272,7 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
       // card davanti ai suoi destinatari, che la decidono (o la chiude il thread).
       if (target.kind === "email_proposal") continue;
       // `low` su una task o una richiesta, tetto pieno, `CLOSURES_AUTO` spento, o voce occupata: la card.
-      const res = await db.transaction((tx) => suggestClosure(tx, { target, source }));
+      const res = await db.transaction((tx) => suggestClosure(tx, { target, source, ...(params.backfillRunId ? { backfillRunId: params.backfillRunId } : {}) }));
       if (res.ok) {
         stats.suggested += 1;
         logger.info(`google: card di chiusura ${res.closureId} (${target.kind} ${target.id}) dalla mail ${params.emailMessageId}${res.created ? "" : " (unita a una già aperta)"}`);

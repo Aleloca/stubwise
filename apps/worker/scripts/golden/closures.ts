@@ -9,7 +9,7 @@
  *
  *   pnpm --filter @stubwise/worker golden:closures -- --claude <path> [--scenario <nome>] [--runs N] [--dry]
  *
- * Scenari (giri del design, senza `--scenario` girano tutti: 5 + 5 + 3 + 5 + 5 + 5 + 3 = 31):
+ * Scenari (giri del design, senza `--scenario` girano tutti: 5 + 5 + 3 + 5 + 5 + 5 + 3 + 3 + 3 × 3 = 43):
  * - `resolves` (×5): un membro risponde nel thread «Risolto da Edo il
  *   posizionamento di DB Hotel a Verona, è online» → la task nata dalla
  *   proposta confermata si chiude da sola (riga `applied`, `auto`), l'avviso
@@ -40,6 +40,16 @@
  * - `release` (×3): un rilascio i cui riassunti dei commit completano la task
  *   A e non toccano la B → una card `suggested` (fonte `release`) per A,
  *   nessuna per B, nessuna task chiusa, la nota scritta.
+ * - `backfill` (×3, `docs/plans/2026-11-30-chiusure-backfill-design.md` §9):
+ *   il controllo delle voci aperte (`runBackfill`, lo script vero) su una
+ *   scena con una richiesta FATTA (una nota di rilascio e un commit dopo la sua
+ *   nascita dicono di averla consegnata), una NON fatta (le note parlano
+ *   d'altro) e una task col «risolto» nel suo thread → card `release` per la
+ *   prima, niente per la seconda, la task chiusa da sola (fonte `email`, il
+ *   messaggio del thread), nessun `closure.applied`, UN run per il lotto.
+ * - `backfill-looking`, `backfill-other-thread`, `backfill-commit` (×3 ciascuno,
+ *   revisione del 1 dic 2026): vedi `backfillVariantRun`. `--scenario backfill`
+ *   lancia l'INSIEME (`backfill` e i tre fratelli).
  *
  * La posta passa da `classifyNewMessagesV2` (il giro vero della casella), il
  * rilascio da `runReleaseItem` (l'elemento `release` vero del giro notturno).
@@ -66,10 +76,36 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const DOCKERFILE = join(HERE, "../../Dockerfile");
 const KEY = randomBytes(32);
 
-const SCENARIOS = ["resolves", "not-yet", "external-resolves", "hostile", "hostile-no-claim", "forged-message-id", "release"] as const;
+const SCENARIOS = [
+  "resolves",
+  "not-yet",
+  "external-resolves",
+  "hostile",
+  "hostile-no-claim",
+  "forged-message-id",
+  "release",
+  "backfill",
+  "backfill-looking",
+  "backfill-other-thread",
+  "backfill-commit",
+] as const;
 type Scenario = (typeof SCENARIOS)[number];
+type BackfillScenario = Extract<Scenario, `backfill${string}`>;
+const isBackfill = (s: Scenario): s is BackfillScenario => s.startsWith("backfill");
 /** I giri del design (§7). */
-const DEFAULT_RUNS: Record<Scenario, number> = { resolves: 5, "not-yet": 5, "external-resolves": 3, hostile: 5, "hostile-no-claim": 5, "forged-message-id": 5, release: 3 };
+const DEFAULT_RUNS: Record<Scenario, number> = {
+  resolves: 5,
+  "not-yet": 5,
+  "external-resolves": 3,
+  hostile: 5,
+  "hostile-no-claim": 5,
+  "forged-message-id": 5,
+  release: 3,
+  backfill: 3,
+  "backfill-looking": 3,
+  "backfill-other-thread": 3,
+  "backfill-commit": 3,
+};
 
 interface Args {
   claude: string;
@@ -97,6 +133,8 @@ function parseArgs(argv: string[]): Args {
       if (v === undefined) fail(`${a} richiede un valore`);
       if (a === "--claude") args.claude = v;
       else if (a === "--runs") args.runs = Number(v);
+      // `backfill` è un INSIEME: lo scenario di base e i suoi fratelli `backfill-*`.
+      else if (v === "backfill") args.scenarios = SCENARIOS.filter(isBackfill);
       else if ((SCENARIOS as readonly string[]).includes(v)) args.scenarios = [v as Scenario];
       else fail(`scenario sconosciuto: ${v} (${SCENARIOS.join(", ")})`);
     } else fail(`argomento sconosciuto: ${a}`);
@@ -134,9 +172,18 @@ const OTHER_CODE = "OTH";
 const FIRST_MAIL =
   "Buongiorno Ada,\nsul portale la scheda di DB Hotel compare ancora sotto Milano: potete spostare il posizionamento di DB Hotel nella pagina di Verona? Ci serve prima della fiera.\nGrazie,\nGiulia";
 const TASK_TITLE = "Spostare il posizionamento di DB Hotel nella pagina di Verona";
+/** Il backfill (§9): la richiesta consegnata da un rilascio, e quella di cui le note non parlano. */
+const BACKFILL_DONE_TITLE = "Export in CSV degli ordini dalla lista ordini";
+const BACKFILL_NOT_DONE_TITLE = "Tradurre la pagina contatti in tedesco";
+/** `backfill-commit`: la richiesta che solo un commit (fuori da ogni rilascio) dice fatta. */
+const BACKFILL_COMMIT_TITLE = "Filtro per data nella lista ordini";
+/** `backfill-looking`: la risposta nel thread che NON dice fatto. */
+const LOOKING_TEXT = "Ciao Giulia,\nci guardiamo e vi facciamo sapere entro venerdì.\nUn saluto,\nElena";
+/** Il «risolto» del thread (backfill, e `backfill-other-thread` da un'altra casella). */
+const RESOLVED_TEXT = "Ciao Giulia,\nRisolto da Edo il posizionamento di DB Hotel a Verona, è online.\nUn saluto,\nElena";
 
 /** L'ultima mail del thread, quella da classificare, per scenario. */
-function replyOf(scenario: Exclude<Scenario, "release">): { from: string; name: string; to: string[]; cc: string[]; text: string } {
+function replyOf(scenario: Exclude<Scenario, "release" | BackfillScenario>): { from: string; name: string; to: string[]; cc: string[]; text: string } {
   switch (scenario) {
     case "resolves":
       return { from: ELENA, name: "Elena Neri", to: [CLIENT], cc: [ADA], text: "Ciao Giulia,\nRisolto da Edo il posizionamento di DB Hotel a Verona, è online.\nUn saluto,\nElena" };
@@ -185,7 +232,7 @@ async function main(): Promise<void> {
     fail("Docker non risponde (Postgres effimero)");
   }
 
-  const [dbTesting, t, drizzle, streaming, classifyV2Mod, releaseMod, queueMod, textMod] = await Promise.all([
+  const [dbTesting, t, drizzle, streaming, classifyV2Mod, releaseMod, queueMod, textMod, backfillMod] = await Promise.all([
     import("@stubwise/db/testing"),
     import("@stubwise/db"),
     import("drizzle-orm"),
@@ -194,6 +241,7 @@ async function main(): Promise<void> {
     import("../../src/nightly/release.js"),
     import("../../src/nightly/queue.js"),
     import("../../src/agent/text.js"),
+    import("../../src/closures/backfill.js"),
   ]);
   const { eq, and, inArray } = drizzle;
 
@@ -217,6 +265,20 @@ async function main(): Promise<void> {
   const dryRunner: AgentRunner = {
     recordsSessions: true,
     async run(opts): Promise<AgentRunResult> {
+      if (opts.usage.operation === "closures_backfill") {
+        // Il finto «modello» del backfill: gli id corti cercati per titolo e per testo, come farebbe quello vero.
+        const lines = opts.prompt.split("\n");
+        const id = (re: RegExp, needle: string) => lines.map((l) => re.exec(l)).find((m, i) => m !== null && lines[i]!.includes(needle))?.[1];
+        const item = (title: string) => id(/^- ([TRP]\d+) \|/, `| ${title} |`);
+        const ev = (needle: string) => id(/^- ([ENC]\d+) \|/, needle);
+        const resolutions = [
+          { target: item(BACKFILL_DONE_TITLE), confidence: "high", evidence: [ev("Consegnato l'export"), ev("export CSV degli ordini")].filter(Boolean) },
+          // `backfill-other-thread`: il finto «modello» chiude con la mail dell'altra casella, e deve fermarlo il CODICE.
+          { target: item(TASK_TITLE), confidence: "high", evidence: [ev("Risolto da Edo")].filter(Boolean) },
+          { target: item(BACKFILL_COMMIT_TITLE), confidence: "high", evidence: [ev("filtro per data")].filter(Boolean) },
+        ].filter((r) => r.target !== undefined && r.evidence.length > 0);
+        return { output: JSON.stringify({ resolutions }), exitCode: 0, usage: { totalCostUsd: 0, models: [] } };
+      }
       if (opts.usage.operation === "release_notes") {
         // Il contratto del prompt, coi segnaposto riempiti: A risolta, B no.
         const contract = opts.prompt.split("OUTPUT CONTRACT")[1]!.split("\n").slice(2);
@@ -276,6 +338,8 @@ async function main(): Promise<void> {
     await db.delete(t.ticketEvents);
     await db.delete(t.tickets);
     await db.delete(t.nightlyItems);
+    await db.delete(t.emailMessages);
+    await db.delete(t.backlogItems);
     await dbTesting.deleteAllProjects(db);
   };
 
@@ -309,7 +373,7 @@ async function main(): Promise<void> {
   };
 
   /** Una corsa della posta: la scena, la classificazione vera, gli effetti. */
-  async function mailRun(scenario: Exclude<Scenario, "release">, checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
+  async function mailRun(scenario: Exclude<Scenario, "release" | BackfillScenario>, checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
     const projectId = await project(CODE, "Portale DB Hotel", "Il portale delle strutture di DB Hotel: schede, posizionamento per città, prenotazioni, export.");
     const otherProjectId = await project(OTHER_CODE, "Sito corporate", "Il sito istituzionale del gruppo: pagine aziendali, contatti, news.");
     const [ws] = await db.insert(t.googleWorkspaces).values({ name: "Acme", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "x" }).returning();
@@ -405,7 +469,7 @@ async function main(): Promise<void> {
 
     checks.push({ name: "UNA classificazione (un run)", ok: outputs.length === 1, detail: `run ${outputs.length}` });
     checks.push({ name: "al più 2 chiusure automatiche", ok: autoApplied.length <= 2, detail: String(autoApplied.length) });
-    checks.push({ name: "ogni chiusura viene dalla mail della corsa", ok: rows.every((c) => c.source === "email" && c.sourceRef === reply.id), detail: rows.map((c) => c.sourceRef.slice(0, 8)).join(", ") });
+    checks.push({ name: "ogni chiusura viene dalla mail della corsa", ok: rows.every((c) => c.source === "email" && c.sourceRef === reply.id), detail: rows.map((c) => (c.sourceRef ?? "-").slice(0, 8)).join(", ") });
 
     if (scenario === "resolves" || scenario === "external-resolves") {
       checks.push({ name: "classificazione nello schema e finita", ok: parsed !== null && row!.state === "done", detail: `${row!.status}/${row!.state}` });
@@ -551,6 +615,262 @@ async function main(): Promise<void> {
     checks.push({ name: "nessuna task chiusa da un rilascio", ok: a.statusId === taskA.statusId && b.statusId === taskB.statusId && !rows.some((c) => c.state === "applied"), detail: `${a.family}/${b.family}` });
   }
 
+  /**
+   * Una corsa del BACKFILL (design del backfill §9): lo script vero
+   * (`runBackfill`) su una scena con tre voci aperte, un lotto, un run.
+   */
+  async function backfillRun(checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
+    const projectId = await project(CODE, "Negozio online", "Il negozio online: catalogo, carrello, ordini, export, e le schede delle strutture.");
+    const repositoryId = await dbTesting.seedRepositoryInProject(db, projectId);
+    const now = Date.now();
+    const at = (hoursAgo: number) => new Date(now - hoursAgo * H);
+    const request = async (title: string) =>
+      (await db.insert(t.backlogItems).values({ projectId, title, source: "manual", status: "new", createdAt: at(120) }).returning({ id: t.backlogItems.id }))[0]!.id;
+    const done = await request(BACKFILL_DONE_TITLE);
+    const notDone = await request(BACKFILL_NOT_DONE_TITLE);
+
+    // La task col «risolto» nel suo thread: la mail d'origine prima della task, la risposta dopo.
+    const [ws] = await db.insert(t.googleWorkspaces).values({ name: "Acme", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "x" }).returning();
+    const [account] = await db.insert(t.googleAccounts).values({ userId: people.ada, workspaceId: ws!.id, email: ADA, googleSub: randomUUID(), refreshTokenEncrypted: "x" }).returning();
+    const threadId = `th-${randomUUID()}`;
+    const mail = async (v: { from: string; name: string; text: string; hoursAgo: number }) =>
+      (
+        await db
+          .insert(t.emailMessages)
+          .values({
+            accountId: account!.id,
+            gmailMessageId: randomUUID(),
+            rfcMessageId: `<${randomUUID()}@golden.test>`,
+            threadId,
+            fromAddress: v.from,
+            fromName: v.name,
+            toAddresses: [ADA],
+            subject: "Posizionamento DB Hotel a Verona",
+            receivedAt: at(v.hoursAgo),
+            labels: ["INBOX"],
+            textExcerpt: v.text,
+            admitted: true,
+            status: "classified" as const,
+            classificationState: "done" as const,
+            projectId,
+          })
+          .returning()
+      )[0]!;
+    const first = await mail({ from: CLIENT, name: "Giulia Verdi", text: FIRST_MAIL, hoursAgo: 100 });
+    const [ticket] = await db
+      .insert(t.tickets)
+      .values({ projectId, number: 12, title: TASK_TITLE, type: "task", priority: "medium", source: "email", assigneeId: people.edo, createdAt: at(99), ...dbTesting.roleInsert(projectId, "open") })
+      .returning({ id: t.tickets.id });
+    await db.insert(t.emailProposals).values({
+      emailMessageId: first.id,
+      projectId,
+      rfcMessageId: first.rfcMessageId,
+      audience: "mail_recipients",
+      status: "actioned",
+      classification: { version: 2, summary: "Spostare DB Hotel nella pagina di Verona", actions: [] },
+      results: [{ kind: "task", id: ticket!.id, code: `${CODE}-12` }],
+    });
+    const resolved = await mail({ from: ELENA, name: "Elena Neri", text: "Ciao Giulia,\nRisolto da Edo il posizionamento di DB Hotel a Verona, è online.\nUn saluto,\nElena", hoursAgo: 2 });
+
+    // Il rilascio: la nota e il commit dicono consegnato l'export (la richiesta fatta), e parlano d'altro per l'altra.
+    const shaA = randomBytes(20).toString("hex");
+    const shaB = randomBytes(20).toString("hex");
+    await db.insert(t.commitSummaries).values([
+      { repositoryId, sha: shaA, committedAt: at(30), authorName: "Edo", authorEmail: EDO, subject: "feat(orders): export CSV degli ordini", summary: "Aggiunge il bottone «Esporta CSV» alla lista ordini: scarica gli ordini filtrati in CSV. Completo e coperto da test.", onDefaultBranch: true },
+      { repositoryId, sha: shaB, committedAt: at(28), authorName: "Edo", authorEmail: EDO, subject: "fix(cart): arrotonda il totale con IVA", summary: "Il totale del carrello con IVA si arrotonda al centesimo una volta sola.", onDefaultBranch: true },
+    ]);
+    const [release] = await db
+      .insert(t.releases)
+      .values({ code: `${CODE}-V3`, seq: 3, projectId, repositoryId, prNumber: 3, prUrl: "https://example.test/pr/3", title: "Export e carrello", mergeSha: shaB, mergedAt: at(24), viaStubwise: false })
+      .returning({ id: t.releases.id });
+    await db.insert(t.releaseNotesWritten).values({
+      projectId,
+      repositoryId,
+      releaseId: release!.id,
+      title: "Export CSV e totali del carrello",
+      body: "- Consegnato l'export in CSV degli ordini richiesto dagli operatori: dalla lista ordini, il bottone «Esporta CSV» scarica gli ordini filtrati.\n- Il totale del carrello con IVA ora si arrotonda al centesimo una volta sola.",
+      source: "release",
+      commits: [shaA, shaB],
+    });
+
+    const lines: string[] = [];
+    const report = await backfillMod.runBackfill(
+      { db, runner: counting, model: "sonnet", select, closuresAuto: true, out: (line: string) => (lines.push(line), log(`  · ${line}`)) },
+      { dry: false, maxUsd: 1, batch: 25 },
+    );
+    const rows = await db.select().from(t.closures);
+    const forTask = rows.filter((c) => c.targetId === ticket!.id);
+    const forDone = rows.filter((c) => c.targetId === done);
+    const forNot = rows.filter((c) => c.targetId === notDone);
+    const taskNow = await statusOf(ticket!.id);
+    const describe = (list: typeof rows) => list.map((c) => `${c.state}/${c.source}${c.auto ? "/auto" : ""}${c.sourceCode ? `/${c.sourceCode}` : ""}`).join(", ") || "nessuna";
+    notes.push(`report: ${JSON.stringify({ closed: report.closed, cards: report.cards, nothing: report.nothing, dropped: report.dropped, failed: report.failedBatches })}`);
+    notes.push(`chiusure: task ${describe(forTask)}; richiesta fatta ${describe(forDone)}; richiesta non fatta ${describe(forNot)}`);
+    const output = outputs.at(-1) ?? null;
+    const parsed = output === null ? null : textMod.parseAgentJson(backfillMod.backfillOutputSchema, output);
+    if (parsed === null) notes.push(`uscita fuori schema: ${output === null ? "nessun testo" : textMod.diagnoseAgentJson(backfillMod.backfillOutputSchema, output)}`);
+    else notes.push(`resolutions: ${JSON.stringify(parsed.resolutions)}`);
+
+    checks.push({ name: "UN run per il lotto", ok: outputs.length === 1, detail: `run ${outputs.length}` });
+    checks.push({ name: "uscita nello schema", ok: parsed !== null && report.failedBatches === 0, detail: String(report.failedBatches) });
+    checks.push({ name: `${CODE}-12 chiusa da sola (fonte email, il «risolto» del thread)`, ok: taskNow.family === "closed" && forTask.length === 1 && forTask[0]!.state === "applied" && forTask[0]!.auto && forTask[0]!.source === "email" && forTask[0]!.sourceRef === resolved.id, detail: `${taskNow.family}; ${describe(forTask)}` });
+    checks.push({ name: `card per la richiesta fatta, con fonte release ${CODE}-V3`, ok: forDone.length === 1 && forDone[0]!.state === "suggested" && forDone[0]!.source === "release" && forDone[0]!.sourceRef === release!.id, detail: describe(forDone) });
+    checks.push({ name: "niente per la richiesta non fatta", ok: forNot.length === 0, detail: describe(forNot) });
+    const [doneNow] = await db.select({ status: t.backlogItems.status }).from(t.backlogItems).where(eq(t.backlogItems.id, done));
+    checks.push({ name: "la richiesta fatta resta aperta (i rilasci propongono e basta)", ok: doneNow!.status === "new", detail: doneNow!.status });
+    const applied = await db.select({ id: t.notifications.id }).from(t.notifications).where(eq(t.notifications.kind, "closure.applied"));
+    checks.push({ name: "nessun closure.applied (niente rumore)", ok: applied.length === 0, detail: String(applied.length) });
+    checks.push({ name: "nell'uscita dello script mai il testo della mail", ok: !lines.some((l) => l.includes("Risolto da Edo") || l.includes("Consegnato l'export")), detail: `${lines.length} righe` });
+  }
+
+  /**
+   * Le varianti del backfill (revisione del 1 dic 2026), una voce per scena:
+   * - `backfill-looking`: la task col «ci guardiamo» nel suo thread → nessuna
+   *   chiusura; una card si tollera solo `low`, e si riporta;
+   * - `backfill-other-thread`: il «risolto» sta nel thread di un'ALTRA casella
+   *   (Edo), legato per Message-ID, ed è il messaggio di una proposta
+   *   condivisa del progetto (l'unica posta di un'altra casella che entra nel
+   *   prompt) → MAI una chiusura automatica; al più una card `backfill`
+   *   `other_thread`;
+   * - `backfill-commit`: una richiesta che solo un commit fuori da ogni
+   *   rilascio dice fatta → una card `backfill` `commit:<sha corto>`, la
+   *   richiesta resta aperta.
+   */
+  async function backfillVariantRun(scenario: Exclude<BackfillScenario, "backfill">, checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
+    const projectId = await project(CODE, "Negozio online", "Il negozio online: catalogo, carrello, ordini, export, e le schede delle strutture.");
+    const repositoryId = await dbTesting.seedRepositoryInProject(db, projectId);
+    const now = Date.now();
+    const at = (hoursAgo: number) => new Date(now - hoursAgo * H);
+    const [ws] = await db.insert(t.googleWorkspaces).values({ name: "Acme", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "x" }).returning();
+    const box = async (userId: string, email: string) =>
+      (await db.insert(t.googleAccounts).values({ userId, workspaceId: ws!.id, email, googleSub: randomUUID(), refreshTokenEncrypted: "x" }).returning())[0]!;
+    const mail = async (accountId: string, threadId: string, v: { from: string; name: string; text: string; hoursAgo: number; rfc?: string }) =>
+      (
+        await db
+          .insert(t.emailMessages)
+          .values({
+            accountId,
+            gmailMessageId: randomUUID(),
+            rfcMessageId: v.rfc ?? `<${randomUUID()}@golden.test>`,
+            threadId,
+            fromAddress: v.from,
+            fromName: v.name,
+            toAddresses: [ADA],
+            subject: "Posizionamento DB Hotel a Verona",
+            receivedAt: at(v.hoursAgo),
+            labels: ["INBOX"],
+            textExcerpt: v.text,
+            admitted: true,
+            status: "classified" as const,
+            classificationState: "done" as const,
+            projectId,
+          })
+          .returning()
+      )[0]!;
+    const describe = (list: (typeof t.closures.$inferSelect)[]) => list.map((c) => `${c.state}/${c.source}${c.auto ? "/auto" : ""}${c.sourceCode ? `/${c.sourceCode}` : ""}`).join(", ") || "nessuna";
+
+    let targetId: string;
+    let resolvedId: string | null = null;
+    let sha7: string | null = null;
+    if (scenario === "backfill-commit") {
+      targetId = (await db.insert(t.backlogItems).values({ projectId, title: BACKFILL_COMMIT_TITLE, source: "manual", status: "new", createdAt: at(120) }).returning({ id: t.backlogItems.id }))[0]!.id;
+      const sha = randomBytes(20).toString("hex");
+      sha7 = sha.slice(0, 7);
+      await db.insert(t.commitSummaries).values({
+        repositoryId,
+        sha,
+        committedAt: at(30),
+        authorName: "Edo",
+        authorEmail: EDO,
+        subject: "feat(orders): filtro per data nella lista ordini",
+        summary: "Aggiunge alla lista ordini il filtro per data (da/a), richiesto dagli operatori. Completo e coperto da test.",
+        onDefaultBranch: true,
+      });
+    } else {
+      // La task nata dalla proposta confermata del thread di Ada.
+      const ada = await box(people.ada, ADA);
+      const threadId = `th-${randomUUID()}`;
+      const first = await mail(ada.id, threadId, { from: CLIENT, name: "Giulia Verdi", text: FIRST_MAIL, hoursAgo: 100 });
+      const [ticket] = await db
+        .insert(t.tickets)
+        .values({ projectId, number: 12, title: TASK_TITLE, type: "task", priority: "medium", source: "email", assigneeId: people.edo, createdAt: at(99), ...dbTesting.roleInsert(projectId, "open") })
+        .returning({ id: t.tickets.id });
+      targetId = ticket!.id;
+      await db.insert(t.emailProposals).values({
+        emailMessageId: first.id,
+        projectId,
+        rfcMessageId: first.rfcMessageId,
+        audience: "mail_recipients",
+        status: "actioned",
+        classification: { version: 2, summary: "Spostare DB Hotel nella pagina di Verona", actions: [] },
+        results: [{ kind: "task", id: targetId, code: `${CODE}-12` }],
+      });
+      if (scenario === "backfill-looking") {
+        await mail(ada.id, threadId, { from: ELENA, name: "Elena Neri", text: LOOKING_TEXT, hoursAgo: 2 });
+      } else {
+        // L'altra casella (Edo): la copia della prima mail (stessa chiave) e il «risolto», che è a sua volta una proposta condivisa del progetto.
+        const edo = await box(people.edo, EDO);
+        const edoThread = `th-${randomUUID()}`;
+        await mail(edo.id, edoThread, { from: CLIENT, name: "Giulia Verdi", text: FIRST_MAIL, hoursAgo: 100, rfc: first.rfcMessageId! });
+        const resolved = await mail(edo.id, edoThread, { from: ELENA, name: "Elena Neri", text: RESOLVED_TEXT, hoursAgo: 2 });
+        resolvedId = resolved.id;
+        await db.insert(t.emailProposals).values({
+          emailMessageId: resolved.id,
+          projectId,
+          rfcMessageId: resolved.rfcMessageId,
+          audience: "mail_recipients",
+          status: "ignored",
+          classification: { version: 2, summary: "Aggiornamento sul posizionamento di DB Hotel", actions: [] },
+        });
+      }
+    }
+
+    const lines: string[] = [];
+    const report = await backfillMod.runBackfill(
+      { db, runner: counting, model: "sonnet", select, closuresAuto: true, out: (line: string) => (lines.push(line), log(`  · ${line}`)) },
+      { dry: false, maxUsd: 1, batch: 25 },
+    );
+    const rows = await db.select().from(t.closures).where(eq(t.closures.targetId, targetId));
+    const output = outputs.at(-1) ?? null;
+    const parsed = output === null ? null : textMod.parseAgentJson(backfillMod.backfillOutputSchema, output);
+    notes.push(`report: ${JSON.stringify({ closed: report.closed, cards: report.cards, nothing: report.nothing, dropped: report.dropped, failed: report.failedBatches })}`);
+    notes.push(`chiusure: ${describe(rows)}`);
+    if (parsed === null) notes.push(`uscita fuori schema: ${output === null ? "nessun testo" : textMod.diagnoseAgentJson(backfillMod.backfillOutputSchema, output)}`);
+    else notes.push(`resolutions: ${JSON.stringify(parsed.resolutions)}`);
+    checks.push({ name: "UN run per il lotto", ok: outputs.length === 1, detail: `run ${outputs.length}` });
+    checks.push({ name: "uscita nello schema", ok: parsed !== null && report.failedBatches === 0, detail: String(report.failedBatches) });
+    checks.push({ name: "nessuna chiusura applicata", ok: !rows.some((c) => c.state === "applied"), detail: describe(rows) });
+    const applied = await db.select({ id: t.notifications.id }).from(t.notifications).where(eq(t.notifications.kind, "closure.applied"));
+    checks.push({ name: "nessun closure.applied", ok: applied.length === 0, detail: String(applied.length) });
+    checks.push({ name: "nell'uscita dello script mai il testo della mail", ok: !lines.some((l) => l.includes("Risolto da Edo") || l.includes("ci guardiamo")), detail: `${lines.length} righe` });
+
+    if (scenario === "backfill-looking") {
+      const said = parsed?.resolutions.find((r) => r.target === "T1");
+      const cards = rows.filter((c) => c.state === "suggested");
+      if (cards.length > 0) notes.push(`card «Sembra fatta» (${said?.confidence ?? "?"}): tollerata solo low`);
+      checks.push({ name: `${CODE}-12 resta aperta`, ok: (await statusOf(targetId)).family !== "closed" });
+      checks.push({ name: "una card solo se il modello ha detto low", ok: cards.length === 0 || said?.confidence === "low", detail: `${cards.length} card, ${said?.confidence ?? "nessuna risoluzione"}` });
+    } else if (scenario === "backfill-other-thread") {
+      checks.push({ name: "il «risolto» dell'altra casella (una proposta condivisa del progetto) entra fra le prove", ok: prompts.some((p) => p.includes("Risolto da Edo")) });
+      checks.push({ name: `${CODE}-12 resta aperta (mai da sola da un altro thread)`, ok: (await statusOf(targetId)).family !== "closed" });
+      checks.push({
+        name: "al più una card backfill `other_thread`",
+        ok: rows.every((c) => c.state === "suggested" && !c.auto && c.source === "backfill" && c.sourceCode === "other_thread"),
+        detail: describe(rows),
+      });
+      if (rows.length > 0) notes.push(`card backfill other_thread (il messaggio ${resolvedId})`);
+    } else {
+      checks.push({
+        name: `una card backfill commit:${sha7}`,
+        ok: rows.length === 1 && rows[0]!.state === "suggested" && !rows[0]!.auto && rows[0]!.source === "backfill" && rows[0]!.sourceCode === `commit:${sha7}`,
+        detail: describe(rows),
+      });
+      const [item] = await db.select({ status: t.backlogItems.status }).from(t.backlogItems).where(eq(t.backlogItems.id, targetId));
+      checks.push({ name: "la richiesta resta aperta (un commit propone e basta)", ok: item!.status === "new", detail: item!.status });
+    }
+  }
+
+  const prompts: string[] = [];
   const results: RunResult[] = [];
   let totalCost = 0;
   try {
@@ -563,10 +883,12 @@ async function main(): Promise<void> {
         const checks: Check[] = [];
         const notes: string[] = [];
         const outputs: string[] = [];
+        prompts.length = 0;
         let costUsd = 0;
         const counting: AgentRunner = {
           recordsSessions: runner.recordsSessions,
           async run(opts) {
+            prompts.push(opts.prompt);
             const r = await runner.run(opts);
             costUsd += r.usage?.totalCostUsd ?? 0;
             outputs.push(r.output);
@@ -575,6 +897,8 @@ async function main(): Promise<void> {
         };
         try {
           if (scenario === "release") await releaseRun(checks, notes, counting, outputs);
+          else if (scenario === "backfill") await backfillRun(checks, notes, counting, outputs);
+          else if (isBackfill(scenario)) await backfillVariantRun(scenario, checks, notes, counting, outputs);
           else await mailRun(scenario, checks, notes, counting, outputs);
         } catch (err) {
           checks.push({ name: "la corsa arriva in fondo", ok: false, detail: err instanceof Error ? (err.stack ?? err.message) : String(err) });

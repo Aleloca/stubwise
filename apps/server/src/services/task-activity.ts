@@ -1,4 +1,5 @@
 import type { SessionUser } from "../auth/session.js";
+import { backfillEvidence } from "./closures.js";
 import { hiddenFor } from "./people-known.js";
 import { closures, comments, decisionRequests, departments, milestones, projectStatuses, releases, ticketEvents, tickets, users, type Db } from "@stubwise/db";
 import { sizeFromEffort, type TaskActivityEntryView } from "@stubwise/shared";
@@ -159,6 +160,7 @@ export async function taskActivity(
         source: row?.source ?? null,
         auto: row?.auto ?? false,
         releaseCode: row?.source === "release" ? (row.sourceCode ?? row.releaseCode ?? null) : null,
+        ...backfillEvidence(row?.source, row?.sourceCode),
       },
     };
   };

@@ -71,6 +71,14 @@ describe("la storia di una task chiusa da una chiusura", () => {
     expect(reopened!.text).toMatch(/^Giulia Ferri · status: Done → In progress · reopened: the closure was undone$/);
   });
 
+  it("confermata da una card del controllo delle voci aperte: il perché con la prova breve", async () => {
+    state.activity = state.activity.filter((e) => !e.closure);
+    push({ id: "act-backfill", closure: { closureId: "c2", action: "closed", source: "backfill", auto: false, releaseCode: null, evidence: { kind: "commit", sha: "4f9c2e1" } } });
+    renderWithData(<ActivityFeed task={task()} canComment />, { personId: GIULIA });
+    await waitFor(() => expect(closureRows()).toHaveLength(1));
+    expect(closureRows()[0]!.text).toContain("· closed because the open items check found it done: commit 4f9c2e1");
+  });
+
   it("in italiano", async () => {
     await setLanguage("it");
     renderWithData(<ActivityFeed task={task()} canComment />, { personId: GIULIA });

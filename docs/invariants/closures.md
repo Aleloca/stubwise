@@ -38,6 +38,13 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   (`payload.itemId` di una stima o `result_item_id`): `backlog_job_alive`,
   card.
 - **Proposta**: ancora `classified`/`proposed`.
+- **Una voce RIAPERTA non si chiude più da sola** (1 dic 2026, revisione del
+  backfill): con `auto`, se la voce ha una chiusura qualsiasi in stato
+  `reopened`, `revalidateTarget` risponde `reopened_before`, un motivo da
+  card. Vale per ogni fonte e per sempre, nemmeno con la STESSA mail: i tetti
+  per mail e per thread lasciavano spazio (quello per thread dura 24 ore), e
+  «Riapri» è una persona che ha detto «non è fatta». Sta nello scrittore,
+  quindi copre la posta della #170 e il backfill.
 
 ## La posta: cosa si chiude da solo
 
@@ -73,6 +80,67 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   mai la nota.
 - Più i codici nominati negli oggetti dei commit (a parola intera).
 - Mai `applyClosure`. Un errore delle card non ferma la nota.
+
+## Il backfill: lo script sulle voci aperte
+
+Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
+`apps/worker/src/closures/backfill.ts` (`dist/closures/backfill.js`), a mano.
+
+- **Le regole della posta, senza eccezioni.** Si chiude da sola solo una voce
+  `high` con, fra le prove, un messaggio del thread della STESSA casella
+  (`closureTargetsOfThread` lo ridice, `sameMailboxThread`), e passa dal
+  percorso della posta (`applyResolutions`: tetti per mail e per thread,
+  rivalidazione di `applyClosure`) con quel messaggio come fonte.
+- **Quale posta è una prova** (1 dic 2026): solo messaggi AMMESSI
+  (`admitted = true`; il contesto del thread non è mai una prova, una card o
+  una chiusura). Dal thread della casella di una proposta d'origine, ogni
+  messaggio ammesso; da un'ALTRA casella (legata per Message-ID) solo un
+  messaggio che è a sua volta il messaggio di una proposta condivisa
+  (`mail_recipients`) dello stesso progetto, il resto — magari una casella
+  personale — non entra nemmeno nel prompt. E lo scrittore rifiuta una fonte
+  `email` non ammessa (`source_not_admitted`, né card né chiusura).
+- **La fonte `backfill` propone e basta**: `revalidateTarget` con `auto` la
+  rifiuta (`suggest_only`, un motivo da card). `source_ref` è null solo per
+  lei (CHECK della 0254); la prova sta in `source_code` come CODICE
+  (`commit:<sha corto>`, `other_thread`, `legacy_note`;
+  `closureEvidenceCode`/`parseClosureEvidenceCode` di `@stubwise/shared`),
+  mai come testo in una lingua: il server ne ricava `evidenceKind` ed
+  `evidenceSha` (additivi, accanto al codice grezzo `evidence`), il desktop e
+  il registro decisioni (`decision.closure.evidence.*`) la traducono.
+- Tutto il resto è una card: una nota con un rilascio → `release`; la mail
+  del thread ma `low` → `email`; una mail di un altro thread, una nota
+  storica o un commit → `backfill`. Una proposta della posta non diventa mai
+  una card.
+- **Una voce con già una riga in `closures` non va al modello** (1 dic
+  2026): una card aperta (`suggested`), una chiusura (`applied`), un «Lascia
+  aperta» (`dismissed`) o un «Riapri» (`reopened`) — lo script la stampa fra
+  le saltate e non paga il modello per ridirlo.
+- **«Lascia aperta» vale per la fonte E per la prova**
+  (`closureDismissedFor`, lo scrittore): la stessa fonte non ripropone la
+  voce (come nella #170), e nemmeno un'altra fonte con la STESSA prova — un
+  commit e il rilascio che lo contiene (`merge_sha` o i `commits` della sua
+  nota, per prefisso dello sha corto). Una card `backfill` `commit:<sha>`
+  lasciata aperta ferma la card `release` del rilascio di quel commit, e
+  viceversa. Una mail non ha questo legame: lì vale solo la stessa fonte.
+- Il modello vede id corti per voci (`T1`, `R1`, `P1`) e prove (`E1`, `N1`,
+  `C1`); un id sconosciuto si scarta, e così una prova che non vale per
+  quella voce (di prima della sua nascita, una mail di un thread non suo) e
+  una voce senza prove.
+- **`--max-usd` frena due volte**: sulla stima, prima di ogni run, e sul
+  costo VERO sommato lotto per lotto (l'uso del run; senza, la stima del
+  lotto): oltre il tetto lo script si ferma prima del lotto successivo.
+- **Il marcatore del giro** (0255): ogni riga che un giro scrive (una
+  chiusura automatica, una card NUOVA) porta `backfill_run_id`, l'id che lo
+  script stampa all'inizio; una card della posta a cui il giro si unisce no.
+  La posta, i rilasci e le persone non lo scrivono mai. Il rollback del giro
+  nel deploy-log lo usa per non toccare il lavoro della #170, e un test lo
+  esegue dal deploy-log stesso.
+- **Lavoro di sfondo** (`workClass: "background"`): la scelta dell'account
+  salta gli abbonamenti oltre la soglia settimanale
+  (`BACKGROUND_WEEKLY_THRESHOLD`), così il backfill non mangia la riserva
+  del lavoro interattivo; con tutti oltre la soglia lo script si ferma.
+- **Nessuna notifica** (`notify: false`). Un lotto non mescola mai due
+  progetti. `--dry` non scrive niente (runner non avvolto e `record: false`).
 
 ## Chi vede, chi decide
 

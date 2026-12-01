@@ -73,6 +73,7 @@ export { createRequestItem, type CreateRequestItemInput } from "./request-create
 // rivalidazione e ciò che cambia sulla voce devono essere una regola sola.
 export {
   applyClosure,
+  closureDismissedFor,
   closureTargetsOfThread,
   CLOSURE_BUSY_REASONS,
   CLOSURE_LIVE_JOB_STATUSES,
