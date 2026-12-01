@@ -22,6 +22,7 @@ import type { MailDraftRequest } from "../domain/claude/intents/mailDraft";
 import { resolveHome } from "../domain/home";
 import { MIN_QUERY } from "../pages/chat/search";
 import type {
+  AppNotification,
   ConnectGoogleOptions,
   Attachment,
   ChannelMessagesPage,
@@ -1096,6 +1097,20 @@ export function useMarkNotification() {
     }) => api.markNotification(id, change),
     onSuccess: () => client.invalidateQueries({ queryKey: queryKeys.notifications(me) }),
   });
+}
+
+/**
+ * «Segna tutte come lette»: OTTIMISTICA, così il contatore della campanella e
+ * i pallini del pannello cambiano subito; se la chiamata fallisce le cache
+ * tornano com'erano (chi chiama lo dice con un toast) e alla fine si rilegge.
+ */
+export function useMarkAllNotificationsRead() {
+  return useOptimistic(
+    () => api.markAllNotificationsRead(),
+    ["notifications"],
+    (_vars: void, _area, old) =>
+      Array.isArray(old) ? (old as AppNotification[]).map((n) => (n.read ? n : { ...n, read: true })) : old,
+  );
 }
 
 export function usePinnedFilters() {

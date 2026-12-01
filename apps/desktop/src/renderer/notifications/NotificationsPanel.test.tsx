@@ -8,6 +8,7 @@ import {
   chat,
   failNext,
   listNotifications,
+  markAllNotificationsRead,
   markNotification,
   resetApi,
   setLatency,
@@ -357,6 +358,74 @@ describe("pannello", () => {
 // Task 8: una menzione diretta della Chat nelle notifiche. Si apre sul
 // messaggio (nel thread, se è una risposta), dopo averlo riletto: se nel
 // frattempo non c'è più, un avviso e nessun testo (R-G5).
+describe("«Mark all as read»", () => {
+  it("segna lette tutte le mie, il contatore della campanella va a zero SUBITO, e il bottone si spegne", async () => {
+    const user = userEvent.setup();
+    renderAt("/home");
+    const unread = (await listNotifications()).filter((n) => !n.read && tabOf(n) === "new").length;
+    expect(unread).toBeGreaterThan(0);
+    const panel = await openPanel(user);
+    const button = within(panel).getByRole("button", { name: "Mark all as read" });
+    expect(button).toBeEnabled();
+
+    // Con la latenza il contatore cambia PRIMA che la chiamata finisca (ottimistico).
+    setLatency(400);
+    await user.click(button);
+    expect(screen.getByRole("button", { name: "Notifications" })).toBeTruthy();
+    expect(within(panel).getByRole("button", { name: "Mark all as read" })).toBeDisabled();
+
+    // Poi il livello dati le ha segnate davvero.
+    setLatency(0);
+    await waitFor(async () => expect((await listNotifications()).filter((n) => !n.read)).toEqual([]), {
+      timeout: 2_000,
+    });
+  });
+
+  it("non tocca archiviate e rinviate, e non segna quelle di un altro", async () => {
+    setSessionPersonId("p-marco");
+    const marcoUnread = (await listNotifications()).filter((x) => !x.read).map((x) => x.id);
+    expect(marcoUnread.length).toBeGreaterThan(0);
+    setSessionPersonId("p-giulia");
+    const mine = await listNotifications();
+    expect(mine.some((x) => !x.read)).toBe(true);
+    await markAllNotificationsRead();
+    const after = await listNotifications();
+    expect(after.map((x) => [x.id, tabOf(x)])).toEqual(mine.map((x) => [x.id, tabOf(x)]));
+    expect(after.every((x) => x.read)).toBe(true);
+    // Le stesse notifiche, per Marco, restano non lette: «letta» è di chi la legge.
+    setSessionPersonId("p-marco");
+    expect((await listNotifications()).filter((x) => !x.read).map((x) => x.id)).toEqual(marcoUnread);
+  });
+
+  it("se la chiamata fallisce il contatore torna com'era e un avviso lo dice", async () => {
+    const user = userEvent.setup();
+    renderAt("/home");
+    const unread = (await listNotifications()).filter((n) => !n.read && tabOf(n) === "new").length;
+    const panel = await openPanel(user);
+    failNext("markAllNotificationsRead");
+    await user.click(within(panel).getByRole("button", { name: "Mark all as read" }));
+    expect(await screen.findByText("Couldn't mark them as read. Nothing changed.")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: `Notifications, ${unread} unread` })).toBeTruthy();
+    expect(within(panel).getByRole("button", { name: "Mark all as read" })).toBeEnabled();
+  });
+
+  it("spento quando non c'è niente da leggere", async () => {
+    await markAllNotificationsRead();
+    const user = userEvent.setup();
+    renderAt("/home");
+    const panel = await openPanel(user);
+    expect(within(panel).getByRole("button", { name: "Mark all as read" })).toBeDisabled();
+  });
+
+  it("in italiano", async () => {
+    setLanguage("it");
+    const user = userEvent.setup();
+    renderAt("/home");
+    await user.click(await screen.findByRole("button", { name: /^Notifiche/ }));
+    expect(await screen.findByRole("button", { name: "Segna tutte come lette" })).toBeTruthy();
+  });
+});
+
 describe("menzioni della Chat", () => {
   const TEXT = "@Giulia Ferri the desktop build is red";
 

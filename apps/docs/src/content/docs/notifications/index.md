@@ -31,6 +31,10 @@ From an alert in the notifications panel you can also turn that kind off for
 its project in one gesture (**Don't alert me about this in ACQ**), with an undo. The
 panel has three tabs — **New**, **Snoozed**, **Archived** — and each card can
 be marked as read, snoozed or archived.
+**Mark all as read**, at the top of the panel, marks every unread
+notification as read in one go (it's off when there is nothing to read). It
+only marks them read: nothing is archived, and what waits for you in Decide
+stays there.
 
 More on the preferences page in [Preferences](/docs/app/preferences/).
 
