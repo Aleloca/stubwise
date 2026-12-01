@@ -94,6 +94,15 @@ describe("i traguardi dal server", () => {
     expect(seen.map((r) => r.method)).toEqual(["POST", "PATCH", "DELETE"]);
   });
 
+  it("il 409 `milestone_exists` del server, in creazione e in rinomina, è lo stesso errore del prototipo", async () => {
+    installFakeServer({
+      "POST /api/milestones": { status: 409, body: { code: "milestone_exists", message: "exists" } },
+      [`PATCH /api/milestones/${MILESTONE}`]: { status: 409, body: { code: "milestone_exists", message: "exists" } },
+    });
+    await expect(createMilestone(PROJECT_ID, { name: "Launch" })).rejects.toThrow("milestone_exists");
+    await expect(updateMilestone(MILESTONE, { name: "Launch" })).rejects.toThrow("milestone_exists");
+  });
+
   it("la scadenza si legge come giorno, scritta a mezzanotte o a mezzogiorno UTC", async () => {
     installFakeServer({
       "GET /api/milestones": {

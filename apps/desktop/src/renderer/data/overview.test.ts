@@ -198,6 +198,16 @@ describe("traguardi (R-A6)", () => {
     expect((await createMilestone("prj-olv", { name: "Summer" })).projectId).toBe("prj-olv");
   });
 
+  it("RINOMINARE su un nome già usato nel progetto è `milestone_exists` (409 sul server); il proprio nome e un nome libero passano", async () => {
+    setSessionPersonId("p-giulia");
+    const spring = state.milestones.find((m) => m.projectId === "prj-mkx" && m.name === "Spring campaign")!;
+    const showroom = state.milestones.find((m) => m.projectId === "prj-mkx" && m.name === "Showroom event")!;
+    await expect(updateMilestone(showroom.id, { name: " Spring campaign " })).rejects.toThrow("milestone_exists");
+    expect(state.milestones.find((m) => m.id === showroom.id)!.name).toBe("Showroom event");
+    expect((await updateMilestone(spring.id, { name: "Spring campaign" })).name).toBe("Spring campaign");
+    expect((await updateMilestone(showroom.id, { name: "Showroom night" })).name).toBe("Showroom night");
+  });
+
   it("da Claude (fuori dalle proposte della posta) il doppione è un conflitto, come il catalogo del server", async () => {
     setSessionPersonId("p-giulia");
     await createMilestone("prj-mkx", { name: "Summer" });

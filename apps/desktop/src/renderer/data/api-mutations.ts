@@ -1897,7 +1897,16 @@ export async function updateMilestone(id: string, patch: MilestonePatch): Promis
   const milestone = milestoneFor(me, id);
   need(me, "tickets.edit", milestone.projectId);
   checkMilestone(patch);
-  if (patch.name !== undefined) milestone.name = patch.name.trim();
+  // Rinominare su un nome già usato nel progetto: `milestone_exists`, come il
+  // 409 del server (l'indice unico su progetto e nome), con lo stesso
+  // confronto esatto della creazione.
+  if (patch.name !== undefined) {
+    const name = patch.name.trim();
+    if (state.milestones.some((m) => m.id !== milestone.id && m.projectId === milestone.projectId && m.name === name)) {
+      throw milestoneExists();
+    }
+    milestone.name = name;
+  }
   if (patch.description !== undefined) milestone.description = patch.description.trim();
   if (patch.dueDate !== undefined) milestone.dueDate = patch.dueDate || null;
   const reached = patch.closed === true && !milestone.closed;
