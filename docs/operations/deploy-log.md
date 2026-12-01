@@ -8624,9 +8624,17 @@ deploy o di un rollback che la tocca.
   template. Rotta nuova `POST /api/me/mail/proposals/:id/already-done`;
   `decide_mail_proposal` dell'MCP guadagna `already_done` (changeset
   `@stubwise/mcp` + `@stubwise/claude-plugin`, esce con Release).
-  - **Nessuna migrazione, nessuna env, nessun `notification_kind` nuovo.**
-    Gli esiti sono jsonb senza CHECK (`email_proposals.outcome` `{type:
-    "already_done"}`, `alreadyDone: true` negli esiti del calendario).
+  - **Una migrazione, `0256_gia_fatta_nasce_zitto`** (revisione della PR,
+    I1): ciò che nasce già fatto non accende automazioni né Chat. Riscrive
+    `automation_event_task_created` (salta una task nata in uno stato
+    «closed») e ricrea `backlog_items_automation_request_created` e
+    `backlog_items_chat_request_new` con `status <> 'archived'` nel WHEN.
+    Nessuna colonna, nessun enum: la applica il server all'avvio. Nessuna
+    env, nessun `notification_kind` nuovo. Gli esiti sono jsonb senza CHECK
+    (`email_proposals.outcome` `{type: "already_done"}`, `alreadyDone: true`
+    negli esiti del calendario).
+    ⚠️ Effetto anche fuori da «Già fatta», voluto: una task creata dall'app
+    direttamente in uno stato «closed» non pubblica più `task_created`.
   **Ordine**: `server`, poi `caddy` (il bottone e le etichette). Il
   `worker` non cambia comportamento (nessun suo file è toccato): non serve
   ribuildarlo.
@@ -8641,7 +8649,10 @@ deploy o di un rollback che la tocca.
   tenerli allineati evita sorprese). È sicuro: il server di prima legge una
   proposta «già fatta» come una confermata qualunque (lo stato è
   `actioned`), ignora l'esito, e le task, i traguardi, le richieste e le
-  righe del registro nate già chiuse restano tali. Niente da ripulire. Il
+  righe del registro nate già chiuse restano tali. Niente da ripulire. La
+  0256 resta applicata ed è innocua per il server di prima: crea la task
+  «già fatta» aperta e poi la chiude con un UPDATE, quindi pubblica
+  `task_created` e `task_closed` come faceva prima della revisione. Il
   pacchetto `@stubwise/mcp` già pubblicato con `already_done` contro un
   server di prima riceve 404 su quella decisione (le altre funzionano).
 
