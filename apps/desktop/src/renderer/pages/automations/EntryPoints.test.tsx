@@ -566,6 +566,11 @@ describe("le scritture delle altre aree aggiornano le automazioni", () => {
     await act(() => updateTask(created.id, { statusId: closed.id }));
     await idle();
     expect(run(runId).status).toBe("waiting_approval");
-    await waitFor(() => expect(decide.querySelector(mine)).not.toBeNull());
+    // Senza le richieste (1° dic 2026) Decide può stare sotto il tetto prima
+    // dell'aggiornamento e superarlo dopo: la voce nuova può finire dietro «Show N more».
+    await waitFor(async () => {
+      await expandDecide(decide);
+      expect(decide.querySelector(mine)).not.toBeNull();
+    });
   });
 });
