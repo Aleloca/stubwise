@@ -14,7 +14,7 @@ import { UntrustedHtmlFrame } from "./UntrustedHtmlFrame";
 import { useMessageImageLoader } from "../../data/queries";
 import { openInGmail, openOnGoogle } from "./mailFeatures";
 import { isAppBuild } from "../../data/build";
-import { splitQuotedHtml, splitQuotedText } from "../../data/mail/quotedReply";
+import { splitQuotedMessage } from "../../data/mail/quotedReply";
 
 // Un messaggio della conversazione (shape mail.md §3, §5): espanso — chi,
 // a chi, il testo pulito (l'originale HTML a richiesta, A9), il testo
@@ -394,11 +394,11 @@ export function MessageView({
   // del lettore, con la stessa funzione pura nel prototipo e nell'app vera;
   // un `quoted` già separato (il seme) vale com'è.
   const [quoted, setQuoted] = useState(false);
-  const textParts = useMemo(
-    () => (message.quoted !== null ? { text: message.text, quoted: message.quoted } : splitQuotedText(message.text)),
-    [message.text, message.quoted],
-  );
-  const htmlParts = useMemo(() => (message.html ? splitQuotedHtml(message.html) : null), [message.html]);
+  // Con l'HTML decide l'HTML, e il testo si taglia alla stessa riga d'attacco
+  // (`splitQuotedMessage`); senza, il testo da solo.
+  const parts = useMemo(() => splitQuotedMessage(message.text, message.html ?? null), [message.text, message.html]);
+  const textParts = message.quoted !== null ? { text: message.text, quoted: message.quoted } : parts.text;
+  const htmlParts = parts.html;
   const headingId = useId();
   const from = message.from;
 

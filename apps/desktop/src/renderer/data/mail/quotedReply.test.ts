@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { quotedScanWorkForTests, splitQuotedHtml, splitQuotedText } from "./quotedReply";
+import { quotedScanWorkForTests, splitQuotedHtml, splitQuotedMessage, splitQuotedText } from "./quotedReply";
 
 /**
  * La citazione della mail a cui si risponde, compressa come i «…» di Gmail
@@ -190,5 +190,132 @@ describe("splitQuotedHtml", () => {
   it("niente marcatori: l'HTML resta com'è", () => {
     const html = "<p>Solo testo nuovo</p><p>Seconda riga</p>";
     expect(splitQuotedHtml(html)).toEqual({ html, quoted: null });
+  });
+});
+
+/**
+ * Il thread del maintainer in produzione (#180 non comprimeva): fixture
+ * ANONIME con le forme esatte osservate sul server (solo la struttura, mai il
+ * testo vero). Nel testo semplice la citazione NON ha righe «>»: c'è solo la
+ * riga d'attacco; dentro la citazione c'è una catena più vecchia con «Da: /
+ * Inviato:». Nell'HTML: Apple Mail/iOS (`blockquote type="cite"`, attributo
+ * tolto dalla sanificazione) con l'attacco DENTRO come primo `<p>` e
+ * blockquote annidati; Gmail con firma, attacco e blockquote.
+ */
+const CHAIN = [
+  "Prima riga della mail citata.",
+  "Seconda riga della mail citata.",
+  "",
+  "Da: Persona Uno <uno@example.test>",
+  "Inviato: lunedì 27 ottobre 2026 09:00",
+  "A: Persona Due <due@example.test>",
+  "Oggetto: R: Argomento",
+  "",
+  "Testo della catena più vecchia.",
+].join("\n");
+
+describe("le forme del thread in produzione (dicembre 2026)", () => {
+  it("testo con la riga d'attacco e SENZA «>»: si comprime dall'attacco fino alla fine, catena compresa", () => {
+    const text = `Grazie, procediamo così.\n\nCiao\nNome\n\nIl giorno lun 1 dic 2026 alle ore 10:12 Mario Rossi <mario@example.test> ha scritto:\n\n${CHAIN}`;
+    const out = splitQuotedText(text);
+    expect(out.text).toBe("Grazie, procediamo così.\n\nCiao\nNome");
+    expect(out.quoted?.startsWith("Il giorno lun 1 dic 2026")).toBe(true);
+    expect(out.quoted).toContain("Inviato: lunedì 27 ottobre 2026");
+  });
+
+  it("l'attacco di Gmail con gli spazi non separabili e spezzato su tre righe", () => {
+    const text = `Va bene.\n\nIl giorno lun 1 dic 2026 alle ore 10:12 Mario Rossi <\nmario@example.test> ha\nscritto:\n\n${CHAIN}`;
+    const out = splitQuotedText(text);
+    expect(out.text).toBe("Va bene.");
+    expect(out.quoted).toContain("Testo della catena più vecchia.");
+  });
+
+  it("l'attacco su UNA riga con gli spazi non separabili, seguito da una riga vuota", () => {
+    const text = `Va bene.\n\nIl\u00a0giorno lun 1 dic 2026 alle ore\u202f10:12 Mario Rossi <mario@example.test> ha\u00a0scritto:\n\n${CHAIN}`;
+    expect(splitQuotedText(text).text).toBe("Va bene.");
+  });
+
+  it("HTML Apple/iOS: blockquote con l'attacco DENTRO come primo <p> e blockquote annidati: si comprime dal blockquote", () => {
+    const html =
+      "<div>Grazie, procediamo così.</div><div><br></div><div>Nome</div><blockquote><p>Il giorno 1 dic 2026, alle ore 10:12, Mario Rossi &lt;mario@example.test&gt; ha scritto:</p><div>Prima riga della mail citata.</div><blockquote><div><div>Il giorno lun 27 ott 2026 Persona Uno ha scritto:</div><blockquote><div><b>Da:</b> Persona Uno<br><b>Inviato:</b> lunedì 27 ottobre 2026 09:00<br><b>A:</b> Persona Due</div><div>Testo della catena più vecchia.</div></blockquote></div></blockquote></blockquote>";
+    const out = splitQuotedHtml(html);
+    expect(out.html).toBe("<div>Grazie, procediamo così.</div><div><br></div><div>Nome</div>");
+    expect(out.quoted).toContain("ha scritto:");
+    expect(out.quoted).toContain("Testo della catena più vecchia.");
+  });
+
+  it("con l'HTML si decide dall'HTML e il testo si taglia alla STESSA riga d'attacco", () => {
+    const text = `Grazie.\n\nNome\n--\nFirma\n\nIl giorno lun 1 dic 2026 alle ore 10:12 Mario Rossi <mario@example.test> ha scritto:\n\n${CHAIN}`;
+    const html =
+      "<div>Grazie.</div><div><br></div><div>Nome</div><div>--</div><div>Firma</div><br><div><div>Il giorno lun 1 dic 2026 alle ore 10:12 Mario Rossi &lt;<a href=\"mailto:mario@example.test\">mario@example.test</a>&gt; ha scritto:<br></div><blockquote><div>Prima riga della mail citata.</div></blockquote></div>";
+    const out = splitQuotedMessage(text, html);
+    expect(out.html?.quoted).toContain("Prima riga");
+    expect(out.text.text).toBe("Grazie.\n\nNome\n--\nFirma");
+    expect(out.text.quoted?.startsWith("Il giorno lun 1 dic 2026")).toBe(true);
+  });
+
+  it("se l'HTML dice di NON comprimere (una risposta scritta sotto il blockquote), il testo non si comprime", () => {
+    const text = "Ciao\n\nIl giorno lun 1 dic 2026 alle ore 10:12 Mario <mario@example.test> ha scritto:\nDomanda?\n\nRisposta sotto.";
+    const html = "<div>Ciao</div><div>Il giorno lun 1 dic 2026 alle ore 10:12 Mario ha scritto:</div><blockquote>Domanda?</blockquote><div>Risposta sotto.</div>";
+    const out = splitQuotedMessage(text, html);
+    expect(out.html?.quoted).toBeNull();
+    expect(out.text).toEqual({ text, quoted: null });
+  });
+
+  it("senza HTML vale il testo da solo", () => {
+    const text = `Ok.\n\nIl giorno lun 1 dic 2026 alle ore 10:12 Mario <mario@example.test> ha scritto:\n${CHAIN}`;
+    expect(splitQuotedMessage(text, null).text.text).toBe("Ok.");
+  });
+});
+
+/**
+ * Le righe d'attacco VERE del thread (forma anonima, controllata sul server):
+ * il testo ha CRLF su ogni riga; il msg 1 (Gmail) ha l'attacco su DUE righe;
+ * il msg 2 ha l'attacco su UNA riga che comincia con «Il» e una data in cifre,
+ * non con «Il giorno»; dentro la citazione c'è un secondo attacco con due
+ * indirizzi.
+ */
+const crlf = (s: string) => s.split("\n").join("\r\n");
+const INNER = "Il giorno 11 nov 2026 alle ore 10:38 Nome Cognome <uno@example.test> <due@example.test> ha scritto:";
+
+describe("le righe d'attacco vere del thread, con CRLF", () => {
+  it("msg 1 (Gmail): attacco su due righe, CRLF", () => {
+    const text = crlf(`Testo nuovo del messaggio.\n\nFirma\n\nIl giorno 11 nov 2026 alle ore 10:38 Nome Cognome Altro\nmario@example.test ha scritto:\n\nRiga citata.\n\n${INNER}\nRiga più vecchia.`);
+    const out = splitQuotedText(text);
+    expect(out.text).toBe("Testo nuovo del messaggio.\n\nFirma");
+    expect(out.quoted?.startsWith("Il giorno 11 nov 2026 alle ore 10:38 Nome Cognome Altro")).toBe(true);
+    expect(out.quoted).toContain("Riga più vecchia.");
+  });
+
+  it("msg 2: attacco su una riga che comincia con «Il» e una data in cifre, CRLF", () => {
+    const text = crlf(`Risposta del maintainer.\n\nIl 01/12/2026, 21:30 Nome Cognome <mario@example.test> ha scritto:\n\nRiga citata.\n\n${INNER}\nRiga più vecchia.`);
+    const out = splitQuotedText(text);
+    expect(out.text).toBe("Risposta del maintainer.");
+    expect(out.quoted?.startsWith("Il 01/12/2026, 21:30")).toBe(true);
+  });
+
+  it("«Il …» senza data, ora né indirizzo non è un attacco", () => {
+    const text = "Ok.\n\nIl capo ha scritto:\n\nnote";
+    expect(splitQuotedText(text)).toEqual({ text, quoted: null });
+  });
+
+  it("msg 2 con l'HTML: l'attacco nel primo <p> del blockquote decide, e il testo CRLF si taglia alla stessa riga", () => {
+    const text = crlf(`Risposta del maintainer.\n\nIl 01/12/2026, 21:30 Nome Cognome <mario@example.test> ha scritto:\n\nRiga citata.\n\n${INNER}\nRiga più vecchia.`);
+    const html =
+      "<div>Risposta del maintainer.</div><blockquote><p>Il 01/12/2026, 21:30 Nome Cognome &lt;mario@example.test&gt; ha scritto:</p><div>Riga citata.</div><div><div>Il giorno 11 nov 2026 alle ore 10:38 Nome Cognome &lt;uno@example.test&gt; &lt;due@example.test&gt; ha scritto:</div><blockquote><div>Riga più vecchia.</div></blockquote></div></blockquote>";
+    const out = splitQuotedMessage(text, html);
+    expect(out.html?.html).toBe("<div>Risposta del maintainer.</div>");
+    expect(out.html?.quoted).toContain("Riga più vecchia.");
+    expect(out.text.text).toBe("Risposta del maintainer.");
+    expect(out.text.quoted?.startsWith("Il 01/12/2026, 21:30")).toBe(true);
+  });
+
+  it("msg 1 con l'HTML (Gmail, attacco su due righe nel testo): il testo CRLF si taglia alla riga dell'HTML", () => {
+    const text = crlf("Testo nuovo del messaggio.\n\nFirma\n\nIl giorno 11 nov 2026 alle ore 10:38 Nome Cognome Altro\nmario@example.test ha scritto:\n\nRiga citata.");
+    const html =
+      "<div>Testo nuovo del messaggio.</div><div><br></div><div>Firma</div><br><div><div>Il giorno 11 nov 2026 alle ore 10:38 Nome Cognome Altro &lt;<a href=\"mailto:mario@example.test\">mario@example.test</a>&gt; ha scritto:<br></div><blockquote><div>Riga citata.</div></blockquote></div>";
+    const out = splitQuotedMessage(text, html);
+    expect(out.html?.quoted).toContain("Riga citata.");
+    expect(out.text.text).toBe("Testo nuovo del messaggio.\n\nFirma");
   });
 });

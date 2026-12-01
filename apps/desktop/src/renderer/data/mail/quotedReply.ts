@@ -50,8 +50,8 @@ const MAX_CHARS = 256 * 1024;
  */
 const MAX_DEPTH = 400;
 
-/** «Il giorno … ha scritto:», «On … wrote:», «Le … a écrit :», «Am … schrieb …:», «El … escribió:». */
-const ATTRIBUTION = /^(?:il giorno\b.*\bha scritto\s*:|on\b.*\bwrote\s*:|le\b.*\ba écrit\s*:|am\b.*\bschrieb\b.*:|el\b.*\bescribió\s*:)\s*$/i;
+/** «Il giorno … ha scritto:» e «Il 01/12/2026, 21:30 … ha scritto:» (con la data in cifre), «On … wrote:», «Le … a écrit :», «Am … schrieb …:», «El … escribió:». */
+const ATTRIBUTION = /^(?:il\b.*\bha scritto\s*:|on\b.*\bwrote\s*:|le\b.*\ba écrit\s*:|am\b.*\bschrieb\b.*:|el\b.*\bescribió\s*:)\s*$/i;
 /** La prima riga di un'intestazione di Outlook. */
 const HEADER_FROM = /^\*?(?:from|da|de|von)\s*:\s*\S/i;
 /** La riga che la conferma, entro poche righe. */
@@ -78,14 +78,33 @@ const isAttribution = (line: string) => ATTRIBUTION.test(line) && ATTRIBUTION_FA
 
 type MarkerKind = "attribution" | "quote" | "header" | "original";
 
+/** Quante righe, da `i`, formano una riga d'attacco (1, 2 o 3); 0 = nessuna. */
+function attributionAt(lines: readonly string[], i: number): number {
+  let joined = lines[i]!;
+  for (let n = 1; n <= 3 && i + n <= lines.length; n++) {
+    if (n > 1) joined = `${joined} ${lines[i + n - 1]!}`.replace(/\s+/g, " ");
+    if (isAttribution(joined)) return n;
+    // Una riga vuota interrompe l'attacco.
+    if (i + n < lines.length && lines[i + n] === "") return 0;
+  }
+  return 0;
+}
+
+/**
+ * Una riga normalizzata per il confronto: gli spazi (compresi quelli non
+ * separabili che Gmail mette in «ha&nbsp;scritto» e quelli stretti di Apple
+ * nell'ora) diventano uno spazio solo.
+ */
+const norm = (line: string) => line.replace(/\s+/g, " ").trim();
+
 /** Il primo marcatore nelle righe (già senza spazi ai lati), o null. */
 function firstMarker(lines: readonly string[], isQuote: (i: number) => boolean): { at: number; kind: MarkerKind } | null {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]!;
     if (isQuote(i)) return { at: i, kind: "quote" };
-    if (isAttribution(line)) return { at: i, kind: "attribution" };
-    // «On … <x@y>» e «wrote:» su due righe.
-    if (i + 1 < lines.length && isAttribution(`${line} ${lines[i + 1]!}`)) return { at: i, kind: "attribution" };
+    // La riga d'attacco, anche spezzata su due o tre righe (Gmail va a capo a
+    // 78 colonne: «… Mario Rossi <» / «mario@x> ha» / «scritto:»).
+    if (attributionAt(lines, i) > 0) return { at: i, kind: "attribution" };
     if (ORIGINAL.test(line)) return { at: i, kind: "original" };
     if (HEADER_FROM.test(line) && lines.slice(i + 1, i + 5).some((l) => HEADER_SENT.test(l))) {
       return { at: i > 0 && SEPARATOR.test(lines[i - 1]!) ? i - 1 : i, kind: "header" };
@@ -97,10 +116,14 @@ function firstMarker(lines: readonly string[], isQuote: (i: number) => boolean):
 /** La riga d'intestazione di un'inoltrata prima del marcatore (o sulla sua riga): il contenuto inoltrato è il messaggio. */
 const forwardedBefore = (lines: readonly string[], at: number) => lines.slice(0, at + 1).some((l) => FORWARD_LINE.test(l));
 
-export function splitQuotedText(text: string): QuotedText {
-  if (text.length > MAX_CHARS) return { text, quoted: null };
+/** Gli a capo di Gmail sono CRLF su ogni riga: si normalizzano prima di tutto. */
+const lf = (text: string) => text.replace(/\r\n?/g, "\n");
+
+export function splitQuotedText(input: string): QuotedText {
+  if (input.length > MAX_CHARS) return { text: input, quoted: null };
+  const text = lf(input);
   const raw = text.split("\n");
-  const lines = raw.map((l) => l.trim());
+  const lines = raw.map(norm);
   const marker = firstMarker(lines, (i) => isQuoteLine(raw[i]!));
   if (!marker || forwardedBefore(lines, marker.at)) return { text, quoted: null };
   const before = raw.slice(0, marker.at).join("\n").replace(/\s+$/, "");
@@ -237,28 +260,46 @@ function cutFrom(marker: Node, body: HTMLElement): HTMLElement {
 }
 
 export function splitQuotedHtml(html: string): QuotedHtml {
-  if (html.length > MAX_CHARS) return { html, quoted: null };
+  return analyzeHtml(html).result;
+}
+
+/**
+ * Cosa l'HTML ha deciso: `cut` (compresso dalla riga `markerLine`, se è una
+ * riga di testo riconoscibile), `keep` (c'è una citazione ma non si comprime:
+ * risposta sotto o inline, inoltrata, troppo grande o profonda, niente testo
+ * nuovo), `none` (nessuna citazione).
+ */
+interface HtmlVerdict {
+  result: QuotedHtml;
+  verdict: "cut" | "keep" | "none";
+  markerLine: string | null;
+}
+
+function analyzeHtml(html: string): HtmlVerdict {
+  const keep = (): HtmlVerdict => ({ result: { html, quoted: null }, verdict: "keep", markerLine: null });
+  if (html.length > MAX_CHARS) return keep();
   // Un documento INERTE dalla politica Trusted Types (`platform/trustedHtml.tsx`).
   const body = parseInertHtml(`<!doctype html><body>${html}</body>`).body;
   const { lines, startLine, firstQuote, maxNesting } = scan(body);
   // Troppo profonda: niente compressione e niente serializzazione (vedi MAX_DEPTH).
-  if (maxNesting > MAX_DEPTH) return { html, quoted: null };
+  if (maxNesting > MAX_DEPTH) return keep();
   const texts = lines.map((l) => l.text);
   const lineMarker = firstMarker(texts, () => false);
   // Il primo fra il primo `<blockquote>` e il primo marcatore di testo.
   const quoteFirst = firstQuote !== null && (!lineMarker || firstQuote.startLine <= lineMarker.at);
   const at = quoteFirst ? firstQuote.startLine : lineMarker?.at;
-  if (at === undefined || forwardedBefore(texts, Math.min(at, texts.length - 1))) return { html, quoted: null };
+  if (at === undefined) return { result: { html, quoted: null }, verdict: "none", markerLine: null };
+  if (forwardedBefore(texts, Math.min(at, texts.length - 1))) return keep();
   const kind: MarkerKind = quoteFirst ? "quote" : lineMarker!.kind;
   // Dopo il primo `<blockquote>`, testo proprio fuori dalle citazioni: non si comprime.
   if ((kind === "quote" || kind === "attribution") && firstQuote && firstQuote.endLine !== -1) {
-    if (lines.slice(firstQuote.endLine).some((l) => !l.inQuote)) return { html, quoted: null };
+    if (lines.slice(firstQuote.endLine).some((l) => !l.inQuote)) return keep();
   }
   let marker: Node;
   if (quoteFirst) marker = firstQuote.el;
   else {
     const first = lines[lineMarker!.at]!.first;
-    if (!first) return { html, quoted: null };
+    if (!first) return keep();
     marker = nodeOfLine(first, lineMarker!.at, body, startLine);
     if (kind === "header") {
       // Il separatore di Outlook (`<hr>`) subito prima, se c'è, entra nella citazione.
@@ -268,7 +309,7 @@ export function splitQuotedHtml(html: string): QuotedHtml {
     }
   }
   const holder = cutFrom(marker, body);
-  if ((body.textContent ?? "").trim() === "" && !body.querySelector("img")) return { html, quoted: null };
+  if ((body.textContent ?? "").trim() === "" && !body.querySelector("img")) return keep();
   // Gli antenati rimasti vuoti dopo il taglio vanno via, e gli a capo in coda.
   for (const el of Array.from(body.querySelectorAll("*")).reverse()) {
     if (el.childNodes.length === 0 && !["BR", "IMG", "HR"].includes(el.tagName)) el.remove();
@@ -281,5 +322,42 @@ export function splitQuotedHtml(html: string): QuotedHtml {
   while (quotedRoot.childNodes.length === 1 && quotedRoot.firstElementChild?.tagName === "DIV" && quotedRoot.firstElementChild.attributes.length === 0) {
     quotedRoot = quotedRoot.firstElementChild;
   }
-  return { html: body.innerHTML, quoted: quotedRoot.innerHTML };
+  // La riga di testo da cui il testo semplice va tagliato: l'attacco (anche il
+  // primo `<p>` dentro il blockquote, forma Apple/iOS) o l'intestazione.
+  const markerAt = quoteFirst ? firstQuote.startLine : lineMarker!.at;
+  const markerLine =
+    quoteFirst && attributionAt(texts, markerAt) === 0 ? null : texts.slice(markerAt, markerAt + 3).join(" ");
+  return { result: { html: body.innerHTML, quoted: quotedRoot.innerHTML }, verdict: "cut", markerLine };
+}
+
+/** La riga del testo semplice da cui comincia `markerLine` (gli spazi normalizzati, anche su più righe), o -1. */
+function lineOf(raw: readonly string[], markerLine: string): number {
+  const want = norm(markerLine).slice(0, 40);
+  if (want.length < 10) return -1;
+  for (let i = 0; i < raw.length; i++) {
+    const joined = norm(raw.slice(i, i + 3).join(" "));
+    if (norm(raw[i]!) !== "" && joined.startsWith(want)) return i;
+  }
+  return -1;
+}
+
+/**
+ * Il messaggio intero (revisione dopo la #180, dicembre 2026): con l'HTML si
+ * decide dall'HTML, dove c'è la struttura e il bottom-posting si vede dopo il
+ * blockquote, e il testo semplice si taglia alla STESSA riga d'attacco. Se
+ * l'HTML dice di non comprimere, il testo non si comprime. Il testo da solo
+ * vale quando l'HTML manca, o non ha citazioni, o la sua riga non si ritrova.
+ */
+export function splitQuotedMessage(input: string, html: string | null): { text: QuotedText; html: QuotedHtml | null } {
+  if (!html) return { text: splitQuotedText(input), html: null };
+  const text = lf(input);
+  const decided = analyzeHtml(html);
+  if (decided.verdict === "keep") return { text: { text, quoted: null }, html: decided.result };
+  if (decided.verdict === "cut" && decided.markerLine && text.length <= MAX_CHARS) {
+    const raw = text.split("\n");
+    const at = lineOf(raw, decided.markerLine);
+    const before = at === -1 ? "" : raw.slice(0, at).join("\n").replace(/\s+$/, "");
+    if (at !== -1 && before.trim() !== "") return { text: { text: before, quoted: raw.slice(at).join("\n") }, html: decided.result };
+  }
+  return { text: splitQuotedText(text), html: decided.result };
 }
