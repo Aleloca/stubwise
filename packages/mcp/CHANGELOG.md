@@ -1,5 +1,11 @@
 # @stubwise/mcp
 
+## 0.13.0
+
+### Minor Changes
+
+- ca83d73: `decide_mail_proposal`: la decisione `already_done` («Già fatta») esegue le azioni di una proposta della posta o del calendario creandole già chiuse (task chiusa, traguardo completato, richiesta archiviata senza stima); `list_mail_proposals` dice quando si può.
+
 ## 0.12.3
 
 ### Patch Changes
