@@ -62,17 +62,14 @@ function firstMarker(lines: readonly string[]): number {
   return -1;
 }
 
-/** Dopo la prima riga «>» torna testo non citato e poi ancora «>»: risposte inline. */
-function hasInlineReplies(lines: readonly string[]): boolean {
+/**
+ * Dopo la prima riga «>» c'è testo proprio non vuoto: risposte inline, o una
+ * risposta scritta SOTTO la citazione (bottom-posting). Anche una firma conta:
+ * nel dubbio non si comprime (revisione della #180).
+ */
+function hasOwnTextAfterQuote(lines: readonly string[]): boolean {
   const first = lines.findIndex(isQuoteLine);
-  if (first === -1) return false;
-  let ownText = false;
-  for (const line of lines.slice(first + 1)) {
-    if (isQuoteLine(line)) {
-      if (ownText) return true;
-    } else if (line.trim() !== "") ownText = true;
-  }
-  return false;
+  return first !== -1 && lines.slice(first + 1).some((l) => !isQuoteLine(l) && l.trim() !== "");
 }
 
 export function splitQuotedText(text: string): QuotedText {
@@ -83,7 +80,7 @@ export function splitQuotedText(text: string): QuotedText {
   const after = lines.slice(at);
   // Un'inoltrata prima della citazione: il contenuto inoltrato è il messaggio.
   if (FORWARD.test(lines.slice(0, at + 1).join("\n"))) return { text, quoted: null };
-  if (before.trim() === "" || hasInlineReplies(after)) return { text, quoted: null };
+  if (before.trim() === "" || hasOwnTextAfterQuote(after)) return { text, quoted: null };
   return { text: before, quoted: after.join("\n") };
 }
 
@@ -142,22 +139,25 @@ function firstHtmlMarker(body: HTMLElement): Element | null {
   return null;
 }
 
-/** Nel contenitore della prima citazione: citazione, testo proprio, citazione → risposte inline. */
-function hasInlineHtmlReplies(body: HTMLElement): boolean {
+/** Il testo di un nodo fuori dalle citazioni (quello che c'è dentro un `<blockquote>` non conta). */
+function ownText(node: Node): string {
+  if (node.nodeType === 3) return node.textContent ?? "";
+  if (node.nodeType !== 1 || (node as Element).tagName === "BLOCKQUOTE") return "";
+  let out = "";
+  for (const child of Array.from(node.childNodes)) out += ownText(child);
+  return out;
+}
+
+/**
+ * Dopo il primo `<blockquote>` c'è testo proprio fuori dalle citazioni:
+ * risposte inline, o una risposta scritta sotto (bottom-posting). Nel dubbio
+ * non si comprime (revisione della #180).
+ */
+function hasOwnTextAfterHtmlQuote(body: HTMLElement): boolean {
   const first = body.querySelector("blockquote");
-  const holderOfQuote = first?.parentElement;
-  if (!first || !holderOfQuote) return false;
-  let ownText = false;
-  let seen = false;
-  for (const child of Array.from(holderOfQuote.childNodes)) {
-    if (child === first) {
-      seen = true;
-      continue;
-    }
-    if (!seen) continue;
-    if (child.nodeType === 1 && (child as Element).tagName === "BLOCKQUOTE") {
-      if (ownText) return true;
-    } else if ((child.textContent ?? "").trim() !== "") ownText = true;
+  if (!first) return false;
+  for (let cur: Node = first; cur !== body && cur.parentNode; cur = cur.parentNode) {
+    for (let n = cur.nextSibling; n; n = n.nextSibling) if (ownText(n).trim() !== "") return true;
   }
   return false;
 }
@@ -194,7 +194,7 @@ export function splitQuotedHtml(html: string): QuotedHtml {
   const body = doc.body;
   const marker = firstHtmlMarker(body);
   if (!marker) return { html, quoted: null };
-  if (FORWARD.test(textOf(marker)) || hasInlineHtmlReplies(body)) return { html, quoted: null };
+  if (FORWARD.test(textOf(marker)) || hasOwnTextAfterHtmlQuote(body)) return { html, quoted: null };
   const holder = cutFrom(marker, body);
   // Un'inoltrata prima della citazione: il contenuto inoltrato è il messaggio.
   if (FORWARD.test(body.textContent ?? "")) return { html, quoted: null };

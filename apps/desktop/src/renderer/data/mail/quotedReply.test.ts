@@ -46,6 +46,13 @@ describe("splitQuotedText", () => {
     expect(splitQuotedText(text)).toEqual({ text, quoted: null });
   });
 
+  it("revisione della #180: una risposta scritta SOTTO una sola citazione (bottom-posting) non si nasconde", () => {
+    const plain = "Ciao\n> Domanda?\nRisposta: sì";
+    expect(splitQuotedText(plain)).toEqual({ text: plain, quoted: null });
+    const withAttribution = "Ciao\n\nIl giorno lun 3 nov 2026 alle 10:00 Mario <mario@example.test> ha scritto:\n> Domanda?\n\nRisposta: sì\nAnna";
+    expect(splitQuotedText(withAttribution)).toEqual({ text: withAttribution, quoted: null });
+  });
+
   it("una mail che è SOLO citazione, o senza testo nuovo, non si comprime", () => {
     const only = "> solo citazione\n> nient'altro";
     expect(splitQuotedText(only)).toEqual({ text: only, quoted: null });
@@ -105,6 +112,13 @@ describe("splitQuotedHtml", () => {
     const html =
       "<p>Rispondo sotto.</p><div><div>Il giorno lun 3 nov 2026 Mario ha scritto:</div><blockquote>Prima domanda?</blockquote><div>Sì, va bene.</div><blockquote>Seconda domanda?</blockquote><div>No.</div></div>";
     expect(splitQuotedHtml(html)).toEqual({ html, quoted: null });
+  });
+
+  it("revisione della #180: un solo blockquote seguito da testo proprio (bottom-posting) non si nasconde", () => {
+    const html = "<p>Ciao</p><div><div>Il giorno lun 3 nov 2026 alle 10:00 Mario ha scritto:</div><blockquote>Domanda?</blockquote></div><div>Risposta: sì</div>";
+    expect(splitQuotedHtml(html)).toEqual({ html, quoted: null });
+    const flat = "<p>Ciao</p><blockquote><p>Domanda?</p></blockquote><p>Risposta: sì</p>";
+    expect(splitQuotedHtml(flat)).toEqual({ html: flat, quoted: null });
   });
 
   it("solo citazione, testo nuovo vuoto, inoltrata: non si comprime", () => {
