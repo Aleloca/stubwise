@@ -280,17 +280,17 @@ const decidePulseProposal: ToolDef = {
   },
 };
 
-const MAIL_DECISIONS = ["confirm", "ignore", "hand", "reassign", "choose_project"] as const;
+const MAIL_DECISIONS = ["confirm", "already_done", "ignore", "hand", "reassign", "choose_project"] as const;
 
 const decideMailProposal: ToolDef = {
   name: "decide_mail_proposal",
   description:
-    "Decide una proposta nata dalla posta o dal calendario (list_mail_proposals): confirm (conferma le azioni proposte, tutte o quelle in `indices`), ignore (non fare nulla), hand (passala a chi ha il permesso nel progetto), reassign (spostala su un altro progetto, con project_id) o choose_project (scegli il progetto quando la proposta lo chiede). Aggiungere un incaricato come membro del progetto resta dell'app (chiede la riconferma)." +
+    "Decide una proposta nata dalla posta o dal calendario (list_mail_proposals): confirm (conferma le azioni proposte, tutte o quelle in `indices`), already_done («Già fatta»: esegue le azioni come confirm ma le crea già chiuse — task chiusa, traguardo completato, richiesta archiviata senza stima — da usare quando l'utente dice che la cosa è già stata fatta), ignore (non fare nulla), hand (passala a chi ha il permesso nel progetto), reassign (spostala su un altro progetto, con project_id) o choose_project (scegli il progetto quando la proposta lo chiede). Aggiungere un incaricato come membro del progetto resta dell'app (chiede la riconferma)." +
     RULES,
   inputSchema: {
     proposal_id: id("L'id della proposta come lo dà list_mail_proposals («proposta: …»; per il calendario è quello dell'appuntamento)."),
-    decision: z.enum(MAIL_DECISIONS).describe("confirm, ignore, hand, reassign o choose_project."),
-    indices: z.array(z.number().int().nonnegative()).max(20).optional().describe("Solo con confirm: le azioni da confermare, coi numeri di list_mail_proposals (non quelli delle opzioni della card in list_inbox); senza, tutte."),
+    decision: z.enum(MAIL_DECISIONS).describe("confirm, already_done, ignore, hand, reassign o choose_project."),
+    indices: z.array(z.number().int().nonnegative()).max(20).optional().describe("Solo con confirm e already_done: le azioni da confermare, coi numeri di list_mail_proposals (non quelli delle opzioni della card in list_inbox); senza, tutte."),
     project_id: z.string().optional().describe("Con reassign e choose_project: l'id del progetto."),
   },
   handler: (args, ctx) => {
@@ -298,9 +298,10 @@ const decideMailProposal: ToolDef = {
     const proposalId = String(args.proposal_id);
     const needsProject = decision === "reassign" || decision === "choose_project";
     if (needsProject && !args.project_id) return Promise.resolve(errorResult(`Con ${decision} serve project_id.`));
-    const path = `/api/me/mail/proposals/:id/${decision === "choose_project" ? "choose-project" : decision}`;
+    const segment = decision === "choose_project" ? "choose-project" : decision === "already_done" ? "already-done" : decision;
+    const path = `/api/me/mail/proposals/:id/${segment}`;
     const body =
-      decision === "confirm"
+      decision === "confirm" || decision === "already_done"
         ? { ...(Array.isArray(args.indices) ? { indices: args.indices as number[] } : {}) }
         : needsProject
           ? { projectId: String(args.project_id) }
@@ -311,11 +312,12 @@ const decideMailProposal: ToolDef = {
       { method: "POST", path },
       { params: { id: proposalId }, ...(body === undefined ? {} : { body }) },
       (data) => {
-        const d = (data ?? {}) as { status?: string; error?: string | null; results?: Array<{ kind: string; code?: string | null }> };
+        const d = (data ?? {}) as { status?: string; alreadyDone?: boolean; error?: string | null; results?: Array<{ kind: string; code?: string | null }> };
         const made = (d.results ?? []).map((r) => `${r.kind}${r.code ? ` ${r.code}` : ""}`);
         // Una conferma che finisce `failed` dice perché (M5).
         const why = d.status === "failed" && d.error ? `: ${d.error}` : "";
-        return `Proposta: ${d.status ?? "decisa"}${made.length ? ` (${made.join(", ")})` : ""}${why}.`;
+        const status = d.status === "confirmed" && d.alreadyDone ? "segnata già fatta (creata già chiusa)" : (d.status ?? "decisa");
+        return `Proposta: ${status}${made.length ? ` (${made.join(", ")})` : ""}${why}.`;
       },
     );
   },

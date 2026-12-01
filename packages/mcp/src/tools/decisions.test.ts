@@ -194,6 +194,7 @@ describe("proposte", () => {
 
   it.each([
     ["confirm", { indices: [0, 2] }, "/api/me/mail/proposals/:id/confirm", { indices: [0, 2] }],
+    ["already_done", { indices: [1] }, "/api/me/mail/proposals/:id/already-done", { indices: [1] }],
     ["ignore", {}, "/api/me/mail/proposals/:id/ignore", undefined],
     ["hand", {}, "/api/me/mail/proposals/:id/hand", undefined],
     ["reassign", { project_id: "p2" }, "/api/me/mail/proposals/:id/reassign", { projectId: "p2" }],
@@ -203,6 +204,13 @@ describe("proposte", () => {
     const r = await tool("decide_mail_proposal").handler({ proposal_id: "m1", decision, ...extra }, ctxWith(callAction));
     expect(callAction).toHaveBeenCalledWith({ method: "POST", path }, { params: { id: "m1" }, ...(body === undefined ? {} : { body }) });
     expect(text(r)).toBe("Proposta: confirmed (task ACQ-3).");
+  });
+
+  it("decide_mail_proposal already_done: la risposta dice che è stata creata già chiusa", async () => {
+    const callAction = ok({ status: "confirmed", alreadyDone: true, results: [{ kind: "task", code: "ACQ-4" }] });
+    const r = await tool("decide_mail_proposal").handler({ proposal_id: "m1", decision: "already_done" }, ctxWith(callAction));
+    expect(callAction).toHaveBeenCalledWith({ method: "POST", path: "/api/me/mail/proposals/:id/already-done" }, { params: { id: "m1" }, body: {} });
+    expect(text(r)).toBe("Proposta: segnata già fatta (creata già chiusa) (task ACQ-4).");
   });
 
   it("decide_mail_proposal: reassign senza project_id non chiama il server", async () => {
