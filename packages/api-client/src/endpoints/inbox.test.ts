@@ -49,6 +49,16 @@ describe("endpoints inbox", () => {
     expect(lastCall(fetchImpl)).toEqual(["/api/inbox?status=open&kind=project.pulse&limit=100", "GET"]);
   });
 
+  it("readAll: POST su /read-all, coi soli filtri dati, e legge il conteggio", async () => {
+    const { client, fetchImpl } = clientReturning({ count: 3 });
+
+    expect(await client.inbox.readAll()).toEqual({ count: 3 });
+    expect(lastCall(fetchImpl)).toEqual(["/api/inbox/read-all", "POST"]);
+
+    await client.inbox.readAll({ projectId: ID, kind: "project.pulse" });
+    expect(lastCall(fetchImpl)).toEqual([`/api/inbox/read-all?projectId=${ID}&kind=project.pulse`, "POST"]);
+  });
+
   it("read/handled: POST sulle rotte dedicate, 204 senza corpo", async () => {
     const { client, fetchImpl } = clientReturning(null, 204);
 

@@ -2261,6 +2261,30 @@ export async function markRead(
   return row ? { ok: true, changedNotificationIds: [] } : { ok: false, error: "not_found" };
 }
 
+/**
+ * «Segna tutte come lette» (1 dic 2026): `read_at` su TUTTE le notifiche non
+ * lette di chi chiede, in UN'UNICA UPDATE, con gli stessi filtri facoltativi
+ * della lista (`projectId`, `kind`); senza filtri, tutte. Tocca SOLO `read_at`:
+ * «letto» non vuol dire «gestito», quindi stato, `handled_*` e rinvio restano
+ * come sono e le card di Decide restano aperte. Solo le proprie e solo quelle
+ * che il destinatario vede ancora (`notificationVisibleToRecipient`, come
+ * `markRead`). Restituisce quante ne ha cambiate.
+ */
+export async function markAllRead(
+  db: Db,
+  args: { userId: string; projectId?: string; kind?: NotificationKind },
+): Promise<{ count: number }> {
+  const conditions = [eq(notifications.userId, args.userId), isNull(notifications.readAt), notificationVisibleToRecipient()];
+  if (args.projectId) conditions.push(eq(notifications.projectId, args.projectId));
+  if (args.kind) conditions.push(eq(notifications.kind, args.kind));
+  const updated = await db
+    .update(notifications)
+    .set({ readAt: sql`now()` })
+    .where(and(...conditions))
+    .returning({ id: notifications.id });
+  return { count: updated.length };
+}
+
 // --- Cursore keyset ---
 //
 // Stessa forma delle liste esistenti (`routes/tickets.ts`, `routes/backlog.ts`):
