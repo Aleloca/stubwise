@@ -2,6 +2,7 @@ import { eventDayKey, localDayKey } from "@stubwise/shared";
 import { Link } from "@tanstack/react-router";
 import { useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { isAppBuild } from "../../../data/build";
 import { now } from "../../../data/dates";
 import {
   useCalendars,
@@ -20,6 +21,7 @@ import {
   type ProjectRef,
 } from "../../calendar/EventBlock";
 import { VideoGlyph } from "../../mail/glyphs";
+import { openOnGoogle } from "../../mail/mailFeatures";
 import { ghostButton, smallSecondary } from "../../task/parts";
 import { BlockSection, queryState, rowKeys } from "./BlockSection";
 import { ExpiredLine, NotConnected, UpdatedAgo } from "./ImportantMailBlock";
@@ -223,7 +225,10 @@ function EventRow({
           type="button"
           aria-label={t("home.upcoming.joinLabel", { title: e.title })}
           className={`${smallSecondary} relative z-10`}
-          onClick={() => toast.show(t("calendar.meetNotice"))}
+          // Build app: entra davvero in Meet (1° dic 2026); nel prototipo l'avviso.
+          onClick={() =>
+            isAppBuild() ? openOnGoogle(e.meetUrl!) : toast.show(t("calendar.meetNotice"))
+          }
         >
           {t("home.upcoming.join")}
         </button>

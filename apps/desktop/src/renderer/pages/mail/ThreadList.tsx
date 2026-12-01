@@ -12,7 +12,8 @@ import { PencilGlyph, SearchGlyph } from "./glyphs";
 import { IMPORTANCES, NO_PROJECT, hasFilters, type MailSearch } from "./mailFilters";
 import { ExpiredBanner, SyncStatus, worstMailbox } from "./SyncStatus";
 import { ThreadRow, useRowLabel, type ProjectRef } from "./ThreadRow";
-import { mailImportance } from "./mailFeatures";
+import { isAppBuild } from "../../data/build";
+import { GMAIL_HOME, mailImportance, openInGmail } from "./mailFeatures";
 
 // L'elenco della Posta (shape mail.md §3, A4): in testa la barra con «Search
 // mail» e i due menu a gettone (Importance, Project), poi la riga di stato
@@ -391,7 +392,8 @@ export function ThreadList({
             {t("mail.list.retention")}{" "}
             <button
               type="button"
-              onClick={() => toast.show(t("mail.gmailNotice"))}
+              // Build app: Gmail davvero (1° dic 2026); nel prototipo l'avviso.
+              onClick={() => (isAppBuild() ? openInGmail(GMAIL_HOME) : toast.show(t("mail.gmailNotice")))}
               className="rounded-sm font-medium text-ink-muted underline decoration-ink/30 underline-offset-2 hover:text-ink"
             >
               {t("mail.list.openGmail")}

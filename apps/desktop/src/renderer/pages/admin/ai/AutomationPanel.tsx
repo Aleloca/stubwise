@@ -7,6 +7,7 @@ import {
   type AutomationRule,
   type AutomationSettings,
 } from "../../../data/queries";
+import { isAppBuild } from "../../../data/build";
 import { ErrorLine } from "../../entry/parts";
 import { ReadError, refusalOf, useFlash } from "../../preferences/parts";
 import { Switch } from "../../preferences/SubscriptionRow";
@@ -83,7 +84,11 @@ export function AutomationPanel({ canWrite }: { canWrite: boolean }) {
   return (
     <>
       <p className="max-w-[62ch] text-md text-pretty text-ink">{t("admin.ai.automation.intro")}</p>
-      <p className="mt-1 text-xs text-ink-faint">{t("admin.ai.automation.prototypeNote")}</p>
+      {/* Nel prototipo le regole si salvano e basta; nella build app le usa il
+          server (1° dic 2026): la nota no. */}
+      {!isAppBuild() && (
+        <p className="mt-1 text-xs text-ink-faint">{t("admin.ai.automation.prototypeNote")}</p>
+      )}
       {!canWrite && (
         <div className="mt-3">
           <ReadOnlyLine scope="settings" />

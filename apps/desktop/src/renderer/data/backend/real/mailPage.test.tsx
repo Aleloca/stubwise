@@ -165,6 +165,18 @@ describe("la Posta nella build app", () => {
     expect(open).toHaveBeenCalledWith("https://mail.google.com/mail/#all/t-1", "_blank", "noopener");
   });
 
+  // 1° dic 2026: «Open Gmail» in fondo all'elenco apre Gmail; l'avviso del
+  // prototipo («The prototype stays in Stubwise») non c'è.
+  it("«Open Gmail» in fondo all'elenco apre Gmail, senza l'avviso del prototipo", async () => {
+    const open = vi.fn();
+    window.open = open as never;
+    renderRoute("/mail");
+    expect(await screen.findByText("Preventivo Rossi")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Open Gmail" }));
+    expect(open).toHaveBeenCalledWith("https://mail.google.com/mail/", "_blank", "noopener");
+    expect(screen.queryByText(/The prototype stays in Stubwise/)).toBeNull();
+  });
+
   it("«Conferma» decide la proposta sul server, con tutte le sue azioni", async () => {
     renderRoute(`/mail/${KEY}`);
     await screen.findByText(/Create request in AUD: “Preventivo Rossi”/);

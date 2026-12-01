@@ -7,6 +7,7 @@ import { __secretValuesForTest } from "../../../data/admin/secrets";
 import { resetApi, setLatency } from "../../../data/api";
 import * as auth from "../../../data/auth/index";
 import { spentThisMonthUsd } from "../../../data/instance/usage";
+import { setSessionPersonId } from "../../../data/session";
 import { state } from "../../../data/store";
 import { grantInstancePermission, type LocalInstancePermission } from "../../../data/viewer";
 import i18n from "../../../i18n";
@@ -484,6 +485,19 @@ describe("Models", () => {
 // --- Automation ---------------------------------------------------------------
 
 describe("Automation", () => {
+  // 1° dic 2026: nella build app le regole le usa il server: niente nota del prototipo.
+  it("build app: niente «Prototype: these are saved…»", async () => {
+    vi.stubEnv("VITE_STUBWISE_BUILD", "app");
+    try {
+      setSessionPersonId(ROBERTA);
+      renderRoute("/admin/ai?tab=automation", ROBERTA);
+      expect(await screen.findByRole("group", { name: "Bug" })).toBeVisible();
+      expect(screen.queryByText(/nothing here starts Claude on its own/)).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("salva con la barra, «Saved»; l'errore sotto il campo", async () => {
     const user = userEvent.setup();
     renderRoute("/admin/ai?tab=automation", ROBERTA);

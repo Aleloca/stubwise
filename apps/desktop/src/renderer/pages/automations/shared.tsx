@@ -1,3 +1,4 @@
+import { isAppBuild } from "../../data/build";
 import { automationAvailability, generalsAvailable } from "../../data/integration";
 import { Link } from "@tanstack/react-router";
 import { useMemo, type ReactNode } from "react";
@@ -203,9 +204,14 @@ export function NotVisible({ what }: { what: "automation" | "run" | "page" }) {
   );
 }
 
-/** Il riquadro tratteggiato «Prototype only» (shape [A 15], sources [A 4]). */
+/**
+ * Il riquadro tratteggiato «Prototype only» (shape [A 15], sources [A 4]).
+ * Nella build app non c'è MAI (1° dic 2026: in produzione compariva nel popup
+ * del codice dell'authenticator): lo decide il riquadro, non ogni pagina.
+ */
 export function PrototypeBox({ children, label }: { children: ReactNode; label?: string }) {
   const { t } = useTranslation();
+  if (isAppBuild()) return null;
   return (
     <section
       data-prototype-only

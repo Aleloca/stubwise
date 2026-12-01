@@ -20,6 +20,7 @@ import {
   type ProjectMembersView,
   type SourceView,
 } from "../../data/queries";
+import { isAppBuild } from "../../data/build";
 import type { Project } from "../../data/types";
 import { DOCKED_PANEL_QUERY, DetailPanel } from "../../layout/useDetailPanel";
 import { useMediaQuery } from "../../layout/useMediaQuery";
@@ -69,14 +70,19 @@ const membersPath = /^\/p\/([A-Z][A-Z0-9]{1,5})\/settings\/members$/;
 /** Il nome di battesimo, per la fonte breve nella riga («given by Roberta, Oct 29»). */
 const firstName = (name: string) => name.split(" ")[0] ?? name;
 
-/** La fonte breve di un permesso in più, nella riga dell'elenco. */
+/**
+ * La fonte breve di un permesso in più, nella riga dell'elenco. Una
+ * concessione senza autore è «dati d'esempio» solo nel prototipo: nella build
+ * app (1° dic 2026) è una concessione vera il cui autore non c'è più, e si
+ * legge «given <data>».
+ */
 function useShortSource() {
   const { t } = useTranslation();
   const date = useShortDate();
   return (s: SourceView): string => {
     switch (s.kind) {
       case "grant":
-        if (s.origin === "seed") return t("settings.members.short.seed");
+        if (s.origin === "seed" && !isAppBuild()) return t("settings.members.short.seed");
         if (s.origin === "draft") return t("settings.members.short.draft");
         return s.grantedByName
           ? t("settings.members.short.given", { name: firstName(s.grantedByName), date: date(s.at) })
@@ -100,7 +106,7 @@ function useLongSource() {
   return (s: SourceView): string => {
     switch (s.kind) {
       case "grant":
-        if (s.origin === "seed") return t("settings.members.panel.source.seed");
+        if (s.origin === "seed" && !isAppBuild()) return t("settings.members.panel.source.seed");
         if (s.origin === "draft") return t("settings.members.panel.source.draft");
         return s.grantedByName
           ? t("settings.members.panel.source.given", { name: s.grantedByName, date: date(s.at) })

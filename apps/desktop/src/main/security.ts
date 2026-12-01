@@ -262,7 +262,16 @@ export function withExtension(path: string, format: SaveFormat): string {
   return hasExtension(path, format) ? path : `${path}.${format}`;
 }
 
-/** Solo http(s) esce verso il browser di sistema; ogni altro schema è scartato. */
+/**
+ * Solo http(s) esce verso il browser di sistema; ogni altro schema è scartato.
+ *
+ * Controlla SOLO lo schema, non l'host, ed è una decisione (revisione della
+ * #178, 1° dic 2026): un link che l'utente CLICCA, per esempio nel corpo di
+ * un'email, deve poter aprire qualunque sito. L'allowlist degli host
+ * (`openOnGoogle` / `isOpenableOnGoogle` nel renderer) vale per i link che il
+ * renderer COSTRUISCE da dati (Gmail, Calendar, Meet, Maps, Docs), non per
+ * quelli che l'utente clicca.
+ */
 export function isExternalOpenAllowed(target: string): boolean {
   try {
     const { protocol } = new URL(target);

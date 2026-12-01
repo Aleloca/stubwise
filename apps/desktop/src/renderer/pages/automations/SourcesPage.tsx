@@ -102,23 +102,26 @@ function SourceRow({ source, open }: { source: AutomationSourceView; open: boole
       <span className="absolute top-2.5 right-3 flex items-center gap-1">
         {source.status !== "connected" ? (
           <>
-            {/* Spento, col perché in tooltip (shape sources [A 9]). */}
-            <span
-              title={t("automations.sources.simulateOff", { name: source.name })}
-              className="opacity-0 transition-opacity duration-[var(--duration-fast)] ease-out group-focus-within:opacity-100 group-hover:opacity-100"
-            >
-              <button
-                type="button"
-                disabled
-                aria-describedby={`simulate-off-${source.id}`}
-                className={`${quietButton} h-7 disabled:opacity-50`}
+            {/* Spento, col perché in tooltip (shape sources [A 9]). «Simulate» è
+                solo del prototipo: nella build app non c'è nemmeno spento (1° dic 2026). */}
+            {!isAppBuild() && (
+              <span
+                title={t("automations.sources.simulateOff", { name: source.name })}
+                className="opacity-0 transition-opacity duration-[var(--duration-fast)] ease-out group-focus-within:opacity-100 group-hover:opacity-100"
               >
-                {t("automations.sources.simulate")}
-              </button>
-              <span id={`simulate-off-${source.id}`} className="sr-only">
-                {t("automations.sources.simulateOff", { name: source.name })}
+                <button
+                  type="button"
+                  disabled
+                  aria-describedby={`simulate-off-${source.id}`}
+                  className={`${quietButton} h-7 disabled:opacity-50`}
+                >
+                  {t("automations.sources.simulate")}
+                </button>
+                <span id={`simulate-off-${source.id}`} className="sr-only">
+                  {t("automations.sources.simulateOff", { name: source.name })}
+                </span>
               </span>
-            </span>
+            )}
             <button
               type="button"
               className={`${secondaryButton} h-7`}

@@ -164,9 +164,15 @@ export function useDriveOpeners() {
   return useMemo(() => ({ preview, google, download }), [preview, google, download]);
 }
 
-/** Il file non ha (più) il suo contenuto in questa sessione: una pagina tipo con la nota del prototipo. */
+/**
+ * Il file non ha (più) il suo contenuto in questa sessione: una pagina tipo con
+ * la nota del prototipo. Nella build app (1° dic 2026) la miniatura non ha il
+ * contenuto (l'anteprima la apre il server, al clic): la pagina tipo dice di
+ * aprirlo, senza la nota del prototipo.
+ */
 function FakePage({ file, compact = false }: { file: Pick<DriveFileRow, "type" | "name">; compact?: boolean }) {
   const { t } = useTranslation();
+  const app = isAppBuild();
   return (
     <div
       data-fake-preview
@@ -176,9 +182,11 @@ function FakePage({ file, compact = false }: { file: Pick<DriveFileRow, "type" |
         <TypeGlyph type={file.type} size={compact ? 40 : 72} />
       </span>
       <p className={`${compact ? "text-xs" : "text-md font-medium"} max-w-[48ch] text-ink-muted`}>
-        {t("drive.preview.fake")}
+        {t(app ? "drive.preview.openToSee" : "drive.preview.fake")}
       </p>
-      {!compact && <p className="max-w-[52ch] text-sm text-ink-faint">{t("drive.preview.fakeBody")}</p>}
+      {!compact && !app && (
+        <p className="max-w-[52ch] text-sm text-ink-faint">{t("drive.preview.fakeBody")}</p>
+      )}
     </div>
   );
 }

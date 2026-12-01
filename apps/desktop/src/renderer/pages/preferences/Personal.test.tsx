@@ -1,6 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { accessState } from "../../data/access/index";
 import { failNext, me, resetApi, setLatency } from "../../data/api";
 import { markReauthenticated } from "../../data/auth/reauth";
 import { state } from "../../data/store";
@@ -332,6 +333,27 @@ describe("Security", () => {
     expect(await screen.findByText(/^On · authenticator app/)).toBeVisible();
     const codes = within(screen.getByTestId("secret-once")).getAllByRole("listitem");
     expect(codes).toHaveLength(10);
+  });
+
+  // 1° dic 2026: nella build app il QR è vero, e la didascalia del prototipo
+  // («this QR code is made up») non c'è.
+  it("build app: il QR dell'authenticator non dice di essere inventato", async () => {
+    vi.stubEnv("VITE_STUBWISE_BUILD", "app");
+    try {
+      // Nella build app la persona è quella della sessione (Giulia): senza secondo fattore.
+      accessState().people.find((p) => p.personId === GIULIA)!.secondFactor = null;
+      const user = userEvent.setup();
+      renderRoute("/preferences/security", GIULIA);
+      await heading("Security");
+      await user.click(await screen.findByRole("button", { name: "Set up now" }));
+      expect(
+        await screen.findByRole("img", { name: "QR code for your authenticator app" }),
+      ).toBeVisible();
+      expect(screen.queryByText("Prototype: this QR code is made up.")).toBeNull();
+      expect(document.querySelector("[data-prototype-only]")).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("passkey: aggiungi (con riconferma), rinomina, rimuovi", async () => {

@@ -10,6 +10,7 @@ import {
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { isAppBuild } from "../../data/build";
 import { now } from "../../data/dates";
 import {
   calendarReadWindow,
@@ -36,6 +37,8 @@ import { CalendarGrid, type GridMove } from "./CalendarGrid";
 import { calendarSyncPhase, CalendarSyncRow, useHiddenCalendars } from "./CalendarColumn";
 import { occurrenceLabel, rangeLabel, shortDate, timeLabel } from "./calendarFormat";
 import { MoveToDialog } from "./MoveToDialog";
+import { openOnGoogle } from "../mail/mailFeatures";
+import { CALENDAR_HOME } from "./googleLinks";
 import {
   calendarSearch,
   canStep,
@@ -328,7 +331,10 @@ export function CalendarPage() {
             <span aria-hidden="true">·</span>
             <button
               type="button"
-              onClick={() => toast.show(t("calendar.googleNotice"))}
+              // Build app: Google Calendar davvero (1° dic 2026); nel prototipo l'avviso.
+              onClick={() =>
+                isAppBuild() ? openOnGoogle(CALENDAR_HOME) : toast.show(t("calendar.googleNotice"))
+              }
               className="rounded-sm font-medium text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-ink"
             >
               {t("calendar.detail.openInGoogle")}

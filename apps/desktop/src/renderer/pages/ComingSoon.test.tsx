@@ -99,6 +99,35 @@ function signedInAs(personId: string) {
   setSessionPersonId(personId);
 }
 
+/**
+ * NIENTE PROTOTIPO NELLA BUILD APP (1° dic 2026): dopo ogni test di questo
+ * file, che apre le pagine in modo app, nessun testo VISIBILE parla di
+ * prototipo, simulazioni, dati inventati o del seme. È il cancello che fa
+ * fallire una pagina nuova che mostra in app un riquadro o una nota del
+ * prototipo (successo in produzione col popup del codice dell'authenticator).
+ *
+ * Cosa copre, e cosa no (revisione della #178): lo stato FINALE delle pagine
+ * che i test visitano, letto da `textContent` — quindi anche il testo
+ * nascosto (`hidden`, `aria-hidden`, collassato). NON copre i popup, i menu e
+ * i dialoghi che i test non aprono: per quelli serve un test proprio (come il
+ * dialogo di riconferma in `data/backend/real/desktopEntry.test.tsx`).
+ */
+const PROTOTYPE_TEXT = /\bprototype\b|\bsimulat|made up|sample data|from the seed|reset prototype/i;
+/**
+ * Eccezioni ESPLICITE: DATI del seme che questo file usa anche in modo app (il
+ * server finto ne restituisce le righe: la milestone «Desktop prototype» e il
+ * brief che la nomina), non testi dell'interfaccia.
+ */
+const SEED_DATA_ALLOWED = [
+  // Il nome di una milestone del seme.
+  /desktop prototype/gi,
+];
+afterEach(() => {
+  const text = SEED_DATA_ALLOWED.reduce((acc, re) => acc.replace(re, ""), document.body.textContent ?? "");
+  const hit = PROTOTYPE_TEXT.exec(text);
+  if (hit) throw new Error(`testo del prototipo nella build app: «${text.slice(Math.max(0, hit.index - 80), hit.index + 80)}»`);
+});
+
 beforeEach(() => {
   setLatency(0);
   calls.length = 0;

@@ -58,6 +58,20 @@ type F3bFields = {
 };
 
 /** Chi ha deciso il progetto: le regole e il modello sono un suggerimento di Stubwise. */
+/**
+ * Il numero di telefono della conferenza (1° dic 2026, «More ways to join»):
+ * il primo punto d'accesso `phone` di Google, col numero com'è scritto
+ * (`label`, o il `tel:` senza prefisso) e il PIN se c'è; `null` senza.
+ */
+export function meetPhoneOf(
+  points: readonly { type: string; uri: string; label?: string | null; pin?: string | null }[],
+): { number: string; pin: string | null } | null {
+  const p = points.find((x) => x.type === "phone");
+  if (!p) return null;
+  const number = p.label?.trim() || p.uri.replace(/^tel:/, "").trim();
+  return number ? { number, pin: p.pin?.trim() || null } : null;
+}
+
 function projectByOf(e: CalendarEventItem & F3bFields): CalendarEventView["projectBy"] {
   if (e.projectBy === "manual") return "manual";
   if (e.projectBy === "rules" || e.projectBy === "model") return "model";
@@ -95,6 +109,7 @@ export function eventView(raw: CalendarEventItem): CalendarEventView {
     allDay: e.allDay,
     location: e.location,
     meetUrl: e.hangoutLink,
+    meetPhone: meetPhoneOf(e.conferenceEntryPoints ?? []),
     attendees,
     reminders: e.remindersUseDefault
       ? "default"
