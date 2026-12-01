@@ -1,8 +1,8 @@
 import { appUrl } from "@stubwise/shared";
-import { and, eq, sql } from "drizzle-orm";
-import { aiJobs, environmentServers, projectEnvironments, projects, serverAnalyses, serverFixes, servers, tickets, type Db } from "@stubwise/db";
+import { and, eq } from "drizzle-orm";
+import { aiJobs, environmentServers, projectEnvironments, projects, serverAnalyses, serverFixes, servers, type Db } from "@stubwise/db";
 import { t, type Language } from "@stubwise/i18n";
-import { attributionContext, publishNotification, userIdsWithPermission, type NotificationEvent } from "@stubwise/notifications";
+import { attributionContext, createTicket, publishNotification, userIdsWithPermission, type NotificationEvent } from "@stubwise/notifications";
 import { validateServerPlan, type AttributionInput, type ServerDiagnosisReport } from "@stubwise/shared";
 
 /**
@@ -77,24 +77,20 @@ export async function openServerTask(
   ].join("\n\n");
 
   const created = await db.transaction(async (tx) => {
-    const [claimed] = await tx
-      .update(projects)
-      .set({ nextTicketNumber: sql`${projects.nextTicketNumber} + 1` })
-      .where(eq(projects.id, input.projectId))
-      .returning({ next: projects.nextTicketNumber, code: projects.code });
-    if (!claimed) return null;
-    const [ticket] = await tx
-      .insert(tickets)
-      .values({
-        projectId: input.projectId,
-        number: claimed.next - 1,
-        title,
-        body,
-        type: "bug",
-        priority: input.severity === "down" ? "high" : "medium",
-        source: "server",
-      })
-      .returning({ id: tickets.id, number: tickets.number });
+    const [project] = await tx.select({ code: projects.code }).from(projects).where(eq(projects.id, input.projectId));
+    if (!project) return null;
+    // La porta unica dei ticket (`createTicket`, revisione della #175): senza
+    // una persona che crea (`actorId: null`) e senza assegnatario.
+    const ticket = await createTicket(tx, {
+      actorId: null,
+      projectId: input.projectId,
+      title,
+      body,
+      type: "bug",
+      priority: input.severity === "down" ? "high" : "medium",
+      source: "server",
+    });
+    const claimed = { code: project.code };
     // F4b-6 = b: il triage/auto-fix come ogni bug (apre al più una PR, non la mergia).
     await tx.insert(aiJobs).values({ ticketId: ticket!.id });
     const plan = validation?.ok && operationsOn ? validation.plan.steps : null;
