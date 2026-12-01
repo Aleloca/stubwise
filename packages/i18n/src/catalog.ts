@@ -768,6 +768,9 @@ export const en: Catalog = {
   // `apps/server/src/services/mail-proposals-decide.ts`.
   "decision.email.title": "Email decision: {subject}",
   "decision.email.decision": "Confirmed via email from {from}: {option}",
+  // L'opzione «registra la decisione» nel registro: SOLO il tipo d'azione, mai
+  // il titolo che il classificatore aveva proposto (1 dic 2026).
+  "decision.email.recordDecisionOption": "record the decision",
   // Area 6, review F5a (punto 4): una decisione nata dalle note di una
   // riunione registrata. NESSUN titolo della riunione (lo sceglie
   // l'organizzatore), nessun mittente, nessun testo del modello.
@@ -1419,6 +1422,7 @@ export const it: Catalog = {
   // Proposta Google confermata (vedi la nota nel catalogo `en`).
   "decision.email.title": "Decisione dalla posta: {subject}",
   "decision.email.decision": "Confermata dall'email di {from}: {option}",
+  "decision.email.recordDecisionOption": "registrare la decisione",
   "decision.meeting.title": "Decisione da una riunione",
   "decision.meeting.decision": "Decisa dalle note di una riunione.",
   "decision.closure.title": "Chiusa perché fatta: {code}",

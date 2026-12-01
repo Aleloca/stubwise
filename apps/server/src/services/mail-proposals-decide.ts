@@ -353,7 +353,10 @@ export async function confirmMailProposal(
               title: isMeeting ? t(lang, "decision.meeting.title") : t(lang, "decision.email.title", { subject }),
               decision: isMeeting
                 ? t(lang, "decision.meeting.decision")
-                : t(lang, "decision.email.decision", { from, subject, option: t(lang, "mailProposal.action.record_decision", { title: String(a.title ?? "") }) }),
+                // L'etichetta del solo TIPO d'azione: il `title` dell'azione l'ha
+                // scritto il modello (anche se poi una persona l'ha ritoccato), e
+                // nel registro non entra (`decisions-never-ai.test.ts`, sul campo).
+                : t(lang, "decision.email.decision", { from, subject, option: t(lang, "decision.email.recordDecisionOption") }),
               decidedByUserId: viewer.id,
             });
             results.push({ kind: "decision", id: proposal.id, code: null });
