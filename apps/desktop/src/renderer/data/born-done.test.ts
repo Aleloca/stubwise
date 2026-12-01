@@ -30,6 +30,7 @@ vi.mock("./productDocs/sourceEvents", async (importOriginal) => {
 
 const AUD = "prj-aud";
 const MATTEO = "p-matteo";
+const ELENA = "p-elena";
 const chatSpy = vi.mocked(publishChatEvent);
 const docSpy = vi.mocked(noteProductSource);
 
@@ -108,6 +109,22 @@ describe("ciò che nasce già fatto non è un evento (prototipo, come la 0256)",
     signals = [];
     await convertRequest(request.id, { title: "Converted done", statusId: statusOf("closed") });
     expect(signals.map((s) => s.kind)).toEqual(["request_converted"]);
+  });
+
+  // Sul server la creazione non pubblica `task.assigned` (solo `applyTaskPatch`,
+  // sull'UPDATE, in `apps/server/src/services/task-writes.ts`): una task nata
+  // chiusa e data a un altro non arriva come lavoro da fare.
+  it("task creata GIÀ CHIUSA e assegnata a un altro: nessun `task.assigned`; aperta sì", async () => {
+    await createTask({ projectId: AUD, title: "Done for Elena", statusId: statusOf("closed"), assigneeId: ELENA });
+    expect(newAlertKinds()).not.toContain("task.assigned");
+    await createTask({ projectId: AUD, title: "Open for Elena", statusId: statusOf("todo"), assigneeId: ELENA });
+    expect(newAlertKinds().filter((k) => k === "task.assigned")).toHaveLength(1);
+  });
+
+  it("richiesta convertita in una task chiusa e assegnata a un altro: nessun `task.assigned`", async () => {
+    const request = await createRequest({ projectId: AUD, title: "Convert for Elena" });
+    await convertRequest(request.id, { title: "Converted for Elena", statusId: statusOf("closed"), assigneeId: ELENA });
+    expect(newAlertKinds()).not.toContain("task.assigned");
   });
 
   it("richiesta normale: `request_created` e il messaggio `request_new`", async () => {

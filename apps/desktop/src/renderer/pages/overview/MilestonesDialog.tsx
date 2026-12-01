@@ -58,7 +58,14 @@ export function MilestonesDialog({
   const open = openMilestones(list);
   const closed = list.filter((m) => m.closed).sort((a, b) => a.name.localeCompare(b.name));
   const taskCount = (id: string) => (tasks ?? []).filter((x) => x.milestoneId === id).length;
-  const failed = () => setError(t("overview.milestones.failed"));
+  // Un nome già usato nel progetto ha il suo messaggio (409 `milestone_exists`
+  // sul server, lo stesso errore nel prototipo), il resto quello generico.
+  const failed = (cause?: unknown) =>
+    setError(
+      cause instanceof Error && cause.message === "milestone_exists"
+        ? t("overview.milestones.nameTaken")
+        : t("overview.milestones.failed"),
+    );
   const done = () => {
     setError(null);
     setEditing(null);

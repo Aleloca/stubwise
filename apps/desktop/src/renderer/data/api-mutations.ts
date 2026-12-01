@@ -438,10 +438,12 @@ export function createTaskAs(
   // maintainer del 1 dic 2026): niente `task_created` né avviso «Nuova task»,
   // e niente `task_closed`/messaggio della Chat/doc di prodotto, perché non
   // ENTRA in «closed» (quelli stanno in `commitTaskPatch`, sull'UPDATE).
-  if (!bornDone(task)) {
-    signalAutomations({ kind: "task_created", taskId: task.id });
-    publishCreated(me, task);
-  }
+  // Neanche `task.assigned`: sul server la creazione non lo pubblica (lo fa
+  // solo `applyTaskPatch`, sull'UPDATE), e una cosa già fatta non è lavoro
+  // da ricevere.
+  if (bornDone(task)) return task;
+  signalAutomations({ kind: "task_created", taskId: task.id });
+  publishCreated(me, task);
   // Quella di un'automazione arriva già all'assegnatario come obbligatoria:
   // un fatto, un avviso.
   if (task.source !== "automation") publishAssigned(me, task);
@@ -1327,8 +1329,10 @@ export function convertRequestAs(
   // Q5 = a *(M)*: «richiesta convertita» E «task creata» (prima la conversione
   // non segnalava niente: `addTask` non è `createTaskAs`).
   signalAutomations({ kind: "request_converted", requestId: id, taskId: task.id });
-  // Una task nata chiusa non è un evento (0256): la conversione sì.
-  if (!bornDone(task)) signalAutomations({ kind: "task_created", taskId: task.id });
+  // Una task nata chiusa non è un evento (0256), né un'assegnazione da
+  // avvisare (come `createTaskAs`): la conversione sì.
+  if (bornDone(task)) return task;
+  signalAutomations({ kind: "task_created", taskId: task.id });
   // Una task nata assegnata, come da `createTaskAs` (area 10a).
   publishAssigned(me, task);
   return task;
@@ -1893,7 +1897,16 @@ export async function updateMilestone(id: string, patch: MilestonePatch): Promis
   const milestone = milestoneFor(me, id);
   need(me, "tickets.edit", milestone.projectId);
   checkMilestone(patch);
-  if (patch.name !== undefined) milestone.name = patch.name.trim();
+  // Rinominare su un nome già usato nel progetto: `milestone_exists`, come il
+  // 409 del server (l'indice unico su progetto e nome), con lo stesso
+  // confronto esatto della creazione.
+  if (patch.name !== undefined) {
+    const name = patch.name.trim();
+    if (state.milestones.some((m) => m.id !== milestone.id && m.projectId === milestone.projectId && m.name === name)) {
+      throw milestoneExists();
+    }
+    milestone.name = name;
+  }
   if (patch.description !== undefined) milestone.description = patch.description.trim();
   if (patch.dueDate !== undefined) milestone.dueDate = patch.dueDate || null;
   const reached = patch.closed === true && !milestone.closed;

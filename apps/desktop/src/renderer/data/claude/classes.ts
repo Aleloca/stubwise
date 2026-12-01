@@ -118,12 +118,11 @@ function dataReasons(me: string, action: Action): ClassReason[] {
           .sort((a, b) => a.order - b.order)[0]?.id ??
         "";
       // Nata in uno stato «closed», nasce fatta (0256): né «Nuova task» né
-      // `task_created`, come `createTaskAs`; resta solo `task.assigned`.
-      const assigned = notifiesOf(me, [assignedRecipientOf(me, assigneeId)], project.id);
-      if (bornDone({ statusId })) return [assigned];
+      // `task_created` né `task.assigned`, come `createTaskAs`.
+      if (bornDone({ statusId })) return [];
       return [
         // La notifica diretta `task.assigned` (decisione del maintainer, 2 nov 2026).
-        assigned,
+        notifiesOf(me, [assignedRecipientOf(me, assigneeId)], project.id),
         {
           kind: "notifies",
           ...wouldNotify(me, { kind: "task.created", projectId: project.id }),
