@@ -120,6 +120,15 @@ describe("executeDueRuns", () => {
     expect(event!.originRunId).toBe(run.id);
   });
 
+  it("NEGATIVO: una task creata da un'automazione e assegnata a un altro NON dà task.assigned (1 dic 2026, `docs/invariants/tasks.md`)", async () => {
+    const { run } = await runOf([task({ assignee: { personId: otherId } })]);
+    expect(await exec()).toBe(1);
+    const [created] = await ticketsOfRun(run.id);
+    expect(created).toMatchObject({ source: "automation", assigneeId: otherId });
+    // `source: "automation"`: l'assegnatario ha già l'avviso obbligatorio delle automazioni.
+    expect((await cardsOf(otherId, "task.assigned")).filter((c) => c.ticketId === created!.id)).toEqual([]);
+  });
+
   it("idempotenza: lo stesso effetto rifatto non crea una seconda task", async () => {
     const { automation, run } = await runOf([task()]);
     const eff = { kind: "createTask" as const, stepId: "x", path: "0", args: { title: "Una", description: "", assignee: null, dueInDays: null, milestoneCode: null }, projectTarget: { mode: "own" as const } };

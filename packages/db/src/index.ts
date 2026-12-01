@@ -59,7 +59,7 @@ export { DriveFolderLinkGone, insertDriveReference, reattachDriveReferences, tom
 export { planDigest } from "./plan-digest.js";
 export { CANCEL_REQUEST_CLEARED } from "./ai-job-cancel.js";
 export { queueDraftAttachmentObjects } from "./storage-orphans.js";
-export { createTicket, ProjectNotFoundError, type CreateTicketInput, type Ticket } from "./ticket-create.js";
+export { insertTicketRow, ProjectNotFoundError, type TicketRowInput, type Ticket } from "./ticket-create.js";
 export {
   createMilestone,
   type CreateMilestoneError,

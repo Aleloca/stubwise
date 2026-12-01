@@ -39,6 +39,7 @@ describe("schema: tickets", () => {
       type: "bug",
       priority: "high",
       source: "manual",
+      actorId: null,
     });
     const second = await createTicket(db, {
       projectId,
@@ -46,6 +47,7 @@ describe("schema: tickets", () => {
       type: "feature",
       priority: "low",
       source: "api",
+      actorId: null,
     });
 
     expect(first.number).toBe(1);
@@ -63,6 +65,7 @@ describe("schema: tickets", () => {
       type: "task",
       priority: "medium",
       source: "manual",
+      actorId: null,
     });
     const ticketB = await createTicket(db, {
       projectId: b.projectId,
@@ -70,6 +73,7 @@ describe("schema: tickets", () => {
       type: "task",
       priority: "medium",
       source: "manual",
+      actorId: null,
     });
 
     expect(ticketA.number).toBe(1);
@@ -86,6 +90,7 @@ describe("schema: tickets", () => {
       type: "bug",
       priority: "medium",
       source: "manual",
+      actorId: null,
     });
 
     expect(ticket.projectId).toBe(projectId);
@@ -105,6 +110,7 @@ describe("schema: tickets", () => {
           type: "bug",
           priority: "urgent",
           source: "sdk_error",
+          actorId: null,
         }),
       ),
     );
@@ -122,6 +128,7 @@ describe("schema: tickets", () => {
         type: "bug",
         priority: "low",
         source: "manual",
+        actorId: null,
       }),
     ).rejects.toBeInstanceOf(ProjectNotFoundError);
   });
@@ -137,6 +144,7 @@ describe("schema: errorGroups", () => {
       type: "bug",
       priority: "high",
       source: "sdk_error",
+      actorId: null,
     });
 
     await db.insert(errorGroups).values({
@@ -151,6 +159,7 @@ describe("schema: errorGroups", () => {
       type: "bug",
       priority: "high",
       source: "sdk_error",
+      actorId: null,
     });
 
     let caught: unknown;

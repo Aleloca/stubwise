@@ -64,6 +64,7 @@ async function seedTicket(overrides: { projectId?: string } = {}): Promise<strin
     type: "bug",
     priority: "medium",
     source: "manual",
+    actorId: null,
   });
   return ticket.id;
 }

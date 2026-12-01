@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type PlannableTask } from "./load.js";
-import { busiestCell, canMove, isToPlan, peopleLoad, planBlock, planRecipientsOf, type PlanRights } from "./planning.js";
+import { assignedRecipientOf, busiestCell, canMove, isToPlan, peopleLoad, planBlock, planRecipientsOf, type PlanRights } from "./planning.js";
 
 // Portati da `apps/desktop/src/renderer/domain/planning.test.ts` (integrazione area 2, fetta 2).
 
@@ -110,6 +110,16 @@ describe("planBlock", () => {
     expect(canMove(makeTask({ assigneeId: "u2" }), member)).toBe(false);
     expect(canMove(makeTask({ assigneeId: "u1" }), member)).toBe(true);
     expect(canMove(makeTask({ assigneeId: "u1", closedAt: CLOSED }), lead)).toBe(false);
+  });
+});
+
+describe("assignedRecipientOf (la regola di task.assigned, all'UPDATE e alla nascita)", () => {
+  it("chi la riceve da un altro; mai nessuno senza persona, mai chi se la dà da sé, mai un agente", () => {
+    const isAgent = (id: string) => id === "claude";
+    expect(assignedRecipientOf("lead", "u2", isAgent)).toBe("u2");
+    expect(assignedRecipientOf("lead", null, isAgent)).toBeNull();
+    expect(assignedRecipientOf("lead", "lead", isAgent)).toBeNull();
+    expect(assignedRecipientOf("lead", "claude", isAgent)).toBeNull();
   });
 });
 

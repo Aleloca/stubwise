@@ -708,3 +708,29 @@ describe("«Già fatta» — automazioni, Chat e doc di prodotto", () => {
     expect(born.jobs).toEqual([{ kind: "decision", sourceId: decision!.id }]);
   });
 });
+
+describe("task.assigned alla nascita (1 dic 2026, `docs/invariants/tasks.md`)", () => {
+  const assignedTo = (userId: string, ticketId: string) =>
+    db.select().from(notifications).where(and(eq(notifications.userId, userId), eq(notifications.ticketId, ticketId), eq(notifications.kind, "task.assigned")));
+
+  it("la conferma che crea una task assegnata a un altro → un task.assigned a lui, nessuno a chi conferma", async () => {
+    const { ada, bruno, proposal } = await seedMail();
+    const res = await post(ada.headers, proposal.id, "confirm", { indices: [0], edits: { "0": { assigneeId: bruno.id } } });
+    expect(res.statusCode, res.body).toBe(200);
+    const [task] = await tasksOf("Export CSV");
+    const cards = await assignedTo(bruno.id, task!.id);
+    expect(cards).toHaveLength(1);
+    expect(cards[0]!.event).toMatchObject({ kind: "task.assigned", ticketId: task!.id, actorUserId: ada.id });
+    expect(await assignedTo(ada.id, task!.id)).toHaveLength(0);
+  });
+
+  it("NEGATIVO: «Già fatta» con la task assegnata a un altro → nessun task.assigned (nasce chiusa)", async () => {
+    const { ada, bruno, proposal } = await seedMail();
+    const res = await post(ada.headers, proposal.id, "already-done", { indices: [0], edits: { "0": { assigneeId: bruno.id } } });
+    expect(res.statusCode, res.body).toBe(200);
+    const [task] = await tasksOf("Export CSV");
+    expect(task!.status).toBe("done");
+    expect(await db.select({ a: tickets.assigneeId }).from(tickets).where(eq(tickets.id, task!.id))).toEqual([{ a: bruno.id }]);
+    expect(await assignedTo(bruno.id, task!.id)).toHaveLength(0);
+  });
+});

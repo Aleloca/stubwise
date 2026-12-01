@@ -1,6 +1,6 @@
 import { appUrl } from "@stubwise/shared";
-import { comments, createTicket, prReleaseNotes, prReviews, projects, releaseCiRuns, releaseCodeSeqs, releaseNotesWritten, releasePushes, releases, repositories, servers, ticketRepositories, tickets, type Db } from "@stubwise/db";
-import { aiBudgetState, productionForStatus, publishNotification, releaseProductionOf } from "@stubwise/notifications";
+import { comments, prReleaseNotes, prReviews, projects, releaseCiRuns, releaseCodeSeqs, releaseNotesWritten, releasePushes, releases, repositories, servers, ticketRepositories, tickets, type Db } from "@stubwise/db";
+import { aiBudgetState, createTicket, productionForStatus, publishNotification, releaseProductionOf } from "@stubwise/notifications";
 import {
   countedReleaseRuns,
   releaseStatusOf,
@@ -577,6 +577,7 @@ export async function fixRelease(db: Db, viewer: Viewer, code: string, opts: { n
       priority: "high",
       source: "manual",
       requestedByUserId: viewer.id,
+      actorId: viewer.id,
     });
     await tx.update(releases).set({ fixTicketId: ticket.id }).where(eq(releases.id, r!.id));
     return { taskId: ticket.id, taskCode: `${p?.code ?? ""}-${ticket.number}`, existing: false, noteAdded: note !== null };

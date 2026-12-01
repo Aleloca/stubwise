@@ -1,5 +1,5 @@
 import { projects, tickets } from "@stubwise/db";
-import { publishNotification, type DbOrTx, type TicketActivityChange } from "@stubwise/notifications";
+import { publishNotification, publishTaskAssigned, type DbOrTx, type TicketActivityChange } from "@stubwise/notifications";
 import { eq } from "drizzle-orm";
 
 /**
@@ -83,6 +83,12 @@ export async function notifyTaskPeople(
         toAssigneeName: string | null;
       },
 ): Promise<void> {
+  // `task.assigned` ha UNA pubblicazione, condivisa con la task nata
+  // assegnata (`createTicket` di `@stubwise/notifications`).
+  if (input.kind === "task.assigned") {
+    await publishTaskAssigned(tx, input);
+    return;
+  }
   const [row] = await tx
     .select({ number: tickets.number, projectId: tickets.projectId, code: projects.code })
     .from(tickets)
@@ -98,17 +104,15 @@ export async function notifyTaskPeople(
   };
   await publishNotification(
     tx,
-    input.kind === "task.assigned"
-      ? { kind: "task.assigned", ...base }
-      : {
-          kind: "planning.changed",
-          ...base,
-          fromWeek: input.fromWeek,
-          toWeek: input.toWeek,
-          fromAssigneeId: input.fromAssigneeId,
-          toAssigneeId: input.toAssigneeId,
-          toAssigneeName: input.toAssigneeName,
-        },
+    {
+      kind: "planning.changed",
+      ...base,
+      fromWeek: input.fromWeek,
+      toWeek: input.toWeek,
+      fromAssigneeId: input.fromAssigneeId,
+      toAssigneeId: input.toAssigneeId,
+      toAssigneeName: input.toAssigneeName,
+    },
     { projectId: row.projectId, ticketId: input.ticketId, recipientUserIds: [input.recipientUserId] },
   );
 }

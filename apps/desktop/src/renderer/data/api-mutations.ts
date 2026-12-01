@@ -1,7 +1,7 @@
 import { isHiddenId, personMasker } from "./access/hidden";
 import { MAX_CONVERSATION_CONTEXTS, sameContext, withContext } from "../domain/claude/contexts";
 import { wouldCycle } from "../domain/decisionLog";
-import { claudePageOutcomeMoveAllowed, planRecipientsOf as sharedPlanRecipientsOf } from "@stubwise/shared";
+import { assignedRecipientOf as sharedAssignedRecipientOf, claudePageOutcomeMoveAllowed, planRecipientsOf as sharedPlanRecipientsOf } from "@stubwise/shared";
 import { findSimilarRequest } from "../domain/requests";
 import { TEMPLATE_MODULES, TEMPLATE_STATUSES } from "../domain/templates";
 import type { PageState } from "../domain/claude/context";
@@ -309,9 +309,9 @@ function publishAssigned(me: string, task: Task): void {
  * (`claude/classes.ts`), così «Notifies» dice ciò che la scrittura fa.
  */
 export function assignedRecipientOf(me: string, assigneeId: string | null): string | null {
-  if (assigneeId === null || assigneeId === me) return null;
-  if (PEOPLE.find((p) => p.id === assigneeId)?.isClaude) return null;
-  return assigneeId;
+  // La regola sta in `@stubwise/shared`: la usa anche il server, all'UPDATE e
+  // alla nascita della task. Qui il solo «chi è un agente» del seme.
+  return sharedAssignedRecipientOf(me, assigneeId, (id) => PEOPLE.some((p) => p.id === id && p.isClaude));
 }
 
 /**

@@ -219,7 +219,9 @@ export async function createTask(
       .orderBy(asc(projectStatuses.position))
       .limit(1);
     // `createTicket` apre una transazione sua: dentro `tx` diventa un savepoint.
+    // Pubblica anche `task.assigned` a chi la riceve da `viewer` (aperta).
     const ticket = await createTicket(tx as unknown as Db, {
+      actorId: viewer.id,
       projectId: body.projectId,
       title: body.title,
       body: body.description ?? "",
@@ -371,10 +373,14 @@ export async function applyTaskPatch(
   const reassigned = updates.assigneeId !== undefined && updates.assigneeId !== current.assigneeId;
   // Senza la settimana nella patch, prima e dopo coincidono: «spostata» no.
   const weekChanged = updates.plannedWeek !== undefined;
+  // Claude non riceve `task.assigned` (R-K5): la stessa regola della task
+  // nata assegnata (`assignedRecipientOf`, dentro `planRecipientsOf`).
+  const agent = reassigned ? await agentUserId(tx) : null;
   const recipients = planRecipientsOf(
     actorId,
     { assigneeId: current.assigneeId, plannedWeek: weekChanged ? fromWeek : null },
     { assigneeId: updated!.assigneeId, week: weekChanged ? toWeek : null },
+    (id) => id === agent,
   );
   const planningChanged = opts.notifyPlanning ? recipients.planningChanged : [];
   const [person] = updated!.assigneeId
