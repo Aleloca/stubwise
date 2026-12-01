@@ -76,6 +76,8 @@ import {
 import { actorAllows, permissionForProposalAction, projectPermissionsOfUser } from "@stubwise/notifications";
 import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
+import { getContentLanguage } from "../settings.js";
+import { createMilestoneAlreadyDone, createRequestAlreadyDone, recordAlreadyDoneDecision, type AlreadyDoneResult } from "./already-done.js";
 import { enqueueBacklogIntake } from "./backlog-intake.js";
 import type { Actor } from "./jobs.js";
 import { createMilestone } from "./milestones.js";
@@ -146,6 +148,13 @@ export interface AnswerGoogleProposalInput {
    * servizio. Resta nel contratto perché i client possono ancora mandarlo.
    */
   projectId?: string;
+  /**
+   * «Già fatta» (1 dic 2026): l'azione si esegue come la conferma, ma ciò che
+   * nasce nasce già chiuso (`already-done.ts`), l'esito porta
+   * `alreadyDone: true` e il registro decisioni una riga da template. Su
+   * «Non fare nulla» è fuori contratto (`invalid_answer`, prima del claim).
+   */
+  alreadyDone?: boolean;
 }
 
 /**
@@ -194,6 +203,8 @@ const storedEventSchema = z.object({
   /** `"calendar"` per le sole card ancora decidibili; un valore illeggibile è della posta di prima. */
   source: z.string().catch(""),
   subject: z.string().catch(""),
+  /** Il progetto della card: il registro di «Già fatta» per un promemoria, che non ne porta uno nell'azione. */
+  projectId: z.string().optional().catch(undefined),
   options: z.array(z.object({ label: z.string().min(1) })).min(1),
   actions: z.array(z.unknown()).min(1),
 });
@@ -205,6 +216,8 @@ const storedEventSchema = z.object({
  */
 interface ProposalSource {
   rowId: string;
+  /** L'inizio dell'appuntamento: la data nel registro di «Già fatta» (mai il titolo). */
+  startsAt: Date;
   /**
    * Lotto 9, voce 2 (d): la proposta del calendario CONDIVISA fra gli
    * invitati (`calendar_proposals`, `rowId` è il suo id). Per le azioni è un
@@ -223,7 +236,7 @@ interface ProposalSource {
  */
 async function findSourceRow(db: DbOrTx, notificationId: string): Promise<ProposalSource | null> {
   const [sharedRow] = await db
-    .select({ id: calendarProposals.id, projectId: calendarProposals.projectId, userId: calendarProposalRecipients.userId })
+    .select({ id: calendarProposals.id, projectId: calendarProposals.projectId, userId: calendarProposalRecipients.userId, startsAt: calendarProposals.startsAt })
     .from(calendarProposalRecipients)
     .innerJoin(calendarProposals, eq(calendarProposals.id, calendarProposalRecipients.proposalId))
     .where(eq(calendarProposalRecipients.notificationId, notificationId));
@@ -234,14 +247,14 @@ async function findSourceRow(db: DbOrTx, notificationId: string): Promise<Propos
     // riga d'origine il chiamante risponde `proposal_stale` PRIMA del claim:
     // niente si chiude.
     if (sharedRow.projectId === null) return null;
-    return { rowId: sharedRow.id, calendarShared: { deciderId: sharedRow.userId } };
+    return { rowId: sharedRow.id, startsAt: sharedRow.startsAt, calendarShared: { deciderId: sharedRow.userId } };
   }
 
   const [calendarRow] = await db
-    .select({ id: calendarEvents.id })
+    .select({ id: calendarEvents.id, startsAt: calendarEvents.startsAt })
     .from(calendarEvents)
     .where(eq(calendarEvents.proposalNotificationId, notificationId));
-  return calendarRow ? { rowId: calendarRow.id } : null;
+  return calendarRow ? { rowId: calendarRow.id, startsAt: calendarRow.startsAt } : null;
 }
 
 /**
@@ -395,11 +408,40 @@ async function dispatchAction(
     optionLabel: string;
     /** Le opzioni confermate, da scrivere nell'esito (vedi `markSourceOutcome`). */
     chosenIndices: readonly number[];
+    /** «Già fatta»: chi decide e il progetto della card (per il registro). Assente = la conferma. */
+    alreadyDone?: { actorId: string; cardProjectId: string | undefined };
   },
 ): Promise<DispatchResult> {
+  const done = args.alreadyDone;
+  // La riga del registro di «Già fatta», nella STESSA transazione dell'azione.
+  const recordDone = async (tx: DbOrTx, projectId: string | undefined, result: AlreadyDoneResult) => {
+    if (!done || !projectId) return;
+    await recordAlreadyDoneDecision(tx, {
+      projectId,
+      lang: await getContentLanguage(tx as Db),
+      decidedByUserId: done.actorId,
+      results: [result],
+      sourceRef: args.source.calendarShared ? { calendarProposalId: args.source.rowId } : { calendarEventId: args.source.rowId },
+      origin: { kind: "calendar", rowId: args.source.rowId, date: args.source.startsAt.toISOString().slice(0, 10) },
+    });
+  };
+  const flag = done ? { alreadyDone: true } : {};
   return db.transaction(async (tx) => {
     switch (args.action.type) {
       case "create_backlog_item": {
+        if (done) {
+          // Nata archiviata, senza intake né stima (`already-done.ts`).
+          const created = await createRequestAlreadyDone(tx, {
+            projectId: args.action.projectId,
+            title: args.action.title,
+            body: nonEmpty(args.action.body, args.subject, args.optionLabel),
+            requesterId: done.actorId,
+          });
+          if (!created.ok) return { ok: false, error: "target_gone" };
+          await markSourceOutcome(tx, args.source, { status: "actioned", detail: { type: "backlog_item", itemId: created.id, ...flag } }, args.chosenIndices);
+          await recordDone(tx, args.action.projectId, { kind: "request", id: created.id, code: created.code });
+          return { ok: true };
+        }
         const result = await enqueueBacklogIntake(tx, {
           projectId: args.action.projectId,
           title: args.action.title,
@@ -415,18 +457,17 @@ async function dispatchAction(
         return { ok: true };
       }
       case "create_milestone": {
-        const result = await createMilestone(tx, {
-          projectId: args.action.projectId,
-          name: args.action.name,
-          dueDate: args.action.dueDate ?? null,
-        });
+        const input = { projectId: args.action.projectId, name: args.action.name, dueDate: args.action.dueDate ?? null };
+        // «Già fatta»: nato completato (uno che c'era già non si tocca).
+        const result = done ? await createMilestoneAlreadyDone(tx, input) : await createMilestone(tx, input);
         let detail: Record<string, unknown>;
         if (result.ok) detail = { type: "milestone", milestoneId: result.milestone.id };
         // NON è un errore per chi ha confermato: voleva quella milestone, e
         // già esiste. Esito di successo, non `target_gone`.
         else if (result.error === "milestone_exists") detail = { type: "exists" };
         else return { ok: false, error: "target_gone" };
-        await markSourceOutcome(tx, args.source, { status: "actioned", detail }, args.chosenIndices);
+        await markSourceOutcome(tx, args.source, { status: "actioned", detail: { ...detail, ...flag } }, args.chosenIndices);
+        await recordDone(tx, args.action.projectId, result.ok ? { kind: "milestone", id: result.milestone.id, code: null } : { kind: "milestone_exists" });
         return { ok: true };
       }
       case "choose_project":
@@ -446,7 +487,8 @@ async function dispatchAction(
         // servizio da chiamare: solo l'esito, distinguibile in lettura da un
         // `ignore` generico (l'utente ha detto "sì, ricordamelo", non
         // "questo non mi interessa").
-        await markSourceOutcome(tx, args.source, { status: "actioned", detail: { type: "reminder" } }, args.chosenIndices);
+        await markSourceOutcome(tx, args.source, { status: "actioned", detail: { type: "reminder", ...flag } }, args.chosenIndices);
+        await recordDone(tx, done?.cardProjectId, { kind: "reminder" });
         return { ok: true };
     }
   });
@@ -550,7 +592,7 @@ export async function answerGoogleProposal(
   // scadute): non si decidono più. Restano le card del calendario per casella.
   // Una card PASSATA viene sempre dalla posta: risponde qui.
   if (retiredMailSource(parsedEvent.data.source)) return { ok: false, error: "already_handled", retired: true };
-  const { proposalId, subject, actions, options } = parsedEvent.data;
+  const { proposalId, subject, actions, options, projectId: cardProjectId } = parsedEvent.data;
 
   // PIÙ OPZIONI INSIEME: le caselle le aveva solo la posta
   // (`multiSelectableIndices` non dichiara sommabile nessuna opzione del
@@ -577,6 +619,9 @@ export async function answerGoogleProposal(
   if (!parsedAction.success) return { ok: false, error: "proposal_stale" };
   const action = parsedAction.data;
   const optionLabel = options[index]!.label;
+  // «Già fatta» su «Non fare nulla» (o sulla «Quale progetto?») non ha senso:
+  // fuori contratto, prima di qualunque claim.
+  if (input.alreadyDone && (action.type === "ignore" || action.type === "choose_project")) return { ok: false, error: "invalid_answer" };
 
   // ⚠️ `projectId` serviva solo a `reassign_project` (posta): su ogni azione
   // del calendario è RIFIUTATO — non ignorato. È la richiesta del client a
@@ -616,7 +661,14 @@ export async function answerGoogleProposal(
   const chosenIndices = [index];
 
   try {
-    const dispatched = await dispatchAction(db, { action, source, subject, optionLabel, chosenIndices });
+    const dispatched = await dispatchAction(db, {
+      action,
+      source,
+      subject,
+      optionLabel,
+      chosenIndices,
+      ...(input.alreadyDone ? { alreadyDone: { actorId: actor.id, cardProjectId } } : {}),
+    });
     if (!dispatched.ok) {
       await markSourceFailed(db, source, `google.proposal: ${dispatched.error} (${action.type})`, chosenIndices);
       return { ok: false, error: dispatched.error };

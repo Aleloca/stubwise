@@ -108,6 +108,14 @@ export const mailProposalSchema = z.object({
   excerpt: z.string().default(""),
   actions: z.array(mailProposalActionSchema).default([]),
   canConfirm: z.boolean().default(false),
+  /**
+   * «Già fatta» (1 dic 2026): chi guarda può eseguire le azioni creandone il
+   * risultato GIÀ nello stato finale (`POST …/already-done`). La regola è
+   * quella della conferma, calcolata dal SERVER: il client la legge, non la
+   * deduce da `canConfirm`. Un server di prima non la manda: falso, e il
+   * bottone non c'è (la sua rotta non esiste).
+   */
+  canAlreadyDone: z.boolean().default(false),
   canHand: z.boolean().default(false),
   canReassign: z.boolean().default(false),
   /**
@@ -126,6 +134,12 @@ export const mailProposalSchema = z.object({
   /** La conferma parziale: le azioni eseguite (vuoto = tutte o nessuna). */
   confirmedIndices: z.array(z.number().int()).default([]),
   results: z.array(mailProposalResultSchema).default([]),
+  /**
+   * Decisa con «Già fatta»: lo stato resta `confirmed` (le azioni sono state
+   * eseguite) e questo campo dice che i risultati sono nati già chiusi.
+   * Additivo: un server di prima non lo manda (falso).
+   */
+  alreadyDone: z.boolean().default(false),
   error: z.string().nullable().default(null),
   handedAt: z.string().nullable().default(null),
   handedBy: mailProposalDeciderSchema.nullable().default(null),
@@ -145,7 +159,7 @@ export type MailProposalList = z.infer<typeof mailProposalListSchema>;
 
 /**
  * L'esito di una decisione (`POST /api/me/mail/proposals/:id/{confirm,
- * confirm-with-members,ignore,hand,reassign,choose-project}`), 200. Gli
+ * confirm-with-members,already-done,ignore,hand,reassign,choose-project}`), 200. Gli
  * errori sono `ApiError` col codice: 409 `already_handled` (con `decidedBy`),
  * 403 `forbidden`, 400 `invalid_*`, 404 `not_found`.
  */
@@ -159,6 +173,8 @@ export const mailProposalDecisionSchema = z.object({
   status: z.enum(["confirmed", "failed", "ignored", "handed", "moved"]),
   /** `confirmed`: cosa è nato. */
   results: z.array(mailProposalResultSchema).default([]),
+  /** `confirmed` da «Già fatta» (`…/already-done`): i risultati sono nati già chiusi. Additivo. */
+  alreadyDone: z.boolean().default(false),
   /** `failed`: il codice. */
   error: z.string().nullable().default(null),
   /** `moved` («Sposta», «Quale progetto?»): il progetto scelto, dove la proposta nuova è in analisi. */

@@ -279,6 +279,7 @@ const CURATED_ROUTES: Record<string, string> = {
   "POST /api/decisions/:id/withdraw": "answer_decision_request",
   "POST /api/inbox/:id/actions/:action": "decide_pulse_proposal",
   "POST /api/me/mail/proposals/:id/confirm": "decide_mail_proposal",
+  "POST /api/me/mail/proposals/:id/already-done": "decide_mail_proposal",
   "POST /api/me/mail/proposals/:id/ignore": "decide_mail_proposal",
   "POST /api/me/mail/proposals/:id/hand": "decide_mail_proposal",
   "POST /api/me/mail/proposals/:id/reassign": "decide_mail_proposal",

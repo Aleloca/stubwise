@@ -175,6 +175,7 @@ export async function legacyView(db: Db, viewerId: string, row: LegacyRow): Prom
     excerpt: (row.message.textExcerpt ?? "").slice(0, 500),
     actions: actions.map((a) => a.action),
     canConfirm: false,
+    canAlreadyDone: false,
     canHand: false,
     canReassign: false,
     // Il servizio di prima non conosce le modifiche ai campi.
@@ -186,6 +187,7 @@ export async function legacyView(db: Db, viewerId: string, row: LegacyRow): Prom
     decidedAt: closedAt && status === "ignored" ? closedAt.toISOString() : null,
     confirmedIndices: [],
     results: [],
+    alreadyDone: false,
     error: row.proposal.error,
     handedAt: closedAt && status === "handed" ? closedAt.toISOString() : null,
     handedBy: closedBy && status === "handed" ? ((await personOf(db, closedBy)) ?? null) : null,
@@ -211,7 +213,7 @@ export async function decideLegacy(
   viewerId: string,
   id: string,
   decision:
-    | { kind: "confirm"; indices?: number[] | undefined; edits?: unknown }
+    | { kind: "confirm"; indices?: number[] | undefined; edits?: unknown; alreadyDone?: true }
     | { kind: "ignore" }
     | { kind: "hand" }
     | { kind: "reassign"; projectId: string },
