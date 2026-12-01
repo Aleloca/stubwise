@@ -266,7 +266,9 @@ describe("il registro decisioni non è mai scritto dall'AI — a runtime", () =>
               type: "record_decision",
               args: {
                 ticketId,
-                title: "Rinviare il rilascio",
+                // Anche il TITOLO dell'azione l'ha scritto il modello (1 dic
+                // 2026): una stringa marcata che nel registro non deve comparire.
+                title: "MARCATO-TITOLO-DEL-MODELLO",
                 // Testo che, se finisse nel registro, farebbe fallire questo
                 // stesso test: la conferma NON lo deve mai usare.
                 decision: "Testo generato dal modello, mai usato nel registro.",
@@ -290,6 +292,11 @@ describe("il registro decisioni non è mai scritto dall'AI — a runtime", () =>
     // La prova che la prosa del classificatore non è entrata nel fatto
     // registrato: solo `from`/`subject`/l'etichetta templata dell'opzione.
     expect(JSON.stringify(rows[0])).not.toContain("Testo generato dal modello");
+    // Sul CAMPO, non sugli import: né il titolo né la decisione del modello
+    // in nessuna colonna della riga (titolo, decisione, riferimenti).
+    expect(JSON.stringify(rows[0])).not.toContain("MARCATO-TITOLO-DEL-MODELLO");
+    // E la riga dice comunque cosa è stato confermato: l'etichetta del tipo d'azione.
+    expect(rows[0]!.decision).toContain("registrare la decisione");
     expectNoAgentCalled();
   });
 });
