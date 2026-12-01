@@ -2375,6 +2375,7 @@
       "deleteConfirmEmpty": "Eliminare {{name}}?",
       "done": "Fatto",
       "failed": "Non è andata a buon fine, nulla è cambiato. Riprova.",
+      "nameTaken": "C'è già un traguardo con questo nome nel progetto.",
       "error": "Impossibile caricare i traguardi.",
       "noneOpen": "Nessun traguardo aperto"
     },

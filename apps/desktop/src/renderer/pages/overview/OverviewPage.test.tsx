@@ -248,6 +248,20 @@ describe("OverviewPage — Where it stands", () => {
     expect(screen.queryByRole("button", { name: "Manage milestones" })).toBeNull();
   });
 
+  it("rinominare con il nome di un altro traguardo dice che il nome c'è già, e niente cambia", async () => {
+    await overview("MKX", "p-giulia");
+    await userEvent.click(await screen.findByRole("button", { name: "Manage milestones" }));
+    const dialog = await screen.findByRole("dialog", { name: "Milestones" });
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Actions for Showroom event" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Edit" }));
+    const name = within(dialog).getByLabelText("Name");
+    await userEvent.clear(name);
+    await userEvent.type(name, "Spring campaign");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(await within(dialog).findByText("A milestone with this name already exists in the project.")).toBeInTheDocument();
+    expect(state.milestones.find((m) => m.id === "ms-mkx-2")!.name).toBe("Showroom event");
+  });
+
   it("chiudere un traguardo da «Manage milestones» lo toglie dagli aperti", async () => {
     await overview("MKX", "p-giulia");
     await userEvent.click(await screen.findByRole("button", { name: "Manage milestones" }));
