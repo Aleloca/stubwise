@@ -105,6 +105,12 @@ function signedInAs(personId: string) {
  * prototipo, simulazioni, dati inventati o del seme. È il cancello che fa
  * fallire una pagina nuova che mostra in app un riquadro o una nota del
  * prototipo (successo in produzione col popup del codice dell'authenticator).
+ *
+ * Cosa copre, e cosa no (revisione della #178): lo stato FINALE delle pagine
+ * che i test visitano, letto da `textContent` — quindi anche il testo
+ * nascosto (`hidden`, `aria-hidden`, collassato). NON copre i popup, i menu e
+ * i dialoghi che i test non aprono: per quelli serve un test proprio (come il
+ * dialogo di riconferma in `data/backend/real/desktopEntry.test.tsx`).
  */
 const PROTOTYPE_TEXT = /\bprototype\b|\bsimulat|made up|sample data|from the seed|reset prototype/i;
 /**
