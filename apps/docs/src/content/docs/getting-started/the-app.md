@@ -27,8 +27,13 @@ of its own at `https://DOMAIN/vault/` (see [Vault](/docs/app/vault/)).
 
 ## The desktop app (macOS)
 
-The desktop app is built and distributed by hand by whoever runs your
-instance: there is no App Store listing and no automatic update.
+The desktop app is a `.dmg` that whoever runs your instance builds and hands
+out: there is no App Store listing and no automatic update — a new version
+is a new `.dmg` to install over the old one. The app is **signed** with a
+Developer ID and **notarized** by Apple, so macOS opens it like any other
+app, without warnings about an unidentified developer. Only the signed app
+can open the [vault](/docs/app/vault/#on-the-macos-app) with Touch ID; a
+local, unsigned build opens it in the browser instead.
 
 1. On first launch, **Connect to Stubwise** asks for the **Address** of your
    instance, the full `https://…` address you use in the browser.
