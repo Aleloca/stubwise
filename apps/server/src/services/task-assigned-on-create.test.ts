@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { notifications, projectStatuses, projects, tickets, users } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import { seedBacklogItem, seedRepository, startTestDb } from "@stubwise/db/testing";
-import { assignedOnCreateRecipient, createTicket } from "@stubwise/notifications";
+import { assignedOnCreateRecipient, createTicket, publishTaskAssigned } from "@stubwise/notifications";
 import { and, asc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -180,5 +180,20 @@ describe("task.assigned alla nascita: le eccezioni (NEGATIVI)", () => {
       const ticket = await createTicket(testDb.db, { projectId, title: title(), type: "task", priority: "medium", source, assigneeId: dev.id, actorId: lead.id });
       expect(await assignedCards(ticket.id), source).toHaveLength(0);
     }
+  });
+});
+
+describe("task.assigned: un errore dell'avviso non rompe la transazione di chi chiama (revisione della #175)", () => {
+  it("la lettura di publishTaskAssigned che fallisce sta in un savepoint: la transazione del chiamante continua e committa", async () => {
+    const result = await testDb.db.transaction(async (tx) => {
+      // Un id che Postgres rifiuta (uuid malformato): la SELECT fallisce dentro l'avviso.
+      await publishTaskAssigned(tx, { ticketId: "non-un-uuid", actorUserId: lead.id, recipientUserId: dev.id });
+      // Senza il savepoint qui Postgres risponderebbe «current transaction is aborted».
+      const ticket = await createTicket(tx, { actorId: lead.id, projectId, title: title(), body: "", type: "task", priority: "medium", source: "manual", assigneeId: dev.id });
+      return ticket.id;
+    });
+    const [row] = await testDb.db.select({ id: tickets.id }).from(tickets).where(eq(tickets.id, result));
+    expect(row?.id).toBe(result);
+    expect(await assignedCards(result, dev.id)).toHaveLength(1);
   });
 });

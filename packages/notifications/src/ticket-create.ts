@@ -72,11 +72,23 @@ export async function publishTaskAssigned(
   tx: DbOrTx,
   input: { ticketId: string; actorUserId: string; recipientUserId: string },
 ): Promise<void> {
-  const [row] = await tx
-    .select({ number: tickets.number, projectId: tickets.projectId, code: projects.code })
-    .from(tickets)
-    .innerJoin(projects, eq(projects.id, tickets.projectId))
-    .where(eq(tickets.id, input.ticketId));
+  // La lettura sta in un SAVEPOINT (revisione della #175): un suo errore non
+  // deve abortire la transazione del chiamante (una creazione o una
+  // riassegnazione), che in Postgres altrimenti non accetta più comandi.
+  let row: { number: number; projectId: string; code: string } | undefined;
+  try {
+    row = await (tx as Db).transaction(async (sp) => {
+      const [found] = await sp
+        .select({ number: tickets.number, projectId: tickets.projectId, code: projects.code })
+        .from(tickets)
+        .innerJoin(projects, eq(projects.id, tickets.projectId))
+        .where(eq(tickets.id, input.ticketId));
+      return found;
+    });
+  } catch (error) {
+    console.warn(`[notify] task.assigned di ${input.ticketId}: lettura della task fallita, nessun avviso:`, error);
+    return;
+  }
   if (!row) return;
   await publishNotification(
     tx,
@@ -117,13 +129,26 @@ export async function assignedOnCreateRecipient(tx: DbOrTx, ticket: Ticket, acto
  * Crea un ticket: la riga (numero per-progetto, `insertTicketRow`) e
  * l'avviso `task.assigned` a chi la riceve da un altro, nella STESSA
  * transazione. `db` può essere una transazione aperta (drizzle apre un
- * savepoint). L'avviso non fa mai fallire la creazione.
+ * savepoint). L'avviso non fa mai fallire la creazione: le sue letture
+ * (agente?, la task) stanno in un savepoint, e `publishNotification` non lancia.
+ *
+ * ⚠️ Costo noto, accettato (revisione della #175): l'avviso si scrive mentre la
+ * transazione tiene ancora il lock della riga del progetto preso da
+ * `insertTicketRow` per il numero. Le creazioni concorrenti nello STESSO
+ * progetto aspettano anche le poche query dell'avviso. Non c'è niente da fare
+ * senza spostare l'avviso fuori dalla transazione, e allora una creazione
+ * annullata lascerebbe un avviso per una task che non esiste.
  */
 export async function createTicket(db: DbOrTx, input: CreateTicketInput): Promise<Ticket> {
   const { actorId, ...row } = input;
   return (db as Db).transaction(async (tx) => {
     const ticket = await insertTicketRow(tx, row);
-    const recipient = await assignedOnCreateRecipient(tx, ticket, actorId);
+    let recipient: string | null = null;
+    try {
+      recipient = await tx.transaction((sp) => assignedOnCreateRecipient(sp, ticket, actorId));
+    } catch (error) {
+      console.warn(`[notify] task.assigned di ${ticket.id}: destinatario non calcolabile, nessun avviso:`, error);
+    }
     if (recipient !== null && actorId !== null) {
       await publishTaskAssigned(tx, { ticketId: ticket.id, actorUserId: actorId, recipientUserId: recipient });
     }
