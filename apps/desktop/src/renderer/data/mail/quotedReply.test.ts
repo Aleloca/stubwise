@@ -67,6 +67,15 @@ describe("splitQuotedText", () => {
     expect(splitQuotedText(en).quoted).toBeNull();
   });
 
+  it("revisione della #180: una FRASE che nomina un inoltro non è un'inoltrata; conta solo la riga d'intestazione", () => {
+    const text = "Ti ho già girato il messaggio inoltrato ieri.\n\nIl giorno lun 3 nov 2026 alle 10:00 Mario <mario@example.test> ha scritto:\n> Me lo mandi?";
+    expect(splitQuotedText(text).text).toBe("Ti ho già girato il messaggio inoltrato ieri.");
+    expect(splitQuotedText("See the forwarded message below? No, it's this one.\n\nOn Mon, Nov 3, 2026 at 10:00 Jane <jane@example.test> wrote:\n> ok").quoted).not.toBeNull();
+    // La riga d'intestazione vera, anche «Begin forwarded message:», resta un'inoltrata.
+    const apple = "FYI\n\nBegin forwarded message:\n\nFrom: Jane <jane@example.test>\nDate: Mon\n\nbody";
+    expect(splitQuotedText(apple).quoted).toBeNull();
+  });
+
   it("niente marcatori: il testo resta com'è", () => {
     expect(splitQuotedText("Solo testo nuovo.\nSeconda riga.")).toEqual({ text: "Solo testo nuovo.\nSeconda riga.", quoted: null });
   });
@@ -148,6 +157,11 @@ describe("splitQuotedHtml", () => {
     expect(splitQuotedHtml(html)).toEqual({ html, quoted: null });
     const text = `${big}\n\nIl giorno lun 3 nov 2026 alle 10:00 Mario <mario@example.test> ha scritto:\n> prima`;
     expect(splitQuotedText(text)).toEqual({ text, quoted: null });
+  });
+
+  it("revisione della #180: nell'HTML una frase che nomina un inoltro non ferma la compressione", () => {
+    const out = splitQuotedHtml("<p>Ti ho girato il messaggio inoltrato ieri.</p><div>Il giorno lun 3 nov 2026 alle 10:00 Mario ha scritto:</div><blockquote>prima</blockquote>");
+    expect(out.quoted).toContain("prima");
   });
 
   it("niente marcatori: l'HTML resta com'è", () => {

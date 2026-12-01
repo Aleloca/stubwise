@@ -16,7 +16,8 @@ import { parseInertHtml } from "../../platform/trustedHtml";
  *   o «From:/Sent:» di Outlook col suo separatore; «Original Message»; le
  *   righe «>»; un `<blockquote>`);
  * - una mail che è SOLO citazione, o senza testo nuovo, non si comprime;
- * - un'inoltrata non si comprime: il contenuto inoltrato è il messaggio;
+ * - un'inoltrata (la riga d'intestazione dell'inoltro) non si comprime: il
+ *   contenuto inoltrato è il messaggio;
  * - dopo una citazione «>» o `<blockquote>` non deve esserci testo proprio
  *   (risposte inline, o una risposta scritta SOTTO la citazione): se c'è, non
  *   si comprime niente. Anche una firma conta come testo proprio;
@@ -49,8 +50,13 @@ const HEADER_SENT = /^\*?(?:sent|inviato|envoyé|gesendet|date|data)\s*:/i;
 const ORIGINAL = /^-{2,}\s*(?:original message|messaggio originale|message d'origine|ursprüngliche nachricht)\s*-{2,}$/i;
 /** Il separatore che Outlook mette prima dell'intestazione. */
 const SEPARATOR = /^_{10,}$/;
-/** Un'inoltrata: il contenuto è il messaggio. */
-const FORWARD = /(?:forwarded message|messaggio inoltrato|begin forwarded message|message transféré|weitergeleitete nachricht)/i;
+/**
+ * La riga d'INTESTAZIONE di un'inoltrata («---------- Forwarded message
+ * ---------», «Begin forwarded message:» e le altre lingue): solo quella, non
+ * una frase qualunque che nomina un inoltro (revisione della #180).
+ */
+const FORWARD_LINE =
+  /^(?:-{2,}\s*(?:forwarded message|messaggio inoltrato|message transféré|weitergeleitete nachricht|mensaje reenviado)\s*-{2,}|begin forwarded message\s*:?|inizio messaggio inoltrato\s*:?)$/i;
 
 const isQuoteLine = (line: string) => /^\s*>/.test(line);
 const isAttribution = (line: string) => ATTRIBUTION.test(line);
@@ -73,8 +79,8 @@ function firstMarker(lines: readonly string[], isQuote: (i: number) => boolean):
   return null;
 }
 
-/** Un'inoltrata prima del marcatore (o sulla sua riga). */
-const forwardedBefore = (lines: readonly string[], at: number) => FORWARD.test(lines.slice(0, at + 1).join("\n"));
+/** La riga d'intestazione di un'inoltrata prima del marcatore (o sulla sua riga): il contenuto inoltrato è il messaggio. */
+const forwardedBefore = (lines: readonly string[], at: number) => lines.slice(0, at + 1).some((l) => FORWARD_LINE.test(l));
 
 export function splitQuotedText(text: string): QuotedText {
   if (text.length > MAX_CHARS) return { text, quoted: null };
