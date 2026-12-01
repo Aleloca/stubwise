@@ -76,6 +76,16 @@ describe("splitQuotedText", () => {
     expect(splitQuotedText(apple).quoted).toBeNull();
   });
 
+  it("revisione della #180: la riga d'attacco nomina una data, un'ora o un indirizzo; una frase qualunque no", () => {
+    const prose = "Grazie.\n\nOn reflection, this is what I wrote:\n\nIl piano resta quello.";
+    expect(splitQuotedText(prose)).toEqual({ text: prose, quoted: null });
+    const it_ = "Ok.\n\nIl giorno che ci siamo visti Mario ha scritto:\n\nnote mie";
+    expect(splitQuotedText(it_)).toEqual({ text: it_, quoted: null });
+    // Con un indirizzo, un'ora o un anno sì.
+    expect(splitQuotedText("Ok.\n\nOn Mon, Jane <jane@example.test> wrote:\nprima").quoted).not.toBeNull();
+    expect(splitQuotedText("Ok.\n\nIl giorno lun 3 nov alle 10:00 Mario ha scritto:\nprima").quoted).not.toBeNull();
+  });
+
   it("niente marcatori: il testo resta com'è", () => {
     expect(splitQuotedText("Solo testo nuovo.\nSeconda riga.")).toEqual({ text: "Solo testo nuovo.\nSeconda riga.", quoted: null });
   });

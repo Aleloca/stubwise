@@ -12,7 +12,8 @@ import { parseInertHtml } from "../../platform/trustedHtml";
  *
  * Le regole (revisione della #180: in caso di dubbio NON si comprime):
  * - si comprime dal PRIMO marcatore in poi, riga d'attacco compresa
- *   («Il giorno … ha scritto:», «On … wrote:»; l'intestazione «Da:/Inviato:»
+ *   («Il giorno … ha scritto:», «On … wrote:» con una data, un'ora o un
+ *   indirizzo; l'intestazione «Da:/Inviato:»
  *   o «From:/Sent:» di Outlook col suo separatore; «Original Message»; le
  *   righe «>»; un `<blockquote>`);
  * - una mail che è SOLO citazione, o senza testo nuovo, non si comprime;
@@ -59,7 +60,12 @@ const FORWARD_LINE =
   /^(?:-{2,}\s*(?:forwarded message|messaggio inoltrato|message transféré|weitergeleitete nachricht|mensaje reenviado)\s*-{2,}|begin forwarded message\s*:?|inizio messaggio inoltrato\s*:?)$/i;
 
 const isQuoteLine = (line: string) => /^\s*>/.test(line);
-const isAttribution = (line: string) => ATTRIBUTION.test(line);
+/**
+ * La riga d'attacco nomina una data (un anno), un'ora o un indirizzo: «On
+ * reflection, this is what I wrote:» non è un attacco (revisione della #180).
+ */
+const ATTRIBUTION_FACT = /\d{1,2}[:.]\d{2}|\b\d{4}\b|@/;
+const isAttribution = (line: string) => ATTRIBUTION.test(line) && ATTRIBUTION_FACT.test(line);
 
 type MarkerKind = "attribution" | "quote" | "header" | "original";
 
