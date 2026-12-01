@@ -565,7 +565,7 @@ una voce ti riguarda.
   - La ricerca della posta non incrina `mailbox_owner`, e il test che lo verifica è NEGATIVO (15 set 2026, design §3).
   - La posta NON entra nella cronologia della ricerca, ed è una scelta di RETENZIONE prima che di enum (15 set 2026).
   - Una serie resta raggiungibile anche senza occorrenze nella finestra visibile (fase 9, fix di review).
-  - «Già fatta» è la conferma con i risultati nati già chiusi: stato confirmed + alreadyDone derivato, canAlreadyDone dal server, uno scrittore solo (already-done.ts), registro da template (1 dic 2026).
+  - «Già fatta» è la conferma con i risultati nati già chiusi: stato confirmed + alreadyDone derivato, canAlreadyDone dal server (la richiesta chiede `backlog.edit`), uno scrittore solo (already-done.ts), registro da template; ciò che nasce già fatto non accende automazioni né Chat, la doc di prodotto sì — il segnale è lo stato della riga all'INSERT (0256) (1 dic 2026).
 - **Review, correzioni post-PR, revisore e adozione → `docs/invariants/pr-corrections.md`**:
   - Il ciclo di correzione non si innesca da sé, e la difesa è fail-closed (1 ott 2026).
   - Il revisore effettivo si risolve in UN posto (1 ott 2026).
