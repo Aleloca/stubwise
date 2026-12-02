@@ -236,7 +236,7 @@ function mailAttachmentMime(filename: string, declared: string | undefined): str
  * per costruzione — vedi il docblock di `mailItemSchema` in
  * `@stubwise/shared`.
  */
-const reproposeSourceSchema = z.enum(["email", "calendar", "email_triage"]);
+const reproposeSourceSchema = z.enum(["email", "calendar", "email_triage", "email_message"]);
 const sourceParamsSchema = z.object({ source: reproposeSourceSchema, id: z.uuid() });
 
 /**
@@ -844,8 +844,22 @@ export function emailProposalReproposable(row: { status: string; audience: strin
   return type !== "expired" && type !== "superseded_by_message";
 }
 
+/**
+ * Un MESSAGGIO si può riproporre? (2 dic 2026) Quando a fallire è la sua
+ * classificazione nuova (`classification_state = 'failed'`, quindi nessuna
+ * proposta figlia): senza questa voce «Repropose» sotto «Stubwise couldn't
+ * analyse this email» non aveva niente da chiamare. La regola è UNA, per la
+ * sorgente `email_message` della rotta di repropose e per `reproposals`. Mai
+ * un messaggio di contesto (`admitted = false`), mai le email di Gemini (le
+ * loro proposte sono della riunione), mai una riga della classificazione di
+ * prima (`classification_state` NULL).
+ */
+export function emailMessageReproposable(row: { admitted: boolean; kind: string; status: string; classificationState: string | null }): boolean {
+  return row.admitted && row.kind === "email" && row.status === "failed" && row.classificationState === "failed";
+}
+
 function reproposalsFor(
-  row: { id: string; admitted: boolean },
+  row: { id: string; admitted: boolean; kind: string; status: string; classificationState: string | null },
   fromProposals: MailThreadReproposal[],
 ): MailThreadReproposal[] {
   // Un messaggio di CONTESTO non è mai stato classificato: non ha figli e
@@ -856,6 +870,9 @@ function reproposalsFor(
   if (!row.admitted) return [];
   // Lo smistamento era della classificazione di prima (uscita il 29 nov 2026):
   // non si ripropone più, quindi nessuna voce `email_triage`.
+  // La classificazione del messaggio stesso fallita: la voce sul messaggio,
+  // dopo le eventuali figlie (che a classificazione fallita non ci sono).
+  if (emailMessageReproposable(row)) return [...fromProposals, { source: "email_message", id: row.id, projectName: null }];
   return fromProposals;
 }
 
@@ -1540,6 +1557,28 @@ export async function meMailRoutes(
           .update(emailProposals)
           .set({ status: "classified", error: null, outcome: null, proposalNotificationId: null })
           .where(eq(emailProposals.id, id));
+        return { ok: true as const };
+      }
+
+      if (source === "email_message") {
+        // La classificazione del messaggio è fallita (2 dic 2026): si rimette
+        // in coda con la stessa condizione del claim del worker
+        // (`classify-v2.ts`: `status = 'new'`, `classification_state` NULL).
+        const [row] = await app.db
+          .select({ id: emailMessages.id, admitted: emailMessages.admitted, kind: emailMessages.kind, status: emailMessages.status, classificationState: emailMessages.classificationState })
+          .from(emailMessages)
+          .innerJoin(googleAccounts, eq(googleAccounts.id, emailMessages.accountId))
+          .where(and(eq(emailMessages.id, id), eq(googleAccounts.userId, userId)));
+        if (!row) return apiError(reply, 404, "not_found", "Message not found");
+        if (!emailMessageReproposable(row)) return apiError(reply, 409, "not_reproposable", "This message cannot be reproposed");
+        // La stessa condizione nella WHERE: due click concorrenti, o il worker
+        // che nel frattempo l'ha toccata, non riscrivono uno stato diverso.
+        const reset = await app.db
+          .update(emailMessages)
+          .set({ status: "new", error: null, classificationState: null })
+          .where(and(eq(emailMessages.id, id), eq(emailMessages.status, "failed"), eq(emailMessages.classificationState, "failed")))
+          .returning({ id: emailMessages.id });
+        if (reset.length === 0) return apiError(reply, 409, "not_reproposable", "This message cannot be reproposed");
         return { ok: true as const };
       }
 

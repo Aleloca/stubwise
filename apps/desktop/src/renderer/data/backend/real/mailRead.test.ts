@@ -300,6 +300,21 @@ describe("la Posta in lettura: una conversazione", () => {
     expect(seen.some((r) => r.path === `/api/me/mail/email_triage/${M1}/repropose`)).toBe(true);
   });
 
+  it("la classificazione del messaggio stesso è fallita (2 dic 2026): «Riproponi» rimette in coda il messaggio", async () => {
+    const { seen } = installFakeServer({
+      ...common,
+      "GET /api/me/mail/threads/t-1": { body: detail({
+        messages: [message({ proposalIds: [], classification: { state: "failed" }, reproposals: [{ source: "email_message", id: M1, projectName: null }] })],
+      }) },
+      [`GET /api/me/mail/email_triage/${M1}/original`]: { body: original() },
+      [`POST /api/me/mail/email_message/${M1}/repropose`]: { body: { ok: true } },
+    });
+    const [m] = (await mail.getMailThread(`${ACC}_t-1`)).messages;
+    expect(m!.classification).toEqual({ state: "failed" });
+    await mail.reproposeMessage(M1);
+    expect(seen.filter((r) => r.method === "POST").map((r) => r.path)).toEqual([`/api/me/mail/email_message/${M1}/repropose`]);
+  });
+
   it("una proposta ignorata si può riproporre, ma l'analisi non è «fallita»", async () => {
     installFakeServer({
       ...common,

@@ -195,7 +195,7 @@ function getMail(cookie: string, query = "") {
   return app.inject({ method: "GET", url: `/api/me/mail${query}`, headers: { cookie } });
 }
 
-function repropose(cookie: string, source: "email" | "calendar" | "email_triage", id: string) {
+function repropose(cookie: string, source: "email" | "calendar" | "email_triage" | "email_message", id: string) {
   return app.inject({
     method: "POST",
     url: `/api/me/mail/${source}/${id}/repropose`,
@@ -561,6 +561,52 @@ describe("POST /api/me/mail/:source/:id/repropose", () => {
     expect(res.statusCode).toBe(200);
     const [row] = await db.select().from(emailProposals).where(eq(emailProposals.id, proposalId));
     expect(row!.status).toBe("classified");
+  });
+
+  describe("email_message: la classificazione del messaggio stesso fallita (2 dic 2026)", () => {
+    const failedV2 = { status: "failed", classificationState: "failed", error: "classificazione: output non parsabile o fuori schema" } as const;
+
+    it("riproponibile → torna in coda con la condizione del claim del worker", async () => {
+      const { accountId } = await seedAccount(adminId);
+      const messageId = await seedEmail(accountId, failedV2);
+
+      const res = await repropose(adminCookie, "email_message", messageId);
+      expect(res.statusCode).toBe(200);
+      const [row] = await db.select().from(emailMessages).where(eq(emailMessages.id, messageId));
+      expect(row).toMatchObject({ status: "new", error: null, classificationState: null });
+    });
+
+    it("gli altri stati → 409, e la riga non cambia", async () => {
+      const { accountId } = await seedAccount(adminId);
+      const cases: Partial<typeof emailMessages.$inferInsert>[] = [
+        // Classificazione di PRIMA (prima del 29 nov): classification_state NULL.
+        { status: "failed", error: "boom" },
+        { status: "classified", classificationState: "done" },
+        { status: "new", classificationState: "pending" },
+        { status: "failed", classificationState: "done" },
+        { ...failedV2, admitted: false },
+        { ...failedV2, kind: "transcript" },
+      ];
+      for (const overrides of cases) {
+        const messageId = await seedEmail(accountId, overrides);
+        const [before] = await db.select().from(emailMessages).where(eq(emailMessages.id, messageId));
+        const res = await repropose(adminCookie, "email_message", messageId);
+        expect(res.statusCode, JSON.stringify(overrides)).toBe(409);
+        expect(res.json().code).toBe("not_reproposable");
+        const [after] = await db.select().from(emailMessages).where(eq(emailMessages.id, messageId));
+        expect(after).toEqual(before);
+      }
+    });
+
+    it("la casella è di un altro → 404, e la riga non cambia", async () => {
+      const { accountId } = await seedAccount(adminId);
+      const messageId = await seedEmail(accountId, failedV2);
+
+      const res = await repropose(memberCookie, "email_message", messageId);
+      expect(res.statusCode).toBe(404);
+      const [row] = await db.select().from(emailMessages).where(eq(emailMessages.id, messageId));
+      expect(row).toMatchObject({ status: "failed", classificationState: "failed" });
+    });
   });
 
   it("email non riproponibile (classified/proposed/actioned) → 409", async () => {
@@ -1496,6 +1542,24 @@ describe("GET /api/me/mail/threads/:threadId", () => {
     expect(byId.get(ammesso)!.reproposals).toEqual([
       { source: "email", id: fallita, projectName: "Apollo" },
     ]);
+  });
+
+  it("classificazione del messaggio fallita (2 dic 2026): la voce `email_message`; mai su un messaggio non ammesso né di prima", async () => {
+    const { accountId } = await seedAccount(memberId);
+    const threadId = `t-${randomUUID()}`;
+    const failedV2 = { threadId, status: "failed", classificationState: "failed", error: "fuori schema" } as const;
+    const fallito = await seedEmail(accountId, { ...failedV2, receivedAt: new Date("2026-09-01T08:00:00.000Z") });
+    const contesto = await seedEmail(accountId, { ...failedV2, admitted: false, receivedAt: new Date("2026-09-02T08:00:00.000Z") });
+    const diPrima = await seedEmail(accountId, { threadId, status: "failed", error: "boom", receivedAt: new Date("2026-09-03T08:00:00.000Z") });
+
+    const body = (await getThread(memberCookie, threadId)).json();
+    const byId = new Map<string, { reproposals: unknown[] }>(
+      body.messages.map((m: { id: string; reproposals: unknown[] }) => [m.id, m]),
+    );
+
+    expect(byId.get(fallito)!.reproposals).toEqual([{ source: "email_message", id: fallito, projectName: null }]);
+    expect(byId.get(contesto)!.reproposals).toEqual([]);
+    expect(byId.get(diPrima)!.reproposals).toEqual([]);
   });
 
   it("una proposta chiusa dice PERCHÉ, col nome del progetto di destinazione risolto", async () => {
