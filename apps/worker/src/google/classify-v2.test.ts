@@ -317,6 +317,32 @@ describe("classifyNewMessagesV2", () => {
     expect(row).toMatchObject({ classificationState: "failed", status: "failed" });
   });
 
+  it("«Repropose» di un messaggio fallito (2 dic 2026): dopo il reset del server il giro dopo lo prende davvero", async () => {
+    const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
+    const account = await seedAccount(ada, `ada-box-${randomUUID()}@acme.com`);
+    const message = await seedMessage(account.id, { status: "failed", classificationState: "failed", error: "fuori schema" });
+    // Lo stesso UPDATE della rotta `POST /api/me/mail/email_message/:id/repropose`.
+    await db.update(emailMessages).set({ status: "new", error: null, classificationState: null }).where(eq(emailMessages.id, message.id));
+    const runner = new FakeRunner([JSON.stringify({ importance: "low" })]);
+
+    await classifyNewMessagesV2(deps(runner), account.id);
+
+    expect(runner.calls).toHaveLength(1);
+    const [row] = await db.select().from(emailMessages).where(eq(emailMessages.id, message.id));
+    expect(row).toMatchObject({ classificationState: "done" });
+  });
+
+  it("una casella disattivata non si classifica (`mailboxTakesProposals`, la regola condivisa col server)", async () => {
+    const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
+    const account = await seedAccount(ada, `ada-box-${randomUUID()}@acme.com`, { disabledAt: new Date(), disabledReason: "revoked" });
+    await seedMessage(account.id);
+    const runner = new FakeRunner([JSON.stringify({ importance: "low" })]);
+
+    await classifyNewMessagesV2(deps(runner), account.id);
+
+    expect(runner.calls).toHaveLength(0);
+  });
+
   it("summary oltre i 400 caratteri (prod, 2 dic 2026): classificata col summary troncato, non `failed`", async () => {
     const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
     const audin = await seedProject("Audin", [ada]);

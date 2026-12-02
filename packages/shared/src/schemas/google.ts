@@ -586,10 +586,15 @@ export type WaitingCustomersResponse = z.infer<typeof waitingCustomersResponseSc
  * da sé (vedi CLAUDE.md, "solo cambi additivi").
  */
 export const mailThreadReproposalSchema = z.object({
-  source: z.enum(["email", "email_triage"]),
-  /** `email_proposals.id` per `"email"`, `email_messages.id` per `"email_triage"`. */
+  /**
+   * `"email_message"` (2 dic 2026): la classificazione del messaggio stesso è
+   * fallita, nessuna proposta figlia. Valore aggiunto: i client leggono con
+   * `readerSchema`, che riporta un valore ignoto come `UNKNOWN`.
+   */
+  source: z.enum(["email", "email_triage", "email_message"]),
+  /** `email_proposals.id` per `"email"`, `email_messages.id` per `"email_triage"` ed `"email_message"`. */
   id: z.uuid(),
-  /** Nome del progetto della proposta. `null` per uno smistamento, che progetto non ne ha ancora. */
+  /** Nome del progetto della proposta. `null` per uno smistamento o un messaggio, che progetto non ne hanno ancora. */
   projectName: z.string().nullable().default(null),
 });
 export type MailThreadReproposal = z.infer<typeof mailThreadReproposalSchema>;

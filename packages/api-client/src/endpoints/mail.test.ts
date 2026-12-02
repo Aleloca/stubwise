@@ -102,7 +102,7 @@ describe("endpoints mail", () => {
     expect((error as ApiError).code).toBe("google_unavailable");
   });
 
-  it("repropose: POST sulla rotta con il source giusto nel path (email/calendar/email_triage)", async () => {
+  it("repropose: POST sulla rotta con il source giusto nel path (email/calendar/email_triage/email_message)", async () => {
     const { c, fetchImpl } = clientReturning(200, { ok: true });
     await c.mail.repropose("email", ID);
     expect(fetchImpl.mock.calls.at(-1)![0]).toBe(`/api/me/mail/email/${ID}/repropose`);
@@ -113,6 +113,9 @@ describe("endpoints mail", () => {
 
     await c.mail.repropose("email_triage", ID);
     expect(fetchImpl.mock.calls.at(-1)![0]).toBe(`/api/me/mail/email_triage/${ID}/repropose`);
+
+    await c.mail.repropose("email_message", ID);
+    expect(fetchImpl.mock.calls.at(-1)![0]).toBe(`/api/me/mail/email_message/${ID}/repropose`);
   });
 
   it("threads: la lista per conversazione, con i filtri opzionali", async () => {

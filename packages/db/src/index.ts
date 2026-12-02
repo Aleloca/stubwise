@@ -92,3 +92,4 @@ export {
 } from "./closures.js";
 // Le card di una proposta della posta che non è più da decidere (superata o risolta).
 export { closeProposalCards } from "./email-proposal-cards.js";
+export { mailboxTakesProposals } from "./mail-classify-gate.js";
