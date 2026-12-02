@@ -344,8 +344,11 @@ const getMailThread: Mail["getMailThread"] = async (key) => {
 };
 
 /**
- * «Riproponi» un messaggio: riparte dalla sua proposta fallita, o dal suo
- * smistamento; il poller la riprende al prossimo giro.
+ * «Riproponi» un messaggio: riparte dalla sua proposta fallita, dal suo
+ * smistamento, o — se a fallire è stata la classificazione del messaggio
+ * stesso (`email_message`, 2 dic 2026) — rimette in coda il messaggio; il
+ * poller lo riprende al prossimo giro. La voce la decide il server
+ * (`reproposals`): il renderer non deduce cosa si può riproporre.
  */
 const reproposeMessage: Mail["reproposeMessage"] = async (id) => {
   // Lo smistamento si ripropone solo quando non ci sono proposte: le due cose non convivono.

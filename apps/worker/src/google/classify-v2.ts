@@ -42,7 +42,7 @@ import {
   type ClassifyBatchStats,
   type MailRun,
 } from "./classify.js";
-import { closeProposalCards, closureTargetsOfThread, monthlyCostUsd } from "@stubwise/db";
+import { closeProposalCards, closureTargetsOfThread, mailboxTakesProposals, monthlyCostUsd } from "@stubwise/db";
 import { applyResolutions, closureTargetLines, resolutionsSchema, shortIdsFor, type ShownClosureTarget } from "./closures.js";
 
 /**
@@ -491,11 +491,10 @@ export async function classifyNewMessagesV2(deps: ClassifyV2Deps, accountId: str
         // della riunione (`meetings.ts`), non quelle di un'email.
         eq(emailMessages.kind, "email"),
         isNull(emailMessages.classificationState),
-        // Il taglio (`proposals_since`): né la posta letta prima di riaccendere
-        // le proposte (`created_at`), né quella RICEVUTA prima della prima
-        // connessione della casella (`received_at`, revisione della #164).
-        sql`exists (select 1 from ${googleAccounts} where ${googleAccounts.id} = ${emailMessages.accountId} and ${googleAccounts.proposalsEnabled}
-          and (${googleAccounts.proposalsSince} is null or (${emailMessages.createdAt} >= ${googleAccounts.proposalsSince} and ${emailMessages.receivedAt} >= ${googleAccounts.proposalsSince})))`,
+        // Proposte accese, casella attiva e il taglio (`proposals_since`): la
+        // regola sta in `@stubwise/db`, perché «Repropose» di un messaggio
+        // fallito (server) deve rimettere in coda solo ciò che qui si sceglie.
+        mailboxTakesProposals(),
         // UNA classificazione per Message-ID (review F2, punto 8): fra le copie
         // della stessa email ancora in attesa (dopo «Quale progetto?» lo
         // diventano tutte, o due caselle nello stesso giro) guida quella con

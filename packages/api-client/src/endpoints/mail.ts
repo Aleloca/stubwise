@@ -68,8 +68,12 @@ export interface MailFilters {
  */
 export type MailDetailSource = "email" | "email_triage";
 
-/** `id` di `POST /:source/:id/repropose`: le TRE sorgenti reali, vedi `MailDetailSource` sopra per il perché del terzo valore. */
-export type MailReproposeSource = "email" | "calendar" | "email_triage";
+/**
+ * `id` di `POST /:source/:id/repropose`, vedi `MailDetailSource` sopra per il
+ * perché di `email_triage`. `email_message` (2 dic 2026): il messaggio la cui
+ * classificazione è fallita.
+ */
+export type MailReproposeSource = "email" | "calendar" | "email_triage" | "email_message";
 
 /**
  * Posta (fase 6/6b/6c, 9): i messaggi Gmail e gli eventi di calendario
