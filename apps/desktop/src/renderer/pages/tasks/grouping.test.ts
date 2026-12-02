@@ -59,7 +59,7 @@ describe("groupTasks", () => {
     expect(groups.flatMap((g) => g.tasks)).toHaveLength(4);
   });
 
-  it("per stato: nell'ordine del progetto, non in quello delle task", () => {
+  it("per stato: dal più avanzato, non nell'ordine delle task", () => {
     const tasks = [
       makeTask({ id: "a", statusId: "s-closed" }),
       makeTask({ id: "b", statusId: "s-review" }),
@@ -67,11 +67,24 @@ describe("groupTasks", () => {
       makeTask({ id: "d", statusId: "s-review" }),
     ];
     const groups = groupTasks(tasks, "status", ctx);
-    expect(groups.map((g) => g.label)).toEqual(["To do", "In review", "Done"]);
-    expect(groups[1]!.tasks.map((t) => t.id)).toEqual(["b", "d"]);
+    expect(groups.map((g) => g.label)).toEqual(["In review", "To do", "Done"]);
+    expect(groups[0]!.tasks.map((t) => t.id)).toEqual(["b", "d"]);
   });
 
-  it("per stato con task di più progetti: per famiglia", () => {
+  it("per stato, dal più avanzato al meno (richiesta del maintainer, 2 dic 2026): attivi in ordine decrescente, poi da fare, poi chiusi in ordine crescente", () => {
+    const full: ProjectStatus[] = [
+      { id: "s-backlog", projectId: "p1", name: "Backlog", family: "todo", order: 0 },
+      ...statuses.map((st) => ({ ...st, order: st.order + 1 })),
+      { id: "s-discarded", projectId: "p1", name: "Discarded", family: "closed", order: 5 },
+    ];
+    const tasks = ["s-discarded", "s-todo", "s-closed", "s-active", "s-backlog", "s-review"].map((statusId, i) =>
+      makeTask({ id: `t${i}`, statusId }),
+    );
+    const groups = groupTasks(tasks, "status", { ...ctx, statuses: full });
+    expect(groups.map((g) => g.label)).toEqual(["In review", "In progress", "To do", "Backlog", "Done", "Discarded"]);
+  });
+
+  it("per stato con task di più progetti: per famiglia, attivi, da fare, chiusi; «Other» in fondo", () => {
     const other: ProjectStatus = {
       id: "s-x",
       projectId: "p2",
@@ -83,10 +96,12 @@ describe("groupTasks", () => {
       makeTask({ id: "a", statusId: "s-x", projectId: "p2" }),
       makeTask({ id: "b", statusId: "s-todo" }),
       makeTask({ id: "c", statusId: "s-active" }),
+      makeTask({ id: "d", statusId: "s-closed" }),
+      makeTask({ id: "e", statusId: "s-gone" }),
     ];
     const groups = groupTasks(tasks, "status", { ...ctx, statuses: [...statuses, other] });
-    expect(groups.map((g) => g.key)).toEqual(["todo", "active"]);
-    expect(groups[1]!.tasks.map((t) => t.id)).toEqual(["a", "c"]);
+    expect(groups.map((g) => g.key)).toEqual(["active", "todo", "closed", "other"]);
+    expect(groups[0]!.tasks.map((t) => t.id)).toEqual(["a", "c"]);
   });
 
   it("per settimana in ordine cronologico: 2027-W01 dopo 2026-W53, «No week» ultimo", () => {
