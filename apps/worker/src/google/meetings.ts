@@ -15,6 +15,7 @@ import { getContentLanguage } from "../settings.js";
 import { normalizeTitle } from "./calendar.js";
 import { CLASSIFY_MAX_TURNS, CLASSIFY_TIMEOUT_MS, runMailAgent, type MailRun } from "./classify.js";
 import {
+  cappedText,
   classifyV2OutputSchema,
   loadCandidateProjects,
   revalidateV2,
@@ -96,7 +97,8 @@ export interface MeetingPhaseDeps {
   maxRunsPerDay?: number;
 }
 
-const summaryOutputSchema = z.object({ summary: z.string().max(4000).default("") });
+/** Un riassunto oltre il tetto si tronca, non fa fallire la lettura (come la classificazione, 2 dic 2026). */
+const summaryOutputSchema = z.object({ summary: cappedText(4000).default("") });
 /** Le proposte con lo STESSO schema della classificazione nuova (e la sua rivalidazione). */
 const proposalsOutputSchema = z.object({ projects: classifyV2OutputSchema.shape.projects });
 

@@ -158,6 +158,15 @@ describe("processMeetingNotes", () => {
     expect((await db.select().from(agentRuns)).map((r) => [r.operation, r.phase])).toEqual([["meeting_summary", null], ["meeting_summary", null]]);
   });
 
+  it("un riassunto oltre i 4000 caratteri si tronca, la lettura non fallisce (2 dic 2026)", async () => {
+    const ada = await person("ada@acme.com");
+    await project("Audin", [ada.id]);
+    const { note } = await geminiNote(ada.accountId!);
+    const runner = new FakeRunner([JSON.stringify({ summary: "r".repeat(4500) }), JSON.stringify({ projects: [] })]);
+    expect(await processMeetingNotes(phase({ id: ada.accountId!, email: ada.email }, runner, fakeDrive().client))).toBe(1);
+    expect(await noteOf(note.id)).toMatchObject({ docStatus: "ready", summary: `${"r".repeat(3999)}…` });
+  });
+
   it("punto 3: il run del RIASSUNTO non vede nessun progetto (né task né membri); il Doc fra delimitatori; un progetto fuori dai candidati se ne va", async () => {
     const ada = await person("ada@acme.com");
     const p = await project("Audin", [ada.id]);
