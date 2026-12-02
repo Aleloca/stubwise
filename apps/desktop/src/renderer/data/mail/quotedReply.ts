@@ -209,7 +209,12 @@ function scan(body: HTMLElement) {
     nesting++;
     if (nesting > maxNesting) maxNesting = nesting;
     if (tag === "BLOCKQUOTE") {
-      if (!firstQuote) firstQuote = { el: node as Element, startLine: lines.length, endLine: -1 };
+      // Un blockquote senza testo non è una citazione: le firme di Gmail ne
+      // hanno uno vuoto (solo `<br>`) prima del logo. Anche uno con SOLO
+      // un'immagine non conta, ed è voluto.
+      if (!firstQuote && (node.textContent ?? "").trim() !== "") {
+        firstQuote = { el: node as Element, startLine: lines.length, endLine: -1 };
+      }
       depth++;
     }
     stack.push({ node, leaving: true });

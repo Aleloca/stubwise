@@ -319,3 +319,35 @@ describe("le righe d'attacco vere del thread, con CRLF", () => {
     expect(out.text.text).toBe("Testo nuovo del messaggio.\n\nFirma");
   });
 });
+
+/**
+ * Le firme di Gmail con un `<blockquote>` VUOTO (solo `<br>`) seguito dal logo
+ * (dicembre 2026, provato sui corpi di produzione: escono solo lunghezze).
+ * Un blockquote senza testo non è una citazione: prima prendeva il posto della
+ * citazione vera (risposta non compressa) o nascondeva il logo dietro «···».
+ */
+const SIGNATURE = '<div>Nome Firma<div><blockquote><br></blockquote><img src="https://example.test/logo.png" alt="logo"></div></div>';
+
+describe("la firma di Gmail con il blockquote vuoto", () => {
+  it("risposta con la firma: si comprime dall'attacco, e il testo semplice si taglia alla stessa riga", () => {
+    const html = `<div>Grazie, ci sentiamo domani.</div><br>${SIGNATURE}<br><div>Il giorno mer 2 dic 2026 alle ore 08:46 Nome &lt;<a href="mailto:x@y.it">x@y.it</a>&gt; ha scritto:<br></div><blockquote><div>Testo citato.</div><div>Seconda riga citata.</div></blockquote>`;
+    const text = "Grazie, ci sentiamo domani.\r\n\r\nNome Firma\r\n\r\nIl giorno mer 2 dic 2026 alle ore 08:46 Nome <\r\nx@y.it> ha scritto:\r\n\r\n> Testo citato.\r\n> Seconda riga citata.\r\n";
+    const out = splitQuotedMessage(text, html);
+    expect(out.html?.quoted).toContain("Testo citato.");
+    expect(out.html?.html).toContain("Grazie, ci sentiamo domani.");
+    expect(out.html?.html).toContain("logo.png");
+    expect(out.html?.html).not.toContain("ha scritto");
+    expect(out.text.text).toBe("Grazie, ci sentiamo domani.\n\nNome Firma");
+    expect(out.text.quoted?.startsWith("Il giorno mer 2 dic 2026")).toBe(true);
+  });
+
+  it("mail con la sola firma (blockquote vuoto e logo): niente compressione, il logo resta visibile", () => {
+    const html = `<div>Ecco il documento.</div><br>${SIGNATURE}`;
+    expect(splitQuotedHtml(html)).toEqual({ html, quoted: null });
+  });
+
+  it("un blockquote con SOLO un'immagine non conta come citazione (nessun testo): scelta voluta", () => {
+    const html = '<div>Ecco la foto.</div><blockquote><img src="https://example.test/foto.png" alt=""></blockquote>';
+    expect(splitQuotedHtml(html)).toEqual({ html, quoted: null });
+  });
+});
