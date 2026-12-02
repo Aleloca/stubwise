@@ -102,9 +102,15 @@ export type ClassifyV2Type = (typeof CLASSIFY_V2_TYPES)[number];
  * titolo troppo lungo la proposta intera. Il tetto resta lo stesso: DB e card
  * non vedono testi più lunghi di prima. Solo per i campi di prosa: quelli
  * strutturali (id, date, numeri) restano validati com'erano.
+ *
+ * Il trim viene PRIMA del taglio: gli spazi esterni non contano nel tetto, e
+ * un valore di soli spazi più lungo del tetto resta vuoto invece di diventare
+ * «…» (che passerebbe il controllo `?.trim()` di `revalidateAction` e
+ * creerebbe una task intitolata «…»). Lo usa anche il riassunto delle
+ * riunioni (`meetings.ts`).
  */
-function cappedText(max: number) {
-  return z.string().transform((text) => truncateText(text, max));
+export function cappedText(max: number) {
+  return z.string().transform((text) => truncateText(text.trim(), max));
 }
 
 const proposalOutputSchema = z.object({

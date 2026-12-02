@@ -188,6 +188,11 @@ describe("classifyV2OutputSchema: i testi lunghi si troncano", () => {
     expect(parsed.summary).toBe(`${"a".repeat(398)}…`);
   });
 
+  it("gli spazi esterni non contano nel tetto", () => {
+    expect(classifyV2OutputSchema.parse({ importance: "low", summary: `  ${"x".repeat(400)}  ` }).summary).toBe("x".repeat(400));
+    expect(classifyV2OutputSchema.parse({ importance: "low", summary: " ".repeat(450) }).summary).toBe("");
+  });
+
   it("un testo entro il tetto resta identico; i campi strutturali restano validati", () => {
     expect(classifyV2OutputSchema.parse({ importance: "low", summary: "x".repeat(400) }).summary).toBe("x".repeat(400));
     expect(classifyV2OutputSchema.safeParse({ importance: "low", projects: [{ projectId: "p", proposals: [{ type: "create_task", ticketNumber: 1.5 }] }] }).success).toBe(false);
@@ -334,7 +339,7 @@ describe("classifyNewMessagesV2", () => {
     expect(summary.startsWith(stored.slice(0, -1))).toBe(true);
   });
 
-  it("una proposta con titolo e descrizione troppo lunghi sopravvive, troncata (prima si perdeva in silenzio)", async () => {
+  it("una proposta con titolo e descrizione troppo lunghi sopravvive, troncata (prima faceva fallire l'intera classificazione)", async () => {
     const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
     const audin = await seedProject("Audin", [ada]);
     const account = await seedAccount(ada, `ada-box-${randomUUID()}@acme.com`);
@@ -353,6 +358,22 @@ describe("classifyNewMessagesV2", () => {
     expect(action!.type).toBe("create_task");
     expect(action!.args.title).toBe(`${"T".repeat(199)}…`);
     expect(action!.args.description).toBe(`${"D".repeat(3999)}…`);
+  });
+
+  it("un title di soli 250 spazi non crea nessuna proposta (il trim viene prima del taglio, niente task «…»)", async () => {
+    const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
+    const audin = await seedProject("Audin", [ada]);
+    const account = await seedAccount(ada, `ada-box-${randomUUID()}@acme.com`);
+    const message = await seedMessage(account.id);
+    const runner = new FakeRunner([
+      JSON.stringify({ importance: "normal", summary: "Export", projects: [{ projectId: audin, proposals: [{ type: "create_task", title: " ".repeat(250), assigneeId: ada }] }] }),
+    ]);
+
+    await classifyNewMessagesV2(deps(runner), account.id);
+
+    const [row] = await db.select().from(emailMessages).where(eq(emailMessages.id, message.id));
+    expect(row).toMatchObject({ classificationState: "done" });
+    expect(await db.select().from(emailProposals)).toHaveLength(0);
   });
 
   it("output fuori schema: il log dice PERCHÉ, senza una parola della mail né dell'output (dopo la #164)", async () => {
