@@ -42,6 +42,20 @@ export interface TaskGroup {
 }
 
 const FAMILIES: StatusFamily[] = ["todo", "active", "closed"];
+/**
+ * L'ordine dei GRUPPI per stato (richiesta del maintainer, 2 dic 2026): dal più
+ * avanzato al meno. Prima gli attivi, poi i da fare, poi i chiusi. Solo i
+ * gruppi: l'ordinamento per colonna (`sortTasks`) e la board seguono il flusso.
+ */
+const GROUP_FAMILIES: StatusFamily[] = ["active", "todo", "closed"];
+
+/** Attivi e da fare in `order` decrescente (il più vicino al lavoro in alto), chiusi crescente (Done, Discarded). */
+function groupStatusOrder(a: ProjectStatus, b: ProjectStatus): number {
+  const fa = GROUP_FAMILIES.indexOf(a.family);
+  const fb = GROUP_FAMILIES.indexOf(b.family);
+  if (fa !== fb) return fa - fb;
+  return a.family === "closed" ? a.order - b.order : b.order - a.order;
+}
 /** La chiave dei «senza» (assegnatario, traguardo, settimana): sempre l'ultimo gruppo. */
 const NONE = "none";
 
@@ -55,8 +69,9 @@ function familyOf(task: Task, ctx: GroupContext): StatusFamily | undefined {
 }
 
 /**
- * Le task in gruppi, nell'ordine che il raggruppamento promette: stati
- * nell'ordine del progetto (per famiglia se le task sono di più progetti),
+ * Le task in gruppi, nell'ordine che il raggruppamento promette: stati dal
+ * più avanzato al meno (`groupStatusOrder`; per famiglia se le task sono di
+ * più progetti),
  * persone per nome, reparti nell'ordine di configurazione, traguardi per
  * data, settimane in ordine cronologico. I «senza» stanno in fondo. Dentro
  * un gruppo le task restano nell'ordine in cui arrivano (già ordinate da
@@ -104,10 +119,10 @@ export function groupTasks(tasks: Task[], by: GroupBy, ctx: GroupContext): TaskG
   switch (by) {
     case "status":
       if (spansProjects(tasks)) {
-        return ordered(FAMILIES.map((f) => ({ key: f, label: ctx.labels.family(f) })));
+        return ordered(GROUP_FAMILIES.map((f) => ({ key: f, label: ctx.labels.family(f) })));
       }
       return ordered(
-        [...ctx.statuses].sort((a, b) => a.order - b.order).map((s) => ({ key: s.id, label: s.name })),
+        [...ctx.statuses].sort(groupStatusOrder).map((s) => ({ key: s.id, label: s.name })),
       );
     case "assignee":
       return ordered([
