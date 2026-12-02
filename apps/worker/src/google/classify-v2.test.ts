@@ -21,7 +21,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { AgentRunOptions, AgentRunResult, AgentRunner } from "../agent/runner.js";
 import { fakeSelect } from "../providers/select-fake.js";
 import type { ClassifyBatchDeps } from "./classify.js";
-import { buildClassifyV2Prompt, classifyNewMessagesV2, isoDateOrNull, revalidateV2, type CandidateProject } from "./classify-v2.js";
+import { buildClassifyV2Prompt, classifyNewMessagesV2, classifyV2OutputSchema, isoDateOrNull, revalidateV2, type CandidateProject } from "./classify-v2.js";
 import { EMAIL_DELIMITER_END, EMAIL_DELIMITER_START } from "./classify.js";
 
 /**
@@ -169,6 +169,31 @@ describe("revalidateV2", () => {
   });
 });
 
+describe("classifyV2OutputSchema: i testi lunghi si troncano", () => {
+  it("summary e decision oltre il tetto: troncati con «…», il resto dell'output passa", () => {
+    const parsed = classifyV2OutputSchema.parse({
+      importance: "low",
+      summary: "s".repeat(450),
+      projects: [{ projectId: "p", proposals: [{ type: "record_decision", decision: "d".repeat(2100), name: "n".repeat(300) }] }],
+    });
+    expect(parsed.summary).toBe(`${"s".repeat(399)}…`);
+    const [proposal] = parsed.projects[0]!.proposals;
+    expect(proposal!.decision).toBe(`${"d".repeat(1999)}…`);
+    expect(proposal!.name).toBe(`${"n".repeat(199)}…`);
+  });
+
+  it("il taglio non spezza una coppia surrogata", () => {
+    // 398 caratteri + un'emoji (2 code unit) a cavallo del 399°: va tolta intera.
+    const parsed = classifyV2OutputSchema.parse({ importance: "low", summary: `${"a".repeat(398)}😀${"b".repeat(50)}` });
+    expect(parsed.summary).toBe(`${"a".repeat(398)}…`);
+  });
+
+  it("un testo entro il tetto resta identico; i campi strutturali restano validati", () => {
+    expect(classifyV2OutputSchema.parse({ importance: "low", summary: "x".repeat(400) }).summary).toBe("x".repeat(400));
+    expect(classifyV2OutputSchema.safeParse({ importance: "low", projects: [{ projectId: "p", proposals: [{ type: "create_task", ticketNumber: 1.5 }] }] }).success).toBe(false);
+  });
+});
+
 describe("classifyNewMessagesV2", () => {
   it("candidati dai destinatari membri: solo i loro progetti nel prompt; scrive importanza, scadenza e la proposta condivisa", async () => {
     const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
@@ -285,6 +310,49 @@ describe("classifyNewMessagesV2", () => {
     await classifyNewMessagesV2(deps(new FakeRunner(["non è json"])), account.id);
     const [row] = await db.select().from(emailMessages).where(eq(emailMessages.id, message.id));
     expect(row).toMatchObject({ classificationState: "failed", status: "failed" });
+  });
+
+  it("summary oltre i 400 caratteri (prod, 2 dic 2026): classificata col summary troncato, non `failed`", async () => {
+    const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
+    const audin = await seedProject("Audin", [ada]);
+    const account = await seedAccount(ada, `ada-box-${randomUUID()}@acme.com`);
+    const message = await seedMessage(account.id);
+    const summary = "Il cliente chiede l'export. ".repeat(17).slice(0, 450);
+    const runner = new FakeRunner([
+      JSON.stringify({ importance: "normal", summary, projects: [{ projectId: audin, proposals: [{ type: "create_task", title: "Export CSV", assigneeId: ada }] }] }),
+    ]);
+
+    const stats = await classifyNewMessagesV2(deps(runner), account.id);
+
+    expect(stats.classified).toBe(1);
+    const [row] = await db.select().from(emailMessages).where(eq(emailMessages.id, message.id));
+    expect(row).toMatchObject({ classificationState: "done", status: "classified" });
+    const [proposal] = await db.select().from(emailProposals);
+    const stored = (proposal!.classification as { summary: string }).summary;
+    expect(stored.length).toBeLessThanOrEqual(400);
+    expect(stored.endsWith("…")).toBe(true);
+    expect(summary.startsWith(stored.slice(0, -1))).toBe(true);
+  });
+
+  it("una proposta con titolo e descrizione troppo lunghi sopravvive, troncata (prima si perdeva in silenzio)", async () => {
+    const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
+    const audin = await seedProject("Audin", [ada]);
+    const account = await seedAccount(ada, `ada-box-${randomUUID()}@acme.com`);
+    await seedMessage(account.id);
+    const title = "T".repeat(250);
+    const description = "D".repeat(4500);
+    const runner = new FakeRunner([
+      JSON.stringify({ importance: "normal", summary: "Export", projects: [{ projectId: audin, proposals: [{ type: "create_task", title, description, assigneeId: ada }] }] }),
+    ]);
+
+    await classifyNewMessagesV2(deps(runner), account.id);
+
+    const [proposal] = await db.select().from(emailProposals);
+    expect(proposal).toBeDefined();
+    const [action] = (proposal!.classification as { actions: { type: string; args: { title: string; description: string } }[] }).actions;
+    expect(action!.type).toBe("create_task");
+    expect(action!.args.title).toBe(`${"T".repeat(199)}…`);
+    expect(action!.args.description).toBe(`${"D".repeat(3999)}…`);
   });
 
   it("output fuori schema: il log dice PERCHÉ, senza una parola della mail né dell'output (dopo la #164)", async () => {

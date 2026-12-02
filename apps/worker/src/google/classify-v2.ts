@@ -13,7 +13,7 @@ import {
   users,
   type Db,
   projectNotArchived, ticketRoleNotIn } from "@stubwise/db";
-import { resolveRecipientUserIds } from "@stubwise/notifications";
+import { resolveRecipientUserIds, truncateText } from "@stubwise/notifications";
 import type { Language } from "@stubwise/shared";
 import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -94,18 +94,31 @@ export const CLASSIFY_V2_TYPES = [
 ] as const;
 export type ClassifyV2Type = (typeof CLASSIFY_V2_TYPES)[number];
 
+/**
+ * Un testo del modello oltre il tetto si TRONCA (con «…», senza spezzare una
+ * coppia surrogata), non fa fallire il parse. Con `.max()` un summary di 401
+ * caratteri buttava l'intera classificazione (messaggio `failed`, «Stubwise
+ * couldn't analyse this email»: 6 casi in una settimana, 2 dic 2026), e un
+ * titolo troppo lungo la proposta intera. Il tetto resta lo stesso: DB e card
+ * non vedono testi più lunghi di prima. Solo per i campi di prosa: quelli
+ * strutturali (id, date, numeri) restano validati com'erano.
+ */
+function cappedText(max: number) {
+  return z.string().transform((text) => truncateText(text, max));
+}
+
 const proposalOutputSchema = z.object({
   type: z.string(),
-  title: z.string().max(200).optional(),
-  description: z.string().max(4000).optional(),
-  body: z.string().max(4000).optional(),
-  name: z.string().max(200).optional(),
+  title: cappedText(200).optional(),
+  description: cappedText(4000).optional(),
+  body: cappedText(4000).optional(),
+  name: cappedText(200).optional(),
   dueDate: z.string().nullable().optional(),
   assigneeId: z.string().nullable().optional(),
   ticketNumber: z.number().int().optional(),
   status: z.string().optional(),
   priority: z.string().optional(),
-  decision: z.string().max(2000).optional(),
+  decision: cappedText(2000).optional(),
 });
 
 /**
@@ -128,7 +141,7 @@ export const DEFAULT_THREAD_RELATION: ThreadRelation = "new_request";
 export const classifyV2OutputSchema = z.object({
   importance: z.enum(["high", "normal", "low"]),
   dueDate: z.string().nullable().optional(),
-  summary: z.string().max(400).default(""),
+  summary: cappedText(400).default(""),
   projects: z
     .array(z.object({ projectId: z.string(), proposals: z.array(proposalOutputSchema).max(10).default([]) }))
     .max(10)
