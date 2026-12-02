@@ -195,6 +195,10 @@ function getMail(cookie: string, query = "") {
   return app.inject({ method: "GET", url: `/api/me/mail${query}`, headers: { cookie } });
 }
 
+function threadOf(cookie: string, threadId: string) {
+  return app.inject({ method: "GET", url: `/api/me/mail/threads/${encodeURIComponent(threadId)}`, headers: { cookie } });
+}
+
 function repropose(cookie: string, source: "email" | "calendar" | "email_triage" | "email_message", id: string) {
   return app.inject({
     method: "POST",
@@ -596,6 +600,54 @@ describe("POST /api/me/mail/:source/:id/repropose", () => {
         const [after] = await db.select().from(emailMessages).where(eq(emailMessages.id, messageId));
         expect(after).toEqual(before);
       }
+    });
+
+    it("una casella da cui il worker non sceglierebbe più il messaggio → 409, riga invariata e nessuna voce nel thread", async () => {
+      const cases: Partial<typeof googleAccounts.$inferInsert>[] = [
+        { proposalsEnabled: false },
+        // Proposte spente e riaccese DOPO il messaggio: il taglio lo esclude.
+        { proposalsSince: new Date(Date.now() + 60_000) },
+        { disabledAt: new Date(), disabledReason: "revoked" },
+      ];
+      for (const accountChange of cases) {
+        const { accountId } = await seedAccount(adminId);
+        const threadId = `t-${randomUUID()}`;
+        const messageId = await seedEmail(accountId, { ...failedV2, threadId });
+        await db.update(googleAccounts).set(accountChange).where(eq(googleAccounts.id, accountId));
+        const [before] = await db.select().from(emailMessages).where(eq(emailMessages.id, messageId));
+
+        const res = await repropose(adminCookie, "email_message", messageId);
+        expect(res.statusCode, JSON.stringify(accountChange)).toBe(409);
+        const [after] = await db.select().from(emailMessages).where(eq(emailMessages.id, messageId));
+        expect(after).toEqual(before);
+        const thread = await threadOf(adminCookie, threadId);
+        if (thread.statusCode === 200) expect(thread.json().messages[0].reproposals, JSON.stringify(accountChange)).toEqual([]);
+      }
+    });
+
+    it("un messaggio PIÙ RECENTE dello stesso thread già classificato → 409 e nessuna voce (l'ha già letto come contesto)", async () => {
+      const { accountId } = await seedAccount(adminId);
+      const threadId = `t-${randomUUID()}`;
+      const vecchio = await seedEmail(accountId, { ...failedV2, threadId, receivedAt: new Date("2026-09-01T08:00:00.000Z") });
+      await seedEmail(accountId, { threadId, status: "classified", classificationState: "done", receivedAt: new Date("2026-09-02T08:00:00.000Z") });
+
+      expect((await repropose(adminCookie, "email_message", vecchio)).statusCode).toBe(409);
+      const [row] = await db.select().from(emailMessages).where(eq(emailMessages.id, vecchio));
+      expect(row).toMatchObject({ status: "failed", classificationState: "failed" });
+      const byId = new Map<string, { reproposals: unknown[] }>(
+        (await threadOf(adminCookie, threadId)).json().messages.map((m: { id: string; reproposals: unknown[] }) => [m.id, m]),
+      );
+      expect(byId.get(vecchio)!.reproposals).toEqual([]);
+    });
+
+    it("un messaggio più recente NON ammesso, o più VECCHIO e classificato, non impedisce di riproporre", async () => {
+      const { accountId } = await seedAccount(adminId);
+      const threadId = `t-${randomUUID()}`;
+      await seedEmail(accountId, { threadId, status: "classified", classificationState: "done", receivedAt: new Date("2026-09-01T08:00:00.000Z") });
+      const fallito = await seedEmail(accountId, { ...failedV2, threadId, receivedAt: new Date("2026-09-02T08:00:00.000Z") });
+      await seedEmail(accountId, { threadId, admitted: false, classificationState: "done", receivedAt: new Date("2026-09-03T08:00:00.000Z") });
+
+      expect((await repropose(adminCookie, "email_message", fallito)).statusCode).toBe(200);
     });
 
     it("la casella è di un altro → 404, e la riga non cambia", async () => {
@@ -1739,7 +1791,7 @@ describe("GET /api/me/mail/threads/:threadId", () => {
     const threadId = `t-${randomUUID()}`;
     await seedEmail(accountId, { threadId });
 
-    expect((await getThread(adminCookie, threadId)).statusCode).toBe(404);
+    expect((await threadOf(adminCookie, threadId)).statusCode).toBe(404);
   });
 
   it("thread inesistente: 404", async () => {

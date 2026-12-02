@@ -9,6 +9,7 @@ import {
   mailOutgoing,
   projects,
   type Db,
+  mailboxTakesProposals,
   meetingNotes,
 } from "@stubwise/db";
 import {
@@ -849,17 +850,35 @@ export function emailProposalReproposable(row: { status: string; audience: strin
  * classificazione nuova (`classification_state = 'failed'`, quindi nessuna
  * proposta figlia): senza questa voce «Repropose» sotto «Stubwise couldn't
  * analyse this email» non aveva niente da chiamare. La regola è UNA, per la
- * sorgente `email_message` della rotta di repropose e per `reproposals`. Mai
- * un messaggio di contesto (`admitted = false`), mai le email di Gemini (le
- * loro proposte sono della riunione), mai una riga della classificazione di
- * prima (`classification_state` NULL).
+ * sorgente `email_message` della rotta di repropose (lettura E WHERE
+ * dell'UPDATE) e per `reproposals`. Mai:
+ * - un messaggio di contesto (`admitted = false`), né un'email di Gemini (le
+ *   sue proposte sono della riunione), né una riga della classificazione di
+ *   prima (`classification_state` NULL);
+ * - un messaggio che il claim del worker non sceglierebbe più
+ *   (`mailboxTakesProposals`, la STESSA funzione di `classify-v2.ts`: proposte
+ *   spente, casella disattivata, `proposals_since` dopo il messaggio).
+ *   Rimesso in coda resterebbe `new` per sempre, senza avviso né pulsante;
+ * - un messaggio dopo il quale, nello stesso thread, un messaggio ammesso è
+ *   già stato classificato (`done`): quella classificazione l'ha già letto
+ *   come contesto, e riproporlo lo farebbe classificare senza le risposte
+ *   successive ma con le proposte aperte del thread (potrebbe superare la
+ *   proposta più recente, o farne un doppione).
+ *
+ * Una query su `email_messages` (il riferimento alla riga è correlato).
  */
-export function emailMessageReproposable(row: { admitted: boolean; kind: string; status: string; classificationState: string | null }): boolean {
-  return row.admitted && row.kind === "email" && row.status === "failed" && row.classificationState === "failed";
+function emailMessageReproposableSql(): SQL<boolean> {
+  return sql<boolean>`(${emailMessages.admitted} and ${emailMessages.kind} = 'email'
+    and ${emailMessages.status} = 'failed' and ${emailMessages.classificationState} = 'failed'
+    and ${mailboxTakesProposals()}
+    and not exists (select 1 from email_messages later
+      where later.account_id = ${emailMessages.accountId} and later.thread_id = ${emailMessages.threadId}
+        and later.admitted and later.classification_state = 'done'
+        and (later.received_at, later.id) > (${emailMessages.receivedAt}, ${emailMessages.id})))`;
 }
 
 function reproposalsFor(
-  row: { id: string; admitted: boolean; kind: string; status: string; classificationState: string | null },
+  row: { id: string; admitted: boolean; messageReproposable: boolean },
   fromProposals: MailThreadReproposal[],
 ): MailThreadReproposal[] {
   // Un messaggio di CONTESTO non è mai stato classificato: non ha figli e
@@ -872,7 +891,7 @@ function reproposalsFor(
   // non si ripropone più, quindi nessuna voce `email_triage`.
   // La classificazione del messaggio stesso fallita: la voce sul messaggio,
   // dopo le eventuali figlie (che a classificazione fallita non ci sono).
-  if (emailMessageReproposable(row)) return [...fromProposals, { source: "email_message", id: row.id, projectName: null }];
+  if (row.messageReproposable) return [...fromProposals, { source: "email_message", id: row.id, projectName: null }];
   return fromProposals;
 }
 
@@ -1009,6 +1028,8 @@ export async function meMailRoutes(
         // Servono al solo ramo «smistamento» di `reproposals` più sotto.
         status: emailMessages.status,
         outcome: emailMessages.outcome,
+        // «Repropose» del messaggio stesso (2 dic 2026), la regola della rotta.
+        messageReproposable: emailMessageReproposableSql(),
         // Area 6, F5a: l'email degli appunti di Gemini e la sua riunione.
         kind: emailMessages.kind,
         rfcMessageId: emailMessages.rfcMessageId,
@@ -1532,7 +1553,7 @@ export async function meMailRoutes(
   app.post(
     "/:source/:id/repropose",
     {
-      config: { access: { kind: "user" }, mcp: { action: "mail.repropose", summary: "Riproponi una proposta della posta scartata o fallita, o un appuntamento: il prossimo giro la riprende. Non le proposte di prima, scadute o superate.", effect: "write" } },
+      config: { access: { kind: "user" }, mcp: { action: "mail.repropose", summary: "Riproponi una proposta della posta scartata o fallita, un'email la cui analisi è fallita (source email_message), o un appuntamento: il prossimo giro la riprende. Non le proposte di prima, scadute o superate.", effect: "write" } },
       schema: {
         params: sourceParamsSchema,
         response: { 200: mailReproposeResultSchema, 404: errorSchema, 409: errorSchema, ...authErrorResponses },
@@ -1562,21 +1583,23 @@ export async function meMailRoutes(
 
       if (source === "email_message") {
         // La classificazione del messaggio è fallita (2 dic 2026): si rimette
-        // in coda con la stessa condizione del claim del worker
-        // (`classify-v2.ts`: `status = 'new'`, `classification_state` NULL).
+        // in coda nella condizione del claim del worker (`classify-v2.ts`:
+        // `status = 'new'`, `classification_state` NULL), solo se il claim lo
+        // sceglierebbe davvero (`emailMessageReproposableSql`).
         const [row] = await app.db
-          .select({ id: emailMessages.id, admitted: emailMessages.admitted, kind: emailMessages.kind, status: emailMessages.status, classificationState: emailMessages.classificationState })
+          .select({ id: emailMessages.id, reproposable: emailMessageReproposableSql() })
           .from(emailMessages)
           .innerJoin(googleAccounts, eq(googleAccounts.id, emailMessages.accountId))
           .where(and(eq(emailMessages.id, id), eq(googleAccounts.userId, userId)));
         if (!row) return apiError(reply, 404, "not_found", "Message not found");
-        if (!emailMessageReproposable(row)) return apiError(reply, 409, "not_reproposable", "This message cannot be reproposed");
-        // La stessa condizione nella WHERE: due click concorrenti, o il worker
-        // che nel frattempo l'ha toccata, non riscrivono uno stato diverso.
+        if (!row.reproposable) return apiError(reply, 409, "not_reproposable", "This message cannot be reproposed");
+        // La stessa regola nella WHERE: due click concorrenti, il worker o un
+        // cambio della casella nel frattempo non lasciano una riga in coda
+        // che nessuno sceglie.
         const reset = await app.db
           .update(emailMessages)
           .set({ status: "new", error: null, classificationState: null })
-          .where(and(eq(emailMessages.id, id), eq(emailMessages.status, "failed"), eq(emailMessages.classificationState, "failed")))
+          .where(and(eq(emailMessages.id, id), emailMessageReproposableSql()))
           .returning({ id: emailMessages.id });
         if (reset.length === 0) return apiError(reply, 409, "not_reproposable", "This message cannot be reproposed");
         return { ok: true as const };
