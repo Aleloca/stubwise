@@ -2730,6 +2730,12 @@ export interface MailProposal {
    * sono state eseguite) e ciò che è nato è nato già chiuso. Assente = no.
    */
   alreadyDone?: boolean;
+  /**
+   * Chiusa DA SOLA perché una mail del thread la dice fatta (3 dic 2026): le
+   * azioni sono girate come «Già fatta» senza persona (`alreadyDone` vero,
+   * `decidedById` null). Assente = no.
+   */
+  closedByMessage?: boolean;
   /** Chi ha scelto il progetto di un'email incerta (`chooseProject` risolta). */
   projectChosenById?: string;
 }

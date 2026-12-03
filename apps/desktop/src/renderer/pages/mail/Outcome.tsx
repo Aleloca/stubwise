@@ -58,7 +58,9 @@ export function Outcome({
       return (
         <p role="status" className="text-sm text-ink [overflow-wrap:anywhere]">
           <span className="font-semibold">
-            {p.alreadyDone
+            {p.closedByMessage
+              ? t("mail.outcome.closedByMessage")
+              : p.alreadyDone
               ? mine
                 ? t("mail.outcome.alreadyDoneByYou")
                 : t("mail.outcome.alreadyDoneBy", { name })

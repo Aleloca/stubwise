@@ -286,6 +286,23 @@ describe("Home: proposte della posta in «Decide»", () => {
     await waitFor(() => expect(searchOf(router)).toMatchObject({ task: born }));
   });
 
+  it("chiusa da sola da una mail mentre «Decide» era aperto: lo dice senza persona, nulla due volte", async () => {
+    const user = userEvent.setup();
+    renderRoute("/home", "p-giulia");
+    const item = await mailItem(SHARED_PROPOSAL);
+    setSessionPersonId("p-matteo");
+    await api.mail.alreadyDoneMailProposal(SHARED_PROPOSAL, {});
+    setSessionPersonId("p-giulia");
+    const p = state.mailProposals.find((x) => x.id === SHARED_PROPOSAL)!;
+    Object.assign(p, { closedByMessage: true, decidedById: null });
+    const before = state.tasks.length;
+    await user.click(within(item).getByRole("button", { name: "Confirm" }));
+    expect(
+      await screen.findByText("Already closed on its own: an email says it's done. Nothing was created twice."),
+    ).toBeInTheDocument();
+    expect(state.tasks.length).toBe(before);
+  });
+
   it("già ignorata da un altro: «Already ignored by …», senza link", async () => {
     const user = userEvent.setup();
     renderRoute("/home", "p-giulia");

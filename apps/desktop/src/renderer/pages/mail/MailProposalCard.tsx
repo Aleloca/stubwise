@@ -372,7 +372,7 @@ export function MailProposalCard({
         </h3>
         {raced && (
           <p className="text-sm text-ink">
-            {t(`mail.outcome.raced_${status === "ignored" ? "ignored" : status === "handed" ? "handed" : p.alreadyDone ? "alreadyDone" : "confirmed"}`, {
+            {t(`mail.outcome.raced_${status === "ignored" ? "ignored" : status === "handed" ? "handed" : p.closedByMessage ? "closedByMessage" : p.alreadyDone ? "alreadyDone" : "confirmed"}`, {
               // R.1414: chi guarda non lo conosce (nome vuoto) → «Someone».
               name: view.decidedBy?.name || t("mail.someone"),
             })}

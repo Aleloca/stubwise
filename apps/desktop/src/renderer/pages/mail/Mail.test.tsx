@@ -473,6 +473,25 @@ describe("Posta — proposte condivise (Review Focus 2)", () => {
     expect(within(c).queryByRole("button", { name: "Confirm" })).toBeNull();
   });
 
+  it("chiusa da sola perché una mail dice che è fatta (3 dic 2026): nessuna persona, il codice nato apribile", async () => {
+    const p = state.mailProposals.find((x) => x.id === "mp-aud-callbacks-monday")!;
+    Object.assign(p, { alreadyDone: true, closedByMessage: true, decidedById: null });
+    await openMail(`/mail/${threadOf(MAIL_CASES.confirmed)}`);
+    const c = await card("mp-aud-callbacks-monday");
+    expect(c).toHaveTextContent(/Closed on its own: an email says it's done/);
+    expect(c).not.toHaveTextContent(/Marked as already done by/);
+    expect(await within(c).findByRole("link", { name: /AUD-9/ })).toBeInTheDocument();
+  });
+
+  it("«Già fatta» decisa da una persona: resta «Marked as already done by …»", async () => {
+    const p = state.mailProposals.find((x) => x.id === "mp-aud-callbacks-monday")!;
+    Object.assign(p, { alreadyDone: true });
+    await openMail(`/mail/${threadOf(MAIL_CASES.confirmed)}`);
+    const c = await card("mp-aud-callbacks-monday");
+    expect(c).toHaveTextContent(/Marked as already done by Matteo Conti/);
+    expect(c).not.toHaveTextContent(/Closed on its own/);
+  });
+
   it("decisa da un altro mentre la avevo aperta: lo dice, nessuna task doppia", async () => {
     const thread = threadOf(MAIL_CASES.shared);
     await openMail(`/mail/${thread}`);
