@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   agentRuns,
+  applyClosure,
   backlogItemRequesters,
   backlogItems,
   backlogJobs,
@@ -275,6 +276,65 @@ describe("una proposta chiusa da una mail esegue le sue azioni come «Già fatta
   });
 });
 
+describe("revisione della #186", () => {
+  it("nella stessa mail la proposta va PRIMA della task: la sua patch riapre la task, e la task non resta chiusa con la riga `applied`", async () => {
+    const s = await scenario((existing) => [{ type: "update_ticket", args: { ticketId: existing, patch: { status: "in_progress" } } }]);
+    // La task esistente è anche una voce del thread: nata da una proposta confermata prima.
+    const earlier = await mail(s.account.id, s.reply.threadId, { status: "classified", classificationState: "done", receivedAt: new Date(Date.now() - 7_200_000) });
+    await db.insert(emailProposals).values({
+      emailMessageId: earlier.id,
+      projectId: s.projectId,
+      rfcMessageId: earlier.rfcMessageId,
+      audience: "mail_recipients",
+      status: "actioned",
+      classification: { version: 2, summary: "x", actions: [] },
+      results: [{ kind: "task", id: s.existingTaskId, code: null }],
+    });
+
+    // Il modello nomina PRIMA la task, poi la proposta.
+    await classifyDone(s.account.id, ["T1", "P1"]);
+
+    expect((await proposalRow(s.proposalId)).status).toBe("actioned");
+    expect(await family(s.existingTaskId)).toBe("active");
+    const rows = await db.select().from(closures).where(eq(closures.targetId, s.existingTaskId));
+    expect(rows.filter((r) => r.state === "applied")).toEqual([]);
+  });
+
+  it("un errore TRANSITORIO del DB nell'esecutore (deadlock, anche avvolto) rilancia: niente chiusura, la proposta resta aperta", async () => {
+    const s = await scenario(() => [{ type: "create_task", args: { title: "x" } }]);
+    for (const err of [Object.assign(new Error("deadlock detected"), { code: "40P01" }), Object.assign(new Error("query failed"), { cause: Object.assign(new Error("timeout"), { code: "57014" }) })]) {
+      await expect(
+        db.transaction((tx) =>
+          applyClosure(tx, {
+            target: { kind: "email_proposal", id: s.proposalId, projectId: s.projectId },
+            source: { kind: "email", emailMessageId: s.reply.id },
+            auto: true,
+            actorId: null,
+            executeProposal: async () => {
+              throw err;
+            },
+          }),
+        ),
+      ).rejects.toBe(err);
+    }
+    expect((await proposalRow(s.proposalId)).status).toBe("proposed");
+    expect(await db.select().from(closures)).toEqual([]);
+    // Un errore NON transitorio invece ripiega, come prima.
+    const r = await db.transaction((tx) =>
+      applyClosure(tx, {
+        target: { kind: "email_proposal", id: s.proposalId, projectId: s.projectId },
+        source: { kind: "email", emailMessageId: s.reply.id },
+        auto: true,
+        actorId: null,
+        executeProposal: async () => {
+          throw Object.assign(new Error("duplicate key value"), { code: "23505" });
+        },
+      }),
+    );
+    expect(r).toMatchObject({ ok: true, execution: { executed: false, reason: "action_failed" } });
+  });
+});
+
 describe("il ripiego: la proposta si chiude come prima, `ignored` + `resolved_by_message`", () => {
   const expectFallback = async (s: Awaited<ReturnType<typeof scenario>>, logs: string[], reason: string) => {
     expect(await proposalRow(s.proposalId)).toMatchObject({ status: "ignored", outcome: { type: "resolved_by_message", byEmailMessageId: s.reply.id } });
@@ -313,8 +373,8 @@ describe("il ripiego: la proposta si chiude come prima, `ignored` + `resolved_by
 
 describe("lo script di recupero (`execute-resolved`)", () => {
   /** Una proposta chiusa da sola PRIMA del 3 dic 2026: `ignored` + `resolved_by_message`, con la sua riga `applied`. */
-  async function legacyResolved() {
-    const s = await scenario(() => [{ type: "create_task", args: { title: "Lavoro fatto" } }]);
+  async function legacyResolved(actionsOf: (existing: string) => { type: string; args: Record<string, unknown> }[] = () => [{ type: "create_task", args: { title: "Lavoro fatto" } }]) {
+    const s = await scenario(actionsOf);
     await db.update(emailProposals).set({ status: "ignored", outcome: { type: "resolved_by_message", byEmailMessageId: s.reply.id } }).where(eq(emailProposals.id, s.proposalId));
     await db.insert(closures).values({
       projectId: s.projectId,
@@ -362,6 +422,33 @@ describe("lo script di recupero (`execute-resolved`)", () => {
     expect(out[1]).toContain("già eseguita");
     expect(await db.select().from(tickets).where(eq(tickets.title, "Lavoro fatto"))).toHaveLength(1);
     expect(await db.select().from(closures)).toHaveLength(2);
+  });
+
+  it("salta l'`update_ticket` su una task toccata dopo la proposta (lo stampa fra le saltate), il commento lo aggiunge", async () => {
+    const s = await legacyResolved((existing) => [
+      { type: "update_ticket", args: { ticketId: existing, patch: { priority: "high" } } },
+      { type: "comment_ticket", args: { ticketId: existing, body: "Fatto" } },
+    ]);
+    await db.insert(ticketEvents).values({ ticketId: s.existingTaskId, actorId: s.ada, kind: "priority_changed", payload: { from: "medium", to: "low" } });
+    await db.update(tickets).set({ priority: "low" }).where(eq(tickets.id, s.existingTaskId));
+    const out: string[] = [];
+
+    expect(await runExecuteResolved(db, { proposalIds: [s.proposalId], dry: true }, (l) => out.push(l))).toBe(0);
+    expect(out[0]).toContain(`saltate (task toccata dopo la proposta): ticket_update ${s.projectCode}-${s.existingNumber}`);
+    expect(out[0]).toContain(`comment ${s.projectCode}-${s.existingNumber}`);
+
+    expect(await runExecuteResolved(db, { proposalIds: [s.proposalId], dry: false }, (l) => out.push(l))).toBe(0);
+    const [t] = await db.select({ priority: tickets.priority }).from(tickets).where(eq(tickets.id, s.existingTaskId));
+    expect(t!.priority).toBe("low");
+    expect(await db.select().from(comments).where(eq(comments.ticketId, s.existingTaskId))).toHaveLength(1);
+    expect((await proposalRow(s.proposalId)).results!.map((r) => r.kind)).toEqual(["comment"]);
+  });
+
+  it("una task NON toccata dopo la proposta prende la patch", async () => {
+    const s = await legacyResolved((existing) => [{ type: "update_ticket", args: { ticketId: existing, patch: { priority: "high" } } }]);
+    expect(await runExecuteResolved(db, { proposalIds: [s.proposalId], dry: false }, () => {})).toBe(0);
+    const [t] = await db.select({ priority: tickets.priority }).from(tickets).where(eq(tickets.id, s.existingTaskId));
+    expect(t!.priority).toBe("high");
   });
 
   it("una proposta non chiusa da una mail non si tocca", async () => {

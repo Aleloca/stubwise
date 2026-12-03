@@ -6,6 +6,7 @@ import {
   googleAccounts,
   projects,
   recordDecision,
+  ticketEvents,
   tickets,
   type Db,
   type ProposalExecution,
@@ -13,7 +14,7 @@ import {
 } from "@stubwise/db";
 import { t, type Language } from "@stubwise/i18n";
 import { ticketPrioritySchema, ticketStatusSchema, type MailProposal, type TicketPriority, type TicketStatus } from "@stubwise/shared";
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { createMilestoneAlreadyDone, createRequestAlreadyDone, createTaskAlreadyDone } from "./already-done.js";
 import { enqueueBacklogIntake } from "./backlog-intake.js";
 import { addSystemComment } from "./comment-write.js";
@@ -119,10 +120,19 @@ export interface MailProposalActionsInput {
    * legge come un tocco). Assente: nessun id.
    */
   closureIdFor?: () => string;
+  /**
+   * Solo per il recupero di una proposta chiusa giorni fa
+   * (`execute-resolved`): un `update_ticket` su una task che una persona ha
+   * toccato dopo la proposta si SALTA (finisce in `skipped`), per non
+   * sovrascrivere a mano una modifica più recente con una patch vecchia.
+   */
+  skipUpdateIf?: (ticketId: string) => Promise<boolean>;
 }
 
 export interface MailProposalActionsOutput {
   results: MailProposal["results"];
+  /** Le azioni saltate da `skipUpdateIf` (solo `ticket_update`), col codice della task. */
+  skipped: MailProposal["results"];
   /** Le task e le richieste nate chiuse (solo `already_done`), con l'id della chiusura se richiesto. */
   bornClosed: { kind: "task" | "request"; id: string; closureId: string | null }[];
 }
@@ -138,6 +148,7 @@ export async function runMailProposalActions(tx: DbOrTx, input: MailProposalActi
   const isMeeting = proposal.audience === "meeting_invitees";
   const code = (n: number) => (input.projectCode ? `${input.projectCode}-${n}` : null);
   const results: MailProposal["results"] = [];
+  const skipped: MailProposal["results"] = [];
   const bornClosed: MailProposalActionsOutput["bornClosed"] = [];
   for (const [position, action] of input.actions.entries()) {
     const a = action.args;
@@ -201,6 +212,10 @@ export async function runMailProposalActions(tx: DbOrTx, input: MailProposalActi
         const [ticket] = await tx.select({ id: tickets.id, number: tickets.number }).from(tickets).where(and(eq(tickets.id, ticketId), eq(tickets.projectId, proposal.projectId)));
         if (!ticket) throw new MailActionFailed("target_gone");
         if (action.type === "update_ticket") {
+          if (input.skipUpdateIf && (await input.skipUpdateIf(ticketId))) {
+            skipped.push({ kind: "ticket_update", id: ticket.id, code: code(ticket.number) });
+            break;
+          }
           // La patch del modello si rivalida qui: un enum inventato fallisce
           // pulito, invece di far lanciare `patchTicket` (500).
           const patch = validTicketPatch(a.patch);
@@ -254,7 +269,7 @@ export async function runMailProposalActions(tx: DbOrTx, input: MailProposalActi
         throw new MailActionFailed("invalid_action");
     }
   }
-  return { results, bornClosed };
+  return { results, skipped, bornClosed };
 }
 
 /**
@@ -285,7 +300,18 @@ export async function runMailProposalActions(tx: DbOrTx, input: MailProposalActi
  * - La lingua dei template (commento, registro) è quella dei contenuti
  *   dell'istanza: nessuna persona di cui usare la lingua.
  */
-export function mailProposalCloseExecutor(lang: Language): ProposalExecutor {
+export function mailProposalCloseExecutor(
+  lang: Language,
+  opts: {
+    /**
+     * Il recupero (`execute-resolved`) di una proposta chiusa giorni fa: salta
+     * l'`update_ticket` di una task con un `ticket_events` successivo alla
+     * proposta (qualcuno ci ha messo mano). Commenti e decisioni restano: si
+     * aggiungono, non sovrascrivono.
+     */
+    skipUpdatesTouchedSinceProposal?: boolean;
+  } = {},
+): ProposalExecutor {
   return async (tx, { proposalId, emailMessageId }): Promise<ProposalExecution> => {
     const [row] = await tx
       .select({
@@ -332,10 +358,23 @@ export function mailProposalCloseExecutor(lang: Language): ProposalExecutor {
       threadId: row.threadId,
       decisionRef: { auto: true, byEmailMessageId: emailMessageId },
       closureIdFor: () => randomUUID(),
+      ...(opts.skipUpdatesTouchedSinceProposal
+        ? {
+            skipUpdateIf: async (ticketId: string) => {
+              const [touched] = await tx
+                .select({ id: ticketEvents.id })
+                .from(ticketEvents)
+                .where(and(eq(ticketEvents.ticketId, ticketId), gt(ticketEvents.createdAt, row.proposal.createdAt)))
+                .limit(1);
+              return touched !== undefined;
+            },
+          }
+        : {}),
     });
     return {
       executed: true,
       results: out.results.map((r) => ({ kind: r.kind, id: r.id, code: r.code })),
+      skipped: out.skipped.map((r) => ({ kind: r.kind, id: r.id, code: r.code })),
       bornClosed: out.bornClosed.map((b) => ({ kind: b.kind, id: b.id, closureId: b.closureId! })),
     };
   };

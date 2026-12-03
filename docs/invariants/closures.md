@@ -94,9 +94,28 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   - **I tetti contano UNA chiusura per proposta**: le righe
     `proposal:<id>` non contano (`countsTowardAutoCapSql`, in
     `autoClosuresOfMail` e `autoClosuresOfThread`).
+  - **Nella stessa mail le proposte vanno PRIMA delle task e delle
+    richieste** (`applyResolutions`, revisione della #186): una proposta
+    eseguita può cambiare una task che la stessa mail chiude (un
+    `update_ticket` che la mette in lavorazione), e la chiusura della task
+    deve vedere lo stato finale. Col tetto pieno, le proposte passano prima.
+  - **Un errore TRANSITORIO del DB non è un ripiego** (deadlock `40P01`,
+    serializzazione `40001`, statement timeout `57014`,
+    `isTransientDbError`): si rilancia, la chiusura non avviene e la
+    proposta resta aperta. Ripiegare la chiuderebbe `ignored` per sempre.
   - Una proposta chiusa così PRIMA del 3 dic 2026 si recupera a mano con
     `dist/closures/execute-resolved.js --proposal <id>` (idempotente,
-    `--dry`; `executeResolvedProposal` dello scrittore).
+    `--dry`; `executeResolvedProposal` dello scrittore). Lo script salta un
+    `update_ticket` su una task con un `ticket_events` successivo alla
+    proposta (una patch vecchia non sovrascrive una modifica a mano) e lo
+    stampa fra le saltate; `--dry` elenca anche patch e commenti.
+  - **Il backfill** passa dalla stessa strada (`applyResolutions`), quindi
+    una proposta che chiude esegue le sue azioni e le righe nate portano
+    `backfill_run_id`. Il rollback del giro nel deploy-log scarta le task
+    nate (stato `closed` del progetto), lascia archiviate le richieste nate,
+    toglie le loro righe e riporta la proposta a `ignored` +
+    `resolved_by_message`; commenti, patch, righe del registro e traguardi
+    restano. `--dry` dice quali azioni eseguirebbe.
 - Il resto diventa una card: `low` su task o richiesta, tetto pieno,
   `CLOSURES_AUTO=false`, voce occupata. **Una proposta aperta non diventa
   mai una card**, perché è già una card davanti ai suoi destinatari.

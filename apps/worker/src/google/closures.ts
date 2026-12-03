@@ -256,6 +256,14 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
   }
   if (stats.dropped > 0) logger.warn(`google: mail ${params.emailMessageId}: ${stats.dropped} risoluzioni scartate (id non mostrati)`);
   if (picked.length === 0) return stats;
+  // Le PROPOSTE prima delle task e delle richieste (revisione della #186): una
+  // proposta eseguita può toccare una task che la stessa mail chiude
+  // (`update_ticket` → in lavorazione). Chiudendo la task DOPO, la sua
+  // rivalidazione vede lo stato finale e la riga di chiusura non resta
+  // `applied` su una task riaperta. Stabile: fra le proposte, e fra le altre,
+  // resta l'ordine del modello. Conseguenza voluta: col tetto pieno, le
+  // proposte passano prima delle task e delle richieste.
+  picked.sort((a, b) => Number(b.target.kind === "email_proposal") - Number(a.target.kind === "email_proposal"));
 
   // Il tetto è il più stretto fra quello della mail e quello del thread nelle ultime 24 ore.
   let budget = Math.min(

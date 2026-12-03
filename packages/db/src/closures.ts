@@ -496,6 +496,8 @@ export type ProposalExecution =
       executed: true;
       results: { kind: string; id: string; code: string | null }[];
       bornClosed: { kind: "task" | "request"; id: string; closureId: string }[];
+      /** Azioni saltate (solo il recupero: un `update_ticket` su una task toccata dopo). */
+      skipped?: { kind: string; id: string; code: string | null }[];
     }
   | { executed: false; reason: string };
 
@@ -659,9 +661,26 @@ async function runProposalExecutor(tx: DbOrTx, executor: ProposalExecutor, input
   try {
     return await (tx as Db).transaction((sp) => executor(sp, input));
   } catch (err) {
+    // Un errore TRANSITORIO (deadlock, serializzazione, statement timeout) non
+    // dice niente della proposta: si rilancia, la chiusura non avviene e la
+    // proposta resta aperta per una mail successiva o un nuovo giro (revisione
+    // della #186). Ripiegare la chiuderebbe `ignored` per sempre.
+    if (isTransientDbError(err)) throw err;
     const code = err instanceof Error && /^[a-z_]{1,40}$/.test(err.message) ? `:${err.message}` : "";
     return { executed: false, reason: `action_failed${code}` };
   }
+}
+
+/** I codici SQLSTATE di un errore che va ritentato, non ripiegato: deadlock, serializzazione, statement timeout. */
+export const TRANSIENT_DB_ERROR_CODES: readonly string[] = ["40P01", "40001", "57014"];
+
+/** L'errore (o la sua causa, se drizzle lo avvolge) ha un codice transitorio. */
+export function isTransientDbError(err: unknown): boolean {
+  for (let e: unknown = err, depth = 0; e && typeof e === "object" && depth < 4; e = (e as { cause?: unknown }).cause, depth++) {
+    const code = (e as { code?: unknown }).code;
+    if (typeof code === "string" && TRANSIENT_DB_ERROR_CODES.includes(code)) return true;
+  }
+  return false;
 }
 
 /**
@@ -730,7 +749,7 @@ async function writeExecutedProposal(
 
 export type ExecuteResolvedProposalResult =
   | { ok: true; already: true }
-  | { ok: true; already: false; results: { kind: string; id: string; code: string | null }[]; bornClosed: number }
+  | { ok: true; already: false; results: { kind: string; id: string; code: string | null }[]; skipped: { kind: string; id: string; code: string | null }[]; bornClosed: number }
   | { ok: false; error: "not_found" | "not_resolved" | "no_closure" | string };
 
 /**
@@ -776,7 +795,7 @@ export async function executeResolvedProposal(
   const run = await runProposalExecutor(tx, params.executeProposal, { proposalId: proposal.id, emailMessageId });
   if (!run.executed) return { ok: false, error: run.reason };
   await writeExecutedProposal(tx, { proposalId: proposal.id, projectId: proposal.projectId, emailMessageId, execution: run, backfillRunId: closure.backfillRunId });
-  return { ok: true, already: false, results: run.results, bornClosed: run.bornClosed.length };
+  return { ok: true, already: false, results: run.results, skipped: run.skipped ?? [], bornClosed: run.bornClosed.length };
 }
 
 export type SuggestClosureResult =

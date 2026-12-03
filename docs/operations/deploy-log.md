@@ -8555,8 +8555,45 @@ deploy o di un rollback che la tocca.
   giro si CANCELLANO (nessuno le ha decise: così un giro successivo le può
   riproporre); una card della posta a cui il giro si è solo unito non porta
   il marcatore e resta.
+  ⚠️ **Dal 3 dic 2026 una proposta chiusa da sola ESEGUE le sue azioni**
+  («Una proposta chiusa da una mail esegue le sue azioni», in fondo): le
+  task e le richieste NATE chiuse dal giro (righe `closures` col marcatore e
+  `source_code` `proposal:<id>`) NON si riaprono — esistono solo per il
+  giro. I primi tre passi qui sotto mettono le task nate in uno stato
+  «scartato» del progetto (`closed`, se nessuno le ha toccate dopo; le
+  richieste nascono già `archived`), riportano la proposta a com'era prima
+  di quel rilascio (`ignored` + `resolved_by_message`, senza risultati: si
+  ripropone dalla Posta) e cancellano le righe di ciò che è nato. Restano,
+  da guardare a mano: i commenti di sistema, le patch delle task e le righe
+  del registro decisioni (`source_ref` con `auto` e la proposta) che quelle
+  proposte hanno scritto, e i traguardi nati chiusi.
   ```sql
   -- ROLLBACK DEL GIRO DEL BACKFILL
+  -- 1. le task NATE chiuse da una proposta eseguita dal giro: in uno stato «scartato», se nessuno le ha toccate dopo
+  with giri(id) as (values ('<giro>'::uuid))
+  update tickets t set status_id = stubwise_status_for_legacy(t.project_id, 'closed', t.status_id), updated_at = now()
+    from closures c
+   where c.backfill_run_id in (select id from giri)
+     and c.source_code like 'proposal:%' and c.target_kind = 'task' and c.state = 'applied'
+     and t.id = c.target_id and t.status_id = (c.previous->>'closedStatusId')::uuid
+     and not exists (select 1 from ticket_events e where e.ticket_id = t.id
+                      and e.created_at >= c.decided_at
+                      and coalesce(e.payload->>'closureId', '') <> c.id::text);
+
+  -- 2. la proposta eseguita dal giro torna chiusa da una mail come prima del 3 dic 2026
+  with giri(id) as (values ('<giro>'::uuid))
+  update email_proposals p set status = 'ignored', results = null, decided_by_user_id = null,
+         outcome = jsonb_build_object('type', 'resolved_by_message', 'byEmailMessageId', p.outcome->>'byEmailMessageId'),
+         updated_at = now()
+   where p.status = 'actioned' and p.outcome->>'type' = 'already_done' and p.outcome->>'auto' = 'true'
+     and exists (select 1 from closures c where c.backfill_run_id in (select id from giri)
+                  and c.target_kind = 'email_proposal' and c.target_id = p.id and c.state = 'applied');
+
+  -- 3. via le righe di ciò che è nato chiuso dal giro
+  with giri(id) as (values ('<giro>'::uuid))
+  delete from closures c where c.backfill_run_id in (select id from giri) and c.source_code like 'proposal:%';
+
+  -- 4. le task chiuse da sole dal giro: si riaprono
   with giri(id) as (values ('<giro>'::uuid)),
   riaperte as (
     update tickets t set status_id = (c.previous->>'statusId')::uuid,
@@ -8577,6 +8614,7 @@ deploy o di un rollback che la tocca.
   update closures c set state = 'reopened', reopened_at = now()
     from riaperte r where c.id = r.id;
 
+  -- 5. le richieste chiuse da sole dal giro: si riaprono
   with giri(id) as (values ('<giro>'::uuid)),
   riaperte as (
     update backlog_items b set status = (c.previous->>'status')::backlog_item_status,
@@ -8591,6 +8629,7 @@ deploy o di un rollback che la tocca.
   update closures c set state = 'reopened', reopened_at = now()
     from riaperte r where c.id = r.id;
 
+  -- 6. le card nuove del giro
   with giri(id) as (values ('<giro>'::uuid))
   delete from closures c
    where c.backfill_run_id in (select id from giri) and c.state = 'suggested';
@@ -8765,4 +8804,6 @@ deploy o di un rollback che la tocca.
   «Riapri» che risponde 409 `changed_after` (la proposta non è più
   `ignored`), e il worker di prima conta anche le righe `proposal:<id>` nei
   tetti (più prudente, non meno). Le task, le richieste e le righe del
-  registro nate restano.
+  registro nate restano. Il ROLLBACK DEL GIRO del backfill (voce «Backfill
+  delle chiusure») sa disfare anche le proposte eseguite da un giro: scarta
+  le task nate e riporta la proposta chiusa da una mail com'era prima.

@@ -15,7 +15,11 @@ import { getContentLanguage } from "../settings.js";
  * transazione:
  *   docker compose exec worker node dist/closures/execute-resolved.js --proposal <id> [--dry]
  * Idempotente: una proposta già eseguita stampa «già eseguita» e non scrive.
- * `--dry` fa tutto in una transazione che poi annulla: dice cosa nascerebbe.
+ * `--dry` fa tutto in una transazione che poi annulla: dice cosa nascerebbe e
+ * quali patch e commenti applicherebbe.
+ * Un `update_ticket` su una task che qualcuno ha toccato DOPO la proposta si
+ * salta (lo stampa fra le «saltate»): una patch vecchia di giorni non
+ * sovrascrive una modifica fatta a mano (revisione della #186).
  * L'uscita porta solo id, codici e codici di motivo.
  */
 
@@ -45,7 +49,7 @@ class DryRollback extends Error {}
 
 /** Esegue il recupero; ritorna quante proposte sono andate male (0 = tutto bene, anche se già eseguite). */
 export async function runExecuteResolved(db: Db, args: ExecuteResolvedArgs, out: (line: string) => void): Promise<number> {
-  const executeProposal = mailProposalCloseExecutor(await getContentLanguage(db));
+  const executeProposal = mailProposalCloseExecutor(await getContentLanguage(db), { skipUpdatesTouchedSinceProposal: true });
   let failures = 0;
   for (const proposalId of args.proposalIds) {
     let line = "";
@@ -55,8 +59,9 @@ export async function runExecuteResolved(db: Db, args: ExecuteResolvedArgs, out:
         if (!res.ok) line = `${proposalId}: NON eseguita (${res.error})`;
         else if (res.already) line = `${proposalId}: già eseguita, niente da fare`;
         else {
-          const created = res.results.map((r) => `${r.kind}${r.code ? ` ${r.code}` : ""} ${r.id}`).join(", ");
-          line = `${proposalId}: ${args.dry ? "(dry) eseguirebbe" : "eseguita"}: ${created}; voci nate chiuse: ${res.bornClosed}`;
+          const list = (rows: readonly { kind: string; id: string; code: string | null }[]) => rows.map((r) => `${r.kind}${r.code ? ` ${r.code}` : ""} ${r.id}`).join(", ");
+          const skipped = res.skipped.length > 0 ? `; saltate (task toccata dopo la proposta): ${list(res.skipped)}` : "";
+          line = `${proposalId}: ${args.dry ? "(dry) eseguirebbe" : "eseguita"}: ${list(res.results)}; voci nate chiuse: ${res.bornClosed}${skipped}`;
         }
         if (args.dry || !res.ok) throw new DryRollback();
       });
