@@ -453,7 +453,7 @@ describe("le risoluzioni dopo la classificazione", () => {
     expect(await appliedCards(s.projectId)).toEqual([]);
   });
 
-  it("una task in lavorazione (famiglia `active`) o con una richiesta di decisione aperta: card, non chiusura automatica", async () => {
+  it("una task in lavorazione (famiglia `active`) si chiude da sola (3 dic 2026); una con una richiesta di decisione aperta resta una card", async () => {
     const s = await scenario({ taskCount: 2 });
     const [t1, t2] = s.taskIds as [string, string];
     const [active] = await db.select({ id: projectStatuses.id }).from(projectStatuses).where(and(eq(projectStatuses.projectId, s.projectId), eq(projectStatuses.family, "active"))).limit(1);
@@ -463,10 +463,28 @@ describe("le risoluzioni dopo la classificazione", () => {
 
     await classifyNewMessagesV2(deps(runner), s.account.id);
 
-    expect([await closed(t1), await closed(t2)]).toEqual([false, false]);
+    expect([await closed(t1), await closed(t2)]).toEqual([true, false]);
     const rows = await closureRows();
-    expect(rows.map((r) => [r.targetId, r.state, r.auto]).sort()).toEqual([[t1, "suggested", false], [t2, "suggested", false]].sort());
-    expect(await appliedCards(s.projectId)).toEqual([]);
+    expect(rows.map((r) => [r.targetId, r.state, r.auto]).sort()).toEqual([[t1, "applied", true], [t2, "suggested", false]].sort());
+  });
+
+  it("il caso STC-4 (3 dic 2026): il titolare della casella risponde «fatto» nel thread, e la task in lavorazione si chiude da sola", async () => {
+    const s = await scenario();
+    const [t1] = s.taskIds as [string];
+    const [active] = await db.select({ id: projectStatuses.id }).from(projectStatuses).where(and(eq(projectStatuses.projectId, s.projectId), eq(projectStatuses.family, "active"))).limit(1);
+    await db.update(tickets).set({ statusId: active!.id }).where(eq(tickets.id, t1));
+    // La risposta è POSTA INVIATA dalla casella: ora entra ammessa e si classifica.
+    await db.update(emailMessages).set({ fromAddress: s.account.email, fromName: "Ada" }).where(eq(emailMessages.id, s.reply.id));
+    const runner = new FakeRunner([reply([{ target: "T1", confidence: "high" }])]);
+
+    await classifyNewMessagesV2(deps(runner), s.account.id);
+
+    expect(runner.calls[0]!.prompt).toContain("written BY the mailbox owner");
+    expect(runner.calls[0]!.prompt).toContain(`From: Ada <${s.account.email}> (the mailbox owner)`);
+    // Il giudizio «devo rispondere?» non si chiede su una mail scritta da me.
+    expect(runner.calls[0]!.prompt).not.toContain("needsMyReply");
+    expect(await closed(t1)).toBe(true);
+    expect((await closureRows()).map((r) => [r.targetId, r.state, r.auto])).toEqual([[t1, "applied", true]]);
   });
 
   it("CLOSURES_AUTO spento: anche una chiusura «certa» diventa solo una card", async () => {

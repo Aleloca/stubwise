@@ -8710,3 +8710,70 @@ deploy o di un rollback che la tocca.
   alla creazione restano normali `task.assigned` (kind già noto al server
   di prima), e il server di prima smette solo di pubblicarne di nuove alla
   creazione.
+
+- **«La posta inviata si classifica» (3 dic 2026)**: ramo
+  `fix/posta-inviata-ammessa`. Regole in `docs/invariants/mail-calendar.md`
+  («Il CONTESTO del thread è `admitted = false`…», «La posta mandata entra
+  solo in un thread già noto…») e `docs/invariants/closures.md`. Due scelte
+  del maintainer:
+  1. la posta MANDATA dalla casella, che entra solo in un thread già noto o
+     se l'ha mandata Stubwise (la posta ingerita NON si allarga), ora entra
+     AMMESSA e in coda e si classifica come la ricevuta: può proporre e
+     chiudere voci del thread. Il prompt sa che l'ha scritta il titolare
+     (`sentByOwner`). Le automazioni non la vedono (`automationMailIn` resta
+     la posta ricevuta), i fratelli del thread restano contesto, le righe
+     entrate prima restano contesto;
+  2. dalla posta una task IN LAVORAZIONE (famiglia `active`) si chiude da
+     sola come una da fare: il motivo `task_active` non c'è più.
+  «Clienti in attesa» prende progetto, stato e oggetto dall'ultima ammessa
+  e RICEVUTA, come prima. Nessuna migrazione, nessuna env, nessun
+  `notification_kind` nuovo. Il prompt della classificazione cambia solo per
+  la posta inviata: golden `closures` rilanciati (scenari nuovi
+  `owner-resolves` e `owner-not-yet`), vedi il README dei golden.
+  **Ordine**: `server` (la query di «Clienti in attesa»), poi `worker` (da
+  lì la posta inviata entra ammessa). Per il worker le regole di sempre:
+  nessun riavvio con lavoro dell'agente, generazioni Docs o un giro
+  notturno in corso. `caddy` non cambia.
+  ⚠️ **Costo**: ogni risposta mandata dalla casella in un thread noto ora è
+  una classificazione in più (Haiku), con gli stessi freni della ricevuta
+  (tetto giornaliero, budget mensile, cooldown del thread).
+  **Dopo il deploy, la mail del caso STC-4** (`63b18ffc-144a-4090-a575-a2490508f313`,
+  la risposta «fatto» del maintainer, entrata come contesto). Prima il
+  controllo: se la stessa mail (stesso Message-ID) è già classificata in
+  un'altra casella, la copia NON rifà le chiusure (`copyFromTwin`) e STC-4
+  non si chiuderebbe da qui.
+  ```sql
+  select m.id, m.account_id, m.admitted, m.status, m.classification_state
+    from email_messages m
+   where m.rfc_message_id = (select rfc_message_id from email_messages where id = '63b18ffc-144a-4090-a575-a2490508f313')
+     and m.id <> '63b18ffc-144a-4090-a575-a2490508f313';
+  ```
+  Se non restituisce righe con `classification_state = 'done'`, la si
+  ammette e la si rimette in coda:
+  ```sql
+  update email_messages
+     set admitted = true, status = 'new', classification_state = null, outcome = null, error = null
+   where id = '63b18ffc-144a-4090-a575-a2490508f313' and admitted = false;
+  ```
+  La classifica il giro successivo della casella. Il cooldown del thread
+  (60 minuti dall'ultima classificazione di un messaggio di quel thread) la
+  può solo RITARDARE: la riga resta in coda e passa al primo giro dopo. Non
+  serve toccare altro: la casella deve avere le proposte accese
+  (`proposals_enabled`, il taglio `proposals_since` precede la mail). Dopo:
+  ```sql
+  select status, classification_state from email_messages where id = '63b18ffc-144a-4090-a575-a2490508f313';
+  select c.target_kind, c.state, c.auto from closures c
+   where c.source = 'email' and c.source_ref = '63b18ffc-144a-4090-a575-a2490508f313';
+  ```
+  Ci si aspetta una riga `task`/`applied`/automatica su STC-4
+  (`32044369-cf30-4801-b259-fd2ab1ad4f10`). Se il modello dice `low`, è
+  una card «Sembra fatta».
+  **Rollback**: prima il `worker`, poi il `server`, senza pulizie: le righe
+  di posta mandata entrate ammesse restano tali e già classificate (il
+  worker di prima non le tocca più). Sotto il server di prima, «Clienti in
+  attesa» può prendere l'oggetto o lo stato da una di quelle righe (la sua
+  query non distingue la posta mandata); se dà fastidio,
+  `update email_messages m set admitted = false from google_accounts a
+   where a.id = m.account_id and lower(m.from_address) = lower(a.email)
+   and m.created_at >= '<deploy>'` le riporta a contesto (le loro proposte
+  restano).

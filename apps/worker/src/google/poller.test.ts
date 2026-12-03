@@ -2713,9 +2713,9 @@ describe("il giro con la classificazione nuova (F2, task 3)", () => {
 });
 
 describe("la posta MANDATA nei thread che Stubwise ha (area 6, F3)", () => {
-  it("una risposta mandata dalla casella in un thread già noto entra come CONTESTO, mai classificata; in un thread ignoto resta fuori", async () => {
+  it("una risposta mandata dalla casella in un thread già noto entra AMMESSA e si classifica (3 dic 2026); in un thread ignoto resta fuori", async () => {
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
-    // La ricevuta è già classificata: il runner deve restare a zero per la mandata.
+    // La ricevuta è già classificata: l'unica classificazione è quella della mandata.
     await db.insert(emailMessages).values({ accountId: account.id, gmailMessageId: "ricevuta", threadId: "thread-noto", fromAddress: "c@cliente.com", receivedAt: new Date(), status: "ignored", classificationState: "done" });
     const mine = message({ id: "mandata", threadId: "thread-noto", from: `Io <${MAILBOX}>`, body: "Ecco l'export." });
     const stray = message({ id: "altra", threadId: "thread-ignoto", from: `Io <${MAILBOX}>` });
@@ -2726,13 +2726,15 @@ describe("la posta MANDATA nei thread che Stubwise ha (area 6, F3)", () => {
 
     const rows = await db.select().from(emailMessages).where(eq(emailMessages.accountId, account.id));
     const sent = rows.find((r) => r.gmailMessageId === "mandata");
-    expect(sent).toMatchObject({ admitted: false, status: "ignored", threadId: "thread-noto" });
+    expect(sent).toMatchObject({ admitted: true, classificationState: "done", threadId: "thread-noto" });
     expect(sent!.textExcerpt).toContain("Ecco l'export.");
     expect(rows.find((r) => r.gmailMessageId === "altra")).toBeUndefined();
-    expect(runner.calls).toEqual([]);
+    expect(runner.calls).toHaveLength(1);
+    // Il prompt sa che l'ha scritta il titolare della casella.
+    expect(runner.calls[0]!.prompt).toContain("the mailbox OWNER");
   });
 
-  it("area 8, «Clienti in attesa»: al RESYNC (history scaduta) la risposta mandata da Gmail su un thread noto entra come contesto; su un thread ignoto no; mai classificata", async () => {
+  it("area 8, «Clienti in attesa»: al RESYNC (history scaduta) la risposta mandata da Gmail su un thread noto entra ammessa e si classifica; su un thread ignoto no", async () => {
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
     await db.insert(emailMessages).values({ accountId: account.id, gmailMessageId: "ricevuta", threadId: "thread-noto", fromAddress: "c@cliente.com", receivedAt: new Date(), status: "ignored", classificationState: "done" });
     const runner = fakeRunner(IGNORED_OUTPUT);
@@ -2749,9 +2751,9 @@ describe("la posta MANDATA nei thread che Stubwise ha (area 6, F3)", () => {
     await pollGoogleOnce({ ...deps(account, gmail), runner });
 
     const rows = await db.select().from(emailMessages).where(eq(emailMessages.accountId, account.id));
-    expect(rows.find((r) => r.gmailMessageId === "risposta")).toMatchObject({ admitted: false, status: "ignored", threadId: "thread-noto" });
+    expect(rows.find((r) => r.gmailMessageId === "risposta")).toMatchObject({ admitted: true, classificationState: "done", threadId: "thread-noto" });
     expect(rows.find((r) => r.gmailMessageId === "altrove")).toBeUndefined();
-    expect(runner.calls).toEqual([]);
+    expect(runner.calls).toHaveLength(1);
   });
 
   it("area 8: al primo giro i ricevuti PRIMA dei mandati — un thread che diventa noto nel giro prende anche la risposta", async () => {
@@ -2772,7 +2774,7 @@ describe("la posta MANDATA nei thread che Stubwise ha (area 6, F3)", () => {
     await pollGoogleOnce({ ...deps(account, gmail), runner });
 
     const rows = await db.select().from(emailMessages).where(eq(emailMessages.accountId, account.id));
-    expect(rows.find((r) => r.gmailMessageId === "risposta")).toMatchObject({ admitted: false, threadId: "thread-x" });
+    expect(rows.find((r) => r.gmailMessageId === "risposta")).toMatchObject({ admitted: true, threadId: "thread-x" });
   });
 
   it("un'email NUOVA mandata da Stubwise entra anche senza un thread noto (crea la sua conversazione)", async () => {
@@ -2782,7 +2784,7 @@ describe("la posta MANDATA nei thread che Stubwise ha (area 6, F3)", () => {
     const gmail = fakeGmail({ history: { addedMessageIds: ["nuova"], historyId: "1010" }, messages: { nuova: message({ id: "nuova", threadId: "thread-nuovo", from: `Io <${MAILBOX}>` }) } });
     await pollGoogleOnce({ ...deps(account, gmail) });
     const [row] = await db.select().from(emailMessages).where(eq(emailMessages.gmailMessageId, "nuova"));
-    expect(row).toMatchObject({ admitted: false, threadId: "thread-nuovo" });
+    expect(row).toMatchObject({ admitted: true, threadId: "thread-nuovo" });
     await db.delete(mailOutgoing);
   });
 
@@ -2795,7 +2797,7 @@ describe("la posta MANDATA nei thread che Stubwise ha (area 6, F3)", () => {
     const gmail = fakeGmail({ history: { addedMessageIds: ["presto"], historyId: "1010" }, messages: { presto: m } });
     await pollGoogleOnce({ ...deps(account, gmail) });
     const [row] = await db.select().from(emailMessages).where(eq(emailMessages.gmailMessageId, "presto"));
-    expect(row).toMatchObject({ admitted: false, threadId: "thread-presto" });
+    expect(row).toMatchObject({ admitted: true, threadId: "thread-presto" });
     await db.delete(mailOutgoing);
   });
 });

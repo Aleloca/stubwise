@@ -85,7 +85,6 @@ export type ClosureRejectReason =
   | "not_same_mailbox_thread"
   | "source_mismatch"
   | "task_closed"
-  | "task_active"
   | "decision_open"
   | "question_open"
   | "plan_awaiting"
@@ -111,7 +110,7 @@ export type ClosureRejectReason =
  * questi, niente chiusura automatica: diventa una card»). Gli altri motivi
  * (voce sparita, già chiusa, fuori dal thread…) non fanno nemmeno la card.
  */
-export const CLOSURE_BUSY_REASONS: readonly ClosureRejectReason[] = ["not_same_mailbox_thread", "task_active", "decision_open", "question_open", "plan_awaiting", "job_alive", "pr_open", "refine_alive", "backlog_job_alive", "suggest_only", "reopened_before"];
+export const CLOSURE_BUSY_REASONS: readonly ClosureRejectReason[] = ["not_same_mailbox_thread", "decision_open", "question_open", "plan_awaiting", "job_alive", "pr_open", "refine_alive", "backlog_job_alive", "suggest_only", "reopened_before"];
 
 export type RevalidateResult = { ok: true } | { ok: false; reason: ClosureRejectReason };
 
@@ -319,9 +318,10 @@ export async function closureTargetsOfThread(
  * - la voce dev'essere del thread della STESSA casella della mail
  *   (`sameMailboxThread`), non solo legata per Message-ID, che il mittente può
  *   falsificare → `not_same_mailbox_thread` (resta una card);
- * - una task nella famiglia `active` (qualcuno ci lavora) → `task_active`, o
- *   con una richiesta di decisione aperta (`decision_requests`) →
- *   `decision_open`: anche queste restano card.
+ * - una task con una richiesta di decisione aperta (`decision_requests`) →
+ *   `decision_open`: resta una card. Una task nella famiglia `active`
+ *   (qualcuno ci lavora) invece si chiude da sola come una da fare (3 dic
+ *   2026, decisione del maintainer: il motivo `task_active` non c'è più).
  * Con `auto` e una fonte `backfill`: `suggest_only`, sempre (la fonte propone
  * e basta, design del backfill §4); senza `auto` (la card, la sua conferma)
  * vale come un rilascio: stesso progetto, e mai una proposta della posta.
@@ -360,14 +360,14 @@ async function revalidateState(
   const no = (reason: ClosureRejectReason): RevalidateResult => ({ ok: false, reason });
 
   // 1. Esiste, ed è del progetto giusto.
-  let state: { projectId: string; status: string; closed?: boolean; active?: boolean } | undefined;
+  let state: { projectId: string; status: string; closed?: boolean } | undefined;
   if (target.kind === "task") {
     [state] = await db
       .select({ projectId: tickets.projectId, status: ticketStatusSql, family: projectStatuses.family })
       .from(tickets)
       .innerJoin(projectStatuses, eq(projectStatuses.id, tickets.statusId))
       .where(eq(tickets.id, target.id))
-      .then((r) => r.map((t) => ({ projectId: t.projectId, status: t.status, closed: t.family === "closed", active: t.family === "active" })));
+      .then((r) => r.map((t) => ({ projectId: t.projectId, status: t.status, closed: t.family === "closed" })));
   } else if (target.kind === "request") {
     [state] = await db.select({ projectId: backlogItems.projectId, status: backlogItems.status }).from(backlogItems).where(eq(backlogItems.id, target.id));
   } else {
@@ -427,9 +427,10 @@ async function revalidateState(
       .limit(1);
     if (pr) return no("pr_open");
     if (opts.auto && source?.kind === "email") {
-      // Qualcuno ci sta lavorando (famiglia `active`) o aspetta una decisione di
-      // una persona: una mail non la chiude da sola, la decide una persona (card).
-      if (state.active) return no("task_active");
+      // Aspetta una decisione di una persona: una mail non la chiude da sola,
+      // la decide una persona (card). Una task in lavorazione (famiglia
+      // `active`) sì, dal 3 dic 2026 (decisione del maintainer): un «fatto»
+      // nel thread vale anche per chi ci stava lavorando.
       const [decision] = await db
         .select({ id: decisionRequests.id })
         .from(decisionRequests)

@@ -150,9 +150,12 @@
     Stubwise se ne va; la bozza resta fra quelle di Gmail. Nessun esito
     della bozza lascia partire un'email annullata — chi tocca `undoSend` non
     reintroduca un rifiuto che lasci la riga `queued`.
-  - **La posta mandata entra nei thread come CONTESTO** (`admitted =
-    false`), solo in un thread già noto o se l'ha mandata Stubwise, e non si
-    classifica mai.
+  - **La posta mandata entra solo in un thread già noto o se l'ha mandata
+    Stubwise** — e da lì, dal 3 dic 2026 (decisione del maintainer), si
+    tratta IN TUTTO come la ricevuta: entra AMMESSA (`admitted = true`,
+    `status = 'new'`), si classifica, può proporre e chiudere le voci del
+    thread (`resolutions`). Prima entrava come contesto e non si
+    classificava mai (vedi «Il CONTESTO del thread…» qui sotto).
   - **Un file del Drive allegato è un riferimento**, riletto a ogni
     salvataggio e ricontrollato a Invia col permesso di chi scrive: chi non
     vede più il progetto (o il file è eliminato) riceve
@@ -626,9 +629,27 @@
   `mail-classify-v2` (`thread-integra`, `thread-nuova`).
 - **Il CONTESTO del thread è `admitted = false`, e non diventa mai una card.**
   Il cancello dell'ammissione (fase 6c) non c'è più dal 29 nov 2026: ogni
-  mail RICEVUTA entra ammessa. Entrano come contesto (`admitted = false`) la
-  posta MANDATA dalla casella in un thread che Stubwise ha, e i fratelli
-  tirati dentro col thread quando entra un messaggio (`ingestThreadContext`).
+  mail RICEVUTA entra ammessa. Entrano come contesto (`admitted = false`)
+  SOLO i fratelli tirati dentro col thread quando entra un messaggio
+  ricevuto (`ingestThreadContext`).
+  ⚠️ **3 dic 2026, decisione del maintainer: la posta MANDATA dalla casella
+  non è più contesto.** Entra come prima — solo in un thread che Stubwise
+  ha o se l'ha mandata Stubwise (`threadKnown`/`sentFromStubwise` del
+  poller, la posta che si ingerisce NON si allarga) — ma AMMESSA e in coda:
+  si classifica come una ricevuta. Il prompt sa che l'ha scritta il
+  titolare (`sentByOwner` di `buildClassifyV2Prompt`, stessa regola di
+  `isFromMailbox`: indirizzo o alias): un «fatto» o un «lo faccio io» detto
+  da lui è il segnale più forte, e il giudizio «devo rispondere?» di
+  «Clienti in attesa» non si chiede. Le righe di posta mandata entrate
+  PRIMA restano contesto (nessun backfill). Cosa NON cambia: le
+  automazioni (`automationMailIn` è la posta RICEVUTA), i fratelli
+  (restano contesto), il gemello in un'altra casella (`copyFromTwin`: una
+  classificazione per Message-ID; se guida la copia mandata, le copie
+  ricevute dai colleghi la copiano), la potatura (una mandata ammessa si
+  pota al primo passo con le condizioni degli ammessi). «Clienti in attesa»
+  prende progetto, stato, importanza e oggetto dall'ultima AMMESSA E
+  RICEVUTA (`waiting-customers.ts`), come prima: la posta mandata non
+  c'entra.
   **`admitted = false` non diventa mai una card, in nessun percorso**: non
   viene classificato, non genera proposte, esiste per farsi leggere. Chi
   aggiunge un percorso che parte da `email_messages` verifichi quel campo.

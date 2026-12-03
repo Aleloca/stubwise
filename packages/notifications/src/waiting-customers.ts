@@ -127,20 +127,29 @@ export async function waitingCandidatesPage(db: Db, input: WaitingCandidatesInpu
       where account_id in (${ids}) and lower(from_address) not in (select e from instance)
       group by account_id, thread_id
     ),
+    -- L'ultimo messaggio AMMESSO e RICEVUTO del thread. Dal 3 dic 2026 anche la
+    -- posta inviata dalla casella entra ammessa (si classifica): qui però conta
+    -- solo la posta ricevuta, come prima (la posta inviata era contesto).
+    recv as (
+      select m.* from email_messages m
+      join google_accounts ga_r on ga_r.id = m.account_id
+      where m.account_id in (${ids}) and m.admitted
+        -- Mandata dalla casella stessa (indirizzo o alias: la regola di \`isFromMailbox\`).
+        and lower(m.from_address) <> lower(ga_r.email)
+        and not exists (select 1 from jsonb_array_elements(ga_r.send_as) sa_r where lower(sa_r->>'email') = lower(m.from_address))
+    ),
     adm as (
       select account_id, thread_id,
         (array_agg(coalesce(project_id, scope_project_ids[1]) order by received_at desc, id desc)
-          filter (where admitted and coalesce(project_id, scope_project_ids[1]) is not null and ${visibleProject}
+          filter (where coalesce(project_id, scope_project_ids[1]) is not null and ${visibleProject}
             -- Registro, A8 «Clienti in attesa»: un progetto che non c'è più (il perimetro
             -- scope_project_ids non ha chiave esterna) non fa una riga, né conta in total.
             and exists (select 1 from projects pr where pr.id = coalesce(project_id, scope_project_ids[1]))))[1] as project_id,
-        (array_agg(status order by received_at desc, id desc) filter (where admitted))[1] as status,
-        (array_agg(importance order by received_at desc, id desc) filter (where admitted))[1] as importance,
-        (array_agg(subject order by received_at desc, id desc) filter (where admitted))[1] as subject
-      from email_messages
-      where account_id in (${ids})
+        (array_agg(status order by received_at desc, id desc))[1] as status,
+        (array_agg(importance order by received_at desc, id desc))[1] as importance,
+        (array_agg(subject order by received_at desc, id desc))[1] as subject
+      from recv
       group by account_id, thread_id
-      having bool_or(admitted)
     )
     select last.account_id, a.email as account_email, last.thread_id, last.id as last_id, last.from_address as last_from,
       ext.at as waiting_since, ext.addr as customer_email, ext.name as customer_name, adm.subject, adm.project_id, adm.importance,

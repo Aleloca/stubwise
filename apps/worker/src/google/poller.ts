@@ -868,22 +868,32 @@ async function syncGmail(
       throw err;
     }
 
-    // La posta in USCITA non è una richiesta ricevuta. Il resync per query la
-    // esclude già con `-from:me`; il percorso incrementale no, e questa riga è
-    // l'unica difesa che vale per entrambi.
+    // La posta in USCITA ha il suo percorso (qui sotto): entra solo in un
+    // thread noto o se l'ha mandata Stubwise. Il resync per query la esclude
+    // già con `-from:me`; il percorso incrementale no, e questa riga è l'unica
+    // difesa che vale per entrambi.
     seenHistoryId = maxHistoryId(seenHistoryId, metadata.historyId);
 
     if (isFromMailbox(metadata, ctx.credentials.email, account.sendAs.map((a) => a.email))) {
-      // Area 6, F3 *(O)*: la posta MANDATA dalla casella entra nel thread che
-      // Stubwise ha già (una risposta scritta da Stubwise o da Gmail), come
-      // CONTESTO (`admitted = false`, mai classificata: non è una richiesta
-      // ricevuta). Un thread che Stubwise non ha resta fuori, come prima.
+      // Area 6, F3 *(O)*: la posta MANDATA dalla casella entra SOLO nel thread
+      // che Stubwise ha già (una risposta scritta da Stubwise o da Gmail) o se
+      // l'ha mandata Stubwise. Un thread che Stubwise non ha resta fuori, come
+      // prima: la posta che si ingerisce NON si allarga.
+      // Dal 3 dic 2026 (decisione del maintainer) quella che entra si tratta
+      // IN TUTTO come la ricevuta: AMMESSA, in coda (`status = 'new'`), si
+      // classifica (il prompt sa che l'ha scritta il titolare della casella),
+      // può proporre e chiudere voci del thread (`resolutions`). Prima entrava
+      // come contesto (`admitted = false`, `status = 'ignored'`) e un «fatto»
+      // del titolare non chiudeva niente. Restano fuori: le automazioni
+      // (`automationMailIn` è la posta RICEVUTA) e il contesto del thread
+      // (`ingestThreadContext` gira solo per la ricevuta, e i fratelli restano
+      // contesto).
       if ((await threadKnown(deps.db, account.id, metadata.threadId)) || (await sentFromStubwise(deps.db, account.id, id, metadata.headers["message-id"]?.trim() || null))) {
         const sentFull = await gmail.getMessageFull({ accessToken: ctx.accessToken, id });
         const rows = await deps.db
           .insert(emailMessages)
-          .values({
-            ...buildEmailMessageInsert({
+          .values(
+            buildEmailMessageInsert({
               accountId: account.id,
               message: sentFull,
               text: sentFull.payload ? extractText(sentFull.payload) : "",
@@ -891,10 +901,8 @@ async function syncGmail(
               candidateProjectIds: [],
               scopeProjectIds: [],
               now: now(),
-              admitted: false,
             }),
-            status: "ignored",
-          })
+          )
           .onConflictDoNothing()
           .returning({ id: emailMessages.id });
         if (rows.length > 0) ingested += 1;

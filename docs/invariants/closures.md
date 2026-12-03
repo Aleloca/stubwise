@@ -30,9 +30,12 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
 - **Task**: non già chiusa. Nessun job dell'agente vivo né `held`, nessuna
   domanda `ask_user` aperta, nessun piano in attesa, nessuna PR aperta. Una
   task occupata non si chiude da sola: diventa una card. **Dalla posta, da
-  sola**, in più: non nella famiglia `active` (`task_active`) e nessuna
-  `decision_requests` aperta (`decision_open`) — anche queste card. Una
-  persona che conferma la card la chiude comunque.
+  sola**, in più: nessuna `decision_requests` aperta (`decision_open`) —
+  anche questa una card. Una persona che conferma la card la chiude
+  comunque. ⚠️ **Una task in lavorazione (famiglia `active`) si chiude da
+  sola come una da fare** (3 dic 2026, decisione del maintainer: il motivo
+  `task_active` non c'è più). Restano «occupata», quindi card: job vivi o
+  `held`, `ask_user` aperta, piano in attesa, PR aperta e `decision_open`.
 - **Richiesta**: `new`/`refining`/`ready`, nessuna sessione di refinement
   attiva, nessun `backlog_jobs` vivo (`queued`/`running`) sulla voce
   (`payload.itemId` di una stima o `result_item_id`): `backlog_job_alive`,
@@ -50,7 +53,9 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
 
 - Si chiude da sola solo con `confidence: "high"`, e solo una voce del
   thread che passa la rivalidazione. **Il mittente non conta** (scelta 1 del
-  maintainer): anche una mail del cliente chiude.
+  maintainer): anche una mail del cliente chiude. E dal 3 dic 2026 anche
+  una mail MANDATA dal titolare della casella, che ora entra ammessa e si
+  classifica (`docs/invariants/mail-calendar.md`).
 - **Al più 2 chiusure automatiche per mail** (`CLOSURES_MAX_AUTO_PER_MAIL`),
   contate sulle righe già scritte per quella mail: anche una
   riclassificazione non riapre il tetto. **E al più 2 per THREAD (della

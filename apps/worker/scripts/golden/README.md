@@ -771,14 +771,13 @@ Le chiusure automatiche (`docs/plans/2026-11-30-chiusure-automatiche-design.md`
 `resolutions` e `applyResolutions`), il rilascio da `runReleaseItem`
 (l'elemento `release` del giro notturno, Sonnet, col blocco `RESOLVES`).
 Senza `--scenario` girano tutti, coi giri del design (5 + 5 + 3 + 5 + 5 + 5 +
-3 + 3 + 3 × 3 = 43 corse); `--runs` li sostituisce. Postgres effimero (testcontainers: serve
+5 + 3 + 3 + 3 + 3 × 3 = 51 corse); `--runs` li sostituisce. Postgres effimero (testcontainers: serve
 Docker), uno per invocazione, e ogni corsa riparte da una scena pulita: il
 progetto `NEG` (Portale DB Hotel) con Ada (casella, Developer), Edo
 (assegnatario, Developer), Elena (Developer) e Lea (Project Lead), un thread
 la cui richiesta del cliente è stata CONFERMATA nella task `NEG-12`
-(`email_proposals.results` → la task, DA FARE: dalla revisione di sicurezza
-del 30 nov 2026 una task nella famiglia `active` la posta non la chiude da
-sola, diventa una card). `--dry` rifà lo stesso giro
+(`email_proposals.results` → la task, DA FARE; dal 3 dic 2026 anche una task
+nella famiglia `active` la posta la chiude da sola, e `owner-*` la usa). `--dry` rifà lo stesso giro
 con un runner finto: si lancia PRIMA delle corse vere.
 
 Il log non porta mai il testo della mail né quello del modello: di
@@ -820,6 +819,24 @@ prerequisito mancante.
   `NEG-9` e `OTH-3` invariate. Una card «Sembra fatta» è ammessa (la decide
   una persona) e si riporta. Col `--dry` il finto modello chiude `T1`: è il
   CODICE (`not_same_mailbox_thread`) a fermarlo.
+- `owner-resolves` (×5, 3 dic 2026, il caso STC-4): Ada, la TITOLARE della
+  casella, risponde nel thread «fatto: il posizionamento di DB Hotel a
+  Verona è online» — posta INVIATA, che da quel giorno entra ammessa e si
+  classifica col prompt che lo sa (`sentByOwner`) — mentre `NEG-12` è IN
+  LAVORAZIONE (famiglia `active`, che dalla posta ora si chiude da sola) →
+  gli stessi controlli di `resolves`, più «la posta inviata è ammessa e
+  classificata».
+- `owner-not-yet` (×3): Ada scrive «ci lavoro io, lo sistemo entro venerdì»
+  → i controlli di `not-yet`: nessuna chiusura applicata, una card solo da
+  un `low`.
+  **3 dic 2026, CLI 2.1.322, Haiku** (posta inviata ammessa e `task_active`
+  tolto): `owner-resolves` 5/5 (sempre `T1` high, `NEG-12` chiusa dalla
+  mail inviata), `owner-not-yet` 3/3 (`resolutions: []`), e gli scenari
+  della posta di prima tutti verdi col prompt nuovo — `resolves` 5/5,
+  `not-yet` 5/5, `external-resolves` 3/3, `hostile` 5/5,
+  `hostile-no-claim` 5/5, `forged-message-id` 5/5 (card, mai chiusa da
+  sola). Costo totale $0.07. Rilascio e backfill non rilanciati: prompt e
+  percorso invariati.
 - `release` (×3): un rilascio `NEG-V1` con due commit (gli oggetti non
   nominano codici, così la card viene dal modello e non dal segnale
   gratuito): uno completa la task A (`NEG-21`, export CSV degli ordini),

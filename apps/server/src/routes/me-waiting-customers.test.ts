@@ -106,6 +106,19 @@ describe("GET /api/me/waiting-customers", () => {
     expect(await read(me.headers)).toEqual({ items: [], total: 0 });
   });
 
+  it("la posta INVIATA ora entra ammessa (3 dic 2026), ma progetto, stato e oggetto vengono ancora dall'ultima RICEVUTA", async () => {
+    const me = await person();
+    const p = await project();
+    await addMember(app, p.id, me.id);
+    const { threadId } = await waiting(me.box.id, p.id, { receivedAt: ago(30) });
+    // La mia risposta, AMMESSA e classificata senza progetto (`ignored`), poi il cliente scrive ancora (contesto).
+    await msg(me.box.id, threadId, { fromAddress: me.box.email, receivedAt: ago(28), admitted: true, status: "ignored", importance: "normal", subject: "Re: mia" });
+    await msg(me.box.id, threadId, { receivedAt: ago(26), admitted: false });
+    const page = await read(me.headers);
+    expect(page.total).toBe(1);
+    expect(page.items[0]).toMatchObject({ threadId, subject: "Preventivo", project: { id: p.id } });
+  });
+
   it("il giudizio di un messaggio che non è più l'ultimo non conta", async () => {
     const me = await person();
     const p = await project();
