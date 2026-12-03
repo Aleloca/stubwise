@@ -8582,16 +8582,16 @@ deploy o di un rollback che la tocca.
 
   -- 2. la proposta eseguita dal giro torna chiusa da una mail come prima del 3 dic 2026
   with giri(id) as (values ('<giro>'::uuid))
-  update email_proposals p set status = 'ignored', results = null, decided_by_user_id = null,
+  update email_proposals p set status = 'ignored', results = null, decided_by_user_id = null, decided_at = null,
          outcome = jsonb_build_object('type', 'resolved_by_message', 'byEmailMessageId', p.outcome->>'byEmailMessageId'),
          updated_at = now()
    where p.status = 'actioned' and p.outcome->>'type' = 'already_done' and p.outcome->>'auto' = 'true'
      and exists (select 1 from closures c where c.backfill_run_id in (select id from giri)
                   and c.target_kind = 'email_proposal' and c.target_id = p.id and c.state = 'applied');
 
-  -- 3. via le righe di ciò che è nato chiuso dal giro
+  -- 3. via le righe di ciò che è nato chiuso dal giro (non un «Riapri» di una persona: quella traccia resta)
   with giri(id) as (values ('<giro>'::uuid))
-  delete from closures c where c.backfill_run_id in (select id from giri) and c.source_code like 'proposal:%';
+  delete from closures c where c.backfill_run_id in (select id from giri) and c.source_code like 'proposal:%' and c.state <> 'reopened';
 
   -- 4. le task chiuse da sole dal giro: si riaprono
   with giri(id) as (values ('<giro>'::uuid)),

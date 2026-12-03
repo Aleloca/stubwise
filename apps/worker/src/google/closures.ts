@@ -256,6 +256,10 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
   }
   if (stats.dropped > 0) logger.warn(`google: mail ${params.emailMessageId}: ${stats.dropped} risoluzioni scartate (id non mostrati)`);
   if (picked.length === 0) return stats;
+  // Il limite per mail PRIMA dell'ordinamento, nell'ordine del modello: una
+  // proposta che poi non fa niente (low, tetto pieno, chiusure spente) non deve
+  // togliere il posto a una task o a una richiesta (seconda review della #186).
+  picked.splice(CLOSURES_MAX_PER_MAIL);
   // Le PROPOSTE prima delle task e delle richieste (revisione della #186): una
   // proposta eseguita può toccare una task che la stessa mail chiude
   // (`update_ticket` → in lavorazione). Chiudendo la task DOPO, la sua
@@ -276,7 +280,7 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
     ? mailProposalCloseExecutor(await getContentLanguage(db))
     : undefined;
 
-  for (const { target: shown, confidence } of picked.slice(0, CLOSURES_MAX_PER_MAIL)) {
+  for (const { target: shown, confidence } of picked) {
     const target: ClosureTarget = { kind: shown.kind, id: shown.id, projectId: shown.projectId };
     try {
       if (confidence === "low" && target.kind === "email_proposal") continue;

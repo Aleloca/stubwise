@@ -14,7 +14,7 @@ import {
 } from "@stubwise/db";
 import { t, type Language } from "@stubwise/i18n";
 import { ticketPrioritySchema, ticketStatusSchema, type MailProposal, type TicketPriority, type TicketStatus } from "@stubwise/shared";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, inArray } from "drizzle-orm";
 import { createMilestoneAlreadyDone, createRequestAlreadyDone, createTaskAlreadyDone } from "./already-done.js";
 import { enqueueBacklogIntake } from "./backlog-intake.js";
 import { addSystemComment } from "./comment-write.js";
@@ -343,6 +343,20 @@ export function mailProposalCloseExecutor(
       const viewers = new Set(await projectViewerIds(tx, row.proposal.projectId));
       if (assignees.some((a) => !viewers.has(a))) return { executed: false, reason: "invalid_assignee" };
     }
+    // «Toccata dopo la proposta» si fotografa UNA volta, prima di eseguire: un
+    // primo `update_ticket` della stessa proposta scrive un evento, e non deve
+    // far saltare il secondo sulla stessa task (seconda review della #186).
+    const touchedSinceProposal = new Set<string>();
+    if (opts.skipUpdatesTouchedSinceProposal) {
+      const updated = [...new Set(actions.filter((a) => a.type === "update_ticket" && typeof a.args.ticketId === "string").map((a) => a.args.ticketId as string))];
+      if (updated.length > 0) {
+        const rows = await tx
+          .selectDistinct({ ticketId: ticketEvents.ticketId })
+          .from(ticketEvents)
+          .where(and(inArray(ticketEvents.ticketId, updated), gt(ticketEvents.createdAt, row.proposal.createdAt)));
+        for (const r of rows) touchedSinceProposal.add(r.ticketId);
+      }
+    }
     const out = await runMailProposalActions(tx, {
       proposal: row.proposal,
       projectCode: row.projectCode,
@@ -358,18 +372,7 @@ export function mailProposalCloseExecutor(
       threadId: row.threadId,
       decisionRef: { auto: true, byEmailMessageId: emailMessageId },
       closureIdFor: () => randomUUID(),
-      ...(opts.skipUpdatesTouchedSinceProposal
-        ? {
-            skipUpdateIf: async (ticketId: string) => {
-              const [touched] = await tx
-                .select({ id: ticketEvents.id })
-                .from(ticketEvents)
-                .where(and(eq(ticketEvents.ticketId, ticketId), gt(ticketEvents.createdAt, row.proposal.createdAt)))
-                .limit(1);
-              return touched !== undefined;
-            },
-          }
-        : {}),
+      ...(opts.skipUpdatesTouchedSinceProposal ? { skipUpdateIf: async (ticketId: string) => touchedSinceProposal.has(ticketId) } : {}),
     });
     return {
       executed: true,
