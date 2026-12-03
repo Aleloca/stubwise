@@ -135,6 +135,15 @@ describe("GET /api/me/waiting-customers", () => {
     expect((await read(me.headers)).items[0]).toMatchObject({ threadId, subject: "Falsa" });
   });
 
+  it("una risposta del titolare da un ALIAS (SENT) è mia: chiude l'attesa e non è il cliente", async () => {
+    const me = await person();
+    const p = await project();
+    await addMember(app, p.id, me.id);
+    const { threadId } = await waiting(me.box.id, p.id, { receivedAt: ago(30) });
+    await msg(me.box.id, threadId, { fromAddress: "supporto@acme.com", labels: ["SENT"], receivedAt: ago(26), admitted: true });
+    expect((await read(me.headers)).items.map((i) => i.threadId)).not.toContain(threadId);
+  });
+
   it("il giudizio di un messaggio che non è più l'ultimo non conta", async () => {
     const me = await person();
     const p = await project();

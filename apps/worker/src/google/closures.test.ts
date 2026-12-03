@@ -508,27 +508,76 @@ describe("le risoluzioni dopo la classificazione", () => {
     expect(prompt).not.toContain("(the mailbox owner)");
   });
 
-  it("gemelli fra caselle (revisione della #188): la copia INVIATA di Ada e quella RICEVUTA di Bruno (in copia) si classificano ognuna col suo prompt, e la copia di Ada chiude nel thread di Ada", async () => {
+  it("gemelli fra caselle, insieme in coda: guida la copia INVIATA di Ada (prompt del titolare, chiude nel suo thread); la RICEVUTA di Bruno aspetta e poi copia, senza run", async () => {
     const s = await scenario();
     const [t1] = s.taskIds as [string];
     await db.update(emailMessages).set({ fromAddress: s.account.email, fromName: "Ada", labels: ["SENT"], ccAddresses: ["bruno@acme.com"] }).where(eq(emailMessages.id, s.reply.id));
     const [ws] = await db.select({ id: googleWorkspaces.id }).from(googleWorkspaces).limit(1);
     const [bruno] = await db.insert(googleAccounts).values({ userId: s.bruno, workspaceId: ws!.id, email: `bruno-box-${randomUUID()}@acme.com`, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
-    // La copia di Bruno: stesso Message-ID, ricevuta, in un thread suo.
-    await mail(bruno!.id, `t-${randomUUID()}`, { rfcMessageId: s.reply.rfcMessageId, fromAddress: s.account.email, fromName: "Ada", labels: ["INBOX"] });
+    const brunoCopy = await mail(bruno!.id, `t-${randomUUID()}`, { rfcMessageId: s.reply.rfcMessageId, fromAddress: s.account.email, fromName: "Ada", labels: ["INBOX"] });
 
-    // Prima Bruno (la sua copia non deve fare da gemella a quella di Ada), poi Ada.
-    const brunoRunner = new FakeRunner([reply([])]);
+    const brunoRunner = new FakeRunner([]);
     await classifyNewMessagesV2(deps(brunoRunner), bruno!.id);
+    expect(brunoRunner.calls).toEqual([]);
     const adaRunner = new FakeRunner([reply([{ target: "T1", confidence: "high" }])]);
     await classifyNewMessagesV2(deps(adaRunner), s.account.id);
+    await classifyNewMessagesV2(deps(brunoRunner), bruno!.id);
 
+    expect(adaRunner.calls).toHaveLength(1);
+    expect(adaRunner.calls[0]!.prompt).toContain("written BY the mailbox owner");
+    expect(brunoRunner.calls).toEqual([]);
+    const [b] = await db.select({ state: emailMessages.classificationState }).from(emailMessages).where(eq(emailMessages.id, brunoCopy.id));
+    expect(b!.state).toBe("done");
+    expect(await closed(t1)).toBe(true);
+    expect((await closureRows()).filter((r) => r.state === "applied").map((r) => r.sourceRef)).toEqual([s.reply.id]);
+  });
+
+  it("gemelli fra caselle, la RICEVUTA classificata prima che entri la copia inviata: la copia di Ada fa SOLO le risoluzioni (niente proposte, la lettura di Bruno)", async () => {
+    const s = await scenario();
+    const [t1] = s.taskIds as [string];
+    const [ws] = await db.select({ id: googleWorkspaces.id }).from(googleWorkspaces).limit(1);
+    const [bruno] = await db.insert(googleAccounts).values({ userId: s.bruno, workspaceId: ws!.id, email: `bruno-box-${randomUUID()}@acme.com`, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
+    // La copia di Ada non è ancora entrata: la riga del test aspetta, fuori coda.
+    await db.update(emailMessages).set({ status: "ignored", classificationState: "failed" }).where(eq(emailMessages.id, s.reply.id));
+    await mail(bruno!.id, `t-${randomUUID()}`, { rfcMessageId: s.reply.rfcMessageId, fromAddress: s.account.email, fromName: "Ada", labels: ["INBOX"] });
+    const brunoRunner = new FakeRunner([JSON.stringify({ importance: "high", dueDate: null, summary: "Fatto", projects: [] })]);
+    await classifyNewMessagesV2(deps(brunoRunner), bruno!.id);
     expect(brunoRunner.calls).toHaveLength(1);
-    expect(brunoRunner.calls[0]!.prompt).not.toContain("mailbox OWNER");
+
+    // Entra la copia inviata di Ada: il suo run propone anche una task, che si scarta.
+    await db.update(emailMessages).set({ fromAddress: s.account.email, fromName: "Ada", labels: ["SENT"], status: "new", classificationState: null }).where(eq(emailMessages.id, s.reply.id));
+    const adaRunner = new FakeRunner([
+      JSON.stringify({
+        importance: "low",
+        dueDate: null,
+        summary: "Fatto",
+        projects: [{ projectId: s.projectId, proposals: [{ type: "create_task", title: "Da scartare", description: "" }] }],
+        resolutions: [{ target: "T1", confidence: "high" }],
+      }),
+    ]);
+    await classifyNewMessagesV2(deps(adaRunner), s.account.id);
+
     expect(adaRunner.calls).toHaveLength(1);
     expect(adaRunner.calls[0]!.prompt).toContain("written BY the mailbox owner");
     expect(await closed(t1)).toBe(true);
-    expect((await closureRows()).filter((r) => r.state === "applied").map((r) => r.sourceRef)).toEqual([s.reply.id]);
+    const [ada] = await db.select().from(emailMessages).where(eq(emailMessages.id, s.reply.id));
+    // La lettura è quella di Bruno (importanza alta), e nessuna proposta nasce dalla copia di Ada.
+    expect(ada).toMatchObject({ classificationState: "done", importance: "high" });
+    expect(await db.select().from(emailProposals).where(eq(emailProposals.emailMessageId, s.reply.id))).toEqual([]);
+  });
+
+  it("la copia inviata con una lettura già fatta e NESSUNA voce da chiudere nel thread: nessun run, copia e basta", async () => {
+    const s = await scenario({ taskCount: 0 });
+    const [ws] = await db.select({ id: googleWorkspaces.id }).from(googleWorkspaces).limit(1);
+    const [bruno] = await db.insert(googleAccounts).values({ userId: s.bruno, workspaceId: ws!.id, email: `bruno-box-${randomUUID()}@acme.com`, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
+    await db.update(emailMessages).set({ status: "ignored", classificationState: "failed" }).where(eq(emailMessages.id, s.reply.id));
+    await mail(bruno!.id, `t-${randomUUID()}`, { rfcMessageId: s.reply.rfcMessageId, labels: ["INBOX"], status: "ignored", classificationState: "done", importance: "normal" });
+    await db.update(emailMessages).set({ fromAddress: s.account.email, labels: ["SENT"], status: "new", classificationState: null }).where(eq(emailMessages.id, s.reply.id));
+    const adaRunner = new FakeRunner([]);
+    await classifyNewMessagesV2(deps(adaRunner), s.account.id);
+    expect(adaRunner.calls).toEqual([]);
+    const [ada] = await db.select({ state: emailMessages.classificationState }).from(emailMessages).where(eq(emailMessages.id, s.reply.id));
+    expect(ada!.state).toBe("done");
   });
 
   it("gemelli fra caselle: due copie RICEVUTE si copiano ancora (una classificazione sola)", async () => {

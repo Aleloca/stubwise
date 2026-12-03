@@ -751,7 +751,10 @@ async function filterAlreadyIngested(db: Db, accountId: string, ids: string[]): 
 /**
  * Tira dentro i FRATELLI del thread di un messaggio appena ammesso, come
  * CONTESTO (design §2, Task 8): `admitted: false`, corpi capati come per
- * l'ammesso, mai una proposta.
+ * l'ammesso, mai una proposta. Tranne la posta MANDATA dalla casella e
+ * scritta da una persona (etichetta `SENT`, non un'automazione) e arrivata DOPO
+ * il messaggio ammesso, che dal 3 dic 2026 entra ammessa e in coda come dal
+ * ramo della posta mandata.
  *
  * ⚠️ **Un fallimento qui non deve costare il messaggio ammesso né il
  * cursore.** L'ammesso è già stato inserito dal chiamante, e il contesto è
@@ -795,9 +798,23 @@ async function ingestThreadContext(
   for (const sibling of thread.messages) {
     if (sibling.id === admittedMessage.id) continue;
     const text = sibling.payload ? extractText(sibling.payload) : "";
+    // Un fratello MANDATO dalla casella (etichetta `SENT`) e scritto da una
+    // persona entra AMMESSO e in coda, come dal ramo della posta mandata
+    // (revisione della #188): altrimenti, entrato qui come contesto, quel ramo
+    // lo troverebbe già presente (`onConflictDoNothing`) e il «fatto» del
+    // titolare resterebbe contesto per sempre — al resync (le ricevute si
+    // elencano prima delle mandate) e quando la mail del cliente e la risposta
+    // arrivano nello stesso giro. I fratelli RICEVUTI restano contesto, e
+    // anche le mandate PRECEDENTI al messaggio appena entrato: sono storia del
+    // thread, e ammetterle classificherebbe a ritroso le vecchie risposte di
+    // un thread lungo.
+    const afterAdmitted = (sibling.internalDate?.getTime() ?? 0) >= (admittedMessage.internalDate?.getTime() ?? Number.POSITIVE_INFINITY);
+    const sentByPerson =
+      isSentByMailbox(sibling) && afterAdmitted && (await outgoingOf(deps.db, account.id, sibling.id, sibling.headers["message-id"]?.trim() || null))?.automation !== true;
     const rows = await deps.db
       .insert(emailMessages)
       .values(
+        // Il contesto resta com'era (`status = 'new'`, `admitted = false`: la potatura in due passi lo conta così).
         buildEmailMessageInsert({
           accountId: account.id,
           message: sibling,
@@ -806,7 +823,7 @@ async function ingestThreadContext(
           candidateProjectIds: [],
           scopeProjectIds: [],
           now,
-          admitted: false,
+          admitted: sentByPerson,
         }),
       )
       .onConflictDoNothing()

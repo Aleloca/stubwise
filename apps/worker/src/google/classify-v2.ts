@@ -531,8 +531,8 @@ export async function classifyNewMessagesV2(deps: ClassifyV2Deps, accountId: str
           select 1 from email_messages o
           join google_accounts oa on oa.id = o.account_id
           where o.rfc_message_id = ${emailMessages.rfcMessageId}
-            and o.id < ${emailMessages.id}
-            and ${sameDirectionSql(sql`o.labels`)}
+            and o.id <> ${emailMessages.id}
+            and ${waitsForSql(sql`o.labels`, sql`o.id`)}
             and o.status = 'new' and o.admitted and o.classification_state is null
             and oa.proposals_enabled and oa.disabled_at is null
             and (oa.proposals_since is null or (o.created_at >= oa.proposals_since and o.received_at >= oa.proposals_since))
@@ -577,8 +577,11 @@ export async function classifyNewMessagesV2(deps: ClassifyV2Deps, accountId: str
         if (copied === "classified") await closeOlder(message);
         continue;
       }
+      // La copia INVIATA del titolare, con una RICEVUTA già classificata: solo
+      // le risoluzioni, nella sua casella (vedi `waitsForSql`).
+      const readingOf = message.rfcMessageId && isSentByMailbox({ labelIds: message.labels }) ? await doneTwin(deps.db, message, "any") : null;
       if (cooldown > 0 && (await threadClassifiedRecently(deps.db, message.threadId, cooldown))) continue;
-      const outcome = await classifyOne(deps, lang, message);
+      const outcome = await classifyOne(deps, lang, message, readingOf);
       if (outcome === "deferred") break;
       stats[outcome] += 1;
       if (outcome === "classified") await closeOlder(message);
@@ -592,36 +595,38 @@ export async function classifyNewMessagesV2(deps: ClassifyV2Deps, accountId: str
 }
 
 /**
- * Il gemello di `email_messages` per Message-ID è nella STESSA DIREZIONE
- * (revisione della #188): una copia INVIATA (etichetta `SENT`, quella del
- * titolare che scrive) e una RICEVUTA (un collega in copia) non sono gemelle.
- * Ognuna si classifica col SUO prompt — «scritta dal titolare» o ricevuta —
- * e fa le sue risoluzioni sul thread della SUA casella (`sameMailboxThread`).
- * Due copie ricevute in caselle diverse continuano a copiarsi.
- * `labels` è la colonna dell'altra copia, come SQL.
+ * UNA LETTURA PER MAIL, e la copia del TITOLARE guida (revisione della #188,
+ * 3 dic 2026). Le copie della stessa mail (stesso Message-ID) in caselle
+ * diverse sono di due direzioni: la copia INVIATA del titolare (etichetta
+ * `SENT`) e le copie RICEVUTE dei colleghi in copia. La regola:
+ * - **chi aspetta chi** ({@link waitsForSql}): una ricevuta aspetta una
+ *   ricevuta con l'id più basso (come prima) E ogni copia inviata ancora in
+ *   coda; un'inviata aspetta solo un'inviata con l'id più basso. Così, se le
+ *   due copie sono in coda insieme, legge la mail il TITOLARE;
+ * - **una ricevuta copia da QUALSIASI gemella già classificata** (inviata o
+ *   ricevuta), senza rifare le risoluzioni ({@link copyFromTwin}): la parte
+ *   proposte (proposte e `supersedes`) ha UNA lettura;
+ * - **un'inviata copia solo da un'inviata**. Se invece trova già classificata
+ *   una RICEVUTA (la casella del collega è passata prima che la copia del
+ *   titolare entrasse), non copia: fa SOLO le risoluzioni, sul thread della
+ *   SUA casella e col prompt del titolare (il caso STC-4). La classificazione
+ *   gira intera (un prompt solo, lo stesso di sempre), ma le sue proposte e i
+ *   suoi `supersedes` si scartano e i campi della classificazione si copiano
+ *   dalla ricevuta: la mail resta con UNA lettura. Se il thread non ha voci
+ *   da chiudere, nessun run: si copia e basta.
+ * Le PROPOSTE restano comunque una per email e progetto (`rfc_message_id` col
+ * progetto, unico: `onConflictDoNothing`), coi destinatari di OGNI copia
+ * (`publish-shared.ts`).
+ * `labels`/`id` sono le colonne dell'altra copia, come SQL.
  */
-function sameDirectionSql(labels: SQL): SQL {
-  return sql`(('SENT' = any(${labels})) = ('SENT' = any(${emailMessages.labels})))`;
+function waitsForSql(labels: SQL, id: SQL): SQL {
+  const otherSent = sql`('SENT' = any(${labels}))`;
+  const thisSent = sql`('SENT' = any(${emailMessages.labels}))`;
+  return sql`((${otherSent} = ${thisSent} and ${id} < ${emailMessages.id}) or (${otherSent} and not ${thisSent}))`;
 }
 
-/**
- * Copia la classificazione di un gemello (stesso Message-ID, stessa
- * direzione: {@link sameDirectionSql}) già `done`, anche l'esito di una
- * SUPERATA nel suo thread: si paga una volta sola. Restituisce come esce la
- * copia, o `null` se non c'è un gemello.
- *
- * Le risoluzioni (chiusure automatiche) NON si rifanno qui: le ha già
- * applicate il gemello. Fra due copie RICEVUTE il thread è lo stesso per i
- * destinatari, e rifarle con l'id di questa copia aprirebbe un secondo tetto
- * di 2. Una copia INVIATA invece non copia mai da una ricevuta (né il
- * contrario): ognuna fa le sue, ciascuna col tetto della sua riga.
- *
- * Le PROPOSTE restano una per email e progetto (`rfc_message_id` col
- * progetto, unico): la copia che classifica per prima la scrive, l'altra non
- * ne crea una seconda (`onConflictDoNothing` più sotto) — i destinatari della
- * proposta sono quelli di OGNI copia dell'email (`publish-shared.ts`).
- */
-async function copyFromTwin(db: Db, message: MessageRow): Promise<"classified" | "ignored" | null> {
+/** Una gemella già classificata: per un'inviata solo un'inviata, per una ricevuta qualsiasi (le inviate per prime). */
+async function doneTwin(db: Db, message: MessageRow, direction: "sent" | "any"): Promise<MessageRow | null> {
   const [twin] = await db
     .select()
     .from(emailMessages)
@@ -630,11 +635,16 @@ async function copyFromTwin(db: Db, message: MessageRow): Promise<"classified" |
         eq(emailMessages.rfcMessageId, message.rfcMessageId!),
         ne(emailMessages.id, message.id),
         eq(emailMessages.classificationState, "done"),
-        sql`(('SENT' = any(${emailMessages.labels})) = ${message.labels.includes("SENT")})`,
+        direction === "sent" ? sql`('SENT' = any(${emailMessages.labels}))` : undefined,
       ),
     )
+    .orderBy(sql`('SENT' = any(${emailMessages.labels})) desc`, asc(emailMessages.id))
     .limit(1);
-  if (!twin) return null;
+  return twin ?? null;
+}
+
+/** I campi della classificazione della gemella su questa copia: la mail ha una lettura sola. */
+async function writeTwinReading(db: Db, message: MessageRow, twin: MessageRow): Promise<"classified" | "ignored"> {
   const status = twin.status === "ignored" ? "ignored" : "classified";
   await db
     .update(emailMessages)
@@ -652,6 +662,22 @@ async function copyFromTwin(db: Db, message: MessageRow): Promise<"classified" |
   return status;
 }
 
+/**
+ * Copia la classificazione di una gemella già `done` (stesso Message-ID,
+ * secondo {@link waitsForSql}: una ricevuta da qualsiasi copia, un'inviata
+ * solo da un'inviata), anche l'esito di una SUPERATA nel suo thread: si paga
+ * una volta sola. Restituisce come esce la copia, o `null` se non c'è.
+ *
+ * Le risoluzioni (chiusure automatiche) NON si rifanno qui: le ha già
+ * applicate la gemella (la copia del titolare nel suo thread, o una ricevuta
+ * nel thread dei destinatari), e rifarle con l'id di questa copia aprirebbe un
+ * secondo tetto di 2.
+ */
+async function copyFromTwin(db: Db, message: MessageRow): Promise<"classified" | "ignored" | null> {
+  const twin = await doneTwin(db, message, isSentByMailbox({ labelIds: message.labels }) ? "sent" : "any");
+  return twin ? writeTwinReading(db, message, twin) : null;
+}
+
 async function markV2Failed(db: Db, messageId: string, reason: string): Promise<void> {
   await db
     .update(emailMessages)
@@ -663,6 +689,12 @@ async function classifyOne(
   deps: ClassifyV2Deps,
   lang: Language,
   message: MessageRow,
+  /**
+   * La lettura che la mail ha GIÀ (una copia ricevuta classificata prima della
+   * copia inviata del titolare): si fanno SOLO le risoluzioni, i campi si
+   * copiano da lei, proposte e `supersedes` si scartano (`waitsForSql`).
+   */
+  readingOf: MessageRow | null = null,
 ): Promise<"classified" | "ignored" | "failed" | "deferred"> {
   const [owner] = await deps.db.select({ email: googleAccounts.email }).from(googleAccounts).where(eq(googleAccounts.id, message.accountId));
   // La posta INVIATA dal titolare della casella (ammessa dal 3 dic 2026):
@@ -696,6 +728,8 @@ async function classifyOne(
   const closable = shortIdsFor(
     await closureTargetsOfThread(deps.db, { accountId: message.accountId, threadId: message.threadId, projectIds: candidates.map((c) => c.id), excludeEmailMessageId: message.id }),
   );
+  // Solo le risoluzioni, e niente da chiudere nel thread: nessun run, la lettura che c'è.
+  if (readingOf && closable.length === 0) return writeTwinReading(deps.db, message, readingOf);
   const prompt = buildClassifyV2Prompt(lang, {
     from: message.fromName ? `${message.fromName} <${message.fromAddress}>` : message.fromAddress,
     subject: message.subject,
@@ -753,6 +787,12 @@ async function classifyOne(
   // Area 8, «Clienti in attesa» (J1): il giudizio nello schema, sul messaggio classificato.
   const judgment = storedJudgmentFrom(parsed.reply, deps.model, new Date());
   if (judgment !== null) await deps.db.update(emailMessages).set({ replyJudgment: judgment }).where(eq(emailMessages.id, message.id));
+  if (readingOf) {
+    // La mail ha già la sua lettura: si copia, e di questo run si tengono solo le risoluzioni.
+    const status = await writeTwinReading(deps.db, message, readingOf);
+    await resolveFromRun(deps, message, parsed.resolutions, closable, recipientIds);
+    return status;
+  }
   const result = revalidateV2(parsed, candidates, deps.maxProjectsPerMessage ?? GMAIL_MAX_PROJECTS_PER_MESSAGE);
   const withActions = result.projects.filter((p) => p.actions.length > 0);
   const hasProposal = withActions.length > 0 || result.uncertainProjectIds.length > 0;
@@ -829,21 +869,31 @@ async function classifyOne(
   // Chiusure automatiche (design §2.1, §3): DOPO la classificazione, ognuna nella
   // sua transazione (`applyResolutions`), anche quando la mail non propone niente
   // («risolto, grazie»). Mai la causa di una classificazione fallita.
-  if (closable.length > 0 && parsed.resolutions.length > 0) {
-    try {
-      await applyResolutions(deps.db, {
-        emailMessageId: message.id,
-        resolutions: parsed.resolutions,
-        shown: closable,
-        mailRecipientIds: recipientIds,
-        closuresAuto: deps.closuresAuto ?? true,
-        ...(deps.logger ? { logger: deps.logger } : {}),
-      });
-    } catch (err) {
-      deps.logger?.error(`google: chiusure dalla mail ${message.id} interrotte: ${err instanceof Error ? err.name : "errore"}`);
-    }
-  }
+  await resolveFromRun(deps, message, parsed.resolutions, closable, recipientIds);
   return hasProposal ? "classified" : "ignored";
+}
+
+/** Le chiusure automatiche di un run, ognuna nella sua transazione. Mai la causa di una classificazione fallita. */
+async function resolveFromRun(
+  deps: ClassifyV2Deps,
+  message: MessageRow,
+  resolutions: ClassifyV2Output["resolutions"],
+  closable: readonly ShownClosureTarget[],
+  recipientIds: readonly string[],
+): Promise<void> {
+  if (closable.length === 0 || resolutions.length === 0) return;
+  try {
+    await applyResolutions(deps.db, {
+      emailMessageId: message.id,
+      resolutions,
+      shown: closable,
+      mailRecipientIds: recipientIds,
+      closuresAuto: deps.closuresAuto ?? true,
+      ...(deps.logger ? { logger: deps.logger } : {}),
+    });
+  } catch (err) {
+    deps.logger?.error(`google: chiusure dalla mail ${message.id} interrotte: ${err instanceof Error ? err.name : "errore"}`);
+  }
 }
 
 interface OpenThreadProposal {

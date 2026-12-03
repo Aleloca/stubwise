@@ -2816,6 +2816,28 @@ describe("la posta MANDATA nei thread che Stubwise ha (area 6, F3)", () => {
     expect(rows.find((r) => r.gmailMessageId === "risposta")).toMatchObject({ admitted: true, threadId: "thread-x" });
   });
 
+  for (const variant of ["resync", "stesso giro"] as const) {
+    it(`revisione della #188 (${variant}): una risposta del titolare tirata dentro dal THREAD entra ammessa; una mandata PRECEDENTE resta contesto`, async () => {
+      const at = (h: number) => new Date(Date.UTC(2026, 8, 7, h));
+      const thread = () => [
+        message({ id: "vecchia", threadId: "thread-r", from: `Io <${MAILBOX}>`, labels: ["SENT"], body: "Vi scrivo per il preventivo.", internalDate: at(7) }),
+        message({ id: "domanda", threadId: "thread-r", from: "Cliente <c@cliente.com>", body: "Mi mandate il preventivo?", internalDate: at(8) }),
+        message({ id: "fatto", threadId: "thread-r", from: `Io <${MAILBOX}>`, labels: ["SENT"], body: "Fatto, eccolo.", internalDate: at(9) }),
+      ];
+      const byId = Object.fromEntries(thread().map((m) => [m.id, m]));
+      const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), ...(variant === "stesso giro" ? { gmailHistoryId: "1000" } : {}) });
+      const gmail =
+        variant === "resync"
+          ? fakeGmail({ listed: ["domanda"], listedSent: ["fatto"], messages: byId, threads: { "thread-r": thread() } })
+          : fakeGmail({ history: { addedMessageIds: ["domanda", "fatto"], historyId: "1010" }, messages: byId, threads: { "thread-r": thread() } });
+      await pollGoogleOnce({ ...deps(account, gmail), runner: fakeRunner(IGNORED_OUTPUT) });
+      const rows = await db.select().from(emailMessages).where(eq(emailMessages.accountId, account.id));
+      expect(rows.find((r) => r.gmailMessageId === "fatto")).toMatchObject({ admitted: true });
+      expect(rows.find((r) => r.gmailMessageId === "domanda")).toMatchObject({ admitted: true });
+      expect(rows.find((r) => r.gmailMessageId === "vecchia")).toMatchObject({ admitted: false });
+    });
+  }
+
   it("un'email NUOVA mandata da Stubwise entra anche senza un thread noto (crea la sua conversazione)", async () => {
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
     const { mailOutgoing } = await import("@stubwise/db");

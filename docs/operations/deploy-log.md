@@ -8724,9 +8724,11 @@ deploy o di un rollback che la tocca.
      `From` (revisione di sicurezza). Una mail mandata da un'AUTOMAZIONE
      resta contesto. Le automazioni non la vedono (`automationMailIn` resta
      la posta ricevuta), i fratelli del thread restano contesto, le righe
-     entrate prima restano contesto. Una copia mandata e una ricevuta della
-     stessa mail non sono più gemelle: si classificano ognuna col suo
-     prompt;
+     entrate prima restano contesto. Fra le copie della stessa mail in più
+     caselle guida quella MANDATA (le ricevute copiano da lei); se una
+     ricevuta ha già classificato, la mandata fa solo le risoluzioni nella
+     sua casella. Una risposta del titolare tirata dentro col thread (dopo
+     il messaggio ricevuto) entra ammessa anche lei;
   2. dalla posta una task IN LAVORAZIONE (famiglia `active`) si chiude da
      sola come una da fare: il motivo `task_active` non c'è più.
   «Clienti in attesa» prende progetto, stato e oggetto dall'ultima ammessa
@@ -8754,9 +8756,9 @@ deploy o di un rollback che la tocca.
   La riga 63b18ffc deve avere `sent = true` (è l'etichetta a dire «scritta
   dal titolare»). Un'altra copia `sent = true` già `done` (stessa mail,
   un'altra casella del titolare) la farebbe copiare senza rifare le
-  chiusure; le copie RICEVUTE dai colleghi (`sent = false`) non contano più
-  (gemelli per direzione). Se va bene, la si ammette e la si rimette in
-  coda:
+  chiusure. Una copia RICEVUTA già `done` (un collega in copia) invece va
+  bene: la copia del titolare farà solo le risoluzioni, nella sua casella
+  (un run). Se va bene, la si ammette e la si rimette in coda:
   ```sql
   update email_messages
      set admitted = true, status = 'new', classification_state = null, outcome = null, error = null

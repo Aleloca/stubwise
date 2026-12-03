@@ -654,19 +654,34 @@
   - **Una mail mandata da un'AUTOMAZIONE resta CONTESTO**
     (`mail_outgoing.automation_run_id`, decisione di 46): ammessa è solo
     quella scritta da una persona, dal compositore di Stubwise o da Gmail.
-  - **I gemelli vanno per DIREZIONE**: una copia mandata (`SENT`) e una
-    ricevuta (un collega in copia) non sono gemelle (`copyFromTwin` e la
-    scelta di chi guida, `sameDirectionSql` in `classify-v2.ts`). Ognuna si
-    classifica col suo prompt e fa le sue risoluzioni sul thread della SUA
-    casella; due copie ricevute continuano a copiarsi. Le PROPOSTE restano
-    una per email e progetto: la copia che classifica per prima la scrive,
-    l'altra non ne crea una seconda (`onConflictDoNothing`).
+  - **Una lettura per mail, e guida la copia del TITOLARE**
+    (`waitsForSql`, `copyFromTwin`, `doneTwin` in `classify-v2.ts`). Fra le
+    copie della stessa mail (stesso Message-ID) in caselle diverse, una
+    ricevuta aspetta ogni copia mandata (`SENT`) ancora in coda, e poi
+    copia da lei senza rifare le risoluzioni: la parte proposte (proposte e
+    `supersedes`) ha UNA lettura, ed è quella del titolare. Se una ricevuta
+    ha già classificato prima che la copia mandata entrasse, la mandata fa
+    SOLO le risoluzioni, nel thread della SUA casella e col prompt del
+    titolare (il caso STC-4): la classificazione gira intera, ma proposte e
+    `supersedes` si scartano e i campi si copiano dalla ricevuta; senza voci
+    da chiudere nel thread, nessun run. Due copie ricevute si copiano come
+    sempre, e le proposte restano una per email e progetto
+    (`onConflictDoNothing`).
+  - **Una risposta del titolare tirata dentro col THREAD entra ammessa**
+    (`ingestThreadContext`): se è `SENT`, scritta da una persona e arrivata
+    DOPO il messaggio ricevuto che l'ha tirata dentro. Altrimenti, al resync
+    (le ricevute si elencano prima delle mandate) o con la mail del cliente
+    e la risposta nello stesso giro, sarebbe entrata come contesto e il ramo
+    della posta mandata l'avrebbe trovata già presente. Le mandate
+    PRECEDENTI e i fratelli ricevuti restano contesto.
   - Cosa NON cambia: le automazioni (`automationMailIn` è la posta
     RICEVUTA), i fratelli (restano contesto), la potatura (una mandata
     ammessa si pota al primo passo con le condizioni degli ammessi).
     «Clienti in attesa» prende progetto, stato, importanza, oggetto e
     segnale dall'ultima AMMESSA E RICEVUTA (senza `SENT`,
-    `waiting-customers.ts`), come prima.
+    `waiting-customers.ts`), come prima; il cliente e «l'ultimo è mio»
+    riconoscono anche `SENT` (una risposta da un alias è mia). Il backfill
+    delle chiusure segna «(the mailbox owner)» le prove `SENT`.
   **`admitted = false` non diventa mai una card, in nessun percorso**: non
   viene classificato, non genera proposte, esiste per farsi leggere. Chi
   aggiunge un percorso che parte da `email_messages` verifichi quel campo.

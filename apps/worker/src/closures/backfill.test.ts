@@ -632,6 +632,19 @@ describe("il marcatore del giro (0255) e il rollback del deploy-log", () => {
     expect((await db.select().from(closures).where(eq(closures.targetId, card170)))[0]).toMatchObject({ state: "suggested" });
   });
 
+  it("una prova MANDATA dal titolare (etichetta SENT) porta il segno «(the mailbox owner)» nel prompt, come nella classificazione; una ricevuta no", async () => {
+    const p = await project();
+    const account = await mailbox();
+    const t = await task(p.projectId, "Spostare DB Hotel");
+    const th = await threadFor(account, p.projectId, [t]);
+    await db.update(emailMessages).set({ labels: ["SENT"], fromAddress: "box@acme.com" }).where(eq(emailMessages.id, th.resolved!.id));
+    const runner = new FakeRunner(() => ({ resolutions: [] }));
+    await runBackfill(deps(runner, [], true), options({ dry: true }));
+    const line = runner.calls[0]!.prompt.split("\n").find((l) => l.includes(SECRET_MAIL_TEXT))!;
+    expect(line).toContain("From: box@acme.com (the mailbox owner)");
+    expect(runner.calls[0]!.prompt.split("\n").filter((l) => l.includes("(the mailbox owner)"))).toHaveLength(1);
+  });
+
   it("--dry non scrive righe, quindi nessun marcatore; il giro non lo stampa", async () => {
     const p = await project();
     await task(p.projectId, "Qualcosa");

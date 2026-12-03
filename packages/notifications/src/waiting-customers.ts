@@ -124,7 +124,8 @@ export async function waitingCandidatesPage(db: Db, input: WaitingCandidatesInpu
         (array_agg(from_address order by received_at desc, id desc))[1] as addr,
         (array_agg(from_name order by received_at desc, id desc))[1] as name
       from email_messages
-      where account_id in (${ids}) and lower(from_address) not in (select e from instance)
+      -- Né una casella dell'istanza né posta MANDATA (SENT: anche da un alias della casella).
+      where account_id in (${ids}) and lower(from_address) not in (select e from instance) and not ('SENT' = any(labels))
       group by account_id, thread_id
     ),
     -- L'ultimo messaggio AMMESSO e RICEVUTO del thread. Dal 3 dic 2026 anche la
@@ -163,7 +164,8 @@ export async function waitingCandidatesPage(db: Db, input: WaitingCandidatesInpu
     join google_accounts a on a.id = last.account_id
     join adm on adm.account_id = last.account_id and adm.thread_id = last.thread_id
     join ext on ext.account_id = last.account_id and ext.thread_id = last.thread_id
-    where lower(last.from_address) <> lower(a.email)
+    -- L'ultimo non è mio: né dall'indirizzo della casella né posta MANDATA (SENT, alias compresi).
+    where lower(last.from_address) <> lower(a.email) and not ('SENT' = any(last.labels))
       and ext.at < ${input.cutoff.toISOString()}::timestamptz
       and adm.project_id is not null
       -- (e): new/failed (non classificato) e ogni stato non ignored passano; ignored solo con importanza alta.
