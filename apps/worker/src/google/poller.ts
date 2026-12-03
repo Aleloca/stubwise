@@ -100,7 +100,7 @@ import {
   GMAIL_RESYNC_MAX_MESSAGES,
   GMAIL_RESYNC_QUERY,
   GMAIL_RESYNC_SENT_QUERY,
-  isFromMailbox,
+  isSentByMailbox,
   isHistoryExpired,
   maxHistoryId,
   nextSyncDelayMs,
@@ -692,13 +692,16 @@ async function applyUnreadChanges(
   }
 }
 
-/** Il messaggio l'ha mandato Stubwise (un'email NUOVA crea così la sua conversazione)? */
-async function sentFromStubwise(db: Db, accountId: string, gmailMessageId: string, rfcMessageId: string | null): Promise<boolean> {
+/**
+ * L'invio di Stubwise che corrisponde al messaggio (un'email NUOVA crea così la
+ * sua conversazione), e se l'ha mandato un'AUTOMAZIONE. `null` = non da Stubwise.
+ */
+async function outgoingOf(db: Db, accountId: string, gmailMessageId: string, rfcMessageId: string | null): Promise<{ automation: boolean } | null> {
   // Dal `gmail_message_id` (scritto dal mittente dopo l'invio) o dal NOSTRO
   // Message-ID (review F3, punto 6): il poller può vedere l'email prima che il
   // mittente abbia registrato l'invio, e saltarla sarebbe per sempre.
   const [row] = await db
-    .select({ id: mailOutgoing.id })
+    .select({ id: mailOutgoing.id, automationRunId: mailOutgoing.automationRunId })
     .from(mailOutgoing)
     .where(
       and(
@@ -709,7 +712,7 @@ async function sentFromStubwise(db: Db, accountId: string, gmailMessageId: strin
       ),
     )
     .limit(1);
-  return Boolean(row);
+  return row ? { automation: row.automationRunId !== null } : null;
 }
 
 /** Il thread è già in Stubwise, per questa casella? */
@@ -874,7 +877,9 @@ async function syncGmail(
     // difesa che vale per entrambi.
     seenHistoryId = maxHistoryId(seenHistoryId, metadata.historyId);
 
-    if (isFromMailbox(metadata, ctx.credentials.email, account.sendAs.map((a) => a.email))) {
+    // MANDATA = l'etichetta `SENT` di Gmail, mai il `From` (che si falsifica:
+    // `isSentByMailbox`). Un `From` della casella senza `SENT` è posta ricevuta.
+    if (isSentByMailbox(metadata)) {
       // Area 6, F3 *(O)*: la posta MANDATA dalla casella entra SOLO nel thread
       // che Stubwise ha già (una risposta scritta da Stubwise o da Gmail) o se
       // l'ha mandata Stubwise. Un thread che Stubwise non ha resta fuori, come
@@ -888,12 +893,19 @@ async function syncGmail(
       // (`automationMailIn` è la posta RICEVUTA) e il contesto del thread
       // (`ingestThreadContext` gira solo per la ricevuta, e i fratelli restano
       // contesto).
-      if ((await threadKnown(deps.db, account.id, metadata.threadId)) || (await sentFromStubwise(deps.db, account.id, id, metadata.headers["message-id"]?.trim() || null))) {
+      // ECCEZIONE (decisione di 46, revisione della #188): una mail mandata da
+      // un'AUTOMAZIONE («Manda email», `mail_outgoing.automation_run_id`) resta
+      // CONTESTO come prima: non l'ha scritta una persona, e classificarla
+      // costerebbe una chiamata per ogni invio automatico. Ammessa è solo quella
+      // scritta da una persona, dal compositore di Stubwise o da Gmail.
+      const outgoing = await outgoingOf(deps.db, account.id, id, metadata.headers["message-id"]?.trim() || null);
+      if (outgoing || (await threadKnown(deps.db, account.id, metadata.threadId))) {
+        const byAutomation = outgoing?.automation === true;
         const sentFull = await gmail.getMessageFull({ accessToken: ctx.accessToken, id });
         const rows = await deps.db
           .insert(emailMessages)
-          .values(
-            buildEmailMessageInsert({
+          .values({
+            ...buildEmailMessageInsert({
               accountId: account.id,
               message: sentFull,
               text: sentFull.payload ? extractText(sentFull.payload) : "",
@@ -901,8 +913,10 @@ async function syncGmail(
               candidateProjectIds: [],
               scopeProjectIds: [],
               now: now(),
+              admitted: !byAutomation,
             }),
-          )
+            ...(byAutomation ? { status: "ignored" as const } : {}),
+          })
           .onConflictDoNothing()
           .returning({ id: emailMessages.id });
         if (rows.length > 0) ingested += 1;

@@ -634,22 +634,39 @@
   ricevuto (`ingestThreadContext`).
   ⚠️ **3 dic 2026, decisione del maintainer: la posta MANDATA dalla casella
   non è più contesto.** Entra come prima — solo in un thread che Stubwise
-  ha o se l'ha mandata Stubwise (`threadKnown`/`sentFromStubwise` del
-  poller, la posta che si ingerisce NON si allarga) — ma AMMESSA e in coda:
-  si classifica come una ricevuta. Il prompt sa che l'ha scritta il
-  titolare (`sentByOwner` di `buildClassifyV2Prompt`, stessa regola di
-  `isFromMailbox`: indirizzo o alias): un «fatto» o un «lo faccio io» detto
-  da lui è il segnale più forte, e il giudizio «devo rispondere?» di
-  «Clienti in attesa» non si chiede. Le righe di posta mandata entrate
-  PRIMA restano contesto (nessun backfill). Cosa NON cambia: le
-  automazioni (`automationMailIn` è la posta RICEVUTA), i fratelli
-  (restano contesto), il gemello in un'altra casella (`copyFromTwin`: una
-  classificazione per Message-ID; se guida la copia mandata, le copie
-  ricevute dai colleghi la copiano), la potatura (una mandata ammessa si
-  pota al primo passo con le condizioni degli ammessi). «Clienti in attesa»
-  prende progetto, stato, importanza e oggetto dall'ultima AMMESSA E
-  RICEVUTA (`waiting-customers.ts`), come prima: la posta mandata non
-  c'entra.
+  ha o se l'ha mandata Stubwise (`threadKnown`/`outgoingOf` del poller, la
+  posta che si ingerisce NON si allarga) — ma AMMESSA e in coda: si
+  classifica come una ricevuta. Il prompt sa che l'ha scritta il titolare
+  (`sentByOwner` di `buildClassifyV2Prompt`): un «fatto» o un «lo faccio
+  io» detto da lui è il segnale più forte, e il giudizio «devo
+  rispondere?» di «Clienti in attesa» non si chiede. Le righe di posta
+  mandata entrate PRIMA restano contesto (nessun backfill).
+  - **«Mandata» è l'etichetta `SENT` di Gmail, MAI l'header `From`**
+    (`isSentByMailbox` di `apps/worker/src/google/sync.ts`, revisione di
+    sicurezza della #188): il `From` lo sceglie chi scrive, e un cliente
+    nel thread con `From: titolare@…` avrebbe il prompt «scritto dal
+    titolare». Un `From` della casella senza `SENT` è posta RICEVUTA, col
+    prompt della ricevuta. Scelta: `SENT` da solo, non «`SENT` e non
+    `INBOX`» — una mail mandata a sé stessi ha entrambe ed è comunque del
+    titolare. La stessa regola vale in classificazione (`labels` della
+    riga), per i messaggi precedenti marcati «(the mailbox owner)», per i
+    gemelli e per «Clienti in attesa».
+  - **Una mail mandata da un'AUTOMAZIONE resta CONTESTO**
+    (`mail_outgoing.automation_run_id`, decisione di 46): ammessa è solo
+    quella scritta da una persona, dal compositore di Stubwise o da Gmail.
+  - **I gemelli vanno per DIREZIONE**: una copia mandata (`SENT`) e una
+    ricevuta (un collega in copia) non sono gemelle (`copyFromTwin` e la
+    scelta di chi guida, `sameDirectionSql` in `classify-v2.ts`). Ognuna si
+    classifica col suo prompt e fa le sue risoluzioni sul thread della SUA
+    casella; due copie ricevute continuano a copiarsi. Le PROPOSTE restano
+    una per email e progetto: la copia che classifica per prima la scrive,
+    l'altra non ne crea una seconda (`onConflictDoNothing`).
+  - Cosa NON cambia: le automazioni (`automationMailIn` è la posta
+    RICEVUTA), i fratelli (restano contesto), la potatura (una mandata
+    ammessa si pota al primo passo con le condizioni degli ammessi).
+    «Clienti in attesa» prende progetto, stato, importanza, oggetto e
+    segnale dall'ultima AMMESSA E RICEVUTA (senza `SENT`,
+    `waiting-customers.ts`), come prima.
   **`admitted = false` non diventa mai una card, in nessun percorso**: non
   viene classificato, non genera proposte, esiste per farsi leggere. Chi
   aggiunge un percorso che parte da `email_messages` verifichi quel campo.

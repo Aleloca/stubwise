@@ -132,11 +132,10 @@ export async function waitingCandidatesPage(db: Db, input: WaitingCandidatesInpu
     -- solo la posta ricevuta, come prima (la posta inviata era contesto).
     recv as (
       select m.* from email_messages m
-      join google_accounts ga_r on ga_r.id = m.account_id
       where m.account_id in (${ids}) and m.admitted
-        -- Mandata dalla casella stessa (indirizzo o alias: la regola di \`isFromMailbox\`).
-        and lower(m.from_address) <> lower(ga_r.email)
-        and not exists (select 1 from jsonb_array_elements(ga_r.send_as) sa_r where lower(sa_r->>'email') = lower(m.from_address))
+        -- Mandata dalla casella: l'etichetta SENT di Gmail, mai il From (che si
+        -- falsifica), la regola di \`isSentByMailbox\` del worker.
+        and not ('SENT' = any(m.labels))
     ),
     adm as (
       select account_id, thread_id,
@@ -154,9 +153,11 @@ export async function waitingCandidatesPage(db: Db, input: WaitingCandidatesInpu
     select last.account_id, a.email as account_email, last.thread_id, last.id as last_id, last.from_address as last_from,
       ext.at as waiting_since, ext.addr as customer_email, ext.name as customer_name, adm.subject, adm.project_id, adm.importance,
       last.reply_judgment, last.reply_judgment_attempts,
-      (select p.classification->>'signal' from email_proposals p join email_messages pm on pm.id = p.email_message_id
+      -- Il segnale della proposta dell'ultima mail RICEVUTA (come \`recv\`): la
+      -- proposta di una mail mandata dalla casella non dice se devo rispondere.
+      (select p.classification->>'signal' from email_proposals p join recv pm on pm.id = p.email_message_id
         where pm.account_id = last.account_id and pm.thread_id = last.thread_id
-        order by p.created_at desc, p.id desc limit 1) as signal,
+        order by pm.received_at desc, pm.id desc, p.created_at desc, p.id desc limit 1) as signal,
       count(*) over () as total
     from last
     join google_accounts a on a.id = last.account_id

@@ -468,23 +468,80 @@ describe("le risoluzioni dopo la classificazione", () => {
     expect(rows.map((r) => [r.targetId, r.state, r.auto]).sort()).toEqual([[t1, "applied", true], [t2, "suggested", false]].sort());
   });
 
-  it("il caso STC-4 (3 dic 2026): il titolare della casella risponde «fatto» nel thread, e la task in lavorazione si chiude da sola", async () => {
+  it("il caso STC-4 (3 dic 2026): il titolare della casella risponde «fatto» nel thread (etichetta SENT), e la task in lavorazione si chiude da sola", async () => {
     const s = await scenario();
     const [t1] = s.taskIds as [string];
     const [active] = await db.select({ id: projectStatuses.id }).from(projectStatuses).where(and(eq(projectStatuses.projectId, s.projectId), eq(projectStatuses.family, "active"))).limit(1);
     await db.update(tickets).set({ statusId: active!.id }).where(eq(tickets.id, t1));
-    // La risposta è POSTA INVIATA dalla casella: ora entra ammessa e si classifica.
-    await db.update(emailMessages).set({ fromAddress: s.account.email, fromName: "Ada" }).where(eq(emailMessages.id, s.reply.id));
+    // Un messaggio PRECEDENTE del titolare nel thread: porta il segno nel prompt.
+    await mail(s.account.id, s.threadId, { fromAddress: s.account.email, labels: ["SENT"], textExcerpt: "Ci guardo io.", status: "classified", classificationState: "done", receivedAt: new Date(Date.now() - 1_800_000) });
+    // La risposta è POSTA INVIATA dalla casella (SENT): entra ammessa e si classifica.
+    await db.update(emailMessages).set({ fromAddress: s.account.email, fromName: "Ada", labels: ["SENT"] }).where(eq(emailMessages.id, s.reply.id));
     const runner = new FakeRunner([reply([{ target: "T1", confidence: "high" }])]);
 
     await classifyNewMessagesV2(deps(runner), s.account.id);
 
-    expect(runner.calls[0]!.prompt).toContain("written BY the mailbox owner");
-    expect(runner.calls[0]!.prompt).toContain(`From: Ada <${s.account.email}> (the mailbox owner)`);
+    const prompt = runner.calls[0]!.prompt;
+    expect(prompt).toContain("written BY the mailbox owner");
+    expect(prompt).toContain(`From: Ada <${s.account.email}> (the mailbox owner)`);
+    expect(prompt).toContain(`- ${s.account.email} (the mailbox owner): Ci guardo io.`);
     // Il giudizio «devo rispondere?» non si chiede su una mail scritta da me.
-    expect(runner.calls[0]!.prompt).not.toContain("needsMyReply");
+    expect(prompt).not.toContain("needsMyReply");
     expect(await closed(t1)).toBe(true);
     expect((await closureRows()).map((r) => [r.targetId, r.state, r.auto])).toEqual([[t1, "applied", true]]);
+  });
+
+  it("una mail mandata da un ALIAS della casella (SENT) è del titolare; un From della casella SENZA SENT (falsificato) è posta ricevuta, col prompt della ricevuta", async () => {
+    const s = await scenario();
+    await db.update(emailMessages).set({ fromAddress: "supporto@acme.com", labels: ["SENT"] }).where(eq(emailMessages.id, s.reply.id));
+    const runner = new FakeRunner([reply([])]);
+    await classifyNewMessagesV2(deps(runner), s.account.id);
+    expect(runner.calls[0]!.prompt).toContain("written BY the mailbox owner");
+
+    const forged = await scenario();
+    await db.update(emailMessages).set({ fromAddress: forged.account.email, labels: ["INBOX"] }).where(eq(emailMessages.id, forged.reply.id));
+    const runner2 = new FakeRunner([reply([])]);
+    await classifyNewMessagesV2(deps(runner2), forged.account.id);
+    const prompt = runner2.calls[0]!.prompt;
+    expect(prompt).toContain("You classify ONE incoming email");
+    expect(prompt).not.toContain("mailbox OWNER");
+    expect(prompt).not.toContain("(the mailbox owner)");
+  });
+
+  it("gemelli fra caselle (revisione della #188): la copia INVIATA di Ada e quella RICEVUTA di Bruno (in copia) si classificano ognuna col suo prompt, e la copia di Ada chiude nel thread di Ada", async () => {
+    const s = await scenario();
+    const [t1] = s.taskIds as [string];
+    await db.update(emailMessages).set({ fromAddress: s.account.email, fromName: "Ada", labels: ["SENT"], ccAddresses: ["bruno@acme.com"] }).where(eq(emailMessages.id, s.reply.id));
+    const [ws] = await db.select({ id: googleWorkspaces.id }).from(googleWorkspaces).limit(1);
+    const [bruno] = await db.insert(googleAccounts).values({ userId: s.bruno, workspaceId: ws!.id, email: `bruno-box-${randomUUID()}@acme.com`, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
+    // La copia di Bruno: stesso Message-ID, ricevuta, in un thread suo.
+    await mail(bruno!.id, `t-${randomUUID()}`, { rfcMessageId: s.reply.rfcMessageId, fromAddress: s.account.email, fromName: "Ada", labels: ["INBOX"] });
+
+    // Prima Bruno (la sua copia non deve fare da gemella a quella di Ada), poi Ada.
+    const brunoRunner = new FakeRunner([reply([])]);
+    await classifyNewMessagesV2(deps(brunoRunner), bruno!.id);
+    const adaRunner = new FakeRunner([reply([{ target: "T1", confidence: "high" }])]);
+    await classifyNewMessagesV2(deps(adaRunner), s.account.id);
+
+    expect(brunoRunner.calls).toHaveLength(1);
+    expect(brunoRunner.calls[0]!.prompt).not.toContain("mailbox OWNER");
+    expect(adaRunner.calls).toHaveLength(1);
+    expect(adaRunner.calls[0]!.prompt).toContain("written BY the mailbox owner");
+    expect(await closed(t1)).toBe(true);
+    expect((await closureRows()).filter((r) => r.state === "applied").map((r) => r.sourceRef)).toEqual([s.reply.id]);
+  });
+
+  it("gemelli fra caselle: due copie RICEVUTE si copiano ancora (una classificazione sola)", async () => {
+    const s = await scenario();
+    const [ws] = await db.select({ id: googleWorkspaces.id }).from(googleWorkspaces).limit(1);
+    const [bruno] = await db.insert(googleAccounts).values({ userId: s.bruno, workspaceId: ws!.id, email: `bruno-box-${randomUUID()}@acme.com`, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
+    await mail(bruno!.id, `t-${randomUUID()}`, { rfcMessageId: s.reply.rfcMessageId });
+    // Guida la copia con l'id più basso (uuid: non si sa quale): due giri per casella.
+    const runner = new FakeRunner([reply([]), reply([])]);
+    for (const accountId of [s.account.id, bruno!.id, s.account.id, bruno!.id]) await classifyNewMessagesV2(deps(runner), accountId);
+    expect(runner.calls).toHaveLength(1);
+    const states = await db.select({ state: emailMessages.classificationState }).from(emailMessages).where(eq(emailMessages.rfcMessageId, s.reply.rfcMessageId!));
+    expect(states.map((r) => r.state)).toEqual(["done", "done"]);
   });
 
   it("CLOSURES_AUTO spento: anche una chiusura «certa» diventa solo una card", async () => {

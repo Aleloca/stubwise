@@ -8720,9 +8720,13 @@ deploy o di un rollback che la tocca.
      se l'ha mandata Stubwise (la posta ingerita NON si allarga), ora entra
      AMMESSA e in coda e si classifica come la ricevuta: può proporre e
      chiudere voci del thread. Il prompt sa che l'ha scritta il titolare
-     (`sentByOwner`). Le automazioni non la vedono (`automationMailIn` resta
+     (`sentByOwner`). «Mandata» è l'etichetta `SENT` di Gmail, mai il
+     `From` (revisione di sicurezza). Una mail mandata da un'AUTOMAZIONE
+     resta contesto. Le automazioni non la vedono (`automationMailIn` resta
      la posta ricevuta), i fratelli del thread restano contesto, le righe
-     entrate prima restano contesto;
+     entrate prima restano contesto. Una copia mandata e una ricevuta della
+     stessa mail non sono più gemelle: si classificano ognuna col suo
+     prompt;
   2. dalla posta una task IN LAVORAZIONE (famiglia `active`) si chiude da
      sola come una da fare: il motivo `task_active` non c'è più.
   «Clienti in attesa» prende progetto, stato e oggetto dall'ultima ammessa
@@ -8743,13 +8747,16 @@ deploy o di un rollback che la tocca.
   un'altra casella, la copia NON rifà le chiusure (`copyFromTwin`) e STC-4
   non si chiuderebbe da qui.
   ```sql
-  select m.id, m.account_id, m.admitted, m.status, m.classification_state
+  select m.id, m.account_id, m.admitted, m.status, m.classification_state, 'SENT' = any(m.labels) as sent
     from email_messages m
-   where m.rfc_message_id = (select rfc_message_id from email_messages where id = '63b18ffc-144a-4090-a575-a2490508f313')
-     and m.id <> '63b18ffc-144a-4090-a575-a2490508f313';
+   where m.rfc_message_id = (select rfc_message_id from email_messages where id = '63b18ffc-144a-4090-a575-a2490508f313');
   ```
-  Se non restituisce righe con `classification_state = 'done'`, la si
-  ammette e la si rimette in coda:
+  La riga 63b18ffc deve avere `sent = true` (è l'etichetta a dire «scritta
+  dal titolare»). Un'altra copia `sent = true` già `done` (stessa mail,
+  un'altra casella del titolare) la farebbe copiare senza rifare le
+  chiusure; le copie RICEVUTE dai colleghi (`sent = false`) non contano più
+  (gemelli per direzione). Se va bene, la si ammette e la si rimette in
+  coda:
   ```sql
   update email_messages
      set admitted = true, status = 'new', classification_state = null, outcome = null, error = null
@@ -8773,7 +8780,6 @@ deploy o di un rollback che la tocca.
   worker di prima non le tocca più). Sotto il server di prima, «Clienti in
   attesa» può prendere l'oggetto o lo stato da una di quelle righe (la sua
   query non distingue la posta mandata); se dà fastidio,
-  `update email_messages m set admitted = false from google_accounts a
-   where a.id = m.account_id and lower(m.from_address) = lower(a.email)
-   and m.created_at >= '<deploy>'` le riporta a contesto (le loro proposte
+  `update email_messages set admitted = false where 'SENT' = any(labels)
+   and created_at >= '<deploy>'` le riporta a contesto (le loro proposte
   restano).

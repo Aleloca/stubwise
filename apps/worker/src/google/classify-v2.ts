@@ -13,13 +13,14 @@ import {
   users,
   type Db,
   projectNotArchived, ticketRoleNotIn } from "@stubwise/db";
-import { normalizeAddress, resolveRecipientUserIds, truncateText } from "@stubwise/notifications";
+import { resolveRecipientUserIds, truncateText } from "@stubwise/notifications";
 import type { Language } from "@stubwise/shared";
-import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { diagnoseAgentJson, parseAgentJson, textFromRun } from "../agent/text.js";
 import { NATIVE_TOOLS } from "../agent/native-tools.js";
 import { getContentLanguage } from "../settings.js";
+import { isSentByMailbox } from "./sync.js";
 import { emailMessageSession, sessionOption } from "../sessions/owners.js";
 import {
   CLASSIFY_MAX_TURNS,
@@ -531,6 +532,7 @@ export async function classifyNewMessagesV2(deps: ClassifyV2Deps, accountId: str
           join google_accounts oa on oa.id = o.account_id
           where o.rfc_message_id = ${emailMessages.rfcMessageId}
             and o.id < ${emailMessages.id}
+            and ${sameDirectionSql(sql`o.labels`)}
             and o.status = 'new' and o.admitted and o.classification_state is null
             and oa.proposals_enabled and oa.disabled_at is null
             and (oa.proposals_since is null or (o.created_at >= oa.proposals_since and o.received_at >= oa.proposals_since))
@@ -590,13 +592,34 @@ export async function classifyNewMessagesV2(deps: ClassifyV2Deps, accountId: str
 }
 
 /**
- * Copia la classificazione di un gemello (stesso Message-ID) già `done`, anche
- * l'esito di una SUPERATA nel suo thread: si paga una volta sola. Restituisce
- * come esce la copia, o `null` se non c'è un gemello.
+ * Il gemello di `email_messages` per Message-ID è nella STESSA DIREZIONE
+ * (revisione della #188): una copia INVIATA (etichetta `SENT`, quella del
+ * titolare che scrive) e una RICEVUTA (un collega in copia) non sono gemelle.
+ * Ognuna si classifica col SUO prompt — «scritta dal titolare» o ricevuta —
+ * e fa le sue risoluzioni sul thread della SUA casella (`sameMailboxThread`).
+ * Due copie ricevute in caselle diverse continuano a copiarsi.
+ * `labels` è la colonna dell'altra copia, come SQL.
+ */
+function sameDirectionSql(labels: SQL): SQL {
+  return sql`(('SENT' = any(${labels})) = ('SENT' = any(${emailMessages.labels})))`;
+}
+
+/**
+ * Copia la classificazione di un gemello (stesso Message-ID, stessa
+ * direzione: {@link sameDirectionSql}) già `done`, anche l'esito di una
+ * SUPERATA nel suo thread: si paga una volta sola. Restituisce come esce la
+ * copia, o `null` se non c'è un gemello.
  *
  * Le risoluzioni (chiusure automatiche) NON si rifanno qui: le ha già
- * applicate il gemello, e le voci sono le stesse (la stessa mail, lo stesso
- * thread). Rifarle con l'id di questa copia aprirebbe un secondo tetto di 2.
+ * applicate il gemello. Fra due copie RICEVUTE il thread è lo stesso per i
+ * destinatari, e rifarle con l'id di questa copia aprirebbe un secondo tetto
+ * di 2. Una copia INVIATA invece non copia mai da una ricevuta (né il
+ * contrario): ognuna fa le sue, ciascuna col tetto della sua riga.
+ *
+ * Le PROPOSTE restano una per email e progetto (`rfc_message_id` col
+ * progetto, unico): la copia che classifica per prima la scrive, l'altra non
+ * ne crea una seconda (`onConflictDoNothing` più sotto) — i destinatari della
+ * proposta sono quelli di OGNI copia dell'email (`publish-shared.ts`).
  */
 async function copyFromTwin(db: Db, message: MessageRow): Promise<"classified" | "ignored" | null> {
   const [twin] = await db
@@ -607,6 +630,7 @@ async function copyFromTwin(db: Db, message: MessageRow): Promise<"classified" |
         eq(emailMessages.rfcMessageId, message.rfcMessageId!),
         ne(emailMessages.id, message.id),
         eq(emailMessages.classificationState, "done"),
+        sql`(('SENT' = any(${emailMessages.labels})) = ${message.labels.includes("SENT")})`,
       ),
     )
     .limit(1);
@@ -640,12 +664,11 @@ async function classifyOne(
   lang: Language,
   message: MessageRow,
 ): Promise<"classified" | "ignored" | "failed" | "deferred"> {
-  const [owner] = await deps.db.select({ email: googleAccounts.email, sendAs: googleAccounts.sendAs }).from(googleAccounts).where(eq(googleAccounts.id, message.accountId));
-  // Le mail del titolare della casella (indirizzo o alias): la posta inviata,
-  // ammessa dal 3 dic 2026. La stessa regola di `isFromMailbox` del poller.
-  const ownAddresses = new Set([owner?.email, ...(owner?.sendAs ?? []).map((a) => a.email)].filter((a): a is string => !!a).map((a) => normalizeAddress(a)));
-  const byOwner = (address: string) => ownAddresses.has(normalizeAddress(address));
-  const sentByOwner = byOwner(message.fromAddress);
+  const [owner] = await deps.db.select({ email: googleAccounts.email }).from(googleAccounts).where(eq(googleAccounts.id, message.accountId));
+  // La posta INVIATA dal titolare della casella (ammessa dal 3 dic 2026):
+  // l'etichetta `SENT` di Gmail, mai il `From`, che si falsifica
+  // (`isSentByMailbox`, revisione di sicurezza della #188).
+  const sentByOwner = isSentByMailbox({ labelIds: message.labels });
   const recipientIds = await resolveRecipientUserIds(deps.db, [
     message.fromAddress,
     ...message.toAddresses,
@@ -657,7 +680,7 @@ async function classifyOne(
   const all = await loadCandidateProjects(deps.db, recipientIds);
   const candidates = message.projectId ? all.filter((c) => c.id === message.projectId) : all;
   const thread = await deps.db
-    .select({ from: emailMessages.fromAddress, text: emailMessages.textExcerpt })
+    .select({ from: emailMessages.fromAddress, text: emailMessages.textExcerpt, labels: emailMessages.labels })
     .from(emailMessages)
     .where(and(eq(emailMessages.accountId, message.accountId), eq(emailMessages.threadId, message.threadId), lt(emailMessages.receivedAt, message.receivedAt)))
     .orderBy(desc(emailMessages.receivedAt))
@@ -677,7 +700,7 @@ async function classifyOne(
     from: message.fromName ? `${message.fromName} <${message.fromAddress}>` : message.fromAddress,
     subject: message.subject,
     text: message.textExcerpt ?? "",
-    thread: thread.reverse().map((m) => ({ from: m.from, text: (m.text ?? "").slice(0, CLASSIFY_THREAD_MESSAGE_CHARS), owner: byOwner(m.from) })),
+    thread: thread.reverse().map((m) => ({ from: m.from, text: (m.text ?? "").slice(0, CLASSIFY_THREAD_MESSAGE_CHARS), owner: isSentByMailbox({ labelIds: m.labels }) })),
     candidates,
     sentByOwner,
     ...(replyCtx ? { reply: replyCtx } : {}),

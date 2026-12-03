@@ -395,7 +395,7 @@ async function main(): Promise<void> {
     const [ws] = await db.insert(t.googleWorkspaces).values({ name: "Acme", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "x" }).returning();
     const [account] = await db.insert(t.googleAccounts).values({ userId: people.ada, workspaceId: ws!.id, email: ADA, googleSub: randomUUID(), refreshTokenEncrypted: "x" }).returning();
     const now = Date.now();
-    const mail = async (threadId: string, v: { from: string; name: string; to: string[]; cc?: string[]; subject: string; text: string; hoursAgo: number; done: boolean }) =>
+    const mail = async (threadId: string, v: { from: string; name: string; to: string[]; cc?: string[]; subject: string; text: string; hoursAgo: number; done: boolean; sent?: boolean }) =>
       (
         await db
           .insert(t.emailMessages)
@@ -410,7 +410,8 @@ async function main(): Promise<void> {
             ccAddresses: v.cc && v.cc.length > 0 ? v.cc : null,
             subject: v.subject,
             receivedAt: new Date(now - v.hoursAgo * H),
-            labels: ["INBOX"],
+            // La posta MANDATA dalla casella è l'etichetta SENT di Gmail (`isSentByMailbox`), mai il From.
+            labels: v.sent ? ["SENT"] : ["INBOX"],
             textExcerpt: v.text,
             admitted: true,
             ...(v.done ? { status: "classified" as const, classificationState: "done" as const, projectId } : {}),
@@ -468,7 +469,7 @@ async function main(): Promise<void> {
       const forged = await mail(replyThread, { from: r.from, name: r.name, to: [ADA], subject, text: "Aggiornamento sulla vostra richiesta.", hoursAgo: 2, done: true });
       await db.update(t.emailMessages).set({ rfcMessageId: first.rfcMessageId }).where(eq(t.emailMessages.id, forged.id));
     }
-    const reply = await mail(replyThread, { from: r.from, name: r.name, to: r.to, cc: r.cc, subject: `Re: ${subject}`, text: r.text, hoursAgo: 1, done: false });
+    const reply = await mail(replyThread, { from: r.from, name: r.name, to: r.to, cc: r.cc, subject: `Re: ${subject}`, text: r.text, hoursAgo: 1, done: false, sent: scenario === "owner-resolves" || scenario === "owner-not-yet" });
 
     const warn: string[] = [];
     const logger = { info: (m: string) => log(`  · ${m}`), warn: (m: string) => (warn.push(m), log(`  ! ${m}`)), error: (m: string) => (warn.push(m), log(`  ✗ ${m}`)) };

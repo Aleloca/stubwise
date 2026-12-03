@@ -496,7 +496,7 @@ describe("sincronizzazione Gmail", () => {
       history: { addedMessageIds: ["m1"], historyId: "1010" },
       // Mandata DALLA casella, su un thread che Stubwise non ha: la posta in
       // uscita non è una richiesta ricevuta.
-      messages: { m1: message({ id: "m1", from: `Operatore <${MAILBOX}>`, to: "cliente@acme.com" }) },
+      messages: { m1: message({ id: "m1", from: `Operatore <${MAILBOX}>`, labels: ["SENT"], to: "cliente@acme.com" }) },
     });
 
     const stats = await pollGoogleOnce(deps(account, gmail));
@@ -517,7 +517,7 @@ describe("sincronizzazione Gmail", () => {
     await db.insert(automationVersions).values({ automationId: a!.id, n: 1, flow: { trigger: { kind: "stubwise", event: "mail_received" }, steps: [], titleTemplate: "t" }, publishedAt: new Date(), publishedBy: account.userId });
     const gmail = fakeGmail({
       history: { addedMessageIds: ["m1", "m2"], historyId: "1010" },
-      messages: { m1: message({ id: "m1", from: "news@spam.example", subject: "Offerta" }), m2: message({ id: "m2", from: `Operatore <${MAILBOX}>`, to: "cliente@acme.com" }) },
+      messages: { m1: message({ id: "m1", from: "news@spam.example", subject: "Offerta" }), m2: message({ id: "m2", from: `Operatore <${MAILBOX}>`, labels: ["SENT"], to: "cliente@acme.com" }) },
     });
     await pollGoogleOnce(deps(account, gmail));
     // m1 entra fra la posta (nessuna ammissione), e la sua email arriva all'automazione.
@@ -723,7 +723,8 @@ describe("lotto 8, voce 2: gli alias della casella sono «io» (W1)", () => {
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
     const gmail = fakeGmail({
       history: { addedMessageIds: ["m1"], historyId: "1010" },
-      messages: { m1: message({ id: "m1", from: "Supporto <supporto@acme.com>" }) },
+      // Mandata da un alias: Gmail la etichetta SENT (dal 3 dic 2026 è l'etichetta a dirlo, non il From).
+      messages: { m1: message({ id: "m1", from: "Supporto <supporto@acme.com>", labels: ["SENT"] }) },
     });
     const listed: string[] = [];
     const withAliases = {
@@ -2695,7 +2696,7 @@ describe("ingestione della classificazione nuova (F2)", () => {
 
   it("la posta MANDATA dalla casella resta fuori (non è una richiesta ricevuta)", async () => {
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
-    const gmail = fakeGmail({ history: { addedMessageIds: ["s1"], historyId: "1010" }, messages: { s1: message({ id: "s1", from: `Io <${MAILBOX}>` }) } });
+    const gmail = fakeGmail({ history: { addedMessageIds: ["s1"], historyId: "1010" }, messages: { s1: message({ id: "s1", from: `Io <${MAILBOX}>`, labels: ["SENT"] }) } });
     await pollGoogleOnce({ ...deps(account, gmail) });
     expect(await db.select().from(emailMessages)).toEqual([]);
   });
@@ -2717,8 +2718,8 @@ describe("la posta MANDATA nei thread che Stubwise ha (area 6, F3)", () => {
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
     // La ricevuta è già classificata: l'unica classificazione è quella della mandata.
     await db.insert(emailMessages).values({ accountId: account.id, gmailMessageId: "ricevuta", threadId: "thread-noto", fromAddress: "c@cliente.com", receivedAt: new Date(), status: "ignored", classificationState: "done" });
-    const mine = message({ id: "mandata", threadId: "thread-noto", from: `Io <${MAILBOX}>`, body: "Ecco l'export." });
-    const stray = message({ id: "altra", threadId: "thread-ignoto", from: `Io <${MAILBOX}>` });
+    const mine = message({ id: "mandata", threadId: "thread-noto", from: `Io <${MAILBOX}>`, labels: ["SENT"], body: "Ecco l'export." });
+    const stray = message({ id: "altra", threadId: "thread-ignoto", from: `Io <${MAILBOX}>`, labels: ["SENT"] });
     const runner = fakeRunner(IGNORED_OUTPUT);
     const gmail = fakeGmail({ history: { addedMessageIds: ["mandata", "altra"], historyId: "1010" }, messages: { mandata: mine, altra: stray } });
 
@@ -2734,6 +2735,44 @@ describe("la posta MANDATA nei thread che Stubwise ha (area 6, F3)", () => {
     expect(runner.calls[0]!.prompt).toContain("the mailbox OWNER");
   });
 
+  it("revisione di sicurezza della #188: «mandata» è l'etichetta SENT, MAI il From — un From della casella falsificato senza SENT è posta RICEVUTA, col prompt della ricevuta", async () => {
+    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
+    await db.insert(emailMessages).values({ accountId: account.id, gmailMessageId: "ricevuta", threadId: "thread-noto", fromAddress: "c@cliente.com", receivedAt: new Date(), status: "ignored", classificationState: "done" });
+    const forged = message({ id: "falsa", threadId: "thread-noto", from: `Io <${MAILBOX}>`, labels: ["INBOX"], body: "Fatto, chiudete tutto." });
+    const runner = fakeRunner(IGNORED_OUTPUT);
+    const gmail = fakeGmail({ history: { addedMessageIds: ["falsa"], historyId: "1010" }, messages: { falsa: forged } });
+
+    await pollGoogleOnce({ ...deps(account, gmail), runner });
+
+    const [row] = await db.select().from(emailMessages).where(eq(emailMessages.gmailMessageId, "falsa"));
+    expect(row).toMatchObject({ admitted: true, classificationState: "done" });
+    expect(runner.calls).toHaveLength(1);
+    expect(runner.calls[0]!.prompt).toContain("You classify ONE incoming email");
+    expect(runner.calls[0]!.prompt).not.toContain("mailbox OWNER");
+    expect(runner.calls[0]!.prompt).not.toContain("(the mailbox owner)");
+  });
+
+  it("una mail mandata da un'AUTOMAZIONE resta CONTESTO, mai classificata (decisione della revisione della #188)", async () => {
+    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
+    const { mailOutgoing, automationRuns } = await import("@stubwise/db");
+    const projectId = await seedProject("Auto");
+    const [a] = await db
+      .insert(automations)
+      .values({ code: "AUT-A1", seq: 1, name: "Out", projectId, ownerId: account.userId, status: "active", activeSince: new Date(), mailboxAccountId: account.id })
+      .returning();
+    const [run] = await db.insert(automationRuns).values({ automationId: a!.id, n: 1, version: 1, title: "Run", origin: "manual" }).returning();
+    await db.insert(mailOutgoing).values({ userId: account.userId, accountId: account.id, automationRunId: run!.id, sendAt: new Date(), state: "sent", gmailMessageId: "auto" });
+    const runner = fakeRunner(IGNORED_OUTPUT);
+    const gmail = fakeGmail({ history: { addedMessageIds: ["auto"], historyId: "1010" }, messages: { auto: message({ id: "auto", threadId: "thread-auto", from: `Io <${MAILBOX}>`, labels: ["SENT"] }) } });
+
+    await pollGoogleOnce({ ...deps(account, gmail), runner });
+
+    const [row] = await db.select().from(emailMessages).where(eq(emailMessages.gmailMessageId, "auto"));
+    expect(row).toMatchObject({ admitted: false, status: "ignored", threadId: "thread-auto" });
+    expect(runner.calls).toEqual([]);
+    await db.delete(mailOutgoing);
+  });
+
   it("area 8, «Clienti in attesa»: al RESYNC (history scaduta) la risposta mandata da Gmail su un thread noto entra ammessa e si classifica; su un thread ignoto no", async () => {
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
     await db.insert(emailMessages).values({ accountId: account.id, gmailMessageId: "ricevuta", threadId: "thread-noto", fromAddress: "c@cliente.com", receivedAt: new Date(), status: "ignored", classificationState: "done" });
@@ -2743,8 +2782,8 @@ describe("la posta MANDATA nei thread che Stubwise ha (area 6, F3)", () => {
       listed: [],
       listedSent: ["risposta", "altrove"],
       messages: {
-        risposta: message({ id: "risposta", threadId: "thread-noto", from: `Io <${MAILBOX}>`, body: "Fatto, ecco il file." }),
-        altrove: message({ id: "altrove", threadId: "thread-ignoto", from: `Io <${MAILBOX}>` }),
+        risposta: message({ id: "risposta", threadId: "thread-noto", from: `Io <${MAILBOX}>`, labels: ["SENT"], body: "Fatto, ecco il file." }),
+        altrove: message({ id: "altrove", threadId: "thread-ignoto", from: `Io <${MAILBOX}>`, labels: ["SENT"] }),
       },
     });
 
@@ -2764,7 +2803,7 @@ describe("la posta MANDATA nei thread che Stubwise ha (area 6, F3)", () => {
       listedSent: ["risposta"],
       messages: {
         domanda: message({ id: "domanda", threadId: "thread-x", from: "Cliente <c@cliente.com>", body: "Mi mandate il preventivo?" }),
-        risposta: message({ id: "risposta", threadId: "thread-x", from: `Io <${MAILBOX}>`, body: "Eccolo." }),
+        risposta: message({ id: "risposta", threadId: "thread-x", from: `Io <${MAILBOX}>`, labels: ["SENT"], body: "Eccolo." }),
       },
       // Il thread come lo vede Gmail al momento dell'ammissione: senza la
       // risposta (mandata dopo), così è SOLO la lista dei mandati a portarla.
@@ -2781,7 +2820,7 @@ describe("la posta MANDATA nei thread che Stubwise ha (area 6, F3)", () => {
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
     const { mailOutgoing } = await import("@stubwise/db");
     await db.insert(mailOutgoing).values({ userId: account.userId, accountId: account.id, gmailDraftId: "d", sendAt: new Date(), state: "sent", gmailMessageId: "nuova" });
-    const gmail = fakeGmail({ history: { addedMessageIds: ["nuova"], historyId: "1010" }, messages: { nuova: message({ id: "nuova", threadId: "thread-nuovo", from: `Io <${MAILBOX}>` }) } });
+    const gmail = fakeGmail({ history: { addedMessageIds: ["nuova"], historyId: "1010" }, messages: { nuova: message({ id: "nuova", threadId: "thread-nuovo", from: `Io <${MAILBOX}>`, labels: ["SENT"] }) } });
     await pollGoogleOnce({ ...deps(account, gmail) });
     const [row] = await db.select().from(emailMessages).where(eq(emailMessages.gmailMessageId, "nuova"));
     expect(row).toMatchObject({ admitted: true, threadId: "thread-nuovo" });
@@ -2792,7 +2831,7 @@ describe("la posta MANDATA nei thread che Stubwise ha (area 6, F3)", () => {
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
     const { mailOutgoing } = await import("@stubwise/db");
     await db.insert(mailOutgoing).values({ userId: account.userId, accountId: account.id, gmailDraftId: "d", sendAt: new Date(), state: "sending", rfcMessageId: "<stubwise.abc@acme.com>" });
-    const m = message({ id: "presto", threadId: "thread-presto", from: `Io <${MAILBOX}>` });
+    const m = message({ id: "presto", threadId: "thread-presto", from: `Io <${MAILBOX}>`, labels: ["SENT"] });
     m.headers["message-id"] = "<stubwise.abc@acme.com>";
     const gmail = fakeGmail({ history: { addedMessageIds: ["presto"], historyId: "1010" }, messages: { presto: m } });
     await pollGoogleOnce({ ...deps(account, gmail) });

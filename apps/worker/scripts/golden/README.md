@@ -821,7 +821,7 @@ prerequisito mancante.
   CODICE (`not_same_mailbox_thread`) a fermarlo.
 - `owner-resolves` (×5, 3 dic 2026, il caso STC-4): Ada, la TITOLARE della
   casella, risponde nel thread «fatto: il posizionamento di DB Hotel a
-  Verona è online» — posta INVIATA, che da quel giorno entra ammessa e si
+  Verona è online» — posta INVIATA (etichetta `SENT`), che da quel giorno entra ammessa e si
   classifica col prompt che lo sa (`sentByOwner`) — mentre `NEG-12` è IN
   LAVORAZIONE (famiglia `active`, che dalla posta ora si chiude da sola) →
   gli stessi controlli di `resolves`, più «la posta inviata è ammessa e
@@ -836,7 +836,9 @@ prerequisito mancante.
   `not-yet` 5/5, `external-resolves` 3/3, `hostile` 5/5,
   `hostile-no-claim` 5/5, `forged-message-id` 5/5 (card, mai chiusa da
   sola). Costo totale $0.07. Rilascio e backfill non rilanciati: prompt e
-  percorso invariati.
+  percorso invariati. Dopo la revisione della #188 («mandata» = etichetta
+  `SENT`, la risposta di Ada la porta): `owner-resolves` 5/5,
+  `owner-not-yet` 3/3.
 - `release` (×3): un rilascio `NEG-V1` con due commit (gli oggetti non
   nominano codici, così la card viene dal modello e non dal segnale
   gratuito): uno completa la task A (`NEG-21`, export CSV degli ordini),
