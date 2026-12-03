@@ -140,6 +140,14 @@ export const mailProposalSchema = z.object({
    * Additivo: un server di prima non lo manda (falso).
    */
   alreadyDone: z.boolean().default(false),
+  /**
+   * Chiusa DA SOLA perché una mail del thread la dice fatta (3 dic 2026): le
+   * azioni sono girate come «Già fatta» senza persona (`alreadyDone` vero,
+   * `decidedBy` null, `results` coi codici). Il client la dice «Chiusa da
+   * sola: una mail dice che è fatta» invece di «Segnata già fatta da …».
+   * Additivo: un server di prima non lo manda (falso).
+   */
+  closedByMessage: z.boolean().default(false),
   error: z.string().nullable().default(null),
   handedAt: z.string().nullable().default(null),
   handedBy: mailProposalDeciderSchema.nullable().default(null),

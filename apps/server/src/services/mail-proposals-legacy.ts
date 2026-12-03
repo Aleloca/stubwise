@@ -188,6 +188,7 @@ export async function legacyView(db: Db, viewerId: string, row: LegacyRow): Prom
     confirmedIndices: [],
     results: [],
     alreadyDone: false,
+    closedByMessage: false,
     error: row.proposal.error,
     handedAt: closedAt && status === "handed" ? closedAt.toISOString() : null,
     handedBy: closedBy && status === "handed" ? ((await personOf(db, closedBy)) ?? null) : null,

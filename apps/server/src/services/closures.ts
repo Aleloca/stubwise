@@ -335,6 +335,10 @@ export async function listClosures(db: Db, viewer: Viewer, query: { state: "sugg
   conditions.push(
     eq(closures.state, "applied"),
     eq(closures.auto, true),
+    // Una proposta che ha ESEGUITO le sue azioni da sola (3 dic 2026) non sta
+    // qui: è confermata, e «Riapri» sta sulle task e richieste nate chiuse, che
+    // hanno le loro righe. Una proposta chiusa `ignored` (il ripiego) resta.
+    sql`not (${closures.targetKind} = 'email_proposal' and ${emailProposals.status} = 'actioned')`,
     sql`${closures.decidedAt} >= now() - make_interval(days => ${APPLIED_WINDOW_DAYS})`,
   );
   return loadViews(db, viewer, conditions, [desc(closures.decidedAt), desc(closures.id)], LIST_LIMIT);

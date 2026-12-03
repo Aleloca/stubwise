@@ -3,6 +3,7 @@ import {
   backlogItemRequesters,
   CLOSURE_BUSY_REASONS,
   closures,
+  countsTowardAutoCapSql,
   emailMessages,
   projectAccess,
   projectAccessRowCounts,
@@ -15,9 +16,10 @@ import {
   type Db,
   type ThreadClosureTarget,
 } from "@stubwise/db";
-import { publishNotification, userIdsWithPermission, type NotificationEvent } from "@stubwise/notifications";
+import { mailProposalCloseExecutor, publishNotification, userIdsWithPermission, type NotificationEvent } from "@stubwise/notifications";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { getContentLanguage } from "../settings.js";
 import type { ClassifyLogger } from "./classify.js";
 
 /** `ClosureAppliedEvent` del pezzo A (`packages/notifications/src/format.ts`), dall'unione esportata. */
@@ -47,6 +49,15 @@ type ClosureAppliedEvent = Extract<NotificationEvent, { kind: "closure.applied" 
  * del thread della STESSA casella (`sameMailboxThread`): il legame per
  * Message-ID fra caselle lo può falsificare il mittente, quindi vale solo per
  * il contesto e per le card.
+ *
+ * Una PROPOSTA della posta chiusa da sola (3 dic 2026, decisione del
+ * maintainer) non finisce più `ignored`: esegue tutte le sue azioni come
+ * «Già fatta» (`mailProposalCloseExecutor` di `@stubwise/notifications`,
+ * passato ad `applyClosure`), senza persona. Ciò che nasce chiuso ha la sua
+ * riga `closures` (in «Chiuse da sole», con «Riapri»), fuori dai tetti, e
+ * nessuna notifica. Se non si può eseguire (nessun progetto, progetto
+ * archiviato, azione che fallisce) ripiega sull'esito di prima, con una riga
+ * di log che porta solo id e il codice del motivo.
  *
  * ⚠️ Nessun testo della mail né del modello esce di qui: le righe di
  * `closures` dicono quale voce e da quale mail, la notifica è un template
@@ -113,12 +124,17 @@ export function closureTargetLines(shown: readonly ShownClosureTarget[], clean: 
   });
 }
 
-/** Le chiusure automatiche già fatte da questa mail (una riclassificazione dopo «Quale progetto?» non riapre il tetto). */
+/**
+ * Le chiusure automatiche già fatte da questa mail (una riclassificazione dopo
+ * «Quale progetto?» non riapre il tetto). Una per voce chiusa: le righe di ciò
+ * che è NATO chiuso dall'esecuzione di una proposta (3 dic 2026,
+ * `countsTowardAutoCapSql`) non contano, la proposta conta una volta sola.
+ */
 export async function autoClosuresOfMail(db: Db, emailMessageId: string): Promise<number> {
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(closures)
-    .where(and(eq(closures.source, "email"), eq(closures.sourceRef, emailMessageId), eq(closures.auto, true)));
+    .where(and(eq(closures.source, "email"), eq(closures.sourceRef, emailMessageId), eq(closures.auto, true), countsTowardAutoCapSql));
   return row?.n ?? 0;
 }
 
@@ -126,6 +142,7 @@ export async function autoClosuresOfMail(db: Db, emailMessageId: string): Promis
  * Le chiusure automatiche delle ultime {@link CLOSURES_THREAD_WINDOW_HOURS}
  * ore venute da una mail dello stesso thread (stessa casella) di questa,
  * contando anche quelle poi riaperte: il tetto non si riapre con «Riapri».
+ * Come per la mail, le righe di ciò che è nato chiuso non contano.
  */
 export async function autoClosuresOfThread(db: Db, emailMessageId: string): Promise<number> {
   const [row] = await db
@@ -136,6 +153,7 @@ export async function autoClosuresOfThread(db: Db, emailMessageId: string): Prom
       and(
         eq(closures.source, "email"),
         eq(closures.auto, true),
+        countsTowardAutoCapSql,
         sql`${closures.decidedAt} >= now() - make_interval(hours => ${CLOSURES_THREAD_WINDOW_HOURS})`,
         sql`(${emailMessages.accountId}, ${emailMessages.threadId}) = (select m.account_id, m.thread_id from ${emailMessages} m where m.id = ${emailMessageId})`,
       ),
@@ -245,6 +263,10 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
     CLOSURES_MAX_AUTO_PER_THREAD - (await autoClosuresOfThread(db, params.emailMessageId)),
   );
   const source: ClosureSourceRef = { kind: "email", emailMessageId: params.emailMessageId };
+  // Le azioni di una proposta chiusa da sola: i template (commento, registro) nella lingua dei contenuti.
+  const executeProposal = picked.some((p) => p.target.kind === "email_proposal" && p.confidence === "high")
+    ? mailProposalCloseExecutor(await getContentLanguage(db))
+    : undefined;
 
   for (const { target: shown, confidence } of picked.slice(0, CLOSURES_MAX_PER_MAIL)) {
     const target: ClosureTarget = { kind: shown.kind, id: shown.id, projectId: shown.projectId };
@@ -254,11 +276,22 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
       // legata per Message-ID (falsificabile dal mittente) resta una card.
       // `applyClosure` lo ricontrolla comunque (`not_same_mailbox_thread`).
       if (confidence === "high" && params.closuresAuto && budget > 0 && shown.sameMailboxThread) {
-        const res = await db.transaction((tx) => applyClosure(tx, { target, source, auto: true, actorId: null, ...(params.backfillRunId ? { backfillRunId: params.backfillRunId } : {}) }));
+        const res = await db.transaction((tx) =>
+          applyClosure(tx, {
+            target,
+            source,
+            auto: true,
+            actorId: null,
+            ...(params.backfillRunId ? { backfillRunId: params.backfillRunId } : {}),
+            ...(target.kind === "email_proposal" && executeProposal ? { executeProposal } : {}),
+          }),
+        );
         if (res.ok) {
           budget -= 1;
           stats.applied += 1;
           logger.info(`google: chiusura automatica ${res.closureId} (${target.kind} ${target.id}) dalla mail ${params.emailMessageId}`);
+          if (res.execution?.executed === true) logger.info(`google: proposta ${target.id} eseguita come già fatta dalla mail ${params.emailMessageId} (${res.execution.bornClosed} voci nate chiuse)`);
+          if (res.execution?.executed === false) logger.warn(`google: proposta ${target.id} chiusa senza eseguire le azioni dalla mail ${params.emailMessageId} (${res.execution.reason})`);
           if (target.kind !== "email_proposal" && params.notify !== false) await notifyApplied(db, { closureId: res.closureId, target: { ...target, kind: target.kind }, shown, mailRecipientIds: params.mailRecipientIds, logger });
           continue;
         }

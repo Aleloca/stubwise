@@ -484,8 +484,50 @@ interface ProposalPrevious {
   notificationIds: string[];
 }
 
+/**
+ * Cosa ha fatto l'esecutore di una proposta (3 dic 2026): `executed` = le sue
+ * azioni sono girate come «Già fatta» (`results` come li scrive la conferma,
+ * `bornClosed` le task e le richieste nate chiuse con l'id della riga
+ * `closures` già scelto, perché sta nel payload dell'evento della task);
+ * altrimenti il motivo del ripiego (solo un CODICE, mai testo).
+ */
+export type ProposalExecution =
+  | {
+      executed: true;
+      results: { kind: string; id: string; code: string | null }[];
+      bornClosed: { kind: "task" | "request"; id: string; closureId: string }[];
+    }
+  | { executed: false; reason: string };
+
+/**
+ * L'esecutore delle azioni di una proposta della posta che una mail dice
+ * fatta. Sta in `@stubwise/notifications` (`mailProposalCloseExecutor`): `db`
+ * non può importarlo (ciclo di dipendenze), quindi chi chiude lo PASSA.
+ * Gira dentro un SAVEPOINT della transazione della chiusura.
+ */
+export type ProposalExecutor = (tx: Tx, input: { proposalId: string; emailMessageId: string }) => Promise<ProposalExecution>;
+
+/**
+ * Il segno sulle righe `closures` di ciò che è NATO chiuso dall'esecuzione di
+ * una proposta (`source_code` = `proposal:<id della proposta>`): la fonte è la
+ * stessa mail della chiusura della proposta, ma non sono chiusure in più —
+ * i tetti per mail e per thread contano UNA chiusura per proposta
+ * ({@link countsTowardAutoCapSql}).
+ */
+export function bornClosedSourceCode(proposalId: string): string {
+  return `proposal:${proposalId}`;
+}
+
+/** Una riga `closures` che conta per i tetti delle chiusure automatiche: non una riga di ciò che è nato chiuso. */
+export const countsTowardAutoCapSql: SQL<boolean> = sql<boolean>`(${closures.sourceCode} is null or ${closures.sourceCode} not like 'proposal:%')`;
+
 export type ApplyClosureResult =
-  | { ok: true; closureId: string }
+  | {
+      ok: true;
+      closureId: string;
+      /** Solo per una proposta chiusa con un esecutore: se le azioni sono girate, o perché no (un codice). */
+      execution?: { executed: true; bornClosed: number } | { executed: false; reason: string };
+    }
   | { ok: false; reason: ClosureRejectReason | "dismissed" | "suggestion_not_open" };
 
 /**
@@ -494,7 +536,11 @@ export type ApplyClosureResult =
  *   nel payload, attore nullo se automatica, la persona se confermata;
  * - richiesta: `archived` (la vista la dice «Fatta» dalla chiusura);
  * - proposta: `ignored` con `outcome {type: "resolved_by_message",
- *   byEmailMessageId}`, e le sue card chiuse come per una superata.
+ *   byEmailMessageId}`, e le sue card chiuse come per una superata. CON un
+ *   `executeProposal` (3 dic 2026, decisione del maintainer: il worker lo
+ *   passa sempre) la proposta invece ESEGUE le sue azioni come «Già fatta»
+ *   ({@link writeExecutedProposal}); se l'esecutore ripiega o fallisce (in un
+ *   SAVEPOINT: ciò che aveva creato sparisce), l'esito di prima.
  * Salva `previous` e scrive la riga `applied`.
  *
  * Rifà SEMPRE {@link revalidateTarget} dopo aver preso il lock della voce:
@@ -515,6 +561,8 @@ export async function applyClosure(
     suggestionId?: string;
     /** Il giro del backfill che chiude (0255): il marcatore del suo rollback. Assente fuori dal backfill. */
     backfillRunId?: string;
+    /** Per una proposta della posta: esegue le sue azioni come «Già fatta» invece di chiuderla `ignored`. */
+    executeProposal?: ProposalExecutor;
   },
 ): Promise<ApplyClosureResult> {
   const { target, source, auto } = params;
@@ -546,6 +594,7 @@ export async function applyClosure(
   const closureId = existingId ?? randomUUID();
 
   let previous: TaskPrevious | RequestPrevious | ProposalPrevious;
+  let execution: Extract<ApplyClosureResult, { ok: true }>["execution"];
   if (target.kind === "task") {
     const [before] = await tx
       .select({ statusId: tickets.statusId, triagedAt: tickets.triagedAt, status: ticketStatusSql })
@@ -568,10 +617,17 @@ export async function applyClosure(
       .select({ status: emailProposals.status, outcome: emailProposals.outcome, proposalNotificationId: emailProposals.proposalNotificationId })
       .from(emailProposals)
       .where(eq(emailProposals.id, target.id));
-    await tx
-      .update(emailProposals)
-      .set({ status: "ignored", outcome: { type: "resolved_by_message", byEmailMessageId: emailMessageId }, updatedAt: sql`now()` })
-      .where(eq(emailProposals.id, target.id));
+    const run = params.executeProposal ? await runProposalExecutor(tx, params.executeProposal, { proposalId: target.id, emailMessageId }) : null;
+    if (run?.executed) {
+      await writeExecutedProposal(tx, { proposalId: target.id, projectId: target.projectId, emailMessageId, execution: run, backfillRunId: params.backfillRunId });
+      execution = { executed: true, bornClosed: run.bornClosed.length };
+    } else {
+      await tx
+        .update(emailProposals)
+        .set({ status: "ignored", outcome: { type: "resolved_by_message", byEmailMessageId: emailMessageId }, updatedAt: sql`now()` })
+        .where(eq(emailProposals.id, target.id));
+      if (run) execution = { executed: false, reason: run.reason };
+    }
     const notificationIds = await closeProposalCards(tx, { id: target.id, proposalNotificationId: before!.proposalNotificationId }, sql`now()`);
     previous = { status: before!.status, outcome: before!.outcome ?? null, notificationIds };
   }
@@ -590,7 +646,137 @@ export async function applyClosure(
   } else {
     await tx.insert(closures).values({ id: closureId, projectId: target.projectId, targetKind: target.kind, targetId: target.id, ...row });
   }
-  return { ok: true, closureId };
+  return { ok: true, closureId, ...(execution ? { execution } : {}) };
+}
+
+/**
+ * L'esecutore in un SAVEPOINT: se lancia (un'azione che fallisce, un errore
+ * del DB), ciò che aveva creato sparisce e la chiusura ripiega. Il motivo è
+ * un codice (`action_failed`, più il codice di un'azione fallita), mai il
+ * testo dell'errore.
+ */
+async function runProposalExecutor(tx: DbOrTx, executor: ProposalExecutor, input: { proposalId: string; emailMessageId: string }): Promise<ProposalExecution> {
+  try {
+    return await (tx as Db).transaction((sp) => executor(sp, input));
+  } catch (err) {
+    const code = err instanceof Error && /^[a-z_]{1,40}$/.test(err.message) ? `:${err.message}` : "";
+    return { executed: false, reason: `action_failed${code}` };
+  }
+}
+
+/**
+ * Una proposta che ha ESEGUITO le sue azioni perché una mail del thread la
+ * dice fatta (3 dic 2026, decisione del maintainer):
+ * - la proposta diventa `actioned` (la vista la dice «confermata») coi
+ *   `results` come dopo «Già fatta», senza persona (`decided_by_user_id`
+ *   null), con l'esito `{ type: "already_done", auto: true,
+ *   byEmailMessageId }`: «già fatta» per `isAlreadyDoneOutcome`, e `auto` è
+ *   il segno «chiusa da sola da una mail» che la vista porta al client;
+ * - ogni task e richiesta NATA CHIUSA ha la sua riga `closures` `applied`,
+ *   automatica, con la stessa mail come fonte e `source_code`
+ *   {@link bornClosedSourceCode} (fuori dai tetti): così sta in «Chiuse da
+ *   sole» e la sua vista porta «Riapri», che la rimette nello stato APERTO del
+ *   progetto (la task in To do, la richiesta `new`). Nessuna notifica.
+ */
+async function writeExecutedProposal(
+  tx: DbOrTx,
+  params: { proposalId: string; projectId: string; emailMessageId: string; execution: Extract<ProposalExecution, { executed: true }>; backfillRunId?: string | null },
+): Promise<void> {
+  const { execution } = params;
+  await tx
+    .update(emailProposals)
+    .set({
+      status: "actioned",
+      decidedByUserId: null,
+      decidedAt: sql`now()`,
+      confirmedIndices: null,
+      results: execution.results,
+      outcome: { type: "already_done", auto: true, byEmailMessageId: params.emailMessageId },
+      error: null,
+      updatedAt: sql`now()`,
+    })
+    .where(eq(emailProposals.id, params.proposalId));
+  for (const born of execution.bornClosed) {
+    let previous: TaskPrevious | RequestPrevious;
+    if (born.kind === "task") {
+      const [now] = await tx
+        .select({ statusId: tickets.statusId, projectId: tickets.projectId })
+        .from(tickets)
+        .where(eq(tickets.id, born.id));
+      if (!now) continue;
+      // Lo stato APERTO del progetto (To do): dove «Riapri» la rimette.
+      const [open] = await tx.execute<{ id: string }>(sql`select stubwise_status_for_legacy(${now.projectId}::uuid, 'open', null) as "id"`);
+      previous = { statusId: open!.id, triagedAt: null, status: "open", closedStatusId: now.statusId };
+    } else {
+      previous = { status: "new" };
+    }
+    await tx.insert(closures).values({
+      id: born.closureId,
+      projectId: params.projectId,
+      targetKind: born.kind,
+      targetId: born.id,
+      source: "email",
+      sourceRef: params.emailMessageId,
+      sourceCode: bornClosedSourceCode(params.proposalId),
+      state: "applied",
+      auto: true,
+      previous: previous as unknown as Record<string, unknown>,
+      decidedByUserId: null,
+      decidedAt: sql`now()`,
+      ...(params.backfillRunId ? { backfillRunId: params.backfillRunId } : {}),
+    });
+  }
+}
+
+export type ExecuteResolvedProposalResult =
+  | { ok: true; already: true }
+  | { ok: true; already: false; results: { kind: string; id: string; code: string | null }[]; bornClosed: number }
+  | { ok: false; error: "not_found" | "not_resolved" | "no_closure" | string };
+
+/**
+ * Il RECUPERO di una proposta chiusa da sola PRIMA del 3 dic 2026 (`ignored`
+ * con `resolved_by_message`): le fa lo stesso trattamento di oggi — esegue le
+ * azioni come «Già fatta» e scrive le righe di ciò che nasce chiuso — come se
+ * la chiusura fosse avvenuta adesso, dentro UNA transazione del chiamante.
+ * Idempotente: una proposta già eseguita da una mail (`already_done` con
+ * `auto`) risponde `already`, senza scrivere niente. Una che non è chiusa da
+ * una mail (`not_resolved`), o di cui non c'è più la chiusura `applied`
+ * (`no_closure`: riaperta), non si tocca. Se l'esecutore ripiega o fallisce,
+ * l'errore è il suo motivo e la proposta resta com'era.
+ * Lo usa lo script `apps/worker/src/closures/execute-resolved.ts`.
+ */
+export async function executeResolvedProposal(
+  tx: DbOrTx,
+  params: { proposalId: string; executeProposal: ProposalExecutor },
+): Promise<ExecuteResolvedProposalResult> {
+  const [proposal] = await tx
+    .select({ id: emailProposals.id, projectId: emailProposals.projectId, status: emailProposals.status, outcome: emailProposals.outcome })
+    .from(emailProposals)
+    .where(eq(emailProposals.id, params.proposalId))
+    .for("update");
+  if (!proposal) return { ok: false, error: "not_found" };
+  const outcome = (proposal.outcome ?? {}) as { type?: unknown; auto?: unknown; byEmailMessageId?: unknown };
+  if (proposal.status === "actioned" && outcome.type === "already_done" && outcome.auto === true) return { ok: true, already: true };
+  if (proposal.status !== "ignored" || outcome.type !== "resolved_by_message" || typeof outcome.byEmailMessageId !== "string") return { ok: false, error: "not_resolved" };
+  const emailMessageId = outcome.byEmailMessageId;
+  const [closure] = await tx
+    .select({ id: closures.id, backfillRunId: closures.backfillRunId })
+    .from(closures)
+    .where(
+      and(
+        eq(closures.targetKind, "email_proposal"),
+        eq(closures.targetId, proposal.id),
+        eq(closures.state, "applied"),
+        eq(closures.source, "email"),
+        eq(closures.sourceRef, emailMessageId),
+      ),
+    )
+    .limit(1);
+  if (!closure) return { ok: false, error: "no_closure" };
+  const run = await runProposalExecutor(tx, params.executeProposal, { proposalId: proposal.id, emailMessageId });
+  if (!run.executed) return { ok: false, error: run.reason };
+  await writeExecutedProposal(tx, { proposalId: proposal.id, projectId: proposal.projectId, emailMessageId, execution: run, backfillRunId: closure.backfillRunId });
+  return { ok: true, already: false, results: run.results, bornClosed: run.bornClosed.length };
 }
 
 export type SuggestClosureResult =
