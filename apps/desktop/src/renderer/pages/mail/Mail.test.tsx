@@ -485,7 +485,7 @@ describe("Posta — proposte condivise (Review Focus 2)", () => {
 
   it("«Già fatta» decisa da una persona: resta «Marked as already done by …»", async () => {
     const p = state.mailProposals.find((x) => x.id === "mp-aud-callbacks-monday")!;
-    Object.assign(p, { alreadyDone: true });
+    Object.assign(p, { alreadyDone: true, decidedById: "p-matteo" });
     await openMail(`/mail/${threadOf(MAIL_CASES.confirmed)}`);
     const c = await card("mp-aud-callbacks-monday");
     expect(c).toHaveTextContent(/Marked as already done by Matteo Conti/);
