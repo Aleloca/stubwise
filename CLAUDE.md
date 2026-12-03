@@ -1021,6 +1021,15 @@ una voce ti riguarda.
   un'origine nuova al registro la scriva con un template, non con un prompt;
   chi ci aggiunge "un riassunto migliore" fa fallire quel test, ed è il
   punto: la riga da cambiare non è il test, è la scelta.
+  ⚠️ **Eccezione, 3 dic 2026, decisione del maintainer**: una proposta della
+  posta che una mail del thread dice FATTA si chiude da sola ESEGUENDO le
+  sue azioni, e il suo `record_decision` scrive nel registro senza persona
+  (`decided_by_user_id` null, `auto: true` nel `source_ref`). A far nascere
+  la riga è il giudizio del modello («questa mail dice fatta»); il TESTO
+  resta un template (`decision.email.*`), mai titolo o testo del modello.
+  Nessuna riga riassuntiva `decision.alreadyDone.*`. Regole in
+  `docs/invariants/closures.md`; lo verifica `decisions-never-ai.test.ts`
+  («la chiusura automatica di una proposta»).
   Dal 26 nov 2026 una voce scritta o corretta dall'MCP (`decisions.record`,
   `decisions.update`, decisione del maintainer) è un'azione dell'UTENTE col
   suo PAT e con le sue parole, e porta «via Claude Code»
