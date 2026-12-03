@@ -2838,6 +2838,22 @@ describe("la posta MANDATA nei thread che Stubwise ha (area 6, F3)", () => {
     });
   }
 
+  it("revisione della #188: al resync con X1, S, X2 (lista dalla più recente) la risposta S del titolare, entrata come contesto con X2, si PROMUOVE ammessa", async () => {
+    const at = (h: number) => new Date(Date.UTC(2026, 8, 7, h));
+    const thread = () => [
+      message({ id: "x1", threadId: "thread-s", from: "Cliente <c@cliente.com>", body: "Mi mandate il preventivo?", internalDate: at(8) }),
+      message({ id: "s", threadId: "thread-s", from: `Io <${MAILBOX}>`, labels: ["SENT"], body: "Fatto, eccolo.", internalDate: at(9) }),
+      message({ id: "x2", threadId: "thread-s", from: "Cliente <c@cliente.com>", body: "Grazie!", internalDate: at(10) }),
+    ];
+    const byId = Object.fromEntries(thread().map((m) => [m.id, m]));
+    const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000) });
+    const gmail = fakeGmail({ listed: ["x2", "x1"], listedSent: ["s"], messages: byId, threads: { "thread-s": thread() } });
+    await pollGoogleOnce({ ...deps(account, gmail), runner: fakeRunner(IGNORED_OUTPUT) });
+    const rows = await db.select().from(emailMessages).where(eq(emailMessages.accountId, account.id));
+    expect(rows.find((r) => r.gmailMessageId === "s")).toMatchObject({ admitted: true });
+    expect(rows.find((r) => r.gmailMessageId === "x2")).toMatchObject({ admitted: true });
+  });
+
   it("un'email NUOVA mandata da Stubwise entra anche senza un thread noto (crea la sua conversazione)", async () => {
     const account = await seedAccount({ nextSyncAt: new Date(Date.now() - 60_000), gmailHistoryId: "1000" });
     const { mailOutgoing } = await import("@stubwise/db");

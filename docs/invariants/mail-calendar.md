@@ -657,14 +657,18 @@
   - **Una lettura per mail, e guida la copia del TITOLARE**
     (`waitsForSql`, `copyFromTwin`, `doneTwin` in `classify-v2.ts`). Fra le
     copie della stessa mail (stesso Message-ID) in caselle diverse, una
-    ricevuta aspetta ogni copia mandata (`SENT`) ancora in coda, e poi
-    copia da lei senza rifare le risoluzioni: la parte proposte (proposte e
+    ricevuta aspetta ogni copia mandata (`SENT`) ancora in coda — al più
+    `SENT_COPY_WAIT_MINUTES` (30) dal suo ingresso, perché una casella che
+    non classifica (credenziali inservibili) non tenga ferma la posta dei
+    colleghi — e poi copia da lei senza rifare le risoluzioni: la parte proposte (proposte e
     `supersedes`) ha UNA lettura, ed è quella del titolare. Se una ricevuta
     ha già classificato prima che la copia mandata entrasse, la mandata fa
     SOLO le risoluzioni, nel thread della SUA casella e col prompt del
     titolare (il caso STC-4): la classificazione gira intera, ma proposte e
     `supersedes` si scartano e i campi si copiano dalla ricevuta; senza voci
-    da chiudere nel thread, nessun run. Due copie ricevute si copiano come
+    da chiudere nel thread, nessun run. E in quella modalità le mail
+    precedenti del thread non si chiudono come superate (`closeOlder`): la
+    lettura copiata non le ha lette, restano al giro dopo. Due copie ricevute si copiano come
     sempre, e le proposte restano una per email e progetto
     (`onConflictDoNothing`).
   - **Una risposta del titolare tirata dentro col THREAD entra ammessa**
@@ -673,7 +677,11 @@
     (le ricevute si elencano prima delle mandate) o con la mail del cliente
     e la risposta nello stesso giro, sarebbe entrata come contesto e il ramo
     della posta mandata l'avrebbe trovata già presente. Le mandate
-    PRECEDENTI e i fratelli ricevuti restano contesto.
+    PRECEDENTI e i fratelli ricevuti restano contesto. E il ramo della posta
+    mandata PROMUOVE una riga già presente come contesto se è `SENT`,
+    scritta da una persona, mai classificata e successiva a una mail
+    ricevuta del thread (al resync con X1, S, X2 entra prima X2, che tira
+    dentro S come contesto).
   - Cosa NON cambia: le automazioni (`automationMailIn` è la posta
     RICEVUTA), i fratelli (restano contesto), la potatura (una mandata
     ammessa si pota al primo passo con le condizioni degli ammessi).

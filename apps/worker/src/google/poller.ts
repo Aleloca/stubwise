@@ -937,6 +937,28 @@ async function syncGmail(
           .onConflictDoNothing()
           .returning({ id: emailMessages.id });
         if (rows.length > 0) ingested += 1;
+        // Già presente come CONTESTO: tirata dentro col thread da una ricevuta
+        // più recente (al resync la lista va dalla più recente: con X1, S, X2
+        // entra prima X2, e S, più vecchia di X2, resta contesto). Se è scritta
+        // da una persona, mai classificata, e risponde a una mail ricevuta del
+        // thread (una ricevuta più vecchia di lei), la si PROMUOVE: ammessa e in
+        // coda, come se fosse entrata da qui (revisione della #188).
+        else if (!byAutomation) {
+          await deps.db
+            .update(emailMessages)
+            .set({ admitted: true })
+            .where(
+              and(
+                eq(emailMessages.accountId, account.id),
+                eq(emailMessages.gmailMessageId, id),
+                eq(emailMessages.admitted, false),
+                eq(emailMessages.status, "new"),
+                isNull(emailMessages.classificationState),
+                sql`exists (select 1 from email_messages r_p where r_p.account_id = ${emailMessages.accountId} and r_p.thread_id = ${emailMessages.threadId}
+                  and r_p.id <> ${emailMessages.id} and not ('SENT' = any(r_p.labels)) and r_p.received_at <= ${emailMessages.receivedAt})`,
+              ),
+            );
+        }
       }
       continue;
     }

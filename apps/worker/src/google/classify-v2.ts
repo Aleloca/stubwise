@@ -532,7 +532,7 @@ export async function classifyNewMessagesV2(deps: ClassifyV2Deps, accountId: str
           join google_accounts oa on oa.id = o.account_id
           where o.rfc_message_id = ${emailMessages.rfcMessageId}
             and o.id <> ${emailMessages.id}
-            and ${waitsForSql(sql`o.labels`, sql`o.id`)}
+            and ${waitsForSql(sql`o.labels`, sql`o.id`, sql`o.created_at`)}
             and o.status = 'new' and o.admitted and o.classification_state is null
             and oa.proposals_enabled and oa.disabled_at is null
             and (oa.proposals_since is null or (o.created_at >= oa.proposals_since and o.received_at >= oa.proposals_since))
@@ -584,7 +584,10 @@ export async function classifyNewMessagesV2(deps: ClassifyV2Deps, accountId: str
       const outcome = await classifyOne(deps, lang, message, readingOf);
       if (outcome === "deferred") break;
       stats[outcome] += 1;
-      if (outcome === "classified") await closeOlder(message);
+      // In «solo risoluzioni» lo stato è quello COPIATO dalla ricevuta, che non ha
+      // letto le mail precedenti di questo thread: chiuderle come superate le
+      // perderebbe (revisione della #188). Restano al giro dopo.
+      if (outcome === "classified" && !readingOf) await closeOlder(message);
     } catch (err) {
       logger.error(`google: classificazione di ${message.id} fallita: ${err instanceof Error ? err.message : String(err)}`);
       await markV2Failed(deps.db, message.id, "classificazione: errore inatteso");
@@ -601,8 +604,9 @@ export async function classifyNewMessagesV2(deps: ClassifyV2Deps, accountId: str
  * `SENT`) e le copie RICEVUTE dei colleghi in copia. La regola:
  * - **chi aspetta chi** ({@link waitsForSql}): una ricevuta aspetta una
  *   ricevuta con l'id più basso (come prima) E ogni copia inviata ancora in
- *   coda; un'inviata aspetta solo un'inviata con l'id più basso. Così, se le
- *   due copie sono in coda insieme, legge la mail il TITOLARE;
+ *   coda, per al più {@link SENT_COPY_WAIT_MINUTES} minuti dal suo ingresso;
+ *   un'inviata aspetta solo un'inviata con l'id più basso. Così, se le due
+ *   copie sono in coda insieme, legge la mail il TITOLARE;
  * - **una ricevuta copia da QUALSIASI gemella già classificata** (inviata o
  *   ricevuta), senza rifare le risoluzioni ({@link copyFromTwin}): la parte
  *   proposte (proposte e `supersedes`) ha UNA lettura;
@@ -613,17 +617,32 @@ export async function classifyNewMessagesV2(deps: ClassifyV2Deps, accountId: str
  *   gira intera (un prompt solo, lo stesso di sempre), ma le sue proposte e i
  *   suoi `supersedes` si scartano e i campi della classificazione si copiano
  *   dalla ricevuta: la mail resta con UNA lettura. Se il thread non ha voci
- *   da chiudere, nessun run: si copia e basta.
+ *   da chiudere, nessun run: si copia e basta. E non chiude come superate le
+ *   mail precedenti del thread (`closeOlder`): la lettura copiata non le ha
+ *   lette.
  * Le PROPOSTE restano comunque una per email e progetto (`rfc_message_id` col
  * progetto, unico: `onConflictDoNothing`), coi destinatari di OGNI copia
  * (`publish-shared.ts`).
  * `labels`/`id` sono le colonne dell'altra copia, come SQL.
  */
-function waitsForSql(labels: SQL, id: SQL): SQL {
+function waitsForSql(labels: SQL, id: SQL, createdAt: SQL): SQL {
   const otherSent = sql`('SENT' = any(${labels}))`;
   const thisSent = sql`('SENT' = any(${emailMessages.labels}))`;
-  return sql`((${otherSent} = ${thisSent} and ${id} < ${emailMessages.id}) or (${otherSent} and not ${thisSent}))`;
+  return sql`((${otherSent} = ${thisSent} and ${id} < ${emailMessages.id})
+    or (${otherSent} and not ${thisSent} and ${createdAt} > now() - make_interval(mins => ${SENT_COPY_WAIT_MINUTES})))`;
 }
+
+/**
+ * Quanto una copia RICEVUTA aspetta la copia INVIATA del titolare in coda
+ * ({@link waitsForSql}), dal suo ingresso: 30 minuti. Abbastanza per qualche
+ * giro della casella del titolare (il poller gira ogni pochi minuti, e il
+ * cooldown del thread ne può saltare uno), non tanto da tenere ferma la
+ * posta dei colleghi se quella casella non classifica (credenziali che non
+ * vanno, giro saltato senza disattivarla: revisione della #188). Passato il
+ * limite guida la ricevuta, e la copia inviata, quando classifica, fa le sole
+ * risoluzioni come quando la ricevuta arriva prima.
+ */
+export const SENT_COPY_WAIT_MINUTES = 30;
 
 /** Una gemella già classificata: per un'inviata solo un'inviata, per una ricevuta qualsiasi (le inviate per prime). */
 async function doneTwin(db: Db, message: MessageRow, direction: "sent" | "any"): Promise<MessageRow | null> {
