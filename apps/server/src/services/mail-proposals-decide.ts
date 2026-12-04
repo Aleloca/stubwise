@@ -561,7 +561,10 @@ export async function chooseMailProposalProject(db: Db, viewer: Viewer, id: stri
     // La mail ha già una proposta su quel progetto (viva o decisa, anche di
     // un'altra casella): la riclassificazione non potrebbe crearne un'altra
     // (gli indici unici email+progetto), quindi la scelta si rifiuta qui,
-    // invece di cancellare la domanda per niente (4 dic 2026).
+    // invece di cancellare la domanda per niente (4 dic 2026). Basta
+    // `email_message_id` fra le copie della mail: ogni proposta ne ha uno, e
+    // la sua chiave rfc è quella della copia; prende anche le righe di prima
+    // con `rfc_message_id` NULL.
     const [taken] = await tx
       .select({ id: emailProposals.id })
       .from(emailProposals)
@@ -569,7 +572,7 @@ export async function chooseMailProposalProject(db: Db, viewer: Viewer, id: stri
         and(
           eq(emailProposals.projectId, projectId),
           sql`${emailProposals.id} <> ${id}`,
-          sql`(${emailProposals.rfcMessageId} = ${proposal.rfcMessageId} or ${emailProposals.emailMessageId} in (select ${emailMessages.id} from ${emailMessages} where ${sameMail}))`,
+          sql`${emailProposals.emailMessageId} in (select ${emailMessages.id} from ${emailMessages} where ${sameMail})`,
         ),
       )
       .limit(1);

@@ -137,6 +137,19 @@ function phase(account: { id: string; email: string; scopes?: string[]; proposal
 const noteOf = async (id: string) => (await db.select().from(meetingNotes).where(eq(meetingNotes.id, id)))[0]!;
 
 describe("processMeetingNotes", () => {
+  it("un evento su un progetto di cui NESSUN invitato è membro: zero proposte (chosenVisibleTo, review della #190)", async () => {
+    const ada = await person("ada@acme.com");
+    const bob = await person("bob@acme.com");
+    await project("Dei due", [ada.id, bob.id]);
+    const p = await project("Altrui", [(await person(`carla-${randomUUID()}@acme.com`, { mailbox: false })).id]);
+    const { note, docId } = await geminiNote(ada.accountId!);
+    await db.insert(calendarEvents).values({ accountId: bob.accountId!, googleEventId: randomUUID(), title: "Revisione", startsAt: new Date(Date.now() - 2 * HOUR), fingerprint: "f", icalUid: `uid-${randomUUID()}`, projectId: p, organizer: "bob@acme.com", organizerSelf: true, attendees: [{ email: "ada@acme.com", responseStatus: "accepted" }], attachments: [{ fileId: docId, title: "Notes", mimeType: GOOGLE_DOC_MIME, fileUrl: null }] });
+    const runner = new FakeRunner([JSON.stringify({ summary: "s" }), JSON.stringify({ projects: [{ projectId: p, proposals: [{ type: "create_task", title: "x" }] }] })]);
+    await processMeetingNotes(phase({ id: ada.accountId!, email: ada.email }, runner, fakeDrive().client));
+    expect(await noteOf(note.id)).toMatchObject({ docStatus: "ready", projectId: p });
+    expect(await db.select().from(emailProposals).where(eq(emailProposals.meetingNoteId, note.id))).toEqual([]);
+  });
+
   it("il progetto dell'evento è candidato anche oltre il tetto di 10 progetti degli invitati (review della #190)", async () => {
     const ada = await person("ada@acme.com");
     const bob = await person("bob@acme.com");

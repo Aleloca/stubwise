@@ -138,6 +138,9 @@ export type ExecuteActionError =
   // domanda a cui rispondere.
   | "invalid_answer"
   | "question_not_pending"
+  // «Quale progetto?» della posta: la mail ha già una proposta su quel
+  // progetto (`chooseMailProposalProject`, 4 dic 2026).
+  | "already_in_project"
   // Errori del "Procedi" del pulse (`proceedWithProposal`): la proposta non è
   // più prendibile, oppure il ticket è nato ma il run non è partito.
   | "proposal_stale"
@@ -410,6 +413,7 @@ export async function executeAction(
         if (!decided) return { ok: false, error: "invalid_answer" };
         if (!decided.ok) {
           if (decided.error === "already_handled") return { ok: false, error: "already_handled" };
+          if (decided.error === "already_in_project") return { ok: false, error: "already_in_project" };
           return { ok: false, error: decided.error === "not_found" ? "not_found" : decided.error === "forbidden" ? "forbidden" : "invalid_answer" };
         }
         return { ok: true, action, kind: row.kind, notificationJobId: row.jobId, changedNotificationIds: [row.id] };

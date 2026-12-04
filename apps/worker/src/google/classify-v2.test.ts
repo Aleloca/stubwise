@@ -935,11 +935,14 @@ describe("i candidati di una mail e la scelta del progetto (4 dic 2026)", () => 
     // L'agente è unico (Claude): gli si dà il ruolo d'istanza degli admin.
     const [adminRole] = await db.select({ id: roles.id }).from(roles).where(and(eq(roles.scope, "instance"), sql`${roles.permissions} @> array['instance.full_admin']::text[]`)).limit(1);
     const [agent] = await db.select({ id: users.id, roleId: users.instanceRoleId }).from(users).where(eq(users.isAgent, true));
-    await db.update(users).set({ instanceRoleId: adminRole!.id }).where(eq(users.id, agent!.id));
-    const agente = agent!.id;
     expect(await loadCandidateProjects(db, [spento], { mail })).toEqual([]);
-    expect(await loadCandidateProjects(db, [agente], { mail })).toEqual([]);
-    await db.update(users).set({ instanceRoleId: agent!.roleId }).where(eq(users.id, agente));
+    await db.update(users).set({ instanceRoleId: adminRole!.id }).where(eq(users.id, agent!.id));
+    try {
+      expect(await loadCandidateProjects(db, [agent!.id], { mail })).toEqual([]);
+    } finally {
+      // L'agente torna com'era anche se l'asserzione fallisce: è unico, e gli altri test lo usano.
+      await db.update(users).set({ instanceRoleId: agent!.roleId }).where(eq(users.id, agent!.id));
+    }
     const attivo = await seedAdmin(`attivo-${randomUUID()}@acme.com`);
     expect((await loadCandidateProjects(db, [attivo], { mail })).map((c) => c.id)).toEqual([altro]);
   });

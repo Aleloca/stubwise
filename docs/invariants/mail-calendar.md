@@ -767,8 +767,10 @@
   ma membro esplicito solo di tre progetti. `loadCandidateProjects`
   (`apps/worker/src/google/classify-v2.ts`) fa così:
   1. **Prima gli espliciti**: i progetti di cui un destinatario è membro
-     esplicito o di workspace, i più ATTIVI prima (l'ultima task toccata o
-     l'ultima proposta della posta negli ultimi 90 giorni), poi per nome. Il
+     esplicito o di workspace, i più ATTIVI prima, poi per nome. L'attività
+     è l'ultima task toccata o l'ultima proposta della posta, e la finestra
+     di 90 giorni vale per ENTRAMBE: una task toccata o una proposta più
+     vecchia non conta, e un progetto senza niente nella finestra va dopo. Il
      tetto è `CLASSIFY_V2_MAX_CANDIDATES` (10), e taglia i progetti fermi,
      non quelli in fondo all'alfabeto.
   2. **Poi, se resta posto, gli impliciti di un admin**: se fra i
@@ -802,7 +804,7 @@
      archiviato o inesistente è `invalid_target` e non cambia niente.
      ⚠️ **Se la mail ha GIÀ una proposta su quel progetto** — viva o decisa
      (`actioned`, `ignored`), di qualunque casella — la scelta si rifiuta
-     con 400 `already_in_project`, la domanda resta e niente cambia. Senza
+     con 400 `already_in_project` (lo stesso codice anche dalla card dell'inbox, `inbox.ts`), la domanda resta e niente cambia. Senza
      questo controllo la riclassificazione non potrebbe creare la proposta
      (gli indici unici email+progetto, scritti con `onConflictDoNothing`):
      la domanda sparirebbe per niente, la mail risulterebbe classificata
@@ -819,6 +821,17 @@
     che vedono quel progetto (regola di «Chi la riceve», invariata), ma la
     mail entra nella classificazione di quel progetto per tutti: task
     aperte e membri del progetto scelto entrano nel prompt.
+  - ⚠️ **Limite accettato: la gara fra «Sposta» e la scelta.** Se una
+    persona sposta un'altra proposta della stessa mail sul progetto P
+    (`reassignMailProposal`) mentre un'altra sceglie P sulla «Quale
+    progetto?», in READ COMMITTED passano tutte e due: il controllo
+    `already_in_project` non vede ancora la proposta spostata. La domanda
+    sparisce, la riclassificazione per P trova la proposta già lì
+    (`onConflictDoNothing`) e il run del modello è pagato a vuoto; la
+    proposta spostata resta, quindi la mail non perde niente. Un lock sulle
+    copie della mail non basterebbe da solo: anche «Sposta» dovrebbe
+    rifiutare un progetto su cui la mail è stata appena rimessa in coda.
+    Finestra di millisecondi, costo un run: non vale il codice.
   - **La scelta riscrive TUTTE le copie**: `project_id`, `scope_project_ids`
     e `uncertain_project_ids` cambiano in ogni casella che contiene la mail
     (stessa chiave), non solo in quella di chi sceglie; la mail torna da

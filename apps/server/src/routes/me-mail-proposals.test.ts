@@ -443,6 +443,79 @@ describe("passare, spostare, scegliere il progetto, aggiungere Contributor (F2, 
     }
   });
 
+  /**
+   * La proposta del seed diventa la domanda (fra Audin e Beta); su Beta la mail
+   * ha già una proposta in un'ALTRA copia (un'altra casella): con la stessa
+   * chiave rfc, o — riga di prima — con `rfc_message_id` NULL, legata solo per
+   * `email_message_id`. Ognuno dei due casi lo prende un ramo solo del controllo.
+   */
+  async function questionWithTakenBeta(legacy: boolean) {
+    const seeded = await seed();
+    const beta = await secondProject([seeded.ada.id]);
+    const { eq } = await import("drizzle-orm");
+    await db.update(emailProposals).set({ classification: { version: 2, summary: "", actions: [], choose: { projectIds: [projectId, beta] } } }).where(eq(emailProposals.id, seeded.proposal.id));
+    const [ws] = await db.insert(googleWorkspaces).values({ name: "B", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "s" }).returning();
+    const [box] = await db.insert(googleAccounts).values({ userId: seeded.carla.id, workspaceId: ws!.id, email: `carla-box-${randomUUID()}@acme.com`, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
+    const [copy] = await db
+      .insert(emailMessages)
+      .values({ accountId: box!.id, gmailMessageId: "g2", threadId: "t2", fromAddress: "cliente@x.it", subject: "Export", receivedAt: new Date(), textExcerpt: "Serve l'export.", rfcMessageId: "<e@x>" })
+      .returning();
+    await db.insert(emailProposals).values({
+      emailMessageId: copy!.id,
+      projectId: beta,
+      rfcMessageId: legacy ? null : "<e@x>",
+      audience: legacy ? "mailbox_owner" : "mail_recipients",
+      status: "actioned",
+      classification: { version: 2, summary: "Export", actions: [] },
+    });
+    const [messageBefore] = await db.select().from(emailMessages).where(eq(emailMessages.id, seeded.message.id));
+    const unchanged = async () => {
+      expect(await row(seeded.proposal.id)).toMatchObject({ status: "proposed" });
+      const [messageAfter] = await db.select().from(emailMessages).where(eq(emailMessages.id, seeded.message.id));
+      expect(messageAfter).toEqual(messageBefore);
+    };
+    return { ...seeded, beta, unchanged };
+  }
+
+  it("already_in_project vede la proposta di un'ALTRA copia della mail (stessa chiave rfc)", async () => {
+    const { ada, proposal, beta, unchanged } = await questionWithTakenBeta(false);
+    const res = await post(ada.headers, `/api/me/mail/proposals/${proposal.id}/choose-project`, { projectId: beta });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: "already_in_project" });
+    await unchanged();
+  });
+
+  it("already_in_project vede anche una riga di PRIMA senza rfc_message_id, su un'altra copia della mail", async () => {
+    const { ada, proposal, beta, unchanged } = await questionWithTakenBeta(true);
+    const res = await post(ada.headers, `/api/me/mail/proposals/${proposal.id}/choose-project`, { projectId: beta });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: "already_in_project" });
+    await unchanged();
+  });
+
+  it("already_in_project arriva leggibile anche dalla card dell'inbox, non come invalid_answer", async () => {
+    const { ada, proposal, beta, unchanged } = await questionWithTakenBeta(false);
+    const { and, eq } = await import("drizzle-orm");
+    const [card] = await db.select({ id: notifications.id }).from(notifications).where(and(eq(notifications.userId, ada.id), eq(notifications.status, "open")));
+    await db
+      .update(notifications)
+      .set({
+        event: {
+          kind: "google.proposal", proposalId: proposal.id, source: "email", from: "Cliente", subject: "Export", question: "Quale progetto?",
+          options: [{ label: "Audin" }, { label: "Beta" }, { label: "Non fare nulla" }],
+          actions: [{ type: "choose_project", projectId }, { type: "choose_project", projectId: beta }, { type: "ignore" }],
+          recommendedIndex: 0, allowFreeText: false, messageUrl: "https://mail.google.com/x", signal: "request",
+        },
+      })
+      .where(eq(notifications.id, card!.id));
+    const res = await app.inject({ method: "POST", url: `/api/inbox/${card!.id}/actions/answer`, headers: ada.headers, payload: { optionIndex: 1 } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: "already_in_project" });
+    await unchanged();
+    const [cardAfter] = await db.select({ status: notifications.status }).from(notifications).where(eq(notifications.id, card!.id));
+    expect(cardAfter!.status).toBe("open");
+  });
+
   it("«Quale progetto?» rifiuta un progetto che chi sceglie NON vede, o archiviato: invalid_target, e niente cambia", async () => {
     const { ada, proposal, message } = await seed();
     const beta = await secondProject([ada.id]);
