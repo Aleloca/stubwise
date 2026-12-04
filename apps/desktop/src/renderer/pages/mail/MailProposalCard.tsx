@@ -501,6 +501,7 @@ export function MailProposalCard({
               const candidates = (p.actions.find((a) => a.fn === "chooseProject")?.args.projectIds as string[] | undefined) ?? [];
               if ((e as Error).message === "invalid: target" && !candidates.includes(projectId))
                 return setError(t("mail.proposal.errorOtherProject"));
+              if ((e as Error).message === "already_in_project") return setError(t("mail.proposal.errorAlreadyInProject"));
               fail(e);
             });
           }}

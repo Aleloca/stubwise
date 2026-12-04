@@ -74,6 +74,8 @@ function decisionError(error: unknown): unknown {
   if (error.status === 404) return new Error("not_found");
   if (error.code && INVALID[error.code]) return new Error(INVALID[error.code]);
   if (error.code === "forbidden") return new Error("forbidden");
+  // «Another project…» su un progetto dove la mail ha già una proposta (#190).
+  if (error.code === "already_in_project") return new Error("already_in_project");
   return error;
 }
 

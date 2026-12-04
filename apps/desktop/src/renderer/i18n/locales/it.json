@@ -6693,6 +6693,7 @@
       "errorForbidden": "In questo progetto non puoi più farlo.",
       "errorEdits": "Questa proposta non si può modificare: confermala così com'è.",
       "errorOtherProject": "Questo progetto per questa email non si può ancora scegliere.",
+      "errorAlreadyInProject": "Questa email ha già una proposta per quel progetto.",
       "ability": {
         "createTasks": "creare task",
         "editTasks": "modificare task",

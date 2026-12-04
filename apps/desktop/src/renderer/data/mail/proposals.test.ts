@@ -20,6 +20,7 @@ const HANDED = "mp-stw-release-notes-date"; // passata da Giulia: updateTask t-s
 const REVIEW = "mp-aud-weekly-review"; // 4 createTask, l'ultima per Chiara (fuori da AUD)
 const CHOOSE = "mp-video-testimonials"; // incerta fra AUD e MKX
 
+const copyOf = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 const proposal = (id: string): MailProposal => state.mailProposals.find((p) => p.id === id)!;
 const message = (id: string) => state.mailMessages.find((m) => m.id === id)!;
 const tasksTitled = (title: string) => state.tasks.filter((t) => t.title === title);
@@ -736,6 +737,25 @@ describe("Proposte della posta: scegliere e spostare il progetto", () => {
     expect(message(MAIL_CASES.uncertain).classification).toEqual({ state: "pending" });
     await expect(mail.chooseProjectFor(CHOOSE, AUD)).rejects.toThrow("not_found");
   });
+
+  it.each(["open", "confirmed", "ignored"] as const)(
+    "4 dic 2026: un progetto fuori dai candidati su cui la mail ha già una proposta (%s) è already_in_project, e niente cambia",
+    async (status) => {
+      const other = state.projects.find(
+        (p) => p.memberIds.includes("p-giulia") && p.id !== AUD && p.id !== MKX,
+      )!.id;
+      const source = proposal(CHOOSE).sourceId;
+      addProposal([{ fn: "createTask", args: { projectId: other, title: "x" }, summary: "x" }], {
+        sourceId: source,
+        projectId: other,
+        status,
+      });
+      const before = copyOf(message(MAIL_CASES.uncertain).classification);
+      await expect(mail.chooseProjectFor(CHOOSE, other)).rejects.toThrow("already_in_project");
+      expect(proposal(CHOOSE).status).toBe("open");
+      expect(message(MAIL_CASES.uncertain).classification).toEqual(before);
+    },
+  );
 
   it("4 dic 2026: un progetto fuori dai candidati che non vedo resta not_found, e niente cambia", async () => {
     const hidden = state.projects.find((p) => !visibleProjectIds("p-giulia").has(p.id))!.id;

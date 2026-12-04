@@ -702,6 +702,10 @@ export async function chooseProjectFor(id: string, projectId: string): Promise<v
   // le scriverà la classificazione (nel prototipo l'analisi resta in corso).
   if (p.source !== "calendar" && !candidates.includes(projectId)) {
     if (!visibleProjectIds(me).has(projectId)) throw notFound();
+    // Come il server (#190): se la mail ha già una proposta lì, in qualunque
+    // stato e in qualunque copia (stesso Message-ID), la domanda resta.
+    if (state.mailProposals.some((x) => x !== p && x.sourceId === p.sourceId && x.projectId === projectId))
+      throw new Error("already_in_project");
     state.mailProposals = state.mailProposals.filter((x) => x !== p);
     for (const m of state.mailMessages)
       if (m.messageId === p.sourceId) m.classification = { state: "pending" };
