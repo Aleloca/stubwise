@@ -528,7 +528,8 @@ export async function reassignMailProposal(db: Db, viewer: Viewer, id: string, t
 }
 
 /**
- * «Quale progetto?»: la persona sceglie fra i progetti incerti. La domanda se
+ * «Quale progetto?»: la persona sceglie fra i progetti incerti, o uno
+ * qualunque che vede e non è archiviato. La domanda se
  * ne va (le card si chiudono) e l'email si riclassifica per QUEL progetto
  * soltanto (`email_messages.project_id`, letto da `classify-v2.ts`), in ogni
  * casella che la contiene; le proposte nuove le pubblica il worker.
@@ -540,7 +541,11 @@ export async function chooseMailProposalProject(db: Db, viewer: Viewer, id: stri
   if (!OPEN.has(proposal.status)) return { ok: false, error: "already_handled", decidedBy: await decidedByOf(db, proposal.decidedByUserId) };
   const choose = (proposal.classification as { choose?: { projectIds?: string[] } }).choose?.projectIds;
   if (!choose) return { ok: false, error: "invalid_selection" };
-  if (!choose.includes(projectId) || !(await projectPermissionsOfUser(db, viewer.id, projectId))) return { ok: false, error: "invalid_target" };
+  // Qualunque progetto che chi sceglie VEDE, non solo i candidati della domanda
+  // (4 dic 2026, decisione del maintainer): i candidati li sceglie il worker
+  // dai destinatari, e il progetto giusto può esserne fuori. `null` = non lo
+  // vede, o è archiviato.
+  if (!(await projectPermissionsOfUser(db, viewer.id, projectId))) return { ok: false, error: "invalid_target" };
   return db.transaction(async (tx) => {
     const [locked] = await tx.select({ status: emailProposals.status }).from(emailProposals).where(eq(emailProposals.id, id)).for("update");
     if (!locked || !OPEN.has(locked.status)) return { ok: false as const, error: "already_handled" as const, decidedBy: null };

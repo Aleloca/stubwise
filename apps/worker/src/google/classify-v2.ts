@@ -13,9 +13,9 @@ import {
   users,
   type Db,
   projectNotArchived, ticketRoleNotIn } from "@stubwise/db";
-import { resolveRecipientUserIds, truncateText } from "@stubwise/notifications";
+import { resolveRecipientUserIds, truncateText, userIsFullAdmin } from "@stubwise/notifications";
 import type { Language } from "@stubwise/shared";
-import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { diagnoseAgentJson, parseAgentJson, textFromRun } from "../agent/text.js";
 import { NATIVE_TOOLS } from "../agent/native-tools.js";
@@ -75,8 +75,16 @@ import { applyResolutions, closureTargetLines, resolutionsSchema, shortIdsFor, t
  * (progetto, incaricato, task) si rivalida contro ciò che gli è stato dato.
  */
 
-/** Quanti progetti candidati entrano nel prompt (oltre, i primi per nome). */
+/** Quanti progetti candidati entrano nel prompt (oltre, i più attivi: `loadCandidateProjects`). */
 export const CLASSIFY_V2_MAX_CANDIDATES = 10;
+/**
+ * Di quei posti, quanti al più ai progetti che un destinatario full admin vede
+ * senza esserne membro (4 dic 2026): ognuno porta task e membri nel prompt.
+ * Non si allarga «per completezza»: il resto lo copre la scelta manuale.
+ */
+export const CLASSIFY_V2_MAX_IMPLICIT_CANDIDATES = 4;
+/** Fin dove guarda indietro la storia della posta dei candidati impliciti. */
+export const CLASSIFY_V2_HISTORY_DAYS = 90;
 /** Quante task aperte per progetto candidato entrano nel prompt. */
 export const CLASSIFY_V2_OPEN_TICKETS = 10;
 /** Quante persone per progetto si possono proporre come incaricato. */
@@ -301,18 +309,102 @@ function revalidateAction(raw: z.infer<typeof proposalOutputSchema>, project: Ca
   }
 }
 
-/** I progetti candidati: quelli di cui un destinatario è membro esplicito. */
-export async function loadCandidateProjects(db: Db, recipientUserIds: readonly string[]): Promise<CandidateProject[]> {
-  if (recipientUserIds.length === 0) return [];
-  const rows = await db
-    .selectDistinct({ id: projects.id, code: projects.code, name: projects.name, description: projects.description })
-    .from(projects)
-    // Membri espliciti e persone di workspace (0239, D17); mai gli admin impliciti.
-    .innerJoin(projectAccess, eq(projectAccess.projectId, projects.id))
-    // Area 9, F6: una mail non si attribuisce a un progetto archiviato.
-    .where(and(inArray(projectAccess.userId, [...recipientUserIds]), projectAccessRowCounts, projectNotArchived(sql`${projects.id}`)))
-    .orderBy(asc(projects.name))
-    .limit(CLASSIFY_V2_MAX_CANDIDATES);
+/**
+ * Quando un progetto è stato «attivo» l'ultima volta: l'ultima task toccata o
+ * l'ultima proposta della posta. Ordina i candidati dentro il tetto, così il
+ * tetto taglia i progetti fermi e non quelli in fondo all'alfabeto.
+ */
+const projectActivitySql: SQL<Date | null> = sql`greatest(
+  (select max(t_a.updated_at) from ${tickets} t_a where t_a.project_id = ${projects.id}),
+  (select max(ep_a.created_at) from ${emailProposals} ep_a where ep_a.project_id = ${projects.id})
+)`;
+
+/**
+ * Dove la mail ha una storia, per i candidati IMPLICITI degli admin (2a):
+ * il suo thread nella casella, e il mittente (se non è il titolare).
+ */
+export interface CandidateMailContext {
+  accountId: string;
+  threadId: string;
+  /** Il mittente della mail; null per la posta inviata dal titolare. */
+  fromAddress: string | null;
+}
+
+/**
+ * Il progetto ha una proposta della posta, negli ultimi
+ * {@link CLASSIFY_V2_HISTORY_DAYS} giorni, nello stesso thread o dallo stesso
+ * mittente: il segnale più vicino a «di cosa parla questa persona».
+ */
+function mailHistorySql(mail: CandidateMailContext): SQL<boolean> {
+  const sameSender = mail.fromAddress ? sql`or lower(em_h.from_address) = lower(${mail.fromAddress})` : sql``;
+  return sql<boolean>`exists (
+    select 1 from ${emailProposals} ep_h
+    join ${emailMessages} em_h on em_h.id = ep_h.email_message_id
+    where ep_h.project_id = ${projects.id}
+      and ep_h.created_at > now() - make_interval(days => ${CLASSIFY_V2_HISTORY_DAYS})
+      and ((em_h.account_id = ${mail.accountId} and em_h.thread_id = ${mail.threadId}) ${sameSender})
+  )`;
+}
+
+/**
+ * I progetti candidati di una mail (4 dic 2026, decisione del maintainer; le
+ * regole in `docs/invariants/mail-calendar.md`, «I candidati di una mail»):
+ * 1. quelli di cui un destinatario è membro esplicito o di workspace, i più
+ *    attivi prima (`projectActivitySql`), al più {@link CLASSIFY_V2_MAX_CANDIDATES};
+ * 2. se resta posto e c'è `mail` (la posta, non le riunioni), quelli che un
+ *    destinatario full admin vede senza esserne membro: prima quelli con una
+ *    storia nella posta (`mailHistorySql`), poi i più attivi, al più
+ *    {@link CLASSIFY_V2_MAX_IMPLICIT_CANDIDATES} — ogni candidato costa
+ *    centinaia di token di prompt, e un admin vede tutto.
+ * Con `chosenProjectId` («Quale progetto?» già risposta) il candidato è solo
+ * quel progetto, caricato direttamente: la persona può aver scelto un
+ * progetto che vede ma che non sarebbe fra i candidati.
+ * Mai un archiviato (area 9, F6).
+ */
+export async function loadCandidateProjects(
+  db: Db,
+  recipientUserIds: readonly string[],
+  opts: { chosenProjectId?: string | null; mail?: CandidateMailContext } = {},
+): Promise<CandidateProject[]> {
+  const base = { id: projects.id, code: projects.code, name: projects.name, description: projects.description };
+  type Row = { id: string; code: string | null; name: string; description: string | null };
+  let rows: Row[];
+  if (opts.chosenProjectId) {
+    rows = await db.select(base).from(projects).where(and(eq(projects.id, opts.chosenProjectId), projectNotArchived(sql`${projects.id}`)));
+  } else {
+    if (recipientUserIds.length === 0) return [];
+    const recipients = [...recipientUserIds];
+    rows = await db
+      .select(base)
+      .from(projects)
+      .where(
+        and(
+          projectNotArchived(sql`${projects.id}`),
+          // Membri espliciti e persone di workspace (0239, D17).
+          sql`exists (select 1 from ${projectAccess} where ${projectAccess.projectId} = ${projects.id} and ${inArray(projectAccess.userId, recipients)} and ${projectAccessRowCounts})`,
+        ),
+      )
+      .orderBy(sql`${projectActivitySql} desc nulls last`, asc(projects.name))
+      .limit(CLASSIFY_V2_MAX_CANDIDATES);
+    const room = Math.min(CLASSIFY_V2_MAX_IMPLICIT_CANDIDATES, CLASSIFY_V2_MAX_CANDIDATES - rows.length);
+    if (opts.mail && room > 0) {
+      const [admin] = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(and(inArray(users.id, recipients), isNull(users.deactivatedAt), eq(users.isAgent, false), userIsFullAdmin(users.id)))
+        .limit(1);
+      if (admin) {
+        const taken = rows.map((r) => r.id);
+        const implicit = await db
+          .select(base)
+          .from(projects)
+          .where(and(projectNotArchived(sql`${projects.id}`), taken.length > 0 ? notInArray(projects.id, taken) : undefined))
+          .orderBy(sql`${mailHistorySql(opts.mail)} desc`, sql`${projectActivitySql} desc nulls last`, asc(projects.name))
+          .limit(room);
+        rows = [...rows, ...implicit];
+      }
+    }
+  }
   const out: CandidateProject[] = [];
   for (const row of rows) {
     const openTickets = await db
@@ -727,9 +819,12 @@ async function classifyOne(
     owner?.email,
   ]);
   // «Quale progetto?» già risposta: la persona ha scelto il progetto
-  // (`project_id` scritto dalla scelta), e i candidati sono solo quello.
-  const all = await loadCandidateProjects(deps.db, recipientIds);
-  const candidates = message.projectId ? all.filter((c) => c.id === message.projectId) : all;
+  // (`project_id` scritto dalla scelta), e il candidato è solo quello, caricato
+  // direttamente: può essere un progetto che vede fuori dai candidati (4 dic 2026).
+  const candidates = await loadCandidateProjects(deps.db, recipientIds, {
+    chosenProjectId: message.projectId,
+    mail: { accountId: message.accountId, threadId: message.threadId, fromAddress: sentByOwner ? null : message.fromAddress },
+  });
   const thread = await deps.db
     .select({ from: emailMessages.fromAddress, text: emailMessages.textExcerpt, labels: emailMessages.labels })
     .from(emailMessages)

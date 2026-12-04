@@ -383,14 +383,48 @@ describe("passare, spostare, scegliere il progetto, aggiungere Contributor (F2, 
     const { eq } = await import("drizzle-orm");
     await db.update(emailProposals).set({ classification: { version: 2, summary: "", actions: [], choose: { projectIds: [projectId, beta] } } }).where(eq(emailProposals.id, proposal.id));
     expect((await post(ada.headers, `/api/me/mail/proposals/${proposal.id}/choose-project`, { projectId: randomUUID() })).json()).toMatchObject({ code: "invalid_target" });
-    // Un progetto che Ada vede, ma che non era fra quelli incerti.
-    const gamma = await secondProject([ada.id]);
-    expect((await post(ada.headers, `/api/me/mail/proposals/${proposal.id}/choose-project`, { projectId: gamma })).json()).toMatchObject({ code: "invalid_target" });
     const res = await post(ada.headers, `/api/me/mail/proposals/${proposal.id}/choose-project`, { projectId: beta });
     expect(res.json()).toMatchObject({ status: "moved", projectId: beta });
     expect(await row(proposal.id)).toBeUndefined();
     const [m] = await db.select().from(emailMessages).where(eq(emailMessages.id, message.id));
     expect(m).toMatchObject({ classificationState: null, status: "new", projectId: beta, scopeProjectIds: [beta] });
+  });
+
+  it("«Quale progetto?» accetta un progetto che chi sceglie VEDE anche fuori dai candidati della domanda (4 dic 2026)", async () => {
+    const { ada, proposal, message } = await seed();
+    const beta = await secondProject([ada.id]);
+    const { eq } = await import("drizzle-orm");
+    await db.update(emailProposals).set({ classification: { version: 2, summary: "", actions: [], choose: { projectIds: [projectId, beta] } } }).where(eq(emailProposals.id, proposal.id));
+    // Un progetto che Ada vede, ma che non era fra quelli incerti.
+    const gamma = await secondProject([ada.id]);
+    const res = await post(ada.headers, `/api/me/mail/proposals/${proposal.id}/choose-project`, { projectId: gamma });
+    expect(res.json()).toMatchObject({ status: "moved", projectId: gamma });
+    expect(await row(proposal.id)).toBeUndefined();
+    const [m] = await db.select().from(emailMessages).where(eq(emailMessages.id, message.id));
+    expect(m).toMatchObject({ classificationState: null, status: "new", projectId: gamma, scopeProjectIds: [gamma], uncertainProjectIds: [] });
+  });
+
+  it("«Quale progetto?» rifiuta un progetto che chi sceglie NON vede, o archiviato: invalid_target, e niente cambia", async () => {
+    const { ada, proposal, message } = await seed();
+    const beta = await secondProject([ada.id]);
+    const { eq } = await import("drizzle-orm");
+    await db.update(emailProposals).set({ classification: { version: 2, summary: "", actions: [], choose: { projectIds: [projectId, beta] } } }).where(eq(emailProposals.id, proposal.id));
+    const before = await row(proposal.id);
+    const [messageBefore] = await db.select().from(emailMessages).where(eq(emailMessages.id, message.id));
+    const openCards = async () => (await db.select({ id: notifications.id }).from(notifications).where(eq(notifications.status, "open"))).length;
+    const cardsBefore = await openCards();
+    const hidden = await secondProject([]);
+    const archived = await secondProject([ada.id]);
+    await db.update(projects).set({ archivedAt: new Date() }).where(eq(projects.id, archived));
+    // Anche se il worker l'avesse messo fra i candidati, un archiviato non si sceglie.
+    await db.update(emailProposals).set({ classification: { version: 2, summary: "", actions: [], choose: { projectIds: [projectId, beta, archived] } } }).where(eq(emailProposals.id, proposal.id));
+    for (const target of [hidden, archived, randomUUID()]) {
+      expect((await post(ada.headers, `/api/me/mail/proposals/${proposal.id}/choose-project`, { projectId: target })).json()).toMatchObject({ code: "invalid_target" });
+    }
+    expect(await row(proposal.id)).toMatchObject({ status: before!.status, projectId: before!.projectId });
+    const [messageAfter] = await db.select().from(emailMessages).where(eq(emailMessages.id, message.id));
+    expect(messageAfter).toEqual(messageBefore);
+    expect(await openCards()).toBe(cardsBefore);
   });
 
   it("review F2, punto 2: «Quale progetto?» dall'inbox — l'opzione i è il progetto i della card, l'ultima è «Non fare nulla»", async () => {

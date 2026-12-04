@@ -8882,3 +8882,42 @@ deploy o di un rollback che la tocca.
   `update email_messages set admitted = false where 'SENT' = any(labels)
    and created_at >= '<deploy>'` le riporta a contesto (le loro proposte
   restano).
+
+- **«Quale progetto? anche fuori dai candidati» (4 dic 2026)**: ramo
+  `fix/scelta-progetto-visibile`. Regole in `docs/invariants/mail-calendar.md`
+  («I candidati di una mail…»). Nata da una mail di produzione: la «Quale
+  progetto?» proponeva solo due progetti e quello giusto non si poteva
+  scegliere. Tre cambi:
+  1. il server accetta come risposta qualunque progetto che chi sceglie
+     vede e che non è archiviato (prima: solo i candidati della domanda);
+  2. il worker, dopo la scelta, carica direttamente il progetto scelto
+     invece di filtrarlo dai candidati dei destinatari;
+  3. fra i candidati di una mail entrano, dopo i progetti espliciti, al più
+     4 progetti che vede un destinatario full admin (prima quelli con una
+     proposta della posta nello stesso thread o dallo stesso mittente negli
+     ultimi 90 giorni, poi i più attivi). Gli espliciti ora sono in ordine
+     di attività, non di nome. Il prompt non cambia forma: cambia solo
+     QUALI progetti ci entrano, quindi una mail a un admin costa fino a 4
+     candidati in più (stima: 2-3k token).
+  Nessuna migrazione, nessuna env, nessun `notification_kind` nuovo. La
+  scelta di un progetto fuori dai candidati dalla card arriva con la PR del
+  renderer («Another project…»), separata.
+  **Ordine**: `server` e `worker` (in qualunque ordine fra loro; il worker
+  con le regole di sempre: nessun riavvio con lavoro dell'agente o
+  generazioni Docs in corso), POI `caddy` quando c'è la PR del renderer.
+  **Controllo dopo il deploy**: una «Quale progetto?» risposta con un
+  progetto fuori dalle opzioni (dall'MCP, o dalla card quando c'è la PR del
+  renderer) produce, al giro dopo, la proposta per quel progetto:
+  ```sql
+  select m.id, m.project_id, ep.project_id as proposta, ep.status, ep.created_at
+    from email_messages m
+    join email_proposals ep on ep.email_message_id = m.id
+   where m.project_id is not null and ep.created_at > '<deploy>'
+   order by ep.created_at desc limit 10;
+  ```
+  `proposta` deve coincidere con `project_id`.
+  **Rollback**: `server` e `worker` scendono senza pulizie. Sotto il worker
+  di prima una mail già rimessa in coda con un progetto scelto FUORI dai
+  candidati dei destinatari si classifica senza proposte (il filtro di
+  prima); il server di prima torna a rifiutare quelle scelte con
+  `invalid_target`.

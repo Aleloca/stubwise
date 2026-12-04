@@ -15,8 +15,9 @@
   «classificabile» e «contesto del thread» —, UNA volta per Message-ID, e
   produce una proposta per email e progetto (`email_proposals.rfc_message_id`
   unico col progetto, `audience = mail_recipients`). Il progetto lo sceglie il
-  modello fra i candidati dei destinatari; una mail senza candidati si
-  classifica lo stesso (l'importanza serve) e non propone niente.
+  modello fra i candidati dei destinatari (come si scelgono: «I candidati di
+  una mail», più sotto); una mail senza candidati si classifica lo stesso
+  (l'importanza serve) e non propone niente.
   - **Chi la riceve** (`publish-shared.ts`): i destinatari di ogni copia
     dell'email (mittente, to, cc, mai bcc; i proprietari delle caselle) che
     sono persone di Stubwise (`resolveRecipientUserIds`) E vedono il
@@ -56,7 +57,9 @@
     (`proposalPermissionsOf` in `mail-proposals.ts`), e la vista non porta
     l'id dei progetti che chi guarda non vede. Dall'inbox l'indice
     dell'opzione si legge sulla mappa che la card MOSTRA (`event.actions`),
-    non ricalcolato dalla classificazione.
+    non ricalcolato dalla classificazione. Dal 4 dic 2026 la risposta può
+    essere anche un progetto FUORI dai candidati: vedi «I candidati di una
+    mail», punto 4.
   - **Invisibile = inesistente anche nei thread**: lo scope di un messaggio
     nasce dai candidati di TUTTI i destinatari, quindi può contenere
     progetti altrui. Elenco, filtri `project`/`noProject` e dettaglio
@@ -72,7 +75,10 @@
     il prompt gli vieta di citare task e persone dei candidati (test in
     `classify-v2.test.ts`). È un divieto al modello, non una garanzia: chi
     aggiunge al riassunto un uso nuovo (una superficie che lo mostra fuori
-    dalla proposta) riapra questa voce.
+    dalla proposta) riapra questa voce. Dal 4 dic 2026 i candidati possono
+    essere anche progetti che un destinatario full admin vede senza esserne
+    membro (al più 4, «I candidati di una mail»): il limite vale anche per
+    loro.
   - **Una classificazione per Message-ID anche fra copie in attesa**: fra le
     copie della stessa email ancora da classificare guida quella con l'id
     più basso, le altre la copiano al giro dopo (`classifyNewMessagesV2`).
@@ -754,6 +760,55 @@
   che `markSourceOutcome`/`markSourceFailed` scrivano direttamente lì. Il
   principio resta valido per ogni riga CON figli (`email_proposals`); non
   vale più come regola assoluta per ogni riga di `email_messages`.
+- **I candidati di una mail: chi entra, in che ordine, e la scelta fuori
+  dai candidati (4 dic 2026, decisione del maintainer).** Nata da una mail
+  di produzione: la «Quale progetto?» proponeva due progetti, quello giusto
+  era un terzo e non c'era modo di sceglierlo. Il maintainer è full admin,
+  ma membro esplicito solo di tre progetti. `loadCandidateProjects`
+  (`apps/worker/src/google/classify-v2.ts`) fa così:
+  1. **Prima gli espliciti**: i progetti di cui un destinatario è membro
+     esplicito o di workspace, i più ATTIVI prima (l'ultima task toccata o
+     l'ultima proposta della posta, `projectActivitySql`), poi per nome. Il
+     tetto è `CLASSIFY_V2_MAX_CANDIDATES` (10), e taglia i progetti fermi,
+     non quelli in fondo all'alfabeto.
+  2. **Poi, se resta posto, gli impliciti di un admin**: se fra i
+     destinatari c'è un full admin, i progetti aperti che lui vede senza
+     esserne membro. Prima quelli con una STORIA nella posta (una proposta
+     negli ultimi `CLASSIFY_V2_HISTORY_DAYS` = 90 giorni, nello stesso
+     thread della casella o dallo stesso mittente; per la posta inviata dal
+     titolare conta solo il thread), poi i più attivi.
+  3. **Il sotto-tetto: al più `CLASSIFY_V2_MAX_IMPLICIT_CANDIDATES` (4)
+     impliciti**, e mai oltre il tetto di 10. Ogni candidato porta nel
+     prompt fino a 10 task aperte e 30 membri (centinaia di token), e un
+     admin vede tutto: senza sotto-tetto ogni mail a un admin pagherebbe
+     sempre 10 candidati. ⚠️ **Non si allargano «per completezza»** né il
+     sotto-tetto né la finestra: il resto lo copre la scelta manuale del
+     punto 4, e il punto 2 serve solo a indovinare più spesso. Le riunioni
+     (`meetings.ts`, che non passa `mail`) restano sui soli espliciti.
+  4. **La scelta fuori dai candidati**: la «Quale progetto?» della posta
+     (`chooseMailProposalProject`) accetta qualunque progetto che chi
+     sceglie VEDE (`projectPermissionsOfUser`, permessi come ovunque) e che
+     non è archiviato; un progetto invisibile o archiviato è
+     `invalid_target` e non cambia niente. Lock, cancellazione della
+     domanda e riclassificazione restano quelli di prima. Dopo la scelta il
+     worker carica DIRETTAMENTE il progetto scelto (`chosenProjectId`, da
+     `email_messages.project_id`), non lo filtra dai candidati dei
+     destinatari: altrimenti una scelta fuori da quell'insieme darebbe zero
+     proposte. Test: `classify-v2.test.ts` («i candidati di una mail e la
+     scelta del progetto») e `me-mail-proposals.test.ts` (server).
+  - **Il potere che ne viene, dichiarato**: un destinatario della mail può
+    spingerla su QUALUNQUE progetto che vede, anche uno che nessun altro
+    destinatario vede. La proposta nata lì la ricevono solo i destinatari
+    che vedono quel progetto (regola di «Chi la riceve», invariata), ma la
+    mail entra nella classificazione di quel progetto per tutti: task
+    aperte e membri del progetto scelto entrano nel prompt.
+  - ⚠️ **Limite accettato: il `summary` è condiviso fra le copie.** La
+    riclassificazione dopo la scelta riscrive la lettura della mail in
+    OGNI casella che la contiene, anche in quelle di chi non vede il
+    progetto scelto. Il prompt vieta al riassunto di citare task e persone
+    dei candidati (voce «La proposta CONDIVISA», limite del prompt), ma è
+    un divieto al modello, non una garanzia: chi mostra il riassunto in
+    una superficie nuova riapra questa voce.
 - **`choose_project`: la «Quale progetto?» ha un servizio SUO, mai
   `dispatchAction` (riscritta il 30 nov 2026).** Fino al 29 nov 2026 la
   stessa azione aveva due semantiche opposte nella posta di prima (sul padre
@@ -764,7 +819,12 @@
   quella del calendario (`chooseCalendarProposalProject`) portano un
   `choose_project` sulla card, ma la decide `executeAction` col loro
   servizio, prima di `answerGoogleProposal`; il case di `dispatchAction`
-  resta solo a rifiutarla (`action_failed`). La lezione resta: un nome
+  resta solo a rifiutarla (`action_failed`). ⚠️ **Le due non accettano gli
+  stessi progetti (4 dic 2026, decisione del maintainer)**: quella della
+  POSTA accetta qualunque progetto che chi sceglie VEDE e che non è
+  archiviato, non solo `choose.projectIds` (punto 4 di «I candidati di una
+  mail»); quella del CALENDARIO resta fra i candidati, com'era. Non si
+  allineano «per coerenza»: è una scelta per la posta soltanto. La lezione resta: un nome
   d'azione con più semantiche non si unifica «per non ripetersi», gli si dà
   un servizio o un nome suo.
 - **Una serie ricorrente è spenta di default, e la sua azione automatica non
@@ -1040,7 +1100,10 @@
 
   Un full admin in quanto tale resta FUORI come prima: l'esclusione riguarda
   il fatto che vede tutto, non la workspace. Test:
-  `apps/worker/src/google/workspace-google.test.ts`.
+  `apps/worker/src/google/workspace-google.test.ts`. **Eccezione dal 4 dic
+  2026, solo per i candidati di una MAIL** (non le riunioni, non il
+  calendario): i progetti che un destinatario full admin vede entrano dopo
+  quelli espliciti, con un tetto loro (voce «I candidati di una mail»).
 - **Una proposta che si decide dalla card è chiusa quando la card è chiusa,
   e lo si DERIVA a lettura (27 nov 2026).** Le proposte di prima
   (`mailbox_owner`) e quelle del calendario per casella si decidono dalla

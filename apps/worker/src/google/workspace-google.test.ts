@@ -50,7 +50,7 @@ describe("D17: la posta", () => {
     expect(mine!.members.map((m) => m.id)).toContain(wanda.id);
   });
 
-  it("un full admin che non c'entra non porta candidati (resta fuori come prima)", async () => {
+  it("un full admin che non c'entra non porta candidati senza il contesto della mail (le riunioni; la posta: classify-v2.test.ts)", async () => {
     const { projectId, ada } = await seed();
     expect((await loadCandidateProjects(db, [ada.id])).map((c) => c.id)).not.toContain(projectId);
   });
