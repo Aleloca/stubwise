@@ -54,7 +54,9 @@ export function MailDecisionItem({ view }: { view: MailProposalView }) {
     const who = fresh?.decidedBy?.name || name(byId);
     const status = p?.status;
     const text =
-      status === "confirmed" && p?.alreadyDone
+      status === "confirmed" && p?.closedByMessage
+        ? t("home.decide.mail.already_closedByMessage")
+        : status === "confirmed" && p?.alreadyDone
         ? t("home.decide.mail.already_alreadyDone", { name: who })
         : status === "confirmed" || status === "ignored" || status === "handed"
         ? t(`home.decide.mail.already_${status}`, { name: who })

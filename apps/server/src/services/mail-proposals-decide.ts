@@ -8,8 +8,6 @@ import {
   projectMembers,
   projects,
   roles,
-  recordDecision,
-  tickets,
   users,
   type Db,
 } from "@stubwise/db";
@@ -17,34 +15,31 @@ import { t, type Language } from "@stubwise/i18n";
 import {
   canSeeMeeting,
   ignoreProposalOption,
+  mailActionAssignee,
+  MailActionFailed,
   permissionForMailAction,
   permissionForMailAlreadyDone,
   projectPermissionsOfUser,
   projectViewerIds,
   publishNotification,
+  runMailProposalActions,
   sharedProposalOptions,
+  validTicketPatch,
   type GoogleProposalHandedEvent,
 } from "@stubwise/notifications";
-import { ticketPrioritySchema, ticketStatusSchema, type MailProposal, type ProjectPermission, type TicketPriority, type TicketStatus } from "@stubwise/shared";
+import type { MailProposal, ProjectPermission } from "@stubwise/shared";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { SessionUser } from "../auth/session.js";
 import { getContentLanguage } from "../settings.js";
 import { decideLegacy } from "./mail-proposals-legacy.js";
 import { memberObject, putProjectMember, RoleRuleError } from "./roles.js";
 import { recordChange } from "./change-log.js";
-import { createTicket } from "../db/tickets.js";
-import { enqueueBacklogIntake } from "./backlog-intake.js";
-import { addSystemComment } from "./comments.js";
-import { createMilestone } from "./milestones.js";
-import { patchTicket } from "./tickets.js";
 import { assigneeIdsOf, proposalPermissionsOf } from "./mail-proposals.js";
-import {
-  createMilestoneAlreadyDone,
-  createRequestAlreadyDone,
-  createTaskAlreadyDone,
-  recordAlreadyDoneDecision,
-  type AlreadyDoneResult,
-} from "./already-done.js";
+import { recordAlreadyDoneDecision, type AlreadyDoneResult } from "./already-done.js";
+
+// La patch ristretta della task sta con l'esecutore condiviso (3 dic 2026); la
+// si ri-esporta, così nessun import cambia.
+export { validTicketPatch };
 
 /**
  * DECIDERE UNA PROPOSTA CONDIVISA DELLA POSTA (area 6, fetta 2, D4).
@@ -65,7 +60,10 @@ import {
  * Gli esecutori sono gli stessi della posta di prima (intake delle richieste,
  * milestone, patch e commento delle task, registro decisioni da TEMPLATE, mai
  * prosa del modello), più la task (`createTicket`, con `source = email`:
- * contenuto venuto da fuori per la regola «almeno B»).
+ * contenuto venuto da fuori per la regola «almeno B»). Dal 3 dic 2026 il ciclo
+ * delle azioni sta in `@stubwise/notifications` (`runMailProposalActions`),
+ * perché lo usa anche la chiusura automatica del worker: una sola
+ * implementazione per azione.
  *
  * «Già fatta» (1 dic 2026, {@link alreadyDoneMailProposal}) è la STESSA
  * conferma — stesse regole, stessi indici, stesse modifiche, stessi permessi —
@@ -181,34 +179,6 @@ function validDate(value: unknown): boolean {
   return value === null || (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)));
 }
 
-/**
- * La patch di una task, ristretta e validata (review F2, punto 5): solo
- * `status`, `priority` e `assigneeId`, con gli enum delle task. La scrive il
- * MODELLO (o chi modifica la proposta): un campo in più o un valore inventato
- * non arrivano mai a `patchTicket`. `null` = patch non valida o vuota.
- */
-export function validTicketPatch(raw: unknown): { status?: TicketStatus; priority?: TicketPriority; assigneeId?: string | null } | null {
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const out: { status?: TicketStatus; priority?: TicketPriority; assigneeId?: string | null } = {};
-  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (key === "status") {
-      const parsed = ticketStatusSchema.safeParse(value);
-      if (!parsed.success) return null;
-      out.status = parsed.data;
-    } else if (key === "priority") {
-      const parsed = ticketPrioritySchema.safeParse(value);
-      if (!parsed.success) return null;
-      out.priority = parsed.data;
-    } else if (key === "assigneeId") {
-      if (value !== null && typeof value !== "string") return null;
-      out.assigneeId = value;
-    } else {
-      return null;
-    }
-  }
-  return Object.keys(out).length > 0 ? out : null;
-}
-
 /** Applica le modifiche consentite; `null` = modifiche non valide. */
 function applyEdits(action: StoredAction, edit: Record<string, unknown>): StoredAction | null {
   const allowed = EDITABLE[action.type] ?? [];
@@ -224,14 +194,6 @@ function applyEdits(action: StoredAction, edit: Record<string, unknown>): Stored
   }
   return { type: action.type, args };
 }
-
-/** L'incaricato di un'azione, se ne ha uno. */
-function assigneeOf(action: StoredAction): string | null {
-  const raw = action.type === "update_ticket" ? (action.args.patch as Record<string, unknown> | undefined)?.assigneeId : action.args.assigneeId;
-  return typeof raw === "string" ? raw : null;
-}
-
-class ActionFailed extends Error {}
 
 type ConfirmInput = { indices?: number[] | undefined; edits?: Record<string, Record<string, unknown>> | undefined };
 
@@ -294,7 +256,7 @@ async function executeMailProposal(
   }
   // Un incaricato fuori dal progetto: lo si aggiunge come Contributor
   // (`confirm-with-members`), o si sceglie un altro.
-  const assignees = chosen.map(assigneeOf).filter((a): a is string => a !== null);
+  const assignees = chosen.map(mailActionAssignee).filter((a): a is string => a !== null);
   if (assignees.length > 0) {
     const viewers = new Set(await projectViewerIds(db, proposal.projectId));
     if (assignees.some((a) => !viewers.has(a))) return { ok: false, error: "invalid_assignee" };
@@ -311,117 +273,20 @@ async function executeMailProposal(
       if (!locked || !OPEN.has(locked.status)) {
         return { ok: false as const, error: "already_handled" as const, decidedBy: await decidedByOf(db, locked?.decidedBy ?? null) };
       }
-      const results: MailProposal["results"] = [];
-      for (const [position, action] of chosen.entries()) {
-        const a = action.args;
-        switch (action.type) {
-          case "create_task": {
-            const ticketInput = {
-              projectId: proposal.projectId,
-              title: String(a.title),
-              body: typeof a.description === "string" ? a.description : "",
-              type: "task",
-              priority: "medium",
-              // Contenuto venuto da fuori: conta per la regola «almeno B».
-              source: "email",
-              ...(typeof a.assigneeId === "string" ? { assigneeId: a.assigneeId } : {}),
-              ...(typeof a.dueDate === "string" ? { dueDate: a.dueDate } : {}),
-              requestedByUserId: viewer.id,
-              actorId: viewer.id,
-            } as const;
-            const ticket = alreadyDone
-              ? await createTaskAlreadyDone(tx, ticketInput, viewer.id, { proposalId: proposal.id })
-              : await createTicket(tx as unknown as Db, ticketInput);
-            results.push({ kind: "task", id: ticket.id, code: project?.code ? `${project.code}-${ticket.number}` : null });
-            break;
-          }
-          case "create_backlog_item": {
-            if (alreadyDone) {
-              // Nata archiviata, senza intake né stima (`already-done.ts`).
-              const done = await createRequestAlreadyDone(tx, {
-                projectId: proposal.projectId,
-                title: String(a.title),
-                body: (typeof a.description === "string" && a.description.trim()) || subject,
-                requesterId: viewer.id,
-              });
-              if (!done.ok) throw new ActionFailed("target_gone");
-              results.push({ kind: "request", id: done.id, code: done.code });
-              break;
-            }
-            const r = await enqueueBacklogIntake(tx, {
-              projectId: proposal.projectId,
-              title: String(a.title),
-              body: (typeof a.description === "string" && a.description.trim()) || subject,
-              requestedByUserId: viewer.id,
-              externalOrigin: "email",
-            });
-            if (!r.ok) throw new ActionFailed("target_gone");
-            results.push({ kind: "request", id: r.jobId, code: null });
-            break;
-          }
-          case "create_milestone": {
-            const milestoneInput = { projectId: proposal.projectId, name: String(a.name), dueDate: typeof a.dueDate === "string" ? a.dueDate : null };
-            const r = alreadyDone ? await createMilestoneAlreadyDone(tx, milestoneInput) : await createMilestone(tx, milestoneInput);
-            if (!r.ok && r.error !== "milestone_exists") throw new ActionFailed("target_gone");
-            results.push({ kind: "milestone", id: r.ok ? r.milestone.id : "", code: null });
-            break;
-          }
-          case "update_ticket":
-          case "comment_ticket": {
-            const ticketId = String(a.ticketId);
-            const [ticket] = await tx.select({ id: tickets.id, number: tickets.number }).from(tickets).where(and(eq(tickets.id, ticketId), eq(tickets.projectId, proposal.projectId)));
-            if (!ticket) throw new ActionFailed("target_gone");
-            if (action.type === "update_ticket") {
-              // La patch del modello si rivalida qui: un enum inventato
-              // fallisce pulito, invece di far lanciare `patchTicket` (500).
-              const patch = validTicketPatch(a.patch);
-              if (!patch) throw new ActionFailed("invalid_action");
-              const r = await patchTicket(tx, { ticketId, actorId: viewer.id, patch });
-              if (!r.ok) throw new ActionFailed("target_gone");
-            } else {
-              await addSystemComment(tx, {
-                ticketId,
-                // Review F5a, punto 6: un commento nato da una RIUNIONE non porta il
-                // link alla casella sorgente (indirizzo e thread di un altro), che
-                // il commento farebbe vedere a tutto il progetto.
-                body: isMeeting
-                  ? t(lang, "meeting.execution.commentBody", { body: String(a.body) })
-                  : t(lang, "email.execution.commentBody", {
-                      body: String(a.body),
-                      link: `https://mail.google.com/mail/u/${encodeURIComponent(mailboxEmail)}/#all/${message.threadId}`,
-                    }),
-              });
-            }
-            results.push({ kind: action.type === "update_ticket" ? "ticket_update" : "comment", id: ticket.id, code: project?.code ? `${project.code}-${ticket.number}` : null });
-            break;
-          }
-          case "record_decision": {
-            // ⚠️ MAI titolo e testo del modello: il registro decisioni è
-            // scritto da TEMPLATE (`decision.email.*`), come la posta di prima.
-            await recordDecision(tx, {
-              projectId: proposal.projectId,
-              source: "email",
-              sourceKey: `email:${proposal.rfcMessageId}#${indices[position]}`,
-              sourceRef: { proposalId: proposal.id },
-              ...(typeof a.ticketId === "string" ? { ticketId: a.ticketId } : {}),
-              // Review F5a, punto 4: da una riunione, SOLO il template — né il
-              // titolo della riunione né il testo del modello.
-              title: isMeeting ? t(lang, "decision.meeting.title") : t(lang, "decision.email.title", { subject }),
-              decision: isMeeting
-                ? t(lang, "decision.meeting.decision")
-                // L'etichetta del solo TIPO d'azione: il `title` dell'azione l'ha
-                // scritto il modello (anche se poi una persona l'ha ritoccato), e
-                // nel registro non entra (`decisions-never-ai.test.ts`, sul campo).
-                : t(lang, "decision.email.decision", { from, subject, option: t(lang, "decision.email.recordDecisionOption") }),
-              decidedByUserId: viewer.id,
-            });
-            results.push({ kind: "decision", id: proposal.id, code: null });
-            break;
-          }
-          default:
-            throw new ActionFailed("invalid_action");
-        }
-      }
+      const { results } = await runMailProposalActions(tx, {
+        proposal,
+        projectCode: project?.code ?? null,
+        actions: chosen,
+        indices,
+        mode: alreadyDone ? "already_done" : "confirm",
+        actorId: viewer.id,
+        requesterId: viewer.id,
+        lang,
+        from,
+        subject,
+        mailboxEmail,
+        threadId: message.threadId,
+      });
       await tx
         .update(emailProposals)
         .set({
@@ -449,7 +314,7 @@ async function executeMailProposal(
       return { ok: true as const, status: "confirmed" as const, results, ...(alreadyDone ? { alreadyDone: true } : {}) };
     });
   } catch (err) {
-    if (!(err instanceof ActionFailed)) throw err;
+    if (!(err instanceof MailActionFailed)) throw err;
     // Tutto annullato; la proposta resta fallita, per tutti, con l'errore —
     // ma SOLO se è ancora aperta: fra il rollback e qui un altro destinatario
     // può averla decisa, e il suo esito non si sovrascrive (review F2, punto 3).

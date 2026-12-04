@@ -405,6 +405,18 @@ describe("«Già fatta» (1 dic 2026)", () => {
     expect((await mail.listMailProposals({}))[0]!.canAlreadyDone).toBe(true);
   });
 
+  it("chiusa da sola da una mail (3 dic 2026): `closedByMessage` dal server; senza il campo (server di prima) = no", async () => {
+    installFakeServer({
+      "GET /api/me/mail/proposals": list([
+        proposal({ status: "confirmed", canConfirm: false, alreadyDone: true, decidedBy: null }),
+        proposal({ id: P2, status: "confirmed", canConfirm: false, alreadyDone: true, closedByMessage: true, decidedBy: null }),
+      ]),
+    });
+    const [old, closed] = await mail.listMailProposals({});
+    expect(old!.proposal.closedByMessage).toBeUndefined();
+    expect(closed!.proposal).toMatchObject({ alreadyDone: true, closedByMessage: true, decidedById: null });
+  });
+
   it("va alla sua rotta, con gli indici e le modifiche come la conferma; i rifiuti con le stesse parole", async () => {
     const { seen } = installFakeServer({
       [`POST /api/me/mail/proposals/${P1}/already-done`]: { body: { status: "confirmed", alreadyDone: true, results: [{ kind: "task", id: "x", code: "AUD-13" }] } },

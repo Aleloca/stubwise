@@ -520,8 +520,10 @@
   stessi `indices` e `edits`, il primo che decide chiude per tutti, le
   sorelle restano aperte, il pubblico `mailbox_owner` non cambia. Cambia solo
   lo stato di ciò che nasce, e in UN posto
-  (`apps/server/src/services/already-done.ts`, condiviso da
-  `mail-proposals-decide.ts` e `google-proposal.ts`): task INSERITA nello
+  (`packages/notifications/src/already-done.ts` dal 3 dic 2026, ri-esportato
+  da `apps/server/src/services/already-done.ts`; condiviso da
+  `mail-proposals-decide.ts`, `google-proposal.ts` e dalla chiusura
+  automatica del worker): task INSERITA nello
   stato `done` con il suo `status_changed` di chi decide (`alreadyDone: true`
   nel payload è solo un dato: nessun lettore lo mostra), traguardo
   `closed` (uno che c'era già non si tocca), richiesta `archived` creata
@@ -555,6 +557,14 @@
     l'unica eccezione, voluta: il registro è di un progetto.
   - Nessun ramo «aggiungi come Contributor»: un incaricato fuori dal
     progetto è `invalid_assignee`.
+  - **Le azioni girano da UN esecutore** (`runMailProposalActions` di
+    `packages/notifications/src/mail-proposal-actions.ts`, 3 dic 2026):
+    la conferma, «Già fatta» e la chiusura automatica di una proposta che
+    una mail del thread dice fatta (`docs/invariants/closures.md`, «Una
+    proposta chiusa da sola ESEGUE le sue azioni»). Con lui si sono
+    spostati nel package `patchTicket`, `addComment`/`addSystemComment` e
+    `enqueueBacklogIntake`; il server li ri-esporta dai moduli di prima.
+    Una regola nuova su un'azione si scrive lì, una volta per tutti e tre.
   - Le proposte su un appuntamento PASSATO restano in «Da decidere» (nessuna
     scadenza per data, scelta del maintainer): «Già fatta» è il modo di
     toglierle. La potatura della finestra del calendario

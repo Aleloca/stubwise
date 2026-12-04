@@ -26,53 +26,10 @@ import { loadViaClaude, type ViaClaudeFields } from "./via-claude.js";
 /** `Db` o una transazione drizzle già aperta dal chiamante. */
 type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 
-export type CommentRow = typeof comments.$inferSelect;
-
-export interface AddCommentInput {
-  ticketId: string;
-  authorType: CommentRow["authorType"];
-  /** Null per i commenti `ai` e `system`, e per un autore eliminato. */
-  authorId?: string | null;
-  body: string;
-  /**
-   * Il commento a cui questo risponde (0083). Il chiamante l'ha già validato
-   * (stesso ticket): qui si scrive e basta.
-   */
-  replyToCommentId?: string | null;
-}
-
-/**
- * Inserisce un commento e restituisce la riga creata. NON verifica che il
- * ticket esista: lo fa il chiamante, che sa cosa rispondere quando non c'è (la
- * rotta un 404, l'esecuzione di una proposta un `target_gone`). La FK resta la
- * rete di sicurezza.
- */
-export async function addComment(tx: DbOrTx, input: AddCommentInput): Promise<CommentRow> {
-  const [created] = await tx
-    .insert(comments)
-    .values({
-      ticketId: input.ticketId,
-      authorType: input.authorType,
-      authorId: input.authorId ?? null,
-      body: input.body,
-      replyToCommentId: input.replyToCommentId ?? null,
-    })
-    .returning();
-  if (!created) throw new Error("L'insert del commento non ha restituito la riga creata");
-  return created;
-}
-
-/**
- * Commento AUTOMATICO sul ticket (`authorType: "system"`, nessun autore): la
- * traccia leggibile di un fatto avvenuto senza che una persona abbia scritto
- * nulla — un ticket chiuso al merge, una proposta confermata da una mail.
- */
-export async function addSystemComment(
-  tx: DbOrTx,
-  input: { ticketId: string; body: string },
-): Promise<CommentRow> {
-  return addComment(tx, { ticketId: input.ticketId, authorType: "system", body: input.body });
-}
+// La scrittura sta in `@stubwise/notifications` (`comment-write.ts`, 3 dic
+// 2026: la usa anche il worker); qui la si ri-esporta.
+export { addComment, addSystemComment, type AddCommentInput, type CommentRow } from "@stubwise/notifications";
+import type { CommentRow } from "@stubwise/notifications";
 
 /** Lunghezza dell'estratto nella riga «in risposta a». */
 export const REPLY_EXCERPT_CHARS = 120;

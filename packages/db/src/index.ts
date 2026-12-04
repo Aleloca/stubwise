@@ -73,10 +73,13 @@ export { createRequestItem, type CreateRequestItemInput } from "./request-create
 // rivalidazione e ciò che cambia sulla voce devono essere una regola sola.
 export {
   applyClosure,
+  bornClosedSourceCode,
   closureDismissedFor,
   closureTargetsOfThread,
   CLOSURE_BUSY_REASONS,
   CLOSURE_LIVE_JOB_STATUSES,
+  countsTowardAutoCapSql,
+  executeResolvedProposal,
   reopenClosure,
   revalidateTarget,
   suggestClosure,
@@ -85,6 +88,9 @@ export {
   type ClosureSourceRef,
   type ClosureTarget,
   type ClosureTargetKind,
+  type ExecuteResolvedProposalResult,
+  type ProposalExecution,
+  type ProposalExecutor,
   type ReopenClosureResult,
   type RevalidateResult,
   type SuggestClosureResult,

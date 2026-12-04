@@ -122,6 +122,8 @@ export function proposalViewOf(raw: ServerProposal): MailProposalView {
   // «Già fatta» (1 dic 2026): la build web non parsa (`as`), quindi un server
   // di prima arriva senza i campi: assenti = no.
   if (p.alreadyDone === true) proposal.alreadyDone = true;
+  // Chiusa da sola da una mail (3 dic 2026): campo nuovo, stessa difesa.
+  if ((p.closedByMessage ?? false) === true) proposal.closedByMessage = true;
   return {
     proposal,
     canConfirm: p.canConfirm,

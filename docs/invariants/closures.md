@@ -68,6 +68,59 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   comunque (servono a `comment_ticket`): la difesa non è che non li veda, ma
   che `resolutions` accetti solo gli id del thread e che `applyClosure`
   ricontrolli il thread.
+- **Una proposta chiusa da sola ESEGUE le sue azioni** (3 dic 2026,
+  decisione del maintainer). Il worker passa ad `applyClosure`
+  l'esecutore condiviso (`mailProposalCloseExecutor` di
+  `@stubwise/notifications`, iniettato perché `db` non può importarlo):
+  tutte le azioni girano come «Già fatta», senza persona — task,
+  richiesta e traguardo nascono già chiusi, `update_ticket` e
+  `comment_ticket` come nella conferma, `record_decision` scrive nel
+  registro (vedi sotto). La proposta diventa `actioned` coi `results`,
+  `decided_by_user_id` null ed esito `{ type: "already_done", auto: true,
+  byEmailMessageId }`; la vista la porta con `alreadyDone` e
+  `closedByMessage` (additivo). Il richiedente di ciò che nasce è il
+  titolare della casella della mail della proposta. Nessuna riga
+  riassuntiva `decision.alreadyDone.*` (nessuno ha deciso) e nessuna
+  `closure.applied`.
+  - **Ripiego** sull'esito di prima (`ignored` + `resolved_by_message`),
+    con una riga di log che porta solo id e il codice del motivo: una
+    proposta senza progetto (`choose_project`), un progetto archiviato,
+    nessuna azione, un incaricato che non vede il progetto, un'azione che
+    fallisce. L'esecutore gira in un SAVEPOINT della transazione della
+    chiusura: o tutto o niente.
+  - **Ciò che nasce chiuso ha la SUA riga `closures`** (`applied`,
+    automatica, fonte la stessa mail, `source_code = proposal:<id>`,
+    `bornClosedSourceCode`): sta in «Chiuse da sole» e sulla vista della
+    voce con `canReopen`. «Riapri» la rimette nello stato APERTO del
+    progetto (la task in To do, la richiesta `new`); la proposta resta
+    confermata col suo esito. L'evento `status_changed` della task nata
+    chiusa porta il `closureId` di quella riga, così «Riapri» non lo legge
+    come un tocco.
+  - **I tetti contano UNA chiusura per proposta**: le righe
+    `proposal:<id>` non contano (`countsTowardAutoCapSql`, in
+    `autoClosuresOfMail` e `autoClosuresOfThread`).
+  - **Nella stessa mail le proposte vanno PRIMA delle task e delle
+    richieste** (`applyResolutions`, revisione della #186): una proposta
+    eseguita può cambiare una task che la stessa mail chiude (un
+    `update_ticket` che la mette in lavorazione), e la chiusura della task
+    deve vedere lo stato finale. Col tetto pieno, le proposte passano prima.
+  - **Un errore TRANSITORIO del DB non è un ripiego** (deadlock `40P01`,
+    serializzazione `40001`, statement timeout `57014`,
+    `isTransientDbError`): si rilancia, la chiusura non avviene e la
+    proposta resta aperta. Ripiegare la chiuderebbe `ignored` per sempre.
+  - Una proposta chiusa così PRIMA del 3 dic 2026 si recupera a mano con
+    `dist/closures/execute-resolved.js --proposal <id>` (idempotente,
+    `--dry`; `executeResolvedProposal` dello scrittore). Lo script salta un
+    `update_ticket` su una task con un `ticket_events` successivo alla
+    proposta (una patch vecchia non sovrascrive una modifica a mano) e lo
+    stampa fra le saltate; `--dry` elenca anche patch e commenti.
+  - **Il backfill** passa dalla stessa strada (`applyResolutions`), quindi
+    una proposta che chiude esegue le sue azioni e le righe nate portano
+    `backfill_run_id`. Il rollback del giro nel deploy-log scarta le task
+    nate (stato `closed` del progetto), lascia archiviate le richieste nate,
+    toglie le loro righe e riporta la proposta a `ignored` +
+    `resolved_by_message`; commenti, patch, righe del registro e traguardi
+    restano. `--dry` dice quali azioni eseguirebbe.
 - Il resto diventa una card: `low` su task o richiesta, tetto pieno,
   `CLOSURES_AUTO=false`, voce occupata. **Una proposta aperta non diventa
   mai una card**, perché è già una card davanti ai suoi destinatari.
@@ -179,11 +232,25 @@ Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
 - **Il registro solo alla conferma di una persona**, origine `closure`,
   testo da template `decision.closure.*`, mai dal modello. Una chiusura
   automatica e un «Riapri» non vanno nel registro (`decisions-never-ai.test.ts`).
+  ⚠️ **Eccezione, 3 dic 2026, decisione del maintainer**: una proposta
+  della posta chiusa da sola esegue le sue azioni, e il suo
+  `record_decision` scrive la riga che la proposta proponeva — senza
+  persona (`decided_by_user_id` null) e con `auto: true` e
+  `byEmailMessageId` nel `source_ref`. È il GIUDIZIO del modello («questa
+  mail dice fatta») a far nascere la riga; il TESTO resta il template
+  `decision.email.*`, mai titolo o testo del modello. La riga riassuntiva
+  `decision.alreadyDone.*` invece non si scrive (nessuno ha deciso). Lo
+  fissa `decisions-never-ai.test.ts` («la chiusura automatica di una
+  proposta»).
 - **`closure.applied` non porta decisioni**: dice cosa è stato chiuso e
   apre la voce. «Riapri» sta sulla voce (vedi sotto) e nel blocco «Chiuse da
   sole» della Home.
 - Va solo ai destinatari che sceglie il produttore (`audienceOnly`). Una
-  proposta chiusa da sola non la manda.
+  proposta chiusa da sola non la manda, e nemmeno ciò che la sua
+  esecuzione fa nascere chiuso.
+- **«Chiuse da sole» non porta la riga di una proposta che ha ESEGUITO le
+  sue azioni** (è confermata, e «Riapri» sta sulle voci nate chiuse); una
+  proposta del ripiego (`ignored`) resta, coi suoi destinatari.
 - È un `notification_kind` nuovo: prima di scendere d'immagine sul server,
   la pulizia del deploy-log.
 
@@ -205,4 +272,6 @@ Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
   riapertura scrive un `status_changed` con `reopenedClosureId`, che la
   storia non scambia per una chiusura.
 - Una proposta si riapre con un annullamento FEDELE: tornano stato ed
-  esito, e si riaprono le sue card.
+  esito, e si riaprono le sue card. Una proposta che ha eseguito le sue
+  azioni non si riapre (la sua vista non porta `closure`): si riaprono le
+  task e le richieste nate chiuse, dalla loro riga.

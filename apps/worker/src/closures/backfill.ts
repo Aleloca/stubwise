@@ -706,6 +706,8 @@ async function simulate(db: Db, d: BackfillDecision, closuresAuto: boolean, batc
       if (check.ok) {
         dry.mail.set(mail.id, (dry.mail.get(mail.id) ?? 0) + 1);
         dry.thread.set(threadKey, (dry.thread.get(threadKey) ?? 0) + 1);
+        // Una proposta chiusa da sola ESEGUE le sue azioni (3 dic 2026): il --dry dice quali.
+        if (target.kind === "email_proposal") return { result: "closed", detail: await proposalActionsDetail(db, target.id) };
         return { result: "closed" };
       }
       if (!isBusy(check.reason)) return { result: "nothing", detail: check.reason };
@@ -714,6 +716,22 @@ async function simulate(db: Db, d: BackfillDecision, closuresAuto: boolean, batc
     return simulateCard(db, target, source, "card_email");
   }
   return simulateCard(db, target, d.outcome.source, "card");
+}
+
+/**
+ * Le azioni che una proposta chiusa da sola eseguirebbe come «Già fatta»
+ * (`mailProposalCloseExecutor`), per tipo: `create_task` e
+ * `create_backlog_item` nascono chiuse, le altre girano come nella conferma.
+ * Solo i tipi e i conteggi: mai titoli o testi del modello.
+ */
+async function proposalActionsDetail(db: Db, proposalId: string): Promise<string> {
+  const [row] = await db.select({ classification: emailProposals.classification }).from(emailProposals).where(eq(emailProposals.id, proposalId));
+  const stored = (row?.classification ?? {}) as { actions?: { type?: unknown }[]; choose?: unknown };
+  if (stored.choose) return "senza progetto: chiusa senza eseguire";
+  const counts = new Map<string, number>();
+  for (const a of stored.actions ?? []) if (typeof a.type === "string") counts.set(a.type, (counts.get(a.type) ?? 0) + 1);
+  if (counts.size === 0) return "nessuna azione da eseguire";
+  return `eseguirebbe ${[...counts].map(([type, n]) => `${type}×${n}`).join(", ")}`;
 }
 
 async function simulateCard(db: Db, target: ClosureTarget, source: ClosureSourceRef, as: AppliedResult): Promise<{ result: AppliedResult; detail?: string }> {

@@ -116,6 +116,11 @@ describe("«Già fatta» (1 dic 2026): i campi nuovi sono additivi", () => {
     expect(p.canAlreadyDone).toBe(false);
   });
 
+  it("una proposta di un server di prima, senza `closedByMessage`, si legge con falso; con il campo, vero", () => {
+    expect(readerSchema(mailProposalSchema).parse(PROPOSAL).closedByMessage).toBe(false);
+    expect(readerSchema(mailProposalSchema).parse({ ...PROPOSAL, status: "confirmed", alreadyDone: true, closedByMessage: true }).closedByMessage).toBe(true);
+  });
+
   it("un esito di decisione di un server di prima, senza `alreadyDone`, si legge con falso", () => {
     expect(readerSchema(mailProposalDecisionSchema).parse({ status: "confirmed" }).alreadyDone).toBe(false);
   });
