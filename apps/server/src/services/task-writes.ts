@@ -5,6 +5,7 @@ import {
   departmentMembers,
   departments,
   milestones,
+  projectClients,
   projectStatuses,
   projects,
   ticketEvents,
@@ -26,7 +27,7 @@ import {
   type TaskPatch,
   type TaskViewData,
 } from "@stubwise/shared";
-import { and, asc, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, notInArray, sql, isNull } from "drizzle-orm";
 import { projectViewerIds } from "@stubwise/notifications";
 import { projectIdsWithPermission, projectPermissionsFor, projectPermissionsOfUser } from "../auth/access.js";
 import { backlogVisibleSql } from "./backlog-visibility.js";
@@ -67,7 +68,9 @@ export type TaskWriteError =
   /** Il messaggio della Chat da cui nasce non si legge, o è eliminato (area 4, fetta 2). */
   | "chat_message_not_found"
   /** Assegnare Claude avvia il lavoro: chiede `runs.start` nel progetto (fetta 3e). */
-  | "claude_assign_forbidden";
+  | "claude_assign_forbidden"
+  /** Il cliente di progetto non è un cliente VIVO dello stesso progetto (4 dic 2026). */
+  | "invalid_client";
 
 export type TaskWriteResult = { ok: true; task: TaskViewData } | { ok: false; error: TaskWriteError };
 
@@ -137,7 +140,7 @@ async function follow(db: Db | Tx, ticketId: string, userIds: (string | null | u
 async function validateRefs(
   db: Db | Tx,
   projectId: string,
-  refs: { statusId?: string; departmentId?: string; assigneeId?: string | null; milestoneId?: string | null },
+  refs: { statusId?: string; departmentId?: string; assigneeId?: string | null; milestoneId?: string | null; clientId?: string | null },
 ): Promise<TaskWriteError | null> {
   if (refs.statusId && !(await statusInProject(db, refs.statusId, projectId))) return "status_not_in_project";
   if (refs.departmentId && !(await departmentExists(db, refs.departmentId))) return "department_not_found";
@@ -149,7 +152,17 @@ async function validateRefs(
   if (typeof refs.milestoneId === "string" && !(await milestoneInProject(db, refs.milestoneId, projectId))) {
     return "milestone_cross_project";
   }
+  // Il cliente di progetto: solo uno VIVO dello STESSO progetto (la FK composta fa da rete).
+  if (typeof refs.clientId === "string" && !(await liveClientInProject(db, refs.clientId, projectId))) return "invalid_client";
   return null;
+}
+
+async function liveClientInProject(db: Db | Tx, clientId: string, projectId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: projectClients.id })
+    .from(projectClients)
+    .where(and(eq(projectClients.id, clientId), eq(projectClients.projectId, projectId), isNull(projectClients.archivedAt)));
+  return Boolean(row);
 }
 
 export async function createTask(
@@ -237,6 +250,8 @@ export async function createTask(
       milestoneId: body.milestoneId ?? null,
       ...(body.plannedWeek ? { plannedWeek: isoWeekToMonday(body.plannedWeek) } : {}),
     });
+    // Il cliente di progetto (4 dic 2026), già validato: nella stessa transazione.
+    if (body.clientId) await tx.update(tickets).set({ clientId: body.clientId }).where(eq(tickets.id, ticket.id));
     // Chi crea vede la task (l'ha chiesta lui); l'assegnatario segue solo se la vede.
     await follow(tx, ticket.id, [
       viewer.id,
@@ -282,6 +297,7 @@ function updatesFor(current: Ticket, patch: TaskPatch): Partial<Ticket> {
     if (monday !== current.plannedWeek) updates.plannedWeek = monday;
   }
   if (patch.milestoneId !== undefined) updates.milestoneId = patch.milestoneId;
+  if (patch.clientId !== undefined && patch.clientId !== current.clientId) updates.clientId = patch.clientId;
   if (patch.labels !== undefined) updates.labels = patch.labels;
   if (patch.priority !== undefined) updates.priority = patch.priority;
   if (patch.type !== undefined && uiTypeOf(current.type) !== patch.type) updates.type = ticketTypeFor(patch.type);
@@ -445,7 +461,9 @@ export async function updateTask(
 ): Promise<TaskWriteResult> {
   const [current] = await db.select(ticketColumns).from(tickets).where(eq(tickets.id, ticketId));
   if (!current) throw new Error(`task ${ticketId} assente dopo il controllo d'accesso`);
-  const invalid = (await validateRefs(db, current.projectId, patch)) ?? (await claudeAssignGuard(db, viewer, current.projectId, patch.assigneeId));
+  // Lo stesso cliente che ha già (anche se nel frattempo archiviato) non è un cambio: non si rivalida.
+  const refs = patch.clientId === current.clientId ? { ...patch, clientId: undefined } : patch;
+  const invalid = (await validateRefs(db, current.projectId, refs)) ?? (await claudeAssignGuard(db, viewer, current.projectId, patch.assigneeId));
   if (invalid) return { ok: false, error: invalid };
   if (await isPastWeek(db, current.id, patch.plannedWeek)) return { ok: false, error: "past_week" };
   await db.transaction(async (tx) => {
@@ -461,7 +479,7 @@ export async function updateTask(
 
 export type BulkPatch = Pick<
   TaskPatch,
-  "statusId" | "assigneeId" | "milestoneId" | "size" | "departmentId" | "plannedWeek"
+  "statusId" | "assigneeId" | "milestoneId" | "size" | "departmentId" | "plannedWeek" | "clientId"
 >;
 
 export type BulkResult =

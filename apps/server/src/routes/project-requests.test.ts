@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { backlogItemRequesters, backlogItemTickets, backlogItems, backlogJobs, projects, tickets } from "@stubwise/db";
+import { backlogItemRequesters, backlogItemTickets, backlogItems, backlogJobs, driveFolders, projectClients, projects, tickets } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import type { EmbeddingClient } from "@stubwise/embeddings";
 import { seedRepository, startTestDb } from "@stubwise/db/testing";
@@ -401,5 +401,71 @@ describe("«Fondi in…» con la riscrittura AI", () => {
     expect((await call("POST", `/api/requests/${a.id}/merge`, { intoId: a.id })).statusCode).toBe(400);
     expect((await call("POST", `/api/requests/${a.id}/merge`, { intoId: archived.id })).statusCode).toBe(409);
     expect((await call("POST", `/api/requests/${converted.id}/merge`, { intoId: a.id })).statusCode).toBe(409);
+  });
+});
+
+// Il cliente di progetto sulle richieste (fetta 2 di clienti e cartelle del Drive, 4 dic 2026).
+describe("il cliente sulla richiesta", () => {
+  async function seedClient(pid: string, name: string, archived = false): Promise<string> {
+    const [folder] = await testDb.db.insert(driveFolders).values({ projectId: pid, name: `${name} ${Math.random()}` }).returning();
+    const [c] = await testDb.db
+      .insert(projectClients)
+      .values({ projectId: pid, name: `${name} ${Math.random()}`, rootFolderId: folder!.id, ...(archived ? { archivedAt: new Date() } : {}) })
+      .returning();
+    return c!.id;
+  }
+  const clientOf = async (id: string) => (await testDb.db.select({ clientId: backlogItems.clientId }).from(backlogItems).where(eq(backlogItems.id, id)))[0]!.clientId;
+
+  it("PATCH `clientId` di un cliente vivo: la vista e l'elenco portano `client`; `null` lo toglie", async () => {
+    const acme = await seedClient(projectId, "Acme");
+    const a = await item();
+    const res = await call("PATCH", `/api/requests/${a.id}`, { clientId: acme });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(projectRequestViewSchema.parse(res.json()).client).toMatchObject({ id: acme, archived: false });
+    const list = z.array(projectRequestSummarySchema).parse((await call("GET", `/api/requests?projectId=${projectId}`)).json());
+    expect(list.find((r) => r.id === a.id)!.client).toMatchObject({ id: acme });
+    const cleared = await call("PATCH", `/api/requests/${a.id}`, { clientId: null });
+    expect(projectRequestViewSchema.parse(cleared.json()).client).toBeNull();
+  });
+
+  it("un cliente di un ALTRO progetto o archiviato: 400 `invalid_client`, niente scritto (nemmeno il titolo)", async () => {
+    const [other] = await testDb.db.insert(projects).values({ name: "Altro R", slug: `altro-r-${Date.now()}`, ingestionKey: randomBytes(8).toString("hex") }).returning();
+    const foreign = await seedClient(other!.id, "Estero");
+    const archived = await seedClient(projectId, "Archiviato", true);
+    const a = await item();
+    for (const clientId of [foreign, archived]) {
+      const res = await call("PATCH", `/api/requests/${a.id}`, { clientId, title: "Cambiato" });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ code: "invalid_client" });
+    }
+    const [row] = await testDb.db.select({ title: backlogItems.title, clientId: backlogItems.clientId }).from(backlogItems).where(eq(backlogItems.id, a.id));
+    expect(row!.clientId).toBeNull();
+    expect(row!.title).not.toBe("Cambiato");
+  });
+
+  it("un cliente poi archiviato resta sulla richiesta, con `archived`", async () => {
+    const c = await seedClient(projectId, "Poi archiviato");
+    const a = await item();
+    await call("PATCH", `/api/requests/${a.id}`, { clientId: c });
+    await testDb.db.update(projectClients).set({ archivedAt: new Date() }).where(eq(projectClients.id, c));
+    expect((await view(`/api/requests/${a.id}`)).client).toMatchObject({ id: c, archived: true });
+    expect(await clientOf(a.id)).toBe(c);
+    // Rimandare lo stesso cliente (il client rimanda la richiesta intera) non è un cambio: passa.
+    const same = await call("PATCH", `/api/requests/${a.id}`, { clientId: c, title: "Ancora" });
+    expect(same.statusCode, same.body).toBe(200);
+    expect(projectRequestViewSchema.parse(same.json()).client).toMatchObject({ id: c, archived: true });
+  });
+
+  it("l'elenco filtra per `clientId` (un cliente, o `none`)", async () => {
+    const c = await seedClient(projectId, "Filtro");
+    const withClient = await item();
+    const without = await item();
+    await call("PATCH", `/api/requests/${withClient.id}`, { clientId: c });
+    const ids = async (q: string) => z.array(projectRequestSummarySchema).parse((await call("GET", `/api/requests?projectId=${projectId}&clientId=${q}`)).json()).map((r) => r.id);
+    expect(await ids(c)).toEqual([withClient.id]);
+    const none = await ids("none");
+    expect(none).toContain(without.id);
+    expect(none).not.toContain(withClient.id);
+    expect((await call("GET", `/api/requests?projectId=${projectId}&clientId=acme`)).statusCode).toBe(400);
   });
 });

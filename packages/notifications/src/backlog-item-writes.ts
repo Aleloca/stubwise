@@ -167,7 +167,15 @@ async function applyMetadata(
 const READ_ONLY_STATUSES: readonly BacklogItemStatus[] = ["converted", "archived"];
 
 /** I campi di una richiesta che il PATCH dell'app nuova cambia: titolo, descrizione e metadati. */
-export type RequestFieldsPatch = BacklogItemMetadataPatch & { description?: string };
+export type RequestFieldsPatch = BacklogItemMetadataPatch & {
+  description?: string;
+  /**
+   * Il cliente di progetto (4 dic 2026), già validato dal chiamante (vivo, dello
+   * stesso progetto); null lo toglie. È un'etichetta interna: come il titolo, si
+   * cambia anche su una richiesta trasformata o archiviata.
+   */
+  clientId?: string | null;
+};
 
 /**
  * Titolo, DESCRIZIONE e metadati di una richiesta (integrazione area 2, fetta
@@ -192,16 +200,18 @@ export async function updateRequestFields(
   return inTx(db, async (tx) => {
     const item = await lockItem(tx, itemId);
     if (!item) return "not_found" as const;
-    const { description, ...metadata } = patch;
+    const { description, clientId, ...metadata } = patch;
     const touchesClosedFields = description !== undefined || SUGGESTED_FIELDS.some((f) => metadata[f] !== undefined);
     if (opts.readOnlyClosed && touchesClosedFields && READ_ONLY_STATUSES.includes(item.status)) return "read_only" as const;
-    const extra: ItemUpdate =
-      description === undefined
+    const extra: ItemUpdate = {
+      ...(description === undefined
         ? {}
         : {
             ...(item.originContent !== null ? { originContent: description } : { document: description }),
             ...(opts.embedding ? { embedding: opts.embedding } : {}),
-          };
+          }),
+      ...(clientId !== undefined ? { clientId } : {}),
+    };
     await applyMetadata(tx, item, metadata, { extra });
     return "ok" as const;
   });
