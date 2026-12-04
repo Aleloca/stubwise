@@ -202,6 +202,26 @@ describe("Home: «Upcoming»", () => {
 });
 
 describe("Home: proposte della posta in «Decide»", () => {
+  it("4 dic 2026: la «Which project?» del CALENDARIO sceglie solo fra i candidati, senza «Another project…»", async () => {
+    const cal = state.mailProposals.find(
+      (p) => p.source === "calendar" && p.sourceId === CALENDAR_CASES.chooseDeadline,
+    )!;
+    const candidates = (cal.actions[0]!.args.projectIds as string[]) ?? [];
+    // C'è un progetto che Matteo vede fuori dai candidati: senza la regola, il menu ci sarebbe.
+    expect(state.projects.some((p) => p.memberIds.includes("p-matteo") && !candidates.includes(p.id))).toBe(true);
+    renderRoute("/home", "p-matteo");
+    const decide = await block("Decide");
+    // Oltre le prime voci del blocco: «Show N more».
+    fireEvent.click(await within(decide).findByRole("button", { name: /^Show \d+ more/ }));
+    const item = await waitFor(() => {
+      const el = decide.querySelector<HTMLElement>(`[data-mail-decision="${cal.id}"]`);
+      if (!el) throw new Error("no proposal yet");
+      return el;
+    });
+    expect(within(item).getByRole("button", { name: "Nothing to do" })).toBeInTheDocument();
+    expect(within(item).queryByRole("button", { name: "Another project…" })).toBeNull();
+  });
+
   it("Giulia ha la condivisa con l'origine; conferma sul posto con «Undo», nasce una sola task", async () => {
     const user = userEvent.setup();
     renderRoute("/home", "p-giulia");
