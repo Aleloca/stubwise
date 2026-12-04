@@ -602,8 +602,32 @@ describe("list_mail_proposals", () => {
       }),
     };
     const text = firstText(await tool("list_mail_proposals").handler({}, makeCtx(client as never).ctx));
-    expect(text).toContain("scegli il progetto (choose_project con project_id): p-a, p-b");
+    expect(text).toContain("scegli il progetto (choose_project con project_id): p-a, p-b — oppure un altro progetto che vedi (list_projects)");
     expect(text).not.toContain("0. choose_project");
+  });
+
+  it("la «Quale progetto?» del CALENDARIO resta fra i candidati: niente «un altro progetto» (4 dic 2026)", async () => {
+    const client = {
+      ...makeClient(),
+      callAction: vi.fn().mockResolvedValue({
+        status: 200,
+        data: {
+          items: [
+            view({
+              id: "ev-c",
+              kind: "calendar",
+              origin: null,
+              calendarOrigin: { eventId: "ev-c", title: "Demo", startsAt: "2026-12-01T10:00:00.000Z", allDay: false },
+              actions: [{ type: "choose_project", args: { projectIds: ["p-a", "p-b"] }, label: "" }],
+              canConfirm: false,
+            }),
+          ],
+        },
+      }),
+    };
+    const text = firstText(await tool("list_mail_proposals").handler({}, makeCtx(client as never).ctx));
+    expect(text).toContain("scegli il progetto (choose_project con project_id): p-a, p-b");
+    expect(text).not.toContain("un altro progetto che vedi");
   });
 
   it("rende comprensibile la lista vuota, senza segnalarla come errore", async () => {
