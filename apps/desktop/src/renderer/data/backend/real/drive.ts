@@ -13,6 +13,7 @@ import type {
   ContentState,
   DriveFileDetail,
   DriveFileRow,
+  DriveFolderView,
   DriveFilters,
   DriveSearchScope,
   DriveUploadInput,
@@ -457,7 +458,9 @@ const uploadFiles: Drive["uploadFiles"] = async (
   files,
   options: DriveUploadOptions = {},
 ) => {
-  const path = `/api/projects/${encodeURIComponent(projectId)}/drive/files`; // la rotta di `client.drive.upload`
+  // La rotta di `client.drive.upload`; la cartella (4 dic 2026) va nella QUERY, il form ha solo `file`.
+  const folder = options.driveFolderId ? `?folderId=${encodeURIComponent(options.driveFolderId)}` : "";
+  const path = `/api/projects/${encodeURIComponent(projectId)}/drive/files${folder}`;
   const results: DriveUploadResult[] = [];
   for (const input of files as DriveUploadInput[]) {
     if (input.sizeBytes > DRIVE_FILE_MAX_BYTES) {
@@ -543,7 +546,82 @@ const retryExtraction: Drive["retryExtraction"] = async (id) => {
   return out!;
 };
 
+// --- le cartelle (fetta 1 di clienti e cartelle del Drive, 4 dic 2026) -----------
+
+/** I rifiuti delle cartelle con le parole del prototipo (`invalid: <codice>`). */
+const FOLDER_CODES = new Set(["name_taken", "folder_not_empty", "invalid_move"]);
+
+async function folderWrite<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof ApiError && error.code && FOLDER_CODES.has(error.code))
+      throw new Error(`invalid: ${error.code}`);
+    if (error instanceof ApiError && error.status === 404) throw new Error("not_found");
+    if (error instanceof ApiError && error.status === 403) throw new Error("forbidden");
+    if (error instanceof ApiError && error.status === 400) throw new Error("invalid: name");
+    throw error;
+  }
+}
+
+type ServerDriveFolder = Awaited<ReturnType<ReturnType<typeof appClient>["drive"]["createFolder"]>>;
+
+/** Una cartella del server nella forma del prototipo (i default di un server di prima: nel punto di lettura). */
+function folderOf(f: ServerDriveFolder): DriveFolderView {
+  return {
+    id: f.id,
+    projectId: f.projectId,
+    parentId: f.parentId ?? null,
+    name: f.name,
+    clientId: f.clientId ?? null,
+    createdById: f.createdById ?? null,
+    createdAt: f.createdAt,
+    permissions: {
+      rename: f.permissions?.rename ?? false,
+      move: f.permissions?.move ?? false,
+      delete: f.permissions?.delete ?? false,
+    },
+  };
+}
+
+const listDriveFolderContents: Drive["listDriveFolderContents"] = async (projectId, folderId) => {
+  const c = await folderWrite(() => appClient().drive.folderContents(projectId, folderId));
+  return {
+    folder: c.folder ? folderOf(c.folder) : null,
+    path: (c.path ?? []).map((p) => ({ id: p.id, name: p.name })),
+    folders: (c.folders ?? []).map(folderOf),
+    files: await rowsOf((c.files ?? []) as ServerDriveFileRow[]),
+  };
+};
+
+const listDriveFolders: Drive["listDriveFolders"] = async (projectId) => {
+  const list = await folderWrite(() => appClient().drive.folders(projectId));
+  return { items: (list.items ?? []).map(folderOf) };
+};
+
+const createDriveFolder: Drive["createDriveFolder"] = async (projectId, input) =>
+  folderOf(await folderWrite(() => appClient().drive.createFolder(projectId, input)));
+
+const updateDriveFolder: Drive["updateDriveFolder"] = async (id, patch) =>
+  folderOf(await folderWrite(() => appClient().drive.updateFolder(id, patch)));
+
+const deleteDriveFolder: Drive["deleteDriveFolder"] = async (id) => {
+  await folderWrite(() => appClient().drive.deleteFolder(id));
+};
+
+const moveDriveFile: Drive["moveDriveFile"] = async (id, folderId) => {
+  const out = await folderWrite(() => appClient().drive.moveFile(id, folderId));
+  const [file] = await rowsOf([out.file as ServerDriveFileRow]);
+  return { file: file!, keptBoth: out.keptBoth === true };
+};
+
 export const driveFunctions: Partial<Drive> = {
+  listDriveFolderContents,
+  listDriveFolders,
+  createDriveFolder,
+  updateDriveFolder,
+  deleteDriveFolder,
+  moveDriveFile,
   listDriveFiles,
   getDriveFile,
   searchDrive,
