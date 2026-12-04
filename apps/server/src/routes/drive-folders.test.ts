@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { Readable } from "node:stream";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { driveFiles, driveFolders, projects } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { createFakeEmbeddingClient } from "@stubwise/embeddings";
@@ -331,6 +331,104 @@ describe("spostare le cartelle", () => {
     const res = await as(dev, "PATCH", `/api/drive/folders/${other.id}`, { parentId: p.id });
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ code: "name_taken" });
+  });
+});
+
+describe("profondità e cicli (review della fetta 1)", () => {
+  /** Una catena di `n` cartelle scritta direttamente nel DB (anche oltre il tetto: dati di prima o sbagliati). */
+  async function chain(n: number, base = unique("Catena")): Promise<string[]> {
+    const ids: string[] = [];
+    let parentId: string | null = null;
+    for (let i = 0; i < n; i++) {
+      const [row]: { id: string }[] = await t.db.insert(driveFolders).values({ projectId, parentId, name: i === 0 ? base : `L${i}`, createdBy: dev.id }).returning({ id: driveFolders.id });
+      ids.push(row!.id);
+      parentId = row!.id;
+    }
+    return ids;
+  }
+
+  it("creare oltre il tetto di 32 livelli: 400 `too_deep`; al 32° va", async () => {
+    const ids = await chain(31);
+    const at32 = await as(dev, "POST", `/api/projects/${projectId}/drive/folders`, { parentId: ids[30], name: "Trentaduesima" });
+    expect(at32.statusCode, at32.body).toBe(201);
+    const at33 = await as(dev, "POST", `/api/projects/${projectId}/drive/folders`, { parentId: (at32.json() as Folder).id, name: "Troppo" });
+    expect(at33.statusCode).toBe(400);
+    expect(at33.json()).toMatchObject({ code: "too_deep" });
+    // Anche caricare non c'entra: il tetto è sulle cartelle, i file in fondo vanno.
+    expect((await upload(dev, projectId, "in-fondo.pdf", (at32.json() as Folder).id)).statusCode).toBe(201);
+  });
+
+  it("spostare un sottoalbero che supererebbe il tetto: 400 `too_deep` (profondità del padre più altezza del sottoalbero)", async () => {
+    const deep = await chain(31);
+    const sub = await chain(2);
+    const res = await as(dev, "PATCH", `/api/drive/folders/${sub[0]}`, { parentId: deep[30] });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: "too_deep" });
+    expect((await dbFolder(sub[0]!)).parentId).toBeNull();
+    // Con un livello in meno ci sta: 30 + 2 = 32.
+    expect((await as(dev, "PATCH", `/api/drive/folders/${sub[0]}`, { parentId: deep[29] })).statusCode).toBe(200);
+  });
+
+  it("una catena già più lunga di 100 nel DB: spostarne la radice in fondo è un ciclo, e viene visto (400, nessun ciclo)", async () => {
+    const ids = await chain(102);
+    const res = await as(dev, "PATCH", `/api/drive/folders/${ids[0]}`, { parentId: ids[101] });
+    expect(res.statusCode).toBe(400);
+    expect(["invalid_move", "too_deep"]).toContain((res.json() as { code: string }).code);
+    expect((await dbFolder(ids[0]!)).parentId).toBeNull();
+  });
+
+  it("un ciclo già nel DB non fa girare all'infinito né il contenuto né i permessi", async () => {
+    const [a, b] = await chain(2);
+    await t.db.update(driveFolders).set({ parentId: b }).where(eq(driveFolders.id, a!));
+    const res = await as(dev, "GET", `/api/projects/${projectId}/drive/folders/contents?folderId=${a}`);
+    expect(res.statusCode).toBe(200);
+    expect((await as(dev, "GET", `/api/projects/${projectId}/drive/folders`)).statusCode).toBe(200);
+    // Rimesso a posto per gli altri test.
+    await t.db.update(driveFolders).set({ parentId: null }).where(eq(driveFolders.id, a!));
+  });
+
+  it("gli elementi altrui oltre il livello 100 contano per i permessi e per la scrittura", async () => {
+    const ids = await chain(102);
+    await t.db.update(driveFolders).set({ createdBy: dev2.id }).where(eq(driveFolders.id, ids[101]!));
+    const row = (await tree(dev)).find((f) => f.id === ids[0])!;
+    expect(row.permissions.rename).toBe(false);
+    expect((await as(dev, "PATCH", `/api/drive/folders/${ids[0]}`, { name: unique("No") })).statusCode).toBe(403);
+  });
+});
+
+describe("tetti e campi (review della fetta 1)", () => {
+  it("il contenuto di una cartella: al più 500 file, per nome, e `truncated` lo dice", async () => {
+    const f = await mkFolder(dev, unique("Tanti"));
+    const [max] = await t.db.select({ n: sql<number>`coalesce(max(${driveFiles.number}), 0)::int` }).from(driveFiles).where(eq(driveFiles.projectId, projectId));
+    await t.db.insert(driveFiles).values(
+      Array.from({ length: 501 }, (_, i) => ({
+        projectId,
+        number: max!.n + 1 + i,
+        name: `f${String(i).padStart(3, "0")}.pdf`,
+        mime: "application/pdf",
+        type: "pdf" as const,
+        sizeBytes: 1,
+        storageKey: `k/${randomUUID()}`,
+        folderId: f.id,
+        addedBy: dev.id,
+      })),
+    );
+    const c = (await as(dev, "GET", `/api/projects/${projectId}/drive/folders/contents?folderId=${f.id}`)).json() as { files: FileRow[]; truncated: boolean };
+    expect(c.files).toHaveLength(500);
+    expect(c.truncated).toBe(true);
+    expect(c.files[0]!.name).toBe("f000.pdf");
+    expect(c.files[499]!.name).toBe("f499.pdf");
+    const small = await mkFolder(dev, unique("Pochi"));
+    expect(((await as(dev, "GET", `/api/projects/${projectId}/drive/folders/contents?folderId=${small.id}`)).json() as { truncated: boolean }).truncated).toBe(false);
+  });
+
+  it("«Riprova» su un file in una cartella risponde col suo percorso", async () => {
+    const f = await mkFolder(lead, unique("Riprova"));
+    const file = await mkFile(lead, "riprova.pdf", f.id);
+    await t.db.update(driveFiles).set({ contentStatus: "error" }).where(eq(driveFiles.id, file.id));
+    const res = await as(lead, "POST", `/api/drive/files/${file.id}/retry`, {});
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toMatchObject({ driveFolderId: f.id, driveFolderPath: f.name });
   });
 });
 

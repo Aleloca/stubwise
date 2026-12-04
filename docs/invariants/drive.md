@@ -288,6 +288,18 @@ test `apps/server/src/routes/drive-folders.test.ts`.
 - **Il nome di una cartella** è 1–255 caratteri dopo `displayFileName`, unico
   fra le sorelle VIVE senza maiuscole: un doppione è 409 `name_taken`, senza
   «(2)», perché il nome lo sceglie una persona.
+- **Al più 32 livelli, e nessuna ricorsione si fida dei dati** (review della
+  fetta 1): creare o spostare oltre `DRIVE_FOLDER_MAX_DEPTH` è 400 `too_deep`
+  (per uno spostamento: profondità del nuovo padre più altezza del
+  sottoalbero). Le CTE che scendono (`subtreeOf`: controllo dei cicli,
+  elementi altrui) NON hanno un tetto di profondità — uno a 100 lasciava
+  passare un ciclo su una catena più lunga — ma si fermano su un ciclo con
+  l'array del percorso; quelle che salgono (`folderPath`, `drivePathsFor`)
+  hanno anche il tetto. Il calcolo dei permessi in memoria
+  (`foreignByFolder`) guarda tutto l'albero, come la scrittura, senza
+  ricorsione.
+- **Il contenuto di una cartella porta al più 500 file** (per nome,
+  `DRIVE_FOLDER_FILES_MAX`), e `truncated` dice se ce ne sono altri.
 - **Eliminare lascia la lapide, e solo una cartella vuota**: una sottocartella
   o un file vivi dentro sono 409 `folder_not_empty`, niente eliminazioni
   ricorsive. Le cartelle non si cancellano mai, per questo `parent_id` e

@@ -694,7 +694,8 @@ export async function retryDriveFile(db: Db, viewer: Viewer, id: string): Promis
     await tx.insert(driveContentJobs).values({ fileId: id }).onConflictDoNothing();
   });
   const again = (await visibleFile(db, viewer, id))!;
-  return toRow(again, viewer, await permsLookup(db, viewer));
+  // Col percorso della sua cartella (review della fetta 1).
+  return (await withDrivePaths(db, [toRow(again, viewer, await permsLookup(db, viewer))]))[0]!;
 }
 
 /** L'oggetto di una lapide è stato tolto dallo storage. */
