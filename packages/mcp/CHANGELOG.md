@@ -1,5 +1,11 @@
 # @stubwise/mcp
 
+## 0.14.0
+
+### Minor Changes
+
+- 42bdbe9: `decide_mail_proposal` e `list_mail_proposals`: la «Quale progetto?» della posta accetta anche un `project_id` che vedi fuori dai candidati (come l'app); quella del calendario resta fra i candidati.
+
 ## 0.13.0
 
 ### Minor Changes
