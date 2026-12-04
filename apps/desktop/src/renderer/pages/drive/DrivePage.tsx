@@ -164,7 +164,11 @@ export function DrivePage({ projectCode }: { projectCode?: string }) {
   // Si rilegge l'elenco che si guarda, non le query di contorno; col dettaglio aperto si rilegge il dettaglio.
   const folders = useFolderLinks(project?.id ?? "").data ?? [];
   const syncing = folders.some((l) => l.syncing);
-  const filesQuery = useDriveFiles(filters, { enabled, poll: !search.file, syncing });
+  // Solo la query più stretta della vista si rilegge (docblock di
+  // `useDriveFiles`): nella vista a cartelle il contenuto della cartella,
+  // altrimenti l'elenco; col dettaglio aperto, il dettaglio.
+  const folderView = !!project && !searching && !hasDriveFilter(search);
+  const filesQuery = useDriveFiles(filters, { enabled, poll: !search.file && !folderView, syncing });
   const allQuery = useDriveFiles(base, { enabled });
   // Google (area 6, F5b): cartelle, riferimenti, nascosti.
   const google = featureIntegrated("google");
@@ -202,9 +206,12 @@ export function DrivePage({ projectCode }: { projectCode?: string }) {
   // poi i caricati sciolti della radice. Dentro una cartella: le sue
   // sottocartelle e i suoi caricati. Con un filtro o la ricerca la vista resta
   // piatta sul progetto, col percorso sulla riga.
-  const folderMode = !!project && !searching && !hasDriveFilter(search);
+  const folderMode = folderView;
   const dir = folderMode ? (search.dir ?? null) : null;
-  const contents = useDriveFolderContents(project?.id ?? "", dir, { enabled: folderMode });
+  const contents = useDriveFolderContents(project?.id ?? "", dir, {
+    enabled: folderMode,
+    poll: !search.file,
+  });
   const canMakeFolder = !!project && can(viewer, "drive.upload", project.id);
 
   const peopleNames = useMemo(() => new Map((people ?? []).map((p) => [p.id, p.name])), [people]);

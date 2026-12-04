@@ -23,6 +23,7 @@ import type {
 import { can, viewerFor } from "../viewer";
 import { opens90d, searchableText, summaryLineOf } from "./content";
 import { driveFolderPathOf } from "./folderTree";
+import { DRIVE_SORTS } from "./sort";
 import {
   canSeeDriveFile,
   canSeeDriveProject,
@@ -87,19 +88,8 @@ export function driveRow(
   };
 }
 
-const byName = (a: DriveFileRow, b: DriveFileRow) =>
-  a.name.localeCompare(b.name) || a.code.localeCompare(b.code, undefined, { numeric: true });
-
-/** «Recenti»: l'ultima apertura o modifica. */
-const lastActivity = (r: DriveFileRow) =>
-  r.lastOpenedAt && r.lastOpenedAt > r.modifiedAt ? r.lastOpenedAt : r.modifiedAt;
-
-const SORTS: Record<DriveFilters["sort"], (a: DriveFileRow, b: DriveFileRow) => number> = {
-  most_used: (a, b) =>
-    b.opens90d - a.opens90d || lastActivity(b).localeCompare(lastActivity(a)) || byName(a, b),
-  recent: (a, b) => lastActivity(b).localeCompare(lastActivity(a)) || byName(a, b),
-  name: byName,
-};
+// L'ordine è quello del server, in `sort.ts` (review della PR #192).
+const SORTS = DRIVE_SORTS;
 
 /**
  * Il Drive: di un progetto o (senza `projectId`) di tutti i progetti che

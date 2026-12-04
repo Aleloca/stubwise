@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 // Menu a comparsa dei chip e delle righe (barra dei filtri, menu in riga,
 // barra delle azioni in blocco): un solo comportamento da tastiera e un solo
@@ -18,6 +19,8 @@ export function Menu({
   onClose,
   align = "left",
   placement = "below",
+  anchor = null,
+  initialFocus = ITEM_SELECTOR,
   children,
 }: {
   label: string;
@@ -25,66 +28,170 @@ export function Menu({
   align?: "left" | "right";
   /** Sopra il controllo quando sotto non c'è posto (la barra in fondo all'area). */
   placement?: "below" | "above";
+  /**
+   * Il controllo che lo apre: con questo il menu va in un PORTAL nel body, in
+   * posizione fissa accanto al controllo (sotto, o sopra se sotto non c'è
+   * posto), e nessun contenitore con `overflow` lo taglia (la Home, 5 dic 2026).
+   */
+  anchor?: HTMLElement | null;
+  /** Dove va il fuoco all'apertura (di base la prima voce; un campo di ricerca, se c'è). */
+  initialFocus?: string;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const fixed = useFixedPosition(anchor, ref, align);
 
   useLayoutEffect(() => {
-    ref.current?.querySelector<HTMLElement>(ITEM_SELECTOR)?.focus();
-  }, []);
+    ref.current?.querySelector<HTMLElement>(initialFocus)?.focus();
+  }, [initialFocus]);
 
   useEffect(() => {
     const onPointer = (e: PointerEvent) => {
-      const wrap = ref.current?.parentElement;
       // Il riquadro di «Who?» aperto da una voce del menu sta in un portal:
       // un clic lì dentro non è un clic fuori.
       if ((e.target as Element | null)?.closest?.("[data-who-can-popover]")) return;
-      if (wrap && !wrap.contains(e.target as Node)) onClose(false);
+      const target = e.target as Node;
+      if (anchor) {
+        // In un portal: dentro il menu o sul controllo che lo apre non è fuori.
+        if (ref.current?.contains(target) || anchor.parentElement?.contains(target)) return;
+        onClose(false);
+        return;
+      }
+      const wrap = ref.current?.parentElement;
+      if (wrap && !wrap.contains(target)) onClose(false);
     };
     document.addEventListener("pointerdown", onPointer);
-    return () => document.removeEventListener("pointerdown", onPointer);
-  }, [onClose]);
+    // In un portal il menu non scorre col suo contenitore: uno scroll fuori dal
+    // menu (il pannello della Posta, «Decide» della Home) lo chiude, o resterebbe
+    // sopra le intestazioni seguendo un bottone uscito di vista. Scorrere
+    // l'elenco del menu no.
+    const onScroll = (e: Event) => {
+      if (ref.current?.contains(e.target as Node)) return;
+      onClose(false);
+    };
+    if (anchor) document.addEventListener("scroll", onScroll, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("scroll", onScroll, true);
+    };
+  }, [onClose, anchor]);
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     // I tasti di un portal aperto da una voce (il riquadro di «Who?») risalgono
     // l'albero di React fin qui: sono suoi, non del menu.
     if (!ref.current?.contains(e.target as Node)) return;
+    // In un campo di ricerca Home e End spostano il cursore, non il fuoco.
+    const inField = (e.target as HTMLElement).tagName === "INPUT";
     const items = [...(ref.current?.querySelectorAll<HTMLElement>(ITEM_SELECTOR) ?? [])];
     const at = items.indexOf(document.activeElement as HTMLElement);
     const go = (i: number) => {
       e.preventDefault();
       items[(i + items.length) % items.length]?.focus();
     };
+    // Il campo di ricerca in cima (se c'è) fa parte del giro delle frecce.
+    const field = ref.current?.querySelector<HTMLElement>("input");
     switch (e.key) {
       case "ArrowDown":
-        return go(at + 1);
+        return go(inField ? 0 : at + 1);
       case "ArrowUp":
+        if (inField) return go(items.length - 1);
+        if (at === 0 && field) {
+          e.preventDefault();
+          field.focus();
+          return;
+        }
         return go(at - 1);
       case "Home":
-        return go(0);
+        return inField ? undefined : go(0);
       case "End":
-        return go(items.length - 1);
+        return inField ? undefined : go(items.length - 1);
       case "Escape":
         e.preventDefault();
         onClose(true);
         return;
       case "Tab":
+        // In un portal il menu sta in fondo al body: il Tab nativo partirebbe
+        // da lì (e uscirebbe da un Dialog). Riparte dal bottone che l'ha aperto.
+        anchor?.focus();
         onClose(false);
         return;
     }
   }
 
+  const look =
+    "menu-enter flex max-w-80 min-w-56 flex-col overflow-y-auto rounded-lg border border-rule-strong bg-surface p-1.5 shadow-[0_12px_32px_-8px_oklch(0_0_0/0.4)]";
+  if (anchor) {
+    return createPortal(
+      <div
+        ref={ref}
+        role="menu"
+        aria-label={label}
+        onKeyDown={onKeyDown}
+        style={fixed}
+        className={`${look} fixed z-50`}
+      >
+        {children}
+      </div>,
+      document.body,
+    );
+  }
   return (
     <div
       ref={ref}
       role="menu"
       aria-label={label}
       onKeyDown={onKeyDown}
-      className={`menu-enter absolute z-30 flex ${placement === "above" ? "bottom-full mb-1" : "top-full mt-1"} max-h-96 max-w-80 min-w-56 flex-col overflow-y-auto rounded-lg border border-rule-strong bg-surface p-1.5 shadow-[0_12px_32px_-8px_oklch(0_0_0/0.4)] ${align === "right" ? "right-0" : "left-0"}`}
+      className={`${look} absolute z-30 ${placement === "above" ? "bottom-full mb-1" : "top-full mt-1"} max-h-96 ${align === "right" ? "right-0" : "left-0"}`}
     >
       {children}
     </div>
   );
+}
+
+/** Lo spazio fra il controllo e il menu, e fra il menu e il bordo della finestra. */
+const GAP = 4;
+const EDGE = 8;
+/** L'altezza massima del menu, come `max-h-96`. */
+const MAX_HEIGHT = 384;
+
+/**
+ * La posizione fissa di un menu in un portal: sotto il controllo; sopra se
+ * sotto non ci sta e sopra c'è più spazio. L'altezza si stringe allo spazio
+ * che c'è. Si ricalcola quando la finestra cambia misura (uno scorrimento
+ * fuori dal menu lo chiude: `Menu`).
+ */
+function useFixedPosition(
+  anchor: HTMLElement | null,
+  menu: { current: HTMLDivElement | null },
+  align: "left" | "right",
+): CSSProperties | undefined {
+  const [style, setStyle] = useState<CSSProperties>();
+  useLayoutEffect(() => {
+    if (!anchor) return;
+    const place = () => {
+      const r = anchor.getBoundingClientRect();
+      const height = Math.min(menu.current?.scrollHeight ?? MAX_HEIGHT, MAX_HEIGHT);
+      const below = window.innerHeight - r.bottom - GAP - EDGE;
+      const above = r.top - GAP - EDGE;
+      const up = below < height && above > below;
+      const width = menu.current?.offsetWidth ?? 0;
+      // Dentro la finestra da entrambi i lati, anche allineato a destra.
+      const horizontal =
+        align === "right"
+          ? { right: Math.max(EDGE, Math.min(window.innerWidth - r.right, window.innerWidth - EDGE - width)) }
+          : { left: Math.max(EDGE, Math.min(r.left, window.innerWidth - EDGE - width)) };
+      setStyle({
+        ...horizontal,
+        ...(up ? { bottom: window.innerHeight - r.top + GAP } : { top: r.bottom + GAP }),
+        // Mai oltre la finestra, nemmeno quando è bassissima.
+        maxHeight: Math.max(0, Math.min(MAX_HEIGHT, up ? above : below)),
+      });
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [anchor, menu, align]);
+  return style;
 }
 
 export const itemClass =

@@ -50,9 +50,23 @@ describe("D17: la posta", () => {
     expect(mine!.members.map((m) => m.id)).toContain(wanda.id);
   });
 
-  it("un full admin che non c'entra non porta candidati (resta fuori come prima)", async () => {
+  it("un full admin che non c'entra non porta candidati senza il contesto della mail (le riunioni; la posta: classify-v2.test.ts)", async () => {
     const { projectId, ada } = await seed();
     expect((await loadCandidateProjects(db, [ada.id])).map((c) => c.id)).not.toContain(projectId);
+  });
+});
+
+describe("D17 e gli admin (4 dic 2026)", () => {
+  it("un admin che è solo persona di workspace: il progetto della workspace è esplicito (prima), gli altri entrano come impliciti", async () => {
+    const { projectId } = await seed();
+    const adele = await person("Adele", "admin");
+    const [viewer] = await db.select({ id: roles.id }).from(roles).where(eq(roles.presetKey, "viewer"));
+    const [wp] = await db.select({ workspaceId: workspaceProjects.workspaceId }).from(workspaceProjects).where(eq(workspaceProjects.projectId, projectId));
+    await db.insert(workspaceMembers).values({ workspaceId: wp!.workspaceId, userId: adele.id, roleId: viewer!.id });
+    const ids = (await loadCandidateProjects(db, [adele.id], { mail: { accountId: randomUUID(), threadId: "t", fromAddress: null } })).map((c) => c.id);
+    expect(ids[0]).toBe(projectId);
+    expect(ids.length).toBeGreaterThan(1);
+    expect(ids.length).toBeLessThanOrEqual(1 + 4);
   });
 });
 

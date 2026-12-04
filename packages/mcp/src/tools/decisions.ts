@@ -285,13 +285,13 @@ const MAIL_DECISIONS = ["confirm", "already_done", "ignore", "hand", "reassign",
 const decideMailProposal: ToolDef = {
   name: "decide_mail_proposal",
   description:
-    "Decide una proposta nata dalla posta o dal calendario (list_mail_proposals): confirm (conferma le azioni proposte, tutte o quelle in `indices`), already_done («Già fatta»: esegue le azioni come confirm ma le crea già chiuse — task chiusa, traguardo completato, richiesta archiviata senza stima — da usare quando l'utente dice che la cosa è già stata fatta), ignore (non fare nulla), hand (passala a chi ha il permesso nel progetto), reassign (spostala su un altro progetto, con project_id) o choose_project (scegli il progetto quando la proposta lo chiede). Aggiungere un incaricato come membro del progetto resta dell'app (chiede la riconferma)." +
+    "Decide una proposta nata dalla posta o dal calendario (list_mail_proposals): confirm (conferma le azioni proposte, tutte o quelle in `indices`), already_done («Già fatta»: esegue le azioni come confirm ma le crea già chiuse — task chiusa, traguardo completato, richiesta archiviata senza stima — da usare quando l'utente dice che la cosa è già stata fatta), ignore (non fare nulla), hand (passala a chi ha il permesso nel progetto), reassign (spostala su un altro progetto, con project_id) o choose_project (scegli il progetto quando la proposta lo chiede: per la posta anche un project_id che vedi fuori dai candidati, per il calendario solo uno dei candidati). Aggiungere un incaricato come membro del progetto resta dell'app (chiede la riconferma)." +
     RULES,
   inputSchema: {
     proposal_id: id("L'id della proposta come lo dà list_mail_proposals («proposta: …»; per il calendario è quello dell'appuntamento)."),
     decision: z.enum(MAIL_DECISIONS).describe("confirm, already_done, ignore, hand, reassign o choose_project."),
     indices: z.array(z.number().int().nonnegative()).max(20).optional().describe("Solo con confirm e already_done: le azioni da confermare, coi numeri di list_mail_proposals (non quelli delle opzioni della card in list_inbox); senza, tutte."),
-    project_id: z.string().optional().describe("Con reassign e choose_project: l'id del progetto."),
+    project_id: z.string().optional().describe("Con reassign e choose_project: l'id del progetto. Con choose_project, per la posta va bene anche un progetto che vedi fuori dai candidati; per il calendario solo un candidato."),
   },
   handler: (args, ctx) => {
     const decision = args.decision as (typeof MAIL_DECISIONS)[number];

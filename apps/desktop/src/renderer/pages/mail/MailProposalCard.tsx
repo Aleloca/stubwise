@@ -351,9 +351,9 @@ export function MailProposalCard({
     }
   }
 
-  const reassignTargets = (projects ?? []).filter(
-    (x) => x.id !== p.projectId && x.memberIds.includes(me),
-  );
+  // I progetti che vedo (l'elenco è già quello), come il server di `reassign`:
+  // un full admin vede anche quelli di cui non è membro (4 dic 2026).
+  const reassignTargets = (projects ?? []).filter((x) => x.id !== p.projectId);
   const canMove = view.canReassign && reassignTargets.length > 0;
 
   // --- l'esito ----------------------------------------------------------------
@@ -420,6 +420,8 @@ export function MailProposalCard({
               menuLabel={t("mail.proposal.menu")}
               ariaLabel={t("mail.proposal.menu")}
               align="right"
+              // Fuori dai contenitori con overflow (la Home, la Posta): 5 dic 2026.
+              portal
               className="grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10"
               label={<MoreGlyph />}
             >
@@ -496,6 +498,12 @@ export function MailProposalCard({
             setError(null);
             choose.mutateAsync({ id: p.id, projectId }).catch((e) => {
               setChosen(null);
+              // Un server di prima accetta solo i candidati (4 dic 2026): lo si dice qui.
+              // Su un candidato `invalid_target` vuol dire altro (permessi persi): l'errore di sempre.
+              const candidates = (p.actions.find((a) => a.fn === "chooseProject")?.args.projectIds as string[] | undefined) ?? [];
+              if ((e as Error).message === "invalid: target" && !candidates.includes(projectId))
+                return setError(t("mail.proposal.errorOtherProject"));
+              if ((e as Error).message === "already_in_project") return setError(t("mail.proposal.errorAlreadyInProject"));
               fail(e);
             });
           }}

@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderRoute } from "../../../test/renderRoute";
 import { setAppClientForTests } from "./client";
-import { DEPT_ID, installFakeServer, me, ME_ID, PROJECT_ID, serverProject } from "./fakeServer";
+import { DEPT_ID, installFakeServer, me, ME_ID, PROJECT_ID, serverProject, type SeenRequest } from "./fakeServer";
 
 // La pagina Drive a cartelle sulla build app vera, davanti a un server finto
 // (review della fetta 1 di clienti e cartelle del Drive, 5 dic 2026).
@@ -43,8 +43,11 @@ const folder = {
 const contentsPath = `/api/projects/${PROJECT_ID}/drive/folders/contents`;
 
 let contents: (path: string) => { status?: number; body: unknown };
+let seen: SeenRequest[] = [];
+let flatItems: unknown[] = [];
 
 beforeEach(() => {
+  flatItems = [];
   setAppClientForTests(null);
   vi.stubEnv("VITE_STUBWISE_BUILD", "app");
   contents = (path) =>
@@ -58,7 +61,7 @@ beforeEach(() => {
           },
         }
       : { body: { folder: null, path: [], folders: [folder], files: [row(FILE_AT_ROOT, "AUD-F201", "Poco usato.pdf")] } };
-  installFakeServer({
+  seen = installFakeServer({
     "GET /api/auth/me": { body: me({ projectPermissions: { [PROJECT_ID]: ["drive.upload"] } }) },
     "GET /api/projects": { body: [serverProject({ memberIds: [ME_ID] })] },
     "GET /api/me/follows": { body: { projectIds: [PROJECT_ID] } },
@@ -67,12 +70,13 @@ beforeEach(() => {
     "GET /api/inbox": { body: { items: [], nextCursor: null } },
     // L'elenco piatto del server è troncato (i primi 200 per uso): qui NON ha né il
     // file della cartella né quello sciolto della radice.
-    [`GET /api/projects/${PROJECT_ID}/drive/files`]: { body: { items: [] } },
+    [`GET /api/projects/${PROJECT_ID}/drive/files`]: () => ({ body: { items: flatItems } }),
     [`GET ${contentsPath}`]: (req) => contents(req.path),
-  });
+  }).seen;
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   setAppClientForTests(null);
@@ -93,6 +97,31 @@ describe("il Drive a cartelle nella build app", () => {
     };
     renderRoute(`/p/AUD/drive?dir=${FOLDER}`);
     expect(await screen.findByText("Shown the first 500 files: use search to find the others.")).toBeInTheDocument();
+  });
+
+  it("un file in lettura: il contenuto si rilegge col rallentamento di F3 (3 s, 10 s dopo 2′), e l'elenco piatto non si rilegge", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"], shouldAdvanceTime: true });
+    const original = contents;
+    contents = (path) => {
+      const out = original(path) as { body: { files: Record<string, unknown>[] } };
+      return path.includes(`folderId=${FOLDER}`)
+        ? { body: { ...out.body, files: out.body.files.map((f) => ({ ...f, contentStatus: "processing" })) } }
+        : out;
+    };
+    // Anche l'elenco piatto ha un file in lettura: se si rileggesse, si vedrebbe.
+    flatItems = [row(FILE_IN_FOLDER, "AUD-F60", "Vecchio contratto.pdf", { driveFolderId: FOLDER, contentStatus: "processing" })];
+    renderRoute(`/p/AUD/drive?dir=${FOLDER}`);
+    await waitFor(() => expect(document.querySelector('[data-drive-row="AUD-F60"]')).not.toBeNull());
+    const count = (part: string) => seen.filter((r) => r.method === "GET" && r.path.includes(part)).length;
+    await vi.advanceTimersByTimeAsync(130_000);
+    const contentsAt = count("/drive/folders/contents");
+    const flatAt = count("/drive/files");
+    expect(contentsAt).toBeGreaterThan(10); // ogni 3 s nei primi 2 minuti
+    await vi.advanceTimersByTimeAsync(60_000);
+    // Dopo 2 minuti ogni 10 s: ~6 riletture in un minuto, non 20.
+    expect(count("/drive/folders/contents") - contentsAt).toBeLessThanOrEqual(8);
+    // La vista a cartelle non rilegge l'elenco piatto: un solo poll, quello del contenuto.
+    expect(count("/drive/files") - flatAt).toBe(0);
   });
 
   it("alla radice i caricati sciolti vengono dal contenuto della radice", async () => {

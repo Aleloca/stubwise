@@ -239,8 +239,12 @@ to **Leave unassigned**. It is all or nothing: if adding the person fails,
 nothing is created.
 
 When Stubwise isn't sure which project an email is about, the card asks
-**Which project is this about?** with a few candidates and **None of these**.
-Picking one analyses the email again for that project.
+**Which project is this about?** with a few candidates. Picking one analyses
+the email again for that project. If the right project isn't among them,
+**Another project…** lists the other projects you can see: picking one works
+the same way, and the proposal comes back once Stubwise has read the email
+for that project. **Nothing to do** closes the card without doing anything,
+like **Ignore**. A proposal from the calendar offers only its candidates.
 
 ### Shared proposals
 
