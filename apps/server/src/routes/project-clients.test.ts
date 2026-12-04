@@ -180,6 +180,24 @@ describe("modificare, archiviare, contatti", () => {
     expect((await as(dev, "PATCH", `${base()}/${c.id}`, { name: "No" })).statusCode).toBe(403);
   });
 
+  it("rinominare il cliente rinomina la sua cartella (decisione del maintainer): anche un nome dato a mano, con «(2)» se preso", async () => {
+    const c = await create(lead, { name: unique("Vecchio") });
+    const [folder] = await t.db.select().from(driveFolders).where(eq(driveFolders.id, c.rootFolderId));
+    // Un nome dato a mano alla cartella viene sovrascritto.
+    await t.db.update(driveFolders).set({ name: "Scelto a mano" }).where(eq(driveFolders.id, c.rootFolderId));
+    const fresh = unique("Nuovo");
+    expect((await as(lead, "PATCH", `${base()}/${c.id}`, { name: fresh })).statusCode).toBe(200);
+    expect((await t.db.select().from(driveFolders).where(eq(driveFolders.id, c.rootFolderId)))[0]!.name).toBe(fresh);
+    // Una sorella con quel nome (non di un cliente): la cartella prende «(2)».
+    const taken = unique("Preso");
+    await t.db.insert(driveFolders).values({ projectId, parentId: folder!.parentId, name: taken });
+    expect((await as(lead, "PATCH", `${base()}/${c.id}`, { name: taken })).statusCode).toBe(200);
+    expect((await t.db.select().from(driveFolders).where(eq(driveFolders.id, c.rootFolderId)))[0]!.name).toBe(`${taken} (2)`);
+    // Cambiare solo il responsabile non tocca la cartella.
+    expect((await as(lead, "PATCH", `${base()}/${c.id}`, { responsibleUserId: dev.id })).statusCode).toBe(200);
+    expect((await t.db.select().from(driveFolders).where(eq(driveFolders.id, c.rootFolderId)))[0]!.name).toBe(`${taken} (2)`);
+  });
+
   it("contatti: aggiunge e toglie, le voci dicono il tipo e MAI il valore; un doppione è 409", async () => {
     const c = await create(lead, { name: unique("Contatti") });
     const added = await as(lead, "POST", `${base()}/${c.id}/contacts`, { kind: "email", value: "Segreta@Acme.it" });

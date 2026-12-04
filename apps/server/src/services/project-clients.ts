@@ -149,13 +149,20 @@ async function clientsRootFolder(tx: Tx, projectId: string, actorId: string): Pr
 }
 
 /** Il primo nome libero fra le sorelle vive: «Acme», «Acme (2)»… (l'unico caso in cui una cartella sceglie il nome da sola). */
-async function freeFolderName(tx: Tx, projectId: string, parentId: string, name: string): Promise<string> {
+async function freeFolderName(tx: Tx, projectId: string, parentId: string | null, name: string, exceptId?: string): Promise<string> {
   const taken = new Set(
     (
       await tx
         .select({ name: driveFolders.name })
         .from(driveFolders)
-        .where(and(eq(driveFolders.projectId, projectId), eq(driveFolders.parentId, parentId), isNull(driveFolders.deletedAt)))
+        .where(
+          and(
+            eq(driveFolders.projectId, projectId),
+            parentId ? eq(driveFolders.parentId, parentId) : isNull(driveFolders.parentId),
+            isNull(driveFolders.deletedAt),
+            exceptId ? sql`${driveFolders.id} <> ${exceptId}` : undefined,
+          ),
+        )
     ).map((r) => r.name.toLowerCase()),
   );
   if (!taken.has(name.toLowerCase())) return name;
@@ -163,6 +170,17 @@ async function freeFolderName(tx: Tx, projectId: string, parentId: string, name:
     const candidate = `${name} (${i})`;
     if (!taken.has(candidate.toLowerCase())) return candidate;
   }
+}
+
+/** Rinomina la cartella radice di un cliente col nome nuovo, libero fra le sue sorelle vive (sotto il lock del Drive). */
+async function renameClientFolder(tx: Tx, projectId: string, folderId: string, name: string): Promise<void> {
+  const [folder] = await tx
+    .select({ parentId: driveFolders.parentId, name: driveFolders.name })
+    .from(driveFolders)
+    .where(and(eq(driveFolders.id, folderId), isNull(driveFolders.deletedAt)));
+  if (!folder) return;
+  const next = await freeFolderName(tx, projectId, folder.parentId, name, folderId);
+  if (next !== folder.name) await tx.update(driveFolders).set({ name: next, updatedAt: new Date() }).where(eq(driveFolders.id, folderId));
 }
 
 export async function createProjectClient(db: Db, actor: Actor, projectId: string, body: CreateProjectClientInput): Promise<ProjectClient> {
@@ -215,6 +233,8 @@ export async function updateProjectClient(
   if (body.responsibleUserId !== undefined) await assertResponsible(db, projectId, body.responsibleUserId);
   const name = body.name?.trim();
   const row = await db.transaction(async (tx) => {
+    // Il lock del Drive: la cartella del cliente può cambiare nome (sotto, nella stessa transazione).
+    if (name !== undefined && name !== current.name) await lockDrive(tx, projectId);
     if (name !== undefined && current.archivedAt === null && (await nameInUse(tx, projectId, name, clientId))) throw nameTaken();
     const updates: Partial<ClientRow> = {};
     if (name !== undefined && name !== current.name) updates.name = name;
@@ -231,6 +251,10 @@ export async function updateProjectClient(
       if (isUniqueViolation(error)) throw nameTaken();
       throw error;
     }
+    // La cartella segue il nome del cliente (decisione del maintainer del 4 dic
+    // 2026): anche se le era stato dato un nome a mano, con «(2)» se fra le
+    // sorelle è già preso. Una cartella con la lapide resta com'è.
+    if (updates.name !== undefined) await renameClientFolder(tx, projectId, updated.rootFolderId, updated.name);
     await recordChange(tx, {
       type: "project.client_updated",
       actor: actorOf(actor),
