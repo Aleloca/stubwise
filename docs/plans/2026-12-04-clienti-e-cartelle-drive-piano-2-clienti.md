@@ -134,7 +134,7 @@ codice li usa (in futuro potranno servire a riconoscere la posta).
 
 **Files:**
 - Create: `apps/server/src/services/project-clients.ts`, `apps/server/src/routes/project-clients.ts`, `apps/server/src/routes/project-clients.test.ts`
-- Modify: `apps/server/src/app.ts` (prefisso `/api/projects`), `apps/server/src/auth/project-resolvers.ts` (`fromProjectClient(param)` se serve oltre a `fromParam("projectId")`, più la verifica che il cliente sia del progetto: 404), `apps/server/src/drive/folders.ts` (`createDriveFolder` accetta `clientId` da chiamanti interni; `driveFolderSchema.clientId` valorizzato), `apps/server/src/mcp/find-actions-probes.test.ts`
+- Modify: `apps/server/src/app.ts` (prefisso `/api/projects`), `apps/server/src/auth/project-resolvers.ts` (`fromProjectClient(param)` se serve oltre a `fromParam("projectId")`, più la verifica che il cliente sia del progetto: 404), `apps/server/src/drive/folders.ts` (la cartella del cliente con `insertDriveFolderTx(tx, projectId, { parentId, name, createdBy, clientId })`, nella transazione del cliente; `driveFolderSchema.clientId` valorizzato), `apps/server/src/mcp/find-actions-probes.test.ts`
 
 **Interfaces — Produces:** `listProjectClients(db, viewer, projectId, { includeArchived })`, `createProjectClient(db, actor, projectId, body)`, `updateProjectClient(db, actor, projectId, clientId, body)`, `archiveProjectClient(db, actor, projectId, clientId)`, `addProjectClientContact(db, actor, projectId, clientId, body)`, `removeProjectClientContact(db, actor, projectId, clientId, contactId)`; `assertLiveClientOfProject(tx, projectId, clientId): Promise<void>` (400 `invalid_client`), usata dal Task 4.
 

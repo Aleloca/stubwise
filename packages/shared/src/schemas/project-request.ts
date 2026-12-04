@@ -1,5 +1,6 @@
 import { personRefSchema } from "./person-ref.js";
 import { z } from "zod";
+import { clientRefSchema } from "./client-ref.js";
 import { itemClosureSchema } from "./closures.js";
 import { backlogItemStatusSchema, backlogJobStatusSchema, backlogUrgencySchema } from "./backlog.js";
 import { productOriginSchema } from "./product-docs.js";
@@ -88,6 +89,8 @@ export const projectRequestViewSchema = z.object({
   /** La chiusura che l'ha archiviata, con «Riapri» (assente se non c'è). Additivo. */
   closure: itemClosureSchema.optional(),
   createdAt: z.iso.datetime(),
+  /** Il cliente di progetto per cui è la richiesta (4 dic 2026), solo interno. Additivo. */
+  client: clientRefSchema.nullable().default(null),
   /** Le proposte dell'intake ancora da decidere (testo dell'AI), o null. */
   suggestions: z
     .object({
@@ -172,5 +175,7 @@ export const requestPatchBodySchema = z.object({
   size: taskSizeSchema.nullable().optional(),
   risk: requestLevelSchema.nullable().optional(),
   riskNote: z.string().trim().max(2000).nullable().optional(),
+  /** Il cliente di progetto (4 dic 2026): uno vivo dello stesso progetto, o null per toglierlo. */
+  clientId: z.uuid().nullable().optional(),
 });
 export type RequestPatchBody = z.infer<typeof requestPatchBodySchema>;

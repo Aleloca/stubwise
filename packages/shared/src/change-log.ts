@@ -123,6 +123,12 @@ export const CHANGE_LOG_TYPES = [
   // Area 9, F6 (D-8): l'archivio, di progetto (come nel prototipo).
   settings9c("project.archived"),
   settings9c("project.reopened"),
+  // Clienti di progetto (4 dic 2026): la sezione «Clienti» delle impostazioni. Il VALORE di un contatto non entra mai.
+  settings9c("project.client_created"),
+  settings9c("project.client_updated"),
+  settings9c("project.client_archived"),
+  settings9c("project.client_contact_added"),
+  settings9c("project.client_contact_removed"),
   repos9c("repository.created"),
   repos9c("repository.updated"),
   repos9c("repository.pr_mode_changed"),
@@ -292,6 +298,12 @@ export const CHANGE_DATA_SCHEMAS: Record<ChangeLogKind, z.ZodType<ChangeData>> =
   "repository.deleted": changeDataSchema,
   "project.archived": changeDataSchema,
   "project.reopened": changeDataSchema,
+  // Clienti di progetto: `object` è il cliente; per un contatto solo il tipo (`email`/`domain`), MAI il valore.
+  "project.client_created": changeDataSchema,
+  "project.client_updated": changeDataSchema,
+  "project.client_archived": changeDataSchema,
+  "project.client_contact_added": withParams("contactKind"),
+  "project.client_contact_removed": withParams("contactKind"),
   "repository.linked": changeDataSchema,
   // Quanti repository restano senza progetto, numero in stringa (il prototipo).
   "project.deleted": withParams("detachedRepositories"),

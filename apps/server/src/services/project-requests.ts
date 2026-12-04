@@ -176,6 +176,8 @@ async function decorate<R extends CommonRow>(db: Db, viewer: Viewer, rows: R[]):
       productOrigin: productOriginOf.get(r.id) ?? null,
       // Chiusure automatiche (design §2.3): «Fatta», derivato a lettura.
       done: doneIds.has(r.id),
+      // Clienti di progetto: lo valorizza il Task 4 della fetta 2.
+      client: null,
       ...(() => {
         const closure = r.status === "archived" ? closureOf.get(r.id) : undefined;
         if (!closure) return {};

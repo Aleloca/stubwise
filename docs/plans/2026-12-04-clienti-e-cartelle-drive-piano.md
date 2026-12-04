@@ -45,7 +45,7 @@ aspetta entrambe. Ogni task dice **Chi** e **Aspetta**.
 |---|---|---|
 | tabella `drive_folders` (`client_id` senza FK; la FK la aggiunge la 2) | 1 | 2 |
 | `driveFolderSchema` (con `clientId`), `driveFolderContentsSchema`, `driveFileRowSchema.driveFolderId/driveFolderPath` (`packages/shared/src/schemas/drive-folders.ts`, `drive.ts`) | 1 | R1, R2 |
-| `createDriveFolder` (`apps/server/src/drive/folders.ts`) e il lock `stubwise-drive:<projectId>` | 1 | 2 (cartella del cliente, nella stessa transazione) |
+| `insertDriveFolderTx` (`apps/server/src/drive/folders.ts`; la rotta usa `createDriveFolder`) e il lock `stubwise-drive:<projectId>` | 1 | 2 (cartella del cliente, nella stessa transazione) |
 | `state.driveFolders` del finto e `DriveFolderRow.tsx` | R1 | R2 (cartella del cliente, segno «cliente») |
 | tabelle `project_clients`, `project_client_contacts`; `tickets.client_id`, `backlog_items.client_id` | 2 | 2 |
 | `normalizeClientContact`, `PUBLIC_EMAIL_DOMAINS` (`packages/shared/src/client-contact.ts`) | 2 | 2 (server e finto) |

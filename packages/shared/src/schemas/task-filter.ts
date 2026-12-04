@@ -38,6 +38,8 @@ const criteriaShape = {
   milestoneIds: list(idSchema).optional(),
   types: list(uiTaskTypeSchema).optional(),
   priorities: list(ticketPrioritySchema).optional(),
+  /** Il cliente di progetto (4 dic 2026); `none` = senza cliente. */
+  clientIds: list(idSchema).optional(),
   stalled: z.boolean().optional(),
   text: z.string().max(500).optional(),
   period: periodSchema.optional(),
@@ -57,6 +59,7 @@ const LIST_ITEMS: Partial<Record<keyof FilterCriteria, z.ZodType>> = {
   milestoneIds: idSchema,
   types: uiTaskTypeSchema,
   priorities: ticketPrioritySchema,
+  clientIds: idSchema,
 };
 
 /**

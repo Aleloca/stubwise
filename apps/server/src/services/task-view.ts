@@ -488,6 +488,8 @@ export async function loadTaskViews(
       canPlan: canPlanOf(t),
       claudeRun: null,
       supportConversationCode: supportCodeOf.get(t.id) ?? null,
+      // Clienti di progetto: lo valorizza il Task 4 della fetta 2.
+      client: null,
       ...(() => {
         const closure = family === "closed" ? closureOf.get(t.id) : undefined;
         if (!closure) return {};

@@ -64,6 +64,12 @@ export const PROJECT_CHANGE_TYPES: readonly ChangeType[] = [
   settings("project.ingestion_key_regenerated"),
   settings("project.archived"),
   settings("project.reopened"),
+  // Clienti di progetto (4 dic 2026): il catalogo, allineato a `CHANGE_LOG_TYPES`; frasi e sezione le porta il renderer (fetta 2, Task 6–7).
+  settings("project.client_created"),
+  settings("project.client_updated"),
+  settings("project.client_archived"),
+  settings("project.client_contact_added"),
+  settings("project.client_contact_removed"),
   repos("repository.created"),
   repos("repository.updated"),
   repos("repository.pr_mode_changed"),

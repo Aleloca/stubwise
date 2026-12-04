@@ -5,6 +5,7 @@ import { TASK_SIZES } from "../tasks/sizes.js";
 import { UI_TASK_TYPES } from "../tasks/types.js";
 import { isIsoWeek } from "../tasks/weeks.js";
 import { viaClaudeShape } from "./actor.js";
+import { clientRefSchema } from "./client-ref.js";
 import { itemClosureSchema } from "./closures.js";
 import { productOriginSchema } from "./product-docs.js";
 import { ticketPrioritySchema } from "./ticket.js";
@@ -209,6 +210,8 @@ export const taskViewSchema = z.object({
   supportConversationCode: z.string().nullable().default(null),
   /** Chiusure automatiche: la chiusura che ha chiuso la task, con «Riapri» (assente se non c'è). Additivo. */
   closure: itemClosureSchema.optional(),
+  /** Il cliente di progetto per cui è la task (4 dic 2026), solo interno. Additivo. */
+  client: clientRefSchema.nullable().default(null),
 });
 export type TaskViewData = z.infer<typeof taskViewSchema>;
 
@@ -524,6 +527,8 @@ export const taskPatchSchema = z
     labels: z.array(z.string().trim().min(1).max(60)).max(30),
     type: uiTaskTypeSchema,
     priority: ticketPrioritySchema,
+    /** Il cliente di progetto (4 dic 2026): uno vivo dello stesso progetto, o null per toglierlo. Vale anche per la PATCH di massa. */
+    clientId: z.string().uuid().nullable(),
   })
   .partial();
 export type TaskPatch = z.infer<typeof taskPatchSchema>;
@@ -546,6 +551,8 @@ export const newTaskBodySchema = z.object({
    * mostra il codice della task («→ AUD-14»). Chi la crea lo deve leggere.
    */
   chatMessageId: z.string().uuid().optional(),
+  /** Il cliente di progetto (4 dic 2026): uno vivo dello stesso progetto. */
+  clientId: z.string().uuid().nullable().optional(),
 });
 export type NewTaskBody = z.infer<typeof newTaskBodySchema>;
 
@@ -578,6 +585,8 @@ export const taskListQuerySchema = z.object({
   milestoneIds: csv(z.string().uuid()).optional(),
   types: csv(uiTaskTypeSchema).optional(),
   priorities: csv(ticketPrioritySchema).optional(),
+  /** Il cliente di progetto (4 dic 2026); `none` = senza cliente. */
+  clientIds: csv(z.union([z.string().uuid(), z.literal("none")])).optional(),
   stalled: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
   text: z.string().max(500).optional(),
   periodField: periodFieldSchema.optional(),
