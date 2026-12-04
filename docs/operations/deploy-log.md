@@ -8918,3 +8918,39 @@ deploy o di un rollback che la tocca.
    where deleted_at is null and source = 'upload'
    group by 1, 2 having count(*) > 1;
   ```
+
+- **«Clienti di progetto» (4 dic 2026, fetta 2 di clienti e cartelle del
+  Drive)**: ramo `feat/clienti-progetto`, DOPO «Cartelle nel Drive» (la 0258
+  vuole la 0257). Regole in `docs/invariants/project-clients.md`. Migrazione
+  **0258** (`project_clients`, `project_client_contacts`, FK di
+  `drive_folders.client_id`, `client_id` su `tickets` e `backlog_items` con
+  FK composta sul progetto). Nessuna env. Rotte nuove sotto
+  `/api/projects/:projectId/clients` (azioni `clients.*`); `clientId` su
+  task e richieste, `clientIds` nel filtro delle task, `clientId`
+  nell'elenco delle richieste. Changeset per `@stubwise/mcp` e
+  `@stubwise/claude-plugin` (`update_task`, `list_tasks`,
+  `list_task_fields`): esce col giro di Release dopo la CI verde.
+  **Ordine**: backup del DB; `server` (healthy, migrazione applicata); poi
+  `caddy`. Il worker non cambia.
+  Controllo:
+  ```sql
+  select count(*) from project_clients;
+  select conname from pg_constraint where conname in ('tickets_client_fk', 'backlog_items_client_fk');
+  ```
+  **Rollback**: `caddy` e `server` scendono INSIEME; le colonne e le tabelle
+  restano e il codice di prima non le legge. Prima della discesa:
+  ⚠️ (precauzione) nessun codice di prima cambia `project_id` di una task o
+  di una richiesta, ma uno script o un intervento a mano che lo facesse su
+  una voce con cliente fallirebbe sulla FK composta (23503). Se serve, si
+  azzerano le etichette (si perde solo quella):
+  ```sql
+  update tickets set client_id = null where client_id is not null;
+  update backlog_items set client_id = null where client_id is not null;
+  ```
+  ⚠️ il server di prima valida il `type` delle voci del registro con
+  `z.enum(CHANGE_LOG_KINDS)` (`changeEntrySchema`): una voce
+  `project.client_*` farebbe fallire la pagina del registro. Si tolgono
+  (si perde la storia delle modifiche dei clienti):
+  ```sql
+  delete from change_log where type like 'project.client_%';
+  ```

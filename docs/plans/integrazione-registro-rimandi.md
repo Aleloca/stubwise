@@ -2085,6 +2085,13 @@ Design: `docs/plans/2026-11-11-integrazione-area5-docs-design.md`. Fetta 1
   i clienti di progetto e le cartelle del Drive interno; email e domini sul
   cliente sono anagrafica dei contatti, che in futuro potrà servire a
   riconoscere la posta.
+- **Riattivare un cliente archiviato** *(S, fetta 2)*: in v1 un cliente
+  archiviato non torna attivo; cartella, contatti e voci che lo avevano
+  restano. Va fatto con una rotta `restore` che ricontrolli l'unicità del
+  nome fra i vivi.
+- **Il cliente sulle task nell'app mobile** *(S, fetta 2)*: l'app mobile non
+  mostra né imposta il cliente di progetto (verrà rifatta come la nuova app
+  desktop).
 - **Limite accettato (fetta 1, cartelle)**: il nome di un file è unico per
   CARTELLA (decisione del maintainer), quindi due file con lo stesso nome
   possono stare nello stesso progetto, e una citazione «#» scelta per nome
