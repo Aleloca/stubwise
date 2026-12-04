@@ -57,6 +57,7 @@ import {
 } from "./seed/productDocs";
 import {
   DRIVE_FILES,
+  DRIVE_FOLDERS,
   DRIVE_HIDDEN,
   DRIVE_OPENS,
   FOLDER_LINKS,
@@ -154,6 +155,7 @@ import type {
   ProductRevision,
   ContentState,
   DriveFile,
+  DriveFolder,
   DriveOpen,
   FolderLink,
   GoogleAccount,
@@ -515,6 +517,12 @@ export type ApiFnName =
   | "drive.listGoogleFolders"
   | "drive.listGoogleFiles"
   | "drive.uploadFiles"
+  | "drive.listDriveFolderContents"
+  | "drive.listDriveFolders"
+  | "drive.createDriveFolder"
+  | "drive.updateDriveFolder"
+  | "drive.deleteDriveFolder"
+  | "drive.moveDriveFile"
   | "drive.deleteDriveFile"
   | "drive.removeGoogleFile"
   | "drive.setHidden"
@@ -1266,6 +1274,8 @@ interface State {
   productPresence: ProductPresence[];
   // --- Drive (area 5) ---
   driveFiles: DriveFile[];
+  /** Le cartelle native del Drive (4 dic 2026); un'eliminata se ne va. */
+  driveFolders: DriveFolder[];
   /** Le aperture contate, in ordine di tempo. */
   driveOpens: DriveOpen[];
   /** Gli account Google personali; senza riga = non collegato. */
@@ -1557,6 +1567,7 @@ function freshState(): State {
     productComments: [...PRODUCT_COMMENTS, ...PRODUCT_COMMENTS_11B].map(copy),
     productPresence: [],
     driveFiles: DRIVE_FILES.map(copy),
+    driveFolders: DRIVE_FOLDERS.map(copy),
     driveOpens: DRIVE_OPENS.map(copy),
     googleAccounts: GOOGLE_ACCOUNTS.map(copy),
     folderLinks: FOLDER_LINKS.map(copy),

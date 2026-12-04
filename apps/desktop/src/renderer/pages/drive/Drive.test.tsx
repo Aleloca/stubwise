@@ -51,6 +51,7 @@ function fake(n: number, over: Partial<DriveFile> = {}): DriveFile {
     addedAt: "2026-09-01T10:00:00Z",
     modifiedAt: "2026-09-01T10:00:00Z",
     folderLinkId: null,
+    driveFolderId: null,
     googleFileId: null,
     googleOwner: null,
     hidden: false,

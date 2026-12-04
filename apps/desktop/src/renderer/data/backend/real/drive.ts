@@ -13,6 +13,7 @@ import type {
   ContentState,
   DriveFileDetail,
   DriveFileRow,
+  DriveFolderView,
   DriveFilters,
   DriveSearchScope,
   DriveUploadInput,
@@ -75,7 +76,14 @@ function contentOf(status: ServerDriveFileRow["contentStatus"] | string | null):
 
 function rowOf(raw: ServerDriveFileRow, codes: Map<string, string> | null): DriveFileRow {
   // F5b: i campi di un riferimento a Google stanno nello schema (72), coi default.
-  const r = raw as ServerDriveFileRow & { unavailable?: string | null };
+  // Cartelle del Drive (4 dic 2026): `driveFolderId`, `driveFolderPath` e
+  // `permissions.move` mancano a un server di prima e a una riga letta cruda
+  // (`googleRowOf`): si difendono qui, nel punto di lettura.
+  const r = raw as ServerDriveFileRow & {
+    unavailable?: string | null;
+    driveFolderId?: string | null;
+    driveFolderPath?: string | null;
+  };
   const google = r.source === "google";
   return {
     id: r.id,
@@ -93,6 +101,8 @@ function rowOf(raw: ServerDriveFileRow, codes: Map<string, string> | null): Driv
     // Un riferimento Google ha la data di Google; un caricato quella del caricamento.
     modifiedAt: r.modifiedAt ?? r.addedAt,
     folderLinkId: r.folder?.id ?? null,
+    driveFolderId: r.driveFolderId ?? null,
+    driveFolderPath: r.driveFolderPath ?? null,
     googleFileId: r.googleFileId ?? null,
     googleOwner: r.googleOwner ?? null,
     hidden: r.hidden === true,
@@ -122,7 +132,7 @@ function rowOf(raw: ServerDriveFileRow, codes: Map<string, string> | null): Driv
     hiddenBy: r.hiddenBy ? { personId: r.hiddenBy.personId ?? "", at: r.hiddenBy.at } : null,
     // `retry` lo calcola il server (`drive.manage` su `no_text` o `error`);
     // la pagina offre «Retry» solo su `error`, come il prototipo (decisione C(a)).
-    permissions: r.permissions,
+    permissions: { ...r.permissions, move: r.permissions?.move ?? false },
   };
 }
 
@@ -448,7 +458,9 @@ const uploadFiles: Drive["uploadFiles"] = async (
   files,
   options: DriveUploadOptions = {},
 ) => {
-  const path = `/api/projects/${encodeURIComponent(projectId)}/drive/files`; // la rotta di `client.drive.upload`
+  // La rotta di `client.drive.upload`; la cartella (4 dic 2026) va nella QUERY, il form ha solo `file`.
+  const folder = options.driveFolderId ? `?folderId=${encodeURIComponent(options.driveFolderId)}` : "";
+  const path = `/api/projects/${encodeURIComponent(projectId)}/drive/files${folder}`;
   const results: DriveUploadResult[] = [];
   for (const input of files as DriveUploadInput[]) {
     if (input.sizeBytes > DRIVE_FILE_MAX_BYTES) {
@@ -534,7 +546,92 @@ const retryExtraction: Drive["retryExtraction"] = async (id) => {
   return out!;
 };
 
+// --- le cartelle (fetta 1 di clienti e cartelle del Drive, 4 dic 2026) -----------
+
+/** I rifiuti delle cartelle con le parole del prototipo (`invalid: <codice>`). */
+const FOLDER_CODES = new Set(["name_taken", "folder_not_empty", "invalid_move", "too_deep"]);
+
+async function folderWrite<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof ApiError && error.code && FOLDER_CODES.has(error.code))
+      throw new Error(`invalid: ${error.code}`);
+    if (error instanceof ApiError && error.status === 404) throw new Error("not_found");
+    if (error instanceof ApiError && error.status === 403) throw new Error("forbidden");
+    if (error instanceof ApiError && error.status === 400) throw new Error("invalid: name");
+    throw error;
+  }
+}
+
+type ServerDriveFolder = Awaited<ReturnType<ReturnType<typeof appClient>["drive"]["createFolder"]>>;
+
+/** Una cartella del server nella forma del prototipo (i default di un server di prima: nel punto di lettura). */
+function folderOf(f: ServerDriveFolder): DriveFolderView {
+  return {
+    id: f.id,
+    projectId: f.projectId,
+    parentId: f.parentId ?? null,
+    name: f.name,
+    clientId: f.clientId ?? null,
+    createdById: f.createdById ?? null,
+    createdAt: f.createdAt,
+    permissions: {
+      rename: f.permissions?.rename ?? false,
+      move: f.permissions?.move ?? false,
+      delete: f.permissions?.delete ?? false,
+    },
+  };
+}
+
+const listDriveFolderContents: Drive["listDriveFolderContents"] = async (projectId, folderId) => {
+  // Leggere una cartella che non c'è: 404, o 400 per un id malformato
+  // nell'indirizzo. Per la pagina è la stessa cosa (`not_found`), mai `invalid: name`.
+  const c = await appClient()
+    .drive.folderContents(projectId, folderId)
+    .catch((error: unknown) => {
+      if (error instanceof ApiError && (error.status === 404 || error.status === 400)) throw new Error("not_found");
+      if (error instanceof ApiError && error.status === 403) throw new Error("forbidden");
+      throw error;
+    });
+  return {
+    folder: c.folder ? folderOf(c.folder) : null,
+    path: (c.path ?? []).map((p) => ({ id: p.id, name: p.name })),
+    folders: (c.folders ?? []).map(folderOf),
+    files: await rowsOf((c.files ?? []) as ServerDriveFileRow[]),
+    // Un server di prima non lo manda: niente troncamento.
+    truncated: (c as { truncated?: boolean }).truncated === true,
+  };
+};
+
+const listDriveFolders: Drive["listDriveFolders"] = async (projectId) => {
+  const list = await folderWrite(() => appClient().drive.folders(projectId));
+  return { items: (list.items ?? []).map(folderOf) };
+};
+
+const createDriveFolder: Drive["createDriveFolder"] = async (projectId, input) =>
+  folderOf(await folderWrite(() => appClient().drive.createFolder(projectId, input)));
+
+const updateDriveFolder: Drive["updateDriveFolder"] = async (id, patch) =>
+  folderOf(await folderWrite(() => appClient().drive.updateFolder(id, patch)));
+
+const deleteDriveFolder: Drive["deleteDriveFolder"] = async (id) => {
+  await folderWrite(() => appClient().drive.deleteFolder(id));
+};
+
+const moveDriveFile: Drive["moveDriveFile"] = async (id, folderId) => {
+  const out = await folderWrite(() => appClient().drive.moveFile(id, folderId));
+  const [file] = await rowsOf([out.file as ServerDriveFileRow]);
+  return { file: file!, keptBoth: out.keptBoth === true };
+};
+
 export const driveFunctions: Partial<Drive> = {
+  listDriveFolderContents,
+  listDriveFolders,
+  createDriveFolder,
+  updateDriveFolder,
+  deleteDriveFolder,
+  moveDriveFile,
   listDriveFiles,
   getDriveFile,
   searchDrive,

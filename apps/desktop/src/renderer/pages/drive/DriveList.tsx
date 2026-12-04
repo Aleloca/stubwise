@@ -149,6 +149,8 @@ export function DriveList({
   onMoveOpen,
   top,
   folderMenu,
+  driveFolders,
+  showPath,
 }: {
   rows: DriveFileRow[];
   global: boolean;
@@ -171,6 +173,10 @@ export function DriveList({
   top?: ReactNode;
   /** Il menu «⋯» di una cartella (Google, Task 7): senza, non c'è. */
   folderMenu?: (link: FolderLinkView) => ReactNode;
+  /** Le cartelle native (4 dic 2026): righe in testa, prima dei gruppi Google. */
+  driveFolders?: ReactNode;
+  /** Il percorso della cartella nativa sulla riga (vista piatta: filtri). */
+  showPath?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
@@ -332,6 +338,7 @@ export function DriveList({
       onKeyDown={onRowKey}
       onFocusRow={onFocusRow}
       hiddenByName={row.hiddenBy ? person(row.hiddenBy.personId) : undefined}
+      showPath={showPath ?? global}
     />
   );
 
@@ -379,6 +386,11 @@ export function DriveList({
           {header("opens", t("drive.columns.opens"), "flex w-[124px] shrink-0 justify-end whitespace-nowrap")}
         </div>
       </div>
+      {driveFolders && (
+        <div role="rowgroup" data-drive-folders>
+          {driveFolders}
+        </div>
+      )}
       {groups.map((g) => {
         const open = !closed.includes(g.id);
         const showAll = expanded.includes(g.id);

@@ -183,6 +183,9 @@ function sendActionError(
       return apiError(reply, 400, "invalid_answer", "Invalid answer for this question");
     case "question_not_pending":
       return apiError(reply, 409, "question_not_pending", "No question pending an answer");
+    case "already_in_project":
+      // Lo stesso 400 della rotta della posta (`/choose-project`).
+      return apiError(reply, 400, "already_in_project", "This mail already has a proposal in that project");
     case "proposal_stale":
       // 409: la proposta esiste ancora sulla card ma non è più prendibile
       // (voce già convertita, archiviata o sparita). È un conflitto di stato,

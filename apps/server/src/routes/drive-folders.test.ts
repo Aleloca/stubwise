@@ -387,6 +387,13 @@ describe("profondità e cicli (review della fetta 1)", () => {
     await t.db.update(driveFolders).set({ parentId: null }).where(eq(driveFolders.id, a!));
   });
 
+  it("il sottoalbero resta nel progetto: una riga di un altro progetto appesa sotto la mia cartella non conta", async () => {
+    const own = await mkFolder(dev, unique("Mia sola"));
+    // Dati sbagliati (l'integrità fra progetti è nel servizio): una cartella altrui di un altro progetto sotto la mia.
+    await t.db.insert(driveFolders).values({ projectId: otherProjectId, parentId: own.id, name: "Intrusa", createdBy: dev2.id });
+    expect((await as(dev, "PATCH", `/api/drive/folders/${own.id}`, { name: unique("Rinominata") })).statusCode).toBe(200);
+  });
+
   it("gli elementi altrui oltre il livello 100 contano per i permessi e per la scrittura", async () => {
     const ids = await chain(102);
     await t.db.update(driveFolders).set({ createdBy: dev2.id }).where(eq(driveFolders.id, ids[101]!));

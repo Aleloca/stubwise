@@ -1,11 +1,11 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { failNext, mail, resetApi, setLatency } from "../../data/api";
 import { EV_AUD_REVIEW_YESTERDAY, MAIL_CASES } from "../../data/seed/mail";
 import { setSessionPersonId } from "../../data/session";
 import { state } from "../../data/store";
-import { resetViewerGrants, revokeProjectPermission } from "../../data/viewer";
+import { grantInstancePermission, resetViewerGrants, revokeProjectPermission } from "../../data/viewer";
 import { writeAccess } from "../../data/access/index";
 import { markReauthenticated } from "../../data/auth/reauth";
 import { setMatchMedia } from "../../test/setup";
@@ -481,6 +481,112 @@ describe("Posta — proposte condivise (Review Focus 2)", () => {
     expect(c).toHaveTextContent(/Closed on its own: an email says it's done/);
     expect(c).not.toHaveTextContent(/Marked as already done by/);
     expect(await within(c).findByRole("link", { name: /AUD-9/ })).toBeInTheDocument();
+  });
+
+  it("5 dic 2026: il menu di «Another project…» sta fuori dalla card (portal), ha la ricerca col fuoco, filtra per codice e nome, Invio sceglie il primo", async () => {
+    await openMail(`/mail/${threadOf(MAIL_CASES.uncertain)}`);
+    const c = await card("mp-video-testimonials");
+    const user = userEvent.setup();
+    await user.click(within(c).getByRole("button", { name: "Another project…" }));
+    const menu = await screen.findByRole("menu", { name: "Another project…" });
+    // Fuori dal contenitore della card: nessun overflow lo taglia.
+    expect(c.contains(menu)).toBe(false);
+    const search = within(menu).getByRole("searchbox", { name: "Search projects" });
+    expect(search).toHaveFocus();
+    const before = within(menu).getAllByRole("menuitem").length;
+    expect(before).toBeGreaterThan(1);
+    await user.type(search, "stw");
+    expect(within(menu).getAllByRole("menuitem").map((x) => x.textContent)).toEqual(["STWStubwise"]);
+    await user.clear(search);
+    await user.type(search, "STUBW");
+    expect(within(menu).getAllByRole("menuitem").map((x) => x.textContent)).toEqual(["STWStubwise"]);
+    await user.clear(search);
+    await user.type(search, "nessun progetto così");
+    expect(within(menu).queryAllByRole("menuitem")).toHaveLength(0);
+    expect(within(menu).getByText("No projects match")).toBeInTheDocument();
+    await user.clear(search);
+    await user.type(search, "stub{Enter}");
+    await waitFor(() => expect(document.querySelector('[data-mail-proposal="mp-video-testimonials"]')).toBeNull());
+    expect(state.mailMessages.find((m) => m.id === MAIL_CASES.uncertain)!.classification).toEqual({
+      state: "pending",
+    });
+  });
+
+  it("5 dic 2026: le frecce dal campo di ricerca (↓ prima voce, ↑ ultima) e ↑ dalla prima voce torna al campo", async () => {
+    await openMail(`/mail/${threadOf(MAIL_CASES.uncertain)}`);
+    const c = await card("mp-video-testimonials");
+    const user = userEvent.setup();
+    await user.click(within(c).getByRole("button", { name: "Another project…" }));
+    const menu = await screen.findByRole("menu", { name: "Another project…" });
+    const search = within(menu).getByRole("searchbox", { name: "Search projects" });
+    const items = () => within(menu).getAllByRole("menuitem");
+    await user.keyboard("{ArrowUp}");
+    expect(items().at(-1)).toHaveFocus();
+    search.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(items()[0]).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(search).toHaveFocus();
+  });
+
+  it("5 dic 2026: Tab dal menu in un portal rimette il fuoco sul bottone e chiude (non scappa in fondo al documento)", async () => {
+    await openMail(`/mail/${threadOf(MAIL_CASES.uncertain)}`);
+    const c = await card("mp-video-testimonials");
+    const user = userEvent.setup();
+    const button = within(c).getByRole("button", { name: "Another project…" });
+    await user.click(button);
+    const menu = await screen.findByRole("menu", { name: "Another project…" });
+    fireEvent.keyDown(within(menu).getByRole("searchbox", { name: "Search projects" }), { key: "Tab" });
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Another project…" })).toBeNull());
+    expect(button).toHaveFocus();
+  });
+
+  it("5 dic 2026: uno scroll fuori dal menu lo chiude; scorrere l'elenco del menu no", async () => {
+    await openMail(`/mail/${threadOf(MAIL_CASES.uncertain)}`);
+    const c = await card("mp-video-testimonials");
+    const user = userEvent.setup();
+    await user.click(within(c).getByRole("button", { name: "Another project…" }));
+    const menu = await screen.findByRole("menu", { name: "Another project…" });
+    fireEvent.scroll(menu);
+    expect(screen.getByRole("menu", { name: "Another project…" })).toBeInTheDocument();
+    fireEvent.scroll(c.parentElement!);
+    await waitFor(() => expect(screen.queryByRole("menu", { name: "Another project…" })).toBeNull());
+  });
+
+  it("4 dic 2026: «Which project?» con «Another project…»: un progetto fuori dai candidati rimanda l'email in analisi", async () => {
+    await openMail(`/mail/${threadOf(MAIL_CASES.uncertain)}`);
+    const c = await card("mp-video-testimonials");
+    expect(within(c).getByRole("button", { name: "Nothing to do" })).toBeInTheDocument();
+    expect(within(c).queryByRole("button", { name: "None of these" })).toBeNull();
+    const user = userEvent.setup();
+    await user.click(within(c).getByRole("button", { name: "Another project…" }));
+    const menu = await screen.findByRole("menu", { name: "Another project…" });
+    const names = within(menu)
+      .getAllByRole("menuitem")
+      .map((x) => x.textContent ?? "");
+    // Solo i progetti che vedo, tranne i candidati (AUD e MKX) che stanno già sopra.
+    expect(names.some((n) => n.startsWith("AUD") || n.startsWith("MKX"))).toBe(false);
+    expect(names.some((n) => n.startsWith("STW"))).toBe(true);
+    await user.click(within(menu).getByRole("menuitem", { name: /^STW/ }));
+    await waitFor(() => expect(document.querySelector('[data-mail-proposal="mp-video-testimonials"]')).toBeNull());
+    expect(state.mailMessages.find((m) => m.id === MAIL_CASES.uncertain)!.classification).toEqual({
+      state: "pending",
+    });
+  });
+
+  it("4 dic 2026: «Move to another project» offre a un full admin anche i progetti che vede senza esserne membro", async () => {
+    // Giulia (destinataria, membro di AUD) diventa full admin ed esce da STW: lo vede, senza esserne membro.
+    grantInstancePermission("p-giulia", "instance.full_admin");
+    const stw = state.projectsById.get("prj-stw")!;
+    stw.memberIds = stw.memberIds.filter((id) => id !== "p-giulia");
+    await openMail(`/mail/${threadOf(MAIL_CASES.shared)}`);
+    const c = await card("mp-aud-billing-vat");
+    const user = userEvent.setup();
+    await user.click(within(c).getByRole("button", { name: "Proposal actions" }));
+    const menu = await screen.findByRole("menu", { name: "Proposal actions" });
+    expect(within(menu).getByRole("menuitem", { name: /^STW/ })).toBeInTheDocument();
+    // 5 dic 2026: anche questo menu sta in un portal, fuori dalla card.
+    expect(c.contains(menu)).toBe(false);
   });
 
   it("«Già fatta» decisa da una persona: resta «Marked as already done by …»", async () => {

@@ -2092,13 +2092,19 @@ Design: `docs/plans/2026-11-11-integrazione-area5-docs-design.md`. Fetta 1
 - **Il cliente sulle task nell'app mobile** *(S, fetta 2)*: l'app mobile non
   mostra né imposta il cliente di progetto (verrà rifatta come la nuova app
   desktop).
+- **«Salva nel Drive» da Chat e Posta carica alla radice** *(R, 4 dic
+  2026, decisione di 46)*: la scelta della cartella nativa è rimandata;
+  il file finisce alla radice del Drive del progetto e si sposta poi con
+  «Move…».
 - **Limite accettato (fetta 1, cartelle)**: il nome di un file è unico per
   CARTELLA (decisione del maintainer), quindi due file con lo stesso nome
   possono stare nello stesso progetto, e una citazione «#» scelta per nome
   può diventare ambigua fra cartelle. Vale il codice `<PRJ>-F<n>`, che resta
   unico (`docs/invariants/drive.md`, «Le cartelle»).
 - **Le cartelle Google collegate fuori dall'albero** *(S, fetta 1, scelta
-  approvata)*: restano un nodo a sé alla radice, coi loro file sincronizzati;
+  approvata)*: restano i loro gruppi alla radice (decisione del maintainer
+  del 4 dic 2026, scelta B: dopo le cartelle native, prima dei caricati
+  sciolti, niente nodo «Google Drive»), coi loro file sincronizzati;
   i riferimenti Google non si spostano nelle cartelle (CHECK
   `drive_files_folder_upload_chk`).
 - **L'integrità fra progetti delle cartelle è solo nel servizio** *(S, review
@@ -2110,6 +2116,19 @@ Design: `docs/plans/2026-11-11-integrazione-area5-docs-design.md`. Fetta 1
   `drive_folders`, come per i clienti) lo renderebbe impossibile per
   costruzione; va fatta con una migrazione che prima controlli che i dati
   siano già coerenti.
+- **Il troncamento a 500 sceglie i file per NOME** *(S, seconda review della
+  fetta 1)*: il contenuto di una cartella porta i primi 500 per nome, mentre
+  la pagina li riordina per uso. In una cartella con più di 500 file, un file
+  molto usato che sta oltre il 500° per nome non compare (la pagina dice di
+  usare la ricerca, che resta globale sul progetto).
+- **`foreignByFolder` costruisce `children` con lo spread** *(S, seconda
+  review della fetta 1)*: quadratico sul numero di figlie della stessa
+  cartella. Innocuo con le cartelle di un progetto di oggi; con molte sorelle
+  basta un `push` sull'array esistente.
+- **`folderPath` si ferma a 33 nodi e `drivePathsFor` a 32** *(S, seconda
+  review della fetta 1)*: i due tetti della salita non coincidono per uno.
+  Innocuo: nessuna cartella sta oltre il 32° livello (`too_deep`), quindi
+  nessuno dei due taglia un percorso vero.
 
 ## Trasversali
 

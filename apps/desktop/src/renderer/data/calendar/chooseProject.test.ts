@@ -58,6 +58,16 @@ describe("la «Quale progetto?» condivisa del calendario", () => {
     });
   });
 
+  it("4 dic 2026: un progetto che vedo ma non è fra i candidati è `invalid: project` (il calendario non ha «Another project…»)", async () => {
+    as("p-matteo");
+    const v = (await chooseCard())!;
+    const outside = state.projects.find(
+      (p) => p.memberIds.includes("p-matteo") && !candidatesOf(v).includes(p.id),
+    )!.id;
+    await expect(mail.chooseProjectFor(v.proposal.id, outside)).rejects.toThrow("invalid: project");
+    expect(state.mailProposals.find((x) => x.id === v.proposal.id)!.status).toBe("open");
+  });
+
   it("un candidato in cui chi sceglie non può confermare è rifiutato", async () => {
     as("p-giulia");
     const id = (await chooseCard())!.proposal.id;
