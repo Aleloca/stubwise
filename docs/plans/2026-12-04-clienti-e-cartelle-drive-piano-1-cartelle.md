@@ -13,9 +13,9 @@ cartella. Rotte `{ kind: "user" }` con le regole nel servizio, come il Drive
 di oggi. I riferimenti Google restano fuori dall'albero, in un nodo speciale
 alla radice.
 
-**Spec:** `docs/plans/2026-12-04-portale-clienti-drive-design.md` §1
+**Spec:** `docs/plans/2026-12-04-clienti-e-cartelle-drive-design.md` §1
 (`drive_folders`, `drive_files.folder_id`), §2. Indice e vincoli globali:
-`docs/plans/2026-12-04-portale-clienti-piano.md`.
+`docs/plans/2026-12-04-clienti-e-cartelle-drive-piano.md`.
 
 ## Vincoli di questa fetta
 
@@ -34,7 +34,8 @@ alla radice.
   `name_taken` (niente «(2)» per le cartelle: le crea una persona che sceglie
   il nome).
 - Nome di file: unico fra i file caricati VIVI della stessa cartella (prima:
-  del progetto). Il doppione resta «Nome (2).ext» con `keptBoth`.
+  del progetto; decisione del maintainer del 4 dic 2026). Il doppione resta
+  «Nome (2).ext» con `keptBoth`.
 - Ogni scrittura di cartelle e ogni spostamento prende lo STESSO advisory
   lock del progetto dei caricamenti (`stubwise-drive:<projectId>`).
 
@@ -106,14 +107,14 @@ alla radice.
 - Create: `apps/server/src/drive/folders.ts`, `apps/server/src/routes/drive-folders.ts`, `apps/server/src/routes/drive-folders.test.ts`
 - Modify: `apps/server/src/drive/service.ts` (`insertDriveFile`, `uploadDriveFile`, `toRow`, `listDriveFiles`), `apps/server/src/routes/drive.ts` (query `folderId` dell'upload), `apps/server/src/app.ts` (registrazione con prefisso `/api`), `apps/server/src/mcp/find-actions-probes.test.ts`
 
-**Interfaces — Produces (consumate dalla fetta 5):**
+**Interfaces — Produces:**
 - `listDriveFolderContents(db, viewer, projectId, folderId: string|null): Promise<DriveFolderContents>`
 - `listDriveFolders(db, viewer, projectId): Promise<{ items: DriveFolder[] }>`
 - `createDriveFolder(db, viewer, projectId, input: { parentId, name }): Promise<DriveFolder>`
 - `updateDriveFolder(db, viewer, id, patch: { name?, parentId? }): Promise<DriveFolder>`
 - `deleteDriveFolder(db, viewer, id): Promise<void>`
 - `moveDriveFile(db, viewer, id, folderId: string|null): Promise<{ file: DriveFileRow; keptBoth: boolean }>`
-- helper puri o di query riusati dopo: `folderSubtreeIds(tx, folderId): Promise<string[]>` (CTE ricorsiva, solo vive), `folderPath(tx, folderId): Promise<{id,name}[]>`, `assertFolderInProject(tx, projectId, folderId): Promise<void>` (404 `not_found` se di un altro progetto o con lapide), `drivePathsFor(tx, folderIds): Promise<Map<string, string>>` (UNA query per pagina, per `driveFolderPath`).
+- helper di query del servizio: `folderSubtreeIds(tx, folderId): Promise<string[]>` (CTE ricorsiva, solo vive), `folderPath(tx, folderId): Promise<{id,name}[]>`, `assertFolderInProject(tx, projectId, folderId): Promise<void>` (404 `not_found` se di un altro progetto o con lapide), `drivePathsFor(tx, folderIds): Promise<Map<string, string>>` (UNA query per pagina, per `driveFolderPath`).
 - `insertDriveFile(…, folderId: string|null)`: il `taken` per `freeName` si legge SOLO dalla cartella di destinazione; `uploadDriveFile` riceve `{ folderId }` dopo `file`.
 - Rotte (tutte `access: { kind: "user" }`, `config.mcp` con queste azioni):
 
@@ -197,7 +198,7 @@ alla radice.
 
 - [ ] **Step 1:** scrivi la voce di deploy-log:
 
-  **«Cartelle nel Drive» (fetta 1 del portale clienti)**: migrazione 0257
+  **«Cartelle nel Drive» (fetta 1 di clienti e cartelle del Drive)**: migrazione 0257
   (`drive_folders`, `drive_files.folder_id`, indice del nome dei file
   ricreato per cartella). Nessuna env. **Ordine**: backup; `server`
   (healthy, migrazione applicata); `caddy`. Il worker non cambia.

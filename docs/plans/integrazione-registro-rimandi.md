@@ -2073,6 +2073,17 @@ Design: `docs/plans/2026-11-11-integrazione-area5-docs-design.md`. Fetta 1
   chiamanti lo trasformano in un insieme, quindi oggi non ha effetti; un
   lettore futuro dell'array grezzo conti con `distinct`.
 
+## Clienti e cartelle del Drive (4 dic 2026, `docs/plans/2026-12-04-clienti-e-cartelle-drive-design.md`)
+
+- **Portale clienti del Drive** *(M)*: tolto il 4 dic 2026 dal maintainer,
+  non è un rimando ma un no. I clienti non accedono a Stubwise: niente
+  accesso dei clienti al Drive, dominio brandizzato, magic link, sessioni
+  dei clienti né avviso dei loro caricamenti. Non è lavoro futuro: chi lo
+  riproponesse apre una decisione di prodotto nuova col maintainer. Restano
+  i clienti di progetto e le cartelle del Drive interno; email e domini sul
+  cliente sono anagrafica dei contatti, che in futuro potrà servire a
+  riconoscere la posta.
+
 ## Trasversali
 
 - **La pagina a sé della cassaforte su un'ORIGINE separata** *(S, seconda
