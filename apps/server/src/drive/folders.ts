@@ -1,6 +1,6 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { driveFiles, driveFolders, projects, type Db } from "@stubwise/db";
-import type { DriveFileRow, DriveFolder, DriveFolderContents, DriveFolderPath } from "@stubwise/shared";
+import { DRIVE_FOLDER_FILES_MAX, DRIVE_FOLDER_MAX_DEPTH, type DriveFileRow, type DriveFolder, type DriveFolderContents, type DriveFolderPath } from "@stubwise/shared";
 import { projectPermissionsFor, visibleProjectIds, scopeIncludes } from "../auth/access.js";
 import type { SessionUser } from "../auth/session.js";
 import { displayFileName } from "../storage/filenames.js";
@@ -72,32 +72,50 @@ async function visibleFolder(db: Db, viewer: Viewer, id: string): Promise<{ fold
   return { folder, perms: await projectAccess(db, viewer, folder.projectId) };
 }
 
-/** Gli id del sottoalbero VIVO di una cartella, lei compresa (CTE ricorsiva). */
-export async function folderSubtreeIds(tx: Pick<Db, "execute">, folderId: string): Promise<string[]> {
+/**
+ * Il sottoalbero VIVO di una cartella, lei compresa (CTE ricorsiva), con
+ * l'altezza (1 = solo lei). SENZA tetto di profondità (review della fetta 1:
+ * un tetto a 100 lasciava passare un ciclo su una catena più lunga), ma con
+ * l'array del percorso: un ciclo già nei dati si ferma, non gira all'infinito.
+ */
+async function subtreeOf(tx: Pick<Db, "execute">, folderId: string): Promise<{ ids: string[]; height: number }> {
   const rows = (await tx.execute(sql`
-    with recursive sub(id, depth) as (
-      select f.id, 0 from drive_folders f where f.id = ${folderId} and f.deleted_at is null
+    with recursive sub(id, depth, seen) as (
+      select f.id, 1, array[f.id] from drive_folders f where f.id = ${folderId} and f.deleted_at is null
       union all
-      select c.id, sub.depth + 1 from drive_folders c join sub on c.parent_id = sub.id
-       where c.deleted_at is null and sub.depth < 100
+      select c.id, sub.depth + 1, sub.seen || c.id from drive_folders c join sub on c.parent_id = sub.id
+       where c.deleted_at is null and not c.id = any(sub.seen)
     )
-    select id from sub
-  `)) as unknown as { id: string }[];
-  return [...rows].map((r) => r.id);
+    select id, depth from sub
+  `)) as unknown as { id: string; depth: number }[];
+  const list = [...rows];
+  return { ids: [...new Set(list.map((r) => r.id))], height: list.reduce((h, r) => Math.max(h, Number(r.depth)), 0) };
 }
 
-/** Le briciole: dalla radice alla cartella, lei compresa. */
+/** Gli id del sottoalbero VIVO di una cartella, lei compresa. */
+export async function folderSubtreeIds(tx: Pick<Db, "execute">, folderId: string): Promise<string[]> {
+  return (await subtreeOf(tx, folderId)).ids;
+}
+
+/**
+ * Le briciole: dalla radice alla cartella, lei compresa. La salita si ferma a
+ * un ciclo e al tetto di profondità: la sua lunghezza è la PROFONDITÀ della
+ * cartella (1 = alla radice).
+ */
 export async function folderPath(tx: Pick<Db, "execute">, folderId: string): Promise<DriveFolderPath> {
   const rows = (await tx.execute(sql`
-    with recursive up(id, parent_id, name, depth) as (
-      select f.id, f.parent_id, f.name, 0 from drive_folders f where f.id = ${folderId}
+    with recursive up(id, parent_id, name, depth, seen) as (
+      select f.id, f.parent_id, f.name, 0, array[f.id] from drive_folders f where f.id = ${folderId}
       union all
-      select p.id, p.parent_id, p.name, up.depth + 1 from drive_folders p join up on p.id = up.parent_id where up.depth < 100
+      select p.id, p.parent_id, p.name, up.depth + 1, up.seen || p.id from drive_folders p join up on p.id = up.parent_id
+       where up.depth + 1 < ${DRIVE_FOLDER_MAX_DEPTH + 1} and not p.id = any(up.seen)
     )
     select id, name from up order by depth desc
   `)) as unknown as { id: string; name: string }[];
   return [...rows].map((r) => ({ id: r.id, name: r.name }));
 }
+
+const tooDeep = () => new DriveError(400, "too_deep", `Folders go at most ${DRIVE_FOLDER_MAX_DEPTH} levels deep`);
 
 /**
  * Per ogni cartella VIVA del progetto: c'è qualcosa di altrui nel suo albero
@@ -115,16 +133,29 @@ async function foreignByFolder(db: Db, projectId: string, viewerId: string, fold
   for (const r of filesForeign) if (r.folderId && r.foreign && own.has(r.folderId)) own.set(r.folderId, true);
   const children = new Map<string, string[]>();
   for (const f of folders) if (f.parentId) children.set(f.parentId, [...(children.get(f.parentId) ?? []), f.id]);
+  // Senza tetto di profondità (review della fetta 1: i permessi letti devono
+  // coincidere con la scrittura, che guarda tutto l'albero), e senza ricorsione
+  // (una catena lunga non riempie lo stack): dal basso, in ordine inverso di
+  // visita. Un ciclo già nei dati si ferma su `seen`.
   const memo = new Map<string, boolean>();
-  const visit = (id: string, depth: number): boolean => {
-    const known = memo.get(id);
-    if (known !== undefined) return known;
-    let foreign = own.get(id) ?? false;
-    if (!foreign && depth < 100) for (const c of children.get(id) ?? []) if (visit(c, depth + 1)) foreign = true;
-    memo.set(id, foreign);
-    return foreign;
-  };
-  for (const f of folders) visit(f.id, 0);
+  for (const root of folders) {
+    if (memo.has(root.id)) continue;
+    const order: string[] = [];
+    const seen = new Set<string>();
+    const stack = [root.id];
+    while (stack.length > 0) {
+      const id = stack.pop()!;
+      if (seen.has(id) || memo.has(id)) continue;
+      seen.add(id);
+      order.push(id);
+      for (const c of children.get(id) ?? []) stack.push(c);
+    }
+    for (const id of order.reverse()) {
+      let foreign = own.get(id) ?? false;
+      if (!foreign) for (const c of children.get(id) ?? []) if (memo.get(c)) foreign = true;
+      memo.set(id, foreign);
+    }
+  }
   return memo;
 }
 
@@ -188,17 +219,21 @@ export async function listDriveFolderContents(db: Db, viewer: Viewer, projectId:
         folderId ? eq(driveFiles.folderId, folderId) : isNull(driveFiles.folderId),
       ),
     )
-    .orderBy(asc(sql`lower(${driveFiles.name})`), asc(driveFiles.id));
+    .orderBy(asc(sql`lower(${driveFiles.name})`), asc(driveFiles.id))
+    // Un tetto (review della fetta 1): uno in più per sapere se ce ne sono altri.
+    .limit(DRIVE_FOLDER_FILES_MAX + 1);
+  const truncated = rows.length > DRIVE_FOLDER_FILES_MAX;
   const permsOf = await drivePermsLookup(db, viewer);
   const files: DriveFileRow[] = await withDrivePaths(
     db,
-    rows.map((r) => driveRowOf(r, viewer, permsOf)),
+    rows.slice(0, DRIVE_FOLDER_FILES_MAX).map((r) => driveRowOf(r, viewer, permsOf)),
   );
   return {
     folder: folderId ? (all.find((f) => f.id === folderId) ?? null) : null,
     path: folderId ? await folderPath(db, folderId) : [],
     folders: all.filter((f) => f.parentId === folderId),
     files,
+    truncated,
   };
 }
 
@@ -259,7 +294,11 @@ export async function insertDriveFolderTx(
   input: { parentId: string | null; name: string; createdBy: string | null; clientId?: string | null },
 ): Promise<string> {
   await lockDrive(tx, projectId);
-  if (input.parentId) await assertFolderInProject(tx, projectId, input.parentId);
+  if (input.parentId) {
+    await assertFolderInProject(tx, projectId, input.parentId);
+    // Il tetto di profondità: la nuova sta un livello sotto il padre.
+    if ((await folderPath(tx, input.parentId)).length + 1 > DRIVE_FOLDER_MAX_DEPTH) throw tooDeep();
+  }
   if (await siblingTaken(tx, projectId, input.parentId, input.name)) throw nameTaken();
   try {
     const [row] = await tx
@@ -309,9 +348,12 @@ export async function updateDriveFolder(db: Db, viewer: Viewer, id: string, patc
     const parentId = patch.parentId === undefined ? folder.parentId : patch.parentId;
     if (patch.parentId !== undefined && patch.parentId !== null) {
       await assertFolderInProject(tx, folder.projectId, patch.parentId);
-      if ((await folderSubtreeIds(tx, id)).includes(patch.parentId)) {
+      const subtree = await subtreeOf(tx, id);
+      if (subtree.ids.includes(patch.parentId)) {
         throw new DriveError(400, "invalid_move", "A folder can't go inside itself or one of its subfolders");
       }
+      // Il tetto di profondità: la profondità del nuovo padre più l'altezza del sottoalbero spostato.
+      if ((await folderPath(tx, patch.parentId)).length + subtree.height > DRIVE_FOLDER_MAX_DEPTH) throw tooDeep();
     }
     const nextName = name ?? folder.name;
     if (await siblingTaken(tx, folder.projectId, parentId, nextName, id)) throw nameTaken();

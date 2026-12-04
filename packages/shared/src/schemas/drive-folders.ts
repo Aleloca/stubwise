@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { driveFileRowSchema } from "./drive.js";
+import { personRefSchema } from "./person-ref.js";
 
 /**
  * Le cartelle NATIVE del Drive di un progetto (fetta 1 di clienti e cartelle
@@ -9,6 +10,17 @@ import { driveFileRowSchema } from "./drive.js";
  * Importa da `drive.ts`, mai il contrario (`load-isolated.test.ts`).
  * I permessi di una riga li calcola il server; il client li legge.
  */
+
+/**
+ * Il tetto di profondità dell'albero (review della fetta 1): una cartella alla
+ * radice è al livello 1, e nessuna cartella sta oltre il 32°. Creare o
+ * spostare oltre è 400 `too_deep` (per uno spostamento contano la profondità
+ * del padre più l'altezza del sottoalbero spostato).
+ */
+export const DRIVE_FOLDER_MAX_DEPTH = 32;
+
+/** I file che il contenuto di una cartella porta al più, per nome; oltre, `truncated`. */
+export const DRIVE_FOLDER_FILES_MAX = 500;
 
 /** Rinominare, spostare, eliminare: con `drive.upload` la PROPRIA cartella senza elementi altrui, altrimenti `drive.manage`. */
 export const driveFolderPermissionsSchema = z.object({
@@ -29,7 +41,8 @@ export const driveFolderSchema = z.object({
   name: z.string(),
   /** Valorizzato solo sulla cartella radice di un cliente (fetta 2). */
   clientId: z.uuid().nullable().default(null),
-  createdById: z.uuid().nullable(),
+  /** Chi l'ha creata; un segnaposto `hidden-<n>` per chi non conosce quella persona (registro, A11 r.1414). */
+  createdById: personRefSchema.nullable(),
   createdAt: z.iso.datetime(),
   permissions: driveFolderPermissionsSchema.default({ rename: false, move: false, delete: false }),
 });
@@ -45,6 +58,8 @@ export const driveFolderContentsSchema = z.object({
   path: driveFolderPathSchema.default([]),
   folders: z.array(driveFolderSchema).default([]),
   files: z.array(driveFileRowSchema).default([]),
+  /** Ci sono più di `DRIVE_FOLDER_FILES_MAX` file: `files` ne porta i primi per nome (review della fetta 1). Additivo. */
+  truncated: z.boolean().default(false),
 });
 export type DriveFolderContents = z.infer<typeof driveFolderContentsSchema>;
 
