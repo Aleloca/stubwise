@@ -42,7 +42,7 @@ async function handle<T>(reply: FastifyReply, fn: () => Promise<T>): Promise<T |
 export async function driveFolderRoutes(instance: FastifyInstance): Promise<void> {
   const app = instance.withTypeProvider<ZodTypeProvider>();
   // Registro, A11 r.1414: chi guarda non riceve l'id di chi non conosce.
-  registerPersonMask(app, new Set(["addedById", "personId"]));
+  registerPersonMask(app, new Set(["addedById", "personId", "createdById"]));
 
   app.get(
     "/projects/:projectId/drive/folders/contents",

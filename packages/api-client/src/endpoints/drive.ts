@@ -120,9 +120,10 @@ export function createDriveEndpoints(request: ApiRequest) {
     // Errori: 404 `not_found` (cartella di un altro progetto, eliminata, o
     // progetto che non si vede), 403 `forbidden`, 409 `name_taken` /
     // `folder_not_empty`, 400 `invalid_move` (una cartella dentro sé stessa o
-    // una sua discendente).
+    // una sua discendente), 400 `too_deep` (oltre `DRIVE_FOLDER_MAX_DEPTH`
+    // livelli, creando o spostando).
 
-    /** Il contenuto di una cartella (null = la radice): sottocartelle vive, file caricati, briciole. */
+    /** Il contenuto di una cartella (null = la radice): sottocartelle vive, file caricati (al più 500, `truncated`), briciole. */
     folderContents(projectId: string, folderId: string | null) {
       return request(
         "GET",

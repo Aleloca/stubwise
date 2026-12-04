@@ -2100,6 +2100,15 @@ Design: `docs/plans/2026-11-11-integrazione-area5-docs-design.md`. Fetta 1
   sciolti, niente nodo «Google Drive»), coi loro file sincronizzati;
   i riferimenti Google non si spostano nelle cartelle (CHECK
   `drive_files_folder_upload_chk`).
+- **L'integrità fra progetti delle cartelle è solo nel servizio** *(S, review
+  della fetta 1, rimandato da 46)*: `drive_folders.parent_id` e
+  `drive_files.folder_id` hanno FK semplici, quindi il DB accetterebbe un
+  padre o una cartella di un ALTRO progetto; lo impedisce
+  `assertFolderInProject`, sotto il lock del Drive, in ogni scrittura. Una FK
+  composta `(project_id, id)` (con l'unicità `(id, project_id)` su
+  `drive_folders`, come per i clienti) lo renderebbe impossibile per
+  costruzione; va fatta con una migrazione che prima controlli che i dati
+  siano già coerenti.
 
 ## Trasversali
 
