@@ -726,6 +726,39 @@ describe("Proposte della posta: scegliere e spostare il progetto", () => {
     expect(out.status === "confirmed" && out.resultCodes[0]).toMatch(/^MKX-/);
   });
 
+  it("4 dic 2026: un progetto fuori dai candidati, che vedo: la domanda se ne va e l'email torna in analisi", async () => {
+    const other = state.projects.find(
+      (p) => p.memberIds.includes("p-giulia") && p.id !== AUD && p.id !== MKX,
+    )!.id;
+    await mail.chooseProjectFor(CHOOSE, other);
+    // Come il server: la domanda è cancellata, la proposta vera arriva dall'analisi.
+    expect(state.mailProposals.some((p) => p.id === CHOOSE)).toBe(false);
+    expect(message(MAIL_CASES.uncertain).classification).toEqual({ state: "pending" });
+    await expect(mail.chooseProjectFor(CHOOSE, AUD)).rejects.toThrow("not_found");
+  });
+
+  it("4 dic 2026: un progetto fuori dai candidati che non vedo resta not_found, e niente cambia", async () => {
+    const hidden = state.projects.find((p) => !visibleProjectIds("p-giulia").has(p.id))!.id;
+    await expect(mail.chooseProjectFor(CHOOSE, hidden)).rejects.toThrow("not_found");
+    expect(proposal(CHOOSE).status).toBe("open");
+    expect(message(MAIL_CASES.uncertain).classification).toMatchObject({ state: "done" });
+  });
+
+  it("4 dic 2026: un admin sposta su un progetto che vede senza esserne membro esplicito (il server: lo vede)", async () => {
+    const m = message(MAIL_CASES.shared);
+    m.cc = [...(m.cc ?? []), { name: "Roberta Fontana", email: "r@example.com", personId: "p-roberta" }];
+    state.projectsById.get(AUD)!.memberIds.push("p-roberta");
+    const target = state.projects.find(
+      (p) => p.id !== AUD && !p.memberIds.includes("p-roberta") && visibleProjectIds("p-roberta").has(p.id),
+    )!.id;
+    for (const p of state.projects)
+      if (p.id !== AUD) p.memberIds = p.memberIds.filter((id) => id !== "p-roberta");
+    as("p-roberta");
+    expect((await mail.getMailProposal(SHARED)).canReassign).toBe(true);
+    await mail.reassignMailProposal(SHARED, target);
+    expect(proposal(SHARED).projectId).toBe(target);
+  });
+
   it("spostare: solo un destinatario, su un progetto di cui è membro, solo azioni portabili", async () => {
     await mail.reassignMailProposal(SHARED, MKX);
     expect(proposal(SHARED).projectId).toBe(MKX);

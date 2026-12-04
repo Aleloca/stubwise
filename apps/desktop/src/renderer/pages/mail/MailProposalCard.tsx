@@ -351,9 +351,9 @@ export function MailProposalCard({
     }
   }
 
-  const reassignTargets = (projects ?? []).filter(
-    (x) => x.id !== p.projectId && x.memberIds.includes(me),
-  );
+  // I progetti che vedo (l'elenco è già quello), come il server di `reassign`:
+  // un full admin vede anche quelli di cui non è membro (4 dic 2026).
+  const reassignTargets = (projects ?? []).filter((x) => x.id !== p.projectId);
   const canMove = view.canReassign && reassignTargets.length > 0;
 
   // --- l'esito ----------------------------------------------------------------
@@ -496,6 +496,8 @@ export function MailProposalCard({
             setError(null);
             choose.mutateAsync({ id: p.id, projectId }).catch((e) => {
               setChosen(null);
+              // Un server di prima accetta solo i candidati (4 dic 2026): lo si dice qui.
+              if ((e as Error).message === "invalid: target") return setError(t("mail.proposal.errorOtherProject"));
               fail(e);
             });
           }}

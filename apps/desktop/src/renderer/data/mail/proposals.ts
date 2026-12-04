@@ -3,7 +3,7 @@ import { applyActions } from "../api-mutations";
 import { noteMailSource, noteProductSource } from "../productDocs/sourceEvents";
 import { PEOPLE } from "../seed/people";
 import { isHiddenId, personMasker } from "../access/hidden";
-import { copy, gate, newId, now, state } from "../store";
+import { copy, gate, newId, now, state, visibleProjectIds } from "../store";
 import { forbidden, invalid, notFound, writer } from "../writer";
 import { canReadEvent } from "../calendar/visibility";
 import type {
@@ -206,9 +206,8 @@ function viewOf(
     // «Già fatta»: la regola della conferma, con `backlog.edit` per una richiesta (come il server).
     canAlreadyDone: canConfirm && canMarkAlreadyDone(me, p, p.actions),
     canHand: p.status === "open" && p.source !== "calendar" && !isChoosing(p) && !canConfirm,
-    canReassign:
-      reassignable(me, p) &&
-      state.projects.some((x) => x.id !== p.projectId && x.memberIds.includes(me)),
+    // Come il server: un progetto di arrivo che chi guarda VEDE (anche da full admin), non solo di cui è membro.
+    canReassign: reassignable(me, p) && [...visibleProjectIds(me)].some((id) => id !== p.projectId),
     outsiders: outsidersOf(p, p.actions).map((personId) => ({
       personId,
       name: personName(personId),
@@ -684,8 +683,9 @@ function labelMessage(p: MailProposal, projectId: string, drop: string | null): 
 /**
  * Sceglie il progetto di un'email incerta: la proposta `chooseProject`
  * diventa quella del progetto scelto (le azioni già pronte per lui), e
- * l'email ne prende l'etichetta. Solo un progetto fra i candidati di cui chi
- * sceglie è membro; la seconda scelta è `already_handled`.
+ * l'email ne prende l'etichetta. Un candidato di cui chi sceglie è membro,
+ * o (posta, 4 dic 2026) un altro progetto che vede; la seconda scelta è
+ * `already_handled`.
  */
 export async function chooseProjectFor(id: string, projectId: string): Promise<void> {
   const me = await writer("mail.chooseProject");
@@ -695,8 +695,19 @@ export async function chooseProjectFor(id: string, projectId: string): Promise<v
   if (!choose) {
     throw alreadyHandled(me, p, p.projectChosenById ?? null);
   }
-  if (!isProjectMember(me, projectId)) throw notFound();
   const candidates = (choose.args.projectIds as string[] | undefined) ?? [];
+  // 4 dic 2026 (decisione del maintainer): della posta, anche un progetto
+  // fuori dai candidati, purché chi sceglie lo veda. Come il server, la
+  // domanda se ne va e l'email torna in analisi per QUEL progetto: le azioni
+  // le scriverà la classificazione (nel prototipo l'analisi resta in corso).
+  if (p.source !== "calendar" && !candidates.includes(projectId)) {
+    if (!visibleProjectIds(me).has(projectId)) throw notFound();
+    state.mailProposals = state.mailProposals.filter((x) => x !== p);
+    for (const m of state.mailMessages)
+      if (m.messageId === p.sourceId) m.classification = { state: "pending" };
+    return;
+  }
+  if (!isProjectMember(me, projectId)) throw notFound();
   if (!candidates.includes(projectId)) throw invalid("project");
   // Del calendario: serve il permesso di confermare lì (il server: `forbidden`).
   if (p.source === "calendar" && !calendarChoices(me, p).includes(projectId)) throw forbidden();
@@ -720,8 +731,8 @@ export async function chooseProjectFor(id: string, projectId: string): Promise<v
 }
 
 /**
- * Sposta una proposta aperta su un altro progetto di cui chi la sposta è
- * membro (solo un destinatario dell'email): task, richieste, decisioni e
+ * Sposta una proposta aperta su un altro progetto che chi la sposta vede
+ * (solo un destinatario dell'email; un full admin vede ogni progetto): task, richieste, decisioni e
  * traguardi nascono lì. Una proposta che tocca oggetti del progetto
  * (aggiornare o commentare una task) non si sposta.
  */
@@ -731,7 +742,7 @@ export async function reassignMailProposal(id: string, projectId: string): Promi
   if (p.source === "calendar" || isChoosing(p)) throw invalidAction();
   if (p.status !== "open") throw alreadyHandled(me, p);
   if (!isProposalRecipient(me, p)) throw forbidden();
-  if (!isProjectMember(me, projectId)) throw notFound();
+  if (!visibleProjectIds(me).has(projectId)) throw notFound();
   if (projectId === p.projectId) throw invalid("project");
   if (!reassignable(me, p)) throw invalidAction();
   checkUnique(p, projectId);
