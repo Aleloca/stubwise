@@ -40,6 +40,11 @@ const PEOPLE = [
   { id: "u-claude", name: "Claude", email: "claude@stubwise.local", isClaude: true, deactivated: false },
 ];
 
+const CLIENTS = [
+  { id: "c-acme", name: "Acme Srl", archivedAt: null },
+  { id: "c-old", name: "Borsa Spa", archivedAt: "2026-12-01T00:00:00.000Z" },
+];
+
 function makeClient(over: Partial<Record<keyof StubwiseClient, unknown>> = {}) {
   return {
     getTaskByCode: vi.fn().mockResolvedValue(TASK),
@@ -49,6 +54,7 @@ function makeClient(over: Partial<Record<keyof StubwiseClient, unknown>> = {}) {
     listPeople: vi.fn().mockResolvedValue(PEOPLE),
     getMe: vi.fn().mockResolvedValue({ id: "u-laura", email: "laura@acq.it", role: "member" }),
     patchTask: vi.fn().mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({ ...TASK, ...patch })),
+    listProjectClients: vi.fn().mockResolvedValue(CLIENTS),
     setTaskDay: vi.fn().mockImplementation(async (taskId: string, body: { week: string; day: number | null }) => ({ taskId, ...body })),
     ...over,
   };
@@ -201,5 +207,29 @@ describe("isoWeekOf", () => {
     expect(isoWeekOf("2026-12-10")).toBe("2026-W50");
     expect(isoWeekOf("2027-01-01")).toBe("2026-W53");
     expect(isoWeekOf("2026-01-01")).toBe("2026-W01");
+  });
+});
+
+describe("update_task: il cliente di progetto (4 dic 2026)", () => {
+  it("per nome manda `clientId`; `none` lo toglie", async () => {
+    const client = makeClient();
+    const r = await tool.handler({ task: "ACQ-12", client: "acme srl" }, ctxOf(client));
+    expect(r.isError).toBeUndefined();
+    expect(client.listProjectClients).toHaveBeenCalledWith("p1");
+    expect(client.patchTask).toHaveBeenCalledWith(TASK.id, { clientId: "c-acme" });
+    expect(text(r)).toContain("cliente: Acme Srl");
+    await tool.handler({ task: "ACQ-12", client: "none" }, ctxOf(client));
+    expect(client.patchTask).toHaveBeenLastCalledWith(TASK.id, { clientId: null });
+  });
+
+  it("un cliente archiviato o sconosciuto non si mette: errore coi clienti validi, niente PATCH", async () => {
+    const client = makeClient();
+    for (const name of ["Borsa Spa", "Zeta"]) {
+      const r = await tool.handler({ task: "ACQ-12", client: name }, ctxOf(client));
+      expect(r.isError).toBe(true);
+      expect(text(r)).toContain("cliente sconosciuto");
+      expect(text(r)).toContain("Acme Srl");
+    }
+    expect(client.patchTask).not.toHaveBeenCalled();
   });
 });

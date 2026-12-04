@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { milestones, projectStatuses, taskFilters, tickets, users } from "@stubwise/db";
+import { driveFolders, milestones, projectClients, projectStatuses, taskFilters, tickets, users } from "@stubwise/db";
 import { seedTicket, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { buildApp } from "../app.js";
 import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
@@ -155,6 +155,22 @@ describe("i filtri pubblici senza i progetti che chi guarda non vede (revisione 
     expect((await get(s.reader, "/api/filters")).body).not.toContain(s.p2);
     // Chi li vede li riceve.
     expect((await get(s.colleague, `/api/filters/${s.publicId}`)).json()).toMatchObject({ criteria: { projectIds: [s.projectId, s.p2], milestoneIds: [s.m2] } });
+  });
+
+  it("il cliente di un progetto che chi legge non vede (4 dic 2026): non esce in lettura, e torna in esecuzione", async () => {
+    const s = await scope();
+    const [folder] = await t.db.insert(driveFolders).values({ projectId: s.p2, name: "Acme" }).returning({ id: driveFolders.id });
+    const [c2] = await t.db.insert(projectClients).values({ projectId: s.p2, name: "Acme", rootFolderId: folder!.id }).returning({ id: projectClients.id });
+    await t.db.update(taskFilters).set({ criteria: { clientIds: [c2!.id, "none"] } } as never).where(eq(taskFilters.id, s.publicId));
+    const res = await get(s.reader, `/api/filters/${s.publicId}`);
+    expect((res.json() as { criteria: Record<string, unknown> }).criteria).toEqual({ clientIds: ["none"] });
+    expect(res.body).not.toContain(c2!.id);
+    expect((await get(s.colleague, `/api/filters/${s.publicId}`)).json()).toMatchObject({ criteria: { clientIds: [c2!.id, "none"] } });
+    // Il client manda ciò che ha letto (`none`): col filtro salvato il cliente nascosto torna nella query.
+    const withSaved = await get(s.reader, `/api/tasks?clientIds=none&savedFilterId=${s.publicId}`);
+    const without = await get(s.reader, `/api/tasks?clientIds=none`);
+    expect(withSaved.statusCode, withSaved.body).toBe(200);
+    expect((withSaved.json() as { items: unknown[] }).items.length).toBe((without.json() as { items: unknown[] }).items.length);
   });
 
   it("esecuzione: con `savedFilterId` le restrizioni nascoste tornano, e un filtro solo su un progetto invisibile non trova niente (mai tutte le task)", async () => {

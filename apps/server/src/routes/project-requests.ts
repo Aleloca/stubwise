@@ -25,6 +25,7 @@ import { applyBacklogMerge, MergeAiError, MergeChangedError, mergedDocumentOf, r
 import { enqueueBacklogIntake } from "../services/backlog-intake.js";
 import { archiveRequest, reopenRequest } from "../services/project-request-writes.js";
 import { loadRequestSummaries, loadRequestViews, requestView, requestVisibility } from "../services/project-requests.js";
+import { assertLiveClientOfProject, ProjectClientError } from "../services/project-clients.js";
 import { authErrorResponses, errorSchema } from "./shared.js";
 import { messageLinkable } from "../chat/links.js";
 import type { Db } from "@stubwise/db";
@@ -62,8 +63,9 @@ export async function projectRequestRoutes(fastify: FastifyInstance): Promise<vo
     {
       config: { access: { kind: "project", permission: "member", project: fromQuery("projectId") }, mcp: { action: "requests.list", summary: "Le richieste di un progetto, con filtri per stato e testo.", effect: "read" } },
       schema: {
-        querystring: z.object({ projectId: z.uuid() }),
-        response: { 200: z.array(projectRequestSummarySchema), ...authErrorResponses },
+        // `clientId` (4 dic 2026): un cliente del progetto, o `none` per le richieste senza cliente.
+        querystring: z.object({ projectId: z.uuid(), clientId: z.union([z.uuid(), z.literal("none")]).optional() }),
+        response: { 200: z.array(projectRequestSummarySchema), 400: errorSchema, ...authErrorResponses },
       },
     },
     // Leggero: un estratto al posto di descrizione, design e piano (il dettaglio li porta interi).
@@ -71,6 +73,11 @@ export async function projectRequestRoutes(fastify: FastifyInstance): Promise<vo
       loadRequestSummaries(app.db, request.user!, [
         eq(backlogItems.projectId, request.query.projectId),
         await requestVisibility(app.db, request.user!),
+        request.query.clientId === undefined
+          ? undefined
+          : request.query.clientId === "none"
+            ? isNull(backlogItems.clientId)
+            : eq(backlogItems.clientId, request.query.clientId),
       ]),
   );
 
@@ -203,11 +210,26 @@ export async function projectRequestRoutes(fastify: FastifyInstance): Promise<vo
     "/requests/:id",
     {
       config: { access: backlogItemAccess("id", "backlog.edit"), mcp: { action: "requests.update", summary: "Modifica titolo, descrizione e metadati di una richiesta aperta.", effect: "write" } },
-      schema: { params: idParams, body: requestPatchBodySchema, response: viewOr404 },
+      schema: { params: idParams, body: requestPatchBodySchema, response: { ...viewOr404, 400: errorSchema } },
     },
     async (request, reply) => {
       const { id } = request.params;
-      const { title, description, urgency, size, risk, riskNote } = request.body;
+      const { title, description, urgency, size, risk, riskNote, clientId } = request.body;
+      // Il cliente di progetto (4 dic 2026): uno VIVO dello stesso progetto; lo stesso che ha già (anche archiviato) non è un cambio.
+      if (typeof clientId === "string") {
+        const [current] = await app.db
+          .select({ projectId: backlogItems.projectId, clientId: backlogItems.clientId })
+          .from(backlogItems)
+          .where(eq(backlogItems.id, id));
+        if (current && current.clientId !== clientId) {
+          try {
+            await assertLiveClientOfProject(app.db, current.projectId, clientId);
+          } catch (error) {
+            if (error instanceof ProjectClientError) return apiError(reply, error.status, error.code, error.message);
+            throw error;
+          }
+        }
+      }
       // Cambiata la descrizione, l'embedding segue (titolo + descrizione, come
       // l'intake: è ciò con cui il dedup confronta le richieste nuove). Si
       // calcola FUORI transazione ed è fail-open: se cade, la descrizione si
@@ -238,6 +260,7 @@ export async function projectRequestRoutes(fastify: FastifyInstance): Promise<vo
           ...(size !== undefined ? { effort: effortFromSize(size) } : {}),
           ...(risk !== undefined ? { risk } : {}),
           ...(riskNote !== undefined ? { riskNote: riskNote ? riskNote : null } : {}),
+          ...(clientId !== undefined ? { clientId } : {}),
         },
         { readOnlyClosed: true, ...(embedding ? { embedding } : {}) },
       );

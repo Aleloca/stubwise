@@ -2089,6 +2089,13 @@ Design: `docs/plans/2026-11-11-integrazione-area5-docs-design.md`. Fetta 1
   2026, decisione di 46)*: la scelta della cartella nativa è rimandata;
   il file finisce alla radice del Drive del progetto e si sposta poi con
   «Move…».
+- **Riattivare un cliente archiviato** *(S, fetta 2)*: in v1 un cliente
+  archiviato non torna attivo; cartella, contatti e voci che lo avevano
+  restano. Va fatto con una rotta `restore` che ricontrolli l'unicità del
+  nome fra i vivi.
+- **Il cliente sulle task nell'app mobile** *(S, fetta 2)*: l'app mobile non
+  mostra né imposta il cliente di progetto (verrà rifatta come la nuova app
+  desktop).
 - **Limite accettato (fetta 1, cartelle)**: il nome di un file è unico per
   CARTELLA (decisione del maintainer), quindi due file con lo stesso nome
   possono stare nello stesso progetto, e una citazione «#» scelta per nome

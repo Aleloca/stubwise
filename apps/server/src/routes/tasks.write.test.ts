@@ -4,6 +4,8 @@ import {
   backlogJobs,
   departmentMembers,
   departments,
+  driveFolders,
+  projectClients,
   projectStatuses,
   projects,
   ticketEvents,
@@ -291,5 +293,78 @@ describe("ferma a mano e follow", () => {
       .values({ projectId: pid, number: 1, title: "Nascosta", type: "bug", priority: "medium", source: "manual" })
       .returning({ id: tickets.id });
     expect((await send("PUT", `/api/tasks/${hidden!.id}/follow`)).statusCode).toBe(404);
+  });
+});
+
+// Il cliente di progetto sulle task (fetta 2 di clienti e cartelle del Drive, 4 dic 2026).
+describe("il cliente sulla task", () => {
+  async function seedClient(pid: string, name: string, archived = false): Promise<string> {
+    const [folder] = await testDb.db.insert(driveFolders).values({ projectId: pid, name: `${name} ${Math.random()}` }).returning();
+    const [c] = await testDb.db
+      .insert(projectClients)
+      .values({ projectId: pid, name: `${name} ${Math.random()}`, rootFolderId: folder!.id, ...(archived ? { archivedAt: new Date() } : {}) })
+      .returning();
+    return c!.id;
+  }
+  let otherProjectId: string;
+  beforeAll(async () => {
+    const [other] = await testDb.db.insert(projects).values({ name: "Altro cliente", slug: `altro-cl-${Date.now()}`, ingestionKey: randomBytes(8).toString("hex") }).returning();
+    otherProjectId = other!.id;
+    await addMember(app, otherProjectId, users.memberId, "project_lead");
+  });
+  const clientOf = async (id: string) => (await testDb.db.select({ clientId: tickets.clientId }).from(tickets).where(eq(tickets.id, id)))[0]!.clientId;
+
+  it("nuova task e patch con un cliente vivo dello stesso progetto: la vista porta `client`; `null` lo toglie", async () => {
+    const acme = await seedClient(projectId, "Acme");
+    const task = await createTask({ clientId: acme });
+    expect(task.client).toMatchObject({ id: acme, archived: false });
+    expect(await clientOf(task.id)).toBe(acme);
+    const cleared = await send("PATCH", `/api/tasks/${task.id}`, { clientId: null });
+    expect(cleared.statusCode, cleared.body).toBe(200);
+    expect(taskViewSchema.parse(cleared.json()).client).toBeNull();
+    const set = await send("PATCH", `/api/tasks/${task.id}`, { clientId: acme });
+    expect(taskViewSchema.parse(set.json()).client).toMatchObject({ id: acme });
+  });
+
+  it("un cliente di un ALTRO progetto: 400 `invalid_client`, e niente scritto (patch, nuova task, bulk)", async () => {
+    const foreign = await seedClient(otherProjectId, "Estero");
+    const task = await createTask();
+    const patch = await send("PATCH", `/api/tasks/${task.id}`, { clientId: foreign, title: "Cambiato" });
+    expect(patch.statusCode).toBe(400);
+    expect(patch.json()).toMatchObject({ code: "invalid_client" });
+    const [row] = await testDb.db.select({ title: tickets.title, clientId: tickets.clientId }).from(tickets).where(eq(tickets.id, task.id));
+    expect(row).toEqual({ title: "Nuova", clientId: null });
+    const before = (await testDb.db.select().from(tickets).where(eq(tickets.projectId, projectId))).length;
+    const created = await send("POST", "/api/tasks", { projectId, title: "Con estero", type: "bug", clientId: foreign });
+    expect(created.statusCode).toBe(400);
+    expect(created.json()).toMatchObject({ code: "invalid_client" });
+    expect((await testDb.db.select().from(tickets).where(eq(tickets.projectId, projectId))).length).toBe(before);
+    const bulk = await send("PATCH", "/api/tasks/bulk", { ids: [task.id], patch: { clientId: foreign, size: "XL" } });
+    expect(bulk.statusCode).toBe(400);
+    expect(bulk.json()).toMatchObject({ code: "invalid_client" });
+    expect(await clientOf(task.id)).toBeNull();
+  });
+
+  it("un cliente archiviato: 400 `invalid_client`; ma resta sulle task che già lo avevano, con `archived`", async () => {
+    const live = await seedClient(projectId, "Poi archiviato");
+    const task = await createTask({ clientId: live });
+    await testDb.db.update(projectClients).set({ archivedAt: new Date() }).where(eq(projectClients.id, live));
+    const archived = await seedClient(projectId, "Archiviato", true);
+    const res = await send("PATCH", `/api/tasks/${task.id}`, { clientId: archived });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: "invalid_client" });
+    // Rimettere lo stesso cliente archiviato che già aveva non è un cambio: passa.
+    const same = await send("PATCH", `/api/tasks/${task.id}`, { clientId: live, title: "Ancora" });
+    expect(same.statusCode, same.body).toBe(200);
+    expect(taskViewSchema.parse(same.json()).client).toMatchObject({ id: live, archived: true });
+  });
+
+  it("bulk con un cliente vivo lo mette su tutte", async () => {
+    const acme = await seedClient(projectId, "Massa");
+    const a = await createTask();
+    const b = await createTask();
+    const res = await send("PATCH", "/api/tasks/bulk", { ids: [a.id, b.id], patch: { clientId: acme } });
+    expect(res.statusCode, res.body).toBe(200);
+    expect([await clientOf(a.id), await clientOf(b.id)]).toEqual([acme, acme]);
   });
 });

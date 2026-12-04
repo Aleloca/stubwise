@@ -15,6 +15,12 @@ const statuses = [
   { id: ST_TODO, name: "Da fare", family: "todo", position: 1 },
 ];
 const departments = [{ id: DEP, name: "Design", isDefault: false }];
+const CL_ACME = "44444444-4444-4444-8444-444444444444";
+const CL_OLD = "55555555-5555-4555-8555-555555555555";
+const clients = [
+  { id: CL_ACME, name: "Acme", archivedAt: null },
+  { id: CL_OLD, name: "Borsa", archivedAt: "2026-12-01T00:00:00.000Z" },
+];
 const task = { id: "t-1", code: "ACQ-12", projectId: PROJECT_ID, title: "Il bottone", description: "Corpo", statusId: ST_REVIEW, departmentId: DEP, size: "M", priority: "high", type: "task", assigneeId: null };
 
 // Il doppio del client: OGNI metodo che i tool chiamano (regola del CLAUDE.md sui doppi parziali).
@@ -27,6 +33,7 @@ function makeClient() {
     listTasks: vi.fn().mockResolvedValue({ items: [task], truncated: false }),
     getTaskByCode: vi.fn().mockResolvedValue(task),
     getRequestByCode: vi.fn(),
+    listProjectClients: vi.fn().mockResolvedValue(clients),
   };
 }
 const ctxOf = (client: ReturnType<typeof makeClient>): ToolContext => ({
@@ -104,5 +111,32 @@ describe("get_by_code", () => {
     expect(client.getTaskByCode).not.toHaveBeenCalled();
     client.getTaskByCode.mockRejectedValue(new StubwiseApiError("Task not found", 404, "not_found"));
     expect((await tool("get_by_code").handler({ code: "ACQ-99" }, ctxOf(client))).isError).toBe(true);
+  });
+});
+
+// I clienti di progetto (fetta 2 di clienti e cartelle del Drive, 4 dic 2026).
+describe("il cliente di progetto", () => {
+  it("list_task_fields elenca i clienti VIVI del progetto, con l'id", async () => {
+    const out = text(await tool("list_task_fields").handler({ project: "acq" }, ctxOf(makeClient())));
+    expect(out).toContain(`Clienti:\n- Acme (id: ${CL_ACME})`);
+    expect(out).not.toContain("Borsa");
+  });
+
+  it("list_tasks filtra per cliente (nome, anche archiviato, o `none`) e la riga lo mostra", async () => {
+    const client = makeClient();
+    client.listTasks.mockResolvedValue({ items: [{ ...task, client: { id: CL_ACME, name: "Acme", archived: false } }], truncated: false });
+    const res = await tool("list_tasks").handler({ project: "acq", clients: "acme,none" }, ctxOf(client));
+    expect(client.listTasks).toHaveBeenCalledWith({ projectIds: [PROJECT_ID], clientIds: [CL_ACME, "none"] });
+    expect(text(res)).toContain("cliente: Acme");
+    await tool("list_tasks").handler({ project: "acq", clients: ["Borsa"] }, ctxOf(client));
+    expect(client.listTasks).toHaveBeenLastCalledWith({ projectIds: [PROJECT_ID], clientIds: [CL_OLD] });
+  });
+
+  it("un cliente sconosciuto è un errore che elenca i validi", async () => {
+    const client = makeClient();
+    const res = await tool("list_tasks").handler({ project: "acq", clients: "Zeta" }, ctxOf(client));
+    expect(res.isError).toBe(true);
+    expect(text(res)).toContain("clienti sconosciuti: Zeta");
+    expect(client.listTasks).not.toHaveBeenCalled();
   });
 });
