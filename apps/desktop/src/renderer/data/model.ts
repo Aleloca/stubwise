@@ -2252,6 +2252,8 @@ export interface DriveFolderContents {
   path: { id: string; name: string }[];
   folders: DriveFolderView[];
   files: DriveFileRow[];
+  /** Più di `DRIVE_FOLDER_FILES_MAX` (500) file: `files` ne porta i primi per nome. */
+  truncated: boolean;
 }
 
 /** Lo spostamento di un file: `keptBoth` se nella destinazione il nome c'era già. */

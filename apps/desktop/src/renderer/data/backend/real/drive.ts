@@ -549,7 +549,7 @@ const retryExtraction: Drive["retryExtraction"] = async (id) => {
 // --- le cartelle (fetta 1 di clienti e cartelle del Drive, 4 dic 2026) -----------
 
 /** I rifiuti delle cartelle con le parole del prototipo (`invalid: <codice>`). */
-const FOLDER_CODES = new Set(["name_taken", "folder_not_empty", "invalid_move"]);
+const FOLDER_CODES = new Set(["name_taken", "folder_not_empty", "invalid_move", "too_deep"]);
 
 async function folderWrite<T>(run: () => Promise<T>): Promise<T> {
   try {
@@ -585,12 +585,22 @@ function folderOf(f: ServerDriveFolder): DriveFolderView {
 }
 
 const listDriveFolderContents: Drive["listDriveFolderContents"] = async (projectId, folderId) => {
-  const c = await folderWrite(() => appClient().drive.folderContents(projectId, folderId));
+  // Leggere una cartella che non c'è: 404, o 400 per un id malformato
+  // nell'indirizzo. Per la pagina è la stessa cosa (`not_found`), mai `invalid: name`.
+  const c = await appClient()
+    .drive.folderContents(projectId, folderId)
+    .catch((error: unknown) => {
+      if (error instanceof ApiError && (error.status === 404 || error.status === 400)) throw new Error("not_found");
+      if (error instanceof ApiError && error.status === 403) throw new Error("forbidden");
+      throw error;
+    });
   return {
     folder: c.folder ? folderOf(c.folder) : null,
     path: (c.path ?? []).map((p) => ({ id: p.id, name: p.name })),
     folders: (c.folders ?? []).map(folderOf),
     files: await rowsOf((c.files ?? []) as ServerDriveFileRow[]),
+    // Un server di prima non lo manda: niente troncamento.
+    truncated: (c as { truncated?: boolean }).truncated === true,
   };
 };
 

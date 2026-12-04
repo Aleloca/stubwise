@@ -1,4 +1,5 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import { DRIVE_FOLDER_FILES_MAX } from "@stubwise/shared";
 import { isHiddenId } from "../../data/access/hiddenId";
 import { isAppBuild } from "../../data/build";
 import { openOnGoogle } from "../mail/mailFeatures";
@@ -74,6 +75,7 @@ import {
   driveFiltersFrom,
   hasDriveFilter,
   previewKind,
+  sortDriveRows,
   type DriveSearch,
 } from "./driveFilters";
 import { featureIntegrated } from "../../data/integration";
@@ -513,6 +515,34 @@ export function DrivePage({ projectCode }: { projectCode?: string }) {
         onBackToField={() => searchInput.current?.focus()}
       />
     );
+  } else if (
+    folderMode &&
+    dir !== null &&
+    contents.isError &&
+    contents.error instanceof Error &&
+    contents.error.message === "not_found"
+  ) {
+    // Una cartella che non c'è (eliminata da un altro, di un altro progetto,
+    // un indirizzo storto): lo si dice, con la strada per la radice, non «Retry».
+    body = (
+      <PageEmpty
+        title={t("drive.folders.notFoundTitle")}
+        body={t("drive.folders.notFoundBody")}
+        action={
+          <a
+            href="#"
+            role="link"
+            className="text-md font-medium text-ink underline underline-offset-2"
+            onClick={(e) => {
+              e.preventDefault();
+              openFolder(null);
+            }}
+          >
+            {t("drive.folders.toRoot")}
+          </a>
+        }
+      />
+    );
   } else if (folderMode && (filesQuery.isError || allQuery.isError || contents.isError)) {
     body = (
       <PageError
@@ -524,10 +554,25 @@ export function DrivePage({ projectCode }: { projectCode?: string }) {
         }}
       />
     );
-  } else if (folderMode && rows && project && contents.data && (dir !== null || contents.data.folders.length > 0)) {
-    // Alla radice: i caricati sciolti e i Google (nei loro gruppi); in una cartella i soli suoi caricati.
-    const here = rows.filter((r) =>
-      dir === null ? r.driveFolderId === null : r.source === "upload" && r.driveFolderId === dir,
+  } else if (folderMode && (!contents.data || !rows || !project)) {
+    // Finché il contenuto non c'è, il caricamento: mai l'elenco piatto, che
+    // mostrerebbe per un attimo i file delle cartelle (review della fetta 1).
+    body = <DriveSkeleton />;
+  } else if (
+    folderMode &&
+    rows &&
+    project &&
+    contents.data &&
+    // Un Drive vuoto alla radice (niente cartelle, caricati o Google): gli stati vuoti di sempre, sotto.
+    (dir !== null || contents.data.folders.length > 0 || contents.data.files.length > 0 || rows.length > 0)
+  ) {
+    // I caricati vengono dal CONTENUTO della cartella, non dall'elenco piatto
+    // che il server tronca ai primi 200 per uso (review della fetta 1): una
+    // cartella di file poco usati sembrerebbe vuota. Alla radice i Google
+    // (nei loro gruppi) restano dall'elenco del progetto.
+    const here = sortDriveRows(
+      [...contents.data.files, ...(dir === null ? rows.filter((r) => r.source === "google") : [])],
+      filters.sort,
     );
     const subfolders = contents.data.folders;
     body = (
@@ -556,6 +601,11 @@ export function DrivePage({ projectCode }: { projectCode?: string }) {
           onMoveOpen={onMoveOpen}
           top={<UploadingGroup uploads={uploads} />}
         />
+        {contents.data.truncated && (
+          <p role="note" className="px-4 py-3 text-sm text-ink-muted">
+            {t("drive.folders.truncated", { count: DRIVE_FOLDER_FILES_MAX })}
+          </p>
+        )}
         {dir !== null && here.length === 0 && subfolders.length === 0 && (
           <div className="flex max-w-[60ch] flex-col gap-1 px-4 py-8">
             <p className="text-md text-ink">{t("drive.folders.empty")}</p>
@@ -564,8 +614,6 @@ export function DrivePage({ projectCode }: { projectCode?: string }) {
         )}
       </>
     );
-  } else if (folderMode && dir !== null) {
-    body = <DriveSkeleton />;
   } else if (filesQuery.isError || allQuery.isError) {
     body = (
       <PageError

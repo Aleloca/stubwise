@@ -1,4 +1,4 @@
-import type { DriveFile, DriveFileType, DriveFilters, DriveSort } from "../../data/types";
+import type { DriveFile, DriveFileRow, DriveFileType, DriveFilters, DriveSort } from "../../data/types";
 
 // Il Drive nell'indirizzo (shape drive.md §9): ordinamento e filtri stanno
 // nella ricerca (`?sort=name&type=pdf`), validati qui e riletti dalla pagina.
@@ -122,4 +122,27 @@ export function previewKind(
   if (file.type === "pdf") return "pdf";
   if (file.mime.startsWith("text/") || TEXT_NAME.test(file.name)) return "text";
   return null;
+}
+
+const byName = (a: DriveFileRow, b: DriveFileRow) =>
+  a.name.localeCompare(b.name) || a.code.localeCompare(b.code, undefined, { numeric: true });
+
+/** «Recenti»: l'ultima apertura o modifica. */
+const lastActivity = (r: DriveFileRow) =>
+  r.lastOpenedAt && r.lastOpenedAt > r.modifiedAt ? r.lastOpenedAt : r.modifiedAt;
+
+const SORTS: Record<DriveSort, (a: DriveFileRow, b: DriveFileRow) => number> = {
+  most_used: (a, b) =>
+    b.opens90d - a.opens90d || lastActivity(b).localeCompare(lastActivity(a)) || byName(a, b),
+  recent: (a, b) => lastActivity(b).localeCompare(lastActivity(a)) || byName(a, b),
+  name: byName,
+};
+
+/**
+ * Le righe di una cartella nell'ordinamento scelto (4 dic 2026): il
+ * contenuto di una cartella arriva per nome, l'elenco piatto lo ordina il
+ * livello dati; qui le stesse regole dell'elenco.
+ */
+export function sortDriveRows(rows: readonly DriveFileRow[], sort: DriveSort): DriveFileRow[] {
+  return [...rows].sort(SORTS[sort]);
 }

@@ -3286,6 +3286,11 @@ export function useDriveFolderContents(
     queryFn: () => api.drive.listDriveFolderContents(projectId, folderId),
     enabled: enabled && projectId !== "",
     placeholderData: keepPreviousData,
+    // Una cartella che non c'è non si riprova: la pagina lo dice subito.
+    retry: (count, error) => !(error instanceof Error && error.message === "not_found") && count < 2,
+    // Un caricato in lettura: si rilegge finché non è pronto, come l'elenco.
+    refetchInterval: (query) =>
+      query.state.data?.files.some((f) => f.content === "processing") ? driveRefreshMs() : false,
   });
 }
 

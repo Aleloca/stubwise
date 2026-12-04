@@ -1,3 +1,4 @@
+import { DRIVE_FOLDER_FILES_MAX, DRIVE_FOLDER_MAX_DEPTH } from "@stubwise/shared";
 import { personMasker } from "../access/hidden";
 import { copy, gate, newId, now, state } from "../store";
 import type {
@@ -9,8 +10,14 @@ import type {
   DriveMoveResult,
 } from "../types";
 import { can, viewerFor, type Permission } from "../viewer";
-import { uniqueName } from "./content";
-import { driveFolderById, driveFolderChain, driveFolderSubtree } from "./folderTree";
+import { displayFileName, uniqueNameIn } from "./content";
+import {
+  driveFolderById,
+  driveFolderChain,
+  driveFolderDepth,
+  driveFolderHeight,
+  driveFolderSubtree,
+} from "./folderTree";
 import { driveRow } from "./reads";
 import { canSeeDriveFile, canSeeDriveProject, driveFileFor } from "./visibility";
 import { takenNames } from "./writes";
@@ -53,9 +60,11 @@ function targetIn(projectId: string, id: string | null): void {
   if (id !== null && driveFolderById(id)?.projectId !== projectId) throw notFound();
 }
 
-/** Il nome ripulito, o `invalid: name`. */
+/** Il nome ripulito come quello di un file (`displayFileName`, come il server), o `invalid: name`. */
 function cleanName(name: string): string {
-  const clean = name.trim();
+  // Vuoto lo rifiuta già lo schema del corpo (sul server, prima del servizio).
+  if (name.trim().length === 0) throw invalid("name");
+  const clean = displayFileName(name).trim();
   if (clean.length === 0 || clean.length > MAX_NAME) throw invalid("name");
   return clean;
 }
@@ -107,7 +116,12 @@ function viewOf(me: string, folder: DriveFolder, mask = personMasker(me)): Drive
   };
 }
 
-const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+/** Per nome come il server: `lower(name)` con collation C (per codice, non per lingua), poi l'id. */
+const byName = (a: { id: string; name: string }, b: { id: string; name: string }) => {
+  const x = a.name.toLowerCase();
+  const y = b.name.toLowerCase();
+  return x < y ? -1 : x > y ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+};
 
 // --- leggere -------------------------------------------------------------------
 
@@ -121,6 +135,15 @@ export async function listDriveFolderContents(
   const folder = folderId === null ? null : folderFor(me, folderId);
   if (folder && folder.projectId !== projectId) throw notFound();
   const mask = personMasker(me);
+  const files = state.driveFiles
+    .filter(
+      (f) =>
+        f.projectId === projectId &&
+        f.source === "upload" &&
+        f.driveFolderId === folderId &&
+        canSeeDriveFile(me, f),
+    )
+    .sort(byName);
   return {
     folder: folder ? viewOf(me, folder, mask) : null,
     path: driveFolderChain(folderId).map((f) => ({ id: f.id, name: f.name })),
@@ -128,17 +151,10 @@ export async function listDriveFolderContents(
       .filter((f) => f.projectId === projectId && f.parentId === folderId)
       .map((f) => viewOf(me, f, mask))
       .sort(byName),
-    // Solo i caricati: i riferimenti Google stanno nel loro nodo alla radice.
-    files: state.driveFiles
-      .filter(
-        (f) =>
-          f.projectId === projectId &&
-          f.source === "upload" &&
-          f.driveFolderId === folderId &&
-          canSeeDriveFile(me, f),
-      )
-      .map((f) => driveRow(me, f, mask))
-      .sort(byName),
+    // Solo i caricati (i Google stanno nei loro gruppi alla radice), al più
+    // `DRIVE_FOLDER_FILES_MAX` per nome, come il server.
+    files: files.slice(0, DRIVE_FOLDER_FILES_MAX).map((f) => driveRow(me, f, mask)),
+    truncated: files.length > DRIVE_FOLDER_FILES_MAX,
   };
 }
 
@@ -164,9 +180,12 @@ export async function createDriveFolder(
 ): Promise<DriveFolderView> {
   const me = await gate("drive.createDriveFolder");
   projectFor(me, projectId);
-  targetIn(projectId, input.parentId);
+  // L'ordine del server: il permesso, il nome, poi il padre.
   need(me, "drive.upload", projectId);
   const name = cleanName(input.name);
+  targetIn(projectId, input.parentId);
+  // Oltre il livello 32 no (una cartella alla radice è al livello 1).
+  if (driveFolderDepth(input.parentId) + 1 > DRIVE_FOLDER_MAX_DEPTH) throw invalid("too_deep");
   if (nameTaken(projectId, input.parentId, name)) throw invalid("name_taken");
   const folder: DriveFolder = {
     id: newId("dfo"),
@@ -189,12 +208,19 @@ export async function updateDriveFolder(
   const me = await gate("drive.updateDriveFolder");
   const folder = folderFor(me, id);
   if (patch.name === undefined && patch.parentId === undefined) throw invalid("name");
+  // L'ordine del server: il nome, il permesso, la destinazione, il ciclo.
+  const name = patch.name === undefined ? folder.name : cleanName(patch.name);
+  if (!canChangeFolder(me, folder)) throw forbidden();
   const parentId = patch.parentId === undefined ? folder.parentId : patch.parentId;
   targetIn(folder.projectId, parentId);
-  if (!canChangeFolder(me, folder)) throw forbidden();
   // Un ciclo: dentro sé stessa o una sua discendente.
   if (parentId !== null && driveFolderSubtree(folder.id).has(parentId)) throw invalid("invalid_move");
-  const name = patch.name === undefined ? folder.name : cleanName(patch.name);
+  // Spostando: la profondità del nuovo padre più l'altezza del sottoalbero, come il server.
+  if (
+    parentId !== folder.parentId &&
+    driveFolderDepth(parentId) + driveFolderHeight(folder.id) > DRIVE_FOLDER_MAX_DEPTH
+  )
+    throw invalid("too_deep");
   if (nameTaken(folder.projectId, parentId, name, folder.id)) throw invalid("name_taken");
   folder.name = name;
   folder.parentId = parentId;
@@ -221,15 +247,16 @@ export async function moveDriveFile(id: string, folderId: string | null): Promis
   const me = await gate("drive.moveDriveFile");
   const file: DriveFile | undefined = driveFileFor(me, id);
   if (!file) throw notFound();
-  targetIn(file.projectId, folderId);
-  if (file.source !== "upload") throw invalid("not an uploaded file");
+  // L'ordine del server: un Google non va in una cartella, poi il permesso, poi la destinazione.
+  if (file.source !== "upload") throw invalid("invalid_move");
   const viewer = viewerFor(me);
   const allowed =
     can(viewer, "drive.manage", file.projectId) ||
     (file.addedById === me && can(viewer, "drive.upload", file.projectId));
   if (!allowed) throw forbidden();
+  targetIn(file.projectId, folderId);
   if (file.driveFolderId === folderId) return { file: driveRow(me, file), keptBoth: false };
-  const name = uniqueName(file.name, takenNames(file.projectId, folderId));
+  const name = uniqueNameIn(file.name, takenNames(file.projectId, folderId, file.id));
   const keptBoth = name !== file.name;
   file.driveFolderId = folderId;
   file.name = name;

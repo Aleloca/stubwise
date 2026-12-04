@@ -112,6 +112,22 @@ describe("Drive a cartelle", () => {
     expect(state.driveFolders.find((f) => f.name === "Firmati")?.parentId).toBe(CONTRATTI);
   });
 
+  it("oltre 32 livelli «New folder» dice perché non si può", async () => {
+    let parent: string | null = null;
+    for (let i = 1; i <= 32; i++) {
+      const id = `dfo-deep-${i}`;
+      state.driveFolders.push({ id, projectId: "prj-aud", parentId: parent, name: `L${i}`, clientId: null, createdById: "p-laura", createdAt: "2026-12-01T09:00:00Z" });
+      parent = id;
+    }
+    const user = userEvent.setup();
+    await openDrive(`/p/AUD/drive?dir=${parent}`);
+    await user.click(await screen.findByRole("button", { name: "New folder" }));
+    const dialog = await screen.findByRole("dialog", { name: "New folder" });
+    await user.type(within(dialog).getByLabelText("Name"), "Troppo");
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    expect(await within(dialog).findByText("Folders can't go deeper than 32 levels.")).toBeInTheDocument();
+  });
+
   it("un Viewer non vede «New folder» né le azioni delle cartelle", async () => {
     grantProjectRole("p-alessia", "prj-aud", "viewer");
     await openDrive("/p/AUD/drive", "p-alessia");
@@ -173,6 +189,16 @@ describe("Drive a cartelle", () => {
     await user.click(within(dialog).getByRole("radio", { name: /Clienti/ }));
     await user.click(within(dialog).getByRole("button", { name: "Move here" }));
     await waitFor(() => expect(state.driveFolders.find((f) => f.id === CONTRATTI)?.parentId).toBe(CLIENTI));
+  });
+
+  it("una cartella che non c'è: «Folder not found» col link alla radice", async () => {
+    const user = userEvent.setup();
+    const router = await openDrive("/p/AUD/drive?dir=dfo-nope");
+    expect(await screen.findByRole("heading", { name: "Folder not found" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Retry/ })).toBeNull();
+    await user.click(screen.getByRole("link", { name: "Go to the Drive" }));
+    await waitFor(() => expect(search(router).dir).toBeUndefined());
+    await waitFor(() => expect(folderRow(CONTRATTI)).not.toBeNull());
   });
 
   it("con un filtro la vista è piatta sul progetto e la riga dice il percorso", async () => {

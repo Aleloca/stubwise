@@ -15,7 +15,7 @@ import type {
   GoogleDriveFile,
 } from "../types";
 import { can, viewerFor, type Permission } from "../viewer";
-import { driveTypeOf, isOpenCounted, uniqueName, UPLOAD_LIMIT_BYTES } from "./content";
+import { driveTypeOf, isOpenCounted, uniqueNameIn, UPLOAD_LIMIT_BYTES } from "./content";
 import { driveFolderById } from "./folderTree";
 import { driveRow } from "./reads";
 import {
@@ -74,12 +74,15 @@ function nextCode(projectId: string): string {
   return `${state.projectsById.get(projectId)!.code}-F${n}`;
 }
 
-/** I nomi dei caricati di una cartella del progetto (null = la radice). */
-export function takenNames(projectId: string, driveFolderId: string | null): Set<string> {
+/**
+ * I nomi (in minuscolo) dei file di una cartella del progetto, null = la
+ * radice: come il server, alla radice contano anche i riferimenti Google.
+ */
+export function takenNames(projectId: string, driveFolderId: string | null, exceptId?: string): Set<string> {
   return new Set(
     state.driveFiles
-      .filter((f) => f.projectId === projectId && f.source === "upload" && f.driveFolderId === driveFolderId)
-      .map((f) => f.name),
+      .filter((f) => f.projectId === projectId && f.driveFolderId === driveFolderId && f.id !== exceptId)
+      .map((f) => f.name.toLowerCase()),
   );
 }
 
@@ -112,16 +115,15 @@ export async function uploadFiles(
   if (driveFolderId !== null && driveFolderById(driveFolderId)?.projectId !== projectId) throw notFound();
   // Area 9b: senza un'archiviazione che accetta file non si carica niente.
   if (!storageAllowsUploads()) throw invalid("storage_off");
-  // Il nome è unico fra i CARICATI della cartella di destinazione (4 dic
-  // 2026, come il server): un riferimento Google o un file di un'altra
-  // cartella con lo stesso nome non contano.
+  // Il nome è unico nella cartella di destinazione, senza maiuscole (4 dic
+  // 2026, come il server; alla radice contano anche i Google).
   const taken = takenNames(projectId, driveFolderId);
   const added: DriveFile[] = [];
   const results = files.map((input): DriveUploadResult => {
     if (input.sizeBytes > UPLOAD_LIMIT_BYTES)
       return { name: input.name, file: null, error: "too_large" };
-    const name = uniqueName(input.name, taken);
-    taken.add(name);
+    const name = uniqueNameIn(input.name, taken);
+    taken.add(name.toLowerCase());
     const at = now();
     const file: DriveFile = {
       id: newId("drv"),
