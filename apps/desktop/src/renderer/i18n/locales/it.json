@@ -6719,7 +6719,8 @@
       "confirmSome": "Conferma {{n}} di {{count}}",
       "hand": "Passa al progetto",
       "choose": "Di quale progetto si tratta?",
-      "none": "Nessuno di questi",
+      "none": "Niente da fare",
+      "otherProject": "Un altro progetto…",
       "analysingFor": "In analisi per {{code}}…",
       "notIn": "non è in {{code}}",
       "unassigned": "Senza incaricato",
@@ -6731,6 +6732,8 @@
       "error": "Non è stato possibile farlo. Riprova.",
       "errorForbidden": "In questo progetto non puoi più farlo.",
       "errorEdits": "Questa proposta non si può modificare: confermala così com'è.",
+      "errorOtherProject": "Questo progetto per questa email non si può ancora scegliere.",
+      "errorAlreadyInProject": "Questa email ha già una proposta per quel progetto.",
       "ability": {
         "createTasks": "creare task",
         "editTasks": "modificare task",

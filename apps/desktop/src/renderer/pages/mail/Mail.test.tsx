@@ -5,7 +5,7 @@ import { failNext, mail, resetApi, setLatency } from "../../data/api";
 import { EV_AUD_REVIEW_YESTERDAY, MAIL_CASES } from "../../data/seed/mail";
 import { setSessionPersonId } from "../../data/session";
 import { state } from "../../data/store";
-import { resetViewerGrants, revokeProjectPermission } from "../../data/viewer";
+import { grantInstancePermission, resetViewerGrants, revokeProjectPermission } from "../../data/viewer";
 import { writeAccess } from "../../data/access/index";
 import { markReauthenticated } from "../../data/auth/reauth";
 import { setMatchMedia } from "../../test/setup";
@@ -481,6 +481,40 @@ describe("Posta — proposte condivise (Review Focus 2)", () => {
     expect(c).toHaveTextContent(/Closed on its own: an email says it's done/);
     expect(c).not.toHaveTextContent(/Marked as already done by/);
     expect(await within(c).findByRole("link", { name: /AUD-9/ })).toBeInTheDocument();
+  });
+
+  it("4 dic 2026: «Which project?» con «Another project…»: un progetto fuori dai candidati rimanda l'email in analisi", async () => {
+    await openMail(`/mail/${threadOf(MAIL_CASES.uncertain)}`);
+    const c = await card("mp-video-testimonials");
+    expect(within(c).getByRole("button", { name: "Nothing to do" })).toBeInTheDocument();
+    expect(within(c).queryByRole("button", { name: "None of these" })).toBeNull();
+    const user = userEvent.setup();
+    await user.click(within(c).getByRole("button", { name: "Another project…" }));
+    const menu = await screen.findByRole("menu", { name: "Another project…" });
+    const names = within(menu)
+      .getAllByRole("menuitem")
+      .map((x) => x.textContent ?? "");
+    // Solo i progetti che vedo, tranne i candidati (AUD e MKX) che stanno già sopra.
+    expect(names.some((n) => n.startsWith("AUD") || n.startsWith("MKX"))).toBe(false);
+    expect(names.some((n) => n.startsWith("STW"))).toBe(true);
+    await user.click(within(menu).getByRole("menuitem", { name: /^STW/ }));
+    await waitFor(() => expect(document.querySelector('[data-mail-proposal="mp-video-testimonials"]')).toBeNull());
+    expect(state.mailMessages.find((m) => m.id === MAIL_CASES.uncertain)!.classification).toEqual({
+      state: "pending",
+    });
+  });
+
+  it("4 dic 2026: «Move to another project» offre a un full admin anche i progetti che vede senza esserne membro", async () => {
+    // Giulia (destinataria, membro di AUD) diventa full admin ed esce da STW: lo vede, senza esserne membro.
+    grantInstancePermission("p-giulia", "instance.full_admin");
+    const stw = state.projectsById.get("prj-stw")!;
+    stw.memberIds = stw.memberIds.filter((id) => id !== "p-giulia");
+    await openMail(`/mail/${threadOf(MAIL_CASES.shared)}`);
+    const c = await card("mp-aud-billing-vat");
+    const user = userEvent.setup();
+    await user.click(within(c).getByRole("button", { name: "Proposal actions" }));
+    const menu = await screen.findByRole("menu", { name: "Proposal actions" });
+    expect(within(menu).getByRole("menuitem", { name: /^STW/ })).toBeInTheDocument();
   });
 
   it("«Già fatta» decisa da una persona: resta «Marked as already done by …»", async () => {

@@ -79,7 +79,9 @@ export type DecideError =
   | "invalid_selection"
   | "invalid_edits"
   | "invalid_assignee"
-  | "invalid_target";
+  | "invalid_target"
+  /** «Quale progetto?»: la mail ha già una proposta (viva o decisa) su quel progetto. */
+  | "already_in_project";
 
 export type DecideResult =
   | { ok: true; status: "confirmed"; results: MailProposal["results"]; alreadyDone?: boolean }
@@ -528,7 +530,8 @@ export async function reassignMailProposal(db: Db, viewer: Viewer, id: string, t
 }
 
 /**
- * «Quale progetto?»: la persona sceglie fra i progetti incerti. La domanda se
+ * «Quale progetto?»: la persona sceglie fra i progetti incerti, o uno
+ * qualunque che vede e non è archiviato. La domanda se
  * ne va (le card si chiudono) e l'email si riclassifica per QUEL progetto
  * soltanto (`email_messages.project_id`, letto da `classify-v2.ts`), in ogni
  * casella che la contiene; le proposte nuove le pubblica il worker.
@@ -540,10 +543,40 @@ export async function chooseMailProposalProject(db: Db, viewer: Viewer, id: stri
   if (!OPEN.has(proposal.status)) return { ok: false, error: "already_handled", decidedBy: await decidedByOf(db, proposal.decidedByUserId) };
   const choose = (proposal.classification as { choose?: { projectIds?: string[] } }).choose?.projectIds;
   if (!choose) return { ok: false, error: "invalid_selection" };
-  if (!choose.includes(projectId) || !(await projectPermissionsOfUser(db, viewer.id, projectId))) return { ok: false, error: "invalid_target" };
+  // Qualunque progetto che chi sceglie VEDE, non solo i candidati della domanda
+  // (4 dic 2026, decisione del maintainer): i candidati li sceglie il worker
+  // dai destinatari, e il progetto giusto può esserne fuori. `null` = non lo
+  // vede, o è archiviato.
+  if (!(await projectPermissionsOfUser(db, viewer.id, projectId))) return { ok: false, error: "invalid_target" };
+  // Un full admin ha i permessi su qualunque id, anche uno che non esiste:
+  // l'esistenza (e l'archivio) si verifica qui, o l'UPDATE violerebbe la FK
+  // di `email_messages.project_id` (review della #190).
+  const [exists] = await db.select({ id: projects.id }).from(projects).where(and(eq(projects.id, projectId), isNull(projects.archivedAt)));
+  if (!exists) return { ok: false, error: "invalid_target" };
+  // Il key della domanda: la stessa chiave delle copie della mail.
+  const sameMail = sql`coalesce(${emailMessages.rfcMessageId}, 'gmail:' || ${emailMessages.accountId} || ':' || ${emailMessages.gmailMessageId}) = ${proposal.rfcMessageId}`;
   return db.transaction(async (tx) => {
     const [locked] = await tx.select({ status: emailProposals.status }).from(emailProposals).where(eq(emailProposals.id, id)).for("update");
     if (!locked || !OPEN.has(locked.status)) return { ok: false as const, error: "already_handled" as const, decidedBy: null };
+    // La mail ha già una proposta su quel progetto (viva o decisa, anche di
+    // un'altra casella): la riclassificazione non potrebbe crearne un'altra
+    // (gli indici unici email+progetto), quindi la scelta si rifiuta qui,
+    // invece di cancellare la domanda per niente (4 dic 2026). Basta
+    // `email_message_id` fra le copie della mail: ogni proposta ne ha uno, e
+    // la sua chiave rfc è quella della copia; prende anche le righe di prima
+    // con `rfc_message_id` NULL.
+    const [taken] = await tx
+      .select({ id: emailProposals.id })
+      .from(emailProposals)
+      .where(
+        and(
+          eq(emailProposals.projectId, projectId),
+          sql`${emailProposals.id} <> ${id}`,
+          sql`${emailProposals.emailMessageId} in (select ${emailMessages.id} from ${emailMessages} where ${sameMail})`,
+        ),
+      )
+      .limit(1);
+    if (taken) return { ok: false as const, error: "already_in_project" as const };
     await closeCards(tx, id);
     // La domanda non resta: la sua chiave (email, progetto) serve alla
     // proposta vera che nascerà per il progetto scelto.
@@ -551,9 +584,7 @@ export async function chooseMailProposalProject(db: Db, viewer: Viewer, id: stri
     await tx
       .update(emailMessages)
       .set({ classificationState: null, status: "new", projectId, scopeProjectIds: [projectId], uncertainProjectIds: [] })
-      .where(
-        sql`coalesce(${emailMessages.rfcMessageId}, 'gmail:' || ${emailMessages.accountId} || ':' || ${emailMessages.gmailMessageId}) = ${proposal.rfcMessageId}`,
-      );
+      .where(sameMail);
     return { ok: true as const, status: "moved" as const, projectId };
   });
 }
