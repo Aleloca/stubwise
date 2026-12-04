@@ -108,7 +108,8 @@ function OtherProjects({
         value={q}
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key !== "Enter") return;
+          // Invio durante una composizione (IME) conferma il testo, non sceglie.
+          if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
           e.preventDefault();
           if (shown[0]) onPick(shown[0].id);
         }}

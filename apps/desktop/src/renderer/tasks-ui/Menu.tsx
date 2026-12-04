@@ -61,7 +61,19 @@ export function Menu({
       if (wrap && !wrap.contains(target)) onClose(false);
     };
     document.addEventListener("pointerdown", onPointer);
-    return () => document.removeEventListener("pointerdown", onPointer);
+    // In un portal il menu non scorre col suo contenitore: uno scroll fuori dal
+    // menu (il pannello della Posta, «Decide» della Home) lo chiude, o resterebbe
+    // sopra le intestazioni seguendo un bottone uscito di vista. Scorrere
+    // l'elenco del menu no.
+    const onScroll = (e: Event) => {
+      if (ref.current?.contains(e.target as Node)) return;
+      onClose(false);
+    };
+    if (anchor) document.addEventListener("scroll", onScroll, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("scroll", onScroll, true);
+    };
   }, [onClose, anchor]);
 
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
@@ -76,10 +88,18 @@ export function Menu({
       e.preventDefault();
       items[(i + items.length) % items.length]?.focus();
     };
+    // Il campo di ricerca in cima (se c'è) fa parte del giro delle frecce.
+    const field = ref.current?.querySelector<HTMLElement>("input");
     switch (e.key) {
       case "ArrowDown":
-        return go(at + 1);
+        return go(inField ? 0 : at + 1);
       case "ArrowUp":
+        if (inField) return go(items.length - 1);
+        if (at === 0 && field) {
+          e.preventDefault();
+          field.focus();
+          return;
+        }
         return go(at - 1);
       case "Home":
         return inField ? undefined : go(0);
@@ -90,6 +110,9 @@ export function Menu({
         onClose(true);
         return;
       case "Tab":
+        // In un portal il menu sta in fondo al body: il Tab nativo partirebbe
+        // da lì (e uscirebbe da un Dialog). Riparte dal bottone che l'ha aperto.
+        anchor?.focus();
         onClose(false);
         return;
     }
@@ -134,8 +157,8 @@ const MAX_HEIGHT = 384;
 /**
  * La posizione fissa di un menu in un portal: sotto il controllo; sopra se
  * sotto non ci sta e sopra c'è più spazio. L'altezza si stringe allo spazio
- * che c'è. Si ricalcola a ogni scorrimento (di qualunque contenitore) e
- * ridimensionamento della finestra.
+ * che c'è. Si ricalcola quando la finestra cambia misura (uno scorrimento
+ * fuori dal menu lo chiude: `Menu`).
  */
 function useFixedPosition(
   anchor: HTMLElement | null,
@@ -151,23 +174,22 @@ function useFixedPosition(
       const below = window.innerHeight - r.bottom - GAP - EDGE;
       const above = r.top - GAP - EDGE;
       const up = below < height && above > below;
+      const width = menu.current?.offsetWidth ?? 0;
+      // Dentro la finestra da entrambi i lati, anche allineato a destra.
       const horizontal =
         align === "right"
-          ? { right: Math.max(EDGE, window.innerWidth - r.right) }
-          : { left: Math.max(EDGE, Math.min(r.left, window.innerWidth - EDGE - (menu.current?.offsetWidth ?? 0))) };
+          ? { right: Math.max(EDGE, Math.min(window.innerWidth - r.right, window.innerWidth - EDGE - width)) }
+          : { left: Math.max(EDGE, Math.min(r.left, window.innerWidth - EDGE - width)) };
       setStyle({
         ...horizontal,
         ...(up ? { bottom: window.innerHeight - r.top + GAP } : { top: r.bottom + GAP }),
-        maxHeight: Math.max(120, Math.min(MAX_HEIGHT, up ? above : below)),
+        // Mai oltre la finestra, nemmeno quando è bassissima.
+        maxHeight: Math.max(0, Math.min(MAX_HEIGHT, up ? above : below)),
       });
     };
     place();
-    window.addEventListener("scroll", place, true);
     window.addEventListener("resize", place);
-    return () => {
-      window.removeEventListener("scroll", place, true);
-      window.removeEventListener("resize", place);
-    };
+    return () => window.removeEventListener("resize", place);
   }, [anchor, menu, align]);
   return style;
 }
