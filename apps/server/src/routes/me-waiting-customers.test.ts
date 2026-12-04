@@ -3,7 +3,7 @@ import { emailMessages, emailProposals, googleAccounts, googleWorkspaces, mailOu
 import type { TestDb } from "@stubwise/db/testing";
 import { startTestDb } from "@stubwise/db/testing";
 import { waitingCustomersResponseSchema } from "@stubwise/shared";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
@@ -104,6 +104,44 @@ describe("GET /api/me/waiting-customers", () => {
 
     await db.update(emailMessages).set({ replyJudgment: { needsMyReply: false, reason: "Ringrazia.", at: new Date().toISOString() } }).where(eqId(message.id));
     expect(await read(me.headers)).toEqual({ items: [], total: 0 });
+  });
+
+  it("la posta INVIATA ora entra ammessa (3 dic 2026), ma progetto, stato e oggetto vengono ancora dall'ultima RICEVUTA", async () => {
+    const me = await person();
+    const p = await project();
+    await addMember(app, p.id, me.id);
+    const { threadId } = await waiting(me.box.id, p.id, { receivedAt: ago(30) });
+    // La mia risposta, AMMESSA e classificata senza progetto (`ignored`), poi il cliente scrive ancora (contesto).
+    const sent = await msg(me.box.id, threadId, { fromAddress: me.box.email, labels: ["SENT"], receivedAt: ago(28), admitted: true, status: "ignored", importance: "normal", subject: "Re: mia" });
+    await msg(me.box.id, threadId, { receivedAt: ago(26), admitted: false });
+    // La proposta della mail mandata non ha un segnale di risposta: il segnale resta quello della ricevuta.
+    const received = (await db.select().from(emailMessages).where(and(eq(emailMessages.threadId, threadId), sql`not ('SENT' = any(${emailMessages.labels}))`, eq(emailMessages.admitted, true))))[0]!;
+    await db.insert(emailProposals).values({ emailMessageId: received.id, projectId: p.id, status: "classified", classification: { signal: "request" } });
+    await db.insert(emailProposals).values({ emailMessageId: sent.id, projectId: p.id, rfcMessageId: `<s-${randomUUID()}>`, status: "classified", classification: { version: 2, summary: "x", actions: [] } });
+    const page = await read(me.headers);
+    expect(page.total).toBe(1);
+    expect(page.items[0]).toMatchObject({ threadId, subject: "Preventivo", project: { id: p.id }, signal: "request" });
+  });
+
+  it("«mandata» è l'etichetta SENT, mai il From: una mail ricevuta col From della casella falsificato conta come ricevuta", async () => {
+    const me = await person();
+    const p = await project();
+    await addMember(app, p.id, me.id);
+    const { threadId } = await waiting(me.box.id, p.id, { receivedAt: ago(30) });
+    // Senza SENT: posta ricevuta, anche se il From dice la casella (l'oggetto viene da lei).
+    await msg(me.box.id, threadId, { fromAddress: "cliente@cliente.it", receivedAt: ago(28), admitted: true, subject: "Ultima ricevuta" });
+    await msg(me.box.id, threadId, { fromAddress: me.box.email, receivedAt: ago(27), admitted: true, subject: "Falsa" });
+    await msg(me.box.id, threadId, { receivedAt: ago(26), admitted: false });
+    expect((await read(me.headers)).items[0]).toMatchObject({ threadId, subject: "Falsa" });
+  });
+
+  it("una risposta del titolare da un ALIAS (SENT) è mia: chiude l'attesa e non è il cliente", async () => {
+    const me = await person();
+    const p = await project();
+    await addMember(app, p.id, me.id);
+    const { threadId } = await waiting(me.box.id, p.id, { receivedAt: ago(30) });
+    await msg(me.box.id, threadId, { fromAddress: "supporto@acme.com", labels: ["SENT"], receivedAt: ago(26), admitted: true });
+    expect((await read(me.headers)).items.map((i) => i.threadId)).not.toContain(threadId);
   });
 
   it("il giudizio di un messaggio che non è più l'ultimo non conta", async () => {

@@ -100,7 +100,7 @@ import {
   GMAIL_RESYNC_MAX_MESSAGES,
   GMAIL_RESYNC_QUERY,
   GMAIL_RESYNC_SENT_QUERY,
-  isFromMailbox,
+  isSentByMailbox,
   isHistoryExpired,
   maxHistoryId,
   nextSyncDelayMs,
@@ -692,13 +692,16 @@ async function applyUnreadChanges(
   }
 }
 
-/** Il messaggio l'ha mandato Stubwise (un'email NUOVA crea così la sua conversazione)? */
-async function sentFromStubwise(db: Db, accountId: string, gmailMessageId: string, rfcMessageId: string | null): Promise<boolean> {
+/**
+ * L'invio di Stubwise che corrisponde al messaggio (un'email NUOVA crea così la
+ * sua conversazione), e se l'ha mandato un'AUTOMAZIONE. `null` = non da Stubwise.
+ */
+async function outgoingOf(db: Db, accountId: string, gmailMessageId: string, rfcMessageId: string | null): Promise<{ automation: boolean } | null> {
   // Dal `gmail_message_id` (scritto dal mittente dopo l'invio) o dal NOSTRO
   // Message-ID (review F3, punto 6): il poller può vedere l'email prima che il
   // mittente abbia registrato l'invio, e saltarla sarebbe per sempre.
   const [row] = await db
-    .select({ id: mailOutgoing.id })
+    .select({ id: mailOutgoing.id, automationRunId: mailOutgoing.automationRunId })
     .from(mailOutgoing)
     .where(
       and(
@@ -709,7 +712,7 @@ async function sentFromStubwise(db: Db, accountId: string, gmailMessageId: strin
       ),
     )
     .limit(1);
-  return Boolean(row);
+  return row ? { automation: row.automationRunId !== null } : null;
 }
 
 /** Il thread è già in Stubwise, per questa casella? */
@@ -748,7 +751,10 @@ async function filterAlreadyIngested(db: Db, accountId: string, ids: string[]): 
 /**
  * Tira dentro i FRATELLI del thread di un messaggio appena ammesso, come
  * CONTESTO (design §2, Task 8): `admitted: false`, corpi capati come per
- * l'ammesso, mai una proposta.
+ * l'ammesso, mai una proposta. Tranne la posta MANDATA dalla casella e
+ * scritta da una persona (etichetta `SENT`, non un'automazione) e arrivata DOPO
+ * il messaggio ammesso, che dal 3 dic 2026 entra ammessa e in coda come dal
+ * ramo della posta mandata.
  *
  * ⚠️ **Un fallimento qui non deve costare il messaggio ammesso né il
  * cursore.** L'ammesso è già stato inserito dal chiamante, e il contesto è
@@ -792,9 +798,23 @@ async function ingestThreadContext(
   for (const sibling of thread.messages) {
     if (sibling.id === admittedMessage.id) continue;
     const text = sibling.payload ? extractText(sibling.payload) : "";
+    // Un fratello MANDATO dalla casella (etichetta `SENT`) e scritto da una
+    // persona entra AMMESSO e in coda, come dal ramo della posta mandata
+    // (revisione della #188): altrimenti, entrato qui come contesto, quel ramo
+    // lo troverebbe già presente (`onConflictDoNothing`) e il «fatto» del
+    // titolare resterebbe contesto per sempre — al resync (le ricevute si
+    // elencano prima delle mandate) e quando la mail del cliente e la risposta
+    // arrivano nello stesso giro. I fratelli RICEVUTI restano contesto, e
+    // anche le mandate PRECEDENTI al messaggio appena entrato: sono storia del
+    // thread, e ammetterle classificherebbe a ritroso le vecchie risposte di
+    // un thread lungo.
+    const afterAdmitted = (sibling.internalDate?.getTime() ?? 0) >= (admittedMessage.internalDate?.getTime() ?? Number.POSITIVE_INFINITY);
+    const sentByPerson =
+      isSentByMailbox(sibling) && afterAdmitted && (await outgoingOf(deps.db, account.id, sibling.id, sibling.headers["message-id"]?.trim() || null))?.automation !== true;
     const rows = await deps.db
       .insert(emailMessages)
       .values(
+        // Il contesto resta com'era (`status = 'new'`, `admitted = false`: la potatura in due passi lo conta così).
         buildEmailMessageInsert({
           accountId: account.id,
           message: sibling,
@@ -803,7 +823,7 @@ async function ingestThreadContext(
           candidateProjectIds: [],
           scopeProjectIds: [],
           now,
-          admitted: false,
+          admitted: sentByPerson,
         }),
       )
       .onConflictDoNothing()
@@ -868,17 +888,36 @@ async function syncGmail(
       throw err;
     }
 
-    // La posta in USCITA non è una richiesta ricevuta. Il resync per query la
-    // esclude già con `-from:me`; il percorso incrementale no, e questa riga è
-    // l'unica difesa che vale per entrambi.
+    // La posta in USCITA ha il suo percorso (qui sotto): entra solo in un
+    // thread noto o se l'ha mandata Stubwise. Il resync per query la esclude
+    // già con `-from:me`; il percorso incrementale no, e questa riga è l'unica
+    // difesa che vale per entrambi.
     seenHistoryId = maxHistoryId(seenHistoryId, metadata.historyId);
 
-    if (isFromMailbox(metadata, ctx.credentials.email, account.sendAs.map((a) => a.email))) {
-      // Area 6, F3 *(O)*: la posta MANDATA dalla casella entra nel thread che
-      // Stubwise ha già (una risposta scritta da Stubwise o da Gmail), come
-      // CONTESTO (`admitted = false`, mai classificata: non è una richiesta
-      // ricevuta). Un thread che Stubwise non ha resta fuori, come prima.
-      if ((await threadKnown(deps.db, account.id, metadata.threadId)) || (await sentFromStubwise(deps.db, account.id, id, metadata.headers["message-id"]?.trim() || null))) {
+    // MANDATA = l'etichetta `SENT` di Gmail, mai il `From` (che si falsifica:
+    // `isSentByMailbox`). Un `From` della casella senza `SENT` è posta ricevuta.
+    if (isSentByMailbox(metadata)) {
+      // Area 6, F3 *(O)*: la posta MANDATA dalla casella entra SOLO nel thread
+      // che Stubwise ha già (una risposta scritta da Stubwise o da Gmail) o se
+      // l'ha mandata Stubwise. Un thread che Stubwise non ha resta fuori, come
+      // prima: la posta che si ingerisce NON si allarga.
+      // Dal 3 dic 2026 (decisione del maintainer) quella che entra si tratta
+      // IN TUTTO come la ricevuta: AMMESSA, in coda (`status = 'new'`), si
+      // classifica (il prompt sa che l'ha scritta il titolare della casella),
+      // può proporre e chiudere voci del thread (`resolutions`). Prima entrava
+      // come contesto (`admitted = false`, `status = 'ignored'`) e un «fatto»
+      // del titolare non chiudeva niente. Restano fuori: le automazioni
+      // (`automationMailIn` è la posta RICEVUTA) e il contesto del thread
+      // (`ingestThreadContext` gira solo per la ricevuta, e i fratelli restano
+      // contesto).
+      // ECCEZIONE (decisione di 46, revisione della #188): una mail mandata da
+      // un'AUTOMAZIONE («Manda email», `mail_outgoing.automation_run_id`) resta
+      // CONTESTO come prima: non l'ha scritta una persona, e classificarla
+      // costerebbe una chiamata per ogni invio automatico. Ammessa è solo quella
+      // scritta da una persona, dal compositore di Stubwise o da Gmail.
+      const outgoing = await outgoingOf(deps.db, account.id, id, metadata.headers["message-id"]?.trim() || null);
+      if (outgoing || (await threadKnown(deps.db, account.id, metadata.threadId))) {
+        const byAutomation = outgoing?.automation === true;
         const sentFull = await gmail.getMessageFull({ accessToken: ctx.accessToken, id });
         const rows = await deps.db
           .insert(emailMessages)
@@ -891,13 +930,35 @@ async function syncGmail(
               candidateProjectIds: [],
               scopeProjectIds: [],
               now: now(),
-              admitted: false,
+              admitted: !byAutomation,
             }),
-            status: "ignored",
+            ...(byAutomation ? { status: "ignored" as const } : {}),
           })
           .onConflictDoNothing()
           .returning({ id: emailMessages.id });
         if (rows.length > 0) ingested += 1;
+        // Già presente come CONTESTO: tirata dentro col thread da una ricevuta
+        // più recente (al resync la lista va dalla più recente: con X1, S, X2
+        // entra prima X2, e S, più vecchia di X2, resta contesto). Se è scritta
+        // da una persona, mai classificata, e risponde a una mail ricevuta del
+        // thread (una ricevuta più vecchia di lei), la si PROMUOVE: ammessa e in
+        // coda, come se fosse entrata da qui (revisione della #188).
+        else if (!byAutomation) {
+          await deps.db
+            .update(emailMessages)
+            .set({ admitted: true })
+            .where(
+              and(
+                eq(emailMessages.accountId, account.id),
+                eq(emailMessages.gmailMessageId, id),
+                eq(emailMessages.admitted, false),
+                eq(emailMessages.status, "new"),
+                isNull(emailMessages.classificationState),
+                sql`exists (select 1 from email_messages r_p where r_p.account_id = ${emailMessages.accountId} and r_p.thread_id = ${emailMessages.threadId}
+                  and r_p.id <> ${emailMessages.id} and not ('SENT' = any(r_p.labels)) and r_p.received_at <= ${emailMessages.receivedAt})`,
+              ),
+            );
+        }
       }
       continue;
     }

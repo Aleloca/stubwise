@@ -199,8 +199,32 @@ export function displayNameOf(raw: string | undefined | null): string | null {
   return name === "" ? null : name;
 }
 
+/** L'etichetta di Gmail della posta MANDATA dalla casella. */
+export const GMAIL_SENT_LABEL = "SENT";
+
 /**
- * Il messaggio l'ha spedito la casella stessa?
+ * La posta MANDATA dalla casella, secondo GMAIL: l'etichetta `SENT`, che solo
+ * Gmail mette e solo a ciò che la casella ha spedito (revisione di sicurezza
+ * della #188, 3 dic 2026). Mai l'header `From`, che sceglie chi scrive: un
+ * cliente già nel thread può mandare una mail con `From: titolare@…`, e dal
+ * 3 dic la posta mandata si classifica come «scritta dal titolare» (un suo
+ * «fatto» chiude). Una mail con `From` della casella ma senza `SENT` è posta
+ * RICEVUTA normale.
+ *
+ * Scelta: `SENT` da solo, non «`SENT` e non `INBOX`». Una mail mandata a sé
+ * stessi ha entrambe le etichette, ed è comunque scritta dal titolare;
+ * `INBOX` su una `SENT` non la rende di un altro, mentre `SENT` non si
+ * falsifica da fuori.
+ */
+export function isSentByMailbox(message: Pick<GmailMessage, "labelIds">): boolean {
+  return message.labelIds.includes(GMAIL_SENT_LABEL);
+}
+
+/**
+ * Il messaggio l'ha spedito la casella stessa, secondo l'header `From`?
+ * ⚠️ Dal 3 dic 2026 NON decide più la posta mandata ({@link isSentByMailbox}):
+ * il `From` si falsifica.
+ *
  *
  * Serve al percorso INCREMENTALE: `history.list` non ha una query in cui
  * infilare `-from:me`, quindi la posta in uscita arriverebbe fino al routing —

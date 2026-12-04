@@ -40,6 +40,7 @@ import { TrackingAgentRunner } from "../agent/tracking-runner.js";
 import { effectiveModelDefaults, loadWorkerConfig } from "../config.js";
 import { CLASSIFY_THREAD_MESSAGE_CHARS, EMAIL_DELIMITER_END, EMAIL_DELIMITER_START } from "../google/classify.js";
 import { untrusted } from "../google/classify-v2.js";
+import { isSentByMailbox } from "../google/sync.js";
 import {
   applyResolutions,
   autoClosuresOfMail,
@@ -179,6 +180,8 @@ interface MailEvidence {
   from: string;
   subject: string;
   text: string;
+  /** Mandata dal titolare della casella (etichetta `SENT`, `isSentByMailbox`): il prompt lo segna. */
+  owner?: boolean;
   /** Le voci (`shortId`) del cui thread è il messaggio, nato dopo di loro. */
   about: Set<string>;
 }
@@ -299,10 +302,13 @@ async function originProposals(db: Db, item: Omit<BackfillItem, "shortId">): Pro
  * PROVA. Il legame vero — e se è della STESSA casella — lo ridice
  * `closureTargetsOfThread` al momento di decidere: qui si sceglie solo cosa
  * mostrare, e si mostra poco:
- * - solo messaggi AMMESSI (`admitted = true`): il contesto del thread (la
- *   posta mandata dalla casella, i fratelli tirati dentro col thread) esiste
- *   per farsi leggere e non diventa mai una card né una chiusura
- *   (`docs/invariants/mail-calendar.md`);
+ * - solo messaggi AMMESSI (`admitted = true`): il contesto del thread (i
+ *   fratelli tirati dentro col thread, le mail di un'automazione) esiste per
+ *   farsi leggere e non diventa mai una card né una chiusura
+ *   (`docs/invariants/mail-calendar.md`). Dal 3 dic 2026 la posta MANDATA
+ *   dal titolare (etichetta `SENT`) entra ammessa, quindi è una prova come
+ *   le altre, col segno «(the mailbox owner)» nel prompt come nella
+ *   classificazione;
  * - dal thread della casella di una proposta d'origine (`account_id` +
  *   `thread_id` del suo messaggio), ogni messaggio ammesso;
  * - da un'ALTRA casella (legata per `rfc_message_id`, la chiave che sceglie il
@@ -334,6 +340,7 @@ async function threadMessagesOf(db: Db, item: Omit<BackfillItem, "shortId">, lim
       fromAddress: emailMessages.fromAddress,
       subject: emailMessages.subject,
       text: emailMessages.textExcerpt,
+      labels: emailMessages.labels,
     })
     .from(emailMessages)
     .where(and(gt(emailMessages.receivedAt, item.createdAt), eq(emailMessages.admitted, true), sql`(${sameMailbox} or ${otherMailbox})`))
@@ -369,6 +376,7 @@ async function loadEvidence(db: Db, project: { id: string }, items: BackfillItem
         from: m.fromName ? `${m.fromName} <${m.fromAddress}>` : m.fromAddress,
         subject: m.subject ?? "",
         text: (m.text ?? "").slice(0, CLASSIFY_THREAD_MESSAGE_CHARS),
+        owner: isSentByMailbox({ labelIds: m.labels }),
         about: new Set([item.shortId]),
       });
     }
@@ -425,7 +433,7 @@ export function buildBackfillPrompt(items: readonly BackfillItem[], evidence: re
   });
   const evidenceLines = evidence.map((e) => {
     if (e.kind === "mail") {
-      return `- ${e.shortId} | mail | ${day(e.at)} | about: ${[...e.about].join(", ")} | From: ${untrusted(e.from)} | Subject: ${untrusted(e.subject)} | ${untrusted(e.text).replace(/\s+/g, " ")}`;
+      return `- ${e.shortId} | mail | ${day(e.at)} | about: ${[...e.about].join(", ")} | From: ${untrusted(e.from)}${e.owner ? " (the mailbox owner)" : ""} | Subject: ${untrusted(e.subject)} | ${untrusted(e.text).replace(/\s+/g, " ")}`;
     }
     if (e.kind === "note") return `- ${e.shortId} | release note${e.releaseCode ? ` ${e.releaseCode}` : ""} | ${day(e.at)} | ${untrusted(e.title)} — ${untrusted(e.body).replace(/\s+/g, " ")}`;
     return `- ${e.shortId} | commit ${e.id.slice(0, 7)} | ${day(e.at)} | ${untrusted(e.subject)} — ${untrusted(e.summary).replace(/\s+/g, " ")}`;

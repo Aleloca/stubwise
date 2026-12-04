@@ -277,7 +277,7 @@ describe("una proposta chiusa da una mail esegue le sue azioni come «Già fatta
 });
 
 describe("revisione della #186", () => {
-  it("nella stessa mail la proposta va PRIMA della task: la sua patch riapre la task, e la task non resta chiusa con la riga `applied`", async () => {
+  it("nella stessa mail la proposta va PRIMA della task: la sua patch porta la task in lavorazione, POI la chiusura della task la chiude, coerente con la sua riga `applied`", async () => {
     const s = await scenario((existing) => [{ type: "update_ticket", args: { ticketId: existing, patch: { status: "in_progress" } } }]);
     // La task esistente è anche una voce del thread: nata da una proposta confermata prima.
     const earlier = await mail(s.account.id, s.reply.threadId, { status: "classified", classificationState: "done", receivedAt: new Date(Date.now() - 7_200_000) });
@@ -295,9 +295,12 @@ describe("revisione della #186", () => {
     await classifyDone(s.account.id, ["T1", "P1"]);
 
     expect((await proposalRow(s.proposalId)).status).toBe("actioned");
-    expect(await family(s.existingTaskId)).toBe("active");
+    // Dalla #188 una task in lavorazione si chiude da sola come una da fare (niente più `task_active`):
+    // con la proposta davanti la task finisce chiusa E con la sua riga `applied`. Nell'ordine
+    // sbagliato la patch della proposta la riaprirebbe DOPO la chiusura: `applied` su una task attiva.
+    expect(await family(s.existingTaskId)).toBe("closed");
     const rows = await db.select().from(closures).where(eq(closures.targetId, s.existingTaskId));
-    expect(rows.filter((r) => r.state === "applied")).toEqual([]);
+    expect(rows.filter((r) => r.state === "applied")).toHaveLength(1);
   });
 
   it("il limite di 5 voci per mail vale nell'ordine del modello, PRIMA di mettere davanti le proposte: 5 proposte low non tolgono il posto alla task", async () => {

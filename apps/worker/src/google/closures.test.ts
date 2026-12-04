@@ -453,7 +453,7 @@ describe("le risoluzioni dopo la classificazione", () => {
     expect(await appliedCards(s.projectId)).toEqual([]);
   });
 
-  it("una task in lavorazione (famiglia `active`) o con una richiesta di decisione aperta: card, non chiusura automatica", async () => {
+  it("una task in lavorazione (famiglia `active`) si chiude da sola (3 dic 2026); una con una richiesta di decisione aperta resta una card", async () => {
     const s = await scenario({ taskCount: 2 });
     const [t1, t2] = s.taskIds as [string, string];
     const [active] = await db.select({ id: projectStatuses.id }).from(projectStatuses).where(and(eq(projectStatuses.projectId, s.projectId), eq(projectStatuses.family, "active"))).limit(1);
@@ -463,10 +463,166 @@ describe("le risoluzioni dopo la classificazione", () => {
 
     await classifyNewMessagesV2(deps(runner), s.account.id);
 
-    expect([await closed(t1), await closed(t2)]).toEqual([false, false]);
+    expect([await closed(t1), await closed(t2)]).toEqual([true, false]);
     const rows = await closureRows();
-    expect(rows.map((r) => [r.targetId, r.state, r.auto]).sort()).toEqual([[t1, "suggested", false], [t2, "suggested", false]].sort());
-    expect(await appliedCards(s.projectId)).toEqual([]);
+    expect(rows.map((r) => [r.targetId, r.state, r.auto]).sort()).toEqual([[t1, "applied", true], [t2, "suggested", false]].sort());
+  });
+
+  it("il caso STC-4 (3 dic 2026): il titolare della casella risponde «fatto» nel thread (etichetta SENT), e la task in lavorazione si chiude da sola", async () => {
+    const s = await scenario();
+    const [t1] = s.taskIds as [string];
+    const [active] = await db.select({ id: projectStatuses.id }).from(projectStatuses).where(and(eq(projectStatuses.projectId, s.projectId), eq(projectStatuses.family, "active"))).limit(1);
+    await db.update(tickets).set({ statusId: active!.id }).where(eq(tickets.id, t1));
+    // Un messaggio PRECEDENTE del titolare nel thread: porta il segno nel prompt.
+    await mail(s.account.id, s.threadId, { fromAddress: s.account.email, labels: ["SENT"], textExcerpt: "Ci guardo io.", status: "classified", classificationState: "done", receivedAt: new Date(Date.now() - 1_800_000) });
+    // La risposta è POSTA INVIATA dalla casella (SENT): entra ammessa e si classifica.
+    await db.update(emailMessages).set({ fromAddress: s.account.email, fromName: "Ada", labels: ["SENT"] }).where(eq(emailMessages.id, s.reply.id));
+    const runner = new FakeRunner([reply([{ target: "T1", confidence: "high" }])]);
+
+    await classifyNewMessagesV2(deps(runner), s.account.id);
+
+    const prompt = runner.calls[0]!.prompt;
+    expect(prompt).toContain("written BY the mailbox owner");
+    expect(prompt).toContain(`From: Ada <${s.account.email}> (the mailbox owner)`);
+    expect(prompt).toContain(`- ${s.account.email} (the mailbox owner): Ci guardo io.`);
+    // Il giudizio «devo rispondere?» non si chiede su una mail scritta da me.
+    expect(prompt).not.toContain("needsMyReply");
+    expect(await closed(t1)).toBe(true);
+    expect((await closureRows()).map((r) => [r.targetId, r.state, r.auto])).toEqual([[t1, "applied", true]]);
+  });
+
+  it("una mail mandata da un ALIAS della casella (SENT) è del titolare; un From della casella SENZA SENT (falsificato) è posta ricevuta, col prompt della ricevuta", async () => {
+    const s = await scenario();
+    await db.update(emailMessages).set({ fromAddress: "supporto@acme.com", labels: ["SENT"] }).where(eq(emailMessages.id, s.reply.id));
+    const runner = new FakeRunner([reply([])]);
+    await classifyNewMessagesV2(deps(runner), s.account.id);
+    expect(runner.calls[0]!.prompt).toContain("written BY the mailbox owner");
+
+    const forged = await scenario();
+    await db.update(emailMessages).set({ fromAddress: forged.account.email, labels: ["INBOX"] }).where(eq(emailMessages.id, forged.reply.id));
+    const runner2 = new FakeRunner([reply([])]);
+    await classifyNewMessagesV2(deps(runner2), forged.account.id);
+    const prompt = runner2.calls[0]!.prompt;
+    expect(prompt).toContain("You classify ONE incoming email");
+    expect(prompt).not.toContain("mailbox OWNER");
+    expect(prompt).not.toContain("(the mailbox owner)");
+  });
+
+  it("gemelli fra caselle, insieme in coda: guida la copia INVIATA di Ada (prompt del titolare, chiude nel suo thread); la RICEVUTA di Bruno aspetta e poi copia, senza run", async () => {
+    const s = await scenario();
+    const [t1] = s.taskIds as [string];
+    await db.update(emailMessages).set({ fromAddress: s.account.email, fromName: "Ada", labels: ["SENT"], ccAddresses: ["bruno@acme.com"] }).where(eq(emailMessages.id, s.reply.id));
+    const [ws] = await db.select({ id: googleWorkspaces.id }).from(googleWorkspaces).limit(1);
+    const [bruno] = await db.insert(googleAccounts).values({ userId: s.bruno, workspaceId: ws!.id, email: `bruno-box-${randomUUID()}@acme.com`, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
+    const brunoCopy = await mail(bruno!.id, `t-${randomUUID()}`, { rfcMessageId: s.reply.rfcMessageId, fromAddress: s.account.email, fromName: "Ada", labels: ["INBOX"] });
+
+    const brunoRunner = new FakeRunner([]);
+    await classifyNewMessagesV2(deps(brunoRunner), bruno!.id);
+    expect(brunoRunner.calls).toEqual([]);
+    const adaRunner = new FakeRunner([reply([{ target: "T1", confidence: "high" }])]);
+    await classifyNewMessagesV2(deps(adaRunner), s.account.id);
+    await classifyNewMessagesV2(deps(brunoRunner), bruno!.id);
+
+    expect(adaRunner.calls).toHaveLength(1);
+    expect(adaRunner.calls[0]!.prompt).toContain("written BY the mailbox owner");
+    expect(brunoRunner.calls).toEqual([]);
+    const [b] = await db.select({ state: emailMessages.classificationState }).from(emailMessages).where(eq(emailMessages.id, brunoCopy.id));
+    expect(b!.state).toBe("done");
+    expect(await closed(t1)).toBe(true);
+    expect((await closureRows()).filter((r) => r.state === "applied").map((r) => r.sourceRef)).toEqual([s.reply.id]);
+  });
+
+  it("gemelli fra caselle, la RICEVUTA classificata prima che entri la copia inviata: la copia di Ada fa SOLO le risoluzioni (niente proposte, la lettura di Bruno)", async () => {
+    const s = await scenario();
+    const [t1] = s.taskIds as [string];
+    const [ws] = await db.select({ id: googleWorkspaces.id }).from(googleWorkspaces).limit(1);
+    const [bruno] = await db.insert(googleAccounts).values({ userId: s.bruno, workspaceId: ws!.id, email: `bruno-box-${randomUUID()}@acme.com`, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
+    // La copia di Ada non è ancora entrata: la riga del test aspetta, fuori coda.
+    await db.update(emailMessages).set({ status: "ignored", classificationState: "failed" }).where(eq(emailMessages.id, s.reply.id));
+    await mail(bruno!.id, `t-${randomUUID()}`, { rfcMessageId: s.reply.rfcMessageId, fromAddress: s.account.email, fromName: "Ada", labels: ["INBOX"] });
+    const brunoRunner = new FakeRunner([JSON.stringify({ importance: "high", dueDate: null, summary: "Fatto", projects: [] })]);
+    await classifyNewMessagesV2(deps(brunoRunner), bruno!.id);
+    expect(brunoRunner.calls).toHaveLength(1);
+
+    // Entra la copia inviata di Ada: il suo run propone anche una task, che si scarta.
+    await db.update(emailMessages).set({ fromAddress: s.account.email, fromName: "Ada", labels: ["SENT"], status: "new", classificationState: null }).where(eq(emailMessages.id, s.reply.id));
+    const adaRunner = new FakeRunner([
+      JSON.stringify({
+        importance: "low",
+        dueDate: null,
+        summary: "Fatto",
+        projects: [{ projectId: s.projectId, proposals: [{ type: "create_task", title: "Da scartare", description: "" }] }],
+        resolutions: [{ target: "T1", confidence: "high" }],
+      }),
+    ]);
+    await classifyNewMessagesV2(deps(adaRunner), s.account.id);
+
+    expect(adaRunner.calls).toHaveLength(1);
+    expect(adaRunner.calls[0]!.prompt).toContain("written BY the mailbox owner");
+    expect(await closed(t1)).toBe(true);
+    const [ada] = await db.select().from(emailMessages).where(eq(emailMessages.id, s.reply.id));
+    // La lettura è quella di Bruno (importanza alta), e nessuna proposta nasce dalla copia di Ada.
+    expect(ada).toMatchObject({ classificationState: "done", importance: "high" });
+    expect(await db.select().from(emailProposals).where(eq(emailProposals.emailMessageId, s.reply.id))).toEqual([]);
+  });
+
+  it("in «solo risoluzioni» le mail precedenti del thread NON si chiudono come superate: la richiesta del cliente si legge al giro dopo", async () => {
+    const s = await scenario();
+    const [ws] = await db.select({ id: googleWorkspaces.id }).from(googleWorkspaces).limit(1);
+    const [bruno] = await db.insert(googleAccounts).values({ userId: s.bruno, workspaceId: ws!.id, email: `bruno-box-${randomUUID()}@acme.com`, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
+    // La copia ricevuta di Bruno della risposta S, già classificata (con una proposta: `classified`).
+    await mail(bruno!.id, `t-${randomUUID()}`, { rfcMessageId: s.reply.rfcMessageId, labels: ["INBOX"], status: "classified", classificationState: "done" });
+    // Nel thread di Ada: la richiesta X del cliente, in coda, e poi la risposta S di Ada.
+    const x = await mail(s.account.id, s.threadId, { receivedAt: new Date(Date.now() - 1_800_000), textExcerpt: "Mi servirebbe anche l'export." });
+    await db.update(emailMessages).set({ fromAddress: s.account.email, labels: ["SENT"] }).where(eq(emailMessages.id, s.reply.id));
+    const runner = new FakeRunner([reply([{ target: "T1", confidence: "high" }]), reply([])]);
+
+    await classifyNewMessagesV2(deps(runner), s.account.id);
+    const [afterFirst] = await db.select({ status: emailMessages.status, state: emailMessages.classificationState }).from(emailMessages).where(eq(emailMessages.id, x.id));
+    expect(afterFirst).toEqual({ status: "new", state: null });
+
+    await classifyNewMessagesV2(deps(runner), s.account.id);
+    expect(runner.calls).toHaveLength(2);
+    const [afterSecond] = await db.select({ state: emailMessages.classificationState }).from(emailMessages).where(eq(emailMessages.id, x.id));
+    expect(afterSecond!.state).toBe("done");
+  });
+
+  it("una ricevuta aspetta la copia inviata in coda al più 30 minuti dal suo ingresso: poi guida lei", async () => {
+    const s = await scenario();
+    await db.update(emailMessages).set({ fromAddress: s.account.email, labels: ["SENT"], createdAt: new Date(Date.now() - 31 * 60_000) }).where(eq(emailMessages.id, s.reply.id));
+    const [ws] = await db.select({ id: googleWorkspaces.id }).from(googleWorkspaces).limit(1);
+    const [bruno] = await db.insert(googleAccounts).values({ userId: s.bruno, workspaceId: ws!.id, email: `bruno-box-${randomUUID()}@acme.com`, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
+    await mail(bruno!.id, `t-${randomUUID()}`, { rfcMessageId: s.reply.rfcMessageId, labels: ["INBOX"] });
+    const brunoRunner = new FakeRunner([reply([])]);
+    await classifyNewMessagesV2(deps(brunoRunner), bruno!.id);
+    expect(brunoRunner.calls).toHaveLength(1);
+  });
+
+  it("la copia inviata con una lettura già fatta e NESSUNA voce da chiudere nel thread: nessun run, copia e basta", async () => {
+    const s = await scenario({ taskCount: 0 });
+    const [ws] = await db.select({ id: googleWorkspaces.id }).from(googleWorkspaces).limit(1);
+    const [bruno] = await db.insert(googleAccounts).values({ userId: s.bruno, workspaceId: ws!.id, email: `bruno-box-${randomUUID()}@acme.com`, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
+    await db.update(emailMessages).set({ status: "ignored", classificationState: "failed" }).where(eq(emailMessages.id, s.reply.id));
+    await mail(bruno!.id, `t-${randomUUID()}`, { rfcMessageId: s.reply.rfcMessageId, labels: ["INBOX"], status: "ignored", classificationState: "done", importance: "normal" });
+    await db.update(emailMessages).set({ fromAddress: s.account.email, labels: ["SENT"], status: "new", classificationState: null }).where(eq(emailMessages.id, s.reply.id));
+    const adaRunner = new FakeRunner([]);
+    await classifyNewMessagesV2(deps(adaRunner), s.account.id);
+    expect(adaRunner.calls).toEqual([]);
+    const [ada] = await db.select({ state: emailMessages.classificationState }).from(emailMessages).where(eq(emailMessages.id, s.reply.id));
+    expect(ada!.state).toBe("done");
+  });
+
+  it("gemelli fra caselle: due copie RICEVUTE si copiano ancora (una classificazione sola)", async () => {
+    const s = await scenario();
+    const [ws] = await db.select({ id: googleWorkspaces.id }).from(googleWorkspaces).limit(1);
+    const [bruno] = await db.insert(googleAccounts).values({ userId: s.bruno, workspaceId: ws!.id, email: `bruno-box-${randomUUID()}@acme.com`, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
+    await mail(bruno!.id, `t-${randomUUID()}`, { rfcMessageId: s.reply.rfcMessageId });
+    // Guida la copia con l'id più basso (uuid: non si sa quale): due giri per casella.
+    const runner = new FakeRunner([reply([]), reply([])]);
+    for (const accountId of [s.account.id, bruno!.id, s.account.id, bruno!.id]) await classifyNewMessagesV2(deps(runner), accountId);
+    expect(runner.calls).toHaveLength(1);
+    const states = await db.select({ state: emailMessages.classificationState }).from(emailMessages).where(eq(emailMessages.rfcMessageId, s.reply.rfcMessageId!));
+    expect(states.map((r) => r.state)).toEqual(["done", "done"]);
   });
 
   it("CLOSURES_AUTO spento: anche una chiusura «certa» diventa solo una card", async () => {

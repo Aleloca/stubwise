@@ -367,16 +367,15 @@ describe("il Message-ID falsificato (revisione di sicurezza, punto 1)", () => {
   });
 });
 
-describe("la posta non chiude da sola una task in lavorazione o in attesa di una decisione (punto 4)", () => {
-  it("famiglia `active` → `task_active`: la card sì, l'automatica no; un rilascio o una persona non ne risentono", async () => {
+describe("la posta chiude da sola una task in lavorazione, non una in attesa di una decisione (punto 4, rivisto il 3 dic 2026)", () => {
+  it("famiglia `active` (3 dic 2026, decisione del maintainer): la posta la chiude DA SOLA come una da fare", async () => {
     const th = await threadWithEverything();
     await db.update(tickets).set({ statusId: await firstStatusOf(db, projectId, "active") }).where(eq(tickets.id, th.t1.id));
-    expect(await revalidateTarget(db, task(th.t1.id), viaEmail(th.resolving.id), { auto: true })).toEqual({ ok: false, reason: "task_active" });
+    expect(await revalidateTarget(db, task(th.t1.id), viaEmail(th.resolving.id), { auto: true })).toEqual({ ok: true });
     const r = await db.transaction((tx) => applyClosure(tx, { target: task(th.t1.id), source: viaEmail(th.resolving.id), auto: true, actorId: null }));
-    expect(r).toEqual({ ok: false, reason: "task_active" });
-    expect(await db.select().from(closures).where(eq(closures.targetId, th.t1.id))).toEqual([]);
-    expect(await revalidateTarget(db, task(th.t1.id), viaEmail(th.resolving.id))).toEqual({ ok: true });
-    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(th.t1.id), source: viaEmail(th.resolving.id) }))).toMatchObject({ ok: true, created: true });
+    expect(r).toMatchObject({ ok: true });
+    const rows = await db.select().from(closures).where(eq(closures.targetId, th.t1.id));
+    expect(rows.map((c) => [c.state, c.auto])).toEqual([["applied", true]]);
   });
 
   it("una richiesta di decisione aperta → `decision_open`; risposta o ritirata non ferma più", async () => {

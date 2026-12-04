@@ -124,36 +124,48 @@ export async function waitingCandidatesPage(db: Db, input: WaitingCandidatesInpu
         (array_agg(from_address order by received_at desc, id desc))[1] as addr,
         (array_agg(from_name order by received_at desc, id desc))[1] as name
       from email_messages
-      where account_id in (${ids}) and lower(from_address) not in (select e from instance)
+      -- Né una casella dell'istanza né posta MANDATA (SENT: anche da un alias della casella).
+      where account_id in (${ids}) and lower(from_address) not in (select e from instance) and not ('SENT' = any(labels))
       group by account_id, thread_id
+    ),
+    -- L'ultimo messaggio AMMESSO e RICEVUTO del thread. Dal 3 dic 2026 anche la
+    -- posta inviata dalla casella entra ammessa (si classifica): qui però conta
+    -- solo la posta ricevuta, come prima (la posta inviata era contesto).
+    recv as (
+      select m.* from email_messages m
+      where m.account_id in (${ids}) and m.admitted
+        -- Mandata dalla casella: l'etichetta SENT di Gmail, mai il From (che si
+        -- falsifica), la regola di \`isSentByMailbox\` del worker.
+        and not ('SENT' = any(m.labels))
     ),
     adm as (
       select account_id, thread_id,
         (array_agg(coalesce(project_id, scope_project_ids[1]) order by received_at desc, id desc)
-          filter (where admitted and coalesce(project_id, scope_project_ids[1]) is not null and ${visibleProject}
+          filter (where coalesce(project_id, scope_project_ids[1]) is not null and ${visibleProject}
             -- Registro, A8 «Clienti in attesa»: un progetto che non c'è più (il perimetro
             -- scope_project_ids non ha chiave esterna) non fa una riga, né conta in total.
             and exists (select 1 from projects pr where pr.id = coalesce(project_id, scope_project_ids[1]))))[1] as project_id,
-        (array_agg(status order by received_at desc, id desc) filter (where admitted))[1] as status,
-        (array_agg(importance order by received_at desc, id desc) filter (where admitted))[1] as importance,
-        (array_agg(subject order by received_at desc, id desc) filter (where admitted))[1] as subject
-      from email_messages
-      where account_id in (${ids})
+        (array_agg(status order by received_at desc, id desc))[1] as status,
+        (array_agg(importance order by received_at desc, id desc))[1] as importance,
+        (array_agg(subject order by received_at desc, id desc))[1] as subject
+      from recv
       group by account_id, thread_id
-      having bool_or(admitted)
     )
     select last.account_id, a.email as account_email, last.thread_id, last.id as last_id, last.from_address as last_from,
       ext.at as waiting_since, ext.addr as customer_email, ext.name as customer_name, adm.subject, adm.project_id, adm.importance,
       last.reply_judgment, last.reply_judgment_attempts,
-      (select p.classification->>'signal' from email_proposals p join email_messages pm on pm.id = p.email_message_id
+      -- Il segnale della proposta dell'ultima mail RICEVUTA (come \`recv\`): la
+      -- proposta di una mail mandata dalla casella non dice se devo rispondere.
+      (select p.classification->>'signal' from email_proposals p join recv pm on pm.id = p.email_message_id
         where pm.account_id = last.account_id and pm.thread_id = last.thread_id
-        order by p.created_at desc, p.id desc limit 1) as signal,
+        order by pm.received_at desc, pm.id desc, p.created_at desc, p.id desc limit 1) as signal,
       count(*) over () as total
     from last
     join google_accounts a on a.id = last.account_id
     join adm on adm.account_id = last.account_id and adm.thread_id = last.thread_id
     join ext on ext.account_id = last.account_id and ext.thread_id = last.thread_id
-    where lower(last.from_address) <> lower(a.email)
+    -- L'ultimo non è mio: né dall'indirizzo della casella né posta MANDATA (SENT, alias compresi).
+    where lower(last.from_address) <> lower(a.email) and not ('SENT' = any(last.labels))
       and ext.at < ${input.cutoff.toISOString()}::timestamptz
       and adm.project_id is not null
       -- (e): new/failed (non classificato) e ogni stato non ignored passano; ignored solo con importanza alta.

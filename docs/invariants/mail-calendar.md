@@ -150,9 +150,12 @@
     Stubwise se ne va; la bozza resta fra quelle di Gmail. Nessun esito
     della bozza lascia partire un'email annullata — chi tocca `undoSend` non
     reintroduca un rifiuto che lasci la riga `queued`.
-  - **La posta mandata entra nei thread come CONTESTO** (`admitted =
-    false`), solo in un thread già noto o se l'ha mandata Stubwise, e non si
-    classifica mai.
+  - **La posta mandata entra solo in un thread già noto o se l'ha mandata
+    Stubwise** — e da lì, dal 3 dic 2026 (decisione del maintainer), si
+    tratta IN TUTTO come la ricevuta: entra AMMESSA (`admitted = true`,
+    `status = 'new'`), si classifica, può proporre e chiudere le voci del
+    thread (`resolutions`). Prima entrava come contesto e non si
+    classificava mai (vedi «Il CONTESTO del thread…» qui sotto).
   - **Un file del Drive allegato è un riferimento**, riletto a ogni
     salvataggio e ricontrollato a Invia col permesso di chi scrive: chi non
     vede più il progetto (o il file è eliminato) riceve
@@ -636,9 +639,67 @@
   `mail-classify-v2` (`thread-integra`, `thread-nuova`).
 - **Il CONTESTO del thread è `admitted = false`, e non diventa mai una card.**
   Il cancello dell'ammissione (fase 6c) non c'è più dal 29 nov 2026: ogni
-  mail RICEVUTA entra ammessa. Entrano come contesto (`admitted = false`) la
-  posta MANDATA dalla casella in un thread che Stubwise ha, e i fratelli
-  tirati dentro col thread quando entra un messaggio (`ingestThreadContext`).
+  mail RICEVUTA entra ammessa. Entrano come contesto (`admitted = false`)
+  SOLO i fratelli tirati dentro col thread quando entra un messaggio
+  ricevuto (`ingestThreadContext`).
+  ⚠️ **3 dic 2026, decisione del maintainer: la posta MANDATA dalla casella
+  non è più contesto.** Entra come prima — solo in un thread che Stubwise
+  ha o se l'ha mandata Stubwise (`threadKnown`/`outgoingOf` del poller, la
+  posta che si ingerisce NON si allarga) — ma AMMESSA e in coda: si
+  classifica come una ricevuta. Il prompt sa che l'ha scritta il titolare
+  (`sentByOwner` di `buildClassifyV2Prompt`): un «fatto» o un «lo faccio
+  io» detto da lui è il segnale più forte, e il giudizio «devo
+  rispondere?» di «Clienti in attesa» non si chiede. Le righe di posta
+  mandata entrate PRIMA restano contesto (nessun backfill).
+  - **«Mandata» è l'etichetta `SENT` di Gmail, MAI l'header `From`**
+    (`isSentByMailbox` di `apps/worker/src/google/sync.ts`, revisione di
+    sicurezza della #188): il `From` lo sceglie chi scrive, e un cliente
+    nel thread con `From: titolare@…` avrebbe il prompt «scritto dal
+    titolare». Un `From` della casella senza `SENT` è posta RICEVUTA, col
+    prompt della ricevuta. Scelta: `SENT` da solo, non «`SENT` e non
+    `INBOX`» — una mail mandata a sé stessi ha entrambe ed è comunque del
+    titolare. La stessa regola vale in classificazione (`labels` della
+    riga), per i messaggi precedenti marcati «(the mailbox owner)», per i
+    gemelli e per «Clienti in attesa».
+  - **Una mail mandata da un'AUTOMAZIONE resta CONTESTO**
+    (`mail_outgoing.automation_run_id`, decisione di 46): ammessa è solo
+    quella scritta da una persona, dal compositore di Stubwise o da Gmail.
+  - **Una lettura per mail, e guida la copia del TITOLARE**
+    (`waitsForSql`, `copyFromTwin`, `doneTwin` in `classify-v2.ts`). Fra le
+    copie della stessa mail (stesso Message-ID) in caselle diverse, una
+    ricevuta aspetta ogni copia mandata (`SENT`) ancora in coda — al più
+    `SENT_COPY_WAIT_MINUTES` (30) dal suo ingresso, perché una casella che
+    non classifica (credenziali inservibili) non tenga ferma la posta dei
+    colleghi — e poi copia da lei senza rifare le risoluzioni: la parte proposte (proposte e
+    `supersedes`) ha UNA lettura, ed è quella del titolare. Se una ricevuta
+    ha già classificato prima che la copia mandata entrasse, la mandata fa
+    SOLO le risoluzioni, nel thread della SUA casella e col prompt del
+    titolare (il caso STC-4): la classificazione gira intera, ma proposte e
+    `supersedes` si scartano e i campi si copiano dalla ricevuta; senza voci
+    da chiudere nel thread, nessun run. E in quella modalità le mail
+    precedenti del thread non si chiudono come superate (`closeOlder`): la
+    lettura copiata non le ha lette, restano al giro dopo. Due copie ricevute si copiano come
+    sempre, e le proposte restano una per email e progetto
+    (`onConflictDoNothing`).
+  - **Una risposta del titolare tirata dentro col THREAD entra ammessa**
+    (`ingestThreadContext`): se è `SENT`, scritta da una persona e arrivata
+    DOPO il messaggio ricevuto che l'ha tirata dentro. Altrimenti, al resync
+    (le ricevute si elencano prima delle mandate) o con la mail del cliente
+    e la risposta nello stesso giro, sarebbe entrata come contesto e il ramo
+    della posta mandata l'avrebbe trovata già presente. Le mandate
+    PRECEDENTI e i fratelli ricevuti restano contesto. E il ramo della posta
+    mandata PROMUOVE una riga già presente come contesto se è `SENT`,
+    scritta da una persona, mai classificata e successiva a una mail
+    ricevuta del thread (al resync con X1, S, X2 entra prima X2, che tira
+    dentro S come contesto).
+  - Cosa NON cambia: le automazioni (`automationMailIn` è la posta
+    RICEVUTA), i fratelli (restano contesto), la potatura (una mandata
+    ammessa si pota al primo passo con le condizioni degli ammessi).
+    «Clienti in attesa» prende progetto, stato, importanza, oggetto e
+    segnale dall'ultima AMMESSA E RICEVUTA (senza `SENT`,
+    `waiting-customers.ts`), come prima; il cliente e «l'ultimo è mio»
+    riconoscono anche `SENT` (una risposta da un alias è mia). Il backfill
+    delle chiusure segna «(the mailbox owner)» le prove `SENT`.
   **`admitted = false` non diventa mai una card, in nessun percorso**: non
   viene classificato, non genera proposte, esiste per farsi leggere. Chi
   aggiunge un percorso che parte da `email_messages` verifichi quel campo.

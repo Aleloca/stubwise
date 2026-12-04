@@ -73,8 +73,12 @@ export async function listWaitingCustomers(): Promise<{ items: WaitingCustomer[]
         continue;
       // (c)
       if (at - Date.parse(lastExternal.at) <= WAIT_MS) continue;
-      // (a) ammesso, e il progetto da un suo messaggio classificato che vedo.
-      const admitted = ordered.filter((m) => !m.context && m.kind === "email");
+      // (a) ammesso e RICEVUTO (la posta mandata dalla casella, ammessa dal 3
+      // dic 2026, non conta: come il server), e il progetto da un suo messaggio
+      // classificato che vedo.
+      const admitted = ordered.filter(
+        (m) => !m.context && m.kind === "email" && m.from.email.toLowerCase() !== mine,
+      );
       if (admitted.length === 0) continue;
       const classified = admitted.filter(
         (m): m is MailMessage & { classification: { state: "done" } } =>
