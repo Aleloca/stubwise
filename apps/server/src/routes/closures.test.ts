@@ -24,6 +24,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { buildApp } from "../app.js";
 import { catalogEntries, createRouteCollector } from "../mcp/catalog.js";
+import { mailProposalCloseExecutor } from "@stubwise/notifications";
 import { addMember, createUserWithSession, fullSessionCookie } from "../test/fixtures.js";
 
 /**
@@ -481,6 +482,62 @@ describe("«Riapri» sulla VOCE: la chiusura nella vista di task, richiesta e pr
     const after = await read();
     expect(after.closure).toBeUndefined();
     expect(after.status).toBe("open");
+  });
+});
+
+describe("una proposta che una mail dice fatta ESEGUE le sue azioni (3 dic 2026)", () => {
+  it("la card dice «chiusa da sola» coi risultati; «Chiuse da sole» porta la task nata chiusa (con «Riapri»), non la proposta; la vista della task porta la chiusura", async () => {
+    // Gli altri test inseriscono task con numeri scritti a mano: il contatore va oltre.
+    await testDb.db.update(projects).set({ nextTicketNumber: 5000 }).where(eq(projects.id, projectId));
+    const mail = await seedEmailMessage(testDb.db, { subject: "Hotel" });
+    await addMember(app, projectId, mail.userId, "developer");
+    const who = { id: mail.userId, headers: { cookie: await fullSessionCookie(app, mail.userId) } };
+    const [first] = await testDb.db.select().from(emailMessages).where(eq(emailMessages.id, mail.messageId));
+    const [reply] = await testDb.db
+      .insert(emailMessages)
+      .values({ accountId: mail.accountId, gmailMessageId: randomUUID(), threadId: first!.threadId, fromAddress: "cliente@acme.test", subject: "Re: Hotel", receivedAt: new Date() })
+      .returning({ id: emailMessages.id });
+    const [proposal] = await testDb.db
+      .insert(emailProposals)
+      .values({
+        emailMessageId: mail.messageId,
+        projectId,
+        audience: "mail_recipients",
+        status: "proposed",
+        classification: { version: 2, summary: "s", actions: [{ type: "create_task", args: { title: "Spostare l'hotel" } }] },
+      })
+      .returning({ id: emailProposals.id });
+    await testDb.db.insert(emailProposalRecipients).values({ proposalId: proposal!.id, userId: mail.userId });
+
+    const applied = await testDb.db.transaction((tx) =>
+      applyClosure(tx, {
+        target: { kind: "email_proposal", id: proposal!.id, projectId },
+        source: { kind: "email", emailMessageId: reply!.id },
+        auto: true,
+        actorId: null,
+        executeProposal: mailProposalCloseExecutor("it"),
+      }),
+    );
+    expect(applied).toMatchObject({ ok: true, execution: { executed: true, bornClosed: 1 } });
+
+    const res = await app.inject({ method: "GET", url: `/api/me/mail/proposals/${proposal!.id}`, headers: who.headers });
+    expect(res.statusCode, res.body).toBe(200);
+    const card = mailProposalSchema.parse(res.json());
+    expect(card).toMatchObject({ status: "confirmed", alreadyDone: true, closedByMessage: true, decidedBy: null });
+    expect(card.closure).toBeUndefined();
+    const taskId = card.results[0]!.id;
+    const number = Number(card.results[0]!.code!.split("-").pop());
+
+    const home = await list(who, "applied");
+    expect(home.map((c) => c.target.kind)).not.toContain("email_proposal");
+    const born = home.find((c) => c.target.id === taskId);
+    expect(born).toMatchObject({ target: { kind: "task" }, auto: true, canReopen: true });
+
+    const view = await app.inject({ method: "GET", url: `/api/tasks/by-code/${projectCode}-${number}`, headers: who.headers });
+    expect(view.statusCode, view.body).toBe(200);
+    expect(taskViewSchema.parse(view.json()).closure).toMatchObject({ id: born!.id, canReopen: true, auto: true, source: "email" });
+    expect((await post(who, born!.id, "reopen")).statusCode).toBe(200);
+    expect((await familyOf(taskId)).family).toBe("todo");
   });
 });
 

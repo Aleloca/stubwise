@@ -23,6 +23,14 @@ export { MANDATORY_KINDS, publishNotification, type PublishOpts } from "./publis
 export { isCollaboratorRequest, publishRequestCreated, type RequestCreatedInput } from "./request-created.js";
 // La sola porta per creare un ticket: la riga e l'avviso `task.assigned`
 // nella stessa transazione (`docs/invariants/tasks.md`).
+// Lo spostato dal server il 3 dic 2026, perché lo usa anche il worker: le
+// azioni di una proposta della posta chiusa da sola (`mail-proposal-actions.ts`),
+// e ciò da cui dipendono. Il server le ri-esporta dai suoi moduli di prima.
+export * from "./already-done.js";
+export * from "./backlog-intake.js";
+export * from "./comment-write.js";
+export * from "./mail-proposal-actions.js";
+export * from "./ticket-patch.js";
 export {
   ASSIGNED_NOTICE_ON_CREATE,
   assignedOnCreateRecipient,

@@ -584,6 +584,7 @@ describe("le note STORICHE valgono con il loro `written_at`", () => {
 
 describe("il marcatore del giro (0255) e il rollback del deploy-log", () => {
   it("le righe del giro portano `backfill_run_id`, quelle della posta (#170) no; il rollback del deploy-log riapre e toglie SOLO il lavoro del giro", async () => {
+    const marker = async (targetId: string) => (await db.select({ m: closures.backfillRunId }).from(closures).where(eq(closures.targetId, targetId)))[0]!.m;
     const p = await project();
     const account = await mailbox();
     const byBackfill = await task(p.projectId, "Spostare DB Hotel");
@@ -592,16 +593,39 @@ describe("il marcatore del giro (0255) e il rollback del deploy-log", () => {
     await commit(p.repositoryId, "feat: filtro per data", "Aggiunge il filtro per data.");
     const by170 = await task(p.projectId, "Chiusa dalla posta");
     const card170 = await task(p.projectId, "Card dalla posta");
+    // Una proposta APERTA del thread, che il giro chiude: dal 3 dic 2026 esegue le sue azioni.
+    const propThread = `t-${randomUUID()}`;
+    const propFirst = await mail(account, propThread, ago(12), { text: "Potete esportare il catalogo?" });
+    const [openProposal] = await db
+      .insert(emailProposals)
+      .values({
+        emailMessageId: propFirst.id,
+        projectId: p.projectId,
+        rfcMessageId: propFirst.rfcMessageId,
+        audience: "mail_recipients",
+        status: "proposed",
+        createdAt: ago(12),
+        classification: { version: 2, summary: "Esportare il catalogo", actions: [{ type: "create_task", args: { title: "Catalogo esportato" } }, { type: "create_backlog_item", args: { title: "Esportazione periodica" } }] },
+      })
+      .returning({ id: emailProposals.id });
+    await mail(account, propThread, ago(1), { text: "Catalogo esportato, è tutto online." });
     const inizio = new Date(Date.now() - 60_000);
     const runner = new FakeRunner((prompt) => ({
       resolutions: [
         { target: itemId(prompt, "Spostare DB Hotel"), confidence: "high", evidence: [evidenceId(prompt, SECRET_MAIL_TEXT)] },
         { target: itemId(prompt, "Filtro per data"), confidence: "high", evidence: [evidenceId(prompt, "filtro per data")] },
+        { target: itemId(prompt, "Esportare il catalogo"), confidence: "high", evidence: [evidenceId(prompt, "Catalogo esportato")] },
       ],
     }));
     const lines: string[] = [];
     const report = await runBackfill(deps(runner, lines), options());
-    expect(report).toMatchObject({ closed: 1, cards: 1 });
+    expect(report).toMatchObject({ closed: 2, cards: 1 });
+    const [executed] = await db.select().from(emailProposals).where(eq(emailProposals.id, openProposal!.id));
+    expect(executed).toMatchObject({ status: "actioned", outcome: { type: "already_done", auto: true } });
+    const bornTask = executed!.results!.find((r) => r.kind === "task")!.id;
+    const bornRequest = executed!.results!.find((r) => r.kind === "request")!.id;
+    expect(await family(bornTask)).toBe("closed");
+    expect(await marker(bornTask)).toBe(report.runId);
     expect(lines.join("\n")).toContain(`Giro ${report.runId}`);
     // Nella stessa finestra, la posta della #170 chiude una task e ne propone un'altra.
     const th170 = await threadFor(account, p.projectId, [by170]);
@@ -609,7 +633,6 @@ describe("il marcatore del giro (0255) e il rollback del deploy-log", () => {
     const thCard = await threadFor(account, p.projectId, [card170]);
     expect(await db.transaction((tx) => suggestClosure(tx, { target: { kind: "task", id: card170, projectId: p.projectId }, source: { kind: "email", emailMessageId: thCard.resolved!.id } }))).toMatchObject({ ok: true });
 
-    const marker = async (targetId: string) => (await db.select({ m: closures.backfillRunId }).from(closures).where(eq(closures.targetId, targetId)))[0]!.m;
     expect(await marker(byBackfill)).toBe(report.runId);
     expect(await marker(cardByBackfill)).toBe(report.runId);
     expect(await marker(by170)).toBeNull();
@@ -621,8 +644,19 @@ describe("il marcatore del giro (0255) e il rollback del deploy-log", () => {
     expect(from).toBeGreaterThan(0);
     const block = log.slice(from, log.indexOf("```", from)).replaceAll("<giro>", report.runId).replaceAll("<inizio>", inizio.toISOString());
     const statements = block.split(/;\s*$/m).map((st) => st.trim()).filter((st) => st.replace(/--.*$/gm, "").trim() !== "");
-    expect(statements).toHaveLength(3);
+    expect(statements).toHaveLength(6);
     for (const st of statements) await db.execute(sql.raw(st));
+
+    // La proposta eseguita dal giro: le voci nate NON si riaprono (task scartata, richiesta archiviata,
+    // nessuna riga di chiusura), e la proposta torna chiusa da una mail come prima.
+    const [taskAfter] = await db.select({ family: projectStatuses.family, role: projectStatuses.legacyStatus }).from(tickets).innerJoin(projectStatuses, eq(projectStatuses.id, tickets.statusId)).where(eq(tickets.id, bornTask));
+    expect(taskAfter).toEqual({ family: "closed", role: "closed" });
+    const [requestAfter] = await db.select({ status: backlogItems.status }).from(backlogItems).where(eq(backlogItems.id, bornRequest));
+    expect(requestAfter!.status).toBe("archived");
+    expect(await db.select().from(closures).where(eq(closures.targetId, bornTask))).toEqual([]);
+    expect(await db.select().from(closures).where(eq(closures.targetId, bornRequest))).toEqual([]);
+    const [proposalAfter] = await db.select().from(emailProposals).where(eq(emailProposals.id, openProposal!.id));
+    expect(proposalAfter).toMatchObject({ status: "ignored", results: null, outcome: { type: "resolved_by_message" } });
 
     expect(await family(byBackfill)).not.toBe("closed");
     expect((await db.select().from(closures).where(eq(closures.targetId, byBackfill)))[0]).toMatchObject({ state: "reopened" });
@@ -630,6 +664,32 @@ describe("il marcatore del giro (0255) e il rollback del deploy-log", () => {
     expect(await family(by170)).toBe("closed");
     expect((await db.select().from(closures).where(eq(closures.targetId, by170)))[0]).toMatchObject({ state: "applied" });
     expect((await db.select().from(closures).where(eq(closures.targetId, card170)))[0]).toMatchObject({ state: "suggested" });
+  });
+
+  it("--dry su una proposta che si chiuderebbe da sola dice quali azioni eseguirebbe (3 dic 2026), senza scrivere niente", async () => {
+    const p = await project();
+    const account = await mailbox();
+    const thread = `t-${randomUUID()}`;
+    const first = await mail(account, thread, ago(12), { text: "Potete esportare il catalogo?" });
+    await db.insert(emailProposals).values({
+      emailMessageId: first.id,
+      projectId: p.projectId,
+      rfcMessageId: first.rfcMessageId,
+      audience: "mail_recipients",
+      status: "proposed",
+      createdAt: ago(12),
+      classification: { version: 2, summary: "Esportare il catalogo", actions: [{ type: "create_task", args: { title: "TITOLO DEL MODELLO" } }, { type: "comment_ticket", args: { ticketId: randomUUID(), body: "x" } }] },
+    });
+    await mail(account, thread, ago(1), { text: "Catalogo esportato, è tutto online." });
+    const runner = new FakeRunner((prompt) => ({
+      resolutions: [{ target: itemId(prompt, "Esportare il catalogo"), confidence: "high", evidence: [evidenceId(prompt, "Catalogo esportato")] }],
+    }));
+    const lines: string[] = [];
+    await runBackfill(deps(runner, lines, true), options({ dry: true }));
+    const out = lines.join("\n");
+    expect(out).toContain("chiuderebbe da sola (eseguirebbe create_task×1, comment_ticket×1)");
+    expect(out).not.toContain("TITOLO DEL MODELLO");
+    expect(await db.select().from(closures)).toHaveLength(0);
   });
 
   it("--dry non scrive righe, quindi nessun marcatore; il giro non lo stampa", async () => {

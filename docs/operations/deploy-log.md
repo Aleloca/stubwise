@@ -8421,7 +8421,8 @@ deploy o di un rollback che la tocca.
   -- nelle prime ore: chiusure per fonte, stato e tipo
   select source, state, auto, target_kind, count(*) from closures group by 1, 2, 3, 4;
   -- mai più di 2 automatiche per mail
-  select source_ref, count(*) from closures where source = 'email' and auto group by 1 having count(*) > 2;
+  -- dal 3 dic 2026 le righe di ciò che nasce chiuso (source_code proposal:…) non contano per il tetto
+  select source_ref, count(*) from closures where source = 'email' and auto and (source_code is null or source_code not like 'proposal:%') group by 1 having count(*) > 2;
   ```
   La seconda query deve restituire 0 righe. La mattina dopo il primo giro
   notturno, le card con `source = 'release'` hanno `source_code` = il codice
@@ -8537,7 +8538,8 @@ deploy o di un rollback che la tocca.
   -- quello che ha fatto il backfill (il marcatore del giro, 0255)
   select backfill_run_id, source, state, auto, target_kind, count(*) from closures where backfill_run_id is not null group by 1, 2, 3, 4, 5;
   -- mai più di 2 automatiche per mail (il tetto della #170 vale anche qui)
-  select source_ref, count(*) from closures where source = 'email' and auto group by 1 having count(*) > 2;
+  -- dal 3 dic 2026 le righe di ciò che nasce chiuso (source_code proposal:…) non contano per il tetto
+  select source_ref, count(*) from closures where source = 'email' and auto and (source_code is null or source_code not like 'proposal:%') group by 1 having count(*) > 2;
   -- il costo
   select count(*), sum(cost_usd) from agent_runs where operation = 'closures_backfill' and created_at >= '<inizio>';
   ```
@@ -8553,8 +8555,45 @@ deploy o di un rollback che la tocca.
   giro si CANCELLANO (nessuno le ha decise: così un giro successivo le può
   riproporre); una card della posta a cui il giro si è solo unito non porta
   il marcatore e resta.
+  ⚠️ **Dal 3 dic 2026 una proposta chiusa da sola ESEGUE le sue azioni**
+  («Una proposta chiusa da una mail esegue le sue azioni», in fondo): le
+  task e le richieste NATE chiuse dal giro (righe `closures` col marcatore e
+  `source_code` `proposal:<id>`) NON si riaprono — esistono solo per il
+  giro. I primi tre passi qui sotto mettono le task nate in uno stato
+  «scartato» del progetto (`closed`, se nessuno le ha toccate dopo; le
+  richieste nascono già `archived`), riportano la proposta a com'era prima
+  di quel rilascio (`ignored` + `resolved_by_message`, senza risultati: si
+  ripropone dalla Posta) e cancellano le righe di ciò che è nato. Restano,
+  da guardare a mano: i commenti di sistema, le patch delle task e le righe
+  del registro decisioni (`source_ref` con `auto` e la proposta) che quelle
+  proposte hanno scritto, e i traguardi nati chiusi.
   ```sql
   -- ROLLBACK DEL GIRO DEL BACKFILL
+  -- 1. le task NATE chiuse da una proposta eseguita dal giro: in uno stato «scartato», se nessuno le ha toccate dopo
+  with giri(id) as (values ('<giro>'::uuid))
+  update tickets t set status_id = stubwise_status_for_legacy(t.project_id, 'closed', t.status_id), updated_at = now()
+    from closures c
+   where c.backfill_run_id in (select id from giri)
+     and c.source_code like 'proposal:%' and c.target_kind = 'task' and c.state = 'applied'
+     and t.id = c.target_id and t.status_id = (c.previous->>'closedStatusId')::uuid
+     and not exists (select 1 from ticket_events e where e.ticket_id = t.id
+                      and e.created_at >= c.decided_at
+                      and coalesce(e.payload->>'closureId', '') <> c.id::text);
+
+  -- 2. la proposta eseguita dal giro torna chiusa da una mail come prima del 3 dic 2026
+  with giri(id) as (values ('<giro>'::uuid))
+  update email_proposals p set status = 'ignored', results = null, decided_by_user_id = null, decided_at = null,
+         outcome = jsonb_build_object('type', 'resolved_by_message', 'byEmailMessageId', p.outcome->>'byEmailMessageId'),
+         updated_at = now()
+   where p.status = 'actioned' and p.outcome->>'type' = 'already_done' and p.outcome->>'auto' = 'true'
+     and exists (select 1 from closures c where c.backfill_run_id in (select id from giri)
+                  and c.target_kind = 'email_proposal' and c.target_id = p.id and c.state = 'applied');
+
+  -- 3. via le righe di ciò che è nato chiuso dal giro (non un «Riapri» di una persona: quella traccia resta)
+  with giri(id) as (values ('<giro>'::uuid))
+  delete from closures c where c.backfill_run_id in (select id from giri) and c.source_code like 'proposal:%' and c.state <> 'reopened';
+
+  -- 4. le task chiuse da sole dal giro: si riaprono
   with giri(id) as (values ('<giro>'::uuid)),
   riaperte as (
     update tickets t set status_id = (c.previous->>'statusId')::uuid,
@@ -8575,6 +8614,7 @@ deploy o di un rollback che la tocca.
   update closures c set state = 'reopened', reopened_at = now()
     from riaperte r where c.id = r.id;
 
+  -- 5. le richieste chiuse da sole dal giro: si riaprono
   with giri(id) as (values ('<giro>'::uuid)),
   riaperte as (
     update backlog_items b set status = (c.previous->>'status')::backlog_item_status,
@@ -8589,6 +8629,7 @@ deploy o di un rollback che la tocca.
   update closures c set state = 'reopened', reopened_at = now()
     from riaperte r where c.id = r.id;
 
+  -- 6. le card nuove del giro
   with giri(id) as (values ('<giro>'::uuid))
   delete from closures c
    where c.backfill_run_id in (select id from giri) and c.state = 'suggested';
@@ -8710,3 +8751,59 @@ deploy o di un rollback che la tocca.
   alla creazione restano normali `task.assigned` (kind già noto al server
   di prima), e il server di prima smette solo di pubblicarne di nuove alla
   creazione.
+
+- **«Una proposta chiusa da una mail esegue le sue azioni» (3 dic 2026)**:
+  ramo `fix/chiusura-esegue-azioni`. Regole in `docs/invariants/closures.md`
+  («Una proposta chiusa da sola ESEGUE le sue azioni», e l'eccezione datata
+  in «Il registro solo alla conferma di una persona»). Una proposta della
+  posta che una mail del thread dice fatta non finisce più `ignored`: esegue
+  TUTTE le sue azioni come «Già fatta», senza persona (task, richiesta e
+  traguardo nati chiusi, commento e patch come nella conferma,
+  `record_decision` nel registro da template con `decided_by_user_id` null
+  e `auto: true` nel `source_ref`). Ogni task o richiesta nata chiusa ha una
+  riga `closures` `applied`/automatica (`source_code = 'proposal:<id>'`,
+  fuori dai tetti): sta in «Chiuse da sole» e «Riapri» la rimette aperta.
+  La vista della proposta guadagna `closedByMessage` (additivo, default
+  falso). Il ciclo delle azioni, `patchTicket`, la scrittura dei commenti,
+  l'intake e «Già fatta» si spostano in `@stubwise/notifications` (il
+  server li ri-esporta). Nessuna migrazione, nessuna env, nessun
+  `notification_kind` nuovo, prompt della classificazione invariato
+  (`golden:closures` non va rilanciato).
+  **Ordine**: `server`, poi `worker` (il worker comincia a scrivere gli
+  esiti nuovi: il server nuovo li mostra bene e toglie da «Chiuse da sole»
+  la riga della proposta eseguita). Per il worker le regole di sempre:
+  nessun riavvio con lavoro dell'agente, generazioni Docs o un giro
+  notturno in corso. `caddy` non cambia (il desktop non legge ancora
+  `closedByMessage`: una proposta così si legge «Segnata già fatta» senza
+  nome finché il desktop non ha l'etichetta sua).
+  **Dopo il deploy, la proposta chiusa prima** (in produzione
+  `4c2a3fa2-3894-4835-814b-ad1391200317`, una `create_task`), da
+  `/opt/stubwise`:
+  ```sh
+  docker compose exec worker node dist/closures/execute-resolved.js --proposal 4c2a3fa2-3894-4835-814b-ad1391200317 --dry
+  docker compose exec worker node dist/closures/execute-resolved.js --proposal 4c2a3fa2-3894-4835-814b-ad1391200317
+  ```
+  Il primo dice cosa nascerebbe senza scrivere; il secondo esegue, in una
+  transazione. Idempotente: rilanciato stampa «già eseguita». Se stampa
+  «NON eseguita (<motivo>)» non ha scritto niente (`not_resolved`: non è
+  una proposta chiusa da una mail; `no_closure`: la sua chiusura è stata
+  riaperta; `choose_project`, `project_archived`, `invalid_assignee`,
+  `action_failed:…`: il ripiego).
+  **Controllo dopo il deploy**:
+  ```sql
+  select id, status, decided_by_user_id, outcome, results from email_proposals
+   where outcome->>'type' = 'already_done' and outcome->>'auto' = 'true' order by decided_at desc limit 5;
+  select target_kind, target_id, state, source_code from closures where source_code like 'proposal:%' order by decided_at desc limit 10;
+  ```
+  **Rollback**: prima il `worker` (smette di eseguire le proposte), poi il
+  `server`, senza pulizie obbligatorie: per il server di prima una proposta
+  eseguita è una confermata «già fatta» qualunque, e le righe
+  `proposal:<id>` sono chiusure automatiche normali (fonte `email`), che
+  sanno riaprirsi. Due differenze accettate sotto l'immagine di prima: la
+  riga della proposta eseguita ricompare in «Chiuse da sole» con un
+  «Riapri» che risponde 409 `changed_after` (la proposta non è più
+  `ignored`), e il worker di prima conta anche le righe `proposal:<id>` nei
+  tetti (più prudente, non meno). Le task, le richieste e le righe del
+  registro nate restano. Il ROLLBACK DEL GIRO del backfill (voce «Backfill
+  delle chiusure») sa disfare anche le proposte eseguite da un giro: scarta
+  le task nate e riporta la proposta chiusa da una mail com'era prima.

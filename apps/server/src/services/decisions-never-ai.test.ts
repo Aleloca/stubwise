@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   agentQuestions,
+  applyClosure,
   aiJobs,
   backlogItems,
   closures,
@@ -21,6 +22,7 @@ import {
 } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import { roleInsert, seedEmailMessage, seedRepository, startTestDb } from "@stubwise/db/testing";
+import { mailProposalCloseExecutor } from "@stubwise/notifications";
 import { createTicket } from "../db/tickets.js";
 
 /**
@@ -45,6 +47,14 @@ import { createTicket } from "../db/tickets.js";
  *
  * Chi aggiunge un "riassunto migliore" a una decisione fa fallire questo test.
  * È il punto: la riga giusta da cambiare non è questa, è quella scelta.
+ *
+ * ⚠️ ECCEZIONE, 3 dic 2026, decisione del maintainer: una proposta della posta
+ * che una mail del thread dice FATTA si chiude da sola ESEGUENDO le sue
+ * azioni, `record_decision` compresa. Quella riga del registro nasce dal
+ * GIUDIZIO del modello («questa mail dice che è fatta»), senza una persona
+ * (`decided_by_user_id` null, `auto: true` nel `source_ref`). Il TESTO resta
+ * però un template (`decision.email.*`): il modello decide SE la riga nasce,
+ * mai cosa dice. Lo verifica il caso «la chiusura automatica» qui sotto.
  */
 
 const anthropicSpies = vi.hoisted(() => ({
@@ -349,6 +359,58 @@ describe("il registro decisioni non è mai scritto dall'AI — «Già fatta»", 
   });
 });
 
+describe("il registro decisioni non è mai scritto dall'AI — la chiusura automatica di una proposta (eccezione del 3 dic 2026)", () => {
+  it("il `record_decision` di una proposta che una mail dice fatta nasce senza persona, col segno `auto`, da template, senza chiamare nessun agente", async () => {
+    const [workspace] = await db
+      .insert(googleWorkspaces)
+      .values({ name: "Acme", domains: ["acme.test"], clientId: "client-id", clientSecretEncrypted: "blob" })
+      .returning({ id: googleWorkspaces.id });
+    const [account] = await db
+      .insert(googleAccounts)
+      .values({ userId: maintainer.id, workspaceId: workspace!.id, email: `auto-${randomUUID()}@acme.test`, googleSub: `sub-${randomUUID()}`, refreshTokenEncrypted: "blob" })
+      .returning({ id: googleAccounts.id });
+    const threadId = `t-${randomUUID()}`;
+    const mail = (subject: string) =>
+      db
+        .insert(emailMessages)
+        .values({ accountId: account!.id, gmailMessageId: `m-${randomUUID()}`, threadId, rfcMessageId: `<${randomUUID()}@cliente.test>`, fromAddress: "laura@cliente.test", subject, receivedAt: new Date() })
+        .returning({ id: emailMessages.id, rfc: emailMessages.rfcMessageId });
+    const [first] = await mail("Decisione");
+    const [reply] = await mail("Re: Decisione");
+    const [proposal] = await db
+      .insert(emailProposals)
+      .values({
+        emailMessageId: first!.id,
+        projectId,
+        rfcMessageId: first!.rfc,
+        audience: "mail_recipients",
+        status: "proposed",
+        classification: { version: 2, summary: "x", actions: [{ type: "record_decision", args: { title: "Titolo scritto dal modello", decision: "Testo generato dal modello, mai usato nel registro." } }] },
+      })
+      .returning({ id: emailProposals.id });
+
+    const result = await db.transaction((tx) =>
+      applyClosure(tx, {
+        target: { kind: "email_proposal", id: proposal!.id, projectId },
+        source: { kind: "email", emailMessageId: reply!.id },
+        auto: true,
+        actorId: null,
+        executeProposal: mailProposalCloseExecutor("it"),
+      }),
+    );
+    expect(result).toMatchObject({ ok: true, execution: { executed: true } });
+
+    const rows = await db.select().from(projectDecisions).where(sql`${projectDecisions.sourceRef}->>'proposalId' = ${proposal!.id}`);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ source: "email", decidedByUserId: null, sourceRef: { auto: true, byEmailMessageId: reply!.id } });
+    expect(rows[0]!.title).toBe("Decisione dalla posta: Decisione");
+    expect(JSON.stringify(rows[0])).not.toContain("dal modello");
+    // Nessuna riga riassuntiva di «Già fatta»: nessuno ha deciso.
+    expect(await db.select().from(projectDecisions).where(eq(projectDecisions.sourceKey, `email:already_done:${proposal!.id}`))).toEqual([]);
+    expectNoAgentCalled();
+  });
+});
+
 describe("il registro decisioni non è mai scritto dall'AI — la conferma di una chiusura", () => {
   it("«Chiudi» su una card «Sembra fatta» scrive la decisione da template, senza chiamare nessun agente", async () => {
     const [task] = await db
@@ -439,7 +501,12 @@ describe("il registro decisioni non è mai scritto dall'AI — sul sorgente", ()
     "./mail-proposals-decide.ts",
     // «Già fatta» (1 dic 2026): lo stato finale di ciò che nasce e la riga
     // del registro da TEMPLATE (`decision.alreadyDone.*`), per posta e calendario.
+    // Dal 3 dic 2026 l'implementazione sta nel package (il server la ri-esporta).
     "./already-done.ts",
+    "../../../../packages/notifications/src/already-done.ts",
+    // 3 dic 2026: l'esecutore condiviso delle azioni di una proposta (conferma,
+    // «Già fatta», chiusura automatica): `record_decision` da TEMPLATE, mai un run.
+    "../../../../packages/notifications/src/mail-proposal-actions.ts",
     // Chiusure automatiche: la conferma di una card «Sembra fatta» scrive nel
     // registro da TEMPLATE (`decision.closure.*`), e lo scrittore unico delle
     // chiusure non esegue run (le automatiche non entrano nel registro).
