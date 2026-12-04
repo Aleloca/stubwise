@@ -153,6 +153,28 @@ describe("clienti di progetto: scrivere", () => {
     expect(state.projectClients.find((c) => c.id === ACME)!.contacts).toHaveLength(2);
   });
 
+  it("rinominare un cliente rinomina la sua cartella, anche se era stata rinominata a mano; «(2)» se il nome c'è già (decisione del maintainer)", async () => {
+    const folder = () => state.driveFolders.find((f) => f.id === "dfo-aud-cl-acme")!;
+    folder().name = "Acme vecchia";
+    ok(await projectSettings.updateProjectClient(AUD, ACME, { name: "Acme Group" }));
+    expect(folder().name).toBe("Acme Group");
+    // Una sorella con quel nome sotto «Clienti»: la cartella prende «(2)».
+    state.driveFolders.push({
+      id: "dfo-aud-occupata",
+      projectId: AUD,
+      parentId: "dfo-aud-clienti",
+      name: "Acme Italia",
+      clientId: null,
+      createdById: LEAD,
+      createdAt: "2026-12-01T09:00:00Z",
+    });
+    ok(await projectSettings.updateProjectClient(AUD, ACME, { name: "acme italia" }));
+    expect(folder().name).toBe("acme italia (2)");
+    // Cambiare solo il responsabile non tocca la cartella.
+    ok(await projectSettings.updateProjectClient(AUD, ACME, { responsibleUserId: null }));
+    expect(folder().name).toBe("acme italia (2)");
+  });
+
   it("i contatti: aggiunge e toglie; la voce dice il tipo, mai il valore", async () => {
     const { client } = ok(await projectSettings.addProjectClientContact(AUD, ACME, { kind: "email", value: " Anna@ACME.example " }));
     const added = client.contacts!.find((c) => c.value === "anna@acme.example")!;

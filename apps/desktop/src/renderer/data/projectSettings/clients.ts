@@ -85,11 +85,11 @@ function clientsRoot(projectId: string, me: string): string {
   return folder.id;
 }
 
-/** Il primo nome libero fra le sorelle: «Acme», «Acme (2)»… */
-function freeFolderName(projectId: string, parentId: string, name: string): string {
+/** Il primo nome libero fra le sorelle (esclusa `exceptId`): «Acme», «Acme (2)»… */
+function freeFolderName(projectId: string, parentId: string | null, name: string, exceptId?: string): string {
   const taken = new Set(
     state.driveFolders
-      .filter((f) => f.projectId === projectId && f.parentId === parentId)
+      .filter((f) => f.projectId === projectId && f.parentId === parentId && f.id !== exceptId)
       .map((f) => f.name.toLowerCase()),
   );
   if (!taken.has(name.toLowerCase())) return name;
@@ -200,7 +200,14 @@ export async function updateProjectClient(
   const responsibleChanged =
     patch.responsibleUserId !== undefined && patch.responsibleUserId !== client.responsibleUserId;
   if (!renamed && !responsibleChanged) return { ok: true, client: viewOf(me, client) };
-  if (renamed) client.name = name!;
+  if (renamed) {
+    client.name = name!;
+    // Decisione del maintainer (5 dic 2026): la cartella radice del cliente
+    // prende il nome nuovo nella stessa scrittura, anche se era stata
+    // rinominata a mano; «(2)» se fra le sorelle c'è già.
+    const folder = state.driveFolders.find((f) => f.id === client.rootFolderId);
+    if (folder) folder.name = freeFolderName(folder.projectId, folder.parentId, client.name, folder.id);
+  }
   if (responsibleChanged) client.responsibleUserId = patch.responsibleUserId!;
   recordChange({
     kind: "project.client_updated",
