@@ -328,7 +328,11 @@ function renderMailProposal(p: MailProposalView): string {
   const choose = (p.actions ?? []).find((a) => a.type === "choose_project");
   const candidates = Array.isArray(choose?.args?.projectIds) ? (choose!.args!.projectIds as string[]) : [];
   const actions = choose
-    ? [`    scegli il progetto (choose_project con project_id): ${candidates.join(", ") || "nessun candidato"}`]
+    ? [
+        `    scegli il progetto (choose_project con project_id): ${candidates.join(", ") || "nessun candidato"}` +
+          // La posta accetta anche un altro progetto che chi sceglie vede (4 dic 2026); il calendario solo i candidati.
+          (p.calendarOrigin ? "" : " — oppure un altro progetto che vedi (list_projects)"),
+      ]
     : (p.actions ?? []).map((a, i) => `    ${i}. ${a.label || a.type}${blocked.has(i) ? " (bloccata: ti manca il permesso nel progetto)" : ""}`);
   const can = [p.canConfirm ? "confermare" : null, p.canAlreadyDone ? "segnare già fatta" : null, p.canHand ? "passare" : null, p.canReassign ? "spostare" : null].filter(Boolean);
   return [

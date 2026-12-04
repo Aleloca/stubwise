@@ -444,8 +444,9 @@ export async function processMeetingNotes(deps: MeetingPhaseDeps): Promise<numbe
 
       // 3b. Le proposte, coi candidati: il progetto dell'evento, o quelli degli invitati.
       const viewers = await meetingViewerIds(deps.db, note.id);
-      const all = await loadCandidateProjects(deps.db, viewers);
-      const candidatesP = note.projectId ? all.filter((c) => c.id === note.projectId) : all;
+      // Il progetto dell'evento si carica direttamente, se uno degli invitati ne
+      // è membro (come prima): il tetto dei candidati non lo taglia (review della #190).
+      const candidatesP = await loadCandidateProjects(deps.db, viewers, note.projectId ? { chosenProjectId: note.projectId, chosenVisibleTo: viewers } : {});
       let projects: { projectId: string; actions: ClassifyV2ProposalClassification["actions"] }[] = [];
       if (candidatesP.length > 0) {
         const proposalsRun = await runMeeting(deps, message.id, note.projectId, buildMeetingProposalsPrompt(lang, { title, text, candidates: candidatesP }));

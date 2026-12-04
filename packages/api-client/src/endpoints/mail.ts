@@ -189,7 +189,10 @@ export function createMailEndpoints(request: ApiRequest) {
      * Decidere (area 6, F2). L'esito 200 è `MailProposalDecision`; gli errori
      * sono `ApiError`: 409 `already_handled` (con `decidedBy` nei `details`),
      * 403 `forbidden`, 400 `invalid_selection` / `invalid_edits` /
-     * `invalid_assignee` / `invalid_target`, 404 `not_found`.
+     * `invalid_assignee` / `invalid_target`, 404 `not_found`. La scelta del
+     * progetto (`chooseProposalProject`) può dare anche 400
+     * `already_in_project`: la mail ha già una proposta, viva o decisa, su
+     * quel progetto (4 dic 2026; dall'inbox lo stesso codice).
      */
     confirmProposal(id: string, body: { indices?: number[]; edits?: Record<string, Record<string, unknown>> } = {}): Promise<Reader<MailProposalDecision>> {
       return request("POST", `/api/me/mail/proposals/${seg(id)}/confirm`, body, mailProposalDecisionSchema);
