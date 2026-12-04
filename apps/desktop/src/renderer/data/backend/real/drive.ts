@@ -75,7 +75,14 @@ function contentOf(status: ServerDriveFileRow["contentStatus"] | string | null):
 
 function rowOf(raw: ServerDriveFileRow, codes: Map<string, string> | null): DriveFileRow {
   // F5b: i campi di un riferimento a Google stanno nello schema (72), coi default.
-  const r = raw as ServerDriveFileRow & { unavailable?: string | null };
+  // Cartelle del Drive (4 dic 2026): `driveFolderId`, `driveFolderPath` e
+  // `permissions.move` mancano a un server di prima e a una riga letta cruda
+  // (`googleRowOf`): si difendono qui, nel punto di lettura.
+  const r = raw as ServerDriveFileRow & {
+    unavailable?: string | null;
+    driveFolderId?: string | null;
+    driveFolderPath?: string | null;
+  };
   const google = r.source === "google";
   return {
     id: r.id,
@@ -93,6 +100,8 @@ function rowOf(raw: ServerDriveFileRow, codes: Map<string, string> | null): Driv
     // Un riferimento Google ha la data di Google; un caricato quella del caricamento.
     modifiedAt: r.modifiedAt ?? r.addedAt,
     folderLinkId: r.folder?.id ?? null,
+    driveFolderId: r.driveFolderId ?? null,
+    driveFolderPath: r.driveFolderPath ?? null,
     googleFileId: r.googleFileId ?? null,
     googleOwner: r.googleOwner ?? null,
     hidden: r.hidden === true,
@@ -122,7 +131,7 @@ function rowOf(raw: ServerDriveFileRow, codes: Map<string, string> | null): Driv
     hiddenBy: r.hiddenBy ? { personId: r.hiddenBy.personId ?? "", at: r.hiddenBy.at } : null,
     // `retry` lo calcola il server (`drive.manage` su `no_text` o `error`);
     // la pagina offre «Retry» solo su `error`, come il prototipo (decisione C(a)).
-    permissions: r.permissions,
+    permissions: { ...r.permissions, move: r.permissions?.move ?? false },
   };
 }
 

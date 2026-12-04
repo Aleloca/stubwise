@@ -210,13 +210,15 @@ describe("Drive: elenco e dettaglio", () => {
   it("i permessi delle azioni li calcola il server", async () => {
     as("p-marco");
     const own = await drive.getDriveFile("drv-aud-2");
-    expect(own!.permissions).toEqual({ delete: true, remove: false, hide: false, retry: false });
+    // `move` (cartelle del Drive, 4 dic 2026): il proprio caricato, con drive.upload.
+    expect(own!.permissions).toEqual({ delete: true, remove: false, hide: false, retry: false, move: true });
     const contract = await drive.getDriveFile("drv-aud-7");
     expect(contract!.permissions).toEqual({
       delete: false,
       remove: false,
       hide: false,
       retry: false,
+      move: false,
     });
     as("p-laura");
     const lauraContract = await drive.getDriveFile("drv-aud-7");

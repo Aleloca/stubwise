@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appClient, setAppClientForTests } from "./client";
-import { drive } from "./drive";
+import { drive, googleRowOf } from "./drive";
 import { installFakeServer, ME_ID, PROJECT_ID, serverProject } from "./fakeServer";
 
 // Il Drive nella build app (area 5, fetta 2): i caricati «come oggi», senza
@@ -72,9 +72,30 @@ describe("il Drive nella build app: le letture", () => {
         unavailable: null,
         folder: null,
         googleFileId: null,
-        permissions: { delete: true, remove: false, hide: false, retry: false },
+        // `move` è del contratto delle cartelle (4 dic 2026): assente dal server, false.
+        permissions: { delete: true, remove: false, hide: false, retry: false, move: false },
       }),
     ]);
+  });
+
+  it("cartelle del Drive (4 dic 2026): una riga del server SENZA driveFolderId, driveFolderPath e permissions.move dà null, null e false", async () => {
+    // La fixture non ha i campi nuovi apposta (un server di prima): è la prova della difesa.
+    installFakeServer({
+      "GET /api/projects": { body: [serverProject({ memberIds: [] })] },
+      [`GET /api/projects/${PROJECT_ID}/drive/files`]: { body: { items: [serverRow()] } },
+    });
+    const [row] = await drive.listDriveFiles({ projectId: PROJECT_ID, sort: "name" });
+    expect(row).toMatchObject({ driveFolderId: null, driveFolderPath: null, permissions: { move: false } });
+    // E una riga letta cruda (le scritture su Google, `googleRowOf`), senza lo schema che mette i default.
+    const raw = googleRowOf(serverRow());
+    expect(raw.driveFolderId).toBeNull();
+    expect(raw.driveFolderPath).toBeNull();
+    expect(raw.permissions.move).toBe(false);
+    // Con i campi, li porta.
+    const inFolder = googleRowOf(
+      serverRow({ driveFolderId: FILE_ID, driveFolderPath: "Contratti/2026", permissions: { delete: true, remove: false, hide: false, retry: false, move: true } }),
+    );
+    expect(inFolder).toMatchObject({ driveFolderId: FILE_ID, driveFolderPath: "Contratti/2026", permissions: { move: true } });
   });
 
   it("senza progetto l'elenco globale", async () => {
