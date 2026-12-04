@@ -357,6 +357,26 @@ describe("la Posta nella build app", () => {
     expect(screen.getByRole("button", { name: /Audin AI/ })).toBeEnabled();
   });
 
+  it("4 dic 2026: `invalid_target` su un CANDIDATO (permessi persi) è l'errore generico, non «can't be chosen… yet»", async () => {
+    proposals = [
+      {
+        ...proposal,
+        actions: [{ type: "choose_project", args: { projectIds: [PROJECT_ID] }, label: "Which project is this about?" }],
+        canConfirm: false,
+        canHand: false,
+        canReassign: false,
+      },
+    ];
+    seen = installFakeServer({
+      ...routes(),
+      [`POST /api/me/mail/proposals/${P1}/choose-project`]: { status: 400, body: { code: "invalid_target", message: "x" } },
+    }).seen;
+    renderRoute(`/mail/${KEY}`);
+    fireEvent.click(await screen.findByRole("button", { name: /Audin AI/ }));
+    expect(await screen.findByText("Couldn't do that. Try again.")).toBeInTheDocument();
+    expect(screen.queryByText("This project can't be chosen for this email yet.")).toBeNull();
+  });
+
   it("su una proposta modificabile, `invalid_edits` è un campo non valido: l'errore della scheda, non «non si può modificare»", async () => {
     confirmAnswer = { status: 400, body: { code: "invalid_edits", message: "x" } };
     renderRoute(`/mail/${KEY}`);

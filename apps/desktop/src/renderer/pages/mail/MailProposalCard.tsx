@@ -497,7 +497,10 @@ export function MailProposalCard({
             choose.mutateAsync({ id: p.id, projectId }).catch((e) => {
               setChosen(null);
               // Un server di prima accetta solo i candidati (4 dic 2026): lo si dice qui.
-              if ((e as Error).message === "invalid: target") return setError(t("mail.proposal.errorOtherProject"));
+              // Su un candidato `invalid_target` vuol dire altro (permessi persi): l'errore di sempre.
+              const candidates = (p.actions.find((a) => a.fn === "chooseProject")?.args.projectIds as string[] | undefined) ?? [];
+              if ((e as Error).message === "invalid: target" && !candidates.includes(projectId))
+                return setError(t("mail.proposal.errorOtherProject"));
               fail(e);
             });
           }}
