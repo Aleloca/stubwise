@@ -6,6 +6,8 @@ import type { DriveFile, DriveFileType, DriveFilters, DriveSort } from "../../da
 // solo nella destinazione `#/drive`: nella sezione il progetto è il percorso.
 // `hidden=1` (il filtro «Hidden», Task 7) mostra solo i nascosti: la pagina
 // lo passa all'elenco solo a chi gestisce il Drive (per gli altri non c'è).
+// `dir` (4 dic 2026) è la cartella nativa aperta, solo nella sezione di un
+// progetto; non è un filtro (non conta per «Clear filters»).
 // `file` (il dettaglio aperto) vale ovunque, come `task`. Nessun import da
 // `data/routes.ts`: è lui a leggere da qui.
 
@@ -21,7 +23,7 @@ export const DRIVE_TYPES = [
 export const DRIVE_SOURCES = ["upload", "google"] as const satisfies readonly DriveFile["source"][];
 
 /** Le chiavi della ricerca del Drive (oltre a `file`). */
-export const DRIVE_SEARCH_KEYS = ["sort", "type", "source", "addedBy", "prj", "hidden"] as const;
+export const DRIVE_SEARCH_KEYS = ["sort", "type", "source", "addedBy", "prj", "hidden", "dir"] as const;
 export type DriveSearchKey = (typeof DRIVE_SEARCH_KEYS)[number];
 /** Con `q`, la ricerca nei file (Task 8): la valida `isValidSearchParam` come quella della Chat. */
 export type DriveSearch = Partial<Record<DriveSearchKey | "q", string>>;
@@ -46,6 +48,9 @@ export function isDriveSearchValue(key: string, value: string): boolean {
       return /^[A-Z][A-Z0-9]{1,5}$/.test(value);
     case "hidden":
       return value === "1";
+    // La cartella nativa aperta (4 dic 2026), solo nella sezione di un progetto.
+    case "dir":
+      return /^[\w-]{1,64}$/.test(value);
     default:
       return false;
   }

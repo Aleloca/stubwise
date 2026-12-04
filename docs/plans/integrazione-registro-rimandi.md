@@ -2083,6 +2083,10 @@ Design: `docs/plans/2026-11-11-integrazione-area5-docs-design.md`. Fetta 1
   i clienti di progetto e le cartelle del Drive interno; email e domini sul
   cliente sono anagrafica dei contatti, che in futuro potrà servire a
   riconoscere la posta.
+- **«Salva nel Drive» da Chat e Posta carica alla radice** *(R, 4 dic
+  2026, decisione di 46)*: la scelta della cartella nativa è rimandata;
+  il file finisce alla radice del Drive del progetto e si sposta poi con
+  «Move…».
 
 ## Trasversali
 

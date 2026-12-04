@@ -24,8 +24,8 @@ const CONTRACT_TEXT = [
 ].join("\n\n");
 
 // Le cartelle native di AUD (cartelle del Drive, 4 dic 2026): «Contratti»
-// con dentro «2026» (il verbale firmato), e «Clienti» (un mockup e il
-// logo). Le ha create Giulia, tranne «Clienti» (Laura).
+// con dentro «2026» (il mockup dell'onboarding), e «Clienti» (un mockup e
+// il logo). Nessuno dei tre è un file che le pagine aprono dalla radice. Le ha create Giulia, tranne «Clienti» (Laura).
 export const AUD_FOLDER_CONTRATTI = "dfo-aud-contratti";
 export const AUD_FOLDER_CONTRATTI_2026 = "dfo-aud-contratti-2026";
 export const AUD_FOLDER_CLIENTI = "dfo-aud-clienti";
@@ -70,7 +70,6 @@ export const AUD_FILES: DriveFile[] = [
       mime: "application/pdf",
       sizeBytes: 2_840_112,
       by: "p-laura",
-      driveFolderId: AUD_FOLDER_CONTRATTI_2026,
       at: at(125, "18:02"),
     },
     ready(
@@ -304,6 +303,7 @@ export const AUD_FILES: DriveFile[] = [
       mime: "image/png",
       sizeBytes: 274_660,
       by: "p-alessia",
+      driveFolderId: AUD_FOLDER_CONTRATTI_2026,
       at: at(12, "11:11"),
     },
     ready(

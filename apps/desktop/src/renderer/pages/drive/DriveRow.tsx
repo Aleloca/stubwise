@@ -42,21 +42,30 @@ export interface RowActions {
   onShowAgain?: (row: DriveFileRow) => void;
   /** «Hide from project» dal «⋯» della riga (file di cartella, solo chi gestisce). */
   onHide?: (row: DriveFileRow) => void;
+  /** «Move…» in un'altra cartella nativa (4 dic 2026), se la riga lo permette (`permissions.move`). */
+  onMove?: (row: DriveFileRow) => void;
 }
 
 /** La seconda linea: riassunto o stato del contenuto, in parole (mai solo colore). */
 function SecondLine({
   row,
   showFolder,
+  showPath,
   hiddenByName,
 }: {
   row: DriveFileRow;
   showFolder: boolean;
+  /** La cartella nativa (4 dic 2026), nelle viste piatte (filtri, destinazione). */
+  showPath: boolean;
   hiddenByName?: string;
 }) {
   const { t, i18n } = useTranslation();
   const folder =
-    showFolder && row.folder ? (
+    showPath && row.driveFolderPath ? (
+      <span title={row.driveFolderPath} className="mr-1 min-w-0 shrink truncate">
+        {t("drive.folders.in", { path: row.driveFolderPath })} ·
+      </span>
+    ) : showFolder && row.folder ? (
       <span className="mr-1 shrink-0">{t("drive.folder.in", { name: row.folder.name })} ·</span>
     ) : null;
   let body;
@@ -148,10 +157,13 @@ export const DriveRow = memo(function DriveRow({
   onKeyDown,
   onFocusRow,
   hiddenByName,
+  showPath = global,
 }: {
   row: DriveFileRow;
   /** Nella destinazione `#/drive`: colonna del progetto e cartella sulla seconda linea. */
   global: boolean;
+  /** Il percorso della cartella nativa sulla seconda linea (vista piatta). */
+  showPath?: boolean;
   projectName?: string;
   personName: string;
   selected: boolean;
@@ -186,6 +198,7 @@ export const DriveRow = memo(function DriveRow({
   const unavailable = row.unavailable !== null;
   const showAgain = row.hidden && row.permissions.hide ? actions.onShowAgain : undefined;
   const hide = !row.hidden && row.permissions.hide ? actions.onHide : undefined;
+  const moveTo = row.permissions.move ? actions.onMove : undefined;
   const stop = (e: MouseEvent) => e.stopPropagation();
 
   return (
@@ -230,7 +243,7 @@ export const DriveRow = memo(function DriveRow({
             </span>
           )}
         </span>
-        <SecondLine row={row} showFolder={global} hiddenByName={hiddenByName} />
+        <SecondLine row={row} showFolder={global} showPath={showPath} hiddenByName={hiddenByName} />
       </span>
       <span role="gridcell" className="relative -mt-px flex w-[140px] shrink-0 @max-[720px]:w-[22px]">
         <PersonChip personId={row.addedById} nameClassName="@max-[720px]:sr-only" />
@@ -310,8 +323,8 @@ export const DriveRow = memo(function DriveRow({
               <DownloadGlyph />
             </button>
           )}
-          {/* Il «⋯» della riga: per ora solo «Hide from project» (come nel dettaglio). */}
-          {hide && (
+          {/* Il «⋯» della riga: «Move…» (cartelle native) e «Hide from project» (come nel dettaglio). */}
+          {(hide || moveTo) && (
             <span onClick={stop} onKeyDown={(e) => e.stopPropagation()} className="inline-flex">
               <MenuButton
                 menuLabel={t("drive.row.more", { code: row.code })}
@@ -322,18 +335,36 @@ export const DriveRow = memo(function DriveRow({
                 label={<MoreIcon />}
               >
                 {(close) => (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    tabIndex={-1}
-                    className={itemClass}
-                    onClick={() => {
-                      close();
-                      hide(row);
-                    }}
-                  >
-                    {t("drive.detail.hide")}
-                  </button>
+                  <>
+                    {moveTo && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        tabIndex={-1}
+                        className={itemClass}
+                        onClick={() => {
+                          close();
+                          moveTo(row);
+                        }}
+                      >
+                        {t("drive.folders.move")}
+                      </button>
+                    )}
+                    {hide && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        tabIndex={-1}
+                        className={itemClass}
+                        onClick={() => {
+                          close();
+                          hide(row);
+                        }}
+                      >
+                        {t("drive.detail.hide")}
+                      </button>
+                    )}
+                  </>
                 )}
               </MenuButton>
             </span>

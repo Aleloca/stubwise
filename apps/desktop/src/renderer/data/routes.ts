@@ -329,6 +329,9 @@ export function isValidSearchParam(path: string, key: string, value: string): bo
       return isDrivePath(path) && isDriveSearchValue(key, value);
     case "prj":
       return path === "drive" && isDriveSearchValue(key, value);
+    // La cartella nativa aperta (4 dic 2026): solo nel Drive di un progetto.
+    case "dir":
+      return isDrivePath(path) && path !== "drive" && isDriveSearchValue(key, value);
     case "newTask":
       return value === "1";
     // Il codice di un progetto (palette, filtro della Posta); `none` solo nella Posta.
