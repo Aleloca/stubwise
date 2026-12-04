@@ -12928,7 +12928,16 @@
         "deleted_hidden": "<actor>{{actor}}</actor> deleted a project you couldn't see.",
         "deleted_hidden_zero": "<actor>{{actor}}</actor> deleted a project you couldn't see.",
         "deleted_hidden_one": "<actor>{{actor}}</actor> deleted a project you couldn't see. <repos>{{count}} repository is now in no project</repos>.",
-        "deleted_hidden_other": "<actor>{{actor}}</actor> deleted a project you couldn't see. <repos>{{count}} repositories are now in no project</repos>."
+        "deleted_hidden_other": "<actor>{{actor}}</actor> deleted a project you couldn't see. <repos>{{count}} repositories are now in no project</repos>.",
+        "client_created": "<actor>{{actor}}</actor> added the client <object>{{object}}</object>.",
+        "client_updated": "<actor>{{actor}}</actor> changed the client <object>{{object}}</object>.",
+        "client_archived": "<actor>{{actor}}</actor> archived the client <object>{{object}}</object>.",
+        "client_contact_added": "<actor>{{actor}}</actor> added a contact to <object>{{object}}</object>.",
+        "client_contact_added_email": "<actor>{{actor}}</actor> added an email contact to <object>{{object}}</object>.",
+        "client_contact_added_domain": "<actor>{{actor}}</actor> added a domain contact to <object>{{object}}</object>.",
+        "client_contact_removed": "<actor>{{actor}}</actor> removed a contact from <object>{{object}}</object>.",
+        "client_contact_removed_email": "<actor>{{actor}}</actor> removed an email contact from <object>{{object}}</object>.",
+        "client_contact_removed_domain": "<actor>{{actor}}</actor> removed a domain contact from <object>{{object}}</object>."
       },
       "repository": {
         "created": "<actor>{{actor}}</actor> added the repository <object>{{object}}</object> to {{project}}.",

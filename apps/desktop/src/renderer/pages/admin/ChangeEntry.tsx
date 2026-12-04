@@ -177,6 +177,14 @@ function contextOf(entry: ChangeEntryView): string | undefined {
       return entry.objectLabelKey === "changelog.values.hiddenProject" ? "hidden" : undefined;
     case "repository.deleted":
       return entry.params.formerProject ? "from" : undefined;
+    // Clienti di progetto: il tipo del contatto, mai il valore (`params.contactKind`).
+    case "project.client_contact_added":
+    case "project.client_contact_removed":
+      return entry.params.contactKind === "domain"
+        ? "domain"
+        : entry.params.contactKind === "email"
+          ? "email"
+          : undefined;
     default:
       return undefined;
   }

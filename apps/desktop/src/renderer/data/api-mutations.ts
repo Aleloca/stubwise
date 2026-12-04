@@ -1,4 +1,5 @@
 import { isHiddenId, personMasker } from "./access/hidden";
+import { clientName, isLiveClientOf } from "./projectSettings/clientRefs";
 import { MAX_CONVERSATION_CONTEXTS, sameContext, withContext } from "../domain/claude/contexts";
 import { wouldCycle } from "../domain/decisionLog";
 import { assignedRecipientOf as sharedAssignedRecipientOf, claudePageOutcomeMoveAllowed, planRecipientsOf as sharedPlanRecipientsOf } from "@stubwise/shared";
@@ -380,6 +381,8 @@ function buildTask(me: string, input: NewTaskInput): Task {
   const { project, status } = checkNewTask(me, input);
   // Una persona disattivata non si assegna, neanche a una task nuova (area 9a).
   if (input.assigneeId && isDeactivated(input.assigneeId)) throw invalid("assignee");
+  // Il cliente di progetto (4 dic 2026): vivo e dello stesso progetto, come sul server.
+  if (input.clientId && !isLiveClientOf(project.id, input.clientId)) throw invalid("client");
   const departmentId = input.departmentId ?? defaultDepartmentOf(me);
   if (!departmentId) throw invalid("department");
   const n = nextTaskNumber(project.id);
@@ -404,6 +407,7 @@ function buildTask(me: string, input: NewTaskInput): Task {
     type: input.type ?? "activity",
     priority: input.priority ?? "medium",
     requestId: input.requestId ?? null,
+    ...(input.clientId ? { clientId: input.clientId } : {}),
     links: [],
     attachments: [],
     manualStall: null,
@@ -495,6 +499,7 @@ const FIELD_LABEL: Partial<Record<keyof TaskPatch, string>> = {
   dueDate: "due",
   plannedWeek: "week",
   milestoneId: "milestone",
+  clientId: "client",
 };
 
 function describeValue(key: keyof TaskPatch, value: unknown): string | null {
@@ -508,6 +513,8 @@ function describeValue(key: keyof TaskPatch, value: unknown): string | null {
       return personName(value as string) ?? String(value);
     case "milestoneId":
       return state.milestones.find((m) => m.id === value)?.name ?? String(value);
+    case "clientId":
+      return clientName(value as string) ?? String(value);
     case "labels":
     case "followerIds":
       return (value as string[]).join(", ");
@@ -534,8 +541,17 @@ const STORED_LINK_KINDS: StoredLinkKind[] = ["blocks", "relates", "parent"];
 function prepareTaskPatch(me: string, task: Task, patch: TaskPatch): Diff[] {
   const keys = (Object.keys(patch) as (keyof TaskPatch)[]).filter((k) => patch[k] !== undefined);
   const diffs: Diff[] = keys
-    .filter((k) => JSON.stringify(task[k]) !== JSON.stringify(patch[k]))
-    .map((key) => ({ key, from: task[key], to: patch[key] }));
+    // Il cliente assente vale «nessuno»: toglierne uno che non c'è non è un cambio.
+    .filter((k) =>
+      k === "clientId"
+        ? (task.clientId ?? null) !== (patch.clientId ?? null)
+        : JSON.stringify(task[k]) !== JSON.stringify(patch[k]),
+    )
+    .map((key) => ({ key, from: key === "clientId" ? (task.clientId ?? null) : task[key], to: patch[key] }));
+  // Il cliente di progetto (4 dic 2026): solo un cliente VIVO dello stesso progetto.
+  const clientDiff = diffs.find((d) => d.key === "clientId");
+  if (clientDiff && clientDiff.to !== null && !isLiveClientOf(task.projectId, clientDiff.to as string))
+    throw invalid("client");
   // Seguire sé stessi (o smettere) è di chiunque veda la task; il resto è `tickets.edit`.
   const followOnly =
     diffs.every((d) => d.key === "followerIds") &&
@@ -1169,6 +1185,13 @@ export async function updateRequest(id: string, patch: RequestPatch): Promise<Pr
   // Le proposte dell'intake le scrive l'AI: da qui si possono solo togliere
   // (accettate insieme ai campi, o scartate).
   if (patch.suggestions !== undefined && patch.suggestions !== null) throw invalid("suggestions");
+  // Il cliente di progetto (4 dic 2026): vivo e dello stesso progetto; uno archiviato resta se c'era.
+  if (
+    patch.clientId &&
+    patch.clientId !== (request.clientId ?? null) &&
+    !isLiveClientOf(request.projectId, patch.clientId)
+  )
+    throw invalid("client");
   // Trasformata o archiviata, la richiesta è in sola lettura: i metadati non si cambiano più.
   const meta = (["urgency", "size", "risk", "riskNote", "suggestions"] as const).some(
     (k) => patch[k] !== undefined,
@@ -1184,6 +1207,7 @@ export async function updateRequest(id: string, patch: RequestPatch): Promise<Pr
   if (patch.riskNote !== undefined)
     request.riskNote = patch.riskNote?.trim() ? patch.riskNote.trim() : null;
   if (patch.suggestions === null) request.suggestions = null;
+  if (patch.clientId !== undefined) request.clientId = patch.clientId;
   wrote("request", request.id, me);
   return copy(request);
 }

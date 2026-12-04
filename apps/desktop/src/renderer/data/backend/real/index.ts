@@ -4,6 +4,7 @@
 // generati; un'esportazione locale qui sotto prevale sulla stella, ed è
 // tipata `typeof Fake.<nome>` con un `import type`, così il finto non entra
 // mai nel bundle.
+import { liveProjectClients } from "./projectClients";
 import type * as Fake from "../../api";
 import { liveAlerts } from "./alerts";
 import { liveSearchHistory } from "./searchHistory";
@@ -81,6 +82,8 @@ export const projectSettings: typeof Fake.projectSettings = partialNamespace<
   // Ritiro del web vecchio (inventario §1.3): Repositories intera (elenco, pagina,
   // webhook, file d'ambiente, creazione guidata), `projectRepositories.ts`.
   ...liveProjectRepositories,
+  // Clienti di progetto (fetta 2 di clienti e cartelle del Drive, 4 dic 2026).
+  ...liveProjectClients,
 });
 
 // Area 9, F2: il registro delle modifiche sulla lettura del server.

@@ -401,6 +401,23 @@ describe("le Requests dal server", () => {
   });
 });
 
+describe("il cliente di progetto sulla richiesta (4 dic 2026)", () => {
+  const CLIENT = "77777777-7777-4777-8777-777777777777";
+  it("la vista senza `client` dà null; con, l'id; la patch manda `clientId` (anche null)", async () => {
+    const { seen } = installFakeServer({
+      [`GET /api/requests/${ITEM}`]: { body: full() },
+      [`PATCH /api/requests/${ITEM}`]: () =>
+        seen.filter((r) => r.method === "PATCH").length === 1
+          ? { body: full({ client: { id: CLIENT, name: "Acme", archived: false } }) }
+          : { body: full() },
+    });
+    expect((await getRequest(ITEM))!.clientId).toBeNull();
+    expect((await updateRequest(ITEM, { clientId: CLIENT })).clientId).toBe(CLIENT);
+    expect((await updateRequest(ITEM, { clientId: null })).clientId).toBeNull();
+    expect(seen.filter((r) => r.method === "PATCH").map((r) => r.body)).toEqual([{ clientId: CLIENT }, { clientId: null }]);
+  });
+});
+
 describe("togliere design e piano (shape `design-plan-remove.md`)", () => {
   it("il DELETE della voce, poi la richiesta riletta", async () => {
     const { seen } = installFakeServer({

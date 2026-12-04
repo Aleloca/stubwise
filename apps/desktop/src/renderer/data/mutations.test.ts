@@ -982,3 +982,58 @@ describe("progetti", () => {
     );
   });
 });
+
+describe("il cliente di progetto su task e richieste (4 dic 2026)", () => {
+  const ACME = "pcl-aud-acme";
+  const BORSA = "pcl-aud-borsa"; // archiviato
+  const otherProjectClient = () => {
+    state.projectClients.push({
+      id: "pcl-mkx-x",
+      projectId: "prj-mkx",
+      name: "Mix",
+      responsibleUserId: null,
+      rootFolderId: "dfo-x",
+      archivedAt: null,
+      createdAt: "2026-12-01T09:00:00Z",
+      createdById: null,
+      contacts: [],
+    });
+    return "pcl-mkx-x";
+  };
+  const audTask = () => state.tasks.find((t) => t.projectId === "prj-aud")!;
+
+  beforeEach(() => as("p-laura"));
+
+  it("si mette e si toglie un cliente vivo dello stesso progetto", async () => {
+    const t = audTask();
+    expect((await updateTask(t.id, { clientId: ACME })).clientId).toBe(ACME);
+    expect((await updateTask(t.id, { clientId: null })).clientId).toBeNull();
+  });
+
+  it("un cliente di un altro progetto o archiviato è invalid: client, e la task non cambia", async () => {
+    const t = audTask();
+    const other = otherProjectClient();
+    for (const clientId of [other, BORSA, "pcl-nope"]) {
+      await expect(updateTask(t.id, { clientId })).rejects.toThrow("invalid: client");
+      expect(state.tasks.find((x) => x.id === t.id)!.clientId ?? null).toBeNull();
+    }
+    await expect(bulkUpdateTasks([t.id], { clientId: other })).rejects.toThrow("invalid: client");
+    await expect(createTask({ projectId: "prj-aud", title: "x", clientId: other })).rejects.toThrow("invalid: client");
+    expect((await createTask({ projectId: "prj-aud", title: "y", clientId: ACME })).clientId).toBe(ACME);
+  });
+
+  it("un cliente archiviato resta sulle task che già lo avevano", async () => {
+    const t = audTask();
+    await updateTask(t.id, { clientId: ACME });
+    state.projectClients.find((c) => c.id === ACME)!.archivedAt = "2026-12-02T09:00:00Z";
+    expect((await updateTask(t.id, { title: "Ancora qui" })).clientId).toBe(ACME);
+  });
+
+  it("sulla richiesta: stesse regole", async () => {
+    const r = state.requests.find((x) => x.projectId === "prj-aud" && x.status !== "converted" && x.status !== "archived")!;
+    expect((await updateRequest(r.id, { clientId: ACME })).clientId).toBe(ACME);
+    await expect(updateRequest(r.id, { clientId: otherProjectClient() })).rejects.toThrow("invalid: client");
+    await expect(updateRequest(r.id, { clientId: BORSA })).rejects.toThrow("invalid: client");
+    expect((await updateRequest(r.id, { clientId: null })).clientId).toBeNull();
+  });
+});

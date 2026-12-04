@@ -71,6 +71,16 @@ describe("matches", () => {
     expect(ok(makeTask({ milestoneId: null }), { milestoneIds: ["m1"] })).toBe(false);
   });
 
+  it("cliente di progetto (4 dic 2026): un id, più id, e «none» = senza cliente", () => {
+    expect(ok(makeTask({ clientId: "c1" }), { clientIds: ["c1"] })).toBe(true);
+    expect(ok(makeTask({ clientId: "c2" }), { clientIds: ["c1"] })).toBe(false);
+    expect(ok(makeTask({ clientId: null }), { clientIds: ["c1"] })).toBe(false);
+    expect(ok(makeTask({}), { clientIds: ["none"] })).toBe(true);
+    expect(ok(makeTask({ clientId: "c1" }), { clientIds: ["none"] })).toBe(false);
+    expect(ok(makeTask({ clientId: "c1" }), { clientIds: ["none", "c1"] })).toBe(true);
+    expect(ok(makeTask({ clientId: "c1" }), { clientIds: [] })).toBe(true);
+  });
+
   it("ferme: true prende le ferme, false le non ferme", () => {
     const s = makeTask({ id: "stalled" });
     const n = makeTask({ id: "fine" });

@@ -1,5 +1,5 @@
 import { seedInstanceState } from "../instance/seed";
-import type { EnvFile } from "../model";
+import type { EnvFile, ProjectClientRecord } from "../model";
 import { PROJECT_PLUGINS } from "../seed/commands";
 import { daysFromToday } from "../seed/dates";
 import { PROJECTS } from "../seed/projects";
@@ -154,3 +154,36 @@ export function seedEnvFiles(): EnvFile[] {
     },
   ];
 }
+
+/**
+ * I clienti di progetto del seme (fetta 2 di clienti e cartelle del Drive,
+ * 4 dic 2026): in AUD «Acme Srl» (un dominio e un'email) e «Borsa Spa»,
+ * archiviato. Le loro cartelle stanno nel seme del Drive di AUD.
+ */
+export const PROJECT_CLIENTS: ProjectClientRecord[] = [
+  {
+    id: "pcl-aud-acme",
+    projectId: "prj-aud",
+    name: "Acme Srl",
+    responsibleUserId: "p-giulia",
+    rootFolderId: "dfo-aud-cl-acme",
+    archivedAt: null,
+    createdAt: "2026-11-16T10:00:00Z",
+    createdById: "p-laura",
+    contacts: [
+      { id: "pcc-acme-1", kind: "domain", value: "acme.example" },
+      { id: "pcc-acme-2", kind: "email", value: "mario.rossi@acme.example" },
+    ],
+  },
+  {
+    id: "pcl-aud-borsa",
+    projectId: "prj-aud",
+    name: "Borsa Spa",
+    responsibleUserId: null,
+    rootFolderId: "dfo-aud-cl-borsa",
+    archivedAt: "2026-11-25T09:00:00Z",
+    createdAt: "2026-11-17T11:00:00Z",
+    createdById: "p-laura",
+    contacts: [{ id: "pcc-borsa-1", kind: "domain", value: "borsa.example" }],
+  },
+];

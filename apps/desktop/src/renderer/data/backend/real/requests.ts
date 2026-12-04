@@ -73,6 +73,8 @@ function fromView(v: ProjectRequestView): ProjectRequest {
     requesterIds: v.requesterIds,
     status: v.status as ProjectRequest["status"],
     urgency: urgencyOf(v.urgency),
+    // Il cliente di progetto (4 dic 2026): un server di prima non lo manda.
+    clientId: (v as { client?: { id: string } | null }).client?.id ?? null,
     ...(v.urgent ? { urgent: true } : {}),
     size: v.size,
     risk: v.risk,
