@@ -247,7 +247,9 @@ Design: `docs/plans/2026-11-11-integrazione-area5-docs-design.md`. Fetta 1
   delle citazioni, oggi null), la ricerca per contenuto e i tool di Claude sul
   Drive. I riferimenti a Google Drive (sorgente `google`, «Togli», «Nascondi»,
   le cartelle collegate) stanno nell'area 6. Fuori da entrambe: versioni,
-  modifica dei file, cartelle in Stubwise, condivisione esterna.
+  modifica dei file, condivisione esterna. Le cartelle in Stubwise non sono
+  più fuori: le porta la fetta 1 di clienti e cartelle del Drive (4 dic 2026,
+  sezione «Clienti e cartelle del Drive» più sotto).
 - Limite accettato (fetta 2): l'anteprima inline vuole lo storage su
   un'origine diversa dall'istanza; senza `endpoint`, o sullo stesso host, è
   sempre un download (`docs/invariants/drive.md`).
@@ -2072,6 +2074,54 @@ Design: `docs/plans/2026-11-11-integrazione-area5-docs-design.md`. Fetta 1
   `projectAccessPermissionsSql` ripete un permesso per ogni fonte. Tutti i
   chiamanti lo trasformano in un insieme, quindi oggi non ha effetti; un
   lettore futuro dell'array grezzo conti con `distinct`.
+
+## Clienti e cartelle del Drive (4 dic 2026, `docs/plans/2026-12-04-clienti-e-cartelle-drive-design.md`)
+
+- **Portale clienti del Drive** *(M)*: tolto il 4 dic 2026 dal maintainer,
+  non è un rimando ma un no. I clienti non accedono a Stubwise: niente
+  accesso dei clienti al Drive, dominio brandizzato, magic link, sessioni
+  dei clienti né avviso dei loro caricamenti. Non è lavoro futuro: chi lo
+  riproponesse apre una decisione di prodotto nuova col maintainer. Restano
+  i clienti di progetto e le cartelle del Drive interno; email e domini sul
+  cliente sono anagrafica dei contatti, che in futuro potrà servire a
+  riconoscere la posta.
+- **«Salva nel Drive» da Chat e Posta carica alla radice** *(R, 4 dic
+  2026, decisione di 46)*: la scelta della cartella nativa è rimandata;
+  il file finisce alla radice del Drive del progetto e si sposta poi con
+  «Move…».
+- **Limite accettato (fetta 1, cartelle)**: il nome di un file è unico per
+  CARTELLA (decisione del maintainer), quindi due file con lo stesso nome
+  possono stare nello stesso progetto, e una citazione «#» scelta per nome
+  può diventare ambigua fra cartelle. Vale il codice `<PRJ>-F<n>`, che resta
+  unico (`docs/invariants/drive.md`, «Le cartelle»).
+- **Le cartelle Google collegate fuori dall'albero** *(S, fetta 1, scelta
+  approvata)*: restano i loro gruppi alla radice (decisione del maintainer
+  del 4 dic 2026, scelta B: dopo le cartelle native, prima dei caricati
+  sciolti, niente nodo «Google Drive»), coi loro file sincronizzati;
+  i riferimenti Google non si spostano nelle cartelle (CHECK
+  `drive_files_folder_upload_chk`).
+- **L'integrità fra progetti delle cartelle è solo nel servizio** *(S, review
+  della fetta 1, rimandato da 46)*: `drive_folders.parent_id` e
+  `drive_files.folder_id` hanno FK semplici, quindi il DB accetterebbe un
+  padre o una cartella di un ALTRO progetto; lo impedisce
+  `assertFolderInProject`, sotto il lock del Drive, in ogni scrittura. Una FK
+  composta `(project_id, id)` (con l'unicità `(id, project_id)` su
+  `drive_folders`, come per i clienti) lo renderebbe impossibile per
+  costruzione; va fatta con una migrazione che prima controlli che i dati
+  siano già coerenti.
+- **Il troncamento a 500 sceglie i file per NOME** *(S, seconda review della
+  fetta 1)*: il contenuto di una cartella porta i primi 500 per nome, mentre
+  la pagina li riordina per uso. In una cartella con più di 500 file, un file
+  molto usato che sta oltre il 500° per nome non compare (la pagina dice di
+  usare la ricerca, che resta globale sul progetto).
+- **`foreignByFolder` costruisce `children` con lo spread** *(S, seconda
+  review della fetta 1)*: quadratico sul numero di figlie della stessa
+  cartella. Innocuo con le cartelle di un progetto di oggi; con molte sorelle
+  basta un `push` sull'array esistente.
+- **`folderPath` si ferma a 33 nodi e `drivePathsFor` a 32** *(S, seconda
+  review della fetta 1)*: i due tetti della salita non coincidono per uno.
+  Innocuo: nessuna cartella sta oltre il 32° livello (`too_deep`), quindi
+  nessuno dei due taglia un percorso vero.
 
 ## Trasversali
 

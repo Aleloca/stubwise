@@ -166,11 +166,10 @@ describe("Drive: elenco e dettaglio", () => {
     const byName = await drive.listDriveFiles({ projectId: AUD, sort: "name" });
     const names = byName.map((f) => f.name);
     expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+    // «Recenti» come il server (review della PR #192): per data d'aggiunta, poi id.
     const recent = await drive.listDriveFiles({ projectId: AUD, sort: "recent" });
-    expect(recent[0]!.code).toBe("AUD-F14"); // modificato oggi
-    expect(recent.findIndex((f) => f.code === "AUD-F7")).toBeLessThan(
-      recent.findIndex((f) => f.code === "AUD-F9"),
-    ); // aperto ieri, il preventivo 4 giorni fa
+    const added = recent.map((f) => f.addedAt);
+    expect(added).toEqual([...added].sort().reverse());
     const pdfs = await drive.listDriveFiles({ projectId: AUD, type: "pdf", sort: "name" });
     expect(pdfs.every((f) => f.type === "pdf")).toBe(true);
     expect(pdfs.length).toBeGreaterThan(0);
@@ -210,13 +209,15 @@ describe("Drive: elenco e dettaglio", () => {
   it("i permessi delle azioni li calcola il server", async () => {
     as("p-marco");
     const own = await drive.getDriveFile("drv-aud-2");
-    expect(own!.permissions).toEqual({ delete: true, remove: false, hide: false, retry: false });
+    // `move` (cartelle del Drive, 4 dic 2026): il proprio caricato, con drive.upload.
+    expect(own!.permissions).toEqual({ delete: true, remove: false, hide: false, retry: false, move: true });
     const contract = await drive.getDriveFile("drv-aud-7");
     expect(contract!.permissions).toEqual({
       delete: false,
       remove: false,
       hide: false,
       retry: false,
+      move: false,
     });
     as("p-laura");
     const lauraContract = await drive.getDriveFile("drv-aud-7");

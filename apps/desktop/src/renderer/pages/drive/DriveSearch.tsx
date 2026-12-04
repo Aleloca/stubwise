@@ -437,6 +437,12 @@ function ResultRow({
                 <span className="min-w-0 truncate text-sm text-ink-faint @max-[900px]:hidden">{projectName}</span>
               </span>
             )}
+            {/* La cartella nativa in cui sta (4 dic 2026): la ricerca resta globale sul progetto. */}
+            {file.driveFolderPath && (
+              <span title={file.driveFolderPath} className="ml-1 min-w-0 shrink truncate text-sm text-ink-faint">
+                {t("drive.folders.in", { path: file.driveFolderPath })}
+              </span>
+            )}
           </span>
           {unavailable ? (
             <span className="flex min-w-0 items-center gap-1.5 text-sm text-ink-faint">

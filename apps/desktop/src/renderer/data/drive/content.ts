@@ -81,6 +81,28 @@ export function driveTypeOf(name: string, mime: string): DriveFileType {
 }
 
 /**
+ * Come `uniqueName`, ma senza maiuscole (cartelle del Drive, 4 dic 2026, come
+ * il server): `takenLower` sono i nomi già nella cartella, in minuscolo.
+ */
+export function uniqueNameIn(name: string, takenLower: ReadonlySet<string>): string {
+  if (!takenLower.has(name.toLowerCase())) return name;
+  const dot = name.lastIndexOf(".");
+  const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  for (let n = 2; ; n++) {
+    const candidate = `${base} (${n})${ext}`;
+    if (!takenLower.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
+/**
+ * Il nome MOSTRATO, come `displayFileName` del server: l'ultimo segmento
+ * (dopo `/` o `\`), senza caratteri di controllo né di direzione del testo.
+ */
+export function displayFileName(raw: string): string {
+  return (raw.replace(/[\p{Cc}\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu, "").split(/[/\\]/).pop() ?? "").trim() || "file";
+}
+
+/**
  * Il nome di un caricato che non si scontra con quelli già nel progetto:
  * uguale a uno esistente → «nome (2).ext», poi (3)…
  */

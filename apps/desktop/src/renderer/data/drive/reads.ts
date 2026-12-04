@@ -22,6 +22,8 @@ import type {
 } from "../types";
 import { can, viewerFor } from "../viewer";
 import { opens90d, searchableText, summaryLineOf } from "./content";
+import { driveFolderPathOf } from "./folderTree";
+import { DRIVE_SORTS } from "./sort";
 import {
   canSeeDriveFile,
   canSeeDriveProject,
@@ -49,6 +51,11 @@ export function drivePermissions(me: string, file: DriveFile): DriveFilePermissi
       (file.folderLinkId === null || file.unavailable !== null),
     hide: manage && file.folderLinkId !== null,
     retry: manage && file.content === "error",
+    // Cartelle del Drive (4 dic 2026): un caricato, il proprio con
+    // `drive.upload`, qualunque con `drive.manage` (la regola del server).
+    move:
+      file.source === "upload" &&
+      (manage || (mine && can(viewerFor(me), "drive.upload", file.projectId))),
   };
 }
 
@@ -73,6 +80,7 @@ export function driveRow(
     lastOpenedAt: opens.reduce<string | null>((m, o) => (m === null || o.at > m ? o.at : m), null),
     summaryLine: summaryLineOf(file.summary),
     folder: link ? { id: link.id, name: link.name, status: link.status } : null,
+    driveFolderPath: driveFolderPathOf(file.driveFolderId),
     // R.1414 (scelta A di 46): chi l'ha aggiunto, segnaposto se chi guarda non lo conosce.
     addedById: mask(file.addedById),
     hiddenBy: hidden ? { ...hidden, personId: mask(hidden.personId) } : null,
@@ -80,19 +88,8 @@ export function driveRow(
   };
 }
 
-const byName = (a: DriveFileRow, b: DriveFileRow) =>
-  a.name.localeCompare(b.name) || a.code.localeCompare(b.code, undefined, { numeric: true });
-
-/** «Recenti»: l'ultima apertura o modifica. */
-const lastActivity = (r: DriveFileRow) =>
-  r.lastOpenedAt && r.lastOpenedAt > r.modifiedAt ? r.lastOpenedAt : r.modifiedAt;
-
-const SORTS: Record<DriveFilters["sort"], (a: DriveFileRow, b: DriveFileRow) => number> = {
-  most_used: (a, b) =>
-    b.opens90d - a.opens90d || lastActivity(b).localeCompare(lastActivity(a)) || byName(a, b),
-  recent: (a, b) => lastActivity(b).localeCompare(lastActivity(a)) || byName(a, b),
-  name: byName,
-};
+// L'ordine è quello del server, in `sort.ts` (review della PR #192).
+const SORTS = DRIVE_SORTS;
 
 /**
  * Il Drive: di un progetto o (senza `projectId`) di tutti i progetti che

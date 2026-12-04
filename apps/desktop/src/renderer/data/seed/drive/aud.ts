@@ -1,4 +1,4 @@
-import type { DriveFile, DriveOpen } from "../../types";
+import type { DriveFile, DriveFolder, DriveOpen } from "../../types";
 import { AUD_CLIENT_FOLDER as F } from "./google";
 import { at, google, ready, spread, upload } from "./helpers";
 
@@ -22,6 +22,43 @@ const CONTRACT_TEXT = [
   "6. Fees and invoicing. Each release is invoiced on acceptance; payment within 60 days.",
   "7. Term. The agreement lasts until 31 December 2027 and renews yearly unless cancelled with 90 days' notice.",
 ].join("\n\n");
+
+// Le cartelle native di AUD (cartelle del Drive, 4 dic 2026): «Contratti»
+// con dentro «2026» (il mockup dell'onboarding), e «Clienti» (un mockup e
+// il logo). Nessuno dei tre è un file che le pagine aprono dalla radice. Le ha create Giulia, tranne «Clienti» (Laura).
+export const AUD_FOLDER_CONTRATTI = "dfo-aud-contratti";
+export const AUD_FOLDER_CONTRATTI_2026 = "dfo-aud-contratti-2026";
+export const AUD_FOLDER_CLIENTI = "dfo-aud-clienti";
+
+export const AUD_FOLDERS: DriveFolder[] = [
+  {
+    id: AUD_FOLDER_CONTRATTI,
+    projectId: "prj-aud",
+    parentId: null,
+    name: "Contratti",
+    clientId: null,
+    createdById: "p-giulia",
+    createdAt: at(30, "09:00"),
+  },
+  {
+    id: AUD_FOLDER_CONTRATTI_2026,
+    projectId: "prj-aud",
+    parentId: AUD_FOLDER_CONTRATTI,
+    name: "2026",
+    clientId: null,
+    createdById: "p-giulia",
+    createdAt: at(30, "09:05"),
+  },
+  {
+    id: AUD_FOLDER_CLIENTI,
+    projectId: "prj-aud",
+    parentId: null,
+    name: "Clienti",
+    clientId: null,
+    createdById: "p-laura",
+    createdAt: at(20, "15:30"),
+  },
+];
 
 export const AUD_FILES: DriveFile[] = [
   upload(
@@ -209,6 +246,7 @@ export const AUD_FILES: DriveFile[] = [
       mime: "image/png",
       sizeBytes: 312_904,
       by: "p-giulia",
+      driveFolderId: AUD_FOLDER_CLIENTI,
       at: at(1, "17:26"),
     },
     { content: "processing" },
@@ -222,6 +260,7 @@ export const AUD_FILES: DriveFile[] = [
       mime: "image/png",
       sizeBytes: 48_118,
       by: "p-giulia",
+      driveFolderId: AUD_FOLDER_CLIENTI,
       at: at(45, "12:05"),
     },
     { content: "no_text" },
@@ -264,6 +303,7 @@ export const AUD_FILES: DriveFile[] = [
       mime: "image/png",
       sizeBytes: 274_660,
       by: "p-alessia",
+      driveFolderId: AUD_FOLDER_CONTRATTI_2026,
       at: at(12, "11:11"),
     },
     ready(

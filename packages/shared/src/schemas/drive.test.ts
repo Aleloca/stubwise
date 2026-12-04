@@ -33,7 +33,7 @@ describe("il Drive (area 5, fetta 2)", () => {
       addedAt: "2026-11-11T10:00:00.000Z",
     });
     expect(row).toMatchObject({ source: "upload", opens90d: 0, lastOpenedAt: null, summaryLine: null, projectCode: null });
-    expect(row.permissions).toEqual({ delete: false, remove: false, hide: false, retry: false });
+    expect(row.permissions).toEqual({ delete: false, remove: false, hide: false, retry: false, move: false });
     expect(driveFileDetailSchema.parse({ ...row, opensTotal: 3 }).history).toBeNull();
   });
 

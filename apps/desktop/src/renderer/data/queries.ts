@@ -291,6 +291,11 @@ export const queryKeys = {
   driveFile: (personId: string, id: string) => ["as", personId, "drive", "file", id] as const,
   folderLinks: (personId: string, projectId: string) =>
     ["as", personId, "drive", "folders", projectId] as const,
+  // Le cartelle native (4 dic 2026): nell'area «drive», ricaricate da ogni sua scrittura.
+  driveFolderContents: (personId: string, projectId: string, folderId: string | null) =>
+    ["as", personId, "drive", "driveFolderContents", projectId, folderId] as const,
+  driveFolderTree: (personId: string, projectId: string) =>
+    ["as", personId, "drive", "driveFolderTree", projectId] as const,
   googleAccount: (personId: string) => ["as", personId, "drive", "google-account"] as const,
   myFolderLinks: (personId: string) => ["as", personId, "drive", "my-folders"] as const,
   driveReaders: (personId: string, projectId: string) =>
@@ -3263,6 +3268,66 @@ export function useSaveAttachmentToDrive() {
       input: DriveUploadInput;
       target: { projectId: string; channelProject: boolean; mail?: { messageId: string; index: number } };
     }) => api.drive.saveAttachmentToDrive(attachmentId, input, target),
+    DRIVE_FILE_AREAS,
+  );
+}
+
+// --- le cartelle native del Drive (fetta 1 di clienti e cartelle, 4 dic 2026) ---
+
+/** Il contenuto di una cartella (null = la radice): percorso, sottocartelle, caricati. */
+export function useDriveFolderContents(
+  projectId: string,
+  folderId: string | null,
+  { enabled = true, poll = false } = {},
+) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: queryKeys.driveFolderContents(me, projectId, folderId),
+    queryFn: () => api.drive.listDriveFolderContents(projectId, folderId),
+    enabled: enabled && projectId !== "",
+    placeholderData: keepPreviousData,
+    // Una cartella che non c'è non si riprova: la pagina lo dice subito.
+    retry: (count, error) => !(error instanceof Error && error.message === "not_found") && count < 2,
+    // `poll`: come l'elenco (`useDriveFiles`), solo la query più stretta della
+    // vista si rilegge mentre un file è in lettura, col rallentamento di F3.
+    refetchInterval: (query) =>
+      poll ? drivePollInterval(query.queryHash, reading(query.state.data?.files)) : false,
+  });
+}
+
+/** Tutto l'albero vivo del progetto (il selettore di «Move»). */
+export function useDriveFolders(projectId: string, { enabled = true } = {}) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: queryKeys.driveFolderTree(me, projectId),
+    queryFn: () => api.drive.listDriveFolders(projectId),
+    enabled: enabled && projectId !== "",
+  });
+}
+
+export function useCreateDriveFolder() {
+  return useWrite(
+    ({ projectId, parentId, name }: { projectId: string; parentId: string | null; name: string }) =>
+      api.drive.createDriveFolder(projectId, { parentId, name }),
+    DRIVE_FILE_AREAS,
+  );
+}
+
+export function useUpdateDriveFolder() {
+  return useWrite(
+    ({ id, ...patch }: { id: string; name?: string; parentId?: string | null }) =>
+      api.drive.updateDriveFolder(id, patch),
+    DRIVE_FILE_AREAS,
+  );
+}
+
+export function useDeleteDriveFolder() {
+  return useWrite((id: string) => api.drive.deleteDriveFolder(id), DRIVE_FILE_AREAS);
+}
+
+export function useMoveDriveFile() {
+  return useWrite(
+    ({ id, folderId }: { id: string; folderId: string | null }) => api.drive.moveDriveFile(id, folderId),
     DRIVE_FILE_AREAS,
   );
 }

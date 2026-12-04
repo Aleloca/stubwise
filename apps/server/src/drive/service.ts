@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { pipeline, Transform, type Readable } from "node:stream";
-import { chatChannels, driveContentJobs, driveFileChunks, driveFiles, driveFolderLinks, driveOpens, projects, type Db } from "@stubwise/db";
+import { chatChannels, driveContentJobs, driveFileChunks, driveFiles, driveFolderLinks, driveFolders, driveOpens, projects, type Db } from "@stubwise/db";
 import { DRIVE_READONLY_SCOPE, folderLinkExpiredSql } from "@stubwise/notifications";
 import type { EmbeddingClient } from "@stubwise/embeddings";
 import {
@@ -28,6 +28,7 @@ import { clip, displayFileName } from "../storage/filenames.js";
 import { removeOrRecordOrphan } from "../storage/orphans.js";
 import type { ChatViewer } from "../chat/access.js";
 import { downloadableAttachment } from "../chat/attachments.js";
+import { drivePathsFor } from "./folder-paths.js";
 
 /**
  * Il Drive dei progetti, i file CARICATI (area 5, fetta 2; invariante
@@ -132,7 +133,8 @@ function unavailableOf(r: Selected): "deleted" | "access_lost" | null {
 
 function toRow(r: Selected, viewer: Viewer, permsOf: (projectId: string) => readonly string[]): DriveFileRow {
   const f = r.file;
-  const manage = permsOf(f.projectId).includes("drive.manage");
+  const perms = permsOf(f.projectId);
+  const manage = perms.includes("drive.manage");
   const mine = f.addedBy === viewer.id;
   const unavailable = unavailableOf(r);
   return {
@@ -163,6 +165,9 @@ function toRow(r: Selected, viewer: Viewer, permsOf: (projectId: string) => read
       hide: manage && f.folderLinkId !== null,
       // «Riprova» (F3.4): con `drive.manage`, su un file senza testo o in errore.
       retry: manage && (f.contentStatus === "no_text" || f.contentStatus === "error"),
+      // Spostare fra le cartelle (4 dic 2026): solo un file caricato; il proprio con `drive.upload`, qualunque con `drive.manage`.
+      // La stessa regola la applica `moveDriveFile` (`drive/folders.ts`).
+      move: f.source === "upload" && ((mine && perms.includes("drive.upload")) || manage),
     },
     googleFileId: f.googleFileId,
     googleOwner: f.googleOwner,
@@ -171,7 +176,18 @@ function toRow(r: Selected, viewer: Viewer, permsOf: (projectId: string) => read
     hidden: f.hidden,
     hiddenBy: f.hidden && f.hiddenAt ? { personId: f.hiddenBy, at: f.hiddenAt.toISOString() } : null,
     unavailable,
+    // Cartelle del Drive (4 dic 2026): il percorso lo aggiunge `withDrivePaths`, in una query per pagina.
+    driveFolderId: f.folderId,
+    driveFolderPath: null,
   };
+}
+
+/** Mette `driveFolderPath` sulle righe che stanno in una cartella, in UNA query (cartelle del Drive, 4 dic 2026). */
+export async function withDrivePaths<T extends DriveFileRow>(db: Db, rows: T[]): Promise<T[]> {
+  const ids = rows.flatMap((r) => (r.driveFolderId ? [r.driveFolderId] : []));
+  if (ids.length === 0) return rows;
+  const paths = await drivePathsFor(db, ids);
+  return rows.map((r) => (r.driveFolderId ? { ...r, driveFolderPath: paths.get(r.driveFolderId) ?? null } : r));
 }
 
 /** La prima frase del riassunto (la riga sotto il nome), o null. */
@@ -295,7 +311,7 @@ export async function listDriveFiles(
     )
     .limit(query.limit ?? LIST_DEFAULT);
   const permsOf = await permsLookup(db, viewer);
-  const out = rows.map((r) => toRow(r, viewer, permsOf));
+  const out = await withDrivePaths(db, rows.map((r) => toRow(r, viewer, permsOf)));
   if (!q || out.length === 0) return out;
 
   // Gli snippet, in UNA query sulle sole righe restituite (ts_headline costa):
@@ -336,7 +352,7 @@ async function visibleFile(db: Db, viewer: Viewer, id: string): Promise<Selected
 }
 
 /** Il dettaglio: le aperture totali e la storia, solo con `drive.history`. */
-export { visibleFile as visibleDriveFile, toRow as driveRowOf, permsLookup as drivePermsLookup };
+export { visibleFile as visibleDriveFile, toRow as driveRowOf, permsLookup as drivePermsLookup, selectRows as selectDriveRows };
 export type { Selected as DriveSelected };
 
 export async function getDriveFile(db: Db, viewer: Viewer, id: string): Promise<DriveFileDetail> {
@@ -354,7 +370,7 @@ export async function getDriveFile(db: Db, viewer: Viewer, id: string): Promise<
           .limit(200)
       ).map((h) => ({ personId: h.personId, at: h.at.toISOString(), via: h.via }))
     : null;
-  const row = toRow(r, viewer, permsOf);
+  const row = (await withDrivePaths(db, [toRow(r, viewer, permsOf)]))[0]!;
   return { ...row, opensTotal: total?.n ?? 0, summary: row.unavailable ? null : r.file.summary, history };
 }
 
@@ -437,6 +453,44 @@ function freeName(requested: string, taken: ReadonlySet<string>): string {
   }
 }
 
+type DriveTx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/**
+ * Il lock del Drive di un progetto: caricamenti, copie e OGNI scrittura di
+ * cartelle o spostamento lo prendono (cartelle del Drive, 4 dic 2026). È ciò
+ * che rende sicuri il nome libero e il controllo dei cicli.
+ */
+export async function lockDrive(tx: DriveTx, projectId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`stubwise-drive:${projectId}`}))`);
+}
+
+/** I nomi vivi (minuscoli) nella cartella `folderId` (null = la radice); `exceptId` è il file che si sposta. */
+export async function takenNames(tx: DriveTx, projectId: string, folderId: string | null, exceptId?: string): Promise<Set<string>> {
+  const rows = await tx
+    .select({ name: driveFiles.name })
+    .from(driveFiles)
+    .where(
+      and(
+        eq(driveFiles.projectId, projectId),
+        isNull(driveFiles.deletedAt),
+        folderId ? eq(driveFiles.folderId, folderId) : isNull(driveFiles.folderId),
+        exceptId ? sql`${driveFiles.id} <> ${exceptId}` : undefined,
+      ),
+    );
+  return new Set(rows.map((r) => r.name.toLowerCase()));
+}
+
+/** 404 `not_found` se la cartella non è VIVA in quel progetto (di un altro progetto, con la lapide, inesistente). */
+export async function assertFolderInProject(tx: Pick<Db, "select">, projectId: string, folderId: string): Promise<void> {
+  const [f] = await tx
+    .select({ id: driveFolders.id })
+    .from(driveFolders)
+    .where(and(eq(driveFolders.id, folderId), eq(driveFolders.projectId, projectId), isNull(driveFolders.deletedAt)));
+  if (!f) throw notFound();
+}
+
+export { freeName as freeDriveName };
+
 class TooLarge extends Error {
   readonly code = "FST_REQ_FILE_TOO_LARGE";
 }
@@ -454,6 +508,7 @@ export async function uploadDriveFile(
   viewer: Viewer,
   projectId: string,
   file: { filename: string; mime: string; stream: Readable; truncated: () => boolean },
+  opts: { folderId?: string | null } = {},
 ): Promise<DriveUploadResult> {
   const requestedName = displayName(file.filename);
   if (requestedName.length > NAME_MAX) {
@@ -492,7 +547,7 @@ export async function uploadDriveFile(
     await removeOrRecordOrphan(db, storage, storageKey, "drive_upload_too_large");
     throw tooLarge();
   }
-  return insertDriveFile(db, storage, viewer, projectId, { id, requestedName, mime: file.mime, sizeBytes: bytes, storageKey });
+  return insertDriveFile(db, storage, viewer, projectId, { id, requestedName, mime: file.mime, sizeBytes: bytes, storageKey, folderId: opts.folderId ?? null });
 }
 
 /**
@@ -505,20 +560,17 @@ async function insertDriveFile(
   storage: ObjectStorage,
   viewer: Viewer,
   projectId: string,
-  file: { id: string; requestedName: string; mime: string; sizeBytes: number; storageKey: string },
+  file: { id: string; requestedName: string; mime: string; sizeBytes: number; storageKey: string; folderId?: string | null },
 ): Promise<DriveUploadResult> {
+  const folderId = file.folderId ?? null;
   try {
     const result = await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`stubwise-drive:${projectId}`}))`);
+      await lockDrive(tx, projectId);
+      // La cartella si riverifica SOTTO il lock: eliminata nel frattempo è 404, e l'oggetto si toglie (catch).
+      if (folderId) await assertFolderInProject(tx, projectId, folderId);
       const [max] = await tx.select({ n: sql<number>`coalesce(max(${driveFiles.number}), 0)::int` }).from(driveFiles).where(eq(driveFiles.projectId, projectId));
-      const taken = new Set(
-        (
-          await tx
-            .select({ name: driveFiles.name })
-            .from(driveFiles)
-            .where(and(eq(driveFiles.projectId, projectId), isNull(driveFiles.deletedAt)))
-        ).map((r) => r.name.toLowerCase()),
-      );
+      // Il nome è unico PER CARTELLA (decisione del maintainer, 4 dic 2026): si guarda solo la destinazione.
+      const taken = await takenNames(tx, projectId, folderId);
       const name = freeName(file.requestedName, taken);
       // Il contenuto (F3.1): un tipo che si estrae nasce `pending` col suo job,
       // nella STESSA transazione; uno che non si estrae nasce `unsupported`, senza job.
@@ -532,6 +584,7 @@ async function insertDriveFile(
         type: driveFileTypeOf(file.mime),
         sizeBytes: file.sizeBytes,
         storageKey: file.storageKey,
+        folderId,
         addedBy: viewer.id,
         contentStatus: extractable ? "pending" : "unsupported",
       });
@@ -539,7 +592,8 @@ async function insertDriveFile(
       return { keptBoth: name !== file.requestedName };
     });
     const r = (await visibleFile(db, viewer, file.id))!;
-    return { file: toRow(r, viewer, await permsLookup(db, viewer)), keptBoth: result.keptBoth, requestedName: file.requestedName };
+    const [row] = await withDrivePaths(db, [toRow(r, viewer, await permsLookup(db, viewer))]);
+    return { file: row!, keptBoth: result.keptBoth, requestedName: file.requestedName };
   } catch (error) {
     await removeOrRecordOrphan(db, storage, file.storageKey, "drive_insert_failed");
     throw error;
@@ -640,7 +694,8 @@ export async function retryDriveFile(db: Db, viewer: Viewer, id: string): Promis
     await tx.insert(driveContentJobs).values({ fileId: id }).onConflictDoNothing();
   });
   const again = (await visibleFile(db, viewer, id))!;
-  return toRow(again, viewer, await permsLookup(db, viewer));
+  // Col percorso della sua cartella (review della fetta 1).
+  return (await withDrivePaths(db, [toRow(again, viewer, await permsLookup(db, viewer))]))[0]!;
 }
 
 /** L'oggetto di una lapide è stato tolto dallo storage. */

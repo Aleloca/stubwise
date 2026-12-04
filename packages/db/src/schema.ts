@@ -7325,12 +7325,45 @@ export const driveFolderLinks = pgTable(
 );
 
 /**
+ * Una cartella NATIVA del Drive di un progetto (0257, cartelle del Drive, 4
+ * dic 2026). Non è una cartella Google collegata (`driveFolderLinks`). Non si
+ * cancella mai: eliminarla lascia la lapide (`deletedAt`), e il nome è unico
+ * fra le sorelle VIVE, senza maiuscole (la radice è il padre null).
+ * `clientId` è valorizzato solo sulla cartella radice di un cliente: la FK
+ * verso `project_clients` la aggiunge la fetta 2.
+ */
+export const driveFolders = pgTable(
+  "drive_folders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    parentId: uuid("parent_id").references((): AnyPgColumn => driveFolders.id),
+    name: text("name").notNull(),
+    clientId: uuid("client_id"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    deletedBy: uuid("deleted_by").references(() => users.id, { onDelete: "set null" }),
+  },
+  (table) => [
+    uniqueIndex("drive_folders_live_name_idx")
+      .on(table.projectId, sql`coalesce(${table.parentId}, '00000000-0000-0000-0000-000000000000'::uuid)`, sql`lower(${table.name})`)
+      .where(sql`${table.deletedAt} IS NULL`),
+    index("drive_folders_project_parent_idx").on(table.projectId, table.parentId).where(sql`${table.deletedAt} IS NULL`),
+  ],
+);
+
+/**
  * Un file del Drive di un progetto (0143, area 5 fetta 2): oggi solo CARICATO
  * (`source` upload; i riferimenti Google arrivano con l'area 6). Il codice è
  * `<PRJ>-F<number>`, mai riusato: eliminare lascia una lapide (`deletedAt`) e
  * la riga sparisce da ogni lettura; l'oggetto si toglie dopo il commit
- * (`storagePurged`, ritentato dal timer del server). Il nome è unico fra i
- * file vivi del progetto, senza maiuscole.
+ * (`storagePurged`, ritentato dal timer del server). Il nome di un caricato è
+ * unico fra i file vivi della stessa CARTELLA (`folderId`, null = la radice;
+ * 0257 — prima del progetto), senza maiuscole.
  */
 export const driveFiles = pgTable(
   "drive_files",
@@ -7365,6 +7398,8 @@ export const driveFiles = pgTable(
     /** L'indirizzo di quella casella (0168, trigger): come `drive_folder_links.account_email`. */
     googleAccountEmail: text("google_account_email"),
     folderLinkId: uuid("folder_link_id").references(() => driveFolderLinks.id, { onDelete: "set null" }),
+    /** La cartella nativa (0257); null = la radice. Solo un caricato ne ha una (CHECK). Nessun ON DELETE: le cartelle hanno la lapide. */
+    folderId: uuid("folder_id").references(() => driveFolders.id),
     /** Un file di cartella nascosto (`drive.manage`): la sincronizzazione non lo rimette. */
     hidden: boolean("hidden").notNull().default(false),
     hiddenBy: uuid("hidden_by").references(() => users.id, { onDelete: "set null" }),
@@ -7398,7 +7433,12 @@ export const driveFiles = pgTable(
     uniqueIndex("drive_files_project_number_idx").on(table.projectId, table.number),
     uniqueIndex("drive_files_storage_key_idx").on(table.storageKey),
     // Il nome unico vale per i CARICATI (lo sceglie Stubwise, `uniqueName`): un riferimento porta il nome che ha su Google.
-    uniqueIndex("drive_files_live_name_idx").on(table.projectId, sql`lower(${table.name})`).where(sql`${table.deletedAt} IS NULL AND ${table.source} = 'upload'`),
+    // Dal 0257 è unico PER CARTELLA (la radice, null, conta come una cartella sola).
+    uniqueIndex("drive_files_live_name_idx")
+      .on(table.projectId, sql`coalesce(${table.folderId}, '00000000-0000-0000-0000-000000000000'::uuid)`, sql`lower(${table.name})`)
+      .where(sql`${table.deletedAt} IS NULL AND ${table.source} = 'upload'`),
+    index("drive_files_folder_idx").on(table.folderId).where(sql`${table.folderId} IS NOT NULL`),
+    check("drive_files_folder_upload_chk", sql`${table.folderId} IS NULL OR ${table.source} = 'upload'`),
     // F5b: lo stesso file Google una volta per progetto (vivo): `already_in_project`.
     uniqueIndex("drive_files_live_google_idx").on(table.projectId, table.googleFileId).where(sql`${table.deletedAt} IS NULL AND ${table.source} = 'google'`),
     index("drive_files_folder_link_idx").on(table.folderLinkId),

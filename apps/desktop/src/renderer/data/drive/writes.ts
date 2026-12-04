@@ -15,7 +15,8 @@ import type {
   GoogleDriveFile,
 } from "../types";
 import { can, viewerFor, type Permission } from "../viewer";
-import { driveTypeOf, isOpenCounted, uniqueName, UPLOAD_LIMIT_BYTES } from "./content";
+import { driveTypeOf, isOpenCounted, uniqueNameIn, UPLOAD_LIMIT_BYTES } from "./content";
+import { driveFolderById } from "./folderTree";
 import { driveRow } from "./reads";
 import {
   canSeeDriveProject,
@@ -73,6 +74,18 @@ function nextCode(projectId: string): string {
   return `${state.projectsById.get(projectId)!.code}-F${n}`;
 }
 
+/**
+ * I nomi (in minuscolo) dei file di una cartella del progetto, null = la
+ * radice: come il server, alla radice contano anche i riferimenti Google.
+ */
+export function takenNames(projectId: string, driveFolderId: string | null, exceptId?: string): Set<string> {
+  return new Set(
+    state.driveFiles
+      .filter((f) => f.projectId === projectId && f.driveFolderId === driveFolderId && f.id !== exceptId)
+      .map((f) => f.name.toLowerCase()),
+  );
+}
+
 /** Toglie dei file dal progetto, con le loro aperture e il ricordo di chi li ha nascosti. */
 function dropFiles(ids: ReadonlySet<string>): void {
   state.driveFiles = state.driveFiles.filter((f) => !ids.has(f.id));
@@ -90,30 +103,34 @@ function dropFiles(ids: ReadonlySet<string>): void {
 export async function uploadFiles(
   projectId: string,
   files: DriveUploadInput[],
-  // Il prototipo non manda byte: niente avanzamento né annullamento (la build app sì).
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  _options?: DriveUploadOptions,
+  // Il prototipo non manda byte: niente avanzamento né annullamento (la build
+  // app sì); legge solo la cartella di destinazione.
+  options?: DriveUploadOptions,
 ): Promise<DriveUploadResult[]> {
   const me = await gate("drive.uploadFiles");
   projectFor(me, projectId);
   need(me, "drive.upload", projectId);
+  const driveFolderId = options?.driveFolderId ?? null;
+  // Una cartella di un altro progetto, o eliminata: come inesistente.
+  if (driveFolderId !== null && driveFolderById(driveFolderId)?.projectId !== projectId) throw notFound();
   // Area 9b: senza un'archiviazione che accetta file non si carica niente.
   if (!storageAllowsUploads()) throw invalid("storage_off");
-  const taken = new Set(
-    state.driveFiles.filter((f) => f.projectId === projectId).map((f) => f.name),
-  );
+  // Il nome è unico nella cartella di destinazione, senza maiuscole (4 dic
+  // 2026, come il server; alla radice contano anche i Google).
+  const taken = takenNames(projectId, driveFolderId);
   const added: DriveFile[] = [];
   const results = files.map((input): DriveUploadResult => {
     if (input.sizeBytes > UPLOAD_LIMIT_BYTES)
       return { name: input.name, file: null, error: "too_large" };
-    const name = uniqueName(input.name, taken);
-    taken.add(name);
+    const name = uniqueNameIn(input.name, taken);
+    taken.add(name.toLowerCase());
     const at = now();
     const file: DriveFile = {
       id: newId("drv"),
       code: nextCode(projectId),
       projectId,
       source: "upload",
+      driveFolderId,
       name,
       type: driveTypeOf(input.name, input.mime),
       mime: input.mime,
@@ -248,6 +265,8 @@ function addReference(
     id: newId("drv"),
     code: nextCode(projectId),
     projectId,
+    // Un riferimento Google non sta mai in una cartella nativa.
+    driveFolderId: null,
     source: "google",
     name: side.name,
     type: side.type,

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { appClient, setAppClientForTests } from "./client";
-import { drive } from "./drive";
+import { drive, googleRowOf } from "./drive";
 import { installFakeServer, ME_ID, PROJECT_ID, serverProject } from "./fakeServer";
 
 // Il Drive nella build app (area 5, fetta 2): i caricati «come oggi», senza
@@ -72,9 +72,30 @@ describe("il Drive nella build app: le letture", () => {
         unavailable: null,
         folder: null,
         googleFileId: null,
-        permissions: { delete: true, remove: false, hide: false, retry: false },
+        // `move` è del contratto delle cartelle (4 dic 2026): assente dal server, false.
+        permissions: { delete: true, remove: false, hide: false, retry: false, move: false },
       }),
     ]);
+  });
+
+  it("cartelle del Drive (4 dic 2026): una riga del server SENZA driveFolderId, driveFolderPath e permissions.move dà null, null e false", async () => {
+    // La fixture non ha i campi nuovi apposta (un server di prima): è la prova della difesa.
+    installFakeServer({
+      "GET /api/projects": { body: [serverProject({ memberIds: [] })] },
+      [`GET /api/projects/${PROJECT_ID}/drive/files`]: { body: { items: [serverRow()] } },
+    });
+    const [row] = await drive.listDriveFiles({ projectId: PROJECT_ID, sort: "name" });
+    expect(row).toMatchObject({ driveFolderId: null, driveFolderPath: null, permissions: { move: false } });
+    // E una riga letta cruda (le scritture su Google, `googleRowOf`), senza lo schema che mette i default.
+    const raw = googleRowOf(serverRow());
+    expect(raw.driveFolderId).toBeNull();
+    expect(raw.driveFolderPath).toBeNull();
+    expect(raw.permissions.move).toBe(false);
+    // Con i campi, li porta.
+    const inFolder = googleRowOf(
+      serverRow({ driveFolderId: FILE_ID, driveFolderPath: "Contratti/2026", permissions: { delete: true, remove: false, hide: false, retry: false, move: true } }),
+    );
+    expect(inFolder).toMatchObject({ driveFolderId: FILE_ID, driveFolderPath: "Contratti/2026", permissions: { move: true } });
   });
 
   it("senza progetto l'elenco globale", async () => {
@@ -656,5 +677,147 @@ describe("il Drive nella build app: al più 3 caricamenti alla volta per finestr
     await vi.waitFor(() => expect(upload).toHaveBeenCalledTimes(7));
     releases.slice(4).forEach((r) => r(ok));
     await Promise.all(again);
+  });
+});
+
+describe("il Drive nella build app: le cartelle (4 dic 2026)", () => {
+  const FOLDER_ID = "55555555-5555-4555-8555-555555555555";
+  const PARENT_ID = "66666666-6666-4666-8666-666666666666";
+  const serverFolder = (over: Record<string, unknown> = {}) => ({
+    id: FOLDER_ID,
+    projectId: PROJECT_ID,
+    parentId: PARENT_ID,
+    name: "2026",
+    createdById: ME_ID,
+    createdAt: "2026-12-01T09:00:00.000Z",
+    permissions: { rename: true, move: true, delete: false },
+    ...over,
+  });
+  const contentsPath = `/api/projects/${PROJECT_ID}/drive/folders/contents`;
+
+  it("il contenuto di una cartella e della radice: le rotte, le briciole, i file con il percorso", async () => {
+    const { seen } = installFakeServer({
+      [`GET ${contentsPath}`]: (req) =>
+        query(req.path).get("folderId") === FOLDER_ID
+          ? {
+              body: {
+                folder: serverFolder(),
+                path: [
+                  { id: PARENT_ID, name: "Contratti" },
+                  { id: FOLDER_ID, name: "2026" },
+                ],
+                folders: [],
+                files: [serverRow({ driveFolderId: FOLDER_ID, driveFolderPath: "Contratti/2026" })],
+              },
+            }
+          : { body: { folder: null, path: [], folders: [serverFolder({ id: PARENT_ID, parentId: null, name: "Contratti" })], files: [] } },
+    });
+    const inside = await drive.listDriveFolderContents(PROJECT_ID, FOLDER_ID);
+    expect(inside.folder).toMatchObject({ id: FOLDER_ID, name: "2026", clientId: null, permissions: { rename: true, delete: false } });
+    expect(inside.path.map((p) => p.name)).toEqual(["Contratti", "2026"]);
+    expect(inside.files).toEqual([expect.objectContaining({ id: FILE_ID, driveFolderId: FOLDER_ID, driveFolderPath: "Contratti/2026" })]);
+    const root = await drive.listDriveFolderContents(PROJECT_ID, null);
+    expect(root).toMatchObject({ folder: null, path: [], files: [] });
+    expect(root.folders.map((f) => f.name)).toEqual(["Contratti"]);
+    // La radice senza query.
+    const calls = seen.filter((r) => r.path.startsWith(contentsPath));
+    expect(calls.map((c) => c.path)).toEqual([`${contentsPath}?folderId=${FOLDER_ID}`, contentsPath]);
+  });
+
+  it("l'albero, crea, rinomina e sposta, elimina, sposta un file: le rotte e i corpi", async () => {
+    const { seen } = installFakeServer({
+      [`GET /api/projects/${PROJECT_ID}/drive/folders`]: { body: { items: [serverFolder()] } },
+      [`POST /api/projects/${PROJECT_ID}/drive/folders`]: { status: 201, body: serverFolder({ name: "Nuova" }) },
+      [`PATCH /api/drive/folders/${FOLDER_ID}`]: { body: serverFolder({ name: "Altro", parentId: null }) },
+      [`DELETE /api/drive/folders/${FOLDER_ID}`]: { status: 204 },
+      [`PATCH /api/drive/files/${FILE_ID}`]: {
+        body: { file: serverRow({ name: "Contratto (2).pdf", driveFolderId: FOLDER_ID, driveFolderPath: "Contratti/2026" }), keptBoth: true },
+      },
+    });
+    expect((await drive.listDriveFolders(PROJECT_ID)).items.map((f) => f.id)).toEqual([FOLDER_ID]);
+    expect(await drive.createDriveFolder(PROJECT_ID, { parentId: PARENT_ID, name: "Nuova" })).toMatchObject({ name: "Nuova" });
+    expect(await drive.updateDriveFolder(FOLDER_ID, { name: "Altro", parentId: null })).toMatchObject({ name: "Altro", parentId: null });
+    await drive.deleteDriveFolder(FOLDER_ID);
+    const moved = await drive.moveDriveFile(FILE_ID, FOLDER_ID);
+    expect(moved).toEqual({ keptBoth: true, file: expect.objectContaining({ name: "Contratto (2).pdf", driveFolderPath: "Contratti/2026" }) });
+    const body = (method: string, path: string) => seen.find((r) => r.method === method && r.path === path)?.body;
+    expect(body("POST", `/api/projects/${PROJECT_ID}/drive/folders`)).toEqual({ parentId: PARENT_ID, name: "Nuova" });
+    expect(body("PATCH", `/api/drive/folders/${FOLDER_ID}`)).toEqual({ name: "Altro", parentId: null });
+    expect(seen.some((r) => r.method === "DELETE" && r.path === `/api/drive/folders/${FOLDER_ID}`)).toBe(true);
+    expect(body("PATCH", `/api/drive/files/${FILE_ID}`)).toEqual({ folderId: FOLDER_ID });
+  });
+
+  it("review della fetta 1: `truncated` del contenuto, `too_deep`, e un autore nascosto (`hidden-<n>`)", async () => {
+    installFakeServer({
+      [`GET ${contentsPath}`]: {
+        body: { folder: null, path: [], folders: [serverFolder({ createdById: "hidden-1", parentId: null })], files: [], truncated: true },
+      },
+      [`POST /api/projects/${PROJECT_ID}/drive/folders`]: { status: 400, body: { code: "too_deep", message: "x" } },
+    });
+    const c = await drive.listDriveFolderContents(PROJECT_ID, null);
+    expect(c.truncated).toBe(true);
+    expect(c.folders[0]!.createdById).toBe("hidden-1");
+    await expect(drive.createDriveFolder(PROJECT_ID, { parentId: null, name: "x" })).rejects.toThrow("invalid: too_deep");
+  });
+
+  it("un contenuto senza `truncated` (server di prima) dà false", async () => {
+    installFakeServer({ [`GET ${contentsPath}`]: { body: { folder: null, path: [], folders: [], files: [] } } });
+    expect((await drive.listDriveFolderContents(PROJECT_ID, null)).truncated).toBe(false);
+  });
+
+  it("gli errori coi nomi del prototipo: 404 not_found, 403 forbidden, 409 name_taken e folder_not_empty, 400 invalid_move", async () => {
+    installFakeServer({
+      [`GET ${contentsPath}`]: { status: 404, body: { code: "not_found", message: "x" } },
+      [`POST /api/projects/${PROJECT_ID}/drive/folders`]: { status: 409, body: { code: "name_taken", message: "x" } },
+      [`PATCH /api/drive/folders/${FOLDER_ID}`]: { status: 400, body: { code: "invalid_move", message: "x" } },
+      [`DELETE /api/drive/folders/${FOLDER_ID}`]: { status: 409, body: { code: "folder_not_empty", message: "x" } },
+      [`PATCH /api/drive/files/${FILE_ID}`]: { status: 403, body: { code: "forbidden", message: "x" } },
+    });
+    await expect(drive.listDriveFolderContents(PROJECT_ID, null)).rejects.toThrow("not_found");
+    await expect(drive.createDriveFolder(PROJECT_ID, { parentId: null, name: "x" })).rejects.toThrow("invalid: name_taken");
+    await expect(drive.updateDriveFolder(FOLDER_ID, { parentId: PARENT_ID })).rejects.toThrow("invalid: invalid_move");
+    await expect(drive.deleteDriveFolder(FOLDER_ID)).rejects.toThrow("invalid: folder_not_empty");
+    await expect(drive.moveDriveFile(FILE_ID, null)).rejects.toThrow("forbidden");
+  });
+
+  it("caricare in una cartella: `?folderId=` nell'URL, sul desktop e sul web; alla radice niente query", async () => {
+    const pdf = () => new File(["%PDF"], "Contratto.pdf", { type: "application/pdf" });
+    const upload = vi.fn(async () => ({ ok: true, status: 201, body: { file: serverRow(), keptBoth: false, requestedName: "Contratto.pdf" } }));
+    (window as { stubwise?: unknown }).stubwise = {
+      api: { upload },
+      files: { register: vi.fn(async () => ({ ok: true, grant: "g", name: "Contratto.pdf", sizeBytes: 4 })), cancel: vi.fn(), onProgress: () => () => undefined },
+    };
+    const file = pdf();
+    const input = [{ name: file.name, mime: file.type, sizeBytes: file.size, file }];
+    await drive.uploadFiles(PROJECT_ID, input, { driveFolderId: FOLDER_ID });
+    await drive.uploadFiles(PROJECT_ID, input);
+    expect(upload.mock.calls.map((c) => (c as unknown as [{ path: string }])[0].path)).toEqual([
+      `/api/projects/${PROJECT_ID}/drive/files?folderId=${FOLDER_ID}`,
+      `/api/projects/${PROJECT_ID}/drive/files`,
+    ]);
+
+    delete (window as { stubwise?: unknown }).stubwise;
+    const opened: string[] = [];
+    class FakeXhr {
+      upload = { onprogress: null };
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      onabort: (() => void) | null = null;
+      status = 0;
+      responseText = "";
+      withCredentials = false;
+      open(_method: string, url: string) {
+        opened.push(url);
+      }
+      send() {
+        this.status = 201;
+        this.responseText = JSON.stringify({ file: serverRow(), keptBoth: false, requestedName: "Contratto.pdf" });
+        this.onload?.();
+      }
+      abort() {}
+    }
+    vi.stubGlobal("XMLHttpRequest", FakeXhr);
+    await drive.uploadFiles(PROJECT_ID, input, { driveFolderId: FOLDER_ID });
+    expect(opened).toEqual([`/api/projects/${PROJECT_ID}/drive/files?folderId=${FOLDER_ID}`]);
   });
 });

@@ -6,10 +6,14 @@ import {
   driveUploadResultSchema,
   driveFolderLinkListSchema,
   driveFolderLinkSchema,
+  driveFolderContentsSchema,
+  driveFolderListSchema,
+  driveFolderSchema,
+  driveMoveResultSchema,
   googleFileChoiceListSchema,
   googleFolderChoiceListSchema,
 } from "@stubwise/shared";
-import type { DriveFileType, SaveToDriveInput } from "@stubwise/shared";
+import type { CreateDriveFolderInput, DriveFileType, SaveToDriveInput, UpdateDriveFolderInput } from "@stubwise/shared";
 import type { ApiRequest } from "../client.js";
 import { seg, toQuery } from "../query.js";
 
@@ -52,14 +56,17 @@ export function createDriveEndpoints(request: ApiRequest) {
     },
     /**
      * Carica un file nel Drive del progetto (multipart, campo `file`, al più
-     * 100 MB). 201 col file, `keptBoth` se il nome c'era già. 413
-     * `file_too_large`, 400 `unsupported_type` / `invalid_filename` /
-     * `file_required` / `storage_not_configured`, 403 senza `drive.upload`.
+     * 100 MB). 201 col file, `keptBoth` se il nome c'era già nella cartella.
+     * `folderId` (cartelle del Drive, 4 dic 2026) va nella QUERY, non nel
+     * form: assente = la radice. 413 `file_too_large`, 400
+     * `unsupported_type` / `invalid_filename` / `file_required` /
+     * `storage_not_configured`, 403 senza `drive.upload`, 404 su una
+     * cartella di un altro progetto o eliminata.
      */
-    upload(projectId: string, file: Blob, filename: string) {
+    upload(projectId: string, file: Blob, filename: string, opts: { folderId?: string } = {}) {
       const form = new FormData();
       form.append("file", file, filename);
-      return request("POST", `/api/projects/${seg(projectId)}/drive/files`, form, driveUploadResultSchema);
+      return request("POST", `/api/projects/${seg(projectId)}/drive/files${toQuery({ folderId: opts.folderId })}`, form, driveUploadResultSchema);
     },
     /** Elimina: il proprio file, o qualunque con `drive.manage` (403 altrimenti). */
     remove(id: string): Promise<void> {
@@ -107,6 +114,43 @@ export function createDriveEndpoints(request: ApiRequest) {
      */
     retry(id: string) {
       return request("POST", `/api/drive/files/${seg(id)}/retry`, {}, driveFileRowSchema);
+    },
+
+    // --- Cartelle del Drive (4 dic 2026) -----------------------------------
+    // Errori: 404 `not_found` (cartella di un altro progetto, eliminata, o
+    // progetto che non si vede), 403 `forbidden`, 409 `name_taken` /
+    // `folder_not_empty`, 400 `invalid_move` (una cartella dentro sé stessa o
+    // una sua discendente), 400 `too_deep` (oltre `DRIVE_FOLDER_MAX_DEPTH`
+    // livelli, creando o spostando).
+
+    /** Il contenuto di una cartella (null = la radice): sottocartelle vive, file caricati (al più 500, `truncated`), briciole. */
+    folderContents(projectId: string, folderId: string | null) {
+      return request(
+        "GET",
+        `/api/projects/${seg(projectId)}/drive/folders/contents${toQuery({ folderId: folderId ?? undefined })}`,
+        undefined,
+        driveFolderContentsSchema,
+      );
+    },
+    /** Tutto l'albero vivo (il selettore di «Sposta»). */
+    folders(projectId: string) {
+      return request("GET", `/api/projects/${seg(projectId)}/drive/folders`, undefined, driveFolderListSchema);
+    },
+    /** Crea una cartella (`drive.upload`). */
+    createFolder(projectId: string, body: CreateDriveFolderInput) {
+      return request("POST", `/api/projects/${seg(projectId)}/drive/folders`, body, driveFolderSchema);
+    },
+    /** Rinomina e/o sposta una cartella (`parentId` null = alla radice). */
+    updateFolder(id: string, body: UpdateDriveFolderInput) {
+      return request("PATCH", `/api/drive/folders/${seg(id)}`, body, driveFolderSchema);
+    },
+    /** Elimina una cartella VUOTA (409 `folder_not_empty` altrimenti). */
+    deleteFolder(id: string): Promise<void> {
+      return request("DELETE", `/api/drive/folders/${seg(id)}`);
+    },
+    /** Sposta un file caricato (null = alla radice); `keptBoth` se il nome c'era già lì. */
+    moveFile(id: string, folderId: string | null) {
+      return request("PATCH", `/api/drive/files/${seg(id)}`, { folderId }, driveMoveResultSchema);
     },
 
     // --- Area 6, F5b: Google Drive nel Drive dei progetti -----------------
