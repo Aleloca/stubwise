@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { driveFiles, driveFolders, projects, type Db } from "@stubwise/db";
 import { DRIVE_FOLDER_FILES_MAX, DRIVE_FOLDER_MAX_DEPTH, type DriveFileRow, type DriveFolder, type DriveFolderContents, type DriveFolderPath } from "@stubwise/shared";
 import { projectPermissionsFor, visibleProjectIds, scopeIncludes } from "../auth/access.js";
@@ -78,16 +78,25 @@ async function visibleFolder(db: Db, viewer: Viewer, id: string): Promise<{ fold
  * un tetto a 100 lasciava passare un ciclo su una catena più lunga), ma con
  * l'array del percorso: un ciclo già nei dati si ferma, non gira all'infinito.
  */
-async function subtreeOf(tx: Pick<Db, "execute">, folderId: string): Promise<{ ids: string[]; height: number }> {
-  const rows = (await tx.execute(sql`
-    with recursive sub(id, depth, seen) as (
-      select f.id, 1, array[f.id] from drive_folders f where f.id = ${folderId} and f.deleted_at is null
+/**
+ * La CTE del sottoalbero, riusabile come sottoquery. Il join scende anche sul
+ * PROGETTO (review della fetta 1): così usa l'indice parziale
+ * `(project_id, parent_id)` invece di scorrere le cartelle di tutti i progetti.
+ */
+function subtreeCte(folderId: string, select: SQL): SQL {
+  return sql`
+    with recursive sub(id, project_id, depth, seen) as (
+      select f.id, f.project_id, 1, array[f.id] from drive_folders f where f.id = ${folderId} and f.deleted_at is null
       union all
-      select c.id, sub.depth + 1, sub.seen || c.id from drive_folders c join sub on c.parent_id = sub.id
+      select c.id, c.project_id, sub.depth + 1, sub.seen || c.id from drive_folders c
+        join sub on c.parent_id = sub.id and c.project_id = sub.project_id
        where c.deleted_at is null and not c.id = any(sub.seen)
     )
-    select id, depth from sub
-  `)) as unknown as { id: string; depth: number }[];
+    ${select}`;
+}
+
+async function subtreeOf(tx: Pick<Db, "execute">, folderId: string): Promise<{ ids: string[]; height: number }> {
+  const rows = (await tx.execute(subtreeCte(folderId, sql`select id, depth from sub`))) as unknown as { id: string; depth: number }[];
   const list = [...rows];
   return { ids: [...new Set(list.map((r) => r.id))], height: list.reduce((h, r) => Math.max(h, Number(r.depth)), 0) };
 }
@@ -316,11 +325,12 @@ export async function insertDriveFolderTx(
 async function assertMayChange(tx: Db | Parameters<Parameters<Db["transaction"]>[0]>[0], folder: FolderRow, perms: Perms, viewerId: string): Promise<void> {
   if (perms.has("drive.manage")) return;
   if (!perms.has("drive.upload") || folder.createdBy !== viewerId) throw forbidden("You can't change this folder");
-  const subtree = await folderSubtreeIds(tx, folder.id);
+  // Il sottoalbero come sottoquery (review della fetta 1), non come elenco di parametri.
+  const subtree = subtreeCte(folder.id, sql`select id from sub`);
   const [foreignFolder] = await tx
     .select({ id: driveFolders.id })
     .from(driveFolders)
-    .where(and(sql`${driveFolders.id} in (${sql.join(subtree.map((id) => sql`${id}::uuid`), sql`, `)})`, sql`${driveFolders.createdBy} is distinct from ${viewerId}`))
+    .where(and(sql`${driveFolders.id} in (${subtree})`, sql`${driveFolders.createdBy} is distinct from ${viewerId}`))
     .limit(1);
   const [foreignFile] = await tx
     .select({ id: driveFiles.id })
@@ -328,7 +338,7 @@ async function assertMayChange(tx: Db | Parameters<Parameters<Db["transaction"]>
     .where(
       and(
         isNull(driveFiles.deletedAt),
-        sql`${driveFiles.folderId} in (${sql.join(subtree.map((id) => sql`${id}::uuid`), sql`, `)})`,
+        sql`${driveFiles.folderId} in (${subtree})`,
         sql`${driveFiles.addedBy} is distinct from ${viewerId}`,
       ),
     )
