@@ -99,3 +99,53 @@ describe("endpoints drive", () => {
     expect((await s.c.drive.listAll({ q: "penale" })).items[0]).toMatchObject({ contentStatus: "ready", snippet: "la penale scatta" });
   });
 });
+
+describe("endpoints drive: le cartelle (4 dic 2026)", () => {
+  const DIR = "7f1c2a1e-0000-4000-8000-0000000000c1";
+  const folder = {
+    id: DIR,
+    projectId: PROJECT,
+    parentId: null,
+    name: "Contratti",
+    createdById: null,
+    createdAt: "2026-12-04T10:00:00.000Z",
+    permissions: { rename: true, move: true, delete: true },
+  };
+
+  it("caricare DENTRO una cartella mette `folderId` nella query, e il form ha il SOLO campo `file`", async () => {
+    const u = client({ file: row, keptBoth: false, requestedName: "a.pdf" });
+    await u.c.drive.upload(PROJECT, new Blob(["x"]), "a.pdf", { folderId: DIR });
+    const sent = last(u.fetchImpl);
+    expect(sent).toMatchObject({ url: `/api/projects/${PROJECT}/drive/files?folderId=${DIR}`, method: "POST" });
+    expect([...(sent.body as FormData).keys()]).toEqual(["file"]);
+  });
+
+  it("il contenuto della radice si chiede senza query; quello di una cartella con `folderId`", async () => {
+    const g = client({ folder: null, path: [], folders: [folder], files: [row] });
+    const root = await g.c.drive.folderContents(PROJECT, null);
+    expect(last(g.fetchImpl)).toMatchObject({ url: `/api/projects/${PROJECT}/drive/folders/contents`, method: "GET" });
+    expect(root.folders[0]).toMatchObject({ name: "Contratti", clientId: null });
+    expect(root.files[0]).toMatchObject({ driveFolderId: null, driveFolderPath: null });
+    await g.c.drive.folderContents(PROJECT, DIR);
+    expect(last(g.fetchImpl).url).toBe(`/api/projects/${PROJECT}/drive/folders/contents?folderId=${DIR}`);
+  });
+
+  it("albero, crea, modifica, elimina e sposta un file", async () => {
+    const t = client({ items: [folder] });
+    expect((await t.c.drive.folders(PROJECT)).items).toHaveLength(1);
+    expect(last(t.fetchImpl)).toMatchObject({ url: `/api/projects/${PROJECT}/drive/folders`, method: "GET" });
+    const c = client(folder);
+    await c.c.drive.createFolder(PROJECT, { parentId: null, name: "Contratti" });
+    expect(last(c.fetchImpl)).toMatchObject({ url: `/api/projects/${PROJECT}/drive/folders`, method: "POST", body: JSON.stringify({ parentId: null, name: "Contratti" }) });
+    await c.c.drive.updateFolder(DIR, { name: "Accordi" });
+    expect(last(c.fetchImpl)).toMatchObject({ url: `/api/drive/folders/${DIR}`, method: "PATCH", body: JSON.stringify({ name: "Accordi" }) });
+    const d = client(null, { status: 204 });
+    await d.c.drive.deleteFolder(DIR);
+    expect(last(d.fetchImpl)).toMatchObject({ url: `/api/drive/folders/${DIR}`, method: "DELETE" });
+    const m = client({ file: { ...row, driveFolderId: DIR, driveFolderPath: "Contratti" }, keptBoth: true });
+    expect(await m.c.drive.moveFile(FILE, DIR)).toMatchObject({ keptBoth: true, file: { driveFolderPath: "Contratti" } });
+    expect(last(m.fetchImpl)).toMatchObject({ url: `/api/drive/files/${FILE}`, method: "PATCH", body: JSON.stringify({ folderId: DIR }) });
+    await m.c.drive.moveFile(FILE, null);
+    expect(last(m.fetchImpl).body).toBe(JSON.stringify({ folderId: null }));
+  });
+});

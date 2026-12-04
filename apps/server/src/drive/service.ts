@@ -132,7 +132,8 @@ function unavailableOf(r: Selected): "deleted" | "access_lost" | null {
 
 function toRow(r: Selected, viewer: Viewer, permsOf: (projectId: string) => readonly string[]): DriveFileRow {
   const f = r.file;
-  const manage = permsOf(f.projectId).includes("drive.manage");
+  const perms = permsOf(f.projectId);
+  const manage = perms.includes("drive.manage");
   const mine = f.addedBy === viewer.id;
   const unavailable = unavailableOf(r);
   return {
@@ -163,6 +164,9 @@ function toRow(r: Selected, viewer: Viewer, permsOf: (projectId: string) => read
       hide: manage && f.folderLinkId !== null,
       // «Riprova» (F3.4): con `drive.manage`, su un file senza testo o in errore.
       retry: manage && (f.contentStatus === "no_text" || f.contentStatus === "error"),
+      // Spostare fra le cartelle (4 dic 2026): solo un file caricato; il proprio con `drive.upload`, qualunque con `drive.manage`.
+      // La stessa regola la applica `moveDriveFile` (`drive/folders.ts`).
+      move: f.source === "upload" && ((mine && perms.includes("drive.upload")) || manage),
     },
     googleFileId: f.googleFileId,
     googleOwner: f.googleOwner,
@@ -171,6 +175,9 @@ function toRow(r: Selected, viewer: Viewer, permsOf: (projectId: string) => read
     hidden: f.hidden,
     hiddenBy: f.hidden && f.hiddenAt ? { personId: f.hiddenBy, at: f.hiddenAt.toISOString() } : null,
     unavailable,
+    // Cartelle del Drive: le valorizza il Task 3 (servizio delle cartelle).
+    driveFolderId: null,
+    driveFolderPath: null,
   };
 }
 

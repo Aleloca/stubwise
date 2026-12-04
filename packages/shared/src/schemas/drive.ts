@@ -80,6 +80,12 @@ export const driveFilePermissionsSchema = z.object({
   hide: z.boolean().default(false),
   /** Rifare l'estrazione del contenuto (F3). */
   retry: z.boolean().default(false),
+  /**
+   * Spostare un file in un'altra cartella (cartelle del Drive, 4 dic 2026):
+   * solo un file CARICATO, il proprio con `drive.upload` o qualunque con
+   * `drive.manage`. La stessa regola la applica lo spostamento sul server.
+   */
+  move: z.boolean().default(false),
 });
 
 /** Una riga del Drive come la legge chi guarda. */
@@ -115,7 +121,7 @@ export const driveFileRowSchema = z.object({
   contentOcr: driveContentOcrSchema.nullable().default(null),
   /** Il passaggio trovato, solo nelle righe di una ricerca per contenuto (al più 300 caratteri). */
   snippet: z.string().nullable().default(null),
-  permissions: driveFilePermissionsSchema.default({ delete: false, remove: false, hide: false, retry: false }),
+  permissions: driveFilePermissionsSchema.default({ delete: false, remove: false, hide: false, retry: false, move: false }),
   // --- Area 6, F5b: i riferimenti a Google Drive (tutti con default) -------
   googleFileId: z.string().nullable().default(null),
   /** Il proprietario su Google (un indirizzo). */
@@ -132,6 +138,11 @@ export const driveFileRowSchema = z.object({
    * Un file non disponibile non si apre.
    */
   unavailable: z.enum(["deleted", "access_lost"]).nullable().default(null),
+  // --- Cartelle del Drive (4 dic 2026), additivi ----------------------------
+  /** La cartella nativa del Drive in cui sta il file; null = la radice (e sempre per un riferimento Google). */
+  driveFolderId: z.uuid().nullable().default(null),
+  /** Il percorso della cartella dalla radice (es. «Clienti/Acme»); null alla radice. */
+  driveFolderPath: z.string().nullable().default(null),
 });
 export type DriveFileRow = z.infer<typeof driveFileRowSchema>;
 
@@ -151,8 +162,9 @@ export const driveFileListSchema = z.object({ items: z.array(driveFileRowSchema)
 
 /**
  * La risposta 201 del caricamento. `keptBoth`: il nome c'era già fra i file
- * vivi del progetto, e il server ha salvato «Nome (2).ext» (l'avviso «Kept
- * both» del prototipo); `requestedName` è il nome mandato.
+ * vivi della stessa cartella (dal 4 dic 2026; prima: del progetto), e il
+ * server ha salvato «Nome (2).ext» (l'avviso «Kept both» del prototipo);
+ * `requestedName` è il nome mandato.
  */
 export const driveUploadResultSchema = z.object({
   file: driveFileRowSchema,
