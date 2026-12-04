@@ -85,6 +85,16 @@ describe("il Drive a cartelle nella build app", () => {
     expect(screen.queryByText("This folder is empty.")).toBeNull();
   });
 
+  it("una cartella con più di 500 file lo dice: si usa la ricerca per gli altri", async () => {
+    const original = contents;
+    contents = (path) => {
+      const out = original(path) as { body: Record<string, unknown> };
+      return path.includes(`folderId=${FOLDER}`) ? { body: { ...out.body, truncated: true } } : out;
+    };
+    renderRoute(`/p/AUD/drive?dir=${FOLDER}`);
+    expect(await screen.findByText("Shown the first 500 files: use search to find the others.")).toBeInTheDocument();
+  });
+
   it("alla radice i caricati sciolti vengono dal contenuto della radice", async () => {
     renderRoute("/p/AUD/drive");
     await waitFor(() => expect(document.querySelector('[data-drive-row="AUD-F201"]')).not.toBeNull());

@@ -30,6 +30,15 @@ export function driveFolderPathOf(id: string | null): string | null {
   return chain.length === 0 ? null : chain.map((f) => f.name).join("/");
 }
 
+/** Il livello di una cartella: una alla radice è al livello 1 (null = la radice, 0). */
+export const driveFolderDepth = (id: string | null): number => driveFolderChain(id).length;
+
+/** L'altezza del sottoalbero: 1 per una cartella senza sottocartelle. */
+export function driveFolderHeight(id: string): number {
+  const children = state.driveFolders.filter((f) => f.parentId === id);
+  return 1 + Math.max(0, ...children.map((c) => driveFolderHeight(c.id)));
+}
+
 /** La cartella e tutte le sue discendenti vive. */
 export function driveFolderSubtree(id: string): Set<string> {
   const out = new Set([id]);

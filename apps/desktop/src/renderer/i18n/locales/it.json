@@ -6218,7 +6218,9 @@
       "count_other": "{{count}} elementi",
       "notFoundTitle": "Cartella non trovata",
       "notFoundBody": "Potrebbe essere stata eliminata o spostata in un altro progetto, oppure il link è sbagliato.",
-      "toRoot": "Vai al Drive"
+      "toRoot": "Vai al Drive",
+      "truncated": "Sono mostrati i primi {{count}} file: usa la ricerca per gli altri.",
+      "tooDeep": "Le cartelle non possono andare oltre 32 livelli."
     },
     "google": {
       "file": "File Google, si apre in Google Drive",

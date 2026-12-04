@@ -81,7 +81,9 @@ export function MoveToFolderDialog({
           ? t("drive.folders.cantMoveInside")
           : message === "invalid: name_taken"
             ? t("drive.folders.nameTaken", { name })
-            : message === "forbidden"
+            : message === "invalid: too_deep"
+              ? t("drive.folders.tooDeep")
+              : message === "forbidden"
               ? t("drive.folders.forbidden")
               : t("drive.folders.failed"),
       );

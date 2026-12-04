@@ -49,7 +49,9 @@ export function DriveFolderDialog({
           ? t("drive.folders.nameTaken", { name: clean })
           : message === "invalid: name"
             ? t("drive.folders.nameInvalid")
-            : message === "forbidden"
+            : message === "invalid: too_deep"
+              ? t("drive.folders.tooDeep")
+              : message === "forbidden"
               ? t("drive.folders.forbidden")
               : t("drive.folders.failed"),
       );

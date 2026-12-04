@@ -6218,7 +6218,9 @@
       "count_other": "{{count}} items",
       "notFoundTitle": "Folder not found",
       "notFoundBody": "It may have been deleted or moved to another project, or the link is wrong.",
-      "toRoot": "Go to the Drive"
+      "toRoot": "Go to the Drive",
+      "truncated": "Shown the first {{count}} files: use search to find the others.",
+      "tooDeep": "Folders can't go deeper than 32 levels."
     },
     "google": {
       "file": "Google file, opens in Google Drive",

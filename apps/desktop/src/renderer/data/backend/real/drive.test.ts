@@ -747,6 +747,24 @@ describe("il Drive nella build app: le cartelle (4 dic 2026)", () => {
     expect(body("PATCH", `/api/drive/files/${FILE_ID}`)).toEqual({ folderId: FOLDER_ID });
   });
 
+  it("review della fetta 1: `truncated` del contenuto, `too_deep`, e un autore nascosto (`hidden-<n>`)", async () => {
+    installFakeServer({
+      [`GET ${contentsPath}`]: {
+        body: { folder: null, path: [], folders: [serverFolder({ createdById: "hidden-1", parentId: null })], files: [], truncated: true },
+      },
+      [`POST /api/projects/${PROJECT_ID}/drive/folders`]: { status: 400, body: { code: "too_deep", message: "x" } },
+    });
+    const c = await drive.listDriveFolderContents(PROJECT_ID, null);
+    expect(c.truncated).toBe(true);
+    expect(c.folders[0]!.createdById).toBe("hidden-1");
+    await expect(drive.createDriveFolder(PROJECT_ID, { parentId: null, name: "x" })).rejects.toThrow("invalid: too_deep");
+  });
+
+  it("un contenuto senza `truncated` (server di prima) dà false", async () => {
+    installFakeServer({ [`GET ${contentsPath}`]: { body: { folder: null, path: [], folders: [], files: [] } } });
+    expect((await drive.listDriveFolderContents(PROJECT_ID, null)).truncated).toBe(false);
+  });
+
   it("gli errori coi nomi del prototipo: 404 not_found, 403 forbidden, 409 name_taken e folder_not_empty, 400 invalid_move", async () => {
     installFakeServer({
       [`GET ${contentsPath}`]: { status: 404, body: { code: "not_found", message: "x" } },

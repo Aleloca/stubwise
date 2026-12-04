@@ -1,4 +1,5 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import { DRIVE_FOLDER_FILES_MAX } from "@stubwise/shared";
 import { isHiddenId } from "../../data/access/hiddenId";
 import { isAppBuild } from "../../data/build";
 import { openOnGoogle } from "../mail/mailFeatures";
@@ -600,6 +601,11 @@ export function DrivePage({ projectCode }: { projectCode?: string }) {
           onMoveOpen={onMoveOpen}
           top={<UploadingGroup uploads={uploads} />}
         />
+        {contents.data.truncated && (
+          <p role="note" className="px-4 py-3 text-sm text-ink-muted">
+            {t("drive.folders.truncated", { count: DRIVE_FOLDER_FILES_MAX })}
+          </p>
+        )}
         {dir !== null && here.length === 0 && subfolders.length === 0 && (
           <div className="flex max-w-[60ch] flex-col gap-1 px-4 py-8">
             <p className="text-md text-ink">{t("drive.folders.empty")}</p>

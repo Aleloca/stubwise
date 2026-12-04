@@ -1,3 +1,4 @@
+import { DRIVE_FOLDER_FILES_MAX, DRIVE_FOLDER_MAX_DEPTH } from "@stubwise/shared";
 import { personMasker } from "../access/hidden";
 import { copy, gate, newId, now, state } from "../store";
 import type {
@@ -10,7 +11,13 @@ import type {
 } from "../types";
 import { can, viewerFor, type Permission } from "../viewer";
 import { displayFileName, uniqueNameIn } from "./content";
-import { driveFolderById, driveFolderChain, driveFolderSubtree } from "./folderTree";
+import {
+  driveFolderById,
+  driveFolderChain,
+  driveFolderDepth,
+  driveFolderHeight,
+  driveFolderSubtree,
+} from "./folderTree";
 import { driveRow } from "./reads";
 import { canSeeDriveFile, canSeeDriveProject, driveFileFor } from "./visibility";
 import { takenNames } from "./writes";
@@ -128,6 +135,15 @@ export async function listDriveFolderContents(
   const folder = folderId === null ? null : folderFor(me, folderId);
   if (folder && folder.projectId !== projectId) throw notFound();
   const mask = personMasker(me);
+  const files = state.driveFiles
+    .filter(
+      (f) =>
+        f.projectId === projectId &&
+        f.source === "upload" &&
+        f.driveFolderId === folderId &&
+        canSeeDriveFile(me, f),
+    )
+    .sort(byName);
   return {
     folder: folder ? viewOf(me, folder, mask) : null,
     path: driveFolderChain(folderId).map((f) => ({ id: f.id, name: f.name })),
@@ -135,17 +151,10 @@ export async function listDriveFolderContents(
       .filter((f) => f.projectId === projectId && f.parentId === folderId)
       .map((f) => viewOf(me, f, mask))
       .sort(byName),
-    // Solo i caricati: i riferimenti Google stanno nel loro nodo alla radice.
-    files: state.driveFiles
-      .filter(
-        (f) =>
-          f.projectId === projectId &&
-          f.source === "upload" &&
-          f.driveFolderId === folderId &&
-          canSeeDriveFile(me, f),
-      )
-      .map((f) => driveRow(me, f, mask))
-      .sort(byName),
+    // Solo i caricati (i Google stanno nei loro gruppi alla radice), al più
+    // `DRIVE_FOLDER_FILES_MAX` per nome, come il server.
+    files: files.slice(0, DRIVE_FOLDER_FILES_MAX).map((f) => driveRow(me, f, mask)),
+    truncated: files.length > DRIVE_FOLDER_FILES_MAX,
   };
 }
 
@@ -175,6 +184,8 @@ export async function createDriveFolder(
   need(me, "drive.upload", projectId);
   const name = cleanName(input.name);
   targetIn(projectId, input.parentId);
+  // Oltre il livello 32 no (una cartella alla radice è al livello 1).
+  if (driveFolderDepth(input.parentId) + 1 > DRIVE_FOLDER_MAX_DEPTH) throw invalid("too_deep");
   if (nameTaken(projectId, input.parentId, name)) throw invalid("name_taken");
   const folder: DriveFolder = {
     id: newId("dfo"),
@@ -204,6 +215,12 @@ export async function updateDriveFolder(
   targetIn(folder.projectId, parentId);
   // Un ciclo: dentro sé stessa o una sua discendente.
   if (parentId !== null && driveFolderSubtree(folder.id).has(parentId)) throw invalid("invalid_move");
+  // Spostando: la profondità del nuovo padre più l'altezza del sottoalbero, come il server.
+  if (
+    parentId !== folder.parentId &&
+    driveFolderDepth(parentId) + driveFolderHeight(folder.id) > DRIVE_FOLDER_MAX_DEPTH
+  )
+    throw invalid("too_deep");
   if (nameTaken(folder.projectId, parentId, name, folder.id)) throw invalid("name_taken");
   folder.name = name;
   folder.parentId = parentId;

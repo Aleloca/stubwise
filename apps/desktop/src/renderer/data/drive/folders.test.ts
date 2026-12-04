@@ -271,3 +271,37 @@ describe("cartelle del Drive: alla pari col server (review della fetta 1)", () =
   });
 });
 
+describe("cartelle del Drive: profondità e contenuto lungo (review della fetta 1)", () => {
+  /** Una catena di cartelle nuove dalla radice: la prima al livello 1. */
+  async function chain(levels: number, parentId: string | null = null): Promise<string> {
+    let parent = parentId;
+    for (let i = 1; i <= levels; i++) parent = (await drive.createDriveFolder(AUD, { parentId: parent, name: `L${i}` })).id;
+    return parent!;
+  }
+
+  it("creare oltre il livello 32 è too_deep; al 32 si può", async () => {
+    const deepest = await chain(31);
+    const l32 = await drive.createDriveFolder(AUD, { parentId: deepest, name: "L32" });
+    await rejects(drive.createDriveFolder(AUD, { parentId: l32.id, name: "L33" }), "invalid: too_deep");
+  });
+
+  it("spostare: profondità del nuovo padre più l'altezza del sottoalbero", async () => {
+    const at30 = await chain(30);
+    // «Contratti» ha «2026» sotto: altezza 2. Sotto il livello 30 finirebbe al 32: si può.
+    await drive.updateDriveFolder(CONTRATTI, { parentId: at30 });
+    // Con un livello in più sotto «2026» l'altezza è 3: al 33 no.
+    await drive.updateDriveFolder(CONTRATTI, { parentId: null });
+    await drive.createDriveFolder(AUD, { parentId: CONTRATTI_2026, name: "Q1" });
+    await rejects(drive.updateDriveFolder(CONTRATTI, { parentId: at30 }), "invalid: too_deep");
+  });
+
+  it("oltre 500 file il contenuto ne porta i primi 500 per nome, e lo dice", async () => {
+    const many = Array.from({ length: 501 }, (_, i) => ({ name: `f${String(i).padStart(3, "0")}.pdf`, ...PDF }));
+    await drive.uploadFiles(AUD, many, { driveFolderId: CLIENTI });
+    const c = await drive.listDriveFolderContents(AUD, CLIENTI);
+    expect(c.truncated).toBe(true);
+    expect(c.files).toHaveLength(500);
+    expect((await drive.listDriveFolderContents(AUD, CONTRATTI_2026)).truncated).toBe(false);
+  });
+});
+

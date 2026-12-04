@@ -549,7 +549,7 @@ const retryExtraction: Drive["retryExtraction"] = async (id) => {
 // --- le cartelle (fetta 1 di clienti e cartelle del Drive, 4 dic 2026) -----------
 
 /** I rifiuti delle cartelle con le parole del prototipo (`invalid: <codice>`). */
-const FOLDER_CODES = new Set(["name_taken", "folder_not_empty", "invalid_move"]);
+const FOLDER_CODES = new Set(["name_taken", "folder_not_empty", "invalid_move", "too_deep"]);
 
 async function folderWrite<T>(run: () => Promise<T>): Promise<T> {
   try {
@@ -599,6 +599,8 @@ const listDriveFolderContents: Drive["listDriveFolderContents"] = async (project
     path: (c.path ?? []).map((p) => ({ id: p.id, name: p.name })),
     folders: (c.folders ?? []).map(folderOf),
     files: await rowsOf((c.files ?? []) as ServerDriveFileRow[]),
+    // Un server di prima non lo manda: niente troncamento.
+    truncated: (c as { truncated?: boolean }).truncated === true,
   };
 };
 
