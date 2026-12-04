@@ -1715,7 +1715,8 @@
         "openCode": "Apri {{code}}",
         "confirmFailed": "Non è stato possibile completare la proposta per {{code}}. Non è cambiato niente.",
         "alreadyDone": "Segnata già fatta per {{code}}",
-        "already_alreadyDone": "Già segnata fatta da {{name}}. Niente è stato creato due volte."
+        "already_alreadyDone": "Già segnata fatta da {{name}}. Niente è stato creato due volte.",
+        "already_closedByMessage": "Già chiusa da sola: una mail dice che è fatta. Niente è stato creato due volte."
       },
       "product": {
         "proposed": "Proposta: «{{text}}»",
@@ -6763,7 +6764,9 @@
       },
       "alreadyDoneByYou": "Segnata già fatta da te",
       "alreadyDoneBy": "Segnata già fatta da {{name}}",
-      "raced_alreadyDone": "{{name}} l'ha appena segnata già fatta. Non è stato creato nulla due volte."
+      "raced_alreadyDone": "{{name}} l'ha appena segnata già fatta. Non è stato creato nulla due volte.",
+      "closedByMessage": "Chiusa da sola: una mail dice che è fatta",
+      "raced_closedByMessage": "Si è appena chiusa da sola: una mail dice che è fatta. Non è stato creato nulla due volte."
     },
     "connect": {
       "body": "Collega il tuo account Google per leggere qui la tua posta. Stubwise legge la tua posta per proporre task per i tuoi progetti; i tuoi messaggi li vedi solo tu.",
