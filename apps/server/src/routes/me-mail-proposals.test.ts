@@ -8,6 +8,7 @@ import {
   notifications,
   googleWorkspaces,
   projects,
+  roles,
   tickets,
   users,
   type Db,
@@ -402,6 +403,44 @@ describe("passare, spostare, scegliere il progetto, aggiungere Contributor (F2, 
     expect(await row(proposal.id)).toBeUndefined();
     const [m] = await db.select().from(emailMessages).where(eq(emailMessages.id, message.id));
     expect(m).toMatchObject({ classificationState: null, status: "new", projectId: gamma, scopeProjectIds: [gamma], uncertainProjectIds: [] });
+  });
+
+  it("«Quale progetto?»: un full admin con un id di progetto che NON esiste riceve invalid_target, non un 500, e niente cambia (review della #190)", async () => {
+    const { ada, proposal, message } = await seed();
+    const { and, eq, sql } = await import("drizzle-orm");
+    const [adminRole] = await db.select({ id: roles.id }).from(roles).where(and(eq(roles.scope, "instance"), sql`${roles.permissions} @> array['instance.full_admin']::text[]`)).limit(1);
+    await db.update(users).set({ instanceRoleId: adminRole!.id }).where(eq(users.id, ada.id));
+    await db.update(emailProposals).set({ classification: { version: 2, summary: "", actions: [], choose: { projectIds: [projectId] } } }).where(eq(emailProposals.id, proposal.id));
+    const [messageBefore] = await db.select().from(emailMessages).where(eq(emailMessages.id, message.id));
+    const res = await post(ada.headers, `/api/me/mail/proposals/${proposal.id}/choose-project`, { projectId: randomUUID() });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: "invalid_target" });
+    expect(await row(proposal.id)).toMatchObject({ status: "proposed" });
+    const [messageAfter] = await db.select().from(emailMessages).where(eq(emailMessages.id, message.id));
+    expect(messageAfter).toEqual(messageBefore);
+  });
+
+  it("«Quale progetto?» su un progetto dove la mail ha GIÀ una proposta (viva o decisa): 400 already_in_project, la domanda resta e niente cambia (4 dic 2026)", async () => {
+    // `proposal` è la proposta viva della mail su Audin; la domanda è un'altra riga della STESSA mail.
+    const { ada, proposal, message } = await seed();
+    const beta = await secondProject([ada.id]);
+    const { eq } = await import("drizzle-orm");
+    const [question] = await db
+      .insert(emailProposals)
+      .values({ emailMessageId: message.id, projectId: beta, rfcMessageId: "<e@x>", audience: "mail_recipients", status: "proposed", classification: { version: 2, summary: "", actions: [], choose: { projectIds: [beta] } } })
+      .returning();
+    await db.insert(emailProposalRecipients).values({ proposalId: question!.id, userId: ada.id });
+    const [messageBefore] = await db.select().from(emailMessages).where(eq(emailMessages.id, message.id));
+    for (const status of ["proposed", "actioned", "ignored"] as const) {
+      await db.update(emailProposals).set({ status }).where(eq(emailProposals.id, proposal.id));
+      const res = await post(ada.headers, `/api/me/mail/proposals/${question!.id}/choose-project`, { projectId });
+      expect(res.statusCode).toBe(400);
+      expect(res.json()).toMatchObject({ code: "already_in_project" });
+      expect(await row(question!.id)).toMatchObject({ status: "proposed" });
+      expect(await row(proposal.id)).toMatchObject({ status });
+      const [messageAfter] = await db.select().from(emailMessages).where(eq(emailMessages.id, message.id));
+      expect(messageAfter).toEqual(messageBefore);
+    }
   });
 
   it("«Quale progetto?» rifiuta un progetto che chi sceglie NON vede, o archiviato: invalid_target, e niente cambia", async () => {

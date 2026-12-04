@@ -8898,7 +8898,13 @@ deploy o di un rollback che la tocca.
      ultimi 90 giorni, poi i più attivi). Gli espliciti ora sono in ordine
      di attività, non di nome. Il prompt non cambia forma: cambia solo
      QUALI progetti ci entrano, quindi una mail a un admin costa fino a 4
-     candidati in più (stima: 2-3k token).
+     candidati in più (stima: 2-3k token). Attività e storia sono una query
+     sola per mail (CTE): circa 25 ms su 300 progetti, 60k task, 60k
+     proposte e 100k mail, nessun indice nuovo.
+  In più: una scelta su un progetto dove la mail ha già una proposta (viva
+  o decisa) risponde 400 `already_in_project`; nelle riunioni il progetto
+  dell'evento si carica direttamente, fuori dal tetto dei candidati; l'MCP
+  (`decide_mail_proposal`, `list_mail_proposals`) lo dice, con un changeset.
   Nessuna migrazione, nessuna env, nessun `notification_kind` nuovo. La
   scelta di un progetto fuori dai candidati dalla card arriva con la PR del
   renderer («Another project…»), separata.

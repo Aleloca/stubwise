@@ -12,10 +12,10 @@ import {
   tickets,
   users,
   type Db,
-  projectNotArchived, ticketRoleNotIn } from "@stubwise/db";
+  ticketRoleNotIn } from "@stubwise/db";
 import { resolveRecipientUserIds, truncateText, userIsFullAdmin } from "@stubwise/notifications";
 import type { Language } from "@stubwise/shared";
-import { and, asc, desc, eq, inArray, isNull, lt, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { diagnoseAgentJson, parseAgentJson, textFromRun } from "../agent/text.js";
 import { NATIVE_TOOLS } from "../agent/native-tools.js";
@@ -310,14 +310,12 @@ function revalidateAction(raw: z.infer<typeof proposalOutputSchema>, project: Ca
 }
 
 /**
- * Quando un progetto è stato «attivo» l'ultima volta: l'ultima task toccata o
- * l'ultima proposta della posta. Ordina i candidati dentro il tetto, così il
- * tetto taglia i progetti fermi e non quelli in fondo all'alfabeto.
+ * Le proposte della posta che contano per ATTIVITÀ e STORIA dei candidati:
+ * non una «Quale progetto?» (il suo `project_id` è solo il primo degli
+ * incerti) e non una chiusa per `no_recipients` (nessuno l'ha mai vista).
  */
-const projectActivitySql: SQL<Date | null> = sql`greatest(
-  (select max(t_a.updated_at) from ${tickets} t_a where t_a.project_id = ${projects.id}),
-  (select max(ep_a.created_at) from ${emailProposals} ep_a where ep_a.project_id = ${projects.id})
-)`;
+const countingProposalSql = (alias: string): SQL =>
+  sql.raw(`not (${alias}.classification ? 'choose') and coalesce(${alias}.outcome->>'type', '') <> 'no_recipients'`);
 
 /**
  * Dove la mail ha una storia, per i candidati IMPLICITI degli admin (2a):
@@ -330,80 +328,85 @@ export interface CandidateMailContext {
   fromAddress: string | null;
 }
 
-/**
- * Il progetto ha una proposta della posta, negli ultimi
- * {@link CLASSIFY_V2_HISTORY_DAYS} giorni, nello stesso thread o dallo stesso
- * mittente: il segnale più vicino a «di cosa parla questa persona».
- */
-function mailHistorySql(mail: CandidateMailContext): SQL<boolean> {
-  const sameSender = mail.fromAddress ? sql`or lower(em_h.from_address) = lower(${mail.fromAddress})` : sql``;
-  return sql<boolean>`exists (
-    select 1 from ${emailProposals} ep_h
-    join ${emailMessages} em_h on em_h.id = ep_h.email_message_id
-    where ep_h.project_id = ${projects.id}
-      and ep_h.created_at > now() - make_interval(days => ${CLASSIFY_V2_HISTORY_DAYS})
-      and ((em_h.account_id = ${mail.accountId} and em_h.thread_id = ${mail.threadId}) ${sameSender})
-  )`;
-}
+type CandidateRow = { id: string; code: string | null; name: string; description: string | null };
 
 /**
  * I progetti candidati di una mail (4 dic 2026, decisione del maintainer; le
  * regole in `docs/invariants/mail-calendar.md`, «I candidati di una mail»):
  * 1. quelli di cui un destinatario è membro esplicito o di workspace, i più
- *    attivi prima (`projectActivitySql`), al più {@link CLASSIFY_V2_MAX_CANDIDATES};
+ *    attivi prima, al più {@link CLASSIFY_V2_MAX_CANDIDATES};
  * 2. se resta posto e c'è `mail` (la posta, non le riunioni), quelli che un
  *    destinatario full admin vede senza esserne membro: prima quelli con una
- *    storia nella posta (`mailHistorySql`), poi i più attivi, al più
+ *    storia nella posta (una proposta nello stesso thread o dallo stesso
+ *    mittente), poi i più attivi, al più
  *    {@link CLASSIFY_V2_MAX_IMPLICIT_CANDIDATES} — ogni candidato costa
  *    centinaia di token di prompt, e un admin vede tutto.
- * Con `chosenProjectId` («Quale progetto?» già risposta) il candidato è solo
- * quel progetto, caricato direttamente: la persona può aver scelto un
- * progetto che vede ma che non sarebbe fra i candidati.
+ * L'ATTIVITÀ è l'ultima task toccata o l'ultima proposta della posta, la
+ * STORIA una proposta dallo stesso thread o mittente: entrambe dentro gli
+ * ultimi {@link CLASSIFY_V2_HISTORY_DAYS} giorni, calcolate UNA volta per
+ * mail (CTE con GROUP BY, non una sottoquery per progetto: review della
+ * #190). Un progetto senza attività nella finestra va dopo, per nome.
+ * Con `chosenProjectId` («Quale progetto?» già risposta, o il progetto di una
+ * riunione) il candidato è solo quel progetto, caricato direttamente: la
+ * persona può aver scelto un progetto che vede ma che non sarebbe fra i
+ * candidati, e il tetto non lo taglia. `chosenVisibleTo` lo tiene solo se uno
+ * di quelle persone ne è membro (le riunioni, che non contano gli admin).
  * Mai un archiviato (area 9, F6).
  */
 export async function loadCandidateProjects(
   db: Db,
   recipientUserIds: readonly string[],
-  opts: { chosenProjectId?: string | null; mail?: CandidateMailContext } = {},
+  opts: { chosenProjectId?: string | null; chosenVisibleTo?: readonly string[]; mail?: CandidateMailContext } = {},
 ): Promise<CandidateProject[]> {
-  const base = { id: projects.id, code: projects.code, name: projects.name, description: projects.description };
-  type Row = { id: string; code: string | null; name: string; description: string | null };
-  let rows: Row[];
+  let rows: CandidateRow[];
+  const memberOf = (userIds: readonly string[]): SQL =>
+    sql`exists (select 1 from ${projectAccess} where ${projectAccess.projectId} = p.id and ${inArray(projectAccess.userId, [...userIds])} and ${projectAccessRowCounts})`;
   if (opts.chosenProjectId) {
-    rows = await db.select(base).from(projects).where(and(eq(projects.id, opts.chosenProjectId), projectNotArchived(sql`${projects.id}`)));
+    const visible = opts.chosenVisibleTo ? (opts.chosenVisibleTo.length > 0 ? memberOf(opts.chosenVisibleTo) : sql`false`) : sql`true`;
+    const found = await db.execute<CandidateRow>(sql`
+      select p.id, p.code, p.name, p.description from ${projects} p
+       where p.id = ${opts.chosenProjectId} and p.archived_at is null and ${visible}`);
+    rows = [...found];
   } else {
     if (recipientUserIds.length === 0) return [];
     const recipients = [...recipientUserIds];
-    rows = await db
-      .select(base)
-      .from(projects)
-      .where(
-        and(
-          projectNotArchived(sql`${projects.id}`),
-          // Membri espliciti e persone di workspace (0239, D17).
-          sql`exists (select 1 from ${projectAccess} where ${projectAccess.projectId} = ${projects.id} and ${inArray(projectAccess.userId, recipients)} and ${projectAccessRowCounts})`,
-        ),
-      )
-      .orderBy(sql`${projectActivitySql} desc nulls last`, asc(projects.name))
-      .limit(CLASSIFY_V2_MAX_CANDIDATES);
-    const room = Math.min(CLASSIFY_V2_MAX_IMPLICIT_CANDIDATES, CLASSIFY_V2_MAX_CANDIDATES - rows.length);
-    if (opts.mail && room > 0) {
-      const [admin] = await db
-        .select({ id: users.id })
-        .from(users)
-        .where(and(inArray(users.id, recipients), isNull(users.deactivatedAt), eq(users.isAgent, false), userIsFullAdmin(users.id)))
-        .limit(1);
-      if (admin) {
-        const taken = rows.map((r) => r.id);
-        const implicit = await db
-          .select(base)
-          .from(projects)
-          .where(and(projectNotArchived(sql`${projects.id}`), taken.length > 0 ? notInArray(projects.id, taken) : undefined))
-          .orderBy(sql`${mailHistorySql(opts.mail)} desc`, sql`${projectActivitySql} desc nulls last`, asc(projects.name))
-          .limit(room);
-        rows = [...rows, ...implicit];
-      }
-    }
+    const [admin] = opts.mail
+      ? await db
+          .select({ id: users.id })
+          .from(users)
+          .where(and(inArray(users.id, recipients), isNull(users.deactivatedAt), eq(users.isAgent, false), userIsFullAdmin(users.id)))
+          .limit(1)
+      : [];
+    const mail = admin ? opts.mail! : null;
+    const since = sql`now() - make_interval(days => ${CLASSIFY_V2_HISTORY_DAYS})`;
+    const sameSender = mail?.fromAddress ? sql`or lower(em_h.from_address) = lower(${mail.fromAddress})` : sql``;
+    const history = mail
+      ? sql`select distinct ep_h.project_id from ${emailProposals} ep_h
+             join ${emailMessages} em_h on em_h.id = ep_h.email_message_id
+            where ep_h.created_at > ${since} and ${countingProposalSql("ep_h")}
+              and ((em_h.account_id = ${mail.accountId} and em_h.thread_id = ${mail.threadId}) ${sameSender})`
+      : sql`select null::uuid as project_id where false`;
+    const found = await db.execute<CandidateRow & { explicit: boolean; history: boolean }>(sql`
+      with cand_act as (
+        select project_id, max(at) as at from (
+          select t_a.project_id, t_a.updated_at as at from ${tickets} t_a where t_a.updated_at > ${since}
+          union all
+          select ep_a.project_id, ep_a.created_at from ${emailProposals} ep_a where ep_a.created_at > ${since} and ${countingProposalSql("ep_a")}
+        ) x group by project_id
+      ), cand_hist as (${history})
+      select p.id, p.code, p.name, p.description, ${memberOf(recipients)} as explicit, (h.project_id is not null) as history
+        from ${projects} p
+        left join cand_act a on a.project_id = p.id
+        left join cand_hist h on h.project_id = p.id
+       where p.archived_at is null and (${memberOf(recipients)} or ${mail ? sql`true` : sql`false`})
+       order by a.at desc nulls last, p.name asc`);
+    // Una query sola, ordinata per attività: espliciti e impliciti si separano qui.
+    const all = [...found];
+    const explicit = all.filter((r) => r.explicit).slice(0, CLASSIFY_V2_MAX_CANDIDATES);
+    const room = Math.min(CLASSIFY_V2_MAX_IMPLICIT_CANDIDATES, CLASSIFY_V2_MAX_CANDIDATES - explicit.length);
+    // `sort` è stabile: dentro «con storia» e «senza» resta l'ordine per attività.
+    const implicit = mail && room > 0 ? all.filter((r) => !r.explicit).sort((a, b) => Number(b.history) - Number(a.history)).slice(0, room) : [];
+    rows = [...explicit, ...implicit].map(({ id, code, name, description }) => ({ id, code, name, description }));
   }
   const out: CandidateProject[] = [];
   for (const row of rows) {

@@ -768,15 +768,21 @@
   (`apps/worker/src/google/classify-v2.ts`) fa così:
   1. **Prima gli espliciti**: i progetti di cui un destinatario è membro
      esplicito o di workspace, i più ATTIVI prima (l'ultima task toccata o
-     l'ultima proposta della posta, `projectActivitySql`), poi per nome. Il
+     l'ultima proposta della posta negli ultimi 90 giorni), poi per nome. Il
      tetto è `CLASSIFY_V2_MAX_CANDIDATES` (10), e taglia i progetti fermi,
      non quelli in fondo all'alfabeto.
   2. **Poi, se resta posto, gli impliciti di un admin**: se fra i
      destinatari c'è un full admin, i progetti aperti che lui vede senza
-     esserne membro. Prima quelli con una STORIA nella posta (una proposta
-     negli ultimi `CLASSIFY_V2_HISTORY_DAYS` = 90 giorni, nello stesso
-     thread della casella o dallo stesso mittente; per la posta inviata dal
-     titolare conta solo il thread), poi i più attivi.
+     esserne membro (attivo, non l'agente). Prima quelli con una STORIA
+     nella posta (una proposta negli ultimi `CLASSIFY_V2_HISTORY_DAYS` = 90
+     giorni, nello stesso thread della casella o dallo stesso mittente; per
+     la posta inviata dal titolare conta solo il thread), poi i più attivi.
+     Per storia e attività non contano le «Quale progetto?» (il loro
+     `project_id` è solo il primo degli incerti) né le proposte chiuse per
+     `no_recipients`. Attività e storia si calcolano UNA volta per mail (CTE
+     con GROUP BY sulla finestra, nessuna sottoquery per progetto); misurata
+     su 300 progetti, 60k task, 60k proposte e 100k mail: circa 25 ms,
+     senza indici nuovi.
   3. **Il sotto-tetto: al più `CLASSIFY_V2_MAX_IMPLICIT_CANDIDATES` (4)
      impliciti**, e mai oltre il tetto di 10. Ogni candidato porta nel
      prompt fino a 10 task aperte e 30 membri (centinaia di token), e un
@@ -784,12 +790,23 @@
      sempre 10 candidati. ⚠️ **Non si allargano «per completezza»** né il
      sotto-tetto né la finestra: il resto lo copre la scelta manuale del
      punto 4, e il punto 2 serve solo a indovinare più spesso. Le riunioni
-     (`meetings.ts`, che non passa `mail`) restano sui soli espliciti.
+     (`meetings.ts`, che non passa `mail`) restano sui soli espliciti; il
+     progetto dell'evento si carica direttamente (`chosenProjectId` con
+     `chosenVisibleTo` = gli invitati, che devono esserne membri come
+     prima), così il tetto non lo taglia.
   4. **La scelta fuori dai candidati**: la «Quale progetto?» della posta
      (`chooseMailProposalProject`) accetta qualunque progetto che chi
      sceglie VEDE (`projectPermissionsOfUser`, permessi come ovunque) e che
-     non è archiviato; un progetto invisibile o archiviato è
-     `invalid_target` e non cambia niente. Lock, cancellazione della
+     ESISTE e non è archiviato (verificato a parte: un full admin ha i
+     permessi anche su un id inesistente); un progetto invisibile,
+     archiviato o inesistente è `invalid_target` e non cambia niente.
+     ⚠️ **Se la mail ha GIÀ una proposta su quel progetto** — viva o decisa
+     (`actioned`, `ignored`), di qualunque casella — la scelta si rifiuta
+     con 400 `already_in_project`, la domanda resta e niente cambia. Senza
+     questo controllo la riclassificazione non potrebbe creare la proposta
+     (gli indici unici email+progetto, scritti con `onConflictDoNothing`):
+     la domanda sparirebbe per niente, la mail risulterebbe classificata
+     senza una proposta nuova, e un run del modello sarebbe pagato a vuoto. Lock, cancellazione della
      domanda e riclassificazione restano quelli di prima. Dopo la scelta il
      worker carica DIRETTAMENTE il progetto scelto (`chosenProjectId`, da
      `email_messages.project_id`), non lo filtra dai candidati dei
@@ -802,6 +819,16 @@
     che vedono quel progetto (regola di «Chi la riceve», invariata), ma la
     mail entra nella classificazione di quel progetto per tutti: task
     aperte e membri del progetto scelto entrano nel prompt.
+  - **La scelta riscrive TUTTE le copie**: `project_id`, `scope_project_ids`
+    e `uncertain_project_ids` cambiano in ogni casella che contiene la mail
+    (stessa chiave), non solo in quella di chi sceglie; la mail torna da
+    classificare dappertutto, e la classificazione si fa una volta.
+  - ⚠️ **Limite accettato: fra la scelta e il giro del worker**, se il
+    progetto viene archiviato, o se chi ha scelto perde la visibilità, la
+    mail si classifica con zero candidati e finisce `ignored` senza
+    proposta (per l'archivio: il worker non carica un progetto archiviato;
+    la visibilità di chi ha scelto il worker non la ricontrolla). Si
+    rimedia con «Riproponi».
   - ⚠️ **Limite accettato: il `summary` è condiviso fra le copie.** La
     riclassificazione dopo la scelta riscrive la lettura della mail in
     OGNI casella che la contiene, anche in quelle di chi non vede il

@@ -16,7 +16,7 @@ import {
   type Db,
 } from "@stubwise/db";
 import { deleteAllProjects, startTestDb, type TestDb } from "@stubwise/db/testing";
-import { eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { AgentRunOptions, AgentRunResult, AgentRunner } from "../agent/runner.js";
 import { fakeSelect } from "../providers/select-fake.js";
@@ -905,6 +905,70 @@ describe("i candidati di una mail e la scelta del progetto (4 dic 2026)", () => 
     const capped = await loadCandidateProjects(db, [ada], { mail });
     expect(capped).toHaveLength(CLASSIFY_V2_MAX_CANDIDATES);
     expect(capped.slice(8).map((c) => c.id)).toEqual(withHistory.slice(0, 2));
+  });
+
+  it("la storia e l'attività non contano le «Quale progetto?» né le chiuse per no_recipients (review della #190)", async () => {
+    const ada = await seedAdmin(`ada-${randomUUID()}@acme.com`);
+    const account = await seedAccount(ada, `ada-box-${randomUUID()}@acme.com`);
+    const thread = `t-${randomUUID()}`;
+    const vero = await seedProject("Vero", []);
+    const domanda = await seedProject("Domanda", []);
+    const nessuno = await seedProject("Nessuno", []);
+    // «Vero» ha una proposta vera, ma vecchia di 80 giorni; le altre due sono recenti e dallo stesso thread.
+    await proposalOn(account.id, vero, { from: "cliente@cliente.com", threadId: thread, daysAgo: 80 });
+    await proposalOn(account.id, domanda, { from: "cliente@cliente.com", threadId: thread, daysAgo: 1 });
+    await proposalOn(account.id, nessuno, { from: "cliente@cliente.com", threadId: thread, daysAgo: 1 });
+    await db.update(emailProposals).set({ classification: { version: 2, summary: "", actions: [], choose: { projectIds: [domanda, vero] } } }).where(eq(emailProposals.projectId, domanda));
+    await db.update(emailProposals).set({ outcome: { type: "no_recipients" } }).where(eq(emailProposals.projectId, nessuno));
+    const ids = (await loadCandidateProjects(db, [ada], { mail: mailOf(account.id, thread) })).map((c) => c.id);
+    // Solo «Vero» ha storia e attività; le altre due vanno dopo, per nome.
+    expect(ids).toEqual([vero, domanda, nessuno]);
+  });
+
+  it("un admin disattivato, o un agente con il ruolo admin, non porta impliciti", async () => {
+    const account = await seedAccount(await seedUser(`box-${randomUUID()}@acme.com`), `box-${randomUUID()}@acme.com`);
+    const altro = await seedProject("Altro", []);
+    await proposalOn(account.id, altro, { from: "cliente@cliente.com", daysAgo: 1 });
+    const mail = mailOf(account.id, `t-${randomUUID()}`);
+    const spento = await seedAdmin(`spento-${randomUUID()}@acme.com`);
+    await db.update(users).set({ deactivatedAt: new Date() }).where(eq(users.id, spento));
+    // L'agente è unico (Claude): gli si dà il ruolo d'istanza degli admin.
+    const [adminRole] = await db.select({ id: roles.id }).from(roles).where(and(eq(roles.scope, "instance"), sql`${roles.permissions} @> array['instance.full_admin']::text[]`)).limit(1);
+    const [agent] = await db.select({ id: users.id, roleId: users.instanceRoleId }).from(users).where(eq(users.isAgent, true));
+    await db.update(users).set({ instanceRoleId: adminRole!.id }).where(eq(users.id, agent!.id));
+    const agente = agent!.id;
+    expect(await loadCandidateProjects(db, [spento], { mail })).toEqual([]);
+    expect(await loadCandidateProjects(db, [agente], { mail })).toEqual([]);
+    await db.update(users).set({ instanceRoleId: agent!.roleId }).where(eq(users.id, agente));
+    const attivo = await seedAdmin(`attivo-${randomUUID()}@acme.com`);
+    expect((await loadCandidateProjects(db, [attivo], { mail })).map((c) => c.id)).toEqual([altro]);
+  });
+
+  it("chosenVisibleTo: il progetto scelto si carica solo se una di quelle persone ne è membro (le riunioni)", async () => {
+    const bea = await seedUser(`bea-${randomUUID()}@acme.com`);
+    const mio = await seedProject("Mio", [bea]);
+    const altrui = await seedProject("Altrui", [await seedUser(`carla-${randomUUID()}@acme.com`)]);
+    expect((await loadCandidateProjects(db, [bea], { chosenProjectId: mio, chosenVisibleTo: [bea] })).map((c) => c.id)).toEqual([mio]);
+    expect(await loadCandidateProjects(db, [bea], { chosenProjectId: altrui, chosenVisibleTo: [bea] })).toEqual([]);
+  });
+
+  it("una mail INVIATA dal titolare admin: per la storia conta solo il thread, non il mittente (che è lui)", async () => {
+    const ada = await seedAdmin(`ada-${randomUUID()}@acme.com`);
+    const box = `ada-box-${randomUUID()}@acme.com`;
+    const account = await seedAccount(ada, box);
+    const thread = `t-${randomUUID()}`;
+    const stessoThread = await seedProject("Stesso thread", []);
+    const suaPosta = await seedProject("Sua posta", []);
+    // «Sua posta»: una proposta su un'altra mail scritta da lui, più recente.
+    await proposalOn(account.id, stessoThread, { from: "cliente@cliente.com", threadId: thread, daysAgo: 20 });
+    await proposalOn(account.id, suaPosta, { from: box, daysAgo: 1 });
+    await seedMessage(account.id, { threadId: thread, fromAddress: box, labels: ["SENT"], rfcMessageId: `<${randomUUID()}@acme.com>`, admitted: true });
+    const runner = new FakeRunner([JSON.stringify({ importance: "low" })]);
+    await classifyNewMessagesV2(deps(runner), account.id);
+    const prompt = runner.calls[0]!.prompt;
+    // Col mittente contato avrebbero storia entrambi, e «Sua posta» (più attiva) andrebbe prima.
+    expect(prompt.indexOf("Stesso thread")).toBeGreaterThan(-1);
+    expect(prompt.indexOf("Stesso thread")).toBeLessThan(prompt.indexOf("Sua posta"));
   });
 
   it("senza un admin fra i destinatari, o senza la mail (le riunioni), nessun implicito", async () => {
