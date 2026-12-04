@@ -3278,7 +3278,7 @@ export function useSaveAttachmentToDrive() {
 export function useDriveFolderContents(
   projectId: string,
   folderId: string | null,
-  { enabled = true } = {},
+  { enabled = true, poll = false } = {},
 ) {
   const me = useSessionPersonId();
   return useQuery({
@@ -3288,9 +3288,10 @@ export function useDriveFolderContents(
     placeholderData: keepPreviousData,
     // Una cartella che non c'è non si riprova: la pagina lo dice subito.
     retry: (count, error) => !(error instanceof Error && error.message === "not_found") && count < 2,
-    // Un caricato in lettura: si rilegge finché non è pronto, come l'elenco.
+    // `poll`: come l'elenco (`useDriveFiles`), solo la query più stretta della
+    // vista si rilegge mentre un file è in lettura, col rallentamento di F3.
     refetchInterval: (query) =>
-      query.state.data?.files.some((f) => f.content === "processing") ? driveRefreshMs() : false,
+      poll ? drivePollInterval(query.queryHash, reading(query.state.data?.files)) : false,
   });
 }
 
