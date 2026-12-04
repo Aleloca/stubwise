@@ -483,6 +483,35 @@ describe("Posta — proposte condivise (Review Focus 2)", () => {
     expect(await within(c).findByRole("link", { name: /AUD-9/ })).toBeInTheDocument();
   });
 
+  it("5 dic 2026: il menu di «Another project…» sta fuori dalla card (portal), ha la ricerca col fuoco, filtra per codice e nome, Invio sceglie il primo", async () => {
+    await openMail(`/mail/${threadOf(MAIL_CASES.uncertain)}`);
+    const c = await card("mp-video-testimonials");
+    const user = userEvent.setup();
+    await user.click(within(c).getByRole("button", { name: "Another project…" }));
+    const menu = await screen.findByRole("menu", { name: "Another project…" });
+    // Fuori dal contenitore della card: nessun overflow lo taglia.
+    expect(c.contains(menu)).toBe(false);
+    const search = within(menu).getByRole("searchbox", { name: "Search projects" });
+    expect(search).toHaveFocus();
+    const before = within(menu).getAllByRole("menuitem").length;
+    expect(before).toBeGreaterThan(1);
+    await user.type(search, "stw");
+    expect(within(menu).getAllByRole("menuitem").map((x) => x.textContent)).toEqual(["STWStubwise"]);
+    await user.clear(search);
+    await user.type(search, "STUBW");
+    expect(within(menu).getAllByRole("menuitem").map((x) => x.textContent)).toEqual(["STWStubwise"]);
+    await user.clear(search);
+    await user.type(search, "nessun progetto così");
+    expect(within(menu).queryAllByRole("menuitem")).toHaveLength(0);
+    expect(within(menu).getByText("No projects match")).toBeInTheDocument();
+    await user.clear(search);
+    await user.type(search, "stub{Enter}");
+    await waitFor(() => expect(document.querySelector('[data-mail-proposal="mp-video-testimonials"]')).toBeNull());
+    expect(state.mailMessages.find((m) => m.id === MAIL_CASES.uncertain)!.classification).toEqual({
+      state: "pending",
+    });
+  });
+
   it("4 dic 2026: «Which project?» con «Another project…»: un progetto fuori dai candidati rimanda l'email in analisi", async () => {
     await openMail(`/mail/${threadOf(MAIL_CASES.uncertain)}`);
     const c = await card("mp-video-testimonials");
@@ -515,6 +544,8 @@ describe("Posta — proposte condivise (Review Focus 2)", () => {
     await user.click(within(c).getByRole("button", { name: "Proposal actions" }));
     const menu = await screen.findByRole("menu", { name: "Proposal actions" });
     expect(within(menu).getByRole("menuitem", { name: /^STW/ })).toBeInTheDocument();
+    // 5 dic 2026: anche questo menu sta in un portal, fuori dalla card.
+    expect(c.contains(menu)).toBe(false);
   });
 
   it("«Già fatta» decisa da una persona: resta «Marked as already done by …»", async () => {

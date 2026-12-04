@@ -6681,6 +6681,8 @@
       "choose": "Which project is this about?",
       "none": "Nothing to do",
       "otherProject": "Another project…",
+      "searchProjects": "Search projects",
+      "noProjectsMatch": "No projects match",
       "analysingFor": "Analysing for {{code}}…",
       "notIn": "not in {{code}}",
       "unassigned": "Unassigned",
