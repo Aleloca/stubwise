@@ -120,8 +120,17 @@ export interface TaskListParams {
   departmentIds?: string[];
   sizes?: string[];
   assigneeIds?: string[];
+  /** Il cliente di progetto (4 dic 2026); `none` = senza cliente. */
+  clientIds?: string[];
   text?: string;
   stalled?: boolean;
+}
+
+/** Un cliente di progetto (`GET /api/projects/:id/clients`, i campi che usano i tool). */
+export interface ProjectClientItem {
+  id: string;
+  name: string;
+  archivedAt: string | null;
 }
 
 /** Una task della nuova app (forma difensiva: i soli campi che i tool mostrano). */
@@ -140,6 +149,8 @@ export interface TaskItem {
   plannedWeek?: string | null;
   dueDate?: string | null;
   requestId?: string | null;
+  /** Il cliente di progetto (4 dic 2026); assente da un server di prima. */
+  client?: { id: string; name: string; archived?: boolean } | null;
 }
 
 /** Una persona di `GET /api/people` (i campi che usa `update_task`). */
@@ -159,6 +170,8 @@ export interface TaskPatchBody {
   size?: string | null;
   priority?: string;
   plannedWeek?: string | null;
+  /** Il cliente di progetto (4 dic 2026): uno vivo dello stesso progetto, o null per toglierlo. */
+  clientId?: string | null;
 }
 
 export interface ProjectStatusItem {
@@ -1114,6 +1127,7 @@ export class StubwiseClient {
         departmentIds: csv(query.departmentIds),
         sizes: csv(query.sizes),
         assigneeIds: csv(query.assigneeIds),
+        clientIds: csv(query.clientIds),
         text: query.text,
         stalled: query.stalled === undefined ? undefined : String(query.stalled),
       },
@@ -1123,6 +1137,12 @@ export class StubwiseClient {
 
   async listProjectStatuses(projectId: string): Promise<ProjectStatusItem[]> {
     return this.request<ProjectStatusItem[]>(`/api/projects/${projectId}/statuses`);
+  }
+
+  /** I clienti di un progetto, archiviati compresi (4 dic 2026): i tool li risolvono per nome. */
+  async listProjectClients(projectId: string): Promise<ProjectClientItem[]> {
+    const page = await this.request<{ items: ProjectClientItem[] }>(`/api/projects/${projectId}/clients`, { query: { archived: "include" } });
+    return page.items;
   }
 
   async listDepartments(): Promise<DepartmentItem[]> {
