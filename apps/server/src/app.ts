@@ -59,6 +59,7 @@ import { changeLogRoutes } from "./routes/change-log.js";
 import { outgoingWebhookRoutes } from "./routes/outgoing-webhooks.js";
 import { instanceStatusRoutes } from "./routes/instance-status.js";
 import { projectArchiveRoutes } from "./routes/project-archive.js";
+import { projectClientRoutes } from "./routes/project-clients.js";
 import { detachedRepositoryRoutes } from "./routes/detached-repositories.js";
 import { projectQueueRoutes } from "./routes/project-queue.js";
 import { projectSecretRoutes } from "./routes/project-secrets.js";
@@ -981,6 +982,8 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   void app.register(projectQueueRoutes, { prefix: "/api/projects" });
   // Area 9, F6: archivia e riapri.
   void app.register(projectArchiveRoutes, { prefix: "/api/projects" });
+  // I clienti di progetto (4 dic 2026): solo rotte `/:projectId/clients…`.
+  void app.register(projectClientRoutes, { prefix: "/api/projects" });
   // Area 9, F5: le rigenerazioni.
   void app.register(projectSecretRoutes, { prefix: "/api" });
   // Area 9, F3: i webhook in uscita.

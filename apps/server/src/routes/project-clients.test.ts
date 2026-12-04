@@ -1,0 +1,224 @@
+import { randomBytes, randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { and, asc, eq, isNull } from "drizzle-orm";
+import { changeLog, driveFolders, projectClientContacts, projectClients, projects } from "@stubwise/db";
+import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
+import { buildApp } from "../app.js";
+import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
+
+// I clienti di progetto (fetta 2 di clienti e cartelle del Drive, 4 dic 2026;
+// piano `docs/plans/2026-12-04-clienti-e-cartelle-drive-piano-2-clienti.md`,
+// Task 3): la sezione «Clienti» delle impostazioni, la cartella del cliente
+// sotto «Clienti» nella stessa transazione, i contatti visibili solo a chi
+// gestisce il progetto e mai nel registro delle modifiche.
+
+let t: TestDb;
+let app: ReturnType<typeof buildApp>;
+let projectId: string;
+let otherProjectId: string;
+type U = Awaited<ReturnType<typeof createUserWithSession>>;
+let lead: U;
+let dev: U;
+let outsider: U;
+let otherLead: U;
+let adminCookie: string;
+
+beforeAll(async () => {
+  t = await startTestDb();
+  app = buildApp({ db: t.db, sessionSecret: "x".repeat(40), publicUrl: "https://stubwise.example", encryptionKey: randomBytes(32).toString("base64") });
+  ({ adminCookie } = await seedUsers(app));
+  ({ projectId } = await seedRepository(t.db));
+  const [other] = await t.db.insert(projects).values({ name: "Altro", slug: `altro-${randomUUID().slice(0, 6)}`, ingestionKey: randomUUID() }).returning();
+  otherProjectId = other!.id;
+  lead = await createUserWithSession(app, "lead-pc@example.com");
+  dev = await createUserWithSession(app, "dev-pc@example.com");
+  outsider = await createUserWithSession(app, "outsider-pc@example.com");
+  otherLead = await createUserWithSession(app, "other-lead-pc@example.com");
+  await addMember(app, projectId, lead.id, "project_lead");
+  await addMember(app, projectId, dev.id, "developer");
+  await addMember(app, otherProjectId, lead.id, "project_lead");
+  await addMember(app, otherProjectId, otherLead.id, "project_lead");
+}, 120_000);
+
+afterAll(async () => {
+  await app.close();
+  await t.stop();
+});
+
+type Method = "GET" | "POST" | "PATCH" | "DELETE";
+const call = (cookie: string, method: Method, url: string, payload?: unknown) =>
+  app.inject({ method, url, headers: { cookie }, ...(payload !== undefined ? { payload: payload as Record<string, unknown> } : {}) });
+const as = (u: U, method: Method, url: string, payload?: unknown) => call(u.headers.cookie, method, url, payload);
+const base = (p = projectId) => `/api/projects/${p}/clients`;
+
+type Client = { id: string; name: string; rootFolderId: string; responsibleUserId: string | null; archivedAt: string | null; contacts: { id: string; kind: string; value: string }[] | null };
+let seq = 0;
+const unique = (name: string) => `${name} ${++seq}`;
+async function create(u: U, body: Record<string, unknown>, p = projectId): Promise<Client> {
+  const res = await as(u, "POST", base(p), body);
+  expect(res.statusCode, res.body).toBe(201);
+  return res.json() as Client;
+}
+const list = async (u: U, query = "", p = projectId) => ((await as(u, "GET", `${base(p)}${query}`)).json() as { items: Client[] }).items;
+const logOf = async (clientId: string) =>
+  (await t.db.select({ type: changeLog.type, data: changeLog.data }).from(changeLog).where(eq(changeLog.subjectId, clientId)).orderBy(asc(changeLog.at), asc(changeLog.id))).map((r) => r as { type: string; data: Record<string, unknown> });
+
+describe("creare un cliente", () => {
+  it("crea il cliente e la sua cartella «Clienti/<nome>», segnata col cliente e con l'autore", async () => {
+    const name = unique("Acme");
+    const c = await create(lead, { name, contacts: [{ kind: "domain", value: " @Acme.IT " }, { kind: "email", value: "Anna@Gmail.com" }] });
+    expect(c).toMatchObject({ name, responsibleUserId: null, archivedAt: null });
+    expect(c.contacts!.map((x) => [x.kind, x.value]).sort()).toEqual([
+      ["domain", "acme.it"],
+      ["email", "anna@gmail.com"],
+    ]);
+    const [folder] = await t.db.select().from(driveFolders).where(eq(driveFolders.id, c.rootFolderId));
+    expect(folder).toMatchObject({ name, clientId: c.id, createdBy: lead.id, projectId });
+    const [parent] = await t.db.select().from(driveFolders).where(eq(driveFolders.id, folder!.parentId!));
+    expect(parent).toMatchObject({ name: "Clienti", parentId: null, projectId });
+    expect((await logOf(c.id)).map((e) => e.type)).toEqual(["project.client_created"]);
+  });
+
+  it("creazioni insieme in un progetto senza «Clienti»: passano TUTTE, con UNA sola cartella «Clienti»", async () => {
+    // Senza il lock prima della ricerca di «Clienti», due la cercano insieme, non la trovano, e la seconda prende 409.
+    for (let round = 0; round < 3; round++) {
+      const [p] = await t.db.insert(projects).values({ name: "Gara", slug: `gara-${randomUUID().slice(0, 6)}`, ingestionKey: randomUUID() }).returning();
+      await addMember(app, p!.id, lead.id, "project_lead");
+      const names = ["Uno", "Due", "Tre", "Quattro", "Cinque", "Sei"];
+      const res = await Promise.all(names.map((name) => as(lead, "POST", base(p!.id), { name })));
+      expect(res.map((r) => r.statusCode), res.map((r) => r.body).join("\n")).toEqual(names.map(() => 201));
+      const roots = await t.db
+        .select()
+        .from(driveFolders)
+        .where(and(eq(driveFolders.projectId, p!.id), isNull(driveFolders.parentId), isNull(driveFolders.deletedAt)));
+      expect(roots.map((r) => r.name)).toEqual(["Clienti"]);
+    }
+  });
+
+  it("una cartella «clienti» già viva alla radice si riusa; un nome già preso fra le sue figlie diventa «(2)»", async () => {
+    const [p] = await t.db.insert(projects).values({ name: "Riuso", slug: `riuso-${randomUUID().slice(0, 6)}`, ingestionKey: randomUUID() }).returning();
+    await addMember(app, p!.id, lead.id, "project_lead");
+    const existing = await as(lead, "POST", `/api/projects/${p!.id}/drive/folders`, { parentId: null, name: "clienti" });
+    expect(existing.statusCode).toBe(201);
+    const folderId = (existing.json() as { id: string }).id;
+    expect((await as(lead, "POST", `/api/projects/${p!.id}/drive/folders`, { parentId: folderId, name: "Beta" })).statusCode).toBe(201);
+    const c = await create(lead, { name: "Beta" }, p!.id);
+    const [folder] = await t.db.select().from(driveFolders).where(eq(driveFolders.id, c.rootFolderId));
+    expect(folder).toMatchObject({ parentId: folderId, name: "Beta (2)", clientId: c.id });
+  });
+
+  it("nome doppio fra i vivi: 409 `name_taken`, e nessuna cartella nuova", async () => {
+    const name = unique("Doppio");
+    await create(lead, { name });
+    const folders = (await t.db.select().from(driveFolders).where(eq(driveFolders.projectId, projectId))).length;
+    const res = await as(lead, "POST", base(), { name: name.toUpperCase() });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ code: "name_taken" });
+    expect((await t.db.select().from(driveFolders).where(eq(driveFolders.projectId, projectId))).length).toBe(folders);
+  });
+
+  it("responsabile non membro: 400 `responsible_not_member`; un membro va", async () => {
+    const res = await as(lead, "POST", base(), { name: unique("Resp"), responsibleUserId: outsider.id });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: "responsible_not_member" });
+    expect((await create(lead, { name: unique("Resp"), responsibleUserId: dev.id })).responsibleUserId).toBe(dev.id);
+  });
+
+  it("un dominio pubblico: 400 `public_domain`; un contatto malformato: 400 `invalid_contact`; nulla scritto", async () => {
+    const name = unique("Pubblico");
+    const res = await as(lead, "POST", base(), { name, contacts: [{ kind: "domain", value: "gmail.com" }] });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: "public_domain" });
+    const bad = await as(lead, "POST", base(), { name, contacts: [{ kind: "domain", value: "https://acme.it/" }] });
+    expect(bad.json()).toMatchObject({ code: "invalid_contact" });
+    expect(await t.db.select().from(projectClients).where(eq(projectClients.name, name))).toEqual([]);
+  });
+
+  it("un Developer che crea: 403 e nessuna riga", async () => {
+    const name = unique("Vietato");
+    const res = await as(dev, "POST", base(), { name });
+    expect(res.statusCode).toBe(403);
+    expect(await t.db.select().from(projectClients).where(eq(projectClients.name, name))).toEqual([]);
+  });
+});
+
+describe("leggere", () => {
+  it("un Developer legge l'elenco con `contacts: null`; il Project Lead coi contatti; un estraneo 404", async () => {
+    const c = await create(lead, { name: unique("Letto"), contacts: [{ kind: "email", value: "mario@acme.it" }] });
+    const forDev = (await list(dev)).find((x) => x.id === c.id)!;
+    expect(forDev.contacts).toBeNull();
+    expect(JSON.stringify(await list(dev))).not.toContain("mario@acme.it");
+    expect((await list(lead)).find((x) => x.id === c.id)!.contacts).toHaveLength(1);
+    expect((await as(outsider, "GET", base())).statusCode).toBe(404);
+  });
+});
+
+describe("modificare, archiviare, contatti", () => {
+  it("un cliente di un altro progetto nell'URL: 404 su modifica, archivia, contatti", async () => {
+    const foreign = await create(lead, { name: unique("Estero") }, otherProjectId);
+    for (const [method, url, body] of [
+      ["PATCH", `${base()}/${foreign.id}`, { name: "Preso" }],
+      ["POST", `${base()}/${foreign.id}/archive`, undefined],
+      ["POST", `${base()}/${foreign.id}/contacts`, { kind: "email", value: "x@acme.it" }],
+    ] as const) {
+      const res = await as(lead, method, url, body);
+      expect(res.statusCode, `${method} ${url}`).toBe(404);
+    }
+    const [contact] = await t.db.insert(projectClientContacts).values({ clientId: foreign.id, kind: "email", value: "y@acme.it" }).returning();
+    expect((await as(lead, "DELETE", `${base()}/${foreign.id}/contacts/${contact!.id}`)).statusCode).toBe(404);
+    expect((await t.db.select().from(projectClients).where(eq(projectClients.id, foreign.id)))[0]!.name).toBe(foreign.name);
+  });
+
+  it("rinomina e responsabile, con la voce `project.client_updated`; il nome di un altro vivo: 409", async () => {
+    const c = await create(lead, { name: unique("Prima") });
+    const other = await create(lead, { name: unique("Altro") });
+    const res = await as(lead, "PATCH", `${base()}/${c.id}`, { name: unique("Dopo"), responsibleUserId: lead.id });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toMatchObject({ responsibleUserId: lead.id });
+    expect((await logOf(c.id)).map((e) => e.type)).toEqual(["project.client_created", "project.client_updated"]);
+    expect((await as(lead, "PATCH", `${base()}/${c.id}`, { name: other.name })).statusCode).toBe(409);
+    expect((await as(dev, "PATCH", `${base()}/${c.id}`, { name: "No" })).statusCode).toBe(403);
+  });
+
+  it("contatti: aggiunge e toglie, le voci dicono il tipo e MAI il valore; un doppione è 409", async () => {
+    const c = await create(lead, { name: unique("Contatti") });
+    const added = await as(lead, "POST", `${base()}/${c.id}/contacts`, { kind: "email", value: "Segreta@Acme.it" });
+    expect(added.statusCode, added.body).toBe(201);
+    const contact = (added.json() as Client).contacts!.find((x) => x.value === "segreta@acme.it")!;
+    expect((await as(lead, "POST", `${base()}/${c.id}/contacts`, { kind: "email", value: "segreta@acme.it " })).statusCode).toBe(409);
+    expect((await as(lead, "POST", `${base()}/${c.id}/contacts`, { kind: "domain", value: "outlook.com" })).json()).toMatchObject({ code: "public_domain" });
+    expect((await as(lead, "DELETE", `${base()}/${c.id}/contacts/${contact.id}`)).statusCode).toBe(204);
+    expect((await as(lead, "DELETE", `${base()}/${c.id}/contacts/${contact.id}`)).statusCode).toBe(404);
+    const entries = await logOf(c.id);
+    expect(entries.map((e) => e.type)).toEqual(["project.client_created", "project.client_contact_added", "project.client_contact_removed"]);
+    expect(entries.find((e) => e.type === "project.client_contact_added")!.data).toMatchObject({ params: { contactKind: "email" } });
+    // Il valore di un contatto non è da nessuna parte nel registro.
+    const all = await t.db.select({ data: changeLog.data }).from(changeLog).where(eq(changeLog.projectId, projectId));
+    expect(JSON.stringify(all)).not.toContain("segreta@acme.it");
+    expect(JSON.stringify(all)).not.toContain("acme.it\"");
+  });
+
+  it("archiviare: sparisce dall'elenco salvo `archived=include`; cartella e contatti restano; il nome torna libero", async () => {
+    const name = unique("Archivio");
+    const c = await create(lead, { name, contacts: [{ kind: "domain", value: "archivio.example" }] });
+    const res = await as(lead, "POST", `${base()}/${c.id}/archive`);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toMatchObject({ id: c.id });
+    expect((res.json() as Client).archivedAt).not.toBeNull();
+    expect((await list(lead)).map((x) => x.id)).not.toContain(c.id);
+    const withArchived = (await list(lead, "?archived=include")).find((x) => x.id === c.id)!;
+    expect(withArchived.contacts).toHaveLength(1);
+    const [folder] = await t.db.select().from(driveFolders).where(eq(driveFolders.id, c.rootFolderId));
+    expect(folder).toMatchObject({ clientId: c.id, deletedAt: null });
+    expect((await logOf(c.id)).map((e) => e.type)).toEqual(["project.client_created", "project.client_archived"]);
+    // Archiviato due volte: 400 `client_archived`.
+    expect((await as(lead, "POST", `${base()}/${c.id}/archive`)).json()).toMatchObject({ code: "client_archived" });
+    await create(lead, { name });
+  });
+
+  it("un admin d'istanza (membro implicito) legge i contatti e gestisce", async () => {
+    const c = await create(otherLead, { name: unique("Admin") , contacts: [{ kind: "email", value: "a@admin.example" }] }, otherProjectId);
+    const res = await call(adminCookie, "GET", base(otherProjectId));
+    expect((res.json() as { items: Client[] }).items.find((x) => x.id === c.id)!.contacts).toHaveLength(1);
+  });
+});
