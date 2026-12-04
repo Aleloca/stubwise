@@ -420,6 +420,8 @@ export function MailProposalCard({
               menuLabel={t("mail.proposal.menu")}
               ariaLabel={t("mail.proposal.menu")}
               align="right"
+              // Fuori dai contenitori con overflow (la Home, la Posta): 5 dic 2026.
+              portal
               className="grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10"
               label={<MoreGlyph />}
             >

@@ -39,6 +39,8 @@ export function MenuButton({
   wrapperClassName = "inline-flex min-w-0",
   disabled = false,
   buttonProps,
+  portal = false,
+  initialFocus,
   children,
 }: {
   /** Il contenuto del bottone (ne è anche il nome, se `ariaLabel` manca). */
@@ -59,6 +61,10 @@ export function MenuButton({
    * componente vincono.
    */
   buttonProps?: ButtonHTMLAttributes<HTMLButtonElement>;
+  /** Il menu in un portal, in posizione fissa: fuori da ogni contenitore che lo taglierebbe. */
+  portal?: boolean;
+  /** Dove va il fuoco all'apertura (vedi `Menu`). */
+  initialFocus?: string;
   children: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -84,7 +90,14 @@ export function MenuButton({
         {label}
       </button>
       {open && (
-        <Menu label={menuLabel} onClose={close} placement={placement} align={align}>
+        <Menu
+          label={menuLabel}
+          onClose={close}
+          placement={placement}
+          align={align}
+          anchor={portal ? button.current : null}
+          {...(initialFocus ? { initialFocus } : {})}
+        >
           {children(() => close())}
         </Menu>
       )}

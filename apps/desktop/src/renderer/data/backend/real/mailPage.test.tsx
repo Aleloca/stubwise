@@ -319,6 +319,47 @@ describe("la Posta nella build app", () => {
     );
   });
 
+  it("5 dic 2026: nella ricerca di «Another project…» Invio sceglie il PRIMO filtrato (quale progetto lo dice il server), mai durante una composizione IME", async () => {
+    const STC = "33333333-3333-4333-8333-333333333333";
+    const STW = "44444444-4444-4444-8444-444444444444";
+    const PAY = "55555555-5555-4555-8555-555555555555";
+    proposals = [
+      {
+        ...proposal,
+        actions: [{ type: "choose_project", args: { projectIds: [PROJECT_ID] }, label: "Which project is this about?" }],
+        canConfirm: false,
+        canHand: false,
+        canReassign: false,
+      },
+    ];
+    seen = installFakeServer({
+      ...routes(),
+      "GET /api/projects": {
+        body: [
+          serverProject({ memberIds: [ME_ID] }),
+          serverProject({ id: STC, name: "Stucchi", slug: "stucchi", code: "STC", memberIds: [ME_ID] }),
+          serverProject({ id: STW, name: "Stubwise", slug: "stubwise", code: "STW", memberIds: [ME_ID] }),
+          serverProject({ id: PAY, name: "Payphone", slug: "payphone", code: "PAY", memberIds: [ME_ID] }),
+        ],
+      },
+    }).seen;
+    renderRoute(`/mail/${KEY}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Another project…" }));
+    const menu = await screen.findByRole("menu", { name: "Another project…" });
+    const search = within(menu).getByRole("searchbox", { name: "Search projects" });
+    fireEvent.change(search, { target: { value: "stu" } });
+    const first = within(menu).getAllByRole("menuitem")[0]!.textContent;
+    expect(within(menu).getAllByRole("menuitem")).toHaveLength(2);
+    const chosen = () => seen.find((r) => r.method === "POST" && r.path === `/api/me/mail/proposals/${P1}/choose-project`);
+    // Durante una composizione (IME) Invio conferma il testo, non sceglie.
+    fireEvent.keyDown(search, { key: "Enter", isComposing: true });
+    expect(screen.getByRole("menu", { name: "Another project…" })).toBeInTheDocument();
+    expect(chosen()).toBeUndefined();
+    fireEvent.keyDown(search, { key: "Enter" });
+    await waitFor(() => expect(chosen()?.body).toEqual({ projectId: first === "STCStucchi" ? STC : STW }));
+    expect(first).toBe("STCStucchi");
+  });
+
   it("4 dic 2026: «Another project…» manda al server un progetto fuori dai candidati; un server di prima (invalid_target) lo dice sulla scheda", async () => {
     const OTHER = "33333333-3333-4333-8333-333333333333";
     proposals = [

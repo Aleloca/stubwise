@@ -6681,6 +6681,8 @@
       "choose": "Di quale progetto si tratta?",
       "none": "Niente da fare",
       "otherProject": "Un altro progetto…",
+      "searchProjects": "Cerca un progetto",
+      "noProjectsMatch": "Nessun progetto corrisponde",
       "analysingFor": "In analisi per {{code}}…",
       "notIn": "non è in {{code}}",
       "unassigned": "Senza incaricato",
