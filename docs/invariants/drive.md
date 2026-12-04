@@ -237,3 +237,62 @@ test `apps/server/src/routes/drive.test.ts`.
     ripetono.
   - **«Save to Drive» resta una COPIA**: un riferimento Google è un'altra cosa.
 
+
+## Le cartelle (4 dic 2026)
+
+Fetta 1 di clienti e cartelle del Drive (design
+`docs/plans/2026-12-04-clienti-e-cartelle-drive-design.md`, piano
+`docs/plans/2026-12-04-clienti-e-cartelle-drive-piano-1-cartelle.md`).
+Migrazione `packages/db/drizzle/0257_drive_folders.sql`, servizio
+`apps/server/src/drive/folders.ts`, rotte `apps/server/src/routes/drive-folders.ts`,
+test `apps/server/src/routes/drive-folders.test.ts`.
+
+- **Le cartelle native non sono le cartelle Google.** Nel codice si chiamano
+  `driveFolder` (`drive_folders`, `driveFolderId`, parametro d'URL `dir`):
+  `folder`, `FolderLink` e `folderLinkId` sono già le cartelle Google
+  collegate, che restano FUORI dall'albero (un nodo a sé alla radice). Solo un
+  file CARICATO sta in una cartella: un CHECK
+  (`drive_files_folder_upload_chk`) rifiuta un riferimento Google con
+  `folder_id`.
+- **Chi fa cosa** (scelta approvata dal maintainer, la stessa dei file):
+  creare una cartella, caricarci e spostarci un PROPRIO file vogliono
+  `drive.upload`; rinominare, spostare o eliminare una cartella vogliono
+  `drive.upload` se è PROPRIA e il suo albero vivo non contiene elementi
+  altrui (una cartella o un file di un altro, o di un utente eliminato),
+  altrimenti `drive.manage`. Spostare un file altrui: `drive.manage`. I
+  permessi delle righe (`permissions` della cartella, `permissions.move` del
+  file) li calcola il server con la STESSA regola delle scritture; il client
+  li legge. Vedere resta essere membri del progetto (404 agli altri).
+- **Una destinazione che non è del progetto è 404, e non si scrive niente**:
+  una cartella di un altro progetto (anche se chi chiama lo vede), eliminata
+  o inesistente, come padre, come cartella dell'upload o come destinazione di
+  uno spostamento. L'upload controlla la cartella PRIMA di leggere il file
+  (un 404 non costa la lettura) e di nuovo SOTTO il lock prima dell'insert
+  (eliminata nel frattempo: 404 e l'oggetto si toglie).
+- **Il lock è uno solo**: ogni scrittura di cartelle e ogni spostamento prende
+  `stubwise-drive:<projectId>` (`lockDrive`), lo stesso dei caricamenti. È
+  ciò che rende sicuri il nome libero e il controllo dei cicli: spostare una
+  cartella dentro sé stessa o una sua discendente è 400 `invalid_move`, e due
+  spostamenti incrociati concorrenti (A dentro B, B dentro A) non fanno mai un
+  ciclo perché il secondo, sotto il lock, vede il primo. La fetta 2 crea la
+  cartella di un cliente con `insertDriveFolderTx`, nella sua transazione e
+  sotto lo stesso lock.
+- **Il nome di un file è unico PER CARTELLA** (decisione del maintainer del 4
+  dic 2026; prima: per progetto). L'indice `drive_files_live_name_idx` è su
+  `(project_id, coalesce(folder_id, uuid zero), lower(name))`: la radice
+  conta come una cartella sola. Un doppione diventa «Nome (2).ext» con
+  `keptBoth`, sia al caricamento sia allo spostamento. Conseguenza accettata:
+  due file con lo stesso nome nel progetto, e una citazione «#» per nome può
+  essere ambigua; vale il codice `<PRJ>-F<n>`, che resta unico (registro dei
+  rimandi).
+- **Il nome di una cartella** è 1–255 caratteri dopo `displayFileName`, unico
+  fra le sorelle VIVE senza maiuscole: un doppione è 409 `name_taken`, senza
+  «(2)», perché il nome lo sceglie una persona.
+- **Eliminare lascia la lapide, e solo una cartella vuota**: una sottocartella
+  o un file vivi dentro sono 409 `folder_not_empty`, niente eliminazioni
+  ricorsive. Le cartelle non si cancellano mai, per questo `parent_id` e
+  `drive_files.folder_id` non hanno `ON DELETE`.
+- **`driveFolderPath`** («Clienti/Acme», null alla radice) si legge in UNA
+  query per pagina (`drivePathsFor`, `drive/folder-paths.ts`) su elenco,
+  ricerca globale, dettaglio, caricamento e spostamento. Ricerca e filtri
+  restano globali sul progetto.

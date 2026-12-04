@@ -22,6 +22,7 @@ interface Ranker {
 
 const PROBES: readonly [phrase: string, action: string][] = [
   ["eventi del calendario", "calendar.range"],
+  ["crea una cartella nel drive", "drive.createFolder"],
   ["calendar events", "calendar.range"],
   ["prossimi appuntamenti", "calendar.range"],
   ["sincronizza la posta", "google.syncNow"],

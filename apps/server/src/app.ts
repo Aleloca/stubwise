@@ -104,6 +104,7 @@ import { releaseRoutes } from "./routes/release.js";
 import { agentSessionRoutes } from "./routes/agent-sessions.js";
 import { chatRoutes } from "./routes/chat.js";
 import { driveRoutes } from "./routes/drive.js";
+import { driveFolderRoutes } from "./routes/drive-folders.js";
 import { automationRoutes } from "./routes/automations.js";
 import { driveGoogleRoutes } from "./routes/drive-google.js";
 import type { DriveGoogleClient } from "./drive/google.js";
@@ -779,6 +780,7 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   // Area 6, F5b: Google Drive nel Drive dei progetti (le parti letterali prima di `/drive/files/:id`).
   void app.register(driveGoogleRoutes, { prefix: "/api", ...(opts.driveGoogleClient ? { client: opts.driveGoogleClient } : {}) });
   void app.register(driveRoutes, { prefix: "/api" });
+  void app.register(driveFolderRoutes, { prefix: "/api" });
   // Area 7: le Automations di progetto.
   void app.register(automationRoutes, { prefix: "/api" });
   // Area 7, F4: le sorgenti (il webhook in arrivo) e la tabella cliente → progetto.
