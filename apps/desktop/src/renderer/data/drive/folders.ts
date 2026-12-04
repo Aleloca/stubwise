@@ -9,7 +9,7 @@ import type {
   DriveMoveResult,
 } from "../types";
 import { can, viewerFor, type Permission } from "../viewer";
-import { uniqueName } from "./content";
+import { displayFileName, uniqueNameIn } from "./content";
 import { driveFolderById, driveFolderChain, driveFolderSubtree } from "./folderTree";
 import { driveRow } from "./reads";
 import { canSeeDriveFile, canSeeDriveProject, driveFileFor } from "./visibility";
@@ -53,9 +53,11 @@ function targetIn(projectId: string, id: string | null): void {
   if (id !== null && driveFolderById(id)?.projectId !== projectId) throw notFound();
 }
 
-/** Il nome ripulito, o `invalid: name`. */
+/** Il nome ripulito come quello di un file (`displayFileName`, come il server), o `invalid: name`. */
 function cleanName(name: string): string {
-  const clean = name.trim();
+  // Vuoto lo rifiuta già lo schema del corpo (sul server, prima del servizio).
+  if (name.trim().length === 0) throw invalid("name");
+  const clean = displayFileName(name).trim();
   if (clean.length === 0 || clean.length > MAX_NAME) throw invalid("name");
   return clean;
 }
@@ -107,7 +109,12 @@ function viewOf(me: string, folder: DriveFolder, mask = personMasker(me)): Drive
   };
 }
 
-const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
+/** Per nome come il server: `lower(name)` con collation C (per codice, non per lingua), poi l'id. */
+const byName = (a: { id: string; name: string }, b: { id: string; name: string }) => {
+  const x = a.name.toLowerCase();
+  const y = b.name.toLowerCase();
+  return x < y ? -1 : x > y ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+};
 
 // --- leggere -------------------------------------------------------------------
 
@@ -164,9 +171,10 @@ export async function createDriveFolder(
 ): Promise<DriveFolderView> {
   const me = await gate("drive.createDriveFolder");
   projectFor(me, projectId);
-  targetIn(projectId, input.parentId);
+  // L'ordine del server: il permesso, il nome, poi il padre.
   need(me, "drive.upload", projectId);
   const name = cleanName(input.name);
+  targetIn(projectId, input.parentId);
   if (nameTaken(projectId, input.parentId, name)) throw invalid("name_taken");
   const folder: DriveFolder = {
     id: newId("dfo"),
@@ -189,12 +197,13 @@ export async function updateDriveFolder(
   const me = await gate("drive.updateDriveFolder");
   const folder = folderFor(me, id);
   if (patch.name === undefined && patch.parentId === undefined) throw invalid("name");
+  // L'ordine del server: il nome, il permesso, la destinazione, il ciclo.
+  const name = patch.name === undefined ? folder.name : cleanName(patch.name);
+  if (!canChangeFolder(me, folder)) throw forbidden();
   const parentId = patch.parentId === undefined ? folder.parentId : patch.parentId;
   targetIn(folder.projectId, parentId);
-  if (!canChangeFolder(me, folder)) throw forbidden();
   // Un ciclo: dentro sé stessa o una sua discendente.
   if (parentId !== null && driveFolderSubtree(folder.id).has(parentId)) throw invalid("invalid_move");
-  const name = patch.name === undefined ? folder.name : cleanName(patch.name);
   if (nameTaken(folder.projectId, parentId, name, folder.id)) throw invalid("name_taken");
   folder.name = name;
   folder.parentId = parentId;
@@ -221,15 +230,16 @@ export async function moveDriveFile(id: string, folderId: string | null): Promis
   const me = await gate("drive.moveDriveFile");
   const file: DriveFile | undefined = driveFileFor(me, id);
   if (!file) throw notFound();
-  targetIn(file.projectId, folderId);
-  if (file.source !== "upload") throw invalid("not an uploaded file");
+  // L'ordine del server: un Google non va in una cartella, poi il permesso, poi la destinazione.
+  if (file.source !== "upload") throw invalid("invalid_move");
   const viewer = viewerFor(me);
   const allowed =
     can(viewer, "drive.manage", file.projectId) ||
     (file.addedById === me && can(viewer, "drive.upload", file.projectId));
   if (!allowed) throw forbidden();
+  targetIn(file.projectId, folderId);
   if (file.driveFolderId === folderId) return { file: driveRow(me, file), keptBoth: false };
-  const name = uniqueName(file.name, takenNames(file.projectId, folderId));
+  const name = uniqueNameIn(file.name, takenNames(file.projectId, folderId, file.id));
   const keptBoth = name !== file.name;
   file.driveFolderId = folderId;
   file.name = name;

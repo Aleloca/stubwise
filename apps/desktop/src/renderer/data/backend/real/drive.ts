@@ -585,7 +585,15 @@ function folderOf(f: ServerDriveFolder): DriveFolderView {
 }
 
 const listDriveFolderContents: Drive["listDriveFolderContents"] = async (projectId, folderId) => {
-  const c = await folderWrite(() => appClient().drive.folderContents(projectId, folderId));
+  // Leggere una cartella che non c'è: 404, o 400 per un id malformato
+  // nell'indirizzo. Per la pagina è la stessa cosa (`not_found`), mai `invalid: name`.
+  const c = await appClient()
+    .drive.folderContents(projectId, folderId)
+    .catch((error: unknown) => {
+      if (error instanceof ApiError && (error.status === 404 || error.status === 400)) throw new Error("not_found");
+      if (error instanceof ApiError && error.status === 403) throw new Error("forbidden");
+      throw error;
+    });
   return {
     folder: c.folder ? folderOf(c.folder) : null,
     path: (c.path ?? []).map((p) => ({ id: p.id, name: p.name })),

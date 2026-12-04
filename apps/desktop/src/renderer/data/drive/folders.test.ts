@@ -214,7 +214,7 @@ describe("cartelle del Drive: permessi", () => {
     expect((await drive.listDriveFolderContents(AUD, null)).files.every((f) => f.permissions.move)).toBe(true);
     const googleRow = (await drive.listDriveFiles({ projectId: AUD, sort: "name" })).find((f) => f.source === "google")!;
     expect(googleRow.permissions.move).toBe(false);
-    await rejects(drive.moveDriveFile(googleRow.id, CONTRATTI), "invalid: not an uploaded file");
+    await rejects(drive.moveDriveFile(googleRow.id, CONTRATTI), "invalid: invalid_move");
   });
 
   it("un Viewer non sposta nemmeno un file suo (senza drive.upload)", async () => {
@@ -226,3 +226,48 @@ describe("cartelle del Drive: permessi", () => {
     await rejects(drive.moveDriveFile(row.id, CONTRATTI), "forbidden");
   });
 });
+
+describe("cartelle del Drive: alla pari col server (review della fetta 1)", () => {
+  it("alla radice il nome conta anche i riferimenti Google, senza maiuscole", async () => {
+    const google = state.driveFiles.find((f) => f.projectId === AUD && f.source === "google")!;
+    const [same] = await drive.uploadFiles(AUD, [{ name: google.name.toUpperCase(), ...PDF }]);
+    expect(same!.file!.name).not.toBe(google.name.toUpperCase());
+    expect(same!.file!.name).toMatch(/\(2\)/);
+    // Dentro una cartella i Google non ci sono: il nome resta.
+    const [inside] = await drive.uploadFiles(AUD, [{ name: google.name, ...PDF }], { driveFolderId: CONTRATTI });
+    expect(inside!.file!.name).toBe(google.name);
+    // Senza maiuscole anche fra caricati.
+    await drive.uploadFiles(AUD, [{ name: "Doc.pdf", ...PDF }], { driveFolderId: CLIENTI });
+    const [again] = await drive.uploadFiles(AUD, [{ name: "doc.PDF", ...PDF }], { driveFolderId: CLIENTI });
+    expect(again!.file!.name).toBe("doc (2).PDF");
+  });
+
+  it("l'ordine dei controlli come il server: prima il permesso, poi la destinazione", async () => {
+    as(VIEWER);
+    await rejects(drive.createDriveFolder(AUD, { parentId: "dfo-nope", name: "x" }), "forbidden");
+    as(DEV);
+    // Una cartella altrui verso una destinazione che non c'è: forbidden, non not_found.
+    await rejects(drive.updateDriveFolder(CLIENTI, { parentId: "dfo-nope" }), "forbidden");
+    // Un file altrui verso una cartella che non c'è: forbidden.
+    const others = state.driveFiles.find((f) => f.projectId === AUD && f.source === "upload" && f.addedById !== DEV)!;
+    await rejects(drive.moveDriveFile(others.id, "dfo-nope"), "forbidden");
+    // Un riferimento Google: invalid_move prima di tutto (come il server).
+    const google = state.driveFiles.find((f) => f.projectId === AUD && f.source === "google")!;
+    await rejects(drive.moveDriveFile(google.id, "dfo-nope"), "invalid: invalid_move");
+  });
+
+  it("un nome con «/» si ripulisce come quello di un file: l'ultimo segmento", async () => {
+    const f = await drive.createDriveFolder(AUD, { parentId: null, name: "Clienti/Acme" });
+    expect(f.name).toBe("Acme");
+    const r = await drive.updateDriveFolder(f.id, { name: "a\\b\u202Ec" });
+    expect(r.name).toBe("bc");
+  });
+
+  it("le cartelle per nome come il server: minuscolo e per codice, non per lingua", async () => {
+    await drive.createDriveFolder(AUD, { parentId: null, name: "éclair" });
+    await drive.createDriveFolder(AUD, { parentId: null, name: "Zeta" });
+    const names = (await drive.listDriveFolderContents(AUD, null)).folders.map((f) => f.name);
+    expect(names).toEqual(["Clienti", "Contratti", "Zeta", "éclair"]);
+  });
+});
+

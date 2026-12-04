@@ -6215,7 +6215,10 @@
       "empty": "This folder is empty.",
       "emptyCan": "Upload files here, or drop them anywhere on the page.",
       "count_one": "{{count}} item",
-      "count_other": "{{count}} items"
+      "count_other": "{{count}} items",
+      "notFoundTitle": "Folder not found",
+      "notFoundBody": "It may have been deleted or moved to another project, or the link is wrong.",
+      "toRoot": "Go to the Drive"
     },
     "google": {
       "file": "Google file, opens in Google Drive",

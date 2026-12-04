@@ -175,6 +175,16 @@ describe("Drive a cartelle", () => {
     await waitFor(() => expect(state.driveFolders.find((f) => f.id === CONTRATTI)?.parentId).toBe(CLIENTI));
   });
 
+  it("una cartella che non c'è: «Folder not found» col link alla radice", async () => {
+    const user = userEvent.setup();
+    const router = await openDrive("/p/AUD/drive?dir=dfo-nope");
+    expect(await screen.findByRole("heading", { name: "Folder not found" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Retry/ })).toBeNull();
+    await user.click(screen.getByRole("link", { name: "Go to the Drive" }));
+    await waitFor(() => expect(search(router).dir).toBeUndefined());
+    await waitFor(() => expect(folderRow(CONTRATTI)).not.toBeNull());
+  });
+
   it("con un filtro la vista è piatta sul progetto e la riga dice il percorso", async () => {
     await openDrive("/p/AUD/drive?type=image");
     await waitFor(() => expect(fileRow("AUD-F16")).not.toBeNull());

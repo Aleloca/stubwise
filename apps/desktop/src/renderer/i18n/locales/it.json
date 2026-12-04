@@ -6215,7 +6215,10 @@
       "empty": "Questa cartella è vuota.",
       "emptyCan": "Carica qui dei file, o trascinali in un punto qualunque della pagina.",
       "count_one": "{{count}} elemento",
-      "count_other": "{{count}} elementi"
+      "count_other": "{{count}} elementi",
+      "notFoundTitle": "Cartella non trovata",
+      "notFoundBody": "Potrebbe essere stata eliminata o spostata in un altro progetto, oppure il link è sbagliato.",
+      "toRoot": "Vai al Drive"
     },
     "google": {
       "file": "File Google, si apre in Google Drive",
