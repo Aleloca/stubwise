@@ -247,7 +247,9 @@ Design: `docs/plans/2026-11-11-integrazione-area5-docs-design.md`. Fetta 1
   delle citazioni, oggi null), la ricerca per contenuto e i tool di Claude sul
   Drive. I riferimenti a Google Drive (sorgente `google`, «Togli», «Nascondi»,
   le cartelle collegate) stanno nell'area 6. Fuori da entrambe: versioni,
-  modifica dei file, cartelle in Stubwise, condivisione esterna.
+  modifica dei file, condivisione esterna. Le cartelle in Stubwise non sono
+  più fuori: le porta la fetta 1 di clienti e cartelle del Drive (4 dic 2026,
+  sezione «Clienti e cartelle del Drive» più sotto).
 - Limite accettato (fetta 2): l'anteprima inline vuole lo storage su
   un'origine diversa dall'istanza; senza `endpoint`, o sullo stesso host, è
   sempre un download (`docs/invariants/drive.md`).
@@ -2083,6 +2085,15 @@ Design: `docs/plans/2026-11-11-integrazione-area5-docs-design.md`. Fetta 1
   i clienti di progetto e le cartelle del Drive interno; email e domini sul
   cliente sono anagrafica dei contatti, che in futuro potrà servire a
   riconoscere la posta.
+- **Limite accettato (fetta 1, cartelle)**: il nome di un file è unico per
+  CARTELLA (decisione del maintainer), quindi due file con lo stesso nome
+  possono stare nello stesso progetto, e una citazione «#» scelta per nome
+  può diventare ambigua fra cartelle. Vale il codice `<PRJ>-F<n>`, che resta
+  unico (`docs/invariants/drive.md`, «Le cartelle»).
+- **Le cartelle Google collegate fuori dall'albero** *(S, fetta 1, scelta
+  approvata)*: restano un nodo a sé alla radice, coi loro file sincronizzati;
+  i riferimenti Google non si spostano nelle cartelle (CHECK
+  `drive_files_folder_upload_chk`).
 
 ## Trasversali
 

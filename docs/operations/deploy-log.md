@@ -8882,3 +8882,39 @@ deploy o di un rollback che la tocca.
   `update email_messages set admitted = false where 'SENT' = any(labels)
    and created_at >= '<deploy>'` le riporta a contesto (le loro proposte
   restano).
+
+- **«Cartelle nel Drive» (4 dic 2026, fetta 1 di clienti e cartelle del
+  Drive)**: ramo `feat/drive-cartelle`. Design e piano
+  `docs/plans/2026-12-04-clienti-e-cartelle-drive-*.md`; regole in
+  `docs/invariants/drive.md`, «Le cartelle». Migrazione **0257**
+  (`drive_folders`, `drive_files.folder_id`, CHECK
+  `drive_files_folder_upload_chk`, indice `drive_files_live_name_idx`
+  ricreato PER CARTELLA). Nessun backfill: i file di oggi restano alla radice
+  (`folder_id` null), e per loro l'indice nuovo vale come quello di prima.
+  Nessuna env. Rotte nuove (tutte azioni del catalogo MCP): `GET/POST
+  /api/projects/:projectId/drive/folders`, `GET
+  …/drive/folders/contents`, `PATCH/DELETE /api/drive/folders/:id`,
+  `PATCH /api/drive/files/:id` (sposta un file); l'upload accetta
+  `?folderId=`.
+  **Ordine**: backup del DB; `server` (healthy, migrazione applicata); poi
+  `caddy` (il renderer con la pagina Drive a cartelle). Il worker non cambia.
+  Controllo dopo il deploy:
+  ```sql
+  select count(*) from drive_folders;
+  select indexdef from pg_indexes where indexname = 'drive_files_live_name_idx';
+  ```
+  (l'indice deve contenere `coalesce(folder_id, …)`).
+  **Rollback**: `caddy` e `server` scendono INSIEME. Il server di prima non
+  conosce `folder_id`: i file restano dov'erano nel DB, ma lui li vede tutti
+  alla radice, e le cartelle restano nel DB senza che nessuno le mostri. La
+  discesa del CODICE è sicura: l'indice nuovo resta, e il codice di prima non
+  lo contraddice (il suo nome libero guarda tutto il progetto, quindi è più
+  severo). ⚠️ **Non** fare il DROP della colonna né ricreare l'indice di prima
+  se due file caricati vivi dello stesso progetto hanno lo stesso nome in
+  cartelle diverse: l'indice per progetto non si potrebbe ricreare.
+  Controllo:
+  ```sql
+  select project_id, lower(name), count(*) from drive_files
+   where deleted_at is null and source = 'upload'
+   group by 1, 2 having count(*) > 1;
+  ```
