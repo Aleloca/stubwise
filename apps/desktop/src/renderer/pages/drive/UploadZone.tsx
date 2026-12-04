@@ -40,6 +40,8 @@ export interface UploadItem {
   /** `storage_off`: rifiutato perché i caricamenti sono spenti (area 9b): si chiude, non si riprova. */
   status: "uploading" | "saving" | "too_large" | "failed" | "storage_off";
   projectId: string;
+  /** La cartella nativa di destinazione (4 dic 2026); null = la radice. */
+  driveFolderId: string | null;
   file: File;
 }
 
@@ -117,16 +119,17 @@ export function useUploads(onUploaded?: (file: DriveFileRow) => void) {
               ...(real ? { file: item.file } : {}),
             },
           ],
-          ...(controller
-            ? {
-                options: {
+          options: {
+            ...(item.driveFolderId ? { driveFolderId: item.driveFolderId } : {}),
+            ...(controller
+              ? {
                   signal: controller.signal,
                   // Mandato tutto: il server sta salvando.
                   onProgress: (loaded: number) =>
                     patch(item.key, loaded >= item.sizeBytes ? { loaded, status: "saving" } : { loaded }),
-                },
-              }
-            : {}),
+                }
+              : {}),
+          },
         });
         if (!alive || controller?.signal.aborted) return;
         if (!result || result.error === "too_large" || !result.file) {
@@ -185,7 +188,7 @@ export function useUploads(onUploaded?: (file: DriveFileRow) => void) {
     return {
       store,
       /** Carica dei file nel Drive di un progetto: uno per riga, ciascuno col suo esito. */
-      start(files: readonly File[], projectId: string) {
+      start(files: readonly File[], projectId: string, driveFolderId: string | null = null) {
         const fresh: UploadItem[] = files.map((file) => ({
           key: nextKey++,
           name: file.name,
@@ -193,6 +196,7 @@ export function useUploads(onUploaded?: (file: DriveFileRow) => void) {
           loaded: 0,
           status: file.size > UPLOAD_LIMIT_BYTES ? "too_large" : "uploading",
           projectId,
+          driveFolderId,
           file,
         }));
         store.set((s) => ({ ...s, items: [...s.items, ...fresh] }));

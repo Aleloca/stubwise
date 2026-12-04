@@ -566,6 +566,13 @@ const INTEGRATED_CALLS = new Set([
   "drive.deleteDriveFile",
   "drive.recordOpen",
   "drive.saveAttachmentToDrive",
+  // Le cartelle native (fetta 1 di clienti e cartelle del Drive, 4 dic 2026).
+  "drive.listDriveFolderContents",
+  "drive.listDriveFolders",
+  "drive.createDriveFolder",
+  "drive.updateDriveFolder",
+  "drive.deleteDriveFolder",
+  "drive.moveDriveFile",
   // Area 6, fetta 1: il cassetto Google (account e caselle).
   "drive.getGoogleAccount",
   // Area 6, F5b: Google Drive nel Drive dei progetti.

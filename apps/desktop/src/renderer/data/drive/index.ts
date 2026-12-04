@@ -33,3 +33,11 @@ export {
   uploadFiles,
   whenDriveIdle,
 } from "./writes";
+export {
+  createDriveFolder,
+  deleteDriveFolder,
+  listDriveFolderContents,
+  listDriveFolders,
+  moveDriveFile,
+  updateDriveFolder,
+} from "./folders";

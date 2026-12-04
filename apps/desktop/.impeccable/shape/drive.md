@@ -53,6 +53,22 @@ numerato», modalità **Operate**. **[A n]** = assunzione numerata in fondo.
   **Source** (Uploaded, Google), **Added by** (persona), e con
   `drive.manage` **Hidden** (`drive-google.md`); «Clear filters» quando
   ce n'è uno.
+- **Cartelle native** (4 dic 2026, fetta 1 di clienti e cartelle del Drive;
+  **decisione del maintainer del 4 dic 2026**): nel Drive di un progetto,
+  senza filtri né ricerca, si naviga per cartelle (`?dir=`). Alla radice,
+  in quest'ordine: le **cartelle native** in testa (riga 44px, glifo
+  cartella + nome; il nome apre la cartella, il «⋯» ha Rename · Move… ·
+  Delete secondo i permessi), poi i **gruppi Google** di oggi, poi i
+  **caricati sciolti** della radice. Dentro una cartella: briciole
+  («Drive › Contratti › 2026», l'ultima è la pagina), le sue sottocartelle
+  e i suoi caricati, niente gruppi Google; vuota, la frase «This folder is
+  empty.». In testata **New folder** (secondario, con `drive.upload`),
+  prima di Upload; Upload e trascinamento caricano nella cartella aperta.
+  Sul «⋯» di un caricato **Move…** (il proprio con `drive.upload`, ogni
+  file con `drive.manage`): un dialogo con l'albero rientrato, la radice
+  in testa, il posto attuale segnato; spostando una cartella l'albero non
+  offre lei né le sue discendenti. Con un filtro o la ricerca la vista è
+  piatta sul progetto e la seconda linea dice «in Contratti/2026 ·».
 - **Intestazione delle colonne** 28px: Code · Name · Added by · Modified ·
   Opens (90 days). L'ultima è la colonna che ordina di default, con la
   freccia d'ordinamento visibile.

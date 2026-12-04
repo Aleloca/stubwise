@@ -464,8 +464,11 @@ describe("Fix round 1", () => {
     await waitFor(() => expect(row("AUD-F7")).toBeNull());
     await userEvent.click(await screen.findByRole("button", { name: "Undo" }));
     await waitFor(() => expect(row("AUD-F7")).not.toBeNull());
-    // Un file caricato non si nasconde: niente «⋯».
-    expect(within(row("AUD-F2")!).queryByRole("button", { name: "More actions for AUD-F2" })).toBeNull();
+    // Un file caricato non si nasconde: il suo «⋯» (cartelle del Drive, 4 dic 2026) ha solo «Move…».
+    await userEvent.click(within(row("AUD-F2")!).getByRole("button", { name: "More actions for AUD-F2" }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: "Move…" })).toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitem", { name: "Hide from project" })).toBeNull();
   });
 
   it("chi non gestisce non ha il «⋯» della riga", async () => {

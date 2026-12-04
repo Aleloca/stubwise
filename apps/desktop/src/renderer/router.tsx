@@ -172,6 +172,8 @@ export interface AppSearch {
   addedBy?: string;
   prj?: string;
   hidden?: string;
+  /** Drive: la cartella nativa aperta (4 dic 2026). */
+  dir?: string;
   /** Posta: la casella e l'importanza (`pages/mail/mailFilters.ts`); `project` e `q` sopra. */
   mailbox?: string;
   importance?: string;

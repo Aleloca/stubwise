@@ -46,12 +46,15 @@ export function upload(
     sizeBytes: number;
     by: string;
     at: string;
+    /** La cartella nativa (cartelle del Drive, 4 dic 2026); assente = la radice. */
+    driveFolderId?: string;
   },
   content: Content,
 ): DriveFile {
   return {
     ...ids(code, n),
     source: "upload",
+    driveFolderId: spec.driveFolderId ?? null,
     name: spec.name,
     type: spec.type,
     mime: spec.mime,
@@ -95,6 +98,8 @@ export function google(
   return {
     ...ids(code, n),
     source: "google",
+    // Un riferimento Google non sta mai in una cartella nativa.
+    driveFolderId: null,
     name: spec.name,
     type: spec.type,
     mime: spec.mime ?? GOOGLE_MIME[spec.type]!,

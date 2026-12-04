@@ -2154,6 +2154,59 @@ export interface DriveFile {
    * resto del documento non si trova cercando. Il prototipo non lo conosce.
    */
   ocrPartial?: boolean;
+  /**
+   * La cartella NATIVA del Drive in cui sta (cartelle del Drive, 4 dic 2026);
+   * null = la radice, e sempre per un riferimento Google. Non è la cartella
+   * Google collegata (`folderLinkId`).
+   */
+  driveFolderId: string | null;
+}
+
+/**
+ * Una cartella nativa del Drive di un progetto (cartelle del Drive, 4 dic
+ * 2026). Le cartelle Google collegate sono un'altra cosa (`FolderLink`).
+ */
+export interface DriveFolder {
+  id: string;
+  projectId: string;
+  /** Null = la radice del Drive. */
+  parentId: string | null;
+  name: string;
+  /** La cartella radice di un cliente (fetta 2); null per le altre. */
+  clientId: string | null;
+  createdById: string | null;
+  createdAt: string;
+}
+
+/**
+ * Rinominare, spostare, eliminare una cartella: con `drive.upload` la PROPRIA
+ * il cui albero non contiene elementi altrui, altrimenti `drive.manage`. Li
+ * calcola il «server»; il client li legge.
+ */
+export interface DriveFolderPermissions {
+  rename: boolean;
+  move: boolean;
+  delete: boolean;
+}
+
+/** Una cartella come la legge chi guarda. */
+export interface DriveFolderView extends DriveFolder {
+  permissions: DriveFolderPermissions;
+}
+
+/** Il contenuto di una cartella (`folder` null = la radice): percorso, sottocartelle, caricati. */
+export interface DriveFolderContents {
+  folder: DriveFolderView | null;
+  /** Dalla radice alla cartella, radice del Drive esclusa (le briciole). */
+  path: { id: string; name: string }[];
+  folders: DriveFolderView[];
+  files: DriveFileRow[];
+}
+
+/** Lo spostamento di un file: `keptBoth` se nella destinazione il nome c'era già. */
+export interface DriveMoveResult {
+  file: DriveFileRow;
+  keptBoth: boolean;
 }
 
 /**
@@ -2302,6 +2355,8 @@ export interface DriveFilePermissions {
   hide: boolean;
   /** «Riprova» l'estrazione di un contenuto in errore (`drive.manage`). */
   retry: boolean;
+  /** Spostare in un'altra cartella: un caricato, il proprio con `drive.upload` o qualunque con `drive.manage`. */
+  move: boolean;
 }
 
 /**
@@ -2315,6 +2370,8 @@ export interface DriveFileRow extends Omit<DriveFile, "text"> {
   lastOpenedAt: string | null;
   summaryLine: string | null;
   folder: { id: string; name: string; status: FolderLink["status"] } | null;
+  /** Il percorso della cartella nativa dalla radice (es. «Contratti/2026»); null alla radice. */
+  driveFolderPath: string | null;
   /** Chi l'ha nascosto e quando (solo per un nascosto). */
   hiddenBy: { personId: string; at: string } | null;
   permissions: DriveFilePermissions;
@@ -2409,6 +2466,8 @@ export interface DriveUploadInput {
 
 /** Avanzamento e annullamento di un caricamento (la build app; il prototipo li ignora). */
 export interface DriveUploadOptions {
+  /** La cartella nativa in cui caricare; assente o null = la radice. */
+  driveFolderId?: string | null;
   /** I byte del file mandati fin qui. */
   onProgress?: (loaded: number) => void;
   signal?: AbortSignal;

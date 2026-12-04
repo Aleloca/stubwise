@@ -50,6 +50,7 @@ import {
 import { REPO_FILES, projectOfRepo } from "./seed/repoFiles";
 import {
   DRIVE_FILES,
+  DRIVE_FOLDERS,
   DRIVE_OPENS,
   FOLDER_LINKS,
   GOOGLE_ACCOUNTS,
@@ -1685,6 +1686,49 @@ describe("seed: Drive (area 5)", () => {
   const opens90d = (fileId: string) =>
     opensOf(fileId).filter((o) => ms(NOW) - ms(o.at) <= 90 * DAY).length;
   const accountOf = (personId: string) => GOOGLE_ACCOUNTS.find((a) => a.personId === personId);
+
+  it("cartelle del Drive (4 dic 2026): ogni cartella ha un progetto esistente e un padre dello stesso progetto, nomi unici fra sorelle", () => {
+    const byId = new Map(DRIVE_FOLDERS.map((f) => [f.id, f]));
+    expect(byId.size).toBe(DRIVE_FOLDERS.length);
+    const siblings = new Set<string>();
+    for (const f of DRIVE_FOLDERS) {
+      expect(projectsById.has(f.projectId), f.id).toBe(true);
+      if (f.parentId !== null) expect(byId.get(f.parentId)?.projectId, f.id).toBe(f.projectId);
+      const key = `${f.projectId}/${f.parentId}/${f.name.toLowerCase()}`;
+      expect(siblings.has(key), key).toBe(false);
+      siblings.add(key);
+      if (f.createdById) expect(projectsById.get(f.projectId)!.memberIds, f.id).toContain(f.createdById);
+    }
+  });
+
+  it("cartelle del Drive: nessun ciclo nell'albero", () => {
+    const byId = new Map(DRIVE_FOLDERS.map((f) => [f.id, f]));
+    for (const f of DRIVE_FOLDERS) {
+      const seen = new Set<string>();
+      let at: (typeof DRIVE_FOLDERS)[number] | undefined = f;
+      while (at) {
+        expect(seen.has(at.id), f.id).toBe(false);
+        seen.add(at.id);
+        at = at.parentId === null ? undefined : byId.get(at.parentId);
+      }
+    }
+  });
+
+  it("cartelle del Drive: un file in una cartella è un caricato, della cartella del suo progetto; i nomi sono unici per cartella", () => {
+    const byId = new Map(DRIVE_FOLDERS.map((f) => [f.id, f]));
+    expect(DRIVE_FILES.some((f) => f.driveFolderId !== null)).toBe(true);
+    const names = new Set<string>();
+    for (const f of DRIVE_FILES) {
+      if (f.driveFolderId !== null) {
+        expect(f.source, f.code).toBe("upload");
+        expect(byId.get(f.driveFolderId)?.projectId, f.code).toBe(f.projectId);
+      }
+      if (f.source !== "upload") continue;
+      const key = `${f.projectId}/${f.driveFolderId}/${f.name.toLowerCase()}`;
+      expect(names.has(key), key).toBe(false);
+      names.add(key);
+    }
+  });
 
   it("id unici e codici <PRJ>-F<n> unici per progetto, col prefisso del progetto", () => {
     expect(new Set(DRIVE_FILES.map((f) => f.id)).size).toBe(DRIVE_FILES.length);

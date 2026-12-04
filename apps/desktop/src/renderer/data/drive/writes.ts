@@ -16,6 +16,7 @@ import type {
 } from "../types";
 import { can, viewerFor, type Permission } from "../viewer";
 import { driveTypeOf, isOpenCounted, uniqueName, UPLOAD_LIMIT_BYTES } from "./content";
+import { driveFolderById } from "./folderTree";
 import { driveRow } from "./reads";
 import {
   canSeeDriveProject,
@@ -73,6 +74,15 @@ function nextCode(projectId: string): string {
   return `${state.projectsById.get(projectId)!.code}-F${n}`;
 }
 
+/** I nomi dei caricati di una cartella del progetto (null = la radice). */
+export function takenNames(projectId: string, driveFolderId: string | null): Set<string> {
+  return new Set(
+    state.driveFiles
+      .filter((f) => f.projectId === projectId && f.source === "upload" && f.driveFolderId === driveFolderId)
+      .map((f) => f.name),
+  );
+}
+
 /** Toglie dei file dal progetto, con le loro aperture e il ricordo di chi li ha nascosti. */
 function dropFiles(ids: ReadonlySet<string>): void {
   state.driveFiles = state.driveFiles.filter((f) => !ids.has(f.id));
@@ -90,18 +100,22 @@ function dropFiles(ids: ReadonlySet<string>): void {
 export async function uploadFiles(
   projectId: string,
   files: DriveUploadInput[],
-  // Il prototipo non manda byte: niente avanzamento né annullamento (la build app sì).
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  _options?: DriveUploadOptions,
+  // Il prototipo non manda byte: niente avanzamento né annullamento (la build
+  // app sì); legge solo la cartella di destinazione.
+  options?: DriveUploadOptions,
 ): Promise<DriveUploadResult[]> {
   const me = await gate("drive.uploadFiles");
   projectFor(me, projectId);
   need(me, "drive.upload", projectId);
+  const driveFolderId = options?.driveFolderId ?? null;
+  // Una cartella di un altro progetto, o eliminata: come inesistente.
+  if (driveFolderId !== null && driveFolderById(driveFolderId)?.projectId !== projectId) throw notFound();
   // Area 9b: senza un'archiviazione che accetta file non si carica niente.
   if (!storageAllowsUploads()) throw invalid("storage_off");
-  const taken = new Set(
-    state.driveFiles.filter((f) => f.projectId === projectId).map((f) => f.name),
-  );
+  // Il nome è unico fra i CARICATI della cartella di destinazione (4 dic
+  // 2026, come il server): un riferimento Google o un file di un'altra
+  // cartella con lo stesso nome non contano.
+  const taken = takenNames(projectId, driveFolderId);
   const added: DriveFile[] = [];
   const results = files.map((input): DriveUploadResult => {
     if (input.sizeBytes > UPLOAD_LIMIT_BYTES)
@@ -114,6 +128,7 @@ export async function uploadFiles(
       code: nextCode(projectId),
       projectId,
       source: "upload",
+      driveFolderId,
       name,
       type: driveTypeOf(input.name, input.mime),
       mime: input.mime,
@@ -248,6 +263,8 @@ function addReference(
     id: newId("drv"),
     code: nextCode(projectId),
     projectId,
+    // Un riferimento Google non sta mai in una cartella nativa.
+    driveFolderId: null,
     source: "google",
     name: side.name,
     type: side.type,

@@ -13,8 +13,13 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  useCreateDriveFolder,
+  useDeleteDriveFolder,
   useDriveFileStillThere,
   useDriveFiles,
+  useDriveFolderContents,
+  useMoveDriveFile,
+  useUpdateDriveFolder,
   useDriveSearch,
   useFolderLinks,
   usePeople,
@@ -29,6 +34,7 @@ import { UploadsOffLine } from "../../components/InstanceBlock";
 import type {
   DriveFileRow,
   DriveFilters,
+  DriveFolderView,
   DriveSearchScope,
   DriveSort,
   FolderLinkView,
@@ -53,6 +59,10 @@ import {
   secondaryButton,
 } from "../tasks/controls";
 import { AddFromGoogleDialog } from "./AddFromGoogleDialog";
+import { DriveBreadcrumbs } from "./DriveBreadcrumbs";
+import { DriveFolderDialog } from "./DriveFolderDialog";
+import { DriveFolderRow, type FolderActions } from "./DriveFolderRow";
+import { MoveToFolderDialog } from "./MoveToFolderDialog";
 import { ExpiredLinkBanners } from "./DriveBanners";
 import { DriveList, DriveSkeleton } from "./DriveList";
 import { DriveSearchField, DriveSearchResults, type SearchActions } from "./DriveSearch";
@@ -184,6 +194,16 @@ export function DrivePage({ projectCode }: { projectCode?: string }) {
     wasSearching.current = searching;
   }, [searching]);
   const canAddGoogle = google && !!project && can(viewer, "drive.upload", project.id);
+  // Le cartelle native (4 dic 2026; decisione del maintainer del 4 dic): nel
+  // Drive di un progetto, senza filtri né ricerca, si naviga per cartelle
+  // (`?dir=`). Alla radice: le cartelle in testa, poi i gruppi Google di oggi,
+  // poi i caricati sciolti della radice. Dentro una cartella: le sue
+  // sottocartelle e i suoi caricati. Con un filtro o la ricerca la vista resta
+  // piatta sul progetto, col percorso sulla riga.
+  const folderMode = !!project && !searching && !hasDriveFilter(search);
+  const dir = folderMode ? (search.dir ?? null) : null;
+  const contents = useDriveFolderContents(project?.id ?? "", dir, { enabled: folderMode });
+  const canMakeFolder = !!project && can(viewer, "drive.upload", project.id);
 
   const peopleNames = useMemo(() => new Map((people ?? []).map((p) => [p.id, p.name])), [people]);
   const projectNames = useMemo(
@@ -256,9 +276,11 @@ export function DrivePage({ projectCode }: { projectCode?: string }) {
   // Dove va un caricamento: il progetto della sezione; nella destinazione lo
   // si chiede SEMPRE (A5) — dal menu di «Upload» o, trascinando, dal dialogo.
   const target = useRef<string | undefined>(undefined);
+  // Nella sezione si carica nella cartella aperta (4 dic 2026).
+  const uploadFolder = project && folderMode ? dir : null;
   const picker = useFilePicker((files) => {
     const pid = project?.id ?? target.current;
-    if (pid) uploads.start(files, pid);
+    if (pid) uploads.start(files, pid, project ? uploadFolder : null);
   });
   const [choosing, setChoosing] = useState<File[] | null>(null);
   const uploadButton = useRef<HTMLSpanElement>(null);
@@ -267,7 +289,7 @@ export function DrivePage({ projectCode }: { projectCode?: string }) {
     picker.open();
   };
   const onDropped = (files: File[]) => {
-    if (project) uploads.start(files, project.id);
+    if (project) uploads.start(files, project.id, uploadFolder);
     else setChoosing(files);
   };
   const upload = () => {
@@ -362,8 +384,33 @@ export function DrivePage({ projectCode }: { projectCode?: string }) {
       }}
     </MenuButton>
   );
+  // Le cartelle native: crea, rinomina, sposta, elimina; e «Move…» di un file.
+  const createFolder = useCreateDriveFolder();
+  const updateFolder = useUpdateDriveFolder();
+  const deleteFolder = useDeleteDriveFolder();
+  const moveFile = useMoveDriveFile();
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [renamingFolder, setRenamingFolder] = useState<DriveFolderView | null>(null);
+  const [movingFolder, setMovingFolder] = useState<DriveFolderView | null>(null);
+  const [deletingFolder, setDeletingFolder] = useState<DriveFolderView | null>(null);
+  const [movingFile, setMovingFile] = useState<DriveFileRow | null>(null);
+  // `setSearchRef` (sotto `setSearch`) legge sempre l'indirizzo corrente.
+  const openFolder = useCallback((id: string | null) => setSearchRef.current({ dir: id ?? undefined }), []);
+  const folderActions = useMemo<FolderActions>(
+    () => ({
+      onOpen: (f) => openFolder(f.id),
+      onRename: setRenamingFolder,
+      onMove: setMovingFolder,
+      onDelete: setDeletingFolder,
+    }),
+    [openFolder],
+  );
+  /** Dove sta una cartella, in parole (il percorso; «Drive» alla radice). */
+  const placeName = (path: string | null) => path ?? t("drive.folders.root");
+
   const actions = useMemo<RowActions>(
     () => ({
+      onMove: (row) => setMovingFile(row),
       onOpen: (row) =>
         void navigate({
           to: ".",
@@ -466,6 +513,59 @@ export function DrivePage({ projectCode }: { projectCode?: string }) {
         onBackToField={() => searchInput.current?.focus()}
       />
     );
+  } else if (folderMode && (filesQuery.isError || allQuery.isError || contents.isError)) {
+    body = (
+      <PageError
+        message={t("drive.states.error")}
+        onRetry={() => {
+          void filesQuery.refetch();
+          void allQuery.refetch();
+          void contents.refetch();
+        }}
+      />
+    );
+  } else if (folderMode && rows && project && contents.data && (dir !== null || contents.data.folders.length > 0)) {
+    // Alla radice: i caricati sciolti e i Google (nei loro gruppi); in una cartella i soli suoi caricati.
+    const here = rows.filter((r) =>
+      dir === null ? r.driveFolderId === null : r.source === "upload" && r.driveFolderId === dir,
+    );
+    const subfolders = contents.data.folders;
+    body = (
+      <>
+        <DriveList
+          rows={here}
+          global={false}
+          showPath={false}
+          label={t("drive.list", { name: scopeName })}
+          folders={dir === null ? folders : []}
+          folderMenu={dir === null ? folderMenu : undefined}
+          driveFolders={
+            subfolders.length > 0
+              ? subfolders.map((f) => <DriveFolderRow key={f.id} folder={f} actions={folderActions} />)
+              : undefined
+          }
+          sort={filters.sort}
+          onSort={(sort) => setSearch({ sort: sort === "most_used" ? undefined : sort }, true)}
+          openCode={search.file}
+          personId={viewer.personId}
+          storageScope={project.id}
+          peopleNames={peopleNames}
+          projectNames={projectNames}
+          arrived={arrived}
+          actions={actions}
+          onMoveOpen={onMoveOpen}
+          top={<UploadingGroup uploads={uploads} />}
+        />
+        {dir !== null && here.length === 0 && subfolders.length === 0 && (
+          <div className="flex max-w-[60ch] flex-col gap-1 px-4 py-8">
+            <p className="text-md text-ink">{t("drive.folders.empty")}</p>
+            {canUpload && <p className="text-sm text-ink-muted">{t("drive.folders.emptyCan")}</p>}
+          </div>
+        )}
+      </>
+    );
+  } else if (folderMode && dir !== null) {
+    body = <DriveSkeleton />;
   } else if (filesQuery.isError || allQuery.isError) {
     body = (
       <PageError
@@ -556,6 +656,8 @@ export function DrivePage({ projectCode }: { projectCode?: string }) {
       <DriveList
         rows={rows}
         global={global}
+        // Vista piatta (filtri, destinazione): il percorso della cartella nativa sulla riga.
+        showPath
         label={global ? t("drive.listAll") : t("drive.list", { name: scopeName })}
         folders={hiddenView ? [] : folders}
         folderMenu={hiddenView ? undefined : folderMenu}
@@ -595,6 +697,11 @@ export function DrivePage({ projectCode }: { projectCode?: string }) {
                 <button type="button" className={secondaryButton} onClick={() => setAdding(true)}>
                   <GoogleDriveGlyph />
                   {t("drive.google.addFrom")}
+                </button>
+              )}
+              {folderMode && canMakeFolder && (
+                <button type="button" className={secondaryButton} onClick={() => setCreatingFolder(true)}>
+                  {t("drive.folders.newFolder")}
                 </button>
               )}
               {canUpload && (project || !uploadsAllowed) && (
@@ -675,6 +782,9 @@ export function DrivePage({ projectCode }: { projectCode?: string }) {
             </div>
           </div>
           {project && <ExpiredLinkBanners project={project} folders={folders} />}
+          {folderMode && dir !== null && contents.data && (
+            <DriveBreadcrumbs path={contents.data.path} onGo={openFolder} />
+          )}
           {/* Sopra la barra, la frase dei caricamenti spenti (shape instance-effects §3). */}
           {uploadsOff && <UploadsOffLine />}
           <DriveToolbar
@@ -715,6 +825,94 @@ export function DrivePage({ projectCode }: { projectCode?: string }) {
         <UploadAnnouncer uploads={uploads} />
         {project && canManage && linkingFor === project.code && (
           <LinkFolderDialog project={project} onClose={closeLinkFolder} />
+        )}
+        {project && creatingFolder && (
+          <DriveFolderDialog
+            title={t("drive.folders.newFolderTitle")}
+            submitLabel={t("drive.folders.create")}
+            onSubmit={(name) => createFolder.mutateAsync({ projectId: project.id, parentId: dir, name })}
+            onClose={() => setCreatingFolder(false)}
+          />
+        )}
+        {renamingFolder && (
+          <DriveFolderDialog
+            title={t("drive.folders.renameTitle", { name: renamingFolder.name })}
+            submitLabel={t("drive.folders.save")}
+            initialName={renamingFolder.name}
+            onSubmit={(name) => updateFolder.mutateAsync({ id: renamingFolder.id, name })}
+            onClose={() => setRenamingFolder(null)}
+          />
+        )}
+        {project && movingFolder && (
+          <MoveToFolderDialog
+            projectId={project.id}
+            name={movingFolder.name}
+            current={movingFolder.parentId}
+            excludeFolderId={movingFolder.id}
+            onMove={(parentId) => updateFolder.mutateAsync({ id: movingFolder.id, parentId })}
+            onClose={() => setMovingFolder(null)}
+          />
+        )}
+        {movingFile && (
+          <MoveToFolderDialog
+            projectId={movingFile.projectId}
+            name={movingFile.name}
+            current={movingFile.driveFolderId}
+            onMove={async (folderId) => {
+              const out = await moveFile.mutateAsync({ id: movingFile.id, folderId });
+              const place = placeName(out.file.driveFolderPath);
+              toast.show(
+                out.keptBoth
+                  ? t("drive.folders.movedKeptBoth", { place, name: out.file.name })
+                  : t("drive.folders.moved", { place }),
+              );
+            }}
+            onClose={() => setMovingFile(null)}
+          />
+        )}
+        {deletingFolder && (
+          <Dialog
+            title={t("drive.folders.deleteTitle", { name: deletingFolder.name })}
+            description={t("drive.folders.deleteBody")}
+            onClose={() => setDeletingFolder(null)}
+            width={440}
+            footer={
+              <>
+                <button type="button" className={secondaryButton} onClick={() => setDeletingFolder(null)}>
+                  {t("drive.folders.cancel")}
+                </button>
+                <button
+                  type="button"
+                  data-autofocus
+                  className={dangerSolidButton}
+                  disabled={deleteFolder.isPending}
+                  onClick={() => {
+                    const folder = deletingFolder;
+                    deleteFolder.mutate(folder.id, {
+                      onSuccess: () => {
+                        setDeletingFolder(null);
+                        toast.show(t("drive.folders.deleted", { name: folder.name }));
+                      },
+                      onError: (e) => {
+                        setDeletingFolder(null);
+                        toast.error(
+                          e instanceof Error && e.message === "invalid: folder_not_empty"
+                            ? t("drive.folders.notEmpty", { name: folder.name })
+                            : e instanceof Error && e.message === "forbidden"
+                              ? t("drive.folders.forbidden")
+                              : t("drive.folders.failed"),
+                        );
+                      },
+                    });
+                  }}
+                >
+                  {t("drive.folders.delete")}
+                </button>
+              </>
+            }
+          >
+            {null}
+          </Dialog>
         )}
         {project && adding && (
           <AddFromGoogleDialog project={project} onClose={() => setAdding(false)} />
