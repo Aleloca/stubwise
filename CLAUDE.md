@@ -518,6 +518,8 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «Backfill delle chiusure» (30 nov 2026; migrazioni 0254 e 0255 additive, server poi worker e caddy; poi --dry all'orchestratrice, il vero solo col via, un progetto alla volta; rollback col marcatore `backfill_run_id`, delete delle closures backfill prima della discesa del server)
   - «Già fatta» (1 dic 2026)
   - «L'avviso di assegnazione nasce con la task» (1 dic 2026)
+  - «Cartelle nel Drive» (4 dic 2026)
+  - «Clienti di progetto» (4 dic 2026)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.
@@ -599,6 +601,12 @@ una voce ti riguarda.
     di stima e di merge dell'intake, non interattive).
   - Lo scheduler esiste solo col runner in streaming.
   - Limiti noti, accettati (costo fuori dal budget, retention).
+- **Clienti di progetto → `docs/invariants/project-clients.md`** (4 dic 2026):
+  - Un cliente di progetto non è il committente.
+  - I contatti: normalizzati in UN posto, e i domini pubblici si rifiutano.
+  - I contatti li vede solo chi gestisce il progetto, e non entrano nel registro.
+  - La cartella del cliente nasce col cliente, e lo segue.
+  - Il cliente su task e richieste: solo dello stesso progetto (chi aggiunge lo spostamento di progetto azzera `client_id`).
 - **Cassaforte delle credenziali → `docs/invariants/vault.md`** (23 ott 2026):
   - Il server non decifra mai; solo la password è cifrata, e esce solo da `reveal`.
   - Il PAT crea e sostituisce, non legge né condivide né conferma, nemmeno il PAT desktop riconfermato finché il desktop non sa sbloccare la chiave (`config.browserOnly`, 10 nov 2026).
