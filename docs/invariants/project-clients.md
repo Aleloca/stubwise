@@ -85,3 +85,12 @@ Migrazione `packages/db/drizzle/0258_project_clients.sql`, servizio
   in esecuzione con `savedFilterId` (`task-filters.ts`).
 - Sulle richieste il cliente si cambia anche su una trasformata o
   archiviata, come il titolo: è un'etichetta interna.
+- **Una richiesta trasformata in task le passa il cliente, se è ancora
+  vivo** (decisione del maintainer del 5 dic 2026): archiviato, la task nasce
+  senza cliente; un `clientId` esplicito nella creazione, anche `null`,
+  vince e passa dalla validazione di sempre. La regola sta in UN posto,
+  `inheritedClientOfRequest` (`services/project-clients.ts`), e la usano
+  tutte le strade che convertono: `createTask` con `requestId` e
+  `convertBacklogItem` (rotta `/api/backlog/:id/convert`, quindi anche MCP
+  `convert_backlog_to_ticket` e la proposta del polso accettata). Chi
+  aggiunge una strada nuova passa da lì.

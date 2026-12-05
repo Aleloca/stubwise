@@ -65,6 +65,13 @@ codice li usa (in futuro potranno servire a riconoscere la posta).
   servizio azzera `client_id` quando cambia `project_id`). Oggi quel
   percorso non esiste (4 dic 2026): vedi la Review Focus 1. Un cliente
   archiviato resta sulle voci che già lo avevano (etichetta «archiviato»).
+- Una richiesta trasformata in task passa il suo cliente alla task se è
+  ancora vivo; se è archiviato la task nasce senza cliente; un `clientId`
+  esplicito nella creazione (anche `null`) vince, con la validazione di
+  sempre (decisione del maintainer del 5 dic 2026). Vale per ogni strada che
+  converte: `createTask` con `requestId` e `convertBacklogItem` (MCP
+  `convert_backlog_to_ticket`, proposta del polso accettata), tutte da
+  `inheritedClientOfRequest`. L'intake del worker non converte.
 - Ogni scrittura della sezione scrive il registro delle modifiche del
   progetto (`recordChange`), con i kind nuovi in `CHANGE_LOG_TYPES`. Il
   VALORE di un contatto (email o dominio) non entra nel registro, che ogni

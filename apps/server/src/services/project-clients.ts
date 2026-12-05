@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { driveFolders, projectClientContacts, projectClients, type Db } from "@stubwise/db";
+import { backlogItems, driveFolders, projectClientContacts, projectClients, type Db } from "@stubwise/db";
 import { projectPermissionsOfUser } from "@stubwise/notifications";
 import {
   normalizeClientContact,
@@ -115,6 +115,21 @@ async function views(db: Db | Tx, rows: ClientRow[], withContacts: boolean): Pro
 }
 
 const canManage = (permissions: ReadonlySet<string>) => permissions.has("project.settings.manage");
+
+/**
+ * Il cliente che una task nata da una richiesta EREDITA: quello della
+ * richiesta se è ancora vivo, altrimenti nessuno (decisione del maintainer
+ * del 5 dic 2026). Lo usano TUTTE le strade che convertono una richiesta
+ * (`createTask` con `requestId`, `convertBacklogItem`): una regola sola.
+ */
+export async function inheritedClientOfRequest(db: Db | Tx, itemId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ id: projectClients.id })
+    .from(backlogItems)
+    .innerJoin(projectClients, and(eq(projectClients.id, backlogItems.clientId), eq(projectClients.projectId, backlogItems.projectId)))
+    .where(and(eq(backlogItems.id, itemId), isNull(projectClients.archivedAt)));
+  return row?.id ?? null;
+}
 
 export async function listProjectClients(
   db: Db,
