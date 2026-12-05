@@ -45,6 +45,7 @@ describe("parità delle chiavi en/it", () => {
         "chat",
         "changelog",
         "claude",
+        "clients",
         "docs",
         "drive",
         "filter",

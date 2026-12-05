@@ -5,6 +5,7 @@ import {
   backlogItemTickets,
   comments,
   decisionRequests,
+  projectClients,
   projectStatuses,
   projects,
   ticketEvents,
@@ -23,6 +24,7 @@ import {
   uiTypeOf,
   type AiJobStatus,
   type ClaudeWorkStateView,
+  type ClientRef,
   type InstancePermission,
   type Stall,
   type StatusFamily,
@@ -172,6 +174,14 @@ export function taskFilterConditions(q: TaskListQuery, today: string, viewerId: 
     c.push(or(...parts)!);
   }
   if (q.milestoneIds?.length) c.push(inArray(tickets.milestoneId, q.milestoneIds));
+  // Il cliente di progetto (4 dic 2026); `none` = senza cliente, come per l'assegnatario.
+  if (q.clientIds?.length) {
+    const ids = q.clientIds.filter((id) => id !== "none");
+    const parts: SQL[] = [];
+    if (ids.length) parts.push(inArray(tickets.clientId, ids));
+    if (q.clientIds.includes("none")) parts.push(isNull(tickets.clientId));
+    c.push(or(...parts)!);
+  }
   if (q.types?.length) c.push(inArray(tickets.type, q.types.flatMap((t) => DB_TYPES_FOR_UI[t] ?? [])));
   if (q.priorities?.length) c.push(inArray(tickets.priority, q.priorities));
   const text = q.text?.trim().toLowerCase();
@@ -380,6 +390,17 @@ export async function loadStallTasks(db: Db, viewer: TaskViewer, where: SQL[]): 
   }));
 }
 
+/** I clienti di progetto citati da una pagina di task o richieste, in UNA query (`clientRefSchema`). */
+export async function clientRefsOf(db: Db, ids: readonly (string | null)[]): Promise<Map<string, ClientRef>> {
+  const unique = [...new Set(ids.filter((id): id is string => id !== null))];
+  if (unique.length === 0) return new Map();
+  const rows = await db
+    .select({ id: projectClients.id, name: projectClients.name, archivedAt: projectClients.archivedAt })
+    .from(projectClients)
+    .where(inArray(projectClients.id, unique));
+  return new Map(rows.map((r) => [r.id, { id: r.id, name: r.name, archived: r.archivedAt !== null }]));
+}
+
 export async function loadTaskViews(
   db: Db,
   viewer: TaskViewer,
@@ -420,6 +441,8 @@ export async function loadTaskViews(
   const followersOf = group(followers);
   // Area 8, F3 (S-9): la conversazione del widget da cui è nata, per «View conversation».
   const supportCodeOf = await supportCodesForTickets(db, ids);
+  // Il cliente di progetto (4 dic 2026): UNA query per pagina.
+  const clientOf = await clientRefsOf(db, rows.map((r) => r.t.clientId));
   const linksOf = new Map<string, typeof links>();
   for (const l of links) linksOf.set(l.sourceTicketId, [...(linksOf.get(l.sourceTicketId) ?? []), l]);
   const filesOf = group(files);
@@ -488,6 +511,7 @@ export async function loadTaskViews(
       canPlan: canPlanOf(t),
       claudeRun: null,
       supportConversationCode: supportCodeOf.get(t.id) ?? null,
+      client: t.clientId ? (clientOf.get(t.clientId) ?? null) : null,
       ...(() => {
         const closure = family === "closed" ? closureOf.get(t.id) : undefined;
         if (!closure) return {};

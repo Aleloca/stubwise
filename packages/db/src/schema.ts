@@ -1150,9 +1150,18 @@ export const tickets = pgTable(
       onDelete: "set null",
     }),
     planApprovedDigest: text("plan_approved_digest"),
+    /**
+     * Il cliente di progetto (0258), solo interno. FK COMPOSTA `(client_id,
+     * project_id)` con `ON DELETE SET NULL (client_id)` (nella migrazione:
+     * Drizzle non sa scrivere la lista di colonne): un cliente di un altro
+     * progetto non entra, e spostare la task di progetto vuole azzerarlo.
+     */
+    clientId: uuid("client_id"),
   },
   (table) => [
     uniqueIndex("tickets_project_id_number_unique").on(table.projectId, table.number),
+    foreignKey({ name: "tickets_client_fk", columns: [table.clientId, table.projectId], foreignColumns: [projectClients.id, projectClients.projectId] }),
+    index("tickets_client_idx").on(table.clientId).where(sql`${table.clientId} IS NOT NULL`),
     // Board e liste filtrano sempre per progetto e stato.
     // L'indice c'è ancora nel DB sulla colonna enum (fuori dallo schema, R0):
     // se ne va con lei nelle migrazioni del ritiro (R3).
@@ -3952,9 +3961,13 @@ export const backlogItems = pgTable(
       .notNull()
       .defaultNow()
       .$onUpdate(() => new Date()),
+    /** Il cliente di progetto (0258), solo interno: FK composta come `tickets.client_id`. */
+    clientId: uuid("client_id"),
   },
   (table) => [
     index("backlog_items_project_status_idx").on(table.projectId, table.status),
+    foreignKey({ name: "backlog_items_client_fk", columns: [table.clientId, table.projectId], foreignColumns: [projectClients.id, projectClients.projectId] }),
+    index("backlog_items_client_idx").on(table.clientId).where(sql`${table.clientId} IS NOT NULL`),
     unique("backlog_items_project_number_unique").on(table.projectId, table.number),
     index("backlog_items_support_conversation_idx").on(table.supportConversationId).where(sql`${table.supportConversationId} IS NOT NULL`),
   ],
@@ -7341,7 +7354,8 @@ export const driveFolders = pgTable(
       .references(() => projects.id, { onDelete: "cascade" }),
     parentId: uuid("parent_id").references((): AnyPgColumn => driveFolders.id),
     name: text("name").notNull(),
-    clientId: uuid("client_id"),
+    /** La cartella radice di un cliente (0258: FK verso `project_clients`, set null). */
+    clientId: uuid("client_id").references((): AnyPgColumn => projectClients.id, { onDelete: "set null" }),
     createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -7353,6 +7367,61 @@ export const driveFolders = pgTable(
       .on(table.projectId, sql`coalesce(${table.parentId}, '00000000-0000-0000-0000-000000000000'::uuid)`, sql`lower(${table.name})`)
       .where(sql`${table.deletedAt} IS NULL`),
     index("drive_folders_project_parent_idx").on(table.projectId, table.parentId).where(sql`${table.deletedAt} IS NULL`),
+  ],
+);
+
+/**
+ * Un cliente di un progetto (0258, fetta 2 di clienti e cartelle del Drive, 4
+ * dic 2026; `docs/invariants/project-clients.md`). NON è il committente del
+ * progetto (`projects.client_name`). Ha la sua cartella nel Drive
+ * (`rootFolderId`, sotto «Clienti»), nata con lui nella stessa transazione.
+ * Il nome è unico fra i clienti VIVI del progetto, senza maiuscole.
+ * L'unicità `(id, project_id)` serve alla FK COMPOSTA di `tickets` e
+ * `backlog_items`: un cliente di un altro progetto non entra.
+ */
+export const projectClients = pgTable(
+  "project_clients",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    responsibleUserId: uuid("responsible_user_id").references(() => users.id, { onDelete: "set null" }),
+    rootFolderId: uuid("root_folder_id")
+      .notNull()
+      .references(() => driveFolders.id),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("project_clients_id_project_unique").on(table.id, table.projectId),
+    uniqueIndex("project_clients_live_name_idx").on(table.projectId, sql`lower(${table.name})`).where(sql`${table.archivedAt} IS NULL`),
+  ],
+);
+
+/**
+ * I contatti di un cliente (0258): anagrafica, email o dominio, normalizzati
+ * da `normalizeClientContact` (il CHECK tiene il minuscolo senza spazi). Oggi
+ * nessuno cerca un cliente da un contatto: niente indice su `(kind, value)`.
+ */
+export const projectClientContacts = pgTable(
+  "project_client_contacts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    clientId: uuid("client_id")
+      .notNull()
+      .references(() => projectClients.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"email" | "domain">().notNull(),
+    value: text("value").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("project_client_contacts_unique_idx").on(table.clientId, table.kind, table.value),
+    check("project_client_contacts_kind_chk", sql`${table.kind} in ('email', 'domain')`),
+    check("project_client_contacts_value_chk", sql`${table.value} = lower(btrim(${table.value}))`),
   ],
 );
 

@@ -147,6 +147,21 @@ describe("Drive a cartelle", () => {
     expect(state.driveFolders.some((f) => f.id === CONTRATTI)).toBe(true);
   });
 
+  it("i menu «⋯» delle cartelle e delle righe stanno fuori dal corpo che scorre (portal)", async () => {
+    const user = userEvent.setup();
+    await openDrive("/p/AUD/drive");
+    const body = document.querySelector<HTMLElement>("[data-drive-body]")!;
+    await user.click(await screen.findByRole("button", { name: "Actions for folder Contratti" }));
+    const folderMenu = await screen.findByRole("menu", { name: "Actions for folder Contratti" });
+    expect(body.contains(folderMenu)).toBe(false);
+    await user.keyboard("{Escape}");
+    const row = await waitFor(() => fileRow("AUD-F1")!);
+    await user.hover(row);
+    await user.click(within(row).getByRole("button", { name: "More actions for AUD-F1" }));
+    const rowMenu = await screen.findByRole("menu", { name: "More actions for AUD-F1" });
+    expect(body.contains(rowMenu)).toBe(false);
+  });
+
   it("rinominare una cartella dal suo «⋯»", async () => {
     const user = userEvent.setup();
     await openDrive("/p/AUD/drive");

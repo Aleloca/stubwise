@@ -102,3 +102,13 @@ export {
   type DeletionCountKey,
   type DeletionCounts,
 } from "./archive";
+// Clienti di progetto (fetta 2 di clienti e cartelle del Drive, 4 dic 2026).
+export {
+  addProjectClientContact,
+  archiveProjectClient,
+  createProjectClient,
+  listClientResponsibles,
+  listProjectClients,
+  removeProjectClientContact,
+  updateProjectClient,
+} from "./clients";

@@ -1,3 +1,4 @@
+import { clientRefsOf } from "./task-view.js";
 import { backlogItemRequesters, backlogItemTickets, backlogItems, closures, projectStatuses, projects, tickets, type Db } from "@stubwise/db";
 import { REQUEST_EXCERPT_LENGTH, sizeFromEffort, type ProjectRequestSummary, type ProjectRequestView } from "@stubwise/shared";
 import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
@@ -43,6 +44,7 @@ const COMMON = {
   mergedIntoId: backlogItems.mergedIntoId,
   suggested: backlogItems.suggested,
   createdAt: backlogItems.createdAt,
+  clientId: backlogItems.clientId,
 };
 
 /** I testi interi: solo il dettaglio. */
@@ -74,6 +76,7 @@ type CommonRow = {
   mergedIntoId: string | null;
   suggested: (typeof backlogItems.$inferSelect)["suggested"];
   createdAt: Date;
+  clientId: string | null;
 };
 type CommonView = Omit<ProjectRequestView, "description" | "design" | "plan">;
 
@@ -146,6 +149,8 @@ async function decorate<R extends CommonRow>(db: Db, viewer: Viewer, rows: R[]):
   // Area 11, F6: la pagina da cui nasce, derivata per chi guarda (null a chi non la legge).
   const productOriginOf = await productOriginsForItems(db, viewer, ids);
   const doneIds = await doneRequestIds(db, ids);
+  // Il cliente di progetto (4 dic 2026): UNA query per pagina.
+  const clientOf = await clientRefsOf(db, rows.map((r) => r.clientId));
   // Chiusure automatiche: «Riapri» sulla richiesta, solo per quelle ancora archiviate da una chiusura.
   const archived = rows.filter((r) => r.status === "archived").map((r) => r.id);
   const closureOf = await latestAppliedClosures(db, "request", archived);
@@ -176,6 +181,7 @@ async function decorate<R extends CommonRow>(db: Db, viewer: Viewer, rows: R[]):
       productOrigin: productOriginOf.get(r.id) ?? null,
       // Chiusure automatiche (design §2.3): «Fatta», derivato a lettura.
       done: doneIds.has(r.id),
+      client: r.clientId ? (clientOf.get(r.clientId) ?? null) : null,
       ...(() => {
         const closure = r.status === "archived" ? closureOf.get(r.id) : undefined;
         if (!closure) return {};

@@ -57,6 +57,7 @@ describe("le sezioni di Progetto → Settings, per persona", () => {
       "general",
       "statuses",
       "members",
+      "clients",
       "ai",
       "automations",
       "repositories",

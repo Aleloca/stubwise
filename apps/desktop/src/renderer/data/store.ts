@@ -157,6 +157,7 @@ import type {
   DriveFile,
   DriveFolder,
   DriveOpen,
+  ProjectClientRecord,
   FolderLink,
   GoogleAccount,
   GoogleDriveFile,
@@ -226,7 +227,7 @@ import { emptyInstanceState, seedInstanceState } from "./instance/seed";
 import type { InstanceState } from "./instance/state";
 // Area 9c: solo stato e seme, mai `projectSettings/index.ts` né un modulo
 // che importa il caveau dei segreti (ruling del controller (pre-flight), P6).
-import { seedEnvFiles, seedProjectSettings } from "./projectSettings/seed";
+import { PROJECT_CLIENTS, seedEnvFiles, seedProjectSettings } from "./projectSettings/seed";
 import {
   emptyRepositoryChecks,
   type DeletedProject,
@@ -959,6 +960,13 @@ export type ApiFnName =
   | "instance.linkRepository"
   | "instance.deleteDetachedRepository"
   // Progetto → Settings (area 9c): General, AI, Automations, Usage (Task 2)
+  | "projectSettings.listProjectClients"
+  | "projectSettings.listClientResponsibles"
+  | "projectSettings.createProjectClient"
+  | "projectSettings.updateProjectClient"
+  | "projectSettings.archiveProjectClient"
+  | "projectSettings.addProjectClientContact"
+  | "projectSettings.removeProjectClientContact"
   | "projectSettings.getProjectSettings"
   | "projectSettings.getProjectSwitches"
   | "projectSettings.updateProjectGeneral"
@@ -1276,6 +1284,8 @@ interface State {
   driveFiles: DriveFile[];
   /** Le cartelle native del Drive (4 dic 2026); un'eliminata se ne va. */
   driveFolders: DriveFolder[];
+  /** I clienti di progetto (4 dic 2026), coi contatti e chi li ha creati. */
+  projectClients: ProjectClientRecord[];
   /** Le aperture contate, in ordine di tempo. */
   driveOpens: DriveOpen[];
   /** Gli account Google personali; senza riga = non collegato. */
@@ -1568,6 +1578,7 @@ function freshState(): State {
     productPresence: [],
     driveFiles: DRIVE_FILES.map(copy),
     driveFolders: DRIVE_FOLDERS.map(copy),
+    projectClients: PROJECT_CLIENTS.map(copy),
     driveOpens: DRIVE_OPENS.map(copy),
     googleAccounts: GOOGLE_ACCOUNTS.map(copy),
     folderLinks: FOLDER_LINKS.map(copy),

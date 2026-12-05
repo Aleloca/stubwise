@@ -195,6 +195,8 @@ export function projectSettingsAccess(
     general: writable(member, settings, "manageProjectSettings"),
     statuses: writable(member, settings, "manageProjectSettings"),
     members: writable(member, has("project.members.manage"), "manageMembers"),
+    // I clienti li legge ogni membro (senza contatti); li scrive chi gestisce le impostazioni.
+    clients: writable(member, settings, "manageProjectSettings"),
     ai: writable(member, settings, "manageProjectSettings"),
     automations: writable(member, settings, "manageProjectSettings"),
     repositories: writable(has("repos.view"), has("repos.manage"), "manageRepos"),

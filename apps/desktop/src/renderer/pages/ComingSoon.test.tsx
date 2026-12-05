@@ -286,6 +286,14 @@ const INTEGRATED_CALLS = new Set([
   // Area 9, F4: la pausa della coda fuori dallo Stato.
   "instance.getQueuePause",
   // Area 9, F5: Integration (lettura e le due rigenerazioni).
+  // Clienti di progetto (fetta 2 di clienti e cartelle del Drive, 4 dic 2026).
+  "projectSettings.listProjectClients",
+  "projectSettings.listClientResponsibles",
+  "projectSettings.createProjectClient",
+  "projectSettings.updateProjectClient",
+  "projectSettings.archiveProjectClient",
+  "projectSettings.addProjectClientContact",
+  "projectSettings.removeProjectClientContact",
   "projectSettings.getIntegration",
   "projectSettings.regenerateIngestionKey",
   "projectSettings.regenerateWebhookSecret",

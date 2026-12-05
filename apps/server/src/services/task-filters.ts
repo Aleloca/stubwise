@@ -1,4 +1,4 @@
-import { milestones, projectStatuses, taskFilters, type Db } from "@stubwise/db";
+import { milestones, projectClients, projectStatuses, taskFilters, type Db } from "@stubwise/db";
 import { isPersonPlaceholder, parseCriteria, type NewFilterBody, type TaskListQuery } from "@stubwise/shared";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { isAllProjects, visibleProjectIds } from "../auth/access.js";
@@ -144,9 +144,11 @@ export interface HiddenScope {
   projectIds: string[];
   statusIds: string[];
   milestoneIds: string[];
+  /** I clienti di progetto (4 dic 2026): di un progetto che chi guarda non vede, come i traguardi. */
+  clientIds: string[];
 }
-type ScopeCriteria = { projectIds?: string[]; statusIds?: string[]; milestoneIds?: string[] };
-const SCOPE_KEYS = ["projectIds", "statusIds", "milestoneIds"] as const;
+type ScopeCriteria = { projectIds?: string[]; statusIds?: string[]; milestoneIds?: string[]; clientIds?: string[] };
+const SCOPE_KEYS = ["projectIds", "statusIds", "milestoneIds", "clientIds"] as const;
 
 /**
  * Revisione 3bbe2ddc6..444b8b773, M-1: per un elenco di criteri (una pagina di
@@ -165,6 +167,10 @@ export async function hiddenScopes(db: Db, viewer: Viewer, list: readonly ScopeC
   const milestoneProject = new Map(
     milestoneIds.length ? (await db.select({ id: milestones.id, projectId: milestones.projectId }).from(milestones).where(inArray(milestones.id, milestoneIds))).map((r) => [r.id, r.projectId]) : [],
   );
+  const clientIds = [...new Set(list.flatMap((c) => c.clientIds ?? []))].filter(isUuid);
+  const clientProject = new Map(
+    clientIds.length ? (await db.select({ id: projectClients.id, projectId: projectClients.projectId }).from(projectClients).where(inArray(projectClients.id, clientIds))).map((r) => [r.id, r.projectId]) : [],
+  );
   const hiddenBy = (owner: Map<string, string>) => (id: string) => {
     const projectId = owner.get(id);
     return projectId !== undefined && !sees(projectId);
@@ -173,6 +179,7 @@ export async function hiddenScopes(db: Db, viewer: Viewer, list: readonly ScopeC
     projectIds: (c.projectIds ?? []).filter((id) => isUuid(id) && !sees(id)),
     statusIds: (c.statusIds ?? []).filter(hiddenBy(statusProject)),
     milestoneIds: (c.milestoneIds ?? []).filter(hiddenBy(milestoneProject)),
+    clientIds: (c.clientIds ?? []).filter(hiddenBy(clientProject)),
   });
 }
 

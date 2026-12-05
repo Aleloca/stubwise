@@ -86,7 +86,10 @@ describe("cartelle del Drive: leggere", () => {
 
   it("tutto l'albero, per il selettore di «Sposta»", async () => {
     const { items } = await drive.listDriveFolders(AUD);
-    expect(items.map((f) => f.id).sort()).toEqual([CLIENTI, CONTRATTI, CONTRATTI_2026].sort());
+    // Con le cartelle dei clienti di AUD (fetta 2), sotto «Clienti».
+    expect(items.map((f) => f.id).sort()).toEqual(
+      [CLIENTI, CONTRATTI, CONTRATTI_2026, "dfo-aud-cl-acme", "dfo-aud-cl-borsa"].sort(),
+    );
   });
 
   it("un Viewer vede le cartelle ma non ne crea", async () => {

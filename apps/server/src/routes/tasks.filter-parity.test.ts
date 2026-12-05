@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { projectStatuses, tickets } from "@stubwise/db";
+import { driveFolders, projectClients, projectStatuses, tickets } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import { seedRepository, startTestDb } from "@stubwise/db/testing";
 import {
@@ -128,5 +128,51 @@ describe("parità dei periodi: /api/tasks ↔ taskInPeriod", () => {
       const fromRule = all.filter((t) => taskInPeriod(t, period, today)).map((t) => t.id).sort();
       expect(fromServer, JSON.stringify(period)).toEqual(fromRule);
     }
+  });
+});
+
+// Il cliente di progetto (fetta 2 di clienti e cartelle del Drive, 4 dic 2026):
+// il filtro della query dà le stesse task della regola sulle viste
+// (`client?.id`, `none` = senza cliente), e un filtro salvato col criterio
+// `clientIds` lo tiene e dà lo stesso insieme.
+describe("parità del filtro per cliente", () => {
+  it("`clientIds` (un cliente, `none`, entrambi) ↔ la regola sulle viste, e col filtro salvato", async () => {
+    const mkClient = async (name: string, archived = false) => {
+      const [folder] = await testDb.db.insert(driveFolders).values({ projectId, name }).returning();
+      const [c] = await testDb.db
+        .insert(projectClients)
+        .values({ projectId, name, rootFolderId: folder!.id, ...(archived ? { archivedAt: new Date() } : {}) })
+        .returning();
+      return c!.id;
+    };
+    const acme = await mkClient("Acme");
+    const old = await mkClient("Vecchio", true);
+    const all0 = await listIds("");
+    // Un terzo ad Acme, un terzo al cliente archiviato, il resto senza.
+    for (const [i, t] of all0.entries()) {
+      const clientId = i % 3 === 0 ? acme : i % 3 === 1 ? old : null;
+      await testDb.db.update(tickets).set({ clientId }).where(eq(tickets.id, t.id));
+    }
+    const all = await listIds("");
+    const rule = (ids: string[]) => (t: (typeof all)[number]) => (t.client ? ids.includes(t.client.id) : ids.includes("none"));
+    for (const ids of [[acme], ["none"], [acme, "none"], [old]]) {
+      const fromServer = (await listIds(`&clientIds=${ids.join(",")}`)).map((t) => t.id).sort();
+      const fromRule = all.filter(rule(ids)).map((t) => t.id).sort();
+      expect(fromServer.length, ids.join(",")).toBeGreaterThan(0);
+      expect(fromServer, ids.join(",")).toEqual(fromRule);
+    }
+    expect(all.find((t) => t.client?.id === old)!.client).toMatchObject({ archived: true });
+
+    const saved = await app.inject({
+      method: "POST",
+      url: "/api/filters",
+      headers: { cookie: users.adminCookie },
+      payload: { name: "Per cliente", visibility: "private", criteria: { projectIds: [projectId], clientIds: [acme, "none"] }, view: "list", groupBy: "none" },
+    });
+    expect(saved.statusCode, saved.body).toBe(201);
+    const filter = saved.json() as { id: string; criteria: { clientIds?: string[] } };
+    expect(filter.criteria.clientIds).toEqual([acme, "none"]);
+    const withSaved = (await listIds(`&clientIds=${acme},none&savedFilterId=${filter.id}`)).map((t) => t.id).sort();
+    expect(withSaved).toEqual(all.filter(rule([acme, "none"])).map((t) => t.id).sort());
   });
 });

@@ -53,13 +53,25 @@ codice li usa (in futuro potranno servire a riconoscere la posta).
   libero da sola), `client_id` valorizzato (è il segno «cartella del
   cliente»). Autore = chi crea il cliente. Nasce in automatico, nella stessa
   transazione del cliente (decisione del maintainer del 4 dic 2026).
+- Rinominare un cliente rinomina anche la sua cartella radice, nella stessa
+  transazione, con «(2)» se fra le sorelle il nome è già preso, e
+  sovrascrive anche un nome dato a mano alla cartella (decisione del
+  maintainer del 4 dic 2026).
 - Archiviare: `archived_at`; la cartella e i contatti restano, la cartella
   con il segno «cliente archiviato». Niente «riattiva» in v1 (rimandi).
 - Cliente su task/richiesta: solo un cliente VIVO dello STESSO progetto,
   altrimenti 400 `invalid_client`. Una task spostata in un altro progetto
   perde il cliente nello stesso UPDATE (la FK composta lo impone: il
-  servizio azzera `client_id` quando cambia `project_id`). Un cliente
+  servizio azzera `client_id` quando cambia `project_id`). Oggi quel
+  percorso non esiste (4 dic 2026): vedi la Review Focus 1. Un cliente
   archiviato resta sulle voci che già lo avevano (etichetta «archiviato»).
+- Una richiesta trasformata in task passa il suo cliente alla task se è
+  ancora vivo; se è archiviato la task nasce senza cliente; un `clientId`
+  esplicito nella creazione (anche `null`) vince, con la validazione di
+  sempre (decisione del maintainer del 5 dic 2026). Vale per ogni strada che
+  converte: `createTask` con `requestId` e `convertBacklogItem` (MCP
+  `convert_backlog_to_ticket`, proposta del polso accettata), tutte da
+  `inheritedClientOfRequest`. L'intake del worker non converte.
 - Ogni scrittura della sezione scrive il registro delle modifiche del
   progetto (`recordChange`), con i kind nuovi in `CHANGE_LOG_TYPES`. Il
   VALORE di un contatto (email o dominio) non entra nel registro, che ogni
@@ -68,8 +80,12 @@ codice li usa (in futuro potranno servire a riconoscere la posta).
 
 ## Review Focus
 
-1. Una task con un cliente spostata in un altro progetto: il cliente sparisce
-   (e non c'è un 500 dalla FK). Test in Task 4.
+1. ~~Una task con un cliente spostata in un altro progetto: il cliente
+   sparisce.~~ Corretto il 4 dic 2026 (decisione di 46): oggi nessun percorso
+   sposta una task o una richiesta di progetto, quindi niente ramo né test.
+   La FK composta `(client_id, project_id)` lo impone per costruzione (23503);
+   chi aggiungerà lo spostamento di progetto azzera `client_id` nello stesso
+   UPDATE (`docs/invariants/project-clients.md`).
 2. Un `clientId` di un ALTRO progetto, o archiviato, su task, nuova task,
    azione di massa o richiesta: 400 `invalid_client`, nulla scritto. Test in
    Task 4.
@@ -134,7 +150,7 @@ codice li usa (in futuro potranno servire a riconoscere la posta).
 
 **Files:**
 - Create: `apps/server/src/services/project-clients.ts`, `apps/server/src/routes/project-clients.ts`, `apps/server/src/routes/project-clients.test.ts`
-- Modify: `apps/server/src/app.ts` (prefisso `/api/projects`), `apps/server/src/auth/project-resolvers.ts` (`fromProjectClient(param)` se serve oltre a `fromParam("projectId")`, più la verifica che il cliente sia del progetto: 404), `apps/server/src/drive/folders.ts` (`createDriveFolder` accetta `clientId` da chiamanti interni; `driveFolderSchema.clientId` valorizzato), `apps/server/src/mcp/find-actions-probes.test.ts`
+- Modify: `apps/server/src/app.ts` (prefisso `/api/projects`), `apps/server/src/auth/project-resolvers.ts` (`fromProjectClient(param)` se serve oltre a `fromParam("projectId")`, più la verifica che il cliente sia del progetto: 404), `apps/server/src/drive/folders.ts` (la cartella del cliente con `insertDriveFolderTx(tx, projectId, { parentId, name, createdBy, clientId })`, nella transazione del cliente; `driveFolderSchema.clientId` valorizzato), `apps/server/src/mcp/find-actions-probes.test.ts`
 
 **Interfaces — Produces:** `listProjectClients(db, viewer, projectId, { includeArchived })`, `createProjectClient(db, actor, projectId, body)`, `updateProjectClient(db, actor, projectId, clientId, body)`, `archiveProjectClient(db, actor, projectId, clientId)`, `addProjectClientContact(db, actor, projectId, clientId, body)`, `removeProjectClientContact(db, actor, projectId, clientId, contactId)`; `assertLiveClientOfProject(tx, projectId, clientId): Promise<void>` (400 `invalid_client`), usata dal Task 4.
 

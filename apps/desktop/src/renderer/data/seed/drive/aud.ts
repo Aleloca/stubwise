@@ -60,6 +60,32 @@ export const AUD_FOLDERS: DriveFolder[] = [
   },
 ];
 
+// Le cartelle dei clienti di AUD (clienti di progetto, 4 dic 2026): nascono
+// col cliente sotto «Clienti», col segno `clientId`. «Borsa Spa» è archiviato:
+// la sua cartella resta.
+export const AUD_CLIENT_ACME = "pcl-aud-acme";
+export const AUD_CLIENT_BORSA = "pcl-aud-borsa";
+AUD_FOLDERS.push(
+  {
+    id: "dfo-aud-cl-acme",
+    projectId: "prj-aud",
+    parentId: AUD_FOLDER_CLIENTI,
+    name: "Acme Srl",
+    clientId: AUD_CLIENT_ACME,
+    createdById: "p-laura",
+    createdAt: at(18, "10:00"),
+  },
+  {
+    id: "dfo-aud-cl-borsa",
+    projectId: "prj-aud",
+    parentId: AUD_FOLDER_CLIENTI,
+    name: "Borsa Spa",
+    clientId: AUD_CLIENT_BORSA,
+    createdById: "p-laura",
+    createdAt: at(17, "11:00"),
+  },
+);
+
 export const AUD_FILES: DriveFile[] = [
   upload(
     "AUD",

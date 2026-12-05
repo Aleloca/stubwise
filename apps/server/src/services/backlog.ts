@@ -13,6 +13,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { createTicket } from "../db/tickets.js";
 import { closeRefineSessionForItem } from "./backlog-refine.js";
 import type { Actor } from "./jobs.js";
+import { inheritedClientOfRequest } from "./project-client-refs.js";
 
 export interface ConvertBacklogItemInput {
   itemId: string;
@@ -108,8 +109,14 @@ export async function convertBacklogItem(
       actorId: input.actor.id,
     });
     // createTicket non copre l'effort: lo propaghiamo dalla voce (già stimato).
-    if (item.effort !== null) {
-      await tx.update(tickets).set({ effort: item.effort }).where(eq(tickets.id, ticket.id));
+    // Il cliente della voce passa al ticket solo se è ancora vivo (decisione
+    // del maintainer del 5 dic 2026, la stessa regola di `createTask`).
+    const clientId = await inheritedClientOfRequest(tx, id);
+    if (item.effort !== null || clientId) {
+      await tx
+        .update(tickets)
+        .set({ ...(item.effort !== null ? { effort: item.effort } : {}), ...(clientId ? { clientId } : {}) })
+        .where(eq(tickets.id, ticket.id));
     }
     await tx
       .insert(backlogItemTickets)

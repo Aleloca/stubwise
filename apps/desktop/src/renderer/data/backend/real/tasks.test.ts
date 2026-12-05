@@ -88,6 +88,22 @@ describe("le task dal server", () => {
   });
 });
 
+describe("il cliente di progetto (4 dic 2026)", () => {
+  const CLIENT = "77777777-7777-4777-8777-777777777777";
+  it("la vista senza `client` (server di prima) dà null; con, l'id; la patch lo manda", async () => {
+    const { seen } = installFakeServer({
+      [`PATCH /api/tasks/${TICKET_ID}`]: () =>
+        seen.length === 1
+          ? { body: serverTask() }
+          : { body: serverTask({ client: { id: CLIENT, name: "Acme", archived: false } }) },
+    });
+    // La fixture del server non ha `client` apposta: è la prova della difesa.
+    expect((await updateTask(TICKET_ID, { title: "x" })).clientId).toBeNull();
+    expect((await updateTask(TICKET_ID, { clientId: CLIENT })).clientId).toBe(CLIENT);
+    expect(seen[1]!.body).toEqual({ clientId: CLIENT });
+  });
+});
+
 describe("collegamenti e allegati sulle rotte di oggi", () => {
   it("relates diventa relates_to e ritorno", async () => {
     const { seen } = installFakeServer({

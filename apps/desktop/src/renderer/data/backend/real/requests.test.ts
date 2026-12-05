@@ -76,11 +76,23 @@ describe("le richieste da trasformare dal server", () => {
     const post = seen.find((r) => r.method === "POST")!;
     expect(post.body).toMatchObject({ projectId: PROJECT_ID, requestId: ITEM, title: "Export to CSV", type: "feature", size: "S" });
     expect(task.code).toBe("AUD-12");
+    // Senza `clientId` il server fa ereditare il cliente della richiesta: non se ne manda uno.
+    expect(post.body).not.toHaveProperty("clientId");
     // Il progetto viene dalla richiesta già letta: nessuna lettura in più.
     expect(seen.map((r) => `${r.method} ${r.path.split("?")[0]}`)).toEqual([
       "GET /api/requests/to-convert",
       "POST /api/tasks",
     ]);
+  });
+
+  it("trasformare in task con «No client»: il `clientId: null` esplicito arriva al server (vince sull'eredità)", async () => {
+    const { seen } = installFakeServer({
+      "GET /api/requests/to-convert": { body: [view()] },
+      "POST /api/tasks": { body: serverTask({ requestId: ITEM }) },
+    });
+    await listRequestsToConvert();
+    await convertRequest(ITEM, { title: "Export to CSV", clientId: null });
+    expect(seen.find((r) => r.method === "POST")!.body).toMatchObject({ requestId: ITEM, clientId: null });
   });
 });
 
@@ -398,6 +410,23 @@ describe("le Requests dal server", () => {
     await expect(mergeRequest(ITEM, "33333333-3333-4333-8333-333333333398")).rejects.toMatchObject({
       code: "merge_failed",
     });
+  });
+});
+
+describe("il cliente di progetto sulla richiesta (4 dic 2026)", () => {
+  const CLIENT = "77777777-7777-4777-8777-777777777777";
+  it("la vista senza `client` dà null; con, l'id; la patch manda `clientId` (anche null)", async () => {
+    const { seen } = installFakeServer({
+      [`GET /api/requests/${ITEM}`]: { body: full() },
+      [`PATCH /api/requests/${ITEM}`]: () =>
+        seen.filter((r) => r.method === "PATCH").length === 1
+          ? { body: full({ client: { id: CLIENT, name: "Acme", archived: false } }) }
+          : { body: full() },
+    });
+    expect((await getRequest(ITEM))!.clientId).toBeNull();
+    expect((await updateRequest(ITEM, { clientId: CLIENT })).clientId).toBe(CLIENT);
+    expect((await updateRequest(ITEM, { clientId: null })).clientId).toBeNull();
+    expect(seen.filter((r) => r.method === "PATCH").map((r) => r.body)).toEqual([{ clientId: CLIENT }, { clientId: null }]);
   });
 });
 

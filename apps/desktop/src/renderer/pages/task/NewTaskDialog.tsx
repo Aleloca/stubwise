@@ -1,4 +1,5 @@
 import { featureIntegrated } from "../../data/integration";
+import { useProjectClients } from "../../data/queries/projectSettings";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,6 +24,7 @@ import { StatusLabel } from "../../tasks-ui/StatusLabel";
 import { Chevron, MenuButton, primaryButton, secondaryButton } from "../tasks/controls";
 import {
   AssigneeOptions,
+  ClientOptions,
   MilestoneOptions,
   SizeOptions,
   StatusOptions,
@@ -170,6 +172,7 @@ export function NewTaskDialog({
    * `request_not_convertible`).
    */
   const [requestRefusal, setRequestRefusal] = useState<"gone" | "notConvertible" | null>(null);
+  const [clientId, setClient] = useState<string | null>(null);
   // La richiesta arriva dopo il primo disegno: i campi si riempiono una volta.
   const [seeded, setSeeded] = useState(false);
   if (request && !seeded) {
@@ -177,6 +180,9 @@ export function NewTaskDialog({
     setTitle(request.title);
     setDescription(request.description);
     setSize(request.size ?? null);
+    // Il cliente della richiesta (5 dic 2026): il campo lo mostra solo se è
+    // vivo (fra i clienti del progetto); un archiviato resta «No client».
+    setClient(request.clientId ?? null);
     if (can(viewer, "tickets.create", request.projectId)) setProject(request.projectId);
   }
   // «Edit» di una proposta di Claude: la conferma è in volo (niente doppio invio).
@@ -193,6 +199,10 @@ export function NewTaskDialog({
     departments?.find((d) => d.id === departmentId) ??
     departments?.find((d) => d.id === me?.departmentIds[0]);
   const milestone = milestones?.find((m) => m.id === milestoneId);
+  // Il cliente di progetto (4 dic 2026): fra i vivi del progetto scelto.
+  const clientsResult = useProjectClients(project?.id ?? "").data;
+  const clients = clientsResult && clientsResult.ok ? clientsResult.items : [];
+  const client = clients.find((c) => c.id === clientId);
 
   const pickProject = (id: string) => {
     if (id === chosenProject) return;
@@ -200,6 +210,7 @@ export function NewTaskDialog({
     setStatus(null);
     setAssignee(null);
     setMilestone(null);
+    setClient(null);
   };
 
   const submit = () => {
@@ -215,6 +226,15 @@ export function NewTaskDialog({
       statusId: status?.id,
       plannedWeek: week,
       milestoneId,
+      // Trasformando una richiesta il cliente si manda solo se cambiato: se no lo
+      // decide il server (eredita il vivo, non l'archiviato), e «No client» è null.
+      ...(fromRequestId
+        ? clientId !== (request?.clientId ?? null)
+          ? { clientId }
+          : {}
+        : clientId
+          ? { clientId }
+          : {}),
     };
     const callbacks = {
       onSuccess: (created: Parameters<typeof onCreated>[0]) => {
@@ -489,6 +509,28 @@ export function NewTaskDialog({
                     onPick={(w) => {
                       close();
                       setWeek(w);
+                    }}
+                  />
+                </MenuGroup>
+              )}
+            </SelectField>
+          )}
+
+          {clients.length > 0 && (
+            <SelectField
+              label={t("clients.field.label")}
+              valueText={client?.name}
+              value={client ? <span className="truncate">{client.name}</span> : null}
+              placeholder={t("clients.field.none")}
+            >
+              {(close) => (
+                <MenuGroup>
+                  <ClientOptions
+                    clients={clients}
+                    current={clientId}
+                    onPick={(id) => {
+                      close();
+                      setClient(id);
                     }}
                   />
                 </MenuGroup>

@@ -66,6 +66,7 @@ describe("la colonna e le rotte di Settings", () => {
       "general",
       "statuses",
       "members",
+      "clients",
       "ai",
       "automations",
       "repositories",

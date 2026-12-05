@@ -331,6 +331,8 @@ export const DriveRow = memo(function DriveRow({
                 ariaLabel={t("drive.row.more", { code: row.code })}
                 title={t("drive.row.more", { code: row.code })}
                 align="right"
+                // Fuori dal corpo che scorre del Drive: niente menu tagliati (PR #191).
+                portal
                 className={quickButton}
                 label={<MoreIcon />}
               >

@@ -34,6 +34,8 @@ export function matches(task: Task, c: FilterCriteria, ctx: FilterContext): bool
   if (c.sizes?.length && !c.sizes.includes(task.size ?? "none")) return false;
   if (c.types?.length && !c.types.includes(task.type)) return false;
   if (c.priorities?.length && !c.priorities.includes(task.priority)) return false;
+  // Il cliente di progetto (4 dic 2026): `none` = senza cliente, come sul server.
+  if (c.clientIds?.length && !c.clientIds.includes(task.clientId ?? "none")) return false;
   if (c.milestoneIds?.length && (!task.milestoneId || !c.milestoneIds.includes(task.milestoneId))) {
     return false;
   }

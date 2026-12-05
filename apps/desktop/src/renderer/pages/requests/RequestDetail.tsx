@@ -1,4 +1,5 @@
 import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
+import { useProjectClients } from "../../data/queries/projectSettings";
 import { useCallback, useState, type ReactNode } from "react";
 import { ItemClosureNote } from "../../tasks-ui/ItemClosureNote";
 import { useTranslation } from "react-i18next";
@@ -47,7 +48,7 @@ import {
 } from "../task/parts";
 import { fieldButton, hoverChevron } from "../task/TaskHeader";
 import { MenuButton } from "../tasks/controls";
-import { SizeOptions } from "../tasks/pickers";
+import { ClientOptions, SizeOptions } from "../tasks/pickers";
 import { RequestOrigin } from "../support/RequestOrigin";
 import { MergeDialog } from "./MergeDialog";
 import { RequestStatusLabel, RequestStatusSign, RiskMark, UrgencyMark } from "./marks";
@@ -643,6 +644,14 @@ function Metadata({ request, canEdit }: { request: ProjectRequest; canEdit: bool
       { onError: () => toast.error(t("requests.detail.saveFailed")) },
     );
   const f = (key: string) => t(`requests.detail.fields.${key}`);
+  const clientsResult = useProjectClients(request.projectId, { includeArchived: true }).data;
+  const clients = clientsResult && clientsResult.ok ? clientsResult.items : [];
+  const client = clients.find((c) => c.id === request.clientId);
+  const clientName = client
+    ? client.archivedAt
+      ? t("clients.field.archivedMark", { name: client.name })
+      : client.name
+    : null;
   const menuField = (
     label: string,
     name: string,
@@ -697,6 +706,30 @@ function Metadata({ request, canEdit }: { request: ProjectRequest; canEdit: bool
             (level) => <UrgencyMark urgency={level} />,
           ),
       )}
+      {/* Il cliente di progetto (4 dic 2026): solo interno; un archiviato resta, segnato. */}
+      {(clients.length > 0 || request.clientId) &&
+        menuField(
+          t("clients.field.label"),
+          clientName ?? t("clients.field.none"),
+          clientName ? (
+            <span className="truncate text-sm text-ink" title={clientName}>
+              {clientName}
+            </span>
+          ) : (
+            <span className="text-sm text-ink-faint">{t("clients.field.none")}</span>
+          ),
+          t("clients.field.menu", { code: request.code }),
+          (close) => (
+            <ClientOptions
+              clients={clients.filter((c) => !c.archivedAt)}
+              current={request.clientId ?? null}
+              onPick={(clientId) => {
+                close();
+                if (clientId !== (request.clientId ?? null)) save({ clientId });
+              }}
+            />
+          ),
+        )}
       {menuField(
         f("size"),
         request.size ?? t("taskUi.size.none"),

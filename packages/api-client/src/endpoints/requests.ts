@@ -33,8 +33,9 @@ export function createRequestsEndpoints(request: ApiRequest) {
      * Le richieste di un progetto che vedo, dalla più recente. Leggere: un
      * estratto della descrizione al posto dei testi interi (`get` li porta).
      */
-    list(projectId: string): Promise<Reader<ProjectRequestSummary>[]> {
-      return request("GET", `/api/requests${toQuery({ projectId })}`, undefined, z.array(projectRequestSummarySchema));
+    list(projectId: string, opts: { clientId?: string | "none" } = {}): Promise<Reader<ProjectRequestSummary>[]> {
+      // `clientId` (4 dic 2026): un cliente del progetto, o `none` per le richieste senza cliente.
+      return request("GET", `/api/requests${toQuery({ projectId, clientId: opts.clientId })}`, undefined, z.array(projectRequestSummarySchema));
     },
     get(id: string): Promise<Reader<ProjectRequestView>> {
       return one("GET", `/api/requests/${seg(id)}`);

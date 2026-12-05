@@ -1,4 +1,5 @@
 import type { MouseEvent, ReactNode } from "react";
+import { ClientMark } from "./ClientMark";
 import { useTranslation } from "react-i18next";
 import { isOverdue } from "../domain/due";
 import { useProjectStatuses } from "../data/queries";
@@ -153,6 +154,8 @@ export function TaskRow({
           <span title={task.title} className="min-w-0 truncate text-md text-ink">
             {task.title}
           </span>
+          {/* Il cliente di progetto (4 dic 2026): solo interno, accanto al titolo. */}
+          {task.clientId && <ClientMark projectId={task.projectId} clientId={task.clientId} />}
           {current !== undefined && selected && (
             <span className="sr-only">, {t("taskUi.selected")}</span>
           )}

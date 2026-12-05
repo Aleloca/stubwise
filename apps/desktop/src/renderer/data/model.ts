@@ -430,6 +430,11 @@ export interface Task {
   plannedWeek: string | null;
   slipCount: number;
   /**
+   * Il cliente di progetto per cui è il lavoro (clienti di progetto, 4 dic
+   * 2026): solo interno, etichetta e filtro. Assente = nessuno.
+   */
+  clientId?: string | null;
+  /**
    * Solo sul server vero (fetta 2): chi guarda può spostarla nel Planning,
    * calcolato dal server (`canMove` coi suoi permessi). Assente nel prototipo
    * e da un server più vecchio: allora decide `canMove` sul client.
@@ -745,6 +750,8 @@ export const REQUEST_LEVELS = ["low", "medium", "high"] as const;
 export type RequestLevel = (typeof REQUEST_LEVELS)[number];
 
 export interface ProjectRequest {
+  /** Il cliente di progetto (4 dic 2026), come sulle task; assente = nessuno. */
+  clientId?: string | null;
   id: string;
   /**
    * Il codice di catalogo, `<PROGETTO>-R<n>` (R-D1): sequenza per progetto,
@@ -895,6 +902,8 @@ export interface FilterCriteria {
   statusIds?: string[];
   sizes?: (TaskSize | "none")[];
   milestoneIds?: string[];
+  /** I clienti di progetto (4 dic 2026); `none` = senza cliente. */
+  clientIds?: (string | "none")[];
   types?: TaskType[];
   priorities?: TaskPriority[];
   stalled?: boolean;
@@ -998,6 +1007,8 @@ export interface NewTaskInput {
   type?: TaskType;
   priority?: TaskPriority;
   requestId?: string | null;
+  /** Il cliente di progetto: vivo e dello stesso progetto (`invalid_client` altrimenti). */
+  clientId?: string | null;
 }
 
 export type TaskPatch = Partial<
@@ -1019,6 +1030,7 @@ export type TaskPatch = Partial<
     | "links"
     | "manualStall"
     | "attachments"
+    | "clientId"
   >
 >;
 
@@ -1035,9 +1047,48 @@ export type RefinePatch = Partial<
 export type RequestPatch = Partial<
   Pick<
     ProjectRequest,
-    "title" | "description" | "urgency" | "size" | "risk" | "riskNote" | "suggestions"
+    "title" | "description" | "urgency" | "size" | "risk" | "riskNote" | "suggestions" | "clientId"
   >
 >;
+
+// --- Clienti di progetto (fetta 2 di clienti e cartelle del Drive, 4 dic 2026) ---
+
+/** Un contatto di un cliente: un'email o un dominio, normalizzati (`normalizeClientContact`). */
+export interface ProjectClientContact {
+  id: string;
+  kind: "email" | "domain";
+  value: string;
+}
+
+/**
+ * Un cliente del progetto (non il committente `clientName`): nome,
+ * responsabile, la sua cartella del Drive (sotto «Clienti») e i contatti.
+ * I contatti li legge solo chi ha `project.settings.manage`: per gli altri
+ * `contacts` è `null`.
+ */
+export interface ProjectClient {
+  id: string;
+  projectId: string;
+  name: string;
+  responsibleUserId: string | null;
+  rootFolderId: string;
+  archivedAt: string | null;
+  createdAt: string;
+  contacts: ProjectClientContact[] | null;
+}
+
+/** Un cliente nello stato del prototipo: i contatti sempre, e chi l'ha creato. */
+export interface ProjectClientRecord extends Omit<ProjectClient, "contacts"> {
+  contacts: ProjectClientContact[];
+  createdById: string | null;
+}
+
+/** Il cliente come lo porta una task o una richiesta. */
+export interface ClientRef {
+  id: string;
+  name: string;
+  archived: boolean;
+}
 
 export interface NewProjectInput {
   /** 2–4 maiuscole, univoco. */

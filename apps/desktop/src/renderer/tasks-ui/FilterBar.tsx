@@ -1,4 +1,5 @@
 import { featureIntegrated } from "../data/integration";
+import { useProjectClients } from "../data/queries/projectSettings";
 import { isHiddenId } from "../data/access/hiddenId";
 import { isAssignableIn } from "../data/assignable";
 import { useRef, useState, type ReactNode } from "react";
@@ -33,6 +34,7 @@ type Criterion =
   | "department"
   | "size"
   | "milestone"
+  | "client"
   | "type"
   | "priority"
   | "stalled"
@@ -45,6 +47,7 @@ const ALL: Criterion[] = [
   "department",
   "size",
   "milestone",
+  "client",
   "type",
   "priority",
   "stalled",
@@ -73,6 +76,7 @@ const KEYS: Record<Criterion, (keyof FilterCriteria)[]> = {
   department: ["departmentIds"],
   size: ["sizes"],
   milestone: ["milestoneIds"],
+  client: ["clientIds"],
   type: ["types"],
   priority: ["priorities"],
   stalled: ["stalled"],
@@ -405,6 +409,9 @@ export function FilterBar({
   const people = useAssigneeOptions(singleProjectId);
   const allPeople = usePeople().data;
   const milestones = useMilestones(singleProjectId).data;
+  // I clienti di progetto (4 dic 2026): sono di UN progetto, il criterio c'è solo con un progetto.
+  const clientsResult = useProjectClients(singleProjectId ?? "", { includeArchived: true }).data;
+  const clients = clientsResult && clientsResult.ok ? clientsResult.items : [];
   const me = useViewer().viewer.personId;
   const statusSummary = useStatusSummary(value, singleProjectId);
 
@@ -423,7 +430,11 @@ export function FilterBar({
     setOpen(null);
   }
 
-  const available = ALL.filter((c) => !(c === "project" && lockedProjectId));
+  const available = ALL.filter(
+    (c) =>
+      !(c === "project" && lockedProjectId) &&
+      !(c === "client" && !singleProjectId && !value.clientIds?.length),
+  );
   const shown = available.filter((c) => ALWAYS.includes(c) || isSet(c, value) || added.includes(c));
   const hidden = available.filter((c) => !shown.includes(c));
   const anySet = available.some((c) => isSet(c, value)) || !!value.text;
@@ -465,6 +476,11 @@ export function FilterBar({
     ),
     milestone: summary(
       (value.milestoneIds ?? []).map((id) => milestones?.find((m) => m.id === id)?.name),
+    ),
+    client: summary(
+      (value.clientIds ?? []).map((id) =>
+        id === "none" ? t("clients.field.none") : clients.find((c) => c.id === id)?.name,
+      ),
     ),
     type: summary((value.types ?? []).map((x) => t(`taskDetail.types.${x}`))),
     priority: summary((value.priorities ?? []).map((x) => t(`taskDetail.priorities.${x}`))),
@@ -547,6 +563,29 @@ export function FilterBar({
             {s === "none" ? t("taskUi.filters.noEstimate") : s}
           </CheckItem>
         ))}
+      </MenuGroup>
+    ),
+    client: () => (
+      <MenuGroup>
+        <CheckItem
+          checked={value.clientIds?.includes("none") ?? false}
+          onToggle={() => update({ clientIds: toggle(value.clientIds, "none") })}
+        >
+          {t("clients.field.none")}
+        </CheckItem>
+        {clients
+          .filter((c) => !c.archivedAt || value.clientIds?.includes(c.id))
+          .map((c) => (
+            <CheckItem
+              key={c.id}
+              checked={value.clientIds?.includes(c.id) ?? false}
+              onToggle={() => update({ clientIds: toggle(value.clientIds, c.id) })}
+            >
+              <span className="truncate">
+                {c.archivedAt ? t("clients.field.archivedMark", { name: c.name }) : c.name}
+              </span>
+            </CheckItem>
+          ))}
       </MenuGroup>
     ),
     milestone: () => (

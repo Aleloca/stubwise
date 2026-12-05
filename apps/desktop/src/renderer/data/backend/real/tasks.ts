@@ -68,6 +68,8 @@ export function toTask(view: TaskViewData): Task {
     dueDate: view.dueDate,
     plannedWeek: view.plannedWeek,
     slipCount: view.slipCount,
+    // Il cliente di progetto (4 dic 2026): un server di prima non lo manda.
+    clientId: (view as { client?: { id: string } | null }).client?.id ?? null,
     milestoneId: view.milestoneId,
     labels: view.labels,
     type: view.type,
@@ -189,6 +191,8 @@ const PATCHABLE = [
   "labels",
   "type",
   "priority",
+  // Il cliente di progetto (4 dic 2026): vivo e dello stesso progetto, o 400 `invalid_client`.
+  "clientId",
 ] as const;
 
 /** Follower, ferma, allegati e collegamenti hanno scritture loro (`followTask`, `setManualStall`…). */
@@ -229,6 +233,8 @@ export async function createTaskWith(input: Parameters<typeof Fake.createTask>[0
     ...(input.plannedWeek !== undefined ? { plannedWeek: input.plannedWeek } : {}),
     ...(input.priority ? { priority: input.priority } : {}),
     ...(input.requestId ? { requestId: input.requestId } : {}),
+    // Anche null: nella trasformazione di una richiesta «No client» vince sull'eredità.
+    ...(input.clientId !== undefined ? { clientId: input.clientId } : {}),
     ...(chatMessageId ? { chatMessageId } : {}),
   } as never);
   return toTask(view as TaskViewData);

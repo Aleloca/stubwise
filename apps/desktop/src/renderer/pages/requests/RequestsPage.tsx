@@ -1,4 +1,6 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useProjectClients } from "../../data/queries/projectSettings";
+import { ClientMark } from "../../tasks-ui/ClientMark";
 import { useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePeople, useProject, useRequests } from "../../data/queries";
@@ -69,13 +71,22 @@ function RequestsList({ projectCode }: { projectCode: string }) {
   const requests = project ? query.data : undefined;
   const [status, setStatus] = useState<StatusFilter>("open");
   const [text, setText] = useState("");
+  // Il cliente di progetto (4 dic 2026): un filtro locale; «none» = senza cliente.
+  const [clientFilter, setClientFilter] = useState<string | null>(null);
+  const clientsResult = useProjectClients(project?.id ?? "", { includeArchived: true }).data;
+  const clients = clientsResult && clientsResult.ok ? clientsResult.items : [];
   const searchId = useId();
 
   const canCreate = !!project && can(viewer, "backlog.create", project.id);
   const filtered = useMemo(
     () =>
-      (requests ?? []).filter((r) => matchesStatus(r, status) && matchesText(r, text)),
-    [requests, status, text],
+      (requests ?? []).filter(
+        (r) =>
+          matchesStatus(r, status) &&
+          matchesText(r, text) &&
+          (clientFilter === null || (r.clientId ?? "none") === clientFilter),
+      ),
+    [requests, status, text, clientFilter],
   );
   const byId = useMemo(() => new Map((requests ?? []).map((r) => [r.id, r])), [requests]);
 
@@ -243,6 +254,48 @@ function RequestsList({ projectCode }: { projectCode: string }) {
               ))
             }
           </MenuButton>
+          {clients.length > 0 && (
+            <MenuButton
+              menuLabel={t("clients.field.label")}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
+              label={
+                <>
+                  <span>{t("clients.field.label")}:</span>
+                  <span className="font-medium text-ink">
+                    {clientFilter === null
+                      ? t("requests.filter.all")
+                      : clientFilter === "none"
+                        ? t("clients.field.none")
+                        : (clients.find((c) => c.id === clientFilter)?.name ?? "")}
+                  </span>
+                  <Chevron />
+                </>
+              }
+            >
+              {(close) => (
+                <MenuGroup>
+                  {[
+                    { id: null, name: t("requests.filter.all") },
+                    { id: "none", name: t("clients.field.none") },
+                    ...clients
+                      .filter((c) => !c.archivedAt || c.id === clientFilter)
+                      .map((c) => ({ id: c.id, name: c.name })),
+                  ].map((o) => (
+                    <RadioItem
+                      key={o.id ?? "all"}
+                      checked={o.id === clientFilter}
+                      onSelect={() => {
+                        close();
+                        setClientFilter(o.id);
+                      }}
+                    >
+                      {o.name}
+                    </RadioItem>
+                  ))}
+                </MenuGroup>
+              )}
+            </MenuButton>
+          )}
           {canCreate && (
             <button type="button" className={`${primaryButton} ml-auto`} onClick={newRequest}>
               {t("requests.new")}
@@ -345,6 +398,7 @@ function RequestRow({
             {request.code}
           </span>
           <span className="min-w-0 truncate text-md text-ink">{request.title}</span>
+          {request.clientId && <ClientMark projectId={request.projectId} clientId={request.clientId} />}
           {note && (
             <span
               data-request-note

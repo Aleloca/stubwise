@@ -30,6 +30,7 @@ import { createMailEndpoints } from "./endpoints/mail.js";
 import { createFiltersEndpoints } from "./endpoints/filters.js";
 import { createHomeEndpoints } from "./endpoints/home.js";
 import { createRequestsEndpoints } from "./endpoints/requests.js";
+import { createProjectClientsEndpoints } from "./endpoints/project-clients.js";
 import { createMeEndpoints } from "./endpoints/me.js";
 import { createChatEndpoints } from "./endpoints/chat.js";
 import { createDriveEndpoints } from "./endpoints/drive.js";
@@ -187,6 +188,8 @@ export function createEndpoints(request: ApiRequest) {
     filters: createFiltersEndpoints(request),
     home: createHomeEndpoints(request),
     requests: createRequestsEndpoints(request),
+    // I clienti di un progetto (4 dic 2026).
+    projectClients: createProjectClientsEndpoints(request),
     // Fetta 4: i traguardi (scritture; l'elenco è projects.milestones).
     milestones: createMilestonesEndpoints(request),
     // Area 4: la Chat fra persone.

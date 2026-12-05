@@ -1,4 +1,6 @@
 import { attributeServerCause, notificationKindSchema } from "@stubwise/shared";
+import { normalizeClientContact, PUBLIC_EMAIL_DOMAINS } from "@stubwise/shared";
+import { PROJECT_CLIENTS } from "./projectSettings/seed";
 import { describe, expect, it } from "vitest";
 import type { StallReason } from "../domain/stalled";
 import { stallOf } from "../domain/stalled";
@@ -1699,6 +1701,34 @@ describe("seed: Drive (area 5)", () => {
       siblings.add(key);
       if (f.createdById) expect(projectsById.get(f.projectId)!.memberIds, f.id).toContain(f.createdById);
     }
+  });
+
+  it("clienti di progetto (4 dic 2026): ogni cliente ha una cartella del suo progetto col suo clientId; nomi vivi unici", () => {
+    const folders = new Map(DRIVE_FOLDERS.map((f) => [f.id, f]));
+    const live = new Set<string>();
+    for (const c of PROJECT_CLIENTS) {
+      expect(projectsById.has(c.projectId), c.id).toBe(true);
+      const folder = folders.get(c.rootFolderId);
+      expect(folder?.projectId, c.id).toBe(c.projectId);
+      expect(folder?.clientId, c.id).toBe(c.id);
+      if (c.responsibleUserId) expect(projectsById.get(c.projectId)!.memberIds, c.id).toContain(c.responsibleUserId);
+      if (c.archivedAt === null) {
+        const key = `${c.projectId}/${c.name.toLowerCase()}`;
+        expect(live.has(key), key).toBe(false);
+        live.add(key);
+      }
+    }
+    // Una cartella col segno del cliente appartiene a un cliente vero.
+    for (const f of DRIVE_FOLDERS)
+      if (f.clientId) expect(PROJECT_CLIENTS.some((c) => c.id === f.clientId && c.rootFolderId === f.id), f.id).toBe(true);
+  });
+
+  it("clienti di progetto: nessun contatto su un dominio pubblico, e i contatti sono già normalizzati", () => {
+    for (const c of PROJECT_CLIENTS)
+      for (const k of c.contacts) {
+        expect(normalizeClientContact(k.kind, k.value), `${c.id} ${k.value}`).toEqual({ ok: true, value: k.value });
+        if (k.kind === "domain") expect(PUBLIC_EMAIL_DOMAINS).not.toContain(k.value);
+      }
   });
 
   it("cartelle del Drive: nessun ciclo nell'albero", () => {

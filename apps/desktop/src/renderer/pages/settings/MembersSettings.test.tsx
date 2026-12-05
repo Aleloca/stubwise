@@ -354,11 +354,12 @@ describe("la navigazione di Settings", () => {
     expect(router.state.location.pathname).toBe("/p/AUD/settings/general");
     const sub = await screen.findByRole("list", { name: "Settings of AUD" });
     const links = within(sub).getAllByRole("link");
-    // Le undici sezioni; Usage e Change log ci sono per Roberta (full admin).
+    // Le dodici sezioni (Clients dal 4 dic 2026); Usage e Change log ci sono per Roberta (full admin).
     expect(links.map((l) => l.textContent)).toEqual([
       "General",
       "Statuses",
       "Members",
+      "Clients",
       "AI",
       "Automations",
       "Repositories",
