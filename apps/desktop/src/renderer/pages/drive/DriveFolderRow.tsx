@@ -61,6 +61,8 @@ export function DriveFolderRow({ folder, actions }: { folder: DriveFolderView; a
             ariaLabel={t("drive.folders.actions", { name: folder.name })}
             title={t("drive.folders.actions", { name: folder.name })}
             align="right"
+            // Fuori dal corpo che scorre del Drive: niente menu tagliati (PR #191).
+            portal
             className={`${ghostButton} w-7 justify-center px-0 opacity-70 group-hover/dfolder:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100`}
             label={<MoreIcon />}
           >
