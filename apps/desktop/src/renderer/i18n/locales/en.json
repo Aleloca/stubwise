@@ -14526,7 +14526,8 @@
       "removeContact": "Remove {{value}}",
       "create": "Create",
       "save": "Save",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "notMember": "{{name}} (not a member)"
     },
     "errors": {
       "nameTaken": "There's already a client called “{{name}}” in this project.",

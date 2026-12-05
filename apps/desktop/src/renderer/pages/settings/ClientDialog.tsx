@@ -44,6 +44,7 @@ export function useClientErrorText() {
 export function ClientDialog({
   client,
   members,
+  personName,
   onCreate,
   onUpdate,
   onAddContact,
@@ -53,6 +54,8 @@ export function ClientDialog({
   /** Assente: un cliente nuovo. */
   client?: ProjectClient;
   members: Person[];
+  /** Il nome di una persona (anche non più membro): per il responsabile di prima. */
+  personName: (id: string) => string;
   onCreate: (input: { name: string; responsibleUserId: string | null; contacts: { kind: Kind; value: string }[] }) => Promise<Result>;
   onUpdate: (patch: { name?: string; responsibleUserId?: string | null }) => Promise<Result>;
   onAddContact: (contact: { kind: Kind; value: string }) => Promise<Result & { client?: ProjectClient }>;
@@ -98,8 +101,14 @@ export function ClientDialog({
   async function submit() {
     setPending(true);
     setError(null);
+    // Il responsabile si manda solo se cambia (review della #193): uno che ha
+    // lasciato il progetto resta com'era quando si cambia solo il nome.
+    const nextResponsible = responsible || null;
     const r = client
-      ? await onUpdate({ name: name.trim(), responsibleUserId: responsible || null })
+      ? await onUpdate({
+          name: name.trim(),
+          ...(nextResponsible !== client.responsibleUserId ? { responsibleUserId: nextResponsible } : {}),
+        })
       : await onCreate({ name: name.trim(), responsibleUserId: responsible || null, contacts: draft });
     setPending(false);
     if (!r.ok) return setError(errorText(r, name.trim()));
@@ -153,6 +162,12 @@ export function ClientDialog({
             className={inputClass}
           >
             <option value="">{t("clients.dialog.nobody")}</option>
+            {/* Un responsabile che non è più membro: lo si vede com'è, non come «nessuno». */}
+            {client?.responsibleUserId && !members.some((p) => p.id === client.responsibleUserId) && (
+              <option value={client.responsibleUserId}>
+                {t("clients.dialog.notMember", { name: personName(client.responsibleUserId) })}
+              </option>
+            )}
             {members.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}

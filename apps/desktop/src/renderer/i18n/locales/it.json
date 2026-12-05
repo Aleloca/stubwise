@@ -14526,7 +14526,8 @@
       "removeContact": "Togli {{value}}",
       "create": "Crea",
       "save": "Salva",
-      "cancel": "Annulla"
+      "cancel": "Annulla",
+      "notMember": "{{name}} (non più membro)"
     },
     "errors": {
       "nameTaken": "In questo progetto c'è già un cliente che si chiama «{{name}}».",

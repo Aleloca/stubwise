@@ -4,6 +4,7 @@ import { usePeople } from "../../data/queries";
 import {
   useAddProjectClientContact,
   useArchiveProjectClient,
+  useClientResponsibles,
   useCreateProjectClient,
   useProjectClients,
   useProjectSettingsAccess,
@@ -35,7 +36,9 @@ export function ClientsSettings({ project }: { project: Project }) {
   const [archived, setArchived] = useState(false);
   const clients = useProjectClients(project.id, { includeArchived: archived });
   const people = usePeople().data ?? [];
-  const members = people.filter((p) => project.memberIds.includes(p.id));
+  // I responsabili possibili: membri e full admin (il server li accetta tutti).
+  const responsibleIds = useClientResponsibles(project.id).data ?? project.memberIds;
+  const members = people.filter((p) => responsibleIds.includes(p.id) && !p.isClaude);
   const personName = (id: string | null) => (id ? people.find((p) => p.id === id)?.name : undefined);
   const create = useCreateProjectClient();
   const update = useUpdateProjectClient();
@@ -134,6 +137,7 @@ export function ClientsSettings({ project }: { project: Project }) {
         <ClientDialog
           client={editing === "new" ? undefined : editing}
           members={members}
+          personName={(id) => personName(id) ?? ""}
           onCreate={(input) => create.mutateAsync({ projectId: project.id, input })}
           onUpdate={(patch) =>
             update.mutateAsync({ projectId: project.id, clientId: (editing as ProjectClient).id, patch })

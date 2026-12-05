@@ -104,6 +104,16 @@ export function useProjectClients(projectId: string, { includeArchived = false }
   });
 }
 
+/** Chi può essere responsabile di un cliente (membri e full admin). */
+export function useClientResponsibles(projectId: string) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: ["as", me, "projectClients", "responsibles", projectId] as const,
+    queryFn: () => api.projectSettings.listClientResponsibles(projectId),
+    enabled: projectId !== "",
+  });
+}
+
 export function useCreateProjectClient() {
   return useWrite(
     ({ projectId, input }: { projectId: string; input: Parameters<typeof api.projectSettings.createProjectClient>[1] }) =>

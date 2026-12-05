@@ -3,6 +3,7 @@ import { recordChange } from "../changelog/index";
 import type { DriveFolder, ProjectClient, ProjectClientContact, ProjectClientRecord } from "../model";
 import { copy, gate, newId, now, state, visibleProjectIds } from "../store";
 import { writer } from "../writer";
+import { PEOPLE } from "../seed/people";
 import { canI, MANAGE_SETTINGS, managedProject, refuse } from "./common";
 import { openProject } from "./reads";
 import type { ProjectRefusal, ProjectResult } from "./types";
@@ -117,6 +118,16 @@ export async function listProjectClients(
 
 // --- scrivere ------------------------------------------------------------------
 
+/**
+ * Chi può essere responsabile di un cliente: chi vede il progetto, cioè i
+ * membri e i full admin (membri impliciti), come accetta il server. Claude no.
+ */
+export async function listClientResponsibles(projectId: string): Promise<string[]> {
+  const me = await gate("projectSettings.listClientResponsibles");
+  if (!openProject(me, projectId)) return [];
+  return PEOPLE.filter((p) => !p.isClaude && visibleProjectIds(p.id).has(projectId)).map((p) => p.id);
+}
+
 /** Crea un cliente, coi contatti e la sua cartella sotto «Clienti». */
 export async function createProjectClient(
   projectId: string,
@@ -191,7 +202,12 @@ export async function updateProjectClient(
   const { client } = got;
   const name = patch.name === undefined ? undefined : cleanName(patch.name);
   if (name === null) return refuse.invalid("name");
-  if (patch.responsibleUserId && !visibleProjectIds(patch.responsibleUserId).has(projectId))
+  // Come il server (review della #193): il responsabile si controlla solo se cambia.
+  if (
+    patch.responsibleUserId &&
+    patch.responsibleUserId !== client.responsibleUserId &&
+    !visibleProjectIds(patch.responsibleUserId).has(projectId)
+  )
     return refuse.invalid("responsible_not_member");
   if (name !== undefined && client.archivedAt === null && nameInUse(projectId, name, client.id))
     return refuse.invalid("name_taken");

@@ -1,10 +1,12 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetApi, setLatency } from "../../data/api";
 import { state } from "../../data/store";
 import { grantProjectRole, resetViewerGrants } from "../../data/viewer";
 import { renderRoute } from "../../test/renderRoute";
+import { renderWithData } from "../../test/renderWithData";
+import { ClientDialog } from "./ClientDialog";
 
 // La sezione «Clients» delle impostazioni di progetto (fetta 2 di clienti e
 // cartelle del Drive, Task 7): elenco, crea, contatti, archivio; in sola
@@ -96,5 +98,65 @@ describe("Settings → Clients", () => {
     expect(await screen.findByText("No clients yet.")).toBeInTheDocument();
     expect(screen.queryByRole("listitem", { name: /Acme Srl/ })).toBeNull();
     expect(state.projectClients.find((c) => c.id === "pcl-aud-acme")!.archivedAt).not.toBeNull();
+  });
+
+  it("un responsabile che ha lasciato il progetto: la select lo dice, e rinominare non lo rimanda (review della #193)", async () => {
+    const acme = state.projectClients.find((c) => c.id === "pcl-aud-acme")!;
+    expect(state.projectsById.get("prj-aud")!.memberIds).not.toContain("p-sara");
+    acme.responsibleUserId = "p-sara";
+    const user = userEvent.setup();
+    await open(LEAD);
+    await user.click(await screen.findByRole("button", { name: "Edit Acme Srl" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit Acme Srl" });
+    const select = within(dialog).getByLabelText("Responsible") as HTMLSelectElement;
+    expect(select.selectedOptions[0]!.textContent).toMatch(/\(not a member\)$/);
+    const name = within(dialog).getByLabelText("Name");
+    await user.clear(name);
+    await user.type(name, "Acme Group");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit Acme Srl" })).toBeNull());
+    expect(acme.name).toBe("Acme Group");
+    expect(acme.responsibleUserId).toBe("p-sara");
+  });
+
+  it("i full admin fra i responsabili possibili, anche se non membri espliciti (il server li accetta)", async () => {
+    expect(state.projectsById.get("prj-aud")!.memberIds).not.toContain("p-roberta");
+    const user = userEvent.setup();
+    await open(LEAD);
+    await user.click(await screen.findByRole("button", { name: "New client" }));
+    const dialog = await screen.findByRole("dialog", { name: "New client" });
+    const options = [...(within(dialog).getByLabelText("Responsible") as HTMLSelectElement).options].map((o) => o.value);
+    expect(options).toContain("p-roberta");
+  });
+
+  it("il dialogo manda il responsabile solo se cambia (il corpo della PATCH)", async () => {
+    const onUpdate = vi.fn(async () => ({ ok: true as const }));
+    const client = {
+      id: "c1",
+      projectId: "prj-aud",
+      name: "Acme Srl",
+      responsibleUserId: "p-sara",
+      rootFolderId: "f1",
+      archivedAt: null,
+      createdAt: "2026-12-01T09:00:00Z",
+      contacts: [],
+    };
+    renderWithData(
+      <ClientDialog
+        client={client}
+        members={[]}
+        personName={() => "Sara Gallo"}
+        onCreate={vi.fn()}
+        onUpdate={onUpdate}
+        onAddContact={vi.fn()}
+        onRemoveContact={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    const user = userEvent.setup();
+    const dialog = await screen.findByRole("dialog", { name: "Edit Acme Srl" });
+    await user.type(within(dialog).getByLabelText("Name"), " X");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledWith({ name: "Acme Srl X" }));
   });
 });

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAppClientForTests } from "./client";
-import { installFakeServer, PROJECT_ID } from "./fakeServer";
+import { installFakeServer, ME_ID, PROJECT_ID, serverProject } from "./fakeServer";
 import { liveProjectClients } from "./projectClients";
 
 // I clienti di progetto contro il server (fetta 2, Task 6 del piano 2): le
@@ -88,5 +88,12 @@ describe("clienti di progetto nella build app", () => {
     answer = { status: 403, body: { code: "forbidden", message: "x" } };
     expect(await create()).toEqual({ ok: false, error: "forbidden" });
     expect(await liveProjectClients.listProjectClients(PROJECT_ID)).toEqual({ ok: false, error: "not_found" });
+  });
+
+  it("i responsabili possibili sono i membri effettivi del progetto (full admin compresi, come li dà il server)", async () => {
+    const ADMIN = "12121212-1212-4212-8212-121212121212";
+    installFakeServer({ "GET /api/projects": { body: [serverProject({ memberIds: [ME_ID, ADMIN] })] } });
+    expect(await liveProjectClients.listClientResponsibles(PROJECT_ID)).toEqual([ME_ID, ADMIN]);
+    expect(await liveProjectClients.listClientResponsibles("99999999-9999-4999-8999-999999999990")).toEqual([]);
   });
 });

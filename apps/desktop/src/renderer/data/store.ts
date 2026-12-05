@@ -961,6 +961,7 @@ export type ApiFnName =
   | "instance.deleteDetachedRepository"
   // Progetto → Settings (area 9c): General, AI, Automations, Usage (Task 2)
   | "projectSettings.listProjectClients"
+  | "projectSettings.listClientResponsibles"
   | "projectSettings.createProjectClient"
   | "projectSettings.updateProjectClient"
   | "projectSettings.archiveProjectClient"

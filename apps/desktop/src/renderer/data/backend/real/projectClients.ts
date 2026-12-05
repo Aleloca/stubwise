@@ -3,6 +3,7 @@ import type * as Fake from "../../api";
 import type { ProjectClient } from "../../model";
 import type { ProjectRefusal } from "../../projectSettings/types";
 import { appClient } from "./client";
+import { listProjects } from "./projects";
 
 // I clienti di progetto contro il server (fetta 2 di clienti e cartelle del
 // Drive, 4 dic 2026): il gruppo `projectClients` dell'api-client, nella forma
@@ -48,6 +49,9 @@ async function result<T extends object>(run: () => Promise<T>) {
 }
 
 export const liveProjectClients = {
+  /** Chi può essere responsabile: i membri effettivi del progetto, full admin compresi (`memberIds` del server). */
+  listClientResponsibles: (async (projectId) =>
+    ((await listProjects()).find((p) => p.id === projectId)?.memberIds ?? []).filter(Boolean)) as Settings["listClientResponsibles"],
   listProjectClients: ((projectId, opts = {}) =>
     result(async () => ({
       items: ((

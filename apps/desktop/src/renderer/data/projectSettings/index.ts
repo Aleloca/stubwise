@@ -107,6 +107,7 @@ export {
   addProjectClientContact,
   archiveProjectClient,
   createProjectClient,
+  listClientResponsibles,
   listProjectClients,
   removeProjectClientContact,
   updateProjectClient,
