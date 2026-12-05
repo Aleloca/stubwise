@@ -1,4 +1,5 @@
 import { featureIntegrated } from "../../data/integration";
+import { useProjectClients } from "../../data/queries/projectSettings";
 import { planRefusalOf } from "../planning/planRefusal";
 import { useTranslation } from "react-i18next";
 import { useBulkUpdateTasks, useMilestones, useProjectStatuses } from "../../data/queries";
@@ -8,6 +9,7 @@ import { useToast } from "../../tasks-ui/Toast";
 import { Chevron, MenuButton } from "./controls";
 import {
   AssigneeOptions,
+  ClientOptions,
   MilestoneOptions,
   SizeOptions,
   StatusOptions,
@@ -42,6 +44,9 @@ export function BulkBar({ tasks, onClear }: { tasks: Task[]; onClear: () => void
   // Con più progetti le letture restano vuote: i menu mostrano la nota.
   const statuses = useProjectStatuses(projectId ?? "").data;
   const milestones = useMilestones(projectId ?? "").data;
+  // Il cliente di progetto (4 dic 2026): solo con le task di un progetto, solo i vivi.
+  const clientsResult = useProjectClients(projectId ?? "").data;
+  const clients = clientsResult && clientsResult.ok ? clientsResult.items : [];
   const members = useProjectMembers(projectId);
 
   const apply = (patch: TaskPatch) => {
@@ -174,6 +179,31 @@ export function BulkBar({ tasks, onClear }: { tasks: Task[]; onClear: () => void
           </MenuGroup>
         )}
       </MenuButton>
+      {(!projectId || clients.length > 0) && (
+        <MenuButton
+          menuLabel={t("tasks.bulk.client")}
+          className={barButton}
+          placement="above"
+          label={label("client")}
+        >
+          {(close) => (
+            <MenuGroup>
+              {projectId ? (
+                <ClientOptions
+                  clients={clients}
+                  current={common(tasks, (task) => task.clientId ?? null)}
+                  onPick={(clientId) => {
+                    close();
+                    apply({ clientId });
+                  }}
+                />
+              ) : (
+                oneProjectNote
+              )}
+            </MenuGroup>
+          )}
+        </MenuButton>
+      )}
       <MenuButton
         menuLabel={t("tasks.bulk.size")}
         className={barButton}

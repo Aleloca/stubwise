@@ -953,6 +953,7 @@
       "assignee": "Assegnatario",
       "week": "Settimana",
       "milestone": "Traguardo",
+      "client": "Cliente",
       "size": "Taglia",
       "clear": "Deseleziona",
       "clearLabel": "Togli la selezione",

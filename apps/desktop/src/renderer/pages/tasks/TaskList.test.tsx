@@ -145,3 +145,22 @@ describe("TaskList", () => {
     expect(codes.length).toBeGreaterThan(0);
   });
 });
+
+describe("TaskList: il cliente in blocco (4 dic 2026)", () => {
+  it("nella barra «Client» mette il cliente a tutte le task scelte", async () => {
+    renderWithData(<Harness projectId="prj-aud" onOpen={vi.fn()} />, { personId: "p-laura" });
+    await waitFor(() => expect(rows().length).toBeGreaterThan(2));
+    const [first, second] = rows();
+    const user = userEvent.setup();
+    await user.keyboard("{Meta>}");
+    await user.click(openButton(first!));
+    await user.click(openButton(second!));
+    await user.keyboard("{/Meta}");
+    const bar = await screen.findByRole("region", { name: "Change the selected tasks" });
+    await user.click(await within(bar).findByRole("button", { name: /Client/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Acme Srl" }));
+    for (const code of [first!, second!].map((r) => r.dataset.taskRow!)) {
+      await waitFor(async () => expect((await getTaskByCode(code))?.clientId).toBe("pcl-aud-acme"));
+    }
+  });
+});

@@ -1,4 +1,5 @@
 import { featureIntegrated } from "../../data/integration";
+import { useProjectClients } from "../../data/queries/projectSettings";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -23,6 +24,7 @@ import { StatusLabel } from "../../tasks-ui/StatusLabel";
 import { Chevron, MenuButton, primaryButton, secondaryButton } from "../tasks/controls";
 import {
   AssigneeOptions,
+  ClientOptions,
   MilestoneOptions,
   SizeOptions,
   StatusOptions,
@@ -193,6 +195,11 @@ export function NewTaskDialog({
     departments?.find((d) => d.id === departmentId) ??
     departments?.find((d) => d.id === me?.departmentIds[0]);
   const milestone = milestones?.find((m) => m.id === milestoneId);
+  // Il cliente di progetto (4 dic 2026): fra i vivi del progetto scelto.
+  const [clientId, setClient] = useState<string | null>(null);
+  const clientsResult = useProjectClients(project?.id ?? "").data;
+  const clients = clientsResult && clientsResult.ok ? clientsResult.items : [];
+  const client = clients.find((c) => c.id === clientId);
 
   const pickProject = (id: string) => {
     if (id === chosenProject) return;
@@ -200,6 +207,7 @@ export function NewTaskDialog({
     setStatus(null);
     setAssignee(null);
     setMilestone(null);
+    setClient(null);
   };
 
   const submit = () => {
@@ -215,6 +223,7 @@ export function NewTaskDialog({
       statusId: status?.id,
       plannedWeek: week,
       milestoneId,
+      ...(clientId ? { clientId } : {}),
     };
     const callbacks = {
       onSuccess: (created: Parameters<typeof onCreated>[0]) => {
@@ -489,6 +498,28 @@ export function NewTaskDialog({
                     onPick={(w) => {
                       close();
                       setWeek(w);
+                    }}
+                  />
+                </MenuGroup>
+              )}
+            </SelectField>
+          )}
+
+          {clients.length > 0 && (
+            <SelectField
+              label={t("clients.field.label")}
+              valueText={client?.name}
+              value={client ? <span className="truncate">{client.name}</span> : null}
+              placeholder={t("clients.field.none")}
+            >
+              {(close) => (
+                <MenuGroup>
+                  <ClientOptions
+                    clients={clients}
+                    current={clientId}
+                    onPick={(id) => {
+                      close();
+                      setClient(id);
                     }}
                   />
                 </MenuGroup>

@@ -440,3 +440,32 @@ describe("New request (?newRequest=)", () => {
     expect(within(dialog).getByRole("button", { name: /^Project/ })).not.toHaveTextContent("ZZW");
   });
 });
+
+describe("Requests: il cliente di progetto (4 dic 2026)", () => {
+  it("il segno sulla riga e il filtro «Client» (con «No client»)", async () => {
+    const aud = state.requests.filter((r) => r.projectId === "prj-aud");
+    expect(aud.length).toBeGreaterThanOrEqual(2);
+    const [withClient, without] = aud;
+    for (const r of [withClient!, without!]) {
+      r.status = "new";
+      r.mergedIntoId = null;
+    }
+    withClient!.clientId = "pcl-aud-acme";
+    renderRoute("/p/AUD/requests", "p-laura");
+    const row = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(`[data-request-row="${withClient!.id}"]`);
+      if (!el) throw new Error("no row");
+      return el;
+    });
+    await waitFor(() => expect(within(row).getByText("Acme Srl")).toBeInTheDocument());
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /^Client:/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "No client" }));
+    await waitFor(() => expect(document.querySelector(`[data-request-row="${withClient!.id}"]`)).toBeNull());
+    expect(document.querySelector(`[data-request-row="${without!.id}"]`)).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: /^Client:/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Acme Srl" }));
+    await waitFor(() => expect(document.querySelector(`[data-request-row="${without!.id}"]`)).toBeNull());
+    expect(document.querySelector(`[data-request-row="${withClient!.id}"]`)).not.toBeNull();
+  });
+});

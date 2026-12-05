@@ -953,6 +953,7 @@
       "assignee": "Assignee",
       "week": "Week",
       "milestone": "Milestone",
+      "client": "Client",
       "size": "Size",
       "clear": "Clear",
       "clearLabel": "Clear the selection",
