@@ -519,8 +519,12 @@ export async function bulkUpdateTasks(
   if (refused.length > 0) return { ok: false, error: "forbidden", codes: refused };
 
   if (patch.statusId !== undefined && projectIds.length > 1) return { ok: false, error: "status_cross_project" };
+  // Lo stesso cliente che TUTTE le task hanno già (anche archiviato) non è un
+  // cambio: non si rivalida, come nella patch singola (review della #193).
+  const sameClient = typeof patch.clientId === "string" && rows.every(({ t }) => t.clientId === patch.clientId);
+  const refs = sameClient ? { ...patch, clientId: undefined } : patch;
   for (const pid of projectIds) {
-    const invalid = (await validateRefs(db, pid, patch)) ?? (await claudeAssignGuard(db, viewer, pid, patch.assigneeId));
+    const invalid = (await validateRefs(db, pid, refs)) ?? (await claudeAssignGuard(db, viewer, pid, patch.assigneeId));
     if (invalid) return { ok: false, error: invalid };
   }
   for (const { t } of rows) {

@@ -359,6 +359,20 @@ describe("il cliente sulla task", () => {
     expect(taskViewSchema.parse(same.json()).client).toMatchObject({ id: live, archived: true });
   });
 
+  it("bulk con lo stesso cliente archiviato che TUTTE le task hanno già: accettata; se una non ce l'ha, invalid_client (review #193)", async () => {
+    const c = await seedClient(projectId, "Archiviato in massa");
+    const a = await createTask({ clientId: c });
+    const b = await createTask({ clientId: c });
+    await testDb.db.update(projectClients).set({ archivedAt: new Date() }).where(eq(projectClients.id, c));
+    const ok = await send("PATCH", "/api/tasks/bulk", { ids: [a.id, b.id], patch: { clientId: c, size: "S" } });
+    expect(ok.statusCode, ok.body).toBe(200);
+    const other = await createTask();
+    const mixed = await send("PATCH", "/api/tasks/bulk", { ids: [a.id, other.id], patch: { clientId: c } });
+    expect(mixed.statusCode).toBe(400);
+    expect(mixed.json()).toMatchObject({ code: "invalid_client" });
+    expect(await clientOf(other.id)).toBeNull();
+  });
+
   it("bulk con un cliente vivo lo mette su tutte", async () => {
     const acme = await seedClient(projectId, "Massa");
     const a = await createTask();

@@ -140,3 +140,24 @@ describe("il cliente di progetto", () => {
     expect(client.listTasks).not.toHaveBeenCalled();
   });
 });
+
+// Review della #193: un server senza la rotta dei clienti, e due clienti con lo stesso nome.
+describe("il cliente di progetto: review della #193", () => {
+  it("list_task_fields contro un server senza la rotta dei clienti (404): il resto c'è, i clienti «non disponibili»", async () => {
+    const client = makeClient();
+    client.listProjectClients.mockRejectedValue(new StubwiseApiError("Not found", 404, "not_found"));
+    const res = await tool("list_task_fields").handler({ project: "acq" }, ctxOf(client));
+    expect(res.isError).toBeFalsy();
+    expect(text(res)).toContain("- Da fare (todo)");
+    expect(text(res)).toContain("Clienti: non disponibili");
+  });
+
+  it("list_tasks: un nome che corrisponde a più clienti (uno archiviato) li prende TUTTI e lo dice", async () => {
+    const client = makeClient();
+    const ACME_OLD = "66666666-6666-4666-8666-666666666666";
+    client.listProjectClients.mockResolvedValue([...clients, { id: ACME_OLD, name: "acme", archivedAt: "2026-11-01T00:00:00.000Z" }]);
+    const res = await tool("list_tasks").handler({ project: "acq", clients: "Acme" }, ctxOf(client));
+    expect(client.listTasks).toHaveBeenCalledWith({ projectIds: [PROJECT_ID], clientIds: [CL_ACME, ACME_OLD] });
+    expect(text(res)).toContain("«Acme» corrisponde a 2 clienti, di cui 1 archiviato");
+  });
+});

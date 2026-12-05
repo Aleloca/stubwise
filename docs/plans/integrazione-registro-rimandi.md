@@ -2093,6 +2093,17 @@ Design: `docs/plans/2026-11-11-integrazione-area5-docs-design.md`. Fetta 1
   archiviato non torna attivo; cartella, contatti e voci che lo avevano
   restano. Va fatto con una rotta `restore` che ricontrolli l'unicità del
   nome fra i vivi.
+- **Maiuscole fuori dall'ASCII nei nomi dei clienti** *(S, review della
+  #193)*: l'unicità del nome (`lower(name)` nell'indice e nelle query) gira
+  con la collation `C` di Postgres, che piega solo l'ASCII, mentre il finto
+  e l'MCP confrontano con `toLowerCase`: «École» ed «école» per il server
+  sono due clienti diversi, per il finto lo stesso. Vale anche per i nomi
+  delle cartelle. Si chiude con un confronto Unicode (una collation ICU
+  sull'indice, o `normalize`+`lower` in una funzione) uguale sui due lati.
+- **La validazione del cliente su task e richieste sta fuori dalla
+  transazione** *(S, review della #193)*: come per i traguardi
+  (`validateRefs`), un cliente archiviato fra il controllo e la scrittura
+  entra lo stesso; la FK composta tiene comunque il progetto giusto.
 - **Il cliente sulle task nell'app mobile** *(S, fetta 2)*: l'app mobile non
   mostra né imposta il cliente di progetto (verrà rifatta come la nuova app
   desktop).

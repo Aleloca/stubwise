@@ -9,7 +9,7 @@ import {
   type ProjectClient,
   type UpdateProjectClientInput,
 } from "@stubwise/shared";
-import { insertDriveFolderTx } from "../drive/folders.js";
+import { folderName as driveFolderName, insertDriveFolderTx } from "../drive/folders.js";
 import { lockDrive } from "../drive/service.js";
 import { isUniqueViolation } from "../routes/shared.js";
 import { recordChange, type ChangeInput } from "./change-log.js";
@@ -179,7 +179,7 @@ async function renameClientFolder(tx: Tx, projectId: string, folderId: string, n
     .from(driveFolders)
     .where(and(eq(driveFolders.id, folderId), isNull(driveFolders.deletedAt)));
   if (!folder) return;
-  const next = await freeFolderName(tx, projectId, folder.parentId, name, folderId);
+  const next = await freeFolderName(tx, projectId, folder.parentId, driveFolderName(name), folderId);
   if (next !== folder.name) await tx.update(driveFolders).set({ name: next, updatedAt: new Date() }).where(eq(driveFolders.id, folderId));
 }
 
@@ -192,7 +192,8 @@ export async function createProjectClient(db: Db, actor: Actor, projectId: strin
     await lockDrive(tx, projectId);
     if (await nameInUse(tx, projectId, name)) throw nameTaken();
     const parentId = await clientsRootFolder(tx, projectId, actor.id);
-    const folderName = await freeFolderName(tx, projectId, parentId, name);
+    // Il nome della cartella passa dalla regola di una cartella fatta a mano (niente «/»): review della #193.
+    const folderName = await freeFolderName(tx, projectId, parentId, driveFolderName(name));
     // La cartella prima (il cliente la vuole NOT NULL), poi il cliente, poi il segno «cliente» sulla cartella.
     const folderId = await insertDriveFolderTx(tx, projectId, { parentId, name: folderName, createdBy: actor.id });
     let created: ClientRow;
@@ -230,7 +231,10 @@ export async function updateProjectClient(
   body: UpdateProjectClientInput,
 ): Promise<ProjectClient> {
   const current = await clientOfProject(db, projectId, clientId);
-  if (body.responsibleUserId !== undefined) await assertResponsible(db, projectId, body.responsibleUserId);
+  // Solo se CAMBIA (review della #193): un responsabile che ha lasciato il progetto, rimandato uguale, non blocca la rinomina.
+  if (body.responsibleUserId !== undefined && body.responsibleUserId !== current.responsibleUserId) {
+    await assertResponsible(db, projectId, body.responsibleUserId);
+  }
   const name = body.name?.trim();
   const row = await db.transaction(async (tx) => {
     // Il lock del Drive: la cartella del cliente può cambiare nome (sotto, nella stessa transazione).

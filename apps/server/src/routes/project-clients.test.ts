@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, asc, eq, isNull } from "drizzle-orm";
-import { changeLog, driveFolders, projectClientContacts, projectClients, projects } from "@stubwise/db";
+import { changeLog, driveFolders, projectClientContacts, projectClients, projectMembers, projects } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { buildApp } from "../app.js";
 import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
@@ -196,6 +196,28 @@ describe("modificare, archiviare, contatti", () => {
     // Cambiare solo il responsabile non tocca la cartella.
     expect((await as(lead, "PATCH", `${base()}/${c.id}`, { responsibleUserId: dev.id })).statusCode).toBe(200);
     expect((await t.db.select().from(driveFolders).where(eq(driveFolders.id, c.rootFolderId)))[0]!.name).toBe(`${taken} (2)`);
+  });
+
+  it("rinominare un cliente il cui responsabile ha lasciato il progetto: il responsabile rimandato uguale non si rivalida (review #193)", async () => {
+    const leaving = await createUserWithSession(app, `uscente-${randomUUID().slice(0, 6)}@example.com`);
+    await addMember(app, projectId, leaving.id, "developer");
+    const c = await create(lead, { name: unique("Orfano"), responsibleUserId: leaving.id });
+    await t.db.delete(projectMembers).where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, leaving.id)));
+    const res = await as(lead, "PATCH", `${base()}/${c.id}`, { name: unique("Orfano rinominato"), responsibleUserId: leaving.id });
+    expect(res.statusCode, res.body).toBe(200);
+    // Cambiarlo con un altro non membro resta 400.
+    expect((await as(lead, "PATCH", `${base()}/${c.id}`, { responsibleUserId: outsider.id })).json()).toMatchObject({ code: "responsible_not_member" });
+  });
+
+  it("il nome della cartella passa dalla stessa normalizzazione di una cartella fatta a mano, in creazione e in rinomina (review #193)", async () => {
+    const name = `Acme/Italia ${++seq}`;
+    const c = await create(lead, { name });
+    expect(c.name).toBe(name);
+    const folderName = async () => (await t.db.select({ name: driveFolders.name }).from(driveFolders).where(eq(driveFolders.id, c.rootFolderId)))[0]!.name;
+    expect(await folderName()).not.toContain("/");
+    expect(await folderName()).toBe(`Italia ${seq}`);
+    expect((await as(lead, "PATCH", `${base()}/${c.id}`, { name: `Beta\\Gamma ${seq}` })).statusCode).toBe(200);
+    expect(await folderName()).toBe(`Gamma ${seq}`);
   });
 
   it("contatti: aggiunge e toglie, le voci dicono il tipo e MAI il valore; un doppione è 409", async () => {

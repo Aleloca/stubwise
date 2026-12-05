@@ -88,4 +88,16 @@ describe("migrazione 0258", () => {
     const f = await folder(projectId);
     expect(await pgCode(t.db.update(driveFolders).set({ clientId: randomUUID() }).where(eq(driveFolders.id, f)))).toBe("23503");
   });
+
+  it("cancellare un progetto con un cliente (e la sua cartella, task e richiesta) va: le cascate non si bloccano su root_folder_id (review #193)", async () => {
+    const [p] = await t.db.insert(projects).values({ name: "Via", slug: `via-${randomUUID().slice(0, 6)}`, ingestionKey: randomUUID() }).returning();
+    const c = await client("Da cancellare", p!.id);
+    await t.db.update(driveFolders).set({ clientId: c }).where(eq(driveFolders.id, (await t.db.select().from(projectClients).where(eq(projectClients.id, c)))[0]!.rootFolderId));
+    await t.db.insert(projectClientContacts).values({ clientId: c, kind: "email", value: "x@via.example" });
+    await ticket(p!.id, c);
+    await t.db.insert(backlogItems).values({ projectId: p!.id, title: "R", document: "", source: "manual", clientId: c });
+    await t.db.delete(projects).where(eq(projects.id, p!.id));
+    expect(await t.db.select().from(projectClients).where(eq(projectClients.projectId, p!.id))).toEqual([]);
+    expect(await t.db.select().from(driveFolders).where(eq(driveFolders.projectId, p!.id))).toEqual([]);
+  });
 });
