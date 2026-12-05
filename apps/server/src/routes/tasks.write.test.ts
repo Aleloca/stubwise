@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import {
+  backlogItems,
   backlogItemTickets,
   backlogJobs,
   departmentMembers,
@@ -357,6 +358,54 @@ describe("il cliente sulla task", () => {
     const same = await send("PATCH", `/api/tasks/${task.id}`, { clientId: live, title: "Ancora" });
     expect(same.statusCode, same.body).toBe(200);
     expect(taskViewSchema.parse(same.json()).client).toMatchObject({ id: live, archived: true });
+  });
+
+  // Decisione del maintainer del 5 dic 2026: la task nata da una richiesta
+  // eredita il cliente della richiesta se è ancora vivo; un clientId esplicito vince.
+  describe("la task nata da una richiesta eredita il cliente", () => {
+    async function requestWith(clientId: string | null) {
+      const { itemId } = await seedBacklogItem(testDb.db, { projectId });
+      if (clientId) await testDb.db.update(backlogItems).set({ clientId }).where(eq(backlogItems.id, itemId));
+      return itemId;
+    }
+
+    it("cliente vivo della richiesta: la task lo eredita (POST /api/tasks e conversione)", async () => {
+      const c = await seedClient(projectId, "Ereditato");
+      const task = await createTask({ requestId: await requestWith(c) });
+      expect(task.client).toMatchObject({ id: c, archived: false });
+      const converted = await send("POST", `/api/backlog/${await requestWith(c)}/convert`);
+      expect(converted.statusCode, converted.body).toBe(200);
+      expect(await clientOf((converted.json() as { ticketId: string }).ticketId)).toBe(c);
+    });
+
+    it("cliente archiviato della richiesta: la task nasce senza cliente (POST /api/tasks e conversione)", async () => {
+      const c = await seedClient(projectId, "Archiviato poi", false);
+      const first = await requestWith(c);
+      const second = await requestWith(c);
+      await testDb.db.update(projectClients).set({ archivedAt: new Date() }).where(eq(projectClients.id, c));
+      const task = await createTask({ requestId: first });
+      expect(task.client).toBeNull();
+      expect(await clientOf(task.id)).toBeNull();
+      const converted = await send("POST", `/api/backlog/${second}/convert`);
+      expect(converted.statusCode, converted.body).toBe(200);
+      expect(await clientOf((converted.json() as { ticketId: string }).ticketId)).toBeNull();
+    });
+
+    it("un clientId esplicito vince sul cliente della richiesta, anche `null`; e passa dalla validazione di sempre", async () => {
+      const inherited = await seedClient(projectId, "Della richiesta");
+      const explicit = await seedClient(projectId, "Esplicito");
+      const task = await createTask({ requestId: await requestWith(inherited), clientId: explicit });
+      expect(await clientOf(task.id)).toBe(explicit);
+      const none = await createTask({ requestId: await requestWith(inherited), clientId: null });
+      expect(await clientOf(none.id)).toBeNull();
+      const archived = await seedClient(projectId, "Esplicito archiviato", true);
+      const item = await requestWith(inherited);
+      const bad = await send("POST", "/api/tasks", { projectId, title: "Nuova", type: "bug", requestId: item, clientId: archived });
+      expect(bad.statusCode).toBe(400);
+      expect(bad.json()).toMatchObject({ code: "invalid_client" });
+      const [row] = await testDb.db.select({ status: backlogItems.status }).from(backlogItems).where(eq(backlogItems.id, item));
+      expect(row!.status).not.toBe("converted");
+    });
   });
 
   it("bulk con lo stesso cliente archiviato che TUTTE le task hanno già: accettata; se una non ce l'ha, invalid_client (review #193)", async () => {

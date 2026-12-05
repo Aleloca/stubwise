@@ -39,6 +39,7 @@ import { personName } from "./people.js";
 import { notifyTaskActivity, notifyTaskPeople } from "./task-notify.js";
 import { agentUserId, claudeAssignGuard, startClaudeRuns, type ClaudeStartOptions } from "./claude-assign.js";
 import { linkMessage, messageLinkable } from "../chat/links.js";
+import { inheritedClientOfRequest } from "./project-clients.js";
 
 /**
  * Le scritture delle task dall'app nuova (integrazione area 2, fetta 1).
@@ -251,7 +252,12 @@ export async function createTask(
       ...(body.plannedWeek ? { plannedWeek: isoWeekToMonday(body.plannedWeek) } : {}),
     });
     // Il cliente di progetto (4 dic 2026), già validato: nella stessa transazione.
-    if (body.clientId) await tx.update(tickets).set({ clientId: body.clientId }).where(eq(tickets.id, ticket.id));
+    // Senza clientId nel body, una task nata da una richiesta eredita il
+    // cliente della richiesta se è ancora vivo (decisione del 5 dic 2026);
+    // un clientId esplicito, anche `null`, vince.
+    const clientId =
+      body.clientId !== undefined ? body.clientId : body.requestId ? await inheritedClientOfRequest(tx, body.requestId) : null;
+    if (clientId) await tx.update(tickets).set({ clientId }).where(eq(tickets.id, ticket.id));
     // Chi crea vede la task (l'ha chiesta lui); l'assegnatario segue solo se la vede.
     await follow(tx, ticket.id, [
       viewer.id,
