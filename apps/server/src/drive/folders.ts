@@ -52,8 +52,12 @@ async function projectAccess(db: Db, viewer: Viewer, projectId: string): Promise
   return (await projectPermissionsFor(db, viewer, projectId)) ?? new Set();
 }
 
-/** Il nome di una cartella ripulito come quello di un file, 1–255 caratteri. */
-function folderName(raw: string): string {
+/**
+ * Il nome di una cartella ripulito come quello di un file, 1–255 caratteri.
+ * Lo usa anche la cartella di un cliente (review della #193): stessa regola di
+ * una cartella fatta a mano.
+ */
+export function folderName(raw: string): string {
   const name = displayFileName(raw).trim();
   if (name.length === 0 || name.length > NAME_MAX) throw new DriveError(400, "invalid_name", `Folder names are 1 to ${NAME_MAX} characters`);
   return name;

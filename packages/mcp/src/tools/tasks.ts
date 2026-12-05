@@ -60,13 +60,15 @@ const listTaskFields: ToolDef = {
       const [statuses, departments, clients] = await Promise.all([
         ctx.client.listProjectStatuses(resolved.project.id),
         ctx.client.listDepartments(),
-        ctx.client.listProjectClients(resolved.project.id),
+        // Un server senza la rotta dei clienti (npm esce prima del deploy, o un
+        // self-hosted vecchio) non fa fallire il tool: la sezione dice che non c'è (review della #193).
+        ctx.client.listProjectClients(resolved.project.id).catch(() => null),
       ]);
       const st = [...statuses].sort((a, b) => a.position - b.position).map((s) => `- ${s.name} (${s.family})`);
       const dep = departments.map((d) => `- ${d.name}${d.isDefault ? " (predefinito)" : ""}`);
-      const cl = clients.filter((c) => c.archivedAt === null).map((c) => `- ${c.name} (id: ${c.id})`);
+      const cl = clients === null ? null : clients.filter((c) => c.archivedAt === null).map((c) => `- ${c.name} (id: ${c.id})`);
       return textResult(
-        `Stati di '${resolved.project.slug}':\n${st.join("\n") || "- nessuno"}\n\nReparti:\n${dep.join("\n") || "- nessuno"}\n\nTaglie: ${SIZES.join(", ")} (o «none» per le task senza taglia).\n\nClienti:\n${cl.join("\n") || "- nessuno"}`,
+        `Stati di '${resolved.project.slug}':\n${st.join("\n") || "- nessuno"}\n\nReparti:\n${dep.join("\n") || "- nessuno"}\n\nTaglie: ${SIZES.join(", ")} (o «none» per le task senza taglia).\n\n${cl === null ? "Clienti: non disponibili su questo server." : `Clienti:\n${cl.join("\n") || "- nessuno"}`}`,
       );
     }),
 };
@@ -99,15 +101,25 @@ const listTasks: ToolDef = {
         wantedClients.length > 0 ? ctx.client.listProjectClients(resolved.project.id) : Promise.resolve([]),
       ]);
       // I clienti per nome o id, archiviati compresi (si filtra anche per un cliente di prima); `none` passa così.
-      const cl = resolveNames(
-        wantedClients.filter((c) => norm(c) !== "none" && !clients.some((x) => x.id === c.trim())),
-        clients,
-      );
-      const clientIds = [
-        ...wantedClients.filter((c) => clients.some((x) => x.id === c.trim())).map((c) => c.trim()),
-        ...cl.ids,
-        ...(wantedClients.some((c) => norm(c) === "none") ? ["none"] : []),
-      ];
+      // Un nome può valere PIÙ clienti (uno archiviato e uno vivo, il nome torna libero): si prendono
+      // tutti, e la risposta lo dice (review della #193).
+      const clientIds: string[] = [];
+      const clientNotes: string[] = [];
+      const cl = { unknown: [] as string[] };
+      for (const w of wantedClients) {
+        if (norm(w) === "none") {
+          clientIds.push("none");
+          continue;
+        }
+        const byId = clients.find((x) => x.id === w.trim());
+        const hits = byId ? [byId] : clients.filter((x) => norm(x.name) === norm(w));
+        if (hits.length === 0) cl.unknown.push(w);
+        for (const h of hits) if (!clientIds.includes(h.id)) clientIds.push(h.id);
+        if (hits.length > 1) {
+          const archived = hits.filter((h) => h.archivedAt !== null).length;
+          clientNotes.push(`«${w}» corrisponde a ${hits.length} clienti${archived > 0 ? `, di cui ${archived} archiviat${archived === 1 ? "o" : "i"}` : ""}: li prendo tutti.`);
+        }
+      }
       const st = resolveNames(names(args.statuses), statuses);
       const dep = resolveNames(names(args.departments), departments);
       const families = names(args.families).map(norm);
@@ -134,11 +146,12 @@ const listTasks: ToolDef = {
         ...(typeof args.text === "string" && args.text.length > 0 ? { text: args.text } : {}),
         ...(typeof args.stalled === "boolean" ? { stalled: args.stalled } : {}),
       });
-      if (page.items.length === 0) return textResult(`Nessuna task per '${resolved.project.slug}' con questi filtri.`);
+      if (page.items.length === 0) return textResult(`${clientNotes.map((n) => `${n}\n`).join("")}Nessuna task per '${resolved.project.slug}' con questi filtri.`);
       const statusById = new Map(statuses.map((s) => [s.id, s]));
       const depById = new Map(departments.map((d) => [d.id, d]));
       const head = `Task di '${resolved.project.slug}' (${page.items.length}${page.truncated ? ", troncate: oltre il tetto del server; restringi i filtri" : ""}):`;
-      return textResult(`${head}\n${page.items.map((t) => taskLine(t, statusById, depById)).join("\n")}`);
+      const notes = clientNotes.length > 0 ? `${clientNotes.join("\n")}\n` : "";
+      return textResult(`${notes}${head}\n${page.items.map((t) => taskLine(t, statusById, depById)).join("\n")}`);
     }),
 };
 
