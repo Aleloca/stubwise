@@ -119,6 +119,9 @@ const ALLOWED = [
   /^GET \/api\/tickets\/[^/]+$/,
   /^GET \/api\/tasks\/by-code\/[^/]+$/,
   /^GET \/api\/projects\/[^/]+\/statuses$/,
+  // Clienti di progetto (fetta 2, 4 dic 2026): «New task» (anche l'«Edit» di una
+  // proposta) legge i clienti vivi del progetto per il campo «Client». Una lettura.
+  /^GET \/api\/projects\/[^/]+\/clients(\?|$)/,
   /^GET \/api\/milestones/,
   /^GET \/api\/agent-sessions(\?|$)/,
   /^GET \/api\/agent-sessions\/[^/]+(\/events.*)?$/,
@@ -154,6 +157,7 @@ function install(over: { proposals?: unknown[]; groups?: unknown[]; routes?: Rec
       body: [{ id: STATUS_TODO, projectId: PROJECT_ID, name: "To do", family: "todo", position: 0 }],
     },
     "GET /api/milestones": { body: [] },
+    [`GET /api/projects/${PROJECT_ID}/clients`]: { body: { items: [] } },
     "GET /api/agent-sessions": { body: { live: [], recent: [] } },
     "GET /api/claude/conversations/status": { body: { budgetExhausted: false } },
     "GET /api/claude/conversations": { body: { items: [conversation] } },
