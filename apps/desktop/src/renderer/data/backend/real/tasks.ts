@@ -233,7 +233,8 @@ export async function createTaskWith(input: Parameters<typeof Fake.createTask>[0
     ...(input.plannedWeek !== undefined ? { plannedWeek: input.plannedWeek } : {}),
     ...(input.priority ? { priority: input.priority } : {}),
     ...(input.requestId ? { requestId: input.requestId } : {}),
-    ...(input.clientId ? { clientId: input.clientId } : {}),
+    // Anche null: nella trasformazione di una richiesta «No client» vince sull'eredità.
+    ...(input.clientId !== undefined ? { clientId: input.clientId } : {}),
     ...(chatMessageId ? { chatMessageId } : {}),
   } as never);
   return toTask(view as TaskViewData);

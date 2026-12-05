@@ -1345,7 +1345,13 @@ export function convertRequestAs(
 ): Task {
   const request = requestFor(me, id);
   if (request.status === "converted" || request.status === "archived") throw invalid("status");
-  const task = buildTask(me, { ...input, projectId: request.projectId, requestId: id });
+  // Il cliente (decisione del maintainer, 5 dic 2026, come il server): un
+  // `clientId` esplicito, anche null, vince; altrimenti la task eredita quello
+  // della richiesta se è vivo, e un archiviato non passa.
+  const inherited =
+    request.clientId && isLiveClientOf(request.projectId, request.clientId) ? request.clientId : null;
+  const clientId = input.clientId !== undefined ? input.clientId : inherited;
+  const task = buildTask(me, { ...input, clientId, projectId: request.projectId, requestId: id });
   addTask(task);
   request.taskIds = [...request.taskIds, task.id];
   request.status = "converted";

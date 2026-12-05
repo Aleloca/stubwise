@@ -172,6 +172,7 @@ export function NewTaskDialog({
    * `request_not_convertible`).
    */
   const [requestRefusal, setRequestRefusal] = useState<"gone" | "notConvertible" | null>(null);
+  const [clientId, setClient] = useState<string | null>(null);
   // La richiesta arriva dopo il primo disegno: i campi si riempiono una volta.
   const [seeded, setSeeded] = useState(false);
   if (request && !seeded) {
@@ -179,6 +180,9 @@ export function NewTaskDialog({
     setTitle(request.title);
     setDescription(request.description);
     setSize(request.size ?? null);
+    // Il cliente della richiesta (5 dic 2026): il campo lo mostra solo se è
+    // vivo (fra i clienti del progetto); un archiviato resta «No client».
+    setClient(request.clientId ?? null);
     if (can(viewer, "tickets.create", request.projectId)) setProject(request.projectId);
   }
   // «Edit» di una proposta di Claude: la conferma è in volo (niente doppio invio).
@@ -196,7 +200,6 @@ export function NewTaskDialog({
     departments?.find((d) => d.id === me?.departmentIds[0]);
   const milestone = milestones?.find((m) => m.id === milestoneId);
   // Il cliente di progetto (4 dic 2026): fra i vivi del progetto scelto.
-  const [clientId, setClient] = useState<string | null>(null);
   const clientsResult = useProjectClients(project?.id ?? "").data;
   const clients = clientsResult && clientsResult.ok ? clientsResult.items : [];
   const client = clients.find((c) => c.id === clientId);
@@ -223,7 +226,15 @@ export function NewTaskDialog({
       statusId: status?.id,
       plannedWeek: week,
       milestoneId,
-      ...(clientId ? { clientId } : {}),
+      // Trasformando una richiesta il cliente si manda solo se cambiato: se no lo
+      // decide il server (eredita il vivo, non l'archiviato), e «No client» è null.
+      ...(fromRequestId
+        ? clientId !== (request?.clientId ?? null)
+          ? { clientId }
+          : {}
+        : clientId
+          ? { clientId }
+          : {}),
     };
     const callbacks = {
       onSuccess: (created: Parameters<typeof onCreated>[0]) => {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { projectSettings, resetApi, setLatency } from "../api";
+import { convertRequest, createRequest, projectSettings, resetApi, setLatency } from "../api";
 import { setSessionPersonId } from "../session";
 import { state } from "../store";
 import { grantProjectRole } from "../viewer";
@@ -192,5 +192,34 @@ describe("clienti di progetto: scrivere", () => {
   it("archiviare due volte è client_archived; un archiviato si modifica ancora (come il server)", async () => {
     await refused(projectSettings.archiveProjectClient(AUD, BORSA), "invalid", "client_archived");
     ok(await projectSettings.updateProjectClient(AUD, BORSA, { name: "Borsa Group" }));
+  });
+});
+
+describe("clienti di progetto: richiesta → task", () => {
+  // Decisione del maintainer (5 dic 2026), la stessa del server: la task
+  // eredita il cliente vivo della richiesta; un archiviato non passa; un
+  // `clientId` esplicito (anche null) vince.
+  async function requestWith(clientId: string | null) {
+    const request = await createRequest({ projectId: AUD, title: "Da convertire" });
+    state.requests.find((r) => r.id === request.id)!.clientId = clientId;
+    return request.id;
+  }
+
+  it("eredita il cliente vivo della richiesta", async () => {
+    const task = await convertRequest(await requestWith(ACME), { title: "T" });
+    expect(task.clientId).toBe(ACME);
+  });
+
+  it("un cliente archiviato non passa: la task nasce senza cliente", async () => {
+    const task = await convertRequest(await requestWith(BORSA), { title: "T" });
+    expect(task.clientId ?? null).toBeNull();
+  });
+
+  it("un clientId esplicito vince, anche null", async () => {
+    const ciano = ok(await projectSettings.createProjectClient(AUD, { name: "Ciano Spa", responsibleUserId: null, contacts: [] }));
+    const other = await convertRequest(await requestWith(ACME), { title: "T", clientId: ciano.client.id });
+    expect(other.clientId).toBe(ciano.client.id);
+    const none = await convertRequest(await requestWith(ACME), { title: "T", clientId: null });
+    expect(none.clientId ?? null).toBeNull();
   });
 });

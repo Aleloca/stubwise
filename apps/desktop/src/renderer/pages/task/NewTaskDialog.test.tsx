@@ -2,13 +2,15 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it } from "vitest";
-import { createProject, listProjects, resetApi, setLatency } from "../../data/api";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createProject, createRequest, listProjects, resetApi, setLatency } from "../../data/api";
 import { setSessionPersonId } from "../../data/session";
 import { state } from "../../data/store";
 import { ViewerProvider, can, grantProjectRole, viewerFor } from "../../data/viewer";
 import { createAppRouter } from "../../router";
+import { renderWithData } from "../../test/renderWithData";
 import { ThemeProvider } from "../../theme/ThemeProvider";
+import { NewTaskDialog } from "./NewTaskDialog";
 
 function renderAt(path: string, personId?: string) {
   const history = createMemoryHistory({ initialEntries: [path] });
@@ -137,5 +139,46 @@ describe("il cliente di progetto nella task nuova (4 dic 2026)", () => {
     const dialog = await screen.findByRole("dialog", { name: "New task" });
     await within(dialog).findByRole("button", { name: /^Project/ });
     expect(within(dialog).queryByRole("button", { name: /^Client/ })).toBeNull();
+  });
+});
+
+describe("il cliente nella trasformazione di una richiesta (5 dic 2026)", () => {
+  // Come il server: la task eredita il cliente vivo della richiesta (il campo lo
+  // mostra già scelto), un archiviato no, e «No client» scelto qui vince.
+  async function convertDialog(clientId: string) {
+    setSessionPersonId("p-laura");
+    grantProjectRole("p-laura", "prj-aud", "project_lead");
+    const request = await createRequest({ projectId: "prj-aud", title: "Per un cliente" });
+    state.requests.find((r) => r.id === request.id)!.clientId = clientId;
+    renderWithData(<NewTaskDialog fromRequestId={request.id} onClose={vi.fn()} onCreated={vi.fn()} />, { personId: "p-laura" });
+    const dialog = await screen.findByRole("dialog");
+    await waitFor(() => expect(within(dialog).getByRole("textbox", { name: "Title" })).toHaveValue("Per un cliente"));
+    return { dialog, field: await within(dialog).findByRole("button", { name: /^Client/ }) };
+  }
+  const created = () => state.tasks.find((t) => t.title === "Per un cliente");
+
+  it("il cliente vivo della richiesta è già nel campo, e la task nasce con lui", async () => {
+    const { dialog, field } = await convertDialog("pcl-aud-acme");
+    expect(field).toHaveTextContent("Acme Srl");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create task" }));
+    await waitFor(() => expect(created()?.clientId).toBe("pcl-aud-acme"));
+  });
+
+  it("un cliente archiviato non si propone: il campo dice «No client»", async () => {
+    const { dialog, field } = await convertDialog("pcl-aud-borsa");
+    expect(field).not.toHaveTextContent("Borsa");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create task" }));
+    await waitFor(() => expect(created()).toBeDefined());
+    expect(created()!.clientId ?? null).toBeNull();
+  });
+
+  it("«No client» scelto nel dialogo vince sull'eredità", async () => {
+    const { dialog, field } = await convertDialog("pcl-aud-acme");
+    await userEvent.click(field);
+    const menu = await screen.findByRole("menu");
+    await userEvent.click(within(menu).getByRole("menuitemradio", { name: "No client" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create task" }));
+    await waitFor(() => expect(created()).toBeDefined());
+    expect(created()!.clientId ?? null).toBeNull();
   });
 });
