@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { convertRequest, createRequest, projectSettings, resetApi, setLatency } from "../api";
+import { convertRequest, createRequest, createTask, projectSettings, resetApi, setLatency } from "../api";
 import { setSessionPersonId } from "../session";
 import { state } from "../store";
 import { grantProjectRole } from "../viewer";
@@ -220,6 +220,15 @@ describe("clienti di progetto: richiesta → task", () => {
     const other = await convertRequest(await requestWith(ACME), { title: "T", clientId: ciano.client.id });
     expect(other.clientId).toBe(ciano.client.id);
     const none = await convertRequest(await requestWith(ACME), { title: "T", clientId: null });
+    expect(none.clientId ?? null).toBeNull();
+  });
+
+  it("anche createTask con requestId eredita, con la stessa regola (come POST /api/tasks del server)", async () => {
+    const live = await createTask({ projectId: AUD, title: "T", requestId: await requestWith(ACME) });
+    expect(live.clientId).toBe(ACME);
+    const archived = await createTask({ projectId: AUD, title: "T", requestId: await requestWith(BORSA) });
+    expect(archived.clientId ?? null).toBeNull();
+    const none = await createTask({ projectId: AUD, title: "T", requestId: await requestWith(ACME), clientId: null });
     expect(none.clientId ?? null).toBeNull();
   });
 });

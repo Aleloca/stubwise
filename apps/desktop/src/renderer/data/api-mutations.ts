@@ -383,6 +383,16 @@ function buildTask(me: string, input: NewTaskInput): Task {
   if (input.assigneeId && isDeactivated(input.assigneeId)) throw invalid("assignee");
   // Il cliente di progetto (4 dic 2026): vivo e dello stesso progetto, come sul server.
   if (input.clientId && !isLiveClientOf(project.id, input.clientId)) throw invalid("client");
+  // Una task nata da una richiesta (decisione del maintainer, 5 dic 2026, come
+  // il server): un `clientId` esplicito, anche null, vince; altrimenti eredita
+  // il cliente della richiesta se è vivo e dello stesso progetto.
+  const request = input.requestId ? state.requests.find((r) => r.id === input.requestId) : undefined;
+  const clientId =
+    input.clientId !== undefined
+      ? input.clientId
+      : request?.clientId && isLiveClientOf(project.id, request.clientId)
+        ? request.clientId
+        : null;
   const departmentId = input.departmentId ?? defaultDepartmentOf(me);
   if (!departmentId) throw invalid("department");
   const n = nextTaskNumber(project.id);
@@ -407,7 +417,7 @@ function buildTask(me: string, input: NewTaskInput): Task {
     type: input.type ?? "activity",
     priority: input.priority ?? "medium",
     requestId: input.requestId ?? null,
-    ...(input.clientId ? { clientId: input.clientId } : {}),
+    ...(clientId ? { clientId } : {}),
     links: [],
     attachments: [],
     manualStall: null,
@@ -1345,13 +1355,8 @@ export function convertRequestAs(
 ): Task {
   const request = requestFor(me, id);
   if (request.status === "converted" || request.status === "archived") throw invalid("status");
-  // Il cliente (decisione del maintainer, 5 dic 2026, come il server): un
-  // `clientId` esplicito, anche null, vince; altrimenti la task eredita quello
-  // della richiesta se è vivo, e un archiviato non passa.
-  const inherited =
-    request.clientId && isLiveClientOf(request.projectId, request.clientId) ? request.clientId : null;
-  const clientId = input.clientId !== undefined ? input.clientId : inherited;
-  const task = buildTask(me, { ...input, clientId, projectId: request.projectId, requestId: id });
+  // Il cliente lo eredita `buildTask` dalla richiesta (5 dic 2026).
+  const task = buildTask(me, { ...input, projectId: request.projectId, requestId: id });
   addTask(task);
   request.taskIds = [...request.taskIds, task.id];
   request.status = "converted";
