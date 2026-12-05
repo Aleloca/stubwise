@@ -89,8 +89,11 @@ Migrazione `packages/db/drizzle/0258_project_clients.sql`, servizio
   vivo** (decisione del maintainer del 5 dic 2026): archiviato, la task nasce
   senza cliente; un `clientId` esplicito nella creazione, anche `null`,
   vince e passa dalla validazione di sempre. La regola sta in UN posto,
-  `inheritedClientOfRequest` (`services/project-clients.ts`), e la usano
+  `inheritedClientOfRequest` (`services/project-client-refs.ts`), e la usano
   tutte le strade che convertono: `createTask` con `requestId` e
   `convertBacklogItem` (rotta `/api/backlog/:id/convert`, quindi anche MCP
   `convert_backlog_to_ticket` e la proposta del polso accettata). Chi
-  aggiunge una strada nuova passa da lì.
+  aggiunge una strada nuova passa da lì. Il modulo è una FOGLIA che importa
+  solo il DB: `task-writes.ts` sta nel perimetro del catalogo delle azioni di
+  Claude, e `project-clients.ts` ci porterebbe il Drive e lo storage
+  (`claude-actions-effects.test.ts`, «sul sorgente»).

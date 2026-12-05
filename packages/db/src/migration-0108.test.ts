@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createDb, type Db } from "./client.js";
 import { projectStatuses, projects, tickets } from "./schema.js";
 import { pgEnum, pgTable, uuid } from "drizzle-orm/pg-core";
-import { expectSqlState, firstStatusOf, seedRepository, seedTicket } from "./testing.js";
+import { expectSqlState, firstStatusOf, seedRepository } from "./testing.js";
 
 /**
  * Migrazione 0108 (9 nov 2026, integrazione area 2): stati per progetto con
@@ -34,6 +34,20 @@ const legacyTicketStatus = pgTable("tickets", {
   id: uuid("id").primaryKey(),
   status: pgEnum("ticket_status", LEGACY)("status").notNull(),
 });
+
+/**
+ * Un ticket di test con le SOLE colonne che esistevano prima della 0245: la
+ * catena si ferma lì, e `seedTicket` scrive con lo schema CORRENTE, che ha
+ * colonne aggiunte dopo (`client_id`, 0258) → 42703.
+ */
+async function seedTicket(db: Db): Promise<{ projectId: string; ticketId: string }> {
+  const { projectId } = await seedRepository(db);
+  const [row] = await db.execute<{ id: string }>(sql`
+    insert into "tickets" ("project_id", "number", "title", "type", "priority", "source")
+    values (${projectId}, 1, 'Ticket di test', 'bug', 'medium', 'manual') returning "id"
+  `);
+  return { projectId, ticketId: row!.id };
+}
 
 async function migrationsFolderUpTo(stopBeforeIdx: number): Promise<string> {
   const dir = await mkdtemp(path.join(tmpdir(), "sw-mig108-"));

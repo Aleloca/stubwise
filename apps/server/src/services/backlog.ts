@@ -13,7 +13,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { createTicket } from "../db/tickets.js";
 import { closeRefineSessionForItem } from "./backlog-refine.js";
 import type { Actor } from "./jobs.js";
-import { inheritedClientOfRequest } from "./project-clients.js";
+import { inheritedClientOfRequest } from "./project-client-refs.js";
 
 export interface ConvertBacklogItemInput {
   itemId: string;
