@@ -6,6 +6,7 @@ import type { Project } from "../../data/types";
 import { AiSettings } from "./AiSettings";
 import { ArchiveSettings } from "./ArchiveSettings";
 import { AutomationSettings } from "./AutomationSettings";
+import { ClientsSettings } from "./ClientsSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { IntegrationSettings } from "./IntegrationSettings";
 import { MembersSettings } from "./MembersSettings";
@@ -52,6 +53,8 @@ function Section({ project, section }: { project: Project; section: ProjectSetti
       return <UsageSettings project={project} />;
     case "members":
       return <MembersSettings project={project} />;
+    case "clients":
+      return <ClientsSettings project={project} />;
     case "changelog":
       return <ProjectChangeLog project={project} />;
     case "repositories":

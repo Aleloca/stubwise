@@ -61,6 +61,8 @@ const INTEGRATED: Record<IntegrationTarget["kind"], ReadonlySet<string>> = {
   // Area 9, F5: Integration (chiave d'ingestione, webhook git) e Plugins dal server.
   // Area 9, F6: Archive (anteprima e archiviazione), con la funzione `archive`.
   projectSettings: new Set([
+    // Clienti di progetto (fetta 2, 4 dic 2026): `GET/POST /api/projects/:id/clients`.
+    "clients",
     "statuses",
     "repositories",
     "members",

@@ -14,6 +14,7 @@ import {
   setLatency,
 } from "../../data/api";
 import { setSessionPersonId } from "../../data/session";
+import { state } from "../../data/store";
 import { ViewerProvider } from "../../data/viewer";
 import { createAppRouter } from "../../router";
 import { ThemeProvider } from "../../theme/ThemeProvider";
@@ -112,6 +113,24 @@ describe("pannello della task", () => {
       ).toBe(true),
     );
     expect(task.statusId).toBeDefined();
+  });
+
+  it("cliente di progetto (4 dic 2026): sceglierlo nell'intestazione lo mostra sulla riga", async () => {
+    const task = await calmTask("prj-aud", "p-laura");
+    renderAt(`/p/AUD/tasks?task=${task.code}`, "p-laura");
+    const panel = await panelOf(task.code);
+    await userEvent.click(await within(panel).findByRole("button", { name: /^Client: No client\. Change$/ }));
+    const menu = await within(panel).findByRole("menu", { name: `Client of ${task.code}` });
+    // L'archiviato non si offre.
+    expect(within(menu).queryByRole("menuitemradio", { name: /Borsa/ })).toBeNull();
+    await userEvent.click(within(menu).getByRole("menuitemradio", { name: "Acme Srl" }));
+    await waitFor(() => expect(state.tasks.find((t) => t.id === task.id)!.clientId).toBe("pcl-aud-acme"));
+    const row = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>(`[data-task-row="${task.code}"]`);
+      if (!el) throw new Error("no row");
+      return el;
+    });
+    await waitFor(() => expect(within(row).getByText("Acme Srl")).toBeInTheDocument());
   });
 
   it("Sara (Contributor) vede i campi in sola lettura ma può commentare", async () => {

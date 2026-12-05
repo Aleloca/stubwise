@@ -190,6 +190,8 @@ describe("isIntegrated", () => {
         "projectSettings:statuses",
         // Area 9, F1, R8: Members.
         "projectSettings:members",
+        // Clienti di progetto (fetta 2 di clienti e cartelle del Drive, 4 dic 2026).
+        "projectSettings:clients",
         // Area 9, F2: il registro delle modifiche.
         "projectSettings:changelog",
         // Area 8, fetta 1: «Repositories» ridotta al blocco «Releases».

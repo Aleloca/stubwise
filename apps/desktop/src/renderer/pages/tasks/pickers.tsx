@@ -130,6 +130,33 @@ export function WeekOptions({
   );
 }
 
+/** I clienti di progetto VIVI fra cui scegliere (4 dic 2026); «No client» lo toglie. */
+export function ClientOptions({
+  clients,
+  current,
+  onPick,
+}: {
+  clients: { id: string; name: string }[];
+  current?: string | null;
+  onPick: (clientId: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <RadioItem checked={!current} onSelect={() => onPick(null)}>
+        <span className="text-ink-muted">{t("clients.field.none")}</span>
+      </RadioItem>
+      {clients.map((c) => (
+        <RadioItem key={c.id} checked={c.id === current} onSelect={() => onPick(c.id)}>
+          <span className="min-w-0 truncate" title={c.name}>
+            {c.name}
+          </span>
+        </RadioItem>
+      ))}
+    </>
+  );
+}
+
 export function MilestoneOptions({
   milestones,
   current,

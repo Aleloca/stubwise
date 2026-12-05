@@ -1,0 +1,220 @@
+import { useId, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { Person, ProjectClient } from "../../data/types";
+import { Dialog, DialogField, inputClass } from "../../tasks-ui/Dialog";
+import { primaryButton, quietButton, secondaryButton } from "../tasks/controls";
+
+// Crea o modifica un cliente di progetto (fetta 2 di clienti e cartelle del
+// Drive, Task 7): nome, responsabile (un membro del progetto) e contatti
+// (email o dominio). Creando, i contatti partono col cliente; modificando,
+// ogni contatto si aggiunge o si toglie subito (le rotte del server sono una
+// per contatto). Gli errori del server nelle parole della pagina.
+
+type Kind = "email" | "domain";
+type Refusal = { ok: false; error: string; reason?: string };
+type Result = { ok: true } | Refusal;
+
+/** Il messaggio di un rifiuto (`invalid` col motivo del server), o null. */
+export function useClientErrorText() {
+  const { t } = useTranslation();
+  return (r: Refusal, name?: string): string => {
+    if (r.error === "forbidden") return t("clients.errors.forbidden");
+    if (r.error === "not_found") return t("clients.errors.notFound");
+    switch (r.reason) {
+      case "name_taken":
+        return t("clients.errors.nameTaken", { name: name ?? "" });
+      case "name":
+        return t("clients.errors.name");
+      case "public_domain":
+        return t("clients.errors.publicDomain");
+      case "invalid_contact":
+        return t("clients.errors.invalidContact");
+      case "contact_exists":
+        return t("clients.errors.contactExists");
+      case "client_archived":
+        return t("clients.errors.clientArchived");
+      case "responsible_not_member":
+        return t("clients.errors.responsibleNotMember");
+      default:
+        return t("clients.errors.failed");
+    }
+  };
+}
+
+export function ClientDialog({
+  client,
+  members,
+  onCreate,
+  onUpdate,
+  onAddContact,
+  onRemoveContact,
+  onClose,
+}: {
+  /** Assente: un cliente nuovo. */
+  client?: ProjectClient;
+  members: Person[];
+  onCreate: (input: { name: string; responsibleUserId: string | null; contacts: { kind: Kind; value: string }[] }) => Promise<Result>;
+  onUpdate: (patch: { name?: string; responsibleUserId?: string | null }) => Promise<Result>;
+  onAddContact: (contact: { kind: Kind; value: string }) => Promise<Result & { client?: ProjectClient }>;
+  onRemoveContact: (contactId: string) => Promise<Result & { client?: ProjectClient }>;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const errorText = useClientErrorText();
+  const id = useId();
+  const [name, setName] = useState(client?.name ?? "");
+  const [responsible, setResponsible] = useState<string>(client?.responsibleUserId ?? "");
+  // Creando: i contatti scritti qui, che partono col cliente. Modificando: quelli del server.
+  const [draft, setDraft] = useState<{ kind: Kind; value: string }[]>([]);
+  const [saved, setSaved] = useState(client?.contacts ?? []);
+  const [kind, setKind] = useState<Kind>("email");
+  const [value, setValue] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function addContact() {
+    const v = value.trim();
+    if (!v) return;
+    setError(null);
+    if (!client) {
+      setDraft((d) => [...d, { kind, value: v }]);
+      setValue("");
+      return;
+    }
+    const r = await onAddContact({ kind, value: v });
+    if (!r.ok) return setError(errorText(r));
+    if (r.client?.contacts) setSaved(r.client.contacts);
+    setValue("");
+  }
+
+  async function removeContact(index: number, contactId?: string) {
+    setError(null);
+    if (!client) return setDraft((d) => d.filter((_, i) => i !== index));
+    const r = await onRemoveContact(contactId!);
+    if (!r.ok) return setError(errorText(r));
+    if (r.client?.contacts) setSaved(r.client.contacts);
+  }
+
+  async function submit() {
+    setPending(true);
+    setError(null);
+    const r = client
+      ? await onUpdate({ name: name.trim(), responsibleUserId: responsible || null })
+      : await onCreate({ name: name.trim(), responsibleUserId: responsible || null, contacts: draft });
+    setPending(false);
+    if (!r.ok) return setError(errorText(r, name.trim()));
+    onClose();
+  }
+
+  const contacts: { id?: string; kind: Kind; value: string }[] = client
+    ? saved.map((c) => ({ id: c.id, kind: c.kind, value: c.value }))
+    : draft;
+
+  return (
+    <Dialog
+      title={client ? t("clients.dialog.editTitle", { name: client.name }) : t("clients.dialog.newTitle")}
+      onClose={onClose}
+      width={520}
+      footer={(dismiss) => (
+        <>
+          <button type="button" className={secondaryButton} onClick={dismiss}>
+            {t("clients.dialog.cancel")}
+          </button>
+          <button type="submit" form={id} className={primaryButton} disabled={pending}>
+            {client ? t("clients.dialog.save") : t("clients.dialog.create")}
+          </button>
+        </>
+      )}
+    >
+      <form
+        id={id}
+        noValidate
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <DialogField label={t("clients.dialog.name")} htmlFor={`${id}-name`}>
+          <input
+            id={`${id}-name`}
+            data-autofocus
+            value={name}
+            maxLength={120}
+            onChange={(e) => setName(e.target.value)}
+            className={inputClass}
+          />
+        </DialogField>
+        <DialogField label={t("clients.dialog.responsible")} htmlFor={`${id}-resp`}>
+          <select
+            id={`${id}-resp`}
+            value={responsible}
+            onChange={(e) => setResponsible(e.target.value)}
+            className={inputClass}
+          >
+            <option value="">{t("clients.dialog.nobody")}</option>
+            {members.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </DialogField>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-1 text-sm font-medium text-ink">{t("clients.dialog.contacts")}</legend>
+          <p className="text-xs text-ink-muted">{t("clients.dialog.contactsHint")}</p>
+          {contacts.length > 0 && (
+            <ul aria-label={t("clients.dialog.contacts")} className="flex flex-col gap-1">
+              {contacts.map((c, i) => (
+                <li key={c.id ?? `${c.kind}:${c.value}`} className="flex items-center gap-2 text-sm text-ink">
+                  <span className="w-16 shrink-0 text-xs text-ink-muted">{t(`clients.kinds.${c.kind}`)}</span>
+                  <span className="min-w-0 flex-1 truncate">{c.value}</span>
+                  <button
+                    type="button"
+                    className={quietButton}
+                    aria-label={t("clients.dialog.removeContact", { value: c.value })}
+                    onClick={() => void removeContact(i, c.id)}
+                  >
+                    {t("clients.dialog.remove")}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex items-end gap-2">
+            <label className="flex flex-col gap-1 text-xs text-ink-muted">
+              {t("clients.dialog.contactType")}
+              <select value={kind} onChange={(e) => setKind(e.target.value as Kind)} className={inputClass}>
+                <option value="email">{t("clients.kinds.email")}</option>
+                <option value="domain">{t("clients.kinds.domain")}</option>
+              </select>
+            </label>
+            <label className="flex min-w-0 flex-1 flex-col gap-1 text-xs text-ink-muted">
+              {t("clients.dialog.contact")}
+              <input
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void addContact();
+                  }
+                }}
+                placeholder={kind === "email" ? "name@company.com" : "company.com"}
+                className={inputClass}
+              />
+            </label>
+            <button type="button" className={secondaryButton} onClick={() => void addContact()}>
+              {t("clients.dialog.addContact")}
+            </button>
+          </div>
+        </fieldset>
+        {error && (
+          <p role="alert" className="text-sm text-critical">
+            {error}
+          </p>
+        )}
+      </form>
+    </Dialog>
+  );
+}

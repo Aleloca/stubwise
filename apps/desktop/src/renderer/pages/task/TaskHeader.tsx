@@ -23,6 +23,7 @@ import { useToast } from "../../tasks-ui/Toast";
 import { Chevron, MenuButton } from "../tasks/controls";
 import {
   AssigneeOptions,
+  ClientOptions,
   MilestoneOptions,
   SizeOptions,
   StatusOptions,
@@ -34,6 +35,7 @@ import {
 } from "../tasks/pickers";
 import { CloseIcon, PlusIcon, ghostButton } from "./parts";
 import { TaskMoreMenu } from "./TaskMoreMenu";
+import { useProjectClients } from "../../data/queries/projectSettings";
 import { useToday } from "../../data/clock";
 
 /** Il bottone-valore di un campo modificabile: il valore com'è, tinta e freccia al passaggio. */
@@ -344,6 +346,15 @@ export function TaskHeader({
   const status = statuses?.find((s) => s.id === task.statusId);
   const department = departments?.find((d) => d.id === task.departmentId);
   const milestone = milestones?.find((m) => m.id === task.milestoneId);
+  // Il cliente di progetto (4 dic 2026): anche gli archiviati, per il nome di uno che c'era.
+  const clientsResult = useProjectClients(task.projectId, { includeArchived: true }).data;
+  const clients = clientsResult && clientsResult.ok ? clientsResult.items : [];
+  const client = clients.find((c) => c.id === task.clientId);
+  const clientName = client
+    ? client.archivedAt
+      ? t("clients.field.archivedMark", { name: client.name })
+      : client.name
+    : null;
   // Da tutte le persone, non dai membri: un assegnatario disattivato non è più fra chi si assegna.
   const assignee = usePeople().data?.find((p) => p.id === task.assigneeId);
   const following = task.followerIds.includes(me);
@@ -590,6 +601,37 @@ export function TaskHeader({
             </MenuGroup>
           )}
         </MenuField>
+
+        {(clients.length > 0 || task.clientId) && (
+          <MenuField
+            label={t("clients.field.label")}
+            name={clientName ?? t("clients.field.none")}
+            value={
+              clientName ? (
+                <span className="truncate" title={clientName}>
+                  {clientName}
+                </span>
+              ) : (
+                none("clients.field.none")
+              )
+            }
+            canEdit={canEdit && !!clientsResult}
+            menuLabel={t("clients.field.menu", { code: task.code })}
+          >
+            {(close) => (
+              <MenuGroup>
+                <ClientOptions
+                  clients={clients.filter((c) => !c.archivedAt)}
+                  current={task.clientId ?? null}
+                  onPick={(clientId) => {
+                    close();
+                    if (clientId !== (task.clientId ?? null)) change(task, { clientId });
+                  }}
+                />
+              </MenuGroup>
+            )}
+          </MenuField>
+        )}
 
         <MenuField
           label={t("taskDetail.fields.type")}

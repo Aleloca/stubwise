@@ -763,6 +763,7 @@
         "department": "Reparto",
         "size": "Taglia",
         "milestone": "Traguardo",
+        "client": "Cliente",
         "stalled": "Ferme",
         "period": "Periodo",
         "type": "Tipo",
@@ -3040,6 +3041,7 @@
       "label": "Impostazioni di {{code}}",
       "statuses": "Stati",
       "members": "Membri",
+      "clients": "Clienti",
       "repositories": "Repository",
       "changelog": "Registro delle modifiche",
       "general": "Generali",
@@ -14487,5 +14489,66 @@
     "show": "Mostra",
     "hide": "Nascondi",
     "descriptionLocked": "Togli il design per modificare la descrizione."
+  },
+  "clients": {
+    "intro": "I clienti di {{project}}: ognuno ha la sua cartella nel Drive, sotto «Clienti», e si può indicare su task e richieste. Li vede solo il team.",
+    "new": "Nuovo cliente",
+    "showArchived": "Mostra archiviati",
+    "archived": "Archiviato",
+    "empty": "Ancora nessun cliente.",
+    "responsible": "Responsabile: {{name}}",
+    "noResponsible": "Nessun responsabile",
+    "openFolder": "Apri la cartella",
+    "edit": "Modifica",
+    "editLabel": "Modifica {{name}}",
+    "archive": "Archivia",
+    "archiveLabel": "Archivia {{name}}",
+    "archiveTitle": "Archiviare {{name}}?",
+    "archiveBody": "Non verrà più proposto su task e richieste. La cartella, i contatti e le voci che lo hanno già restano.",
+    "archivedToast": "{{name}} archiviato",
+    "kinds": {
+      "email": "Email",
+      "domain": "Dominio"
+    },
+    "dialog": {
+      "newTitle": "Nuovo cliente",
+      "editTitle": "Modifica {{name}}",
+      "name": "Nome",
+      "responsible": "Responsabile",
+      "nobody": "Nessuno",
+      "contacts": "Contatti",
+      "contactsHint": "Email e domini di questo cliente. Li vede solo chi gestisce le impostazioni del progetto.",
+      "contactType": "Tipo di contatto",
+      "contact": "Contatto",
+      "addContact": "Aggiungi contatto",
+      "remove": "Togli",
+      "removeContact": "Togli {{value}}",
+      "create": "Crea",
+      "save": "Salva",
+      "cancel": "Annulla"
+    },
+    "errors": {
+      "nameTaken": "In questo progetto c'è già un cliente che si chiama «{{name}}».",
+      "name": "Dai un nome al cliente, al massimo 120 caratteri.",
+      "publicDomain": "Un dominio di posta pubblico non identifica un'azienda: attribuirebbe a questo cliente la posta di chiunque.",
+      "invalidContact": "Non è un indirizzo email o un dominio valido (come acme.com).",
+      "contactExists": "Questo cliente ha già questo contatto.",
+      "clientArchived": "Questo cliente è archiviato.",
+      "responsibleNotMember": "Il responsabile deve essere un membro del progetto.",
+      "invalidClient": "Scegli un cliente attivo di questo progetto.",
+      "forbidden": "Non puoi modificare i clienti di questo progetto.",
+      "notFound": "Questo cliente non c'è più.",
+      "failed": "Non è stato possibile farlo. Riprova.",
+      "load": "Non è stato possibile caricare i clienti."
+    },
+    "field": {
+      "label": "Cliente",
+      "none": "Nessun cliente",
+      "choose": "Scegli un cliente",
+      "archivedMark": "{{name}} (archiviato)",
+      "menu": "Cliente di {{code}}"
+    },
+    "folder": "Cliente",
+    "folderArchived": "Cliente archiviato"
   }
 }

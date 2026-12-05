@@ -140,3 +140,23 @@ describe("FilterBar", () => {
     expect(onChange).toHaveBeenLastCalledWith({ projectIds: ["prj-mkx", "prj-aud"] });
   });
 });
+
+describe("FilterBar: cliente di progetto (4 dic 2026)", () => {
+  it("con un progetto: «Client» offre «No client» e i clienti vivi; scegliere «No client» scrive `none`", async () => {
+    const onChange = vi.fn();
+    renderWithData(<Harness initial={{}} lockedProjectId="prj-aud" onChange={onChange} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Add a filter" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Client" }));
+    const menu = await screen.findByRole("menu", { name: /Client/ });
+    expect(await within(menu).findByRole("menuitemcheckbox", { name: "Acme Srl" })).toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitemcheckbox", { name: /Borsa/ })).toBeNull();
+    await userEvent.click(within(menu).getByRole("menuitemcheckbox", { name: "No client" }));
+    expect(onChange).toHaveBeenLastCalledWith({ clientIds: ["none"] });
+  });
+
+  it("con più progetti il criterio non c'è (i clienti sono di un progetto)", async () => {
+    renderWithData(<Harness initial={{ projectIds: ["prj-aud", "prj-mkx"] }} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Add a filter" }));
+    expect(screen.queryByRole("menuitem", { name: "Client" })).toBeNull();
+  });
+});

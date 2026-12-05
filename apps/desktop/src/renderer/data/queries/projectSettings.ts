@@ -89,6 +89,61 @@ const automationsWriteAreas = (): readonly string[] => [
   "latestBrief",
 ];
 
+// --- Clienti di progetto (fetta 2 di clienti e cartelle del Drive, 4 dic 2026) ---
+
+/** Un cliente scritto si vede nella sezione, nel Drive (la sua cartella), su task e richieste. */
+const CLIENT_WRITE_AREAS: readonly string[] = [...SETTINGS_AREAS, "projectClients", "drive", "tasks", "task", "requests", "request"];
+
+/** I clienti del progetto (`includeArchived` anche gli archiviati); i contatti solo a chi gestisce. */
+export function useProjectClients(projectId: string, { includeArchived = false } = {}) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: ["as", me, "projectClients", projectId, includeArchived] as const,
+    queryFn: () => api.projectSettings.listProjectClients(projectId, { includeArchived }),
+    enabled: projectId !== "",
+  });
+}
+
+export function useCreateProjectClient() {
+  return useWrite(
+    ({ projectId, input }: { projectId: string; input: Parameters<typeof api.projectSettings.createProjectClient>[1] }) =>
+      api.projectSettings.createProjectClient(projectId, input),
+    CLIENT_WRITE_AREAS,
+  );
+}
+
+export function useUpdateProjectClient() {
+  return useWrite(
+    ({ projectId, clientId, patch }: { projectId: string; clientId: string; patch: { name?: string; responsibleUserId?: string | null } }) =>
+      api.projectSettings.updateProjectClient(projectId, clientId, patch),
+    CLIENT_WRITE_AREAS,
+  );
+}
+
+export function useArchiveProjectClient() {
+  return useWrite(
+    ({ projectId, clientId }: { projectId: string; clientId: string }) =>
+      api.projectSettings.archiveProjectClient(projectId, clientId),
+    CLIENT_WRITE_AREAS,
+  );
+}
+
+export function useAddProjectClientContact() {
+  return useWrite(
+    ({ projectId, clientId, contact }: { projectId: string; clientId: string; contact: { kind: "email" | "domain"; value: string } }) =>
+      api.projectSettings.addProjectClientContact(projectId, clientId, contact),
+    CLIENT_WRITE_AREAS,
+  );
+}
+
+export function useRemoveProjectClientContact() {
+  return useWrite(
+    ({ projectId, clientId, contactId }: { projectId: string; clientId: string; contactId: string }) =>
+      api.projectSettings.removeProjectClientContact(projectId, clientId, contactId),
+    CLIENT_WRITE_AREAS,
+  );
+}
+
 /** Le impostazioni di General, AI e Automations; `null` su un progetto invisibile o archiviato. */
 export function useProjectSettings(projectId: string) {
   const me = useSessionPersonId();

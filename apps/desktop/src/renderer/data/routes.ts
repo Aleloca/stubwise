@@ -170,6 +170,8 @@ export const PROJECT_SETTINGS_SECTIONS = [
   { id: "general" },
   { id: "statuses" },
   { id: "members" },
+  // Clienti di progetto (fetta 2 di clienti e cartelle del Drive, 4 dic 2026).
+  { id: "clients" },
   { id: "ai" },
   { id: "automations" },
   { id: "repositories" },

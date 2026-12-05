@@ -763,6 +763,7 @@
         "department": "Department",
         "size": "Size",
         "milestone": "Milestone",
+        "client": "Client",
         "stalled": "Stalled",
         "period": "Period",
         "type": "Type",
@@ -3040,6 +3041,7 @@
       "label": "Settings of {{code}}",
       "statuses": "Statuses",
       "members": "Members",
+      "clients": "Clients",
       "repositories": "Repositories",
       "changelog": "Change log",
       "general": "General",
@@ -14487,5 +14489,66 @@
     "show": "Show",
     "hide": "Hide",
     "descriptionLocked": "Remove the design to edit the description."
+  },
+  "clients": {
+    "intro": "The clients of {{project}}: each has its folder in the Drive, under «Clienti», and can be set on tasks and requests. Only the team sees them.",
+    "new": "New client",
+    "showArchived": "Show archived",
+    "archived": "Archived",
+    "empty": "No clients yet.",
+    "responsible": "Responsible: {{name}}",
+    "noResponsible": "No one responsible",
+    "openFolder": "Open folder",
+    "edit": "Edit",
+    "editLabel": "Edit {{name}}",
+    "archive": "Archive",
+    "archiveLabel": "Archive {{name}}",
+    "archiveTitle": "Archive {{name}}?",
+    "archiveBody": "It won't be offered on tasks and requests any more. Its folder, its contacts and the items that already have it stay.",
+    "archivedToast": "{{name}} archived",
+    "kinds": {
+      "email": "Email",
+      "domain": "Domain"
+    },
+    "dialog": {
+      "newTitle": "New client",
+      "editTitle": "Edit {{name}}",
+      "name": "Name",
+      "responsible": "Responsible",
+      "nobody": "No one",
+      "contacts": "Contacts",
+      "contactsHint": "Emails and domains of this client. Only who manages the project's settings sees them.",
+      "contactType": "Contact type",
+      "contact": "Contact",
+      "addContact": "Add contact",
+      "remove": "Remove",
+      "removeContact": "Remove {{value}}",
+      "create": "Create",
+      "save": "Save",
+      "cancel": "Cancel"
+    },
+    "errors": {
+      "nameTaken": "There's already a client called “{{name}}” in this project.",
+      "name": "Give the client a name, up to 120 characters.",
+      "publicDomain": "A public email domain doesn't identify a company: it would give this client everyone's mail.",
+      "invalidContact": "That isn't a valid email address or domain (like acme.com).",
+      "contactExists": "This client already has this contact.",
+      "clientArchived": "This client is archived.",
+      "responsibleNotMember": "The person responsible must be a member of the project.",
+      "invalidClient": "Choose an active client of this project.",
+      "forbidden": "You can't change this project's clients.",
+      "notFound": "This client isn't here any more.",
+      "failed": "Couldn't do that. Try again.",
+      "load": "Couldn't load the clients."
+    },
+    "field": {
+      "label": "Client",
+      "none": "No client",
+      "choose": "Choose a client",
+      "archivedMark": "{{name}} (archived)",
+      "menu": "Client of {{code}}"
+    },
+    "folder": "Client",
+    "folderArchived": "Archived client"
   }
 }

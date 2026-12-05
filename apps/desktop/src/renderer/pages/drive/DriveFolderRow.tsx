@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { useProjectClients } from "../../data/queries/projectSettings";
 import type { DriveFolderView } from "../../data/types";
 import { itemClass } from "../../tasks-ui/Menu";
 import { MoreIcon, ghostButton } from "../task/parts";
@@ -10,6 +11,17 @@ import { FolderGlyph } from "./glyphs";
 // (`?dir=`); il «⋯» ha «Rename», «Move…» e «Delete» secondo i permessi che dà
 // il server. La riga della cartella radice di un cliente (fetta 2) porterà il
 // segno «cliente»: per ora `clientId` non si mostra.
+
+function ClientFolderMark({ projectId, clientId }: { projectId: string; clientId: string }) {
+  const { t } = useTranslation();
+  const result = useProjectClients(projectId, { includeArchived: true }).data;
+  const client = result && result.ok ? result.items.find((c) => c.id === clientId) : undefined;
+  return (
+    <span data-client-folder={clientId} className="shrink-0 rounded-sm border border-rule px-1.5 text-xs text-ink-muted">
+      {client?.archivedAt ? t("clients.folderArchived") : t("clients.folder")}
+    </span>
+  );
+}
 
 export interface FolderActions {
   onOpen: (folder: DriveFolderView) => void;
@@ -52,6 +64,10 @@ export function DriveFolderRow({ folder, actions }: { folder: DriveFolderView; a
             <FolderGlyph />
           </span>
           <span className="truncate text-md font-medium text-ink">{folder.name}</span>
+          {/* La cartella radice di un cliente (fetta 2): il segno «client», o «archived client». */}
+          {folder.clientId && (
+            <ClientFolderMark projectId={folder.projectId} clientId={folder.clientId} />
+          )}
         </button>
       </span>
       {(rename || move || remove) && (
