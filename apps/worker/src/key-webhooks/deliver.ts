@@ -23,6 +23,13 @@ export const DELIVERY_TIMEOUT_MS = 10_000;
 export const MAX_ATTEMPTS = WEBHOOK_RETRY_DELAYS_MS.length + 1;
 /** La resa da riprovare (il server non ha risposto) torna fra poco, senza contare. */
 const RENDER_RETRY_MS = 60_000;
+/**
+ * …ma non per sempre: una resa che fallisce da più di 24 ore dalla nascita
+ * della consegna (`created_at`: un rinvio ha il suo tempo) la chiude `failed`
+ * con `render_unavailable`. Non conta contro il destinatario (nessun
+ * contatore del webhook): non è colpa sua. La stessa finestra dello spegnimento.
+ */
+export const RENDER_GIVE_UP_MS = WEBHOOK_DISABLE_AFTER.hours * 3_600_000;
 
 export interface DeliverDeps {
   db: Db;
@@ -179,6 +186,9 @@ async function deliverOne(deps: DeliverDeps, delivery: DeliveryRow): Promise<voi
     const renderDeps: RenderDeps = { serverUrl: deps.serverUrl, encryptionKey: deps.encryptionKey, db, ...(deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {}) };
     const rendered = await renderEventData(renderDeps, ctx.apiKeyId, { type, projectId: delivery.projectId, objectId: delivery.objectId, payload });
     if (!rendered.ok && "retry" in rendered) {
+      if (now().getTime() - delivery.createdAt.getTime() > RENDER_GIVE_UP_MS) {
+        return close(db, delivery.id, { status: "failed", nextAttemptAt: null, lastError: "render_unavailable" });
+      }
       // Il server non ha risposto: non è colpa del destinatario. Nessun contatore, e il tentativo non conta.
       await db
         .update(apiKeyWebhookDeliveries)

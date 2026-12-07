@@ -129,6 +129,22 @@ describe("deliverDueOnce", () => {
     expect((await hookRow(hook.webhookId)).consecutiveFailures).toBe(0);
   });
 
+  it("una resa che non risponde da più di 24 ore dalla consegna: `failed` con `render_unavailable`, senza contatore né POST", async () => {
+    const hook = await setup();
+    const d = await delivery(hook.webhookId, { createdAt: new Date(Date.now() - 25 * 3_600_000) });
+    await onlyDue(d.id);
+    const dest = destination();
+    await run(dest.deps, renderer(503));
+    expect(await read(d.id)).toMatchObject({ status: "failed", nextAttemptAt: null, lastError: "render_unavailable" });
+    expect(dest.seen).toEqual([]);
+    expect((await hookRow(hook.webhookId)).consecutiveFailures).toBe(0);
+    // Una consegna giovane, con la stessa resa muta, resta in attesa.
+    const young = await delivery(hook.webhookId, { createdAt: new Date(Date.now() - 23 * 3_600_000) });
+    await onlyDue(young.id);
+    await run(dest.deps, renderer(503));
+    expect(await read(young.id)).toMatchObject({ status: "pending" });
+  });
+
   it("500 del destinatario: riprova a 1′, poi a 5′", async () => {
     const hook = await setup();
     const d = await delivery(hook.webhookId);
