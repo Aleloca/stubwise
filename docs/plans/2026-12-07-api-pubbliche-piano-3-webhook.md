@@ -251,6 +251,16 @@ della fetta 1, se diverso», valgono QUESTI (dal piano 1):
 **Files:**
 - Create: `packages/notifications/src/net/public-address.ts` (da `apps/server/src/mail-images/address.ts`: `isBlockedAddress`, e `checkPublicHttpsUrl(raw)` = `checkImageUrl` generalizzato), `packages/notifications/src/net/public-https.ts` (dalla parte generica di `fetch.ts`: risoluzione A/AAAA con `Resolver`, connessione all'IP già controllato con SNI/Host del nome, agente senza keep-alive), `packages/notifications/src/net/public-https.test.ts`
 - Modify: `apps/server/src/mail-images/address.ts` e `fetch.ts` (riusano i moduli spostati; i loro test restano verdi INVARIATI), `packages/notifications/src/index.ts` (NON `pure.ts`: `pure.test.ts` rifiuta i built-in Node)
+- **Esteso dal maintainer (7 dic 2026): anche i webhook in uscita di oggi.**
+  Modify `packages/notifications/src/webhooks.ts` (l'invio passa da
+  `postPublicHttps`: niente indirizzi privati/loopback, redirect = errore,
+  porta 443 come i webhook delle chiavi) e la validazione dell'URL alla
+  creazione/modifica in `apps/server/src/routes/outgoing-webhooks.ts` (e la
+  «prova» del webhook) con `checkPublicHttpsUrl`; un URL rifiutato è 400
+  `url_not_public`. Test: un webhook verso `https://127.0.0.1/…` e uno che
+  risponde 302 falliscono senza raggiungere la destinazione. Voce nel
+  deploy-log: un webhook già salvato verso un indirizzo interno smette di
+  consegnare (la prova lo mostra).
 
 **Interfaces — Produces:**
 - `checkPublicHttpsUrl(raw: string): { ok: true; url: URL; host: string; literal: string|null } | { ok: false; reason: "invalid"|"scheme"|"port"|"credentials"|"host"|"address" }`.
