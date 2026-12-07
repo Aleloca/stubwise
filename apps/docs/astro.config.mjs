@@ -1,4 +1,5 @@
 // @ts-check
+import { existsSync } from "node:fs";
 import starlight from "@astrojs/starlight";
 import { defineConfig } from "astro/config";
 import starlightLinksValidator from "starlight-links-validator";
@@ -14,6 +15,13 @@ import starlightOpenAPI, { openAPISidebarGroups } from "starlight-openapi";
 // DOCS_BASE/DOCS_SITE allow deploying under a different prefix, e.g.
 // GitHub Pages serves the site under /stubwise (see .github/workflows/docs.yml).
 const base = process.env.DOCS_BASE ?? "/guide";
+
+// The webhooks page of the API keys (slice 3 of the public API) lives on its
+// own branch: the menu lists it when the page is there. Once both slices are
+// in main this can become a plain item.
+const apiWebhooks = existsSync(new URL("./src/content/docs/api/webhooks.md", import.meta.url))
+  ? [{ label: "Webhooks", slug: "api/webhooks" }]
+  : [];
 
 // The content writes internal links with the legacy `/docs/...` convention
 // (PRIMARY_BASE): they must always be rewritten in the generated HTML to the
@@ -98,15 +106,16 @@ export default defineConfig({
         // exists, a missing #anchor). The content writes links as /docs/...
         // (PRIMARY_BASE, rebased in the HTML): the validator reads the
         // Markdown, so it must know that convention.
-        starlightLinksValidator({ errorOnRelativeLinks: false, exclude: ["/docs/reference/api/**"] }),
-        // API reference page generated from the server's OpenAPI spec
-        // (src/openapi.json, produced by the gen:openapi prebuild).
-        // base "reference/api" nests it in the sidebar's Reference group.
+        starlightLinksValidator({ errorOnRelativeLinks: false, exclude: ["/docs/api/reference/**"] }),
+        // The public API reference, generated from the FROZEN copy of the
+        // public spec (docs/api/openapi-public.json, copied by the
+        // gen:openapi prebuild): the guide documents the contract, not the code.
+        // base "api/reference" nests it in the sidebar's API group.
         starlightOpenAPI([
           {
-            base: "reference/api",
-            label: "HTTP API",
-            schema: "./src/openapi.json",
+            base: "api/reference",
+            label: "Reference",
+            schema: "./src/generated/openapi-public.json",
           },
         ]),
       ],
@@ -204,11 +213,21 @@ export default defineConfig({
           ],
         },
         {
-          label: "Reference",
+          label: "API",
           items: [
-            { label: "Environment variables", slug: "reference/configuration" },
+            { label: "Overview", slug: "api" },
+            { label: "API keys", slug: "api/keys" },
+            { label: "Compatibility", slug: "api/compatibility" },
+            { label: "Errors", slug: "api/errors" },
+            { label: "Examples", slug: "api/examples" },
+            ...apiWebhooks,
+            { label: "Changelog", slug: "api/changelog" },
             ...openAPISidebarGroups,
           ],
+        },
+        {
+          label: "Reference",
+          items: [{ label: "Environment variables", slug: "reference/configuration" }],
         },
       ],
     }),

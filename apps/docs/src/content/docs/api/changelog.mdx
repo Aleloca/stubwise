@@ -1,0 +1,40 @@
+---
+title: Changelog
+description: Every change to the public API, newest first, with the sunset date of what is deprecated.
+---
+
+import changes from "../../../generated/api-changes.json";
+
+export const KINDS = [
+  ["Added", ["added", "no_longer_required", "type_changed"]],
+  ["Deprecated", ["deprecated"]],
+  ["Removed", ["removed", "now_required"]],
+];
+
+Every change to the [public API](/docs/api/), as recorded when the frozen spec
+was updated. Additive changes can happen in any release; what is deprecated
+stays until its sunset date (see [Compatibility](/docs/api/compatibility/)).
+
+{[...changes].reverse().map((entry) => (
+  <section>
+    <h2>{entry.date}</h2>
+    {entry.note ? <p>{entry.note}</p> : null}
+    {KINDS.map(([label, kinds]) => {
+      const items = entry.changes.filter((c) => kinds.includes(c.kind));
+      return items.length === 0 ? null : (
+        <>
+          <h3>{label}</h3>
+          <ul>
+            {items.map((c) => (
+              <li>
+                <code>{c.where}</code>
+                {c.kind !== "added" && c.kind !== "deprecated" && c.kind !== "removed" ? ` (${c.kind.replaceAll("_", " ")})` : null}
+                {c.sunset ? ` — sunset ${c.sunset}` : null}
+              </li>
+            ))}
+          </ul>
+        </>
+      );
+    })}
+  </section>
+))}

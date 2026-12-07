@@ -1,31 +1,39 @@
 /**
- * Genera la spec OpenAPI del server e la scrive in src/openapi.json, da cui
- * il plugin starlight-openapi costruisce la pagina di riferimento dell'API.
+ * Copia la COPIA CONGELATA dell'API pubblica (`docs/api/`, fetta 2 di «API
+ * pubbliche», 7 dic 2026) dove la guida la legge:
  *
- * La spec è derivata dagli schemi Zod delle route (Task 9): buildApp() la
- * espone via app.swagger(). Non serve un database — buildApp si costruisce
- * senza db e /api/openapi.json risponde comunque (vedi apps/server/src/app.ts).
- * Per questo l'import punta DIRETTAMENTE ai sorgenti del server (tsx li esegue
- * come TypeScript), così non dipendiamo da un build o da un'istanza in esecuzione.
+ *  - `docs/api/openapi-public.json` → `src/generated/openapi-public.json`
+ *    (starlight-openapi ne costruisce il riferimento) e `public/openapi.json`
+ *    (scaricabile su `/guide/openapi.json`, per generare un client);
+ *  - `docs/api/changes.json` → `src/generated/api-changes.json` (la pagina
+ *    «Changelog»).
  *
- * Eseguito come prebuild di `astro build` (vedi package.json): la spec è sempre
- * rigenerata dal codice corrente prima di ogni build della documentazione.
+ * La guida documenta il CONTRATTO, non il codice: non importa più il server.
+ * La copia la aggiorna solo `pnpm api:snapshot` (invariante
+ * `docs/invariants/public-api.md`), e il passo di CI controlla che sia uguale
+ * alla spec generata. Eseguito come prebuild di `astro build`.
  */
-import { buildApp } from "@stubwise/server/app";
-import { mkdir, writeFile } from "node:fs/promises";
+import { copyFile, mkdir } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const outPath = join(here, "..", "src", "openapi.json");
+const docs = join(dirname(fileURLToPath(import.meta.url)), "..");
+const repo = join(docs, "..", "..");
+const copies: [string, string][] = [
+  ["docs/api/openapi-public.json", "src/generated/openapi-public.json"],
+  ["docs/api/openapi-public.json", "public/openapi.json"],
+  ["docs/api/changes.json", "src/generated/api-changes.json"],
+];
 
-const app = buildApp();
-// @fastify/swagger popola lo spec solo dopo che i plugin sono pronti.
-await app.ready();
-const spec = app.swagger();
-await app.close();
-
-await mkdir(dirname(outPath), { recursive: true });
-await writeFile(outPath, `${JSON.stringify(spec, null, 2)}\n`, "utf8");
-
-console.log(`[docs] spec OpenAPI scritta in ${outPath} (${spec.paths ? Object.keys(spec.paths).length : 0} path)`);
+for (const [from, to] of copies) {
+  const source = join(repo, from);
+  if (!existsSync(source)) {
+    console.error(`[docs] ${from} is missing: run \`pnpm api:snapshot\` at the repo root.`);
+    process.exit(1);
+  }
+  const target = join(docs, to);
+  await mkdir(dirname(target), { recursive: true });
+  await copyFile(source, target);
+  console.log(`[docs] ${from} → apps/docs/${to}`);
+}

@@ -54,7 +54,6 @@ with `init()`, the call is a no-op with a single warning.
 
 `createTicket` goes through the **ingestion endpoint** (`/ingest/:slug`,
 authenticated with the ingestion key): it's the path meant for clients. There's
-also a complete, authenticated HTTP API to manage tickets, projects, comments
-and jobs — the same one the Stubwise app uses, and the one privileged scripts
-call with a personal access token: it's documented in the
-[API reference](/docs/reference/api/).
+also an HTTP API for tasks, projects, comments, docs and releases, called with
+an API key or a personal access token: it's documented in the
+[API section](/docs/api/).

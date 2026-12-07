@@ -91,7 +91,7 @@ Your two-step verification: the **Authenticator app**, your **Passkeys**, your
 
 A **personal access token** lets a tool act as you — for example Claude Code
 with the Stubwise plugin, or a script that calls the
-[API](/docs/reference/api/). Treat it like a password.
+[API](/docs/api/). Treat it like a password.
 
 **New token** asks for a **Name** and an optional **Expires** date (empty means
 it never expires), then **Create token**. The token is shown **once**: copy it

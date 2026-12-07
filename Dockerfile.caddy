@@ -41,10 +41,10 @@ COPY packages/docs-engine/package.json packages/docs-engine/package.json
 COPY packages/embeddings/package.json packages/embeddings/package.json
 COPY packages/git/package.json packages/git/package.json
 # `@stubwise/google` entra qui dalla PORTA DI SERVIZIO: non è una dipendenza
-# dell'app, ma lo è del server, e il `@stubwise/server^...` più sotto (che
-# builda le deps del server per il prebuild della spec OpenAPI) la include.
-# Senza questo manifest le sue deps esterne (zod, drizzle-orm) non vengono
-# installate e quel build fallisce.
+# dell'app, ma lo è del server, il cui manifest sta in questo layer. Fino alla
+# fetta 2 di «API pubbliche» il build delle deps del server (per la spec della
+# guida) la compilava; ora la guida legge la copia congelata e quel build non
+# c'è più, ma il manifest resta finché c'è quello del server.
 COPY packages/google/package.json packages/google/package.json
 COPY packages/sdk/package.json packages/sdk/package.json
 COPY packages/notifications/package.json packages/notifications/package.json
@@ -70,20 +70,14 @@ COPY packages packages
 # quindi basta il suo filter senza `...`. I sorgenti arrivano da `COPY packages`.
 RUN pnpm --filter @stubwise/widget build
 
-# La documentazione: il prebuild di @stubwise/docs genera la spec OpenAPI
-# importando buildApp() dai sorgenti del server (nessun db, nessuna istanza in
-# esecuzione), poi `astro build` produce dist/ con base path /guide. Serve
-# quindi anche il sorgente del server (apps/server) nel context di build.
-COPY apps/server apps/server
+# La documentazione: il prebuild di @stubwise/docs copia la copia congelata
+# dell'API pubblica (docs/api/, fetta 2 di «API pubbliche») da cui
+# starlight-openapi costruisce il riferimento, poi `astro build` produce dist/
+# con base path /guide. La guida documenta la copia congelata, non il codice:
+# il sorgente del server non serve più qui (il suo manifest resta nel layer
+# d'install qui sopra, perché l'install del workspace lo vuole).
+COPY docs/api docs/api
 COPY apps/docs apps/docs
-# buildApp importa @stubwise/db/git/shared dai loro dist/ (esclusi dal context
-# Docker via .dockerignore): vanno buildati prima del prebuild gen:openapi.
-# `@stubwise/server^...` builda le DIPENDENZE del server (db, git, shared) senza
-# il server stesso, che tsx esegue dai sorgenti. Escludiamo `@stubwise/agent`
-# (devDep del server, solo per i test): il `^...` lo includerebbe, ma il suo
-# package.json non è tra i manifest copiati → build senza deps fallirebbe, e non
-# serve comunque al prebuild della spec OpenAPI.
-RUN pnpm --filter "@stubwise/server^..." --filter "!@stubwise/agent" build
 RUN pnpm --filter @stubwise/docs build
 
 # La nuova app (/srv/app, servita alla radice): il renderer di apps/desktop
