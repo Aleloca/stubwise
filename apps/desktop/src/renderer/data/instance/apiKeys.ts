@@ -43,7 +43,12 @@ export interface ApiKeyView {
   /** Solo i progetti che chi guarda vede; gli altri sono contati in `hiddenProjectCount`. */
   projects: { id: string; code: string; name: string }[];
   hiddenProjectCount: number;
-  projectRole: { id: string; name: string };
+  /**
+   * `null`: una chiave REVOCATA il cui ruolo di progetto è stato eliminato
+   * (una revocata non blocca l'eliminazione del ruolo; review della #194). La
+   * riga dice «Deleted role».
+   */
+  projectRole: { id: string; name: string } | null;
   instanceRole: { id: string; name: string } | null;
   rateLimitPerMinute: number;
   expiresAt: string | null;
@@ -117,7 +122,7 @@ function viewOf(me: string, k: ApiKeyRecord): ApiKeyView {
     allProjects: k.allProjects,
     projects,
     hiddenProjectCount: listed.length - projects.length,
-    projectRole: { id: k.projectRoleId, name: role?.name ?? "" },
+    projectRole: role ? { id: role.id, name: role.name } : null,
     instanceRole: instanceRole ? { id: instanceRole.id, name: instanceRole.name } : null,
     rateLimitPerMinute: k.rateLimitPerMinute,
     expiresAt: k.expiresAt,

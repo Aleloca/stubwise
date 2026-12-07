@@ -14644,6 +14644,7 @@
       "revoked": "Questa chiave è revocata: non si modifica.",
       "projects": "Uno dei progetti non si può scegliere.",
       "failed": "Non sono riuscito a salvare. Riprova."
-    }
+    },
+    "deletedRole": "Ruolo eliminato"
   }
 }

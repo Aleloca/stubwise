@@ -96,7 +96,7 @@ export function ApiKeyDialog({
   const [projectIds, setProjectIds] = useState<string[]>(
     apiKey ? apiKey.projects.map((p) => p.id) : scope.kind === "project" ? [scope.project.id] : [],
   );
-  const [projectRoleId, setProjectRoleId] = useState(apiKey?.projectRole.id ?? "role-viewer");
+  const [projectRoleId, setProjectRoleId] = useState(apiKey?.projectRole?.id ?? "role-viewer");
   const [instanceRoleId, setInstanceRoleId] = useState<string>(apiKey?.instanceRole?.id ?? "");
   const [rate, setRate] = useState(String(apiKey?.rateLimitPerMinute ?? API_KEY_RATE_LIMIT_DEFAULT));
   const [expires, setExpires] = useState(apiKey?.expiresAt?.slice(0, 10) ?? "");
@@ -116,7 +116,7 @@ export function ApiKeyDialog({
       const before = key.projects.map((p) => p.id).sort().join(",");
       if (!allProjects && [...projectIds].sort().join(",") !== before) patch.projectIds = projectIds;
     }
-    if (projectRoleId !== key.projectRole.id) patch.projectRoleId = projectRoleId;
+    if (projectRoleId !== key.projectRole?.id) patch.projectRoleId = projectRoleId;
     if (inInstance && (instanceRoleId || null) !== (key.instanceRole?.id ?? null))
       patch.instanceRoleId = instanceRoleId || null;
     if (Number(rate) !== key.rateLimitPerMinute) patch.rateLimitPerMinute = Number(rate);

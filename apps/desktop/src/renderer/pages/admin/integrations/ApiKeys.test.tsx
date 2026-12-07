@@ -81,6 +81,17 @@ describe("Amministrazione → API keys", () => {
     expect(within(row).queryByRole("button")).toBeNull();
   });
 
+  it("una revocata il cui ruolo di progetto è stato eliminato dice «Deleted role»", async () => {
+    // Una revocata non blocca l'eliminazione del ruolo (review della #194): il server manda projectRole null.
+    state.instance.apiKeys.find((k) => k.id === "key-seed-import")!.projectRoleId = "role-gone";
+    const user = userEvent.setup();
+    renderRoute("/admin/api-keys", ROBERTA);
+    await list();
+    await user.click(screen.getByRole("switch", { name: "Show revoked" }));
+    const row = await within(await list()).findByRole("listitem", { name: /Vecchio import/ });
+    expect(row).toHaveTextContent("Project role: Deleted role");
+  });
+
   it("revocare chiede conferma e la riga sparisce dall'elenco attivo", async () => {
     const user = userEvent.setup();
     renderRoute("/admin/api-keys", ROBERTA);

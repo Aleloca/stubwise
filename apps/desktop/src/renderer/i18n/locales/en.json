@@ -14644,6 +14644,7 @@
       "revoked": "This key is revoked: it can't be changed.",
       "projects": "One of the projects can't be chosen.",
       "failed": "Couldn't save. Try again."
-    }
+    },
+    "deletedRole": "Deleted role"
   }
 }
