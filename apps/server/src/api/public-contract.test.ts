@@ -12,6 +12,8 @@ import { z } from "zod";
 import { buildApp } from "../app.js";
 import { createRouteCollector } from "../mcp/catalog.js";
 import { isPublicRoute } from "./public-surface.js";
+import { routeDeprecation } from "./deprecation.js";
+import type { FastifyContextConfig } from "fastify";
 
 /**
  * Il contratto dell'API pubblica (fetta 2 di «API pubbliche», Task 2 e 8):
@@ -33,7 +35,7 @@ async function surface() {
   const spec = app.swagger() as unknown as Spec;
   await app.close();
   const seen = new Set<string>();
-  const routes: { key: string; operation: Operation | undefined }[] = [];
+  const routes: { key: string; operation: Operation | undefined; config: FastifyContextConfig | undefined }[] = [];
   for (const r of collector.routes()) {
     if (!isPublicRoute(r.config)) continue;
     const url = r.url.length > 1 ? r.url.replace(/\/$/, "") : r.url;
@@ -42,7 +44,7 @@ async function surface() {
       const key = `${method} ${url}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      routes.push({ key, operation: spec.paths[specPath(url)]?.[method.toLowerCase()] });
+      routes.push({ key, operation: spec.paths[specPath(url)]?.[method.toLowerCase()], config: r.config });
     }
   }
   return routes;
@@ -85,6 +87,45 @@ describe("il contratto pubblico: gli schemi di risposta", async () => {
       .map((r) => r.key)
       .sort();
     expect(missing).toEqual([]);
+  });
+
+  /** Tutti gli `x-sunset` di un nodo e dei suoi figli (anche quelli di `x-deprecated-values`). */
+  function sunsets(node: unknown, out: string[] = []): string[] {
+    if (Array.isArray(node)) for (const n of node) sunsets(n, out);
+    else if (node !== null && typeof node === "object") {
+      const o = node as Record<string, unknown>;
+      if (typeof o["x-sunset"] === "string") out.push(o["x-sunset"]);
+      const values = o["x-deprecated-values"];
+      if (values && typeof values === "object") for (const v of Object.values(values as Record<string, { sunset?: string }>)) if (typeof v.sunset === "string") out.push(v.sunset);
+      for (const v of Object.values(o)) sunsets(v, out);
+    }
+    return out;
+  }
+
+  it("una rotta pubblica il cui schema porta x-sunset dichiara config.deprecation con il sunset più vicino", () => {
+    const wrong = routes
+      .map((r) => {
+        const all = sunsets(r.operation);
+        const nearest = all.length > 0 ? [...all].sort()[0] : undefined;
+        const declared = r.config?.deprecation?.sunset;
+        return nearest === declared ? null : `${r.key}: nello schema ${nearest ?? "nessuno"}, dichiarato ${declared ?? "nessuno"}`;
+      })
+      .filter((x): x is string => x !== null);
+    expect(wrong).toEqual([]);
+  });
+
+  it("ogni config.deprecation passa routeDeprecation", () => {
+    const bad = routes
+      .filter((r) => r.config?.deprecation)
+      .flatMap((r) => {
+        try {
+          routeDeprecation(r.config!.deprecation!);
+          return [];
+        } catch (error) {
+          return [`${r.key}: ${(error as Error).message}`];
+        }
+      });
+    expect(bad).toEqual([]);
   });
 
   it("nessuno schema 2xx pubblico è vuoto, salvo un campo opaco", () => {

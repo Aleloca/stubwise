@@ -12,7 +12,6 @@ import Fastify, {
   type RouteOptions,
 } from "fastify";
 import {
-  jsonSchemaTransform,
   serializerCompiler,
   validatorCompiler,
 } from "fastify-type-provider-zod";
@@ -62,6 +61,8 @@ import { projectArchiveRoutes } from "./routes/project-archive.js";
 import { projectClientRoutes } from "./routes/project-clients.js";
 import { apiKeyRoutes } from "./routes/api-keys.js";
 import { apiInternal, markMcpClientRoutes } from "./api/public-surface.js";
+import { deprecationHeaders } from "./api/deprecation.js";
+import { publicSwaggerTransform } from "./api/public-openapi.js";
 import { detachedRepositoryRoutes } from "./routes/detached-repositories.js";
 import { projectQueueRoutes } from "./routes/project-queue.js";
 import { projectSecretRoutes } from "./routes/project-secrets.js";
@@ -765,11 +766,13 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
       openapi: "3.1.0",
       info: { title: "Stubwise API", version },
     },
-    transform: (input) => {
-      const { schema, url } = jsonSchemaTransform(input);
-      return { schema, url: url.length > 1 ? url.replace(/\/$/, "") : url };
-    },
+    // Fetta 2 di «API pubbliche»: marca le operazioni pubbliche (tag e
+    // `x-stubwise-public`, che `buildPublicOpenApi` usa per tagliare la spec) e
+    // le rotte deprecate (`config.deprecation`).
+    transform: (input) => publicSwaggerTransform(input),
   });
+  // Gli header `Deprecation`/`Sunset` sulle rotte deprecate (o con un campo deprecato).
+  app.addHook("onSend", deprecationHeaders);
 
   void app.register(authRoutes, {
     prefix: "/api/auth",
