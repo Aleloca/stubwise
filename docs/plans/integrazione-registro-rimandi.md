@@ -2157,6 +2157,24 @@ Design: `docs/plans/2026-11-11-integrazione-area5-docs-design.md`. Fetta 1
   elenca la chiave solo a chi può nominarla: altrove compare come una persona
   sconosciuta.
 
+## API pubbliche — webhook (7 dic 2026, `docs/plans/2026-12-07-api-pubbliche-piano-3-webhook.md`)
+
+- **PR mergiate fuori dal ramo di rilascio** *(S)*: `release.created` nasce
+  da una riga di `releases`; un merge su un ramo che non è quello di rilascio
+  non ne scrive una e non produce eventi.
+- **`request.deleted` non esiste** *(S)*: le richieste si archiviano (un
+  `request.updated` con `status`), non si cancellano.
+- **Nessun evento per la conversione push→PR di un rilascio** *(S)*: un
+  rilascio nato da un push e poi legato a una PR non produce un
+  `release.updated` (il tipo non esiste).
+- **Solo la porta 443** *(S)*: un webhook su un'altra porta si rifiuta, come
+  il proxy delle immagini. Se un collega ne ha bisogno, è una decisione.
+- **L'app mobile non mostra i webhook delle chiavi** *(R)*: solo l'app
+  desktop/web.
+- **Il link della card «webhook spento»** *(R)*: oggi apre la sezione Chiavi
+  API dell'Amministrazione; il link profondo alla pagina del webhook arriva
+  quando c'è la pagina.
+
 ## Trasversali
 
 - **La pagina a sé della cassaforte su un'ORIGINE separata** *(S, seconda

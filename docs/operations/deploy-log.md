@@ -9061,4 +9061,42 @@ deploy o di un rollback che la tocca.
   ```
   Nessuna migrazione, nessuna env. **Ordine**: `server` e `worker` (il worker
   consegna, il server fa la prova). **Rollback**: scendono senza pulizie.
+- **«Webhook delle chiavi API» (7 dic 2026, fetta 3 delle API pubbliche)**:
+  ramo `pr/api-webhook`, DOPO la fetta 1 (0259). Regole in
+  `docs/invariants/api-webhooks.md`. Migrazioni **0260** (`data_events`,
+  `api_key_webhooks`, `api_key_webhook_deliveries`, `data_publish_event` e i
+  trigger su task, richieste, commenti, pagine Docs, documenti di prodotto,
+  rilasci e note) e **0261** (il solo `ADD VALUE` di `notification_kind`
+  `api_key.webhook_disabled`). Env nuove del worker: `KEY_WEBHOOKS_POLL_SECONDS`
+  (default 5, 0 = spento) e `WEBHOOK_SERVER_URL` (default
+  `http://server:3000`, il server da cui il worker chiede i payload come la
+  chiave). Changeset `@stubwise/mcp` + `@stubwise/claude-plugin` (chiavi e
+  webhook nel catalogo; esce col giro di Release dopo la CI verde). Nella
+  stessa PR: i webhook in uscita d'istanza passano dal client anti-SSRF (voce
+  «Webhook in uscita anti-SSRF» qui sopra).
+  **Ordine**: backup del DB; `server` (healthy, migrazioni applicate);
+  `worker` (la consegna non tiene lavoro lungo: un riavvio rifà al più una
+  POST già partita, e chi riceve deduplica su `id`; le regole di sempre per
+  il resto del worker); `caddy`.
+  Controllo: la coda resta vicina a zero, e le consegne escono.
+  ```sql
+  select count(*) from data_events where dispatched_at is null;
+  select status, count(*) from api_key_webhook_deliveries where created_at > now() - interval '1 hour' group by status;
+  ```
+  **Rollback**: prima `worker` (si ferma la consegna), poi `server` e `caddy`
+  INSIEME. Prima della discesa, in una transazione (il registro è solo in
+  aggiunta: il trigger si sospende e si riaccende):
+  ```sql
+  begin;
+  -- I trigger restano e, senza webhook accesi, non scrivono niente.
+  update api_key_webhooks set enabled = false;
+  -- ⚠️ Un notification_kind nuovo rende NON sicuro scendere sul server (500 su /api/inbox).
+  delete from notifications where kind = 'api_key.webhook_disabled';
+  -- ⚠️ Il server di prima valida i kind del registro con un enum chiuso.
+  alter table change_log disable trigger change_log_append_only_row;
+  delete from change_log where type like 'api_key.webhook_%' or type like 'project.api_key_webhook_%';
+  alter table change_log enable trigger change_log_append_only_row;
+  commit;
+  ```
+  Le migrazioni non si annullano: tabelle e trigger restano, innocui.
 
