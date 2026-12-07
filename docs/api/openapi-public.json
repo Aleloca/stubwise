@@ -7897,7 +7897,14 @@
                                         "type": "string"
                                       },
                                       "byName": {
-                                        "type": "string"
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       },
                                       "reason": {
                                         "enum": [
@@ -11434,7 +11441,14 @@
                                         "type": "string"
                                       },
                                       "byName": {
-                                        "type": "string"
+                                        "anyOf": [
+                                          {
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
                                       },
                                       "reason": {
                                         "enum": [
@@ -15351,7 +15365,14 @@
                                   "type": "string"
                                 },
                                 "byName": {
-                                  "type": "string"
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 },
                                 "reason": {
                                   "enum": [
@@ -15933,7 +15954,14 @@
                                   "type": "string"
                                 },
                                 "byName": {
-                                  "type": "string"
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 },
                                 "reason": {
                                   "enum": [
