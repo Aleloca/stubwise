@@ -26,6 +26,7 @@ const PROBES: readonly [phrase: string, action: string][] = [
   ["aggiungi un cliente al progetto", "clients.create"],
   ["elenca le chiavi API", "apiKeys.list"],
   ["revoca una chiave API", "apiKeys.revoke"],
+  ["webhook di una chiave API", "apiKeys.webhooks"],
   ["calendar events", "calendar.range"],
   ["prossimi appuntamenti", "calendar.range"],
   ["sincronizza la posta", "google.syncNow"],

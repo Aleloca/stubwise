@@ -61,6 +61,7 @@ import { instanceStatusRoutes } from "./routes/instance-status.js";
 import { projectArchiveRoutes } from "./routes/project-archive.js";
 import { projectClientRoutes } from "./routes/project-clients.js";
 import { apiKeyRoutes } from "./routes/api-keys.js";
+import { apiKeyWebhookRoutes } from "./routes/api-key-webhooks.js";
 import { apiInternal, markMcpClientRoutes } from "./api/public-surface.js";
 import { defaultPublicHttpsDeps, type PublicHttpsDeps } from "@stubwise/notifications";
 import { detachedRepositoryRoutes } from "./routes/detached-repositories.js";
@@ -999,6 +1000,8 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   void app.register(projectClientRoutes, { prefix: "/api/projects" });
   // API pubbliche, fetta 1 (7 dic 2026): le chiavi API e le chiavi di un progetto.
   void app.register(apiInternal("credentials", apiKeyRoutes), { prefix: "/api" });
+  // Fetta 3 di «API pubbliche»: i webhook delle chiavi (gestione delle chiavi: interna).
+  void app.register(apiInternal("credentials", apiKeyWebhookRoutes), { prefix: "/api" });
   // Area 9, F5: le rigenerazioni.
   void app.register(projectSecretRoutes, { prefix: "/api" });
   // Area 9, F3: i webhook in uscita.
