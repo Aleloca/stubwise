@@ -70,6 +70,11 @@ export const PROJECT_CHANGE_TYPES: readonly ChangeType[] = [
   settings("project.client_archived"),
   settings("project.client_contact_added"),
   settings("project.client_contact_removed"),
+  // Una chiave API a elenco: una voce in ogni progetto del perimetro (fetta 1 di «API pubbliche»).
+  settings("project.api_key_created"),
+  settings("project.api_key_updated"),
+  settings("project.api_key_regenerated"),
+  settings("project.api_key_revoked"),
   repos("repository.created"),
   repos("repository.updated"),
   repos("repository.pr_mode_changed"),

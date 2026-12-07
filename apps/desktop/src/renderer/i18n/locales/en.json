@@ -10620,7 +10620,8 @@
       "manageGitAccounts": "manage git accounts",
       "managePlugins": "manage plugins",
       "viewInstanceStatus": "see the instance status",
-      "deleteProjects": "delete projects"
+      "deleteProjects": "delete projects",
+      "manageApiKeys": "manage API keys on all projects"
     },
     "groups": {
       "administration": "Administration",
@@ -12950,7 +12951,11 @@
         "client_contact_added_domain": "<actor>{{actor}}</actor> added a domain contact to <object>{{object}}</object>.",
         "client_contact_removed": "<actor>{{actor}}</actor> removed a contact from <object>{{object}}</object>.",
         "client_contact_removed_email": "<actor>{{actor}}</actor> removed an email contact from <object>{{object}}</object>.",
-        "client_contact_removed_domain": "<actor>{{actor}}</actor> removed a domain contact from <object>{{object}}</object>."
+        "client_contact_removed_domain": "<actor>{{actor}}</actor> removed a domain contact from <object>{{object}}</object>.",
+        "api_key_created": "<actor>{{actor}}</actor> created the API key <object>{{object}}</object>.",
+        "api_key_updated": "<actor>{{actor}}</actor> changed the API key <object>{{object}}</object>.",
+        "api_key_regenerated": "<actor>{{actor}}</actor> regenerated the secret of the API key <object>{{object}}</object>.",
+        "api_key_revoked": "<actor>{{actor}}</actor> revoked the API key <object>{{object}}</object>."
       },
       "repository": {
         "created": "<actor>{{actor}}</actor> added the repository <object>{{object}}</object> to {{project}}.",
@@ -12990,6 +12995,12 @@
       },
       "server_analysis": {
         "changed": "<actor>{{actor}}</actor> changed the limits of the server analysis."
+      },
+      "api_key": {
+        "created": "<actor>{{actor}}</actor> created the API key <object>{{object}}</object>.",
+        "updated": "<actor>{{actor}}</actor> changed the API key <object>{{object}}</object>.",
+        "regenerated": "<actor>{{actor}}</actor> regenerated the secret of the API key <object>{{object}}</object>.",
+        "revoked": "<actor>{{actor}}</actor> revoked the API key <object>{{object}}</object>."
       }
     },
     "groups": {

@@ -10620,7 +10620,8 @@
       "manageGitAccounts": "gestire gli account git",
       "managePlugins": "gestire i plugin",
       "viewInstanceStatus": "vedere lo stato dell'istanza",
-      "deleteProjects": "eliminare progetti"
+      "deleteProjects": "eliminare progetti",
+      "manageApiKeys": "gestire le chiavi API su tutti i progetti"
     },
     "groups": {
       "administration": "Amministrazione",
@@ -12950,7 +12951,11 @@
         "client_contact_added_domain": "<actor>{{actor}}</actor> ha aggiunto un contatto per dominio a <object>{{object}}</object>.",
         "client_contact_removed": "<actor>{{actor}}</actor> ha tolto un contatto da <object>{{object}}</object>.",
         "client_contact_removed_email": "<actor>{{actor}}</actor> ha tolto un contatto email da <object>{{object}}</object>.",
-        "client_contact_removed_domain": "<actor>{{actor}}</actor> ha tolto un contatto per dominio da <object>{{object}}</object>."
+        "client_contact_removed_domain": "<actor>{{actor}}</actor> ha tolto un contatto per dominio da <object>{{object}}</object>.",
+        "api_key_created": "<actor>{{actor}}</actor> ha creato la chiave API <object>{{object}}</object>.",
+        "api_key_updated": "<actor>{{actor}}</actor> ha cambiato la chiave API <object>{{object}}</object>.",
+        "api_key_regenerated": "<actor>{{actor}}</actor> ha rigenerato il segreto della chiave API <object>{{object}}</object>.",
+        "api_key_revoked": "<actor>{{actor}}</actor> ha revocato la chiave API <object>{{object}}</object>."
       },
       "repository": {
         "created": "<actor>{{actor}}</actor> ha aggiunto il repository <object>{{object}}</object> a {{project}}.",
@@ -12990,6 +12995,12 @@
       },
       "server_analysis": {
         "changed": "<actor>{{actor}}</actor> ha cambiato i limiti dell'analisi dei server."
+      },
+      "api_key": {
+        "created": "<actor>{{actor}}</actor> ha creato la chiave API <object>{{object}}</object>.",
+        "updated": "<actor>{{actor}}</actor> ha cambiato la chiave API <object>{{object}}</object>.",
+        "regenerated": "<actor>{{actor}}</actor> ha rigenerato il segreto della chiave API <object>{{object}}</object>.",
+        "revoked": "<actor>{{actor}}</actor> ha revocato la chiave API <object>{{object}}</object>."
       }
     },
     "groups": {

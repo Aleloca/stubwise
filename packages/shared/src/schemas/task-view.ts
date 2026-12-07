@@ -102,6 +102,12 @@ export const personViewSchema = z.object({
    * assegnatari solo lì, senza dedurre la regola.
    */
   claudeAssignableProjectIds: z.array(z.string().uuid()).default([]),
+  /**
+   * L'utente di servizio di una chiave API (fetta 1 di «API pubbliche»):
+   * compare solo perché storia e registro ne dicano il nome; non è una
+   * persona (mai assegnatario, menzione o membro). Additivo.
+   */
+  isApiKey: z.boolean().default(false),
   /** Area 9, F1 (additivo): la foto del profilo (`/api/users/:id/avatar?v=…`), null senza. */
   avatarUrl: z.string().nullable().default(null),
 });
