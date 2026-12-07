@@ -205,6 +205,8 @@ function viewOf(e: Any, viewer: Viewer): ChangeEntryView {
     scope: e.scope,
     group: e.group,
     actorName: e.actor.name,
+    // API pubbliche, fetta 1: una voce scritta con una chiave.
+    ...(e.actor.kind === "api_key" ? { actorIsApiKey: true } : {}),
     projectCode: e.projectCode ?? null,
     objectDeleted: !!e.objectDeleted,
     objectLink: linkOf(e, viewer),
