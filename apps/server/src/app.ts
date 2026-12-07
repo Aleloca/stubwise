@@ -149,6 +149,7 @@ import { NOOP_BUS, type AgentSessionBus } from "./agent-session-bus.js";
 import { getActiveStorage, type ObjectStorage, type StorageFactory } from "./storage/index.js";
 import { pruneChatUploads } from "./chat/attachments.js";
 import { backfillManualPageEmbeddings } from "./services/doc-embed.js";
+import { fallbackErrorCode } from "./api/error-codes.js";
 
 // Versione letta dal package.json (accanto a src/ e a dist/, quindi il
 // percorso relativo vale sia in sviluppo che dopo la build).
@@ -511,14 +512,26 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   // intatti: il loro messaggio è pensato per il client. Tutto il resto viene
   // loggato per intero ma risposto con un 500 generico, così i dettagli del
   // driver o interni non finiscono mai nel corpo della risposta.
+  // API pubbliche, fetta 2, Task 1: ogni errore è `{ code, message }`. Un
+  // errore < 500 senza codice prende quello del suo stato; il 500 dice
+  // `internal_error` e mai il messaggio interno. La validazione resta
+  // `FST_ERR_VALIDATION`: l'app lo legge per nome.
   app.setErrorHandler((error: FastifyError, request, reply) => {
     const statusCode = error.statusCode ?? 500;
     if (error.code === "FST_ERR_VALIDATION" || statusCode < 500) {
+      if (!error.code) (error as { code?: string }).code = fallbackErrorCode(statusCode);
       return reply.code(statusCode).send(error);
     }
     request.log.error(error);
-    return reply.code(500).send({ message: "Internal error" });
+    return reply.code(500).send({ code: "internal_error", message: "Internal error" });
   });
+  // Una rotta che non esiste: lo stesso formato degli altri errori.
+  app.setNotFoundHandler((request, reply) =>
+    reply.code(404).send({
+      code: "route_not_found",
+      message: `Route ${request.method} ${request.url.split("?")[0]} not found`,
+    }),
+  );
 
   // L'augmentation del modulo tipizza `db` come sempre presente, ma la
   // decorazione è condizionale: il getter rende l'errore esplicito se una

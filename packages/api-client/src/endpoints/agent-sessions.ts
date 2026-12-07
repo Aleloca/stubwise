@@ -60,11 +60,16 @@ export function createAgentSessionsEndpoints(request: ApiRequest) {
  * per tutte le istanze, e lì la sezione deve dire «non disponibile su questa
  * istanza», né vuota né rotta (design §9).
  *
- * Il segnale è il 404 di una rotta NON registrata, che Fastify manda senza
- * `code`. Il 404 delle rotte vere (`not_found`: sessione inesistente o posta
- * di un altro utente) ha sempre il suo `code`, e non vuol dire che la
- * funzione manchi.
+ * Il segnale è il 404 di una rotta NON registrata: senza `code` da un server
+ * di prima, `route_not_found` da uno dal 7 dic 2026 (API pubbliche, fetta 2:
+ * ogni errore ha un `code`). Il 404 delle rotte vere (`not_found`: sessione
+ * inesistente o posta di un altro utente) ha sempre il suo `code`, e non vuol
+ * dire che la funzione manchi.
  */
 export function isAgentSessionsUnavailable(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 404 && error.code === undefined;
+  return (
+    error instanceof ApiError &&
+    error.status === 404 &&
+    (error.code === undefined || error.code === "route_not_found")
+  );
 }
