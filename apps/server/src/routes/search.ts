@@ -541,7 +541,7 @@ export async function searchRoutes(instance: FastifyInstance): Promise<void> {
   app.get(
     "/history",
     {
-      config: { access: { kind: "user" }, mcp: { action: "search.history", summary: "I tuoi risultati di ricerca aperti di recente.", effect: "read" } },
+      config: { api: { internal: "person" }, access: { kind: "user" }, mcp: { action: "search.history", summary: "I tuoi risultati di ricerca aperti di recente.", effect: "read" } },
       schema: {
         querystring: historyQuerySchema,
         response: { 200: z.array(searchHistoryItemSchema), ...authErrorResponses },
@@ -591,7 +591,7 @@ export async function searchRoutes(instance: FastifyInstance): Promise<void> {
   app.post(
     "/history",
     {
-      config: { access: { kind: "user" }, mcp: { action: "search.remember", summary: "Ricorda un risultato aperto fra i tuoi recenti.", effect: "write" } },
+      config: { api: { internal: "person" }, access: { kind: "user" }, mcp: { action: "search.remember", summary: "Ricorda un risultato aperto fra i tuoi recenti.", effect: "write" } },
       schema: {
         body: recordSearchHistoryBodySchema,
         response: { 204: z.null(), ...authErrorResponses },
@@ -650,7 +650,7 @@ export async function searchRoutes(instance: FastifyInstance): Promise<void> {
   app.delete(
     "/history/:type/:entityId",
     {
-      config: { access: { kind: "user" }, mcp: { action: "search.forget", summary: "Toglie un risultato dai tuoi recenti.", effect: "destructive" } },
+      config: { api: { internal: "person" }, access: { kind: "user" }, mcp: { action: "search.forget", summary: "Toglie un risultato dai tuoi recenti.", effect: "destructive" } },
       schema: {
         params: historyItemParamsSchema,
         response: { 204: z.null(), ...authErrorResponses },
@@ -677,7 +677,7 @@ export async function searchRoutes(instance: FastifyInstance): Promise<void> {
   app.delete(
     "/history",
     {
-      config: { access: { kind: "user" }, mcp: { action: "search.clearHistory", summary: "Svuota i tuoi risultati recenti.", effect: "destructive" } },
+      config: { api: { internal: "person" }, access: { kind: "user" }, mcp: { action: "search.clearHistory", summary: "Svuota i tuoi risultati recenti.", effect: "destructive" } },
       schema: { response: { 204: z.null(), ...authErrorResponses } },
     },
     async (request, reply) => {
