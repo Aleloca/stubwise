@@ -55,7 +55,9 @@ dati, un tetto di chiamate.
 
 **Identità.** *(scelta mia)* Ogni chiave ha dietro un **utente di
 servizio** (`users`, marcato come tale — stessa famiglia di `is_agent`
-dell'utente «Claude»), così tutte le colonne d'autore esistenti
+dell'utente «Claude», ma con un marcatore NUOVO: gli utenti `is_agent` sono
+esclusi apposta dalle ricerche di PAT e sessioni e contano solo come membri
+espliciti in `projectAccessPermissionsSql`), così tutte le colonne d'autore esistenti
 (`created_by_user_id`, `requested_by_user_id`, `change_log.actor_*`, …)
 funzionano senza toccare ogni tabella. Il builder decide la forma
 (colonna `kind`/flag), ma:
@@ -63,7 +65,8 @@ funzionano senza toccare ogni tabella. Il builder decide la forma
   notifiche né compare fra gli assegnabili o nei membri visibili come
   persona;
 - nella storia/registro compare come «chiave <nome>» (`actor_kind`
-  nuovo, es. `api_key`, o equivalente);
+  nuovo, es. `api_key`: il CHECK `change_log_actor_kind_chk` va allargato
+  con una migrazione);
 - revocare la chiave disattiva l'utente di servizio; le righe storiche
   restano attribuite.
 
@@ -79,17 +82,34 @@ funzionano senza toccare ogni tabella. Il builder decide la forma
   decisioni distinte.
 - I permessi si calcolano nella STESSA funzione di oggi
   (`projectPermissionsFor`, `docs/invariants/permissions.md`): la chiave
-  è un membro (implicito per «tutti») col suo ruolo. Nessun ramo
-  parallelo di controllo.
+  è un membro col suo ruolo. Oggi l'unico «membro di tutti i progetti» è
+  `instance.full_admin`, cablato in `visibleProjectIds`,
+  `projectIdsWithPermission`, `projectPermissionsMap` e nella copia del
+  worker (`projectPermissionsOfUser`): «tutti i progetti» di una chiave
+  entra come una SORGENTE nuova della vista `project_access` /
+  `projectAccessPermissionsSql`, così tutti quei punti la vedono senza un
+  ramo parallelo.
 
-**Chi crea cosa.** Regola di non-escalation esistente (`escalation`,
-`target_above`):
+**Chi crea e gestisce.** Non-escalation come oggi: `assertNoEscalation`
+(`services/roles.ts`), cioè ogni permesso del ruolo della chiave dev'essere
+un permesso che chi agisce ha in quel progetto (la gerarchia `target_above`
+non esiste più).
 - chiave su un progetto: chi ha `project.settings.manage` (o il permesso
-  dedicato che il builder ritiene giusto) su quel progetto, con un ruolo
-  non superiore al proprio;
+  dedicato che il builder ritiene giusto) su quel progetto, e passa
+  `assertNoEscalation`;
 - chiave su più progetti: la stessa regola su ognuno;
 - chiave su «tutti» o con permessi d'istanza: permesso d'istanza dedicato
   (es. `api_keys.manage`), di default solo i full admin.
+- *(scelta mia)* **Vedere i dettagli, modificare, rigenerare, revocare una
+  chiave e gestirne i webhook** chiede la stessa regola della creazione su
+  TUTTO il perimetro della chiave: chi gestisce uno solo dei suoi progetti
+  la vede in sola lettura nell'elenco del progetto, senza toccarla.
+  Rigenerare consegna l'accesso intero della chiave, per questo un pezzo
+  del perimetro non basta.
+- *(scelta mia, coerente con «la chiave sopravvive a chi l'ha creata»)*
+  La non-escalation si controlla a creazione e modifica; se chi l'ha
+  creata perde permessi, la chiave continua a funzionare. Gli admin
+  d'istanza vedono l'elenco di TUTTE le chiavi, con chi le ha create.
 
 **Ciclo di vita.** *(scelte mie)*
 - Il segreto (`stw_key_…`, prefisso distinto da `stw_pat_`) si mostra
@@ -119,15 +139,36 @@ il builder lo trovi banale da estendere).
 per le chiavi su tutti i progetti; Progetto → impostazioni → «Chiavi
 API» per quelle del progetto. Elenco con nome, perimetro, ruolo, ultimo
 uso, scadenza; azioni crea, rigenera, revoca, modifica tetto. Anche
-l'MCP le gestisce (parità MCP, salvo il segreto: l'MCP crea ma la chiave
-si mostra all'utente una volta, come per i PAT — il builder controlli la
-regola `secret_once` esistente).
+l'MCP le gestisce, con un limite deciso dalle regole esistenti: **creare,
+rigenerare e ogni rotta che restituisce un segreto in chiaro** (chiave o
+segreto del webhook) stanno SOLO nell'app, con riconferma
+(`config.reauth`) e classificazione `secret_once`. È la regola già decisa
+per `POST /api/pats` e rientra nell'eccezione «riconferme» della parità
+MCP. L'MCP elenca, modifica (nome, perimetro, ruolo, tetto, scadenza),
+revoca e gestisce i webhook senza vederne il segreto.
 
 ## L'API pubblica e la regola di compatibilità
 
 - **Superficie**: tutte le rotte `/api/**` che una chiave può chiamare
   secondo le esclusioni sopra. Le rotte interne restano raggiungibili
-  dall'app ma sono marcate tali e **fuori dalla documentazione pubblica**.
+  dall'app ma sono marcate tali e **fuori dalla documentazione pubblica**
+  e dal contratto.
+- *(scelta mia)* **Interne** sono, oltre alle esclusioni MCP, le rotte
+  della PERSONA che una chiave non può usare in modo sensato: `/api/me/*`,
+  posta e calendario personali, inbox e notifiche, preferenze, follow,
+  device push (`app_only`), conversazioni con Claude e chat. Sono
+  pubbliche le rotte sui DATI di progetti e istanza (progetti, task,
+  backlog, documentazione, rilasci, clienti, Drive, ambienti, monitor,
+  automazioni, membri e ruoli, impostazioni). Il builder rende la
+  classificazione esplicita su ogni rotta (come `config.access`), con un
+  test del registro che la pretende.
+- *(scelta mia, perché il maintainer vuole tutto insieme)* Le rotte
+  pubbliche **senza schema di risposta** (~70, fra cui quasi tutto
+  `routes/release.ts`, `automations.ts`, `automation-sources.ts`,
+  `support.ts`, `alert-subscriptions.ts`) lo ricevono in questo progetto:
+  senza schema la regola di compatibilità non è verificabile.
+- Il prezzo, accettato dal maintainer: da qui in poi anche lo sviluppo
+  dell'app nuova segue la regola additiva sulle rotte pubbliche.
 - **Regola**: solo cambi **additivi** (campi nuovi opzionali nelle
   richieste, campi nuovi nelle risposte, valori di enum nuovi — chi
   integra va avvisato di tollerarli). Togliere o rinominare un campo, una
@@ -143,8 +184,11 @@ regola `secret_once` esistente).
   invariante nuova in `docs/invariants/` e citata in CLAUDE.md.
 - **Elenco delle modifiche** per chi integra: una pagina nella guida
   aggiornata a ogni cambio della spec.
-- Errori: il formato di oggi (`{ error: "<codice>" }`) diventa parte del
-  contratto; il builder lo documenti, non lo cambi.
+- Errori: il formato di oggi, `{ code, message }` (`apiError` in
+  `apps/server/src/errors.ts`, `errorSchema` in `routes/shared.ts`),
+  diventa parte del contratto; il builder lo documenti, non lo cambi. Gli
+  errori di validazione Zod oggi non hanno `code`: vanno portati a quella
+  forma prima dell'annuncio, o documentati così come sono.
 
 ## Documentazione
 
@@ -170,9 +214,15 @@ regola `secret_once` esistente).
   cliente, …), richiesta di backlog creata/cambiata, pagina di
   documentazione creata/aggiornata, rilascio (PR mergiata, nota di
   rilascio pubblicata), commento su task. Ogni webhook sceglie quali.
-  La sorgente naturale è il registro delle modifiche (`change_log`) più
-  gli eventi del worker: il builder valuti di agganciarsi lì invece di
-  aggiungere chiamate in ogni rotta.
+  ⚠️ `change_log` NON è la sorgente: copre persone, ruoli, impostazioni,
+  non task, backlog, documentazione, commenti o rilasci. Il meccanismo più
+  vicino è l'outbox `automation_events` (scritta da trigger in
+  `packages/db`, consumata da `apps/worker/src/automations/consumer.ts`),
+  con pochi tipi (`task_created`, `task_closed`, `request_created`…) e UN
+  consumatore con `consumed_at`. *(scelta mia)* La forma attesa è
+  un'outbox di eventi sui dati scritta da trigger (così nessun percorso di
+  scrittura la salta), con un cursore PROPRIO per i webhook; il builder
+  decide se allargare `automation_events` o farne una sorella.
 - **Formato**: JSON `{ id, type, occurredAt, projectId, data }` dove
   `data` è la risorsa **con la stessa forma della rotta GET** dell'API
   (così vale la stessa regola di compatibilità). Il payload si
@@ -188,8 +238,11 @@ regola `secret_once` esistente).
   worker) lo decide il builder; niente riavvii del worker con lavoro
   vivo valgono come oggi.
 - **Sicurezza dell'URL**: solo `https`, niente indirizzi privati o
-  loopback (SSRF), come le regole già usate per i webhook in uscita e i
-  plugin — il builder riusi quel controllo.
+  loopback (SSRF), con risoluzione DNS e controllo a ogni redirect. I
+  webhook in uscita di oggi controllano SOLO `https://`; il controllo vero
+  sta nel proxy delle immagini della posta
+  (`apps/server/src/mail-images/address.ts` e `fetch.ts`): è quello da
+  riusare.
 - I **webhook in uscita di oggi** (Impostazioni, formato Slack/avvisi)
   restano com'erano: sono un'altra cosa.
 
