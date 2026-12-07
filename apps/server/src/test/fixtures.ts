@@ -20,6 +20,7 @@ import type { FastifyInstance } from "fastify";
 import { vi } from "vitest";
 import type { GraphMcpClient, QueryGraphParams } from "../graph-chat/client.js";
 import { generatePat, hashServerKey } from "../routes/shared.js";
+import { insertApiKeyRows } from "../services/api-keys.js";
 import {
   createSession,
   PARTIAL_SESSION_TTL_MS,
@@ -198,6 +199,40 @@ export async function addMember(
       target: [projectMembers.projectId, projectMembers.userId],
       set: { roleId },
     });
+}
+
+/**
+ * Una chiave API (fetta 1 di «API pubbliche») scritta direttamente nel DB,
+ * senza i controlli di permesso della rotta: utente di servizio, riga, perimetro.
+ * Default: ruolo di progetto `viewer`, nessun ruolo d'istanza, tetto 600.
+ * Restituisce anche il token da mettere in `Authorization: Bearer`.
+ */
+export async function createApiKey(
+  app: FastifyInstance,
+  opts: {
+    createdBy: string;
+    name?: string;
+    allProjects?: boolean;
+    projectIds?: string[];
+    projectRolePreset?: string;
+    instanceRoleId?: string | null;
+    rateLimitPerMinute?: number;
+    expiresAt?: Date | null;
+  },
+): Promise<{ id: string; token: string; serviceUserId: string }> {
+  const projectRoleId = await presetRoleId(app, opts.projectRolePreset ?? "viewer");
+  return app.db.transaction((tx) =>
+    insertApiKeyRows(tx, {
+      name: opts.name ?? "Chiave di test",
+      allProjects: opts.allProjects ?? false,
+      projectIds: opts.projectIds ?? [],
+      projectRoleId,
+      instanceRoleId: opts.instanceRoleId ?? null,
+      rateLimitPerMinute: opts.rateLimitPerMinute ?? 600,
+      expiresAt: opts.expiresAt ?? null,
+      createdBy: opts.createdBy,
+    }),
+  );
 }
 
 /**

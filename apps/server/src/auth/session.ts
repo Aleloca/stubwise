@@ -3,6 +3,7 @@ import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Db } from "@stubwise/db";
 import {
+  apiKeys,
   CHAT_TOOL_TOKEN_PREFIX,
   claudeChatToolTokens,
   claudeConversations,
@@ -19,7 +20,7 @@ import {
 } from "@stubwise/shared";
 import { apiError } from "../errors.js";
 import { isCrossOriginWrite } from "./same-origin.js";
-import { hashServerKey, PAT_PREFIX } from "../routes/shared.js";
+import { API_KEY_PREFIX, hashServerKey, PAT_PREFIX } from "../routes/shared.js";
 
 export const SESSION_COOKIE = "stubwise_session";
 
@@ -107,6 +108,16 @@ export interface SessionUser {
    * {@link findPatUser}, che è l'unico posto in cui la credenziale è nota.
    */
   patId?: string;
+  /**
+   * La chiave API della richiesta (fetta 1 di «API pubbliche»): presente SOLO
+   * con `Authorization: Bearer stw_key_…` ({@link findApiKeyUser}). L'utente è
+   * quello di servizio della chiave. Come `patId`, un attributo della
+   * credenziale, fuori da {@link toSessionUser}. Nessuna `sessionId`: la
+   * riconferma non è mai soddisfatta.
+   */
+  apiKeyId?: string;
+  /** Il tetto della chiave della richiesta (`api_keys.rate_limit_per_minute`); solo con `apiKeyId`. */
+  apiKeyRateLimitPerMinute?: number;
   /** Il tipo del PAT della richiesta (`personal_access_tokens.kind`); assente senza PAT. */
   patKind?: "manual" | "mobile" | "desktop";
   /**
@@ -244,7 +255,8 @@ export async function findSessionUser(db: Db, sessionId: string): Promise<Sessio
     .innerJoin(roles, eq(roles.id, users.instanceRoleId))
     // L'utente di sistema «Claude» non ha sessioni valide, per costruzione (fetta 3e).
     // Area 9, F1: una persona disattivata non entra (anche se una sessione sopravvivesse a una corsa).
-    .where(and(eq(sessions.id, sessionId), eq(users.isAgent, false), isNull(users.deactivatedAt)));
+    // Né l'utente di servizio di una chiave API (0259): entra solo con la sua chiave.
+    .where(and(eq(sessions.id, sessionId), eq(users.isAgent, false), eq(users.isApiKey, false), isNull(users.deactivatedAt)));
 
   if (!row) return null;
   if (row.expiresAt.getTime() <= Date.now()) {
@@ -310,7 +322,8 @@ export async function findPatUser(
     .innerJoin(users, eq(personalAccessTokens.userId, users.id))
     .innerJoin(roles, eq(roles.id, users.instanceRoleId))
     // Né PAT: l'utente di sistema «Claude» non agisce mai via API (fetta 3e).
-    .where(and(eq(personalAccessTokens.tokenHash, tokenHash), eq(users.isAgent, false), isNull(users.deactivatedAt)));
+    // Né l'utente di servizio di una chiave API: un PAT non gli si conia, ma la difesa sta qui.
+    .where(and(eq(personalAccessTokens.tokenHash, tokenHash), eq(users.isAgent, false), eq(users.isApiKey, false), isNull(users.deactivatedAt)));
   if (!row) return null;
   if (row.expiresAt && row.expiresAt.getTime() <= Date.now()) return null;
   await db
@@ -372,11 +385,50 @@ export async function findChatToolUser(
         isNull(claudeChatToolTokens.revokedAt),
         gt(claudeChatToolTokens.expiresAt, sql`now()`),
         eq(users.isAgent, false),
+        eq(users.isApiKey, false),
         isNull(users.deactivatedAt),
       ),
     );
   if (!row) return null;
   return { ...toSessionUser(row), chatToolSessionId: row.chatToolSessionId };
+}
+
+/**
+ * Risolve l'utente di servizio da `Authorization: Bearer stw_key_…` (fetta 1
+ * di «API pubbliche»). Vale solo una chiave non revocata, non scaduta, il cui
+ * utente di servizio è attivo. Il ruolo d'istanza è quello dell'utente di
+ * servizio (`api_key_base` per «nessuno»). La revoca e la scadenza valgono
+ * dalla richiesta dopo: niente cache. `last_used_at` col debounce dei PAT.
+ */
+export async function findApiKeyUser(db: Db, authorization: string | undefined): Promise<SessionUser | null> {
+  if (!authorization) return null;
+  const match = /^Bearer\s+(.+)$/i.exec(authorization);
+  const token = match?.[1];
+  if (!token || !token.startsWith(API_KEY_PREFIX)) return null;
+  const [row] = await db
+    .select({
+      apiKeyId: apiKeys.id,
+      rateLimitPerMinute: apiKeys.rateLimitPerMinute,
+      keyExpiresAt: apiKeys.expiresAt,
+      ...sessionUserSelection,
+    })
+    .from(apiKeys)
+    .innerJoin(users, eq(apiKeys.serviceUserId, users.id))
+    .innerJoin(roles, eq(roles.id, users.instanceRoleId))
+    .where(and(eq(apiKeys.tokenHash, hashServerKey(token)), isNull(apiKeys.revokedAt), eq(users.isApiKey, true), isNull(users.deactivatedAt)));
+  if (!row) return null;
+  if (row.keyExpiresAt && row.keyExpiresAt.getTime() <= Date.now()) return null;
+  await db
+    .update(apiKeys)
+    .set({ lastUsedAt: new Date() })
+    .where(
+      and(
+        eq(apiKeys.id, row.apiKeyId),
+        or(isNull(apiKeys.lastUsedAt), lt(apiKeys.lastUsedAt, new Date(Date.now() - LAST_USED_DEBOUNCE_MS))),
+      ),
+    )
+    .catch(() => undefined);
+  return { ...toSessionUser(row), apiKeyId: row.apiKeyId, apiKeyRateLimitPerMinute: row.rateLimitPerMinute };
 }
 
 /**
@@ -399,6 +451,17 @@ export async function requireAuth(
   const patUser = await findPatUser(request.server.db, request.headers.authorization);
   if (patUser) {
     request.user = patUser;
+    return;
+  }
+  // La chiave API: come il token della chat, un Bearer col suo prefisso non
+  // ricade MAI sul cookie (una chiave sbagliata, revocata o scaduta è 401).
+  if (request.headers.authorization?.match(/^Bearer\s+stw_key_/i)) {
+    const keyUser = await findApiKeyUser(request.server.db, request.headers.authorization);
+    if (!keyUser) {
+      await apiError(reply, 401, "unauthorized", "Authentication required");
+      return;
+    }
+    request.user = keyUser;
     return;
   }
   // Il token del turno della chat: un Bearer col suo prefisso non ricade MAI sul
