@@ -5,6 +5,7 @@ import type {
   AutomationDetail,
   AutomationOrigin,
   AutomationRow,
+  AutomationRunDetail,
   AutomationRunRow,
   AutomationTestClaudeResult,
   AutomationTestEstimate,
@@ -17,6 +18,8 @@ import {
   automationDetailSchema,
   automationOriginSchema,
   automationRowSchema,
+  automationRunDetailSchema,
+  automationRunListSchema,
   automationRunRowSchema,
   automationRunSchema,
   automationSchema,
@@ -40,6 +43,13 @@ describe("schemi delle Automations ≡ i tipi del servizio", () => {
     expectTypeOf<z.output<typeof automationRunSchema>>().toEqualTypeOf<AutomationRun>();
     expectTypeOf<z.output<typeof automationRunRowSchema>>().toEqualTypeOf<AutomationRunRow>();
     expectTypeOf<z.output<typeof flowIssueSchema>>().toEqualTypeOf<FlowIssue>();
+  });
+
+  it("Task 6: il dettaglio e l'elenco delle esecuzioni", () => {
+    expectTypeOf<z.output<typeof automationRunDetailSchema>>().toEqualTypeOf<AutomationRunDetail>();
+    expectTypeOf<z.output<typeof automationRunListSchema>>().toEqualTypeOf<{ items: AutomationRunRow[]; nextCursor: string | null }>();
+    const json = JSON.stringify(z.toJSONSchema(automationRunDetailSchema, { unrepresentable: "any" }));
+    expect(json).toContain('"x-stubwise-opaque":"SimulationEffectPreview"');
   });
 
   it("la prova, la sezione del progetto, l'origine", () => {

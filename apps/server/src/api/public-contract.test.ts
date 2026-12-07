@@ -21,16 +21,6 @@ import { isPublicRoute } from "./public-surface.js";
  * lo elimina. Può solo accorciarsi (secondo test).
  */
 export const PENDING_RESPONSE_SCHEMA: ReadonlySet<string> = new Set([
-  // Task 6: automazioni, esecuzioni (`routes/automations.ts`).
-  "GET /api/automation-runs",
-  "GET /api/automations/:code/runs/:n",
-  "POST /api/automations/:code/runs",
-  "POST /api/automations/:code/runs/:n/approve",
-  "POST /api/automations/:code/runs/:n/cancel",
-  "POST /api/automations/:code/runs/:n/project",
-  "POST /api/automations/:code/runs/:n/reject",
-  "POST /api/automations/:code/runs/:n/retry",
-  "POST /api/automations/:code/runs/:n/skip",
   // Task 7: sorgenti delle automazioni e collegamenti dei clienti (`routes/automation-sources.ts`).
   "DELETE /api/client-links/:key",
   "GET /api/automation-sources",

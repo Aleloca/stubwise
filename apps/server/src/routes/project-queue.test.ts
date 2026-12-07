@@ -42,7 +42,7 @@ async function waitingRun(projectId: string, reason: "queue_paused" | "monthly_b
   const dueAt = new Date(Date.now() + 15 * 60_000);
   const [run] = await db
     .insert(automationRuns)
-    .values({ automationId: a!.id, n: 1, version: 1, title: "Run", origin: "manual", event: {}, projectIds: [projectId], status: "running", cursor: { path: [0], aiWaiting: { reason } }, dueAt })
+    .values({ automationId: a!.id, n: 1, version: 1, title: "Run", origin: "manual", event: {}, projectIds: [projectId], status: "running", cursor: { path: "0", aiWaiting: { reason } }, dueAt })
     .returning();
   return run!;
 }

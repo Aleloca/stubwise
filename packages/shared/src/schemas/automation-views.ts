@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { AutomationFlow, RunLogEntry } from "../automations/types.js";
-import type { SimulationContext } from "../automations/views.js";
+import type { SimulationContext, SimulationEffectPreview } from "../automations/views.js";
 import { opaque } from "./opaque.js";
 
 /**
@@ -139,6 +139,30 @@ export const automationRunRowSchema = automationRunSchema.extend({
   automationProjectId: z.string().nullable(),
   round: z.number().optional(),
 });
+
+/**
+ * Task 6: un'esecuzione intera. Il flusso della versione e l'anteprima del
+ * passo da approvare (`SimulationEffectPreview`, la stessa della prova) sono
+ * strutture del motore: opache.
+ */
+export const automationRunDetailSchema = automationRunRowSchema.extend({
+  flow: opaque<AutomationFlow>("AutomationFlow"),
+  deciders: z.array(z.string()),
+  ownerId: z.string().nullable(),
+  permissions: z.object({
+    manage: z.boolean(),
+    approve: z.boolean(),
+    chooseProject: z.boolean(),
+    rememberClient: z.boolean().optional(),
+  }),
+  parent: z.object({ id: z.string(), code: z.string() }).nullable(),
+  children: z.array(z.object({ id: z.string(), code: z.string(), status: runStatusSchema })),
+  pendingEffect: opaque<SimulationEffectPreview>("SimulationEffectPreview").nullable(),
+  inputQueued: z.boolean().optional(),
+});
+
+/** `GET /api/automation-runs`: una pagina di esecuzioni e il cursore della prossima. */
+export const automationRunListSchema = z.object({ items: z.array(automationRunRowSchema), nextCursor: z.string().nullable() });
 
 export const automationDetailSchema = z.object({
   automation: automationRowSchema,

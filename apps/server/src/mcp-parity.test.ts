@@ -566,22 +566,13 @@ describe("parità MCP: ogni rotta dichiara config.mcp", () => {
       "POST /api/me/alert-subscriptions/:projectId/copy",
       "POST /api/me/alert-subscriptions/:projectId/mute",
       // Lotto 5, l'area 7 (automazioni): nessuna sua rotta dichiara la risposta.
-      "GET /api/automation-runs",
       "GET /api/automation-sources",
       "GET /api/automation-sources/:id/events",
-      "GET /api/automations/:code/runs/:n",
       "GET /api/me/automation-approvals",
       "GET /api/me/automation-runs",
       "PATCH /api/automation-sources/:id",
       "PATCH /api/automation-sources/:id/fields/:key",
       "POST /api/automation-sources/:id/example/preview",
-      "POST /api/automations/:code/runs",
-      "POST /api/automations/:code/runs/:n/approve",
-      "POST /api/automations/:code/runs/:n/cancel",
-      "POST /api/automations/:code/runs/:n/project",
-      "POST /api/automations/:code/runs/:n/reject",
-      "POST /api/automations/:code/runs/:n/retry",
-      "POST /api/automations/:code/runs/:n/skip",
       "PUT /api/automation-sources/:id/example",
     ]);
     /** Un campo d'INGRESSO dall'aria segreta che non lo è: il token push di un telefono (dell'app mobile). */
