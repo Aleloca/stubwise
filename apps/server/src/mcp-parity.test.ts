@@ -536,9 +536,11 @@ describe("parità MCP: ogni rotta dichiara config.mcp", () => {
      * gate; `isApiKey`, un booleano: la persona è l'utente di servizio di una
      * chiave API).
      */
-    const INNOCENT_NAMES = new Set(["colorToken", "presetKey", "publicKey", "subKey", "residentKey", "resetPassword", "canRegenerateKey", "canRegenerateWebhookSecret", "isApiKey"]);
+    // `clientKey` (fetta 2 delle API pubbliche): il dominio o l'id di un cliente esterno nella tabella cliente → progetto.
+    const INNOCENT_NAMES = new Set(["colorToken", "presetKey", "publicKey", "subKey", "residentKey", "resetPassword", "canRegenerateKey", "canRegenerateWebhookSecret", "isApiKey", "clientKey"]);
     /** `key` dove non è un segreto: il raggruppamento dei consumi, l'hook di un plugin, la chiave pubblica di un widget, il nome di una variabile. */
-    const INNOCENT_PATHS = new Set(["rows.[].key", "rows.[].children.[].key", "plugins.[].inventory.hooks.[].key", "inventory.hooks.[].key", "widgets.[].key", "widget.key", "[].vars.[].key", "vars.[].key"]);
+    // `missing.[].key` (fetta 2): il nome di un campo dell'evento d'esempio che un'automazione usa.
+    const INNOCENT_PATHS = new Set(["rows.[].key", "rows.[].children.[].key", "plugins.[].inventory.hooks.[].key", "inventory.hooks.[].key", "widgets.[].key", "widget.key", "[].vars.[].key", "vars.[].key", "missing.[].key"]);
     /**
      * Le azioni la cui risposta non ha uno schema JSON 2xx né un 204 (I3a):
      * elenco chiuso, ciascuna col perché. Una nuova senza schema fa fallire.
@@ -548,10 +550,6 @@ describe("parità MCP: ogni rotta dichiara config.mcp", () => {
       // campi, e aggiungerlo ora potrebbe toglierne ai client. La redazione PER
       // NOME dell'MCP vale comunque a runtime; qui il test non può guardarle.
       // Da chiudere aggiungendo lo schema, una per una (registro dei rimandi).
-      "GET /api/client-links",
-      "GET /api/client-links/suggestions",
-      "PUT /api/client-links/:key",
-      "DELETE /api/client-links/:key",
       // Dai lotti 2 e 3 di 94.
       "GET /api/me/releases",
       "GET /api/drive/files/:id/open",
@@ -566,14 +564,8 @@ describe("parità MCP: ogni rotta dichiara config.mcp", () => {
       "POST /api/me/alert-subscriptions/:projectId/copy",
       "POST /api/me/alert-subscriptions/:projectId/mute",
       // Lotto 5, l'area 7 (automazioni): nessuna sua rotta dichiara la risposta.
-      "GET /api/automation-sources",
-      "GET /api/automation-sources/:id/events",
       "GET /api/me/automation-approvals",
       "GET /api/me/automation-runs",
-      "PATCH /api/automation-sources/:id",
-      "PATCH /api/automation-sources/:id/fields/:key",
-      "POST /api/automation-sources/:id/example/preview",
-      "PUT /api/automation-sources/:id/example",
     ]);
     /** Un campo d'INGRESSO dall'aria segreta che non lo è: il token push di un telefono (dell'app mobile). */
     const INNOCENT_BODY = new Set<string>([]);

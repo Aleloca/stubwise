@@ -60,6 +60,7 @@ export * from "./schemas/environment.js";
 export * from "./schemas/release.js";
 export * from "./schemas/release-views.js";
 export * from "./schemas/automation-views.js";
+export * from "./schemas/automation-sources.js";
 export * from "./schemas/alert-subscriptions.js";
 export * from "./schemas/pr-correction.js";
 export * from "./stubwise-branch.js";
