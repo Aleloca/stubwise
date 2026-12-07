@@ -11,7 +11,8 @@ import { describe, expect, it } from "vitest";
  *
  * Due regole, sulle stesse radici di `workspace-readers-registry.test.ts`:
  * (a) ogni file che esclude Claude dalle persone (`eq(users.isAgent, false)`,
- *     `isAgent, false`, `not <alias>.is_agent`) nomina anche
+ *     `isAgent, false`, `not <alias>.is_agent`, o un controllo sulla
+ *     proprietà, `row.isAgent`) nomina anche
  *     `isApiKey`/`is_api_key`, o sta in {@link ALLOWED_AGENT} col motivo;
  * (b) ogni file che legge la vista `project_access` nomina
  *     `projectAccessRowCounts` o `api_key` (le righe delle chiavi sono una
@@ -23,15 +24,29 @@ import { describe, expect, it } from "vitest";
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "../../..");
 
-const ALLOWED_AGENT: Readonly<Record<string, string>> = {};
+const ALLOWED_AGENT: Readonly<Record<string, string>> = {
+  // Nominano Claude come autore: una chiave si nomina col suo nome (\`display_name\`), che è giusto.
+  "apps/server/src/chat/claude.ts": "il nome dell'autore: «Claude» per Claude, il nome della chiave per una chiave",
+  "apps/server/src/claude-actions/labels.ts": "l'etichetta di un'azione di Claude: nomina una persona già scelta, non la sceglie",
+  "apps/server/src/services/product-question-origin.ts": "il nome dell'autore di una domanda sui documenti",
+  "apps/server/src/services/product-first-version.ts": "riconosce le risposte di Claude fra gli autori, non sceglie persone",
+  "apps/server/src/services/project-clients.ts": "l'attore del registro: \`recordChange\` ricava \`api_key\` dall'utente",
+  // Trovano Claude, non escludono persone.
+  "apps/server/src/services/people-known.ts": "Claude lo conoscono tutti (un'inclusione, non un'esclusione)",
+  "apps/server/src/services/claude-assign.ts": "trova l'utente di Claude",
+  "packages/notifications/src/product-docs-write.ts": "trova l'utente di Claude",
+  "packages/notifications/src/ticket-create.ts": "riconosce Claude come assegnatario (lancia il lavoro); una chiave non si assegna (\`assigneeState\`)",
+  "packages/notifications/src/automation-world.ts": "le persone vengono già da \`projectAccessRowCounts\`; il flag dice chi è Claude",
+  "packages/shared/src/tasks/planning.ts": "un parametro \`isAgent\` della pianificazione, non la colonna",
+};
 const ALLOWED_VIEW: Readonly<Record<string, string>> = {
-  "apps/server/src/auth/access.ts": "solo un commento: i permessi passano da `projectAccessPermissionsSql`, che conta le righe delle chiavi apposta",
   "apps/server/src/drive/folders.ts": "una funzione locale che si chiama `projectAccess`, non la vista",
   "packages/notifications/src/inbox-visibility.ts": "la visibilità delle card per il DESTINATARIO: un utente di servizio non ne riceve mai (`agentUserIds` in publish.ts)",
 };
 
 const ROOTS = ["apps/server/src", "apps/worker/src", ...readdirSync(join(repoRoot, "packages")).map((p) => `packages/${p}/src`)];
-const AGENT = /eq\(users\.isAgent, false\)|isAgent, false|\bnot\s+\w+\.is_agent\b/;
+// Anche i controlli in forma di proprietà (`row.isAgent`, `{ isAgent: users.isAgent }`): review della #194.
+const AGENT = /eq\(users\.isAgent, false\)|isAgent, false|\bnot\s+\w+\.is_agent\b|\.isAgent\b|\bisAgent:/;
 const API_KEY = /\bisApiKey\b|\bis_api_key\b/;
 const VIEW = /\bprojectAccess\b|\bproject_access\b/;
 const VIEW_OK = /\bprojectAccessRowCounts\b|api_key|\bisApiKey\b/;

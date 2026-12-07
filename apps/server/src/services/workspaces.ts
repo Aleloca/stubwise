@@ -332,9 +332,10 @@ async function resolveRole(db: DbOrTx, roleId: string | undefined) {
 }
 
 async function targetPerson(db: DbOrTx, userId: string) {
-  const [u] = await db.select({ id: users.id, email: users.email, isAgent: users.isAgent, deactivatedAt: users.deactivatedAt }).from(users).where(eq(users.id, userId));
+  const [u] = await db.select({ id: users.id, email: users.email, isAgent: users.isAgent, isApiKey: users.isApiKey, deactivatedAt: users.deactivatedAt }).from(users).where(eq(users.id, userId));
   if (!u) throw new RoleRuleError(404, "user_not_found", "User not found");
-  if (u.isAgent) throw new RoleRuleError(400, "system_user", "Claude doesn't join workspaces");
+  // Né l'utente di servizio di una chiave API (0259): stesso codice di Claude.
+  if (u.isAgent || u.isApiKey) throw new RoleRuleError(400, "system_user", "Claude doesn't join workspaces");
   if (u.deactivatedAt) throw new RoleRuleError(422, "user_deactivated", "This person is deactivated");
   return u;
 }

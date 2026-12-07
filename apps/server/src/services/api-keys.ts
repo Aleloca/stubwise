@@ -163,7 +163,8 @@ interface KeyRow {
   id: string;
   name: string;
   allProjects: boolean;
-  projectRoleId: string;
+  /** Null solo su una revocata il cui ruolo è stato eliminato. */
+  projectRoleId: string | null;
   instanceRoleId: string | null;
   rateLimitPerMinute: number;
   expiresAt: Date | null;
@@ -195,7 +196,7 @@ async function keyProjectIds(db: Db | Tx, keyId: string): Promise<string[]> {
 }
 
 async function grantOf(db: Db | Tx, key: KeyRow): Promise<Grant> {
-  const [projectRole] = await db.select({ permissions: roles.permissions }).from(roles).where(eq(roles.id, key.projectRoleId));
+  const [projectRole] = key.projectRoleId ? await db.select({ permissions: roles.permissions }).from(roles).where(eq(roles.id, key.projectRoleId)) : [];
   const instanceRole = key.instanceRoleId
     ? (await db.select({ permissions: roles.permissions }).from(roles).where(eq(roles.id, key.instanceRoleId)))[0]
     : undefined;
@@ -268,7 +269,7 @@ export async function listApiKeys(
       serviceUserId: apiKeys.serviceUserId,
     })
     .from(apiKeys)
-    .innerJoin(projectRole, eq(projectRole.id, apiKeys.projectRoleId))
+    .leftJoin(projectRole, eq(projectRole.id, apiKeys.projectRoleId))
     .leftJoin(instanceRole, eq(instanceRole.id, apiKeys.instanceRoleId))
     .leftJoin(creator, eq(creator.id, apiKeys.createdByUserId))
     .where(
@@ -303,7 +304,7 @@ export async function listApiKeys(
       allProjects: r.allProjects,
       projects: shown.map((p) => ({ id: p.id, code: p.code, name: p.name })),
       hiddenProjectCount: mine.length - shown.length,
-      projectRole: { id: r.projectRoleId, name: r.projectRoleName },
+      projectRole: r.projectRoleId && r.projectRoleName !== null ? { id: r.projectRoleId, name: r.projectRoleName } : null,
       instanceRole: r.instanceRoleId && r.instanceRoleName !== null ? { id: r.instanceRoleId, name: r.instanceRoleName } : null,
       rateLimitPerMinute: r.rateLimitPerMinute,
       expiresAt: r.expiresAt?.toISOString() ?? null,
@@ -407,7 +408,8 @@ export async function updateApiKey(db: Db, actor: ApiKeyActor, id: string, patch
     const allProjects = patch.allProjects ?? key.allProjects;
     const projectIds = allProjects ? [] : patch.projectIds !== undefined ? [...new Set(patch.projectIds)] : [...before.projectIds];
     if (!allProjects && projectIds.length === 0) throw new RoleRuleError(400, "empty_perimeter", "Choose at least one project, or all projects");
-    const projectRole = await roleFor(tx, patch.projectRoleId ?? key.projectRoleId, "project");
+    // `managedKey` ha già escluso le revocate: una chiave viva ha il suo ruolo (CHECK `api_keys_live_role_chk`).
+    const projectRole = await roleFor(tx, patch.projectRoleId ?? key.projectRoleId!, "project");
     const instanceRoleId = patch.instanceRoleId !== undefined ? patch.instanceRoleId : key.instanceRoleId;
     const instanceRole = instanceRoleId ? await roleFor(tx, instanceRoleId, "instance") : null;
     if (instanceRole?.permissions.includes("instance.full_admin")) {
@@ -457,6 +459,8 @@ export async function revokeApiKey(db: Db, actor: ApiKeyActor, id: string): Prom
     const now = new Date();
     await tx.update(apiKeys).set({ revokedAt: now }).where(eq(apiKeys.id, id));
     await tx.update(users).set({ deactivatedAt: now, deactivatedByUserId: actor.id }).where(eq(users.id, key!.serviceUserId));
+    // L'utente di servizio torna al ruolo vuoto: una chiave revocata non tiene in ostaggio un ruolo d'istanza (review della #194).
+    await setServiceUserRole(tx, key!.serviceUserId, null);
     await recordKeyChange(tx, actor, "revoked", key!, key!.allProjects ? [] : await keyProjectIds(tx, id));
   });
 }

@@ -118,6 +118,17 @@ describe("migrazione 0259", () => {
     await t.db.update(apiKeys).set({ instanceRoleId: await roleId("user") }).where(eq(apiKeys.id, keyId));
   });
 
+  it("una chiave viva ha sempre il suo ruolo di progetto; una revocata lo perde se il ruolo si elimina", async () => {
+    const [r] = await t.db.insert(roles).values({ name: `Ruolo ${randomUUID().slice(0, 6)}`, scope: "project", permissions: [] }).returning();
+    const live = await mkKey({ allProjects: true });
+    await expectSqlState(t.db.update(apiKeys).set({ projectRoleId: null }).where(eq(apiKeys.id, live.keyId)), "23514");
+    const revoked = await mkKey({ allProjects: true, revoked: true });
+    await t.db.update(apiKeys).set({ projectRoleId: r!.id }).where(eq(apiKeys.id, revoked.keyId));
+    await t.db.delete(roles).where(eq(roles.id, r!.id));
+    const [k] = await t.db.select({ role: apiKeys.projectRoleId }).from(apiKeys).where(eq(apiKeys.id, revoked.keyId));
+    expect(k!.role).toBeNull();
+  });
+
   it("i CHECK: nome vuoto, tetto fuori da 1–6000", async () => {
     const { keyId } = await mkKey({ allProjects: true });
     await expectSqlState(t.db.update(apiKeys).set({ name: "  " }).where(eq(apiKeys.id, keyId)), "23514");

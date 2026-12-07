@@ -22,7 +22,9 @@ Fetta 1 di «API pubbliche» (design
   `packages/notifications/src/publish.ts`), non si assegna
   (`assigneeState` → `missing`), non segue, non è membro, gestore
   (`last_manager`) né full admin nei conteggi, e le rotte di gestione degli
-  utenti non lo trovano (404). Non entra nel reparto di ripiego (trigger
+  utenti non lo trovano (404). Non si aggiunge come membro di un progetto o
+  di una workspace, né a un reparto (lo stesso rifiuto di Claude): il
+  perimetro si cambia solo dalla chiave. Non entra nel reparto di ripiego (trigger
   `users_default_department`), e l'unione dei permessi di reparto lo
   esclude: un reparto non gli aggiunge niente oltre il ruolo della chiave.
 - Compare in `GET /api/people` con `isApiKey: true`, solo a chi può
@@ -56,6 +58,10 @@ Fetta 1 di «API pubbliche» (design
   `role_required_by_system`).
 - Un ruolo d'istanza con `instance.full_admin` non si dà mai a una chiave
   (400 `full_admin_not_allowed`): con lui il perimetro non conterebbe più.
+  Né ci si arriva DOPO: un ruolo d'istanza usato da una chiave viva non
+  riceve `instance.full_admin` (409 `full_admin_not_allowed` in
+  `updateRole`), e `findApiKeyUser` lo toglie comunque dai permessi di un
+  utente chiave (difesa in profondità, review della #194).
   «Admin su tutti i progetti» è `all_projects` col ruolo di progetto più ampio.
 
 ## Non-escalation a creazione e modifica; gestire chiede tutto il perimetro
@@ -100,8 +106,11 @@ Fetta 1 di «API pubbliche» (design
 
 - Revocare scrive `revoked_at` e disattiva l'utente di servizio nella
   stessa transazione; nessuna cache, quindi la richiesta successiva è 401.
-  Le righe restano: la storia resta attribuita. Rigenerare tiene id e
-  utente, cambia solo l'hash.
+  Le righe restano: la storia resta attribuita. Una chiave revocata non
+  tiene in ostaggio i suoi ruoli: l'utente di servizio torna ad `api_key_base`,
+  e eliminare il ruolo di progetto la lascia senza (`ON DELETE SET NULL`;
+  una chiave viva ha sempre il suo, CHECK `api_keys_live_role_chk`).
+  Rigenerare tiene id e utente, cambia solo l'hash.
 - Tetto per chiave (`rate_limit_per_minute`, default 600): finestra fissa
   di 60 secondi, 429 `rate_limited` con `Retry-After`. **Limite accettato**:
   il conteggio è in memoria, per processo (registro dei rimandi).

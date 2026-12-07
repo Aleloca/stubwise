@@ -428,7 +428,10 @@ export async function findApiKeyUser(db: Db, authorization: string | undefined):
       ),
     )
     .catch(() => undefined);
-  return { ...toSessionUser(row), apiKeyId: row.apiKeyId, apiKeyRateLimitPerMinute: row.rateLimitPerMinute };
+  // Difesa in profondità (review della #194): una chiave non è MAI full admin,
+  // anche se il suo ruolo d'istanza lo diventasse per un'altra strada.
+  const instanceRolePermissions = row.instanceRolePermissions.filter((p) => p !== "instance.full_admin");
+  return { ...toSessionUser({ ...row, instanceRolePermissions }), apiKeyId: row.apiKeyId, apiKeyRateLimitPerMinute: row.rateLimitPerMinute };
 }
 
 /**
