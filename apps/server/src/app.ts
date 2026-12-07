@@ -151,6 +151,7 @@ import { getActiveStorage, type ObjectStorage, type StorageFactory } from "./sto
 import { pruneChatUploads } from "./chat/attachments.js";
 import { backfillManualPageEmbeddings } from "./services/doc-embed.js";
 import { fallbackErrorCode } from "./api/error-codes.js";
+import { createStrictSerializerCompiler } from "./api/strict-serializer.js";
 
 // Versione letta dal package.json (accanto a src/ e a dist/, quindi il
 // percorso relativo vale sia in sviluppo che dopo la build).
@@ -303,6 +304,13 @@ function withRedactedRequestLog(
 
 export interface BuildAppOptions {
   logger?: FastifyServerOptions["logger"];
+  /**
+   * API pubbliche, fetta 2: una risposta che uno schema Zod filtrerebbe (un
+   * campo non dichiarato) diventa un errore invece di perdere il campo in
+   * silenzio. Default: `STUBWISE_STRICT_RESPONSES=1`. Solo test e verifiche,
+   * mai in produzione.
+   */
+  strictResponses?: boolean;
   db?: Db;
   /** Firma il cookie di sessione. Necessario perché login/sessioni funzionino. */
   sessionSecret?: string;
@@ -509,7 +517,11 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   // Validazione e serializzazione via Zod su tutta l'app: gli schemi delle
   // route sono oggetti Zod e (Task 9) diventeranno la fonte dell'OpenAPI.
   app.setValidatorCompiler(validatorCompiler);
-  app.setSerializerCompiler(serializerCompiler);
+  app.setSerializerCompiler(
+    (opts.strictResponses ?? process.env.STUBWISE_STRICT_RESPONSES === "1")
+      ? createStrictSerializerCompiler()
+      : serializerCompiler,
+  );
 
   // Gli errori "previsti" (validazione Fastify/Zod, statusCode < 500) passano
   // intatti: il loro messaggio è pensato per il client. Tutto il resto viene

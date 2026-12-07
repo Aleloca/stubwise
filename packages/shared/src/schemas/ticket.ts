@@ -114,7 +114,8 @@ export const ticketSchema = z.object({
   // Stima di sforzo 1–5 del triage AI; null finché il ticket non è triagiato.
   effort: effortSchema.nullable(),
   labels: z.array(z.string()),
-  technicalPayload: z.unknown().nullable(),
+  // Ciò che manda chi segnala (ingest, widget): libero, opaco nell'API pubblica.
+  technicalPayload: z.unknown().meta({ "x-stubwise-opaque": "TechnicalPayload" }).nullable(),
   occurrences: z.number().int(),
   lastSeenAt: z.iso.datetime(),
   // L'assegnatario è Claude, l'utente di sistema (integrazione area 3, review

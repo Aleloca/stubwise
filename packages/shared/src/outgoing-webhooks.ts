@@ -122,7 +122,8 @@ export const outgoingWebhookTestResultSchema = z.object({
 export const outgoingWebhookPreviewSchema = z.object({
   format: webhookFormatSchema,
   event: z.enum(OUTGOING_WEBHOOK_EVENT_IDS),
-  body: z.unknown(),
+  // Il corpo dipende dal formato (Slack, Discord, generico): opaco nell'API pubblica.
+  body: z.unknown().meta({ "x-stubwise-opaque": "WebhookPreviewBody" }),
 });
 
 /**
