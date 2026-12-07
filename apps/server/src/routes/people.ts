@@ -53,7 +53,7 @@ export async function peopleRoutes(instance: FastifyInstance): Promise<void> {
       // task assegnata a lui ne vede il nome. Dove chi guarda può assegnarlo lo
       // dice `claudeAssignableProjectIds` (i progetti visibili con `runs.start`).
       const people = await app.db
-        .select({ id: users.id, email: users.email, displayName: users.displayName, isAgent: users.isAgent, deactivatedAt: users.deactivatedAt })
+        .select({ id: users.id, email: users.email, displayName: users.displayName, isAgent: users.isAgent, isApiKey: users.isApiKey, deactivatedAt: users.deactivatedAt })
         .from(users)
         .where(ids === "all" ? undefined : or(inArray(users.id, ids), eq(users.isAgent, true)))
         .orderBy(asc(users.email));
@@ -80,6 +80,7 @@ export async function peopleRoutes(instance: FastifyInstance): Promise<void> {
           deactivated: p.deactivatedAt !== null,
           isClaude: p.isAgent,
           claudeAssignableProjectIds: p.isAgent ? assignable : [],
+          isApiKey: p.isApiKey,
           avatarUrl: avatars.get(p.id) ?? null,
         };
       });

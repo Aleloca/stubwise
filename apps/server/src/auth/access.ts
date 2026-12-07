@@ -20,6 +20,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Db } from "@stubwise/db";
 import { projectAccessPermissionsSql, projectAccessSql, projects } from "@stubwise/db";
 import {
+  API_KEY_RATE_LIMIT_DEFAULT,
   effectiveProjectPermissions,
   INSTANCE_PERMISSIONS,
   type InstancePermission,
@@ -33,6 +34,7 @@ import { markViaClient } from "../mcp/via-client.js";
 import { recordSecurityEvent } from "./second-factor/security-events.js";
 import { hasConfirmedTotp } from "./second-factor/totp.js";
 import { requireAuth, type SessionStage, type SessionUser } from "./session.js";
+import { takeApiKeyRequest } from "./api-key-rate-limit.js";
 
 /**
  * Risolve il progetto a cui appartiene la risorsa di una richiesta (dai
@@ -507,6 +509,16 @@ export async function accessPreHandler(
   await requireAuth(request, reply, { allowPartial: access.kind === "second_factor" });
   if (reply.sent) return;
   const user = request.user!;
+  // Il tetto per chiave API (fetta 1 di «API pubbliche»): prima di ogni altro
+  // controllo, anche delle richieste che poi saranno rifiutate.
+  if (user.apiKeyId !== undefined) {
+    const taken = takeApiKeyRequest(user.apiKeyId, user.apiKeyRateLimitPerMinute ?? API_KEY_RATE_LIMIT_DEFAULT);
+    if (!taken.ok) {
+      void reply.header("Retry-After", String(taken.retryAfterSeconds));
+      await apiError(reply, 429, "rate_limited", "Too many requests for this API key");
+      return;
+    }
+  }
   // D4 della parità MCP: una richiesta dell'MCP col PAT `manual` è «via Claude Code».
   markViaClient(user, request.headers);
   // Il token del turno della chat con Claude: SOLO GET e solo l'allowlist chiusa

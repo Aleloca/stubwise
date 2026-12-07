@@ -34,6 +34,14 @@ export function generatePat(): string {
   return `${PAT_PREFIX}${randomBytes(24).toString("hex")}`;
 }
 
+/** Prefisso delle chiavi API (fetta 1 di «API pubbliche»): distinto da {@link PAT_PREFIX}. */
+export const API_KEY_PREFIX = "stw_key_";
+
+/** Chiave API: {@link API_KEY_PREFIX} + 24 byte esadecimali. In DB si salva solo hashServerKey(token). */
+export function generateApiKeyToken(): string {
+  return `${API_KEY_PREFIX}${randomBytes(24).toString("hex")}`;
+}
+
 /**
  * Hash sha256 (hex) di un segreto ad alta entropia: è ciò che si persiste al
  * posto del segreto in chiaro — usato per le server key (`servers.key_hash`) e
