@@ -554,7 +554,7 @@ describe("parità MCP: ogni rotta dichiara config.mcp", () => {
       "GET /api/me/releases",
       "GET /api/drive/files/:id/open",
       "POST /api/inbox/:id/mute-type",
-      // Dal lotto 4 di 94.
+      // Dal lotto 4 di 94. Il report del grafo ha la sua risposta (un file markdown, fetta 2 delle API pubbliche), ma non JSON.
       "GET /api/repositories/:id/graph/report",
       "POST /api/claude/suggestions/dismiss",
       // Lotto 5, gli avvisi personali.

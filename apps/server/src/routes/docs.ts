@@ -46,6 +46,7 @@ import { embedManualPage } from "../services/doc-embed.js";
 import { buildDocsExportZip, safeFilenamePart } from "./docs-export-zip.js";
 import { emptyCountsByKind, HIGHLIGHT_LIMITS } from "./docs-highlights.js";
 import { authErrorResponses, errorSchema, isUniqueViolation } from "./shared.js";
+import { FILE_BODY } from "../api/file-response.js";
 
 const repositoryIdParamsSchema = z.object({ repositoryId: z.uuid() });
 
@@ -919,7 +920,9 @@ export async function docsRoutes(instance: FastifyInstance): Promise<void> {
       schema: {
         params: repositoryIdParamsSchema,
         querystring: z.object({ kind: docPageKindSchema }),
-        response: { 404: errorSchema, ...authErrorResponses },
+        // Fetta 2 delle API pubbliche: lo ZIP è un file (il corpo non si serializza).
+        produces: ["application/zip"],
+        response: { 200: FILE_BODY, 404: errorSchema, ...authErrorResponses },
       },
     },
     async (request, reply) => {

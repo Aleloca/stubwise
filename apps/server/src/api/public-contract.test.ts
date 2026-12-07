@@ -14,21 +14,12 @@ import { createRouteCollector } from "../mcp/catalog.js";
 import { isPublicRoute } from "./public-surface.js";
 
 /**
- * Il contratto dell'API pubblica (fetta 2 di «API pubbliche», Task 2): ogni
- * rotta pubblica ha uno schema di risposta. Senza, la regola di
- * compatibilità non si può verificare. `PENDING_RESPONSE_SCHEMA` è l'elenco
- * CHIUSO di quelle che lo aspettano ancora: i Task 3–8 lo svuotano, il Task 8
- * lo elimina. Può solo accorciarsi (secondo test).
+ * Il contratto dell'API pubblica (fetta 2 di «API pubbliche», Task 2 e 8):
+ * ogni rotta pubblica ha uno schema di risposta, senza eccezioni. Senza, la
+ * regola di compatibilità non si può verificare. (L'elenco delle rotte che lo
+ * aspettavano, `PENDING_RESPONSE_SCHEMA`, si è svuotato coi Task 3–8 ed è
+ * stato tolto.)
  */
-export const PENDING_RESPONSE_SCHEMA: ReadonlySet<string> = new Set([
-  // Task 8: file (un 200 col file, anche dietro un 304).
-  "GET /api/product-pages/:id/images/:imageId",
-  "GET /api/repositories/:id/graph/html",
-  "GET /api/repositories/:id/graph/json",
-  "GET /api/repositories/:id/graph/report",
-  "GET /api/repositories/:repositoryId/docs/export",
-  "GET /api/users/:id/avatar",
-]);
 
 type Operation = { responses?: Record<string, { content?: Record<string, { schema?: Record<string, unknown> }> }> };
 type Spec = { paths: Record<string, Record<string, Operation>> };
@@ -90,16 +81,10 @@ describe("il contratto pubblico: gli schemi di risposta", async () => {
 
   it("ogni rotta pubblica ha uno schema di risposta: JSON 2xx, 204, 3xx o un file", () => {
     const missing = routes
-      .filter((r) => !PENDING_RESPONSE_SCHEMA.has(r.key) && !hasResponseSchema(r.operation))
+      .filter((r) => !hasResponseSchema(r.operation))
       .map((r) => r.key)
       .sort();
     expect(missing).toEqual([]);
-  });
-
-  it("nessuna voce di PENDING_RESPONSE_SCHEMA ha già uno schema, o non è più pubblica", () => {
-    const byKey = new Map(routes.map((r) => [r.key, r]));
-    const stale = [...PENDING_RESPONSE_SCHEMA].filter((k) => !byKey.has(k) || hasResponseSchema(byKey.get(k)!.operation));
-    expect(stale).toEqual([]);
   });
 
   it("nessuno schema 2xx pubblico è vuoto, salvo un campo opaco", () => {
