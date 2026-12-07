@@ -12963,7 +12963,11 @@
         "api_key_created": "<actor>{{actor}}</actor> ha creato la chiave API <object>{{object}}</object>.",
         "api_key_updated": "<actor>{{actor}}</actor> ha cambiato la chiave API <object>{{object}}</object>.",
         "api_key_regenerated": "<actor>{{actor}}</actor> ha rigenerato il segreto della chiave API <object>{{object}}</object>.",
-        "api_key_revoked": "<actor>{{actor}}</actor> ha revocato la chiave API <object>{{object}}</object>."
+        "api_key_revoked": "<actor>{{actor}}</actor> ha revocato la chiave API <object>{{object}}</object>.",
+        "api_key_webhook_created": "<actor>{{actor}}</actor> ha aggiunto il webhook <object>{{object}}</object> a una chiave API.",
+        "api_key_webhook_updated": "<actor>{{actor}}</actor> ha cambiato il webhook <object>{{object}}</object> di una chiave API.",
+        "api_key_webhook_deleted": "<actor>{{actor}}</actor> ha eliminato il webhook <object>{{object}}</object> di una chiave API.",
+        "api_key_webhook_secret_rotated": "<actor>{{actor}}</actor> ha rigenerato il segreto del webhook <object>{{object}}</object> di una chiave API."
       },
       "repository": {
         "created": "<actor>{{actor}}</actor> ha aggiunto il repository <object>{{object}}</object> a {{project}}.",
@@ -13008,7 +13012,11 @@
         "created": "<actor>{{actor}}</actor> ha creato la chiave API <object>{{object}}</object>.",
         "updated": "<actor>{{actor}}</actor> ha cambiato la chiave API <object>{{object}}</object>.",
         "regenerated": "<actor>{{actor}}</actor> ha rigenerato il segreto della chiave API <object>{{object}}</object>.",
-        "revoked": "<actor>{{actor}}</actor> ha revocato la chiave API <object>{{object}}</object>."
+        "revoked": "<actor>{{actor}}</actor> ha revocato la chiave API <object>{{object}}</object>.",
+        "webhook_created": "<actor>{{actor}}</actor> ha aggiunto il webhook <object>{{object}}</object> a una chiave API.",
+        "webhook_updated": "<actor>{{actor}}</actor> ha cambiato il webhook <object>{{object}}</object> di una chiave API.",
+        "webhook_deleted": "<actor>{{actor}}</actor> ha eliminato il webhook <object>{{object}}</object> di una chiave API.",
+        "webhook_secret_rotated": "<actor>{{actor}}</actor> ha rigenerato il segreto del webhook <object>{{object}}</object> di una chiave API."
       }
     },
     "groups": {
