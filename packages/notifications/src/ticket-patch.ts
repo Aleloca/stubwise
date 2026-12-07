@@ -67,8 +67,9 @@ export interface PatchTicketInput {
  * `user_deactivated`.
  */
 export async function assigneeState(db: DbOrTx, userId: string): Promise<"ok" | "missing" | "deactivated"> {
-  const [row] = await db.select({ deactivatedAt: users.deactivatedAt }).from(users).where(eq(users.id, userId));
-  if (!row) return "missing";
+  const [row] = await db.select({ deactivatedAt: users.deactivatedAt, isApiKey: users.isApiKey }).from(users).where(eq(users.id, userId));
+  // L'utente di servizio di una chiave API (0259) non è una persona: non si assegna, come uno che non c'è.
+  if (!row || row.isApiKey) return "missing";
   return row.deactivatedAt ? "deactivated" : "ok";
 }
 

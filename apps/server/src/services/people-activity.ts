@@ -355,7 +355,7 @@ export async function peopleActivity(db: Db, viewer: Viewer, date: string, depar
         db
           .select({ id: users.id, email: users.email })
           .from(users)
-          .where(and(inArray(sql`lower(${users.email})`, emails), eq(users.isAgent, false))),
+          .where(and(inArray(sql`lower(${users.email})`, emails), eq(users.isAgent, false), eq(users.isApiKey, false))),
         db
           .select({ id: gitIdentities.userId, email: gitIdentities.email })
           .from(gitIdentities)

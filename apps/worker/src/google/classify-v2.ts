@@ -374,7 +374,7 @@ export async function loadCandidateProjects(
       ? await db
           .select({ id: users.id })
           .from(users)
-          .where(and(inArray(users.id, recipients), isNull(users.deactivatedAt), eq(users.isAgent, false), userIsFullAdmin(users.id)))
+          .where(and(inArray(users.id, recipients), isNull(users.deactivatedAt), eq(users.isAgent, false), eq(users.isApiKey, false), userIsFullAdmin(users.id)))
           .limit(1)
       : [];
     const mail = admin ? opts.mail! : null;
@@ -420,7 +420,7 @@ export async function loadCandidateProjects(
       .selectDistinct({ id: users.id, name: sql<string>`coalesce(${users.displayName}, ${users.email})`, email: users.email })
       .from(projectAccess)
       .innerJoin(users, eq(users.id, projectAccess.userId))
-      .where(and(eq(projectAccess.projectId, row.id), eq(users.isAgent, false)))
+      .where(and(eq(projectAccess.projectId, row.id), eq(users.isAgent, false), eq(users.isApiKey, false)))
       .orderBy(asc(users.email))
       .limit(CLASSIFY_V2_MAX_MEMBERS);
     // L'email serve solo all'ordine della DISTINCT: nel prompt restano id e nome, come prima.

@@ -101,7 +101,7 @@ export async function listPeopleRows(db: Db, viewer: Viewer): Promise<PersonRow[
     })
     .from(users)
     .leftJoin(instanceRoles, eq(instanceRoles.id, users.instanceRoleId))
-    .where(and(eq(users.isAgent, false), ...(visible === "all" ? [] : [inArray(users.id, visible)])))
+    .where(and(eq(users.isAgent, false), eq(users.isApiKey, false), ...(visible === "all" ? [] : [inArray(users.id, visible)])))
     .orderBy(asc(users.email));
   const ids = people.map((p) => p.id);
   const projectIds = await visibleProjectList(db, viewer);
@@ -201,7 +201,7 @@ export async function personDetail(db: Db, viewer: Viewer, personId: string, opt
     })
     .from(users)
     .leftJoin(instanceRoles, eq(instanceRoles.id, users.instanceRoleId))
-    .where(and(eq(users.id, personId), eq(users.isAgent, false)));
+    .where(and(eq(users.id, personId), eq(users.isAgent, false), eq(users.isApiKey, false)));
   if (!p) throw new RoleRuleError(404, "user_not_found", "User not found");
 
   const isSelf = p.id === viewer.id;
@@ -444,7 +444,7 @@ async function openTasksOf(db: Db, viewer: Viewer, userId: string, projectIds: r
     .select({ id: users.id, rolePermissions: instanceRoles.permissions })
     .from(users)
     .innerJoin(instanceRoles, eq(instanceRoles.id, users.instanceRoleId))
-    .where(and(eq(users.isAgent, false), isNull(users.deactivatedAt), ...(visible === "all" ? [] : [inArray(users.id, visible)])));
+    .where(and(eq(users.isAgent, false), eq(users.isApiKey, false), isNull(users.deactivatedAt), ...(visible === "all" ? [] : [inArray(users.id, visible)])));
   // Membri espliciti e persone di workspace (0239), la regola di `canReceive`.
   const members = await db
     .selectDistinct({ projectId: projectAccess.projectId, userId: projectAccess.userId })

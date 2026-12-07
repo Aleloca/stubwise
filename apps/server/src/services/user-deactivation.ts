@@ -135,7 +135,7 @@ async function canReceive(tx: Parameters<Parameters<Db["transaction"]>[0]>[0], u
     .select({ permissions: roles.permissions, member: projectAccessSql(sql`${projectId}::uuid`, users.id) })
     .from(users)
     .innerJoin(roles, eq(roles.id, users.instanceRoleId))
-    .where(and(eq(users.id, userId), eq(users.isAgent, false), isNull(users.deactivatedAt)));
+    .where(and(eq(users.id, userId), eq(users.isAgent, false), eq(users.isApiKey, false), isNull(users.deactivatedAt)));
   if (!row) return false;
   return row.member === true || row.permissions.includes("instance.full_admin");
 }

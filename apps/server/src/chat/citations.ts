@@ -132,7 +132,7 @@ export async function citeablesFor(
     const rows = await db
       .select({ id: users.id, email: users.email, displayName: users.displayName })
       .from(users)
-      .where(and(inArray(users.id, personIds), eq(users.isAgent, false)));
+      .where(and(inArray(users.id, personIds), eq(users.isAgent, false), eq(users.isApiKey, false)));
     for (const r of rows) put({ kind: "person", id: r.id, label: personName(r), projectId: null });
   }
 

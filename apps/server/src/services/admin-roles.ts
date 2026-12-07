@@ -45,7 +45,7 @@ export async function adminRoleViews(db: Db, viewer: Viewer): Promise<AdminRoleV
   const visiblePeople = await visiblePersonIds(db, viewer);
   const visibleProjects = new Set(await visibleProjectList(db, viewer));
   const seesPerson = (id: string) => visiblePeople === "all" || visiblePeople.includes(id);
-  const instanceHolders = await db.select({ userId: users.id, roleId: users.instanceRoleId }).from(users).where(and(eq(users.isAgent, false)));
+  const instanceHolders = await db.select({ userId: users.id, roleId: users.instanceRoleId }).from(users).where(and(eq(users.isAgent, false), eq(users.isApiKey, false)));
   // Chi ha un ruolo di progetto, e dove: membri espliciti e persone di workspace
   // (0239), una volta per persona e progetto. Le promesse: gli inviti ai
   // progetti e alle workspace (la stessa regola di `projectsOfRole`).
@@ -261,7 +261,7 @@ async function workspaceAccessIn(db: Db, projectId: string, userId?: string) {
     .innerJoin(users, eq(users.id, projectAccess.userId))
     .innerJoin(workspaces, eq(workspaces.id, projectAccess.workspaceId))
     .innerJoin(wsRoles, eq(wsRoles.id, projectAccess.roleId))
-    .where(and(eq(projectAccess.projectId, projectId), eq(projectAccess.source, "workspace"), eq(users.isAgent, false), ...(userId ? [eq(projectAccess.userId, userId)] : [])))
+    .where(and(eq(projectAccess.projectId, projectId), eq(projectAccess.source, "workspace"), eq(users.isAgent, false), eq(users.isApiKey, false), ...(userId ? [eq(projectAccess.userId, userId)] : [])))
     .orderBy(asc(users.email));
 }
 
@@ -305,7 +305,7 @@ export async function projectMembersView(db: Db, viewer: Viewer, projectId: stri
   };
   const memberIds = new Set(members.map((m) => m.personId));
   const addable = canManage
-    ? (await db.select({ id: users.id, permissions: roles.permissions }).from(users).innerJoin(roles, eq(roles.id, users.instanceRoleId)).where(and(eq(users.isAgent, false), isNull(users.deactivatedAt))))
+    ? (await db.select({ id: users.id, permissions: roles.permissions }).from(users).innerJoin(roles, eq(roles.id, users.instanceRoleId)).where(and(eq(users.isAgent, false), eq(users.isApiKey, false), isNull(users.deactivatedAt))))
         .filter((u) => !memberIds.has(u.id) && !u.permissions.includes("instance.full_admin"))
         .map((u) => u.id)
     : [];

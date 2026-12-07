@@ -22,11 +22,11 @@ export async function resolveRecipientUserIds(db: Db, addresses: readonly (strin
   const byUser = await db
     .select({ id: users.id })
     .from(users)
-    .where(and(eq(users.isAgent, false), inArray(users.email, normalized)));
+    .where(and(eq(users.isAgent, false), eq(users.isApiKey, false), inArray(users.email, normalized)));
   const byMailbox = await db
     .select({ id: googleAccounts.userId })
     .from(googleAccounts)
     .innerJoin(users, eq(users.id, googleAccounts.userId))
-    .where(and(eq(users.isAgent, false), inArray(googleAccounts.email, normalized)));
+    .where(and(eq(users.isAgent, false), eq(users.isApiKey, false), inArray(googleAccounts.email, normalized)));
   return [...new Set([...byUser, ...byMailbox].map((row) => row.id))];
 }

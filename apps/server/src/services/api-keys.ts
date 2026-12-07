@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { apiKeyProjects, apiKeys, roles, users, type Db } from "@stubwise/db";
 import { API_KEY_BASE_ROLE_PRESET } from "@stubwise/shared";
+import { scopeProjectIds, visibleProjectIds } from "../auth/access.js";
+import type { SessionUser } from "../auth/session.js";
 import { generateApiKeyToken, hashServerKey } from "../routes/shared.js";
 
 /**
@@ -72,4 +74,26 @@ export async function insertApiKeyRows(tx: Db | Tx, input: ApiKeyRowsInput): Pro
     await tx.insert(apiKeyProjects).values([...new Set(input.projectIds)].map((projectId) => ({ apiKeyId: key!.id, projectId })));
   }
   return { id: key!.id, token, serviceUserId: user!.id };
+}
+
+/**
+ * Gli utenti di servizio delle chiavi che chi guarda può NOMINARE (in
+ * `GET /api/people`, perché storia e registro ne dicano il nome), revocate
+ * comprese: con `api_keys.manage` tutte; altrimenti quelle «tutti» se chi
+ * guarda vede almeno un progetto, e quelle col perimetro che incontra i suoi
+ * progetti visibili.
+ */
+export async function visibleApiKeyUserIds(db: Db, viewer: Pick<SessionUser, "id" | "instancePermissions">): Promise<string[]> {
+  if (viewer.instancePermissions.has("api_keys.manage")) {
+    return (await db.select({ id: apiKeys.serviceUserId }).from(apiKeys)).map((r) => r.id);
+  }
+  const projectIds = await scopeProjectIds(db, await visibleProjectIds(db, viewer));
+  if (projectIds.length === 0) return [];
+  const all = await db.select({ id: apiKeys.serviceUserId }).from(apiKeys).where(eq(apiKeys.allProjects, true));
+  const listed = await db
+    .selectDistinct({ id: apiKeys.serviceUserId })
+    .from(apiKeys)
+    .innerJoin(apiKeyProjects, eq(apiKeyProjects.apiKeyId, apiKeys.id))
+    .where(and(eq(apiKeys.allProjects, false), inArray(apiKeyProjects.projectId, [...projectIds])));
+  return [...new Set([...all, ...listed].map((r) => r.id))];
 }

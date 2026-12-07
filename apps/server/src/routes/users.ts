@@ -86,7 +86,8 @@ export async function userRoutes(instance: FastifyInstance): Promise<void> {
               -- Un progetto in comune, membri espliciti o di workspace (0239).
               select 1 from ${projectAccess} theirs
               inner join ${projectAccess} mine on mine.project_id = theirs.project_id
-              where theirs.user_id = ${users.id} and mine.user_id = ${me.id}
+              -- Le righe delle chiavi API (0259) non sono persone.
+              where theirs.user_id = ${users.id} and mine.user_id = ${me.id} and theirs.source <> 'api_key'
             )
           )`;
       const rows = await app.db
@@ -101,7 +102,7 @@ export async function userRoutes(instance: FastifyInstance): Promise<void> {
         })
         .from(users)
         // L'utente di sistema «Claude» non è nel Team.
-        .where(and(eq(users.isAgent, false), visible))
+        .where(and(eq(users.isAgent, false), eq(users.isApiKey, false), visible))
         .orderBy(asc(users.createdAt));
 
       // Git identities di TUTTI gli utenti in UNA query (no N+1), poi

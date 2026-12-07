@@ -101,12 +101,12 @@ export async function attendeeProjects(
   const people = new Map<string, string>();
   // `lower()`: un indirizzo salvato con le maiuscole è la stessa persona (review F3b).
   const lowered = sql`array[${sql.join(all.map((a) => sql`${a}`), sql`, `)}]::text[]`;
-  for (const row of await db.select({ id: users.id, email: users.email }).from(users).where(and(eq(users.isAgent, false), sql`lower(${users.email}) = any(${lowered})`))) people.set(normalizeAddress(row.email), row.id);
+  for (const row of await db.select({ id: users.id, email: users.email }).from(users).where(and(eq(users.isAgent, false), eq(users.isApiKey, false), sql`lower(${users.email}) = any(${lowered})`))) people.set(normalizeAddress(row.email), row.id);
   for (const row of await db
     .select({ id: googleAccounts.userId, email: googleAccounts.email })
     .from(googleAccounts)
     .innerJoin(users, eq(users.id, googleAccounts.userId))
-    .where(and(eq(users.isAgent, false), sql`lower(${googleAccounts.email}) = any(${lowered})`))) people.set(normalizeAddress(row.email), row.id);
+    .where(and(eq(users.isAgent, false), eq(users.isApiKey, false), sql`lower(${googleAccounts.email}) = any(${lowered})`))) people.set(normalizeAddress(row.email), row.id);
   const ids = [...new Set([...people.values()].filter((id) => id !== ownerUserId))];
   const projectsOf = new Map<string, string[]>();
   if (ids.length > 0) {

@@ -786,7 +786,7 @@ export async function workspaceCandidates(db: Db, actor: WorkspaceActor, workspa
     .select({ id: users.id, name: personName, email: users.email, permissions: roles.permissions })
     .from(users)
     .innerJoin(roles, eq(roles.id, users.instanceRoleId))
-    .where(and(eq(users.isAgent, false), sql`${users.deactivatedAt} is null`, ...(visible === "all" ? [] : [inArray(users.id, visible.length ? visible : ["00000000-0000-0000-0000-000000000000"])])))
+    .where(and(eq(users.isAgent, false), eq(users.isApiKey, false), sql`${users.deactivatedAt} is null`, ...(visible === "all" ? [] : [inArray(users.id, visible.length ? visible : ["00000000-0000-0000-0000-000000000000"])])))
     .orderBy(asc(users.email));
   const candidates = people.filter((p) => !inside.has(p.id) && !p.permissions.includes("instance.full_admin"));
   const fullAdmin = isFullAdmin(actor);

@@ -128,8 +128,13 @@ async function canUserSeeTicket(db: Db | Tx, userId: string, ticketId: string): 
 
 async function follow(db: Db | Tx, ticketId: string, userIds: (string | null | undefined)[]): Promise<void> {
   const agent = await agentUserId(db);
-  // Claude non segue niente: non riceve notifiche.
-  const ids = [...new Set(userIds.filter((id): id is string => !!id && id !== agent))];
+  // Claude non segue niente: non riceve notifiche. Né l'utente di servizio di una chiave API (0259).
+  const candidates = [...new Set(userIds.filter((id): id is string => !!id && id !== agent))];
+  if (candidates.length === 0) return;
+  const services = new Set(
+    (await db.select({ id: users.id }).from(users).where(and(inArray(users.id, candidates), eq(users.isApiKey, true)))).map((r) => r.id),
+  );
+  const ids = candidates.filter((id) => !services.has(id));
   if (ids.length === 0) return;
   await db
     .insert(ticketFollowers)

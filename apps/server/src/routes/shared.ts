@@ -177,7 +177,8 @@ export function rejectAgentUserParam(app: FastifyInstance): void {
   app.addHook("preHandler", async (request, reply) => {
     const id = (request.params as { id?: unknown } | undefined)?.id;
     if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) return;
-    const [row] = await app.db.select({ isAgent: users.isAgent }).from(users).where(eq(users.id, id));
-    if (row?.isAgent) return apiError(reply, 404, "user_not_found", "User not found");
+    const [row] = await app.db.select({ isAgent: users.isAgent, isApiKey: users.isApiKey }).from(users).where(eq(users.id, id));
+    // Né l'utente di servizio di una chiave API (0259): si gestisce dalla sua chiave.
+    if (row?.isAgent || row?.isApiKey) return apiError(reply, 404, "user_not_found", "User not found");
   });
 }

@@ -229,7 +229,7 @@ export async function whoCan(db: Db, viewer: Viewer, permission: AnyPermission, 
     .select(personColumns)
     .from(users)
     .innerJoin(instanceRoles, eq(instanceRoles.id, users.instanceRoleId))
-    .where(and(eq(users.isAgent, false), isNull(users.deactivatedAt), ...(visible === "all" ? [] : [inArray(users.id, visible)])))
+    .where(and(eq(users.isAgent, false), eq(users.isApiKey, false), isNull(users.deactivatedAt), ...(visible === "all" ? [] : [inArray(users.id, visible)])))
     .orderBy(asc(users.email));
 
   const rows: WhoCanPerson[] = [];
@@ -264,7 +264,7 @@ export async function whatCan(db: Db, viewer: Viewer, userId: string, projectId:
     .select(personColumns)
     .from(users)
     .innerJoin(instanceRoles, eq(instanceRoles.id, users.instanceRoleId))
-    .where(and(eq(users.id, userId), eq(users.isAgent, false), isNull(users.deactivatedAt)));
+    .where(and(eq(users.id, userId), eq(users.isAgent, false), eq(users.isApiKey, false), isNull(users.deactivatedAt)));
   if (!person) throw notFound("User");
 
   let projectIds: string[];

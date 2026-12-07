@@ -12,7 +12,7 @@ import {
   users,
 } from "@stubwise/db";
 import { alertTypeOf, isLiveAlertType, type AlertType, type MandatoryReason } from "@stubwise/shared";
-import { and, eq, exists, inArray, isNull } from "drizzle-orm";
+import { and, eq, exists, inArray, isNull, or } from "drizzle-orm";
 import { catalogRecipients } from "./alert-recipients.js";
 import { isPersonalWebhookAudience, type DbOrTx } from "./dispatch.js";
 import { webhookIdsForKind } from "./webhooks.js";
@@ -163,7 +163,8 @@ export const MANDATORY_KINDS: ReadonlySet<NotificationEvent["kind"]> = new Set<N
  * la classe, mentre un `order by` l'avrebbe solo resa meno probabile.
  */
 async function agentUserIds(db: DbOrTx): Promise<ReadonlySet<string>> {
-  const rows = await db.select({ id: users.id }).from(users).where(eq(users.isAgent, true));
+  // Anche gli utenti di servizio delle chiavi API (0259): non sono persone, mai destinatari.
+  const rows = await db.select({ id: users.id }).from(users).where(or(eq(users.isAgent, true), eq(users.isApiKey, true)));
   return new Set(rows.map((r) => r.id));
 }
 

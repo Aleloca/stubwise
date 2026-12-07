@@ -33,7 +33,7 @@ export async function freeBusyOf(db: Db, personIds: string[], from: Date, to: Da
     .select({ userId: googleAccounts.userId, disabledAt: googleAccounts.disabledAt })
     .from(googleAccounts)
     .innerJoin(users, eq(users.id, googleAccounts.userId))
-    .where(and(inArray(googleAccounts.userId, personIds), eq(users.isAgent, false)));
+    .where(and(inArray(googleAccounts.userId, personIds), eq(users.isAgent, false), eq(users.isApiKey, false)));
   const rows = await db
     .select({ userId: googleAccounts.userId, accountEmail: googleAccounts.email, startsAt: calendarEvents.startsAt, endsAt: calendarEvents.endsAt, attendees: calendarEvents.attendees })
     .from(calendarEvents)

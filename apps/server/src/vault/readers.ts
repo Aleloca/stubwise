@@ -63,6 +63,8 @@ export function effectiveReaderCondition(credentialId: AnyColumn | SQL, userId: 
     inner join project_access er_pm
       on er_pm.project_id = er_c.project_id and er_pm.user_id = ${userId}
       and (er_pm.source = 'member' or not exists (select 1 from users er_u where er_u.id = er_pm.user_id and er_u.is_agent))
+      -- Una chiave API (0259) non legge mai la cassaforte, nemmeno per il suo ruolo.
+      and er_pm.source <> 'api_key'
     inner join credential_readers er_r
       on er_r.credential_id = er_c.id
       and (er_r.user_id = ${userId} or er_r.role_id = er_pm.role_id)

@@ -329,7 +329,7 @@ export async function archivedProjectView(db: Db, viewer: Viewer, projectId: str
     .from(projectMembers)
     .innerJoin(users, eq(users.id, projectMembers.userId))
     .innerJoin(roles, eq(roles.id, projectMembers.roleId))
-    .where(and(eq(projectMembers.projectId, projectId), eq(users.isAgent, false)));
+    .where(and(eq(projectMembers.projectId, projectId), eq(users.isAgent, false), eq(users.isApiKey, false)));
   const switches = Object.fromEntries(SWITCHES.map(([column, name]) => [name, p![column] === true])) as ArchivedProjectView["switchesOnReopen"];
   return {
     ...row,
@@ -430,7 +430,7 @@ export async function deleteArchivedProject(
       .selectDistinct({ userId: projectAccess.userId })
       .from(projectAccess)
       .innerJoin(users, eq(users.id, projectAccess.userId))
-      .where(and(eq(projectAccess.projectId, projectId), eq(users.isAgent, false)));
+      .where(and(eq(projectAccess.projectId, projectId), eq(users.isAgent, false), eq(users.isApiKey, false)));
     if (formerMembers.length > 0) {
       await tx.insert(deletedProjectMembers).values(formerMembers.map((m) => ({ projectId: row.id, userId: m.userId })));
     }
