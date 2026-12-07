@@ -80,3 +80,24 @@ describe("gli scrittori di massa spengono la pubblicazione degli eventi", () => 
   });
 });
 
+
+/**
+ * Fetta 3 di «API pubbliche» (0260): gli eventi sui DATI dei webhook delle
+ * chiavi hanno il loro interruttore, `stubwise.data_events`. Lo usano SOLO le
+ * migrazioni (e i backfill che vi stanno): uno scrittore di massa dell'app è
+ * il gesto di qualcuno, e una dashboard deve saperlo. Spegnere le automazioni
+ * NON spegne questi eventi.
+ */
+describe("la GUC `stubwise.data_events` sta solo nelle migrazioni", () => {
+  it("nessun file di app, worker o package (test esclusi) la nomina", () => {
+    const offenders = scanned()
+      .filter((f) => !f.includes(join("packages", "db", "drizzle")) && !/\.test\.[cm]?[jt]sx?$/.test(f))
+      .filter((f) => /stubwise\.data_events/.test(readFileSync(f, "utf8")))
+      .map((f) => relative(ROOT, f));
+    expect(offenders).toEqual([]);
+  });
+
+  it("guarda davvero: la 0260 la usa", () => {
+    expect(readFileSync(join(ROOT, "packages/db/drizzle/0260_api_key_webhooks.sql"), "utf8")).toMatch(/set_config\('stubwise\.data_events', 'off', true\)/);
+  });
+});

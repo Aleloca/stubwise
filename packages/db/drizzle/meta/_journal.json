@@ -1779,6 +1779,13 @@
       "when": 1806796800000,
       "tag": "0259_api_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 260,
+      "version": "7",
+      "when": 1806883200000,
+      "tag": "0260_api_key_webhooks",
+      "breakpoints": true
     }
   ]
 }

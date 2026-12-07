@@ -26,6 +26,9 @@ import {
   ticketRepositories,
   tickets,
   users,
+  apiKeyWebhooks,
+  apiKeys,
+  roles,
 } from "./schema.js";
 
 export interface TestDb {
@@ -473,4 +476,26 @@ export async function deleteAllProjects(db: Db): Promise<void> {
   await db.delete(graphJobs);
   await db.delete(repositories);
   await db.delete(projects);
+}
+
+/**
+ * SOLO TEST (0260): una chiave API con un webhook acceso sugli `events` dati,
+ * scritta direttamente (utente di servizio, riga della chiave, webhook). Il
+ * segreto è un segnaposto: questi test guardano i trigger, non la firma.
+ */
+export async function seedKeyWebhook(db: Db, opts: { events: string[]; enabled?: boolean; allProjects?: boolean }): Promise<{ keyId: string; webhookId: string; serviceUserId: string }> {
+  const roleId = async (presetKey: string) => (await db.select({ id: roles.id }).from(roles).where(eq(roles.presetKey, presetKey)))[0]!.id;
+  const [u] = await db
+    .insert(users)
+    .values({ email: `api-key-${randomUUID()}@api-key.stubwise.invalid`, passwordHash: "!api-key-no-login", role: "member", isApiKey: true, instanceRoleId: await roleId("api_key_base") })
+    .returning();
+  const [k] = await db
+    .insert(apiKeys)
+    .values({ name: "Chiave", serviceUserId: u!.id, tokenHash: randomUUID(), allProjects: opts.allProjects ?? true, projectRoleId: await roleId("viewer") })
+    .returning();
+  const [w] = await db
+    .insert(apiKeyWebhooks)
+    .values({ apiKeyId: k!.id, name: "Hook", url: "https://example.com/hook", events: opts.events, secretEncrypted: "x", enabled: opts.enabled ?? true })
+    .returning();
+  return { keyId: k!.id, webhookId: w!.id, serviceUserId: u!.id };
 }
