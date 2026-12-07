@@ -95,6 +95,17 @@ jobs:
       - name: Typecheck
         run: pnpm -r typecheck
 
+      # Il contratto dell'API pubblica (docs/invariants/public-api.md): la copia
+      # congelata è uguale alla spec generata, e base → PR è solo additivo o
+      # rompe ciò che era deprecato con sunset passato.
+      - name: Contratto dell'API pubblica
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then BASE="$BASE_SHA"; else BASE="HEAD^"; fi
+          pnpm --filter @stubwise/server exec tsx scripts/api-contract.ts --check --base "$BASE"
+
       # La nuova app (integrazione area 2, fetta 1): il renderer dell'app
       # desktop in modo «app» si builda, e nel bundle non c'è nessun dato del
       # seed del prototipo (anti-obiettivo «dati finti davanti a un utente
