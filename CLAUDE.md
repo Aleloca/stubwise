@@ -520,6 +520,7 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «L'avviso di assegnazione nasce con la task» (1 dic 2026)
   - «Cartelle nel Drive» (4 dic 2026)
   - «Clienti di progetto» (4 dic 2026)
+  - «API pubbliche, fetta 1: chiavi» (7 dic 2026; la 0259 additiva, backup, server poi worker poi caddy; rollback con le chiavi revocate e il registro ripulito a trigger sospeso, poi caddy e server insieme)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.
@@ -607,6 +608,14 @@ una voce ti riguarda.
   - I contatti li vede solo chi gestisce il progetto, e non entrano nel registro.
   - La cartella del cliente nasce col cliente, e lo segue.
   - Il cliente su task e richieste: solo dello stesso progetto (chi aggiunge lo spostamento di progetto azzera `client_id`).
+- **Chiavi API → `docs/invariants/api-keys.md`** (7 dic 2026):
+  - Una chiave è un utente di servizio (`is_api_key`), mai una persona, e il test di registro lo tiene.
+  - Il perimetro è una fonte della vista `project_access`; chi legge persone usa `projectAccessRowCounts`.
+  - Il ruolo d'istanza sta sull'utente di servizio e non contiene mai `instance.full_admin`.
+  - Non-escalation a creazione e modifica; gestire = la stessa regola su TUTTO il perimetro (`canManageApiKey`).
+  - Il segreto esce una volta, solo dall'app, con la riconferma.
+  - Superficie pubblica = azioni MCP meno `config.api.internal`, `403 api_key_not_allowed`.
+  - La revoca vale alla richiesta dopo; limite accettato: il tetto è in memoria, per processo.
 - **Cassaforte delle credenziali → `docs/invariants/vault.md`** (23 ott 2026):
   - Il server non decifra mai; solo la password è cifrata, e esce solo da `reveal`.
   - Il PAT crea e sostituisce, non legge né condivide né conferma, nemmeno il PAT desktop riconfermato finché il desktop non sa sbloccare la chiave (`config.browserOnly`, 10 nov 2026).
