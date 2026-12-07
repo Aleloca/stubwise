@@ -1,4 +1,6 @@
 import {
+  apiKeyProjects,
+  apiKeys,
   googleAccounts,
   googleWorkspaces,
   notifications,
@@ -18,6 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadPlanWorld } from "./automation-world.js";
 import { DRIVE_READONLY_SCOPE, folderLinkExpiredSql } from "./drive-folder-link.js";
 import { catalogPermissionVisible, notificationVisibleToRecipient } from "./inbox-visibility.js";
+import { projectPermissionsOfUser } from "./project-access.js";
 
 /**
  * Workspace, lotto 2, gruppo 1 (`docs/plans/2026-11-27-workspace-piano.md`):
@@ -31,7 +34,7 @@ let db: Db;
 beforeAll(async () => {
   testDb = await startTestDb();
   db = testDb.db;
-}, 120_000);
+}, 400_000);
 afterAll(async () => {
   await testDb?.stop();
 });
@@ -125,5 +128,29 @@ describe("loadPlanWorld", () => {
     const world = await loadPlanWorld(db, { ownerId: wanda, projectIds: [projectId] });
     expect(world.holdersOfRole(projectId, "viewer")).toEqual([wanda]);
     expect(world.holdersOfRole(projectId, "developer")).toEqual([wanda]);
+  });
+});
+
+// API pubbliche, fetta 1 (0259): la copia del worker vede il perimetro di una
+// chiave API dalla stessa vista del server, anche un progetto nato dopo.
+describe("projectPermissionsOfUser e le chiavi API", () => {
+  it("una chiave «tutti» col Viewer ha i permessi del Viewer in un progetto creato dopo; una a elenco solo nei suoi", async () => {
+    const mkKey = async (allProjects: boolean, projectIds: string[]) => {
+      const [u] = await db
+        .insert(users)
+        .values({ email: `api-key-${randomUUID()}@api-key.stubwise.invalid`, passwordHash: "!api-key-no-login", role: "member", isApiKey: true, instanceRoleId: await roleId("api_key_base") })
+        .returning();
+      const [k] = await db.insert(apiKeys).values({ name: "Chiave", serviceUserId: u!.id, tokenHash: randomUUID(), allProjects, projectRoleId: await roleId("viewer") }).returning();
+      for (const projectId of projectIds) await db.insert(apiKeyProjects).values({ apiKeyId: k!.id, projectId });
+      return u!.id;
+    };
+    const all = await mkKey(true, []);
+    const [later] = await db.insert(projects).values({ name: "Dopo", slug: `dopo-${randomUUID().slice(0, 6)}`, ingestionKey: randomUUID() }).returning();
+    const [other] = await db.insert(projects).values({ name: "Altro", slug: `alt-${randomUUID().slice(0, 6)}`, ingestionKey: randomUUID() }).returning();
+    const [viewer] = await db.select({ permissions: roles.permissions }).from(roles).where(eq(roles.presetKey, "viewer"));
+    expect([...(await projectPermissionsOfUser(db, all, later!.id))!].sort()).toEqual([...viewer!.permissions].sort());
+    const listed = await mkKey(false, [later!.id]);
+    expect([...(await projectPermissionsOfUser(db, listed, later!.id))!].sort()).toEqual([...viewer!.permissions].sort());
+    expect(await projectPermissionsOfUser(db, listed, other!.id)).toBeNull();
   });
 });
