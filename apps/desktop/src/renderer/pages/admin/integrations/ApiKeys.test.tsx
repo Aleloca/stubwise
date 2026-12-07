@@ -63,6 +63,40 @@ describe("Amministrazione → API keys", () => {
     expect(document.body.textContent).not.toContain(value);
   });
 
+  it("senza toccare il menu il ruolo di progetto è il Viewer dei ruoli CARICATI, anche con id UUID (review della #195)", async () => {
+    // Come nella build «app»: i ruoli hanno id UUID, non quelli del seme
+    // (`role-viewer`), e il Viewer non è il primo ruolo di progetto.
+    const uuidOf = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, "0")}`;
+    const remap = new Map(state.access.roles.filter((r) => r.scope === "project").map((r, i) => [r.id, uuidOf(i + 1)]));
+    const viewer = state.access.roles.find((r) => r.key === "viewer")!;
+    state.access.roles = [...state.access.roles.filter((r) => r !== viewer), viewer].map((r) => ({ ...r, id: remap.get(r.id) ?? r.id }));
+    for (const list of [state.access.memberships, state.access.workspaceMembers, state.access.formerMemberships] as { roleId: string }[][])
+      for (const m of list) m.roleId = remap.get(m.roleId) ?? m.roleId;
+    for (const k of state.instance.apiKeys) k.projectRoleId = remap.get(k.projectRoleId) ?? k.projectRoleId;
+    const user = userEvent.setup();
+    renderRoute("/admin/api-keys", ROBERTA);
+    await heading();
+    await user.click(screen.getByRole("button", { name: "New API key" }));
+    const dialog = await screen.findByRole("dialog", { name: "New API key" });
+    await user.type(within(dialog).getByLabelText("Name"), "Report settimanale");
+    await user.click(within(dialog).getByRole("radio", { name: /All projects/ }));
+    await waitFor(() => expect(within(dialog).getByLabelText("Project role")).toHaveValue(remap.get(viewer.id)));
+    await user.click(within(dialog).getByRole("button", { name: "Create key" }));
+    await confirmItsYou(user);
+    await within(dialog).findByTestId("secret-once");
+    expect(state.instance.apiKeys.find((k) => k.name === "Report settimanale")!.projectRoleId).toBe(remap.get(viewer.id));
+  });
+
+  it("finché i ruoli non sono caricati «Create key» è spento", async () => {
+    const user = userEvent.setup();
+    renderRoute("/admin/api-keys", ROBERTA);
+    await heading();
+    setLatency(60_000);
+    await user.click(screen.getByRole("button", { name: "New API key" }));
+    const dialog = await screen.findByRole("dialog", { name: "New API key" });
+    expect(within(dialog).getByRole("button", { name: "Create key" })).toBeDisabled();
+  });
+
   it("una chiave su due progetti, di cui uno non gestito: riga in sola lettura, nessun bottone", async () => {
     grantProjectRole(LAURA, "prj-aud", "project_lead");
     const other = state.projects.find((p) => !p.archived && !p.memberIds.includes(LAURA))!;

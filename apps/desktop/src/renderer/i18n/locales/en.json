@@ -14626,6 +14626,7 @@
       "rate": "Requests a minute",
       "expires": "Expires on",
       "noExpiry": "Leave empty for no expiry.",
+      "expiresEndOfDay": "End of day, UTC.",
       "create": "Create key",
       "save": "Save",
       "cancel": "Cancel",

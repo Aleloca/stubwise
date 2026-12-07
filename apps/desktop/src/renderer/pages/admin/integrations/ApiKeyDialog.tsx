@@ -84,7 +84,8 @@ export function ApiKeyDialog({
   const create = useCreateApiKey();
   const update = useUpdateApiKey();
   const projects = useProjects().data ?? [];
-  const roles = useRoles().data ?? [];
+  const rolesQuery = useRoles();
+  const roles = rolesQuery.data ?? [];
   const projectRoles = roles.filter((r) => r.scope === "project");
   const instanceRoles = roles.filter((r) => r.scope === "instance" && !r.permissions.includes(FULL_ADMIN));
   const inInstance = scope.kind === "instance";
@@ -96,7 +97,15 @@ export function ApiKeyDialog({
   const [projectIds, setProjectIds] = useState<string[]>(
     apiKey ? apiKey.projects.map((p) => p.id) : scope.kind === "project" ? [scope.project.id] : [],
   );
-  const [projectRoleId, setProjectRoleId] = useState(apiKey?.projectRole?.id ?? "role-viewer");
+  // Il ruolo di progetto SCELTO nel menu; null = non toccato. Senza scelta vale
+  // quello della chiave o, per una chiave nuova, il preset Viewer dei ruoli
+  // CARICATI (per chiave, non per nome né per l'id del seme: nella build «app»
+  // gli id sono UUID), altrimenti il primo ruolo di progetto (review della #195).
+  const [pickedRoleId, setPickedRoleId] = useState<string | null>(null);
+  const defaultRoleId = projectRoles.find((r) => r.key === "viewer")?.id ?? projectRoles[0]?.id ?? "";
+  const projectRoleId = pickedRoleId ?? apiKey?.projectRole?.id ?? defaultRoleId;
+  // Una chiave nuova si crea solo coi ruoli caricati: prima il ruolo non c'è.
+  const rolesReady = !!rolesQuery.data && projectRoleId !== "";
   const [instanceRoleId, setInstanceRoleId] = useState<string>(apiKey?.instanceRole?.id ?? "");
   const [rate, setRate] = useState(String(apiKey?.rateLimitPerMinute ?? API_KEY_RATE_LIMIT_DEFAULT));
   const [expires, setExpires] = useState(apiKey?.expiresAt?.slice(0, 10) ?? "");
@@ -116,7 +125,9 @@ export function ApiKeyDialog({
       const before = key.projects.map((p) => p.id).sort().join(",");
       if (!allProjects && [...projectIds].sort().join(",") !== before) patch.projectIds = projectIds;
     }
-    if (projectRoleId !== key.projectRole?.id) patch.projectRoleId = projectRoleId;
+    // Solo se l'utente l'ha cambiato: una chiave senza ruolo leggibile non
+    // manda una patch spuria del ruolo.
+    if (pickedRoleId !== null && pickedRoleId !== key.projectRole?.id) patch.projectRoleId = pickedRoleId;
     if (inInstance && (instanceRoleId || null) !== (key.instanceRole?.id ?? null))
       patch.instanceRoleId = instanceRoleId || null;
     if (Number(rate) !== key.rateLimitPerMinute) patch.rateLimitPerMinute = Number(rate);
@@ -170,7 +181,7 @@ export function ApiKeyDialog({
           <button type="button" className={secondaryButton} onClick={dismiss}>
             {t("apiKeys.dialog.cancel")}
           </button>
-          <button type="submit" form={id} className={primaryButton} disabled={pending}>
+          <button type="submit" form={id} className={primaryButton} disabled={pending || (!apiKey && !rolesReady)}>
             {apiKey ? t("apiKeys.dialog.save") : t("apiKeys.dialog.create")}
           </button>
         </>
@@ -235,7 +246,7 @@ export function ApiKeyDialog({
           <select
             id={`${id}-prole`}
             value={projectRoleId}
-            onChange={(e) => setProjectRoleId(e.target.value)}
+            onChange={(e) => setPickedRoleId(e.target.value)}
             className={inputClass}
           >
             {projectRoles.map((r) => (
@@ -280,7 +291,7 @@ export function ApiKeyDialog({
               className={`${inputClass} w-32`}
             />
           </DialogField>
-          <DialogField label={t("apiKeys.dialog.expires")} htmlFor={`${id}-expires`} hint={t("apiKeys.dialog.noExpiry")}>
+          <DialogField label={t("apiKeys.dialog.expires")} htmlFor={`${id}-expires`} hint={`${t("apiKeys.dialog.expiresEndOfDay")} ${t("apiKeys.dialog.noExpiry")}`}>
             <input
               id={`${id}-expires`}
               type="date"

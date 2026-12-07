@@ -14626,6 +14626,7 @@
       "rate": "Richieste al minuto",
       "expires": "Scade il",
       "noExpiry": "Vuoto: non scade.",
+      "expiresEndOfDay": "Fine giornata, UTC.",
       "create": "Crea la chiave",
       "save": "Salva",
       "cancel": "Annulla",
