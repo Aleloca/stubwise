@@ -8995,6 +8995,52 @@ deploy o di un rollback che la tocca.
   `z.enum(CHANGE_LOG_KINDS)` (`changeEntrySchema`): una voce
   `project.client_*` farebbe fallire la pagina del registro. Si tolgono
   (si perde la storia delle modifiche dei clienti):
+  Il registro è solo in aggiunta (trigger `change_log_append_only_row`,
+  0187): la pulizia va fatta col trigger sospeso, in una transazione.
   ```sql
+  begin;
+  alter table change_log disable trigger change_log_append_only_row;
   delete from change_log where type like 'project.client_%';
+  alter table change_log enable trigger change_log_append_only_row;
+  commit;
   ```
+- **«API pubbliche, fetta 1: chiavi» (7 dic 2026)**: ramo `pr/api-chiavi`.
+  Regole in `docs/invariants/api-keys.md`. Migrazione **0259**
+  (`users.is_api_key`, `api_keys`, `api_key_projects`, ruolo d'istanza
+  `api_key_base`, vista `project_access` ricreata con la fonte `api_key`,
+  CHECK di `change_log.actor_kind` con `api_key`, trigger
+  `users_default_department` che salta gli utenti di servizio). Nessuna
+  env. Rotte nuove sotto `/api/api-keys` e `/api/projects/:projectId/api-keys`;
+  le chiavi chiamano solo le rotte pubbliche (le altre: 403
+  `api_key_not_allowed`). Niente changeset: le azioni `apiKeys.*` arrivano
+  all'MCP dal catalogo del server. **Nessun annuncio** ai colleghi: la guida
+  «API» esce con la fetta 2, il messaggio dopo la 3.
+  **Ordine**: backup del DB; `server` (healthy, migrazione applicata);
+  `worker` (`@stubwise/notifications` cambia destinatari e assegnatari;
+  senza lavoro vivo, «Worker fail-on-restart»); `caddy`.
+  Controllo:
+  ```sql
+  select preset_key, permissions from roles where preset_key = 'api_key_base';
+  select count(*) from project_access where source = 'api_key';
+  select pg_get_constraintdef(oid) from pg_constraint where conname = 'change_log_actor_kind_chk';
+  ```
+  **Rollback** — prima della discesa, con le chiavi revocate (il codice di
+  prima conterebbe le righe `api_key` della vista come persone) e il
+  registro ripulito (il server di prima valida `actor.kind` e `type` con un
+  enum chiuso: la pagina del registro fallirebbe). Il registro è solo in
+  aggiunta: il trigger va sospeso nella transazione.
+  ```sql
+  begin;
+  update api_keys set revoked_at = now() where revoked_at is null;
+  update users set deactivated_at = now() where is_api_key and deactivated_at is null;
+  alter table change_log disable trigger change_log_append_only_row;
+  update change_log set actor_kind = 'user' where actor_kind = 'api_key';
+  delete from change_log where type like 'api_key.%' or type like 'project.api_key_%';
+  alter table change_log enable trigger change_log_append_only_row;
+  commit;
+  ```
+  Poi `caddy` e `server` insieme, poi `worker`. Restano visibili, innocui:
+  gli utenti di servizio come persone disattivate in People e il ruolo
+  «Stubwise API key…» in Ruoli. La 0259 non si annulla: colonne, tabelle e
+  vista restano, e il codice di prima non le legge (una vista con righe
+  `api_key` di chiavi revocate non ne ha).

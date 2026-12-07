@@ -154,6 +154,12 @@ non è dato a nessun ruolo esistente salvo che la sua migrazione lo dica.
     progetti contano per l'anti-escalation di chi lo modifica;
   - Claude non riceve niente per via di una workspace.
 
+  Dal 7 dic 2026 (0259, chiavi API) la vista ha una TERZA fonte, `api_key`:
+  il perimetro di una chiave, col suo ruolo di progetto. Conta per visibilità
+  e permessi come le altre, ma non è una persona: `projectAccessRowCounts` la
+  esclude, e chi legge persone dalla vista passa da lì
+  (`docs/invariants/api-keys.md`).
+
   `apps/server/src/workspace-readers-registry.test.ts` fallisce se un file
   nomina `project_members` fuori da un elenco CHIUSO di siti di gestione
   (scritture, sezione Members, appartenenze esplicite). La riga da cambiare
