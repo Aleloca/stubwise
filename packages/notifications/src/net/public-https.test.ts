@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { checkPublicHttpsUrl } from "./public-address.js";
-import { postPublicHttps, resolvePublicHost, type PublicHttpsDeps, type PublicRequest } from "./public-https.js";
+import { postPublicHttps, resolvePublicHost, tlsTarget, type PublicHttpsDeps, type PublicRequest } from "./public-https.js";
 
 // Le richieste verso l'esterno, anti-SSRF (fetta 3 di «API pubbliche»), con DNS e connessione finti.
 
@@ -78,5 +78,15 @@ describe("resolvePublicHost", () => {
     expect(await resolvePublicHost("example.com", deps({ addresses: ["93.184.216.34"] }).d)).toEqual({ ok: true });
     expect(await resolvePublicHost("example.com", deps({ addresses: ["127.0.0.1"] }).d)).toEqual({ ok: false, error: "blocked_address" });
     expect(await resolvePublicHost("example.com", deps({ addresses: [] }).d)).toEqual({ ok: false, error: "dns" });
+  });
+});
+
+describe("tlsTarget", () => {
+  it("un IPv6 letterale (con le quadre dell'URL) va senza quadre e senza SNI", () => {
+    expect(tlsTarget("[2001:db8::1]")).toEqual({ host: "2001:db8::1" });
+  });
+  it("un IPv4 letterale non ha SNI; un nome sì", () => {
+    expect(tlsTarget("93.184.216.34")).toEqual({ host: "93.184.216.34" });
+    expect(tlsTarget("example.com")).toEqual({ host: "example.com", servername: "example.com" });
   });
 });

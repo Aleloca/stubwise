@@ -44,6 +44,17 @@ export interface PublicHttpsDeps {
 }
 
 /**
+ * L'host della connessione e lo SNI. L'host di un URL IPv6 ha le quadre
+ * (`[2001:db8::1]`): vanno tolte, altrimenti `isIP` non lo riconosce e il
+ * letterale finirebbe come `servername` (un IP non ha SNI) e come host della
+ * richiesta. Un IP letterale non ha SNI; un nome sì (senza il punto finale).
+ */
+export function tlsTarget(host: string): { host: string; servername?: string } {
+  const bare = host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+  return isIP(bare) !== 0 ? { host: bare } : { host: bare, servername: bare };
+}
+
+/**
  * Il trasporto di Node. Le opzioni servono SOLO ai test d'integrazione (un
  * server TLS locale): la porta, la CA, l'indirizzo a cui connettersi davvero.
  * In produzione: 443, le CA di sistema, l'indirizzo controllato.
@@ -55,13 +66,11 @@ export function createNodeHttpsRequest(opts: { port?: number; ca?: string | Buff
     new Promise((resolve, reject) => {
       const target = opts.connectAddress ? opts.connectAddress(address) : address;
       const family = isIP(target);
-      const literal = isIP(host) !== 0;
       const req = httpsRequest(
         {
           agent,
-          host,
           // SNI e certificato del NOME (senza il punto finale); un IP letterale non ha SNI.
-          ...(literal ? {} : { servername: host }),
+          ...tlsTarget(host),
           port: opts.port ?? 443,
           path: `${url.pathname}${url.search}`,
           method,
