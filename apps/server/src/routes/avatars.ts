@@ -29,7 +29,7 @@ export async function avatarRoutes(instance: FastifyInstance): Promise<void> {
   app.put(
     "/me/avatar",
     {
-      config: {
+      config: { api: { internal: "person" }, 
         access: { kind: "user" },
         mcp: { action: "me.setAvatar", summary: "Cambia la tua foto del profilo con un'immagine locale (PNG, JPEG o WebP, al più 512 KB).", effect: "write", tool: "upload_file" },
       },
@@ -67,7 +67,7 @@ export async function avatarRoutes(instance: FastifyInstance): Promise<void> {
 
   app.delete(
     "/me/avatar",
-    { config: { mcp: { action: "me.deleteAvatar", summary: "Toglie la tua foto.", effect: "destructive" }, access: { kind: "user" } }, schema: { response: { 204: z.null(), ...authErrorResponses } } },
+    { config: { api: { internal: "person" }, mcp: { action: "me.deleteAvatar", summary: "Toglie la tua foto.", effect: "destructive" }, access: { kind: "user" } }, schema: { response: { 204: z.null(), ...authErrorResponses } } },
     async (request, reply) => {
       await app.db.delete(userAvatars).where(eq(userAvatars.userId, request.user!.id));
       return reply.code(204).send(null);

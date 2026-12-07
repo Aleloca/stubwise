@@ -35,6 +35,7 @@ import { recordSecurityEvent } from "./second-factor/security-events.js";
 import { hasConfirmedTotp } from "./second-factor/totp.js";
 import { requireAuth, type SessionStage, type SessionUser } from "./session.js";
 import { takeApiKeyRequest } from "./api-key-rate-limit.js";
+import { isPublicRoute } from "../api/public-surface.js";
 
 /**
  * Risolve il progetto a cui appartiene la risorsa di una richiesta (dai
@@ -516,6 +517,12 @@ export async function accessPreHandler(
     if (!taken.ok) {
       void reply.header("Retry-After", String(taken.retryAfterSeconds));
       await apiError(reply, 429, "rate_limited", "Too many requests for this API key");
+      return;
+    }
+    // La superficie pubblica (Task 7): una chiave chiama solo le azioni MCP che
+    // non sono interne. Prima della riconferma, che una chiave non soddisfa mai.
+    if (!isPublicRoute(request.routeOptions.config)) {
+      await apiError(reply, 403, "api_key_not_allowed", "This route is not available to API keys");
       return;
     }
   }

@@ -73,7 +73,8 @@ describe("la chiave API come credenziale", () => {
     const key = await createApiKey(app, { createdBy: seeded.adminId, allProjects: true });
     const res = await app.inject({ method: "POST", url: "/api/pats", headers: bearer(key.token), payload: { name: "x" } });
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toMatchObject({ code: "session_required" });
+    // Dal Task 7 la superficie pubblica la ferma prima della riconferma.
+    expect(res.json()).toMatchObject({ code: "api_key_not_allowed" });
   });
 
   it("tetto 2: la terza è 429 `rate_limited` con Retry-After; il PAT di chi l'ha creata passa", async () => {

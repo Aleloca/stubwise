@@ -43,7 +43,7 @@ export async function dayArrangementRoutes(fastify: FastifyInstance): Promise<vo
   app.get(
     "/me/day-arrangements",
     {
-      config: { access: { kind: "user" }, mcp: { action: "me.dayArrangements", summary: "Le tue sistemazioni per giorno delle task della settimana.", effect: "read" } },
+      config: { api: { internal: "person" }, access: { kind: "user" }, mcp: { action: "me.dayArrangements", summary: "Le tue sistemazioni per giorno delle task della settimana.", effect: "read" } },
       schema: {
         querystring: z.object({ week: isoWeekSchema }),
         response: { 200: z.array(dayArrangementSchema), ...authErrorResponses },

@@ -61,6 +61,7 @@ import { instanceStatusRoutes } from "./routes/instance-status.js";
 import { projectArchiveRoutes } from "./routes/project-archive.js";
 import { projectClientRoutes } from "./routes/project-clients.js";
 import { apiKeyRoutes } from "./routes/api-keys.js";
+import { apiInternal, markMcpClientRoutes } from "./api/public-surface.js";
 import { detachedRepositoryRoutes } from "./routes/detached-repositories.js";
 import { projectQueueRoutes } from "./routes/project-queue.js";
 import { projectSecretRoutes } from "./routes/project-secrets.js";
@@ -475,6 +476,8 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
     trustProxy: opts.trustProxy ?? false,
   });
 
+  // API pubbliche, fetta 1: le rotte proprie dell'MCP sono interne (`mcp_client`).
+  app.addHook("onRoute", markMcpClientRoutes);
   if (opts.onRoute) app.addHook("onRoute", opts.onRoute);
   // Il registro per il catalogo dell'MCP (`GET /api/mcp/catalog`): le rotte
   // si raccolgono tutte, la config si legge alla prima richiesta.
@@ -778,7 +781,7 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   void app.register(releaseRoutes, { prefix: "/api" });
   void app.register(agentSessionRoutes, { prefix: "/api/agent-sessions" });
   // Area 4, Chat fra persone (fetta 1).
-  void app.register(chatRoutes, { prefix: "/api/chat" });
+  void app.register(apiInternal("conversation", chatRoutes), { prefix: "/api/chat" });
   // Area 6, F5b: Google Drive nel Drive dei progetti (le parti letterali prima di `/drive/files/:id`).
   void app.register(driveGoogleRoutes, { prefix: "/api", ...(opts.driveGoogleClient ? { client: opts.driveGoogleClient } : {}) });
   void app.register(driveRoutes, { prefix: "/api" });
@@ -788,10 +791,10 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   // Area 7, F4: le sorgenti (il webhook in arrivo) e la tabella cliente → progetto.
   void app.register(automationSourceRoutes, { prefix: "/api" });
   // Chat con Claude, fetta 1: le conversazioni libere (private dell'autore).
-  void app.register(claudeConversationRoutes, { prefix: "/api/claude/conversations" });
-  void app.register(claudeActionRoutes, { prefix: "/api/claude" });
+  void app.register(apiInternal("conversation", claudeConversationRoutes), { prefix: "/api/claude/conversations" });
+  void app.register(apiInternal("conversation", claudeActionRoutes), { prefix: "/api/claude" });
   // Area 10, F7: le capacità di Claude e i suggerimenti delle pagine.
-  void app.register(claudeHelpRoutes, { prefix: "/api/claude" });
+  void app.register(apiInternal("conversation", claudeHelpRoutes), { prefix: "/api/claude" });
   // Area 11, F1: lo spazio Product (la documentazione di prodotto).
   void app.register(productDocsRoutes, { prefix: "/api" });
   // Correzioni post-PR (ciclo review → correzione, 30 set 2026): il bottone
@@ -876,7 +879,7 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   void app.register(projectMemberRoutes, { prefix: "/api/projects" });
   // Personal Access Token per-utente (auth m2m, es. Claude Code / MCP): CRUD dei
   // propri token, con token in chiaro mostrato una sola volta alla creazione.
-  void app.register(patRoutes, { prefix: "/api/pats" });
+  void app.register(apiInternal("credentials", patRoutes), { prefix: "/api/pats" });
   // Impostazioni di automazione AI (regole per tipo): solo admin.
   void app.register(settingsRoutes, { prefix: "/api/settings" });
   // Registro, r.1121: se un caricamento passerebbe adesso, per chiunque sia autenticato.
@@ -956,21 +959,21 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   // Inbox delle notifiche dell'utente autenticato: lista, campanella, azioni.
   // Adattatore sottile su services/inbox.ts, che resta l'unico arbitro delle
   // regole (le stesse decisioni arrivano anche dai bottoni Slack).
-  void app.register(inboxRoutes, { prefix: "/api/inbox" });
+  void app.register(apiInternal("notifications", inboxRoutes), { prefix: "/api/inbox" });
 
   // Preferenze PERSONALI: progetti seguiti e canali di notifica. Sotto /api/me
   // perché il soggetto è sempre chi chiama, non un utente amministrato.
-  void app.register(mePrefsRoutes, { prefix: "/api/me" });
-  void app.register(meClaudeRoutes, { prefix: "/api/me" });
+  void app.register(apiInternal("person", mePrefsRoutes), { prefix: "/api/me" });
+  void app.register(apiInternal("person", meClaudeRoutes), { prefix: "/api/me" });
   // Sicurezza del PROPRIO account: riconferma recente e configurazione
   // dell'app (secondo fattore). Prefisso a sé come le altre `/api/me/*`.
-  void app.register(meSecurityRoutes, { prefix: "/api/me/security" });
+  void app.register(apiInternal("person", meSecurityRoutes), { prefix: "/api/me/security" });
   // Area 9, F1 (D-9): le mie sessioni, del browser e dei token di desktop e telefono.
-  void app.register(meSessionsRoutes, { prefix: "/api/me" });
+  void app.register(apiInternal("person", meSessionsRoutes), { prefix: "/api/me" });
   // Area 9, F1 (D-13): la foto del profilo (`/api/me/avatar`, `/api/users/:id/avatar`).
   void app.register(avatarRoutes, { prefix: "/api" });
   // Area 9, F1 (D-13): il cambio della propria email di login.
-  void app.register(meEmailChangeRoutes, { prefix: "/api/me" });
+  void app.register(apiInternal("person", meEmailChangeRoutes), { prefix: "/api/me" });
   // Area 9, F1 (D-11): «Chi può farlo?» e «Cosa può fare?».
   void app.register(accessRoutes, { prefix: "/api/access" });
   void app.register(mcpRoutes, { prefix: "/api/mcp", collector: mcpRouteCollector });
@@ -986,7 +989,7 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   // I clienti di progetto (4 dic 2026): solo rotte `/:projectId/clients…`.
   void app.register(projectClientRoutes, { prefix: "/api/projects" });
   // API pubbliche, fetta 1 (7 dic 2026): le chiavi API e le chiavi di un progetto.
-  void app.register(apiKeyRoutes, { prefix: "/api" });
+  void app.register(apiInternal("credentials", apiKeyRoutes), { prefix: "/api" });
   // Area 9, F5: le rigenerazioni.
   void app.register(projectSecretRoutes, { prefix: "/api" });
   // Area 9, F3: i webhook in uscita.
@@ -1006,7 +1009,7 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   // routes/auth.ts spiega perché un bucket condiviso si monta a mano e non con
   // `config.rateLimit`). Il callback non prova credenziali, ma è l'unica porta
   // di `/api/me` che uno sconosciuto può bussare.
-  void app.register(meGoogleRoutes, {
+  void app.register(apiInternal("mail_calendar", meGoogleRoutes), {
     prefix: "/api/me/google",
     rateLimit: opts.authRateLimit ?? { max: 10, timeWindow: "1 minute" },
     ...(opts.googleFetch ? { fetchImpl: opts.googleFetch } : {}),
@@ -1017,20 +1020,20 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   // la stessa ragione di leggibilità (un file, un pezzo di superficie).
   // Area 6, F2: le proposte condivise, PRIMA di `meMailRoutes` (la parte
   // letterale `/proposals` sullo stesso prefisso di `/:source/:id`).
-  void app.register(meMailProposalsRoutes, { prefix: "/api/me/mail/proposals" });
+  void app.register(apiInternal("mail_calendar", meMailProposalsRoutes), { prefix: "/api/me/mail/proposals" });
   // Area 6, F3: le bozze, anch'esse prima di `meMailRoutes`.
-  void app.register(meMailDraftsRoutes, { prefix: "/api/me/mail/drafts", ...(opts.mailComposeClient ? { client: opts.mailComposeClient } : {}) });
-  void app.register(meMailOutgoingRoutes, { prefix: "/api/me/mail/outgoing", ...(opts.mailComposeClient ? { client: opts.mailComposeClient } : {}) });
-  void app.register(meMailRecipientsRoutes, { prefix: "/api/me/mail/recipients" });
-  void app.register(meMailRoutes, {
+  void app.register(apiInternal("mail_calendar", meMailDraftsRoutes), { prefix: "/api/me/mail/drafts", ...(opts.mailComposeClient ? { client: opts.mailComposeClient } : {}) });
+  void app.register(apiInternal("mail_calendar", meMailOutgoingRoutes), { prefix: "/api/me/mail/outgoing", ...(opts.mailComposeClient ? { client: opts.mailComposeClient } : {}) });
+  void app.register(apiInternal("mail_calendar", meMailRecipientsRoutes), { prefix: "/api/me/mail/recipients" });
+  void app.register(apiInternal("mail_calendar", meMailRoutes), {
     prefix: "/api/me/mail",
     ...(opts.mailGoogleClient ? { googleClient: opts.mailGoogleClient } : {}),
     ...(opts.mailImageFetcher ? { imageFetcher: opts.mailImageFetcher } : {}),
   });
-  void app.register(meMeetingsRoutes, { prefix: "/api/me/meetings" });
+  void app.register(apiInternal("mail_calendar", meMeetingsRoutes), { prefix: "/api/me/meetings" });
   // Area 8, «Clienti in attesa»: i thread delle MIE caselle in cui un cliente aspetta.
-  void app.register(meWaitingCustomersRoutes, { prefix: "/api/me" });
-  void app.register(meCalendarRoutes, { prefix: "/api/me/calendar", ...(opts.calendarWriteClient ? { client: opts.calendarWriteClient } : {}) });
+  void app.register(apiInternal("person", meWaitingCustomersRoutes), { prefix: "/api/me" });
+  void app.register(apiInternal("mail_calendar", meCalendarRoutes), { prefix: "/api/me/calendar", ...(opts.calendarWriteClient ? { client: opts.calendarWriteClient } : {}) });
 
   app.get("/health", { config: { access: { kind: "public" }, mcp: { exclude: "infra" } } }, async () => ({ status: "ok" }));
   // Ritiro del web vecchio: i rimandi dei link già spediti verso la nuova app (`routes/go.ts`).

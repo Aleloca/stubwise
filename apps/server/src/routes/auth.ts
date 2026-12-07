@@ -503,7 +503,7 @@ export async function authRoutes(
   app.patch(
     "/me",
     {
-      config: { mcp: { action: "me.update", summary: "Cambia il tuo nome visualizzato o la lingua.", effect: "write" }, access: { kind: "user" } },
+      config: { api: { internal: "person" }, mcp: { action: "me.update", summary: "Cambia il tuo nome visualizzato o la lingua.", effect: "write" }, access: { kind: "user" } },
       schema: {
         body: z.object({
           language: languageSchema.optional(),
@@ -613,7 +613,7 @@ export async function authRoutes(
   app.delete(
     "/invites/:token",
     {
-      config: { mcp: { action: "auth.revokeInvite", summary: "Revoca un invito, dal suo token.", effect: "destructive", note: "Vuole il token, che l'MCP nasconde: usa admin.revokeInvite (per id, da admin.invites). Revocare cambia cosa possono fare altre persone." }, access: { kind: "instance", permission: "users.invite" } },
+      config: { api: { internal: "person" }, mcp: { action: "auth.revokeInvite", summary: "Revoca un invito, dal suo token.", effect: "destructive", note: "Vuole il token, che l'MCP nasconde: usa admin.revokeInvite (per id, da admin.invites). Revocare cambia cosa possono fare altre persone." }, access: { kind: "instance", permission: "users.invite" } },
       schema: {
         params: z.object({ token: z.string().min(1) }),
         response: { 204: z.null(), 404: errorSchema, ...authErrorResponses },
