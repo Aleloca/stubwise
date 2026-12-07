@@ -350,3 +350,4 @@ export { backlogItemAppUrl, linkContextsFor, projectAppUrl, projectCodeOf, repos
 // Fetta 3 di «API pubbliche» (7 dic 2026): le richieste verso l'esterno, anti-SSRF.
 export * from "./net/public-address.js";
 export * from "./net/public-https.js";
+export { publishWebhookDisabled } from "./api-key-webhook-notice.js";

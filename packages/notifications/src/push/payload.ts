@@ -80,6 +80,7 @@ export const PUSH_TITLE_KEY: Record<NotificationKind, string> = {
   "chat.question": "push.title.chat.question",
   "automation.approval": "push.title.automation.approval",
   "automation.failed": "push.title.automation.failed",
+  "api_key.webhook_disabled": "push.title.api_key.webhook_disabled",
   "automation.notify": "push.title.automation.notify",
   "automation.paused": "push.title.automation.paused",
 };

@@ -186,6 +186,8 @@ const AUDIENCE_FOR_KIND: Record<NotificationKind, Audience> = {
   // proprietario, i destinatari di `notify` che vedono il progetto).
   "automation.approval": "account_owner",
   "automation.failed": "account_owner",
+  // Fetta 3 di «API pubbliche»: a chi ha configurato il webhook, e a nessun altro.
+  "api_key.webhook_disabled": "account_owner",
   "automation.notify": "account_owner",
   "automation.paused": "account_owner",
 };
@@ -272,6 +274,7 @@ export const PERMISSION_FOR_KIND: Record<NotificationKind, KindPermission> = {
   "chat.question": null,
   "automation.approval": null,
   "automation.failed": null,
+  "api_key.webhook_disabled": null,
   "automation.notify": null,
   "automation.paused": null,
 };

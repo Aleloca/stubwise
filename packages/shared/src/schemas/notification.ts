@@ -97,6 +97,8 @@ export const notificationKindSchema = z.enum([
   // che è fatta. Nel catalogo degli avvisi (gruppo task, spegnibile), solo
   // `open` e l'igiene: nessuna decisione sulla card, «Riapri» sta sulla voce.
   "closure.applied",
+  // Fetta 3 di «API pubbliche» (0261): un webhook di una chiave spento dopo 24 ore di errori.
+  "api_key.webhook_disabled",
 ]);
 
 /**

@@ -1989,6 +1989,8 @@ export const notificationKind = pgEnum("notification_kind", [
   "product_doc.question",
   // Chiusure automatiche (0253): una task o una richiesta chiusa da sola.
   "closure.applied",
+  // Fetta 3 di «API pubbliche» (0261): un webhook di una chiave spento dopo 24 ore di errori.
+  "api_key.webhook_disabled",
 ]);
 
 // Stato di una notifica nell'inbox del destinatario: `open` (da smaltire),
