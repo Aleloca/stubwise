@@ -4,6 +4,7 @@ import type { Person, ProposedAction, Task } from "../../data/types";
 import { inputClass } from "../../tasks-ui/Dialog";
 import { quietButton, secondaryButton } from "../claude/conversation/parts";
 import type { Args } from "./proposalText";
+import { isHuman } from "../../domain/names";
 
 /** La riga aperta in un piccolo modulo dentro la scheda (A13). */
 export function EditRow({
@@ -88,8 +89,8 @@ export function EditRow({
         className={inputClass}
       />,
     );
-  const inProject = people.filter((x) => members.has(x.id) && !x.isClaude);
-  const outside = people.filter((x) => !members.has(x.id) && !x.isClaude);
+  const inProject = people.filter((x) => members.has(x.id) && isHuman(x));
+  const outside = people.filter((x) => !members.has(x.id) && isHuman(x));
   const assigneeField = () =>
     field(
       "assigneeId",

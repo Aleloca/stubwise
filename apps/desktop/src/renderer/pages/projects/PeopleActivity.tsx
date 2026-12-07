@@ -40,6 +40,7 @@ import { ClaudeMark } from "../../components/ClaudeMark";
 import { shiftDate } from "../overview/links";
 import { ghostButton } from "../task/parts";
 import { Chevron, MenuButton, secondaryButton } from "../tasks/controls";
+import { isHuman } from "../../domain/names";
 
 // La rassegna del giorno per persona (All projects → Activity → By person,
 // shape people-activity.md): chi coordina rivede cosa ha fatto ogni persona,
@@ -414,7 +415,7 @@ export function PeopleActivity({
   const active = new Set(linked.map((p) => p.personId));
   const quiet = people.data!.filter(
     (p) =>
-      !p.isClaude &&
+      isHuman(p) &&
       !active.has(p.id) &&
       matches(p.name) &&
       (!departmentId || p.departmentIds.includes(departmentId)),
@@ -1120,7 +1121,7 @@ function UnlinkedGroup({
   const linkable = (p: PersonDayActivity) => canLink && (!isAppBuild() || !!p.authorEmail);
   // Sul desktop la riconferma vive nel browser: il gesto apre la stessa pagina sul web.
   const onDesktop = isDesktopApp();
-  const candidates = people.filter((p) => !p.isClaude);
+  const candidates = people.filter(isHuman);
   const doLink = async (p: PersonDayActivity, person: Person) => {
     try {
       const result = await reauth(

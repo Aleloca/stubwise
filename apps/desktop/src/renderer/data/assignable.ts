@@ -11,6 +11,8 @@ import type { Person, Project } from "./types";
  */
 export function isAssignableIn(person: Person, project: Pick<Project, "id" | "memberIds"> | undefined): boolean {
   if (!project) return false;
+  // Una chiave API non è una persona: mai assegnataria (il server risponde `assignee_not_found`).
+  if (person.isApiKey) return false;
   if (project.memberIds.includes(person.id)) return true;
   return person.isClaude && !!person.assignableProjectIds?.includes(project.id);
 }
@@ -19,5 +21,6 @@ export function isAssignableIn(person: Person, project: Pick<Project, "id" | "me
 export function assignableIn(project: Pick<Project, "id" | "memberIds"> | undefined, people: readonly Person[]): string[] {
   if (!project) return [];
   const claude = people.filter((p) => p.isClaude && !project.memberIds.includes(p.id) && isAssignableIn(p, project));
-  return [...project.memberIds, ...claude.map((p) => p.id)];
+  const keys = new Set(people.filter((p) => p.isApiKey).map((p) => p.id));
+  return [...project.memberIds.filter((id) => !keys.has(id)), ...claude.map((p) => p.id)];
 }

@@ -22,3 +22,20 @@ export function nameList(t: T, names: string[], max = NAMED): string {
   const and = t("claude.conversation.proposal.reasons.and");
   return `${names.slice(0, -1).join(", ")}${and}${names.at(-1)}`;
 }
+
+/**
+ * Il nome di chi ha fatto qualcosa (API pubbliche, fetta 1): una chiave API
+ * si dice «Key <nome>» / «Chiave <nome>», una persona col suo nome; nessuno,
+ * stringa vuota (la frase sceglie «Someone»).
+ */
+export function actorName(t: T, person: { name: string; isApiKey?: boolean } | undefined): string {
+  if (!person) return "";
+  return person.isApiKey ? t("people.apiKey", { name: person.name }) : person.name;
+}
+
+/**
+ * Una persona vera (API pubbliche, fetta 1): né Claude né l'utente di
+ * servizio di una chiave API. È il filtro di ogni elenco di persone da
+ * scegliere (messaggi, canali, decisioni, automazioni, attività).
+ */
+export const isHuman = (p: { isClaude: boolean; isApiKey?: boolean }): boolean => !p.isClaude && !p.isApiKey;

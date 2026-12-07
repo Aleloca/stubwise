@@ -73,6 +73,11 @@ export function knownPeopleFor(viewerId: string): Set<string> {
  * conosce; Claude, o un attore che non è una persona, col suo nome di sempre.
  */
 export function knownNameOf(viewerId: string, personId: string, known?: Set<string>): string | null {
+  // L'utente di servizio di una chiave API (fetta 1 delle API pubbliche): il
+  // nome della chiave, mai nascosto (non è una persona da proteggere), come
+  // il registro del server.
+  const key = state.instance.apiKeys.find((k) => k.serviceUserId === personId);
+  if (key) return key.name;
   const person = PEOPLE.find((p) => p.id === personId);
   if (!person) return personId;
   if (personId === CLAUDE_ID) return person.name;

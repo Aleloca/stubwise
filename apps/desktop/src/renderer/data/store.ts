@@ -943,6 +943,13 @@ export type ApiFnName =
   | "instance.regenerateWebhookSecret"
   | "instance.deleteWebhook"
   | "instance.testWebhook"
+  // API pubbliche, fetta 1: le chiavi API
+  | "instance.listApiKeys"
+  | "instance.getApiKey"
+  | "instance.createApiKey"
+  | "instance.regenerateApiKey"
+  | "instance.updateApiKey"
+  | "instance.revokeApiKey"
   // Coda e Stato dell'istanza (area 9b, Task 5)
   | "instance.getInstanceStatus"
   | "instance.retryJob"
@@ -960,6 +967,7 @@ export type ApiFnName =
   | "instance.linkRepository"
   | "instance.deleteDetachedRepository"
   // Progetto → Settings (area 9c): General, AI, Automations, Usage (Task 2)
+  | "projectSettings.listProjectApiKeys"
   | "projectSettings.listProjectClients"
   | "projectSettings.listClientResponsibles"
   | "projectSettings.createProjectClient"

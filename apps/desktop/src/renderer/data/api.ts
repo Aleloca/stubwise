@@ -37,6 +37,7 @@ import {
   productPageById,
   readableProductPages,
 } from "./productDocs/reads";
+import { knownApiKeyUsers } from "./instance/apiKeys";
 import { manualStartBlockFor } from "./instance/blocks";
 import { waitingBlockIn } from "./instance/queue";
 import { assigneeStatusOf } from "./admin/people";
@@ -245,10 +246,26 @@ export async function listPeople(): Promise<Person[]> {
   // disattivati ed ex membri dei progetti visibili), come l'elenco del
   // server. Claude resta: non è una persona da nascondere.
   const known = knownPeopleFor(me);
-  return PEOPLE.filter((p) => p.id === CLAUDE_ID || known.has(p.id)).map((p) => ({
+  const people = PEOPLE.filter((p) => p.id === CLAUDE_ID || known.has(p.id)).map((p) => ({
     ...copy(p),
     deactivated: assigneeStatusOf(p.id) === "deactivated",
   }));
+  // Gli utenti di servizio delle chiavi API che chi guarda conosce (fetta 1
+  // delle API pubbliche), come `GET /api/people` del server: il registro ne
+  // dice il nome. Una chiave revocata è un utente disattivato.
+  const keys = knownApiKeyUsers(me).map(
+    (k): Person => ({
+      id: k.id,
+      name: k.name,
+      initials: k.name.slice(0, 2).toUpperCase(),
+      departmentIds: [],
+      isClaude: false,
+      isApiKey: true,
+      presetRole: "",
+      deactivated: k.revoked,
+    }),
+  );
+  return [...people, ...keys];
 }
 
 export async function listProjects(): Promise<Project[]> {

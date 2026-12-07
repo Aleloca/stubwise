@@ -679,3 +679,46 @@ export function useRetryJob() {
     [...QUEUE_WRITE_AREAS, ...RUN_AREAS],
   );
 }
+
+// --- Chiavi API (API pubbliche, fetta 1) ---------------------------------------
+
+/**
+ * Le aree che una scrittura di una chiave tocca: gli elenchi delle chiavi
+ * (istanza e progetto), il registro e le persone (l'utente di servizio porta
+ * il nome della chiave).
+ */
+export const API_KEY_WRITE_AREAS: readonly string[] = ["apiKeys", "changelog", "people"];
+
+/** Le chiavi che chi guarda vede; le revocate con `includeRevoked`. Mai il segreto. */
+export function useApiKeys({ includeRevoked = false }: { includeRevoked?: boolean } = {}) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: ["as", me, "apiKeys", "instance", includeRevoked] as const,
+    queryFn: () => api.instance.listApiKeys({ includeRevoked }),
+  });
+}
+
+/** Una chiave nuova, con la riconferma: il risultato porta il segreto, una volta. */
+export function useCreateApiKey() {
+  return useWrite((input: api.instance.ApiKeyInput) => api.instance.createApiKey(input), API_KEY_WRITE_AREAS, {
+    secret: true,
+  });
+}
+
+/** Un segreto nuovo, con la riconferma: il risultato lo porta, una volta. */
+export function useRegenerateApiKey() {
+  return useWrite((id: string) => api.instance.regenerateApiKey(id), API_KEY_WRITE_AREAS, { secret: true });
+}
+
+/** Cambia nome, perimetro, ruoli, tetto o scadenza. */
+export function useUpdateApiKey() {
+  return useWrite(
+    ([id, patch]: [string, api.instance.ApiKeyPatch]) => api.instance.updateApiKey(id, patch),
+    API_KEY_WRITE_AREAS,
+  );
+}
+
+/** Revoca una chiave: smette alla richiesta dopo. */
+export function useRevokeApiKey() {
+  return useWrite((id: string) => api.instance.revokeApiKey(id), API_KEY_WRITE_AREAS);
+}

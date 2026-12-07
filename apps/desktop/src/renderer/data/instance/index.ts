@@ -110,6 +110,20 @@ export {
   type WebhookInput,
   type WebhookView,
 } from "./webhook";
+// Chiavi API (API pubbliche, fetta 1).
+export {
+  API_KEY_RATE_LIMIT_DEFAULT,
+  API_KEY_RATE_LIMIT_MAX,
+  createApiKey,
+  getApiKey,
+  listApiKeys,
+  regenerateApiKey,
+  revokeApiKey,
+  updateApiKey,
+  type ApiKeyInput,
+  type ApiKeyPatch,
+  type ApiKeyView,
+} from "./apiKeys";
 export { getAiBlock, getQueuePause, getUploadsAllowed } from "./blocks";
 export {
   aiBlockFor,
@@ -142,6 +156,7 @@ export {
 export type { InstanceRefusal, InstanceResult } from "./types";
 export type {
   AiProvider,
+  ApiKeyRecord,
   AutomationRule,
   GitAccount,
   NightlyRow,

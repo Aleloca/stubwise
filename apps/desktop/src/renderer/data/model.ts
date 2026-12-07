@@ -30,6 +30,12 @@ export interface Person {
   departmentIds: string[];
   isClaude: boolean;
   /**
+   * L'utente di servizio di una chiave API (API pubbliche, fetta 1): non è una
+   * persona. Si nomina «Chiave <nome>» (`actorName`) e non si assegna, non si
+   * menziona, non è membro di niente. Assente = falso.
+   */
+  isApiKey?: boolean;
+  /**
    * Chiave di un `PRESET_ROLES` di `@stubwise/shared` (ruolo tipico della
    * persona). È solo seme: da qui `data/access/seed.ts` ricava il ruolo
    * d'istanza e le appartenenze; il ruolo vero sta nello stato `access`.

@@ -45,6 +45,7 @@ import { channelIdOf } from "./ChatColumn";
 import { useChannelName } from "./ChannelView";
 import { ChatAvatar } from "./MessageItem";
 import { PeoplePicker } from "./PeoplePicker";
+import { isHuman } from "../../domain/names";
 
 // Le impostazioni del canale (shape chat-manage.md §3): un pannello di 400px
 // nello stesso posto del thread (`?settings=1`, esclusivo con `?thread=`),
@@ -507,7 +508,7 @@ export function MembersSection({
   const selfBlocked = channel.visibility === "private" && !ids.includes(me);
   const candidates = (people ?? []).filter(
     (p) =>
-      !p.isClaude &&
+      isHuman(p) &&
       (project === undefined ||
         project.memberIds.includes(p.id) ||
         (selfBlocked && p.id === me)),
