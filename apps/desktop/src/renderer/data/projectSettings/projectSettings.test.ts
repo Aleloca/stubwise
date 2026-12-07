@@ -62,6 +62,8 @@ describe("le sezioni di Progetto → Settings, per persona", () => {
       "automations",
       "repositories",
       "integration",
+      // API pubbliche, fetta 1: le chiavi API del progetto.
+      "api-keys",
       "plugins",
       "usage",
       "changelog",

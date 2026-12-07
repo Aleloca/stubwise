@@ -3051,7 +3051,8 @@
       "integration": "Integrazione",
       "plugins": "Plugin",
       "usage": "Consumi",
-      "archive": "Archivia"
+      "archive": "Archivia",
+      "api-keys": "Chiavi API"
     },
     "members": {
       "intro": "Chi lavora su {{code}}, con quale ruolo, e cosa può fare ognuno oltre al ruolo.",
@@ -10997,7 +10998,8 @@
       "webhooks": "Webhook in uscita",
       "servers": "Server",
       "repositories": "Repository",
-      "status": "Stato dell'istanza"
+      "status": "Stato dell'istanza",
+      "api-keys": "Chiavi API"
     },
     "people": {
       "intro": "Tutte le persone di questa istanza: dove lavorano e cosa possono fare.",
@@ -14572,5 +14574,77 @@
   },
   "people": {
     "apiKey": "Chiave {{name}}"
+  },
+  "apiKeys": {
+    "title": "Chiavi API",
+    "intro": "Chiavi per i vostri server e le vostre dashboard. Una chiave non è di nessuno: continua a funzionare se chi l'ha creata cambia ruolo o se ne va. Usala solo da un server, mai da una pagina web.",
+    "introProject": "Le chiavi che arrivano a {{project}}, comprese quelle su tutti i progetti.",
+    "new": "Nuova chiave API",
+    "showRevoked": "Mostra revocate",
+    "empty": "Ancora nessuna chiave API.",
+    "loadError": "Non sono riuscito a caricare le chiavi API.",
+    "allProjects": "Tutti i progetti",
+    "hidden": "+{{count}} che non vedi",
+    "projectRole": "Ruolo di progetto: {{name}}",
+    "instanceRole": "Ruolo d'istanza: {{name}}",
+    "rate_one": "{{count}} richiesta al minuto",
+    "rate_other": "{{count}} richieste al minuto",
+    "lastUsed": "Usata l'ultima volta il {{date}}",
+    "neverUsed": "Mai usata",
+    "expires": "Scade il {{date}}",
+    "revoked": "Revocata",
+    "viewOnly": "Sola lettura",
+    "createdBy": "Creata da {{name}} il {{date}}",
+    "edit": "Modifica",
+    "editLabel": "Modifica {{name}}",
+    "regenerate": "Rigenera",
+    "regenerateLabel": "Rigenera {{name}}",
+    "revoke": "Revoca",
+    "revokeLabel": "Revoca {{name}}",
+    "revokeTitle": "Revocare {{name}}?",
+    "revokeBody": "Le richieste con questa chiave smettono subito di funzionare. Ciò che ha fatto resta nella storia.",
+    "revokedToast": "{{name}} revocata.",
+    "regenerateTitle": "Rigenerare {{name}}?",
+    "regenerateBody": "Il segreto attuale smette subito di funzionare: aggiornalo dove la chiave è usata. Il nuovo lo vedrai una volta.",
+    "regenerateAction": "rigenerare la chiave {{name}}",
+    "secret": {
+      "title": "Il segreto della chiave",
+      "note": "Non lo vedrai più: copialo ora.",
+      "usage": "Mandalo come Authorization: Bearer <segreto>, solo dal tuo server."
+    },
+    "dialog": {
+      "newTitle": "Nuova chiave API",
+      "editTitle": "Modifica {{name}}",
+      "name": "Nome",
+      "perimeter": "Progetti",
+      "all": "Tutti i progetti, anche quelli futuri",
+      "some": "Progetti scelti",
+      "perimeterLocked": "Questa chiave arriva anche a progetti che non vedi: i suoi progetti non si cambiano da qui.",
+      "projectRole": "Ruolo di progetto",
+      "instanceRole": "Ruolo d'istanza",
+      "instanceRoleHint": "Permessi fuori dai progetti. Una chiave non è mai amministratore dell'istanza.",
+      "noInstanceRole": "Nessuno",
+      "rate": "Richieste al minuto",
+      "expires": "Scade il",
+      "noExpiry": "Vuoto: non scade.",
+      "create": "Crea la chiave",
+      "save": "Salva",
+      "cancel": "Annulla",
+      "createAction": "creare la chiave {{name}}"
+    },
+    "errors": {
+      "forbidden": "Non puoi gestire questa chiave.",
+      "notFound": "Questa chiave non esiste più.",
+      "escalation": "Il ruolo dà permessi che qui non hai: {{permissions}}.",
+      "emptyPerimeter": "Scegli almeno un progetto, o tutti i progetti.",
+      "fullAdmin": "Una chiave non può essere amministratore dell'istanza: scegli un ruolo di progetto per tutti i progetti.",
+      "invalidExpiry": "La scadenza dev'essere nel futuro.",
+      "invalidRoleScope": "Scegli un ruolo del tipo giusto.",
+      "name": "Dai un nome alla chiave, fino a 80 caratteri.",
+      "rateLimit": "Le richieste al minuto vanno da 1 a 6000.",
+      "revoked": "Questa chiave è revocata: non si modifica.",
+      "projects": "Uno dei progetti non si può scegliere.",
+      "failed": "Non sono riuscito a salvare. Riprova."
+    }
   }
 }

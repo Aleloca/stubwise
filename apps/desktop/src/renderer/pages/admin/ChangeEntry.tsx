@@ -12,6 +12,8 @@ import type {
 } from "../../data/queries";
 import { ClaudeMark } from "../../components/ClaudeMark";
 import { capitalized, usePermissionWords } from "./parts";
+import { usePeople } from "../../data/queries";
+import { actorName } from "../../domain/names";
 
 // Una voce del registro delle modifiche (shape admin-audit.md, `ChangeEntry`).
 // È un FATTO: la frase viene dal template i18n del tipo (`templateKey`), con
@@ -401,8 +403,12 @@ function useDiffLine() {
 function useSentenceValues() {
   const { t } = useTranslation();
   const words = usePermissionWords();
+  const people = usePeople().data;
   return (entry: ChangeEntryView) => {
     const permission = entry.params.permission ?? entry.after ?? entry.before ?? "";
+    // API pubbliche, fetta 1: una voce scritta con una chiave dice «Key <nome>».
+    const by = people?.find((p) => p.id === entry.actorId);
+    const actor = by?.isApiKey ? actorName(t, by) : entry.actorName;
     // I parametri della voce (quelli del 9b: `kind`, `provider`, `ref`,
     // `check`, `scope`, vedi `instance/changeTypes.ts`) prima delle chiavi
     // calcolate, che vincono sempre.
@@ -411,10 +417,10 @@ function useSentenceValues() {
       // R.1414: chi non conosce la persona legge «Someone».
       actor:
         entry.via === "claude"
-          ? t("changelog.via.actor", { name: entry.actorName ?? t("changelog.someone") })
+          ? t("changelog.via.actor", { name: actor ?? t("changelog.someone") })
           : entry.viaClaudeCode
-            ? t("changelog.via.claudeCode", { name: entry.actorName ?? t("changelog.someone") })
-            : (entry.actorName ?? t("changelog.someone")),
+            ? t("changelog.via.claudeCode", { name: actor ?? t("changelog.someone") })
+            : (actor ?? t("changelog.someone")),
       // Il nome di un oggetto che è una parola di Stubwise (l'operazione di
       // `model.changed`) si traduce; un nome dato da una persona resta com'è.
       object: entry.objectLabelKey ? t(entry.objectLabelKey) : entry.object.label,

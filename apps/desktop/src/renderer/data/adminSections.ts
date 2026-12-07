@@ -46,6 +46,8 @@ const INSTANCE_WRITES = [
   "plugins.manage",
   "integrations.manage",
   "monitor.manage",
+  // API pubbliche, fetta 1.
+  "api_keys.manage",
 ] as const;
 
 function sees(viewer: Viewer, section: AdminSection): boolean {
@@ -71,6 +73,9 @@ function sees(viewer: Viewer, section: AdminSection): boolean {
       return can(viewer, "integrations.manage");
     case "storage":
       return can(viewer, "settings.manage");
+    case "api-keys":
+      // API pubbliche, fetta 1: tutte le chiavi; quelle di un progetto stanno in Progetto → Settings.
+      return can(viewer, "api_keys.manage");
     case "servers":
       return can(viewer, "monitor.manage");
     case "repositories":
@@ -201,6 +206,8 @@ export function projectSettingsAccess(
     automations: writable(member, settings, "manageProjectSettings"),
     repositories: writable(has("repos.view"), has("repos.manage"), "manageRepos"),
     integration: writable(member, settings || has("repos.manage"), "manageProjectSettings"),
+    // API pubbliche, fetta 1: le chiavi le vede e le crea chi gestisce le impostazioni (403 altrimenti).
+    "api-keys": writable(settings, settings, "manageProjectSettings"),
     plugins: writable(member, settings, "manageProjectSettings"),
     usage: readOnly(has("project.usage.view")),
     changelog: readOnly(MANAGE_PROJECT.some((p) => has(p))),

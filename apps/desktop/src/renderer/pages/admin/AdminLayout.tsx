@@ -18,6 +18,7 @@ import { WebhookPage } from "./integrations/WebhooksPage";
 import { PluginsPage } from "./integrations/PluginsPage";
 import { StoragePage } from "./integrations/StoragePage";
 import { WebhooksPage } from "./integrations/WebhooksPage";
+import { ApiKeysPage } from "./integrations/ApiKeysPage";
 import { ServerDetail } from "../servers/ServerDetail";
 import { InstanceStatusPage } from "./instance/InstanceStatusPage";
 import { RepositoriesAdminPage } from "./instance/RepositoriesAdminPage";
@@ -122,6 +123,7 @@ function SectionBody({ section }: { section: AdminSection }) {
   if (section === "google") return <GooglePage />;
   if (section === "storage") return <StoragePage />;
   if (section === "webhooks") return <WebhooksPage />;
+  if (section === "api-keys") return <ApiKeysPage />;
   if (section === "servers") return <ServersAdminPage />;
   if (section === "repositories") return <RepositoriesAdminPage />;
   // L'ultima voce: Instance status (area 9b, Task 13).

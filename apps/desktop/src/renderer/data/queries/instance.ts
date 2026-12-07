@@ -12,6 +12,9 @@ import { RUN_AREAS, useSessionPersonId, useWrite } from "../queries";
 export type { UsageDimension, UsageRange, UsageRow, UsageView } from "../instance/usage";
 export { OTHER_PROJECTS_KEY } from "../instance/constants";
 export type {
+  ApiKeyInput,
+  ApiKeyPatch,
+  ApiKeyView,
   AutomationRule,
   AutomationSettings,
   BudgetSaveEffect,

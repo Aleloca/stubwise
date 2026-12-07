@@ -1043,6 +1043,8 @@ describe("aree non integrate nella build app", () => {
     // Dall'area 8, F4a, ogni sezione di progetto è accesa; dal ritiro del web
     // vecchio (inventario 1.3) anche ogni voce delle impostazioni.
     for (const { id } of PROJECT_SETTINGS_SECTIONS) {
+      // API pubbliche, fetta 1: «API keys» si accende col livello vero (rotte del Task 6).
+      if (id === "api-keys") continue;
       expect(isIntegrated({ kind: "projectSettings", name: id }), id).toBe(true);
     }
   });
