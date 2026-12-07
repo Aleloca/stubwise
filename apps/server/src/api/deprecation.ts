@@ -71,12 +71,20 @@ export function becomesRequired<T extends z.ZodType>(schema: T, d: DeprecationDa
   return schema.meta({ "x-becomes-required": true, ...markers(d) }) as T;
 }
 
-/** Hook `onSend`: `Deprecation: @<epoch di since>` e `Sunset: <HTTP-date di sunset>` sulle rotte deprecate. */
-export async function deprecationHeaders(request: FastifyRequest, reply: FastifyReply, payload: unknown): Promise<unknown> {
+/**
+ * Hook `onSend`: `Deprecation: @<epoch di since>` e `Sunset: <HTTP-date di sunset>` sulle rotte deprecate.
+ *
+ * SINCRONO (stile callback), non `async`: un hook `onSend` asincrono su OGNI
+ * rotta rimanda la scrittura di ogni risposta a un tick dopo. Un handler async
+ * che chiama `reply.send()` senza restituire `reply` (le chat dei Docs in
+ * modalità json) finiva prima che la risposta risultasse inviata: Fastify
+ * rispondeva una seconda volta, `ERR_HTTP_HEADERS_SENT`.
+ */
+export function deprecationHeaders(request: FastifyRequest, reply: FastifyReply, payload: unknown, done: (err: Error | null, payload?: unknown) => void): void {
   const d = request.routeOptions.config?.deprecation;
   if (d) {
     reply.header("Deprecation", `@${Math.floor(parseDate(d.since).getTime() / 1000)}`);
     reply.header("Sunset", parseDate(d.sunset).toUTCString());
   }
-  return payload;
+  done(null, payload);
 }
