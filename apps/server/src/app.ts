@@ -1027,10 +1027,11 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   // Area 9, F3: i webhook in uscita.
   void app.register(outgoingWebhookRoutes, { prefix: "/api/settings/webhooks" });
   // Cassaforte delle credenziali: attivazione, chiavi delle persone, kit di recupero.
-  void app.register(vaultRoutes, { prefix: "/api/vault" });
+  // Review della #195: la cassaforte è interna, una chiave API non la tocca (`vault`).
+  void app.register(apiInternal("vault", vaultRoutes), { prefix: "/api/vault" });
   // Credenziali della cassaforte: `/api/projects/:projectId/credentials...`,
   // `/api/credentials/:id...` e «le mie» in `/api/vault/credentials`.
-  void app.register(credentialRoutes, { prefix: "/api" });
+  void app.register(apiInternal("vault", credentialRoutes), { prefix: "/api" });
   // Caselle Google PERSONALI e flusso OAuth. Prefisso a sé (`/api/me/google`)
   // e non dentro mePrefsRoutes perché una sola delle sue rotte — il callback —
   // è pubblica e ha un rate limit, e mescolarla con le preferenze significherebbe
