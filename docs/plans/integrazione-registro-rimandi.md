@@ -2157,6 +2157,18 @@ Design: `docs/plans/2026-11-11-integrazione-area5-docs-design.md`. Fetta 1
   elenca la chiave solo a chi può nominarla: altrove compare come una persona
   sconosciuta.
 
+## API pubbliche, fetta 2 (7 dic 2026, `docs/plans/2026-12-07-api-pubbliche-piano-2-compatibilita.md`)
+
+- **Il flusso delle automazioni nella spec pubblica** *(S)*: `AutomationFlow`,
+  lo stato di un'esecuzione e il corpo di un evento d'esempio sono
+  `x-stubwise-opaque` (fuori dalla promessa di compatibilità). Descriverli
+  vuol dire congelarne la forma: si fa quando il motore delle automazioni è
+  stabile.
+- **Il diff delle unioni ramo per ramo** *(S)*: `diffContracts` confronta un
+  `anyOf`/`oneOf` sui rami insieme; spostare un campo fra due rami non si
+  vede. Un confronto per ramo vuole un modo di appaiare i rami (un
+  discriminante dichiarato).
+
 ## Trasversali
 
 - **La pagina a sé della cassaforte su un'ORIGINE separata** *(S, seconda
