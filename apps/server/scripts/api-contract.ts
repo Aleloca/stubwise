@@ -61,16 +61,17 @@ export interface RunContractResult {
 
 const describe = (c: ContractChange) => `  ${c.kind}${c.breaking ? " (breaking)" : ""}: ${c.where}${c.sunset ? ` (sunset ${c.sunset})` : ""}`;
 
-function violations(changes: ContractChange[], today: string): string[] {
+/** `acceptedOn`: il giorno da cui contano i 3 mesi di una deprecazione (vedi `deprecationViolations`). */
+function violations(changes: ContractChange[], today: string, acceptedOn: string | ((change: ContractChange) => string) = today): string[] {
   const out: string[] = [];
   const breaking = breakingViolations(changes, today);
   if (breaking.length > 0) {
     out.push("Breaking changes not allowed (only what was deprecated with a past sunset can be removed):");
     out.push(...breaking.map(describe));
   }
-  const deprecations = deprecationViolations(changes, today);
+  const deprecations = deprecationViolations(changes, acceptedOn);
   if (deprecations.length > 0) {
-    out.push("Deprecations with a sunset less than 3 months from today:");
+    out.push("Deprecations with a sunset less than 3 months after they were accepted:");
     out.push(...deprecations.map(describe));
   }
   return out;
@@ -112,13 +113,17 @@ export function runContract(opts: RunContractOptions): RunContractResult {
       messages.push(`The base has no ${SNAPSHOT_PATH}: base checks skipped.`);
     } else {
       const diff = diffContracts(opts.base.snapshot, committed.snapshot);
-      const bad = violations(diff, today);
+      const known = new Set(opts.base.changes.map((e) => JSON.stringify(e)));
+      const fresh = committed.changes.filter((e) => !known.has(JSON.stringify(e)));
+      // I 3 mesi di una deprecazione si contano dal giorno della voce che la nomina (quando è stata
+      // accettata), non da oggi: altrimenti diventerebbe rossa il giorno dopo, sulla PR e su main.
+      const acceptedOn = new Map<string, string>();
+      for (const e of fresh) for (const c of e.changes) if (!acceptedOn.has(c.where)) acceptedOn.set(c.where, e.date);
+      const bad = violations(diff, today, (c) => acceptedOn.get(c.where) ?? today);
       if (bad.length > 0) {
         ok = false;
         messages.push(`From the base to ${SNAPSHOT_PATH}:`, ...bad);
       }
-      const known = new Set(opts.base.changes.map((e) => JSON.stringify(e)));
-      const fresh = committed.changes.filter((e) => !known.has(JSON.stringify(e)));
       const uncovered = uncoveredChanges(fresh, diff);
       if (uncovered.length > 0) {
         ok = false;
@@ -134,15 +139,27 @@ function readJson<T>(path: string): T | null {
   return existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as T) : null;
 }
 
-/** Un file in un ref; null se non c'è. */
+/**
+ * Un file in un ref; null se il file non c'è in quel ref. Un ref che non si
+ * risolve (vuoto, sbagliato, non scaricato) LANCIA: non è una base senza copia,
+ * e saltare i controlli in verde nasconderebbe il problema.
+ */
 export function gitShow(repo: string, ref: string, path: string): string | null {
+  const git = (args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 256 * 1024 * 1024 });
   try {
-    // La copia pesa qualche MB: il maxBuffer di default (1 MB) la troncherebbe
-    // in un errore, e la base sembrerebbe senza copia (controlli saltati).
-    return execFileSync("git", ["show", `${ref}:${path}`], { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 256 * 1024 * 1024 });
+    if (ref === "") throw new Error("empty");
+    git(["cat-file", "-e", `${ref}^{commit}`]);
+  } catch {
+    throw new Error(`base ref ${JSON.stringify(ref)} does not resolve to a commit`);
+  }
+  try {
+    git(["cat-file", "-e", `${ref}:${path}`]);
   } catch {
     return null;
   }
+  // Il file c'è: un errore qui (il maxBuffer: la copia pesa qualche MB, e quello di
+  // default è 1 MB) lancia invece di far sembrare la base senza copia.
+  return git(["show", `${ref}:${path}`]);
 }
 
 async function main(): Promise<void> {
@@ -170,10 +187,18 @@ async function main(): Promise<void> {
     changes: readJson<ChangelogEntry[]>(join(repo, CHANGES_PATH)) ?? [],
   };
   let base: ContractFiles | undefined;
-  const ref = flag("--base");
-  if (mode === "check" && ref) {
-    const snapshot = gitShow(repo, ref, SNAPSHOT_PATH);
-    const changes = gitShow(repo, ref, CHANGES_PATH);
+  // `--base` senza valore (un BASE_SHA vuoto in CI) non è «nessuna base»: gitShow lo rifiuta.
+  const ref = args.includes("--base") ? (flag("--base") ?? "") : undefined;
+  if (mode === "check" && ref !== undefined) {
+    let snapshot: string | null;
+    let changes: string | null;
+    try {
+      snapshot = gitShow(repo, ref, SNAPSHOT_PATH);
+      changes = gitShow(repo, ref, CHANGES_PATH);
+    } catch (error) {
+      process.stderr.write(`${(error as Error).message}: the base checks cannot run.\n`);
+      process.exit(1);
+    }
     base = { snapshot: snapshot ? (JSON.parse(snapshot) as OpenApiDoc) : null, changes: changes ? (JSON.parse(changes) as ChangelogEntry[]) : [] };
   }
   const result = runContract({ mode, repo, generated, committed, ...(base ? { base } : {}), today });

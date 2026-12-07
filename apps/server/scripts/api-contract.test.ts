@@ -93,6 +93,14 @@ describe("runContract --check", () => {
     expect(r.messages.join("\n")).toContain("  GET /x 200:b");
   });
 
+  it("con base: una deprecazione accettata il 7/12 con sunset 7/3 resta buona il giorno dopo (3 mesi dalla data della voce)", () => {
+    const marked = spec({ a: { type: "string", deprecated: true, "x-sunset": "2027-03-07" } });
+    const changes: ChangelogEntry[] = [...FIRST, { date: "2026-12-07", changes: [{ kind: "deprecated", where: "GET /x 200:a", sunset: "2027-03-07" }] }];
+    const r = runContract({ ...base, today: "2026-12-08", generated: marked, committed: { snapshot: marked, changes }, base: { snapshot: A, changes: FIRST } });
+    expect(r.messages).toEqual(["Public API contract: ok."]);
+    expect(r.ok).toBe(true);
+  });
+
   it("una base senza copia: i controlli sulla base si saltano", () => {
     const r = runContract({ ...base, generated: A, committed: { snapshot: A, changes: FIRST }, base: { snapshot: null, changes: [] } });
     expect(r.ok).toBe(true);
@@ -107,5 +115,11 @@ describe("gitShow", () => {
     expect(text).not.toBeNull();
     expect(text!.length).toBeGreaterThan(1024 * 1024);
     expect(gitShow(repo, "HEAD", "docs/api/does-not-exist.json")).toBeNull();
+  });
+
+  it("un ref che non si risolve non è «file assente»: lancia, e il controllo fallisce invece di saltare", () => {
+    const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+    expect(() => gitShow(repo, "0000000000000000000000000000000000000000", SNAPSHOT_PATH)).toThrow(/base ref/);
+    expect(() => gitShow(repo, "", SNAPSHOT_PATH)).toThrow(/base ref/);
   });
 });

@@ -103,7 +103,10 @@ jobs:
           EVENT: ${{ github.event_name }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          if [ "$EVENT" = "pull_request" ]; then BASE="$BASE_SHA"; else BASE="HEAD^"; fi
+          if [ "$EVENT" = "pull_request" ]; then
+            if [ -z "$BASE_SHA" ]; then echo "pull_request senza base.sha: il controllo sulla base non si può saltare"; exit 1; fi
+            BASE="$BASE_SHA"
+          else BASE="HEAD^"; fi
           pnpm --filter @stubwise/server exec tsx scripts/api-contract.ts --check --base "$BASE"
 
       # La nuova app (integrazione area 2, fetta 1): il renderer dell'app
