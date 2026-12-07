@@ -552,13 +552,6 @@ describe("parità MCP: ogni rotta dichiara config.mcp", () => {
       "GET /api/client-links/suggestions",
       "PUT /api/client-links/:key",
       "DELETE /api/client-links/:key",
-      "GET /api/projects/:projectId/support/conversations",
-      "GET /api/support/search",
-      "GET /api/support/conversations/by-code/:code",
-      "GET /api/support/conversations/by-code/:code/preview",
-      "POST /api/support/conversations/by-code/:code/replies",
-      "POST /api/support/conversations/by-code/:code/request",
-      "POST /api/support/conversations/by-code/:code/not-concluded",
       // Dai lotti 2 e 3 di 94.
       "GET /api/me/releases",
       "GET /api/drive/files/:id/open",

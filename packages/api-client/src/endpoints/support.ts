@@ -3,7 +3,7 @@ import {
   supportConversationSchema,
   supportCustomerPreviewSchema,
   supportOpenRequestResultSchema,
-  supportSearchResultSchema,
+  supportSearchListSchema,
   type Reader,
   type SupportConversation,
   type SupportCustomerPreview,
@@ -11,7 +11,6 @@ import {
   type SupportReplyBody,
   type SupportSearchResult,
 } from "@stubwise/shared";
-import { z } from "zod";
 import type { ApiRequest } from "../client.js";
 import { seg, toQuery } from "../query.js";
 
@@ -22,7 +21,6 @@ import { seg, toQuery } from "../query.js";
  * widget (maintainer, 14 nov 2026): la risposta è solo per il collaboratore
  * del canale `mcp`.
  */
-const searchListSchema = z.object({ items: z.array(supportSearchResultSchema) });
 
 export function createSupportEndpoints(request: ApiRequest) {
   const byCode = (code: string) => `/api/support/conversations/by-code/${seg(code)}`;
@@ -36,7 +34,7 @@ export function createSupportEndpoints(request: ApiRequest) {
      * caratteri: nessuna.
      */
     async search(q: string): Promise<Reader<SupportSearchResult>[]> {
-      return (await request("GET", `/api/support/search${toQuery({ q })}`, undefined, searchListSchema)).items;
+      return (await request("GET", `/api/support/search${toQuery({ q })}`, undefined, supportSearchListSchema)).items;
     },
     get(code: string): Promise<Reader<SupportConversation>> {
       return request("GET", byCode(code), undefined, supportConversationSchema);

@@ -119,6 +119,9 @@ export type SupportSearchResult = z.infer<typeof supportSearchResultSchema>;
 
 export const supportConversationListSchema = z.object({ items: z.array(supportConversationSchema) });
 
+/** `GET /api/support/search` (fetta 2 delle API pubbliche: lo stesso schema per server e api-client). */
+export const supportSearchListSchema = z.object({ items: z.array(supportSearchResultSchema) });
+
 /** `GET …/by-code/:code/preview`: ESATTAMENTE ciò che vede il cliente. Mai un nome, una stima, un commento. */
 export const supportCustomerPreviewSchema = z.object({
   status: customerStatusSchema,
