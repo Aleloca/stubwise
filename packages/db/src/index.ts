@@ -99,3 +99,5 @@ export {
 // Le card di una proposta della posta che non è più da decidere (superata o risolta).
 export { closeProposalCards } from "./email-proposal-cards.js";
 export { mailboxTakesProposals } from "./mail-classify-gate.js";
+// Fetta 3 di «API pubbliche»: il token di resa dei webhook delle chiavi (worker → server).
+export * from "./webhook-render-token.js";

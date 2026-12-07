@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
@@ -188,6 +188,32 @@ export async function commentRoutes(instance: FastifyInstance): Promise<void> {
         .orderBy(asc(comments.createdAt), asc(comments.id));
       const derive = await loadCommentProjection(app.db, ticketId, rows, viewerOf(request));
       return rows.map((row) => toPublicComment(row, derive(row)));
+    },
+  );
+
+  /**
+   * UN commento (fetta 3 di «API pubbliche»): la resa di `comment.created` e
+   * `comment.updated` per i webhook delle chiavi, e una lettura dell'API. La
+   * stessa forma dell'elenco; un commento di un altro ticket è 404.
+   */
+  app.get(
+    "/:commentId",
+    {
+      config: { access: onTicket("member"), mcp: { action: "comments.get", summary: "Un commento di un ticket o di una task, dal suo id.", effect: "read" } },
+      schema: {
+        params: commentParamsSchema,
+        response: { 200: commentSchema, 404: errorSchema, ...authErrorResponses },
+      },
+    },
+    async (request, reply) => {
+      const { ticketId, commentId } = request.params;
+      const rows = await app.db
+        .select()
+        .from(comments)
+        .where(and(eq(comments.ticketId, ticketId), eq(comments.id, commentId)));
+      if (rows.length === 0) return apiError(reply, 404, "comment_not_found", "Comment not found");
+      const derive = await loadCommentProjection(app.db, ticketId, rows, viewerOf(request));
+      return toPublicComment(rows[0]!, derive(rows[0]!));
     },
   );
 
