@@ -1,0 +1,64 @@
+import { describe, expect, expectTypeOf, it } from "vitest";
+import { z } from "zod";
+import type { Automation, AutomationRun } from "../automations/types.js";
+import type {
+  AutomationDetail,
+  AutomationOrigin,
+  AutomationRow,
+  AutomationRunRow,
+  AutomationTestClaudeResult,
+  AutomationTestEstimate,
+  ProjectAutomationsView,
+  SimulationClientProject,
+  SimulationExamplesView,
+} from "../automations/views.js";
+import type { FlowIssue } from "../automations/validate.js";
+import {
+  automationDetailSchema,
+  automationOriginSchema,
+  automationRowSchema,
+  automationRunRowSchema,
+  automationRunSchema,
+  automationSchema,
+  automationTestClaudeResponseSchema,
+  automationTestEstimateSchema,
+  flowIssueSchema,
+  projectAutomationsViewSchema,
+  simulationClientProjectSchema,
+  simulationExamplesViewSchema,
+} from "./automation-views.js";
+
+// Fetta 2 di «API pubbliche», Task 5: gli schemi delle Automations sono la
+// STESSA forma dei tipi che il server restituisce (tsc: un campo dimenticato
+// sparirebbe dalla risposta). Le parti del motore sono opache.
+
+describe("schemi delle Automations ≡ i tipi del servizio", () => {
+  it("automazione, riga, dettaglio, esecuzione, problemi del flusso", () => {
+    expectTypeOf<z.output<typeof automationSchema>>().toEqualTypeOf<Automation>();
+    expectTypeOf<z.output<typeof automationRowSchema>>().toEqualTypeOf<AutomationRow>();
+    expectTypeOf<z.output<typeof automationDetailSchema>>().toEqualTypeOf<AutomationDetail>();
+    expectTypeOf<z.output<typeof automationRunSchema>>().toEqualTypeOf<AutomationRun>();
+    expectTypeOf<z.output<typeof automationRunRowSchema>>().toEqualTypeOf<AutomationRunRow>();
+    expectTypeOf<z.output<typeof flowIssueSchema>>().toEqualTypeOf<FlowIssue>();
+  });
+
+  it("la prova, la sezione del progetto, l'origine", () => {
+    expectTypeOf<z.output<typeof simulationExamplesViewSchema>>().toEqualTypeOf<SimulationExamplesView>();
+    expectTypeOf<z.output<typeof automationTestEstimateSchema>>().toEqualTypeOf<AutomationTestEstimate>();
+    expectTypeOf<z.output<typeof simulationClientProjectSchema>>().toEqualTypeOf<SimulationClientProject>();
+    expectTypeOf<z.output<typeof projectAutomationsViewSchema>>().toEqualTypeOf<ProjectAutomationsView>();
+    expectTypeOf<z.output<typeof automationOriginSchema>>().toEqualTypeOf<AutomationOrigin>();
+    // Il passo di Claude: i campi del tipo, più il costo; il resto della risposta di Claude resta.
+    expectTypeOf<z.output<typeof automationTestClaudeResponseSchema>>().toMatchTypeOf<AutomationTestClaudeResult & { costUsd: number | null }>();
+  });
+
+  it("il flusso e il registro sono opachi nella spec", () => {
+    const json = JSON.stringify(z.toJSONSchema(automationDetailSchema, { unrepresentable: "any" }));
+    expect(json).toContain('"x-stubwise-opaque":"AutomationFlow"');
+    expect(json).toContain('"x-stubwise-opaque":"RunLog"');
+  });
+
+  it("la risposta di Claude tiene i suoi campi liberi", () => {
+    expect(automationTestClaudeResponseSchema.parse({ reason: "ok", costUsd: null, extra: 1 })).toEqual({ reason: "ok", costUsd: null, extra: 1 });
+  });
+});
