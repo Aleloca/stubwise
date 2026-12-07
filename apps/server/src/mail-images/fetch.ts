@@ -1,6 +1,4 @@
-import { Resolver } from "node:dns/promises";
-import { Agent, request as httpsRequest } from "node:https";
-import { isIP } from "node:net";
+import { createNodeHttpsRequest, resolvePublicAddresses } from "@stubwise/notifications";
 import { checkImageUrl, isBlockedAddress } from "./address.js";
 
 // La richiesta del proxy delle immagini verso il mittente (design
@@ -67,64 +65,17 @@ function declaredType(value: string | undefined): string {
 }
 
 /**
- * Il trasporto di Node verso il mittente. Le opzioni servono SOLO ai test
- * d'integrazione (un server TLS locale): la porta, la CA che lo firma e
- * l'indirizzo a cui connettersi davvero al posto di quello controllato. In
- * produzione: 443, le CA di sistema, l'indirizzo controllato.
+ * Il trasporto di Node verso il mittente: quello condiviso coi webhook in
+ * uscita (`createNodeHttpsRequest` di `@stubwise/notifications`), con la sola
+ * GET. Le opzioni servono SOLO ai test d'integrazione (un server TLS locale).
  */
 export function createNodeRequest(opts: { port?: number; ca?: string | Buffer; connectAddress?: (checked: string) => string } = {}): ImageFetchDeps["request"] {
-  // Un agent esplicito, senza keep-alive (revisione M2): niente proxy
-  // d'ambiente (`HTTPS_PROXY`, `NODE_USE_ENV_PROXY`) e niente socket riusati
-  // fra un mittente e l'altro.
-  const agent = new Agent({ keepAlive: false, ...(opts.ca ? { ca: opts.ca } : {}) });
-  return ({ host, address, headers, signal, url }) =>
-    new Promise((resolve, reject) => {
-      const target = opts.connectAddress ? opts.connectAddress(address) : address;
-      const family = isIP(target);
-      const literal = isIP(host) !== 0;
-      const req = httpsRequest(
-        {
-          agent,
-          host,
-          // SNI e certificato del NOME (senza il punto finale, revisione M5); un IP letterale non ha SNI.
-          ...(literal ? {} : { servername: host }),
-          port: opts.port ?? 443,
-          path: `${url.pathname}${url.search}`,
-          method: "GET",
-          headers,
-          signal,
-          // La connessione va all'indirizzo GIÀ controllato: il DNS non si
-          // rilegge fra il controllo e la connessione (DNS rebinding). Da
-          // Node 20 `autoSelectFamily` chiede `{ all: true }` e vuole un
-          // elenco (revisione I1).
-          lookup: (_host, lookupOpts, cb) => {
-            if ((lookupOpts as { all?: boolean } | undefined)?.all) (cb as unknown as (e: null, a: { address: string; family: number }[]) => void)(null, [{ address: target, family }]);
-            else cb(null, target, family);
-          },
-          timeout: CONNECT_TIMEOUT_MS,
-        },
-        (res) => {
-          const out: Record<string, string | undefined> = {};
-          for (const [k, v] of Object.entries(res.headers)) out[k] = Array.isArray(v) ? v[0] : v;
-          resolve({ status: res.statusCode ?? 0, headers: out, body: res });
-        },
-      );
-      req.on("timeout", () => req.destroy(new Error("connect timeout")));
-      req.on("error", reject);
-      req.end();
-    });
+  const request = createNodeHttpsRequest(opts);
+  return (req) => request({ ...req, method: "GET" });
 }
 
-/**
- * Il DNS con c-ares (`dns.Resolver`), un tentativo e un timeout: non usa il
- * threadpool di libuv (`getaddrinfo`), quindi un autoritativo muto non ferma
- * scrypt dei login né il resto del server (revisione I2). A e AAAA insieme.
- */
-const resolver = new Resolver({ timeout: DNS_TIMEOUT_MS, tries: 1 });
-async function resolveAll(host: string): Promise<string[]> {
-  const [v4, v6] = await Promise.allSettled([resolver.resolve4(host), resolver.resolve6(host)]);
-  return [...(v4.status === "fulfilled" ? v4.value : []), ...(v6.status === "fulfilled" ? v6.value : [])];
-}
+/** Il DNS con c-ares, un tentativo e un timeout (condiviso coi webhook in uscita). */
+const resolveAll = resolvePublicAddresses;
 
 const defaultDeps: ImageFetchDeps = { resolve: resolveAll, request: createNodeRequest(), totalMs: TOTAL_TIMEOUT_MS };
 

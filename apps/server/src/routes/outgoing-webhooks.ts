@@ -53,7 +53,7 @@ export async function outgoingWebhookRoutes(instance: FastifyInstance): Promise<
     "/",
     {
       config: { access: MANAGE, reauth: true },
-      schema: { body: createOutgoingWebhookSchema, response: { 201: outgoingWebhookWithSecretSchema, 409: roleRuleErrorSchema, ...authErrorResponses } },
+      schema: { body: createOutgoingWebhookSchema, response: { 201: outgoingWebhookWithSecretSchema, 400: roleRuleErrorSchema, 409: roleRuleErrorSchema, ...authErrorResponses } },
     },
     async (request, reply) =>
       guard(reply, async () => reply.code(201).send(await createWebhook(app.db, app.encryptionKey, request.user!, request.body))),
@@ -63,7 +63,7 @@ export async function outgoingWebhookRoutes(instance: FastifyInstance): Promise<
     "/:id",
     {
       config: { mcp: { action: "settings.updateWebhook", summary: "Modifica un webhook in uscita: nome, URL, formato, eventi, acceso o spento.", effect: "write", note: "Un URL nuovo chiede la riconferma: da qui session_required. Vale per tutta l'istanza, non solo per chi la cambia. Gli URL dei webhook sono credenziali al portatore (Slack, Discord): l'MCP li nasconde, si vedono dall'app.", redact: ["url"] }, access: MANAGE, partialReauth: true },
-      schema: { params: idParams, body: updateOutgoingWebhookSchema, response: { 200: outgoingWebhookViewSchema, 404: errorSchema, ...authErrorResponses } },
+      schema: { params: idParams, body: updateOutgoingWebhookSchema, response: { 200: outgoingWebhookViewSchema, 400: roleRuleErrorSchema, 404: errorSchema, ...authErrorResponses } },
     },
     async (request, reply) => {
       // Cambiare l'URL chiede la riconferma; nome, formato, eventi e interruttore no.
@@ -101,6 +101,6 @@ export async function outgoingWebhookRoutes(instance: FastifyInstance): Promise<
       config: { mcp: { action: "settings.testWebhook", summary: "Manda un evento di prova a un webhook in uscita.", effect: "write", note: "Parte una chiamata vera verso fuori." }, access: MANAGE },
       schema: { params: idParams, response: { 200: outgoingWebhookTestResultSchema, 404: errorSchema, ...authErrorResponses } },
     },
-    async (request, reply) => guard(reply, () => testWebhook(app.db, app.encryptionKey, request.params.id, app.publicUrl)),
+    async (request, reply) => guard(reply, () => testWebhook(app.db, app.encryptionKey, request.params.id, app.publicUrl, app.publicHttps)),
   );
 }

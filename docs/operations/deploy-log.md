@@ -9044,3 +9044,21 @@ deploy o di un rollback che la tocca.
   «Stubwise API key…» in Ruoli. La 0259 non si annulla: colonne, tabelle e
   vista restano, e il codice di prima non le legge (una vista con righe
   `api_key` di chiavi revocate non ne ha).
+- **«Webhook in uscita anti-SSRF» (7 dic 2026, fetta 3 di «API pubbliche»,
+  decisione del maintainer)**: ramo `pr/api-webhook`. I webhook in uscita
+  d'istanza (Impostazioni → Webhook) passano dal client condiviso coi webhook
+  delle chiavi (`postPublicHttps` di `@stubwise/notifications`): solo `https`
+  sulla 443, DNS risolto dal server e solo su indirizzi pubblici
+  (connessione all'IP controllato), nessun redirect seguito. Creare o
+  modificare un webhook verso un indirizzo interno, `localhost`, una porta
+  diversa da 443 o con credenziali nell'URL risponde 400 `url_not_public`.
+  ⚠️ **Un webhook GIÀ salvato verso un indirizzo interno smette di
+  consegnare** (le consegne falliscono e vanno in errore come oggi): «Prova»
+  nelle Impostazioni lo mostra. Prima del deploy, per vederli:
+  ```sql
+  select id, name, url from outgoing_webhooks
+   where url !~* '^https://' or url ~* '^https://(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.|169\.254\.|\[)' or url ~ '^https://[^/]+:[0-9]+';
+  ```
+  Nessuna migrazione, nessuna env. **Ordine**: `server` e `worker` (il worker
+  consegna, il server fa la prova). **Rollback**: scendono senza pulizie.
+

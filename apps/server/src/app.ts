@@ -62,6 +62,7 @@ import { projectArchiveRoutes } from "./routes/project-archive.js";
 import { projectClientRoutes } from "./routes/project-clients.js";
 import { apiKeyRoutes } from "./routes/api-keys.js";
 import { apiInternal, markMcpClientRoutes } from "./api/public-surface.js";
+import { defaultPublicHttpsDeps, type PublicHttpsDeps } from "@stubwise/notifications";
 import { detachedRepositoryRoutes } from "./routes/detached-repositories.js";
 import { projectQueueRoutes } from "./routes/project-queue.js";
 import { projectSecretRoutes } from "./routes/project-secrets.js";
@@ -172,6 +173,11 @@ declare module "fastify" {
      * da registrare sul provider git.
      */
     publicUrl: string;
+    /**
+     * Le richieste verso l'esterno dei webhook (anti-SSRF, fetta 3 di «API
+     * pubbliche»): DNS e connessione. Di norma quelli di Node; i test le iniettano.
+     */
+    publicHttps: PublicHttpsDeps;
     /** Lotto 10: la cassaforte dal desktop è accesa (`VAULT_DESKTOP`, BuildAppOptions.vaultDesktop). */
     vaultDesktop: boolean;
     /**
@@ -317,6 +323,8 @@ export interface BuildAppOptions {
    * configurazione automatica del webhook.
    */
   publicUrl?: string;
+  /** Solo test: DNS e connessione finti per i webhook in uscita (`postPublicHttps`). */
+  publicHttps?: PublicHttpsDeps;
   /**
    * Limite di rate per POST /ingest/:slug, contato per chiave di ingestion.
    * Override pensato per i test; default 300 richieste al minuto.
@@ -570,6 +578,7 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   // esplode solo chi compone l'URL del webhook senza averlo configurato.
   const publicUrl = opts.publicUrl?.replace(/\/+$/, "");
   app.decorate("vaultDesktop", opts.vaultDesktop ?? false);
+  app.decorate("publicHttps", opts.publicHttps ?? defaultPublicHttpsDeps);
   app.decorate("publicUrl", {
     getter(): string {
       if (!publicUrl) {
