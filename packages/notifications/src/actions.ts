@@ -572,10 +572,11 @@ export function openUrl(
     case "automation.notify":
     case "automation.paused":
       return publicUrl ? appUrl(base, { to: "automation", automationCode: event.automationCode, runNumber: event.runNumber }) : "";
-    // Fetta 3 di «API pubbliche»: la sezione delle chiavi dell'Amministrazione
-    // (la pagina del webhook arriva con l'app; il link profondo si aggiunge allora).
+    // Fetta 3 di «API pubbliche»: la pagina del webhook. La radice
+    // (Amministrazione o progetto) la sceglie l'app a lettura, coi permessi di
+    // chi apre: il link non dipende da quelli del momento della publish.
     case "api_key.webhook_disabled":
-      return publicUrl ? appUrl(base, { to: "route", route: "/admin/api-keys" }) : "";
+      return publicUrl ? appUrl(base, { to: "apiKeyWebhook", keyId: event.keyId, webhookId: event.webhookId }) : "";
     case "ticket.created":
     case "job.pr_closed":
     case "job.held":

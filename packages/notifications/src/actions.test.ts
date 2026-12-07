@@ -11,7 +11,7 @@ import {
   type ActionId,
 } from "./actions.js";
 import { PRESET_ROLES, type ProjectPermission } from "@stubwise/shared";
-import { sampleEvents, type NotificationKind } from "./format.js";
+import { sampleEvents, type NotificationEvent, type NotificationKind } from "./format.js";
 
 /**
  * Test PURI del catalogo delle azioni: nessun DB, nessun container.
@@ -616,5 +616,13 @@ describe("openUrl, area 11 F2: la doc di prodotto", () => {
     const mention = sampleEvents("https://app.example.com").find((e) => e.kind === "product_doc.mention")!;
     expect(openUrl(mention, "https://app.example.com/")).toBe("https://app.example.com/#/p/NEG/docs/product/NEG-D12");
     expect(openUrl(mention)).toBe("");
+  });
+});
+
+describe("openUrl: il webhook spento di una chiave (fetta 3 delle API pubbliche)", () => {
+  it("porta alla pagina del webhook, non all'elenco delle chiavi: la radice la sceglie l'app a lettura", () => {
+    const B = "https://app.example.com";
+    const event = sampleEvents(B).find((e) => e.kind === "api_key.webhook_disabled") as Extract<NotificationEvent, { kind: "api_key.webhook_disabled" }>;
+    expect(openUrl(event, B)).toBe(`${B}/#/api-keys/${event.keyId}/webhooks/${event.webhookId}`);
   });
 });

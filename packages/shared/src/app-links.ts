@@ -62,6 +62,14 @@ export type AppTarget =
   | { to: "chatMessage"; channelId: string; messageId: string }
   /** Un'automazione, o una sua esecuzione: `#/automations/AUD-A1(/runs/2)`. */
   | { to: "automation"; automationCode: string; runNumber?: number | null }
+  /**
+   * Il webhook di una chiave API (fetta 3 delle API pubbliche):
+   * `#/api-keys/<keyId>/webhooks/<webhookId>`. La radice vera
+   * (`/admin/api-keys/…` o `/p/<CODE>/settings/api-keys/…`) la sceglie l'app
+   * a LETTURA coi permessi di chi apre: un link scritto nel jsonb al momento
+   * della publish non deve dipendere dai permessi di quel momento.
+   */
+  | { to: "apiKeyWebhook"; keyId: string; webhookId: string }
   /** Una sezione delle Preferenze, con una ricerca facoltativa (`?google=ok`). */
   | { to: "preferences"; section: AppPreferenceSection; search?: Record<string, string> }
   /** Le pagine fuori dall'app vera e propria (link d'accesso dalle email, ritorno di Google). */
@@ -147,6 +155,8 @@ export function appRoute(target: AppTarget): string {
       return `/chat/${seg(target.channelId)}${query({ message: target.messageId })}`;
     case "automation":
       return `/automations/${seg(target.automationCode)}${target.runNumber != null ? `/runs/${target.runNumber}` : ""}`;
+    case "apiKeyWebhook":
+      return `/api-keys/${seg(target.keyId)}/webhooks/${seg(target.webhookId)}`;
     case "preferences":
       return `/preferences/${target.section}${target.search ? query(target.search) : ""}`;
     case "resetPassword":

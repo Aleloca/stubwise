@@ -16,7 +16,7 @@ import { isIntegrated, landingSearch } from "./data/integration";
 import { NotFound } from "./pages/NotFound";
 import { ProjectNotFound } from "./pages/ProjectNotFound";
 import { useTranslation } from "react-i18next";
-import { useChatChannels, useEntryGate, useProject } from "./data/queries";
+import { useApiKey, useChatChannels, useEntryGate, useProject, useProjects } from "./data/queries";
 import { DesktopLoginPage, type DesktopLoginParams } from "./pages/entry/DesktopLoginPage";
 import { DesktopGooglePage, type DesktopGoogleParams } from "./pages/entry/DesktopGooglePage";
 import { LoginPage } from "./pages/entry/LoginPage";
@@ -1488,6 +1488,43 @@ function ProjectApiKeyWebhookRoutePage() {
   );
 }
 
+/**
+ * Il link della card «webhook spento» (`api_key.webhook_disabled`):
+ * `#/api-keys/<chiave>/webhooks/<webhook>`. La radice si sceglie qui, a
+ * LETTURA, coi permessi calcolati dal server per chi apre: con
+ * `api_keys.manage` l'Amministrazione; altrimenti il primo progetto della
+ * chiave di cui gestisce le impostazioni (per una chiave «tutti», il primo
+ * che vede); nessuno, la pagina d'errore. Il link nel jsonb non dipende dai
+ * permessi del momento della publish (la trappola delle card vecchie).
+ */
+function ApiKeyWebhookLinkRoutePage() {
+  const { keyId, webhookId } = apiKeyWebhookLinkRoute.useParams();
+  const { viewer } = useViewer();
+  const admin = canSeeAdminSection(viewer, "api-keys");
+  const key = useApiKey(keyId);
+  const projects = useProjects().data;
+  if (admin)
+    return <Navigate to="/admin/api-keys/$keyId/webhooks/$webhookId" params={{ keyId, webhookId }} replace />;
+  if (key.isPending || !projects) return null;
+  if (key.isError || !key.data) return <NotFound />;
+  const candidates = key.data.allProjects ? projects : projects.filter((p) => key.data.projects.some((k) => k.id === p.id));
+  const project = candidates.find((p) => projectSettingsAccess(viewer, p.id)["api-keys"].visible);
+  if (!project) return <NotFound />;
+  return (
+    <Navigate
+      to="/p/$code/settings/api-keys/$keyId/webhooks/$webhookId"
+      params={{ code: project.code, keyId, webhookId }}
+      replace
+    />
+  );
+}
+
+const apiKeyWebhookLinkRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/api-keys/$keyId/webhooks/$webhookId",
+  component: ApiKeyWebhookLinkRoutePage,
+});
+
 const projectApiKeyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/p/$code/settings/api-keys/$keyId",
@@ -1608,6 +1645,7 @@ const routeTree = rootRoute.addChildren([
   projectSettingsRoute,
   projectApiKeyRoute,
   projectApiKeyWebhookRoute,
+  apiKeyWebhookLinkRoute,
   projectChatChannelRoute,
   releaseRoute,
   archivedRoute,

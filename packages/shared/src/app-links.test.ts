@@ -28,6 +28,8 @@ describe("i link della nuova app (app-links)", () => {
     expect(appPath({ to: "chatMessage", channelId: "c1", messageId: "m1" })).toBe("/#/chat/c1?message=m1");
     expect(appPath({ to: "automation", automationCode: "AUD-A1", runNumber: 2 })).toBe("/#/automations/AUD-A1/runs/2");
     expect(appPath({ to: "automation", automationCode: "AUD-A1", runNumber: null })).toBe("/#/automations/AUD-A1");
+    // Fetta 3 delle API pubbliche: il webhook di una chiave; la radice (Amministrazione o progetto) la sceglie l'app a lettura.
+    expect(appPath({ to: "apiKeyWebhook", keyId: "k1", webhookId: "w1" })).toBe("/#/api-keys/k1/webhooks/w1");
     expect(appPath({ to: "productPage", projectCode: "ACQ", pageCode: "ACQ-D5" })).toBe("/#/p/ACQ/docs/product/ACQ-D5");
     expect(appPath({ to: "resetPassword", token: "t" })).toBe("/#/reset-password/t");
     expect(appPath({ to: "emailChange", token: "t" })).toBe("/#/email-change/t");

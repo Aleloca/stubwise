@@ -558,6 +558,10 @@ export function isAppRoute(route: string): boolean {
   if (/^admin\/plugins\/[\w-]+$/.test(path)) return true;
   // Il dettaglio di un server dall'Amministrazione (area 9b): `#/admin/servers/SRV-2`.
   if (/^admin\/servers\/SRV-\d+$/.test(path)) return true;
+  // API pubbliche, fetta 3: la pagina di una chiave e di un suo webhook, sotto
+  // l'Amministrazione o Progetto → Settings; e il link delle card, che sceglie da sé la radice.
+  if (/^(admin\/api-keys|p\/[A-Z][A-Z0-9]{1,5}\/settings\/api-keys)\/[\w-]+(\/webhooks\/[\w-]+)?$/.test(path)) return true;
+  if (/^api-keys\/[\w-]+\/webhooks\/[\w-]+$/.test(path)) return true;
   if (isChannelPath(path)) return true;
   if (isAutomationsPath(path)) return true;
   // Il dettaglio di un rilascio (area 8a): `#/p/AUD/releases/AUD-V3`.

@@ -115,3 +115,27 @@ describe("i webhook di una chiave", () => {
     expect(within(await section()).getByRole("link", { name: "Task alla dashboard" })).toBeInTheDocument();
   });
 });
+
+describe("il link della card «webhook spento»: #/api-keys/<chiave>/webhooks/<webhook>", () => {
+  // La radice la sceglie l'app a lettura, coi permessi di chi apre (fetta 3, card api_key.webhook_disabled).
+  const LINK = `/api-keys/${ACME}/webhooks/kwh-seed-acme-releases`;
+
+  it("con api_keys.manage porta all'Amministrazione", async () => {
+    const router = renderRoute(LINK, ROBERTA);
+    await screen.findByRole("heading", { level: 1, name: "Rilasci al canale" });
+    expect(router.state.location.pathname).toBe(`/admin/api-keys/${ACME}/webhooks/kwh-seed-acme-releases`);
+  });
+
+  it("senza, al primo progetto della chiave di cui gestisce le impostazioni", async () => {
+    grantProjectRole(LAURA, "prj-aud", "project_lead");
+    const router = renderRoute(LINK, LAURA);
+    await screen.findByRole("heading", { level: 1, name: "Rilasci al canale" });
+    expect(router.state.location.pathname).toBe(`/p/AUD/settings/api-keys/${ACME}/webhooks/kwh-seed-acme-releases`);
+  });
+
+  it("chi non gestisce nessun progetto della chiave: la pagina d'errore", async () => {
+    grantProjectRole("p-marco", "prj-aud", "developer");
+    renderRoute(LINK, "p-marco");
+    expect(await screen.findByRole("heading", { name: "Page not found" })).toBeInTheDocument();
+  });
+});
