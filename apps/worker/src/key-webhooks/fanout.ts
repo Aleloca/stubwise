@@ -38,7 +38,9 @@ export async function fanOutDataEvents(deps: FanOutDeps): Promise<number> {
       // Un `*.updated` che trova, per quel webhook e quell'oggetto, una consegna
       // dello stesso tipo ancora mai tentata non ne crea un'altra: `data` si
       // costruisce all'invio e porterebbe lo stesso stato. I suoi `changes` si
-      // uniscono a quelli della consegna in attesa.
+      // uniscono a quelli della consegna in attesa. Un RINVIO manuale
+      // (`resend_of`) non conta: ripete una consegna passata così com'era, e un
+      // evento nuovo che ci si unisse sparirebbe dentro di lui.
       await tx.execute(sql`
         update api_key_webhook_deliveries d
         set event_payload = jsonb_set(d.event_payload, '{changes}', (
@@ -49,6 +51,7 @@ export async function fanOutDataEvents(deps: FanOutDeps): Promise<number> {
         where e.id = ${id} and e.type like '%.updated'
           and d.object_id = e.object_id and d.event_type = e.type
           and d.status = 'pending' and d.attempts = 0 and d.event_id <> e.id
+          and d.resend_of is null
       `);
       await tx.execute(sql`
         insert into api_key_webhook_deliveries (webhook_id, event_id, event_type, project_id, object_id, event_payload, occurred_at)
@@ -63,6 +66,7 @@ export async function fanOutDataEvents(deps: FanOutDeps): Promise<number> {
           and not (e.type like '%.updated' and exists (
             select 1 from api_key_webhook_deliveries d
             where d.webhook_id = w.id and d.object_id = e.object_id and d.event_type = e.type and d.status = 'pending' and d.attempts = 0
+              and d.resend_of is null
           ))
         on conflict do nothing
       `);

@@ -58,6 +58,30 @@ describe("fanOutDataEvents", () => {
     expect([...((got[0]!.payload as { changes: string[] }).changes)].sort()).toEqual(["priority", "title"]);
   });
 
+  it("un rinvio manuale in attesa non assorbe un `task.updated` nuovo: nuova consegna, e il rinvio resta com'era", async () => {
+    const { projectId } = await seedRepository(db);
+    const hook = await seedKeyWebhook(db, { events: ["task.updated"], allProjects: true });
+    const tk = await ticket(projectId);
+    await db.update(tickets).set({ title: "Uno" }).where(eq(tickets.id, tk.id));
+    await drain();
+    // La consegna è andata; qualcuno la rinvia a mano (una riga nuova con `resend_of`, mai tentata).
+    const [original] = await db.select().from(apiKeyWebhookDeliveries).where(eq(apiKeyWebhookDeliveries.webhookId, hook.webhookId));
+    await db.update(apiKeyWebhookDeliveries).set({ status: "sent", attempts: 1 }).where(eq(apiKeyWebhookDeliveries.id, original!.id));
+    const { id: _id, createdAt: _c, ...rest } = original!;
+    void _id;
+    void _c;
+    const [resend] = await db.insert(apiKeyWebhookDeliveries).values({ ...rest, status: "pending", attempts: 0, resendOf: original!.id }).returning();
+    await db.update(tickets).set({ priority: "high" }).where(eq(tickets.id, tk.id));
+    await drain();
+    const rows = await db.select().from(apiKeyWebhookDeliveries).where(eq(apiKeyWebhookDeliveries.webhookId, hook.webhookId));
+    const pending = rows.filter((r) => r.status === "pending");
+    expect(pending).toHaveLength(2);
+    const fresh = pending.find((r) => r.resendOf === null)!;
+    expect((fresh.eventPayload as { changes: string[] }).changes).toEqual(["priority"]);
+    const kept = rows.find((r) => r.id === resend!.id)!;
+    expect((kept.eventPayload as { changes: string[] }).changes).toEqual(["title"]);
+  });
+
   it("secondo giro: niente doppioni, e gli eventi sono smistati", async () => {
     const { projectId } = await seedRepository(db);
     const hook = await seedKeyWebhook(db, { events: ["task.created"], allProjects: true });
