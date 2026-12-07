@@ -123,8 +123,11 @@ BEGIN
 	IF TG_OP = 'DELETE' THEN
 		-- Nella cancellazione a cascata del progetto la riga del progetto può non esserci più.
 		SELECT p."code" INTO v_code FROM "projects" p WHERE p."id" = OLD."project_id";
+		-- `requestedByUserId` (review della fetta 3): la consegna lo usa per la regola di
+		-- `visibleTasksCondition` (tickets.view_all O richiedente) e non lo manda mai.
 		PERFORM data_publish_event('task.deleted', OLD."project_id", OLD."id",
-			jsonb_build_object('id', OLD."id", 'code', v_code || '-' || OLD."number", 'title', OLD."title"));
+			jsonb_build_object('id', OLD."id", 'code', v_code || '-' || OLD."number", 'title', OLD."title",
+				'requestedByUserId', OLD."requested_by_user_id"));
 		RETURN OLD;
 	END IF;
 	SELECT p."code" INTO v_code FROM "projects" p WHERE p."id" = NEW."project_id";
@@ -199,12 +202,15 @@ CREATE FUNCTION "comments_data_event"() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
 	v_project uuid;
+	v_requester uuid;
 BEGIN
-	SELECT t."project_id" INTO v_project FROM "tickets" t WHERE t."id" = NEW."ticket_id";
+	SELECT t."project_id", t."requested_by_user_id" INTO v_project, v_requester FROM "tickets" t WHERE t."id" = NEW."ticket_id";
 	IF TG_OP = 'INSERT' THEN
 		PERFORM data_publish_event('comment.created', v_project, NEW."id", jsonb_build_object('id', NEW."id", 'ticketId', NEW."ticket_id"));
 	ELSIF OLD."deleted_at" IS NULL AND NEW."deleted_at" IS NOT NULL THEN
-		PERFORM data_publish_event('comment.deleted', v_project, NEW."id", jsonb_build_object('id', NEW."id", 'taskId', NEW."ticket_id"));
+		-- Il richiedente della task (review della fetta 3): la consegna lo usa, non lo manda.
+		PERFORM data_publish_event('comment.deleted', v_project, NEW."id",
+			jsonb_build_object('id', NEW."id", 'taskId', NEW."ticket_id", 'requestedByUserId', v_requester));
 	ELSIF NEW."deleted_at" IS NULL AND NEW."body" IS DISTINCT FROM OLD."body" THEN
 		PERFORM data_publish_event('comment.updated', v_project, NEW."id",
 			jsonb_build_object('id', NEW."id", 'ticketId', NEW."ticket_id", 'changes', jsonb_build_array('body')));

@@ -124,10 +124,20 @@ async function contextOf(db: Db, webhookId: string) {
 function changesOf(payload: Record<string, unknown>): string[] | undefined {
   return Array.isArray(payload.changes) ? (payload.changes.filter((c) => typeof c === "string") as string[]) : undefined;
 }
+/** Nella fotografia, ma mai nei dati consegnati: servono a decidere (i `changes` vanno nell'involucro). */
+const NOT_DATA: ReadonlySet<string> = new Set(["changes", "requestedByUserId"]);
 function snapshotData(type: DataEventType, payload: Record<string, unknown>): unknown {
   if (type === "webhook.ping") return { webhookId: payload.webhookId };
-  return Object.fromEntries(Object.entries(payload).filter(([k]) => k !== "changes"));
+  return Object.fromEntries(Object.entries(payload).filter(([k]) => !NOT_DATA.has(k)));
 }
+
+/**
+ * Le cancellazioni di task e commenti (review della fetta 3, 1): dicono id,
+ * codice e titolo di una task, che si legge con `tickets.view_all` O da
+ * richiedente (`visibleTasksCondition` del server). La stessa regola qui,
+ * sul richiedente congelato nella fotografia.
+ */
+const TASK_SCOPED: ReadonlySet<DataEventType> = new Set(["task.deleted", "comment.deleted"]);
 
 /** Un giro di consegna: reclama, decide e invia. Restituisce le consegne trattate. */
 export async function deliverDueOnce(deps: DeliverDeps): Promise<number> {
@@ -156,6 +166,9 @@ async function deliverOne(deps: DeliverDeps, delivery: DeliveryRow): Promise<voi
     // Il filtro dei permessi si rivaluta a OGNI tentativo: una chiave ristretta dopo non riceve più.
     const perms = await projectPermissionsOfUser(db, ctx.serviceUserId, delivery.projectId);
     if (!perms || (entry.readPermission !== null && !perms.has(entry.readPermission))) {
+      return close(db, delivery.id, { status: "skipped", skipReason: "not_visible", nextAttemptAt: null });
+    }
+    if (TASK_SCOPED.has(type) && !perms.has("tickets.view_all") && delivery.eventPayload.requestedByUserId !== ctx.serviceUserId) {
       return close(db, delivery.id, { status: "skipped", skipReason: "not_visible", nextAttemptAt: null });
     }
   }

@@ -88,7 +88,9 @@ describe("task", () => {
     await t.db.delete(projects).where(eq(projects.id, projectId));
     const deleted = (await events()).filter((e) => e.type === "task.deleted");
     expect(deleted).toHaveLength(1);
-    expect(deleted[0]!.payload).toMatchObject({ id: tk.id, title: "Da cancellare" });
+    // Review della fetta 3 (1): il richiedente nella fotografia, per consegnarla solo a chi la task la vede.
+    expect(deleted[0]!.payload).toMatchObject({ id: tk.id, title: "Da cancellare", requestedByUserId: tk.requestedByUserId ?? null });
+    expect(deleted[0]!.payload).toHaveProperty("requestedByUserId");
   });
 });
 
@@ -99,6 +101,10 @@ describe("commenti", () => {
     await t.db.update(comments).set({ body: "ciao!", editedAt: new Date() }).where(eq(comments.id, c!.id));
     await t.db.update(comments).set({ body: "", deletedAt: new Date() }).where(eq(comments.id, c!.id));
     expect((await types()).filter((x) => x.startsWith("comment."))).toEqual(["comment.created", "comment.updated", "comment.deleted"]);
+    // Review della fetta 3 (1): il richiedente della task del commento nella fotografia.
+    const deleted = (await events()).find((e) => e.type === "comment.deleted")!;
+    expect(deleted.payload).toMatchObject({ id: c!.id, taskId: tk.id, requestedByUserId: tk.requestedByUserId ?? null });
+    expect(deleted.payload).toHaveProperty("requestedByUserId");
   });
 });
 

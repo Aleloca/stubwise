@@ -483,7 +483,10 @@ export async function deleteAllProjects(db: Db): Promise<void> {
  * scritta direttamente (utente di servizio, riga della chiave, webhook). Il
  * segreto è un segnaposto: questi test guardano i trigger, non la firma.
  */
-export async function seedKeyWebhook(db: Db, opts: { events: string[]; enabled?: boolean; allProjects?: boolean }): Promise<{ keyId: string; webhookId: string; serviceUserId: string }> {
+export async function seedKeyWebhook(
+  db: Db,
+  opts: { events: string[]; enabled?: boolean; allProjects?: boolean; /** Il ruolo di progetto della chiave; il Viewer se assente. */ projectRolePreset?: string },
+): Promise<{ keyId: string; webhookId: string; serviceUserId: string }> {
   const roleId = async (presetKey: string) => (await db.select({ id: roles.id }).from(roles).where(eq(roles.presetKey, presetKey)))[0]!.id;
   const [u] = await db
     .insert(users)
@@ -491,7 +494,7 @@ export async function seedKeyWebhook(db: Db, opts: { events: string[]; enabled?:
     .returning();
   const [k] = await db
     .insert(apiKeys)
-    .values({ name: "Chiave", serviceUserId: u!.id, tokenHash: randomUUID(), allProjects: opts.allProjects ?? true, projectRoleId: await roleId("viewer") })
+    .values({ name: "Chiave", serviceUserId: u!.id, tokenHash: randomUUID(), allProjects: opts.allProjects ?? true, projectRoleId: await roleId(opts.projectRolePreset ?? "viewer") })
     .returning();
   const [w] = await db
     .insert(apiKeyWebhooks)

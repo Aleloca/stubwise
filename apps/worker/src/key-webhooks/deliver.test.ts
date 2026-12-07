@@ -40,8 +40,12 @@ function destination(status = 200, addresses = ["93.184.216.34"]) {
 const renderer = (status = 200, body: unknown = { resa: true }) =>
   vi.fn(async (...args: [string | URL | Request]) => (void args, new Response(status === 200 ? JSON.stringify(body) : null, { status, headers: { "content-type": "application/json" } })));
 
-async function setup(opts: { allProjects?: boolean; createdBy?: string } = {}) {
-  const hook = await seedKeyWebhook(db, { events: ["task.created", "task.updated", "task.deleted"], allProjects: opts.allProjects ?? true });
+async function setup(opts: { allProjects?: boolean; createdBy?: string; projectRolePreset?: string } = {}) {
+  const hook = await seedKeyWebhook(db, {
+    events: ["task.created", "task.updated", "task.deleted", "comment.deleted"],
+    allProjects: opts.allProjects ?? true,
+    ...(opts.projectRolePreset ? { projectRolePreset: opts.projectRolePreset } : {}),
+  });
   await db.update(apiKeyWebhooks).set({ secretEncrypted: encrypt(SECRET, KEY), ...(opts.createdBy ? { createdByUserId: opts.createdBy } : {}) }).where(eq(apiKeyWebhooks.id, hook.webhookId));
   return hook;
 }
@@ -180,5 +184,44 @@ describe("deliverDueOnce", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(JSON.parse(dest.seen[0]!.body!)).toMatchObject({ type: "task.deleted", data: { id, code: "TST-9", title: "Via" } });
     expect((await read(d.id)).status).toBe("sent");
+  });
+
+  // Review della fetta 3 (1, MEDIO): una cancellazione dice id, codice e titolo di una task; la si legge
+  // con tickets.view_all O da richiedente (visibleTasksCondition del server), e così la si consegna.
+  describe("task.deleted e comment.deleted: solo a chi la task la vede", () => {
+    const deletion = async (type: "task.deleted" | "comment.deleted", requestedByUserId: string | null, hookId: string) => {
+      const id = randomUUID();
+      const eventPayload =
+        type === "task.deleted"
+          ? { id, code: "TST-7", title: "Riservata", requestedByUserId }
+          : { id, taskId: randomUUID(), requestedByUserId };
+      const d = await delivery(hookId, { eventType: type, eventPayload });
+      await onlyDue(d.id);
+      const dest = destination();
+      await run(dest.deps);
+      return { d, dest };
+    };
+
+    it.each(["task.deleted", "comment.deleted"] as const)("%s, chiave senza tickets.view_all e non richiedente: skipped/not_visible, nessuna POST", async (type) => {
+      const hook = await setup({ projectRolePreset: "contributor" });
+      const { d, dest } = await deletion(type, randomUUID(), hook.webhookId);
+      expect(dest.seen).toHaveLength(0);
+      expect(await read(d.id)).toMatchObject({ status: "skipped", skipReason: "not_visible" });
+    });
+
+    it.each(["task.deleted", "comment.deleted"] as const)("%s, chiave senza tickets.view_all ma richiedente: consegnata, senza il richiedente nei dati", async (type) => {
+      const hook = await setup({ projectRolePreset: "contributor" });
+      const { d, dest } = await deletion(type, hook.serviceUserId, hook.webhookId);
+      expect(dest.seen).toHaveLength(1);
+      expect(JSON.parse(dest.seen[0]!.body!).data).not.toHaveProperty("requestedByUserId");
+      expect((await read(d.id)).status).toBe("sent");
+    });
+
+    it("con tickets.view_all (Viewer) arriva anche senza essere richiedente, e il richiedente non esce", async () => {
+      const hook = await setup();
+      const { dest } = await deletion("task.deleted", randomUUID(), hook.webhookId);
+      expect(dest.seen).toHaveLength(1);
+      expect(JSON.parse(dest.seen[0]!.body!).data).not.toHaveProperty("requestedByUserId");
+    });
   });
 });
