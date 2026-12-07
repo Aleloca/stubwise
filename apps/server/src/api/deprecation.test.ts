@@ -55,6 +55,13 @@ describe("una rotta deprecata", () => {
   });
 });
 
+describe("l'hook è sincrono", () => {
+  it("deprecationHeaders è un hook a callback, non async: su ogni rotta un onSend async rimanda l'invio, e un handler che chiama reply.send() senza restituirlo risponderebbe due volte (ERR_HTTP_HEADERS_SENT nelle chat dei Docs)", () => {
+    expect(deprecationHeaders.length).toBe(4);
+    expect(deprecationHeaders.constructor.name).toBe("Function");
+  });
+});
+
 describe("i marcatori dei campi", () => {
   it("`deprecatedField`, `deprecatedEnumValues`, `becomesRequired` arrivano nel JSON Schema", () => {
     const d = { since: "2026-12-07", sunset: "2027-03-07" };
