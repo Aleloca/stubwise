@@ -34,23 +34,35 @@ guida `apps/docs/src/content/docs/api/`.
 - Additivo: operazione, parametro o campo di richiesta opzionale nuovo, campo
   di risposta nuovo, valore di enum nuovo. Il resto rompe: togliere
   (operazione, parametro, campo, valore), rendere obbligatorio in richiesta,
-  togliere da `required` in risposta, cambiare un tipo in modo stretto.
+  togliere da `required` in risposta, cambiare un tipo in modo stretto, e un
+  VINCOLO (`constrained`: `format`, `pattern`, lunghezze, limiti, un enum che
+  compare) che in richiesta stringe o in risposta allarga.
+- Il diff segue i `$ref` su `components.schemas` (uno schema ricorsivo si apre
+  una volta per cammino) e scende nei valori di un record
+  (`additionalProperties`, `a{}`) e negli elementi di una tupla
+  (`prefixItems`, `a[0]`).
 - Una rottura è permessa solo se nella spec di PRIMA il nodo (o un suo
   antenato, fino all'operazione) porta un `x-sunset` già passato. I marcatori:
   `deprecatedField`, `deprecatedEnumValues` (`x-deprecated-values`),
   `becomesRequired`, e per un'operazione intera `config.deprecation` con
   `scope: "route"`.
-- Un sunset nuovo sta ad almeno **3 mesi da oggi** (`deprecationViolations`),
-  non da `since`: una deprecazione retrodatata non accorcia il preavviso.
+- Un sunset nuovo sta ad almeno **3 mesi dal giorno in cui è accettato**
+  (`deprecationViolations`): oggi per `api:snapshot`, la data della voce di
+  `changes.json` che la nomina nel controllo sulla base (contarli da oggi la
+  farebbe diventare rossa il giorno dopo). Non da `since`: una deprecazione
+  retrodatata non accorcia il preavviso.
   `routeDeprecation` controlla anche `sunset ≥ since + 3 mesi`.
 - Il controllo in CI (job `check`, «Contratto dell'API pubblica») confronta
   anche la base della PR con la copia committata: una copia ritoccata a mano
-  non passa. `gitShow` legge la base con un `maxBuffer` grande: con quello di
-  default (1 MB) la copia (qualche MB) sembrava assente e i controlli sulla
-  base si saltavano in silenzio.
+  non passa. Si saltano SOLO se la base non ha la copia: un ref che non si
+  risolve (un `BASE_SHA` vuoto, un commit non scaricato) fa fallire
+  (`gitShow`, `git cat-file -e`), e `gitShow` legge con un `maxBuffer` grande
+  (con quello di default, 1 MB, la copia sembrava assente e i controlli si
+  saltavano in verde).
 - **Limiti dichiarati**: un'unione (`anyOf`/`oneOf`) si confronta sui rami
   INSIEME (proprietà, tipi e valori di tutti i rami), quindi spostare un campo
-  da un ramo all'altro non si vede; l'interno di un nodo opaco non si apre;
+  da un ramo all'altro non si vede, e i vincoli di un nodo-unione non si
+  confrontano; l'interno di un nodo opaco non si apre;
   i parametri di percorso si identificano per posizione (rinominarli non è un
   cambio); entrano nel diff solo le risposte 2xx.
 

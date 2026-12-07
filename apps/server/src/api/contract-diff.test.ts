@@ -111,6 +111,56 @@ describe("diffContracts e le violazioni", () => {
     expect(uncoveredChanges([entry], changes)).toEqual(["GET /y"]);
   });
 
+  it("un $ref a un componente: togliere una proprietà obbligatoria del componente è removed", () => {
+    const withComponent = (c: Json): OpenApiDoc => ({ ...doc({ "/x": { get: ok({ $ref: "#/components/schemas/C" }) } }), components: { schemas: { C: c } } });
+    const changes = diffContracts(withComponent(obj({ a: str(), b: str() })), withComponent(obj({ a: str() })));
+    expect(changes).toEqual([{ kind: "removed", breaking: true, where: "GET /x 200:b" }]);
+  });
+
+  it("un componente ricorsivo: il diff termina, e un cambio al primo livello si vede", () => {
+    const rec = (props: Record<string, Json>): OpenApiDoc => ({
+      ...doc({ "/x": { get: ok(obj({ fields: { type: "array", items: { $ref: "#/components/schemas/F" } } })) } }),
+      components: { schemas: { F: obj({ ...props, of: { type: "array", items: { $ref: "#/components/schemas/F" } } }, Object.keys(props)) } },
+    });
+    expect(diffContracts(rec({ key: str() }), rec({ key: str() }))).toEqual([]);
+    expect(diffContracts(rec({ key: str(), label: str() }), rec({ key: str() }))).toEqual([{ kind: "removed", breaking: true, where: "GET /x 200:fields[].label" }]);
+  });
+
+  it("richiesta: string → enum restringe (breaking); in risposta no", () => {
+    const q = (s: Json) => doc({ "/x": { post: body(obj({ a: s })) } });
+    expect(diffContracts(q(str()), q({ type: "string", enum: ["x", "y"] }))).toEqual([{ kind: "constrained", breaking: true, where: "POST /x request:a@enum" }]);
+    const r = (s: Json) => doc({ "/x": { get: ok(obj({ a: s })) } });
+    expect(breakingViolations(diffContracts(r(str()), r({ type: "string", enum: ["x"] })), "2026-12-07")).toEqual([]);
+  });
+
+  it("richiesta: format, pattern, lunghezze e limiti più stretti rompono; più larghi no", () => {
+    const q = (s: Json) => doc({ "/x": { post: body(obj({ a: s })) } });
+    const kinds = (before: Json, after: Json) => diffContracts(q(before), q(after)).map((c) => `${c.kind}:${c.breaking}:${c.where}`);
+    expect(kinds(str(), str({ format: "uuid" }))).toEqual(["constrained:true:POST /x request:a@format"]);
+    expect(kinds(str(), str({ pattern: "^a" }))).toEqual(["constrained:true:POST /x request:a@pattern"]);
+    expect(kinds(str({ maxLength: 10 }), str({ maxLength: 5 }))).toEqual(["constrained:true:POST /x request:a@maxLength"]);
+    expect(kinds(str({ maxLength: 5 }), str({ maxLength: 10 }))).toEqual(["constrained:false:POST /x request:a@maxLength"]);
+    expect(kinds({ type: "integer", minimum: 0 }, { type: "integer", minimum: 1 })).toEqual(["constrained:true:POST /x request:a@minimum"]);
+    expect(kinds(str({ format: "uuid" }), str())).toEqual(["constrained:false:POST /x request:a@format"]);
+  });
+
+  it("additionalProperties (un record): un campo tolto dai valori è removed", () => {
+    const rec = (props: Record<string, Json>) => doc({ "/x": { get: ok(obj({ m: { type: "object", additionalProperties: obj(props) } })) } });
+    expect(diffContracts(rec({ a: str(), b: str() }), rec({ a: str() }))).toEqual([{ kind: "removed", breaking: true, where: "GET /x 200:m{}.b" }]);
+  });
+
+  it("prefixItems (una tupla): un elemento che cambia tipo è type_changed", () => {
+    const tuple = (t: string) => doc({ "/x": { get: ok(obj({ t: { type: "array", prefixItems: [str(), { type: t }] } })) } });
+    expect(diffContracts(tuple("number"), tuple("string"))).toEqual([{ kind: "type_changed", breaking: true, where: "GET /x 200:t[1]" }]);
+  });
+
+  it("deprecationViolations con la data della voce: una deprecazione accettata il 7/12 con sunset 7/3 resta buona il giorno dopo", () => {
+    const before = doc({ "/x": { get: ok(obj({ a: str() })) } });
+    const changes = diffContracts(before, doc({ "/x": { get: ok(obj({ a: str({ deprecated: true, "x-sunset": "2027-03-07" }) })) } }));
+    expect(deprecationViolations(changes, "2026-12-08")).toHaveLength(1);
+    expect(deprecationViolations(changes, () => "2026-12-07")).toEqual([]);
+  });
+
   it("la spec pubblica vera contro sé stessa: nessun cambio (e il diff regge la spec intera)", async () => {
     const app = buildApp({});
     await app.ready();
