@@ -15,7 +15,7 @@
  *    da una voce nuova dell'elenco. Così una copia ritoccata a mano non passa.
  *
  * Uso (dalla radice del repo, coi pacchetti buildati; il server gira dai sorgenti):
- *   pnpm --filter @stubwise/server exec tsx scripts/api-contract.ts --check [--base <git-ref>] [--today YYYY-MM-DD]
+ *   pnpm --filter @stubwise/server api:check [--base <git-ref>] [--today YYYY-MM-DD]
  *   pnpm api:snapshot [--today YYYY-MM-DD]
  */
 import { execFileSync } from "node:child_process";

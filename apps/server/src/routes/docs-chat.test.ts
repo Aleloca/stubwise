@@ -616,6 +616,40 @@ describe("POST /api/repositories/:repositoryId/docs/chat?stream=false (fase 4, m
     expect(messages.filter((m) => m.role === "user").length).toBe(1);
   });
 
+  it("con un hook onSend ASYNC in più (rimanda l'invio di un tick), 200 e 502 rispondono UNA volta: niente ERR_HTTP_HEADERS_SENT", async () => {
+    const rejections: unknown[] = [];
+    const onRejection = (reason: unknown) => rejections.push(reason);
+    process.on("unhandledRejection", onRejection);
+    const slow = buildApp({
+      db: testDb.db,
+      sessionSecret: SESSION_SECRET,
+      encryptionKey: ENCRYPTION_KEY.toString("base64"),
+      publicUrl: "https://stubwise.example.com",
+      embeddingClient,
+      chatLlm: fakeChatLlm,
+      graphMcpClient: fakeGraphClient,
+    });
+    slow.addHook("onSend", async (_request, _reply, payload) => payload);
+    try {
+      const project = await insertProject(testDb.db);
+      await insertCurrentGeneration(testDb.db, project.id);
+      const ok = await slow.inject({ method: "POST", url: `/api/repositories/${project.id}/docs/chat?stream=false`, headers: { cookie: memberCookie }, payload: { message: "Una domanda." } });
+      expect(ok.statusCode).toBe(200);
+      streamOverride = async function* (): AsyncIterable<string> {
+        yield "parziale";
+        throw new Error("LLM esploso a metà (hook async)");
+      };
+      const failed = await slow.inject({ method: "POST", url: `/api/repositories/${project.id}/docs/chat?stream=false`, headers: { cookie: memberCookie }, payload: { message: "Un'altra." } });
+      expect(failed.statusCode).toBe(502);
+      // La seconda risposta, se c'è, arriva dopo: si lascia girare il loop.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(rejections.map((r) => (r as { code?: string }).code ?? String(r))).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onRejection);
+      await slow.close();
+    }
+  });
+
   it("default additivo: senza il parametro `stream` la rotta resta SSE (comportamento di sempre)", async () => {
     const project = await insertProject(testDb.db);
     await insertCurrentGeneration(testDb.db, project.id);
