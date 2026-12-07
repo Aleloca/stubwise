@@ -950,6 +950,16 @@ export type ApiFnName =
   | "instance.regenerateApiKey"
   | "instance.updateApiKey"
   | "instance.revokeApiKey"
+  // Fetta 3: i webhook delle chiavi
+  | "instance.listKeyWebhooks"
+  | "instance.getKeyWebhook"
+  | "instance.createKeyWebhook"
+  | "instance.updateKeyWebhook"
+  | "instance.rotateKeyWebhookSecret"
+  | "instance.deleteKeyWebhook"
+  | "instance.testKeyWebhook"
+  | "instance.listKeyWebhookDeliveries"
+  | "instance.resendKeyWebhookDelivery"
   // Coda e Stato dell'istanza (area 9b, Task 5)
   | "instance.getInstanceStatus"
   | "instance.retryJob"

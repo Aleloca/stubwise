@@ -12,6 +12,11 @@ import { RUN_AREAS, useSessionPersonId, useWrite } from "../queries";
 export type { UsageDimension, UsageRange, UsageRow, UsageView } from "../instance/usage";
 export { OTHER_PROJECTS_KEY } from "../instance/constants";
 export type {
+  ApiKeyWebhookDelivery,
+  ApiKeyWebhookInput,
+  ApiKeyWebhookPatch,
+  ApiKeyWebhookView,
+  DeliveryStatus,
   ApiKeyInput,
   ApiKeyPatch,
   ApiKeyView,
@@ -724,4 +729,80 @@ export function useUpdateApiKey() {
 /** Revoca una chiave: smette alla richiesta dopo. */
 export function useRevokeApiKey() {
   return useWrite((id: string) => api.instance.revokeApiKey(id), API_KEY_WRITE_AREAS);
+}
+
+// --- Webhook delle chiavi API (API pubbliche, fetta 3) -------------------------
+
+/** I webhook di una chiave (solo chi la gestisce su tutto il perimetro; gli altri: errore `not_found`). */
+export function useKeyWebhooks(keyId: string | undefined, { enabled = true }: { enabled?: boolean } = {}) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: ["as", me, "apiKeys", "webhooks", keyId ?? ""] as const,
+    queryFn: () => api.instance.listKeyWebhooks(keyId!),
+    enabled: !!keyId && enabled,
+  });
+}
+
+/** Un webhook di una chiave (la sua pagina). */
+export function useKeyWebhook(keyId: string, webhookId: string | undefined) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: ["as", me, "apiKeys", "webhooks", keyId, webhookId ?? ""] as const,
+    queryFn: () => api.instance.getKeyWebhook(keyId, webhookId!),
+    enabled: !!webhookId,
+  });
+}
+
+/** Lo storico delle consegne di un webhook, filtrato per stato (prima pagina). */
+export function useKeyWebhookDeliveries(keyId: string, webhookId: string, status?: api.instance.DeliveryStatus) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: ["as", me, "apiKeys", "webhooks", keyId, webhookId, "deliveries", status ?? "all"] as const,
+    queryFn: () => api.instance.listKeyWebhookDeliveries(keyId, webhookId, status ? { status } : {}),
+  });
+}
+
+/** Un webhook nuovo, con la riconferma: il risultato porta il segreto, una volta. */
+export function useCreateKeyWebhook() {
+  return useWrite(
+    ([keyId, input]: [string, api.instance.ApiKeyWebhookInput]) => api.instance.createKeyWebhook(keyId, input),
+    API_KEY_WRITE_AREAS,
+    { secret: true },
+  );
+}
+
+/** Nome, URL (con la riconferma), eventi, acceso. */
+export function useUpdateKeyWebhook() {
+  return useWrite(
+    ([keyId, webhookId, patch]: [string, string, api.instance.ApiKeyWebhookPatch]) =>
+      api.instance.updateKeyWebhook(keyId, webhookId, patch),
+    API_KEY_WRITE_AREAS,
+  );
+}
+
+/** Un segreto nuovo, con la riconferma: il risultato lo porta, una volta. */
+export function useRotateKeyWebhookSecret() {
+  return useWrite(
+    ([keyId, webhookId]: [string, string]) => api.instance.rotateKeyWebhookSecret(keyId, webhookId),
+    API_KEY_WRITE_AREAS,
+    { secret: true },
+  );
+}
+
+export function useDeleteKeyWebhook() {
+  return useWrite(([keyId, webhookId]: [string, string]) => api.instance.deleteKeyWebhook(keyId, webhookId), API_KEY_WRITE_AREAS);
+}
+
+/** La prova: un ping in coda. */
+export function useTestKeyWebhook() {
+  return useWrite(([keyId, webhookId]: [string, string]) => api.instance.testKeyWebhook(keyId, webhookId), API_KEY_WRITE_AREAS);
+}
+
+/** Rinvia una consegna: una nuova in coda. */
+export function useResendKeyWebhookDelivery() {
+  return useWrite(
+    ([keyId, webhookId, deliveryId]: [string, string, string]) =>
+      api.instance.resendKeyWebhookDelivery(keyId, webhookId, deliveryId),
+    API_KEY_WRITE_AREAS,
+  );
 }

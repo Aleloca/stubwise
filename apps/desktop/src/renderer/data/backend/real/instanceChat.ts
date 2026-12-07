@@ -13,6 +13,7 @@ import { liveAutomation } from "./automation";
 import { liveBudget } from "./budget";
 import { liveWebhooks } from "./webhooks";
 import { liveApiKeys } from "./apiKeys";
+import { liveApiKeyWebhooks } from "./apiKeyWebhooks";
 import { liveInstanceRepositories } from "./instanceRepositories";
 import { liveServerAnalysis } from "./serverAnalysis";
 import { getUploadsAllowed } from "./instanceUploads";
@@ -53,4 +54,6 @@ export const instance: typeof Fake.instance = partialNamespace<typeof Fake.insta
   ...liveServerAnalysis,
   // API pubbliche, fetta 1: le chiavi API.
   ...liveApiKeys,
+  // Fetta 3: i webhook delle chiavi.
+  ...liveApiKeyWebhooks,
 });

@@ -110,6 +110,24 @@ export {
   type WebhookInput,
   type WebhookView,
 } from "./webhook";
+// Webhook delle chiavi API (API pubbliche, fetta 3).
+export {
+  PING_PROJECT_ID,
+  createKeyWebhook,
+  deleteKeyWebhook,
+  getKeyWebhook,
+  listKeyWebhookDeliveries,
+  listKeyWebhooks,
+  resendKeyWebhookDelivery,
+  rotateKeyWebhookSecret,
+  testKeyWebhook,
+  updateKeyWebhook,
+  type ApiKeyWebhookDelivery,
+  type ApiKeyWebhookInput,
+  type ApiKeyWebhookPatch,
+  type ApiKeyWebhookView,
+  type DeliveryStatus,
+} from "./apiKeyWebhooks";
 // Chiavi API (API pubbliche, fetta 1).
 export {
   API_KEY_RATE_LIMIT_DEFAULT,

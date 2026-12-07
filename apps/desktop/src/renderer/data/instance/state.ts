@@ -167,6 +167,43 @@ export interface ApiKeyRecord {
   secretId: string | null;
 }
 
+/** Un webhook di una chiave API (fetta 3): il segreto sta nel caveau (`secretId`), mai qui. */
+export interface ApiKeyWebhookRecord {
+  id: string;
+  apiKeyId: string;
+  name: string;
+  url: string;
+  events: string[];
+  enabled: boolean;
+  disabledReason: "manual" | "failures" | null;
+  consecutiveFailures: number;
+  lastSuccessAt: string | null;
+  lastFailureAt: string | null;
+  secretId: string | null;
+  secretRotatedAt: string;
+  createdById: string | null;
+  createdAt: string;
+}
+
+/** Una consegna di un webhook di una chiave (fetta 3). */
+export interface ApiKeyWebhookDeliveryRecord {
+  id: string;
+  webhookId: string;
+  eventId: string;
+  eventType: string;
+  projectId: string;
+  status: "pending" | "sent" | "failed" | "skipped";
+  skipReason: "not_visible" | "gone" | "webhook_disabled" | "key_inactive" | null;
+  attempts: number;
+  nextAttemptAt: string | null;
+  lastStatusCode: number | null;
+  lastError: string | null;
+  durationMs: number | null;
+  resendOf: string | null;
+  createdAt: string;
+  sentAt: string | null;
+}
+
 export interface InstanceState {
   /** L'ordine dell'array È la catena. */
   providers: AiProvider[];
@@ -185,6 +222,9 @@ export interface InstanceState {
   webhooks: OutgoingWebhook[];
   /** Le chiavi API, revocate comprese (fetta 1 delle API pubbliche). */
   apiKeys: ApiKeyRecord[];
+  /** I webhook delle chiavi e le loro consegne (fetta 3 delle API pubbliche). */
+  apiKeyWebhooks: ApiKeyWebhookRecord[];
+  apiKeyWebhookDeliveries: ApiKeyWebhookDeliveryRecord[];
   queuePauses: QueuePause[];
   /** Seme nel Task 2. */
   usage: UsageRecord[];
