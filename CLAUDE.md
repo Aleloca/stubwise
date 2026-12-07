@@ -521,6 +521,7 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «Cartelle nel Drive» (4 dic 2026)
   - «Clienti di progetto» (4 dic 2026)
   - «API pubbliche, fetta 1: chiavi» (7 dic 2026; la 0259 additiva, backup, server poi worker poi caddy; rollback con le chiavi revocate e il registro ripulito a trigger sospeso, poi caddy e server insieme)
+  - «API pubbliche, fetta 2: compatibilità e guida» (7 dic 2026; nessuna migrazione né env, server poi caddy; rollback: scendono ognuno da solo, senza pulizie)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.
@@ -616,6 +617,13 @@ una voce ti riguarda.
   - Il segreto esce una volta, solo dall'app, con la riconferma.
   - Superficie pubblica = azioni MCP meno `config.api.internal`, `403 api_key_not_allowed`.
   - La revoca vale alla richiesta dopo; limite accettato: il tetto è in memoria, per processo.
+- **API pubblica: compatibilità → `docs/invariants/public-api.md`** (7 dic 2026):
+  - La superficie pubblica la decide `isPublicRoute`, e ogni sua rotta ha uno schema di risposta.
+  - Solo cambi additivi; si rompe solo ciò che era deprecato con sunset passato.
+  - La copia congelata si aggiorna SOLO con `pnpm api:snapshot`, e l'elenco delle modifiche nasce con lei.
+  - Uno schema di risposta nuovo filtra: si scrive dal tipo del servizio e si prova con `STUBWISE_STRICT_RESPONSES=1`.
+  - Ogni errore ha `code` e `message`; `FST_ERR_VALIDATION` non si rinomina.
+  - Deprecare un campo vuol dire dichiarare `config.deprecation` sulle rotte che lo portano.
 - **Cassaforte delle credenziali → `docs/invariants/vault.md`** (23 ott 2026):
   - Il server non decifra mai; solo la password è cifrata, e esce solo da `reveal`.
   - Il PAT crea e sostituisce, non legge né condivide né conferma, nemmeno il PAT desktop riconfermato finché il desktop non sa sbloccare la chiave (`config.browserOnly`, 10 nov 2026).
