@@ -561,14 +561,6 @@ describe("parità MCP: ogni rotta dichiara config.mcp", () => {
       "POST /api/support/conversations/by-code/:code/not-concluded",
       // Dai lotti 2 e 3 di 94.
       "GET /api/me/releases",
-      "GET /api/projects/:projectId/pulls",
-      "GET /api/projects/:projectId/releases",
-      "GET /api/releases/:code",
-      "POST /api/releases/:code/fix",
-      "GET /api/repositories/:repositoryId/pulls/:prNumber/release-notes",
-      "PUT /api/repositories/:repositoryId/pulls/:prNumber/release-notes",
-      "POST /api/repositories/:repositoryId/pulls/:prNumber/analysis-only",
-      "DELETE /api/repositories/:repositoryId/pulls/:prNumber/analysis-only",
       "GET /api/drive/files/:id/open",
       "POST /api/inbox/:id/mute-type",
       // Dal lotto 4 di 94.

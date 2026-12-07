@@ -58,6 +58,7 @@ export * from "./schemas/mail-proposals.js";
 export * from "./schemas/mail-compose.js";
 export * from "./schemas/environment.js";
 export * from "./schemas/release.js";
+export * from "./schemas/release-views.js";
 export * from "./schemas/alert-subscriptions.js";
 export * from "./schemas/pr-correction.js";
 export * from "./stubwise-branch.js";

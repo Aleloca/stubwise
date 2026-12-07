@@ -1,6 +1,15 @@
 import { registerPersonMask } from "../services/people-known.js";
-import { releaseQueueSchema, releaseResultSchema } from "@stubwise/shared";
-import type { FastifyInstance } from "fastify";
+import {
+  openPullListSchema,
+  prAnalysisOnlyResultSchema,
+  prReleaseNotesSchema,
+  releaseDetailSchema,
+  releaseFixResultSchema,
+  releaseQueueSchema,
+  releaseResultSchema,
+  releaseRowListSchema,
+} from "@stubwise/shared";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { legacyScope, projectIdsWithPermission } from "../auth/access.js";
@@ -31,15 +40,19 @@ export async function releaseRoutes(instance: FastifyInstance): Promise<void> {
 
   // Area 8, F1 (S5): i rilasci. Leggere: chi vede il progetto (404 altrimenti,
   // nel servizio). «Fai sistemare a Claude»: `tickets.create`, nel servizio.
-  const handle = async <T>(reply: { code: (n: number) => { send: (b: unknown) => unknown } }, fn: () => Promise<T>) => {
+  // Con gli schemi di risposta (fetta 2 delle API pubbliche) la risposta è
+  // tipizzata: l'esito del servizio passa così com'è, il rifiuto è un errore
+  // dichiarato (`errorSchema`) che il tipo del corpo non conosce.
+  const handle = async <T>(reply: unknown, fn: () => Promise<T>): Promise<T> => {
     try {
       return await fn();
     } catch (error) {
-      if (error instanceof ReleaseError) return reply.code(error.status).send({ code: error.code, message: error.message });
+      if (error instanceof ReleaseError)
+        return (reply as FastifyReply).code(error.status).send({ code: error.code, message: error.message }) as never;
       throw error;
     }
   };
-  app.get("/projects/:projectId/releases", { config: { access: { kind: "user" }, mcp: { action: "releases.list", summary: "I rilasci di un progetto, con stato e PR comprese.", effect: "read" } }, schema: { params: z.object({ projectId: z.uuid() }) } }, async (request, reply) =>
+  app.get("/projects/:projectId/releases", { config: { access: { kind: "user" }, mcp: { action: "releases.list", summary: "I rilasci di un progetto, con stato e PR comprese.", effect: "read" } }, schema: { params: z.object({ projectId: z.uuid() }), response: { 200: releaseRowListSchema, 404: errorSchema, ...authErrorResponses } } }, async (request, reply) =>
     handle(reply, async () => ({ items: await listProjectReleases(app.db, request.user!, request.params.projectId) })),
   );
   // Rilasci unici (29 nov 2026): lo STORICO delle note (le note del giro
@@ -121,7 +134,7 @@ export async function releaseRoutes(instance: FastifyInstance): Promise<void> {
     },
   );
   // S5b: le PR aperte del progetto, a chi lo vede (la coda resta di `release.merge`).
-  app.get("/projects/:projectId/pulls", { config: { access: { kind: "user" }, mcp: { action: "pulls.list", summary: "Le PR aperte di un progetto, con review, stato dei controlli e task collegata.", effect: "read" } }, schema: { params: z.object({ projectId: z.uuid() }) } }, async (request, reply) =>
+  app.get("/projects/:projectId/pulls", { config: { access: { kind: "user" }, mcp: { action: "pulls.list", summary: "Le PR aperte di un progetto, con review, stato dei controlli e task collegata.", effect: "read" } }, schema: { params: z.object({ projectId: z.uuid() }), response: { 200: openPullListSchema, 404: errorSchema, ...authErrorResponses } } }, async (request, reply) =>
     handle(reply, async () => ({ items: await listOpenPulls(app.db, app.encryptionKey, request.user!, request.params.projectId) })),
   );
   // Area 8, F1, S8: «Solo analisi» su una PR di un collega (`prs.adopt`, nel servizio).
@@ -130,17 +143,17 @@ export async function releaseRoutes(instance: FastifyInstance): Promise<void> {
     ["post", true, { action: "pulls.setAnalysisOnly", summary: "Segna una PR di un collega come «solo analisi»: Stubwise la legge ma non la corregge (serve `prs.adopt`).", effect: "write" }],
     ["delete", false, { action: "pulls.clearAnalysisOnly", summary: "Toglie il segno «solo analisi» da una PR.", effect: "destructive" }],
   ] as const) {
-    app[method]("/repositories/:repositoryId/pulls/:prNumber/analysis-only", { config: { access: { kind: "user" }, mcp }, schema: { params: pullParams } }, async (request, reply) =>
+    app[method]("/repositories/:repositoryId/pulls/:prNumber/analysis-only", { config: { access: { kind: "user" }, mcp }, schema: { params: pullParams, response: { 200: prAnalysisOnlyResultSchema, 404: errorSchema, 409: errorSchema, ...authErrorResponses } } }, async (request, reply) =>
       handle(reply, () => setPrAnalysisOnly(app.db, request.user!, { ...request.params, on })),
     );
   }
   // Area 8, F1, S9: le note di rilascio di una PR (leggere: chi vede; scrivere: `release.merge` o `tickets.edit`).
-  app.get("/repositories/:repositoryId/pulls/:prNumber/release-notes", { config: { access: { kind: "user" }, mcp: { action: "pulls.releaseNotes", summary: "Le note di rilascio di una PR.", effect: "read" } }, schema: { params: pullParams } }, async (request, reply) =>
+  app.get("/repositories/:repositoryId/pulls/:prNumber/release-notes", { config: { access: { kind: "user" }, mcp: { action: "pulls.releaseNotes", summary: "Le note di rilascio di una PR.", effect: "read" } }, schema: { params: pullParams, response: { 200: prReleaseNotesSchema, 404: errorSchema, ...authErrorResponses } } }, async (request, reply) =>
     handle(reply, () => getPrReleaseNotes(app.db, app.encryptionKey, request.user!, request.params)),
   );
   app.put(
     "/repositories/:repositoryId/pulls/:prNumber/release-notes",
-    { config: { access: { kind: "user" }, mcp: { action: "pulls.setReleaseNotes", summary: "Scrive le note di rilascio di una PR (serve `release.merge` o `tickets.edit`).", effect: "write" } }, schema: { params: pullParams, body: z.object({ body: z.string().max(20_000) }) } },
+    { config: { access: { kind: "user" }, mcp: { action: "pulls.setReleaseNotes", summary: "Scrive le note di rilascio di una PR (serve `release.merge` o `tickets.edit`).", effect: "write" } }, schema: { params: pullParams, body: z.object({ body: z.string().max(20_000) }), response: { 200: prReleaseNotesSchema, 404: errorSchema, ...authErrorResponses } } },
     async (request, reply) => handle(reply, () => putPrReleaseNotes(app.db, app.encryptionKey, request.user!, { ...request.params, body: request.body.body })),
   );
   const codeParams = z.object({ code: z.string().min(1).max(40) });
@@ -168,13 +181,18 @@ export async function releaseRoutes(instance: FastifyInstance): Promise<void> {
     },
     async (request) => ({ items: await searchReleases(app.db, request.user!, request.query.q) }),
   );
-  app.get("/releases/:code", { config: { access: { kind: "user" }, mcp: { action: "releases.get", summary: "Il dettaglio di un rilascio dal suo codice: PR, ambienti, esito.", effect: "read" } }, schema: { params: codeParams } }, async (request, reply) =>
+  app.get("/releases/:code", { config: { access: { kind: "user" }, mcp: { action: "releases.get", summary: "Il dettaglio di un rilascio dal suo codice: PR, ambienti, esito.", effect: "read" } }, schema: { params: codeParams, response: { 200: releaseDetailSchema, 404: errorSchema, ...authErrorResponses } } }, async (request, reply) =>
     handle(reply, () => getRelease(app.db, request.user!, request.params.code)),
   );
   // 201 per una task nuova, 200 per quella già aperta (`existing`); `start` fa partire Claude se si può.
   app.post(
     "/releases/:code/fix",
-    { config: { access: { kind: "user" }, mcp: { action: "releases.fix", summary: "Apre (o riprende) la task per sistemare un rilascio andato male; con `start` fa partire Claude se si può.", effect: "write", note: "Con `start` fa partire Claude: spende budget." } }, schema: { params: codeParams, body: z.object({ note: z.string().max(4000).optional(), start: z.boolean().optional() }).default({}) } },
+    { config: { access: { kind: "user" }, mcp: { action: "releases.fix", summary: "Apre (o riprende) la task per sistemare un rilascio andato male; con `start` fa partire Claude se si può.", effect: "write", note: "Con `start` fa partire Claude: spende budget." } }, schema: {
+        params: codeParams,
+        body: z.object({ note: z.string().max(4000).optional(), start: z.boolean().optional() }).default({}),
+        // 201 per una task nuova, 200 per quella già aperta: lo stesso corpo.
+        response: { 200: releaseFixResultSchema, 201: releaseFixResultSchema, 404: errorSchema, 409: errorSchema, ...authErrorResponses },
+      } },
     async (request, reply) =>
       handle(reply, async () => {
         const out = await fixRelease(app.db, request.user!, request.params.code, request.body ?? {});

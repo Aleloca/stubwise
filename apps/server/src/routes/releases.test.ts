@@ -79,7 +79,7 @@ describe("i rilasci", () => {
     const s = await setup("failed");
     const res = await call(s.lead.headers, "POST", `/releases/${s.release.code}/fix`, { note: "Guarda il test del carrello" });
     expect(res.statusCode).toBe(201);
-    const first = res.json() as { taskId: string; existing: boolean; noteAdded: boolean; started: boolean };
+    const first = res.json() as { taskId: string; taskCode: string; existing: boolean; noteAdded: boolean; started: boolean };
     expect(first).toMatchObject({ existing: false, noteAdded: true, started: false });
     const [task] = await db.select().from(tickets).where(eq(tickets.id, first.taskId));
     expect(task).toMatchObject({ type: "bug", projectId: s.projectId });
@@ -87,7 +87,8 @@ describe("i rilasci", () => {
     expect(task!.body).toContain("Guarda il test del carrello");
     const again = await call(s.lead.headers, "POST", `/releases/${s.release.code}/fix`, { note: "Anche il checkout" });
     expect(again.statusCode).toBe(200);
-    expect(again.json()).toMatchObject({ taskId: first.taskId, existing: true, noteAdded: true });
+    // Fetta 2 delle API pubbliche: il corpo INTERO, uguale a prima dello schema di risposta.
+    expect(again.json()).toEqual({ taskId: first.taskId, taskCode: first.taskCode, existing: true, noteAdded: true, started: false });
     expect((await db.select().from(comments).where(eq(comments.ticketId, first.taskId))).map((c) => c.body)).toContain("Anche il checkout");
     expect((await db.select().from(tickets).where(eq(tickets.projectId, s.projectId))).length).toBe(1);
     const detail = (await call(s.lead.headers, "GET", `/releases/${s.release.code}`)).json() as { fixTask: { id: string; open: boolean } | null; permissions: { fix: boolean } };

@@ -28,6 +28,12 @@ export type ReleaseCheckOutcome = z.infer<typeof releaseCheckOutcomeSchema>;
 export const releaseChecksSchema = z.object({
   status: z.union([releaseCheckOutcomeSchema, z.literal("no_checks"), z.literal("unknown")]),
   checks: z.array(z.object({ name: z.string(), status: releaseCheckOutcomeSchema })),
+  /**
+   * La head della PR letta con i check (`PullRequestChecks.headSha` di
+   * @stubwise/git); assente se la lettura è fallita prima. Il servizio lo
+   * mandava già: fetta 2 delle API pubbliche, la guardia dei campi tolti.
+   */
+  headSha: z.string().optional(),
 });
 export type ReleaseChecks = z.infer<typeof releaseChecksSchema>;
 
