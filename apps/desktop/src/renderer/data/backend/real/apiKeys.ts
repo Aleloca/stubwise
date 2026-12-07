@@ -43,7 +43,8 @@ async function result<T extends object>(run: () => Promise<T>): Promise<Instance
 }
 
 /** La vista del server: già nella forma del prototipo (i default li mette lo schema). */
-const viewOf = (k: ServerApiKeyView): ApiKeyView => ({ ...k });
+// Il ruolo di progetto è null solo su una chiave revocata il cui ruolo è stato eliminato (review della #194).
+const viewOf = (k: ServerApiKeyView): ApiKeyView => ({ ...k, projectRole: k.projectRole ?? { id: "", name: "" } });
 
 const revoked = (opts: { includeRevoked?: boolean } = {}) =>
   opts.includeRevoked ? { revoked: "include" as const } : {};

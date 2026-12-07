@@ -416,6 +416,11 @@ export async function updateRole(
         assertKnownPermissions(role.scope, permissions);
         const added = permissions.filter((p) => !role.permissions.includes(p));
         await assertCanGrantInRole(tx, actor, role.scope, role.id, added);
+        // Review della #194: un ruolo d'istanza di una chiave API viva non diventa
+        // full admin, o dalla richiesta dopo il perimetro della chiave non conterebbe.
+        if (role.scope === "instance" && permissions.includes("instance.full_admin") && (await usedByLiveApiKey(tx, role.id))) {
+          throw new RoleRuleError(409, "full_admin_not_allowed", "This role is used by an API key, which cannot be an instance administrator");
+        }
       }
       const write = async () => {
         await tx
@@ -458,6 +463,15 @@ export async function updateRole(
     if (isUniqueViolation(error)) throw nameTaken();
     throw error;
   }
+}
+
+/** Un ruolo d'istanza dato a una chiave API viva (la scelta o l'utente di servizio attivo). */
+async function usedByLiveApiKey(tx: DbOrTx, roleId: string): Promise<boolean> {
+  const [row] = await tx.execute<{ used: boolean }>(sql`select (
+    exists (select 1 from ${apiKeys} where ${apiKeys.instanceRoleId} = ${roleId} and ${apiKeys.revokedAt} is null)
+    or exists (select 1 from ${users} where ${users.instanceRoleId} = ${roleId} and ${users.isApiKey} and ${users.deactivatedAt} is null)
+  ) as used`);
+  return row?.used === true;
 }
 
 /**
@@ -704,7 +718,7 @@ async function membersWithPermissions(db: DbOrTx, projectId: string, onlyUserId?
     .innerJoin(workspaceMembers, eq(workspaceMembers.workspaceId, workspaceProjects.workspaceId))
     .innerJoin(users, eq(users.id, workspaceMembers.userId))
     .innerJoin(roles, eq(roles.id, workspaceMembers.roleId))
-    .where(and(eq(workspaceProjects.projectId, projectId), eq(users.isAgent, false), ...(onlyUserId ? [eq(workspaceMembers.userId, onlyUserId)] : [])));
+    .where(and(eq(workspaceProjects.projectId, projectId), eq(users.isAgent, false), eq(users.isApiKey, false), ...(onlyUserId ? [eq(workspaceMembers.userId, onlyUserId)] : [])));
   const wsByUser = new Map(viaWorkspace.map((r) => [r.userId, r]));
   const explicitIds = new Set(explicitRows.map((r) => r.userId));
   // La foto caricata, nello stesso formato di ogni altra risposta (l'avatar di
@@ -903,11 +917,12 @@ export async function putProjectMember(
     const role = await sharedRole(tx, roleId, "project");
     assertNoEscalation(actor, role.permissions, held);
     const [user] = await tx
-      .select({ id: users.id, email: users.email, deactivatedAt: users.deactivatedAt })
+      .select({ id: users.id, email: users.email, deactivatedAt: users.deactivatedAt, isAgent: users.isAgent, isApiKey: users.isApiKey })
       .from(users)
       .where(eq(users.id, userId))
       .for("share");
-    if (!user) throw new RoleRuleError(404, "user_not_found", "User not found");
+    // Claude e l'utente di servizio di una chiave API non sono membri (difesa anche per chi chiama il servizio direttamente).
+    if (!user || user.isAgent || user.isApiKey) throw new RoleRuleError(404, "user_not_found", "User not found");
     // Review di F1 (m9): una persona disattivata non entra in un progetto.
     if (user.deactivatedAt) throw new RoleRuleError(422, "user_deactivated", "This person is deactivated");
     await keepingAManager(tx, projectId, async () => {

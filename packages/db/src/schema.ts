@@ -4798,10 +4798,9 @@ export const apiKeys = pgTable(
       .references(() => users.id, { onDelete: "restrict" }),
     tokenHash: text("token_hash").notNull().unique(),
     allProjects: boolean("all_projects").notNull().default(false),
-    projectRoleId: uuid("project_role_id")
-      .notNull()
-      .references(() => roles.id, { onDelete: "restrict" }),
-    instanceRoleId: uuid("instance_role_id").references(() => roles.id, { onDelete: "restrict" }),
+    // Null solo su una chiave revocata il cui ruolo è stato eliminato (CHECK `api_keys_live_role_chk`).
+    projectRoleId: uuid("project_role_id").references(() => roles.id, { onDelete: "set null" }),
+    instanceRoleId: uuid("instance_role_id").references(() => roles.id, { onDelete: "set null" }),
     rateLimitPerMinute: integer("rate_limit_per_minute").notNull().default(600),
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
@@ -4816,6 +4815,7 @@ export const apiKeys = pgTable(
   (table) => [
     check("api_keys_name_chk", sql`length(btrim(${table.name})) between 1 and 80`),
     check("api_keys_rate_limit_chk", sql`${table.rateLimitPerMinute} between 1 and 6000`),
+    check("api_keys_live_role_chk", sql`${table.revokedAt} is not null or ${table.projectRoleId} is not null`),
   ],
 );
 

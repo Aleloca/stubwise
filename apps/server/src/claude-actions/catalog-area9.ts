@@ -67,8 +67,9 @@ async function memberNow(tx: Db, projectId: string, userId: string) {
 
 /** L'utente di sistema «Claude» non è un membro (come la rotta: 404). */
 async function isAgent(tx: Db, userId: string): Promise<boolean> {
-  const [u] = await tx.select({ isAgent: users.isAgent }).from(users).where(eq(users.id, userId));
-  return u?.isAgent === true;
+  // Anche l'utente di servizio di una chiave API (0259): non entra come persona.
+  const [u] = await tx.select({ isAgent: users.isAgent, isApiKey: users.isApiKey }).from(users).where(eq(users.id, userId));
+  return u?.isAgent === true || u?.isApiKey === true;
 }
 
 const MEMBERS = {

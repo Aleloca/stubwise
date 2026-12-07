@@ -554,7 +554,7 @@ export async function departmentRoutes(instance: FastifyInstance): Promise<void>
       const next = memberIds === undefined ? undefined : [...new Set(memberIds)];
       if (next && next.length > 0) {
         const found = await app.db
-          .select({ id: users.id, isAgent: users.isAgent })
+          .select({ id: users.id, isAgent: users.isAgent, isApiKey: users.isApiKey })
           .from(users)
           .where(inArray(users.id, next));
         if (found.length !== next.length) {
@@ -567,7 +567,8 @@ export async function departmentRoutes(instance: FastifyInstance): Promise<void>
         const already = new Set(
           (await app.db.select({ userId: departmentMembers.userId }).from(departmentMembers).where(eq(departmentMembers.departmentId, id))).map((m) => m.userId),
         );
-        if (found.some((u) => u.isAgent && !already.has(u.id)))
+        // Né l'utente di servizio di una chiave API (0259), con lo stesso codice.
+        if (found.some((u) => (u.isAgent || u.isApiKey) && !already.has(u.id)))
           return apiError(reply, 400, "not_a_person", "Claude is not a person of a department");
       }
       const nextPerms =

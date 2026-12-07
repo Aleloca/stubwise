@@ -34,7 +34,7 @@ afterAll(async () => {
 beforeEach(() => resetApiKeyRateLimits());
 
 const admin = () => ({ cookie: seeded.adminCookie });
-const send = (method: "GET" | "POST" | "PATCH", url: string, headers: Record<string, string>, payload?: object) =>
+const send = (method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", url: string, headers: Record<string, string>, payload?: object) =>
   app.inject({ method, url, headers, ...(payload ? { payload } : {}) });
 const create = async (headers: Record<string, string>, body: object) => {
   const res = await send("POST", "/api/api-keys", headers, body);
@@ -215,5 +215,43 @@ describe("vedere e gestire", () => {
     const created = await create(admin(), { name: "Tutti i progetti", allProjects: true, projectRoleId: viewerRole });
     const forProject = apiKeyListSchema.parse((await send("GET", `/api/projects/${b}/api-keys`, admin())).json());
     expect(forProject.items.map((k) => k.id)).toContain(created.key.id);
+  });
+});
+
+describe("review della #194", () => {
+  it("un ruolo d'istanza di una chiave viva non diventa full admin (409), e la chiave non vede fuori dal perimetro nemmeno se il ruolo lo diventa a mano", async () => {
+    const [x] = await t.db.insert(roles).values({ name: `Istanza chiave ${randomUUID().slice(0, 6)}`, scope: "instance", permissions: ["users.invite"] }).returning();
+    const created = await create(admin(), { name: "Con istanza", allProjects: false, projectIds: [a], projectRoleId: viewerRole, instanceRoleId: x!.id });
+    const patch = await send("PATCH", `/api/roles/${x!.id}`, admin(), { permissions: ["users.invite", "instance.full_admin"] });
+    expect([patch.statusCode, patch.json().code]).toEqual([409, "full_admin_not_allowed"]);
+    expect((await t.db.select({ p: roles.permissions }).from(roles).where(eq(roles.id, x!.id)))[0]!.p).toEqual(["users.invite"]);
+    // Difesa in profondità: anche scritto a mano, il full admin non arriva alla chiave.
+    await t.db.update(roles).set({ permissions: ["users.invite", "instance.full_admin"] }).where(eq(roles.id, x!.id));
+    expect((await send("GET", `/api/projects/${b}`, bearer(created.token))).statusCode).toBe(404);
+    expect((await send("GET", `/api/projects/${a}`, bearer(created.token))).statusCode).toBe(200);
+    await t.db.update(roles).set({ permissions: ["users.invite"] }).where(eq(roles.id, x!.id));
+  });
+
+  it("l'utente di servizio non entra come membro di un progetto: PUT del membro → 404 `user_not_found`", async () => {
+    const created = await create(admin(), { name: "Non membro", allProjects: false, projectIds: [a], projectRoleId: viewerRole });
+    const res = await send("PUT", `/api/projects/${b}/members/${created.key.serviceUserId}`, admin(), { roleId: leadRole });
+    expect([res.statusCode, res.json().code]).toEqual([404, "user_not_found"]);
+    expect((await send("GET", `/api/projects/${b}`, bearer(created.token))).statusCode).toBe(404);
+  });
+
+  it("un ruolo usato solo da chiavi revocate si elimina; la chiave resta nell'elenco senza ruolo, e l'utente di servizio torna al ruolo vuoto", async () => {
+    const [pr] = await t.db.insert(roles).values({ name: `Progetto revocata ${randomUUID().slice(0, 6)}`, scope: "project", permissions: ["tickets.view_all"] }).returning();
+    const [ir] = await t.db.insert(roles).values({ name: `Istanza revocata ${randomUUID().slice(0, 6)}`, scope: "instance", permissions: ["users.invite"] }).returning();
+    const created = await create(admin(), { name: "Da revocare col ruolo", allProjects: false, projectIds: [a], projectRoleId: pr!.id, instanceRoleId: ir!.id });
+    expect((await send("DELETE", `/api/roles/${pr!.id}`, admin())).statusCode).toBe(409);
+    expect((await send("POST", `/api/api-keys/${created.key.id}/revoke`, admin())).statusCode).toBe(204);
+    const [u] = await t.db.select({ roleId: users.instanceRoleId }).from(users).where(eq(users.id, created.key.serviceUserId));
+    expect(u!.roleId).toBe(await presetRoleId(app, "api_key_base"));
+    for (const id of [pr!.id, ir!.id]) {
+      const del = await app.inject({ method: "DELETE", url: `/api/roles/${id}`, headers: admin() });
+      expect(del.statusCode, del.body).toBeLessThan(300);
+    }
+    const all = apiKeyListSchema.parse((await send("GET", "/api/api-keys?revoked=include", admin())).json());
+    expect(all.items.find((k) => k.id === created.key.id)).toMatchObject({ projectRole: null, instanceRole: null });
   });
 });

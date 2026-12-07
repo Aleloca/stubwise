@@ -16,10 +16,14 @@ CREATE TABLE "api_keys" (
 	"token_hash" text NOT NULL UNIQUE,
 	-- «Tutti i progetti», anche quelli creati dopo: un flag, non un elenco copiato.
 	"all_projects" boolean DEFAULT false NOT NULL,
-	"project_role_id" uuid NOT NULL REFERENCES "roles"("id") ON DELETE RESTRICT,
+	-- Una chiave VIVA ha sempre il suo ruolo (CHECK sotto); una revocata non
+	-- tiene in ostaggio il ruolo: eliminarlo la lascia senza (review della #194).
+	-- Il nome del ruolo di allora resta nelle voci del registro.
+	"project_role_id" uuid REFERENCES "roles"("id") ON DELETE SET NULL,
 	-- La SCELTA del ruolo d'istanza (null = nessuno); quello che vale sta su
-	-- `users.instance_role_id` dell'utente di servizio (`api_key_base` per null).
-	"instance_role_id" uuid REFERENCES "roles"("id") ON DELETE RESTRICT,
+	-- `users.instance_role_id` dell'utente di servizio (`api_key_base` per null,
+	-- e per una chiave revocata).
+	"instance_role_id" uuid REFERENCES "roles"("id") ON DELETE SET NULL,
 	"rate_limit_per_minute" integer DEFAULT 600 NOT NULL,
 	"expires_at" timestamp with time zone,
 	"last_used_at" timestamp with time zone,
@@ -28,7 +32,8 @@ CREATE TABLE "api_keys" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "api_keys_name_chk" CHECK (length(btrim("name")) BETWEEN 1 AND 80),
-	CONSTRAINT "api_keys_rate_limit_chk" CHECK ("rate_limit_per_minute" BETWEEN 1 AND 6000)
+	CONSTRAINT "api_keys_rate_limit_chk" CHECK ("rate_limit_per_minute" BETWEEN 1 AND 6000),
+	CONSTRAINT "api_keys_live_role_chk" CHECK ("revoked_at" IS NOT NULL OR "project_role_id" IS NOT NULL)
 );
 --> statement-breakpoint
 -- Vuota quando `all_projects`.
@@ -43,7 +48,8 @@ CREATE INDEX "api_key_projects_project_idx" ON "api_key_projects" ("project_id")
 -- La stessa difesa di `project_members_role_scope` (0097), sulle due colonne.
 CREATE FUNCTION "api_keys_role_scope"() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-	IF (SELECT "scope" FROM "roles" WHERE "id" = NEW."project_role_id") IS DISTINCT FROM 'project' THEN
+	IF NEW."project_role_id" IS NOT NULL
+		AND (SELECT "scope" FROM "roles" WHERE "id" = NEW."project_role_id") IS DISTINCT FROM 'project' THEN
 		RAISE EXCEPTION 'il ruolo % non è un ruolo di progetto', NEW."project_role_id"
 			USING ERRCODE = 'check_violation';
 	END IF;

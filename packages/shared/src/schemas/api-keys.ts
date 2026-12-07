@@ -23,7 +23,8 @@ export const apiKeyViewSchema = z.object({
   /** Solo i progetti del perimetro che chi guarda vede; gli altri sono contati in `hiddenProjectCount`. */
   projects: z.array(z.object({ id: z.uuid(), code: z.string(), name: z.string() })).default([]),
   hiddenProjectCount: z.number().int().min(0).default(0),
-  projectRole: refSchema,
+  /** Null solo per una chiave revocata il cui ruolo è stato poi eliminato. */
+  projectRole: refSchema.nullable(),
   /** Null = nessun permesso d'istanza. */
   instanceRole: refSchema.nullable().default(null),
   rateLimitPerMinute: z.number().int(),
