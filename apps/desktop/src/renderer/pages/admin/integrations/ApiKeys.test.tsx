@@ -53,7 +53,8 @@ describe("Amministrazione → API keys", () => {
     const token = state.instance.apiKeys.find((k) => k.name === "Data warehouse")!;
     expect(token).toBeDefined();
     expect(secret.textContent).toMatch(/stw_key_[0-9a-f]{48}/);
-    expect(within(dialog).getByText("You won't see it again: copy it now.")).toBeInTheDocument();
+    // Un avviso solo, quello di SecretOnce (come il resto dell'app).
+    expect(within(dialog).getByText(/It's shown only this time/)).toBeInTheDocument();
     const value = /stw_key_[0-9a-f]{48}/.exec(secret.textContent ?? "")![0];
     await user.click(within(dialog).getByRole("button", { name: "Done" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "New API key" })).toBeNull());

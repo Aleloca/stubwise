@@ -14609,7 +14609,6 @@
     "regenerateAction": "regenerate the key {{name}}",
     "secret": {
       "title": "The key's secret",
-      "note": "You won't see it again: copy it now.",
       "usage": "Send it as Authorization: Bearer <secret>, only from your server."
     },
     "dialog": {

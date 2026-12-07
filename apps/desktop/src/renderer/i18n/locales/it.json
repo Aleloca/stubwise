@@ -14609,7 +14609,6 @@
     "regenerateAction": "rigenerare la chiave {{name}}",
     "secret": {
       "title": "Il segreto della chiave",
-      "note": "Non lo vedrai più: copialo ora.",
       "usage": "Mandalo come Authorization: Bearer <segreto>, solo dal tuo server."
     },
     "dialog": {

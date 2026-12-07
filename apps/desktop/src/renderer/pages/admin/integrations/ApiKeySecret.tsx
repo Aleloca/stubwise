@@ -10,7 +10,6 @@ export function ApiKeySecret({ token, onDone }: { token: string; onDone: () => v
   const { t } = useTranslation();
   return (
     <SecretOnce title={t("apiKeys.secret.title")} value={token} onDone={onDone}>
-      <p className="text-sm font-medium text-ink">{t("apiKeys.secret.note")}</p>
       <p className="text-sm text-pretty text-ink-muted">{t("apiKeys.secret.usage")}</p>
     </SecretOnce>
   );

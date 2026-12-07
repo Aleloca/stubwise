@@ -41,9 +41,9 @@ Nome (80); Progetti (radio «All projects, including future ones» /
 codice e il nome, fissi; un perimetro con progetti invisibili non si tocca);
 Project role; Instance role («None», mai un ruolo con full admin); Requests
 a minute (1–6000); Expires on (data, vuoto = non scade). Creare chiede la
-riconferma, poi il segreto nello stesso dialogo (`SecretOnce`) con
-«You won't see it again: copy it now.» / «Non lo vedrai più: copialo ora.»
-e come usarlo (`Authorization: Bearer …`). «Done» lo chiude per sempre.
+riconferma, poi il segreto nello stesso dialogo (`SecretOnce`, col suo
+avviso: uno solo, come nel resto dell'app; 46, 7 dic 2026) e come usarlo
+(`Authorization: Bearer …`). «Done» lo chiude per sempre.
 Modificare manda solo i campi cambiati.
 
 ## 5. Rigenera e revoca

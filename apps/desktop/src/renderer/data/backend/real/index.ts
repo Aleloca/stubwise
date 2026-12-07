@@ -5,6 +5,7 @@
 // tipata `typeof Fake.<nome>` con un `import type`, così il finto non entra
 // mai nel bundle.
 import { liveProjectClients } from "./projectClients";
+import { liveProjectApiKeys } from "./apiKeys";
 import type * as Fake from "../../api";
 import { liveAlerts } from "./alerts";
 import { liveSearchHistory } from "./searchHistory";
@@ -84,6 +85,8 @@ export const projectSettings: typeof Fake.projectSettings = partialNamespace<
   ...liveProjectRepositories,
   // Clienti di progetto (fetta 2 di clienti e cartelle del Drive, 4 dic 2026).
   ...liveProjectClients,
+  // API pubbliche, fetta 1: le chiavi API del progetto.
+  ...liveProjectApiKeys,
 });
 
 // Area 9, F2: il registro delle modifiche sulla lettura del server.
