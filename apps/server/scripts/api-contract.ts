@@ -134,9 +134,12 @@ function readJson<T>(path: string): T | null {
   return existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as T) : null;
 }
 
-function gitShow(repo: string, ref: string, path: string): string | null {
+/** Un file in un ref; null se non c'è. */
+export function gitShow(repo: string, ref: string, path: string): string | null {
   try {
-    return execFileSync("git", ["show", `${ref}:${path}`], { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    // La copia pesa qualche MB: il maxBuffer di default (1 MB) la troncherebbe
+    // in un errore, e la base sembrerebbe senza copia (controlli saltati).
+    return execFileSync("git", ["show", `${ref}:${path}`], { cwd: repo, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], maxBuffer: 256 * 1024 * 1024 });
   } catch {
     return null;
   }

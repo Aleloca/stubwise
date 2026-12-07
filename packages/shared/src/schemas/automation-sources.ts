@@ -11,15 +11,23 @@ import type { DataField } from "../automations/types.js";
 
 const fieldTypeSchema = z.enum(["text", "number", "date", "email", "person", "list", "file", "boolean"]);
 
-/** Un dato degli eventi; un elenco porta i campi dei suoi elementi (ricorsivo). */
-export const dataFieldSchema: z.ZodType<DataField> = z.lazy(() =>
-  z.object({
-    key: z.string(),
-    label: z.string(),
-    type: fieldTypeSchema,
-    of: z.array(dataFieldSchema).optional(),
-  }),
-);
+/**
+ * Un dato degli eventi; un elenco porta i campi dei suoi elementi (ricorsivo).
+ * L'`id` serve alla spec OpenAPI: la definizione di un ciclo senza nome
+ * (`schema0`) fastify-type-provider-zod non la scrive da nessuna parte, mentre
+ * uno schema con `id` finisce in `components.schemas` (`jsonSchemaTransformObject`
+ * in `apps/server/src/app.ts`) e il `$ref` si risolve.
+ */
+export const dataFieldSchema: z.ZodType<DataField> = z
+  .lazy(() =>
+    z.object({
+      key: z.string(),
+      label: z.string(),
+      type: fieldTypeSchema,
+      of: z.array(dataFieldSchema).optional(),
+    }),
+  )
+  .meta({ id: "DataField" });
 
 export const automationSourceViewSchema = z.object({
   id: z.string(),

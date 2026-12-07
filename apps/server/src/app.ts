@@ -12,6 +12,7 @@ import Fastify, {
   type RouteOptions,
 } from "fastify";
 import {
+  jsonSchemaTransformObject,
   serializerCompiler,
   validatorCompiler,
 } from "fastify-type-provider-zod";
@@ -770,6 +771,9 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
     // `x-stubwise-public`, che `buildPublicOpenApi` usa per tagliare la spec) e
     // le rotte deprecate (`config.deprecation`).
     transform: (input) => publicSwaggerTransform(input),
+    // Gli schemi Zod con un `id` (uno ricorsivo, `DataField`) vanno in
+    // `components.schemas`: senza, il loro `$ref` non si risolve.
+    transformObject: jsonSchemaTransformObject,
   });
   // Gli header `Deprecation`/`Sunset` sulle rotte deprecate (o con un campo deprecato).
   app.addHook("onSend", deprecationHeaders);

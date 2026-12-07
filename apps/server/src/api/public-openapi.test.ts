@@ -35,6 +35,35 @@ describe("buildPublicOpenApi", () => {
   });
 });
 
+describe("i riferimenti della spec", () => {
+  it("ogni $ref della spec intera e di quella pubblica ha la sua definizione (uno schema ricorsivo compreso)", async () => {
+    const app = buildApp({});
+    await app.ready();
+    const full = app.swagger() as unknown as OpenApiDoc;
+    await app.close();
+    const dangling = (doc: OpenApiDoc) => {
+      const schemas = ((doc.components ?? {}) as { schemas?: Record<string, unknown> }).schemas ?? {};
+      const out = new Set<string>();
+      (function walk(node: unknown) {
+        if (Array.isArray(node)) node.forEach(walk);
+        else if (node !== null && typeof node === "object") {
+          for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+            if (k === "$ref" && typeof v === "string") {
+              const name = v.replace(/^#\/components\/schemas\//, "");
+              if (!(name in schemas)) out.add(v);
+            } else walk(v);
+          }
+        }
+      })(doc.paths);
+      return [...out];
+    };
+    expect(dangling(full)).toEqual([]);
+    const pub = buildPublicOpenApi(full);
+    expect(dangling(pub)).toEqual([]);
+    expect(JSON.stringify(pub.paths)).toContain("#/components/schemas/DataField");
+  });
+});
+
 describe("canonicalJson", () => {
   it("chiavi ordinate, array in ordine, rientro 2 e a capo finale", () => {
     expect(canonicalJson({ b: 1, a: [2, 1] })).toBe('{\n  "a": [\n    2,\n    1\n  ],\n  "b": 1\n}\n');

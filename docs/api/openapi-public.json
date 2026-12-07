@@ -1,6 +1,82 @@
 {
   "components": {
-    "schemas": {},
+    "schemas": {
+      "DataField": {
+        "$id": "#/components/schemas/DataField",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "of": {
+            "items": {
+              "$ref": "#/components/schemas/DataField"
+            },
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "email",
+              "person",
+              "list",
+              "file",
+              "boolean"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "type"
+        ],
+        "type": "object"
+      },
+      "DataFieldInput": {
+        "$id": "#/components/schemas/DataFieldInput",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "of": {
+            "items": {
+              "$ref": "#/components/schemas/DataFieldInput"
+            },
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "text",
+              "number",
+              "date",
+              "email",
+              "person",
+              "list",
+              "file",
+              "boolean"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "type"
+        ],
+        "type": "object"
+      }
+    },
     "securitySchemes": {
       "bearer": {
         "description": "API key (stw_key_…) or personal access token (stw_pat_…)",
@@ -8281,7 +8357,7 @@
                           },
                           "fields": {
                             "items": {
-                              "$ref": "#/components/schemas/schema0"
+                              "$ref": "#/components/schemas/DataField"
                             },
                             "type": "array"
                           },
@@ -8599,7 +8675,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/schema0"
+                        "$ref": "#/components/schemas/DataField"
                       },
                       "type": "array"
                     },
@@ -9121,7 +9197,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/schema0"
+                        "$ref": "#/components/schemas/DataField"
                       },
                       "type": "array"
                     },
@@ -9422,7 +9498,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/schema0"
+                        "$ref": "#/components/schemas/DataField"
                       },
                       "type": "array"
                     },
@@ -9683,7 +9759,7 @@
                     },
                     "fields": {
                       "items": {
-                        "$ref": "#/components/schemas/schema0"
+                        "$ref": "#/components/schemas/DataField"
                       },
                       "type": "array"
                     },

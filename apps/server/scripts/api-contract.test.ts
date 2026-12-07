@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { ChangelogEntry } from "../src/api/contract-diff.js";
 import type { OpenApiDoc } from "../src/api/public-openapi.js";
-import { runContract } from "./api-contract.js";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gitShow, runContract, SNAPSHOT_PATH } from "./api-contract.js";
 
 // Il contratto dell'API pubblica (fetta 2 di «API pubbliche», Task 11): la
 // copia congelata, l'elenco delle modifiche e il controllo sulla base.
@@ -95,5 +97,15 @@ describe("runContract --check", () => {
     const r = runContract({ ...base, generated: A, committed: { snapshot: A, changes: FIRST }, base: { snapshot: null, changes: [] } });
     expect(r.ok).toBe(true);
     expect(r.messages.join("\n")).toContain("base checks skipped");
+  });
+});
+
+describe("gitShow", () => {
+  it("legge la copia congelata di HEAD, più grande del maxBuffer di default di execFileSync (1 MB)", () => {
+    const repo = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+    const text = gitShow(repo, "HEAD", SNAPSHOT_PATH);
+    expect(text).not.toBeNull();
+    expect(text!.length).toBeGreaterThan(1024 * 1024);
+    expect(gitShow(repo, "HEAD", "docs/api/does-not-exist.json")).toBeNull();
   });
 });
