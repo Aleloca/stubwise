@@ -26,7 +26,8 @@ const MARCO = "p-marco";
 const ACQ = "prj-acq";
 const STW = "prj-stw";
 
-const INSTANCE_SECTIONS = ["ai", "git-accounts", "plugins", "google", "storage", "webhooks"];
+// API pubbliche, fetta 1: «API keys» dopo Outgoing webhooks.
+const INSTANCE_SECTIONS = ["ai", "git-accounts", "plugins", "google", "storage", "webhooks", "api-keys"];
 const ESTATE_SECTIONS = ["servers", "repositories", "status"];
 const NINE_B = [...INSTANCE_SECTIONS, ...ESTATE_SECTIONS];
 

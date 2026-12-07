@@ -114,7 +114,7 @@ describe("il registro delle modifiche dal server (area 9, F2)", () => {
   it("un attore chiave API: l'id dell'utente di servizio e il nome della chiave", async () => {
     const { api } = withEntries(entry({ actor: { id: "svc-1", name: "Dashboard Acme", kind: "api_key" } }));
     const [v] = (await createRealChangelog(api).listChangesPage()).entries;
-    expect(v).toMatchObject({ actorId: "svc-1", actorName: "Dashboard Acme" });
+    expect(v).toMatchObject({ actorId: "svc-1", actorName: "Dashboard Acme", actorIsApiKey: true });
   });
 
   it("il link solo se l'oggetto c'è ancora e chi guarda lo gestisce", async () => {

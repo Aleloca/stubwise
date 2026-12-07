@@ -52,7 +52,7 @@ beforeEach(() => {
 afterEach(() => resetApi());
 
 describe("le sezioni di Progetto → Settings, per persona", () => {
-  it("sono undici, nell'ordine della colonna, e General è la prima", () => {
+  it("sono tredici, nell'ordine della colonna, e General è la prima", () => {
     expect(SECTIONS).toEqual([
       "general",
       "statuses",
@@ -71,7 +71,7 @@ describe("le sezioni di Progetto → Settings, per persona", () => {
     ]);
   });
 
-  it("Roberta (full admin) vede tutte le undici in ACQ, tutte scrivibili", () => {
+  it("Roberta (full admin) vede tutte le tredici in ACQ, tutte scrivibili", () => {
     const a = access(ROBERTA, ACQ);
     expect(Object.keys(a)).toEqual(SECTIONS);
     for (const s of SECTIONS) expect(a[s], s).toMatchObject({ visible: true, canEdit: true });
