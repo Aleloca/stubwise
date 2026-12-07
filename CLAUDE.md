@@ -521,6 +521,8 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «Cartelle nel Drive» (4 dic 2026)
   - «Clienti di progetto» (4 dic 2026)
   - «API pubbliche, fetta 1: chiavi» (7 dic 2026; la 0259 additiva, backup, server poi worker poi caddy; rollback con le chiavi revocate e il registro ripulito a trigger sospeso, poi caddy e server insieme)
+  - «Webhook in uscita anti-SSRF» (7 dic 2026; i webhook d'istanza passano dal client condiviso, 400 `url_not_public`; un webhook già salvato verso l'interno smette di consegnare)
+  - «Webhook delle chiavi API» (7 dic 2026; 0260 e 0261, env del worker `KEY_WEBHOOKS_POLL_SECONDS` e `WEBHOOK_SERVER_URL`; backup, server, worker, caddy; rollback con i webhook spenti e le card e le voci del registro tolte a trigger sospeso, poi worker, poi server e caddy insieme)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.
@@ -616,6 +618,13 @@ una voce ti riguarda.
   - Il segreto esce una volta, solo dall'app, con la riconferma.
   - Superficie pubblica = azioni MCP meno `config.api.internal`, `403 api_key_not_allowed`.
   - La revoca vale alla richiesta dopo; limite accettato: il tetto è in memoria, per processo.
+- **Webhook delle chiavi API → `docs/invariants/api-webhooks.md`** (7 dic 2026):
+  - Gli eventi sui dati nascono nei trigger di `data_events`, e solo lì (un campo pubblico nuovo va nella lista del trigger).
+  - La GUC `stubwise.data_events` la usano solo migrazioni e backfill; spegnere le automazioni non la spegne.
+  - `data` si costruisce all'invio passando dal server come la chiave (token di resa), mai da una copia del loader nel worker.
+  - Il filtro dei permessi si rivaluta a ogni tentativo.
+  - Segreto e URL mai in log, registro, MCP; nessun redirect seguito.
+  - Almeno una volta, in qualunque ordine; lo spegnimento è automatico.
 - **Cassaforte delle credenziali → `docs/invariants/vault.md`** (23 ott 2026):
   - Il server non decifra mai; solo la password è cifrata, e esce solo da `reveal`.
   - Il PAT crea e sostituisce, non legge né condivide né conferma, nemmeno il PAT desktop riconfermato finché il desktop non sa sbloccare la chiave (`config.browserOnly`, 10 nov 2026).
