@@ -97,9 +97,15 @@ export const automationRowSchema = automationSchema.extend({
   liveErrorCount: z.number(),
 });
 
+/**
+ * L'attesa del passo di Claude. `byName` è null quando la maschera delle
+ * persone (`registerPersonMask`, A11 r.1414) nasconde chi ha messo in pausa la
+ * coda: l'id diventa `hidden-N` e il nome null (review della #195, A). Il tipo
+ * `AiBlock` di shared dice `string`: è la forma prima della maschera.
+ */
 const aiBlockSchema = z.union([
   z.object({ reason: z.literal("monthly_budget") }),
-  z.object({ reason: z.literal("queue_paused"), byId: z.string(), byName: z.string(), since: z.string() }),
+  z.object({ reason: z.literal("queue_paused"), byId: z.string(), byName: z.string().nullable(), since: z.string() }),
 ]);
 
 export const automationRunSchema = z.object({

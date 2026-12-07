@@ -35,19 +35,27 @@ import {
 // STESSA forma dei tipi che il server restituisce (tsc: un campo dimenticato
 // sparirebbe dalla risposta). Le parti del motore sono opache.
 
+/**
+ * Come il server le SERVE: la maschera delle persone può rendere null il nome
+ * di chi ha messo in pausa la coda (`aiWaiting.byName`, review della #195, A).
+ */
+type ServedAiBlock = { reason: "monthly_budget" } | { reason: "queue_paused"; byId: string; byName: string | null; since: string };
+type Simplify<T> = { [K in keyof T]: T[K] };
+type Served<T> = Simplify<Omit<T, "aiWaiting"> & { aiWaiting?: ServedAiBlock | null }>;
+
 describe("schemi delle Automations ≡ i tipi del servizio", () => {
   it("automazione, riga, dettaglio, esecuzione, problemi del flusso", () => {
     expectTypeOf<z.output<typeof automationSchema>>().toEqualTypeOf<Automation>();
     expectTypeOf<z.output<typeof automationRowSchema>>().toEqualTypeOf<AutomationRow>();
-    expectTypeOf<z.output<typeof automationDetailSchema>>().toEqualTypeOf<AutomationDetail>();
-    expectTypeOf<z.output<typeof automationRunSchema>>().toEqualTypeOf<AutomationRun>();
-    expectTypeOf<z.output<typeof automationRunRowSchema>>().toEqualTypeOf<AutomationRunRow>();
+    expectTypeOf<z.output<typeof automationDetailSchema>>().toEqualTypeOf<Simplify<Omit<AutomationDetail, "runs"> & { runs: Served<AutomationRunRow>[] }>>();
+    expectTypeOf<z.output<typeof automationRunSchema>>().toEqualTypeOf<Served<AutomationRun>>();
+    expectTypeOf<z.output<typeof automationRunRowSchema>>().toEqualTypeOf<Served<AutomationRunRow>>();
     expectTypeOf<z.output<typeof flowIssueSchema>>().toEqualTypeOf<FlowIssue>();
   });
 
   it("Task 6: il dettaglio e l'elenco delle esecuzioni", () => {
-    expectTypeOf<z.output<typeof automationRunDetailSchema>>().toEqualTypeOf<AutomationRunDetail>();
-    expectTypeOf<z.output<typeof automationRunListSchema>>().toEqualTypeOf<{ items: AutomationRunRow[]; nextCursor: string | null }>();
+    expectTypeOf<z.output<typeof automationRunDetailSchema>>().toEqualTypeOf<Served<AutomationRunDetail>>();
+    expectTypeOf<z.output<typeof automationRunListSchema>>().toEqualTypeOf<{ items: Served<AutomationRunRow>[]; nextCursor: string | null }>();
     const json = JSON.stringify(z.toJSONSchema(automationRunDetailSchema, { unrepresentable: "any" }));
     expect(json).toContain('"x-stubwise-opaque":"SimulationEffectPreview"');
   });
