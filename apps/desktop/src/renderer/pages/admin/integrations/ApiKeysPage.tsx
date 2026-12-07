@@ -17,6 +17,7 @@ import { dangerSolidButton, primaryButton, quietButton, secondaryButton } from "
 import { AiSkeleton } from "../ai/parts";
 import { ApiKeyDialog, useApiKeyErrorText } from "./ApiKeyDialog";
 import { ApiKeySecret } from "./ApiKeySecret";
+import { KeyLink, type KeyBase } from "./apiKeyLinks";
 import { IntegrationPage } from "./parts";
 
 // Le chiavi API (API pubbliche, fetta 1, Task 9; shape
@@ -96,6 +97,7 @@ export function ApiKeyList({
             <ApiKeyRow
               key={k.id}
               apiKey={k}
+              base={scope.kind === "instance" ? { kind: "admin" } : { kind: "project", code: scope.project.code }}
               showInstanceRole={scope.kind === "instance"}
               onEdit={() => setEditing(k)}
               onRegenerate={() => setRegenerating(k)}
@@ -113,12 +115,15 @@ export function ApiKeyList({
 
 function ApiKeyRow({
   apiKey: k,
+  base,
   showInstanceRole,
   onEdit,
   onRegenerate,
   onRevoke,
 }: {
   apiKey: ApiKeyView;
+  /** Dove sta la pagina della chiave (fetta 3: coi suoi webhook). */
+  base: KeyBase;
   showInstanceRole: boolean;
   onEdit: () => void;
   onRegenerate: () => void;
@@ -146,7 +151,9 @@ function ApiKeyRow({
     <li aria-label={k.name} className="flex flex-wrap items-start gap-x-4 gap-y-1 border-b border-rule py-3">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex items-baseline gap-2">
-          <span className="truncate text-md font-semibold text-ink">{k.name}</span>
+          <KeyLink base={base} keyId={k.id} className="truncate text-md font-semibold text-ink underline-offset-4 hover:underline">
+            {k.name}
+          </KeyLink>
           {!live && <span className="text-xs text-ink-faint">{t("apiKeys.revoked")}</span>}
           {live && !k.canManage && <span className="text-xs text-ink-faint">{t("apiKeys.viewOnly")}</span>}
         </span>

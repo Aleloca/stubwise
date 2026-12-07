@@ -39,7 +39,9 @@ import {
   isStatusSearchValue,
   isValidSearchParam,
 } from "./data/routes";
-import { projectSettingsAccess } from "./data/adminSections";
+import { canSeeAdminSection, projectSettingsAccess } from "./data/adminSections";
+import { ApiKeyPage } from "./pages/admin/integrations/ApiKeyPage";
+import { ApiKeyWebhookPage } from "./pages/admin/integrations/ApiKeyWebhookPage";
 import { can, useViewer } from "./data/viewing";
 import {
   AdminIndex,
@@ -70,7 +72,7 @@ import { ChatPage } from "./pages/chat/ChatPage";
 import { rememberLastChannel } from "./pages/chat/column";
 import { SEARCH_PARAM_KEYS, isSearchParamValue } from "./pages/chat/search";
 import { useChatChannel } from "./data/queries";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { DocsHome, DocsProjectGate } from "./pages/docs/DocsHome";
 import { DocSpace, RepoIndex } from "./pages/docs/DocSpace";
 import { DocPageRoute } from "./pages/docs/DocPageView";
@@ -1416,6 +1418,89 @@ const adminWebhookRoute = createRoute({
 });
 
 /**
+ * La pagina di una chiave API e quella di un suo webhook (API pubbliche,
+ * fetta 3, Task 10): sotto l'Amministrazione con `api_keys.manage`, sotto
+ * Progetto → Settings per chi vede la sezione «API keys» del progetto (chi ne
+ * gestisce le impostazioni). La pagina decide il resto: la sezione dei
+ * webhook solo a chi gestisce la chiave su tutto il perimetro, e il livello
+ * dati dà 404 agli altri. Cambiare persona rimonta la pagina.
+ */
+function AdminApiKeyRoutePage() {
+  const { keyId } = adminApiKeyRoute.useParams();
+  const { viewer } = useViewer();
+  if (!canSeeAdminSection(viewer, "api-keys")) return <NotFound />;
+  return <ApiKeyPage key={`${viewer.personId}:${keyId}`} keyId={keyId} base={{ kind: "admin" }} />;
+}
+
+function AdminApiKeyWebhookRoutePage() {
+  const { keyId, webhookId } = adminApiKeyWebhookRoute.useParams();
+  const { viewer } = useViewer();
+  if (!canSeeAdminSection(viewer, "api-keys")) return <NotFound />;
+  return <ApiKeyWebhookPage key={`${viewer.personId}:${webhookId}`} keyId={keyId} webhookId={webhookId} base={{ kind: "admin" }} />;
+}
+
+const adminApiKeyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/api-keys/$keyId",
+  component: AdminApiKeyRoutePage,
+});
+
+const adminApiKeyWebhookRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin/api-keys/$keyId/webhooks/$webhookId",
+  component: AdminApiKeyWebhookRoutePage,
+});
+
+/** Il progetto della rotta, se chi guarda vede la sezione «API keys»; altrimenti la pagina che lo dice. */
+function ProjectApiKeysGate({ code, children }: { code: string; children: (projectCode: string) => ReactNode }) {
+  const { viewer } = useViewer();
+  const { data: project, isPending } = useProject(code);
+  if (isPending) return null;
+  if (!project) return <ProjectNotFound />;
+  if (!projectSettingsAccess(viewer, project.id)["api-keys"].visible) return <NotFound />;
+  return <>{children(project.code)}</>;
+}
+
+function ProjectApiKeyRoutePage() {
+  const { code, keyId } = projectApiKeyRoute.useParams();
+  const { viewer } = useViewer();
+  return (
+    <ProjectApiKeysGate code={code}>
+      {(projectCode) => <ApiKeyPage key={`${viewer.personId}:${keyId}`} keyId={keyId} base={{ kind: "project", code: projectCode }} />}
+    </ProjectApiKeysGate>
+  );
+}
+
+function ProjectApiKeyWebhookRoutePage() {
+  const { code, keyId, webhookId } = projectApiKeyWebhookRoute.useParams();
+  const { viewer } = useViewer();
+  return (
+    <ProjectApiKeysGate code={code}>
+      {(projectCode) => (
+        <ApiKeyWebhookPage
+          key={`${viewer.personId}:${webhookId}`}
+          keyId={keyId}
+          webhookId={webhookId}
+          base={{ kind: "project", code: projectCode }}
+        />
+      )}
+    </ProjectApiKeysGate>
+  );
+}
+
+const projectApiKeyRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/p/$code/settings/api-keys/$keyId",
+  component: ProjectApiKeyRoutePage,
+});
+
+const projectApiKeyWebhookRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/p/$code/settings/api-keys/$keyId/webhooks/$webhookId",
+  component: ProjectApiKeyWebhookRoutePage,
+});
+
+/**
  * Il dettaglio di un server dall'Amministrazione (`/admin/servers/SRV-2`,
  * area 9b), dentro Servers, con `monitor.manage`: lo stesso dell'8b.
  */
@@ -1508,6 +1593,8 @@ const routeTree = rootRoute.addChildren([
   adminRoleRoute,
   adminPluginRoute,
   adminWebhookRoute,
+  adminApiKeyRoute,
+  adminApiKeyWebhookRoute,
   adminServerRoute,
   automationSourcesRoute,
   automationRoute,
@@ -1519,6 +1606,8 @@ const routeTree = rootRoute.addChildren([
   projectIndexRoute,
   projectSectionRoute,
   projectSettingsRoute,
+  projectApiKeyRoute,
+  projectApiKeyWebhookRoute,
   projectChatChannelRoute,
   releaseRoute,
   archivedRoute,

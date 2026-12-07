@@ -14652,6 +14652,112 @@
       "revoked": "Questa chiave è revocata: non si modifica.",
       "projects": "Uno dei progetti non si può scegliere.",
       "failed": "Non sono riuscito a salvare. Riprova."
+    },
+    "page": {
+      "loadError": "Non sono riuscito a caricare questa chiave API.",
+      "back": "← Chiavi API"
+    },
+    "webhooks": {
+      "title": "Webhook",
+      "new": "Nuovo webhook",
+      "newTitle": "Nuovo webhook",
+      "intro": "Stubwise manda a questi indirizzi gli eventi della chiave appena succedono, firmati col segreto del webhook. Solo i progetti e i dati che la chiave può leggere.",
+      "loadError": "Non sono riuscito a caricare i webhook.",
+      "empty": "Ancora nessun webhook.",
+      "eventCount_one": "{{count}} evento",
+      "eventCount_other": "{{count}} eventi",
+      "on": "Acceso",
+      "off": "Spento",
+      "offFailures": "Spento dopo gli errori",
+      "offAfterErrors": "Spento dopo 24 ore di errori.",
+      "turnOn": "Riaccendi",
+      "turnOff": "Spegni",
+      "failures_one": "{{count}} tentativo fallito di fila",
+      "failures_other": "{{count}} tentativi falliti di fila",
+      "name": "Nome",
+      "url": "URL",
+      "urlHint": "https:// sulla porta 443. Stubwise non segue mai i reindirizzamenti.",
+      "events": "Eventi",
+      "allOf": "Tutti gli eventi di {{group}}",
+      "groups": {
+        "tasks": "Task",
+        "requests": "Richieste",
+        "comments": "Commenti",
+        "docs": "Docs",
+        "releases": "Rilasci"
+      },
+      "create": "Crea il webhook",
+      "save": "Salva",
+      "saved": "Salvato.",
+      "createAction": "aggiungere il webhook {{name}}",
+      "urlAction": "cambiare l'indirizzo del webhook {{name}}",
+      "unknownEvents": "Questo webhook ha eventi che questa versione dell'app non conosce: i suoi eventi non si cambiano da qui.",
+      "pageIntro": "Dove vanno gli eventi, quali, e come sono andate le ultime consegne.",
+      "back": "← La chiave",
+      "test": "Manda una prova",
+      "testQueued": "Prova in coda: fra poco la vedi fra le consegne.",
+      "delete": "Elimina",
+      "deleteTitle": "Eliminare {{name}}?",
+      "deleteBody": "Stubwise smette di mandare a questo indirizzo. Se ne va anche lo storico delle consegne.",
+      "deleted": "{{name}} eliminato.",
+      "secret": {
+        "title": "Segreto della firma",
+        "set": "Segreto impostato il {{date}}.",
+        "usage": "Controlla con lui l'header x-stubwise-signature di ogni richiesta che ricevi.",
+        "regenerate": "Rigenera il segreto",
+        "action": "rigenerare il segreto del webhook {{name}}",
+        "dialogTitle": "Rigenerare il segreto di {{name}}?",
+        "dialogBody": "Il segreto attuale smette subito di firmare: aggiornalo dove controlli la firma. Il nuovo lo vedrai una volta.",
+        "shownTitle": "Il segreto del webhook"
+      },
+      "errors": {
+        "notFound": "Questo webhook o la sua chiave non sono a tua disposizione.",
+        "forbidden": "Non puoi gestire i webhook di questa chiave.",
+        "invalidUrl": "L'indirizzo deve cominciare con https:// e usare la porta 443.",
+        "blockedAddress": "Quell'indirizzo punta dentro una rete privata: Stubwise non ci manda.",
+        "name": "Dai un nome al webhook, fino a 80 caratteri.",
+        "events": "Scegli almeno un evento.",
+        "limit": "Una chiave può avere al più 10 webhook.",
+        "disabled": "Il webhook è spento: prima riaccendilo.",
+        "failed": "Non sono riuscito a salvare. Riprova."
+      },
+      "deliveries": {
+        "title": "Consegne",
+        "filter": "Mostra",
+        "empty": "Ancora nessuna consegna.",
+        "loadError": "Non sono riuscito a caricare le consegne.",
+        "status": {
+          "all": "Tutte",
+          "failed": "Fallita",
+          "sent": "Inviata",
+          "pending": "In attesa",
+          "skipped": "Saltata",
+          "unknown": "Sconosciuto"
+        },
+        "code": "HTTP {{code}}",
+        "duration": "{{ms}} ms",
+        "attempts_one": "{{count}} tentativo",
+        "attempts_other": "{{count}} tentativi",
+        "skip": {
+          "not_visible": "la chiave non può più leggerlo",
+          "gone": "il dato non c'è più",
+          "webhook_disabled": "il webhook era spento",
+          "key_inactive": "la chiave era revocata o scaduta",
+          "unknown": "saltata"
+        },
+        "resent": "rinviata",
+        "resend": "Rinvia",
+        "resentToast": "Di nuovo in coda.",
+        "errors": {
+          "http": "l'indirizzo ha risposto {{status}}",
+          "timeout": "nessuna risposta in tempo",
+          "blocked_address": "l'indirizzo punta dentro una rete privata",
+          "redirect": "l'indirizzo ha risposto con un reindirizzamento",
+          "tls": "connessione sicura non riuscita",
+          "dns": "il nome non si risolve",
+          "connection": "connessione non riuscita"
+        }
+      }
     }
   }
 }

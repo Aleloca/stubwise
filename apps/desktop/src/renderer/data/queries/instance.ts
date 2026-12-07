@@ -706,6 +706,15 @@ export function useApiKeys({ includeRevoked = false }: { includeRevoked?: boolea
   });
 }
 
+/** Una chiave (la sua pagina, fetta 3); errore `not_found` se chi guarda non la vede. */
+export function useApiKey(id: string) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: ["as", me, "apiKeys", "one", id] as const,
+    queryFn: () => api.instance.getApiKey(id),
+  });
+}
+
 /** Una chiave nuova, con la riconferma: il risultato porta il segreto, una volta. */
 export function useCreateApiKey() {
   return useWrite((input: api.instance.ApiKeyInput) => api.instance.createApiKey(input), API_KEY_WRITE_AREAS, {
