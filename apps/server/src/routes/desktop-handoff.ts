@@ -126,7 +126,23 @@ export function desktopHandoffRoutes(instance: FastifyInstance, credentialsRateL
         null,
         "desktop",
       );
-      return reply.code(200).send({ token, patId, user: toSessionUser(user) });
+      // I campi DICHIARATI di `sessionUserSchema`: `toSessionUser` porta anche i
+      // permessi d'istanza, che lo schema scartava in silenzio (review della #195,
+      // guardia dei campi tolti). Il desktop non legge `user` da qui: rilegge
+      // `GET /api/auth/me` a login riuscito.
+      const sessionUser = toSessionUser(user);
+      return reply.code(200).send({
+        token,
+        patId,
+        user: {
+          id: sessionUser.id,
+          email: sessionUser.email,
+          role: sessionUser.role,
+          language: sessionUser.language,
+          avatarUrl: sessionUser.avatarUrl,
+          displayName: sessionUser.displayName ?? null,
+        },
+      });
     },
   );
 

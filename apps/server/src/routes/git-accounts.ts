@@ -235,6 +235,15 @@ const PLATFORM_NAME: Record<string, string> = { github: "GitHub", bitbucket: "Bi
  * estratta dalla rotta). La riconferma per le credenziali la chiede la ROTTA;
  * Claude non le porta mai (`encryptionKey` null).
  */
+/**
+ * Un check come lo dichiara la risposta: `purpose` (push, rest, webhook,
+ * scopes) serve al server per decidere (revisore, segreti del progetto), non
+ * esce. Review della #195: la guardia dei campi tolti lo vedeva scartato.
+ */
+function publicCheck(check: { name: string; ok: boolean; detail: string }): { name: string; ok: boolean; detail: string } {
+  return { name: check.name, ok: check.ok, detail: check.detail };
+}
+
 export async function patchGitAccount(
   db: Db,
   encryptionKey: Buffer | null,
@@ -585,7 +594,7 @@ export async function gitAccountRoutes(instance: FastifyInstance): Promise<void>
         { credentials: { provider: row.provider, credentials }, workspace: row.workspace ?? undefined },
         { fetchImpl: fetch, requiredScopes },
       );
-      return { ok: checks.every((c) => c.ok), checks };
+      return { ok: checks.every((c) => c.ok), checks: checks.map(publicCheck) };
     },
   );
 
@@ -624,7 +633,7 @@ export async function gitAccountRoutes(instance: FastifyInstance): Promise<void>
         { repoUrl, defaultBranch: "main", credentials },
         { fetchImpl: fetch },
       );
-      return { ok: checks.every((c) => c.ok), checks };
+      return { ok: checks.every((c) => c.ok), checks: checks.map(publicCheck) };
     },
   );
 
