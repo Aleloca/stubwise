@@ -335,7 +335,7 @@ async function respondSse(args: StreamChatResponseArgs): Promise<void> {
  * NIENTE hijack: la risposta passa dal normale `reply.send()`/`apiError`, quindi
  * resta dentro la validazione dello schema di risposta della route.
  */
-async function respondJson(args: StreamChatResponseArgs): Promise<void> {
+async function respondJson(args: StreamChatResponseArgs): Promise<FastifyReply | undefined> {
   const {
     db,
     chatLlm,
@@ -377,7 +377,7 @@ async function respondJson(args: StreamChatResponseArgs): Promise<void> {
   // Client sparito: nessuno a cui rispondere. Niente persistenza (stesso motivo
   // del ramo di errore sotto: il client non ha MAI visto questa risposta) e
   // niente reply.send (il socket è già chiuso).
-  if (clientGone) return;
+  if (clientGone) return undefined;
 
   if (!completed) {
     // Errore LLM a metà: 502, NESSUNA persistenza — a differenza dell'sse, che
@@ -387,8 +387,7 @@ async function respondJson(args: StreamChatResponseArgs): Promise<void> {
     // messaggio assistant persistito ma mai arrivato al client sarebbe un
     // fantasma nella conversazione, letto al turno successivo come se il client
     // lo avesse visto.
-    apiError(reply, 502, "chat_generation_failed", "Chat generation failed");
-    return;
+    return apiError(reply, 502, "chat_generation_failed", "Chat generation failed");
   }
 
   try {
@@ -408,11 +407,10 @@ async function respondJson(args: StreamChatResponseArgs): Promise<void> {
     // Stessa logica del `done` soppresso in sse: senza garanzia che la
     // persistenza sia andata a buon fine, non si promette al client una
     // risposta che potrebbe sparire dallo storico al refresh successivo.
-    apiError(reply, 502, "chat_persist_failed", "Chat response could not be saved");
-    return;
+    return apiError(reply, 502, "chat_persist_failed", "Chat response could not be saved");
   }
 
-  reply.send({ answer: full, sources: citations, productSources: args.productSources ?? [], sessionId });
+  return reply.send({ answer: full, sources: citations, productSources: args.productSources ?? [], sessionId });
 }
 
 /**
@@ -422,9 +420,15 @@ async function respondJson(args: StreamChatResponseArgs): Promise<void> {
  * risolta, messaggio utente persistito, system/history/citations pronti. Da qui
  * la risposta è gestita a mano.
  */
-export async function streamChatResponse(args: StreamChatResponseArgs): Promise<void> {
+export async function streamChatResponse(args: StreamChatResponseArgs): Promise<FastifyReply | undefined> {
+  // In json la risposta passa dal ciclo normale di Fastify: il chiamante (un
+  // handler async) deve RESTITUIRE `reply`, o un hook onSend async lascia
+  // credere a Fastify che l'handler non abbia risposto, e risponde lui una
+  // seconda volta (ERR_HTTP_HEADERS_SENT). In sse la risposta è dirottata
+  // (`reply.hijack()`): non c'è niente da restituire.
   if (args.mode === "json") {
     return respondJson(args);
   }
-  return respondSse(args);
+  await respondSse(args);
+  return undefined;
 }

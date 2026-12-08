@@ -486,7 +486,8 @@ export const docGenerationViewSchema = z.object({
   commitSha: z.string().nullable(),
   model: z.string().nullable(),
   cost: z.string().nullable(),
-  stats: z.unknown().nullable(),
+  // Le statistiche interne della generazione: opache nell'API pubblica.
+  stats: z.unknown().meta({ "x-stubwise-opaque": "DocGenerationStats" }).nullable(),
   startedAt: z.string().nullable(),
   finishedAt: z.string().nullable(),
   createdAt: z.string(),

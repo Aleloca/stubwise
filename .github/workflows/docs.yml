@@ -7,6 +7,8 @@ on:
       - "apps/docs/**"
       - "apps/server/**"
       - "packages/**"
+      # La copia congelata della spec e l'elenco delle modifiche (fetta 2): la guida li rende.
+      - "docs/api/**"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 

@@ -26,6 +26,12 @@ export default defineConfig({
     // Una chiamata `fetch` verso un host esterno non doppiata fa fallire il
     // test, anche se il codice sotto ne ingoia l'errore: vedi il docblock.
     setupFiles: ["./src/test/network-guard.ts"],
+    // API pubbliche, fetta 2 (review della #195, 4): la guardia dei campi tolti
+    // accesa in OGNI giro dei test del server, CI compresa. Una risposta che uno
+    // schema filtrerebbe in silenzio (un campo che il servizio manda e lo schema
+    // non dichiara) diventa un errore: è un difetto vero, da correggere nello
+    // schema, non da spegnere qui. Mai in produzione (`buildApp` la legge dall'env).
+    env: { STUBWISE_STRICT_RESPONSES: "1" },
     hookTimeout: 60_000,
     testTimeout: 30_000,
   },

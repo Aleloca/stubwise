@@ -12,7 +12,7 @@ import Fastify, {
   type RouteOptions,
 } from "fastify";
 import {
-  jsonSchemaTransform,
+  jsonSchemaTransformObject,
   serializerCompiler,
   validatorCompiler,
 } from "fastify-type-provider-zod";
@@ -64,6 +64,8 @@ import { apiKeyRoutes } from "./routes/api-keys.js";
 import { apiKeyWebhookRoutes } from "./routes/api-key-webhooks.js";
 import { apiInternal, markMcpClientRoutes } from "./api/public-surface.js";
 import { defaultPublicHttpsDeps, type PublicHttpsDeps } from "@stubwise/notifications";
+import { deprecationHeaders } from "./api/deprecation.js";
+import { publicSwaggerTransform } from "./api/public-openapi.js";
 import { detachedRepositoryRoutes } from "./routes/detached-repositories.js";
 import { projectQueueRoutes } from "./routes/project-queue.js";
 import { projectSecretRoutes } from "./routes/project-secrets.js";
@@ -152,6 +154,8 @@ import { NOOP_BUS, type AgentSessionBus } from "./agent-session-bus.js";
 import { getActiveStorage, type ObjectStorage, type StorageFactory } from "./storage/index.js";
 import { pruneChatUploads } from "./chat/attachments.js";
 import { backfillManualPageEmbeddings } from "./services/doc-embed.js";
+import { fallbackErrorCode } from "./api/error-codes.js";
+import { createStrictSerializerCompiler } from "./api/strict-serializer.js";
 
 // Versione letta dal package.json (accanto a src/ e a dist/, quindi il
 // percorso relativo vale sia in sviluppo che dopo la build).
@@ -309,6 +313,13 @@ function withRedactedRequestLog(
 
 export interface BuildAppOptions {
   logger?: FastifyServerOptions["logger"];
+  /**
+   * API pubbliche, fetta 2: una risposta che uno schema Zod filtrerebbe (un
+   * campo non dichiarato) diventa un errore invece di perdere il campo in
+   * silenzio. Default: `STUBWISE_STRICT_RESPONSES=1`. Solo test e verifiche,
+   * mai in produzione.
+   */
+  strictResponses?: boolean;
   db?: Db;
   /** Firma il cookie di sessione. Necessario perché login/sessioni funzionino. */
   sessionSecret?: string;
@@ -517,20 +528,36 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   // Validazione e serializzazione via Zod su tutta l'app: gli schemi delle
   // route sono oggetti Zod e (Task 9) diventeranno la fonte dell'OpenAPI.
   app.setValidatorCompiler(validatorCompiler);
-  app.setSerializerCompiler(serializerCompiler);
+  app.setSerializerCompiler(
+    (opts.strictResponses ?? process.env.STUBWISE_STRICT_RESPONSES === "1")
+      ? createStrictSerializerCompiler()
+      : serializerCompiler,
+  );
 
   // Gli errori "previsti" (validazione Fastify/Zod, statusCode < 500) passano
   // intatti: il loro messaggio è pensato per il client. Tutto il resto viene
   // loggato per intero ma risposto con un 500 generico, così i dettagli del
   // driver o interni non finiscono mai nel corpo della risposta.
+  // API pubbliche, fetta 2, Task 1: ogni errore è `{ code, message }`. Un
+  // errore < 500 senza codice prende quello del suo stato; il 500 dice
+  // `internal_error` e mai il messaggio interno. La validazione resta
+  // `FST_ERR_VALIDATION`: l'app lo legge per nome.
   app.setErrorHandler((error: FastifyError, request, reply) => {
     const statusCode = error.statusCode ?? 500;
     if (error.code === "FST_ERR_VALIDATION" || statusCode < 500) {
+      if (!error.code) (error as { code?: string }).code = fallbackErrorCode(statusCode);
       return reply.code(statusCode).send(error);
     }
     request.log.error(error);
-    return reply.code(500).send({ message: "Internal error" });
+    return reply.code(500).send({ code: "internal_error", message: "Internal error" });
   });
+  // Una rotta che non esiste: lo stesso formato degli altri errori.
+  app.setNotFoundHandler((request, reply) =>
+    reply.code(404).send({
+      code: "route_not_found",
+      message: `Route ${request.method} ${request.url.split("?")[0]} not found`,
+    }),
+  );
 
   // L'augmentation del modulo tipizza `db` come sempre presente, ma la
   // decorazione è condizionale: il getter rende l'errore esplicito se una
@@ -750,11 +777,16 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
       openapi: "3.1.0",
       info: { title: "Stubwise API", version },
     },
-    transform: (input) => {
-      const { schema, url } = jsonSchemaTransform(input);
-      return { schema, url: url.length > 1 ? url.replace(/\/$/, "") : url };
-    },
+    // Fetta 2 di «API pubbliche»: marca le operazioni pubbliche (tag e
+    // `x-stubwise-public`, che `buildPublicOpenApi` usa per tagliare la spec) e
+    // le rotte deprecate (`config.deprecation`).
+    transform: (input) => publicSwaggerTransform(input),
+    // Gli schemi Zod con un `id` (uno ricorsivo, `DataField`) vanno in
+    // `components.schemas`: senza, il loro `$ref` non si risolve.
+    transformObject: jsonSchemaTransformObject,
   });
+  // Gli header `Deprecation`/`Sunset` sulle rotte deprecate (o con un campo deprecato).
+  app.addHook("onSend", deprecationHeaders);
 
   void app.register(authRoutes, {
     prefix: "/api/auth",
@@ -1007,10 +1039,11 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   // Area 9, F3: i webhook in uscita.
   void app.register(outgoingWebhookRoutes, { prefix: "/api/settings/webhooks" });
   // Cassaforte delle credenziali: attivazione, chiavi delle persone, kit di recupero.
-  void app.register(vaultRoutes, { prefix: "/api/vault" });
+  // Review della #195: la cassaforte è interna, una chiave API non la tocca (`vault`).
+  void app.register(apiInternal("vault", vaultRoutes), { prefix: "/api/vault" });
   // Credenziali della cassaforte: `/api/projects/:projectId/credentials...`,
   // `/api/credentials/:id...` e «le mie» in `/api/vault/credentials`.
-  void app.register(credentialRoutes, { prefix: "/api" });
+  void app.register(apiInternal("vault", credentialRoutes), { prefix: "/api" });
   // Caselle Google PERSONALI e flusso OAuth. Prefisso a sé (`/api/me/google`)
   // e non dentro mePrefsRoutes perché una sola delle sue rotte — il callback —
   // è pubblica e ha un rate limit, e mescolarla con le preferenze significherebbe

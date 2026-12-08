@@ -72,6 +72,13 @@ describe("chiavi API nella build app", () => {
     });
   });
 
+  it("una revocata col ruolo di progetto eliminato: projectRole null arriva null (la riga dice «Deleted role»)", async () => {
+    installFakeServer({
+      "GET /api/api-keys": { body: { items: [serverKey({ revokedAt: "2026-12-07T10:00:00.000Z", projectRole: null })] } },
+    });
+    expect((await liveApiKeys.listApiKeys({ includeRevoked: true }))[0]!.projectRole).toBeNull();
+  });
+
   it("crea, rigenera, modifica, revoca: rotte, corpi e il segreto una volta", async () => {
     const { seen } = installFakeServer({
       "POST /api/api-keys": { status: 201, body: { key: serverKey(), token: TOKEN } },

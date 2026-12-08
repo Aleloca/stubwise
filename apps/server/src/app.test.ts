@@ -16,7 +16,7 @@ describe("buildApp", () => {
     expect(res.json()).toEqual({ status: "ok" });
   });
 
-  it("un errore non gestito risponde 500 senza esporre il messaggio interno", async () => {
+  it("un errore non gestito risponde 500 con code internal_error, senza esporre il messaggio interno", async () => {
     const app = buildApp();
     app.get("/boom", { config: { access: { kind: "public" } } }, async () => {
       throw new Error("postgres secret detail");
@@ -24,7 +24,7 @@ describe("buildApp", () => {
     const res = await app.inject({ method: "GET", url: "/boom" });
     expect(res.statusCode).toBe(500);
     expect(res.body).not.toContain("postgres secret detail");
-    expect(res.json()).toEqual({ message: "Internal error" });
+    expect(res.json()).toEqual({ code: "internal_error", message: "Internal error" });
   });
 
   it("un errore con statusCode < 500 passa intatto", async () => {
@@ -37,6 +37,46 @@ describe("buildApp", () => {
     const res = await app.inject({ method: "GET", url: "/teapot" });
     expect(res.statusCode).toBe(418);
     expect(res.body).toContain("sono una teiera");
+  });
+
+  // API pubbliche, fetta 2, Task 1: ogni errore ha `code` e `message`.
+  it("una rotta inesistente risponde 404 route_not_found", async () => {
+    const app = buildApp();
+    const res = await app.inject({ method: "GET", url: "/api/nope?x=1" });
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toEqual({ code: "route_not_found", message: "Route GET /api/nope not found" });
+  });
+
+  it("un errore < 500 senza code riceve il code dello stato", async () => {
+    const app = buildApp();
+    app.get("/limited", { config: { access: { kind: "public" } } }, async () => {
+      const err = new Error("troppe richieste") as Error & { statusCode: number };
+      err.statusCode = 429;
+      throw err;
+    });
+    const res = await app.inject({ method: "GET", url: "/limited" });
+    expect(res.statusCode).toBe(429);
+    expect(res.json()).toMatchObject({ code: "rate_limited", message: "troppe richieste" });
+  });
+
+  it("un errore di validazione resta FST_ERR_VALIDATION (l'app lo legge per nome)", async () => {
+    const app = buildApp();
+    const res = await app.inject({ method: "POST", url: "/api/auth/login", payload: {} });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe("FST_ERR_VALIDATION");
+    expect(res.json().message).toContain("body/email");
+  });
+
+  it("un errore con il suo code lo tiene", async () => {
+    const app = buildApp();
+    app.get("/coded", { config: { access: { kind: "public" } } }, async () => {
+      const err = new Error("teiera") as Error & { statusCode: number; code: string };
+      err.statusCode = 418;
+      err.code = "teapot";
+      throw err;
+    });
+    const res = await app.inject({ method: "GET", url: "/coded" });
+    expect(res.json()).toMatchObject({ code: "teapot", message: "teiera" });
   });
 });
 

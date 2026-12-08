@@ -140,7 +140,7 @@ function ApiKeyRow({
         .filter(Boolean)
         .join(" ");
   const details = [
-    t("apiKeys.projectRole", { name: k.projectRole.name }),
+    t("apiKeys.projectRole", { name: k.projectRole?.name ?? t("apiKeys.deletedRole") }),
     showInstanceRole && k.instanceRole ? t("apiKeys.instanceRole", { name: k.instanceRole.name }) : null,
     t("apiKeys.rate", { count: k.rateLimitPerMinute }),
     k.lastUsedAt ? t("apiKeys.lastUsed", { date: date(k.lastUsedAt) }) : t("apiKeys.neverUsed"),

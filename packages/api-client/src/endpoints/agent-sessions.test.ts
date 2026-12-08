@@ -151,6 +151,12 @@ describe("isAgentSessionsUnavailable — un server senza le rotte", () => {
     expect(isAgentSessionsUnavailable(error)).toBe(true);
   });
 
+  it("il 404 route_not_found di un server nuovo (fetta 2 delle API pubbliche) è «non disponibile»", async () => {
+    const { client } = clientReturning({ code: "route_not_found", message: "Route GET /api/agent-sessions not found" }, 404);
+    const error = await client.agentSessions.list().catch((e: unknown) => e);
+    expect(isAgentSessionsUnavailable(error)).toBe(true);
+  });
+
   it("il 404 di una sessione che non esiste (o non è visibile) NON è «non disponibile»", async () => {
     const { client } = clientReturning({ code: "not_found", message: "Session not found" }, 404);
     const error = await client.agentSessions.get(ID).catch((e: unknown) => e);

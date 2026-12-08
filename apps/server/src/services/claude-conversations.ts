@@ -327,8 +327,9 @@ export async function createClaudeConversation(
     }
     return session!.id;
   });
-  const created = await getClaudeConversation(db, viewer, id);
-  return { ok: true, conversation: created! };
+  // La VISTA, senza la sessione (come `update`): la 201 dichiara la conversazione,
+  // e la sessione si legge dal dettaglio (review della #195, guardia dei campi tolti).
+  return { ok: true, conversation: (await viewOf(db, viewer, id))! };
 }
 
 /** Titolo, archivio, contesto. Archiviarla ferma il turno in corso (il worker lo ascolta). */

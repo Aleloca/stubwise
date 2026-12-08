@@ -341,7 +341,7 @@ export async function projectDocsRoutes(instance: FastifyInstance): Promise<void
       // Streaming SSE (o risposta JSON unica con ?stream=false, fase 4 mobile) +
       // persistenza del messaggio assistant: cuore condiviso con la chat
       // per-repo (vedi ./docs-chat-core.ts).
-      await streamChatResponse({
+      return streamChatResponse({
         db: app.db,
         chatLlm: app.chatLlm,
         request,

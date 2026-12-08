@@ -9044,6 +9044,24 @@ deploy o di un rollback che la tocca.
   «Stubwise API key…» in Ruoli. La 0259 non si annulla: colonne, tabelle e
   vista restano, e il codice di prima non le legge (una vista con righe
   `api_key` di chiavi revocate non ne ha).
+- **«API pubbliche, fetta 2: compatibilità e guida» (7 dic 2026)**: ramo
+  `pr/api-compat`, DOPO la fetta 1. Regole in
+  `docs/invariants/public-api.md`. Nessuna migrazione, nessuna env
+  (`STUBWISE_STRICT_RESPONSES` è solo dei test: MAI in `.env`), nessun
+  changeset (l'MCP non cambia).
+  **Ordine**: `server` (gli schemi di risposta, i codici d'errore, gli header
+  di deprecazione, lo schema `DataField` nella spec), poi `caddy` (la guida:
+  la sezione «API» costruita dalla copia congelata `docs/api/`).
+  Controllo:
+  ```sh
+  curl -s <istanza>/api/nope        # {"code":"route_not_found",…}
+  docker exec stubwise-caddy-1 sh -c 'grep -rl "api_key_not_allowed" /srv/docs'
+  curl -sI <istanza>/guide/openapi.json   # 200
+  ```
+  Nessun annuncio ai colleghi prima della fetta 3.
+  **Rollback**: `server` e `caddy` scendono ognuno da solo, senza pulizie: il
+  server di prima risponde senza i codici nuovi e senza filtrare le risposte;
+  la guida di prima torna al riferimento intero.
 - **«Webhook in uscita anti-SSRF» (7 dic 2026, fetta 3 di «API pubbliche»,
   decisione del maintainer)**: ramo `pr/api-webhook`. I webhook in uscita
   d'istanza (Impostazioni → Webhook) passano dal client condiviso coi webhook

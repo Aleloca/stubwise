@@ -407,7 +407,9 @@ export async function userRoutes(instance: FastifyInstance): Promise<void> {
   app.get(
     "/:id/security-events",
     {
-      config: { mcp: { action: "users.securityEvents", summary: "Gli eventi di sicurezza di una persona (login, secondo fattore, riconferme).", effect: "read" }, access: { kind: "instance", permission: "users.manage" } },
+      // Review della #195: il registro di sicurezza di UNA persona (login, secondo
+      // fattore, riconferme) è della persona, come `/api/me/security`: interno (`person`).
+      config: { api: { internal: "person" }, mcp: { action: "users.securityEvents", summary: "Gli eventi di sicurezza di una persona (login, secondo fattore, riconferme).", effect: "read" }, access: { kind: "instance", permission: "users.manage" } },
       schema: {
         params: z.object({ id: z.uuid() }),
         response: { 200: securityEventsResponseSchema, ...authErrorResponses, 404: errorSchema },

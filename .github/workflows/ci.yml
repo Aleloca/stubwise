@@ -95,6 +95,22 @@ jobs:
       - name: Typecheck
         run: pnpm -r typecheck
 
+      # Il contratto dell'API pubblica (docs/invariants/public-api.md): la copia
+      # congelata è uguale alla spec generata, e base → PR è solo additivo o
+      # rompe ciò che era deprecato con sunset passato.
+      - name: Contratto dell'API pubblica
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            if [ -z "$BASE_SHA" ]; then echo "pull_request senza base.sha: il controllo sulla base non si può saltare"; exit 1; fi
+            BASE="$BASE_SHA"
+          else BASE="HEAD^"; fi
+          # `api:check` (pnpm run), non `pnpm exec`: pnpm 10.9 su un exec che esce
+          # con 1 stampa una riga «undefined» prima del suo errore.
+          pnpm --filter @stubwise/server api:check --base "$BASE"
+
       # La nuova app (integrazione area 2, fetta 1): il renderer dell'app
       # desktop in modo «app» si builda, e nel bundle non c'è nessun dato del
       # seed del prototipo (anti-obiettivo «dati finti davanti a un utente

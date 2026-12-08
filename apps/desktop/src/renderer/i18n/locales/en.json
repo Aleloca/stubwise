@@ -14759,6 +14759,7 @@
           "connection": "couldn't connect"
         }
       }
-    }
+    },
+    "deletedRole": "Deleted role"
   }
 }
