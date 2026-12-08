@@ -10,6 +10,7 @@ import { useToast } from "../../tasks-ui/Toast";
 import { Chevron, MenuButton, primaryButton, secondaryButton } from "../tasks/controls";
 import { useProjectMembers } from "../tasks/pickers";
 import { CloseIcon, PlusIcon, ghostButton } from "./parts";
+import { isHuman } from "../../domain/names";
 
 const MAX_OPTIONS = 6;
 
@@ -26,7 +27,7 @@ export function AskDecisionDialog({ task, onClose }: { task: Task; onClose: () =
   const toast = useToast();
   const ask = useAskDecision();
   const members = (useProjectMembers(task.projectId) ?? []).filter(
-    (p) => !p.isClaude && p.id !== viewer.personId,
+    (p) => isHuman(p) && p.id !== viewer.personId,
   );
   const [askedOfId, setAskedOfId] = useState<string | null>(null);
   const [question, setQuestion] = useState("");

@@ -401,7 +401,7 @@ export async function meCalendarRoutes(instance: FastifyInstance, opts: { client
       const people = new Map<string, string>();
       if (emails.length > 0) {
         const list = sql`array[${sql.join(emails.map((e) => sql`${e}`), sql`, `)}]::text[]`;
-        for (const row of await app.db.select({ id: users.id, email: users.email }).from(users).where(and(eq(users.isAgent, false), sql`lower(${users.email}) = any(${list})`))) people.set(row.email.toLowerCase(), row.id);
+        for (const row of await app.db.select({ id: users.id, email: users.email }).from(users).where(and(eq(users.isAgent, false), eq(users.isApiKey, false), sql`lower(${users.email}) = any(${list})`))) people.set(row.email.toLowerCase(), row.id);
       }
       const organizer = item.organizer?.toLowerCase() ?? null;
       return {

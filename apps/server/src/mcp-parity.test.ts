@@ -531,8 +531,12 @@ describe("parità MCP: ogni rotta dichiara config.mcp", () => {
   describe("nessun segreto in chiaro passa dal modello (revisioni del lotto 6)", () => {
     /** Un nome dall'aria segreta, in risposta o in ingresso (M4: anche i cifrati e i DSN). */
     const SECRETISH = /^(key|token|secret|password|apiKey|dsn)$|(Secret|Token|Key|Password|Ciphertext)$|^(wrapped|sealed)/;
-    /** Nomi innocui per costruzione (un colore, un preset, una chiave PUBBLICA, un gate). */
-    const INNOCENT_NAMES = new Set(["colorToken", "presetKey", "publicKey", "subKey", "residentKey", "resetPassword", "canRegenerateKey", "canRegenerateWebhookSecret"]);
+    /**
+     * Nomi innocui per costruzione (un colore, un preset, una chiave PUBBLICA, un
+     * gate; `isApiKey`, un booleano: la persona è l'utente di servizio di una
+     * chiave API).
+     */
+    const INNOCENT_NAMES = new Set(["colorToken", "presetKey", "publicKey", "subKey", "residentKey", "resetPassword", "canRegenerateKey", "canRegenerateWebhookSecret", "isApiKey"]);
     /** `key` dove non è un segreto: il raggruppamento dei consumi, l'hook di un plugin, la chiave pubblica di un widget, il nome di una variabile. */
     const INNOCENT_PATHS = new Set(["rows.[].key", "rows.[].children.[].key", "plugins.[].inventory.hooks.[].key", "inventory.hooks.[].key", "widgets.[].key", "widget.key", "[].vars.[].key", "vars.[].key"]);
     /**

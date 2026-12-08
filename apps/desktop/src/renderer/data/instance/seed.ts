@@ -1,4 +1,5 @@
 import { serverAnalysisLimitsSchema, type AiModelChoice, type AiOperation } from "@stubwise/shared";
+import { roleIdOf } from "../access/seed";
 import { TODAY, daysFromToday } from "../seed/dates";
 import { NIGHTLY_ROWS } from "../seed/nightly";
 import { seedUsage } from "../seed/usage";
@@ -225,6 +226,60 @@ export function seedInstanceState(): InstanceState {
         lastTest: { at: at(-4, "17:45"), outcome: "ok", status: 200 },
       },
     ],
+    // Le chiavi API del seme (fetta 1 delle API pubbliche), create dall'admin:
+    // la dashboard di Acme su AUD col Viewer, il report della direzione su
+    // tutti i progetti col Developer, un vecchio import revocato. Nessun
+    // segreto: nessuno l'ha più.
+    apiKeys: [
+      {
+        id: "key-seed-acme",
+        name: "Dashboard Acme",
+        serviceUserId: "p-key-acme",
+        allProjects: false,
+        projectIds: ["prj-aud"],
+        projectRoleId: roleIdOf("viewer"),
+        instanceRoleId: null,
+        rateLimitPerMinute: 600,
+        expiresAt: null,
+        lastUsedAt: at(-1, "08:12"),
+        revokedAt: null,
+        createdById: "p-roberta",
+        createdAt: at(-20, "10:00"),
+        secretId: null,
+      },
+      {
+        id: "key-seed-report",
+        name: "Report direzione",
+        serviceUserId: "p-key-report",
+        allProjects: true,
+        projectIds: [],
+        projectRoleId: roleIdOf("developer"),
+        instanceRoleId: null,
+        rateLimitPerMinute: 1200,
+        expiresAt: `${daysFromToday(180)}T00:00:00Z`,
+        lastUsedAt: null,
+        revokedAt: null,
+        createdById: "p-roberta",
+        createdAt: at(-12, "15:30"),
+        secretId: null,
+      },
+      {
+        id: "key-seed-import",
+        name: "Vecchio import",
+        serviceUserId: "p-key-import",
+        allProjects: false,
+        projectIds: ["prj-aud"],
+        projectRoleId: roleIdOf("developer"),
+        instanceRoleId: null,
+        rateLimitPerMinute: 600,
+        expiresAt: null,
+        lastUsedAt: at(-40, "09:00"),
+        revokedAt: at(-30, "11:00"),
+        createdById: "p-roberta",
+        createdAt: at(-60, "09:00"),
+        secretId: null,
+      },
+    ],
     // La coda di STW in pausa da Roberta, ieri alle 18:00.
     queuePauses: [{ projectId: "prj-stw", byId: "p-roberta", at: at(-1, "18:00") }],
     usage: seedUsage(),
@@ -259,6 +314,7 @@ export function emptyInstanceState(): InstanceState {
       lastTest: null,
     },
     webhooks: [],
+    apiKeys: [],
     queuePauses: [],
     usage: [],
     nightly: [],

@@ -349,6 +349,10 @@ export const users = pgTable("users", {
   // Fetta 3e (0125): l'utente di SISTEMA «Claude», uno per istanza, senza
   // accesso né notifiche. Vedi la migrazione e `docs/invariants/agent-sessions.md`.
   isAgent: boolean("is_agent").notNull().default(false),
+  // API pubbliche, fetta 1 (0259): l'utente di SERVIZIO di una chiave API.
+  // Non è una persona (mai login, notifiche, assegnazioni, membri) e NON è
+  // `is_agent`: le sue righe `api_key` della vista contano per i permessi.
+  isApiKey: boolean("is_api_key").notNull().default(false),
   // Area 9, F1 (0185, D-6): una persona disattivata non entra da nessuna porta
   // (docs/invariants/permissions.md); riattivarla non riporta i token di prima.
   deactivatedAt: timestamp("deactivated_at", { withTimezone: true }),
@@ -574,7 +578,7 @@ export const changeLog = pgTable(
     at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
     actorUserId: uuid("actor_user_id").references(() => users.id, { onDelete: "set null" }),
     actorEmail: text("actor_email").notNull(),
-    actorKind: text("actor_kind").$type<"user" | "agent" | "system">().notNull(),
+    actorKind: text("actor_kind").$type<"user" | "agent" | "system" | "api_key">().notNull(),
     type: text("type").notNull(),
     // Senza FK dalla 0193 (area 9, F6, L-3): tiene l'id di un progetto
     // eliminato, così le sue voci non diventano «senza progetto».
@@ -591,7 +595,7 @@ export const changeLog = pgTable(
   },
   (table) => [
     index("change_log_via_claude_idx").on(table.viaClaudeActionId).where(sql`${table.viaClaudeActionId} is not null`),
-    check("change_log_actor_kind_chk", sql`${table.actorKind} in ('user', 'agent', 'system')`),
+    check("change_log_actor_kind_chk", sql`${table.actorKind} in ('user', 'agent', 'system', 'api_key')`),
     check("change_log_via_client_chk", sql`${table.viaClient} IS NULL OR ${table.viaClient} = 'claude_code'`),
     index("change_log_at_idx").on(table.at.desc(), table.id.desc()),
     index("change_log_project_at_idx").on(table.projectId, table.at.desc()),
@@ -4777,6 +4781,59 @@ export const inviteWorkspaces = pgTable(
 );
 
 /**
+ * Le chiavi API (0259, fetta 1 di «API pubbliche»). Una chiave ha dietro un
+ * utente di servizio (`users.is_api_key`); il perimetro è `all_projects` o
+ * le righe di `api_key_projects`, e entra nella vista `project_access` come
+ * fonte `api_key`. In DB solo l'hash del segreto. `instance_role_id` è la
+ * SCELTA (null = nessuno): quello che vale sta su `users.instance_role_id`.
+ */
+export const apiKeys = pgTable(
+  "api_keys",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    serviceUserId: uuid("service_user_id")
+      .notNull()
+      .unique()
+      .references(() => users.id, { onDelete: "restrict" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    allProjects: boolean("all_projects").notNull().default(false),
+    // Null solo su una chiave revocata il cui ruolo è stato eliminato (CHECK `api_keys_live_role_chk`).
+    projectRoleId: uuid("project_role_id").references(() => roles.id, { onDelete: "set null" }),
+    instanceRoleId: uuid("instance_role_id").references(() => roles.id, { onDelete: "set null" }),
+    rateLimitPerMinute: integer("rate_limit_per_minute").notNull().default(600),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    check("api_keys_name_chk", sql`length(btrim(${table.name})) between 1 and 80`),
+    check("api_keys_rate_limit_chk", sql`${table.rateLimitPerMinute} between 1 and 6000`),
+    check("api_keys_live_role_chk", sql`${table.revokedAt} is not null or ${table.projectRoleId} is not null`),
+  ],
+);
+
+/** Il perimetro di una chiave a elenco (vuoto con `all_projects`). */
+export const apiKeyProjects = pgTable(
+  "api_key_projects",
+  {
+    apiKeyId: uuid("api_key_id")
+      .notNull()
+      .references(() => apiKeys.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+  },
+  (table) => [primaryKey({ name: "api_key_projects_pk", columns: [table.apiKeyId, table.projectId] }), index("api_key_projects_project_idx").on(table.projectId)],
+);
+
+/**
  * Chi accede a un progetto, una riga per FONTE (0239): `member` (una riga
  * `project_members`) o `workspace`. Una persona può averne due per lo stesso
  * progetto. Visibilità e permessi la leggono SEMPRE da qui (il test di
@@ -4787,7 +4844,7 @@ export const projectAccess = pgView("project_access", {
   projectId: uuid("project_id").notNull(),
   userId: uuid("user_id").notNull(),
   roleId: uuid("role_id").notNull(),
-  source: text("source").$type<"member" | "workspace">().notNull(),
+  source: text("source").$type<"member" | "workspace" | "api_key">().notNull(),
   workspaceId: uuid("workspace_id"),
 }).existing();
 

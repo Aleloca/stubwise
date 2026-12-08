@@ -142,7 +142,8 @@ async function verifyCredentials(
     // utente che non c'è, con la stessa verifica a vuoto (tempo costante).
     // Area 9, F1: una persona disattivata è come una che non c'è (stessa
     // verifica a vuoto, stesso errore di una password sbagliata).
-    .where(and(eq(users.email, email), eq(users.isAgent, false), isNull(users.deactivatedAt)));
+    // Né l'utente di servizio di una chiave API: entra solo con la chiave.
+    .where(and(eq(users.email, email), eq(users.isAgent, false), eq(users.isApiKey, false), isNull(users.deactivatedAt)));
   if (!user) {
     await verifyPassword(await getDummyHash(), password);
     return null;
@@ -502,7 +503,7 @@ export async function authRoutes(
   app.patch(
     "/me",
     {
-      config: { mcp: { action: "me.update", summary: "Cambia il tuo nome visualizzato o la lingua.", effect: "write" }, access: { kind: "user" } },
+      config: { api: { internal: "person" }, mcp: { action: "me.update", summary: "Cambia il tuo nome visualizzato o la lingua.", effect: "write" }, access: { kind: "user" } },
       schema: {
         body: z.object({
           language: languageSchema.optional(),
@@ -612,7 +613,7 @@ export async function authRoutes(
   app.delete(
     "/invites/:token",
     {
-      config: { mcp: { action: "auth.revokeInvite", summary: "Revoca un invito, dal suo token.", effect: "destructive", note: "Vuole il token, che l'MCP nasconde: usa admin.revokeInvite (per id, da admin.invites). Revocare cambia cosa possono fare altre persone." }, access: { kind: "instance", permission: "users.invite" } },
+      config: { api: { internal: "person" }, mcp: { action: "auth.revokeInvite", summary: "Revoca un invito, dal suo token.", effect: "destructive", note: "Vuole il token, che l'MCP nasconde: usa admin.revokeInvite (per id, da admin.invites). Revocare cambia cosa possono fare altre persone." }, access: { kind: "instance", permission: "users.invite" } },
       schema: {
         params: z.object({ token: z.string().min(1) }),
         response: { 204: z.null(), 404: errorSchema, ...authErrorResponses },

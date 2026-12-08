@@ -570,3 +570,13 @@ export function useDeleteProject() {
     api.projectSettings.deleteProject(projectId, { confirmCode }),
   );
 }
+
+/** Le chiavi API del progetto (anche quelle su «tutti»), per chi ne gestisce le impostazioni. */
+export function useProjectApiKeys(projectId: string, { includeRevoked = false }: { includeRevoked?: boolean } = {}) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: ["as", me, "apiKeys", "project", projectId, includeRevoked] as const,
+    queryFn: () => api.projectSettings.listProjectApiKeys(projectId, { includeRevoked }),
+    enabled: !!projectId,
+  });
+}

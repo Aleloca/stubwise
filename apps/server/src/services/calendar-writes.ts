@@ -201,7 +201,7 @@ async function resolveGuests(db: Db, guests: readonly CalendarGuestInput[]): Pro
   const people = new Map<string, { email: string; name: string | null }>();
   if (personIds.length > 0) {
     // `users` non ha un nome: l'invito porta l'indirizzo, e il nome lo mette Google.
-    for (const row of await db.select({ id: users.id, email: users.email }).from(users).where(and(inArray(users.id, personIds), eq(users.isAgent, false)))) people.set(row.id, { email: row.email, name: null });
+    for (const row of await db.select({ id: users.id, email: users.email }).from(users).where(and(inArray(users.id, personIds), eq(users.isAgent, false), eq(users.isApiKey, false)))) people.set(row.id, { email: row.email, name: null });
   }
   const out: CalendarGuest[] = [];
   const seen = new Set<string>();

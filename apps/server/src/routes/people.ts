@@ -9,6 +9,7 @@ import { initialsOf, personName } from "../services/people.js";
 import { peopleActivity } from "../services/people-activity.js";
 import { avatarUrlsFor } from "../services/avatars.js";
 import { visiblePersonIds } from "../services/people-visibility.js";
+import { visibleApiKeyUserIds } from "../services/api-keys.js";
 import { authErrorResponses } from "./shared.js";
 
 /**
@@ -49,13 +50,20 @@ export async function peopleRoutes(instance: FastifyInstance): Promise<void> {
       const viewer = request.user!;
       // La regola di chi si vede sta in UN posto (la usa anche la foto, area 9).
       const ids = await visiblePersonIds(app.db, viewer);
+      // Le chiavi API (0259) che chi guarda può nominare: compaiono con `isApiKey`
+      // perché storia e registro ne dicano il nome, mai come persone.
+      const keyIds = await visibleApiKeyUserIds(app.db, viewer);
       // L'utente di sistema «Claude» (area 3, fetta 3e) c'è SEMPRE: chi legge una
       // task assegnata a lui ne vede il nome. Dove chi guarda può assegnarlo lo
       // dice `claudeAssignableProjectIds` (i progetti visibili con `runs.start`).
       const people = await app.db
-        .select({ id: users.id, email: users.email, displayName: users.displayName, isAgent: users.isAgent, deactivatedAt: users.deactivatedAt })
+        .select({ id: users.id, email: users.email, displayName: users.displayName, isAgent: users.isAgent, isApiKey: users.isApiKey, deactivatedAt: users.deactivatedAt })
         .from(users)
-        .where(ids === "all" ? undefined : or(inArray(users.id, ids), eq(users.isAgent, true)))
+        .where(
+          ids === "all"
+            ? or(eq(users.isApiKey, false), keyIds.length ? inArray(users.id, keyIds) : undefined)
+            : or(inArray(users.id, [...ids, ...keyIds]), eq(users.isAgent, true)),
+        )
         .orderBy(asc(users.email));
       if (people.length === 0) return [];
       const memberships = await app.db
@@ -80,6 +88,7 @@ export async function peopleRoutes(instance: FastifyInstance): Promise<void> {
           deactivated: p.deactivatedAt !== null,
           isClaude: p.isAgent,
           claudeAssignableProjectIds: p.isAgent ? assignable : [],
+          isApiKey: p.isApiKey,
           avatarUrl: avatars.get(p.id) ?? null,
         };
       });

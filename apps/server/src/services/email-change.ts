@@ -177,8 +177,9 @@ export async function adminChangeEmail(
   if (userId === actor.id) throw new EmailChangeError(400, "cannot_change_own_email", "Change your own email from your preferences");
   const email = normalize(rawEmail);
   const result = await db.transaction(async (tx) => {
-    const [user] = await tx.select({ id: users.id, email: users.email, isAgent: users.isAgent }).from(users).where(eq(users.id, userId)).for("update");
-    if (!user || user.isAgent) throw new EmailChangeError(404, "user_not_found", "User not found");
+    const [user] = await tx.select({ id: users.id, email: users.email, isAgent: users.isAgent, isApiKey: users.isApiKey }).from(users).where(eq(users.id, userId)).for("update");
+    // Né l'utente di servizio di una chiave API (0259): non ha un'email da cambiare.
+    if (!user || user.isAgent || user.isApiKey) throw new EmailChangeError(404, "user_not_found", "User not found");
     if (email === normalize(user.email) || (await emailInUse(tx, email, user.id))) throw taken();
     await tx.update(users).set({ email }).where(eq(users.id, user.id));
     await tx.update(emailChanges).set({ cancelledAt: new Date() }).where(pendingWhere(user.id));

@@ -63,6 +63,8 @@ const INTEGRATED: Record<IntegrationTarget["kind"], ReadonlySet<string>> = {
   projectSettings: new Set([
     // Clienti di progetto (fetta 2, 4 dic 2026): `GET/POST /api/projects/:id/clients`.
     "clients",
+    // API pubbliche, fetta 1: le chiavi API del progetto (`GET /api/projects/:id/api-keys`).
+    "api-keys",
     "statuses",
     "repositories",
     "members",
@@ -88,6 +90,8 @@ const INTEGRATED: Record<IntegrationTarget["kind"], ReadonlySet<string>> = {
   // Area 9, F3: Outgoing webhooks sulle rotte del server.
   // Area 9, F3: la voce AI, scheda per scheda (`ai-<tab>` fra le funzioni).
   admin: new Set([
+    // API pubbliche, fetta 1: le chiavi API (`/api/api-keys`).
+    "api-keys",
     "departments",
     "servers",
     "who-can",

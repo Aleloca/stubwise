@@ -19,7 +19,7 @@ export async function resolveReporter(db: Db, email?: string | null): Promise<st
     // Mai l'utente di sistema «Claude» (fetta 3e): non è un autore.
     // Né una persona disattivata (area 9, F1): da Slack non agisce e non
     // riceve ticket esterni, come da ogni altra porta.
-    .where(and(sql`lower(${users.email}) = lower(${email})`, eq(users.isAgent, false), isNull(users.deactivatedAt)))
+    .where(and(sql`lower(${users.email}) = lower(${email})`, eq(users.isAgent, false), eq(users.isApiKey, false), isNull(users.deactivatedAt)))
     .limit(1);
   return user?.id ?? null;
 }

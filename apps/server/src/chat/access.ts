@@ -188,7 +188,7 @@ export function accessFrom(
 
 /** Le persone dell'istanza (gli utenti che non sono un agente). */
 async function humanIds(db: Db): Promise<string[]> {
-  const rows = await db.select({ id: users.id }).from(users).where(eq(users.isAgent, false));
+  const rows = await db.select({ id: users.id }).from(users).where(and(eq(users.isAgent, false), eq(users.isApiKey, false)));
   return rows.map((r) => r.id);
 }
 

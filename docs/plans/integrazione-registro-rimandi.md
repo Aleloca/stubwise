@@ -2141,6 +2141,22 @@ Design: `docs/plans/2026-11-11-integrazione-area5-docs-design.md`. Fetta 1
   Innocuo: nessuna cartella sta oltre il 32° livello (`too_deep`), quindi
   nessuno dei due taglia un percorso vero.
 
+## API pubbliche, fetta 1 (7 dic 2026, `docs/plans/2026-12-07-api-pubbliche-design.md`)
+
+- **Tetto anche per i PAT** *(S)*: il tetto di chiamate al minuto vale solo
+  per le chiavi API. Un PAT resta col solo limite globale di oggi; estenderlo
+  è una decisione a parte (un PAT è di una persona, e le app lo usano).
+- **Tetto in memoria, per processo** *(S)*: `takeApiKeyRequest` conta in
+  memoria con una finestra fissa di 60 s. Con più repliche del server il
+  tetto varrebbe per replica, e un riavvio lo azzera. Oggi il server è un
+  processo solo (la stessa premessa di `@fastify/rate-limit`); se cambia,
+  il conteggio va nel DB o in uno store condiviso.
+- **Il nome della chiave nella storia del ticket** *(R)*: registro e
+  attività dicono «Chiave <nome>»; le altre viste che mostrano un autore
+  (storia del ticket, commenti, feed) lo risolvono da `GET /api/people`, che
+  elenca la chiave solo a chi può nominarla: altrove compare come una persona
+  sconosciuta.
+
 ## Trasversali
 
 - **La pagina a sé della cassaforte su un'ORIGINE separata** *(S, seconda

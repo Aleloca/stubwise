@@ -8,6 +8,7 @@ import { useBuilder } from "./context";
 import { Field, Segmented, selectClass, smallInput } from "./controls";
 import { DataText, FieldError, tokenLabel } from "./DataText";
 import type { FieldProblem } from "./issues";
+import { isHuman } from "../../../domain/names";
 
 // I pezzi comuni dei moduli del pannello: il problema di un campo, il campo
 // con dati, la scadenza, i ruoli scelti nei menu, i tipi dei moduli.
@@ -190,7 +191,7 @@ export function PersonPicker({
       )}
       <optgroup label={t("automations.builder.panel.people")}>
         {people
-          .filter((p) => !p.isClaude)
+          .filter(isHuman)
           .map((p) => (
             <option key={p.id} value={`id:${p.id}`}>
               {p.name}

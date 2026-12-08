@@ -34,6 +34,14 @@ export function generatePat(): string {
   return `${PAT_PREFIX}${randomBytes(24).toString("hex")}`;
 }
 
+/** Prefisso delle chiavi API (fetta 1 di «API pubbliche»): distinto da {@link PAT_PREFIX}. */
+export const API_KEY_PREFIX = "stw_key_";
+
+/** Chiave API: {@link API_KEY_PREFIX} + 24 byte esadecimali. In DB si salva solo hashServerKey(token). */
+export function generateApiKeyToken(): string {
+  return `${API_KEY_PREFIX}${randomBytes(24).toString("hex")}`;
+}
+
 /**
  * Hash sha256 (hex) di un segreto ad alta entropia: è ciò che si persiste al
  * posto del segreto in chiaro — usato per le server key (`servers.key_hash`) e
@@ -169,7 +177,8 @@ export function rejectAgentUserParam(app: FastifyInstance): void {
   app.addHook("preHandler", async (request, reply) => {
     const id = (request.params as { id?: unknown } | undefined)?.id;
     if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) return;
-    const [row] = await app.db.select({ isAgent: users.isAgent }).from(users).where(eq(users.id, id));
-    if (row?.isAgent) return apiError(reply, 404, "user_not_found", "User not found");
+    const [row] = await app.db.select({ isAgent: users.isAgent, isApiKey: users.isApiKey }).from(users).where(eq(users.id, id));
+    // Né l'utente di servizio di una chiave API (0259): si gestisce dalla sua chiave.
+    if (row?.isAgent || row?.isApiKey) return apiError(reply, 404, "user_not_found", "User not found");
   });
 }

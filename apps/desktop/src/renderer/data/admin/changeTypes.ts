@@ -43,6 +43,11 @@ export const ADMIN_CHANGE_TYPES: readonly ChangeType[] = [
   instance("role.created", "roles.manage", "roles"),
   instance("role.updated", "roles.manage", "roles"),
   instance("role.deleted", "roles.manage", "roles"),
+  // API pubbliche, fetta 1 (7 dic 2026): le chiavi API (mai il segreto).
+  instance("api_key.created", "api_keys.manage", "security"),
+  instance("api_key.updated", "api_keys.manage", "security"),
+  instance("api_key.regenerated", "api_keys.manage", "security"),
+  instance("api_key.revoked", "api_keys.manage", "security"),
   instance("department.created", "departments.manage", "departments"),
   instance("department.updated", "departments.manage", "departments"),
   instance("department.members_changed", "departments.manage", "departments"),

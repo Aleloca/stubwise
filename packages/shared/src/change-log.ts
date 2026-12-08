@@ -51,6 +51,11 @@ export const CHANGE_LOG_TYPES = [
   instance("role.created", "roles.manage", "roles"),
   instance("role.updated", "roles.manage", "roles"),
   instance("role.deleted", "roles.manage", "roles"),
+  // API pubbliche, fetta 1 (7 dic 2026): le chiavi API. Mai il segreto né l'hash.
+  instance("api_key.created", "api_keys.manage", "security"),
+  instance("api_key.updated", "api_keys.manage", "security"),
+  instance("api_key.regenerated", "api_keys.manage", "security"),
+  instance("api_key.revoked", "api_keys.manage", "security"),
   instance("department.created", "departments.manage", "departments"),
   instance("department.updated", "departments.manage", "departments"),
   instance("department.members_changed", "departments.manage", "departments"),
@@ -129,6 +134,11 @@ export const CHANGE_LOG_TYPES = [
   settings9c("project.client_archived"),
   settings9c("project.client_contact_added"),
   settings9c("project.client_contact_removed"),
+  // Una chiave API a elenco: una voce in OGNI progetto del perimetro.
+  settings9c("project.api_key_created"),
+  settings9c("project.api_key_updated"),
+  settings9c("project.api_key_regenerated"),
+  settings9c("project.api_key_revoked"),
   repos9c("repository.created"),
   repos9c("repository.updated"),
   repos9c("repository.pr_mode_changed"),
@@ -211,6 +221,11 @@ export const CHANGE_DATA_SCHEMAS: Record<ChangeLogKind, z.ZodType<ChangeData>> =
   "role.created": changeDataSchema,
   "role.updated": changeDataSchema,
   "role.deleted": changeDataSchema,
+  // Chiavi API: `object` è la chiave (label = nome); i params dicono il perimetro, mai il segreto.
+  "api_key.created": withParams("allProjects", "projects", "projectRole", "rateLimitPerMinute"),
+  "api_key.updated": withParams("allProjects", "projects", "projectRole", "rateLimitPerMinute"),
+  "api_key.regenerated": changeDataSchema,
+  "api_key.revoked": changeDataSchema,
   "department.created": changeDataSchema,
   "department.updated": changeDataSchema,
   "department.members_changed": withParams("added", "removed"),
@@ -304,6 +319,10 @@ export const CHANGE_DATA_SCHEMAS: Record<ChangeLogKind, z.ZodType<ChangeData>> =
   "project.client_archived": changeDataSchema,
   "project.client_contact_added": withParams("contactKind"),
   "project.client_contact_removed": withParams("contactKind"),
+  "project.api_key_created": withParams("allProjects", "projects", "projectRole", "rateLimitPerMinute"),
+  "project.api_key_updated": withParams("allProjects", "projects", "projectRole", "rateLimitPerMinute"),
+  "project.api_key_regenerated": changeDataSchema,
+  "project.api_key_revoked": changeDataSchema,
   "repository.linked": changeDataSchema,
   // Quanti repository restano senza progetto, numero in stringa (il prototipo).
   "project.deleted": withParams("detachedRepositories"),
@@ -327,7 +346,8 @@ const changeEntryBaseSchema = z.object({
     id: z.string().nullable().default(null),
     /** Null per chi chi guarda non conosce: la pagina scrive «Someone». */
     name: z.string().nullable(),
-    kind: z.enum(["user", "agent", "system"]),
+    /** `api_key` (fetta 1 di «API pubbliche»): la voce l'ha scritta una chiave; `name` è il suo nome. */
+    kind: z.enum(["user", "agent", "system", "api_key"]),
   }),
   projectId: z.uuid().nullable().default(null),
   projectCode: z.string().nullable().default(null),

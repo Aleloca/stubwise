@@ -142,6 +142,31 @@ export interface NightlyRow {
   summary: string | null;
 }
 
+/**
+ * Una chiave API (API pubbliche, fetta 1): il segreto sta nel caveau
+ * (`secretId`), mai qui; `null` dopo la revoca e per le chiavi del seme, il
+ * cui segreto nessuno ha più.
+ */
+export interface ApiKeyRecord {
+  id: string;
+  name: string;
+  /** L'utente di servizio: la storia e il registro dicono «Chiave <nome>». */
+  serviceUserId: string;
+  allProjects: boolean;
+  /** Vuoto con `allProjects`. */
+  projectIds: string[];
+  projectRoleId: string;
+  /** `null` = nessun permesso d'istanza. */
+  instanceRoleId: string | null;
+  rateLimitPerMinute: number;
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  createdById: string | null;
+  createdAt: string;
+  secretId: string | null;
+}
+
 export interface InstanceState {
   /** L'ordine dell'array È la catena. */
   providers: AiProvider[];
@@ -158,6 +183,8 @@ export interface InstanceState {
   storage: StorageSettings;
   /** Al più 20 (`WEBHOOK_LIMIT`). */
   webhooks: OutgoingWebhook[];
+  /** Le chiavi API, revocate comprese (fetta 1 delle API pubbliche). */
+  apiKeys: ApiKeyRecord[];
   queuePauses: QueuePause[];
   /** Seme nel Task 2. */
   usage: UsageRecord[];

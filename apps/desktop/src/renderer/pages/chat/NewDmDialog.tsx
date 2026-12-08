@@ -13,6 +13,7 @@ import { Dialog, inputClass } from "../../tasks-ui/Dialog";
 import { primaryButton, secondaryButton } from "../tasks/controls";
 import { CloseIcon } from "../task/parts";
 import { PeoplePicker } from "./PeoplePicker";
+import { isHuman } from "../../domain/names";
 
 // «New message» (shape chat-manage.md §5): «To:» con i gettoni delle
 // persone, ricerca per nome e reparto, al più 8 persone compreso chi scrive
@@ -44,7 +45,7 @@ export function NewDmDialog({
   const existing = dms?.find(
     (c) => c.memberIds.length === group.length && group.every((id) => c.memberIds.includes(id)),
   );
-  const candidates = (people ?? []).filter((p) => !p.isClaude && p.id !== me);
+  const candidates = (people ?? []).filter((p) => isHuman(p) && p.id !== me);
   const busy = openDm.isPending || send.isPending;
 
   const submit = () => {

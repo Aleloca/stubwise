@@ -112,3 +112,5 @@ export {
   removeProjectClientContact,
   updateProjectClient,
 } from "./clients";
+// Chiavi API del progetto (API pubbliche, fetta 1).
+export { listProjectApiKeys } from "./apiKeys";

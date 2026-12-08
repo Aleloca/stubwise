@@ -41,7 +41,8 @@ export async function suggestRecipients(
           -- Un progetto in comune, membri espliciti o di workspace (0239).
           select 1 from ${projectAccess} theirs
           inner join ${projectAccess} mine on mine.project_id = theirs.project_id
-          where theirs.user_id = ${users.id} and mine.user_id = ${viewer.id}
+          -- Le righe delle chiavi API (0259) non sono persone.
+          where theirs.user_id = ${users.id} and mine.user_id = ${viewer.id} and theirs.source <> 'api_key'
         )
       )`;
   const team = await db
@@ -50,6 +51,7 @@ export async function suggestRecipients(
     .where(
       and(
         eq(users.isAgent, false),
+        eq(users.isApiKey, false),
         ne(users.id, viewer.id),
         visible,
         sql`(${users.email} ilike ${pattern} escape '\\' or coalesce(${users.displayName}, '') ilike ${pattern} escape '\\')`,

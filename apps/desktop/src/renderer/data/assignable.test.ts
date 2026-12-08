@@ -33,6 +33,13 @@ describe("assignable", () => {
     expect(assignableIn(ELSEWHERE, [ADA, CLAUDE])).toEqual(["ada"]);
   });
 
+  it("una chiave API non si assegna mai, anche se finisse fra i membri (API pubbliche, fetta 1)", () => {
+    const KEY = person({ id: "key", name: "Dashboard Acme", isApiKey: true });
+    const WITH_KEY = { id: "here", memberIds: ["ada", "key"] };
+    expect(isAssignableIn(KEY, WITH_KEY)).toBe(false);
+    expect(assignableIn(WITH_KEY, [ADA, KEY])).toEqual(["ada"]);
+  });
+
   it("la riga di Claude dove non si assegna non è un bersaglio, anche per chi pianifica per gli altri", () => {
     const task = { assigneeId: null, closedAt: null };
     const rights = (project: typeof HERE) => ({ me: "ada", others: true, edit: true, members: assignableIn(project, [ADA, CLAUDE]) });

@@ -1,6 +1,8 @@
 import { attributeServerCause, notificationKindSchema } from "@stubwise/shared";
 import { normalizeClientContact, PUBLIC_EMAIL_DOMAINS } from "@stubwise/shared";
 import { PROJECT_CLIENTS } from "./projectSettings/seed";
+import { seedAccessState } from "./access/seed";
+import { seedInstanceState } from "./instance/seed";
 import { describe, expect, it } from "vitest";
 import type { StallReason } from "../domain/stalled";
 import { stallOf } from "../domain/stalled";
@@ -1729,6 +1731,22 @@ describe("seed: Drive (area 5)", () => {
         expect(normalizeClientContact(k.kind, k.value), `${c.id} ${k.value}`).toEqual({ ok: true, value: k.value });
         if (k.kind === "domain") expect(PUBLIC_EMAIL_DOMAINS).not.toContain(k.value);
       }
+  });
+
+  it("chiavi API (fetta 1 delle API pubbliche): ogni chiave ha un ruolo di progetto del seme, perimetro coerente, nessun segreto", () => {
+    const keys = seedInstanceState().apiKeys;
+    expect(keys.length).toBeGreaterThan(0);
+    const roles = seedAccessState().roles;
+    const projectIds = new Set(PROJECTS.map((p) => p.id));
+    for (const k of keys) {
+      expect(roles.find((r) => r.id === k.projectRoleId)?.scope, k.id).toBe("project");
+      if (k.instanceRoleId) expect(roles.find((r) => r.id === k.instanceRoleId)?.scope, k.id).toBe("instance");
+      expect(k.allProjects ? k.projectIds.length === 0 : k.projectIds.length > 0, k.id).toBe(true);
+      for (const p of k.projectIds) expect(projectIds.has(p), `${k.id} ${p}`).toBe(true);
+      expect(k.secretId, k.id).toBeNull();
+      expect(PEOPLE.some((p) => p.id === k.serviceUserId), k.id).toBe(false);
+    }
+    expect(JSON.stringify(keys)).not.toMatch(/stw_key_/);
   });
 
   it("cartelle del Drive: nessun ciclo nell'albero", () => {

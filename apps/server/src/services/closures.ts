@@ -96,11 +96,11 @@ const holdersSql = sql`(
     where ${closures.targetKind} = 'request' and r_h.item_id = ${closures.targetId}
   union
   select u_m.id from ${users} u_m
-    where not u_m.is_agent and u_m.email in ${sourceMailAddressesSql}
+    where not u_m.is_agent and not u_m.is_api_key and u_m.email in ${sourceMailAddressesSql}
   union
   select ga_m.user_id from ${googleAccounts} ga_m
     join ${users} u_g on u_g.id = ga_m.user_id
-    where not u_g.is_agent and ga_m.email in ${sourceMailAddressesSql}
+    where not u_g.is_agent and not u_g.is_api_key and ga_m.email in ${sourceMailAddressesSql}
 )`;
 
 /** Il permesso della voce (task o richiesta) come testo SQL, per le persone della card. */

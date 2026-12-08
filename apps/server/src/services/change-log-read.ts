@@ -196,16 +196,22 @@ export async function listChanges(db: Db, viewer: Viewer, filter: ChangeLogFilte
       id: r.id,
       type: r.type as ChangeEntry["type"],
       at: r.at.toISOString(),
-      actor: {
-        id: hidden.person(r.actorUserId),
-        name:
-          r.actorKind === "system"
-            ? "Stubwise"
-            : r.actorUserId !== null && !hidden.knows(r.actorUserId)
-              ? null
-              : (r.actorName ?? r.actorEmail.split("@")[0]!),
-        kind: r.actorKind,
-      },
+      actor:
+        // Una chiave API (0259): l'utente di servizio col nome ATTUALE della chiave
+        // (`display_name`, riscritto a ogni rinomina), mai nascosto: il nome di una
+        // chiave non è una persona da proteggere.
+        r.actorKind === "api_key"
+          ? { id: r.actorUserId, name: r.actorName ?? r.actorEmail.split("@")[0]!, kind: r.actorKind }
+          : {
+              id: hidden.person(r.actorUserId),
+              name:
+                r.actorKind === "system"
+                  ? "Stubwise"
+                  : r.actorUserId !== null && !hidden.knows(r.actorUserId)
+                    ? null
+                    : (r.actorName ?? r.actorEmail.split("@")[0]!),
+              kind: r.actorKind,
+            },
       projectId: r.projectId,
       projectCode: r.projectCode,
       scope: type.scope,
@@ -294,7 +300,7 @@ export async function changeLogFilters(db: Db, viewer: Viewer, projectId?: strin
   const people = await db
     .select({ id: users.id, email: users.email, displayName: users.displayName })
     .from(users)
-    .where(and(eq(users.isAgent, false), ...(readable.visiblePeople === "all" ? [] : [readable.visiblePeople.length ? inArray(users.id, readable.visiblePeople) : sql`false`])))
+    .where(and(eq(users.isAgent, false), eq(users.isApiKey, false), ...(readable.visiblePeople === "all" ? [] : [readable.visiblePeople.length ? inArray(users.id, readable.visiblePeople) : sql`false`])))
     .orderBy(asc(users.email));
   const list = readable.readableProjects.length
     ? await db.select({ id: projects.id, code: projects.code, name: projects.name }).from(projects).where(inArray(projects.id, readable.readableProjects)).orderBy(asc(projects.code))

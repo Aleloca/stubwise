@@ -19,6 +19,8 @@ export function toPerson(view: PersonView): Person {
     isClaude: view.isClaude,
     presetRole: "",
     deactivated: view.deactivated,
+    // API pubbliche, fetta 1: l'utente di servizio di una chiave (non è una persona).
+    ...(view.isApiKey ? { isApiKey: true } : {}),
     ...(view.isClaude ? { assignableProjectIds: view.claudeAssignableProjectIds } : {}),
   };
 }

@@ -1,5 +1,6 @@
 import type { Person, Project, TaskSize } from "../../data/types";
 import { addWeeks, currentWeek } from "../weeks";
+import { isHuman } from "../names";
 
 // La lettura del messaggio: codici, progetto, persona, settimana, titolo,
 // taglia. Funzioni pure sul testo e sugli elenchi che il chiamante ha già
@@ -170,7 +171,7 @@ export function findProject(
  */
 export function findPerson(text: string, people: Person[], me: string): Person | null {
   const plain = normalize(text);
-  const humans = people.filter((p) => !p.isClaude);
+  const humans = people.filter(isHuman);
   if (/\b(to|for|a|per)\s+(me|myself|me stess[oa])\b/.test(plain)) {
     return humans.find((p) => p.id === me) ?? null;
   }

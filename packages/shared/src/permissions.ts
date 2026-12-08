@@ -71,6 +71,10 @@ export const INSTANCE_PERMISSIONS = [
   // livello solo (test del catalogo): quella di progetto resta
   // `automations.manage`.
   "automations.general.manage",
+  // API pubbliche, fetta 1 (7 dic 2026): le chiavi API su «tutti i progetti»
+  // o con un ruolo d'istanza. Nessun preset: il full admin l'ha implicito.
+  // Una chiave su progetti scelti la gestisce chi ha `project.settings.manage`.
+  "api_keys.manage",
 ] as const;
 
 /**

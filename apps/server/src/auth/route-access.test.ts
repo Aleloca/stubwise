@@ -214,6 +214,9 @@ describe("rotte con riconferma recente", () => {
       "PATCH /api/users/:id/email",
       "PATCH /api/users/:id/instance-role",
       "POST /api/ai-providers",
+      // API pubbliche, fetta 1: creare e rigenerare consegnano il segreto di una chiave API.
+      "POST /api/api-keys",
+      "POST /api/api-keys/:id/regenerate",
       "POST /api/auth/desktop-handoff",
       "POST /api/auth/invites",
       "POST /api/auth/me/password",

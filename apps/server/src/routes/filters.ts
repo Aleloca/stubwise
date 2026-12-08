@@ -190,7 +190,7 @@ export async function filterRoutes(fastify: FastifyInstance): Promise<void> {
   app.get(
     "/me/pinned-filters",
     {
-      config: { access: { kind: "user" }, mcp: { action: "filters.pinned", summary: "I filtri che hai fissato nella barra laterale.", effect: "read" } },
+      config: { api: { internal: "person" }, access: { kind: "user" }, mcp: { action: "filters.pinned", summary: "I filtri che hai fissato nella barra laterale.", effect: "read" } },
       schema: { response: { 200: z.array(z.uuid()), ...authErrorResponses } },
     },
     async (request) => {
@@ -208,7 +208,7 @@ export async function filterRoutes(fastify: FastifyInstance): Promise<void> {
   app.put(
     "/me/pinned-filters/:id",
     {
-      config: { access: { kind: "user" }, mcp: { action: "filters.pin", summary: "Fissa un filtro nella barra laterale.", effect: "write" } },
+      config: { api: { internal: "person" }, access: { kind: "user" }, mcp: { action: "filters.pin", summary: "Fissa un filtro nella barra laterale.", effect: "write" } },
       schema: { params: idParams, response: { 204: z.null(), 404: errorSchema, ...authErrorResponses } },
     },
     async (request, reply) => {
@@ -236,7 +236,7 @@ export async function filterRoutes(fastify: FastifyInstance): Promise<void> {
   app.delete(
     "/me/pinned-filters/:id",
     {
-      config: { access: { kind: "user" }, mcp: { action: "filters.unpin", summary: "Toglie un filtro dalla barra laterale.", effect: "destructive" } },
+      config: { api: { internal: "person" }, access: { kind: "user" }, mcp: { action: "filters.unpin", summary: "Toglie un filtro dalla barra laterale.", effect: "destructive" } },
       schema: { params: idParams, response: { 204: z.null(), ...authErrorResponses } },
     },
     async (request, reply) => {

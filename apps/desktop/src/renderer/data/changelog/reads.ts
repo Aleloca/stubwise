@@ -467,6 +467,7 @@ function view(
     group: type.group,
     // R.1414: il nome solo a chi conosce la persona.
     actorName: knownNameOf(me, entry.actorId, known),
+    ...(state.instance.apiKeys.some((k) => k.serviceUserId === entry.actorId) ? { actorIsApiKey: true } : {}),
     projectCode: entry.projectId ? (state.projectsById.get(entry.projectId)?.code ?? null) : null,
     objectDeleted: objectDeletedOf(entry),
     objectLink: objectLinkOf(me, entry, people),

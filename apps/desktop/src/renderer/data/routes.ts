@@ -74,6 +74,8 @@ export const ADMIN_SECTIONS = [
   { id: "google", group: "instance" },
   { id: "storage", group: "instance" },
   { id: "webhooks", group: "instance" },
+  // API pubbliche, fetta 1: le chiavi API (tutte, con `api_keys.manage`).
+  { id: "api-keys", group: "instance" },
   { id: "servers", group: "estate" },
   { id: "repositories", group: "estate" },
   { id: "status", group: "estate" },
@@ -176,6 +178,8 @@ export const PROJECT_SETTINGS_SECTIONS = [
   { id: "automations" },
   { id: "repositories" },
   { id: "integration" },
+  // API pubbliche, fetta 1: le chiavi API che toccano il progetto.
+  { id: "api-keys" },
   { id: "plugins" },
   { id: "usage" },
   { id: "changelog" },

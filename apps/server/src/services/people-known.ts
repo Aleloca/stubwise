@@ -52,7 +52,8 @@ export async function peopleKnownTo(
         or(
           // Claude (l'utente di sistema) lo conoscono tutti: si assegna, si chiama nella Chat.
           eq(users.isAgent, true),
-          sql`exists (select 1 from ${projectAccess} pm where pm.user_id = ${users.id} and pm.project_id in ${mine})`,
+          // Le righe delle chiavi API (0259) non sono persone: una chiave non si «conosce» per un progetto in comune.
+          sql`exists (select 1 from ${projectAccess} pm where pm.user_id = ${users.id} and pm.project_id in ${mine} and pm.source <> 'api_key')`,
           // D5 (workspace): le persone di una STESSA workspace si conoscono anche senza progetti.
           sql`exists (select 1 from ${workspaceMembers} wm_them join ${workspaceMembers} wm_me on wm_me.workspace_id = wm_them.workspace_id where wm_them.user_id = ${users.id} and wm_me.user_id = ${viewer.id})`,
           // Gli ex membri: ogni uscita lascia una voce nel registro, sul membro.

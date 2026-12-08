@@ -85,6 +85,7 @@ describe("intelaiatura: ogni voce col suo permesso", () => {
       "Google Workspace",
       "Storage",
       "Outgoing webhooks",
+      "API keys",
       "Servers",
       "Repositories",
       "Instance status",

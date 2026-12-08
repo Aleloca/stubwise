@@ -101,6 +101,7 @@ export async function findLiveResetToken(
         eq(passwordResetTokens.tokenHash, hashResetToken(token)),
         // L'utente di sistema «Claude» non ha password da reimpostare (fetta 3e).
         eq(users.isAgent, false),
+        eq(users.isApiKey, false),
         isNull(passwordResetTokens.usedAt),
         gt(passwordResetTokens.expiresAt, new Date()),
       ),

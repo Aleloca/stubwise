@@ -192,6 +192,9 @@ describe("isIntegrated", () => {
         "projectSettings:members",
         // Clienti di progetto (fetta 2 di clienti e cartelle del Drive, 4 dic 2026).
         "projectSettings:clients",
+        // API pubbliche, fetta 1: le chiavi API (progetto e Amministrazione).
+        "projectSettings:api-keys",
+        "admin:api-keys",
         // Area 9, F2: il registro delle modifiche.
         "projectSettings:changelog",
         // Area 8, fetta 1: «Repositories» ridotta al blocco «Releases».

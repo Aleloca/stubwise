@@ -126,8 +126,9 @@ export async function projectMemberRoutes(instance: FastifyInstance): Promise<vo
     async (request, reply) => {
       // L'utente di sistema «Claude» (fetta 3e) non è un membro: lavora sulle
       // task che gli si assegnano, senza ruolo nel progetto.
-      const [target] = await app.db.select({ isAgent: users.isAgent }).from(users).where(eq(users.id, request.params.userId));
-      if (target?.isAgent) return apiError(reply, 404, "user_not_found", "User not found");
+      // Né l'utente di servizio di una chiave API (0259): il suo perimetro si cambia dalla chiave.
+      const [target] = await app.db.select({ isAgent: users.isAgent, isApiKey: users.isApiKey }).from(users).where(eq(users.id, request.params.userId));
+      if (target?.isAgent || target?.isApiKey) return apiError(reply, 404, "user_not_found", "User not found");
       try {
         const member = await putProjectMember(
           app.db,

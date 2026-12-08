@@ -8,6 +8,7 @@ import { Dialog, DialogField, inputClass, selectButtonClass } from "../../tasks-
 import { MenuGroup, RadioItem } from "../../tasks-ui/Menu";
 import { Chevron, MenuButton, primaryButton, secondaryButton } from "../tasks/controls";
 import { PeoplePicker } from "./PeoplePicker";
+import { isHuman } from "../../domain/names";
 
 // «New channel» (shape chat-manage.md §3): una decisione alla volta, con la
 // conseguenza scritta sotto ogni scelta. Dove nasce (i soli progetti in cui
@@ -86,7 +87,7 @@ export function NewChannelDialog({
   const preview = project ? `${project.code} · ${name}` : `# ${name}`;
   const candidates = (people ?? []).filter(
     (p) =>
-      !p.isClaude && p.id !== me && (project === undefined || project.memberIds.includes(p.id)),
+      isHuman(p) && p.id !== me && (project === undefined || project.memberIds.includes(p.id)),
   );
   const nothing = projects !== undefined && projects.length === 0 && !company;
 

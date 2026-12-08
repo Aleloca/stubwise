@@ -111,7 +111,7 @@ async function inviteesOfAny(
     .selectDistinct({ userId: projectAccess.userId })
     .from(projectAccess)
     .innerJoin(users, eq(users.id, projectAccess.userId))
-    .where(and(inArray(projectAccess.projectId, [...input.projectIds]), inArray(projectAccess.userId, candidates), eq(users.isAgent, false)));
+    .where(and(inArray(projectAccess.projectId, [...input.projectIds]), inArray(projectAccess.userId, candidates), eq(users.isAgent, false), eq(users.isApiKey, false)));
   const memberIds = new Set(members.map((m) => m.userId));
   return [...candidates.filter((id) => memberIds.has(id)), ...(owner ? [owner] : [])].sort();
 }
@@ -123,14 +123,14 @@ async function peopleByAddress(db: DbOrTx, addresses: readonly string[]): Promis
   if (all.length === 0) return out;
   // `lower()`: un indirizzo salvato con le maiuscole è la stessa persona (come `attendeeProjectsByEvent`).
   const lowered = sql`array[${sql.join(all.map((a) => sql`${a}`), sql`, `)}]::text[]`;
-  for (const row of await db.select({ id: users.id, email: users.email }).from(users).where(and(eq(users.isAgent, false), sql`lower(${users.email}) = any(${lowered})`))) {
+  for (const row of await db.select({ id: users.id, email: users.email }).from(users).where(and(eq(users.isAgent, false), eq(users.isApiKey, false), sql`lower(${users.email}) = any(${lowered})`))) {
     out.set(normalizeAddress(row.email), row.id);
   }
   for (const row of await db
     .select({ id: googleAccounts.userId, email: googleAccounts.email })
     .from(googleAccounts)
     .innerJoin(users, eq(users.id, googleAccounts.userId))
-    .where(and(eq(users.isAgent, false), sql`lower(${googleAccounts.email}) = any(${lowered})`))) {
+    .where(and(eq(users.isAgent, false), eq(users.isApiKey, false), sql`lower(${googleAccounts.email}) = any(${lowered})`))) {
     out.set(normalizeAddress(row.email), row.id);
   }
   return out;

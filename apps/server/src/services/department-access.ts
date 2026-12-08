@@ -74,7 +74,7 @@ export async function judgeDepartmentDraft(db: Db, actor: Actor, saved: Departme
   const candidates = await db
     .select({ id: users.id })
     .from(users)
-    .where(and(isNull(users.deactivatedAt), eq(users.isAgent, false)));
+    .where(and(isNull(users.deactivatedAt), eq(users.isAgent, false), eq(users.isApiKey, false)));
   const entering = draft.memberIds.filter((u) => !saved.memberIds.includes(u));
   const missing = new Set([...addedPerms.filter((p) => notGivable.includes(p)), ...entering.flatMap(missingFor)]);
   return {
@@ -120,7 +120,7 @@ export async function departmentGrantsOf(db: Pick<Db, "select">, userIds?: reado
     .innerJoin(departmentProjectPermissions, eq(departmentProjectPermissions.departmentId, departmentMembers.departmentId))
     .innerJoin(departments, eq(departments.id, departmentMembers.departmentId))
     .innerJoin(users, eq(users.id, departmentMembers.userId))
-    .where(and(eq(users.isAgent, false), ...(userIds ? [inArray(departmentMembers.userId, [...userIds])] : [])));
+    .where(and(eq(users.isAgent, false), eq(users.isApiKey, false), ...(userIds ? [inArray(departmentMembers.userId, [...userIds])] : [])));
 }
 
 /**

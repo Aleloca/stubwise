@@ -3051,7 +3051,8 @@
       "integration": "Integration",
       "plugins": "Plugins",
       "usage": "Usage",
-      "archive": "Archive"
+      "archive": "Archive",
+      "api-keys": "API keys"
     },
     "members": {
       "intro": "Who works on {{code}}, with which role, and what each person can do beyond it.",
@@ -10620,7 +10621,8 @@
       "manageGitAccounts": "manage git accounts",
       "managePlugins": "manage plugins",
       "viewInstanceStatus": "see the instance status",
-      "deleteProjects": "delete projects"
+      "deleteProjects": "delete projects",
+      "manageApiKeys": "manage API keys on all projects"
     },
     "groups": {
       "administration": "Administration",
@@ -10996,7 +10998,8 @@
       "webhooks": "Outgoing webhooks",
       "servers": "Servers",
       "repositories": "Repositories",
-      "status": "Instance status"
+      "status": "Instance status",
+      "api-keys": "API keys"
     },
     "people": {
       "intro": "Everyone on this instance: where they work and what they can do.",
@@ -12798,6 +12801,12 @@
           "hint": "Choose what the department's Home shows."
         }
       }
+    },
+    "api_keys": {
+      "manage": {
+        "label": "manage API keys",
+        "hint": "Create, change and revoke API keys on every project or with instance permissions."
+      }
     }
   },
   "changelog": {
@@ -12950,7 +12959,11 @@
         "client_contact_added_domain": "<actor>{{actor}}</actor> added a domain contact to <object>{{object}}</object>.",
         "client_contact_removed": "<actor>{{actor}}</actor> removed a contact from <object>{{object}}</object>.",
         "client_contact_removed_email": "<actor>{{actor}}</actor> removed an email contact from <object>{{object}}</object>.",
-        "client_contact_removed_domain": "<actor>{{actor}}</actor> removed a domain contact from <object>{{object}}</object>."
+        "client_contact_removed_domain": "<actor>{{actor}}</actor> removed a domain contact from <object>{{object}}</object>.",
+        "api_key_created": "<actor>{{actor}}</actor> created the API key <object>{{object}}</object>.",
+        "api_key_updated": "<actor>{{actor}}</actor> changed the API key <object>{{object}}</object>.",
+        "api_key_regenerated": "<actor>{{actor}}</actor> regenerated the secret of the API key <object>{{object}}</object>.",
+        "api_key_revoked": "<actor>{{actor}}</actor> revoked the API key <object>{{object}}</object>."
       },
       "repository": {
         "created": "<actor>{{actor}}</actor> added the repository <object>{{object}}</object> to {{project}}.",
@@ -12990,6 +13003,12 @@
       },
       "server_analysis": {
         "changed": "<actor>{{actor}}</actor> changed the limits of the server analysis."
+      },
+      "api_key": {
+        "created": "<actor>{{actor}}</actor> created the API key <object>{{object}}</object>.",
+        "updated": "<actor>{{actor}}</actor> changed the API key <object>{{object}}</object>.",
+        "regenerated": "<actor>{{actor}}</actor> regenerated the secret of the API key <object>{{object}}</object>.",
+        "revoked": "<actor>{{actor}}</actor> revoked the API key <object>{{object}}</object>."
       }
     },
     "groups": {
@@ -14552,5 +14571,80 @@
     },
     "folder": "Client",
     "folderArchived": "Archived client"
+  },
+  "people": {
+    "apiKey": "Key {{name}}"
+  },
+  "apiKeys": {
+    "title": "API keys",
+    "intro": "Keys for your own servers and dashboards. A key belongs to no one: it keeps working when the person who created it changes role or leaves. Send it only from a server, never from a web page.",
+    "introProject": "The keys that reach {{project}}, including the ones on every project.",
+    "new": "New API key",
+    "showRevoked": "Show revoked",
+    "empty": "No API keys yet.",
+    "loadError": "Couldn't load the API keys.",
+    "allProjects": "All projects",
+    "hidden": "+{{count}} you can't see",
+    "projectRole": "Project role: {{name}}",
+    "instanceRole": "Instance role: {{name}}",
+    "rate_one": "{{count}} request a minute",
+    "rate_other": "{{count}} requests a minute",
+    "lastUsed": "Last used {{date}}",
+    "neverUsed": "Never used",
+    "expires": "Expires {{date}}",
+    "revoked": "Revoked",
+    "viewOnly": "View only",
+    "createdBy": "Created by {{name}} on {{date}}",
+    "edit": "Edit",
+    "editLabel": "Edit {{name}}",
+    "regenerate": "Regenerate",
+    "regenerateLabel": "Regenerate {{name}}",
+    "revoke": "Revoke",
+    "revokeLabel": "Revoke {{name}}",
+    "revokeTitle": "Revoke {{name}}?",
+    "revokeBody": "Requests with this key stop working right away. What it did stays in the history.",
+    "revokedToast": "{{name}} revoked.",
+    "regenerateTitle": "Regenerate {{name}}?",
+    "regenerateBody": "The current secret stops working right away: update it where the key is used. You'll see the new one once.",
+    "regenerateAction": "regenerate the key {{name}}",
+    "secret": {
+      "title": "The key's secret",
+      "usage": "Send it as Authorization: Bearer <secret>, only from your server."
+    },
+    "dialog": {
+      "newTitle": "New API key",
+      "editTitle": "Edit {{name}}",
+      "name": "Name",
+      "perimeter": "Projects",
+      "all": "All projects, including future ones",
+      "some": "Selected projects",
+      "perimeterLocked": "This key also reaches projects you can't see: its projects can't be changed from here.",
+      "projectRole": "Project role",
+      "instanceRole": "Instance role",
+      "instanceRoleHint": "Permissions outside projects. A key is never an instance administrator.",
+      "noInstanceRole": "None",
+      "rate": "Requests a minute",
+      "expires": "Expires on",
+      "noExpiry": "Leave empty for no expiry.",
+      "expiresEndOfDay": "End of day, UTC.",
+      "create": "Create key",
+      "save": "Save",
+      "cancel": "Cancel",
+      "createAction": "create the key {{name}}"
+    },
+    "errors": {
+      "forbidden": "You can't manage this key.",
+      "notFound": "This key no longer exists.",
+      "escalation": "The role gives permissions you don't have here: {{permissions}}.",
+      "emptyPerimeter": "Choose at least one project, or all projects.",
+      "fullAdmin": "A key can't be an instance administrator: choose a project role for all projects.",
+      "invalidExpiry": "The expiry date must be in the future.",
+      "invalidRoleScope": "Choose a role of the right kind.",
+      "name": "Give the key a name, up to 80 characters.",
+      "rateLimit": "Requests a minute go from 1 to 6000.",
+      "revoked": "This key is revoked: it can't be changed.",
+      "projects": "One of the projects can't be chosen.",
+      "failed": "Couldn't save. Try again."
+    }
   }
 }

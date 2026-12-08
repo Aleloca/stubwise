@@ -18,8 +18,9 @@ import { departmentGrantsForEntering, departmentGrantsOf } from "./department-ac
  */
 import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "@stubwise/db";
-import { departmentProjectPermissions, departments, inviteProjects, projectMemberPermissions, projectAccess, projectAccessPermissionsSql, projectAccessRowCounts, projectAccessSql, projectMembers, projects, roles, users, inviteWorkspaces, workspaceMembers, workspaceProjects } from "@stubwise/db";
+import { apiKeyProjects, apiKeys, departmentProjectPermissions, departments, inviteProjects, projectMemberPermissions, projectAccess, projectAccessPermissionsSql, projectAccessRowCounts, projectAccessSql, projectMembers, projects, roles, users, inviteWorkspaces, workspaceMembers, workspaceProjects } from "@stubwise/db";
 import {
+  API_KEY_BASE_ROLE_PRESET,
   effectiveInstancePermissions,
   PROJECT_PERMISSIONS,
   unknownPermissionsFor,
@@ -138,6 +139,8 @@ async function fullAdminCount(db: DbOrTx, opts: { excludingRoleId?: string; excl
         // (non entra mai): anche con un preset User allargato non conta (review
         // dell'area 3, punto 9).
         eq(users.isAgent, false),
+        // Né l'utente di servizio di una chiave API (0259): non è un amministratore che entri.
+        eq(users.isApiKey, false),
         // Area 9, F1: un full admin disattivato non entra, quindi non conta.
         isNull(users.deactivatedAt),
         opts.excludingRoleId ? sql`${roles.id} <> ${opts.excludingRoleId}` : undefined,
@@ -157,7 +160,7 @@ export async function isLastActiveFullAdmin(db: DbOrTx, userId: string): Promise
     .select({ permissions: roles.permissions })
     .from(users)
     .innerJoin(roles, eq(roles.id, users.instanceRoleId))
-    .where(and(eq(users.id, userId), isNull(users.deactivatedAt), eq(users.isAgent, false)));
+    .where(and(eq(users.id, userId), isNull(users.deactivatedAt), eq(users.isAgent, false), eq(users.isApiKey, false)));
   if (!me || !me.permissions.includes("instance.full_admin")) return false;
   return (await fullAdminCount(db, { excludingUserId: userId })) === 0;
 }
@@ -188,6 +191,8 @@ const assignmentCountSql = sql<number>`(
     then (select count(*) from ${users} ac_u where ac_u.instance_role_id = "roles"."id")
     else (select count(*) from ${projectMembers} ac_pm where ac_pm.role_id = "roles"."id")
       + (select count(*) from ${workspaceMembers} ac_wm where ac_wm.role_id = "roles"."id")
+      -- Le chiavi API vive col ruolo di progetto (0259).
+      + (select count(*) from ${apiKeys} ac_k where ac_k.project_role_id = "roles"."id" and ac_k.revoked_at is null)
   end
 )::int`;
 
@@ -206,7 +211,8 @@ export async function listRoles(db: DbOrTx, scope?: RoleScope): Promise<RoleRow[
   return db
     .select(roleSelection)
     .from(roles)
-    .where(scope ? eq(roles.scope, scope) : undefined)
+    // Il ruolo d'istanza di sistema delle chiavi API non è un ruolo da dare a una persona: non si elenca.
+    .where(and(scope ? eq(roles.scope, scope) : undefined, sql`${roles.presetKey} is distinct from ${API_KEY_BASE_ROLE_PRESET}`))
     .orderBy(roles.scope, sql`lower(${roles.name})`);
 }
 
@@ -269,9 +275,17 @@ export async function actorProjectPermissions(db: DbOrTx, actor: Actor): Promise
 /**
  * I progetti dove un ruolo è assegnato O promesso da un invito pendente: come
  * membro esplicito, e (0239) come ruolo di workspace, che vale in ogni progetto
- * della workspace, anche promesso da un invito (`invite_workspaces`).
+ * della workspace, anche promesso da un invito (`invite_workspaces`). Anche
+ * (0259) come ruolo di una chiave API viva: i progetti del suo perimetro, e
+ * ogni progetto per una chiave «tutti».
  */
 async function projectsOfRole(db: DbOrTx, roleId: string): Promise<string[]> {
+  const [allProjectsKey] = await db
+    .select({ id: apiKeys.id })
+    .from(apiKeys)
+    .where(and(eq(apiKeys.projectRoleId, roleId), eq(apiKeys.allProjects, true), isNull(apiKeys.revokedAt)))
+    .limit(1);
+  if (allProjectsKey) return (await db.select({ id: projects.id }).from(projects)).map((r) => r.id);
   const viaWorkspace = (table: typeof workspaceMembers | typeof inviteWorkspaces) =>
     db
       .selectDistinct({ projectId: workspaceProjects.projectId })
@@ -284,6 +298,13 @@ async function projectsOfRole(db: DbOrTx, roleId: string): Promise<string[]> {
       ...(await db.selectDistinct({ projectId: inviteProjects.projectId }).from(inviteProjects).where(eq(inviteProjects.roleId, roleId))).map((r) => r.projectId),
       ...(await viaWorkspace(workspaceMembers)).map((r) => r.projectId),
       ...(await viaWorkspace(inviteWorkspaces)).map((r) => r.projectId),
+      ...(
+        await db
+          .selectDistinct({ projectId: apiKeyProjects.projectId })
+          .from(apiKeyProjects)
+          .innerJoin(apiKeys, eq(apiKeys.id, apiKeyProjects.apiKeyId))
+          .where(and(eq(apiKeys.projectRoleId, roleId), eq(apiKeys.allProjects, false), isNull(apiKeys.revokedAt)))
+      ).map((r) => r.projectId),
     ]),
   ];
 }
@@ -386,11 +407,20 @@ export async function updateRole(
   try {
     return await db.transaction(async (tx) => {
       const role = await lockedRole(tx, id);
+      // Il ruolo d'istanza vuoto delle chiavi API (0259): darle un permesso lo darebbe a ogni chiave.
+      if (role.presetKey === API_KEY_BASE_ROLE_PRESET) {
+        throw new RoleRuleError(409, "role_required_by_system", "This role is required by the system and cannot be changed");
+      }
       const permissions = input.permissions ? [...new Set(input.permissions)] : undefined;
       if (permissions) {
         assertKnownPermissions(role.scope, permissions);
         const added = permissions.filter((p) => !role.permissions.includes(p));
         await assertCanGrantInRole(tx, actor, role.scope, role.id, added);
+        // Review della #194: un ruolo d'istanza di una chiave API viva non diventa
+        // full admin, o dalla richiesta dopo il perimetro della chiave non conterebbe.
+        if (role.scope === "instance" && permissions.includes("instance.full_admin") && (await usedByLiveApiKey(tx, role.id))) {
+          throw new RoleRuleError(409, "full_admin_not_allowed", "This role is used by an API key, which cannot be an instance administrator");
+        }
       }
       const write = async () => {
         await tx
@@ -435,12 +465,21 @@ export async function updateRole(
   }
 }
 
+/** Un ruolo d'istanza dato a una chiave API viva (la scelta o l'utente di servizio attivo). */
+async function usedByLiveApiKey(tx: DbOrTx, roleId: string): Promise<boolean> {
+  const [row] = await tx.execute<{ used: boolean }>(sql`select (
+    exists (select 1 from ${apiKeys} where ${apiKeys.instanceRoleId} = ${roleId} and ${apiKeys.revokedAt} is null)
+    or exists (select 1 from ${users} where ${users.instanceRoleId} = ${roleId} and ${users.isApiKey} and ${users.deactivatedAt} is null)
+  ) as used`);
+  return row?.used === true;
+}
+
 /**
  * I preset che il percorso legacy di `users.role` (trigger della 0097) e gli
  * inviti senza ruolo usano: non si eliminano finché la colonna derivata esiste
  * (ruling R9). Si rinominano e si modificano come gli altri.
  */
-const SYSTEM_PRESET_KEYS: ReadonlySet<string> = new Set(["admin", "user"]);
+const SYSTEM_PRESET_KEYS: ReadonlySet<string> = new Set(["admin", "user", API_KEY_BASE_ROLE_PRESET]);
 
 export async function deleteRole(db: Db, actor: Actor & { email: string }, id: string): Promise<void> {
   await db
@@ -486,11 +525,12 @@ async function sharedRole(
   scope: RoleScope,
 ): Promise<{ id: string; name: string; permissions: string[] }> {
   const [role] = await tx
-    .select({ id: roles.id, name: roles.name, scope: roles.scope, permissions: roles.permissions })
+    .select({ id: roles.id, name: roles.name, scope: roles.scope, permissions: roles.permissions, presetKey: roles.presetKey })
     .from(roles)
     .where(eq(roles.id, roleId))
     .for("share");
-  if (!role) throw new RoleRuleError(404, "role_not_found", "Role not found");
+  // Il ruolo d'istanza di sistema delle chiavi API non si assegna a una persona: come se non esistesse.
+  if (!role || role.presetKey === API_KEY_BASE_ROLE_PRESET) throw new RoleRuleError(404, "role_not_found", "Role not found");
   if (role.scope !== scope) {
     throw new RoleRuleError(
       400,
@@ -678,7 +718,7 @@ async function membersWithPermissions(db: DbOrTx, projectId: string, onlyUserId?
     .innerJoin(workspaceMembers, eq(workspaceMembers.workspaceId, workspaceProjects.workspaceId))
     .innerJoin(users, eq(users.id, workspaceMembers.userId))
     .innerJoin(roles, eq(roles.id, workspaceMembers.roleId))
-    .where(and(eq(workspaceProjects.projectId, projectId), eq(users.isAgent, false), ...(onlyUserId ? [eq(workspaceMembers.userId, onlyUserId)] : [])));
+    .where(and(eq(workspaceProjects.projectId, projectId), eq(users.isAgent, false), eq(users.isApiKey, false), ...(onlyUserId ? [eq(workspaceMembers.userId, onlyUserId)] : [])));
   const wsByUser = new Map(viaWorkspace.map((r) => [r.userId, r]));
   const explicitIds = new Set(explicitRows.map((r) => r.userId));
   // La foto caricata, nello stesso formato di ogni altra risposta (l'avatar di
@@ -734,6 +774,8 @@ async function managerCount(tx: DbOrTx, projectId: string, excludingUserId?: str
     join ${roles} lm_ir on lm_ir.id = lm_u.instance_role_id
     where lm_pa.project_id = ${projectId}
       and (lm_pa.source = 'member' or not lm_u.is_agent)
+      -- Una chiave API non è un gestore (0259): non salva l'ultimo.
+      and lm_pa.source <> 'api_key'
       -- Solo i gestori ATTIVI (review di F1, m4): un disattivato non gestisce.
       and lm_u.deactivated_at is null
       and (${excludingUserId ?? null}::uuid is null or lm_pa.user_id <> ${excludingUserId ?? null}::uuid)
@@ -875,11 +917,12 @@ export async function putProjectMember(
     const role = await sharedRole(tx, roleId, "project");
     assertNoEscalation(actor, role.permissions, held);
     const [user] = await tx
-      .select({ id: users.id, email: users.email, deactivatedAt: users.deactivatedAt })
+      .select({ id: users.id, email: users.email, deactivatedAt: users.deactivatedAt, isAgent: users.isAgent, isApiKey: users.isApiKey })
       .from(users)
       .where(eq(users.id, userId))
       .for("share");
-    if (!user) throw new RoleRuleError(404, "user_not_found", "User not found");
+    // Claude e l'utente di servizio di una chiave API non sono membri (difesa anche per chi chiama il servizio direttamente).
+    if (!user || user.isAgent || user.isApiKey) throw new RoleRuleError(404, "user_not_found", "User not found");
     // Review di F1 (m9): una persona disattivata non entra in un progetto.
     if (user.deactivatedAt) throw new RoleRuleError(422, "user_deactivated", "This person is deactivated");
     await keepingAManager(tx, projectId, async () => {

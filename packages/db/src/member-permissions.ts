@@ -27,7 +27,7 @@ export function memberPermissionsSql(rolePermissions: AnyColumn | SQL, projectId
     select array_agg(dp_g.permission) from ${departmentProjectPermissions} dp_g
     join ${departmentMembers} dm_g on dm_g.department_id = dp_g.department_id
     join ${users} du_g on du_g.id = dm_g.user_id
-    where dm_g.user_id = ${userId} and not du_g.is_agent
+    where dm_g.user_id = ${userId} and not du_g.is_agent and not du_g.is_api_key
   ), '{}'::text[]) end)`;
 }
 
@@ -66,7 +66,7 @@ export function projectAccessPermissionsSql(projectId: AnyColumn | SQL, userId: 
     select array_agg(dp_a.permission) from ${departmentProjectPermissions} dp_a
     join ${departmentMembers} dm_a on dm_a.department_id = dp_a.department_id
     join ${users} du_a on du_a.id = dm_a.user_id
-    where dm_a.user_id = k.uid and not du_a.is_agent
+    where dm_a.user_id = k.uid and not du_a.is_agent and not du_a.is_api_key
   ), '{}'::text[]) end from (select (${projectId})::uuid as pid, (${userId})::uuid as uid) k)`;
 }
 
@@ -92,6 +92,6 @@ export function projectAccessSql(projectId: AnyColumn | SQL, userId: AnyColumn |
  * workspace di un utente di sistema. La stessa condizione di
  * {@link projectAccessSql}, sulle colonne della vista.
  */
-export const projectAccessRowCounts: SQL<boolean> = sql<boolean>`(${projectAccess.source} = 'member' or not exists (
+export const projectAccessRowCounts: SQL<boolean> = sql<boolean>`(${projectAccess.source} <> 'api_key' and (${projectAccess.source} = 'member' or not exists (
   select 1 from ${users} u_r where u_r.id = ${projectAccess.userId} and u_r.is_agent
-))`;
+)))`;

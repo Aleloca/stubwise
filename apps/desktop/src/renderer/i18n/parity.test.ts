@@ -58,6 +58,9 @@ describe("parità delle chiavi en/it", () => {
         "placeholder",
         "prefs",
         "productDocs",
+        // API pubbliche, fetta 1: «Chiave <nome>».
+        "people",
+        "apiKeys",
         "releases",
         "servers",
         "support",

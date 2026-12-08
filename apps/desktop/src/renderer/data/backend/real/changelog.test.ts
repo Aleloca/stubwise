@@ -110,6 +110,13 @@ describe("il registro delle modifiche dal server (area 9, F2)", () => {
     expect(v).toMatchObject({ actorId: "hidden-1", actorName: null });
   });
 
+  // API pubbliche, fetta 1: una voce scritta con una chiave ha per attore l'utente di servizio, col nome della chiave.
+  it("un attore chiave API: l'id dell'utente di servizio e il nome della chiave", async () => {
+    const { api } = withEntries(entry({ actor: { id: "svc-1", name: "Dashboard Acme", kind: "api_key" } }));
+    const [v] = (await createRealChangelog(api).listChangesPage()).entries;
+    expect(v).toMatchObject({ actorId: "svc-1", actorName: "Dashboard Acme", actorIsApiKey: true });
+  });
+
   it("il link solo se l'oggetto c'è ancora e chi guarda lo gestisce", async () => {
     const deleted = await createRealChangelog(
       withEntries(entry({ objectDeleted: true })).api,

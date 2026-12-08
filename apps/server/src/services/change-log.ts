@@ -1,6 +1,6 @@
 import { currentViaClient } from "../mcp/via-client.js";
 import { maskedUrl, maskUrlCredentials } from "./url-credentials.js";
-import { changeLog, type Db } from "@stubwise/db";
+import { changeLog, users, type Db } from "@stubwise/db";
 import { sql } from "drizzle-orm";
 import { CHANGE_DATA_SCHEMAS, changeLogTypeOf, type ChangeData, type ChangeLogKind } from "@stubwise/shared";
 
@@ -21,7 +21,7 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 export interface ChangeInput {
   type: ChangeLogKind;
   /** Chi ha agito (`email` fissata ora), o `"system"` (primo avvio, script). */
-  actor: { id: string; email: string; isAgent?: boolean } | "system";
+  actor: { id: string; email: string; isAgent?: boolean; apiKeyId?: string } | "system";
   /** `null` per le voci d'istanza. */
   projectId: string | null;
   data: { object: { type: string; id: string; label: string }; before?: string | null; after?: string | null; params?: ChangeData["params"] };
@@ -46,7 +46,17 @@ export async function recordChange(tx: Tx | Db, entry: ChangeInput): Promise<str
     at: sql`clock_timestamp()`,
     actorUserId: actor === "system" ? null : actor.id,
     actorEmail: actor === "system" ? "system" : actor.email,
-    actorKind: actor === "system" ? "system" : actor.isAgent ? "agent" : "user",
+    // Una chiave API (0259): la voce dice «chiave <nome>». Si ricava dall'UTENTE
+    // (`is_api_key`), non da `apiKeyId`: molti servizi passano un attore ridotto
+    // (`{ id, email }`) e la chiave non deve dipendere da chi lo costruisce.
+    actorKind:
+      actor === "system"
+        ? "system"
+        : actor.isAgent
+          ? "agent"
+          : actor.apiKeyId !== undefined
+            ? "api_key"
+            : sql<"user" | "api_key">`(case when coalesce((select ${users.isApiKey} from ${users} where ${users.id} = ${actor.id}), false) then 'api_key' else 'user' end)`,
     type: entry.type,
     projectId: entry.projectId,
     subjectKind: data.object.type,

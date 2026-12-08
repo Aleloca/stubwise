@@ -57,7 +57,7 @@ export async function productDocReaders(db: Db, projectId: string): Promise<{ id
   const rows = await db
     .select({ id: users.id, email: users.email, displayName: users.displayName })
     .from(users)
-    .where(and(inArray(users.id, [...new Set(ids)]), eq(users.isAgent, false)));
+    .where(and(inArray(users.id, [...new Set(ids)]), eq(users.isAgent, false), eq(users.isApiKey, false)));
   return rows.map((r) => ({ id: r.id, name: personName(r) }));
 }
 

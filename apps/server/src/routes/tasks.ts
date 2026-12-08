@@ -391,7 +391,7 @@ export async function taskRoutes(instance: FastifyInstance): Promise<void> {
     app.route({
       method,
       url: "/:ticketId/follow",
-      config: { access: onTicket(), mcp },
+      config: { api: { internal: "person" }, access: onTicket(), mcp },
       schema: {
         params: ticketParamsSchema,
         response: { 204: z.null(), 404: errorSchema, ...authErrorResponses },

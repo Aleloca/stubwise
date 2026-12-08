@@ -276,6 +276,19 @@ describe("publishNotification", () => {
     expect(rows.map((row) => row.userId).sort()).toEqual([adminId, followerId, outsiderId].sort());
   });
 
+  it("API pubbliche (0259): l'utente di servizio di una chiave non riceve MAI una notifica, nemmeno da assegnatario", async () => {
+    const { projectId, ticketId, adminId, followerId, outsiderId } = await seedScenario();
+    // A mano: le rotte non assegnano una task a una chiave (`assigneeState`); qui si prova il punto unico della publish.
+    await db.update(users).set({ isApiKey: true }).where(eq(users.id, outsiderId));
+    await db.update(tickets).set({ assigneeId: outsiderId }).where(eq(tickets.id, ticketId));
+
+    const result = await publishNotification(db, prOpened, { projectId, ticketId });
+
+    expect(result.published).toBe(2);
+    const rows = await db.select().from(notifications);
+    expect(rows.map((row) => row.userId).sort()).toEqual([adminId, followerId].sort());
+  });
+
   it("crea una push per chi ha un device attivo, legata alla SUA notifica", async () => {
     const { projectId, ticketId } = await seedTicket(db);
     // Nessuna identità Slack: così l'unica consegna possibile è la push, e

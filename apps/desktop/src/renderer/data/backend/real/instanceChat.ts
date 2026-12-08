@@ -12,6 +12,7 @@ import { liveProviders } from "./aiProviders";
 import { liveAutomation } from "./automation";
 import { liveBudget } from "./budget";
 import { liveWebhooks } from "./webhooks";
+import { liveApiKeys } from "./apiKeys";
 import { liveInstanceRepositories } from "./instanceRepositories";
 import { liveServerAnalysis } from "./serverAnalysis";
 import { getUploadsAllowed } from "./instanceUploads";
@@ -50,4 +51,6 @@ export const instance: typeof Fake.instance = partialNamespace<typeof Fake.insta
   ...liveInstanceRepositories,
   // Registro, A8 r.964: i tetti dell'analisi dei server (AI → Budget).
   ...liveServerAnalysis,
+  // API pubbliche, fetta 1: le chiavi API.
+  ...liveApiKeys,
 });
