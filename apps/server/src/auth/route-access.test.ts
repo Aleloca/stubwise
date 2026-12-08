@@ -217,6 +217,9 @@ describe("rotte con riconferma recente", () => {
       // API pubbliche, fetta 1: creare e rigenerare consegnano il segreto di una chiave API.
       "POST /api/api-keys",
       "POST /api/api-keys/:id/regenerate",
+      // Fetta 3: crea un webhook di una chiave e ne rigenera il segreto.
+      "POST /api/api-keys/:keyId/webhooks",
+      "POST /api/api-keys/:keyId/webhooks/:webhookId/secret",
       "POST /api/auth/desktop-handoff",
       "POST /api/auth/invites",
       "POST /api/auth/me/password",
@@ -276,6 +279,8 @@ describe("rotte con riconferma recente", () => {
     expect(partial.sort()).toEqual([
       "DELETE /api/projects/:projectId/environments/:environmentId",
       "PATCH /api/ai-providers/:id",
+      // Fetta 3 di «API pubbliche»: l'URL nuovo di un webhook di una chiave.
+      "PATCH /api/api-keys/:keyId/webhooks/:webhookId",
       // Area 9, F8 (F8-3 = a): quando la scrittura fa arrivare permessi a qualcuno.
       "PATCH /api/departments/:id",
       "PATCH /api/git-accounts/:id",

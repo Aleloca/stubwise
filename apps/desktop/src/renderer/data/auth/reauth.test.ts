@@ -86,6 +86,10 @@ const EXPECTED_REAUTH: readonly ApiFnName[] = [
   // API pubbliche, fetta 1: creare e rigenerare una chiave consegnano il segreto.
   "instance.createApiKey",
   "instance.regenerateApiKey",
+  // Fetta 3: i webhook delle chiavi.
+  "instance.createKeyWebhook",
+  "instance.rotateKeyWebhookSecret",
+  "instance.updateKeyWebhook",
   // Area 9c: chi crea, sostituisce o cancella un segreto di un progetto
   // (chiave d'ingestione, secret del webhook git, file e valori
   // d'ambiente), più eliminare un progetto e un repository senza progetto

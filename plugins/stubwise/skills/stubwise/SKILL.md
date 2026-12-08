@@ -407,7 +407,10 @@ dell'utente (decisione del maintainer, 26 nov 2026). Restano dell'app solo la
 chiedono di **riconfermare l'identità**: ruoli, membri, token, sicurezza
 dell'account, e i valori che portano una credenziale (il DSN di un controllo
 di database, un URL con user:password di un controllo http, endpoint e bucket
-dello storage, l'URL di un webhook in uscita).
+dello storage, l'URL di un webhook in uscita). Allo stesso modo creare o
+rigenerare una chiave API, creare un webhook di una chiave, cambiarne l'URL,
+vederne o rigenerarne il segreto si fa solo dall'app; da qui chiavi e webhook
+si elencano, si modificano, si provano e si revocano, senza URL né segreti.
 
 - Per sapere cosa aspetta l'utente: **`list_inbox`**.
 - Le decisioni hanno i loro tool: `approve_plan`, `reject_plan`,

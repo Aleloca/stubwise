@@ -3,6 +3,7 @@ import { decrypt, instanceSettings, outgoingWebhooks, type Db } from "@stubwise/
 import { OUTGOING_WEBHOOK_EVENTS, webhookEventsOfKind, type OutgoingWebhookEvent } from "@stubwise/shared";
 import { and, eq, sql } from "drizzle-orm";
 import { formatNotification, sampleEvents } from "./format.js";
+import { postPublicHttps, type PublicHttpsDeps } from "./net/public-https.js";
 import type { NotificationEvent } from "./format.js";
 
 /**
@@ -37,7 +38,8 @@ export function webhookSignature(secret: string, body: string, unixSeconds: numb
 }
 
 export interface WebhookSendOptions {
-  fetchImpl?: typeof fetch;
+  /** DNS e connessione (anti-SSRF): di norma quelli di Node, i test li iniettano. */
+  httpsDeps?: PublicHttpsDeps;
   timeoutMs?: number;
   now?: () => number;
 }
@@ -51,23 +53,23 @@ export function webhookBody(format: WebhookFormat, event: NotificationEvent, lan
  * INVIA a un webhook: col suo formato e, se ha un segreto, la firma. Lancia su
  * rete, timeout e risposta non 2xx (il poller incrementa i tentativi di QUESTA
  * consegna e riprova: un webhook che fallisce non ferma gli altri).
+ *
+ * Fetta 3 di «API pubbliche» (decisione del maintainer del 7 dic 2026): passa
+ * da `postPublicHttps`, come i webhook delle chiavi. Niente indirizzi privati,
+ * di loopback o di metadata (anche dopo il DNS), solo la 443, e un redirect è
+ * un errore: un URL salvato verso l'interno smette di consegnare.
  */
-export async function sendToWebhook(webhook: SendableWebhook, event: NotificationEvent, lang: "en" | "it", opts: WebhookSendOptions = {}): Promise<Response> {
+export async function sendToWebhook(webhook: SendableWebhook, event: NotificationEvent, lang: "en" | "it", opts: WebhookSendOptions = {}): Promise<{ status: number }> {
   const body = JSON.stringify(webhookBody(webhook.format, event, lang));
-  const headers: Record<string, string> = { "content-type": "application/json" };
+  const headers: Record<string, string> = { "content-type": "application/json", "user-agent": "Stubwise-Webhooks/1" };
   if (webhook.secret) {
     const t = Math.floor((opts.now?.() ?? Date.now()) / 1000);
     headers["x-stubwise-signature"] = webhookSignature(webhook.secret, body, t);
   }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 10_000);
-  try {
-    const response = await (opts.fetchImpl ?? fetch)(webhook.url, { method: "POST", headers, body, signal: controller.signal });
-    if (!response.ok) throw new Error(`Webhook responded with status ${response.status}`);
-    return response;
-  } finally {
-    clearTimeout(timer);
-  }
+  const result = await postPublicHttps({ url: webhook.url, headers, body, timeoutMs: opts.timeoutMs ?? 10_000 }, opts.httpsDeps);
+  if (!result.ok) throw new Error(`Webhook delivery failed: ${result.error}`);
+  if (result.status < 200 || result.status >= 300) throw new Error(`Webhook responded with status ${result.status}`);
+  return { status: result.status };
 }
 
 /**

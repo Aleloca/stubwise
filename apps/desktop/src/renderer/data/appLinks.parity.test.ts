@@ -33,6 +33,8 @@ const TARGETS: AppTarget[] = [
   { to: "home" },
   ...CODES.flatMap(perCode),
   { to: "adminServer", serverCode: "SRV-2" },
+  // Fetta 3 delle API pubbliche: la card «webhook spento» (la radice la sceglie l'app).
+  { to: "apiKeyWebhook", keyId: "key-1", webhookId: UUID },
   { to: "chatMessage", channelId: "ch-1", messageId: "m-1" },
   { to: "preferences", section: "security" },
   { to: "preferences", section: "account" },
@@ -89,7 +91,7 @@ describe("i link del server (app-links) e la grammatica del router", () => {
       home: true, task: true, requests: true, project: true, projectMembers: true, docs: true, productPage: true,
       server: true, adminServer: true, release: true, releaseNote: true, pullRequest: true, chatMessage: true, automation: true,
       preferences: true, resetPassword: true, emailChange: true, desktopGoogle: true,
-      register: true, desktopLogin: true, adminPerson: true, route: true, vault: true, login: true,
+      register: true, desktopLogin: true, adminPerson: true, route: true, vault: true, login: true, apiKeyWebhook: true,
     };
     expect([...covered].sort()).toEqual(Object.keys(all).sort());
   });

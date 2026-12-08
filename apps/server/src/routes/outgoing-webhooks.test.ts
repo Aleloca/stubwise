@@ -4,7 +4,8 @@ import { startTestDb, type TestDb } from "@stubwise/db/testing";
 import type { OutgoingWebhookView, OutgoingWebhookWithSecret } from "@stubwise/shared";
 import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { PublicHttpsDeps, PublicRequest } from "@stubwise/notifications";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
 import { createSession, SESSION_COOKIE } from "../auth/session.js";
 import { fullSessionCookie, seedUsers } from "../test/fixtures.js";
@@ -22,10 +23,26 @@ let adminId: string;
 let cookie: string;
 let stale: string;
 
+/**
+ * La rete verso i webhook, finta (fetta 3 di «API pubbliche»: l'invio passa da
+ * `postPublicHttps`, non da `fetch`). `answer` decide la risposta di ogni
+ * richiesta; il DNS risolve su un indirizzo pubblico.
+ */
+let answer: (req: PublicRequest) => Promise<number> = async () => 200;
+const requests: PublicRequest[] = [];
+async function* empty() {}
+const publicHttps: PublicHttpsDeps = {
+  resolve: async () => ["93.184.216.34"],
+  request: async (req) => {
+    requests.push(req);
+    return { status: await answer(req), headers: {}, body: empty() };
+  },
+};
+
 beforeAll(async () => {
   testDb = await startTestDb();
   db = testDb.db;
-  app = buildApp({ db, sessionSecret: "segreto-di-test-lungo-almeno-32-caratteri!!", encryptionKey: Buffer.alloc(32, 13).toString("base64"), publicUrl: "https://s.example.com" });
+  app = buildApp({ db, sessionSecret: "segreto-di-test-lungo-almeno-32-caratteri!!", encryptionKey: Buffer.alloc(32, 13).toString("base64"), publicUrl: "https://s.example.com", publicHttps });
   await seedUsers(app);
   adminId = (await db.select({ id: users.id }).from(users).where(eq(users.email, "admin@example.com")))[0]!.id;
   cookie = await fullSessionCookie(app, adminId);
@@ -37,7 +54,8 @@ afterAll(async () => {
   await testDb.stop();
 });
 afterEach(() => {
-  vi.unstubAllGlobals();
+  answer = async () => 200;
+  requests.length = 0;
 });
 
 const body = (overrides: Record<string, unknown> = {}) => ({ name: `W ${randomUUID().slice(0, 4)}`, url: "https://hooks.example.com/in", format: "generic", events: ["job.failed"], ...overrides });
@@ -111,10 +129,10 @@ describe("i webhook in uscita", () => {
 
   it("la prova parte FIRMATA col segreto del webhook, nel suo formato; senza segreto, senza firma", async () => {
     const seen: { headers: Headers; body: string }[] = [];
-    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
-      seen.push({ headers: new Headers(init.headers), body: String(init.body) });
-      return new Response(null, { status: 200 });
-    });
+    answer = async (req) => {
+      seen.push({ headers: new Headers(req.headers), body: String(req.body) });
+      return 200;
+    };
     const w = (await call("POST", "/api/settings/webhooks", body())).json() as OutgoingWebhookWithSecret;
     const test = await call("POST", `/api/settings/webhooks/${w.id}/test`);
     expect(test.json()).toMatchObject({ ok: true, status: 200 });
@@ -131,19 +149,19 @@ describe("i webhook in uscita", () => {
     const w = (await call("POST", "/api/settings/webhooks", body())).json() as OutgoingWebhookWithSecret;
     const lastTest = async () => ((await call("GET", "/api/settings/webhooks")).json() as { id: string; lastTest: { at: string; outcome: string } | null }[]).find((x) => x.id === w.id)!.lastTest;
     expect(await lastTest()).toBeNull();
-    vi.stubGlobal("fetch", async () => new Response(null, { status: 200 }));
+    answer = async () => 200;
     await call("POST", `/api/settings/webhooks/${w.id}/test`);
     expect(await lastTest()).toMatchObject({ outcome: "ok", at: expect.any(String) });
-    vi.stubGlobal("fetch", async () => new Response(null, { status: 401 }));
+    answer = async () => 401;
     await call("POST", `/api/settings/webhooks/${w.id}/test`);
     expect(await lastTest()).toMatchObject({ outcome: "invalid_credentials", status: 401 });
     // Review del lotto 5 (M-5): un altro errore della destinazione non è la credenziale.
-    vi.stubGlobal("fetch", async () => new Response(null, { status: 500 }));
+    answer = async () => 500;
     await call("POST", `/api/settings/webhooks/${w.id}/test`);
     expect(await lastTest()).toMatchObject({ outcome: "destination_error", status: 500 });
-    vi.stubGlobal("fetch", async () => {
-      throw new TypeError("fetch failed");
-    });
+    answer = async () => {
+      throw Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
+    };
     await call("POST", `/api/settings/webhooks/${w.id}/test`);
     expect((await lastTest())!.outcome).toBe("unreachable");
     // Il nome non tocca la prova; l'URL sì (chiede la riconferma: la sessione di `cookie` è fresca).
@@ -152,12 +170,38 @@ describe("i webhook in uscita", () => {
     await call("PATCH", `/api/settings/webhooks/${w.id}`, { url: "https://altro.example.com/in" });
     expect(await lastTest()).toBeNull();
     // La corsa (M-5): l'URL cambia MENTRE la prova è in volo; la prova vecchia non si scrive.
-    vi.stubGlobal("fetch", async () => {
+    answer = async () => {
       await db.update(outgoingWebhooks).set({ url: "https://terzo.example.com/in" }).where(eq(outgoingWebhooks.id, w.id));
-      return new Response(null, { status: 200 });
-    });
+      return 200;
+    };
     await call("POST", `/api/settings/webhooks/${w.id}/test`);
     expect(await lastTest()).toBeNull();
+    await db.delete(outgoingWebhooks);
+  });
+
+  it("anti-SSRF (decisione del maintainer, 7 dic 2026): un URL verso un indirizzo interno è 400 `url_not_public`, in creazione e in modifica", async () => {
+    for (const url of ["https://127.0.0.1/hook", "https://169.254.169.254/latest", "https://localhost/x", "https://hooks.example.com:8443/in"]) {
+      const res = await call("POST", "/api/settings/webhooks", body({ url }));
+      expect([res.statusCode, (res.json() as { code: string }).code], url).toEqual([400, "url_not_public"]);
+    }
+    const w = (await call("POST", "/api/settings/webhooks", body())).json() as OutgoingWebhookWithSecret;
+    const moved = await call("PATCH", `/api/settings/webhooks/${w.id}`, { url: "https://10.0.0.5/in" });
+    expect([moved.statusCode, (moved.json() as { code: string }).code]).toEqual([400, "url_not_public"]);
+    await db.delete(outgoingWebhooks);
+  });
+
+  it("anti-SSRF: un webhook già salvato verso `https://127.0.0.1/…` e uno che risponde 302 falliscono senza raggiungere la destinazione", async () => {
+    const w = (await call("POST", "/api/settings/webhooks", body())).json() as OutgoingWebhookWithSecret;
+    // Un URL salvato prima della regola: scritto a mano.
+    await db.update(outgoingWebhooks).set({ url: "https://127.0.0.1/in" }).where(eq(outgoingWebhooks.id, w.id));
+    const internal = await call("POST", `/api/settings/webhooks/${w.id}/test`);
+    expect(internal.json()).toMatchObject({ ok: false });
+    expect(requests).toEqual([]);
+    await db.update(outgoingWebhooks).set({ url: "https://hooks.example.com/in" }).where(eq(outgoingWebhooks.id, w.id));
+    answer = async () => 302;
+    const redirected = await call("POST", `/api/settings/webhooks/${w.id}/test`);
+    expect(redirected.json()).toMatchObject({ ok: false });
+    expect(requests).toHaveLength(1);
     await db.delete(outgoingWebhooks);
   });
 

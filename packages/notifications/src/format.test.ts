@@ -1377,6 +1377,7 @@ describe("sampleEvents", () => {
       "automation.failed",
       "automation.notify",
       "automation.paused",
+      "api_key.webhook_disabled",
     ]);
     for (const event of events) {
       // Eventi senza ticket: il link non è un ticketUrl ma la superficie propria.
@@ -1421,7 +1422,8 @@ describe("sampleEvents", () => {
         isProductDocEvent(event) ||
         event.kind === "chat.mention" ||
         event.kind === "chat.question" ||
-        isAutomationEvent(event)
+        isAutomationEvent(event) ||
+        event.kind === "api_key.webhook_disabled"
       ) {
         // Nessun link nell'evento: si legge in inbox (o «Apri» lo deriva).
         expect(Object.values(event).some((v) => typeof v === "string" && v.startsWith("http"))).toBe(false);

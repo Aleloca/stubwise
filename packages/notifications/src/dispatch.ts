@@ -133,6 +133,7 @@ const TOGGLE_FOR_KIND: Record<NotificationKind, keyof NotificationSettingsRow> =
   // Mai consultati: le card delle Automations sono personali (area 7).
   "automation.approval": "notifyGoogleProposal",
   "automation.failed": "notifyGoogleProposal",
+  "api_key.webhook_disabled": "notifyGoogleProposal",
   "automation.notify": "notifyGoogleProposal",
   "automation.paused": "notifyGoogleProposal",
   // Area 8, F1: riusa l'interruttore dei job falliti (è lo stesso tipo di avviso: «qualcosa è andato storto»).

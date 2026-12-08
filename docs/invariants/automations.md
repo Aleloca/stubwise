@@ -99,6 +99,11 @@ motore condiviso (`packages/shared/src/automations/`).
   Le migrazioni di PRIMA della 0169 girano prima che i trigger esistano: una
   base appena migrata non ha eventi (`migration-0169.test.ts`, «nessuna
   valanga»).
+- **`data_events` (0260, webhook delle chiavi API) è una SORELLA con la sua
+  GUC, `stubwise.data_events`, che usano solo migrazioni e backfill.**
+  Spegnere le automazioni NON spegne gli eventi sui dati: uno scrittore di
+  massa che apre con `stubwise.automation_events = 'off'` produce comunque i
+  suoi `task.updated` (`docs/invariants/api-webhooks.md`).
 - **Nessuno aggira i trigger.** La GUC qui sopra è l'unico interruttore:
   nessun codice di app, worker, package o migrazione imposta
   `session_replication_role` né fa `DISABLE TRIGGER` (un evento perso non

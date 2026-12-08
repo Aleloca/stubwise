@@ -1749,6 +1749,19 @@ describe("seed: Drive (area 5)", () => {
     expect(JSON.stringify(keys)).not.toMatch(/stw_key_/);
   });
 
+  it("webhook delle chiavi (fetta 3): ognuno ha almeno un evento, mai il ping, nessun URL http://, e la sua chiave c'è", () => {
+    const seed = seedInstanceState();
+    expect(seed.apiKeyWebhooks.length).toBeGreaterThan(0);
+    for (const w of seed.apiKeyWebhooks) {
+      expect(w.events.length, w.id).toBeGreaterThan(0);
+      expect(w.events, w.id).not.toContain("webhook.ping");
+      expect(w.url, w.id).toMatch(/^https:\/\//);
+      expect(seed.apiKeys.some((k) => k.id === w.apiKeyId), w.id).toBe(true);
+      expect(w.secretId, w.id).toBeNull();
+    }
+    for (const d of seed.apiKeyWebhookDeliveries) expect(seed.apiKeyWebhooks.some((w) => w.id === d.webhookId), d.id).toBe(true);
+  });
+
   it("cartelle del Drive: nessun ciclo nell'albero", () => {
     const byId = new Map(DRIVE_FOLDERS.map((f) => [f.id, f]));
     for (const f of DRIVE_FOLDERS) {

@@ -96,6 +96,13 @@ describe("istruzioni di server", () => {
   });
 
 
+  it("fetta 3 di «API pubbliche»: fra le eccezioni dell'app ci sono le chiavi API e il segreto e l'URL dei loro webhook", () => {
+    const skill = readFileSync(fileURLToPath(new URL("../../../plugins/stubwise/skills/stubwise/SKILL.md", import.meta.url)), "utf8");
+    for (const [where, text] of [["instructions.ts", SERVER_INSTRUCTIONS], ["SKILL.md", skill.replace(/\s+/g, " ")]] as const) {
+      for (const word of ["chiave API", "webhook di una chiave", "segreto"]) expect(text, `${where}: ${word}`).toContain(word);
+    }
+  });
+
   it("McpServer nasce con le istruzioni per i collaboratori", () => {
     const server = buildServer(ctx);
     // L'SDK le conserva sul Server sottostante e le manda nell'handshake.

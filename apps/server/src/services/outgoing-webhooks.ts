@@ -1,7 +1,7 @@
 import { maskedUrl } from "./url-credentials.js";
 import { randomBytes } from "node:crypto";
 import { encrypt, outgoingWebhooks, type Db } from "@stubwise/db";
-import { contentLanguageOf, sampleEventFor, sendableWebhook, sendToWebhook, webhookBody } from "@stubwise/notifications";
+import { checkPublicHttpsUrl, contentLanguageOf, sampleEventFor, sendableWebhook, sendToWebhook, webhookBody, type PublicHttpsDeps } from "@stubwise/notifications";
 import {
   OUTGOING_WEBHOOK_LIMIT,
   type CreateOutgoingWebhookInput,
@@ -64,7 +64,19 @@ export async function listWebhooks(db: Db): Promise<OutgoingWebhookView[]> {
   return (await db.select().from(outgoingWebhooks).orderBy(asc(outgoingWebhooks.createdAt))).map(toWebhookView);
 }
 
+/**
+ * Fetta 3 di «API pubbliche» (decisione del maintainer del 7 dic 2026): un
+ * URL che non è pubblico (porta diversa da 443, credenziali, `localhost`, un
+ * indirizzo privato o di metadata scritto a mano) si rifiuta subito, 400
+ * `url_not_public`. Un nome che risolve all'interno lo ferma l'invio
+ * (`postPublicHttps`), che rilegge il DNS ogni volta.
+ */
+function assertPublicUrl(url: string): void {
+  if (!checkPublicHttpsUrl(url).ok) throw new RoleRuleError(400, "url_not_public", "The webhook URL must be a public https address on port 443");
+}
+
 export async function createWebhook(db: Db, key: Buffer, actor: Actor, input: CreateOutgoingWebhookInput): Promise<OutgoingWebhookWithSecret> {
+  assertPublicUrl(input.url);
   const secret = newSecret();
   const row = await db.transaction(async (tx) => {
     await tx.execute(LIMIT_LOCK);
@@ -91,6 +103,7 @@ export async function updateWebhook(db: Db, actor: Actor, id: string, patch: Upd
   return db.transaction(async (tx) => {
     const [before] = await tx.select().from(outgoingWebhooks).where(eq(outgoingWebhooks.id, id)).for("update");
     if (!before) throw notFound();
+    if (patch.url !== undefined && patch.url !== before.url) assertPublicUrl(patch.url);
     // Una patch vuota è una lettura (drizzle rifiuta un update senza colonne).
     if (Object.keys(patch).length === 0) return toWebhookView(before);
     // Cambiare indirizzo o formato rimette la prova a «mai provato» (come il prototipo).
@@ -139,13 +152,13 @@ export async function deleteWebhook(db: Db, actor: Actor, id: string): Promise<v
 }
 
 /** La prova: un evento d'esempio, col formato e la firma di QUEL webhook (anche se è spento). */
-export async function testWebhook(db: Db, key: Buffer, id: string, publicUrl: string): Promise<{ ok: boolean; status: number | null; error: string | null }> {
+export async function testWebhook(db: Db, key: Buffer, id: string, publicUrl: string, httpsDeps?: PublicHttpsDeps): Promise<{ ok: boolean; status: number | null; error: string | null }> {
   const webhook = await sendableWebhook(db, id, key, { includeDisabled: true });
   if (!webhook) throw notFound();
   const event = sampleEventFor("ticket.created", publicUrl)!;
   let result: { ok: boolean; status: number | null; error: string | null };
   try {
-    const response = await sendToWebhook(webhook, event, await contentLanguageOf(db));
+    const response = await sendToWebhook(webhook, event, await contentLanguageOf(db), { httpsDeps });
     result = { ok: true, status: response.status, error: null };
   } catch (error) {
     const status = /status (\d+)/.exec(String((error as Error).message))?.[1];

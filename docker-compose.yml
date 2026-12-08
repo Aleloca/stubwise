@@ -232,6 +232,9 @@ services:
       # 0 = disabilitato (le consegne si accumulano senza partire).
       # Default: 5 secondi.
       - NOTIFY_POLL_SECONDS=${NOTIFY_POLL_SECONDS:-5}
+      # Fetta 3 di «API pubbliche»: i webhook delle chiavi API (0 = spenti) e il server della resa.
+      - KEY_WEBHOOKS_POLL_SECONDS=${KEY_WEBHOOKS_POLL_SECONDS:-5}
+      - WEBHOOK_SERVER_URL=${WEBHOOK_SERVER_URL:-http://server:3000}
       # --- Notifiche push sull'app mobile (fase 4) ---
       # Il worker NON parla con APNs/FCM: spedisce al RELAY, che tiene le chiavi
       # dell'app (una sola, la nostra). Tre valori con tre significati diversi:

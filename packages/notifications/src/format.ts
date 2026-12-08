@@ -1123,6 +1123,22 @@ export interface AutomationNotificationEvent {
   path?: string;
 }
 
+/**
+ * Fetta 3 di «API pubbliche» (0261): un webhook di una chiave API spento DA
+ * SOLO dopo 24 ore di errori, a chi l'ha configurato (`account_owner`). Nel
+ * jsonb i nomi di ALLORA e l'host, MAI l'URL intero (può portare un token nel
+ * percorso o nella query).
+ */
+export interface ApiKeyWebhookDisabledEvent {
+  kind: "api_key.webhook_disabled";
+  keyId: string;
+  keyName: string;
+  webhookId: string;
+  webhookName: string;
+  host: string;
+  reason: "failures";
+}
+
 /** Unione tipata di tutti gli eventi che generano una notifica. */
 export type NotificationEvent =
   | TicketCreatedEvent
@@ -1156,7 +1172,8 @@ export type NotificationEvent =
   | MemberAddedEvent
   | ProductDocEvent
   | ClosureAppliedEvent
-  | AutomationNotificationEvent;
+  | AutomationNotificationEvent
+  | ApiKeyWebhookDisabledEvent;
 
 /**
  * Eventi SENZA ticket (`docs.limit_paused`, `monitor.*`, `project.pulse`,
@@ -1187,7 +1204,8 @@ type NonTicketedEvent =
   | MemberAddedEvent
   | ProductDocEvent
   | ClosureAppliedEvent
-  | AutomationNotificationEvent;
+  | AutomationNotificationEvent
+  | ApiKeyWebhookDisabledEvent;
 
 /**
  * Eventi ANCORATI A UN TICKET: hanno `ticketNumber`/`ticketTitle`/`ticketUrl`.
@@ -1233,7 +1251,8 @@ function hasTicket(event: NotificationEvent): event is TicketedEvent {
     event.kind !== "automation.approval" &&
     event.kind !== "automation.failed" &&
     event.kind !== "automation.notify" &&
-    event.kind !== "automation.paused"
+    event.kind !== "automation.paused" &&
+    event.kind !== "api_key.webhook_disabled"
   );
 }
 
@@ -1315,6 +1334,7 @@ const EMOJI: Record<NotificationKind, string> = {
   "chat.question": "❓",
   "automation.approval": "✋",
   "automation.failed": "⚠️",
+  "api_key.webhook_disabled": "🔌",
   "automation.notify": "🔔",
   "automation.paused": "⏸️",
 };
@@ -1466,6 +1486,7 @@ function linkParam(
     case "automation.failed":
     case "automation.notify":
     case "automation.paused":
+    case "api_key.webhook_disabled":
       // Il link si DERIVA a lettura (`openUrl`), e le frasi non hanno `{link}`.
       return "";
   }
@@ -1521,6 +1542,7 @@ const KEY_FOR_KIND: Record<NotificationKind, string> = {
   "chat.question": "notify.chatQuestion",
   "automation.approval": "notify.automationApproval",
   "automation.failed": "notify.automationFailed",
+  "api_key.webhook_disabled": "notify.apiKeyWebhookDisabled",
   "automation.notify": "notify.automationNotify",
   "automation.paused": "notify.automationPaused",
 };
@@ -1834,6 +1856,10 @@ function textParams(
     if (isAutomationEvent(event)) {
       return { automation: event.automationName, code: event.automationCode, message: event.message ?? "" };
     }
+    if (event.kind === "api_key.webhook_disabled") {
+      // Il nome della chiave, quello del webhook e l'host: MAI l'URL intero.
+      return { key: event.keyName, webhook: event.webhookName, host: event.host };
+    }
     if (event.kind === "release.failed" || event.kind === "release.merged" || event.kind === "release.succeeded") {
       return { code: event.releaseCode, title: event.title };
     }
@@ -1941,6 +1967,8 @@ const UNTRUSTED_SLACK_PARAMS: Partial<Record<NotificationKind, readonly string[]
   // Il nome dell'automazione e il testo di `notify` li scrivono le persone.
   "automation.approval": ["automation"],
   "automation.failed": ["automation"],
+  // Fetta 3 di «API pubbliche»: i nomi della chiave e del webhook li sceglie una persona.
+  "api_key.webhook_disabled": ["key", "webhook"],
   "automation.notify": ["automation", "message"],
   "automation.paused": ["automation"],
   // Il titolo della PR lo scrive chi l'ha aperta (anche fuori da Stubwise).
@@ -2146,6 +2174,10 @@ function formatGeneric(event: NotificationEvent, lang: Language): Record<string,
         actorEmail: event.actorEmail,
         message: formatNotificationText(event, lang),
       };
+    }
+    if (event.kind === "api_key.webhook_disabled") {
+      // Mai consegnato al webhook (`account_owner`): il ramo c'è per l'esaustività.
+      return { event: event.kind, keyId: event.keyId, webhookId: event.webhookId, host: event.host, message: formatNotificationText(event, lang) };
     }
     if (isAutomationEvent(event)) {
       // Mai consegnato al webhook (`account_owner`): il ramo c'è per l'esaustività.
@@ -2713,6 +2745,15 @@ export function sampleEvents(baseUrl: string): NotificationEvent[] {
       runNumber: 4,
       ...(kind === "automation.notify" ? { message: "Il cliente è pronto" } : {}),
     })),
+    {
+      kind: "api_key.webhook_disabled",
+      keyId: "cf3f4051-cccc-4ddd-8eee-ffff00004444",
+      keyName: "Dashboard Acme",
+      webhookId: "df3f4051-cccc-4ddd-8eee-ffff00005555",
+      webhookName: "Aggiornamenti task",
+      host: "hooks.acme.example",
+      reason: "failures",
+    },
   ];
 }
 

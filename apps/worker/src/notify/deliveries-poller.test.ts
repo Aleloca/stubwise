@@ -15,7 +15,9 @@ import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import {
   PushRelayRejected,
   PushRelayUnavailable,
+  sendToWebhook,
   type NotificationEvent,
+  type PublicHttpsDeps,
   type PushRelayClient,
 } from "@stubwise/notifications";
 import type {
@@ -286,17 +288,18 @@ describe("webhook in uscita (area 9, F3)", () => {
     const goodId = await deliveryFor(good);
     const badId = await deliveryFor(bad);
     const seen: { url: string; headers: Headers; body: string }[] = [];
-    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
-      seen.push({ url, headers: new Headers(init.headers), body: String(init.body) });
-      return new Response(null, { status: url.includes("bad") ? 500 : 200 });
-    });
-    try {
-      const legacy = vi.fn(async () => {});
-      await processDeliveriesOnce(deps(legacy));
-      expect(legacy).not.toHaveBeenCalled();
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    // Fetta 3 di «API pubbliche»: l'invio passa da `postPublicHttps` (DNS e connessione finti).
+    async function* empty() {}
+    const httpsDeps: PublicHttpsDeps = {
+      resolve: async () => ["93.184.216.34"],
+      request: async (req) => {
+        seen.push({ url: req.url.href, headers: new Headers(req.headers), body: String(req.body) });
+        return { status: req.url.href.includes("bad") ? 500 : 200, headers: {}, body: empty() };
+      },
+    };
+    const legacy = vi.fn(async () => {});
+    await processDeliveriesOnce({ ...deps(legacy), sendToWebhook: (w, e, l) => sendToWebhook(w, e, l, { httpsDeps }) });
+    expect(legacy).not.toHaveBeenCalled();
     expect((await readDelivery(goodId)).status).toBe("sent");
     const failed = await readDelivery(badId);
     expect(failed.status).toBe("pending");

@@ -3,5 +3,207 @@
     "changes": [],
     "date": "2026-12-07",
     "note": "First public API contract."
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"api_key.webhook_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"api_key.webhook_deleted\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"api_key.webhook_secret_rotated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"api_key.webhook_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"project.api_key_webhook_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"project.api_key_webhook_deleted\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"project.api_key_webhook_secret_rotated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"project.api_key_webhook_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"api_key.webhook_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"api_key.webhook_deleted\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"api_key.webhook_secret_rotated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"api_key.webhook_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"project.api_key_webhook_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"project.api_key_webhook_deleted\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"project.api_key_webhook_secret_rotated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"project.api_key_webhook_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"api_key.webhook_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"api_key.webhook_deleted\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"api_key.webhook_secret_rotated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"api_key.webhook_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"project.api_key_webhook_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"project.api_key_webhook_deleted\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"project.api_key_webhook_secret_rotated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"project.api_key_webhook_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"api_key.webhook_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"api_key.webhook_deleted\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"api_key.webhook_secret_rotated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"api_key.webhook_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"project.api_key_webhook_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"project.api_key_webhook_deleted\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"project.api_key_webhook_secret_rotated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"project.api_key_webhook_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"api_key.webhook_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"api_key.webhook_deleted\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"api_key.webhook_secret_rotated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"api_key.webhook_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"project.api_key_webhook_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"project.api_key_webhook_deleted\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"project.api_key_webhook_secret_rotated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"project.api_key_webhook_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"api_key.webhook_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"api_key.webhook_deleted\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"api_key.webhook_secret_rotated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"api_key.webhook_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"project.api_key_webhook_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"project.api_key_webhook_deleted\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"project.api_key_webhook_secret_rotated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"project.api_key_webhook_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tickets/{}/comments/{}"
+      }
+    ],
+    "date": "2026-12-08",
+    "note": ""
   }
 ]

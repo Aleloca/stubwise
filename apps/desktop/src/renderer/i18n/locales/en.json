@@ -12963,7 +12963,11 @@
         "api_key_created": "<actor>{{actor}}</actor> created the API key <object>{{object}}</object>.",
         "api_key_updated": "<actor>{{actor}}</actor> changed the API key <object>{{object}}</object>.",
         "api_key_regenerated": "<actor>{{actor}}</actor> regenerated the secret of the API key <object>{{object}}</object>.",
-        "api_key_revoked": "<actor>{{actor}}</actor> revoked the API key <object>{{object}}</object>."
+        "api_key_revoked": "<actor>{{actor}}</actor> revoked the API key <object>{{object}}</object>.",
+        "api_key_webhook_created": "<actor>{{actor}}</actor> added the webhook <object>{{object}}</object> to an API key.",
+        "api_key_webhook_updated": "<actor>{{actor}}</actor> changed the webhook <object>{{object}}</object> of an API key.",
+        "api_key_webhook_deleted": "<actor>{{actor}}</actor> deleted the webhook <object>{{object}}</object> of an API key.",
+        "api_key_webhook_secret_rotated": "<actor>{{actor}}</actor> regenerated the secret of the webhook <object>{{object}}</object> of an API key."
       },
       "repository": {
         "created": "<actor>{{actor}}</actor> added the repository <object>{{object}}</object> to {{project}}.",
@@ -13008,7 +13012,11 @@
         "created": "<actor>{{actor}}</actor> created the API key <object>{{object}}</object>.",
         "updated": "<actor>{{actor}}</actor> changed the API key <object>{{object}}</object>.",
         "regenerated": "<actor>{{actor}}</actor> regenerated the secret of the API key <object>{{object}}</object>.",
-        "revoked": "<actor>{{actor}}</actor> revoked the API key <object>{{object}}</object>."
+        "revoked": "<actor>{{actor}}</actor> revoked the API key <object>{{object}}</object>.",
+        "webhook_created": "<actor>{{actor}}</actor> added the webhook <object>{{object}}</object> to an API key.",
+        "webhook_updated": "<actor>{{actor}}</actor> changed the webhook <object>{{object}}</object> of an API key.",
+        "webhook_deleted": "<actor>{{actor}}</actor> deleted the webhook <object>{{object}}</object> of an API key.",
+        "webhook_secret_rotated": "<actor>{{actor}}</actor> regenerated the secret of the webhook <object>{{object}}</object> of an API key."
       }
     },
     "groups": {
@@ -14645,6 +14653,112 @@
       "revoked": "This key is revoked: it can't be changed.",
       "projects": "One of the projects can't be chosen.",
       "failed": "Couldn't save. Try again."
+    },
+    "page": {
+      "loadError": "Couldn't load this API key.",
+      "back": "← API keys"
+    },
+    "webhooks": {
+      "title": "Webhooks",
+      "new": "New webhook",
+      "newTitle": "New webhook",
+      "intro": "Stubwise sends the key's events to these addresses as they happen, signed with the webhook's secret. Only the projects and data the key can read.",
+      "loadError": "Couldn't load the webhooks.",
+      "empty": "No webhooks yet.",
+      "eventCount_one": "{{count}} event",
+      "eventCount_other": "{{count}} events",
+      "on": "On",
+      "off": "Off",
+      "offFailures": "Off after errors",
+      "offAfterErrors": "Turned off after 24 hours of errors.",
+      "turnOn": "Turn back on",
+      "turnOff": "Turn off",
+      "failures_one": "{{count}} failed attempt in a row",
+      "failures_other": "{{count}} failed attempts in a row",
+      "name": "Name",
+      "url": "URL",
+      "urlHint": "https:// on port 443. Stubwise never follows redirects.",
+      "events": "Events",
+      "allOf": "All {{group}} events",
+      "groups": {
+        "tasks": "Tasks",
+        "requests": "Requests",
+        "comments": "Comments",
+        "docs": "Docs",
+        "releases": "Releases"
+      },
+      "create": "Create webhook",
+      "save": "Save",
+      "saved": "Saved.",
+      "createAction": "add the webhook {{name}}",
+      "urlAction": "change the address of the webhook {{name}}",
+      "unknownEvents": "This webhook has events this version of the app doesn't know: its events can't be changed here.",
+      "pageIntro": "Where the events go, which ones, and how the last deliveries went.",
+      "back": "← The key",
+      "test": "Send a test",
+      "testQueued": "Test queued: it shows in the deliveries in a moment.",
+      "delete": "Delete",
+      "deleteTitle": "Delete {{name}}?",
+      "deleteBody": "Stubwise stops sending to this address. The delivery history goes too.",
+      "deleted": "{{name}} deleted.",
+      "secret": {
+        "title": "Signing secret",
+        "set": "Secret set on {{date}}.",
+        "usage": "Check the x-stubwise-signature header with it on every request you receive.",
+        "regenerate": "Regenerate secret",
+        "action": "regenerate the secret of the webhook {{name}}",
+        "dialogTitle": "Regenerate the secret of {{name}}?",
+        "dialogBody": "The current secret stops signing right away: update it where you check the signature. You'll see the new one once.",
+        "shownTitle": "The webhook's secret"
+      },
+      "errors": {
+        "notFound": "This webhook or its key isn't available to you.",
+        "forbidden": "You can't manage the webhooks of this key.",
+        "invalidUrl": "The address must start with https:// and use port 443.",
+        "blockedAddress": "That address points inside a private network: Stubwise doesn't send there.",
+        "name": "Give the webhook a name, up to 80 characters.",
+        "events": "Choose at least one event.",
+        "limit": "A key can have up to 10 webhooks.",
+        "disabled": "The webhook is off: turn it back on first.",
+        "failed": "Couldn't save. Try again."
+      },
+      "deliveries": {
+        "title": "Deliveries",
+        "filter": "Show",
+        "empty": "No deliveries yet.",
+        "loadError": "Couldn't load the deliveries.",
+        "status": {
+          "all": "All",
+          "failed": "Failed",
+          "sent": "Sent",
+          "pending": "Pending",
+          "skipped": "Skipped",
+          "unknown": "Unknown"
+        },
+        "code": "HTTP {{code}}",
+        "duration": "{{ms}} ms",
+        "attempts_one": "{{count}} attempt",
+        "attempts_other": "{{count}} attempts",
+        "skip": {
+          "not_visible": "the key can't read it anymore",
+          "gone": "the data no longer exists",
+          "webhook_disabled": "the webhook was off",
+          "key_inactive": "the key was revoked or expired",
+          "unknown": "skipped"
+        },
+        "resent": "resent",
+        "resend": "Resend",
+        "resentToast": "Queued again.",
+        "errors": {
+          "http": "the address answered {{status}}",
+          "timeout": "no answer in time",
+          "blocked_address": "the address points inside a private network",
+          "redirect": "the address answered with a redirect",
+          "tls": "secure connection failed",
+          "dns": "the name doesn't resolve",
+          "connection": "couldn't connect"
+        }
+      }
     },
     "deletedRole": "Deleted role"
   }

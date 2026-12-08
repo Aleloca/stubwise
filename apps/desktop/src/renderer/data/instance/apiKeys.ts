@@ -335,6 +335,17 @@ export async function revokeApiKey(id: string): Promise<InstanceResult> {
   return { ok: true };
 }
 
+/**
+ * La chiave che `me` gestisce adesso (viva, vista, e la regola della creazione
+ * su TUTTO il perimetro), o `null`. Per i webhook (fetta 3): chi non gestisce
+ * la chiave, anche se la vede in sola lettura, non ne vede i webhook (404).
+ */
+export function managedApiKey(me: string, keyId: string): ApiKeyRecord | null {
+  const k = keys().find((x) => x.id === keyId);
+  if (!k || k.revokedAt !== null || !sees(me, k) || manageRefusal(me, k)) return null;
+  return k;
+}
+
 // --- l'utente di servizio fra le persone ----------------------------------------
 
 /**

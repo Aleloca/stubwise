@@ -1989,6 +1989,8 @@ export const notificationKind = pgEnum("notification_kind", [
   "product_doc.question",
   // Chiusure automatiche (0253): una task o una richiesta chiusa da sola.
   "closure.applied",
+  // Fetta 3 di «API pubbliche» (0261): un webhook di una chiave spento dopo 24 ore di errori.
+  "api_key.webhook_disabled",
 ]);
 
 // Stato di una notifica nell'inbox del destinatario: `open` (da smaltire),
@@ -4816,6 +4818,101 @@ export const apiKeys = pgTable(
     check("api_keys_name_chk", sql`length(btrim(${table.name})) between 1 and 80`),
     check("api_keys_rate_limit_chk", sql`${table.rateLimitPerMinute} between 1 and 6000`),
     check("api_keys_live_role_chk", sql`${table.revokedAt} is not null or ${table.projectRoleId} is not null`),
+  ],
+);
+
+/**
+ * Gli eventi sui DATI per i webhook delle chiavi API (0260, fetta 3 di «API
+ * pubbliche»): un'outbox scritta SOLO dai trigger (`data_publish_event`),
+ * sorella di `automation_events`. Il worker la smista nelle consegne e marca
+ * `dispatched_at` (il cursore dei webhook). `project_id` senza FK: la
+ * cancellazione a cascata di un progetto scrive ancora i suoi eventi.
+ */
+export const dataEvents = pgTable(
+  "data_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    type: text("type").notNull(),
+    projectId: uuid("project_id").notNull(),
+    objectId: uuid("object_id"),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+    txid: bigint("txid", { mode: "number" }).notNull().default(sql`txid_current()`),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+    dispatchedAt: timestamp("dispatched_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("data_events_pending_idx").on(table.occurredAt).where(sql`${table.dispatchedAt} is null`),
+    index("data_events_dispatched_idx").on(table.dispatchedAt).where(sql`${table.dispatchedAt} is not null`),
+  ],
+);
+
+/** I webhook di una chiave API (0260). Il segreto è cifrato (`encrypt`), in chiaro solo alla creazione e alla rigenerazione. */
+export const apiKeyWebhooks = pgTable(
+  "api_key_webhooks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    apiKeyId: uuid("api_key_id")
+      .notNull()
+      .references(() => apiKeys.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    url: text("url").notNull(),
+    events: text("events").array().notNull(),
+    secretEncrypted: text("secret_encrypted").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    disabledReason: text("disabled_reason").$type<"manual" | "failures">(),
+    consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+    firstFailureAt: timestamp("first_failure_at", { withTimezone: true }),
+    lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+    lastFailureAt: timestamp("last_failure_at", { withTimezone: true }),
+    secretRotatedAt: timestamp("secret_rotated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("api_key_webhooks_key_idx").on(table.apiKeyId),
+    index("api_key_webhooks_events_idx").using("gin", table.events).where(sql`${table.enabled}`),
+    check("api_key_webhooks_name_chk", sql`length(btrim(${table.name})) between 1 and 80`),
+    check("api_key_webhooks_url_chk", sql`${table.url} ~* '^https://' and length(${table.url}) <= 2000`),
+    check("api_key_webhooks_events_chk", sql`cardinality(${table.events}) >= 1`),
+    check("api_key_webhooks_disabled_chk", sql`${table.disabledReason} is null or ${table.disabledReason} in ('manual', 'failures')`),
+  ],
+);
+
+/** Le consegne dei webhook delle chiavi (0260). `event_payload` è la fotografia: si rinvia anche dopo la potatura degli eventi. */
+export const apiKeyWebhookDeliveries = pgTable(
+  "api_key_webhook_deliveries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    webhookId: uuid("webhook_id")
+      .notNull()
+      .references(() => apiKeyWebhooks.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id").notNull(),
+    eventType: text("event_type").notNull(),
+    projectId: uuid("project_id").notNull(),
+    objectId: uuid("object_id"),
+    eventPayload: jsonb("event_payload").$type<Record<string, unknown>>().notNull().default({}),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull(),
+    status: text("status").$type<"pending" | "sent" | "failed" | "skipped">().notNull().default("pending"),
+    skipReason: text("skip_reason").$type<"not_visible" | "gone" | "webhook_disabled" | "key_inactive">(),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).defaultNow(),
+    lastStatusCode: integer("last_status_code"),
+    lastError: text("last_error"),
+    durationMs: integer("duration_ms"),
+    resendOf: uuid("resend_of").references((): AnyPgColumn => apiKeyWebhookDeliveries.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("api_key_webhook_deliveries_event_uq").on(table.webhookId, table.eventId).where(sql`${table.resendOf} is null`),
+    index("api_key_webhook_deliveries_due_idx").on(table.nextAttemptAt).where(sql`${table.status} = 'pending'`),
+    index("api_key_webhook_deliveries_webhook_idx").on(table.webhookId, table.createdAt.desc()),
+    check("api_key_webhook_deliveries_status_chk", sql`${table.status} in ('pending', 'sent', 'failed', 'skipped')`),
+    check("api_key_webhook_deliveries_skip_chk", sql`${table.skipReason} is null or ${table.skipReason} in ('not_visible', 'gone', 'webhook_disabled', 'key_inactive')`),
   ],
 );
 

@@ -4,6 +4,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Db } from "@stubwise/db";
 import {
   apiKeys,
+  verifyWebhookRenderToken,
   CHAT_TOOL_TOKEN_PREFIX,
   claudeChatToolTokens,
   claudeConversations,
@@ -118,6 +119,12 @@ export interface SessionUser {
   apiKeyId?: string;
   /** Il tetto della chiave della richiesta (`api_keys.rate_limit_per_minute`); solo con `apiKeyId`. */
   apiKeyRateLimitPerMinute?: number;
+  /**
+   * La richiesta arriva col token di RESA dei webhook (`stw_whr_…`, fetta 3 di
+   * «API pubbliche»): è la chiave `apiKeyId`, ma solo sulle rotte di resa e
+   * fuori dal suo tetto (`accessPreHandler`).
+   */
+  webhookRender?: true;
   /** Il tipo del PAT della richiesta (`personal_access_tokens.kind`); assente senza PAT. */
   patKind?: "manual" | "mobile" | "desktop";
   /**
@@ -394,17 +401,13 @@ export async function findChatToolUser(
 }
 
 /**
- * Risolve l'utente di servizio da `Authorization: Bearer stw_key_…` (fetta 1
- * di «API pubbliche»). Vale solo una chiave non revocata, non scaduta, il cui
- * utente di servizio è attivo. Il ruolo d'istanza è quello dell'utente di
- * servizio (`api_key_base` per «nessuno»). La revoca e la scadenza valgono
- * dalla richiesta dopo: niente cache. `last_used_at` col debounce dei PAT.
+ * Il `SessionUser` di una chiave API, per id (fetta 3 di «API pubbliche»: la
+ * usano la chiave e il token di resa dei webhook). Vale solo una chiave non
+ * revocata, non scaduta, il cui utente di servizio è attivo. Il ruolo
+ * d'istanza è quello dell'utente di servizio (`api_key_base` per «nessuno»).
+ * Revoca e scadenza valgono dalla richiesta dopo: niente cache.
  */
-export async function findApiKeyUser(db: Db, authorization: string | undefined): Promise<SessionUser | null> {
-  if (!authorization) return null;
-  const match = /^Bearer\s+(.+)$/i.exec(authorization);
-  const token = match?.[1];
-  if (!token || !token.startsWith(API_KEY_PREFIX)) return null;
+export async function apiKeySessionUser(db: Db, keyId: string): Promise<SessionUser | null> {
   const [row] = await db
     .select({
       apiKeyId: apiKeys.id,
@@ -415,23 +418,59 @@ export async function findApiKeyUser(db: Db, authorization: string | undefined):
     .from(apiKeys)
     .innerJoin(users, eq(apiKeys.serviceUserId, users.id))
     .innerJoin(roles, eq(roles.id, users.instanceRoleId))
-    .where(and(eq(apiKeys.tokenHash, hashServerKey(token)), isNull(apiKeys.revokedAt), eq(users.isApiKey, true), isNull(users.deactivatedAt)));
+    .where(and(eq(apiKeys.id, keyId), isNull(apiKeys.revokedAt), eq(users.isApiKey, true), isNull(users.deactivatedAt)));
   if (!row) return null;
   if (row.keyExpiresAt && row.keyExpiresAt.getTime() <= Date.now()) return null;
+  // Difesa in profondità (review della #194): una chiave non è MAI full admin,
+  // anche se il suo ruolo d'istanza lo diventasse per un'altra strada.
+  const instanceRolePermissions = row.instanceRolePermissions.filter((p) => p !== "instance.full_admin");
+  return { ...toSessionUser({ ...row, instanceRolePermissions }), apiKeyId: row.apiKeyId, apiKeyRateLimitPerMinute: row.rateLimitPerMinute };
+}
+
+/**
+ * Risolve l'utente di servizio da `Authorization: Bearer stw_key_…` (fetta 1
+ * di «API pubbliche»): il segreto per hash, poi {@link apiKeySessionUser}.
+ * `last_used_at` col debounce dei PAT.
+ */
+export async function findApiKeyUser(db: Db, authorization: string | undefined): Promise<SessionUser | null> {
+  if (!authorization) return null;
+  const match = /^Bearer\s+(.+)$/i.exec(authorization);
+  const token = match?.[1];
+  if (!token || !token.startsWith(API_KEY_PREFIX)) return null;
+  const [key] = await db.select({ id: apiKeys.id }).from(apiKeys).where(eq(apiKeys.tokenHash, hashServerKey(token)));
+  if (!key) return null;
+  const user = await apiKeySessionUser(db, key.id);
+  if (!user) return null;
   await db
     .update(apiKeys)
     .set({ lastUsedAt: new Date() })
     .where(
       and(
-        eq(apiKeys.id, row.apiKeyId),
+        eq(apiKeys.id, key.id),
         or(isNull(apiKeys.lastUsedAt), lt(apiKeys.lastUsedAt, new Date(Date.now() - LAST_USED_DEBOUNCE_MS))),
       ),
     )
     .catch(() => undefined);
-  // Difesa in profondità (review della #194): una chiave non è MAI full admin,
-  // anche se il suo ruolo d'istanza lo diventasse per un'altra strada.
-  const instanceRolePermissions = row.instanceRolePermissions.filter((p) => p !== "instance.full_admin");
-  return { ...toSessionUser({ ...row, instanceRolePermissions }), apiKeyId: row.apiKeyId, apiKeyRateLimitPerMinute: row.rateLimitPerMinute };
+  return user;
+}
+
+/**
+ * Il token di RESA dei webhook delle chiavi (`stw_whr_…`, fetta 3 di «API
+ * pubbliche»): lo emette il worker per chiedere la rotta GET che dà `data` di
+ * un evento COME LA CHIAVE. Verificato il token (HMAC da `ENCRYPTION_KEY`,
+ * 60 s), è l'utente della chiave con `webhookRender`: superficie pubblica e
+ * permessi identici a una chiamata della chiave; `accessPreHandler` lo
+ * restringe alle rotte di resa. Non è una porta che dà un token: lo emette il
+ * worker, come quello della chat. Nessuna `sessionId`: mai la riconferma.
+ */
+export async function findWebhookRenderUser(db: Db, authorization: string | undefined, encryptionKey: Buffer | undefined): Promise<SessionUser | null> {
+  if (!authorization || !encryptionKey) return null;
+  const token = /^Bearer\s+(.+)$/i.exec(authorization)?.[1];
+  if (!token) return null;
+  const verified = verifyWebhookRenderToken(encryptionKey, token);
+  if (!verified) return null;
+  const user = await apiKeySessionUser(db, verified.apiKeyId);
+  return user ? { ...user, webhookRender: true } : null;
 }
 
 /**
@@ -451,6 +490,22 @@ export async function requireAuth(
   reply: FastifyReply,
   opts: { allowPartial?: boolean } = {},
 ): Promise<void> {
+  // Il token di resa dei webhook delle chiavi (fetta 3): mai ricadere sul cookie.
+  if (request.headers.authorization?.match(/^Bearer\s+stw_whr_/i)) {
+    let key: Buffer | undefined;
+    try {
+      key = request.server.encryptionKey;
+    } catch {
+      key = undefined;
+    }
+    const renderUser = await findWebhookRenderUser(request.server.db, request.headers.authorization, key);
+    if (!renderUser) {
+      await apiError(reply, 401, "unauthorized", "Authentication required");
+      return;
+    }
+    request.user = renderUser;
+    return;
+  }
   const patUser = await findPatUser(request.server.db, request.headers.authorization);
   if (patUser) {
     request.user = patUser;

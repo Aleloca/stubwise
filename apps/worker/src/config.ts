@@ -895,6 +895,21 @@ const envSchema = z.object({
       .min(0, "deve essere un intero ≥ 0 in secondi (es. 5; 0 = disabilitato)")
       .default(5),
   ),
+  // Fetta 3 di «API pubbliche»: intervallo (secondi) del poller dei WEBHOOK
+  // DELLE CHIAVI (key-webhooks/poller.ts): smista `data_events` e consegna.
+  // 0 = disabilitato (gli eventi restano in coda). Default 5".
+  KEY_WEBHOOKS_POLL_SECONDS: z.preprocess(
+    emptyAsUndefined,
+    z.coerce
+      .number({ error: "deve essere un intero ≥ 0 in secondi (es. 5; 0 = disabilitato)" })
+      .int("deve essere un intero ≥ 0 in secondi (es. 5; 0 = disabilitato)")
+      .min(0, "deve essere un intero ≥ 0 in secondi (es. 5; 0 = disabilitato)")
+      .default(5),
+  ),
+  // L'indirizzo INTERNO del server da cui il worker chiede la resa dei
+  // payload dei webhook delle chiavi (la rotta GET come la chiave). Default la
+  // rete del compose.
+  WEBHOOK_SERVER_URL: z.preprocess(emptyAsUndefined, z.string().url().default("http://server:3000")),
   // Intervallo in minuti del poller del PULSE PROATTIVO (task separato dal loop
   // dei job, vedi pulse/poller.ts): nella finestra oraria d'istanza cerca i
   // progetti fermi con voci proponibili nel backlog e pubblica una notifica
@@ -1279,6 +1294,10 @@ export interface WorkerConfig {
   /** Intervallo in secondi del poller dell'outbox delle notifiche
    * (`notification_deliveries`) (default 5; 0 = disabilitato). */
   notifyPollSeconds: number;
+  /** Intervallo in secondi del poller dei webhook delle chiavi API (default 5; 0 = disabilitato). */
+  keyWebhooksPollSeconds: number;
+  /** Il server da cui si chiede la resa dei webhook delle chiavi (default `http://server:3000`). */
+  webhookServerUrl: string;
   /** Intervallo in minuti del poller del pulse proattivo (default 15;
    * 0 = disabilitato). */
   pulsePollMinutes: number;
@@ -1562,6 +1581,8 @@ export function loadWorkerConfig(env: Record<string, string | undefined> = proce
     pluginsDir: parsed.PLUGINS_DIR,
     pluginPollSeconds: parsed.PLUGIN_POLL_SECONDS,
     notifyPollSeconds: parsed.NOTIFY_POLL_SECONDS,
+    keyWebhooksPollSeconds: parsed.KEY_WEBHOOKS_POLL_SECONDS,
+    webhookServerUrl: parsed.WEBHOOK_SERVER_URL,
     pulsePollMinutes: parsed.PULSE_POLL_MINUTES,
     pulseTimezone: parsed.PULSE_TIMEZONE,
     pulseSendHour: parsed.PULSE_SEND_HOUR,

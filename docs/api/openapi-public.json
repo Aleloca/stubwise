@@ -20295,6 +20295,10 @@
                 "api_key.updated",
                 "api_key.regenerated",
                 "api_key.revoked",
+                "api_key.webhook_created",
+                "api_key.webhook_updated",
+                "api_key.webhook_deleted",
+                "api_key.webhook_secret_rotated",
                 "department.created",
                 "department.updated",
                 "department.members_changed",
@@ -20368,6 +20372,10 @@
                 "project.api_key_updated",
                 "project.api_key_regenerated",
                 "project.api_key_revoked",
+                "project.api_key_webhook_created",
+                "project.api_key_webhook_updated",
+                "project.api_key_webhook_deleted",
+                "project.api_key_webhook_secret_rotated",
                 "repository.created",
                 "repository.updated",
                 "repository.pr_mode_changed",
@@ -20678,6 +20686,10 @@
                               "api_key.updated",
                               "api_key.regenerated",
                               "api_key.revoked",
+                              "api_key.webhook_created",
+                              "api_key.webhook_updated",
+                              "api_key.webhook_deleted",
+                              "api_key.webhook_secret_rotated",
                               "department.created",
                               "department.updated",
                               "department.members_changed",
@@ -20751,6 +20763,10 @@
                               "project.api_key_updated",
                               "project.api_key_regenerated",
                               "project.api_key_revoked",
+                              "project.api_key_webhook_created",
+                              "project.api_key_webhook_updated",
+                              "project.api_key_webhook_deleted",
+                              "project.api_key_webhook_secret_rotated",
                               "repository.created",
                               "repository.updated",
                               "repository.pr_mode_changed",
@@ -20987,6 +21003,10 @@
                                       "api_key.updated",
                                       "api_key.regenerated",
                                       "api_key.revoked",
+                                      "api_key.webhook_created",
+                                      "api_key.webhook_updated",
+                                      "api_key.webhook_deleted",
+                                      "api_key.webhook_secret_rotated",
                                       "department.created",
                                       "department.updated",
                                       "department.members_changed",
@@ -21060,6 +21080,10 @@
                                       "project.api_key_updated",
                                       "project.api_key_regenerated",
                                       "project.api_key_revoked",
+                                      "project.api_key_webhook_created",
+                                      "project.api_key_webhook_updated",
+                                      "project.api_key_webhook_deleted",
+                                      "project.api_key_webhook_secret_rotated",
                                       "repository.created",
                                       "repository.updated",
                                       "repository.pr_mode_changed",
@@ -54866,6 +54890,10 @@
                 "api_key.updated",
                 "api_key.regenerated",
                 "api_key.revoked",
+                "api_key.webhook_created",
+                "api_key.webhook_updated",
+                "api_key.webhook_deleted",
+                "api_key.webhook_secret_rotated",
                 "department.created",
                 "department.updated",
                 "department.members_changed",
@@ -54939,6 +54967,10 @@
                 "project.api_key_updated",
                 "project.api_key_regenerated",
                 "project.api_key_revoked",
+                "project.api_key_webhook_created",
+                "project.api_key_webhook_updated",
+                "project.api_key_webhook_deleted",
+                "project.api_key_webhook_secret_rotated",
                 "repository.created",
                 "repository.updated",
                 "repository.pr_mode_changed",
@@ -55239,6 +55271,10 @@
                               "api_key.updated",
                               "api_key.regenerated",
                               "api_key.revoked",
+                              "api_key.webhook_created",
+                              "api_key.webhook_updated",
+                              "api_key.webhook_deleted",
+                              "api_key.webhook_secret_rotated",
                               "department.created",
                               "department.updated",
                               "department.members_changed",
@@ -55312,6 +55348,10 @@
                               "project.api_key_updated",
                               "project.api_key_regenerated",
                               "project.api_key_revoked",
+                              "project.api_key_webhook_created",
+                              "project.api_key_webhook_updated",
+                              "project.api_key_webhook_deleted",
+                              "project.api_key_webhook_secret_rotated",
                               "repository.created",
                               "repository.updated",
                               "repository.pr_mode_changed",
@@ -55548,6 +55588,10 @@
                                       "api_key.updated",
                                       "api_key.regenerated",
                                       "api_key.revoked",
+                                      "api_key.webhook_created",
+                                      "api_key.webhook_updated",
+                                      "api_key.webhook_deleted",
+                                      "api_key.webhook_secret_rotated",
                                       "department.created",
                                       "department.updated",
                                       "department.members_changed",
@@ -55621,6 +55665,10 @@
                                       "project.api_key_updated",
                                       "project.api_key_regenerated",
                                       "project.api_key_revoked",
+                                      "project.api_key_webhook_created",
+                                      "project.api_key_webhook_updated",
+                                      "project.api_key_webhook_deleted",
+                                      "project.api_key_webhook_secret_rotated",
                                       "repository.created",
                                       "repository.updated",
                                       "repository.pr_mode_changed",
@@ -98836,6 +98884,57 @@
             },
             "description": "Default Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "maximum": 9007199254740991,
+                      "minimum": -9007199254740991,
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "missing": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "permission": {
+                      "type": "string"
+                    },
+                    "projectCode": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "projectId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
           "401": {
             "content": {
               "application/json": {
@@ -122356,6 +122455,315 @@
         ],
         "responses": {
           "204": {
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "comments"
+        ]
+      },
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticketId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "commentId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "authorId": {
+                      "anyOf": [
+                        {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "authorType": {
+                      "enum": [
+                        "user",
+                        "ai",
+                        "system"
+                      ],
+                      "type": "string"
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "canDelete": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "canEdit": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "createdAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+                      "type": "string"
+                    },
+                    "deletedAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "deletedBy": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "name": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "name"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "editedAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "inDecisionLog": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "replyTo": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "authorName": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "authorType": {
+                              "enum": [
+                                "user",
+                                "ai",
+                                "system"
+                              ],
+                              "type": "string"
+                            },
+                            "deleted": {
+                              "default": false,
+                              "type": "boolean"
+                            },
+                            "excerpt": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "authorType",
+                            "authorName",
+                            "excerpt",
+                            "deleted"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "ticketId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "viaClaude": {
+                      "default": false,
+                      "type": "boolean"
+                    },
+                    "viaClaudeActionId": {
+                      "anyOf": [
+                        {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "viaClaudeRequesterId": {
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "ticketId",
+                    "authorType",
+                    "authorId",
+                    "body",
+                    "createdAt",
+                    "replyTo",
+                    "editedAt",
+                    "deletedAt",
+                    "deletedBy",
+                    "canEdit",
+                    "canDelete",
+                    "inDecisionLog",
+                    "viaClaude",
+                    "viaClaudeActionId",
+                    "viaClaudeRequesterId"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
             "description": "Default Response"
           },
           "401": {

@@ -52,6 +52,7 @@ import { startReleasePoller } from "./releases/poller.js";
 import { startTriageCheckPoller } from "./support/triage-check.js";
 import { startProductDocsPoller } from "./product-docs/job.js";
 import { PUSH_RELAY_TIMEOUT_MS, startDeliveriesPoller } from "./notify/deliveries-poller.js";
+import { startKeyWebhooksPoller } from "./key-webhooks/poller.js";
 import { startPluginPoller } from "./plugins/poller.js";
 import { startMonitorRollupPoller } from "./monitor/rollup.js";
 import { startLimitResumePoller } from "./providers/limit-resume-poller.js";
@@ -570,6 +571,16 @@ startDeliveriesPoller({
     ? createPushRelayClient({ url: config.push.relayUrl, timeoutMs: PUSH_RELAY_TIMEOUT_MS })
     : null,
   intervalSeconds: config.notifyPollSeconds,
+  signal: controller.signal,
+});
+
+// Fetta 3 di «API pubbliche»: i webhook delle chiavi API. Smista `data_events`
+// e consegna, firmando; `data` lo chiede al server come la chiave (token di resa).
+startKeyWebhooksPoller({
+  db,
+  encryptionKey: config.encryptionKey,
+  serverUrl: config.webhookServerUrl,
+  intervalSeconds: config.keyWebhooksPollSeconds,
   signal: controller.signal,
 });
 

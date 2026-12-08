@@ -16,6 +16,8 @@ export * from "./schemas/drive-folders.js";
 export * from "./schemas/client-ref.js";
 export * from "./schemas/project-clients.js";
 export * from "./schemas/api-keys.js";
+export * from "./schemas/api-key-webhooks.js";
+export * from "./data-events.js";
 export * from "./schemas/opaque.js";
 export * from "./client-contact.js";
 export * from "./schemas/search.js";

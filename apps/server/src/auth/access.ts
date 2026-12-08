@@ -21,6 +21,7 @@ import type { Db } from "@stubwise/db";
 import { projectAccessPermissionsSql, projectAccessSql, projects } from "@stubwise/db";
 import {
   API_KEY_RATE_LIMIT_DEFAULT,
+  WEBHOOK_RENDER_ROUTES,
   effectiveProjectPermissions,
   INSTANCE_PERMISSIONS,
   type InstancePermission,
@@ -510,10 +511,18 @@ export async function accessPreHandler(
   await requireAuth(request, reply, { allowPartial: access.kind === "second_factor" });
   if (reply.sent) return;
   const user = request.user!;
+  // Il token di resa dei webhook (fetta 3): SOLO le GET di resa, fuori dal
+  // tetto della chiave (la consegna non consuma le chiamate della dashboard).
+  if (user.webhookRender) {
+    if (request.method !== "GET" || !WEBHOOK_RENDER_ROUTES.has(request.routeOptions.url ?? "")) {
+      await apiError(reply, 403, "render_route_not_allowed", "This route is not a webhook render route");
+      return;
+    }
+  }
   // Il tetto per chiave API (fetta 1 di «API pubbliche»): prima di ogni altro
   // controllo, anche delle richieste che poi saranno rifiutate.
   if (user.apiKeyId !== undefined) {
-    const taken = takeApiKeyRequest(user.apiKeyId, user.apiKeyRateLimitPerMinute ?? API_KEY_RATE_LIMIT_DEFAULT);
+    const taken = user.webhookRender ? ({ ok: true } as const) : takeApiKeyRequest(user.apiKeyId, user.apiKeyRateLimitPerMinute ?? API_KEY_RATE_LIMIT_DEFAULT);
     if (!taken.ok) {
       void reply.header("Retry-After", String(taken.retryAfterSeconds));
       await apiError(reply, 429, "rate_limited", "Too many requests for this API key");

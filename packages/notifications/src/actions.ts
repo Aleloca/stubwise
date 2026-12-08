@@ -246,6 +246,8 @@ const CATALOG_FOR_KIND: Record<
   "automation.failed": { decisions: [], permission: null, archivable: true },
   "automation.notify": { decisions: [], permission: null, archivable: true },
   "automation.paused": { decisions: [], permission: null, archivable: true },
+  // Fetta 3 di «API pubbliche»: un webhook spento; si riaccende dalla sua pagina, non dalla card.
+  "api_key.webhook_disabled": { decisions: [], permission: null, archivable: true },
 };
 
 /**
@@ -570,6 +572,11 @@ export function openUrl(
     case "automation.notify":
     case "automation.paused":
       return publicUrl ? appUrl(base, { to: "automation", automationCode: event.automationCode, runNumber: event.runNumber }) : "";
+    // Fetta 3 di «API pubbliche»: la pagina del webhook. La radice
+    // (Amministrazione o progetto) la sceglie l'app a lettura, coi permessi di
+    // chi apre: il link non dipende da quelli del momento della publish.
+    case "api_key.webhook_disabled":
+      return publicUrl ? appUrl(base, { to: "apiKeyWebhook", keyId: event.keyId, webhookId: event.webhookId }) : "";
     case "ticket.created":
     case "job.pr_closed":
     case "job.held":

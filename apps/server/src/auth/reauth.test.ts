@@ -154,6 +154,17 @@ interface SensitiveRoute {
 /** OGNI rotta con `reauth: true`, con un corpo valido (la validazione viene prima del gate). */
 const ROUTES: [string, SensitiveRoute][] = [
   ["POST /api/pats", { method: "POST", url: () => "/api/pats", payload: () => ({ name: "cli" }) }],
+  // API pubbliche: le rotte che consegnano un segreto (chiave API, segreto di un webhook di una chiave).
+  [
+    "POST /api/api-keys",
+    { method: "POST", url: () => "/api/api-keys", payload: () => ({ name: "Chiave", allProjects: true, projectRoleId: "7f1c2a1e-0000-4000-8000-00000000aaaa" }) },
+  ],
+  ["POST /api/api-keys/:id/regenerate", { method: "POST", url: () => "/api/api-keys/7f1c2a1e-0000-4000-8000-00000000bbbb/regenerate" }],
+  [
+    "POST /api/api-keys/:keyId/webhooks",
+    { method: "POST", url: () => "/api/api-keys/7f1c2a1e-0000-4000-8000-00000000bbbb/webhooks", payload: () => ({ name: "Hook", url: "https://hooks.example.com/in", events: ["task.created"] }) },
+  ],
+  ["POST /api/api-keys/:keyId/webhooks/:webhookId/secret", { method: "POST", url: () => "/api/api-keys/7f1c2a1e-0000-4000-8000-00000000bbbb/webhooks/7f1c2a1e-0000-4000-8000-00000000cccc/secret" }],
   [
     "POST /api/auth/invites",
     {
