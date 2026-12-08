@@ -7,6 +7,7 @@ import { apiError } from "../errors.js";
 import { AVATAR_MAX_BYTES, detectAvatarType } from "../services/avatars.js";
 import { canSeePerson } from "../services/people-visibility.js";
 import { authErrorResponses, errorSchema } from "./shared.js";
+import { FILE_BODY } from "../api/file-response.js";
 
 /**
  * Area 9, F1 (D-13; docs/invariants/identity.md, «La foto è un'immagine, mai un
@@ -78,7 +79,8 @@ export async function avatarRoutes(instance: FastifyInstance): Promise<void> {
     "/users/:id/avatar",
     {
       config: { mcp: { action: "users.avatar", summary: "La foto di una persona, salvata su disco.", effect: "read", tool: "download_file" }, access: { kind: "user" } },
-      schema: { params: z.object({ id: z.uuid() }), response: { 404: errorSchema, ...authErrorResponses } },
+      // Fetta 2 delle API pubbliche: i byte della foto (PNG, JPEG o WebP: `AvatarType`).
+      schema: { params: z.object({ id: z.uuid() }), produces: ["image/png", "image/jpeg", "image/webp"], response: { 200: FILE_BODY, 404: errorSchema, ...authErrorResponses } },
     },
     async (request, reply) => {
       const { id } = request.params;

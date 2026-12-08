@@ -13,7 +13,12 @@ import { isMcpAction, type RouteMcp } from "../mcp/route-mcp.js";
  */
 
 /** Perché una rotta è interna: elenco CHIUSO (`public-surface.test.ts`). */
-export const API_INTERNAL_REASONS = ["person", "mail_calendar", "notifications", "conversation", "credentials", "mcp_client"] as const;
+/**
+ * `vault` (review della #195): la cassaforte delle credenziali del team, cifrata
+ * da capo a capo. Non sono le credenziali d'accesso a Stubwise (`credentials`:
+ * PAT e chiavi API): sono segreti di terzi, e una chiave non li tocca mai.
+ */
+export const API_INTERNAL_REASONS = ["person", "mail_calendar", "notifications", "conversation", "credentials", "vault", "mcp_client"] as const;
 export type ApiInternalReason = (typeof API_INTERNAL_REASONS)[number];
 
 export interface RouteApi {

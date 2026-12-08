@@ -79,6 +79,7 @@ import { listProductLinkedRequests, productBacklogCandidates } from "../services
 import { StorageObjectNotFound } from "../storage/errors.js";
 import { removeOrRecordOrphan } from "../storage/orphans.js";
 import { authErrorResponses, errorSchema } from "./shared.js";
+import { FILE_BODY } from "../api/file-response.js";
 
 // Area 11, F1 — lo spazio Product, sotto `/api`. Le regole stanno nei servizi
 // (`services/product-docs.ts`); qui le rotte, con l'accesso dichiarato:
@@ -350,7 +351,8 @@ export async function productDocsRoutes(instance: FastifyInstance): Promise<void
     {
       // Review di F2 (M7): fino a 5 MB in memoria per richiesta, quindi un tetto per persona.
       config: { access: PAGE_VIEW, mcp: { action: "productDocs.image", summary: "Scarica un'immagine di una pagina di prodotto e la salva su disco.", effect: "read", tool: "download_file" }, rateLimit: { max: 600, timeWindow: "1 minute", hook: "preHandler", keyGenerator: (request: FastifyRequest) => request.user?.id ?? request.ip } },
-      schema: { params: z.object({ id: z.uuid(), imageId: z.uuid() }), response: { 304: z.null(), 400: errorSchema, 404: errorSchema, ...authErrorResponses } },
+      // Fetta 2 delle API pubbliche: i byte dell'immagine (PNG, JPEG, GIF o WebP), o 304 se non è cambiata.
+      schema: { params: z.object({ id: z.uuid(), imageId: z.uuid() }), produces: ["image/png", "image/jpeg", "image/gif", "image/webp"], response: { 200: FILE_BODY, 304: z.null(), 400: errorSchema, 404: errorSchema, ...authErrorResponses } },
     },
     async (request, reply) => {
       const image = await productImageOf(app.db, request.params.id, request.params.imageId);

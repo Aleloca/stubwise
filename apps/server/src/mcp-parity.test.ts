@@ -536,9 +536,11 @@ describe("parità MCP: ogni rotta dichiara config.mcp", () => {
      * gate; `isApiKey`, un booleano: la persona è l'utente di servizio di una
      * chiave API).
      */
-    const INNOCENT_NAMES = new Set(["colorToken", "presetKey", "publicKey", "subKey", "residentKey", "resetPassword", "canRegenerateKey", "canRegenerateWebhookSecret", "isApiKey"]);
+    // `clientKey` (fetta 2 delle API pubbliche): il dominio o l'id di un cliente esterno nella tabella cliente → progetto.
+    const INNOCENT_NAMES = new Set(["colorToken", "presetKey", "publicKey", "subKey", "residentKey", "resetPassword", "canRegenerateKey", "canRegenerateWebhookSecret", "isApiKey", "clientKey"]);
     /** `key` dove non è un segreto: il raggruppamento dei consumi, l'hook di un plugin, la chiave pubblica di un widget, il nome di una variabile. */
-    const INNOCENT_PATHS = new Set(["rows.[].key", "rows.[].children.[].key", "plugins.[].inventory.hooks.[].key", "inventory.hooks.[].key", "widgets.[].key", "widget.key", "[].vars.[].key", "vars.[].key"]);
+    // `missing.[].key` (fetta 2): il nome di un campo dell'evento d'esempio che un'automazione usa.
+    const INNOCENT_PATHS = new Set(["rows.[].key", "rows.[].children.[].key", "plugins.[].inventory.hooks.[].key", "inventory.hooks.[].key", "widgets.[].key", "widget.key", "[].vars.[].key", "vars.[].key", "missing.[].key"]);
     /**
      * Le azioni la cui risposta non ha uno schema JSON 2xx né un 204 (I3a):
      * elenco chiuso, ciascuna col perché. Una nuova senza schema fa fallire.
@@ -548,30 +550,11 @@ describe("parità MCP: ogni rotta dichiara config.mcp", () => {
       // campi, e aggiungerlo ora potrebbe toglierne ai client. La redazione PER
       // NOME dell'MCP vale comunque a runtime; qui il test non può guardarle.
       // Da chiudere aggiungendo lo schema, una per una (registro dei rimandi).
-      "GET /api/client-links",
-      "GET /api/client-links/suggestions",
-      "PUT /api/client-links/:key",
-      "DELETE /api/client-links/:key",
-      "GET /api/projects/:projectId/support/conversations",
-      "GET /api/support/search",
-      "GET /api/support/conversations/by-code/:code",
-      "GET /api/support/conversations/by-code/:code/preview",
-      "POST /api/support/conversations/by-code/:code/replies",
-      "POST /api/support/conversations/by-code/:code/request",
-      "POST /api/support/conversations/by-code/:code/not-concluded",
       // Dai lotti 2 e 3 di 94.
       "GET /api/me/releases",
-      "GET /api/projects/:projectId/pulls",
-      "GET /api/projects/:projectId/releases",
-      "GET /api/releases/:code",
-      "POST /api/releases/:code/fix",
-      "GET /api/repositories/:repositoryId/pulls/:prNumber/release-notes",
-      "PUT /api/repositories/:repositoryId/pulls/:prNumber/release-notes",
-      "POST /api/repositories/:repositoryId/pulls/:prNumber/analysis-only",
-      "DELETE /api/repositories/:repositoryId/pulls/:prNumber/analysis-only",
       "GET /api/drive/files/:id/open",
       "POST /api/inbox/:id/mute-type",
-      // Dal lotto 4 di 94.
+      // Dal lotto 4 di 94. Il report del grafo ha la sua risposta (un file markdown, fetta 2 delle API pubbliche), ma non JSON.
       "GET /api/repositories/:id/graph/report",
       "POST /api/claude/suggestions/dismiss",
       // Lotto 5, gli avvisi personali.
@@ -581,41 +564,8 @@ describe("parità MCP: ogni rotta dichiara config.mcp", () => {
       "POST /api/me/alert-subscriptions/:projectId/copy",
       "POST /api/me/alert-subscriptions/:projectId/mute",
       // Lotto 5, l'area 7 (automazioni): nessuna sua rotta dichiara la risposta.
-      "DELETE /api/automations/:code/draft",
-      "GET /api/automation-origin",
-      "GET /api/automation-runs",
-      "GET /api/automation-sources",
-      "GET /api/automation-sources/:id/events",
-      "GET /api/automations",
-      "GET /api/automations/:code",
-      "GET /api/automations/:code/examples",
-      "GET /api/automations/:code/runs/:n",
-      "GET /api/automations/:code/test/client-project",
       "GET /api/me/automation-approvals",
       "GET /api/me/automation-runs",
-      "GET /api/projects/:projectId/automations",
-      "PATCH /api/automation-sources/:id",
-      "PATCH /api/automation-sources/:id/fields/:key",
-      "PATCH /api/automations/:code",
-      "POST /api/automation-sources/:id/example/preview",
-      "POST /api/automations",
-      "POST /api/automations/:code/activate",
-      "POST /api/automations/:code/check",
-      "POST /api/automations/:code/duplicate",
-      "POST /api/automations/:code/pause",
-      "POST /api/automations/:code/publish",
-      "POST /api/automations/:code/runs",
-      "POST /api/automations/:code/runs/:n/approve",
-      "POST /api/automations/:code/runs/:n/cancel",
-      "POST /api/automations/:code/runs/:n/project",
-      "POST /api/automations/:code/runs/:n/reject",
-      "POST /api/automations/:code/runs/:n/retry",
-      "POST /api/automations/:code/runs/:n/skip",
-      "POST /api/automations/:code/test/claude",
-      "POST /api/automations/:code/test/estimate",
-      "POST /api/automations/:code/tested",
-      "PUT /api/automation-sources/:id/example",
-      "PUT /api/automations/:code/draft",
     ]);
     /** Un campo d'INGRESSO dall'aria segreta che non lo è: il token push di un telefono (dell'app mobile). */
     const INNOCENT_BODY = new Set<string>([]);

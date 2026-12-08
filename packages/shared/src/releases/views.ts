@@ -204,7 +204,7 @@ export interface OpenPull {
   headSha: string | null;
   createdAt: string;
   /** I controlli della PR come li legge la coda (`passing` ecc. li traduce il client). */
-  checks: { status: string; checks: { name: string; status: string }[] };
+  checks: { status: string; checks: { name: string; status: string }[]; headSha?: string };
   /** Gli ambienti il cui agente riporta già la head di questa PR. */
   deployedOn: string[];
   analysis: { verdict: string | null; summary: string | null; stale: boolean };

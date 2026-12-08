@@ -12,6 +12,7 @@
     "check:dist": "node scripts/check-esm-named-imports.mjs && node scripts/smoke-server-dist.mjs && node scripts/smoke-mcp-dist-isolated.mjs",
     "lint": "eslint .",
     "typecheck": "pnpm -r typecheck",
+    "api:snapshot": "pnpm --filter @stubwise/server api:snapshot",
     "version-packages": "changeset version && node packages/mcp/scripts/sync-plugin-version.mjs"
   },
   "devDependencies": {

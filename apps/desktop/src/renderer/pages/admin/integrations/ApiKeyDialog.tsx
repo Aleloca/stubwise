@@ -103,7 +103,7 @@ export function ApiKeyDialog({
   // gli id sono UUID), altrimenti il primo ruolo di progetto (review della #195).
   const [pickedRoleId, setPickedRoleId] = useState<string | null>(null);
   const defaultRoleId = projectRoles.find((r) => r.key === "viewer")?.id ?? projectRoles[0]?.id ?? "";
-  const projectRoleId = pickedRoleId ?? apiKey?.projectRole.id ?? defaultRoleId;
+  const projectRoleId = pickedRoleId ?? apiKey?.projectRole?.id ?? defaultRoleId;
   // Una chiave nuova si crea solo coi ruoli caricati: prima il ruolo non c'è.
   const rolesReady = !!rolesQuery.data && projectRoleId !== "";
   const [instanceRoleId, setInstanceRoleId] = useState<string>(apiKey?.instanceRole?.id ?? "");
@@ -127,7 +127,7 @@ export function ApiKeyDialog({
     }
     // Solo se l'utente l'ha cambiato: una chiave senza ruolo leggibile non
     // manda una patch spuria del ruolo.
-    if (pickedRoleId !== null && pickedRoleId !== key.projectRole.id) patch.projectRoleId = pickedRoleId;
+    if (pickedRoleId !== null && pickedRoleId !== key.projectRole?.id) patch.projectRoleId = pickedRoleId;
     if (inInstance && (instanceRoleId || null) !== (key.instanceRole?.id ?? null))
       patch.instanceRoleId = instanceRoleId || null;
     if (Number(rate) !== key.rateLimitPerMinute) patch.rateLimitPerMinute = Number(rate);

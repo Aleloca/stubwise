@@ -480,7 +480,18 @@ export async function authRoutes(
     },
     async (request) => ({
       // Area 9, F1: la foto caricata (l'avatar di Slack non c'è più, R3).
-      user: { ...request.user!, avatarUrl: (await avatarUrlsFor(app.db, [request.user!.id])).get(request.user!.id) ?? request.user!.avatarUrl },
+      // I campi DICHIARATI di `sessionUserSchema`, uno per uno: `request.user`
+      // porta anche il contesto dell'autenticazione (sessione, PAT, chiave API,
+      // permessi), che lo schema scartava in silenzio. La guardia dei campi
+      // tolti (review della #195, 4) lo rende un errore: qui si sceglie, non si spande.
+      user: {
+        id: request.user!.id,
+        email: request.user!.email,
+        role: request.user!.role,
+        language: request.user!.language,
+        displayName: request.user!.displayName ?? null,
+        avatarUrl: (await avatarUrlsFor(app.db, [request.user!.id])).get(request.user!.id) ?? request.user!.avatarUrl,
+      },
       instancePermissions: [...request.user!.instancePermissions],
       projectPermissions: await projectPermissionsMap(app.db, request.user!),
       departmentPermissions: await departmentPermissionsMap(app.db, request.user!.id),

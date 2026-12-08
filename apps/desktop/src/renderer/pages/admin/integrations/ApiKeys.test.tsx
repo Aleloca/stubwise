@@ -87,6 +87,21 @@ describe("Amministrazione → API keys", () => {
     expect(state.instance.apiKeys.find((k) => k.name === "Report settimanale")!.projectRoleId).toBe(remap.get(viewer.id));
   });
 
+  it("modificando solo il nome una chiave col ruolo eliminato non riceve un ruolo (review della #195)", async () => {
+    const key = state.instance.apiKeys.find((k) => k.id === "key-seed-acme")!;
+    key.projectRoleId = "role-eliminato";
+    const user = userEvent.setup();
+    renderRoute("/admin/api-keys", ROBERTA);
+    await heading();
+    await user.click(within(await list()).getByRole("button", { name: "Edit Dashboard Acme" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit Dashboard Acme" });
+    await user.clear(within(dialog).getByLabelText("Name"));
+    await user.type(within(dialog).getByLabelText("Name"), "Dashboard Acme 2");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(key.name).toBe("Dashboard Acme 2"));
+    expect(key.projectRoleId).toBe("role-eliminato");
+  });
+
   it("finché i ruoli non sono caricati «Create key» è spento", async () => {
     const user = userEvent.setup();
     renderRoute("/admin/api-keys", ROBERTA);
@@ -113,6 +128,17 @@ describe("Amministrazione → API keys", () => {
     expect(row).toHaveTextContent("View only");
     expect(row).toHaveTextContent("+1 you can't see");
     expect(within(row).queryByRole("button")).toBeNull();
+  });
+
+  it("una revocata il cui ruolo di progetto è stato eliminato dice «Deleted role»", async () => {
+    // Una revocata non blocca l'eliminazione del ruolo (review della #194): il server manda projectRole null.
+    state.instance.apiKeys.find((k) => k.id === "key-seed-import")!.projectRoleId = "role-gone";
+    const user = userEvent.setup();
+    renderRoute("/admin/api-keys", ROBERTA);
+    await list();
+    await user.click(screen.getByRole("switch", { name: "Show revoked" }));
+    const row = await within(await list()).findByRole("listitem", { name: /Vecchio import/ });
+    expect(row).toHaveTextContent("Project role: Deleted role");
   });
 
   it("revocare chiede conferma e la riga sparisce dall'elenco attivo", async () => {

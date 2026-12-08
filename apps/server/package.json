@@ -14,6 +14,8 @@
     "resync:webhooks": "tsx scripts/resync-webhooks.ts",
     "backfill:pr-states": "tsx scripts/backfill-pr-states.ts",
     "reset:second-factor": "tsx src/scripts/reset-second-factor.ts",
+    "api:check": "tsx scripts/api-contract.ts --check",
+    "api:snapshot": "tsx scripts/api-contract.ts --update",
     "build": "tsc -p tsconfig.build.json && tsc -p tsconfig.scripts-build.json",
     "test": "pnpm --filter @stubwise/sdk... --filter @stubwise/db... --filter @stubwise/google... --filter @stubwise/embeddings... --filter @stubwise/docs-engine... --filter @stubwise/notifications... --filter @stubwise/agent... build && vitest run ${VITEST_SHARD:+--shard=$VITEST_SHARD}",
     "typecheck": "tsc --noEmit && tsc -p scripts/tsconfig.json"

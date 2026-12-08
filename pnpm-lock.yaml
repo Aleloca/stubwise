@@ -163,9 +163,6 @@ importers:
       '@astrojs/check':
         specifier: ^0.9.0
         version: 0.9.9(prettier@3.8.4)(typescript@5.9.3)
-      '@stubwise/server':
-        specifier: workspace:*
-        version: link:../server
       starlight-links-validator:
         specifier: 0.24.1
         version: 0.24.1(@astrojs/starlight@0.40.0(astro@6.4.6(@types/node@25.9.2)(jiti@2.7.0)(lightningcss@1.32.0)(rollup@4.61.1)(terser@5.51.2)(tsx@4.22.4)(yaml@2.9.0))(typescript@5.9.3))(astro@6.4.6(@types/node@25.9.2)(jiti@2.7.0)(lightningcss@1.32.0)(rollup@4.61.1)(terser@5.51.2)(tsx@4.22.4)(yaml@2.9.0))
