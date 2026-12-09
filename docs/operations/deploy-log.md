@@ -8580,19 +8580,29 @@ deploy o di un rollback che la tocca.
                       and e.created_at >= c.decided_at
                       and coalesce(e.payload->>'closureId', '') <> c.id::text);
 
-  -- 2. la proposta eseguita dal giro torna chiusa da una mail come prima del 3 dic 2026
-  with giri(id) as (values ('<giro>'::uuid))
-  update email_proposals p set status = 'ignored', results = null, auto_done = null, decided_by_user_id = null, decided_at = null,
+  -- 2. la proposta CHIUSA dal giro (la sua chiusura finale, non un parziale) torna chiusa da una mail come prima del 3 dic 2026;
+  --    restano le azioni chiuse da sole FUORI dal giro (0263: `auto_done` e i loro `results`), e la riga della chiusura (per «Riapri»)
+  with giri(id) as (values ('<giro>'::uuid)),
+  del_giro as (select c.id from closures c where c.backfill_run_id in (select id from giri)
+                and c.target_kind = 'email_proposal' and c.state = 'applied')
+  update email_proposals p set status = 'ignored', decided_by_user_id = null, decided_at = null,
+         auto_done = nullif((select coalesce(jsonb_agg(d), '[]'::jsonb) from jsonb_array_elements(coalesce(p.auto_done, '[]'::jsonb)) d
+                              where d->>'closureId' is null or (d->>'closureId')::uuid not in (select id from del_giro)), '[]'::jsonb),
+         results = (select jsonb_agg(r) from jsonb_array_elements(coalesce(p.results, '[]'::jsonb)) r
+                     where exists (select 1 from jsonb_array_elements(coalesce(p.auto_done, '[]'::jsonb)) d
+                                    where (d->>'closureId' is null or (d->>'closureId')::uuid not in (select id from del_giro))
+                                      and d->'result'->>'kind' = r->>'kind' and d->'result'->>'id' = r->>'id')),
          outcome = jsonb_build_object('type', 'resolved_by_message', 'byEmailMessageId', p.outcome->>'byEmailMessageId'),
          updated_at = now()
    where p.status = 'actioned' and p.outcome->>'type' = 'already_done' and p.outcome->>'auto' = 'true'
      and exists (select 1 from closures c where c.backfill_run_id in (select id from giri)
-                  and c.target_kind = 'email_proposal' and c.target_id = p.id and c.state = 'applied');
+                  and c.target_kind = 'email_proposal' and c.target_id = p.id and c.state = 'applied'
+                  and coalesce(c.previous->>'partial', '') <> 'true');
 
   -- 2b. una proposta chiusa dal giro solo IN PARTE (0263, per azione): resta aperta, e tornano aperte le azioni chiuse dal giro
   with giri(id) as (values ('<giro>'::uuid)),
   fatte as (select c.id from closures c where c.backfill_run_id in (select id from giri)
-             and c.target_kind = 'email_proposal' and c.action_indices is not null and c.state = 'applied')
+             and c.target_kind = 'email_proposal' and c.previous->>'partial' = 'true' and c.state = 'applied')
   update email_proposals p
      set auto_done = nullif((select coalesce(jsonb_agg(d), '[]'::jsonb) from jsonb_array_elements(p.auto_done) d
                               where d->>'closureId' is null or (d->>'closureId')::uuid not in (select id from fatte)), '[]'::jsonb),
@@ -8604,10 +8614,11 @@ deploy o di un rollback che la tocca.
    where p.status in ('classified', 'proposed') and p.auto_done is not null
      and exists (select 1 from jsonb_array_elements(p.auto_done) d where (d->>'closureId')::uuid in (select id from fatte));
 
-  -- 3. via le righe di ciò che è nato chiuso dal giro e le chiusure per azione delle proposte (non un «Riapri» di una persona: quella traccia resta)
+  -- 3. via le righe di ciò che è nato chiuso dal giro e le sue chiusure PARZIALI delle proposte (`previous.partial`); la chiusura
+  --    finale di una proposta resta (per «Riapri»), e un «Riapri» di una persona pure
   with giri(id) as (values ('<giro>'::uuid))
   delete from closures c where c.backfill_run_id in (select id from giri) and c.state <> 'reopened'
-     and (c.source_code like 'proposal:%' or (c.target_kind = 'email_proposal' and c.action_indices is not null));
+     and (c.source_code like 'proposal:%' or (c.target_kind = 'email_proposal' and c.previous->>'partial' = 'true'));
 
   -- 4. le task chiuse da sole dal giro: si riaprono
   with giri(id) as (values ('<giro>'::uuid)),
@@ -8649,6 +8660,7 @@ deploy o di un rollback che la tocca.
   with giri(id) as (values ('<giro>'::uuid))
   delete from closures c
    where c.backfill_run_id in (select id from giri) and c.state = 'suggested';
+  
   ```
   Con più giri: `values ('<giro1>'::uuid), ('<giro2>'::uuid)`. ⚠️ Una task
   riaperta così porta una riga `reopened`: da lì non si chiude più da sola
