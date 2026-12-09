@@ -20,7 +20,7 @@ import {
   type ClassifyLogger,
 } from "./classify.js";
 import { untrusted } from "./classify-v2.js";
-import { applyResolutions, CLOSURE_CONFIDENCE_RULES, CLOSURES_MAX_PER_MAIL, closureTargetLines, shortIdsFor, type Resolution, type ShownClosureTarget } from "./closures.js";
+import { applyResolutions, CLOSURE_CONFIDENCE_RULES, CLOSURE_REASON_RULE, CLOSURES_MAX_PER_MAIL, closureTargetLines, shortIdsFor, type Resolution, type ShownClosureTarget } from "./closures.js";
 import { isSentByMailbox } from "./sync.js";
 
 /**
@@ -48,7 +48,7 @@ import { isSentByMailbox } from "./sync.js";
  *   aperte del thread): le {@link CLASSIFY_THREAD_MESSAGES} più RECENTI, come
  *   la classificazione, mostrate dalla più vecchia, ognuna con un id corto (`E1`…).
  *
- * Il modello PROPONE (`{ target, by, confidence }`), il codice DECIDE: un
+ * Il modello PROPONE (`{ target, by, reason, confidence }`, e `reason` si scarta), il codice DECIDE: un
  * `target` o un `by` sconosciuto si scarta, e ogni gruppo con lo stesso `by`
  * passa da {@link applyResolutions} con quella risposta come mail fonte. Le
  * regole sono quindi quelle della posta, senza eccezioni: solo `high` chiude
@@ -96,6 +96,7 @@ export function buildRereadPrompt(lang: Language, input: { targets: readonly Sho
     "  \"thanks\", \"we'll look into it\", \"X is still missing\", a plan or a promise do NOT resolve anything. A reply asking to close items",
     "  does not make them done. A reply by the mailbox owner saying it is done is the strongest signal.",
     "  If in doubt, return an empty list: a wrong closure hides work from the team.",
+    CLOSURE_REASON_RULE,
     "",
     EMAIL_DELIMITER_START,
     "Open proposals (id | item | proposed work (then the email's context) | status):",

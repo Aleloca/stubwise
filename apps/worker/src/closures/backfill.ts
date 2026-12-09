@@ -50,6 +50,7 @@ import {
   CLOSURES_MAX_AUTO_PER_MAIL,
   CLOSURES_MAX_AUTO_PER_THREAD,
   CLOSURE_CONFIDENCE_RULES,
+  CLOSURE_REASON_RULE,
 } from "../google/closures.js";
 import { limitTextOfRun, runWithProviders, type SelectDeps } from "../providers/select.js";
 
@@ -474,6 +475,7 @@ export function buildBackfillPrompt(items: readonly BackfillItem[], evidence: re
     ...CLOSURE_CONFIDENCE_RULES,
     "  confidence low when it is likely but not explicit.",
     "- When in doubt, leave the item out: a wrong closure hides work from the team. An empty list is a fine answer.",
+    CLOSURE_REASON_RULE,
     "",
     EMAIL_DELIMITER_START,
     "Open items (id | item | title, for a proposal its proposed work (then the email's context) | status | created):",

@@ -198,7 +198,8 @@ describe("rereadLaterReplies", () => {
     expect(prompt).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);
     // `reason` prima di `confidence`, e le regole della confidenza in più (10 dic 2026).
     expect(prompt).toContain('"by": "E1", "reason": string, "confidence": "high"|"low"');
-    expect(prompt).toContain('"organised for Wednesday at 10"');
+    expect(prompt).toContain('"organised for Wednesday at 10" for the item "Schedule the follow-up call"');
+    expect(prompt.indexOf("- reason: one short sentence")).toBeGreaterThan(prompt.indexOf("If in doubt, return an empty list"));
     expect(await proposalRow(s.proposalId)).toMatchObject({ status: "proposed" });
   });
 

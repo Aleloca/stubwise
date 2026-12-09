@@ -980,7 +980,8 @@ describe("la confidenza con un perché (10 dic 2026)", () => {
     await runBackfill(deps(runner, lines, true), options({ dry: true }));
     const prompt = runner.calls[0]!.prompt;
     expect(prompt).toContain('{"target": "T1", "evidence": ["E3", "N2"], "reason": string, "confidence": "high"|"low"}');
-    expect(prompt).toContain('"organised for Wednesday at 10"');
+    expect(prompt).toContain('"organised for Wednesday at 10" for the item "Schedule the follow-up call"');
+    expect(prompt.indexOf("- reason: one short sentence")).toBeGreaterThan(prompt.indexOf("confidence low when it is likely but not explicit"));
     expect(prompt).toContain("a plan, a promise,");
     expect(lines.join("\n")).toContain("chiuderebbe da sola");
     expect(lines.join("\n")).not.toContain("REASON SEGRETO");

@@ -104,11 +104,21 @@ export type Resolution = { target: string; confidence: "high" | "low" };
  * un piano, una promessa, un «grazie» restano non prove.
  */
 export const CLOSURE_CONFIDENCE_RULES: readonly string[] = [
-  "  Also explicit: the mailbox owner saying in the first person that they did, organised, sent or scheduled exactly that thing",
-  "  (\"organised for Wednesday at 10\"), even without the words \"done\" or \"resolved\"; the work done in a different way that the",
-  "  item's description allows; a confirmation by the person who asked for it.",
-  "- reason: one short sentence in English that quotes the evidence; write it BEFORE choosing confidence.",
+  "  Also explicit, even without the words \"done\" or \"resolved\": the mailbox owner saying in the first person that they did or sent",
+  "  exactly the thing the item asks for; and, ONLY when the item itself is to arrange, schedule or send something, that they arranged",
+  "  or scheduled it (\"organised for Wednesday at 10\" for the item \"Schedule the follow-up call\"). Scheduling an event or a piece of work",
+  "  that has still to happen is a plan, not evidence (\"organised for Wednesday\" for the item \"Alignment call\", \"deploy scheduled for",
+  "  Friday\" for the item \"Deploy the release\"); sending only a part (\"the first draft\") is a partial step.",
+  "  The work done in a different way counts only when the description shown in the item explicitly allows that way.",
+  "  A confirmation THAT IT IS DONE (or working) by the person who asked for it is explicit; agreeing to the plan (\"ok, go ahead\") is not.",
 ];
+
+/**
+ * Il perché della confidenza (10 dic 2026): una riga a sé, da mettere DOPO le
+ * non prove, così non spezza le liste dei prompt. `reason` precede
+ * `confidence` nella forma della risposta; gli schemi lo scartano.
+ */
+export const CLOSURE_REASON_RULE = "- reason: one short sentence in English that quotes the evidence; write it BEFORE choosing confidence.";
 
 /** Una voce del thread come entra nel prompt: col suo id corto. */
 export interface ShownClosureTarget extends ThreadClosureTarget {

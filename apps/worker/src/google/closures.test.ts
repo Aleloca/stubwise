@@ -234,10 +234,13 @@ describe("il prompt delle risoluzioni", () => {
     const prompt = buildClassifyV2Prompt("it", { ...input, closureTargets: shown });
     expect(prompt).toContain('"resolutions": [{"target": "T1", "reason": string, "confidence": "high"|"low"}]');
     // Le regole della confidenza in più (10 dic 2026), senza allentare le non prove.
-    expect(prompt).toContain('"organised for Wednesday at 10"');
-    expect(prompt).toContain("the work done in a different way that the");
-    expect(prompt).toContain("a confirmation by the person who asked for it.");
+    expect(prompt).toContain('"organised for Wednesday at 10" for the item "Schedule the follow-up call"');
+    expect(prompt).toContain("Scheduling an event or a piece of work");
+    expect(prompt).toContain("only when the description shown in the item explicitly allows that way");
+    expect(prompt).toContain("A confirmation THAT IT IS DONE (or working) by the person who asked for it is explicit");
     expect(prompt).toContain("a plan or a promise do NOT resolve anything");
+    // `reason` dopo le non prove e «If in doubt»: non spezza la lista delle regole.
+    expect(prompt.indexOf("- reason: one short sentence")).toBeGreaterThan(prompt.indexOf("If in doubt, return an empty list"));
     const inside = prompt.slice(prompt.indexOf(EMAIL_DELIMITER_START), prompt.indexOf(EMAIL_DELIMITER_END));
     expect(inside).toContain("- T1 | task NEG-1 | La task | status: in_progress");
     expect(inside).toContain("- R1 | request NEG-R1 | La richiesta | status: new");
