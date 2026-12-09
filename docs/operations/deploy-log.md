@@ -9118,3 +9118,66 @@ deploy o di un rollback che la tocca.
   ```
   Le migrazioni non si annullano: tabelle e trigger restano, innocui.
 
+- **«Proposte superate» (9 dic 2026)**: ramo `pr/proposte-superate`.
+  Design `docs/plans/2026-12-09-proposte-superate-design.md`, piano accanto;
+  regole in `docs/invariants/closures.md` (sezioni «La rilettura delle
+  risposte», «I rilasci sulle proposte», «Il backfill»). Tre parti:
+  - A: una proposta nata tardi rilegge le risposte già classificate del thread
+    (operazione `mail_reread`, dopo la pubblicazione) e si chiude da sola
+    come «Già fatta» se una la dice fatta;
+  - B: il backfill vede le proposte nate tardi e le mail inviate prima della
+    #188;
+  - C: la nota di rilascio propone anche le proposte della posta aperte
+    («Sembra fatta · rilascio» sulla card della proposta, `seemsDoneBy`
+    derivato a lettura).
+
+  Migrazione **0262**: solo i CHECK `agent_runs_operation_chk` e
+  `ai_model_settings_operation_chk` con `mail_reread`. Nessuna env (il
+  modello della rilettura segue `GMAIL_MODEL`), nessun changeset. La copia
+  congelata dell'API cambia: l'enum delle operazioni di
+  `/api/settings/models`.
+
+  **Ordine**:
+  1. backup del DB;
+  2. `server` (0262), poi aspetta che sia healthy;
+  3. `worker`, senza lavoro vivo («Worker fail-on-restart»);
+  4. `caddy`.
+
+  **Dopo il deploy, prima del giro notturno delle 02:00** (una card di
+  rilascio sulle proposte non ferma più il backfill, ma la lista da
+  approvare cambierebbe):
+  ```sh
+  docker compose exec worker node dist/closures/backfill.js --dry
+  ```
+  La lista va al maintainer, compreso «dipende dall'ammissione della mail
+  inviata prima della #188». Al suo sì, lo stesso comando senza `--dry`.
+  L'id del giro è stampato in testa.
+
+  **Controllo**:
+  ```sql
+  -- righe dei rilasci sulle proposte: solo suggested/applied/dismissed, nessuna card a sé
+  select state, count(*) from closures where target_kind = 'email_proposal' and source = 'release' group by 1;
+  -- mail ammesse dal giro del backfill
+  select count(*) from email_messages where outcome->>'type' = 'admitted_by_backfill';
+  ```
+
+  **Rollback del giro del backfill** (prima, o senza scendere d'immagine):
+  il rollback del giro della voce «Chiusure automatiche» per `closures` e
+  proposte, poi le mail ammesse:
+  ```sql
+  update email_messages
+     set admitted = false, classification_state = null, status = 'new', outcome = null
+   where outcome->>'type' = 'admitted_by_backfill'
+     and outcome->>'backfillRunId' = '<id del giro>';
+  ```
+
+  **Rollback dell'immagine**: `worker` prima, poi `server` e `caddy`
+  insieme. ⚠️ Prima della discesa del server, le righe `suggested` sulle
+  proposte vanno chiuse, altrimenti il server di prima le mostrerebbe come
+  card «Sembra fatta» a sé:
+  ```sql
+  update closures set state = 'dismissed', decided_at = now()
+   where target_kind = 'email_proposal' and state = 'suggested';
+  ```
+  La 0262 non si annulla: il CHECK allargato è innocuo, e le righe
+  `agent_runs` `mail_reread` restano.
