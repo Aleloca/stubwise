@@ -4,6 +4,8 @@ import {
   commitSummaries,
   docGenerations,
   docPages,
+  emailMessages,
+  emailProposals,
   nightlyItems,
   notifications,
   projects,
@@ -12,7 +14,7 @@ import {
   repositories,
   tickets,
 } from "@stubwise/db";
-import { roleInsert, seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
+import { roleInsert, seedEmailMessage, seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { RELEASE_RESOLVES_END_MARKER, RELEASE_RESOLVES_START_MARKER, releaseBlockMarkers } from "@stubwise/docs-engine";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -59,6 +61,7 @@ afterEach(async () => {
   const db = testDb.db;
   closureFault.fail = false;
   await db.delete(closures);
+  await db.delete(emailProposals);
   await db.delete(tickets);
   await db.delete(backlogItems);
   await db.delete(nightlyItems);
@@ -538,6 +541,81 @@ describe("runReleaseItem: le card di chiusura dai rilasci", () => {
     expect(codes.at(-1)).toBe(old.code);
     expect(codes).not.toContain(done.code);
     expect(codes).not.toContain(converted.code);
+  });
+
+  /**
+   * Proposte superate, parte C: le proposte della posta aperte del progetto
+   * entrano nello stesso run con un codice sintetico (`P1`…) e diventano una
+   * riga `suggested` con fonte `release` — mai una chiusura.
+   */
+  async function newProposal(o: { summary?: string; status?: "proposed" | "classified" | "actioned"; uncertain?: string[]; audience?: "mail_recipients" | "mailbox_owner"; createdAt?: Date } = {}) {
+    const { messageId } = await seedEmailMessage(testDb.db);
+    if (o.uncertain) await testDb.db.update(emailMessages).set({ uncertainProjectIds: o.uncertain }).where(eq(emailMessages.id, messageId));
+    const [row] = await testDb.db
+      .insert(emailProposals)
+      .values({
+        emailMessageId: messageId,
+        projectId,
+        status: o.status ?? "proposed",
+        audience: o.audience ?? "mail_recipients",
+        classification: { summary: o.summary ?? "Spostare DB Hotel a Verona", actions: [] },
+        ...(o.createdAt ? { createdAt: o.createdAt } : {}),
+      })
+      .returning({ id: emailProposals.id });
+    return row!.id;
+  }
+
+  it("una proposta aperta entra nel prompt come P1 fra i delimitatori; RESOLVES P1 → riga `suggested` con fonte `release`, la proposta resta aperta", async () => {
+    const gen = await seedCurrentGeneration(testDb.db, repositoryId, sha("0"));
+    await seedTwoCommits(gen);
+    const proposal = await newProposal({ summary: "Login con OTP per il cliente" });
+    const r = await seedRelease();
+    const { deps, run } = makeDeps({ output: withResolves(r.code, "Login", ["P1"]) });
+    expect((await runReleaseItem(deps, repoFor(gen), await enqueueAndClaim(deps, repoFor(gen)))).status).toBe("done");
+    const prompt = run.mock.calls[0]![0].prompt;
+    const inside = prompt.slice(prompt.indexOf("<<<OPEN MAIL PROPOSALS"), prompt.indexOf("OPEN MAIL PROPOSALS>>>"));
+    expect(inside).toContain("- P1 :: Login con OTP per il cliente");
+    expect(prompt).not.toContain(proposal);
+    const rows = await closureRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ targetKind: "email_proposal", targetId: proposal, state: "suggested", auto: false, source: "release", sourceRef: r.id, sourceCode: r.code });
+    const [after] = await testDb.db.select({ status: emailProposals.status }).from(emailProposals).where(eq(emailProposals.id, proposal));
+    expect(after!.status).toBe("proposed");
+  });
+
+  it("un codice di proposta inventato (P9) si scarta; un oggetto di commit che dice «P1» non fa card", async () => {
+    const gen = await seedCurrentGeneration(testDb.db, repositoryId, sha("0"));
+    await seedCommitSummary(testDb.db, repositoryId, sha("1"), { subject: "fix: P1 del login", files: ["src/a.ts"] });
+    await seedCommitSummary(testDb.db, repositoryId, sha("2"), { subject: "feat: altro", files: ["src/b.ts"] });
+    await newProposal();
+    const r = await seedRelease();
+    const { deps } = makeDeps({ output: withResolves(r.code, "Login", ["P9"]) });
+    expect((await runReleaseItem(deps, repoFor(gen), await enqueueAndClaim(deps, repoFor(gen)))).status).toBe("done");
+    expect(await closureRows()).toEqual([]);
+  });
+
+  it("loadOpenItems: le proposte condivise aperte, le più vecchie per prime, con P1…; fuori «Quale progetto?», `mailbox_owner` e le decise", async () => {
+    const newer = await newProposal({ summary: "Nuova" });
+    const older = await newProposal({ summary: "Vecchia", status: "classified", createdAt: new Date("2026-01-01T00:00:00Z") });
+    await newProposal({ summary: "Incerta", uncertain: [projectId, projectId] });
+    await newProposal({ summary: "Privata", audience: "mailbox_owner" });
+    await newProposal({ summary: "Decisa", status: "actioned" });
+    const task = await newTask();
+    const items = await loadOpenItems(testDb.db, projectId);
+    expect(items.filter((i) => i.kind === "email_proposal").map((i) => [i.code, i.id, i.title])).toEqual([
+      ["P1", older, "Vecchia"],
+      ["P2", newer, "Nuova"],
+    ]);
+    expect(items.map((i) => i.code)).toContain(task.code);
+  });
+
+  it("Docs notturni spenti: nessuna proposta caricata e nessuna card, come per le task", async () => {
+    await newProposal();
+    const r = await seedRelease();
+    const { deps, run } = makeDeps({ subjectsOf: { [r.mergeSha]: ["fix: P1"] } });
+    expect((await runReleaseItem(deps, repoFor(null, false), await enqueueAndClaim(deps, repoFor(null, false)))).status).toBe("done");
+    expect(run).not.toHaveBeenCalled();
+    expect(await closureRows()).toEqual([]);
   });
 
   it("codesInSubjects: parola intera, senza maiuscole; MEE-1 non è MEE-12 né XMEE-1", () => {
