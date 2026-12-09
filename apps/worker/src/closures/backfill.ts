@@ -165,6 +165,10 @@ export interface BackfillItem {
   code: string | null;
   title: string;
   status: string;
+  /**
+   * La nascita della voce: le prove valgono solo DOPO. Il `created_at` per task e
+   * richieste; per una proposta il `received_at` della sua mail d'origine.
+   */
   createdAt: Date;
   /** Solo per una richiesta: le task legate (contesto, non prova). */
   links: { code: string; status: string }[];
@@ -228,9 +232,14 @@ export async function loadOpenItems(db: Db, project: { id: string; code: string 
     .from(backlogItems)
     .where(and(eq(backlogItems.projectId, project.id), inArray(backlogItems.status, [...OPEN_REQUEST])))
     .orderBy(asc(backlogItems.createdAt), asc(backlogItems.id));
+  // La NASCITA di una proposta è il `received_at` della sua mail d'origine, non il
+  // `created_at` della riga («Proposte superate», 9 dic 2026): una proposta nata
+  // tardi (classificata dopo le risposte del thread) ha già le prove prima della
+  // sua riga, e con `created_at` non le vedrebbe mai.
   const proposalRows = await db
-    .select({ id: emailProposals.id, status: emailProposals.status, classification: emailProposals.classification, createdAt: emailProposals.createdAt })
+    .select({ id: emailProposals.id, status: emailProposals.status, classification: emailProposals.classification, createdAt: emailProposals.createdAt, bornAt: emailMessages.receivedAt })
     .from(emailProposals)
+    .innerJoin(emailMessages, eq(emailMessages.id, emailProposals.emailMessageId))
     .where(and(eq(emailProposals.projectId, project.id), eq(emailProposals.audience, "mail_recipients"), inArray(emailProposals.status, [...OPEN_PROPOSAL])))
     .orderBy(asc(emailProposals.createdAt), asc(emailProposals.id));
 
@@ -259,7 +268,7 @@ export async function loadOpenItems(db: Db, project: { id: string; code: string 
       code: null,
       title: typeof p.classification.summary === "string" ? p.classification.summary.slice(0, 200) : "",
       status: p.status,
-      createdAt: p.createdAt,
+      createdAt: p.bornAt,
       links: [],
     })),
   ];
@@ -462,6 +471,55 @@ export function buildBackfillPrompt(items: readonly BackfillItem[], evidence: re
   ].join("\n");
 }
 
+/**
+ * Il deploy della #188 (4 dic 2026, 12:47 Europe/Rome): da lì la posta INVIATA
+ * dal titolare della casella (etichetta `SENT`) entra ammessa e si classifica.
+ * Quella mandata PRIMA non è mai stata ammessa, quindi non è una prova né una
+ * fonte (`source_not_admitted`), e le risposte «fatto» di quei giorni non hanno
+ * chiuso niente. È la sola posta che il backfill ammette, ed è chiusa nel
+ * tempo: dopo questa data l'ammissione la decide la sincronizzazione.
+ */
+export const POSTA_INVIATA_AMMESSA_DAL = new Date("2026-12-04T11:47:00Z");
+
+/**
+ * Il passo preliminare («Proposte superate», 9 dic 2026, scelta 1 dopo la
+ * revisione): le mail INVIATE dal titolare (`isSentByMailbox`, mai il `From`)
+ * prima di {@link POSTA_INVIATA_AMMESSA_DAL}, non ammesse, nel thread della
+ * STESSA casella della mail d'origine di una proposta aperta in esame, e dopo
+ * di lei (prima non sarebbero una prova). Le porta ad `admitted = true`,
+ * `classification_state = 'done'` e `status = 'ignored'`, lo stato di una
+ * inviata classificata senza proposte: fuori dalla coda, nessun run pagato.
+ * Da lì sono prove e fonti come le altre. Con `dry` non scrive niente e dice
+ * solo quali ammetterebbe. Restituisce gli id.
+ */
+export async function admitSentBeforeIssue188(db: Db, proposalIds: readonly string[], opts: { dry: boolean }): Promise<string[]> {
+  if (proposalIds.length === 0) return [];
+  const origin = sql`exists (select 1 from ${emailProposals} ep join ${emailMessages} o on o.id = ep.email_message_id
+    where ep.id in (${sql.join(proposalIds.map((id) => sql`${id}`), sql`, `)})
+      and o.account_id = ${emailMessages.accountId} and o.thread_id = ${emailMessages.threadId}
+      and o.received_at < ${emailMessages.receivedAt})`;
+  const candidates = await db
+    .select({ id: emailMessages.id, labels: emailMessages.labels })
+    .from(emailMessages)
+    .where(
+      and(
+        eq(emailMessages.admitted, false),
+        eq(emailMessages.kind, "email"),
+        sql`'SENT' = any(${emailMessages.labels})`,
+        sql`${emailMessages.receivedAt} < ${POSTA_INVIATA_AMMESSA_DAL.toISOString()}::timestamptz`,
+        origin,
+      ),
+    )
+    .orderBy(asc(emailMessages.receivedAt), asc(emailMessages.id));
+  const ids = candidates.filter((m) => isSentByMailbox({ labelIds: m.labels })).map((m) => m.id);
+  if (ids.length === 0 || opts.dry) return ids;
+  await db
+    .update(emailMessages)
+    .set({ admitted: true, classificationState: "done", status: "ignored" })
+    .where(and(inArray(emailMessages.id, ids), eq(emailMessages.admitted, false)));
+  return ids;
+}
+
 /** Una voce che il backfill non porta al modello: ha già una card aperta o una decisione (lo stato più recente). */
 export interface BackfillSkipped {
   kind: ClosureTargetKind;
@@ -481,11 +539,14 @@ async function alreadyDecided(db: Db, items: readonly Omit<BackfillItem, "shortI
   const out = new Map<string, BackfillSkipped["state"]>();
   if (items.length === 0) return out;
   const rows = await db
-    .select({ kind: closures.targetKind, id: closures.targetId, state: closures.state })
+    .select({ kind: closures.targetKind, id: closures.targetId, state: closures.state, source: closures.source })
     .from(closures)
     .where(inArray(closures.targetId, items.map((i) => i.id)))
     .orderBy(desc(closures.createdAt));
   for (const r of rows) {
+    // L'indicazione di un rilascio su una proposta («Sembra fatta · rilascio») non è
+    // la decisione di una persona: la proposta resta da controllare (9 dic 2026).
+    if (r.kind === "email_proposal" && r.state === "suggested" && r.source === "release") continue;
     const key = `${r.kind}:${r.id}`;
     if (!out.has(key)) out.set(key, r.state);
   }
@@ -846,6 +907,18 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
   const batches: BackfillBatch[] = [];
   const skipped = new Map<string, BackfillSkipped[]>();
   for (const p of projectRows) {
+    // Prima delle prove: le inviate prima della #188 nei thread delle proposte in esame.
+    const open = await loadOpenItems(db, p);
+    const decided = await alreadyDecided(db, open);
+    const examined = open.filter((i) => i.kind === "email_proposal" && !decided.has(`${i.kind}:${i.id}`)).map((i) => i.id);
+    const admitted = await admitSentBeforeIssue188(db, examined, { dry: opts.dry });
+    if (admitted.length > 0) {
+      out(
+        opts.dry
+          ? `${p.code}: ammetterebbe ${admitted.length} mail inviate prima della #188 (${admitted.join(", ")}); le loro prove contano solo nel giro vero.`
+          : `${p.code}: ammesse ${admitted.length} mail inviate prima della #188 (${admitted.join(", ")}).`,
+      );
+    }
     const built = await buildBatches(db, p, opts.batch);
     batches.push(...built.batches);
     skipped.set(p.id, built.skipped);
