@@ -79,8 +79,9 @@ export async function publishSharedProposals(
           .set({ status: "ignored", outcome: { type: "no_recipients" } })
           .where(and(eq(emailProposals.id, proposal.id), eq(emailProposals.status, "classified")))
           .returning({ id: emailProposals.id });
-        // «Sembra fatta» da un rilascio (proposte superate, parte C): chiusa, la riga si chiude.
-        if (closed) await settleProposalSuggestion(tx, { proposalId: proposal.id, state: "dismissed", actorId: null });
+        // «Sembra fatta» da un rilascio (proposte superate, parte C): nessuna
+        // persona ha deciso, la riga si CANCELLA (un «Riproponi» la rilascia libera).
+        if (closed) await settleProposalSuggestion(tx, { proposalId: proposal.id, state: "removed", actorId: null });
       });
       continue;
     }
@@ -105,10 +106,15 @@ export async function publishSharedProposals(
     };
     const events = new Map(recipients.map((userId) => [userId, eventFor(userId)]));
     if ([...events.values()].some((e) => !e)) {
-      await db
-        .update(emailProposals)
-        .set({ status: "failed", error: "nessuna azione pubblicabile" })
-        .where(and(eq(emailProposals.id, proposal.id), eq(emailProposals.status, "classified")));
+      await db.transaction(async (tx) => {
+        const [failed] = await tx
+          .update(emailProposals)
+          .set({ status: "failed", error: "nessuna azione pubblicabile" })
+          .where(and(eq(emailProposals.id, proposal.id), eq(emailProposals.status, "classified")))
+          .returning({ id: emailProposals.id });
+        // Come `no_recipients`: senza, un «Riproponi» farebbe ricomparire una riga vecchia.
+        if (failed) await settleProposalSuggestion(tx, { proposalId: proposal.id, state: "removed", actorId: null });
+      });
       continue;
     }
 

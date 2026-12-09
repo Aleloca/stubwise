@@ -756,6 +756,21 @@ describe("i rilasci sulle proposte (proposte superate, parte C): una card sulla 
     expect(await settleProposalSuggestion(db, { proposalId: randomUUID(), state: "dismissed", actorId: null })).toBe(0);
   });
 
+  it("settleProposalSuggestion con `removed` (un'uscita che non decide una persona) CANCELLA la riga: un rilascio successivo la ripropone", async () => {
+    const p = await proposal((await message(randomUUID())).id);
+    const rel = await release();
+    await db.transaction((tx) => suggestClosure(tx, { target: prop(p), source: viaRelease(rel) }));
+    expect(await db.transaction((tx) => settleProposalSuggestion(tx, { proposalId: p, state: "removed", actorId: null }))).toBe(1);
+    expect(await db.select().from(closures).where(eq(closures.targetId, p))).toEqual([]);
+    // «Riproponi» la riporta aperta: nessun `dismissed` blocca il rilascio dopo.
+    const again = await release();
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: prop(p), source: viaRelease(again) }))).toMatchObject({ ok: true, created: true });
+    // Con `dismissed` (una persona) invece la fonte release non ripropone più.
+    expect(await db.transaction((tx) => settleProposalSuggestion(tx, { proposalId: p, state: "dismissed", actorId: userId }))).toBe(1);
+    const third = await release();
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: prop(p), source: viaRelease(third) }))).toEqual({ ok: false, reason: "dismissed" });
+  });
+
   it("settleProposalSuggestion con `dismissed` e attore nullo (una strada automatica); tocca solo la riga di QUELLA proposta", async () => {
     const p = await proposal((await message(randomUUID())).id);
     const other = await proposal((await message(randomUUID())).id);

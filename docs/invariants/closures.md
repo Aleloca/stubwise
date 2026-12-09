@@ -164,15 +164,33 @@ Design `docs/plans/2026-12-09-proposte-superate-design.md`, parte C (9 dic
   lettura (una query per pagina), solo su una proposta aperta, mai scritto
   nel jsonb della notifica. Nessun bottone nuovo.
 - **Ogni uscita della proposta dallo stato aperto chiude la riga**, nella sua
-  transazione, con `settleProposalSuggestion` dello scrittore: Confirm e
-  Already done → `applied`; Ignore, conferma fallita, «Sposta su un altro
-  progetto», scelta del progetto (prima del DELETE), superata nel thread,
-  `no_recipients` → `dismissed`. La conferma con membri passa dalla
-  conferma. Allo spostamento l'indicazione NON passa alla proposta nuova.
-  Una chiusura dalla posta (`applyClosure`) usa già la riga aperta della voce.
+  transazione, con `settleProposalSuggestion` dello scrittore:
+  - Confirm e Already done → `applied`. È una riga con `auto = false` e
+    `previous` null: innocua, perché non entra in «Chiuse da sole» (solo
+    `auto`) e «Riapri» risponde `not_applied`;
+  - le decisioni di una PERSONA che dicono «non così» (Ignore, «Sposta su un
+    altro progetto», scelta del progetto, prima del DELETE) → `dismissed`: da
+    lì la fonte `release` non ripropone più quella proposta
+    (`closureDismissedFor`);
+  - le uscite che NON decide una persona (conferma fallita, `no_recipients`,
+    «nessuna azione pubblicabile» `classified` → `failed`, superata nel
+    thread) → la riga si CANCELLA (`removed`). Un `dismissed` lì
+    bloccherebbe per sempre i rilasci dopo un «Riproponi» (`failed` →
+    `classified`); una riga rimasta `suggested` invece ricomparirebbe come
+    `seemsDoneBy` vecchio.
+  La conferma con membri passa dalla conferma. Allo spostamento
+  l'indicazione NON passa alla proposta nuova. Una chiusura dalla posta, dalla
+  rilettura o dal backfill (`applyClosure`) usa già la riga aperta della voce
+  e la porta ad `applied`.
+- La card si scrive in una transazione, e `suggestClosure` BLOCCA la proposta
+  (`FOR UPDATE`) prima di rileggerla: una decisione che si incrocia aspetta, o
+  fa aspettare la card, e chi arriva secondo rilegge lo stato vero. Senza,
+  una proposta ignorata nel frattempo resterebbe con una riga `suggested`.
 - Chi chiude una proposta da una strada NUOVA chiami
-  `settleProposalSuggestion`: una riga rimasta `suggested` non si vede (la
-  vista la mostra solo su una proposta aperta), ma il rollback la conta.
+  `settleProposalSuggestion` con lo stato giusto (persona → `dismissed`,
+  automatica → `removed`): una riga rimasta `suggested` non si vede (la
+  vista la mostra solo su una proposta aperta), ma il rollback la conta, e un
+  «Riproponi» la farebbe ricomparire.
 
 ## Il backfill: lo script sulle voci aperte
 

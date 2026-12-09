@@ -575,7 +575,7 @@ describe("classificazione nuova: il thread (una proposta per richiesta)", () => 
     expect((next!.classification as { supersedesProposalIds?: string[] }).supersedesProposalIds).toEqual([open.proposal.id]);
   });
 
-  it("superata nel thread: la riga «Sembra fatta» di un rilascio sulla vecchia diventa `dismissed` (proposte superate, parte C)", async () => {
+  it("superata nel thread: la riga «Sembra fatta» di un rilascio sulla vecchia si CANCELLA (proposte superate, parte C: nessuna persona ha deciso)", async () => {
     const { ada, audin, account, threadId } = await setup();
     const open = await openProposal(account.id, threadId, audin, ada);
     const [suggested] = await db
@@ -584,8 +584,7 @@ describe("classificazione nuova: il thread (una proposta per richiesta)", () => 
       .returning();
     await seedMessage(account.id, { threadId, textExcerpt: "Aggiungete anche le colonne di fatturazione." });
     await classifyNewMessagesV2(deps(new FakeRunner([task(audin, "Export CSV con fatturazione", "integrates")])), account.id);
-    const [row] = await db.select().from(closures).where(eq(closures.id, suggested!.id));
-    expect(row).toMatchObject({ state: "dismissed", decidedByUserId: null });
+    expect(await db.select().from(closures).where(eq(closures.id, suggested!.id))).toEqual([]);
   });
 
   it("`new_request`, o il rapporto non detto: la proposta aperta RESTA, e ne nasce una seconda", async () => {

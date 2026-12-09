@@ -148,7 +148,7 @@ describe("publishSharedProposals", () => {
     expect(row).toMatchObject({ status: "ignored", outcome: { type: "no_recipients" } });
   });
 
-  it("nessun destinatario: la riga «Sembra fatta» di un rilascio sulla proposta diventa `dismissed` (proposte superate, parte C)", async () => {
+  it("nessun destinatario: la riga «Sembra fatta» di un rilascio sulla proposta si CANCELLA (proposte superate, parte C: nessuna persona ha deciso)", async () => {
     const s = await scenario();
     const [suggested] = await db
       .insert(closures)
@@ -157,9 +157,20 @@ describe("publishSharedProposals", () => {
     await db.delete(projectMembers).where(eq(projectMembers.projectId, s.project.id));
     await db.update(emailMessages).set({ ccAddresses: [] }).where(eq(emailMessages.id, s.message.id));
     await publishSharedProposals({ db, lang: "it" }, s.box.id);
-    const [row] = await db.select().from(closures).where(eq(closures.id, suggested!.id));
-    expect(row).toMatchObject({ state: "dismissed", decidedByUserId: null });
-    expect(row!.decidedAt).not.toBeNull();
+    expect(await db.select().from(closures).where(eq(closures.id, suggested!.id))).toEqual([]);
+  });
+
+  it("«nessuna azione pubblicabile» (classified → failed): la riga di un rilascio si CANCELLA, così un «Riproponi» non la fa ricomparire", async () => {
+    const s = await scenario();
+    await db.update(emailProposals).set({ classification: { version: 2, summary: "s", actions: [] } }).where(eq(emailProposals.id, s.proposal.id));
+    const [suggested] = await db
+      .insert(closures)
+      .values({ projectId: s.project.id, targetKind: "email_proposal", targetId: s.proposal.id, source: "release", sourceRef: randomUUID(), sourceCode: "AUD-V1", state: "suggested" })
+      .returning();
+    await publishSharedProposals({ db, lang: "it" }, s.box.id);
+    const [row] = await db.select().from(emailProposals).where(eq(emailProposals.id, s.proposal.id));
+    expect(row).toMatchObject({ status: "failed", error: "nessuna azione pubblicabile" });
+    expect(await db.select().from(closures).where(eq(closures.id, suggested!.id))).toEqual([]);
   });
 
   it("le proposte di prima (`mailbox_owner`) non passano da qui", async () => {

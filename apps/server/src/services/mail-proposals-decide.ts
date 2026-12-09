@@ -331,7 +331,9 @@ async function executeMailProposal(
         .returning({ id: emailProposals.id });
       if (updated) {
         await closeCards(tx, id);
-        await settleProposalSuggestion(tx, { proposalId: id, state: "dismissed", actorId: viewer.id });
+        // Fallita: nessuno ha deciso «non è fatta», la riga si CANCELLA (dopo un
+        // «Riproponi» un rilascio successivo la può riproporre).
+        await settleProposalSuggestion(tx, { proposalId: id, state: "removed", actorId: viewer.id });
       }
       return Boolean(updated);
     });

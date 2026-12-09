@@ -182,7 +182,7 @@ describe("ogni uscita dallo stato aperto chiude la riga `suggested`", () => {
     expect(await closureRow(closureId!)).toMatchObject({ state: "dismissed", decidedByUserId: ada.id });
   });
 
-  it("conferma FALLITA → `dismissed`", async () => {
+  it("conferma FALLITA → la riga si CANCELLA (nessuna persona ha detto «non è fatta»); «Riproponi», poi un rilascio nuovo: la riga rinasce", async () => {
     const { ada, proposal, closureId } = await seed();
     const [ticket] = await db.insert(tickets).values({ projectId, number: 900, title: "Sparita", type: "bug", priority: "medium", source: "manual" }).returning();
     await db
@@ -191,7 +191,19 @@ describe("ogni uscita dallo stato aperto chiude la riga `suggested`", () => {
       .where(eq(emailProposals.id, proposal.id));
     await db.delete(tickets).where(eq(tickets.id, ticket!.id));
     expect(await confirmMailProposal(db, ada, proposal.id, {}, "it")).toMatchObject({ ok: true, status: "failed" });
-    expect(await closureRow(closureId!)).toMatchObject({ state: "dismissed", decidedByUserId: ada.id });
+    expect(await db.select().from(closures).where(eq(closures.id, closureId!))).toEqual([]);
+    const res = await app.inject({ method: "POST", url: `/api/me/mail/email/${proposal.id}/repropose`, headers: ada.headers });
+    expect(res.statusCode).toBe(200);
+    // Il giro della pubblicazione la riporterebbe `proposed`: qui basta che sia di nuovo aperta.
+    await db.update(emailProposals).set({ status: "proposed" }).where(eq(emailProposals.id, proposal.id));
+    relSeq++;
+    const [again] = await db
+      .insert(releases)
+      .values({ code: `REL-V${relSeq}`, seq: relSeq, projectId, repositoryId, prUrl: "https://x/pr/2", title: "R2", mergeSha: `m${relSeq}${randomUUID().slice(0, 8)}`, mergedAt: new Date(), viaStubwise: false })
+      .returning();
+    const s = await db.transaction((tx) => suggestClosure(tx, { target: { kind: "email_proposal", id: proposal.id, projectId }, source: { kind: "release", releaseId: again!.id, code: again!.code } }));
+    expect(s).toMatchObject({ ok: true, created: true });
+    expect((await view(ada.headers, proposal.id)).seemsDoneBy).toEqual({ releaseId: again!.id, code: again!.code });
   });
 
   it("«Sposta su un altro progetto» → `dismissed`, e l'indicazione NON passa alla proposta nuova", async () => {

@@ -490,7 +490,7 @@ export function MailProposalCard({
         )}
         {/* Proposte superate, parte C: un rilascio sembra averla risolta. Solo
             un'indicazione: decidono i bottoni di sempre. */}
-        {p.seemsDoneBy && (
+        {p.seemsDoneBy && (status === "open" || status === "handed") && (
           <p data-seems-done={p.seemsDoneBy.releaseId} className="text-xs text-ink-muted">
             {t("mail.proposal.seemsDone")}{" "}
             {code && featureIntegrated("releases") ? (

@@ -514,10 +514,14 @@ async function loadOpenItemsSafely(deps: NightlyDeps, repo: NightlyRepo): Promis
 async function suggestFromRelease(deps: NightlyDeps, repo: NightlyRepo, release: PayloadRelease, items: readonly OpenItem[]): Promise<void> {
   for (const item of items) {
     try {
-      const res = await suggestClosure(deps.db, {
-        target: { kind: item.kind, id: item.id, projectId: repo.projectId },
-        source: { kind: "release", releaseId: release.id, code: release.code },
-      });
+      // In una transazione: `suggestClosure` blocca una proposta prima di
+      // rileggerla, e il lock vale solo dentro una transazione.
+      const res = await deps.db.transaction((tx) =>
+        suggestClosure(tx, {
+          target: { kind: item.kind, id: item.id, projectId: repo.projectId },
+          source: { kind: "release", releaseId: release.id, code: release.code },
+        }),
+      );
       if (!res.ok) deps.log(`[stubwise-worker] notte: card di chiusura non scritta (rilascio ${release.id}, ${item.kind} ${item.id}): ${res.reason}`);
     } catch (err) {
       deps.log(`[stubwise-worker] notte: card di chiusura fallita (rilascio ${release.id}, ${item.kind} ${item.id}): ${errText(err)}`);
