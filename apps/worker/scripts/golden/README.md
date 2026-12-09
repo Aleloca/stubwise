@@ -961,6 +961,13 @@ lavoro da organizzare» l'ha risolto). `cross-thread-negative` 3/3,
 `choose-no-work` 3/3, `choose-short-request` 5/5. `partial` 2/3: nella corsa
 rossa la seconda azione («c'è già») è `low`, quindi diventa «Sembra fatta»
 invece di chiudersi; la terza non si chiude mai.
+
+**La regola «c'è già» del titolare (10 dic 2026, CLI 2.1.322, scelta del
+maintainer):** `partial` 5/5, sempre `[{P1.1, high}, {P1.2, high}]` e la
+terza mai toccata. I negativi tutti verdi: `owner-scheduled-event`,
+`owner-sent-part`, `requester-confirms-request`, `owner-organizes-other` e il
+nuovo `owner-maybe-exists` 5/5, `cross-thread-negative` 3/3; `resolves` 5/5.
+$0,10 in tutto.
 - `proposal-organized` (×5, 10 dic 2026, il caso WIL2): la proposta «Fissare
   la call di follow-up con Trustpilot» (una task) e Ada risponde solo
   «Organizzato per Mercoledì alle 10.». Un giro solo. Il titolare che dice
