@@ -301,6 +301,8 @@ interface MailProposalView {
   status: string;
   actions?: Array<{ type: string; label: string; args?: Record<string, unknown> }>;
   blockedIndices?: number[];
+  /** Le azioni chiuse DA SOLE (chiusure per azione, 0263): stanno in `blockedIndices`, ma non per un permesso. */
+  autoDone?: Array<{ index: number; result?: { code?: string | null } | null }>;
   canConfirm?: boolean;
   canAlreadyDone?: boolean;
   canHand?: boolean;
@@ -324,6 +326,8 @@ function renderMailProposal(p: MailProposalView): string {
     : (p.calendarOrigin?.title ?? p.meetingOrigin?.title ?? "(senza titolo)");
   const status = p.status === "handed" ? "passata al progetto" : "da decidere";
   const blocked = new Set(p.blockedIndices ?? []);
+  // Un'azione chiusa da sola sta fra le bloccate, ma il motivo è un altro: lo si dice com'è.
+  const autoDone = new Map((p.autoDone ?? []).map((d) => [d.index, d.result?.code ?? null]));
   // Una proposta che chiede il PROGETTO non ha azioni da confermare: si sceglie fra i candidati (revisione del lotto 6, M4).
   const choose = (p.actions ?? []).find((a) => a.type === "choose_project");
   const candidates = Array.isArray(choose?.args?.projectIds) ? (choose!.args!.projectIds as string[]) : [];
@@ -333,7 +337,14 @@ function renderMailProposal(p: MailProposalView): string {
           // La posta accetta anche un altro progetto che chi sceglie vede (4 dic 2026); il calendario solo i candidati.
           (p.calendarOrigin ? "" : " — oppure un altro progetto che vedi (list_projects)"),
       ]
-    : (p.actions ?? []).map((a, i) => `    ${i}. ${a.label || a.type}${blocked.has(i) ? " (bloccata: ti manca il permesso nel progetto)" : ""}`);
+    : (p.actions ?? []).map((a, i) => {
+        const note = autoDone.has(i)
+          ? ` (fatta da sola${autoDone.get(i) ? `: ${autoDone.get(i)}` : ""}: non si conferma di nuovo)`
+          : blocked.has(i)
+            ? " (bloccata: ti manca il permesso nel progetto)"
+            : "";
+        return `    ${i}. ${a.label || a.type}${note}`;
+      });
   const can = [p.canConfirm ? "confermare" : null, p.canAlreadyDone ? "segnare già fatta" : null, p.canHand ? "passare" : null, p.canReassign ? "spostare" : null].filter(Boolean);
   return [
     `- [${KIND_LABEL[kind] ?? kind}] ${what} (proposta: ${p.id}, ${status})`,

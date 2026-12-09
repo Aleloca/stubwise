@@ -593,6 +593,20 @@ describe("list_mail_proposals", () => {
     expect(text).toContain("si può: passare, spostare");
   });
 
+  it("un'azione chiusa da sola (0263) non è «bloccata per il permesso»: lo dice com'è, col codice nato", async () => {
+    const client = {
+      ...makeClient(),
+      callAction: vi.fn().mockResolvedValue({
+        status: 200,
+        data: { items: [view({ blockedIndices: [0], autoDone: [{ index: 0, result: { kind: "task", id: "t-1", code: "ACQ-41" }, at: "2026-12-09T10:00:00.000Z" }], canConfirm: true })] },
+      }),
+    };
+    const text = firstText(await tool("list_mail_proposals").handler({}, makeCtx(client as never).ctx));
+    expect(text).toContain("0. Crea la task «Rinvio» (fatta da sola: ACQ-41: non si conferma di nuovo)");
+    expect(text).not.toContain("ti manca il permesso");
+    expect(text).toContain("1. Commenta ACQ-3\n");
+  });
+
   it("una proposta che chiede il PROGETTO mostra i candidati e dice choose_project (revisione del lotto 6, M4)", async () => {
     const client = {
       ...makeClient(),
