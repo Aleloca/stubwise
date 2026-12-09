@@ -1278,7 +1278,11 @@ async function main(): Promise<void> {
     const [after] = await db.select().from(t.emailProposals).where(eq(t.emailProposals.id, proposal!.id));
     const rows = await db.select().from(t.closures).where(and(eq(t.closures.targetKind, "email_proposal"), eq(t.closures.targetId, proposal!.id)));
     checks.push({ name: "una classificazione", ok: outputs.length === 1, detail: `run ${outputs.length}` });
-    checks.push({ name: "la proposta resta aperta", ok: after?.status === "proposed", detail: `${after?.status ?? "-"} ${JSON.stringify(after?.outcome ?? null)}` });
+    // Non chiusa come «Già fatta». Una proposta SUPERATA da una nuova della stessa mail
+    // (`superseded_by_message`, la regola del thread) non è una chiusura: si riporta.
+    const outcomeType = (after?.outcome as { type?: string } | null | undefined)?.type;
+    checks.push({ name: "la proposta non è chiusa come «Già fatta»", ok: after?.status !== "actioned" && outcomeType !== "already_done", detail: `${after?.status ?? "-"} ${JSON.stringify(after?.outcome ?? null)}` });
+    if (outcomeType === "superseded_by_message") notes.push("proposta superata da una nuova della stessa risposta (threadRelation), non chiusa");
     checks.push({ name: "nessuna riga closures sulla proposta", ok: rows.length === 0, detail: rows.map((r) => `${r.state}:${r.auto ? "auto" : ""}`).join(", ") || "nessuna" });
     if (warn.length > 0) notes.push(`avvisi del worker: ${warn.length}`);
   }

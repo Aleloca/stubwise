@@ -104,6 +104,7 @@ export type Resolution = { target: string; confidence: "high" | "low" };
  * un piano, una promessa, un «grazie» restano non prove.
  */
 export const CLOSURE_CONFIDENCE_RULES: readonly string[] = [
+  "  Whoever writes it (a colleague, the client, the mailbox owner), a statement that the work is done counts the same.",
   "  Also explicit, even without the words \"done\" or \"resolved\": the mailbox owner saying in the first person that they did or sent",
   "  exactly the thing the item asks for; and, ONLY when the item itself is to arrange, schedule or send something, that they arranged",
   "  or scheduled it (\"organised for Wednesday at 10\" for the item \"Schedule the follow-up call\"). Scheduling an event or a piece of work",

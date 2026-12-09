@@ -236,6 +236,8 @@ describe("il prompt delle risoluzioni", () => {
     // Le regole della confidenza in più (10 dic 2026), senza allentare le non prove.
     expect(prompt).toContain('"organised for Wednesday at 10" for the item "Schedule the follow-up call"');
     expect(prompt).toContain("Scheduling an event or a piece of work");
+    // Le regole in più NON restringono a titolare e richiedente (regressione di `resolves`, 10 dic 2026).
+    expect(prompt).toContain("Whoever writes it (a colleague, the client, the mailbox owner), a statement that the work is done counts the same.");
     expect(prompt).toContain("only when the description shown in the item explicitly allows that way");
     expect(prompt).toContain("A confirmation THAT IT IS DONE (or working) by the person who asked for it is explicit");
     expect(prompt).toContain("a plan or a promise do NOT resolve anything");
