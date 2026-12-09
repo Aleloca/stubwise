@@ -973,6 +973,7 @@ describe("effectiveModelDefaults", () => {
       daily_report: config.dailyReportModel,
       weekly_brief: "claude-sonnet-5-5",
       mail_classify: "sonnet",
+      mail_reread: "sonnet",
       // La bozza di Claude nella Posta (area 6, F3): Sonnet, nessuna env.
       mail_draft: "sonnet",
       meeting_summary: "sonnet",
