@@ -238,8 +238,15 @@ async function executeMailProposal(
   if (stored.choose) return { ok: false, error: "invalid_selection" };
   const all = stored.actions ?? [];
 
-  const indices = input.indices ?? all.map((_, i) => i);
-  if (indices.length === 0 || new Set(indices).size !== indices.length || indices.some((i) => !Number.isInteger(i) || i < 0 || i >= all.length)) {
+  // Chiusura per azione (0263, Task 11): le azioni chiuse DA SOLE non si
+  // rifanno. Senza `indices` si agisce sul RESTO; un indice chiuso è un errore.
+  const closed = new Set((proposal.autoDone ?? []).map((r) => r.index));
+  const indices = input.indices ?? all.map((_, i) => i).filter((i) => !closed.has(i));
+  if (
+    indices.length === 0 ||
+    new Set(indices).size !== indices.length ||
+    indices.some((i) => !Number.isInteger(i) || i < 0 || i >= all.length || closed.has(i))
+  ) {
     return { ok: false, error: "invalid_selection" };
   }
   const chosen: StoredAction[] = [];
@@ -272,10 +279,17 @@ async function executeMailProposal(
 
   try {
     return await db.transaction(async (tx) => {
-      const [locked] = await tx.select({ status: emailProposals.status, decidedBy: emailProposals.decidedByUserId }).from(emailProposals).where(eq(emailProposals.id, id)).for("update");
+      const [locked] = await tx
+        .select({ status: emailProposals.status, decidedBy: emailProposals.decidedByUserId, autoDone: emailProposals.autoDone, results: emailProposals.results })
+        .from(emailProposals)
+        .where(eq(emailProposals.id, id))
+        .for("update");
       if (!locked || !OPEN.has(locked.status)) {
         return { ok: false as const, error: "already_handled" as const, decidedBy: await decidedByOf(db, locked?.decidedBy ?? null) };
       }
+      // Sotto il lock: il worker può aver chiuso un'azione scelta fra la lettura e qui.
+      const closedNow = new Set((locked.autoDone ?? []).map((r) => r.index));
+      if (indices.some((i) => closedNow.has(i))) return { ok: false as const, error: "invalid_selection" as const };
       const { results } = await runMailProposalActions(tx, {
         proposal,
         projectCode: project?.code ?? null,
@@ -296,8 +310,10 @@ async function executeMailProposal(
           status: "actioned",
           decidedByUserId: viewer.id,
           decidedAt: new Date(),
-          confirmedIndices: indices.length < all.length ? indices : null,
-          results,
+          // La conferma di una persona dopo una chiusura parziale: gli indici chiusi da soli più quelli
+          // scelti (null = tutte, come prima). I risultati si accumulano a quelli delle azioni chiuse.
+          confirmedIndices: confirmedIndicesOf([...closedNow, ...indices], all.length),
+          results: [...(closedNow.size > 0 ? (locked.results ?? []) : []), ...results],
           // «Già fatta»: l'esito distinto, letto a lettura (`isAlreadyDoneOutcome`).
           ...(alreadyDone ? { outcome: { type: "already_done" } } : {}),
         })
@@ -345,7 +361,16 @@ async function executeMailProposal(
   }
 }
 
-/** «Ignora»: chiude la proposta per tutti. Chi la vede può ignorarla. */
+/** Gli indici confermati, ordinati; null se coprono tutte le azioni (la forma di prima). */
+function confirmedIndicesOf(indices: readonly number[], total: number): number[] | null {
+  const sorted = [...new Set(indices)].sort((a, b) => a - b);
+  return sorted.length < total ? sorted : null;
+}
+
+/**
+ * «Ignora»: chiude la proposta per tutti. Chi la vede può ignorarla. Dopo una
+ * chiusura parziale le voci nate dalle azioni chiuse restano dove sono (0263).
+ */
 export async function ignoreMailProposal(db: Db, viewer: Viewer, id: string): Promise<DecideResult> {
   const loaded = await loadDecidable(db, viewer, id);
   if (!loaded) return (await decideLegacy(db, viewer.id, id, { kind: "ignore" })) ?? { ok: false, error: "not_found" };
@@ -508,6 +533,8 @@ export async function reassignMailProposal(db: Db, viewer: Viewer, id: string, t
   const stored = proposal.classification as { actions?: StoredAction[]; choose?: unknown; summary?: string };
   const actions = stored.actions ?? [];
   if (stored.choose || actions.length === 0 || !actions.every((a) => PORTABLE.has(a.type))) return { ok: false, error: "invalid_selection" };
+  // Eseguita in parte (0263): spostarla separerebbe le voci nate dalla loro proposta.
+  if ((proposal.autoDone ?? []).length > 0) return { ok: false, error: "invalid_selection" };
   if (targetProjectId === proposal.projectId || !(await projectPermissionsOfUser(db, viewer.id, targetProjectId))) {
     return { ok: false, error: "invalid_target" };
   }
