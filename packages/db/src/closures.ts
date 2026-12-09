@@ -304,8 +304,10 @@ export async function closureTargetsOfThread(
  *   thread non è mai una fonte → `source_not_admitted`) e la voce è del THREAD di quella mail
  *   ({@link closureTargetsOfThread}), così un id mostrato al modello ma non del
  *   thread non esiste per costruzione; con una fonte `release`: il rilascio è
- *   dello stesso progetto, e una proposta della posta non si chiude da un
- *   rilascio;
+ *   dello stesso progetto, e una proposta della posta non si chiude MAI da
+ *   un rilascio (`auto` → `source_mismatch`, e {@link applyClosure} la rifiuta
+ *   comunque): ne riceve solo la card, che la sua card mostra come «Sembra
+ *   fatta» ({@link settleProposalSuggestion});
  * - task: fuori dalla famiglia `closed`, nessuna domanda `ask_user` aperta,
  *   nessun piano in attesa d'approvazione, nessun `ai_jobs` vivo né `held`,
  *   nessuna PR aperta;
@@ -396,7 +398,9 @@ async function revalidateState(
     if (!found) return no("not_in_thread");
     if (opts.auto && !found.sameMailboxThread) return no("not_same_mailbox_thread");
   } else if (source?.kind === "release") {
-    if (target.kind === "email_proposal") return no("source_mismatch");
+    // Un rilascio non chiude MAI da solo una proposta della posta; la card sì
+    // (proposte superate, parte C): la mostra la card della proposta stessa.
+    if (target.kind === "email_proposal" && opts.auto) return no("source_mismatch");
     const [release] = await db.select({ projectId: releases.projectId }).from(releases).where(eq(releases.id, source.releaseId));
     if (!release) return no("not_found");
     if (release.projectId !== target.projectId) return no("other_project");
@@ -587,6 +591,10 @@ export async function applyClosure(
     existingId = row.id;
   } else {
     if (auto && (await closureDismissedFor(tx, target, source))) return { ok: false, reason: "dismissed" };
+    // Anche la riga `suggested` di un RILASCIO su una proposta (parte C delle
+    // proposte superate): la chiusura la porta ad `applied` qui, quindi ogni
+    // chiusura da sola di una proposta (posta, rilettura, backfill) chiude la
+    // sua indicazione «Sembra fatta» senza un'altra chiamata.
     const [row] = await tx
       .select({ id: closures.id })
       .from(closures)
@@ -822,6 +830,13 @@ export async function suggestClosure(
   },
 ): Promise<SuggestClosureResult> {
   const { target, source } = params;
+  // Una PROPOSTA si blocca prima di rileggerla (proposte superate, parte C):
+  // ogni decisione la blocca (FOR UPDATE o UPDATE) e chiude la sua riga nella
+  // stessa transazione. Senza il lock una decisione che si incrocia con la
+  // card la lascerebbe `suggested` su una proposta già decisa: chi arriva
+  // secondo aspetta, e rilegge lo stato vero. Serve una transazione del
+  // chiamante (`suggestFromRelease` la apre).
+  if (target.kind === "email_proposal") await lockTarget(tx, target);
   const check = await revalidateTarget(tx, target, source);
   if (!check.ok && !CLOSURE_BUSY_REASONS.includes(check.reason)) return check;
   if (await closureDismissedFor(tx, target, source)) return { ok: false, reason: "dismissed" };
@@ -844,6 +859,38 @@ export async function suggestClosure(
     .from(closures)
     .where(and(eq(closures.targetKind, target.kind), eq(closures.targetId, target.id), eq(closures.state, "suggested")));
   return { ok: true, closureId: existing!.id, created: false };
+}
+
+/**
+ * Chiude la card `suggested` di una PROPOSTA (proposte superate, parte C): una
+ * riga di rilascio su una proposta non è una card a sé, la mostra la card
+ * della proposta («Sembra fatta · rilascio <codice>»). OGNI uscita della
+ * proposta dallo stato aperto la chiama, nella sua transazione: Confirm e
+ * Already done → `applied`; le decisioni di una PERSONA (Ignore,
+ * spostamento, scelta del progetto) → `dismissed`, e la fonte `release` non
+ * la ripropone più ({@link closureDismissedFor}); le uscite che non decide
+ * una persona (conferma fallita, `no_recipients`, «nessuna azione
+ * pubblicabile», superata nel thread) → `removed`, cioè la riga si CANCELLA:
+ * dopo un «Riproponi» un rilascio successivo la può riproporre.
+ * Idempotente: senza una riga `suggested` non scrive niente.
+ * Ritorna quante righe ha scritto.
+ */
+export async function settleProposalSuggestion(
+  tx: DbOrTx,
+  params: { proposalId: string; state: "applied" | "dismissed" | "removed"; actorId: string | null },
+): Promise<number> {
+  const open = and(eq(closures.targetKind, "email_proposal"), eq(closures.targetId, params.proposalId), eq(closures.state, "suggested"));
+  if (params.state === "removed") {
+    // Un'uscita che NON decide una persona: la riga sparisce, così un
+    // `dismissed` non blocca per sempre i rilasci dopo un «Riproponi».
+    return (await tx.delete(closures).where(open).returning({ id: closures.id })).length;
+  }
+  const rows = await tx
+    .update(closures)
+    .set({ state: params.state, decidedByUserId: params.actorId, decidedAt: sql`now()` })
+    .where(and(eq(closures.targetKind, "email_proposal"), eq(closures.targetId, params.proposalId), eq(closures.state, "suggested")))
+    .returning({ id: closures.id });
+  return rows.length;
 }
 
 export type ReopenClosureResult =

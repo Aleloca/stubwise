@@ -429,6 +429,36 @@ describe("Home: proposte della posta in «Decide»", () => {
   });
 });
 
+describe("Decide: «Sembra fatta · rilascio» sulla card della proposta (proposte superate, parte C)", () => {
+  it("la proposta che un rilascio sembra aver risolto lo dice sotto l'intestazione, col link al rilascio; nessun bottone nuovo", async () => {
+    renderRoute("/home", "p-giulia");
+    const item = await mailItem(SHARED_PROPOSAL);
+    const line = item.querySelector<HTMLElement>("[data-seems-done]");
+    expect(line).not.toBeNull();
+    expect(line).toHaveTextContent("Seems done · release AUD-V3");
+    expect(within(line!).getByRole("link", { name: "AUD-V3" })).toHaveAttribute("href", "/p/AUD/releases/AUD-V3");
+    expect(within(line!).queryByRole("button")).toBeNull();
+  });
+
+  it("una proposta senza un rilascio che la risolve non ha la riga", async () => {
+    renderRoute("/home", "p-giulia");
+    await mailItem(SHARED_PROPOSAL);
+    const p = state.mailProposals.find((x) => x.id !== SHARED_PROPOSAL && x.status === "open" && !x.seemsDoneBy)!;
+    expect(p).toBeDefined();
+    expect(document.querySelectorAll("[data-seems-done]")).toHaveLength(1);
+  });
+
+  it("decisa la proposta, la riga non c'è più", async () => {
+    const user = userEvent.setup();
+    setUndoWindow(0);
+    renderRoute("/home", "p-giulia");
+    const item = await mailItem(SHARED_PROPOSAL);
+    await user.click(within(item).getByRole("button", { name: "Ignore" }));
+    await waitFor(() => expect(state.mailProposals.find((p) => p.id === SHARED_PROPOSAL)!.status).toBe("ignored"));
+    await waitFor(() => expect(document.querySelector("[data-seems-done]")).toBeNull());
+  });
+});
+
 describe("Calendario: `?newMeeting=1` si toglie comunque", () => {
   it("lettura dell'account fallita: niente dialogo, e il parametro se ne va", async () => {
     api.failNext("drive.getGoogleAccount");

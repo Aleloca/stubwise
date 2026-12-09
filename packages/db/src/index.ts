@@ -82,6 +82,7 @@ export {
   executeResolvedProposal,
   reopenClosure,
   revalidateTarget,
+  settleProposalSuggestion,
   suggestClosure,
   type ApplyClosureResult,
   type ClosureRejectReason,

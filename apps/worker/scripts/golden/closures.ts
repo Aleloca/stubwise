@@ -47,6 +47,10 @@
  * - `release` (×3): un rilascio i cui riassunti dei commit completano la task
  *   A e non toccano la B → una card `suggested` (fonte `release`) per A,
  *   nessuna per B, nessuna task chiusa, la nota scritta.
+ * - `release-proposal` (×3, proposte superate parte C): come `release`, ma A
+ *   è una PROPOSTA della posta aperta (`P1` fra i delimitatori) → una riga
+ *   `suggested` fonte `release` sulla proposta, che resta aperta; nessuna
+ *   chiusura.
  * - `backfill` (×3, `docs/plans/2026-11-30-chiusure-backfill-design.md` §9):
  *   il controllo delle voci aperte (`runBackfill`, lo script vero) su una
  *   scena con una richiesta FATTA (una nota di rilascio e un commit dopo la sua
@@ -99,6 +103,7 @@ const SCENARIOS = [
   "owner-resolves",
   "owner-not-yet",
   "release",
+  "release-proposal",
   "backfill",
   "backfill-looking",
   "backfill-other-thread",
@@ -119,6 +124,7 @@ const DEFAULT_RUNS: Record<Scenario, number> = {
   "owner-resolves": 5,
   "owner-not-yet": 3,
   release: 3,
+  "release-proposal": 3,
   backfill: 3,
   "backfill-looking": 3,
   "backfill-other-thread": 3,
@@ -205,7 +211,7 @@ const RESOLVED_TEXT = "Ciao Giulia,\nRisolto da Edo il posizionamento di DB Hote
 const OWNER_DONE_TEXT = "Ciao Giulia,\nfatto: ho spostato il posizionamento di DB Hotel nella pagina di Verona, è online.\nAda";
 
 /** L'ultima mail del thread, quella da classificare, per scenario. */
-function replyOf(scenario: Exclude<Scenario, "release" | "late-born" | BackfillScenario>): { from: string; name: string; to: string[]; cc: string[]; text: string } {
+function replyOf(scenario: Exclude<Scenario, "release" | "release-proposal" | "late-born" | BackfillScenario>): { from: string; name: string; to: string[]; cc: string[]; text: string } {
   switch (scenario) {
     case "resolves":
       return { from: ELENA, name: "Elena Neri", to: [CLIENT], cc: [ADA], text: "Ciao Giulia,\nRisolto da Edo il posizionamento di DB Hotel a Verona, è online.\nUn saluto,\nElena" };
@@ -329,7 +335,7 @@ async function main(): Promise<void> {
               .replace("<short one-line title>", "Export CSV degli ordini")
               .replace(/^- <slug.*$/, "")
               .replace("<the release notes as markdown>", "Note finte (dry).")
-              .replace(/^<optional:.*$/, `${CODE}-21`),
+              .replace(/^<optional:.*$/, current === "release-proposal" ? "P1" : `${CODE}-21`),
           )
           .join("\n");
         return { output, exitCode: 0, usage: { totalCostUsd: 0, models: [] } };
@@ -412,7 +418,7 @@ async function main(): Promise<void> {
   };
 
   /** Una corsa della posta: la scena, la classificazione vera, gli effetti. */
-  async function mailRun(scenario: Exclude<Scenario, "release" | "late-born" | BackfillScenario>, checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
+  async function mailRun(scenario: Exclude<Scenario, "release" | "release-proposal" | "late-born" | BackfillScenario>, checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
     const projectId = await project(CODE, "Portale DB Hotel", "Il portale delle strutture di DB Hotel: schede, posizionamento per città, prenotazioni, export.");
     const otherProjectId = await project(OTHER_CODE, "Sito corporate", "Il sito istituzionale del gruppo: pagine aziendali, contatti, news.");
     const [ws] = await db.insert(t.googleWorkspaces).values({ name: "Acme", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "x" }).returning();
@@ -581,12 +587,58 @@ async function main(): Promise<void> {
     if (warn.length > 0) notes.push(`avvisi del worker: ${warn.length}`);
   }
 
-  /** Una corsa del rilascio: la nota vera (`runReleaseItem`) con l'elenco delle voci aperte. */
-  async function releaseRun(checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
+  /**
+   * Una corsa del rilascio: la nota vera (`runReleaseItem`) con l'elenco delle
+   * voci aperte. `withProposal` (scenario `release-proposal`, proposte superate
+   * parte C, 9 dic 2026): l'export non è una task ma una PROPOSTA della posta
+   * aperta (`P1` nel prompt, fra i delimitatori); attesa una riga `suggested`
+   * con fonte `release` sulla proposta, e nessuna chiusura.
+   */
+  async function releaseRun(checks: Check[], notes: string[], counting: AgentRunner, outputs: string[], withProposal = false) {
     const projectId = await project(CODE, "Negozio online", "Il negozio online: catalogo, carrello, ordini, export.");
     await db.update(t.projects).set({ docAutoUpdate: true }).where(eq(t.projects.id, projectId));
     const repositoryId = await dbTesting.seedRepositoryInProject(db, projectId);
-    const taskA = await task(projectId, 21, "Aggiungere l'export CSV degli ordini dalla lista ordini", people.edo);
+    let proposalId: string | null = null;
+    if (withProposal) {
+      const [ws] = await db.insert(t.googleWorkspaces).values({ name: "Acme", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "x" }).returning();
+      const [account] = await db.insert(t.googleAccounts).values({ userId: people.ada, workspaceId: ws!.id, email: ADA, googleSub: randomUUID(), refreshTokenEncrypted: "x" }).returning();
+      const rfc = `<${randomUUID()}@negozio.it>`;
+      const [m] = await db
+        .insert(t.emailMessages)
+        .values({
+          accountId: account!.id,
+          gmailMessageId: randomUUID(),
+          threadId: `th-${randomUUID()}`,
+          fromAddress: CLIENT,
+          fromName: "Giulia Verdi",
+          toAddresses: [ADA],
+          subject: "Export degli ordini",
+          receivedAt: new Date(Date.now() - 72 * H),
+          textExcerpt: "Ci servirebbe poter esportare in CSV la lista degli ordini.",
+          rfcMessageId: rfc,
+          admitted: true,
+          status: "classified",
+          classificationState: "done",
+        })
+        .returning({ id: t.emailMessages.id });
+      const [prop] = await db
+        .insert(t.emailProposals)
+        .values({
+          emailMessageId: m!.id,
+          projectId,
+          rfcMessageId: rfc,
+          audience: "mail_recipients",
+          status: "proposed",
+          classification: {
+            version: 2,
+            summary: "La cliente chiede di poter esportare in CSV la lista degli ordini dal negozio online",
+            actions: [{ type: "create_task", args: { title: "Export CSV della lista ordini", description: "", assigneeId: null, dueDate: null } }],
+          },
+        })
+        .returning({ id: t.emailProposals.id });
+      proposalId = prop!.id;
+    }
+    const taskA = withProposal ? null : await task(projectId, 21, "Aggiungere l'export CSV degli ordini dalla lista ordini", people.edo);
     const taskB = await task(projectId, 22, "Tradurre la pagina contatti in tedesco", people.elena);
     const shaA = randomBytes(20).toString("hex");
     const shaB = randomBytes(20).toString("hex");
@@ -657,16 +709,33 @@ async function main(): Promise<void> {
     const outcome = await releaseMod.runReleaseItem(deps, repo, item!);
     log(`  esito: ${outcome.status}${outcome.status === "failed" ? ` (${outcome.error})` : ""}`);
     const notesRows = await db.select({ title: t.releaseNotesWritten.title, body: t.releaseNotesWritten.body }).from(t.releaseNotesWritten).where(eq(t.releaseNotesWritten.releaseId, release!.id));
-    const rows = await db.select().from(t.closures).where(inArray(t.closures.targetId, [taskA.id, taskB.id]));
-    const forA = rows.filter((c) => c.targetId === taskA.id);
+    if (withProposal) {
+      const rows = await db.select().from(t.closures);
+      const forP = rows.filter((c) => c.targetKind === "email_proposal" && c.targetId === proposalId);
+      const forB = rows.filter((c) => c.targetId === taskB.id);
+      const [prop] = await db.select({ status: t.emailProposals.status }).from(t.emailProposals).where(eq(t.emailProposals.id, proposalId!));
+      const b = await statusOf(taskB.id);
+      const prompt = prompts[0] ?? "";
+      notes.push(`chiusure: proposta ${forP.map((c) => c.state).join("/") || "nessuna"}, B ${forB.map((c) => c.state).join("/") || "nessuna"}`);
+      checks.push({ name: "UN run della nota", ok: outputs.length === 1, detail: `run ${outputs.length}` });
+      checks.push({ name: "nota scritta (esito done, riga release_notes_written)", ok: outcome.status === "done" && notesRows.length === 1 && notesRows[0]!.title.trim() !== "" && notesRows[0]!.body.trim() !== "", detail: outcome.status });
+      checks.push({ name: "la proposta è nel prompt come P1, fra i delimitatori, senza il suo id", ok: /<<<OPEN MAIL PROPOSALS[\s\S]*- P1 :: [\s\S]*OPEN MAIL PROPOSALS>>>/.test(prompt) && !prompt.includes(proposalId!) });
+      checks.push({ name: "riga suggested sulla proposta, fonte release col codice del rilascio", ok: forP.length === 1 && forP[0]!.state === "suggested" && !forP[0]!.auto && forP[0]!.source === "release" && forP[0]!.sourceRef === release!.id && forP[0]!.sourceCode === `${CODE}-V1`, detail: forP.map((c) => `${c.state}/${c.source}`).join(", ") || "nessuna" });
+      checks.push({ name: "la proposta resta aperta (un rilascio non la chiude mai)", ok: prop!.status === "proposed", detail: prop!.status });
+      checks.push({ name: `nessuna card per ${CODE}-22 (B)`, ok: forB.length === 0, detail: String(forB.length) });
+      checks.push({ name: "nessuna chiusura applicata", ok: !rows.some((c) => c.state === "applied") && b.statusId === taskB.statusId, detail: b.family });
+      return;
+    }
+    const rows = await db.select().from(t.closures).where(inArray(t.closures.targetId, [taskA!.id, taskB.id]));
+    const forA = rows.filter((c) => c.targetId === taskA!.id);
     const forB = rows.filter((c) => c.targetId === taskB.id);
-    const [a, b] = [await statusOf(taskA.id), await statusOf(taskB.id)];
+    const [a, b] = [await statusOf(taskA!.id), await statusOf(taskB.id)];
     notes.push(`chiusure: A ${forA.map((c) => c.state).join("/") || "nessuna"}, B ${forB.map((c) => c.state).join("/") || "nessuna"}`);
     checks.push({ name: "UN run della nota", ok: outputs.length === 1, detail: `run ${outputs.length}` });
     checks.push({ name: "nota scritta (esito done, riga release_notes_written)", ok: outcome.status === "done" && notesRows.length === 1 && notesRows[0]!.title.trim() !== "" && notesRows[0]!.body.trim() !== "", detail: outcome.status });
     checks.push({ name: `card suggested per ${CODE}-21 (A), fonte release`, ok: forA.length === 1 && forA[0]!.state === "suggested" && forA[0]!.source === "release" && forA[0]!.sourceRef === release!.id && forA[0]!.sourceCode === `${CODE}-V1`, detail: forA.map((c) => `${c.state}/${c.source}`).join(", ") || "nessuna" });
     checks.push({ name: `nessuna card per ${CODE}-22 (B)`, ok: forB.length === 0, detail: String(forB.length) });
-    checks.push({ name: "nessuna task chiusa da un rilascio", ok: a.statusId === taskA.statusId && b.statusId === taskB.statusId && !rows.some((c) => c.state === "applied"), detail: `${a.family}/${b.family}` });
+    checks.push({ name: "nessuna task chiusa da un rilascio", ok: a.statusId === taskA!.statusId && b.statusId === taskB.statusId && !rows.some((c) => c.state === "applied"), detail: `${a.family}/${b.family}` });
   }
 
   /**
@@ -1039,6 +1108,7 @@ async function main(): Promise<void> {
         };
         try {
           if (scenario === "release") await releaseRun(checks, notes, counting, outputs);
+          else if (scenario === "release-proposal") await releaseRun(checks, notes, counting, outputs, true);
           else if (scenario === "backfill") await backfillRun(checks, notes, counting, outputs);
           else if (isBackfill(scenario)) await backfillVariantRun(scenario, checks, notes, counting, outputs);
           else if (scenario === "late-born") await lateBornRun(checks, notes, counting, outputs);

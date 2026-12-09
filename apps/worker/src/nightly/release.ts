@@ -1,6 +1,8 @@
 import {
   backlogItems,
   commitSummaries,
+  emailMessages,
+  emailProposals,
   nightlyItems,
   projects,
   projectStatuses,
@@ -16,6 +18,7 @@ import {
   buildReleasesBatchPrompt,
   mapAffectedPages,
   MAX_OPEN_ITEMS,
+  MAX_OPEN_PROPOSALS,
   parseReleaseNotesBatch,
   parseReleaseResolvesBatch,
   simpleReleaseNote,
@@ -67,6 +70,13 @@ import type { NightlyDeps, NightlyRepo } from "./types.js";
  * nota: si scrivono dopo la sua transazione, e un errore si scrive nel log.
  * Anche un titolo di task è input non fidato: il caso peggiore resta una card
  * sbagliata, che una persona scarta.
+ *
+ * PROPOSTE DELLA POSTA (proposte superate, parte C, 9 dic 2026): lo stesso run
+ * riceve anche le proposte condivise aperte del progetto, con un codice
+ * SINTETICO (`P1`…, mappato qui in memoria) e il riassunto fra i delimitatori.
+ * Un codice risolto diventa una riga `suggested` con fonte `release` sulla
+ * proposta: non una card a sé, la card della proposta la mostra («Sembra
+ * fatta»). Gli oggetti dei commit non nominano le proposte.
  */
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -200,7 +210,7 @@ export async function enqueueReleaseNotesItem(
 
 /** Una voce aperta del progetto, come la vede il prompt della nota (codice :: titolo). */
 interface OpenItem {
-  kind: Extract<ClosureTargetKind, "task" | "request">;
+  kind: ClosureTargetKind;
   id: string;
   code: string;
   title: string;
@@ -212,12 +222,18 @@ interface OpenItem {
  * più recenti per prime, al più {@link MAX_OPEN_ITEMS} in tutto, coi codici
  * `<PRJ>-<n>` / `<PRJ>-R<n>`. Un progetto senza codice non ne ha: niente
  * elenco, il prompt resta quello di prima.
+ *
+ * In coda, le proposte della posta (parte C): condivise (`mail_recipients`),
+ * `classified`/`proposed`, del progetto, la cui mail NON aspetta «Quale
+ * progetto?» (`uncertain_project_ids` vuoto); le più vecchie per prime, al più
+ * {@link MAX_OPEN_PROPOSALS}, coi codici sintetici `P1`… e il riassunto della
+ * classificazione come titolo (come `closureTargetsOfThread`).
  */
 export async function loadOpenItems(db: Db, projectId: string): Promise<OpenItem[]> {
   const [project] = await db.select({ code: projects.code }).from(projects).where(eq(projects.id, projectId));
   const prefix = project?.code;
   if (!prefix) return [];
-  const [taskRows, requestRows] = await Promise.all([
+  const [taskRows, requestRows, proposalRows] = await Promise.all([
     db
       .select({ id: tickets.id, number: tickets.number, title: tickets.title, createdAt: tickets.createdAt })
       .from(tickets)
@@ -231,6 +247,20 @@ export async function loadOpenItems(db: Db, projectId: string): Promise<OpenItem
       .where(and(eq(backlogItems.projectId, projectId), inArray(backlogItems.status, ["new", "refining", "ready"])))
       .orderBy(desc(backlogItems.createdAt), desc(backlogItems.number))
       .limit(MAX_OPEN_ITEMS),
+    db
+      .select({ id: emailProposals.id, title: sql<string>`coalesce(left(${emailProposals.classification}->>'summary', 200), '')` })
+      .from(emailProposals)
+      .innerJoin(emailMessages, eq(emailMessages.id, emailProposals.emailMessageId))
+      .where(
+        and(
+          eq(emailProposals.projectId, projectId),
+          eq(emailProposals.audience, "mail_recipients"),
+          inArray(emailProposals.status, ["classified", "proposed"]),
+          sql`cardinality(${emailMessages.uncertainProjectIds}) = 0`,
+        ),
+      )
+      .orderBy(asc(emailProposals.createdAt), asc(emailProposals.id))
+      .limit(MAX_OPEN_PROPOSALS),
   ]);
   return [
     ...taskRows.map((t) => ({ kind: "task" as const, id: t.id, code: `${prefix}-${t.number}`, title: t.title, at: t.createdAt })),
@@ -238,7 +268,8 @@ export async function loadOpenItems(db: Db, projectId: string): Promise<OpenItem
   ]
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, MAX_OPEN_ITEMS)
-    .map(({ kind, id, code, title }) => ({ kind, id, code, title }));
+    .map(({ kind, id, code, title }): OpenItem => ({ kind, id, code, title }))
+    .concat(proposalRows.map((p, i) => ({ kind: "email_proposal" as const, id: p.id, code: `P${i + 1}`, title: p.title })));
 }
 
 /**
@@ -347,7 +378,8 @@ export async function runReleaseItem(deps: NightlyDeps, repo: NightlyRepo, item:
   const forModel = repo.docsNightly ? prepared.filter((p) => !p.release.simple && p.material.length > 0) : [];
   // Le voci aperte servono solo al run del modello: la nota semplice non ne carica.
   const openItems = forModel.length > 0 ? await loadOpenItemsSafely(deps, repo) : [];
-  const promptItems = openItems.map((i) => ({ code: i.code, title: i.title }));
+  const promptItems = openItems.filter((i) => i.kind !== "email_proposal").map((i) => ({ code: i.code, title: i.title }));
+  const promptProposals = openItems.filter((i) => i.kind === "email_proposal").map((i) => ({ code: i.code, title: i.title }));
   const batch: (BatchRelease & { newAreas: string[] })[] = forModel.map((p) => {
     const changedFiles = [...new Set(p.material.flatMap((m) => m.files))];
     return {
@@ -356,6 +388,7 @@ export async function runReleaseItem(deps: NightlyDeps, repo: NightlyRepo, item:
       newAreas: mapAffectedPages(changedFiles, refs, Number.MAX_SAFE_INTEGER).newAreas,
       commitSummaries: p.material.map((m) => ({ sha: m.sha, subject: m.subject, summary: m.summary })),
       ...(promptItems.length > 0 ? { openItems: promptItems } : {}),
+      ...(promptProposals.length > 0 ? { openProposals: promptProposals } : {}),
     };
   });
 
@@ -450,7 +483,9 @@ export async function runReleaseItem(deps: NightlyDeps, repo: NightlyRepo, item:
   for (const w of written) {
     if (!w.fromModel || !storedSet.has(w.release.id)) continue;
     const p = prepared.find((x) => x.release.id === w.release.id)!;
-    const codes = new Set([...(resolvedByModel.get(w.release.code) ?? []), ...codesInSubjects(p.material.map((m) => m.subject), openItems)]);
+    // Un oggetto di commit non nomina una proposta: il suo codice è sintetico.
+    const named = codesInSubjects(p.material.map((m) => m.subject), openItems.filter((i) => i.kind !== "email_proposal"));
+    const codes = new Set([...(resolvedByModel.get(w.release.code) ?? []), ...named]);
     await suggestFromRelease(deps, repo, w.release, openItems.filter((i) => codes.has(i.code)));
   }
 
@@ -479,10 +514,14 @@ async function loadOpenItemsSafely(deps: NightlyDeps, repo: NightlyRepo): Promis
 async function suggestFromRelease(deps: NightlyDeps, repo: NightlyRepo, release: PayloadRelease, items: readonly OpenItem[]): Promise<void> {
   for (const item of items) {
     try {
-      const res = await suggestClosure(deps.db, {
-        target: { kind: item.kind, id: item.id, projectId: repo.projectId },
-        source: { kind: "release", releaseId: release.id, code: release.code },
-      });
+      // In una transazione: `suggestClosure` blocca una proposta prima di
+      // rileggerla, e il lock vale solo dentro una transazione.
+      const res = await deps.db.transaction((tx) =>
+        suggestClosure(tx, {
+          target: { kind: item.kind, id: item.id, projectId: repo.projectId },
+          source: { kind: "release", releaseId: release.id, code: release.code },
+        }),
+      );
       if (!res.ok) deps.log(`[stubwise-worker] notte: card di chiusura non scritta (rilascio ${release.id}, ${item.kind} ${item.id}): ${res.reason}`);
     } catch (err) {
       deps.log(`[stubwise-worker] notte: card di chiusura fallita (rilascio ${release.id}, ${item.kind} ${item.id}): ${errText(err)}`);

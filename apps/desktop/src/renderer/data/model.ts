@@ -2854,6 +2854,13 @@ export interface MailProposal {
    * `decidedById` null). Assente = no.
    */
   closedByMessage?: boolean;
+  /**
+   * Proposte superate, parte C (9 dic 2026): un RILASCIO del progetto sembra
+   * averla risolta. La card aperta lo dice («Sembra fatta · rilascio
+   * <codice>», col link al rilascio); non chiude niente e non è una card a
+   * sé: decidono i bottoni di sempre. Assente = no.
+   */
+  seemsDoneBy?: { releaseId: string; code: string };
   /** Chi ha scelto il progetto di un'email incerta (`chooseProject` risolta). */
   projectChosenById?: string;
 }

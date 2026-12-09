@@ -318,7 +318,7 @@ async function loadViews(db: Db, viewer: Viewer, conditions: (SQL | undefined)[]
 
 /**
  * `GET /api/closures`: `suggested` = le card «Sembra fatta: chiudere?» ancora
- * da decidere ({@link liveSuggestionSql});
+ * da decidere ({@link liveSuggestionSql}), mai su una proposta della posta;
  * `applied` = il blocco «Chiuse da sole» (chiuse da SOLE negli ultimi 7
  * giorni). Il pubblico è {@link audienceSql}, nella WHERE.
  */
@@ -329,7 +329,10 @@ export async function listClosures(db: Db, viewer: Viewer, query: { state: "sugg
     query.project ? eq(closures.projectId, query.project) : undefined,
   ];
   if (query.state === "suggested") {
-    conditions.push(eq(closures.state, "suggested"), liveSuggestionSql);
+    // Proposte superate, parte C: una riga su una PROPOSTA (un rilascio che la
+    // risolve) non è una card a sé — la mostra la card della proposta
+    // (`seemsDoneBy` di `mail-proposals.ts`).
+    conditions.push(eq(closures.state, "suggested"), liveSuggestionSql, sql`${closures.targetKind} <> 'email_proposal'`);
     return loadViews(db, viewer, conditions, [desc(closures.createdAt), desc(closures.id)], LIST_LIMIT);
   }
   conditions.push(

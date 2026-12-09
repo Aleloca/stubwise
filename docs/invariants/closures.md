@@ -123,7 +123,9 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
     restano. `--dry` dice quali azioni eseguirebbe.
 - Il resto diventa una card: `low` su task o richiesta, tetto pieno,
   `CLOSURES_AUTO=false`, voce occupata. **Una proposta aperta non diventa
-  mai una card**, perché è già una card davanti ai suoi destinatari.
+  mai una card a sé**, perché è già una card davanti ai suoi destinatari; un
+  rilascio che la risolve lo dice sulla sua card (vedi «I rilasci sulle
+  proposte»).
 - Una copia della stessa mail in un'altra casella (`copyFromTwin`) NON rifà
   le risoluzioni.
 - Golden: `pnpm --filter @stubwise/worker golden:closures`, con lo scenario
@@ -181,6 +183,57 @@ parte A); `apps/worker/src/google/reread.ts`.
   mai la nota.
 - Più i codici nominati negli oggetti dei commit (a parola intera).
 - Mai `applyClosure`. Un errore delle card non ferma la nota.
+
+## I rilasci sulle proposte
+
+Design `docs/plans/2026-12-09-proposte-superate-design.md`, parte C (9 dic
+2026).
+
+- La nota vede anche le proposte condivise aperte del progetto
+  (`mail_recipients`, `classified`/`proposed`), mai quelle «Quale progetto?»
+  (`uncertain_project_ids` della mail non vuoto): le più vecchie, al più 20,
+  con lo stesso limite delle task (progetto con codice, Docs notturni accesi,
+  materiale non di rumore).
+- Il codice è SINTETICO (`P1`…, mappato in memoria) e il riassunto sta in un
+  elenco a sé, fra i delimitatori `<<<` `>>>`: nasce da una mail. Gli oggetti
+  dei commit non nominano le proposte (`codesInSubjects` le salta).
+- Un codice risolto → `suggestClosure` con fonte `release` sulla proposta.
+  `revalidateTarget` lo accetta solo senza `auto` (stesso progetto, proposta
+  aperta); con `auto` è `source_mismatch`, e `applyClosure` lo rifiuta
+  sempre: **un rilascio non chiude MAI una proposta**.
+- La riga NON è una card a sé: le card «Sembra fatta» di Decide escludono
+  `target_kind = 'email_proposal'`. La card della proposta mostra «Sembra
+  fatta · rilascio <codice>» col link al rilascio: `seemsDoneBy`, DERIVATO a
+  lettura (una query per pagina), solo su una proposta aperta, mai scritto
+  nel jsonb della notifica. Nessun bottone nuovo.
+- **Ogni uscita della proposta dallo stato aperto chiude la riga**, nella sua
+  transazione, con `settleProposalSuggestion` dello scrittore:
+  - Confirm e Already done → `applied`. È una riga con `auto = false` e
+    `previous` null: innocua, perché non entra in «Chiuse da sole» (solo
+    `auto`) e «Riapri» risponde `not_applied`;
+  - le decisioni di una PERSONA che dicono «non così» (Ignore, «Sposta su un
+    altro progetto», scelta del progetto, prima del DELETE) → `dismissed`: da
+    lì la fonte `release` non ripropone più quella proposta
+    (`closureDismissedFor`);
+  - le uscite che NON decide una persona (conferma fallita, `no_recipients`,
+    «nessuna azione pubblicabile» `classified` → `failed`, superata nel
+    thread) → la riga si CANCELLA (`removed`). Un `dismissed` lì
+    bloccherebbe per sempre i rilasci dopo un «Riproponi» (`failed` →
+    `classified`); una riga rimasta `suggested` invece ricomparirebbe come
+    `seemsDoneBy` vecchio.
+  La conferma con membri passa dalla conferma. Allo spostamento
+  l'indicazione NON passa alla proposta nuova. Una chiusura dalla posta, dalla
+  rilettura o dal backfill (`applyClosure`) usa già la riga aperta della voce
+  e la porta ad `applied`.
+- La card si scrive in una transazione, e `suggestClosure` BLOCCA la proposta
+  (`FOR UPDATE`) prima di rileggerla: una decisione che si incrocia aspetta, o
+  fa aspettare la card, e chi arriva secondo rilegge lo stato vero. Senza,
+  una proposta ignorata nel frattempo resterebbe con una riga `suggested`.
+- Chi chiude una proposta da una strada NUOVA chiami
+  `settleProposalSuggestion` con lo stato giusto (persona → `dismissed`,
+  automatica → `removed`): una riga rimasta `suggested` non si vede (la
+  vista la mostra solo su una proposta aperta), ma il rollback la conta, e un
+  «Riproponi» la farebbe ricomparire.
 
 ## Il backfill: lo script sulle voci aperte
 

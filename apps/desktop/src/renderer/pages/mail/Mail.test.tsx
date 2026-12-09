@@ -726,6 +726,28 @@ describe("Posta — proposte condivise (Review Focus 2)", () => {
   });
 });
 
+describe("Posta — «Sembra fatta · rilascio» (proposte superate, parte C)", () => {
+  it("la card aperta lo dice col link al rilascio; decisa, la card resta nella conversazione e la riga no", async () => {
+    const thread = threadOf(MAIL_CASES.shared);
+    await openMail(`/mail/${thread}`);
+    const c = await card("mp-aud-billing-vat");
+    const line = c.querySelector<HTMLElement>("[data-seems-done]");
+    expect(line).toHaveTextContent("Seems done · release AUD-V3");
+    expect(within(line!).getByRole("link", { name: "AUD-V3" })).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(within(c).getByRole("button", { name: "Ignore" }));
+    await waitFor(() => expect(state.mailProposals.find((p) => p.id === "mp-aud-billing-vat")!.status).toBe("ignored"));
+    // La card decisa resta (l'esito), senza l'indicazione; il finto la toglie come il server.
+    const decided = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>('[data-mail-proposal="mp-aud-billing-vat"][data-status="ignored"]');
+      if (!el) throw new Error("card decisa assente");
+      return el;
+    });
+    expect(decided.querySelector("[data-seems-done]")).toBeNull();
+    expect(state.mailProposals.find((p) => p.id === "mp-aud-billing-vat")!.seemsDoneBy).toBeUndefined();
+  });
+});
+
 describe("Posta — conferma con e senza permesso", () => {
   it("con il permesso: modifica sul posto, poi Confirm crea la task con il titolo nuovo", async () => {
     const thread = threadOf(MAIL_CASES.stwHigh);

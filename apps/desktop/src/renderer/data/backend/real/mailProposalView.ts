@@ -124,6 +124,9 @@ export function proposalViewOf(raw: ServerProposal): MailProposalView {
   if (p.alreadyDone === true) proposal.alreadyDone = true;
   // Chiusa da sola da una mail (3 dic 2026): campo nuovo, stessa difesa.
   if ((p.closedByMessage ?? false) === true) proposal.closedByMessage = true;
+  // «Sembra fatta · rilascio» (proposte superate, parte C): campo nuovo, stessa difesa.
+  const seems = (p as { seemsDoneBy?: { releaseId: string; code: string } | null }).seemsDoneBy ?? null;
+  if (seems) proposal.seemsDoneBy = { releaseId: seems.releaseId, code: seems.code };
   return {
     proposal,
     canConfirm: p.canConfirm,

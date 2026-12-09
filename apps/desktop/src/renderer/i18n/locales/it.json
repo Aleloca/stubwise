@@ -6707,6 +6707,7 @@
       "proposes_other": "Stubwise propone · {{count}} modifiche",
       "for": "per",
       "alsoFor": "Anche per {{names}}",
+      "seemsDone": "Sembra fatta · rilascio",
       "waitingOnYou": "Ti aspetta",
       "menu": "Azioni della proposta",
       "showRead": "Mostra cosa ha letto Stubwise",
