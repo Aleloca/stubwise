@@ -18,6 +18,7 @@ import {
   projectStatuses,
   projects,
   reopenClosure,
+  suggestClosure,
   roles,
   ticketEvents,
   tickets,
@@ -488,6 +489,21 @@ describe("chiusura per azione (0263, design chiusure fra thread parte B)", () =>
 
     expect(await autoClosuresOfMail(db, s.reply.id)).toBe(1);
     expect(await autoClosuresOfThread(db, s.reply.id)).toBe(1);
+  });
+
+  it("un parziale toglie dalla card «Sembra fatta» le azioni appena chiuse; senza più azioni la card si cancella", async () => {
+    const s = await scenario(meeActions);
+    const hint = await db.transaction((tx) =>
+      suggestClosure(tx, { target: { kind: "email_proposal", id: s.proposalId, projectId: s.projectId, actionIndices: [0, 1] }, source: { kind: "email", emailMessageId: s.reply.id } }),
+    );
+    expect(hint).toMatchObject({ ok: true });
+    const suggested = async () => (await db.select().from(closures)).filter((r) => r.state === "suggested");
+
+    await close(s, s.reply.id, [0]);
+    expect((await suggested()).map((r) => r.actionIndices)).toEqual([[1]]);
+
+    await close(s, s.reply.id, [1]);
+    expect(await suggested()).toEqual([]);
   });
 
   it("«Riapri» sulla voce nata da un'azione la rimette aperta e la proposta resta com'è; la riga parziale della proposta non si riapre", async () => {

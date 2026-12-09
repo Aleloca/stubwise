@@ -416,8 +416,11 @@ Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
   il registro decisioni (`decision.closure.evidence.*`) la traducono.
 - Tutto il resto è una card: una nota con un rilascio → `release`; la mail
   del thread ma `low` → `email`; una mail di un altro thread, una nota
-  storica o un commit → `backfill`. Una proposta della posta non diventa mai
-  una card.
+  storica o un commit → `backfill`. Il backfill non scrive MAI una riga
+  `suggested` su una proposta della posta: il suo «Sembra fatta» (una riga
+  `suggested` con fonte `release` o, dalla 0263, `email`, mostrata dalla
+  card della proposta come `seemsDoneBy`) nasce solo dai rilasci e dalla
+  posta, mai come card a sé di Decide.
 - **Una voce con già una riga in `closures` non va al modello** (1 dic
   2026): una card aperta (`suggested`), una chiusura (`applied`), un «Lascia
   aperta» (`dismissed`) o un «Riapri» (`reopened`) — lo script la stampa fra
@@ -536,7 +539,9 @@ worker.
   permesso, i Project Lead. Chi cambia l'uno cambia l'altro.
 - **Una proposta della posta la vedono i suoi destinatari**
   (`email_proposal_recipients`): nella WHERE del server, in «Chiuse da
-  sole» (una card `suggested` su una proposta non nasce mai). Qui il
+  sole». Le righe `suggested` su una proposta («Sembra fatta» da un
+  rilascio o, dalla 0263, da una mail) non sono card di Decide: le mostra la
+  card della proposta (`seemsDoneBy`), e la WHERE di Decide le esclude. Qui il
   gemello del worker non c'è, ed è voluto: il worker non manda
   `closure.applied` per una proposta, perché la sua card chiusa davanti ai
   destinatari basta.
