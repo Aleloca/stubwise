@@ -259,6 +259,10 @@ describe("parseBackfillArgs e la stima", () => {
       { target: "T2", confidence: "high", evidence: ["E1"] },
       { target: "T3", confidence: "low", evidence: [] },
     ]);
+    // `reason` (10 dic 2026): accettato e scartato, non arriva a valle né nel log.
+    expect(backfillOutputSchema.parse({ resolutions: [{ target: "T1", evidence: ["E1"], reason: "E1 says it is online", confidence: "high" }] }).resolutions).toEqual([
+      { target: "T1", confidence: "high", evidence: ["E1"] },
+    ]);
   });
 });
 
@@ -949,7 +953,7 @@ describe("una proposta si mostra con le sue AZIONI (proposalClosureTitle, 9 dic 
         version: 2,
         summary: "Elisa Pezzoli conferma che il velo di caricamento non compare più",
         actions: [
-          { type: "create_task", args: { title: "Caricare reCAPTCHA solo sulle pagine con form" } },
+          { type: "create_task", args: { title: "Caricare reCAPTCHA solo sulle pagine con form", description: "Oppure alla prima interazione con il form." } },
           { type: "create_task", args: { title: "Risposta vuota dello schema CF7 e CSS 404" } },
         ],
       },
@@ -957,8 +961,29 @@ describe("una proposta si mostra con le sue AZIONI (proposalClosureTitle, 9 dic 
     const runner = new FakeRunner(() => ({ resolutions: [] }));
     await runBackfill(deps(runner, [], true), options({ dry: true }));
     expect(runner.calls[0]!.prompt).toContain(
-      "| open proposal | task: Caricare reCAPTCHA solo sulle pagine con form · task: Risposta vuota dello schema CF7 e CSS 404 — context: Elisa Pezzoli conferma che il velo di caricamento non compare più | status: proposed",
+      "| open proposal | task: Caricare reCAPTCHA solo sulle pagine con form (Oppure alla prima interazione con il form.) · task: Risposta vuota dello schema CF7 e CSS 404 — context: Elisa Pezzoli conferma che il velo di caricamento non compare più | status: proposed",
     );
     expect(runner.calls[0]!.prompt).toContain('what follows "context:" describes the email, not work to check');
+  });
+});
+
+describe("la confidenza con un perché (10 dic 2026)", () => {
+  it("il prompt chiede `reason` PRIMA di `confidence` e porta le regole in più; un `reason` del modello non finisce nell'uscita", async () => {
+    const p = await project();
+    const t = await task(p.projectId, "Spostare DB Hotel");
+    const account = await mailbox();
+    await threadFor(account, p.projectId, [t]);
+    const runner = new FakeRunner((prompt) => ({
+      resolutions: [{ target: itemId(prompt, "Spostare DB Hotel"), evidence: [evidenceId(prompt, "posizionamento")], reason: "REASON SEGRETO DEL MODELLO", confidence: "high" }],
+    }));
+    const lines: string[] = [];
+    await runBackfill(deps(runner, lines, true), options({ dry: true }));
+    const prompt = runner.calls[0]!.prompt;
+    expect(prompt).toContain('{"target": "T1", "evidence": ["E3", "N2"], "reason": string, "confidence": "high"|"low"}');
+    expect(prompt).toContain('"organised for Wednesday at 10" for the item "Schedule the follow-up call"');
+    expect(prompt.indexOf("- reason: one short sentence")).toBeGreaterThan(prompt.indexOf("confidence low when it is likely but not explicit"));
+    expect(prompt).toContain("a plan, a promise,");
+    expect(lines.join("\n")).toContain("chiuderebbe da sola");
+    expect(lines.join("\n")).not.toContain("REASON SEGRETO");
   });
 });

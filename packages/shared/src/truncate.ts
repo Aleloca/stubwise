@@ -34,4 +34,6 @@ export function truncateText(text: string, max: number): string {
  * leggono anche i prompt che lo mostrano (la nota di rilascio in
  * `@stubwise/docs-engine`): una costante sola, nessuna copia da tenere allineata.
  */
-export const PROPOSAL_CLOSURE_TITLE_MAX = 400;
+export const PROPOSAL_CLOSURE_TITLE_MAX = 900;
+/** Il tetto della descrizione di UN'azione nel titolo di una proposta (`proposalClosureTitle`). */
+export const PROPOSAL_ACTION_DETAIL_MAX = 200;

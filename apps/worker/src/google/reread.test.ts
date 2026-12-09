@@ -25,7 +25,7 @@ import type { AgentRunOptions, AgentRunResult, AgentRunner } from "../agent/runn
 import { fakeSelect } from "../providers/select-fake.js";
 import { EMAIL_DELIMITER_END, EMAIL_DELIMITER_START } from "./classify.js";
 import { publishSharedProposals } from "./publish-shared.js";
-import { rereadLaterReplies, type RereadDeps } from "./reread.js";
+import { rereadLaterReplies, rereadOutputSchema, type RereadDeps } from "./reread.js";
 
 /**
  * La rilettura delle risposte già lette («Proposte superate», parte A): una
@@ -192,11 +192,20 @@ describe("rereadLaterReplies", () => {
     // Le azioni della proposta, col riassunto della mail come contesto (`proposalClosureTitle`), e l'avviso che il contesto non è lavoro.
     expect(prompt.slice(0, start)).toContain('what follows "context:" describes the email, not work to check');
     expect(inside).toContain("Open proposals (id | item | proposed work (then the email's context) | status):");
-    expect(inside).toContain("- P1 | open proposal | task: Follow-up Wilco — context: Follow-up Wilco in calendario | status: proposed");
+    expect(inside).toContain("- P1 | open proposal | task: Follow-up Wilco (Giovedì) — context: Follow-up Wilco in calendario | status: proposed");
     expect(inside).toContain(`- E1 | ${s.adaEmail} (the mailbox owner): ${REPLY_TEXT}`);
     expect(prompt.slice(0, start)).not.toContain(REPLY_TEXT);
     expect(prompt).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);
+    // `reason` prima di `confidence`, e le regole della confidenza in più (10 dic 2026).
+    expect(prompt).toContain('"by": "E1", "reason": string, "confidence": "high"|"low"');
+    expect(prompt).toContain('"organised for Wednesday at 10" for the item "Schedule the follow-up call"');
+    expect(prompt.indexOf("- reason: one short sentence")).toBeGreaterThan(prompt.indexOf("If in doubt, return an empty list"));
     expect(await proposalRow(s.proposalId)).toMatchObject({ status: "proposed" });
+  });
+
+  it("`reason` si accetta e si scarta (anche di un tipo sbagliato)", () => {
+    expect(rereadOutputSchema.parse({ resolutions: [{ target: "P1", by: "E1", reason: "Owner: «organizzato»", confidence: "high" }] }).resolutions).toEqual([{ target: "P1", by: "E1", confidence: "high" }]);
+    expect(rereadOutputSchema.parse({ resolutions: [{ target: "P1", by: "E1", reason: 7, confidence: "low" }] }).resolutions).toEqual([{ target: "P1", by: "E1", confidence: "low" }]);
   });
 
   it("nessuna risposta successiva: nessun run", async () => {

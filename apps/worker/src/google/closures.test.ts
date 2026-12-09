@@ -209,6 +209,11 @@ describe("lo schema di resolutions: mai la causa di una classificazione fallita"
     const many = Array.from({ length: 8 }, (_, i) => ({ target: `T${i + 1}`, confidence: "high" }));
     expect(resolutionsSchema.parse(many)).toEqual(many.slice(0, CLOSURES_MAX_PER_MAIL));
   });
+
+  it("`reason` (10 dic 2026) si accetta e si SCARTA, anche di un tipo sbagliato: non arriva a valle", () => {
+    expect(resolutionsSchema.parse([{ target: "T1", reason: "The owner says «fatto»", confidence: "high" }])).toEqual([{ target: "T1", confidence: "high" }]);
+    expect(resolutionsSchema.parse([{ target: "T1", reason: 42, confidence: "low" }])).toEqual([{ target: "T1", confidence: "low" }]);
+  });
 });
 
 describe("il prompt delle risoluzioni", () => {
@@ -227,7 +232,17 @@ describe("il prompt delle risoluzioni", () => {
   it("con le voci: id corti (mai uuid), solo le aperte, l'elenco FRA i delimitatori, il campo nella forma JSON", () => {
     expect(shown.map((s) => s.shortId)).toEqual(["P1", "T1", "R1"]);
     const prompt = buildClassifyV2Prompt("it", { ...input, closureTargets: shown });
-    expect(prompt).toContain('"resolutions": [{"target": "T1", "confidence": "high"|"low"}]');
+    expect(prompt).toContain('"resolutions": [{"target": "T1", "reason": string, "confidence": "high"|"low"}]');
+    // Le regole della confidenza in più (10 dic 2026), senza allentare le non prove.
+    expect(prompt).toContain('"organised for Wednesday at 10" for the item "Schedule the follow-up call"');
+    expect(prompt).toContain("Scheduling an event or a piece of work");
+    // Le regole in più NON restringono a titolare e richiedente (regressione di `resolves`, 10 dic 2026).
+    expect(prompt).toContain("Whoever writes it (a colleague, the client, the mailbox owner), a statement that the work is done counts the same.");
+    expect(prompt).toContain("only when the description shown in the item explicitly allows that way");
+    expect(prompt).toContain("A confirmation THAT IT IS DONE (or working) by the person who asked for it is explicit");
+    expect(prompt).toContain("a plan or a promise do NOT resolve anything");
+    // `reason` dopo le non prove e «If in doubt»: non spezza la lista delle regole.
+    expect(prompt.indexOf("- reason: one short sentence")).toBeGreaterThan(prompt.indexOf("If in doubt, return an empty list"));
     const inside = prompt.slice(prompt.indexOf(EMAIL_DELIMITER_START), prompt.indexOf(EMAIL_DELIMITER_END));
     expect(inside).toContain("- T1 | task NEG-1 | La task | status: in_progress");
     expect(inside).toContain("- R1 | request NEG-R1 | La richiesta | status: new");
@@ -250,14 +265,14 @@ describe("una proposta si mostra con le sue AZIONI (proposalClosureTitle, 9 dic 
       classification: {
         version: 2,
         summary: "Elisa Pezzoli conferma che il velo di caricamento non compare più",
-        actions: [{ type: "create_task", args: { title: "Caricare reCAPTCHA solo sulle pagine con form", description: "", assigneeId: null, dueDate: null } }],
+        actions: [{ type: "create_task", args: { title: "Caricare reCAPTCHA solo sulle pagine con form", description: "Oppure alla prima interazione con il form.", assigneeId: null, dueDate: null } }],
       },
     });
     const runner = new FakeRunner([reply([])]);
     await classifyNewMessagesV2(deps(runner), s.account.id);
     const prompt = runner.calls[0]!.prompt;
     const inside = prompt.slice(prompt.indexOf(EMAIL_DELIMITER_START), prompt.indexOf(EMAIL_DELIMITER_END));
-    expect(inside).toContain("| open proposal | task: Caricare reCAPTCHA solo sulle pagine con form — context: Elisa Pezzoli conferma che il velo di caricamento non compare più | status: proposed");
+    expect(inside).toContain("| open proposal | task: Caricare reCAPTCHA solo sulle pagine con form (Oppure alla prima interazione con il form.) — context: Elisa Pezzoli conferma che il velo di caricamento non compare più | status: proposed");
     expect(prompt).toContain('what follows "context:" describes the email, not work to check');
   });
 });

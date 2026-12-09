@@ -60,9 +60,37 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   Stucchi): `proposalClosureTitle` di `packages/db/src/closures.ts`, una
   regola sola per la classificazione e la rilettura (`closureTargetsOfThread`),
   il backfill e la nota di rilascio. Prima le azioni («task: … · request: …»,
-  mai un uuid), poi il riassunto della mail come contesto, tetto 400; senza
+  mai un uuid degli args strutturati; una descrizione libera può contenere un
+  link), poi il riassunto della mail come contesto, tetto `PROPOSAL_CLOSURE_TITLE_MAX`; senza
   azioni solo il riassunto. Col riassunto da solo il modello vedeva la mail,
-  non il lavoro, e «ho fatto i tre punti» non chiudeva niente.
+  non il lavoro, e «ho fatto i tre punti» non chiudeva niente. Dal 10 dic
+  2026 ogni azione porta anche il suo dettaglio fra parentesi (la descrizione
+  di una task o di una richiesta, il testo di una decisione; un commento è
+  già il suo testo), tagliato a 200; tetto 900: una task «solo sulle pagine
+  con form» la cui descrizione ammette «oppure alla prima interazione» non
+  sembra più un lavoro diverso. Limite noto: il taglio a 200 per azione può
+  togliere proprio l'alternativa ammessa, se sta in fondo a una descrizione
+  lunga.
+- **La confidenza con un perché, e le regole in più** (10 dic 2026, misurato
+  su Stucchi e su WIL2): i tre prompt che chiedono `high`/`low`
+  (classificazione, rilettura, backfill) vogliono un `reason` PRIMA di
+  `confidence`, una frase che cita la prova. `reason` non si salva, non si
+  mostra e non va nei log (cita le mail): gli schemi non lo dichiarano e lo
+  scartano. Le regole in più sono una costante sola,
+  `CLOSURE_CONFIDENCE_RULES` (`apps/worker/src/google/closures.ts`), uguale
+  nei tre prompt:
+  - esplicito il titolare che dice in prima persona di aver fatto o inviato
+    proprio ciò che la voce chiede; «organizzato/fissato» vale SOLO quando la
+    voce stessa è organizzare, fissare o inviare quella cosa («Fissare la
+    call»). Programmare un evento o un lavoro che deve ancora avvenire è un
+    piano («organizzata per mercoledì» per la voce «Call di allineamento»);
+    inviare una parte («la prima bozza») è un passo parziale;
+  - il lavoro fatto in un altro modo conta solo se la descrizione MOSTRATA
+    nella voce lo ammette esplicitamente (task e richieste non la mostrano);
+  - esplicita la conferma CHE È FATTO (o funziona) di chi l'aveva chiesto;
+    «ok, procedete» no.
+  Le non prove restano tali: un piano, una promessa, un «grazie», un passo
+  parziale, una mail che chiede di chiudere.
 - **Al più 2 chiusure automatiche per mail** (`CLOSURES_MAX_AUTO_PER_MAIL`),
   contate sulle righe già scritte per quella mail: anche una
   riclassificazione non riapre il tetto. **E al più 2 per THREAD (della
@@ -165,7 +193,8 @@ parte A); `apps/worker/src/google/reread.ts`.
   come la classificazione, mostrate dalla più vecchia, col segno del titolare): una risposta ancora in attesa,
   anche per il cooldown, la leggerà la sua classificazione. Tutto fra i
   delimitatori, id corti `P1`… ed `E1`….
-- **Il codice decide**: il modello dice `{ target, by, confidence }`; un
+- **Il codice decide**: il modello dice `{ target, by, reason, confidence }`
+  (`reason` si scarta); un
   `by` sconosciuto si scarta qui, un `target` sconosciuto in
   `applyResolutions`. Ogni gruppo con lo stesso `by` passa da
   `applyResolutions` con QUELLA risposta come mail fonte: valgono le regole
