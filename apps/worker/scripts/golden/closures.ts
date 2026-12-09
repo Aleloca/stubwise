@@ -83,7 +83,9 @@
  *   (la voce è l'evento, il titolare lo fissa: è un piano), `owner-sent-part`
  *   («ho inviato la prima bozza» per «Inviare il preventivo»),
  *   `requester-confirms-request` (il richiedente conferma la richiesta, non il
- *   fatto), `owner-organizes-other` (il titolare organizza un'altra cosa).
+ *   fatto), `owner-organizes-other` (il titolare organizza un'altra cosa),
+ *   `owner-maybe-exists` («forse c'è già qualcosa del genere, controllo»: un
+ *   «c'è già» generico e in dubbio non è la regola esplicita).
  * - `differently-backfill` (×5, 10 dic 2026): il «fatto in un altro modo» passato
  *   dal BACKFILL vero (Sonnet), con più voci e più prove come in produzione: la
  *   proposta Stucchi con la descrizione che ammette «alla prima interazione» si
@@ -156,6 +158,7 @@ const SCENARIOS = [
   "requester-confirms-request",
   "owner-organizes-other",
   "differently-backfill",
+  "owner-maybe-exists",
 ] as const;
 type Scenario = (typeof SCENARIOS)[number];
 type BackfillScenario = Extract<Scenario, `backfill${string}`>;
@@ -191,12 +194,13 @@ const DEFAULT_RUNS: Record<Scenario, number> = {
   "requester-confirms-request": 5,
   "owner-organizes-other": 5,
   "differently-backfill": 5,
+  "owner-maybe-exists": 5,
 };
 /** Gli scenari del rilascio «chiusure fra thread e per azione» (0263): ognuno ha la sua corsa. */
 type ClosuresV2Scenario = "cross-thread" | "cross-thread-task" | "cross-thread-negative" | "partial" | "choose-no-work" | "choose-short-request";
 /** I negativi delle regole della confidenza: una proposta, una risposta, nessuna chiusura attesa. */
-type NegativeScenario = "owner-scheduled-event" | "owner-sent-part" | "requester-confirms-request" | "owner-organizes-other";
-const NEGATIVE_SCENARIOS: readonly Scenario[] = ["owner-scheduled-event", "owner-sent-part", "requester-confirms-request", "owner-organizes-other"];
+type NegativeScenario = "owner-scheduled-event" | "owner-sent-part" | "requester-confirms-request" | "owner-organizes-other" | "owner-maybe-exists";
+const NEGATIVE_SCENARIOS: readonly Scenario[] = ["owner-scheduled-event", "owner-sent-part", "requester-confirms-request", "owner-organizes-other", "owner-maybe-exists"];
 const isNegative = (s: Scenario): s is NegativeScenario => NEGATIVE_SCENARIOS.includes(s);
 
 interface Args {
@@ -1273,6 +1277,15 @@ async function main(): Promise<void> {
         summary: WILCO_SUMMARY,
         task: { title: "Fissare la call di follow-up con Trustpilot", description: "Concordare data e ora con Luca Bianchi per la prossima settimana." },
         reply: { from: ADA, name: "Ada Rossi", to: "foto@studio.example", text: "Organizzata per giovedì la call con il fotografo per le foto del nuovo sito.\nAda", sent: true },
+      },
+      // «C'è già» detto in DUBBIO e in modo generico (10 dic 2026): non è la regola esplicita, resta aperta.
+      "owner-maybe-exists": {
+        project: ["Meeting Hub", "Meeting Hub: pubblicazione dei pacchetti, mail automatiche ai publisher, export, date di promozione."],
+        subject: "Export degli iscritti",
+        origin: { from: CLIENT, name: "Elena Bassi", text: "Ciao Ada,\nci servirebbe poter esportare in CSV l'elenco degli iscritti di ogni pacchetto.\nElena" },
+        summary: "Elena Bassi chiede di poter esportare in CSV l'elenco degli iscritti di ogni pacchetto.",
+        task: { title: "Export CSV degli iscritti di ogni pacchetto", description: "Un bottone per scaricare in CSV gli iscritti del pacchetto." },
+        reply: { from: ADA, name: "Ada Rossi", to: CLIENT, text: "Ciao Elena,\nforse c'è già qualcosa del genere nel pannello, dovrebbe esserci un'esportazione: controllo e ti dico.\nAda", sent: true },
       },
     };
     const c = cases[scenario];

@@ -1107,6 +1107,11 @@ describe("la confidenza con un perché (10 dic 2026)", () => {
     const prompt = runner.calls[0]!.prompt;
     expect(prompt).toContain('{"target": "T1", "evidence": ["E3", "N2"], "reason": string, "confidence": "high"|"low"}');
     expect(prompt).toContain('"organised for Wednesday at 10" for the item "Schedule the follow-up call"');
+    // «C'è già» detto dal titolare (10 dic 2026, scelta del maintainer): esplicito solo su QUELLA voce e senza dubbio.
+    expect(prompt).toContain("the mailbox owner saying in the first person that what the item or action asks for already exists");
+    expect(prompt).toContain('"maybe there is already something like that"');
+    expect(prompt.indexOf("already exists")).toBeGreaterThan(prompt.indexOf("organised for Wednesday at 10"));
+    expect(prompt.indexOf("already exists")).toBeLessThan(prompt.indexOf("The work done in a different way"));
     expect(prompt.indexOf("- reason: one short sentence")).toBeGreaterThan(prompt.indexOf("confidence low when it is likely but not explicit"));
     expect(prompt).toContain("a plan, a promise,");
     expect(lines.join("\n")).toContain("chiuderebbe da sola");

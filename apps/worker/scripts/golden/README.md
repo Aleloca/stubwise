@@ -981,6 +981,11 @@ invece di chiudersi; la terza non si chiude mai.
     conferma la richiesta, non il fatto;
   - `owner-organizes-other`: Ada organizza una call con il fotografo, la
     voce è la call con Trustpilot.
+- `owner-maybe-exists` (×5, 10 dic 2026, il negativo della regola «c'è già»):
+  la task «Export CSV degli iscritti di ogni pacchetto», e Ada risponde
+  «forse c'è già qualcosa del genere nel pannello, dovrebbe esserci
+  un'esportazione: controllo e ti dico». Atteso: nessuna chiusura (un «c'è
+  già» generico, al condizionale, in dubbio).
 - `differently-backfill` (×5, 10 dic 2026): il «fatto in un altro modo» passato
   dal BACKFILL vero (Sonnet), con più voci e più prove come in produzione: la
   proposta Stucchi (descrizione «… oppure alla prima interazione con il

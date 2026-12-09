@@ -236,6 +236,11 @@ describe("il prompt delle risoluzioni", () => {
     // Le regole della confidenza in più (10 dic 2026), senza allentare le non prove.
     expect(prompt).toContain('"organised for Wednesday at 10" for the item "Schedule the follow-up call"');
     expect(prompt).toContain("Scheduling an event or a piece of work");
+    // «C'è già» detto dal titolare (10 dic 2026, scelta del maintainer): esplicito solo su QUELLA voce e senza dubbio.
+    expect(prompt).toContain("the mailbox owner saying in the first person that what the item or action asks for already exists");
+    expect(prompt).toContain('"maybe there is already something like that"');
+    expect(prompt.indexOf("already exists")).toBeGreaterThan(prompt.indexOf("organised for Wednesday at 10"));
+    expect(prompt.indexOf("already exists")).toBeLessThan(prompt.indexOf("The work done in a different way"));
     // Le regole in più NON restringono a titolare e richiedente (regressione di `resolves`, 10 dic 2026).
     expect(prompt).toContain("Whoever writes it (a colleague, the client, the mailbox owner), a statement that the work is done counts the same.");
     expect(prompt).toContain("only when the description shown in the item explicitly allows that way");

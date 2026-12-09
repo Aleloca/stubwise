@@ -101,7 +101,9 @@ export type Resolution = { target: string; confidence: "high" | "low" };
  * `confidence` nella forma della risposta, così il modello ragiona prima di
  * scegliere; gli schemi Zod non lo dichiarano, quindi lo scartano: non si
  * salva, non si mostra, non va nei log (cita le mail). Non allentano il resto:
- * un piano, una promessa, un «grazie» restano non prove.
+ * un piano, una promessa, un «grazie» restano non prove. Dal 10 dic 2026
+ * anche «c'è già / esiste già» detto dal titolare su QUELLA voce è esplicito;
+ * generico, al condizionale o in dubbio resta `low`.
  */
 export const CLOSURE_CONFIDENCE_RULES: readonly string[] = [
   "  Whoever writes it (a colleague, the client, the mailbox owner), a statement that the work is done counts the same.",
@@ -110,6 +112,12 @@ export const CLOSURE_CONFIDENCE_RULES: readonly string[] = [
   "  or scheduled it (\"organised for Wednesday at 10\" for the item \"Schedule the follow-up call\"). Scheduling an event or a piece of work",
   "  that has still to happen is a plan, not evidence (\"organised for Wednesday\" for the item \"Alignment call\", \"deploy scheduled for",
   "  Friday\" for the item \"Deploy the release\"); sending only a part (\"the first draft\") is a partial step.",
+  // «C'è già» (10 dic 2026, scelta del maintainer, il caso Meeting Hub): esplicito solo su QUELLA voce e senza dubbio.
+  "  Also explicit: the mailbox owner saying in the first person that what the item or action asks for already exists or already works",
+  "  that way, recognisably about THAT item (\"the mail with the link in manual publishing is already there: just tick 'send notification'\"",
+  "  for the item \"Mail with the link also in manual publishing\"). Not explicit, so low: a generic remark",
+  "  (\"maybe there is already something like that\") or a conditional or doubtful one (\"it should already be there\",",
+  "  \"perhaps it already exists, I'll check\").",
   "  The work done in a different way counts only when the description shown in the item explicitly allows that way.",
   "  A confirmation THAT IT IS DONE (or working) by the person who asked for it is explicit; agreeing to the plan (\"ok, go ahead\") is not.",
 ];
