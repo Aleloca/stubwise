@@ -12,8 +12,11 @@ import {
   closures,
   decisionRequests,
   emailMessages,
+  emailProposalRecipients,
   emailProposals,
+  googleAccounts,
   notifications,
+  projectAccess,
   projectStatuses,
   projects,
   releaseNotesWritten,
@@ -22,6 +25,7 @@ import {
   ticketRepositories,
   tickets,
 } from "./schema.js";
+import { projectAccessPermissionsSql, projectAccessRowCounts, userIsFullAdmin } from "./member-permissions.js";
 import { recordTicketStatusChange } from "./ticket-events.js";
 import { roleUpdate, ticketStatusSql } from "./ticket-status.js";
 
@@ -117,7 +121,13 @@ export type ClosureRejectReason =
    * ripiego su `ignored`, che nasconderebbe le azioni ancora aperte: la
    * proposta resta com'era.
    */
-  | "action_failed";
+  | "action_failed"
+  /** Fra thread (0263): il titolare della casella della mail inviata non può chiudere la voce. */
+  | "cannot_close"
+  /** Fra thread (0263): la mail inviata è precedente alla nascita della voce. */
+  | "before_birth"
+  /** Fra thread (0263): il progetto della voce non è fra quelli della mail (`scope_project_ids`). */
+  | "other_project_scope";
 
 /**
  * I motivi che fermano solo la chiusura AUTOMATICA: con uno di questi la voce
@@ -483,7 +493,14 @@ async function revalidateState(
   // 2. La fonte: il thread della mail, o il progetto del rilascio.
   if (source?.kind === "email") {
     const [message] = await db
-      .select({ accountId: emailMessages.accountId, threadId: emailMessages.threadId, admitted: emailMessages.admitted })
+      .select({
+        accountId: emailMessages.accountId,
+        threadId: emailMessages.threadId,
+        admitted: emailMessages.admitted,
+        labels: emailMessages.labels,
+        receivedAt: emailMessages.receivedAt,
+        scopeProjectIds: emailMessages.scopeProjectIds,
+      })
       .from(emailMessages)
       .where(eq(emailMessages.id, source.emailMessageId));
     if (!message) return no("not_in_thread");
@@ -497,8 +514,12 @@ async function revalidateState(
       excludeEmailMessageId: source.emailMessageId,
     });
     const found = inThread.find((t) => t.kind === target.kind && t.id === target.id);
-    if (!found) return no("not_in_thread");
-    if (opts.auto && !found.sameMailboxThread) return no("not_same_mailbox_thread");
+    if (!found) {
+      // Fra thread (0263): solo una mail INVIATA dal titolare, mai una ricevuta.
+      if (!message.labels.includes("SENT")) return no("not_in_thread");
+      const why = await crossThreadRejection(db, target, { accountId: message.accountId, receivedAt: message.receivedAt, scopeProjectIds: message.scopeProjectIds });
+      if (why) return no(why);
+    } else if (opts.auto && !found.sameMailboxThread) return no("not_same_mailbox_thread");
   } else if (source?.kind === "release") {
     // Un rilascio non chiude MAI da solo una proposta della posta; la card sì
     // (proposte superate, parte C): la mostra la card della proposta stessa.
@@ -906,6 +927,61 @@ async function applyPartialProposalClosure(
       ),
     );
   return { ok: true, closureId, execution: { executed: true, bornClosed: run.bornClosed.length } };
+}
+
+/**
+ * Fra thread (0263, design chiusure fra thread parte A): una mail INVIATA dal
+ * titolare della casella (l'etichetta `SENT`, controllata da chi chiama) chiude
+ * o suggerisce una voce di un ALTRO thread solo se:
+ * - il titolare può chiuderla: destinatario di una proposta
+ *   (`email_proposal_recipients`), `tickets.edit` per una task, `backlog.edit`
+ *   per una richiesta (full admin compresi) → altrimenti `cannot_close`;
+ * - la mail è successiva alla nascita della voce (la mail d'origine di una
+ *   proposta, la creazione di task e richiesta) → `before_birth`;
+ * - il progetto della voce è fra quelli della mail (`scope_project_ids`,
+ *   l'attribuzione della classificazione) → `other_project_scope`.
+ * Il Message-ID falsificabile qui non conta: `SENT` lo mette Gmail, e solo su
+ * ciò che parte da quella casella. `null` = ammessa.
+ */
+async function crossThreadRejection(
+  db: DbOrTx,
+  target: ClosureTarget,
+  mail: { accountId: string; receivedAt: Date; scopeProjectIds: string[] },
+): Promise<"cannot_close" | "before_birth" | "other_project_scope" | null> {
+  const [owner] = await db.select({ userId: googleAccounts.userId }).from(googleAccounts).where(eq(googleAccounts.id, mail.accountId));
+  if (!owner) return "cannot_close";
+  let canClose: boolean;
+  let bornAt: Date | undefined;
+  if (target.kind === "email_proposal") {
+    const [recipient] = await db
+      .select({ userId: emailProposalRecipients.userId })
+      .from(emailProposalRecipients)
+      .where(and(eq(emailProposalRecipients.proposalId, target.id), eq(emailProposalRecipients.userId, owner.userId)));
+    canClose = Boolean(recipient);
+    const [origin] = await db
+      .select({ at: emailMessages.receivedAt })
+      .from(emailProposals)
+      .innerJoin(emailMessages, eq(emailMessages.id, emailProposals.emailMessageId))
+      .where(eq(emailProposals.id, target.id));
+    bornAt = origin?.at;
+  } else {
+    const permission = target.kind === "task" ? "tickets.edit" : "backlog.edit";
+    const [row] = await db.execute<{ ok: boolean }>(sql`select (${userIsFullAdmin(sql`${owner.userId}::uuid`)} or exists (
+      select 1 from ${projectAccess}
+       where ${projectAccess.projectId} = ${target.projectId} and ${projectAccess.userId} = ${owner.userId} and ${projectAccessRowCounts}
+         and ${projectAccessPermissionsSql(projectAccess.projectId, projectAccess.userId)} @> array[${permission}]::text[]
+    )) as "ok"`);
+    canClose = row?.ok === true;
+    const [born] =
+      target.kind === "task"
+        ? await db.select({ at: tickets.createdAt }).from(tickets).where(eq(tickets.id, target.id))
+        : await db.select({ at: backlogItems.createdAt }).from(backlogItems).where(eq(backlogItems.id, target.id));
+    bornAt = born?.at;
+  }
+  if (!canClose) return "cannot_close";
+  if (!bornAt || mail.receivedAt <= bornAt) return "before_birth";
+  if (!mail.scopeProjectIds.includes(target.projectId)) return "other_project_scope";
+  return null;
 }
 
 /**

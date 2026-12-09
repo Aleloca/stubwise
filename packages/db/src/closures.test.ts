@@ -16,9 +16,11 @@ import {
   emailProposalRecipients,
   emailProposals,
   notifications,
+  projectMembers,
   projects,
   releaseNotesWritten,
   releases,
+  roles,
   ticketEvents,
   tickets,
 } from "./schema.js";
@@ -782,5 +784,114 @@ describe("i rilasci sulle proposte (proposte superate, parte C): una card sulla 
     expect(row).toMatchObject({ state: "dismissed", decidedByUserId: null });
     const [untouched] = await db.select({ state: closures.state }).from(closures).where(eq(closures.id, (o as { closureId: string }).closureId));
     expect(untouched!.state).toBe("suggested");
+  });
+});
+
+describe("fra thread (0263, design chiusure fra thread parte A): una mail INVIATA, successiva, dello stesso progetto, da chi può chiudere", () => {
+  /** Una mail della casella di prova in un ALTRO thread: inviata (`SENT`) e attribuita a `scope`, salvo diversa indicazione. */
+  async function sentElsewhere(opts: { sent?: boolean; scope?: string[]; at?: Date; admitted?: boolean } = {}) {
+    const [m] = await db
+      .insert(emailMessages)
+      .values({
+        accountId,
+        gmailMessageId: randomUUID(),
+        threadId: randomUUID(),
+        fromAddress: "titolare@acme.test",
+        receivedAt: opts.at ?? new Date(Date.now() + 60_000),
+        rfcMessageId: `<${randomUUID()}@acme.test>`,
+        labels: opts.sent === false ? ["INBOX"] : ["SENT"],
+        scopeProjectIds: opts.scope ?? [projectId],
+        admitted: opts.admitted ?? true,
+      })
+      .returning({ id: emailMessages.id });
+    return m!.id;
+  }
+  /** Il titolare della casella (`userId`) membro del progetto con un ruolo che ha (o non ha) il permesso. */
+  async function ownerRole(preset: "developer" | "viewer", pid = projectId) {
+    const [role] = await db.select({ id: roles.id }).from(roles).where(eq(roles.presetKey, preset));
+    await db.delete(projectMembers).where(and(eq(projectMembers.projectId, pid), eq(projectMembers.userId, userId)));
+    await db.insert(projectMembers).values({ projectId: pid, userId, roleId: role!.id });
+  }
+  /** Una proposta pubblicata in un thread suo, nata da una mail di un'ora fa. */
+  async function openProposalElsewhere(withRecipient = true) {
+    const threadId = randomUUID();
+    const [origin] = await db
+      .insert(emailMessages)
+      .values({ accountId, gmailMessageId: randomUUID(), threadId, fromAddress: "andrea@acme.test", receivedAt: new Date(Date.now() - 3_600_000), rfcMessageId: `<${randomUUID()}@acme.test>` })
+      .returning({ id: emailMessages.id });
+    const id = await proposal(origin!.id, { status: "proposed" });
+    if (withRecipient) await card(id);
+    return id;
+  }
+  const check = (target: ClosureTarget, emailMessageId: string, auto = true) => db.transaction((tx) => revalidateTarget(tx, target, viaEmail(emailMessageId), { auto }));
+
+  it("una proposta: chiude da sola con l'inviata del destinatario; e la suggerisce", async () => {
+    const id = await openProposalElsewhere();
+    const mail = await sentElsewhere();
+    expect(await check(prop(id), mail)).toEqual({ ok: true });
+    expect(await check(prop(id), mail, false)).toEqual({ ok: true });
+  });
+
+  it("una task: chiude da sola se il titolare ha `tickets.edit`, non se è solo Viewer", async () => {
+    const t1 = await newTask({ role: "open" });
+    const mail = await sentElsewhere();
+    await ownerRole("developer");
+    expect(await check(task(t1.id), mail)).toEqual({ ok: true });
+    await ownerRole("viewer");
+    expect(await check(task(t1.id), mail)).toEqual({ ok: false, reason: "cannot_close" });
+  });
+
+  it("una richiesta: chiude da sola se il titolare ha `backlog.edit`", async () => {
+    const r1 = await newRequest();
+    const mail = await sentElsewhere();
+    await ownerRole("developer");
+    expect(await check(request(r1.id), mail)).toEqual({ ok: true });
+  });
+
+  it("una mail RICEVUTA di un altro thread non chiude (come prima: `not_in_thread`)", async () => {
+    const id = await openProposalElsewhere();
+    expect(await check(prop(id), await sentElsewhere({ sent: false }))).toEqual({ ok: false, reason: "not_in_thread" });
+  });
+
+  it("il titolare non destinatario della proposta: `cannot_close`", async () => {
+    const id = await openProposalElsewhere(false);
+    expect(await check(prop(id), await sentElsewhere())).toEqual({ ok: false, reason: "cannot_close" });
+  });
+
+  it("un'inviata PRECEDENTE alla nascita: `before_birth` (la mail d'origine per una proposta, la creazione per una task)", async () => {
+    const id = await openProposalElsewhere();
+    expect(await check(prop(id), await sentElsewhere({ at: new Date(Date.now() - 7_200_000) }))).toEqual({ ok: false, reason: "before_birth" });
+    await ownerRole("developer");
+    const t1 = await newTask({ role: "open" });
+    expect(await check(task(t1.id), await sentElsewhere({ at: new Date(Date.now() - 60_000) }))).toEqual({ ok: false, reason: "before_birth" });
+  });
+
+  it("il progetto della voce non è fra quelli della mail: `other_project_scope`", async () => {
+    const id = await openProposalElsewhere();
+    expect(await check(prop(id), await sentElsewhere({ scope: [otherProjectId] }))).toEqual({ ok: false, reason: "other_project_scope" });
+  });
+
+  it("una fonte non ammessa resta `source_not_admitted`", async () => {
+    const id = await openProposalElsewhere();
+    expect(await check(prop(id), await sentElsewhere({ admitted: false }))).toEqual({ ok: false, reason: "source_not_admitted" });
+  });
+
+  it("una task occupata (job vivo) diventa una card, come nel thread", async () => {
+    await ownerRole("developer");
+    const t1 = await newTask({ role: "open" });
+    await db.insert(aiJobs).values({ ticketId: t1.id, status: "fixing" });
+    const mail = await sentElsewhere();
+    expect(await check(task(t1.id), mail)).toEqual({ ok: false, reason: "job_alive" });
+    // Un motivo da card: la card fra thread nasce.
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: task(t1.id), source: viaEmail(mail) }))).toMatchObject({ ok: true });
+  });
+
+  it("applyClosure chiude una task da un altro thread, e suggestClosure ci scrive una card", async () => {
+    await ownerRole("developer");
+    const t1 = await newTask({ role: "open" });
+    const mail = await sentElsewhere();
+    expect(await db.transaction((tx) => applyClosure(tx, { target: task(t1.id), source: viaEmail(mail), auto: true, actorId: null }))).toMatchObject({ ok: true });
+    const r1 = await newRequest();
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: request(r1.id), source: viaEmail(mail) }))).toMatchObject({ ok: true });
   });
 });
