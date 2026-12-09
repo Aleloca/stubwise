@@ -9323,12 +9323,24 @@ deploy o di un rollback che la tocca.
       azioni già eseguite (conferma = doppioni);
     - un worker vecchio leggerebbe una riga «suggested» per azione come
       riguardante la proposta intera.
-    Prima di scendere:
-    ```sql
-    select id, status, auto_done from email_proposals where auto_done is not null and status in ('classified', 'proposed');
-    delete from closures where state = 'suggested'
-       and target_kind = 'email_proposal' and (action_indices is not null or source = 'email');
-    ```
-    Le proposte elencate vanno al maintainer, che le decide (o le ignora)
-    PRIMA della discesa. Poi `worker`, poi `server` e `caddy` insieme. La
+    Prima di scendere, in quest'ordine:
+    1. fermare il worker (`docker compose stop worker`, senza lavoro vivo):
+       finché gira può chiudere altre azioni fra la verifica e la discesa;
+    2. elencare le proposte aperte con azioni già chiuse:
+       ```sql
+       select id, status, auto_done from email_proposals where auto_done is not null and status in ('classified', 'proposed');
+       ```
+       vanno al maintainer, che le decide o le ignora dall'app nuova, ancora
+       su;
+    3. togliere le righe che un'immagine vecchia leggerebbe male: le card
+       per azione o con fonte mail, e le chiusure per azione (un server
+       vecchio le mostrerebbe in «Chiuse da sole» con un «Riapri» che
+       riaprirebbe la proposta intera; la traccia resta in `auto_done` e
+       nelle righe `proposal:<id>` delle voci nate):
+       ```sql
+       delete from closures where target_kind = 'email_proposal'
+          and (action_indices is not null or (state = 'suggested' and source = 'email'))
+          and state in ('suggested', 'applied');
+       ```
+    Poi l'immagine vecchia di `worker`, e `server` e `caddy` insieme. La
     0263 non si annulla: le due colonne nullable sono innocue.
