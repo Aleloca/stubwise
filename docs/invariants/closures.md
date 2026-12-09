@@ -464,9 +464,10 @@ worker.
 - **Gli indici chiusi stanno in `blockedIndices`**, insieme a quelli senza
   permesso: i client li disabilitano già. Ma «Conferma» e «Già fatta» si
   calcolano sul RESTO: `canConfirm` guarda il permesso solo delle azioni
-  aperte, ed è falso se non ne resta nessuna. ⚠️ L'MCP scrive «bloccata: ti
-  manca il permesso» per ogni indice bloccato: per un'azione chiusa da sola è
-  impreciso (follow-up, vuole un changeset del plugin).
+  aperte, ed è falso se non ne resta nessuna. L'MCP (`list_mail_proposals`)
+  distingue i due motivi: un indice di `autoDone` è «fatta da sola: CODICE:
+  non si conferma di nuovo», gli altri indici bloccati «bloccata: ti manca il
+  permesso nel progetto».
 - **`canReassign` è falso appena `auto_done` non è vuoto**, e «Sposta» lo
   rifiuta anche nel servizio (`invalid_selection`): spostare una proposta
   eseguita in parte separerebbe le voci nate dalla loro proposta.
@@ -486,15 +487,21 @@ worker.
   sole»): rimette la voce aperta nel progetto, `auto_done` non cambia e
   l'azione non torna sulla card. Le azioni che non fanno nascere una voce
   non si annullano. La riga della proposta con `action_indices` non ha
-  «Riapri».
+  «Riapri» (`reopenClosure` risponde `not_applied`), e quindi non sta in
+  «Chiuse da sole»: lì ci sono le voci nate. Vale anche quando poi la
+  proposta finisce `ignored` col ripiego: la riga che la chiude porta ancora
+  `action_indices`, e la vista della proposta la mostra con `canReopen`
+  falso.
 - **`seemsDoneBy` viene anche da una MAIL** (`kind: "mail"`): la riga
   `suggested` con fonte `email`, anche di un altro thread. Se ne mostra
   l'OGGETTO, mai il corpo, e solo a chi è fra gli indirizzi di quella mail
   (mittente, to, cc, la casella: `resolveRecipientUserIds`, la regola del
   pubblico delle card fra thread): la mail può avere altri destinatari della
   proposta, e agli altri arriva «Sembra fatta · mail» senza id né oggetto.
-  `actionIndices` dice su quali azioni (vuoto = la proposta intera). Una riga sola per proposta (`seemsDoneByOf`, solo sulle
-  aperte; più righe → la più recente). Il costo: una query per pagina per le
+  `actionIndices` dice su quali azioni (vuoto = la proposta intera). Una riga sola per proposta: l'indice unico parziale
+  `closures_suggested_target_idx` (0252) ammette una sola riga `suggested`
+  per voce. `seemsDoneByOf` guarda solo le aperte e, per difesa, a parità di
+  voce tiene la più recente. Il costo: una query per pagina per le
   righe, più due (`resolveRecipientUserIds`) per ogni riga con fonte mail,
   per sapere se chi guarda è sulla mail. Sono poche per pagina (le proposte
   aperte con un «Sembra fatta · mail»); raggrupparle non è banale, perché la

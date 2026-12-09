@@ -342,8 +342,13 @@ async function buildView(
   // sua chiusura, con «Riapri» per i destinatari (`authorize` di `closures.ts`).
   const resolved = proposal.status === "ignored" && (proposal.outcome as { type?: unknown } | null)?.type === "resolved_by_message";
   const closure = resolved ? (await latestAppliedClosures(db, "email_proposal", [proposal.id])).get(proposal.id) : undefined;
+  // Il ripiego `ignored` dopo una chiusura parziale porta `action_indices`: quella
+  // riga non si riapre dalla proposta (`reopenClosure` → `not_applied`), «Riapri» sta sulle voci nate.
+  const perAction = closure
+    ? (await db.select({ actionIndices: closures.actionIndices }).from(closures).where(eq(closures.id, closure.id)))[0]?.actionIndices != null
+    : false;
   return {
-    ...(closure ? { closure: { ...closure, canReopen: isRecipient } } : {}),
+    ...(closure ? { closure: { ...closure, canReopen: isRecipient && !perAction } } : {}),
     id: proposal.id,
     seemsDoneBy: OPEN_STATUSES.has(proposal.status) ? seemsDoneBy : null,
     // Chiusura per azione (0263): derivato da `auto_done`, quindi lo vede anche una card vecchia.

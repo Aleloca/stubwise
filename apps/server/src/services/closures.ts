@@ -260,6 +260,7 @@ async function loadViews(db: Db, viewer: Viewer, conditions: (SQL | undefined)[]
       receivedAt: emailMessages.receivedAt,
       excerpt: emailMessages.textExcerpt,
       releaseCode: releases.code,
+      actionIndices: closures.actionIndices,
       viewerIsRecipient: viewerIsProposalRecipient(viewer.id),
     })
     .from(closures)
@@ -311,7 +312,9 @@ async function loadViews(db: Db, viewer: Viewer, conditions: (SQL | undefined)[]
       reopenedAt: r.reopenedAt?.toISOString() ?? null,
       reopenedBy: r.reopenedByUserId,
       canDecide: r.state === "suggested" && allowed,
-      canReopen: r.state === "applied" && allowed,
+      // Una chiusura PER AZIONE di una proposta (0263) non si riapre dalla
+      // proposta: «Riapri» sta sulle voci nate (`reopenClosure` → `not_applied`).
+      canReopen: r.state === "applied" && allowed && !(r.targetKind === "email_proposal" && r.actionIndices != null),
     };
   });
 }
@@ -342,6 +345,10 @@ export async function listClosures(db: Db, viewer: Viewer, query: { state: "sugg
     // qui: è confermata, e «Riapri» sta sulle task e richieste nate chiuse, che
     // hanno le loro righe. Una proposta chiusa `ignored` (il ripiego) resta.
     sql`not (${closures.targetKind} = 'email_proposal' and ${emailProposals.status} = 'actioned')`,
+    // Né una chiusura PER AZIONE di una proposta (0263), anche se poi la
+    // proposta è finita `ignored`: non si riapre dalla proposta, e in elenco ci
+    // sono le voci nate (`proposal:<id>`), con le loro righe (design B3).
+    sql`not (${closures.targetKind} = 'email_proposal' and ${closures.actionIndices} is not null)`,
     sql`${closures.decidedAt} >= now() - make_interval(days => ${APPLIED_WINDOW_DAYS})`,
   );
   return loadViews(db, viewer, conditions, [desc(closures.decidedAt), desc(closures.id)], LIST_LIMIT);

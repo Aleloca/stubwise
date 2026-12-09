@@ -241,3 +241,53 @@ describe("`seemsDoneBy` da una mail e per azione", () => {
     expect((await view(s.ada.headers, s.proposal.id)).seemsDoneBy).toBeNull();
   });
 });
+
+describe("una chiusura PER AZIONE di una proposta non si riapre dalla proposta (review della PR #201, punto 1)", () => {
+  /** Una riga `applied` sulla proposta, chiusa da sola dalla mail `sent`; `actionIndices` null = la proposta intera. */
+  async function applied(s: Awaited<ReturnType<typeof seed>>, actionIndices: number[] | null) {
+    const [row] = await db
+      .insert(closures)
+      .values({
+        projectId: s.projectId,
+        targetKind: "email_proposal",
+        targetId: s.proposal.id,
+        source: "email",
+        sourceRef: s.sent.id,
+        state: "applied",
+        auto: true,
+        previous: { status: "proposed", outcome: null, notificationIds: [] },
+        decidedAt: new Date(),
+        actionIndices,
+      })
+      .returning({ id: closures.id });
+    return row!.id;
+  }
+  const listApplied = async (headers: { cookie: string }) =>
+    ((await app.inject({ method: "GET", url: "/api/closures?state=applied", headers })).json() as { closures: { id: string; canReopen: boolean }[] }).closures;
+
+  it("«Chiuse da sole» non elenca la riga per azione di una proposta ancora aperta; la riga della proposta intera sì, con «Riapri»", async () => {
+    const s = await seed();
+    await closeFirst(s);
+    const partial = await applied(s, [0]);
+    expect((await listApplied(s.ada.headers)).map((c) => c.id)).not.toContain(partial);
+    // Controllo: la stessa riga senza indici (la proposta intera, chiusa `ignored`) c'è, e si riapre.
+    await db.delete(closures);
+    await db.update(emailProposals).set({ status: "ignored", outcome: { type: "resolved_by_message", byEmailMessageId: s.sent.id } }).where(eq(emailProposals.id, s.proposal.id));
+    const whole = await applied(s, null);
+    expect(await listApplied(s.ada.headers)).toEqual([expect.objectContaining({ id: whole, canReopen: true })]);
+  });
+
+  it("il ripiego `ignored` dopo un parziale: la riga ha `action_indices`, quindi la vista della proposta la mostra senza «Riapri» (e «Riapri» dà 409)", async () => {
+    const s = await seed();
+    await closeFirst(s);
+    await db.update(emailProposals).set({ status: "ignored", outcome: { type: "resolved_by_message", byEmailMessageId: s.sent.id } }).where(eq(emailProposals.id, s.proposal.id));
+    const id = await applied(s, [1, 2]);
+    expect((await view(s.ada.headers, s.proposal.id)).closure).toEqual(expect.objectContaining({ id, canReopen: false }));
+    expect(await listApplied(s.ada.headers)).toEqual([]);
+    const reopen = await app.inject({ method: "POST", url: `/api/closures/${id}/reopen`, headers: s.ada.headers });
+    expect(reopen.statusCode).toBe(409);
+    // Controllo: senza indici la stessa vista ha «Riapri».
+    await db.update(closures).set({ actionIndices: null }).where(eq(closures.id, id));
+    expect((await view(s.ada.headers, s.proposal.id)).closure).toEqual(expect.objectContaining({ id, canReopen: true }));
+  });
+});
