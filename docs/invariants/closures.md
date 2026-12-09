@@ -60,9 +60,14 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   Stucchi): `proposalClosureTitle` di `packages/db/src/closures.ts`, una
   regola sola per la classificazione e la rilettura (`closureTargetsOfThread`),
   il backfill e la nota di rilascio. Prima le azioni («task: … · request: …»,
-  mai un uuid), poi il riassunto della mail come contesto, tetto 400; senza
+  mai un uuid), poi il riassunto della mail come contesto, tetto `PROPOSAL_CLOSURE_TITLE_MAX`; senza
   azioni solo il riassunto. Col riassunto da solo il modello vedeva la mail,
-  non il lavoro, e «ho fatto i tre punti» non chiudeva niente.
+  non il lavoro, e «ho fatto i tre punti» non chiudeva niente. Dal 10 dic
+  2026 ogni azione porta anche il suo dettaglio fra parentesi (la descrizione
+  di una task o di una richiesta, il testo di una decisione; un commento è
+  già il suo testo), tagliato a 200; tetto 900: una task «solo sulle pagine
+  con form» la cui descrizione ammette «oppure alla prima interazione» non
+  sembra più un lavoro diverso.
 - **Al più 2 chiusure automatiche per mail** (`CLOSURES_MAX_AUTO_PER_MAIL`),
   contate sulle righe già scritte per quella mail: anche una
   riclassificazione non riapre il tetto. **E al più 2 per THREAD (della

@@ -233,10 +233,10 @@ describe("buildReleasesBatchPrompt e parseReleaseResolvesBatch: le proposte dell
     expect(prompt).toContain("OPEN MAIL PROPOSALS list");
   });
 
-  it("il titolo di una proposta (le sue azioni) ha il tetto di `proposalClosureTitle`, non i 150 delle voci: ~300 caratteri escono interi, ~450 tagliati con «…»", () => {
-    expect(PROPOSAL_CLOSURE_TITLE_MAX).toBe(400);
-    const mid = `task: ${"a".repeat(294)}`;
-    const long = `task: ${"b".repeat(444)}`;
+  it("il titolo di una proposta (le sue azioni) ha il tetto di `proposalClosureTitle`, non i 150 delle voci: ~800 caratteri escono interi, ~950 tagliati con «…»", () => {
+    expect(PROPOSAL_CLOSURE_TITLE_MAX).toBe(900);
+    const mid = `task: ${"a".repeat(PROPOSAL_CLOSURE_TITLE_MAX - 106)}`;
+    const long = `task: ${"b".repeat(PROPOSAL_CLOSURE_TITLE_MAX + 44)}`;
     const prompt = buildReleasesBatchPrompt({ existingPages: [], releases: [withProposals("MEE-V1", ITEMS, [{ code: "P1", title: mid }, { code: "P2", title: long }])] });
     expect(prompt).toContain(`- P1 :: ${mid}\n`);
     expect(prompt).toContain(`- P2 :: ${long.slice(0, PROPOSAL_CLOSURE_TITLE_MAX)}…\n`);

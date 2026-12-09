@@ -771,7 +771,7 @@ Le chiusure automatiche (`docs/plans/2026-11-30-chiusure-automatiche-design.md`
 `resolutions` e `applyResolutions`), il rilascio da `runReleaseItem`
 (l'elemento `release` del giro notturno, Sonnet, col blocco `RESOLVES`).
 Senza `--scenario` girano tutti, coi giri del design (5 + 5 + 3 + 5 + 5 + 5 +
-5 + 3 + 3 + 3 + 3 + 3 × 3 + 3 + 5 = 62 corse); `--runs` li sostituisce. Postgres effimero (testcontainers: serve
+5 + 3 + 3 + 3 + 3 + 3 × 3 + 3 + 5 + 5 = 67 corse); `--runs` li sostituisce. Postgres effimero (testcontainers: serve
 Docker), uno per invocazione, e ogni corsa riparte da una scena pulita: il
 progetto `NEG` (Portale DB Hotel) con Ada (casella, Developer), Edo
 (assegnatario, Developer), Elena (Developer) e Lea (Project Lead), un thread
@@ -918,6 +918,13 @@ prerequisito mancante.
   `already_done` automatico, una riga `closures` `applied`/`auto` fonte
   email, le due task nate chiuse. Si rilancia quando cambiano
   `proposalClosureTitle`, il prompt della classificazione o il CLI pinnato.
+- `proposal-done-differently` (×5, 10 dic 2026, il caso Stucchi dopo la
+  #198): come `proposal-resolves`, ma la task dice «caricare reCAPTCHA solo
+  sulle pagine con form» e la sua DESCRIZIONE ammette «oppure alla prima
+  interazione con il form»; Ada risponde «i form sono su tutte le pagine,
+  quindi l'ho fatto caricare alla prima interazione; schema e CSS
+  sistemati». Un giro solo. Atteso: una classificazione, la proposta
+  `actioned` `already_done` automatica, le due task nate chiuse.
 
 **Esito del rollout (30 nov 2026, CLI 2.1.322, StreamingClaudeRunner, 21
 corse, $0,135 in tutto: ~$0,002 a corsa della posta, ~$0,034 a corsa del
@@ -986,3 +993,10 @@ chiude lo stesso (3/3). Una variante in UN giro (le due risposte in coda
 insieme: si classifica la conferma della cliente e la risposta di Ada è
 contesto) distingueva (regola di prima 0/3) ma con la regola nuova era 3/5
 (una `low`, una `[]`): non è entrata nel golden.
+
+**La descrizione delle azioni (10 dic 2026, CLI 2.1.322, StreamingClaudeRunner):**
+`proposal-done-differently` 5/5 con la regola nuova ($0,010), sempre
+`[{P1, high}]`, nessuno strumento. ⚠️ NON distingue la regola della #198:
+senza la descrizione è 5/5 lo stesso ($0,010). La classificazione gira con
+Haiku sulla risposta del titolare; il caso misurato in produzione (low 4 su 6)
+era il backfill con Sonnet, su un prompt con più voci e prove.

@@ -588,14 +588,14 @@ describe("runReleaseItem: le card di chiusura dai rilasci", () => {
     await seedTwoCommits(gen);
     await newProposal({
       summary: "Il cliente chiede quando arriverà l'accesso con il codice",
-      actions: [{ type: "create_task", args: { title: "Login con OTP per il cliente", description: "" } }],
+      actions: [{ type: "create_task", args: { title: "Login con OTP per il cliente", description: "Codice via SMS al primo accesso." } }],
     });
     const r = await seedRelease();
     const { deps, run } = makeDeps({ output: withResolves(r.code, "Login", []) });
     expect((await runReleaseItem(deps, repoFor(gen), await enqueueAndClaim(deps, repoFor(gen)))).status).toBe("done");
     const prompt = run.mock.calls[0]![0].prompt;
     const inside = prompt.slice(prompt.indexOf("<<<OPEN MAIL PROPOSALS"), prompt.indexOf("OPEN MAIL PROPOSALS>>>"));
-    expect(inside).toContain("- P1 :: task: Login con OTP per il cliente — context: Il cliente chiede quando arriverà l'accesso con il codice");
+    expect(inside).toContain("- P1 :: task: Login con OTP per il cliente (Codice via SMS al primo accesso.) — context: Il cliente chiede quando arriverà l'accesso con il codice");
   });
 
   it("un codice di proposta inventato (P9) si scarta; un oggetto di commit che dice «P1» non fa card", async () => {

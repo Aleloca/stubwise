@@ -250,14 +250,14 @@ describe("una proposta si mostra con le sue AZIONI (proposalClosureTitle, 9 dic 
       classification: {
         version: 2,
         summary: "Elisa Pezzoli conferma che il velo di caricamento non compare più",
-        actions: [{ type: "create_task", args: { title: "Caricare reCAPTCHA solo sulle pagine con form", description: "", assigneeId: null, dueDate: null } }],
+        actions: [{ type: "create_task", args: { title: "Caricare reCAPTCHA solo sulle pagine con form", description: "Oppure alla prima interazione con il form.", assigneeId: null, dueDate: null } }],
       },
     });
     const runner = new FakeRunner([reply([])]);
     await classifyNewMessagesV2(deps(runner), s.account.id);
     const prompt = runner.calls[0]!.prompt;
     const inside = prompt.slice(prompt.indexOf(EMAIL_DELIMITER_START), prompt.indexOf(EMAIL_DELIMITER_END));
-    expect(inside).toContain("| open proposal | task: Caricare reCAPTCHA solo sulle pagine con form — context: Elisa Pezzoli conferma che il velo di caricamento non compare più | status: proposed");
+    expect(inside).toContain("| open proposal | task: Caricare reCAPTCHA solo sulle pagine con form (Oppure alla prima interazione con il form.) — context: Elisa Pezzoli conferma che il velo di caricamento non compare più | status: proposed");
     expect(prompt).toContain('what follows "context:" describes the email, not work to check');
   });
 });

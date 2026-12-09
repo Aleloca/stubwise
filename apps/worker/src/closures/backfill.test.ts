@@ -949,7 +949,7 @@ describe("una proposta si mostra con le sue AZIONI (proposalClosureTitle, 9 dic 
         version: 2,
         summary: "Elisa Pezzoli conferma che il velo di caricamento non compare più",
         actions: [
-          { type: "create_task", args: { title: "Caricare reCAPTCHA solo sulle pagine con form" } },
+          { type: "create_task", args: { title: "Caricare reCAPTCHA solo sulle pagine con form", description: "Oppure alla prima interazione con il form." } },
           { type: "create_task", args: { title: "Risposta vuota dello schema CF7 e CSS 404" } },
         ],
       },
@@ -957,7 +957,7 @@ describe("una proposta si mostra con le sue AZIONI (proposalClosureTitle, 9 dic 
     const runner = new FakeRunner(() => ({ resolutions: [] }));
     await runBackfill(deps(runner, [], true), options({ dry: true }));
     expect(runner.calls[0]!.prompt).toContain(
-      "| open proposal | task: Caricare reCAPTCHA solo sulle pagine con form · task: Risposta vuota dello schema CF7 e CSS 404 — context: Elisa Pezzoli conferma che il velo di caricamento non compare più | status: proposed",
+      "| open proposal | task: Caricare reCAPTCHA solo sulle pagine con form (Oppure alla prima interazione con il form.) · task: Risposta vuota dello schema CF7 e CSS 404 — context: Elisa Pezzoli conferma che il velo di caricamento non compare più | status: proposed",
     );
     expect(runner.calls[0]!.prompt).toContain('what follows "context:" describes the email, not work to check');
   });

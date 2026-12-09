@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PROPOSAL_ACTION_DETAIL_MAX } from "@stubwise/shared";
 import { PROPOSAL_CLOSURE_TITLE_MAX, proposalClosureTitle } from "./closures.js";
 
 /**
@@ -18,7 +19,7 @@ describe("proposalClosureTitle", () => {
         { type: "create_task", args: { title: "Risposta vuota dello schema CF7 e CSS 404", description: "…" } },
       ],
     });
-    expect(title).toBe(`task: Stucchi: caricare reCAPTCHA solo sulle pagine con form · task: Risposta vuota dello schema CF7 e CSS 404 — context: ${STUCCHI_SUMMARY}`);
+    expect(title).toBe(`task: Stucchi: caricare reCAPTCHA solo sulle pagine con form (…) · task: Risposta vuota dello schema CF7 e CSS 404 (…) — context: ${STUCCHI_SUMMARY}`);
   });
 
   it("ogni tipo d'azione ha la sua etichetta; nessun uuid (ticketId, assigneeId) entra", () => {
@@ -36,7 +37,7 @@ describe("proposalClosureTitle", () => {
       ],
     });
     expect(title).toBe(
-      "request: Esportazione CSV · update a task: status done, priority high · comment on a task: Il cliente conferma · milestone: Fiera di marzo · decision: reCAPTCHA solo sui form · update a task",
+      "request: Esportazione CSV · update a task: status done, priority high · comment on a task: Il cliente conferma · milestone: Fiera di marzo · decision: reCAPTCHA solo sui form (…) · update a task",
     );
     expect(title).not.toContain(ticketId);
     expect(title).not.toContain(assigneeId);
@@ -58,22 +59,56 @@ describe("proposalClosureTitle", () => {
     expect(title).toBe("task: Fissare la call con Trustpilot — context: Organizzato per mercoledì alle 10");
   });
 
-  it("il tetto: al più 400 caratteri, le azioni hanno la precedenza e il contesto si toglie se non ce ne sta un pezzo leggibile", () => {
-    const long = "a".repeat(380);
-    const onlyActions = proposalClosureTitle({ summary: STUCCHI_SUMMARY, actions: [{ type: "create_task", args: { title: long } }] });
-    expect(onlyActions).toBe(`task: ${long}`);
-    const huge = proposalClosureTitle({ summary: STUCCHI_SUMMARY, actions: [{ type: "create_task", args: { title: "b".repeat(600) } }] });
+  it("la descrizione di una task o di una richiesta e il testo di una decisione entrano fra parentesi (il caso Stucchi); senza descrizione solo il titolo", () => {
+    const title = proposalClosureTitle({
+      summary: STUCCHI_SUMMARY,
+      actions: [
+        { type: "create_task", args: { title: "Caricare reCAPTCHA solo sulle pagine con form", description: "Caricarlo solo dove c'è un form, oppure alla prima interazione con il form.", assigneeId: null } },
+        { type: "create_backlog_item", args: { title: "Esportazione CSV", description: "" } },
+        { type: "record_decision", args: { title: "reCAPTCHA", decision: "Si carica solo quando serve." } },
+      ],
+    });
+    expect(title).toBe(
+      `task: Caricare reCAPTCHA solo sulle pagine con form (Caricarlo solo dove c'è un form, oppure alla prima interazione con il form.) · request: Esportazione CSV · decision: reCAPTCHA (Si carica solo quando serve.) — context: ${STUCCHI_SUMMARY}`,
+    );
+  });
+
+  it("una descrizione lunga (e il corpo di un commento) si tagliano a PROPOSAL_ACTION_DETAIL_MAX, con «…»; mai un uuid", () => {
+    const ticketId = "7d0c2a8e-1111-4222-8333-944455556666";
+    const title = proposalClosureTitle({
+      summary: "",
+      actions: [
+        { type: "create_task", args: { title: "T", description: "d".repeat(500), assigneeId: ticketId } },
+        { type: "comment_ticket", args: { ticketId, body: "c".repeat(500) } },
+      ],
+    });
+    expect(title).toBe(`task: T (${"d".repeat(PROPOSAL_ACTION_DETAIL_MAX - 1)}…) · comment on a task: ${"c".repeat(PROPOSAL_ACTION_DETAIL_MAX - 1)}…`);
+    expect(title).not.toContain(ticketId);
+  });
+
+  it("il tetto: al più PROPOSAL_CLOSURE_TITLE_MAX, le azioni hanno la precedenza e il contesto si toglie se non ce ne sta un pezzo leggibile", () => {
+    expect(PROPOSAL_CLOSURE_TITLE_MAX).toBe(900);
+    // Tre azioni con la descrizione piena e il contesto ci stanno.
+    const three = proposalClosureTitle({
+      summary: STUCCHI_SUMMARY,
+      actions: [1, 2, 3].map((n) => ({ type: "create_task", args: { title: `Task ${n}`, description: "x".repeat(150) } })),
+    });
+    expect(three).toContain("context:");
+    expect(three.length).toBeLessThanOrEqual(PROPOSAL_CLOSURE_TITLE_MAX);
+    const long = "a".repeat(PROPOSAL_CLOSURE_TITLE_MAX - 20);
+    expect(proposalClosureTitle({ summary: STUCCHI_SUMMARY, actions: [{ type: "create_task", args: { title: long } }] })).toBe(`task: ${long}`);
+    const huge = proposalClosureTitle({ summary: STUCCHI_SUMMARY, actions: [{ type: "create_task", args: { title: "b".repeat(1500) } }] });
     expect(huge).toHaveLength(PROPOSAL_CLOSURE_TITLE_MAX);
     expect(huge.endsWith("…")).toBe(true);
     expect(huge).not.toContain("context");
-    const withContext = proposalClosureTitle({ summary: "c".repeat(600), actions: [{ type: "create_task", args: { title: "Breve" } }] });
+    const withContext = proposalClosureTitle({ summary: "c".repeat(1500), actions: [{ type: "create_task", args: { title: "Breve" } }] });
     expect(withContext).toHaveLength(PROPOSAL_CLOSURE_TITLE_MAX);
     expect(withContext.startsWith("task: Breve — context: ccc")).toBe(true);
-    expect(proposalClosureTitle({ summary: "d".repeat(600) })).toHaveLength(PROPOSAL_CLOSURE_TITLE_MAX);
+    expect(proposalClosureTitle({ summary: "d".repeat(1500) })).toHaveLength(PROPOSAL_CLOSURE_TITLE_MAX);
   });
 
   it("il taglio non spezza una coppia di surrogati (un'emoji sul bordo del tetto)", () => {
-    const title = proposalClosureTitle({ summary: "", actions: [{ type: "create_task", args: { title: `${"a".repeat(392)}😀😀😀😀` } }] });
+    const title = proposalClosureTitle({ summary: "", actions: [{ type: "create_task", args: { title: `${"a".repeat(PROPOSAL_CLOSURE_TITLE_MAX - 8)}😀😀😀😀` } }] });
     expect(title.length).toBeLessThanOrEqual(PROPOSAL_CLOSURE_TITLE_MAX);
     expect(title.endsWith("…")).toBe(true);
     // Nessun surrogato orfano: ogni alto è seguito dal suo basso.

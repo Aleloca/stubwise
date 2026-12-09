@@ -192,7 +192,7 @@ describe("rereadLaterReplies", () => {
     // Le azioni della proposta, col riassunto della mail come contesto (`proposalClosureTitle`), e l'avviso che il contesto non è lavoro.
     expect(prompt.slice(0, start)).toContain('what follows "context:" describes the email, not work to check');
     expect(inside).toContain("Open proposals (id | item | proposed work (then the email's context) | status):");
-    expect(inside).toContain("- P1 | open proposal | task: Follow-up Wilco — context: Follow-up Wilco in calendario | status: proposed");
+    expect(inside).toContain("- P1 | open proposal | task: Follow-up Wilco (Giovedì) — context: Follow-up Wilco in calendario | status: proposed");
     expect(inside).toContain(`- E1 | ${s.adaEmail} (the mailbox owner): ${REPLY_TEXT}`);
     expect(prompt.slice(0, start)).not.toContain(REPLY_TEXT);
     expect(prompt).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);

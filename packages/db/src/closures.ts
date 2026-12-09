@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { PROPOSAL_CLOSURE_TITLE_MAX, truncateText } from "@stubwise/shared";
+import { PROPOSAL_ACTION_DETAIL_MAX, PROPOSAL_CLOSURE_TITLE_MAX, truncateText } from "@stubwise/shared";
 import { and, asc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "./client.js";
 import { closeProposalCards } from "./email-proposal-cards.js";
@@ -151,6 +151,15 @@ export { PROPOSAL_CLOSURE_TITLE_MAX };
  * caricare reCAPTCHA solo sulle pagine con form»), e una risposta «ho fatto
  * i tre punti» non trovava niente da chiudere.
  *
+ * Di ogni azione anche il SUO dettaglio, fra parentesi e tagliato a
+ * `PROPOSAL_ACTION_DETAIL_MAX` (10 dic 2026, misurato su Stucchi dopo la
+ * #198): la descrizione di una task o di una richiesta, il testo di una
+ * decisione; il corpo di un commento è già il testo dell'azione, tagliato
+ * allo stesso modo. Il titolo della task diceva «reCAPTCHA solo sulle pagine
+ * con form», la descrizione «… oppure alla prima interazione con il form»:
+ * senza la descrizione, «l'ho fatto caricare alla prima interazione» sembrava
+ * un lavoro diverso (low 4 volte su 6, high 6 su 6 con la descrizione).
+ *
  * Una regola sola per la classificazione e la rilettura
  * (`closureTargetsOfThread`), il backfill e la nota di rilascio. Le azioni
  * sono la forma v2 (`actions[].type/args`) e quella di prima
@@ -178,20 +187,27 @@ export function proposalClosureTitle(classification: Record<string, unknown>): s
   const v2 = Array.isArray(classification.actions) ? (classification.actions as { type?: unknown; args?: Record<string, unknown> }[]) : [];
   const v1 = Array.isArray(classification.proposals) ? (classification.proposals as { consequence?: unknown }[]) : [];
   const labelled = (label: string, value: string): string => (value ? `${label}: ${value}` : "");
+  const detail = (v: unknown): string => truncateText(text(v), PROPOSAL_ACTION_DETAIL_MAX);
+  // Il titolo con il suo dettaglio fra parentesi; senza titolo l'azione si salta.
+  const withDetail = (label: string, title: unknown, more: unknown): string => {
+    const head = labelled(label, text(title));
+    const extra = detail(more);
+    return head && extra ? `${head} (${extra})` : head;
+  };
   const actions = [
     ...v2.map((a) => {
       const args = a?.args ?? {};
       switch (a?.type) {
         case "create_task":
-          return labelled("task", text(args.title));
+          return withDetail("task", args.title, args.description);
         case "create_backlog_item":
-          return labelled("request", text(args.title));
+          return withDetail("request", args.title, args.description);
         case "create_milestone":
           return labelled("milestone", text(args.name));
         case "record_decision":
-          return labelled("decision", text(args.title));
+          return withDetail("decision", args.title, args.decision);
         case "comment_ticket":
-          return labelled("comment on a task", text(args.body));
+          return labelled("comment on a task", detail(args.body));
         case "update_ticket": {
           const patch = (args.patch ?? {}) as Record<string, unknown>;
           // Lo stato e la priorità sono parole; l'incaricato è un uuid e non si mostra.
