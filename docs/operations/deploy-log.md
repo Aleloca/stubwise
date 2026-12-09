@@ -9258,3 +9258,77 @@ deploy o di un rollback che la tocca.
   **Rollback**: scendere d'immagine su `worker` e `server` è sicuro, nessun
   dato nuovo. Le chiusure fatte con le regole nuove restano (il rollback
   del giro del backfill è nella voce «Chiusure automatiche»).
+
+- **«Chiusure fra thread e per azione» (9 dic 2026)**: ramo
+  `feat/chiusure-fra-thread`, che unisce i rami `-worker` e `-app`
+  (design e piano in `docs/plans/2026-12-09-chiusure-fra-thread-*.md`).
+  - **Fra thread**: una mail INVIATA dal titolare in un altro thread,
+    successiva all'origine e con il progetto fra i suoi `scope_project_ids`,
+    può chiudere una proposta (il titolare deve esserne destinatario), una
+    task (`tickets.edit`) o una richiesta (`backlog.edit`).
+    - Candidate degli ultimi 30 giorni: 10 proposte, 10 task e 5 richieste.
+    - Freni: al più 1 voce chiusa fra thread per mail; due voci high → nessuna
+      chiusura.
+    - Un caso incerto diventa «Sembra fatta · mail» sulla card o una card di
+      Decide. Vale anche nello stesso thread, per scelta del maintainer.
+  - **Per azione**: le azioni di una proposta si chiudono una a una (id
+    `P1.1`, `X1.2`); la proposta resta aperta finché ne ha di aperte. Per
+    annullare un'azione si usa il «Riapri» della voce nata da quell'azione.
+  - **Regole della confidenza**: «c'è già / esiste già» detto in prima
+    persona dal titolare su quella voce è esplicito; detto al condizionale
+    o in modo generico resta low.
+  - **«Quale progetto?» senza lavoro non nasce più**: la classificazione
+    dice `uncertainWork`; con false la mail diventa `ignored` con outcome
+    `{ type: "no_work" }`.
+  - Regole in `docs/invariants/closures.md`; golden `closures` col CLI
+    pinnato, esiti nel README del golden.
+
+  **Migrazione 0263**, solo additiva: `email_proposals.auto_done` (jsonb) e
+  `closures.action_indices` (integer[]), nullable. Nessuna env. Changeset
+  `mcp-azioni-fatte-da-sole` (patch di `@stubwise/mcp` e
+  `@stubwise/claude-plugin`): esce con Release dopo il merge, poi si
+  verifica con `npm view @stubwise/mcp version`.
+
+  **Ordine**:
+  1. backup;
+  2. `server`: applica la 0263, aspettare che sia healthy. Il worker
+     nomina le colonne nuove;
+  3. `worker`, senza lavoro vivo («Worker fail-on-restart»);
+  4. `caddy`: la card della proposta nel renderer.
+
+  **Dopo il deploy**:
+  1. Togli le card «Quale progetto?» rimaste senza lavoro. Gli id interi si
+     leggono da `email_proposals`. Prima la prova, poi lo stesso comando
+     senza `--dry`:
+     ```sh
+     docker compose exec worker node dist/google/close-choose-without-work.js --proposal <id> [--proposal <id>…] --dry
+     ```
+     Lo script rifiuta `not_choose`, `has_actions`, `not_open` e
+     `not_found`, ed è idempotente.
+  2. Il backfill sui progetti con voci chiuse in un altro thread o in
+     parte: `--dry --project <CODICE>`, la lista al maintainer e, al suo
+     sì, lo stesso comando senza `--dry`. Il rollback di un giro del
+     backfill (passo 2b compreso) è nella voce «Chiusure automatiche».
+
+  **Rollback**:
+  - Lo script dei «Quale progetto?»:
+    ```sql
+    update email_proposals set status = 'proposed', outcome = null
+     where id in (<id>) and outcome->>'by' = 'cleanup';
+    ```
+    Le card chiuse dallo script NON si riaprono da sole: si riaprono a mano
+    (`notifications.status = 'open'`).
+  - Scendere d'immagine NON è sicuro finché esistono righe nuove:
+    - un server vecchio ignora `auto_done`, quindi mostrerebbe da confermare
+      azioni già eseguite (conferma = doppioni);
+    - un worker vecchio leggerebbe una riga «suggested» per azione come
+      riguardante la proposta intera.
+    Prima di scendere:
+    ```sql
+    select id, status, auto_done from email_proposals where auto_done is not null and status in ('classified', 'proposed');
+    delete from closures where state = 'suggested'
+       and target_kind = 'email_proposal' and (action_indices is not null or source = 'email');
+    ```
+    Le proposte elencate vanno al maintainer, che le decide (o le ignora)
+    PRIMA della discesa. Poi `worker`, poi `server` e `caddy` insieme. La
+    0263 non si annulla: le due colonne nullable sono innocue.
