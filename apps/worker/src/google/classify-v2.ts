@@ -43,7 +43,7 @@ import {
   type ClassifyBatchStats,
   type MailRun,
 } from "./classify.js";
-import { closeProposalCards, closureTargetsOfThread, mailboxTakesProposals, monthlyCostUsd } from "@stubwise/db";
+import { closeProposalCards, closureTargetsOfThread, mailboxTakesProposals, monthlyCostUsd, settleProposalSuggestion } from "@stubwise/db";
 import { applyResolutions, closureTargetLines, resolutionsSchema, shortIdsFor, type ShownClosureTarget } from "./closures.js";
 
 /**
@@ -981,6 +981,8 @@ async function classifyOne(
         .returning({ id: emailProposals.id });
       if (closed.length === 0) continue;
       await closeProposalCards(tx, stale, now);
+      // «Sembra fatta» da un rilascio (proposte superate, parte C): superata, la riga si chiude.
+      await settleProposalSuggestion(tx, { proposalId: stale.id, state: "dismissed", actorId: null });
     }
   });
   // Chiusure automatiche (design §2.1, §3): DOPO la classificazione, ognuna nella

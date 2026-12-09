@@ -1,9 +1,11 @@
 import {
+  closures,
   emailMessages,
   emailProposalRecipients,
   emailProposals,
   googleAccounts,
   projects,
+  releases,
   tickets,
   users,
   type Db,
@@ -135,6 +137,8 @@ export async function listMailProposals(
     .innerJoin(emailMessages, eq(emailMessages.id, emailProposals.emailMessageId))
     .where(and(...conditions))
     .orderBy(emailProposals.createdAt);
+  // «Sembra fatta» (parte C): UNA query per pagina, solo per le proposte aperte.
+  const seemsDone = await seemsDoneByOf(db, rows.filter((r) => OPEN_STATUSES.has(r.proposal.status)).map((r) => r.proposal.id));
 
   const out: MailProposal[] = [];
   for (const { proposal, excerpt, recipient: recipientRow } of rows) {
@@ -150,7 +154,7 @@ export async function listMailProposals(
     if (!recipient && !(proposal.handedAt && coversAll(proposal, permissions))) continue;
     // Review F5a, punto 6: l'estratto è dell'email di Gemini di UNA casella;
     // per una riunione lo vede solo chi ne ha la sua copia (`buildView`).
-    const view = await buildView(db, viewer, proposal, recipient ? excerpt : "", permissions, lang, recipientRow !== null);
+    const view = await buildView(db, viewer, proposal, recipient ? excerpt : "", permissions, lang, recipientRow !== null, seemsDone.get(proposal.id) ?? null);
     if (filter.status && view.status !== filter.status) continue;
     out.push(view);
   }
@@ -171,6 +175,29 @@ export async function listMailProposals(
   return out.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
+/** Gli stati di una proposta ancora da decidere. */
+const OPEN_STATUSES = new Set(["classified", "proposed"]);
+
+/**
+ * «Sembra fatta · rilascio <codice>» (proposte superate, parte C): per ogni
+ * proposta di `ids`, il rilascio della sua riga `closures` `suggested` con
+ * fonte `release`, se il rilascio esiste ancora. UNA query. Si DERIVA a
+ * lettura, mai scritto nel jsonb della notifica (CLAUDE.md, i campi delle
+ * card). Chi chiama passa solo le proposte APERTE: su una decisa il campo è
+ * null anche se la riga fosse rimasta `suggested`.
+ */
+export async function seemsDoneByOf(db: Db, ids: readonly string[]): Promise<Map<string, { releaseId: string; code: string }>> {
+  const out = new Map<string, { releaseId: string; code: string }>();
+  if (ids.length === 0) return out;
+  const rows = await db
+    .select({ proposalId: closures.targetId, releaseId: releases.id, code: sql<string>`coalesce(${closures.sourceCode}, ${releases.code})` })
+    .from(closures)
+    .innerJoin(releases, sql`${releases.id} = ${closures.sourceRef}`)
+    .where(and(eq(closures.targetKind, "email_proposal"), eq(closures.state, "suggested"), eq(closures.source, "release"), inArray(closures.targetId, [...ids])));
+  for (const r of rows) out.set(r.proposalId, { releaseId: r.releaseId, code: r.code });
+  return out;
+}
+
 async function buildView(
   db: Db,
   viewer: Viewer,
@@ -180,6 +207,8 @@ async function buildView(
   lang: Language,
   /** Chi guarda è fra i destinatari (`email_proposal_recipients`): il «permesso» di riaprire una proposta. */
   isRecipient = false,
+  /** «Sembra fatta» da {@link seemsDoneByOf}: solo su una proposta aperta. */
+  seemsDoneBy: { releaseId: string; code: string } | null = null,
 ): Promise<MailProposal> {
   const stored = proposal.classification as StoredV2;
   const status = publicStatus(proposal);
@@ -263,6 +292,7 @@ async function buildView(
   return {
     ...(closure ? { closure: { ...closure, canReopen: isRecipient } } : {}),
     id: proposal.id,
+    seemsDoneBy: OPEN_STATUSES.has(proposal.status) ? seemsDoneBy : null,
     kind: meeting ? "meeting" : "email",
     calendarOrigin: null,
     meetingOrigin: meeting?.origin ?? null,

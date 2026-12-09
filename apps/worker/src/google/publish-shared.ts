@@ -1,4 +1,4 @@
-import { emailMessages, emailProposalRecipients, emailProposals, googleAccounts, projects, type Db } from "@stubwise/db";
+import { emailMessages, emailProposalRecipients, emailProposals, googleAccounts, projects, settleProposalSuggestion, type Db } from "@stubwise/db";
 import { meetingViewerIds, publishNotification, projectViewerIds, resolveRecipientUserIds } from "@stubwise/notifications";
 import type { Language } from "@stubwise/shared";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
@@ -73,10 +73,15 @@ export async function publishSharedProposals(
     const recipients = people.filter((id) => seenBy(id).length > 0);
 
     if (recipients.length === 0) {
-      await db
-        .update(emailProposals)
-        .set({ status: "ignored", outcome: { type: "no_recipients" } })
-        .where(and(eq(emailProposals.id, proposal.id), eq(emailProposals.status, "classified")));
+      await db.transaction(async (tx) => {
+        const [closed] = await tx
+          .update(emailProposals)
+          .set({ status: "ignored", outcome: { type: "no_recipients" } })
+          .where(and(eq(emailProposals.id, proposal.id), eq(emailProposals.status, "classified")))
+          .returning({ id: emailProposals.id });
+        // «Sembra fatta» da un rilascio (proposte superate, parte C): chiusa, la riga si chiude.
+        if (closed) await settleProposalSuggestion(tx, { proposalId: proposal.id, state: "dismissed", actorId: null });
+      });
       continue;
     }
 
