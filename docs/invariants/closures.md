@@ -358,6 +358,59 @@ Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
 - **Nessuna notifica** (`notify: false`). Un lotto non mescola mai due
   progetti. `--dry` non scrive niente (runner non avvolto e `record: false`).
 
+## Per azione e fra thread: la vista e le decisioni (server e desktop)
+
+10 dic 2026, `docs/plans/2026-12-09-chiusure-fra-thread-design.md` B3 e A §4
+(Task 10–14). La parte del worker e dello scrittore sta nelle sezioni del
+worker.
+
+- **`autoDone` si DERIVA a lettura** da `email_proposals.auto_done`
+  (`apps/server/src/services/mail-proposals.ts`, `buildView`): l'indice, ciò
+  che è nato e quando, mai dal jsonb della notifica. Una card già in inbox lo
+  vede senza riscrivere niente (test «card vecchia»).
+- **Gli indici chiusi stanno in `blockedIndices`**, insieme a quelli senza
+  permesso: i client li disabilitano già. Ma «Conferma» e «Già fatta» si
+  calcolano sul RESTO: `canConfirm` guarda il permesso solo delle azioni
+  aperte, ed è falso se non ne resta nessuna. ⚠️ L'MCP scrive «bloccata: ti
+  manca il permesso» per ogni indice bloccato: per un'azione chiusa da sola è
+  impreciso (follow-up, vuole un changeset del plugin).
+- **`canReassign` è falso appena `auto_done` non è vuoto**, e «Sposta» lo
+  rifiuta anche nel servizio (`invalid_selection`): spostare una proposta
+  eseguita in parte separerebbe le voci nate dalla loro proposta.
+- **Le decisioni agiscono sul RESTO** (`mail-proposals-decide.ts`): senza
+  `indices` le azioni ancora aperte; un indice in `auto_done` è
+  `invalid_selection`, ricontrollato sotto il lock (il worker può chiudere
+  nel frattempo). La conferma scrive `confirmed_indices` = chiusi da soli ∪
+  scelti (null se sono tutte, la forma di prima), e i `results` si
+  accumulano a quelli delle azioni chiuse. «Ignora» porta la proposta a
+  `ignored`: le voci nate restano.
+- **«Annulla» di un'azione è il «Riapri» della sua VOCE** (la riga
+  `proposal:<id>` nella vista della task o della richiesta, e in «Chiuse da
+  sole»): rimette la voce aperta nel progetto, `auto_done` non cambia e
+  l'azione non torna sulla card. Le azioni che non fanno nascere una voce
+  non si annullano. La riga della proposta con `action_indices` non ha
+  «Riapri».
+- **`seemsDoneBy` viene anche da una MAIL** (`kind: "mail"`): la riga
+  `suggested` con fonte `email`, anche di un altro thread. Se ne mostra
+  l'OGGETTO, mai il corpo; `actionIndices` dice su quali azioni (vuoto = la
+  proposta intera). Una riga sola per proposta (`seemsDoneByOf`, una query
+  per pagina, solo sulle aperte; più righe → la più recente). Il desktop lo
+  mostra sull'intestazione per la proposta intera, sulla riga dell'azione
+  altrimenti. ⚠️ Per la mail niente link alla conversazione: il contratto
+  porta solo `emailMessageId`, e la Posta apre una conversazione dalla sua
+  chiave (casella + thread).
+- **Le card fra thread di task e richieste in Decide** (fonte una mail
+  INVIATA di un altro thread) passano già dai due gemelli: `liveSuggestionSql`
+  guarda solo che la mail esista, e il pubblico la vede dagli indirizzi della
+  mail fonte (la casella del titolare) e dall'assegnatario o dal richiedente
+  col permesso. Test: la card compare al titolare e all'assegnatario.
+- **Desktop**: le azioni chiuse non sono righe da scegliere; stanno in una
+  riga compatta «Fatte da sole · MEE-41 · MEE-R12» coi link alle voci. La
+  mappatura del livello reale è difensiva (la build web non parsa): la forma
+  di prima di `seemsDoneBy` è un rilascio, `autoDone` mancante o storto è [].
+  Il livello finto decide sul resto come il server; il seme ha la proposta
+  `mp-vrd-plans-partial`.
+
 ## Chi vede, chi decide
 
 - **Il pubblico ha due gemelli che devono restare d'accordo**:

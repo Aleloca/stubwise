@@ -1,5 +1,5 @@
 import type { MailProposal as ServerProposal, MailProposalActionType } from "@stubwise/shared";
-import type { MailProposal, MailProposalView, ProposedAction } from "../../types";
+import type { MailProposal, MailProposalAutoDone, MailProposalSeemsDone, MailProposalView, ProposedAction } from "../../types";
 import { threadKey } from "./mailKeys";
 import { itemClosureOf } from "./itemClosure";
 
@@ -85,6 +85,45 @@ function meetingOriginOf(o: MeetingOrigin | null | undefined): MailProposalView[
   };
 }
 
+/**
+ * «Sembra fatta» com'è arrivato, letto con difesa (la build web non parsa):
+ * senza `kind` è un rilascio, gli indici mancanti valgono la proposta intera.
+ * Null se non dice né un rilascio né una mail.
+ */
+export function seemsDoneOf(raw: unknown): MailProposalSeemsDone | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" ? v : null);
+  const kind = r.kind === "mail" ? "mail" : "release";
+  const seems: MailProposalSeemsDone = {
+    kind,
+    releaseId: str(r.releaseId),
+    code: str(r.code),
+    emailMessageId: str(r.emailMessageId),
+    subject: str(r.subject),
+    actionIndices: Array.isArray(r.actionIndices) ? r.actionIndices.filter((i): i is number => Number.isInteger(i)) : [],
+  };
+  if (kind === "release" && !seems.releaseId) return null;
+  if (kind === "mail" && !seems.emailMessageId) return null;
+  return seems;
+}
+
+/** Le azioni chiuse da sole com'erano nella risposta; [] se il campo manca o è storto. */
+export function autoDoneOf(raw: unknown): MailProposalAutoDone[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((x) => {
+    if (!x || typeof x !== "object") return [];
+    const r = x as Record<string, unknown>;
+    if (!Number.isInteger(r.index) || typeof r.at !== "string") return [];
+    const res = r.result as Record<string, unknown> | null | undefined;
+    const result =
+      res && typeof res === "object" && typeof res.kind === "string" && typeof res.id === "string"
+        ? { kind: res.kind, id: res.id, code: typeof res.code === "string" ? res.code : null }
+        : null;
+    return [{ index: r.index as number, result, at: r.at }];
+  });
+}
+
 export function proposalViewOf(raw: ServerProposal): MailProposalView {
   const p = raw as Omit<ServerProposal, "kind"> & {
     kind?: string;
@@ -124,9 +163,14 @@ export function proposalViewOf(raw: ServerProposal): MailProposalView {
   if (p.alreadyDone === true) proposal.alreadyDone = true;
   // Chiusa da sola da una mail (3 dic 2026): campo nuovo, stessa difesa.
   if ((p.closedByMessage ?? false) === true) proposal.closedByMessage = true;
-  // «Sembra fatta · rilascio» (proposte superate, parte C): campo nuovo, stessa difesa.
-  const seems = (p as { seemsDoneBy?: { releaseId: string; code: string } | null }).seemsDoneBy ?? null;
-  if (seems) proposal.seemsDoneBy = { releaseId: seems.releaseId, code: seems.code };
+  // «Sembra fatta» (proposte superate, parte C; chiusure fra thread, 0263): campo
+  // nuovo, stessa difesa. La forma di prima (`{ releaseId, code }`) è un rilascio
+  // sulla proposta intera; ogni campo nuovo può mancare.
+  const seems = seemsDoneOf((p as { seemsDoneBy?: unknown }).seemsDoneBy);
+  if (seems) proposal.seemsDoneBy = seems;
+  // Chiusura per azione (0263): le azioni chiuse da sole. Un server di prima non lo manda.
+  const autoDone = autoDoneOf((p as { autoDone?: unknown }).autoDone);
+  if (autoDone.length > 0) proposal.autoDone = autoDone;
   return {
     proposal,
     canConfirm: p.canConfirm,

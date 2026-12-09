@@ -1,6 +1,7 @@
 import type { MailProposal } from "../../types";
 import { daysFromToday } from "../dates";
 import { at } from "./helpers";
+import { EXTREME_MESSAGES } from "./extremes";
 import { MEETING_MESSAGES, MEETING_MESSAGE_IDS } from "./meetings";
 import { MESSAGE_IDS, PROJECT_MESSAGES } from "./messages";
 
@@ -11,7 +12,7 @@ import { MESSAGE_IDS, PROJECT_MESSAGES } from "./messages";
 // non è ancora di nessun progetto, e la vede chi è membro di uno dei due.
 
 const sourceOf = (id: string): string => {
-  const m = [...PROJECT_MESSAGES, ...MEETING_MESSAGES].find((x) => x.id === id);
+  const m = [...PROJECT_MESSAGES, ...MEETING_MESSAGES, ...EXTREME_MESSAGES].find((x) => x.id === id);
   if (!m) throw new Error(`Unknown mail message: ${id}`);
   return m.messageId;
 };
@@ -57,7 +58,7 @@ export const MAIL_PROPOSALS: MailProposal[] = [
     ...undecided(),
     // Proposte superate, parte C: la nota di AUD-V3 («Invoices with the VAT
     // number») sembra averla risolta; la card lo dice, decidono le persone.
-    seemsDoneBy: { releaseId: "rel8-aud-3", code: "AUD-V3" },
+    seemsDoneBy: { kind: "release", releaseId: "rel8-aud-3", code: "AUD-V3", emailMessageId: null, subject: null, actionIndices: [] },
   },
   // Già confermata da Matteo: il commento è sulla task dei callback.
   {
@@ -109,6 +110,46 @@ export const MAIL_PROPOSALS: MailProposal[] = [
       "We freeze the copy of the desktop preview tomorrow at 17:00. Anything still open in the onboarding screens needs to land before then.",
     createdAt: at(0, "10:17"),
     ...undecided(),
+  },
+  // Chiusure per azione e fra thread (0263, 10 dic 2026): tre azioni, la prima
+  // CHIUSA DA SOLA (la task nata chiusa, VRD-4) e la card resta con le altre
+  // due; sulla terza, una mail della conversazione sulle regole delle
+  // prenotazioni sembra dirla fatta («Sembra fatta · mail»): decidono le persone.
+  {
+    id: "mp-vrd-plans-partial",
+    source: "email",
+    sourceId: sourceOf(MESSAGE_IDS.vrdPlans),
+    projectId: "prj-vrd",
+    actions: [
+      {
+        fn: "createTask",
+        args: { projectId: "prj-vrd", title: "Publish the membership plans page", assigneeId: "p-laura" },
+        summary: "Create in VRD: “Publish the membership plans page” · Laura Costa",
+      },
+      {
+        fn: "createTask",
+        args: { projectId: "prj-vrd", title: "Add the student discount to the monthly plan", assigneeId: "p-laura" },
+        summary: "Create in VRD: “Add the student discount to the monthly plan” · Laura Costa",
+      },
+      {
+        fn: "createRequest",
+        args: { projectId: "prj-vrd", title: "Over-65 discount on the monthly plan", description: "Nadia might do the same as for students." },
+        summary: "Request in VRD: “Over-65 discount on the monthly plan”",
+      },
+    ],
+    excerpt:
+      "The plans are two: monthly at 49 euros and ten classes at 90 euros. Students get 20% off the monthly plan; maybe the same for members over 65.",
+    createdAt: at(8, "15:30"),
+    ...undecided(),
+    autoDone: [{ index: 0, result: { kind: "task", id: "t-vrd-4", code: "VRD-4" }, at: at(7, "10:00") }],
+    seemsDoneBy: {
+      kind: "mail",
+      releaseId: null,
+      code: null,
+      emailMessageId: MESSAGE_IDS.vrdBooking,
+      subject: "Booking rules for the classes",
+      actionIndices: [2],
+    },
   },
   // Passata al progetto da Giulia: in STW è Contributor, senza `tickets.edit`.
   {

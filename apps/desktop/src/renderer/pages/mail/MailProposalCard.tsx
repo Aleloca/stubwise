@@ -15,7 +15,7 @@ import {
   useTasks,
 } from "../../data/queries";
 import { featureIntegrated } from "../../data/integration";
-import type { MailProposalView, Person, Project, ProposedAction } from "../../data/types";
+import type { MailProposalSeemsDone, MailProposalView, Person, Project, ProposedAction } from "../../data/types";
 import { can, useViewer } from "../../data/viewing";
 import { useReauth } from "../../layout/useReauth";
 import { hasModKey } from "../../platform/platform";
@@ -35,7 +35,7 @@ import { ChooseProject } from "./ChooseProject";
 import { EditRow } from "./EditRow";
 import { dayLabel } from "./format";
 import { MoreGlyph, PersonPlusGlyph } from "./glyphs";
-import { Outcome } from "./Outcome";
+import { Codes, Outcome } from "./Outcome";
 import { OutsiderPrompt } from "./OutsiderPrompt";
 import {
   ABILITY,
@@ -127,12 +127,16 @@ export function MailProposalCard({
   const tasks = useMemo(() => new Map((taskList ?? []).map((x) => [x.id, x])), [taskList]);
   const ctx: Ctx = { t, language: i18n.language, code, people, tasks };
 
+  // Chiusura per azione (0263): le azioni chiuse DA SOLE non sono righe da scegliere;
+  // stanno in una riga compatta sotto, e i bottoni agiscono sul resto.
+  const closed = useMemo(() => new Set((p.autoDone ?? []).map((d) => d.index)), [p.autoDone]);
+  const openIdx = p.actions.flatMap((_, i) => (closed.has(i) ? [] : [i]));
   const [selected, setSelected] = useState<boolean[]>(() => p.actions.map(() => true));
   const [edits, setEdits] = useState<Edits>({});
   const [editing, setEditing] = useState<{ index: number; focus?: "assignee" } | null>(null);
   const [showRead, setShowRead] = useState(excerptOpen);
   const [allActions, setAllActions] = useState(!collapsed);
-  const hiddenActions = allActions ? 0 : p.actions.length - 1;
+  const hiddenActions = allActions ? 0 : Math.max(0, openIdx.length - 1);
   const [asking, setAsking] = useState<{ personId: string; name: string }[] | null>(null);
   const [raced, setRaced] = useState<{ hadEdits: boolean } | null>(null);
   const [added, setAdded] = useState<string[]>([]);
@@ -142,14 +146,18 @@ export function MailProposalCard({
 
   const status = p.status;
   const choosing = p.actions.some((a) => a.fn === "chooseProject");
+  // «Sembra fatta» solo su una proposta da decidere (aperta o passata).
+  const seemsDone = p.seemsDoneBy && (status === "open" || status === "handed") ? p.seemsDoneBy : null;
+  const autoDone = p.autoDone ?? [];
+  const autoDoneCodes = autoDone.flatMap((d) => (d.result?.code ? [d.result.code] : []));
   const decidable = (status === "open" || status === "handed") && view.canConfirm;
   const handable = status === "open" && !view.canConfirm && view.canHand;
   // Aspetta me = posso decidere, passarla o sceglierne il progetto.
   const live = isLiveProposal(view);
   const resolvedRef = useFocusWhenResolved<HTMLElement>(!live);
   const busy = confirm.isPending || alreadyDone.isPending || ignore.isPending || hand.isPending || choose.isPending || reassign.isPending;
-  const many = p.actions.length > 1;
-  const indexes = selected.flatMap((on, i) => (on ? [i] : []));
+  const many = openIdx.length > 1;
+  const indexes = selected.flatMap((on, i) => (on && !closed.has(i) ? [i] : []));
   const waitsOnMe = live;
   // Che cosa serve per decidere, da tutte le azioni: «create tasks and comment on tasks».
   const abilities = [...new Set(p.actions.flatMap((a) => (ABILITY[a.fn] ? [ABILITY[a.fn]!] : [])))].map(
@@ -217,7 +225,8 @@ export function MailProposalCard({
 
   const run = (opts: { extra?: Edits; add?: string[] } = {}) => {
     setError(null);
-    const all = indexes.length === p.actions.length;
+    // Tutte le aperte = nessun indice: il livello dati agisce sul resto.
+    const all = indexes.length === openIdx.length;
     const payload = editsFor(opts.extra);
     const input = {
       ...(all ? {} : { actionIndexes: indexes }),
@@ -490,22 +499,8 @@ export function MailProposalCard({
         )}
         {/* Proposte superate, parte C: un rilascio sembra averla risolta. Solo
             un'indicazione: decidono i bottoni di sempre. */}
-        {p.seemsDoneBy && (status === "open" || status === "handed") && (
-          <p data-seems-done={p.seemsDoneBy.releaseId} className="text-xs text-ink-muted">
-            {t("mail.proposal.seemsDone")}{" "}
-            {code && featureIntegrated("releases") ? (
-              <Link
-                to="/p/$code/releases/$release"
-                params={{ code, release: p.seemsDoneBy.code }}
-                className="num font-semibold text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-ink"
-              >
-                {p.seemsDoneBy.code}
-              </Link>
-            ) : (
-              <span className="num font-semibold text-ink">{p.seemsDoneBy.code}</span>
-            )}
-          </p>
-        )}
+        {/* Sulla proposta intera; per alcune azioni lo dice la loro riga (0263). */}
+        {seemsDone && seemsDone.actionIndices.length === 0 && <SeemsDone seems={seemsDone} code={code} />}
       </header>
 
       {choosing ? (
@@ -532,8 +527,10 @@ export function MailProposalCard({
       ) : (
         <ul className="flex min-w-0 flex-col">
           {p.actions.map((action, i) => {
-            // Raccolta: la prima azione per intero, le altre dietro «+N more».
-            if (!allActions && i > 0) return null;
+            // Chiusa da sola (0263): sta nella riga compatta sotto, non fra le scelte.
+            if (closed.has(i)) return null;
+            // Raccolta: la prima azione aperta per intero, le altre dietro «+N more».
+            if (!allActions && i !== openIdx[0]) return null;
             const args = effectiveArgs(action, edits[i]);
             const who = assigneeOf(action.fn, args);
             const rowEditing = editing?.index === i;
@@ -574,6 +571,7 @@ export function MailProposalCard({
                     </button>
                   )}
                 </div>
+                {seemsDone && seemsDone.actionIndices.includes(i) && <SeemsDone seems={seemsDone} code={code} />}
                 {rowEditing && (
                   <EditRow
                     action={action}
@@ -615,6 +613,19 @@ export function MailProposalCard({
             </li>
           )}
         </ul>
+      )}
+
+      {!choosing && autoDone.length > 0 && (
+        <p data-auto-done className="text-xs text-ink-muted">
+          {autoDoneCodes.length > 0 ? (
+            <>
+              {t("mail.proposal.autoDone")}
+              <Codes codes={autoDoneCodes} />
+            </>
+          ) : (
+            t("mail.proposal.autoDoneCount", { count: autoDone.length })
+          )}
+        </p>
       )}
 
       {!choosing && p.excerpt !== "" && (
@@ -664,9 +675,9 @@ export function MailProposalCard({
               title={t("mail.proposal.alreadyDoneHint")}
               data-already-done
             >
-              {indexes.length === p.actions.length || !many
+              {indexes.length === openIdx.length || !many
                 ? t("mail.proposal.alreadyDone")
-                : t("mail.proposal.alreadyDoneSome", { n: indexes.length, count: p.actions.length })}
+                : t("mail.proposal.alreadyDoneSome", { n: indexes.length, count: openIdx.length })}
             </button>
           )}
           {decidable ? (
@@ -677,9 +688,9 @@ export function MailProposalCard({
               onClick={doConfirm}
               aria-keyshortcuts="Meta+Enter"
             >
-              {indexes.length === p.actions.length || !many
+              {indexes.length === openIdx.length || !many
                 ? t("mail.proposal.confirm")
-                : t("mail.proposal.confirmSome", { n: indexes.length, count: p.actions.length })}
+                : t("mail.proposal.confirmSome", { n: indexes.length, count: openIdx.length })}
             </button>
           ) : (
             <button type="button" className={primaryButton} disabled={busy} onClick={doHand} aria-keyshortcuts="Meta+Enter">
@@ -744,5 +755,37 @@ function Phrase({
       )}
       {edited && <span className="ml-1.5 text-xs text-ink-muted">{t("mail.proposal.edited")}</span>}
     </span>
+  );
+}
+
+/**
+ * «Sembra fatta»: da un RILASCIO (col link al rilascio) o da una MAIL incerta,
+ * anche di un'altra conversazione (0263: l'oggetto, mai il corpo). Solo
+ * un'indicazione: decidono i bottoni di sempre.
+ */
+function SeemsDone({ seems, code }: { seems: MailProposalSeemsDone; code: string | undefined }) {
+  const { t } = useTranslation();
+  if (seems.kind === "mail") {
+    return (
+      <p data-seems-done={seems.emailMessageId ?? ""} data-seems-done-kind="mail" className="text-xs text-ink-muted">
+        {t("mail.proposal.seemsDoneMail")} <span className="font-semibold text-ink">{seems.subject ?? ""}</span>
+      </p>
+    );
+  }
+  return (
+    <p data-seems-done={seems.releaseId ?? ""} data-seems-done-kind="release" className="text-xs text-ink-muted">
+      {t("mail.proposal.seemsDone")}{" "}
+      {code && seems.code && featureIntegrated("releases") ? (
+        <Link
+          to="/p/$code/releases/$release"
+          params={{ code, release: seems.code }}
+          className="num font-semibold text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-ink"
+        >
+          {seems.code}
+        </Link>
+      ) : (
+        <span className="num font-semibold text-ink">{seems.code}</span>
+      )}
+    </p>
   );
 }
