@@ -7,6 +7,7 @@ import {
   agentQuestions,
   aiJobs,
   backlogItems,
+  backlogItemRequesters,
   backlogJobs,
   backlogRefineSessions,
   closures,
@@ -149,8 +150,8 @@ export interface ThreadClosureTarget extends ClosureTarget {
   status: string;
   /** La voce è ancora aperta (una task fuori dalla famiglia `closed`, una richiesta `new`/`refining`/`ready`, una proposta da decidere). */
   open: boolean;
-  /** La proposta del thread da cui nasce (la proposta stessa, per una proposta aperta). */
-  proposalId: string;
+  /** La proposta del thread da cui nasce (la proposta stessa, per una proposta aperta); null per una voce di un altro thread (0263). */
+  proposalId: string | null;
   /**
    * La voce è del thread della STESSA casella (`account_id` + `thread_id` del
    * provider): la proposta — o una delle proposte confermate da cui nasce — sta
@@ -160,6 +161,17 @@ export interface ThreadClosureTarget extends ClosureTarget {
    * chiusura automatica.
    */
   sameMailboxThread: boolean;
+  /**
+   * Solo una proposta (0263, chiusura per azione): l'etichetta di ogni azione
+   * v2, per INDICE ({@link proposalActionLabels}, "" per un'azione senza
+   * testo), il riassunto della mail come contesto, e gli indici già chiusi da
+   * soli (`auto_done`).
+   */
+  actionLabels?: string[];
+  context?: string;
+  doneActions?: number[];
+  /** Una voce di un ALTRO thread (0263, {@link crossThreadClosureTargets}). */
+  crossThread?: boolean;
 }
 
 const OPEN_PROPOSAL = ["classified", "proposed"] as const;
@@ -206,50 +218,63 @@ export { PROPOSAL_CLOSURE_TITLE_MAX };
  *   separata; follow-up: derivarle entrambe da una `proposalActionLabels` comune.
  */
 export function proposalClosureTitle(classification: Record<string, unknown>): string {
-  const text = (v: unknown): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
-  const summary = text(classification.summary);
-  const v2 = Array.isArray(classification.actions) ? (classification.actions as { type?: unknown; args?: Record<string, unknown> }[]) : [];
+  const summary = closureText(classification.summary);
   const v1 = Array.isArray(classification.proposals) ? (classification.proposals as { consequence?: unknown }[]) : [];
-  const labelled = (label: string, value: string): string => (value ? `${label}: ${value}` : "");
-  const detail = (v: unknown): string => truncateText(text(v), PROPOSAL_ACTION_DETAIL_MAX);
-  // Il titolo con il suo dettaglio fra parentesi; senza titolo l'azione si salta.
-  const withDetail = (label: string, title: unknown, more: unknown): string => {
-    const head = labelled(label, text(title));
-    const extra = detail(more);
-    return head && extra ? `${head} (${extra})` : head;
-  };
-  const actions = [
-    ...v2.map((a) => {
-      const args = a?.args ?? {};
-      switch (a?.type) {
-        case "create_task":
-          return withDetail("task", args.title, args.description);
-        case "create_backlog_item":
-          return withDetail("request", args.title, args.description);
-        case "create_milestone":
-          return labelled("milestone", text(args.name));
-        case "record_decision":
-          return withDetail("decision", args.title, args.decision);
-        case "comment_ticket":
-          return labelled("comment on a task", detail(args.body));
-        case "update_ticket": {
-          const patch = (args.patch ?? {}) as Record<string, unknown>;
-          // Lo stato e la priorità sono parole; l'incaricato è un uuid e non si mostra.
-          const fields = (["status", "priority"] as const).flatMap((k) => (typeof patch[k] === "string" ? [`${k} ${text(patch[k])}`] : []));
-          return fields.length > 0 ? labelled("update a task", fields.join(", ")) : "update a task";
-        }
-        default:
-          return "";
-      }
-    }),
-    ...v1.map((p) => labelled("action", text(p?.consequence))),
-  ].filter((a) => a !== "");
+  const actions = [...proposalActionLabels(classification), ...v1.map((p) => labelled("action", closureText(p?.consequence)))].filter((a) => a !== "");
   const cap = (value: string): string => truncateText(value, PROPOSAL_CLOSURE_TITLE_MAX);
   if (actions.length === 0) return cap(summary);
   const head = cap(actions.join(" · "));
   // Il contesto solo se ce ne sta un pezzo leggibile: mai un «— context: Eli…».
   if (!summary || PROPOSAL_CLOSURE_TITLE_MAX - head.length < 40) return head;
   return cap(`${head} — context: ${summary}`);
+}
+
+const closureText = (v: unknown): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
+const labelled = (label: string, value: string): string => (value ? `${label}: ${value}` : "");
+
+/**
+ * Le etichette delle azioni v2 di una proposta, una per INDICE di
+ * `classification.actions` ("" per un'azione senza testo o sconosciuta): la
+ * regola di {@link proposalClosureTitle}, che le unisce. La chiusura per azione
+ * (0263) le mostra una per riga, con l'id `P1.2`.
+ */
+export function proposalActionLabels(classification: Record<string, unknown>): string[] {
+  const v2 = Array.isArray(classification.actions) ? (classification.actions as { type?: unknown; args?: Record<string, unknown> }[]) : [];
+  const detail = (v: unknown): string => truncateText(closureText(v), PROPOSAL_ACTION_DETAIL_MAX);
+  // Il titolo con il suo dettaglio fra parentesi; senza titolo l'azione si salta.
+  const withDetail = (label: string, title: unknown, more: unknown): string => {
+    const head = labelled(label, closureText(title));
+    const extra = detail(more);
+    return head && extra ? `${head} (${extra})` : head;
+  };
+  return v2.map((a) => {
+    const args = a?.args ?? {};
+    switch (a?.type) {
+      case "create_task":
+        return withDetail("task", args.title, args.description);
+      case "create_backlog_item":
+        return withDetail("request", args.title, args.description);
+      case "create_milestone":
+        return labelled("milestone", closureText(args.name));
+      case "record_decision":
+        return withDetail("decision", args.title, args.decision);
+      case "comment_ticket":
+        return labelled("comment on a task", detail(args.body));
+      case "update_ticket": {
+        const patch = (args.patch ?? {}) as Record<string, unknown>;
+        // Lo stato e la priorità sono parole; l'incaricato è un uuid e non si mostra.
+        const fields = (["status", "priority"] as const).flatMap((k) => (typeof patch[k] === "string" ? [`${k} ${closureText(patch[k])}`] : []));
+        return fields.length > 0 ? labelled("update a task", fields.join(", ")) : "update a task";
+      }
+      default:
+        return "";
+    }
+  });
+}
+
+/** I campi per azione di una proposta come voce chiudibile (0263). */
+function proposalActionFields(classification: Record<string, unknown>, autoDone: { index: number }[] | null): Pick<ThreadClosureTarget, "actionLabels" | "context" | "doneActions"> {
+  return { actionLabels: proposalActionLabels(classification), context: closureText(classification.summary), doneActions: (autoDone ?? []).map((d) => d.index) };
 }
 const OPEN_REQUEST = ["new", "refining", "ready"] as const;
 
@@ -291,6 +316,7 @@ export async function closureTargetsOfThread(
       status: emailProposals.status,
       classification: emailProposals.classification,
       results: emailProposals.results,
+      autoDone: emailProposals.autoDone,
       sameMailbox: sql<boolean>`(${emailMessages.accountId} = ${params.accountId} and ${emailMessages.threadId} = ${params.threadId})`,
     })
     .from(emailProposals)
@@ -320,7 +346,18 @@ export async function closureTargetsOfThread(
   };
   for (const r of rows) {
     if (r.status === "actioned") continue;
-    push({ kind: "email_proposal", id: r.id, projectId: r.projectId, code: null, title: proposalClosureTitle(r.classification), status: r.status, open: true, proposalId: r.id, sameMailboxThread: r.sameMailbox === true });
+    push({
+      kind: "email_proposal",
+      id: r.id,
+      projectId: r.projectId,
+      code: null,
+      title: proposalClosureTitle(r.classification),
+      status: r.status,
+      open: true,
+      proposalId: r.id,
+      sameMailboxThread: r.sameMailbox === true,
+      ...proposalActionFields(r.classification, r.autoDone),
+    });
   }
 
   // Le voci nate dalle confermate: il progetto è quello della proposta (mai una task di un altro progetto).
@@ -403,6 +440,139 @@ export async function closureTargetsOfThread(
         proposalId: from.proposalId,
         sameMailboxThread: from.sameMailbox,
       });
+    }
+  }
+  return out;
+}
+
+/** I tetti delle candidate fra thread (0263, design parte A §2): per tipo, e la finestra. */
+export const CROSS_THREAD_MAX_PROPOSALS = 10;
+export const CROSS_THREAD_MAX_TASKS = 10;
+export const CROSS_THREAD_MAX_REQUESTS = 5;
+export const CROSS_THREAD_WINDOW_DAYS = 30;
+
+/**
+ * Le voci di ALTRI thread che una mail INVIATA dal titolare può chiudere (0263,
+ * design chiusure fra thread, parte A §2): un elenco chiuso, solo fra i
+ * progetti CANDIDATI della mail e mai di un progetto archiviato, solo ciò che
+ * il titolare vede e può chiudere (la condizione 2 della rivalidazione,
+ * applicata prima del run: è anche la regola di privacy del prompt), nato
+ * prima della mail (`before`):
+ * - proposte pubblicate (`proposed`, `mail_recipients`, non «Quale
+ *   progetto?») di cui il titolare è destinatario, con la mail d'origine negli
+ *   ultimi {@link CROSS_THREAD_WINDOW_DAYS} giorni e fuori da questo thread,
+ *   dalla più recente, al più {@link CROSS_THREAD_MAX_PROPOSALS};
+ * - task aperte dei progetti dove ha `tickets.edit`: prima le sue
+ *   (assegnatario), poi le più aggiornate negli ultimi 30 giorni, al più
+ *   {@link CROSS_THREAD_MAX_TASKS};
+ * - richieste `new`/`refining`/`ready` dei progetti dove ha `backlog.edit`:
+ *   prima quelle di cui è richiedente, poi le più aggiornate, al più
+ *   {@link CROSS_THREAD_MAX_REQUESTS}.
+ * `excludeIds` toglie le voci già del thread (`closureTargetsOfThread`).
+ * Lo scrittore ricontrolla tutto a ogni chiusura.
+ */
+export async function crossThreadClosureTargets(
+  db: DbOrTx,
+  params: { ownerUserId: string; accountId: string; threadId: string; candidateProjectIds: readonly string[]; before: Date; excludeIds?: readonly string[] },
+): Promise<ThreadClosureTarget[]> {
+  if (params.candidateProjectIds.length === 0) return [];
+  const exclude = new Set(params.excludeIds ?? []);
+  const live = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(and(inArray(projects.id, [...params.candidateProjectIds]), isNull(projects.archivedAt)));
+  const projectIds = live.map((p) => p.id);
+  if (projectIds.length === 0) return [];
+  const since = new Date(params.before.getTime() - CROSS_THREAD_WINDOW_DAYS * 86_400_000);
+  const before = params.before.toISOString();
+  const owner = params.ownerUserId;
+  const canIn = async (permission: "tickets.edit" | "backlog.edit"): Promise<string[]> => {
+    const rows = await db.execute<{ id: string }>(sql`select p.id from ${projects} p where p.id in (${sql.join(
+      projectIds.map((id) => sql`${id}::uuid`),
+      sql`, `,
+    )}) and (${userIsFullAdmin(sql`${owner}::uuid`)} or exists (
+      select 1 from ${projectAccess} where ${projectAccess.projectId} = p.id and ${projectAccess.userId} = ${owner} and ${projectAccessRowCounts}
+        and ${projectAccessPermissionsSql(projectAccess.projectId, projectAccess.userId)} @> array[${permission}]::text[]))`);
+    return [...rows].map((r) => r.id);
+  };
+  const out: ThreadClosureTarget[] = [];
+
+  const proposals = await db
+    .select({ id: emailProposals.id, projectId: emailProposals.projectId, status: emailProposals.status, classification: emailProposals.classification, autoDone: emailProposals.autoDone })
+    .from(emailProposals)
+    .innerJoin(emailMessages, eq(emailMessages.id, emailProposals.emailMessageId))
+    .innerJoin(emailProposalRecipients, and(eq(emailProposalRecipients.proposalId, emailProposals.id), eq(emailProposalRecipients.userId, owner)))
+    .where(
+      and(
+        inArray(emailProposals.projectId, projectIds),
+        eq(emailProposals.status, "proposed"),
+        eq(emailProposals.audience, "mail_recipients"),
+        sql`not (${emailProposals.classification} ? 'choose')`,
+        sql`${emailMessages.receivedAt} < ${before}::timestamptz`,
+        sql`${emailMessages.receivedAt} > ${since.toISOString()}::timestamptz`,
+        sql`not (${emailMessages.accountId} = ${params.accountId} and ${emailMessages.threadId} = ${params.threadId})`,
+      ),
+    )
+    .orderBy(sql`${emailMessages.receivedAt} desc`, asc(emailProposals.id))
+    .limit(CROSS_THREAD_MAX_PROPOSALS + exclude.size);
+  for (const r of proposals.filter((p) => !exclude.has(p.id)).slice(0, CROSS_THREAD_MAX_PROPOSALS)) {
+    out.push({
+      kind: "email_proposal",
+      id: r.id,
+      projectId: r.projectId,
+      code: null,
+      title: proposalClosureTitle(r.classification),
+      status: r.status,
+      open: true,
+      proposalId: r.id,
+      sameMailboxThread: false,
+      crossThread: true,
+      ...proposalActionFields(r.classification, r.autoDone),
+    });
+  }
+
+  const taskProjects = await canIn("tickets.edit");
+  if (taskProjects.length > 0) {
+    const mine = sql`(${tickets.assigneeId} is not distinct from ${owner}::uuid)`;
+    const rows = await db
+      .select({ id: tickets.id, projectId: tickets.projectId, number: tickets.number, title: tickets.title, status: ticketStatusSql, projectCode: projects.code })
+      .from(tickets)
+      .innerJoin(projectStatuses, eq(projectStatuses.id, tickets.statusId))
+      .innerJoin(projects, eq(projects.id, tickets.projectId))
+      .where(
+        and(
+          inArray(tickets.projectId, taskProjects),
+          ne(projectStatuses.family, "closed"),
+          sql`${tickets.createdAt} < ${before}::timestamptz`,
+          sql`(${mine} or ${tickets.updatedAt} > ${since.toISOString()}::timestamptz)`,
+        ),
+      )
+      .orderBy(sql`${mine} desc`, sql`${tickets.updatedAt} desc`, asc(tickets.id))
+      .limit(CROSS_THREAD_MAX_TASKS + exclude.size);
+    for (const t of rows.filter((r) => !exclude.has(r.id)).slice(0, CROSS_THREAD_MAX_TASKS)) {
+      out.push({ kind: "task", id: t.id, projectId: t.projectId, code: t.projectCode ? `${t.projectCode}-${t.number}` : null, title: t.title, status: t.status, open: true, proposalId: null, sameMailboxThread: false, crossThread: true });
+    }
+  }
+
+  const requestProjects = await canIn("backlog.edit");
+  if (requestProjects.length > 0) {
+    const mine = sql`exists (select 1 from ${backlogItemRequesters} rq where rq.item_id = ${backlogItems.id} and rq.user_id = ${owner}::uuid)`;
+    const rows = await db
+      .select({ id: backlogItems.id, projectId: backlogItems.projectId, number: backlogItems.number, title: backlogItems.title, status: backlogItems.status, projectCode: projects.code })
+      .from(backlogItems)
+      .innerJoin(projects, eq(projects.id, backlogItems.projectId))
+      .where(
+        and(
+          inArray(backlogItems.projectId, requestProjects),
+          inArray(backlogItems.status, [...OPEN_REQUEST]),
+          sql`${backlogItems.createdAt} < ${before}::timestamptz`,
+          sql`(${mine} or ${backlogItems.updatedAt} > ${since.toISOString()}::timestamptz)`,
+        ),
+      )
+      .orderBy(sql`${mine} desc`, sql`${backlogItems.updatedAt} desc`, asc(backlogItems.id))
+      .limit(CROSS_THREAD_MAX_REQUESTS + exclude.size);
+    for (const i of rows.filter((r) => !exclude.has(r.id)).slice(0, CROSS_THREAD_MAX_REQUESTS)) {
+      out.push({ kind: "request", id: i.id, projectId: i.projectId, code: i.projectCode ? `${i.projectCode}-R${i.number}` : null, title: i.title, status: i.status, open: true, proposalId: null, sameMailboxThread: false, crossThread: true });
     }
   }
   return out;
@@ -1186,6 +1356,10 @@ export async function suggestClosure(
   const check = await revalidateTarget(tx, target, source);
   if (!check.ok && !CLOSURE_BUSY_REASONS.includes(check.reason)) return check;
   if (await closureDismissedFor(tx, target, source)) return { ok: false, reason: "dismissed" };
+  // Chiusura per azione (0263): una card su alcune azioni di una proposta
+  // («Sembra fatta» sulla riga dell'azione). Una sola riga `suggested` per
+  // voce: le azioni si UNISCONO, e una card sulla proposta intera (null) vince.
+  const actionIndices = target.kind === "email_proposal" && target.actionIndices ? [...new Set(target.actionIndices)].sort((a, b) => a - b) : null;
   const [created] = await tx
     .insert(closures)
     .values({
@@ -1196,14 +1370,19 @@ export async function suggestClosure(
       state: "suggested",
       auto: false,
       backfillRunId: params.backfillRunId ?? null,
+      actionIndices,
     })
     .onConflictDoNothing()
     .returning({ id: closures.id });
   if (created) return { ok: true, closureId: created.id, created: true };
   const [existing] = await tx
-    .select({ id: closures.id })
+    .select({ id: closures.id, actionIndices: closures.actionIndices })
     .from(closures)
     .where(and(eq(closures.targetKind, target.kind), eq(closures.targetId, target.id), eq(closures.state, "suggested")));
+  if (target.kind === "email_proposal" && existing!.actionIndices) {
+    const merged = actionIndices ? [...new Set([...existing!.actionIndices, ...actionIndices])].sort((a, b) => a - b) : null;
+    await tx.update(closures).set({ actionIndices: merged }).where(eq(closures.id, existing!.id));
+  }
   return { ok: true, closureId: existing!.id, created: false };
 }
 

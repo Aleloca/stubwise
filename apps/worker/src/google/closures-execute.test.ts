@@ -82,6 +82,16 @@ class FakeRunner implements AgentRunner {
   }
 }
 
+/** Come `FakeRunner`, e tiene i prompt. */
+class RecordingRunner implements AgentRunner {
+  readonly prompts: string[] = [];
+  constructor(private readonly replies: string[]) {}
+  async run(input: { prompt: string }): Promise<AgentRunResult> {
+    this.prompts.push(input.prompt);
+    return { output: this.replies.shift() ?? "{}", exitCode: 0, usage: { totalCostUsd: 0, models: [] } };
+  }
+}
+
 async function seedUser(name: string): Promise<string> {
   return (await db.insert(users).values({ email: `${name}-${randomUUID()}@acme.com`, passwordHash: "x", role: "member" } as typeof users.$inferInsert).returning())[0]!.id;
 }
@@ -494,6 +504,91 @@ describe("chiusura per azione (0263, design chiusure fra thread parte B)", () =>
     expect((await proposalRow(s.proposalId)).autoDone!.map((d) => d.index)).toEqual([0]);
 
     expect(await db.transaction((tx) => reopenClosure(tx, { closureId: own.id, actorId: s.ada }))).toEqual({ ok: false, error: "not_applied" });
+  });
+});
+
+describe("la classificazione di una inviata chiude anche fra thread e per azione (0263, Task 5)", () => {
+  /**
+   * Il caso Trustpilot: una proposta pubblicata (Ada destinataria) nata da un
+   * inoltro in un suo thread, più eventualmente una task del progetto; Ada
+   * scrive in un ALTRO thread, con altri destinatari, «Organizzato per
+   * mercoledì alle 10.». La mail da classificare è sua (`SENT`).
+   */
+  async function crossScenario(opts: { actions?: { type: string; args: Record<string, unknown> }[]; sent?: boolean } = {}) {
+    const s = await scenario(() => opts.actions ?? [{ type: "create_task", args: { title: "Fissare incontro di follow-up con Trustpilot" } }]);
+    await db.insert(emailProposalRecipients).values({ proposalId: s.proposalId, userId: s.ada });
+    // La risposta dello scenario sta nel thread della proposta: la si sposta in un altro thread, inviata da Ada.
+    await db
+      .update(emailMessages)
+      .set({ threadId: `t-${randomUUID()}`, labels: opts.sent === false ? ["INBOX"] : ["SENT"], fromAddress: s.account.email, toAddresses: ["sandretti@cliente.com"], textExcerpt: "Organizzato per mercoledì alle 10." })
+      .where(eq(emailMessages.id, s.reply.id));
+    return s;
+  }
+  const out = (projectId: string, resolutions: { target: string; confidence: "high" | "low" }[]) =>
+    JSON.stringify({ importance: "normal", dueDate: null, summary: "Fatto", projects: [{ projectId, proposals: [] }], resolutions });
+
+  it("l'inviata vede la proposta dell'altro thread fra le voci X e la chiude da sola (esegue le azioni)", async () => {
+    const s = await crossScenario();
+    const runner = new RecordingRunner([out(s.projectId, [{ target: "X1", confidence: "high" }])]);
+    await classifyNewMessagesV2(deps(runner), s.account.id);
+    const prompt = runner.prompts[0]!;
+    expect(prompt).toContain("Open items of other conversations");
+    expect(prompt).toContain("- X1 | open proposal | task: Fissare incontro di follow-up con Trustpilot");
+    const p = await proposalRow(s.proposalId);
+    expect(p).toMatchObject({ status: "actioned", outcome: { type: "already_done", auto: true, byEmailMessageId: s.reply.id } });
+  });
+
+  it("una mail RICEVUTA non vede le voci di altri thread", async () => {
+    const s = await crossScenario({ sent: false });
+    const runner = new RecordingRunner([out(s.projectId, [])]);
+    await classifyNewMessagesV2(deps(runner), s.account.id);
+    expect(runner.prompts[0]).not.toContain("Open items of other conversations");
+  });
+
+  it("la task del progetto in un altro thread: chiusa da sola con `tickets.edit`", async () => {
+    const s = await crossScenario();
+    const runner = new RecordingRunner([out(s.projectId, [{ target: "X2", confidence: "high" }])]);
+    await classifyNewMessagesV2(deps(runner), s.account.id);
+    expect(runner.prompts[0]).toContain(`- X2 | task ${s.projectCode}-${s.existingNumber} | Esistente`);
+    expect(await family(s.existingTaskId)).toBe("closed");
+    expect((await proposalRow(s.proposalId)).status).toBe("proposed");
+  });
+
+  it("freno: due voci X diverse `high` → nessuna chiusura; la task ha la card, la proposta «Sembra fatta · mail»", async () => {
+    const s = await crossScenario();
+    const runner = new RecordingRunner([out(s.projectId, [{ target: "X1", confidence: "high" }, { target: "X2", confidence: "high" }])]);
+    await classifyNewMessagesV2(deps(runner), s.account.id);
+    expect((await proposalRow(s.proposalId)).status).toBe("proposed");
+    expect(await family(s.existingTaskId)).not.toBe("closed");
+    const rows = await db.select().from(closures);
+    expect(rows.map((r) => [r.targetKind, r.state, r.source]).sort()).toEqual([
+      ["email_proposal", "suggested", "email"],
+      ["task", "suggested", "email"],
+    ]);
+  });
+
+  it("per azione: le azioni 1 e 2 `high` si chiudono, la 3 `low` diventa «Sembra fatta» su quell'azione; la proposta resta aperta", async () => {
+    const s = await scenario(() => [
+      { type: "create_task", args: { title: "Verificare invio mail automatica al publisher" } },
+      { type: "create_backlog_item", args: { title: "Mail col link anche in pubblicazione manuale", description: "x" } },
+      { type: "create_backlog_item", args: { title: "Data inizio pacchetto = data di promozione", description: "y" } },
+    ]);
+    const runner = new RecordingRunner([
+      JSON.stringify({ importance: "normal", dueDate: null, summary: "x", projects: [], resolutions: [
+        { target: "P1.1", confidence: "high" },
+        { target: "P1.2", confidence: "high" },
+        { target: "P1.3", confidence: "low" },
+      ] }),
+    ]);
+    await classifyNewMessagesV2(deps(runner), s.account.id);
+    expect(runner.prompts[0]).toContain("- P1.3 | proposed action | request: Data inizio pacchetto = data di promozione (y)");
+    const p = await proposalRow(s.proposalId);
+    expect(p.status).toBe("proposed");
+    expect(p.autoDone!.map((d) => d.index)).toEqual([0, 1]);
+    const suggested = (await db.select().from(closures)).filter((r) => r.state === "suggested");
+    expect(suggested).toHaveLength(1);
+    expect(suggested[0]).toMatchObject({ targetKind: "email_proposal", targetId: s.proposalId, source: "email", actionIndices: [2] });
+    expect(await autoClosuresOfMail(db, s.reply.id)).toBe(1);
   });
 });
 

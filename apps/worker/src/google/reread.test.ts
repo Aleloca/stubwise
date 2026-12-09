@@ -238,20 +238,20 @@ describe("rereadLaterReplies", () => {
     expect(logs.join("\n")).not.toContain(REPLY_TEXT);
   });
 
-  it("`low` non chiude e non fa card", async () => {
+  it("`low` non chiude: «Sembra fatta · mail» sulla card della proposta (una riga suggested, mai una card a sé; 0263, scelta 2)", async () => {
     const s = await scenario();
     const runner = new FakeRunner([out([{ target: "P1", by: "E1", confidence: "low" }])]);
     expect(await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] })).toEqual({ ran: true, closed: 0 });
     expect(await proposalRow(s.proposalId)).toMatchObject({ status: "proposed" });
-    expect(await db.select().from(closures)).toEqual([]);
+    expect((await db.select().from(closures)).map((r) => [r.targetKind, r.targetId, r.state, r.source, r.sourceRef])).toEqual([["email_proposal", s.proposalId, "suggested", "email", s.reply.id]]);
   });
 
-  it("`CLOSURES_AUTO` spento: nessuna chiusura (e nessuna card su una proposta)", async () => {
+  it("`CLOSURES_AUTO` spento: nessuna chiusura, solo il suggerimento «Sembra fatta · mail»", async () => {
     const s = await scenario();
     const runner = new FakeRunner([out([{ target: "P1", by: "E1", confidence: "high" }])]);
     expect(await rereadLaterReplies(deps(runner, [], { closuresAuto: false }), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] })).toEqual({ ran: true, closed: 0 });
     expect(await proposalRow(s.proposalId)).toMatchObject({ status: "proposed" });
-    expect(await db.select().from(closures)).toEqual([]);
+    expect((await db.select().from(closures)).map((r) => [r.targetKind, r.state])).toEqual([["email_proposal", "suggested"]]);
   });
 
   it("una proposta di un'ALTRA casella (la mail di un'altra copia) non si mostra né si rilegge da qui", async () => {

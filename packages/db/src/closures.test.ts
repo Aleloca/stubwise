@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { applyClosure, closureTargetsOfThread, reopenClosure, revalidateTarget, settleProposalSuggestion, suggestClosure, type ClosureSourceRef, type ClosureTarget } from "./closures.js";
+import { applyClosure, closureTargetsOfThread, crossThreadClosureTargets, proposalActionLabels, reopenClosure, revalidateTarget, settleProposalSuggestion, suggestClosure, type ClosureSourceRef, type ClosureTarget } from "./closures.js";
 import type { Db } from "./client.js";
 import {
   agentQuestions,
   agentSessions,
   aiJobs,
+  backlogItemRequesters,
   backlogItems,
   backlogJobs,
   backlogRefineSessions,
@@ -893,5 +894,112 @@ describe("fra thread (0263, design chiusure fra thread parte A): una mail INVIAT
     expect(await db.transaction((tx) => applyClosure(tx, { target: task(t1.id), source: viaEmail(mail), auto: true, actorId: null }))).toMatchObject({ ok: true });
     const r1 = await newRequest();
     expect(await db.transaction((tx) => suggestClosure(tx, { target: request(r1.id), source: viaEmail(mail) }))).toMatchObject({ ok: true });
+  });
+});
+
+describe("le candidate fra thread (0263, design parte A §2): chiuse, ordinate, con un tetto per tipo, solo ciò che il titolare può chiudere", () => {
+  async function freshProject(preset: "developer" | "viewer" = "developer", archived = false) {
+    const { projectId: pid } = await seedRepository(db);
+    if (archived) await db.update(projects).set({ archivedAt: new Date() }).where(eq(projects.id, pid));
+    const [role] = await db.select({ id: roles.id }).from(roles).where(eq(roles.presetKey, preset));
+    await db.insert(projectMembers).values({ projectId: pid, userId, roleId: role!.id });
+    return pid;
+  }
+  const hoursAgo = (h: number) => new Date(Date.now() - h * 3_600_000);
+  async function proposalBornAt(pid: string, at: Date, opts: { recipient?: boolean; choose?: boolean; threadId?: string; actions?: unknown[] } = {}) {
+    const [origin] = await db
+      .insert(emailMessages)
+      .values({ accountId, gmailMessageId: randomUUID(), threadId: opts.threadId ?? randomUUID(), fromAddress: "andrea@acme.test", receivedAt: at, rfcMessageId: `<${randomUUID()}@acme.test>` })
+      .returning({ id: emailMessages.id });
+    const [p] = await db
+      .insert(emailProposals)
+      .values({
+        emailMessageId: origin!.id,
+        projectId: pid,
+        status: "proposed",
+        audience: "mail_recipients",
+        classification: { summary: "Inoltro Trustpilot", actions: opts.actions ?? [{ type: "create_task", args: { title: "Fissare il follow-up" } }], ...(opts.choose ? { choose: { projectIds: [pid] } } : {}) },
+      })
+      .returning({ id: emailProposals.id });
+    if (opts.recipient !== false) await card(p!.id);
+    return p!.id;
+  }
+  const load = (pids: string[], extra: { threadId?: string; excludeIds?: string[]; before?: Date } = {}) =>
+    crossThreadClosureTargets(db, { ownerUserId: userId, accountId, threadId: extra.threadId ?? randomUUID(), candidateProjectIds: pids, before: extra.before ?? new Date(), excludeIds: extra.excludeIds ?? [] });
+
+  it("le proposte: solo quelle di cui il titolare è destinatario, nate prima della mail e negli ultimi 30 giorni, non «Quale progetto?», non del thread", async () => {
+    const pid = await freshProject();
+    const thread = randomUUID();
+    const ok = await proposalBornAt(pid, hoursAgo(2));
+    await proposalBornAt(pid, hoursAgo(2), { recipient: false });
+    await proposalBornAt(pid, new Date(Date.now() + 60_000));
+    await proposalBornAt(pid, hoursAgo(24 * 31));
+    await proposalBornAt(pid, hoursAgo(2), { choose: true });
+    await proposalBornAt(pid, hoursAgo(2), { threadId: thread });
+    const out = await load([pid], { threadId: thread });
+    expect(out.map((t) => t.id)).toEqual([ok]);
+    expect(out[0]).toMatchObject({ kind: "email_proposal", crossThread: true, sameMailboxThread: false, open: true, context: "Inoltro Trustpilot", actionLabels: ["task: Fissare il follow-up"] });
+  });
+
+  it("le proposte: al più 10, dalla più recente", async () => {
+    const pid = await freshProject();
+    const ids: string[] = [];
+    for (let i = 0; i < 12; i++) ids.push(await proposalBornAt(pid, hoursAgo(12 - i)));
+    const out = (await load([pid])).filter((t) => t.kind === "email_proposal");
+    expect(out.map((t) => t.id)).toEqual(ids.slice(2).reverse());
+  });
+
+  it("le task: solo dei progetti in cui il titolare ha `tickets.edit`, aperte, create prima della mail; prima le sue, al più 10", async () => {
+    const pid = await freshProject();
+    const viewerOnly = await freshProject("viewer");
+    const archived = await freshProject("developer", true);
+    const mk = async (p: string, opts: { assignee?: string; role?: "open" | "done"; at?: Date } = {}) => {
+      const [row] = await db
+        .insert(tickets)
+        .values({ projectId: p, number: ++ticketSeq, title: `T${ticketSeq}`, type: "task", priority: "medium", source: "manual", assigneeId: opts.assignee ?? null, createdAt: opts.at ?? hoursAgo(1), updatedAt: opts.at ?? hoursAgo(1), ...roleInsert(p, opts.role ?? "open") })
+        .returning({ id: tickets.id });
+      return row!.id;
+    };
+    const others: string[] = [];
+    for (let i = 0; i < 11; i++) others.push(await mk(pid));
+    const mine = await mk(pid, { assignee: userId, at: hoursAgo(5) });
+    // Anche assegnate al titolare (andrebbero in cima): una chiusa e una nata dopo la mail restano fuori.
+    await mk(pid, { role: "done", assignee: userId });
+    await mk(pid, { assignee: userId, at: new Date(Date.now() + 60_000) });
+    await mk(viewerOnly);
+    await mk(archived);
+    const tasks = (await load([pid, viewerOnly, archived])).filter((t) => t.kind === "task");
+    expect(tasks).toHaveLength(10);
+    expect(tasks[0]!.id).toBe(mine);
+    expect(tasks.every((t) => t.projectId === pid && t.open && t.crossThread === true && t.code !== null)).toBe(true);
+  });
+
+  it("le richieste: aperte, dei progetti con `backlog.edit`; prima quelle di cui è richiedente, al più 5; `excludeIds` toglie le voci del thread", async () => {
+    const pid = await freshProject();
+    const items: string[] = [];
+    for (let i = 0; i < 6; i++) items.push((await newRequest("new", pid)).id);
+    const own = (await newRequest("ready", pid)).id;
+    await db.insert(backlogItemRequesters).values({ itemId: own, userId });
+    await newRequest("converted", pid);
+    const requests = (await load([pid], { excludeIds: [items[5]!] })).filter((t) => t.kind === "request");
+    expect(requests).toHaveLength(5);
+    expect(requests[0]!.id).toBe(own);
+    expect(requests.map((r) => r.id)).not.toContain(items[5]);
+  });
+
+  it("le voci del thread portano le azioni una per una, il contesto e le azioni già chiuse da sole", async () => {
+    const threadId = randomUUID();
+    const m = await message(threadId);
+    const id = await proposal(m.id, { status: "proposed", rfc: m.rfc });
+    await db
+      .update(emailProposals)
+      .set({
+        classification: { summary: "Riunione MEE", actions: [{ type: "create_task", args: { title: "Uno" } }, { type: "create_backlog_item", args: { title: "Due" } }, { type: "noop", args: {} }] },
+        autoDone: [{ index: 0, byEmailMessageId: m.id, at: new Date().toISOString(), closureId: null, result: null }],
+      })
+      .where(eq(emailProposals.id, id));
+    const [t] = (await closureTargetsOfThread(db, { accountId, threadId, projectIds: [projectId] })).filter((x) => x.id === id);
+    expect(t).toMatchObject({ actionLabels: ["task: Uno", "request: Due", ""], context: "Riunione MEE", doneActions: [0] });
+    expect(proposalActionLabels({ actions: [{ type: "comment_ticket", args: { body: "ok" } }] })).toEqual(["comment on a task: ok"]);
   });
 });
