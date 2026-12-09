@@ -131,6 +131,47 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   quando cambiano il prompt della classificazione o della nota, o il CLI
   pinnato.
 
+## La rilettura delle risposte: le proposte nate tardi
+
+9 dic 2026, «Proposte superate» (`docs/plans/2026-12-09-proposte-superate-design.md`,
+parte A); `apps/worker/src/google/reread.ts`.
+
+- **Perché**: una proposta può nascere DOPO le risposte del suo thread (la
+  mail aspetta mentre una più nuova passa avanti, o «Quale progetto?»
+  risposta giorni dopo). La classificazione mostra solo i messaggi
+  precedenti, e la risposta «fatto», classificata quando la proposta non
+  c'era, non ha trovato niente da chiudere.
+- **Quando**: dopo la PUBBLICAZIONE (`publishSharedProposals`, passaggio
+  `classified` → `proposed`), fuori dalla sua transazione, una volta per
+  mail. Così i destinatari esistono e vedono la proposta chiusa e «Riapri».
+  Mai per una «Quale progetto?» (nessuna azione: si rilegge la proposta che
+  nasce dalla scelta), una riunione, una proposta `no_recipients`, la copia
+  dal gemello o la strada «solo risoluzioni».
+- **Cosa vede il modello**: SOLO le proposte appena pubblicate di quella
+  mail (`email_message_id` della casella che le ha classificate, quindi
+  `sameMailboxThread`), mai task, richieste o proposte più vecchie del
+  thread, che ha già valutato la loro mail. Le risposte sono i messaggi della
+  STESSA casella e dello stesso thread, successivi alla mail, ammessi e con
+  `classification_state = 'done'` (al più `CLASSIFY_THREAD_MESSAGES`, le più
+  vecchie prima, col segno del titolare): una risposta ancora in attesa,
+  anche per il cooldown, la leggerà la sua classificazione. Tutto fra i
+  delimitatori, id corti `P1`… ed `E1`….
+- **Il codice decide**: il modello dice `{ target, by, confidence }`; un
+  `by` sconosciuto si scarta qui, un `target` sconosciuto in
+  `applyResolutions`. Ogni gruppo con lo stesso `by` passa da
+  `applyResolutions` con QUELLA risposta come mail fonte: valgono le regole
+  della posta senza eccezioni (solo `high`, tetti per mail e per thread,
+  rivalidazione, esecuzione come «Già fatta», ripiego, `reopened_before`,
+  `low` su una proposta non fa niente, `CLOSURES_AUTO` spento non chiude).
+- **Un run a sé**, operazione `mail_reread` (0262), col modello della
+  posta come ripiego (`GMAIL_MODEL`) e la riga di `agent_runs` scritta dal
+  `TrackingAgentRunner` (owner la mail della proposta, senza la phase
+  `email_classify`: non consuma il tetto giornaliero della classificazione).
+- **Non fa fallire niente**: un run fallito o fuori schema lascia la
+  proposta aperta come prima, con una riga di log che porta solo id.
+- Golden: lo scenario `late-born` di `golden:closures` (×3), da rilanciare
+  quando cambia il prompt della rilettura o il CLI pinnato.
+
 ## I rilasci: sempre una card
 
 - Nello stesso run della nota: l'elenco delle voci aperte del progetto e il

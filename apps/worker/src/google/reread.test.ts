@@ -1,0 +1,351 @@
+import { randomUUID } from "node:crypto";
+import {
+  agentRuns,
+  closures,
+  decisionRequests,
+  emailMessages,
+  emailProposalRecipients,
+  emailProposals,
+  googleAccounts,
+  googleWorkspaces,
+  notifications,
+  projectDecisions,
+  projectMembers,
+  projects,
+  roles,
+  ticketEvents,
+  tickets,
+  users,
+  type Db,
+} from "@stubwise/db";
+import { deleteAllProjects, startTestDb, type TestDb } from "@stubwise/db/testing";
+import { eq } from "drizzle-orm";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { AgentRunOptions, AgentRunResult, AgentRunner } from "../agent/runner.js";
+import { fakeSelect } from "../providers/select-fake.js";
+import { EMAIL_DELIMITER_END, EMAIL_DELIMITER_START } from "./classify.js";
+import { publishSharedProposals } from "./publish-shared.js";
+import { rereadLaterReplies, type RereadDeps } from "./reread.js";
+
+/**
+ * La rilettura delle risposte già lette («Proposte superate», parte A): una
+ * proposta nata tardi e già fatta da una risposta classificata prima di lei si
+ * chiude da sola, passando dalle regole della posta (`applyResolutions`).
+ * Contro un Postgres vero, col runner finto.
+ */
+
+let testDb: TestDb;
+let db: Db;
+let developerRole: string;
+
+beforeAll(async () => {
+  testDb = await startTestDb();
+  db = testDb.db;
+  developerRole = (await db.select({ id: roles.id }).from(roles).where(eq(roles.presetKey, "developer")))[0]!.id;
+}, 120_000);
+afterEach(async () => {
+  await db.delete(closures);
+  await db.delete(decisionRequests);
+  await db.delete(ticketEvents);
+  await db.delete(projectDecisions);
+  await db.delete(emailProposalRecipients);
+  await db.delete(notifications);
+  await db.delete(agentRuns);
+  await db.delete(emailProposals);
+  await db.delete(emailMessages);
+  await db.delete(googleAccounts);
+  await db.delete(googleWorkspaces);
+  await db.delete(projectMembers);
+  await db.delete(tickets);
+  await deleteAllProjects(db);
+});
+afterAll(async () => {
+  await testDb.stop();
+});
+
+class FakeRunner implements AgentRunner {
+  calls: AgentRunOptions[] = [];
+  constructor(private readonly replies: (string | Error)[]) {}
+  async run(opts: AgentRunOptions): Promise<AgentRunResult> {
+    this.calls.push(opts);
+    const next = this.replies.shift() ?? "{}";
+    if (next instanceof Error) throw next;
+    return { output: next, exitCode: 0, usage: { totalCostUsd: 0.001, models: [] } };
+  }
+}
+
+const ORIGIN_TEXT = "Ciao, potete aggiungere il follow-up Wilco al calendario di giovedì?";
+const REPLY_TEXT = "Fatto, il follow-up è in calendario.";
+
+async function seedUser(email: string): Promise<string> {
+  return (await db.insert(users).values({ email, passwordHash: "x", role: "member" } as typeof users.$inferInsert).returning())[0]!.id;
+}
+
+/**
+ * Ada (titolare della casella, Developer del progetto); la mail d'origine,
+ * ricevuta un'ora fa e classificata ADESSO (la proposta nata tardi), e la
+ * risposta del titolare di mezz'ora fa, già classificata.
+ */
+async function scenario(opts: { replyState?: "done" | null; replyAdmitted?: boolean; proposalStatus?: "classified" | "proposed" } = {}) {
+  const tag = randomUUID().slice(0, 8);
+  const adaEmail = `ada-${tag}@acme.com`;
+  const ada = await seedUser(adaEmail);
+  const [project] = await db.insert(projects).values({ name: "Wilco", slug: `wilco-${tag}`, ingestionKey: randomUUID() }).returning({ id: projects.id });
+  await db.insert(projectMembers).values({ projectId: project!.id, userId: ada, roleId: developerRole });
+  const [ws] = await db.insert(googleWorkspaces).values({ name: "A", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "s" }).returning();
+  const [account] = await db.insert(googleAccounts).values({ userId: ada, workspaceId: ws!.id, email: adaEmail, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
+  const threadId = `t-${randomUUID()}`;
+  const origin = await mail(account!.id, threadId, {
+    fromAddress: "cliente@wilco.com",
+    toAddresses: [adaEmail],
+    textExcerpt: ORIGIN_TEXT,
+    receivedAt: new Date(Date.now() - 3_600_000),
+    status: "classified",
+    classificationState: "done",
+  });
+  const reply = await mail(account!.id, threadId, {
+    fromAddress: adaEmail,
+    toAddresses: ["cliente@wilco.com"],
+    labels: ["SENT"],
+    textExcerpt: REPLY_TEXT,
+    receivedAt: new Date(Date.now() - 1_800_000),
+    status: "ignored",
+    classificationState: opts.replyState === undefined ? "done" : opts.replyState,
+    admitted: opts.replyAdmitted ?? true,
+  });
+  const proposalId = await proposal(origin.id, project!.id, origin.rfcMessageId, opts.proposalStatus ?? "proposed");
+  return { ada, adaEmail, projectId: project!.id, account: account!, threadId, origin, reply, proposalId };
+}
+
+async function mail(accountId: string, threadId: string, overrides: Partial<typeof emailMessages.$inferInsert> = {}) {
+  return (
+    await db
+      .insert(emailMessages)
+      .values({
+        accountId,
+        gmailMessageId: `g-${randomUUID()}`,
+        threadId,
+        rfcMessageId: `<${randomUUID()}@wilco.com>`,
+        fromAddress: "cliente@wilco.com",
+        toAddresses: [],
+        subject: "Follow-up Wilco",
+        receivedAt: new Date(),
+        admitted: true,
+        ...overrides,
+      })
+      .returning()
+  )[0]!;
+}
+
+async function proposal(emailMessageId: string, projectId: string, rfc: string | null, status: "classified" | "proposed", extra: Record<string, unknown> = {}): Promise<string> {
+  const [p] = await db
+    .insert(emailProposals)
+    .values({
+      emailMessageId,
+      projectId,
+      rfcMessageId: rfc,
+      audience: "mail_recipients",
+      status,
+      classification: { version: 2, summary: "Follow-up Wilco in calendario", actions: [{ type: "create_task", args: { title: "Follow-up Wilco", description: "Giovedì" } }], ...extra },
+    })
+    .returning({ id: emailProposals.id });
+  return p!.id;
+}
+
+function deps(runner: AgentRunner, logs: string[] = [], overrides: Partial<RereadDeps> = {}): RereadDeps {
+  const log = (line: string) => logs.push(line);
+  return { db, runner, lang: "it", select: fakeSelect(db, "legacy"), closuresAuto: true, logger: { info: log, warn: log, error: log }, ...overrides };
+}
+
+const out = (resolutions: unknown) => JSON.stringify({ resolutions });
+
+async function proposalRow(id: string) {
+  return (await db.select().from(emailProposals).where(eq(emailProposals.id, id)))[0]!;
+}
+
+describe("rereadLaterReplies", () => {
+  it("una risposta «fatto» del titolare già classificata chiude da sola la proposta nata tardi: «Già fatta» automatica, fonte la risposta", async () => {
+    const s = await scenario();
+    const runner = new FakeRunner([out([{ target: "P1", by: "E1", confidence: "high" }])]);
+
+    const res = await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] });
+
+    expect(res).toEqual({ ran: true, closed: 1 });
+    expect(await proposalRow(s.proposalId)).toMatchObject({ status: "actioned", decidedByUserId: null, outcome: { type: "already_done", auto: true, byEmailMessageId: s.reply.id } });
+    const [row] = (await db.select().from(closures)).filter((r) => r.targetKind === "email_proposal");
+    expect(row).toMatchObject({ targetId: s.proposalId, state: "applied", auto: true, source: "email", sourceRef: s.reply.id });
+    expect(runner.calls).toHaveLength(1);
+    expect(runner.calls[0]!.usage).toMatchObject({ operation: "mail_reread", projectId: s.projectId, emailMessageId: s.origin.id });
+    expect(runner.calls[0]!.usage.record).toBeUndefined();
+    expect(runner.calls[0]!.usage.phase).toBeUndefined();
+  });
+
+  it("il prompt: voci e risposte fra i delimitatori, il segno del titolare, nessun uuid", async () => {
+    const s = await scenario();
+    const runner = new FakeRunner([out([])]);
+    await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] });
+    const prompt = runner.calls[0]!.prompt;
+    const start = prompt.indexOf(EMAIL_DELIMITER_START);
+    const end = prompt.indexOf(EMAIL_DELIMITER_END);
+    expect(start).toBeGreaterThan(0);
+    const inside = prompt.slice(start, end);
+    expect(inside).toContain("- P1 | open proposal | Follow-up Wilco in calendario");
+    expect(inside).toContain(`- E1 | ${s.adaEmail} (the mailbox owner): ${REPLY_TEXT}`);
+    expect(prompt.slice(0, start)).not.toContain(REPLY_TEXT);
+    expect(prompt).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);
+    expect(await proposalRow(s.proposalId)).toMatchObject({ status: "proposed" });
+  });
+
+  it("nessuna risposta successiva: nessun run", async () => {
+    const s = await scenario();
+    await db.delete(emailMessages).where(eq(emailMessages.id, s.reply.id));
+    const runner = new FakeRunner([]);
+    expect(await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] })).toEqual({ ran: false, closed: 0 });
+    expect(runner.calls).toHaveLength(0);
+  });
+
+  it("una risposta ancora da classificare (`classification_state` null) o non ammessa non entra: nessun run", async () => {
+    for (const opts of [{ replyState: null }, { replyAdmitted: false }] as const) {
+      const s = await scenario(opts);
+      const runner = new FakeRunner([out([{ target: "P1", by: "E1", confidence: "high" }])]);
+      expect(await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] })).toEqual({ ran: false, closed: 0 });
+      expect(runner.calls).toHaveLength(0);
+      expect(await proposalRow(s.proposalId)).toMatchObject({ status: "proposed" });
+    }
+  });
+
+  it("una risposta in attesa resta fuori dal prompt mentre una già classificata entra", async () => {
+    const s = await scenario();
+    await mail(s.account.id, s.threadId, { textExcerpt: "ANCORA IN CODA", receivedAt: new Date(Date.now() - 600_000), classificationState: null });
+    const runner = new FakeRunner([out([])]);
+    await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] });
+    expect(runner.calls[0]!.prompt).toContain(REPLY_TEXT);
+    expect(runner.calls[0]!.prompt).not.toContain("ANCORA IN CODA");
+    expect(runner.calls[0]!.prompt).not.toContain("- E2 |");
+  });
+
+  it("un `target` o un `by` inventati si scartano: nessuna chiusura", async () => {
+    const s = await scenario();
+    const logs: string[] = [];
+    const runner = new FakeRunner([out([{ target: "P9", by: "E1", confidence: "high" }, { target: "P1", by: "E7", confidence: "high" }, { target: s.proposalId, by: s.reply.id, confidence: "high" }])]);
+    expect(await rereadLaterReplies(deps(runner, logs), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] })).toEqual({ ran: true, closed: 0 });
+    expect(await proposalRow(s.proposalId)).toMatchObject({ status: "proposed" });
+    expect(await db.select().from(closures)).toEqual([]);
+    // Nei log solo id e conteggi, mai ciò che ha scritto il modello.
+    expect(logs.join("\n")).not.toContain(REPLY_TEXT);
+  });
+
+  it("`low` non chiude e non fa card", async () => {
+    const s = await scenario();
+    const runner = new FakeRunner([out([{ target: "P1", by: "E1", confidence: "low" }])]);
+    expect(await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] })).toEqual({ ran: true, closed: 0 });
+    expect(await proposalRow(s.proposalId)).toMatchObject({ status: "proposed" });
+    expect(await db.select().from(closures)).toEqual([]);
+  });
+
+  it("`CLOSURES_AUTO` spento: nessuna chiusura (e nessuna card su una proposta)", async () => {
+    const s = await scenario();
+    const runner = new FakeRunner([out([{ target: "P1", by: "E1", confidence: "high" }])]);
+    expect(await rereadLaterReplies(deps(runner, [], { closuresAuto: false }), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] })).toEqual({ ran: true, closed: 0 });
+    expect(await proposalRow(s.proposalId)).toMatchObject({ status: "proposed" });
+    expect(await db.select().from(closures)).toEqual([]);
+  });
+
+  it("una proposta di un'ALTRA casella (la mail di un'altra copia) non si mostra né si rilegge da qui", async () => {
+    const s = await scenario();
+    // La stessa proposta, chiesta con la mail della risposta: non è sua (`email_message_id` diverso).
+    const runner = new FakeRunner([out([{ target: "P1", by: "E1", confidence: "high" }])]);
+    expect(await rereadLaterReplies(deps(runner), { emailMessageId: s.reply.id, proposalIds: [s.proposalId] })).toEqual({ ran: false, closed: 0 });
+    // E una proposta della stessa email nata in un'altra casella, sul thread dell'altra casella.
+    const tag = randomUUID().slice(0, 8);
+    const [ws] = await db.insert(googleWorkspaces).values({ name: "B", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "s" }).returning();
+    const [other] = await db.insert(googleAccounts).values({ userId: s.ada, workspaceId: ws!.id, email: `box-${tag}@acme.com`, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
+    const otherCopy = await mail(other!.id, `t-${randomUUID()}`, { rfcMessageId: `<x-${tag}@wilco.com>`, receivedAt: new Date(Date.now() - 7_200_000), classificationState: "done" });
+    const foreign = await proposal(otherCopy.id, s.projectId, otherCopy.rfcMessageId, "proposed");
+    await db.update(emailMessages).set({ rfcMessageId: otherCopy.rfcMessageId }).where(eq(emailMessages.id, s.origin.id));
+    expect(await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [foreign] })).toEqual({ ran: false, closed: 0 });
+    expect(runner.calls).toHaveLength(0);
+    expect(await proposalRow(foreign)).toMatchObject({ status: "proposed" });
+  });
+
+  it("le proposte più vecchie del thread restano fuori: solo quelle passate", async () => {
+    const s = await scenario();
+    const earlier = await mail(s.account.id, s.threadId, { receivedAt: new Date(Date.now() - 7_200_000), status: "classified", classificationState: "done" });
+    const older = await proposal(earlier.id, s.projectId, earlier.rfcMessageId, "proposed", { summary: "PROPOSTA VECCHIA" });
+    const runner = new FakeRunner([out([{ target: "P2", by: "E1", confidence: "high" }])]);
+    await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] });
+    expect(runner.calls[0]!.prompt).not.toContain("PROPOSTA VECCHIA");
+    expect(await proposalRow(older)).toMatchObject({ status: "proposed" });
+  });
+
+  it("un run che lancia: la proposta resta aperta e la rilettura non lancia", async () => {
+    const s = await scenario();
+    const logs: string[] = [];
+    const runner = new FakeRunner([new Error("provider giù")]);
+    await expect(rereadLaterReplies(deps(runner, logs), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] })).resolves.toEqual({ ran: false, closed: 0 });
+    expect(await proposalRow(s.proposalId)).toMatchObject({ status: "proposed" });
+    expect(logs.some((l) => l.includes(s.origin.id) && l.includes("fallita"))).toBe(true);
+  });
+
+  it("un'uscita fuori schema: nessuna chiusura, la diagnosi nel log", async () => {
+    const s = await scenario();
+    const logs: string[] = [];
+    const runner = new FakeRunner(["non è json"]);
+    expect(await rereadLaterReplies(deps(runner, logs), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] })).toEqual({ ran: true, closed: 0 });
+    expect(await proposalRow(s.proposalId)).toMatchObject({ status: "proposed" });
+  });
+});
+
+describe("la rilettura dopo la pubblicazione", () => {
+  it("la pubblicazione passa alla rilettura le proposte appena pubblicate, e la proposta già fatta si chiude dopo la card", async () => {
+    const s = await scenario({ proposalStatus: "classified" });
+    const runner = new FakeRunner([out([{ target: "P1", by: "E1", confidence: "high" }])]);
+    const calls: { emailMessageId: string; proposalIds: string[] }[] = [];
+    const published = await publishSharedProposals(
+      {
+        db,
+        lang: "it",
+        reread: (input) => {
+          calls.push(input);
+          return rereadLaterReplies(deps(runner), input);
+        },
+      },
+      s.account.id,
+    );
+    expect(published).toBe(1);
+    expect(calls).toEqual([{ emailMessageId: s.origin.id, proposalIds: [s.proposalId] }]);
+    expect(await db.select().from(emailProposalRecipients).where(eq(emailProposalRecipients.proposalId, s.proposalId))).toHaveLength(1);
+    expect(await proposalRow(s.proposalId)).toMatchObject({ status: "actioned", outcome: { type: "already_done", auto: true, byEmailMessageId: s.reply.id } });
+  });
+
+  it("una «Quale progetto?» non si rilegge", async () => {
+    const s = await scenario({ proposalStatus: "classified" });
+    await db.update(emailProposals).set({ classification: { version: 2, summary: "?", actions: [], choose: { projectIds: [s.projectId] } } }).where(eq(emailProposals.id, s.proposalId));
+    const calls: unknown[] = [];
+    const published = await publishSharedProposals({ db, lang: "it", reread: async (input) => void calls.push(input) }, s.account.id);
+    expect(published).toBe(1);
+    expect(calls).toEqual([]);
+    expect((await proposalRow(s.proposalId)).status).toBe("proposed");
+  });
+
+  it("una rilettura che lancia non ferma la pubblicazione delle altre", async () => {
+    const s = await scenario({ proposalStatus: "classified" });
+    const second = await mail(s.account.id, `t-${randomUUID()}`, { toAddresses: [s.adaEmail], status: "classified", classificationState: "done" });
+    const p2 = await proposal(second.id, s.projectId, second.rfcMessageId, "classified");
+    const calls: string[] = [];
+    const published = await publishSharedProposals(
+      {
+        db,
+        lang: "it",
+        reread: async (input) => {
+          calls.push(input.emailMessageId);
+          throw new Error("boom");
+        },
+      },
+      s.account.id,
+    );
+    expect(published).toBe(2);
+    expect(calls.sort()).toEqual([s.origin.id, second.id].sort());
+    expect((await proposalRow(p2)).status).toBe("proposed");
+  });
+});

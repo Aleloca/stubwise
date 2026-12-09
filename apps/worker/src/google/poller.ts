@@ -76,6 +76,7 @@ import { executeAutoCalendarAction } from "./calendar-auto.js";
 import { classifyNewMessagesV2 } from "./classify-v2.js";
 import { judgeWaitingThreads } from "./reply-judge.js";
 import { publishSharedProposals } from "./publish-shared.js";
+import { rereadLaterReplies } from "./reread.js";
 import {
   closeCancelledSharedCalendarProposals,
   closeDeclinedCalendarRecipients,
@@ -2280,7 +2281,29 @@ async function runAccountTick(
   if (account.proposalsEnabled) {
     try {
       proposed += await publishSharedProposals(
-        { db: deps.db, ...(deps.lang ? { lang: deps.lang } : {}), ...(deps.publish ? { publish: deps.publish } : {}) },
+        {
+          db: deps.db,
+          ...(deps.lang ? { lang: deps.lang } : {}),
+          ...(deps.publish ? { publish: deps.publish } : {}),
+          // «Proposte superate», parte A: le risposte già lette di una proposta nata tardi.
+          ...(deps.runner
+            ? {
+                reread: (input: { emailMessageId: string; proposalIds: string[] }) =>
+                  rereadLaterReplies(
+                    {
+                      db: deps.db,
+                      runner: deps.runner!,
+                      select: deps.select,
+                      ...(deps.gmailModel !== undefined ? { model: deps.gmailModel } : {}),
+                      ...(deps.lang ? { lang: deps.lang } : {}),
+                      closuresAuto: deps.closuresAuto ?? true,
+                      ...(deps.logger ? { logger: deps.logger } : {}),
+                    },
+                    input,
+                  ),
+              }
+            : {}),
+        },
         account.id,
       );
     } catch (err) {

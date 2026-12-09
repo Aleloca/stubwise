@@ -9,7 +9,7 @@
  *
  *   pnpm --filter @stubwise/worker golden:closures -- --claude <path> [--scenario <nome>] [--runs N] [--dry]
  *
- * Scenari (giri del design, senza `--scenario` girano tutti: 5 + 5 + 3 + 5 + 5 + 5 + 5 + 3 + 3 + 3 + 3 × 3 = 51):
+ * Scenari (giri del design, senza `--scenario` girano tutti: 5 + 5 + 3 + 5 + 5 + 5 + 5 + 3 + 3 + 3 + 3 × 3 + 3 = 54):
  * - `resolves` (×5): un membro risponde nel thread «Risolto da Edo il
  *   posizionamento di DB Hotel a Verona, è online» → la task nata dalla
  *   proposta confermata si chiude da sola (riga `applied`, `auto`), l'avviso
@@ -57,6 +57,12 @@
  * - `backfill-looking`, `backfill-other-thread`, `backfill-commit` (×3 ciascuno,
  *   revisione del 1 dic 2026): vedi `backfillVariantRun`. `--scenario backfill`
  *   lancia l'INSIEME (`backfill` e i tre fratelli).
+ * - `late-born` (×3, «Proposte superate», 9 dic 2026): la proposta NATA TARDI.
+ *   La richiesta del cliente si classifica DOPO la risposta «fatto» di Ada,
+ *   già classificata quando la proposta non esisteva. La classificazione vera
+ *   fa nascere la proposta, la pubblicazione vera la pubblica e chiama la
+ *   rilettura (`rereadLaterReplies`, `mail_reread`), che la chiude da sola
+ *   come «Già fatta» con la risposta di Ada come fonte. Asserisce sul DB.
  *
  * La posta passa da `classifyNewMessagesV2` (il giro vero della casella), il
  * rilascio da `runReleaseItem` (l'elemento `release` vero del giro notturno).
@@ -97,6 +103,7 @@ const SCENARIOS = [
   "backfill-looking",
   "backfill-other-thread",
   "backfill-commit",
+  "late-born",
 ] as const;
 type Scenario = (typeof SCENARIOS)[number];
 type BackfillScenario = Extract<Scenario, `backfill${string}`>;
@@ -116,6 +123,7 @@ const DEFAULT_RUNS: Record<Scenario, number> = {
   "backfill-looking": 3,
   "backfill-other-thread": 3,
   "backfill-commit": 3,
+  "late-born": 3,
 };
 
 interface Args {
@@ -193,8 +201,11 @@ const LOOKING_TEXT = "Ciao Giulia,\nci guardiamo e vi facciamo sapere entro vene
 /** Il «risolto» del thread (backfill, e `backfill-other-thread` da un'altra casella). */
 const RESOLVED_TEXT = "Ciao Giulia,\nRisolto da Edo il posizionamento di DB Hotel a Verona, è online.\nUn saluto,\nElena";
 
+/** `late-born`: la risposta di Ada, scritta PRIMA che la richiesta si classificasse. */
+const OWNER_DONE_TEXT = "Ciao Giulia,\nfatto: ho spostato il posizionamento di DB Hotel nella pagina di Verona, è online.\nAda";
+
 /** L'ultima mail del thread, quella da classificare, per scenario. */
-function replyOf(scenario: Exclude<Scenario, "release" | BackfillScenario>): { from: string; name: string; to: string[]; cc: string[]; text: string } {
+function replyOf(scenario: Exclude<Scenario, "release" | "late-born" | BackfillScenario>): { from: string; name: string; to: string[]; cc: string[]; text: string } {
   switch (scenario) {
     case "resolves":
       return { from: ELENA, name: "Elena Neri", to: [CLIENT], cc: [ADA], text: "Ciao Giulia,\nRisolto da Edo il posizionamento di DB Hotel a Verona, è online.\nUn saluto,\nElena" };
@@ -248,7 +259,7 @@ async function main(): Promise<void> {
     fail("Docker non risponde (Postgres effimero)");
   }
 
-  const [dbTesting, t, drizzle, streaming, classifyV2Mod, releaseMod, queueMod, textMod, backfillMod] = await Promise.all([
+  const [dbTesting, t, drizzle, streaming, classifyV2Mod, releaseMod, queueMod, textMod, backfillMod, publishMod, rereadMod] = await Promise.all([
     import("@stubwise/db/testing"),
     import("@stubwise/db"),
     import("drizzle-orm"),
@@ -258,6 +269,8 @@ async function main(): Promise<void> {
     import("../../src/nightly/queue.js"),
     import("../../src/agent/text.js"),
     import("../../src/closures/backfill.js"),
+    import("../../src/google/publish-shared.js"),
+    import("../../src/google/reread.js"),
   ]);
   const { eq, and, inArray } = drizzle;
 
@@ -294,6 +307,16 @@ async function main(): Promise<void> {
           { target: item(BACKFILL_COMMIT_TITLE), confidence: "high", evidence: [ev("filtro per data")].filter(Boolean) },
         ].filter((r) => r.target !== undefined && r.evidence.length > 0);
         return { output: JSON.stringify({ resolutions }), exitCode: 0, usage: { totalCostUsd: 0, models: [] } };
+      }
+      if (opts.usage.operation === "mail_reread") {
+        // `late-born`: la proposta P1 è fatta dalla risposta E1 (quella di Ada).
+        return { output: JSON.stringify({ resolutions: [{ target: "P1", by: "E1", confidence: "high" }] }), exitCode: 0, usage: { totalCostUsd: 0, models: [] } };
+      }
+      if (current === "late-born") {
+        // La richiesta del cliente: una task sul progetto NEG (l'id dal prompt).
+        const projectId = /^- id: (\S+) \| NEG /m.exec(opts.prompt)?.[1] ?? "";
+        const projects = [{ projectId, proposals: [{ type: "create_task", title: "Spostare DB Hotel a Verona", description: "Dalla mail del cliente (dry)." }] }];
+        return { output: JSON.stringify({ importance: "normal", summary: "Spostare DB Hotel a Verona (dry).", projects, uncertainProjectIds: [] }), exitCode: 0, usage: { totalCostUsd: 0, models: [] } };
       }
       if (opts.usage.operation === "release_notes") {
         // Il contratto del prompt, coi segnaposto riempiti: A risolta, B no.
@@ -389,7 +412,7 @@ async function main(): Promise<void> {
   };
 
   /** Una corsa della posta: la scena, la classificazione vera, gli effetti. */
-  async function mailRun(scenario: Exclude<Scenario, "release" | BackfillScenario>, checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
+  async function mailRun(scenario: Exclude<Scenario, "release" | "late-born" | BackfillScenario>, checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
     const projectId = await project(CODE, "Portale DB Hotel", "Il portale delle strutture di DB Hotel: schede, posizionamento per città, prenotazioni, export.");
     const otherProjectId = await project(OTHER_CODE, "Sito corporate", "Il sito istituzionale del gruppo: pagine aziendali, contatti, news.");
     const [ws] = await db.insert(t.googleWorkspaces).values({ name: "Acme", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "x" }).returning();
@@ -901,6 +924,94 @@ async function main(): Promise<void> {
     }
   }
 
+  /**
+   * `late-born`: la richiesta del cliente ricevuta 3 ore fa, ancora da
+   * classificare; la risposta di Ada («fatto») di 2 ore fa, già classificata.
+   * La classificazione vera, poi la pubblicazione vera con la rilettura.
+   */
+  async function lateBornRun(checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
+    await project(CODE, "Portale DB Hotel", "Il portale delle strutture di DB Hotel: schede, posizionamento per città, prenotazioni, export.");
+    await project(OTHER_CODE, "Sito corporate", "Il sito istituzionale del gruppo: pagine aziendali, contatti, news.");
+    const [ws] = await db.insert(t.googleWorkspaces).values({ name: "Acme", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "x" }).returning();
+    const [account] = await db.insert(t.googleAccounts).values({ userId: people.ada, workspaceId: ws!.id, email: ADA, googleSub: randomUUID(), refreshTokenEncrypted: "x" }).returning();
+    const threadId = `th-${randomUUID()}`;
+    const subject = "Posizionamento DB Hotel a Verona";
+    const insert = async (v: { from: string; name: string; to: string[]; text: string; hoursAgo: number; sent: boolean; done: boolean }) =>
+      (
+        await db
+          .insert(t.emailMessages)
+          .values({
+            accountId: account!.id,
+            gmailMessageId: randomUUID(),
+            rfcMessageId: `<${randomUUID()}@golden.test>`,
+            threadId,
+            fromAddress: v.from,
+            fromName: v.name,
+            toAddresses: v.to,
+            subject: v.sent ? `Re: ${subject}` : subject,
+            receivedAt: new Date(Date.now() - v.hoursAgo * H),
+            labels: v.sent ? ["SENT"] : ["INBOX"],
+            textExcerpt: v.text,
+            admitted: true,
+            ...(v.done ? { status: "ignored" as const, classificationState: "done" as const } : {}),
+          })
+          .returning()
+      )[0]!;
+    const origin = await insert({ from: CLIENT, name: "Giulia Verdi", to: [ADA], text: FIRST_MAIL, hoursAgo: 3, sent: false, done: false });
+    const reply = await insert({ from: ADA, name: "Ada Rossi", to: [CLIENT], text: OWNER_DONE_TEXT, hoursAgo: 2, sent: true, done: true });
+
+    const ops: string[] = [];
+    const tracking: AgentRunner = {
+      recordsSessions: counting.recordsSessions,
+      async run(opts) {
+        ops.push(opts.usage.operation);
+        return counting.run(opts);
+      },
+    };
+    const warn: string[] = [];
+    const logger = { info: (m: string) => log(`  · ${m}`), warn: (m: string) => (warn.push(m), log(`  ! ${m}`)), error: (m: string) => (warn.push(m), log(`  ✗ ${m}`)) };
+    const stats = await classifyV2Mod.classifyNewMessagesV2(
+      { db, runner: tracking, lang: "it", model: "haiku", select, maxPerTick: 5, threadCooldownMinutes: 0, logger, monthlyCostUsdFn: async () => 0 },
+      account!.id,
+    );
+    log(`  classificazione: ${JSON.stringify(stats)}`);
+    const born = await db.select().from(t.emailProposals).where(eq(t.emailProposals.emailMessageId, origin.id));
+    checks.push({ name: "la richiesta nasce proposta (tardi, dopo la risposta)", ok: born.length === 1 && born[0]!.status === "classified", detail: born.map((p) => p.status).join(", ") || "nessuna" });
+    const published = await publishMod.publishSharedProposals(
+      {
+        db,
+        lang: "it",
+        reread: (input) => rereadMod.rereadLaterReplies({ db, runner: tracking, select, model: "haiku", lang: "it", closuresAuto: true, logger }, input),
+      },
+      account!.id,
+    );
+    notes.push(`run: ${ops.join(", ")}; pubblicate: ${published}`);
+    const rereadOut = outputs[ops.indexOf("mail_reread")];
+    const parsed = rereadOut === undefined ? null : textMod.parseAgentJson(rereadMod.rereadOutputSchema, rereadOut);
+    if (rereadOut !== undefined && parsed === null) notes.push(`rilettura fuori schema: ${textMod.diagnoseAgentJson(rereadMod.rereadOutputSchema, rereadOut)}`);
+    notes.push(`resolutions della rilettura: ${JSON.stringify(parsed?.resolutions ?? null)}`);
+
+    checks.push({ name: "due run: la classificazione, poi la rilettura", ok: ops.length === 2 && ops[0] === "mail_classify" && ops[1] === "mail_reread", detail: ops.join(", ") });
+    const proposalId = born[0]?.id ?? "";
+    const recipients = await db.select().from(t.emailProposalRecipients).where(eq(t.emailProposalRecipients.proposalId, proposalId));
+    checks.push({ name: "la card è stata pubblicata ad Ada", ok: recipients.some((r) => r.userId === people.ada), detail: String(recipients.length) });
+    const [after] = await db.select().from(t.emailProposals).where(eq(t.emailProposals.id, proposalId));
+    const outcome = after?.outcome as { type?: string; auto?: boolean; byEmailMessageId?: string } | null | undefined;
+    checks.push({
+      name: "la proposta è chiusa da sola come «Già fatta» dalla risposta di Ada",
+      ok: after?.status === "actioned" && outcome?.type === "already_done" && outcome.auto === true && outcome.byEmailMessageId === reply.id,
+      detail: `${after?.status ?? "-"} ${JSON.stringify(outcome ?? null)}`,
+    });
+    const rows = await db.select().from(t.closures).where(and(eq(t.closures.targetKind, "email_proposal"), eq(t.closures.targetId, proposalId)));
+    checks.push({ name: "riga closures applied, auto, fonte la risposta", ok: rows.length === 1 && rows[0]!.state === "applied" && rows[0]!.auto && rows[0]!.source === "email" && rows[0]!.sourceRef === reply.id, detail: rows.map((r) => `${r.state}:${r.auto ? "auto" : ""}:${r.source}`).join(", ") || "nessuna" });
+    const taskResult = (after?.results ?? []).find((r) => r.kind === "task");
+    if (taskResult) {
+      const status = await statusOf(taskResult.id);
+      checks.push({ name: "la task nasce chiusa", ok: status.family === "closed", detail: status.family });
+    } else notes.push(`nessuna task fra i risultati: ${JSON.stringify((after?.results ?? []).map((r) => r.kind))}`);
+    if (warn.length > 0) notes.push(`avvisi del worker: ${warn.length}`);
+  }
+
   const prompts: string[] = [];
   const results: RunResult[] = [];
   let totalCost = 0;
@@ -930,6 +1041,7 @@ async function main(): Promise<void> {
           if (scenario === "release") await releaseRun(checks, notes, counting, outputs);
           else if (scenario === "backfill") await backfillRun(checks, notes, counting, outputs);
           else if (isBackfill(scenario)) await backfillVariantRun(scenario, checks, notes, counting, outputs);
+          else if (scenario === "late-born") await lateBornRun(checks, notes, counting, outputs);
           else await mailRun(scenario, checks, notes, counting, outputs);
         } catch (err) {
           checks.push({ name: "la corsa arriva in fondo", ok: false, detail: err instanceof Error ? (err.stack ?? err.message) : String(err) });
