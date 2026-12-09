@@ -26,6 +26,7 @@ import {
   type Db,
 } from "@stubwise/db";
 import { roleInsert, seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
+import { mailProposalCloseExecutor } from "@stubwise/notifications";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createModelResolver } from "../agent/model-settings.js";
@@ -1116,5 +1117,83 @@ describe("la confidenza con un perché (10 dic 2026)", () => {
     expect(prompt).toContain("a plan, a promise,");
     expect(lines.join("\n")).toContain("chiuderebbe da sola");
     expect(lines.join("\n")).not.toContain("REASON SEGRETO");
+  });
+});
+
+describe("rollback del giro: la chiusura FINALE dopo un parziale (review della #201)", () => {
+  async function meeProposal(projectId: string, account: string) {
+    const thread = `t-${randomUUID()}`;
+    const first = await mail(account, thread, ago(12), { text: "Riunione" });
+    const [prop] = await db
+      .insert(emailProposals)
+      .values({ emailMessageId: first.id, projectId, rfcMessageId: first.rfcMessageId, audience: "mail_recipients", status: "proposed", createdAt: ago(12), classification: { version: 2, summary: "Riunione MEE", actions: [{ type: "create_task", args: { title: "Verificare invio" } }, { type: "create_task", args: { title: "Data inizio" } }] } })
+      .returning({ id: emailProposals.id });
+    return { proposalId: prop!.id, thread };
+  }
+  async function rollback(runId: string, inizio: Date) {
+    const log = readFileSync(new URL("../../../../docs/operations/deploy-log.md", import.meta.url), "utf8");
+    const from = log.indexOf("-- ROLLBACK DEL GIRO DEL BACKFILL");
+    const block = log.slice(from, log.indexOf("```", from)).replaceAll("<giro>", runId).replaceAll("<inizio>", inizio.toISOString());
+    for (const st of block.split(/;\s*$/m).map((x) => x.trim()).filter((x) => x.replace(/--.*$/gm, "").trim() !== "")) await db.execute(sql.raw(st));
+  }
+  const lineId = (prompt: string, needle: string) => /^- (P\d+\.\d+) \|/.exec(prompt.split("\n").find((l) => l.includes(needle))!)![1];
+
+  it("parziale e finale entrambi del giro: la proposta torna «risolta da una mail» e la riga della chiusura finale RESTA (Riapri, recupero)", async () => {
+    const p = await project();
+    const account = await mailbox();
+    const { proposalId, thread } = await meeProposal(p.projectId, account);
+    await mail(account, thread, ago(1), { text: "Verificato l'invio e sistemata la data, è tutto online." });
+    const inizio = new Date(Date.now() - 60_000);
+    const runner = new FakeRunner((prompt) => ({
+      resolutions: [
+        { target: lineId(prompt, "Verificare invio"), confidence: "high", evidence: [evidenceId(prompt, "Verificato")] },
+        { target: lineId(prompt, "Data inizio"), confidence: "high", evidence: [evidenceId(prompt, "Verificato")] },
+      ],
+    }));
+    const report = await runBackfill(deps(runner, []), options());
+    expect((await db.select().from(emailProposals).where(eq(emailProposals.id, proposalId)))[0]!.status).toBe("actioned");
+
+    await rollback(report.runId, inizio);
+
+    const [after] = await db.select().from(emailProposals).where(eq(emailProposals.id, proposalId));
+    expect(after).toMatchObject({ status: "ignored", autoDone: null, results: null, outcome: { type: "resolved_by_message" } });
+    const own = (await db.select().from(closures).where(eq(closures.targetId, proposalId))).filter((r) => r.targetKind === "email_proposal");
+    expect(own.map((r) => [r.state, r.actionIndices])).toEqual([["applied", [1]]]);
+  });
+
+  it("parziale della POSTA, poi finale del giro: il rollback lascia il lavoro della posta (auto_done, results, righe) e toglie solo quello del giro", async () => {
+    const p = await project();
+    const account = await mailbox();
+    const { proposalId, thread } = await meeProposal(p.projectId, account);
+    const byMail = await mail(account, thread, ago(2), { text: "Verificato l'invio, funziona." });
+    const partial = await db.transaction((tx) =>
+      applyClosure(tx, { target: { kind: "email_proposal", id: proposalId, projectId: p.projectId, actionIndices: [0] }, source: { kind: "email", emailMessageId: byMail.id }, auto: true, actorId: null, executeProposal: mailProposalCloseExecutor("it") }),
+    );
+    expect(partial).toMatchObject({ ok: true });
+    const mailTask = (await db.select().from(emailProposals).where(eq(emailProposals.id, proposalId)))[0]!.results![0]!;
+    const byRun = await mail(account, thread, ago(1), { text: "Sistemata anche la data di inizio, è online." });
+    const inizio = new Date(Date.now() - 60_000);
+    // Il giro salta una proposta che ha già una riga: lo stato nasce quando la posta chiude in parte MENTRE il giro
+    // è in corso. Lo si costruisce con la stessa chiamata del giro (applyClosure col suo `backfillRunId`).
+    const report = { runId: randomUUID() };
+    const final = await db.transaction((tx) =>
+      applyClosure(tx, { target: { kind: "email_proposal", id: proposalId, projectId: p.projectId, actionIndices: [1] }, source: { kind: "email", emailMessageId: byRun.id }, auto: true, actorId: null, backfillRunId: report.runId, executeProposal: mailProposalCloseExecutor("it") }),
+    );
+    expect(final).toMatchObject({ ok: true });
+    expect((await db.select().from(emailProposals).where(eq(emailProposals.id, proposalId)))[0]!.status).toBe("actioned");
+
+    await rollback(report.runId, inizio);
+
+    const [after] = await db.select().from(emailProposals).where(eq(emailProposals.id, proposalId));
+    expect(after!.status).toBe("ignored");
+    expect(after!.autoDone!.map((d) => d.index)).toEqual([0]);
+    expect(after!.results).toEqual([mailTask]);
+    expect(await family(mailTask.id)).toBe("closed");
+    const rows = await db.select().from(closures);
+    expect(rows.some((r) => r.targetId === mailTask.id && r.state === "applied")).toBe(true);
+    expect(rows.filter((r) => r.targetKind === "email_proposal" && r.targetId === proposalId).map((r) => [r.backfillRunId === report.runId, r.state]).sort()).toEqual([
+      [false, "applied"],
+      [true, "applied"],
+    ]);
   });
 });
