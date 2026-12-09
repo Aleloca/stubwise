@@ -959,5 +959,6 @@ describe("una proposta si mostra con le sue AZIONI (proposalClosureTitle, 9 dic 
     expect(runner.calls[0]!.prompt).toContain(
       "| open proposal | task: Caricare reCAPTCHA solo sulle pagine con form · task: Risposta vuota dello schema CF7 e CSS 404 — context: Elisa Pezzoli conferma che il velo di caricamento non compare più | status: proposed",
     );
+    expect(runner.calls[0]!.prompt).toContain('what follows "context:" describes the email, not work to check');
   });
 });

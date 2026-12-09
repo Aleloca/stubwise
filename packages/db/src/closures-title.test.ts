@@ -71,4 +71,12 @@ describe("proposalClosureTitle", () => {
     expect(withContext.startsWith("task: Breve — context: ccc")).toBe(true);
     expect(proposalClosureTitle({ summary: "d".repeat(600) })).toHaveLength(PROPOSAL_CLOSURE_TITLE_MAX);
   });
+
+  it("il taglio non spezza una coppia di surrogati (un'emoji sul bordo del tetto)", () => {
+    const title = proposalClosureTitle({ summary: "", actions: [{ type: "create_task", args: { title: `${"a".repeat(392)}😀😀😀😀` } }] });
+    expect(title.length).toBeLessThanOrEqual(PROPOSAL_CLOSURE_TITLE_MAX);
+    expect(title.endsWith("…")).toBe(true);
+    // Nessun surrogato orfano: ogni alto è seguito dal suo basso.
+    expect(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(title)).toBe(false);
+  });
 });

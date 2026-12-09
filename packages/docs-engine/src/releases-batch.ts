@@ -26,6 +26,7 @@ import {
   type ExistingPage,
   type ReleaseNotes,
 } from "./releases.js";
+import { PROPOSAL_CLOSURE_TITLE_MAX } from "@stubwise/shared";
 import { extractBlock } from "./recursive/contract.js";
 
 /** I marcatori del blocco di un rilascio. */
@@ -54,8 +55,9 @@ export interface BatchRelease {
   /**
    * Proposte superate, parte C (`docs/plans/2026-12-09-proposte-superate-design.md`
    * §C.1): le proposte della posta APERTE del progetto, con un codice SINTETICO
-   * (`P1`…, mappato dal chiamante) e il riassunto della classificazione, al più
-   * {@link MAX_OPEN_PROPOSALS}. Il riassunto nasce da una MAIL: va in un elenco a
+   * (`P1`…, mappato dal chiamante) e come titolo le sue azioni col riassunto
+   * della mail come contesto (`proposalClosureTitle` di `@stubwise/db`), al più
+   * {@link MAX_OPEN_PROPOSALS}. Il testo nasce da una MAIL: va in un elenco a
    * sé, fra i delimitatori `<<<` `>>>`, e un delimitatore nel testo non chiude il
    * blocco. I codici valgono nel `RESOLVES` come quelli di {@link openItems}.
    */
@@ -85,8 +87,8 @@ const PROPOSALS_START = "<<<OPEN MAIL PROPOSALS";
 const PROPOSALS_END = "OPEN MAIL PROPOSALS>>>";
 /** Un titolo lungo non gonfia il prompt: si tronca qui. */
 const MAX_ITEM_TITLE = 150;
-/** Una proposta si mostra con le sue azioni (`proposalClosureTitle` di `@stubwise/db`, tetto 400): non si taglia a 150. */
-const MAX_PROPOSAL_TITLE = 400;
+/** Una proposta si mostra con le sue azioni (`proposalClosureTitle` di `@stubwise/db`): il suo tetto, non 150. */
+const MAX_PROPOSAL_TITLE = PROPOSAL_CLOSURE_TITLE_MAX;
 
 /** L'elenco effettivo delle voci di un rilascio: al più {@link MAX_OPEN_ITEMS}, senza codici vuoti o doppi. */
 function openItemsOf(r: Pick<BatchRelease, "openItems">): { code: string; title: string }[] {

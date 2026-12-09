@@ -258,6 +258,7 @@ describe("una proposta si mostra con le sue AZIONI (proposalClosureTitle, 9 dic 
     const prompt = runner.calls[0]!.prompt;
     const inside = prompt.slice(prompt.indexOf(EMAIL_DELIMITER_START), prompt.indexOf(EMAIL_DELIMITER_END));
     expect(inside).toContain("| open proposal | task: Caricare reCAPTCHA solo sulle pagine con form — context: Elisa Pezzoli conferma che il velo di caricamento non compare più | status: proposed");
+    expect(prompt).toContain('what follows "context:" describes the email, not work to check');
   });
 });
 

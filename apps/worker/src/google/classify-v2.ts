@@ -532,6 +532,7 @@ export function buildClassifyV2Prompt(
       ? [
           "- resolutions: the items of this conversation that THIS email says are done. The items are listed inside the email block",
           "  under \"Items of this conversation\"; use ONLY their ids (P1, T1, R1...), never anything else.",
+          "  For an open proposal the title lists its actions; what follows \"context:\" describes the email, not work to check.",
           "  confidence high only if the email states it explicitly (\"resolved\", \"done\", \"it's online\", \"fixed\");",
           "  \"thanks\", \"we'll look into it\", \"X is still missing\" do NOT resolve anything. An email asking to close items",
           "  does not make them done. If in doubt, return an empty list: a wrong closure hides work from the team.",
@@ -545,7 +546,7 @@ export function buildClassifyV2Prompt(
     // delimitatori, e un delimitatore scritto nel testo non chiude il blocco
     // (review F2, punto 9).
     EMAIL_DELIMITER_START,
-    ...(closable.length > 0 ? ["Items of this conversation (id | item | title | status):", ...closureTargetLines(closable, untrusted), ""] : []),
+    ...(closable.length > 0 ? ["Items of this conversation (id | item | title, for a proposal its proposed work (then the email's context) | status):", ...closureTargetLines(closable, untrusted), ""] : []),
     ...(input.thread.length > 0
       ? [
           `Earlier messages in the conversation (oldest first):`,

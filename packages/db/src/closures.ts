@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { PROPOSAL_CLOSURE_TITLE_MAX, truncateText } from "@stubwise/shared";
 import { and, asc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "./client.js";
 import { closeProposalCards } from "./email-proposal-cards.js";
@@ -139,8 +140,8 @@ export interface ThreadClosureTarget extends ClosureTarget {
 
 const OPEN_PROPOSAL = ["classified", "proposed"] as const;
 
-/** Il tetto di {@link proposalClosureTitle}. */
-export const PROPOSAL_CLOSURE_TITLE_MAX = 400;
+/** Il tetto di {@link proposalClosureTitle} sta in `@stubwise/shared` (lo legge anche il prompt della nota di rilascio). */
+export { PROPOSAL_CLOSURE_TITLE_MAX };
 
 /**
  * Come una PROPOSTA della posta si mostra al modello che decide se è FATTA
@@ -158,8 +159,18 @@ export const PROPOSAL_CLOSURE_TITLE_MAX = 400;
  * un'azione su una task si dice il tipo, non quale. Unite da « · », poi
  * «— context: <riassunto>» se c'è posto; tetto
  * {@link PROPOSAL_CLOSURE_TITLE_MAX}. Senza azioni (una «Quale progetto?»),
- * solo il riassunto. Il testo nasce da una mail: chi lo mette in un prompt
- * lo tiene fra i delimitatori.
+ * solo il riassunto. Il taglio è `truncateText` (mai a metà di una coppia
+ * di surrogati). Il testo nasce da una mail: chi lo mette in un prompt lo
+ * tiene fra i delimitatori, e dice al modello che ciò che segue «context:»
+ * descrive la mail, non lavoro da controllare.
+ *
+ * Limiti noti, accettati:
+ * - «update a task» e «comment on a task» non dicono QUALE task: gli args
+ *   portano solo il `ticketId` (uuid), e il numero andrebbe letto dal DB;
+ * - la regola unica vale per le CHIUSURE. `describeOpenProposal` della
+ *   classificazione (`apps/worker/src/google/classify-v2.ts`, per
+ *   `threadRelation`) descrive la stessa proposta in un altro formato e resta
+ *   separata; follow-up: derivarle entrambe da una `proposalActionLabels` comune.
  */
 export function proposalClosureTitle(classification: Record<string, unknown>): string {
   const text = (v: unknown): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
@@ -193,7 +204,7 @@ export function proposalClosureTitle(classification: Record<string, unknown>): s
     }),
     ...v1.map((p) => labelled("action", text(p?.consequence))),
   ].filter((a) => a !== "");
-  const cap = (value: string): string => (value.length > PROPOSAL_CLOSURE_TITLE_MAX ? `${value.slice(0, PROPOSAL_CLOSURE_TITLE_MAX - 1)}…` : value);
+  const cap = (value: string): string => truncateText(value, PROPOSAL_CLOSURE_TITLE_MAX);
   if (actions.length === 0) return cap(summary);
   const head = cap(actions.join(" · "));
   // Il contesto solo se ce ne sta un pezzo leggibile: mai un «— context: Eli…».

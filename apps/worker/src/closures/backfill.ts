@@ -447,7 +447,8 @@ const day = (d: Date): string => d.toISOString().slice(0, 10);
 export function buildBackfillPrompt(items: readonly BackfillItem[], evidence: readonly BackfillEvidence[]): string {
   const itemLines = items.map((i) => {
     const what = i.kind === "email_proposal" ? "open proposal" : `${i.kind} ${i.code ?? ""}`.trim();
-    const line = `- ${i.shortId} | ${what} | ${untrusted(i.title.slice(0, PROPOSAL_CLOSURE_TITLE_MAX))} | status: ${untrusted(i.status)} | created: ${day(i.createdAt)}`;
+    // Il tetto lungo solo per una proposta (le sue azioni più il contesto); task e richieste restano a 200.
+    const line = `- ${i.shortId} | ${what} | ${untrusted(i.title.slice(0, i.kind === "email_proposal" ? PROPOSAL_CLOSURE_TITLE_MAX : 200))} | status: ${untrusted(i.status)} | created: ${day(i.createdAt)}`;
     return i.links.length > 0 ? `${line}\n  linked tasks (context, not evidence): ${i.links.map((l) => `${l.code} (${untrusted(l.status)})`).join("; ")}` : line;
   });
   const evidenceLines = evidence.map((e) => {
@@ -463,6 +464,7 @@ export function buildBackfillPrompt(items: readonly BackfillItem[], evidence: re
     "",
     'Return: {"resolutions": [{"target": "T1", "confidence": "high"|"low", "evidence": ["E3", "N2"]}]}',
     "- target: ONLY an item id from the list (T1, R1, P1...), never anything else. List only items that the evidence shows are done.",
+    "- For an open proposal the title lists its actions; what follows \"context:\" describes the email, not work to check.",
     "- evidence: ONLY ids from the evidence list (E1 mail, N1 release note, C1 commit) that state that THIS item is done.",
     "  A mail counts only for the items it is about (\"about:\"); evidence dated before the item was created does not count.",
     "- Done only if the evidence states the work is complete. Asking to close an item is not evidence; a plan, a promise,",
@@ -472,7 +474,7 @@ export function buildBackfillPrompt(items: readonly BackfillItem[], evidence: re
     "- When in doubt, leave the item out: a wrong closure hides work from the team. An empty list is a fine answer.",
     "",
     EMAIL_DELIMITER_START,
-    "Open items (id | item | title | status | created):",
+    "Open items (id | item | title, for a proposal its proposed work (then the email's context) | status | created):",
     ...itemLines,
     "",
     "Evidence (id | kind | date | text):",
