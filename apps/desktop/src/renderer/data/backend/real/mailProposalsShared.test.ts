@@ -423,7 +423,8 @@ describe("«Già fatta» (1 dic 2026)", () => {
     });
     const [old, seems] = await mail.listMailProposals({});
     expect(old!.proposal.seemsDoneBy).toBeUndefined();
-    expect(seems!.proposal.seemsDoneBy).toEqual({ releaseId: "00000000-0000-4000-8000-000000000009", code: "AUD-V3" });
+    // La forma di prima del server (`{ releaseId, code }`) si legge come un rilascio sulla proposta intera (0263).
+    expect(seems!.proposal.seemsDoneBy).toEqual({ kind: "release", releaseId: "00000000-0000-4000-8000-000000000009", code: "AUD-V3", emailMessageId: null, subject: null, actionIndices: [] });
   });
 
   it("va alla sua rotta, con gli indici e le modifiche come la conferma; i rifiuti con le stesse parole", async () => {

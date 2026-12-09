@@ -764,3 +764,27 @@ describe("«Already done» sulle proposte in «Decide» (1 dic 2026)", () => {
     expect(state.mailProposals.find((p) => p.id === SHARED_PROPOSAL)!.status).toBe("open");
   });
 });
+
+describe("Decide — una proposta eseguita in parte, raccolta (chiusure per azione, 0263)", () => {
+  it("da raccolta un «Sembra fatta» su un'azione nascosta si vede sull'intestazione; le azioni chiuse sono nella riga compatta", async () => {
+    renderRoute("/home", "p-laura");
+    const item = await mailItem("mp-vrd-plans-partial");
+    // Raccolta: si vede la prima azione aperta (la 1), il «Sembra fatta» è sulla 2, nascosta.
+    await waitFor(() => expect(item.querySelector("[data-seems-done-hidden]")).toHaveTextContent("Seems done · email, on 1 action"));
+    expect(item.querySelector('[data-action-row="0"]')).toBeNull();
+    expect(item.querySelector("[data-auto-done]")).toHaveTextContent("Done on their own · VRD-4");
+  });
+
+  it("chi non è sulla mail riceve «Sembra fatta · mail» senza oggetto (il server non lo manda)", async () => {
+    const p = state.mailProposals.find((x) => x.id === "mp-vrd-plans-partial")!;
+    p.seemsDoneBy = { kind: "mail", releaseId: null, code: null, emailMessageId: null, subject: null, actionIndices: [] };
+    renderRoute("/home", "p-laura");
+    const item = await mailItem("mp-vrd-plans-partial");
+    const seems = await waitFor(() => {
+      const el = item.querySelector('[data-seems-done-kind="mail"]');
+      if (!el) throw new Error("no seems");
+      return el;
+    });
+    expect(seems.textContent?.trim()).toBe("Seems done · email");
+  });
+});

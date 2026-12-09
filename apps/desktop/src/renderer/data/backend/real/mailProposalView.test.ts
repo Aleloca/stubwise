@@ -357,3 +357,39 @@ describe("F5a: l'origine della riunione per chi guarda (forme di 72, Q-A = a)", 
     ).toMatchObject({ kind: "meeting", noteId: NOTE, threadId: null });
   });
 });
+
+describe("chiusure fra thread e per azione (0263): `seemsDoneBy` e `autoDone`, letti con difesa", () => {
+  const MAIL = "eeeeeeee-1111-4111-8111-111111111111";
+  const REL = "ffffffff-1111-4111-8111-111111111111";
+  const TASK = "99999999-1111-4111-8111-111111111111";
+
+  it("una mail incerta su un'azione e un'azione chiusa da sola arrivano come le manda il server", () => {
+    const view = proposalViewOf(
+      proposal({
+        seemsDoneBy: { kind: "mail", releaseId: null, code: null, emailMessageId: MAIL, subject: "Re: mail al publisher", actionIndices: [1] },
+        autoDone: [{ index: 0, result: { kind: "task", id: TASK, code: "MEE-41" }, at: "2026-12-09T10:00:00.000Z" }],
+      }),
+    );
+    expect(view.proposal.seemsDoneBy).toEqual({ kind: "mail", releaseId: null, code: null, emailMessageId: MAIL, subject: "Re: mail al publisher", actionIndices: [1] });
+    expect(view.proposal.autoDone).toEqual([{ index: 0, result: { kind: "task", id: TASK, code: "MEE-41" }, at: "2026-12-09T10:00:00.000Z" }]);
+  });
+
+  it("la build web non parsa: la forma di prima (`{ releaseId, code }`) è un rilascio sulla proposta intera", () => {
+    const raw = { ...proposal(), seemsDoneBy: { releaseId: REL, code: "MEE-V3" } } as unknown as Parameters<typeof proposalViewOf>[0];
+    expect(proposalViewOf(raw).proposal.seemsDoneBy).toEqual({ kind: "release", releaseId: REL, code: "MEE-V3", emailMessageId: null, subject: null, actionIndices: [] });
+  });
+
+  it("un server di prima (senza i campi) e campi storti: niente `seemsDoneBy`, niente `autoDone`; una mail senza oggetto resta", () => {
+    const old = { ...proposal() } as Record<string, unknown>;
+    delete old.seemsDoneBy;
+    delete old.autoDone;
+    const view = proposalViewOf(old as unknown as Parameters<typeof proposalViewOf>[0]);
+    expect(view.proposal.seemsDoneBy).toBeUndefined();
+    expect(view.proposal.autoDone).toBeUndefined();
+    const broken = { ...proposal(), seemsDoneBy: { kind: "mail" }, autoDone: [{ index: "0", at: "x" }, null, { index: 2, at: "2026-12-09T10:00:00.000Z", result: { kind: 5 } }] };
+    const v2 = proposalViewOf(broken as unknown as Parameters<typeof proposalViewOf>[0]);
+    // Una mail senza id né oggetto è legittima: chi guarda non è fra gli indirizzi della mail.
+    expect(v2.proposal.seemsDoneBy).toEqual({ kind: "mail", releaseId: null, code: null, emailMessageId: null, subject: null, actionIndices: [] });
+    expect(v2.proposal.autoDone).toEqual([{ index: 2, result: null, at: "2026-12-09T10:00:00.000Z" }]);
+  });
+});

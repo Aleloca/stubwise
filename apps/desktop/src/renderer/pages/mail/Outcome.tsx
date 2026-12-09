@@ -7,7 +7,7 @@ import { AlertGlyph } from "./glyphs";
 import { reasonKey } from "./proposalText";
 
 /** I codici nati, apribili se li vedo (con il nome), altrimenti solo il codice in `ink-faint` (R-E9). */
-function Codes({ codes }: { codes: readonly string[] }) {
+export function Codes({ codes }: { codes: readonly string[] }) {
   const visible = useCodeCitations(codes).data;
   return (
     <>
