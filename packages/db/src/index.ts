@@ -82,6 +82,8 @@ export {
   executeResolvedProposal,
   reopenClosure,
   revalidateTarget,
+  PROPOSAL_CLOSURE_TITLE_MAX,
+  proposalClosureTitle,
   settleProposalSuggestion,
   suggestClosure,
   type ApplyClosureResult,

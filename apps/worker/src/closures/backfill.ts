@@ -8,6 +8,8 @@ import {
   closureDismissedFor,
   closures,
   closureTargetsOfThread,
+  proposalClosureTitle,
+  PROPOSAL_CLOSURE_TITLE_MAX,
   CLOSURE_BUSY_REASONS,
   commitSummaries,
   createDb,
@@ -266,7 +268,8 @@ export async function loadOpenItems(db: Db, project: { id: string; code: string 
       id: p.id,
       projectId: project.id,
       code: null,
-      title: typeof p.classification.summary === "string" ? p.classification.summary.slice(0, 200) : "",
+      // Le azioni, non il riassunto della mail: è il lavoro che una prova dice fatto (`proposalClosureTitle`).
+      title: proposalClosureTitle(p.classification),
       status: p.status,
       createdAt: p.bornAt,
       links: [],
@@ -444,7 +447,7 @@ const day = (d: Date): string => d.toISOString().slice(0, 10);
 export function buildBackfillPrompt(items: readonly BackfillItem[], evidence: readonly BackfillEvidence[]): string {
   const itemLines = items.map((i) => {
     const what = i.kind === "email_proposal" ? "open proposal" : `${i.kind} ${i.code ?? ""}`.trim();
-    const line = `- ${i.shortId} | ${what} | ${untrusted(i.title.slice(0, 200))} | status: ${untrusted(i.status)} | created: ${day(i.createdAt)}`;
+    const line = `- ${i.shortId} | ${what} | ${untrusted(i.title.slice(0, PROPOSAL_CLOSURE_TITLE_MAX))} | status: ${untrusted(i.status)} | created: ${day(i.createdAt)}`;
     return i.links.length > 0 ? `${line}\n  linked tasks (context, not evidence): ${i.links.map((l) => `${l.code} (${untrusted(l.status)})`).join("; ")}` : line;
   });
   const evidenceLines = evidence.map((e) => {

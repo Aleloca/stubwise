@@ -189,7 +189,8 @@ describe("rereadLaterReplies", () => {
     const end = prompt.indexOf(EMAIL_DELIMITER_END);
     expect(start).toBeGreaterThan(0);
     const inside = prompt.slice(start, end);
-    expect(inside).toContain("- P1 | open proposal | Follow-up Wilco in calendario");
+    // Le azioni della proposta, col riassunto della mail come contesto (`proposalClosureTitle`).
+    expect(inside).toContain("- P1 | open proposal | task: Follow-up Wilco — context: Follow-up Wilco in calendario | status: proposed");
     expect(inside).toContain(`- E1 | ${s.adaEmail} (the mailbox owner): ${REPLY_TEXT}`);
     expect(prompt.slice(0, start)).not.toContain(REPLY_TEXT);
     expect(prompt).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);

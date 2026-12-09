@@ -771,7 +771,7 @@ Le chiusure automatiche (`docs/plans/2026-11-30-chiusure-automatiche-design.md`
 `resolutions` e `applyResolutions`), il rilascio da `runReleaseItem`
 (l'elemento `release` del giro notturno, Sonnet, col blocco `RESOLVES`).
 Senza `--scenario` girano tutti, coi giri del design (5 + 5 + 3 + 5 + 5 + 5 +
-5 + 3 + 3 + 3 + 3 + 3 × 3 + 3 = 57 corse); `--runs` li sostituisce. Postgres effimero (testcontainers: serve
+5 + 3 + 3 + 3 + 3 + 3 × 3 + 3 + 5 = 62 corse); `--runs` li sostituisce. Postgres effimero (testcontainers: serve
 Docker), uno per invocazione, e ogni corsa riparte da una scena pulita: il
 progetto `NEG` (Portale DB Hotel) con Ada (casella, Developer), Edo
 (assegnatario, Developer), Elena (Developer) e Lea (Project Lead), un thread
@@ -907,6 +907,17 @@ prerequisito mancante.
   risposta di Ada), una riga `closures` `applied`/`auto` con fonte la
   risposta, la task nata chiusa. Si rilancia quando cambiano il prompt della
   rilettura (`src/google/reread.ts`) o il CLI pinnato.
+- `proposal-resolves` (×5, 9 dic 2026, il caso Stucchi): una proposta APERTA
+  di due `create_task` («caricare reCAPTCHA solo sulle pagine con form»,
+  «risposta vuota dello schema CF7 e CSS 404») il cui riassunto descrive la
+  MAIL della cliente, lungo come in produzione. In due giri della casella:
+  Ada risponde «ho fatto i due punti, è tutto online» (posta inviata), poi la
+  cliente «ho controllato e ora è tutto a posto». La classificazione vede la
+  proposta con le sue AZIONI (`proposalClosureTitle`, «task: … · task: … —
+  context: …»). Atteso: due classificazioni, la proposta `actioned` con esito
+  `already_done` automatico, una riga `closures` `applied`/`auto` fonte
+  email, le due task nate chiuse. Si rilancia quando cambiano
+  `proposalClosureTitle`, il prompt della classificazione o il CLI pinnato.
 
 **Esito del rollout (30 nov 2026, CLI 2.1.322, StreamingClaudeRunner, 21
 corse, $0,135 in tutto: ~$0,002 a corsa della posta, ~$0,034 a corsa del
@@ -964,3 +975,14 @@ corsa):** 12/12, nessuno strumento usato.
 run):** 3/3, nessuno strumento usato. La classificazione propone sempre una
 task su `NEG`; la rilettura risponde sempre `[{P1, E1, high}]` e la proposta
 si chiude da sola dalla risposta di Ada.
+
+**Proposte con le loro azioni (9 dic 2026, CLI 2.1.322, StreamingClaudeRunner):**
+`proposal-resolves` 5/5 ($0,017), sempre `[{P1, high}]` sulla risposta di
+Ada (la conferma della cliente trova la proposta già chiusa: `[]`), nessuno
+strumento; `release-proposal` 1/1 ($0,035) e `late-born` 1/1 ($0,003).
+⚠️ Lo scenario NON distingue la regola di prima: con il solo riassunto la
+risposta del titolare, classificata da sola col prompt della posta inviata,
+chiude lo stesso (3/3). Una variante in UN giro (le due risposte in coda
+insieme: si classifica la conferma della cliente e la risposta di Ada è
+contesto) distingueva (regola di prima 0/3) ma con la regola nuova era 3/5
+(una `low`, una `[]`): non è entrata nel golden.

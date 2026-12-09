@@ -237,6 +237,30 @@ describe("il prompt delle risoluzioni", () => {
   });
 });
 
+describe("una proposta si mostra con le sue AZIONI (proposalClosureTitle, 9 dic 2026)", () => {
+  it("la classificazione vede il lavoro proposto, non solo il riassunto della mail d'origine", async () => {
+    const s = await scenario();
+    const earlier = await mail(s.account.id, s.threadId, { status: "classified", classificationState: "done", receivedAt: new Date(Date.now() - 1_800_000) });
+    await db.insert(emailProposals).values({
+      emailMessageId: earlier.id,
+      projectId: s.projectId,
+      rfcMessageId: earlier.rfcMessageId,
+      audience: "mail_recipients",
+      status: "proposed",
+      classification: {
+        version: 2,
+        summary: "Elisa Pezzoli conferma che il velo di caricamento non compare più",
+        actions: [{ type: "create_task", args: { title: "Caricare reCAPTCHA solo sulle pagine con form", description: "", assigneeId: null, dueDate: null } }],
+      },
+    });
+    const runner = new FakeRunner([reply([])]);
+    await classifyNewMessagesV2(deps(runner), s.account.id);
+    const prompt = runner.calls[0]!.prompt;
+    const inside = prompt.slice(prompt.indexOf(EMAIL_DELIMITER_START), prompt.indexOf(EMAIL_DELIMITER_END));
+    expect(inside).toContain("| open proposal | task: Caricare reCAPTCHA solo sulle pagine con form — context: Elisa Pezzoli conferma che il velo di caricamento non compare più | status: proposed");
+  });
+});
+
 describe("le risoluzioni dopo la classificazione", () => {
   it("high su una task nata da una proposta confermata del thread: chiusa da sola, riga applied/auto, storia con closureId, avviso alle persone giuste", async () => {
     const s = await scenario();

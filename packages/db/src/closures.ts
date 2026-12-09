@@ -118,7 +118,7 @@ export type RevalidateResult = { ok: true } | { ok: false; reason: ClosureReject
 export interface ThreadClosureTarget extends ClosureTarget {
   /** `MEE-12`, `MEE-R3`; null per una proposta. */
   code: string | null;
-  /** Il titolo della task o della richiesta; il riassunto per una proposta. */
+  /** Il titolo della task o della richiesta; le azioni per una proposta ({@link proposalClosureTitle}). */
   title: string;
   /** Lo stato di adesso: il ruolo di una task, lo stato di una richiesta o di una proposta. */
   status: string;
@@ -138,6 +138,68 @@ export interface ThreadClosureTarget extends ClosureTarget {
 }
 
 const OPEN_PROPOSAL = ["classified", "proposed"] as const;
+
+/** Il tetto di {@link proposalClosureTitle}. */
+export const PROPOSAL_CLOSURE_TITLE_MAX = 400;
+
+/**
+ * Come una PROPOSTA della posta si mostra al modello che decide se è FATTA
+ * (9 dic 2026, il caso Stucchi): le sue AZIONI, cioè il lavoro proposto, e
+ * il riassunto della mail solo come contesto. Col riassunto da solo il
+ * modello vedeva la mail («la cliente conferma che…»), non il lavoro («task:
+ * caricare reCAPTCHA solo sulle pagine con form»), e una risposta «ho fatto
+ * i tre punti» non trovava niente da chiudere.
+ *
+ * Una regola sola per la classificazione e la rilettura
+ * (`closureTargetsOfThread`), il backfill e la nota di rilascio. Le azioni
+ * sono la forma v2 (`actions[].type/args`) e quella di prima
+ * (`proposals[].consequence`); un'azione senza testo si salta. Gli args
+ * portano uuid (`ticketId`, `assigneeId`) che il prompt non vede mai: di
+ * un'azione su una task si dice il tipo, non quale. Unite da « · », poi
+ * «— context: <riassunto>» se c'è posto; tetto
+ * {@link PROPOSAL_CLOSURE_TITLE_MAX}. Senza azioni (una «Quale progetto?»),
+ * solo il riassunto. Il testo nasce da una mail: chi lo mette in un prompt
+ * lo tiene fra i delimitatori.
+ */
+export function proposalClosureTitle(classification: Record<string, unknown>): string {
+  const text = (v: unknown): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
+  const summary = text(classification.summary);
+  const v2 = Array.isArray(classification.actions) ? (classification.actions as { type?: unknown; args?: Record<string, unknown> }[]) : [];
+  const v1 = Array.isArray(classification.proposals) ? (classification.proposals as { consequence?: unknown }[]) : [];
+  const labelled = (label: string, value: string): string => (value ? `${label}: ${value}` : "");
+  const actions = [
+    ...v2.map((a) => {
+      const args = a?.args ?? {};
+      switch (a?.type) {
+        case "create_task":
+          return labelled("task", text(args.title));
+        case "create_backlog_item":
+          return labelled("request", text(args.title));
+        case "create_milestone":
+          return labelled("milestone", text(args.name));
+        case "record_decision":
+          return labelled("decision", text(args.title));
+        case "comment_ticket":
+          return labelled("comment on a task", text(args.body));
+        case "update_ticket": {
+          const patch = (args.patch ?? {}) as Record<string, unknown>;
+          // Lo stato e la priorità sono parole; l'incaricato è un uuid e non si mostra.
+          const fields = (["status", "priority"] as const).flatMap((k) => (typeof patch[k] === "string" ? [`${k} ${text(patch[k])}`] : []));
+          return fields.length > 0 ? labelled("update a task", fields.join(", ")) : "update a task";
+        }
+        default:
+          return "";
+      }
+    }),
+    ...v1.map((p) => labelled("action", text(p?.consequence))),
+  ].filter((a) => a !== "");
+  const cap = (value: string): string => (value.length > PROPOSAL_CLOSURE_TITLE_MAX ? `${value.slice(0, PROPOSAL_CLOSURE_TITLE_MAX - 1)}…` : value);
+  if (actions.length === 0) return cap(summary);
+  const head = cap(actions.join(" · "));
+  // Il contesto solo se ce ne sta un pezzo leggibile: mai un «— context: Eli…».
+  if (!summary || PROPOSAL_CLOSURE_TITLE_MAX - head.length < 40) return head;
+  return cap(`${head} — context: ${summary}`);
+}
 const OPEN_REQUEST = ["new", "refining", "ready"] as const;
 
 /**
@@ -207,8 +269,7 @@ export async function closureTargetsOfThread(
   };
   for (const r of rows) {
     if (r.status === "actioned") continue;
-    const summary = typeof r.classification.summary === "string" ? r.classification.summary.slice(0, 200) : "";
-    push({ kind: "email_proposal", id: r.id, projectId: r.projectId, code: null, title: summary, status: r.status, open: true, proposalId: r.id, sameMailboxThread: r.sameMailbox === true });
+    push({ kind: "email_proposal", id: r.id, projectId: r.projectId, code: null, title: proposalClosureTitle(r.classification), status: r.status, open: true, proposalId: r.id, sameMailboxThread: r.sameMailbox === true });
   }
 
   // Le voci nate dalle confermate: il progetto è quello della proposta (mai una task di un altro progetto).

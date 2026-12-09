@@ -4,6 +4,7 @@ import {
   CLOSURE_BUSY_REASONS,
   closures,
   countsTowardAutoCapSql,
+  PROPOSAL_CLOSURE_TITLE_MAX,
   emailMessages,
   projectAccess,
   projectAccessRowCounts,
@@ -120,7 +121,7 @@ export function shortIdsFor(targets: readonly ThreadClosureTarget[]): ShownClosu
 export function closureTargetLines(shown: readonly ShownClosureTarget[], clean: (text: string) => string): string[] {
   return shown.map((t) => {
     const what = t.kind === "email_proposal" ? "open proposal" : t.kind === "task" ? `task ${t.code ?? ""}`.trim() : `request ${t.code ?? ""}`.trim();
-    return `- ${t.shortId} | ${what} | ${clean(t.title.slice(0, 200))} | status: ${t.status}`;
+    return `- ${t.shortId} | ${what} | ${clean(t.title.slice(0, PROPOSAL_CLOSURE_TITLE_MAX))} | status: ${t.status}`;
   });
 }
 
