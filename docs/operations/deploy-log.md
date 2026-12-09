@@ -9221,3 +9221,40 @@ deploy o di un rollback che la tocca.
   **Rollback**: scendere d'immagine su `worker` e `server` è sicuro, nessun
   dato nuovo. Le chiusure già fatte col titolo nuovo restano (il rollback
   del giro del backfill è nella voce «Chiusure automatiche»).
+
+- **«La confidenza delle chiusure con un perché» (9 dic 2026)**: ramo
+  `fix/descrizione-proposte-chiusure`. Tre cambi a ciò che il modello
+  vede e scrive quando decide se una mail, la rilettura, il backfill o la
+  nota di rilascio chiudono una voce:
+  - il titolo di una proposta porta anche la descrizione di ogni azione
+    (`PROPOSAL_ACTION_DETAIL_MAX` 200 per azione, tetto del titolo
+    `PROPOSAL_CLOSURE_TITLE_MAX` da 400 a 900);
+  - nei prompt di classificazione, rilettura e backfill il modello scrive
+    un `reason` PRIMA della `confidence`: lo scarta Zod, non va in DB né
+    nei log;
+  - le regole della confidenza (`CLOSURE_CONFIDENCE_RULES`): una
+    dichiarazione che il lavoro è fatto vale chiunque la scriva;
+    «organizzato/fissato/inviato» vale solo se la voce è proprio
+    organizzare, fissare o inviare quella cosa (pianificare un evento
+    futuro è un piano, inviarne una parte è un passo parziale); la
+    conferma del richiedente vale se dice che è FATTO, non «ok, procedi»;
+    «fatto in un altro modo» vale solo se la descrizione mostrata lo
+    ammette.
+  Regole in `docs/invariants/closures.md`. Golden `closures` rilanciati
+  col CLI pinnato, tutti verdi (esiti nel README del golden). Nessuna
+  migrazione, nessuna env, nessun changeset, API invariata.
+
+  **Ordine**: `worker` (senza lavoro vivo, «Worker fail-on-restart»), poi
+  `server` (i prompt stanno nel worker, le costanti in `packages/shared` e
+  `packages/db`, che il server include). Niente caddy.
+
+  **Dopo il deploy**: il backfill sui progetti con voci rimaste aperte pur
+  con un «fatto» in posta, prima in prova:
+  ```sh
+  docker compose exec worker node dist/closures/backfill.js --dry --project <CODICE>
+  ```
+  La lista va al maintainer; al suo sì, lo stesso comando senza `--dry`.
+
+  **Rollback**: scendere d'immagine su `worker` e `server` è sicuro, nessun
+  dato nuovo. Le chiusure fatte con le regole nuove restano (il rollback
+  del giro del backfill è nella voce «Chiusure automatiche»).

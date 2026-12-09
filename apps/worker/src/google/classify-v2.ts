@@ -44,7 +44,7 @@ import {
   type MailRun,
 } from "./classify.js";
 import { closeProposalCards, closureTargetsOfThread, crossThreadClosureTargets, mailboxTakesProposals, monthlyCostUsd, settleProposalSuggestion } from "@stubwise/db";
-import { applyResolutions, closureTargetLines, resolutionsSchema, shortIdsFor, type ShownClosureTarget } from "./closures.js";
+import { applyResolutions, CLOSURE_CONFIDENCE_RULES, CLOSURE_REASON_RULE, closureTargetLines, resolutionsSchema, shortIdsFor, type ShownClosureTarget } from "./closures.js";
 
 /**
  * LA CLASSIFICAZIONE DELLA POSTA (area 6, fetta 2, D3 e D4; l'unica dal 29 nov
@@ -505,7 +505,7 @@ export function buildClassifyV2Prompt(
       : []),
     "",
     "Return: {\"importance\": \"high\"|\"normal\"|\"low\", \"dueDate\": \"YYYY-MM-DD\"|null, \"summary\": string,",
-    ` \"projects\": [{\"projectId\": string, \"proposals\": [Proposal]}], \"uncertainProjectIds\": [string], \"uncertainWork\": true|false${open.length > 0 ? `, \"threadRelation\": \"integrates\"|\"replaces\"|\"new_request\"` : ""}${resolvable ? `, \"resolutions\": [{\"target\": \"T1\", \"confidence\": \"high\"|\"low\"}]` : ""}${input.reply ? `, ${REPLY_FIELD_SHAPE}` : ""}}`,
+    ` \"projects\": [{\"projectId\": string, \"proposals\": [Proposal]}], \"uncertainProjectIds\": [string], \"uncertainWork\": true|false${open.length > 0 ? `, \"threadRelation\": \"integrates\"|\"replaces\"|\"new_request\"` : ""}${resolvable ? `, \"resolutions\": [{\"target\": \"T1\", \"reason\": string, \"confidence\": \"high\"|\"low\"}]` : ""}${input.reply ? `, ${REPLY_FIELD_SHAPE}` : ""}}`,
     "- importance: high = someone needs an action or answer soon (a deadline, a blocker, an explicit urgency);",
     "  low = newsletters, notifications, FYI; normal otherwise.",
     "- dueDate: the date by which something is asked, if the email states one; else null.",
@@ -552,9 +552,11 @@ export function buildClassifyV2Prompt(
                 "  explicitly says that exact piece of work is done; an email about something else of the same project resolves none of them.",
               ]
             : []),
-          "  confidence high only if the email states it explicitly (\"resolved\", \"done\", \"it's online\", \"fixed\");",
-          "  \"thanks\", \"we'll look into it\", \"X is still missing\" do NOT resolve anything. An email asking to close items",
+          "  confidence high only if the email states it explicitly (\"resolved\", \"done\", \"it's online\", \"fixed\").",
+          ...CLOSURE_CONFIDENCE_RULES,
+          "  \"thanks\", \"we'll look into it\", \"X is still missing\", a plan or a promise do NOT resolve anything. An email asking to close items",
           "  does not make them done. If in doubt, return an empty list: a wrong closure hides work from the team.",
+          CLOSURE_REASON_RULE,
           "",
         ]
       : []),

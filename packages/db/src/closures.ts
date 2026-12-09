@@ -200,7 +200,8 @@ export { PROPOSAL_CLOSURE_TITLE_MAX };
  * (`closureTargetsOfThread`), il backfill e la nota di rilascio. Le azioni
  * sono la forma v2 (`actions[].type/args`) e quella di prima
  * (`proposals[].consequence`); un'azione senza testo si salta. Gli args
- * portano uuid (`ticketId`, `assigneeId`) che il prompt non vede mai: di
+ * STRUTTURATI portano uuid (`ticketId`, `assigneeId`) che il prompt non vede
+ * mai (una descrizione libera, invece, può contenere un link): di
  * un'azione su una task si dice il tipo, non quale. Unite da « · », poi
  * «— context: <riassunto>» se c'è posto; tetto
  * {@link PROPOSAL_CLOSURE_TITLE_MAX}. Senza azioni (una «Quale progetto?»),
@@ -210,6 +211,8 @@ export { PROPOSAL_CLOSURE_TITLE_MAX };
  * descrive la mail, non lavoro da controllare.
  *
  * Limiti noti, accettati:
+ * - il taglio a `PROPOSAL_ACTION_DETAIL_MAX` per azione può togliere proprio
+ *   l'alternativa ammessa, se sta in fondo a una descrizione lunga;
  * - «update a task» e «comment on a task» non dicono QUALE task: gli args
  *   portano solo il `ticketId` (uuid), e il numero andrebbe letto dal DB;
  * - la regola unica vale per le CHIUSURE. `describeOpenProposal` della
