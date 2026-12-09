@@ -11,7 +11,7 @@ import {
   type Db,
 } from "@stubwise/db";
 import { t } from "@stubwise/i18n";
-import { canSeeMeeting, permissionForMailAction, permissionForMailAlreadyDone, projectPermissionsOfUser, projectViewerIds } from "@stubwise/notifications";
+import { canSeeMeeting, permissionForMailAction, permissionForMailAlreadyDone, projectPermissionsOfUser, projectViewerIds, resolveRecipientUserIds } from "@stubwise/notifications";
 import type { Language, MailProposal, MailProposalAction, MailProposalStatus, ProjectPermission } from "@stubwise/shared";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { coversAll } from "./mail-proposals-decide.js";
@@ -138,7 +138,7 @@ export async function listMailProposals(
     .where(and(...conditions))
     .orderBy(emailProposals.createdAt);
   // «Sembra fatta» (parte C): UNA query per pagina, solo per le proposte aperte.
-  const seemsDone = await seemsDoneByOf(db, rows.filter((r) => OPEN_STATUSES.has(r.proposal.status)).map((r) => r.proposal.id));
+  const seemsDone = await seemsDoneByOf(db, rows.filter((r) => OPEN_STATUSES.has(r.proposal.status)).map((r) => r.proposal.id), viewer.id);
 
   const out: MailProposal[] = [];
   for (const { proposal, excerpt, recipient: recipientRow } of rows) {
@@ -190,8 +190,14 @@ const OPEN_STATUSES = new Set(["classified", "proposed"]);
  * campo è null anche se la riga fosse rimasta `suggested`. Più righe aperte
  * sulla stessa proposta (un rilascio e una mail, o azioni diverse): vince la
  * più recente, perché il campo è uno.
+ *
+ * ⚠️ L'OGGETTO e l'id della mail M li vede solo chi è fra i suoi indirizzi
+ * (mittente, to, cc, la casella: `resolveRecipientUserIds`, la stessa regola
+ * del pubblico delle card fra thread, `closureAudience`). M può essere di un
+ * altro thread, con altri destinatari: chi vede la proposta ma non M ha
+ * «Sembra fatta · mail» senza oggetto né id.
  */
-export async function seemsDoneByOf(db: Db, ids: readonly string[]): Promise<Map<string, NonNullable<MailProposal["seemsDoneBy"]>>> {
+export async function seemsDoneByOf(db: Db, ids: readonly string[], viewerId: string): Promise<Map<string, NonNullable<MailProposal["seemsDoneBy"]>>> {
   const out = new Map<string, NonNullable<MailProposal["seemsDoneBy"]>>();
   if (ids.length === 0) return out;
   const rows = await db
@@ -203,10 +209,15 @@ export async function seemsDoneByOf(db: Db, ids: readonly string[]): Promise<Map
       code: sql<string | null>`coalesce(${closures.sourceCode}, ${releases.code})`,
       emailMessageId: emailMessages.id,
       subject: emailMessages.subject,
+      fromAddress: emailMessages.fromAddress,
+      toAddresses: emailMessages.toAddresses,
+      ccAddresses: emailMessages.ccAddresses,
+      mailbox: googleAccounts.email,
     })
     .from(closures)
     .leftJoin(releases, and(eq(closures.source, "release"), sql`${releases.id} = ${closures.sourceRef}`))
     .leftJoin(emailMessages, and(eq(closures.source, "email"), sql`${emailMessages.id} = ${closures.sourceRef}`))
+    .leftJoin(googleAccounts, eq(googleAccounts.id, emailMessages.accountId))
     .where(
       and(
         eq(closures.targetKind, "email_proposal"),
@@ -222,7 +233,8 @@ export async function seemsDoneByOf(db: Db, ids: readonly string[]): Promise<Map
     if (r.source === "release" && r.releaseId) {
       out.set(r.proposalId, { kind: "release", releaseId: r.releaseId, code: r.code, emailMessageId: null, subject: null, actionIndices });
     } else if (r.source === "email" && r.emailMessageId) {
-      out.set(r.proposalId, { kind: "mail", releaseId: null, code: null, emailMessageId: r.emailMessageId, subject: r.subject, actionIndices });
+      const onMail = (await resolveRecipientUserIds(db, [r.fromAddress, ...(r.toAddresses ?? []), ...(r.ccAddresses ?? []), r.mailbox])).includes(viewerId);
+      out.set(r.proposalId, { kind: "mail", releaseId: null, code: null, emailMessageId: onMail ? r.emailMessageId : null, subject: onMail ? r.subject : null, actionIndices });
     }
   }
   return out;
@@ -286,7 +298,8 @@ async function buildView(
   const decidable = open || status === "handed";
   const canConfirm = decidable && !choose && openActions.length > 0 && permissionBlocked.every((index) => closedIndices.has(index));
 
-  const outside = await outsiderIdsOf(db, proposal.projectId, rawActions);
+  // Solo le azioni ancora aperte: un incaricato di un'azione chiusa da sola non si aggiunge più (0263).
+  const outside = await outsiderIdsOf(db, proposal.projectId, rawActions.filter((_, index) => !closedIndices.has(index)));
   const outsiders: { userId: string; name: string }[] = outside.length > 0 ? await peopleByIds(db, outside) : [];
 
   const recipients = await db
@@ -354,7 +367,8 @@ async function buildView(
       const needed = permissionForMailAlreadyDone(a.type);
       return !needed || permissions.has(needed);
     }),
-    canHand: open && !choose && !canConfirm,
+    // Niente da passare se tutte le azioni sono già chiuse da sole (0263).
+    canHand: open && !choose && !canConfirm && openActions.length > 0,
     // Una proposta eseguita in parte non si sposta: separerebbe le voci nate dalla loro proposta (design B3).
     canReassign: open && !choose && actions.length > 0 && closedIndices.size === 0 && actions.every((a) => PORTABLE_TYPES.has(a.type)),
     editable: canConfirm,

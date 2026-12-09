@@ -2882,7 +2882,11 @@ export interface MailProposalSeemsDone {
   kind: "release" | "mail";
   releaseId: string | null;
   code: string | null;
-  /** La mail che sembra averla risolta (`email_messages.id`), per il link. */
+  /**
+   * La mail che sembra averla risolta (`email_messages.id`) e il suo oggetto: null
+   * per chi non è fra gli indirizzi di quella mail (può essere di un'altra
+   * conversazione, con altri destinatari).
+   */
   emailMessageId: string | null;
   subject: string | null;
   actionIndices: number[];

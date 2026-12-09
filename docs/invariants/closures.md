@@ -380,7 +380,11 @@ worker.
 - **Le decisioni agiscono sul RESTO** (`mail-proposals-decide.ts`): senza
   `indices` le azioni ancora aperte; un indice in `auto_done` è
   `invalid_selection`, ricontrollato sotto il lock (il worker può chiudere
-  nel frattempo). La conferma scrive `confirmed_indices` = chiusi da soli ∪
+  nel frattempo): chi ha scelto un'azione ora chiusa riceve l'errore, chi
+  non ha scelto niente conferma il resto di adesso. Anche «Sposta» rilegge
+  `auto_done` sotto il lock. `canHand` è falso se non resta niente da
+  decidere, e gli incaricati fuori dal progetto si contano solo sulle
+  azioni aperte. La conferma scrive `confirmed_indices` = chiusi da soli ∪
   scelti (null se sono tutte, la forma di prima), e i `results` si
   accumulano a quelli delle azioni chiuse. «Ignora» porta la proposta a
   `ignored`: le voci nate restano.
@@ -392,11 +396,16 @@ worker.
   «Riapri».
 - **`seemsDoneBy` viene anche da una MAIL** (`kind: "mail"`): la riga
   `suggested` con fonte `email`, anche di un altro thread. Se ne mostra
-  l'OGGETTO, mai il corpo; `actionIndices` dice su quali azioni (vuoto = la
-  proposta intera). Una riga sola per proposta (`seemsDoneByOf`, una query
+  l'OGGETTO, mai il corpo, e solo a chi è fra gli indirizzi di quella mail
+  (mittente, to, cc, la casella: `resolveRecipientUserIds`, la regola del
+  pubblico delle card fra thread): la mail può avere altri destinatari della
+  proposta, e agli altri arriva «Sembra fatta · mail» senza id né oggetto.
+  `actionIndices` dice su quali azioni (vuoto = la proposta intera). Una riga sola per proposta (`seemsDoneByOf`, una query
   per pagina, solo sulle aperte; più righe → la più recente). Il desktop lo
   mostra sull'intestazione per la proposta intera, sulla riga dell'azione
-  altrimenti. ⚠️ Per la mail niente link alla conversazione: il contratto
+  altrimenti; da card raccolta, se la riga di quell'azione è nascosta, lo
+  dice l'intestazione («Sembra fatta · mail, su N azioni»). ⚠️ Per la mail
+  niente link alla conversazione: il contratto
   porta solo `emailMessageId`, e la Posta apre una conversazione dalla sua
   chiave (casella + thread).
 - **Le card fra thread di task e richieste in Decide** (fonte una mail

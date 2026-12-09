@@ -150,6 +150,9 @@ export function MailProposalCard({
   const seemsDone = p.seemsDoneBy && (status === "open" || status === "handed") ? p.seemsDoneBy : null;
   const autoDone = p.autoDone ?? [];
   const autoDoneCodes = autoDone.flatMap((d) => (d.result?.code ? [d.result.code] : []));
+  // Le azioni con un «Sembra fatta» la cui riga è nascosta dalla card raccolta (solo la prima aperta si vede).
+  const hiddenSeems =
+    seemsDone && !allActions && !choosing ? seemsDone.actionIndices.filter((i) => !closed.has(i) && i !== openIdx[0] && i < p.actions.length).length : 0;
   const decidable = (status === "open" || status === "handed") && view.canConfirm;
   const handable = status === "open" && !view.canConfirm && view.canHand;
   // Aspetta me = posso decidere, passarla o sceglierne il progetto.
@@ -160,7 +163,8 @@ export function MailProposalCard({
   const indexes = selected.flatMap((on, i) => (on && !closed.has(i) ? [i] : []));
   const waitsOnMe = live;
   // Che cosa serve per decidere, da tutte le azioni: «create tasks and comment on tasks».
-  const abilities = [...new Set(p.actions.flatMap((a) => (ABILITY[a.fn] ? [ABILITY[a.fn]!] : [])))].map(
+  // Solo le azioni aperte: una chiusa da sola non chiede più niente a chi decide (0263).
+  const abilities = [...new Set(p.actions.flatMap((a, i) => (!closed.has(i) && ABILITY[a.fn] ? [ABILITY[a.fn]!] : [])))].map(
     (key) => t(`mail.proposal.ability.${key}`),
   );
   const ability =
@@ -501,6 +505,12 @@ export function MailProposalCard({
             un'indicazione: decidono i bottoni di sempre. */}
         {/* Sulla proposta intera; per alcune azioni lo dice la loro riga (0263). */}
         {seemsDone && seemsDone.actionIndices.length === 0 && <SeemsDone seems={seemsDone} code={code} />}
+        {/* Su alcune azioni lo dice la loro riga; da card raccolta quelle righe possono essere nascoste: un segnale qui. */}
+        {seemsDone && hiddenSeems > 0 && (
+          <p data-seems-done-hidden className="text-xs text-ink-muted">
+            {t(seemsDone.kind === "mail" ? "mail.proposal.seemsDoneMailHidden" : "mail.proposal.seemsDoneHidden", { count: hiddenSeems })}
+          </p>
+        )}
       </header>
 
       {choosing ? (
@@ -768,7 +778,9 @@ function SeemsDone({ seems, code }: { seems: MailProposalSeemsDone; code: string
   if (seems.kind === "mail") {
     return (
       <p data-seems-done={seems.emailMessageId ?? ""} data-seems-done-kind="mail" className="text-xs text-ink-muted">
-        {t("mail.proposal.seemsDoneMail")} <span className="font-semibold text-ink">{seems.subject ?? ""}</span>
+        {t("mail.proposal.seemsDoneMail")}
+        {/* L'oggetto solo a chi è fra gli indirizzi della mail: agli altri il server non lo manda. */}
+        {seems.subject && <span className="font-semibold text-ink"> {seems.subject}</span>}
       </p>
     );
   }

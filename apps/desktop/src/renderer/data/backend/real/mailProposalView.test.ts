@@ -379,7 +379,7 @@ describe("chiusure fra thread e per azione (0263): `seemsDoneBy` e `autoDone`, l
     expect(proposalViewOf(raw).proposal.seemsDoneBy).toEqual({ kind: "release", releaseId: REL, code: "MEE-V3", emailMessageId: null, subject: null, actionIndices: [] });
   });
 
-  it("un server di prima (senza i campi) e campi storti: niente `seemsDoneBy`, niente `autoDone`", () => {
+  it("un server di prima (senza i campi) e campi storti: niente `seemsDoneBy`, niente `autoDone`; una mail senza oggetto resta", () => {
     const old = { ...proposal() } as Record<string, unknown>;
     delete old.seemsDoneBy;
     delete old.autoDone;
@@ -388,7 +388,8 @@ describe("chiusure fra thread e per azione (0263): `seemsDoneBy` e `autoDone`, l
     expect(view.proposal.autoDone).toBeUndefined();
     const broken = { ...proposal(), seemsDoneBy: { kind: "mail" }, autoDone: [{ index: "0", at: "x" }, null, { index: 2, at: "2026-12-09T10:00:00.000Z", result: { kind: 5 } }] };
     const v2 = proposalViewOf(broken as unknown as Parameters<typeof proposalViewOf>[0]);
-    expect(v2.proposal.seemsDoneBy).toBeUndefined();
+    // Una mail senza id né oggetto è legittima: chi guarda non è fra gli indirizzi della mail.
+    expect(v2.proposal.seemsDoneBy).toEqual({ kind: "mail", releaseId: null, code: null, emailMessageId: null, subject: null, actionIndices: [] });
     expect(v2.proposal.autoDone).toEqual([{ index: 2, result: null, at: "2026-12-09T10:00:00.000Z" }]);
   });
 });

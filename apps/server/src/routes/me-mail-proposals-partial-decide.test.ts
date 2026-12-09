@@ -179,6 +179,46 @@ describe("le decisioni dopo una chiusura parziale", () => {
     expect(after.autoDone!.map((r) => r.index)).toEqual([0]);
   });
 
+  it("un'azione chiusa fra la lettura e il lock: chi l'ha SCELTA riceve `invalid_selection`, e niente nasce", async () => {
+    const s = await seed();
+    const closeSecond = () =>
+      db
+        .update(emailProposals)
+        .set({ autoDone: [...(s.proposal.autoDone ?? []), { index: 1, byEmailMessageId: s.proposal.emailMessageId, at: new Date().toISOString(), closureId: null, result: null }] })
+        .where(eq(emailProposals.id, s.proposal.id))
+        .then(() => undefined);
+    expect(await confirmMailProposal(db, s.ada, s.proposal.id, { indices: [1, 2] }, "it", { beforeLock: closeSecond })).toEqual({ ok: false, error: "invalid_selection" });
+    expect(await row(s.proposal.id)).toMatchObject({ status: "proposed" });
+    expect(await db.select().from(tickets).where(eq(tickets.projectId, s.projectId))).toEqual([]);
+  });
+
+  it("un'azione chiusa fra la lettura e il lock, SENZA indici scelti: si conferma il resto di adesso", async () => {
+    const s = await seed();
+    const closeSecond = () =>
+      db
+        .update(emailProposals)
+        .set({ autoDone: [...(s.proposal.autoDone ?? []), { index: 1, byEmailMessageId: s.proposal.emailMessageId, at: new Date().toISOString(), closureId: null, result: null }] })
+        .where(eq(emailProposals.id, s.proposal.id))
+        .then(() => undefined);
+    expect(await confirmMailProposal(db, s.ada, s.proposal.id, {}, "it", { beforeLock: closeSecond })).toMatchObject({ ok: true, status: "confirmed" });
+    const after = await row(s.proposal.id);
+    expect(after.confirmedIndices).toBeNull();
+    // Nasce solo l'azione 2: la richiesta (azione 1) era appena stata chiusa da sola.
+    expect(after.results!.map((r) => r.kind)).toEqual(["task", "task"]);
+  });
+
+  it("«Sposta»: un'azione chiusa fra il controllo e il lock è `invalid_selection` (il controllo sta anche sotto il lock)", async () => {
+    const s = await seed({ closeFirst: false });
+    const closeFirstNow = () =>
+      db
+        .update(emailProposals)
+        .set({ autoDone: [{ index: 0, byEmailMessageId: s.proposal.emailMessageId, at: new Date().toISOString(), closureId: null, result: null }] })
+        .where(eq(emailProposals.id, s.proposal.id))
+        .then(() => undefined);
+    expect(await reassignMailProposal(db, s.ada, s.proposal.id, s.otherProjectId, { beforeLock: closeFirstNow })).toEqual({ ok: false, error: "invalid_selection" });
+    expect(await row(s.proposal.id)).toMatchObject({ status: "proposed" });
+  });
+
   it("«Sposta» rifiuta una proposta eseguita in parte; senza chiusure resta possibile", async () => {
     const s = await seed();
     expect(await reassignMailProposal(db, s.ada, s.proposal.id, s.otherProjectId)).toEqual({ ok: false, error: "invalid_selection" });
@@ -201,11 +241,16 @@ describe("le card fra thread di una task in Decide", () => {
       .values({ accountId: s.box.id, gmailMessageId: randomUUID(), threadId: "altro-thread", fromAddress: s.box.email, toAddresses: ["sandretti@cliente.it"], subject: "Re: incontro", labels: ["SENT"], receivedAt: new Date(), textExcerpt: "Organizzato per mercoledì alle 10.", rfcMessageId: `<${randomUUID()}@x>` })
       .returning();
     await db.insert(closures).values({ projectId: s.projectId, targetKind: "task", targetId: ticket!.id, source: "email", sourceRef: sent!.id, state: "suggested" });
-    for (const who of [s.ada, edo]) {
+    const sees = async (who: { headers: { cookie: string } }) => {
       const res = await app.inject({ method: "GET", url: "/api/closures?state=suggested", headers: who.headers });
       expect(res.statusCode).toBe(200);
       const cards = (res.json() as { closures: { target: { kind: string; id: string } }[] }).closures;
-      expect(cards.some((c) => c.target.kind === "task" && c.target.id === ticket!.id)).toBe(true);
-    }
+      return cards.some((c) => c.target.kind === "task" && c.target.id === ticket!.id);
+    };
+    expect(await sees(s.ada)).toBe(true);
+    expect(await sees(edo)).toBe(true);
+    // Un estraneo alla card (Developer del progetto, non sulla mail né assegnatario) non la vede.
+    const gino = await person(s.projectId, "Gino");
+    expect(await sees(gino)).toBe(false);
   });
 });

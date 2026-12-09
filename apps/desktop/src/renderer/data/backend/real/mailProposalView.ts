@@ -88,7 +88,8 @@ function meetingOriginOf(o: MeetingOrigin | null | undefined): MailProposalView[
 /**
  * «Sembra fatta» com'è arrivato, letto con difesa (la build web non parsa):
  * senza `kind` è un rilascio, gli indici mancanti valgono la proposta intera.
- * Null se non dice né un rilascio né una mail.
+ * Null per un rilascio senza id. Una mail può arrivare senza id né oggetto:
+ * chi guarda non è fra i suoi indirizzi (il server non glieli manda).
  */
 export function seemsDoneOf(raw: unknown): MailProposalSeemsDone | null {
   if (!raw || typeof raw !== "object") return null;
@@ -103,8 +104,8 @@ export function seemsDoneOf(raw: unknown): MailProposalSeemsDone | null {
     subject: str(r.subject),
     actionIndices: Array.isArray(r.actionIndices) ? r.actionIndices.filter((i): i is number => Number.isInteger(i)) : [],
   };
+  // Una mail senza id è legittima: chi non è fra gli indirizzi della mail non ne riceve né id né oggetto.
   if (kind === "release" && !seems.releaseId) return null;
-  if (kind === "mail" && !seems.emailMessageId) return null;
   return seems;
 }
 

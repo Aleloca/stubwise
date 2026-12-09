@@ -180,7 +180,19 @@ describe("dopo una chiusura parziale: i bottoni sul resto", () => {
       .update(emailProposals)
       .set({ autoDone: [0, 1, 2].map((index) => ({ index, byEmailMessageId: s.sent.id, at, closureId: null, result: null })) })
       .where(eq(emailProposals.id, s.proposal.id));
-    expect(await view(s.ada.headers, s.proposal.id)).toMatchObject({ blockedIndices: [0, 1, 2], canConfirm: false, canAlreadyDone: false, canReassign: false });
+    // Niente da passare al progetto, se non resta niente (review, punto 7).
+    expect(await view(s.ada.headers, s.proposal.id)).toMatchObject({ blockedIndices: [0, 1, 2], canConfirm: false, canAlreadyDone: false, canReassign: false, canHand: false });
+  });
+
+  it("gli incaricati fuori dal progetto si contano solo sulle azioni APERTE", async () => {
+    const s = await seed();
+    const outsider = await createUserWithSession(app, `fuori-${randomUUID()}@acme.com`);
+    const stored = s.proposal.classification as { actions: { type: string; args: Record<string, unknown> }[] };
+    stored.actions[0]!.args.assigneeId = outsider.id;
+    await db.update(emailProposals).set({ classification: stored }).where(eq(emailProposals.id, s.proposal.id));
+    expect(((await view(s.ada.headers, s.proposal.id)).outsiders as { userId: string }[]).map((o) => o.userId)).toEqual([outsider.id]);
+    await closeFirst(s);
+    expect((await view(s.ada.headers, s.proposal.id)).outsiders).toEqual([]);
   });
 });
 
@@ -191,6 +203,19 @@ describe("`seemsDoneBy` da una mail e per azione", () => {
     const v = await view(s.ada.headers, s.proposal.id);
     expect(v.seemsDoneBy).toEqual({ kind: "mail", releaseId: null, code: null, emailMessageId: s.sent.id, subject: "Re: mail al publisher", actionIndices: [1] });
     expect(JSON.stringify(v)).not.toContain(BODY_SECRET);
+  });
+
+  it("un destinatario della proposta che NON è sulla mail M non ne vede l'oggetto né l'id: «Sembra fatta · mail» e basta", async () => {
+    const s = await seed();
+    const bruno = await createUserWithSession(app, `bruno-${randomUUID()}@acme.com`);
+    await addMember(app, s.projectId, bruno.id, "developer");
+    await db.insert(emailProposalRecipients).values({ proposalId: s.proposal.id, userId: bruno.id, notificationId: null });
+    await db.insert(closures).values({ projectId: s.projectId, targetKind: "email_proposal", targetId: s.proposal.id, source: "email", sourceRef: s.sent.id, state: "suggested", actionIndices: [1] });
+    const v = await view(bruno.headers, s.proposal.id);
+    expect(v.seemsDoneBy).toEqual({ kind: "mail", releaseId: null, code: null, emailMessageId: null, subject: null, actionIndices: [1] });
+    expect(JSON.stringify(v)).not.toContain("Re: mail al publisher");
+    // Ada è la casella di M: lei l'oggetto lo vede.
+    expect(((await view(s.ada.headers, s.proposal.id)).seemsDoneBy as { subject: string }).subject).toBe("Re: mail al publisher");
   });
 
   it("una riga di rilascio per azione porta i suoi indici; senza indici vale la proposta intera ([])", async () => {
