@@ -43,6 +43,12 @@ export interface ClosureTarget {
   kind: ClosureTargetKind;
   id: string;
   projectId: string;
+  /**
+   * Solo per `email_proposal` (0263, chiusura per azione): gli indici di
+   * `classification.actions` a cui si riferisce. Assente = tutte le azioni
+   * ancora aperte, cioè la proposta intera.
+   */
+  actionIndices?: readonly number[];
 }
 
 /**

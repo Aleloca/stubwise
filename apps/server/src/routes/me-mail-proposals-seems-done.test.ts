@@ -130,9 +130,9 @@ async function closureRow(id: string) {
 describe("`seemsDoneBy` sulla card della proposta", () => {
   it("una proposta aperta con una riga di rilascio porta codice e id del rilascio; dopo «Ignora» è null", async () => {
     const { ada, proposal, release } = await seed();
-    expect((await view(ada.headers, proposal.id)).seemsDoneBy).toEqual({ releaseId: release.id, code: release.code });
+    expect((await view(ada.headers, proposal.id)).seemsDoneBy).toEqual({ kind: "release", releaseId: release.id, code: release.code, emailMessageId: null, subject: null, actionIndices: [] });
     const list = (await get(ada.headers, "/api/me/mail/proposals")).json() as { items: { id: string; seemsDoneBy: unknown }[] };
-    expect(list.items.find((i) => i.id === proposal.id)!.seemsDoneBy).toEqual({ releaseId: release.id, code: release.code });
+    expect(list.items.find((i) => i.id === proposal.id)!.seemsDoneBy).toEqual({ kind: "release", releaseId: release.id, code: release.code, emailMessageId: null, subject: null, actionIndices: [] });
     expect(await ignoreMailProposal(db, ada, proposal.id)).toMatchObject({ ok: true, status: "ignored" });
     expect((await view(ada.headers, proposal.id)).seemsDoneBy).toBeNull();
   });
@@ -203,7 +203,7 @@ describe("ogni uscita dallo stato aperto chiude la riga `suggested`", () => {
       .returning();
     const s = await db.transaction((tx) => suggestClosure(tx, { target: { kind: "email_proposal", id: proposal.id, projectId }, source: { kind: "release", releaseId: again!.id, code: again!.code } }));
     expect(s).toMatchObject({ ok: true, created: true });
-    expect((await view(ada.headers, proposal.id)).seemsDoneBy).toEqual({ releaseId: again!.id, code: again!.code });
+    expect((await view(ada.headers, proposal.id)).seemsDoneBy).toEqual({ kind: "release", releaseId: again!.id, code: again!.code, emailMessageId: null, subject: null, actionIndices: [] });
   });
 
   it("«Sposta su un altro progetto» → `dismissed`, e l'indicazione NON passa alla proposta nuova", async () => {

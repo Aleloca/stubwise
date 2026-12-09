@@ -169,6 +169,7 @@ export async function legacyView(db: Db, viewerId: string, row: LegacyRow): Prom
     calendarOrigin: null,
     // Un rilascio propone solo le proposte condivise della posta (parte C).
     seemsDoneBy: null,
+    autoDone: [],
     meetingOrigin: null,
     messageId: row.message.id,
     projectId: row.proposal.projectId,

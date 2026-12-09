@@ -186,15 +186,15 @@ const OPEN_STATUSES = new Set(["classified", "proposed"]);
  * card). Chi chiama passa solo le proposte APERTE: su una decisa il campo è
  * null anche se la riga fosse rimasta `suggested`.
  */
-export async function seemsDoneByOf(db: Db, ids: readonly string[]): Promise<Map<string, { releaseId: string; code: string }>> {
-  const out = new Map<string, { releaseId: string; code: string }>();
+export async function seemsDoneByOf(db: Db, ids: readonly string[]): Promise<Map<string, NonNullable<MailProposal["seemsDoneBy"]>>> {
+  const out = new Map<string, NonNullable<MailProposal["seemsDoneBy"]>>();
   if (ids.length === 0) return out;
   const rows = await db
     .select({ proposalId: closures.targetId, releaseId: releases.id, code: sql<string>`coalesce(${closures.sourceCode}, ${releases.code})` })
     .from(closures)
     .innerJoin(releases, sql`${releases.id} = ${closures.sourceRef}`)
     .where(and(eq(closures.targetKind, "email_proposal"), eq(closures.state, "suggested"), eq(closures.source, "release"), inArray(closures.targetId, [...ids])));
-  for (const r of rows) out.set(r.proposalId, { releaseId: r.releaseId, code: r.code });
+  for (const r of rows) out.set(r.proposalId, { kind: "release", releaseId: r.releaseId, code: r.code, emailMessageId: null, subject: null, actionIndices: [] });
   return out;
 }
 
@@ -208,7 +208,7 @@ async function buildView(
   /** Chi guarda è fra i destinatari (`email_proposal_recipients`): il «permesso» di riaprire una proposta. */
   isRecipient = false,
   /** «Sembra fatta» da {@link seemsDoneByOf}: solo su una proposta aperta. */
-  seemsDoneBy: { releaseId: string; code: string } | null = null,
+  seemsDoneBy: MailProposal["seemsDoneBy"] = null,
 ): Promise<MailProposal> {
   const stored = proposal.classification as StoredV2;
   const status = publicStatus(proposal);
@@ -293,6 +293,8 @@ async function buildView(
     ...(closure ? { closure: { ...closure, canReopen: isRecipient } } : {}),
     id: proposal.id,
     seemsDoneBy: OPEN_STATUSES.has(proposal.status) ? seemsDoneBy : null,
+    // Chiusura per azione (0263): la derivazione da `auto_done` è il Task 10 del piano.
+    autoDone: [],
     kind: meeting ? "meeting" : "email",
     calendarOrigin: null,
     meetingOrigin: meeting?.origin ?? null,

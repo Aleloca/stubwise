@@ -165,8 +165,30 @@ export const mailProposalSchema = z.object({
    * dalla riga `closures` `suggested` con fonte `release`, solo su una
    * proposta aperta; mai una card a sé, e non chiude niente: decidono i
    * bottoni di sempre. Additivo: un server di prima non lo manda (null).
+   *
+   * Chiusure fra thread e per azione (0263): anche da una MAIL incerta
+   * (`kind: "mail"`, l'oggetto e mai il corpo), e su alcune AZIONI
+   * (`actionIndices`, vuoto = la proposta intera). Ogni campo nuovo ha il suo
+   * default: la forma di prima (`{ releaseId, code }`) è un rilascio.
    */
-  seemsDoneBy: z.object({ releaseId: z.uuid(), code: z.string() }).nullable().default(null),
+  seemsDoneBy: z
+    .object({
+      kind: z.enum(["release", "mail"]).default("release"),
+      releaseId: z.uuid().nullable().default(null),
+      code: z.string().nullable().default(null),
+      emailMessageId: z.uuid().nullable().default(null),
+      subject: z.string().nullable().default(null),
+      actionIndices: z.array(z.number().int()).default([]),
+    })
+    .nullable()
+    .default(null),
+  /**
+   * Chiusura per azione (0263): le azioni chiuse DA SOLE mentre la proposta
+   * resta aperta, con ciò che è nato (null se l'azione non fa nascere una voce)
+   * e quando. Derivato a lettura da `email_proposals.auto_done`, mai dal jsonb
+   * della notifica. Additivo: un server di prima non lo manda ([]).
+   */
+  autoDone: z.array(z.object({ index: z.number().int(), result: mailProposalResultSchema.nullable(), at: z.string() })).default([]),
 });
 export type MailProposal = z.infer<typeof mailProposalSchema>;
 
