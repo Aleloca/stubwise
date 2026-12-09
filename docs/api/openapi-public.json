@@ -97644,7 +97644,8 @@
                               "server_fix_plan",
                               "mail_reply_judgment",
                               "product_doc_update",
-                              "closures_backfill"
+                              "closures_backfill",
+                              "mail_reread"
                             ],
                             "type": "string"
                           },
@@ -97798,7 +97799,8 @@
                         "server_fix_plan",
                         "mail_reply_judgment",
                         "product_doc_update",
-                        "closures_backfill"
+                        "closures_backfill",
+                        "mail_reread"
                       ],
                       "type": "string"
                     },
@@ -97903,7 +97905,8 @@
                               "server_fix_plan",
                               "mail_reply_judgment",
                               "product_doc_update",
-                              "closures_backfill"
+                              "closures_backfill",
+                              "mail_reread"
                             ],
                             "type": "string"
                           },

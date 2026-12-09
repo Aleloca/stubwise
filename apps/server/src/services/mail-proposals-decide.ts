@@ -8,6 +8,7 @@ import {
   projectMembers,
   projects,
   roles,
+  settleProposalSuggestion,
   users,
   type Db,
 } from "@stubwise/db";
@@ -313,6 +314,8 @@ async function executeMailProposal(
         });
       }
       await closeCards(tx, id);
+      // «Sembra fatta» da un rilascio (parte C): la decisione la chiude.
+      await settleProposalSuggestion(tx, { proposalId: id, state: "applied", actorId: viewer.id });
       return { ok: true as const, status: "confirmed" as const, results, ...(alreadyDone ? { alreadyDone: true } : {}) };
     });
   } catch (err) {
@@ -326,7 +329,12 @@ async function executeMailProposal(
         .set({ status: "failed", error: err.message, decidedByUserId: viewer.id, decidedAt: new Date() })
         .where(and(eq(emailProposals.id, id), inArray(emailProposals.status, ["classified", "proposed"])))
         .returning({ id: emailProposals.id });
-      if (updated) await closeCards(tx, id);
+      if (updated) {
+        await closeCards(tx, id);
+        // Fallita: nessuno ha deciso «non è fatta», la riga si CANCELLA (dopo un
+        // «Riproponi» un rilascio successivo la può riproporre).
+        await settleProposalSuggestion(tx, { proposalId: id, state: "removed", actorId: viewer.id });
+      }
       return Boolean(updated);
     });
     if (!failed) {
@@ -351,6 +359,7 @@ export async function ignoreMailProposal(db: Db, viewer: Viewer, id: string): Pr
       return { ok: false as const, error: "already_handled" as const, decidedBy: await decidedByOf(db, loaded.proposal.decidedByUserId) };
     }
     await closeCards(tx, id);
+    await settleProposalSuggestion(tx, { proposalId: id, state: "dismissed", actorId: viewer.id });
     return { ok: true as const, status: "ignored" as const };
   });
 }
@@ -525,6 +534,8 @@ export async function reassignMailProposal(db: Db, viewer: Viewer, id: string, t
       .set({ status: "ignored", decidedByUserId: viewer.id, decidedAt: new Date(), outcome: { type: "reassigned_to", projectId: targetProjectId } })
       .where(eq(emailProposals.id, id));
     await closeCards(tx, id);
+    // L'indicazione NON passa alla proposta nuova: era di un rilascio di QUESTO progetto.
+    await settleProposalSuggestion(tx, { proposalId: id, state: "dismissed", actorId: viewer.id });
     return { ok: true as const, status: "moved" as const, projectId: targetProjectId };
   });
 }
@@ -578,6 +589,8 @@ export async function chooseMailProposalProject(db: Db, viewer: Viewer, id: stri
       .limit(1);
     if (taken) return { ok: false as const, error: "already_in_project" as const };
     await closeCards(tx, id);
+    // PRIMA del DELETE: la riga di `closures` non ha una FK sulla proposta.
+    await settleProposalSuggestion(tx, { proposalId: id, state: "dismissed", actorId: viewer.id });
     // La domanda non resta: la sua chiave (email, progetto) serve alla
     // proposta vera che nascerà per il progetto scelto.
     await tx.delete(emailProposals).where(eq(emailProposals.id, id));

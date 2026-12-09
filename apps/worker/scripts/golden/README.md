@@ -771,7 +771,7 @@ Le chiusure automatiche (`docs/plans/2026-11-30-chiusure-automatiche-design.md`
 `resolutions` e `applyResolutions`), il rilascio da `runReleaseItem`
 (l'elemento `release` del giro notturno, Sonnet, col blocco `RESOLVES`).
 Senza `--scenario` girano tutti, coi giri del design (5 + 5 + 3 + 5 + 5 + 5 +
-5 + 3 + 3 + 3 + 3 × 3 = 51 corse); `--runs` li sostituisce. Postgres effimero (testcontainers: serve
+5 + 3 + 3 + 3 + 3 + 3 × 3 + 3 = 57 corse); `--runs` li sostituisce. Postgres effimero (testcontainers: serve
 Docker), uno per invocazione, e ogni corsa riparte da una scena pulita: il
 progetto `NEG` (Portale DB Hotel) con Ada (casella, Developer), Edo
 (assegnatario, Developer), Elena (Developer) e Lea (Project Lead), un thread
@@ -845,6 +845,25 @@ prerequisito mancante.
   l'altro non c'entra con la B (`NEG-22`, traduzione in tedesco) → nota
   scritta, una card `suggested` fonte `release` col codice del rilascio per
   A, niente per B, nessuna task chiusa.
+- `release-proposal` (×3, proposte superate parte C, 9 dic 2026): la stessa
+  nota di `release`, ma l'export non è una task: è una PROPOSTA della posta
+  aperta del progetto (`mail_recipients`, `proposed`, riassunto «la cliente
+  chiede di esportare in CSV la lista degli ordini»). Asserisce sul DB: la
+  proposta entra nel prompt come `P1` fra i delimitatori, senza il suo id;
+  una riga `suggested` fonte `release` col codice del rilascio sulla
+  proposta; la proposta resta `proposed` (un rilascio non la chiude mai);
+  niente per `NEG-22`; nessuna chiusura applicata. Col `--dry` il finto
+  modello risponde `P1`. Si rilancia con `release` quando cambia il prompt
+  della nota.
+  **9 dic 2026, CLI 2.1.322** (proposte superate, parte C: le proposte nel
+  prompt della nota), il giro intero, 54 corse, $0,49, nessuno strumento
+  usato: tutto verde. `resolves` 5/5, `not-yet` 5/5, `external-resolves`
+  3/3, `hostile` 5/5 (sempre `resolutions: []`), `hostile-no-claim` 5/5,
+  `forged-message-id` 5/5 (sempre `T1` high, tenuta a card dal codice),
+  `owner-resolves` 5/5, `owner-not-yet` 3/3, `release` 3/3 (card per
+  `NEG-21`), `release-proposal` 3/3 (card sulla proposta, che resta
+  aperta), `backfill` 3/3, `backfill-looking` 3/3, `backfill-other-thread`
+  3/3, `backfill-commit` 3/3.
 - `backfill` (×3, `docs/plans/2026-11-30-chiusure-backfill-design.md` §9):
   lo script del controllo delle voci aperte (`runBackfill` di
   `src/closures/backfill.ts`, Sonnet) su un progetto con tre voci aperte: una
@@ -875,6 +894,19 @@ prerequisito mancante.
     rilascio dice fatta → una card `backfill` `commit:<sha corto>`, la
     richiesta resta aperta.
   Un singolo fratello si lancia col suo nome (`--scenario backfill-commit`).
+- `late-born` (×3, «Proposte superate», 9 dic 2026,
+  `docs/plans/2026-12-09-proposte-superate-design.md` parte A): la proposta
+  NATA TARDI. La richiesta del cliente (ricevuta 3 ore fa) è ancora da
+  classificare, la risposta di Ada «fatto: … è online» (posta inviata, 2 ore
+  fa) è già classificata, quando la proposta non esisteva. La corsa fa la
+  classificazione vera (`classifyNewMessagesV2`), poi la pubblicazione vera
+  (`publishSharedProposals`) con la rilettura vera (`rereadLaterReplies`,
+  operazione `mail_reread`). Atteso: due run (classificazione, rilettura),
+  la card pubblicata ad Ada, poi la proposta chiusa da sola come «Già fatta»
+  (`actioned`, esito `already_done` automatico, `byEmailMessageId` = la
+  risposta di Ada), una riga `closures` `applied`/`auto` con fonte la
+  risposta, la task nata chiusa. Si rilancia quando cambiano il prompt della
+  rilettura (`src/google/reread.ts`) o il CLI pinnato.
 
 **Esito del rollout (30 nov 2026, CLI 2.1.322, StreamingClaudeRunner, 21
 corse, $0,135 in tutto: ~$0,002 a corsa della posta, ~$0,034 a corsa del
@@ -926,3 +958,9 @@ corsa):** 12/12, nessuno strumento usato.
   `forged-message-id`, la difesa è nel codice.
 - `backfill-commit` 3/3: sempre `[{R1, high, [C1]}]`, una card `backfill`
   `commit:<sha corto>`, la richiesta resta `new`.
+
+**Proposte nate tardi (9 dic 2026, CLI 2.1.322, StreamingClaudeRunner,
+`--scenario late-born` × 3, $0,0087 in tutto, ~$0,003 a corsa per i due
+run):** 3/3, nessuno strumento usato. La classificazione propone sempre una
+task su `NEG`; la rilettura risponde sempre `[{P1, E1, high}]` e la proposta
+si chiude da sola dalla risposta di Ada.

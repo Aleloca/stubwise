@@ -417,6 +417,15 @@ describe("«Già fatta» (1 dic 2026)", () => {
     expect(closed!.proposal).toMatchObject({ alreadyDone: true, closedByMessage: true, decidedById: null });
   });
 
+  it("«Sembra fatta · rilascio» (proposte superate, parte C): `seemsDoneBy` dal server; senza il campo (server di prima) = assente", async () => {
+    installFakeServer({
+      "GET /api/me/mail/proposals": list([proposal(), proposal({ id: P2, seemsDoneBy: { releaseId: "00000000-0000-4000-8000-000000000009", code: "AUD-V3" } })]),
+    });
+    const [old, seems] = await mail.listMailProposals({});
+    expect(old!.proposal.seemsDoneBy).toBeUndefined();
+    expect(seems!.proposal.seemsDoneBy).toEqual({ releaseId: "00000000-0000-4000-8000-000000000009", code: "AUD-V3" });
+  });
+
   it("va alla sua rotta, con gli indici e le modifiche come la conferma; i rifiuti con le stesse parole", async () => {
     const { seen } = installFakeServer({
       [`POST /api/me/mail/proposals/${P1}/already-done`]: { body: { status: "confirmed", alreadyDone: true, results: [{ kind: "task", id: "x", code: "AUD-13" }] } },

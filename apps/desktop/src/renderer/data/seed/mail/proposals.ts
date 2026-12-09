@@ -55,6 +55,9 @@ export const MAIL_PROPOSALS: MailProposal[] = [
       "Could you add a VAT number column to the CSV export? We need it for the close on Monday 26 October.",
     createdAt: at(6, "09:22"),
     ...undecided(),
+    // Proposte superate, parte C: la nota di AUD-V3 («Invoices with the VAT
+    // number») sembra averla risolta; la card lo dice, decidono le persone.
+    seemsDoneBy: { releaseId: "rel8-aud-3", code: "AUD-V3" },
   },
   // Già confermata da Matteo: il commento è sulla task dei callback.
   {

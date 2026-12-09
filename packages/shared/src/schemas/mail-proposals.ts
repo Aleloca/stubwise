@@ -159,6 +159,14 @@ export const mailProposalSchema = z.object({
   meetingOrigin: mailProposalMeetingOriginSchema.nullable().default(null),
   /** Chiusure automatiche: la chiusura che l'ha risolta (una mail del thread), con «Riapri». Additivo. */
   closure: itemClosureSchema.optional(),
+  /**
+   * Proposte superate, parte C (9 dic 2026): un RILASCIO del progetto sembra
+   * averla risolta («Sembra fatta · rilascio <codice>»). Derivato a lettura
+   * dalla riga `closures` `suggested` con fonte `release`, solo su una
+   * proposta aperta; mai una card a sé, e non chiude niente: decidono i
+   * bottoni di sempre. Additivo: un server di prima non lo manda (null).
+   */
+  seemsDoneBy: z.object({ releaseId: z.uuid(), code: z.string() }).nullable().default(null),
 });
 export type MailProposal = z.infer<typeof mailProposalSchema>;
 

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { applyClosure, closureTargetsOfThread, reopenClosure, revalidateTarget, suggestClosure, type ClosureSourceRef, type ClosureTarget } from "./closures.js";
+import { applyClosure, closureTargetsOfThread, reopenClosure, revalidateTarget, settleProposalSuggestion, suggestClosure, type ClosureSourceRef, type ClosureTarget } from "./closures.js";
 import type { Db } from "./client.js";
 import {
   agentQuestions,
@@ -233,7 +233,7 @@ describe("revalidateTarget", () => {
     expect(await db.select().from(closures).where(eq(closures.targetId, th.t1.id))).toEqual([]);
   });
 
-  it("con la fonte release: lo stesso progetto, e mai una proposta della posta", async () => {
+  it("con la fonte release: lo stesso progetto; una proposta della posta solo come card, mai da sola", async () => {
     const [rel] = await db
       .insert(releases)
       .values({ code: `${projectCode}-V${randomUUID().slice(0, 4)}`, seq: 1, projectId, repositoryId, prUrl: "https://x/pr/1", title: "R", mergeSha: "abc", mergedAt: new Date(), viaStubwise: false })
@@ -244,7 +244,9 @@ describe("revalidateTarget", () => {
     const foreign = await newTask({ projectId: otherProjectId });
     expect(await revalidateTarget(db, task(foreign.id, otherProjectId), source)).toEqual({ ok: false, reason: "other_project" });
     const m = await message(randomUUID());
-    expect(await revalidateTarget(db, prop(await proposal(m.id)), source)).toEqual({ ok: false, reason: "source_mismatch" });
+    const p = await proposal(m.id);
+    expect(await revalidateTarget(db, prop(p), source)).toEqual({ ok: true });
+    expect(await revalidateTarget(db, prop(p), source, { auto: true })).toEqual({ ok: false, reason: "source_mismatch" });
     expect(await revalidateTarget(db, task(tk.id), { kind: "release", releaseId: randomUUID() })).toEqual({ ok: false, reason: "not_found" });
   });
 
@@ -681,5 +683,104 @@ describe("«Lascia aperta» vale anche per la stessa PROVA da un'altra fonte (un
     expect(await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: { kind: "backfill", code: "commit:cafe123" } }))).toEqual({ ok: false, reason: "dismissed" });
     expect(await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: { kind: "backfill", code: "commit:beef567" } }))).toEqual({ ok: false, reason: "dismissed" });
     expect(await db.transaction((tx) => suggestClosure(tx, { target: task(tk.id), source: { kind: "backfill", code: "other_thread" } }))).toMatchObject({ ok: true, created: true });
+  });
+});
+
+describe("i rilasci sulle proposte (proposte superate, parte C): una card sulla proposta, mai una chiusura", () => {
+  let relSeq = 500;
+  async function release(pid = projectId) {
+    const [rel] = await db
+      .insert(releases)
+      .values({ code: `${projectCode}-V${++relSeq}`, seq: relSeq, projectId: pid, repositoryId, prUrl: "https://x/pr/5", title: "R", mergeSha: `c${relSeq}${randomUUID().slice(0, 8)}`, mergedAt: new Date(), viaStubwise: false })
+      .returning({ id: releases.id, code: releases.code });
+    return rel!;
+  }
+  const viaRelease = (r: { id: string; code: string }): ClosureSourceRef => ({ kind: "release", releaseId: r.id, code: r.code });
+
+  it("suggestClosure con fonte release su una proposta aperta: la riga `suggested`", async () => {
+    const p = await proposal((await message(randomUUID())).id);
+    const rel = await release();
+    const s = await db.transaction((tx) => suggestClosure(tx, { target: prop(p), source: viaRelease(rel) }));
+    expect(s).toMatchObject({ ok: true, created: true });
+    const [row] = await db.select().from(closures).where(eq(closures.id, (s as { closureId: string }).closureId));
+    expect(row).toMatchObject({ targetKind: "email_proposal", targetId: p, source: "release", sourceRef: rel.id, sourceCode: rel.code, state: "suggested", auto: false });
+  });
+
+  it("un rilascio non chiude MAI una proposta: applyClosure, automatica o no, resta `source_mismatch` e la proposta aperta", async () => {
+    const p = await proposal((await message(randomUUID())).id);
+    const rel = await release();
+    expect(await db.transaction((tx) => applyClosure(tx, { target: prop(p), source: viaRelease(rel), auto: true, actorId: null }))).toEqual({ ok: false, reason: "source_mismatch" });
+    expect(await db.transaction((tx) => applyClosure(tx, { target: prop(p), source: viaRelease(rel), auto: false, actorId: userId }))).toEqual({ ok: false, reason: "source_mismatch" });
+    const [after] = await db.select({ status: emailProposals.status }).from(emailProposals).where(eq(emailProposals.id, p));
+    expect(after!.status).toBe("proposed");
+    expect(await db.select().from(closures).where(eq(closures.targetId, p))).toEqual([]);
+  });
+
+  it("un rilascio di un altro progetto → `other_project`; una proposta già decisa non riceve la card", async () => {
+    const p = await proposal((await message(randomUUID())).id);
+    const foreign = await release(otherProjectId);
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: prop(p), source: viaRelease(foreign) }))).toEqual({ ok: false, reason: "other_project" });
+    const decided = await proposal((await message(randomUUID())).id, { status: "actioned" });
+    const rel = await release();
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: prop(decided), source: viaRelease(rel) }))).toEqual({ ok: false, reason: "proposal_not_open" });
+    expect(await db.select().from(closures).where(eq(closures.targetId, decided))).toEqual([]);
+  });
+
+  it("una proposta con la riga di un rilascio chiusa DA SOLA dalla posta (applyClosure): la riga diventa `applied`, nella stessa chiusura", async () => {
+    const threadId = randomUUID();
+    const first = await message(threadId);
+    const p = await proposal(first.id, { rfc: first.rfc });
+    const resolving = await message(threadId);
+    const rel = await release();
+    const s = await db.transaction((tx) => suggestClosure(tx, { target: prop(p), source: viaRelease(rel) }));
+    const res = await db.transaction((tx) => applyClosure(tx, { target: prop(p), source: viaEmail(resolving.id), auto: true, actorId: null }));
+    expect(res).toMatchObject({ ok: true, closureId: (s as { closureId: string }).closureId });
+    const rows = await db.select().from(closures).where(eq(closures.targetId, p));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ state: "applied", auto: true, source: "email", sourceRef: resolving.id });
+    expect(await db.select().from(closures).where(and(eq(closures.targetId, p), eq(closures.state, "suggested")))).toEqual([]);
+  });
+
+  it("settleProposalSuggestion porta la riga `suggested` allo stato dato, con chi e quando; idempotente, e senza riga non scrive", async () => {
+    const p = await proposal((await message(randomUUID())).id);
+    const rel = await release();
+    const s = await db.transaction((tx) => suggestClosure(tx, { target: prop(p), source: viaRelease(rel) }));
+    const id = (s as { closureId: string }).closureId;
+    expect(await settleProposalSuggestion(db, { proposalId: p, state: "applied", actorId: userId })).toBe(1);
+    const [row] = await db.select().from(closures).where(eq(closures.id, id));
+    expect(row).toMatchObject({ state: "applied", decidedByUserId: userId });
+    expect(row!.decidedAt).not.toBeNull();
+    expect(await settleProposalSuggestion(db, { proposalId: p, state: "dismissed", actorId: userId })).toBe(0);
+    const [again] = await db.select({ state: closures.state }).from(closures).where(eq(closures.id, id));
+    expect(again!.state).toBe("applied");
+    expect(await settleProposalSuggestion(db, { proposalId: randomUUID(), state: "dismissed", actorId: null })).toBe(0);
+  });
+
+  it("settleProposalSuggestion con `removed` (un'uscita che non decide una persona) CANCELLA la riga: un rilascio successivo la ripropone", async () => {
+    const p = await proposal((await message(randomUUID())).id);
+    const rel = await release();
+    await db.transaction((tx) => suggestClosure(tx, { target: prop(p), source: viaRelease(rel) }));
+    expect(await db.transaction((tx) => settleProposalSuggestion(tx, { proposalId: p, state: "removed", actorId: null }))).toBe(1);
+    expect(await db.select().from(closures).where(eq(closures.targetId, p))).toEqual([]);
+    // «Riproponi» la riporta aperta: nessun `dismissed` blocca il rilascio dopo.
+    const again = await release();
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: prop(p), source: viaRelease(again) }))).toMatchObject({ ok: true, created: true });
+    // Con `dismissed` (una persona) invece la fonte release non ripropone più.
+    expect(await db.transaction((tx) => settleProposalSuggestion(tx, { proposalId: p, state: "dismissed", actorId: userId }))).toBe(1);
+    const third = await release();
+    expect(await db.transaction((tx) => suggestClosure(tx, { target: prop(p), source: viaRelease(third) }))).toEqual({ ok: false, reason: "dismissed" });
+  });
+
+  it("settleProposalSuggestion con `dismissed` e attore nullo (una strada automatica); tocca solo la riga di QUELLA proposta", async () => {
+    const p = await proposal((await message(randomUUID())).id);
+    const other = await proposal((await message(randomUUID())).id);
+    const rel = await release();
+    const s = await db.transaction((tx) => suggestClosure(tx, { target: prop(p), source: viaRelease(rel) }));
+    const o = await db.transaction((tx) => suggestClosure(tx, { target: prop(other), source: viaRelease(rel) }));
+    expect(await db.transaction((tx) => settleProposalSuggestion(tx, { proposalId: p, state: "dismissed", actorId: null }))).toBe(1);
+    const [row] = await db.select().from(closures).where(eq(closures.id, (s as { closureId: string }).closureId));
+    expect(row).toMatchObject({ state: "dismissed", decidedByUserId: null });
+    const [untouched] = await db.select({ state: closures.state }).from(closures).where(eq(closures.id, (o as { closureId: string }).closureId));
+    expect(untouched!.state).toBe("suggested");
   });
 });

@@ -524,6 +524,7 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «API pubbliche, fetta 2: compatibilità e guida» (7 dic 2026; nessuna migrazione né env, server poi caddy; rollback: scendono ognuno da solo, senza pulizie)
   - «Webhook in uscita anti-SSRF» (7 dic 2026; i webhook d'istanza passano dal client condiviso, 400 `url_not_public`; un webhook già salvato verso l'interno smette di consegnare)
   - «Webhook delle chiavi API» (7 dic 2026; 0260 e 0261, env del worker `KEY_WEBHOOKS_POLL_SECONDS` e `WEBHOOK_SERVER_URL`; backup, server, worker, caddy; rollback con i webhook spenti e le card e le voci del registro tolte a trigger sospeso, poi worker, poi server e caddy insieme)
+  - «Proposte superate» (9 dic 2026; migrazione 0262 solo sui CHECK delle operazioni AI, nessuna env; backup, server, worker, caddy; poi il backfill delle proposte a mano, `--dry` prima; rollback: righe `suggested` sulle proposte via, mail ammesse dal giro riportate indietro)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.
@@ -739,8 +740,9 @@ una voce ti riguarda.
   - `recordRelease` e il worker prendono lo stesso advisory lock `release-push:<repository>`.
 - **Chiusure automatiche → `docs/invariants/closures.md`** (30 nov 2026):
   - Uno scrittore solo, `packages/db/src/closures.ts`, e `applyClosure` rivalida da sé.
-  - Dalla posta si chiude da sola solo una voce del THREAD DELLA STESSA CASELLA (il legame per Message-ID è falsificabile: solo contesto e card), con confidenza alta: al più 2 per mail e 2 per thread in 24 ore, il mittente non conta; una task in lavorazione o con una decisione aperta diventa una card; una proposta aperta non diventa mai una card.
-  - I rilasci propongono e basta.
+  - Dalla posta si chiude da sola solo una voce del THREAD DELLA STESSA CASELLA (il legame per Message-ID è falsificabile: solo contesto e card), con confidenza alta: al più 2 per mail e 2 per thread in 24 ore, il mittente non conta; una task in lavorazione o con una decisione aperta diventa una card; una proposta aperta non diventa mai una card a sé.
+  - I rilasci propongono e basta; su una proposta della posta niente card a sé, la card della proposta dice «Sembra fatta · rilascio» (`seemsDoneBy`, a lettura), e ogni uscita dallo stato aperto chiude la riga (persona → `dismissed`, automatica → cancellata).
+  - Una proposta nata tardi rilegge subito le risposte già classificate del thread (`mail_reread`, dopo la pubblicazione) e passa da `applyResolutions`.
   - Il pubblico ha due gemelli (worker per la notifica, server per le card): chi cambia l'uno cambia l'altro.
   - Registro decisioni solo alla conferma umana, da template; nessuna decisione nella notifica `closure.applied`.
   - «Riapri» sta sulla voce stessa (`closure` delle viste, `canReopen` dal server), solo se nessuno l'ha toccata dopo.

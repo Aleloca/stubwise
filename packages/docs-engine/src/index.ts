@@ -111,6 +111,7 @@ export {
   RELEASE_RESOLVES_START_MARKER,
   RELEASE_RESOLVES_END_MARKER,
   MAX_OPEN_ITEMS,
+  MAX_OPEN_PROPOSALS,
   simpleReleaseNote,
   type BatchRelease,
   type ReleasesBatchInput,

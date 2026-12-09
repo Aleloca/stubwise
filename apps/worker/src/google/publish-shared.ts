@@ -1,4 +1,4 @@
-import { emailMessages, emailProposalRecipients, emailProposals, googleAccounts, projects, type Db } from "@stubwise/db";
+import { emailMessages, emailProposalRecipients, emailProposals, googleAccounts, projects, settleProposalSuggestion, type Db } from "@stubwise/db";
 import { meetingViewerIds, publishNotification, projectViewerIds, resolveRecipientUserIds } from "@stubwise/notifications";
 import type { Language } from "@stubwise/shared";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
@@ -23,9 +23,23 @@ import { buildSharedProposalEvent, type SharedAction } from "./proposal.js";
  * copia dell'email nelle caselle collegate, più i proprietari di quelle
  * caselle. Una proposta senza destinatari si chiude (`ignored`,
  * `no_recipients`): nessuno la vedrebbe.
+ *
+ * Dopo la pubblicazione, FUORI dalla sua transazione, `reread` rilegge le
+ * risposte già classificate del thread per le proposte appena pubblicate di
+ * una mail (`reread.ts`, «Proposte superate» parte A): una proposta nata tardi
+ * e già fatta si chiude da sola. Mai per «Quale progetto?» né per una riunione.
  */
 export async function publishSharedProposals(
-  deps: { db: Db; lang?: Language; publish?: typeof publishNotification; limit?: number },
+  deps: {
+    db: Db;
+    lang?: Language;
+    publish?: typeof publishNotification;
+    limit?: number;
+    /** La rilettura delle risposte (`rereadLaterReplies`); assente = nessuna. Non deve lanciare. */
+    reread?: (input: { emailMessageId: string; proposalIds: string[] }) => Promise<unknown>;
+    /** Lo spegnimento del worker: fra una rilettura e l'altra si smette. */
+    signal?: AbortSignal;
+  },
   accountId: string,
 ): Promise<number> {
   const db = deps.db;
@@ -49,6 +63,7 @@ export async function publishSharedProposals(
   const lang = deps.lang ?? (await getContentLanguage(db));
 
   let published = 0;
+  const toReread = new Map<string, string[]>();
   for (const { proposal, message, mailboxEmail } of rows) {
     const stored = proposal.classification as { actions?: SharedAction[]; choose?: { projectIds?: string[] } };
     const choose = stored.choose?.projectIds;
@@ -73,10 +88,16 @@ export async function publishSharedProposals(
     const recipients = people.filter((id) => seenBy(id).length > 0);
 
     if (recipients.length === 0) {
-      await db
-        .update(emailProposals)
-        .set({ status: "ignored", outcome: { type: "no_recipients" } })
-        .where(and(eq(emailProposals.id, proposal.id), eq(emailProposals.status, "classified")));
+      await db.transaction(async (tx) => {
+        const [closed] = await tx
+          .update(emailProposals)
+          .set({ status: "ignored", outcome: { type: "no_recipients" } })
+          .where(and(eq(emailProposals.id, proposal.id), eq(emailProposals.status, "classified")))
+          .returning({ id: emailProposals.id });
+        // «Sembra fatta» da un rilascio (proposte superate, parte C): nessuna
+        // persona ha deciso, la riga si CANCELLA (un «Riproponi» la rilascia libera).
+        if (closed) await settleProposalSuggestion(tx, { proposalId: proposal.id, state: "removed", actorId: null });
+      });
       continue;
     }
 
@@ -100,10 +121,15 @@ export async function publishSharedProposals(
     };
     const events = new Map(recipients.map((userId) => [userId, eventFor(userId)]));
     if ([...events.values()].some((e) => !e)) {
-      await db
-        .update(emailProposals)
-        .set({ status: "failed", error: "nessuna azione pubblicabile" })
-        .where(and(eq(emailProposals.id, proposal.id), eq(emailProposals.status, "classified")));
+      await db.transaction(async (tx) => {
+        const [failed] = await tx
+          .update(emailProposals)
+          .set({ status: "failed", error: "nessuna azione pubblicabile" })
+          .where(and(eq(emailProposals.id, proposal.id), eq(emailProposals.status, "classified")))
+          .returning({ id: emailProposals.id });
+        // Come `no_recipients`: senza, un «Riproponi» farebbe ricomparire una riga vecchia.
+        if (failed) await settleProposalSuggestion(tx, { proposalId: proposal.id, state: "removed", actorId: null });
+      });
       continue;
     }
 
@@ -126,7 +152,19 @@ export async function publishSharedProposals(
           .onConflictDoNothing();
       }
       published += 1;
+      if (proposal.audience === "mail_recipients" && !choose) toReread.set(proposal.emailMessageId, [...(toReread.get(proposal.emailMessageId) ?? []), proposal.id]);
     });
+  }
+  // Una rilettura per mail, dopo che le sue proposte sono pubblicate: un errore non disfa la pubblicazione.
+  if (deps.reread) {
+    for (const [emailMessageId, proposalIds] of toReread) {
+      if (deps.signal?.aborted) break;
+      try {
+        await deps.reread({ emailMessageId, proposalIds });
+      } catch {
+        // `rereadLaterReplies` non lancia; un'altra implementazione non ferma il giro.
+      }
+    }
   }
   return published;
 }

@@ -246,6 +246,9 @@ function decide(p: MailProposal, me: string, status: MailProposal["status"]): vo
   p.status = status;
   p.decidedById = me;
   p.decidedAt = now();
+  // «Sembra fatta» (proposte superate, parte C): come sul server, ogni uscita
+  // dallo stato aperto chiude l'indicazione. Passarla non è un'uscita.
+  if (status !== "handed") delete p.seemsDoneBy;
 }
 
 // --- letture ------------------------------------------------------------------
@@ -722,6 +725,8 @@ export async function chooseProjectFor(id: string, projectId: string): Promise<v
   p.projectId = projectId;
   p.actions = copy(actions);
   p.projectChosenById = me;
+  // Il rilascio era dell'altro progetto: l'indicazione non segue la scelta.
+  delete p.seemsDoneBy;
   if (p.source === "calendar") {
     // L'appuntamento prende il progetto scelto, per tutti (come le copie sul server).
     const e = state.calendarEvents.find((x) => x.id === p.sourceId);
@@ -752,6 +757,8 @@ export async function reassignMailProposal(id: string, projectId: string): Promi
   checkUnique(p, projectId);
   const from = p.projectId;
   p.projectId = projectId;
+  // Come sul server: l'indicazione «Sembra fatta» non passa al progetto nuovo.
+  delete p.seemsDoneBy;
   for (const a of p.actions) a.args = { ...a.args, projectId };
   labelMessage(p, projectId, from);
 }
