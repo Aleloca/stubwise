@@ -8707,6 +8707,13 @@ export const closures = pgTable(
      * sempre null per task e richieste.
      */
     actionIndices: integer("action_indices").array(),
+    /**
+     * La riga viene da una mail di un ALTRO thread (0263, chiusure fra thread):
+     * la vista nasconde mittente ed estratto solo per queste (scelta del
+     * maintainer; nello stesso thread resta la Scelta 7). Su una riga
+     * `suggested` unita vale per la fonte che resta.
+     */
+    crossThread: boolean("cross_thread").notNull().default(false),
   },
   (table) => [
     uniqueIndex("closures_suggested_target_idx")

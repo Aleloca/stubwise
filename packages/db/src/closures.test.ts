@@ -887,6 +887,22 @@ describe("fra thread (0263, design chiusure fra thread parte A): una mail INVIAT
     expect(await db.transaction((tx) => suggestClosure(tx, { target: task(t1.id), source: viaEmail(mail) }))).toMatchObject({ ok: true });
   });
 
+  it("la riga porta `cross_thread`: vera fra thread (chiusura e card), falsa nello stesso thread", async () => {
+    await ownerRole("developer");
+    const t1 = await newTask({ role: "open" });
+    const r1 = await newRequest();
+    const mail = await sentElsewhere();
+    const closed = await db.transaction((tx) => applyClosure(tx, { target: task(t1.id), source: viaEmail(mail), auto: true, actorId: null }));
+    const card = await db.transaction((tx) => suggestClosure(tx, { target: request(r1.id), source: viaEmail(mail) }));
+    const flag = async (id: string) => (await db.select({ crossThread: closures.crossThread }).from(closures).where(eq(closures.id, id)))[0]!.crossThread;
+    expect(await flag((closed as { closureId: string }).closureId)).toBe(true);
+    expect(await flag((card as { closureId: string }).closureId)).toBe(true);
+    const th = await threadWithEverything();
+    const same = await db.transaction((tx) => applyClosure(tx, { target: task(th.t1.id), source: viaEmail(th.resolving.id), auto: true, actorId: null }));
+    expect(same).toMatchObject({ ok: true });
+    expect(await flag((same as { closureId: string }).closureId)).toBe(false);
+  });
+
   it("applyClosure chiude una task da un altro thread, e suggestClosure ci scrive una card", async () => {
     await ownerRole("developer");
     const t1 = await newTask({ role: "open" });

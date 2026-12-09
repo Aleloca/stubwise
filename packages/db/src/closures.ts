@@ -879,6 +879,8 @@ export async function applyClosure(
   await lockTarget(tx, target);
   const check = await revalidateTarget(tx, target, source, { auto });
   if (!check.ok) return check;
+  // Fra thread (0263): la riga lo ricorda, la vista nasconde mittente ed estratto solo per queste.
+  const crossThread = await isCrossThreadSource(tx, target, source);
   if (target.kind === "email_proposal" && source.kind !== "email") return { ok: false, reason: "source_mismatch" };
 
   // Chiusura per azione (0263): quali azioni sono ancora aperte, e se questa
@@ -897,6 +899,7 @@ export async function applyClosure(
       plan,
       executor: params.executeProposal,
       backfillRunId: params.backfillRunId,
+      crossThread,
     });
   }
 
@@ -959,6 +962,7 @@ export async function applyClosure(
         execution: run,
         priorResults: plan?.ok ? plan.priorResults : [],
         backfillRunId: params.backfillRunId,
+        crossThread,
       });
       execution = { executed: true, bornClosed: run.bornClosed.length };
     } else {
@@ -979,6 +983,7 @@ export async function applyClosure(
     previous: previous as unknown as Record<string, unknown>,
     decidedByUserId: actorId,
     decidedAt: sql`now()`,
+    crossThread,
     ...(params.backfillRunId ? { backfillRunId: params.backfillRunId } : {}),
     // Dopo una chiusura parziale, l'ultima dice quali azioni ha chiuso lei.
     ...(plan?.ok && plan.done.length > 0 ? { actionIndices: [...plan.runIndices!] } : {}),
@@ -1058,6 +1063,8 @@ async function applyPartialProposalClosure(
     plan: Extract<ProposalClosurePlan, { ok: true }>;
     executor: ProposalExecutor;
     backfillRunId?: string;
+    /** La fonte è una mail di un altro thread (`closures.cross_thread`). */
+    crossThread: boolean;
   },
 ): Promise<ApplyClosureResult> {
   const { target, plan } = params;
@@ -1073,7 +1080,7 @@ async function applyPartialProposalClosure(
     .update(emailProposals)
     .set({ results: [...plan.priorResults, ...run.results], autoDone, updatedAt: sql`now()` })
     .where(eq(emailProposals.id, target.id));
-  await writeBornClosed(tx, { proposalId: target.id, projectId: target.projectId, emailMessageId: params.emailMessageId, execution: run, backfillRunId: params.backfillRunId ?? null });
+  await writeBornClosed(tx, { proposalId: target.id, projectId: target.projectId, emailMessageId: params.emailMessageId, execution: run, backfillRunId: params.backfillRunId ?? null, crossThread: params.crossThread });
   await tx.insert(closures).values({
     id: closureId,
     projectId: target.projectId,
@@ -1085,6 +1092,7 @@ async function applyPartialProposalClosure(
     previous: { partial: true, actionIndices: indices },
     decidedByUserId: params.actorId,
     decidedAt: sql`now()`,
+    crossThread: params.crossThread,
     actionIndices: indices,
     ...(params.backfillRunId ? { backfillRunId: params.backfillRunId } : {}),
   });
@@ -1158,6 +1166,19 @@ async function crossThreadRejection(
 }
 
 /**
+ * La fonte è una mail di un ALTRO thread rispetto alla voce (0263): la voce
+ * non è fra quelle del thread della mail. Si chiama DOPO la rivalidazione,
+ * per scrivere `closures.cross_thread`; per ogni altra fonte è falso.
+ */
+async function isCrossThreadSource(db: DbOrTx, target: ClosureTarget, source: ClosureSourceRef): Promise<boolean> {
+  if (source.kind !== "email") return false;
+  const [message] = await db.select({ accountId: emailMessages.accountId, threadId: emailMessages.threadId }).from(emailMessages).where(eq(emailMessages.id, source.emailMessageId));
+  if (!message) return false;
+  const inThread = await closureTargetsOfThread(db, { accountId: message.accountId, threadId: message.threadId, projectIds: [target.projectId], excludeEmailMessageId: source.emailMessageId });
+  return !inThread.some((t) => t.kind === target.kind && t.id === target.id);
+}
+
+/**
  * L'esecutore in un SAVEPOINT: se lancia (un'azione che fallisce, un errore
  * del DB), ciò che aveva creato sparisce e la chiusura ripiega. Il motivo è
  * un codice (`action_failed`, più il codice di un'azione fallita), mai il
@@ -1213,6 +1234,7 @@ async function writeExecutedProposal(
     /** I risultati delle azioni già chiuse da sole prima (0263): si accumulano. */
     priorResults?: readonly { kind: string; id: string; code: string | null }[];
     backfillRunId?: string | null;
+    crossThread?: boolean;
   },
 ): Promise<void> {
   const { execution } = params;
@@ -1240,7 +1262,7 @@ async function writeExecutedProposal(
  */
 async function writeBornClosed(
   tx: DbOrTx,
-  params: { proposalId: string; projectId: string; emailMessageId: string; execution: Extract<ProposalExecution, { executed: true }>; backfillRunId?: string | null },
+  params: { proposalId: string; projectId: string; emailMessageId: string; execution: Extract<ProposalExecution, { executed: true }>; backfillRunId?: string | null; crossThread?: boolean },
 ): Promise<void> {
   const { execution } = params;
   for (const born of execution.bornClosed) {
@@ -1267,6 +1289,7 @@ async function writeBornClosed(
       sourceCode: bornClosedSourceCode(params.proposalId),
       state: "applied",
       auto: true,
+      crossThread: params.crossThread ?? false,
       previous: previous as unknown as Record<string, unknown>,
       decidedByUserId: null,
       decidedAt: sql`now()`,
@@ -1374,6 +1397,8 @@ export async function suggestClosure(
       auto: false,
       backfillRunId: params.backfillRunId ?? null,
       actionIndices,
+      // Fra thread (0263); su una riga unita resta quello della fonte che c'era.
+      crossThread: await isCrossThreadSource(tx, target, source),
     })
     .onConflictDoNothing()
     .returning({ id: closures.id });
