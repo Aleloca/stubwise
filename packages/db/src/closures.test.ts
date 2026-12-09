@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { applyClosure, closureTargetsOfThread, reopenClosure, revalidateTarget, settleProposalSuggestion, suggestClosure, type ClosureSourceRef, type ClosureTarget } from "./closures.js";
 import type { Db } from "./client.js";
@@ -724,6 +724,21 @@ describe("i rilasci sulle proposte (proposte superate, parte C): una card sulla 
     const rel = await release();
     expect(await db.transaction((tx) => suggestClosure(tx, { target: prop(decided), source: viaRelease(rel) }))).toEqual({ ok: false, reason: "proposal_not_open" });
     expect(await db.select().from(closures).where(eq(closures.targetId, decided))).toEqual([]);
+  });
+
+  it("una proposta con la riga di un rilascio chiusa DA SOLA dalla posta (applyClosure): la riga diventa `applied`, nella stessa chiusura", async () => {
+    const threadId = randomUUID();
+    const first = await message(threadId);
+    const p = await proposal(first.id, { rfc: first.rfc });
+    const resolving = await message(threadId);
+    const rel = await release();
+    const s = await db.transaction((tx) => suggestClosure(tx, { target: prop(p), source: viaRelease(rel) }));
+    const res = await db.transaction((tx) => applyClosure(tx, { target: prop(p), source: viaEmail(resolving.id), auto: true, actorId: null }));
+    expect(res).toMatchObject({ ok: true, closureId: (s as { closureId: string }).closureId });
+    const rows = await db.select().from(closures).where(eq(closures.targetId, p));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ state: "applied", auto: true, source: "email", sourceRef: resolving.id });
+    expect(await db.select().from(closures).where(and(eq(closures.targetId, p), eq(closures.state, "suggested")))).toEqual([]);
   });
 
   it("settleProposalSuggestion porta la riga `suggested` allo stato dato, con chi e quando; idempotente, e senza riga non scrive", async () => {

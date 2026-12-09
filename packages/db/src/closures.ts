@@ -591,6 +591,10 @@ export async function applyClosure(
     existingId = row.id;
   } else {
     if (auto && (await closureDismissedFor(tx, target, source))) return { ok: false, reason: "dismissed" };
+    // Anche la riga `suggested` di un RILASCIO su una proposta (parte C delle
+    // proposte superate): la chiusura la porta ad `applied` qui, quindi ogni
+    // chiusura da sola di una proposta (posta, rilettura, backfill) chiude la
+    // sua indicazione «Sembra fatta» senza un'altra chiamata.
     const [row] = await tx
       .select({ id: closures.id })
       .from(closures)
