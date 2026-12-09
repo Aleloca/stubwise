@@ -130,11 +130,13 @@ export function closureTargetLines(shown: readonly ShownClosureTarget[], clean: 
  * Le chiusure automatiche già fatte da questa mail (una riclassificazione dopo
  * «Quale progetto?» non riapre il tetto). Una per voce chiusa: le righe di ciò
  * che è NATO chiuso dall'esecuzione di una proposta (3 dic 2026,
- * `countsTowardAutoCapSql`) non contano, la proposta conta una volta sola.
+ * `countsTowardAutoCapSql`) non contano, la proposta conta una volta sola. E
+ * anche chiusa a pezzi (0263, più righe per azione con la stessa mail) conta
+ * una volta: si conta per voce e per mail, non per riga.
  */
 export async function autoClosuresOfMail(db: Db, emailMessageId: string): Promise<number> {
   const [row] = await db
-    .select({ n: sql<number>`count(*)::int` })
+    .select({ n: sql<number>`count(distinct (${closures.targetKind}, ${closures.targetId}, ${closures.sourceRef}))::int` })
     .from(closures)
     .where(and(eq(closures.source, "email"), eq(closures.sourceRef, emailMessageId), eq(closures.auto, true), countsTowardAutoCapSql));
   return row?.n ?? 0;
@@ -148,7 +150,7 @@ export async function autoClosuresOfMail(db: Db, emailMessageId: string): Promis
  */
 export async function autoClosuresOfThread(db: Db, emailMessageId: string): Promise<number> {
   const [row] = await db
-    .select({ n: sql<number>`count(*)::int` })
+    .select({ n: sql<number>`count(distinct (${closures.targetKind}, ${closures.targetId}, ${closures.sourceRef}))::int` })
     .from(closures)
     .innerJoin(emailMessages, eq(emailMessages.id, closures.sourceRef))
     .where(

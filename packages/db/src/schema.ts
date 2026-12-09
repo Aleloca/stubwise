@@ -6254,10 +6254,13 @@ export const emailProposals = pgTable(
      * Le azioni chiuse DA SOLE mentre la proposta resta aperta (0263, chiusura
      * per azione, `docs/plans/2026-12-09-chiusure-fra-thread-design.md` parte B):
      * l'indice in `classification.actions`, la mail che l'ha detta fatta, quando
-     * e la riga `closures` della chiusura. Null = nessuna. I risultati stanno in
+     * la riga `closures` della chiusura e ciò che è nato (null se l'azione non
+     * fa nascere una voce). Null = nessuna. I risultati stanno anche in
      * `results`, accumulati; `confirmed_indices` resta la conferma di una persona.
      */
-    autoDone: jsonb("auto_done").$type<{ index: number; byEmailMessageId: string; at: string; closureId: string | null }[]>(),
+    autoDone: jsonb("auto_done").$type<
+      { index: number; byEmailMessageId: string; at: string; closureId: string | null; result: { kind: string; id: string; code: string | null } | null }[]
+    >(),
     handedAt: timestamp("handed_at", { withTimezone: true }),
     handedByUserId: uuid("handed_by_user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
