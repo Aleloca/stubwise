@@ -127,11 +127,14 @@ RUN apt-get update \
 # il controllo nell'immagine,
 #   docker run --rm --entrypoint node <immagine> dist/drive/extract/selfcheck.js
 # e ne scrive i tempi nel deploy-log. Versioni di Debian 12 (bookworm), lette
-# con `apt-cache policy` l'11 nov 2026.
+# con `apt-cache policy` l'11 nov 2026; libheif riletta il 9 dic 2026, quando
+# Debian ha tolto la deb12u1 per un aggiornamento di sicurezza e il build
+# falliva (apt exit 100). Una versione fissata sparisce così: va riletta e
+# aggiornata, non tolta.
 ARG POPPLER_VERSION=22.12.0-2+deb12u3
 ARG TESSERACT_VERSION=5.3.0-2
 ARG TESSERACT_LANG_VERSION=1:4.1.0-2
-ARG LIBHEIF_VERSION=1.15.1-1+deb12u1
+ARG LIBHEIF_VERSION=1.15.1-1+deb12u3
 RUN apt-get update \
   && apt-get install -y --no-install-recommends \
     poppler-utils=${POPPLER_VERSION} \
