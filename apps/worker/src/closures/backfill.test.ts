@@ -652,7 +652,7 @@ describe("il marcatore del giro (0255) e il rollback del deploy-log", () => {
     expect(from).toBeGreaterThan(0);
     const block = log.slice(from, log.indexOf("```", from)).replaceAll("<giro>", report.runId).replaceAll("<inizio>", inizio.toISOString());
     const statements = block.split(/;\s*$/m).map((st) => st.trim()).filter((st) => st.replace(/--.*$/gm, "").trim() !== "");
-    expect(statements).toHaveLength(6);
+    expect(statements).toHaveLength(7);
     for (const st of statements) await db.execute(sql.raw(st));
 
     // La proposta eseguita dal giro: le voci nate NON si riaprono (task scartata, richiesta archiviata,
@@ -1053,5 +1053,38 @@ describe("fra thread e per azione (0263, Task 7)", () => {
     const [row] = await db.select().from(emailProposals).where(eq(emailProposals.id, proposalId));
     expect(row!.status).toBe("proposed");
     expect(row!.autoDone!.map((d) => d.index)).toEqual([0]);
+  });
+});
+
+describe("rollback del giro con una chiusura PARZIALE (0263)", () => {
+  it("la proposta chiusa in parte dal giro resta aperta e torna com'era: auto_done e results ripuliti, righe via, task nata scartata", async () => {
+    const p = await project();
+    const account = await mailbox();
+    const thread = `t-${randomUUID()}`;
+    const first = await mail(account, thread, ago(12), { text: "Riunione" });
+    const [prop] = await db
+      .insert(emailProposals)
+      .values({ emailMessageId: first.id, projectId: p.projectId, rfcMessageId: first.rfcMessageId, audience: "mail_recipients", status: "proposed", createdAt: ago(12), classification: { version: 2, summary: "Riunione MEE", actions: [{ type: "create_task", args: { title: "Verificare invio" } }, { type: "create_task", args: { title: "Data inizio" } }] } })
+      .returning({ id: emailProposals.id });
+    await mail(account, thread, ago(1), { text: "Verificato, l'invio funziona." });
+    const inizio = new Date(Date.now() - 60_000);
+    const runner = new FakeRunner((prompt) => {
+      const line = prompt.split("\n").find((l) => l.includes("Verificare invio"))!;
+      return { resolutions: [{ target: /^- (P\d+\.\d+) \|/.exec(line)![1], confidence: "high", evidence: [evidenceId(prompt, "Verificato")] }] };
+    });
+    const report = await runBackfill(deps(runner, []), options());
+    const [mid] = await db.select().from(emailProposals).where(eq(emailProposals.id, prop!.id));
+    expect(mid!.autoDone!.map((d) => d.index)).toEqual([0]);
+    const born = mid!.results![0]!.id;
+
+    const log = readFileSync(new URL("../../../../docs/operations/deploy-log.md", import.meta.url), "utf8");
+    const from = log.indexOf("-- ROLLBACK DEL GIRO DEL BACKFILL");
+    const block = log.slice(from, log.indexOf("```", from)).replaceAll("<giro>", report.runId).replaceAll("<inizio>", inizio.toISOString());
+    for (const st of block.split(/;\s*$/m).map((x) => x.trim()).filter((x) => x.replace(/--.*$/gm, "").trim() !== "")) await db.execute(sql.raw(st));
+
+    const [after] = await db.select().from(emailProposals).where(eq(emailProposals.id, prop!.id));
+    expect(after).toMatchObject({ status: "proposed", autoDone: null, results: null });
+    expect(await db.select().from(closures)).toEqual([]);
+    expect(await family(born)).toBe("closed");
   });
 });
