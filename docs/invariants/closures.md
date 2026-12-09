@@ -494,16 +494,16 @@ worker.
   falso.
 - **`seemsDoneBy` viene anche da una MAIL** (`kind: "mail"`): la riga
   `suggested` con fonte `email`, anche di un altro thread. Se ne mostra
-  l'OGGETTO, mai il corpo, e solo a chi è fra gli indirizzi di quella mail
-  (mittente, to, cc, la casella: `resolveRecipientUserIds`, la regola del
-  pubblico delle card fra thread): la mail può avere altri destinatari della
-  proposta, e agli altri arriva «Sembra fatta · mail» senza id né oggetto.
+  l'OGGETTO, mai il corpo. Se la riga è fra thread (`cross_thread`), oggetto
+  e id li vede solo chi è fra gli indirizzi di quella mail (vedi «Il testo di
+  una mail di un altro thread» qui sotto), e agli altri arriva «Sembra fatta
+  · mail» senza id né oggetto; nello stesso thread chiunque veda la proposta.
   `actionIndices` dice su quali azioni (vuoto = la proposta intera). Una riga sola per proposta: l'indice unico parziale
   `closures_suggested_target_idx` (0252) ammette una sola riga `suggested`
   per voce. `seemsDoneByOf` guarda solo le aperte e, per difesa, a parità di
   voce tiene la più recente. Il costo: una query per pagina per le
-  righe, più due (`resolveRecipientUserIds`) per ogni riga con fonte mail,
-  per sapere se chi guarda è sulla mail. Sono poche per pagina (le proposte
+  righe, più due (`resolveRecipientUserIds`) per ogni riga fra thread con
+  fonte mail, per sapere se chi guarda è sulla mail. Sono poche per pagina (le proposte
   aperte con un «Sembra fatta · mail»); raggrupparle non è banale, perché la
   funzione dice gli utenti e non da quale indirizzo vengono. Il desktop lo
   mostra sull'intestazione per la proposta intera, sulla riga dell'azione
@@ -512,6 +512,20 @@ worker.
   niente link alla conversazione: il contratto
   porta solo `emailMessageId`, e la Posta apre una conversazione dalla sua
   chiave (casella + thread).
+- **Il testo di una mail di un altro thread lo vede solo chi era sulla
+  mail** (scelta del maintainer del 9 dic 2026, review della PR #201). Una
+  riga di `closures` con `cross_thread` vero (la scrive lo scrittore quando
+  la fonte è di un altro thread) mostra mittente (`fromName`, `fromAddress`),
+  estratto e oggetto solo a chi è fra mittente, to, cc e casella della mail
+  (`resolveRecipientUserIds`): in Decide e in «Chiuse da sole» (`loadViews`
+  di `closures.ts`, anche nella risposta di una scrittura) e in `seemsDoneBy`
+  (`seemsDoneByOf`). Gli altri, cioè i destinatari della proposta, l'assegnatario
+  o il richiedente che non erano sulla mail, leggono «chiusa da una mail»
+  senza testo (il desktop scrive «qualcuno» al posto del mittente). Nello
+  STESSO thread resta la Scelta 7: l'estratto lo vede anche chi non era sulla
+  mail, come per una proposta passata. Test negativi fra thread e il caso
+  dell'assegnataria nello stesso thread in `closures.test.ts` e
+  `me-mail-proposals-auto-done.test.ts`.
 - **Le card fra thread di task e richieste in Decide** (fonte una mail
   INVIATA di un altro thread) passano già dai due gemelli: `liveSuggestionSql`
   guarda solo che la mail esista, e il pubblico la vede dagli indirizzi della

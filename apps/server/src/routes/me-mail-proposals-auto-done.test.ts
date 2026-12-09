@@ -205,17 +205,28 @@ describe("`seemsDoneBy` da una mail e per azione", () => {
     expect(JSON.stringify(v)).not.toContain(BODY_SECRET);
   });
 
-  it("un destinatario della proposta che NON è sulla mail M non ne vede l'oggetto né l'id: «Sembra fatta · mail» e basta", async () => {
+  it("FRA THREAD: un destinatario della proposta che NON è sulla mail M non ne vede l'oggetto né l'id: «Sembra fatta · mail» e basta", async () => {
     const s = await seed();
     const bruno = await createUserWithSession(app, `bruno-${randomUUID()}@acme.com`);
     await addMember(app, s.projectId, bruno.id, "developer");
     await db.insert(emailProposalRecipients).values({ proposalId: s.proposal.id, userId: bruno.id, notificationId: null });
-    await db.insert(closures).values({ projectId: s.projectId, targetKind: "email_proposal", targetId: s.proposal.id, source: "email", sourceRef: s.sent.id, state: "suggested", actionIndices: [1] });
+    await db.insert(closures).values({ projectId: s.projectId, targetKind: "email_proposal", targetId: s.proposal.id, source: "email", sourceRef: s.sent.id, state: "suggested", actionIndices: [1], crossThread: true });
     const v = await view(bruno.headers, s.proposal.id);
     expect(v.seemsDoneBy).toEqual({ kind: "mail", releaseId: null, code: null, emailMessageId: null, subject: null, actionIndices: [1] });
     expect(JSON.stringify(v)).not.toContain("Re: mail al publisher");
     // Ada è la casella di M: lei l'oggetto lo vede.
     expect(((await view(s.ada.headers, s.proposal.id)).seemsDoneBy as { subject: string }).subject).toBe("Re: mail al publisher");
+  });
+
+  it("STESSO THREAD (Scelta 7): anche il destinatario che non è sulla mail M ne vede l'oggetto, mai il corpo", async () => {
+    const s = await seed();
+    const bruno = await createUserWithSession(app, `bruno-${randomUUID()}@acme.com`);
+    await addMember(app, s.projectId, bruno.id, "developer");
+    await db.insert(emailProposalRecipients).values({ proposalId: s.proposal.id, userId: bruno.id, notificationId: null });
+    await db.insert(closures).values({ projectId: s.projectId, targetKind: "email_proposal", targetId: s.proposal.id, source: "email", sourceRef: s.sent.id, state: "suggested", actionIndices: [1], crossThread: false });
+    const v = await view(bruno.headers, s.proposal.id);
+    expect(v.seemsDoneBy).toEqual({ kind: "mail", releaseId: null, code: null, emailMessageId: s.sent.id, subject: "Re: mail al publisher", actionIndices: [1] });
+    expect(JSON.stringify(v)).not.toContain(BODY_SECRET);
   });
 
   it("una riga di rilascio per azione porta i suoi indici; senza indici vale la proposta intera ([])", async () => {

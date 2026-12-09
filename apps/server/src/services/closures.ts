@@ -23,7 +23,7 @@ import {
   type Db,
 } from "@stubwise/db";
 import { t, type Language } from "@stubwise/i18n";
-import { userIsFullAdmin } from "@stubwise/notifications";
+import { resolveRecipientUserIds, userIsFullAdmin } from "@stubwise/notifications";
 import { parseClosureEvidenceCode, type Closure, type ClosureEvidenceKind, type ProjectPermission } from "@stubwise/shared";
 import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { inProjects, projectIdsWithPermission, projectPermissionsFor, scopeIncludes, type ProjectScope } from "../auth/access.js";
@@ -229,7 +229,7 @@ function evidenceText(lang: Language, code: string | null): string {
   return parsed.kind === "commit" ? t(lang, "decision.closure.evidence.commit", { sha: parsed.sha }) : t(lang, `decision.closure.evidence.${parsed.kind}`);
 }
 
-/** Le righe della vista: la chiusura, la voce, la fonte. Una query per elenco, mai una per riga. */
+/** Le righe della vista: la chiusura, la voce, la fonte. Una query per elenco, più due per ogni riga fra thread con fonte mail (il testo, sotto). */
 async function loadViews(db: Db, viewer: Viewer, conditions: (SQL | undefined)[], order: SQL[], limit?: number): Promise<Closure[]> {
   const scopes = await viewerScopes(db, viewer);
   const query = db
@@ -259,6 +259,10 @@ async function loadViews(db: Db, viewer: Viewer, conditions: (SQL | undefined)[]
       fromAddress: emailMessages.fromAddress,
       receivedAt: emailMessages.receivedAt,
       excerpt: emailMessages.textExcerpt,
+      toAddresses: emailMessages.toAddresses,
+      ccAddresses: emailMessages.ccAddresses,
+      mailbox: googleAccounts.email,
+      crossThread: closures.crossThread,
       releaseCode: releases.code,
       actionIndices: closures.actionIndices,
       viewerIsRecipient: viewerIsProposalRecipient(viewer.id),
@@ -269,6 +273,7 @@ async function loadViews(db: Db, viewer: Viewer, conditions: (SQL | undefined)[]
     .leftJoin(backlogItems, and(eq(closures.targetKind, "request"), eq(backlogItems.id, closures.targetId)))
     .leftJoin(emailProposals, and(eq(closures.targetKind, "email_proposal"), eq(emailProposals.id, closures.targetId)))
     .leftJoin(emailMessages, and(eq(closures.source, "email"), eq(emailMessages.id, closures.sourceRef)))
+    .leftJoin(googleAccounts, eq(googleAccounts.id, emailMessages.accountId))
     .leftJoin(releases, and(eq(closures.source, "release"), eq(releases.id, closures.sourceRef)))
     .where(and(...conditions))
     .orderBy(...order);
@@ -278,7 +283,19 @@ async function loadViews(db: Db, viewer: Viewer, conditions: (SQL | undefined)[]
     if (r.targetKind === "email_proposal") return r.viewerIsRecipient === true;
     return scopeIncludes(r.targetKind === "task" ? scopes.ticketsEdit : scopes.backlogEdit, r.projectId);
   };
+  // FRA THREAD (`cross_thread`, scelta del maintainer del 9 dic 2026) il testo
+  // della mail lo vede solo chi è fra i suoi indirizzi (mittente, to, cc, la
+  // casella: `resolveRecipientUserIds`, come `seemsDoneByOf`): la mail è di
+  // un'altra conversazione, con altri destinatari. Due query per riga fra
+  // thread con fonte mail, poche per elenco.
+  const hidden = new Set<string>();
+  for (const r of rows) {
+    if (r.source !== "email" || !r.crossThread || !r.fromAddress) continue;
+    const onMail = (await resolveRecipientUserIds(db, [r.fromAddress, ...(r.toAddresses ?? []), ...(r.ccAddresses ?? []), r.mailbox])).includes(viewer.id);
+    if (!onMail) hidden.add(r.id);
+  }
   return rows.map((r) => {
+    const mailText = r.source === "email" && !hidden.has(r.id);
     const code =
       r.targetKind === "task" && r.taskNumber != null
         ? `${r.projectCode}-${r.taskNumber}`
@@ -294,11 +311,13 @@ async function loadViews(db: Db, viewer: Viewer, conditions: (SQL | undefined)[]
       target: { kind: r.targetKind, id: r.targetId, code, title },
       reason: {
         source: r.source,
-        fromName: r.source === "email" ? (r.fromName ?? null) : null,
-        fromAddress: r.source === "email" ? (r.fromAddress ?? null) : null,
+        fromName: mailText ? (r.fromName ?? null) : null,
+        fromAddress: mailText ? (r.fromAddress ?? null) : null,
         receivedAt: r.source === "email" && r.receivedAt ? r.receivedAt.toISOString() : null,
-        // Scelta 7 del maintainer: l'estratto anche a chi non è destinatario, come per una proposta passata.
-        excerpt: r.source === "email" ? (r.excerpt ?? null) : null,
+        // Scelta 7 del maintainer: nello STESSO thread l'estratto anche a chi
+        // non è destinatario, come per una proposta passata. Fra thread solo a
+        // chi è sulla mail (`hidden` qui sopra); agli altri «chiusa da una mail».
+        excerpt: mailText ? (r.excerpt ?? null) : null,
         releaseId: r.source === "release" ? r.sourceRef : null,
         releaseCode: r.source === "release" ? (r.sourceCode ?? r.releaseCode ?? null) : null,
         // Il backfill (design del backfill §5): la prova come CODICE, mai testo del modello; il client la traduce.

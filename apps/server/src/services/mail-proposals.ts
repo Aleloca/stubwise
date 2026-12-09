@@ -186,18 +186,21 @@ const OPEN_STATUSES = new Set(["classified", "proposed"]);
  * l'OGGETTO, mai il corpo, se la mail esiste ancora), con gli indici delle
  * azioni (`action_indices`; null = la proposta intera, `[]`). Una query per
  * le righe, più le due di `resolveRecipientUserIds` per ogni riga da una mail
- * (poche per pagina: le aperte con un «Sembra fatta · mail»). Si
+ * di un ALTRO thread (poche per pagina: le aperte con un «Sembra fatta ·
+ * mail» fra thread). Si
  * DERIVA a lettura, mai scritto nel jsonb della notifica (CLAUDE.md, i campi
  * delle card). Chi chiama passa solo le proposte APERTE: su una decisa il
  * campo è null anche se la riga fosse rimasta `suggested`. Più righe aperte
- * sulla stessa proposta (un rilascio e una mail, o azioni diverse): vince la
- * più recente, perché il campo è uno.
+ * sulla stessa proposta non ci sono (l'indice unico parziale ne ammette una
+ * `suggested` per voce): per difesa vince la più recente.
  *
- * ⚠️ L'OGGETTO e l'id della mail M li vede solo chi è fra i suoi indirizzi
+ * ⚠️ FRA THREAD (`closures.cross_thread`, scelta del maintainer del 9 dic
+ * 2026) l'OGGETTO e l'id della mail M li vede solo chi è fra i suoi indirizzi
  * (mittente, to, cc, la casella: `resolveRecipientUserIds`, la stessa regola
- * del pubblico delle card fra thread, `closureAudience`). M può essere di un
- * altro thread, con altri destinatari: chi vede la proposta ma non M ha
- * «Sembra fatta · mail» senza oggetto né id.
+ * del pubblico delle card fra thread, `closureAudience`): M ha altri
+ * destinatari, e chi vede la proposta ma non M ha «Sembra fatta · mail» senza
+ * oggetto né id. Nello STESSO thread vale la Scelta 7 (come in `loadViews` di
+ * `closures.ts`): li vede chiunque veda la proposta.
  */
 export async function seemsDoneByOf(db: Db, ids: readonly string[], viewerId: string): Promise<Map<string, NonNullable<MailProposal["seemsDoneBy"]>>> {
   const out = new Map<string, NonNullable<MailProposal["seemsDoneBy"]>>();
@@ -207,6 +210,7 @@ export async function seemsDoneByOf(db: Db, ids: readonly string[], viewerId: st
       proposalId: closures.targetId,
       source: closures.source,
       actionIndices: closures.actionIndices,
+      crossThread: closures.crossThread,
       releaseId: releases.id,
       code: sql<string | null>`coalesce(${closures.sourceCode}, ${releases.code})`,
       emailMessageId: emailMessages.id,
@@ -235,7 +239,7 @@ export async function seemsDoneByOf(db: Db, ids: readonly string[], viewerId: st
     if (r.source === "release" && r.releaseId) {
       out.set(r.proposalId, { kind: "release", releaseId: r.releaseId, code: r.code, emailMessageId: null, subject: null, actionIndices });
     } else if (r.source === "email" && r.emailMessageId) {
-      const onMail = (await resolveRecipientUserIds(db, [r.fromAddress, ...(r.toAddresses ?? []), ...(r.ccAddresses ?? []), r.mailbox])).includes(viewerId);
+      const onMail = !r.crossThread || (await resolveRecipientUserIds(db, [r.fromAddress, ...(r.toAddresses ?? []), ...(r.ccAddresses ?? []), r.mailbox])).includes(viewerId);
       out.set(r.proposalId, { kind: "mail", releaseId: null, code: null, emailMessageId: onMail ? r.emailMessageId : null, subject: onMail ? r.subject : null, actionIndices });
     }
   }
