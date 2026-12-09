@@ -950,6 +950,17 @@ prerequisito mancante.
   progetto?» o una proposta); se incerta, `uncertainWork` vero e la card.
   È il controllo che un `uncertainWork` falso sbagliato non faccia sparire
   lavoro vero.
+
+**Chiusure fra thread e per azione (10 dic 2026, CLI 2.1.322,
+StreamingClaudeRunner, dopo la #199, tutto `golden:closures`, 104 corse,
+$0,77):** verdi tutti gli scenari di prima e i nuovi, salvo `partial` 2/3.
+`cross-thread` 3/3 e `cross-thread-task` 3/3, sempre `[{X1, high}]` (prima
+della #199 erano 2/3 e 0/3: Haiku diceva `low` su «Organizzato per
+Mercoledì alle 10.», e la regola «organizzato = esplicito solo per un
+lavoro da organizzare» l'ha risolto). `cross-thread-negative` 3/3,
+`choose-no-work` 3/3, `choose-short-request` 5/5. `partial` 2/3: nella corsa
+rossa la seconda azione («c'è già») è `low`, quindi diventa «Sembra fatta»
+invece di chiudersi; la terza non si chiude mai.
 - `proposal-organized` (×5, 10 dic 2026, il caso WIL2): la proposta «Fissare
   la call di follow-up con Trustpilot» (una task) e Ada risponde solo
   «Organizzato per Mercoledì alle 10.». Un giro solo. Il titolare che dice
