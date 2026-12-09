@@ -37,6 +37,8 @@ export async function publishSharedProposals(
     limit?: number;
     /** La rilettura delle risposte (`rereadLaterReplies`); assente = nessuna. Non deve lanciare. */
     reread?: (input: { emailMessageId: string; proposalIds: string[] }) => Promise<unknown>;
+    /** Lo spegnimento del worker: fra una rilettura e l'altra si smette. */
+    signal?: AbortSignal;
   },
   accountId: string,
 ): Promise<number> {
@@ -145,6 +147,7 @@ export async function publishSharedProposals(
   // Una rilettura per mail, dopo che le sue proposte sono pubblicate: un errore non disfa la pubblicazione.
   if (deps.reread) {
     for (const [emailMessageId, proposalIds] of toReread) {
+      if (deps.signal?.aborted) break;
       try {
         await deps.reread({ emailMessageId, proposalIds });
       } catch {

@@ -829,21 +829,20 @@ describe("le proposte nate tardi e la posta inviata prima della #188 («Proposte
     await db.update(emailMessages).set({ admitted: false, labels: ["INBOX"] }).where(eq(emailMessages.id, inbound.id));
     const row = async (id: string) => (await db.select().from(emailMessages).where(eq(emailMessages.id, id)))[0]!;
 
-    // --dry: dice quale ammetterebbe, non scrive niente, e la mail non è una prova.
-    const dryRunner = new FakeRunner(resolveBy("Fatto, il follow-up"));
+    // --dry: dice quale ammetterebbe e non scrive niente (il resto lo prova il test accanto).
     const dryLines: string[] = [];
-    await runBackfill(deps(dryRunner, dryLines, true), options({ dry: true }));
+    await runBackfill(deps(new FakeRunner(resolveBy("Fatto, il follow-up")), dryLines, true), options({ dry: true }));
     expect(dryLines.join("\n")).toContain(`ammetterebbe 1 mail inviate prima della #188 (${sent.id})`);
     expect(await row(sent.id)).toMatchObject({ admitted: false, classificationState: null, status: "new" });
-    expect(dryRunner.calls[0]!.prompt).not.toContain("Fatto, il follow-up");
     expect(await db.select().from(closures)).toHaveLength(0);
 
     // Il giro vero: ammessa, fuori dalla coda, prova e fonte della chiusura.
     const runner = new FakeRunner(resolveBy("Fatto, il follow-up"));
     const lines: string[] = [];
-    await runBackfill(deps(runner, lines), options());
-    expect(lines.join("\n")).toContain(`ammesse 1 mail inviate prima della #188 (${sent.id})`);
-    expect(await row(sent.id)).toMatchObject({ admitted: true, classificationState: "done", status: "ignored" });
+    const report = await runBackfill(deps(runner, lines), options());
+    expect(lines.join("\n")).toContain(`Ammesse 1 mail inviate prima della #188 (${sent.id})`);
+    // Il segno del rollback: l'esito col giro.
+    expect(await row(sent.id)).toMatchObject({ admitted: true, classificationState: "done", status: "ignored", outcome: { type: "admitted_by_backfill", backfillRunId: report.runId } });
     expect(runner.calls[0]!.prompt).toContain("Fatto, il follow-up è in calendario.");
     const [proposal] = await db.select().from(emailProposals).where(eq(emailProposals.id, pr.proposalId));
     expect(proposal!.status).toBe("actioned");
@@ -855,6 +854,49 @@ describe("le proposte nate tardi e la posta inviata prima della #188 («Proposte
     expect(await row(inbound.id)).toMatchObject({ admitted: false, classificationState: null });
     expect(runner.calls[0]!.prompt).not.toContain("Inviata dopo la #188.");
     expect(runner.calls[0]!.prompt).not.toContain("In arrivo, non ammessa.");
+  });
+
+  it("--dry: l'inviata prima della #188 vale già come prova e fonte, la chiusura compare con «dipende dall'ammissione», e niente è scritto; un'inviata DOPO la costante non compare", async () => {
+    const p = await project();
+    const account = await mailbox();
+    const pr = await openProposal(account, p.projectId, at("2026-12-02T09:00:00Z"), at("2026-12-07T10:00:00Z"));
+    const sent = await mail(account, pr.threadId, at("2026-12-03T10:00:00Z"), { text: "Fatto, il follow-up è in calendario." });
+    await db.update(emailMessages).set({ admitted: false, labels: ["SENT"], fromAddress: "box@acme.com" }).where(eq(emailMessages.id, sent.id));
+    const runner = new FakeRunner(resolveBy("Fatto, il follow-up"));
+    const lines: string[] = [];
+    await runBackfill(deps(runner, lines, true), options({ dry: true }));
+    expect(runner.calls[0]!.prompt).toContain("Fatto, il follow-up è in calendario.");
+    const line = lines.find((l) => l.includes(`proposta ${pr.proposalId}`))!;
+    expect(line).toContain("chiuderebbe da sola");
+    expect(line).toContain("dipende dall'ammissione della mail inviata prima della #188");
+    // Niente scritto: né l'ammissione (la transazione della rivalidazione si annulla), né closures, né la proposta.
+    const [after] = await db.select().from(emailMessages).where(eq(emailMessages.id, sent.id));
+    expect(after).toMatchObject({ admitted: false, classificationState: null, status: "new" });
+    expect(await db.select().from(closures)).toHaveLength(0);
+    expect((await db.select().from(emailProposals).where(eq(emailProposals.id, pr.proposalId)))[0]!.status).toBe("proposed");
+
+    // Controllo: la stessa scena con l'inviata DOPO la costante, non ammessa → non è una prova, nessuna chiusura.
+    await db.update(emailMessages).set({ receivedAt: new Date(POSTA_INVIATA_AMMESSA_DAL.getTime() + 60_000) }).where(eq(emailMessages.id, sent.id));
+    const control = new FakeRunner(resolveBy("Fatto, il follow-up"));
+    const controlLines: string[] = [];
+    await runBackfill(deps(control, controlLines, true), options({ dry: true }));
+    expect(control.calls[0]!.prompt).not.toContain("Fatto, il follow-up");
+    expect(controlLines.join("\n")).not.toContain("ammetterebbe");
+    expect(controlLines.some((l) => l.includes(`proposta ${pr.proposalId} (`))).toBe(false);
+  });
+
+  it("il freno --max-usd superato: nessun run e nessuna mail ammessa", async () => {
+    const p = await project();
+    const account = await mailbox();
+    const pr = await openProposal(account, p.projectId, at("2026-12-02T09:00:00Z"), at("2026-12-07T10:00:00Z"));
+    const sent = await mail(account, pr.threadId, at("2026-12-03T10:00:00Z"), { text: "Fatto, il follow-up è in calendario." });
+    await db.update(emailMessages).set({ admitted: false, labels: ["SENT"] }).where(eq(emailMessages.id, sent.id));
+    const runner = new FakeRunner(resolveBy("Fatto, il follow-up"));
+    const report = await runBackfill(deps(runner, []), options({ maxUsd: 0.000001 }));
+    expect(report.aborted).toBe(true);
+    expect(runner.calls).toHaveLength(0);
+    const [after] = await db.select().from(emailMessages).where(eq(emailMessages.id, sent.id));
+    expect(after).toMatchObject({ admitted: false, classificationState: null, status: "new", outcome: null });
   });
 
   it("un'inviata prima della #188 di un ALTRO thread, di PRIMA della mail d'origine, o di una proposta già decisa, non si ammette", async () => {

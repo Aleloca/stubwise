@@ -1,7 +1,7 @@
 import { closureTargetsOfThread, emailMessages, emailProposals, googleAccounts, type Db } from "@stubwise/db";
 import { resolveRecipientUserIds } from "@stubwise/notifications";
 import type { Language } from "@stubwise/shared";
-import { and, asc, eq, gt, inArray } from "drizzle-orm";
+import { and, desc, eq, gt, inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { AgentRunner } from "../agent/runner.js";
 import { NATIVE_TOOLS } from "../agent/native-tools.js";
@@ -13,6 +13,8 @@ import {
   CLASSIFY_THREAD_MESSAGE_CHARS,
   CLASSIFY_THREAD_MESSAGES,
   CLASSIFY_TIMEOUT_MS,
+  countClassifyRunsSince,
+  DEFAULT_GMAIL_MAX_PER_DAY,
   EMAIL_DELIMITER_END,
   EMAIL_DELIMITER_START,
   type ClassifyLogger,
@@ -43,7 +45,8 @@ import { isSentByMailbox } from "./sync.js";
  * - le risposte della STESSA casella e dello stesso thread, successive alla
  *   mail, ammesse e con `classification_state = 'done'` (una in attesa, anche
  *   per il cooldown, la leggerà la sua classificazione, che vede le voci
- *   aperte del thread), le più vecchie prima, ognuna con un id corto (`E1`…).
+ *   aperte del thread): le {@link CLASSIFY_THREAD_MESSAGES} più RECENTI, come
+ *   la classificazione, mostrate dalla più vecchia, ognuna con un id corto (`E1`…).
  *
  * Il modello PROPONE (`{ target, by, confidence }`), il codice DECIDE: un
  * `target` o un `by` sconosciuto si scarta, e ogni gruppo con lo stesso `by`
@@ -112,6 +115,12 @@ export interface RereadDeps {
   /** `CLOSURES_AUTO`: spento, nessuna chiusura automatica (e una proposta non diventa mai una card). */
   closuresAuto: boolean;
   logger?: ClassifyLogger;
+  /**
+   * Il tetto giornaliero della casella (`GMAIL_MAX_PER_DAY`, lo stesso della
+   * classificazione, che conta anche `mail_reread`): raggiunto, nessuna
+   * rilettura. Assente = {@link DEFAULT_GMAIL_MAX_PER_DAY}; `0` = nessun tetto.
+   */
+  maxPerDay?: number;
 }
 
 /**
@@ -155,9 +164,16 @@ export async function rereadLaterReplies(deps: RereadDeps, input: { emailMessage
           eq(emailMessages.classificationState, "done"),
         ),
       )
-      .orderBy(asc(emailMessages.receivedAt), asc(emailMessages.id))
-      .limit(CLASSIFY_THREAD_MESSAGES);
+      .orderBy(desc(emailMessages.receivedAt), desc(emailMessages.id))
+      .limit(CLASSIFY_THREAD_MESSAGES)
+      // Le più recenti (la «fatto» chiude un thread), mostrate dalla più vecchia.
+      .then((rows) => rows.reverse());
     if (later.length === 0) return none;
+    const maxPerDay = deps.maxPerDay ?? DEFAULT_GMAIL_MAX_PER_DAY;
+    if (maxPerDay > 0 && (await countClassifyRunsSince(deps.db, message.accountId, 24)) >= maxPerDay) {
+      logger.warn(`google: rilettura della mail ${message.id} saltata: tetto giornaliero della casella raggiunto`);
+      return none;
+    }
     const replies = later.map((m, i) => ({ row: m, shortId: `E${i + 1}` }));
     const lang = deps.lang ?? (await getContentLanguage(deps.db));
     const prompt = buildRereadPrompt(lang, {

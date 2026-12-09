@@ -2297,12 +2297,14 @@ async function runAccountTick(
                       ...(deps.gmailModel !== undefined ? { model: deps.gmailModel } : {}),
                       ...(deps.lang ? { lang: deps.lang } : {}),
                       closuresAuto: deps.closuresAuto ?? true,
+                      ...(deps.gmailMaxPerDay !== undefined ? { maxPerDay: deps.gmailMaxPerDay } : {}),
                       ...(deps.logger ? { logger: deps.logger } : {}),
                     },
                     input,
                   ),
               }
             : {}),
+          ...(deps.signal ? { signal: deps.signal } : {}),
         },
         account.id,
       );

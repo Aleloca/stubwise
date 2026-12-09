@@ -29,7 +29,7 @@ import {
   type ThreadClosureTarget,
 } from "@stubwise/db";
 import { closureEvidenceCode } from "@stubwise/shared";
-import { and, asc, desc, eq, gt, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ClaudeCliRunner } from "../agent/claude-cli.js";
 import { createModelResolver } from "../agent/model-settings.js";
@@ -325,7 +325,7 @@ async function originProposals(db: Db, item: Omit<BackfillItem, "shortId">): Pro
  *   CONDIVISA (`mail_recipients`) dello stesso progetto, cioè già davanti al
  *   team; il resto di quella casella — magari personale — non entra nel prompt.
  */
-async function threadMessagesOf(db: Db, item: Omit<BackfillItem, "shortId">, limit: number) {
+async function threadMessagesOf(db: Db, item: Omit<BackfillItem, "shortId">, limit: number, assumeAdmitted: ReadonlySet<string> = new Set()) {
   const origins = await originProposals(db, item);
   if (origins.length === 0) return [];
   const originIds = origins.map((o) => sql`${o.emailMessageId}`);
@@ -352,13 +352,20 @@ async function threadMessagesOf(db: Db, item: Omit<BackfillItem, "shortId">, lim
       labels: emailMessages.labels,
     })
     .from(emailMessages)
-    .where(and(gt(emailMessages.receivedAt, item.createdAt), eq(emailMessages.admitted, true), sql`(${sameMailbox} or ${otherMailbox})`))
+    .where(
+      and(
+        gt(emailMessages.receivedAt, item.createdAt),
+        // `assumeAdmitted`: solo il --dry, le inviate prima della #188 che il passo preliminare ammetterebbe.
+        assumeAdmitted.size > 0 ? or(eq(emailMessages.admitted, true), inArray(emailMessages.id, [...assumeAdmitted])) : eq(emailMessages.admitted, true),
+        sql`(${sameMailbox} or ${otherMailbox})`,
+      ),
+    )
     .orderBy(desc(emailMessages.receivedAt), asc(emailMessages.id))
     .limit(limit);
 }
 
 /** Le prove di un lotto, dalle più recenti, entro i tetti (§2). */
-async function loadEvidence(db: Db, project: { id: string }, items: BackfillItem[]): Promise<BackfillEvidence[]> {
+async function loadEvidence(db: Db, project: { id: string }, items: BackfillItem[], assumeAdmitted: ReadonlySet<string>): Promise<BackfillEvidence[]> {
   let budget = BACKFILL_EVIDENCE_MAX_CHARS;
   const take = (chars: number): boolean => {
     if (chars > budget) return false;
@@ -370,7 +377,7 @@ async function loadEvidence(db: Db, project: { id: string }, items: BackfillItem
   // La posta: per ogni voce i messaggi dei suoi thread; un messaggio di più voci compare una volta.
   const mails = new Map<string, MailEvidence>();
   for (const item of items) {
-    for (const m of await threadMessagesOf(db, item, BACKFILL_MAX_MAILS)) {
+    for (const m of await threadMessagesOf(db, item, BACKFILL_MAX_MAILS, assumeAdmitted)) {
       const known = mails.get(m.id);
       if (known) {
         known.about.add(item.shortId);
@@ -483,16 +490,14 @@ export const POSTA_INVIATA_AMMESSA_DAL = new Date("2026-12-04T11:47:00Z");
 
 /**
  * Il passo preliminare («Proposte superate», 9 dic 2026, scelta 1 dopo la
- * revisione): le mail INVIATE dal titolare (`isSentByMailbox`, mai il `From`)
- * prima di {@link POSTA_INVIATA_AMMESSA_DAL}, non ammesse, nel thread della
- * STESSA casella della mail d'origine di una proposta aperta in esame, e dopo
- * di lei (prima non sarebbero una prova). Le porta ad `admitted = true`,
- * `classification_state = 'done'` e `status = 'ignored'`, lo stato di una
- * inviata classificata senza proposte: fuori dalla coda, nessun run pagato.
- * Da lì sono prove e fonti come le altre. Con `dry` non scrive niente e dice
- * solo quali ammetterebbe. Restituisce gli id.
+ * revisione), in due tempi. Qui la LETTURA: le mail INVIATE dal titolare
+ * (`isSentByMailbox`, mai il `From`) prima di {@link POSTA_INVIATA_AMMESSA_DAL},
+ * non ammesse e senza esito, nel thread della STESSA casella della mail
+ * d'origine di una proposta aperta in esame, e dopo di lei (prima non
+ * sarebbero una prova). La scrittura è {@link admitSentMails}, nel giro vero
+ * dopo i freni e subito prima del primo run. Restituisce gli id.
  */
-export async function admitSentBeforeIssue188(db: Db, proposalIds: readonly string[], opts: { dry: boolean }): Promise<string[]> {
+export async function sentBeforeIssue188(db: Db, proposalIds: readonly string[]): Promise<string[]> {
   if (proposalIds.length === 0) return [];
   const origin = sql`exists (select 1 from ${emailProposals} ep join ${emailMessages} o on o.id = ep.email_message_id
     where ep.id in (${sql.join(proposalIds.map((id) => sql`${id}`), sql`, `)})
@@ -507,17 +512,34 @@ export async function admitSentBeforeIssue188(db: Db, proposalIds: readonly stri
         eq(emailMessages.kind, "email"),
         sql`'SENT' = any(${emailMessages.labels})`,
         sql`${emailMessages.receivedAt} < ${POSTA_INVIATA_AMMESSA_DAL.toISOString()}::timestamptz`,
+        // L'esito porta il segno del rollback: una mail che ne ha già uno non si tocca.
+        isNull(emailMessages.outcome),
         origin,
       ),
     )
     .orderBy(asc(emailMessages.receivedAt), asc(emailMessages.id));
-  const ids = candidates.filter((m) => isSentByMailbox({ labelIds: m.labels })).map((m) => m.id);
-  if (ids.length === 0 || opts.dry) return ids;
-  await db
+  return candidates.filter((m) => isSentByMailbox({ labelIds: m.labels })).map((m) => m.id);
+}
+
+/** L'esito che segna una mail ammessa dal backfill: il rollback del giro la ritrova da qui. */
+export const ADMITTED_BY_BACKFILL = "admitted_by_backfill";
+
+/**
+ * L'ammissione vera delle mail di {@link sentBeforeIssue188}: `admitted = true`,
+ * `classification_state = 'done'` e `status = 'ignored'` (lo stato di una
+ * inviata classificata senza proposte: fuori dalla coda, nessun run pagato), e
+ * `outcome = { type: "admitted_by_backfill", backfillRunId }`, il segno del
+ * rollback (nessuna colonna nuova: l'esito di una mail mai ammessa è vuoto). Da
+ * lì sono prove e fonti come le altre. Restituisce gli id ammessi davvero.
+ */
+export async function admitSentMails(db: Db, ids: readonly string[], runId: string): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const rows = await db
     .update(emailMessages)
-    .set({ admitted: true, classificationState: "done", status: "ignored" })
-    .where(and(inArray(emailMessages.id, ids), eq(emailMessages.admitted, false)));
-  return ids;
+    .set({ admitted: true, classificationState: "done", status: "ignored", outcome: { type: ADMITTED_BY_BACKFILL, backfillRunId: runId } })
+    .where(and(inArray(emailMessages.id, [...ids]), eq(emailMessages.admitted, false), isNull(emailMessages.outcome)))
+    .returning({ id: emailMessages.id });
+  return rows.map((r) => r.id);
 }
 
 /** Una voce che il backfill non porta al modello: ha già una card aperta o una decisione (lo stato più recente). */
@@ -558,7 +580,13 @@ async function alreadyDecided(db: Db, items: readonly Omit<BackfillItem, "shortI
  * progetti. Le voci con già una card o una decisione non entrano nei lotti
  * ({@link alreadyDecided}): tornano in `skipped`.
  */
-export async function buildBatches(db: Db, project: { id: string; code: string }, size: number): Promise<{ batches: BackfillBatch[]; skipped: BackfillSkipped[] }> {
+export async function buildBatches(
+  db: Db,
+  project: { id: string; code: string },
+  size: number,
+  /** Solo il --dry: gli id delle mail che `admitSentBeforeIssue188` ammetterebbe, trattati come ammessi. */
+  assumeAdmitted: ReadonlySet<string> = new Set(),
+): Promise<{ batches: BackfillBatch[]; skipped: BackfillSkipped[] }> {
   const open = await loadOpenItems(db, project);
   const decided = await alreadyDecided(db, open);
   const skipped: BackfillSkipped[] = [];
@@ -575,7 +603,7 @@ export async function buildBatches(db: Db, project: { id: string; code: string }
       counters[prefix] = (counters[prefix] ?? 0) + 1;
       return { ...i, shortId: `${prefix}${counters[prefix]}` };
     });
-    const evidence = await loadEvidence(db, project, items);
+    const evidence = await loadEvidence(db, project, items, assumeAdmitted);
     batches.push({ project, items, evidence, prompt: buildBackfillPrompt(items, evidence) });
   }
   return { batches, skipped };
@@ -744,6 +772,32 @@ async function execute(db: Db, d: BackfillDecision, closuresAuto: boolean, runId
   return { result: res.created ? "card" : "card_merged" };
 }
 
+/** Annulla la transazione di {@link revalidateAssuming}: niente di ciò che ha scritto resta. */
+class SimulationRollback extends Error {}
+
+/**
+ * La rivalidazione dello scrittore (`revalidateTarget`, invariato) per il
+ * --dry, con le mail di `assumeAdmitted` (e SOLO quelle: le inviate prima della
+ * #188 che il passo preliminare ammetterebbe) trattate come ammesse. Se la
+ * fonte è una di loro, l'ammissione si fa in una transazione che si ANNULLA
+ * sempre: la rivalidazione vede la mail come la vedrà il giro vero, e niente
+ * resta scritto. Una fonte fuori dall'insieme si rivalida com'è.
+ */
+async function revalidateAssuming(db: Db, assumeAdmitted: ReadonlySet<string>, target: ClosureTarget, source: ClosureSourceRef, opts: { auto?: boolean } = {}): Promise<Awaited<ReturnType<typeof revalidateTarget>>> {
+  if (source.kind !== "email" || !assumeAdmitted.has(source.emailMessageId)) return revalidateTarget(db, target, source, opts);
+  let result: Awaited<ReturnType<typeof revalidateTarget>> | undefined;
+  try {
+    await db.transaction(async (tx) => {
+      await tx.update(emailMessages).set({ admitted: true }).where(and(eq(emailMessages.id, source.emailMessageId), eq(emailMessages.admitted, false)));
+      result = await revalidateTarget(tx, target, source, opts);
+      throw new SimulationRollback();
+    });
+  } catch (err) {
+    if (!(err instanceof SimulationRollback)) throw err;
+  }
+  return result!;
+}
+
 /** In memoria, per --dry: le chiusure automatiche simulate per mail e per thread, per i tetti. */
 interface DryBudget {
   mail: Map<string, number>;
@@ -751,7 +805,15 @@ interface DryBudget {
 }
 
 /** La stessa decisione, in SOLA lettura: rivalidazione, tetti e «Lascia aperta», niente scritto. */
-async function simulate(db: Db, d: BackfillDecision, closuresAuto: boolean, batch: BackfillBatch, dry: DryBudget): Promise<{ result: AppliedResult; detail?: string }> {
+async function simulate(
+  db: Db,
+  d: BackfillDecision,
+  closuresAuto: boolean,
+  batch: BackfillBatch,
+  dry: DryBudget,
+  /** Le mail che il passo preliminare ammetterebbe: per la rivalidazione valgono come ammesse ({@link revalidateAssuming}). */
+  assumeAdmitted: ReadonlySet<string>,
+): Promise<{ result: AppliedResult; detail?: string }> {
   const target: ClosureTarget = { kind: d.item.kind, id: d.item.id, projectId: d.item.projectId };
   if (d.outcome.action === "none") return { result: "nothing", detail: d.outcome.reason };
   if (d.outcome.action === "auto") {
@@ -763,7 +825,7 @@ async function simulate(db: Db, d: BackfillDecision, closuresAuto: boolean, batc
       CLOSURES_MAX_AUTO_PER_THREAD - (await autoClosuresOfThread(db, mail.id)) - (dry.thread.get(threadKey) ?? 0),
     );
     if (closuresAuto && budget > 0 && !(await closureDismissedFor(db, target, source))) {
-      const check = await revalidateTarget(db, target, source, { auto: true });
+      const check = await revalidateAssuming(db, assumeAdmitted, target, source, { auto: true });
       if (check.ok) {
         dry.mail.set(mail.id, (dry.mail.get(mail.id) ?? 0) + 1);
         dry.thread.set(threadKey, (dry.thread.get(threadKey) ?? 0) + 1);
@@ -774,9 +836,9 @@ async function simulate(db: Db, d: BackfillDecision, closuresAuto: boolean, batc
       if (!isBusy(check.reason)) return { result: "nothing", detail: check.reason };
     }
     if (target.kind === "email_proposal") return { result: "nothing", detail: "proposta_mai_card" };
-    return simulateCard(db, target, source, "card_email");
+    return simulateCard(db, target, source, "card_email", assumeAdmitted);
   }
-  return simulateCard(db, target, d.outcome.source, "card");
+  return simulateCard(db, target, d.outcome.source, "card", assumeAdmitted);
 }
 
 /**
@@ -795,8 +857,8 @@ async function proposalActionsDetail(db: Db, proposalId: string): Promise<string
   return `eseguirebbe ${[...counts].map(([type, n]) => `${type}×${n}`).join(", ")}`;
 }
 
-async function simulateCard(db: Db, target: ClosureTarget, source: ClosureSourceRef, as: AppliedResult): Promise<{ result: AppliedResult; detail?: string }> {
-  const check = await revalidateTarget(db, target, source);
+async function simulateCard(db: Db, target: ClosureTarget, source: ClosureSourceRef, as: AppliedResult, assumeAdmitted: ReadonlySet<string>): Promise<{ result: AppliedResult; detail?: string }> {
+  const check = await revalidateAssuming(db, assumeAdmitted, target, source);
   if (!check.ok && !isBusy(check.reason)) return { result: "nothing", detail: check.reason satisfies ClosureRejectReason };
   if (await closureDismissedFor(db, target, source)) return { result: "nothing", detail: "dismissed" };
   return { result: as };
@@ -904,6 +966,7 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
   }
 
   // 1. Il piano: tutti i lotti (solo letture), la stima, e il freno PRIMA di ogni run.
+  const assumeAdmitted = new Set<string>();
   const batches: BackfillBatch[] = [];
   const skipped = new Map<string, BackfillSkipped[]>();
   for (const p of projectRows) {
@@ -911,15 +974,18 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
     const open = await loadOpenItems(db, p);
     const decided = await alreadyDecided(db, open);
     const examined = open.filter((i) => i.kind === "email_proposal" && !decided.has(`${i.kind}:${i.id}`)).map((i) => i.id);
-    const admitted = await admitSentBeforeIssue188(db, examined, { dry: opts.dry });
-    if (admitted.length > 0) {
+    const toAdmit = await sentBeforeIssue188(db, examined);
+    if (toAdmit.length > 0) {
       out(
         opts.dry
-          ? `${p.code}: ammetterebbe ${admitted.length} mail inviate prima della #188 (${admitted.join(", ")}); le loro prove contano solo nel giro vero.`
-          : `${p.code}: ammesse ${admitted.length} mail inviate prima della #188 (${admitted.join(", ")}).`,
+          ? `${p.code}: ammetterebbe ${toAdmit.length} mail inviate prima della #188 (${toAdmit.join(", ")}); qui valgono già come prove.`
+          : `${p.code}: da ammettere prima del primo run ${toAdmit.length} mail inviate prima della #188 (${toAdmit.join(", ")}).`,
       );
     }
-    const built = await buildBatches(db, p, opts.batch);
+    // Valgono già come prove (il giro vero le ammette dopo i freni, il --dry mai); la
+    // rivalidazione del --dry le tratta come ammesse, quella del giro vero le trova ammesse.
+    for (const id of toAdmit) assumeAdmitted.add(id);
+    const built = await buildBatches(db, p, opts.batch, assumeAdmitted);
     batches.push(...built.batches);
     skipped.set(p.id, built.skipped);
     report.skipped += built.skipped.length;
@@ -961,6 +1027,11 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
     out(`FERMO: la stima ${usd(report.estimateUsd)} supera --max-usd ${usd(opts.maxUsd)}. Nessun run fatto: alza --max-usd, o usa --project.`);
     report.aborted = true;
     return report;
+  }
+  // Superati i freni, subito prima del primo run: l'ammissione, col segno del giro per il rollback.
+  if (!opts.dry && assumeAdmitted.size > 0) {
+    const admitted = await admitSentMails(db, [...assumeAdmitted], report.runId);
+    out(`Ammesse ${admitted.length} mail inviate prima della #188 (${admitted.join(", ")}), outcome ${ADMITTED_BY_BACKFILL} col giro ${report.runId}.`);
   }
 
   // 2. Un run per lotto, poi le decisioni. Il costo VERO si somma lotto per
@@ -1026,7 +1097,7 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
       let done: { result: AppliedResult; detail?: string };
       try {
         done = opts.dry
-          ? await simulate(db, d, deps.closuresAuto, batch, dry)
+          ? await simulate(db, d, deps.closuresAuto, batch, dry, assumeAdmitted)
           : await execute(db, d, deps.closuresAuto, report.runId, () => {});
       } catch (err) {
         out(`  ${d.item.code ?? d.item.id} (${d.item.shortId}): errore (${err instanceof Error ? err.name : "errore"})`);
@@ -1044,8 +1115,10 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
           : d.outcome.action === "card"
             ? describeSource(d.outcome.source)
             : "";
+      const sourceMail = d.outcome.action !== "none" && d.outcome.source.kind === "email" ? d.outcome.source.emailMessageId : null;
+      const dependsOnAdmission = done.result !== "nothing" && sourceMail !== null && assumeAdmitted.has(sourceMail);
       out(
-        `  ${d.item.code ?? `proposta ${d.item.id}`} (${d.item.shortId}, ${d.item.kind}, ${d.confidence}): ${LABEL[done.result][opts.dry ? "dry" : "real"]}${done.detail ? ` (${done.detail})` : ""}${source && done.result !== "nothing" ? ` — fonte ${source}` : ""}; prove ${describeEvidence(d.evidence)}`,
+        `  ${d.item.code ?? `proposta ${d.item.id}`} (${d.item.shortId}, ${d.item.kind}, ${d.confidence}): ${LABEL[done.result][opts.dry ? "dry" : "real"]}${done.detail ? ` (${done.detail})` : ""}${source && done.result !== "nothing" ? ` — fonte ${source}` : ""}${dependsOnAdmission ? " — dipende dall'ammissione della mail inviata prima della #188" : ""}; prove ${describeEvidence(d.evidence)}`,
       );
     }
   }

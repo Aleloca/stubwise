@@ -152,8 +152,8 @@ parte A); `apps/worker/src/google/reread.ts`.
   `sameMailboxThread`), mai task, richieste o proposte più vecchie del
   thread, che ha già valutato la loro mail. Le risposte sono i messaggi della
   STESSA casella e dello stesso thread, successivi alla mail, ammessi e con
-  `classification_state = 'done'` (al più `CLASSIFY_THREAD_MESSAGES`, le più
-  vecchie prima, col segno del titolare): una risposta ancora in attesa,
+  `classification_state = 'done'` (le `CLASSIFY_THREAD_MESSAGES` più recenti,
+  come la classificazione, mostrate dalla più vecchia, col segno del titolare): una risposta ancora in attesa,
   anche per il cooldown, la leggerà la sua classificazione. Tutto fra i
   delimitatori, id corti `P1`… ed `E1`….
 - **Il codice decide**: il modello dice `{ target, by, confidence }`; un
@@ -165,8 +165,10 @@ parte A); `apps/worker/src/google/reread.ts`.
   `low` su una proposta non fa niente, `CLOSURES_AUTO` spento non chiude).
 - **Un run a sé**, operazione `mail_reread` (0262), col modello della
   posta come ripiego (`GMAIL_MODEL`) e la riga di `agent_runs` scritta dal
-  `TrackingAgentRunner` (owner la mail della proposta, senza la phase
-  `email_classify`: non consuma il tetto giornaliero della classificazione).
+  `TrackingAgentRunner` (owner la mail della proposta). Conta nel tetto
+  giornaliero della casella (`countClassifyRunsSince`, `GMAIL_MAX_PER_DAY`),
+  e a tetto raggiunto non gira. Allo spegnimento del worker le riletture
+  ancora da fare si saltano.
 - **Non fa fallire niente**: un run fallito o fuori schema lascia la
   proposta aperta come prima, con una riga di log che porta solo id.
 - Golden: lo scenario `late-born` di `golden:closures` (×3), da rilanciare
@@ -199,15 +201,21 @@ Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
 - **Le inviate prima della #188 si AMMETTONO, non sono un'eccezione dello
   scrittore** (9 dic 2026). La posta inviata dal titolare entra ammessa dal
   deploy della #188 (`POSTA_INVIATA_AMMESSA_DAL`, 4 dic 2026 12:47 Europe/Rome);
-  quella di prima non lo è mai stata. Un passo preliminare del giro
-  (`admitSentBeforeIssue188`) porta ad `admitted = true`,
-  `classification_state = 'done'` e `status = 'ignored'` (fuori dalla coda,
-  nessun run) SOLO le mail con etichetta `SENT` (`isSentByMailbox`, mai il
-  `From`), non ammesse, ricevute prima di quella data, nel thread della STESSA
+  quella di prima non lo è mai stata. Un passo del giro (`sentBeforeIssue188`
+  per la lettura, `admitSentMails` per la scrittura, nel giro vero DOPO i freni
+  e subito prima del primo run) porta ad `admitted = true`,
+  `classification_state = 'done'`, `status = 'ignored'` (fuori dalla coda,
+  nessun run) e `outcome = { type: "admitted_by_backfill", backfillRunId }`
+  (il segno del rollback del giro) SOLO le mail con etichetta `SENT` (`isSentByMailbox`, mai il
+  `From`), non ammesse e senza esito, ricevute prima di quella data, nel thread della STESSA
   casella della mail d'origine di una proposta aperta in esame e dopo di lei.
   Da lì sono prove e fonti come le altre, e `source_not_admitted` resta
-  intatto. Con `--dry` il passo dice quali ammetterebbe e non scrive: quelle
-  mail diventano prove solo nel giro vero.
+  intatto. Con `--dry` il passo dice quali ammetterebbe e non scrive, ma la
+  simulazione le tratta già come ammesse, SOLO quell'insieme: sono prove e
+  fonti, e la rivalidazione (`revalidateTarget`, invariato) le vede ammesse in
+  una transazione che si annulla sempre. La riga di stampa dice che quella
+  chiusura dipende dall'ammissione. Così la lista che il maintainer approva
+  è completa.
 - **Quale posta è una prova** (1 dic 2026): solo messaggi AMMESSI
   (`admitted = true`; il contesto del thread non è mai una prova, una card o
   una chiusura). Dal thread della casella di una proposta d'origine, ogni

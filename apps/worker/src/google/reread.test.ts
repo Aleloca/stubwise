@@ -272,10 +272,41 @@ describe("rereadLaterReplies", () => {
     const s = await scenario();
     const earlier = await mail(s.account.id, s.threadId, { receivedAt: new Date(Date.now() - 7_200_000), status: "classified", classificationState: "done" });
     const older = await proposal(earlier.id, s.projectId, earlier.rfcMessageId, "proposed", { summary: "PROPOSTA VECCHIA" });
-    const runner = new FakeRunner([out([{ target: "P2", by: "E1", confidence: "high" }])]);
+    // P1: se la vecchia fosse mostrata sarebbe lei P1 (ordine di nascita), e si chiuderebbe.
+    const runner = new FakeRunner([out([{ target: "P1", by: "E1", confidence: "high" }])]);
     await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] });
     expect(runner.calls[0]!.prompt).not.toContain("PROPOSTA VECCHIA");
     expect(await proposalRow(older)).toMatchObject({ status: "proposed" });
+    expect(await proposalRow(s.proposalId)).toMatchObject({ status: "actioned" });
+  });
+
+  it("con più risposte del tetto entrano le più RECENTI (la «fatto» è l'ultima), mostrate dalla più vecchia", async () => {
+    const s = await scenario();
+    await db.update(emailMessages).set({ textExcerpt: "RISPOSTA 1" }).where(eq(emailMessages.id, s.reply.id));
+    let last = s.reply;
+    for (let i = 2; i <= 6; i++) {
+      last = await mail(s.account.id, s.threadId, { textExcerpt: i === 6 ? REPLY_TEXT : `RISPOSTA ${i}`, receivedAt: new Date(Date.now() - 1_800_000 + i * 60_000), classificationState: "done" });
+    }
+    const runner = new FakeRunner([out([{ target: "P1", by: "E5", confidence: "high" }])]);
+    await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] });
+    const prompt = runner.calls[0]!.prompt;
+    expect(prompt).not.toContain("RISPOSTA 1");
+    expect(prompt).toContain(`- E1 | cliente@wilco.com: RISPOSTA 2`);
+    expect(prompt).toContain(`- E5 | cliente@wilco.com: ${REPLY_TEXT}`);
+    const [row] = (await db.select().from(closures)).filter((r) => r.targetKind === "email_proposal");
+    expect(row).toMatchObject({ state: "applied", sourceRef: last.id });
+  });
+
+  it("il tetto giornaliero della casella conta le riletture: raggiunto, nessun run", async () => {
+    const s = await scenario();
+    await db.insert(agentRuns).values({ operation: "mail_reread", model: "haiku", emailMessageId: s.origin.id } as typeof agentRuns.$inferInsert);
+    const runner = new FakeRunner([out([{ target: "P1", by: "E1", confidence: "high" }])]);
+    const logs: string[] = [];
+    expect(await rereadLaterReplies(deps(runner, logs, { maxPerDay: 1 }), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] })).toEqual({ ran: false, closed: 0 });
+    expect(runner.calls).toHaveLength(0);
+    expect(logs.some((l) => l.includes("tetto giornaliero"))).toBe(true);
+    // Sotto il tetto gira.
+    expect((await rereadLaterReplies(deps(runner, [], { maxPerDay: 2 }), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] })).ran).toBe(true);
   });
 
   it("un run che lancia: la proposta resta aperta e la rilettura non lancia", async () => {
@@ -328,12 +359,22 @@ describe("la rilettura dopo la pubblicazione", () => {
     expect((await proposalRow(s.proposalId)).status).toBe("proposed");
   });
 
+  it("allo spegnimento (signal) le riletture si fermano", async () => {
+    const s = await scenario({ proposalStatus: "classified" });
+    const controller = new AbortController();
+    controller.abort();
+    const calls: unknown[] = [];
+    const published = await publishSharedProposals({ db, lang: "it", signal: controller.signal, reread: async (input) => void calls.push(input) }, s.account.id);
+    expect(published).toBe(1);
+    expect(calls).toEqual([]);
+  });
+
   it("una rilettura che lancia non ferma la pubblicazione delle altre", async () => {
     const s = await scenario({ proposalStatus: "classified" });
     const second = await mail(s.account.id, `t-${randomUUID()}`, { toAddresses: [s.adaEmail], status: "classified", classificationState: "done" });
     const p2 = await proposal(second.id, s.projectId, second.rfcMessageId, "classified");
     const calls: string[] = [];
-    const published = await publishSharedProposals(
+    await publishSharedProposals(
       {
         db,
         lang: "it",
@@ -344,7 +385,6 @@ describe("la rilettura dopo la pubblicazione", () => {
       },
       s.account.id,
     );
-    expect(published).toBe(2);
     expect(calls.sort()).toEqual([s.origin.id, second.id].sort());
     expect((await proposalRow(p2)).status).toBe("proposed");
   });
