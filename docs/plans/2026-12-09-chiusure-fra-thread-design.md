@@ -1,6 +1,7 @@
 # Chiusure fra thread e chiusura per azione
 
-Due parti: (A) una mail inviata chiude una proposta di un altro thread;
+Due parti: (A) una mail inviata chiude una voce (proposta, task, richiesta)
+di un altro thread;
 (B) una mail chiude solo ALCUNE azioni di una proposta, e la card resta con
 le altre. Le due parti si combinano (un'azione si chiude anche da un altro
 thread).
@@ -32,11 +33,12 @@ le strade guardano solo il thread:
 - il backfill non mette la mail fra le prove di WIL2: `threadMessagesOf`
   prende il thread d'origine, più un'altra casella solo per Message-ID.
 
-## 1. Quali mail chiudono una proposta di un altro thread
+## 1. Quali mail chiudono una voce di un altro thread
 
-Una mail M chiude da sola una proposta P di un altro thread solo se valgono
-tutte e cinque le condizioni. Lo decide il CODICE, nello scrittore
-(`revalidateTarget` con fonte `email`, nel ramo «non è del thread»):
+Una voce V di un altro thread (proposta, task o richiesta) si chiude da sola
+con una mail M solo se valgono tutte le condizioni qui sotto. Lo decide il
+CODICE, nello scrittore: `revalidateTarget` con fonte `email`, nel ramo
+«non è del thread».
 
 1. **M è INVIATA dal titolare della casella.** Lo dice l'etichetta `SENT`
    (`isSentByMailbox`), mai il `From`.
@@ -46,51 +48,79 @@ tutte e cinque le condizioni. Lo decide il CODICE, nello scrittore
    - L'etichetta `SENT` invece la mette Gmail, e solo su ciò che parte da
      quell'account. Una mail ricevuta da un altro thread resta come oggi:
      non chiude.
-2. **Il titolare di M è fra i destinatari di P** (`email_proposal_recipients`),
-   quindi P è già pubblicata (`proposed`).
-   - Vale per qualunque casella del titolare, non solo per quella della mail
-     d'origine. Chi chiude è una persona che vede la proposta, e un utente
-     con due caselle che risponde dall'altra è lo stesso caso.
-   - Serve anche alla privacy: il prompt di M mostra solo proposte che il
-     titolare vede già.
-3. **M è successiva alla mail d'origine di P**: `received_at` di M maggiore
-   del `received_at` di `email_proposals.email_message_id`. È la stessa
-   «nascita» del backfill.
-4. **Stesso progetto.** Il progetto di P sta in `scope_project_ids` di M.
+2. **Il titolare di M può chiudere V.** La regola cambia col tipo di voce:
+   - **proposta**: il titolare è fra i destinatari (`email_proposal_recipients`),
+     quindi V è già pubblicata (`proposed`);
+   - **task**: ha `tickets.edit` nel progetto;
+   - **richiesta**: ha `backlog.edit` nel progetto.
+
+   I permessi si leggono con `userIdsWithPermission`, che lo scrittore ha
+   già, come per il pubblico delle card. Il «titolare» è l'utente Stubwise
+   della casella, quindi qualunque sua casella va bene.
+3. **M è successiva alla nascita di V**: il `received_at` della mail
+   d'origine per una proposta, il `created_at` per task e richieste. È la
+   stessa «nascita» del backfill.
+4. **Stesso progetto.** Il progetto di V sta in `scope_project_ids` di M.
    - È l'attribuzione che la classificazione scrive anche su una inviata che
      non propone niente: il campo `projects`, «solo se la mail ne parla».
    - La transazione che lo scrive precede `resolveFromRun`, quindi lo
      scrittore lo trova già.
-   - Nella copia gemella (`readingOf`) i campi vengono copiati dalla lettura
-     esistente prima delle risoluzioni.
-5. **P supera il resto della rivalidazione**, invariato: proposta ancora
-   aperta, `reopened_before`, ammissione della fonte.
+   - Nella copia gemella (`readingOf`) i campi vengono copiati prima delle
+     risoluzioni.
+5. **V supera il resto della rivalidazione**, invariato:
+   - voce aperta;
+   - una task occupata (job, PR, `ask_user`, `decision_open`) o una
+     richiesta occupata diventa una card;
+   - `reopened_before`;
+   - la fonte è ammessa.
 
 Una fonte che è nel thread ma solo per Message-ID resta
-`not_same_mailbox_thread`, come oggi. Le task e le richieste di altri thread
-restano escluse: la decisione riguarda le proposte (domanda 1).
+`not_same_mailbox_thread`, come oggi.
 
 ## 2. Le candidate nel prompt di una inviata
 
-Nella classificazione di una inviata, accanto alle voci del thread c'è un
-secondo elenco, «Open proposals of other conversations», con id `X1`… mappati
-in codice.
+Nella classificazione di una inviata, accanto alle voci del thread, c'è un
+secondo elenco, «Open items of other conversations», con id `X1`… mappati in
+codice (`X1.2` per un'azione, parte B). È un elenco chiuso, ordinato, con un
+tetto per tipo:
 
-- **Quali proposte**: quelle che rispettano 2 e 3, appartengono ai progetti
-  candidati della mail e non stanno già nel thread.
-  - I candidati sono quelli che la classificazione calcola già, al più 10.
-  - Ordine: dalla più recente, al più **10** e con mail d'origine negli
-    ultimi **30 giorni**.
-  - Non escludiamo prima del run le proposte i cui progetti il modello poi
-    non attribuisce: ci pensa la condizione 4, che lo scrittore ricontrolla.
-- **Il testo**: lo stesso `proposalClosureTitle` (azioni con descrizione, poi
-  il contesto, tetto 400), fra i delimitatori. Un `X` sconosciuto si scarta.
-- **Il costo**: al più 10 righe da circa 100 token, quindi circa 1k token in
-  più, e solo sulle inviate che hanno candidate. Nessun run in più. Su
-  Haiku, trascurabile.
-- **L'istruzione**: chiude solo ciò che la mail dice fatto di quella cosa
-  precisa. Restano la regola del titolare di 54 e il `reason` obbligatorio.
-  Una mail che parla d'altro dello stesso progetto non chiude niente.
+- **Proposte**: al più **10**, dalla più recente, con origine negli ultimi
+  **30 giorni**, fra quelle di cui il titolare è destinatario.
+- **Task**: al più **10**, fra quelle dei progetti in cui il titolare ha
+  `tickets.edit`. Prima quelle assegnate al titolare, poi le più aggiornate
+  negli ultimi 30 giorni.
+- **Richieste**: al più **5**, fra quelle dei progetti in cui il titolare ha
+  `backlog.edit` (`new`/`refining`/`ready`). Prima quelle di cui è
+  richiedente, poi le più aggiornate.
+
+In ogni elenco valgono quattro regole:
+
+- tutte le voci sono di progetti CANDIDATI della mail;
+- nessuna sta già nel thread;
+- nessuna è nata dopo M;
+- nessuna di un progetto archiviato.
+
+**Privacy.** Il prompt mostra solo ciò che il titolare vede già e può
+chiudere: è la condizione 2 applicata prima del run. In più restano i
+progetti candidati, la regola di oggi. I titoli delle task aperte dei
+candidati il modello li vede già oggi (`openTickets`, per `comment_ticket`);
+qui si aggiunge solo che diventano chiudibili, con il loro codice.
+
+**Il testo.**
+- Proposta: `proposalClosureTitle` (azioni con descrizione, poi il
+  contesto, tetto 400).
+- Task: codice, titolo e stato.
+- Richiesta: titolo e stato.
+
+Tutto sta fra i delimitatori; un `X` sconosciuto si scarta.
+
+**Il costo.** Al più 25 righe da circa 60–100 token: circa 2k token in più,
+solo sulle inviate che hanno candidate e senza run in più. Su Haiku è
+trascurabile; le inviate sono una frazione della posta.
+
+**L'istruzione.** Chiude solo ciò che la mail dice fatto di quella cosa
+precisa. Restano la regola del titolare di 54 e il `reason` obbligatorio.
+Una mail che parla d'altro dello stesso progetto non chiude niente.
 
 ## 3. Le tre strade
 
@@ -98,27 +128,29 @@ in codice.
   passano da `applyResolutions` con M come fonte, come le altre. La strada
   «solo risoluzioni» (`readingOf`) mostra anche le `X`: è proprio il caso di
   una inviata.
-- **Rilettura di una proposta nata tardi.** Oltre alle risposte del thread,
-  vede le inviate di un destinatario della proposta in ALTRI thread che
-  rispettano 3 e 4, sono ammesse e hanno `classification_state = 'done'`.
-  Ne prende le più recenti, al più `CLASSIFY_THREAD_MESSAGES`, segnate
-  «(another conversation, sent by the mailbox owner)». Ogni gruppo con lo
-  stesso `by` passa da `applyResolutions` con quella mail come fonte.
-- **Backfill.** `threadMessagesOf` aggiunge un terzo ramo con le stesse
-  inviate della rilettura (dopo la nascita, ammesse, stesso progetto in
-  `scope_project_ids`).
-  - Una prova così, con `high`, chiude con fonte `email` per la strada della
-    posta, non come card `other_thread`.
-  - Le inviate prima della #188 entrano solo se il passo `admitSentMails`
-    le ammette. Il passo oggi guarda solo il thread d'origine: va allargato
-    allo stesso insieme, sennò la mail di Trustpilot del 4 dic resta fuori.
+- **Rilettura di una proposta nata tardi** (solo proposte, come oggi).
+  - Oltre alle risposte del thread, vede le inviate di un destinatario della
+    proposta in ALTRI thread che rispettano 3 e 4, sono ammesse e hanno
+    `classification_state = 'done'`.
+  - Ne prende le più recenti, al più `CLASSIFY_THREAD_MESSAGES`, segnate
+    «(another conversation, sent by the mailbox owner)».
+- **Backfill.** `threadMessagesOf` aggiunge un terzo ramo, per ogni tipo di
+  voce. Entrano le inviate:
+  - dopo la nascita;
+  - ammesse;
+  - con il progetto della voce in `scope_project_ids`;
+  - di un titolare che rispetta la condizione 2.
+
+  Con `high`, una prova così chiude con fonte `email` per la strada della
+  posta, non come card `other_thread`. `admitSentMails` va allargato allo
+  stesso insieme, sennò la mail di Trustpilot del 4 dic resta fuori.
 - **La nota di rilascio** non cambia.
 
 ## 4. Sicurezza: cosa resta e cosa si aggiunge
 
 Lasciare il thread toglie la difesa più forte, cioè la voce sta nella
 conversazione. Al suo posto vengono **le condizioni 1–4 nel codice**, perché
-l'autore autenticato è la persona che vede la proposta. Restano:
+l'autore autenticato è una persona che può chiudere quella voce. Restano:
 
 - solo `high`, con `reason`;
 - i tetti per mail (2) e per thread (2 in 24 ore, sul thread di M);
@@ -128,57 +160,76 @@ l'autore autenticato è la persona che vede la proposta. Restano:
 
 In più, due freni pensati per gli errori del modello, non per un attaccante:
 
-- **Al più 1 proposta chiusa fra thread per mail** (deciso, non 2 come il
-  tetto della posta). Il tetto 2 per mail resta in tutto: una mail che dice
-  «fatto» in un altro thread chiude una cosa, non due.
-- **Nessuna chiusura quando nello stesso run sono `high` due o più proposte
-  `X` diverse** (più azioni della stessa proposta, parte B, non contano).
-  Si chiude solo se l'`X` `high` è uno solo. Due candidate simili
-  («incontro con Trustpilot» e «incontro con Trustpilot per il rinnovo»)
-  con la stessa mail sono il caso in cui la scelta è un tiro di dado.
-  L'obiettivo del maintainer resta, perché il caso normale (una sola
-  candidata che corrisponde) si chiude da solo.
+- **Al più 1 voce chiusa fra thread per mail**, di qualunque tipo. Il tetto
+  2 per mail resta in tutto: una mail che dice «fatto» in un altro thread
+  chiude una cosa, non due.
+- **Nessuna chiusura quando nello stesso run sono `high` due o più voci `X`
+  diverse.** Più azioni della stessa proposta (parte B) contano come una.
+  - Due candidate simili («incontro con Trustpilot» e la task «organizzare
+    il follow-up Trustpilot») con la stessa mail sono il caso in cui la
+    scelta è un tiro di dado.
+  - Il caso normale, una sola candidata che corrisponde, si chiude da solo.
 
-Il `low`, e il caso con più `high`, oggi non fanno niente su una proposta.
-Si può invece mostrare «Sembra fatta · mail» sulla card, con lo stesso
-`seemsDoneBy` dei rilasci e `suggestClosure` con fonte `email` (domanda 2).
+**L'incerto diventa un suggerimento** (scelta 2 del maintainer). Sono
+incerti tre casi: `low`, più `X` `high`, e il freno «al più 1» già pieno.
+- Per una **task o richiesta** nasce la card di suggerimento che esiste già
+  (`suggestClosure` con fonte `email`, in Decide).
+- Per una **proposta** non nasce nessuna card a sé: la card della proposta
+  mostra «Sembra fatta · mail», o lo mostra la riga dell'azione (parte B).
+  - È lo stesso `seemsDoneBy` dei rilasci, esteso con il tipo di fonte e
+    gli indici delle azioni.
+  - Le regole di `settleProposalSuggestion` valgono come per il rilascio.
+  - La rivalidazione senza `auto` vuole le stesse condizioni 1–4, quindi un
+    suggerimento fra thread non apre la porta a mail ricevute.
 
 ## 5. Invarianti, test, golden
 
 **`closures.md`.** «Una voce che non è del thread non si chiude MAI da sola»
-diventa: «…salvo una proposta e una mail INVIATA da un suo destinatario,
-successiva e dello stesso progetto». Va aggiunta una sezione «Fra thread» con
-le condizioni 1–4, i due freni, le tre strade e la copia gemella. La difesa
-di oggi (`resolutions` accetta solo id del thread) diventa «id del thread o
-`X` dell'elenco fra thread».
+diventa: «…salvo con una mail INVIATA, successiva, dello stesso progetto, da
+chi può chiudere quella voce». Va aggiunta una sezione «Fra thread» con:
 
-**Test dello scrittore** (rossi prima). Su una proposta di un altro thread:
+- le condizioni 1–4 e il tetto delle candidate;
+- i due freni;
+- i suggerimenti;
+- le tre strade e la copia gemella.
 
-- chiude con una inviata del destinatario dopo l'origine, dello stesso
-  progetto;
-- è rifiutata se la mail è ricevuta e non inviata;
-- è rifiutata se il titolare non è destinatario;
-- è rifiutata se la mail è precedente all'origine;
-- è rifiutata se il progetto non è in `scope_project_ids`;
-- è rifiutata se la fonte non è ammessa.
+La difesa «`resolutions` accetta solo id del thread» diventa «id del thread
+o `X` dell'elenco fra thread». «Una proposta aperta non diventa mai una card
+a sé» resta: il suggerimento per una proposta è `seemsDoneBy`.
+
+**Test dello scrittore** (rossi prima). Per ogni tipo, chiusura fra thread
+con una inviata successiva dello stesso progetto, da chi ha il permesso.
+Deve essere rifiutata se:
+
+- la mail è ricevuta e non inviata;
+- il titolare non è destinatario o non ha il permesso;
+- la mail è precedente alla nascita;
+- il progetto non è in `scope_project_ids`;
+- la fonte non è ammessa.
+
+Più: una task occupata diventa una card; il suggerimento fra thread rispetta
+le stesse condizioni.
 
 **Test del worker.**
 
-- L'elenco `X`: il tetto, i 30 giorni, nessuna proposta di un progetto non
-  candidato o di cui il titolare non è destinatario.
-- Il freno «al più 1» e quello «due `high` → niente».
+- L'elenco `X`: i tetti per tipo, i 30 giorni, l'ordine, nessuna voce di un
+  progetto non candidato o senza il permesso del titolare.
+- Il freno «al più 1»; «due `high` → suggerimenti».
 - La rilettura e il backfill vedono l'inviata dell'altro thread.
 - `admitSentMails` allargato.
 
-**Golden `closures`.** Due scenari nuovi, ×3 ciascuno:
+**Golden `closures`.** Tre scenari nuovi, ×3 ciascuno:
 
 - **`cross-thread`**: il caso Trustpilot. Una proposta da un inoltro, e il
   titolare scrive «Organizzato per mercoledì alle 10.» in un altro thread
   con altri destinatari. Si asserisce sul DB: proposta `actioned`, riga
   `closures` automatica con fonte la inviata.
+- **`cross-thread-task`**: una task aperta del progetto, e un'inviata in un
+  altro thread che la dice fatta. Si asserisce: task chiusa, riga automatica.
 - **`cross-thread-negative`**: stesso progetto, e un'inviata in un altro
-  thread che parla d'altro («Ti mando il preventivo aggiornato»). Si
-  asserisce che la proposta resta aperta e che non c'è nessuna riga.
+  thread che parla d'altro («Ti mando il preventivo aggiornato»), con una
+  proposta e una task aperte. Si asserisce: nessuna chiusura, nessuna riga
+  automatica.
 
 # Parte B — Chiusura per azione
 
@@ -339,18 +390,20 @@ Si asserisce sul DB:
 - la proposta resta `proposed` con `auto_done` sugli indici 0 e 1;
 - nessuna voce nasce per la 3.
 
-## Domande per il maintainer
+## Scelte del maintainer
 
-1. **Solo le proposte, o anche task e richieste aperte di altri thread?**
-   Raccomando solo le proposte per ora. Una task ha già i suoi rilasci e la
-   sua pagina, e allargare l'elenco `X` a tutte le task del progetto
-   moltiplica i falsi positivi.
-2. **Se la mail sembra chiudere ma non è certa (`low`, o due candidate
-   `high`), mostrare «Sembra fatta · mail» sulla card della proposta, o sulla riga dell'azione?**
-   Raccomando di sì. Riusa `seemsDoneBy` dei rilasci, costa poco e lascia
-   la decisione alla persona dove il modello non è sicuro.
-3. **Un'azione che la mail dice «c'è già» (la 2 di MEE: Elena «ah ok») si
-   chiude come «Già fatta», cioè nasce una richiesta archiviata, o si scarta
-   senza lasciare voci?** Raccomando «Già fatta». Resta traccia della
-   richiesta, e un «Riapri» la recupera se il modello ha capito male. Uno
-   scarto silenzioso non si annulla.
+Il 9 dic 2026, tramite l'orchestratrice, sulle tre domande del design:
+
+1. **Fra thread si chiudono ANCHE task e richieste del progetto**, non solo
+   le proposte. È contro la raccomandazione, che era «solo le proposte».
+   - La parte A lo dice con candidate, tetti, prompt e freni per tipo.
+   - La condizione dei destinatari vale per le proposte; per task e
+     richieste vale il permesso del titolare nel progetto.
+2. **Incerta (`low`, o due candidate `high`) → suggerimento.** Per una
+   proposta, «Sembra fatta · mail» sulla card o sulla riga dell'azione, con
+   `seemsDoneBy`. Per una task o una richiesta, la card di suggerimento delle
+   chiusure suggerite.
+3. **«C'è già» → «Già fatta»**: l'azione si chiude e nasce la voce chiusa o
+   archiviata.
+
+Deciso nel design, senza domanda: al più 1 voce chiusa fra thread per mail.
