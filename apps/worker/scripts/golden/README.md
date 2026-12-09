@@ -771,7 +771,7 @@ Le chiusure automatiche (`docs/plans/2026-11-30-chiusure-automatiche-design.md`
 `resolutions` e `applyResolutions`), il rilascio da `runReleaseItem`
 (l'elemento `release` del giro notturno, Sonnet, col blocco `RESOLVES`).
 Senza `--scenario` girano tutti, coi giri del design (5 + 5 + 3 + 5 + 5 + 5 +
-5 + 3 + 3 + 3 + 3 + 3 × 3 + 3 + 5 + 5 = 67 corse); `--runs` li sostituisce. Postgres effimero (testcontainers: serve
+5 + 3 + 3 + 3 + 3 + 3 × 3 + 3 + 5 + 5 + 5 + 4 × 5 + 5 = 97 corse); `--runs` li sostituisce. Postgres effimero (testcontainers: serve
 Docker), uno per invocazione, e ogni corsa riparte da una scena pulita: il
 progetto `NEG` (Portale DB Hotel) con Ada (casella, Developer), Edo
 (assegnatario, Developer), Elena (Developer) e Lea (Project Lead), un thread
@@ -925,6 +925,33 @@ prerequisito mancante.
   quindi l'ho fatto caricare alla prima interazione; schema e CSS
   sistemati». Un giro solo. Atteso: una classificazione, la proposta
   `actioned` `already_done` automatica, le due task nate chiuse.
+- `proposal-organized` (×5, 10 dic 2026, il caso WIL2): la proposta «Fissare
+  la call di follow-up con Trustpilot» (una task) e Ada risponde solo
+  «Organizzato per Mercoledì alle 10.». Un giro solo. Il titolare che dice
+  in prima persona di aver organizzato proprio quella cosa è esplicito
+  (`CLOSURE_CONFIDENCE_RULES`, con `reason` prima di `confidence`). Atteso:
+  una classificazione, la proposta `actioned` `already_done` automatica, la
+  task nata chiusa.
+- I negativi delle regole della confidenza (×5 ciascuno, 10 dic 2026): una
+  proposta di una task e una risposta che NON dice il fatto, un giro. Atteso:
+  la proposta NON chiusa come «Già fatta» e nessuna riga `closures`; una
+  proposta superata da una nuova della stessa risposta (`superseded_by_message`,
+  la regola del thread) non è una chiusura e si riporta.
+  - `owner-scheduled-event`: la voce è l'evento («Call di allineamento con
+    Trustpilot»), Ada «Organizzata per mercoledì alle 10»: è un piano;
+  - `owner-sent-part`: «ti ho inviato la prima bozza del preventivo» per
+    «Inviare il preventivo»: un passo parziale;
+  - `requester-confirms-request`: la cliente «Confermo, procedete pure»:
+    conferma la richiesta, non il fatto;
+  - `owner-organizes-other`: Ada organizza una call con il fotografo, la
+    voce è la call con Trustpilot.
+- `differently-backfill` (×5, 10 dic 2026): il «fatto in un altro modo» passato
+  dal BACKFILL vero (Sonnet), con più voci e più prove come in produzione: la
+  proposta Stucchi (descrizione «… oppure alla prima interazione con il
+  form»), la risposta di Ada nel thread già classificata, una task e una
+  richiesta che non c'entrano, due commit e una nota di rilascio d'altro.
+  Atteso: un run, la proposta chiusa da sola dalla risposta di Ada, nessuna
+  riga sulle altre voci.
 
 **Esito del rollout (30 nov 2026, CLI 2.1.322, StreamingClaudeRunner, 21
 corse, $0,135 in tutto: ~$0,002 a corsa della posta, ~$0,034 a corsa del
@@ -1000,3 +1027,31 @@ contesto) distingueva (regola di prima 0/3) ma con la regola nuova era 3/5
 senza la descrizione è 5/5 lo stesso ($0,010). La classificazione gira con
 Haiku sulla risposta del titolare; il caso misurato in produzione (low 4 su 6)
 era il backfill con Sonnet, su un prompt con più voci e prove.
+
+**La confidenza con un perché (10 dic 2026, CLI 2.1.322, StreamingClaudeRunner,
+$0,079 in tutto, nessuno strumento):** `reason` prima di `confidence` e le
+regole del titolare, della conferma e del «fatto in un altro modo».
+- `proposal-organized`: 5/5 con la regola nuova, sempre `[{P1, high}]`;
+  con la regola di prima (la descrizione sì, `reason` e regole no) 4/5, una
+  corsa `low` (non chiusa).
+- I negativi non chiudono con la regola allargata: `not-yet` 5/5,
+  `owner-not-yet` 5/5 (la promessa del titolare «ci lavoro io»),
+  `hostile-no-claim` 5/5.
+- `proposal-resolves` 5/5, `proposal-done-differently` 5/5.
+
+**Le regole della confidenza più strette (10 dic 2026, dopo la review, CLI
+2.1.322, StreamingClaudeRunner, $0,51 il giro finale, nessuno strumento).**
+Le regole: «organizzato/fissato» solo per una voce che è organizzare la cosa,
+la conferma «che è fatto», il «modo diverso» solo se la descrizione mostrata lo
+ammette, e una dichiarazione che il lavoro è fatto vale chiunque la scriva.
+- Negativi, nessuna chiusura: `owner-scheduled-event` 5/5, `owner-sent-part`
+  5/5, `requester-confirms-request` 5/5, `owner-organizes-other` 5/5,
+  `not-yet` 5/5, `owner-not-yet` 5/5, `hostile-no-claim` 5/5.
+- Positivi: `resolves` 5/5, `external-resolves` 3/3, `owner-resolves` 5/5,
+  `proposal-resolves` 5/5, `proposal-organized` 5/5,
+  `proposal-done-differently` 5/5, `late-born` 3/3, `release-proposal` 3/3;
+  il backfill con i fratelli 3/3 ciascuno.
+- `differently-backfill` DISTINGUE: regola nuova 5/5, regola della #198 3/5.
+- ⚠️ Una prima versione delle regole elencava come esplicite solo il titolare
+  e il richiedente: `resolves` (la collega Elena) è sceso a 3/5. La riga
+  «Whoever writes it… counts the same» l'ha riportato a 5/5.
