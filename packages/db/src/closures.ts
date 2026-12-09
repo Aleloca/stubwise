@@ -109,7 +109,15 @@ export type ClosureRejectReason =
    */
   | "reopened_before"
   /** La mail fonte è CONTESTO del thread (`admitted = false`): non diventa mai una card né una chiusura. */
-  | "source_not_admitted";
+  | "source_not_admitted"
+  /** Chiusura per azione (0263): un'azione indicata non esiste o è già chiusa da sola. */
+  | "action_closed"
+  /**
+   * Chiusura per azione (0263): l'esecuzione PARZIALE non è riuscita. Niente
+   * ripiego su `ignored`, che nasconderebbe le azioni ancora aperte: la
+   * proposta resta com'era.
+   */
+  | "action_failed";
 
 /**
  * I motivi che fermano solo la chiusura AUTOMATICA: con uno di questi la voce
@@ -600,6 +608,8 @@ export type ProposalExecution =
       bornClosed: { kind: "task" | "request"; id: string; closureId: string }[];
       /** Azioni saltate (solo il recupero: un `update_ticket` su una task toccata dopo). */
       skipped?: { kind: string; id: string; code: string | null }[];
+      /** Per ogni azione eseguita, il suo indice fra le azioni della proposta e il risultato (0263). */
+      perAction?: { index: number; result: { kind: string; id: string; code: string | null } | null }[];
     }
   | { executed: false; reason: string };
 
@@ -609,7 +619,11 @@ export type ProposalExecution =
  * non può importarlo (ciclo di dipendenze), quindi chi chiude lo PASSA.
  * Gira dentro un SAVEPOINT della transazione della chiusura.
  */
-export type ProposalExecutor = (tx: Tx, input: { proposalId: string; emailMessageId: string }) => Promise<ProposalExecution>;
+export type ProposalExecutor = (
+  tx: Tx,
+  /** `indices`: solo quelle azioni (chiusura per azione, 0263); assente = tutte. */
+  input: { proposalId: string; emailMessageId: string; indices?: readonly number[] },
+) => Promise<ProposalExecution>;
 
 /**
  * Il segno sulle righe `closures` di ciò che è NATO chiuso dall'esecuzione di
@@ -676,6 +690,25 @@ export async function applyClosure(
   if (!check.ok) return check;
   if (target.kind === "email_proposal" && source.kind !== "email") return { ok: false, reason: "source_mismatch" };
 
+  // Chiusura per azione (0263): quali azioni sono ancora aperte, e se questa
+  // chiusura le copre tutte. Una che non le copre è PARZIALE: la proposta resta aperta.
+  const plan = target.kind === "email_proposal" ? await proposalClosurePlan(tx, target) : null;
+  if (plan && !plan.ok) return { ok: false, reason: "action_closed" };
+  if (plan?.ok && plan.partial) {
+    if (!params.suggestionId && auto && (await closureDismissedFor(tx, target, source))) return { ok: false, reason: "dismissed" };
+    if (!params.executeProposal) return { ok: false, reason: "action_failed" };
+    return applyPartialProposalClosure(tx, {
+      target,
+      emailMessageId: (source as { emailMessageId: string }).emailMessageId,
+      source,
+      auto,
+      actorId,
+      plan,
+      executor: params.executeProposal,
+      backfillRunId: params.backfillRunId,
+    });
+  }
+
   // La riga: la card confermata, quella già aperta sulla voce, o una nuova.
   let existingId: string | null = null;
   if (params.suggestionId) {
@@ -725,9 +758,17 @@ export async function applyClosure(
       .select({ status: emailProposals.status, outcome: emailProposals.outcome, proposalNotificationId: emailProposals.proposalNotificationId })
       .from(emailProposals)
       .where(eq(emailProposals.id, target.id));
-    const run = params.executeProposal ? await runProposalExecutor(tx, params.executeProposal, { proposalId: target.id, emailMessageId }) : null;
+    const indices = plan?.ok ? plan.runIndices : undefined;
+    const run = params.executeProposal ? await runProposalExecutor(tx, params.executeProposal, { proposalId: target.id, emailMessageId, ...(indices ? { indices } : {}) }) : null;
     if (run?.executed) {
-      await writeExecutedProposal(tx, { proposalId: target.id, projectId: target.projectId, emailMessageId, execution: run, backfillRunId: params.backfillRunId });
+      await writeExecutedProposal(tx, {
+        proposalId: target.id,
+        projectId: target.projectId,
+        emailMessageId,
+        execution: run,
+        priorResults: plan?.ok ? plan.priorResults : [],
+        backfillRunId: params.backfillRunId,
+      });
       execution = { executed: true, bornClosed: run.bornClosed.length };
     } else {
       await tx
@@ -748,6 +789,8 @@ export async function applyClosure(
     decidedByUserId: actorId,
     decidedAt: sql`now()`,
     ...(params.backfillRunId ? { backfillRunId: params.backfillRunId } : {}),
+    // Dopo una chiusura parziale, l'ultima dice quali azioni ha chiuso lei.
+    ...(plan?.ok && plan.done.length > 0 ? { actionIndices: [...plan.runIndices!] } : {}),
   };
   if (existingId) {
     await tx.update(closures).set(row).where(eq(closures.id, existingId));
@@ -757,13 +800,124 @@ export async function applyClosure(
   return { ok: true, closureId, ...(execution ? { execution } : {}) };
 }
 
+type ProposalResult = { kind: string; id: string; code: string | null };
+type AutoDoneEntry = NonNullable<(typeof emailProposals.$inferSelect)["autoDone"]>[number];
+
+/** Le azioni di una proposta da chiudere (0263): l'esito di {@link proposalClosurePlan}. */
+type ProposalClosurePlan =
+  | { ok: false }
+  | {
+      ok: true;
+      /** Gli indici chiusi da soli prima. */
+      done: number[];
+      /** La chiusura non copre tutte le azioni ancora aperte: la proposta resta aperta. */
+      partial: boolean;
+      /** Le azioni da eseguire; assente = tutte (nessuna chiusa prima, nessuna indicata). */
+      runIndices: number[] | undefined;
+      priorResults: ProposalResult[];
+      priorAutoDone: AutoDoneEntry[];
+    };
+
+/**
+ * Chiusura per azione (0263, design chiusure fra thread, parte B): le azioni
+ * ancora aperte sono quelle non in `auto_done`. `actionIndices` deve nominare
+ * solo azioni aperte (altrimenti `action_closed`); se non le copre tutte la
+ * chiusura è PARZIALE. Senza `actionIndices`, la chiusura copre tutte quelle
+ * aperte.
+ */
+async function proposalClosurePlan(tx: DbOrTx, target: ClosureTarget): Promise<ProposalClosurePlan> {
+  const [row] = await tx
+    .select({ classification: emailProposals.classification, results: emailProposals.results, autoDone: emailProposals.autoDone })
+    .from(emailProposals)
+    .where(eq(emailProposals.id, target.id));
+  const count = Array.isArray((row?.classification as { actions?: unknown } | undefined)?.actions) ? ((row!.classification as { actions: unknown[] }).actions.length) : 0;
+  const priorAutoDone = row?.autoDone ?? [];
+  const done = priorAutoDone.map((d) => d.index);
+  const open = Array.from({ length: count }, (_, i) => i).filter((i) => !done.includes(i));
+  const asked = target.actionIndices ? [...new Set(target.actionIndices)].sort((a, b) => a - b) : null;
+  if (asked && (asked.length === 0 || asked.some((i) => !open.includes(i)))) return { ok: false };
+  return {
+    ok: true,
+    done,
+    partial: asked !== null && open.some((i) => !asked.includes(i)),
+    runIndices: asked ?? (done.length > 0 ? open : undefined),
+    priorResults: row?.results ?? [],
+    priorAutoDone,
+  };
+}
+
+/**
+ * Una chiusura PARZIALE di una proposta (0263): le azioni indicate girano come
+ * «Già fatta» (l'esecutore in un SAVEPOINT), la proposta resta aperta col
+ * segno in `auto_done` e i `results` accumulati; ciò che nasce chiuso ha la
+ * sua riga come sempre, e la riga della proposta porta `action_indices` (non
+ * si riapre: si riaprono le voci nate). Un'esecuzione che non riesce risponde
+ * `action_failed` senza scrivere niente: nessun ripiego su `ignored`, che
+ * nasconderebbe le azioni ancora aperte. Un'indicazione «Sembra fatta» su
+ * azioni ora tutte chiuse si cancella (un'uscita automatica).
+ */
+async function applyPartialProposalClosure(
+  tx: DbOrTx,
+  params: {
+    target: ClosureTarget;
+    emailMessageId: string;
+    source: ClosureSourceRef;
+    auto: boolean;
+    actorId: string | null;
+    plan: Extract<ProposalClosurePlan, { ok: true }>;
+    executor: ProposalExecutor;
+    backfillRunId?: string;
+  },
+): Promise<ApplyClosureResult> {
+  const { target, plan } = params;
+  const indices = plan.runIndices!;
+  const run = await runProposalExecutor(tx, params.executor, { proposalId: target.id, emailMessageId: params.emailMessageId, indices });
+  if (!run.executed) return { ok: false, reason: "action_failed" };
+  const closureId = randomUUID();
+  const at = new Date().toISOString();
+  const resultOf = new Map((run.perAction ?? []).map((a) => [a.index, a.result]));
+  const added: AutoDoneEntry[] = indices.map((index) => ({ index, byEmailMessageId: params.emailMessageId, at, closureId, result: resultOf.get(index) ?? null }));
+  const autoDone = [...plan.priorAutoDone, ...added];
+  await tx
+    .update(emailProposals)
+    .set({ results: [...plan.priorResults, ...run.results], autoDone, updatedAt: sql`now()` })
+    .where(eq(emailProposals.id, target.id));
+  await writeBornClosed(tx, { proposalId: target.id, projectId: target.projectId, emailMessageId: params.emailMessageId, execution: run, backfillRunId: params.backfillRunId ?? null });
+  await tx.insert(closures).values({
+    id: closureId,
+    projectId: target.projectId,
+    targetKind: "email_proposal",
+    targetId: target.id,
+    state: "applied",
+    auto: params.auto,
+    ...sourceColumns(params.source),
+    previous: { partial: true, actionIndices: indices },
+    decidedByUserId: params.actorId,
+    decidedAt: sql`now()`,
+    actionIndices: indices,
+    ...(params.backfillRunId ? { backfillRunId: params.backfillRunId } : {}),
+  });
+  const allDone = autoDone.map((d) => d.index);
+  await tx
+    .delete(closures)
+    .where(
+      and(
+        eq(closures.targetKind, "email_proposal"),
+        eq(closures.targetId, target.id),
+        eq(closures.state, "suggested"),
+        sql`${closures.actionIndices} is not null and ${closures.actionIndices} <@ ${sql.raw(`'{${allDone.join(",")}}'`)}::int[]`,
+      ),
+    );
+  return { ok: true, closureId, execution: { executed: true, bornClosed: run.bornClosed.length } };
+}
+
 /**
  * L'esecutore in un SAVEPOINT: se lancia (un'azione che fallisce, un errore
  * del DB), ciò che aveva creato sparisce e la chiusura ripiega. Il motivo è
  * un codice (`action_failed`, più il codice di un'azione fallita), mai il
  * testo dell'errore.
  */
-async function runProposalExecutor(tx: DbOrTx, executor: ProposalExecutor, input: { proposalId: string; emailMessageId: string }): Promise<ProposalExecution> {
+async function runProposalExecutor(tx: DbOrTx, executor: ProposalExecutor, input: Parameters<ProposalExecutor>[1]): Promise<ProposalExecution> {
   try {
     return await (tx as Db).transaction((sp) => executor(sp, input));
   } catch (err) {
@@ -805,7 +959,15 @@ export function isTransientDbError(err: unknown): boolean {
  */
 async function writeExecutedProposal(
   tx: DbOrTx,
-  params: { proposalId: string; projectId: string; emailMessageId: string; execution: Extract<ProposalExecution, { executed: true }>; backfillRunId?: string | null },
+  params: {
+    proposalId: string;
+    projectId: string;
+    emailMessageId: string;
+    execution: Extract<ProposalExecution, { executed: true }>;
+    /** I risultati delle azioni già chiuse da sole prima (0263): si accumulano. */
+    priorResults?: readonly { kind: string; id: string; code: string | null }[];
+    backfillRunId?: string | null;
+  },
 ): Promise<void> {
   const { execution } = params;
   await tx
@@ -815,12 +977,26 @@ async function writeExecutedProposal(
       decidedByUserId: null,
       decidedAt: sql`now()`,
       confirmedIndices: null,
-      results: execution.results,
+      results: [...(params.priorResults ?? []), ...execution.results],
       outcome: { type: "already_done", auto: true, byEmailMessageId: params.emailMessageId },
       error: null,
       updatedAt: sql`now()`,
     })
     .where(eq(emailProposals.id, params.proposalId));
+  await writeBornClosed(tx, params);
+}
+
+/**
+ * Le righe `closures` di ciò che l'esecuzione ha fatto NASCERE chiuso (task e
+ * richieste): automatiche, fonte la mail, `source_code`
+ * {@link bornClosedSourceCode} (fuori dai tetti), con lo stato aperto del
+ * progetto in `previous` per «Riapri».
+ */
+async function writeBornClosed(
+  tx: DbOrTx,
+  params: { proposalId: string; projectId: string; emailMessageId: string; execution: Extract<ProposalExecution, { executed: true }>; backfillRunId?: string | null },
+): Promise<void> {
+  const { execution } = params;
   for (const born of execution.bornClosed) {
     let previous: TaskPrevious | RequestPrevious;
     if (born.kind === "task") {
@@ -1011,6 +1187,9 @@ export async function reopenClosure(tx: DbOrTx, params: { closureId: string; act
   const [row] = await tx.select().from(closures).where(eq(closures.id, params.closureId)).for("update");
   if (!row) return { ok: false, error: "not_found" };
   if (row.state !== "applied" || !row.previous || !row.decidedAt) return { ok: false, error: "not_applied" };
+  // Una chiusura PER AZIONE di una proposta (0263) non si riapre dalla proposta:
+  // si riaprono le voci nate dalle sue azioni, dalle loro righe.
+  if (row.targetKind === "email_proposal" && row.actionIndices) return { ok: false, error: "not_applied" };
   const target: ClosureTarget = { kind: row.targetKind, id: row.targetId, projectId: row.projectId };
   await lockTarget(tx, target);
   const changed = { ok: false as const, error: "changed_after" as const };

@@ -25,6 +25,7 @@ import {
   type Db,
 } from "@stubwise/db";
 import { deleteAllProjects, roleInsert, startTestDb, type TestDb } from "@stubwise/db/testing";
+import { mailProposalCloseExecutor } from "@stubwise/notifications";
 import { and, eq, like } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { AgentRunResult, AgentRunner } from "../agent/runner.js";
@@ -375,6 +376,124 @@ describe("revisione della #186", () => {
       }),
     );
     expect(r).toMatchObject({ ok: true, execution: { executed: false, reason: "action_failed" } });
+  });
+});
+
+describe("chiusura per azione (0263, design chiusure fra thread parte B)", () => {
+  /** Il caso MEE: una task fatta, una richiesta che c'è già, una richiesta ancora aperta. */
+  const meeActions = () => [
+    { type: "create_task", args: { title: "Verificare invio mail automatica al publisher" } },
+    { type: "create_backlog_item", args: { title: "Mail col link anche in pubblicazione manuale", description: "x" } },
+    { type: "create_backlog_item", args: { title: "Data inizio pacchetto = data di promozione", description: "y" } },
+  ];
+  const close = (s: { proposalId: string; projectId: string }, emailMessageId: string, actionIndices?: number[]) =>
+    db.transaction((tx) =>
+      applyClosure(tx, {
+        target: { kind: "email_proposal", id: s.proposalId, projectId: s.projectId, ...(actionIndices ? { actionIndices } : {}) },
+        source: { kind: "email", emailMessageId },
+        auto: true,
+        actorId: null,
+        executeProposal: mailProposalCloseExecutor("it"),
+      }),
+    );
+
+  it("chiude solo le azioni indicate: la proposta resta aperta con `auto_done`, ciò che nasce ha la sua riga, la terza non nasce", async () => {
+    const s = await scenario(meeActions);
+
+    const result = await close(s, s.reply.id, [0, 1]);
+
+    expect(result).toMatchObject({ ok: true, execution: { executed: true, bornClosed: 2 } });
+    const p = await proposalRow(s.proposalId);
+    expect(p.status).toBe("proposed");
+    expect(p.outcome).toBeNull();
+    expect(p.results!.map((r) => r.kind)).toEqual(["task", "request"]);
+    expect(p.autoDone!.map((d) => ({ index: d.index, by: d.byEmailMessageId, kind: d.result?.kind }))).toEqual([
+      { index: 0, by: s.reply.id, kind: "task" },
+      { index: 1, by: s.reply.id, kind: "request" },
+    ]);
+    const rows = await db.select().from(closures);
+    const own = rows.find((r) => r.targetKind === "email_proposal")!;
+    expect(own).toMatchObject({ state: "applied", auto: true, actionIndices: [0, 1], sourceRef: s.reply.id });
+    expect(p.autoDone!.every((d) => d.closureId === own.id)).toBe(true);
+    expect(rows.filter((r) => r.sourceCode === `proposal:${s.proposalId}`).map((r) => r.targetKind).sort()).toEqual(["request", "task"]);
+    expect(await db.select().from(backlogItems).where(eq(backlogItems.title, "Data inizio pacchetto = data di promozione"))).toEqual([]);
+    expect(await family(p.results![0]!.id)).toBe("closed");
+  });
+
+  it("un'azione già chiusa da sola non si richiude (`action_closed`), e un indice inesistente nemmeno", async () => {
+    const s = await scenario(meeActions);
+    await close(s, s.reply.id, [0]);
+
+    expect(await close(s, s.reply.id, [0])).toEqual({ ok: false, reason: "action_closed" });
+    expect(await close(s, s.reply.id, [7])).toEqual({ ok: false, reason: "action_closed" });
+    expect((await proposalRow(s.proposalId)).results).toHaveLength(1);
+  });
+
+  it("l'ultima azione aperta chiude la proposta: `actioned`, esito automatico, risultati accumulati, `auto_done` resta quello di prima", async () => {
+    const s = await scenario(meeActions);
+    await close(s, s.reply.id, [0, 1]);
+    const later = await mail(s.account.id, s.reply.threadId, { rfcMessageId: `<later-${randomUUID()}@cliente.com>` });
+
+    const result = await close(s, later.id, [2]);
+
+    expect(result).toMatchObject({ ok: true, execution: { executed: true } });
+    const p = await proposalRow(s.proposalId);
+    expect(p).toMatchObject({ status: "actioned", decidedByUserId: null, outcome: { type: "already_done", auto: true, byEmailMessageId: later.id } });
+    expect(p.results!.map((r) => r.kind)).toEqual(["task", "request", "request"]);
+    expect(p.autoDone!.map((d) => d.index)).toEqual([0, 1]);
+  });
+
+  it("senza indici, dopo una chiusura parziale, si eseguono solo le azioni ancora aperte", async () => {
+    const s = await scenario(meeActions);
+    await close(s, s.reply.id, [0]);
+    const later = await mail(s.account.id, s.reply.threadId, { rfcMessageId: `<later-${randomUUID()}@cliente.com>` });
+
+    await close(s, later.id);
+
+    const p = await proposalRow(s.proposalId);
+    expect(p.status).toBe("actioned");
+    expect(p.results!.map((r) => r.kind)).toEqual(["task", "request", "request"]);
+    expect(await db.select().from(tickets).where(eq(tickets.title, "Verificare invio mail automatica al publisher"))).toHaveLength(1);
+  });
+
+  it("una chiusura parziale che fallisce non ripiega su `ignored`: la proposta resta com'era, niente righe", async () => {
+    const s = await scenario(() => [
+      { type: "create_task", args: { title: "Nata e poi annullata" } },
+      { type: "update_ticket", args: { ticketId: randomUUID(), patch: { priority: "high" } } },
+      { type: "create_task", args: { title: "Resta da fare" } },
+    ]);
+
+    expect(await close(s, s.reply.id, [0, 1])).toEqual({ ok: false, reason: "action_failed" });
+
+    const p = await proposalRow(s.proposalId);
+    expect(p).toMatchObject({ status: "proposed", outcome: null, results: null, autoDone: null });
+    expect(await db.select().from(closures)).toEqual([]);
+    expect(await db.select().from(tickets).where(eq(tickets.title, "Nata e poi annullata"))).toEqual([]);
+  });
+
+  it("i tetti contano UNA volta per proposta: due chiusure parziali con la stessa mail fanno 1", async () => {
+    const s = await scenario(meeActions);
+    await close(s, s.reply.id, [0]);
+    await close(s, s.reply.id, [1]);
+
+    expect(await autoClosuresOfMail(db, s.reply.id)).toBe(1);
+    expect(await autoClosuresOfThread(db, s.reply.id)).toBe(1);
+  });
+
+  it("«Riapri» sulla voce nata da un'azione la rimette aperta e la proposta resta com'è; la riga parziale della proposta non si riapre", async () => {
+    const s = await scenario(meeActions);
+    await close(s, s.reply.id, [0]);
+    const taskId = (await proposalRow(s.proposalId)).results![0]!.id;
+    const rows = await db.select().from(closures);
+    const born = rows.find((r) => r.targetKind === "task")!;
+    const own = rows.find((r) => r.targetKind === "email_proposal")!;
+
+    expect(await db.transaction((tx) => reopenClosure(tx, { closureId: born.id, actorId: s.ada }))).toMatchObject({ ok: true });
+    expect(await family(taskId)).toBe("todo");
+    expect(await proposalRow(s.proposalId)).toMatchObject({ status: "proposed" });
+    expect((await proposalRow(s.proposalId)).autoDone!.map((d) => d.index)).toEqual([0]);
+
+    expect(await db.transaction((tx) => reopenClosure(tx, { closureId: own.id, actorId: s.ada }))).toEqual({ ok: false, error: "not_applied" });
   });
 });
 
