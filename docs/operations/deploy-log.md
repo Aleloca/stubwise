@@ -8581,7 +8581,8 @@ deploy o di un rollback che la tocca.
                       and coalesce(e.payload->>'closureId', '') <> c.id::text);
 
   -- 2. la proposta CHIUSA dal giro (la sua chiusura finale, non un parziale) torna chiusa da una mail come prima del 3 dic 2026;
-  --    restano le azioni chiuse da sole FUORI dal giro (0263: `auto_done` e i loro `results`), e la riga della chiusura (per «Riapri»)
+  --    restano le azioni chiuse da sole FUORI dal giro (0263: `auto_done` e i loro `results`), e la riga della chiusura (per «Riapri»;
+  --    se la chiusura finale venne dopo un parziale ha `action_indices` e non si riapre: la proposta si ripropone dalla Posta)
   with giri(id) as (values ('<giro>'::uuid)),
   del_giro as (select c.id from closures c where c.backfill_run_id in (select id from giri)
                 and c.target_kind = 'email_proposal' and c.state = 'applied')
