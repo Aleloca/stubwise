@@ -162,6 +162,12 @@ export const classifyV2OutputSchema = z.object({
     .max(10)
     .default([]),
   uncertainProjectIds: z.array(z.string()).max(10).default([]),
+  /**
+   * «Quale progetto?» solo se c'è LAVORO (0263, Task 15): vero solo se la mail
+   * chiede al team di fare qualcosa. Assente o illeggibile = falso: la mail è
+   * ignorata con l'esito `no_work`, nessuna card.
+   */
+  uncertainWork: z.boolean().catch(false).default(false),
   /** Solo se il prompt mostra proposte aperte del thread; un valore fuori vocabolario vale il default. */
   threadRelation: z.enum(THREAD_RELATIONS).catch(DEFAULT_THREAD_RELATION).default(DEFAULT_THREAD_RELATION),
   /** Area 8, «Clienti in attesa» (J1): tollerato assente o malformato (lo si valida a parte). */
@@ -220,7 +226,7 @@ export function isoDateOrNull(raw: string | null | undefined): string | null {
  * classificazione di prima).
  */
 export function revalidateV2(
-  output: Omit<ClassifyV2Output, "threadRelation" | "reply" | "resolutions">,
+  output: Omit<ClassifyV2Output, "threadRelation" | "reply" | "resolutions" | "uncertainWork">,
   candidates: readonly CandidateProject[],
   maxProjects: number,
 ): {
@@ -499,12 +505,14 @@ export function buildClassifyV2Prompt(
       : []),
     "",
     "Return: {\"importance\": \"high\"|\"normal\"|\"low\", \"dueDate\": \"YYYY-MM-DD\"|null, \"summary\": string,",
-    ` \"projects\": [{\"projectId\": string, \"proposals\": [Proposal]}], \"uncertainProjectIds\": [string]${open.length > 0 ? `, \"threadRelation\": \"integrates\"|\"replaces\"|\"new_request\"` : ""}${resolvable ? `, \"resolutions\": [{\"target\": \"T1\", \"confidence\": \"high\"|\"low\"}]` : ""}${input.reply ? `, ${REPLY_FIELD_SHAPE}` : ""}}`,
+    ` \"projects\": [{\"projectId\": string, \"proposals\": [Proposal]}], \"uncertainProjectIds\": [string], \"uncertainWork\": true|false${open.length > 0 ? `, \"threadRelation\": \"integrates\"|\"replaces\"|\"new_request\"` : ""}${resolvable ? `, \"resolutions\": [{\"target\": \"T1\", \"confidence\": \"high\"|\"low\"}]` : ""}${input.reply ? `, ${REPLY_FIELD_SHAPE}` : ""}}`,
     "- importance: high = someone needs an action or answer soon (a deadline, a blocker, an explicit urgency);",
     "  low = newsletters, notifications, FYI; normal otherwise.",
     "- dueDate: the date by which something is asked, if the email states one; else null.",
     "- projects: ONLY ids from the candidate list. Put a project only if the email is about it.",
     "  If it could be about two or more candidates and you cannot tell which, leave projects empty and list them in uncertainProjectIds.",
+    "- uncertainWork: only with uncertainProjectIds. true if the email asks the team to do something (even a short request,",
+    "  \"can you fix X?\"); false if it only informs (a notice, an FYI, a newsletter, a confirmation that needs no action).",
     "- Proposal: usually ONE create_task; a create_backlog_item when it is a wish or request, not concrete work. Types:",
     "  create_task {title, description, assigneeId?: a member id, dueDate?}; create_backlog_item {title, description};",
     "  update_ticket {ticketNumber, status?, priority?, assigneeId?}; comment_ticket {ticketNumber, body};",
@@ -944,13 +952,18 @@ async function classifyOne(
   }
   const result = revalidateV2(parsed, candidates, deps.maxProjectsPerMessage ?? GMAIL_MAX_PROJECTS_PER_MESSAGE);
   const withActions = result.projects.filter((p) => p.actions.length > 0);
-  const hasProposal = withActions.length > 0 || result.uncertainProjectIds.length > 0;
+  // «Quale progetto?» solo con del LAVORO da fare (0263, Task 15): una mail
+  // informativa incerta fra due progetti non diventa una card, e la posta dice
+  // perché non ha prodotto niente (`outcome.type = "no_work"`).
+  const chooseWithWork = withActions.length === 0 && result.uncertainProjectIds.length > 0 && parsed.uncertainWork;
+  const noWork = withActions.length === 0 && result.uncertainProjectIds.length > 0 && !parsed.uncertainWork;
+  const hasProposal = withActions.length > 0 || chooseWithWork;
   const key = proposalKey(message);
   // `integrates`/`replaces` chiudono le aperte del thread, ma SOLO quelle di un
   // progetto su cui nasce la nuova (sopravvissuto alla rivalidazione, o fra gli
   // incerti di una «Quale progetto?»): mai la vecchia chiusa senza una nuova
   // per chi la riceveva (revisione della #164).
-  const survivors = new Set(withActions.length > 0 ? withActions.map((p) => p.projectId) : result.uncertainProjectIds);
+  const survivors = new Set(withActions.length > 0 ? withActions.map((p) => p.projectId) : chooseWithWork ? result.uncertainProjectIds : []);
   const supersedes = hasProposal && parsed.threadRelation !== "new_request" ? openProposals.filter((p) => survivors.has(p.projectId)) : [];
   const supersedesField = supersedes.length > 0 ? { supersedesProposalIds: supersedes.map((p) => p.id) } : {};
   const now = new Date();
@@ -965,6 +978,7 @@ async function classifyOne(
         scopeProjectIds: result.projects.map((p) => p.projectId),
         projectId: result.projects.length === 1 ? result.projects[0]!.projectId : null,
         status: hasProposal ? "classified" : "ignored",
+        ...(noWork ? { outcome: { type: "no_work", uncertainProjectIds: result.uncertainProjectIds } } : {}),
       })
       .where(eq(emailMessages.id, message.id));
     for (const project of withActions) {
@@ -982,7 +996,7 @@ async function classifyOne(
         // Un'altra casella l'ha già creata (stessa email): una proposta sola.
         .onConflictDoNothing();
     }
-    if (withActions.length === 0 && result.uncertainProjectIds.length > 0) {
+    if (chooseWithWork) {
       const classification: ClassifyV2ProposalClassification = {
         version: 2,
         summary: result.summary,
