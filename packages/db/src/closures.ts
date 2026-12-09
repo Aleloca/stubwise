@@ -1096,17 +1096,20 @@ async function applyPartialProposalClosure(
     actionIndices: indices,
     ...(params.backfillRunId ? { backfillRunId: params.backfillRunId } : {}),
   });
-  const allDone = autoDone.map((d) => d.index);
-  await tx
-    .delete(closures)
-    .where(
-      and(
-        eq(closures.targetKind, "email_proposal"),
-        eq(closures.targetId, target.id),
-        eq(closures.state, "suggested"),
-        sql`${closures.actionIndices} is not null and ${closures.actionIndices} <@ ${sql.raw(`'{${allDone.join(",")}}'`)}::int[]`,
-      ),
-    );
+  // La card «Sembra fatta» della proposta (review della #201): le azioni appena
+  // chiuse escono dalle sue `action_indices`, e senza più azioni si cancella
+  // (un'uscita automatica). Una card sulla proposta intera (null) resta.
+  const closedNow = new Set(indices);
+  const [hint] = await tx
+    .select({ id: closures.id, actionIndices: closures.actionIndices })
+    .from(closures)
+    .where(and(eq(closures.targetKind, "email_proposal"), eq(closures.targetId, target.id), eq(closures.state, "suggested")))
+    .for("update");
+  if (hint?.actionIndices) {
+    const left = hint.actionIndices.filter((i) => !closedNow.has(i));
+    if (left.length === 0) await tx.delete(closures).where(eq(closures.id, hint.id));
+    else if (left.length !== hint.actionIndices.length) await tx.update(closures).set({ actionIndices: left }).where(eq(closures.id, hint.id));
+  }
   return { ok: true, closureId, execution: { executed: true, bornClosed: run.bornClosed.length } };
 }
 

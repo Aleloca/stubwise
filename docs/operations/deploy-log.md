@@ -9284,7 +9284,11 @@ deploy o di un rollback che la tocca.
     pinnato, esiti nel README del golden.
 
   **Migrazione 0263**, solo additiva: `email_proposals.auto_done` (jsonb) e
-  `closures.action_indices` (integer[]), nullable. Nessuna env. Changeset
+  `closures.action_indices` (integer[]), nullable, più
+  `closures.cross_thread` (boolean, default false). Una chiusura o una card
+  da una mail di un altro thread mostra mittente ed estratto solo a chi è
+  fra gli indirizzi di quella mail; nello stesso thread resta la Scelta 7.
+  Nessuna env. Changeset
   `mcp-azioni-fatte-da-sole` (patch di `@stubwise/mcp` e
   `@stubwise/claude-plugin`): esce con Release dopo il merge, poi si
   verifica con `npm view @stubwise/mcp version`.
@@ -9343,4 +9347,5 @@ deploy o di un rollback che la tocca.
           and state in ('suggested', 'applied');
        ```
     Poi l'immagine vecchia di `worker`, e `server` e `caddy` insieme. La
-    0263 non si annulla: le due colonne nullable sono innocue.
+    0263 non si annulla: le tre colonne (nullable o con default) sono
+    innocue.
