@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -13,6 +14,7 @@ import {
   useSessionPersonId,
   useTasks,
 } from "../../data/queries";
+import { featureIntegrated } from "../../data/integration";
 import type { MailProposalView, Person, Project, ProposedAction } from "../../data/types";
 import { can, useViewer } from "../../data/viewing";
 import { useReauth } from "../../layout/useReauth";
@@ -484,6 +486,24 @@ export function MailProposalCard({
         {view.sharedWith.length > 0 && (
           <p className="text-xs text-ink-muted">
             {t("mail.proposal.alsoFor", { names: view.sharedWith.map((x) => x.name).join(", ") })}
+          </p>
+        )}
+        {/* Proposte superate, parte C: un rilascio sembra averla risolta. Solo
+            un'indicazione: decidono i bottoni di sempre. */}
+        {p.seemsDoneBy && (
+          <p data-seems-done={p.seemsDoneBy.releaseId} className="text-xs text-ink-muted">
+            {t("mail.proposal.seemsDone")}{" "}
+            {code && featureIntegrated("releases") ? (
+              <Link
+                to="/p/$code/releases/$release"
+                params={{ code, release: p.seemsDoneBy.code }}
+                className="num font-semibold text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-ink"
+              >
+                {p.seemsDoneBy.code}
+              </Link>
+            ) : (
+              <span className="num font-semibold text-ink">{p.seemsDoneBy.code}</span>
+            )}
           </p>
         )}
       </header>

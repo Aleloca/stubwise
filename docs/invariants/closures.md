@@ -123,7 +123,9 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
     restano. `--dry` dice quali azioni eseguirebbe.
 - Il resto diventa una card: `low` su task o richiesta, tetto pieno,
   `CLOSURES_AUTO=false`, voce occupata. **Una proposta aperta non diventa
-  mai una card**, perché è già una card davanti ai suoi destinatari.
+  mai una card a sé**, perché è già una card davanti ai suoi destinatari; un
+  rilascio che la risolve lo dice sulla sua card (vedi «I rilasci sulle
+  proposte»).
 - Una copia della stessa mail in un'altra casella (`copyFromTwin`) NON rifà
   le risoluzioni.
 - Golden: `pnpm --filter @stubwise/worker golden:closures`, con lo scenario
@@ -138,6 +140,39 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   mai la nota.
 - Più i codici nominati negli oggetti dei commit (a parola intera).
 - Mai `applyClosure`. Un errore delle card non ferma la nota.
+
+## I rilasci sulle proposte
+
+Design `docs/plans/2026-12-09-proposte-superate-design.md`, parte C (9 dic
+2026).
+
+- La nota vede anche le proposte condivise aperte del progetto
+  (`mail_recipients`, `classified`/`proposed`), mai quelle «Quale progetto?»
+  (`uncertain_project_ids` della mail non vuoto): le più vecchie, al più 20,
+  con lo stesso limite delle task (progetto con codice, Docs notturni accesi,
+  materiale non di rumore).
+- Il codice è SINTETICO (`P1`…, mappato in memoria) e il riassunto sta in un
+  elenco a sé, fra i delimitatori `<<<` `>>>`: nasce da una mail. Gli oggetti
+  dei commit non nominano le proposte (`codesInSubjects` le salta).
+- Un codice risolto → `suggestClosure` con fonte `release` sulla proposta.
+  `revalidateTarget` lo accetta solo senza `auto` (stesso progetto, proposta
+  aperta); con `auto` è `source_mismatch`, e `applyClosure` lo rifiuta
+  sempre: **un rilascio non chiude MAI una proposta**.
+- La riga NON è una card a sé: le card «Sembra fatta» di Decide escludono
+  `target_kind = 'email_proposal'`. La card della proposta mostra «Sembra
+  fatta · rilascio <codice>» col link al rilascio: `seemsDoneBy`, DERIVATO a
+  lettura (una query per pagina), solo su una proposta aperta, mai scritto
+  nel jsonb della notifica. Nessun bottone nuovo.
+- **Ogni uscita della proposta dallo stato aperto chiude la riga**, nella sua
+  transazione, con `settleProposalSuggestion` dello scrittore: Confirm e
+  Already done → `applied`; Ignore, conferma fallita, «Sposta su un altro
+  progetto», scelta del progetto (prima del DELETE), superata nel thread,
+  `no_recipients` → `dismissed`. La conferma con membri passa dalla
+  conferma. Allo spostamento l'indicazione NON passa alla proposta nuova.
+  Una chiusura dalla posta (`applyClosure`) usa già la riga aperta della voce.
+- Chi chiude una proposta da una strada NUOVA chiami
+  `settleProposalSuggestion`: una riga rimasta `suggested` non si vede (la
+  vista la mostra solo su una proposta aperta), ma il rollback la conta.
 
 ## Il backfill: lo script sulle voci aperte
 
