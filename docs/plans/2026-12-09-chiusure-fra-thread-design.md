@@ -1,4 +1,11 @@
-# Chiusure fra thread: una mail inviata chiude una proposta di un altro thread
+# Chiusure fra thread e chiusura per azione
+
+Due parti: (A) una mail inviata chiude una proposta di un altro thread;
+(B) una mail chiude solo ALCUNE azioni di una proposta, e la card resta con
+le altre. Le due parti si combinano (un'azione si chiude anche da un altro
+thread).
+
+# Parte A — Chiusure fra thread
 
 9 dic 2026. Parte dal ramo `fix/descrizione-proposte-chiusure` (54: azioni con
 descrizione nel titolo della voce, `reason` prima di `confidence`, regola del
@@ -121,10 +128,11 @@ l'autore autenticato è la persona che vede la proposta. Restano:
 
 In più, due freni pensati per gli errori del modello, non per un attaccante:
 
-- **Al più 1 chiusura fra thread per mail.** Il tetto 2 per mail resta in
-  tutto: una mail che dice «fatto» in un altro thread chiude una cosa, non
-  due.
-- **Nessuna chiusura quando nello stesso run due o più `X` sono `high`.**
+- **Al più 1 proposta chiusa fra thread per mail** (deciso, non 2 come il
+  tetto della posta). Il tetto 2 per mail resta in tutto: una mail che dice
+  «fatto» in un altro thread chiude una cosa, non due.
+- **Nessuna chiusura quando nello stesso run sono `high` due o più proposte
+  `X` diverse** (più azioni della stessa proposta, parte B, non contano).
   Si chiude solo se l'`X` `high` è uno solo. Due candidate simili
   («incontro con Trustpilot» e «incontro con Trustpilot per il rinnovo»)
   con la stessa mail sono il caso in cui la scelta è un tiro di dado.
@@ -172,6 +180,165 @@ di oggi (`resolutions` accetta solo id del thread) diventa «id del thread o
   thread che parla d'altro («Ti mando il preventivo aggiornato»). Si
   asserisce che la proposta resta aperta e che non c'è nessuna riga.
 
+# Parte B — Chiusura per azione
+
+## Il problema
+
+Caso reale: la proposta MEE `e1778c8a` ha tre azioni.
+
+1. task «Verificare invio mail automatica al publisher»;
+2. richiesta «mail col link anche in pubblicazione manuale»;
+3. richiesta «data inizio pacchetto = data di promozione».
+
+Nel thread:
+
+- la 1 è fatta: il titolare risponde il 3 dic alle 16:28, alle 17:26 arriva
+  l'avviso arancione, poi Elena scrive «Mi sembra perfetto!»;
+- la 2 esiste già (Elena: «ah ok»);
+- la 3 è aperta (Elena: «mi consulto con Michela», poi silenzio).
+
+Oggi una chiusura riguarda la proposta INTERA, quindi questa giustamente
+resta aperta. Il maintainer vuole che si chiudano da sole la 1 e la 2 e che
+la card resti con la sola 3.
+
+## B1. Come il modello indica le azioni: un id per azione
+
+Una proposta con due o più azioni si mostra con una riga per azione: `P1.1`,
+`P1.2`, `P1.3`. Ogni riga ha il tipo, il titolo con la descrizione (la regola
+di 54) e, sotto, il contesto della mail. Una proposta con una sola azione
+resta `P1`. In `resolutions` il modello dà un target per azione, ognuno col
+suo `reason` e la sua `confidence`.
+
+Scelto rispetto a `P1` con `"actions": [indici]` per tre motivi:
+
+- il `reason` e la `confidence` di 54 diventano per azione, che è proprio
+  la granularità del giudizio (la 1 è «fatta», la 3 no);
+- la difesa resta la stessa: un id corto mappato in codice, uno
+  sconosciuto si scarta, e non c'è un secondo livello di indici da
+  validare;
+- un target per azione si legge da solo nel log e nei golden.
+
+La mappa porta `{ proposalId, index }`. Chiudere la proposta intera
+significa dare `high` a tutte le sue azioni. Vale per l'elenco del thread,
+per l'elenco `X` della parte A (`X1.2`), per la rilettura, per il backfill
+(`P1.2`) e per la nota di rilascio (un codice per azione nel `RESOLVES`).
+
+## B2. Cosa succede a un'azione chiusa
+
+- **«Già fatta», con lo stesso esecutore di oggi**
+  (`mailProposalCloseExecutor`), ma solo sugli indici chiusi:
+  - una task nasce chiusa;
+  - una richiesta nasce archiviata (vale anche per i backlog item, come in
+    «Già fatta» di una persona);
+  - `update_ticket`, `comment_ticket`, `record_decision` e `create_milestone`
+    si comportano come nella conferma.
+  - Ciò che nasce ha la sua riga `closures` (`proposal:<id>`, automatica),
+    quindi va in «Chiuse da sole» con «Riapri».
+  - Tutte le azioni della stessa mail girano in UN savepoint: o tutte o
+    nessuna.
+- **La proposta resta `proposed`** finché le resta almeno un'azione aperta.
+  - Una colonna nuova, `auto_done` (jsonb, additiva), registra per ogni
+    azione chiusa da sola `{ index, byEmailMessageId, at }`.
+  - I `results` della proposta si accumulano.
+  - `confirmed_indices` non cambia significato: resta la conferma
+    terminale di una persona.
+- **Quando si chiude l'ultima azione aperta**, la proposta va in `actioned`
+  come oggi: esito `already_done`, `auto`, `byEmailMessageId` dell'ultima
+  mail.
+  - Se l'ultima l'ha decisa una persona («Conferma» o «Già fatta» sul
+    resto), l'esito è il suo e `confirmed_indices` contiene gli indici
+    chiusi da sole più quelli scelti da lei.
+  - `Ignora` sul resto porta la proposta a `ignored`; le voci nate chiuse
+    restano dove sono.
+- **Ripiego**:
+  - una chiusura parziale che fallisce (azione che fallisce, incaricato
+    fuori dal progetto…) NON ripiega su `ignored`, perché nasconderebbe le
+    azioni residue: la proposta resta com'era, con una riga di log;
+  - il ripiego di oggi vale solo quando la mail chiuderebbe tutte le azioni
+    ancora aperte;
+  - gli errori transitori si rilanciano, come oggi.
+- **Rivalidazione per azione**: la proposta è aperta e l'indice non è già
+  in `auto_done`. Il resto (thread o condizioni fra thread, `reopened_before`
+  della proposta) è invariato. Lo scrittore resta uno, `applyClosure`, con il
+  target `email_proposal` più `actionIndices`.
+
+## B3. La card (server e desktop, derivato a lettura)
+
+- La vista della proposta guadagna `autoDone: [{ index, result, at }]`, un
+  campo additivo con `.default([])`. Lo si deriva dalla riga
+  `email_proposals`, mai dal jsonb della notifica: le card già in inbox lo
+  vedono senza riscrivere niente.
+- `blockedIndices` include gli indici chiusi. «Conferma», «Già fatta» e le
+  modifiche agiscono solo sul resto; il server rifiuta un indice chiuso
+  (`invalid_selection`).
+- `canAlreadyDone` si calcola sul resto. `canReassign` è falso appena c'è
+  un'azione chiusa: spostare su un altro progetto una proposta già eseguita
+  in parte separerebbe le voci nate dalla loro proposta.
+- Il desktop mostra le azioni residue come oggi. Le azioni chiuse stanno in
+  una riga compatta sotto, «Fatte da sole: MEE-41 · MEE-R12», coi link alle
+  voci; «Riapri» sta sulla voce (`ItemClosureNote`), come per le nate chiuse.
+  Va aggiornato anche il prototipo (dati finti e seme).
+- «Chiuse da sole» elenca le voci nate (le righe `proposal:<id>`), non la
+  proposta, che è ancora aperta. **Annulla** di una singola azione è il
+  «Riapri» della sua voce, che la rimette nello stato aperto del progetto.
+  L'azione NON torna sulla card: il lavoro esiste ormai come voce aperta,
+  e rimetterlo anche sulla card lo raddoppierebbe.
+
+## B4. I tetti
+
+Contano **per proposta**, non per azione. Una mail che chiude due azioni
+della stessa proposta consuma 1 nel tetto per mail e 1 in quello per thread,
+come una chiusura intera. Le righe delle voci nate restano fuori dai tetti
+(`countsTowardAutoCapSql`); la proposta conta una volta per mail, comunque
+siano chiuse le sue azioni. Il tetto serve a limitare le decisioni del
+modello per mail, e «la 1 e la 2 di questa proposta» è una decisione sola
+sulla stessa conversazione.
+
+## B5. Backfill e rilascio
+
+- **Backfill**: stessi id per azione, stessa strada (`applyResolutions`).
+  Il rollback del giro toglie anche le voci in `auto_done` col suo
+  `backfill_run_id`, come fa oggi per le nate chiuse.
+- **Rilascio**: resta una card. `suggestClosure` sulla proposta con
+  `actionIndices`; `seemsDoneBy` porta gli indici, e la card dice «Sembra
+  fatta · rilascio X» sulla riga di quell'azione. Nessuna chiusura.
+
+## B6. Invarianti, test, golden
+
+**`closures.md`.** Va scritta una sezione «Per azione» con:
+
+- l'id per azione;
+- `auto_done` e la proposta che resta `proposed`;
+- il ripiego solo sulla chiusura totale;
+- i tetti per proposta;
+- `canReassign`;
+- Annulla, che resta sulla voce.
+
+L'eccezione di «Una proposta chiusa da sola ESEGUE le sue azioni» diventa
+«…le azioni chiuse».
+
+**Test dello scrittore** (rossi prima):
+
+- una chiusura parziale esegue solo quegli indici e lascia `proposed`;
+- un indice già chiuso viene rifiutato;
+- con l'ultima azione la proposta va in `actioned`;
+- un'azione che fallisce in una chiusura parziale non porta a `ignored`;
+- i tetti contano 1 per proposta;
+- la conferma di una persona dopo una chiusura parziale.
+
+**Server e desktop**: `autoDone` derivato, anche su una card vecchia;
+`blockedIndices`; il rifiuto di un indice chiuso; la riga compatta; il seme
+del prototipo.
+
+**Golden `closures`**: lo scenario **`partial`** (×3) col caso Meeting Hub,
+cioè il thread MEE con le tre azioni e le risposte del titolare e di Elena.
+Si asserisce sul DB:
+
+- la task 1 è chiusa;
+- la richiesta 2 è archiviata;
+- la proposta resta `proposed` con `auto_done` sugli indici 0 e 1;
+- nessuna voce nasce per la 3.
+
 ## Domande per il maintainer
 
 1. **Solo le proposte, o anche task e richieste aperte di altri thread?**
@@ -179,10 +346,11 @@ di oggi (`resolutions` accetta solo id del thread) diventa «id del thread o
    sua pagina, e allargare l'elenco `X` a tutte le task del progetto
    moltiplica i falsi positivi.
 2. **Se la mail sembra chiudere ma non è certa (`low`, o due candidate
-   `high`), mostrare «Sembra fatta · mail» sulla card della proposta?**
+   `high`), mostrare «Sembra fatta · mail» sulla card della proposta, o sulla riga dell'azione?**
    Raccomando di sì. Riusa `seemsDoneBy` dei rilasci, costa poco e lascia
    la decisione alla persona dove il modello non è sicuro.
-3. **Tetto fra thread: 1 per mail, come proposto, o 2 come il tetto della
-   posta?** Raccomando 1. Una risposta che chiude due cose di due
-   conversazioni diverse è rara, e lì una card costa meno di una chiusura
-   sbagliata che nessuno rivede.
+3. **Un'azione che la mail dice «c'è già» (la 2 di MEE: Elena «ah ok») si
+   chiude come «Già fatta», cioè nasce una richiesta archiviata, o si scarta
+   senza lasciare voci?** Raccomando «Già fatta». Resta traccia della
+   richiesta, e un «Riapri» la recupera se il modello ha capito male. Uno
+   scarto silenzioso non si annulla.
