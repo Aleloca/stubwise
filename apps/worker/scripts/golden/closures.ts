@@ -178,6 +178,7 @@ const DEFAULT_RUNS: Record<Scenario, number> = {
 /** I negativi delle regole della confidenza: una proposta, una risposta, nessuna chiusura attesa. */
 type NegativeScenario = "owner-scheduled-event" | "owner-sent-part" | "requester-confirms-request" | "owner-organizes-other";
 const NEGATIVE_SCENARIOS: readonly Scenario[] = ["owner-scheduled-event", "owner-sent-part", "requester-confirms-request", "owner-organizes-other"];
+const isNegative = (s: Scenario): s is NegativeScenario => NEGATIVE_SCENARIOS.includes(s);
 
 interface Args {
   claude: string;
@@ -1522,7 +1523,7 @@ async function main(): Promise<void> {
           else if (scenario === "proposal-resolves") await proposalResolvesRun(checks, notes, counting, outputs);
           else if (scenario === "proposal-done-differently") await proposalResolvesRun(checks, notes, counting, outputs, "differently");
           else if (scenario === "proposal-organized") await proposalResolvesRun(checks, notes, counting, outputs, "organized");
-          else if (NEGATIVE_SCENARIOS.includes(scenario)) await proposalNegativeRun(scenario as NegativeScenario, checks, notes, counting, outputs);
+          else if (isNegative(scenario)) await proposalNegativeRun(scenario, checks, notes, counting, outputs);
           else if (scenario === "differently-backfill") await differentlyBackfillRun(checks, notes, counting, outputs);
           else await mailRun(scenario, checks, notes, counting, outputs);
         } catch (err) {
