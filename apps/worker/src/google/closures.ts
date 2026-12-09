@@ -136,7 +136,7 @@ export function shortIdsFor(targets: readonly ThreadClosureTarget[], opts: { pre
 }
 
 /** Il testo di un'azione con il contesto della mail, se ce ne sta un pezzo leggibile (la regola di `proposalClosureTitle`). */
-function actionTitle(label: string, context: string): string {
+export function actionTitle(label: string, context: string): string {
   const head = label.slice(0, PROPOSAL_CLOSURE_TITLE_MAX);
   if (!context || PROPOSAL_CLOSURE_TITLE_MAX - head.length < 40) return head;
   return `${head} — context: ${context}`.slice(0, PROPOSAL_CLOSURE_TITLE_MAX);
