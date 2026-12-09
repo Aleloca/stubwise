@@ -304,8 +304,10 @@ export async function closureTargetsOfThread(
  *   thread non è mai una fonte → `source_not_admitted`) e la voce è del THREAD di quella mail
  *   ({@link closureTargetsOfThread}), così un id mostrato al modello ma non del
  *   thread non esiste per costruzione; con una fonte `release`: il rilascio è
- *   dello stesso progetto, e una proposta della posta non si chiude da un
- *   rilascio;
+ *   dello stesso progetto, e una proposta della posta non si chiude MAI da
+ *   un rilascio (`auto` → `source_mismatch`, e {@link applyClosure} la rifiuta
+ *   comunque): ne riceve solo la card, che la sua card mostra come «Sembra
+ *   fatta» ({@link settleProposalSuggestion});
  * - task: fuori dalla famiglia `closed`, nessuna domanda `ask_user` aperta,
  *   nessun piano in attesa d'approvazione, nessun `ai_jobs` vivo né `held`,
  *   nessuna PR aperta;
@@ -396,7 +398,9 @@ async function revalidateState(
     if (!found) return no("not_in_thread");
     if (opts.auto && !found.sameMailboxThread) return no("not_same_mailbox_thread");
   } else if (source?.kind === "release") {
-    if (target.kind === "email_proposal") return no("source_mismatch");
+    // Un rilascio non chiude MAI da solo una proposta della posta; la card sì
+    // (proposte superate, parte C): la mostra la card della proposta stessa.
+    if (target.kind === "email_proposal" && opts.auto) return no("source_mismatch");
     const [release] = await db.select({ projectId: releases.projectId }).from(releases).where(eq(releases.id, source.releaseId));
     if (!release) return no("not_found");
     if (release.projectId !== target.projectId) return no("other_project");
@@ -844,6 +848,28 @@ export async function suggestClosure(
     .from(closures)
     .where(and(eq(closures.targetKind, target.kind), eq(closures.targetId, target.id), eq(closures.state, "suggested")));
   return { ok: true, closureId: existing!.id, created: false };
+}
+
+/**
+ * Chiude la card `suggested` di una PROPOSTA (proposte superate, parte C): una
+ * riga di rilascio su una proposta non è una card a sé, la mostra la card
+ * della proposta («Sembra fatta · rilascio <codice>»). OGNI uscita della
+ * proposta dallo stato aperto la chiama, nella sua transazione: Confirm e
+ * Already done → `applied`, tutte le altre (Ignore, conferma fallita,
+ * spostamento, scelta del progetto, superata nel thread, `no_recipients`…)
+ * → `dismissed`. Idempotente: senza una riga `suggested` non scrive niente.
+ * Ritorna quante righe ha scritto.
+ */
+export async function settleProposalSuggestion(
+  tx: DbOrTx,
+  params: { proposalId: string; state: "applied" | "dismissed"; actorId: string | null },
+): Promise<number> {
+  const rows = await tx
+    .update(closures)
+    .set({ state: params.state, decidedByUserId: params.actorId, decidedAt: sql`now()` })
+    .where(and(eq(closures.targetKind, "email_proposal"), eq(closures.targetId, params.proposalId), eq(closures.state, "suggested")))
+    .returning({ id: closures.id });
+  return rows.length;
 }
 
 export type ReopenClosureResult =
