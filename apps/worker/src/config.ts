@@ -1404,6 +1404,8 @@ export function effectiveModelDefaults(
     daily_report: config.dailyReportModel,
     weekly_brief: config.summaryModel,
     mail_classify: config.gmailModel,
+    // La rilettura delle risposte di una proposta nata tardi (9 dic 2026): lo stesso modello della classificazione.
+    mail_reread: config.gmailModel,
     // La bozza di Claude nella Posta (area 6, F3): la scrive il server, Sonnet.
     mail_draft: "sonnet",
     // Il riassunto e le proposte di una riunione registrata (area 6, F5a).
@@ -1448,7 +1450,7 @@ export const MODEL_ENV_OPERATIONS: Readonly<Record<string, readonly AiOperation[
   DOCS_NIGHTLY_MODEL: ["docs_nightly"],
   DOC_GENERATION_MODEL: ["docs_generation"],
   DAILY_REPORT_MODEL: ["daily_report"],
-  GMAIL_MODEL: ["mail_classify"],
+  GMAIL_MODEL: ["mail_classify", "mail_reread"],
 };
 
 export function modelEnvOperations(env: Record<string, string | undefined>): AiOperation[] {

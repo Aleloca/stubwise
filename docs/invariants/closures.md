@@ -131,6 +131,49 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   quando cambiano il prompt della classificazione o della nota, o il CLI
   pinnato.
 
+## La rilettura delle risposte: le proposte nate tardi
+
+9 dic 2026, «Proposte superate» (`docs/plans/2026-12-09-proposte-superate-design.md`,
+parte A); `apps/worker/src/google/reread.ts`.
+
+- **Perché**: una proposta può nascere DOPO le risposte del suo thread (la
+  mail aspetta mentre una più nuova passa avanti, o «Quale progetto?»
+  risposta giorni dopo). La classificazione mostra solo i messaggi
+  precedenti, e la risposta «fatto», classificata quando la proposta non
+  c'era, non ha trovato niente da chiudere.
+- **Quando**: dopo la PUBBLICAZIONE (`publishSharedProposals`, passaggio
+  `classified` → `proposed`), fuori dalla sua transazione, una volta per
+  mail. Così i destinatari esistono e vedono la proposta chiusa e «Riapri».
+  Mai per una «Quale progetto?» (nessuna azione: si rilegge la proposta che
+  nasce dalla scelta), una riunione, una proposta `no_recipients`, la copia
+  dal gemello o la strada «solo risoluzioni».
+- **Cosa vede il modello**: SOLO le proposte appena pubblicate di quella
+  mail (`email_message_id` della casella che le ha classificate, quindi
+  `sameMailboxThread`), mai task, richieste o proposte più vecchie del
+  thread, che ha già valutato la loro mail. Le risposte sono i messaggi della
+  STESSA casella e dello stesso thread, successivi alla mail, ammessi e con
+  `classification_state = 'done'` (le `CLASSIFY_THREAD_MESSAGES` più recenti,
+  come la classificazione, mostrate dalla più vecchia, col segno del titolare): una risposta ancora in attesa,
+  anche per il cooldown, la leggerà la sua classificazione. Tutto fra i
+  delimitatori, id corti `P1`… ed `E1`….
+- **Il codice decide**: il modello dice `{ target, by, confidence }`; un
+  `by` sconosciuto si scarta qui, un `target` sconosciuto in
+  `applyResolutions`. Ogni gruppo con lo stesso `by` passa da
+  `applyResolutions` con QUELLA risposta come mail fonte: valgono le regole
+  della posta senza eccezioni (solo `high`, tetti per mail e per thread,
+  rivalidazione, esecuzione come «Già fatta», ripiego, `reopened_before`,
+  `low` su una proposta non fa niente, `CLOSURES_AUTO` spento non chiude).
+- **Un run a sé**, operazione `mail_reread` (0262), col modello della
+  posta come ripiego (`GMAIL_MODEL`) e la riga di `agent_runs` scritta dal
+  `TrackingAgentRunner` (owner la mail della proposta). Conta nel tetto
+  giornaliero della casella (`countClassifyRunsSince`, `GMAIL_MAX_PER_DAY`),
+  e a tetto raggiunto non gira. Allo spegnimento del worker le riletture
+  ancora da fare si saltano.
+- **Non fa fallire niente**: un run fallito o fuori schema lascia la
+  proposta aperta come prima, con una riga di log che porta solo id.
+- Golden: lo scenario `late-born` di `golden:closures` (×3), da rilanciare
+  quando cambia il prompt della rilettura o il CLI pinnato.
+
 ## I rilasci: sempre una card
 
 - Nello stesso run della nota: l'elenco delle voci aperte del progetto e il
@@ -149,6 +192,30 @@ Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
   (`closureTargetsOfThread` lo ridice, `sameMailboxThread`), e passa dal
   percorso della posta (`applyResolutions`: tetti per mail e per thread,
   rivalidazione di `applyClosure`) con quel messaggio come fonte.
+- **La nascita di una proposta è la sua mail d'origine** (9 dic 2026,
+  «Proposte superate»): le prove valgono solo dopo la nascita, e per una
+  proposta è il `received_at` di `email_proposals.email_message_id`, non il
+  `created_at` della riga. Una proposta nata tardi (classificata dopo le
+  risposte del thread) ha le sue prove PRIMA della riga. Per task e richieste
+  resta il `created_at`.
+- **Le inviate prima della #188 si AMMETTONO, non sono un'eccezione dello
+  scrittore** (9 dic 2026). La posta inviata dal titolare entra ammessa dal
+  deploy della #188 (`POSTA_INVIATA_AMMESSA_DAL`, 4 dic 2026 12:47 Europe/Rome);
+  quella di prima non lo è mai stata. Un passo del giro (`sentBeforeIssue188`
+  per la lettura, `admitSentMails` per la scrittura, nel giro vero DOPO i freni
+  e subito prima del primo run) porta ad `admitted = true`,
+  `classification_state = 'done'`, `status = 'ignored'` (fuori dalla coda,
+  nessun run) e `outcome = { type: "admitted_by_backfill", backfillRunId }`
+  (il segno del rollback del giro) SOLO le mail con etichetta `SENT` (`isSentByMailbox`, mai il
+  `From`), non ammesse e senza esito, ricevute prima di quella data, nel thread della STESSA
+  casella della mail d'origine di una proposta aperta in esame e dopo di lei.
+  Da lì sono prove e fonti come le altre, e `source_not_admitted` resta
+  intatto. Con `--dry` il passo dice quali ammetterebbe e non scrive, ma la
+  simulazione le tratta già come ammesse, SOLO quell'insieme: sono prove e
+  fonti, e la rivalidazione (`revalidateTarget`, invariato) le vede ammesse in
+  una transazione che si annulla sempre. La riga di stampa dice che quella
+  chiusura dipende dall'ammissione. Così la lista che il maintainer approva
+  è completa.
 - **Quale posta è una prova** (1 dic 2026): solo messaggi AMMESSI
   (`admitted = true`; il contesto del thread non è mai una prova, una card o
   una chiusura). Dal thread della casella di una proposta d'origine, ogni
@@ -172,7 +239,9 @@ Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
 - **Una voce con già una riga in `closures` non va al modello** (1 dic
   2026): una card aperta (`suggested`), una chiusura (`applied`), un «Lascia
   aperta» (`dismissed`) o un «Riapri» (`reopened`) — lo script la stampa fra
-  le saltate e non paga il modello per ridirlo.
+  le saltate e non paga il modello per ridirlo. Fa eccezione (9 dic 2026) la
+  riga `suggested` di un RILASCIO su una proposta («Sembra fatta ·
+  rilascio»): non è la decisione di una persona, e la proposta entra nel giro.
 - **«Lascia aperta» vale per la fonte E per la prova**
   (`closureDismissedFor`, lo scrittore): la stessa fonte non ripropone la
   voce (come nella #170), e nemmeno un'altra fonte con la STESSA prova — un

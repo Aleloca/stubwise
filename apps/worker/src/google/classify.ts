@@ -1,7 +1,7 @@
 import { monthlyBudgetLimitUsd } from "@stubwise/notifications";
 import { agentRuns, emailMessages, googleAccounts, type Db } from "@stubwise/db";
 import type { Language } from "@stubwise/i18n";
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
 import type { AgentRunner, AgentRunResult, UsageTag } from "../agent/runner.js";
 import type { ResolvedProvider } from "../providers/chain.js";
 import {
@@ -300,9 +300,10 @@ export async function countClassifyRunsSince(db: Db, accountId: string, hours: n
     .innerJoin(emailMessages, eq(agentRuns.emailMessageId, emailMessages.id))
     .where(
       and(
-        // La classificazione E il giudizio a parte di «Clienti in attesa»
-        // (J2): il tetto giornaliero della casella è uno solo.
-        or(eq(agentRuns.phase, "email_classify"), eq(agentRuns.operation, "mail_reply_judgment")),
+        // La classificazione, il giudizio a parte di «Clienti in attesa» (J2) e
+        // la rilettura delle risposte («Proposte superate», `mail_reread`): il
+        // tetto giornaliero della casella è uno solo.
+        or(eq(agentRuns.phase, "email_classify"), inArray(agentRuns.operation, ["mail_reply_judgment", "mail_reread"])),
         eq(emailMessages.accountId, accountId),
         sql`${agentRuns.createdAt} >= now() - make_interval(hours => ${Math.trunc(hours)})`,
       ),

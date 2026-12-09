@@ -205,5 +205,19 @@
     ],
     "date": "2026-12-08",
     "note": ""
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "where": "GET /api/settings/models 200:operations[].operation=enum:\"mail_reread\""
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/settings/models 200:operations[].operation=enum:\"mail_reread\""
+      }
+    ],
+    "date": "2026-12-09",
+    "note": "New AI operation `mail_reread` in the model settings: rereading the later replies of a mail proposal."
   }
 ]

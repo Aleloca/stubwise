@@ -48,6 +48,9 @@ export const AI_OPERATIONS = [
   "product_doc_update",
   // Il backfill delle chiusure (30 nov 2026): lo script a mano sulle voci aperte, un run per lotto (Sonnet).
   "closures_backfill",
+  // La rilettura delle risposte già lette quando una proposta della posta nasce tardi
+  // (9 dic 2026, «Proposte superate»): un run breve, senza strumenti, col modello della posta.
+  "mail_reread",
 ] as const;
 
 export type AiOperation = (typeof AI_OPERATIONS)[number];
@@ -77,7 +80,7 @@ export const AI_OPERATION_GROUPS: {
   { group: "nightly", operations: ["commit_summary", "release_notes", "docs_nightly"] },
   { group: "docs", operations: ["docs_generation", "drive_summary", "product_doc_update"] },
   { group: "reports", operations: ["daily_report", "weekly_brief"] },
-  { group: "mail", operations: ["mail_classify", "mail_draft", "meeting_summary", "mail_reply_judgment"] },
+  { group: "mail", operations: ["mail_classify", "mail_draft", "meeting_summary", "mail_reply_judgment", "mail_reread"] },
   { group: "automations", operations: ["automation_step"] },
   { group: "support", operations: ["support_triage_check"] },
   { group: "servers", operations: ["server_analysis", "server_fix_plan"] },

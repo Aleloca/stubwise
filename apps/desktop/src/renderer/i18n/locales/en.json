@@ -13280,7 +13280,8 @@
       "server_fix_plan": "Servers: fix plan",
       "mail_reply_judgment": "Mail: does it need my reply?",
       "product_doc_update": "Product docs: updates from sources",
-      "closures_backfill": "Closures: open items check"
+      "closures_backfill": "Closures: open items check",
+      "mail_reread": "Mail: rereading later replies"
     }
   },
   "instanceEffects": {

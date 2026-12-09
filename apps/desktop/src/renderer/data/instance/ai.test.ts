@@ -447,8 +447,9 @@ describe("modelli per operazione", () => {
     // 24 con `server_analysis` e `server_fix_plan` (area 8 F4b, gruppo servers);
     // 25 con `mail_reply_judgment` («serve una mia risposta?», «Clienti in attesa», gruppo mail);
     // 26 con `product_doc_update` (area 11, F5: la doc di prodotto dalle fonti, gruppo docs);
-    // 27 con `closures_backfill` (il backfill delle chiusure, 30 nov 2026, gruppo tickets).
-    expect(rows).toHaveLength(27);
+    // 27 con `closures_backfill` (il backfill delle chiusure, 30 nov 2026, gruppo tickets);
+    // 28 con `mail_reread` (la rilettura delle risposte, 9 dic 2026, gruppo mail).
+    expect(rows).toHaveLength(28);
     expect(rows.find((r) => r.operation === "mail_reply_judgment")).toMatchObject({
       group: "mail",
     });

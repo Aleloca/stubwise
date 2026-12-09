@@ -41,11 +41,11 @@ describe("migrazione 0254", () => {
     await expectSqlState(t.db.insert(agentRuns).values({ operation: "closures_magic", model: "sonnet" } as never), "23514");
   });
 
-  it("il CHECK delle operazioni elenca ESATTAMENTE `AI_OPERATIONS` (la 0254 è l'ultima a riscriverlo)", () => {
+  it("il CHECK della 0254 elenca `AI_OPERATIONS` di allora (la 0262 è l'ultima a riscriverlo)", () => {
     const text = readFileSync(new URL("../drizzle/0254_closures_backfill.sql", import.meta.url), "utf8");
     const match = /"agent_runs_operation_chk" CHECK \(operation in \(([^)]*)\)\)/.exec(text);
     const listed = match![1]!.split(",").map((s) => s.trim().replace(/'/g, ""));
-    expect(listed.sort()).toEqual([...AI_OPERATIONS].sort());
+    expect(listed.sort()).toEqual(AI_OPERATIONS.filter((o) => o !== "mail_reread").sort());
   });
 
   it("il journal: 0253 e 0254 in fila, `when` crescente", () => {
