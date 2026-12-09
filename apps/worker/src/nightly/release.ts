@@ -13,6 +13,7 @@ import {
   tickets,
   type ClosureTargetKind,
   type Db,
+  proposalActionLabels,
   proposalClosureTitle,
 } from "@stubwise/db";
 import {
@@ -31,6 +32,7 @@ import { and, asc, desc, eq, inArray, isNull, lte, notExists, or, sql } from "dr
 import { runAgentTextRaw, textFromRun } from "../agent/text.js";
 import { limitTextOfRun, runWithProviders, type EmptyReason } from "../providers/select.js";
 import { isNoise } from "./noise.js";
+import { actionTitle } from "../google/closures.js";
 import { loadPageRefs } from "./plan.js";
 import { enqueueItems, type NightlyItem } from "./queue.js";
 import { buildRelatedLinks, newAreasSection } from "./release-page.js";
@@ -215,6 +217,8 @@ interface OpenItem {
   id: string;
   code: string;
   title: string;
+  /** Chiusura per azione (0263): un'azione di una proposta con due o più azioni (`P1.2`). */
+  actionIndex?: number;
 }
 
 /**
@@ -249,7 +253,7 @@ export async function loadOpenItems(db: Db, projectId: string): Promise<OpenItem
       .orderBy(desc(backlogItems.createdAt), desc(backlogItems.number))
       .limit(MAX_OPEN_ITEMS),
     db
-      .select({ id: emailProposals.id, classification: emailProposals.classification })
+      .select({ id: emailProposals.id, classification: emailProposals.classification, autoDone: emailProposals.autoDone })
       .from(emailProposals)
       .innerJoin(emailMessages, eq(emailMessages.id, emailProposals.emailMessageId))
       .where(
@@ -271,7 +275,18 @@ export async function loadOpenItems(db: Db, projectId: string): Promise<OpenItem
     .slice(0, MAX_OPEN_ITEMS)
     .map(({ kind, id, code, title }): OpenItem => ({ kind, id, code, title }))
     // Le azioni della proposta, non il riassunto della mail (`proposalClosureTitle`): un commit dice fatto un lavoro.
-    .concat(proposalRows.map((p, i) => ({ kind: "email_proposal" as const, id: p.id, code: `P${i + 1}`, title: proposalClosureTitle(p.classification) })));
+    // Con due o più azioni (0263), una voce per azione ancora aperta: `P1.2`.
+    .concat(
+      proposalRows.flatMap((p, i): OpenItem[] => {
+        const labels = proposalActionLabels(p.classification);
+        if (labels.length < 2) return [{ kind: "email_proposal", id: p.id, code: `P${i + 1}`, title: proposalClosureTitle(p.classification) }];
+        const done = new Set((p.autoDone ?? []).map((d) => d.index));
+        const summary = typeof p.classification.summary === "string" ? p.classification.summary.replace(/\s+/g, " ").trim() : "";
+        return labels.flatMap((label, index) =>
+          done.has(index) || label === "" ? [] : [{ kind: "email_proposal" as const, id: p.id, code: `P${i + 1}.${index + 1}`, title: actionTitle(label, summary), actionIndex: index }],
+        );
+      }),
+    );
 }
 
 /**
@@ -513,14 +528,21 @@ async function loadOpenItemsSafely(deps: NightlyDeps, repo: NightlyRepo): Promis
  * proposta, mai una chiusura (design §2.2, scelta 5). Ogni voce a sé, ogni
  * errore nel log (solo id) senza fermare le altre né la nota.
  */
-async function suggestFromRelease(deps: NightlyDeps, repo: NightlyRepo, release: PayloadRelease, items: readonly OpenItem[]): Promise<void> {
+async function suggestFromRelease(deps: NightlyDeps, repo: NightlyRepo, release: PayloadRelease, resolved: readonly OpenItem[]): Promise<void> {
+  // Per azione (0263): le azioni della stessa proposta fanno UNA card con i loro indici.
+  const items: (OpenItem & { actionIndices?: number[] })[] = [];
+  for (const item of resolved) {
+    const same = item.actionIndex !== undefined ? items.find((i) => i.id === item.id && i.actionIndices) : undefined;
+    if (same) same.actionIndices!.push(item.actionIndex!);
+    else items.push(item.actionIndex !== undefined ? { ...item, actionIndices: [item.actionIndex] } : item);
+  }
   for (const item of items) {
     try {
       // In una transazione: `suggestClosure` blocca una proposta prima di
       // rileggerla, e il lock vale solo dentro una transazione.
       const res = await deps.db.transaction((tx) =>
         suggestClosure(tx, {
-          target: { kind: item.kind, id: item.id, projectId: repo.projectId },
+          target: { kind: item.kind, id: item.id, projectId: repo.projectId, ...(item.actionIndices ? { actionIndices: item.actionIndices } : {}) },
           source: { kind: "release", releaseId: release.id, code: release.code },
         }),
       );

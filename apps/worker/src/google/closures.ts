@@ -93,9 +93,47 @@ export const resolutionsSchema = z
   .default([]);
 export type Resolution = { target: string; confidence: "high" | "low" };
 
-/** Una voce del thread come entra nel prompt: col suo id corto. */
+/**
+ * Le regole della confidenza in più, uguali nei tre prompt che la chiedono
+ * (classificazione, rilettura, backfill; 10 dic 2026, misurato su Stucchi e
+ * su WIL2 «Organizzato per mercoledì alle 10»: senza un perché la confidenza
+ * oscillava del 25-30% anche su casi chiari). `reason` viene PRIMA di
+ * `confidence` nella forma della risposta, così il modello ragiona prima di
+ * scegliere; gli schemi Zod non lo dichiarano, quindi lo scartano: non si
+ * salva, non si mostra, non va nei log (cita le mail). Non allentano il resto:
+ * un piano, una promessa, un «grazie» restano non prove. Dal 10 dic 2026
+ * anche «c'è già / esiste già» detto dal titolare su QUELLA voce è esplicito;
+ * generico, al condizionale o in dubbio resta `low`.
+ */
+export const CLOSURE_CONFIDENCE_RULES: readonly string[] = [
+  "  Whoever writes it (a colleague, the client, the mailbox owner), a statement that the work is done counts the same.",
+  "  Also explicit, even without the words \"done\" or \"resolved\": the mailbox owner saying in the first person that they did or sent",
+  "  exactly the thing the item asks for; and, ONLY when the item itself is to arrange, schedule or send something, that they arranged",
+  "  or scheduled it (\"organised for Wednesday at 10\" for the item \"Schedule the follow-up call\"). Scheduling an event or a piece of work",
+  "  that has still to happen is a plan, not evidence (\"organised for Wednesday\" for the item \"Alignment call\", \"deploy scheduled for",
+  "  Friday\" for the item \"Deploy the release\"); sending only a part (\"the first draft\") is a partial step.",
+  // «C'è già» (10 dic 2026, scelta del maintainer, il caso Meeting Hub): esplicito solo su QUELLA voce e senza dubbio.
+  "  Also explicit: the mailbox owner saying in the first person that what the item or action asks for already exists or already works",
+  "  that way, recognisably about THAT item (\"the mail with the link in manual publishing is already there: just tick 'send notification'\"",
+  "  for the item \"Mail with the link also in manual publishing\"). Not explicit, so low: a generic remark",
+  "  (\"maybe there is already something like that\") or a conditional or doubtful one (\"it should already be there\",",
+  "  \"perhaps it already exists, I'll check\").",
+  "  The work done in a different way counts only when the description shown in the item explicitly allows that way.",
+  "  A confirmation THAT IT IS DONE (or working) by the person who asked for it is explicit; agreeing to the plan (\"ok, go ahead\") is not.",
+];
+
+/**
+ * Il perché della confidenza (10 dic 2026): una riga a sé, da mettere DOPO le
+ * non prove, così non spezza le liste dei prompt. `reason` precede
+ * `confidence` nella forma della risposta; gli schemi lo scartano.
+ */
+export const CLOSURE_REASON_RULE = "- reason: one short sentence in English that quotes the evidence; write it BEFORE choosing confidence.";
+
+/** Una voce del thread come entra nel prompt: col suo id corto (e, per un'azione di una proposta, il suo indice). */
 export interface ShownClosureTarget extends ThreadClosureTarget {
   shortId: string;
+  /** Chiusura per azione (0263): l'indice dell'azione in `classification.actions`; assente = la voce intera. */
+  actionIndex?: number;
 }
 
 const PREFIX: Record<ThreadClosureTarget["kind"], string> = { email_proposal: "P", task: "T", request: "R" };
@@ -104,23 +142,53 @@ const PREFIX: Record<ThreadClosureTarget["kind"], string> = { email_proposal: "P
  * Le voci da mostrare: solo le APERTE (una chiusa non si risolve due volte),
  * al più {@link CLOSURES_MAX_SHOWN}, con un id corto stabile per tipo
  * nell'ordine dato.
+ *
+ * Chiusura per azione (0263): una proposta con due o più azioni si mostra con
+ * una riga per azione ANCORA aperta (non in `doneActions`), `P1.2` per
+ * l'azione di indice 1, col suo testo e il contesto della mail; un'azione
+ * senza testo non si mostra. Con una sola azione resta `P1`.
+ * `prefix: "X"`: le voci di ALTRI thread (0263, parte A), una numerazione
+ * sola per ogni tipo (`X1`, `X2.1`…).
  */
-export function shortIdsFor(targets: readonly ThreadClosureTarget[]): ShownClosureTarget[] {
-  const counters: Record<string, number> = { P: 0, T: 0, R: 0 };
-  return targets
-    .filter((t) => t.open)
-    .slice(0, CLOSURES_MAX_SHOWN)
-    .map((t) => {
-      const prefix = PREFIX[t.kind];
-      counters[prefix] = (counters[prefix] ?? 0) + 1;
-      return { ...t, shortId: `${prefix}${counters[prefix]}` };
+export function shortIdsFor(targets: readonly ThreadClosureTarget[], opts: { prefix?: "X" } = {}): ShownClosureTarget[] {
+  const counters: Record<string, number> = {};
+  const out: ShownClosureTarget[] = [];
+  for (const t of targets.filter((x) => x.open).slice(0, CLOSURES_MAX_SHOWN)) {
+    const prefix = opts.prefix ?? PREFIX[t.kind];
+    counters[prefix] = (counters[prefix] ?? 0) + 1;
+    const base = `${prefix}${counters[prefix]}`;
+    const labels = t.kind === "email_proposal" ? (t.actionLabels ?? []) : [];
+    if (labels.length < 2) {
+      out.push({ ...t, shortId: base });
+      continue;
+    }
+    const done = new Set(t.doneActions ?? []);
+    labels.forEach((label, index) => {
+      if (done.has(index) || label === "") return;
+      out.push({ ...t, shortId: `${base}.${index + 1}`, actionIndex: index, title: actionTitle(label, t.context ?? "") });
     });
+  }
+  return out;
+}
+
+/** Il testo di un'azione con il contesto della mail, se ce ne sta un pezzo leggibile (la regola di `proposalClosureTitle`). */
+export function actionTitle(label: string, context: string): string {
+  const head = label.slice(0, PROPOSAL_CLOSURE_TITLE_MAX);
+  if (!context || PROPOSAL_CLOSURE_TITLE_MAX - head.length < 40) return head;
+  return `${head} — context: ${context}`.slice(0, PROPOSAL_CLOSURE_TITLE_MAX);
 }
 
 /** Le righe dell'elenco per il prompt (vanno FRA i delimitatori: i titoli nascono da email). */
 export function closureTargetLines(shown: readonly ShownClosureTarget[], clean: (text: string) => string): string[] {
   return shown.map((t) => {
-    const what = t.kind === "email_proposal" ? "open proposal" : t.kind === "task" ? `task ${t.code ?? ""}`.trim() : `request ${t.code ?? ""}`.trim();
+    const what =
+      t.actionIndex !== undefined
+        ? "proposed action"
+        : t.kind === "email_proposal"
+          ? "open proposal"
+          : t.kind === "task"
+            ? `task ${t.code ?? ""}`.trim()
+            : `request ${t.code ?? ""}`.trim();
     // Il tetto lungo solo per una proposta (le sue azioni più il contesto); task e richieste restano a 200.
     return `- ${t.shortId} | ${what} | ${clean(t.title.slice(0, t.kind === "email_proposal" ? PROPOSAL_CLOSURE_TITLE_MAX : 200))} | status: ${t.status}`;
   });
@@ -130,11 +198,13 @@ export function closureTargetLines(shown: readonly ShownClosureTarget[], clean: 
  * Le chiusure automatiche già fatte da questa mail (una riclassificazione dopo
  * «Quale progetto?» non riapre il tetto). Una per voce chiusa: le righe di ciò
  * che è NATO chiuso dall'esecuzione di una proposta (3 dic 2026,
- * `countsTowardAutoCapSql`) non contano, la proposta conta una volta sola.
+ * `countsTowardAutoCapSql`) non contano, la proposta conta una volta sola. E
+ * anche chiusa a pezzi (0263, più righe per azione con la stessa mail) conta
+ * una volta: si conta per voce e per mail, non per riga.
  */
 export async function autoClosuresOfMail(db: Db, emailMessageId: string): Promise<number> {
   const [row] = await db
-    .select({ n: sql<number>`count(*)::int` })
+    .select({ n: sql<number>`count(distinct (${closures.targetKind}, ${closures.targetId}, ${closures.sourceRef}))::int` })
     .from(closures)
     .where(and(eq(closures.source, "email"), eq(closures.sourceRef, emailMessageId), eq(closures.auto, true), countsTowardAutoCapSql));
   return row?.n ?? 0;
@@ -148,7 +218,7 @@ export async function autoClosuresOfMail(db: Db, emailMessageId: string): Promis
  */
 export async function autoClosuresOfThread(db: Db, emailMessageId: string): Promise<number> {
   const [row] = await db
-    .select({ n: sql<number>`count(*)::int` })
+    .select({ n: sql<number>`count(distinct (${closures.targetKind}, ${closures.targetId}, ${closures.sourceRef}))::int` })
     .from(closures)
     .innerJoin(emailMessages, eq(emailMessages.id, closures.sourceRef))
     .where(
@@ -242,26 +312,14 @@ export interface ApplyResolutionsStats {
 export async function applyResolutions(db: Db, params: ApplyResolutionsParams): Promise<ApplyResolutionsStats> {
   const stats: ApplyResolutionsStats = { applied: 0, suggested: 0, dropped: 0 };
   const logger = params.logger ?? { info: () => {}, warn: () => {}, error: () => {} };
-  const byShortId = new Map(params.shown.map((t) => [t.shortId, t]));
-  const picked: { target: ShownClosureTarget; confidence: "high" | "low" }[] = [];
-  const seen = new Set<string>();
-  for (const r of params.resolutions) {
-    const target = byShortId.get(r.target.trim().toUpperCase());
-    // Un id inventato (o un uuid, un codice, «tutto»): via. Nel log solo il conteggio, mai ciò che ha scritto il modello.
-    if (!target) {
-      stats.dropped += 1;
-      continue;
-    }
-    if (seen.has(target.shortId)) continue;
-    seen.add(target.shortId);
-    picked.push({ target, confidence: r.confidence });
-  }
+  const groups = groupResolutions(params.resolutions, params.shown, stats);
   if (stats.dropped > 0) logger.warn(`google: mail ${params.emailMessageId}: ${stats.dropped} risoluzioni scartate (id non mostrati)`);
-  if (picked.length === 0) return stats;
+  if (groups.length === 0) return stats;
   // Il limite per mail PRIMA dell'ordinamento, nell'ordine del modello: una
   // proposta che poi non fa niente (low, tetto pieno, chiusure spente) non deve
   // togliere il posto a una task o a una richiesta (seconda review della #186).
-  picked.splice(CLOSURES_MAX_PER_MAIL);
+  // Si conta per VOCE: più azioni della stessa proposta sono una voce (0263).
+  groups.splice(CLOSURES_MAX_PER_MAIL);
   // Le PROPOSTE prima delle task e delle richieste (revisione della #186): una
   // proposta eseguita può toccare una task che la stessa mail chiude
   // (`update_ticket` → in lavorazione). Chiudendo la task DOPO, la sua
@@ -269,7 +327,20 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
   // `applied` su una task riaperta. Stabile: fra le proposte, e fra le altre,
   // resta l'ordine del modello. Conseguenza voluta: col tetto pieno, le
   // proposte passano prima delle task e delle richieste.
-  picked.sort((a, b) => Number(b.target.kind === "email_proposal") - Number(a.target.kind === "email_proposal"));
+  groups.sort((a, b) => Number(b.shown.kind === "email_proposal") - Number(a.shown.kind === "email_proposal"));
+  // Fra thread (0263, design parte A §4), il freno per gli errori del modello:
+  // due o più voci di ALTRI thread `high` nella stessa mail sono un tiro di
+  // dado, e nessuna si chiude da sola: diventano suggerimenti.
+  const crossHigh = groups.filter((g) => g.shown.crossThread && g.high.length > 0);
+  if (crossHigh.length >= 2) {
+    for (const g of crossHigh) {
+      g.low.push(...g.high);
+      g.high = [];
+    }
+    logger.info(`google: mail ${params.emailMessageId}: ${crossHigh.length} voci di altri thread date per fatte, nessuna chiusa da sola`);
+  }
+  // E al più UNA voce di un altro thread chiusa da sola per mail.
+  let crossBudget = CLOSURES_MAX_CROSS_THREAD_PER_MAIL;
 
   // Il tetto è il più stretto fra quello della mail e quello del thread nelle ultime 24 ore.
   let budget = Math.min(
@@ -278,48 +349,52 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
   );
   const source: ClosureSourceRef = { kind: "email", emailMessageId: params.emailMessageId };
   // Le azioni di una proposta chiusa da sola: i template (commento, registro) nella lingua dei contenuti.
-  const executeProposal = picked.some((p) => p.target.kind === "email_proposal" && p.confidence === "high")
+  const executeProposal = groups.some((g) => g.shown.kind === "email_proposal" && g.high.length > 0)
     ? mailProposalCloseExecutor(await getContentLanguage(db))
     : undefined;
+  const backfill = params.backfillRunId ? { backfillRunId: params.backfillRunId } : {};
 
-  for (const { target: shown, confidence } of picked) {
-    const target: ClosureTarget = { kind: shown.kind, id: shown.id, projectId: shown.projectId };
+  for (const g of groups) {
+    const { shown } = g;
+    const base: ClosureTarget = { kind: shown.kind, id: shown.id, projectId: shown.projectId };
+    // Una voce intera ha l'indice -1; per azione, gli indici veri.
+    const indices = (list: number[]): ClosureTarget => (g.perAction ? { ...base, actionIndices: list } : base);
+    const suggest: number[] = [...g.low];
     try {
-      if (confidence === "low" && target.kind === "email_proposal") continue;
-      // Solo una voce del thread della STESSA casella si chiude da sola: una
-      // legata per Message-ID (falsificabile dal mittente) resta una card.
-      // `applyClosure` lo ricontrolla comunque (`not_same_mailbox_thread`).
-      if (confidence === "high" && params.closuresAuto && budget > 0 && shown.sameMailboxThread) {
+      // Solo una voce del thread della STESSA casella, o (0263) una voce di un
+      // altro thread con una mail INVIATA, si chiude da sola: una legata per
+      // Message-ID (falsificabile dal mittente) resta una card. `applyClosure`
+      // lo ricontrolla comunque.
+      const canAuto = shown.sameMailboxThread || (shown.crossThread === true && crossBudget > 0);
+      if (g.high.length > 0 && params.closuresAuto && budget > 0 && canAuto) {
+        const target = indices(g.high);
         const res = await db.transaction((tx) =>
-          applyClosure(tx, {
-            target,
-            source,
-            auto: true,
-            actorId: null,
-            ...(params.backfillRunId ? { backfillRunId: params.backfillRunId } : {}),
-            ...(target.kind === "email_proposal" && executeProposal ? { executeProposal } : {}),
-          }),
+          applyClosure(tx, { target, source, auto: true, actorId: null, ...backfill, ...(target.kind === "email_proposal" && executeProposal ? { executeProposal } : {}) }),
         );
         if (res.ok) {
           budget -= 1;
+          if (shown.crossThread) crossBudget -= 1;
           stats.applied += 1;
-          logger.info(`google: chiusura automatica ${res.closureId} (${target.kind} ${target.id}) dalla mail ${params.emailMessageId}`);
+          logger.info(`google: chiusura automatica ${res.closureId} (${target.kind} ${target.id}${g.perAction ? ` azioni ${g.high.join(",")}` : ""}) dalla mail ${params.emailMessageId}`);
           if (res.execution?.executed === true) logger.info(`google: proposta ${target.id} eseguita come già fatta dalla mail ${params.emailMessageId} (${res.execution.bornClosed} voci nate chiuse)`);
           if (res.execution?.executed === false) logger.warn(`google: proposta ${target.id} chiusa senza eseguire le azioni dalla mail ${params.emailMessageId} (${res.execution.reason})`);
           if (target.kind !== "email_proposal" && params.notify !== false) await notifyApplied(db, { closureId: res.closureId, target: { ...target, kind: target.kind }, shown, mailRecipientIds: params.mailRecipientIds, logger });
-          continue;
-        }
-        // Solo una voce «occupata» resta da decidere a una persona; le altre (già chiusa, fuori dal thread…) niente card.
-        if (!(CLOSURE_BUSY_REASONS as readonly string[]).includes(res.reason)) {
+        } else if ((CLOSURE_BUSY_REASONS as readonly string[]).includes(res.reason)) {
+          // Solo una voce «occupata» resta da decidere a una persona; le altre (già chiusa, fuori dal thread…) niente card.
+          suggest.push(...g.high);
+        } else {
           logger.info(`google: chiusura di ${target.kind} ${target.id} dalla mail ${params.emailMessageId} non applicata (${res.reason})`);
-          continue;
         }
+      } else {
+        // `low`, tetto pieno, `CLOSURES_AUTO` spento, il freno fra thread: un suggerimento.
+        suggest.push(...g.high);
       }
-      // Una proposta aperta non diventa MAI una card «Sembra fatta»: è già una
-      // card davanti ai suoi destinatari, che la decidono (o la chiude il thread).
-      if (target.kind === "email_proposal") continue;
-      // `low` su una task o una richiesta, tetto pieno, `CLOSURES_AUTO` spento, o voce occupata: la card.
-      const res = await db.transaction((tx) => suggestClosure(tx, { target, source, ...(params.backfillRunId ? { backfillRunId: params.backfillRunId } : {}) }));
+      if (suggest.length === 0) continue;
+      // Il suggerimento: per una task o una richiesta la card di Decide; per una
+      // proposta (0263, scelta 2 del maintainer) «Sembra fatta · mail» sulla
+      // SUA card o sulla riga dell'azione (`seemsDoneBy`), mai una card a sé.
+      const target = indices([...new Set(suggest)].sort((a, b) => a - b));
+      const res = await db.transaction((tx) => suggestClosure(tx, { target, source, ...backfill }));
       if (res.ok) {
         stats.suggested += 1;
         logger.info(`google: card di chiusura ${res.closureId} (${target.kind} ${target.id}) dalla mail ${params.emailMessageId}${res.created ? "" : " (unita a una già aperta)"}`);
@@ -327,10 +402,53 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
         logger.info(`google: card di chiusura per ${target.kind} ${target.id} dalla mail ${params.emailMessageId} non creata (${res.reason})`);
       }
     } catch (err) {
-      logger.error(`google: chiusura di ${target.kind} ${target.id} dalla mail ${params.emailMessageId} fallita: ${err instanceof Error ? err.name : "errore"}`);
+      logger.error(`google: chiusura di ${base.kind} ${base.id} dalla mail ${params.emailMessageId} fallita: ${err instanceof Error ? err.name : "errore"}`);
     }
   }
   return stats;
+}
+
+/** Al più una voce di un ALTRO thread chiusa da sola per mail (0263, design parte A §4). */
+export const CLOSURES_MAX_CROSS_THREAD_PER_MAIL = 1;
+
+/**
+ * Le risoluzioni del modello raggruppate per VOCE (0263): le azioni di una
+ * stessa proposta (`P1.2`, `P1.3`) fanno una voce sola, con gli indici
+ * `high` e quelli `low`; una voce intera ha `perAction` falso e l'indice
+ * convenzionale -1. Un id sconosciuto si scarta (conta in `dropped`); l'id
+ * di base di una proposta mostrata per azione (`P1`) vale tutte le sue azioni
+ * aperte. Il primo giudizio su un id vince (come prima).
+ */
+function groupResolutions(resolutions: readonly Resolution[], shown: readonly ShownClosureTarget[], stats: ApplyResolutionsStats) {
+  const byShortId = new Map(shown.map((t) => [t.shortId, t]));
+  const byBase = new Map<string, ShownClosureTarget[]>();
+  for (const t of shown) {
+    if (t.actionIndex === undefined) continue;
+    const key = t.shortId.split(".")[0]!;
+    byBase.set(key, [...(byBase.get(key) ?? []), t]);
+  }
+  const groups: { shown: ShownClosureTarget; perAction: boolean; high: number[]; low: number[] }[] = [];
+  const seen = new Set<string>();
+  for (const r of resolutions) {
+    const id = r.target.trim().toUpperCase();
+    const hits = byShortId.has(id) ? [byShortId.get(id)!] : (byBase.get(id) ?? []);
+    // Un id inventato (o un uuid, un codice, «tutto»): via. Nel log solo il conteggio, mai ciò che ha scritto il modello.
+    if (hits.length === 0) {
+      stats.dropped += 1;
+      continue;
+    }
+    for (const hit of hits) {
+      if (seen.has(hit.shortId)) continue;
+      seen.add(hit.shortId);
+      let group = groups.find((g) => g.shown.kind === hit.kind && g.shown.id === hit.id);
+      if (!group) {
+        group = { shown: hit, perAction: hit.actionIndex !== undefined, high: [], low: [] };
+        groups.push(group);
+      }
+      (r.confidence === "high" ? group.high : group.low).push(hit.actionIndex ?? -1);
+    }
+  }
+  return groups;
 }
 
 /** `closure.applied` (§5) per una task o una richiesta chiusa da sola: un template, mai testo della mail. */

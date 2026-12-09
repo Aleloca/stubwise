@@ -9,7 +9,7 @@ export { s3ConfigFromSettings, type S3Config, type S3SettingsLike } from "./stor
 export { ensureDocPageCodes } from "./doc-page-codes.js";
 export { liveSectionHolds, releaseSections, takeSection, type TakeSectionResult } from "./product-holds.js";
 // Area 9, F1: ruolo ∪ permessi personali di un membro, come SQL (una regola).
-export { memberPermissionsSql, projectAccessPermissionsSql, projectAccessRowCounts, projectAccessSql } from "./member-permissions.js";
+export { memberPermissionsSql, projectAccessPermissionsSql, projectAccessRowCounts, projectAccessSql, userIsFullAdmin } from "./member-permissions.js";
 export { projectNotArchived, projectQueueRunnable, repositoryQueueRunnable } from "./queue-pause.js";
 export { isAttachedRepository } from "./repository-attached.js";
 export {
@@ -79,10 +79,16 @@ export {
   CLOSURE_BUSY_REASONS,
   CLOSURE_LIVE_JOB_STATUSES,
   countsTowardAutoCapSql,
+  CROSS_THREAD_MAX_PROPOSALS,
+  CROSS_THREAD_MAX_REQUESTS,
+  CROSS_THREAD_MAX_TASKS,
+  CROSS_THREAD_WINDOW_DAYS,
+  crossThreadClosureTargets,
   executeResolvedProposal,
   reopenClosure,
   revalidateTarget,
   PROPOSAL_CLOSURE_TITLE_MAX,
+  proposalActionLabels,
   proposalClosureTitle,
   settleProposalSuggestion,
   suggestClosure,

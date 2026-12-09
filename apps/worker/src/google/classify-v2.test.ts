@@ -313,10 +313,32 @@ describe("classifyNewMessagesV2", () => {
     const p2 = await seedProject("Due", [ada]);
     const account = await seedAccount(ada, `a-${randomUUID()}@acme.com`);
     await seedMessage(account.id, { rfcMessageId: "<u@x>" });
-    const runner = new FakeRunner([JSON.stringify({ importance: "normal", projects: [], uncertainProjectIds: [p1, p2] })]);
+    const runner = new FakeRunner([JSON.stringify({ importance: "normal", projects: [], uncertainProjectIds: [p1, p2], uncertainWork: true })]);
     await classifyNewMessagesV2(deps(runner), account.id);
     const [proposal] = await db.select().from(emailProposals);
     expect((proposal!.classification as { choose?: { projectIds: string[] } }).choose?.projectIds.sort()).toEqual([p1, p2].sort());
+    expect(runner.calls[0]!.prompt).toContain('"uncertainWork": true|false');
+  });
+
+  it("incerto fra due candidati ma SENZA lavoro (uncertainWork false o assente): nessuna «Quale progetto?», la mail ignorata con l'esito `no_work` (0263, Task 15)", async () => {
+    const ada = await seedUser(`ada-${randomUUID()}@acme.com`);
+    const p1 = await seedProject("Uno", [ada]);
+    const p2 = await seedProject("Due", [ada]);
+    const account = await seedAccount(ada, `a-${randomUUID()}@acme.com`);
+    const informativa = await seedMessage(account.id, { rfcMessageId: "<info@x>" });
+    const senzaCampo = await seedMessage(account.id, { rfcMessageId: "<senza@x>" });
+    const runner = new FakeRunner([
+      JSON.stringify({ importance: "low", projects: [], uncertainProjectIds: [p1, p2], uncertainWork: false }),
+      JSON.stringify({ importance: "low", projects: [], uncertainProjectIds: [p1, p2] }),
+    ]);
+    await classifyNewMessagesV2(deps(runner), account.id);
+    expect(await db.select().from(emailProposals)).toEqual([]);
+    for (const id of [informativa.id, senzaCampo.id]) {
+      const [row] = await db.select().from(emailMessages).where(eq(emailMessages.id, id));
+      expect(row!.status).toBe("ignored");
+      expect(row!.outcome).toMatchObject({ type: "no_work" });
+      expect(((row!.outcome as { uncertainProjectIds: string[] }).uncertainProjectIds ?? []).sort()).toEqual([p1, p2].sort());
+    }
   });
 
   it("output fuori schema: `failed`, e nessuna proposta", async () => {

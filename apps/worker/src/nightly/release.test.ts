@@ -598,6 +598,28 @@ describe("runReleaseItem: le card di chiusura dai rilasci", () => {
     expect(inside).toContain("- P1 :: task: Login con OTP per il cliente (Codice via SMS al primo accesso.) — context: Il cliente chiede quando arriverà l'accesso con il codice");
   });
 
+  it("per azione (0263): una proposta con due azioni è P1.1 e P1.2; RESOLVES P1.2 → riga `suggested` con fonte `release` su quell'azione", async () => {
+    const gen = await seedCurrentGeneration(testDb.db, repositoryId, sha("0"));
+    await seedTwoCommits(gen);
+    const proposal = await newProposal({
+      summary: "Riunione MEE",
+      actions: [
+        { type: "create_task", args: { title: "Verificare invio mail automatica" } },
+        { type: "create_task", args: { title: "Login con OTP" } },
+      ],
+    });
+    const r = await seedRelease();
+    const { deps, run } = makeDeps({ output: withResolves(r.code, "Login", ["P1.2"]) });
+    expect((await runReleaseItem(deps, repoFor(gen), await enqueueAndClaim(deps, repoFor(gen)))).status).toBe("done");
+    const prompt = run.mock.calls[0]![0].prompt;
+    const inside = prompt.slice(prompt.indexOf("<<<OPEN MAIL PROPOSALS"), prompt.indexOf("OPEN MAIL PROPOSALS>>>"));
+    expect(inside).toContain("- P1.1 :: task: Verificare invio mail automatica — context: Riunione MEE");
+    expect(inside).toContain("- P1.2 :: task: Login con OTP — context: Riunione MEE");
+    const rows = await closureRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ targetKind: "email_proposal", targetId: proposal, state: "suggested", source: "release", actionIndices: [1] });
+  });
+
   it("un codice di proposta inventato (P9) si scarta; un oggetto di commit che dice «P1» non fa card", async () => {
     const gen = await seedCurrentGeneration(testDb.db, repositoryId, sha("0"));
     await seedCommitSummary(testDb.db, repositoryId, sha("1"), { subject: "fix: P1 del login", files: ["src/a.ts"] });

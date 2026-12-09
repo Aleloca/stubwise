@@ -27,7 +27,7 @@ import type { AgentRunOptions, AgentRunResult, AgentRunner } from "../agent/runn
 import { fakeSelect } from "../providers/select-fake.js";
 import { EMAIL_DELIMITER_END, EMAIL_DELIMITER_START } from "./classify.js";
 import { buildClassifyV2Prompt, classifyNewMessagesV2, classifyV2OutputSchema, type ClassifyV2Deps } from "./classify-v2.js";
-import { closureAudience, CLOSURES_MAX_PER_MAIL, resolutionsSchema, shortIdsFor } from "./closures.js";
+import { closureAudience, CLOSURES_MAX_PER_MAIL, closureTargetLines, resolutionsSchema, shortIdsFor } from "./closures.js";
 
 /**
  * Chiusure automatiche dalla posta (design 2026-11-30 §2.1, §3, §5; pezzo C):
@@ -209,6 +209,11 @@ describe("lo schema di resolutions: mai la causa di una classificazione fallita"
     const many = Array.from({ length: 8 }, (_, i) => ({ target: `T${i + 1}`, confidence: "high" }));
     expect(resolutionsSchema.parse(many)).toEqual(many.slice(0, CLOSURES_MAX_PER_MAIL));
   });
+
+  it("`reason` (10 dic 2026) si accetta e si SCARTA, anche di un tipo sbagliato: non arriva a valle", () => {
+    expect(resolutionsSchema.parse([{ target: "T1", reason: "The owner says «fatto»", confidence: "high" }])).toEqual([{ target: "T1", confidence: "high" }]);
+    expect(resolutionsSchema.parse([{ target: "T1", reason: 42, confidence: "low" }])).toEqual([{ target: "T1", confidence: "low" }]);
+  });
 });
 
 describe("il prompt delle risoluzioni", () => {
@@ -227,13 +232,64 @@ describe("il prompt delle risoluzioni", () => {
   it("con le voci: id corti (mai uuid), solo le aperte, l'elenco FRA i delimitatori, il campo nella forma JSON", () => {
     expect(shown.map((s) => s.shortId)).toEqual(["P1", "T1", "R1"]);
     const prompt = buildClassifyV2Prompt("it", { ...input, closureTargets: shown });
-    expect(prompt).toContain('"resolutions": [{"target": "T1", "confidence": "high"|"low"}]');
+    expect(prompt).toContain('"resolutions": [{"target": "T1", "reason": string, "confidence": "high"|"low"}]');
+    // Le regole della confidenza in più (10 dic 2026), senza allentare le non prove.
+    expect(prompt).toContain('"organised for Wednesday at 10" for the item "Schedule the follow-up call"');
+    expect(prompt).toContain("Scheduling an event or a piece of work");
+    // «C'è già» detto dal titolare (10 dic 2026, scelta del maintainer): esplicito solo su QUELLA voce e senza dubbio.
+    expect(prompt).toContain("the mailbox owner saying in the first person that what the item or action asks for already exists");
+    expect(prompt).toContain('"maybe there is already something like that"');
+    expect(prompt.indexOf("already exists")).toBeGreaterThan(prompt.indexOf("organised for Wednesday at 10"));
+    expect(prompt.indexOf("already exists")).toBeLessThan(prompt.indexOf("The work done in a different way"));
+    // Le regole in più NON restringono a titolare e richiedente (regressione di `resolves`, 10 dic 2026).
+    expect(prompt).toContain("Whoever writes it (a colleague, the client, the mailbox owner), a statement that the work is done counts the same.");
+    expect(prompt).toContain("only when the description shown in the item explicitly allows that way");
+    expect(prompt).toContain("A confirmation THAT IT IS DONE (or working) by the person who asked for it is explicit");
+    expect(prompt).toContain("a plan or a promise do NOT resolve anything");
+    // `reason` dopo le non prove e «If in doubt»: non spezza la lista delle regole.
+    expect(prompt.indexOf("- reason: one short sentence")).toBeGreaterThan(prompt.indexOf("If in doubt, return an empty list"));
     const inside = prompt.slice(prompt.indexOf(EMAIL_DELIMITER_START), prompt.indexOf(EMAIL_DELIMITER_END));
     expect(inside).toContain("- T1 | task NEG-1 | La task | status: in_progress");
     expect(inside).toContain("- R1 | request NEG-R1 | La richiesta | status: new");
     expect(inside).toContain("- P1 | open proposal | Una proposta ‹‹‹ | status: proposed");
     expect(prompt).not.toContain("uuid-");
     expect(prompt).not.toContain("Già chiusa");
+  });
+});
+
+describe("id per azione e prefisso fra thread (0263)", () => {
+  const mee = {
+    kind: "email_proposal" as const,
+    id: "uuid-mee",
+    projectId: "p",
+    code: null,
+    title: "task: Verificare · request: Link · request: Data — context: Riunione",
+    status: "proposed",
+    open: true,
+    proposalId: "uuid-mee",
+    sameMailboxThread: true,
+    actionLabels: ["task: Verificare", "request: Link", "request: Data"],
+    context: "Riunione",
+    doneActions: [0],
+  };
+  const single = { ...mee, id: "uuid-one", proposalId: "uuid-one", title: "task: Solo", actionLabels: ["task: Solo"], context: "x", doneActions: [] };
+
+  it("una proposta con due o più azioni: un id per azione APERTA (P1.2, P1.3), con l'indice; con una sola azione resta P2", () => {
+    const shown = shortIdsFor([mee, single]);
+    expect(shown.map((s) => [s.shortId, s.id, s.actionIndex])).toEqual([
+      ["P1.2", "uuid-mee", 1],
+      ["P1.3", "uuid-mee", 2],
+      ["P2", "uuid-one", undefined],
+    ]);
+    const lines = closureTargetLines(shown, (t) => t);
+    expect(lines[0]).toBe("- P1.2 | proposed action | request: Link — context: Riunione | status: proposed");
+    expect(lines[2]).toBe("- P2 | open proposal | task: Solo | status: proposed");
+  });
+
+  it("le voci di altri thread: prefisso X per ogni tipo, numerazione unica", () => {
+    const task = { kind: "task" as const, id: "uuid-t", projectId: "p", code: "WIL-3", title: "Follow-up", status: "open", open: true, proposalId: null, sameMailboxThread: false, crossThread: true };
+    const shown = shortIdsFor([{ ...mee, crossThread: true, sameMailboxThread: false }, task], { prefix: "X" });
+    expect(shown.map((s) => s.shortId)).toEqual(["X1.2", "X1.3", "X2"]);
   });
 });
 
@@ -422,7 +478,7 @@ describe("le risoluzioni dopo la classificazione", () => {
     expect((await closureRows()).filter((r) => r.state === "applied")).toEqual([]);
   });
 
-  it("low su una task → card; low su una proposta ancora aperta → niente (è già una card)", async () => {
+  it("low su una task → card; low su una proposta ancora aperta → «Sembra fatta · mail» sulla sua card (una riga suggested, mai una card a sé; 0263, scelta 2)", async () => {
     const s = await scenario();
     const openFirst = await mail(s.account.id, s.threadId, { status: "classified", classificationState: "done", receivedAt: new Date(Date.now() - 1_800_000) });
     const openProposal = await proposal(openFirst.id, s.projectId, openFirst.rfcMessageId, "proposed");
@@ -432,7 +488,10 @@ describe("le risoluzioni dopo la classificazione", () => {
 
     expect(runner.calls[0]!.prompt).toContain("P1 | open proposal");
     const rows = await closureRows();
-    expect(rows.map((r) => [r.targetKind, r.targetId, r.state, r.auto])).toEqual([["task", s.taskIds[0], "suggested", false]]);
+    expect(rows.map((r) => [r.targetKind, r.targetId, r.state, r.auto, r.source]).sort()).toEqual([
+      ["email_proposal", openProposal, "suggested", false, "email"],
+      ["task", s.taskIds[0], "suggested", false, "email"],
+    ]);
     expect(await closed(s.taskIds[0]!)).toBe(false);
     const [p] = await db.select({ status: emailProposals.status }).from(emailProposals).where(eq(emailProposals.id, openProposal));
     expect(p!.status).toBe("proposed");
@@ -453,7 +512,7 @@ describe("le risoluzioni dopo la classificazione", () => {
     expect(await appliedCards(s.projectId)).toEqual([]);
   });
 
-  it("una proposta aperta non diventa mai una card «Sembra fatta», nemmeno high con le chiusure automatiche spente", async () => {
+  it("una proposta aperta high con le chiusure automatiche spente non si chiude: resta aperta col suggerimento «Sembra fatta · mail»", async () => {
     const s = await scenario();
     const openFirst = await mail(s.account.id, s.threadId, { status: "classified", classificationState: "done", receivedAt: new Date(Date.now() - 1_800_000) });
     const openProposal = await proposal(openFirst.id, s.projectId, openFirst.rfcMessageId, "proposed");
@@ -461,7 +520,7 @@ describe("le risoluzioni dopo la classificazione", () => {
 
     await classifyNewMessagesV2({ ...deps(runner), closuresAuto: false }, s.account.id);
 
-    expect(await closureRows()).toEqual([]);
+    expect((await closureRows()).map((r) => [r.targetKind, r.targetId, r.state, r.source])).toEqual([["email_proposal", openProposal, "suggested", "email"]]);
     const [p] = await db.select({ status: emailProposals.status }).from(emailProposals).where(eq(emailProposals.id, openProposal));
     expect(p!.status).toBe("proposed");
   });

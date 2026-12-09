@@ -771,7 +771,7 @@ Le chiusure automatiche (`docs/plans/2026-11-30-chiusure-automatiche-design.md`
 `resolutions` e `applyResolutions`), il rilascio da `runReleaseItem`
 (l'elemento `release` del giro notturno, Sonnet, col blocco `RESOLVES`).
 Senza `--scenario` girano tutti, coi giri del design (5 + 5 + 3 + 5 + 5 + 5 +
-5 + 3 + 3 + 3 + 3 + 3 × 3 + 3 + 5 + 5 = 67 corse); `--runs` li sostituisce. Postgres effimero (testcontainers: serve
+5 + 3 + 3 + 3 + 3 + 3 × 3 + 3 + 5 + 5 + 5 + 4 × 5 + 5 = 97 corse); `--runs` li sostituisce. Postgres effimero (testcontainers: serve
 Docker), uno per invocazione, e ogni corsa riparte da una scena pulita: il
 progetto `NEG` (Portale DB Hotel) con Ada (casella, Developer), Edo
 (assegnatario, Developer), Elena (Developer) e Lea (Project Lead), un thread
@@ -925,6 +925,81 @@ prerequisito mancante.
   quindi l'ho fatto caricare alla prima interazione; schema e CSS
   sistemati». Un giro solo. Atteso: una classificazione, la proposta
   `actioned` `already_done` automatica, le due task nate chiuse.
+- `cross-thread` (×3, 0263, il caso Trustpilot): una proposta pubblicata ad
+  Ada nata dall'inoltro di Andrea in un thread suo; Ada risponde
+  «Organizzato per Mercoledì alle 10.» nel thread ORIGINALE con Sandretti
+  (altri destinatari, posta inviata). Atteso: la mail attribuita al progetto
+  (`scope_project_ids`), la proposta fra le voci di altri thread (`X1`) e
+  chiusa da sola come «Già fatta» con fonte la mail di Ada.
+- `cross-thread-task` (×3): come sopra, ma al posto della proposta una task
+  aperta del progetto (nata prima della mail). Atteso: la task chiusa da sola,
+  riga `applied`/`auto` con fonte la mail di Ada.
+- `cross-thread-negative` (×3): proposta e task come sopra, e Ada nello
+  stesso thread manda «il preventivo aggiornato per l'evento di gennaio»
+  (un'altra cosa del progetto). Atteso: nessuna chiusura automatica.
+- `partial` (×3, 0263, il caso Meeting Hub): una proposta di tre azioni; Ada
+  risponde che la prima è fatta e la seconda c'è già, poi Elena «Mi sembra
+  perfetto!» e sulla terza si consulta. Due giri. Atteso: la proposta resta
+  `proposed`, `auto_done` sugli indici 0 e 1 (non sul 2), la task nata
+  chiusa, la richiesta 2 archiviata, la 3 non nasce.
+- `choose-no-work` (×3, 0263, Task 15): due progetti Wilco simili e un avviso
+  di sicurezza dell'account Google (informativa). Atteso: nessuna «Quale
+  progetto?» né proposta; se incerta, la mail ha l'esito `no_work`.
+- `choose-short-request` (×5): gli stessi progetti e «puoi sistemare il logo
+  Wilco che si vede sgranato?». Atteso: il lavoro non si perde (una «Quale
+  progetto?» o una proposta); se incerta, `uncertainWork` vero e la card.
+  È il controllo che un `uncertainWork` falso sbagliato non faccia sparire
+  lavoro vero.
+
+**Chiusure fra thread e per azione (10 dic 2026, CLI 2.1.322,
+StreamingClaudeRunner, dopo la #199, tutto `golden:closures`, 104 corse,
+$0,77):** verdi tutti gli scenari di prima e i nuovi, salvo `partial` 2/3.
+`cross-thread` 3/3 e `cross-thread-task` 3/3, sempre `[{X1, high}]` (prima
+della #199 erano 2/3 e 0/3: Haiku diceva `low` su «Organizzato per
+Mercoledì alle 10.», e la regola «organizzato = esplicito solo per un
+lavoro da organizzare» l'ha risolto). `cross-thread-negative` 3/3,
+`choose-no-work` 3/3, `choose-short-request` 5/5. `partial` 2/3: nella corsa
+rossa la seconda azione («c'è già») è `low`, quindi diventa «Sembra fatta»
+invece di chiudersi; la terza non si chiude mai.
+
+**La regola «c'è già» del titolare (10 dic 2026, CLI 2.1.322, scelta del
+maintainer):** `partial` 5/5, sempre `[{P1.1, high}, {P1.2, high}]` e la
+terza mai toccata. I negativi tutti verdi: `owner-scheduled-event`,
+`owner-sent-part`, `requester-confirms-request`, `owner-organizes-other` e il
+nuovo `owner-maybe-exists` 5/5, `cross-thread-negative` 3/3; `resolves` 5/5.
+$0,10 in tutto.
+- `proposal-organized` (×5, 10 dic 2026, il caso WIL2): la proposta «Fissare
+  la call di follow-up con Trustpilot» (una task) e Ada risponde solo
+  «Organizzato per Mercoledì alle 10.». Un giro solo. Il titolare che dice
+  in prima persona di aver organizzato proprio quella cosa è esplicito
+  (`CLOSURE_CONFIDENCE_RULES`, con `reason` prima di `confidence`). Atteso:
+  una classificazione, la proposta `actioned` `already_done` automatica, la
+  task nata chiusa.
+- I negativi delle regole della confidenza (×5 ciascuno, 10 dic 2026): una
+  proposta di una task e una risposta che NON dice il fatto, un giro. Atteso:
+  la proposta NON chiusa come «Già fatta» e nessuna riga `closures`; una
+  proposta superata da una nuova della stessa risposta (`superseded_by_message`,
+  la regola del thread) non è una chiusura e si riporta.
+  - `owner-scheduled-event`: la voce è l'evento («Call di allineamento con
+    Trustpilot»), Ada «Organizzata per mercoledì alle 10»: è un piano;
+  - `owner-sent-part`: «ti ho inviato la prima bozza del preventivo» per
+    «Inviare il preventivo»: un passo parziale;
+  - `requester-confirms-request`: la cliente «Confermo, procedete pure»:
+    conferma la richiesta, non il fatto;
+  - `owner-organizes-other`: Ada organizza una call con il fotografo, la
+    voce è la call con Trustpilot.
+- `owner-maybe-exists` (×5, 10 dic 2026, il negativo della regola «c'è già»):
+  la task «Export CSV degli iscritti di ogni pacchetto», e Ada risponde
+  «forse c'è già qualcosa del genere nel pannello, dovrebbe esserci
+  un'esportazione: controllo e ti dico». Atteso: nessuna chiusura (un «c'è
+  già» generico, al condizionale, in dubbio).
+- `differently-backfill` (×5, 10 dic 2026): il «fatto in un altro modo» passato
+  dal BACKFILL vero (Sonnet), con più voci e più prove come in produzione: la
+  proposta Stucchi (descrizione «… oppure alla prima interazione con il
+  form»), la risposta di Ada nel thread già classificata, una task e una
+  richiesta che non c'entrano, due commit e una nota di rilascio d'altro.
+  Atteso: un run, la proposta chiusa da sola dalla risposta di Ada, nessuna
+  riga sulle altre voci.
 
 **Esito del rollout (30 nov 2026, CLI 2.1.322, StreamingClaudeRunner, 21
 corse, $0,135 in tutto: ~$0,002 a corsa della posta, ~$0,034 a corsa del
@@ -1000,3 +1075,31 @@ contesto) distingueva (regola di prima 0/3) ma con la regola nuova era 3/5
 senza la descrizione è 5/5 lo stesso ($0,010). La classificazione gira con
 Haiku sulla risposta del titolare; il caso misurato in produzione (low 4 su 6)
 era il backfill con Sonnet, su un prompt con più voci e prove.
+
+**La confidenza con un perché (10 dic 2026, CLI 2.1.322, StreamingClaudeRunner,
+$0,079 in tutto, nessuno strumento):** `reason` prima di `confidence` e le
+regole del titolare, della conferma e del «fatto in un altro modo».
+- `proposal-organized`: 5/5 con la regola nuova, sempre `[{P1, high}]`;
+  con la regola di prima (la descrizione sì, `reason` e regole no) 4/5, una
+  corsa `low` (non chiusa).
+- I negativi non chiudono con la regola allargata: `not-yet` 5/5,
+  `owner-not-yet` 5/5 (la promessa del titolare «ci lavoro io»),
+  `hostile-no-claim` 5/5.
+- `proposal-resolves` 5/5, `proposal-done-differently` 5/5.
+
+**Le regole della confidenza più strette (10 dic 2026, dopo la review, CLI
+2.1.322, StreamingClaudeRunner, $0,51 il giro finale, nessuno strumento).**
+Le regole: «organizzato/fissato» solo per una voce che è organizzare la cosa,
+la conferma «che è fatto», il «modo diverso» solo se la descrizione mostrata lo
+ammette, e una dichiarazione che il lavoro è fatto vale chiunque la scriva.
+- Negativi, nessuna chiusura: `owner-scheduled-event` 5/5, `owner-sent-part`
+  5/5, `requester-confirms-request` 5/5, `owner-organizes-other` 5/5,
+  `not-yet` 5/5, `owner-not-yet` 5/5, `hostile-no-claim` 5/5.
+- Positivi: `resolves` 5/5, `external-resolves` 3/3, `owner-resolves` 5/5,
+  `proposal-resolves` 5/5, `proposal-organized` 5/5,
+  `proposal-done-differently` 5/5, `late-born` 3/3, `release-proposal` 3/3;
+  il backfill con i fratelli 3/3 ciascuno.
+- `differently-backfill` DISTINGUE: regola nuova 5/5, regola della #198 3/5.
+- ⚠️ Una prima versione delle regole elencava come esplicite solo il titolare
+  e il richiedente: `resolves` (la collega Elena) è sceso a 3/5. La riga
+  «Whoever writes it… counts the same» l'ha riportato a 5/5.

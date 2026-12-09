@@ -25,7 +25,7 @@ import type { AgentRunOptions, AgentRunResult, AgentRunner } from "../agent/runn
 import { fakeSelect } from "../providers/select-fake.js";
 import { EMAIL_DELIMITER_END, EMAIL_DELIMITER_START } from "./classify.js";
 import { publishSharedProposals } from "./publish-shared.js";
-import { rereadLaterReplies, type RereadDeps } from "./reread.js";
+import { rereadLaterReplies, rereadOutputSchema, type RereadDeps } from "./reread.js";
 
 /**
  * La rilettura delle risposte già lette («Proposte superate», parte A): una
@@ -196,7 +196,21 @@ describe("rereadLaterReplies", () => {
     expect(inside).toContain(`- E1 | ${s.adaEmail} (the mailbox owner): ${REPLY_TEXT}`);
     expect(prompt.slice(0, start)).not.toContain(REPLY_TEXT);
     expect(prompt).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);
+    // `reason` prima di `confidence`, e le regole della confidenza in più (10 dic 2026).
+    expect(prompt).toContain('"by": "E1", "reason": string, "confidence": "high"|"low"');
+    expect(prompt).toContain('"organised for Wednesday at 10" for the item "Schedule the follow-up call"');
+    // «C'è già» detto dal titolare (10 dic 2026, scelta del maintainer): esplicito solo su QUELLA voce e senza dubbio.
+    expect(prompt).toContain("the mailbox owner saying in the first person that what the item or action asks for already exists");
+    expect(prompt).toContain('"maybe there is already something like that"');
+    expect(prompt.indexOf("already exists")).toBeGreaterThan(prompt.indexOf("organised for Wednesday at 10"));
+    expect(prompt.indexOf("already exists")).toBeLessThan(prompt.indexOf("The work done in a different way"));
+    expect(prompt.indexOf("- reason: one short sentence")).toBeGreaterThan(prompt.indexOf("If in doubt, return an empty list"));
     expect(await proposalRow(s.proposalId)).toMatchObject({ status: "proposed" });
+  });
+
+  it("`reason` si accetta e si scarta (anche di un tipo sbagliato)", () => {
+    expect(rereadOutputSchema.parse({ resolutions: [{ target: "P1", by: "E1", reason: "Owner: «organizzato»", confidence: "high" }] }).resolutions).toEqual([{ target: "P1", by: "E1", confidence: "high" }]);
+    expect(rereadOutputSchema.parse({ resolutions: [{ target: "P1", by: "E1", reason: 7, confidence: "low" }] }).resolutions).toEqual([{ target: "P1", by: "E1", confidence: "low" }]);
   });
 
   it("nessuna risposta successiva: nessun run", async () => {
@@ -238,20 +252,20 @@ describe("rereadLaterReplies", () => {
     expect(logs.join("\n")).not.toContain(REPLY_TEXT);
   });
 
-  it("`low` non chiude e non fa card", async () => {
+  it("`low` non chiude: «Sembra fatta · mail» sulla card della proposta (una riga suggested, mai una card a sé; 0263, scelta 2)", async () => {
     const s = await scenario();
     const runner = new FakeRunner([out([{ target: "P1", by: "E1", confidence: "low" }])]);
     expect(await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] })).toEqual({ ran: true, closed: 0 });
     expect(await proposalRow(s.proposalId)).toMatchObject({ status: "proposed" });
-    expect(await db.select().from(closures)).toEqual([]);
+    expect((await db.select().from(closures)).map((r) => [r.targetKind, r.targetId, r.state, r.source, r.sourceRef])).toEqual([["email_proposal", s.proposalId, "suggested", "email", s.reply.id]]);
   });
 
-  it("`CLOSURES_AUTO` spento: nessuna chiusura (e nessuna card su una proposta)", async () => {
+  it("`CLOSURES_AUTO` spento: nessuna chiusura, solo il suggerimento «Sembra fatta · mail»", async () => {
     const s = await scenario();
     const runner = new FakeRunner([out([{ target: "P1", by: "E1", confidence: "high" }])]);
     expect(await rereadLaterReplies(deps(runner, [], { closuresAuto: false }), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] })).toEqual({ ran: true, closed: 0 });
     expect(await proposalRow(s.proposalId)).toMatchObject({ status: "proposed" });
-    expect(await db.select().from(closures)).toEqual([]);
+    expect((await db.select().from(closures)).map((r) => [r.targetKind, r.state])).toEqual([["email_proposal", "suggested"]]);
   });
 
   it("una proposta di un'ALTRA casella (la mail di un'altra copia) non si mostra né si rilegge da qui", async () => {
@@ -327,6 +341,68 @@ describe("rereadLaterReplies", () => {
     const runner = new FakeRunner(["non è json"]);
     expect(await rereadLaterReplies(deps(runner, logs), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] })).toEqual({ ran: true, closed: 0 });
     expect(await proposalRow(s.proposalId)).toMatchObject({ status: "proposed" });
+  });
+});
+
+describe("la rilettura guarda anche le inviate di altri thread e chiude per azione (0263, Task 6)", () => {
+  /** Ada destinataria della proposta; la sua «fatto» è in un ALTRO thread, inviata, attribuita al progetto. */
+  async function crossReply(s: Awaited<ReturnType<typeof scenario>>, overrides: Partial<typeof emailMessages.$inferInsert> = {}) {
+    await db.insert(emailProposalRecipients).values({ proposalId: s.proposalId, userId: s.ada });
+    return mail(s.account.id, `t-${randomUUID()}`, {
+      fromAddress: s.adaEmail,
+      toAddresses: ["sandretti@cliente.com"],
+      labels: ["SENT"],
+      textExcerpt: "Organizzato per mercoledì alle 10.",
+      receivedAt: new Date(Date.now() - 1_200_000),
+      status: "ignored",
+      classificationState: "done",
+      scopeProjectIds: [s.projectId],
+      ...overrides,
+    });
+  }
+
+  it("l'inviata di un altro thread entra fra le risposte, col suo segno, e chiude la proposta con quella mail come fonte", async () => {
+    const s = await scenario();
+    const other = await crossReply(s);
+    const runner = new FakeRunner([out([{ target: "P1", by: "E2", confidence: "high" }])]);
+
+    expect(await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] })).toEqual({ ran: true, closed: 1 });
+
+    const prompt = runner.calls[0]!.prompt;
+    expect(prompt).toContain("- E2 | (another conversation, sent by the mailbox owner)");
+    expect(prompt).toContain("Organizzato per mercoledì alle 10.");
+    expect(await proposalRow(s.proposalId)).toMatchObject({ status: "actioned", outcome: { type: "already_done", auto: true, byEmailMessageId: other.id } });
+  });
+
+  it("restano fuori un'inviata di un altro thread con un altro progetto, una RICEVUTA e una precedente alla mail d'origine", async () => {
+    const s = await scenario();
+    await crossReply(s, { scopeProjectIds: [randomUUID()], textExcerpt: "ALTRO PROGETTO" });
+    await mail(s.account.id, `t-${randomUUID()}`, { labels: ["INBOX"], textExcerpt: "RICEVUTA", classificationState: "done", scopeProjectIds: [s.projectId], receivedAt: new Date(Date.now() - 600_000) });
+    await mail(s.account.id, `t-${randomUUID()}`, { fromAddress: s.adaEmail, labels: ["SENT"], textExcerpt: "PRIMA", classificationState: "done", scopeProjectIds: [s.projectId], receivedAt: new Date(Date.now() - 7_200_000) });
+    const runner = new FakeRunner([out([])]);
+
+    await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] });
+
+    const prompt = runner.calls[0]!.prompt;
+    expect(prompt).not.toContain("ALTRO PROGETTO");
+    expect(prompt).not.toContain("RICEVUTA");
+    expect(prompt).not.toContain("PRIMA");
+  });
+
+  it("per azione: una proposta con due azioni si mostra P1.1/P1.2, e la risposta chiude solo la prima", async () => {
+    const s = await scenario();
+    await db
+      .update(emailProposals)
+      .set({ classification: { version: 2, summary: "Wilco", actions: [{ type: "create_task", args: { title: "Follow-up Wilco" } }, { type: "create_task", args: { title: "Mandare il preventivo" } }] } })
+      .where(eq(emailProposals.id, s.proposalId));
+    const runner = new FakeRunner([out([{ target: "P1.1", by: "E1", confidence: "high" }])]);
+
+    await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] });
+
+    expect(runner.calls[0]!.prompt).toContain("- P1.2 | proposed action | task: Mandare il preventivo");
+    const p = await proposalRow(s.proposalId);
+    expect(p.status).toBe("proposed");
+    expect(p.autoDone!.map((d) => d.index)).toEqual([0]);
   });
 });
 

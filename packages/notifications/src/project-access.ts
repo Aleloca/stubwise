@@ -11,7 +11,7 @@
  * modifica. Il server ri-usa queste funzioni (`projectPermissionsOfUser` in
  * `access.ts` le delega).
  */
-import { projectAccess, projectAccessPermissionsSql, projectAccessRowCounts, projects, roles, tickets, users } from "@stubwise/db";
+import { projectAccess, projectAccessPermissionsSql, projectAccessRowCounts, projects, roles, tickets, userIsFullAdmin, users } from "@stubwise/db";
 import {
   effectiveInstancePermissions,
   effectiveProjectPermissions,
@@ -20,24 +20,11 @@ import {
   type InstancePermission,
   type ProjectPermission,
 } from "@stubwise/shared";
-import { and, eq, inArray, isNull, sql, type AnyColumn, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { DbOrTx } from "./dispatch.js";
 
-/**
- * Condizione SQL: l'utente `userId` (una colonna o un'espressione) ha
- * `instance.full_admin` nel suo ruolo d'istanza. L'UNICA copia del predicato:
- * la usano la visibilità delle card (`inbox-visibility.ts`), il routing e
- * l'elenco utenti del server. Le tabelle sono aliasate (`fa_u`, `fa_r`), così
- * una colonna esterna di `users` passata come `userId` resta quella esterna.
- */
-export function userIsFullAdmin(userId: AnyColumn | SQL): SQL {
-  return sql`exists (
-    select 1 from ${users} fa_u
-    inner join ${roles} fa_r on fa_r.id = fa_u.instance_role_id
-    where fa_u.id = ${userId}
-      and fa_r.permissions @> array['instance.full_admin']::text[]
-  )`;
-}
+/** Il predicato del full admin: l'unica copia sta in `@stubwise/db` (lo usa anche lo scrittore delle chiusure). */
+export { userIsFullAdmin };
 
 /**
  * Permessi effettivi di `userId` in `projectId`. `null` = non lo vede: utente
