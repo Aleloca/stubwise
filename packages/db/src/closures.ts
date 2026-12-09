@@ -1333,7 +1333,7 @@ export async function executeResolvedProposal(
   if (proposal.status !== "ignored" || outcome.type !== "resolved_by_message" || typeof outcome.byEmailMessageId !== "string") return { ok: false, error: "not_resolved" };
   const emailMessageId = outcome.byEmailMessageId;
   const [closure] = await tx
-    .select({ id: closures.id, backfillRunId: closures.backfillRunId })
+    .select({ id: closures.id, backfillRunId: closures.backfillRunId, crossThread: closures.crossThread })
     .from(closures)
     .where(
       and(
@@ -1348,7 +1348,8 @@ export async function executeResolvedProposal(
   if (!closure) return { ok: false, error: "no_closure" };
   const run = await runProposalExecutor(tx, params.executeProposal, { proposalId: proposal.id, emailMessageId });
   if (!run.executed) return { ok: false, error: run.reason };
-  await writeExecutedProposal(tx, { proposalId: proposal.id, projectId: proposal.projectId, emailMessageId, execution: run, backfillRunId: closure.backfillRunId });
+  // Le voci nate ereditano `cross_thread` dalla chiusura della proposta (review della #201).
+  await writeExecutedProposal(tx, { proposalId: proposal.id, projectId: proposal.projectId, emailMessageId, execution: run, backfillRunId: closure.backfillRunId, crossThread: closure.crossThread });
   return { ok: true, already: false, results: run.results, skipped: run.skipped ?? [], bornClosed: run.bornClosed.length };
 }
 

@@ -646,7 +646,7 @@ describe("il ripiego: la proposta si chiude come prima, `ignored` + `resolved_by
 
 describe("lo script di recupero (`execute-resolved`)", () => {
   /** Una proposta chiusa da sola PRIMA del 3 dic 2026: `ignored` + `resolved_by_message`, con la sua riga `applied`. */
-  async function legacyResolved(actionsOf: (existing: string) => { type: string; args: Record<string, unknown> }[] = () => [{ type: "create_task", args: { title: "Lavoro fatto" } }]) {
+  async function legacyResolved(actionsOf: (existing: string) => { type: string; args: Record<string, unknown> }[] = () => [{ type: "create_task", args: { title: "Lavoro fatto" } }], crossThread = false) {
     const s = await scenario(actionsOf);
     await db.update(emailProposals).set({ status: "ignored", outcome: { type: "resolved_by_message", byEmailMessageId: s.reply.id } }).where(eq(emailProposals.id, s.proposalId));
     await db.insert(closures).values({
@@ -659,9 +659,17 @@ describe("lo script di recupero (`execute-resolved`)", () => {
       auto: true,
       previous: { status: "proposed", outcome: null, notificationIds: [] },
       decidedAt: new Date(),
+      crossThread,
     });
     return s;
   }
+
+  it("una proposta chiusa da una mail di un ALTRO thread: le voci nate dal recupero portano `cross_thread` (review della #201)", async () => {
+    const s = await legacyResolved(undefined, true);
+    expect(await runExecuteResolved(db, { proposalIds: [s.proposalId], dry: false }, () => {})).toBe(0);
+    const [born] = await db.select().from(closures).where(eq(closures.targetKind, "task"));
+    expect(born).toMatchObject({ sourceCode: `proposal:${s.proposalId}`, crossThread: true });
+  });
 
   it("argomenti: --proposal obbligatorio e uuid, --dry", () => {
     expect(() => parseExecuteResolvedArgs([])).toThrow();
