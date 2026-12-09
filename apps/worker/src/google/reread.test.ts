@@ -330,6 +330,68 @@ describe("rereadLaterReplies", () => {
   });
 });
 
+describe("la rilettura guarda anche le inviate di altri thread e chiude per azione (0263, Task 6)", () => {
+  /** Ada destinataria della proposta; la sua «fatto» è in un ALTRO thread, inviata, attribuita al progetto. */
+  async function crossReply(s: Awaited<ReturnType<typeof scenario>>, overrides: Partial<typeof emailMessages.$inferInsert> = {}) {
+    await db.insert(emailProposalRecipients).values({ proposalId: s.proposalId, userId: s.ada });
+    return mail(s.account.id, `t-${randomUUID()}`, {
+      fromAddress: s.adaEmail,
+      toAddresses: ["sandretti@cliente.com"],
+      labels: ["SENT"],
+      textExcerpt: "Organizzato per mercoledì alle 10.",
+      receivedAt: new Date(Date.now() - 1_200_000),
+      status: "ignored",
+      classificationState: "done",
+      scopeProjectIds: [s.projectId],
+      ...overrides,
+    });
+  }
+
+  it("l'inviata di un altro thread entra fra le risposte, col suo segno, e chiude la proposta con quella mail come fonte", async () => {
+    const s = await scenario();
+    const other = await crossReply(s);
+    const runner = new FakeRunner([out([{ target: "P1", by: "E2", confidence: "high" }])]);
+
+    expect(await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] })).toEqual({ ran: true, closed: 1 });
+
+    const prompt = runner.calls[0]!.prompt;
+    expect(prompt).toContain("- E2 | (another conversation, sent by the mailbox owner)");
+    expect(prompt).toContain("Organizzato per mercoledì alle 10.");
+    expect(await proposalRow(s.proposalId)).toMatchObject({ status: "actioned", outcome: { type: "already_done", auto: true, byEmailMessageId: other.id } });
+  });
+
+  it("restano fuori un'inviata di un altro thread con un altro progetto, una RICEVUTA e una precedente alla mail d'origine", async () => {
+    const s = await scenario();
+    await crossReply(s, { scopeProjectIds: [randomUUID()], textExcerpt: "ALTRO PROGETTO" });
+    await mail(s.account.id, `t-${randomUUID()}`, { labels: ["INBOX"], textExcerpt: "RICEVUTA", classificationState: "done", scopeProjectIds: [s.projectId], receivedAt: new Date(Date.now() - 600_000) });
+    await mail(s.account.id, `t-${randomUUID()}`, { fromAddress: s.adaEmail, labels: ["SENT"], textExcerpt: "PRIMA", classificationState: "done", scopeProjectIds: [s.projectId], receivedAt: new Date(Date.now() - 7_200_000) });
+    const runner = new FakeRunner([out([])]);
+
+    await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] });
+
+    const prompt = runner.calls[0]!.prompt;
+    expect(prompt).not.toContain("ALTRO PROGETTO");
+    expect(prompt).not.toContain("RICEVUTA");
+    expect(prompt).not.toContain("PRIMA");
+  });
+
+  it("per azione: una proposta con due azioni si mostra P1.1/P1.2, e la risposta chiude solo la prima", async () => {
+    const s = await scenario();
+    await db
+      .update(emailProposals)
+      .set({ classification: { version: 2, summary: "Wilco", actions: [{ type: "create_task", args: { title: "Follow-up Wilco" } }, { type: "create_task", args: { title: "Mandare il preventivo" } }] } })
+      .where(eq(emailProposals.id, s.proposalId));
+    const runner = new FakeRunner([out([{ target: "P1.1", by: "E1", confidence: "high" }])]);
+
+    await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] });
+
+    expect(runner.calls[0]!.prompt).toContain("- P1.2 | proposed action | task: Mandare il preventivo");
+    const p = await proposalRow(s.proposalId);
+    expect(p.status).toBe("proposed");
+    expect(p.autoDone!.map((d) => d.index)).toEqual([0]);
+  });
+});
+
 describe("la rilettura dopo la pubblicazione", () => {
   it("la pubblicazione passa alla rilettura le proposte appena pubblicate, e la proposta già fatta si chiude dopo la card", async () => {
     const s = await scenario({ proposalStatus: "classified" });
