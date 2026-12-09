@@ -253,7 +253,7 @@ async function loadViews(db: Db, viewer: Viewer, conditions: (SQL | undefined)[]
       taskTitle: tickets.title,
       requestNumber: backlogItems.number,
       requestTitle: backlogItems.title,
-      // Il riassunto della proposta, come lo mostra `closureTargetsOfThread`.
+      // Il riassunto della mail, per la UI; il modello vede invece `proposalClosureTitle` (le azioni).
       proposalTitle: sql<string | null>`left(${emailProposals.classification}->>'summary', 200)`,
       fromName: emailMessages.fromName,
       fromAddress: emailMessages.fromAddress,

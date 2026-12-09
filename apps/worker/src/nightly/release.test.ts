@@ -548,7 +548,7 @@ describe("runReleaseItem: le card di chiusura dai rilasci", () => {
    * entrano nello stesso run con un codice sintetico (`P1`…) e diventano una
    * riga `suggested` con fonte `release` — mai una chiusura.
    */
-  async function newProposal(o: { summary?: string; status?: "proposed" | "classified" | "actioned"; uncertain?: string[]; audience?: "mail_recipients" | "mailbox_owner"; createdAt?: Date } = {}) {
+  async function newProposal(o: { summary?: string; actions?: unknown[]; status?: "proposed" | "classified" | "actioned"; uncertain?: string[]; audience?: "mail_recipients" | "mailbox_owner"; createdAt?: Date } = {}) {
     const { messageId } = await seedEmailMessage(testDb.db);
     if (o.uncertain) await testDb.db.update(emailMessages).set({ uncertainProjectIds: o.uncertain }).where(eq(emailMessages.id, messageId));
     const [row] = await testDb.db
@@ -558,7 +558,7 @@ describe("runReleaseItem: le card di chiusura dai rilasci", () => {
         projectId,
         status: o.status ?? "proposed",
         audience: o.audience ?? "mail_recipients",
-        classification: { summary: o.summary ?? "Spostare DB Hotel a Verona", actions: [] },
+        classification: { summary: o.summary ?? "Spostare DB Hotel a Verona", actions: o.actions ?? [] },
         ...(o.createdAt ? { createdAt: o.createdAt } : {}),
       })
       .returning({ id: emailProposals.id });
@@ -581,6 +581,21 @@ describe("runReleaseItem: le card di chiusura dai rilasci", () => {
     expect(rows[0]).toMatchObject({ targetKind: "email_proposal", targetId: proposal, state: "suggested", auto: false, source: "release", sourceRef: r.id, sourceCode: r.code });
     const [after] = await testDb.db.select({ status: emailProposals.status }).from(emailProposals).where(eq(emailProposals.id, proposal));
     expect(after!.status).toBe("proposed");
+  });
+
+  it("una proposta si mostra con le sue AZIONI (proposalClosureTitle): il prompt porta il lavoro, il riassunto della mail come contesto", async () => {
+    const gen = await seedCurrentGeneration(testDb.db, repositoryId, sha("0"));
+    await seedTwoCommits(gen);
+    await newProposal({
+      summary: "Il cliente chiede quando arriverà l'accesso con il codice",
+      actions: [{ type: "create_task", args: { title: "Login con OTP per il cliente", description: "" } }],
+    });
+    const r = await seedRelease();
+    const { deps, run } = makeDeps({ output: withResolves(r.code, "Login", []) });
+    expect((await runReleaseItem(deps, repoFor(gen), await enqueueAndClaim(deps, repoFor(gen)))).status).toBe("done");
+    const prompt = run.mock.calls[0]![0].prompt;
+    const inside = prompt.slice(prompt.indexOf("<<<OPEN MAIL PROPOSALS"), prompt.indexOf("OPEN MAIL PROPOSALS>>>"));
+    expect(inside).toContain("- P1 :: task: Login con OTP per il cliente — context: Il cliente chiede quando arriverà l'accesso con il codice");
   });
 
   it("un codice di proposta inventato (P9) si scarta; un oggetto di commit che dice «P1» non fa card", async () => {

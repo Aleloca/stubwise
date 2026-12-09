@@ -102,9 +102,13 @@ class FakeRunner implements AgentRunner {
   }
 }
 
-/** L'id corto della voce col titolo `title` nel prompt (`- T1 | task MEE-12 | <title> | …`). */
+/**
+ * L'id corto della voce col titolo `title` nel prompt (`- T1 | task MEE-12 | <title> | …`).
+ * Una proposta si mostra con le sue azioni e il riassunto come contesto
+ * (`proposalClosureTitle`): basta che la riga della voce contenga il testo.
+ */
 function itemId(prompt: string, title: string): string {
-  const line = prompt.split("\n").find((l) => l.includes(`| ${title} |`));
+  const line = prompt.split("\n").find((l) => /^- [TRP]\d+ \|/.test(l) && (l.includes(`| ${title} |`) || l.includes(`context: ${title} |`)));
   if (!line) throw new Error(`voce «${title}» non nel prompt`);
   return /^- ([TRP]\d+) \|/.exec(line)![1]!;
 }
@@ -927,5 +931,34 @@ describe("le proposte nate tardi e la posta inviata prima della #188 («Proposte
     expect(runner.calls[0]!.prompt).toContain("Proposta col rilascio");
     expect(runner.calls[0]!.prompt).not.toContain("Proposta con la posta");
     expect(lines.join("\n")).toContain(`proposta ${fromMail.proposalId} (card aperta)`);
+  });
+});
+
+describe("una proposta si mostra con le sue AZIONI (proposalClosureTitle, 9 dic 2026)", () => {
+  it("il prompt del backfill porta il lavoro proposto, con il riassunto della mail come contesto", async () => {
+    const p = await project();
+    const account = await mailbox();
+    const first = await mail(account, `t-${randomUUID()}`, ago(12), { text: "Ciao, il velo non compare più." });
+    await db.insert(emailProposals).values({
+      emailMessageId: first.id,
+      projectId: p.projectId,
+      rfcMessageId: first.rfcMessageId,
+      audience: "mail_recipients",
+      status: "proposed",
+      classification: {
+        version: 2,
+        summary: "Elisa Pezzoli conferma che il velo di caricamento non compare più",
+        actions: [
+          { type: "create_task", args: { title: "Caricare reCAPTCHA solo sulle pagine con form" } },
+          { type: "create_task", args: { title: "Risposta vuota dello schema CF7 e CSS 404" } },
+        ],
+      },
+    });
+    const runner = new FakeRunner(() => ({ resolutions: [] }));
+    await runBackfill(deps(runner, [], true), options({ dry: true }));
+    expect(runner.calls[0]!.prompt).toContain(
+      "| open proposal | task: Caricare reCAPTCHA solo sulle pagine con form · task: Risposta vuota dello schema CF7 e CSS 404 — context: Elisa Pezzoli conferma che il velo di caricamento non compare più | status: proposed",
+    );
+    expect(runner.calls[0]!.prompt).toContain('what follows "context:" describes the email, not work to check');
   });
 });

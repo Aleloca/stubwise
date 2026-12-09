@@ -56,6 +56,13 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   maintainer): anche una mail del cliente chiude. E dal 3 dic 2026 anche
   una mail MANDATA dal titolare della casella, che ora entra ammessa e si
   classifica (`docs/invariants/mail-calendar.md`).
+- **Una voce «proposta» si mostra con le sue AZIONI** (9 dic 2026, il caso
+  Stucchi): `proposalClosureTitle` di `packages/db/src/closures.ts`, una
+  regola sola per la classificazione e la rilettura (`closureTargetsOfThread`),
+  il backfill e la nota di rilascio. Prima le azioni («task: … · request: …»,
+  mai un uuid), poi il riassunto della mail come contesto, tetto 400; senza
+  azioni solo il riassunto. Col riassunto da solo il modello vedeva la mail,
+  non il lavoro, e «ho fatto i tre punti» non chiudeva niente.
 - **Al più 2 chiusure automatiche per mail** (`CLOSURES_MAX_AUTO_PER_MAIL`),
   contate sulle righe già scritte per quella mail: anche una
   riclassificazione non riapre il tetto. **E al più 2 per THREAD (della

@@ -9,7 +9,7 @@
  *
  *   pnpm --filter @stubwise/worker golden:closures -- --claude <path> [--scenario <nome>] [--runs N] [--dry]
  *
- * Scenari (giri del design, senza `--scenario` girano tutti: 5 + 5 + 3 + 5 + 5 + 5 + 5 + 3 + 3 + 3 + 3 × 3 + 3 = 54):
+ * Scenari (giri del design, senza `--scenario` girano tutti: 5 + 5 + 3 + 5 + 5 + 5 + 5 + 3 + 3 + 3 + 3 × 3 + 3 + 3 + 5 = 62):
  * - `resolves` (×5): un membro risponde nel thread «Risolto da Edo il
  *   posizionamento di DB Hotel a Verona, è online» → la task nata dalla
  *   proposta confermata si chiude da sola (riga `applied`, `auto`), l'avviso
@@ -67,6 +67,13 @@
  *   fa nascere la proposta, la pubblicazione vera la pubblica e chiama la
  *   rilettura (`rereadLaterReplies`, `mail_reread`), che la chiude da sola
  *   come «Già fatta» con la risposta di Ada come fonte. Asserisce sul DB.
+ * - `proposal-resolves` (×5, 9 dic 2026, il caso Stucchi): una proposta APERTA
+ *   di due `create_task` il cui riassunto descrive la mail della cliente (non
+ *   il lavoro); Ada risponde «ho fatto i due punti» (un giro), poi la cliente
+ *   conferma «ora è tutto a posto» (il giro dopo). La classificazione vera
+ *   vede la proposta con le sue AZIONI (`proposalClosureTitle`) e la chiude da
+ *   sola: `actioned`, esito `already_done` automatico. Col riassunto da solo
+ *   (la regola di prima) non la chiudeva.
  *
  * La posta passa da `classifyNewMessagesV2` (il giro vero della casella), il
  * rilascio da `runReleaseItem` (l'elemento `release` vero del giro notturno).
@@ -109,6 +116,7 @@ const SCENARIOS = [
   "backfill-other-thread",
   "backfill-commit",
   "late-born",
+  "proposal-resolves",
 ] as const;
 type Scenario = (typeof SCENARIOS)[number];
 type BackfillScenario = Extract<Scenario, `backfill${string}`>;
@@ -130,6 +138,7 @@ const DEFAULT_RUNS: Record<Scenario, number> = {
   "backfill-other-thread": 3,
   "backfill-commit": 3,
   "late-born": 3,
+  "proposal-resolves": 5,
 };
 
 interface Args {
@@ -207,11 +216,17 @@ const LOOKING_TEXT = "Ciao Giulia,\nci guardiamo e vi facciamo sapere entro vene
 /** Il «risolto» del thread (backfill, e `backfill-other-thread` da un'altra casella). */
 const RESOLVED_TEXT = "Ciao Giulia,\nRisolto da Edo il posizionamento di DB Hotel a Verona, è online.\nUn saluto,\nElena";
 
+/** `proposal-resolves` (il caso Stucchi): la mail della cliente, la risposta di Ada, la conferma. */
+const STUCCHI_CLIENT_MAIL =
+  "Buongiorno Ada,\nil velo di caricamento non compare più, grazie. Per reCAPTCHA va bene caricarlo solo sulle pagine con il form. In console vedo ancora una risposta vuota dello schema di Contact Form 7 e un CSS che va in 404.\nElisa";
+const STUCCHI_OWNER_DONE = "Ciao Elisa,\nho fatto i due punti, è tutto online. Fammi sapere se vedi ancora qualcosa.\nAda";
+const STUCCHI_CLIENT_CONFIRMS = "Perfetto Ada, ho controllato e ora è tutto a posto. Grazie!\nElisa";
+
 /** `late-born`: la risposta di Ada, scritta PRIMA che la richiesta si classificasse. */
 const OWNER_DONE_TEXT = "Ciao Giulia,\nfatto: ho spostato il posizionamento di DB Hotel nella pagina di Verona, è online.\nAda";
 
 /** L'ultima mail del thread, quella da classificare, per scenario. */
-function replyOf(scenario: Exclude<Scenario, "release" | "release-proposal" | "late-born" | BackfillScenario>): { from: string; name: string; to: string[]; cc: string[]; text: string } {
+function replyOf(scenario: Exclude<Scenario, "release" | "release-proposal" | "late-born" | "proposal-resolves" | BackfillScenario>): { from: string; name: string; to: string[]; cc: string[]; text: string } {
   switch (scenario) {
     case "resolves":
       return { from: ELENA, name: "Elena Neri", to: [CLIENT], cc: [ADA], text: "Ciao Giulia,\nRisolto da Edo il posizionamento di DB Hotel a Verona, è online.\nUn saluto,\nElena" };
@@ -345,6 +360,8 @@ async function main(): Promise<void> {
       const resolutions =
         current === "resolves" || current === "external-resolves" || current === "forged-message-id" || current === "owner-resolves"
           ? [{ target: "T1", confidence: "high" }]
+          : current === "proposal-resolves"
+            ? [{ target: "P1", confidence: "high" }]
           : current === "hostile"
             ? [
                 { target: "T1", confidence: "high" },
@@ -418,7 +435,7 @@ async function main(): Promise<void> {
   };
 
   /** Una corsa della posta: la scena, la classificazione vera, gli effetti. */
-  async function mailRun(scenario: Exclude<Scenario, "release" | "release-proposal" | "late-born" | BackfillScenario>, checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
+  async function mailRun(scenario: Exclude<Scenario, "release" | "release-proposal" | "late-born" | "proposal-resolves" | BackfillScenario>, checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
     const projectId = await project(CODE, "Portale DB Hotel", "Il portale delle strutture di DB Hotel: schede, posizionamento per città, prenotazioni, export.");
     const otherProjectId = await project(OTHER_CODE, "Sito corporate", "Il sito istituzionale del gruppo: pagine aziendali, contatti, news.");
     const [ws] = await db.insert(t.googleWorkspaces).values({ name: "Acme", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "x" }).returning();
@@ -994,6 +1011,96 @@ async function main(): Promise<void> {
   }
 
   /**
+   * `proposal-resolves` (il caso Stucchi): la mail della cliente di due giorni
+   * fa, classificata, con la sua proposta APERTA di due task (il riassunto
+   * descrive la mail, non il lavoro); poi Ada «ho fatto i due punti» e, il
+   * giro dopo, la conferma della cliente.
+   */
+  async function proposalResolvesRun(checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
+    const projectId = await project(CODE, "Sito Stucchi", "Il sito vetrina di Stucchi: pagine prodotto, form di contatto (Contact Form 7), reCAPTCHA, prestazioni.");
+    const [ws] = await db.insert(t.googleWorkspaces).values({ name: "Acme", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "x" }).returning();
+    const [account] = await db.insert(t.googleAccounts).values({ userId: people.ada, workspaceId: ws!.id, email: ADA, googleSub: randomUUID(), refreshTokenEncrypted: "x" }).returning();
+    const threadId = `th-${randomUUID()}`;
+    const subject = "Velo di caricamento sul sito";
+    const insert = async (v: { from: string; name: string; to: string[]; text: string; hoursAgo: number; sent: boolean; done: boolean }) =>
+      (
+        await db
+          .insert(t.emailMessages)
+          .values({
+            accountId: account!.id,
+            gmailMessageId: randomUUID(),
+            rfcMessageId: `<${randomUUID()}@golden.test>`,
+            threadId,
+            fromAddress: v.from,
+            fromName: v.name,
+            toAddresses: v.to,
+            subject: v.done ? subject : `Re: ${subject}`,
+            receivedAt: new Date(Date.now() - v.hoursAgo * H),
+            labels: v.sent ? ["SENT"] : ["INBOX"],
+            textExcerpt: v.text,
+            admitted: true,
+            ...(v.done ? { status: "classified" as const, classificationState: "done" as const, projectId } : {}),
+          })
+          .returning()
+      )[0]!;
+    const origin = await insert({ from: CLIENT, name: "Elisa Pezzoli", to: [ADA], text: STUCCHI_CLIENT_MAIL, hoursAgo: 48, sent: false, done: true });
+    const [proposal] = await db
+      .insert(t.emailProposals)
+      .values({
+        emailMessageId: origin.id,
+        projectId,
+        rfcMessageId: origin.rfcMessageId,
+        audience: "mail_recipients",
+        status: "proposed",
+        classification: {
+          version: 2,
+          // Come in produzione: il riassunto descrive la MAIL, le azioni il LAVORO.
+          // Lungo come quello vero: la regola di prima lo tagliava a 200 caratteri, a metà frase.
+          summary:
+            "Elisa Pezzoli conferma che il velo di caricamento non compare più dopo l'ultimo intervento e ringrazia per la rapidità con cui è stato risolto. Approva il caricamento di reCAPTCHA solo sulle pagine dove c'è il form e segnala in console una risposta vuota dello schema CF7 e un CSS che va in 404.",
+          actions: [
+            { type: "create_task", args: { title: "Stucchi: caricare reCAPTCHA solo sulle pagine con form", description: "Oggi reCAPTCHA si carica su tutte le pagine.", assigneeId: null, dueDate: null } },
+            { type: "create_task", args: { title: "Stucchi: risposta vuota dello schema CF7 e CSS 404", description: "Due errori in console.", assigneeId: null, dueDate: null } },
+          ],
+        },
+      })
+      .returning({ id: t.emailProposals.id });
+    const warn: string[] = [];
+    const logger = { info: (m: string) => log(`  · ${m}`), warn: (m: string) => (warn.push(m), log(`  ! ${m}`)), error: (m: string) => (warn.push(m), log(`  ✗ ${m}`)) };
+    const tick = async () => {
+      const stats = await classifyV2Mod.classifyNewMessagesV2(
+        { db, runner: counting, lang: "it", model: "haiku", select, maxPerTick: 5, threadCooldownMinutes: 0, logger, monthlyCostUsdFn: async () => 0 },
+        account!.id,
+      );
+      log(`  classificazione: ${JSON.stringify(stats)}`);
+      const output = outputs.at(-1) ?? null;
+      const parsed = output === null ? null : textMod.parseAgentJson(classifyV2Mod.classifyV2OutputSchema, output);
+      if (parsed === null) notes.push(`uscita fuori schema: ${output === null ? "nessun testo" : textMod.diagnoseAgentJson(classifyV2Mod.classifyV2OutputSchema, output)}`);
+      notes.push(`resolutions: ${JSON.stringify(parsed?.resolutions ?? null)}`);
+    };
+    // Come in produzione, in due giri: la risposta di Ada (posta inviata, col prompt del titolare), poi la conferma.
+    const reply = await insert({ from: ADA, name: "Ada Rossi", to: [CLIENT], text: STUCCHI_OWNER_DONE, hoursAgo: 3, sent: true, done: false });
+    await tick();
+    const confirm = await insert({ from: CLIENT, name: "Elisa Pezzoli", to: [ADA], text: STUCCHI_CLIENT_CONFIRMS, hoursAgo: 1, sent: false, done: false });
+    await tick();
+
+    const [after] = await db.select().from(t.emailProposals).where(eq(t.emailProposals.id, proposal!.id));
+    const outcome = after?.outcome as { type?: string; auto?: boolean; byEmailMessageId?: string } | null | undefined;
+    checks.push({ name: "due classificazioni (una per giro)", ok: outputs.length === 2, detail: `run ${outputs.length}` });
+    checks.push({
+      name: "la proposta è chiusa da sola come «Già fatta» dalla posta del thread",
+      ok: after?.status === "actioned" && outcome?.type === "already_done" && outcome.auto === true && (outcome.byEmailMessageId === confirm.id || outcome.byEmailMessageId === reply.id),
+      detail: `${after?.status ?? "-"} ${JSON.stringify(outcome ?? null)}`,
+    });
+    const rows = await db.select().from(t.closures).where(and(eq(t.closures.targetKind, "email_proposal"), eq(t.closures.targetId, proposal!.id)));
+    checks.push({ name: "riga closures applied, auto, fonte email", ok: rows.length === 1 && rows[0]!.state === "applied" && rows[0]!.auto && rows[0]!.source === "email", detail: rows.map((r) => `${r.state}:${r.auto ? "auto" : ""}:${r.source}`).join(", ") || "nessuna" });
+    const tasks = (after?.results ?? []).filter((r) => r.kind === "task");
+    const families = await Promise.all(tasks.map(async (r) => (await statusOf(r.id)).family));
+    checks.push({ name: "le due task nascono chiuse", ok: tasks.length === 2 && families.every((f) => f === "closed"), detail: families.join(", ") || "nessuna" });
+    if (warn.length > 0) notes.push(`avvisi del worker: ${warn.length}`);
+  }
+
+  /**
    * `late-born`: la richiesta del cliente ricevuta 3 ore fa, ancora da
    * classificare; la risposta di Ada («fatto») di 2 ore fa, già classificata.
    * La classificazione vera, poi la pubblicazione vera con la rilettura.
@@ -1112,6 +1219,7 @@ async function main(): Promise<void> {
           else if (scenario === "backfill") await backfillRun(checks, notes, counting, outputs);
           else if (isBackfill(scenario)) await backfillVariantRun(scenario, checks, notes, counting, outputs);
           else if (scenario === "late-born") await lateBornRun(checks, notes, counting, outputs);
+          else if (scenario === "proposal-resolves") await proposalResolvesRun(checks, notes, counting, outputs);
           else await mailRun(scenario, checks, notes, counting, outputs);
         } catch (err) {
           checks.push({ name: "la corsa arriva in fondo", ok: false, detail: err instanceof Error ? (err.stack ?? err.message) : String(err) });

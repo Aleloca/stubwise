@@ -13,6 +13,7 @@ import {
   tickets,
   type ClosureTargetKind,
   type Db,
+  proposalClosureTitle,
 } from "@stubwise/db";
 import {
   buildReleasesBatchPrompt,
@@ -248,7 +249,7 @@ export async function loadOpenItems(db: Db, projectId: string): Promise<OpenItem
       .orderBy(desc(backlogItems.createdAt), desc(backlogItems.number))
       .limit(MAX_OPEN_ITEMS),
     db
-      .select({ id: emailProposals.id, title: sql<string>`coalesce(left(${emailProposals.classification}->>'summary', 200), '')` })
+      .select({ id: emailProposals.id, classification: emailProposals.classification })
       .from(emailProposals)
       .innerJoin(emailMessages, eq(emailMessages.id, emailProposals.emailMessageId))
       .where(
@@ -269,7 +270,8 @@ export async function loadOpenItems(db: Db, projectId: string): Promise<OpenItem
     .sort((a, b) => b.at.getTime() - a.at.getTime())
     .slice(0, MAX_OPEN_ITEMS)
     .map(({ kind, id, code, title }): OpenItem => ({ kind, id, code, title }))
-    .concat(proposalRows.map((p, i) => ({ kind: "email_proposal" as const, id: p.id, code: `P${i + 1}`, title: p.title })));
+    // Le azioni della proposta, non il riassunto della mail (`proposalClosureTitle`): un commit dice fatto un lavoro.
+    .concat(proposalRows.map((p, i) => ({ kind: "email_proposal" as const, id: p.id, code: `P${i + 1}`, title: proposalClosureTitle(p.classification) })));
 }
 
 /**

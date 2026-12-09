@@ -9181,3 +9181,27 @@ deploy o di un rollback che la tocca.
   ```
   La 0262 non si annulla: il CHECK allargato è innocuo, e le righe
   `agent_runs` `mail_reread` restano.
+
+- **«Il titolo delle proposte per le chiusure» (9 dic 2026)**: ramo
+  `fix/titolo-proposte-chiusure`. Quando il modello decide se una mail, la
+  rilettura, il backfill o la nota di rilascio chiudono una proposta della
+  posta, la vede con le sue azioni («task: …», «request: …», …) seguite dal
+  riassunto della mail come contesto (`proposalClosureTitle` in
+  `packages/db/src/closures.ts`, tetto 400), non più col solo riassunto
+  tagliato a 200. Regola in `docs/invariants/closures.md`, sezione della
+  posta. Nessuna migrazione, nessuna env, nessun changeset, API invariata.
+
+  **Ordine**: `worker` (senza lavoro vivo, «Worker fail-on-restart»), poi
+  `server` (la funzione sta in `packages/db`, che il server include: nessun
+  comportamento suo cambia, ma l'immagine resta allineata). Niente caddy.
+
+  **Dopo il deploy**: il backfill mirato sui progetti con proposte rimaste
+  aperte per questo difetto, prima in prova:
+  ```sh
+  docker compose exec worker node dist/closures/backfill.js --dry --project <CODICE>
+  ```
+  La lista va al maintainer; al suo sì, lo stesso comando senza `--dry`.
+
+  **Rollback**: scendere d'immagine su `worker` e `server` è sicuro, nessun
+  dato nuovo. Le chiusure già fatte col titolo nuovo restano (il rollback
+  del giro del backfill è nella voce «Chiusure automatiche»).

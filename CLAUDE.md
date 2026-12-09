@@ -525,6 +525,7 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «Webhook in uscita anti-SSRF» (7 dic 2026; i webhook d'istanza passano dal client condiviso, 400 `url_not_public`; un webhook già salvato verso l'interno smette di consegnare)
   - «Webhook delle chiavi API» (7 dic 2026; 0260 e 0261, env del worker `KEY_WEBHOOKS_POLL_SECONDS` e `WEBHOOK_SERVER_URL`; backup, server, worker, caddy; rollback con i webhook spenti e le card e le voci del registro tolte a trigger sospeso, poi worker, poi server e caddy insieme)
   - «Proposte superate» (9 dic 2026; migrazione 0262 solo sui CHECK delle operazioni AI, nessuna env; backup, server, worker, caddy; poi il backfill delle proposte a mano, `--dry` prima; rollback: righe `suggested` sulle proposte via, mail ammesse dal giro riportate indietro)
+  - «Il titolo delle proposte per le chiusure» (9 dic 2026; nessuna migrazione né env; worker poi server, niente caddy; dopo, il backfill mirato `--project` con `--dry` prima; rollback d'immagine sicuro)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.
