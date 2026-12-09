@@ -104,13 +104,20 @@ export function ClosureReasonLine({ closure: c }: { closure: ClosureView }) {
       </p>
     );
   }
-  const who = r.fromName || r.fromAddress || t("taskUi.stall.someone");
+  // Senza mittente: una mail di un ALTRO thread su cui chi guarda non era (il
+  // server non manda il testo, `docs/invariants/closures.md`). Si dice «una mail».
+  const who = r.fromName || r.fromAddress;
+  const when = r.receivedAt ? formatDateTime(r.receivedAt, i18n.language) : null;
   return (
     <div data-closure-reason="email" className="flex max-w-[72ch] flex-col gap-1 text-sm text-ink-muted">
       <p>
-        {r.receivedAt
-          ? t("home.closures.reason.emailOn", { name: who, when: formatDateTime(r.receivedAt, i18n.language) })
-          : t("home.closures.reason.email", { name: who })}
+        {who
+          ? when
+            ? t("home.closures.reason.emailOn", { name: who, when })
+            : t("home.closures.reason.email", { name: who })
+          : when
+            ? t("home.closures.reason.emailHiddenOn", { when })
+            : t("home.closures.reason.emailHidden")}
       </p>
       {r.excerpt && (
         <blockquote className="line-clamp-3 border-l-2 border-rule pl-2 text-ink [overflow-wrap:anywhere]">

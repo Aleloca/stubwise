@@ -1889,6 +1889,8 @@
       "reason": {
         "email": "{{name}} wrote that it is done.",
         "emailOn": "{{name}} wrote that it is done, on {{when}}.",
+        "emailHidden": "An email says it is done.",
+        "emailHiddenOn": "An email says it is done, on {{when}}.",
         "release": "The release says it solves it:",
         "aRelease": "a release",
         "backfill": "From the open items check"
