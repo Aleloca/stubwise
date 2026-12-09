@@ -400,8 +400,12 @@ worker.
   (mittente, to, cc, la casella: `resolveRecipientUserIds`, la regola del
   pubblico delle card fra thread): la mail può avere altri destinatari della
   proposta, e agli altri arriva «Sembra fatta · mail» senza id né oggetto.
-  `actionIndices` dice su quali azioni (vuoto = la proposta intera). Una riga sola per proposta (`seemsDoneByOf`, una query
-  per pagina, solo sulle aperte; più righe → la più recente). Il desktop lo
+  `actionIndices` dice su quali azioni (vuoto = la proposta intera). Una riga sola per proposta (`seemsDoneByOf`, solo sulle
+  aperte; più righe → la più recente). Il costo: una query per pagina per le
+  righe, più due (`resolveRecipientUserIds`) per ogni riga con fonte mail,
+  per sapere se chi guarda è sulla mail. Sono poche per pagina (le proposte
+  aperte con un «Sembra fatta · mail»); raggrupparle non è banale, perché la
+  funzione dice gli utenti e non da quale indirizzo vengono. Il desktop lo
   mostra sull'intestazione per la proposta intera, sulla riga dell'azione
   altrimenti; da card raccolta, se la riga di quell'azione è nascosta, lo
   dice l'intestazione («Sembra fatta · mail, su N azioni»). ⚠️ Per la mail

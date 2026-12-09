@@ -137,7 +137,7 @@ export async function listMailProposals(
     .innerJoin(emailMessages, eq(emailMessages.id, emailProposals.emailMessageId))
     .where(and(...conditions))
     .orderBy(emailProposals.createdAt);
-  // «Sembra fatta» (parte C): UNA query per pagina, solo per le proposte aperte.
+  // «Sembra fatta» (parte C, 0263): una query per pagina, più due per ogni riga da una mail (vedi `seemsDoneByOf`).
   const seemsDone = await seemsDoneByOf(db, rows.filter((r) => OPEN_STATUSES.has(r.proposal.status)).map((r) => r.proposal.id), viewer.id);
 
   const out: MailProposal[] = [];
@@ -184,7 +184,9 @@ const OPEN_STATUSES = new Set(["classified", "proposed"]);
  * `suggested` più recente con fonte `release` (il rilascio, se esiste ancora)
  * o `email` (una mail incerta, anche di un altro thread: se ne mostra solo
  * l'OGGETTO, mai il corpo, se la mail esiste ancora), con gli indici delle
- * azioni (`action_indices`; null = la proposta intera, `[]`). UNA query. Si
+ * azioni (`action_indices`; null = la proposta intera, `[]`). Una query per
+ * le righe, più le due di `resolveRecipientUserIds` per ogni riga da una mail
+ * (poche per pagina: le aperte con un «Sembra fatta · mail»). Si
  * DERIVA a lettura, mai scritto nel jsonb della notifica (CLAUDE.md, i campi
  * delle card). Chi chiama passa solo le proposte APERTE: su una decisa il
  * campo è null anche se la riga fosse rimasta `suggested`. Più righe aperte
