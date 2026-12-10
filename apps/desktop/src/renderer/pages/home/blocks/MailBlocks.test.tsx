@@ -9,6 +9,7 @@ import { now, state } from "../../../data/store";
 import { VIEW_AS_PERSONAS, grantProjectRole, viewerFor } from "../../../data/viewer";
 import { clearToasts } from "../../../tasks-ui/Toast";
 import { renderRoute } from "../../../test/renderRoute";
+import { formatDateTime } from "../../../notifications/time";
 import { clearPendingAnswers, setUndoWindow } from "../pendingAnswers";
 import { BLOCKS, CATALOG_KINDS } from "./registry";
 
@@ -786,5 +787,46 @@ describe("Decide — una proposta eseguita in parte, raccolta (chiusure per azio
       return el;
     });
     expect(seems.textContent?.trim()).toBe("Seems done · email");
+  });
+});
+
+describe("Decide — date e fonti della proposta (10 dic 2026)", () => {
+  it("«Created … · updated …», e le fonti in ordine col ruolo e le azioni; la mail d'origine si apre sul messaggio, una mail nascosta no; niente riga d'origine doppia", async () => {
+    renderRoute("/home", "p-laura");
+    const item = await mailItem("mp-vrd-plans-partial");
+    await waitFor(() => expect(item.querySelector("[data-proposal-dates]")?.textContent).toMatch(/^Created .+ · updated .+$/));
+    const rows = [...item.querySelectorAll<HTMLElement>("[data-proposal-source]")];
+    expect(rows.map((r) => r.dataset.proposalSource)).toEqual(["origin", "auto_done", "seems_done"]);
+    expect(rows[0]).toHaveTextContent(/^Original email · Nadia Verdi <nadia\.verdi@palestraverde\.example> · Membership plans and prices · /);
+    const link = within(rows[0]!).getByRole("link", { name: /Membership plans and prices/ });
+    expect(link).toHaveAttribute("href", expect.stringContaining("/mail/th-vrd-membership-plans"));
+    expect(link.getAttribute("href")).toContain("message=");
+    // Una mail di un altro thread su cui Laura non era: «An email», solo la data, nessun link.
+    expect(rows[1]).toHaveTextContent(/^Closed an action · action 1 · An email · /);
+    expect(within(rows[1]!).queryByRole("link")).toBeNull();
+    expect(rows[2]).toHaveTextContent(/^Seems done · action 3 · /);
+    // La mail d'origine sta nelle fonti: la riga «From an email · … · Open email» non si ripete.
+    expect(within(item).queryByRole("link", { name: "Open email" })).toBeNull();
+  });
+
+  it("una riproposta: «Created» è la nascita della catena (`chainCreatedAt`), non quella della riga", async () => {
+    const p = state.mailProposals.find((x) => x.id === "mp-vrd-plans-partial")!;
+    p.chainCreatedAt = "2026-10-01T08:00:00Z";
+    renderRoute("/home", "p-laura");
+    const item = await mailItem("mp-vrd-plans-partial");
+    const dates = await waitFor(() => {
+      const el = item.querySelector("[data-proposal-dates]");
+      if (!el) throw new Error("no dates");
+      return el;
+    });
+    expect(dates.textContent).toContain(`Created ${formatDateTime("2026-10-01T08:00:00Z", "en")} · updated`);
+  });
+
+  it("una proposta SENZA i campi nuovi (fixture di prima): solo «Created …», nessuna fonte, e la riga d'origine di sempre", async () => {
+    renderRoute("/home", "p-giulia");
+    const item = await mailItem(SHARED_PROPOSAL);
+    await waitFor(() => expect(item.querySelector("[data-proposal-dates]")?.textContent).toMatch(/^Created [^·]+$/));
+    expect(item.querySelector("[data-proposal-sources]")).toBeNull();
+    expect(within(item).getByRole("link", { name: "Open email" })).toBeInTheDocument();
   });
 });

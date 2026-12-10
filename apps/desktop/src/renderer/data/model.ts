@@ -2870,6 +2870,39 @@ export interface MailProposal {
   autoDone?: MailProposalAutoDone[];
   /** Chi ha scelto il progetto di un'email incerta (`chooseProject` risolta). */
   projectChosenById?: string;
+  /**
+   * Date e fonti (10 dic 2026): l'ultima modifica VERA (una riproposta, un'azione
+   * chiusa da sola, una chiusura). Assente o null = mai cambiata.
+   */
+  updatedAt?: string | null;
+  /**
+   * La nascita della CATENA delle proposte superate, la data che la card mostra
+   * come «Creata»; `createdAt` resta la riga (ordina «Da decidere»). Assente o
+   * null = vale `createdAt`.
+   */
+  chainCreatedAt?: string | null;
+  /** Le fonti in ordine cronologico (la card le mostra nel blocco «Fonti»). Assente o vuoto = nessuna. */
+  sources?: MailProposalSourceRef[];
+}
+
+/**
+ * Una FONTE di una proposta (10 dic 2026): la mail d'origine, la mail di una
+ * proposta superata, una mail che ha chiuso azioni o la proposta, un «Sembra
+ * fatta», un rilascio. `from`/`subject` null = nascosti a chi guarda (una
+ * mail di un altro thread su cui non era: «Una mail»). `threadId` (la chiave
+ * della Posta) e `messageId` (l'`id` della riga del messaggio, che `?message=`
+ * apre) ci sono solo se chi guarda ha una copia della mail: allora si apre. `actionIndices` vuoto = la proposta intera.
+ */
+export interface MailProposalSourceRef {
+  kind: "email" | "release";
+  role: "origin" | "superseded" | "auto_done" | "closure" | "seems_done";
+  at: string | null;
+  from: string | null;
+  subject: string | null;
+  threadId: string | null;
+  messageId: string | null;
+  releaseCode: string | null;
+  actionIndices: number[];
 }
 
 /**

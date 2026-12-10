@@ -6784,7 +6784,23 @@
       "alreadyDone": "Già fatta",
       "alreadyDoneSome": "Già fatta: {{n}} di {{count}}",
       "alreadyDoneHint": "Crea tutto già chiuso: la task fatta, il traguardo completato, la richiesta archiviata.",
-      "alreadyDoneOutsider": "Per segnarla già fatta, scegli una persona di {{code}} o lasciala senza incaricato."
+      "alreadyDoneOutsider": "Per segnarla già fatta, scegli una persona di {{code}} o lasciala senza incaricato.",
+      "sources": {
+        "title": "Fonti",
+        "created": "Creata il {{created}}",
+        "createdUpdated": "Creata il {{created}} · aggiornata il {{updated}}",
+        "role": {
+          "origin": "Mail d'origine",
+          "superseded": "Mail precedente",
+          "auto_done": "Ha chiuso un'azione",
+          "closure": "L'ha chiusa",
+          "seems_done": "Sembra fatta"
+        },
+        "actions_one": "azione {{list}}",
+        "actions_other": "azioni {{list}}",
+        "release": "Rilascio {{code}}",
+        "hiddenMail": "Una mail"
+      }
     },
     "outsider": {
       "and": "e",

@@ -21,6 +21,8 @@ export interface MailSearch {
   q?: string;
   /** `new` = la nuova email nel pannello di lettura (shape mail-compose [A 2]). */
   compose?: string;
+  /** Il messaggio (l'`id` della riga) da aprire e portare in vista nella conversazione: le fonti di una proposta (10 dic 2026). */
+  message?: string;
 }
 
 /** `#/mail` e `#/mail/<threadId>`. */

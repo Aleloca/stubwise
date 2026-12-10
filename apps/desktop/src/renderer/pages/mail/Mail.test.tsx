@@ -1001,3 +1001,76 @@ describe("Posta — allineamento, analisi, stati", () => {
     expect(await list()).toBeInTheDocument();
   });
 });
+
+describe("Posta — `?message=` apre la conversazione su quel messaggio (fonti delle proposte, 10 dic 2026)", () => {
+  it("il messaggio indicato si apre (fuori dalla fascia dei chiusi) e viene portato in vista", async () => {
+    const thread = threadOf(MAIL_CASES.longThread);
+    const target = state.mailMessages.filter((m) => m.threadId === thread)[4]!;
+    const scrolled: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.getAttribute("data-message") ?? "");
+    };
+    try {
+      await openMail(`/mail/${thread}?message=${target.id}`);
+      const p = await pane(thread);
+      await waitFor(() => expect(p.querySelector(`article[data-message="${target.id}"]`)).not.toBeNull());
+      expect(p.querySelector(`article[data-message="${target.id}"][data-collapsed]`)).toBeNull();
+      await waitFor(() => expect(scrolled).toContain(target.id));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+});
+
+describe("Posta — `?message=` con la conversazione GIÀ aperta (review della #203)", () => {
+  it("un messaggio nella fascia «N earlier messages» si apre e viene portato in vista", async () => {
+    const thread = threadOf(MAIL_CASES.longThread);
+    const target = state.mailMessages.filter((m) => m.threadId === thread)[7]!;
+    const scrolled: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.getAttribute("data-message") ?? "");
+    };
+    try {
+      const router = await openMail(`/mail/${thread}`);
+      const p = await pane(thread);
+      await within(p).findByRole("button", { name: "59 earlier messages" });
+      expect(p.querySelector(`article[data-message="${target.id}"]`)).toBeNull();
+      await act(async () => {
+        await router.navigate({ to: "/mail/$threadId", params: { threadId: thread }, search: { message: target.id } as never });
+      });
+      await waitFor(() => expect(p.querySelector(`article[data-message="${target.id}"]`)).not.toBeNull());
+      expect(p.querySelector(`article[data-message="${target.id}"][data-collapsed]`)).toBeNull();
+      await waitFor(() => expect(scrolled).toContain(target.id));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+});
+
+describe("Posta — la stessa fonte, ricliccata dopo l'elenco, scorre di nuovo (review della #203)", () => {
+  it("`?message=`, poi senza, poi di nuovo lo stesso: due volte in vista", async () => {
+    const thread = threadOf(MAIL_CASES.longThread);
+    const target = state.mailMessages.filter((m) => m.threadId === thread)[7]!;
+    const scrolled: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.getAttribute("data-message") ?? "");
+    };
+    try {
+      const router = await openMail(`/mail/${thread}?message=${target.id}`);
+      await waitFor(() => expect(scrolled.filter((id) => id === target.id)).toHaveLength(1));
+      await act(async () => {
+        await router.navigate({ to: "/mail/$threadId", params: { threadId: thread }, search: {} as never });
+      });
+      await act(async () => {
+        await router.navigate({ to: "/mail/$threadId", params: { threadId: thread }, search: { message: target.id } as never });
+      });
+      await waitFor(() => expect(scrolled.filter((id) => id === target.id)).toHaveLength(2));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+});
+

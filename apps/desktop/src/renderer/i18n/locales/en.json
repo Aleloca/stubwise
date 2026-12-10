@@ -6784,7 +6784,23 @@
       "alreadyDone": "Already done",
       "alreadyDoneSome": "Already done: {{n}} of {{count}}",
       "alreadyDoneHint": "Creates everything already closed: the task done, the milestone completed, the request archived.",
-      "alreadyDoneOutsider": "To mark it as already done, pick someone in {{code}} or leave it unassigned."
+      "alreadyDoneOutsider": "To mark it as already done, pick someone in {{code}} or leave it unassigned.",
+      "sources": {
+        "title": "Sources",
+        "created": "Created {{created}}",
+        "createdUpdated": "Created {{created}} · updated {{updated}}",
+        "role": {
+          "origin": "Original email",
+          "superseded": "Earlier email",
+          "auto_done": "Closed an action",
+          "closure": "Closed it",
+          "seems_done": "Seems done"
+        },
+        "actions_one": "action {{list}}",
+        "actions_other": "actions {{list}}",
+        "release": "Release {{code}}",
+        "hiddenMail": "An email"
+      }
     },
     "outsider": {
       "and": "and",

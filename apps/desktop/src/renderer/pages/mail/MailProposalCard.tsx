@@ -37,6 +37,7 @@ import { dayLabel } from "./format";
 import { MoreGlyph, PersonPlusGlyph } from "./glyphs";
 import { Codes, Outcome } from "./Outcome";
 import { OutsiderPrompt } from "./OutsiderPrompt";
+import { ProposalDates, ProposalSources } from "./ProposalSources";
 import {
   ABILITY,
   EDITABLE,
@@ -397,6 +398,9 @@ export function MailProposalCard({
         <Outcome view={view} code={code} ability={ability} me={me} added={added} />
         {/* Chiusure automatiche: risolta da una mail del thread, con «Riapri» per i destinatari. */}
         {view.closure && <ItemClosureNote closure={view.closure} code={code} kind="email_proposal" inset={false} />}
+        {/* Date e fonti (10 dic 2026): anche sulla card decisa. */}
+        <ProposalDates proposal={p} />
+        <ProposalSources proposal={p} code={code} />
       </section>
     );
   }
@@ -484,6 +488,7 @@ export function MailProposalCard({
             </MenuButton>
           )}
         </div>
+        <ProposalDates proposal={p} />
         {handedHeader && fromEmailTo && (
           <p className="text-xs text-ink-muted">
             {p.source === "transcript"
@@ -637,6 +642,9 @@ export function MailProposalCard({
           )}
         </p>
       )}
+
+      {/* Le fonti: la mail d'origine, quelle che l'hanno cambiata, i rilasci (10 dic 2026). */}
+      {!choosing && <ProposalSources proposal={p} code={code} />}
 
       {!choosing && p.excerpt !== "" && (
         <div className="flex flex-col gap-2">

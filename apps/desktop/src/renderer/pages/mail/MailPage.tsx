@@ -193,7 +193,8 @@ export function MailPage({
     void navigate({
       to: "/mail/$threadId",
       params: { threadId: id },
-      search: (prev: Record<string, unknown>) => prev as never,
+      // `?message=` è di una fonte di proposta: aprendo dall'elenco non segue.
+      search: (prev: Record<string, unknown>) => ({ ...prev, message: undefined }) as never,
       replace: how === "keys",
     });
   const closeNewEmail = (focusButton = true) => {
@@ -314,6 +315,7 @@ export function MailPage({
       key={threadId}
       threadId={threadId}
       q={search.q}
+      focus={search.message}
       narrow={!twoUp}
       paneRef={paneRef}
       onEscape={backToList}
