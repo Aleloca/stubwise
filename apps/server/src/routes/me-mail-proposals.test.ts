@@ -191,12 +191,8 @@ describe("GET /api/me/mail/proposals", () => {
     const item = (await get(ada.headers, `/api/me/mail/proposals/${proposal.id}`)).json() as { actions: { type: string }[]; canConfirm: boolean; canHand: boolean; canReassign: boolean; summary: string | null };
     expect(item.actions.map((a) => a.type)).toEqual(["choose_project"]);
     expect([item.canConfirm, item.canHand, item.canReassign]).toEqual([false, false, false]);
-    // Senza azioni, il riassunto è l'unica descrizione (10 dic 2026): vuoto = null, poi com'è (anche nell'elenco).
+    // Il riassunto sulla «Quale progetto?»: vedi «il riassunto (10 dic 2026)» più sotto.
     expect(item.summary).toBeNull();
-    await db.update(emailProposals).set({ classification: { version: 2, summary: " Chiedono i dati dei lead già validati. ", actions: [], choose: { projectIds: [projectId, randomUUID()] } } }).where(eq(emailProposals.id, proposal.id));
-    expect((await get(ada.headers, `/api/me/mail/proposals/${proposal.id}`)).json().summary).toBe("Chiedono i dati dei lead già validati.");
-    const listed = ((await get(ada.headers, "/api/me/mail/proposals")).json().items as { id: string; summary: string | null }[]).find((p) => p.id === proposal.id);
-    expect(listed?.summary).toBe("Chiedono i dati dei lead già validati.");
   });
 
   it("vuole una sessione", async () => {
@@ -348,8 +344,11 @@ describe("passare, spostare, scegliere il progetto, aggiungere Contributor (F2, 
     expect((await get(carla.headers, `/api/me/mail/proposals/${proposal.id}`)).statusCode).toBe(404);
     const res = await post(bruno.headers, `/api/me/mail/proposals/${proposal.id}/hand`);
     expect(res.json()).toMatchObject({ status: "handed" });
-    const seen = (await get(carla.headers, `/api/me/mail/proposals/${proposal.id}`)).json() as { status: string; canConfirm: boolean; handedBy: { name: string } };
+    const seen = (await get(carla.headers, `/api/me/mail/proposals/${proposal.id}`)).json() as { status: string; canConfirm: boolean; handedBy: { name: string }; excerpt: string; summary: string | null };
     expect(seen).toMatchObject({ status: "handed", canConfirm: true, handedBy: { name: "Bruno" } });
+    // NEGATIVO (review della #204, 1): non destinataria, niente estratto né riassunto della mail.
+    expect([seen.excerpt, seen.summary]).toEqual(["", null]);
+    expect((await get(bruno.headers, `/api/me/mail/proposals/${proposal.id}`)).json()).toMatchObject({ excerpt: "Serve l'export.", summary: "Export" });
     expect((await post(carla.headers, `/api/me/mail/proposals/${proposal.id}/confirm`, { indices: [1] })).json()).toMatchObject({ status: "confirmed" });
   });
 
@@ -395,6 +394,24 @@ describe("passare, spostare, scegliere il progetto, aggiungere Contributor (F2, 
     expect(await row(proposal.id)).toBeUndefined();
     const [m] = await db.select().from(emailMessages).where(eq(emailMessages.id, message.id));
     expect(m).toMatchObject({ classificationState: null, status: "new", projectId: beta, scopeProjectIds: [beta] });
+  });
+
+  it("il riassunto (10 dic 2026) su una «Quale progetto?»: com'è, anche nell'elenco, a chi vede TUTTI i candidati; null a chi ne vede solo una parte (review della #204, 2)", async () => {
+    const { ada, bruno, proposal } = await seed();
+    const beta = await secondProject([ada.id, bruno.id]);
+    const { eq } = await import("drizzle-orm");
+    await db.update(emailProposals).set({ classification: { version: 2, summary: " Chiedono i dati dei lead già validati. ", actions: [], choose: { projectIds: [projectId, beta] } } }).where(eq(emailProposals.id, proposal.id));
+    expect((await get(ada.headers, `/api/me/mail/proposals/${proposal.id}`)).json().summary).toBe("Chiedono i dati dei lead già validati.");
+    const listed = ((await get(ada.headers, "/api/me/mail/proposals")).json().items as { id: string; summary: string | null }[]).find((p) => p.id === proposal.id);
+    expect(listed?.summary).toBe("Chiedono i dati dei lead già validati.");
+    // Un candidato che Ada non vede: il riassunto potrebbe parlare di lui, quindi null. La domanda resta.
+    const gamma = await secondProject([bruno.id]);
+    await db.update(emailProposals).set({ classification: { version: 2, summary: "Chiedono i dati dei lead già validati.", actions: [], choose: { projectIds: [projectId, gamma] } } }).where(eq(emailProposals.id, proposal.id));
+    const partial = (await get(ada.headers, `/api/me/mail/proposals/${proposal.id}`)).json() as { summary: string | null; actions: { type: string; args: { projectIds: string[] } }[] };
+    expect(partial.summary).toBeNull();
+    expect(partial.actions[0]!.args.projectIds).toEqual([projectId]);
+    // Bruno li vede tutti e due: lui sì.
+    expect((await get(bruno.headers, `/api/me/mail/proposals/${proposal.id}`)).json().summary).toBe("Chiedono i dati dei lead già validati.");
   });
 
   it("«Quale progetto?» accetta un progetto che chi sceglie VEDE anche fuori dai candidati della domanda (4 dic 2026)", async () => {

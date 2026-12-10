@@ -79,6 +79,19 @@
     essere anche progetti che un destinatario full admin vede senza esserne
     membro (al più 4, «I candidati di una mail»): il limite vale anche per
     loro.
+    **Riaperta il 10 dic 2026: il riassunto esce sulla card.** La vista
+    della proposta porta `summary` (`buildView` in
+    `apps/server/src/services/mail-proposals.ts`), e il desktop e
+    `list_mail_proposals` lo mostrano sulla «Quale progetto?», dove non ci
+    sono azioni a descrivere la mail. Il server lo manda solo: (a) a chi
+    vede la mail, alle stesse condizioni dell'estratto (un non destinatario
+    che vede una proposta passata non lo riceve, né chi non ha la copia
+    dell'email di una riunione); (b) su una «Quale progetto?», solo a chi
+    vede TUTTI i candidati (gli stessi che `seenOf` gli lascia): chi ne vede
+    una parte riceve null, perché il riassunto potrebbe parlare degli altri.
+    Test in `me-mail-proposals.test.ts` («il riassunto (10 dic 2026)» e il
+    negativo in «passare»). Una superficie nuova del riassunto riapra di
+    nuovo questa voce.
   - **Una classificazione per Message-ID anche fra copie in attesa**: fra le
     copie della stessa email ancora da classificare guida quella con l'id
     più basso, le altre la copiano al giro dopo (`classifyNewMessagesV2`).
@@ -849,6 +862,10 @@
     dei candidati (voce «La proposta CONDIVISA», limite del prompt), ma è
     un divieto al modello, non una garanzia: chi mostra il riassunto in
     una superficie nuova riapra questa voce.
+    Riaperta il 10 dic 2026 per la card «Quale progetto?»: il server manda
+    il riassunto solo a chi vede la mail E tutti i candidati della domanda
+    (le regole stanno nella voce «La proposta CONDIVISA», limite del
+    prompt); a chi non li vede tutti arriva null.
 - **`choose_project`: la «Quale progetto?» ha un servizio SUO, mai
   `dispatchAction` (riscritta il 30 nov 2026).** Fino al 29 nov 2026 la
   stessa azione aveva due semantiche opposte nella posta di prima (sul padre

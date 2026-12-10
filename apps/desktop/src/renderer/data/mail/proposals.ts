@@ -188,6 +188,9 @@ function viewOf(
   proposal.handedById = hide(proposal.handedById);
   if (proposal.projectChosenById !== undefined)
     proposal.projectChosenById = hide(proposal.projectChosenById);
+  // Il riassunto (10 dic 2026), come il server: su una «Quale progetto?» solo a
+  // chi vede TUTTI i candidati (potrebbe parlare degli altri).
+  let seesAllCandidates = true;
   for (const a of proposal.actions) {
     if (a.fn !== "chooseProject") continue;
     // Del calendario (lotto 9, voce 2 (a)): solo i candidati in cui chi guarda può confermare.
@@ -195,6 +198,7 @@ function viewOf(
       p.source === "calendar"
         ? calendarChoices(me, p)
         : ((a.args.projectIds as string[] | undefined) ?? []).filter((id) => isProjectMember(me, id));
+    if (ids.length < new Set((a.args.projectIds as string[] | undefined) ?? []).size) seesAllCandidates = false;
     const byProject = (a.args.actionsByProject ?? {}) as Record<string, ProposedAction[]>;
     a.args = {
       ...a.args,
@@ -212,6 +216,8 @@ function viewOf(
     (m) => m.messageId === p.sourceId && canSeeMessage(me, m),
   );
   if (p.source === "transcript" && (!recipient || !ownCopy)) proposal.excerpt = "";
+  // E alle condizioni dell'estratto: chi non vede la mail non legge nemmeno il riassunto.
+  if (!recipient || (p.source === "transcript" && !ownCopy) || !seesAllCandidates) delete proposal.summary;
   const canConfirm = canConfirmNow(me, p);
   const shared = recipient || p.source === "calendar" ? sharersOf(p) : [];
   return {

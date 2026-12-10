@@ -854,6 +854,17 @@ describe("Decide — la «Which project?» dice di quale mail si tratta (10 dic 
     expect(within(item).getByRole("button", { name: "Another project…" })).toBeInTheDocument();
   });
 
+  it("il menu della «Which project?» offre l'estratto, mai «Move to another project» (si sceglie il progetto, non si sposta)", async () => {
+    renderRoute("/home", "p-giulia");
+    const item = await mailItem("mp-video-testimonials");
+    const user = userEvent.setup();
+    await user.click(await within(item).findByRole("button", { name: "Proposal actions" }));
+    const menu = await screen.findByRole("menu", { name: "Proposal actions" });
+    expect(within(menu).getByRole("menuitem", { name: /what Stubwise read/ })).toBeInTheDocument();
+    expect(within(menu).queryByRole("group", { name: "Move to another project" })).toBeNull();
+    expect(within(menu).queryByText("Move to another project")).toBeNull();
+  });
+
   it("senza riassunto (fixture di prima) niente riga vuota; una proposta CON azioni non mostra il riassunto: lì parlano le azioni", async () => {
     const choose = state.mailProposals.find((x) => x.id === "mp-video-testimonials")!;
     delete choose.summary;

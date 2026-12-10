@@ -41,6 +41,8 @@ describe("formatDateTime e formatDate: il fuso di chi guarda", () => {
     process.env.TZ = "America/Los_Angeles";
     const { formatDate, formatDateTime } = await realTime();
     expect(formatDate("2026-10-20", "en")).toBe("Oct 20");
+    // La trappola: la stessa data scritta come mezzanotte UTC è un istante, e qui è il giorno prima.
+    expect(formatDate("2026-10-20T00:00:00Z", "en")).toBe("Oct 19");
     expect(formatDateTime(INSTANT, "en")).toBe("Dec 9, 08:04");
   });
 

@@ -53,6 +53,10 @@ export function relativeTime(iso: string, t: TFunction, language: string): strin
  * «Oct 22». Un istante si mostra nel fuso di chi guarda (`DISPLAY_TIME_ZONE`:
  * UTC nel prototipo, locale nell'app vera); un giorno senza ora (YYYY-MM-DD)
  * è una data, e si legge in UTC: altrove scivolerebbe al giorno prima.
+ * ⚠️ La data si riconosce dalla LUNGHEZZA (10 caratteri): una mezzanotte
+ * scritta come istante (`2026-10-20T00:00:00Z`) è un istante, e in un fuso
+ * negativo si legge «Oct 19». Per un giorno passate il giorno, non
+ * `${day}T00:00:00Z` (`time.test.ts` lo fissa).
  */
 export function formatDate(iso: string, language: string): string {
   const dateOnly = iso.length === 10;
