@@ -93,6 +93,8 @@ export async function listCalendarProposals(db: Db, viewerId: string, filter: { 
       messageId: null,
       seemsDoneBy: null,
       autoDone: [],
+      updatedAt: null,
+      sources: [],
       projectId,
       status,
       createdAt: row.event.createdAt.toISOString(),
@@ -289,6 +291,8 @@ async function sharedView(db: Db, viewerId: string, row: SharedRow): Promise<Mai
     // Un rilascio propone solo le proposte condivise della posta (parte C).
     seemsDoneBy: null,
     autoDone: [],
+    updatedAt: null,
+    sources: [],
     projectId: proposal.projectId,
     status,
     createdAt: proposal.createdAt.toISOString(),
@@ -354,6 +358,8 @@ async function chooseView(db: Db, viewerId: string, row: SharedRow): Promise<Mai
     // Un rilascio propone solo le proposte condivise della posta (parte C).
     seemsDoneBy: null,
     autoDone: [],
+    updatedAt: null,
+    sources: [],
     projectId: (typeof chosen === "string" && seen.includes(chosen) ? chosen : choosable[0]) ?? seen[0]!,
     status,
     createdAt: proposal.createdAt.toISOString(),

@@ -16,6 +16,7 @@ import type { Language, MailProposal, MailProposalAction, MailProposalStatus, Pr
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { coversAll } from "./mail-proposals-decide.js";
 import { latestAppliedClosures } from "./closures.js";
+import { proposalSourcesOf, type ProposalDates } from "./mail-proposal-sources.js";
 import { calendarParticipantIds, listCalendarProposals } from "./mail-proposals-calendar.js";
 import { closedUndecided, legacyRows, legacyView } from "./mail-proposals-legacy.js";
 import { isAlreadyDoneOutcome, isAutoClosedOutcome } from "./already-done.js";
@@ -139,6 +140,12 @@ export async function listMailProposals(
     .orderBy(emailProposals.createdAt);
   // «Sembra fatta» (parte C, 0263): una query per pagina, più due per ogni riga da una mail (vedi `seemsDoneByOf`).
   const seemsDone = await seemsDoneByOf(db, rows.filter((r) => OPEN_STATUSES.has(r.proposal.status)).map((r) => r.proposal.id), viewer.id);
+  // Date e fonti (10 dic 2026): una volta per pagina (`mail-proposal-sources.ts`); le proposte di una riunione restano con la loro origine.
+  const dates = await proposalSourcesOf(
+    db,
+    rows.filter((r) => r.proposal.audience === "mail_recipients").map((r) => r.proposal),
+    viewer.id,
+  );
 
   const out: MailProposal[] = [];
   for (const { proposal, excerpt, recipient: recipientRow } of rows) {
@@ -154,7 +161,7 @@ export async function listMailProposals(
     if (!recipient && !(proposal.handedAt && coversAll(proposal, permissions))) continue;
     // Review F5a, punto 6: l'estratto è dell'email di Gemini di UNA casella;
     // per una riunione lo vede solo chi ne ha la sua copia (`buildView`).
-    const view = await buildView(db, viewer, proposal, recipient ? excerpt : "", permissions, lang, recipientRow !== null, seemsDone.get(proposal.id) ?? null);
+    const view = await buildView(db, viewer, proposal, recipient ? excerpt : "", permissions, lang, recipientRow !== null, seemsDone.get(proposal.id) ?? null, dates.get(proposal.id));
     if (filter.status && view.status !== filter.status) continue;
     out.push(view);
   }
@@ -257,6 +264,8 @@ async function buildView(
   isRecipient = false,
   /** «Sembra fatta» da {@link seemsDoneByOf}: solo su una proposta aperta. */
   seemsDoneBy: MailProposal["seemsDoneBy"] = null,
+  /** Date e fonti da {@link proposalSourcesOf}; senza, la nascita della riga e niente fonti. */
+  dates?: ProposalDates,
 ): Promise<MailProposal> {
   const stored = proposal.classification as StoredV2;
   const status = publicStatus(proposal);
@@ -368,7 +377,9 @@ async function buildView(
     // Un «Quale progetto?» sta sotto un progetto che chi guarda vede.
     projectId: choose?.[0] ?? proposal.projectId,
     status,
-    createdAt: proposal.createdAt.toISOString(),
+    createdAt: dates?.createdAt ?? proposal.createdAt.toISOString(),
+    updatedAt: dates?.updatedAt ?? null,
+    sources: dates?.sources ?? [],
     excerpt: meeting && !meeting.ownMessageId ? "" : (excerpt ?? "").slice(0, 500),
     actions,
     canConfirm,

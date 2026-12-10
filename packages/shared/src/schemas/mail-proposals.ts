@@ -95,6 +95,42 @@ export const mailProposalMeetingOriginSchema = z.object({
 export const mailProposalStatusSchema = z.enum(["open", "confirmed", "ignored", "handed", "failed", "expired"]);
 export type MailProposalStatus = z.infer<typeof mailProposalStatusSchema>;
 
+/**
+ * Il ruolo di una FONTE della proposta (date e fonti, 10 dic 2026):
+ * `origin` la mail d'origine; `superseded` la mail d'origine di una proposta
+ * che questa ha SUPERATO (riproposta, stesso progetto); `auto_done` una mail
+ * che ha chiuso alcune azioni (`email_proposals.auto_done`); `closure` una
+ * chiusura `applied` della proposta intera (mail o rilascio); `seems_done`
+ * una riga `suggested` («Sembra fatta»). Additivo: `readerSchema` apre un
+ * valore ignoto.
+ */
+export const mailProposalSourceRoleSchema = z.enum(["origin", "superseded", "auto_done", "closure", "seems_done"]);
+export type MailProposalSourceRole = z.infer<typeof mailProposalSourceRoleSchema>;
+
+/**
+ * Una fonte della proposta, derivata a LETTURA (mai nel jsonb della
+ * notifica). Le regole di privacy sono quelle delle chiusure
+ * (`docs/invariants/closures.md`): fra thread `from` e `subject` li vede solo
+ * chi è fra gli indirizzi della mail, agli altri null («Una mail»). Mai il
+ * corpo. `thread` + `messageId` sono la COPIA di chi guarda: c'è solo se
+ * quella mail sta in una sua casella, e allora la fonte si apre; altrimenti
+ * null e niente link. `at`: quando la mail è arrivata, o il merge del rilascio.
+ */
+export const mailProposalSourceSchema = z.object({
+  kind: z.enum(["email", "release"]).default("email"),
+  role: mailProposalSourceRoleSchema,
+  at: z.string().nullable().default(null),
+  from: z.string().nullable().default(null),
+  subject: z.string().nullable().default(null),
+  thread: z.object({ accountId: z.uuid(), threadId: z.string() }).nullable().default(null),
+  messageId: z.uuid().nullable().default(null),
+  releaseId: z.uuid().nullable().default(null),
+  releaseCode: z.string().nullable().default(null),
+  /** Le azioni che quella fonte riguarda (indici come `actions`); vuoto = la proposta intera. */
+  actionIndices: z.array(z.number().int()).default([]),
+});
+export type MailProposalSource = z.infer<typeof mailProposalSourceSchema>;
+
 export const mailProposalSchema = z.object({
   id: z.uuid(),
   /** `email_messages.id` del messaggio, nella casella di chi guarda. */
@@ -189,6 +225,17 @@ export const mailProposalSchema = z.object({
    * della notifica. Additivo: un server di prima non lo manda ([]).
    */
   autoDone: z.array(z.object({ index: z.number().int(), result: mailProposalResultSchema.nullable(), at: z.string() })).default([]),
+  /**
+   * Date e fonti (10 dic 2026). `createdAt` qui sopra è la nascita della
+   * CATENA: la proposta più vecchia fra quelle che questa ha superato (stesso
+   * progetto), o questa. `updatedAt` è l'ultima modifica VERA: la nascita di
+   * questa se ne supera altre, un'azione chiusa da sola, una chiusura
+   * `applied`; null se non è mai cambiata. Additivo: un server di prima non
+   * lo manda (null).
+   */
+  updatedAt: z.string().nullable().default(null),
+  /** Le fonti in ordine cronologico (vedi {@link mailProposalSourceSchema}). Additivo: []. */
+  sources: z.array(mailProposalSourceSchema).default([]),
 });
 export type MailProposal = z.infer<typeof mailProposalSchema>;
 
