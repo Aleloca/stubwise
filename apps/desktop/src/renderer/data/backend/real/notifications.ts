@@ -1,9 +1,8 @@
 import { ApiError } from "@stubwise/api-client";
-import { isPersonPlaceholder, type InboxItem, type SnoozeUntil } from "@stubwise/shared";
+import { isPersonPlaceholder, type InboxItem, type SnoozeTarget } from "@stubwise/shared";
 import type * as Fake from "../../api";
 import { featureIntegrated, integrationTargetOf, isIntegrated } from "../../integration";
 import type { AppNotification, MandatoryReason, ProductAnswerChoice } from "../../types";
-import { daysFromToday } from "./clock";
 import { appClient, session } from "./client";
 import { listPeople } from "./people";
 import { reasonOf, sourceViewFrom } from "./productClaude";
@@ -604,11 +603,16 @@ export const listNotifications: typeof Fake.listNotifications = async () => {
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 };
 
-/** L'istante di un rinvio del prototipo → l'opzione del server (un'ora, domani, tre giorni). */
-function snoozeOption(until: string): SnoozeUntil {
-  if (until.slice(0, 10) === daysFromToday(1)) return "tomorrow";
+/**
+ * L'istante di un rinvio (`snoozeTarget`) → il `until` del server. «Domani» e
+ * «fra tre giorni» sono le 09:00 di chi guarda, e viaggiano come istante: solo
+ * il client sa il fuso (10 dic 2026). «Un'ora» resta la durata `1h`, contata
+ * dall'orologio del server, così un orologio del computer avanti o indietro
+ * non la sposta.
+ */
+function snoozeUntil(until: string): SnoozeTarget {
   if (Date.parse(until) - Date.now() <= 2 * 3_600_000) return "1h";
-  return "3d";
+  return until;
 }
 
 /**
@@ -629,7 +633,7 @@ export const markNotification: typeof Fake.markNotification = async (id, change)
     if (change.read === false) await inbox.unread(id);
     if (change.archived === true) await inbox.handled(id);
     if (change.archived === false) await inbox.restore(id);
-    if (typeof change.snoozedUntil === "string") await inbox.snooze(id, snoozeOption(change.snoozedUntil));
+    if (typeof change.snoozedUntil === "string") await inbox.snooze(id, snoozeUntil(change.snoozedUntil));
     if (change.snoozedUntil === null) await inbox.moveToNew(id);
   } catch (error) {
     if (error instanceof ApiError && error.code === "invalid_state") return;

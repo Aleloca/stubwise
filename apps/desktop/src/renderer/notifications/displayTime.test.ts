@@ -157,3 +157,34 @@ describe("il Drive e la timeline del progetto (review della #205, 2)", () => {
   });
 });
 
+
+describe("«Snooze → Tomorrow / In 3 days»: le 09:00 di chi guarda (lo snooze a un istante, 10 dic 2026)", () => {
+  it("a Roma le 9 sono le 07:00 UTC, e dopo il cambio d'ora del 25 ottobre le 08:00", async () => {
+    await real("Europe/Rome");
+    const { snoozeTarget } = await import("./time");
+    expect(snoozeTarget("tomorrow")).toBe("2026-10-24T07:00:00Z");
+    expect(snoozeTarget("days3")).toBe("2026-10-26T08:00:00Z");
+  });
+
+  it("a Los Angeles le 9 sono le 16:00 UTC", async () => {
+    await real("America/Los_Angeles");
+    const { snoozeTarget } = await import("./time");
+    expect(snoozeTarget("tomorrow")).toBe("2026-10-24T16:00:00Z");
+    expect(snoozeTarget("days3")).toBe("2026-10-26T16:00:00Z");
+  });
+
+  it("«domani» è il domani di chi guarda: ad Auckland è già il 24, quindi le 9 del 25", async () => {
+    await real("Pacific/Auckland");
+    const { snoozeTarget } = await import("./time");
+    expect(snoozeTarget("tomorrow")).toBe("2026-10-24T20:00:00Z");
+  });
+
+  it("«un'ora» non dipende dal fuso; il prototipo resta alle 09:00 UTC anche a Los Angeles", async () => {
+    await real("America/Los_Angeles");
+    expect((await import("./time")).snoozeTarget("hour")).toBe("2026-10-23T13:00:00Z");
+    await prototype("America/Los_Angeles");
+    const { snoozeTarget } = await import("./time");
+    expect(snoozeTarget("tomorrow")).toBe("2026-10-24T09:00:00Z");
+    expect(snoozeTarget("days3")).toBe("2026-10-26T09:00:00Z");
+  });
+});

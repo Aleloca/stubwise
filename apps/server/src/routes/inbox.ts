@@ -10,7 +10,8 @@ import {
   inboxStatusSchema,
   notificationKindSchema,
   snoozeResultSchema,
-  snoozeUntilSchema,
+  snoozeTargetSchema,
+  SNOOZE_MAX_DAYS,
   unreadCountSchema,
   inboxReadAllResultSchema,
   type InboxAnswerBodyFields,
@@ -183,6 +184,10 @@ function sendActionError(
       return apiError(reply, 400, "invalid_answer", "Invalid answer for this question");
     case "question_not_pending":
       return apiError(reply, 409, "question_not_pending", "No question pending an answer");
+    case "invalid_until":
+      // L'istante dello snooze è passato o troppo lontano: richiesta da
+      // correggere, non un conflitto (lo stato della card non c'entra).
+      return apiError(reply, 400, "invalid_until", `Snooze until must be in the future and within ${SNOOZE_MAX_DAYS} days`);
     case "already_in_project":
       // Lo stesso 400 della rotta della posta (`/choose-project`).
       return apiError(reply, 400, "already_in_project", "This mail already has a proposal in that project");
@@ -392,7 +397,7 @@ export async function inboxRoutes(instance: FastifyInstance): Promise<void> {
       config: { access: { kind: "user" }, mcp: { action: "inbox.snooze", summary: "Rinvia una notifica fino a un momento: sparisce e torna alla scadenza.", effect: "write" } },
       schema: {
         params: idParamsSchema,
-        body: z.object({ until: snoozeUntilSchema }),
+        body: z.object({ until: snoozeTargetSchema }),
         response: { 200: snoozeResultSchema, ...actionErrorResponses },
       },
     },

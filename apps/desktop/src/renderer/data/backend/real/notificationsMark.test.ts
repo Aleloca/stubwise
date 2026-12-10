@@ -40,6 +40,21 @@ describe("i cambi di una card dell'Inbox sul server (area 9, R10)", () => {
   });
 });
 
+describe("«Snooze» sul server: le 09:00 di chi guarda come istante (10 dic 2026)", () => {
+  it("«domani» e «fra tre giorni» mandano l'istante così com'è; «un'ora» manda la durata 1h", async () => {
+    const { seen } = installFakeServer({
+      [`POST /api/inbox/${ID}/snooze`]: { status: 200, body: { snoozedUntil: null } },
+    });
+    const tomorrow = new Date(Date.now() + 20 * 3_600_000).toISOString();
+    const days3 = new Date(Date.now() + 70 * 3_600_000).toISOString();
+    const hour = new Date(Date.now() + 3_600_000).toISOString();
+    await markNotification(ID, { snoozedUntil: tomorrow });
+    await markNotification(ID, { snoozedUntil: days3 });
+    await markNotification(ID, { snoozedUntil: hour });
+    expect(seen.map((r) => r.body)).toEqual([{ until: tomorrow }, { until: days3 }, { until: "1h" }]);
+  });
+});
+
 describe("«Mark all as read» sul server (1 dic 2026)", () => {
   it("una chiamata sola a POST /api/inbox/read-all, senza filtri, e torna il conteggio", async () => {
     const { seen } = installFakeServer({
