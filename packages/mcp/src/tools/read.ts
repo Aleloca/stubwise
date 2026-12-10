@@ -312,6 +312,8 @@ interface MailProposalView {
   meetingOrigin?: { title: string | null } | null;
   /** Date e fonti (10 dic 2026): la nascita della catena, l'ultima modifica vera, le fonti in ordine. */
   createdAt?: string;
+  /** La nascita della catena delle superate: è la data «creata» da mostrare; null = vale `createdAt`. */
+  chainCreatedAt?: string | null;
   updatedAt?: string | null;
   sources?: MailProposalSourceView[];
 }
@@ -384,9 +386,11 @@ function renderMailProposal(p: MailProposalView): string {
       });
   const can = [p.canConfirm ? "confermare" : null, p.canAlreadyDone ? "segnare già fatta" : null, p.canHand ? "passare" : null, p.canReassign ? "spostare" : null].filter(Boolean);
   const sources = p.sources ?? [];
+  // «Creata» è la catena (come l'app); `createdAt` è la riga, che ordina l'elenco.
+  const created = p.chainCreatedAt ?? p.createdAt;
   return [
     `- [${KIND_LABEL[kind] ?? kind}] ${what} (proposta: ${p.id}, ${status})`,
-    ...(p.createdAt ? [`  creata ${p.createdAt}${p.updatedAt ? ` · aggiornata ${p.updatedAt}` : ""}`] : []),
+    ...(created ? [`  creata ${created}${p.updatedAt ? ` · aggiornata ${p.updatedAt}` : ""}`] : []),
     ...actions,
     ...(sources.length > 0 ? ["  fonti:", ...sources.map(renderMailProposalSource)] : []),
     `  si può: ${can.length > 0 ? can.join(", ") : "solo non fare nulla"}`,

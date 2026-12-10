@@ -403,6 +403,7 @@ describe("date e fonti (10 dic 2026), lette con difesa", () => {
     const view = proposalViewOf(
       proposal({
         updatedAt: "2026-12-03T11:05:00.000Z",
+        chainCreatedAt: "2026-11-30T08:00:00.000Z",
         sources: [
           { kind: "email", role: "origin", at: "2026-12-01T09:00:00.000Z", from: "Elena <e@x.it>", subject: "Richiesta", thread: { accountId: ACCOUNT, threadId: "t1" }, messageId: MSG, releaseId: null, releaseCode: null, actionIndices: [] },
           { kind: "email", role: "auto_done", at: "2026-12-03T11:00:00.000Z", from: null, subject: null, thread: null, messageId: null, releaseId: null, releaseCode: null, actionIndices: [1] },
@@ -411,6 +412,7 @@ describe("date e fonti (10 dic 2026), lette con difesa", () => {
       }),
     );
     expect(view.proposal.updatedAt).toBe("2026-12-03T11:05:00.000Z");
+    expect(view.proposal.chainCreatedAt).toBe("2026-11-30T08:00:00.000Z");
     expect(view.proposal.sources).toEqual([
       { kind: "email", role: "origin", at: "2026-12-01T09:00:00.000Z", from: "Elena <e@x.it>", subject: "Richiesta", threadId: `${ACCOUNT}_t1`, messageId: MSG, releaseCode: null, actionIndices: [] },
       { kind: "email", role: "auto_done", at: "2026-12-03T11:00:00.000Z", from: null, subject: null, threadId: null, messageId: null, releaseCode: null, actionIndices: [1] },
@@ -422,8 +424,10 @@ describe("date e fonti (10 dic 2026), lette con difesa", () => {
     const old = { ...proposal() } as Record<string, unknown>;
     delete old.updatedAt;
     delete old.sources;
+    delete old.chainCreatedAt;
     const view = proposalViewOf(old as unknown as Parameters<typeof proposalViewOf>[0]);
     expect(view.proposal.updatedAt).toBeUndefined();
+    expect(view.proposal.chainCreatedAt).toBeUndefined();
     expect(view.proposal.sources).toBeUndefined();
     const broken = { ...proposal(), sources: [null, { role: "nuovo_ruolo" }, { role: "origin", messageId: MSG, thread: { accountId: 5 } }] };
     const v2 = proposalViewOf(broken as unknown as Parameters<typeof proposalViewOf>[0]);

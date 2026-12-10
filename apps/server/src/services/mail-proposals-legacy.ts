@@ -170,6 +170,7 @@ export async function legacyView(db: Db, viewerId: string, row: LegacyRow): Prom
     // Un rilascio propone solo le proposte condivise della posta (parte C).
     seemsDoneBy: null,
     autoDone: [],
+    chainCreatedAt: null,
     updatedAt: null,
     sources: [],
     meetingOrigin: null,

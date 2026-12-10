@@ -615,7 +615,9 @@ describe("list_mail_proposals", () => {
         data: {
           items: [
             view({
-              createdAt: "2026-12-01T09:05:00.000Z",
+              // Una riproposta: la riga è del 3 dicembre, la catena del primo; si mostra la catena.
+              createdAt: "2026-12-03T10:00:00.000Z",
+              chainCreatedAt: "2026-12-01T09:05:00.000Z",
               updatedAt: "2026-12-03T11:05:00.000Z",
               sources: [
                 { kind: "email", role: "origin", at: "2026-12-01T09:00:00.000Z", from: "Elena Pagani <elena@x.it>", subject: "Richiesta Modifiche", actionIndices: [] },

@@ -1166,12 +1166,16 @@
   senza decisione chiude la proposta».
 - **Date e fonti di una proposta si DERIVANO a lettura** (10 dic 2026,
   richiesta del maintainer; `apps/server/src/services/mail-proposal-sources.ts`,
-  test `me-mail-proposals-sources.test.ts`). La vista porta `createdAt`,
+  test `me-mail-proposals-sources.test.ts`). La vista porta `chainCreatedAt`,
   `updatedAt` e `sources`, mai scritti nel jsonb della notifica: una card
   vecchia li ha senza riscrivere niente. Un caricatore per PAGINA (quattro
   query più le due di `resolveRecipientUserIds` per ogni mail fra thread),
   mai uno per card.
-  - **«Creata»** è la nascita della CATENA: una riproposta (`integrates`/
+  - **`createdAt` resta la nascita della RIGA, e ordina «Da decidere»**: una
+    riproposta porta novità e resta fra le recenti (scelta del maintainer,
+    test «l'ordine di «Da decidere» segue la riga»). La data mostrata è
+    `chainCreatedAt ?? createdAt`, su desktop e MCP.
+  - **«Creata»** (`chainCreatedAt`) è la nascita della CATENA: una riproposta (`integrates`/
     `replaces`) non riscrive la proposta, ne fa nascere una nuova con
     `classification.supersedesProposalIds`. La catena si risale nello STESSO
     progetto, al più 20 passaggi (`CHAIN_MAX_DEPTH`).

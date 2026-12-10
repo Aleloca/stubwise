@@ -377,7 +377,9 @@ async function buildView(
     // Un «Quale progetto?» sta sotto un progetto che chi guarda vede.
     projectId: choose?.[0] ?? proposal.projectId,
     status,
-    createdAt: dates?.createdAt ?? proposal.createdAt.toISOString(),
+    // La riga: l'ordine di «Da decidere» la segue (una riproposta resta in alto); la catena a parte.
+    createdAt: proposal.createdAt.toISOString(),
+    chainCreatedAt: dates?.chainCreatedAt ?? null,
     updatedAt: dates?.updatedAt ?? null,
     sources: dates?.sources ?? [],
     excerpt: meeting && !meeting.ownMessageId ? "" : (excerpt ?? "").slice(0, 500),

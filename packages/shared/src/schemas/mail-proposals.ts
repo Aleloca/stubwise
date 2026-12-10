@@ -226,13 +226,17 @@ export const mailProposalSchema = z.object({
    */
   autoDone: z.array(z.object({ index: z.number().int(), result: mailProposalResultSchema.nullable(), at: z.string() })).default([]),
   /**
-   * Date e fonti (10 dic 2026). `createdAt` qui sopra è la nascita della
-   * CATENA: la proposta più vecchia fra quelle che questa ha superato (stesso
-   * progetto), o questa. `updatedAt` è l'ultima modifica VERA: la nascita di
-   * questa se ne supera altre, un'azione chiusa da sola, una chiusura
-   * `applied`; null se non è mai cambiata. Additivo: un server di prima non
-   * lo manda (null).
+   * Date e fonti (10 dic 2026). `createdAt` qui sopra resta la nascita di
+   * QUESTA riga (l'ordine di «Da decidere» la segue: una riproposta porta
+   * novità e resta in alto). `chainCreatedAt` è la nascita della CATENA, la
+   * data che le card mostrano come «Creata»: la proposta più vecchia fra
+   * quelle che questa ha superato (stesso progetto); null se non ne supera
+   * nessuna (allora vale `createdAt`). `updatedAt` è l'ultima modifica VERA:
+   * la nascita di questa se ne supera altre, un'azione chiusa da sola, una
+   * chiusura `applied`; null se non è mai cambiata. Additivi: un server di
+   * prima non li manda (null).
    */
+  chainCreatedAt: z.string().nullable().default(null),
   updatedAt: z.string().nullable().default(null),
   /** Le fonti in ordine cronologico (vedi {@link mailProposalSourceSchema}). Additivo: []. */
   sources: z.array(mailProposalSourceSchema).default([]),

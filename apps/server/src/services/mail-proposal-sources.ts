@@ -14,7 +14,8 @@ import { and, eq, inArray, or, sql } from "drizzle-orm";
  * i messaggi con la copia di chi guarda, i rilasci), più le due di
  * `resolveRecipientUserIds` per ogni mail di un ALTRO thread (poche).
  *
- * - **Creata** = la nascita della CATENA: una riproposta (`integrates`/
+ * - **Creata** (`chainCreatedAt`; `createdAt` della vista resta la riga, che
+ *   ordina «Da decidere») = la nascita della CATENA: una riproposta (`integrates`/
  *   `replaces`, `classify-v2.ts`) non riscrive la proposta, ne fa nascere una
  *   nuova con `classification.supersedesProposalIds`. Si risale la catena
  *   nello STESSO progetto, al più {@link CHAIN_MAX_DEPTH} passaggi.
@@ -42,7 +43,8 @@ export interface SourceProposal {
 }
 
 export interface ProposalDates {
-  createdAt: string;
+  /** La nascita della catena delle superate; null se questa non ne supera nessuna. */
+  chainCreatedAt: string | null;
   updatedAt: string | null;
   sources: MailProposalSource[];
 }
@@ -272,7 +274,7 @@ export async function proposalSourcesOf(db: Db, proposals: readonly SourcePropos
     // In ordine cronologico; a pari data, la mail d'origine prima.
     sources.sort((a, b) => (a.at ?? "").localeCompare(b.at ?? "") || Number(b.role === "origin") - Number(a.role === "origin"));
     out.set(p.id, {
-      createdAt: createdAt.toISOString(),
+      chainCreatedAt: predecessors.length > 0 ? createdAt.toISOString() : null,
       updatedAt: updates.length > 0 ? new Date(Math.max(...updates)).toISOString() : null,
       sources,
     });

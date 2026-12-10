@@ -9,6 +9,7 @@ import { now, state } from "../../../data/store";
 import { VIEW_AS_PERSONAS, grantProjectRole, viewerFor } from "../../../data/viewer";
 import { clearToasts } from "../../../tasks-ui/Toast";
 import { renderRoute } from "../../../test/renderRoute";
+import { formatDateTime } from "../../../notifications/time";
 import { clearPendingAnswers, setUndoWindow } from "../pendingAnswers";
 import { BLOCKS, CATALOG_KINDS } from "./registry";
 
@@ -806,6 +807,19 @@ describe("Decide — date e fonti della proposta (10 dic 2026)", () => {
     expect(rows[2]).toHaveTextContent(/^Seems done · action 3 · /);
     // La mail d'origine sta nelle fonti: la riga «From an email · … · Open email» non si ripete.
     expect(within(item).queryByRole("link", { name: "Open email" })).toBeNull();
+  });
+
+  it("una riproposta: «Created» è la nascita della catena (`chainCreatedAt`), non quella della riga", async () => {
+    const p = state.mailProposals.find((x) => x.id === "mp-vrd-plans-partial")!;
+    p.chainCreatedAt = "2026-10-01T08:00:00Z";
+    renderRoute("/home", "p-laura");
+    const item = await mailItem("mp-vrd-plans-partial");
+    const dates = await waitFor(() => {
+      const el = item.querySelector("[data-proposal-dates]");
+      if (!el) throw new Error("no dates");
+      return el;
+    });
+    expect(dates.textContent).toContain(`Created ${formatDateTime("2026-10-01T08:00:00Z", "en")} · updated`);
   });
 
   it("una proposta SENZA i campi nuovi (fixture di prima): solo «Created …», nessuna fonte, e la riga d'origine di sempre", async () => {

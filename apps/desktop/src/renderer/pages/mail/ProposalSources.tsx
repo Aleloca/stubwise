@@ -16,7 +16,8 @@ const linkClass = "rounded-sm font-medium text-ink underline decoration-ink/30 u
 /** «Creata il <data, ora>», con «· aggiornata il <data, ora>» se è cambiata. Ora locale. */
 export function ProposalDates({ proposal }: { proposal: MailProposal }) {
   const { t, i18n } = useTranslation();
-  const created = formatDateTime(proposal.createdAt, i18n.language);
+  // «Creata» è la catena delle superate, se c'è; `createdAt` è la riga (ordina l'elenco).
+  const created = formatDateTime(proposal.chainCreatedAt ?? proposal.createdAt, i18n.language);
   const updated = proposal.updatedAt ? formatDateTime(proposal.updatedAt, i18n.language) : null;
   return (
     <p data-proposal-dates className="text-xs text-ink-muted">

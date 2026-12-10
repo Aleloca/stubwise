@@ -208,6 +208,8 @@ export function proposalViewOf(raw: ServerProposal): MailProposalView {
   // Date e fonti (10 dic 2026): campi nuovi, stessa difesa (assenti = mai cambiata, nessuna fonte).
   const updatedAt = (p as { updatedAt?: unknown }).updatedAt;
   if (typeof updatedAt === "string") proposal.updatedAt = updatedAt;
+  const chainCreatedAt = (p as { chainCreatedAt?: unknown }).chainCreatedAt;
+  if (typeof chainCreatedAt === "string") proposal.chainCreatedAt = chainCreatedAt;
   const sources = sourcesOf((p as { sources?: unknown }).sources);
   if (sources.length > 0) proposal.sources = sources;
   return {

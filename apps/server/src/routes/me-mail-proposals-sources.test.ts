@@ -132,6 +132,7 @@ describe("date e fonti, derivate a lettura", () => {
   it("una risposta SENZA i campi nuovi (server di prima) si legge: updatedAt null, sources []", () => {
     const parsed = mailProposalSchema.parse({ id: randomUUID(), projectId: randomUUID(), status: "open", createdAt: "2026-12-01T09:00:00.000Z" });
     expect(parsed.updatedAt).toBeNull();
+    expect(parsed.chainCreatedAt).toBeNull();
     expect(parsed.sources).toEqual([]);
   });
 
@@ -140,6 +141,7 @@ describe("date e fonti, derivate a lettura", () => {
     const p = await s.proposal({ message: s.origin, createdAt: at("2026-12-01T09:05:00Z") });
     const v = await view(s.ada.headers, p.id);
     expect(v.createdAt).toBe("2026-12-01T09:05:00.000Z");
+    expect(v.chainCreatedAt).toBeNull();
     expect(v.updatedAt).toBeNull();
     expect(v.sources).toEqual([
       expect.objectContaining({
@@ -220,7 +222,9 @@ describe("date e fonti, derivate a lettura", () => {
     const p2 = await s.proposal({ message: m2, createdAt: at("2026-12-04T09:05:00Z"), supersedes: [p1.id, px.id] });
 
     const v = await view(s.ada.headers, p2.id);
-    expect(v.createdAt).toBe("2026-12-01T09:05:00.000Z");
+    // «Creata» è la catena; `createdAt` resta la riga (l'ordine di «Da decidere»).
+    expect(v.chainCreatedAt).toBe("2026-12-01T09:05:00.000Z");
+    expect(v.createdAt).toBe("2026-12-04T09:05:00.000Z");
     expect(v.updatedAt).toBe("2026-12-04T09:05:00.000Z");
     expect(v.sources.map((x) => [x.role, x.subject])).toEqual([
       ["superseded", "Meeting Hub | Richiesta Modifiche"],
@@ -228,6 +232,20 @@ describe("date e fonti, derivate a lettura", () => {
       ["origin", "Re: Re: aggiunta"],
     ]);
     expect(JSON.stringify(v.sources)).not.toContain("Altro progetto");
+  });
+
+  it("l'ordine di «Da decidere» segue la riga, non la catena: una riproposta più nuova di un'altra proposta resta dopo di lei (in alto fra le recenti)", async () => {
+    const s = await seed();
+    const p0 = await s.proposal({ message: s.origin, createdAt: at("2026-12-01T09:05:00Z"), status: "ignored" });
+    // Un'altra proposta, nata DOPO la prima della catena e PRIMA della riproposta.
+    const mb = await s.mail({ threadId: "t5", subject: "Un'altra richiesta", receivedAt: at("2026-12-02T09:00:00Z") });
+    const other = await s.proposal({ message: mb, createdAt: at("2026-12-02T09:05:00Z") });
+    const m2 = await s.mail({ threadId: "t1", subject: "Re: Richiesta Modifiche", receivedAt: at("2026-12-04T09:00:00Z") });
+    const p2 = await s.proposal({ message: m2, createdAt: at("2026-12-04T09:05:00Z"), supersedes: [p0.id] });
+    const res = await app.inject({ method: "GET", url: "/api/me/mail/proposals?status=open", headers: s.ada.headers });
+    expect(res.statusCode, res.body).toBe(200);
+    const ids = (res.json() as { items: { id: string }[] }).items.map((x) => x.id);
+    expect(ids).toEqual([other.id, p2.id]);
   });
 
   it("i rilasci: una riga `suggested` è «Sembra fatta» e non aggiorna; una `applied` è una chiusura e aggiorna", async () => {

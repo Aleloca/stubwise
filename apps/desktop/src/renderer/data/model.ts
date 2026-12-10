@@ -2872,10 +2872,15 @@ export interface MailProposal {
   projectChosenById?: string;
   /**
    * Date e fonti (10 dic 2026): l'ultima modifica VERA (una riproposta, un'azione
-   * chiusa da sola, una chiusura). `createdAt` qui sopra è la nascita della
-   * catena delle proposte superate. Assente o null = mai cambiata.
+   * chiusa da sola, una chiusura). Assente o null = mai cambiata.
    */
   updatedAt?: string | null;
+  /**
+   * La nascita della CATENA delle proposte superate, la data che la card mostra
+   * come «Creata»; `createdAt` resta la riga (ordina «Da decidere»). Assente o
+   * null = vale `createdAt`.
+   */
+  chainCreatedAt?: string | null;
   /** Le fonti in ordine cronologico (la card le mostra nel blocco «Fonti»). Assente o vuoto = nessuna. */
   sources?: MailProposalSourceRef[];
 }
