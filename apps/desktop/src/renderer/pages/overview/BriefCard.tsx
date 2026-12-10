@@ -252,7 +252,7 @@ function BriefReader({
         </div>
         {newer && (
           <p data-brief-older className="flex flex-wrap items-baseline gap-x-2 text-sm text-ink-muted">
-            <span>{t("overview.brief.older", { date: formatDate(b.createdAt.slice(0, 10), i18n.language) })}</span>
+            <span>{t("overview.brief.older", { date: formatDate(b.createdAt, i18n.language) })}</span>
             <button
               type="button"
               className="text-ink underline decoration-rule-strong underline-offset-2 hover:decoration-ink"

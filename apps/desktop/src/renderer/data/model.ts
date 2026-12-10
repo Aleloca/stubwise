@@ -2831,6 +2831,12 @@ export interface MailProposal {
   actions: ProposedAction[];
   /** L'estratto che Stubwise ha letto: è ciò che vede chi la riceve passata. */
   excerpt: string;
+  /**
+   * Il riassunto della classificazione (scritto dal modello, NON FIDATO): la
+   * card «Quale progetto?», che non ha azioni, lo mostra sotto il titolo.
+   * Assente o null = nessuno (un server di prima non lo manda).
+   */
+  summary?: string | null;
   createdAt: string;
   /** `expired`: nessuno l'ha decisa e non si decide più (scaduta, o superata da una mail successiva). */
   status: "open" | "confirmed" | "ignored" | "handed" | "failed" | "expired";

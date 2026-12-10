@@ -248,8 +248,8 @@ export function ChangeFilters({
   const periodSummary =
     period === "custom" && (search.since || search.until)
       ? t("changelog.filters.customRange", {
-          from: search.since ? formatDate(`${search.since}T00:00:00Z`, i18n.language) : "…",
-          to: search.until ? formatDate(`${search.until}T00:00:00Z`, i18n.language) : "…",
+          from: search.since ? formatDate(search.since, i18n.language) : "…",
+          to: search.until ? formatDate(search.until, i18n.language) : "…",
         })
       : period
         ? t(`changelog.filters.${PERIOD_LABEL[period]}`)
@@ -425,7 +425,7 @@ function useDayLabel() {
   return (day: string) => {
     if (day === TODAY) return t("changelog.days.today");
     if (day === daysFromToday(-1)) return t("changelog.days.yesterday");
-    return formatDate(`${day}T00:00:00Z`, i18n.language);
+    return formatDate(day, i18n.language);
   };
 }
 

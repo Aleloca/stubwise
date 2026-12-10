@@ -54,6 +54,12 @@ interface StoredV2 {
   choose?: { projectIds?: string[] };
 }
 
+/** Il riassunto conservato, se è una stringa non vuota (le righe vecchie possono non averlo). */
+function summaryOf(stored: StoredV2 | null): string | null {
+  const summary = stored?.summary;
+  return typeof summary === "string" && summary.trim() !== "" ? summary.trim() : null;
+}
+
 /** Chi guarda: basta l'id, i permessi si leggono dal DB (anche dall'inbox). */
 type Viewer = { id: string };
 
@@ -408,6 +414,8 @@ async function buildView(
     updatedAt: dates?.updatedAt ?? null,
     sources: dates?.sources ?? [],
     excerpt: meeting && !meeting.ownMessageId ? "" : (excerpt ?? "").slice(0, 500),
+    // Il riassunto del modello: dove l'estratto è nascosto, lo è anche lui.
+    summary: meeting && !meeting.ownMessageId ? null : summaryOf(stored),
     actions,
     canConfirm,
     // «Già fatta» (1 dic 2026): la regola della conferma, con `backlog.edit`

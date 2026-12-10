@@ -171,6 +171,7 @@ export async function legacyView(db: Db, viewerId: string, row: LegacyRow): Prom
     seemsDoneBy: null,
     autoDone: [],
     chainCreatedAt: null,
+    summary: null,
     updatedAt: null,
     sources: [],
     meetingOrigin: null,

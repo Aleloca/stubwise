@@ -370,7 +370,8 @@ export function MailProposalCard({
   // I progetti che vedo (l'elenco è già quello), come il server di `reassign`:
   // un full admin vede anche quelli di cui non è membro (4 dic 2026).
   const reassignTargets = (projects ?? []).filter((x) => x.id !== p.projectId);
-  const canMove = view.canReassign && reassignTargets.length > 0;
+  // Una «Quale progetto?» non si sposta: si sceglie il progetto.
+  const canMove = !choosing && view.canReassign && reassignTargets.length > 0;
 
   // --- l'esito ----------------------------------------------------------------
   if (!live) {
@@ -434,7 +435,7 @@ export function MailProposalCard({
             )}
             <span className="sr-only"> · {t("mail.proposal.waitingOnYou")}</span>
           </h3>
-          {!choosing && (p.excerpt !== "" || canMove) && (
+          {(p.excerpt !== "" || canMove) && (
             <MenuButton
               menuLabel={t("mail.proposal.menu")}
               ariaLabel={t("mail.proposal.menu")}
@@ -488,6 +489,12 @@ export function MailProposalCard({
             </MenuButton>
           )}
         </div>
+        {/* «Quale progetto?» non ha azioni che descrivano la mail: lo dice il riassunto (10 dic 2026). */}
+        {choosing && p.summary && (
+          <p data-proposal-summary className="text-sm whitespace-pre-line text-ink-muted [overflow-wrap:anywhere]">
+            {p.summary}
+          </p>
+        )}
         <ProposalDates proposal={p} />
         {handedHeader && fromEmailTo && (
           <p className="text-xs text-ink-muted">
@@ -644,9 +651,10 @@ export function MailProposalCard({
       )}
 
       {/* Le fonti: la mail d'origine, quelle che l'hanno cambiata, i rilasci (10 dic 2026). */}
-      {!choosing && <ProposalSources proposal={p} code={code} />}
+      {/* Anche sulla «Quale progetto?»: in Home è l'unico modo di sapere di quale mail si tratta. */}
+      <ProposalSources proposal={p} code={code} />
 
-      {!choosing && p.excerpt !== "" && (
+      {p.excerpt !== "" && (
         <div className="flex flex-col gap-2">
           <button
             type="button"

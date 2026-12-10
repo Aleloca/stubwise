@@ -23,6 +23,14 @@ function dateInRome(now: Date): string {
   return romeDate.format(now);
 }
 
+/**
+ * Il fuso in cui si MOSTRA un istante: quello locale di chi guarda
+ * (`undefined` per `Intl.DateTimeFormat`). «Oggi» resta di Roma (la
+ * settimana la decide il server); l'ora di una mail, di una proposta, di un
+ * evento è quella dell'orologio di chi legge. Nel prototipo è UTC.
+ */
+export const DISPLAY_TIME_ZONE: string | undefined = undefined;
+
 const started = new Date();
 
 /** La data di oggi a Roma (YYYY-MM-DD): cambia con `advanceClock`. */

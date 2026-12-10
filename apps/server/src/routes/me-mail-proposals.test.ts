@@ -188,9 +188,15 @@ describe("GET /api/me/mail/proposals", () => {
     const { ada, proposal } = await seed();
     const { eq } = await import("drizzle-orm");
     await db.update(emailProposals).set({ classification: { version: 2, summary: "", actions: [], choose: { projectIds: [projectId, randomUUID()] } } }).where(eq(emailProposals.id, proposal.id));
-    const item = (await get(ada.headers, `/api/me/mail/proposals/${proposal.id}`)).json() as { actions: { type: string }[]; canConfirm: boolean; canHand: boolean; canReassign: boolean };
+    const item = (await get(ada.headers, `/api/me/mail/proposals/${proposal.id}`)).json() as { actions: { type: string }[]; canConfirm: boolean; canHand: boolean; canReassign: boolean; summary: string | null };
     expect(item.actions.map((a) => a.type)).toEqual(["choose_project"]);
     expect([item.canConfirm, item.canHand, item.canReassign]).toEqual([false, false, false]);
+    // Senza azioni, il riassunto è l'unica descrizione (10 dic 2026): vuoto = null, poi com'è (anche nell'elenco).
+    expect(item.summary).toBeNull();
+    await db.update(emailProposals).set({ classification: { version: 2, summary: " Chiedono i dati dei lead già validati. ", actions: [], choose: { projectIds: [projectId, randomUUID()] } } }).where(eq(emailProposals.id, proposal.id));
+    expect((await get(ada.headers, `/api/me/mail/proposals/${proposal.id}`)).json().summary).toBe("Chiedono i dati dei lead già validati.");
+    const listed = ((await get(ada.headers, "/api/me/mail/proposals")).json().items as { id: string; summary: string | null }[]).find((p) => p.id === proposal.id);
+    expect(listed?.summary).toBe("Chiedono i dati dei lead già validati.");
   });
 
   it("vuole una sessione", async () => {

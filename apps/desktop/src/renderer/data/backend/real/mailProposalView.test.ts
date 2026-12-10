@@ -207,6 +207,15 @@ describe("una proposta della F2 nella Posta", () => {
     ]);
   });
 
+  it("il riassunto della classificazione arriva com'è; un server di prima (senza il campo, la web non parsa) o un riassunto vuoto: nessuno (10 dic 2026)", () => {
+    expect(proposalViewOf(proposal({ summary: "Chiedono i dati dei lead." })).proposal.summary).toBe("Chiedono i dati dei lead.");
+    const old = proposal();
+    delete (old as Record<string, unknown>).summary;
+    expect(proposalViewOf(old).proposal.summary).toBeUndefined();
+    expect(proposalViewOf(proposal({ summary: "  " })).proposal.summary).toBeUndefined();
+    expect(proposalViewOf(proposal({ summary: null })).proposal.summary).toBeUndefined();
+  });
+
   it("se i campi si possono modificare lo dice il server (`editable`); di default no", () => {
     expect(proposalViewOf(proposal({ editable: true })).editable).toBe(true);
     expect(proposalViewOf(proposal()).editable).toBe(false);

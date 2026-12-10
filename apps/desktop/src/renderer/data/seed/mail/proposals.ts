@@ -210,6 +210,21 @@ export const MAIL_PROPOSALS: MailProposal[] = [
     source: "email",
     sourceId: sourceOf(MESSAGE_IDS.uncertain),
     projectId: "prj-aud",
+    summary:
+      "Cristina Valli can shoot the customer testimonials on 4 or 5 November and is waiting for the campaign brief before sending the quote.",
+    sources: [
+      {
+        kind: "email",
+        role: "origin",
+        at: at(1, "15:20"),
+        from: "Cristina Valli <cristina@lucevideo.example>",
+        subject: "Video testimonials: dates for the shooting",
+        threadId: "th-video-testimonials",
+        messageId: MESSAGE_IDS.uncertain,
+        releaseCode: null,
+        actionIndices: [],
+      },
+    ],
     actions: [
       {
         fn: "chooseProject",
