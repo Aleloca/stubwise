@@ -9555,9 +9555,9 @@ deploy o di un rollback che la tocca.
 
   **Rollback**: `server` e `caddy` scendono insieme, e la tabella resta
   (un server vecchio la ignora). Un codice già cambiato resta, ma i link
-  col codice vecchio tornano a non aprirsi. E un server vecchio permette
-  di dare un codice vecchio a un altro progetto, perché non conosce gli
-  alias.
+  col codice vecchio tornano a non aprirsi. Trigger e funzione restano
+  nel DB, quindi anche un server vecchio rifiuta un codice vecchio
+  (`code_taken`).
   Prima di scendere, se c'è un alias:
   `select code, project_id from project_code_aliases;`.
 
