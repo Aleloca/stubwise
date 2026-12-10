@@ -33,8 +33,21 @@ export const DISPLAY_TIME_ZONE: string | undefined = undefined;
 
 const started = new Date();
 
+/** La data (YYYY-MM-DD) di un istante nel fuso di chi guarda (`DISPLAY_TIME_ZONE`). */
+function dateForViewer(now: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: DISPLAY_TIME_ZONE }).format(now);
+}
+
 /** La data di oggi a Roma (YYYY-MM-DD): cambia con `advanceClock`. */
 export let TODAY = dateInRome(started);
+
+/** Oggi per chi guarda (il suo fuso): cambia con `advanceClock`, anche quando non cambia quello di Roma. */
+let viewerToday = dateForViewer(started);
+
+/** «Oggi» nel fuso di chi guarda: i separatori di giorno, «Today»/«Yesterday» accanto a un'ora. */
+export function displayToday(): string {
+  return viewerToday;
+}
 
 /** L'istante in cui la finestra è partita (ISO). */
 export const CLOCK_START = started.toISOString();
@@ -52,9 +65,13 @@ const listeners = new Set<() => void>();
 
 /** Rilegge l'ora; se il giorno è cambiato, avvisa chi ascolta. `now` per i test. */
 export function advanceClock(now: Date = new Date()): void {
+  // Due mezzenotti: quella di Roma (la settimana, il server) e quella di chi guarda
+  // (i giorni accanto alle ore): chi ascolta è avvisato a ciascuna.
   const next = dateInRome(now);
-  if (next === TODAY) return;
+  const nextViewer = dateForViewer(now);
+  if (next === TODAY && nextViewer === viewerToday) return;
   TODAY = next;
+  viewerToday = nextViewer;
   for (const listener of [...listeners]) listener();
 }
 

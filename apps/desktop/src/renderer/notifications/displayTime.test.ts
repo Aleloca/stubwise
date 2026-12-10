@@ -119,3 +119,41 @@ describe("le frasi i18n che dicono un istante (`instant`)", () => {
     expect(i18n.t("productDocs.mark.at", { date: Date.parse("2026-12-09T16:04:00Z") })).toBe("Dec 9, 16:04");
   });
 });
+
+describe("il periodo della spesa di Claude: il mese del budget, in UTC (review della #205, 1)", () => {
+  it("«From Nov 1 to Nov 1» a Los Angeles, «From Oct 1 to Oct 31» a Roma: `to` è il giorno UTC, l'ora è di chi guarda", async () => {
+    await real("America/Los_Angeles");
+    const la = (await import("../i18n")).default;
+    const { spendDetails } = await import("../domain/claude/intents/spend");
+    expect(spendDetails(la.t.bind(la) as never, "2026-11-01T03:00:00Z")).toBe("From Nov 1 to Nov 1, 20:00. The same totals as Usage.");
+    await real("Europe/Rome");
+    const rome = (await import("../i18n")).default;
+    const again = await import("../domain/claude/intents/spend");
+    expect(again.spendDetails(rome.t.bind(rome) as never, "2026-10-31T23:30:00Z")).toBe("From Oct 1 to Oct 31, 00:30. The same totals as Usage.");
+  });
+});
+
+describe("il Drive e la timeline del progetto (review della #205, 2)", () => {
+  it("Drive: le 23:30 UTC di ieri sono di oggi a Roma («h ago»); a Los Angeles le 03:00 UTC di oggi sono ieri (la data)", async () => {
+    await real("Europe/Rome");
+    expect((await import("../pages/drive/format")).modifiedLabel("2026-10-22T23:30:00Z", t, "en")).toBe('drive.time.hours:{"count":12}');
+    await real("America/Los_Angeles");
+    expect((await import("../pages/drive/format")).modifiedLabel("2026-10-23T03:00:00Z", t, "en")).toBe("Oct 22");
+    await prototype("Europe/Rome");
+    expect((await import("../pages/drive/format")).modifiedLabel("2026-10-22T23:30:00Z", t, "en")).toBe("Oct 22");
+  });
+
+  it("timeline: a Roma le 23:30 UTC di oggi sono domani («Upcoming»); a Los Angeles un lunedì alle 03:00 UTC è la domenica della settimana prima", async () => {
+    const ev = (at: string) => ({ kind: "milestone" as const, at, milestoneId: "m" });
+    await real("Europe/Rome");
+    const rome = (await import("../pages/overview/ProjectTimeline")).groupByWeek([ev("2026-10-23T23:30:00Z")]);
+    expect(rome.map((g) => g.key)).toEqual(["upcoming"]);
+    await real("America/Los_Angeles");
+    const la = (await import("../pages/overview/ProjectTimeline")).groupByWeek([ev("2026-10-19T03:00:00Z")]);
+    expect(la.map((g) => g.key)).toEqual(["2026-W42"]);
+    await prototype("America/Los_Angeles");
+    const proto = (await import("../pages/overview/ProjectTimeline")).groupByWeek([ev("2026-10-23T23:30:00Z"), ev("2026-10-19T03:00:00Z")]);
+    expect(proto.map((g) => g.key)).toEqual(["2026-W43"]);
+  });
+});
+

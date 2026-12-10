@@ -65,7 +65,7 @@ const BODY_SECRET = "TESTO RISERVATO DELLA MAIL";
 async function seed(o: { status?: "proposed" | "actioned"; preset?: string; permissions?: string[] } = {}) {
   const [project] = await db
     .insert(projects)
-    .values({ name: "Meeting Hub", slug: `mee-${randomUUID().slice(0, 6)}`, code: `M${randomUUID().slice(0, 3).toUpperCase()}`, ingestionKey: randomUUID() })
+    .values({ name: "Meeting Hub", slug: `mee-${randomUUID().slice(0, 6)}`, code: `M${randomUUID().slice(0, 5).toUpperCase()}`, ingestionKey: randomUUID() })
     .returning();
   const projectId = project!.id;
   const repositoryId = await seedRepositoryInProject(db, projectId);

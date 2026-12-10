@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { isoWeek, subscribeClock, today } from "./dates";
+import { displayToday as displayTodayNow, isoWeek, subscribeClock, today } from "./dates";
 
 // «Oggi» per i componenti: nella build app l'orologio avanza (Europe/Rome, al
 // ritorno sulla finestra e col controllo al minuto) e chi usa questi hook si
@@ -8,6 +8,15 @@ import { isoWeek, subscribeClock, today } from "./dates";
 
 export function useToday(): string {
   return useSyncExternalStore(subscribeClock, today, today);
+}
+
+/**
+ * «Oggi» nel fuso di chi guarda (YYYY-MM-DD), aggiornato alla SUA mezzanotte:
+ * per i giorni accanto alle ore (separatori della chat). `useToday` resta
+ * quello di Roma, la settimana del server.
+ */
+export function useDisplayToday(): string {
+  return useSyncExternalStore(subscribeClock, displayTodayNow, displayTodayNow);
 }
 
 /** La settimana corrente (`YYYY-Www`), aggiornata al cambio di giorno. */

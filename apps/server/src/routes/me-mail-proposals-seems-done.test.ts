@@ -79,7 +79,7 @@ async function person(presetKey: string | null, name: string, pid = projectId) {
 async function seed(o: { suggest?: boolean } = {}) {
   const [project] = await db
     .insert(projects)
-    .values({ name: "Audin", slug: `audin-${randomUUID().slice(0, 6)}`, code: `A${randomUUID().slice(0, 3).toUpperCase()}`, ingestionKey: randomUUID() })
+    .values({ name: "Audin", slug: `audin-${randomUUID().slice(0, 6)}`, code: `A${randomUUID().slice(0, 5).toUpperCase()}`, ingestionKey: randomUUID() })
     .returning();
   projectId = project!.id;
   repositoryId = await seedRepositoryInProject(db, projectId);

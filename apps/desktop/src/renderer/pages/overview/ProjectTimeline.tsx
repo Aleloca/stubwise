@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { TODAY, isoWeek } from "../../data/dates";
+import { isoWeek } from "../../data/dates";
 import { useMilestones, useTasks, useTimeline } from "../../data/queries";
 import type { Milestone, Task, TimelineEvent, TimelineKind } from "../../data/types";
 import { MenuGroup, RadioItem } from "../../tasks-ui/Menu";
@@ -13,6 +13,7 @@ import { DeletedTaskSubject } from "./DeletedTaskSubject";
 import { MilestoneEventSubject, TaskEventSubject } from "./EventSubject";
 import { shiftDate } from "./links";
 import { useToday } from "../../data/clock";
+import { displayDay, displayToday } from "../../notifications/time";
 
 /** I tipi del filtro: un tipo può raccogliere più voci (task aperte e chiuse, i tre eventi delle PR). */
 export const TIMELINE_TYPES = [
@@ -65,11 +66,14 @@ interface WeekGroup {
  */
 export function groupByWeek(events: TimelineEvent[]): WeekGroup[] {
   const groups: WeekGroup[] = [];
-  const upcoming = events.filter((e) => e.at.slice(0, 10) > TODAY).reverse();
+  // Il giorno di una voce è quello di chi guarda (`displayDay`: un istante nel suo
+  // fuso, una data com'è), e così «oggi».
+  const today = displayToday();
+  const upcoming = events.filter((e) => displayDay(e.at) > today).reverse();
   if (upcoming.length > 0) groups.push({ key: "upcoming", monday: null, events: upcoming });
   for (const e of events) {
-    const day = e.at.slice(0, 10);
-    if (day > TODAY) continue;
+    const day = displayDay(e.at);
+    if (day > today) continue;
     const key = isoWeek(day);
     const last = groups.at(-1);
     if (last && last.key === key) last.events.push(e);
@@ -158,8 +162,8 @@ export function ProjectTimeline({ projectId }: { projectId: string }) {
 
   const weekTitle = (g: WeekGroup) => {
     if (!g.monday) return t("overview.timeline.upcoming");
-    if (g.key === isoWeek(TODAY)) return t("overview.timeline.thisWeek");
-    if (g.key === isoWeek(shiftDate(TODAY, -7))) return t("overview.timeline.lastWeek");
+    if (g.key === isoWeek(displayToday())) return t("overview.timeline.thisWeek");
+    if (g.key === isoWeek(shiftDate(displayToday(), -7))) return t("overview.timeline.lastWeek");
     return t("overview.timeline.weekOf", { date: formatDue(g.monday, i18n.language) });
   };
 
@@ -277,7 +281,7 @@ function TimelineRow({
       className="relative grid h-9 grid-cols-[56px_132px_minmax(0,1fr)] items-center gap-3 border-b border-rule pr-3 pl-4 text-sm transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4"
     >
       <span className="num text-xs text-ink-muted">
-        {formatDue(event.at.slice(0, 10), i18n.language)}
+        {formatDue(displayDay(event.at), i18n.language)}
       </span>
       <span className="truncate text-ink-muted">{t(`overview.timeline.kinds.${event.kind}`)}</span>
       <span className="flex min-w-0 items-center gap-2">
