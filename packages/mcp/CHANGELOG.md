@@ -1,5 +1,11 @@
 # @stubwise/mcp
 
+## 0.14.3
+
+### Patch Changes
+
+- a238b7b: Le proposte della posta: un'azione chiusa da sola (chiusura per azione) non si dice più «bloccata: ti manca il permesso», ma «fatta da sola», col codice di ciò che è nato.
+
 ## 0.14.2
 
 ### Patch Changes
