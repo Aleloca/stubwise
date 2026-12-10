@@ -140,14 +140,9 @@ export async function listMailProposals(
     .orderBy(emailProposals.createdAt);
   // «Sembra fatta» (parte C, 0263): una query per pagina, più due per ogni riga da una mail (vedi `seemsDoneByOf`).
   const seemsDone = await seemsDoneByOf(db, rows.filter((r) => OPEN_STATUSES.has(r.proposal.status)).map((r) => r.proposal.id), viewer.id);
-  // Date e fonti (10 dic 2026): una volta per pagina (`mail-proposal-sources.ts`); le proposte di una riunione restano con la loro origine.
-  const dates = await proposalSourcesOf(
-    db,
-    rows.filter((r) => r.proposal.audience === "mail_recipients").map((r) => r.proposal),
-    viewer.id,
-  );
-
-  const out: MailProposal[] = [];
+  // Prima chi guarda può vedere (e lo stato chiesto), POI date e fonti solo per
+  // quelle righe: le passate decise dell'istanza non costano query (review #203, 3).
+  const visible: { proposal: (typeof rows)[number]["proposal"]; excerpt: string | null; recipientRow: string | null; recipient: boolean; permissions: ReadonlySet<ProjectPermission> }[] = [];
   for (const { proposal, excerpt, recipient: recipientRow } of rows) {
     // Il progetto deve essere visibile ADESSO (la revoca vale a lettura).
     const permissions = await proposalPermissionsOf(db, viewer.id, proposal);
@@ -159,6 +154,20 @@ export async function listMailProposals(
     // Un non destinatario vede solo una proposta passata di cui può decidere
     // OGNI azione (la stessa regola di `mail-proposals-decide.ts`).
     if (!recipient && !(proposal.handedAt && coversAll(proposal, permissions))) continue;
+    if (filter.status && publicStatus(proposal) !== filter.status) continue;
+    visible.push({ proposal, excerpt, recipientRow, recipient, permissions });
+  }
+  // Date e fonti (10 dic 2026): una volta per pagina (`mail-proposal-sources.ts`); le proposte di una riunione restano con la loro origine.
+  const dates = await proposalSourcesOf(
+    db,
+    visible
+      .filter((v) => v.proposal.audience === "mail_recipients")
+      .map((v) => ({ ...v.proposal, open: OPEN_STATUSES.has(v.proposal.status), viewerIsRecipient: v.recipientRow !== null })),
+    viewer.id,
+  );
+
+  const out: MailProposal[] = [];
+  for (const { proposal, excerpt, recipientRow, recipient, permissions } of visible) {
     // Review F5a, punto 6: l'estratto è dell'email di Gemini di UNA casella;
     // per una riunione lo vede solo chi ne ha la sua copia (`buildView`).
     const view = await buildView(db, viewer, proposal, recipient ? excerpt : "", permissions, lang, recipientRow !== null, seemsDone.get(proposal.id) ?? null, dates.get(proposal.id));

@@ -8,6 +8,14 @@ const codes = new Set(PROJECTS.map((p) => p.code));
 const codeOf = (r: string) => /^#\/p\/([A-Z]+)/.exec(r)?.[1];
 
 describe("route grammar", () => {
+  it("la Posta (10 dic 2026): `message` su una conversazione è l'id (uuid) del messaggio da aprire; non sull'elenco, non un id qualunque", () => {
+    expect(isAppRoute("#/mail/acc_thread1?message=0f8fad5b-d9cb-469f-a165-70867728950e")).toBe(true);
+    expect(isAppRoute("#/mail?message=0f8fad5b-d9cb-469f-a165-70867728950e")).toBe(false);
+    expect(isAppRoute("#/mail/acc_thread1?message=non-un-uuid")).toBe(false);
+    // La Chat resta com'era.
+    expect(isAppRoute("#/chat/general?message=m-12")).toBe(true);
+  });
+
   it("accetta e rifiuta le route giuste", () => {
     expect(isAppRoute("#/home")).toBe(true);
     expect(isAppRoute("#/p/CBV")).toBe(true);

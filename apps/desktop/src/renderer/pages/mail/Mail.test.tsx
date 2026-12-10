@@ -1022,3 +1022,30 @@ describe("Posta — `?message=` apre la conversazione su quel messaggio (fonti d
     }
   });
 });
+
+describe("Posta — `?message=` con la conversazione GIÀ aperta (review della #203)", () => {
+  it("un messaggio nella fascia «N earlier messages» si apre e viene portato in vista", async () => {
+    const thread = threadOf(MAIL_CASES.longThread);
+    const target = state.mailMessages.filter((m) => m.threadId === thread)[7]!;
+    const scrolled: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.getAttribute("data-message") ?? "");
+    };
+    try {
+      const router = await openMail(`/mail/${thread}`);
+      const p = await pane(thread);
+      await within(p).findByRole("button", { name: "59 earlier messages" });
+      expect(p.querySelector(`article[data-message="${target.id}"]`)).toBeNull();
+      await act(async () => {
+        await router.navigate({ to: "/mail/$threadId", params: { threadId: thread }, search: { message: target.id } as never });
+      });
+      await waitFor(() => expect(p.querySelector(`article[data-message="${target.id}"]`)).not.toBeNull());
+      expect(p.querySelector(`article[data-message="${target.id}"][data-collapsed]`)).toBeNull();
+      await waitFor(() => expect(scrolled).toContain(target.id));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+});
+

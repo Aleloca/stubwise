@@ -19,6 +19,7 @@ import { eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
+import { CHAIN_MAX_DEPTH } from "../services/mail-proposal-sources.js";
 import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
 
 /**
@@ -38,12 +39,13 @@ const SESSION_SECRET = "segreto-di-test-lungo-almeno-32-caratteri!!";
 let testDb: TestDb;
 let db: Db;
 let app: FastifyInstance;
+let adminCookie: string;
 
 beforeAll(async () => {
   testDb = await startTestDb();
   db = testDb.db;
   app = buildApp({ db, sessionSecret: SESSION_SECRET, encryptionKey: Buffer.alloc(32, 7).toString("base64") });
-  await seedUsers(app);
+  ({ adminCookie } = await seedUsers(app));
 }, 120_000);
 afterEach(async () => {
   await db.delete(closures);
@@ -80,7 +82,7 @@ async function seed() {
   await addMember(app, projectId, bruno.id, "developer");
   const [ws] = await db.insert(googleWorkspaces).values({ name: "A", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "s" }).returning();
   const [box] = await db.insert(googleAccounts).values({ userId: ada.id, workspaceId: ws!.id, email: `box-${randomUUID()}@acme.com`, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
-  const mail = async (o: { threadId: string; subject: string; receivedAt: Date; fromName?: string; labels?: string[] }) => {
+  const mail = async (o: { threadId: string; subject: string; receivedAt: Date; fromName?: string; labels?: string[]; cc?: string[] }) => {
     const [m] = await db
       .insert(emailMessages)
       .values({
@@ -94,6 +96,7 @@ async function seed() {
         textExcerpt: BODY_SECRET,
         rfcMessageId: `<${randomUUID()}@x>`,
         ...(o.labels ? { labels: o.labels } : {}),
+        ...(o.cc ? { ccAddresses: o.cc } : {}),
       })
       .returning();
     return m!;
@@ -119,7 +122,7 @@ async function seed() {
     return p!;
   };
   const origin = await mail({ threadId: "t1", subject: "Meeting Hub | Richiesta Modifiche", receivedAt: at("2026-12-01T09:00:00Z") });
-  return { ada, bruno, box: box!, projectId, repositoryId, code: project!.code!, mail, proposal, origin };
+  return { ada, bruno, box: box!, ws: ws!, projectId, repositoryId, code: project!.code!, mail, proposal, origin };
 }
 
 const view = async (headers: { cookie: string }, id: string) => {
@@ -273,3 +276,106 @@ describe("date e fonti, derivate a lettura", () => {
     expect(v.sources[1]).toMatchObject({ kind: "release", role: "closure" });
   });
 });
+
+describe("date e fonti: privacy e fonti che non si perdono (review della #203)", () => {
+  const applied = (o: { projectId: string; proposalId: string; messageId: string; decidedAt: Date; actionIndices: number[] | null; crossThread: boolean; id?: string }) =>
+    db.insert(closures).values({
+      ...(o.id ? { id: o.id } : {}),
+      projectId: o.projectId,
+      targetKind: "email_proposal",
+      targetId: o.proposalId,
+      source: "email",
+      sourceRef: o.messageId,
+      state: "applied",
+      auto: true,
+      previous: { status: "proposed", outcome: null, notificationIds: [] },
+      decidedAt: o.decidedAt,
+      actionIndices: o.actionIndices,
+      crossThread: o.crossThread,
+    });
+
+  it("una proposta PASSATA vista da chi non è destinatario (un Project Lead, un full admin): nessun mittente né oggetto, solo «Una mail» con la data", async () => {
+    const s = await seed();
+    const p = await s.proposal({ message: s.origin, createdAt: at("2026-12-01T09:05:00Z") });
+    await db.update(emailProposals).set({ handedAt: new Date(), handedByUserId: s.ada.id }).where(eq(emailProposals.id, p.id));
+    const lead = await createUserWithSession(app, `lead-${randomUUID()}@acme.com`);
+    await addMember(app, s.projectId, lead.id, "project_lead");
+    for (const headers of [lead.headers, { cookie: adminCookie }]) {
+      const v = await view(headers, p.id);
+      expect(v.sources).toEqual([expect.objectContaining({ role: "origin", at: "2026-12-01T09:00:00.000Z", from: null, subject: null, thread: null, messageId: null })]);
+      const json = JSON.stringify(v);
+      expect(json).not.toContain("Richiesta Modifiche");
+      expect(json).not.toContain("elena@x.it");
+      expect(json).not.toContain("Elena Pagani");
+    }
+  });
+
+  it("la chiusura FINALE dopo una parziale (con `action_indices`, fuori da `auto_done`): entrambe le mail sono fonti", async () => {
+    const s = await seed();
+    const p = await s.proposal({ message: s.origin, createdAt: at("2026-12-01T09:05:00Z") });
+    const first = await s.mail({ threadId: "t1", subject: "Re: fatta la prima", receivedAt: at("2026-12-02T10:00:00Z") });
+    const last = await s.mail({ threadId: "t1", subject: "Re: fatta anche la seconda", receivedAt: at("2026-12-03T10:00:00Z") });
+    const partialId = randomUUID();
+    await applied({ id: partialId, projectId: s.projectId, proposalId: p.id, messageId: first.id, decidedAt: at("2026-12-02T10:05:00Z"), actionIndices: [0], crossThread: false });
+    await db
+      .update(emailProposals)
+      .set({ autoDone: [{ index: 0, byEmailMessageId: first.id, at: "2026-12-02T10:05:00.000Z", closureId: partialId, result: null }] })
+      .where(eq(emailProposals.id, p.id));
+    await applied({ projectId: s.projectId, proposalId: p.id, messageId: last.id, decidedAt: at("2026-12-03T10:05:00Z"), actionIndices: [1], crossThread: false });
+    await db.update(emailProposals).set({ status: "actioned" }).where(eq(emailProposals.id, p.id));
+    const v = await view(s.ada.headers, p.id);
+    expect(v.sources.map((x) => [x.role, x.subject, x.actionIndices])).toEqual([
+      ["origin", "Meeting Hub | Richiesta Modifiche", []],
+      ["auto_done", "Re: fatta la prima", [0]],
+      ["closure", "Re: fatta anche la seconda", [1]],
+    ]);
+    expect(v.updatedAt).toBe("2026-12-03T10:05:00.000Z");
+  });
+
+  it("fra thread, un destinatario che è sulla mail per INDIRIZZO (cc) ma non ne ha una copia: l'oggetto sì, il link no", async () => {
+    const s = await seed();
+    const p = await s.proposal({ message: s.origin, createdAt: at("2026-12-01T09:05:00Z") });
+    const [brunoRow] = await db.select({ email: users.email }).from(users).where(eq(users.id, s.bruno.id));
+    const other = await s.mail({ threadId: "t9", subject: "Fatto, in copia Bruno", receivedAt: at("2026-12-03T11:00:00Z"), cc: [brunoRow!.email] });
+    await applied({ projectId: s.projectId, proposalId: p.id, messageId: other.id, decidedAt: at("2026-12-03T11:05:00Z"), actionIndices: null, crossThread: true });
+    const b = await view(s.bruno.headers, p.id);
+    expect(b.sources[1]).toMatchObject({ role: "closure", subject: "Fatto, in copia Bruno", thread: null, messageId: null });
+  });
+
+  it("una chiusura della proposta intera da una mail è una fonte `closure` col mittente e il link", async () => {
+    const s = await seed();
+    const p = await s.proposal({ message: s.origin, createdAt: at("2026-12-01T09:05:00Z") });
+    const done = await s.mail({ threadId: "t1", subject: "Re: tutto fatto", receivedAt: at("2026-12-02T10:00:00Z") });
+    await applied({ projectId: s.projectId, proposalId: p.id, messageId: done.id, decidedAt: at("2026-12-02T10:05:00Z"), actionIndices: null, crossThread: false });
+    const v = await view(s.ada.headers, p.id);
+    expect(v.sources[1]).toMatchObject({ kind: "email", role: "closure", from: "Elena Pagani <elena@x.it>", subject: "Re: tutto fatto", messageId: done.id, thread: { accountId: s.box.id, threadId: "t1" } });
+  });
+
+  it("un «Sembra fatta» su una proposta già decisa non è una fonte", async () => {
+    const s = await seed();
+    const p = await s.proposal({ message: s.origin, createdAt: at("2026-12-01T09:05:00Z"), status: "ignored" });
+    const maybe = await s.mail({ threadId: "t1", subject: "Re: forse fatta", receivedAt: at("2026-12-02T10:00:00Z") });
+    await db.insert(closures).values({ projectId: s.projectId, targetKind: "email_proposal", targetId: p.id, source: "email", sourceRef: maybe.id, state: "suggested" });
+    const v = await view(s.ada.headers, p.id);
+    expect(v.sources.map((x) => x.role)).toEqual(["origin"]);
+  });
+
+  it(`la catena si ferma a CHAIN_MAX_DEPTH (${CHAIN_MAX_DEPTH}) passaggi`, async () => {
+    const s = await seed();
+    let previous: string | null = null;
+    const ids: string[] = [];
+    const base = Date.parse("2026-11-01T00:00:00Z");
+    for (let i = 0; i <= CHAIN_MAX_DEPTH + 1; i++) {
+      const m = await s.mail({ threadId: "t1", subject: `Passo ${i}`, receivedAt: new Date(base + i * 3_600_000) });
+      const p = await s.proposal({ message: m, createdAt: new Date(base + i * 3_600_000 + 60_000), status: i <= CHAIN_MAX_DEPTH ? "ignored" : "proposed", ...(previous ? { supersedes: [previous] } : {}) });
+      ids.push(p.id);
+      previous = p.id;
+    }
+    const v = await view(s.ada.headers, ids.at(-1)!);
+    // Dall'ultima (passo 21) si risale di 20: fino al passo 1, non al passo 0.
+    expect(v.chainCreatedAt).toBe(new Date(base + 1 * 3_600_000 + 60_000).toISOString());
+    expect(v.sources.filter((x) => x.role === "superseded")).toHaveLength(CHAIN_MAX_DEPTH);
+    expect(JSON.stringify(v.sources)).not.toContain("Passo 0\"");
+  });
+});
+

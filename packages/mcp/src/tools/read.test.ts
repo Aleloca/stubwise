@@ -625,7 +625,8 @@ describe("list_mail_proposals", () => {
                 { kind: "release", role: "seems_done", at: "2026-12-05T08:00:00.000Z", releaseCode: "ACQ-V1", actionIndices: [0, 1] },
               ],
             }),
-            view({ id: "prop-old" }),
+            // Un server di prima: c'è solo `createdAt` (la riga), senza chainCreatedAt, updatedAt né fonti.
+            view({ id: "prop-old", createdAt: "2026-11-20T08:00:00.000Z" }),
           ],
         },
       }),
@@ -640,7 +641,8 @@ describe("list_mail_proposals", () => {
     );
     // La proposta di un server di prima: niente righe di date né di fonti.
     const old = text.slice(text.indexOf("prop-old"));
-    expect(old).not.toContain("creata");
+    expect(old).toContain("  creata 2026-11-20T08:00:00.000Z\n");
+    expect(old).not.toContain("aggiornata");
     expect(old).not.toContain("fonti:");
   });
 

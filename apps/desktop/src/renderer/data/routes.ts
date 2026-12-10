@@ -360,8 +360,14 @@ export function isValidSearchParam(path: string, key: string, value: string): bo
     case "settings":
       return isChannelPath(path) && value === "1";
     case "thread":
-    case "message":
       return isChannelPath(path) && /^[\w-]+$/.test(value);
+    case "message":
+      // La Chat: il messaggio da portare in vista. La Posta (10 dic 2026): il
+      // messaggio di una conversazione da aprire, l'id della riga (un uuid).
+      return (
+        (isChannelPath(path) && /^[\w-]+$/.test(value)) ||
+        (isMailPath(path) && path !== "mail" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value))
+      );
     // La ricerca del Drive (`#/drive?q=…`, `#/p/AUD/drive?q=…`): solo la query.
     case "q":
       if (isDrivePath(path)) return value.length > 0 && value.length <= 200;

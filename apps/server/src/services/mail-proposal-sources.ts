@@ -40,6 +40,16 @@ export interface SourceProposal {
   emailMessageId: string;
   createdAt: Date;
   autoDone: readonly { index: number; byEmailMessageId: string; at: string; closureId: string | null }[] | null;
+  /** Ancora da decidere (`classified`/`proposed`): solo allora un «Sembra fatta» è una fonte, come `seemsDoneByOf`. */
+  open: boolean;
+  /**
+   * Chi guarda è fra i DESTINATARI (`email_proposal_recipients`). La Scelta 7
+   * vale per loro: un non destinatario (una proposta PASSATA, un full admin)
+   * vede mittente e oggetto di una fonte solo se è fra gli indirizzi di
+   * quella mail (`docs/invariants/mail-calendar.md`, `mailbox_owner` non
+   * include mai gli admin).
+   */
+  viewerIsRecipient: boolean;
 }
 
 export interface ProposalDates {
@@ -117,7 +127,7 @@ export async function proposalSourcesOf(db: Db, proposals: readonly SourcePropos
     .where(
       or(
         and(eq(closures.targetKind, "email_proposal"), inArray(closures.targetId, ids), inArray(closures.state, ["applied", "suggested"]), inArray(closures.source, ["email", "release"])),
-        autoDoneClosureIds.length > 0 ? inArray(closures.id, autoDoneClosureIds) : undefined,
+        autoDoneClosureIds.length > 0 ? and(inArray(closures.id, autoDoneClosureIds), inArray(closures.state, ["applied", "suggested"])) : undefined,
       ),
     );
   const closureById = new Map(closureRows.map((c) => [c.id, c]));
@@ -190,11 +200,19 @@ export async function proposalSourcesOf(db: Db, proposals: readonly SourcePropos
     onMailCache.set(m.id, value);
     return value;
   };
-  const mailSource = async (role: MailProposalSource["role"], messageId: string, crossThread: boolean, actionIndices: number[]): Promise<MailProposalSource | null> => {
+  const mailSource = async (
+    p: SourceProposal,
+    role: MailProposalSource["role"],
+    messageId: string,
+    crossThread: boolean,
+    actionIndices: number[],
+  ): Promise<MailProposalSource | null> => {
     const m = mailById.get(messageId);
     // Una mail potata non è più una fonte da mostrare.
     if (!m) return null;
-    const visible = !crossThread || (await onMail(m));
+    // Nello stesso thread un DESTINATARIO la vede (Scelta 7); fra thread, o per un
+    // non destinatario, solo chi è fra gli indirizzi di quella mail.
+    const visible = (p.viewerIsRecipient && !crossThread) || (await onMail(m));
     const own = visible ? ownByKey.get(m.key) : undefined;
     return {
       kind: "email",
@@ -217,13 +235,13 @@ export async function proposalSourcesOf(db: Db, proposals: readonly SourcePropos
     const createdAt = predecessors.reduce((min, q) => (q.createdAt < min ? q.createdAt : min), p.createdAt);
     if (predecessors.length > 0) updates.push(p.createdAt.getTime());
 
-    const origin = await mailSource("origin", p.emailMessageId, false, []);
+    const origin = await mailSource(p, "origin", p.emailMessageId, false, []);
     if (origin) sources.push(origin);
     const seenPredecessorMails = new Set<string>([p.emailMessageId]);
     for (const q of predecessors) {
       if (seenPredecessorMails.has(q.emailMessageId)) continue;
       seenPredecessorMails.add(q.emailMessageId);
-      const s = await mailSource("superseded", q.emailMessageId, false, []);
+      const s = await mailSource(p, "superseded", q.emailMessageId, false, []);
       if (s) sources.push(s);
     }
 
@@ -239,19 +257,24 @@ export async function proposalSourcesOf(db: Db, proposals: readonly SourcePropos
       byMail.set(e.byEmailMessageId, group);
     }
     for (const [messageId, group] of byMail) {
-      const s = await mailSource("auto_done", messageId, group.crossThread, [...group.indices].sort((a, b) => a - b));
+      const s = await mailSource(p, "auto_done", messageId, group.crossThread, [...group.indices].sort((a, b) => a - b));
       if (s) sources.push(s);
     }
 
+    const ownAutoDoneClosures = new Set((p.autoDone ?? []).map((e) => e.closureId).filter((id): id is string => typeof id === "string"));
     for (const c of closureRows) {
-      if (c.targetId !== p.id) continue;
-      // Una chiusura PER AZIONE c'è già, come `auto_done` (sopra): conta solo come aggiornamento.
+      if (c.targetId !== p.id || (c.state !== "applied" && c.state !== "suggested")) continue;
       if (c.state === "applied" && c.decidedAt) updates.push(c.decidedAt.getTime());
-      if (c.state === "applied" && c.actionIndices != null) continue;
+      // Una chiusura per azione già in `auto_done` c'è già (sopra): conta solo come
+      // aggiornamento. La chiusura FINALE dopo una parziale porta `action_indices`
+      // ma non entra in `auto_done` (`applyClosure`): quella è una fonte a sé.
+      if (c.state === "applied" && c.actionIndices != null && ownAutoDoneClosures.has(c.id)) continue;
+      // «Sembra fatta» solo su una proposta ancora da decidere (come `seemsDoneByOf`).
+      if (c.state === "suggested" && !p.open) continue;
       const role: MailProposalSource["role"] = c.state === "applied" ? "closure" : "seems_done";
       const indices = [...(c.actionIndices ?? [])].sort((a, b) => a - b);
       if (c.source === "email" && c.sourceRef) {
-        const s = await mailSource(role, c.sourceRef, c.crossThread, indices);
+        const s = await mailSource(p, role, c.sourceRef, c.crossThread, indices);
         if (s) sources.push(s);
       } else if (c.source === "release" && c.sourceRef) {
         const r = releaseById.get(c.sourceRef);

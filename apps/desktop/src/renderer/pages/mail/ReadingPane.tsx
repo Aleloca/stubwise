@@ -207,12 +207,20 @@ export function ReadingPane({
   // `?message=`: portato in vista una volta, appena la conversazione c'è.
   const focusedRow = focus ? thread.data?.messages.find((m) => m.id === focus)?.id : undefined;
   const scrolledTo = useRef<string | null>(null);
+  // Con la conversazione GIÀ aperta (il pannello non si rimonta), un `?message=`
+  // nuovo apre quel messaggio: aperto, non sta più nella fascia dei chiusi.
+  useEffect(() => {
+    if (!focusedRow) return;
+    setToggled((m) => (m.get(focusedRow) === true ? m : new Map(m).set(focusedRow, true)));
+  }, [focusedRow]);
+  // Poi lo si porta in vista dopo il render, e lo si segna solo quando l'elemento c'è.
   useEffect(() => {
     if (!focusedRow || scrolledTo.current === focusedRow) return;
-    scrolledTo.current = focusedRow;
     const el = paneRef.current?.querySelector<HTMLElement>(`article[data-message="${CSS.escape(focusedRow)}"]`);
-    el?.scrollIntoView?.({ block: "start" });
-  }, [focusedRow, paneRef]);
+    if (!el) return;
+    scrolledTo.current = focusedRow;
+    el.scrollIntoView?.({ block: "start" });
+  });
 
   // Letta dopo 1 s di permanenza; «Mark as unread» la lascia com'è finché non si riapre.
   const hasUnread = !!thread.data?.messages.some((m) => !m.read);
