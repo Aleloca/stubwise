@@ -248,6 +248,8 @@ export interface ApplyResolutionsStats {
   applied: number;
   suggested: number;
   dropped: number;
+  /** I codici dei rifiuti (chiusura non applicata e nessuna card), solo se ce ne sono: il backfill li stampa. */
+  rejected?: string[];
 }
 
 /**
@@ -316,6 +318,7 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
           suggest.push(...g.high);
         } else {
           logger.info(`google: chiusura di ${target.kind} ${target.id} dalla mail ${params.emailMessageId} non applicata (${res.reason})`);
+          (stats.rejected ??= []).push(res.reason);
         }
       } else {
         // `low`, `CLOSURES_AUTO` spento, una voce legata solo per Message-ID: un suggerimento.
@@ -332,6 +335,7 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
         logger.info(`google: card di chiusura ${res.closureId} (${target.kind} ${target.id}) dalla mail ${params.emailMessageId}${res.created ? "" : " (unita a una già aperta)"}`);
       } else {
         logger.info(`google: card di chiusura per ${target.kind} ${target.id} dalla mail ${params.emailMessageId} non creata (${res.reason})`);
+        (stats.rejected ??= []).push(res.reason);
       }
     } catch (err) {
       logger.error(`google: chiusura di ${base.kind} ${base.id} dalla mail ${params.emailMessageId} fallita: ${err instanceof Error ? err.name : "errore"}`);

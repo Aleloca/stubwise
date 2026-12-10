@@ -57,7 +57,7 @@ import { isSentByMailbox } from "./sync.js";
  * `target` o un `by` sconosciuto si scarta, e ogni gruppo con lo stesso `by`
  * passa da {@link applyResolutions} con quella risposta come mail fonte. Le
  * regole sono quindi quelle della posta, senza eccezioni: solo `high` chiude
- * da sola, tetti per mail e per thread, `sameMailboxThread`, la proposta
+ * da sola (nessun tetto per mail o per thread), `sameMailboxThread`, la proposta
  * chiusa esegue le sue azioni come «Già fatta» con «Riapri», `low` su una
  * proposta diventa «Sembra fatta · mail» (0263).
  *

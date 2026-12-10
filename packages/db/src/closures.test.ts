@@ -472,7 +472,7 @@ describe("una voce RIAPERTA non si chiude più da sola (`reopened_before`)", () 
     await db.transaction((tx) => reopenClosure(tx, { closureId: (r as { closureId: string }).closureId, actorId: userId }));
     expect((await statusOf(th.t1.id)).status).toBe("open");
 
-    // La stessa mail (il tetto per mail ha ancora un posto) e una nuova dello stesso thread.
+    // La stessa mail e una nuova dello stesso thread.
     expect(await db.transaction((tx) => applyClosure(tx, { target: task(th.t1.id), source: viaEmail(th.resolving.id), auto: true, actorId: null }))).toEqual({ ok: false, reason: "reopened_before" });
     const later = await message(th.threadId);
     expect(await revalidateTarget(db, task(th.t1.id), viaEmail(later.id), { auto: true })).toEqual({ ok: false, reason: "reopened_before" });

@@ -1,6 +1,6 @@
 ---
 title: Closing what's done
-description: "When an email or a release says a task, a request or a proposal is done: what Stubwise closes on its own, what it only suggests in Decide, the limits, and Reopen."
+description: "When an email or a release says a task, a request or a proposal is done: what Stubwise closes on its own, what it only suggests in Decide, and Reopen."
 ---
 
 Work often finishes outside Stubwise: a customer writes «all sorted, thanks»,
@@ -16,14 +16,15 @@ for a decision.
 An item closes on its own only when **all** of these hold:
 
 - the email that says it's done is in the **same conversation** the item came
-  from, in the **same mailbox** — an email from another thread, or the same
-  text arriving in someone else's mailbox, never closes anything by itself;
+  from, in the **same mailbox** — or it is an email **you sent** from your
+  mailbox in another conversation of the same project, about an item you can
+  close (see below). An email received in another thread, or the same text
+  arriving in someone else's mailbox, never closes anything by itself;
 - the analysis is **sure** the email says the work is done (not «almost»,
   not «we'll look at it»);
-- the item is **free**: for a task, nobody is working on it — no Claude work
-  running or on hold, no open question from Claude, no plan waiting for
-  approval, no open pull request, not in a status of the «in progress»
-  family, no open decision request; for a request, no refinement session or
+- the item is **free**: for a task, no Claude work running or on hold, no
+  open question from Claude, no plan waiting for approval, no open pull
+  request, no open decision request; for a request, no refinement session or
   estimate running on it;
 - the item has **never been reopened**. Once someone pressed **Reopen** on
   an item, Stubwise never closes it on its own again — only a person can.
@@ -31,15 +32,23 @@ An item closes on its own only when **all** of these hold:
 Who sent the email doesn't matter: a customer saying «done» counts as much as
 a colleague.
 
-There are also two limits, so that one email can't sweep a project clean:
-at most **2 items closed on their own per email**, and at most **2 per
-conversation in 24 hours** (counting those reopened since). Beyond that, the
-rest becomes a card.
+There is no limit on how many items one email or one conversation closes:
+a long conversation with many proposals closes all of those it surely says
+are done.
 
-A mail proposal that a later email in the same conversation resolves closes
-on its own too: its card says **Resolved by an email in the thread: nothing
-left to decide.** A proposal never becomes a «Looks done» card, because it is
-already a card in front of its recipients.
+**An email you sent in another conversation** closes items the same way as
+one in the item's own conversation: when you write, in a different thread of
+the same project, that a piece of work is done, every item it surely refers
+to closes on its own — as long as you are the one who can close it (a
+recipient of the proposal, or allowed to edit the task or request), the
+email came after the item, and it is about that project.
+
+A mail proposal that a later email resolves closes on its own too: its
+actions run as **Already done**, and its card says **Resolved by an email in
+the thread: nothing left to decide.** A proposal with several actions can
+close one action at a time. When the email only **seems** to resolve it, the
+proposal doesn't get a separate card: its own card, or the row of that
+action, shows **Seems done · email**.
 
 ## What Stubwise only suggests
 
@@ -50,8 +59,8 @@ wrote that it is done», or «The release says it solves it».
 
 - An email in the conversation that **seems** to say it's done, but not
   surely.
-- An item that would close on its own but is **busy**, has been
-  **reopened** before, or is over the limits above.
+- An item that would close on its own but is **busy** or has been
+  **reopened** before.
 - **Releases always suggest, never close.** When a release's note says it
   solves a task or a request of the project, or a commit in the release
   names its code, you get a card.

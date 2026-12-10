@@ -906,7 +906,8 @@ async function execute(db: Db, d: BackfillDecision, closuresAuto: boolean, runId
     });
     if (stats.applied > 0) return { result: "closed" };
     if (stats.suggested > 0) return { result: target.kind === "email_proposal" ? "seems_done" : "card_email" };
-    return { result: "nothing", detail: "rifiutata dalla rivalidazione" };
+    // Il motivo vero (lo stesso codice che stampa il --dry: `dismissed`, `task_closed`…).
+    return { result: "nothing", detail: stats.rejected?.at(-1) ?? "rifiutata dalla rivalidazione" };
   }
   const source = d.outcome.source;
   const res = await db.transaction((tx) => suggestClosure(tx, { target, source, backfillRunId: runId }));

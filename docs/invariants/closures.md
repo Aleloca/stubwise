@@ -387,6 +387,14 @@ Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
   prove resta «niente» (`proposta_senza_mail`). `--dry` dice lo stesso
   («Sembra fatta · mail» sulla proposta) e, per una voce per azione, conta
   e rivalida solo la sua azione.
+- **Limite noto: ogni decisione del backfill passa da `applyResolutions` da
+  sola**, con una risoluzione sola. Quindi `CLOSURES_MAX_PER_MAIL` (5 voci
+  per mail) nel backfill non vale: una mail citata come prova da più di 5
+  voci le porta tutte. Accettato (10 dic 2026): il limite serve a ciò che il
+  modello dice di UNA mail nella classificazione, mentre nel backfill ogni
+  voce ha le sue prove verificate una per una. Senza tetti né freno fra
+  thread, posta dal vivo, rilettura e backfill chiudono allo stesso modo: N
+  voci `high` dalla stessa mail fanno N chiusure.
 - **La nascita di una proposta è la sua mail d'origine** (9 dic 2026,
   «Proposte superate»): le prove valgono solo dopo la nascita, e per una
   proposta è il `received_at` di `email_proposals.email_message_id`, non il

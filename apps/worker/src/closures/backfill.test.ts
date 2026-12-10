@@ -1032,6 +1032,28 @@ describe("fra thread e per azione (0263, Task 7)", () => {
     expect(await family(done)).toBe("closed");
   });
 
+  it("nessun freno fra thread (10 dic 2026): due task di altri thread `high` dalla stessa inviata → tutte e 2 chiuse, e il --dry è d'accordo", async () => {
+    const p = await project();
+    const owner = await ownerOf(p.projectId);
+    const one = await task(p.projectId, "Organizzare il follow-up");
+    const two = await task(p.projectId, "Mandare il preventivo");
+    await sentElsewhere(owner.account, [p.projectId], "Follow-up organizzato e preventivo mandato, fatto.");
+    const runner = new FakeRunner((prompt) => ({
+      resolutions: ["Organizzare il follow-up", "Mandare il preventivo"].map((title) => ({ target: itemId(prompt, title), confidence: "high", evidence: [evidenceId(prompt, "preventivo mandato")] })),
+    }));
+
+    const dryLines: string[] = [];
+    expect(await runBackfill(deps(runner, dryLines, true), options({ dry: true }))).toMatchObject({ closed: 2, cards: 0 });
+    expect(await db.select().from(closures)).toHaveLength(0);
+
+    expect(await runBackfill(deps(runner, []), options())).toMatchObject({ closed: 2, cards: 0 });
+    expect([await family(one), await family(two)]).toEqual(["closed", "closed"]);
+    expect((await db.select().from(closures)).map((r) => [r.state, r.auto, r.crossThread])).toEqual([
+      ["applied", true, true],
+      ["applied", true, true],
+    ]);
+  });
+
   it("per azione: una proposta con due azioni è P1.1 e P1.2, e una prova chiude solo l'azione che cita", async () => {
     const p = await project();
     const owner = await ownerOf(p.projectId);
