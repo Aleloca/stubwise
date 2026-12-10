@@ -9462,9 +9462,10 @@ deploy o di un rollback che la tocca.
     Ora mostra il riassunto della classificazione, le fonti con la mail
     d'origine, «Mostra cosa ha letto Stubwise» e il menu, senza «Sposta».
     Il campo nuovo `summary` (string|null, default null) arriva da
-    `classification.summary` ed è null dove l'estratto è nascosto. Il
-    desktop lo mostra solo sulle «Quale progetto?», `list_mail_proposals`
-    dell'MCP anche.
+    `classification.summary` SOLO sulle «Quale progetto?», solo a chi vede
+    l'estratto e tutti i candidati; altrimenti è null (regola in
+    `docs/invariants/mail-calendar.md`). Lo mostrano la card del desktop e
+    `list_mail_proposals` dell'MCP.
   - Fuso degli orari: il desktop formattava tutto in UTC, convenzione del
     prototipo, quindi nell'app vera l'ora era indietro di un'ora in
     Italia. `DISPLAY_TIME_ZONE` di `@backend/clock` vale "UTC" nel
