@@ -310,6 +310,43 @@ interface MailProposalView {
   origin?: { from: string; subject: string | null } | null;
   calendarOrigin?: { title: string | null } | null;
   meetingOrigin?: { title: string | null } | null;
+  /** Date e fonti (10 dic 2026): la nascita della catena, l'ultima modifica vera, le fonti in ordine. */
+  createdAt?: string;
+  updatedAt?: string | null;
+  sources?: MailProposalSourceView[];
+}
+
+/** Una fonte della proposta; `from`/`subject` null = il server li nasconde (una mail di un altro thread su cui non eri). */
+interface MailProposalSourceView {
+  kind?: "email" | "release";
+  role?: string;
+  at?: string | null;
+  from?: string | null;
+  subject?: string | null;
+  releaseCode?: string | null;
+  actionIndices?: number[];
+}
+
+/** Il ruolo di una fonte in parole, come nell'app. */
+const SOURCE_ROLE: Record<string, string> = {
+  origin: "mail d'origine",
+  superseded: "mail precedente",
+  auto_done: "ha chiuso un'azione",
+  closure: "l'ha chiusa",
+  seems_done: "Sembra fatta",
+};
+
+/** Una riga per fonte: ruolo, cosa (mittente e oggetto, «una mail» se nascosti, o il rilascio), quando, su quali azioni. */
+function renderMailProposalSource(source: MailProposalSourceView): string {
+  const role = SOURCE_ROLE[source.role ?? ""] ?? source.role ?? "fonte";
+  const what =
+    source.kind === "release"
+      ? `rilascio ${source.releaseCode ?? ""}`.trim()
+      : source.from || source.subject
+        ? `${source.from ?? "mittente nascosto"}${source.subject ? ` — "${source.subject}"` : ""}`
+        : "una mail";
+  const actions = (source.actionIndices ?? []).length > 0 ? ` (azion${source.actionIndices!.length > 1 ? "i" : "e"} ${source.actionIndices!.join(", ")})` : "";
+  return `    · ${role}: ${what}${source.at ? `, ${source.at}` : ""}${actions}`;
 }
 
 const KIND_LABEL = { email: "email", calendar: "calendario", meeting: "riunione" } as const;
@@ -346,9 +383,12 @@ function renderMailProposal(p: MailProposalView): string {
         return `    ${i}. ${a.label || a.type}${note}`;
       });
   const can = [p.canConfirm ? "confermare" : null, p.canAlreadyDone ? "segnare già fatta" : null, p.canHand ? "passare" : null, p.canReassign ? "spostare" : null].filter(Boolean);
+  const sources = p.sources ?? [];
   return [
     `- [${KIND_LABEL[kind] ?? kind}] ${what} (proposta: ${p.id}, ${status})`,
+    ...(p.createdAt ? [`  creata ${p.createdAt}${p.updatedAt ? ` · aggiornata ${p.updatedAt}` : ""}`] : []),
     ...actions,
+    ...(sources.length > 0 ? ["  fonti:", ...sources.map(renderMailProposalSource)] : []),
     `  si può: ${can.length > 0 ? can.join(", ") : "solo non fare nulla"}`,
   ].join("\n");
 }
@@ -356,7 +396,7 @@ function renderMailProposal(p: MailProposalView): string {
 const listMailProposals: ToolDef = {
   name: "list_mail_proposals",
   description:
-    "Elenca le proposte nate dalla posta, dal calendario o da una riunione che ASPETTANO TE (da decidere, o passate al progetto e decidibili da te), come «Da decidere» nell'app: per ognuna l'id da passare a decide_mail_proposal, l'origine (mittente e oggetto, o il titolo dell'appuntamento), le azioni proposte NUMERATE come gli `indices` di confirm, quelle bloccate da un permesso e cosa puoi fare. " +
+    "Elenca le proposte nate dalla posta, dal calendario o da una riunione che ASPETTANO TE (da decidere, o passate al progetto e decidibili da te), come «Da decidere» nell'app: per ognuna l'id da passare a decide_mail_proposal, l'origine (mittente e oggetto, o il titolo dell'appuntamento), quando è nata e l'ultima volta che è cambiata, le FONTI in ordine (la mail d'origine, le mail precedenti, quelle che hanno chiuso azioni, i «Sembra fatta», i rilasci: data e ora UTC, e «una mail» quando il mittente di una mail di un altro thread ti è nascosto), le azioni proposte NUMERATE come gli `indices` di confirm, quelle bloccate da un permesso e cosa puoi fare. " +
     "Per deciderne una: decide_mail_proposal con l'id della PROPOSTA. Aggiungere un incaricato come membro del progetto resta dell'app (chiede la riconferma). " +
     "La proposta è per DESTINATARIO, non per casella: solo il proprietario della casella la vede (mai un admin), e una lista vuota significa solo che a te non ne aspetta nessuna.",
   inputSchema: {},

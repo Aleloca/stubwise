@@ -607,6 +607,41 @@ describe("list_mail_proposals", () => {
     expect(text).toContain("1. Commenta ACQ-3\n");
   });
 
+  it("date e fonti (10 dic 2026): creata, aggiornata e le fonti col ruolo; una mail nascosta resta «una mail»; un server di prima non le manda", async () => {
+    const client = {
+      ...makeClient(),
+      callAction: vi.fn().mockResolvedValue({
+        status: 200,
+        data: {
+          items: [
+            view({
+              createdAt: "2026-12-01T09:05:00.000Z",
+              updatedAt: "2026-12-03T11:05:00.000Z",
+              sources: [
+                { kind: "email", role: "origin", at: "2026-12-01T09:00:00.000Z", from: "Elena Pagani <elena@x.it>", subject: "Richiesta Modifiche", actionIndices: [] },
+                { kind: "email", role: "auto_done", at: "2026-12-03T11:00:00.000Z", from: null, subject: null, actionIndices: [1] },
+                { kind: "release", role: "seems_done", at: "2026-12-05T08:00:00.000Z", releaseCode: "ACQ-V1", actionIndices: [0, 1] },
+              ],
+            }),
+            view({ id: "prop-old" }),
+          ],
+        },
+      }),
+    };
+    const text = firstText(await tool("list_mail_proposals").handler({}, makeCtx(client as never).ctx));
+    expect(text).toContain("  creata 2026-12-01T09:05:00.000Z · aggiornata 2026-12-03T11:05:00.000Z");
+    expect(text).toContain(
+      "  fonti:\n" +
+        '    · mail d\'origine: Elena Pagani <elena@x.it> — "Richiesta Modifiche", 2026-12-01T09:00:00.000Z\n' +
+        "    · ha chiuso un'azione: una mail, 2026-12-03T11:00:00.000Z (azione 1)\n" +
+        "    · Sembra fatta: rilascio ACQ-V1, 2026-12-05T08:00:00.000Z (azioni 0, 1)",
+    );
+    // La proposta di un server di prima: niente righe di date né di fonti.
+    const old = text.slice(text.indexOf("prop-old"));
+    expect(old).not.toContain("creata");
+    expect(old).not.toContain("fonti:");
+  });
+
   it("una proposta che chiede il PROGETTO mostra i candidati e dice choose_project (revisione del lotto 6, M4)", async () => {
     const client = {
       ...makeClient(),
