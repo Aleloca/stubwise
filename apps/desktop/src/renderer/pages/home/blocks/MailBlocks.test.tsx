@@ -830,3 +830,54 @@ describe("Decide — date e fonti della proposta (10 dic 2026)", () => {
     expect(within(item).getByRole("link", { name: "Open email" })).toBeInTheDocument();
   });
 });
+
+describe("Decide — la «Which project?» dice di quale mail si tratta (10 dic 2026)", () => {
+  it("sotto il titolo il riassunto; poi la fonte con la mail cliccabile e «Show what Stubwise read»; i bottoni di scelta restano", async () => {
+    renderRoute("/home", "p-giulia");
+    const item = await mailItem("mp-video-testimonials");
+    const summary = await waitFor(() => {
+      const el = item.querySelector<HTMLElement>("[data-proposal-summary]");
+      if (!el) throw new Error("no summary");
+      return el;
+    });
+    expect(summary).toHaveTextContent(/^Cristina Valli can shoot the customer testimonials/);
+    const origin = item.querySelector<HTMLElement>('[data-proposal-source="origin"]')!;
+    const link = within(origin).getByRole("link", { name: /Video testimonials: dates for the shooting/ });
+    expect(link).toHaveAttribute("href", expect.stringContaining("/mail/th-video-testimonials"));
+    // L'estratto c'è (in Home parte aperto); il bottone lo chiude e lo riapre.
+    const user = userEvent.setup();
+    expect(within(item).getByText(/which campaign are they for/i)).toBeInTheDocument();
+    await user.click(within(item).getByRole("button", { name: "Hide what Stubwise read" }));
+    expect(within(item).queryByText(/which campaign are they for/i)).toBeNull();
+    await user.click(within(item).getByRole("button", { name: "Show what Stubwise read" }));
+    expect(within(item).getByText(/which campaign are they for/i)).toBeInTheDocument();
+    expect(within(item).getByRole("button", { name: "Another project…" })).toBeInTheDocument();
+  });
+
+  it("il menu della «Which project?» offre l'estratto, mai «Move to another project»: lo decide il livello dati (`canReassign` falso), la guardia della card è una difesa in più", async () => {
+    renderRoute("/home", "p-giulia");
+    const item = await mailItem("mp-video-testimonials");
+    const user = userEvent.setup();
+    await user.click(await within(item).findByRole("button", { name: "Proposal actions" }));
+    const menu = await screen.findByRole("menu", { name: "Proposal actions" });
+    expect(within(menu).getByRole("menuitem", { name: /what Stubwise read/ })).toBeInTheDocument();
+    expect(within(menu).queryByRole("group", { name: "Move to another project" })).toBeNull();
+    expect(within(menu).queryByText("Move to another project")).toBeNull();
+  });
+
+  it("senza riassunto (fixture di prima) niente riga vuota; una proposta CON azioni non mostra il riassunto: lì parlano le azioni", async () => {
+    const choose = state.mailProposals.find((x) => x.id === "mp-video-testimonials")!;
+    delete choose.summary;
+    const normal = state.mailProposals.find((x) => x.id === SHARED_PROPOSAL)!;
+    normal.summary = "A summary the actions already tell.";
+    renderRoute("/home", "p-giulia");
+    const item = await mailItem("mp-video-testimonials");
+    await waitFor(() => expect(item.querySelector("[data-proposal-dates]")).not.toBeNull());
+    expect(item.querySelector("[data-proposal-summary]")).toBeNull();
+    const shared = await mailItem(SHARED_PROPOSAL);
+    await waitFor(() => expect(shared.querySelector("[data-proposal-dates]")).not.toBeNull());
+    expect(shared.querySelector("[data-proposal-summary]")).toBeNull();
+    expect(shared).not.toHaveTextContent("A summary the actions already tell.");
+  });
+});
+

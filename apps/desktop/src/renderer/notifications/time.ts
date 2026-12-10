@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { daysFromToday, now } from "../data/dates";
+import { DISPLAY_TIME_ZONE, daysFromToday, now } from "../data/dates";
 import type { AppNotification } from "../data/types";
 
 export type SnoozeOption = "hour" | "tomorrow" | "days3";
@@ -49,14 +49,25 @@ export function relativeTime(iso: string, t: TFunction, language: string): strin
   return formatDate(iso, language);
 }
 
+/**
+ * «Oct 22». Un istante si mostra nel fuso di chi guarda (`DISPLAY_TIME_ZONE`:
+ * UTC nel prototipo, locale nell'app vera); un giorno senza ora (YYYY-MM-DD)
+ * è una data, e si legge in UTC: altrove scivolerebbe al giorno prima.
+ * ⚠️ La data si riconosce dalla LUNGHEZZA (10 caratteri): una mezzanotte
+ * scritta come istante (`2026-10-20T00:00:00Z`) è un istante, e in un fuso
+ * negativo si legge «Oct 19». Per un giorno passate il giorno, non
+ * `${day}T00:00:00Z` (`time.test.ts` lo fissa).
+ */
 export function formatDate(iso: string, language: string): string {
+  const dateOnly = iso.length === 10;
   return new Intl.DateTimeFormat(language, {
     month: "short",
     day: "numeric",
-    timeZone: "UTC",
+    timeZone: dateOnly ? "UTC" : DISPLAY_TIME_ZONE,
   }).format(new Date(iso));
 }
 
+/** «Oct 22, 17:04»: un istante, nel fuso di chi guarda (`DISPLAY_TIME_ZONE`). */
 export function formatDateTime(iso: string, language: string): string {
   return new Intl.DateTimeFormat(language, {
     month: "short",
@@ -64,6 +75,6 @@ export function formatDateTime(iso: string, language: string): string {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-    timeZone: "UTC",
+    timeZone: DISPLAY_TIME_ZONE,
   }).format(new Date(iso));
 }

@@ -54,6 +54,12 @@ interface StoredV2 {
   choose?: { projectIds?: string[] };
 }
 
+/** Il riassunto conservato, se è una stringa non vuota (le righe vecchie possono non averlo). */
+function summaryOf(stored: StoredV2 | null): string | null {
+  const summary = stored?.summary;
+  return typeof summary === "string" && summary.trim() !== "" ? summary.trim() : null;
+}
+
 /** Chi guarda: basta l'id, i permessi si leggono dal DB (anche dall'inbox). */
 type Viewer = { id: string };
 
@@ -176,7 +182,7 @@ export async function listMailProposals(
   for (const { proposal, excerpt, recipientRow, recipient, permissions } of visible) {
     // Review F5a, punto 6: l'estratto è dell'email di Gemini di UNA casella;
     // per una riunione lo vede solo chi ne ha la sua copia (`buildView`).
-    const view = await buildView(db, viewer, proposal, recipient ? excerpt : "", permissions, lang, recipientRow !== null, seemsDone.get(proposal.id) ?? null, dates.get(proposal.id));
+    const view = await buildView(db, viewer, proposal, recipient ? excerpt : "", permissions, lang, recipientRow !== null, seemsDone.get(proposal.id) ?? null, dates.get(proposal.id), recipient);
     if (filter.status && view.status !== filter.status) continue;
     out.push(view);
   }
@@ -291,12 +297,24 @@ async function buildView(
   seemsDoneBy: MailProposal["seemsDoneBy"] = null,
   /** Date e fonti da {@link proposalSourcesOf}; senza, la nascita della riga e niente fonti. */
   dates?: ProposalDates,
+  /**
+   * Chi guarda è fra chi vede la mail (destinatario, o invitato per una
+   * riunione): la condizione dell'estratto, e quindi del riassunto. Un non
+   * destinatario che vede una proposta passata non riceve né l'uno né l'altro.
+   */
+  seesMail = true,
 ): Promise<MailProposal> {
   const stored = proposal.classification as StoredV2;
   const status = publicStatus(proposal);
   // «Quale progetto?»: solo i progetti incerti che chi guarda vede (review F2, punto 7).
   const choose = stored.choose?.projectIds ? await seenOf(db, viewer.id, stored.choose.projectIds) : undefined;
   const rawActions = choose ? [{ type: "choose_project", args: { projectIds: choose } }] : (stored.actions ?? []);
+  // Il riassunto (10 dic 2026) esce SOLO su una «Quale progetto?», dove non ci sono
+  // azioni a descrivere la mail. Nasce da un prompt con task e membri dei progetti
+  // di TUTTI i destinatari: lo riceve solo chi vede tutti i candidati, e alle
+  // condizioni dell'estratto (invariante «La proposta CONDIVISA»,
+  // docs/invariants/mail-calendar.md).
+  const seesAllCandidates = choose !== undefined && new Set(choose).size === new Set(stored.choose?.projectIds ?? []).size;
 
   // I codici delle task nominate, in una query.
   const ticketIds = rawActions.map((a) => a.args?.ticketId).filter((id): id is string => typeof id === "string");
@@ -376,6 +394,7 @@ async function buildView(
   // F5a: una proposta di riunione dice da QUALE riunione viene; il messaggio è
   // la MIA copia dell'email di Gemini, se l'ho (mai la copia di un altro).
   const meeting = proposal.audience === "meeting_invitees" && proposal.meetingNoteId ? await meetingOriginFor(db, viewer.id, proposal.meetingNoteId) : null;
+  const summaryVisible = seesMail && seesAllCandidates && !(meeting && !meeting.ownMessageId);
   // Chiusure automatiche: una proposta risolta da una mail del thread porta la
   // sua chiusura, con «Riapri» per i destinatari (`authorize` di `closures.ts`).
   const resolved = proposal.status === "ignored" && (proposal.outcome as { type?: unknown } | null)?.type === "resolved_by_message";
@@ -408,6 +427,8 @@ async function buildView(
     updatedAt: dates?.updatedAt ?? null,
     sources: dates?.sources ?? [],
     excerpt: meeting && !meeting.ownMessageId ? "" : (excerpt ?? "").slice(0, 500),
+    // Il riassunto del modello: dove l'estratto è nascosto, lo è anche lui.
+    summary: summaryVisible ? summaryOf(stored) : null,
     actions,
     canConfirm,
     // «Già fatta» (1 dic 2026): la regola della conferma, con `backlog.edit`

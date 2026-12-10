@@ -192,6 +192,9 @@ export function proposalViewOf(raw: ServerProposal): MailProposalView {
     handedById: p.handedBy?.userId ?? null,
   };
   if (p.confirmedIndices.length > 0) proposal.confirmedActions = [...p.confirmedIndices];
+  // Il riassunto (10 dic 2026): la build web non parsa, un server di prima non lo manda.
+  const summary = p.summary ?? null;
+  if (summary !== null && summary.trim() !== "") proposal.summary = summary;
   // «Già fatta» (1 dic 2026): la build web non parsa (`as`), quindi un server
   // di prima arriva senza i campi: assenti = no.
   if (p.alreadyDone === true) proposal.alreadyDone = true;

@@ -316,6 +316,8 @@ interface MailProposalView {
   chainCreatedAt?: string | null;
   updatedAt?: string | null;
   sources?: MailProposalSourceView[];
+  /** Il riassunto della classificazione (NON FIDATO, scritto dal modello); null o assente = nessuno. */
+  summary?: string | null;
 }
 
 /** Una fonte della proposta; `from`/`subject` null = il server li nasconde (una mail di un altro thread su cui non eri). */
@@ -391,6 +393,8 @@ function renderMailProposal(p: MailProposalView): string {
   return [
     `- [${KIND_LABEL[kind] ?? kind}] ${what} (proposta: ${p.id}, ${status})`,
     ...(created ? [`  creata ${created}${p.updatedAt ? ` · aggiornata ${p.updatedAt}` : ""}`] : []),
+    // Su una «Quale progetto?» non ci sono azioni: il riassunto è l'unica descrizione (come l'app).
+    ...(choose && p.summary ? [`  di cosa parla (riassunto del modello): ${p.summary.replace(/\s+/g, " ")}`] : []),
     ...actions,
     ...(sources.length > 0 ? ["  fonti:", ...sources.map(renderMailProposalSource)] : []),
     `  si può: ${can.length > 0 ? can.join(", ") : "solo non fare nulla"}`,

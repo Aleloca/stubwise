@@ -659,6 +659,31 @@ describe("list_mail_proposals", () => {
     expect(text).not.toContain("0. choose_project");
   });
 
+  it("una «Quale progetto?» dice di cosa parla col riassunto; una proposta con azioni no, e senza riassunto nessuna riga (10 dic 2026)", async () => {
+    const client = {
+      ...makeClient(),
+      callAction: vi.fn().mockResolvedValue({
+        status: 200,
+        data: {
+          items: [
+            view({
+              id: "prop-c",
+              actions: [{ type: "choose_project", args: { projectIds: ["p-a", "p-b"] }, label: "" }],
+              canConfirm: false,
+              summary: "Chiedono i dati\ndei lead già validati.",
+            }),
+            view({ id: "prop-n", summary: "Un riassunto che le azioni rendono superfluo." }),
+            view({ id: "prop-old", actions: [{ type: "choose_project", args: { projectIds: ["p-a"] }, label: "" }], canConfirm: false }),
+          ],
+        },
+      }),
+    };
+    const text = firstText(await tool("list_mail_proposals").handler({}, makeCtx(client as never).ctx));
+    expect(text).toContain("  di cosa parla (riassunto del modello): Chiedono i dati dei lead già validati.");
+    expect(text).not.toContain("superfluo");
+    expect(text.match(/di cosa parla/g)).toHaveLength(1);
+  });
+
   it("la «Quale progetto?» del CALENDARIO resta fra i candidati: niente «un altro progetto» (4 dic 2026)", async () => {
     const client = {
       ...makeClient(),

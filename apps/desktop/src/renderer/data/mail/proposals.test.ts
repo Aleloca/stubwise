@@ -693,6 +693,19 @@ describe("Proposte della posta: registro decisioni e traguardi", () => {
 });
 
 describe("Proposte della posta: scegliere e spostare il progetto", () => {
+  it("il riassunto (10 dic 2026), come il server: a chi vede tutti i candidati sì, a chi ne vede solo una parte no", async () => {
+    as("p-giulia");
+    expect((await mail.getMailProposal(CHOOSE)).proposal.summary).toMatch(/^Cristina Valli/);
+    const mkx = state.projectsById.get(MKX)!;
+    mkx.memberIds = mkx.memberIds.filter((id) => id !== "p-matteo");
+    as("p-matteo");
+    expect((await mail.getMailProposal(CHOOSE)).proposal.summary).toBeUndefined();
+    // Una proposta CON azioni non lo porta nemmeno a un destinatario (seconda review della #204).
+    as("p-giulia");
+    proposal(SHARED).summary = "Could name a task of another project.";
+    expect((await mail.getMailProposal(SHARED)).proposal.summary).toBeUndefined();
+  });
+
   it("si sceglie fra i candidati; la seconda scelta è already_handled", async () => {
     // Matteo esce da MKX: della scelta vede solo AUD.
     const mkx = state.projectsById.get(MKX)!;

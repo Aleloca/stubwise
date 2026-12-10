@@ -17,6 +17,15 @@ export function daysFromToday(days: number): string {
   return addDaysIso(TODAY, days);
 }
 
+/**
+ * Il fuso in cui il renderer MOSTRA un istante (data e ora): nel prototipo
+ * UTC, come il seme, così le superfici e i test restano deterministici.
+ * Nella build «app» è `undefined`, cioè il fuso locale di chi guarda
+ * (`backend/real/clock.ts`). Le date «tutto il giorno» e i giorni senza ora
+ * (YYYY-MM-DD) restano in UTC dappertutto: sono date, non istanti.
+ */
+export const DISPLAY_TIME_ZONE: string | undefined = "UTC";
+
 /** «Oggi» come funzione, con la firma dell'orologio della build app. */
 export function today(): string {
   return TODAY;
