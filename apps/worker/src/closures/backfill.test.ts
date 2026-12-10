@@ -51,7 +51,7 @@ import {
  * Il backfill delle chiusure (`docs/plans/2026-11-30-chiusure-backfill-design.md`),
  * contro un Postgres vero col runner finto: il piano e il freno del costo, un
  * run per lotto, le regole della #170 per chiudere da sola (solo la mail del
- * thread della STESSA casella, `high`, entro i tetti), le card per il resto,
+ * thread della STESSA casella, `high`; nessun tetto dal 10 dic 2026), le card per il resto,
  * nessuna notifica, e `--dry` che non scrive niente.
  */
 
@@ -439,7 +439,7 @@ describe("chiudere da sola: solo con la mail del thread della STESSA casella (le
     expect(lines.join("\n")).toContain(`fonte email ${th.resolved!.id}`);
   });
 
-  it("i tetti della #170: tre task dello stesso thread, la mail le dice fatte tutte → 2 chiuse da sole, la terza una card", async () => {
+  it("nessun tetto (10 dic 2026): tre task dello stesso thread, la mail le dice fatte tutte → tutte e 3 chiuse da sole", async () => {
     const p = await project();
     const account = await mailbox();
     const ids = [await task(p.projectId, "Uno"), await task(p.projectId, "Due"), await task(p.projectId, "Tre")];
@@ -448,13 +448,13 @@ describe("chiudere da sola: solo con la mail del thread della STESSA casella (le
       resolutions: ["Uno", "Due", "Tre"].map((title) => ({ target: itemId(prompt, title), confidence: "high", evidence: [evidenceId(prompt, SECRET_MAIL_TEXT)] })),
     }));
     const report = await runBackfill(deps(runner, []), options());
-    expect(report).toMatchObject({ closed: 2, cards: 1 });
+    expect(report).toMatchObject({ closed: 3, cards: 0 });
     const rows = await db.select().from(closures);
-    expect(rows.filter((r) => r.state === "applied" && r.auto)).toHaveLength(2);
-    expect(rows.filter((r) => r.state === "suggested" && r.source === "email")).toHaveLength(1);
+    expect(rows.filter((r) => r.state === "applied" && r.auto)).toHaveLength(3);
+    expect(rows.filter((r) => r.state === "suggested")).toHaveLength(0);
   });
 
-  it("una task chiusa dal backfill e RIAPERTA da una persona: un giro nuovo con la stessa mail non la richiude, entro le 24 ore e dopo", async () => {
+  it("una task chiusa dal backfill e RIAPERTA da una persona: un giro nuovo con la stessa mail non la richiude, subito e più tardi", async () => {
     const p = await project();
     const account = await mailbox();
     const id = await task(p.projectId, "Spostare DB Hotel");
@@ -464,11 +464,11 @@ describe("chiudere da sola: solo con la mail del thread della STESSA casella (le
     const [auto] = await db.select().from(closures).where(eq(closures.targetId, id));
     expect(await db.transaction((tx) => reopenClosure(tx, { closureId: auto!.id, actorId: null }))).toMatchObject({ ok: true });
 
-    // Entro le 24 ore: la stessa mail ha ancora un posto nel tetto per mail e in quello del thread.
+    // Subito dopo.
     const again = await runBackfill(deps(runner, []), options());
     expect(again.closed).toBe(0);
     expect(await family(id)).not.toBe("closed");
-    // Dopo le 24 ore: i tetti sono vuoti, la regola resta.
+    // E più tardi: la regola resta.
     await db.update(closures).set({ decidedAt: ago(2) }).where(eq(closures.id, auto!.id));
     const later = await runBackfill(deps(runner, []), options());
     expect(later.closed).toBe(0);
@@ -713,7 +713,9 @@ describe("il marcatore del giro (0255) e il rollback del deploy-log", () => {
     const lines: string[] = [];
     await runBackfill(deps(runner, lines, true), options({ dry: true }));
     const out = lines.join("\n");
-    expect(out).toContain("chiuderebbe da sola (eseguirebbe create_task×1, comment_ticket×1)");
+    // Le due azioni sono due voci (P1.1, P1.2): ciascuna dice la SUA azione (0263).
+    expect(out).toContain("chiuderebbe da sola (eseguirebbe create_task×1)");
+    expect(out).toContain("chiuderebbe da sola (eseguirebbe comment_ticket×1)");
     expect(out).not.toContain("TITOLO DEL MODELLO");
     expect(await db.select().from(closures)).toHaveLength(0);
   });
@@ -1058,6 +1060,136 @@ describe("fra thread e per azione (0263, Task 7)", () => {
     const [row] = await db.select().from(emailProposals).where(eq(emailProposals.id, proposalId));
     expect(row!.status).toBe("proposed");
     expect(row!.autoDone!.map((d) => d.index)).toEqual([0]);
+  });
+
+  it("low su una proposta con la mail del thread: «Sembra fatta · mail» (riga `suggested`, fonte la mail), la proposta resta aperta; il --dry dice lo stesso senza scrivere", async () => {
+    const p = await project();
+    const owner = await ownerOf(p.projectId);
+    const thread = `t-${randomUUID()}`;
+    const origin = await mail(owner.account, thread, ago(5), { text: "Potete esportare il catalogo?" });
+    const [prop] = await db.insert(emailProposals).values({ emailMessageId: origin.id, projectId: p.projectId, rfcMessageId: origin.rfcMessageId, audience: "mail_recipients", status: "proposed", classification: { version: 2, summary: "Esportare il catalogo", actions: [{ type: "create_task", args: { title: "Esportare il catalogo" } }] } }).returning({ id: emailProposals.id });
+    const reply = await mail(owner.account, thread, ago(1), { text: "Forse il catalogo è già esportato." });
+    const runner = new FakeRunner((prompt) => ({ resolutions: [{ target: itemId(prompt, "Esportare il catalogo"), confidence: "low", evidence: [evidenceId(prompt, "già esportato")] }] }));
+
+    const dryLines: string[] = [];
+    await runBackfill(deps(runner, dryLines, true), options({ dry: true }));
+    expect(dryLines.join("\n")).toContain("«Sembra fatta · mail» sulla proposta");
+    expect(await db.select().from(closures)).toHaveLength(0);
+
+    const lines: string[] = [];
+    const report = await runBackfill(deps(runner, lines), options());
+    expect(report).toMatchObject({ closed: 0, cards: 1 });
+    expect(lines.join("\n")).toContain(`«Sembra fatta · mail» sulla proposta — fonte email ${reply.id}`);
+    const [row] = await db.select().from(closures);
+    expect(row).toMatchObject({ targetKind: "email_proposal", targetId: prop!.id, state: "suggested", source: "email", sourceRef: reply.id, crossThread: false });
+    expect((await db.select().from(emailProposals).where(eq(emailProposals.id, prop!.id)))[0]!.status).toBe("proposed");
+  });
+
+  it("il caso Trustpilot con `low`: l'inviata di un altro thread fa «Sembra fatta · mail» con `cross_thread`, niente chiusura", async () => {
+    const p = await project();
+    const owner = await ownerOf(p.projectId);
+    const { proposalId } = await openProposal(owner.account, p.projectId, "Inoltro Trustpilot", [{ type: "create_task", args: { title: "Fissare incontro di follow-up con Trustpilot" } }], owner.userId);
+    const reply = await sentElsewhere(owner.account, [p.projectId], "Organizzato per Mercoledì alle 10.");
+    const runner = new FakeRunner((prompt) => ({ resolutions: [{ target: itemId(prompt, "Inoltro Trustpilot"), confidence: "low", evidence: [evidenceId(prompt, "Organizzato")] }] }));
+
+    await runBackfill(deps(runner, []), options());
+
+    const [row] = await db.select().from(closures);
+    expect(row).toMatchObject({ targetId: proposalId, state: "suggested", source: "email", sourceRef: reply.id, crossThread: true });
+    expect((await db.select().from(emailProposals).where(eq(emailProposals.id, proposalId)))[0]!.status).toBe("proposed");
+  });
+
+  it("high su una proposta da una mail di un'ALTRA casella (Message-ID): non si chiude, «Sembra fatta · mail»; il --dry dice lo stesso", async () => {
+    const p = await project();
+    const owner = await ownerOf(p.projectId);
+    const thread = `t-${randomUUID()}`;
+    const origin = await mail(owner.account, thread, ago(5), { text: "Potete spostare DB Hotel?" });
+    const [prop] = await db.insert(emailProposals).values({ emailMessageId: origin.id, projectId: p.projectId, rfcMessageId: origin.rfcMessageId, audience: "mail_recipients", status: "proposed", classification: { version: 2, summary: "Spostare DB Hotel", actions: [{ type: "create_task", args: { title: "Spostare DB Hotel" } }] } }).returning({ id: emailProposals.id });
+    const stranger = await mailbox();
+    const strangerThread = `t-${randomUUID()}`;
+    await mail(stranger, strangerThread, ago(3), { rfc: origin.rfcMessageId!, text: "x" });
+    const forged = await mail(stranger, strangerThread, ago(1), { text: "Spostato, fatto (altra casella)." });
+    await sharedProposal(forged.id, p.projectId);
+    const runner = new FakeRunner((prompt) => ({ resolutions: [{ target: itemId(prompt, "Spostare DB Hotel"), confidence: "high", evidence: [evidenceId(prompt, "altra casella")] }] }));
+
+    const dryLines: string[] = [];
+    await runBackfill(deps(runner, dryLines, true), options({ dry: true }));
+    expect(dryLines.join("\n")).toContain("«Sembra fatta · mail» sulla proposta");
+    expect(dryLines.join("\n")).not.toContain("proposta_mai_card");
+
+    await runBackfill(deps(runner, []), options());
+    const [row] = await db.select().from(closures);
+    expect(row).toMatchObject({ targetId: prop!.id, state: "suggested", source: "email", sourceRef: forged.id });
+    expect((await db.select().from(emailProposals).where(eq(emailProposals.id, prop!.id)))[0]!.status).toBe("proposed");
+  });
+
+  it("per azione: P1.1 `high` esegue SOLO la sua azione, e il --dry conta solo quella", async () => {
+    const p = await project();
+    const owner = await ownerOf(p.projectId);
+    const { proposalId } = await openProposal(
+      owner.account,
+      p.projectId,
+      "Riunione MEE",
+      [
+        { type: "create_task", args: { title: "Verificare invio mail automatica" } },
+        { type: "create_backlog_item", args: { title: "Mail col link", description: "x" } },
+        { type: "create_backlog_item", args: { title: "Data inizio pacchetto", description: "y" } },
+      ],
+      owner.userId,
+    );
+    await sentElsewhere(owner.account, [p.projectId], "Verificato: la mail automatica parte.");
+    const runner = new FakeRunner((prompt) => {
+      const line = prompt.split("\n").find((l) => l.includes("Verificare invio mail automatica"))!;
+      return { resolutions: [{ target: /^- (P\d+\.\d+) \|/.exec(line)![1], confidence: "high", evidence: [evidenceId(prompt, "Verificato")] }] };
+    });
+
+    const dryLines: string[] = [];
+    await runBackfill(deps(runner, dryLines, true), options({ dry: true }));
+    expect(dryLines.join("\n")).toContain("chiuderebbe da sola (eseguirebbe create_task×1)");
+    expect(dryLines.join("\n")).not.toContain("create_backlog_item");
+
+    await runBackfill(deps(runner, []), options());
+    const [row] = await db.select().from(emailProposals).where(eq(emailProposals.id, proposalId));
+    expect(row!.status).toBe("proposed");
+    expect(row!.results!.map((r) => r.kind)).toEqual(["task"]);
+  });
+
+  it("nessun tetto per thread (10 dic 2026): due azioni chiuse da due mail del thread e una terza voce del thread si chiudono tutte nello stesso giro", async () => {
+    const p = await project();
+    const owner = await ownerOf(p.projectId);
+    const thread = `t-${randomUUID()}`;
+    const origin = await mail(owner.account, thread, ago(5), { text: "Riunione MEE" });
+    const [prop] = await db
+      .insert(emailProposals)
+      .values({
+        emailMessageId: origin.id,
+        projectId: p.projectId,
+        rfcMessageId: origin.rfcMessageId,
+        audience: "mail_recipients",
+        status: "proposed",
+        classification: { version: 2, summary: "Riunione MEE", actions: [{ type: "create_task", args: { title: "Prima cosa" } }, { type: "create_task", args: { title: "Seconda cosa" } }] },
+      })
+      .returning({ id: emailProposals.id });
+    // Una task aperta dello stesso thread, nata da una proposta confermata prima.
+    const done = await task(p.projectId, "Terza cosa", ago(6));
+    const earlier = await mail(owner.account, thread, ago(7), { text: "Serve la terza cosa" });
+    await db.insert(emailProposals).values({ emailMessageId: earlier.id, projectId: p.projectId, rfcMessageId: earlier.rfcMessageId, audience: "mail_recipients", status: "actioned", classification: { version: 2, summary: "Terza", actions: [] }, results: [{ kind: "task", id: done, code: null }] });
+    await mail(owner.account, thread, ago(2), { text: "La prima cosa è fatta." });
+    await mail(owner.account, thread, ago(1), { text: "Fatte la seconda e la terza." });
+    const action = (prompt: string, title: string) => /^- (P\d+\.\d+) \|/.exec(prompt.split("\n").find((l) => l.includes(title))!)![1]!;
+    const runner = new FakeRunner((prompt) => ({
+      resolutions: [
+        { target: action(prompt, "Prima cosa"), confidence: "high", evidence: [evidenceId(prompt, "prima cosa è fatta")] },
+        { target: action(prompt, "Seconda cosa"), confidence: "high", evidence: [evidenceId(prompt, "seconda e la terza")] },
+        { target: itemId(prompt, "Terza cosa"), confidence: "high", evidence: [evidenceId(prompt, "seconda e la terza")] },
+      ],
+    }));
+
+    const report = await runBackfill(deps(runner, []), options());
+
+    expect(report).toMatchObject({ closed: 3, cards: 0 });
+    expect((await db.select().from(emailProposals).where(eq(emailProposals.id, prop!.id)))[0]!.status).toBe("actioned");
+    expect(await family(done)).toBe("closed");
   });
 });
 

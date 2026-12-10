@@ -33,7 +33,7 @@ import type { AgentRunResult, AgentRunner } from "../agent/runner.js";
 import { runExecuteResolved, parseExecuteResolvedArgs } from "../closures/execute-resolved.js";
 import { fakeSelect } from "../providers/select-fake.js";
 import { classifyNewMessagesV2, type ClassifyV2Deps } from "./classify-v2.js";
-import { applyResolutions, autoClosuresOfMail, autoClosuresOfThread, type ShownClosureTarget } from "./closures.js";
+import { applyResolutions, type ShownClosureTarget } from "./closures.js";
 
 /**
  * Una proposta della posta chiusa da sola perché una mail del thread la dice
@@ -197,14 +197,12 @@ describe("una proposta chiusa da una mail esegue le sue azioni come «Già fatta
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ kind: "status_changed", actorId: null });
 
-    // Le righe: la proposta (conta per il tetto) e la task nata chiusa (fuori dal tetto), entrambe automatiche.
+    // Le righe: la proposta e la task nata chiusa, entrambe automatiche.
     const rows = await db.select().from(closures);
     const byKind = Object.fromEntries(rows.map((r) => [r.targetKind, r]));
     expect(byKind.email_proposal).toMatchObject({ state: "applied", auto: true, sourceCode: null, sourceRef: s.reply.id });
     expect(byKind.task).toMatchObject({ targetId: task!.id, state: "applied", auto: true, source: "email", sourceRef: s.reply.id, sourceCode: `proposal:${s.proposalId}`, decidedByUserId: null });
     expect((events[0]!.payload as { closureId?: string }).closureId).toBe(byKind.task!.id);
-    expect(await autoClosuresOfMail(db, s.reply.id)).toBe(1);
-    expect(await autoClosuresOfThread(db, s.reply.id)).toBe(1);
 
     // Il commento sulla task esistente, di sistema.
     const [comment] = await db.select().from(comments).where(eq(comments.ticketId, s.existingTaskId));
@@ -257,7 +255,7 @@ describe("una proposta chiusa da una mail esegue le sue azioni come «Già fatta
     expect(await proposalRow(s.proposalId)).toMatchObject({ status: "actioned", outcome: { type: "already_done", auto: true } });
   });
 
-  it("le righe di ciò che nasce chiuso non consumano il tetto: una proposta con due task e una task del thread si chiudono con la stessa mail", async () => {
+  it("una proposta con due task e una task del thread si chiudono con la stessa mail", async () => {
     const s = await scenario(() => [
       { type: "create_task", args: { title: "Uno" } },
       { type: "create_task", args: { title: "Due" } },
@@ -283,7 +281,6 @@ describe("una proposta chiusa da una mail esegue le sue azioni come «Già fatta
 
     expect((await proposalRow(s.proposalId)).status).toBe("actioned");
     expect(await family(openTask!.id)).toBe("closed");
-    expect(await autoClosuresOfMail(db, s.reply.id)).toBe(2);
     expect((await db.select().from(closures)).length).toBe(4);
   });
 });
@@ -482,13 +479,33 @@ describe("chiusura per azione (0263, design chiusure fra thread parte B)", () =>
     expect(await db.select().from(tickets).where(eq(tickets.title, "Nata e poi annullata"))).toEqual([]);
   });
 
-  it("i tetti contano UNA volta per proposta: due chiusure parziali con la stessa mail fanno 1", async () => {
+  it("nessun tetto per thread (10 dic 2026): due azioni della stessa proposta chiuse da due mail del thread non bloccano una terza voce del thread", async () => {
     const s = await scenario(meeActions);
-    await close(s, s.reply.id, [0]);
-    await close(s, s.reply.id, [1]);
+    // Una task aperta del thread, nata da una proposta confermata prima.
+    const earlier = await mail(s.account.id, s.reply.threadId, { status: "classified", classificationState: "done", receivedAt: new Date(Date.now() - 7_200_000) });
+    const [openTask] = await db
+      .insert(tickets)
+      .values({ projectId: s.projectId, number: ++ticketSeq, title: "Già aperta", type: "task", priority: "medium", source: "email", ...roleInsert(s.projectId, "open") })
+      .returning({ id: tickets.id });
+    await db.insert(emailProposals).values({
+      emailMessageId: earlier.id,
+      projectId: s.projectId,
+      rfcMessageId: earlier.rfcMessageId,
+      audience: "mail_recipients",
+      status: "actioned",
+      classification: { version: 2, summary: "x", actions: [] },
+      results: [{ kind: "task", id: openTask!.id, code: null }],
+    });
 
-    expect(await autoClosuresOfMail(db, s.reply.id)).toBe(1);
-    expect(await autoClosuresOfThread(db, s.reply.id)).toBe(1);
+    await classifyDone(s.account.id, ["P1.1"]);
+    await mail(s.account.id, s.reply.threadId, { rfcMessageId: `<second-${randomUUID()}@cliente.com>` });
+    await classifyDone(s.account.id, ["P1.2"]);
+    await mail(s.account.id, s.reply.threadId, { rfcMessageId: `<third-${randomUUID()}@cliente.com>` });
+    await classifyDone(s.account.id, ["T1"]);
+
+    expect((await proposalRow(s.proposalId)).autoDone!.map((d) => d.index)).toEqual([0, 1]);
+    expect(await family(openTask!.id)).toBe("closed");
+    expect((await db.select().from(closures)).filter((r) => r.targetId === openTask!.id).map((r) => [r.state, r.auto])).toEqual([["applied", true]]);
   });
 
   it("un parziale toglie dalla card «Sembra fatta» le azioni appena chiuse; senza più azioni la card si cancella", async () => {
@@ -604,7 +621,6 @@ describe("la classificazione di una inviata chiude anche fra thread e per azione
     const suggested = (await db.select().from(closures)).filter((r) => r.state === "suggested");
     expect(suggested).toHaveLength(1);
     expect(suggested[0]).toMatchObject({ targetKind: "email_proposal", targetId: s.proposalId, source: "email", actionIndices: [2] });
-    expect(await autoClosuresOfMail(db, s.reply.id)).toBe(1);
   });
 });
 

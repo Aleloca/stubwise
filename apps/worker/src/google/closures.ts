@@ -2,10 +2,7 @@ import {
   applyClosure,
   backlogItemRequesters,
   CLOSURE_BUSY_REASONS,
-  closures,
-  countsTowardAutoCapSql,
   PROPOSAL_CLOSURE_TITLE_MAX,
-  emailMessages,
   projectAccess,
   projectAccessRowCounts,
   projects,
@@ -18,7 +15,7 @@ import {
   type ThreadClosureTarget,
 } from "@stubwise/db";
 import { mailProposalCloseExecutor, publishNotification, userIdsWithPermission, type NotificationEvent } from "@stubwise/notifications";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getContentLanguage } from "../settings.js";
 import type { ClassifyLogger } from "./classify.js";
@@ -37,16 +34,17 @@ type ClosureAppliedEvent = Extract<NotificationEvent, { kind: "closure.applied" 
  * Il modello PROPONE, il codice DECIDE (la stessa dottrina dell'intake):
  * - un id che non è fra quelli mostrati si scarta; al più
  *   {@link CLOSURES_MAX_PER_MAIL} voci per mail;
- * - si chiude da sola solo una voce `high`, entro il TETTO di
- *   {@link CLOSURES_MAX_AUTO_PER_MAIL} chiusure automatiche per mail e di
- *   {@link CLOSURES_MAX_AUTO_PER_THREAD} per thread in 24 ore, con
- *   `CLOSURES_AUTO` acceso, e se la rivalidazione di `applyClosure` passa
+ * - si chiude da sola solo una voce `high`, con `CLOSURES_AUTO` acceso, e
+ *   se la rivalidazione di `applyClosure` passa. Nessun tetto al numero di
+ *   chiusure automatiche per mail o per thread (10 dic 2026, decisione del
+ *   maintainer: un thread lungo con tante proposte le chiude tutte)
  *   (che rifà anche «la voce è del thread di questa mail»: un id mostrato ma
  *   non del thread non esiste, per costruzione);
- * - il resto diventa una card «Sembra fatta» (`suggestClosure`), tranne `low`
- *   su una proposta ancora aperta: la proposta è già una card davanti a qualcuno.
+ * - il resto diventa un suggerimento (`suggestClosure`): la card di Decide per
+ *   una task o una richiesta, «Sembra fatta · mail» sulla card di una proposta
+ *   (0263: una proposta non diventa mai una card a sé).
  * Il mittente NON conta (scelta 1 del maintainer): la difesa contro una mail
- * ostile è il legame col thread più il tetto. E si chiude da sola solo una voce
+ * ostile è il legame col thread. E si chiude da sola solo una voce
  * del thread della STESSA casella (`sameMailboxThread`): il legame per
  * Message-ID fra caselle lo può falsificare il mittente, quindi vale solo per
  * il contesto e per le card.
@@ -55,8 +53,7 @@ type ClosureAppliedEvent = Extract<NotificationEvent, { kind: "closure.applied" 
  * maintainer) non finisce più `ignored`: esegue tutte le sue azioni come
  * «Già fatta» (`mailProposalCloseExecutor` di `@stubwise/notifications`,
  * passato ad `applyClosure`), senza persona. Ciò che nasce chiuso ha la sua
- * riga `closures` (in «Chiuse da sole», con «Riapri»), fuori dai tetti, e
- * nessuna notifica. Se non si può eseguire (nessun progetto, progetto
+ * riga `closures` (in «Chiuse da sole», con «Riapri») e nessuna notifica. Se non si può eseguire (nessun progetto, progetto
  * archiviato, azione che fallisce) ripiega sull'esito di prima, con una riga
  * di log che porta solo id e il codice del motivo.
  *
@@ -67,15 +64,6 @@ type ClosureAppliedEvent = Extract<NotificationEvent, { kind: "closure.applied" 
 
 /** Al più tante voci per mail: le altre si scartano (§3). */
 export const CLOSURES_MAX_PER_MAIL = 5;
-/** Al più tante chiusure AUTOMATICHE per mail (§2.1); dalla terza in poi, card. */
-export const CLOSURES_MAX_AUTO_PER_MAIL = 2;
-/**
- * Al più tante chiusure AUTOMATICHE per THREAD (della stessa casella) in
- * {@link CLOSURES_THREAD_WINDOW_HOURS} ore, oltre al tetto per mail: una
- * raffica di mail nello stesso thread non chiude più di così. Oltre, card.
- */
-export const CLOSURES_MAX_AUTO_PER_THREAD = 2;
-export const CLOSURES_THREAD_WINDOW_HOURS = 24;
 /** Quante voci del thread entrano nel prompt (le più vecchie per prime: l'ordine di `closureTargetsOfThread`). */
 export const CLOSURES_MAX_SHOWN = 20;
 
@@ -195,45 +183,6 @@ export function closureTargetLines(shown: readonly ShownClosureTarget[], clean: 
 }
 
 /**
- * Le chiusure automatiche già fatte da questa mail (una riclassificazione dopo
- * «Quale progetto?» non riapre il tetto). Una per voce chiusa: le righe di ciò
- * che è NATO chiuso dall'esecuzione di una proposta (3 dic 2026,
- * `countsTowardAutoCapSql`) non contano, la proposta conta una volta sola. E
- * anche chiusa a pezzi (0263, più righe per azione con la stessa mail) conta
- * una volta: si conta per voce e per mail, non per riga.
- */
-export async function autoClosuresOfMail(db: Db, emailMessageId: string): Promise<number> {
-  const [row] = await db
-    .select({ n: sql<number>`count(distinct (${closures.targetKind}, ${closures.targetId}, ${closures.sourceRef}))::int` })
-    .from(closures)
-    .where(and(eq(closures.source, "email"), eq(closures.sourceRef, emailMessageId), eq(closures.auto, true), countsTowardAutoCapSql));
-  return row?.n ?? 0;
-}
-
-/**
- * Le chiusure automatiche delle ultime {@link CLOSURES_THREAD_WINDOW_HOURS}
- * ore venute da una mail dello stesso thread (stessa casella) di questa,
- * contando anche quelle poi riaperte: il tetto non si riapre con «Riapri».
- * Come per la mail, le righe di ciò che è nato chiuso non contano.
- */
-export async function autoClosuresOfThread(db: Db, emailMessageId: string): Promise<number> {
-  const [row] = await db
-    .select({ n: sql<number>`count(distinct (${closures.targetKind}, ${closures.targetId}, ${closures.sourceRef}))::int` })
-    .from(closures)
-    .innerJoin(emailMessages, eq(emailMessages.id, closures.sourceRef))
-    .where(
-      and(
-        eq(closures.source, "email"),
-        eq(closures.auto, true),
-        countsTowardAutoCapSql,
-        sql`${closures.decidedAt} >= now() - make_interval(hours => ${CLOSURES_THREAD_WINDOW_HOURS})`,
-        sql`(${emailMessages.accountId}, ${emailMessages.threadId}) = (select m.account_id, m.thread_id from ${emailMessages} m where m.id = ${emailMessageId})`,
-      ),
-    );
-  return row?.n ?? 0;
-}
-
-/**
  * Chi riceve `closure.applied` (§2.4, la stessa regola della card): chi ha il
  * permesso di chiudere la voce nel progetto (`tickets.edit` per una task,
  * `backlog.edit` per una richiesta) ED è l'assegnatario della task, un
@@ -316,7 +265,7 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
   if (stats.dropped > 0) logger.warn(`google: mail ${params.emailMessageId}: ${stats.dropped} risoluzioni scartate (id non mostrati)`);
   if (groups.length === 0) return stats;
   // Il limite per mail PRIMA dell'ordinamento, nell'ordine del modello: una
-  // proposta che poi non fa niente (low, tetto pieno, chiusure spente) non deve
+  // proposta che poi non fa niente (low, chiusure spente) non deve
   // togliere il posto a una task o a una richiesta (seconda review della #186).
   // Si conta per VOCE: più azioni della stessa proposta sono una voce (0263).
   groups.splice(CLOSURES_MAX_PER_MAIL);
@@ -325,8 +274,7 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
   // (`update_ticket` → in lavorazione). Chiudendo la task DOPO, la sua
   // rivalidazione vede lo stato finale e la riga di chiusura non resta
   // `applied` su una task riaperta. Stabile: fra le proposte, e fra le altre,
-  // resta l'ordine del modello. Conseguenza voluta: col tetto pieno, le
-  // proposte passano prima delle task e delle richieste.
+  // resta l'ordine del modello.
   groups.sort((a, b) => Number(b.shown.kind === "email_proposal") - Number(a.shown.kind === "email_proposal"));
   // Fra thread (0263, design parte A §4), il freno per gli errori del modello:
   // due o più voci di ALTRI thread `high` nella stessa mail sono un tiro di
@@ -342,11 +290,6 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
   // E al più UNA voce di un altro thread chiusa da sola per mail.
   let crossBudget = CLOSURES_MAX_CROSS_THREAD_PER_MAIL;
 
-  // Il tetto è il più stretto fra quello della mail e quello del thread nelle ultime 24 ore.
-  let budget = Math.min(
-    CLOSURES_MAX_AUTO_PER_MAIL - (await autoClosuresOfMail(db, params.emailMessageId)),
-    CLOSURES_MAX_AUTO_PER_THREAD - (await autoClosuresOfThread(db, params.emailMessageId)),
-  );
   const source: ClosureSourceRef = { kind: "email", emailMessageId: params.emailMessageId };
   // Le azioni di una proposta chiusa da sola: i template (commento, registro) nella lingua dei contenuti.
   const executeProposal = groups.some((g) => g.shown.kind === "email_proposal" && g.high.length > 0)
@@ -366,13 +309,12 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
       // Message-ID (falsificabile dal mittente) resta una card. `applyClosure`
       // lo ricontrolla comunque.
       const canAuto = shown.sameMailboxThread || (shown.crossThread === true && crossBudget > 0);
-      if (g.high.length > 0 && params.closuresAuto && budget > 0 && canAuto) {
+      if (g.high.length > 0 && params.closuresAuto && canAuto) {
         const target = indices(g.high);
         const res = await db.transaction((tx) =>
           applyClosure(tx, { target, source, auto: true, actorId: null, ...backfill, ...(target.kind === "email_proposal" && executeProposal ? { executeProposal } : {}) }),
         );
         if (res.ok) {
-          budget -= 1;
           if (shown.crossThread) crossBudget -= 1;
           stats.applied += 1;
           logger.info(`google: chiusura automatica ${res.closureId} (${target.kind} ${target.id}${g.perAction ? ` azioni ${g.high.join(",")}` : ""}) dalla mail ${params.emailMessageId}`);
@@ -386,7 +328,7 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
           logger.info(`google: chiusura di ${target.kind} ${target.id} dalla mail ${params.emailMessageId} non applicata (${res.reason})`);
         }
       } else {
-        // `low`, tetto pieno, `CLOSURES_AUTO` spento, il freno fra thread: un suggerimento.
+        // `low`, `CLOSURES_AUTO` spento, il freno fra thread: un suggerimento.
         suggest.push(...g.high);
       }
       if (suggest.length === 0) continue;
