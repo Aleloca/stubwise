@@ -144,9 +144,9 @@ export const mailProposalSchema = z.object({
   excerpt: z.string().default(""),
   /**
    * Il riassunto della classificazione (`classification.summary`), scritto dal
-   * modello: NON FIDATO, come l'estratto, e visibile alle stesse condizioni
-   * (null dove l'estratto è vuoto per privacy). Su una «Quale progetto?»
-   * (nessuna azione) è l'unica descrizione di cosa chiede la mail. Additivo
+   * modello: NON FIDATO. Esce SOLO su una «Quale progetto?» (nessuna azione:
+   * è l'unica descrizione di cosa chiede la mail), a chi vede la mail e TUTTI
+   * i candidati; altrove null (invariante «La proposta CONDIVISA»). Additivo
    * (10 dic 2026): un server di prima non lo manda (null).
    */
   summary: z.string().nullable().default(null),

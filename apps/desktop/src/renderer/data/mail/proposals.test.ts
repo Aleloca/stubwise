@@ -700,6 +700,10 @@ describe("Proposte della posta: scegliere e spostare il progetto", () => {
     mkx.memberIds = mkx.memberIds.filter((id) => id !== "p-matteo");
     as("p-matteo");
     expect((await mail.getMailProposal(CHOOSE)).proposal.summary).toBeUndefined();
+    // Una proposta CON azioni non lo porta nemmeno a un destinatario (seconda review della #204).
+    as("p-giulia");
+    proposal(SHARED).summary = "Could name a task of another project.";
+    expect((await mail.getMailProposal(SHARED)).proposal.summary).toBeUndefined();
   });
 
   it("si sceglie fra i candidati; la seconda scelta è already_handled", async () => {

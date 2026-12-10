@@ -217,7 +217,8 @@ function viewOf(
   );
   if (p.source === "transcript" && (!recipient || !ownCopy)) proposal.excerpt = "";
   // E alle condizioni dell'estratto: chi non vede la mail non legge nemmeno il riassunto.
-  if (!recipient || (p.source === "transcript" && !ownCopy) || !seesAllCandidates) delete proposal.summary;
+  // Solo su una «Quale progetto?» (le altre hanno le azioni), come il server.
+  if (!recipient || (p.source === "transcript" && !ownCopy) || !isChoosing(p) || !seesAllCandidates) delete proposal.summary;
   const canConfirm = canConfirmNow(me, p);
   const shared = recipient || p.source === "calendar" ? sharersOf(p) : [];
   return {

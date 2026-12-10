@@ -348,7 +348,9 @@ describe("passare, spostare, scegliere il progetto, aggiungere Contributor (F2, 
     expect(seen).toMatchObject({ status: "handed", canConfirm: true, handedBy: { name: "Bruno" } });
     // NEGATIVO (review della #204, 1): non destinataria, niente estratto né riassunto della mail.
     expect([seen.excerpt, seen.summary]).toEqual(["", null]);
-    expect((await get(bruno.headers, `/api/me/mail/proposals/${proposal.id}`)).json()).toMatchObject({ excerpt: "Serve l'export.", summary: "Export" });
+    // NEGATIVO (seconda review della #204, 1): una proposta CON azioni non porta il riassunto
+    // nemmeno a un destinatario: potrebbe nominare task di progetti che non vede.
+    expect((await get(bruno.headers, `/api/me/mail/proposals/${proposal.id}`)).json()).toMatchObject({ excerpt: "Serve l'export.", summary: null });
     expect((await post(carla.headers, `/api/me/mail/proposals/${proposal.id}/confirm`, { indices: [1] })).json()).toMatchObject({ status: "confirmed" });
   });
 

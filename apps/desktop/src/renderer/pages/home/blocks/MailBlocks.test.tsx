@@ -854,7 +854,7 @@ describe("Decide — la «Which project?» dice di quale mail si tratta (10 dic 
     expect(within(item).getByRole("button", { name: "Another project…" })).toBeInTheDocument();
   });
 
-  it("il menu della «Which project?» offre l'estratto, mai «Move to another project» (si sceglie il progetto, non si sposta)", async () => {
+  it("il menu della «Which project?» offre l'estratto, mai «Move to another project»: lo decide il livello dati (`canReassign` falso), la guardia della card è una difesa in più", async () => {
     renderRoute("/home", "p-giulia");
     const item = await mailItem("mp-video-testimonials");
     const user = userEvent.setup();

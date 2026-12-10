@@ -309,11 +309,12 @@ async function buildView(
   // «Quale progetto?»: solo i progetti incerti che chi guarda vede (review F2, punto 7).
   const choose = stored.choose?.projectIds ? await seenOf(db, viewer.id, stored.choose.projectIds) : undefined;
   const rawActions = choose ? [{ type: "choose_project", args: { projectIds: choose } }] : (stored.actions ?? []);
-  // Il riassunto (10 dic 2026) alle condizioni dell'estratto: lo vede chi vede la
-  // mail. Su una «Quale progetto?» nasce da un prompt con task e membri di TUTTI
-  // i candidati: lo riceve solo chi li vede tutti (invariante «La proposta
-  // CONDIVISA», docs/invariants/mail-calendar.md).
-  const seesAllCandidates = !choose || new Set(choose).size === new Set(stored.choose?.projectIds ?? []).size;
+  // Il riassunto (10 dic 2026) esce SOLO su una «Quale progetto?», dove non ci sono
+  // azioni a descrivere la mail. Nasce da un prompt con task e membri dei progetti
+  // di TUTTI i destinatari: lo riceve solo chi vede tutti i candidati, e alle
+  // condizioni dell'estratto (invariante «La proposta CONDIVISA»,
+  // docs/invariants/mail-calendar.md).
+  const seesAllCandidates = choose !== undefined && new Set(choose).size === new Set(stored.choose?.projectIds ?? []).size;
 
   // I codici delle task nominate, in una query.
   const ticketIds = rawActions.map((a) => a.args?.ticketId).filter((id): id is string => typeof id === "string");

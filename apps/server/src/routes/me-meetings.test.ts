@@ -154,9 +154,9 @@ describe("review F5a, punti 4, 6 e 9", () => {
     const of = async (who: { headers: { cookie: string } }) => ((await get(who.headers, "/api/me/mail/proposals")).json().items as { id: string; excerpt: string; summary: string | null }[]).find((p) => p.id === s.proposal.id)!;
     expect((await of(s.bruno)).excerpt).toBe("");
     expect((await of(s.ada)).excerpt).toBe("Le note sono pronte");
-    // Il riassunto del modello viene dalla stessa email: dove l'estratto è nascosto, lo è anche lui (10 dic 2026).
+    // Il riassunto esce solo sulle «Quale progetto?» (10 dic 2026): una riunione ha azioni, a nessuno.
     expect((await of(s.bruno)).summary).toBeNull();
-    expect((await of(s.ada)).summary).toBe("Si rilascia venerdì.");
+    expect((await of(s.ada)).summary).toBeNull();
   });
 
   it("punti 4 e 6: confermata, la decisione è il TEMPLATE (né titolo della riunione né testo del modello) e il commento non porta il link alla casella", async () => {
