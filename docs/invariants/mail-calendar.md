@@ -1164,3 +1164,34 @@
   riga (`mail-proposals-decide.ts`), e archiviare la propria card non le
   chiude per gli altri. Test: `me-mail-proposals.test.ts`, «la card gestita
   senza decisione chiude la proposta».
+- **Date e fonti di una proposta si DERIVANO a lettura** (10 dic 2026,
+  richiesta del maintainer; `apps/server/src/services/mail-proposal-sources.ts`,
+  test `me-mail-proposals-sources.test.ts`). La vista porta `createdAt`,
+  `updatedAt` e `sources`, mai scritti nel jsonb della notifica: una card
+  vecchia li ha senza riscrivere niente. Un caricatore per PAGINA (quattro
+  query più le due di `resolveRecipientUserIds` per ogni mail fra thread),
+  mai uno per card.
+  - **«Creata»** è la nascita della CATENA: una riproposta (`integrates`/
+    `replaces`) non riscrive la proposta, ne fa nascere una nuova con
+    `classification.supersedesProposalIds`. La catena si risale nello STESSO
+    progetto, al più 20 passaggi (`CHAIN_MAX_DEPTH`).
+  - **«Aggiornata»** è l'ultima modifica VERA: la nascita di questa se ne
+    supera altre, un'azione chiusa da sola (`auto_done.at`), una chiusura
+    `applied` della proposta. NON lo sono `updated_at` (si muove anche per
+    decisioni, notifiche e riaperture), un «Sembra fatta» (una fonte, ma non
+    cambia la proposta) e le modifiche dei campi («Edit»), che non si
+    salvano prima della decisione. Mai cambiata: null.
+  - **Le fonti** (in ordine cronologico): la mail d'origine, le mail
+    d'origine delle superate, le mail di `auto_done` (raggruppate, con le
+    azioni), le chiusure `applied` della proposta intera, le righe
+    `suggested`, i rilasci. Privacy delle chiusure
+    (`docs/invariants/closures.md`): fra thread mittente e oggetto solo a chi
+    è fra gli indirizzi della mail, agli altri «Una mail» con la sola data;
+    nello stesso thread a chiunque veda la proposta. Mai il corpo. Il link
+    (`thread` + `messageId`) è la COPIA di chi guarda: senza, niente link.
+  - **Desktop**: la card (Home e Posta) mostra «Creata il … · aggiornata il
+    …» e il blocco «Fonti»; una mail si apre con `/mail/<thread>?message=<id
+    della riga>`, che apre quel messaggio e lo porta in vista. In Home, con
+    le fonti, la riga d'origine email non si ripete. Le proposte di una
+    riunione e del calendario non hanno fonti (restano con la loro origine).
+  - **MCP**: `list_mail_proposals` le scrive dalla stessa risposta (parità).
