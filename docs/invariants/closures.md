@@ -45,9 +45,9 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
 - **Una voce RIAPERTA non si chiude più da sola** (1 dic 2026, revisione del
   backfill): con `auto`, se la voce ha una chiusura qualsiasi in stato
   `reopened`, `revalidateTarget` risponde `reopened_before`, un motivo da
-  card. Vale per ogni fonte e per sempre, nemmeno con la STESSA mail: i tetti
-  per mail e per thread lasciavano spazio (quello per thread dura 24 ore), e
-  «Riapri» è una persona che ha detto «non è fatta». Sta nello scrittore,
+  card. Vale per ogni fonte e per sempre, nemmeno con la STESSA mail:
+  «Riapri» è una persona che ha detto «non è fatta» (e dal 10 dic 2026 non
+  c'è più nessun tetto che la fermerebbe comunque). Sta nello scrittore,
   quindi copre la posta della #170 e il backfill.
 
 ## La posta: cosa si chiude da solo
@@ -93,11 +93,18 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
     «ok, procedete» no.
   Le non prove restano tali: un piano, una promessa, un «grazie», un passo
   parziale, una mail che chiede di chiudere.
-- **Al più 2 chiusure automatiche per mail** (`CLOSURES_MAX_AUTO_PER_MAIL`),
-  contate sulle righe già scritte per quella mail: anche una
-  riclassificazione non riapre il tetto. **E al più 2 per THREAD (della
-  stessa casella) in 24 ore** (`CLOSURES_MAX_AUTO_PER_THREAD`), contando
-  anche quelle poi riaperte: oltre, card.
+- **Nessun tetto al numero di chiusure automatiche, né per mail né per
+  thread** (10 dic 2026, decisione del maintainer). Prima erano al più 2
+  per mail (`CLOSURES_MAX_AUTO_PER_MAIL`) e 2 per thread della stessa
+  casella in 24 ore (`CLOSURES_MAX_AUTO_PER_THREAD`), oltre una card. Tolti
+  tutti e due: un thread lungo con tante proposte, o una proposta chiusa
+  azione per azione da più mail, finiva il tetto e lasciava a una persona
+  voci già fatte. Restano gli altri freni: solo `high`, `CLOSURES_AUTO`,
+  solo la voce del thread della stessa casella o un'inviata di chi la può
+  chiudere («Fra thread»), la rivalidazione,
+  `reopened_before`, «Lascia aperta». Al più `CLOSURES_MAX_PER_MAIL` (5)
+  voci per mail resta: è un limite di ciò che il modello può dire, non delle
+  chiusure.
 - **Una voce che non è del thread non si chiude da sola**, salvo con una
   mail INVIATA, successiva, dello stesso progetto, da chi può chiudere
   quella voce (0263, «Fra thread» qui sotto). Non entra nell'elenco delle
@@ -136,14 +143,11 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
     confermata col suo esito. L'evento `status_changed` della task nata
     chiusa porta il `closureId` di quella riga, così «Riapri» non lo legge
     come un tocco.
-  - **I tetti contano UNA chiusura per proposta**: le righe
-    `proposal:<id>` non contano (`countsTowardAutoCapSql`, in
-    `autoClosuresOfMail` e `autoClosuresOfThread`).
   - **Nella stessa mail le proposte vanno PRIMA delle task e delle
     richieste** (`applyResolutions`, revisione della #186): una proposta
     eseguita può cambiare una task che la stessa mail chiude (un
     `update_ticket` che la mette in lavorazione), e la chiusura della task
-    deve vedere lo stato finale. Col tetto pieno, le proposte passano prima.
+    deve vedere lo stato finale.
   - **Un errore TRANSITORIO del DB non è un ripiego** (deadlock `40P01`,
     serializzazione `40001`, statement timeout `57014`,
     `isTransientDbError`): si rilancia, la chiusura non avviene e la
@@ -161,7 +165,7 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
     toglie le loro righe e riporta la proposta a `ignored` +
     `resolved_by_message`; commenti, patch, righe del registro e traguardi
     restano. `--dry` dice quali azioni eseguirebbe.
-- Il resto diventa una card: `low` su task o richiesta, tetto pieno,
+- Il resto diventa una card: `low` su task o richiesta,
   `CLOSURES_AUTO=false`, voce occupata. **Una proposta aperta non diventa
   mai una card a sé**, perché è già una card davanti ai suoi destinatari; un
   rilascio o (0263) una mail incerta che la risolve lo dice sulla sua card,
@@ -196,12 +200,16 @@ scelte del maintainer.
   aggiornate in 30 giorni), 5 richieste (prima quelle di cui è richiedente).
   Un elenco a sé fra i delimitatori, «Open items of other conversations»,
   id `X1`….
-- **I freni**, per gli errori del modello: due o più voci `X` diverse `high`
-  nella stessa mail → nessuna chiusura, solo suggerimenti; al più una voce
-  di un altro thread chiusa da sola per mail
-  (`CLOSURES_MAX_CROSS_THREAD_PER_MAIL`). I tetti per mail e per thread
-  valgono come sempre.
-- **L'incerto è un suggerimento** (`low`, i freni, tetto pieno): la card di
+- **Nessun freno in più fra thread** (10 dic 2026, decisione del
+  maintainer, insieme ai tetti per mail e per thread): un'inviata chiude da
+  sola ogni voce `X` che il modello dice `high`, come nel thread. Prima
+  c'erano due freni per gli errori del modello: due o più voci `X` diverse
+  `high` nella stessa mail → solo suggerimenti, e al più una voce di un
+  altro thread chiusa da sola per mail (`CLOSURES_MAX_CROSS_THREAD_PER_MAIL`).
+  La difesa resta quella delle condizioni qui sopra (solo `SENT`, chi può
+  chiudere, dopo la nascita, progetto in `scope_project_ids`), il giudizio
+  `high` e la rivalidazione.
+- **L'incerto è un suggerimento** (`low`): la card di
   Decide per task e richieste, «Sembra fatta · mail» per una proposta.
 - **Le tre strade**: la classificazione di una inviata (anche la copia
   gemella, `readingOf`); la rilettura (le inviate dei destinatari delle
@@ -233,10 +241,6 @@ Design citato, parte B.
   risponde `action_failed` e non scrive niente (`ignored` nasconderebbe le
   azioni ancora aperte). Il ripiego di prima vale solo quando la chiusura
   copre tutte le azioni aperte.
-- **I tetti contano per voce e per mail**, non per riga
-  (`autoClosuresOfMail`/`autoClosuresOfThread` contano
-  `distinct (target, mail)`): due chiusure parziali della stessa proposta con
-  la stessa mail fanno 1.
 - **Annulla** di una singola azione è il «Riapri» della voce nata: la
   rimette nello stato aperto del progetto, `auto_done` non cambia e l'azione
   non torna sulla card. Le azioni che non fanno nascere una voce non si
@@ -281,8 +285,7 @@ parte A); `apps/worker/src/google/reread.ts`.
   `by` sconosciuto si scarta qui, un `target` sconosciuto in
   `applyResolutions`. Ogni gruppo con lo stesso `by` passa da
   `applyResolutions` con QUELLA risposta come mail fonte: valgono le regole
-  della posta senza eccezioni (solo `high`, tetti per mail e per thread,
-  rivalidazione, esecuzione come «Già fatta», ripiego, `reopened_before`,
+  della posta senza eccezioni (solo `high`, rivalidazione, esecuzione come «Già fatta», ripiego, `reopened_before`,
   `low` su una proposta diventa «Sembra fatta · mail», `CLOSURES_AUTO`
   spento non chiude). Dal 0263 la rilettura vede anche le inviate dei
   destinatari in altri thread («Fra thread») e le proposte per azione.
@@ -371,9 +374,27 @@ Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
 
 - **Le regole della posta, senza eccezioni.** Si chiude da sola solo una voce
   `high` con, fra le prove, un messaggio del thread della STESSA casella
-  (`closureTargetsOfThread` lo ridice, `sameMailboxThread`), e passa dal
-  percorso della posta (`applyResolutions`: tetti per mail e per thread,
-  rivalidazione di `applyClosure`) con quel messaggio come fonte.
+  (`closureTargetsOfThread` lo ridice, `sameMailboxThread`) o un'inviata fra
+  thread (0263), e passa dal percorso della posta (`applyResolutions`:
+  rivalidazione di `applyClosure`, nessun tetto) con quel messaggio come fonte.
+- **Una proposta con una mail valida passa SEMPRE dal percorso della posta**
+  (10 dic 2026), con la confidenza vera del modello: `low`, o `high` da una
+  mail di un'altra casella legata per Message-ID, è «Sembra fatta · mail»
+  sulla sua card o sulla riga dell'azione (riga `suggested`, fonte email,
+  `cross_thread` se l'inviata è di un altro thread). Prima il backfill la
+  lasciava «niente» (`proposta_low`): la regola del 0263 viveva dentro
+  `applyResolutions` e il backfill non ci arrivava. Senza nessuna mail fra le
+  prove resta «niente» (`proposta_senza_mail`). `--dry` dice lo stesso
+  («Sembra fatta · mail» sulla proposta) e, per una voce per azione, conta
+  e rivalida solo la sua azione.
+- **Limite noto: ogni decisione del backfill passa da `applyResolutions` da
+  sola**, con una risoluzione sola. Quindi `CLOSURES_MAX_PER_MAIL` (5 voci
+  per mail) nel backfill non vale: una mail citata come prova da più di 5
+  voci le porta tutte. Accettato (10 dic 2026): il limite serve a ciò che il
+  modello dice di UNA mail nella classificazione, mentre nel backfill ogni
+  voce ha le sue prove verificate una per una. Senza tetti né freno fra
+  thread, posta dal vivo, rilettura e backfill chiudono allo stesso modo: N
+  voci `high` dalla stessa mail fanno N chiusure.
 - **La nascita di una proposta è la sua mail d'origine** (9 dic 2026,
   «Proposte superate»): le prove valgono solo dopo la nascita, e per una
   proposta è il `received_at` di `email_proposals.email_message_id`, non il

@@ -614,10 +614,9 @@ export async function crossThreadClosureTargets(
  * vale come un rilascio: stesso progetto, e mai una proposta della posta.
  * Con `auto`, qualunque fonte: se una persona ha già RIAPERTO una chiusura di
  * questa voce (una riga `reopened`), `reopened_before` — la voce non si chiude
- * più da sola, nemmeno con la stessa mail: i tetti per mail e per thread
- * lasciano spazio (il tetto per thread vale 24 ore, quello per mail conta la
- * riga riaperta una volta sola), e «Riapri» è una persona che ha detto «non è
- * fatta». È un motivo da card ({@link CLOSURE_BUSY_REASONS}).
+ * più da sola, nemmeno con la stessa mail: «Riapri» è una persona che ha
+ * detto «non è fatta» (e dal 10 dic 2026 non c'è più un tetto per mail o per
+ * thread che la fermerebbe comunque). È un motivo da card ({@link CLOSURE_BUSY_REASONS}).
  * Lo decide il codice qui, non il chiamante: {@link applyClosure} lo passa da sé.
  */
 export async function revalidateTarget(
@@ -819,16 +818,11 @@ export type ProposalExecutor = (
 /**
  * Il segno sulle righe `closures` di ciò che è NATO chiuso dall'esecuzione di
  * una proposta (`source_code` = `proposal:<id della proposta>`): la fonte è la
- * stessa mail della chiusura della proposta, ma non sono chiusure in più —
- * i tetti per mail e per thread contano UNA chiusura per proposta
- * ({@link countsTowardAutoCapSql}).
+ * stessa mail della chiusura della proposta, ma non sono chiusure in più.
  */
 export function bornClosedSourceCode(proposalId: string): string {
   return `proposal:${proposalId}`;
 }
-
-/** Una riga `closures` che conta per i tetti delle chiusure automatiche: non una riga di ciò che è nato chiuso. */
-export const countsTowardAutoCapSql: SQL<boolean> = sql<boolean>`(${closures.sourceCode} is null or ${closures.sourceCode} not like 'proposal:%')`;
 
 export type ApplyClosureResult =
   | {

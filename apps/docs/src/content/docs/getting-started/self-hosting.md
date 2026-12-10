@@ -246,8 +246,9 @@ docker compose exec worker node dist/closures/backfill.js --project <CODE>
   notes and the commit summaries of the project, and asks the model which
   items are done, in batches (`--batch`, default 25 items per run).
 - It **closes on its own** only what the email rules allow (an email of the
-  same conversation and mailbox, surely saying it's done, within the same
-  limits); everything else it finds becomes a **Looks done: close it?** card.
+  same conversation and mailbox, or one you sent in another conversation of
+  the project, surely saying it's done); everything else it finds becomes a
+  **Looks done: close it?** card, or **Seems done · email** on a proposal.
   It sends no notifications. With `CLOSURES_AUTO=false` it only suggests.
 - Items that already had a card, a closure, a **Keep open** or a **Reopen**
   are skipped without asking the model.

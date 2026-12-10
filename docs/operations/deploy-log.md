@@ -8408,7 +8408,8 @@ deploy o di un rollback che la tocca.
   aperta, o la task o la richiesta nata da una proposta confermata, solo
   se è del thread della stessa casella (revisione di sicurezza: il legame per
   Message-ID fra caselle resta per le card). Le chiusure automatiche sono al
-  più 2 per mail e 2 per thread in 24 ore, e ognuna ha «Riapri», anche sulla
+  più 2 per mail e 2 per thread in 24 ore (tetti tolti il 10 dic 2026, voce
+  «Chiusure senza tetti»), e ognuna ha «Riapri», anche sulla
   voce stessa. Il resto, compresi i rilasci e le task in lavorazione,
   diventa una card «Sembra fatta» in Decide.
   - **Migrazioni 0252 e 0253**:
@@ -9293,7 +9294,7 @@ deploy o di un rollback che la tocca.
     task (`tickets.edit`) o una richiesta (`backlog.edit`).
     - Candidate degli ultimi 30 giorni: 10 proposte, 10 task e 5 richieste.
     - Freni: al più 1 voce chiusa fra thread per mail; due voci high → nessuna
-      chiusura.
+      chiusura (tolti il 10 dic 2026, voce «Chiusure senza tetti»).
     - Un caso incerto diventa «Sembra fatta · mail» sulla card o una card di
       Decide. Vale anche nello stesso thread, per scelta del maintainer.
   - **Per azione**: le azioni di una proposta si chiudono una a una (id
@@ -9374,3 +9375,50 @@ deploy o di un rollback che la tocca.
     Poi l'immagine vecchia di `worker`, e `server` e `caddy` insieme. La
     0263 non si annulla: le tre colonne (nullable o con default) sono
     innocue.
+
+- **«Chiusure senza tetti» (10 dic 2026)**: ramo `feat/chiusure-senza-tetti`.
+  Decisione del maintainer: le chiusure automatiche non hanno più tetti
+  fissi, perché un thread lungo con tante proposte li riempiva da solo.
+  - **Tolti**:
+    - il tetto per mail (`CLOSURES_MAX_AUTO_PER_MAIL`, 2);
+    - il tetto per thread (`CLOSURES_MAX_AUTO_PER_THREAD`, 2 in 24 ore);
+    - i due freni fra thread della voce precedente (al più 1 voce per mail;
+      due voci high → nessuna chiusura).
+    Un'inviata, nello stesso thread o in un altro, chiude da sola ogni voce
+    su cui il modello è `high`.
+  - **Restano**:
+    - solo `high` e l'interruttore `CLOSURES_AUTO`;
+    - solo inviate di chi può chiudere la voce (fra thread: dopo la nascita
+      e col progetto in `scope_project_ids`);
+    - rivalidazione, `reopened_before`, «Lascia aperta»;
+    - `CLOSURES_MAX_PER_MAIL` (5), che limita ciò che il modello dice di una
+      mail, non le chiusure. Nel backfill non vale: limite noto, scritto in
+      `docs/invariants/closures.md`.
+  - **Backfill**: una proposta con una mail valida passa sempre dalla strada
+    della posta (`applyResolutions`) con la sua confidenza vera. Un `low`, o
+    un esito che non chiude, dà «Sembra fatta · mail» (riga `suggested`,
+    fonte email), dove prima dava «niente». Il `--dry` dice quello che fa il
+    giro vero: per azione conta e rivalida solo quell'azione, e stampa il
+    motivo vero di un rifiuto.
+  - Guida utente (`apps/docs`, pagina delle chiusure e self-hosting)
+    aggiornata. Nessuna migrazione, nessuna env, nessun changeset, prompt
+    invariato. In `packages/db` è tolta solo `countsTowardAutoCapSql`, che
+    il server non usa.
+
+  **Ordine**: `worker` (senza lavoro vivo, «Worker fail-on-restart»), poi
+  `caddy` (la guida è buildata nella sua immagine). Il server non va
+  ribuildato.
+
+  **Dopo il deploy**: il backfill in prova sui progetti con voci rimaste
+  aperte (WIL2 e MEE al momento del rilascio):
+  ```sh
+  docker compose exec worker node dist/closures/backfill.js --dry --project <CODICE>
+  ```
+  La lista va al maintainer; al suo sì, lo stesso comando senza `--dry`.
+
+  **Rollback**: scendere d'immagine su `worker` e `caddy` è sicuro, anche
+  separatamente: nessuna riga e nessun valore di enum nuovi. Tornano i
+  tetti; le chiusure già fatte oltre i vecchi tetti restano, e si riaprono
+  con «Riapri» se serve. Le righe `suggested` scritte da un giro del
+  backfill si tolgono col rollback per `backfill_run_id` della voce
+  «Chiusure automatiche».

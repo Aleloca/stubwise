@@ -31,9 +31,9 @@ import { closureAudience, CLOSURES_MAX_PER_MAIL, closureTargetLines, resolutions
 
 /**
  * Chiusure automatiche dalla posta (design 2026-11-30 §2.1, §3, §5; pezzo C):
- * le risoluzioni del modello passano dalla mappa degli id corti, dal tetto di
- * 2 automatiche per mail, da `CLOSURES_AUTO` e dalla rivalidazione dello
- * scrittore unico. Contro un Postgres vero, col runner finto.
+ * le risoluzioni del modello passano dalla mappa degli id corti, da
+ * `CLOSURES_AUTO` e dalla rivalidazione dello scrittore unico (nessun tetto
+ * per mail o per thread dal 10 dic 2026). Contro un Postgres vero, col runner finto.
  */
 
 let testDb: TestDb;
@@ -416,46 +416,34 @@ describe("le risoluzioni dopo la classificazione", () => {
     expect(await appliedCards(s.projectId)).toEqual([]);
   });
 
-  it("tetto: 3 high → le prime 2 nell'ordine del modello chiuse da sole, la terza diventa una card", async () => {
+  it("nessun tetto per mail (10 dic 2026): 3 high → tutte e 3 chiuse da sole, nessuna card", async () => {
     const s = await scenario({ taskCount: 3 });
     const runner = new FakeRunner([reply([{ target: "T3", confidence: "high" }, { target: "T1", confidence: "high" }, { target: "T2", confidence: "high" }])]);
 
     await classifyNewMessagesV2(deps(runner), s.account.id);
 
     const [t1, t2, t3] = s.taskIds as [string, string, string];
-    expect(await closed(t3)).toBe(true);
-    expect(await closed(t1)).toBe(true);
-    expect(await closed(t2)).toBe(false);
+    expect([await closed(t1), await closed(t2), await closed(t3)]).toEqual([true, true, true]);
     const rows = await closureRows();
-    expect(rows.filter((r) => r.state === "applied").map((r) => r.targetId).sort()).toEqual([t1, t3].sort());
-    expect(rows.filter((r) => r.state === "suggested").map((r) => r.targetId)).toEqual([t2]);
+    expect(rows.filter((r) => r.state === "applied" && r.auto).map((r) => r.targetId).sort()).toEqual([t1, t2, t3].sort());
+    expect(rows.filter((r) => r.state === "suggested")).toEqual([]);
   });
 
-  it("tetto per thread: dopo 2 chiusure automatiche nel thread nelle ultime 24 ore, una mail nuova dello stesso thread fa solo card", async () => {
+  it("nessun tetto per thread (10 dic 2026): dopo 2 chiusure automatiche nel thread, una mail nuova dello stesso thread chiude ancora da sola", async () => {
     const s = await scenario({ taskCount: 3 });
     const [t1, t2, t3] = s.taskIds as [string, string, string];
-    // La prima risposta chiude T1 e T2 (il suo tetto per mail).
     await classifyNewMessagesV2(deps(new FakeRunner([reply([{ target: "T1", confidence: "high" }, { target: "T2", confidence: "high" }])])), s.account.id);
     expect([await closed(t1), await closed(t2)]).toEqual([true, true]);
-    // Una seconda mail dello stesso thread: il tetto della mail è vuoto, quello del thread no.
+    // Una seconda mail dello stesso thread, entro le 24 ore: la terza task (ora T1, le chiuse non si mostrano) si chiude.
     await mail(s.account.id, s.threadId);
     const runner = new FakeRunner([reply([{ target: "T1", confidence: "high" }])]);
     await classifyNewMessagesV2(deps(runner), s.account.id);
     expect(runner.calls[0]!.prompt).toContain(`T1 | task ${s.projectCode}-`);
-    expect(await closed(t3)).toBe(false);
-    expect((await closureRows()).filter((r) => r.targetId === t3).map((r) => [r.state, r.auto])).toEqual([["suggested", false]]);
+    expect(await closed(t3)).toBe(true);
+    expect((await closureRows()).filter((r) => r.targetId === t3).map((r) => [r.state, r.auto])).toEqual([["applied", true]]);
   });
 
-  it("tetto per thread: le chiusure automatiche di più di 24 ore fa non contano", async () => {
-    const s = await scenario({ taskCount: 3 });
-    await classifyNewMessagesV2(deps(new FakeRunner([reply([{ target: "T1", confidence: "high" }, { target: "T2", confidence: "high" }])])), s.account.id);
-    await db.update(closures).set({ decidedAt: new Date(Date.now() - 25 * 3_600_000) });
-    await mail(s.account.id, s.threadId);
-    await classifyNewMessagesV2(deps(new FakeRunner([reply([{ target: "T1", confidence: "high" }])])), s.account.id);
-    expect(await closed(s.taskIds[2]!)).toBe(true);
-  });
-
-  it("una task RIAPERTA da una persona non si richiude da sola: una mail nuova del thread fa una card, entro le 24 ore e dopo (`reopened_before`)", async () => {
+  it("una task RIAPERTA da una persona non si richiude da sola: una mail nuova del thread fa una card, subito e più tardi (`reopened_before`)", async () => {
     const s = await scenario();
     const t1 = s.taskIds[0]!;
     await classifyNewMessagesV2(deps(new FakeRunner([reply([{ target: "T1", confidence: "high" }])])), s.account.id);
@@ -464,13 +452,13 @@ describe("le risoluzioni dopo la classificazione", () => {
     expect(await db.transaction((tx) => reopenClosure(tx, { closureId: auto!.id, actorId: s.ada }))).toMatchObject({ ok: true });
     expect(await closed(t1)).toBe(false);
 
-    // Entro le 24 ore: il tetto del thread (2) avrebbe ancora un posto.
+    // Subito dopo.
     await mail(s.account.id, s.threadId);
     await classifyNewMessagesV2(deps(new FakeRunner([reply([{ target: "T1", confidence: "high" }])])), s.account.id);
     expect(await closed(t1)).toBe(false);
     expect((await closureRows()).filter((r) => r.targetId === t1).map((r) => [r.state, r.auto]).sort()).toEqual([["reopened", true], ["suggested", false]]);
 
-    // Dopo le 24 ore: il tetto del thread è vuoto, la regola resta.
+    // E più tardi: la regola resta.
     await db.update(closures).set({ decidedAt: new Date(Date.now() - 25 * 3_600_000) }).where(eq(closures.id, auto!.id));
     await mail(s.account.id, s.threadId);
     await classifyNewMessagesV2(deps(new FakeRunner([reply([{ target: "T1", confidence: "high" }])])), s.account.id);

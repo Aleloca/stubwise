@@ -53,10 +53,6 @@ import { isSentByMailbox } from "../google/sync.js";
 import {
   actionTitle,
   applyResolutions,
-  autoClosuresOfMail,
-  autoClosuresOfThread,
-  CLOSURES_MAX_AUTO_PER_MAIL,
-  CLOSURES_MAX_AUTO_PER_THREAD,
   CLOSURE_CONFIDENCE_RULES,
   CLOSURE_REASON_RULE,
 } from "../google/closures.js";
@@ -89,13 +85,16 @@ import { limitTextOfRun, runWithProviders, type SelectDeps } from "../providers/
  *   così una prova che non vale per quella voce (una mail di un thread non
  *   suo, una nota o un commit di prima della sua nascita) e una voce senza
  *   prove. Si chiude DA SOLA solo una voce `high` con, fra le prove, un
- *   messaggio del thread della STESSA casella: passa dal percorso della posta
- *   della #170 (`applyResolutions`, con i suoi tetti per mail e per thread e
- *   la rivalidazione di `applyClosure`), con quel messaggio come fonte. Tutto
- *   il resto è una card: una nota → `release` (o `backfill` per una nota
- *   storica, che un rilascio non ce l'ha), un messaggio dello stesso thread
- *   ma `low` → `email`, una mail di un altro thread o un commit → `backfill`.
- *   Una proposta della posta non diventa mai una card (§4, come la #170).
+ *   messaggio del thread della STESSA casella (o, dal 0263, un'inviata del
+ *   titolare in un altro thread): passa dal percorso della posta della #170
+ *   (`applyResolutions`, con la rivalidazione di `applyClosure`; nessun tetto
+ *   per mail o per thread dal 10 dic 2026), con quel messaggio come fonte.
+ *   Il resto di task e richieste è una card: una nota → `release` (o
+ *   `backfill` per una nota storica, che un rilascio non ce l'ha), un
+ *   messaggio dello stesso thread ma `low` → `email`, una mail di un altro
+ *   thread o un commit → `backfill`. Una proposta della posta non diventa mai
+ *   una card a sé: con una mail valida passa SEMPRE dalla strada della posta
+ *   con la sua confidenza (10 dic 2026), e un `low` è «Sembra fatta · mail».
  * - Nessuna notifica (§6): `notify: false` al percorso della posta.
  * - Prima di ogni run stampa il PIANO con la stima del costo, e si ferma se
  *   supera `--max-usd` (default 5 $) senza chiamare il modello. Durante il
@@ -105,7 +104,7 @@ import { limitTextOfRun, runWithProviders, type SelectDeps } from "../providers/
  * - `--dry` non scrive NIENTE (né `closures`, né le voci, né `agent_runs`:
  *   il runner non è avvolto dal `TrackingAgentRunner` e il tag ha `record:
  *   false`), ma chiama il modello: è l'unico modo di sapere cosa farebbe. Le
- *   decisioni le simula in sola lettura (rivalidazione e tetti).
+ *   decisioni le simula in sola lettura (rivalidazione e «Lascia aperta»).
  *
  * ⚠️ Nei log e nell'uscita solo id e tipi: mai il testo di una mail, di una
  * nota o del modello. ⚠️ È un processo A PARTE dal worker, come
@@ -755,7 +754,13 @@ export const backfillOutputSchema = z.object({
 // ---------------------------------------------------------------------------
 
 export type BackfillOutcome =
-  | { action: "auto"; source: { kind: "email"; emailMessageId: string } }
+  /**
+   * La strada della posta (`applyResolutions`) con la confidenza vera: `high`
+   * da una mail del thread della stessa casella (o un'inviata fra thread) si
+   * chiude da sola; una proposta con una mail valida ci passa SEMPRE (10 dic
+   * 2026), e il resto diventa «Sembra fatta · mail» sulla sua card.
+   */
+  | { action: "mail"; source: { kind: "email"; emailMessageId: string } }
   | { action: "card"; source: ClosureSourceRef }
   | { action: "none"; reason: string };
 
@@ -765,7 +770,7 @@ export interface BackfillDecision {
   confidence: "high" | "low";
   evidence: BackfillEvidence[];
   outcome: BackfillOutcome;
-  /** Per la chiusura automatica: la voce come la vede il thread della mail (la stessa di `applyResolutions`). */
+  /** Per la strada della posta: la voce come la vede il thread della mail (la stessa di `applyResolutions`). */
   threadTarget?: ThreadClosureTarget;
 }
 
@@ -808,7 +813,7 @@ export async function decide(db: Db, batch: BackfillBatch, resolutions: readonly
     // La posta vale solo se il thread della mail porta davvero la voce (la regola della #170, rifatta qui),
     // o (0263) se è un'inviata di un altro thread che la può chiudere.
     const sameMails: { mail: MailEvidence & { shortId: string }; threadTarget: ThreadClosureTarget }[] = [];
-    const otherMails: (MailEvidence & { shortId: string })[] = [];
+    const otherMails: { mail: MailEvidence & { shortId: string }; threadTarget: ThreadClosureTarget }[] = [];
     const valid: BackfillEvidence[] = [];
     for (const e of cited) {
       if (e.kind !== "mail") {
@@ -829,7 +834,7 @@ export async function decide(db: Db, batch: BackfillBatch, resolutions: readonly
       }
       valid.push(e);
       if (found.sameMailboxThread) sameMails.push({ mail: e, threadTarget: found });
-      else otherMails.push(e);
+      else otherMails.push({ mail: e, threadTarget: found });
     }
     if (valid.length === 0) {
       dropped += 1;
@@ -837,17 +842,25 @@ export async function decide(db: Db, batch: BackfillBatch, resolutions: readonly
     }
     const notes = newestFirst(valid.filter((e): e is NoteEvidence & { shortId: string } => e.kind === "note"));
     const commits = newestFirst(valid.filter((e): e is CommitEvidence & { shortId: string } => e.kind === "commit"));
-    const mailFirst = sameMails.sort((a, b) => b.mail.at.getTime() - a.mail.at.getTime())[0];
+    const byNewest = (a: { mail: { at: Date } }, b: { mail: { at: Date } }) => b.mail.at.getTime() - a.mail.at.getTime();
+    const mailFirst = sameMails.sort(byNewest)[0];
     const base = { item, confidence: r.confidence, evidence: valid };
 
-    // 1. Da sola: `high` e un messaggio del thread della STESSA casella (fonte: quel messaggio).
+    // 1. Da sola: `high` e un messaggio del thread della STESSA casella, o
+    //    un'inviata fra thread (fonte: quel messaggio), per la strada della posta.
     if (r.confidence === "high" && mailFirst) {
-      decisions.push({ ...base, outcome: { action: "auto", source: { kind: "email", emailMessageId: mailFirst.mail.id } }, threadTarget: mailFirst.threadTarget });
+      decisions.push({ ...base, outcome: { action: "mail", source: { kind: "email", emailMessageId: mailFirst.mail.id } }, threadTarget: mailFirst.threadTarget });
       continue;
     }
-    // Una proposta della posta non diventa MAI una card: è già una card davanti ai suoi destinatari.
+    // Una proposta della posta non diventa MAI una card a sé: è già una card
+    // davanti ai suoi destinatari. Con una mail valida passa comunque dalla
+    // strada della posta con la sua confidenza (10 dic 2026, come la
+    // classificazione dal 0263): `low`, o `high` da una mail legata per
+    // Message-ID, è «Sembra fatta · mail» sulla sua card o sulla riga dell'azione.
     if (target.kind === "email_proposal") {
-      decisions.push({ ...base, outcome: { action: "none", reason: r.confidence === "low" ? "proposta_low" : "proposta_senza_mail_del_thread" } });
+      const viaMail = mailFirst ?? otherMails.sort(byNewest)[0];
+      if (viaMail) decisions.push({ ...base, outcome: { action: "mail", source: { kind: "email", emailMessageId: viaMail.mail.id } }, threadTarget: viaMail.threadTarget });
+      else decisions.push({ ...base, outcome: { action: "none", reason: "proposta_senza_mail" } });
       continue;
     }
     // 2. La card, con la fonte più forte: un rilascio, la mail del thread, poi il backfill.
@@ -868,22 +881,22 @@ export async function decide(db: Db, batch: BackfillBatch, resolutions: readonly
 // Applicare (o simulare, con --dry)
 // ---------------------------------------------------------------------------
 
-export type AppliedResult = "closed" | "card_email" | "card" | "card_merged" | "nothing";
+export type AppliedResult = "closed" | "card_email" | "seems_done" | "card" | "card_merged" | "nothing";
 
 const isBusy = (reason: string): boolean => (CLOSURE_BUSY_REASONS as readonly string[]).includes(reason);
 
 /**
- * Una decisione, davvero: la chiusura automatica passa dal percorso della
- * posta della #170 (`applyResolutions`: tetti, rivalidazione, card se la voce
- * è occupata) senza notifica; la card da `suggestClosure`.
+ * Una decisione, davvero: la strada della posta (`applyResolutions`:
+ * rivalidazione, chiusura per azione, suggerimento se `low` o se la voce è
+ * occupata) senza notifica; la card da `suggestClosure`.
  */
 async function execute(db: Db, d: BackfillDecision, closuresAuto: boolean, runId: string, log: (line: string) => void): Promise<{ result: AppliedResult; detail?: string }> {
   const target: ClosureTarget = { kind: d.item.kind, id: d.item.id, projectId: d.item.projectId };
   if (d.outcome.action === "none") return { result: "nothing", detail: d.outcome.reason };
-  if (d.outcome.action === "auto") {
+  if (d.outcome.action === "mail") {
     const stats = await applyResolutions(db, {
       emailMessageId: d.outcome.source.emailMessageId,
-      resolutions: [{ target: "X1", confidence: "high" }],
+      resolutions: [{ target: "X1", confidence: d.confidence }],
       shown: [{ ...d.threadTarget!, shortId: "X1", ...(d.item.actionIndex !== undefined ? { actionIndex: d.item.actionIndex } : {}) }],
       mailRecipientIds: [],
       closuresAuto,
@@ -892,8 +905,9 @@ async function execute(db: Db, d: BackfillDecision, closuresAuto: boolean, runId
       logger: { info: log, warn: log, error: log },
     });
     if (stats.applied > 0) return { result: "closed" };
-    if (stats.suggested > 0) return { result: "card_email" };
-    return { result: "nothing", detail: "rifiutata dalla rivalidazione" };
+    if (stats.suggested > 0) return { result: target.kind === "email_proposal" ? "seems_done" : "card_email" };
+    // Il motivo vero (lo stesso codice che stampa il --dry: `dismissed`, `task_closed`…).
+    return { result: "nothing", detail: stats.rejected?.at(-1) ?? "rifiutata dalla rivalidazione" };
   }
   const source = d.outcome.source;
   const res = await db.transaction((tx) => suggestClosure(tx, { target, source, backfillRunId: runId }));
@@ -927,45 +941,35 @@ async function revalidateAssuming(db: Db, assumeAdmitted: ReadonlySet<string>, t
   return result!;
 }
 
-/** In memoria, per --dry: le chiusure automatiche simulate per mail e per thread, per i tetti. */
-interface DryBudget {
-  mail: Map<string, number>;
-  thread: Map<string, number>;
-}
-
-/** La stessa decisione, in SOLA lettura: rivalidazione, tetti e «Lascia aperta», niente scritto. */
+/**
+ * La stessa decisione, in SOLA lettura: rivalidazione e «Lascia aperta» come
+ * nel giro vero, niente scritto. Nessun tetto (10 dic 2026).
+ */
 async function simulate(
   db: Db,
   d: BackfillDecision,
   closuresAuto: boolean,
-  batch: BackfillBatch,
-  dry: DryBudget,
   /** Le mail che il passo preliminare ammetterebbe: per la rivalidazione valgono come ammesse ({@link revalidateAssuming}). */
   assumeAdmitted: ReadonlySet<string>,
 ): Promise<{ result: AppliedResult; detail?: string }> {
-  const target: ClosureTarget = { kind: d.item.kind, id: d.item.id, projectId: d.item.projectId };
+  // Per azione (0263): la rivalidazione e le azioni eseguite sono quelle della voce.
+  const target: ClosureTarget = { kind: d.item.kind, id: d.item.id, projectId: d.item.projectId, ...(d.item.actionIndex !== undefined ? { actionIndices: [d.item.actionIndex] } : {}) };
   if (d.outcome.action === "none") return { result: "nothing", detail: d.outcome.reason };
-  if (d.outcome.action === "auto") {
+  if (d.outcome.action === "mail") {
     const source = d.outcome.source;
-    const mail = batch.evidence.find((e) => e.kind === "mail" && e.id === source.emailMessageId) as MailEvidence;
-    const threadKey = `${mail.accountId}:${mail.threadId}`;
-    const budget = Math.min(
-      CLOSURES_MAX_AUTO_PER_MAIL - (await autoClosuresOfMail(db, mail.id)) - (dry.mail.get(mail.id) ?? 0),
-      CLOSURES_MAX_AUTO_PER_THREAD - (await autoClosuresOfThread(db, mail.id)) - (dry.thread.get(threadKey) ?? 0),
-    );
-    if (closuresAuto && budget > 0 && !(await closureDismissedFor(db, target, source))) {
+    // Come `applyResolutions`: da sola solo `high`, da una voce del thread della stessa casella o fra thread.
+    const canAuto = d.confidence === "high" && (d.threadTarget!.sameMailboxThread || d.threadTarget!.crossThread === true);
+    if (closuresAuto && canAuto && !(await closureDismissedFor(db, target, source))) {
       const check = await revalidateAssuming(db, assumeAdmitted, target, source, { auto: true });
       if (check.ok) {
-        dry.mail.set(mail.id, (dry.mail.get(mail.id) ?? 0) + 1);
-        dry.thread.set(threadKey, (dry.thread.get(threadKey) ?? 0) + 1);
         // Una proposta chiusa da sola ESEGUE le sue azioni (3 dic 2026): il --dry dice quali.
-        if (target.kind === "email_proposal") return { result: "closed", detail: await proposalActionsDetail(db, target.id) };
+        if (target.kind === "email_proposal") return { result: "closed", detail: await proposalActionsDetail(db, target.id, target.actionIndices) };
         return { result: "closed" };
       }
       if (!isBusy(check.reason)) return { result: "nothing", detail: check.reason };
     }
-    if (target.kind === "email_proposal") return { result: "nothing", detail: "proposta_mai_card" };
-    return simulateCard(db, target, source, "card_email", assumeAdmitted);
+    // Il suggerimento: «Sembra fatta · mail» su una proposta, la card di Decide sulle altre.
+    return simulateCard(db, target, source, target.kind === "email_proposal" ? "seems_done" : "card_email", assumeAdmitted);
   }
   return simulateCard(db, target, d.outcome.source, "card", assumeAdmitted);
 }
@@ -974,14 +978,18 @@ async function simulate(
  * Le azioni che una proposta chiusa da sola eseguirebbe come «Già fatta»
  * (`mailProposalCloseExecutor`), per tipo: `create_task` e
  * `create_backlog_item` nascono chiuse, le altre girano come nella conferma.
- * Solo i tipi e i conteggi: mai titoli o testi del modello.
+ * Con `indices` (una voce per azione, 0263) solo quelle. Solo i tipi e i
+ * conteggi: mai titoli o testi del modello.
  */
-async function proposalActionsDetail(db: Db, proposalId: string): Promise<string> {
+async function proposalActionsDetail(db: Db, proposalId: string, indices?: readonly number[]): Promise<string> {
   const [row] = await db.select({ classification: emailProposals.classification }).from(emailProposals).where(eq(emailProposals.id, proposalId));
   const stored = (row?.classification ?? {}) as { actions?: { type?: unknown }[]; choose?: unknown };
   if (stored.choose) return "senza progetto: chiusa senza eseguire";
   const counts = new Map<string, number>();
-  for (const a of stored.actions ?? []) if (typeof a.type === "string") counts.set(a.type, (counts.get(a.type) ?? 0) + 1);
+  for (const [index, a] of (stored.actions ?? []).entries()) {
+    if (indices && !indices.includes(index)) continue;
+    if (typeof a.type === "string") counts.set(a.type, (counts.get(a.type) ?? 0) + 1);
+  }
   if (counts.size === 0) return "nessuna azione da eseguire";
   return `eseguirebbe ${[...counts].map(([type, n]) => `${type}×${n}`).join(", ")}`;
 }
@@ -1072,6 +1080,7 @@ function describeEvidence(list: readonly BackfillEvidence[]): string {
 const LABEL: Record<AppliedResult, { dry: string; real: string }> = {
   closed: { dry: "chiuderebbe da sola", real: "chiusa da sola" },
   card_email: { dry: "card (fonte email: la chiusura automatica non passa)", real: "card (fonte email: la chiusura automatica non è passata)" },
+  seems_done: { dry: "«Sembra fatta · mail» sulla proposta", real: "«Sembra fatta · mail» sulla proposta" },
   card: { dry: "card", real: "card" },
   card_merged: { dry: "card", real: "card (unita a una già aperta)" },
   nothing: { dry: "niente", real: "niente" },
@@ -1167,7 +1176,6 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
   // lotto (dall'uso del run; senza, vale la stima del lotto, per eccesso): oltre
   // `--max-usd` lo script si ferma, perché la stima è un freno, non una garanzia.
   let spent = 0;
-  const dry: DryBudget = { mail: new Map(), thread: new Map() };
   for (const [index, batch] of batches.entries()) {
     const label = `${batch.project.code} lotto ${index + 1}/${batches.length}`;
     if (spent > opts.maxUsd) {
@@ -1226,7 +1234,7 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
       let done: { result: AppliedResult; detail?: string };
       try {
         done = opts.dry
-          ? await simulate(db, d, deps.closuresAuto, batch, dry, assumeAdmitted)
+          ? await simulate(db, d, deps.closuresAuto, assumeAdmitted)
           : await execute(db, d, deps.closuresAuto, report.runId, () => {});
       } catch (err) {
         out(`  ${d.item.code ?? d.item.id} (${d.item.shortId}): errore (${err instanceof Error ? err.name : "errore"})`);
@@ -1237,8 +1245,8 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
       else if (done.result === "nothing") report.nothing += 1;
       else report.cards += 1;
       const source =
-        done.result === "closed" || done.result === "card_email"
-          ? d.outcome.action === "auto"
+        done.result === "closed" || done.result === "card_email" || done.result === "seems_done"
+          ? d.outcome.action === "mail"
             ? describeSource(d.outcome.source)
             : ""
           : d.outcome.action === "card"
