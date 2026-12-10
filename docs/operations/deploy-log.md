@@ -9526,3 +9526,40 @@ deploy o di un rollback che la tocca.
   **Rollback**: `server` e `caddy` scendono insieme, ed è sicuro: i
   rinvii già salvati sono istanti come prima. Non scendere col solo
   server, per il 400 detto sopra.
+
+- **«Cambiare il codice di un progetto» (10 dic 2026)**: ramo
+  `feat/codice-progetto`. Nelle impostazioni del progetto del desktop il
+  campo «Code» è modificabile da chi ha `project.settings.manage`. I
+  codici vecchi restano come alias:
+  - i link con il codice vecchio (`/projects/WIL2/…`, `WIL2-12` nel testo,
+    URL nelle notifiche già inviate) aprono il progetto, e il desktop
+    porta l'indirizzo su quello nuovo;
+  - un alias non si può riusare per un altro progetto (409 `code_taken`,
+    anche alla creazione), ma il progetto può tornare al suo codice
+    vecchio;
+  - la PATCH riscrive nella stessa transazione i prefissi di
+    `automations.code` (`<PRJ>-A<n>`), `releases.code` (`<PRJ>-V<n>`) e
+    `closures.source_code`;
+  - l'alias di un progetto che chi guarda non vede risponde 404;
+  - con l'eliminazione del progetto gli alias se ne vanno (ON DELETE
+    CASCADE), come il suo codice.
+
+  **Migrazione 0264** (`project_code_aliases`), additiva: tabella, due
+  trigger di unicità fra codici attuali e alias, sotto l'advisory lock di
+  `stubwise_next_project_code`, che ora salta gli alias. Nessun enum,
+  nessuna env, nessun changeset: `projects.update` dell'MCP accetta già
+  il codice.
+
+  **Ordine**: backup del DB, poi `server` (applica la 0264 all'avvio),
+  poi `caddy`. Il worker non va toccato.
+
+  **Rollback**: `server` e `caddy` scendono insieme, e la tabella resta
+  (un server vecchio la ignora). Un codice già cambiato resta, ma i link
+  col codice vecchio tornano a non aprirsi. E un server vecchio permette
+  di dare un codice vecchio a un altro progetto, perché non conosce gli
+  alias.
+  Prima di scendere, se c'è un alias:
+  `select code, project_id from project_code_aliases;`.
+
+  **Limite noto**: un messaggio di chat che cita «OLD-12», modificato
+  dopo il cambio, può perdere la citazione.
