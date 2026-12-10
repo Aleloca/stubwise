@@ -8592,18 +8592,46 @@ deploy o di un rollback che la tocca.
                       and e.created_at >= c.decided_at
                       and coalesce(e.payload->>'closureId', '') <> c.id::text);
 
-  -- 2. la proposta eseguita dal giro torna chiusa da una mail come prima del 3 dic 2026
-  with giri(id) as (values ('<giro>'::uuid))
-  update email_proposals p set status = 'ignored', results = null, decided_by_user_id = null, decided_at = null,
+  -- 2. la proposta CHIUSA dal giro (la sua chiusura finale, non un parziale) torna chiusa da una mail come prima del 3 dic 2026;
+  --    restano le azioni chiuse da sole FUORI dal giro (0263: `auto_done` e i loro `results`), e la riga della chiusura (per «Riapri»;
+  --    se la chiusura finale venne dopo un parziale ha `action_indices` e non si riapre: la proposta si ripropone dalla Posta)
+  with giri(id) as (values ('<giro>'::uuid)),
+  del_giro as (select c.id from closures c where c.backfill_run_id in (select id from giri)
+                and c.target_kind = 'email_proposal' and c.state = 'applied')
+  update email_proposals p set status = 'ignored', decided_by_user_id = null, decided_at = null,
+         auto_done = nullif((select coalesce(jsonb_agg(d), '[]'::jsonb) from jsonb_array_elements(coalesce(p.auto_done, '[]'::jsonb)) d
+                              where d->>'closureId' is null or (d->>'closureId')::uuid not in (select id from del_giro)), '[]'::jsonb),
+         results = (select jsonb_agg(r) from jsonb_array_elements(coalesce(p.results, '[]'::jsonb)) r
+                     where exists (select 1 from jsonb_array_elements(coalesce(p.auto_done, '[]'::jsonb)) d
+                                    where (d->>'closureId' is null or (d->>'closureId')::uuid not in (select id from del_giro))
+                                      and d->'result'->>'kind' = r->>'kind' and d->'result'->>'id' = r->>'id')),
          outcome = jsonb_build_object('type', 'resolved_by_message', 'byEmailMessageId', p.outcome->>'byEmailMessageId'),
          updated_at = now()
    where p.status = 'actioned' and p.outcome->>'type' = 'already_done' and p.outcome->>'auto' = 'true'
      and exists (select 1 from closures c where c.backfill_run_id in (select id from giri)
-                  and c.target_kind = 'email_proposal' and c.target_id = p.id and c.state = 'applied');
+                  and c.target_kind = 'email_proposal' and c.target_id = p.id and c.state = 'applied'
+                  and coalesce(c.previous->>'partial', '') <> 'true');
 
-  -- 3. via le righe di ciò che è nato chiuso dal giro (non un «Riapri» di una persona: quella traccia resta)
+  -- 2b. una proposta chiusa dal giro solo IN PARTE (0263, per azione): resta aperta, e tornano aperte le azioni chiuse dal giro
+  with giri(id) as (values ('<giro>'::uuid)),
+  fatte as (select c.id from closures c where c.backfill_run_id in (select id from giri)
+             and c.target_kind = 'email_proposal' and c.previous->>'partial' = 'true' and c.state = 'applied')
+  update email_proposals p
+     set auto_done = nullif((select coalesce(jsonb_agg(d), '[]'::jsonb) from jsonb_array_elements(p.auto_done) d
+                              where d->>'closureId' is null or (d->>'closureId')::uuid not in (select id from fatte)), '[]'::jsonb),
+         results = (select jsonb_agg(r) from jsonb_array_elements(p.results) r
+                     where not exists (select 1 from jsonb_array_elements(p.auto_done) d
+                                        where (d->>'closureId')::uuid in (select id from fatte)
+                                          and d->'result'->>'kind' = r->>'kind' and d->'result'->>'id' = r->>'id')),
+         updated_at = now()
+   where p.status in ('classified', 'proposed') and p.auto_done is not null
+     and exists (select 1 from jsonb_array_elements(p.auto_done) d where (d->>'closureId')::uuid in (select id from fatte));
+
+  -- 3. via le righe di ciò che è nato chiuso dal giro e le sue chiusure PARZIALI delle proposte (`previous.partial`); la chiusura
+  --    finale di una proposta resta (per «Riapri»), e un «Riapri» di una persona pure
   with giri(id) as (values ('<giro>'::uuid))
-  delete from closures c where c.backfill_run_id in (select id from giri) and c.source_code like 'proposal:%' and c.state <> 'reopened';
+  delete from closures c where c.backfill_run_id in (select id from giri) and c.state <> 'reopened'
+     and (c.source_code like 'proposal:%' or (c.target_kind = 'email_proposal' and c.previous->>'partial' = 'true'));
 
   -- 4. le task chiuse da sole dal giro: si riaprono
   with giri(id) as (values ('<giro>'::uuid)),
@@ -8645,6 +8673,7 @@ deploy o di un rollback che la tocca.
   with giri(id) as (values ('<giro>'::uuid))
   delete from closures c
    where c.backfill_run_id in (select id from giri) and c.state = 'suggested';
+  
   ```
   Con più giri: `values ('<giro1>'::uuid), ('<giro2>'::uuid)`. ⚠️ Una task
   riaperta così porta una riga `reopened`: da lì non si chiude più da sola
@@ -9254,3 +9283,94 @@ deploy o di un rollback che la tocca.
   **Rollback**: scendere d'immagine su `worker` e `server` è sicuro, nessun
   dato nuovo. Le chiusure fatte con le regole nuove restano (il rollback
   del giro del backfill è nella voce «Chiusure automatiche»).
+
+- **«Chiusure fra thread e per azione» (9 dic 2026)**: ramo
+  `feat/chiusure-fra-thread`, che unisce i rami `-worker` e `-app`
+  (design e piano in `docs/plans/2026-12-09-chiusure-fra-thread-*.md`).
+  - **Fra thread**: una mail INVIATA dal titolare in un altro thread,
+    successiva all'origine e con il progetto fra i suoi `scope_project_ids`,
+    può chiudere una proposta (il titolare deve esserne destinatario), una
+    task (`tickets.edit`) o una richiesta (`backlog.edit`).
+    - Candidate degli ultimi 30 giorni: 10 proposte, 10 task e 5 richieste.
+    - Freni: al più 1 voce chiusa fra thread per mail; due voci high → nessuna
+      chiusura.
+    - Un caso incerto diventa «Sembra fatta · mail» sulla card o una card di
+      Decide. Vale anche nello stesso thread, per scelta del maintainer.
+  - **Per azione**: le azioni di una proposta si chiudono una a una (id
+    `P1.1`, `X1.2`); la proposta resta aperta finché ne ha di aperte. Per
+    annullare un'azione si usa il «Riapri» della voce nata da quell'azione.
+  - **Regole della confidenza**: «c'è già / esiste già» detto in prima
+    persona dal titolare su quella voce è esplicito; detto al condizionale
+    o in modo generico resta low.
+  - **«Quale progetto?» senza lavoro non nasce più**: la classificazione
+    dice `uncertainWork`; con false la mail diventa `ignored` con outcome
+    `{ type: "no_work" }`.
+  - Regole in `docs/invariants/closures.md`; golden `closures` col CLI
+    pinnato, esiti nel README del golden.
+
+  **Migrazione 0263**, solo additiva: `email_proposals.auto_done` (jsonb) e
+  `closures.action_indices` (integer[]), nullable, più
+  `closures.cross_thread` (boolean, default false). Una chiusura o una card
+  da una mail di un altro thread mostra mittente ed estratto solo a chi è
+  fra gli indirizzi di quella mail; nello stesso thread resta la Scelta 7.
+  Nessuna env. Changeset
+  `mcp-azioni-fatte-da-sole` (patch di `@stubwise/mcp` e
+  `@stubwise/claude-plugin`): esce con Release dopo il merge, poi si
+  verifica con `npm view @stubwise/mcp version`.
+
+  **Ordine**:
+  1. backup;
+  2. `server`: applica la 0263, aspettare che sia healthy. Il worker
+     nomina le colonne nuove;
+  3. `worker`, senza lavoro vivo («Worker fail-on-restart»);
+  4. `caddy`: la card della proposta nel renderer.
+
+  **Dopo il deploy**:
+  1. Togli le card «Quale progetto?» rimaste senza lavoro. Gli id interi si
+     leggono da `email_proposals`. Prima la prova, poi lo stesso comando
+     senza `--dry`:
+     ```sh
+     docker compose exec worker node dist/google/close-choose-without-work.js --proposal <id> [--proposal <id>…] --dry
+     ```
+     Lo script rifiuta `not_choose`, `has_actions`, `not_open` e
+     `not_found`, ed è idempotente.
+  2. Il backfill sui progetti con voci chiuse in un altro thread o in
+     parte: `--dry --project <CODICE>`, la lista al maintainer e, al suo
+     sì, lo stesso comando senza `--dry`. Il rollback di un giro del
+     backfill (passo 2b compreso) è nella voce «Chiusure automatiche».
+
+  **Rollback**:
+  - Lo script dei «Quale progetto?»:
+    ```sql
+    update email_proposals set status = 'proposed', outcome = null
+     where id in (<id>) and outcome->>'by' = 'cleanup';
+    ```
+    Le card chiuse dallo script NON si riaprono da sole: si riaprono a mano
+    (`notifications.status = 'open'`).
+  - Scendere d'immagine NON è sicuro finché esistono righe nuove:
+    - un server vecchio ignora `auto_done`, quindi mostrerebbe da confermare
+      azioni già eseguite (conferma = doppioni);
+    - un worker vecchio leggerebbe una riga «suggested» per azione come
+      riguardante la proposta intera.
+    Prima di scendere, in quest'ordine:
+    1. fermare il worker (`docker compose stop worker`, senza lavoro vivo):
+       finché gira può chiudere altre azioni fra la verifica e la discesa;
+    2. elencare le proposte aperte con azioni già chiuse:
+       ```sql
+       select id, status, auto_done from email_proposals where auto_done is not null and status in ('classified', 'proposed');
+       ```
+       vanno al maintainer, che le decide o le ignora dall'app nuova, ancora
+       su;
+    3. togliere le righe che un'immagine vecchia leggerebbe male: le card
+       per azione o con fonte mail, e le chiusure per azione (un server
+       vecchio le mostrerebbe in «Chiuse da sole» con un «Riapri» che
+       riaprirebbe la proposta intera; la traccia resta in `auto_done` e
+       nelle righe `proposal:<id>` delle voci nate):
+       ```sql
+       delete from closures where target_kind = 'email_proposal'
+          and (action_indices is not null or (state = 'suggested' and source = 'email'))
+          and state in ('suggested', 'applied');
+       ```
+    Poi l'immagine vecchia di `worker`, e `server` e `caddy` insieme. La
+    0263 non si annulla: le tre colonne (nullable o con default) sono
+    innocue.

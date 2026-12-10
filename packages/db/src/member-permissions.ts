@@ -95,3 +95,21 @@ export function projectAccessSql(projectId: AnyColumn | SQL, userId: AnyColumn |
 export const projectAccessRowCounts: SQL<boolean> = sql<boolean>`(${projectAccess.source} <> 'api_key' and (${projectAccess.source} = 'member' or not exists (
   select 1 from ${users} u_r where u_r.id = ${projectAccess.userId} and u_r.is_agent
 )))`;
+
+/**
+ * Condizione SQL: l'utente `userId` (una colonna o un'espressione) ha
+ * `instance.full_admin` nel suo ruolo d'istanza. L'UNICA copia del predicato:
+ * la usano la visibilità delle card (`inbox-visibility.ts`), il routing,
+ * l'elenco utenti del server e (0263) lo scrittore delle chiusure; sta qui
+ * perché `db` non può importare `@stubwise/notifications`, che la ri-esporta.
+ * Le tabelle sono aliasate (`fa_u`, `fa_r`), così una colonna esterna di
+ * `users` passata come `userId` resta quella esterna.
+ */
+export function userIsFullAdmin(userId: AnyColumn | SQL): SQL {
+  return sql`exists (
+    select 1 from ${users} fa_u
+    inner join ${roles} fa_r on fa_r.id = fa_u.instance_role_id
+    where fa_u.id = ${userId}
+      and fa_r.permissions @> array['instance.full_admin']::text[]
+  )`;
+}

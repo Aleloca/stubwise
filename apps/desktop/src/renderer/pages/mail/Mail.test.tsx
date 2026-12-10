@@ -784,6 +784,27 @@ describe("Posta — conferma con e senza permesso", () => {
   });
 });
 
+describe("Posta — una proposta eseguita in parte (chiusure per azione, 0263)", () => {
+  it("le azioni chiuse da sole stanno nella riga compatta coi codici, «Sembra fatta · mail» sulla riga dell'azione, «Conferma» crea solo il resto", async () => {
+    await openMail(`/mail/${threadOf(MAIL_CASES.vrdPlans)}`, "p-laura");
+    const c = await card("mp-vrd-plans-partial");
+    // L'azione chiusa da sola non è una riga da scegliere; le altre due sì.
+    expect(c.querySelector('[data-action-row="0"]')).toBeNull();
+    expect(c.querySelector('[data-action-row="1"]')).not.toBeNull();
+    expect(c.querySelector('[data-action-row="2"]')).not.toBeNull();
+    await waitFor(() => expect(c.querySelector("[data-auto-done]")).toHaveTextContent("Done on their own · VRD-4"));
+    // «Sembra fatta» di una mail su UN'azione: sulla sua riga, non sull'intestazione; l'oggetto, mai il corpo.
+    const seems = c.querySelector('[data-action-row="2"] [data-seems-done-kind="mail"]');
+    expect(seems).toHaveTextContent("Seems done · email Booking rules for the classes");
+    expect(c.querySelectorAll("[data-seems-done]")).toHaveLength(1);
+    await userEvent.click(within(c).getByRole("button", { name: "Confirm" }));
+    const done = await card("mp-vrd-plans-partial");
+    await waitFor(() => expect(done).toHaveTextContent(/Confirmed by you/));
+    expect(state.tasks.some((t) => t.title === "Add the student discount to the monthly plan")).toBe(true);
+    expect(state.tasks.some((t) => t.title === "Publish the membership plans page")).toBe(false);
+  });
+});
+
 describe("Posta — allineamento, analisi, stati", () => {
   it("oltre 5 minuti la casella è vecchia: «may be behind Gmail» e «Refresh now»; aggiornata non lo è", async () => {
     await openMail("/mail", "p-matteo");

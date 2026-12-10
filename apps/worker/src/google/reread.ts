@@ -1,7 +1,7 @@
-import { closureTargetsOfThread, emailMessages, emailProposals, googleAccounts, type Db } from "@stubwise/db";
+import { closureTargetsOfThread, emailMessages, emailProposalRecipients, emailProposals, googleAccounts, type Db } from "@stubwise/db";
 import { resolveRecipientUserIds } from "@stubwise/notifications";
 import type { Language } from "@stubwise/shared";
-import { and, desc, eq, gt, inArray } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { AgentRunner } from "../agent/runner.js";
 import { NATIVE_TOOLS } from "../agent/native-tools.js";
@@ -46,7 +46,12 @@ import { isSentByMailbox } from "./sync.js";
  *   mail, ammesse e con `classification_state = 'done'` (una in attesa, anche
  *   per il cooldown, la leggerà la sua classificazione, che vede le voci
  *   aperte del thread): le {@link CLASSIFY_THREAD_MESSAGES} più RECENTI, come
- *   la classificazione, mostrate dalla più vecchia, ognuna con un id corto (`E1`…).
+ *   la classificazione, mostrate dalla più vecchia, ognuna con un id corto (`E1`…);
+ * - (0263, chiusure fra thread) anche le INVIATE di un destinatario delle
+ *   proposte in ALTRI thread, attribuite al loro progetto
+ *   (`scope_project_ids`), successive alla mail, ammesse e già classificate,
+ *   segnate «another conversation»: lo scrittore le accetta solo con le
+ *   condizioni fra thread. Una proposta con più azioni si mostra per azione.
  *
  * Il modello PROPONE (`{ target, by, reason, confidence }`, e `reason` si scarta), il codice DECIDE: un
  * `target` o un `by` sconosciuto si scarta, e ogni gruppo con lo stesso `by`
@@ -54,7 +59,7 @@ import { isSentByMailbox } from "./sync.js";
  * regole sono quindi quelle della posta, senza eccezioni: solo `high` chiude
  * da sola, tetti per mail e per thread, `sameMailboxThread`, la proposta
  * chiusa esegue le sue azioni come «Già fatta» con «Riapri», `low` su una
- * proposta non fa niente.
+ * proposta diventa «Sembra fatta · mail» (0263).
  *
  * Non lancia mai: un run fallito (provider, parse) lascia la proposta aperta
  * come prima, con una riga di log che porta solo id. Nessun testo della mail
@@ -77,6 +82,8 @@ export interface RereadReply {
   from: string;
   owner: boolean;
   text: string;
+  /** Fra thread (0263): un'inviata di un destinatario in un ALTRO thread. */
+  otherConversation?: boolean;
 }
 
 /** Il prompt: istruzioni fisse, voci e risposte FRA i delimitatori (nascono da email). */
@@ -90,6 +97,9 @@ export function buildRereadPrompt(lang: Language, input: { targets: readonly Sho
     "Return: {\"resolutions\": [{\"target\": \"P1\", \"by\": \"E1\", \"reason\": string, \"confidence\": \"high\"|\"low\"}]}",
     "- target: an open proposal listed under \"Open proposals\"; use ONLY their ids (P1, P2...).",
     "- by: the later reply that says it is done; use ONLY their ids (E1, E2...).",
+    "- A reply marked \"another conversation\" is an email the owner sent in a different thread of the same project: it resolves a",
+    "  proposal only if it explicitly says that exact piece of work is done.",
+    "- A proposal shown one action per line (P1.1, P1.2...): judge each action on its own.",
     "- For an open proposal the title lists its actions; what follows \"context:\" describes the email, not work to check.",
     "- confidence high only if the reply states it explicitly (\"resolved\", \"done\", \"it's online\", \"fixed\", \"sent\").",
     ...CLOSURE_CONFIDENCE_RULES,
@@ -103,7 +113,11 @@ export function buildRereadPrompt(lang: Language, input: { targets: readonly Sho
     ...closureTargetLines(input.targets, untrusted),
     "",
     "Later replies in the conversation (oldest first):",
-    ...input.replies.map((r) => `- ${r.shortId} | ${untrusted(r.from)}${r.owner ? " (the mailbox owner)" : ""}: ${untrusted(r.text)}`),
+    ...input.replies.map((r) =>
+      r.otherConversation
+        ? `- ${r.shortId} | (another conversation, sent by the mailbox owner) ${untrusted(r.from)}: ${untrusted(r.text)}`
+        : `- ${r.shortId} | ${untrusted(r.from)}${r.owner ? " (the mailbox owner)" : ""}: ${untrusted(r.text)}`,
+    ),
     EMAIL_DELIMITER_END,
   ].join("\n");
 }
@@ -171,13 +185,39 @@ export async function rereadLaterReplies(deps: RereadDeps, input: { emailMessage
       .limit(CLASSIFY_THREAD_MESSAGES)
       // Le più recenti (la «fatto» chiude un thread), mostrate dalla più vecchia.
       .then((rows) => rows.reverse());
-    if (later.length === 0) return none;
+    // Fra thread (0263, design parte A §3): le inviate di un DESTINATARIO delle
+    // proposte in altri thread, attribuite al loro progetto, successive alla
+    // mail, ammesse e già classificate; le più recenti, fino al tetto.
+    const projectIds = [...new Set(own.map((p) => p.projectId))];
+    const elsewhere = await deps.db
+      .select({ message: emailMessages })
+      .from(emailMessages)
+      .innerJoin(googleAccounts, eq(googleAccounts.id, emailMessages.accountId))
+      .where(
+        and(
+          sql`'SENT' = any(${emailMessages.labels})`,
+          sql`not (${emailMessages.accountId} = ${message.accountId} and ${emailMessages.threadId} = ${message.threadId})`,
+          gt(emailMessages.receivedAt, message.receivedAt),
+          eq(emailMessages.admitted, true),
+          eq(emailMessages.kind, "email"),
+          eq(emailMessages.classificationState, "done"),
+          sql`${emailMessages.scopeProjectIds} && ${sql.raw(`'{${projectIds.join(",")}}'`)}::uuid[]`,
+          sql`exists (select 1 from ${emailProposalRecipients} r where r.user_id = ${googleAccounts.userId} and r.proposal_id in (${sql.join(
+            own.map((p) => sql`${p.id}::uuid`),
+            sql`, `,
+          )}))`,
+        ),
+      )
+      .orderBy(desc(emailMessages.receivedAt), desc(emailMessages.id))
+      .limit(CLASSIFY_THREAD_MESSAGES)
+      .then((rows) => rows.map((r) => r.message).reverse());
+    if (later.length === 0 && elsewhere.length === 0) return none;
     const maxPerDay = deps.maxPerDay ?? DEFAULT_GMAIL_MAX_PER_DAY;
     if (maxPerDay > 0 && (await countClassifyRunsSince(deps.db, message.accountId, 24)) >= maxPerDay) {
       logger.warn(`google: rilettura della mail ${message.id} saltata: tetto giornaliero della casella raggiunto`);
       return none;
     }
-    const replies = later.map((m, i) => ({ row: m, shortId: `E${i + 1}` }));
+    const replies = [...later.map((m) => ({ row: m, other: false })), ...elsewhere.map((m) => ({ row: m, other: true }))].map((r, i) => ({ ...r, shortId: `E${i + 1}` }));
     const lang = deps.lang ?? (await getContentLanguage(deps.db));
     const prompt = buildRereadPrompt(lang, {
       targets,
@@ -186,6 +226,7 @@ export async function rereadLaterReplies(deps: RereadDeps, input: { emailMessage
         from: r.row.fromName ? `${r.row.fromName} <${r.row.fromAddress}>` : r.row.fromAddress,
         owner: isSentByMailbox({ labelIds: r.row.labels }),
         text: (r.row.textExcerpt ?? "").slice(0, CLASSIFY_THREAD_MESSAGE_CHARS),
+        ...(r.other ? { otherConversation: true } : {}),
       })),
     });
 
@@ -231,10 +272,11 @@ export async function rereadLaterReplies(deps: RereadDeps, input: { emailMessage
       groups.set(reply.id, [...(groups.get(reply.id) ?? []), { target: r.target, confidence: r.confidence }]);
     }
     if (dropped > 0) logger.warn(`google: rilettura della mail ${message.id}: ${dropped} risoluzioni scartate (risposta non mostrata)`);
-    const [owner] = await deps.db.select({ email: googleAccounts.email }).from(googleAccounts).where(eq(googleAccounts.id, message.accountId));
     let closed = 0;
     for (const [replyId, resolutions] of groups) {
-      const reply = later.find((m) => m.id === replyId)!;
+      const reply = [...byShortId.values()].find((m) => m.id === replyId)!;
+      // La casella della RISPOSTA (fra thread può essere un'altra casella del destinatario).
+      const [owner] = await deps.db.select({ email: googleAccounts.email }).from(googleAccounts).where(eq(googleAccounts.id, reply.accountId));
       const mailRecipientIds = await resolveRecipientUserIds(deps.db, [reply.fromAddress, ...reply.toAddresses, ...(reply.ccAddresses ?? []), owner?.email]);
       const stats = await applyResolutions(deps.db, {
         emailMessageId: reply.id,

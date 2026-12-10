@@ -135,6 +135,12 @@ export interface MailProposalActionsOutput {
   skipped: MailProposal["results"];
   /** Le task e le richieste nate chiuse (solo `already_done`), con l'id della chiusura se richiesto. */
   bornClosed: { kind: "task" | "request"; id: string; closureId: string | null }[];
+  /**
+   * Per ogni azione eseguita, nell'ordine: il suo indice fra le azioni della
+   * proposta (`indices`) e il risultato (null se saltata). Serve alla chiusura
+   * per azione (0263), che ricorda cosa è nato da quale azione.
+   */
+  perAction: { index: number; result: MailProposal["results"][number] | null }[];
 }
 
 /**
@@ -150,7 +156,15 @@ export async function runMailProposalActions(tx: DbOrTx, input: MailProposalActi
   const results: MailProposal["results"] = [];
   const skipped: MailProposal["results"] = [];
   const bornClosed: MailProposalActionsOutput["bornClosed"] = [];
+  const perAction: MailProposalActionsOutput["perAction"] = [];
   for (const [position, action] of input.actions.entries()) {
+    const before = results.length;
+    await runOne(position, action);
+    perAction.push({ index: input.indices[position] ?? position, result: results.length > before ? results[results.length - 1]! : null });
+  }
+  return { results, skipped, bornClosed, perAction };
+
+  async function runOne(position: number, action: MailProposalActionsInput["actions"][number]): Promise<void> {
     const a = action.args;
     switch (action.type) {
       case "create_task": {
@@ -269,7 +283,6 @@ export async function runMailProposalActions(tx: DbOrTx, input: MailProposalActi
         throw new MailActionFailed("invalid_action");
     }
   }
-  return { results, skipped, bornClosed };
 }
 
 /**
@@ -312,7 +325,7 @@ export function mailProposalCloseExecutor(
     skipUpdatesTouchedSinceProposal?: boolean;
   } = {},
 ): ProposalExecutor {
-  return async (tx, { proposalId, emailMessageId }): Promise<ProposalExecution> => {
+  return async (tx, { proposalId, emailMessageId, indices }): Promise<ProposalExecution> => {
     const [row] = await tx
       .select({
         proposal: emailProposals,
@@ -334,7 +347,11 @@ export function mailProposalCloseExecutor(
     if (row.archivedAt) return { executed: false, reason: "project_archived" };
     const stored = row.proposal.classification as { actions?: StoredMailAction[]; choose?: unknown };
     if (stored.choose) return { executed: false, reason: "choose_project" };
-    const actions = (stored.actions ?? []).map((a) => ({ type: a.type, args: (a.args ?? {}) as Record<string, unknown> }));
+    const all = (stored.actions ?? []).map((a) => ({ type: a.type, args: (a.args ?? {}) as Record<string, unknown> }));
+    // Chiusura per azione (0263): solo le azioni indicate, con il loro indice
+    // fra quelle della proposta (la chiave del `record_decision` resta quella).
+    const chosen = indices ? indices.filter((i) => i >= 0 && i < all.length) : all.map((_, i) => i);
+    const actions = chosen.map((i) => all[i]!);
     if (actions.length === 0) return { executed: false, reason: "no_actions" };
     // Un incaricato che non vede il progetto: la conferma lo rifiuterebbe
     // (`invalid_assignee`) e chiederebbe a una persona. Qui nessuno può scegliere.
@@ -361,7 +378,7 @@ export function mailProposalCloseExecutor(
       proposal: row.proposal,
       projectCode: row.projectCode,
       actions,
-      indices: actions.map((_, i) => i),
+      indices: chosen,
       mode: "already_done",
       actorId: null,
       requesterId: row.mailboxOwnerId,
@@ -379,6 +396,7 @@ export function mailProposalCloseExecutor(
       results: out.results.map((r) => ({ kind: r.kind, id: r.id, code: r.code })),
       skipped: out.skipped.map((r) => ({ kind: r.kind, id: r.id, code: r.code })),
       bornClosed: out.bornClosed.map((b) => ({ kind: b.kind, id: b.id, closureId: b.closureId! })),
+      perAction: out.perAction.map((a) => ({ index: a.index, result: a.result ? { kind: a.result.kind, id: a.result.id, code: a.result.code } : null })),
     };
   };
 }

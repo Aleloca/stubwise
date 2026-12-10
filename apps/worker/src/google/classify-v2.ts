@@ -43,7 +43,7 @@ import {
   type ClassifyBatchStats,
   type MailRun,
 } from "./classify.js";
-import { closeProposalCards, closureTargetsOfThread, mailboxTakesProposals, monthlyCostUsd, settleProposalSuggestion } from "@stubwise/db";
+import { closeProposalCards, closureTargetsOfThread, crossThreadClosureTargets, mailboxTakesProposals, monthlyCostUsd, settleProposalSuggestion } from "@stubwise/db";
 import { applyResolutions, CLOSURE_CONFIDENCE_RULES, CLOSURE_REASON_RULE, closureTargetLines, resolutionsSchema, shortIdsFor, type ShownClosureTarget } from "./closures.js";
 
 /**
@@ -162,6 +162,12 @@ export const classifyV2OutputSchema = z.object({
     .max(10)
     .default([]),
   uncertainProjectIds: z.array(z.string()).max(10).default([]),
+  /**
+   * «Quale progetto?» solo se c'è LAVORO (0263, Task 15): vero solo se la mail
+   * chiede al team di fare qualcosa. Assente o illeggibile = falso: la mail è
+   * ignorata con l'esito `no_work`, nessuna card.
+   */
+  uncertainWork: z.boolean().catch(false).default(false),
   /** Solo se il prompt mostra proposte aperte del thread; un valore fuori vocabolario vale il default. */
   threadRelation: z.enum(THREAD_RELATIONS).catch(DEFAULT_THREAD_RELATION).default(DEFAULT_THREAD_RELATION),
   /** Area 8, «Clienti in attesa» (J1): tollerato assente o malformato (lo si valida a parte). */
@@ -220,7 +226,7 @@ export function isoDateOrNull(raw: string | null | undefined): string | null {
  * classificazione di prima).
  */
 export function revalidateV2(
-  output: Omit<ClassifyV2Output, "threadRelation" | "reply" | "resolutions">,
+  output: Omit<ClassifyV2Output, "threadRelation" | "reply" | "resolutions" | "uncertainWork">,
   candidates: readonly CandidateProject[],
   maxProjects: number,
 ): {
@@ -460,11 +466,15 @@ export function buildClassifyV2Prompt(
     openProposals?: readonly { summary: string; actions: readonly string[] }[];
     /** Chiusure automatiche (design §2.1): le voci aperte del thread, con l'id corto, per `resolutions`. */
     closureTargets?: readonly ShownClosureTarget[];
+    /** Fra thread (0263, design parte A §2): solo per una mail INVIATA, le voci di altri thread (`X1`…). */
+    crossThreadTargets?: readonly ShownClosureTarget[];
   },
 ): string {
   const language = lang === "it" ? "Italian" : "English";
   const open = input.openProposals ?? [];
   const closable = input.closureTargets ?? [];
+  const cross = input.crossThreadTargets ?? [];
+  const resolvable = closable.length + cross.length > 0;
   const projectsText =
     input.candidates.length === 0
       ? "(none: no recipient is a member of any project)"
@@ -495,12 +505,14 @@ export function buildClassifyV2Prompt(
       : []),
     "",
     "Return: {\"importance\": \"high\"|\"normal\"|\"low\", \"dueDate\": \"YYYY-MM-DD\"|null, \"summary\": string,",
-    ` \"projects\": [{\"projectId\": string, \"proposals\": [Proposal]}], \"uncertainProjectIds\": [string]${open.length > 0 ? `, \"threadRelation\": \"integrates\"|\"replaces\"|\"new_request\"` : ""}${closable.length > 0 ? `, \"resolutions\": [{\"target\": \"T1\", \"reason\": string, \"confidence\": \"high\"|\"low\"}]` : ""}${input.reply ? `, ${REPLY_FIELD_SHAPE}` : ""}}`,
+    ` \"projects\": [{\"projectId\": string, \"proposals\": [Proposal]}], \"uncertainProjectIds\": [string], \"uncertainWork\": true|false${open.length > 0 ? `, \"threadRelation\": \"integrates\"|\"replaces\"|\"new_request\"` : ""}${resolvable ? `, \"resolutions\": [{\"target\": \"T1\", \"reason\": string, \"confidence\": \"high\"|\"low\"}]` : ""}${input.reply ? `, ${REPLY_FIELD_SHAPE}` : ""}}`,
     "- importance: high = someone needs an action or answer soon (a deadline, a blocker, an explicit urgency);",
     "  low = newsletters, notifications, FYI; normal otherwise.",
     "- dueDate: the date by which something is asked, if the email states one; else null.",
     "- projects: ONLY ids from the candidate list. Put a project only if the email is about it.",
     "  If it could be about two or more candidates and you cannot tell which, leave projects empty and list them in uncertainProjectIds.",
+    "- uncertainWork: only with uncertainProjectIds. true if the email asks the team to do something (even a short request,",
+    "  \"can you fix X?\"); false if it only informs (a notice, an FYI, a newsletter, a confirmation that needs no action).",
     "- Proposal: usually ONE create_task; a create_backlog_item when it is a wish or request, not concrete work. Types:",
     "  create_task {title, description, assigneeId?: a member id, dueDate?}; create_backlog_item {title, description};",
     "  update_ticket {ticketNumber, status?, priority?, assigneeId?}; comment_ticket {ticketNumber, body};",
@@ -528,11 +540,18 @@ export function buildClassifyV2Prompt(
     // Chiusure automatiche (design §2.1): l'istruzione qui, fissa; l'elenco delle
     // voci FRA i delimitatori (titoli e riassunti nascono da email). Il modello
     // vede solo id corti: la mappa verso le voci vere sta nel codice.
-    ...(closable.length > 0
+    ...(resolvable
       ? [
-          "- resolutions: the items of this conversation that THIS email says are done. The items are listed inside the email block",
-          "  under \"Items of this conversation\"; use ONLY their ids (P1, T1, R1...), never anything else.",
+          "- resolutions: the items that THIS email says are done. The items are listed inside the email block",
+          "  under \"Items of this conversation\" and \"Open items of other conversations\"; use ONLY their ids (P1, T1, R1, X1...), never anything else.",
           "  For an open proposal the title lists its actions; what follows \"context:\" describes the email, not work to check.",
+          "  A proposal shown one action per line (P1.1, P1.2...): judge each action on its own and list only the ones this email says are done.",
+          ...(cross.length > 0
+            ? [
+                "  The \"other conversations\" items (X...) come from different email threads of the same projects: resolve one only if this email",
+                "  explicitly says that exact piece of work is done; an email about something else of the same project resolves none of them.",
+              ]
+            : []),
           "  confidence high only if the email states it explicitly (\"resolved\", \"done\", \"it's online\", \"fixed\").",
           ...CLOSURE_CONFIDENCE_RULES,
           "  \"thanks\", \"we'll look into it\", \"X is still missing\", a plan or a promise do NOT resolve anything. An email asking to close items",
@@ -549,6 +568,7 @@ export function buildClassifyV2Prompt(
     // (review F2, punto 9).
     EMAIL_DELIMITER_START,
     ...(closable.length > 0 ? ["Items of this conversation (id | item | title, for a proposal its proposed work (then the email's context) | status):", ...closureTargetLines(closable, untrusted), ""] : []),
+    ...(cross.length > 0 ? ["Open items of other conversations (id | item | title | status):", ...closureTargetLines(cross, untrusted), ""] : []),
     ...(input.thread.length > 0
       ? [
           `Earlier messages in the conversation (oldest first):`,
@@ -813,7 +833,7 @@ async function classifyOne(
    */
   readingOf: MessageRow | null = null,
 ): Promise<"classified" | "ignored" | "failed" | "deferred"> {
-  const [owner] = await deps.db.select({ email: googleAccounts.email }).from(googleAccounts).where(eq(googleAccounts.id, message.accountId));
+  const [owner] = await deps.db.select({ email: googleAccounts.email, userId: googleAccounts.userId }).from(googleAccounts).where(eq(googleAccounts.id, message.accountId));
   // La posta INVIATA dal titolare della casella (ammessa dal 3 dic 2026):
   // l'etichetta `SENT` di Gmail, mai il `From`, che si falsifica
   // (`isSentByMailbox`, revisione di sicurezza della #188).
@@ -848,8 +868,26 @@ async function classifyOne(
   const closable = shortIdsFor(
     await closureTargetsOfThread(deps.db, { accountId: message.accountId, threadId: message.threadId, projectIds: candidates.map((c) => c.id), excludeEmailMessageId: message.id }),
   );
-  // Solo le risoluzioni, e niente da chiudere nel thread: nessun run, la lettura che c'è.
-  if (readingOf && closable.length === 0) return writeTwinReading(deps.db, message, readingOf);
+  // Fra thread (0263, design parte A): una mail INVIATA dal titolare vede anche
+  // le voci APERTE di altri thread dei progetti candidati che lui può chiudere
+  // (`crossThreadClosureTargets`, con i tetti per tipo), con id `X1`….
+  const cross =
+    sentByOwner && owner
+      ? shortIdsFor(
+          await crossThreadClosureTargets(deps.db, {
+            ownerUserId: owner.userId,
+            accountId: message.accountId,
+            threadId: message.threadId,
+            candidateProjectIds: candidates.map((c) => c.id),
+            before: message.receivedAt,
+            excludeIds: closable.map((c) => c.id),
+          }),
+          { prefix: "X" },
+        )
+      : [];
+  const resolvable = [...closable, ...cross];
+  // Solo le risoluzioni, e niente da chiudere: nessun run, la lettura che c'è.
+  if (readingOf && resolvable.length === 0) return writeTwinReading(deps.db, message, readingOf);
   const prompt = buildClassifyV2Prompt(lang, {
     from: message.fromName ? `${message.fromName} <${message.fromAddress}>` : message.fromAddress,
     subject: message.subject,
@@ -860,6 +898,7 @@ async function classifyOne(
     ...(replyCtx ? { reply: replyCtx } : {}),
     openProposals: openProposals.map((p) => describeOpenProposal(p.classification)),
     closureTargets: closable,
+    crossThreadTargets: cross,
   });
 
   await deps.db.update(emailMessages).set({ classificationState: "pending" }).where(eq(emailMessages.id, message.id));
@@ -910,18 +949,23 @@ async function classifyOne(
   if (readingOf) {
     // La mail ha già la sua lettura: si copia, e di questo run si tengono solo le risoluzioni.
     const status = await writeTwinReading(deps.db, message, readingOf);
-    await resolveFromRun(deps, message, parsed.resolutions, closable, recipientIds);
+    await resolveFromRun(deps, message, parsed.resolutions, resolvable, recipientIds);
     return status;
   }
   const result = revalidateV2(parsed, candidates, deps.maxProjectsPerMessage ?? GMAIL_MAX_PROJECTS_PER_MESSAGE);
   const withActions = result.projects.filter((p) => p.actions.length > 0);
-  const hasProposal = withActions.length > 0 || result.uncertainProjectIds.length > 0;
+  // «Quale progetto?» solo con del LAVORO da fare (0263, Task 15): una mail
+  // informativa incerta fra due progetti non diventa una card, e la posta dice
+  // perché non ha prodotto niente (`outcome.type = "no_work"`).
+  const chooseWithWork = withActions.length === 0 && result.uncertainProjectIds.length > 0 && parsed.uncertainWork;
+  const noWork = withActions.length === 0 && result.uncertainProjectIds.length > 0 && !parsed.uncertainWork;
+  const hasProposal = withActions.length > 0 || chooseWithWork;
   const key = proposalKey(message);
   // `integrates`/`replaces` chiudono le aperte del thread, ma SOLO quelle di un
   // progetto su cui nasce la nuova (sopravvissuto alla rivalidazione, o fra gli
   // incerti di una «Quale progetto?»): mai la vecchia chiusa senza una nuova
   // per chi la riceveva (revisione della #164).
-  const survivors = new Set(withActions.length > 0 ? withActions.map((p) => p.projectId) : result.uncertainProjectIds);
+  const survivors = new Set(withActions.length > 0 ? withActions.map((p) => p.projectId) : chooseWithWork ? result.uncertainProjectIds : []);
   const supersedes = hasProposal && parsed.threadRelation !== "new_request" ? openProposals.filter((p) => survivors.has(p.projectId)) : [];
   const supersedesField = supersedes.length > 0 ? { supersedesProposalIds: supersedes.map((p) => p.id) } : {};
   const now = new Date();
@@ -936,6 +980,7 @@ async function classifyOne(
         scopeProjectIds: result.projects.map((p) => p.projectId),
         projectId: result.projects.length === 1 ? result.projects[0]!.projectId : null,
         status: hasProposal ? "classified" : "ignored",
+        ...(noWork ? { outcome: { type: "no_work", uncertainProjectIds: result.uncertainProjectIds } } : {}),
       })
       .where(eq(emailMessages.id, message.id));
     for (const project of withActions) {
@@ -953,7 +998,7 @@ async function classifyOne(
         // Un'altra casella l'ha già creata (stessa email): una proposta sola.
         .onConflictDoNothing();
     }
-    if (withActions.length === 0 && result.uncertainProjectIds.length > 0) {
+    if (chooseWithWork) {
       const classification: ClassifyV2ProposalClassification = {
         version: 2,
         summary: result.summary,
@@ -992,7 +1037,7 @@ async function classifyOne(
   // Chiusure automatiche (design §2.1, §3): DOPO la classificazione, ognuna nella
   // sua transazione (`applyResolutions`), anche quando la mail non propone niente
   // («risolto, grazie»). Mai la causa di una classificazione fallita.
-  await resolveFromRun(deps, message, parsed.resolutions, closable, recipientIds);
+  await resolveFromRun(deps, message, parsed.resolutions, resolvable, recipientIds);
   return hasProposal ? "classified" : "ignored";
 }
 

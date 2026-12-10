@@ -200,8 +200,11 @@ function applyEdits(action: StoredAction, edit: Record<string, unknown>): Stored
 
 type ConfirmInput = { indices?: number[] | undefined; edits?: Record<string, Record<string, unknown>> | undefined };
 
-export function confirmMailProposal(db: Db, viewer: Viewer, id: string, input: ConfirmInput, lang: Language): Promise<DecideResult> {
-  return executeMailProposal(db, viewer, id, input, lang, false);
+/** SOLO per i test: gira fra le letture e il lock della transazione (la corsa con il worker, 0263). */
+type ExecuteHooks = { beforeLock?: () => Promise<void> };
+
+export function confirmMailProposal(db: Db, viewer: Viewer, id: string, input: ConfirmInput, lang: Language, hooks: ExecuteHooks = {}): Promise<DecideResult> {
+  return executeMailProposal(db, viewer, id, input, lang, false, hooks);
 }
 
 /**
@@ -209,8 +212,8 @@ export function confirmMailProposal(db: Db, viewer: Viewer, id: string, input: C
  * già chiusi. Un id che non è una proposta condivisa della posta va al
  * calendario, come la conferma (`decideLegacy` → `decideCalendar`).
  */
-export function alreadyDoneMailProposal(db: Db, viewer: Viewer, id: string, input: ConfirmInput, lang: Language): Promise<DecideResult> {
-  return executeMailProposal(db, viewer, id, input, lang, true);
+export function alreadyDoneMailProposal(db: Db, viewer: Viewer, id: string, input: ConfirmInput, lang: Language, hooks: ExecuteHooks = {}): Promise<DecideResult> {
+  return executeMailProposal(db, viewer, id, input, lang, true, hooks);
 }
 
 async function executeMailProposal(
@@ -220,6 +223,7 @@ async function executeMailProposal(
   input: ConfirmInput,
   lang: Language,
   alreadyDone: boolean,
+  hooks: ExecuteHooks = {},
 ): Promise<DecideResult> {
   const loaded = await loadDecidable(db, viewer, id);
   if (!loaded) {
@@ -238,8 +242,15 @@ async function executeMailProposal(
   if (stored.choose) return { ok: false, error: "invalid_selection" };
   const all = stored.actions ?? [];
 
-  const indices = input.indices ?? all.map((_, i) => i);
-  if (indices.length === 0 || new Set(indices).size !== indices.length || indices.some((i) => !Number.isInteger(i) || i < 0 || i >= all.length)) {
+  // Chiusura per azione (0263, Task 11): le azioni chiuse DA SOLE non si
+  // rifanno. Senza `indices` si agisce sul RESTO; un indice chiuso è un errore.
+  const closed = new Set((proposal.autoDone ?? []).map((r) => r.index));
+  const indices = input.indices ?? all.map((_, i) => i).filter((i) => !closed.has(i));
+  if (
+    indices.length === 0 ||
+    new Set(indices).size !== indices.length ||
+    indices.some((i) => !Number.isInteger(i) || i < 0 || i >= all.length || closed.has(i))
+  ) {
     return { ok: false, error: "invalid_selection" };
   }
   const chosen: StoredAction[] = [];
@@ -270,17 +281,36 @@ async function executeMailProposal(
   const subject = message.subject ?? t(lang, "email.input.none");
   const isMeeting = proposal.audience === "meeting_invitees";
 
+  await hooks.beforeLock?.();
   try {
     return await db.transaction(async (tx) => {
-      const [locked] = await tx.select({ status: emailProposals.status, decidedBy: emailProposals.decidedByUserId }).from(emailProposals).where(eq(emailProposals.id, id)).for("update");
+      const [locked] = await tx
+        .select({ status: emailProposals.status, decidedBy: emailProposals.decidedByUserId, autoDone: emailProposals.autoDone, results: emailProposals.results })
+        .from(emailProposals)
+        .where(eq(emailProposals.id, id))
+        .for("update");
       if (!locked || !OPEN.has(locked.status)) {
         return { ok: false as const, error: "already_handled" as const, decidedBy: await decidedByOf(db, locked?.decidedBy ?? null) };
+      }
+      // Sotto il lock: il worker può aver chiuso un'azione fra la lettura e qui. Chi ha
+      // SCELTO un'azione ora chiusa riceve `invalid_selection`; chi non ha scelto niente
+      // («il resto») conferma il resto di adesso, se ne resta.
+      const closedNow = new Set((locked.autoDone ?? []).map((r) => r.index));
+      let finalIndices = indices;
+      let finalChosen = chosen;
+      if (input.indices === undefined) {
+        const keep = indices.flatMap((index, k) => (closedNow.has(index) ? [] : [{ index, action: chosen[k]! }]));
+        finalIndices = keep.map((x) => x.index);
+        finalChosen = keep.map((x) => x.action);
+        if (finalIndices.length === 0) return { ok: false as const, error: "invalid_selection" as const };
+      } else if (indices.some((i) => closedNow.has(i))) {
+        return { ok: false as const, error: "invalid_selection" as const };
       }
       const { results } = await runMailProposalActions(tx, {
         proposal,
         projectCode: project?.code ?? null,
-        actions: chosen,
-        indices,
+        actions: finalChosen,
+        indices: finalIndices,
         mode: alreadyDone ? "already_done" : "confirm",
         actorId: viewer.id,
         requesterId: viewer.id,
@@ -296,8 +326,10 @@ async function executeMailProposal(
           status: "actioned",
           decidedByUserId: viewer.id,
           decidedAt: new Date(),
-          confirmedIndices: indices.length < all.length ? indices : null,
-          results,
+          // La conferma di una persona dopo una chiusura parziale: gli indici chiusi da soli più quelli
+          // scelti (null = tutte, come prima). I risultati si accumulano a quelli delle azioni chiuse.
+          confirmedIndices: confirmedIndicesOf([...closedNow, ...finalIndices], all.length),
+          results: [...(closedNow.size > 0 ? (locked.results ?? []) : []), ...results],
           // «Già fatta»: l'esito distinto, letto a lettura (`isAlreadyDoneOutcome`).
           ...(alreadyDone ? { outcome: { type: "already_done" } } : {}),
         })
@@ -345,7 +377,16 @@ async function executeMailProposal(
   }
 }
 
-/** «Ignora»: chiude la proposta per tutti. Chi la vede può ignorarla. */
+/** Gli indici confermati, ordinati; null se coprono tutte le azioni (la forma di prima). */
+function confirmedIndicesOf(indices: readonly number[], total: number): number[] | null {
+  const sorted = [...new Set(indices)].sort((a, b) => a - b);
+  return sorted.length < total ? sorted : null;
+}
+
+/**
+ * «Ignora»: chiude la proposta per tutti. Chi la vede può ignorarla. Dopo una
+ * chiusura parziale le voci nate dalle azioni chiuse restano dove sono (0263).
+ */
 export async function ignoreMailProposal(db: Db, viewer: Viewer, id: string): Promise<DecideResult> {
   const loaded = await loadDecidable(db, viewer, id);
   if (!loaded) return (await decideLegacy(db, viewer.id, id, { kind: "ignore" })) ?? { ok: false, error: "not_found" };
@@ -499,7 +540,7 @@ async function publishHandedCards(
  * che vede il progetto di arrivo; le azioni sono tutte spostabili; sul
  * progetto di arrivo non c'è già una proposta per questa email.
  */
-export async function reassignMailProposal(db: Db, viewer: Viewer, id: string, targetProjectId: string): Promise<DecideResult> {
+export async function reassignMailProposal(db: Db, viewer: Viewer, id: string, targetProjectId: string, hooks: ExecuteHooks = {}): Promise<DecideResult> {
   const loaded = await loadDecidable(db, viewer, id);
   if (!loaded) return (await decideLegacy(db, viewer.id, id, { kind: "reassign", projectId: targetProjectId })) ?? { ok: false, error: "not_found" };
   if (!loaded.isRecipient) return { ok: false, error: "not_found" };
@@ -508,12 +549,17 @@ export async function reassignMailProposal(db: Db, viewer: Viewer, id: string, t
   const stored = proposal.classification as { actions?: StoredAction[]; choose?: unknown; summary?: string };
   const actions = stored.actions ?? [];
   if (stored.choose || actions.length === 0 || !actions.every((a) => PORTABLE.has(a.type))) return { ok: false, error: "invalid_selection" };
+  // Eseguita in parte (0263): spostarla separerebbe le voci nate dalla loro proposta.
+  if ((proposal.autoDone ?? []).length > 0) return { ok: false, error: "invalid_selection" };
   if (targetProjectId === proposal.projectId || !(await projectPermissionsOfUser(db, viewer.id, targetProjectId))) {
     return { ok: false, error: "invalid_target" };
   }
+  await hooks.beforeLock?.();
   return db.transaction(async (tx) => {
-    const [locked] = await tx.select({ status: emailProposals.status }).from(emailProposals).where(eq(emailProposals.id, id)).for("update");
+    const [locked] = await tx.select({ status: emailProposals.status, autoDone: emailProposals.autoDone }).from(emailProposals).where(eq(emailProposals.id, id)).for("update");
     if (!locked || !OPEN.has(locked.status)) return { ok: false as const, error: "already_handled" as const, decidedBy: null };
+    // Sotto il lock: il worker può aver chiuso un'azione dopo il controllo qui sopra (0263).
+    if ((locked.autoDone ?? []).length > 0) return { ok: false as const, error: "invalid_selection" as const };
     const [created] = await tx
       .insert(emailProposals)
       .values({

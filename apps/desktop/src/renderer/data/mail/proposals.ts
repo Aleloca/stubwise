@@ -126,9 +126,22 @@ function outsidersOf(p: MailProposal, actions: ProposedAction[]): string[] {
  * non di calendario né da scegliere, da un'email che chi guarda riceve, con
  * sole azioni portabili.
  */
+/** Gli indici delle azioni chiuse DA SOLE (0263): i bottoni agiscono sul resto. */
+function closedIndexes(p: MailProposal): Set<number> {
+  return new Set((p.autoDone ?? []).map((d) => d.index));
+}
+
+/** Le azioni ancora aperte (non chiuse da sole). */
+function openActions(p: MailProposal): ProposedAction[] {
+  const closed = closedIndexes(p);
+  return p.actions.filter((_, i) => !closed.has(i));
+}
+
 function reassignable(me: string, p: MailProposal): boolean {
   return (
     p.status === "open" &&
+    // Eseguita in parte (0263): spostarla separerebbe le voci nate dalla loro proposta.
+    closedIndexes(p).size === 0 &&
     p.source !== "calendar" &&
     !isChoosing(p) &&
     isProposalRecipient(me, p) &&
@@ -137,7 +150,8 @@ function reassignable(me: string, p: MailProposal): boolean {
 }
 
 function canConfirmNow(me: string, p: MailProposal): boolean {
-  return isPending(p) && !isChoosing(p) && canDo(me, p, p.actions);
+  const rest = openActions(p);
+  return isPending(p) && !isChoosing(p) && rest.length > 0 && canDo(me, p, rest);
 }
 
 /**
@@ -204,7 +218,7 @@ function viewOf(
     proposal,
     canConfirm,
     // «Già fatta»: la regola della conferma, con `backlog.edit` per una richiesta (come il server).
-    canAlreadyDone: canConfirm && canMarkAlreadyDone(me, p, p.actions),
+    canAlreadyDone: canConfirm && canMarkAlreadyDone(me, p, openActions(p)),
     canHand: p.status === "open" && p.source !== "calendar" && !isChoosing(p) && !canConfirm,
     // Come il server: un progetto di arrivo che chi guarda VEDE (anche da full admin), non solo di cui è membro.
     canReassign: reassignable(me, p) && [...visibleProjectIds(me)].some((id) => id !== p.projectId),
@@ -373,12 +387,14 @@ function chosenActions(
   p: MailProposal,
   input: ConfirmMailProposalInput,
 ): { actions: ProposedAction[]; indexes: number[] | null } {
-  const all = p.actions.map((_, i) => i);
+  // Come il server (0263): le azioni chiuse da sole non si rifanno; senza indici, il resto.
+  const closed = closedIndexes(p);
+  const all = p.actions.map((_, i) => i).filter((i) => !closed.has(i));
   const indexes =
     input.actionIndexes === undefined
       ? all
       : [...new Set(input.actionIndexes)].sort((a, b) => a - b);
-  if (indexes.length === 0 || indexes.some((i) => !Number.isInteger(i) || !p.actions[i])) {
+  if (indexes.length === 0 || indexes.some((i) => !Number.isInteger(i) || !p.actions[i] || closed.has(i))) {
     throw invalid("selection");
   }
   const isRecord = (x: unknown): x is Record<string, unknown> =>
@@ -410,7 +426,14 @@ function chosenActions(
     }
     return action;
   });
-  return { actions, indexes: indexes.length === p.actions.length ? null : indexes };
+  // Gli indici confermati: quelli chiusi da soli più gli scelti (null = tutte, come prima).
+  const confirmed = [...new Set([...closed, ...indexes])].sort((a, b) => a - b);
+  return { actions, indexes: confirmed.length === p.actions.length ? null : confirmed };
+}
+
+/** I codici di ciò che è nato: quelli delle azioni chiuse da sole, poi quelli di adesso (come il server accumula). */
+function accumulatedCodes(p: MailProposal, codes: string[]): string[] {
+  return [...(p.autoDone ?? []).flatMap((d) => (d.result?.code ? [d.result.code] : [])), ...codes];
 }
 
 /**
@@ -493,7 +516,7 @@ export async function confirmMailProposal(
   // Entrare nel progetto è un'appartenenza, con la sua voce nel registro.
   for (const personId of adding) writeJoin(me, p.projectId, personId, contributor);
   decide(p, me, "confirmed");
-  p.resultCodes = result.codes;
+  p.resultCodes = accumulatedCodes(p, result.codes);
   if (indexes) p.confirmedActions = indexes;
   return { status: "confirmed", resultCodes: [...result.codes] };
 }
@@ -574,7 +597,7 @@ export async function alreadyDoneMailProposal(
   });
   decide(p, me, "confirmed");
   p.alreadyDone = true;
-  p.resultCodes = result.codes;
+  p.resultCodes = accumulatedCodes(p, result.codes);
   if (indexes) p.confirmedActions = indexes;
   return { status: "confirmed", resultCodes: [...result.codes] };
 }

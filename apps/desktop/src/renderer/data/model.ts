@@ -2860,9 +2860,44 @@ export interface MailProposal {
    * <codice>», col link al rilascio); non chiude niente e non è una card a
    * sé: decidono i bottoni di sempre. Assente = no.
    */
-  seemsDoneBy?: { releaseId: string; code: string };
+  seemsDoneBy?: MailProposalSeemsDone;
+  /**
+   * Chiusura per azione (0263, 10 dic 2026): le azioni chiuse DA SOLE mentre la
+   * proposta resta aperta, con il codice di ciò che è nato (null se l'azione non
+   * fa nascere una voce) e quando. La card le mostra in una riga compatta e i
+   * bottoni agiscono sul resto. Assente o vuoto = nessuna.
+   */
+  autoDone?: MailProposalAutoDone[];
   /** Chi ha scelto il progetto di un'email incerta (`chooseProject` risolta). */
   projectChosenById?: string;
+}
+
+/**
+ * «Sembra fatta» su una proposta aperta: da un RILASCIO del progetto (parte C)
+ * o da una MAIL incerta, anche di un'altra conversazione (chiusure fra thread,
+ * 0263: se ne mostra l'oggetto, mai il corpo). `actionIndices` vuoto = la
+ * proposta intera, altrimenti le azioni su cui la card lo dice.
+ */
+export interface MailProposalSeemsDone {
+  kind: "release" | "mail";
+  releaseId: string | null;
+  code: string | null;
+  /**
+   * La mail che sembra averla risolta (`email_messages.id`) e il suo oggetto: null
+   * per chi non è fra gli indirizzi di quella mail (può essere di un'altra
+   * conversazione, con altri destinatari).
+   */
+  emailMessageId: string | null;
+  subject: string | null;
+  actionIndices: number[];
+}
+
+/** Un'azione di una proposta chiusa da sola (0263): l'indice, ciò che è nato, quando. */
+export interface MailProposalAutoDone {
+  index: number;
+  /** La voce nata: il suo tipo, l'id e il codice (`MEE-41`); null se l'azione non fa nascere una voce. */
+  result: { kind: string; id: string; code: string | null } | null;
+  at: string;
 }
 
 /** I filtri delle proposte della posta: di un'email (Message-ID) e per stato. */

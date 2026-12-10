@@ -7,13 +7,17 @@ import {
   agentQuestions,
   aiJobs,
   backlogItems,
+  backlogItemRequesters,
   backlogJobs,
   backlogRefineSessions,
   closures,
   decisionRequests,
   emailMessages,
+  emailProposalRecipients,
   emailProposals,
+  googleAccounts,
   notifications,
+  projectAccess,
   projectStatuses,
   projects,
   releaseNotesWritten,
@@ -22,6 +26,7 @@ import {
   ticketRepositories,
   tickets,
 } from "./schema.js";
+import { projectAccessPermissionsSql, projectAccessRowCounts, userIsFullAdmin } from "./member-permissions.js";
 import { recordTicketStatusChange } from "./ticket-events.js";
 import { roleUpdate, ticketStatusSql } from "./ticket-status.js";
 
@@ -43,6 +48,12 @@ export interface ClosureTarget {
   kind: ClosureTargetKind;
   id: string;
   projectId: string;
+  /**
+   * Solo per `email_proposal` (0263, chiusura per azione): gli indici di
+   * `classification.actions` a cui si riferisce. Assente = tutte le azioni
+   * ancora aperte, cioè la proposta intera.
+   */
+  actionIndices?: readonly number[];
 }
 
 /**
@@ -103,7 +114,21 @@ export type ClosureRejectReason =
    */
   | "reopened_before"
   /** La mail fonte è CONTESTO del thread (`admitted = false`): non diventa mai una card né una chiusura. */
-  | "source_not_admitted";
+  | "source_not_admitted"
+  /** Chiusura per azione (0263): un'azione indicata non esiste o è già chiusa da sola. */
+  | "action_closed"
+  /**
+   * Chiusura per azione (0263): l'esecuzione PARZIALE non è riuscita. Niente
+   * ripiego su `ignored`, che nasconderebbe le azioni ancora aperte: la
+   * proposta resta com'era.
+   */
+  | "action_failed"
+  /** Fra thread (0263): il titolare della casella della mail inviata non può chiudere la voce. */
+  | "cannot_close"
+  /** Fra thread (0263): la mail inviata è precedente alla nascita della voce. */
+  | "before_birth"
+  /** Fra thread (0263): il progetto della voce non è fra quelli della mail (`scope_project_ids`). */
+  | "other_project_scope";
 
 /**
  * I motivi che fermano solo la chiusura AUTOMATICA: con uno di questi la voce
@@ -125,8 +150,8 @@ export interface ThreadClosureTarget extends ClosureTarget {
   status: string;
   /** La voce è ancora aperta (una task fuori dalla famiglia `closed`, una richiesta `new`/`refining`/`ready`, una proposta da decidere). */
   open: boolean;
-  /** La proposta del thread da cui nasce (la proposta stessa, per una proposta aperta). */
-  proposalId: string;
+  /** La proposta del thread da cui nasce (la proposta stessa, per una proposta aperta); null per una voce di un altro thread (0263). */
+  proposalId: string | null;
   /**
    * La voce è del thread della STESSA casella (`account_id` + `thread_id` del
    * provider): la proposta — o una delle proposte confermate da cui nasce — sta
@@ -136,6 +161,17 @@ export interface ThreadClosureTarget extends ClosureTarget {
    * chiusura automatica.
    */
   sameMailboxThread: boolean;
+  /**
+   * Solo una proposta (0263, chiusura per azione): l'etichetta di ogni azione
+   * v2, per INDICE ({@link proposalActionLabels}, "" per un'azione senza
+   * testo), il riassunto della mail come contesto, e gli indici già chiusi da
+   * soli (`auto_done`).
+   */
+  actionLabels?: string[];
+  context?: string;
+  doneActions?: number[];
+  /** Una voce di un ALTRO thread (0263, {@link crossThreadClosureTargets}). */
+  crossThread?: boolean;
 }
 
 const OPEN_PROPOSAL = ["classified", "proposed"] as const;
@@ -185,50 +221,63 @@ export { PROPOSAL_CLOSURE_TITLE_MAX };
  *   separata; follow-up: derivarle entrambe da una `proposalActionLabels` comune.
  */
 export function proposalClosureTitle(classification: Record<string, unknown>): string {
-  const text = (v: unknown): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
-  const summary = text(classification.summary);
-  const v2 = Array.isArray(classification.actions) ? (classification.actions as { type?: unknown; args?: Record<string, unknown> }[]) : [];
+  const summary = closureText(classification.summary);
   const v1 = Array.isArray(classification.proposals) ? (classification.proposals as { consequence?: unknown }[]) : [];
-  const labelled = (label: string, value: string): string => (value ? `${label}: ${value}` : "");
-  const detail = (v: unknown): string => truncateText(text(v), PROPOSAL_ACTION_DETAIL_MAX);
-  // Il titolo con il suo dettaglio fra parentesi; senza titolo l'azione si salta.
-  const withDetail = (label: string, title: unknown, more: unknown): string => {
-    const head = labelled(label, text(title));
-    const extra = detail(more);
-    return head && extra ? `${head} (${extra})` : head;
-  };
-  const actions = [
-    ...v2.map((a) => {
-      const args = a?.args ?? {};
-      switch (a?.type) {
-        case "create_task":
-          return withDetail("task", args.title, args.description);
-        case "create_backlog_item":
-          return withDetail("request", args.title, args.description);
-        case "create_milestone":
-          return labelled("milestone", text(args.name));
-        case "record_decision":
-          return withDetail("decision", args.title, args.decision);
-        case "comment_ticket":
-          return labelled("comment on a task", detail(args.body));
-        case "update_ticket": {
-          const patch = (args.patch ?? {}) as Record<string, unknown>;
-          // Lo stato e la priorità sono parole; l'incaricato è un uuid e non si mostra.
-          const fields = (["status", "priority"] as const).flatMap((k) => (typeof patch[k] === "string" ? [`${k} ${text(patch[k])}`] : []));
-          return fields.length > 0 ? labelled("update a task", fields.join(", ")) : "update a task";
-        }
-        default:
-          return "";
-      }
-    }),
-    ...v1.map((p) => labelled("action", text(p?.consequence))),
-  ].filter((a) => a !== "");
+  const actions = [...proposalActionLabels(classification), ...v1.map((p) => labelled("action", closureText(p?.consequence)))].filter((a) => a !== "");
   const cap = (value: string): string => truncateText(value, PROPOSAL_CLOSURE_TITLE_MAX);
   if (actions.length === 0) return cap(summary);
   const head = cap(actions.join(" · "));
   // Il contesto solo se ce ne sta un pezzo leggibile: mai un «— context: Eli…».
   if (!summary || PROPOSAL_CLOSURE_TITLE_MAX - head.length < 40) return head;
   return cap(`${head} — context: ${summary}`);
+}
+
+const closureText = (v: unknown): string => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
+const labelled = (label: string, value: string): string => (value ? `${label}: ${value}` : "");
+
+/**
+ * Le etichette delle azioni v2 di una proposta, una per INDICE di
+ * `classification.actions` ("" per un'azione senza testo o sconosciuta): la
+ * regola di {@link proposalClosureTitle}, che le unisce. La chiusura per azione
+ * (0263) le mostra una per riga, con l'id `P1.2`.
+ */
+export function proposalActionLabels(classification: Record<string, unknown>): string[] {
+  const v2 = Array.isArray(classification.actions) ? (classification.actions as { type?: unknown; args?: Record<string, unknown> }[]) : [];
+  const detail = (v: unknown): string => truncateText(closureText(v), PROPOSAL_ACTION_DETAIL_MAX);
+  // Il titolo con il suo dettaglio fra parentesi; senza titolo l'azione si salta.
+  const withDetail = (label: string, title: unknown, more: unknown): string => {
+    const head = labelled(label, closureText(title));
+    const extra = detail(more);
+    return head && extra ? `${head} (${extra})` : head;
+  };
+  return v2.map((a) => {
+    const args = a?.args ?? {};
+    switch (a?.type) {
+      case "create_task":
+        return withDetail("task", args.title, args.description);
+      case "create_backlog_item":
+        return withDetail("request", args.title, args.description);
+      case "create_milestone":
+        return labelled("milestone", closureText(args.name));
+      case "record_decision":
+        return withDetail("decision", args.title, args.decision);
+      case "comment_ticket":
+        return labelled("comment on a task", detail(args.body));
+      case "update_ticket": {
+        const patch = (args.patch ?? {}) as Record<string, unknown>;
+        // Lo stato e la priorità sono parole; l'incaricato è un uuid e non si mostra.
+        const fields = (["status", "priority"] as const).flatMap((k) => (typeof patch[k] === "string" ? [`${k} ${closureText(patch[k])}`] : []));
+        return fields.length > 0 ? labelled("update a task", fields.join(", ")) : "update a task";
+      }
+      default:
+        return "";
+    }
+  });
+}
+
+/** I campi per azione di una proposta come voce chiudibile (0263). */
+function proposalActionFields(classification: Record<string, unknown>, autoDone: { index: number }[] | null): Pick<ThreadClosureTarget, "actionLabels" | "context" | "doneActions"> {
+  return { actionLabels: proposalActionLabels(classification), context: closureText(classification.summary), doneActions: (autoDone ?? []).map((d) => d.index) };
 }
 const OPEN_REQUEST = ["new", "refining", "ready"] as const;
 
@@ -270,6 +319,7 @@ export async function closureTargetsOfThread(
       status: emailProposals.status,
       classification: emailProposals.classification,
       results: emailProposals.results,
+      autoDone: emailProposals.autoDone,
       sameMailbox: sql<boolean>`(${emailMessages.accountId} = ${params.accountId} and ${emailMessages.threadId} = ${params.threadId})`,
     })
     .from(emailProposals)
@@ -299,7 +349,18 @@ export async function closureTargetsOfThread(
   };
   for (const r of rows) {
     if (r.status === "actioned") continue;
-    push({ kind: "email_proposal", id: r.id, projectId: r.projectId, code: null, title: proposalClosureTitle(r.classification), status: r.status, open: true, proposalId: r.id, sameMailboxThread: r.sameMailbox === true });
+    push({
+      kind: "email_proposal",
+      id: r.id,
+      projectId: r.projectId,
+      code: null,
+      title: proposalClosureTitle(r.classification),
+      status: r.status,
+      open: true,
+      proposalId: r.id,
+      sameMailboxThread: r.sameMailbox === true,
+      ...proposalActionFields(r.classification, r.autoDone),
+    });
   }
 
   // Le voci nate dalle confermate: il progetto è quello della proposta (mai una task di un altro progetto).
@@ -382,6 +443,139 @@ export async function closureTargetsOfThread(
         proposalId: from.proposalId,
         sameMailboxThread: from.sameMailbox,
       });
+    }
+  }
+  return out;
+}
+
+/** I tetti delle candidate fra thread (0263, design parte A §2): per tipo, e la finestra. */
+export const CROSS_THREAD_MAX_PROPOSALS = 10;
+export const CROSS_THREAD_MAX_TASKS = 10;
+export const CROSS_THREAD_MAX_REQUESTS = 5;
+export const CROSS_THREAD_WINDOW_DAYS = 30;
+
+/**
+ * Le voci di ALTRI thread che una mail INVIATA dal titolare può chiudere (0263,
+ * design chiusure fra thread, parte A §2): un elenco chiuso, solo fra i
+ * progetti CANDIDATI della mail e mai di un progetto archiviato, solo ciò che
+ * il titolare vede e può chiudere (la condizione 2 della rivalidazione,
+ * applicata prima del run: è anche la regola di privacy del prompt), nato
+ * prima della mail (`before`):
+ * - proposte pubblicate (`proposed`, `mail_recipients`, non «Quale
+ *   progetto?») di cui il titolare è destinatario, con la mail d'origine negli
+ *   ultimi {@link CROSS_THREAD_WINDOW_DAYS} giorni e fuori da questo thread,
+ *   dalla più recente, al più {@link CROSS_THREAD_MAX_PROPOSALS};
+ * - task aperte dei progetti dove ha `tickets.edit`: prima le sue
+ *   (assegnatario), poi le più aggiornate negli ultimi 30 giorni, al più
+ *   {@link CROSS_THREAD_MAX_TASKS};
+ * - richieste `new`/`refining`/`ready` dei progetti dove ha `backlog.edit`:
+ *   prima quelle di cui è richiedente, poi le più aggiornate, al più
+ *   {@link CROSS_THREAD_MAX_REQUESTS}.
+ * `excludeIds` toglie le voci già del thread (`closureTargetsOfThread`).
+ * Lo scrittore ricontrolla tutto a ogni chiusura.
+ */
+export async function crossThreadClosureTargets(
+  db: DbOrTx,
+  params: { ownerUserId: string; accountId: string; threadId: string; candidateProjectIds: readonly string[]; before: Date; excludeIds?: readonly string[] },
+): Promise<ThreadClosureTarget[]> {
+  if (params.candidateProjectIds.length === 0) return [];
+  const exclude = new Set(params.excludeIds ?? []);
+  const live = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(and(inArray(projects.id, [...params.candidateProjectIds]), isNull(projects.archivedAt)));
+  const projectIds = live.map((p) => p.id);
+  if (projectIds.length === 0) return [];
+  const since = new Date(params.before.getTime() - CROSS_THREAD_WINDOW_DAYS * 86_400_000);
+  const before = params.before.toISOString();
+  const owner = params.ownerUserId;
+  const canIn = async (permission: "tickets.edit" | "backlog.edit"): Promise<string[]> => {
+    const rows = await db.execute<{ id: string }>(sql`select p.id from ${projects} p where p.id in (${sql.join(
+      projectIds.map((id) => sql`${id}::uuid`),
+      sql`, `,
+    )}) and (${userIsFullAdmin(sql`${owner}::uuid`)} or exists (
+      select 1 from ${projectAccess} where ${projectAccess.projectId} = p.id and ${projectAccess.userId} = ${owner} and ${projectAccessRowCounts}
+        and ${projectAccessPermissionsSql(projectAccess.projectId, projectAccess.userId)} @> array[${permission}]::text[]))`);
+    return [...rows].map((r) => r.id);
+  };
+  const out: ThreadClosureTarget[] = [];
+
+  const proposals = await db
+    .select({ id: emailProposals.id, projectId: emailProposals.projectId, status: emailProposals.status, classification: emailProposals.classification, autoDone: emailProposals.autoDone })
+    .from(emailProposals)
+    .innerJoin(emailMessages, eq(emailMessages.id, emailProposals.emailMessageId))
+    .innerJoin(emailProposalRecipients, and(eq(emailProposalRecipients.proposalId, emailProposals.id), eq(emailProposalRecipients.userId, owner)))
+    .where(
+      and(
+        inArray(emailProposals.projectId, projectIds),
+        eq(emailProposals.status, "proposed"),
+        eq(emailProposals.audience, "mail_recipients"),
+        sql`not (${emailProposals.classification} ? 'choose')`,
+        sql`${emailMessages.receivedAt} < ${before}::timestamptz`,
+        sql`${emailMessages.receivedAt} > ${since.toISOString()}::timestamptz`,
+        sql`not (${emailMessages.accountId} = ${params.accountId} and ${emailMessages.threadId} = ${params.threadId})`,
+      ),
+    )
+    .orderBy(sql`${emailMessages.receivedAt} desc`, asc(emailProposals.id))
+    .limit(CROSS_THREAD_MAX_PROPOSALS + exclude.size);
+  for (const r of proposals.filter((p) => !exclude.has(p.id)).slice(0, CROSS_THREAD_MAX_PROPOSALS)) {
+    out.push({
+      kind: "email_proposal",
+      id: r.id,
+      projectId: r.projectId,
+      code: null,
+      title: proposalClosureTitle(r.classification),
+      status: r.status,
+      open: true,
+      proposalId: r.id,
+      sameMailboxThread: false,
+      crossThread: true,
+      ...proposalActionFields(r.classification, r.autoDone),
+    });
+  }
+
+  const taskProjects = await canIn("tickets.edit");
+  if (taskProjects.length > 0) {
+    const mine = sql`(${tickets.assigneeId} is not distinct from ${owner}::uuid)`;
+    const rows = await db
+      .select({ id: tickets.id, projectId: tickets.projectId, number: tickets.number, title: tickets.title, status: ticketStatusSql, projectCode: projects.code })
+      .from(tickets)
+      .innerJoin(projectStatuses, eq(projectStatuses.id, tickets.statusId))
+      .innerJoin(projects, eq(projects.id, tickets.projectId))
+      .where(
+        and(
+          inArray(tickets.projectId, taskProjects),
+          ne(projectStatuses.family, "closed"),
+          sql`${tickets.createdAt} < ${before}::timestamptz`,
+          sql`(${mine} or ${tickets.updatedAt} > ${since.toISOString()}::timestamptz)`,
+        ),
+      )
+      .orderBy(sql`${mine} desc`, sql`${tickets.updatedAt} desc`, asc(tickets.id))
+      .limit(CROSS_THREAD_MAX_TASKS + exclude.size);
+    for (const t of rows.filter((r) => !exclude.has(r.id)).slice(0, CROSS_THREAD_MAX_TASKS)) {
+      out.push({ kind: "task", id: t.id, projectId: t.projectId, code: t.projectCode ? `${t.projectCode}-${t.number}` : null, title: t.title, status: t.status, open: true, proposalId: null, sameMailboxThread: false, crossThread: true });
+    }
+  }
+
+  const requestProjects = await canIn("backlog.edit");
+  if (requestProjects.length > 0) {
+    const mine = sql`exists (select 1 from ${backlogItemRequesters} rq where rq.item_id = ${backlogItems.id} and rq.user_id = ${owner}::uuid)`;
+    const rows = await db
+      .select({ id: backlogItems.id, projectId: backlogItems.projectId, number: backlogItems.number, title: backlogItems.title, status: backlogItems.status, projectCode: projects.code })
+      .from(backlogItems)
+      .innerJoin(projects, eq(projects.id, backlogItems.projectId))
+      .where(
+        and(
+          inArray(backlogItems.projectId, requestProjects),
+          inArray(backlogItems.status, [...OPEN_REQUEST]),
+          sql`${backlogItems.createdAt} < ${before}::timestamptz`,
+          sql`(${mine} or ${backlogItems.updatedAt} > ${since.toISOString()}::timestamptz)`,
+        ),
+      )
+      .orderBy(sql`${mine} desc`, sql`${backlogItems.updatedAt} desc`, asc(backlogItems.id))
+      .limit(CROSS_THREAD_MAX_REQUESTS + exclude.size);
+    for (const i of rows.filter((r) => !exclude.has(r.id)).slice(0, CROSS_THREAD_MAX_REQUESTS)) {
+      out.push({ kind: "request", id: i.id, projectId: i.projectId, code: i.projectCode ? `${i.projectCode}-R${i.number}` : null, title: i.title, status: i.status, open: true, proposalId: null, sameMailboxThread: false, crossThread: true });
     }
   }
   return out;
@@ -472,7 +666,14 @@ async function revalidateState(
   // 2. La fonte: il thread della mail, o il progetto del rilascio.
   if (source?.kind === "email") {
     const [message] = await db
-      .select({ accountId: emailMessages.accountId, threadId: emailMessages.threadId, admitted: emailMessages.admitted })
+      .select({
+        accountId: emailMessages.accountId,
+        threadId: emailMessages.threadId,
+        admitted: emailMessages.admitted,
+        labels: emailMessages.labels,
+        receivedAt: emailMessages.receivedAt,
+        scopeProjectIds: emailMessages.scopeProjectIds,
+      })
       .from(emailMessages)
       .where(eq(emailMessages.id, source.emailMessageId));
     if (!message) return no("not_in_thread");
@@ -486,8 +687,12 @@ async function revalidateState(
       excludeEmailMessageId: source.emailMessageId,
     });
     const found = inThread.find((t) => t.kind === target.kind && t.id === target.id);
-    if (!found) return no("not_in_thread");
-    if (opts.auto && !found.sameMailboxThread) return no("not_same_mailbox_thread");
+    if (!found) {
+      // Fra thread (0263): solo una mail INVIATA dal titolare, mai una ricevuta.
+      if (!message.labels.includes("SENT")) return no("not_in_thread");
+      const why = await crossThreadRejection(db, target, { accountId: message.accountId, receivedAt: message.receivedAt, scopeProjectIds: message.scopeProjectIds });
+      if (why) return no(why);
+    } else if (opts.auto && !found.sameMailboxThread) return no("not_same_mailbox_thread");
   } else if (source?.kind === "release") {
     // Un rilascio non chiude MAI da solo una proposta della posta; la card sì
     // (proposte superate, parte C): la mostra la card della proposta stessa.
@@ -594,6 +799,8 @@ export type ProposalExecution =
       bornClosed: { kind: "task" | "request"; id: string; closureId: string }[];
       /** Azioni saltate (solo il recupero: un `update_ticket` su una task toccata dopo). */
       skipped?: { kind: string; id: string; code: string | null }[];
+      /** Per ogni azione eseguita, il suo indice fra le azioni della proposta e il risultato (0263). */
+      perAction?: { index: number; result: { kind: string; id: string; code: string | null } | null }[];
     }
   | { executed: false; reason: string };
 
@@ -603,7 +810,11 @@ export type ProposalExecution =
  * non può importarlo (ciclo di dipendenze), quindi chi chiude lo PASSA.
  * Gira dentro un SAVEPOINT della transazione della chiusura.
  */
-export type ProposalExecutor = (tx: Tx, input: { proposalId: string; emailMessageId: string }) => Promise<ProposalExecution>;
+export type ProposalExecutor = (
+  tx: Tx,
+  /** `indices`: solo quelle azioni (chiusura per azione, 0263); assente = tutte. */
+  input: { proposalId: string; emailMessageId: string; indices?: readonly number[] },
+) => Promise<ProposalExecution>;
 
 /**
  * Il segno sulle righe `closures` di ciò che è NATO chiuso dall'esecuzione di
@@ -668,7 +879,29 @@ export async function applyClosure(
   await lockTarget(tx, target);
   const check = await revalidateTarget(tx, target, source, { auto });
   if (!check.ok) return check;
+  // Fra thread (0263): la riga lo ricorda, la vista nasconde mittente ed estratto solo per queste.
+  const crossThread = await isCrossThreadSource(tx, target, source);
   if (target.kind === "email_proposal" && source.kind !== "email") return { ok: false, reason: "source_mismatch" };
+
+  // Chiusura per azione (0263): quali azioni sono ancora aperte, e se questa
+  // chiusura le copre tutte. Una che non le copre è PARZIALE: la proposta resta aperta.
+  const plan = target.kind === "email_proposal" ? await proposalClosurePlan(tx, target) : null;
+  if (plan && !plan.ok) return { ok: false, reason: "action_closed" };
+  if (plan?.ok && plan.partial) {
+    if (!params.suggestionId && auto && (await closureDismissedFor(tx, target, source))) return { ok: false, reason: "dismissed" };
+    if (!params.executeProposal) return { ok: false, reason: "action_failed" };
+    return applyPartialProposalClosure(tx, {
+      target,
+      emailMessageId: (source as { emailMessageId: string }).emailMessageId,
+      source,
+      auto,
+      actorId,
+      plan,
+      executor: params.executeProposal,
+      backfillRunId: params.backfillRunId,
+      crossThread,
+    });
+  }
 
   // La riga: la card confermata, quella già aperta sulla voce, o una nuova.
   let existingId: string | null = null;
@@ -719,9 +952,18 @@ export async function applyClosure(
       .select({ status: emailProposals.status, outcome: emailProposals.outcome, proposalNotificationId: emailProposals.proposalNotificationId })
       .from(emailProposals)
       .where(eq(emailProposals.id, target.id));
-    const run = params.executeProposal ? await runProposalExecutor(tx, params.executeProposal, { proposalId: target.id, emailMessageId }) : null;
+    const indices = plan?.ok ? plan.runIndices : undefined;
+    const run = params.executeProposal ? await runProposalExecutor(tx, params.executeProposal, { proposalId: target.id, emailMessageId, ...(indices ? { indices } : {}) }) : null;
     if (run?.executed) {
-      await writeExecutedProposal(tx, { proposalId: target.id, projectId: target.projectId, emailMessageId, execution: run, backfillRunId: params.backfillRunId });
+      await writeExecutedProposal(tx, {
+        proposalId: target.id,
+        projectId: target.projectId,
+        emailMessageId,
+        execution: run,
+        priorResults: plan?.ok ? plan.priorResults : [],
+        backfillRunId: params.backfillRunId,
+        crossThread,
+      });
       execution = { executed: true, bornClosed: run.bornClosed.length };
     } else {
       await tx
@@ -741,7 +983,10 @@ export async function applyClosure(
     previous: previous as unknown as Record<string, unknown>,
     decidedByUserId: actorId,
     decidedAt: sql`now()`,
+    crossThread,
     ...(params.backfillRunId ? { backfillRunId: params.backfillRunId } : {}),
+    // Dopo una chiusura parziale, l'ultima dice quali azioni ha chiuso lei.
+    ...(plan?.ok && plan.done.length > 0 ? { actionIndices: [...plan.runIndices!] } : {}),
   };
   if (existingId) {
     await tx.update(closures).set(row).where(eq(closures.id, existingId));
@@ -751,13 +996,198 @@ export async function applyClosure(
   return { ok: true, closureId, ...(execution ? { execution } : {}) };
 }
 
+type ProposalResult = { kind: string; id: string; code: string | null };
+type AutoDoneEntry = NonNullable<(typeof emailProposals.$inferSelect)["autoDone"]>[number];
+
+/** Le azioni di una proposta da chiudere (0263): l'esito di {@link proposalClosurePlan}. */
+type ProposalClosurePlan =
+  | { ok: false }
+  | {
+      ok: true;
+      /** Gli indici chiusi da soli prima. */
+      done: number[];
+      /** La chiusura non copre tutte le azioni ancora aperte: la proposta resta aperta. */
+      partial: boolean;
+      /** Le azioni da eseguire; assente = tutte (nessuna chiusa prima, nessuna indicata). */
+      runIndices: number[] | undefined;
+      priorResults: ProposalResult[];
+      priorAutoDone: AutoDoneEntry[];
+    };
+
+/**
+ * Chiusura per azione (0263, design chiusure fra thread, parte B): le azioni
+ * ancora aperte sono quelle non in `auto_done`. `actionIndices` deve nominare
+ * solo azioni aperte (altrimenti `action_closed`); se non le copre tutte la
+ * chiusura è PARZIALE. Senza `actionIndices`, la chiusura copre tutte quelle
+ * aperte.
+ */
+async function proposalClosurePlan(tx: DbOrTx, target: ClosureTarget): Promise<ProposalClosurePlan> {
+  const [row] = await tx
+    .select({ classification: emailProposals.classification, results: emailProposals.results, autoDone: emailProposals.autoDone })
+    .from(emailProposals)
+    .where(eq(emailProposals.id, target.id));
+  const count = Array.isArray((row?.classification as { actions?: unknown } | undefined)?.actions) ? ((row!.classification as { actions: unknown[] }).actions.length) : 0;
+  const priorAutoDone = row?.autoDone ?? [];
+  const done = priorAutoDone.map((d) => d.index);
+  const open = Array.from({ length: count }, (_, i) => i).filter((i) => !done.includes(i));
+  const asked = target.actionIndices ? [...new Set(target.actionIndices)].sort((a, b) => a - b) : null;
+  if (asked && (asked.length === 0 || asked.some((i) => !open.includes(i)))) return { ok: false };
+  return {
+    ok: true,
+    done,
+    partial: asked !== null && open.some((i) => !asked.includes(i)),
+    runIndices: asked ?? (done.length > 0 ? open : undefined),
+    priorResults: row?.results ?? [],
+    priorAutoDone,
+  };
+}
+
+/**
+ * Una chiusura PARZIALE di una proposta (0263): le azioni indicate girano come
+ * «Già fatta» (l'esecutore in un SAVEPOINT), la proposta resta aperta col
+ * segno in `auto_done` e i `results` accumulati; ciò che nasce chiuso ha la
+ * sua riga come sempre, e la riga della proposta porta `action_indices` (non
+ * si riapre: si riaprono le voci nate). Un'esecuzione che non riesce risponde
+ * `action_failed` senza scrivere niente: nessun ripiego su `ignored`, che
+ * nasconderebbe le azioni ancora aperte. Un'indicazione «Sembra fatta» su
+ * azioni ora tutte chiuse si cancella (un'uscita automatica).
+ */
+async function applyPartialProposalClosure(
+  tx: DbOrTx,
+  params: {
+    target: ClosureTarget;
+    emailMessageId: string;
+    source: ClosureSourceRef;
+    auto: boolean;
+    actorId: string | null;
+    plan: Extract<ProposalClosurePlan, { ok: true }>;
+    executor: ProposalExecutor;
+    backfillRunId?: string;
+    /** La fonte è una mail di un altro thread (`closures.cross_thread`). */
+    crossThread: boolean;
+  },
+): Promise<ApplyClosureResult> {
+  const { target, plan } = params;
+  const indices = plan.runIndices!;
+  const run = await runProposalExecutor(tx, params.executor, { proposalId: target.id, emailMessageId: params.emailMessageId, indices });
+  if (!run.executed) return { ok: false, reason: "action_failed" };
+  const closureId = randomUUID();
+  const at = new Date().toISOString();
+  const resultOf = new Map((run.perAction ?? []).map((a) => [a.index, a.result]));
+  const added: AutoDoneEntry[] = indices.map((index) => ({ index, byEmailMessageId: params.emailMessageId, at, closureId, result: resultOf.get(index) ?? null }));
+  const autoDone = [...plan.priorAutoDone, ...added];
+  await tx
+    .update(emailProposals)
+    .set({ results: [...plan.priorResults, ...run.results], autoDone, updatedAt: sql`now()` })
+    .where(eq(emailProposals.id, target.id));
+  await writeBornClosed(tx, { proposalId: target.id, projectId: target.projectId, emailMessageId: params.emailMessageId, execution: run, backfillRunId: params.backfillRunId ?? null, crossThread: params.crossThread });
+  await tx.insert(closures).values({
+    id: closureId,
+    projectId: target.projectId,
+    targetKind: "email_proposal",
+    targetId: target.id,
+    state: "applied",
+    auto: params.auto,
+    ...sourceColumns(params.source),
+    previous: { partial: true, actionIndices: indices },
+    decidedByUserId: params.actorId,
+    decidedAt: sql`now()`,
+    crossThread: params.crossThread,
+    actionIndices: indices,
+    ...(params.backfillRunId ? { backfillRunId: params.backfillRunId } : {}),
+  });
+  // La card «Sembra fatta» della proposta (review della #201): le azioni appena
+  // chiuse escono dalle sue `action_indices`, e senza più azioni si cancella
+  // (un'uscita automatica). Una card sulla proposta intera (null) resta.
+  const closedNow = new Set(indices);
+  const [hint] = await tx
+    .select({ id: closures.id, actionIndices: closures.actionIndices })
+    .from(closures)
+    .where(and(eq(closures.targetKind, "email_proposal"), eq(closures.targetId, target.id), eq(closures.state, "suggested")))
+    .for("update");
+  if (hint?.actionIndices) {
+    const left = hint.actionIndices.filter((i) => !closedNow.has(i));
+    if (left.length === 0) await tx.delete(closures).where(eq(closures.id, hint.id));
+    else if (left.length !== hint.actionIndices.length) await tx.update(closures).set({ actionIndices: left }).where(eq(closures.id, hint.id));
+  }
+  return { ok: true, closureId, execution: { executed: true, bornClosed: run.bornClosed.length } };
+}
+
+/**
+ * Fra thread (0263, design chiusure fra thread parte A): una mail INVIATA dal
+ * titolare della casella (l'etichetta `SENT`, controllata da chi chiama) chiude
+ * o suggerisce una voce di un ALTRO thread solo se:
+ * - il titolare può chiuderla: destinatario di una proposta
+ *   (`email_proposal_recipients`), `tickets.edit` per una task, `backlog.edit`
+ *   per una richiesta (full admin compresi) → altrimenti `cannot_close`;
+ * - la mail è successiva alla nascita della voce (la mail d'origine di una
+ *   proposta, la creazione di task e richiesta) → `before_birth`;
+ * - il progetto della voce è fra quelli della mail (`scope_project_ids`,
+ *   l'attribuzione della classificazione) → `other_project_scope`.
+ * Il Message-ID falsificabile qui non conta: `SENT` lo mette Gmail, e solo su
+ * ciò che parte da quella casella. `null` = ammessa.
+ */
+async function crossThreadRejection(
+  db: DbOrTx,
+  target: ClosureTarget,
+  mail: { accountId: string; receivedAt: Date; scopeProjectIds: string[] },
+): Promise<"cannot_close" | "before_birth" | "other_project_scope" | null> {
+  const [owner] = await db.select({ userId: googleAccounts.userId }).from(googleAccounts).where(eq(googleAccounts.id, mail.accountId));
+  if (!owner) return "cannot_close";
+  let canClose: boolean;
+  let bornAt: Date | undefined;
+  if (target.kind === "email_proposal") {
+    const [recipient] = await db
+      .select({ userId: emailProposalRecipients.userId })
+      .from(emailProposalRecipients)
+      .where(and(eq(emailProposalRecipients.proposalId, target.id), eq(emailProposalRecipients.userId, owner.userId)));
+    canClose = Boolean(recipient);
+    const [origin] = await db
+      .select({ at: emailMessages.receivedAt })
+      .from(emailProposals)
+      .innerJoin(emailMessages, eq(emailMessages.id, emailProposals.emailMessageId))
+      .where(eq(emailProposals.id, target.id));
+    bornAt = origin?.at;
+  } else {
+    const permission = target.kind === "task" ? "tickets.edit" : "backlog.edit";
+    const [row] = await db.execute<{ ok: boolean }>(sql`select (${userIsFullAdmin(sql`${owner.userId}::uuid`)} or exists (
+      select 1 from ${projectAccess}
+       where ${projectAccess.projectId} = ${target.projectId} and ${projectAccess.userId} = ${owner.userId} and ${projectAccessRowCounts}
+         and ${projectAccessPermissionsSql(projectAccess.projectId, projectAccess.userId)} @> array[${permission}]::text[]
+    )) as "ok"`);
+    canClose = row?.ok === true;
+    const [born] =
+      target.kind === "task"
+        ? await db.select({ at: tickets.createdAt }).from(tickets).where(eq(tickets.id, target.id))
+        : await db.select({ at: backlogItems.createdAt }).from(backlogItems).where(eq(backlogItems.id, target.id));
+    bornAt = born?.at;
+  }
+  if (!canClose) return "cannot_close";
+  if (!bornAt || mail.receivedAt <= bornAt) return "before_birth";
+  if (!mail.scopeProjectIds.includes(target.projectId)) return "other_project_scope";
+  return null;
+}
+
+/**
+ * La fonte è una mail di un ALTRO thread rispetto alla voce (0263): la voce
+ * non è fra quelle del thread della mail. Si chiama DOPO la rivalidazione,
+ * per scrivere `closures.cross_thread`; per ogni altra fonte è falso.
+ */
+async function isCrossThreadSource(db: DbOrTx, target: ClosureTarget, source: ClosureSourceRef): Promise<boolean> {
+  if (source.kind !== "email") return false;
+  const [message] = await db.select({ accountId: emailMessages.accountId, threadId: emailMessages.threadId }).from(emailMessages).where(eq(emailMessages.id, source.emailMessageId));
+  if (!message) return false;
+  const inThread = await closureTargetsOfThread(db, { accountId: message.accountId, threadId: message.threadId, projectIds: [target.projectId], excludeEmailMessageId: source.emailMessageId });
+  return !inThread.some((t) => t.kind === target.kind && t.id === target.id);
+}
+
 /**
  * L'esecutore in un SAVEPOINT: se lancia (un'azione che fallisce, un errore
  * del DB), ciò che aveva creato sparisce e la chiusura ripiega. Il motivo è
  * un codice (`action_failed`, più il codice di un'azione fallita), mai il
  * testo dell'errore.
  */
-async function runProposalExecutor(tx: DbOrTx, executor: ProposalExecutor, input: { proposalId: string; emailMessageId: string }): Promise<ProposalExecution> {
+async function runProposalExecutor(tx: DbOrTx, executor: ProposalExecutor, input: Parameters<ProposalExecutor>[1]): Promise<ProposalExecution> {
   try {
     return await (tx as Db).transaction((sp) => executor(sp, input));
   } catch (err) {
@@ -799,7 +1229,16 @@ export function isTransientDbError(err: unknown): boolean {
  */
 async function writeExecutedProposal(
   tx: DbOrTx,
-  params: { proposalId: string; projectId: string; emailMessageId: string; execution: Extract<ProposalExecution, { executed: true }>; backfillRunId?: string | null },
+  params: {
+    proposalId: string;
+    projectId: string;
+    emailMessageId: string;
+    execution: Extract<ProposalExecution, { executed: true }>;
+    /** I risultati delle azioni già chiuse da sole prima (0263): si accumulano. */
+    priorResults?: readonly { kind: string; id: string; code: string | null }[];
+    backfillRunId?: string | null;
+    crossThread?: boolean;
+  },
 ): Promise<void> {
   const { execution } = params;
   await tx
@@ -809,12 +1248,26 @@ async function writeExecutedProposal(
       decidedByUserId: null,
       decidedAt: sql`now()`,
       confirmedIndices: null,
-      results: execution.results,
+      results: [...(params.priorResults ?? []), ...execution.results],
       outcome: { type: "already_done", auto: true, byEmailMessageId: params.emailMessageId },
       error: null,
       updatedAt: sql`now()`,
     })
     .where(eq(emailProposals.id, params.proposalId));
+  await writeBornClosed(tx, params);
+}
+
+/**
+ * Le righe `closures` di ciò che l'esecuzione ha fatto NASCERE chiuso (task e
+ * richieste): automatiche, fonte la mail, `source_code`
+ * {@link bornClosedSourceCode} (fuori dai tetti), con lo stato aperto del
+ * progetto in `previous` per «Riapri».
+ */
+async function writeBornClosed(
+  tx: DbOrTx,
+  params: { proposalId: string; projectId: string; emailMessageId: string; execution: Extract<ProposalExecution, { executed: true }>; backfillRunId?: string | null; crossThread?: boolean },
+): Promise<void> {
+  const { execution } = params;
   for (const born of execution.bornClosed) {
     let previous: TaskPrevious | RequestPrevious;
     if (born.kind === "task") {
@@ -839,6 +1292,7 @@ async function writeExecutedProposal(
       sourceCode: bornClosedSourceCode(params.proposalId),
       state: "applied",
       auto: true,
+      crossThread: params.crossThread ?? false,
       previous: previous as unknown as Record<string, unknown>,
       decidedByUserId: null,
       decidedAt: sql`now()`,
@@ -879,7 +1333,7 @@ export async function executeResolvedProposal(
   if (proposal.status !== "ignored" || outcome.type !== "resolved_by_message" || typeof outcome.byEmailMessageId !== "string") return { ok: false, error: "not_resolved" };
   const emailMessageId = outcome.byEmailMessageId;
   const [closure] = await tx
-    .select({ id: closures.id, backfillRunId: closures.backfillRunId })
+    .select({ id: closures.id, backfillRunId: closures.backfillRunId, crossThread: closures.crossThread })
     .from(closures)
     .where(
       and(
@@ -894,7 +1348,8 @@ export async function executeResolvedProposal(
   if (!closure) return { ok: false, error: "no_closure" };
   const run = await runProposalExecutor(tx, params.executeProposal, { proposalId: proposal.id, emailMessageId });
   if (!run.executed) return { ok: false, error: run.reason };
-  await writeExecutedProposal(tx, { proposalId: proposal.id, projectId: proposal.projectId, emailMessageId, execution: run, backfillRunId: closure.backfillRunId });
+  // Le voci nate ereditano `cross_thread` dalla chiusura della proposta (review della #201).
+  await writeExecutedProposal(tx, { proposalId: proposal.id, projectId: proposal.projectId, emailMessageId, execution: run, backfillRunId: closure.backfillRunId, crossThread: closure.crossThread });
   return { ok: true, already: false, results: run.results, skipped: run.skipped ?? [], bornClosed: run.bornClosed.length };
 }
 
@@ -931,6 +1386,10 @@ export async function suggestClosure(
   const check = await revalidateTarget(tx, target, source);
   if (!check.ok && !CLOSURE_BUSY_REASONS.includes(check.reason)) return check;
   if (await closureDismissedFor(tx, target, source)) return { ok: false, reason: "dismissed" };
+  // Chiusura per azione (0263): una card su alcune azioni di una proposta
+  // («Sembra fatta» sulla riga dell'azione). Una sola riga `suggested` per
+  // voce: le azioni si UNISCONO, e una card sulla proposta intera (null) vince.
+  const actionIndices = target.kind === "email_proposal" && target.actionIndices ? [...new Set(target.actionIndices)].sort((a, b) => a - b) : null;
   const [created] = await tx
     .insert(closures)
     .values({
@@ -941,14 +1400,21 @@ export async function suggestClosure(
       state: "suggested",
       auto: false,
       backfillRunId: params.backfillRunId ?? null,
+      actionIndices,
+      // Fra thread (0263); su una riga unita resta quello della fonte che c'era.
+      crossThread: await isCrossThreadSource(tx, target, source),
     })
     .onConflictDoNothing()
     .returning({ id: closures.id });
   if (created) return { ok: true, closureId: created.id, created: true };
   const [existing] = await tx
-    .select({ id: closures.id })
+    .select({ id: closures.id, actionIndices: closures.actionIndices })
     .from(closures)
     .where(and(eq(closures.targetKind, target.kind), eq(closures.targetId, target.id), eq(closures.state, "suggested")));
+  if (target.kind === "email_proposal" && existing!.actionIndices) {
+    const merged = actionIndices ? [...new Set([...existing!.actionIndices, ...actionIndices])].sort((a, b) => a - b) : null;
+    await tx.update(closures).set({ actionIndices: merged }).where(eq(closures.id, existing!.id));
+  }
   return { ok: true, closureId: existing!.id, created: false };
 }
 
@@ -1005,6 +1471,9 @@ export async function reopenClosure(tx: DbOrTx, params: { closureId: string; act
   const [row] = await tx.select().from(closures).where(eq(closures.id, params.closureId)).for("update");
   if (!row) return { ok: false, error: "not_found" };
   if (row.state !== "applied" || !row.previous || !row.decidedAt) return { ok: false, error: "not_applied" };
+  // Una chiusura PER AZIONE di una proposta (0263) non si riapre dalla proposta:
+  // si riaprono le voci nate dalle sue azioni, dalle loro righe.
+  if (row.targetKind === "email_proposal" && row.actionIndices) return { ok: false, error: "not_applied" };
   const target: ClosureTarget = { kind: row.targetKind, id: row.targetId, projectId: row.projectId };
   await lockTarget(tx, target);
   const changed = { ok: false as const, error: "changed_after" as const };

@@ -14,7 +14,13 @@ import {
   commitSummaries,
   createDb,
   emailMessages,
+  emailProposalRecipients,
   emailProposals,
+  googleAccounts,
+  projectAccess,
+  projectAccessPermissionsSql,
+  projectAccessRowCounts,
+  proposalActionLabels,
   projectStatuses,
   projects,
   releaseNotesWritten,
@@ -23,6 +29,7 @@ import {
   revalidateTarget,
   suggestClosure,
   tickets,
+  userIsFullAdmin,
   type ClosureRejectReason,
   type ClosureSourceRef,
   type ClosureTarget,
@@ -44,6 +51,7 @@ import { CLASSIFY_THREAD_MESSAGE_CHARS, EMAIL_DELIMITER_END, EMAIL_DELIMITER_STA
 import { untrusted } from "../google/classify-v2.js";
 import { isSentByMailbox } from "../google/sync.js";
 import {
+  actionTitle,
   applyResolutions,
   autoClosuresOfMail,
   autoClosuresOfThread,
@@ -176,6 +184,11 @@ export interface BackfillItem {
   createdAt: Date;
   /** Solo per una richiesta: le task legate (contesto, non prova). */
   links: { code: string; status: string }[];
+  /**
+   * Chiusura per azione (0263): una proposta con due o più azioni entra con
+   * una voce per azione ancora aperta (`P1.2`), con l'indice dell'azione.
+   */
+  actionIndex?: number;
   shortId: string;
 }
 
@@ -192,6 +205,11 @@ interface MailEvidence {
   owner?: boolean;
   /** Le voci (`shortId`) del cui thread è il messaggio, nato dopo di loro. */
   about: Set<string>;
+  /**
+   * Fra thread (0263): le voci per cui il messaggio è un'INVIATA di un ALTRO
+   * thread che le può chiudere (`crossThreadMailsOf`); lo scrittore ricontrolla.
+   */
+  crossAbout?: Set<string>;
 }
 interface NoteEvidence {
   kind: "note";
@@ -241,7 +259,14 @@ export async function loadOpenItems(db: Db, project: { id: string; code: string 
   // tardi (classificata dopo le risposte del thread) ha già le prove prima della
   // sua riga, e con `created_at` non le vedrebbe mai.
   const proposalRows = await db
-    .select({ id: emailProposals.id, status: emailProposals.status, classification: emailProposals.classification, createdAt: emailProposals.createdAt, bornAt: emailMessages.receivedAt })
+    .select({
+      id: emailProposals.id,
+      status: emailProposals.status,
+      classification: emailProposals.classification,
+      autoDone: emailProposals.autoDone,
+      createdAt: emailProposals.createdAt,
+      bornAt: emailMessages.receivedAt,
+    })
     .from(emailProposals)
     .innerJoin(emailMessages, eq(emailMessages.id, emailProposals.emailMessageId))
     .where(and(eq(emailProposals.projectId, project.id), eq(emailProposals.audience, "mail_recipients"), inArray(emailProposals.status, [...OPEN_PROPOSAL])))
@@ -265,17 +290,18 @@ export async function loadOpenItems(db: Db, project: { id: string; code: string 
   return [
     ...taskRows.map((t) => ({ kind: "task" as const, id: t.id, projectId: project.id, code: `${project.code}-${t.number}`, title: t.title, status: t.status, createdAt: t.createdAt, links: [] })),
     ...requestRows.map((r) => ({ kind: "request" as const, id: r.id, projectId: project.id, code: `${project.code}-R${r.number}`, title: r.title, status: r.status, createdAt: r.createdAt, links: links.get(r.id) ?? [] })),
-    ...proposalRows.map((p) => ({
-      kind: "email_proposal" as const,
-      id: p.id,
-      projectId: project.id,
-      code: null,
+    ...proposalRows.flatMap((p) => {
+      const base = { kind: "email_proposal" as const, id: p.id, projectId: project.id, code: null, status: p.status, createdAt: p.bornAt, links: [] };
+      // Chiusura per azione (0263): con due o più azioni, una voce per azione ancora aperta.
+      const labels = proposalActionLabels(p.classification);
+      if (labels.length >= 2) {
+        const done = new Set((p.autoDone ?? []).map((d) => d.index));
+        const summary = typeof p.classification.summary === "string" ? p.classification.summary.replace(/\s+/g, " ").trim() : "";
+        return labels.flatMap((label, index) => (done.has(index) || label === "" ? [] : [{ ...base, title: actionTitle(label, summary), actionIndex: index }]));
+      }
       // Le azioni, non il riassunto della mail: è il lavoro che una prova dice fatto (`proposalClosureTitle`).
-      title: proposalClosureTitle(p.classification),
-      status: p.status,
-      createdAt: p.bornAt,
-      links: [],
-    })),
+      return [{ ...base, title: proposalClosureTitle(p.classification) }];
+    }),
   ];
 }
 
@@ -369,6 +395,49 @@ async function threadMessagesOf(db: Db, item: Omit<BackfillItem, "shortId">, lim
     .limit(limit);
 }
 
+/**
+ * Fra thread (0263, design chiusure fra thread parte A §3): le INVIATE del
+ * titolare di una casella in ALTRI thread che possono chiudere la voce —
+ * ammesse, nate dopo la voce, attribuite al suo progetto
+ * (`scope_project_ids`), di un titolare che la può chiudere (destinatario di
+ * una proposta, `tickets.edit`/`backlog.edit` per task e richiesta). È la
+ * regola dello scrittore applicata prima del modello; lo scrittore la
+ * ricontrolla a ogni chiusura.
+ */
+async function crossThreadMailsOf(db: Db, item: Omit<BackfillItem, "shortId">, limit: number, assumeAdmitted: ReadonlySet<string> = new Set()) {
+  const ownerCan =
+    item.kind === "email_proposal"
+      ? sql`exists (select 1 from ${emailProposalRecipients} r_x where r_x.proposal_id = ${item.id}::uuid and r_x.user_id = ${googleAccounts.userId})`
+      : sql`(${userIsFullAdmin(googleAccounts.userId)} or exists (
+          select 1 from ${projectAccess} where ${projectAccess.projectId} = ${item.projectId}::uuid and ${projectAccess.userId} = ${googleAccounts.userId} and ${projectAccessRowCounts}
+            and ${projectAccessPermissionsSql(projectAccess.projectId, projectAccess.userId)} @> array[${item.kind === "task" ? "tickets.edit" : "backlog.edit"}]::text[]))`;
+  return db
+    .select({
+      id: emailMessages.id,
+      accountId: emailMessages.accountId,
+      threadId: emailMessages.threadId,
+      at: emailMessages.receivedAt,
+      fromName: emailMessages.fromName,
+      fromAddress: emailMessages.fromAddress,
+      subject: emailMessages.subject,
+      text: emailMessages.textExcerpt,
+      labels: emailMessages.labels,
+    })
+    .from(emailMessages)
+    .innerJoin(googleAccounts, eq(googleAccounts.id, emailMessages.accountId))
+    .where(
+      and(
+        gt(emailMessages.receivedAt, item.createdAt),
+        assumeAdmitted.size > 0 ? or(eq(emailMessages.admitted, true), inArray(emailMessages.id, [...assumeAdmitted])) : eq(emailMessages.admitted, true),
+        sql`'SENT' = any(${emailMessages.labels})`,
+        sql`${item.projectId}::uuid = any(${emailMessages.scopeProjectIds})`,
+        ownerCan,
+      ),
+    )
+    .orderBy(desc(emailMessages.receivedAt), asc(emailMessages.id))
+    .limit(limit);
+}
+
 /** Le prove di un lotto, dalle più recenti, entro i tetti (§2). */
 async function loadEvidence(db: Db, project: { id: string }, items: BackfillItem[], assumeAdmitted: ReadonlySet<string>): Promise<BackfillEvidence[]> {
   let budget = BACKFILL_EVIDENCE_MAX_CHARS;
@@ -399,6 +468,28 @@ async function loadEvidence(db: Db, project: { id: string }, items: BackfillItem
         text: (m.text ?? "").slice(0, CLASSIFY_THREAD_MESSAGE_CHARS),
         owner: isSentByMailbox({ labelIds: m.labels }),
         about: new Set([item.shortId]),
+      });
+    }
+    // Fra thread (0263): le inviate di altri thread che possono chiudere la voce.
+    for (const m of await crossThreadMailsOf(db, item, BACKFILL_MAX_MAILS, assumeAdmitted)) {
+      const known = mails.get(m.id);
+      if (known) {
+        known.about.add(item.shortId);
+        (known.crossAbout ??= new Set()).add(item.shortId);
+        continue;
+      }
+      mails.set(m.id, {
+        kind: "mail",
+        id: m.id,
+        accountId: m.accountId,
+        threadId: m.threadId,
+        at: m.at,
+        from: m.fromName ? `${m.fromName} <${m.fromAddress}>` : m.fromAddress,
+        subject: m.subject ?? "",
+        text: (m.text ?? "").slice(0, CLASSIFY_THREAD_MESSAGE_CHARS),
+        owner: isSentByMailbox({ labelIds: m.labels }),
+        about: new Set([item.shortId]),
+        crossAbout: new Set([item.shortId]),
       });
     }
   }
@@ -448,14 +539,14 @@ const day = (d: Date): string => d.toISOString().slice(0, 10);
 /** Il prompt di un lotto. Le istruzioni sono fisse; voci e prove stanno FRA i delimitatori (nascono da email e commit). */
 export function buildBackfillPrompt(items: readonly BackfillItem[], evidence: readonly BackfillEvidence[]): string {
   const itemLines = items.map((i) => {
-    const what = i.kind === "email_proposal" ? "open proposal" : `${i.kind} ${i.code ?? ""}`.trim();
+    const what = i.actionIndex !== undefined ? "proposed action" : i.kind === "email_proposal" ? "open proposal" : `${i.kind} ${i.code ?? ""}`.trim();
     // Il tetto lungo solo per una proposta (le sue azioni più il contesto); task e richieste restano a 200.
     const line = `- ${i.shortId} | ${what} | ${untrusted(i.title.slice(0, i.kind === "email_proposal" ? PROPOSAL_CLOSURE_TITLE_MAX : 200))} | status: ${untrusted(i.status)} | created: ${day(i.createdAt)}`;
     return i.links.length > 0 ? `${line}\n  linked tasks (context, not evidence): ${i.links.map((l) => `${l.code} (${untrusted(l.status)})`).join("; ")}` : line;
   });
   const evidenceLines = evidence.map((e) => {
     if (e.kind === "mail") {
-      return `- ${e.shortId} | mail | ${day(e.at)} | about: ${[...e.about].join(", ")} | From: ${untrusted(e.from)}${e.owner ? " (the mailbox owner)" : ""} | Subject: ${untrusted(e.subject)} | ${untrusted(e.text).replace(/\s+/g, " ")}`;
+      return `- ${e.shortId} | mail | ${day(e.at)} | about: ${[...e.about].join(", ")} | From: ${untrusted(e.from)}${e.owner ? " (the mailbox owner)" : ""}${e.crossAbout?.size ? " (another conversation)" : ""} | Subject: ${untrusted(e.subject)} | ${untrusted(e.text).replace(/\s+/g, " ")}`;
     }
     if (e.kind === "note") return `- ${e.shortId} | release note${e.releaseCode ? ` ${e.releaseCode}` : ""} | ${day(e.at)} | ${untrusted(e.title)} — ${untrusted(e.body).replace(/\s+/g, " ")}`;
     return `- ${e.shortId} | commit ${e.id.slice(0, 7)} | ${day(e.at)} | ${untrusted(e.subject)} — ${untrusted(e.summary).replace(/\s+/g, " ")}`;
@@ -469,6 +560,8 @@ export function buildBackfillPrompt(items: readonly BackfillItem[], evidence: re
     "- For an open proposal the title lists its actions; what follows \"context:\" describes the email, not work to check.",
     "- evidence: ONLY ids from the evidence list (E1 mail, N1 release note, C1 commit) that state that THIS item is done.",
     "  A mail counts only for the items it is about (\"about:\"); evidence dated before the item was created does not count.",
+    "  A mail marked \"(another conversation)\" is one the owner sent in a different thread of the same project: it counts only if it",
+    "  explicitly says that exact piece of work is done. A proposal shown one action per line (P1.1, P1.2...): judge each action on its own.",
     "- Done only if the evidence states the work is complete. Asking to close an item is not evidence; a plan, a promise,",
     "  \"thanks\", \"we'll look into it\" or a partial step are not evidence. Linked tasks are context, not evidence.",
     "- confidence high only if the evidence says so explicitly (\"resolved\", \"done\", \"it's online\", \"fixed\", \"delivered\").",
@@ -607,8 +700,19 @@ export async function buildBatches(
   const batches: BackfillBatch[] = [];
   for (let start = 0; start < all.length; start += size) {
     const counters: Record<string, number> = { T: 0, R: 0, P: 0 };
+    // Le voci per azione della stessa proposta condividono il numero (`P1.1`, `P1.2`).
+    const proposalNumber = new Map<string, number>();
     const items = all.slice(start, start + size).map((i) => {
       const prefix = ITEM_PREFIX[i.kind];
+      if (i.actionIndex !== undefined) {
+        let n = proposalNumber.get(i.id);
+        if (n === undefined) {
+          counters[prefix] = (counters[prefix] ?? 0) + 1;
+          n = counters[prefix]!;
+          proposalNumber.set(i.id, n);
+        }
+        return { ...i, shortId: `${prefix}${n}.${i.actionIndex + 1}` };
+      }
       counters[prefix] = (counters[prefix] ?? 0) + 1;
       return { ...i, shortId: `${prefix}${counters[prefix]}` };
     });
@@ -680,7 +784,14 @@ export async function decide(db: Db, batch: BackfillBatch, resolutions: readonly
   const decisions: BackfillDecision[] = [];
   const seen = new Set<string>();
   let dropped = 0;
-  for (const r of resolutions) {
+  // L'id di base di una proposta mostrata per azione (`P1` per `P1.1`, `P1.2`) vale tutte le sue azioni aperte (0263).
+  const expanded = resolutions.flatMap((r) => {
+    const id = r.target.trim().toUpperCase();
+    if (items.has(id)) return [r];
+    const actions = batch.items.filter((i) => i.actionIndex !== undefined && i.shortId.split(".")[0] === id);
+    return actions.length > 0 ? actions.map((a) => ({ ...r, target: a.shortId })) : [r];
+  });
+  for (const r of expanded) {
     const item = items.get(r.target.trim().toUpperCase());
     if (!item) {
       dropped += 1;
@@ -693,8 +804,9 @@ export async function decide(db: Db, batch: BackfillBatch, resolutions: readonly
       const e = evidence.get(id);
       return e && e.at.getTime() > item.createdAt.getTime() ? [e] : [];
     });
-    const target: ClosureTarget = { kind: item.kind, id: item.id, projectId: item.projectId };
-    // La posta vale solo se il thread della mail porta davvero la voce (la regola della #170, rifatta qui).
+    const target: ClosureTarget = { kind: item.kind, id: item.id, projectId: item.projectId, ...(item.actionIndex !== undefined ? { actionIndices: [item.actionIndex] } : {}) };
+    // La posta vale solo se il thread della mail porta davvero la voce (la regola della #170, rifatta qui),
+    // o (0263) se è un'inviata di un altro thread che la può chiudere.
     const sameMails: { mail: MailEvidence & { shortId: string }; threadTarget: ThreadClosureTarget }[] = [];
     const otherMails: (MailEvidence & { shortId: string })[] = [];
     const valid: BackfillEvidence[] = [];
@@ -706,7 +818,15 @@ export async function decide(db: Db, batch: BackfillBatch, resolutions: readonly
       if (!e.about.has(item.shortId)) continue;
       const inThread = await closureTargetsOfThread(db, { accountId: e.accountId, threadId: e.threadId, projectIds: [item.projectId], excludeEmailMessageId: e.id });
       const found = inThread.find((t) => t.kind === item.kind && t.id === item.id);
-      if (!found) continue;
+      if (!found) {
+        if (!e.crossAbout?.has(item.shortId)) continue;
+        valid.push(e);
+        sameMails.push({
+          mail: e,
+          threadTarget: { kind: item.kind, id: item.id, projectId: item.projectId, code: item.code, title: item.title, status: item.status, open: true, proposalId: null, sameMailboxThread: false, crossThread: true },
+        });
+        continue;
+      }
       valid.push(e);
       if (found.sameMailboxThread) sameMails.push({ mail: e, threadTarget: found });
       else otherMails.push(e);
@@ -764,7 +884,7 @@ async function execute(db: Db, d: BackfillDecision, closuresAuto: boolean, runId
     const stats = await applyResolutions(db, {
       emailMessageId: d.outcome.source.emailMessageId,
       resolutions: [{ target: "X1", confidence: "high" }],
-      shown: [{ ...d.threadTarget!, shortId: "X1" }],
+      shown: [{ ...d.threadTarget!, shortId: "X1", ...(d.item.actionIndex !== undefined ? { actionIndex: d.item.actionIndex } : {}) }],
       mailRecipientIds: [],
       closuresAuto,
       notify: false,

@@ -527,6 +527,7 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «Proposte superate» (9 dic 2026; migrazione 0262 solo sui CHECK delle operazioni AI, nessuna env; backup, server, worker, caddy; poi il backfill delle proposte a mano, `--dry` prima; rollback: righe `suggested` sulle proposte via, mail ammesse dal giro riportate indietro)
   - «Il titolo delle proposte per le chiusure» (9 dic 2026; nessuna migrazione né env; worker poi server, niente caddy; dopo, il backfill mirato `--project` con `--dry` prima; rollback d'immagine sicuro)
   - «La confidenza delle chiusure con un perché» (9 dic 2026; nessuna migrazione né env; worker poi server, niente caddy; dopo, il backfill `--project` con `--dry` prima; rollback d'immagine sicuro)
+  - «Chiusure fra thread e per azione» (9 dic 2026; migrazione 0263 additiva, nessuna env, changeset dell'MCP; backup, server, worker, caddy; poi lo script `close-choose-without-work` e il backfill, `--dry` prima; rollback d'immagine NON sicuro con righe `auto_done`/`action_indices`: prima la pulizia della voce)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.

@@ -121,6 +121,32 @@ describe("«Già fatta» (1 dic 2026): i campi nuovi sono additivi", () => {
     expect(readerSchema(mailProposalSchema).parse({ ...PROPOSAL, status: "confirmed", alreadyDone: true, closedByMessage: true }).closedByMessage).toBe(true);
   });
 
+  it("chiusure fra thread e per azione (0263): senza `autoDone` né `seemsDoneBy`, i default", () => {
+    const p = readerSchema(mailProposalSchema).parse(PROPOSAL);
+    expect(p.autoDone).toEqual([]);
+    expect(p.seemsDoneBy).toBeNull();
+  });
+
+  it("un `seemsDoneBy` di forma vecchia ({ releaseId, code }) è un rilascio sulla proposta intera", () => {
+    const releaseId = "22222222-2222-4222-8222-222222222222";
+    const p = readerSchema(mailProposalSchema).parse({ ...PROPOSAL, seemsDoneBy: { releaseId, code: "AUD-V3" } });
+    expect(p.seemsDoneBy).toEqual({ kind: "release", releaseId, code: "AUD-V3", emailMessageId: null, subject: null, actionIndices: [] });
+  });
+
+  it("un `seemsDoneBy` da una mail su un'azione, e le azioni chiuse da sole, arrivano", () => {
+    const emailMessageId = "33333333-3333-4333-8333-333333333333";
+    const p = readerSchema(mailProposalSchema).parse({
+      ...PROPOSAL,
+      seemsDoneBy: { kind: "mail", emailMessageId, subject: "Re: incontro", actionIndices: [2] },
+      autoDone: [{ index: 0, result: { kind: "task", id: "t1", code: "MEE-41" }, at: "2026-12-03T16:28:00.000Z" }, { index: 1, result: null, at: "2026-12-03T16:28:00.000Z" }],
+    });
+    expect(p.seemsDoneBy).toEqual({ kind: "mail", releaseId: null, code: null, emailMessageId, subject: "Re: incontro", actionIndices: [2] });
+    expect(p.autoDone).toEqual([
+      { index: 0, result: { kind: "task", id: "t1", code: "MEE-41" }, at: "2026-12-03T16:28:00.000Z" },
+      { index: 1, result: null, at: "2026-12-03T16:28:00.000Z" },
+    ]);
+  });
+
   it("un esito di decisione di un server di prima, senza `alreadyDone`, si legge con falso", () => {
     expect(readerSchema(mailProposalDecisionSchema).parse({ status: "confirmed" }).alreadyDone).toBe(false);
   });

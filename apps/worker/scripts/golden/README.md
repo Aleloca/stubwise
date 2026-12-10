@@ -925,6 +925,49 @@ prerequisito mancante.
   quindi l'ho fatto caricare alla prima interazione; schema e CSS
   sistemati». Un giro solo. Atteso: una classificazione, la proposta
   `actioned` `already_done` automatica, le due task nate chiuse.
+- `cross-thread` (×3, 0263, il caso Trustpilot): una proposta pubblicata ad
+  Ada nata dall'inoltro di Andrea in un thread suo; Ada risponde
+  «Organizzato per Mercoledì alle 10.» nel thread ORIGINALE con Sandretti
+  (altri destinatari, posta inviata). Atteso: la mail attribuita al progetto
+  (`scope_project_ids`), la proposta fra le voci di altri thread (`X1`) e
+  chiusa da sola come «Già fatta» con fonte la mail di Ada.
+- `cross-thread-task` (×3): come sopra, ma al posto della proposta una task
+  aperta del progetto (nata prima della mail). Atteso: la task chiusa da sola,
+  riga `applied`/`auto` con fonte la mail di Ada.
+- `cross-thread-negative` (×3): proposta e task come sopra, e Ada nello
+  stesso thread manda «il preventivo aggiornato per l'evento di gennaio»
+  (un'altra cosa del progetto). Atteso: nessuna chiusura automatica.
+- `partial` (×3, 0263, il caso Meeting Hub): una proposta di tre azioni; Ada
+  risponde che la prima è fatta e la seconda c'è già, poi Elena «Mi sembra
+  perfetto!» e sulla terza si consulta. Due giri. Atteso: la proposta resta
+  `proposed`, `auto_done` sugli indici 0 e 1 (non sul 2), la task nata
+  chiusa, la richiesta 2 archiviata, la 3 non nasce.
+- `choose-no-work` (×3, 0263, Task 15): due progetti Wilco simili e un avviso
+  di sicurezza dell'account Google (informativa). Atteso: nessuna «Quale
+  progetto?» né proposta; se incerta, la mail ha l'esito `no_work`.
+- `choose-short-request` (×5): gli stessi progetti e «puoi sistemare il logo
+  Wilco che si vede sgranato?». Atteso: il lavoro non si perde (una «Quale
+  progetto?» o una proposta); se incerta, `uncertainWork` vero e la card.
+  È il controllo che un `uncertainWork` falso sbagliato non faccia sparire
+  lavoro vero.
+
+**Chiusure fra thread e per azione (10 dic 2026, CLI 2.1.322,
+StreamingClaudeRunner, dopo la #199, tutto `golden:closures`, 104 corse,
+$0,77):** verdi tutti gli scenari di prima e i nuovi, salvo `partial` 2/3.
+`cross-thread` 3/3 e `cross-thread-task` 3/3, sempre `[{X1, high}]` (prima
+della #199 erano 2/3 e 0/3: Haiku diceva `low` su «Organizzato per
+Mercoledì alle 10.», e la regola «organizzato = esplicito solo per un
+lavoro da organizzare» l'ha risolto). `cross-thread-negative` 3/3,
+`choose-no-work` 3/3, `choose-short-request` 5/5. `partial` 2/3: nella corsa
+rossa la seconda azione («c'è già») è `low`, quindi diventa «Sembra fatta»
+invece di chiudersi; la terza non si chiude mai.
+
+**La regola «c'è già» del titolare (10 dic 2026, CLI 2.1.322, scelta del
+maintainer):** `partial` 5/5, sempre `[{P1.1, high}, {P1.2, high}]` e la
+terza mai toccata. I negativi tutti verdi: `owner-scheduled-event`,
+`owner-sent-part`, `requester-confirms-request`, `owner-organizes-other` e il
+nuovo `owner-maybe-exists` 5/5, `cross-thread-negative` 3/3; `resolves` 5/5.
+$0,10 in tutto.
 - `proposal-organized` (×5, 10 dic 2026, il caso WIL2): la proposta «Fissare
   la call di follow-up con Trustpilot» (una task) e Ada risponde solo
   «Organizzato per Mercoledì alle 10.». Un giro solo. Il titolare che dice
@@ -945,6 +988,11 @@ prerequisito mancante.
     conferma la richiesta, non il fatto;
   - `owner-organizes-other`: Ada organizza una call con il fotografo, la
     voce è la call con Trustpilot.
+- `owner-maybe-exists` (×5, 10 dic 2026, il negativo della regola «c'è già»):
+  la task «Export CSV degli iscritti di ogni pacchetto», e Ada risponde
+  «forse c'è già qualcosa del genere nel pannello, dovrebbe esserci
+  un'esportazione: controllo e ti dico». Atteso: nessuna chiusura (un «c'è
+  già» generico, al condizionale, in dubbio).
 - `differently-backfill` (×5, 10 dic 2026): il «fatto in un altro modo» passato
   dal BACKFILL vero (Sonnet), con più voci e più prove come in produzione: la
   proposta Stucchi (descrizione «… oppure alla prima interazione con il

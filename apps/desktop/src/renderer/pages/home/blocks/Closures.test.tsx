@@ -127,6 +127,28 @@ describe("Decide: «Sembra fatta: chiudere?»", () => {
   });
 });
 
+describe("una mail di un altro thread su cui chi guarda non era (senza mittente)", () => {
+  it("dice «An email says it is done», mai «someone», e niente estratto", () => {
+    const view: ClosureView = {
+      id: "clo-h",
+      projectId: "prj-olv",
+      projectCode: "OLV",
+      target: { kind: "task", id: "t-olv-1", code: "OLV-1", title: "Refresh landing page hero copy" },
+      reason: { source: "email", fromName: null, fromAddress: null, receivedAt: null, excerpt: null, releaseId: null, releaseCode: null },
+      state: "suggested",
+      auto: false,
+      createdAt: now(),
+      decidedAt: null,
+      canDecide: true,
+      canReopen: false,
+    };
+    renderWithData(<ClosureDecisionItem closure={view} onOpenTask={() => {}} />, { personId: ME });
+    const reason = document.querySelector("[data-closure-reason='email']")!;
+    expect(reason.textContent).toBe("An email says it is done.");
+    expect(reason.querySelector("blockquote")).toBeNull();
+  });
+});
+
 describe("la card del controllo delle voci aperte (backfill)", () => {
   it("il motivo è «Dal controllo delle voci aperte» con la prova breve, e la fonte lo dice", () => {
     const view: ClosureView = {

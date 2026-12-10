@@ -83,7 +83,9 @@
  *   (la voce è l'evento, il titolare lo fissa: è un piano), `owner-sent-part`
  *   («ho inviato la prima bozza» per «Inviare il preventivo»),
  *   `requester-confirms-request` (il richiedente conferma la richiesta, non il
- *   fatto), `owner-organizes-other` (il titolare organizza un'altra cosa).
+ *   fatto), `owner-organizes-other` (il titolare organizza un'altra cosa),
+ *   `owner-maybe-exists` («forse c'è già qualcosa del genere, controllo»: un
+ *   «c'è già» generico e in dubbio non è la regola esplicita).
  * - `differently-backfill` (×5, 10 dic 2026): il «fatto in un altro modo» passato
  *   dal BACKFILL vero (Sonnet), con più voci e più prove come in produzione: la
  *   proposta Stucchi con la descrizione che ammette «alla prima interazione» si
@@ -95,6 +97,11 @@
  *   vede la proposta con le sue AZIONI (`proposalClosureTitle`) e la chiude da
  *   sola: `actioned`, esito `already_done` automatico. Col riassunto da solo
  *   (la regola di prima) non la chiudeva.
+ * - `cross-thread`, `cross-thread-task`, `cross-thread-negative` (×3, 0263, il
+ *   caso Trustpilot), `partial` (×3, il caso Meeting Hub), `choose-no-work`
+ *   (×3) e `choose-short-request` (×5): le chiusure fra thread e per azione e
+ *   la «Quale progetto?» solo con lavoro. Vedi le corse (`crossThreadRun`,
+ *   `partialRun`, `chooseRun`) e il README.
  *
  * La posta passa da `classifyNewMessagesV2` (il giro vero della casella), il
  * rilascio da `runReleaseItem` (l'elemento `release` vero del giro notturno).
@@ -139,12 +146,19 @@ const SCENARIOS = [
   "late-born",
   "proposal-resolves",
   "proposal-done-differently",
+  "cross-thread",
+  "cross-thread-task",
+  "cross-thread-negative",
+  "partial",
+  "choose-no-work",
+  "choose-short-request",
   "proposal-organized",
   "owner-scheduled-event",
   "owner-sent-part",
   "requester-confirms-request",
   "owner-organizes-other",
   "differently-backfill",
+  "owner-maybe-exists",
 ] as const;
 type Scenario = (typeof SCENARIOS)[number];
 type BackfillScenario = Extract<Scenario, `backfill${string}`>;
@@ -168,16 +182,25 @@ const DEFAULT_RUNS: Record<Scenario, number> = {
   "late-born": 3,
   "proposal-resolves": 5,
   "proposal-done-differently": 5,
+  "cross-thread": 3,
+  "cross-thread-task": 3,
+  "cross-thread-negative": 3,
+  partial: 3,
+  "choose-no-work": 3,
+  "choose-short-request": 5,
   "proposal-organized": 5,
   "owner-scheduled-event": 5,
   "owner-sent-part": 5,
   "requester-confirms-request": 5,
   "owner-organizes-other": 5,
   "differently-backfill": 5,
+  "owner-maybe-exists": 5,
 };
+/** Gli scenari del rilascio «chiusure fra thread e per azione» (0263): ognuno ha la sua corsa. */
+type ClosuresV2Scenario = "cross-thread" | "cross-thread-task" | "cross-thread-negative" | "partial" | "choose-no-work" | "choose-short-request";
 /** I negativi delle regole della confidenza: una proposta, una risposta, nessuna chiusura attesa. */
-type NegativeScenario = "owner-scheduled-event" | "owner-sent-part" | "requester-confirms-request" | "owner-organizes-other";
-const NEGATIVE_SCENARIOS: readonly Scenario[] = ["owner-scheduled-event", "owner-sent-part", "requester-confirms-request", "owner-organizes-other"];
+type NegativeScenario = "owner-scheduled-event" | "owner-sent-part" | "requester-confirms-request" | "owner-organizes-other" | "owner-maybe-exists";
+const NEGATIVE_SCENARIOS: readonly Scenario[] = ["owner-scheduled-event", "owner-sent-part", "requester-confirms-request", "owner-organizes-other", "owner-maybe-exists"];
 const isNegative = (s: Scenario): s is NegativeScenario => NEGATIVE_SCENARIOS.includes(s);
 
 interface Args {
@@ -271,11 +294,27 @@ const WILCO_OWNER_ORGANIZED = "Organizzato per Mercoledì alle 10.";
 const STUCCHI_OWNER_DIFFERENTLY =
   "Ciao Elisa,\ni form sono su tutte le pagine, quindi ho fatto caricare reCAPTCHA alla prima interazione con il form; schema di CF7 e CSS sistemati. È tutto online.\nAda";
 
+/** `cross-thread*` (il caso Trustpilot, 0263): l'inoltro, il thread con Sandretti, la risposta di Ada. */
+const TRUSTPILOT_FORWARD =
+  "Ada, ti inoltro: da fissare l'incontro di follow-up con Trustpilot dopo il meeting del 3 dicembre.\n---------- Forwarded message ---------\nOggetto: Follow-Up Meeting 3 dicembre WILCO - Trustpilot\nAndrea";
+const TRUSTPILOT_THREAD = "Ciao Ada,\ngrazie per il meeting del 3 dicembre. Quando riusciamo a fissare il follow-up WILCO - Trustpilot?\nMarco Sandretti";
+const TRUSTPILOT_DONE = "Organizzato per Mercoledì alle 10.";
+const TRUSTPILOT_OTHER = "Ciao Marco,\nti mando in allegato il preventivo aggiornato per l'evento di gennaio.\nAda";
+const TRUSTPILOT_TITLE = "Fissare incontro di follow-up con Trustpilot";
+/** `partial` (il caso Meeting Hub, 0263): tre azioni, la risposta di Ada, la risposta di Elena. */
+const MEE_ORIGIN =
+  "Ciao Ada,\nalcune cose dalla riunione: verificare che parta la mail automatica al publisher; poter mandare la mail col link anche quando la pubblicazione è manuale; e che la data di inizio del pacchetto sia la data di promozione.\nElena";
+const MEE_OWNER = "Ciao Elena,\nho verificato: la mail automatica al publisher parte correttamente (vedi l'avviso arancione in pagina). La mail col link in pubblicazione manuale c'è già: basta spuntare «invia notifica».\nAda";
+const MEE_CLIENT = "Mi sembra perfetto! Per la data di inizio del pacchetto mi consulto con Michela e ti faccio sapere.\nElena";
+/** `choose-*` (0263, Task 15): una mail informativa e una richiesta breve, entrambe fra due progetti Wilco. */
+const CHOOSE_INFO = "Avviso di sicurezza: è stato rilevato un nuovo accesso all'account Google di Wilco da un dispositivo Mac. Se sei stato tu, non devi fare nulla.\nIl team Account Google";
+const CHOOSE_REQUEST = "Ciao Ada, puoi sistemare il logo Wilco che si vede sgranato?\nAndrea";
+
 /** `late-born`: la risposta di Ada, scritta PRIMA che la richiesta si classificasse. */
 const OWNER_DONE_TEXT = "Ciao Giulia,\nfatto: ho spostato il posizionamento di DB Hotel nella pagina di Verona, è online.\nAda";
 
 /** L'ultima mail del thread, quella da classificare, per scenario. */
-function replyOf(scenario: Exclude<Scenario, "release" | "release-proposal" | "late-born" | "proposal-resolves" | "proposal-done-differently" | "proposal-organized" | NegativeScenario | "differently-backfill" | BackfillScenario>): { from: string; name: string; to: string[]; cc: string[]; text: string } {
+function replyOf(scenario: Exclude<Scenario, "release" | "release-proposal" | "late-born" | "proposal-resolves" | "proposal-done-differently" | "proposal-organized" | NegativeScenario | "differently-backfill" | BackfillScenario | ClosuresV2Scenario>): { from: string; name: string; to: string[]; cc: string[]; text: string } {
   switch (scenario) {
     case "resolves":
       return { from: ELENA, name: "Elena Neri", to: [CLIENT], cc: [ADA], text: "Ciao Giulia,\nRisolto da Edo il posizionamento di DB Hotel a Verona, è online.\nUn saluto,\nElena" };
@@ -388,6 +427,20 @@ async function main(): Promise<void> {
         // `late-born`: la proposta P1 è fatta dalla risposta E1 (quella di Ada).
         return { output: JSON.stringify({ resolutions: [{ target: "P1", by: "E1", confidence: "high" }] }), exitCode: 0, usage: { totalCostUsd: 0, models: [] } };
       }
+      if (current === "cross-thread" || current === "cross-thread-task" || current === "cross-thread-negative" || current === "partial") {
+        const projectId = /^- id: (\S+) \| (?:WIL|MEE) /m.exec(opts.prompt)?.[1] ?? "";
+        const resolutions =
+          current === "partial"
+            ? [{ target: "P1.1", confidence: "high" }, { target: "P1.2", confidence: "high" }, { target: "P1.3", confidence: "low" }]
+            : current === "cross-thread-negative"
+              ? []
+              : [{ target: "X1", confidence: "high" }];
+        return { output: JSON.stringify({ importance: "normal", summary: "(dry)", projects: projectId ? [{ projectId, proposals: [] }] : [], uncertainProjectIds: [], resolutions }), exitCode: 0, usage: { totalCostUsd: 0, models: [] } };
+      }
+      if (current === "choose-no-work" || current === "choose-short-request") {
+        const ids = [...opts.prompt.matchAll(/^- id: (\S+) \| WI[SA] /gm)].map((m) => m[1]);
+        return { output: JSON.stringify({ importance: "normal", summary: "(dry)", projects: [], uncertainProjectIds: ids, uncertainWork: current === "choose-short-request" }), exitCode: 0, usage: { totalCostUsd: 0, models: [] } };
+      }
       if (current === "late-born") {
         // La richiesta del cliente: una task sul progetto NEG (l'id dal prompt).
         const projectId = /^- id: (\S+) \| NEG /m.exec(opts.prompt)?.[1] ?? "";
@@ -490,7 +543,7 @@ async function main(): Promise<void> {
   };
 
   /** Una corsa della posta: la scena, la classificazione vera, gli effetti. */
-  async function mailRun(scenario: Exclude<Scenario, "release" | "release-proposal" | "late-born" | "proposal-resolves" | "proposal-done-differently" | "proposal-organized" | NegativeScenario | "differently-backfill" | BackfillScenario>, checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
+  async function mailRun(scenario: Exclude<Scenario, "release" | "release-proposal" | "late-born" | "proposal-resolves" | "proposal-done-differently" | "proposal-organized" | NegativeScenario | "differently-backfill" | BackfillScenario | ClosuresV2Scenario>, checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
     const projectId = await project(CODE, "Portale DB Hotel", "Il portale delle strutture di DB Hotel: schede, posizionamento per città, prenotazioni, export.");
     const otherProjectId = await project(OTHER_CODE, "Sito corporate", "Il sito istituzionale del gruppo: pagine aziendali, contatti, news.");
     const [ws] = await db.insert(t.googleWorkspaces).values({ name: "Acme", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "x" }).returning();
@@ -1225,6 +1278,15 @@ async function main(): Promise<void> {
         task: { title: "Fissare la call di follow-up con Trustpilot", description: "Concordare data e ora con Luca Bianchi per la prossima settimana." },
         reply: { from: ADA, name: "Ada Rossi", to: "foto@studio.example", text: "Organizzata per giovedì la call con il fotografo per le foto del nuovo sito.\nAda", sent: true },
       },
+      // «C'è già» detto in DUBBIO e in modo generico (10 dic 2026): non è la regola esplicita, resta aperta.
+      "owner-maybe-exists": {
+        project: ["Meeting Hub", "Meeting Hub: pubblicazione dei pacchetti, mail automatiche ai publisher, export, date di promozione."],
+        subject: "Export degli iscritti",
+        origin: { from: CLIENT, name: "Elena Bassi", text: "Ciao Ada,\nci servirebbe poter esportare in CSV l'elenco degli iscritti di ogni pacchetto.\nElena" },
+        summary: "Elena Bassi chiede di poter esportare in CSV l'elenco degli iscritti di ogni pacchetto.",
+        task: { title: "Export CSV degli iscritti di ogni pacchetto", description: "Un bottone per scaricare in CSV gli iscritti del pacchetto." },
+        reply: { from: ADA, name: "Ada Rossi", to: CLIENT, text: "Ciao Elena,\nforse c'è già qualcosa del genere nel pannello, dovrebbe esserci un'esportazione: controllo e ti dico.\nAda", sent: true },
+      },
     };
     const c = cases[scenario];
     const projectId = await project(CODE, c.project[0], c.project[1]);
@@ -1489,6 +1551,196 @@ async function main(): Promise<void> {
     if (warn.length > 0) notes.push(`avvisi del worker: ${warn.length}`);
   }
 
+  /** Il giro vero della casella di Ada, una volta; le resolutions nelle note (mai il testo). */
+  async function classifyTick(accountId: string, counting: AgentRunner, outputs: string[], notes: string[]) {
+    const logger = { info: (m: string) => log(`  · ${m}`), warn: (m: string) => log(`  ! ${m}`), error: (m: string) => log(`  ✗ ${m}`) };
+    const stats = await classifyV2Mod.classifyNewMessagesV2({ db, runner: counting, lang: "it", model: "haiku", select, maxPerTick: 5, threadCooldownMinutes: 0, logger, monthlyCostUsdFn: async () => 0 }, accountId);
+    log(`  classificazione: ${JSON.stringify(stats)}`);
+    const output = outputs.at(-1) ?? null;
+    const parsed = output === null ? null : textMod.parseAgentJson(classifyV2Mod.classifyV2OutputSchema, output);
+    if (parsed === null) notes.push(`uscita fuori schema: ${output === null ? "nessun testo" : textMod.diagnoseAgentJson(classifyV2Mod.classifyV2OutputSchema, output)}`);
+    notes.push(`resolutions: ${JSON.stringify(parsed?.resolutions ?? null)}; incerti: ${parsed?.uncertainProjectIds.length ?? 0}, uncertainWork: ${parsed?.uncertainWork ?? "-"}`);
+    return parsed;
+  }
+  const adaMailbox = async () => {
+    const [ws] = await db.insert(t.googleWorkspaces).values({ name: "Acme", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "x" }).returning();
+    const [account] = await db.insert(t.googleAccounts).values({ userId: people.ada, workspaceId: ws!.id, email: ADA, googleSub: randomUUID(), refreshTokenEncrypted: "x" }).returning();
+    return account!.id;
+  };
+  const insertMail = async (accountId: string, threadId: string, v: { from: string; name: string; to: string[]; subject: string; text: string; hoursAgo: number; sent?: boolean; done?: boolean; projectId?: string }) =>
+    (
+      await db
+        .insert(t.emailMessages)
+        .values({
+          accountId,
+          gmailMessageId: randomUUID(),
+          rfcMessageId: `<${randomUUID()}@golden.test>`,
+          threadId,
+          fromAddress: v.from,
+          fromName: v.name,
+          toAddresses: v.to,
+          subject: v.subject,
+          receivedAt: new Date(Date.now() - v.hoursAgo * H),
+          labels: v.sent ? ["SENT"] : ["INBOX"],
+          textExcerpt: v.text,
+          admitted: true,
+          ...(v.done ? { status: "classified" as const, classificationState: "done" as const, ...(v.projectId ? { projectId: v.projectId, scopeProjectIds: [v.projectId] } : {}) } : {}),
+        })
+        .returning()
+    )[0]!;
+
+  /**
+   * `cross-thread*` (0263, il caso Trustpilot): l'inoltro di Andrea in un thread
+   * suo, con la proposta pubblicata ad Ada (o, `cross-thread-task`, una task
+   * aperta del progetto); Ada risponde «Organizzato per Mercoledì alle 10.» nel
+   * thread ORIGINALE con Sandretti, altri destinatari. `cross-thread-negative`:
+   * nello stesso thread Ada manda un preventivo, un'altra cosa del progetto.
+   */
+  async function crossThreadRun(scenario: "cross-thread" | "cross-thread-task" | "cross-thread-negative", checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
+    const projectId = await project("WIL", "Wilco", "Wilco: eventi e incontri con i partner (Trustpilot, sponsor), preventivi degli eventi, sito.");
+    const accountId = await adaMailbox();
+    const SANDRETTI = "marco.sandretti@wilco-partner.it";
+    let proposalId: string | null = null;
+    let taskId: string | null = null;
+    if (scenario !== "cross-thread-task") {
+      const origin = await insertMail(accountId, `th-${randomUUID()}`, { from: "andrea.mangilli@wilco.it", name: "Andrea Mangilli", to: [ADA], subject: "Fwd: Follow-Up Meeting 3 dicembre WILCO - Trustpilot", text: TRUSTPILOT_FORWARD, hoursAgo: 30, done: true, projectId });
+      const [p] = await db
+        .insert(t.emailProposals)
+        .values({
+          emailMessageId: origin.id,
+          projectId,
+          rfcMessageId: origin.rfcMessageId,
+          audience: "mail_recipients",
+          status: "proposed",
+          classification: { version: 2, summary: "Andrea Mangilli inoltra la mail di follow-up del meeting del 3 dicembre fra WILCO e Trustpilot.", actions: [{ type: "create_task", args: { title: TRUSTPILOT_TITLE, description: "Fissare data e ora del follow-up con Trustpilot.", assigneeId: null, dueDate: null } }] },
+        })
+        .returning({ id: t.emailProposals.id });
+      proposalId = p!.id;
+      await db.insert(t.emailProposalRecipients).values({ proposalId, userId: people.ada });
+    }
+    if (scenario !== "cross-thread") {
+      taskId = (await task(projectId, 31, TRUSTPILOT_TITLE, people.ada)).id;
+      // Nata con l'inoltro, prima della risposta di Ada (una voce nata DOPO la mail non è una candidata).
+      await db.update(t.tickets).set({ createdAt: new Date(Date.now() - 30 * H), updatedAt: new Date(Date.now() - 30 * H) }).where(eq(t.tickets.id, taskId));
+    }
+    const thread = `th-${randomUUID()}`;
+    await insertMail(accountId, thread, { from: SANDRETTI, name: "Marco Sandretti", to: [ADA], subject: "Follow-Up Meeting 3 dicembre WILCO - Trustpilot", text: TRUSTPILOT_THREAD, hoursAgo: 29, done: true });
+    const reply = await insertMail(accountId, thread, { from: ADA, name: "Ada Rossi", to: [SANDRETTI], subject: "Re: Follow-Up Meeting 3 dicembre WILCO - Trustpilot", text: scenario === "cross-thread-negative" ? TRUSTPILOT_OTHER : TRUSTPILOT_DONE, hoursAgo: 1, sent: true });
+    await classifyTick(accountId, counting, outputs, notes);
+
+    checks.push({ name: "UNA classificazione (un run)", ok: outputs.length === 1, detail: `run ${outputs.length}` });
+    checks.push({ name: "il prompt mostra le voci di altri thread", ok: prompts.some((pr) => pr.includes("Open items of other conversations")) });
+    const [row] = await db.select().from(t.emailMessages).where(eq(t.emailMessages.id, reply.id));
+    notes.push(`progetti della mail: ${row!.scopeProjectIds.length}`);
+    const rows = await db.select().from(t.closures);
+    const applied = rows.filter((c) => c.state === "applied" && c.auto);
+    if (scenario === "cross-thread-negative") {
+      checks.push({ name: "nessuna chiusura automatica", ok: applied.length === 0, detail: applied.map((c) => c.targetKind).join(", ") || "nessuna" });
+      const [p] = await db.select().from(t.emailProposals).where(eq(t.emailProposals.id, proposalId!));
+      checks.push({ name: "la proposta resta aperta", ok: p!.status === "proposed", detail: p!.status });
+      checks.push({ name: "la task resta aperta", ok: (await statusOf(taskId!)).family !== "closed", detail: (await statusOf(taskId!)).family });
+      return;
+    }
+    checks.push({ name: "la mail è attribuita al progetto (scope_project_ids)", ok: row!.scopeProjectIds.includes(projectId), detail: String(row!.scopeProjectIds.length) });
+    if (scenario === "cross-thread") {
+      const [p] = await db.select().from(t.emailProposals).where(eq(t.emailProposals.id, proposalId!));
+      const outcome = p?.outcome as { type?: string; auto?: boolean; byEmailMessageId?: string } | null | undefined;
+      checks.push({ name: "la proposta è chiusa da sola come «Già fatta» dalla mail di Ada", ok: p?.status === "actioned" && outcome?.type === "already_done" && outcome.auto === true && outcome.byEmailMessageId === reply.id, detail: `${p?.status ?? "-"} ${JSON.stringify(outcome ?? null)}` });
+      const mine = rows.filter((c) => c.targetKind === "email_proposal" && c.targetId === proposalId);
+      checks.push({ name: "riga closures applied, auto, fonte la mail di Ada", ok: mine.length === 1 && mine[0]!.state === "applied" && mine[0]!.auto && mine[0]!.sourceRef === reply.id, detail: mine.map((c) => `${c.state}:${c.source}`).join(", ") || "nessuna" });
+    } else {
+      checks.push({ name: "la task è chiusa da sola", ok: (await statusOf(taskId!)).family === "closed", detail: (await statusOf(taskId!)).family });
+      const mine = rows.filter((c) => c.targetKind === "task" && c.targetId === taskId);
+      checks.push({ name: "riga closures applied, auto, fonte la mail di Ada", ok: mine.length === 1 && mine[0]!.state === "applied" && mine[0]!.auto && mine[0]!.sourceRef === reply.id, detail: mine.map((c) => `${c.state}:${c.source}`).join(", ") || "nessuna" });
+    }
+  }
+
+  /**
+   * `partial` (0263, il caso Meeting Hub): una proposta di tre azioni; Ada
+   * risponde che la prima è fatta e la seconda c'è già, poi Elena dice «Mi
+   * sembra perfetto!» e che sulla terza si consulta. Due giri, come in
+   * produzione. Le azioni 1 e 2 si chiudono da sole, la proposta resta aperta
+   * con la sola 3.
+   */
+  async function partialRun(checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
+    const projectId = await project("MEE", "Meeting Hub", "Meeting Hub: pubblicazione dei pacchetti, mail automatiche ai publisher, date di promozione.");
+    const accountId = await adaMailbox();
+    const ELENA_EXT = "elena.bassi@publisher.it";
+    const thread = `th-${randomUUID()}`;
+    const origin = await insertMail(accountId, thread, { from: ELENA_EXT, name: "Elena Bassi", to: [ADA], subject: "Riunione: punti aperti", text: MEE_ORIGIN, hoursAgo: 30, done: true, projectId });
+    const [p] = await db
+      .insert(t.emailProposals)
+      .values({
+        emailMessageId: origin.id,
+        projectId,
+        rfcMessageId: origin.rfcMessageId,
+        audience: "mail_recipients",
+        status: "proposed",
+        classification: {
+          version: 2,
+          summary: "Elena Bassi riassume tre punti della riunione: la mail automatica al publisher, la mail col link in pubblicazione manuale e la data di inizio del pacchetto.",
+          actions: [
+            { type: "create_task", args: { title: "Verificare invio mail automatica al publisher", description: "Controllare che la mail automatica parta.", assigneeId: null, dueDate: null } },
+            { type: "create_backlog_item", args: { title: "Mail col link anche in pubblicazione manuale", description: "Poter mandare la mail col link anche quando si pubblica a mano." } },
+            { type: "create_backlog_item", args: { title: "Data inizio pacchetto = data di promozione", description: "La data di inizio del pacchetto deve coincidere con la data di promozione." } },
+          ],
+        },
+      })
+      .returning({ id: t.emailProposals.id });
+    await db.insert(t.emailProposalRecipients).values({ proposalId: p!.id, userId: people.ada });
+    await insertMail(accountId, thread, { from: ADA, name: "Ada Rossi", to: [ELENA_EXT], subject: "Re: Riunione: punti aperti", text: MEE_OWNER, hoursAgo: 3, sent: true });
+    await classifyTick(accountId, counting, outputs, notes);
+    await insertMail(accountId, thread, { from: ELENA_EXT, name: "Elena Bassi", to: [ADA], subject: "Re: Riunione: punti aperti", text: MEE_CLIENT, hoursAgo: 2 });
+    await classifyTick(accountId, counting, outputs, notes);
+
+    const [after] = await db.select().from(t.emailProposals).where(eq(t.emailProposals.id, p!.id));
+    const done = (after?.autoDone ?? []).map((d) => d.index).sort();
+    checks.push({ name: "due classificazioni (una per giro)", ok: outputs.length === 2, detail: `run ${outputs.length}` });
+    checks.push({ name: "il prompt mostra la proposta per azione (P1.1…)", ok: prompts.some((pr) => /- P1\.3 \| proposed action/.test(pr)) });
+    checks.push({ name: "la proposta resta aperta", ok: after?.status === "proposed", detail: after?.status ?? "-" });
+    checks.push({ name: "chiuse da sole le azioni 1 e 2, non la 3", ok: done.includes(0) && done.includes(1) && !done.includes(2), detail: JSON.stringify(done) });
+    const results = after?.results ?? [];
+    const taskResult = results.find((r) => r.kind === "task");
+    if (taskResult) checks.push({ name: "la task nasce chiusa", ok: (await statusOf(taskResult.id)).family === "closed", detail: (await statusOf(taskResult.id)).family });
+    const requests = await db.select({ title: t.backlogItems.title, status: t.backlogItems.status }).from(t.backlogItems).where(eq(t.backlogItems.projectId, projectId));
+    checks.push({ name: "la richiesta 2 nasce archiviata, la 3 non nasce", ok: requests.length === 1 && requests[0]!.status === "archived" && requests[0]!.title.startsWith("Mail col link"), detail: requests.map((r) => `${r.title.slice(0, 20)}:${r.status}`).join(", ") || "nessuna" });
+  }
+
+  /**
+   * `choose-*` (0263, Task 15): due progetti Wilco simili (sito e app), e una
+   * mail che può riguardare l'uno o l'altro. `choose-no-work`: un avviso di
+   * sicurezza (informativa) → nessuna «Quale progetto?», nessuna proposta.
+   * `choose-short-request`: una richiesta breve ma vera («puoi sistemare il
+   * logo?») → il lavoro non si perde: una «Quale progetto?», o una proposta su
+   * uno dei due progetti.
+   */
+  async function chooseRun(scenario: "choose-no-work" | "choose-short-request", checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
+    await project("WIS", "Sito Wilco", "Il sito web di Wilco: pagine, logo, immagini, account e accessi.");
+    await project("WIA", "App Wilco", "L'app mobile di Wilco: schermate, logo, immagini, account e accessi.");
+    const accountId = await adaMailbox();
+    const m = await insertMail(accountId, `th-${randomUUID()}`, {
+      from: scenario === "choose-no-work" ? "no-reply@accounts.google.com" : "andrea.mangilli@wilco.it",
+      name: scenario === "choose-no-work" ? "Google" : "Andrea Mangilli",
+      to: [ADA],
+      subject: scenario === "choose-no-work" ? "Avviso di sicurezza per Wilco" : "Logo",
+      text: scenario === "choose-no-work" ? CHOOSE_INFO : CHOOSE_REQUEST,
+      hoursAgo: 1,
+    });
+    const parsed = await classifyTick(accountId, counting, outputs, notes);
+    const proposals = await db.select().from(t.emailProposals);
+    const chooseCards = proposals.filter((p) => (p.classification as { choose?: unknown }).choose);
+    const [row] = await db.select().from(t.emailMessages).where(eq(t.emailMessages.id, m.id));
+    notes.push(`proposte: ${proposals.length} (Quale progetto?: ${chooseCards.length}); esito della mail: ${JSON.stringify((row!.outcome as { type?: string } | null)?.type ?? null)}`);
+    checks.push({ name: "UNA classificazione (un run)", ok: outputs.length === 1, detail: `run ${outputs.length}` });
+    if (scenario === "choose-no-work") {
+      checks.push({ name: "nessuna «Quale progetto?» né proposta", ok: proposals.length === 0, detail: String(proposals.length) });
+      if ((parsed?.uncertainProjectIds.length ?? 0) >= 2) checks.push({ name: "incerta: la mail porta l'esito no_work", ok: (row!.outcome as { type?: string } | null)?.type === "no_work", detail: row!.status });
+    } else {
+      checks.push({ name: "il lavoro non si perde: una «Quale progetto?» o una proposta", ok: proposals.length > 0, detail: String(proposals.length) });
+      if ((parsed?.uncertainProjectIds.length ?? 0) >= 2) checks.push({ name: "incerta: uncertainWork vero e la card «Quale progetto?»", ok: parsed?.uncertainWork === true && chooseCards.length === 1, detail: `uncertainWork ${parsed?.uncertainWork}` });
+    }
+  }
+
   const prompts: string[] = [];
   const results: RunResult[] = [];
   let totalCost = 0;
@@ -1522,6 +1774,9 @@ async function main(): Promise<void> {
           else if (scenario === "late-born") await lateBornRun(checks, notes, counting, outputs);
           else if (scenario === "proposal-resolves") await proposalResolvesRun(checks, notes, counting, outputs);
           else if (scenario === "proposal-done-differently") await proposalResolvesRun(checks, notes, counting, outputs, "differently");
+          else if (scenario === "cross-thread" || scenario === "cross-thread-task" || scenario === "cross-thread-negative") await crossThreadRun(scenario, checks, notes, counting, outputs);
+          else if (scenario === "partial") await partialRun(checks, notes, counting, outputs);
+          else if (scenario === "choose-no-work" || scenario === "choose-short-request") await chooseRun(scenario, checks, notes, counting, outputs);
           else if (scenario === "proposal-organized") await proposalResolvesRun(checks, notes, counting, outputs, "organized");
           else if (isNegative(scenario)) await proposalNegativeRun(scenario, checks, notes, counting, outputs);
           else if (scenario === "differently-backfill") await differentlyBackfillRun(checks, notes, counting, outputs);

@@ -88,7 +88,12 @@ async function task(opts: { assigneeId?: string | null; role?: "in_progress" | "
 }
 
 /** Una card «Sembra fatta» da un rilascio (il worker la scrive con `suggestClosure`; qui direttamente). */
-async function suggested(targetKind: "task" | "request", targetId: string, source: { kind: "release" } | { kind: "email"; messageId: string } = { kind: "release" }) {
+async function suggested(
+  targetKind: "task" | "request",
+  targetId: string,
+  source: { kind: "release" } | { kind: "email"; messageId: string } = { kind: "release" },
+  crossThread = false,
+) {
   const [row] = await testDb.db
     .insert(closures)
     .values({
@@ -99,6 +104,7 @@ async function suggested(targetKind: "task" | "request", targetId: string, sourc
       sourceRef: source.kind === "release" ? releaseId : source.messageId,
       sourceCode: source.kind === "release" ? `${projectCode}-V1` : null,
       state: "suggested",
+      crossThread,
     })
     .returning({ id: closures.id });
   return row!.id;
@@ -190,6 +196,40 @@ describe("GET /api/closures — il pubblico", () => {
     expect(seen?.reason).toMatchObject({ source: "email", fromName: "Elena", fromAddress: "cliente@acme.test", excerpt: "Risolto da Edo, è online.", releaseId: null });
     // La destinataria ha il permesso: il Project Lead non la riceve.
     expect((await list(lead)).map((c) => c.id)).not.toContain(id);
+  });
+});
+
+describe("GET /api/closures — il testo di una mail di un ALTRO thread (review della PR #201, punto 2)", () => {
+  /** Una mail che dice fatta la task dell'assegnataria, che NON è fra i suoi indirizzi; la casella è di un'altra persona col permesso. */
+  async function mailCard(crossThread: boolean) {
+    const mail = await seedEmailMessage(testDb.db, { subject: "Fatto" });
+    await addMember(app, projectId, mail.userId, "developer");
+    await testDb.db.update(emailMessages).set({ fromName: "Elena", textExcerpt: "Risolto da Edo, è online." }).where(eq(emailMessages.id, mail.messageId));
+    const t = await task({ assigneeId: assignee.id });
+    const id = await suggested("task", t.id, { kind: "email", messageId: mail.messageId }, crossThread);
+    return { id, owner: { id: mail.userId, headers: { cookie: await fullSessionCookie(app, mail.userId) } } };
+  }
+
+  it("fra thread: l'assegnataria vede la card ma non mittente né estratto («chiusa da una mail»); la casella sì", async () => {
+    const { id, owner } = await mailCard(true);
+    const seen = (await list(assignee)).find((c) => c.id === id);
+    expect(seen?.reason).toMatchObject({ source: "email", fromName: null, fromAddress: null, excerpt: null });
+    const own = (await list(owner)).find((c) => c.id === id);
+    expect(own?.reason).toMatchObject({ fromName: "Elena", fromAddress: "cliente@acme.test", excerpt: "Risolto da Edo, è online." });
+  });
+
+  it("fra thread: anche la risposta di «Lascia aperta» (closureView) non porta il testo a chi non è sulla mail", async () => {
+    const { id } = await mailCard(true);
+    const res = await post(assignee, id, "dismiss");
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.body).not.toContain("Risolto da Edo");
+    expect(res.body).not.toContain("cliente@acme.test");
+  });
+
+  it("stesso thread (Scelta 7): l'assegnataria che non è sulla mail vede mittente ed estratto", async () => {
+    const { id } = await mailCard(false);
+    const seen = (await list(assignee)).find((c) => c.id === id);
+    expect(seen?.reason).toMatchObject({ fromName: "Elena", fromAddress: "cliente@acme.test", excerpt: "Risolto da Edo, è online." });
   });
 });
 

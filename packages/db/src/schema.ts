@@ -6250,6 +6250,17 @@ export const emailProposals = pgTable(
     confirmedIndices: integer("confirmed_indices").array(),
     /** Cosa è nato: `[{ kind, id, code }]` (i codici, «AUD-12»). */
     results: jsonb("results").$type<{ kind: string; id: string; code: string | null }[]>(),
+    /**
+     * Le azioni chiuse DA SOLE mentre la proposta resta aperta (0263, chiusura
+     * per azione, `docs/plans/2026-12-09-chiusure-fra-thread-design.md` parte B):
+     * l'indice in `classification.actions`, la mail che l'ha detta fatta, quando
+     * la riga `closures` della chiusura e ciò che è nato (null se l'azione non
+     * fa nascere una voce). Null = nessuna. I risultati stanno anche in
+     * `results`, accumulati; `confirmed_indices` resta la conferma di una persona.
+     */
+    autoDone: jsonb("auto_done").$type<
+      { index: number; byEmailMessageId: string; at: string; closureId: string | null; result: { kind: string; id: string; code: string | null } | null }[]
+    >(),
     handedAt: timestamp("handed_at", { withTimezone: true }),
     handedByUserId: uuid("handed_by_user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -8690,6 +8701,19 @@ export const closures = pgTable(
      * rilasci, persone). È il marcatore del rollback del backfill.
      */
     backfillRunId: uuid("backfill_run_id"),
+    /**
+     * Le azioni di una proposta a cui si riferisce la riga (0263, chiusura per
+     * azione): indici di `classification.actions`. Null = la proposta intera, e
+     * sempre null per task e richieste.
+     */
+    actionIndices: integer("action_indices").array(),
+    /**
+     * La riga viene da una mail di un ALTRO thread (0263, chiusure fra thread):
+     * la vista nasconde mittente ed estratto solo per queste (scelta del
+     * maintainer; nello stesso thread resta la Scelta 7). Su una riga
+     * `suggested` unita vale per la fonte che resta.
+     */
+    crossThread: boolean("cross_thread").notNull().default(false),
   },
   (table) => [
     uniqueIndex("closures_suggested_target_idx")

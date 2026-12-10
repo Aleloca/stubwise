@@ -1889,6 +1889,8 @@
       "reason": {
         "email": "{{name}} ha scritto che è fatta.",
         "emailOn": "{{name}} ha scritto che è fatta, il {{when}}.",
+        "emailHidden": "Una mail dice che è fatta.",
+        "emailHiddenOn": "Una mail dice che è fatta, il {{when}}.",
         "release": "Il rilascio dice che la risolve:",
         "aRelease": "un rilascio",
         "backfill": "Dal controllo delle voci aperte"
@@ -6708,6 +6710,14 @@
       "for": "per",
       "alsoFor": "Anche per {{names}}",
       "seemsDone": "Sembra fatta · rilascio",
+      "seemsDoneMail": "Sembra fatta · mail",
+      "seemsDoneHidden_one": "Sembra fatta · rilascio, su {{count}} azione",
+      "seemsDoneHidden_other": "Sembra fatta · rilascio, su {{count}} azioni",
+      "seemsDoneMailHidden_one": "Sembra fatta · mail, su {{count}} azione",
+      "seemsDoneMailHidden_other": "Sembra fatta · mail, su {{count}} azioni",
+      "autoDone": "Fatte da sole",
+      "autoDoneCount_one": "{{count}} azione fatta da sola",
+      "autoDoneCount_other": "{{count}} azioni fatte da sole",
       "waitingOnYou": "Ti aspetta",
       "menu": "Azioni della proposta",
       "showRead": "Mostra cosa ha letto Stubwise",

@@ -8,6 +8,7 @@ import {
   closures,
   commitSummaries,
   emailMessages,
+  emailProposalRecipients,
   emailProposals,
   googleAccounts,
   googleWorkspaces,
@@ -25,6 +26,7 @@ import {
   type Db,
 } from "@stubwise/db";
 import { roleInsert, seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
+import { mailProposalCloseExecutor } from "@stubwise/notifications";
 import { eq, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createModelResolver } from "../agent/model-settings.js";
@@ -108,9 +110,10 @@ class FakeRunner implements AgentRunner {
  * (`proposalClosureTitle`): basta che la riga della voce contenga il testo.
  */
 function itemId(prompt: string, title: string): string {
-  const line = prompt.split("\n").find((l) => /^- [TRP]\d+ \|/.test(l) && (l.includes(`| ${title} |`) || l.includes(`context: ${title} |`)));
+  // Una proposta con più azioni si mostra per azione (`P1.1`, 0263): l'id di base le vale tutte.
+  const line = prompt.split("\n").find((l) => /^- [TRP]\d+(\.\d+)? \|/.test(l) && (l.includes(`| ${title} |`) || l.includes(`context: ${title} |`)));
   if (!line) throw new Error(`voce «${title}» non nel prompt`);
-  return /^- ([TRP]\d+) \|/.exec(line)![1]!;
+  return /^- ([TRP]\d+)(\.\d+)? \|/.exec(line)![1]!;
 }
 /** L'id corto della prova la cui riga contiene `marker`. */
 function evidenceId(prompt: string, marker: string): string {
@@ -628,7 +631,8 @@ describe("il marcatore del giro (0255) e il rollback del deploy-log", () => {
     }));
     const lines: string[] = [];
     const report = await runBackfill(deps(runner, lines), options());
-    expect(report).toMatchObject({ closed: 2, cards: 1 });
+    // La proposta ha due azioni: si mostra per azione (0263) e «P1» le chiude entrambe, una chiusura per azione.
+    expect(report).toMatchObject({ closed: 3, cards: 1 });
     const [executed] = await db.select().from(emailProposals).where(eq(emailProposals.id, openProposal!.id));
     expect(executed).toMatchObject({ status: "actioned", outcome: { type: "already_done", auto: true } });
     const bornTask = executed!.results!.find((r) => r.kind === "task")!.id;
@@ -653,7 +657,7 @@ describe("il marcatore del giro (0255) e il rollback del deploy-log", () => {
     expect(from).toBeGreaterThan(0);
     const block = log.slice(from, log.indexOf("```", from)).replaceAll("<giro>", report.runId).replaceAll("<inizio>", inizio.toISOString());
     const statements = block.split(/;\s*$/m).map((st) => st.trim()).filter((st) => st.replace(/--.*$/gm, "").trim() !== "");
-    expect(statements).toHaveLength(6);
+    expect(statements).toHaveLength(7);
     for (const st of statements) await db.execute(sql.raw(st));
 
     // La proposta eseguita dal giro: le voci nate NON si riaprono (task scartata, richiesta archiviata,
@@ -960,10 +964,133 @@ describe("una proposta si mostra con le sue AZIONI (proposalClosureTitle, 9 dic 
     });
     const runner = new FakeRunner(() => ({ resolutions: [] }));
     await runBackfill(deps(runner, [], true), options({ dry: true }));
+    // Due azioni: una riga per azione (0263), ognuna col contesto della mail.
     expect(runner.calls[0]!.prompt).toContain(
-      "| open proposal | task: Caricare reCAPTCHA solo sulle pagine con form (Oppure alla prima interazione con il form.) · task: Risposta vuota dello schema CF7 e CSS 404 — context: Elisa Pezzoli conferma che il velo di caricamento non compare più | status: proposed",
+      "| proposed action | task: Caricare reCAPTCHA solo sulle pagine con form (Oppure alla prima interazione con il form.) — context: Elisa Pezzoli conferma che il velo di caricamento non compare più | status: proposed",
     );
+    expect(runner.calls[0]!.prompt).toContain("| proposed action | task: Risposta vuota dello schema CF7 e CSS 404 — context: Elisa Pezzoli conferma");
     expect(runner.calls[0]!.prompt).toContain('what follows "context:" describes the email, not work to check');
+  });
+});
+
+describe("fra thread e per azione (0263, Task 7)", () => {
+  /** La casella e il suo titolare, Developer del progetto. */
+  async function ownerOf(projectId: string) {
+    const account = await mailbox();
+    const [row] = await db.select({ userId: googleAccounts.userId }).from(googleAccounts).where(eq(googleAccounts.id, account));
+    const [dev] = await db.select({ id: roles.id }).from(roles).where(eq(roles.presetKey, "developer"));
+    await db.insert(projectMembers).values({ projectId, userId: row!.userId, roleId: dev!.id });
+    return { account, userId: row!.userId };
+  }
+  /** Un'inviata del titolare in un ALTRO thread, attribuita a `scope`. */
+  async function sentElsewhere(accountId: string, scope: string[], text: string, receivedAt = ago(1)) {
+    const [m] = await db
+      .insert(emailMessages)
+      .values({ accountId, gmailMessageId: `g-${randomUUID()}`, threadId: `t-${randomUUID()}`, rfcMessageId: `<${randomUUID()}@acme.com>`, fromAddress: "titolare@acme.com", toAddresses: ["sandretti@cliente.com"], subject: "Re: follow-up", receivedAt, textExcerpt: text, labels: ["SENT"], scopeProjectIds: scope, classificationState: "done", status: "ignored" })
+      .returning();
+    return m!;
+  }
+  async function openProposal(accountId: string, projectId: string, summary: string, actions: unknown[], recipient: string) {
+    const origin = await mail(accountId, `t-${randomUUID()}`, ago(5), { text: "Fwd: Follow-Up Meeting" });
+    const [p] = await db.insert(emailProposals).values({ emailMessageId: origin.id, projectId, rfcMessageId: origin.rfcMessageId, audience: "mail_recipients", status: "proposed", classification: { version: 2, summary, actions } }).returning({ id: emailProposals.id });
+    await db.insert(emailProposalRecipients).values({ proposalId: p!.id, userId: recipient });
+    return { proposalId: p!.id, origin };
+  }
+
+  it("il caso Trustpilot: l'inviata di un altro thread è una prova «(another conversation)» e chiude da sola la proposta, fonte quella mail", async () => {
+    const p = await project();
+    const owner = await ownerOf(p.projectId);
+    const { proposalId } = await openProposal(owner.account, p.projectId, "Inoltro Trustpilot", [{ type: "create_task", args: { title: "Fissare incontro di follow-up con Trustpilot" } }], owner.userId);
+    const reply = await sentElsewhere(owner.account, [p.projectId], "Organizzato per Mercoledì alle 10.");
+    await sentElsewhere(owner.account, [randomUUID()], "ALTRO PROGETTO");
+    let seen = "";
+    const runner = new FakeRunner((prompt) => {
+      seen = prompt;
+      return { resolutions: [{ target: itemId(prompt, "Inoltro Trustpilot"), confidence: "high", evidence: [evidenceId(prompt, "Organizzato")] }] };
+    });
+
+    const report = await runBackfill(deps(runner, []), options());
+
+    expect(seen).toContain("(another conversation)");
+    expect(seen).not.toContain("ALTRO PROGETTO");
+    expect(report).toMatchObject({ closed: 1 });
+    const [row] = await db.select().from(emailProposals).where(eq(emailProposals.id, proposalId));
+    expect(row).toMatchObject({ status: "actioned", outcome: { type: "already_done", auto: true, byEmailMessageId: reply.id } });
+  });
+
+  it("una task del progetto chiusa da un'inviata di un altro thread (il titolare ha `tickets.edit`)", async () => {
+    const p = await project();
+    const owner = await ownerOf(p.projectId);
+    const done = await task(p.projectId, "Organizzare il follow-up");
+    await sentElsewhere(owner.account, [p.projectId], "Il follow-up è organizzato, fatto.");
+    const runner = new FakeRunner((prompt) => ({ resolutions: [{ target: itemId(prompt, "Organizzare il follow-up"), confidence: "high", evidence: [evidenceId(prompt, "organizzato, fatto")] }] }));
+
+    await runBackfill(deps(runner, []), options());
+
+    expect(await family(done)).toBe("closed");
+  });
+
+  it("per azione: una proposta con due azioni è P1.1 e P1.2, e una prova chiude solo l'azione che cita", async () => {
+    const p = await project();
+    const owner = await ownerOf(p.projectId);
+    const { proposalId } = await openProposal(
+      owner.account,
+      p.projectId,
+      "Riunione MEE",
+      [
+        { type: "create_task", args: { title: "Verificare invio mail automatica" } },
+        { type: "create_task", args: { title: "Data inizio pacchetto" } },
+      ],
+      owner.userId,
+    );
+    await sentElsewhere(owner.account, [p.projectId], "Verificato: la mail automatica parte.");
+    let seen = "";
+    const runner = new FakeRunner((prompt) => {
+      seen = prompt;
+      const line = prompt.split("\n").find((l) => l.includes("Verificare invio mail automatica"))!;
+      return { resolutions: [{ target: /^- (P\d+\.\d+) \|/.exec(line)![1], confidence: "high", evidence: [evidenceId(prompt, "Verificato")] }] };
+    });
+
+    await runBackfill(deps(runner, []), options());
+
+    expect(seen).toMatch(/- P1\.1 \| proposed action \| task: Verificare invio mail automatica/);
+    expect(seen).toMatch(/- P1\.2 \| proposed action \| task: Data inizio pacchetto/);
+    const [row] = await db.select().from(emailProposals).where(eq(emailProposals.id, proposalId));
+    expect(row!.status).toBe("proposed");
+    expect(row!.autoDone!.map((d) => d.index)).toEqual([0]);
+  });
+});
+
+describe("rollback del giro con una chiusura PARZIALE (0263)", () => {
+  it("la proposta chiusa in parte dal giro resta aperta e torna com'era: auto_done e results ripuliti, righe via, task nata scartata", async () => {
+    const p = await project();
+    const account = await mailbox();
+    const thread = `t-${randomUUID()}`;
+    const first = await mail(account, thread, ago(12), { text: "Riunione" });
+    const [prop] = await db
+      .insert(emailProposals)
+      .values({ emailMessageId: first.id, projectId: p.projectId, rfcMessageId: first.rfcMessageId, audience: "mail_recipients", status: "proposed", createdAt: ago(12), classification: { version: 2, summary: "Riunione MEE", actions: [{ type: "create_task", args: { title: "Verificare invio" } }, { type: "create_task", args: { title: "Data inizio" } }] } })
+      .returning({ id: emailProposals.id });
+    await mail(account, thread, ago(1), { text: "Verificato, l'invio funziona." });
+    const inizio = new Date(Date.now() - 60_000);
+    const runner = new FakeRunner((prompt) => {
+      const line = prompt.split("\n").find((l) => l.includes("Verificare invio"))!;
+      return { resolutions: [{ target: /^- (P\d+\.\d+) \|/.exec(line)![1], confidence: "high", evidence: [evidenceId(prompt, "Verificato")] }] };
+    });
+    const report = await runBackfill(deps(runner, []), options());
+    const [mid] = await db.select().from(emailProposals).where(eq(emailProposals.id, prop!.id));
+    expect(mid!.autoDone!.map((d) => d.index)).toEqual([0]);
+    const born = mid!.results![0]!.id;
+
+    const log = readFileSync(new URL("../../../../docs/operations/deploy-log.md", import.meta.url), "utf8");
+    const from = log.indexOf("-- ROLLBACK DEL GIRO DEL BACKFILL");
+    const block = log.slice(from, log.indexOf("```", from)).replaceAll("<giro>", report.runId).replaceAll("<inizio>", inizio.toISOString());
+    for (const st of block.split(/;\s*$/m).map((x) => x.trim()).filter((x) => x.replace(/--.*$/gm, "").trim() !== "")) await db.execute(sql.raw(st));
+
+    const [after] = await db.select().from(emailProposals).where(eq(emailProposals.id, prop!.id));
+    expect(after).toMatchObject({ status: "proposed", autoDone: null, results: null });
+    expect(await db.select().from(closures)).toEqual([]);
+    expect(await family(born)).toBe("closed");
   });
 });
 
@@ -981,9 +1108,92 @@ describe("la confidenza con un perché (10 dic 2026)", () => {
     const prompt = runner.calls[0]!.prompt;
     expect(prompt).toContain('{"target": "T1", "evidence": ["E3", "N2"], "reason": string, "confidence": "high"|"low"}');
     expect(prompt).toContain('"organised for Wednesday at 10" for the item "Schedule the follow-up call"');
+    // «C'è già» detto dal titolare (10 dic 2026, scelta del maintainer): esplicito solo su QUELLA voce e senza dubbio.
+    expect(prompt).toContain("the mailbox owner saying in the first person that what the item or action asks for already exists");
+    expect(prompt).toContain('"maybe there is already something like that"');
+    expect(prompt.indexOf("already exists")).toBeGreaterThan(prompt.indexOf("organised for Wednesday at 10"));
+    expect(prompt.indexOf("already exists")).toBeLessThan(prompt.indexOf("The work done in a different way"));
     expect(prompt.indexOf("- reason: one short sentence")).toBeGreaterThan(prompt.indexOf("confidence low when it is likely but not explicit"));
     expect(prompt).toContain("a plan, a promise,");
     expect(lines.join("\n")).toContain("chiuderebbe da sola");
     expect(lines.join("\n")).not.toContain("REASON SEGRETO");
+  });
+});
+
+describe("rollback del giro: la chiusura FINALE dopo un parziale (review della #201)", () => {
+  async function meeProposal(projectId: string, account: string) {
+    const thread = `t-${randomUUID()}`;
+    const first = await mail(account, thread, ago(12), { text: "Riunione" });
+    const [prop] = await db
+      .insert(emailProposals)
+      .values({ emailMessageId: first.id, projectId, rfcMessageId: first.rfcMessageId, audience: "mail_recipients", status: "proposed", createdAt: ago(12), classification: { version: 2, summary: "Riunione MEE", actions: [{ type: "create_task", args: { title: "Verificare invio" } }, { type: "create_task", args: { title: "Data inizio" } }] } })
+      .returning({ id: emailProposals.id });
+    return { proposalId: prop!.id, thread };
+  }
+  async function rollback(runId: string, inizio: Date) {
+    const log = readFileSync(new URL("../../../../docs/operations/deploy-log.md", import.meta.url), "utf8");
+    const from = log.indexOf("-- ROLLBACK DEL GIRO DEL BACKFILL");
+    const block = log.slice(from, log.indexOf("```", from)).replaceAll("<giro>", runId).replaceAll("<inizio>", inizio.toISOString());
+    for (const st of block.split(/;\s*$/m).map((x) => x.trim()).filter((x) => x.replace(/--.*$/gm, "").trim() !== "")) await db.execute(sql.raw(st));
+  }
+  const lineId = (prompt: string, needle: string) => /^- (P\d+\.\d+) \|/.exec(prompt.split("\n").find((l) => l.includes(needle))!)![1];
+
+  it("parziale e finale entrambi del giro: la proposta torna «risolta da una mail» e la riga della chiusura finale RESTA (Riapri, recupero)", async () => {
+    const p = await project();
+    const account = await mailbox();
+    const { proposalId, thread } = await meeProposal(p.projectId, account);
+    await mail(account, thread, ago(1), { text: "Verificato l'invio e sistemata la data, è tutto online." });
+    const inizio = new Date(Date.now() - 60_000);
+    const runner = new FakeRunner((prompt) => ({
+      resolutions: [
+        { target: lineId(prompt, "Verificare invio"), confidence: "high", evidence: [evidenceId(prompt, "Verificato")] },
+        { target: lineId(prompt, "Data inizio"), confidence: "high", evidence: [evidenceId(prompt, "Verificato")] },
+      ],
+    }));
+    const report = await runBackfill(deps(runner, []), options());
+    expect((await db.select().from(emailProposals).where(eq(emailProposals.id, proposalId)))[0]!.status).toBe("actioned");
+
+    await rollback(report.runId, inizio);
+
+    const [after] = await db.select().from(emailProposals).where(eq(emailProposals.id, proposalId));
+    expect(after).toMatchObject({ status: "ignored", autoDone: null, results: null, outcome: { type: "resolved_by_message" } });
+    const own = (await db.select().from(closures).where(eq(closures.targetId, proposalId))).filter((r) => r.targetKind === "email_proposal");
+    expect(own.map((r) => [r.state, r.actionIndices])).toEqual([["applied", [1]]]);
+  });
+
+  it("parziale della POSTA, poi finale del giro: il rollback lascia il lavoro della posta (auto_done, results, righe) e toglie solo quello del giro", async () => {
+    const p = await project();
+    const account = await mailbox();
+    const { proposalId, thread } = await meeProposal(p.projectId, account);
+    const byMail = await mail(account, thread, ago(2), { text: "Verificato l'invio, funziona." });
+    const partial = await db.transaction((tx) =>
+      applyClosure(tx, { target: { kind: "email_proposal", id: proposalId, projectId: p.projectId, actionIndices: [0] }, source: { kind: "email", emailMessageId: byMail.id }, auto: true, actorId: null, executeProposal: mailProposalCloseExecutor("it") }),
+    );
+    expect(partial).toMatchObject({ ok: true });
+    const mailTask = (await db.select().from(emailProposals).where(eq(emailProposals.id, proposalId)))[0]!.results![0]!;
+    const byRun = await mail(account, thread, ago(1), { text: "Sistemata anche la data di inizio, è online." });
+    const inizio = new Date(Date.now() - 60_000);
+    // Il giro salta una proposta che ha già una riga: lo stato nasce quando la posta chiude in parte MENTRE il giro
+    // è in corso. Lo si costruisce con la stessa chiamata del giro (applyClosure col suo `backfillRunId`).
+    const report = { runId: randomUUID() };
+    const final = await db.transaction((tx) =>
+      applyClosure(tx, { target: { kind: "email_proposal", id: proposalId, projectId: p.projectId, actionIndices: [1] }, source: { kind: "email", emailMessageId: byRun.id }, auto: true, actorId: null, backfillRunId: report.runId, executeProposal: mailProposalCloseExecutor("it") }),
+    );
+    expect(final).toMatchObject({ ok: true });
+    expect((await db.select().from(emailProposals).where(eq(emailProposals.id, proposalId)))[0]!.status).toBe("actioned");
+
+    await rollback(report.runId, inizio);
+
+    const [after] = await db.select().from(emailProposals).where(eq(emailProposals.id, proposalId));
+    expect(after!.status).toBe("ignored");
+    expect(after!.autoDone!.map((d) => d.index)).toEqual([0]);
+    expect(after!.results).toEqual([mailTask]);
+    expect(await family(mailTask.id)).toBe("closed");
+    const rows = await db.select().from(closures);
+    expect(rows.some((r) => r.targetId === mailTask.id && r.state === "applied")).toBe(true);
+    expect(rows.filter((r) => r.targetKind === "email_proposal" && r.targetId === proposalId).map((r) => [r.backfillRunId === report.runId, r.state]).sort()).toEqual([
+      [false, "applied"],
+      [true, "applied"],
+    ]);
   });
 });

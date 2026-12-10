@@ -17,7 +17,8 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
 ## La rivalidazione (`revalidateTarget`)
 
 - **Stesso progetto**, e con una fonte mail la voce dev'essere del THREAD
-  di quella mail. Lo ricontrolla il codice, non lo dice il prompt.
+  di quella mail, o (0263) soddisfare le condizioni fra thread con una mail
+  INVIATA (vedi «Fra thread»). Lo ricontrolla il codice, non lo dice il prompt.
 - **Una chiusura AUTOMATICA vuole il thread della STESSA casella**
   (`thread_id` del provider + `account_id`): `revalidateTarget` con `auto`
   rifiuta con `not_same_mailbox_thread` una voce legata solo per
@@ -52,7 +53,8 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
 ## La posta: cosa si chiude da solo
 
 - Si chiude da sola solo con `confidence: "high"`, e solo una voce del
-  thread che passa la rivalidazione. **Il mittente non conta** (scelta 1 del
+  thread che passa la rivalidazione (o, dal 0263, una voce di un altro
+  thread con una mail INVIATA: vedi «Fra thread»). **Il mittente non conta** (scelta 1 del
   maintainer): anche una mail del cliente chiude. E dal 3 dic 2026 anche
   una mail MANDATA dal titolare della casella, che ora entra ammessa e si
   classifica (`docs/invariants/mail-calendar.md`).
@@ -96,13 +98,16 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   riclassificazione non riapre il tetto. **E al più 2 per THREAD (della
   stessa casella) in 24 ore** (`CLOSURES_MAX_AUTO_PER_THREAD`), contando
   anche quelle poi riaperte: oltre, card.
-- **Una voce che non è del thread non si chiude MAI da sola.** Non entra
-  nell'elenco delle voci CHIUDIBILI del prompt, gli id sono corti e mappati
-  in codice, e un id sconosciuto si scarta (nel log solo il conteggio). ⚠️ I
-  titoli delle task aperte dei progetti candidati il modello li vede
-  comunque (servono a `comment_ticket`): la difesa non è che non li veda, ma
-  che `resolutions` accetti solo gli id del thread e che `applyClosure`
-  ricontrolli il thread.
+- **Una voce che non è del thread non si chiude da sola**, salvo con una
+  mail INVIATA, successiva, dello stesso progetto, da chi può chiudere
+  quella voce (0263, «Fra thread» qui sotto). Non entra nell'elenco delle
+  voci CHIUDIBILI del prompt se non in quello chiuso delle voci di altri
+  thread (`X1`…), gli id sono corti e mappati in codice, e un id sconosciuto
+  si scarta (nel log solo il conteggio). ⚠️ I titoli delle task aperte dei
+  progetti candidati il modello li vede comunque (servono a
+  `comment_ticket`): la difesa non è che non li veda, ma che `resolutions`
+  accetti solo gli id del thread o dell'elenco fra thread, e che
+  `applyClosure` ricontrolli thread o condizioni fra thread.
 - **Una proposta chiusa da sola ESEGUE le sue azioni** (3 dic 2026,
   decisione del maintainer). Il worker passa ad `applyClosure`
   l'esecutore condiviso (`mailProposalCloseExecutor` di
@@ -159,8 +164,86 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
 - Il resto diventa una card: `low` su task o richiesta, tetto pieno,
   `CLOSURES_AUTO=false`, voce occupata. **Una proposta aperta non diventa
   mai una card a sé**, perché è già una card davanti ai suoi destinatari; un
-  rilascio che la risolve lo dice sulla sua card (vedi «I rilasci sulle
-  proposte»).
+  rilascio o (0263) una mail incerta che la risolve lo dice sulla sua card,
+  o sulla riga dell'azione: una riga `suggested` (fonte `release` o
+  `email`, con `action_indices`) che la vista mostra come `seemsDoneBy`
+  (vedi «I rilasci sulle proposte»). Dal 0263 anche un `low` su una
+  proposta del thread fa questa riga (prima non faceva niente).
+
+## Fra thread (0263)
+
+Design `docs/plans/2026-12-09-chiusure-fra-thread-design.md`, parte A, con le
+scelte del maintainer.
+
+- **Chi chiude**: solo una mail INVIATA dal titolare della casella
+  (etichetta `SENT`, mai il `From`). Una mail RICEVUTA di un altro thread
+  resta `not_in_thread`. Il Message-ID falsificabile qui non conta: `SENT`
+  lo mette Gmail, solo su ciò che parte da quella casella.
+- **Le condizioni** (`revalidateTarget`, `crossThreadRejection`), per la
+  chiusura e per la card: il titolare può chiudere la voce (destinatario di
+  una proposta in `email_proposal_recipients`, `tickets.edit` per una task,
+  `backlog.edit` per una richiesta, full admin compresi: `cannot_close`); la
+  mail è successiva alla nascita (mail d'origine di una proposta, creazione
+  di task e richiesta: `before_birth`); il progetto della voce sta in
+  `scope_project_ids` della mail, l'attribuzione della classificazione
+  (`other_project_scope`). Il resto della rivalidazione è invariato: una
+  task occupata resta una card.
+- **Le candidate** (`crossThreadClosureTargets`): solo per una mail inviata,
+  solo fra i progetti CANDIDATI, mai un progetto archiviato, solo ciò che il
+  titolare vede e può chiudere (è anche la regola di privacy del prompt),
+  nato prima della mail, fuori dal thread. Tetti: 10 proposte (origine negli
+  ultimi 30 giorni, dalla più recente), 10 task (prima le sue, poi le più
+  aggiornate in 30 giorni), 5 richieste (prima quelle di cui è richiedente).
+  Un elenco a sé fra i delimitatori, «Open items of other conversations»,
+  id `X1`….
+- **I freni**, per gli errori del modello: due o più voci `X` diverse `high`
+  nella stessa mail → nessuna chiusura, solo suggerimenti; al più una voce
+  di un altro thread chiusa da sola per mail
+  (`CLOSURES_MAX_CROSS_THREAD_PER_MAIL`). I tetti per mail e per thread
+  valgono come sempre.
+- **L'incerto è un suggerimento** (`low`, i freni, tetto pieno): la card di
+  Decide per task e richieste, «Sembra fatta · mail» per una proposta.
+- **Le tre strade**: la classificazione di una inviata (anche la copia
+  gemella, `readingOf`); la rilettura (le inviate dei destinatari delle
+  proposte in altri thread, segnate «another conversation»); il backfill
+  (`crossThreadMailsOf`, le stesse condizioni). La nota di rilascio non
+  cambia. Un'inviata di prima della #188 non ha `scope_project_ids`
+  (non è mai stata classificata), quindi fra thread non vale.
+
+## Per azione (0263)
+
+Design citato, parte B.
+
+- **Un id per azione**: una proposta con due o più azioni si mostra con una
+  riga per azione ANCORA aperta (`P1.2` = indice 1, `proposalActionLabels`
+  e il contesto della mail); con una sola azione resta `P1`. Vale per la
+  classificazione, la rilettura, il backfill e la nota di rilascio.
+  L'id di base (`P1`) vale tutte le azioni aperte. Le risoluzioni si
+  raggruppano per voce (`applyResolutions`): più azioni della stessa
+  proposta sono una voce sola.
+- **Una chiusura parziale** (`applyClosure` con `actionIndices`, se non copre
+  tutte le azioni aperte): le azioni girano come «Già fatta» con lo stesso
+  esecutore, la proposta RESTA `proposed` con `auto_done` (indice, mail,
+  data, riga, risultato) e i `results` accumulati; ciò che nasce ha la sua
+  riga `proposal:<id>` come sempre; la riga della proposta porta
+  `action_indices` e NON si riapre (`not_applied`). Un indice già chiuso o
+  inesistente è `action_closed`. L'ultima azione aperta porta la proposta in
+  `actioned` come oggi. `confirmed_indices` resta la conferma di una persona.
+- **Nessun ripiego su una chiusura parziale**: un'esecuzione che non riesce
+  risponde `action_failed` e non scrive niente (`ignored` nasconderebbe le
+  azioni ancora aperte). Il ripiego di prima vale solo quando la chiusura
+  copre tutte le azioni aperte.
+- **I tetti contano per voce e per mail**, non per riga
+  (`autoClosuresOfMail`/`autoClosuresOfThread` contano
+  `distinct (target, mail)`): due chiusure parziali della stessa proposta con
+  la stessa mail fanno 1.
+- **Annulla** di una singola azione è il «Riapri» della voce nata: la
+  rimette nello stato aperto del progetto, `auto_done` non cambia e l'azione
+  non torna sulla card. Le azioni che non fanno nascere una voce non si
+  annullano. Una chiusura parziale cancella le righe `suggested` della
+  proposta le cui `action_indices` sono ora tutte chiuse.
+- **Il suggerimento per azione**: una sola riga `suggested` per proposta; le
+  `action_indices` si UNISCONO, e una sulla proposta intera (null) vince.
 - Una copia della stessa mail in un'altra casella (`copyFromTwin`) NON rifà
   le risoluzioni.
 - Golden: `pnpm --filter @stubwise/worker golden:closures`, con lo scenario
@@ -200,7 +283,9 @@ parte A); `apps/worker/src/google/reread.ts`.
   `applyResolutions` con QUELLA risposta come mail fonte: valgono le regole
   della posta senza eccezioni (solo `high`, tetti per mail e per thread,
   rivalidazione, esecuzione come «Già fatta», ripiego, `reopened_before`,
-  `low` su una proposta non fa niente, `CLOSURES_AUTO` spento non chiude).
+  `low` su una proposta diventa «Sembra fatta · mail», `CLOSURES_AUTO`
+  spento non chiude). Dal 0263 la rilettura vede anche le inviate dei
+  destinatari in altri thread («Fra thread») e le proposte per azione.
 - **Un run a sé**, operazione `mail_reread` (0262), col modello della
   posta come ripiego (`GMAIL_MODEL`) e la riga di `agent_runs` scritta dal
   `TrackingAgentRunner` (owner la mail della proposta). Conta nel tetto
@@ -231,7 +316,10 @@ Design `docs/plans/2026-12-09-proposte-superate-design.md`, parte C (9 dic
   con lo stesso limite delle task (progetto con codice, Docs notturni accesi,
   materiale non di rumore).
 - Il codice è SINTETICO (`P1`…, mappato in memoria) e il riassunto sta in un
-  elenco a sé, fra i delimitatori `<<<` `>>>`: nasce da una mail. Gli oggetti
+  elenco a sé, fra i delimitatori `<<<` `>>>`: nasce da una mail. Una
+  proposta con due o più azioni (0263) entra con un codice per azione aperta
+  (`P1.2`), e le azioni risolte della stessa proposta fanno UNA riga
+  `suggested` con le loro `action_indices`. Gli oggetti
   dei commit non nominano le proposte (`codesInSubjects` le salta).
 - Un codice risolto → `suggestClosure` con fonte `release` sulla proposta.
   `revalidateTarget` lo accetta solo senza `auto` (stesso progetto, proposta
@@ -272,6 +360,11 @@ Design `docs/plans/2026-12-09-proposte-superate-design.md`, parte C (9 dic
   «Riproponi» la farebbe ricomparire.
 
 ## Il backfill: lo script sulle voci aperte
+
+Dal 0263: fra le prove anche le inviate di altri thread che possono chiudere
+la voce (`crossThreadMailsOf`, «(another conversation)» nel prompt), e una
+proposta con due o più azioni entra per azione (`P1.2`). Il rollback del giro
+nel deploy-log ripulisce anche `auto_done` e le righe con `action_indices`.
 
 Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
 `apps/worker/src/closures/backfill.ts` (`dist/closures/backfill.js`), a mano.
@@ -323,8 +416,11 @@ Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
   il registro decisioni (`decision.closure.evidence.*`) la traducono.
 - Tutto il resto è una card: una nota con un rilascio → `release`; la mail
   del thread ma `low` → `email`; una mail di un altro thread, una nota
-  storica o un commit → `backfill`. Una proposta della posta non diventa mai
-  una card.
+  storica o un commit → `backfill`. Il backfill non scrive MAI una riga
+  `suggested` su una proposta della posta: il suo «Sembra fatta» (una riga
+  `suggested` con fonte `release` o, dalla 0263, `email`, mostrata dalla
+  card della proposta come `seemsDoneBy`) nasce solo dai rilasci e dalla
+  posta, mai come card a sé di Decide.
 - **Una voce con già una riga in `closures` non va al modello** (1 dic
   2026): una card aperta (`suggested`), una chiusura (`applied`), un «Lascia
   aperta» (`dismissed`) o un «Riapri» (`reopened`) — lo script la stampa fra
@@ -358,6 +454,93 @@ Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
 - **Nessuna notifica** (`notify: false`). Un lotto non mescola mai due
   progetti. `--dry` non scrive niente (runner non avvolto e `record: false`).
 
+## Per azione e fra thread: la vista e le decisioni (server e desktop)
+
+10 dic 2026, `docs/plans/2026-12-09-chiusure-fra-thread-design.md` B3 e A §4
+(Task 10–14). La parte del worker e dello scrittore sta nelle sezioni del
+worker.
+
+- **`autoDone` si DERIVA a lettura** da `email_proposals.auto_done`
+  (`apps/server/src/services/mail-proposals.ts`, `buildView`): l'indice, ciò
+  che è nato e quando, mai dal jsonb della notifica. Una card già in inbox lo
+  vede senza riscrivere niente (test «card vecchia»).
+- **Gli indici chiusi stanno in `blockedIndices`**, insieme a quelli senza
+  permesso: i client li disabilitano già. Ma «Conferma» e «Già fatta» si
+  calcolano sul RESTO: `canConfirm` guarda il permesso solo delle azioni
+  aperte, ed è falso se non ne resta nessuna. L'MCP (`list_mail_proposals`)
+  distingue i due motivi: un indice di `autoDone` è «fatta da sola: CODICE:
+  non si conferma di nuovo», gli altri indici bloccati «bloccata: ti manca il
+  permesso nel progetto».
+- **`canReassign` è falso appena `auto_done` non è vuoto**, e «Sposta» lo
+  rifiuta anche nel servizio (`invalid_selection`): spostare una proposta
+  eseguita in parte separerebbe le voci nate dalla loro proposta.
+- **Le decisioni agiscono sul RESTO** (`mail-proposals-decide.ts`): senza
+  `indices` le azioni ancora aperte; un indice in `auto_done` è
+  `invalid_selection`, ricontrollato sotto il lock (il worker può chiudere
+  nel frattempo): chi ha scelto un'azione ora chiusa riceve l'errore, chi
+  non ha scelto niente conferma il resto di adesso. Anche «Sposta» rilegge
+  `auto_done` sotto il lock. `canHand` è falso se non resta niente da
+  decidere, e gli incaricati fuori dal progetto si contano solo sulle
+  azioni aperte. La conferma scrive `confirmed_indices` = chiusi da soli ∪
+  scelti (null se sono tutte, la forma di prima), e i `results` si
+  accumulano a quelli delle azioni chiuse. «Ignora» porta la proposta a
+  `ignored`: le voci nate restano.
+- **«Annulla» di un'azione è il «Riapri» della sua VOCE** (la riga
+  `proposal:<id>` nella vista della task o della richiesta, e in «Chiuse da
+  sole»): rimette la voce aperta nel progetto, `auto_done` non cambia e
+  l'azione non torna sulla card. Le azioni che non fanno nascere una voce
+  non si annullano. La riga della proposta con `action_indices` non ha
+  «Riapri» (`reopenClosure` risponde `not_applied`), e quindi non sta in
+  «Chiuse da sole»: lì ci sono le voci nate. Vale anche quando poi la
+  proposta finisce `ignored` col ripiego: la riga che la chiude porta ancora
+  `action_indices`, e la vista della proposta la mostra con `canReopen`
+  falso.
+- **`seemsDoneBy` viene anche da una MAIL** (`kind: "mail"`): la riga
+  `suggested` con fonte `email`, anche di un altro thread. Se ne mostra
+  l'OGGETTO, mai il corpo. Se la riga è fra thread (`cross_thread`), oggetto
+  e id li vede solo chi è fra gli indirizzi di quella mail (vedi «Il testo di
+  una mail di un altro thread» qui sotto), e agli altri arriva «Sembra fatta
+  · mail» senza id né oggetto; nello stesso thread chiunque veda la proposta.
+  `actionIndices` dice su quali azioni (vuoto = la proposta intera). Una riga sola per proposta: l'indice unico parziale
+  `closures_suggested_target_idx` (0252) ammette una sola riga `suggested`
+  per voce. `seemsDoneByOf` guarda solo le aperte e, per difesa, a parità di
+  voce tiene la più recente. Il costo: una query per pagina per le
+  righe, più due (`resolveRecipientUserIds`) per ogni riga fra thread con
+  fonte mail, per sapere se chi guarda è sulla mail. Sono poche per pagina (le proposte
+  aperte con un «Sembra fatta · mail»); raggrupparle non è banale, perché la
+  funzione dice gli utenti e non da quale indirizzo vengono. Il desktop lo
+  mostra sull'intestazione per la proposta intera, sulla riga dell'azione
+  altrimenti; da card raccolta, se la riga di quell'azione è nascosta, lo
+  dice l'intestazione («Sembra fatta · mail, su N azioni»). ⚠️ Per la mail
+  niente link alla conversazione: il contratto
+  porta solo `emailMessageId`, e la Posta apre una conversazione dalla sua
+  chiave (casella + thread).
+- **Il testo di una mail di un altro thread lo vede solo chi era sulla
+  mail** (scelta del maintainer del 9 dic 2026, review della PR #201). Una
+  riga di `closures` con `cross_thread` vero (la scrive lo scrittore quando
+  la fonte è di un altro thread) mostra mittente (`fromName`, `fromAddress`),
+  estratto e oggetto solo a chi è fra mittente, to, cc e casella della mail
+  (`resolveRecipientUserIds`): in Decide e in «Chiuse da sole» (`loadViews`
+  di `closures.ts`, anche nella risposta di una scrittura) e in `seemsDoneBy`
+  (`seemsDoneByOf`). Gli altri, cioè i destinatari della proposta, l'assegnatario
+  o il richiedente che non erano sulla mail, leggono «chiusa da una mail»
+  senza testo (il desktop scrive «qualcuno» al posto del mittente). Nello
+  STESSO thread resta la Scelta 7: l'estratto lo vede anche chi non era sulla
+  mail, come per una proposta passata. Test negativi fra thread e il caso
+  dell'assegnataria nello stesso thread in `closures.test.ts` e
+  `me-mail-proposals-auto-done.test.ts`.
+- **Le card fra thread di task e richieste in Decide** (fonte una mail
+  INVIATA di un altro thread) passano già dai due gemelli: `liveSuggestionSql`
+  guarda solo che la mail esista, e il pubblico la vede dagli indirizzi della
+  mail fonte (la casella del titolare) e dall'assegnatario o dal richiedente
+  col permesso. Test: la card compare al titolare e all'assegnatario.
+- **Desktop**: le azioni chiuse non sono righe da scegliere; stanno in una
+  riga compatta «Fatte da sole · MEE-41 · MEE-R12» coi link alle voci. La
+  mappatura del livello reale è difensiva (la build web non parsa): la forma
+  di prima di `seemsDoneBy` è un rilascio, `autoDone` mancante o storto è [].
+  Il livello finto decide sul resto come il server; il seme ha la proposta
+  `mp-vrd-plans-partial`.
+
 ## Chi vede, chi decide
 
 - **Il pubblico ha due gemelli che devono restare d'accordo**:
@@ -370,7 +553,9 @@ Design `docs/plans/2026-11-30-chiusure-backfill-design.md`; lo script è
   permesso, i Project Lead. Chi cambia l'uno cambia l'altro.
 - **Una proposta della posta la vedono i suoi destinatari**
   (`email_proposal_recipients`): nella WHERE del server, in «Chiuse da
-  sole» (una card `suggested` su una proposta non nasce mai). Qui il
+  sole». Le righe `suggested` su una proposta («Sembra fatta» da un
+  rilascio o, dalla 0263, da una mail) non sono card di Decide: le mostra la
+  card della proposta (`seemsDoneBy`), e la WHERE di Decide le esclude. Qui il
   gemello del worker non c'è, ed è voluto: il worker non manda
   `closure.applied` per una proposta, perché la sua card chiusa davanti ai
   destinatari basta.
