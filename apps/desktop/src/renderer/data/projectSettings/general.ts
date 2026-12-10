@@ -3,6 +3,7 @@ import { encodeSwitch } from "../changelog/settingValues";
 import { MODULE_ORDER } from "../../domain/templates";
 import { PROJECT_CODE_PATTERN } from "@stubwise/shared";
 import type { Project } from "../model";
+import { projectCodeTaken } from "../projectCodeAliases";
 import { state } from "../store";
 import { writer } from "../writer";
 import { managedProject, projectObject, refuse } from "./common";
@@ -52,8 +53,7 @@ export function updateProjectGeneralAs(
   const code = input.code === undefined ? project.code : input.code.trim().toUpperCase();
   if (!CODE_RE.test(code)) return refuse.invalid("code");
   // Preso: il codice attuale o uno vecchio di un ALTRO progetto (i propri si riprendono).
-  if (state.projects.some((p) => p.id !== project.id && (p.code === code || p.formerCodes?.includes(code))))
-    return refuse.invalid("code_taken");
+  if (projectCodeTaken(code, project.id)) return refuse.invalid("code_taken");
 
   const before = { name: project.name, description: project.description ?? "" };
   project.name = name;

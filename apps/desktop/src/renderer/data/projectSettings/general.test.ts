@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { instance, projectSettings, resetApi, setLatency } from "../api";
+import { createProject, getRequestByCode, instance, projectSettings, resetApi, setLatency } from "../api";
+import { presentMessage } from "../chat/reads";
+import { contextIdFor } from "../claude/context";
 import { pickProvider } from "../instance/blocks";
 import { capOf } from "../releases/visibility";
 import { setSessionPersonId } from "../session";
@@ -149,6 +151,23 @@ describe("General", () => {
     expect(state.tasks.filter((t) => t.projectId === ACQ).every((t) => t.code.startsWith("ZZZ-"))).toBe(true);
     expect(await projectSettings.updateProjectGeneral(ACQ, { code: "ACQ" })).toEqual({ ok: true });
     expect(projectOf(ACQ)).toMatchObject({ code: "ACQ", formerCodes: ["ZZZ"] });
+  });
+
+  it("dopo il cambio i codici vecchi trovano ancora, e nessun progetto nuovo li prende (come gli alias del server)", async () => {
+    setSessionPersonId(LAURA);
+    const request = state.requests.find((r) => r.projectId === ACQ)!;
+    const task = state.tasks.find((t) => t.projectId === ACQ)!;
+    const [oldRequest, oldTask] = [request.code, task.code];
+    expect(await projectSettings.updateProjectGeneral(ACQ, { code: "ZZZ" })).toEqual({ ok: true });
+    expect(request.code).toBe(oldRequest.replace(/^ACQ-/, "ZZZ-"));
+    expect((await getRequestByCode(oldRequest))?.id).toBe(request.id);
+    expect(contextIdFor(LAURA, "task", oldTask)).toBe(task.id);
+    // Un messaggio di chat che ha creato la task prima del cambio la collega ancora.
+    const message = state.chatMessages.find((m) => m.deletedAt === null)!;
+    message.linkedCodes = [oldTask];
+    expect(presentMessage(ROBERTA, message).linkedRefs).toEqual([{ kind: "task", id: task.id }]);
+    setSessionPersonId(ROBERTA);
+    await expect(createProject({ code: "ACQ", name: "Ripresa", template: "empty" })).rejects.toThrow(/code_taken/);
   });
 
   it("una voce per campo cambiato: il nome con prima e dopo, la descrizione senza testo", async () => {

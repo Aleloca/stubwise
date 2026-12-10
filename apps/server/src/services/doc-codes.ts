@@ -61,6 +61,7 @@ export async function resolveDocCode(db: Db, viewer: Viewer, code: string): Prom
       repositorySlug: repositories.slug,
       currentGeneration: repositories.currentDocGenerationId,
       slug: docPageCodes.slug,
+      projectCode: projects.code,
     })
     .from(docPageCodes)
     .innerJoin(projects, eq(projects.id, docPageCodes.projectId))
@@ -83,7 +84,8 @@ export async function resolveDocCode(db: Db, viewer: Viewer, code: string): Prom
     )
     .limit(1);
   return {
-    code: `${projectCode}-D${number}`,
+    // Il codice attuale, anche se si è cercato con uno vecchio (alias, 10 dic 2026).
+    code: `${row.projectCode}-D${number}`,
     projectId: row.projectId,
     repositoryId: row.repositoryId,
     repositorySlug: row.repositorySlug,

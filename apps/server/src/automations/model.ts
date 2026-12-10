@@ -106,9 +106,23 @@ export async function currentAutomationCode(db: Db | Tx, code: string): Promise<
   return /^AUT-\d+$/.test(upper) ? upper : withCurrentProjectCode(db, upper);
 }
 
+/**
+ * Un'automazione per codice: prima il codice esatto, poi quello col prefisso
+ * attuale (un link scritto prima di un cambio di codice).
+ */
+export async function automationByCode(db: Db | Tx, code: string): Promise<AutomationRecord | undefined> {
+  const upper = code.trim().toUpperCase();
+  const [exact] = await db.select().from(automations).where(eq(automations.code, upper));
+  if (exact) return exact;
+  const current = await currentAutomationCode(db, upper);
+  if (current === upper) return undefined;
+  const [a] = await db.select().from(automations).where(eq(automations.code, current));
+  return a;
+}
+
 /** Un'automazione per codice, se chi guarda la vede; altrimenti 404. */
 export async function visibleAutomation(db: Db | Tx, viewer: Viewer, code: string): Promise<AutomationRecord> {
-  const [a] = await db.select().from(automations).where(eq(automations.code, await currentAutomationCode(db, code)));
+  const a = await automationByCode(db, code);
   if (!a || !seesAutomation(await seen(db, viewer), viewer, a)) throw notFound();
   return a;
 }

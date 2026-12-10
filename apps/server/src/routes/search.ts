@@ -22,7 +22,9 @@ import {
   projects,
   repositories,
   searchHistory,
-  tickets, ticketStatusSql } from "@stubwise/db";
+  tickets, ticketStatusSql,
+  projectCodeAliases,
+} from "@stubwise/db";
 import { apiError } from "../errors.js";
 import { exactDocCode, resolveDocCode, withDocCodes } from "../services/doc-codes.js";
 import { authErrorResponses, errorSchema } from "./shared.js";
@@ -444,7 +446,17 @@ export async function searchRoutes(instance: FastifyInstance): Promise<void> {
         app.db
           .select({ id: automations.id, code: automations.code, name: automations.name, status: automations.status })
           .from(automations)
-          .where(and(automationScope, or(ilike(automations.name, likePattern), ilike(automations.code, likePattern))))
+          .where(
+            and(
+              automationScope,
+              or(
+                ilike(automations.name, likePattern),
+                ilike(automations.code, likePattern),
+                // Anche col codice vecchio del progetto (alias, 10 dic 2026): «WIL2-A3» trova «NEW-A3».
+                sql`exists (select 1 from ${projectCodeAliases} where ${projectCodeAliases.projectId} = ${automations.projectId} and (${projectCodeAliases.code} || substr(${automations.code}, position('-' in ${automations.code}))) ilike ${likePattern})`,
+              ),
+            ),
+          )
           .orderBy(sql`lower(${automations.name})`)
           .limit(PER_GROUP + 1),
         app.db

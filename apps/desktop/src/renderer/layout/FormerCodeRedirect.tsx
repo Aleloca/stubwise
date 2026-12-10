@@ -29,10 +29,11 @@ function Redirect({ code }: { code: string }) {
 /**
  * `href` col codice di progetto `old` sostituito da `current`: il segmento
  * `/p/<CODICE>` e i codici degli oggetti (`OLD-12`, `OLD-R3`, `OLD-V2`…),
- * ovunque nell'indirizzo (anche `?task=OLD-12`).
+ * ovunque nell'indirizzo (anche `?task=OLD-12`), in maiuscolo o minuscolo.
  */
 export function withCurrentCode(href: string, old: string, current: string): string {
+  // Senza badare a maiuscole e minuscole: `#/p/wil2/…` apre come `#/p/WIL2/…`.
   return href
-    .replace(new RegExp(`^/p/${old}(?=[/?#]|$)`), `/p/${current}`)
-    .replace(new RegExp(`(?<![A-Z0-9])${old}-(?=[A-Z]?\\d)`, "g"), `${current}-`);
+    .replace(new RegExp(`^/p/${old}(?=[/?#]|$)`, "i"), `/p/${current}`)
+    .replace(new RegExp(`(?<![A-Za-z0-9])${old}-(?=[A-Za-z]?\\d)`, "gi"), `${current}-`);
 }

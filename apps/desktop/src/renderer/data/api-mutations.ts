@@ -179,6 +179,7 @@ import {
 // (members.ts legge lo store) è innocuo.
 import { writeJoin } from "./admin/members";
 import { holdProductSources, noteProductSource } from "./productDocs/sourceEvents";
+import { projectCodeTaken } from "./projectCodeAliases";
 import { can, canInDepartment, viewerFor, type Permission } from "./viewer";
 
 // Le scritture del «server» finto. Ognuna passa da `gate()` (quindi `failNext`
@@ -1607,7 +1608,8 @@ export async function createProject(input: NewProjectInput): Promise<CreatedProj
   const me = await gate("createProject");
   need(me, "projects.create");
   if (!CODE_PATTERN.test(input.code)) throw invalid("code");
-  if (state.projects.some((p) => p.code === input.code)) throw invalid("code_taken");
+  // Anche un codice vecchio di un progetto (10 dic 2026) è preso.
+  if (projectCodeTaken(input.code)) throw invalid("code_taken");
   if (!input.name.trim()) throw invalid("name");
   const id = freshProjectId(input.code);
   // Gli id di stati e canale seguono quello del progetto, suffisso compreso.

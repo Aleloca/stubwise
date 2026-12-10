@@ -1,5 +1,20 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { automations, closures, projectCodeAliases, projects, releases } from "@stubwise/db";
+import {
+  automationRunLog,
+  automationRuns,
+  automations,
+  backlogItems,
+  closures,
+  docGenerations,
+  docPages,
+  driveFiles,
+  projectCodeAliases,
+  projects,
+  releases,
+  repositories,
+  tickets,
+  widgetConversations,
+} from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import { seedRepository, seedTicket, startTestDb } from "@stubwise/db/testing";
 import { eq } from "drizzle-orm";
@@ -115,13 +130,25 @@ describe("cambiare il codice: il vecchio resta come alias", () => {
     expect((res.json() as { code: string }).code).toMatch(/^XYL\d+$/);
   });
 
-  it("l'unicità sta nel DB: né un alias uguale a un codice attuale, né un codice uguale a un alias", async () => {
+  it("l'unicità sta nel DB: né un alias uguale a un codice attuale, né un codice uguale a un alias (23505, col vincolo)", async () => {
     const a = await leadProject();
     const b = await leadProject();
-    await expect(testDb.db.insert(projectCodeAliases).values({ code: a.code, projectId: b.projectId })).rejects.toThrow();
+    const pgError = async (p: Promise<unknown>) => {
+      const e = (await p.then(() => null, (x: unknown) => x)) as { cause?: unknown } | null;
+      expect(e).not.toBeNull();
+      return (e!.cause ?? e) as { code?: string; constraint_name?: string };
+    };
+    expect(await pgError(testDb.db.insert(projectCodeAliases).values({ code: a.code, projectId: b.projectId }))).toMatchObject({
+      code: "23505",
+      constraint_name: "project_code_aliases_pkey",
+    });
     const alias = freshCode();
     await testDb.db.insert(projectCodeAliases).values({ code: alias, projectId: a.projectId });
-    await expect(testDb.db.update(projects).set({ code: alias }).where(eq(projects.id, b.projectId))).rejects.toThrow();
+    expect(await pgError(testDb.db.update(projects).set({ code: alias }).where(eq(projects.id, b.projectId)))).toMatchObject({
+      code: "23505",
+      constraint_name: "projects_code_unique",
+    });
+    expect(await pgError(testDb.db.insert(projectCodeAliases).values({ code: alias, projectId: b.projectId }))).toMatchObject({ code: "23505" });
   });
 
   it("si torna al proprio codice vecchio: l'alias se ne va, e il codice di mezzo diventa alias", async () => {
@@ -170,5 +197,109 @@ describe("cambiare il codice: il vecchio resta come alias", () => {
     const admin = { id: users.adminId, instancePermissions: new Set(["instance.full_admin"]) as never };
     const found = await citeablesByCode(testDb.db, admin, `vedi ${p.code}-7, per favore`);
     expect(found.get(`${p.code}-7`)).toMatchObject({ kind: "task", id: ticketId });
+    // Col codice vecchio e quello nuovo nello stesso testo, tutti e due citano la task.
+    const [current] = await testDb.db.select({ code: projects.code }).from(projects).where(eq(projects.id, p.projectId));
+    const both = await citeablesByCode(testDb.db, admin, `${p.code}-7 e ${current!.code}-7`);
+    expect(both.get(`${p.code}-7`)).toMatchObject({ id: ticketId });
+    expect(both.get(`${current!.code}-7`)).toMatchObject({ id: ticketId });
+  });
+
+  it("la ricerca delle task per testo trova anche col codice vecchio", async () => {
+    const p = await leadProject();
+    const { ticketId } = await seedTicket(testDb.db, { projectId: p.projectId, repositoryId: p.repositoryId, number: 31 });
+    expect((await patchCode(p.projectId, freshCode())).statusCode).toBe(200);
+    const res = await app.inject({ method: "GET", url: `/api/tasks?projectIds=${p.projectId}&text=${p.code.toLowerCase()}-31`, headers: { cookie: users.memberCookie } });
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as { items: { id: string }[] }).items.map((t) => t.id)).toEqual([ticketId]);
+  });
+
+  it("richieste, pagine Docs, file del Drive, conversazioni di Support e automazioni si aprono col codice vecchio", async () => {
+    const p = await leadProject();
+    const [item] = await testDb.db.insert(backlogItems).values({ projectId: p.projectId, title: "R", document: "d", source: "manual" }).returning({ number: backlogItems.number });
+    const [g] = await testDb.db.insert(docGenerations).values({ repositoryId: p.repositoryId, status: "succeeded", commitSha: "abc1234" }).returning({ id: docGenerations.id });
+    await testDb.db.update(repositories).set({ currentDocGenerationId: g!.id }).where(eq(repositories.id, p.repositoryId));
+    await testDb.db.insert(docPages).values({ repositoryId: p.repositoryId, generationId: g!.id, kind: "technical", slug: "overview", title: "Overview", body: "x" });
+    await testDb.db.insert(driveFiles).values({ projectId: p.projectId, number: 1, name: "a.pdf", mime: "application/pdf", type: "pdf", sizeBytes: 1, storageKey: `drive/${p.projectId}/x/a.pdf`, contentStatus: "ready", contentOcr: "none" });
+    const [conv] = await testDb.db.insert(widgetConversations).values({ projectId: p.projectId, externalUserId: randomUUID(), externalUserName: "Mario", externalUserEmail: "m@x.it" }).returning({ number: widgetConversations.number });
+    await testDb.db.insert(automations).values({ code: `${p.code}-A1`, seq: 1, name: "Onboarding", projectId: p.projectId });
+    const next = freshCode();
+    expect((await patchCode(p.projectId, next)).statusCode).toBe(200);
+    const get = (url: string) => app.inject({ method: "GET", url, headers: { cookie: users.memberCookie } });
+    const cases: [string, string][] = [
+      [`/api/requests/by-code/${p.code}-R${item!.number}`, `${next}-R${item!.number}`],
+      [`/api/docs/codes/${p.code}-D1`, `${next}-D1`],
+      [`/api/drive/codes/${p.code}-F1`, `${next}-F1`],
+      [`/api/support/conversations/by-code/${p.code}-S${conv!.number}`, `${next}-S${conv!.number}`],
+      [`/api/automations/${p.code}-A1`, `${next}-A1`],
+    ];
+    for (const [url, code] of cases) {
+      const res = await get(url);
+      expect(res.statusCode, url).toBe(200);
+      expect(JSON.stringify(res.json()), url).toContain(code);
+    }
+  });
+
+  it("un rilascio o un'automazione scritti col codice vecchio DOPO il cambio nascono col prefisso nuovo (la race del push)", async () => {
+    const p = await leadProject();
+    const next = freshCode();
+    expect((await patchCode(p.projectId, next)).statusCode).toBe(200);
+    // Chi ha letto il codice prima del cambio scrive ancora quello vecchio.
+    const [rel] = await testDb.db
+      .insert(releases)
+      .values({ code: `${p.code}-V13`, seq: 13, projectId: p.projectId, repositoryId: p.repositoryId, prUrl: "https://pr.test/2", title: "t", mergeSha: randomUUID(), mergedAt: new Date(), viaStubwise: false })
+      .returning({ code: releases.code });
+    const [auto] = await testDb.db.insert(automations).values({ code: `${p.code}-A9`, seq: 9, name: "x", projectId: p.projectId }).returning({ code: automations.code });
+    expect(rel!.code).toBe(`${next}-V13`);
+    expect(auto!.code).toBe(`${next}-A9`);
+    const { ticketId } = await seedTicket(testDb.db, { projectId: p.projectId, repositoryId: p.repositoryId });
+    const relId = (await testDb.db.select({ id: releases.id }).from(releases).where(eq(releases.code, `${next}-V13`)))[0]!.id;
+    const [c] = await testDb.db
+      .insert(closures)
+      .values({ projectId: p.projectId, targetKind: "task", targetId: ticketId, source: "release", sourceRef: relId, sourceCode: `${p.code}-V13`, state: "suggested" })
+      .returning({ sourceCode: closures.sourceCode });
+    expect(c!.sourceCode).toBe(`${next}-V13`);
+    // E si apre col codice esatto come con quello vecchio.
+    for (const code of [`${next}-V13`, `${p.code}-V13`]) {
+      expect((await app.inject({ method: "GET", url: `/api/releases/${code}`, headers: { cookie: users.memberCookie } })).statusCode).toBe(200);
+    }
+    // Un codice salvato col prefisso vecchio (nessuno lo scrive più, ma il trigger è solo all'insert)
+    // si apre col codice esatto: prima l'esatto, poi il riscritto.
+    await testDb.db.update(releases).set({ code: `${p.code}-V20` }).where(eq(releases.id, relId));
+    const exact = await app.inject({ method: "GET", url: `/api/releases/${p.code}-V20`, headers: { cookie: users.memberCookie } });
+    expect(exact.statusCode).toBe(200);
+  });
+
+  it("l'origine di una task creata da un'automazione resta dopo il cambio (il registro ha il codice di allora)", async () => {
+    const p = await leadProject();
+    const [a] = await testDb.db.insert(automations).values({ code: `${p.code}-A2`, seq: 2, name: "Onboarding", projectId: p.projectId }).returning();
+    const [run] = await testDb.db.insert(automationRuns).values({ automationId: a!.id, n: 1, version: 1, title: "R", origin: "manual", status: "done" }).returning();
+    await testDb.db.insert(tickets).values({ projectId: p.projectId, number: 41, title: "Creata", type: "task", priority: "medium", source: "automation", automationRunId: run!.id });
+    await testDb.db.insert(automationRunLog).values({ runId: run!.id, seq: 1, stepId: "s", path: "0", kind: "createTask", outcome: "ok", effects: [{ kind: "task", code: `${p.code}-41` }] });
+    const next = freshCode();
+    expect((await patchCode(p.projectId, next)).statusCode).toBe(200);
+    for (const task of [`${next}-41`, `${p.code}-41`]) {
+      const res = await app.inject({ method: "GET", url: `/api/automation-origin?task=${task}`, headers: { cookie: users.memberCookie } });
+      expect(res.statusCode, task).toBe(200);
+      expect(res.json(), task).toMatchObject({ visible: true, code: `${next}-A2`, n: 1, entry: "0" });
+    }
+  });
+
+  it("un codice che è prefisso di un altro: il cambio e gli alias non toccano l'altro progetto", async () => {
+    const a = await leadProject();
+    const b = await leadProject();
+    // a = «QX», b = «QX1»: «QX-…» e «QX1-…» non si confondono.
+    await testDb.db.update(projects).set({ code: "QX" }).where(eq(projects.id, a.projectId));
+    await testDb.db.update(projects).set({ code: "QX1" }).where(eq(projects.id, b.projectId));
+    await seedTicket(testDb.db, { projectId: b.projectId, repositoryId: b.repositoryId, number: 5 });
+    const [other] = await testDb.db.insert(automations).values({ code: "QX1-A1", seq: 1, name: "b", projectId: b.projectId }).returning();
+    await testDb.db.insert(automations).values({ code: "QX-A1", seq: 1, name: "a", projectId: a.projectId });
+    expect((await patchCode(a.projectId, "QY")).statusCode).toBe(200);
+    expect((await testDb.db.select({ code: automations.code }).from(automations).where(eq(automations.id, other!.id)))[0]!.code).toBe("QX1-A1");
+    const task = await app.inject({ method: "GET", url: "/api/tasks/by-code/QX1-5", headers: { cookie: users.memberCookie } });
+    expect(task.json()).toMatchObject({ code: "QX1-5" });
+    // Il codice vecchio di a apre l'automazione di a, non quella di b.
+    const byOld = await app.inject({ method: "GET", url: "/api/automations/QX-A1", headers: { cookie: users.memberCookie } });
+    expect(byOld.json()).toMatchObject({ automation: { code: "QY-A1" } });
+    expect((await app.inject({ method: "GET", url: "/api/automations/QX1-A1", headers: { cookie: users.memberCookie } })).json()).toMatchObject({ automation: { code: "QX1-A1" } });
   });
 });

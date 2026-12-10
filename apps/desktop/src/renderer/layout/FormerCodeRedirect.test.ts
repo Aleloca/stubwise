@@ -11,6 +11,10 @@ describe("withCurrentCode", () => {
     expect(withCurrentCode("/p/WIL2", "WIL2", "WIL3")).toBe("/p/WIL3");
   });
 
+  it("in minuscolo come in maiuscolo (review della #207)", () => {
+    expect(withCurrentCode("/p/wil2/overview?task=wil2-12", "WIL2", "WIL3")).toBe("/p/WIL3/overview?task=WIL3-12");
+  });
+
   it("non tocca un codice che contiene quello vecchio, né un altro progetto", () => {
     expect(withCurrentCode("/p/WIL2/overview?task=XWIL2-4&other=WIL23-1", "WIL2", "WIL3")).toBe(
       "/p/WIL3/overview?task=XWIL2-4&other=WIL23-1",

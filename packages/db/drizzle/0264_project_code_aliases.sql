@@ -1,8 +1,9 @@
 -- I codici vecchi di un progetto (10 dic 2026): cambiare il codice (WIL2 →
 -- NEW) lascia WIL2 come ALIAS, così i link e i riferimenti già scritti
 -- (/tasks/WIL2-12, «WIL2-12» in chat e nei doc, le notifiche) continuano ad
--- aprire il progetto. Solo additiva: una tabella nuova, due trigger, e la
--- funzione che sceglie un codice libero che salta anche gli alias.
+-- aprire il progetto. Solo additiva: una tabella nuova, i trigger
+-- dell'unicità, la funzione che sceglie un codice libero che salta anche gli
+-- alias, e i trigger che fanno nascere i codici col prefisso attuale.
 --
 -- Un codice è PRESO se è il codice attuale di un progetto OPPURE un alias:
 -- l'unicità la garantiscono i trigger, non un controllo prima. Tutti gli
@@ -76,3 +77,58 @@ BEGIN
 	RETURN candidate;
 END;
 $$;
+--> statement-breakpoint
+-- I codici scritti col prefisso del progetto (rilasci `WIL2-V13`, automazioni
+-- `WIL2-A3`, il codice del rilascio nel motivo di una chiusura) nascono col
+-- prefisso ATTUALE anche se chi li scrive ha letto il codice prima di un
+-- cambio (il push del worker, il giro notturno dopo minuti di run). Un
+-- prefisso che è un alias del progetto stesso diventa il codice attuale.
+CREATE FUNCTION stubwise_code_with_current_prefix(p_project uuid, p_code text) RETURNS text
+LANGUAGE plpgsql AS $$
+DECLARE
+	dash integer := position('-' in coalesce(p_code, ''));
+	current_code text;
+BEGIN
+	IF p_project IS NULL OR dash = 0 THEN
+		RETURN p_code;
+	END IF;
+	IF EXISTS (SELECT 1 FROM "project_code_aliases" WHERE "code" = left(p_code, dash - 1) AND "project_id" = p_project) THEN
+		SELECT "code" INTO current_code FROM "projects" WHERE "id" = p_project;
+		RETURN current_code || substr(p_code, dash);
+	END IF;
+	RETURN p_code;
+END;
+$$;
+--> statement-breakpoint
+-- Il lock è quello del cambio di codice, CONDIVISO: chi inserisce mentre un
+-- cambio è in corso aspetta il suo commit e vede l'alias; un cambio che
+-- arriva dopo un inserimento non ancora committato aspetta quello, e la sua
+-- riscrittura dei prefissi lo trova.
+CREATE FUNCTION stubwise_prefixed_code_current() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+	PERFORM pg_advisory_xact_lock_shared(hashtext('stubwise_project_code'));
+	NEW."code" := stubwise_code_with_current_prefix(NEW."project_id", NEW."code");
+	RETURN NEW;
+END;
+$$;
+--> statement-breakpoint
+CREATE TRIGGER "releases_code_current_prefix" BEFORE INSERT ON "releases"
+	FOR EACH ROW EXECUTE FUNCTION stubwise_prefixed_code_current();
+--> statement-breakpoint
+CREATE TRIGGER "automations_code_current_prefix" BEFORE INSERT ON "automations"
+	FOR EACH ROW EXECUTE FUNCTION stubwise_prefixed_code_current();
+--> statement-breakpoint
+CREATE FUNCTION closures_source_code_current() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+	IF NEW."source" = 'release' THEN
+		PERFORM pg_advisory_xact_lock_shared(hashtext('stubwise_project_code'));
+		NEW."source_code" := stubwise_code_with_current_prefix(NEW."project_id", NEW."source_code");
+	END IF;
+	RETURN NEW;
+END;
+$$;
+--> statement-breakpoint
+CREATE TRIGGER "closures_source_code_current_prefix" BEFORE INSERT ON "closures"
+	FOR EACH ROW EXECUTE FUNCTION closures_source_code_current();

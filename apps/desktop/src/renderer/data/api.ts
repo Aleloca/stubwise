@@ -8,6 +8,7 @@ import { invalid } from "./writer";
 import { knownPeopleFor, visiblePeopleFor } from "./access/whoCan";
 import { pluginSkillCommand, STUBWISE_COMMANDS } from "./seed/commands";
 import { skillsForRun } from "./projectSettings/plugins";
+import { withCurrentPrefix } from "./projectCodeAliases";
 import { COMMITS } from "./seed/commits";
 import {
   canReadDocPage,
@@ -289,18 +290,6 @@ function withSignals(project: Project): Project {
 }
 
 /** Un progetto invisibile risponde come uno che non esiste: `null`. */
-/**
- * Un codice col prefisso di progetto attuale (10 dic 2026): dopo WIL2 → NEW,
- * «WIL2-12» è «NEW-12» e «WIL2» è «NEW», come gli alias del server.
- */
-function withCurrentPrefix(code: string): string {
-  const upper = code.toUpperCase();
-  const dash = upper.indexOf("-");
-  const prefix = dash === -1 ? upper : upper.slice(0, dash);
-  const owner = state.projects.find((p) => p.formerCodes?.includes(prefix));
-  return owner ? owner.code + upper.slice(prefix.length) : upper;
-}
-
 export async function getProjectByCode(code: string): Promise<Project | null> {
   const me = await gate("getProjectByCode");
   const wanted = withCurrentPrefix(code);
@@ -599,7 +588,8 @@ export async function getRequest(id: string): Promise<ProjectRequest | null> {
 /** Una richiesta per codice (`STW-R4`); invisibile o inesistente: `null`. */
 export async function getRequestByCode(code: string): Promise<ProjectRequest | null> {
   const me = await gate("getRequestByCode");
-  const request = state.requests.find((r) => r.code === code.toUpperCase());
+  const wanted = withCurrentPrefix(code);
+  const request = state.requests.find((r) => r.code === wanted);
   return request && visibleProjectIds(me).has(request.projectId) ? requestView(me, request) : null;
 }
 
