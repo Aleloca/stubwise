@@ -188,3 +188,25 @@ describe("«Snooze → Tomorrow / In 3 days»: le 09:00 di chi guarda (lo snooze
     expect(snoozeTarget("days3")).toBe("2026-10-26T09:00:00Z");
   });
 });
+
+describe("lo snooze a ovest di UTC, la notte del cambio d'ora (review della #206, 1)", () => {
+  /** L'app vera a `tz`, con l'adesso a `at`. */
+  async function realAt(tz: string, at: string) {
+    await real(tz);
+    vi.doMock("@backend/runtime", async (original) => ({
+      ...(await original<typeof import("@backend/runtime")>()),
+      now: () => at,
+    }));
+  }
+  afterEach(() => vi.doUnmock("@backend/runtime"));
+
+  it("Los Angeles, «domani» scelto il 7 marzo 2026: le 9 dell'8 (PDT) sono le 16:00 UTC, non le 10:00", async () => {
+    await realAt("America/Los_Angeles", "2026-03-07T20:00:00Z");
+    expect((await import("./time")).snoozeTarget("tomorrow")).toBe("2026-03-08T16:00:00Z");
+  });
+
+  it("Anchorage, «domani» scelto il 31 ottobre 2026: le 9 dell'1 novembre (AKST) sono le 18:00 UTC, non le 08:00", async () => {
+    await realAt("America/Anchorage", "2026-10-31T20:00:00Z");
+    expect((await import("./time")).snoozeTarget("tomorrow")).toBe("2026-11-01T18:00:00Z");
+  });
+});

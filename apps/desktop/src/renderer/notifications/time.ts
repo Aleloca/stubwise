@@ -38,13 +38,17 @@ function zoneOffsetMinutes(ms: number): number {
 
 /**
  * L'istante (ISO, UTC) in cui il muro di chi guarda segna `hour`:00 del giorno
- * `day`. Lo scarto del fuso è quello di quel giorno, non di oggi (il 25 ottobre
- * Roma passa da +2 a +1). Si legge all'ora del muro presa come UTC: a metà
- * mattina dista poche ore dall'istante vero, e i cambi d'ora cadono di notte.
+ * `day`. Lo scarto del fuso è quello di quell'istante, non di oggi (il 25
+ * ottobre Roma passa da +2 a +1). Due passi: il primo legge lo scarto all'ora
+ * del muro presa come UTC, che a ovest di UTC cade nella notte locale, PRIMA
+ * del cambio d'ora (le 09:00Z dell'8 marzo sono l'01:00 di Los Angeles, ancora
+ * PST); il secondo lo rilegge all'istante così stimato, che sta già dalla
+ * parte giusta del cambio (review della #206).
  */
 function wallClockInstant(day: string, hour: number): string {
   const wall = Date.parse(`${day}T00:00:00Z`) + hour * 3_600_000;
-  return new Date(wall - zoneOffsetMinutes(wall) * 60_000).toISOString().replace(".000Z", "Z");
+  const guess = wall - zoneOffsetMinutes(wall) * 60_000;
+  return new Date(wall - zoneOffsetMinutes(guess) * 60_000).toISOString().replace(".000Z", "Z");
 }
 
 export type Tab = "new" | "snoozed" | "archived";

@@ -770,6 +770,29 @@ describe("executeAction", () => {
     expect(three).toBeLessThan(73 * 3_600_000);
   });
 
+  // Review della #206, 2: il servizio rilegge `until` con lo schema della
+  // rotta, non con `new Date`, che accetta anche una data senza ora o un
+  // istante senza fuso (e li salverebbe come se fossero validi).
+  it.each([
+    ["una data senza ora", (day: string) => day],
+    ["un istante senza fuso", (day: string) => `${day}T09:00:00`],
+  ])("snooze a %s, futuro ed entro 30 giorni → invalid_action, la card resta aperta", async (_, form) => {
+    const id = await seedNotification({
+      userId: maintainer.id,
+      kind: "job.pr_opened",
+      event: planReviewEvent({ kind: "job.pr_opened", prUrl: "https://pr.test/1" }),
+    });
+    const day = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    const result = await executeAction(db, {
+      notificationId: id,
+      action: "snooze",
+      actor: maintainer,
+      payload: { until: form(day) },
+    });
+    expect(result).toEqual({ ok: false, error: "invalid_action" });
+    expect((await readNotification(id))?.status).toBe("open");
+  });
+
   it("snooze senza durata valida → invalid_action", async () => {
     const id = await seedNotification({
       userId: maintainer.id,

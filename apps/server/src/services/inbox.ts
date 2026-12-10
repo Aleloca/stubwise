@@ -93,6 +93,7 @@ import {
   type ProjectPermission,
   multiSelectableIndices,
   SNOOZE_MAX_DAYS,
+  snoozeTargetSchema,
 } from "@stubwise/shared";
 import { and, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -560,8 +561,11 @@ export async function executeAction(
     else {
       // Né una durata né un istante: la rotta non lo lascia passare, ma il
       // servizio non si fida di chi lo chiama.
-      const at = until === undefined ? null : new Date(until);
-      if (!at || Number.isNaN(at.getTime())) return { ok: false, error: "invalid_action" };
+      // Lo stesso schema della rotta: `new Date` da solo accetterebbe anche
+      // «2026-12-11» o un istante senza fuso (review della #206).
+      const parsed = snoozeTargetSchema.safeParse(until);
+      if (!parsed.success) return { ok: false, error: "invalid_action" };
+      const at = new Date(parsed.data);
       if (!(await snoozeInstantInRange(db, at))) return { ok: false, error: "invalid_until" };
       deadline = at;
     }
