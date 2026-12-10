@@ -69,12 +69,12 @@ async function person(projectId: string, name: string, preset = "developer") {
 async function seed(o: { closeFirst?: boolean } = {}) {
   const [project] = await db
     .insert(projects)
-    .values({ name: "Meeting Hub", slug: `mee-${randomUUID().slice(0, 6)}`, code: `M${randomUUID().slice(0, 3).toUpperCase()}`, ingestionKey: randomUUID() })
+    .values({ name: "Meeting Hub", slug: `mee-${randomUUID().slice(0, 6)}`, code: `M${randomUUID().slice(0, 5).toUpperCase()}`, ingestionKey: randomUUID() })
     .returning();
   const projectId = project!.id;
   const [other] = await db
     .insert(projects)
-    .values({ name: "Altro", slug: `alt-${randomUUID().slice(0, 6)}`, code: `X${randomUUID().slice(0, 3).toUpperCase()}`, ingestionKey: randomUUID() })
+    .values({ name: "Altro", slug: `alt-${randomUUID().slice(0, 6)}`, code: `X${randomUUID().slice(0, 5).toUpperCase()}`, ingestionKey: randomUUID() })
     .returning();
   // Project Lead: può confermare e segnare già fatta ogni azione, e vede anche l'altro progetto (per «Sposta»).
   const ada = await person(projectId, "Ada", "project_lead");

@@ -26,6 +26,11 @@ export function daysFromToday(days: number): string {
  */
 export const DISPLAY_TIME_ZONE: string | undefined = "UTC";
 
+/** «Oggi» di chi guarda: nel prototipo, UTC, è `TODAY`. */
+export function displayToday(): string {
+  return TODAY;
+}
+
 /** «Oggi» come funzione, con la firma dell'orologio della build app. */
 export function today(): string {
   return TODAY;

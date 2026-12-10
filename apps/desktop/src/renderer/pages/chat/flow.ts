@@ -1,5 +1,6 @@
 import { isHiddenId } from "../../data/access/hiddenId";
 import type { ChatEventKind, ChatMessageView } from "../../data/types";
+import { displayClock, displayDay } from "../../notifications/time";
 
 // Il flusso di un canale come si disegna: i messaggi letti (pagina + stream)
 // diventano giorni, gruppi per autore, schede di sistema e la riga «New».
@@ -64,7 +65,8 @@ export function flowDays(
   let previous: ChatMessageView | null = null;
   for (const m of messages) {
     if (peopleOnly && m.kind === "system") continue;
-    const day = m.createdAt.slice(0, 10);
+    // Il giorno di chi guarda: il separatore e l'ora (`hm`) si leggono nello stesso fuso.
+    const day = displayDay(m.createdAt);
     let current = days.at(-1);
     let separated = false;
     if (!current || current.day !== day) {
@@ -141,7 +143,7 @@ export function threadRows(
         !isHiddenId(m.authorId) &&
       previous.deletedAt === null &&
       m.deletedAt === null &&
-      previous.createdAt.slice(0, 10) === m.createdAt.slice(0, 10) &&
+      displayDay(previous.createdAt) === displayDay(m.createdAt) &&
       minutes(previous.createdAt, m.createdAt) <= GROUP_MINUTES;
     rows.push({ kind: "message", message: m, head: !continues });
     previous = m;
@@ -170,17 +172,12 @@ export function mergeThread(
   };
 }
 
-/** «16:02»: l'ora di un messaggio (il giorno lo dice il separatore). */
+/** «16:02»: l'ora di un messaggio nel fuso di chi guarda (il giorno lo dice il separatore). */
 export function hm(iso: string, language: string): string {
-  return new Intl.DateTimeFormat(language, {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone: "UTC",
-  }).format(new Date(iso));
+  return displayClock(iso, language);
 }
 
-/** Il giorno come lo dice il separatore: «Today», «Yesterday», «Thursday, Oct 22», «Oct 2, 2025». */
+/** Il giorno (YYYY-MM-DD, già di chi guarda) come lo dice il separatore: «Today», «Yesterday», «Thursday, Oct 22», «Oct 2, 2025». */
 export function dayLabel(
   day: string,
   today: string,

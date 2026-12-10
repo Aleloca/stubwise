@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import { shortRepo } from "../../domain/releases/repo";
-import { now } from "../../data/dates";
+import { DISPLAY_TIME_ZONE, now } from "../../data/dates";
 import type { OpenPrView, ReleaseView, RunView } from "../../data/releases";
 import { formatDate } from "../../notifications/time";
 
@@ -71,13 +71,13 @@ export function ago(iso: string, t: TFunction, language: string): string {
   return formatDate(iso, language);
 }
 
-/** «14:05» (UTC, come il resto del prototipo). */
+/** «14:05», nel fuso di chi guarda (`DISPLAY_TIME_ZONE`). */
 export function clock(iso: string, language: string): string {
   return new Intl.DateTimeFormat(language, {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-    timeZone: "UTC",
+    timeZone: DISPLAY_TIME_ZONE,
   }).format(new Date(iso));
 }
 

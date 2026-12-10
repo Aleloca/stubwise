@@ -4,6 +4,7 @@ import { SECOND_FACTOR_MAX_FAILURES } from "../../data/queries";
 import { Logo } from "../../layout/Rail";
 import { inputClass } from "../../tasks-ui/Dialog";
 import { ToastRegion } from "../../tasks-ui/Toast";
+import { DISPLAY_TIME_ZONE } from "../../data/dates";
 
 // I pezzi comuni delle schermate d'ingresso (shape `entry.md`): la colonna
 // da 400 px a un terzo dall'alto, senza card [IN 1]; il campo con
@@ -261,13 +262,13 @@ export function OtherMethods({
 export const textButton =
   "rounded-sm text-ink underline underline-offset-4 transition-colors duration-[var(--duration-fast)] ease-out hover:text-ink-muted";
 
-/** L'ora di fine di un blocco, «10:42», nell'orologio del prototipo (UTC). */
+/** L'ora di fine di un blocco, «10:42», nel fuso di chi guarda (`DISPLAY_TIME_ZONE`). */
 export function lockTime(iso: string, language: string): string {
   return new Intl.DateTimeFormat(language, {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-    timeZone: "UTC",
+    timeZone: DISPLAY_TIME_ZONE,
   }).format(new Date(iso));
 }
 

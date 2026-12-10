@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { advanceClock, isoWeek, subscribeClock, today } from "./clock";
+import { advanceClock, displayToday, isoWeek, subscribeClock, today } from "./clock";
 
 // L'orologio della build app (fix della fetta 2): «oggi» e la settimana
 // corrente sono quelli di Europe/Rome, come la settimana effettiva del server,
@@ -30,3 +30,19 @@ describe("l'orologio della build app", () => {
     expect(calls).toBe(1);
   });
 });
+
+describe("le due mezzenotti (review della #205, 3)", () => {
+  it("avvisa a quella di Roma E a quella di chi guarda (qui UTC): i separatori della chat si ridisegnano alla sua", () => {
+    advanceClock(new Date("2026-11-14T12:00:00Z"));
+    let calls = 0;
+    const stop = subscribeClock(() => calls++);
+    // 23:30 UTC: a Roma è già domenica 15, per chi guarda (UTC) ancora sabato 14.
+    advanceClock(new Date("2026-11-14T23:30:00Z"));
+    expect([calls, today(), displayToday()]).toEqual([1, "2026-11-15", "2026-11-14"]);
+    // 00:10 UTC: Roma non cambia, chi guarda sì.
+    advanceClock(new Date("2026-11-15T00:10:00Z"));
+    expect([calls, today(), displayToday()]).toEqual([2, "2026-11-15", "2026-11-15"]);
+    stop();
+  });
+});
+

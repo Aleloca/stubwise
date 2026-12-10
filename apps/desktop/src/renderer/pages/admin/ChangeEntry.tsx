@@ -13,6 +13,7 @@ import type {
 import { ClaudeMark } from "../../components/ClaudeMark";
 import { capitalized, usePermissionWords } from "./parts";
 import { actorName } from "../../domain/names";
+import { DISPLAY_TIME_ZONE } from "../../data/dates";
 
 // Una voce del registro delle modifiche (shape admin-audit.md, `ChangeEntry`).
 // È un FATTO: la frase viene dal template i18n del tipo (`templateKey`), con
@@ -28,17 +29,17 @@ import { actorName } from "../../domain/names";
 // (`undoneEntry`) aggiunge la riga «Undid: <frase della voce annullata> ·
 // data», con la data che porta a quella voce [CT 4].
 
-/** L'ora della voce in cifre tabellari («10:12»), UTC come l'orologio del prototipo. */
+/** L'ora della voce in cifre tabellari («10:12»), nel fuso di chi guarda (`DISPLAY_TIME_ZONE`). */
 function timeOf(iso: string, language: string): string {
   return new Intl.DateTimeFormat(language, {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-    timeZone: "UTC",
+    timeZone: DISPLAY_TIME_ZONE,
   }).format(new Date(iso));
 }
 
-/** Giorno e ora («Oct 22, 18:00», «22 ott, 18:00»), UTC come l'orologio del prototipo. */
+/** Giorno e ora («Oct 22, 18:00», «22 ott, 18:00»), nel fuso di chi guarda (`DISPLAY_TIME_ZONE`). */
 function dayTimeOf(iso: string, language: string): string {
   return new Intl.DateTimeFormat(language, {
     month: "short",
@@ -46,7 +47,7 @@ function dayTimeOf(iso: string, language: string): string {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-    timeZone: "UTC",
+    timeZone: DISPLAY_TIME_ZONE,
   }).format(new Date(iso));
 }
 

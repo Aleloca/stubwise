@@ -9485,3 +9485,25 @@ deploy o di un rollback che la tocca.
   sicuro: nessuna riga e nessun valore di enum nuovi. Un desktop nuovo con
   un server vecchio mostra la card senza riassunto (il campo ha un
   default), con fonti ed estratto. Il plugin già uscito non si ritira.
+
+- **«Gli orari nel fuso di chi guarda» (10 dic 2026)**: ramo
+  `fix/orari-fuso-locale`, sopra la voce precedente, e va in produzione
+  insieme a lei. Nell'app vera tutti gli istanti del desktop si leggono
+  nel fuso locale di chi guarda: Posta, chat, amministrazione, Drive,
+  timeline del progetto, doc, conversazione di Claude, rilasci,
+  automazioni, accesso, export, più il formatter i18n `instant`. Anche
+  «oggi», «ieri» e i gruppi per giorno usano quel giorno, e i separatori
+  si ridisegnano alla mezzanotte locale (`useDisplayToday`). Restano in
+  UTC gli all-day e i giorni del calendario, le date senza ora, le
+  scadenze e il mese del budget; la settimana resta di Roma. Il prototipo
+  e i test restano in UTC (`DISPLAY_TIME_ZONE`).
+  - Limite noto: un `dueDate` con orario che arrivi dalla classificazione
+    del worker (`z.string()` libero) a ovest di UTC si legge come il
+    giorno prima, perché la data si riconosce dalla lunghezza.
+  - Solo renderer: niente server, migrazioni, env o changeset.
+
+  **Ordine**: `caddy`, dopo (o insieme a) la voce precedente. L'app
+  desktop impacchettata si rifà a mano (`package:mac`), se serve.
+
+  **Rollback**: scendere d'immagine su `caddy` è sicuro e riporta gli
+  orari in UTC.

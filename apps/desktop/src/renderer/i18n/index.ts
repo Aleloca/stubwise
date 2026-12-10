@@ -1,5 +1,6 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
+import { DISPLAY_TIME_ZONE } from "@backend/clock";
 import en from "./locales/en.json";
 import it from "./locales/it.json";
 import { LANGUAGE_STORAGE_KEY } from "./storageKey";
@@ -37,6 +38,15 @@ void i18n.use(initReactI18next).init({
   defaultNS: "translation",
   interpolation: { escapeValue: false },
 });
+
+/**
+ * `{{at, instant(hour: 2-digit; minute: 2-digit)}}`: un ISTANTE nel fuso di chi
+ * guarda (`DISPLAY_TIME_ZONE`: UTC nel prototipo, locale nell'app vera). Le
+ * date senza ora restano `datetime(…; timeZone: UTC)`: sono date, non istanti.
+ */
+i18n.services.formatter?.add("instant", (value: unknown, lng: string | undefined, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat(lng, { ...options, timeZone: DISPLAY_TIME_ZONE }).format(value as Date | number),
+);
 
 syncHtmlLang(initialLanguage);
 

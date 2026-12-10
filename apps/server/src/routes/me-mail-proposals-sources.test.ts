@@ -71,7 +71,7 @@ const at = (iso: string) => new Date(iso);
 async function seed() {
   const [project] = await db
     .insert(projects)
-    .values({ name: "Meeting Hub", slug: `mee-${randomUUID().slice(0, 6)}`, code: `M${randomUUID().slice(0, 3).toUpperCase()}`, ingestionKey: randomUUID() })
+    .values({ name: "Meeting Hub", slug: `mee-${randomUUID().slice(0, 6)}`, code: `M${randomUUID().slice(0, 5).toUpperCase()}`, ingestionKey: randomUUID() })
     .returning();
   const projectId = project!.id;
   const repositoryId = await seedRepositoryInProject(db, projectId);
@@ -218,7 +218,7 @@ describe("date e fonti, derivate a lettura", () => {
     const m1 = await s.mail({ threadId: "t1", subject: "Re: aggiunta", receivedAt: at("2026-12-02T09:00:00Z") });
     const p1 = await s.proposal({ message: m1, createdAt: at("2026-12-02T09:05:00Z"), supersedes: [p0.id], status: "ignored" });
     // Una proposta di un altro progetto, nominata per errore: non fa parte della catena.
-    const [other] = await db.insert(projects).values({ name: "Altro", slug: `alt-${randomUUID().slice(0, 6)}`, code: `A${randomUUID().slice(0, 3).toUpperCase()}`, ingestionKey: randomUUID() }).returning();
+    const [other] = await db.insert(projects).values({ name: "Altro", slug: `alt-${randomUUID().slice(0, 6)}`, code: `A${randomUUID().slice(0, 5).toUpperCase()}`, ingestionKey: randomUUID() }).returning();
     const mx = await s.mail({ threadId: "t1", subject: "Altro progetto", receivedAt: at("2026-11-20T09:00:00Z") });
     const px = await s.proposal({ message: mx, createdAt: at("2026-11-20T09:05:00Z"), projectId: other!.id, status: "ignored" });
     const m2 = await s.mail({ threadId: "t1", subject: "Re: Re: aggiunta", receivedAt: at("2026-12-04T09:00:00Z") });

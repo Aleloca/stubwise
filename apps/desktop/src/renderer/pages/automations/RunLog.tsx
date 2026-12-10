@@ -32,6 +32,7 @@ import {
   type LogFilter,
   type View,
 } from "./LogGroups";
+import { displayDay } from "../../notifications/time";
 
 // Il registro di un'esecuzione (shape automations.md §6, «Log», [A 17]–[A 20]):
 // una lista ordinata che si legge come una storia — l'ora a sinistra in cifre
@@ -393,8 +394,9 @@ export function RunLog({
     const out = new Set<RunLogEntry>();
     let day = "";
     for (const e of readingOrder(tree, filter)) {
-      if (e.at.slice(0, 10) !== day) out.add(e);
-      day = e.at.slice(0, 10);
+      // Il cambio di giorno di chi guarda (`DISPLAY_TIME_ZONE`).
+      if (displayDay(e.at) !== day) out.add(e);
+      day = displayDay(e.at);
     }
     return out;
   }, [tree, filter]);

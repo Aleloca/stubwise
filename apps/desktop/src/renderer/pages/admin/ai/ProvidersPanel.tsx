@@ -12,7 +12,6 @@ import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { SecretInput, maskedSecret } from "../../../components/SecretField";
 import { isAppBuild } from "../../../data/build";
-import { now } from "../../../data/dates";
 import {
   BACKGROUND_WEEKLY_THRESHOLD,
   useDeleteProvider,
@@ -27,7 +26,7 @@ import {
   type TestOutcome,
 } from "../../../data/queries";
 import { useReauth } from "../../../layout/useReauth";
-import { formatDate } from "../../../notifications/time";
+import { displayClock, displayDay, displayToday, formatDate } from "../../../notifications/time";
 import { Dialog } from "../../../tasks-ui/Dialog";
 import { MenuNote, itemClass } from "../../../tasks-ui/Menu";
 import { useToast } from "../../../tasks-ui/Toast";
@@ -558,13 +557,9 @@ function limitedWords(
   until: string,
   language: string,
 ): string {
-  const sameDay = until.slice(0, 10) === now().slice(0, 10);
+  const sameDay = displayDay(until) === displayToday();
   return sameDay
-    ? t("admin.ai.providers.limitedUntil", {
-        when: new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit" }).format(
-          new Date(until),
-        ),
-      })
+    ? t("admin.ai.providers.limitedUntil", { when: displayClock(until, language) })
     : t("admin.ai.providers.limitedUntilDay", { when: formatDate(until, language) });
 }
 

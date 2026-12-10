@@ -75,7 +75,7 @@ function instance(t: T, view: Extract<SpendView, { scope: "instance" }>): Omit<A
   parts.push("", `[${t("claude.answers.spend.openUsage")}](${USAGE_ROUTE})`);
   return {
     text: parts.join("\n"),
-    aside: [{ kind: "details", text: details(t, view.asOf) }],
+    aside: [{ kind: "details", text: spendDetails(t, view.asOf) }],
     refs: view.top.flatMap((r) =>
       r.projectId ? [{ kind: "project" as const, id: r.projectId }] : [],
     ),
@@ -101,16 +101,21 @@ function projects(t: T, view: Extract<SpendView, { scope: "projects" }>): Omit<A
   );
   return {
     text: parts.join("\n"),
-    aside: [{ kind: "details", text: details(t, view.asOf) }],
+    aside: [{ kind: "details", text: spendDetails(t, view.asOf) }],
     refs: spent.slice(0, 5).map((p) => ({ kind: "project" as const, id: p.projectId })),
   };
 }
 
-/** «From Nov 1 to Nov 2, 10:41. The same totals as Usage.» */
-function details(t: T, asOf: string): string {
+/**
+ * «From Nov 1 to Nov 2, 10:41. The same totals as Usage.» Il periodo è il mese
+ * del budget, in UTC: `from` e `to` sono giorni UTC (passati come date, non
+ * come istanti, così non scivolano nel giorno di chi guarda e non dicono «From
+ * Nov 1 to Oct 31»); l'ora `at` è un istante e si legge nel fuso di chi guarda.
+ */
+export function spendDetails(t: T, asOf: string): string {
   return t("claude.answers.spend.details", {
     from: sayDate(t, `${asOf.slice(0, 7)}-01`),
-    to: sayDate(t, asOf),
+    to: sayDate(t, asOf.slice(0, 10)),
     at: new Date(asOf),
   });
 }

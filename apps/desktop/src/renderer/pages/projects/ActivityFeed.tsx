@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { TODAY } from "../../data/dates";
 import { useMilestones, usePortfolioActivity, useTasks } from "../../data/queries";
 import type { Milestone, PortfolioEvent, Project, Task } from "../../data/types";
 import { PageError, PageSkeleton } from "../../tasks-ui/PageStates";
@@ -8,8 +7,8 @@ import { ghostButton } from "../task/parts";
 import { GeneratedTag } from "../overview/BriefCard";
 import { DeletedTaskSubject } from "../overview/DeletedTaskSubject";
 import { MilestoneEventSubject, TaskEventSubject } from "../overview/EventSubject";
-import { shiftDate } from "../overview/links";
 import { useToday } from "../../data/clock";
+import { displayDay, displayToday, shiftDay } from "../../notifications/time";
 
 /** Quanti giorni (con voci) si vedono, e quanti ne aggiunge «Show earlier». */
 export const DAYS_STEP = 7;
@@ -48,7 +47,7 @@ export function ActivityFeed({ projects }: { projects: Project[] }) {
   const groups: { day: string; events: PortfolioEvent[] }[] = [];
   for (const e of activity.data!) {
     if (!byId.has(e.projectId)) continue;
-    const day = e.at.slice(0, 10);
+    const day = displayDay(e.at);
     const last = groups.at(-1);
     if (last?.day === day) last.events.push(e);
     else groups.push({ day, events: [e] });
@@ -62,8 +61,9 @@ export function ActivityFeed({ projects }: { projects: Project[] }) {
     );
   }
   const dayTitle = (day: string) => {
-    if (day === TODAY) return t("projects.activity.today");
-    if (day === shiftDate(TODAY, -1)) return t("projects.activity.yesterday");
+    const today = displayToday();
+    if (day === today) return t("projects.activity.today");
+    if (day === shiftDay(today, -1)) return t("projects.activity.yesterday");
     return new Date(`${day}T00:00:00Z`).toLocaleDateString(i18n.language, {
       weekday: "long",
       month: "long",

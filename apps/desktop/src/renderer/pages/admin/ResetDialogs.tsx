@@ -15,19 +15,20 @@ import { SecretOnce } from "../preferences/SecretOnce";
 import { refusalOf } from "../preferences/parts";
 import { dangerSolidButton, primaryButton, secondaryButton } from "../tasks/controls";
 import { useRefusalWords, useShortDate, type UiRefusal } from "./parts";
+import { DISPLAY_TIME_ZONE } from "../../data/dates";
 
 // I due reset della pagina di una persona (shape admin-people.md, «Reset
 // password e secondo fattore»): dialoghi da 440 px, conseguenze dette prima,
 // poi la riconferma. Il link di reset si vede una volta, qui, con
 // `SecretOnce`: «Done» lo dimentica.
 
-/** «10:12», nell'orologio del prototipo (UTC, come le date). */
+/** «10:12», nel fuso di chi guarda (`DISPLAY_TIME_ZONE`). */
 function timeOf(iso: string, language: string): string {
   return new Intl.DateTimeFormat(language, {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-    timeZone: "UTC",
+    timeZone: DISPLAY_TIME_ZONE,
   }).format(new Date(iso));
 }
 

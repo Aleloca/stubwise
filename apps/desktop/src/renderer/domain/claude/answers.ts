@@ -10,6 +10,7 @@ import type {
   Task,
   Utterance,
 } from "../../data/types";
+import { DISPLAY_TIME_ZONE } from "@backend/clock";
 import { shortWeekIn } from "../weeks";
 import type { IntentContext, T } from "./context";
 
@@ -44,7 +45,16 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?$/;
 function paramsOf(params: Utterance["params"]): Record<string, unknown> | undefined {
   const date = params?.date;
   if (typeof date !== "string" || !ISO_DATE.test(date)) return params;
-  return { ...params, date: new Date(`${date.slice(0, 10)}T00:00:00Z`) };
+  return { ...params, date: new Date(`${dayOf(date)}T00:00:00Z`) };
+}
+
+/**
+ * Il giorno (YYYY-MM-DD) da dire: una data resta com'è, un istante diventa il
+ * giorno di chi guarda (`DISPLAY_TIME_ZONE`), poi la frase lo dice in UTC.
+ */
+function dayOf(iso: string): string {
+  if (iso.length === 10) return iso;
+  return new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: DISPLAY_TIME_ZONE }).format(new Date(iso));
 }
 
 /** La frase nella lingua di adesso; senza frase, il testo salvato. */
@@ -284,7 +294,7 @@ export const shortWeek = (t: T, week: string) => shortWeekIn(t, week);
 
 /** Una data ISO detta nella lingua di `t` («Oct 23», «23 ott»). */
 export const sayDate = (t: T, iso: string) =>
-  t("claude.answers.date", { date: new Date(`${iso.slice(0, 10)}T00:00:00Z`) });
+  t("claude.answers.date", { date: new Date(`${dayOf(iso)}T00:00:00Z`) });
 
 /**
  * Un elenco puntato, con «…e altri N» oltre il tetto. Con `more` (area 10b,
