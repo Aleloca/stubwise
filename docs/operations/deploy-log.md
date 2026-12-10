@@ -9454,3 +9454,33 @@ deploy o di un rollback che la tocca.
   contro un server vecchio mostra solo «Creata» con la data della riga,
   senza «aggiornata» né fonti, perché i campi hanno un default. Il plugin già uscito non si ritira: con un server vecchio
   l'MCP mostra solo «creata» con la data della riga.
+
+- **«La scelta del progetto con il suo contesto» (10 dic 2026)**: ramo
+  `fix/card-scelta-progetto-fuso`. Due correzioni del desktop:
+  - La card «Quale progetto?» (azione `chooseProject`) aveva solo la
+    domanda e i bottoni: in Home non si capiva a quale mail si riferisse.
+    Ora mostra il riassunto della classificazione, le fonti con la mail
+    d'origine, «Mostra cosa ha letto Stubwise» e il menu, senza «Sposta».
+    Il campo nuovo `summary` (string|null, default null) arriva da
+    `classification.summary` ed è null dove l'estratto è nascosto. Il
+    desktop lo mostra solo sulle «Quale progetto?», `list_mail_proposals`
+    dell'MCP anche.
+  - Fuso degli orari: il desktop formattava tutto in UTC, convenzione del
+    prototipo, quindi nell'app vera l'ora era indietro di un'ora in
+    Italia. `DISPLAY_TIME_ZONE` di `@backend/clock` vale "UTC" nel
+    prototipo e nei test e il fuso locale nell'app vera. Lo usano
+    `formatDateTime`/`formatDate`. I giorni senza ora e gli all-day del
+    calendario restano in UTC. Gli altri formatter con orari arrivano con
+    una PR a parte.
+  - Nessuna migrazione, nessuna env. Il changeset fa uscire una patch di
+    `@stubwise/mcp` e `@stubwise/claude-plugin`.
+
+  **Ordine**: `server`, poi `caddy`. Il worker non va toccato. Dopo il
+  merge verifica che Release abbia pubblicato la nuova versione (`npm view
+  @stubwise/mcp version`). L'app desktop impacchettata si rifà a mano
+  (`package:mac`), se serve.
+
+  **Rollback**: scendere d'immagine su `server` e `caddy`, insieme, è
+  sicuro: nessuna riga e nessun valore di enum nuovi. Un desktop nuovo con
+  un server vecchio mostra la card senza riassunto (il campo ha un
+  default), con fonti ed estratto. Il plugin già uscito non si ritira.
