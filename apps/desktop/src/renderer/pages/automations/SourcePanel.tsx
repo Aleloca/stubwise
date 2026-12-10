@@ -1,4 +1,4 @@
-import { Link, useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
+import { Link, useRouterState, useSearch } from "@tanstack/react-router";
 import { isAppBuild } from "../../data/build";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -7,6 +7,7 @@ import type { TFunction } from "i18next";
 import type { AutomationSourceEvent } from "@stubwise/shared";
 import type { AutomationRunRow, AutomationSourceView, DataField } from "../../data/types";
 import { DetailPanel, forcesOverlay, usePanelMode } from "../../layout/useDetailPanel";
+import { useCloseToParent } from "../../layout/backToParent";
 
 import { Avatar } from "../../tasks-ui/PersonChip";
 import { MenuGroup, itemClass } from "../../tasks-ui/Menu";
@@ -392,7 +393,6 @@ export function SourcePanel({ source }: { source: AutomationSourceView }) {
  */
 export function SourceDetailHost() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { source?: string };
   const onPage = useRouterState({ select: (s) => s.location.pathname === "/automations/sources" });
   const overlayOnly = useRouterState({ select: (s) => forcesOverlay(s.location.pathname) });
@@ -400,12 +400,13 @@ export function SourceDetailHost() {
   const perms = useAutomationPerms();
   const personId = useSessionPersonId();
   const sources = useAutomationSources().data;
+  const closeToParent = useCloseToParent();
   const close = useCallback(() => {
-    void navigate({
+    closeToParent({
       to: "/automations/sources",
       search: ((prev: Record<string, unknown>) => ({ ...prev, source: undefined })) as never,
     });
-  }, [navigate]);
+  }, [closeToParent]);
   const [viewer, setViewer] = useState(personId);
   useEffect(() => {
     if (viewer !== personId) {

@@ -9,6 +9,7 @@ import { requestFileName, requestToMarkdown } from "../../domain/export";
 import { can, useViewer } from "../../data/viewing";
 import { isRequestOpen, relatedRequests } from "../../domain/requests";
 import { DETAIL_PANEL_MIN_WIDTH, DetailPanel, usePanelMode } from "../../layout/useDetailPanel";
+import { useCloseToParent } from "../../layout/backToParent";
 
 import { formatDate } from "../../notifications/time";
 import { Markdown } from "../../tasks-ui/Markdown";
@@ -42,19 +43,19 @@ const REQUESTS_PATH = /^\/p\/([^/]+)\/requests\/?$/;
  */
 export function RequestDetailHost() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { request?: string; task?: string; refine?: string };
   // Il codice del progetto della route: una richiesta di un altro progetto qui non c'è.
   const routeCode = useRouterState({
     select: (s) => REQUESTS_PATH.exec(s.location.pathname)?.[1] ?? null,
   });
   const mode = usePanelMode();
+  const closeToParent = useCloseToParent();
   const close = useCallback(() => {
-    void navigate({
+    closeToParent({
       to: ".",
       search: (prev: Record<string, unknown>) => ({ ...prev, request: undefined }),
     } as never);
-  }, [navigate]);
+  }, [closeToParent]);
   const id = search.request;
   // Nel refine la richiesta è il lato della conversazione: lo monta la vista di refine.
   if (!id || !routeCode || search.task || (search.refine === "1" && featureIntegrated("refine"))) return null;

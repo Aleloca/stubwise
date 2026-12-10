@@ -7,6 +7,7 @@ import { CHAT_EVENT_KINDS } from "../../data/chat/constants";
 import { useArchiveChannel, useChannelMembers, useChatChannel, useDeleteChannel, useDepartments, useInviteMembers, useJoinChannel, useLeaveChannel, usePeople, useProjects, useRemoveMember, useSessionPersonId, useSetNotifyLevel, useSetPublishedEvents, useUpdateChannel } from "../../data/queries";
 import type { ChannelView, ChatEventKind, NotifyLevel, Person } from "../../data/types";
 import { DetailPanel, forcesOverlay, usePanelMode } from "../../layout/useDetailPanel";
+import { useCloseToParent } from "../../layout/backToParent";
 
 import { Dialog, inputClass } from "../../tasks-ui/Dialog";
 import { CheckBox } from "../../tasks-ui/Menu";
@@ -40,14 +41,14 @@ const dangerText =
 /** Montato dal layout accanto al thread: si apre su `?settings=1` in un canale. */
 export function ChannelSettingsHost() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { settings?: string; thread?: string };
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const channelId = channelIdOf(pathname);
   const personId = useSessionPersonId();
   const mode = usePanelMode({ forceOverlay: forcesOverlay(pathname) });
+  const closeToParent = useCloseToParent();
   const close = () =>
-    void navigate({
+    closeToParent({
       to: ".",
       search: (prev: Record<string, unknown>) => ({ ...prev, settings: undefined }),
     } as never);

@@ -1,4 +1,4 @@
-import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
+import { useRouterState, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useChatChannel, useChatThread, useCitations, useCodeCitations, useDeleteChatMessage, useDepartments, useEditChatMessage, useJoinChannel, useMarkThreadRead, usePeople, useSendChatMessage, useSessionPersonId, useSetThreadFollow, useThreadStream, useToggleReaction } from "../../data/queries";
@@ -10,6 +10,7 @@ import type {
   ThreadView,
 } from "../../data/types";
 import { DetailPanel, forcesOverlay, usePanelMode } from "../../layout/useDetailPanel";
+import { useCloseToParent } from "../../layout/backToParent";
 
 import { copyText } from "../../tasks-ui/exportFile";
 import { itemClass, MenuGroup } from "../../tasks-ui/Menu";
@@ -60,16 +61,16 @@ const justBefore = (iso: string) =>
  */
 export function ThreadPanelHost() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { thread?: string };
   const personId = useSessionPersonId();
   const overlayOnly = useRouterState({ select: (s) => forcesOverlay(s.location.pathname) });
   const mode = usePanelMode({ forceOverlay: overlayOnly });
   const thread = search.thread;
 
+  const closeToParent = useCloseToParent();
   const close = useCallback(
     (focusRoot = true) => {
-      void navigate({
+      closeToParent({
         to: ".",
         search: (prev: Record<string, unknown>) => ({ ...prev, thread: undefined }),
       } as never);
@@ -86,7 +87,7 @@ export function ThreadPanelHost() {
         });
       }
     },
-    [navigate, thread],
+    [closeToParent, thread],
   );
 
   // Cambio di persona: il pannello si chiude (e la bozza si perde con lui).

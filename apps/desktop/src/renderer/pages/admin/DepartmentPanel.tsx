@@ -1,12 +1,13 @@
 import { isAppBuild } from "../../data/build";
 import { featureIntegrated } from "../../data/integration";
-import { useBlocker, useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
+import { useBlocker, useRouterState, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { canSeeAdminSection } from "../../data/adminSections";
 import { useAdminDepartments, useAdminPeople, useDeleteDepartment, useTaskCount, useDepartmentPreview, useSaveDepartment, useSessionPersonId, useUpdateDepartment, type DepartmentPreview, type DepartmentView, type PersonRow } from "../../data/queries";
 import { useViewer } from "../../data/viewing";
 import { DetailPanel, usePanelMode } from "../../layout/useDetailPanel";
+import { useCloseToParent } from "../../layout/backToParent";
 
 import { useReauth } from "../../layout/useReauth";
 import { Dialog, inputClass } from "../../tasks-ui/Dialog";
@@ -35,7 +36,6 @@ import { AdminAvatar, DeptSwatch, SaveBar, useGiveBlock, useMissingWords, useRef
  */
 export function DepartmentPanelHost() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const { viewer } = useViewer();
   const search = useSearch({ strict: false }) as { department?: string };
   const onPage = useRouterState({
@@ -45,13 +45,14 @@ export function DepartmentPanelHost() {
   const personId = useSessionPersonId();
   const allowed = onPage && canSeeAdminSection(viewer, "departments");
   const departments = useAdminDepartments(allowed && !!search.department);
+  const closeToParent = useCloseToParent();
   const close = useCallback(() => {
-    void navigate({
+    closeToParent({
       to: "/admin/$section",
       params: { section: "departments" },
       search: ((prev: Record<string, unknown>) => ({ ...prev, department: undefined })) as never,
     });
-  }, [navigate]);
+  }, [closeToParent]);
   const [viewerId, setViewerId] = useState(personId);
   useEffect(() => {
     if (viewerId !== personId) {

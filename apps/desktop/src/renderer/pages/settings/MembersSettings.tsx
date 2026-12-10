@@ -5,6 +5,7 @@ import { useCanSeeAdminSection, useMemberPreview, useMembers, useProject, useRem
 import { isAppBuild } from "../../data/build";
 import type { Project } from "../../data/types";
 import { DetailPanel, usePanelMode } from "../../layout/useDetailPanel";
+import { useCloseToParent } from "../../layout/backToParent";
 
 import { useReauth } from "../../layout/useReauth";
 import { inputClass } from "../../tasks-ui/Dialog";
@@ -436,18 +437,18 @@ export function MemberPanelHost() {
 
 function MemberPanelForProject({ code, personId }: { code: string; personId: string }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const mode = usePanelMode();
   const me = useSessionPersonId();
   const project = useProject(code).data;
   const members = useMembers(project?.id);
+  const closeToParent = useCloseToParent();
   const close = useCallback(() => {
-    void navigate({
+    closeToParent({
       to: "/p/$code/settings/$section",
       params: { code, section: "members" },
       search: ((prev: Record<string, unknown>) => ({ ...prev, member: undefined })) as never,
     });
-  }, [navigate, code]);
+  }, [closeToParent, code]);
   const [viewerId, setViewerId] = useState(me);
   useEffect(() => {
     if (viewerId !== me) {

@@ -1,9 +1,10 @@
-import { Link, useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
+import { Link, useRouterState, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOpenPrs, usePeople, useProject, useReleaseQueue } from "../../data/queries";
 import type { OpenPrView, QueueItem } from "../../data/releases";
 import { DetailPanel, usePanelMode } from "../../layout/useDetailPanel";
+import { useCloseToParent } from "../../layout/backToParent";
 
 import { formatDate } from "../../notifications/time";
 import { ClaudeSuggestionRow } from "../../tasks-ui/ClaudeSuggestionRow";
@@ -311,17 +312,17 @@ export function PrPanelHost() {
 
 function PrPanelFor({ code, prId }: { code: string; prId: string }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const mode = usePanelMode({ dockedQuery: PR_PANEL_DOCKED_QUERY });
   const project = useProject(code).data;
   const prs = useOpenPrs(project?.id);
   const queue = useReleaseQueue(project?.id);
+  const closeToParent = useCloseToParent();
   const close = useCallback(() => {
-    void navigate({
+    closeToParent({
       to: ".",
       search: ((prev: Record<string, unknown>) => ({ ...prev, pr: undefined })) as never,
     });
-  }, [navigate]);
+  }, [closeToParent]);
   const pr = prs.data?.find((p) => p.id === prId);
   // Un `?pr=` che non c'è (o non si vede) chiude il pannello in silenzio.
   const unknown = project === null || (prs.data !== undefined && !pr);

@@ -111,6 +111,7 @@ import { CredentialsSection } from "./pages/vault/CredentialsSection";
 import { ConversationNotFound, SupportPage } from "./pages/support/SupportPage";
 import { PageError } from "./tasks-ui/PageStates";
 import { useSupportConversation } from "./data/queries";
+import { trackNavigation } from "./layout/backToParent";
 
 /** La ricerca che ogni route accetta (`?task=` apre il pannello, gli altri li montano i dialoghi). */
 export interface AppSearch {
@@ -1665,7 +1666,11 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 export function createAppRouter(history: RouterHistory) {
-  return createRouter({ routeTree, history });
+  const router = createRouter({ routeTree, history });
+  // La traccia della cronologia: chiudere un pannello nel formato compatto
+  // torna indietro quando la voce prima è il livello sopra (backToParent.ts).
+  trackNavigation(router);
+  return router;
 }
 
 declare module "@tanstack/react-router" {

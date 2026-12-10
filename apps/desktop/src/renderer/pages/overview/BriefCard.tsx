@@ -5,6 +5,7 @@ import { useBrief, useLatestBrief, useProject, useProjectSwitches } from "../../
 import { SwitchOffLine } from "../../components/ProjectSwitchOff";
 import type { WeeklyBrief } from "../../data/types";
 import { DetailPanel, usePanelMode } from "../../layout/useDetailPanel";
+import { useCloseToParent } from "../../layout/backToParent";
 
 import { formatDate } from "../../notifications/time";
 import { markdownToText } from "../../domain/export";
@@ -182,18 +183,18 @@ const OVERVIEW_PATH = /^\/p\/([^/]+)\/overview\/?$/;
  */
 export function BriefPanelHost() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { brief?: string; task?: string };
   const routeCode = useRouterState({
     select: (s) => OVERVIEW_PATH.exec(s.location.pathname)?.[1] ?? null,
   });
   const mode = usePanelMode();
+  const closeToParent = useCloseToParent();
   const close = useCallback(() => {
-    void navigate({
+    closeToParent({
       to: ".",
       search: (prev: Record<string, unknown>) => ({ ...prev, brief: undefined }),
     } as never);
-  }, [navigate]);
+  }, [closeToParent]);
   if (!search.brief || !routeCode || search.task) return null;
   return (
     <DetailPanel
