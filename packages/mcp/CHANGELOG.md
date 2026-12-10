@@ -1,5 +1,11 @@
 # @stubwise/mcp
 
+## 0.14.5
+
+### Patch Changes
+
+- 65bf7b3: `list_mail_proposals` dice di cosa parla una proposta «Quale progetto?» col riassunto della classificazione: senza azioni, era l'unica descrizione che mancava.
+
 ## 0.14.4
 
 ### Patch Changes
