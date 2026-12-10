@@ -9550,10 +9550,19 @@ deploy o di un rollback che la tocca.
   nessuna env, nessun changeset: `projects.update` dell'MCP accetta già
   il codice.
 
-  **Ordine**: backup del DB, poi `server` (applica la 0264 all'avvio),
-  poi `caddy`. Il worker non va toccato.
+  I trigger riscrivono in un prefisso alias il codice di un rilascio, di
+  un'automazione o della fonte di una chiusura scritti mentre il codice
+  cambia. Chi blocca quelle righe e poi inserisce prende per primo il lock
+  condiviso (`holdProjectCodes`); la PATCH prende l'esclusivo, solo se il
+  codice cambia davvero. L'ordine dei lock è scritto in testa alla 0264.
 
-  **Rollback**: `server` e `caddy` scendono insieme, e la tabella resta
+  **Ordine**: backup del DB, poi `server` (applica la 0264 all'avvio),
+  poi `worker` e `caddy`. Il worker serve davvero: `handlePush` prende il
+  lock per primo, e senza un force push durante un cambio di codice può
+  andare in deadlock. Riavvialo senza lavoro dell'agente in corso
+  (controllo d'inattività).
+
+  **Rollback**: `server`, `worker` e `caddy` scendono insieme, e la tabella resta
   (un server vecchio la ignora). Un codice già cambiato resta, ma i link
   col codice vecchio tornano a non aprirsi. Trigger e funzione restano
   nel DB, quindi anche un server vecchio rifiuta un codice vecchio
