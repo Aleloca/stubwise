@@ -521,7 +521,9 @@ worker.
   l'OGGETTO, mai il corpo. Se la riga è fra thread (`cross_thread`), oggetto
   e id li vede solo chi è fra gli indirizzi di quella mail (vedi «Il testo di
   una mail di un altro thread» qui sotto), e agli altri arriva «Sembra fatta
-  · mail» senza id né oggetto; nello stesso thread chiunque veda la proposta.
+  · mail» senza id né oggetto; nello stesso thread un DESTINATARIO della
+  proposta, mentre chi la vede da non destinatario (passata, un full admin)
+  ha la regola fra thread, come le fonti (review della #203).
   `actionIndices` dice su quali azioni (vuoto = la proposta intera). Una riga sola per proposta: l'indice unico parziale
   `closures_suggested_target_idx` (0252) ammette una sola riga `suggested`
   per voce. `seemsDoneByOf` guarda solo le aperte e, per difesa, a parità di

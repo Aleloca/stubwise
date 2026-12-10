@@ -215,7 +215,12 @@ export function ReadingPane({
   }, [focusedRow]);
   // Poi lo si porta in vista dopo il render, e lo si segna solo quando l'elemento c'è.
   useEffect(() => {
-    if (!focusedRow || scrolledTo.current === focusedRow) return;
+    // Tornati all'elenco (niente `?message=`): la stessa fonte, ricliccata, scorre di nuovo.
+    if (!focusedRow) {
+      scrolledTo.current = null;
+      return;
+    }
+    if (scrolledTo.current === focusedRow) return;
     const el = paneRef.current?.querySelector<HTMLElement>(`article[data-message="${CSS.escape(focusedRow)}"]`);
     if (!el) return;
     scrolledTo.current = focusedRow;

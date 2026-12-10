@@ -1049,3 +1049,28 @@ describe("Posta — `?message=` con la conversazione GIÀ aperta (review della #
   });
 });
 
+describe("Posta — la stessa fonte, ricliccata dopo l'elenco, scorre di nuovo (review della #203)", () => {
+  it("`?message=`, poi senza, poi di nuovo lo stesso: due volte in vista", async () => {
+    const thread = threadOf(MAIL_CASES.longThread);
+    const target = state.mailMessages.filter((m) => m.threadId === thread)[7]!;
+    const scrolled: string[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.getAttribute("data-message") ?? "");
+    };
+    try {
+      const router = await openMail(`/mail/${thread}?message=${target.id}`);
+      await waitFor(() => expect(scrolled.filter((id) => id === target.id)).toHaveLength(1));
+      await act(async () => {
+        await router.navigate({ to: "/mail/$threadId", params: { threadId: thread }, search: {} as never });
+      });
+      await act(async () => {
+        await router.navigate({ to: "/mail/$threadId", params: { threadId: thread }, search: { message: target.id } as never });
+      });
+      await waitFor(() => expect(scrolled.filter((id) => id === target.id)).toHaveLength(2));
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+});
+

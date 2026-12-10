@@ -310,6 +310,25 @@ describe("date e fonti: privacy e fonti che non si perdono (review della #203)",
     }
   });
 
+  it("«Sembra fatta» da una mail dello STESSO thread su una proposta passata: a un non destinatario (Project Lead, full admin) né oggetto né id; il destinatario sì", async () => {
+    const s = await seed();
+    const p = await s.proposal({ message: s.origin, createdAt: at("2026-12-01T09:05:00Z") });
+    await db.update(emailProposals).set({ handedAt: new Date(), handedByUserId: s.ada.id }).where(eq(emailProposals.id, p.id));
+    const maybe = await s.mail({ threadId: "t1", subject: "Re: forse già fatta", receivedAt: at("2026-12-02T10:00:00Z") });
+    await db.insert(closures).values({ projectId: s.projectId, targetKind: "email_proposal", targetId: p.id, source: "email", sourceRef: maybe.id, state: "suggested", crossThread: false });
+    const lead = await createUserWithSession(app, `lead-${randomUUID()}@acme.com`);
+    await addMember(app, s.projectId, lead.id, "project_lead");
+    for (const headers of [lead.headers, { cookie: adminCookie }]) {
+      const v = await view(headers, p.id);
+      expect(v.seemsDoneBy).toMatchObject({ kind: "mail", emailMessageId: null, subject: null });
+      const json = JSON.stringify(v);
+      expect(json).not.toContain("forse già fatta");
+      expect(json).not.toContain(maybe.id);
+    }
+    // Bruno è destinatario: nello stesso thread la Scelta 7 vale ancora.
+    expect((await view(s.bruno.headers, p.id)).seemsDoneBy).toMatchObject({ subject: "Re: forse già fatta", emailMessageId: maybe.id });
+  });
+
   it("la chiusura FINALE dopo una parziale (con `action_indices`, fuori da `auto_done`): entrambe le mail sono fonti", async () => {
     const s = await seed();
     const p = await s.proposal({ message: s.origin, createdAt: at("2026-12-01T09:05:00Z") });

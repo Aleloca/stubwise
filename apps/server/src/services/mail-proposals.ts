@@ -138,8 +138,6 @@ export async function listMailProposals(
     .innerJoin(emailMessages, eq(emailMessages.id, emailProposals.emailMessageId))
     .where(and(...conditions))
     .orderBy(emailProposals.createdAt);
-  // «Sembra fatta» (parte C, 0263): una query per pagina, più due per ogni riga da una mail (vedi `seemsDoneByOf`).
-  const seemsDone = await seemsDoneByOf(db, rows.filter((r) => OPEN_STATUSES.has(r.proposal.status)).map((r) => r.proposal.id), viewer.id);
   // Prima chi guarda può vedere (e lo stato chiesto), POI date e fonti solo per
   // quelle righe: le passate decise dell'istanza non costano query (review #203, 3).
   const visible: { proposal: (typeof rows)[number]["proposal"]; excerpt: string | null; recipientRow: string | null; recipient: boolean; permissions: ReadonlySet<ProjectPermission> }[] = [];
@@ -157,6 +155,14 @@ export async function listMailProposals(
     if (filter.status && publicStatus(proposal) !== filter.status) continue;
     visible.push({ proposal, excerpt, recipientRow, recipient, permissions });
   }
+  // «Sembra fatta» (parte C, 0263): una query per pagina, più due per ogni riga da una mail (vedi `seemsDoneByOf`).
+  const openVisible = visible.filter((v) => OPEN_STATUSES.has(v.proposal.status));
+  const seemsDone = await seemsDoneByOf(
+    db,
+    openVisible.map((v) => v.proposal.id),
+    viewer.id,
+    new Set(openVisible.filter((v) => v.recipientRow !== null).map((v) => v.proposal.id)),
+  );
   // Date e fonti (10 dic 2026): una volta per pagina (`mail-proposal-sources.ts`); le proposte di una riunione restano con la loro origine.
   const dates = await proposalSourcesOf(
     db,
@@ -215,10 +221,17 @@ const OPEN_STATUSES = new Set(["classified", "proposed"]);
  * (mittente, to, cc, la casella: `resolveRecipientUserIds`, la stessa regola
  * del pubblico delle card fra thread, `closureAudience`): M ha altri
  * destinatari, e chi vede la proposta ma non M ha «Sembra fatta · mail» senza
- * oggetto né id. Nello STESSO thread vale la Scelta 7 (come in `loadViews` di
- * `closures.ts`): li vede chiunque veda la proposta.
+ * oggetto né id. Nello STESSO thread vale la Scelta 7 per i DESTINATARI della
+ * proposta (`recipientOf`); chi la vede da non destinatario (passata, un full
+ * admin) ha la regola fra thread, come le fonti (review della #203).
  */
-export async function seemsDoneByOf(db: Db, ids: readonly string[], viewerId: string): Promise<Map<string, NonNullable<MailProposal["seemsDoneBy"]>>> {
+export async function seemsDoneByOf(
+  db: Db,
+  ids: readonly string[],
+  viewerId: string,
+  /** Le proposte di cui chi guarda è DESTINATARIO: solo per loro vale la Scelta 7 nello stesso thread. */
+  recipientOf: ReadonlySet<string>,
+): Promise<Map<string, NonNullable<MailProposal["seemsDoneBy"]>>> {
   const out = new Map<string, NonNullable<MailProposal["seemsDoneBy"]>>();
   if (ids.length === 0) return out;
   const rows = await db
@@ -255,7 +268,10 @@ export async function seemsDoneByOf(db: Db, ids: readonly string[], viewerId: st
     if (r.source === "release" && r.releaseId) {
       out.set(r.proposalId, { kind: "release", releaseId: r.releaseId, code: r.code, emailMessageId: null, subject: null, actionIndices });
     } else if (r.source === "email" && r.emailMessageId) {
-      const onMail = !r.crossThread || (await resolveRecipientUserIds(db, [r.fromAddress, ...(r.toAddresses ?? []), ...(r.ccAddresses ?? []), r.mailbox])).includes(viewerId);
+      // La regola delle fonti (`mail-proposal-sources.ts`): un destinatario nello stesso
+      // thread; altrimenti (fra thread, o un non destinatario: proposta passata, full
+      // admin) solo chi è fra gli indirizzi della mail.
+      const onMail = (recipientOf.has(r.proposalId) && !r.crossThread) || (await resolveRecipientUserIds(db, [r.fromAddress, ...(r.toAddresses ?? []), ...(r.ccAddresses ?? []), r.mailbox])).includes(viewerId);
       out.set(r.proposalId, { kind: "mail", releaseId: null, code: null, emailMessageId: onMail ? r.emailMessageId : null, subject: onMail ? r.subject : null, actionIndices });
     }
   }
