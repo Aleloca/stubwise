@@ -35,19 +35,25 @@ type ClosureAppliedEvent = Extract<NotificationEvent, { kind: "closure.applied" 
  * - un id che non è fra quelli mostrati si scarta; al più
  *   {@link CLOSURES_MAX_PER_MAIL} voci per mail;
  * - si chiude da sola solo una voce `high`, con `CLOSURES_AUTO` acceso, e
- *   se la rivalidazione di `applyClosure` passa. Nessun tetto al numero di
- *   chiusure automatiche per mail o per thread (10 dic 2026, decisione del
- *   maintainer: un thread lungo con tante proposte le chiude tutte)
- *   (che rifà anche «la voce è del thread di questa mail»: un id mostrato ma
- *   non del thread non esiste, per costruzione);
+ *   se la rivalidazione di `applyClosure` passa (che rifà anche «la voce è
+ *   del thread di questa mail», o le condizioni fra thread qui sotto). Nessun
+ *   tetto al numero di chiusure automatiche per mail o per thread, e nessun
+ *   freno fra thread (10 dic 2026, decisione del maintainer: un thread lungo
+ *   con tante proposte le chiude tutte);
  * - il resto diventa un suggerimento (`suggestClosure`): la card di Decide per
  *   una task o una richiesta, «Sembra fatta · mail» sulla card di una proposta
  *   (0263: una proposta non diventa mai una card a sé).
- * Il mittente NON conta (scelta 1 del maintainer): la difesa contro una mail
- * ostile è il legame col thread. E si chiude da sola solo una voce
- * del thread della STESSA casella (`sameMailboxThread`): il legame per
- * Message-ID fra caselle lo può falsificare il mittente, quindi vale solo per
- * il contesto e per le card.
+ * Si chiude da sola solo:
+ * - una voce del thread della STESSA casella (`sameMailboxThread`): lì il
+ *   mittente NON conta (scelta 1 del maintainer), e la difesa contro una mail
+ *   ostile è il legame col thread. Il legame per Message-ID fra caselle lo può
+ *   falsificare il mittente, quindi vale solo per il contesto e per le card;
+ * - (0263) una voce di un ALTRO thread, solo con una mail INVIATA dalla
+ *   casella (`SENT`, mai il `From`) e alle condizioni di
+ *   `crossThreadRejection` (`@stubwise/db`): il titolare può chiudere la voce,
+ *   la mail è dopo la sua nascita, il progetto della voce sta in
+ *   `scope_project_ids` della mail. Senza freni fra thread (10 dic 2026), la
+ *   difesa lì sono quelle condizioni più il solo `high` del modello.
  *
  * Una PROPOSTA della posta chiusa da sola (3 dic 2026, decisione del
  * maintainer) non finisce più `ignored`: esegue tutte le sue azioni come
@@ -339,6 +345,7 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
       }
     } catch (err) {
       logger.error(`google: chiusura di ${base.kind} ${base.id} dalla mail ${params.emailMessageId} fallita: ${err instanceof Error ? err.name : "errore"}`);
+      (stats.rejected ??= []).push("error");
     }
   }
   return stats;

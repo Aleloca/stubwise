@@ -29,8 +29,9 @@ An item closes on its own only when **all** of these hold:
 - the item has **never been reopened**. Once someone pressed **Reopen** on
   an item, Stubwise never closes it on its own again — only a person can.
 
-Who sent the email doesn't matter: a customer saying «done» counts as much as
-a colleague.
+In the item's own conversation, who sent the email doesn't matter: a
+customer saying «done» counts as much as a colleague. From another
+conversation, only an email you sent counts (see below).
 
 There is no limit on how many items one email or one conversation closes:
 a long conversation with many proposals closes all of those it surely says

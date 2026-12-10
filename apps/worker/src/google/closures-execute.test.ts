@@ -363,6 +363,17 @@ describe("revisione della #186", () => {
     expect(stats).toMatchObject({ applied: 0, suggested: 0, rejected: ["dismissed"] });
   });
 
+  it("una chiusura che LANCIA (qui un id che il DB rifiuta) finisce in `stats.rejected` come `error`, e non ferma le altre voci", async () => {
+    const s = await scenario(() => [{ type: "create_task", args: { title: "x" } }]);
+    const broken: ShownClosureTarget = { kind: "task", id: "non-un-uuid", projectId: s.projectId, code: null, title: "Rotta", status: "open", open: true, proposalId: null, sameMailboxThread: true, shortId: "T1" };
+    const logs: string[] = [];
+
+    const stats = await applyResolutions(db, { emailMessageId: s.reply.id, resolutions: [{ target: "T1", confidence: "high" }], shown: [broken], mailRecipientIds: [], closuresAuto: true, notify: false, logger: { info: () => {}, warn: () => {}, error: (l) => logs.push(l) } });
+
+    expect(stats).toMatchObject({ applied: 0, suggested: 0, rejected: ["error"] });
+    expect(logs.some((l) => l.includes("fallita"))).toBe(true);
+  });
+
   it("un errore TRANSITORIO del DB nell'esecutore (deadlock, anche avvolto) rilancia: niente chiusura, la proposta resta aperta", async () => {
     const s = await scenario(() => [{ type: "create_task", args: { title: "x" } }]);
     for (const err of [Object.assign(new Error("deadlock detected"), { code: "40P01" }), Object.assign(new Error("query failed"), { cause: Object.assign(new Error("timeout"), { code: "57014" }) })]) {
