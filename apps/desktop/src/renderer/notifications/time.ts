@@ -1,17 +1,54 @@
 import type { TFunction } from "i18next";
-import { DISPLAY_TIME_ZONE, daysFromToday, now } from "../data/dates";
+import { DISPLAY_TIME_ZONE, now } from "../data/dates";
 import type { AppNotification } from "../data/types";
 
 export type SnoozeOption = "hour" | "tomorrow" | "days3";
 
 export const SNOOZE_OPTIONS: SnoozeOption[] = ["hour", "tomorrow", "days3"];
 
-/** Fino a quando rimandare: 1 h da adesso (`now()`), domani alle 09:00, fra tre giorni alle 09:00 (UTC). */
+/**
+ * Fino a quando rimandare: 1 h da adesso (`now()`), domani alle 09:00, fra tre
+ * giorni alle 09:00. Le 9 sono quelle di chi guarda (`DISPLAY_TIME_ZONE`: UTC
+ * nel prototipo, locale nell'app vera), e «domani» è il suo domani. L'app vera
+ * manda questo istante al server (`snoozeTargetSchema`); «un'ora» viaggia come
+ * durata, misurata dall'orologio del server.
+ */
 export function snoozeTarget(option: SnoozeOption): string {
   if (option === "hour") {
     return new Date(Date.parse(now()) + 3_600_000).toISOString().replace(".000Z", "Z");
   }
-  return `${daysFromToday(option === "tomorrow" ? 1 : 3)}T09:00:00Z`;
+  return wallClockInstant(shiftDay(displayToday(), option === "tomorrow" ? 1 : 3), 9);
+}
+
+/** I minuti fra l'ora del muro in `DISPLAY_TIME_ZONE` e UTC, all'istante `ms`. */
+function zoneOffsetMinutes(ms: number): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: DISPLAY_TIME_ZONE,
+  }).formatToParts(new Date(ms));
+  const n = (type: string) => Number(parts.find((p) => p.type === type)!.value);
+  const wall = Date.UTC(n("year"), n("month") - 1, n("day"), n("hour"), n("minute"));
+  return Math.round((wall - Math.floor(ms / 60_000) * 60_000) / 60_000);
+}
+
+/**
+ * L'istante (ISO, UTC) in cui il muro di chi guarda segna `hour`:00 del giorno
+ * `day`. Lo scarto del fuso è quello di quell'istante, non di oggi (il 25
+ * ottobre Roma passa da +2 a +1). Due passi: il primo legge lo scarto all'ora
+ * del muro presa come UTC, che a ovest di UTC cade nella notte locale, PRIMA
+ * del cambio d'ora (le 09:00Z dell'8 marzo sono l'01:00 di Los Angeles, ancora
+ * PST); il secondo lo rilegge all'istante così stimato, che sta già dalla
+ * parte giusta del cambio (review della #206).
+ */
+function wallClockInstant(day: string, hour: number): string {
+  const wall = Date.parse(`${day}T00:00:00Z`) + hour * 3_600_000;
+  const guess = wall - zoneOffsetMinutes(wall) * 60_000;
+  return new Date(wall - zoneOffsetMinutes(guess) * 60_000).toISOString().replace(".000Z", "Z");
 }
 
 export type Tab = "new" | "snoozed" | "archived";

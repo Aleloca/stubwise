@@ -92,6 +92,8 @@ import {
   type InboxReviewOutcome,
   type ProjectPermission,
   multiSelectableIndices,
+  SNOOZE_MAX_DAYS,
+  snoozeTargetSchema,
 } from "@stubwise/shared";
 import { and, desc, eq, inArray, isNotNull, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
@@ -141,6 +143,8 @@ export type ExecuteActionError =
   // «Quale progetto?» della posta: la mail ha già una proposta su quel
   // progetto (`chooseMailProposalProject`, 4 dic 2026).
   | "already_in_project"
+  // Lo snooze a un istante (10 dic 2026): nel passato o oltre `SNOOZE_MAX_DAYS`.
+  | "invalid_until"
   // Errori del "Procedi" del pulse (`proceedWithProposal`): la proposta non è
   // più prendibile, oppure il ticket è nato ma il run non è partito.
   | "proposal_stale"
@@ -232,7 +236,8 @@ export interface ExecuteActionInput {
    * `answer` per la risposta a una domanda dell'agente.
    */
   payload?: {
-    until?: SnoozeUntil;
+    /** Una durata (`1h`, `tomorrow`, `3d`) o un istante ISO (`snoozeTargetSchema`). */
+    until?: string;
     instructions?: string;
     /**
      * `optionIndices` (26 set 2026) vale SOLO su `google.proposal`: più azioni
@@ -253,17 +258,35 @@ export interface ExecuteActionInput {
   publicUrl?: string;
 }
 
-/** Scadenze dello snooze, calcolate dall'orologio del DB (una sola sorgente di tempo). */
+/**
+ * Scadenze dello snooze per DURATA, calcolate dall'orologio del DB (una sola
+ * sorgente di tempo).
+ * "Domani" = +24h, non le 09:00 di domani: il server non sa il fuso di chi
+ * guarda, e un'ora fissa sarebbe giusta solo per chi sta nel fuso del server,
+ * mentre +24h significa la stessa cosa ovunque. Un client che sa il fuso
+ * (l'app, dal 10 dic 2026) manda invece l'ISTANTE delle 9 di chi guarda
+ * (`snoozeTargetSchema`), controllato da `snoozeInstant`: le durate restano per
+ * Slack, l'MCP e i client che conoscono solo quelle.
+ */
 const SNOOZE_DEADLINE: Record<SnoozeUntil, SQL> = {
   // Rinvio breve: "riprovo dopo pranzo".
   "1h": sql`now() + interval '1 hour'`,
-  // "Domani" = +24h, non le 08:00 di domani: senza il fuso orario dell'utente
-  // un'ora fissa sarebbe giusta solo per chi sta nel fuso del server, mentre
-  // +24h significa la stessa cosa ovunque. Se un giorno la UI manda il fuso,
-  // è qui l'unico punto da cambiare.
   tomorrow: sql`now() + interval '24 hours'`,
   "3d": sql`now() + interval '3 days'`,
 };
+
+/**
+ * Vero se l'istante di uno snooze è nel futuro ed entro `SNOOZE_MAX_DAYS`
+ * giorni, misurati con l'orologio del DB come le durate. La forma ISO col fuso
+ * l'ha già controllata lo schema della rotta.
+ */
+async function snoozeInstantInRange(db: Db, at: Date): Promise<boolean> {
+  const rows = await db.execute<{ ok: boolean }>(
+    sql`select (${at.toISOString()}::timestamptz > now()
+      and ${at.toISOString()}::timestamptz <= now() + make_interval(days => ${SNOOZE_MAX_DAYS})) as ok`,
+  );
+  return rows[0]?.ok === true;
+}
 
 /** True se la stringa è una durata di snooze ammessa. */
 function isSnoozeUntil(value: string | undefined): value is SnoozeUntil {
@@ -533,10 +556,22 @@ export async function executeAction(
 
   if (action === "snooze") {
     const until = input.payload?.until;
-    if (!isSnoozeUntil(until)) return { ok: false, error: "invalid_action" };
+    let deadline: SQL | Date;
+    if (isSnoozeUntil(until)) deadline = SNOOZE_DEADLINE[until];
+    else {
+      // Né una durata né un istante: la rotta non lo lascia passare, ma il
+      // servizio non si fida di chi lo chiama.
+      // Lo stesso schema della rotta: `new Date` da solo accetterebbe anche
+      // «2026-12-11» o un istante senza fuso (review della #206).
+      const parsed = snoozeTargetSchema.safeParse(until);
+      if (!parsed.success) return { ok: false, error: "invalid_action" };
+      const at = new Date(parsed.data);
+      if (!(await snoozeInstantInRange(db, at))) return { ok: false, error: "invalid_until" };
+      deadline = at;
+    }
     const updated = await db
       .update(notifications)
-      .set({ status: "snoozed", snoozedUntil: SNOOZE_DEADLINE[until] })
+      .set({ status: "snoozed", snoozedUntil: deadline })
       .where(and(eq(notifications.id, row.id), ne(notifications.status, "handled")))
       .returning({ snoozedUntil: notifications.snoozedUntil });
     // 0 righe = la notifica è già stata chiusa nel frattempo: rinviare una

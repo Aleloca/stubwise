@@ -17,7 +17,7 @@ import type {
   InboxPage,
   InboxStatus,
   SnoozeResult,
-  SnoozeUntil,
+  SnoozeTarget,
   UnreadCount,
   InboxReadAllResult,
 } from "@stubwise/shared";
@@ -121,8 +121,8 @@ export function createInboxEndpoints(request: ApiRequest) {
       return request("POST", `/api/inbox/read-all${query}`, undefined, inboxReadAllResultSchema);
     },
 
-    /** Rinvia la notifica; la scadenza torna indietro per dirlo senza ricaricare. */
-    snooze(id: string, until: SnoozeUntil): Promise<Reader<SnoozeResult>> {
+    /** Rinvia la notifica fino a una durata o a un istante ISO (entro 30 giorni); la scadenza torna indietro per dirlo senza ricaricare. */
+    snooze(id: string, until: SnoozeTarget): Promise<Reader<SnoozeResult>> {
       return request("POST", `/api/inbox/${seg(id)}/snooze`, { until }, snoozeResultSchema);
     },
 

@@ -154,6 +154,21 @@ export type InboxDecisionAction = z.infer<typeof inboxDecisionActionSchema>;
 export const snoozeUntilSchema = z.enum(["1h", "tomorrow", "3d"]);
 export type SnoozeUntil = z.infer<typeof snoozeUntilSchema>;
 
+/** Il rinvio più lontano che lo snooze accetta come istante, in giorni da adesso. */
+export const SNOOZE_MAX_DAYS = 30;
+
+/**
+ * Fino a quando rinviare (`POST /api/inbox/:id/snooze`, campo `until`): una
+ * delle durate di {@link snoozeUntilSchema}, oppure un istante ISO 8601 col
+ * fuso (10 dic 2026). L'istante serve all'app, che sa il fuso di chi guarda:
+ * «domani alle 09:00» sono le 9 di chi guarda, e solo il client lo sa. Il
+ * server lo accetta se è nel futuro ed entro {@link SNOOZE_MAX_DAYS} giorni,
+ * misurati col suo orologio (400 `invalid_until` altrimenti). Additivo: le
+ * durate restano valide per i client che conoscono solo quelle.
+ */
+export const snoozeTargetSchema = z.union([snoozeUntilSchema, z.iso.datetime({ offset: true })]);
+export type SnoozeTarget = z.infer<typeof snoozeTargetSchema>;
+
 export { handledBySchema, type HandledBy };
 
 /**

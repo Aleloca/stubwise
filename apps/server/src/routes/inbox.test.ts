@@ -614,6 +614,60 @@ describe("POST /api/inbox/:id/snooze", () => {
     expect(res.statusCode).toBe(400);
   });
 
+  // 10 dic 2026: l'app manda l'istante delle 9 di chi guarda.
+  it("rinvia fino a un istante ISO futuro, e lo salva così com'è", async () => {
+    const id = await seedNotification({ userId: seeded.adminId });
+    const at = new Date(Date.now() + 2 * 86_400_000);
+    at.setUTCHours(7, 0, 0, 0); // le 9 di Roma in inverno, per esempio
+    const local = at.toISOString().replace("Z", "+00:00").replace(".000", "");
+    const res = await post(`/api/inbox/${id}/snooze`, seeded.adminCookie, { until: local });
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as { snoozedUntil: string }).snoozedUntil).toBe(at.toISOString());
+    const row = await readNotification(id);
+    expect(row?.status).toBe("snoozed");
+    expect(row?.snoozedUntil?.toISOString()).toBe(at.toISOString());
+  });
+
+  it("accetta un istante con un fuso diverso da UTC (le 9 di Los Angeles)", async () => {
+    const id = await seedNotification({ userId: seeded.adminId });
+    const day = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    const res = await post(`/api/inbox/${id}/snooze`, seeded.adminCookie, { until: `${day}T09:00:00-08:00` });
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as { snoozedUntil: string }).snoozedUntil).toBe(`${day}T17:00:00.000Z`);
+  });
+
+  it("400 invalid_until su un istante passato, e la card resta com'era", async () => {
+    const id = await seedNotification({ userId: seeded.adminId });
+    const past = new Date(Date.now() - 60_000).toISOString();
+    const res = await post(`/api/inbox/${id}/snooze`, seeded.adminCookie, { until: past });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: "invalid_until" });
+    const row = await readNotification(id);
+    expect(row?.status).toBe("open");
+    expect(row?.snoozedUntil).toBeNull();
+  });
+
+  it("400 invalid_until oltre i 30 giorni; il trentesimo giorno passa", async () => {
+    const id = await seedNotification({ userId: seeded.adminId });
+    const tooFar = new Date(Date.now() + 30 * 86_400_000 + 3_600_000).toISOString();
+    const res = await post(`/api/inbox/${id}/snooze`, seeded.adminCookie, { until: tooFar });
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: "invalid_until" });
+    expect((await readNotification(id))?.status).toBe("open");
+    const justIn = new Date(Date.now() + 30 * 86_400_000 - 3_600_000).toISOString();
+    expect((await post(`/api/inbox/${id}/snooze`, seeded.adminCookie, { until: justIn })).statusCode).toBe(200);
+  });
+
+  it("400 su una data senza ora o un istante senza fuso", async () => {
+    const id = await seedNotification({ userId: seeded.adminId });
+    const day = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    for (const until of [day, `${day}T09:00:00`]) {
+      const res = await post(`/api/inbox/${id}/snooze`, seeded.adminCookie, { until });
+      expect(res.statusCode).toBe(400);
+    }
+    expect((await readNotification(id))?.status).toBe("open");
+  });
+
   it("409 already_handled su una notifica già chiusa", async () => {
     const id = await seedNotification({ userId: seeded.adminId, status: "handled" });
     const res = await post(`/api/inbox/${id}/snooze`, seeded.adminCookie, { until: "1h" });
