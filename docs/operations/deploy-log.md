@@ -9422,3 +9422,35 @@ deploy o di un rollback che la tocca.
   con «Riapri» se serve. Le righe `suggested` scritte da un giro del
   backfill si tolgono col rollback per `backfill_run_id` della voce
   «Chiusure automatiche».
+
+- **«Date e fonti delle proposte» (10 dic 2026)**: ramo
+  `feat/proposte-date-fonti`. Sulle card delle proposte della posta (Home
+  e Posta del desktop) e in `list_mail_proposals` dell'MCP:
+  - «Creata il … · aggiornata il …». `chainCreatedAt` (campo nuovo) è la
+    nascita della catena delle proposte superate, stesso progetto, al più
+    20 passaggi. `createdAt` resta la riga, e l'ordine di «Da decidere» non
+    cambia. «Aggiornata» (`updatedAt`) prende il massimo fra la proposta che
+    ne supera altre, gli `at` di `auto_done` e la `decidedAt` delle
+    chiusure applicate. Un «Edit» o un «Sembra fatta» non contano.
+  - Le fonti (`sources`) in ordine di data: mail d'origine, mail
+    precedenti, mail che hanno chiuso azioni o la proposta, «Sembra fatta»,
+    rilasci. Il clic apre la conversazione su quel messaggio
+    (`/mail/<thread>?message=<id>`) o il rilascio.
+  - Tutto è derivato a lettura: compare anche sulle card vecchie, e non c'è
+    nessuna scrittura nuova. Privacy in `docs/invariants/mail-calendar.md`,
+    voce «Date e fonti»: mittente e oggetto solo ai destinatari (fra thread,
+    a chi è fra gli indirizzi della mail); agli altri, admin compresi, «Una
+    mail» con data e ora; il link solo a chi ha la sua copia della mail.
+  - Nessuna migrazione, nessuna env. Il changeset `mcp-date-fonti-proposte`
+    fa uscire una patch di `@stubwise/mcp` e `@stubwise/claude-plugin`.
+
+  **Ordine**: `server`, poi `caddy` (il renderer del desktop su `/app`).
+  Il worker non va toccato. Dopo il merge verifica che Release abbia
+  pubblicato la nuova versione (`npm view @stubwise/mcp version`).
+  L'app desktop impacchettata si rifà a mano (`package:mac`), se serve.
+
+  **Rollback**: scendere d'immagine su `server` e `caddy`, insieme, è
+  sicuro: nessuna riga e nessun valore di enum nuovi. Un desktop nuovo
+  contro un server vecchio non mostra date né fonti, perché i campi hanno
+  un default. Il plugin già uscito non si ritira: con un server vecchio
+  l'MCP mostra solo «creata» con la data della riga.
