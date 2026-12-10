@@ -3819,6 +3819,18 @@ deploy o di un rollback che la tocca.
     Apple Silicon): PDF col testo 24 ms, PDF scansionato di 3 pagine 3,0 s,
     PNG 355 ms, HEIC 395 ms, docx 8 ms, xlsx 3 ms. **Da rimisurare sul VPS**
     al deploy (stesso comando, sotto) e da scrivere qui.
+  - sul VPS (amd64), 9 dic 2026, con `libheif` 1.15.1-1+deb12u3 (il pin
+    aggiornato, vedi sotto): PDF col testo 43 ms, PDF scansionato di 3
+    pagine 3,0 s, PNG 261 ms, HEIC 417 ms, docx 62 ms, xlsx 66 ms; esce 0.
+  - ⚠️ **Una versione fissata può sparire dai repository di Debian** quando
+    esce un aggiornamento di sicurezza: il 9 dic 2026 la `libheif`
+    `1.15.1-1+deb12u1` è stata sostituita dalla `deb12u3` e il build del
+    worker falliva (`apt-get` exit 100), col worker vecchio ancora su.
+    Rimedio immediato: `docker compose build --build-arg
+    LIBHEIF_VERSION=<nuova> worker`, poi `up -d --no-build --no-deps
+    worker`; poi si aggiorna l'`ARG` nel Dockerfile (versione letta con
+    `docker run --rm node:22-slim sh -c "apt-get update -qq; apt-cache
+    policy <pacchetto>"`) e si rilancia questo controllo.
 
   **ORDINE**:
   1. **backup**;
