@@ -84,12 +84,15 @@ const REPLY_MODES: { mode: ReplyMode; key: string }[] = [
 export function ReadingPane({
   threadId,
   q,
+  focus,
   narrow,
   paneRef,
   onEscape,
 }: {
   threadId: string;
   q: string | undefined;
+  /** Il messaggio da aprire e portare in vista (`?message=`, l'`id` della riga): le fonti di una proposta. */
+  focus?: string | undefined;
   /** Uno per volta (finestra stretta): «← Mail» in testa. */
   narrow: boolean;
   paneRef: RefObject<HTMLDivElement | null>;
@@ -185,6 +188,8 @@ export function ReadingPane({
   if (thread.data && !proposals.isPending && !initial.current) {
     const live = new Set((proposals.data ?? []).filter(isLiveProposal).map((v) => v.proposal.sourceId));
     initial.current = initiallyOpen(thread.data, q, live);
+    // Una fonte di una proposta apre la conversazione SU quel messaggio.
+    if (focus && thread.data.messages.some((m) => m.id === focus)) initial.current.add(focus);
     known.current = new Set(thread.data.messages.map((m) => m.id));
     const words = q ? searchWords(q) : [];
     found.current = new Set(thread.data.messages.filter((m) => matches(m, words)).map((m) => m.id));
@@ -198,6 +203,16 @@ export function ReadingPane({
   const isOpen = (id: string) =>
     toggled.get(id) ?? (initial.current ? initial.current.has(id) || !known.current.has(id) : false);
   const toggle = (id: string) => setToggled((m) => new Map(m).set(id, !isOpen(id)));
+
+  // `?message=`: portato in vista una volta, appena la conversazione c'è.
+  const focusedRow = focus ? thread.data?.messages.find((m) => m.id === focus)?.id : undefined;
+  const scrolledTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusedRow || scrolledTo.current === focusedRow) return;
+    scrolledTo.current = focusedRow;
+    const el = paneRef.current?.querySelector<HTMLElement>(`article[data-message="${CSS.escape(focusedRow)}"]`);
+    el?.scrollIntoView?.({ block: "start" });
+  }, [focusedRow, paneRef]);
 
   // Letta dopo 1 s di permanenza; «Mark as unread» la lascia com'è finché non si riapre.
   const hasUnread = !!thread.data?.messages.some((m) => !m.read);

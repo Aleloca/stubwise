@@ -1,5 +1,5 @@
 import type { MailProposal as ServerProposal, MailProposalActionType } from "@stubwise/shared";
-import type { MailProposal, MailProposalAutoDone, MailProposalSeemsDone, MailProposalView, ProposedAction } from "../../types";
+import type { MailProposal, MailProposalAutoDone, MailProposalSeemsDone, MailProposalSourceRef, MailProposalView, ProposedAction } from "../../types";
 import { threadKey } from "./mailKeys";
 import { itemClosureOf } from "./itemClosure";
 
@@ -125,6 +125,39 @@ export function autoDoneOf(raw: unknown): MailProposalAutoDone[] {
   });
 }
 
+const SOURCE_ROLES = new Set<MailProposalSourceRef["role"]>(["origin", "superseded", "auto_done", "closure", "seems_done"]);
+
+/**
+ * Le fonti com'erano nella risposta (date e fonti, 10 dic 2026); [] se il
+ * campo manca (un server di prima: la build web non parsa) o è storto. Un
+ * ruolo che questo client non conosce si salta.
+ */
+export function sourcesOf(raw: unknown): MailProposalSourceRef[] {
+  if (!Array.isArray(raw)) return [];
+  const str = (v: unknown) => (typeof v === "string" ? v : null);
+  return raw.flatMap((x) => {
+    if (!x || typeof x !== "object") return [];
+    const r = x as Record<string, unknown>;
+    if (!SOURCE_ROLES.has(r.role as MailProposalSourceRef["role"])) return [];
+    const kind = r.kind === "release" ? "release" : "email";
+    const thread = r.thread as Record<string, unknown> | null | undefined;
+    const threadId = thread && typeof thread.accountId === "string" && typeof thread.threadId === "string" ? threadKey(thread.accountId, thread.threadId) : null;
+    return [
+      {
+        kind,
+        role: r.role as MailProposalSourceRef["role"],
+        at: str(r.at),
+        from: str(r.from),
+        subject: str(r.subject),
+        threadId,
+        messageId: threadId ? str(r.messageId) : null,
+        releaseCode: str(r.releaseCode),
+        actionIndices: Array.isArray(r.actionIndices) ? r.actionIndices.filter((i): i is number => Number.isInteger(i)) : [],
+      },
+    ];
+  });
+}
+
 export function proposalViewOf(raw: ServerProposal): MailProposalView {
   const p = raw as Omit<ServerProposal, "kind"> & {
     kind?: string;
@@ -172,6 +205,11 @@ export function proposalViewOf(raw: ServerProposal): MailProposalView {
   // Chiusura per azione (0263): le azioni chiuse da sole. Un server di prima non lo manda.
   const autoDone = autoDoneOf((p as { autoDone?: unknown }).autoDone);
   if (autoDone.length > 0) proposal.autoDone = autoDone;
+  // Date e fonti (10 dic 2026): campi nuovi, stessa difesa (assenti = mai cambiata, nessuna fonte).
+  const updatedAt = (p as { updatedAt?: unknown }).updatedAt;
+  if (typeof updatedAt === "string") proposal.updatedAt = updatedAt;
+  const sources = sourcesOf((p as { sources?: unknown }).sources);
+  if (sources.length > 0) proposal.sources = sources;
   return {
     proposal,
     canConfirm: p.canConfirm,

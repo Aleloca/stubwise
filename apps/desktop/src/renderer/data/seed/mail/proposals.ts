@@ -150,6 +150,34 @@ export const MAIL_PROPOSALS: MailProposal[] = [
       subject: "Booking rules for the classes",
       actionIndices: [2],
     },
+    // Date e fonti (10 dic 2026): aggiornata dall'azione chiusa da sola; la mail che
+    // l'ha chiusa è di un altro thread su cui chi guarda non era («Una mail», senza link).
+    updatedAt: at(7, "10:00"),
+    sources: [
+      {
+        kind: "email",
+        role: "origin",
+        at: at(8, "15:05"),
+        from: "Nadia Verdi <nadia.verdi@palestraverde.example>",
+        subject: "Membership plans and prices",
+        threadId: "th-vrd-membership-plans",
+        messageId: MESSAGE_IDS.vrdPlans,
+        releaseCode: null,
+        actionIndices: [],
+      },
+      { kind: "email", role: "auto_done", at: at(7, "09:50"), from: null, subject: null, threadId: null, messageId: null, releaseCode: null, actionIndices: [0] },
+      {
+        kind: "email",
+        role: "seems_done",
+        at: at(7, "11:20"),
+        from: "Nadia Verdi <nadia.verdi@palestraverde.example>",
+        subject: "Booking rules for the classes",
+        threadId: "th-vrd-booking-rules",
+        messageId: MESSAGE_IDS.vrdBooking,
+        releaseCode: null,
+        actionIndices: [2],
+      },
+    ],
   },
   // Passata al progetto da Giulia: in STW è Contributor, senza `tickets.edit`.
   {

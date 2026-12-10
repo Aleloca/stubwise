@@ -314,6 +314,7 @@ export function MailPage({
       key={threadId}
       threadId={threadId}
       q={search.q}
+      focus={search.message}
       narrow={!twoUp}
       paneRef={paneRef}
       onEscape={backToList}

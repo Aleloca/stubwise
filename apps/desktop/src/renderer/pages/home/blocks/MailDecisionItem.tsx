@@ -107,7 +107,8 @@ export function MailDecisionItem({ view }: { view: MailProposalView }) {
       data-mail-decision={view.proposal.id}
       className="flex flex-col gap-2 border-b border-rule py-3 pr-3 pl-4"
     >
-      {view.origin && <OriginLine origin={view.origin} />}
+      {/* Con le fonti (10 dic 2026) la mail d'origine sta nel blocco «Fonti» della card, con data e link. */}
+      {view.origin && !(view.origin.kind === "email" && (view.proposal.sources?.length ?? 0) > 0) && <OriginLine origin={view.origin} />}
       <div className="max-w-[72ch]">
         <MailProposalCard
           view={view}
