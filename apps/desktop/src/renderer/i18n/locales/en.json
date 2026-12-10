@@ -14793,5 +14793,8 @@
       }
     },
     "deletedRole": "Deleted role"
+  },
+  "compact": {
+    "back": "Back"
   }
 }

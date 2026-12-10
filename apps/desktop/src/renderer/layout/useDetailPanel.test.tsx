@@ -3,12 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ViewerProvider } from "../data/viewer";
 import { setMatchMedia } from "../test/setup";
+import { COMPACT_QUERY } from "./compact";
 import {
   DETAIL_PANEL_MAX_WIDTH,
+  DOCKED_PANEL_QUERY,
   DETAIL_PANEL_MIN_WIDTH,
   DetailPanel,
   detailPanelWidthKey,
   useDetailPanel,
+  usePanelMode,
 } from "./useDetailPanel";
 
 beforeEach(() => {
@@ -155,5 +158,76 @@ describe("DetailPanel — larghezza", () => {
     } finally {
       Object.defineProperty(window, "localStorage", original);
     }
+  });
+});
+
+function ModeProbe(props: Parameters<typeof usePanelMode>[0]) {
+  return <p data-testid="mode">{usePanelMode(props)}</p>;
+}
+const mode = () => screen.getByTestId("mode").textContent;
+
+describe("usePanelMode — il modo del pannello", () => {
+  it("compatto: a tutto schermo, anche dove il pannello sarebbe sempre sovrapposto", () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    render(<ModeProbe forceOverlay />);
+    expect(mode()).toBe("fullscreen");
+  });
+
+  it("largo con la query docked: affiancato; senza: sovrapposto; forceOverlay: sovrapposto", () => {
+    setMatchMedia(DOCKED_PANEL_QUERY, true);
+    const { unmount } = render(<ModeProbe />);
+    expect(mode()).toBe("docked");
+    unmount();
+    render(<ModeProbe forceOverlay />);
+    expect(mode()).toBe("overlay");
+    act(() => setMatchMedia(DOCKED_PANEL_QUERY, false));
+    expect(mode()).toBe("overlay");
+  });
+
+  it("rispetta una soglia propria (`dockedQuery`)", () => {
+    setMatchMedia("(min-width: 1024px)", true);
+    render(<ModeProbe dockedQuery="(min-width: 1024px)" />);
+    expect(mode()).toBe("docked");
+  });
+
+  it("useDetailPanel passa a tutto schermo ruotando, senza chiudersi", async () => {
+    setMatchMedia(DOCKED_PANEL_QUERY, true);
+    render(<Harness />);
+    await userEvent.click(screen.getByRole("button", { name: "open" }));
+    expect(panelEl()!.dataset.mode).toBe("docked");
+    act(() => {
+      setMatchMedia(DOCKED_PANEL_QUERY, false);
+      setMatchMedia(COMPACT_QUERY, true);
+    });
+    expect(panelEl()!.dataset.mode).toBe("fullscreen");
+  });
+});
+
+describe("DetailPanel — a tutto schermo", () => {
+  function Full({ onClose }: { onClose: () => void }) {
+    return (
+      <DetailPanel mode="fullscreen" label="Details" onClose={onClose}>
+        <p>body</p>
+      </DetailPanel>
+    );
+  }
+
+  it("è un dialogo senza maniglia, con ‹ che chiude", async () => {
+    let closed = 0;
+    render(<Full onClose={() => closed++} />);
+    const panel = panelEl()!;
+    expect(panel.dataset.mode).toBe("fullscreen");
+    expect(panel.getAttribute("role")).toBe("dialog");
+    expect(screen.queryByRole("separator")).toBeNull();
+    expect(panel.style.width).toBe("");
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(closed).toBe(1);
+  });
+
+  it("Esc continua a chiudere", async () => {
+    let closed = 0;
+    render(<Full onClose={() => closed++} />);
+    await userEvent.keyboard("{Escape}");
+    expect(closed).toBe(1);
   });
 });

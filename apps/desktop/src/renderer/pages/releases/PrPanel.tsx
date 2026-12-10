@@ -3,23 +3,12 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOpenPrs, usePeople, useProject, useReleaseQueue } from "../../data/queries";
 import type { OpenPrView, QueueItem } from "../../data/releases";
-import { DetailPanel } from "../../layout/useDetailPanel";
-import { useMediaQuery } from "../../layout/useMediaQuery";
+import { DetailPanel, usePanelMode } from "../../layout/useDetailPanel";
+
 import { formatDate } from "../../notifications/time";
 import { ClaudeSuggestionRow } from "../../tasks-ui/ClaudeSuggestionRow";
 import { CloseIcon, Section, ghostButton } from "../task/parts";
-import {
-  ago,
-  clock,
-  discardedCorrectionText,
-  githubLink,
-  platformOf,
-  prProse,
-  prUrl,
-  riskWord,
-  shortRepo,
-  shortSha,
-} from "./format";
+import { ago, clock, discardedCorrectionText, githubLink, platformOf, prProse, prUrl, riskWord, shortRepo, shortSha } from "./format";
 import { ExternalGlyph, PrStateWord } from "./glyphs";
 import { MergeButton, MergeExpansion, useMergeFlow } from "./MergeConfirm";
 import { PrActions, PrSimulate } from "./PrActions";
@@ -323,7 +312,7 @@ export function PrPanelHost() {
 function PrPanelFor({ code, prId }: { code: string; prId: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const docked = useMediaQuery(PR_PANEL_DOCKED_QUERY);
+  const mode = usePanelMode({ dockedQuery: PR_PANEL_DOCKED_QUERY });
   const project = useProject(code).data;
   const prs = useOpenPrs(project?.id);
   const queue = useReleaseQueue(project?.id);
@@ -342,7 +331,7 @@ function PrPanelFor({ code, prId }: { code: string; prId: string }) {
   if (!pr || !project) return null;
   return (
     <DetailPanel
-      mode={docked ? "docked" : "overlay"}
+      mode={mode}
       label={t("releases.panel.label", { pr: `${shortRepo(pr.repo)}#${pr.number}` })}
       onClose={close}
     >

@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
@@ -16,7 +16,10 @@ import {
 import { setSessionPersonId } from "../../data/session";
 import { state } from "../../data/store";
 import { ViewerProvider } from "../../data/viewer";
+import { COMPACT_QUERY } from "../../layout/compact";
+import { DOCKED_PANEL_QUERY } from "../../layout/useDetailPanel";
 import { createAppRouter } from "../../router";
+import { setMatchMedia } from "../../test/setup";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 
 function renderAt(path: string, personId?: string) {
@@ -262,5 +265,27 @@ describe("richieste di decisione", () => {
     await waitFor(() => expect(within(panel).queryByRole("button", { name: "Answer" })).toBeNull());
     expect(await within(panel).findByText(/Laura Costa chose «Yes»/)).toBeInTheDocument();
     expect(within(panel).queryByText(/Waiting for Laura's decision/)).toBeNull();
+  });
+});
+
+describe("il pannello della task nel formato compatto", () => {
+  it("si apre a tutto schermo e, ruotando, si aggancia senza chiudersi né cambiare indirizzo", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    const router = renderAt("/p/MKX/tasks?task=MKX-2", "p-giulia");
+    const panel = await panelOf("MKX-2");
+    expect(panel).toHaveAttribute("data-mode", "fullscreen");
+    act(() => {
+      setMatchMedia(COMPACT_QUERY, false);
+      setMatchMedia(DOCKED_PANEL_QUERY, true);
+    });
+    const docked = await screen.findByRole("region", { name: "Task MKX-2" });
+    expect(docked).toHaveAttribute("data-mode", "docked");
+    expect(router.state.location.search).toMatchObject({ task: "MKX-2" });
+  });
+
+  it("anche in Planning (dove largo è sempre sovrapposto) è a tutto schermo", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    renderAt("/p/MKX/planning?task=MKX-2", "p-giulia");
+    expect(await panelOf("MKX-2")).toHaveAttribute("data-mode", "fullscreen");
   });
 });

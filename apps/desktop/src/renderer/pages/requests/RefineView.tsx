@@ -29,7 +29,7 @@ import type {
   RefinePatch,
 } from "../../data/types";
 import { can, useViewer } from "../../data/viewing";
-import { DOCKED_PANEL_QUERY, DetailPanel } from "../../layout/useDetailPanel";
+import { DOCKED_PANEL_QUERY, DetailPanel, usePanelMode } from "../../layout/useDetailPanel";
 import { useMediaQuery } from "../../layout/useMediaQuery";
 import { Dialog } from "../../tasks-ui/Dialog";
 import { Markdown } from "../../tasks-ui/Markdown";
@@ -77,6 +77,8 @@ export function RefineView({ requestId, projectCode }: { requestId: string; proj
   const refineQuery = useRefineOf(requestId);
   const refine = refineQuery.data ?? null;
   const docked = useMediaQuery(DOCKED_PANEL_QUERY);
+  // Non affiancato: sovrapposto, o a tutto schermo nel formato compatto.
+  const panelMode = usePanelMode() === "fullscreen" ? "fullscreen" : "overlay";
   const [sideOpen, setSideOpen] = useState(false);
   const [unseen, setUnseen] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -318,7 +320,7 @@ export function RefineView({ requestId, projectCode }: { requestId: string; proj
       ) : (
         sideOpen && (
           <DetailPanel
-            mode="overlay"
+            mode={panelMode}
             label={t("requests.refine.side.label", { code: request.code })}
             onClose={() => setSideOpen(false)}
           >

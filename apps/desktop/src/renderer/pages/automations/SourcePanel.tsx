@@ -2,36 +2,18 @@ import { Link, useNavigate, useRouterState, useSearch } from "@tanstack/react-ro
 import { isAppBuild } from "../../data/build";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  useAutomationRuns,
-  useSourceEvents,
-  useAutomations,
-  useAutomationSources,
-  usePeople,
-  useSessionPersonId,
-} from "../../data/queries";
+import { useAutomationRuns, useSourceEvents, useAutomations, useAutomationSources, usePeople, useSessionPersonId } from "../../data/queries";
 import type { TFunction } from "i18next";
 import type { AutomationSourceEvent } from "@stubwise/shared";
 import type { AutomationRunRow, AutomationSourceView, DataField } from "../../data/types";
-import {
-  DetailPanel,
-  DOCKED_PANEL_QUERY,
-  forcesOverlay,
-  type DetailPanelMode,
-} from "../../layout/useDetailPanel";
-import { useMediaQuery } from "../../layout/useMediaQuery";
+import { DetailPanel, forcesOverlay, usePanelMode } from "../../layout/useDetailPanel";
+
 import { Avatar } from "../../tasks-ui/PersonChip";
 import { MenuGroup, itemClass } from "../../tasks-ui/Menu";
 import { MenuButton, primaryButton, quietButton, secondaryButton } from "../tasks/controls";
 import { clientOf, localFieldLabel, runTitle, shortDate } from "./format";
 import { MoreGlyph, SourceGlyph, WarningGlyph } from "./glyphs";
-import {
-  AutomationStatusWord,
-  PrototypeBox,
-  codeClass,
-  textLink,
-  useAutomationPerms,
-} from "./shared";
+import { AutomationStatusWord, PrototypeBox, codeClass, textLink, useAutomationPerms } from "./shared";
 import { usersOf, sampleWords, useSimulate } from "./sourceHelpers";
 import { ConnectDialog, DisconnectDialog, RenameSourceForm } from "./SourceDialogs";
 import { AddressSection, ExampleSection, FieldsTable, SimulateWebhook } from "./WebhookSections";
@@ -413,9 +395,8 @@ export function SourceDetailHost() {
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { source?: string };
   const onPage = useRouterState({ select: (s) => s.location.pathname === "/automations/sources" });
-  const wide = useMediaQuery(DOCKED_PANEL_QUERY);
   const overlayOnly = useRouterState({ select: (s) => forcesOverlay(s.location.pathname) });
-  const mode: DetailPanelMode = wide && !overlayOnly ? "docked" : "overlay";
+  const mode = usePanelMode({ forceOverlay: overlayOnly });
   const perms = useAutomationPerms();
   const personId = useSessionPersonId();
   const sources = useAutomationSources().data;

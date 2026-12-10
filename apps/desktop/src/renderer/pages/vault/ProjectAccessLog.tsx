@@ -2,8 +2,8 @@ import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useAccessLog, useProject } from "../../data/queries";
-import { DetailPanel } from "../../layout/useDetailPanel";
-import { useMediaQuery } from "../../layout/useMediaQuery";
+import { DetailPanel, usePanelMode } from "../../layout/useDetailPanel";
+
 import { quietButton } from "../tasks/controls";
 import { AccessLogList } from "./AccessLogList";
 import { CREDENTIAL_PANEL_DOCKED_QUERY } from "./CredentialPanel";
@@ -27,7 +27,7 @@ export function ProjectAccessLogHost() {
 function ProjectAccessLogPanel({ code }: { code: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const docked = useMediaQuery(CREDENTIAL_PANEL_DOCKED_QUERY);
+  const mode = usePanelMode({ dockedQuery: CREDENTIAL_PANEL_DOCKED_QUERY });
   const project = useProject(code).data;
   const log = useAccessLog(project?.id);
   const close = useCallback(
@@ -40,7 +40,7 @@ function ProjectAccessLogPanel({ code }: { code: string }) {
   );
   return (
     <DetailPanel
-      mode={docked ? "docked" : "overlay"}
+      mode={mode}
       label={t("vault.sectionMenu.panel", { code })}
       onClose={close}
     >

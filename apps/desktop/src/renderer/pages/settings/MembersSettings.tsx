@@ -1,47 +1,18 @@
-import {
-  Link,
-  useBlocker,
-  useNavigate,
-  useRouterState,
-  useSearch,
-} from "@tanstack/react-router";
+import { Link, useBlocker, useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  useCanSeeAdminSection,
-  useMemberPreview,
-  useMembers,
-  useProject,
-  useRemoveProjectMember,
-  useSaveMember,
-  useSessionPersonId,
-  type MemberPreview,
-  type MemberRow,
-  type ProjectMembersView,
-  type SourceView,
-} from "../../data/queries";
+import { useCanSeeAdminSection, useMemberPreview, useMembers, useProject, useRemoveProjectMember, useSaveMember, useSessionPersonId, type MemberPreview, type MemberRow, type ProjectMembersView, type SourceView } from "../../data/queries";
 import { isAppBuild } from "../../data/build";
 import type { Project } from "../../data/types";
-import { DOCKED_PANEL_QUERY, DetailPanel } from "../../layout/useDetailPanel";
-import { useMediaQuery } from "../../layout/useMediaQuery";
+import { DetailPanel, usePanelMode } from "../../layout/useDetailPanel";
+
 import { useReauth } from "../../layout/useReauth";
 import { inputClass } from "../../tasks-ui/Dialog";
 import { PageSkeleton } from "../../tasks-ui/PageStates";
 import { useToast } from "../../tasks-ui/Toast";
 import { RolePicker } from "../admin/InviteDialog";
 import { PermissionTable, type RowContext } from "../admin/PermissionTable";
-import {
-  AdminAvatar,
-  QuietLine,
-  SaveBar,
-  lowerFirst,
-  reasonWords,
-  useMissingWords,
-  usePermissionWords,
-  useRefusalWords,
-  useShortDate,
-  type UiRefusal,
-} from "../admin/parts";
+import { AdminAvatar, QuietLine, SaveBar, lowerFirst, reasonWords, useMissingWords, usePermissionWords, useRefusalWords, useShortDate, type UiRefusal } from "../admin/parts";
 import { OpenCircleGlyph, TriangleGlyph } from "../preferences/glyphs";
 import { WriteError, refusalOf, rowButton } from "../preferences/parts";
 import { CloseIcon, InlineConfirm } from "../task/parts";
@@ -466,7 +437,7 @@ export function MemberPanelHost() {
 function MemberPanelForProject({ code, personId }: { code: string; personId: string }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const wide = useMediaQuery(DOCKED_PANEL_QUERY);
+  const mode = usePanelMode();
   const me = useSessionPersonId();
   const project = useProject(code).data;
   const members = useMembers(project?.id);
@@ -492,7 +463,7 @@ function MemberPanelForProject({ code, personId }: { code: string; personId: str
   if (!project || !members.data || !row || viewerId !== me) return null;
   return (
     <DetailPanel
-      mode={wide ? "docked" : "overlay"}
+      mode={mode}
       label={t("settings.members.panel.label", { name: row.name, code: project.code })}
       onClose={close}
     >

@@ -3,31 +3,13 @@ import { useProjectClients } from "../../data/queries/projectSettings";
 import { useCallback, useState, type ReactNode } from "react";
 import { ItemClosureNote } from "../../tasks-ui/ItemClosureNote";
 import { useTranslation } from "react-i18next";
-import {
-  useArchiveRequest,
-  usePeople,
-  useProjects,
-  useProjectStatuses,
-  useReopenRequest,
-  useRestoreRequest,
-  useRequest,
-  useRefineOf,
-  useRequests,
-  useStartRefineConversation,
-  useTasks,
-  useUpdateRequest,
-  useRemoveRequestDesignPlan,
-} from "../../data/queries";
+import { useArchiveRequest, usePeople, useProjects, useProjectStatuses, useReopenRequest, useRestoreRequest, useRequest, useRefineOf, useRequests, useStartRefineConversation, useTasks, useUpdateRequest, useRemoveRequestDesignPlan } from "../../data/queries";
 import type { Project, ProjectRequest, RequestLevel, RequestPatch, Task } from "../../data/types";
 import { requestFileName, requestToMarkdown } from "../../domain/export";
 import { can, useViewer } from "../../data/viewing";
 import { isRequestOpen, relatedRequests } from "../../domain/requests";
-import {
-  DETAIL_PANEL_MIN_WIDTH,
-  DOCKED_PANEL_QUERY,
-  DetailPanel,
-} from "../../layout/useDetailPanel";
-import { useMediaQuery } from "../../layout/useMediaQuery";
+import { DETAIL_PANEL_MIN_WIDTH, DetailPanel, usePanelMode } from "../../layout/useDetailPanel";
+
 import { formatDate } from "../../notifications/time";
 import { Markdown } from "../../tasks-ui/Markdown";
 import { copyText, downloadText } from "../../tasks-ui/exportFile";
@@ -38,14 +20,7 @@ import { StatusLabel } from "../../tasks-ui/StatusLabel";
 import { useToast } from "../../tasks-ui/Toast";
 import { NewTaskDialog } from "../task/NewTaskDialog";
 import { RemoveDesignPlanMenu } from "../task/RemoveDesignPlan";
-import {
-  CloseIcon,
-  MoreIcon,
-  Section,
-  ghostButton,
-  smallPrimary,
-  smallSecondary,
-} from "../task/parts";
+import { CloseIcon, MoreIcon, Section, ghostButton, smallPrimary, smallSecondary } from "../task/parts";
 import { fieldButton, hoverChevron } from "../task/TaskHeader";
 import { MenuButton } from "../tasks/controls";
 import { ClientOptions, SizeOptions } from "../tasks/pickers";
@@ -73,7 +48,7 @@ export function RequestDetailHost() {
   const routeCode = useRouterState({
     select: (s) => REQUESTS_PATH.exec(s.location.pathname)?.[1] ?? null,
   });
-  const docked = useMediaQuery(DOCKED_PANEL_QUERY);
+  const mode = usePanelMode();
   const close = useCallback(() => {
     void navigate({
       to: ".",
@@ -85,7 +60,7 @@ export function RequestDetailHost() {
   if (!id || !routeCode || search.task || (search.refine === "1" && featureIntegrated("refine"))) return null;
   return (
     <DetailPanel
-      mode={docked ? "docked" : "overlay"}
+      mode={mode}
       label={t("requests.detail.label")}
       onClose={close}
     >

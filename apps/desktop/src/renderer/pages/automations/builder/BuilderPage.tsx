@@ -12,7 +12,7 @@ import {
 } from "../../../data/queries";
 import type { AutomationDetail, AutomationFlow } from "../../../data/types";
 import { useViewer } from "../../../data/viewing";
-import { DOCKED_PANEL_QUERY, DetailPanel } from "../../../layout/useDetailPanel";
+import { DOCKED_PANEL_QUERY, DetailPanel, usePanelMode } from "../../../layout/useDetailPanel";
 import { useMediaQuery } from "../../../layout/useMediaQuery";
 import { PageError } from "../../../tasks-ui/PageStates";
 import { useToast } from "../../../tasks-ui/Toast";
@@ -159,6 +159,7 @@ function Builder({
   const [flow, setFlow] = useState<AutomationFlow>(() => structuredClone(latest.flow));
   const autosave = useAutosave(a.id, latest.publishedAt === null ? (latest.rev ?? null) : null);
   const docked = useMediaQuery(DOCKED_PANEL_QUERY);
+  const panelMode = usePanelMode();
   const treeRef = useRef<HTMLUListElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const dataRef = useRef<HTMLElement>(null);
@@ -437,7 +438,7 @@ function Builder({
         </div>
         {(docked || panelOpen) && (
           <DetailPanel
-            mode={docked ? "docked" : "overlay"}
+            mode={panelMode}
             label={
               current
                 ? t("automations.builder.stepN", { n: numbers.get(current.path) })

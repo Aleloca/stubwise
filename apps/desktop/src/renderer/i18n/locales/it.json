@@ -14793,5 +14793,8 @@
       }
     },
     "deletedRole": "Ruolo eliminato"
+  },
+  "compact": {
+    "back": "Indietro"
   }
 }

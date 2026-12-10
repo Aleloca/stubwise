@@ -1,16 +1,10 @@
 import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  useAccessLog,
-  useCredential,
-  useProject,
-  useProjects,
-  useVaultEntry,
-} from "../../data/queries";
+import { useAccessLog, useCredential, useProject, useProjects, useVaultEntry } from "../../data/queries";
 import type { CredentialView } from "../../data/vault/types";
-import { DetailPanel } from "../../layout/useDetailPanel";
-import { useMediaQuery } from "../../layout/useMediaQuery";
+import { DetailPanel, usePanelMode } from "../../layout/useDetailPanel";
+
 import { openInWeb } from "../../platform/openWeb";
 import { useToast } from "../../tasks-ui/Toast";
 import { quietButton } from "../tasks/controls";
@@ -55,13 +49,13 @@ export function CredentialPanelHost() {
 /** Il pannello col modulo di una credenziale nuova, nel progetto della sezione. */
 function NewCredentialPanel({ code }: { code: string }) {
   const { t } = useTranslation();
-  const docked = useMediaQuery(CREDENTIAL_PANEL_DOCKED_QUERY);
+  const mode = usePanelMode({ dockedQuery: CREDENTIAL_PANEL_DOCKED_QUERY });
   const project = useProject(code).data;
   const go = useGoToCredential();
   if (!project) return null;
   return (
     <DetailPanel
-      mode={docked ? "docked" : "overlay"}
+      mode={mode}
       label={t("vault.form.newTitle")}
       onClose={() => go(undefined)}
     >
@@ -77,7 +71,7 @@ function NewCredentialPanel({ code }: { code: string }) {
 /** Dalla pagina Vault: il progetto si sceglie fra quelli dove chi guarda crea. */
 function NewCredentialPanelVault() {
   const { t } = useTranslation();
-  const docked = useMediaQuery(CREDENTIAL_PANEL_DOCKED_QUERY);
+  const mode = usePanelMode({ dockedQuery: CREDENTIAL_PANEL_DOCKED_QUERY });
   const entry = useVaultEntry().data;
   const projects = useProjects().data;
   const go = useGoToCredential();
@@ -87,7 +81,7 @@ function NewCredentialPanelVault() {
     .sort((a, b) => a.code.localeCompare(b.code));
   return (
     <DetailPanel
-      mode={docked ? "docked" : "overlay"}
+      mode={mode}
       label={t("vault.form.newTitle")}
       onClose={() => go(undefined)}
     >
@@ -116,7 +110,7 @@ function useGoToCredential() {
 function CredentialPanelFor({ id, startEditing }: { id: string; startEditing: boolean }) {
   const { t } = useTranslation();
   const go = useGoToCredential();
-  const docked = useMediaQuery(CREDENTIAL_PANEL_DOCKED_QUERY);
+  const mode = usePanelMode({ dockedQuery: CREDENTIAL_PANEL_DOCKED_QUERY });
   const credential = useCredential(id);
   // Dal «⋯» della riga il dettaglio si apre già in modifica (`?edit=1`).
   const [editing, setEditing] = useState(startEditing);
@@ -129,7 +123,7 @@ function CredentialPanelFor({ id, startEditing }: { id: string; startEditing: bo
   if (!view) return null;
   return (
     <DetailPanel
-      mode={docked ? "docked" : "overlay"}
+      mode={mode}
       label={t("vault.detail.label", { name: view.service })}
       onClose={close}
     >

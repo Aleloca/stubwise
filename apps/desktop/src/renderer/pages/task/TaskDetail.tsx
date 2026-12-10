@@ -5,13 +5,8 @@ import { useTranslation } from "react-i18next";
 import { useStalled, useTask, useTaskDesignPlan } from "../../data/queries";
 import type { Task } from "../../data/types";
 import { can, useViewer } from "../../data/viewing";
-import {
-  DETAIL_PANEL_MIN_WIDTH,
-  DOCKED_PANEL_QUERY,
-  DetailPanel,
-  forcesOverlay,
-} from "../../layout/useDetailPanel";
-import { useMediaQuery } from "../../layout/useMediaQuery";
+import { DETAIL_PANEL_MIN_WIDTH, DetailPanel, forcesOverlay, usePanelMode } from "../../layout/useDetailPanel";
+
 import { PageError } from "../../tasks-ui/PageStates";
 import { BackToEvent } from "../calendar/meetingParts";
 import { Conversation } from "../claude/conversation/Conversation";
@@ -37,9 +32,8 @@ export function TaskDetailHost() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { task?: string; recordDecision?: string };
-  const wide = useMediaQuery(DOCKED_PANEL_QUERY);
   const overlayOnly = useRouterState({ select: (s) => forcesOverlay(s.location.pathname) });
-  const docked = wide && !overlayOnly;
+  const mode = usePanelMode({ forceOverlay: overlayOnly });
   const code = search.task;
   const close = useCallback(() => {
     void navigate({
@@ -52,7 +46,7 @@ export function TaskDetailHost() {
   if (!code || search.recordDecision) return null;
   return (
     <DetailPanel
-      mode={docked ? "docked" : "overlay"}
+      mode={mode}
       label={t("taskDetail.label", { code })}
       onClose={close}
     >

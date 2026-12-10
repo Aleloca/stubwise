@@ -4,8 +4,8 @@ import { useTranslation } from "react-i18next";
 import { useBrief, useLatestBrief, useProject, useProjectSwitches } from "../../data/queries";
 import { SwitchOffLine } from "../../components/ProjectSwitchOff";
 import type { WeeklyBrief } from "../../data/types";
-import { DOCKED_PANEL_QUERY, DetailPanel } from "../../layout/useDetailPanel";
-import { useMediaQuery } from "../../layout/useMediaQuery";
+import { DetailPanel, usePanelMode } from "../../layout/useDetailPanel";
+
 import { formatDate } from "../../notifications/time";
 import { markdownToText } from "../../domain/export";
 import { Markdown } from "../../tasks-ui/Markdown";
@@ -187,7 +187,7 @@ export function BriefPanelHost() {
   const routeCode = useRouterState({
     select: (s) => OVERVIEW_PATH.exec(s.location.pathname)?.[1] ?? null,
   });
-  const docked = useMediaQuery(DOCKED_PANEL_QUERY);
+  const mode = usePanelMode();
   const close = useCallback(() => {
     void navigate({
       to: ".",
@@ -197,7 +197,7 @@ export function BriefPanelHost() {
   if (!search.brief || !routeCode || search.task) return null;
   return (
     <DetailPanel
-      mode={docked ? "docked" : "overlay"}
+      mode={mode}
       label={t("overview.brief.panel")}
       onClose={close}
     >

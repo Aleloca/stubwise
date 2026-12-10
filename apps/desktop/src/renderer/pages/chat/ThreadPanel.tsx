@@ -1,32 +1,7 @@
 import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  useChatChannel,
-  useChatThread,
-  useCitations,
-  useCodeCitations,
-  useDeleteChatMessage,
-  useDepartments,
-  useEditChatMessage,
-  useJoinChannel,
-  useMarkThreadRead,
-  usePeople,
-  useSendChatMessage,
-  useSessionPersonId,
-  useSetThreadFollow,
-  useThreadStream,
-  useToggleReaction,
-} from "../../data/queries";
+import { useChatChannel, useChatThread, useCitations, useCodeCitations, useDeleteChatMessage, useDepartments, useEditChatMessage, useJoinChannel, useMarkThreadRead, usePeople, useSendChatMessage, useSessionPersonId, useSetThreadFollow, useThreadStream, useToggleReaction } from "../../data/queries";
 import type {
   ChannelView as ChannelData,
   ChatMessageView,
@@ -34,13 +9,8 @@ import type {
   DriveFileRow,
   ThreadView,
 } from "../../data/types";
-import {
-  DOCKED_PANEL_QUERY,
-  DetailPanel,
-  forcesOverlay,
-  type DetailPanelMode,
-} from "../../layout/useDetailPanel";
-import { useMediaQuery } from "../../layout/useMediaQuery";
+import { DetailPanel, forcesOverlay, usePanelMode } from "../../layout/useDetailPanel";
+
 import { copyText } from "../../tasks-ui/exportFile";
 import { itemClass, MenuGroup } from "../../tasks-ui/Menu";
 import { PageError } from "../../tasks-ui/PageStates";
@@ -93,9 +63,8 @@ export function ThreadPanelHost() {
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { thread?: string };
   const personId = useSessionPersonId();
-  const wide = useMediaQuery(DOCKED_PANEL_QUERY);
   const overlayOnly = useRouterState({ select: (s) => forcesOverlay(s.location.pathname) });
-  const mode: DetailPanelMode = wide && !overlayOnly ? "docked" : "overlay";
+  const mode = usePanelMode({ forceOverlay: overlayOnly });
   const thread = search.thread;
 
   const close = useCallback(

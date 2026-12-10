@@ -41,6 +41,7 @@ describe("parità delle chiavi en/it", () => {
         "automations",
         "column",
         "common",
+        "compact",
         "export",
         "chat",
         "changelog",
