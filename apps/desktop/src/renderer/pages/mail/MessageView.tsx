@@ -15,6 +15,7 @@ import { useMessageImageLoader } from "../../data/queries";
 import { openInGmail, openOnGoogle } from "./mailFeatures";
 import { isAppBuild } from "../../data/build";
 import { splitQuotedMessage } from "../../data/mail/quotedReply";
+import { displayClock } from "../../notifications/time";
 
 // Un messaggio della conversazione (shape mail.md §3, §5): espanso — chi,
 // a chi, il testo pulito (l'originale HTML a richiesta, A9), il testo
@@ -126,8 +127,7 @@ function MeetingBlock({ message }: { message: MailMessageView }) {
   const note = message.meeting;
   if (!note) return null;
   const event = note.event;
-  const time = (iso: string) =>
-    new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }).format(new Date(iso));
+  const time = (iso: string) => displayClock(iso, i18n.language);
   return (
     <div data-meeting className="flex max-w-[68ch] flex-col gap-2 border-l border-rule-strong pl-3">
       <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-ink">

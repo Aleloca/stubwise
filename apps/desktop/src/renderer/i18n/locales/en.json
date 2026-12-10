@@ -4083,7 +4083,7 @@
         "hypothesis": "{{task}} may have fallen out of planning: it has no week",
         "details": "A task counts as stalled when it hasn't changed for longer than its project's threshold ({{code}}: {{days}}). Only open projects.",
         "detailsMixed": "A task counts as stalled when it hasn't changed for longer than its project's threshold. Thresholds differ by project: see each project's Settings → Stalled. Only open projects.",
-        "readAt": "Read at {{at, datetime(hour: 2-digit; minute: 2-digit; hour12: false; timeZone: UTC)}}.",
+        "readAt": "Read at {{at, instant(hour: 2-digit; minute: 2-digit; hour12: false)}}.",
         "reason": {
           "manual": "marked stuck: {{reason}}",
           "decision": "waiting for {{name}}'s decision",
@@ -4109,7 +4109,7 @@
         "none": "You can't see the usage of any project",
         "who": "Who?",
         "perPerson": "I don't have usage per person.",
-        "details": "From {{from}} to {{to}}, {{at, datetime(hour: 2-digit; minute: 2-digit; hour12: false; timeZone: UTC)}}. The same totals as Usage."
+        "details": "From {{from}} to {{to}}, {{at, instant(hour: 2-digit; minute: 2-digit; hour12: false)}}. The same totals as Usage."
       },
       "archive": {
         "why": "last activity: {{date, datetime(month: short; day: numeric; timeZone: UTC)}}",
@@ -13455,9 +13455,9 @@
   "productDocs": {
     "source": {
       "email": "From the email “{{subject}}”",
-      "emailOf": "From an email of {{owner}} · {{date, datetime(month: short; day: numeric; timeZone: UTC)}}",
+      "emailOf": "From an email of {{owner}} · {{date, instant(month: short; day: numeric)}}",
       "meeting": "From the meeting “{{title}}”",
-      "meetingOf": "From a meeting of {{owner}} · {{date, datetime(month: short; day: numeric; timeZone: UTC)}}",
+      "meetingOf": "From a meeting of {{owner}} · {{date, instant(month: short; day: numeric)}}",
       "emailOfNoDate": "From an email of {{owner}}",
       "meetingOfNoDate": "From a meeting of {{owner}}",
       "decision": "From the decision “{{title}}”",
@@ -13475,11 +13475,11 @@
     "mark": {
       "name": "Updated by Claude on behalf of {{name}}. Open the change.",
       "nameClaude": "Updated by Claude. Open the change.",
-      "tooltip": "Updated by Claude · {{date, datetime(month: short; day: numeric; timeZone: UTC)}}",
+      "tooltip": "Updated by Claude · {{date, instant(month: short; day: numeric)}}",
       "updated": "Updated by Claude",
       "onBehalfOf": "on behalf of {{name}}",
-      "at": "{{date, datetime(month: short; day: numeric; hour: 2-digit; minute: 2-digit; hour12: false; timeZone: UTC)}}",
-      "date": "{{date, datetime(month: short; day: numeric; timeZone: UTC)}}",
+      "at": "{{date, instant(month: short; day: numeric; hour: 2-digit; minute: 2-digit; hour12: false)}}",
+      "date": "{{date, instant(month: short; day: numeric)}}",
       "note": "Claude's change",
       "group_one": "Part of a change to {{count}} sentence",
       "group_other": "Part of a change to {{count}} sentences",

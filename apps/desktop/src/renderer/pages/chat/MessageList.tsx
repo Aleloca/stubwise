@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { TODAY } from "../../data/dates";
 import { ArrowDownGlyph } from "../claude/conversation/parts";
 import { dayLabel, type FlowDay, type FlowRow } from "./flow";
 import { flashMessage } from "./search";
+import { displayToday } from "../../notifications/time";
 
 // Il flusso del canale: una colonna di lettura allineata a sinistra con 32px
 // di margine, larga fino a 760px; scorre solo in verticale (un blocco di
@@ -199,7 +199,7 @@ export function MessageList({
             return (
               <section
                 key={day.day}
-                aria-label={dayLabel(day.day, TODAY, i18n.language, words)}
+                aria-label={dayLabel(day.day, displayToday(), i18n.language, words)}
                 className="min-w-0"
               >
                 <h2
@@ -207,7 +207,7 @@ export function MessageList({
                   className={`sticky top-0 z-10 flex items-center gap-3 bg-ground py-1.5 pl-2 text-xs font-semibold ${opensNew ? "text-ink" : "text-ink-muted"}`}
                 >
                   <span className="shrink-0">
-                    <span className="num">{dayLabel(day.day, TODAY, i18n.language, words)}</span>
+                    <span className="num">{dayLabel(day.day, displayToday(), i18n.language, words)}</span>
                     {opensNew && ` · ${t("chat.flow.new")}`}
                   </span>
                   <span

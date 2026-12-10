@@ -13,7 +13,7 @@ import type {
   RunLogEntry,
   Step,
 } from "../../data/types";
-import { formatDate } from "../../notifications/time";
+import { displayClock, formatDate } from "../../notifications/time";
 import { numberAt } from "./numbering";
 import { REQUEST_LEVELS } from "../../data/types";
 
@@ -624,15 +624,8 @@ export function nowPhrase(run: AutomationRunRow, names: Names, t: TFunction, now
 /** La data breve di un istante («Oct 23»). */
 export const shortDate = (iso: string, language: string) => formatDate(iso, language);
 
-/** L'ora «09:12» di un istante (UTC, come il resto del prototipo). */
-export function clock(iso: string, language: string): string {
-  return new Intl.DateTimeFormat(language, {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-    timeZone: "UTC",
-  }).format(new Date(iso));
-}
+/** L'ora «09:12» di un istante, nel fuso di chi guarda (`DISPLAY_TIME_ZONE`). */
+export const clock = (iso: string, language: string): string => displayClock(iso, language);
 
 const TERMINAL = new Set(["done", "failed", "cancelled"]);
 /** Un'esecuzione finita (le fallite restano «da sistemare» finché qualcuno non agisce). */

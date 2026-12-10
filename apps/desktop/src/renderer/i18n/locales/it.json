@@ -4083,7 +4083,7 @@
         "hypothesis": "{{task}} forse è uscita dalla pianificazione: non ha una settimana",
         "details": "Una task è ferma quando non cambia da più della soglia del suo progetto ({{code}}: {{days}}). Solo progetti aperti.",
         "detailsMixed": "Una task è ferma quando non cambia da più della soglia del suo progetto. Le soglie cambiano da progetto a progetto: le trovi in Impostazioni → Fermo di ognuno. Solo progetti aperti.",
-        "readAt": "Letto alle {{at, datetime(hour: 2-digit; minute: 2-digit; hour12: false; timeZone: UTC)}}.",
+        "readAt": "Letto alle {{at, instant(hour: 2-digit; minute: 2-digit; hour12: false)}}.",
         "reason": {
           "manual": "segnata ferma: {{reason}}",
           "decision": "aspetta una decisione di {{name}}",
@@ -4109,7 +4109,7 @@
         "none": "Non vedi i consumi di nessun progetto",
         "who": "Who?",
         "perPerson": "Non ho i consumi per persona.",
-        "details": "Dal {{from}} al {{to}}, {{at, datetime(hour: 2-digit; minute: 2-digit; hour12: false; timeZone: UTC)}}. Gli stessi totali di Consumi."
+        "details": "Dal {{from}} al {{to}}, {{at, instant(hour: 2-digit; minute: 2-digit; hour12: false)}}. Gli stessi totali di Consumi."
       },
       "archive": {
         "why": "ultima attività: {{date, datetime(month: short; day: numeric; timeZone: UTC)}}",
@@ -13455,9 +13455,9 @@
   "productDocs": {
     "source": {
       "email": "Dall'email “{{subject}}”",
-      "emailOf": "Da un'email di {{owner}} · {{date, datetime(month: short; day: numeric; timeZone: UTC)}}",
+      "emailOf": "Da un'email di {{owner}} · {{date, instant(month: short; day: numeric)}}",
       "meeting": "Dalla riunione “{{title}}”",
-      "meetingOf": "Da una riunione di {{owner}} · {{date, datetime(month: short; day: numeric; timeZone: UTC)}}",
+      "meetingOf": "Da una riunione di {{owner}} · {{date, instant(month: short; day: numeric)}}",
       "emailOfNoDate": "Da un'email di {{owner}}",
       "meetingOfNoDate": "Da una riunione di {{owner}}",
       "decision": "Dalla decisione “{{title}}”",
@@ -13475,11 +13475,11 @@
     "mark": {
       "name": "Aggiornato da Claude per conto di {{name}}. Apri la modifica.",
       "nameClaude": "Aggiornato da Claude. Apri la modifica.",
-      "tooltip": "Aggiornato da Claude · {{date, datetime(month: short; day: numeric; timeZone: UTC)}}",
+      "tooltip": "Aggiornato da Claude · {{date, instant(month: short; day: numeric)}}",
       "updated": "Aggiornato da Claude",
       "onBehalfOf": "per conto di {{name}}",
-      "at": "{{date, datetime(month: short; day: numeric; hour: 2-digit; minute: 2-digit; hour12: false; timeZone: UTC)}}",
-      "date": "{{date, datetime(month: short; day: numeric; timeZone: UTC)}}",
+      "at": "{{date, instant(month: short; day: numeric; hour: 2-digit; minute: 2-digit; hour12: false)}}",
+      "date": "{{date, instant(month: short; day: numeric)}}",
       "note": "Modifica di Claude",
       "group_one": "Parte di una modifica a {{count}} frase",
       "group_other": "Parte di una modifica a {{count}} frasi",

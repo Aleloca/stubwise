@@ -1,9 +1,8 @@
 import { forwardRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { now } from "../../../data/dates";
 import { usePeople } from "../../../data/queries";
 import type { ProductCommentThread, ProductCommentView } from "../../../data/types";
-import { formatDate } from "../../../notifications/time";
+import { displayClock, displayDay, displayToday, formatDate } from "../../../notifications/time";
 import { CommentComposer } from "./CommentComposer";
 
 // Un filo della colonna (shape product-comments-history.md §3.3, §3.5,
@@ -18,14 +17,8 @@ import { CommentComposer } from "./CommentComposer";
 
 /** L'ora di oggi («10:02»), la data dei giorni prima («Nov 3»), in cifre tabellari. */
 export function commentTime(iso: string, language: string): string {
-  if (iso.slice(0, 10) === now().slice(0, 10)) {
-    return new Intl.DateTimeFormat(language, {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-      timeZone: "UTC",
-    }).format(new Date(iso));
-  }
+  // «Oggi» e l'ora sono quelli di chi guarda (`DISPLAY_TIME_ZONE`).
+  if (displayDay(iso) === displayToday()) return displayClock(iso, language);
   return formatDate(iso, language);
 }
 

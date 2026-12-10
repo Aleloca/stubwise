@@ -6,6 +6,7 @@ import type {
   TaskLinkKind,
 } from "../data/model";
 import { shortWeekIn, weekLabel } from "./weeks";
+import { DISPLAY_TIME_ZONE } from "../data/dates";
 
 // L'esportazione in Markdown di una task e di una richiesta («Copy as
 // Markdown», «Download .md»), e il testo semplice del brief («Copy as
@@ -39,13 +40,17 @@ export interface RequestExportContext {
   tasks: { code: string; title: string; statusName: string | null }[];
 }
 
-/** «Oct 30, 2026»: con l'anno, perché un file esportato si rilegge fra mesi. */
+/**
+ * «Oct 30, 2026»: con l'anno, perché un file esportato si rilegge fra mesi.
+ * Il giorno di un istante è quello di chi esporta (`DISPLAY_TIME_ZONE`); un
+ * giorno senza ora resta in UTC.
+ */
 function longDate(iso: string, language: string): string {
   return new Intl.DateTimeFormat(language, {
     year: "numeric",
     month: "short",
     day: "numeric",
-    timeZone: "UTC",
+    timeZone: iso.length === 10 ? "UTC" : DISPLAY_TIME_ZONE,
   }).format(new Date(iso));
 }
 

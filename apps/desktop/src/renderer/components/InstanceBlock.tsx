@@ -1,10 +1,11 @@
 import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { now } from "../data/dates";
+import { DISPLAY_TIME_ZONE, now } from "../data/dates";
 import { usePeople } from "../data/queries";
 import type { AiBlock } from "../data/types";
 import { WhoCanLink } from "./WhoCanLink";
+import { daysBetween, displayClock, displayDay } from "../notifications/time";
 
 // Le impostazioni d'istanza dove si sentono (area 9b, shape
 // instance-effects.md): un blocco è una frase sola, sempre nello stesso
@@ -17,9 +18,9 @@ const K = "instanceEffects";
 
 /** «da ieri alle 18:00», «da oggi alle 9:30», «dal 22 ott, 18:00»: relativo a `now()`, l'adesso del prototipo. */
 export function sinceText(t: TFunction, iso: string, language: string): string {
-  const day = (x: string) => Date.parse(`${x.slice(0, 10)}T00:00:00Z`);
-  const days = Math.round((day(now()) - day(iso)) / 86_400_000);
-  const time = iso.slice(11, 16);
+  // Giorno e ora di chi guarda (`DISPLAY_TIME_ZONE`).
+  const days = daysBetween(displayDay(iso), displayDay(now()));
+  const time = displayClock(iso, language);
   if (days === 0) return t(`${K}.since.today`, { time });
   if (days === 1) return t(`${K}.since.yesterday`, { time });
   const date = new Intl.DateTimeFormat(language, {
@@ -28,7 +29,7 @@ export function sinceText(t: TFunction, iso: string, language: string): string {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
-    timeZone: "UTC",
+    timeZone: DISPLAY_TIME_ZONE,
   }).format(new Date(iso));
   return t(`${K}.since.date`, { date });
 }

@@ -28,7 +28,7 @@ import { Chip } from "../../../tasks-ui/FilterBar";
 import { RadioItem } from "../../../tasks-ui/Menu";
 import { useToast } from "../../../tasks-ui/Toast";
 import { Segmented } from "../../automations/builder/controls";
-import { formatDate } from "../../../notifications/time";
+import { daysBetween, displayClock, displayDay, formatDate } from "../../../notifications/time";
 import { ErrorLine } from "../../entry/parts";
 import { OpenCircleGlyph, TriangleGlyph } from "../../preferences/glyphs";
 import { primaryButton, secondaryButton } from "../../tasks/controls";
@@ -80,8 +80,7 @@ function ageWords(t: TFunction, since: string, reference: string): string {
   const minutes = Math.floor((Date.parse(reference) - Date.parse(since)) / 60_000);
   if (minutes < 1) return t("admin.status.age.now");
   if (minutes < 60) return t("admin.status.age.minutes", { count: minutes });
-  const day = (x: string) => Date.parse(`${x.slice(0, 10)}T00:00:00Z`);
-  const days = Math.round((day(reference) - day(since)) / 86_400_000);
+  const days = daysBetween(displayDay(since), displayDay(reference));
   if (days < 1) return t("admin.status.age.hours", { count: Math.floor(minutes / 60) });
   if (days === 1) return t("admin.status.age.yesterday");
   return t("admin.status.age.days", { count: days });
@@ -104,9 +103,7 @@ function failureWords(t: TFunction, summary: string | null, startFailed: boolean
 
 /** «16:00» lo stesso giorno, «Nov 2» oltre (la banda «At the limit until …» di admin-ai.md). */
 function untilWords(until: string, reference: string, language: string): string {
-  return until.slice(0, 10) === reference.slice(0, 10)
-    ? until.slice(11, 16)
-    : formatDate(until, language);
+  return displayDay(until) === displayDay(reference) ? displayClock(until, language) : formatDate(until, language);
 }
 
 /**

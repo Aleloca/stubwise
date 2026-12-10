@@ -16,7 +16,7 @@ import { MenuGroup, MenuNote, RadioItem } from "../../tasks-ui/Menu";
 import { PageError } from "../../tasks-ui/PageStates";
 import { useToast } from "../../tasks-ui/Toast";
 import { ClaudeMark } from "../../components/ClaudeMark";
-import { formatDate } from "../../notifications/time";
+import { displayDay, displayToday, formatDate, shiftDay } from "../../notifications/time";
 import { secondaryButton } from "../tasks/controls";
 import { ChangeEntry } from "./ChangeEntry";
 
@@ -423,8 +423,9 @@ export function ChangeFilters({
 function useDayLabel() {
   const { t, i18n } = useTranslation();
   return (day: string) => {
-    if (day === TODAY) return t("changelog.days.today");
-    if (day === daysFromToday(-1)) return t("changelog.days.yesterday");
+    const today = displayToday();
+    if (day === today) return t("changelog.days.today");
+    if (day === shiftDay(today, -1)) return t("changelog.days.yesterday");
     return formatDate(day, i18n.language);
   };
 }
@@ -554,7 +555,8 @@ export function ChangeJournal({
     );
   const days: { day: string; entries: ChangeEntryView[] }[] = [];
   for (const e of entries) {
-    const day = e.at.slice(0, 10);
+    // Il giorno di chi guarda, come l'ora della voce (`ChangeEntry`).
+    const day = displayDay(e.at);
     const last = days.at(-1);
     if (last?.day === day) last.entries.push(e);
     else days.push({ day, entries: [e] });

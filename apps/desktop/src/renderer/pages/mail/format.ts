@@ -1,17 +1,22 @@
-import { now, TODAY } from "../../data/dates";
+import { DISPLAY_TIME_ZONE, now, TODAY } from "../../data/dates";
+import { displayDay, displayToday, formatDate, shiftDay } from "../../notifications/time";
 
-// Date e ore della Posta, sull'orologio fisso del prototipo (`now()`), in
-// UTC come il seme: «10:42» oggi, «Oct 22» quest'anno, «Oct 22, 2025» prima.
+// Date e ore della Posta: «10:42» oggi, «Oct 22» quest'anno, «Oct 22, 2025»
+// prima. Un istante si legge nel fuso di chi guarda (`DISPLAY_TIME_ZONE`: UTC
+// nel prototipo, come il seme; locale nell'app vera), e «oggi» è il suo giorno
+// (`displayToday`). Le date senza ora (scadenze) restano in UTC.
 
 const fmt = (language: string, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat(language, { timeZone: "UTC", ...options });
+  new Intl.DateTimeFormat(language, { timeZone: DISPLAY_TIME_ZONE, ...options });
 
 /** L'ora o la data di una conversazione o di un messaggio. */
 export function whenLabel(iso: string, language: string): string {
-  if (iso.slice(0, 10) === TODAY) {
+  const today = displayToday();
+  const day = displayDay(iso);
+  if (day === today) {
     return fmt(language, { hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
   }
-  const sameYear = iso.slice(0, 4) === TODAY.slice(0, 4);
+  const sameYear = day.slice(0, 4) === today.slice(0, 4);
   return fmt(language, {
     month: "short",
     day: "numeric",
@@ -21,10 +26,10 @@ export function whenLabel(iso: string, language: string): string {
 
 /** Un giorno vicino in parole: «Today», «Yesterday», altrimenti come `whenLabel`. */
 export function relativeDay(iso: string, language: string, words: { today: string; yesterday: string }): string {
-  const day = iso.slice(0, 10);
-  if (day === TODAY) return words.today;
-  const yesterday = new Date(Date.parse(`${TODAY}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
-  if (day === yesterday) return words.yesterday;
+  const day = displayDay(iso);
+  const today = displayToday();
+  if (day === today) return words.today;
+  if (day === shiftDay(today, -1)) return words.yesterday;
   return whenLabel(iso, language);
 }
 
@@ -33,12 +38,11 @@ export function whenWithTime(iso: string, language: string): string {
   const time = fmt(language, { hour: "2-digit", minute: "2-digit", hour12: false }).format(
     new Date(iso),
   );
-  return iso.slice(0, 10) === TODAY ? time : `${whenLabel(iso, language)}, ${time}`;
+  return displayDay(iso) === displayToday() ? time : `${whenLabel(iso, language)}, ${time}`;
 }
 
-/** Un giorno (YYYY-MM-DD) come «Oct 29». */
-export const dayLabel = (date: string, language: string): string =>
-  fmt(language, { month: "short", day: "numeric" }).format(new Date(`${date.slice(0, 10)}T00:00:00Z`));
+/** «Oct 29»: un giorno (YYYY-MM-DD, in UTC) o il giorno di un istante per chi guarda. */
+export const dayLabel = (date: string, language: string): string => formatDate(date, language);
 
 /** Una scadenza rispetto a oggi: futura, oggi o passata. */
 export function dueState(date: string): "future" | "today" | "overdue" {

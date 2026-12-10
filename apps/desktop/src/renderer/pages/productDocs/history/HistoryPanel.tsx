@@ -1,7 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { ClaudeMark } from "../../../components/ClaudeMark";
-import { now } from "../../../data/dates";
 import {
   usePeople,
   useProductFirstVersion,
@@ -17,7 +16,7 @@ import type {
   ProductUndoView,
   RichText,
 } from "../../../data/types";
-import { formatDate } from "../../../notifications/time";
+import { displayClock, displayDay, displayToday, formatDate } from "../../../notifications/time";
 import { CloseIcon } from "../../task/parts";
 import { GestureFailed, UndoReason } from "../claude/ProductClaudeMark";
 import { RefusalText, refusalOf, type GestureRefusal } from "../claude/gestureRefusal";
@@ -199,10 +198,8 @@ function UndoGlyph() {
 const textButton =
   "inline-flex h-6 shrink-0 items-center rounded-md px-1.5 text-xs font-medium text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-disabled:cursor-default aria-disabled:text-ink-faint aria-disabled:hover:bg-transparent";
 
-const clock = (iso: string, language: string) =>
-  new Intl.DateTimeFormat(language, { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "UTC" }).format(
-    new Date(iso),
-  );
+// L'ora e il giorno di una revisione sono quelli di chi guarda (`DISPLAY_TIME_ZONE`).
+const clock = displayClock;
 
 export function HistoryPanel({
   page,
@@ -287,7 +284,7 @@ export function HistoryPanel({
     return () => clearTimeout(timer);
   }, [flash, reducedMotion]);
   const shown = all.slice(0, limit);
-  const today = now().slice(0, 10);
+  const today = displayToday();
   const rowId = (r: ProductRevisionView) => `${listId}-${r.id}`;
   const toggle = (id: string, to?: boolean) =>
     setOpenRows((prev) => {
@@ -317,7 +314,7 @@ export function HistoryPanel({
   // Raggruppate per giorno (OGGI, NOV 3).
   const days: { key: string; label: string; rows: ProductRevisionView[] }[] = [];
   for (const r of shown) {
-    const key = r.at.slice(0, 10);
+    const key = displayDay(r.at);
     const last = days.at(-1);
     if (last && last.key === key) last.rows.push(r);
     else days.push({ key, label: key === today ? t("productDocs.history.today") : formatDate(r.at, i18n.language), rows: [r] });

@@ -30,7 +30,47 @@ export function unreadCount(list: AppNotification[]): number {
   return list.filter((n) => !n.read && tabOf(n) === "new").length;
 }
 
-const day = (iso: string) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
+/**
+ * Il giorno (YYYY-MM-DD) di un istante nel fuso di chi guarda
+ * (`DISPLAY_TIME_ZONE`: UTC nel prototipo, locale nell'app vera). Un giorno
+ * senza ora è già una data: torna com'è. È la chiave dei gruppi per giorno,
+ * di «oggi»/«ieri» accanto a un'ora, e di «stesso giorno»: se l'ora si legge
+ * nel fuso di chi guarda, anche il giorno.
+ */
+export function displayDay(iso: string): string {
+  if (iso.length === 10) return iso;
+  return new Intl.DateTimeFormat("en-CA", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    timeZone: DISPLAY_TIME_ZONE,
+  }).format(new Date(iso));
+}
+
+/** «Oggi» per chi guarda: il giorno di `now()` nel suo fuso (nel prototipo è `TODAY`). */
+export function displayToday(): string {
+  return displayDay(now());
+}
+
+/** I giorni fra due date (YYYY-MM-DD): `to − from`. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+/** La data (YYYY-MM-DD) a `n` giorni da `day`. */
+export function shiftDay(day: string, n: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** «16:02»: l'ora di un istante nel fuso di chi guarda. */
+export function displayClock(iso: string, language: string): string {
+  return new Intl.DateTimeFormat(language, {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    timeZone: DISPLAY_TIME_ZONE,
+  }).format(new Date(iso));
+}
 
 /**
  * «2h ago», «Yesterday», «3d ago», poi la data: tutto relativo a `now()`,
@@ -42,7 +82,8 @@ export function relativeTime(iso: string, t: TFunction, language: string): strin
   const minutes = Math.floor((Date.parse(reference) - Date.parse(iso)) / 60_000);
   if (minutes < 1) return t("notifications.time.now");
   if (minutes < 60) return t("notifications.time.minutes", { n: minutes });
-  const days = Math.round((day(reference) - day(iso)) / 86_400_000);
+  // «Yesterday» è il giorno prima PER CHI GUARDA, non in UTC.
+  const days = daysBetween(displayDay(iso), displayDay(reference));
   if (days < 1) return t("notifications.time.hours", { n: Math.floor(minutes / 60) });
   if (days === 1) return t("notifications.time.yesterday");
   if (days < 7) return t("notifications.time.days", { n: days });

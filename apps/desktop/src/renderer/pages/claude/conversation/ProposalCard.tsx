@@ -49,6 +49,7 @@ import {
 } from "./parts";
 import { UndoControl } from "./UndoControl";
 import { isAppBuild } from "../../../data/build";
+import { DISPLAY_TIME_ZONE } from "../../../data/dates";
 
 /** Le azioni che si possono rifare dal loro dialogo, precompilato («Edit»). */
 const EDITABLE: ReadonlySet<ProposedAction["fn"]> = new Set(["createTask", "createRequest"]);
@@ -685,7 +686,8 @@ function WhyLine({ why }: { why: Utterance }) {
     ? new Intl.DateTimeFormat(i18n.language, {
         dateStyle: "long",
         ...(date.length > 10 ? { timeStyle: "short" } : {}),
-        timeZone: "UTC",
+        // Un istante nel fuso di chi guarda; un giorno senza ora resta in UTC.
+        timeZone: date.length > 10 ? DISPLAY_TIME_ZONE : "UTC",
       }).format(new Date(date.length > 10 ? date : `${date}T00:00:00Z`))
     : undefined;
   return (

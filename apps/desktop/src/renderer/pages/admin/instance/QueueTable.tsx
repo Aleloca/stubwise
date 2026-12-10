@@ -11,7 +11,7 @@ import {
   type InstanceStatusView,
 } from "../../../data/queries";
 import { useViewer } from "../../../data/viewing";
-import { formatDateTime } from "../../../notifications/time";
+import { daysBetween, displayClock, displayDay, formatDateTime } from "../../../notifications/time";
 import { Dialog } from "../../../tasks-ui/Dialog";
 import { useToast } from "../../../tasks-ui/Toast";
 import { ErrorLine } from "../../entry/parts";
@@ -32,9 +32,9 @@ type Counts = Pick<Queue, "running" | "waiting" | "failed">;
 
 /** «today at 18:00», «yesterday at 18:00», «Oct 21, 16:00»: rispetto all'adesso della vista. */
 export function whenWords(t: TFunction, iso: string, reference: string, language: string): string {
-  const day = (x: string) => Date.parse(`${x.slice(0, 10)}T00:00:00Z`);
-  const days = Math.round((day(reference) - day(iso)) / 86_400_000);
-  const time = iso.slice(11, 16);
+  // Giorno e ora di chi guarda (`DISPLAY_TIME_ZONE`).
+  const days = daysBetween(displayDay(iso), displayDay(reference));
+  const time = displayClock(iso, language);
   if (days === 0) return t("admin.status.at.today", { time });
   if (days === 1) return t("admin.status.at.yesterday", { time });
   return t("admin.status.at.date", { date: formatDateTime(iso, language) });
