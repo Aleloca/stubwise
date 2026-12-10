@@ -9444,13 +9444,13 @@ deploy o di un rollback che la tocca.
   - Nessuna migrazione, nessuna env. Il changeset `mcp-date-fonti-proposte`
     fa uscire una patch di `@stubwise/mcp` e `@stubwise/claude-plugin`.
 
-  **Ordine**: `server`, poi `caddy` (il renderer del desktop su `/app`).
+  **Ordine**: `server`, poi `caddy` (il renderer del desktop).
   Il worker non va toccato. Dopo il merge verifica che Release abbia
   pubblicato la nuova versione (`npm view @stubwise/mcp version`).
   L'app desktop impacchettata si rifà a mano (`package:mac`), se serve.
 
   **Rollback**: scendere d'immagine su `server` e `caddy`, insieme, è
   sicuro: nessuna riga e nessun valore di enum nuovi. Un desktop nuovo
-  contro un server vecchio non mostra date né fonti, perché i campi hanno
-  un default. Il plugin già uscito non si ritira: con un server vecchio
+  contro un server vecchio mostra solo «Creata» con la data della riga,
+  senza «aggiornata» né fonti, perché i campi hanno un default. Il plugin già uscito non si ritira: con un server vecchio
   l'MCP mostra solo «creata» con la data della riga.
