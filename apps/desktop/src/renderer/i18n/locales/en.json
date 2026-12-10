@@ -14795,6 +14795,9 @@
     "deletedRole": "Deleted role"
   },
   "compact": {
-    "back": "Back"
+    "back": "Back",
+    "tabs": "Sections",
+    "projects": "Projects",
+    "more": "More"
   }
 }

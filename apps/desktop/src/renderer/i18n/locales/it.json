@@ -14795,6 +14795,9 @@
     "deletedRole": "Ruolo eliminato"
   },
   "compact": {
-    "back": "Indietro"
+    "back": "Indietro",
+    "tabs": "Sezioni",
+    "projects": "Progetti",
+    "more": "Altro"
   }
 }
