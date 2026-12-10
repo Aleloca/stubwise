@@ -532,6 +532,7 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «Date e fonti delle proposte» (10 dic 2026; nessuna migrazione né env, changeset dell'MCP; server poi caddy; rollback d'immagine sicuro, server e caddy insieme)
   - «La scelta del progetto con il suo contesto» (10 dic 2026; nessuna migrazione né env, changeset dell'MCP; server poi caddy; rollback d'immagine sicuro, server e caddy insieme)
   - «Gli orari nel fuso di chi guarda» (10 dic 2026; solo caddy, insieme alla voce precedente; rollback d'immagine sicuro)
+  - «Rimandare alle 9 di chi guarda» (10 dic 2026; nessuna migrazione né env; server poi caddy; rollback d'immagine sicuro, server e caddy insieme)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.

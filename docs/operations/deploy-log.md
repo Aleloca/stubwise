@@ -9507,3 +9507,22 @@ deploy o di un rollback che la tocca.
 
   **Rollback**: scendere d'immagine su `caddy` è sicuro e riporta gli
   orari in UTC.
+
+- **«Rimandare alle 9 di chi guarda» (10 dic 2026)**: ramo
+  `feat/snooze-ora-locale`. «Rimanda a domani» e «fra tre giorni» del
+  desktop scattavano 24 ore o 3 giorni dopo il clic, perché il server
+  calcolava `now() + 24 hours`. Ora `POST /api/inbox/:id/snooze` accetta
+  in `until`, oltre alle durate `1h`/`tomorrow`/`3d`, un istante ISO col
+  fuso: futuro ed entro 30 giorni (`SNOOZE_MAX_DAYS`, misurati con
+  l'orologio del DB), altrimenti 400 `invalid_until`. L'app vera manda le
+  09:00 locali del giorno scelto; «un'ora» resta `1h`. Mobile, MCP e
+  Slack continuano a mandare le durate: il cambio è additivo.
+  - Nessuna migrazione, nessuna env, nessun changeset.
+
+  **Ordine**: `server`, poi `caddy`. Un desktop nuovo contro un server
+  vecchio prende 400 su «domani» e «fra tre giorni». Il worker non va
+  toccato.
+
+  **Rollback**: `server` e `caddy` scendono insieme, ed è sicuro: i
+  rinvii già salvati sono istanti come prima. Non scendere col solo
+  server, per il 400 detto sopra.
