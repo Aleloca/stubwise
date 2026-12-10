@@ -250,3 +250,38 @@ describe("processReleasePushes", () => {
   });
 });
 
+
+describe("un force push mentre cambia il codice del progetto (review della #207)", () => {
+  it("non va in deadlock: il push aspetta il cambio, e rilascio e avviso nascono col codice nuovo", async () => {
+    const s = await setup();
+    await push(s.repositoryId, 0);
+    await run(3);
+    const [{ code: old }] = (await t.client`select code from projects where id = ${s.projectId}`) as unknown as [{ code: string }];
+    const next = `QZ${String(Date.now() % 1000).padStart(3, "0")}`;
+    await push(s.repositoryId, 10, { forced: true });
+    // Una seconda connessione fa quello che fa la PATCH (`project-patch.ts`):
+    // il lock esclusivo PER PRIMO, poi il codice, l'alias e i prefissi dei
+    // rilasci — righe che il force push, senza il lock all'inizio, avrebbe
+    // già bloccato chiudendo il gruppo aperto.
+    const patch = await t.client.reserve();
+    try {
+      await patch`begin`;
+      await patch`select pg_advisory_xact_lock(hashtext('stubwise_project_code'))`;
+      const pushing = run(13);
+      await new Promise((r) => setTimeout(r, 400));
+      await patch`update projects set code = ${next} where id = ${s.projectId}`;
+      await patch`insert into project_code_aliases (code, project_id) values (${old}, ${s.projectId})`;
+      await patch`update releases set code = ${next} || substr(code, ${old.length + 1}) where project_id = ${s.projectId} and code like ${`${old}-%`}`;
+      await patch`commit`;
+      expect(await pushing).toBe(1);
+    } finally {
+      patch.release();
+    }
+    expect((await releasesOf(s.repositoryId)).map((r) => r.code)).toEqual([`${next}-V1`, `${next}-V2`]);
+    // L'avviso del rilascio nuovo ha il codice com'è nato, non quello letto prima del cambio.
+    const cards = await mergedCards(s.leadId);
+    const latest = cards.map((c) => c.event as { releaseCode?: string; url?: string }).find((e) => e.releaseCode?.endsWith("-V2"));
+    expect(latest).toMatchObject({ releaseCode: `${next}-V2` });
+    expect(latest!.url).toContain(`/p/${next}/`);
+  });
+});

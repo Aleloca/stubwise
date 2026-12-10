@@ -1,4 +1,4 @@
-import { aiProviders, automations, closures, projectCodeAliases, projects, releases, type Db } from "@stubwise/db";
+import { aiProviders, automations, closures, lockProjectCodes, projectCodeAliases, projects, releases, type Db } from "@stubwise/db";
 import { MODULE_ORDER, type ProjectModule, type UpdateProjectInput } from "@stubwise/shared";
 import { and, eq, like, sql } from "drizzle-orm";
 import { isUniqueViolation } from "../routes/shared.js";
@@ -110,6 +110,14 @@ export async function patchProject(db: Db, actor: ChangeInput["actor"], projectI
 
   try {
     return await db.transaction(async (tx): Promise<PatchProjectResult> => {
+      // Un cambio di codice prende il lock dei codici, ESCLUSIVO, PRIMA di
+      // bloccare il progetto (l'ordine dei lock è nella migrazione 0264); solo
+      // se il codice cambia davvero, letto senza lock: un salvataggio che
+      // rimanda lo stesso codice non ferma i rilasci e le automazioni.
+      if (updates.code !== undefined) {
+        const [now] = await tx.select({ code: projects.code }).from(projects).where(eq(projects.id, projectId));
+        if (now && now.code !== updates.code) await lockProjectCodes(tx);
+      }
       // NO KEY UPDATE: mette in fila i salvataggi senza fermare chi inserisce righe che referenziano il progetto.
       const [current] = await tx.select().from(projects).where(eq(projects.id, projectId)).for("no key update");
       if (!current) return { ok: false, error: "not_found" };
@@ -119,6 +127,10 @@ export async function patchProject(db: Db, actor: ChangeInput["actor"], projectI
       const backlogAfter = updates.backlogEnabled ?? current.backlogEnabled;
       if (pulseEnabled === true && !backlogAfter) return { ok: false, error: "pulse_needs_backlog" };
       if (updates.backlogEnabled === false && current.pulseEnabled) updates.pulseEnabled = false;
+      // Lo stesso codice non si riscrive: aggiornare la colonna unica, anche
+      // allo stesso valore, aspetterebbe chi sta inserendo righe che puntano
+      // al progetto (un rilascio, una task).
+      if (updates.code === current.code) delete updates.code;
       // Drizzle rifiuta un update senza colonne: un PATCH vuoto è una lettura.
       if (Object.keys(updates).length === 0) return { ok: true, row: current };
       const changesCode = updates.code !== undefined && updates.code !== current.code;

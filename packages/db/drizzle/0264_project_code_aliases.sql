@@ -12,6 +12,22 @@
 -- stesso codice da tabelle diverse. Un alias se ne va col suo progetto (ON
 -- DELETE CASCADE): eliminato un progetto, oggi il suo codice torna libero, e
 -- così i suoi codici vecchi.
+--
+-- ORDINE DEI LOCK (review della #207). Il lock `stubwise_project_code` lo
+-- prende ESCLUSIVO chi cambia o assegna un codice (la PATCH, all'inizio della
+-- sua transazione e prima di bloccare la riga del progetto; la creazione di
+-- un progetto), CONDIVISO chi inserisce un codice col prefisso del progetto
+-- (rilasci, automazioni, il codice del rilascio di una chiusura). La PATCH,
+-- col lock esclusivo, riscrive le righe di releases, automations e closures
+-- del progetto: una transazione che ha già bloccato una di quelle righe e
+-- POI chiede il lock condiviso (all'INSERT) andrebbe in deadlock con lei.
+-- Regola: chi blocca righe di quelle tabelle e poi inserisce prende il lock
+-- condiviso PER PRIMO (`holdProjectCodes` di @stubwise/db, all'inizio della
+-- transazione): il push del worker che chiude il gruppo aperto prima di
+-- creare il rilascio, `recordRelease`, la creazione di un'automazione, le
+-- card di chiusura da un rilascio. Un UPDATE di `source_code` non chiede il
+-- lock: la riscrittura della PATCH lo ritrova comunque (un UPDATE sulla
+-- stessa riga aspetta e ricontrolla la condizione).
 CREATE TABLE "project_code_aliases" (
 	"code" text PRIMARY KEY NOT NULL,
 	"project_id" uuid NOT NULL,
@@ -40,8 +56,13 @@ BEGIN
 END;
 $$;
 --> statement-breakpoint
-CREATE TRIGGER "projects_code_not_alias" BEFORE INSERT OR UPDATE OF "code" ON "projects"
+CREATE TRIGGER "projects_code_not_alias" BEFORE INSERT ON "projects"
 	FOR EACH ROW EXECUTE FUNCTION projects_code_not_alias();
+--> statement-breakpoint
+-- Solo quando il codice cambia davvero: una PATCH che rimanda lo stesso
+-- codice non prende il lock esclusivo.
+CREATE TRIGGER "projects_code_not_alias_on_change" BEFORE UPDATE OF "code" ON "projects"
+	FOR EACH ROW WHEN (OLD."code" IS DISTINCT FROM NEW."code") EXECUTE FUNCTION projects_code_not_alias();
 --> statement-breakpoint
 -- E un alias non è il codice attuale di un progetto.
 CREATE FUNCTION project_code_aliases_not_current() RETURNS trigger
@@ -103,7 +124,10 @@ $$;
 -- Il lock è quello del cambio di codice, CONDIVISO: chi inserisce mentre un
 -- cambio è in corso aspetta il suo commit e vede l'alias; un cambio che
 -- arriva dopo un inserimento non ancora committato aspetta quello, e la sua
--- riscrittura dei prefissi lo trova.
+-- riscrittura dei prefissi lo trova. La stessa attesa la dà già la FK verso
+-- `projects` (l'insert tiene la riga del progetto in KEY SHARE, e cambiare la
+-- colonna unica `code` vuole la riga in FOR UPDATE): il lock qui è una rete
+-- in più, che non dipende da come è fatta la FK.
 CREATE FUNCTION stubwise_prefixed_code_current() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
@@ -119,16 +143,22 @@ CREATE TRIGGER "releases_code_current_prefix" BEFORE INSERT ON "releases"
 CREATE TRIGGER "automations_code_current_prefix" BEFORE INSERT ON "automations"
 	FOR EACH ROW EXECUTE FUNCTION stubwise_prefixed_code_current();
 --> statement-breakpoint
+-- All'INSERT col lock condiviso, come sopra; a un UPDATE di `source_code`
+-- (la conferma di un «Sembra fatta» lo riscrive con quello letto prima)
+-- senza lock: se la PATCH ha già fatto commit l'alias si vede, se no la sua
+-- riscrittura ritrova la riga.
 CREATE FUNCTION closures_source_code_current() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
 	IF NEW."source" = 'release' THEN
-		PERFORM pg_advisory_xact_lock_shared(hashtext('stubwise_project_code'));
+		IF TG_OP = 'INSERT' THEN
+			PERFORM pg_advisory_xact_lock_shared(hashtext('stubwise_project_code'));
+		END IF;
 		NEW."source_code" := stubwise_code_with_current_prefix(NEW."project_id", NEW."source_code");
 	END IF;
 	RETURN NEW;
 END;
 $$;
 --> statement-breakpoint
-CREATE TRIGGER "closures_source_code_current_prefix" BEFORE INSERT ON "closures"
+CREATE TRIGGER "closures_source_code_current_prefix" BEFORE INSERT OR UPDATE OF "source_code" ON "closures"
 	FOR EACH ROW EXECUTE FUNCTION closures_source_code_current();

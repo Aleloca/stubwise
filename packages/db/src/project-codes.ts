@@ -57,3 +57,20 @@ export async function withCurrentProjectCode(db: Pick<Db, "select">, code: strin
     .where(eq(projectCodeAliases.code, prefix));
   return hit ? hit.code + upper.slice(prefix.length) : upper;
 }
+
+type TxLike = Pick<Db, "execute">;
+
+/**
+ * Il lock dei codici di progetto, CONDIVISO (l'ordine è nella migrazione
+ * 0264): chi blocca righe di releases, automations o closures e poi inserisce
+ * un codice col prefisso del progetto lo prende PER PRIMO, all'inizio della
+ * transazione, o va in deadlock con un cambio di codice.
+ */
+export async function holdProjectCodes(tx: TxLike): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock_shared(hashtext('stubwise_project_code'))`);
+}
+
+/** Lo stesso lock, ESCLUSIVO: chi cambia un codice, all'inizio della transazione e prima di bloccare il progetto. */
+export async function lockProjectCodes(tx: TxLike): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext('stubwise_project_code'))`);
+}

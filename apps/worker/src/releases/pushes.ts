@@ -1,5 +1,5 @@
 import { appUrl } from "@stubwise/shared";
-import { nightlyItems, projects, releaseCiRuns, releaseCodeSeqs, releaseNotesWritten, releasePushes, releases, repositories, type Db } from "@stubwise/db";
+import { nightlyItems, projects, releaseCiRuns, releaseCodeSeqs, releaseNotesWritten, releasePushes, releases, repositories, holdProjectCodes, type Db } from "@stubwise/db";
 import { changesUrl } from "@stubwise/git";
 import { publishNotification } from "@stubwise/notifications";
 import { and, asc, desc, eq, exists, gt, isNull, lte, or, sql } from "drizzle-orm";
@@ -65,6 +65,11 @@ export async function processReleasePushes(deps: ReleasePushDeps): Promise<numbe
 }
 
 async function handlePush(tx: Tx, row: PushRow, deps: ReleasePushDeps): Promise<void> {
+  // PER PRIMO il lock dei codici di progetto, condiviso: sotto si bloccano
+  // righe di `releases` (il force push chiude il gruppo aperto) e POI se ne
+  // inserisce una; preso dopo, andrebbe in deadlock con un cambio di codice
+  // (ordine dei lock nella migrazione 0264).
+  await holdProjectCodes(tx as unknown as Db);
   // Un push alla volta per repository: estendere e creare leggono «il rilascio aperto».
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`release-push:${row.repositoryId}`}))`);
   const [fresh] = await tx.select({ state: releasePushes.state }).from(releasePushes).where(eq(releasePushes.id, row.id)).for("update");
@@ -154,8 +159,12 @@ async function handlePush(tx: Tx, row: PushRow, deps: ReleasePushDeps): Promise<
       groupStartedAt: row.receivedAt,
       rewritten: row.forced,
     })
-    .returning({ id: releases.id });
+    .returning({ id: releases.id, code: releases.code });
   await settle(tx, row.id, "released", created!.id);
+  // Il codice COME È NATO: il trigger mette il prefisso attuale anche se il
+  // codice letto sopra era quello di prima di un cambio.
+  const releaseCode = created!.code;
+  const projectCode = releaseCode.slice(0, releaseCode.lastIndexOf("-"));
   // `release.merged`, UNA volta per rilascio (alla nascita; le estensioni non avvisano).
   const base = (deps.publicUrl ?? "").replace(/\/+$/, "");
   await publishNotification(
@@ -164,9 +173,9 @@ async function handlePush(tx: Tx, row: PushRow, deps: ReleasePushDeps): Promise<
       kind: "release.merged",
       projectId: repo.projectId,
       releaseId: created!.id,
-      releaseCode: code,
+      releaseCode,
       title,
-      url: appUrl(base, { to: "release", projectCode: repo.projectCode, releaseCode: code }),
+      url: appUrl(base, { to: "release", projectCode, releaseCode }),
     },
     { projectId: repo.projectId },
   );

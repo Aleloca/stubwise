@@ -12,7 +12,7 @@ export { liveSectionHolds, releaseSections, takeSection, type TakeSectionResult 
 export { memberPermissionsSql, projectAccessPermissionsSql, projectAccessRowCounts, projectAccessSql, userIsFullAdmin } from "./member-permissions.js";
 export { projectNotArchived, projectQueueRunnable, repositoryQueueRunnable } from "./queue-pause.js";
 export { isAttachedRepository } from "./repository-attached.js";
-export { currentProjectCodes, projectHasCode, withCurrentProjectCode } from "./project-codes.js";
+export { currentProjectCodes, holdProjectCodes, lockProjectCodes, projectHasCode, withCurrentProjectCode } from "./project-codes.js";
 export {
   CHAT_TOOL_TOKEN_PREFIX,
   hashChatToolToken,

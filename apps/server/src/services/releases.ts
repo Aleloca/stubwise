@@ -1,5 +1,5 @@
 import { appUrl } from "@stubwise/shared";
-import { comments, prReleaseNotes, prReviews, projects, releaseCiRuns, releaseCodeSeqs, releaseNotesWritten, releasePushes, releases, repositories, servers, ticketRepositories, tickets, withCurrentProjectCode, type Db } from "@stubwise/db";
+import { comments, prReleaseNotes, prReviews, projects, releaseCiRuns, releaseCodeSeqs, releaseNotesWritten, releasePushes, releases, repositories, servers, ticketRepositories, tickets, withCurrentProjectCode, holdProjectCodes, type Db } from "@stubwise/db";
 import { aiBudgetState, createTicket, productionForStatus, publishNotification, releaseProductionOf } from "@stubwise/notifications";
 import {
   countedReleaseRuns,
@@ -72,6 +72,10 @@ async function nextSeq(tx: Tx, projectId: string): Promise<number> {
 
 export async function recordRelease(db: Db, input: RecordReleaseInput): Promise<RecordReleaseResult> {
   return db.transaction(async (tx) => {
+    // PER PRIMO il lock dei codici di progetto, condiviso (ordine nella
+    // migrazione 0264): qui si inserisce un rilascio e si aggiornano righe di
+    // `releases`.
+    await holdProjectCodes(tx as unknown as Db);
     // Rilasci unici (revisione): lo STESSO lock del worker che trasforma i
     // push in rilasci (`releases/pushes.ts`): il merge e il push dello stesso
     // commit non si incrociano mai fra il controllo e l'insert.
@@ -131,7 +135,7 @@ export async function recordRelease(db: Db, input: RecordReleaseInput): Promise<
         fromSha: previous?.mergeSha ?? null,
       })
       .onConflictDoNothing()
-      .returning({ id: releases.id });
+      .returning({ id: releases.id, code: releases.code });
     if (row) {
       // Rilasci unici: una PR mergiata chiude il raggruppamento dei push
       // aperto sullo stesso repository (i push di prima restano il loro rilascio).
@@ -150,14 +154,15 @@ export async function recordRelease(db: Db, input: RecordReleaseInput): Promise<
           kind: "release.merged",
           projectId: repo.projectId,
           releaseId: row.id,
-          releaseCode: code,
+          releaseCode: row.code,
           title: input.title,
           // Senza radice pubblica il link resta RELATIVO: l'app lo apre lo stesso (94, `app-links`).
-          url: appUrl(base, { to: "release", projectCode: repo.projectCode, releaseCode: code }),
+          url: appUrl(base, { to: "release", projectCode: row.code.slice(0, row.code.lastIndexOf("-")), releaseCode: row.code }),
         },
         { projectId: repo.projectId },
       );
-      return { recorded: true, releaseId: row.id, code, created: true } as const;
+      // Il codice COME È NATO (il trigger mette il prefisso attuale, anche dopo un cambio di codice).
+      return { recorded: true, releaseId: row.id, code: row.code, created: true } as const;
     }
     // Una corsa persa fra il controllo e l'insert: l'altra strada l'ha creato, si uniscono i fatti.
     const raced = await findExisting(tx, input);

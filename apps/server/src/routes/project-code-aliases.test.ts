@@ -258,6 +258,9 @@ describe("cambiare il codice: il vecchio resta come alias", () => {
       .values({ projectId: p.projectId, targetKind: "task", targetId: ticketId, source: "release", sourceRef: relId, sourceCode: `${p.code}-V13`, state: "suggested" })
       .returning({ sourceCode: closures.sourceCode });
     expect(c!.sourceCode).toBe(`${next}-V13`);
+    // E un UPDATE che riscrive la fonte col codice letto prima (la conferma di un «Sembra fatta»).
+    const [again] = await testDb.db.update(closures).set({ sourceCode: `${p.code}-V13` }).where(eq(closures.targetId, ticketId)).returning({ sourceCode: closures.sourceCode });
+    expect(again!.sourceCode).toBe(`${next}-V13`);
     // E si apre col codice esatto come con quello vecchio.
     for (const code of [`${next}-V13`, `${p.code}-V13`]) {
       expect((await app.inject({ method: "GET", url: `/api/releases/${code}`, headers: { cookie: users.memberCookie } })).statusCode).toBe(200);
@@ -301,5 +304,47 @@ describe("cambiare il codice: il vecchio resta come alias", () => {
     const byOld = await app.inject({ method: "GET", url: "/api/automations/QX-A1", headers: { cookie: users.memberCookie } });
     expect(byOld.json()).toMatchObject({ automation: { code: "QY-A1" } });
     expect((await app.inject({ method: "GET", url: "/api/automations/QX1-A1", headers: { cookie: users.memberCookie } })).json()).toMatchObject({ automation: { code: "QX1-A1" } });
+  });
+
+  it("il lock vero: un rilascio inserito col prefisso vecchio in una transazione aperta fa aspettare la PATCH, e al commit prende il prefisso nuovo", async () => {
+    const p = await leadProject();
+    const other = await testDb.client.reserve();
+    try {
+      await other`begin`;
+      await other`insert into releases (code, seq, project_id, repository_id, pr_url, title, merge_sha, merged_at, via_stubwise)
+        values (${`${p.code}-V30`}, 30, ${p.projectId}, ${p.repositoryId}, 'https://pr.test/30', 't', ${randomUUID()}, now(), false)`;
+      const next = freshCode();
+      let finished = false;
+      const patching = patchCode(p.projectId, next).then((r) => {
+        finished = true;
+        return r;
+      });
+      await new Promise((r) => setTimeout(r, 500));
+      // La PATCH aspetta: l'insert tiene la riga del progetto (la FK, in KEY
+      // SHARE, che il cambio della colonna unica `code` deve aspettare) e il
+      // lock condiviso dei codici del trigger.
+      expect(finished).toBe(false);
+      await other`commit`;
+      expect((await patching).statusCode).toBe(200);
+      const [row] = await testDb.db.select({ code: releases.code }).from(releases).where(eq(releases.projectId, p.projectId));
+      expect(row!.code).toBe(`${next}-V30`);
+    } finally {
+      other.release();
+    }
+  });
+
+  it("una PATCH che rimanda lo stesso codice non prende il lock: un rilascio in una transazione aperta non la ferma", async () => {
+    const p = await leadProject();
+    const other = await testDb.client.reserve();
+    try {
+      await other`begin`;
+      await other`insert into releases (code, seq, project_id, repository_id, pr_url, title, merge_sha, merged_at, via_stubwise)
+        values (${`${p.code}-V31`}, 31, ${p.projectId}, ${p.repositoryId}, 'https://pr.test/31', 't', ${randomUUID()}, now(), false)`;
+      const same = await Promise.race([patchCode(p.projectId, p.code).then((r) => r.statusCode), new Promise((r) => setTimeout(() => r("waiting"), 2000))]);
+      expect(same).toBe(200);
+      await other`commit`;
+    } finally {
+      other.release();
+    }
   });
 });

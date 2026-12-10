@@ -8,6 +8,7 @@ import {
   automationVersions,
   projects,
   type Db,
+  holdProjectCodes,
 } from "@stubwise/db";
 import { automationMailboxOf } from "@stubwise/notifications";
 import { initialState, projectOf, render, triggerFields, visitSteps, type Automation, type AutomationFlow, type AutomationMeta } from "@stubwise/shared";
@@ -127,6 +128,9 @@ async function nextGeneralSeq(tx: Tx): Promise<number> {
 }
 
 async function insertAutomation(tx: Tx, viewer: Viewer, input: { projectId: string | null; name: string; description: string; flow: AutomationFlow }): Promise<AutomationRecord> {
+  // PER PRIMO il lock dei codici di progetto, condiviso (ordine nella
+  // migrazione 0264): il codice `<PRJ>-A<n>` si legge qui e si inserisce sotto.
+  await holdProjectCodes(tx as unknown as Db);
   let code: string;
   let seq: number;
   if (input.projectId === null) {
