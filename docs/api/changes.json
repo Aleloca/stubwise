@@ -219,5 +219,15 @@
     ],
     "date": "2026-12-09",
     "note": "New AI operation `mail_reread` in the model settings: rereading the later replies of a mail proposal."
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "where": "GET /api/projects 200:[].formerCodes"
+      }
+    ],
+    "date": "2026-12-10",
+    "note": "A project's former codes (`formerCodes`): after a project's code changes, the old code stays as an alias, so links and references written with it still open the project."
   }
 ]

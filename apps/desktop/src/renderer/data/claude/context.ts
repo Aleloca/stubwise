@@ -1,4 +1,5 @@
 import { sees } from "../access";
+import { withCurrentPrefix } from "../projectCodeAliases";
 import { automationById, canSeeAutomation } from "../automations/visibility";
 import { threadFor } from "../mail/reads";
 import { presentProductClaudeEvent } from "../productDocs/claudePanel";
@@ -209,7 +210,9 @@ export function withVisibleContext<T extends { context?: ContextRef | null; cont
 }
 
 /** L'id dell'oggetto col codice, se chi guarda lo vede; `null` altrimenti (R-G5). */
-export function contextIdFor(me: string, kind: CodedContextKind, code: string): string | null {
+export function contextIdFor(me: string, kind: CodedContextKind, written: string): string | null {
+  // Un codice scritto prima di un cambio di codice del progetto trova ancora (10 dic 2026).
+  const code = withCurrentPrefix(written);
   switch (kind) {
     case "task": {
       const task = state.tasks.find((t) => t.code === code);

@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { failNext, projectSettings, resetApi, setLatency } from "../../data/api";
+import { updateProjectGeneralAs } from "../../data/projectSettings/general";
 import { pulseNeedsBacklogFor } from "../../data/queries";
 import { state } from "../../data/store";
 import { grantProjectPermission } from "../../data/viewer";
@@ -176,17 +177,67 @@ describe("General", () => {
     expect(state.projectsById.get(ACQ)!.name).not.toBe("");
   });
 
-  it("il codice si legge e non si modifica", async () => {
+  // 10 dic 2026: il codice si cambia da qui; il vecchio resta come alias.
+  it("Laura cambia il codice di ACQ: «Saved», le task col codice nuovo, l'indirizzo col codice nuovo", async () => {
+    const router = await open("general", LAURA);
+    const code = await screen.findByRole("textbox", { name: "Code" });
+    expect(code).toHaveAccessibleDescription("It's in every task code, like ACQ-57.");
+    const task = state.tasks.find((t) => t.projectId === ACQ)!;
+    const number = task.code.slice("ACQ-".length);
+    await userEvent.clear(code);
+    await userEvent.type(code, "aq2");
+    expect(code).toHaveValue("AQ2");
+    expect(code).toHaveAccessibleDescription(
+      "Tasks get the new code (ACQ-12 becomes AQ2-12). Old links still open the project; references written outside Stubwise, like PRs and commits, keep ACQ.",
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    const project = state.projectsById.get(ACQ)!;
+    expect(await screen.findByText("AQ2 is the project's code now.")).toBeInTheDocument();
+    expect(project.code).toBe("AQ2");
+    expect(project.formerCodes).toEqual(["ACQ"]);
+    expect(task.code).toBe(`AQ2-${number}`);
+    // La pagina aperta col codice vecchio passa a quello nuovo, sostituendo l'indirizzo.
+    await waitFor(() => expect(router.state.location.pathname).toBe("/p/AQ2/settings/general"));
+  });
+
+  it("un link col codice vecchio apre il progetto e l'indirizzo diventa quello nuovo", async () => {
+    const project = state.projectsById.get(ACQ)!;
+    expect(updateProjectGeneralAs(LAURA, ACQ, { code: "AQ3" })).toEqual({ ok: true });
+    expect(project.formerCodes).toEqual(["ACQ"]);
+    const router = renderRoute("/p/ACQ/overview", LAURA);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/p/AQ3/overview"));
+    expect(router.history.length).toBe(1);
+  });
+
+  it("un codice di un altro progetto, attuale o vecchio, si dice sotto il campo, e niente cambia", async () => {
+    const other = state.projects.find((p) => p.id !== ACQ && p.memberIds.includes(LAURA)) ?? state.projects.find((p) => p.id !== ACQ)!;
+    other.formerCodes = ["OLDX"];
     await open("general", LAURA);
-    await screen.findByRole("textbox", { name: "Name" });
-    expect(screen.getAllByRole("textbox").map((el) => el.getAttribute("aria-label") ?? "")).not.toContain("Code");
-    expect(screen.queryByRole("textbox", { name: "Code" })).toBeNull();
-    expect(screen.getByText("ACQ", { selector: "[data-project-code]" })).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "The code never changes: it's in every task code, like ACQ-57, and in links people have saved.",
-      ),
-    ).toBeInTheDocument();
+    const code = await screen.findByRole("textbox", { name: "Code" });
+    for (const taken of [other.code, "OLDX"]) {
+      await userEvent.clear(code);
+      await userEvent.type(code, taken);
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      const error = `${taken} is already used by another project, now or before. Try another code.`;
+      expect(await screen.findByText(error)).toBeInTheDocument();
+      expect(code).toHaveAttribute("aria-invalid", "true");
+    }
+    expect(state.projectsById.get(ACQ)!.code).toBe("ACQ");
+    // Anche il livello dati lo rifiuta, per chi non passa dal modulo.
+    expect(updateProjectGeneralAs(LAURA, ACQ, { code: "OLDX" })).toMatchObject({ ok: false, error: "invalid", reason: "code_taken" });
+  });
+
+  it("un codice nel formato sbagliato si dice sotto il campo, e niente cambia", async () => {
+    await open("general", LAURA);
+    const code = await screen.findByRole("textbox", { name: "Code" });
+    for (const bad of ["A", "9AB"]) {
+      await userEvent.clear(code);
+      await userEvent.type(code, bad);
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText("Use 2 to 6 characters: a capital letter, then letters or digits.")).toBeInTheDocument();
+    }
+    expect(state.projectsById.get(ACQ)!.code).toBe("ACQ");
+    expect(updateProjectGeneralAs(LAURA, ACQ, { code: "9AB" })).toMatchObject({ ok: false, error: "invalid", reason: "code" });
   });
 
   it("Sara legge General in sola lettura: i valori come testo, la riga ○ con «Who?», nessun Save", async () => {
@@ -199,6 +250,9 @@ describe("General", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
     expect(screen.getByText(state.projectsById.get(ACQ)!.name, { selector: "dd" })).toBeInTheDocument();
+    // Il codice, come testo: chi non gestisce il progetto non lo cambia.
+    expect(screen.queryByRole("textbox", { name: "Code" })).toBeNull();
+    expect(screen.getByText("ACQ", { selector: "[data-project-code]" })).toBeInTheDocument();
   });
 });
 

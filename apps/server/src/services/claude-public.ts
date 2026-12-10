@@ -10,6 +10,7 @@ import {
   roles,
   users,
   type Db,
+  currentProjectCodes,
 } from "@stubwise/db";
 import { effectiveInstancePermissions } from "@stubwise/shared";
 import { contextProjectIds } from "@stubwise/notifications";
@@ -86,7 +87,10 @@ function prefixesOf(text: string): Set<string> {
 
 async function projectIdsByCode(db: DbOrTx, codes: ReadonlySet<string>): Promise<string[]> {
   if (codes.size === 0) return [];
-  const rows = await db.select({ id: projects.id }).from(projects).where(inArray(projects.code, [...codes]));
+  // Anche un codice vecchio (alias, 10 dic 2026) cita il progetto.
+  const current = [...new Set((await currentProjectCodes(db, codes)).values())];
+  if (current.length === 0) return [];
+  const rows = await db.select({ id: projects.id }).from(projects).where(inArray(projects.code, current));
   return rows.map((r) => r.id);
 }
 

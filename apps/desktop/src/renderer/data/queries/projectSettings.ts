@@ -192,11 +192,14 @@ export function useProjectsSwitches(projectIds: readonly string[]) {
 }
 
 export function useUpdateProjectGeneral() {
-  return useWrite(
-    ({ projectId, ...input }: { projectId: string; name?: string; description?: string }) =>
-      api.projectSettings.updateProjectGeneral(projectId, input),
-    generalWriteAreas(),
-  );
+  const client = useQueryClient();
+  return useWrite(async ({ projectId, ...input }: { projectId: string; name?: string; description?: string; code?: string }) => {
+    const result = await api.projectSettings.updateProjectGeneral(projectId, input);
+    // Un codice nuovo (10 dic 2026) cambia il nome di task, richieste,
+    // rilasci e automazioni, e le chiavi indicizzate per codice: si rilegge tutto.
+    if (input.code !== undefined && result.ok) await client.invalidateQueries();
+    return result;
+  }, generalWriteAreas());
 }
 
 export function useSetProjectAi() {

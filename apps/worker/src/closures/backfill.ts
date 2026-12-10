@@ -36,6 +36,7 @@ import {
   type ClosureTargetKind,
   type Db,
   type ThreadClosureTarget,
+  projectHasCode,
 } from "@stubwise/db";
 import { closureEvidenceCode } from "@stubwise/shared";
 import { and, asc, desc, eq, gt, gte, inArray, isNull, or, sql } from "drizzle-orm";
@@ -1095,7 +1096,7 @@ export async function runBackfill(deps: BackfillDeps, opts: BackfillOptions): Pr
   const projectRows = await db
     .select({ id: projects.id, code: projects.code })
     .from(projects)
-    .where(and(isNull(projects.archivedAt), opts.project ? eq(projects.code, opts.project.toUpperCase()) : undefined))
+    .where(and(isNull(projects.archivedAt), opts.project ? projectHasCode(opts.project.toUpperCase()) : undefined))
     .orderBy(asc(projects.code));
   if (opts.project && projectRows.length === 0) {
     out(`Nessun progetto aperto con il codice ${opts.project}.`);

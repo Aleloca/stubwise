@@ -21,6 +21,31 @@ function fakeApi(over: Partial<ProjectGeneralApi> = {}) {
 }
 
 describe("General", () => {
+  // 10 dic 2026: il codice si cambia con la stessa PATCH.
+  it("il codice va al server in maiuscolo; uno preso (409 code_taken) è un rifiuto sul campo", async () => {
+    const api = fakeApi();
+    expect(await createRealProjectGeneral(api).updateProjectGeneral(PRJ, { code: " wil3 " })).toEqual({ ok: true });
+    expect(api.patch).toHaveBeenCalledWith(PRJ, { code: "WIL3" });
+    const taken = fakeApi({
+      patch: vi.fn(async () => {
+        throw new ApiError(409, "Another project already uses this code", "code_taken");
+      }),
+    });
+    expect(await createRealProjectGeneral(taken).updateProjectGeneral(PRJ, { code: "WIL2" })).toMatchObject({
+      ok: false,
+      error: "invalid",
+      reason: "code_taken",
+    });
+  });
+
+  it("un codice nel formato sbagliato si rifiuta senza chiamare il server", async () => {
+    const api = fakeApi();
+    for (const code of ["A", "9AB", "TOOLONG", "AB-1"]) {
+      expect(await createRealProjectGeneral(api).updateProjectGeneral(PRJ, { code })).toMatchObject({ ok: false, error: "invalid", reason: "code" });
+    }
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
   it("nome e descrizione ripuliti; una descrizione vuota si toglie (null)", async () => {
     const api = fakeApi();
     const real = createRealProjectGeneral(api);

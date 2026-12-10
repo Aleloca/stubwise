@@ -13,6 +13,7 @@ import {
   ticketLinks,
   tickets,
   type Db,
+  projectCodeAliases,
 } from "@stubwise/db";
 import {
   WEEK_TIME_ZONE,
@@ -188,7 +189,8 @@ export function taskFilterConditions(q: TaskListQuery, today: string, viewerId: 
   if (text) {
     const like = `%${text.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
     c.push(
-      sql`(lower(${tickets.title}) like ${like} or lower(${projects.code} || '-' || ${tickets.number}) like ${like})`,
+      // Anche col codice vecchio del progetto («wil2-12» dopo WIL2 → NEW, alias del 10 dic 2026).
+      sql`(lower(${tickets.title}) like ${like} or lower(${projects.code} || '-' || ${tickets.number}) like ${like} or exists (select 1 from ${projectCodeAliases} where ${projectCodeAliases.projectId} = ${tickets.projectId} and lower(${projectCodeAliases.code} || '-' || ${tickets.number}) like ${like}))`,
     );
   }
   if (q.periodField) {

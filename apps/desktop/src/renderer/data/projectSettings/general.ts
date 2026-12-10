@@ -1,6 +1,10 @@
 import { recordChange } from "../changelog/index";
 import { encodeSwitch } from "../changelog/settingValues";
 import { MODULE_ORDER } from "../../domain/templates";
+import { PROJECT_CODE_PATTERN } from "@stubwise/shared";
+import type { Project } from "../model";
+import { projectCodeTaken } from "../projectCodeAliases";
+import { state } from "../store";
 import { writer } from "../writer";
 import { managedProject, projectObject, refuse } from "./common";
 import type { ProjectResult } from "./types";
@@ -8,18 +12,22 @@ import { DESCRIPTION_MAX, NAME_MAX } from "./limits";
 
 export { DESCRIPTION_MAX, NAME_MAX } from "./limits";
 
-// Progetto → Settings → General (area 9c, Task 2): il nome e la
-// descrizione. Il codice non si cambia da qui (nessun campo). Si scrive con
+// Progetto → Settings → General (area 9c, Task 2): il nome, la descrizione
+// e, dal 10 dic 2026, il codice (il vecchio resta fra i `formerCodes`, come
+// gli alias del server). Si scrive con
 // `project.settings.manage` nel progetto; ordine dei controlli di
 // `common.ts`. Una voce per campo cambiato: `project.renamed` col nome di
 // prima e di dopo (un nome dato da una persona si salva com'è),
 // `project.description_changed` senza il testo (dice che è cambiata:
 // scelta del controller).
 
-/** Cambia nome e descrizione; i campi assenti restano com'erano. */
+/** Il formato del codice che il server accetta (`projectCodeSchema`). */
+const CODE_RE = new RegExp(`^${PROJECT_CODE_PATTERN}$`);
+
+/** Cambia nome, descrizione e codice; i campi assenti restano com'erano. */
 export async function updateProjectGeneral(
   projectId: string,
-  input: { name?: string; description?: string },
+  input: { name?: string; description?: string; code?: string },
 ): Promise<ProjectResult> {
   return updateProjectGeneralAs(
     await writer("projectSettings.updateProjectGeneral"),
@@ -32,7 +40,7 @@ export async function updateProjectGeneral(
 export function updateProjectGeneralAs(
   me: string,
   projectId: string,
-  input: { name?: string; description?: string },
+  input: { name?: string; description?: string; code?: string },
 ): ProjectResult {
   const managed = managedProject(me, projectId);
   if ("refusal" in managed) return managed.refusal;
@@ -42,10 +50,15 @@ export function updateProjectGeneralAs(
   const description =
     input.description === undefined ? (project.description ?? "") : input.description.trim();
   if (description.length > DESCRIPTION_MAX) return refuse.invalid("description");
+  const code = input.code === undefined ? project.code : input.code.trim().toUpperCase();
+  if (!CODE_RE.test(code)) return refuse.invalid("code");
+  // Preso: il codice attuale o uno vecchio di un ALTRO progetto (i propri si riprendono).
+  if (projectCodeTaken(code, project.id)) return refuse.invalid("code_taken");
 
   const before = { name: project.name, description: project.description ?? "" };
   project.name = name;
   project.description = description;
+  if (code !== project.code) changeCode(project, code);
   if (before.name !== name)
     recordChange({
       kind: "project.renamed",
@@ -63,6 +76,26 @@ export function updateProjectGeneralAs(
       object: projectObject(project),
     });
   return { ok: true };
+}
+
+/**
+ * Il cambio di codice sui dati finti, come il server: il vecchio fra i
+ * `formerCodes` (tornare a uno vecchio lo toglie da lì), e i codici col
+ * prefisso degli oggetti del progetto (task `OLD-12`, richieste, automazioni,
+ * rilasci…) passano al nuovo. Nel prototipo quei codici sono salvati, non
+ * derivati: si riscrivono tutti, in ogni elenco dello stato.
+ */
+function changeCode(project: Project, code: string): void {
+  const old = project.code;
+  project.formerCodes = [...(project.formerCodes ?? []).filter((c) => c !== code), old];
+  project.code = code;
+  for (const list of Object.values(state)) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list as { projectId?: unknown; code?: unknown }[]) {
+      if (item && item.projectId === project.id && typeof item.code === "string" && item.code.startsWith(`${old}-`))
+        item.code = code + item.code.slice(old.length);
+    }
+  }
 }
 
 /**

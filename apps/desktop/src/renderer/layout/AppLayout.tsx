@@ -31,6 +31,7 @@ import { ToastRegion } from "../tasks-ui/Toast";
 import { ClaudePanelHost } from "./claudePanel/ClaudePanel";
 import { useClaudeBeside } from "./claudePanel/panelEvents";
 import { Column } from "./Column";
+import { FormerCodeRedirect } from "./FormerCodeRedirect";
 import { Rail } from "./Rail";
 import { ReauthHost } from "./ReauthDialog";
 import { DOCKED_PANEL_QUERY } from "./useDetailPanel";
@@ -69,6 +70,7 @@ export function AppLayout() {
       data-column={noColumn ? "closed" : undefined}
       className={`grid h-full ${noColumn ? "grid-cols-[64px_minmax(0,1fr)]" : "grid-cols-[64px_240px_minmax(0,1fr)]"} grid-rows-[minmax(0,1fr)] bg-ground text-ink`}
     >
+      <FormerCodeRedirect />
       <Rail />
       {!noColumn && <Column />}
       <div data-zone="work-row" className="relative flex min-h-0 min-w-0">

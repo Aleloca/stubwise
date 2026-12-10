@@ -32,7 +32,7 @@ import {
 } from "@stubwise/shared";
 import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { canManageIntegrations, writeClientLink } from "./sources.js";
-import { AutomationError, sourcesFor, canManage, flowFor, forbidden, GENERAL_PERMISSION, managesGeneral, notFound, seen, sees, seesAutomation, visibleAutomation, type AutomationRecord, type Viewer } from "./model.js";
+import { AutomationError, automationByCode, currentAutomationCode, sourcesFor, canManage, flowFor, forbidden, GENERAL_PERMISSION, managesGeneral, notFound, seen, sees, seesAutomation, visibleAutomation, type AutomationRecord, type Viewer } from "./model.js";
 
 /**
  * LE ESECUZIONI nel server (area 7, fetta 1; la specifica è
@@ -266,7 +266,7 @@ export async function runRowOf(db: Db, viewer: Viewer, r: RunRecord, a: Automati
 
 /** Un'esecuzione che chi guarda vede (l'automazione, o è fra chi decide adesso); 404 altrimenti. */
 export async function visibleRun(db: Db, viewer: Viewer, code: string, n: number): Promise<{ run: RunRecord; automation: AutomationRecord; deciders: string[] }> {
-  const [a] = await db.select().from(automations).where(eq(automations.code, code.toUpperCase()));
+  const a = await automationByCode(db, code);
   if (!a) throw notFound();
   const [r] = await db.select().from(automationRuns).where(and(eq(automationRuns.automationId, a.id), eq(automationRuns.n, n)));
   if (!r) throw notFound();
@@ -336,7 +336,7 @@ export async function listRuns(
     .where(
       and(
         scope,
-        q.automation ? eq(automations.code, q.automation.toUpperCase()) : undefined,
+        q.automation ? eq(automations.code, await currentAutomationCode(db, q.automation)) : undefined,
         q.project ? eq(automations.projectId, q.project) : undefined,
         q.status ? eq(automationRuns.status, q.status as never) : undefined,
         cAt && cId ? or(lt(automationRuns.startedAt, new Date(cAt)), and(eq(automationRuns.startedAt, new Date(cAt)), lt(automationRuns.id, cId))) : undefined,
@@ -375,7 +375,7 @@ async function decide(
 ): Promise<void> {
   await db.transaction(async (raw) => {
     const tx = raw as unknown as Db;
-    const [a] = await tx.select({ id: automations.id }).from(automations).where(eq(automations.code, code.toUpperCase()));
+    const [a] = await tx.select({ id: automations.id }).from(automations).where(eq(automations.code, await currentAutomationCode(tx, code)));
     if (a) await tx.select({ id: automationRuns.id }).from(automationRuns).where(and(eq(automationRuns.automationId, a.id), eq(automationRuns.n, n))).for("update");
     const { run, deciders } = await visibleRun(tx, viewer, code, n);
     if (run.status === "suspended") throw new AutomationError(409, "suspended", "The automation is paused");

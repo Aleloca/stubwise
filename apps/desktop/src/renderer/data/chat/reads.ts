@@ -1,6 +1,7 @@
 import { channelName } from "../../domain/chatLabel";
 import { canSeeDriveFile } from "../drive/visibility";
 import { personMasker } from "../access/hidden";
+import { withCurrentPrefix } from "../projectCodeAliases";
 import { PEOPLE } from "../seed/people";
 import { chatKey, copy, gate, now, PROPOSAL_EXPIRY, state, visibleProjectIds } from "../store";
 import type {
@@ -161,7 +162,9 @@ export function chatProposalExpired(
 
 /** Le task e le richieste nate dal messaggio, per codice (`resolveCitations` decide chi le vede). */
 function linkedRefsOf(m: ChatMessage): CitationRef[] {
-  return m.linkedCodes.flatMap((code): CitationRef[] => {
+  return m.linkedCodes.flatMap((written): CitationRef[] => {
+    // Un codice scritto prima di un cambio di codice del progetto trova ancora (10 dic 2026).
+    const code = withCurrentPrefix(written);
     const task = state.tasks.find((t) => t.code === code);
     if (task) return [{ kind: "task", id: task.id }];
     const request = state.requests.find((r) => r.code === code);
@@ -294,7 +297,8 @@ function redactClaudeEvents(
         }
       }
     });
-    for (const code of e.resultCodes ?? []) {
+    for (const written of e.resultCodes ?? []) {
+      const code = withCurrentPrefix(written);
       consider(
         state.tasks.find((t) => t.code === code) ?? state.requests.find((r) => r.code === code),
       );

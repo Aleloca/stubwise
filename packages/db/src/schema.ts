@@ -980,6 +980,26 @@ export const repositories = pgTable("repositories", {
  * ammette lo stesso nome in progetti diversi.
  */
 /**
+ * I codici vecchi di un progetto (0264, 10 dic 2026): cambiato il codice, il
+ * vecchio resta qui, così link e riferimenti già scritti aprono ancora il
+ * progetto (`projectHasCode`, `currentProjectCodes` in `project-codes.ts`).
+ * Un codice è preso se è attuale o alias: lo garantiscono i trigger
+ * `projects_code_not_alias` e `project_code_aliases_not_current`. Va via col
+ * progetto, come il suo codice.
+ */
+export const projectCodeAliases = pgTable(
+  "project_code_aliases",
+  {
+    code: text("code").primaryKey(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("project_code_aliases_project_idx").on(table.projectId)],
+);
+
+/**
  * Area 9, F6 (0193, D-8): cosa resta di un progetto eliminato. Codice, nome e
  * chi ne era membro, e NIENT'ALTRO: servono a dire «chi conosceva il
  * progetto» (l'etichetta di `project.deleted`, la provenienza e il nome

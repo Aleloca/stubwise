@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAppClientForTests } from "./client";
 import { installFakeServer, ME_ID, serverProject } from "./fakeServer";
-import { createProject, listProjects } from "./projects";
+import { createProject, getProjectByCode, listProjects } from "./projects";
 import { getSessionPerson } from "./session";
 import { me } from "./fakeServer";
 import { snippetOf } from "../../projectSettings/integrationText";
@@ -16,6 +16,13 @@ afterEach(() => {
 });
 
 describe("i progetti dal server", () => {
+  it("un codice vecchio (formerCodes, 10 dic 2026) trova il progetto, col codice attuale", async () => {
+    installFakeServer({ "GET /api/projects": { body: [serverProject({ memberIds: [ME_ID], code: "WIL3", formerCodes: ["WIL2"] })] } });
+    expect(await getProjectByCode("wil2")).toMatchObject({ code: "WIL3", formerCodes: ["WIL2"] });
+    expect(await getProjectByCode("WIL3")).toMatchObject({ code: "WIL3" });
+    expect(await getProjectByCode("WIL9")).toBeNull();
+  });
+
   it("modello, moduli e cliente come li dice il server; il tipo dal server", async () => {
     installFakeServer({
       "GET /api/projects": {

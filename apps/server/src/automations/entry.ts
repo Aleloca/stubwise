@@ -1,4 +1,4 @@
-import { automationRunLog, automationRuns, automations, milestones, projects, tickets, type Db } from "@stubwise/db";
+import { automationRunLog, automationRuns, automations, milestones, projectCodeAliases, projects, tickets, projectHasCode, type Db } from "@stubwise/db";
 import type { AutomationOrigin, ProjectAutomationsView } from "@stubwise/shared";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { automationRows, canManage, managesGeneral, notFound, seen, sees, seesAutomation, type Viewer } from "./model.js";
@@ -101,7 +101,10 @@ export async function automationOrigin(db: Db, viewer: Viewer, ref: { task?: str
   const visible = await seen(db, viewer);
   let projectId: string | null = null;
   let runId: string | null = null;
-  let created: string | null = null;
+  // I codici con cui il registro dell'esecuzione può nominare l'oggetto creato:
+  // la task col codice di ADESSO o con uno vecchio del progetto (il worker
+  // scrive il codice del momento, e il registro non si riscrive).
+  let created: string[] = [];
   if (ref.task) {
     const m = /^([A-Z][A-Z0-9]{1,5})-(\d{1,9})$/.exec(ref.task.trim().toUpperCase());
     if (!m) throw notFound();
@@ -109,18 +112,19 @@ export async function automationOrigin(db: Db, viewer: Viewer, ref: { task?: str
       .select({ projectId: tickets.projectId, runId: tickets.automationRunId, number: tickets.number, code: projects.code })
       .from(tickets)
       .innerJoin(projects, eq(projects.id, tickets.projectId))
-      .where(and(eq(projects.code, m[1]!), eq(tickets.number, Number(m[2]))));
+      .where(and(projectHasCode(m[1]!), eq(tickets.number, Number(m[2]))));
     if (t) {
       projectId = t.projectId;
       runId = t.runId;
-      created = `${t.code}-${t.number}`;
+      const former = await db.select({ code: projectCodeAliases.code }).from(projectCodeAliases).where(eq(projectCodeAliases.projectId, t.projectId));
+      created = [t.code, ...former.map((f) => f.code)].map((c) => `${c}-${t.number}`);
     }
   } else if (ref.milestone) {
     const [ms] = await db.select({ projectId: milestones.projectId, runId: milestones.automationRunId }).from(milestones).where(eq(milestones.id, ref.milestone));
     if (ms) {
       projectId = ms.projectId;
       runId = ms.runId;
-      created = ref.milestone;
+      created = [ref.milestone];
     }
   }
   if (!projectId || !sees(visible, projectId) || !runId) throw notFound();
@@ -131,6 +135,6 @@ export async function automationOrigin(db: Db, viewer: Viewer, ref: { task?: str
     .where(eq(automationRuns.id, runId));
   if (!row || !seesAutomation(visible, viewer, row.automation)) return { visible: false };
   const log = await db.select({ path: automationRunLog.path, effects: automationRunLog.effects }).from(automationRunLog).where(eq(automationRunLog.runId, runId)).orderBy(asc(automationRunLog.seq));
-  const entry = log.find((e) => ((e.effects ?? []) as { code: string }[]).some((x) => x.code === created))?.path ?? null;
+  const entry = log.find((e) => ((e.effects ?? []) as { code: string }[]).some((x) => created.includes(x.code)))?.path ?? null;
   return { visible: true, code: row.automation.code, name: row.automation.name, n: row.run.n, entry };
 }

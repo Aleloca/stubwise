@@ -1,4 +1,4 @@
-import { docPageCodes, docPages, projects, repositories, type Db } from "@stubwise/db";
+import { docPageCodes, docPages, projects, repositories, projectHasCode, type Db } from "@stubwise/db";
 import { DOC_CODE_RE, docCode, type DocCodeResolution } from "@stubwise/shared";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { projectIdsWithPermission, scopeIncludes } from "../auth/access.js";
@@ -61,11 +61,12 @@ export async function resolveDocCode(db: Db, viewer: Viewer, code: string): Prom
       repositorySlug: repositories.slug,
       currentGeneration: repositories.currentDocGenerationId,
       slug: docPageCodes.slug,
+      projectCode: projects.code,
     })
     .from(docPageCodes)
     .innerJoin(projects, eq(projects.id, docPageCodes.projectId))
     .innerJoin(repositories, eq(repositories.id, docPageCodes.repositoryId))
-    .where(and(eq(projects.code, projectCode!), eq(docPageCodes.number, Number(number))));
+    .where(and(projectHasCode(projectCode!), eq(docPageCodes.number, Number(number))));
   // Un codice di una pagina di prodotto (area 11, F1) non ha repository: il join lo esclude, e lo slug è nullo.
   if (!row || row.slug === null) return null;
   const slug = row.slug;
@@ -83,7 +84,8 @@ export async function resolveDocCode(db: Db, viewer: Viewer, code: string): Prom
     )
     .limit(1);
   return {
-    code: `${projectCode}-D${number}`,
+    // Il codice attuale, anche se si è cercato con uno vecchio (alias, 10 dic 2026).
+    code: `${row.projectCode}-D${number}`,
     projectId: row.projectId,
     repositoryId: row.repositoryId,
     repositorySlug: row.repositorySlug,

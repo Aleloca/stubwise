@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { instance, projectSettings, resetApi, setLatency } from "../api";
+import { createProject, getRequestByCode, instance, projectSettings, resetApi, setLatency } from "../api";
+import { presentMessage } from "../chat/reads";
+import { contextIdFor } from "../claude/context";
 import { pickProvider } from "../instance/blocks";
 import { capOf } from "../releases/visibility";
 import { setSessionPersonId } from "../session";
@@ -131,19 +133,41 @@ describe("chi non ha project.settings.manage non scrive niente", () => {
 });
 
 describe("General", () => {
-  it("un nome vuoto è invalid; il codice non si cambia da qui", async () => {
+  it("un nome vuoto è invalid, e niente cambia (nemmeno il codice dato insieme)", async () => {
     setSessionPersonId(LAURA);
-    expect(await projectSettings.updateProjectGeneral(ACQ, { name: "   " })).toEqual({
+    expect(await projectSettings.updateProjectGeneral(ACQ, { name: "   ", code: "ZZZ" })).toEqual({
       ok: false,
       error: "invalid",
       reason: "name",
     });
-    const res = await projectSettings.updateProjectGeneral(ACQ, {
-      name: "Acquisti",
-      code: "ZZZ",
-    } as { name: string });
-    expect(res).toEqual({ ok: true });
     expect(projectOf(ACQ).code).toBe("ACQ");
+  });
+
+  // 10 dic 2026: il codice si cambia da qui; il vecchio resta fra i `formerCodes`.
+  it("il codice cambia: il vecchio fra i formerCodes, le task col prefisso nuovo, e si torna indietro", async () => {
+    setSessionPersonId(LAURA);
+    expect(await projectSettings.updateProjectGeneral(ACQ, { code: "zzz" })).toEqual({ ok: true });
+    expect(projectOf(ACQ)).toMatchObject({ code: "ZZZ", formerCodes: ["ACQ"] });
+    expect(state.tasks.filter((t) => t.projectId === ACQ).every((t) => t.code.startsWith("ZZZ-"))).toBe(true);
+    expect(await projectSettings.updateProjectGeneral(ACQ, { code: "ACQ" })).toEqual({ ok: true });
+    expect(projectOf(ACQ)).toMatchObject({ code: "ACQ", formerCodes: ["ZZZ"] });
+  });
+
+  it("dopo il cambio i codici vecchi trovano ancora, e nessun progetto nuovo li prende (come gli alias del server)", async () => {
+    setSessionPersonId(LAURA);
+    const request = state.requests.find((r) => r.projectId === ACQ)!;
+    const task = state.tasks.find((t) => t.projectId === ACQ)!;
+    const [oldRequest, oldTask] = [request.code, task.code];
+    expect(await projectSettings.updateProjectGeneral(ACQ, { code: "ZZZ" })).toEqual({ ok: true });
+    expect(request.code).toBe(oldRequest.replace(/^ACQ-/, "ZZZ-"));
+    expect((await getRequestByCode(oldRequest))?.id).toBe(request.id);
+    expect(contextIdFor(LAURA, "task", oldTask)).toBe(task.id);
+    // Un messaggio di chat che ha creato la task prima del cambio la collega ancora.
+    const message = state.chatMessages.find((m) => m.deletedAt === null)!;
+    message.linkedCodes = [oldTask];
+    expect(presentMessage(ROBERTA, message).linkedRefs).toEqual([{ kind: "task", id: task.id }]);
+    setSessionPersonId(ROBERTA);
+    await expect(createProject({ code: "ACQ", name: "Ripresa", template: "empty" })).rejects.toThrow(/code_taken/);
   });
 
   it("una voce per campo cambiato: il nome con prima e dopo, la descrizione senza testo", async () => {

@@ -3,6 +3,7 @@ import { PROPOSAL_ACTION_DETAIL_MAX, PROPOSAL_CLOSURE_TITLE_MAX, truncateText } 
 import { and, asc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "./client.js";
 import { closeProposalCards } from "./email-proposal-cards.js";
+import { holdProjectCodes } from "./project-codes.js";
 import {
   agentQuestions,
   aiJobs,
@@ -869,6 +870,9 @@ export async function applyClosure(
   },
 ): Promise<ApplyClosureResult> {
   const { target, source, auto } = params;
+  // Da un rilascio: PER PRIMO il lock dei codici di progetto, condiviso
+  // (ordine nella migrazione 0264), prima di bloccare righe di `closures`.
+  if (source.kind === "release") await holdProjectCodes(tx);
   const actorId = auto ? null : params.actorId;
   await lockTarget(tx, target);
   const check = await revalidateTarget(tx, target, source, { auto });
@@ -1370,6 +1374,10 @@ export async function suggestClosure(
   },
 ): Promise<SuggestClosureResult> {
   const { target, source } = params;
+  // Una card da un rilascio: PER PRIMO il lock dei codici di progetto,
+  // condiviso (ordine nella migrazione 0264), prima di bloccare righe e di
+  // inserire il codice del rilascio.
+  if (source.kind === "release") await holdProjectCodes(tx);
   // Una PROPOSTA si blocca prima di rileggerla (proposte superate, parte C):
   // ogni decisione la blocca (FOR UPDATE o UPDATE) e chiude la sua riga nella
   // stessa transazione. Senza il lock una decisione che si incrocia con la

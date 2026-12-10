@@ -8,6 +8,7 @@ import { invalid } from "./writer";
 import { knownPeopleFor, visiblePeopleFor } from "./access/whoCan";
 import { pluginSkillCommand, STUBWISE_COMMANDS } from "./seed/commands";
 import { skillsForRun } from "./projectSettings/plugins";
+import { withCurrentPrefix } from "./projectCodeAliases";
 import { COMMITS } from "./seed/commits";
 import {
   canReadDocPage,
@@ -291,7 +292,8 @@ function withSignals(project: Project): Project {
 /** Un progetto invisibile risponde come uno che non esiste: `null`. */
 export async function getProjectByCode(code: string): Promise<Project | null> {
   const me = await gate("getProjectByCode");
-  const project = state.projects.find((p) => p.code === code.toUpperCase());
+  const wanted = withCurrentPrefix(code);
+  const project = state.projects.find((p) => p.code === wanted);
   return project && visibleProjectIds(me).has(project.id) ? withSignals(project) : null;
 }
 
@@ -379,7 +381,8 @@ export async function countTasks(criteria?: FilterCriteria): Promise<{ count: nu
 
 export async function getTaskByCode(code: string): Promise<Task | null> {
   const me = await gate("getTaskByCode");
-  const task = state.tasks.find((t) => t.code === code.toUpperCase());
+  const wanted = withCurrentPrefix(code);
+  const task = state.tasks.find((t) => t.code === wanted);
   if (!task || !visibleProjectIds(me).has(task.projectId)) return null;
   // Aperta dal widget (area 8, F3, S-9): la conversazione da cui è nata, derivata a lettura.
   const conversation = state.supportConversations.find((c) => c.taskId === task.id);
@@ -585,7 +588,8 @@ export async function getRequest(id: string): Promise<ProjectRequest | null> {
 /** Una richiesta per codice (`STW-R4`); invisibile o inesistente: `null`. */
 export async function getRequestByCode(code: string): Promise<ProjectRequest | null> {
   const me = await gate("getRequestByCode");
-  const request = state.requests.find((r) => r.code === code.toUpperCase());
+  const wanted = withCurrentPrefix(code);
+  const request = state.requests.find((r) => r.code === wanted);
   return request && visibleProjectIds(me).has(request.projectId) ? requestView(me, request) : null;
 }
 
