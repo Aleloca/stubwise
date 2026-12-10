@@ -819,16 +819,11 @@ export type ProposalExecutor = (
 /**
  * Il segno sulle righe `closures` di ciò che è NATO chiuso dall'esecuzione di
  * una proposta (`source_code` = `proposal:<id della proposta>`): la fonte è la
- * stessa mail della chiusura della proposta, ma non sono chiusure in più —
- * i tetti per mail e per thread contano UNA chiusura per proposta
- * ({@link countsTowardAutoCapSql}).
+ * stessa mail della chiusura della proposta, ma non sono chiusure in più.
  */
 export function bornClosedSourceCode(proposalId: string): string {
   return `proposal:${proposalId}`;
 }
-
-/** Una riga `closures` che conta per i tetti delle chiusure automatiche: non una riga di ciò che è nato chiuso. */
-export const countsTowardAutoCapSql: SQL<boolean> = sql<boolean>`(${closures.sourceCode} is null or ${closures.sourceCode} not like 'proposal:%')`;
 
 export type ApplyClosureResult =
   | {

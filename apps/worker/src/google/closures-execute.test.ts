@@ -587,17 +587,18 @@ describe("la classificazione di una inviata chiude anche fra thread e per azione
     expect((await proposalRow(s.proposalId)).status).toBe("proposed");
   });
 
-  it("freno: due voci X diverse `high` → nessuna chiusura; la task ha la card, la proposta «Sembra fatta · mail»", async () => {
+  it("nessun freno fra thread (10 dic 2026): due voci X diverse `high` nella stessa mail → tutte e 2 chiuse da sole", async () => {
     const s = await crossScenario();
     const runner = new RecordingRunner([out(s.projectId, [{ target: "X1", confidence: "high" }, { target: "X2", confidence: "high" }])]);
     await classifyNewMessagesV2(deps(runner), s.account.id);
-    expect((await proposalRow(s.proposalId)).status).toBe("proposed");
-    expect(await family(s.existingTaskId)).not.toBe("closed");
-    const rows = await db.select().from(closures);
-    expect(rows.map((r) => [r.targetKind, r.state, r.source]).sort()).toEqual([
-      ["email_proposal", "suggested", "email"],
-      ["task", "suggested", "email"],
+    expect(await proposalRow(s.proposalId)).toMatchObject({ status: "actioned", outcome: { type: "already_done", auto: true, byEmailMessageId: s.reply.id } });
+    expect(await family(s.existingTaskId)).toBe("closed");
+    const rows = (await db.select().from(closures)).filter((r) => r.sourceCode === null);
+    expect(rows.map((r) => [r.targetKind, r.state, r.auto, r.crossThread]).sort()).toEqual([
+      ["email_proposal", "applied", true, true],
+      ["task", "applied", true, true],
     ]);
+    expect((await db.select().from(closures)).filter((r) => r.state === "suggested")).toEqual([]);
   });
 
   it("per azione: le azioni 1 e 2 `high` si chiudono, la 3 `low` diventa «Sembra fatta» su quell'azione; la proposta resta aperta", async () => {

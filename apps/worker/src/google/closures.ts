@@ -276,19 +276,10 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
   // `applied` su una task riaperta. Stabile: fra le proposte, e fra le altre,
   // resta l'ordine del modello.
   groups.sort((a, b) => Number(b.shown.kind === "email_proposal") - Number(a.shown.kind === "email_proposal"));
-  // Fra thread (0263, design parte A §4), il freno per gli errori del modello:
-  // due o più voci di ALTRI thread `high` nella stessa mail sono un tiro di
-  // dado, e nessuna si chiude da sola: diventano suggerimenti.
-  const crossHigh = groups.filter((g) => g.shown.crossThread && g.high.length > 0);
-  if (crossHigh.length >= 2) {
-    for (const g of crossHigh) {
-      g.low.push(...g.high);
-      g.high = [];
-    }
-    logger.info(`google: mail ${params.emailMessageId}: ${crossHigh.length} voci di altri thread date per fatte, nessuna chiusa da sola`);
-  }
-  // E al più UNA voce di un altro thread chiusa da sola per mail.
-  let crossBudget = CLOSURES_MAX_CROSS_THREAD_PER_MAIL;
+  // Fra thread (0263) nessun freno in più dal 10 dic 2026 (decisione del
+  // maintainer): un'inviata chiude da sola ogni voce di un altro thread che il
+  // modello dice `high`, come nel thread. Prima: due o più `high` fra thread
+  // → solo suggerimenti, e al più una chiusa da sola per mail.
 
   const source: ClosureSourceRef = { kind: "email", emailMessageId: params.emailMessageId };
   // Le azioni di una proposta chiusa da sola: i template (commento, registro) nella lingua dei contenuti.
@@ -308,14 +299,13 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
       // altro thread con una mail INVIATA, si chiude da sola: una legata per
       // Message-ID (falsificabile dal mittente) resta una card. `applyClosure`
       // lo ricontrolla comunque.
-      const canAuto = shown.sameMailboxThread || (shown.crossThread === true && crossBudget > 0);
+      const canAuto = shown.sameMailboxThread || shown.crossThread === true;
       if (g.high.length > 0 && params.closuresAuto && canAuto) {
         const target = indices(g.high);
         const res = await db.transaction((tx) =>
           applyClosure(tx, { target, source, auto: true, actorId: null, ...backfill, ...(target.kind === "email_proposal" && executeProposal ? { executeProposal } : {}) }),
         );
         if (res.ok) {
-          if (shown.crossThread) crossBudget -= 1;
           stats.applied += 1;
           logger.info(`google: chiusura automatica ${res.closureId} (${target.kind} ${target.id}${g.perAction ? ` azioni ${g.high.join(",")}` : ""}) dalla mail ${params.emailMessageId}`);
           if (res.execution?.executed === true) logger.info(`google: proposta ${target.id} eseguita come già fatta dalla mail ${params.emailMessageId} (${res.execution.bornClosed} voci nate chiuse)`);
@@ -328,7 +318,7 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
           logger.info(`google: chiusura di ${target.kind} ${target.id} dalla mail ${params.emailMessageId} non applicata (${res.reason})`);
         }
       } else {
-        // `low`, `CLOSURES_AUTO` spento, il freno fra thread: un suggerimento.
+        // `low`, `CLOSURES_AUTO` spento, una voce legata solo per Message-ID: un suggerimento.
         suggest.push(...g.high);
       }
       if (suggest.length === 0) continue;
@@ -349,9 +339,6 @@ export async function applyResolutions(db: Db, params: ApplyResolutionsParams): 
   }
   return stats;
 }
-
-/** Al più una voce di un ALTRO thread chiusa da sola per mail (0263, design parte A §4). */
-export const CLOSURES_MAX_CROSS_THREAD_PER_MAIL = 1;
 
 /**
  * Le risoluzioni del modello raggruppate per VOCE (0263): le azioni di una

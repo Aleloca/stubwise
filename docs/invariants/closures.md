@@ -101,7 +101,7 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   azione per azione da più mail, finiva il tetto e lasciava a una persona
   voci già fatte. Restano gli altri freni: solo `high`, `CLOSURES_AUTO`,
   solo la voce del thread della stessa casella o un'inviata di chi la può
-  chiudere (con i suoi freni, «Fra thread»), la rivalidazione,
+  chiudere («Fra thread»), la rivalidazione,
   `reopened_before`, «Lascia aperta». Al più `CLOSURES_MAX_PER_MAIL` (5)
   voci per mail resta: è un limite di ciò che il modello può dire, non delle
   chiusure.
@@ -200,12 +200,16 @@ scelte del maintainer.
   aggiornate in 30 giorni), 5 richieste (prima quelle di cui è richiedente).
   Un elenco a sé fra i delimitatori, «Open items of other conversations»,
   id `X1`….
-- **I freni**, per gli errori del modello: due o più voci `X` diverse `high`
-  nella stessa mail → nessuna chiusura, solo suggerimenti; al più una voce
-  di un altro thread chiusa da sola per mail
-  (`CLOSURES_MAX_CROSS_THREAD_PER_MAIL`). Questo freno resta anche senza i
-  tetti per mail e per thread (tolti il 10 dic 2026).
-- **L'incerto è un suggerimento** (`low`, i freni): la card di
+- **Nessun freno in più fra thread** (10 dic 2026, decisione del
+  maintainer, insieme ai tetti per mail e per thread): un'inviata chiude da
+  sola ogni voce `X` che il modello dice `high`, come nel thread. Prima
+  c'erano due freni per gli errori del modello: due o più voci `X` diverse
+  `high` nella stessa mail → solo suggerimenti, e al più una voce di un
+  altro thread chiusa da sola per mail (`CLOSURES_MAX_CROSS_THREAD_PER_MAIL`).
+  La difesa resta quella delle condizioni qui sopra (solo `SENT`, chi può
+  chiudere, dopo la nascita, progetto in `scope_project_ids`), il giudizio
+  `high` e la rivalidazione.
+- **L'incerto è un suggerimento** (`low`): la card di
   Decide per task e richieste, «Sembra fatta · mail» per una proposta.
 - **Le tre strade**: la classificazione di una inviata (anche la copia
   gemella, `readingOf`); la rilettura (le inviate dei destinatari delle
