@@ -289,9 +289,22 @@ function withSignals(project: Project): Project {
 }
 
 /** Un progetto invisibile risponde come uno che non esiste: `null`. */
+/**
+ * Un codice col prefisso di progetto attuale (10 dic 2026): dopo WIL2 → NEW,
+ * «WIL2-12» è «NEW-12» e «WIL2» è «NEW», come gli alias del server.
+ */
+function withCurrentPrefix(code: string): string {
+  const upper = code.toUpperCase();
+  const dash = upper.indexOf("-");
+  const prefix = dash === -1 ? upper : upper.slice(0, dash);
+  const owner = state.projects.find((p) => p.formerCodes?.includes(prefix));
+  return owner ? owner.code + upper.slice(prefix.length) : upper;
+}
+
 export async function getProjectByCode(code: string): Promise<Project | null> {
   const me = await gate("getProjectByCode");
-  const project = state.projects.find((p) => p.code === code.toUpperCase());
+  const wanted = withCurrentPrefix(code);
+  const project = state.projects.find((p) => p.code === wanted);
   return project && visibleProjectIds(me).has(project.id) ? withSignals(project) : null;
 }
 
@@ -379,7 +392,8 @@ export async function countTasks(criteria?: FilterCriteria): Promise<{ count: nu
 
 export async function getTaskByCode(code: string): Promise<Task | null> {
   const me = await gate("getTaskByCode");
-  const task = state.tasks.find((t) => t.code === code.toUpperCase());
+  const wanted = withCurrentPrefix(code);
+  const task = state.tasks.find((t) => t.code === wanted);
   if (!task || !visibleProjectIds(me).has(task.projectId)) return null;
   // Aperta dal widget (area 8, F3, S-9): la conversazione da cui è nata, derivata a lettura.
   const conversation = state.supportConversations.find((c) => c.taskId === task.id);

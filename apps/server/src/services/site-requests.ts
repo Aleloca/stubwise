@@ -1,4 +1,4 @@
-import { backlogItems, backlogItemTickets, projects, widgetConversations, widgetMessages, widgets, type Db } from "@stubwise/db";
+import { backlogItems, backlogItemTickets, projects, widgetConversations, widgetMessages, widgets, withCurrentProjectCode, type Db } from "@stubwise/db";
 import { CUSTOMER_STATUS_LABELS, customerStatus, type CustomerStatus, type SiteRequest, type SiteRequestDetail } from "@stubwise/shared";
 import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { parseSupportCode, taskFacts } from "./support.js";
@@ -149,7 +149,8 @@ export async function siteRequestDetail(db: Db, widget: WidgetRow, sub: string, 
   const parsed = parseSupportCode(code);
   if (!parsed) return null;
   const projectCode = await projectCodeOf(db, widget.projectId);
-  if (parsed.projectCode !== projectCode) return null;
+  // Il link di una mail scritta prima di un cambio di codice (alias, 10 dic 2026).
+  if ((await withCurrentProjectCode(db, parsed.projectCode)) !== projectCode) return null;
   const [c] = await conversationsOf(db, widget, sub, parsed.number);
   if (!c) return null;
   const messages = await customerMessages(db, [c.id]);

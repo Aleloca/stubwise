@@ -1,6 +1,6 @@
-import { aiProviders, projects, type Db } from "@stubwise/db";
+import { aiProviders, automations, closures, projectCodeAliases, projects, releases, type Db } from "@stubwise/db";
 import { MODULE_ORDER, type ProjectModule, type UpdateProjectInput } from "@stubwise/shared";
-import { eq } from "drizzle-orm";
+import { and, eq, like, sql } from "drizzle-orm";
 import { isUniqueViolation } from "../routes/shared.js";
 import type { ChangeInput } from "./change-log.js";
 import { recordProjectChanges } from "./project-settings-log.js";
@@ -15,6 +15,30 @@ export function orderedModules(modules: readonly ProjectModule[]): ProjectModule
 export type PatchProjectResult =
   | { ok: true; row: ProjectRow }
   | { ok: false; error: "not_found" | "pulse_needs_backlog" | "code_taken" | "ai_provider_not_found" };
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/**
+ * Dopo WIL2 → NEW (10 dic 2026): WIL2 resta come alias, così i link e i
+ * riferimenti già scritti aprono ancora il progetto e nessun altro progetto
+ * può riprenderlo (le sue sequenze di automazioni e rilasci ripartirebbero da
+ * 1 e collidrebbero coi codici vecchi). I codici salvati col prefisso
+ * (automazioni `WIL2-A3`, rilasci `WIL2-V12`, il codice del rilascio nel
+ * motivo di una chiusura) passano al codice nuovo; quelli di task, richieste,
+ * pagine e file si derivano già a lettura.
+ */
+async function keepOldCode(tx: Tx, projectId: string, oldCode: string, newCode: string): Promise<void> {
+  await tx.insert(projectCodeAliases).values({ code: oldCode, projectId });
+  // I codici sono `[A-Z0-9]`: nel LIKE non c'è nulla da proteggere.
+  const prefixed = (column: typeof automations.code | typeof releases.code) =>
+    sql`${newCode} || substr(${column}, ${oldCode.length + 1})`;
+  await tx.update(automations).set({ code: prefixed(automations.code) }).where(and(eq(automations.projectId, projectId), like(automations.code, `${oldCode}-%`)));
+  await tx.update(releases).set({ code: prefixed(releases.code) }).where(and(eq(releases.projectId, projectId), like(releases.code, `${oldCode}-%`)));
+  await tx
+    .update(closures)
+    .set({ sourceCode: sql`${newCode} || substr(${closures.sourceCode}, ${oldCode.length + 1})` })
+    .where(and(eq(closures.projectId, projectId), like(closures.sourceCode, `${oldCode}-V%`)));
+}
 
 /**
  * Il `PATCH /api/projects/:projectId` (area 9, F7: estratto dalla rotta perché
@@ -45,7 +69,9 @@ export async function patchProject(db: Db, actor: ChangeInput["actor"], projectI
   if (clientName !== undefined) updates.clientName = clientName;
   if (modules !== undefined) updates.modules = orderedModules(modules);
   if (name !== undefined) updates.name = name;
-  // Codice di progetto (integrazione area 2): unico, 409 se è di un altro.
+  // Codice di progetto (integrazione area 2): unico fra i codici attuali e
+  // gli alias (10 dic 2026), 409 se è di un altro. Il cambio lo fa
+  // `keepOldCode`, nella transazione sotto.
   if (code !== undefined) updates.code = code;
   // null azzera la descrizione, una stringa la imposta; omesso lascia.
   if (description !== undefined) updates.description = description;
@@ -95,7 +121,12 @@ export async function patchProject(db: Db, actor: ChangeInput["actor"], projectI
       if (updates.backlogEnabled === false && current.pulseEnabled) updates.pulseEnabled = false;
       // Drizzle rifiuta un update senza colonne: un PATCH vuoto è una lettura.
       if (Object.keys(updates).length === 0) return { ok: true, row: current };
+      const changesCode = updates.code !== undefined && updates.code !== current.code;
+      // Si torna al proprio codice vecchio: prima via l'alias, o il trigger lo
+      // vedrebbe preso.
+      if (changesCode) await tx.delete(projectCodeAliases).where(and(eq(projectCodeAliases.code, updates.code!), eq(projectCodeAliases.projectId, current.id)));
       const [updated] = await tx.update(projects).set(updates).where(eq(projects.id, current.id)).returning();
+      if (changesCode) await keepOldCode(tx, current.id, current.code, updates.code!);
       await recordProjectChanges(tx, actor, current, updated!);
       return { ok: true, row: updated! };
     });

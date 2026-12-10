@@ -27,6 +27,8 @@ interface ServerProject {
   modules?: ProjectModule[];
   clientName?: string | null;
   kind?: "internal" | "client";
+  /** I codici vecchi (alias, 10 dic 2026); assenti da un server più vecchio. */
+  formerCodes?: string[];
 }
 
 /** I progetti esistenti sono Software con tutti e quattro i moduli (decisione del maintainer, fetta 4). */
@@ -50,6 +52,7 @@ function toProject(p: ServerProject, memberIds: string[], claudeWorking = false)
     stallThresholds: p.stallThresholds ?? DEFAULT_THRESHOLDS,
     signals: { claudeWorking },
     ...(p.description ? { description: p.description } : {}),
+    ...(p.formerCodes && p.formerCodes.length > 0 ? { formerCodes: p.formerCodes } : {}),
   };
 }
 
@@ -99,7 +102,8 @@ export async function projectSlugOf(projectId: string): Promise<string> {
 export const getProjectByCode: typeof Fake.getProjectByCode = async (code) => {
   const wanted = code.toUpperCase();
   const rows = (await appClient().projects.list()) as unknown as ServerProject[];
-  const hit = rows.find((p) => codeOf(p) === wanted);
+  // Anche un codice vecchio (alias, 10 dic 2026): la pagina poi va sull'indirizzo col codice nuovo.
+  const hit = rows.find((p) => codeOf(p) === wanted) ?? rows.find((p) => p.formerCodes?.includes(wanted));
   if (!hit) return null;
   const [members, working] = await Promise.all([hit.memberIds ?? membersOf(hit.id), claudeWorkingProjectIds()]);
   return toProject(hit, members, working.has(hit.id));

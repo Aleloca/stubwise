@@ -8,6 +8,7 @@ import {
   roles,
   users,
   type Db,
+  withCurrentProjectCode,
 } from "@stubwise/db";
 import { loadPlanWorld } from "@stubwise/notifications";
 import {
@@ -95,9 +96,19 @@ export async function canManage(db: Db | Tx, viewer: Viewer, projectId: string |
   return (await projectPermissionsFor(db as Db, viewer, projectId))?.has("automations.manage") === true;
 }
 
+/**
+ * Il codice di un'automazione col prefisso di progetto attuale: dopo WIL2 →
+ * NEW, «WIL2-A3» è «NEW-A3» (il cambio riscrive i codici, gli alias tengono
+ * vivi i link, 10 dic 2026). Le generali (`AUT-<n>`) non hanno progetto.
+ */
+export async function currentAutomationCode(db: Db | Tx, code: string): Promise<string> {
+  const upper = code.trim().toUpperCase();
+  return /^AUT-\d+$/.test(upper) ? upper : withCurrentProjectCode(db, upper);
+}
+
 /** Un'automazione per codice, se chi guarda la vede; altrimenti 404. */
 export async function visibleAutomation(db: Db | Tx, viewer: Viewer, code: string): Promise<AutomationRecord> {
-  const [a] = await db.select().from(automations).where(eq(automations.code, code.toUpperCase()));
+  const [a] = await db.select().from(automations).where(eq(automations.code, await currentAutomationCode(db, code)));
   if (!a || !seesAutomation(await seen(db, viewer), viewer, a)) throw notFound();
   return a;
 }

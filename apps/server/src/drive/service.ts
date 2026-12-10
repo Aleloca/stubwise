@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { pipeline, Transform, type Readable } from "node:stream";
-import { chatChannels, driveContentJobs, driveFileChunks, driveFiles, driveFolderLinks, driveFolders, driveOpens, projects, type Db } from "@stubwise/db";
+import { chatChannels, driveContentJobs, driveFileChunks, driveFiles, driveFolderLinks, driveFolders, driveOpens, projects, projectHasCode, type Db } from "@stubwise/db";
 import { DRIVE_READONLY_SCOPE, folderLinkExpiredSql } from "@stubwise/notifications";
 import type { EmbeddingClient } from "@stubwise/embeddings";
 import {
@@ -206,7 +206,7 @@ async function permsLookup(db: Db, viewer: Viewer): Promise<(projectId: string) 
 /** Un codice F esatto in `q` (la ricerca per codice), come condizione SQL. */
 function codeCondition(q: string): SQL | undefined {
   const m = DRIVE_CODE_RE.exec(q.trim().toUpperCase());
-  return m ? and(eq(projects.code, m[1]!), eq(driveFiles.number, Number(m[2]))) : undefined;
+  return m ? and(projectHasCode(m[1]!), eq(driveFiles.number, Number(m[2]))) : undefined;
 }
 
 /** La corsia semantica: solo passaggi davvero vicini alla domanda (distanza coseno), al più 20 file. */

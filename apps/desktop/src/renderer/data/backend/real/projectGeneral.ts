@@ -1,5 +1,5 @@
 import { ApiError } from "@stubwise/api-client";
-import type { UpdateProjectInput } from "@stubwise/shared";
+import { PROJECT_CODE_PATTERN, type UpdateProjectInput } from "@stubwise/shared";
 import { DESCRIPTION_MAX, NAME_MAX } from "../../projectSettings/limits";
 import type { ProjectSettingsView } from "../../projectSettings/reads";
 import type { ProjectResult } from "../../projectSettings/types";
@@ -31,6 +31,9 @@ function refusalOf(error: unknown): ProjectResult {
     if (error.code === "reauth_required") return { ok: false, error: "reauth_required" } as ProjectResult;
     return { ok: false, error: "forbidden" };
   }
+  // Il codice è di un altro progetto, attuale o vecchio (alias, 10 dic 2026).
+  if (error instanceof ApiError && error.status === 409 && error.code === "code_taken")
+    return { ok: false, error: "invalid", reason: "code_taken" } as ProjectResult;
   if (error instanceof ApiError && error.status === 400)
     return { ok: false, error: "invalid", reason: error.code || "input" } as ProjectResult;
   throw error;
@@ -51,6 +54,9 @@ export function aiChoicesOf(providers: Any[]): Pick<ProjectSettingsView["ai"], "
   return { choices, automaticChain: chain.map((c) => c.name) };
 }
 
+/** Il formato del codice che il server accetta (`projectCodeSchema`). */
+const CODE_RE = new RegExp(`^${PROJECT_CODE_PATTERN}$`);
+
 export function createRealProjectGeneral(api: ProjectGeneralApi) {
   async function patch(projectId: string, body: UpdateProjectInput): Promise<ProjectResult> {
     try {
@@ -64,9 +70,14 @@ export function createRealProjectGeneral(api: ProjectGeneralApi) {
   return {
     async updateProjectGeneral(
       projectId: string,
-      input: { name?: string; description?: string },
+      input: { name?: string; description?: string; code?: string },
     ): Promise<ProjectResult> {
       const body: UpdateProjectInput = {};
+      if (input.code !== undefined) {
+        const code = input.code.trim().toUpperCase();
+        if (!CODE_RE.test(code)) return { ok: false, error: "invalid", reason: "code" } as ProjectResult;
+        body.code = code;
+      }
       if (input.name !== undefined) {
         const name = input.name.trim();
         if (!name || name.length > NAME_MAX) return { ok: false, error: "invalid", reason: "name" } as ProjectResult;

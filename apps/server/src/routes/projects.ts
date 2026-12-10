@@ -40,6 +40,8 @@ import type { ProjectPermission } from "@stubwise/shared";
 import {
   aiProviders,
   projectEnvironments,
+  projectHasCode,
+  projectCodeAliases,
   projectAccess,
   projectAccessRowCounts,
   projectMembers,
@@ -288,7 +290,8 @@ export async function projectRoutes(instance: FastifyInstance): Promise<void> {
       // Fetta 4: un codice già usato è un 409 prima di creare qualunque cosa
       // (la violazione unique dentro la transazione resta l'arbitro sotto concorrenza).
       if (code !== undefined) {
-        const [taken] = await app.db.select({ id: projects.id }).from(projects).where(eq(projects.code, code));
+        // Anche un codice vecchio di un progetto (alias, 10 dic 2026) è preso.
+        const [taken] = await app.db.select({ id: projects.id }).from(projects).where(projectHasCode(code));
         if (taken) return apiError(reply, 409, "code_taken", "Another project already uses this code");
       }
 
@@ -426,10 +429,17 @@ export async function projectRoutes(instance: FastifyInstance): Promise<void> {
       const countByProject = new Map(counts.map((c) => [c.projectId, c.count]));
       const membersOf = await effectiveMemberIds(app.db, rows.map((r) => r.id));
       const pausers = await pauserNames(app.db, rows);
+      // I codici vecchi (alias, 10 dic 2026), in UNA query per l'elenco.
+      const aliases = rows.length === 0 ? [] : await app.db
+        .select({ projectId: projectCodeAliases.projectId, code: projectCodeAliases.code })
+        .from(projectCodeAliases)
+        .where(inArray(projectCodeAliases.projectId, rows.map((r) => r.id)))
+        .orderBy(projectCodeAliases.createdAt);
       return rows.map((row) => ({
         ...toPublicProject(row, pausers),
         repositoryCount: countByProject.get(row.id) ?? 0,
         memberIds: membersOf.get(row.id) ?? [],
+        formerCodes: aliases.filter((a) => a.projectId === row.id).map((a) => a.code),
       }));
     },
   );

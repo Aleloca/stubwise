@@ -36,8 +36,9 @@ import { ViewOnlyLine } from "./ViewOnly";
 
 // Progetto → Settings → General (shape project-settings.md «General»):
 // «come si chiama?». Nome e descrizione si cambiano con
-// `project.settings.manage` (lo dice `access.general` della lettura); il
-// codice è testo, con il perché non cambia mai [PS 5]. Save acceso solo con
+// `project.settings.manage` (lo dice `access.general` della lettura), e dal
+// 10 dic 2026 anche il codice: il vecchio resta come alias, i link vecchi
+// aprono ancora il progetto, e la riga sotto il campo lo dice. Save acceso solo con
 // una modifica, «Saved» accanto per 2 s; il nome nuovo arriva da solo in
 // colonna, binario e ⌘K (le aree che la scrittura ricarica). In sola
 // lettura: i valori come testo e la riga ○, nessun bottone.
@@ -75,28 +76,37 @@ function GeneralForm({ view, onReload }: { view: ProjectSettingsView; onReload: 
   const { t } = useTranslation();
   const access = view.access.general;
   const update = useUpdateProjectGeneral();
+  const toast = useToast();
   const write = useSettingsWrite(view.code, onReload);
   const [name, setName] = useState<string | null>(null);
   const [description, setDescription] = useState<string | null>(null);
+  const [code, setCode] = useState<string | null>(null);
   const [invalid, setInvalid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [justSaved, flash] = useFlash();
   const lineId = useId();
   const nameId = useId();
   const descriptionId = useId();
+  const codeId = useId();
   const draftName = name ?? view.name;
   const draftDescription = description ?? view.description;
-  const dirty = draftName !== view.name || draftDescription !== view.description;
+  const draftCode = code ?? view.code;
+  const codeChanged = draftCode !== view.code;
+  const dirty = draftName !== view.name || draftDescription !== view.description || codeChanged;
+
   const guard = useLeaveGuard(access.canEdit && dirty);
 
   // Permesso perso nel frattempo: la bozza si perde, e la frase lo dice.
-  if (!access.canEdit && (name !== null || description !== null)) {
+  if (!access.canEdit && (name !== null || description !== null || code !== null)) {
     setName(null);
     setDescription(null);
+    setCode(null);
   }
 
   async function save() {
     if (!dirty || busy) return;
+    // Formato (`code`) e codice preso, attuale o vecchio di un altro progetto
+    // (`code_taken`), li dice il livello dati: l'errore va sotto il campo.
     setBusy(true);
     setInvalid(null);
     await write.run(
@@ -105,6 +115,7 @@ function GeneralForm({ view, onReload }: { view: ProjectSettingsView; onReload: 
           projectId: view.projectId,
           ...(draftName !== view.name ? { name: draftName } : {}),
           ...(draftDescription !== view.description ? { description: draftDescription } : {}),
+          ...(codeChanged ? { code: draftCode } : {}),
         }),
       setInvalid,
       // Il seguito sta in `onDone`: vale anche dopo un Retry riuscito.
@@ -112,7 +123,11 @@ function GeneralForm({ view, onReload }: { view: ProjectSettingsView; onReload: 
         guard.clear();
         setName(null);
         setDescription(null);
+        setCode(null);
         flash();
+        // La pagina passa all'indirizzo col codice nuovo e si rimonta: «Saved»
+        // accanto al bottone non si vedrebbe, il toast sì.
+        if (codeChanged) toast.show(t("settings.general.codeSaved", { code: draftCode }));
       },
     );
     setBusy(false);
@@ -149,6 +164,12 @@ function GeneralForm({ view, onReload }: { view: ProjectSettingsView; onReload: 
   const nameError = invalid === "name" ? t("settings.general.nameError") : null;
   const descriptionError =
     invalid === "description" ? t("settings.general.descriptionError") : null;
+  const codeError =
+    invalid === "code"
+      ? t("settings.general.codeFormatError")
+      : invalid === "code_taken"
+        ? t("settings.general.codeTakenError", { next: draftCode })
+        : null;
   return (
     <form
       noValidate
@@ -204,7 +225,32 @@ function GeneralForm({ view, onReload }: { view: ProjectSettingsView; onReload: 
             )}
           </dd>
         </Row>
-        <CodeRow code={view.code} />
+        <Row label={t("settings.general.code")} htmlFor={codeId}>
+          <dd className="flex flex-col gap-1.5">
+            <input
+              id={codeId}
+              value={draftCode}
+              maxLength={6}
+              autoComplete="off"
+              spellCheck={false}
+              data-project-code
+              aria-invalid={codeError ? true : undefined}
+              aria-describedby={`${codeId}-hint${codeError ? ` ${codeId}-error` : ""}`}
+              onChange={(e) => {
+                // Maiuscole da sole, come nel dialogo «New project».
+                setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""));
+                if (invalid === "code" || invalid === "code_taken") setInvalid(null);
+              }}
+              className={`${fieldClass} num h-9 max-w-[12ch] font-semibold tracking-[0.04em]`}
+            />
+            <p id={`${codeId}-hint`} className="max-w-[62ch] text-xs text-pretty text-ink-muted">
+              {codeChanged && draftCode
+                ? t("settings.general.codeChange", { code: view.code, next: draftCode })
+                : t("settings.general.codeHint", { code: view.code })}
+            </p>
+            {codeError && <ErrorLine id={`${codeId}-error`}>{codeError}</ErrorLine>}
+          </dd>
+        </Row>
       </dl>
       <div className="mt-6 flex flex-col gap-3">
         {write.message}

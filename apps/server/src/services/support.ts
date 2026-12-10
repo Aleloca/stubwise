@@ -11,6 +11,7 @@ import {
   widgetMessages,
   widgets,
   type Db,
+  projectHasCode,
 } from "@stubwise/db";
 import {
   customerStatus,
@@ -327,7 +328,7 @@ export async function conversationByCode(db: Db, viewer: Viewer, code: string): 
     .select({ c: widgetConversations, projectCode: projects.code })
     .from(widgetConversations)
     .innerJoin(projects, eq(projects.id, widgetConversations.projectId))
-    .where(and(eq(projects.code, parsed.projectCode), eq(widgetConversations.number, parsed.number)));
+    .where(and(projectHasCode(parsed.projectCode), eq(widgetConversations.number, parsed.number)));
   if (!found) throw notFound();
   const permissions = await projectPermissionsFor(db, viewer, found.c.projectId);
   if (!permissions) throw notFound();

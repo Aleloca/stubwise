@@ -1,4 +1,4 @@
-import { projects, type Db } from "@stubwise/db";
+import { projects, currentProjectCodes, type Db } from "@stubwise/db";
 import { inArray } from "drizzle-orm";
 
 /**
@@ -43,13 +43,16 @@ export async function contextProjectIds(db: Pick<Db, "select">, list: readonly C
     return m ? [m[1]!] : [];
   });
   const byId = new Set(ids.length > 0 ? (await db.select({ id: projects.id }).from(projects).where(inArray(projects.id, ids))).map((r) => r.id) : []);
+  // Un codice vecchio (alias, 10 dic 2026) vale il codice attuale del progetto.
+  const current = await currentProjectCodes(db, codes);
   const byCode = new Map(
-    codes.length > 0 ? (await db.select({ id: projects.id, code: projects.code }).from(projects).where(inArray(projects.code, codes))).map((r) => [r.code, r.id] as const) : [],
+    current.size > 0 ? (await db.select({ id: projects.id, code: projects.code }).from(projects).where(inArray(projects.code, [...new Set(current.values())]))).map((r) => [r.code, r.id] as const) : [],
   );
   return list.map((c) => {
     if (c.kind === "project") return byId.has(c.id) ? c.id : null;
     const m = CODE.exec(c.id.toUpperCase());
-    return m ? (byCode.get(m[1]!) ?? null) : null;
+    const code = m ? current.get(m[1]!) : undefined;
+    return code ? (byCode.get(code) ?? null) : null;
   });
 }
 

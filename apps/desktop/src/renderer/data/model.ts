@@ -69,8 +69,14 @@ export type ProjectTemplate = "software" | "marketing" | "client" | "empty";
 
 export interface Project {
   id: string;
-  /** 2–4 maiuscole, univoco. */
+  /** Univoco fra i codici attuali e quelli vecchi: una lettera maiuscola, poi lettere o cifre, 2–6. */
   code: string;
+  /**
+   * I codici vecchi (10 dic 2026): dopo un cambio di codice un link col
+   * codice vecchio apre ancora il progetto, e nessun altro progetto lo
+   * riprende. Assente = nessuno.
+   */
+  formerCodes?: string[];
   name: string;
   kind: "internal" | "client";
   clientName?: string;

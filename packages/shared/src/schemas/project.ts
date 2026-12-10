@@ -392,6 +392,12 @@ export const projectListItemSchema = projectSchema.extend({
    * vecchio non lo manda.
    */
   memberIds: z.array(z.uuid()).optional(),
+  /**
+   * I codici vecchi del progetto (10 dic 2026, `project_code_aliases`): un
+   * link col codice vecchio apre ancora il progetto, e l'app lo riconosce da
+   * qui. `.default([])`: un server più vecchio non lo manda.
+   */
+  formerCodes: z.array(z.string()).default([]),
 });
 export type ProjectListItem = z.infer<typeof projectListItemSchema>;
 

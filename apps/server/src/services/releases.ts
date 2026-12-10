@@ -1,5 +1,5 @@
 import { appUrl } from "@stubwise/shared";
-import { comments, prReleaseNotes, prReviews, projects, releaseCiRuns, releaseCodeSeqs, releaseNotesWritten, releasePushes, releases, repositories, servers, ticketRepositories, tickets, type Db } from "@stubwise/db";
+import { comments, prReleaseNotes, prReviews, projects, releaseCiRuns, releaseCodeSeqs, releaseNotesWritten, releasePushes, releases, repositories, servers, ticketRepositories, tickets, withCurrentProjectCode, type Db } from "@stubwise/db";
 import { aiBudgetState, createTicket, productionForStatus, publishNotification, releaseProductionOf } from "@stubwise/notifications";
 import {
   countedReleaseRuns,
@@ -476,7 +476,8 @@ export async function releaseStatusById(db: Db, releaseId: string, now = new Dat
 }
 
 async function visibleRelease(db: Db, viewer: Viewer, code: string): Promise<ReleaseRecord> {
-  const [r] = await db.select().from(releases).where(eq(releases.code, code.toUpperCase()));
+  // Dopo WIL2 → NEW il rilascio è «NEW-V12»: il link a «WIL2-V12» lo trova ancora (alias, 10 dic 2026).
+  const [r] = await db.select().from(releases).where(eq(releases.code, await withCurrentProjectCode(db, code)));
   if (!r || !(await sees(db, viewer, r.projectId))) throw notFound();
   return r;
 }

@@ -4,7 +4,7 @@ import {
   repositories,
   ticketRepositories,
   tickets,
-  projects,
+  projectHasCode,
 } from "@stubwise/db";
 import {
   decisionRequestViewSchema,
@@ -183,7 +183,7 @@ export async function taskRoutes(instance: FastifyInstance): Promise<void> {
       const [view] = await loadTaskViews(
         app.db,
         request.user!,
-        [eq(projects.code, match[1]!.toUpperCase()), eq(tickets.number, Number(match[2]))],
+        [projectHasCode(match[1]!.toUpperCase()), eq(tickets.number, Number(match[2]))],
         1,
       );
       return view ? view.view : notFound();

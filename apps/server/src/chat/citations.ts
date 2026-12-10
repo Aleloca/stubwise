@@ -1,4 +1,4 @@
-import { backlogItems, chatMessageCitations, docPageCodes, docPages, driveFiles, driveOpens, productPages, projects, repositories, tickets, users, type Db } from "@stubwise/db";
+import { backlogItems, chatMessageCitations, docPageCodes, docPages, driveFiles, driveOpens, productPages, projects, repositories, tickets, users, currentProjectCodes, type Db } from "@stubwise/db";
 import type { ChatCitationKind, ChatCitationRef, ChatCitationView } from "@stubwise/shared";
 import { and, eq, inArray, isNull, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { projectIdsWithPermission, visibleProjectIds, isAllProjects, inProjects, inProjectsStrict } from "../auth/access.js";
@@ -300,8 +300,12 @@ export async function citeablesFromCodes(db: Db, viewer: ChatViewer, text: strin
  * risolvono con UNA chiamata e si distribuiscono per turno col codice.
  */
 export async function citeablesByCode(db: Db, viewer: ChatViewer, text: string): Promise<Map<string, Citeable>> {
-  const codes = codesIn(text);
-  if (codes.length === 0) return new Map();
+  const written = codesIn(text);
+  if (written.length === 0) return new Map();
+  // «WIL2-12» scritto prima di WIL2 → NEW cita ancora NEW-12 (alias, 10 dic
+  // 2026): si cerca col codice attuale, e la mappa resta per il codice scritto.
+  const current = await currentProjectCodes(db, written.map((c) => c.projectCode));
+  const codes = written.map((c) => ({ ...c, projectCode: current.get(c.projectCode) ?? c.projectCode }));
   const codeOf = (projectCode: string, kind: CodeKind, number: number) => codes.find((c) => c.projectCode === projectCode && c.kind === kind && c.number === number)?.code;
   const byCode = (kind: "task" | "request") =>
     codes.filter((c) => c.kind === kind).map((c) => and(eq(projects.code, c.projectCode), eq(kind === "task" ? tickets.number : backlogItems.number, c.number))!);

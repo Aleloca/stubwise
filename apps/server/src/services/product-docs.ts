@@ -1,4 +1,4 @@
-import { docPageCodes, productComments, productDocJobs, productPageBlockIds, productPageFollows, productPageImages, productPageRevisions, productPages, productWireframes, projectDecisions, projects, users, type Db } from "@stubwise/db";
+import { docPageCodes, productComments, productDocJobs, productPageBlockIds, productPageFollows, productPageImages, productPageRevisions, productPages, productWireframes, projectDecisions, projects, users, projectHasCode, type Db } from "@stubwise/db";
 import {
   DOC_CODE_RE,
   PRODUCT_PAGES_MAX,
@@ -167,7 +167,7 @@ export async function productPageByCode(db: Db, viewer: Viewer, code: string): P
   const match = DOC_CODE_RE.exec(code.trim().toUpperCase());
   if (!match) throw notFound();
   const [, projectCode, number] = match;
-  const [project] = await db.select({ id: projects.id }).from(projects).where(eq(projects.code, projectCode!));
+  const [project] = await db.select({ id: projects.id }).from(projects).where(projectHasCode(projectCode!));
   if (!project) throw notFound();
   const perms = await projectPermissionsFor(db, viewer, project.id);
   if (!perms) throw notFound();

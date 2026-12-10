@@ -131,19 +131,24 @@ describe("chi non ha project.settings.manage non scrive niente", () => {
 });
 
 describe("General", () => {
-  it("un nome vuoto è invalid; il codice non si cambia da qui", async () => {
+  it("un nome vuoto è invalid, e niente cambia (nemmeno il codice dato insieme)", async () => {
     setSessionPersonId(LAURA);
-    expect(await projectSettings.updateProjectGeneral(ACQ, { name: "   " })).toEqual({
+    expect(await projectSettings.updateProjectGeneral(ACQ, { name: "   ", code: "ZZZ" })).toEqual({
       ok: false,
       error: "invalid",
       reason: "name",
     });
-    const res = await projectSettings.updateProjectGeneral(ACQ, {
-      name: "Acquisti",
-      code: "ZZZ",
-    } as { name: string });
-    expect(res).toEqual({ ok: true });
     expect(projectOf(ACQ).code).toBe("ACQ");
+  });
+
+  // 10 dic 2026: il codice si cambia da qui; il vecchio resta fra i `formerCodes`.
+  it("il codice cambia: il vecchio fra i formerCodes, le task col prefisso nuovo, e si torna indietro", async () => {
+    setSessionPersonId(LAURA);
+    expect(await projectSettings.updateProjectGeneral(ACQ, { code: "zzz" })).toEqual({ ok: true });
+    expect(projectOf(ACQ)).toMatchObject({ code: "ZZZ", formerCodes: ["ACQ"] });
+    expect(state.tasks.filter((t) => t.projectId === ACQ).every((t) => t.code.startsWith("ZZZ-"))).toBe(true);
+    expect(await projectSettings.updateProjectGeneral(ACQ, { code: "ACQ" })).toEqual({ ok: true });
+    expect(projectOf(ACQ)).toMatchObject({ code: "ACQ", formerCodes: ["ZZZ"] });
   });
 
   it("una voce per campo cambiato: il nome con prima e dopo, la descrizione senza testo", async () => {

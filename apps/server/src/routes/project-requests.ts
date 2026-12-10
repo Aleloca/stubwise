@@ -1,5 +1,5 @@
 import { registerPersonMask } from "../services/people-known.js";
-import { backlogItems, backlogJobs, projects } from "@stubwise/db";
+import { backlogItems, backlogJobs, projects, projectHasCode } from "@stubwise/db";
 import {
   acceptBacklogItemSuggested,
   dismissBacklogItemSuggested,
@@ -94,7 +94,7 @@ export async function projectRequestRoutes(fastify: FastifyInstance): Promise<vo
       const [project] = await app.db
         .select({ id: projects.id })
         .from(projects)
-        .where(and(eq(projects.code, match[1]!.toUpperCase()), inProjects(projects.id, await visibleProjectIds(app.db, request.user!))));
+        .where(and(projectHasCode(match[1]!.toUpperCase()), inProjects(projects.id, await visibleProjectIds(app.db, request.user!))));
       if (!project) return apiError(reply, 404, "not_found", "Request not found");
       const [view] = await loadRequestViews(app.db, request.user!, [
         eq(backlogItems.projectId, project.id),

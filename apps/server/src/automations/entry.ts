@@ -1,4 +1,4 @@
-import { automationRunLog, automationRuns, automations, milestones, projects, tickets, type Db } from "@stubwise/db";
+import { automationRunLog, automationRuns, automations, milestones, projects, tickets, projectHasCode, type Db } from "@stubwise/db";
 import type { AutomationOrigin, ProjectAutomationsView } from "@stubwise/shared";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { automationRows, canManage, managesGeneral, notFound, seen, sees, seesAutomation, type Viewer } from "./model.js";
@@ -109,7 +109,7 @@ export async function automationOrigin(db: Db, viewer: Viewer, ref: { task?: str
       .select({ projectId: tickets.projectId, runId: tickets.automationRunId, number: tickets.number, code: projects.code })
       .from(tickets)
       .innerJoin(projects, eq(projects.id, tickets.projectId))
-      .where(and(eq(projects.code, m[1]!), eq(tickets.number, Number(m[2]))));
+      .where(and(projectHasCode(m[1]!), eq(tickets.number, Number(m[2]))));
     if (t) {
       projectId = t.projectId;
       runId = t.runId;
