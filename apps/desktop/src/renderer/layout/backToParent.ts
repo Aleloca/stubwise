@@ -52,6 +52,22 @@ export function trackNavigation(router: AnyRouter): () => void {
   };
 }
 
+/**
+ * Quante voci indietro sta la più vicina uguale a `href` (1 = quella prima), o
+ * null se la traccia non ce l'ha. Lista → task A → task B: il genitore di B è
+ * due voci indietro, e tornarci con `go(-2)` non lascia A dietro.
+ */
+export function stepsBackTo(router: AnyRouter, href: string): number | null {
+  const trail = trails.get(router);
+  if (!trail) return null;
+  for (let k = trail.index - 1; k >= 0; k--) {
+    const entry = trail.entries.get(k);
+    if (entry === undefined) return null;
+    if (entry === href) return trail.index - k;
+  }
+  return null;
+}
+
 /** L'indirizzo della voce prima di quella corrente, se il router lo sa. */
 export function previousHref(router: AnyRouter): string | null {
   const trail = trails.get(router);
@@ -79,9 +95,11 @@ export function useCloseToParent(): (parent: NavigateOptions) => void {
       // fino a uscire dall'app: si ignora.
       if (trail?.backPending) return;
       const target = router.buildLocation(parent as never).href;
-      if (trail && previousHref(router) === target) {
+      const steps = stepsBackTo(router, target);
+      if (trail && steps !== null) {
         trail.backPending = true;
-        router.history.back();
+        if (steps === 1) router.history.back();
+        else router.history.go(-steps);
         return;
       }
       void navigate({ ...parent, replace: true } as never);

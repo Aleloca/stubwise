@@ -1,9 +1,9 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, createMemoryHistory } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
-import { resetApi, setLatency } from "../../data/api";
+import { instance, resetApi, setLatency } from "../../data/api";
 import { state } from "../../data/store";
 import { ViewerProvider } from "../../data/viewer";
 import { createAppRouter } from "../../router";
@@ -88,5 +88,38 @@ describe("le pillole del progetto (formato compatto)", () => {
     const header = document.querySelector<HTMLElement>("[data-compact-topbar]")!;
     await userEvent.click(within(header).getByRole("button", { name: "Back" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/projects"));
+  });
+});
+
+describe("gli avvisi del progetto sopra le pillole (compatto)", () => {
+  it("STW in pausa: «‖ Queue paused by Roberta Fontana» e il tipo del progetto; ripresa, sparisce", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    renderAt("/p/STW/tasks", "p-roberta");
+    const line = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>("[data-project-notices] [data-queue-paused]");
+      if (!el) throw new Error("niente pausa");
+      return el;
+    });
+    expect(line).toHaveTextContent("Queue paused by Roberta Fontana");
+    expect(document.querySelector("[data-project-notices] [data-project-kind]")).not.toBeNull();
+    await act(async () => {
+      await instance.resumeQueue("prj-stw");
+    });
+    await waitFor(() =>
+      expect(document.querySelector("[data-project-notices] [data-queue-paused]")).toBeNull(),
+    );
+  });
+});
+
+describe("con un pannello a tutto schermo aperto", () => {
+  it("la testata non ha il suo ‹: c'è solo quello del pannello", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    renderAt("/p/MKX/tasks?task=MKX-2", "p-giulia");
+    const panel = await screen.findByRole("dialog", { name: "Task MKX-2" });
+    expect(within(panel).getByRole("button", { name: "Back" })).toBeInTheDocument();
+    const header = document.querySelector<HTMLElement>("[data-compact-topbar]")!;
+    expect(within(header).queryByRole("button", { name: "Back" })).toBeNull();
+    await userEvent.click(within(panel).getByRole("button", { name: "Back" }));
+    await waitFor(() => expect(within(header).getByRole("button", { name: "Back" })).toBeInTheDocument());
   });
 });

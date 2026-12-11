@@ -2223,9 +2223,17 @@ fatta; restano le tappe 2–5 del design, ciascuna con la sua PR. Da qui:
 - **Attraversare i 900 px rimonta la pagina** *(O)*: `AppLayout` sceglie fra
   due alberi, quindi ruotare un iPad (820 ↔ 1180) o stringere la finestra
   rimonta pagina e pannelli: indirizzo e pannello aperto restano, il testo
-  non salvato di un campo no. Tenere pagina e host nella stessa posizione
+  non salvato di un campo no, e nemmeno il riquadro di Claude aperto (si
+  chiude) e lo stato locale delle pagine (ad esempio `sideOpen` di
+  `RefineView`). Tenere pagina e host nella stessa posizione
   dell'albero nei due gusci è da fare quando una tappa tocca i campi di
   scrittura (tappa 2).
+- **iPhone Pro Max in orizzontale prendono il formato largo** *(O, review
+  della #208)*: a 932/956 px sono sopra la soglia dei 900. Il guscio largo
+  rientra dalle aree sicure ai lati, ma i pannelli sovrapposti
+  (`fixed right-0`, e così notifiche e riquadro di Claude larghi) non ne
+  tengono conto e finiscono sotto la tacca a destra. Da sistemare (o
+  alzare la soglia in orizzontale) con la tappa 2.
 - **`check:compact` in CI** *(O)*: oggi a mano prima della PR (la CI non ha
   il prototipo acceso); da valutare in una tappa successiva.
 

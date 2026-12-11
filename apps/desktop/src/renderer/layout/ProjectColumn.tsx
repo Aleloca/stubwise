@@ -45,13 +45,17 @@ function sectionsOf(project: Project) {
   return PROJECT_SECTIONS.filter((s) => !("module" in s) || project.modules.includes(s.module));
 }
 
-function Header({ code, project }: { code: string; project?: Project | null }) {
+/** «Client · Nome» o «Internal»: il tipo del progetto, sotto il nome. */
+export function useProjectKind(project?: Project | null): string | null {
   const { t } = useTranslation();
-  const kind = project
-    ? project.kind === "client"
-      ? [t("column.client"), project.clientName].filter(Boolean).join(" · ")
-      : t("column.internal")
-    : null;
+  if (!project) return null;
+  return project.kind === "client"
+    ? [t("column.client"), project.clientName].filter(Boolean).join(" · ")
+    : t("column.internal");
+}
+
+function Header({ code, project }: { code: string; project?: Project | null }) {
+  const kind = useProjectKind(project);
   return (
     <header className="relative shrink-0 border-b border-rule px-4 pt-4 pb-3">
       {/* Gli avvisi del progetto, sulla riga del codice (shape alerts.md [A 14]). */}
@@ -88,7 +92,7 @@ function Header({ code, project }: { code: string; project?: Project | null }) {
  * Va a capo, non si tronca. Il budget qui non si dice: vale per tutta
  * l'istanza, lo dice ogni controllo che ferma.
  */
-function QueuePausedLine({ projectId }: { projectId: string }) {
+export function QueuePausedLine({ projectId }: { projectId: string }) {
   const { t, i18n } = useTranslation();
   // La sola pausa: col budget raggiunto si legge lo stesso (il budget vince sugli avvii).
   const pause = useQueuePause(projectId).data ?? null;

@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { resetApi, setLatency } from "../../data/api";
+import { queryKeys } from "../../data/queries";
 import { state } from "../../data/store";
 import { ViewerProvider } from "../../data/viewer";
 import { COMPACT_QUERY } from "../../layout/compact";
@@ -11,10 +12,13 @@ import { createAppRouter } from "../../router";
 import { setMatchMedia } from "../../test/setup";
 import { ThemeProvider } from "../../theme/ThemeProvider";
 
+let client: QueryClient;
+
 function renderAt(path: string, personId = "p-giulia") {
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider client={client}>
       <ViewerProvider initialPersonId={personId}>
         <ThemeProvider>
           <RouterProvider router={router} />
@@ -65,9 +69,10 @@ describe("Altro (formato compatto)", () => {
     state.vault.active = false;
     renderAt("/more", "p-roberta");
     const off = await list();
-    // Le letture sono arrivate (le righe di Altro ci sono), la Cassaforte no.
-    await within(off).findByRole("link", { name: "Calendar" });
-    await new Promise((r) => setTimeout(r, 30));
+    // La lettura della voce della Cassaforte è arrivata (e dice «no»), poi si guarda.
+    await waitFor(() =>
+      expect(client.getQueryData(queryKeys.vaultEntry("p-roberta"))).toMatchObject({ show: false }),
+    );
     expect(within(off).queryByRole("link", { name: /^Vault/ })).toBeNull();
   });
 

@@ -71,8 +71,11 @@ riprese così come sono da quell'app, non come dettagli del CSS del web.
 ## Quando scatta
 
 **Formato compatto sotto i 900 px di larghezza** (mia scelta: copre tutti i
-telefoni, anche in orizzontale, e gli iPad in verticale — 768/810/820/834;
-sopra, binario + colonna + 596 px di contenuto reggono). Una costante sola,
+telefoni in verticale, quasi tutti in orizzontale, e gli iPad in verticale —
+768/810/820/834; sopra, binario + colonna + 596 px di contenuto reggono).
+Fanno eccezione gli iPhone Pro Max in orizzontale (932/956 px), che prendono
+il formato largo: vedi il registro dei rimandi (corretto l'11 dic dopo la
+review della tappa 1). Una costante sola,
 `COMPACT_QUERY = "(max-width: 899px)"`, accanto a `DOCKED_PANEL_QUERY` in
 `layout/useDetailPanel.ts` o in un modulo suo, letta con `useMediaQuery` e
 con la variante Tailwind corrispondente (un `@custom-variant compact` in

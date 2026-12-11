@@ -7,6 +7,7 @@ import { unreadCount } from "../../notifications/time";
 import { useCloseToParent } from "../backToParent";
 import { CLAUDE_PANEL_ID, openClaudePanel, useClaudePanelStatus } from "../claudePanel/panelEvents";
 import { BackIcon, BellIcon, SearchIcon } from "../icons";
+import { useFullscreenPanelOpen } from "../useDetailPanel";
 import { openNotifications, openPalette } from "../useShortcuts";
 import { CompactContextSheet, contextSheetOf } from "./CompactContextSheet";
 import { compactParentOf } from "./compactRoutes";
@@ -79,7 +80,9 @@ function ClaudeButton() {
 export function CompactTopBar({ title, after }: { title?: ReactNode; after?: ReactNode }) {
   const { t } = useTranslation();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const parent = compactParentOf(pathname);
+  // Con un pannello a tutto schermo aperto il ‹ è suo: qui non se ne mostra un secondo.
+  const panelOpen = useFullscreenPanelOpen();
+  const parent = panelOpen ? null : compactParentOf(pathname);
   const closeToParent = useCloseToParent();
   const fallbackTitle = useCompactTitle();
   const { data: notifications } = useNotifications();

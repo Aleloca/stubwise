@@ -5,6 +5,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -31,6 +32,28 @@ export const DOCKED_PANEL_QUERY = "(min-width: 1200px)";
  */
 export function forcesOverlay(pathname: string): boolean {
   return /^\/(p\/[^/]+\/)?planning\/?$/.test(pathname);
+}
+
+// Quanti pannelli a tutto schermo sono aperti: la testata compatta, finché
+// ce n'è uno, non mostra il suo ‹ (il pannello ha il proprio, e chiudere
+// viene prima di salire di livello).
+let fullscreenOpen = 0;
+const fullscreenListeners = new Set<() => void>();
+function setFullscreenOpen(delta: number) {
+  fullscreenOpen += delta;
+  for (const l of fullscreenListeners) l();
+}
+
+/** Vero finché un pannello di dettaglio è aperto a tutto schermo. */
+export function useFullscreenPanelOpen(): boolean {
+  return useSyncExternalStore(
+    (l) => {
+      fullscreenListeners.add(l);
+      return () => fullscreenListeners.delete(l);
+    },
+    () => fullscreenOpen > 0,
+    () => false,
+  );
 }
 
 export const DETAIL_PANEL_MIN_WIDTH = 320;
@@ -177,6 +200,11 @@ export function DetailPanel({
   const storageKey = detailPanelWidthKey(personId);
   const [stored, setStored] = useState<number | null>(() => readWidth(storageKey));
   const fullscreen = mode === "fullscreen";
+  useEffect(() => {
+    if (!fullscreen) return;
+    setFullscreenOpen(1);
+    return () => setFullscreenOpen(-1);
+  }, [fullscreen]);
   const width = stored ?? defaultWidth ?? DEFAULT_WIDTH[fullscreen ? "overlay" : mode];
   const panel = useRef<HTMLElement>(null);
   const drag = useRef<{ x: number; width: number; pointerId: number } | null>(null);

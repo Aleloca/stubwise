@@ -69,6 +69,24 @@ describe.each([
     expect(panel.getAttribute("data-sheet")).toBe(expected);
   });
 
+  it("compatto: il riquadro di Claude si chiude quando l'indirizzo cambia sotto di lui", async () => {
+    const router = renderAt("/home");
+    await screen.findByRole("main");
+    act(() => openClaudePanel({ mode: "open" }));
+    await waitFor(() =>
+      expect(document.querySelector('[data-claude-panel="open"]')).not.toBeNull(),
+    );
+    await act(() => router.navigate({ to: "/mail" } as never));
+    if (compact) {
+      await waitFor(() =>
+        expect(document.querySelector('[data-claude-panel="closed"]')).not.toBeNull(),
+      );
+    } else {
+      // Largo il riquadro sta accanto alla pagina: resta aperto, come prima.
+      expect(document.querySelector('[data-claude-panel="open"]')).not.toBeNull();
+    }
+  });
+
   it("il riquadro di Claude: a tutto schermo, senza larghezza propria", async () => {
     renderAt("/home");
     await screen.findByRole("main");

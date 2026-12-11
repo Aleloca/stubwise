@@ -189,6 +189,17 @@ export function ClaudePanelHost() {
 
   const close = useCallback(() => setOpen(false), []);
 
+  // Nel compatto il riquadro copre tutto: un indirizzo che cambia (un link in
+  // una risposta, «Open in builder», il commento di una doc) è partito da
+  // lui, e la pagina nuova va vista. Si chiude.
+  const href = useRouterState({ select: (s) => s.location.href });
+  const lastHref = useRef(href);
+  useEffect(() => {
+    if (href === lastHref.current) return;
+    lastHref.current = href;
+    if (compact) setOpen(false);
+  }, [href, compact]);
+
   // Il fuoco: all'apertura nella casella, alla chiusura a chi l'ha aperto (il
   // bottone del binario, o ciò che aveva il fuoco prima di ⌘J). Si legge al
   // fotogramma dopo l'apertura: dalla palette il fuoco è già tornato dov'era.

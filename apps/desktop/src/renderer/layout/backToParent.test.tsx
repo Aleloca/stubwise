@@ -91,3 +91,17 @@ describe("un doppio tocco su ‹ torna indietro una volta sola", () => {
     }
   });
 });
+
+describe("lista → task A → task B → ‹", () => {
+  it("torna alla voce della lista (go(-2)): indietro dopo non riapre A", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    const { router } = renderAt("/p/MKX/tasks");
+    await act(() => router.navigate({ to: "/p/MKX/tasks", search: { task: "MKX-2" } } as never));
+    await act(() => router.navigate({ to: "/p/MKX/tasks", search: { task: "MKX-3" } } as never));
+    const panel = await screen.findByRole("dialog", { name: "Task MKX-3" });
+    await userEvent.click(panel.querySelector<HTMLButtonElement>('button[aria-label="Back"]')!);
+    await waitFor(() => expect(href(router)).toBe("/p/MKX/tasks"));
+    // La lista era la prima voce: dietro non c'è più niente (nessuna A).
+    expect(router.history.canGoBack()).toBe(false);
+  });
+});
