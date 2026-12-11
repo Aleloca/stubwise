@@ -40,10 +40,11 @@ import { useToday } from "../../data/clock";
 
 /** Il bottone-valore di un campo modificabile: il valore com'è, tinta e freccia al passaggio. */
 export const fieldButton =
-  "group/field -mx-1.5 flex h-8 max-w-[calc(100%+12px)] min-w-0 items-center gap-1.5 rounded-md px-1.5 text-sm text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-expanded:bg-ink/8";
+  "group/field -mx-1.5 flex h-8 compact:min-h-11 max-w-[calc(100%+12px)] min-w-0 items-center gap-1.5 rounded-md px-1.5 text-sm text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-expanded:bg-ink/8";
 
 export const hoverChevron = (
-  <span className="opacity-0 transition-opacity duration-[var(--duration-fast)] group-hover/field:opacity-100 group-aria-expanded/field:opacity-100">
+  // Nel compatto sempre visibile: al tocco non c'è passaggio del mouse (regola 2).
+  <span className="opacity-0 transition-opacity duration-[var(--duration-fast)] group-hover/field:opacity-100 group-aria-expanded/field:opacity-100 compact:opacity-100">
     <Chevron />
   </span>
 );
@@ -52,7 +53,7 @@ export const hoverChevron = (
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="contents">
-      <dt className="flex h-8 items-center text-sm text-ink-muted">{label}</dt>
+      <dt className="flex h-8 items-center text-sm text-ink-muted compact:h-11">{label}</dt>
       <dd className="flex min-h-8 min-w-0 items-center">{children}</dd>
     </div>
   );
