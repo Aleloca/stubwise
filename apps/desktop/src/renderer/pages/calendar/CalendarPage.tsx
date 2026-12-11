@@ -24,6 +24,7 @@ import { openOnGoogle } from "../mail/mailFeatures";
 import { CALENDAR_HOME } from "./googleLinks";
 import { COMPACT_DEFAULT_VIEW, DEFAULT_VIEW, calendarSearch, canStep, clampDay, resolveCalendar, touchesEdge, viewSpan, windowDays, type CalendarSearch } from "./calendarParams";
 import { useCompact } from "../../layout/compact";
+import { useCloseToParent } from "../../layout/backToParent";
 import { Dialog } from "../../tasks-ui/Dialog";
 import { MiniMonth } from "./MiniMonth";
 import { CalendarToolbar } from "./CalendarToolbar";
@@ -157,8 +158,17 @@ export function CalendarPage() {
     (id: string) => setSearch({ event: id, series: undefined }),
     [setSearch],
   );
+  const closeToParent = useCloseToParent();
   const closePanel = useCallback(() => {
     const id = search.event;
+    // Nel compatto chiudere torna indietro (tappa 3, la voce del registro); largo come prima.
+    if (compact && id) {
+      closeToParent({
+        to: "/calendar",
+        search: (prev: Record<string, unknown>) => ({ ...prev, event: undefined, series: undefined }),
+      } as never);
+      return;
+    }
     setSearch({ event: undefined, series: undefined });
     if (id) {
       requestAnimationFrame(() =>
@@ -167,7 +177,7 @@ export function CalendarPage() {
           ?.focus({ preventScroll: true }),
       );
     }
-  }, [search.event, setSearch]);
+  }, [search.event, setSearch, compact, closeToParent]);
 
   const newMeeting = useCallback(
     (start?: EditorStart) => {
@@ -406,6 +416,7 @@ export function CalendarPage() {
                       event: e,
                     })
                   }
+                  onMoveTo={compact && calendarWrites() ? setMovingTo : undefined}
                   onSeries={(id) => setSearch({ series: id, event: undefined })}
                   announce={announce}
                 />

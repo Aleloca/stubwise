@@ -1,7 +1,8 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetApi, setLatency } from "../../data/api";
+import { state } from "../../data/store";
 import { COMPACT_QUERY } from "../../layout/compact";
 import { renderRoute } from "../../test/renderRoute";
 import { setMatchMedia } from "../../test/setup";
@@ -39,5 +40,76 @@ describe("il Calendario nel compatto: giorno e mese come selettore", () => {
     await user.click(within(sheet).getByRole("button", { name: /^Tuesday, October 27/ }));
     await waitFor(() => expect((router.state.location.search as { date?: string }).date).toBe("2026-10-27"));
     expect(screen.queryByRole("dialog", { name: "Choose a day" })).toBeNull();
+  });
+});
+
+const ev = (id: string) => state.calendarEvents.find((e) => e.id === id)!;
+const panel = () =>
+  waitFor(() => {
+    const el = document.querySelector<HTMLElement>('[data-detail-panel][data-mode="fullscreen"]');
+    if (!el) throw new Error("dettaglio non aperto");
+    return el;
+  });
+
+describe("il Calendario nel compatto: spostare e creare senza trascinare", () => {
+  it("«Move to…» dal dettaglio sposta l'evento", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    const user = userEvent.setup();
+    renderRoute("/calendar?event=ev-aud-go-live-sofia", "p-giulia");
+    const el = await panel();
+    await user.click(await within(el).findByRole("button", { name: "Move to…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Move Go-live plan with Sofia" });
+    fireEvent.change(within(dialog).getByLabelText("Start"), { target: { value: "15:00" } });
+    await user.click(within(dialog).getByRole("button", { name: "Move" }));
+    await waitFor(() =>
+      expect(ev("ev-aud-go-live-sofia")).toMatchObject({ startsAt: "2026-10-23T15:00:00Z" }),
+    );
+  });
+
+  it("un evento di una serie chiede «solo questo o tutta la serie» (Review 4)", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    const user = userEvent.setup();
+    renderRoute("/calendar?event=ev-stw-standup-2026-10-23", "p-laura");
+    const el = await panel();
+    await user.click(await within(el).findByRole("button", { name: "Move to…" }));
+    const dialog = await screen.findByRole("dialog", { name: /^Move / });
+    fireEvent.change(within(dialog).getByLabelText("Start"), { target: { value: "15:00" } });
+    await user.click(within(dialog).getByRole("button", { name: "Move" }));
+    expect(await screen.findByRole("dialog", { name: "Move recurring event" })).toBeInTheDocument();
+  });
+
+  it("aperto da un link, ‹ torna alla vista del giorno e non esce dall'app (Review 5)", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    const user = userEvent.setup();
+    const router = renderRoute("/calendar?event=ev-aud-go-live-sofia", "p-giulia");
+    const el = await panel();
+    await user.click(within(el).getByRole("button", { name: "Back" }));
+    await waitFor(() => expect((router.state.location.search as { event?: string }).event).toBeUndefined());
+    expect(router.state.location.pathname).toBe("/calendar");
+    expect(await view("Day")).toHaveAttribute("aria-checked", "true");
+  });
+
+  it("aperto dalla vista giorno, ‹ torna indietro nella cronologia", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    const user = userEvent.setup();
+    const router = renderRoute("/calendar?date=2026-10-23", "p-giulia");
+    await user.click(await screen.findByRole("button", { name: /^Go-live plan with Sofia/ }));
+    const el = await panel();
+    const opened = router.state.location.href;
+    await user.click(within(el).getByRole("button", { name: "Back" }));
+    await waitFor(() => expect((router.state.location.search as { event?: string }).event).toBeUndefined());
+    // Indietro, non una voce nuova: avanti riporta all'evento.
+    router.history.forward();
+    await waitFor(() => expect(router.state.location.href).toBe(opened));
+  });
+
+  it("«New meeting» apre l'editor a tutto schermo, coi campi data e ora a tutta larghezza", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    const user = userEvent.setup();
+    renderRoute("/calendar", "p-giulia");
+    await user.click(await screen.findByRole("button", { name: "New meeting" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveAttribute("data-sheet", "fullscreen");
+    expect(within(dialog).getByLabelText("Date")).toHaveClass("compact:w-full");
   });
 });

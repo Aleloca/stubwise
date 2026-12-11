@@ -79,7 +79,7 @@ export function MoveToDialog({
             min={win.first}
             max={win.last}
             onChange={(e) => setDate(e.target.value)}
-            className={`${inputClass} num w-40`}
+            className={`${inputClass} num w-40 compact:w-full`}
           />
         </DialogField>
         {!event.allDay && (
@@ -90,7 +90,7 @@ export function MoveToDialog({
               step={900}
               value={time}
               onChange={(e) => setTime(e.target.value)}
-              className={`${inputClass} num w-28`}
+              className={`${inputClass} num w-28 compact:w-full`}
             />
           </DialogField>
         )}

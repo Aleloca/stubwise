@@ -380,7 +380,7 @@ export function EventEditor({
                   setDate(ev.target.value);
                   if (toDate < ev.target.value) setToDate(ev.target.value);
                 }}
-                className={`${inputClass} num h-9 w-40`}
+                className={`${inputClass} num h-9 w-40 compact:w-full`}
               />
             </DialogField>
             {allDay ? (
@@ -392,7 +392,7 @@ export function EventEditor({
                   min={date}
                   max={win.last}
                   onChange={(ev) => setToDate(ev.target.value)}
-                  className={`${inputClass} num h-9 w-40`}
+                  className={`${inputClass} num h-9 w-40 compact:w-full`}
                 />
               </DialogField>
             ) : (
@@ -404,13 +404,13 @@ export function EventEditor({
                     step={900}
                     value={time}
                     onChange={(ev) => setTime(ev.target.value)}
-                    className={`${inputClass} num h-9 w-28`}
+                    className={`${inputClass} num h-9 w-28 compact:w-full`}
                   />
                 </DialogField>
                 <DialogField label={t("calendar.editor.duration")}>
                   <SelectMenu
                     label={t("calendar.editor.duration")}
-                    width="w-32"
+                    width="w-32 compact:w-full"
                     value={duration}
                     options={[
                       ...DURATIONS.map((d) => ({ value: d, text: durationLabel(d) })),
@@ -427,7 +427,7 @@ export function EventEditor({
                       step={900}
                       value={endTime}
                       onChange={(ev) => setEndTime(ev.target.value)}
-                      className={`${inputClass} num h-9 w-28`}
+                      className={`${inputClass} num h-9 w-28 compact:w-full`}
                     />
                   </DialogField>
                 )}

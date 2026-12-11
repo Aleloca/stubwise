@@ -81,12 +81,15 @@ export function EventDetail({
   eventId,
   onClose,
   onEdit,
+  onMoveTo,
   onSeries,
   announce,
 }: {
   eventId: string;
   onClose: () => void;
   onEdit: (event: CalendarEventDetail) => void;
+  /** «Move to…» accanto a «Edit»: nel compatto, dove il blocco non si trascina (tappa 3). */
+  onMoveTo?: (event: CalendarEventDetail) => void;
   onSeries: (seriesId: string) => void;
   announce: (message: string) => void;
 }) {
@@ -131,6 +134,7 @@ export function EventDetail({
       <Detail
         e={query.data}
         onEdit={onEdit}
+        onMoveTo={onMoveTo}
         onSeries={onSeries}
         announce={announce}
         onDeleted={onClose}
@@ -142,12 +146,14 @@ export function EventDetail({
 function Detail({
   e,
   onEdit,
+  onMoveTo,
   onSeries,
   announce,
   onDeleted,
 }: {
   e: CalendarEventDetail;
   onEdit: (event: CalendarEventDetail) => void;
+  onMoveTo?: (event: CalendarEventDetail) => void;
   onSeries: (seriesId: string) => void;
   announce: (message: string) => void;
   onDeleted: () => void;
@@ -444,6 +450,11 @@ function Detail({
           </button>
           {canEditEvent(e) && (
             <span className="ml-auto flex items-center gap-1">
+              {onMoveTo && (
+                <button type="button" className={smallSecondary} onClick={() => onMoveTo(e)}>
+                  {t("calendar.moveTo.item")}
+                </button>
+              )}
               <button type="button" className={smallSecondary} onClick={() => onEdit(e)}>
                 {t("calendar.detail.edit")}
               </button>

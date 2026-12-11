@@ -416,7 +416,8 @@ function TimeGrid({
                       )}
                       {canEditEvent(original) && !moving && minutes >= 30 && (
                         <span
-                          className="absolute top-0.5 right-0.5 z-10 opacity-0 transition-opacity duration-[var(--duration-fast)] group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100"
+                          // Nel compatto il «⋯» del blocco non c'è: «Move to…» sta nel dettaglio, a un tocco.
+                          className="absolute top-0.5 right-0.5 z-10 opacity-0 compact:hidden transition-opacity duration-[var(--duration-fast)] group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100"
                           onPointerDown={(e) => e.stopPropagation()}
                         >
                           <MenuButton
