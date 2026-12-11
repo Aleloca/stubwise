@@ -141,7 +141,7 @@ export function DetailSkeleton() {
         {t("taskUi.states.loading")}
       </span>
       <span className={`h-3 w-24 ${bar}`} />
-      <span className={`h-7 w-96 ${bar}`} />
+      <span className={`h-7 w-96 max-w-full ${bar}`} />
       <span className={`h-3 w-72 ${bar}`} />
       <div className="mt-6 flex flex-col border-t border-rule">
         {[62, 48, 71, 40].map((w) => (

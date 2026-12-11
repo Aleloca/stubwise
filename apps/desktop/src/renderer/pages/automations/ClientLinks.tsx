@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCompact } from "../../layout/compact";
 import {
   useClientLinks,
   useClientSuggestions,
@@ -35,8 +36,9 @@ import { codeClass } from "./shared";
 const SEARCH_FROM = 20;
 
 // Cliente · Chiave · Progetto · Aggiunta da · «⋯»; sotto 1100 px cade «Added by».
+// Nel compatto una scheda: cliente, chiave e progetto uno sotto l'altro, «⋯» a destra.
 const cols =
-  "grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)_40px] items-center gap-3 max-[1100px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_40px]";
+  "grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)_40px] items-center gap-3 max-[1100px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_40px] compact:grid-cols-[minmax(0,1fr)_44px]! compact:gap-y-0.5 compact:py-2";
 
 /** La chiave come la riconoscono le sorgenti: un dominio email, o un id del CRM. */
 function keyWords(key: string, t: (k: string, o?: Record<string, unknown>) => string) {
@@ -88,7 +90,7 @@ function AddRow({ links, onDone }: { links: ClientLinkView[]; onDone: () => void
   // «From recent events» ([A 11]): i clienti arrivati con gli eventi che la tabella non ha.
   const suggestions = (useClientSuggestions().data ?? []).slice(0, 4);
   return (
-    <div data-add-client className={`${cols} border-b border-rule bg-ink/4 px-2 py-2`}>
+    <div data-add-client className={`${cols} border-b border-rule bg-ink/4 px-2 py-2 compact:grid-cols-1!`}>
       <input
         autoFocus
         aria-label={t("automations.clients.client")}
@@ -168,6 +170,7 @@ function AddRow({ links, onDone }: { links: ClientLinkView[]; onDone: () => void
 
 function LinkRow({ link }: { link: ClientLinkView }) {
   const { t, i18n } = useTranslation();
+  const compact = useCompact();
   const adder = usePeople().data?.find((p) => p.id === link.addedById);
   const toast = useToast();
   const project = useProjects().data?.find((p) => p.id === link.projectId);
@@ -188,7 +191,7 @@ function LinkRow({ link }: { link: ClientLinkView }) {
       className={`${cols} group min-h-10 border-b border-rule px-2 hover:bg-ink/4`}
     >
       <span className="truncate text-md text-ink">{link.clientName}</span>
-      <span className="truncate text-sm text-ink-muted">{keyWords(link.clientKey, t)}</span>
+      <span className="truncate text-sm text-ink-muted compact:col-start-1">{keyWords(link.clientKey, t)}</span>
       {changing ? (
         <ProjectSelect
           value={link.projectId}
@@ -207,19 +210,19 @@ function LinkRow({ link }: { link: ClientLinkView }) {
           }
         />
       ) : link.projectVisible && project ? (
-        <span className="flex min-w-0 items-baseline gap-2">
+        <span className="flex min-w-0 items-baseline gap-2 compact:col-start-1">
           <span className={codeClass}>{project.code}</span>
           <span className="truncate text-sm text-ink-muted">{project.name}</span>
         </span>
       ) : (
-        <span data-hidden-project className="text-sm text-ink-faint">
+        <span data-hidden-project className="text-sm text-ink-faint compact:col-start-1">
           {t("automations.clients.hidden")}
         </span>
       )}
       <span
         data-added-by
         title={link.addedAt ? shortDate(link.addedAt, i18n.language) : undefined}
-        className="flex min-w-0 items-center gap-2 text-sm text-ink-muted max-[1100px]:hidden"
+        className="flex min-w-0 items-center gap-2 text-sm text-ink-muted max-[1100px]:hidden compact:hidden"
       >
         {adder ? (
           <>
@@ -234,7 +237,9 @@ function LinkRow({ link }: { link: ClientLinkView }) {
         menuLabel={t("automations.clients.menu", { client: link.clientName })}
         ariaLabel={t("automations.clients.menu", { client: link.clientName })}
         align="right"
-        className={`${quietButton} h-7 w-7 justify-center px-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100`}
+        portal={compact}
+        wrapperClassName={compact ? "col-start-2 row-span-3 row-start-1 inline-flex self-center" : undefined}
+        className={`${quietButton} justify-center px-0 ${compact ? "size-11" : "h-7 w-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"}`}
         label={<MoreGlyph />}
       >
         {(close) => (
@@ -357,7 +362,7 @@ export function ClientLinks() {
           <div>
             <div
               aria-hidden="true"
-              className={`${cols} border-b border-rule px-2 pb-1.5 text-xs font-semibold text-ink-muted`}
+              className={`${cols} border-b border-rule px-2 pb-1.5 text-xs font-semibold text-ink-muted compact:hidden`}
             >
               <span>{t("automations.clients.client")}</span>
               <span>{t("automations.clients.key")}</span>

@@ -2,6 +2,7 @@ import { useSearch } from "@tanstack/react-router";
 import { isAppBuild } from "../../data/build";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCompact } from "../../layout/compact";
 import {
   useAutomationRuns,
   useAutomations,
@@ -36,6 +37,8 @@ import { StatusWord } from "./SourcePanel";
 
 function SourceRow({ source, open }: { source: AutomationSourceView; open: boolean }) {
   const { t, i18n } = useTranslation();
+  // Nel compatto le azioni (al passaggio sul Mac) stanno in vista, sotto la riga.
+  const compact = useCompact();
   const people = usePeople().data;
   const automations = useAutomations().data;
   const runs = useAutomationRuns().data;
@@ -84,7 +87,7 @@ function SourceRow({ source, open }: { source: AutomationSourceView; open: boole
         onClick={() => openSource(open ? undefined : source.id)}
         className="flex min-h-14 w-full flex-col justify-center gap-0.5 rounded-md px-3 py-2 text-left transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-[current=true]:bg-ink/10"
       >
-        <span className="flex min-w-0 items-center gap-3 pr-48">
+        <span className="flex min-w-0 items-center gap-3 pr-48 compact:flex-wrap compact:pr-0">
           <SourceGlyph kind={source.kind} />
           <span className="truncate text-md text-ink">{source.name}</span>
           <StatusWord status={source.status} />
@@ -99,7 +102,7 @@ function SourceRow({ source, open }: { source: AutomationSourceView; open: boole
           {brings} · {when} · {usedBy}
         </span>
       </button>
-      <span className="absolute top-2.5 right-3 flex items-center gap-1">
+      <span className="absolute top-2.5 right-3 flex items-center gap-1 compact:static compact:flex-wrap compact:px-3 compact:pb-2 compact:[&_button]:h-11">
         {source.status !== "connected" ? (
           <>
             {/* Spento, col perché in tooltip (shape sources [A 9]). «Simulate» è
@@ -107,7 +110,7 @@ function SourceRow({ source, open }: { source: AutomationSourceView; open: boole
             {!isAppBuild() && (
               <span
                 title={t("automations.sources.simulateOff", { name: source.name })}
-                className="opacity-0 transition-opacity duration-[var(--duration-fast)] ease-out group-focus-within:opacity-100 group-hover:opacity-100"
+                className={compact ? "" : "opacity-0 transition-opacity duration-[var(--duration-fast)] ease-out group-focus-within:opacity-100 group-hover:opacity-100"}
               >
                 <button
                   type="button"
@@ -134,7 +137,7 @@ function SourceRow({ source, open }: { source: AutomationSourceView; open: boole
           </>
         ) : isAppBuild() ? null : (
           // «Simulate» e «Disconnect» (il solo voce del «⋯»): solo nel prototipo (F4).
-          <span className="flex items-center gap-1 opacity-0 transition-opacity duration-[var(--duration-fast)] ease-out group-focus-within:opacity-100 group-hover:opacity-100">
+          <span className={`flex items-center gap-1 ${compact ? "" : "opacity-0 transition-opacity duration-[var(--duration-fast)] ease-out group-focus-within:opacity-100 group-hover:opacity-100"}`}>
             <MenuButton
               menuLabel={t("automations.sources.simulate")}
               align="right"

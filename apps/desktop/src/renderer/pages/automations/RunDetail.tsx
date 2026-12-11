@@ -2,6 +2,7 @@ import { automationAvailability } from "../../data/integration";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCompact } from "../../layout/compact";
 import {
   useAutomationRun,
   useAutomations,
@@ -84,6 +85,7 @@ function StartedLine({
 
 export function RunDetail({ runId, entry }: { runId: string; entry?: string }) {
   const { t } = useTranslation();
+  const compact = useCompact();
   const toast = useToast();
   const names = useNames();
   const query = useAutomationRun(runId);
@@ -171,11 +173,12 @@ export function RunDetail({ runId, entry }: { runId: string; entry?: string }) {
                     .join(", ")}
             </span>
           </p>
-          <div className="flex items-start gap-4">
-            <h1 className="min-w-0 flex-1 text-2xl font-semibold text-ink [overflow-wrap:anywhere]">
+          {/* Nel compatto il titolo sta sopra, stato e azioni sotto. */}
+          <div className="flex items-start gap-4 compact:flex-col compact:gap-2">
+            <h1 className="min-w-0 flex-1 text-2xl font-semibold text-ink [overflow-wrap:anywhere] compact:w-full">
               {runTitle(run, t)}
             </h1>
-            <div className="flex shrink-0 items-center gap-2 pt-0.5">
+            <div className="flex shrink-0 items-center gap-2 pt-0.5 compact:flex-wrap compact:[&>button]:h-11">
               <RunStatusWord
                 status={run.status}
                 mine={run.permissions.approve || run.permissions.chooseProject}
@@ -193,7 +196,8 @@ export function RunDetail({ runId, entry }: { runId: string; entry?: string }) {
                 menuLabel={t("automations.detail.more")}
                 ariaLabel={t("automations.detail.more")}
                 align="right"
-                className={`${quietButton} w-8 justify-center px-0`}
+                portal={compact}
+                className={`${quietButton} w-8 justify-center px-0 compact:size-11`}
                 label={<MoreGlyph />}
               >
                 {(close) => (

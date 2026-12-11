@@ -79,7 +79,7 @@ function Branch({
   const shown = open || ctx.expandAll;
   if (steps.length === 0 && step.kind !== "condition") return null;
   return (
-    <li className="ml-2 border-l border-rule pl-5">
+    <li className="ml-2 border-l border-rule pl-5 compact:ml-1 compact:pl-2.5">
       <p className="pt-1 pb-0.5 text-xs font-semibold text-ink-muted">
         {branchLabel(step, seg, ctx, t)}
       </p>
@@ -120,8 +120,8 @@ function StepLine({
   const children = childLists(step);
   return (
     <li data-flow-step={step.id}>
-      <div className="flex min-h-8 items-start gap-2.5 py-1">
-        <span className="num w-8 shrink-0 pt-px text-right text-xs text-ink-faint">{number}</span>
+      <div className="flex min-h-8 items-start gap-2.5 py-1 compact:flex-wrap compact:gap-x-2">
+        <span className="num w-8 shrink-0 pt-px text-right text-xs text-ink-faint compact:w-5">{number}</span>
         <span className="pt-0.5">
           <StepGlyph kind={step.kind} />
         </span>
@@ -134,7 +134,8 @@ function StepLine({
         {approval && (
           <span
             data-needs-approval
-            className="flex shrink-0 items-center gap-1.5 pt-0.5 text-sm text-ink-muted"
+            // Nel compatto va a capo sotto la frase, invece di toglierle la larghezza.
+            className="flex shrink-0 items-center gap-1.5 pt-0.5 text-sm text-ink-muted compact:shrink compact:basis-full compact:pl-7"
           >
             <ApprovalGlyph />
             {t("automations.approval.needs", { who: approval })}
@@ -142,7 +143,7 @@ function StepLine({
         )}
       </div>
       {children.length > 0 && (
-        <ul className="pl-10">
+        <ul className="pl-10 compact:pl-3">
           {children.map((c) => (
             <Branch
               key={c.seg}
@@ -229,7 +230,7 @@ export function FlowSummary({
         {title}
         <button
           type="button"
-          className={`${quietButton} ml-auto h-7`}
+          className={`${quietButton} ml-auto h-7 compact:h-11`}
           aria-pressed={expandAll}
           onClick={() => setExpandAll((v) => !v)}
         >
@@ -238,7 +239,7 @@ export function FlowSummary({
       </div>
       {header}
       <div className="flex items-start gap-2.5 py-1">
-        <span className="w-8 shrink-0" />
+        <span className="w-8 shrink-0 compact:w-5" />
         <span className="pt-0.5">
           <StepGlyph kind="trigger" />
         </span>
@@ -254,7 +255,7 @@ export function FlowSummary({
         </div>
       </div>
       {flow.steps.length === 0 ? (
-        <p className="pl-[62px] text-sm text-ink-muted">{t("automations.flow.noSteps")}</p>
+        <p className="pl-[62px] text-sm text-ink-muted compact:pl-9">{t("automations.flow.noSteps")}</p>
       ) : (
         <StepList key={String(expandAll)} steps={flow.steps} depth={0} ctx={ctx} />
       )}

@@ -1,6 +1,7 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCompact } from "../../layout/compact";
 import { useAutomationRuns, useAutomations, usePeople, useProjects } from "../../data/queries";
 import type { AutomationRow as Row } from "../../data/types";
 import { rowKeys } from "../home/blocks/BlockSection";
@@ -93,6 +94,7 @@ export function FilterChip({
 /** Una riga d'automazione: codice · nome · stato · proprietario; sotto l'inizio, i passi, le esecuzioni, i problemi. */
 export function AutomationRow({ a, names }: { a: Row; names: Names }) {
   const { t, i18n } = useTranslation();
+  const compact = useCompact();
   const toast = useToast();
   const people = usePeople().data;
   const navigate = useNavigate();
@@ -125,17 +127,17 @@ export function AutomationRow({ a, names }: { a: Row; names: Names }) {
           owner: owner ?? t("automations.row.noOwner"),
           runs: t("automations.row.running", { count: a.openRuns }),
         })}
-        className="flex min-h-14 flex-col justify-center gap-0.5 rounded-md px-3 py-2 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 focus-visible:bg-ink/6"
+        className="flex min-h-14 flex-col justify-center gap-0.5 rounded-md px-3 py-2 compact:pr-12 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 focus-visible:bg-ink/6"
       >
-        <span className="flex min-w-0 items-center gap-3">
-          <span className={`${codeClass} w-16 shrink-0`}>{a.code}</span>
+        <span className="flex min-w-0 items-center gap-3 compact:flex-wrap compact:gap-y-0.5">
+          <span className={`${codeClass} w-16 shrink-0 compact:w-auto`}>{a.code}</span>
           <span
-            className="min-w-0 flex-1 truncate text-md text-ink"
+            className="min-w-0 flex-1 truncate text-md text-ink compact:order-first compact:basis-full compact:line-clamp-2 compact:whitespace-normal"
             title={a.description || undefined}
           >
             {a.name}
           </span>
-          <span className="flex w-36 shrink-0 items-center gap-1.5">
+          <span className="flex w-36 shrink-0 items-center gap-1.5 compact:w-auto">
             <AutomationStatusWord status={a.status} />
             {a.status !== "draft" && a.hasDraft && (
               <span className="num truncate text-xs text-ink-muted">
@@ -143,7 +145,7 @@ export function AutomationRow({ a, names }: { a: Row; names: Names }) {
               </span>
             )}
           </span>
-          <span className="flex w-40 shrink-0 items-center gap-2 group-hover:invisible group-focus-within:invisible max-[1100px]:w-6">
+          <span className="flex w-40 shrink-0 items-center gap-2 group-hover:invisible group-focus-within:invisible max-[1100px]:w-6 compact:hidden">
             {a.ownerId ? (
               <>
                 <Avatar person={people?.find((p) => p.id === a.ownerId)} />
@@ -156,7 +158,7 @@ export function AutomationRow({ a, names }: { a: Row; names: Names }) {
             )}
           </span>
         </span>
-        <span className="flex min-w-0 items-center gap-1.5 pl-[76px] text-sm text-ink-muted">
+        <span className="flex min-w-0 items-center gap-1.5 pl-[76px] text-sm text-ink-muted compact:pl-0">
           <span className="truncate">{parts.join(" · ")}</span>
           {problems.total > 0 && (
             <span data-problems className="inline-flex shrink-0 items-center gap-1 text-critical">
@@ -167,7 +169,15 @@ export function AutomationRow({ a, names }: { a: Row; names: Names }) {
         </span>
       </Link>
       {/* Al passaggio, al posto del proprietario: «Open» e «⋯». */}
-      <span className="pointer-events-none absolute top-2 right-3 flex items-center gap-1 opacity-0 transition-opacity duration-[var(--duration-fast)] ease-out group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100">
+      {/* Nel compatto solo il «⋯», sempre in vista e da 44 px: la riga stessa apre. */}
+      <span
+        className={
+          compact
+            ? "absolute top-1 right-0 flex items-center"
+            : "pointer-events-none absolute top-2 right-3 flex items-center gap-1 opacity-0 transition-opacity duration-[var(--duration-fast)] ease-out group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100"
+        }
+      >
+        {!compact && (
         <Link
           to="/automations/$code"
           params={{ code: a.code }}
@@ -176,11 +186,13 @@ export function AutomationRow({ a, names }: { a: Row; names: Names }) {
         >
           {t("automations.actions.open")}
         </Link>
+        )}
         <MenuButton
           menuLabel={t("automations.row.menu", { code: a.code })}
           ariaLabel={t("automations.row.menu", { code: a.code })}
           align="right"
-          className={`${quietButton} h-7 w-7 justify-center px-0`}
+          portal={compact}
+          className={`${quietButton} justify-center px-0 ${compact ? "size-11" : "h-7 w-7"}`}
           label={<MoreGlyph />}
         >
           {(close) => (
