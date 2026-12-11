@@ -13,7 +13,6 @@ const FOCUSABLE =
 const WITH_COLUMN: ReadonlySet<string> = new Set([
   "calendar",
   "drive",
-  "claude",
   "automations",
   "preferences",
   "admin",

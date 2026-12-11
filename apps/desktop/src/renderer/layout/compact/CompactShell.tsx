@@ -6,7 +6,7 @@ import { IntegrationGate, WorkRowHosts } from "../Hosts";
 import { useShortcuts } from "../useShortcuts";
 import { CompactTabBar } from "./CompactTabBar";
 import { CompactTopBar } from "./CompactTopBar";
-import { ProjectBell, ProjectSectionPills, ProjectTitle, projectCodeOf } from "./ProjectSectionPills";
+import { ProjectMore, ProjectSectionPills, ProjectTitle, projectCodeOf } from "./ProjectSectionPills";
 import { useSoftKeyboard } from "./useSoftKeyboard";
 
 /** Altezze della testata e della barra in basso, aree sicure comprese. */
@@ -37,7 +37,7 @@ export function CompactShell() {
       <FormerCodeRedirect />
       {code ? (
         <>
-          <CompactTopBar title={<ProjectTitle code={code} />} after={<ProjectBell code={code} />} />
+          <CompactTopBar title={<ProjectTitle code={code} />} after={<ProjectMore code={code} />} />
           <ProjectSectionPills code={code} />
         </>
       ) : (

@@ -53,9 +53,9 @@ export function OverviewPage({ projectCode }: { projectCode: string }) {
     project && pulse.data ? pulseParts(pulse.data, t, i18n.language, { proposalsOff }) : null;
 
   return (
-    <section className="flex min-h-full flex-col pb-16 pl-8">
-      <div ref={body} className="flex w-full max-w-[960px] flex-col pr-8">
-        <header className="page-header flex shrink-0 flex-col gap-1.5 pb-5 [--page-header-pr:32px] [--page-header-pt:32px]">
+    <section className="flex min-h-full flex-col pb-16 pl-8 compact:pl-4">
+      <div ref={body} className="flex w-full max-w-[960px] flex-col pr-8 compact:pr-4">
+        <header className="page-header flex shrink-0 flex-col gap-1.5 pb-5 [--page-header-pr:32px] [--page-header-pt:32px] compact:[--page-header-pr:0px] compact:[--page-header-pt:16px]">
           <h1 className="text-2xl font-semibold text-ink">{t("project.sections.overview")}</h1>
           {parts ? (
             <p data-pulse-line className="text-md text-ink-muted">

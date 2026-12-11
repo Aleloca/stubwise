@@ -123,3 +123,23 @@ describe("con un pannello a tutto schermo aperto", () => {
     await waitFor(() => expect(within(header).getByRole("button", { name: "Back" })).toBeInTheDocument());
   });
 });
+
+describe("una campanella sola dentro un progetto", () => {
+  it("gli avvisi del progetto si aprono dal «⋯» della testata; la campanella è solo quella delle notifiche", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    renderAt("/p/STW/overview", "p-giulia");
+    const trigger = await screen.findByRole("button", { name: "Alerts for STW" });
+    expect(trigger).toHaveAttribute("data-alerts-trigger", "more");
+    expect(trigger).toHaveClass("size-11");
+    // Un solo bottone a forma di campanella: quello delle notifiche.
+    expect(document.querySelectorAll("[data-compact-topbar] [data-bell-glyph]")).toHaveLength(1);
+    await userEvent.click(trigger);
+    expect(await screen.findByRole("dialog", { name: "Alerts in STW" })).toBeInTheDocument();
+  });
+
+  it("largo: la campanella del progetto resta nella colonna", async () => {
+    renderAt("/p/STW/overview", "p-giulia");
+    const trigger = await screen.findByRole("button", { name: "Alerts for STW" });
+    expect(trigger).toHaveAttribute("data-alerts-trigger", "bell");
+  });
+});

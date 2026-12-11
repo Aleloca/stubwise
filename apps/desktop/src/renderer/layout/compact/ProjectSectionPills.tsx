@@ -35,15 +35,15 @@ export function ProjectTitle({ code }: { code: string }) {
   );
 }
 
-/** La campanella del progetto, accanto al titolo (sul Mac sta sulla riga del codice). */
-export function ProjectBell({ code }: { code: string }) {
+/**
+ * Gli avvisi del progetto, accanto al titolo: un «⋯» (sul Mac è la
+ * campanella sulla riga del codice), così nella testata resta una sola
+ * campanella, quella delle notifiche.
+ */
+export function ProjectMore({ code }: { code: string }) {
   const project = useProject(code).data;
   if (!project) return null;
-  return (
-    <span className="grid min-h-11 min-w-11 place-items-center">
-      <ProjectAlerts projectId={project.id} code={project.code} />
-    </span>
-  );
+  return <ProjectAlerts projectId={project.id} code={project.code} trigger="more" />;
 }
 
 /**

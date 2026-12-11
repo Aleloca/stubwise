@@ -14,6 +14,7 @@ import type { SubscriptionRow as Row } from "../data/alerts";
 import { isAppBuild } from "../data/build";
 import { featureIntegrated } from "../data/integration";
 import { useAlertSubscriptions } from "../data/queries";
+import { MoreIcon } from "./icons";
 import { useMuteProject } from "../pages/preferences/useAlertActions";
 import { FamilyList, SWITCH_COL, summaryText } from "../pages/preferences/SubscriptionRow";
 
@@ -36,6 +37,7 @@ const someStillArrive = (rows: Row[]) =>
 function BellGlyph({ off }: { off: boolean }) {
   return (
     <svg
+      data-bell-glyph=""
       viewBox="0 0 16 16"
       width={16}
       height={16}
@@ -60,13 +62,34 @@ function BellGlyph({ off }: { off: boolean }) {
  * popover) dice che alcuni avvisi arrivano comunque, se è così. Apre un
  * popover non modale: Esc o un clic fuori lo chiudono e il fuoco torna qui.
  */
-export function ProjectAlerts({ projectId, code }: { projectId: string; code: string }) {
+/**
+ * `trigger="more"`: nel formato compatto la testata ha già la campanella
+ * delle notifiche, quindi gli avvisi del progetto si aprono da un «⋯» da
+ * 44 px (tappa 2: una campanella sola). Stesso popover.
+ */
+export function ProjectAlerts({
+  projectId,
+  code,
+  trigger = "bell",
+}: {
+  projectId: string;
+  code: string;
+  trigger?: "bell" | "more";
+}) {
   // Nella build app solo con le iscrizioni accese (area 8, F2): senza, nessuna campanella.
   if (!featureIntegrated("alerts")) return null;
-  return <ProjectAlertsBell projectId={projectId} code={code} />;
+  return <ProjectAlertsBell projectId={projectId} code={code} trigger={trigger} />;
 }
 
-function ProjectAlertsBell({ projectId, code }: { projectId: string; code: string }) {
+function ProjectAlertsBell({
+  projectId,
+  code,
+  trigger,
+}: {
+  projectId: string;
+  code: string;
+  trigger: "bell" | "more";
+}) {
   const { t } = useTranslation();
   const subs = useAlertSubscriptions();
   const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(null);
@@ -113,10 +136,11 @@ function ProjectAlertsBell({ projectId, code }: { projectId: string; code: strin
         aria-label={t("alerts.bell.label", { code })}
         title={summary ? t("alerts.bell.tooltip", { code, summary }) : undefined}
         data-alerts-off={off || undefined}
+        data-alerts-trigger={trigger}
         onClick={toggle}
-        className="grid size-7 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10 aria-expanded:text-ink"
+        className={`grid ${trigger === "more" ? "size-11" : "size-7"} place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10 aria-expanded:text-ink`}
       >
-        <BellGlyph off={off} />
+        {trigger === "more" ? <MoreIcon /> : <BellGlyph off={off} />}
       </button>
       {anchor &&
         createPortal(

@@ -50,6 +50,7 @@ describe("contextSheetOf", () => {
     ["/p/MKX/chat", null],
     ["/p/MKX/settings/members", "p/MKX"],
     ["/p/MKX/docs", "p/MKX"],
+    ["/claude", null],
     ["/home", null],
     ["/filters", null],
     ["/projects", null],
