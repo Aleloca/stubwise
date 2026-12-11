@@ -76,6 +76,11 @@ const ROUTES = [
   "/p/STW/chat/ch-stw-desktop",
   "/claude?scope=mine",
   "/claude/cv-giulia-callbacks",
+  // Tappa 3: pianificare.
+  "/p/MKX/planning",
+  "/calendar?view=month",
+  "/calendar?view=week",
+  "/calendar?event=ev-aud-go-live-sofia",
 ];
 
 /**
@@ -104,6 +109,11 @@ const SHOTS_OF = new Map([
   ["/claude?scope=mine", "claude-elenco"],
   ["/claude/cv-giulia-callbacks", "claude-conversazione"],
   ["/more", "altro"],
+  ["/planning", "planning"],
+  ["/p/STW/planning", "planning-progetto"],
+  ["/calendar", "calendario-giorno"],
+  ["/calendar?view=month", "calendario-mese"],
+  ["/calendar?event=ev-aud-go-live-sofia", "calendario-evento"],
 ]);
 
 /** I campi di scrittura (la stessa idea della regola CSS dei 16 px). */
@@ -158,6 +168,11 @@ function measure() {
     }
     return false;
   }).length;
+  // La pagina intera non si allarga: un figlio assoluto sfuggito a un riquadro
+  // ritagliato allarga la vista del telefono anche se nessun riquadro scorre.
+  if (document.documentElement.scrollWidth > 391) {
+    overflow.push(`pagina ${document.documentElement.scrollWidth}>390`);
+  }
   return {
     tabBar: document.querySelector("[data-compact-tabbar]") !== null,
     overflow,
@@ -221,6 +236,51 @@ const SHEETS = [
     shot: "palette",
   },
   {
+    name: "Planning: To plan",
+    route: "/p/MKX/planning",
+    open: (p) => p.getByRole("button", { name: /^To plan/ }).click(),
+    field: null,
+    shot: "planning-to-plan",
+  },
+  {
+    name: "Planning: Plan for…",
+    route: "/p/MKX/planning",
+    open: async (p) => {
+      await p.getByRole("button", { name: /^Actions for / }).first().click();
+      await p.getByRole("menuitem", { name: "Plan for…" }).click();
+    },
+    field: null,
+    shot: "planning-plan-for",
+  },
+  {
+    name: "Calendario: il mese",
+    route: "/calendar",
+    open: (p) => p.getByRole("button", { name: /^Choose a day/ }).click(),
+    field: null,
+    shot: "calendario-scegli-giorno",
+  },
+  {
+    name: "Calendario: editor dell'evento",
+    route: "/calendar?event=ev-aud-go-live-sofia",
+    open: (p) => p.getByRole("button", { name: "Edit", exact: true }).click(),
+    field: '[role="dialog"] input[type="date"]',
+    shot: "calendario-editor",
+  },
+  {
+    name: "Calendario: Move to…",
+    route: "/calendar?event=ev-aud-go-live-sofia",
+    open: (p) => p.getByRole("button", { name: "Move to…" }).click(),
+    field: '[role="dialog"] input[type="time"]',
+    shot: "calendario-move-to",
+  },
+  {
+    name: "Calendario: New meeting",
+    route: "/calendar",
+    open: (p) => p.getByRole("button", { name: "New meeting" }).click(),
+    field: '[role="dialog"] input[type="date"]',
+    shot: "calendario-nuova",
+  },
+  {
     name: "editor della Home",
     route: "/home",
     open: async (p) => {
@@ -245,6 +305,15 @@ for (const sheet of SHEETS) {
   if (sheet.field && (await page.locator(sheet.field).count()) === 0) problems.push(`campo ${sheet.field} non trovato`);
   const m = await page.evaluate(measure);
   if (m.overflow.length > 0) problems.push(`scorre di lato: ${m.overflow.join("; ")}`);
+  // Il foglio (un menu o un dialogo) sta dentro lo schermo del telefono: si misura
+  // contro 390×844, non `innerWidth`, che su un telefono cresce se qualcosa sporge.
+  const outside = await page.evaluate(([W, H]) =>
+    [...document.querySelectorAll('[role="menu"], [role="dialog"]')]
+      .map((el) => ({ el, r: el.getBoundingClientRect() }))
+      .filter(({ r }) => r.width > 0 && (r.left < -1 || r.right > W + 1 || r.bottom > H + 1))
+      .map(({ el, r }) => `${el.getAttribute("aria-label") ?? el.getAttribute("role")} ${Math.round(r.left)}–${Math.round(r.right)}×${Math.round(r.top)}–${Math.round(r.bottom)}`),
+  [390, 844]);
+  if (outside.length > 0) problems.push(`fuori dallo schermo: ${outside.join("; ")}`);
   const small16 = (await page.evaluate(fieldSizes, FIELDS)).filter((f) => f.size < 16);
   if (small16.length > 0) problems.push(`campi sotto i 16 px: ${small16.map((f) => `${f.name} ${f.size}px`).join("; ")}`);
   if (problems.length > 0) failed++;
@@ -285,7 +354,7 @@ for (const sheet of SHEETS) {
 
 // Sopra i 900 px la regola dei 16 px non tocca niente: gli stessi campi a 1280 px.
 const wide = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
-for (const sheet of SHEETS.filter((x) => x.name !== "risposta a una mail" && x.field)) {
+for (const sheet of SHEETS.filter((x) => x.name === "Claude dalla testata" || x.name === "palette")) {
   await wide.goto("about:blank");
   await wide.goto(new URL(`#${sheet.route}`, BASE).href);
   await wide.waitForSelector('main[data-zone="work"]', { timeout: 15_000 });

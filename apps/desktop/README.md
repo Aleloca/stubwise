@@ -113,7 +113,9 @@ tastiera, la pagina non scorre di lato, aree sicure…) e le tappe stanno nel
 design `docs/plans/2026-12-10-web-mobile-design.md`; la tappa 1 (il guscio)
 nel piano `docs/plans/2026-12-10-web-mobile-tappa1-plan.md`, la tappa 2 (Home,
 Posta, Chat, Tasks e My week, task e richieste, Overview, Claude) in
-`docs/plans/2026-12-11-web-mobile-tappa2-plan.md`.
+`docs/plans/2026-12-11-web-mobile-tappa2-plan.md`, la tappa 3 (le due
+Planning, una settimana alla volta, e il Calendario, dal giorno) in
+`docs/plans/2026-12-11-web-mobile-tappa3-plan.md`.
 
 - La soglia è UNA: `COMPACT_QUERY` in `src/renderer/layout/compact.ts`, e la
   variante Tailwind `compact:` in `styles/index.css` con la stessa media (un
@@ -129,6 +131,9 @@ Posta, Chat, Tasks e My week, task e richieste, Overview, Claude) in
   tocco nel «⋯» di riga (`layout/compact/RowMoreMenu`): Tasks e My week lo
   usano per spostare, la Chat per le azioni di un messaggio. Ciò che compare
   solo con `group-hover` prende `compact:opacity-100`.
+- Un riquadro che scorre di lato apposta si dichiara con `data-scroll-x`, ed
+  è posizionato (`styles/index.css`): un figlio assoluto, come uno
+  `sr-only`, resta ritagliato invece di allargare la pagina del telefono.
 - I pannelli di dettaglio prendono il modo da `usePanelMode` (`fullscreen` nel
   compatto); chiuderli passa da `useCloseToParent` (`layout/backToParent.ts`),
   che nel compatto torna indietro nella cronologia invece di aggiungere una voce.
@@ -143,8 +148,10 @@ Posta, Chat, Tasks e My week, task e richieste, Overview, Claude) in
   un'altra porta, `--shots <cartella>` per gli screenshot) apre ogni rotta a
   390×844 e fallisce se una pagina scorre di lato, manca la barra in basso o
   un campo visibile sta sotto i 16 px. Apre anche i fogli (risposta a una
-  mail, Claude, palette, editor della Home) e controlla a 1280 px che la
-  regola dei 16 px non tocchi i campi. Stampa per rotta, come indicatori, i
+  mail, Claude, palette, editor della Home, «To plan» e «Plan for…» della
+  Planning, mese, editor, «Move to…» e «New meeting» del Calendario), con
+  ogni foglio dentro i 390×844, e controlla a 1280 px che la regola dei 16
+  px non tocchi i campi. Fallisce anche se la pagina intera si allarga. Stampa per rotta, come indicatori, i
   bersagli sotto i 44 px e i bottoni visibili solo col mouse. Le pagine
   ancora larghe, lavoro della loro tappa, stanno in `KNOWN_WIDE`.
 

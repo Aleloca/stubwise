@@ -8,6 +8,7 @@ import { Menu, MenuGroup, MenuNote, RadioItem, itemClass } from "../../tasks-ui/
 import { Avatar } from "../../tasks-ui/PersonChip";
 import { useWeekRange } from "../week/WeekBoard";
 import { usePlanning } from "./context";
+import { createPortal } from "react-dom";
 import { useCompact } from "../../layout/compact";
 
 /** Altezza massima del menu (`max-h-96`): sotto non c'è posto → si apre sopra. */
@@ -97,7 +98,7 @@ export function PlanMenu({
     );
   };
 
-  return (
+  const menu = (
     // Il menu si chiude al clic fuori dal suo genitore: qui, questo contenitore.
     // Nel compatto è un foglio in fondo allo schermo, largo quanto lo schermo.
     <div
@@ -172,4 +173,6 @@ export function PlanMenu({
       </Menu>
     </div>
   );
+  // Nel compatto in un portal: un antenato con `transform` farebbe da riferimento al `fixed`.
+  return compact ? createPortal(menu, document.body) : menu;
 }

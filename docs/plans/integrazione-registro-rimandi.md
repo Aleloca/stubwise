@@ -2191,18 +2191,18 @@ Design: `docs/plans/2026-11-11-integrazione-area5-docs-design.md`. Fetta 1
 
 La tappa 1 (il guscio, `docs/plans/2026-12-10-web-mobile-tappa1-plan.md`) e
 la tappa 2 (il lavoro di ogni giorno, `docs/plans/2026-12-11-web-mobile-tappa2-plan.md`)
-sono fatte; restano le tappe 3–5 del design, ciascuna con la sua PR. Da qui:
+e la tappa 3 (pianificare, `docs/plans/2026-12-11-web-mobile-tappa3-plan.md`)
+sono fatte; restano le tappe 4 e 5 del design, ciascuna con la sua PR. Da qui:
 
 - **Le colonne contestuali sono provvisorie** *(O)*: nel compatto la colonna
-  di oggi (Calendario, Drive, Automazioni, Preferenze, Admin, e nei
+  di oggi (Drive, Automazioni, Preferenze, Admin, e nei
   progetti Docs e Settings) si apre in un foglio dal ▾ del titolo
   (`CompactContextSheet`). Ogni tappa la trasforma nel primo livello della
   sua sezione (elenco a tutto schermo, o un selettore in testa dove è
   corto) e toglie il ▾ per quella rotta. Posta, Chat e Claude l'hanno fatto
-  con la tappa 2.
+  con la tappa 2, il Calendario (mese dalla data del titolo) con la 3.
 - **Pagine larghe trovate da `check:compact`** *(O)*, nella `KNOWN_WIDE`
-  dello script: le due Planning (tappa 3: un giorno alla volta; oggi
-  passano perché la griglia scorre dentro sé), il Drive del progetto
+  dello script: il Drive del progetto
   (tappa 4: la barra dei comandi), la Cassaforte `/vault` (tappa 5: le
   righe con colonne fisse). Chi le sistema le toglie dalla lista.
 - **Dialoghi: l'azione principale resta in fondo** *(O)*: il design voleva
@@ -2211,10 +2211,10 @@ sono fatte; restano le tappe 3–5 del design, ciascuna con la sua PR. Da qui:
   testa e il piede resta in fondo. Portare l'azione in testa vuole che i
   chiamanti la dichiarino (una prop): proposta per la tappa 5, che tocca la
   maggior parte dei dialoghi di configurazione.
-- **Chiusura che torna indietro: Calendario e credenziali** *(O)*:
-  `useCloseToParent` copre i pannelli che chiudevano togliendo il loro
-  parametro; Calendario (`?event=`) e Cassaforte (`?credential=`,
-  `?pending=`) chiudono coi loro `setSearch` e passano alle tappe 3 e 5.
+- **Chiusura che torna indietro: credenziali** *(O)*: `useCloseToParent`
+  copre i pannelli che chiudevano togliendo il loro parametro, e dalla tappa
+  3 il dettaglio di un evento del Calendario; la Cassaforte (`?credential=`,
+  `?pending=`) chiude coi suoi `setSearch` e passa alla tappa 5.
 - **Colonna laterale della doc di prodotto** *(O)*: commenti e cronologia di
   `ProductSpace` hanno un loro telaio (`SideColumnFrame`, docked/overlay),
   non `DetailPanel`: nel compatto vanno a tutto schermo con la tappa 4.
@@ -2262,6 +2262,19 @@ sono fatte; restano le tappe 3–5 del design, ciascuna con la sua PR. Da qui:
   `absolute` a tutta larghezza, non un `DetailPanel` fullscreen (niente ‹
   né chiusura che torna indietro); `/claude?scope=…` ha `/more` come livello
   sopra invece di `/claude`.
+- **Calendario compatto: niente vista agenda** *(O, tappa 3, decisione di
+  46)*: si parte dalla vista giorno e il mese si sceglie dal titolo. Una
+  vista agenda (gli eventi giorno per giorno in un elenco) si valuta dopo il
+  giro dal telefono vero.
+- **Calendario compatto: il trascinamento dei blocchi resta** *(O, tappa
+  3)*: spostare e creare hanno la strada col tocco («Move to…» nel
+  dettaglio, «New meeting»), ma trascinare un blocco o disegnare su uno
+  spazio vuoto col dito funziona ancora; se dal telefono vero disturba lo
+  scorrimento, si spegne nel compatto.
+- **Planning compatta: la settimana fuori dal selettore** *(O, tappa 3)*:
+  le pillole sono la settimana corrente e le 7 dopo (come il menu «Plan»);
+  oltre si va con › in testa, e la pillola di quella settimana si aggiunge
+  in fondo.
 - **`check:compact` in CI** *(O)*: oggi a mano prima della PR (la CI non ha
   il prototipo acceso); da valutare in una tappa successiva.
 

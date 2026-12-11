@@ -761,3 +761,13 @@
     font-size: 16px;
   }
 }
+
+/* Un riquadro che scorre di lato apposta (`data-scroll-x`, regola 5 del
+   formato compatto) è posizionato: un figlio in posizione assoluta (uno
+   `sr-only` di un contatore) resta ritagliato dentro, invece di allargare la
+   pagina del telefono (successo con le pillole del progetto, tappa 3). */
+@layer base {
+  [data-scroll-x] {
+    position: relative;
+  }
+}
