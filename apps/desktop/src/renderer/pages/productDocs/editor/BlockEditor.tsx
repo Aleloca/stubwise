@@ -941,7 +941,7 @@ function WritableBody({
       data-editor-body=""
       aria-label={t("productDocs.editor.body")}
       role="group"
-      className="relative flex flex-col pr-7"
+      className="relative flex flex-col pr-7 compact:pr-11 compact:pl-11"
       onKeyDown={(e) => {
         // ⌥⌘M (la scorciatoia di Google Docs, §6): dal blocco col fuoco al
         // suo primo filo, o la casella se non ne ha.

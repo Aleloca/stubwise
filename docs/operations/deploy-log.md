@@ -9657,3 +9657,39 @@ deploy o di un rollback che la tocca.
   - niente vista agenda: dal telefono si parte dal giorno;
   - nel Calendario il trascinamento col dito resta;
   - Esc con due fogli impilati, selettore delle settimane non sticky.
+
+- **«Il sito comodo dal telefono, tappa 4: il resto del progetto» (11 dic 2026)**:
+  ramo `feat/web-mobile-tappa4`, PR #211. Piano
+  `docs/plans/2026-12-11-web-mobile-tappa4-plan.md`. Sotto i 900 px:
+  - Drive, Releases, Servers (anche `/admin/servers/:id`), sorgenti e
+    clienti delle Automazioni diventano schede con un «⋯» da 44 px;
+    `/p/STW/drive` esce da `KNOWN_WIDE` (resta `/vault`, tappa 5);
+  - alberi dei Docs, editor a blocchi e costruttore delle Automazioni
+    perdono il trascinamento: Move up/down, Indent/Outdent, Turn into,
+    Add after e Move to stanno nei menu «⋯»/⋮⋮, sempre in vista;
+  - il costruttore perde il minimo di 520 px; Support ha i bersagli da
+    44 px. Nessuna funzione nuova.
+
+  `check:compact` sceglie ora la persona dalla pagina Altro (Roberta) per
+  le rotte che la persona di default non vede. Sopra i 900 px non cambia
+  niente, salvo la barra del server che sul Mac scorreva di 1 px.
+
+  Gli stili condivisi dei bottoni hanno un minimo di 44 px nel compatto:
+  vale anche per Posta, Chat, Tasks e Calendario (tappe 2–3), dove i
+  bottoni diventano solo più alti. `check:compact` misura i bersagli e
+  fallisce sotto i 44 px sulle rotte della tappa 4; sulle tappe 1–3 per ora
+  è solo un indicatore.
+
+  **Solo `caddy`.** Nessuna migrazione, nessuna env, nessun changeset.
+
+  **Rollback**: discesa d'immagine di `caddy` sicura (tornando alla tappa 3
+  il Drive e i dettagli di server e automazione tornano più larghi dello
+  schermo).
+
+  **Limiti noti** (nel registro dei rimandi):
+  - l'Annulla dei Docs dal telefono è solo il gesto di iOS, come sul Mac
+    (⌘Z) non c'è un bottone;
+  - nell'editor le due corsie lasciano al testo circa 270 px;
+  - la tabella dei servizi del server scorre invece di diventare schede;
+  - la testata del costruttore non resta in alto; i riquadri «Prototype
+    only» stanno sopra la barra.

@@ -110,7 +110,7 @@ export function NotTaken({
         aria-expanded={open}
         onClick={() => view.toggle(keyPath, false)}
         style={{ paddingLeft: 92 + depth * INDENT }}
-        className="flex min-h-8 items-center gap-2 rounded-md text-left text-sm text-ink-faint hover:bg-ink/6"
+        className="flex min-h-8 items-center gap-2 rounded-md text-left text-sm text-ink-faint hover:bg-ink/6 compact:min-h-11"
       >
         <Disclosure open={open} />
         {t("automations.log.notTaken", { label, count: steps.length })}

@@ -537,6 +537,7 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «Il sito comodo dal telefono, tappa 1: il guscio» (11 dic 2026; solo caddy, nessuna migrazione né env; rollback d'immagine sicuro)
   - «Il sito comodo dal telefono, tappa 2: il lavoro di ogni giorno» (11 dic 2026; solo caddy, nessuna migrazione né env; rollback d'immagine sicuro)
   - «Il sito comodo dal telefono, tappa 3: pianificare» (11 dic 2026; solo caddy, nessuna migrazione né env; rollback d'immagine sicuro)
+  - «Il sito comodo dal telefono, tappa 4: il resto del progetto» (11 dic 2026; solo caddy, nessuna migrazione né env; rollback d'immagine sicuro)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.

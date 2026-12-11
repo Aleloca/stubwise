@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCompact } from "../../layout/compact";
 import type { AutomationDetail as Detail, AutomationRow } from "../../data/types";
 import { MenuGroup, itemClass } from "../../tasks-ui/Menu";
 import { useToast } from "../../tasks-ui/Toast";
@@ -74,6 +75,7 @@ export function Header({
   onDuplicate: () => void;
 }) {
   const { t } = useTranslation();
+  const compact = useCompact();
   const names = useNames();
   const toast = useToast();
   const a = detail.automation;
@@ -92,7 +94,7 @@ export function Header({
     </Link>
   );
   return (
-    <header className="page-header flex shrink-0 flex-col gap-2 pb-6 [--page-header-pr:32px] [--page-header-pt:32px]">
+    <header className="page-header flex shrink-0 flex-col gap-2 pb-6 [--page-header-pr:32px] [--page-header-pt:32px] compact:[--page-header-pr:16px] compact:[--page-header-pt:16px]">
       <p className="flex items-center gap-2 text-xs text-ink-muted">
         <span className={codeClass}>{a.code}</span>
         <span aria-hidden="true">·</span>
@@ -104,11 +106,12 @@ export function Header({
           <span>{t("automations.general")}</span>
         )}
       </p>
-      <div className="flex items-start gap-4">
-        <h1 className="line-clamp-3 min-w-0 flex-1 text-2xl font-semibold text-ink [overflow-wrap:anywhere]">
+      {/* Nel compatto il titolo sta sopra e i bottoni vanno a capo sotto. */}
+      <div className="flex items-start gap-4 compact:flex-col compact:gap-2">
+        <h1 className="line-clamp-3 min-w-0 flex-1 text-2xl font-semibold text-ink [overflow-wrap:anywhere] compact:w-full">
           {a.name}
         </h1>
-        <div className="flex shrink-0 items-center gap-2 pt-0.5">
+        <div className="flex shrink-0 items-center gap-2 pt-0.5 compact:flex-wrap compact:[&>a]:h-11 compact:[&>button]:h-11">
           {manage && a.status === "draft" && (
             <>
               {editLink(t("automations.actions.edit"))}
@@ -149,7 +152,8 @@ export function Header({
             menuLabel={t("automations.detail.more")}
             ariaLabel={t("automations.detail.more")}
             align="right"
-            className={`${quietButton} w-8 justify-center px-0`}
+            portal={compact}
+            className={`${quietButton} w-8 justify-center px-0 compact:size-11`}
             label={<MoreGlyph />}
           >
             {(close) => (

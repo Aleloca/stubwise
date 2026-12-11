@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useCompact } from "../../../layout/compact";
 import type { Step } from "../../../data/types";
 import { MenuGroup, itemClass } from "../../../tasks-ui/Menu";
 import { MenuButton } from "../../tasks/controls";
@@ -15,6 +16,8 @@ const isMac = typeof navigator !== "undefined" && /Mac/.test(navigator.platform)
 export function RowMenu({ step, path }: { step: Step; path: string }) {
   const { t } = useTranslation();
   const b = useBuilder();
+  // Nel compatto il «⋯» è sempre in vista e da 44 px; le scorciatoie non si scrivono.
+  const compact = useCompact();
   const mod = isMac ? "⌘" : "Ctrl+";
   const opt = isMac ? "⌥" : "Alt+";
   const item = (label: string, keys: string, run: () => void, danger = false): ReactNode => (
@@ -26,7 +29,7 @@ export function RowMenu({ step, path }: { step: Step; path: string }) {
       onClick={run}
     >
       <span className="flex-1">{label}</span>
-      {keys && <kbd className="num text-xs text-ink-faint">{keys}</kbd>}
+      {keys && !compact && <kbd className="num text-xs text-ink-faint">{keys}</kbd>}
     </button>
   );
   return (
@@ -35,8 +38,9 @@ export function RowMenu({ step, path }: { step: Step; path: string }) {
         ariaLabel={t("automations.builder.rowMenu", { n: b.numbers.get(path) ?? "" })}
         menuLabel={t("automations.builder.rowMenu", { n: b.numbers.get(path) ?? "" })}
         align="right"
+        portal={compact}
         label={<MoreGlyph />}
-        className="grid size-7 shrink-0 place-items-center rounded-md text-ink-faint opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-ink/6 hover:text-ink aria-expanded:opacity-100"
+        className={`grid shrink-0 place-items-center rounded-md text-ink-faint hover:bg-ink/6 hover:text-ink ${compact ? "size-11 text-ink-muted" : "size-7 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 aria-expanded:opacity-100"}`}
       >
         {(close) => (
           <>

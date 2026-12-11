@@ -52,7 +52,7 @@ function Segmented<T extends string>({
           role="radio"
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`h-7 rounded-[5px] px-2.5 text-sm transition-colors duration-[var(--duration-fast)] ease-out ${value === o.value ? "bg-ink/10 font-medium text-ink" : "text-ink-muted hover:text-ink"}`}
+          className={`h-7 compact:h-11 rounded-[5px] px-2.5 text-sm transition-colors duration-[var(--duration-fast)] ease-out ${value === o.value ? "bg-ink/10 font-medium text-ink" : "text-ink-muted hover:text-ink"}`}
         >
           {o.label}
         </button>
@@ -375,7 +375,7 @@ export function WidgetPanel({
               {/* Il campione del colore: il selettore del sistema si apre al
                   clic, ma il controllo è disegnato come gli altri campi. */}
               <span
-                className="relative size-8 shrink-0 rounded-md border border-rule-strong focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--color-focus)]"
+                className="relative size-8 shrink-0 rounded-md border border-rule-strong compact:size-11 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--color-focus)]"
                 style={{ background: f.accentColor }}
               >
                 <input
@@ -479,7 +479,7 @@ export function WidgetPanel({
                   <button
                     type="button"
                     autoFocus
-                    className="inline-flex h-8 items-center rounded-md bg-critical px-3 text-sm font-semibold text-ground hover:opacity-90"
+                    className="inline-flex h-8 compact:h-11 items-center rounded-md bg-critical px-3 text-sm font-semibold text-ground hover:opacity-90"
                     disabled={remove.isPending}
                     onClick={() =>
                       remove.mutate(widget.id, {

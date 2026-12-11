@@ -34,7 +34,7 @@ export const RELEASES_PAGE = 10;
 const SEARCH_DEBOUNCE_MS = 250;
 
 const rowGrid =
-  "grid min-h-11 grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-md px-3 py-1.5 @[560px]:grid-cols-[72px_minmax(0,1fr)_auto_minmax(0,240px)]";
+  "grid min-h-11 grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 rounded-md px-3 py-1.5 @[560px]:grid-cols-[72px_minmax(0,1fr)_auto_minmax(0,240px)] compact:grid-cols-[minmax(0,1fr)_auto] compact:gap-y-1 compact:py-2.5";
 
 export function ReleaseRow({ release }: { release: ReleaseView }) {
   const { t, i18n } = useTranslation();
@@ -62,13 +62,14 @@ export function ReleaseRow({ release }: { release: ReleaseView }) {
         className={`${rowGrid} transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 focus-visible:bg-ink/6`}
       >
         <span className="num text-xs font-semibold tracking-[0.02em] text-ink">{release.code}</span>
-        <span className="min-w-0 truncate text-md text-ink" title={release.title}>
+        {/* Nel compatto: codice e stato sopra, il titolo intero sotto, poi chi e quando. */}
+        <span data-release-title className="min-w-0 truncate text-md text-ink compact:col-span-2 compact:row-start-2 compact:line-clamp-2 compact:whitespace-normal" title={release.title}>
           {release.title}
         </span>
         <ReleaseStatusWord release={release} />
         {/* Chi e quando va a capo invece di troncarsi: «outside Stubwise» e
             «AUD-140 fixing» sono il punto della riga, non un dettaglio. */}
-        <span className="col-start-2 min-w-0 text-sm text-ink-muted [overflow-wrap:anywhere] @[560px]:col-start-auto @[560px]:text-right">
+        <span className="col-start-2 min-w-0 text-sm text-ink-muted [overflow-wrap:anywhere] @[560px]:col-start-auto @[560px]:text-right compact:col-span-2 compact:col-start-1">
           {who}
           {fixing && (
             <>
@@ -105,7 +106,7 @@ export function NoteRow({ note }: { note: ReleaseHistoryRowView }) {
         <span className="flex">
           <HistoryMark />
         </span>
-        <span className="flex min-w-0 items-baseline gap-2">
+        <span className="flex min-w-0 items-baseline gap-2 compact:col-span-2 compact:row-start-2">
           <span className="shrink-0 text-md text-ink">{note.title}</span>
           {!note.significant && <MinorNoteMark />}
           {note.excerpt && (
@@ -115,8 +116,8 @@ export function NoteRow({ note }: { note: ReleaseHistoryRowView }) {
           )}
         </span>
         {/* Nessuno stato: la colonna resta vuota, le righe restano allineate. */}
-        <span aria-hidden="true" />
-        <span className="col-start-2 min-w-0 text-sm text-ink-muted [overflow-wrap:anywhere] @[560px]:col-start-auto @[560px]:text-right">
+        <span aria-hidden="true" className="compact:hidden" />
+        <span className="col-start-2 min-w-0 text-sm text-ink-muted [overflow-wrap:anywhere] @[560px]:col-start-auto @[560px]:text-right compact:col-span-2 compact:col-start-1">
           {when}
         </span>
       </Link>

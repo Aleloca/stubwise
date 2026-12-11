@@ -154,7 +154,7 @@ function Mark({
           }
         }}
         style={{ bottom: noteHeight + 4, minHeight: 24 }}
-        className="group/mark absolute top-[var(--block-pt,0px)] -right-[54px] flex w-5 flex-col items-center rounded-md pt-[5px] pb-0.5 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink focus-visible:bg-ink/6 focus-visible:text-ink aria-expanded:text-ink"
+        className="group/mark absolute top-[var(--block-pt,0px)] -right-[54px] compact:-right-11 compact:min-h-11 compact:w-11 compact:[[data-block-id]:has([data-comment-mark])_&]:top-[calc(var(--block-pt,0px)+44px)] flex w-5 flex-col items-center rounded-md pt-[5px] pb-0.5 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink focus-visible:bg-ink/6 focus-visible:text-ink aria-expanded:text-ink"
       >
         <ClaudeMark />
         <span

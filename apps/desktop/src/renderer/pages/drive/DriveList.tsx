@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import { whenSynced } from "../preferences/parts";
 import { useTranslation } from "react-i18next";
 import type { DriveFileRow, DriveSort, FolderLinkView } from "../../data/types";
+import { useCompact } from "../../layout/compact";
 import { formatDate } from "../../notifications/time";
 import { hasModKey } from "../../platform/platform";
 import { useToast } from "../../tasks-ui/Toast";
@@ -178,6 +179,7 @@ export function DriveList({
   /** Il percorso della cartella nativa sulla riga (vista piatta: filtri). */
   showPath?: boolean;
 }) {
+  const compact = useCompact();
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const key = groupsKey(personId, storageScope);
@@ -365,6 +367,8 @@ export function DriveList({
     {/* Il gruppo UPLOADING sta sopra la griglia, fuori dalla sua struttura di righe. */}
     {top}
     <div ref={grid} role="grid" aria-label={label} data-drive-grid className="@container min-w-0">
+      {/* Nel compatto le righe sono schede: niente intestazione di colonne (l'ordine è «Sort»). */}
+      {!compact && (
       <div role="rowgroup" className="sticky top-0 z-10 bg-ground">
         <div
           role="row"
@@ -386,6 +390,7 @@ export function DriveList({
           {header("opens", t("drive.columns.opens"), "flex w-[124px] shrink-0 justify-end whitespace-nowrap")}
         </div>
       </div>
+      )}
       {driveFolders && (
         <div role="rowgroup" data-drive-folders>
           {driveFolders}
@@ -402,14 +407,14 @@ export function DriveList({
             <div
               role="row"
               aria-expanded={open}
-              className="group/folder flex h-9 items-center gap-2 border-b border-rule pr-3 pl-2"
+              className="group/folder flex h-9 items-center gap-2 border-b border-rule pr-3 pl-2 compact:h-auto compact:min-h-11 compact:pr-1"
             >
-              <span role="gridcell" className="flex min-w-0 flex-1 items-center">
+              <span role="gridcell" className="flex min-w-0 flex-1 items-center compact:flex-wrap compact:py-1">
                 <button
                   type="button"
                   onClick={() => toggleGroup(g.id)}
                   aria-expanded={open}
-                  className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6"
+                  className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left compact:min-h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6"
                 >
                   <DisclosureGlyph open={open} />
                   <span className="text-ink-muted">
@@ -448,12 +453,12 @@ export function DriveList({
             </div>
             {open && shown.map(renderRow)}
             {open && more > 0 && (
-              <div role="row" className="flex h-9 items-center border-b border-rule pl-[100px]">
+              <div role="row" className="flex h-9 items-center border-b border-rule pl-[100px] compact:h-11 compact:pl-4">
                 <span role="gridcell">
                   <button
                     type="button"
                     onClick={() => setExpanded((x) => [...x, g.id])}
-                    className="rounded-md px-2 py-1 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+                    className="rounded-md px-2 py-1 text-sm font-medium text-ink-muted compact:min-h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
                   >
                     {t("drive.folder.showMore", { count: more, name: g.name })}
                   </button>

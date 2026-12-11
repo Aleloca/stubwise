@@ -74,7 +74,7 @@ function NotFound({ projectCode }: { projectCode: string | null }) {
 function DetailSkeleton() {
   const { t } = useTranslation();
   return (
-    <section aria-busy="true" className="skeleton-breathe flex max-w-[1120px] flex-col gap-4 p-8">
+    <section aria-busy="true" className="skeleton-breathe flex max-w-[1120px] flex-col gap-4 p-8 compact:p-4">
       <span role="status" className="sr-only">
         {t("taskUi.states.loading")}
       </span>
@@ -184,9 +184,9 @@ function Page({ server, projectCode }: { server: Detail; projectCode: string | n
   ].filter(Boolean);
 
   return (
-    <section className="@container flex min-h-full flex-col pb-16 pl-8">
-      <div className="flex w-full max-w-[1120px] flex-col pr-8">
-        <header className="page-header flex flex-col gap-1.5 pb-3 [--page-header-pr:32px] [--page-header-pt:32px]">
+    <section className="@container flex min-h-full flex-col pb-16 pl-8 compact:pl-4">
+      <div className="flex w-full max-w-[1120px] flex-col pr-8 compact:pr-4">
+        <header className="page-header flex flex-col gap-1.5 pb-3 [--page-header-pr:32px] [--page-header-pt:32px] compact:[--page-header-pr:16px] compact:[--page-header-pt:16px]">
           <p className="text-xs text-ink-muted">
             <BackToServers
               projectCode={projectCode}
@@ -224,7 +224,9 @@ function Page({ server, projectCode }: { server: Detail; projectCode: string | n
         </header>
         <nav
           aria-label={t("servers.index.label", { code: server.code })}
-          className="sticky top-0 z-[2] -ml-1 flex h-8 items-center gap-1 border-b border-rule bg-ground"
+          // Nel compatto le sei voci scorrono di lato dentro la barra (regola 5).
+          data-scroll-x=""
+          className="sticky top-0 z-[2] -ml-1 flex h-8 items-center gap-1 border-b border-rule bg-ground compact:h-12 compact:ml-0 compact:overflow-x-auto compact:overflow-y-hidden compact:[scrollbar-width:none]"
         >
           {parts.map((p) => (
             <button
@@ -235,7 +237,7 @@ function Page({ server, projectCode }: { server: Detail; projectCode: string | n
                 setCurrent(p);
                 document.getElementById(`server-${p}`)?.scrollIntoView?.({ block: "start" });
               }}
-              className="h-8 rounded-sm px-2 text-sm text-ink-muted underline-offset-[9px] transition-colors duration-[var(--duration-fast)] ease-out hover:text-ink aria-[current=location]:text-ink aria-[current=location]:underline aria-[current=location]:decoration-2"
+              className="h-8 rounded-sm px-2 text-sm text-ink-muted underline-offset-[9px] compact:h-11 compact:shrink-0 compact:whitespace-nowrap compact:underline-offset-[14px] transition-colors duration-[var(--duration-fast)] ease-out hover:text-ink aria-[current=location]:text-ink aria-[current=location]:underline aria-[current=location]:decoration-2"
             >
               {t(`servers.index.${p}`)}
             </button>

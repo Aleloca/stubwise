@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useCreateCheck, useDeleteCheck, useUpdateCheck } from "../../data/queries";
 import { useReauth } from "../../layout/useReauth";
+import { useCompact } from "../../layout/compact";
+import { RowMoreMenu } from "../../layout/compact/RowMoreMenu";
 import type { CheckInput } from "../../data/servers";
 import type { ServerCheck } from "../../data/types";
 import { Dialog, DialogField, inputClass } from "../../tasks-ui/Dialog";
@@ -210,11 +212,17 @@ function CheckRow({
     if (confirming) confirmRef.current?.focus();
   }, [confirming]);
   const status = check.enabled ? check.status : "paused";
+  const compact = useCompact();
+  const toggle = () =>
+    update.mutate(
+      { checkId: check.id, patch: { enabled: !check.enabled } },
+      { onError: () => toast.error(t("servers.checks.errors.generic")) },
+    );
 
   return (
     <li
       data-check={check.name}
-      className="group flex min-h-10 items-center gap-2 border-b border-rule"
+      className="group flex min-h-10 items-center gap-2 border-b border-rule compact:flex-wrap compact:gap-y-1 compact:pb-2"
     >
       <button
         type="button"
@@ -224,7 +232,7 @@ function CheckRow({
           status: t(`servers.checks.status.${status}`),
         })}
         onClick={onSelect}
-        className="grid min-w-0 flex-1 grid-cols-[6.5rem_minmax(0,1.2fr)_6rem_minmax(0,1.6fr)_6rem_4.5rem] items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-pressed:bg-ink/10"
+        className="grid min-w-0 flex-1 grid-cols-[6.5rem_minmax(0,1.2fr)_6rem_minmax(0,1.6fr)_6rem_4.5rem] items-center gap-3 compact:flex compact:min-h-11 compact:flex-wrap compact:gap-x-2 compact:gap-y-0.5 rounded-md px-3 py-2 text-left text-sm transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-pressed:bg-ink/10"
       >
         <span className="flex items-center gap-1.5">
           <CheckGlyph status={check.enabled ? check.status : "unknown"} />
@@ -258,7 +266,7 @@ function CheckRow({
           <span
             role="group"
             aria-label={t("servers.checks.deleteQuestion", { name: check.name })}
-            className="flex shrink-0 items-center gap-1.5 pr-2"
+            className="flex shrink-0 items-center gap-1.5 pr-2 compact:w-full compact:flex-wrap compact:pl-3"
           >
             <span className="text-sm text-ink">
               {t("servers.checks.deleteQuestion", { name: check.name })}
@@ -287,6 +295,25 @@ function CheckRow({
               {t("servers.checks.confirmDelete")}
             </button>
           </span>
+        ) : compact ? (
+          // Nel compatto le tre azioni del passaggio stanno nel «⋯» della riga.
+          <RowMoreMenu
+            label={t("compact.rowActions", { name: check.name })}
+            groups={[
+              {
+                items: [
+                  { kind: "action", id: "edit", label: t("servers.checks.edit"), onSelect: onEdit },
+                  {
+                    kind: "action",
+                    id: "toggle",
+                    label: t(check.enabled ? "servers.checks.pause" : "servers.checks.resume"),
+                    onSelect: toggle,
+                  },
+                  { kind: "action", id: "delete", label: t("servers.checks.delete"), onSelect: () => setConfirming(true) },
+                ],
+              },
+            ]}
+          />
         ) : (
           <span className="flex shrink-0 items-center gap-0.5 pr-2 opacity-0 transition-opacity duration-[var(--duration-fast)] group-focus-within:opacity-100 group-hover:opacity-100">
             <button
@@ -303,12 +330,7 @@ function CheckRow({
               aria-label={t(check.enabled ? "servers.checks.pauseOf" : "servers.checks.resumeOf", {
                 name: check.name,
               })}
-              onClick={() =>
-                update.mutate(
-                  { checkId: check.id, patch: { enabled: !check.enabled } },
-                  { onError: () => toast.error(t("servers.checks.errors.generic")) },
-                )
-              }
+              onClick={toggle}
             >
               {t(check.enabled ? "servers.checks.pause" : "servers.checks.resume")}
             </button>

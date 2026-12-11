@@ -1,6 +1,8 @@
 import { memo, useRef, type KeyboardEvent, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { DriveFileRow } from "../../data/types";
+import { useCompact } from "../../layout/compact";
+import { RowMoreMenu, type RowMenuItem } from "../../layout/compact/RowMoreMenu";
 import { itemClass } from "../../tasks-ui/Menu";
 import { PersonChip } from "../../tasks-ui/PersonChip";
 import { MoreIcon } from "../task/parts";
@@ -200,6 +202,86 @@ export const DriveRow = memo(function DriveRow({
   const hide = !row.hidden && row.permissions.hide ? actions.onHide : undefined;
   const moveTo = row.permissions.move ? actions.onMove : undefined;
   const stop = (e: MouseEvent) => e.stopPropagation();
+  const compact = useCompact();
+
+  if (compact) {
+    // Nel compatto (tappa 4): una scheda, il nome intero su due righe al
+    // massimo, sotto la seconda linea di sempre e i dati (codice, progetto,
+    // chi, aperture). Le azioni rapide del passaggio e il «⋯» di oggi stanno
+    // in un solo «⋯» da 44 px, sempre visibile.
+    const items: RowMenuItem[] = [];
+    if (row.source === "google" && !unavailable) {
+      items.push({ kind: "action", id: "google", label: t("drive.google.open"), onSelect: () => actions.onPrimary(row) });
+    }
+    if (row.source === "upload" && kind) {
+      items.push({ kind: "action", id: "open", label: t("drive.detail.open"), onSelect: () => actions.onPrimary(row) });
+    }
+    if (row.source === "upload") {
+      items.push({ kind: "action", id: "download", label: t("drive.detail.download"), onSelect: () => actions.onDownload(row) });
+    }
+    if (moveTo) items.push({ kind: "action", id: "move", label: t("drive.folders.move"), onSelect: () => moveTo(row) });
+    if (hide) items.push({ kind: "action", id: "hide", label: t("drive.detail.hide"), onSelect: () => hide(row) });
+    return (
+      <div
+        role="row"
+        aria-label={label}
+        aria-selected={selected}
+        aria-current={current ? "true" : undefined}
+        tabIndex={focusable ? 0 : -1}
+        data-drive-row={row.code}
+        data-compact-card=""
+        onClick={() => actions.onOpen(row)}
+        onKeyDown={(e) => onKeyDown(e, row)}
+        onFocus={(e) => {
+          if (e.target === e.currentTarget) onFocusRow(row);
+        }}
+        className={`relative flex items-start gap-2 border-b border-rule py-2.5 pr-1 pl-4 outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus ${selected || current ? "bg-ink/10" : "active:bg-ink/6"} ${arrived ? "drive-arrive" : ""}`}
+      >
+        <span role="gridcell" className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className={`flex min-w-0 items-start gap-2 ${unavailable || row.hidden ? "text-ink-faint" : "text-ink"}`}>
+            <span className="pt-0.5 text-ink-muted">
+              <TypeGlyph type={row.type} />
+            </span>
+            <span data-drive-name className="line-clamp-2 min-w-0 text-md break-words">
+              {row.name}
+            </span>
+            {row.source === "google" && (
+              <span title={t("drive.google.file")} className="flex shrink-0 items-center gap-0.5 pt-1 text-ink-muted">
+                <GoogleDriveGlyph />
+                <ExternalGlyph size={10} />
+              </span>
+            )}
+          </span>
+          <SecondLine row={row} showFolder={global} showPath={showPath} hiddenByName={hiddenByName} />
+          <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+            <span className="num font-semibold tracking-[0.02em] text-ink">{row.code}</span>
+            {global && <span className="num font-semibold tracking-[0.02em]">{row.projectCode}</span>}
+            <PersonChip personId={row.addedById} />
+            <span data-drive-modified className="num">{modifiedLabel(row.modifiedAt, t, i18n.language)}</span>
+            <span className="num">{opens}</span>
+          </span>
+          {showAgain && (
+            <button
+              type="button"
+              aria-label={t("drive.hidden.showAgainLabel", { code: row.code })}
+              onClick={(e) => {
+                stop(e);
+                showAgain(row);
+              }}
+              className="inline-flex min-h-11 items-center self-start rounded-md border border-rule-strong bg-ground px-3 text-sm font-medium text-ink"
+            >
+              {t("drive.hidden.showAgain")}
+            </button>
+          )}
+        </span>
+        {items.length > 0 && (
+          <span role="gridcell" onKeyDown={(e) => e.stopPropagation()}>
+            <RowMoreMenu label={t("compact.rowActions", { name: row.code })} groups={[{ items }]} />
+          </span>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div

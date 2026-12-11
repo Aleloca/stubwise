@@ -110,9 +110,12 @@ export function ServicesTable({ services }: { services: ServerService[] }) {
           {t("servers.services.empty")}
         </p>
       ) : (
+        // Nel compatto la tabella (cinque colonne di numeri) scorre di lato
+        // dentro il suo riquadro (regola 5), con l'inizio e la fine visibili.
+        <div data-scroll-x="" className="compact:overflow-x-auto">
         <table
           aria-label={t("servers.index.services")}
-          className="w-full table-fixed border-collapse text-sm"
+          className="w-full table-fixed border-collapse text-sm compact:min-w-[480px]"
         >
           <colgroup>
             <col />
@@ -130,12 +133,12 @@ export function ServicesTable({ services }: { services: ServerService[] }) {
                   key={c}
                   scope="col"
                   aria-sort={sort.column === c ? sort.dir : "none"}
-                  className={`h-8 px-2 font-medium text-ink-muted ${NUMERIC.has(c) ? "text-right" : "text-left"} ${c === "image" ? "hidden @min-[1100px]:table-cell" : ""}`}
+                  className={`h-8 px-2 font-medium text-ink-muted compact:h-11 ${NUMERIC.has(c) ? "text-right" : "text-left"} ${c === "image" ? "hidden @min-[1100px]:table-cell" : ""}`}
                 >
                   <button
                     type="button"
                     onClick={() => toggle(c)}
-                    className="inline-flex items-center gap-1 rounded-sm hover:text-ink"
+                    className="inline-flex items-center gap-1 rounded-sm hover:text-ink compact:min-h-11 compact:min-w-11"
                   >
                     {t(`servers.services.columns.${c}`)}
                     {sort.column === c && <SortGlyph up={sort.dir === "ascending"} />}
@@ -193,6 +196,7 @@ export function ServicesTable({ services }: { services: ServerService[] }) {
             )}
           </tbody>
         </table>
+        </div>
       )}
     </Part>
   );

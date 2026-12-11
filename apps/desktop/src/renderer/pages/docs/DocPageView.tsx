@@ -167,7 +167,7 @@ function DocPageBody({ page }: { page: DocPage }) {
                 ariaLabel={t("docs.page.more")}
                 title={t("docs.page.more")}
                 align="right"
-                className={`${ghostButton} h-8 w-8 justify-center px-0 aria-expanded:bg-ink/8`}
+                className={`${ghostButton} h-8 w-8 justify-center px-0 aria-expanded:bg-ink/8 compact:size-11`}
                 label={<MoreIcon />}
               >
                 {(close) => (
@@ -278,7 +278,7 @@ function StaleNote({ page }: { page: DocPage }) {
           }}
           aria-label={t("docs.page.hideStale")}
           title={t("docs.page.hideStale")}
-          className={`${ghostButton} h-6 w-6 justify-center px-0`}
+          className={`${ghostButton} h-6 w-6 justify-center px-0 compact:size-11`}
         >
           <CloseIcon size={12} />
         </button>

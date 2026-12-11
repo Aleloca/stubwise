@@ -48,7 +48,7 @@ export function AutomationDetail({ automationId }: { automationId: string }) {
   }, [hasDetail, search.problems]);
   if (query.isError) {
     return (
-      <div role="alert" className="flex flex-col items-start gap-3 px-8 py-10">
+      <div role="alert" className="flex flex-col items-start gap-3 px-8 py-10 compact:px-4">
         <p className="text-md text-ink">{t("automations.errors.loadOne")}</p>
         <button type="button" className={secondaryButton} onClick={() => void query.refetch()}>
           {t("automations.actions.retry")}
@@ -73,8 +73,8 @@ export function AutomationDetail({ automationId }: { automationId: string }) {
     setDialog("duplicate");
   };
   return (
-    <article className="flex min-h-full flex-col pb-16 pl-8">
-      <div className="flex w-full max-w-[960px] flex-col pr-8">
+    <article className="flex min-h-full flex-col pb-16 pl-8 compact:pl-4">
+      <div className="flex w-full max-w-[960px] flex-col pr-8 compact:pr-4">
         <Header
           detail={detail}
           onTurnOn={turnOn}
@@ -135,13 +135,13 @@ export function DetailSkeleton() {
   return (
     <div
       aria-busy="true"
-      className="skeleton-breathe flex max-w-[960px] flex-col gap-3 py-8 pr-8 pl-8"
+      className="skeleton-breathe flex max-w-[960px] flex-col gap-3 py-8 pr-8 pl-8 compact:px-4"
     >
       <span role="status" className="sr-only">
         {t("taskUi.states.loading")}
       </span>
       <span className={`h-3 w-24 ${bar}`} />
-      <span className={`h-7 w-96 ${bar}`} />
+      <span className={`h-7 w-96 max-w-full ${bar}`} />
       <span className={`h-3 w-72 ${bar}`} />
       <div className="mt-6 flex flex-col border-t border-rule">
         {[62, 48, 71, 40].map((w) => (

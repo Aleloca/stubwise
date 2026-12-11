@@ -171,13 +171,16 @@ export function WorkingRing({ label, size = 12 }: { label?: string; size?: numbe
   );
 }
 
-/** Bottoni delle schede: primario (inchiostro pieno), secondario (contorno), quieto (solo testo). */
+/**
+ * Bottoni delle schede: primario (inchiostro pieno), secondario (contorno), quieto (solo testo).
+ * Nel compatto almeno 44×44 (regola 1 del sito dal telefono).
+ */
 export const primaryButton =
-  "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md bg-ink px-3 text-sm font-semibold text-ground transition-opacity duration-[var(--duration-fast)] ease-out hover:opacity-90 active:opacity-80 disabled:opacity-40";
+  "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md bg-ink px-3 text-sm font-semibold text-ground transition-opacity duration-[var(--duration-fast)] ease-out hover:opacity-90 active:opacity-80 disabled:opacity-40 compact:min-h-11 compact:min-w-11";
 export const secondaryButton =
-  "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-rule-strong px-3 text-sm font-medium text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 active:bg-ink/10 disabled:opacity-40";
+  "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-rule-strong px-3 text-sm font-medium text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 active:bg-ink/10 disabled:opacity-40 compact:min-h-11 compact:min-w-11";
 export const quietButton =
-  "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink active:bg-ink/10 disabled:opacity-40";
+  "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink active:bg-ink/10 disabled:opacity-40 compact:min-h-11 compact:min-w-11";
 
 /** Il contorno delle schede di decisione: l'unico del flusso (1px rule-strong, 8px, nessuna ombra). */
 export const cardClass = "event-enter flex min-w-0 flex-col rounded-lg border border-rule-strong";

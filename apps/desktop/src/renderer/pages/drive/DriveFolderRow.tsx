@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { useCompact } from "../../layout/compact";
 import { useProjectClients } from "../../data/queries/projectSettings";
 import type { DriveFolderView } from "../../data/types";
 import { itemClass } from "../../tasks-ui/Menu";
@@ -32,6 +33,7 @@ export interface FolderActions {
 
 export function DriveFolderRow({ folder, actions }: { folder: DriveFolderView; actions: FolderActions }) {
   const { t } = useTranslation();
+  const compact = useCompact();
   const { rename, move, delete: remove } = folder.permissions;
   const item = (label: string, run: () => void, close: () => void) => (
     <button
@@ -51,14 +53,14 @@ export function DriveFolderRow({ folder, actions }: { folder: DriveFolderView; a
     <div
       role="row"
       data-drive-folder-row={folder.id}
-      className="group/dfolder flex h-11 items-center gap-2 border-b border-rule pr-3 pl-2"
+      className="group/dfolder flex h-11 items-center compact:pr-1 gap-2 border-b border-rule pr-3 pl-2"
     >
       <span role="gridcell" className="flex min-w-0 flex-1 items-center">
         <button
           type="button"
           aria-label={t("drive.folders.open", { name: folder.name })}
           onClick={() => actions.onOpen(folder)}
-          className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 focus-visible:outline-2 focus-visible:outline-focus"
+          className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left compact:min-h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 focus-visible:outline-2 focus-visible:outline-focus"
         >
           <span className="text-ink-muted">
             <FolderGlyph />
@@ -79,7 +81,7 @@ export function DriveFolderRow({ folder, actions }: { folder: DriveFolderView; a
             align="right"
             // Fuori dal corpo che scorre del Drive: niente menu tagliati (PR #191).
             portal
-            className={`${ghostButton} w-7 justify-center px-0 opacity-70 group-hover/dfolder:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100`}
+            className={`${ghostButton} justify-center px-0 ${compact ? "size-11" : "w-7 opacity-70 group-hover/dfolder:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"}`}
             label={<MoreIcon />}
           >
             {(close) => (

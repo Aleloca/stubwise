@@ -2,6 +2,7 @@ import { automationAvailability } from "../../data/integration";
 import { Link } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useCompact } from "../../layout/compact";
 import {
   useAutomationRun,
   useAutomations,
@@ -84,6 +85,7 @@ function StartedLine({
 
 export function RunDetail({ runId, entry }: { runId: string; entry?: string }) {
   const { t } = useTranslation();
+  const compact = useCompact();
   const toast = useToast();
   const names = useNames();
   const query = useAutomationRun(runId);
@@ -102,7 +104,7 @@ export function RunDetail({ runId, entry }: { runId: string; entry?: string }) {
   );
   if (query.isError) {
     return (
-      <div role="alert" className="flex flex-col items-start gap-3 px-8 py-10">
+      <div role="alert" className="flex flex-col items-start gap-3 px-8 py-10 compact:px-4">
         <p className="text-md text-ink">{t("automations.errors.loadRun")}</p>
         <button type="button" className={secondaryButton} onClick={() => void query.refetch()}>
           {t("automations.actions.retry")}
@@ -143,9 +145,9 @@ export function RunDetail({ runId, entry }: { runId: string; entry?: string }) {
     (run.status === "waiting_event" || run.status === "waiting_approval" || !!run.aiWaiting);
 
   return (
-    <article className="flex min-h-full flex-col pb-16 pl-8">
-      <div className="flex w-full max-w-[960px] flex-col gap-5 pr-8">
-        <header className="page-header flex shrink-0 flex-col gap-2 [--page-header-pr:32px] [--page-header-pt:32px]">
+    <article className="flex min-h-full flex-col pb-16 pl-8 compact:pl-4">
+      <div className="flex w-full max-w-[960px] flex-col gap-5 pr-8 compact:pr-4">
+        <header className="page-header flex shrink-0 flex-col gap-2 [--page-header-pr:32px] [--page-header-pt:32px] compact:[--page-header-pr:16px] compact:[--page-header-pt:16px]">
           <p className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
             {automation ? (
               <Link
@@ -171,11 +173,12 @@ export function RunDetail({ runId, entry }: { runId: string; entry?: string }) {
                     .join(", ")}
             </span>
           </p>
-          <div className="flex items-start gap-4">
-            <h1 className="min-w-0 flex-1 text-2xl font-semibold text-ink [overflow-wrap:anywhere]">
+          {/* Nel compatto il titolo sta sopra, stato e azioni sotto. */}
+          <div className="flex items-start gap-4 compact:flex-col compact:gap-2">
+            <h1 className="min-w-0 flex-1 text-2xl font-semibold text-ink [overflow-wrap:anywhere] compact:w-full">
               {runTitle(run, t)}
             </h1>
-            <div className="flex shrink-0 items-center gap-2 pt-0.5">
+            <div className="flex shrink-0 items-center gap-2 pt-0.5 compact:flex-wrap compact:[&>button]:h-11">
               <RunStatusWord
                 status={run.status}
                 mine={run.permissions.approve || run.permissions.chooseProject}
@@ -193,7 +196,8 @@ export function RunDetail({ runId, entry }: { runId: string; entry?: string }) {
                 menuLabel={t("automations.detail.more")}
                 ariaLabel={t("automations.detail.more")}
                 align="right"
-                className={`${quietButton} w-8 justify-center px-0`}
+                portal={compact}
+                className={`${quietButton} w-8 justify-center px-0 compact:size-11`}
                 label={<MoreGlyph />}
               >
                 {(close) => (

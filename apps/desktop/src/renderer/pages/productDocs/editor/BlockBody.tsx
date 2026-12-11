@@ -98,7 +98,7 @@ export function ReadOnlyBody({
   const numbers = numbersOf(page.blocks);
   const { comments } = useProductSpaceContext();
   return (
-    <div data-editor-body="" className="flex flex-col pr-7">
+    <div data-editor-body="" className="flex flex-col pr-7 compact:pr-11">
       {page.blocks.map((block, i) => {
         // I blocchi vuoti non occupano spazio per chi legge (§5).
         if (isTextBlock(block) && block.content.text.trim() === "") return null;

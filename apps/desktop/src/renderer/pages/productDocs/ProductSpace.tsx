@@ -73,7 +73,7 @@ import {
 const UNDO_HANDOFF_MS = 1500;
 
 const barItem =
-  "inline-flex h-7 min-w-0 shrink-0 items-center rounded-md px-2 text-sm font-medium whitespace-nowrap text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink";
+  "inline-flex h-7 compact:h-11 min-w-0 shrink-0 items-center rounded-md px-2 text-sm font-medium whitespace-nowrap text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink";
 
 export function ProductSpace({ code }: { code: string }) {
   const { t } = useTranslation();
@@ -493,7 +493,7 @@ function SpaceShell({ project, space }: { project: Project; space: ProductSpaceV
             <div className="flex min-h-full">
               <div className="min-w-0 flex-1">
                 {/* La colonna di lettura: ≤ 720, centrata nel residuo, 48 px a sinistra per le maniglie dei blocchi. */}
-                <div className="mx-auto w-full max-w-[816px] pr-8 pb-16 pl-12">
+                <div className="mx-auto w-full max-w-[816px] pr-8 pb-16 pl-12 compact:pr-4 compact:pl-4">
                   <Outlet />
                 </div>
               </div>
@@ -739,7 +739,7 @@ function SpaceBar({
         {...productIndexLink(project.code)}
         data-bar-keep=""
         activeOptions={{ exact: true }}
-        className="inline-flex h-7 shrink-0 items-center rounded-md px-2 text-md font-semibold text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6"
+        className="inline-flex h-7 compact:h-11 shrink-0 items-center rounded-md px-2 text-md font-semibold text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6"
       >
         {t("productDocs.space.title")}
       </Link>
@@ -965,7 +965,7 @@ function PageMenu({
           aria-label={exporting.busy ? `${more} · ${t("productDocs.export.preparing")}` : more}
           title={more}
           onClick={() => setOpen((o) => !o)}
-          className="grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10 aria-expanded:text-ink"
+          className="grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10 aria-expanded:text-ink compact:size-11"
         >
           {exporting.busy ? <Spinner /> : <MoreIcon />}
         </button>

@@ -139,7 +139,7 @@ export function ExampleDialog({
               role="tab"
               aria-selected={mode === k}
               onClick={() => setTab(k)}
-              className={`h-7 rounded-[5px] px-3 text-sm font-medium ${mode === k ? "bg-ink/10 text-ink" : "text-ink-muted hover:text-ink"}`}
+              className={`h-7 rounded-[5px] px-3 text-sm font-medium compact:h-11 ${mode === k ? "bg-ink/10 text-ink" : "text-ink-muted hover:text-ink"}`}
             >
               {t(`automations.test.example.${k}`)}
             </button>

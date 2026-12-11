@@ -81,14 +81,79 @@ const ROUTES = [
   "/calendar?view=month",
   "/calendar?view=week",
   "/calendar?event=ev-aud-go-live-sofia",
+  // Tappa 4: il resto del progetto (come Giulia).
+  "/drive?file=STW-F3",
+  "/p/STW/drive?file=STW-F3",
+  "/p/STW/docs/stubwise/weekly-planning",
+  "/p/STW/docs/stubwise/graph",
+  "/p/AUD/releases",
+  "/p/STW/releases?view=releases",
+  "/p/AUD/releases/AUD-V3",
+  "/p/AUD/servers",
+  "/p/AUD/servers/SRV-3",
+  "/p/AUD/servers/SRV-4",
+  "/automations/AUD-A1",
+  "/automations/STW-A1",
+  "/automations/AUD-A1/runs/1",
+  "/automations/AUD-A1/runs/2",
 ];
+
+/**
+ * Le rotte da guardare con un'altra persona del «vedi come» (tappa 4): Roberta
+ * è admin completa, vede ACQ, i Docs di prodotto e il costruttore.
+ */
+const ROUTES_AS = [
+  [
+    "Roberta Fontana",
+    [
+      "/p/ACQ/drive",
+      "/p/ACQ/docs/product",
+      "/p/ACQ/docs/product/ACQ-D3",
+      "/p/ACQ/docs/product/ACQ-D8",
+      "/p/ACQ/support",
+      "/p/ACQ/support?view=widgets",
+      "/p/ACQ/support/ACQ-S1",
+      "/p/ACQ/support/ACQ-S4",
+      "/automations/sources",
+      "/automations/AUD-A1/edit",
+      "/automations/AUD-A1/test",
+      "/admin/servers/SRV-3",
+    ],
+  ],
+];
+
+/**
+ * Le rotte in cui un bottone sotto i 44 px fa fallire (dalla tappa 4: la
+ * regola 1 misurata davvero). Altrove il conteggio resta un indicatore.
+ */
+const STRICT_TARGETS = new Set([
+  "/drive?file=STW-F3",
+  "/p/STW/drive?file=STW-F3",
+  "/p/STW/docs/stubwise/weekly-planning",
+  "/p/STW/docs/stubwise/graph",
+  "/p/AUD/releases",
+  "/p/STW/releases?view=releases",
+  "/p/AUD/releases/AUD-V3",
+  "/p/AUD/servers",
+  "/p/AUD/servers/SRV-3",
+  "/p/AUD/servers/SRV-4",
+  "/automations/AUD-A1",
+  "/automations/STW-A1",
+  "/automations/AUD-A1/runs/1",
+  "/automations/AUD-A1/runs/2",
+  "/p/STW/drive",
+  "/drive",
+  "/p/STW/docs",
+  "/p/STW/releases",
+  "/p/STW/support",
+  "/automations",
+]);
 
 /**
  * Larghe di natura, lavoro della loro tappa (registro dei rimandi): si
  * stampano senza far fallire. Non si correggono qui.
  */
 const KNOWN_WIDE = new Map([
-  ["/p/STW/drive", "tappa 4: la barra del Drive"],
   ["/vault", "tappa 5: le righe della Cassaforte"],
 ]);
 
@@ -114,6 +179,23 @@ const SHOTS_OF = new Map([
   ["/calendar", "calendario-giorno"],
   ["/calendar?view=month", "calendario-mese"],
   ["/calendar?event=ev-aud-go-live-sofia", "calendario-evento"],
+  ["/p/STW/drive", "drive"],
+  ["/drive?file=STW-F3", "drive-file"],
+  ["/p/STW/docs/stubwise/weekly-planning", "docs-pagina"],
+  ["/p/ACQ/docs/product", "docs-prodotto"],
+  ["/p/ACQ/docs/product/ACQ-D3", "docs-prodotto-pagina"],
+  ["/p/AUD/releases", "releases"],
+  ["/p/AUD/releases/AUD-V3", "release"],
+  ["/p/AUD/servers", "servers"],
+  ["/p/AUD/servers/SRV-3", "server"],
+  ["/p/ACQ/support", "support"],
+  ["/p/ACQ/support/ACQ-S1", "support-conversazione"],
+  ["/automations", "automazioni"],
+  ["/automations/AUD-A1", "automazione"],
+  ["/automations/AUD-A1/runs/2", "esecuzione"],
+  ["/automations/sources", "sorgenti"],
+  ["/automations/AUD-A1/edit", "costruttore"],
+  ["/automations/AUD-A1/test", "prova"],
 ]);
 
 /** I campi di scrittura (la stessa idea della regola CSS dei 16 px). */
@@ -131,6 +213,42 @@ function fieldSizes(fields) {
       name: el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.tagName.toLowerCase(),
       size: parseFloat(getComputedStyle(el).fontSize),
     }));
+}
+
+/**
+ * I bottoni visibili sotto i 44 px (regola 1), nella pagina e nei fogli: la
+ * misura vera, che happy-dom non sa fare (una classe `size-11` battuta da un
+ * `h-7` dello stile base passa i test e qui no). Restano fuori le voci di menu
+ * (hanno la loro regola), i bottoni dentro una frase, i nodi SVG e i riquadri
+ * «Prototype only».
+ */
+function smallButtons() {
+  const scopes = [
+    ...document.querySelectorAll('main[data-zone="work"], [data-mode="fullscreen"], [role="dialog"], [role="menu"]'),
+  ];
+  const seen = new Set();
+  const out = [];
+  for (const scope of scopes) {
+    for (const el of scope.querySelectorAll('button, [role="button"]')) {
+      if (seen.has(el)) continue;
+      seen.add(el);
+      if (el.closest('[role^="menuitem"]') || el.closest("p") || el.closest("[data-prototype-only]")) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === "hidden") continue;
+      // Un bottone dentro una frase (display inline) è come un link nel testo;
+      // i nodi di un grafo SVG hanno la misura del disegno.
+      if (cs.display === "inline" || el.closest("svg")) continue;
+      // Un interruttore con la sua etichetta (`label for`) si tocca anche da lì.
+      if (el.getAttribute("role") === "switch" && el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)) continue;
+      if (r.width < 43.5 || r.height < 43.5) {
+        const name = (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 30);
+        out.push(`«${name}» ${Math.round(r.width)}×${Math.round(r.height)}`);
+      }
+    }
+  }
+  return out;
 }
 
 /** Misura nella pagina: scorrimento di lato dei contenitori e bersagli piccoli. */
@@ -187,7 +305,21 @@ const page = await context.newPage();
 if (SHOTS) await mkdir(resolve(SHOTS), { recursive: true });
 
 let failed = 0;
-for (const route of ROUTES) {
+
+/**
+ * Il «vedi come» del prototipo, dalla pagina Altro: alcune rotte della tappa 4
+ * (ACQ, i Docs di prodotto, il costruttore) Giulia non le vede. Nel finto la
+ * persona resta finché la pagina non si ricarica.
+ */
+async function viewAs(p, name) {
+  await p.goto("about:blank");
+  await p.goto(new URL("#/more", BASE).href);
+  await p.waitForSelector('main[data-zone="work"]', { timeout: 15_000 });
+  await p.getByText(name, { exact: true }).first().click();
+  await p.waitForTimeout(400);
+}
+
+async function checkRoute(route, strict = STRICT_TARGETS.has(route)) {
   await page.goto(new URL(`#${route}`, BASE).href);
   await page.waitForSelector('main[data-zone="work"]', { timeout: 15_000 });
   // Le letture del finto e i pannelli: un attimo per assestarsi.
@@ -199,6 +331,10 @@ for (const route of ROUTES) {
   if (!m.tabBar) problems.push("manca la barra in basso");
   if (m.overflow.length > 0) problems.push(`scorre di lato: ${m.overflow.join("; ")}`);
   if (small16.length > 0) problems.push(`campi sotto i 16 px: ${small16.map((f) => `${f.name} ${f.size}px`).join("; ")}`);
+  if (strict) {
+    const tiny = await page.evaluate(smallButtons);
+    if (tiny.length > 0) problems.push(`bottoni sotto i 44 px: ${tiny.join("; ")}`);
+  }
   const known = KNOWN_WIDE.get(route);
   const verdict = problems.length === 0 ? "ok" : known ? `nota (${known})` : "NO";
   if (problems.length > 0 && !known) failed++;
@@ -207,6 +343,13 @@ for (const route of ROUTES) {
   );
   const shot = SHOTS_OF.get(route);
   if (SHOTS && shot) await page.screenshot({ path: resolve(SHOTS, `${shot}.png`) });
+}
+
+for (const route of ROUTES) await checkRoute(route);
+for (const [persona, routes] of ROUTES_AS) {
+  await viewAs(page, persona);
+  // Le rotte della tappa 4 viste da Roberta: tutte con la misura dei 44 px.
+  for (const route of routes) await checkRoute(route, true);
 }
 
 /**
@@ -291,11 +434,73 @@ const SHEETS = [
     field: null,
     shot: "home-editor",
   },
+  // Tappa 4: il resto del progetto.
+  {
+    name: "Docs: menu del blocco",
+    as: "Laura Costa",
+    route: "/p/ACQ/docs/product/ACQ-D5",
+    open: async (p) => {
+      await p.locator("[data-editor-body] [role=textbox]").nth(1).click();
+      await p.locator("[data-block-gutter] button[aria-haspopup]").locator("visible=true").first().click();
+    },
+    field: null,
+    shot: "docs-menu-blocco",
+  },
+  {
+    name: "Docs: menu «/»",
+    as: "Laura Costa",
+    route: "/p/ACQ/docs/product/ACQ-D5",
+    open: async (p) => {
+      await p.locator("[data-editor-body] [role=textbox]").nth(1).click();
+      await p.getByRole("button", { name: "Add a block below" }).locator("visible=true").first().click();
+    },
+    field: null,
+    shot: "docs-menu-slash",
+  },
+  {
+    name: "Drive: Move to folder",
+    as: "Roberta Fontana",
+    route: "/p/AUD/drive",
+    // Il «⋯» di un FILE (le cartelle native stanno sopra e hanno anche loro «Move…»).
+    open: async (p) => {
+      // Prima in vista, a elenco fermo: uno scorrimento della lista (anche quello
+      // che fa il browser mentre arrivano le righe) chiude il menu, come deve.
+      const more = p.locator('[data-drive-row="AUD-F1"] button[aria-haspopup]');
+      await p.waitForTimeout(1200);
+      await more.scrollIntoViewIfNeeded();
+      await p.waitForTimeout(500);
+      await more.click();
+      await p.getByRole("menuitem", { name: /^Move/ }).click();
+    },
+    field: '[role="dialog"]',
+    shot: "drive-sposta",
+  },
+  {
+    name: "Costruttore: Add step",
+    as: "Roberta Fontana",
+    route: "/automations/AUD-A1/edit",
+    open: async (p) => {
+      await p.getByRole("button", { name: "Actions for step 2" }).click();
+      await p.getByRole("menuitem", { name: "Add a step after" }).click();
+    },
+    field: null,
+    shot: "costruttore-aggiungi",
+  },
+  {
+    name: "Costruttore: il passo",
+    as: "Roberta Fontana",
+    route: "/automations/AUD-A1/edit",
+    open: (p) => p.locator('[data-tree-row="cd-wait"]').first().click(),
+    field: '[data-mode="fullscreen"] input',
+    shot: "costruttore-passo",
+  },
 ];
 
 for (const sheet of SHEETS) {
   // Una pagina nuova per foglio: un cambio del solo `#` lascerebbe aperto il foglio di prima.
-  await page.goto("about:blank");
+  // Con `as`, prima la persona (il ricaricamento la riporta a Giulia).
+  if (sheet.as) await viewAs(page, sheet.as);
+  else await page.goto("about:blank");
   await page.goto(new URL(`#${sheet.route}`, BASE).href);
   await page.waitForSelector('main[data-zone="work"]', { timeout: 15_000 });
   await page.waitForTimeout(600);
@@ -303,6 +508,10 @@ for (const sheet of SHEETS) {
   await page.waitForTimeout(600);
   const problems = [];
   if (sheet.field && (await page.locator(sheet.field).count()) === 0) problems.push(`campo ${sheet.field} non trovato`);
+  if (sheet.as) {
+    const tiny = await page.evaluate(smallButtons);
+    if (tiny.length > 0) problems.push(`bottoni sotto i 44 px: ${tiny.join("; ")}`);
+  }
   const m = await page.evaluate(measure);
   if (m.overflow.length > 0) problems.push(`scorre di lato: ${m.overflow.join("; ")}`);
   // Il foglio (un menu o un dialogo) sta dentro lo schermo del telefono: si misura

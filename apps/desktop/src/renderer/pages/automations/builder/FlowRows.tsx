@@ -1,6 +1,7 @@
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { useMemo, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { useCompact } from "../../../layout/compact";
 import {
   AUTOMATION_LIMITS,
   ancestorsAt,
@@ -83,11 +84,12 @@ export function StartRow({ ctx }: { ctx: RowCtx }) {
         {chosen && (
           <span className="text-xs text-ink-muted">
             {t("automations.builder.start.dataCount", { count })}
-            {" · "}
+            {/* Nel compatto «See» è il tocco sulla riga stessa, che apre l'avvio. */}
+            <span className="compact:hidden">{" · "}</span>
             <button
               type="button"
               tabIndex={-1}
-              className="underline-offset-4 hover:text-ink hover:underline"
+              className="underline-offset-4 hover:text-ink hover:underline compact:hidden"
               onClick={(e) => {
                 e.stopPropagation();
                 b.select("trigger", { focusPanel: true });
@@ -143,7 +145,9 @@ export function StepRow({
   const project = projectMark(step, b, t);
   const selected = b.selected === step.id;
   const picked = ctx.picked === step.id;
-  const drag = useDraggable({ id: step.id, disabled: b.readOnly });
+  // Nel compatto niente trascinamento: si sposta dal «⋯» (Move up/down, Move to…).
+  const compact = useCompact();
+  const drag = useDraggable({ id: step.id, disabled: b.readOnly || compact });
   const drop = useDroppable({ id: `row:${step.id}` });
   const ind = ctx.indicator?.key === `row:${step.id}` ? ctx.indicator.edge : null;
   const inside = block ? innerCount(step) : 0;
@@ -181,7 +185,7 @@ export function StepRow({
             className={`pointer-events-none absolute right-0 left-0 h-0.5 bg-ink ${ind === "top" ? "-top-px" : "-bottom-px"}`}
           />
         )}
-        {!b.readOnly && (
+        {!b.readOnly && !compact && (
           <button
             ref={drag.setNodeRef}
             type="button"
@@ -294,13 +298,14 @@ export function StepRow({
               e.stopPropagation();
               b.toggleCollapsed(step.id);
             }}
-            className="grid size-7 shrink-0 place-items-center rounded-md hover:bg-ink/6"
+            className="grid size-7 shrink-0 place-items-center rounded-md hover:bg-ink/6 compact:size-11"
           >
             <Disclosure open={open} />
           </button>
         )}
         {!b.readOnly && <RowMenu step={step} path={path} />}
-        {!b.readOnly && (
+        {/* Nel compatto «Add step here» è «⋯ → Add step after». */}
+        {!b.readOnly && !compact && (
           <button
             type="button"
             tabIndex={-1}
@@ -358,7 +363,7 @@ export function Lane({
   const b = useBuilder();
   const label = laneLabel(step, seg, b, t);
   return (
-    <li role="none" className="ml-5 flex flex-col border-l border-rule pl-0" data-lane={path}>
+    <li role="none" className="ml-5 flex flex-col border-l border-rule pl-0 compact:ml-2" data-lane={path}>
       <p className="flex items-baseline gap-3 pt-1.5 pb-0.5 pl-3 text-xs font-semibold text-ink-muted">
         <span className="min-w-0">{label}</span>
         {step.kind === "forEach" && (
@@ -427,7 +432,7 @@ export function AddRow({
         type="button"
         data-add-step={lane}
         onClick={(e) => b.requestAdd(lane, index, e.currentTarget)}
-        className={`flex h-8 items-center gap-2 rounded-md pr-2 pl-[38px] text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4 hover:text-ink ${main ? "mt-1" : ""}`}
+        className={`flex h-8 items-center gap-2 rounded-md pr-2 pl-[38px] text-sm compact:h-11 compact:pl-3 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4 hover:text-ink ${main ? "mt-1" : ""}`}
       >
         <svg
           viewBox="0 0 16 16"

@@ -431,7 +431,7 @@ function Builder({
             data-builder-canvas
             style={!docked && panelOpen ? { paddingRight: overlayWidth } : undefined}
           >
-            <div className="w-full max-w-[760px] min-w-[520px] px-6 pt-4 pb-24">
+            <div className="w-full max-w-[760px] min-w-[520px] px-6 pt-4 pb-24 compact:min-w-0 compact:px-2">
               <FlowTree treeRef={treeRef} />
             </div>
           </div>

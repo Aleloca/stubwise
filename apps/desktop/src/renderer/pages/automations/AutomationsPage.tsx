@@ -112,14 +112,14 @@ function ListPage({ search }: { search: Search }) {
           : undefined
         : automations?.length;
   return (
-    <section className="flex min-h-full flex-col pb-16 pl-8">
-      <header className="page-header flex shrink-0 items-center gap-3 pb-5 [--page-header-pr:32px] [--page-header-pt:32px]">
+    <section className="flex min-h-full flex-col pb-16 pl-8 compact:pl-4">
+      <header className="page-header flex shrink-0 items-center gap-3 pb-5 [--page-header-pr:32px] [--page-header-pt:32px] compact:[--page-header-pr:16px] compact:[--page-header-pt:16px]">
         <h1 className="text-2xl font-semibold text-ink">{title}</h1>
         {count !== undefined && count > 0 && (
           <span className="num text-2xl text-ink-faint">{count}</span>
         )}
         {perms.anywhere && (
-          <span className="ml-auto pr-8">
+          <span className="ml-auto pr-8 compact:pr-4">
             <NewAutomationButton />
           </span>
         )}

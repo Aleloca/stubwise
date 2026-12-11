@@ -39,9 +39,9 @@ export function DisksPanel({
               <li
                 key={d.mount}
                 data-disk={d.mount}
-                className="flex min-h-10 items-center gap-4 border-b border-rule px-3"
+                className="flex min-h-10 items-center gap-4 border-b border-rule px-3 compact:flex-wrap compact:gap-x-3 compact:gap-y-1 compact:py-2"
               >
-                <span title={d.mount} className="num w-48 min-w-0 truncate text-md text-ink">
+                <span title={d.mount} className="num w-48 min-w-0 truncate text-md text-ink compact:w-full">
                   {d.mount}
                 </span>
                 <span

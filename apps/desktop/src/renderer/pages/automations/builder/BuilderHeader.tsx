@@ -64,7 +64,7 @@ export function BuilderHeader(p: HeaderProps) {
     <header
       ref={p.headerRef}
       data-builder-header
-      className="sticky top-0 z-20 flex flex-col gap-2 border-b border-rule bg-ground pt-6 pr-8 pb-4 pl-8"
+      className="sticky top-0 z-20 flex flex-col gap-2 border-b border-rule bg-ground pt-6 pr-8 pb-4 pl-8 compact:static compact:px-4 compact:pt-3 compact:[&_button]:min-h-11"
     >
       {p.fromList ? (
         <Link
@@ -284,7 +284,7 @@ function HeaderMenu({
       menuLabel={t("automations.builder.headerMenu")}
       align="right"
       label={<MoreGlyph />}
-      className="grid size-8 place-items-center rounded-md text-ink-muted hover:bg-ink/6 hover:text-ink"
+      className="grid size-8 place-items-center rounded-md text-ink-muted hover:bg-ink/6 hover:text-ink compact:size-11"
     >
       {(close) => (
         <>

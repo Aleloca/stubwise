@@ -59,11 +59,12 @@ export function RunRow({
           phrase,
           date: started,
         })}
-        className="group grid min-h-11 grid-cols-[96px_minmax(0,1.2fr)_minmax(108px,auto)_minmax(0,1.5fr)_56px] items-center gap-3 rounded-md px-3 py-1.5 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 focus-visible:bg-ink/6 max-[1100px]:grid-cols-[96px_minmax(0,1fr)_minmax(96px,auto)_56px]"
+        className="group grid min-h-11 grid-cols-[96px_minmax(0,1.2fr)_minmax(108px,auto)_minmax(0,1.5fr)_56px] items-center gap-3 rounded-md px-3 py-1.5 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 focus-visible:bg-ink/6 max-[1100px]:grid-cols-[96px_minmax(0,1fr)_minmax(96px,auto)_56px] compact:grid-cols-[minmax(0,1fr)_auto]! compact:gap-y-0.5 compact:py-2"
       >
         <span className={`${codeClass} truncate`}>{run.code}</span>
-        <span className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate text-md text-ink">{runTitle(run, t)}</span>
+        {/* Nel compatto: codice e quando sopra, il titolo intero, poi lo stato. */}
+        <span className="flex min-w-0 items-baseline gap-2 compact:col-span-2 compact:row-start-2">
+          <span className="truncate text-md text-ink compact:line-clamp-2 compact:whitespace-normal">{runTitle(run, t)}</span>
           {otherVersion && (
             <span className="num shrink-0 text-xs text-ink-muted">
               {t("automations.version.short", { n: run.version })}
@@ -72,7 +73,7 @@ export function RunRow({
         </span>
         <RunStatusWord status={status} mine={mine} short />
         <span className="truncate text-sm text-ink-muted max-[1100px]:hidden">{phrase}</span>
-        <span className="num text-right text-xs text-ink-faint">{started}</span>
+        <span className="num text-right text-xs text-ink-faint compact:col-start-2 compact:row-start-1">{started}</span>
       </Link>
     </li>
   );
