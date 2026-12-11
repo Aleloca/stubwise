@@ -152,6 +152,23 @@ const SHOTS_OF = new Map([
   ["/calendar", "calendario-giorno"],
   ["/calendar?view=month", "calendario-mese"],
   ["/calendar?event=ev-aud-go-live-sofia", "calendario-evento"],
+  ["/p/STW/drive", "drive"],
+  ["/drive?file=STW-F3", "drive-file"],
+  ["/p/STW/docs/stubwise/weekly-planning", "docs-pagina"],
+  ["/p/ACQ/docs/product", "docs-prodotto"],
+  ["/p/ACQ/docs/product/ACQ-D3", "docs-prodotto-pagina"],
+  ["/p/AUD/releases", "releases"],
+  ["/p/AUD/releases/AUD-V3", "release"],
+  ["/p/AUD/servers", "servers"],
+  ["/p/AUD/servers/SRV-3", "server"],
+  ["/p/ACQ/support", "support"],
+  ["/p/ACQ/support/ACQ-S1", "support-conversazione"],
+  ["/automations", "automazioni"],
+  ["/automations/AUD-A1", "automazione"],
+  ["/automations/AUD-A1/runs/2", "esecuzione"],
+  ["/automations/sources", "sorgenti"],
+  ["/automations/AUD-A1/edit", "costruttore"],
+  ["/automations/AUD-A1/test", "prova"],
 ]);
 
 /** I campi di scrittura (la stessa idea della regola CSS dei 16 px). */
@@ -382,6 +399,25 @@ const SHEETS = [
     },
     field: null,
     shot: "drive-sposta",
+  },
+  {
+    name: "Costruttore: Add step",
+    as: "Roberta Fontana",
+    route: "/automations/AUD-A1/edit",
+    open: async (p) => {
+      await p.getByRole("button", { name: "Actions for step 2" }).click();
+      await p.getByRole("menuitem", { name: "Add a step after" }).click();
+    },
+    field: null,
+    shot: "costruttore-aggiungi",
+  },
+  {
+    name: "Costruttore: il passo",
+    as: "Roberta Fontana",
+    route: "/automations/AUD-A1/edit",
+    open: (p) => p.locator('[data-tree-row="cd-wait"]').first().click(),
+    field: '[data-mode="fullscreen"] input',
+    shot: "costruttore-passo",
   },
 ];
 
