@@ -39,6 +39,10 @@ const SEARCH_FROM = 20;
 // Nel compatto una scheda: cliente, chiave e progetto uno sotto l'altro, «⋯» a destra.
 const cols =
   "grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)_40px] items-center gap-3 max-[1100px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_40px] compact:grid-cols-[minmax(0,1fr)_44px]! compact:gap-y-0.5 compact:py-2";
+// La riga per aggiungere un cliente: le stesse colonne sul Mac, una colonna sola nel
+// compatto (con `cols` due `grid-cols` importanti nella stessa media si contendevano).
+const addCols =
+  "grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)_40px] items-center gap-3 max-[1100px]:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_40px] compact:flex compact:flex-col compact:items-stretch";
 
 /** La chiave come la riconoscono le sorgenti: un dominio email, o un id del CRM. */
 function keyWords(key: string, t: (k: string, o?: Record<string, unknown>) => string) {
@@ -90,7 +94,7 @@ function AddRow({ links, onDone }: { links: ClientLinkView[]; onDone: () => void
   // «From recent events» ([A 11]): i clienti arrivati con gli eventi che la tabella non ha.
   const suggestions = (useClientSuggestions().data ?? []).slice(0, 4);
   return (
-    <div data-add-client className={`${cols} border-b border-rule bg-ink/4 px-2 py-2 compact:grid-cols-1!`}>
+    <div data-add-client className={`${addCols} border-b border-rule bg-ink/4 px-2 py-2`}>
       <input
         autoFocus
         aria-label={t("automations.clients.client")}

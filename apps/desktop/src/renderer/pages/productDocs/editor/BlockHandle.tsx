@@ -136,7 +136,12 @@ export function BlockHandle({
         className={compact ? button : `${gutterButton} cursor-grab active:cursor-grabbing`}
         wrapperClassName="inline-flex shrink-0"
         portal={compact}
-        buttonProps={compact ? undefined : { ...drag?.listeners, "aria-describedby": drag?.describedBy }}
+        buttonProps={
+          compact
+            ? // Il tocco non toglie il fuoco al blocco (il gutter si vede solo col fuoco).
+              { onMouseDown: (e) => e.preventDefault() }
+            : { ...drag?.listeners, "aria-describedby": drag?.describedBy }
+        }
         label={
           <svg viewBox="0 0 16 16" width={14} height={14} fill="currentColor" aria-hidden="true" focusable="false">
             <circle cx="6" cy="4" r="1.1" />

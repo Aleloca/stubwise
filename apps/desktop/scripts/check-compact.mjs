@@ -393,11 +393,18 @@ const SHEETS = [
     name: "Drive: Move to folder",
     as: "Roberta Fontana",
     route: "/p/AUD/drive",
+    // Il «⋯» di un FILE (le cartelle native stanno sopra e hanno anche loro «Move…»).
     open: async (p) => {
-      await p.getByRole("button", { name: /^Actions for / }).first().click();
+      // Prima in vista, a elenco fermo: uno scorrimento della lista (anche quello
+      // che fa il browser mentre arrivano le righe) chiude il menu, come deve.
+      const more = p.locator('[data-drive-row="AUD-F1"] button[aria-haspopup]');
+      await p.waitForTimeout(1200);
+      await more.scrollIntoViewIfNeeded();
+      await p.waitForTimeout(500);
+      await more.click();
       await p.getByRole("menuitem", { name: /^Move/ }).click();
     },
-    field: null,
+    field: '[role="dialog"]',
     shot: "drive-sposta",
   },
   {

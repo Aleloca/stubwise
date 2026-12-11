@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetApi, setLatency } from "../../../data/api";
@@ -51,6 +51,14 @@ describe("l'editor nel compatto", () => {
     const handle = within(gutter(first!.id)!).getByRole("button", { name: /^Block menu/ });
     expect(handle).not.toHaveAttribute("aria-describedby");
     expect(handle).not.toHaveAttribute("title", "Drag to move · click for the menu");
+  });
+
+  it("toccare ⋮⋮ non toglie il fuoco al blocco (il gutter si vede solo col fuoco)", async () => {
+    await openSignIn();
+    const [first] = signIn().blocks;
+    const handle = within(gutter(first!.id)!).getByRole("button", { name: /^Block menu/ });
+    // `fireEvent` restituisce false se il default è stato impedito.
+    expect(fireEvent.mouseDown(handle)).toBe(false);
   });
 
   it("«Move up» è spento sul primo blocco; su un altro lo sposta sopra il precedente", async () => {

@@ -48,6 +48,17 @@ describe("Drive nel compatto", () => {
     expect(window.location.hash).not.toContain("file=STW-F3");
   });
 
+  it("«⋯ → Move…» di un file apre il dialogo e lo porta nella cartella scelta", async () => {
+    const user = userEvent.setup();
+    renderRoute("/p/AUD/drive", "p-roberta");
+    await user.click(await screen.findByRole("button", { name: "Actions for AUD-F1" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move…" }));
+    const dialog = await screen.findByRole("dialog", { name: /^Move “/ });
+    await user.click(within(dialog).getByRole("radio", { name: /2026/ }));
+    await user.click(within(dialog).getByRole("button", { name: "Move here" }));
+    expect(await screen.findByText("Moved to Contratti/2026")).toBeInTheDocument();
+  });
+
   it("il «⋯» di una cartella non è sbiadito", async () => {
     renderRoute("/p/AUD/drive", "p-roberta");
     await screen.findByRole("grid");

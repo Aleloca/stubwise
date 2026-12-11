@@ -55,6 +55,12 @@ describe("server nel compatto", () => {
 describe("server largo", () => {
   beforeEach(() => setMatchMedia(COMPACT_QUERY, false));
 
+  it("la barra delle voci non scorre (né taglia i bordi del fuoco) sul Mac", async () => {
+    await open("/p/ACQ/servers/SRV-1", "p-roberta");
+    const nav = screen.getByRole("navigation", { name: /SRV-1/ });
+    expect(nav.className).not.toMatch(/(^|\s)overflow-x-auto(\s|$)/);
+  });
+
   it("le azioni del controllo di sempre, nella riga", async () => {
     await open("/p/ACQ/servers/SRV-1", "p-roberta");
     const check = state.serverChecks.find((c) => c.serverCode === "SRV-1")!;

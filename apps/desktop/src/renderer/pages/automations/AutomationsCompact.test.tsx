@@ -49,6 +49,23 @@ describe("Automazioni nel compatto", () => {
   });
 });
 
+describe("Automazioni nel compatto: aggiungere un cliente", () => {
+  beforeEach(() => setMatchMedia(COMPACT_QUERY, true));
+
+  it("la riga per aggiungere un cliente è una colonna sola, non la griglia a due colonne delle schede", async () => {
+    const user = userEvent.setup();
+    renderRoute("/automations/sources", ROBERTA);
+    await user.click(await screen.findByRole("button", { name: "Add client" }));
+    const add = await waitFor(() => {
+      const el = document.querySelector<HTMLElement>("[data-add-client]");
+      expect(el).not.toBeNull();
+      return el!;
+    });
+    // Due `grid-cols` importanti nella stessa media: vince quello che Tailwind emette dopo.
+    expect(add.className).not.toContain("compact:grid-cols-[minmax(0,1fr)_44px]");
+  });
+});
+
 describe("Automazioni largo", () => {
   beforeEach(() => setMatchMedia(COMPACT_QUERY, false));
 

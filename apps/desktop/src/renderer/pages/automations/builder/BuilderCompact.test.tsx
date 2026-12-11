@@ -63,6 +63,15 @@ describe("costruttore nel compatto", () => {
     );
   });
 
+  it("«⋯ → Move to…» apre il dialogo dal posto di adesso, come con la tastiera", async () => {
+    const user = userEvent.setup();
+    await open("/automations/AUD-A1/edit");
+    await user.click(within(row("cd-wait")).getByRole("button", { name: "Actions for step 2" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Move to/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Move step 2" });
+    expect(within(dialog).getByRole("combobox", { name: "Into" })).toHaveValue("main");
+  });
+
   it("toccare un passo apre il suo pannello a tutto schermo; ‹ torna al flusso sul passo", async () => {
     const user = userEvent.setup();
     await open("/automations/AUD-A1/edit");

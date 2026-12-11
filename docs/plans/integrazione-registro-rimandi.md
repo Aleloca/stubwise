@@ -2307,8 +2307,10 @@ sono fatte; resta la tappa 5 del design, con la sua PR. Da qui:
   sinistra per il gutter (solo sul blocco col fuoco) e 44 a destra per
   commenti e segno di Claude lasciano al testo ~270 px a 390. Su una tabella
   bassa (due righe) il segno dei commenti in alto e il «⋯» della tabella in
-  basso, nella stessa corsia, possono toccarsi. Il segno di Claude parte
-  44 px sotto l'inizio del blocco (sopra c'è il posto dei commenti).
+  basso, nella stessa corsia, possono toccarsi. Il segno di Claude sta in
+  cima alla corsia destra; su un blocco che ha anche commenti scende di 44
+  px, e su un blocco di una riga può toccare il segno dei commenti del
+  blocco dopo.
 - **Servers, la tabella dei servizi scorre di lato** *(O, tappa 4)*: nel
   compatto sta nel suo riquadro (`data-scroll-x`, regola 5) invece di
   diventare schede (regola 6): sono cinque colonne di numeri da confrontare
