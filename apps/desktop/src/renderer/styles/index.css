@@ -746,3 +746,16 @@
     font-style: italic;
   }
 }
+
+/* Il formato compatto, regola 7 del design: campi di testo a 16 px, perché
+   sotto Safari di iPhone ingrandisce la pagina entrando nel campo. FUORI
+   dai layer apposta (vince su `text-sm`/`text-md`, che stanno nel layer
+   delle utility) e SOLO sotto la soglia: sopra i 900 px i campi restano
+   come sono. Quelli già da 16 px o più non si toccano. Un test
+   (`layout/compact.test.tsx`) cerca il blocco dal commento qui sotto. */
+/* campi-16px */
+@media (max-width: 899px) {
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"], [type="hidden"]), textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]):not(.text-lg, .text-xl, .text-2xl) {
+    font-size: 16px;
+  }
+}
