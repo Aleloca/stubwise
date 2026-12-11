@@ -47,7 +47,7 @@ export function CommentMark({ anchorIds, below = false }: { anchorIds: readonly 
       title={label}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => comments.openAnchor(anchorIds)}
-      className={`absolute -right-7 ${below ? "top-[calc(var(--block-pt,0px)+28px)]" : "top-[var(--block-pt,0px)]"} inline-flex h-6 w-7 items-center justify-center gap-0.5 rounded-md text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink`}
+      className={`absolute -right-7 ${below ? "top-[calc(var(--block-pt,0px)+28px)]" : "top-[var(--block-pt,0px)]"} inline-flex h-6 w-7 items-center justify-center gap-0.5 compact:top-[var(--block-pt,0px)] compact:-right-11 compact:h-11 compact:w-11 rounded-md text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink`}
     >
       <svg viewBox="0 0 16 16" width={14} height={14} fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinejoin="round" aria-hidden="true" focusable="false">
         <path d="M2.75 3.75h10.5v7h-5.5l-3 2.5v-2.5h-2Z" />

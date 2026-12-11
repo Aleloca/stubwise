@@ -5,6 +5,7 @@ import { makeBlockId } from "../../../domain/productDocs/blocks";
 import { concatRich, deleteRange, plain, setLink, toggleMark } from "../../../domain/productDocs/richText";
 import { itemClass } from "../../../tasks-ui/Menu";
 import { MenuButton } from "../../tasks/controls";
+import { useCompact } from "../../../layout/compact";
 import { insertRich, tableAdd, tableRemove } from "./blockOps";
 import { pastedImages } from "./images";
 import { pasteBlocks } from "./keys";
@@ -62,7 +63,7 @@ export function TableBlock({ block, editing }: { block: Table; editing?: TableEd
   const { t } = useTranslation();
   if (!editing) {
     return (
-      <div className="overflow-x-auto">
+      <div data-scroll-x="" className="overflow-x-auto">
         <table className="border-collapse">
           <tbody>
             {block.rows.map((row) => (
@@ -91,6 +92,7 @@ function menuAlignFor(el: HTMLElement): "left" | "right" {
 
 function WritableTable({ block, editing }: { block: Table; editing: TableEditing }) {
   const { t } = useTranslation();
+  const compact = useCompact();
   /** «Comment» su una selezione nella cella (Task 10): l.ancora è la cella. */
   const comment = useCommentGesture();
   const [focus, setFocusState] = useState<CellFocus | null>(null);
@@ -341,7 +343,7 @@ function WritableTable({ block, editing }: { block: Table; editing: TableEditing
 
   return (
     <div ref={wrapper} data-table-id={block.id} className="group/table relative w-fit max-w-full">
-      <div className="overflow-x-auto">
+      <div data-scroll-x="" className="overflow-x-auto">
         <table className="border-collapse">
           <tbody>
             {block.rows.map((row, r) => (
@@ -421,14 +423,20 @@ function WritableTable({ block, editing }: { block: Table; editing: TableEditing
         // destra non c'è posto (si decide prima del clic: passaggio o fuoco).
         onPointerEnter={(e) => setMenuAlign(menuAlignFor(e.currentTarget))}
         onFocus={(e) => setMenuAlign(menuAlignFor(e.currentTarget))}
-        className="absolute top-0 -right-7 opacity-0 transition-opacity duration-[var(--duration-fast)] ease-out group-focus-within/table:opacity-100 group-hover/table:opacity-100 has-[[aria-expanded=true]]:opacity-100"
+        className={
+          compact
+            ? // Nel compatto: in basso a destra, nel margine del blocco (in alto c'è il gutter).
+              "invisible absolute -right-11 bottom-0 group-focus-within/table:visible has-[[aria-expanded=true]]:visible"
+            : "absolute top-0 -right-7 opacity-0 transition-opacity duration-[var(--duration-fast)] ease-out group-focus-within/table:opacity-100 group-hover/table:opacity-100 has-[[aria-expanded=true]]:opacity-100"
+        }
       >
         <MenuButton
           menuLabel={t("productDocs.blocks.table.menu")}
           ariaLabel={t("productDocs.blocks.table.menu")}
           title={t("productDocs.blocks.table.menu")}
           align={menuAlign}
-          className="grid size-5 place-items-center rounded-[4px] text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10 aria-expanded:text-ink"
+          portal={compact}
+          className="grid size-5 compact:size-11 place-items-center rounded-[4px] text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10 aria-expanded:text-ink"
           wrapperClassName="inline-flex shrink-0"
           label={
             <svg viewBox="0 0 16 16" width={14} height={14} fill="currentColor" aria-hidden="true" focusable="false">

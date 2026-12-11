@@ -18,6 +18,7 @@ import { getSessionPersonId, setSessionPersonId } from "../../../data/session";
 import { revokeProjectPermission } from "../../../data/viewer";
 import { plain } from "../../../domain/productDocs/richText";
 import { setLanguage } from "../../../i18n";
+import { COMPACT_QUERY } from "../../../layout/compact";
 import { DOCKED_PANEL_QUERY } from "../../../layout/useDetailPanel";
 import { setMatchMedia } from "../../../test/setup";
 import { renderRoute } from "../../../test/renderRoute";
@@ -140,6 +141,17 @@ describe("il blocco della bozza", () => {
     expect(flat(shell)).toContain("This sketch is no longer available");
     expect(within(shell).getByRole("button", { name: "Redraw" })).toBeInTheDocument();
     expect(within(shell).queryByRole("button", { name: "Keep" })).toBeNull();
+  });
+});
+
+describe("nel compatto (tappa 4)", () => {
+  it("Keep · Redraw · Replace restano in vista, senza passaggio del mouse, da 44 px", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    const id = drawnOnBills();
+    await open(BILLS);
+    const actions = within(shellOf(id)).getByRole("group", { name: "Sketch actions" });
+    expect(actions.className).not.toMatch(/(^|\s)opacity-0(\s|$)/);
+    for (const b of within(actions).getAllByRole("button")) expect(b.className).toContain("compact:h-11");
   });
 });
 

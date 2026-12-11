@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { SlashItemId } from "../../../domain/productDocs/shortcuts";
+import { useCompact } from "../../../layout/compact";
 import { itemClass } from "../../../tasks-ui/Menu";
 import { MenuButton } from "../../tasks/controls";
 import type { DragHandle } from "./BlockShell";
@@ -29,6 +30,9 @@ export const TURN_INTO: SlashItemId[] = [
 
 const gutterButton =
   "grid size-5 place-items-center rounded-[4px] text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10 aria-expanded:text-ink";
+
+const gutterButtonCompact =
+  "grid size-11 place-items-center rounded-md bg-ground text-ink-muted active:bg-ink/10 aria-expanded:bg-ink/10 aria-expanded:text-ink";
 
 export function BlockHandle({
   label,
@@ -71,6 +75,11 @@ export function BlockHandle({
   drag?: DragHandle;
 }) {
   const { t } = useTranslation();
+  // Nel compatto (tappa 4): nella corsia sinistra della colonna (44 px), solo sul
+  // blocco col fuoco (un tocco nel blocco), bersagli da 44 px; ⋮⋮ non
+  // trascina, apre il menu (in un portal: la colonna taglia).
+  const compact = useCompact();
+  const button = compact ? gutterButtonCompact : gutterButton;
   const disabled = (reason: string, text: string) => (
     <button
       type="button"
@@ -100,8 +109,12 @@ export function BlockHandle({
   return (
     <div
       data-block-gutter=""
-      style={{ height: line }}
-      className="absolute top-[var(--block-pt,0px)] -left-12 flex w-12 items-center justify-end gap-0.5 pr-1.5 opacity-0 transition-opacity duration-[var(--duration-fast)] ease-out group-focus-within/block:opacity-100 group-hover/block:opacity-100 has-[[aria-expanded=true]]:opacity-100"
+      style={compact ? undefined : { height: line }}
+      className={
+        compact
+          ? "invisible absolute top-[var(--block-pt,0px)] -left-11 z-10 flex flex-col group-focus-within/block:visible has-[[aria-expanded=true]]:visible"
+          : "absolute top-[var(--block-pt,0px)] -left-12 flex w-12 items-center justify-end gap-0.5 pr-1.5 opacity-0 transition-opacity duration-[var(--duration-fast)] ease-out group-focus-within/block:opacity-100 group-hover/block:opacity-100 has-[[aria-expanded=true]]:opacity-100"
+      }
     >
       <button
         type="button"
@@ -110,7 +123,7 @@ export function BlockHandle({
         // Il clic non toglie il fuoco al blocco prima di sapere dove va.
         onMouseDown={(e) => e.preventDefault()}
         onClick={onAdd}
-        className={gutterButton}
+        className={button}
       >
         <svg viewBox="0 0 16 16" width={14} height={14} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" aria-hidden="true" focusable="false">
           <path d="M8 3.5v9M3.5 8h9" />
@@ -119,10 +132,11 @@ export function BlockHandle({
       <MenuButton
         menuLabel={t("productDocs.editor.handle.menu")}
         ariaLabel={`${t("productDocs.editor.handle.menu")} · ${label}`}
-        title={t("productDocs.editor.handle.hint")}
-        className={`${gutterButton} cursor-grab active:cursor-grabbing`}
+        title={compact ? undefined : t("productDocs.editor.handle.hint")}
+        className={compact ? button : `${gutterButton} cursor-grab active:cursor-grabbing`}
         wrapperClassName="inline-flex shrink-0"
-        buttonProps={{ ...drag?.listeners, "aria-describedby": drag?.describedBy }}
+        portal={compact}
+        buttonProps={compact ? undefined : { ...drag?.listeners, "aria-describedby": drag?.describedBy }}
         label={
           <svg viewBox="0 0 16 16" width={14} height={14} fill="currentColor" aria-hidden="true" focusable="false">
             <circle cx="6" cy="4" r="1.1" />

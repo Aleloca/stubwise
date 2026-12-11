@@ -349,11 +349,47 @@ const SHEETS = [
     field: null,
     shot: "home-editor",
   },
+  // Tappa 4: il resto del progetto.
+  {
+    name: "Docs: menu del blocco",
+    as: "Laura Costa",
+    route: "/p/ACQ/docs/product/ACQ-D5",
+    open: async (p) => {
+      await p.locator("[data-editor-body] [role=textbox]").nth(1).click();
+      await p.locator("[data-block-gutter] button[aria-haspopup]").locator("visible=true").first().click();
+    },
+    field: null,
+    shot: "docs-menu-blocco",
+  },
+  {
+    name: "Docs: menu «/»",
+    as: "Laura Costa",
+    route: "/p/ACQ/docs/product/ACQ-D5",
+    open: async (p) => {
+      await p.locator("[data-editor-body] [role=textbox]").nth(1).click();
+      await p.getByRole("button", { name: "Add a block below" }).locator("visible=true").first().click();
+    },
+    field: null,
+    shot: "docs-menu-slash",
+  },
+  {
+    name: "Drive: Move to folder",
+    as: "Roberta Fontana",
+    route: "/p/AUD/drive",
+    open: async (p) => {
+      await p.getByRole("button", { name: /^Actions for / }).first().click();
+      await p.getByRole("menuitem", { name: /^Move/ }).click();
+    },
+    field: null,
+    shot: "drive-sposta",
+  },
 ];
 
 for (const sheet of SHEETS) {
   // Una pagina nuova per foglio: un cambio del solo `#` lascerebbe aperto il foglio di prima.
-  await page.goto("about:blank");
+  // Con `as`, prima la persona (il ricaricamento la riporta a Giulia).
+  if (sheet.as) await viewAs(page, sheet.as);
+  else await page.goto("about:blank");
   await page.goto(new URL(`#${sheet.route}`, BASE).href);
   await page.waitForSelector('main[data-zone="work"]', { timeout: 15_000 });
   await page.waitForTimeout(600);

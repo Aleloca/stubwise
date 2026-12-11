@@ -493,7 +493,7 @@ function SpaceShell({ project, space }: { project: Project; space: ProductSpaceV
             <div className="flex min-h-full">
               <div className="min-w-0 flex-1">
                 {/* La colonna di lettura: ≤ 720, centrata nel residuo, 48 px a sinistra per le maniglie dei blocchi. */}
-                <div className="mx-auto w-full max-w-[816px] pr-8 pb-16 pl-12">
+                <div className="mx-auto w-full max-w-[816px] pr-8 pb-16 pl-12 compact:pr-4 compact:pl-4">
                   <Outlet />
                 </div>
               </div>

@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent } 
 import { TrustedSvg } from "../../../platform/trustedHtml";
 import { safeWireframeSvg } from "../safeWireframe";
 import { useTranslation } from "react-i18next";
+import { useCompact } from "../../../layout/compact";
 import { useAiBlock, useKeepWireframe, useRedrawWireframe } from "../../../data/queries";
 import type { ProductBlock, ProductPageView, ProductWireframeFailReason } from "../../../data/types";
 import { SentenceWithWho } from "../../../components/WhoCanLink";
@@ -46,7 +47,7 @@ export interface WireframeEditing {
 const NAMED = new Set(["booking", "membership", "bills", "sign-in", "screen"]);
 
 const textButton =
-  "inline-flex h-6 shrink-0 items-center rounded-[4px] px-1.5 text-xs font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-disabled:cursor-default aria-disabled:text-ink-faint aria-disabled:hover:bg-transparent aria-disabled:hover:text-ink-faint";
+  "inline-flex h-6 compact:h-11 shrink-0 items-center rounded-[4px] px-1.5 text-xs font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-disabled:cursor-default aria-disabled:text-ink-faint aria-disabled:hover:bg-transparent aria-disabled:hover:text-ink-faint";
 
 export function WireframeBlock({
   block,
@@ -66,6 +67,8 @@ export function WireframeBlock({
   onSelect?: () => void;
 }) {
   const { t } = useTranslation();
+  // Nel compatto le azioni restano in vista: niente passaggio del mouse.
+  const compact = useCompact();
   const root = useRef<HTMLElement>(null);
   const labelId = useId();
   const sketchState = page.wireframeStates?.[block.id];
@@ -195,7 +198,7 @@ export function WireframeBlock({
       // `ml-auto`: a capo (l'italiano è più lungo) le azioni restano a destra,
       // non una seconda riga di testo sotto l'etichetta (revisione Impeccable 1).
       className={`ml-auto flex flex-wrap items-center justify-end gap-0.5 transition-opacity duration-[var(--duration-fast)] ease-out ${
-        busy || failed || keepForbidden || budgetOut || sketchState
+        busy || failed || keepForbidden || budgetOut || sketchState || compact
           ? ""
           : "opacity-0 group-focus-within/block:opacity-100 group-hover/block:opacity-100"
       }`}
