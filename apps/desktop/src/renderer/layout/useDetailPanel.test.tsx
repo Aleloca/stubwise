@@ -231,3 +231,14 @@ describe("DetailPanel — a tutto schermo", () => {
     expect(closed).toBe(1);
   });
 });
+
+describe("DetailPanel — a tutto schermo e modale", () => {
+  it("non dice aria-modal: testata e barra in basso restano raggiungibili", () => {
+    render(
+      <DetailPanel mode="fullscreen" label="Thread" onClose={() => {}} modal>
+        <p>body</p>
+      </DetailPanel>,
+    );
+    expect(panelEl()!.getAttribute("aria-modal")).toBeNull();
+  });
+});

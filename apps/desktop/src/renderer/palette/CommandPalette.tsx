@@ -1143,7 +1143,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
         data-sheet={compact ? "fullscreen" : undefined}
         className={
           compact
-            ? "fixed inset-0 flex flex-col overflow-hidden bg-surface pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-ink"
+            ? "fixed inset-0 flex flex-col overflow-hidden bg-surface pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-ink"
             : "palette-enter mx-auto mt-[12vh] flex max-h-[min(560px,76vh)] w-[640px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-xl border border-rule-strong bg-surface text-ink shadow-[0_24px_48px_-16px_oklch(0_0_0/0.45)]"
         }
       >

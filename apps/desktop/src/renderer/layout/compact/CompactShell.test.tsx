@@ -136,3 +136,22 @@ describe("il guscio compatto", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/more"));
   });
 });
+
+describe("le aree sicure ai lati (iPhone in orizzontale)", () => {
+  it("compatto: barra in basso e pagina rientrano dalla tacca", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    renderAt("/home");
+    const nav = await screen.findByRole("navigation", { name: "Sections" });
+    expect(nav.className).toContain("safe-area-inset-left");
+    expect(nav.className).toContain("safe-area-inset-right");
+    expect(document.querySelector('main[data-zone="work"]')!.className).toContain("safe-area-inset-left");
+  });
+
+  it("largo: la griglia rientra dalla tacca (viewport-fit=cover vale a ogni larghezza)", async () => {
+    renderAt("/home");
+    await waitFor(() => expect(rail()).not.toBeNull());
+    const grid = rail()!.parentElement!;
+    expect(grid.className).toContain("safe-area-inset-left");
+    expect(grid.className).toContain("safe-area-inset-right");
+  });
+});

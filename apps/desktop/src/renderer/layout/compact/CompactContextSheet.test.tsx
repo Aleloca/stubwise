@@ -83,3 +83,16 @@ describe("la colonna di oggi in un foglio (provvisoria)", () => {
     expect(document.querySelector("[data-context-caret]")).toBeNull();
   });
 });
+
+describe("il foglio della colonna: sopra tutto e col fuoco", () => {
+  it("sta in fondo al body (sopra un pannello aperto), il fuoco entra e torna al ▾", async () => {
+    renderAt("/chat");
+    const button = await title();
+    await userEvent.click(button);
+    const sheet = await screen.findByRole("dialog", { name: "Chat" });
+    expect(sheet.parentElement).toBe(document.body);
+    await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+});

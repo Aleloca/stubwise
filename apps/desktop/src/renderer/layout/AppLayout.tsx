@@ -49,7 +49,7 @@ export function AppLayout() {
   return (
     <div
       data-column={noColumn ? "closed" : undefined}
-      className={`grid h-full ${noColumn ? "grid-cols-[64px_minmax(0,1fr)]" : "grid-cols-[64px_240px_minmax(0,1fr)]"} grid-rows-[minmax(0,1fr)] bg-ground text-ink`}
+      className={`grid h-full ${noColumn ? "grid-cols-[64px_minmax(0,1fr)]" : "grid-cols-[64px_240px_minmax(0,1fr)]"} grid-rows-[minmax(0,1fr)] bg-ground pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] text-ink`}
     >
       <FormerCodeRedirect />
       <Rail />

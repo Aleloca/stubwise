@@ -197,6 +197,20 @@ export function ProfileContent({
   const { data: departments } = useDepartments();
   const person = people?.find((p) => p.id === viewer.personId);
   const dept = departments?.find((d) => d.id === person?.departmentIds[0]);
+  // L'account Google personale (Drive, A1): un dialogo, finché non c'è Impostazioni → Account.
+  // Nella build app dalla fetta 1 dell'area 6 (`google-account`), anche senza il Drive Google.
+  const googleEntry = (featureIntegrated("google") || featureIntegrated("google-account")) && (
+    <button
+      type="button"
+      className={`${linkClass} text-left`}
+      onClick={() => {
+        onDone();
+        openGoogleAccount();
+      }}
+    >
+      {t("drive.account.menu")}
+    </button>
+  );
   return (
     <>
       <div className="flex flex-col gap-0.5 border-b border-rule px-2 pt-1.5 pb-2.5">
@@ -234,20 +248,7 @@ export function ProfileContent({
           <Link to="/preferences" className={linkClass} onClick={onDone}>
             {t("nav.preferences")}
           </Link>
-          {/* L'account Google personale (Drive, A1): un dialogo, finché non c'è Impostazioni → Account.
-          Nella build app dalla fetta 1 dell'area 6 (`google-account`), anche senza il Drive Google. */}
-          {(featureIntegrated("google") || featureIntegrated("google-account")) && (
-            <button
-              type="button"
-              className={`${linkClass} text-left`}
-              onClick={() => {
-                onDone();
-                openGoogleAccount();
-              }}
-            >
-              {t("drive.account.menu")}
-            </button>
-          )}
+          {googleEntry}
           {/* «Administration» solo a chi amministra qualcosa; agli altri «People»,
           le stesse voci in sola lettura (shape admin-people.md [PE 1]). */}
           {canSeeAdmin(viewer) && (
@@ -257,6 +258,8 @@ export function ProfileContent({
           )}
         </nav>
       )}
+      {/* Anche senza `links` (Altro del compatto): era l'unica strada per l'account Google. */}
+      {!links && googleEntry && <div className="flex flex-col gap-0.5 pt-1.5">{googleEntry}</div>}
       <div className="mt-1.5 border-t border-rule pt-1.5">
         <button
           type="button"

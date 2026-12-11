@@ -118,7 +118,7 @@ const MODE_CLASS: Record<DetailPanelMode, string> = {
   // `absolute`, perché alcuni pannelli stanno dentro una pagina con un
   // proprio contenitore posizionato (Calendario, costruttore).
   fullscreen:
-    "fixed inset-x-0 top-[var(--compact-top,0px)] bottom-[var(--compact-bottom,0px)] z-40 bg-surface",
+    "fixed inset-x-0 top-[var(--compact-top,0px)] bottom-[var(--compact-bottom,0px)] z-40 bg-surface pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]",
 };
 
 /** Un dialogo modale aperto (la palette ⌘K) ha la precedenza su Esc. */
@@ -309,7 +309,8 @@ export function DetailPanel({
       // Affiancato è una regione della pagina; sovrapposto (o a tutto
       // schermo) copre il lavoro e si annuncia come dialogo.
       role: asDialog ? "dialog" : undefined,
-      "aria-modal": asDialog && modal ? "true" : undefined,
+      // A tutto schermo testata e barra in basso restano toccabili: non è modale.
+      "aria-modal": mode === "overlay" && modal ? "true" : undefined,
       "aria-label": label,
       "data-mode": mode,
       "data-detail-panel": "",

@@ -64,7 +64,7 @@ export function CompactTabBar() {
     <nav
       aria-label={t("compact.tabs")}
       data-compact-tabbar
-      className="shrink-0 border-t border-rule bg-rail pb-[env(safe-area-inset-bottom)]"
+      className="shrink-0 border-t border-rule bg-rail pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
     >
       <ul className="grid h-14 grid-cols-5">
         {COMPACT_TABS.map((tab) => {

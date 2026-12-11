@@ -101,6 +101,8 @@ describe("Altro (formato compatto)", () => {
     await list();
     const profile = screen.getByRole("region", { name: "Profile and settings" });
     expect(within(profile).getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    // L'account Google personale si gestiva solo dal menu del profilo.
+    expect(within(profile).getByRole("button", { name: "Google account" })).toBeInTheDocument();
   });
 
   it("su uno schermo largo /more finisce sulla Home", async () => {

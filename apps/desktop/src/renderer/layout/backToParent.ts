@@ -19,6 +19,8 @@ import { useCompact } from "./compact";
 interface Trail {
   entries: Map<number, string>;
   index: number;
+  /** Un «indietro» chiesto e non ancora arrivato (il popstate del browser è asincrono). */
+  backPending: boolean;
 }
 
 const trails = new WeakMap<AnyRouter, Trail>();
@@ -32,7 +34,7 @@ function indexOf(router: AnyRouter): number {
 
 /** Registra la traccia sul router; restituisce la funzione che la toglie. */
 export function trackNavigation(router: AnyRouter): () => void {
-  const trail: Trail = { entries: new Map(), index: indexOf(router) };
+  const trail: Trail = { entries: new Map(), index: indexOf(router), backPending: false };
   trail.entries.set(trail.index, router.history.location.href);
   trails.set(router, trail);
   const unsubscribe = router.history.subscribe(({ action }: { action: { type: string } }) => {
@@ -41,6 +43,7 @@ export function trackNavigation(router: AnyRouter): () => void {
       for (const k of [...trail.entries.keys()]) if (k > index) trail.entries.delete(k);
     }
     trail.index = index;
+    trail.backPending = false;
     trail.entries.set(index, router.history.location.href);
   });
   return () => {
@@ -70,8 +73,14 @@ export function useCloseToParent(): (parent: NavigateOptions) => void {
         void navigate(parent as never);
         return;
       }
+      const trail = trails.get(router);
+      // Un secondo tocco (o una seconda chiusura nello stesso giro) prima che
+      // il primo «indietro» sia arrivato tornerebbe indietro di DUE voci,
+      // fino a uscire dall'app: si ignora.
+      if (trail?.backPending) return;
       const target = router.buildLocation(parent as never).href;
-      if (previousHref(router) === target) {
+      if (trail && previousHref(router) === target) {
+        trail.backPending = true;
         router.history.back();
         return;
       }

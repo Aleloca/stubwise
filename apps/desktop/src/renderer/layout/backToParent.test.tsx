@@ -69,3 +69,25 @@ describe("chiudere torna al livello sopra", () => {
   });
 });
 
+describe("un doppio tocco su ‹ torna indietro una volta sola", () => {
+  it("finché il primo «indietro» non è arrivato, il secondo non riparte", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    const { router } = renderAt("/p/MKX/tasks");
+    await act(() => router.navigate({ to: "/p/MKX/tasks", search: { task: "MKX-2" } } as never));
+    // Nel browser il popstate arriva dopo: qui «indietro» non notifica subito.
+    let backs = 0;
+    const realBack = router.history.back;
+    router.history.back = () => {
+      backs++;
+    };
+    try {
+      const panel = await screen.findByRole("dialog", { name: "Task MKX-2" });
+      const back = panel.querySelector<HTMLButtonElement>('button[aria-label="Back"]')!;
+      await userEvent.click(back);
+      await userEvent.click(back);
+      expect(backs).toBe(1);
+    } finally {
+      router.history.back = realBack;
+    }
+  });
+});

@@ -43,7 +43,10 @@ export function CompactShell() {
         <CompactTopBar />
       )}
       <div data-zone="work-row" className="relative flex min-h-0 min-w-0 flex-1">
-        <main data-zone="work" className="min-w-0 flex-1 overflow-auto">
+        <main
+          data-zone="work"
+          className="min-w-0 flex-1 overflow-auto pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]"
+        >
           <IntegrationGate />
         </main>
         <WorkRowHosts />

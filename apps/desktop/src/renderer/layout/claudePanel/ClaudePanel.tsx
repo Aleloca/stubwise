@@ -266,7 +266,7 @@ export function ClaudePanelHost() {
       style={compact ? undefined : { width, right }}
       className={
         compact
-          ? "fixed inset-0 z-40 flex min-w-0 flex-col bg-surface pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-ink"
+          ? "fixed inset-0 z-40 flex min-w-0 flex-col bg-surface pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-ink"
           : "panel-enter fixed inset-y-0 z-40 flex max-w-[100vw] min-w-0 flex-col border-l border-rule-strong bg-surface text-ink"
       }
     >

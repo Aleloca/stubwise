@@ -147,7 +147,8 @@ export function Dialog({
         style={compact ? undefined : { width }}
         className={
           compact
-            ? `fixed inset-0 flex flex-col bg-surface pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-ink ${className}`
+            ? // Le classi del chiamante sono larghezze per la finestra: nel foglio non valgono.
+              "fixed inset-0 flex flex-col bg-surface pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-ink"
             : `palette-enter mx-auto my-[10vh] flex max-w-full flex-col rounded-xl border border-rule-strong bg-surface text-ink shadow-[0_24px_48px_-16px_oklch(0_0_0/0.45)] ${scrollBody ? "max-h-[80vh]" : ""} ${className}`
         }
       >
