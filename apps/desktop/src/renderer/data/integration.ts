@@ -446,6 +446,8 @@ export function integrationTargetOf(
   const parts = pathname.split("/").filter(Boolean);
   const [first, second, third] = parts;
   if (!first) return null;
+  // «Altro» del formato compatto: solo collegamenti, ciascuno col suo cancello.
+  if (first === "more") return null;
   if (first === "p") {
     if (!third) return null;
     if (third === "settings") {

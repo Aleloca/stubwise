@@ -352,6 +352,10 @@ describe("isIntegrated", () => {
     expect(integrationTargetOf("/home")?.target).toEqual({ kind: "destination", name: "home" });
   });
 
+  it("/more («Altro» del compatto) non ha cancello: sono solo collegamenti", () => {
+    expect(integrationTargetOf("/more")).toBeNull();
+  });
+
   it("dalla fetta 3 si atterra sulla Home anche nella build app", () => {
     expect(landingSearch()).toEqual({});
     vi.stubEnv("VITE_STUBWISE_BUILD", "app");

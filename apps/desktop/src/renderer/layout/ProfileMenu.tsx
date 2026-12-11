@@ -76,17 +76,12 @@ function ArmedReset({
  */
 export function ProfileMenu() {
   const { t } = useTranslation();
-  const { viewer, setPersona } = useViewer();
-  const navigate = useNavigate();
-  const toast = useToast();
-  const logout = useLogout();
-  const resetPrototype = useResetPrototype();
-  const resetEmpty = useResetToEmptyInstance();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const panelId = useId();
 
+  const { viewer } = useViewer();
   const { data: people } = usePeople();
   const { data: departments } = useDepartments();
   const person = people?.find((p) => p.id === viewer.personId);
@@ -167,114 +162,151 @@ export function ProfileMenu() {
           tabIndex={-1}
           className="absolute bottom-0 left-full z-40 ml-3 flex max-h-[calc(100vh-24px)] w-76 flex-col overflow-y-auto rounded-lg border border-rule-strong bg-surface p-1.5 shadow-[0_12px_32px_-8px_oklch(0_0_0/0.4)] outline-none"
         >
-          <div className="flex flex-col gap-0.5 border-b border-rule px-2 pt-1.5 pb-2.5">
-            <span className="text-md font-semibold text-ink">{person?.name}</span>
-            {dept && <span className="text-sm text-ink-muted">{dept.name}</span>}
-          </div>
-          <div className="border-b border-rule">
-            <ThemeChoice />
-          </div>
-          <div className="border-b border-rule">
-            <LanguageChoice />
-          </div>
-          {featureIntegrated("view-as") && (
-            <div className="border-b border-rule">
-              <RadioGroup
-                label={t("rail.viewAs")}
-                name={`${panelId}-persona`}
-                value={viewer.personId}
-                options={VIEW_AS_PERSONAS.map((p) => ({
-                  value: p.personId,
-                  label: (
-                    <>
-                      <span className="block">{p.name}</span>{" "}
-                      <span className="block text-xs text-ink-muted">{t(p.descriptionKey)}</span>
-                    </>
-                  ),
-                }))}
-                // Un editor con modifiche non salvate chiede prima (product-editor.md §3.12).
-                onChange={(id) => askPersonaChange(() => setPersona(id))}
-              />
-            </div>
-          )}
-          <nav aria-label={t("rail.profileLinks")} className="flex flex-col gap-0.5 pt-1.5">
-            <Link to="/preferences" className={linkClass} onClick={() => setOpen(false)}>
-              {t("nav.preferences")}
-            </Link>
-            {/* L'account Google personale (Drive, A1): un dialogo, finché non c'è Impostazioni → Account.
-                Nella build app dalla fetta 1 dell'area 6 (`google-account`), anche senza il Drive Google. */}
-            {(featureIntegrated("google") || featureIntegrated("google-account")) && (
-              <button
-                type="button"
-                className={`${linkClass} text-left`}
-                onClick={() => {
-                  setOpen(false);
-                  openGoogleAccount();
-                }}
-              >
-                {t("drive.account.menu")}
-              </button>
-            )}
-            {/* «Administration» solo a chi amministra qualcosa; agli altri «People»,
-                le stesse voci in sola lettura (shape admin-people.md [PE 1]). */}
-            {canSeeAdmin(viewer) && (
-              <Link to="/admin" className={linkClass} onClick={() => setOpen(false)}>
-                {administersSomething(viewer) ? t("nav.admin") : t("nav.people")}
-              </Link>
-            )}
-          </nav>
-          <div className="mt-1.5 border-t border-rule pt-1.5">
-            <button
-              type="button"
-              className={`${linkClass} w-full text-left disabled:opacity-40`}
-              disabled={logout.isPending}
-              onClick={() =>
-                // Come il cambio di persona: un editor con modifiche non
-                // salvate chiede prima (§3.12, revisione di R11-6, M2).
-                askPersonaChange(() =>
-                  logout.mutate(undefined, {
-                    onSuccess: () => {
-                      setOpen(false);
-                      void navigate({ to: "/login", replace: true });
-                    },
-                    onError: () => toast.error(t("entry.menu.signOutFailed")),
-                  }),
-                )
-              }
-            >
-              {t("entry.menu.signOut")}
-            </button>
-          </div>
-          {/* Le simulazioni del prototipo, nel riquadro tratteggiato dell'8a. */}
-          <div className="m-1.5 mt-2">
-            <PrototypeBox>
-              <ArmedReset
-                label={t("entry.menu.resetPrototype")}
-                hint={t("entry.menu.resetPrototypeHint")}
-                onConfirm={() => {
-                  setOpen(false);
-                  resetPrototype();
-                  void navigate({ to: "/home", replace: true });
-                }}
-              />
-              <ArmedReset
-                label={t("entry.menu.resetEmpty")}
-                hint={t("entry.menu.resetEmptyHint")}
-                disabled={resetEmpty.isPending}
-                onConfirm={() =>
-                  resetEmpty.mutate(undefined, {
-                    onSuccess: () => {
-                      setOpen(false);
-                      void navigate({ to: "/setup", replace: true });
-                    },
-                    onError: () => toast.error(t("entry.menu.resetFailed")),
-                  })
-                }
-              />
-            </PrototypeBox>
-          </div>
+          <ProfileContent onDone={() => setOpen(false)} linkClass={linkClass} />
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Il contenuto del profilo: nome e reparto, tema, lingua, «vedi come»
+ * (prototipo), Preferenze e Amministrazione (`links`), «Sign out» e i reset
+ * del prototipo. Nel pannello del binario e, nel formato compatto, nella
+ * pagina Altro (che ha già Preferenze e Amministrazione fra le sue righe).
+ */
+export function ProfileContent({
+  onDone,
+  linkClass,
+  links = true,
+}: {
+  /** Dopo un'azione che porta altrove (il pannello si chiude). */
+  onDone: () => void;
+  linkClass: string;
+  links?: boolean;
+}) {
+  const { t } = useTranslation();
+  const { viewer, setPersona } = useViewer();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const logout = useLogout();
+  const resetPrototype = useResetPrototype();
+  const resetEmpty = useResetToEmptyInstance();
+  const panelId = useId();
+  const { data: people } = usePeople();
+  const { data: departments } = useDepartments();
+  const person = people?.find((p) => p.id === viewer.personId);
+  const dept = departments?.find((d) => d.id === person?.departmentIds[0]);
+  return (
+    <>
+      <div className="flex flex-col gap-0.5 border-b border-rule px-2 pt-1.5 pb-2.5">
+        <span className="text-md font-semibold text-ink">{person?.name}</span>
+        {dept && <span className="text-sm text-ink-muted">{dept.name}</span>}
+      </div>
+      <div className="border-b border-rule">
+        <ThemeChoice />
+      </div>
+      <div className="border-b border-rule">
+        <LanguageChoice />
+      </div>
+      {featureIntegrated("view-as") && (
+        <div className="border-b border-rule">
+          <RadioGroup
+            label={t("rail.viewAs")}
+            name={`${panelId}-persona`}
+            value={viewer.personId}
+            options={VIEW_AS_PERSONAS.map((p) => ({
+              value: p.personId,
+              label: (
+                <>
+                  <span className="block">{p.name}</span>{" "}
+                  <span className="block text-xs text-ink-muted">{t(p.descriptionKey)}</span>
+                </>
+              ),
+            }))}
+            // Un editor con modifiche non salvate chiede prima (product-editor.md §3.12).
+            onChange={(id) => askPersonaChange(() => setPersona(id))}
+          />
+        </div>
+      )}
+      {links && (
+        <nav aria-label={t("rail.profileLinks")} className="flex flex-col gap-0.5 pt-1.5">
+          <Link to="/preferences" className={linkClass} onClick={onDone}>
+            {t("nav.preferences")}
+          </Link>
+          {/* L'account Google personale (Drive, A1): un dialogo, finché non c'è Impostazioni → Account.
+          Nella build app dalla fetta 1 dell'area 6 (`google-account`), anche senza il Drive Google. */}
+          {(featureIntegrated("google") || featureIntegrated("google-account")) && (
+            <button
+              type="button"
+              className={`${linkClass} text-left`}
+              onClick={() => {
+                onDone();
+                openGoogleAccount();
+              }}
+            >
+              {t("drive.account.menu")}
+            </button>
+          )}
+          {/* «Administration» solo a chi amministra qualcosa; agli altri «People»,
+          le stesse voci in sola lettura (shape admin-people.md [PE 1]). */}
+          {canSeeAdmin(viewer) && (
+            <Link to="/admin" className={linkClass} onClick={onDone}>
+              {administersSomething(viewer) ? t("nav.admin") : t("nav.people")}
+            </Link>
+          )}
+        </nav>
+      )}
+      <div className="mt-1.5 border-t border-rule pt-1.5">
+        <button
+          type="button"
+          className={`${linkClass} w-full text-left disabled:opacity-40`}
+          disabled={logout.isPending}
+          onClick={() =>
+            // Come il cambio di persona: un editor con modifiche non
+            // salvate chiede prima (§3.12, revisione di R11-6, M2).
+            askPersonaChange(() =>
+              logout.mutate(undefined, {
+                onSuccess: () => {
+                  onDone();
+                  void navigate({ to: "/login", replace: true });
+                },
+                onError: () => toast.error(t("entry.menu.signOutFailed")),
+              }),
+            )
+          }
+        >
+          {t("entry.menu.signOut")}
+        </button>
+      </div>
+      {/* Le simulazioni del prototipo, nel riquadro tratteggiato dell'8a. */}
+      <div className="m-1.5 mt-2">
+        <PrototypeBox>
+          <ArmedReset
+            label={t("entry.menu.resetPrototype")}
+            hint={t("entry.menu.resetPrototypeHint")}
+            onConfirm={() => {
+              onDone();
+              resetPrototype();
+              void navigate({ to: "/home", replace: true });
+            }}
+          />
+          <ArmedReset
+            label={t("entry.menu.resetEmpty")}
+            hint={t("entry.menu.resetEmptyHint")}
+            disabled={resetEmpty.isPending}
+            onConfirm={() =>
+              resetEmpty.mutate(undefined, {
+                onSuccess: () => {
+                  onDone();
+                  void navigate({ to: "/setup", replace: true });
+                },
+                onError: () => toast.error(t("entry.menu.resetFailed")),
+              })
+            }
+          />
+        </PrototypeBox>
+      </div>
+    </>
   );
 }

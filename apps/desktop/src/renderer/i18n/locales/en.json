@@ -14798,6 +14798,8 @@
     "back": "Back",
     "tabs": "Sections",
     "projects": "Projects",
-    "more": "More"
+    "more": "More",
+    "mine": "Yours",
+    "settings": "Settings"
   }
 }
