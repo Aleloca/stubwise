@@ -11,7 +11,6 @@ const FOCUSABLE =
 
 /** Le destinazioni la cui colonna di oggi ha un contenuto proprio (non la Home: sta in Altro). */
 const WITH_COLUMN: ReadonlySet<string> = new Set([
-  "mail",
   "chat",
   "calendar",
   "drive",

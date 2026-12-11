@@ -278,7 +278,7 @@ export function MailPage({
   );
 
   const pane = composeNew ? (
-    <div className="mx-auto flex h-full w-full max-w-[824px] min-w-0 flex-col px-8 pt-6 pb-8">
+    <div className="mx-auto flex h-full w-full max-w-[824px] min-w-0 flex-col px-8 pt-6 pb-8 compact:px-4 compact:pt-3">
       <Composer
         key={`new-${composeSlot ?? ""}-${newKey}`}
         threadId={null}

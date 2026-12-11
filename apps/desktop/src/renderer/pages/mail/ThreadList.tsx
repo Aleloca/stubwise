@@ -7,6 +7,7 @@ import { Chevron, MenuGroup, RadioItem } from "../../tasks-ui/Menu";
 import { PageEmpty, PageError } from "../../tasks-ui/PageStates";
 import { useToast } from "../../tasks-ui/Toast";
 import { MenuButton } from "../tasks/controls";
+import { useCompact } from "../../layout/compact";
 import { openGoogleAccount } from "../drive/GoogleAccountCard";
 import { PencilGlyph, SearchGlyph } from "./glyphs";
 import { IMPORTANCES, NO_PROJECT, hasFilters, type MailSearch } from "./mailFilters";
@@ -24,7 +25,7 @@ import { GMAIL_HOME, mailImportance, openInGmail } from "./mailFeatures";
 export const LIST_WINDOW = 50;
 
 const chip =
-  "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-rule-strong px-2.5 text-sm font-medium text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-expanded:bg-ink/10";
+  "inline-flex h-7 max-w-full shrink-0 items-center gap-1.5 rounded-md border border-rule-strong px-2.5 text-sm font-medium text-ink compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-expanded:bg-ink/10";
 const chipOn = "border-ink/60";
 
 /** Il frammento con le parole cercate in grassetto. */
@@ -105,6 +106,7 @@ export function ThreadList({
   newDrafts?: { id: string; subject: string; selected: boolean; onOpen: () => void }[];
 }) {
   const { t } = useTranslation();
+  const compact = useCompact();
   const toast = useToast();
   const rowLabel = useRowLabel();
   const [limit, setLimit] = useState(LIST_WINDOW);
@@ -279,6 +281,36 @@ export function ThreadList({
               </MenuGroup>
             )}
           </MenuButton>
+          {/* Nel compatto la colonna non c'è (tappa 2): la casella si sceglie qui. */}
+          {compact && boxes.length > 1 && (
+            <MenuButton
+              menuLabel={t("mail.column.mailboxes")}
+              className={`${chip} ${search.mailbox ? chipOn : ""}`}
+              label={
+                <>
+                  <span className="min-w-0 truncate">{search.mailbox ?? t("mail.column.mailboxes")}</span>
+                  <Chevron />
+                </>
+              }
+            >
+              {(close) => (
+                <MenuGroup label={t("mail.column.mailboxes")}>
+                  <RadioItem checked={!search.mailbox} onSelect={() => (setSearch({ mailbox: undefined }), close())}>
+                    {t("mail.column.allMailboxes")}
+                  </RadioItem>
+                  {boxes.map((b) => (
+                    <RadioItem
+                      key={b.email}
+                      checked={search.mailbox === b.email}
+                      onSelect={() => (setSearch({ mailbox: b.email }), close())}
+                    >
+                      {b.email}
+                    </RadioItem>
+                  ))}
+                </MenuGroup>
+              )}
+            </MenuButton>
+          )}
           {filtered && (
             <button
               type="button"

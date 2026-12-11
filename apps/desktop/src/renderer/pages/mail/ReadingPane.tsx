@@ -454,7 +454,7 @@ export function ReadingPane({
             <button
               type="button"
               onClick={closeCompose}
-              className="inline-flex h-8 items-center gap-1.5 self-start rounded-md px-2 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+              className="inline-flex h-8 items-center gap-1.5 self-start rounded-md px-2 text-sm font-medium text-ink-muted compact:-ml-2 compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
             >
               <ArrowLeftGlyph />
               {t("mail.compose.back")}
@@ -472,7 +472,7 @@ export function ReadingPane({
         tabIndex={-1}
         onKeyDown={onKeyDown}
         data-reading-pane={threadId}
-        className="mx-auto flex w-full max-w-[824px] min-w-0 flex-col px-8 pt-6 pb-16 outline-none"
+        className="mx-auto flex w-full max-w-[824px] min-w-0 flex-col px-8 pt-6 pb-16 outline-none compact:px-4 compact:pt-3"
       >
         {composer}
       </div>
@@ -485,7 +485,7 @@ export function ReadingPane({
       tabIndex={-1}
       onKeyDown={onKeyDown}
       data-reading-pane={threadId}
-      className="mx-auto flex w-full max-w-[824px] min-w-0 flex-col px-8 pt-6 pb-16 outline-none"
+      className="mx-auto flex w-full max-w-[824px] min-w-0 flex-col px-8 pt-6 pb-16 outline-none compact:px-4 compact:pt-3"
     >
       {narrow && <BackLink />}
       <header className="flex min-w-0 flex-col gap-2 border-b border-rule pb-4">

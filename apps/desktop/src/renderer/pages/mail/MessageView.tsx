@@ -534,7 +534,7 @@ export function MessageView({
                   <span className="num shrink-0 text-xs text-ink-faint">{formatSize(a.sizeBytes, i18n.language)}</span>
                 </button>
                 {projectId && (
-                  <span className="opacity-0 transition-opacity duration-[var(--duration-fast)] group-focus-within:opacity-100 group-hover:opacity-100">
+                  <span className="opacity-0 transition-opacity duration-[var(--duration-fast)] group-focus-within:opacity-100 group-hover:opacity-100 compact:opacity-100">
                     <SaveToDriveButton
                       attachment={{ id: a.id, name: a.name, sizeBytes: a.sizeBytes, kind: "file" }}
                       projectId={projectId}

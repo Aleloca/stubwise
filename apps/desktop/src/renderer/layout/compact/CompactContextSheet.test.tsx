@@ -40,8 +40,9 @@ beforeEach(() => {
 
 describe("contextSheetOf", () => {
   it.each([
-    ["/mail", "mail"],
-    ["/mail/thr-1", "mail"],
+    // La Posta ha i suoi filtri in testa all'elenco (tappa 2).
+    ["/mail", null],
+    ["/mail/thr-1", null],
     ["/chat/ch-1", "chat"],
     ["/preferences/look", "preferences"],
     ["/admin/people", "admin"],
@@ -59,21 +60,21 @@ describe("contextSheetOf", () => {
 });
 
 describe("la colonna di oggi in un foglio (provvisoria)", () => {
-  it("su /mail il ▾ apre il foglio con le voci della Posta; una voce naviga e chiude il foglio", async () => {
-    const router = renderAt("/mail");
+  it("su /admin il ▾ apre il foglio con le voci dell'Admin; una voce naviga e chiude il foglio", async () => {
+    const router = renderAt("/admin/people");
     const button = await title();
     expect(button.tagName).toBe("BUTTON");
     expect(button.querySelector("[data-context-caret]")).not.toBeNull();
     await userEvent.click(button);
-    const sheet = await screen.findByRole("dialog", { name: "Mail" });
-    expect(sheet).toHaveAttribute("data-context-sheet", "mail");
+    const sheet = await screen.findByRole("dialog", { name: "Administration" });
+    expect(sheet).toHaveAttribute("data-context-sheet", "admin");
     const links = within(sheet).getAllByRole("link");
     expect(links.length).toBeGreaterThan(1);
-    const target = links.find((a) => a.getAttribute("href") !== "/mail")!;
+    const target = links.find((a) => a.getAttribute("href") !== "/admin/people")!;
     const href = target.getAttribute("href")!;
     await userEvent.click(target);
     await waitFor(() => expect(router.state.location.href).toBe(href));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Mail" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Administration" })).toBeNull());
   });
 
   it("su /home il ▾ non c'è", async () => {
