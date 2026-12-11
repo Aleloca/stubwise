@@ -164,8 +164,9 @@ export function CalendarPage() {
   const closeToParent = useCloseToParent();
   const closePanel = useCallback(() => {
     const id = search.event;
-    // Nel compatto chiudere torna indietro (tappa 3, la voce del registro); largo come prima.
-    if (compact && id) {
+    // Nel compatto chiudere torna indietro (tappa 3, la voce del registro), anche
+    // dal pannello di una serie; largo come prima.
+    if (compact && (id || search.series)) {
       closeToParent({
         to: "/calendar",
         search: (prev: Record<string, unknown>) => ({ ...prev, event: undefined, series: undefined }),
@@ -180,7 +181,7 @@ export function CalendarPage() {
           ?.focus({ preventScroll: true }),
       );
     }
-  }, [search.event, setSearch, compact, closeToParent]);
+  }, [search.event, search.series, setSearch, compact, closeToParent]);
 
   const newMeeting = useCallback(
     (start?: EditorStart) => {

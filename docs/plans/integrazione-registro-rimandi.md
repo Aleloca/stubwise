@@ -2285,6 +2285,17 @@ sono fatte; restano le tappe 4 e 5 del design, ciascuna con la sua PR. Da qui:
 - **`check:compact`: il foglio «To plan» si misura solo in grandezza** *(O,
   review della tappa 3)*: è un pannello a tutto schermo, quindi il controllo
   «dentro lo schermo» non può dire se è nel posto giusto, solo se sporge.
+- **Fogli compatti fuori dalla cronologia** *(O, review della #210)*: «To
+  plan» della Planning e il foglio del mese del Calendario sono stato della
+  pagina, non indirizzo: il gesto indietro di iOS non li chiude, esce dalla
+  pagina.
+- **Il «⋯» delle carte della Planning non ha «Back to To plan»** *(O, review
+  della #210)*: la voce c'è, ma dentro «Plan for…» (primo passo del menu),
+  non come azione diretta del «⋯».
+- **«⋯» → «Plan for…» con una tastiera esterna** *(O, review della #210)*: il
+  fuoco passa dal «⋯» (che lo riprende alla chiusura del suo menu) al menu
+  «Plan» in due tempi; con la tastiera può capitare che il primo tasto vada
+  al «⋯».
 - **`check:compact` in CI** *(O)*: oggi a mano prima della PR (la CI non ha
   il prototipo acceso); da valutare in una tappa successiva.
 

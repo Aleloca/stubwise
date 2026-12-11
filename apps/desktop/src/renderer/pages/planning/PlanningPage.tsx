@@ -468,7 +468,7 @@ export function PlanningPage({ projectCode }: { projectCode?: string }) {
             {!projectCode && (
               <MenuButton
                 menuLabel={t("planning.department")}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-rule px-2.5 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:border-rule-strong hover:text-ink aria-expanded:bg-ink/8"
+                className="inline-flex h-8 compact:h-11 items-center gap-1.5 rounded-md border border-rule px-2.5 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:border-rule-strong hover:text-ink aria-expanded:bg-ink/8"
                 label={
                   <>
                     <span>{t("planning.department")}:</span>
@@ -508,24 +508,27 @@ export function PlanningPage({ projectCode }: { projectCode?: string }) {
             <nav aria-label={t("planning.nav.label")} className="flex items-center gap-1">
               <button
                 type="button"
-                className={`${quietButton} disabled:text-ink-faint`}
+                className={`${quietButton} compact:size-11 compact:justify-center disabled:text-ink-faint`}
                 aria-label={t("planning.nav.previousLabel")}
                 disabled={compareWeeks(start, now) <= 0}
                 onClick={() => setOffset((o) => o - 1)}
               >
                 <Arrow dir="left" />
               </button>
+              {/* Nel compatto ci si torna dalla prima pillola delle settimane. */}
+              {!compact && (
+                <button
+                  type="button"
+                  className={`${quietButton} disabled:text-ink-faint`}
+                  disabled={start === now}
+                  onClick={() => setOffset(0)}
+                >
+                  {t("planning.nav.thisWeek")}
+                </button>
+              )}
               <button
                 type="button"
-                className={`${quietButton} disabled:text-ink-faint`}
-                disabled={start === now}
-                onClick={() => setOffset(0)}
-              >
-                {t("planning.nav.thisWeek")}
-              </button>
-              <button
-                type="button"
-                className={quietButton}
+                className={`${quietButton} compact:size-11 compact:justify-center`}
                 aria-label={t("planning.nav.nextLabel")}
                 onClick={() => setOffset((o) => o + 1)}
               >

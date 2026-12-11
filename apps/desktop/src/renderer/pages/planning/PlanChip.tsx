@@ -121,7 +121,16 @@ export function PlanChip({
       {lock && <LockSign />}
     </div>
   );
-  if (!compact || !movable) return chip;
+  if (!compact) return chip;
+  // Nel compatto il motivo del lucchetto si legge: al tocco il `title` non si vede.
+  if (!movable) {
+    return (
+      <div className="flex min-w-0 flex-col">
+        {chip}
+        {lock && <p className="pb-1 pl-3 text-xs text-ink-muted">{lock}</p>}
+      </div>
+    );
+  }
   return (
     <div className="flex min-w-0 items-center">
       {chip}

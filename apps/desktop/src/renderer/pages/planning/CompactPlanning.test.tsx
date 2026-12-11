@@ -104,6 +104,26 @@ describe("Planning nel compatto: una settimana alla volta", () => {
     expect(screen.getByRole("button", { name: "Actions for STW-6" })).toBeInTheDocument();
   });
 
+  it("la riga della settimana fa da titolo con ‹ › da 44 px, senza «This week» (lo fa la prima pillola)", async () => {
+    renderRoute("/p/MKX/planning");
+    await waitFor(() => expect(blocks().length).toBeGreaterThan(1));
+    expect(screen.queryByRole("button", { name: "This week" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Previous week" })).toHaveClass("compact:size-11");
+    expect(screen.getByRole("button", { name: "Next week" })).toHaveClass("compact:size-11");
+  });
+
+  it("il selettore del reparto (Planning personale) è un bersaglio da 44 px", async () => {
+    renderRoute("/planning");
+    expect(await screen.findByRole("button", { name: /^Department/ })).toHaveClass("compact:h-11");
+  });
+
+  it("il motivo del lucchetto si legge senza passare il mouse", async () => {
+    renderRoute("/p/STW/planning", "p-sara");
+    await waitFor(() => expect(document.querySelector('[data-chip="STW-3"]')).not.toBeNull());
+    const wrap = document.querySelector<HTMLElement>('[data-chip="STW-3"]')!.parentElement!;
+    expect(wrap).toHaveTextContent("You can only plan your own tasks here");
+  });
+
   it("le carte non si trascinano nel compatto (lo scorrimento col dito resta della pagina)", async () => {
     renderRoute("/p/MKX/planning");
     await waitFor(() => expect(placesOf("MKX-5")).toEqual(["p-matteo"]));

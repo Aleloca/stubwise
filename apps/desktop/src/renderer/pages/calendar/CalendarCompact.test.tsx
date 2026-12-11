@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
-import { resetApi, setLatency } from "../../data/api";
+import { failNext, resetApi, setLatency } from "../../data/api";
+import { clearToasts } from "../../tasks-ui/Toast";
 import { state } from "../../data/store";
 import { COMPACT_QUERY } from "../../layout/compact";
 import { renderRoute } from "../../test/renderRoute";
@@ -10,6 +11,7 @@ import { setMatchMedia } from "../../test/setup";
 beforeEach(() => {
   setLatency(0);
   resetApi();
+  clearToasts();
 });
 
 const view = async (name: string) =>
@@ -132,5 +134,96 @@ describe("il Calendario nel compatto: spostare e creare senza trascinare", () =>
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveAttribute("data-sheet", "fullscreen");
     expect(within(dialog).getByLabelText("Date")).toHaveClass("compact:w-full");
+  });
+});
+
+/** «Move to…» dal dettaglio, con un nuovo orario d'inizio. */
+async function moveFromDetail(user: ReturnType<typeof userEvent.setup>, time: string) {
+  const el = await panel();
+  await user.click(await within(el).findByRole("button", { name: "Move to…" }));
+  const dialog = await screen.findByRole("dialog", { name: /^Move / });
+  fireEvent.change(within(dialog).getByLabelText("Start"), { target: { value: time } });
+  await user.click(within(dialog).getByRole("button", { name: "Move" }));
+}
+
+describe("«Move to…» dal dettaglio: Annulla, serie, rifiuti, largo", () => {
+  it("«Undo» del messaggio riporta l'evento dov'era", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    const user = userEvent.setup();
+    const before = ev("ev-aud-go-live-sofia").startsAt;
+    renderRoute("/calendar?event=ev-aud-go-live-sofia", "p-giulia");
+    await moveFromDetail(user, "15:00");
+    await waitFor(() => expect(ev("ev-aud-go-live-sofia").startsAt).toBe("2026-10-23T15:00:00Z"));
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(ev("ev-aud-go-live-sofia").startsAt).toBe(before));
+  });
+
+  it("serie, «This event»: si sposta solo quella data (Review 4)", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    const user = userEvent.setup();
+    const other = state.calendarEvents.find(
+      (e) => e.seriesId === ev("ev-stw-standup-2026-10-23").seriesId && e.id !== "ev-stw-standup-2026-10-23",
+    )!;
+    const otherBefore = other.startsAt;
+    renderRoute("/calendar?event=ev-stw-standup-2026-10-23", "p-laura");
+    await moveFromDetail(user, "15:00");
+    const scope = await screen.findByRole("dialog", { name: "Move recurring event" });
+    await user.click(within(scope).getByRole("radio", { name: /^This event/ }));
+    await user.click(within(scope).getByRole("button", { name: "Move" }));
+    await waitFor(() => expect(ev("ev-stw-standup-2026-10-23").startsAt).toMatch(/T15:00:00Z$/));
+    expect(ev(other.id).startsAt).toBe(otherBefore);
+  });
+
+  it("serie, «All events in the series»: si spostano anche le altre date (Review 4)", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    const user = userEvent.setup();
+    const other = state.calendarEvents.find(
+      (e) => e.seriesId === ev("ev-stw-standup-2026-10-23").seriesId && e.id !== "ev-stw-standup-2026-10-23",
+    )!;
+    const otherBefore = other.startsAt;
+    renderRoute("/calendar?event=ev-stw-standup-2026-10-23", "p-laura");
+    await moveFromDetail(user, "15:00");
+    const scope = await screen.findByRole("dialog", { name: "Move recurring event" });
+    await user.click(within(scope).getByRole("radio", { name: /^All events in the series/ }));
+    await user.click(within(scope).getByRole("button", { name: "Move" }));
+    await waitFor(() => expect(ev(other.id).startsAt).not.toBe(otherBefore));
+  });
+
+  it("un rifiuto del server: il messaggio lo dice e l'evento resta", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    const user = userEvent.setup();
+    const before = ev("ev-aud-go-live-sofia").startsAt;
+    renderRoute("/calendar?event=ev-aud-go-live-sofia", "p-giulia");
+    failNext("calendar.moveEvent");
+    await moveFromDetail(user, "15:00");
+    expect(await screen.findByText("Couldn't move the event")).toBeInTheDocument();
+    await waitFor(() => expect(ev("ev-aud-go-live-sofia").startsAt).toBe(before));
+  });
+
+  it("largo: nessun «Move to…» nel dettaglio (resta il ⋯ del blocco)", async () => {
+    renderRoute("/calendar?event=ev-aud-go-live-sofia", "p-giulia");
+    const el = await waitFor(() => {
+      const d = document.querySelector<HTMLElement>("[data-event-detail]");
+      if (!d) throw new Error("dettaglio non aperto");
+      return d;
+    });
+    await within(el).findByRole("button", { name: "Edit" });
+    expect(within(el).queryByRole("button", { name: "Move to…" })).toBeNull();
+  });
+});
+
+describe("il pannello di una serie nel compatto", () => {
+  it("chiuderlo torna indietro: avanti lo riapre, nessuna voce nuova", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    const user = userEvent.setup();
+    const router = renderRoute("/calendar", "p-giulia");
+    await view("Day");
+    await router.navigate({ to: "/calendar", search: { series: "ser-stw-standup" } as never });
+    const el = await panel();
+    const opened = router.state.location.href;
+    await user.click(within(el).getByRole("button", { name: "Back" }));
+    await waitFor(() => expect((router.state.location.search as { series?: string }).series).toBeUndefined());
+    router.history.forward();
+    await waitFor(() => expect(router.state.location.href).toBe(opened));
   });
 });
