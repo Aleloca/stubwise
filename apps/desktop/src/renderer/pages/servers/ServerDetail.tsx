@@ -74,7 +74,7 @@ function NotFound({ projectCode }: { projectCode: string | null }) {
 function DetailSkeleton() {
   const { t } = useTranslation();
   return (
-    <section aria-busy="true" className="skeleton-breathe flex max-w-[1120px] flex-col gap-4 p-8">
+    <section aria-busy="true" className="skeleton-breathe flex max-w-[1120px] flex-col gap-4 p-8 compact:p-4">
       <span role="status" className="sr-only">
         {t("taskUi.states.loading")}
       </span>
@@ -184,9 +184,9 @@ function Page({ server, projectCode }: { server: Detail; projectCode: string | n
   ].filter(Boolean);
 
   return (
-    <section className="@container flex min-h-full flex-col pb-16 pl-8">
-      <div className="flex w-full max-w-[1120px] flex-col pr-8">
-        <header className="page-header flex flex-col gap-1.5 pb-3 [--page-header-pr:32px] [--page-header-pt:32px]">
+    <section className="@container flex min-h-full flex-col pb-16 pl-8 compact:pl-4">
+      <div className="flex w-full max-w-[1120px] flex-col pr-8 compact:pr-4">
+        <header className="page-header flex flex-col gap-1.5 pb-3 [--page-header-pr:32px] [--page-header-pt:32px] compact:[--page-header-pr:16px] compact:[--page-header-pt:16px]">
           <p className="text-xs text-ink-muted">
             <BackToServers
               projectCode={projectCode}

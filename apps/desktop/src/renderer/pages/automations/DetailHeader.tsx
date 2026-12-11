@@ -92,7 +92,7 @@ export function Header({
     </Link>
   );
   return (
-    <header className="page-header flex shrink-0 flex-col gap-2 pb-6 [--page-header-pr:32px] [--page-header-pt:32px]">
+    <header className="page-header flex shrink-0 flex-col gap-2 pb-6 [--page-header-pr:32px] [--page-header-pt:32px] compact:[--page-header-pr:16px] compact:[--page-header-pt:16px]">
       <p className="flex items-center gap-2 text-xs text-ink-muted">
         <span className={codeClass}>{a.code}</span>
         <span aria-hidden="true">·</span>

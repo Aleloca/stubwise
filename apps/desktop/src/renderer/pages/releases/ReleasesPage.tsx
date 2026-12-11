@@ -212,8 +212,8 @@ export function ReleasesPage({ projectCode }: { projectCode: string }) {
   // Una nota dello storico aperta dall'elenco unico: la pagina è la nota.
   if (search.note && releasesIntegrated()) {
     return (
-      <section className="flex min-h-full flex-col pb-16 pl-8">
-        <div className="flex w-full max-w-[960px] flex-col gap-4 pr-8">
+      <section className="flex min-h-full flex-col pb-16 pl-8 compact:pl-4">
+        <div className="flex w-full max-w-[960px] flex-col gap-4 pr-8 compact:pr-4">
           <HistoryNote projectCode={projectCode} noteId={search.note} />
         </div>
       </section>
@@ -221,9 +221,9 @@ export function ReleasesPage({ projectCode }: { projectCode: string }) {
   }
 
   return (
-    <section className="flex min-h-full flex-col pb-16 pl-8">
-      <div className="flex w-full max-w-[960px] flex-col gap-8 pr-8">
-        <header className="page-header flex shrink-0 flex-col gap-1.5 [--page-header-pr:32px] [--page-header-pt:32px]">
+    <section className="flex min-h-full flex-col pb-16 pl-8 compact:pl-4">
+      <div className="flex w-full max-w-[960px] flex-col gap-8 pr-8 compact:pr-4">
+        <header className="page-header flex shrink-0 flex-col gap-1.5 [--page-header-pr:32px] [--page-header-pt:32px] compact:[--page-header-pr:16px] compact:[--page-header-pt:16px]">
           {view ? (
             <p className="text-sm text-ink-muted">
               <Link

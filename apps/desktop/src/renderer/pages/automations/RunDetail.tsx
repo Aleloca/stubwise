@@ -102,7 +102,7 @@ export function RunDetail({ runId, entry }: { runId: string; entry?: string }) {
   );
   if (query.isError) {
     return (
-      <div role="alert" className="flex flex-col items-start gap-3 px-8 py-10">
+      <div role="alert" className="flex flex-col items-start gap-3 px-8 py-10 compact:px-4">
         <p className="text-md text-ink">{t("automations.errors.loadRun")}</p>
         <button type="button" className={secondaryButton} onClick={() => void query.refetch()}>
           {t("automations.actions.retry")}
@@ -143,9 +143,9 @@ export function RunDetail({ runId, entry }: { runId: string; entry?: string }) {
     (run.status === "waiting_event" || run.status === "waiting_approval" || !!run.aiWaiting);
 
   return (
-    <article className="flex min-h-full flex-col pb-16 pl-8">
-      <div className="flex w-full max-w-[960px] flex-col gap-5 pr-8">
-        <header className="page-header flex shrink-0 flex-col gap-2 [--page-header-pr:32px] [--page-header-pt:32px]">
+    <article className="flex min-h-full flex-col pb-16 pl-8 compact:pl-4">
+      <div className="flex w-full max-w-[960px] flex-col gap-5 pr-8 compact:pr-4">
+        <header className="page-header flex shrink-0 flex-col gap-2 [--page-header-pr:32px] [--page-header-pt:32px] compact:[--page-header-pr:16px] compact:[--page-header-pt:16px]">
           <p className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
             {automation ? (
               <Link

@@ -313,7 +313,7 @@ export function ReleaseDetail({ projectCode, code }: { projectCode: string; code
   }
   if (q.data === undefined) {
     return (
-      <section aria-busy="true" className="flex max-w-[960px] flex-col gap-4 p-8 skeleton-breathe">
+      <section aria-busy="true" className="flex max-w-[960px] flex-col gap-4 p-8 compact:p-4 skeleton-breathe">
         <span role="status" className="sr-only">
           {t("taskUi.states.loading")}
         </span>
@@ -342,9 +342,9 @@ export function ReleaseDetail({ projectCode, code }: { projectCode: string; code
   };
 
   return (
-    <section className="@container flex min-h-full flex-col pb-16 pl-8">
-      <div className="flex w-full max-w-[960px] flex-col gap-6 pr-8">
-        <header className="page-header flex flex-col gap-1.5 pb-1 [--page-header-pr:32px] [--page-header-pt:32px]">
+    <section className="@container flex min-h-full flex-col pb-16 pl-8 compact:pl-4">
+      <div className="flex w-full max-w-[960px] flex-col gap-6 pr-8 compact:pr-4">
+        <header className="page-header flex flex-col gap-1.5 pb-1 [--page-header-pr:32px] [--page-header-pt:32px] compact:[--page-header-pr:16px] compact:[--page-header-pt:16px]">
           <p className="flex items-center gap-1.5 text-xs text-ink-muted">
             <span className="num font-semibold text-ink">{release.code}</span>
             <span aria-hidden="true">·</span>

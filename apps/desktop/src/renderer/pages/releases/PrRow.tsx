@@ -72,7 +72,7 @@ export function PrRow({
 
   return (
     <li data-pr-row={pr.id} className="border-b border-rule">
-      <div className="flex min-h-14 items-center gap-3 rounded-md px-3 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 has-[[data-pr-open]:focus-visible]:bg-ink/6">
+      <div className="flex min-h-14 items-center gap-3 rounded-md px-3 compact:flex-wrap compact:pr-1 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 has-[[data-pr-open]:focus-visible]:bg-ink/6">
         <div
           role="link"
           tabIndex={0}
@@ -82,14 +82,15 @@ export function PrRow({
           onKeyDown={onKeyDown}
           className="flex min-w-0 flex-1 cursor-pointer flex-col justify-center gap-0.5 self-stretch py-2 outline-none"
         >
-          <span className="flex min-w-0 items-baseline gap-3">
+          {/* Nel compatto: il titolo intero sopra, poi codice, autore e task. */}
+          <span className="flex min-w-0 items-baseline gap-3 compact:flex-wrap compact:gap-y-1">
             <span className="num shrink-0 text-xs font-semibold tracking-[0.02em] text-ink">
               {prCode(pr)}
             </span>
-            <span className="min-w-0 truncate text-md text-ink" title={pr.title}>
+            <span data-pr-title className="min-w-0 truncate text-md text-ink compact:order-first compact:line-clamp-2 compact:basis-full compact:whitespace-normal" title={pr.title}>
               {pr.title}
             </span>
-            <span className="ml-auto flex shrink-0 items-center gap-2 text-sm text-ink-muted">
+            <span className="ml-auto flex shrink-0 items-center gap-2 text-sm text-ink-muted compact:ml-0 compact:min-w-0 compact:shrink">
               {author || pr.origin === "stubwise" ? (
                 <Avatar person={author ?? people?.find((p) => p.isClaude)} />
               ) : (

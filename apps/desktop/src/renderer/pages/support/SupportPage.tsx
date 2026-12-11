@@ -30,7 +30,7 @@ const FILTERS = new Map<string, typeof NO_FILTERS>();
 export function ConversationNotFound() {
   const { t } = useTranslation();
   return (
-    <section className="page-header flex flex-col items-start gap-2 pb-8 pl-8 [--page-header-pr:32px] [--page-header-pt:32px]">
+    <section className="page-header flex flex-col items-start gap-2 pb-8 pl-8 compact:pl-4 [--page-header-pr:32px] [--page-header-pt:32px] compact:[--page-header-pr:16px] compact:[--page-header-pt:16px]">
       <h1 className="text-2xl font-semibold text-ink">{t("support.notFound")}</h1>
       <Link to="/home" className="text-md text-ink underline underline-offset-4">
         {t("project.backHome")}
@@ -191,7 +191,7 @@ export function SupportPage({
 
   return (
     <section className="flex h-full min-h-0 flex-col">
-      <header className="page-header flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-b border-rule pb-4 pl-8 [--page-header-pr:32px] [--page-header-pt:28px]">
+      <header className="page-header flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-b border-rule pb-4 pl-8 compact:pl-4 [--page-header-pr:32px] [--page-header-pt:28px] compact:[--page-header-pr:16px] compact:[--page-header-pt:16px]">
         <h1 className="text-2xl font-semibold text-ink">{t("support.title")}</h1>
         {canManage && (
           <ViewSwitch
