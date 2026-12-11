@@ -1,5 +1,5 @@
 import { useRouterState } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { APP_ROUTES } from "../../data/routes";
 import { useNotifications } from "../../data/queries";
@@ -8,6 +8,7 @@ import { useCloseToParent } from "../backToParent";
 import { CLAUDE_PANEL_ID, openClaudePanel, useClaudePanelStatus } from "../claudePanel/panelEvents";
 import { BackIcon, BellIcon, SearchIcon } from "../icons";
 import { openNotifications, openPalette } from "../useShortcuts";
+import { CompactContextSheet, contextSheetOf } from "./CompactContextSheet";
 import { compactParentOf } from "./compactRoutes";
 
 /** Un bottone della testata: 44×44, l'icona al centro. */
@@ -83,6 +84,10 @@ export function CompactTopBar({ title, after }: { title?: ReactNode; after?: Rea
   const fallbackTitle = useCompactTitle();
   const { data: notifications } = useNotifications();
   const unread = notifications ? unreadCount(notifications) : 0;
+  // Le colonne di oggi, provvisorie (Task 8): il ▾ del titolo apre la colonna in un foglio.
+  const context = contextSheetOf(pathname);
+  const [sheet, setSheet] = useState(false);
+  const closeSheet = useCallback(() => setSheet(false), []);
   return (
     <header
       data-compact-topbar
@@ -102,9 +107,25 @@ export function CompactTopBar({ title, after }: { title?: ReactNode; after?: Rea
           <span aria-hidden="true" className="w-2 shrink-0" />
         )}
         {/* Non un titolo: l'h1 è della pagina sotto (una sola per pagina). */}
-        <p data-compact-title className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">
-          {title ?? fallbackTitle}
-        </p>
+        {context ? (
+          <button
+            type="button"
+            data-compact-title
+            aria-expanded={sheet}
+            aria-haspopup="dialog"
+            onClick={() => setSheet(true)}
+            className="flex min-h-11 min-w-0 flex-1 items-center gap-1 text-left text-[15px] font-semibold text-ink outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            <span className="min-w-0 truncate">{title ?? fallbackTitle}</span>
+            <span aria-hidden="true" data-context-caret className="shrink-0 text-ink-muted">
+              ▾
+            </span>
+          </button>
+        ) : (
+          <p data-compact-title className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">
+            {title ?? fallbackTitle}
+          </p>
+        )}
         {after}
         <ClaudeButton />
         <button
@@ -127,6 +148,9 @@ export function CompactTopBar({ title, after }: { title?: ReactNode; after?: Rea
           {unread > 0 && <Dot />}
         </button>
       </div>
+      {sheet && context && (
+        <CompactContextSheet context={context} title={fallbackTitle} onClose={closeSheet} />
+      )}
     </header>
   );
 }
