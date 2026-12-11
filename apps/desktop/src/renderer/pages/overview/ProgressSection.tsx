@@ -13,6 +13,7 @@ import { BriefCard } from "./BriefCard";
 import { TasksLink, numberLink, shiftDate } from "./links";
 import { MilestonesDialog } from "./MilestonesDialog";
 import { useToday } from "../../data/clock";
+import { useCompact } from "../../layout/compact";
 
 /** «Closed in the last 2 weeks»: oggi e i 13 giorni prima, estremi inclusi. */
 export const RECENT_DAYS = 14;
@@ -33,6 +34,8 @@ export function ProgressSection({
 }) {
   // «Oggi» avanza nella build app: a mezzanotte si ridisegna.
   useToday();
+  // Nel compatto la riga stretta (la stessa della preparazione delle riunioni).
+  const compact = useCompact();
   const { t } = useTranslation();
   const { viewer } = useViewer();
   const milestones = useMilestones(projectId);
@@ -94,6 +97,7 @@ export function ProgressSection({
                 projectCode={projectCode}
                 tasks={(tasks.data ?? []).filter((x) => x.milestoneId === m.id)}
                 familyOf={familyOf}
+                compact={compact}
               />
             ))}
           </ul>

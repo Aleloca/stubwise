@@ -7,6 +7,7 @@ import { GROUP_BYS, TASK_VIEWS } from "../../data/routes";
 import type { FilterCriteria, GroupBy, SavedFilter, Task, TaskView } from "../../data/types";
 import { can, useViewer } from "../../data/viewing";
 import { parseCriteria, runnableCriteria } from "../../domain/filters";
+import { useCompact } from "../../layout/compact";
 import { DeptLegend } from "../../layout/DeptStrip";
 import { MenuGroup, RadioItem } from "../../tasks-ui/Menu";
 import { FilterBar } from "../../tasks-ui/FilterBar";
@@ -15,6 +16,7 @@ import { ComingSoonBlock } from "../Placeholder";
 import { SaveFilterDialog } from "../filters/SaveFilterDialog";
 import { useGroupContextState, useStallMap } from "./context";
 import { Chevron, MenuButton, primaryButton, quietButton, secondaryButton } from "./controls";
+import { CompactTaskGroups } from "./CompactTaskGroups";
 import { TaskBoard, type BoardLanes } from "./TaskBoard";
 import { TaskList } from "./TaskList";
 import { TaskTimeline } from "./TaskTimeline";
@@ -165,6 +167,7 @@ export function TasksPage({
     } as never);
   }
   const open = (task: Task) => setSearch({ task: task.code });
+  const compact = useCompact();
   const newTask = () => setSearch({ newTask: "1", project: project?.code } as never);
   const setCriteria = (next: FilterCriteria) => setSearch({ filters: next }, true);
   // J/K scorrono senza riempire la cronologia: «indietro» torna da dove si era partiti.
@@ -242,6 +245,19 @@ export function TasksPage({
         }
       />
     );
+  } else if (compact && (view === "board" || view === "list")) {
+    // Nel compatto board ed elenco sono un elenco a gruppi per stato:
+    // lo stato si cambia dal «⋯» della riga, mai trascinando.
+    body = (
+      <CompactTaskGroups
+        tasks={tasks}
+        projectId={projectId}
+        ctx={ctx}
+        stalls={stalls}
+        openCode={search.task}
+        onOpen={open}
+      />
+    );
   } else if (view === "board") {
     body = (
       <TaskBoard
@@ -286,7 +302,7 @@ export function TasksPage({
 
   return (
     <section className="flex h-full min-h-0 flex-col">
-      <header className="page-header flex shrink-0 flex-col gap-3 pb-3 pl-8 [--page-header-pr:32px] [--page-header-pt:32px]">
+      <header className="page-header flex shrink-0 flex-col gap-3 pb-3 pl-8 [--page-header-pr:32px] [--page-header-pt:32px] compact:pl-4 compact:[--page-header-pr:16px] compact:[--page-header-pt:16px]">
         <div className="flex flex-col gap-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-2">
             <h1 className="min-w-0 truncate text-2xl font-semibold text-ink" title={title}>
@@ -318,6 +334,8 @@ export function TasksPage({
           >
             {TASK_VIEWS.map(viewButton)}
           </div>
+          {/* Nel compatto board ed elenco sono a gruppi per stato: corsie e raggruppamento non fanno nulla. */}
+          {!(compact && (view === "board" || view === "list")) && (
           <MenuButton
             menuLabel={groupName}
             className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
@@ -346,6 +364,7 @@ export function TasksPage({
               </MenuGroup>
             )}
           </MenuButton>
+          )}
           {/* I filtri salvati arrivano con la fetta 3 (design dell'integrazione, «Tasks di progetto»). */}
           {featureIntegrated("saved-filters") ? (
             <button

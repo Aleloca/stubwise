@@ -2,11 +2,11 @@ import { useRouterState } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 import { useInstanceChanges } from "../../data/queries";
 import { FormerCodeRedirect } from "../FormerCodeRedirect";
-import { GlobalHosts, IntegrationGate, WorkRowHosts } from "../Hosts";
+import { IntegrationGate, WorkRowHosts } from "../Hosts";
 import { useShortcuts } from "../useShortcuts";
 import { CompactTabBar } from "./CompactTabBar";
 import { CompactTopBar } from "./CompactTopBar";
-import { ProjectBell, ProjectSectionPills, ProjectTitle, projectCodeOf } from "./ProjectSectionPills";
+import { ProjectMore, ProjectSectionPills, ProjectTitle, projectCodeOf } from "./ProjectSectionPills";
 import { useSoftKeyboard } from "./useSoftKeyboard";
 
 /** Altezze della testata e della barra in basso, aree sicure comprese. */
@@ -18,7 +18,8 @@ const BOTTOM = "calc(3.5rem + 1px + env(safe-area-inset-bottom))";
  * compatto»): una colonna sola — testata, pagina a tutta larghezza, barra
  * in basso — con gli stessi host del guscio largo. I pannelli a tutto
  * schermo stanno fra testata e barra (`--compact-top`/`--compact-bottom`);
- * la barra sparisce con la tastiera aperta.
+ * la barra sparisce con la tastiera aperta. Gli host globali (`GlobalHosts`)
+ * li monta `AppLayout`, fuori dai due gusci.
  */
 export function CompactShell() {
   // Quello che il binario fa oltre a disegnarsi: le tessere che si
@@ -36,7 +37,7 @@ export function CompactShell() {
       <FormerCodeRedirect />
       {code ? (
         <>
-          <CompactTopBar title={<ProjectTitle code={code} />} after={<ProjectBell code={code} />} />
+          <CompactTopBar title={<ProjectTitle code={code} />} after={<ProjectMore code={code} />} />
           <ProjectSectionPills code={code} />
         </>
       ) : (
@@ -52,7 +53,6 @@ export function CompactShell() {
         <WorkRowHosts />
       </div>
       {!keyboard && <CompactTabBar />}
-      <GlobalHosts />
     </div>
   );
 }

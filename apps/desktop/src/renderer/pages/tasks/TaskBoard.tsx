@@ -42,10 +42,10 @@ import { useToday } from "../../data/clock";
 export type BoardLanes = "none" | "assignee" | "department";
 
 /** Quante carte mostra una colonna `closed` prima di «Show older». */
-const CLOSED_VISIBLE = 20;
+export const CLOSED_VISIBLE = 20;
 const FAMILIES: StatusFamily[] = ["todo", "active", "closed"];
 
-interface BoardColumn {
+export interface BoardColumn {
   key: string;
   name: string;
   family: StatusFamily;
@@ -76,7 +76,7 @@ const cellId = (col: string, lane: string) => `${col}::${lane}`;
  * Le colonne: gli stati del progetto nell'ordine del progetto; con task di
  * più progetti (un filtro salvato) le tre famiglie.
  */
-function useColumns(ctx: GroupContext, projectId: string | undefined): BoardColumn[] {
+export function useColumns(ctx: GroupContext, projectId: string | undefined): BoardColumn[] {
   const { t } = useTranslation();
   return useMemo(() => {
     const sorted = [...ctx.statuses].sort((a, b) => a.order - b.order);
@@ -95,13 +95,22 @@ function useColumns(ctx: GroupContext, projectId: string | undefined): BoardColu
   }, [ctx.statuses, projectId, t]);
 }
 
-function columnKeyOf(task: Task, ctx: GroupContext, projectId: string | undefined): string {
+export function columnKeyOf(task: Task, ctx: GroupContext, projectId: string | undefined): string {
   if (projectId) return task.statusId;
   return ctx.statuses.find((s) => s.id === task.statusId)?.family ?? "todo";
 }
 
+/**
+ * Il cambio di stato che porta una task in una colonna (vuoto se ci sta
+ * già): lo stesso per il trascinamento, la tastiera e il «⋯» del compatto.
+ */
+export function statusPatchFor(task: Task, column: BoardColumn): TaskPatch {
+  const statusId = column.statusFor(task);
+  return statusId && statusId !== task.statusId ? { statusId } : {};
+}
+
 /** Il contenuto di una carta, su tre righe: striscia e codice, titolo, persona · taglia · scadenza. */
-function CardBody({ task, stall }: { task: Task; stall: Stall | null }) {
+export function CardBody({ task, stall }: { task: Task; stall: Stall | null }) {
   // «Oggi» avanza nella build app: a mezzanotte si ridisegna.
   useToday();
   const overdue = !!task.dueDate && task.dueDate < TODAY && !task.closedAt;
@@ -386,9 +395,7 @@ export function TaskBoard({
 
   function move(task: Task, col: number, lane: number) {
     const column = columns[col]!;
-    const patch: TaskPatch = {};
-    const statusId = column.statusFor(task);
-    if (statusId && statusId !== task.statusId) patch.statusId = statusId;
+    const patch: TaskPatch = statusPatchFor(task, column);
     const lanePatch = laneList[lane]!.patch;
     if (lanes !== "none" && lanePatch) {
       for (const [k, v] of Object.entries(lanePatch) as [keyof TaskPatch, unknown][]) {

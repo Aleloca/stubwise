@@ -41,6 +41,8 @@ import { SkillsInRun, exclusiveOf, runLineText } from "../task/ClaudeRunParts";
 import { handOffFirstMessage } from "./conversation/handoff";
 import { dangerButton } from "../task/parts";
 import { ConversationList } from "./ConversationList";
+import { ClaudeColumn } from "./ClaudeColumn";
+import { useCompact } from "../../layout/compact";
 import { StateSign, rowStateLabel, rowStateOf, useKindWord } from "./marks";
 import { usePageEventRunner } from "../../layout/claudePanel/pageActions";
 import { ObjectSide, hasObject } from "./ObjectSide";
@@ -124,6 +126,7 @@ export function ClaudePage() {
  */
 function NewConversation({ initial }: { initial: string }) {
   const { t } = useTranslation();
+  const compact = useCompact();
   const { viewer } = useViewer();
   const navigate = useNavigate();
   const projects = useProjects().data ?? [];
@@ -156,7 +159,7 @@ function NewConversation({ initial }: { initial: string }) {
 
   return (
     <section className="flex h-full min-h-0 flex-col overflow-y-auto">
-      <div className="page-header flex w-full max-w-[784px] flex-col gap-6 pb-10 pl-8 [--page-header-pr:32px] [--page-header-pt:32px]">
+      <div className="page-header flex w-full max-w-[784px] flex-col gap-6 pb-10 pl-8 [--page-header-pr:32px] [--page-header-pt:32px] compact:pl-4 compact:[--page-header-pr:16px] compact:[--page-header-pt:16px]">
         <div className="flex flex-col gap-1">
           <h1 className="text-2xl font-semibold text-ink">
             {t("claude.destination.landing.title")}
@@ -190,6 +193,12 @@ function NewConversation({ initial }: { initial: string }) {
             ))}
           </ul>
         </div>
+        {/* Nel compatto la colonna non c'è (tappa 2): i suoi elenchi stanno qui sotto. */}
+        {compact && (
+          <div className="-mx-2 border-t border-rule">
+            <ClaudeColumn embedded />
+          </div>
+        )}
       </div>
     </section>
   );
@@ -475,7 +484,7 @@ function ConversationPageBody({ id }: { id: string }) {
           onContinue={onContinue}
         />
         {withSide && !docked && sideOpen && (
-          <div className="panel-enter absolute inset-y-0 right-0 z-20 w-[360px] max-w-full overflow-y-auto border-l border-rule-strong bg-surface">
+          <div className="panel-enter absolute inset-y-0 right-0 z-20 w-[360px] max-w-full overflow-y-auto border-l border-rule-strong bg-surface compact:w-full compact:border-l-0">
             <ObjectSide detail={detail} onClose={() => setSideOpen(false)} />
           </div>
         )}
@@ -579,8 +588,8 @@ function PageHeader({
       : [];
 
   return (
-    <header className="page-header flex shrink-0 flex-col gap-1.5 border-b border-rule pb-3 pl-8 [--page-header-pr:32px] [--page-header-pt:28px]">
-      <div className="flex min-w-0 items-center gap-3">
+    <header className="page-header flex shrink-0 flex-col gap-1.5 border-b border-rule pb-3 pl-8 [--page-header-pr:32px] [--page-header-pt:28px] compact:pl-4 compact:[--page-header-pr:16px] compact:[--page-header-pt:16px]">
+      <div className="flex min-w-0 items-center gap-3 compact:flex-wrap compact:gap-y-2">
         {editing ? (
           <input
             autoFocus
@@ -598,14 +607,14 @@ function PageHeader({
                 finishRename(false);
               }
             }}
-            className="-ml-2 h-[38px] min-w-0 flex-1 rounded-md border border-rule-strong bg-surface px-2 text-2xl font-semibold text-ink outline-none focus-visible:border-ink/45"
+            className="-ml-2 h-[38px] min-w-0 flex-1 compact:basis-full rounded-md border border-rule-strong bg-surface px-2 text-2xl font-semibold text-ink outline-none focus-visible:border-ink/45"
           />
         ) : (
           <h1
             ref={titleRef}
             tabIndex={-1}
             title={title}
-            className="min-w-0 flex-1 truncate text-2xl font-semibold text-ink outline-none"
+            className="min-w-0 flex-1 truncate text-2xl font-semibold text-ink outline-none compact:basis-full compact:whitespace-normal"
           >
             {title}
           </h1>

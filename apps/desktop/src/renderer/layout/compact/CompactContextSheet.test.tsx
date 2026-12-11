@@ -40,14 +40,17 @@ beforeEach(() => {
 
 describe("contextSheetOf", () => {
   it.each([
-    ["/mail", "mail"],
-    ["/mail/thr-1", "mail"],
-    ["/chat/ch-1", "chat"],
+    // La Posta ha i suoi filtri in testa all'elenco (tappa 2).
+    ["/mail", null],
+    ["/mail/thr-1", null],
+    // Posta e Chat hanno il loro primo livello (tappa 2).
+    ["/chat/ch-1", null],
     ["/preferences/look", "preferences"],
     ["/admin/people", "admin"],
-    ["/p/MKX/chat", "p/MKX"],
+    ["/p/MKX/chat", null],
     ["/p/MKX/settings/members", "p/MKX"],
     ["/p/MKX/docs", "p/MKX"],
+    ["/claude", null],
     ["/home", null],
     ["/filters", null],
     ["/projects", null],
@@ -59,21 +62,21 @@ describe("contextSheetOf", () => {
 });
 
 describe("la colonna di oggi in un foglio (provvisoria)", () => {
-  it("su /mail il ▾ apre il foglio con le voci della Posta; una voce naviga e chiude il foglio", async () => {
-    const router = renderAt("/mail");
+  it("su /admin il ▾ apre il foglio con le voci dell'Admin; una voce naviga e chiude il foglio", async () => {
+    const router = renderAt("/admin/people");
     const button = await title();
     expect(button.tagName).toBe("BUTTON");
     expect(button.querySelector("[data-context-caret]")).not.toBeNull();
     await userEvent.click(button);
-    const sheet = await screen.findByRole("dialog", { name: "Mail" });
-    expect(sheet).toHaveAttribute("data-context-sheet", "mail");
+    const sheet = await screen.findByRole("dialog", { name: "Administration" });
+    expect(sheet).toHaveAttribute("data-context-sheet", "admin");
     const links = within(sheet).getAllByRole("link");
     expect(links.length).toBeGreaterThan(1);
-    const target = links.find((a) => a.getAttribute("href") !== "/mail")!;
+    const target = links.find((a) => a.getAttribute("href") !== "/admin/people")!;
     const href = target.getAttribute("href")!;
     await userEvent.click(target);
     await waitFor(() => expect(router.state.location.href).toBe(href));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Mail" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Administration" })).toBeNull());
   });
 
   it("su /home il ▾ non c'è", async () => {
@@ -86,10 +89,10 @@ describe("la colonna di oggi in un foglio (provvisoria)", () => {
 
 describe("il foglio della colonna: sopra tutto e col fuoco", () => {
   it("sta in fondo al body (sopra un pannello aperto), il fuoco entra e torna al ▾", async () => {
-    renderAt("/chat");
+    renderAt("/preferences/look");
     const button = await title();
     await userEvent.click(button);
-    const sheet = await screen.findByRole("dialog", { name: "Chat" });
+    const sheet = await screen.findByRole("dialog", { name: "Preferences" });
     expect(sheet.parentElement).toBe(document.body);
     await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
     await userEvent.click(within(sheet).getByRole("button", { name: "Close" }));

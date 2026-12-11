@@ -17,7 +17,7 @@ import { BlockSection, Capped, queryState, rowKeys } from "./BlockSection";
 type Row = { kind: "release"; release: ReleaseView } | { kind: "pr"; pr: QueueItem };
 
 const rowClass =
-  "grid min-h-11 grid-cols-[112px_minmax(0,1fr)_40px_minmax(120px,168px)] items-center gap-3 rounded-md px-4 py-1.5 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 focus-visible:bg-ink/6";
+  "grid min-h-11 grid-cols-[112px_minmax(0,1fr)_40px_minmax(120px,168px)] items-center gap-3 compact:flex compact:flex-wrap compact:items-baseline compact:gap-y-0.5 rounded-md px-4 py-1.5 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 focus-visible:bg-ink/6";
 
 export function ReleasesBlock() {
   const { t } = useTranslation();
@@ -46,7 +46,7 @@ export function ReleasesBlock() {
                   className={rowClass}
                 >
                   <span className="num text-xs font-semibold text-ink">{row.release.code}</span>
-                  <span className="min-w-0 truncate text-md text-ink">{row.release.title}</span>
+                  <span className="min-w-0 truncate text-md text-ink compact:order-first compact:basis-full">{row.release.title}</span>
                   <span className="num text-xs text-ink-muted">{row.release.projectCode}</span>
                   <ReleaseStatusWord release={row.release} />
                 </Link>
@@ -61,7 +61,7 @@ export function ReleasesBlock() {
                   className={rowClass}
                 >
                   <span className="num text-xs font-semibold text-ink">{prCode(row.pr)}</span>
-                  <span className="min-w-0 truncate text-md text-ink">{row.pr.title}</span>
+                  <span className="min-w-0 truncate text-md text-ink compact:order-first compact:basis-full">{row.pr.title}</span>
                   <span className="num text-xs text-ink-muted">{codeOf(row.pr.projectId)}</span>
                   <span className="text-sm">
                     <PrStateWord pr={row.pr} />

@@ -1837,7 +1837,9 @@
       "departmentSaved": "{{name}} Home saved.",
       "saveFailed": "Couldn't save the Home. Your changes are still here.",
       "added": "{{title}} added at the end.",
-      "hidden": "{{title}} hidden."
+      "hidden": "{{title}} hidden.",
+      "moveUp": "Move {{title}} up",
+      "moveDown": "Move {{title}} down"
     },
     "mail": {
       "open": "Open Mail",
@@ -14801,6 +14803,9 @@
     "more": "More",
     "mine": "Yours",
     "settings": "Settings",
-    "close": "Close"
+    "close": "Close",
+    "rowActions": "Actions for {{name}}",
+    "moveTo": "Move to",
+    "moveToDay": "Move to"
   }
 }

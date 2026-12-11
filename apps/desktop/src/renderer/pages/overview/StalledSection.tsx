@@ -7,6 +7,7 @@ import { StallSign, stallReason, stallText, type StallNames } from "../../tasks-
 import { ghostButton } from "../task/parts";
 import { BlockSection, queryState, useOpenTask } from "../home/blocks/BlockSection";
 import { TasksLink, countLinkClass } from "./links";
+import { useCompact } from "../../layout/compact";
 
 /** Quante ferme si vedono prima di «Show all N» (shape overview.md §5). */
 export const STALLED_CAP = 5;
@@ -30,6 +31,8 @@ export function StalledSection({
   projectCode: string;
 }) {
   const { t } = useTranslation();
+  // Nel compatto la riga stretta (la stessa della preparazione delle riunioni).
+  const compact = useCompact();
   const stalled = useStalled({ projectIds: [projectId] });
   const people = usePeople().data;
   const tasks = useTasks({ projectIds: [projectId] }).data;
@@ -66,6 +69,7 @@ export function StalledSection({
             task={task}
             stall={stall}
             names={names}
+            compact={compact}
             onOpen={() => openTask(task.code)}
           />
         ))}

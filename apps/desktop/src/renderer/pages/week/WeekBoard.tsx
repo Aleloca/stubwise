@@ -40,6 +40,8 @@ import { SizeMark } from "../../tasks-ui/SizeMark";
 import { FamilySign } from "../../tasks-ui/StatusLabel";
 import { formatDue } from "../../tasks-ui/TaskRow";
 import { useToast } from "../../tasks-ui/Toast";
+import { useCompact } from "../../layout/compact";
+import { RowMoreMenu } from "../../layout/compact/RowMoreMenu";
 import { planRefusalOf } from "../planning/planRefusal";
 import { shortWeek } from "../tasks/pickers";
 import { useCurrentWeek } from "../../data/clock";
@@ -417,6 +419,7 @@ export function WeekBoard({
   const dates = weekDays(week);
   const today = todaySlot(week);
   const all = bySlot.flat();
+  const compact = useCompact();
 
   // La carta spostata da tastiera tiene il fuoco finché chi guarda non lo
   // porta altrove (anche dopo il ritorno indietro di un errore).
@@ -521,6 +524,32 @@ export function WeekBoard({
   };
 
   const pickedTask = picked ? all.find((x) => x.id === picked.taskId) : undefined;
+  /** Il nome lungo di una colonna, «oggi» compreso (le regioni e i gruppi del compatto). */
+  const labelOf = (slot: Slot) => {
+    if (slot === 0) return t("week.anyDayName");
+    const date = dates[slot - 1]!;
+    const name = `${dayName(date, i18n.language, "long")}, ${formatDue(date, i18n.language)}`;
+    return slot === today ? t("week.todayName", { name }) : name;
+  };
+
+  if (compact) {
+    return (
+      <>
+        <span data-testid="week-announcer" role="status" aria-live="polite" className="sr-only">
+          {announcement}
+        </span>
+        <CompactWeek
+        bySlot={bySlot}
+        today={today}
+        labelOf={labelOf}
+        editable={editable}
+        openCode={openCode}
+        onOpen={onOpen}
+        onMove={move}
+        />
+      </>
+    );
+  }
 
   return (
     <DndContext
@@ -542,12 +571,7 @@ export function WeekBoard({
           const cards = bySlot[slot]!;
           const date = slot === 0 ? null : dates[slot - 1]!;
           const isToday = slot !== 0 && slot === today;
-          const label =
-            slot === 0
-              ? t("week.anyDayName")
-              : isToday
-                ? t("week.todayName", { name: `${dayName(date!, i18n.language, "long")}, ${formatDue(date!, i18n.language)}` })
-                : `${dayName(date!, i18n.language, "long")}, ${formatDue(date!, i18n.language)}`;
+          const label = labelOf(slot);
           const header = (
             <div
               aria-hidden="true"
@@ -613,5 +637,122 @@ export function WeekBoard({
         )}
       </DragOverlay>
     </DndContext>
+  );
+}
+
+/**
+ * La settimana nel formato compatto (design, «Tasks e My week»): un gruppo
+ * per posto (`SLOTS`) uno sotto l'altro, oggi portato in vista. Il giorno si
+ * cambia dal «⋯» della riga («Sposta a…», i sei posti), con lo stesso `move`
+ * del trascinamento: stessi annunci, stessi messaggi se non riesce.
+ */
+function CompactWeek({
+  bySlot,
+  today,
+  labelOf,
+  editable,
+  openCode,
+  onOpen,
+  onMove,
+}: {
+  bySlot: Task[][];
+  today: Slot;
+  labelOf: (slot: Slot) => string;
+  editable: (task: Task) => boolean;
+  openCode?: string;
+  onOpen: (task: Task) => void;
+  onMove: (task: Task, slot: Slot) => void;
+}) {
+  const { t } = useTranslation();
+  const todayRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    todayRef.current?.scrollIntoView?.({ block: "start" });
+  }, []);
+  return (
+    <div className="flex flex-col gap-5">
+      {SLOTS.map((slot) => {
+        const tasks = bySlot[slot]!;
+        return (
+          <section
+            key={slot}
+            ref={slot === today && today !== 0 ? todayRef : undefined}
+            data-day={slot}
+            aria-label={t("week.column", { name: labelOf(slot), count: tasks.length })}
+            className="flex scroll-mt-2 flex-col gap-2"
+          >
+            <h2
+              className={`flex items-baseline gap-2 border-b pb-1.5 text-sm font-semibold ${slot === today && today !== 0 ? "border-ink text-ink" : "border-rule text-ink"}`}
+            >
+              {labelOf(slot)}
+              <span className="num font-normal text-ink-faint">{tasks.length}</span>
+            </h2>
+            {tasks.length === 0 && (
+              <span className="text-sm text-ink-faint">
+                <span aria-hidden="true">—</span>
+                <span className="sr-only">{t("week.emptyColumn")}</span>
+              </span>
+            )}
+            {tasks.map((task) => (
+              <CompactWeekRow
+                key={task.id}
+                task={task}
+                current={openCode === task.code}
+                places={
+                  editable(task)
+                    ? SLOTS.map((s) => ({
+                        kind: "choice" as const,
+                        id: String(s),
+                        label: labelOf(s),
+                        checked: s === slot,
+                        onSelect: () => onMove(task, s),
+                      }))
+                    : null
+                }
+                onOpen={onOpen}
+              />
+            ))}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+function CompactWeekRow({
+  task,
+  current,
+  places,
+  onOpen,
+}: {
+  task: Task;
+  current: boolean;
+  places: { kind: "choice"; id: string; label: string; checked: boolean; onSelect: () => void }[] | null;
+  onOpen: (task: Task) => void;
+}) {
+  const { t } = useTranslation();
+  // Il reparto per esteso: sulla carta larga sta solo nel colore e nel `title`.
+  const deptLabel = useDeptLabel(task.departmentId);
+  return (
+    <div
+      data-week-row={task.code}
+      className={`flex items-start rounded-md border bg-surface ${current ? "border-rule-strong bg-ink/6" : "border-rule"}`}
+    >
+      <button
+        type="button"
+        aria-label={t("week.cardLabel", { code: task.code, title: task.title })}
+        aria-current={current ? "true" : undefined}
+        onClick={() => onOpen(task)}
+        className={`${cardClass} min-w-0 flex-1 border-0 bg-transparent`}
+      >
+        <CardBody task={task} />
+        {deptLabel && <span className="mt-1 truncate text-xs text-ink-muted">{deptLabel}</span>}
+      </button>
+      {places && (
+        <RowMoreMenu
+          label={t("compact.rowActions", { name: task.code })}
+          groups={[{ label: t("compact.moveToDay"), items: places }]}
+        />
+      )}
+    </div>
   );
 }

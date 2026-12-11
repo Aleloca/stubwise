@@ -82,8 +82,8 @@ function MilestoneRow({
   const { t } = useTranslation();
   const share = total > 0 ? closed / total : 0;
   return (
-    <li className="relative grid h-11 grid-cols-[minmax(0,1fr)_minmax(96px,160px)_64px] items-center gap-4 border-b border-rule pr-3 pl-4 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4">
-      <span className="flex min-w-0 items-baseline gap-3">
+    <li className="relative grid h-11 grid-cols-[minmax(0,1fr)_minmax(96px,160px)_64px] items-center gap-4 compact:h-auto compact:grid-cols-[minmax(0,1fr)_64px] compact:gap-y-1 compact:py-2 border-b border-rule pr-3 pl-4 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4">
+      <span className="flex min-w-0 items-baseline gap-3 compact:col-span-2">
         <span className="num w-16 shrink-0 text-xs font-semibold tracking-[0.02em] text-ink-muted">
           {project.code}
         </span>

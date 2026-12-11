@@ -215,7 +215,7 @@ function Panel({ onClose }: { onClose: () => void }) {
       className={
         compact
           ? "fixed inset-0 z-40 flex flex-col bg-surface pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-ink"
-          : "panel-enter fixed inset-y-0 right-0 z-40 flex w-[400px] max-w-full flex-col border-l border-rule-strong bg-surface text-ink"
+          : "panel-enter fixed inset-y-0 right-[env(safe-area-inset-right)] z-40 flex w-[400px] max-w-full flex-col border-l border-rule-strong bg-surface text-ink"
       }
     >
       <div className="flex h-14 shrink-0 items-center justify-between border-b border-rule pr-3 pl-4">

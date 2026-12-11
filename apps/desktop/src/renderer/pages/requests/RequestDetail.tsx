@@ -179,7 +179,7 @@ export function RequestDetail({
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="contents">
-      <dt className="flex h-8 items-center text-sm text-ink-muted">{label}</dt>
+      <dt className="flex h-8 items-center text-sm text-ink-muted compact:h-11">{label}</dt>
       <dd className="flex min-h-8 min-w-0 items-center">{children}</dd>
     </div>
   );

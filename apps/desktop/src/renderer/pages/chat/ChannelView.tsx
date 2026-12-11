@@ -921,8 +921,8 @@ function ChannelHeader({
   ];
   return (
     <header className="page-header flex min-w-0 flex-col gap-1 border-b border-rule pb-3 pl-8 [--page-header-pr:32px] [--page-header-pt:24px] @max-[620px]:pl-4">
-      <div className="flex min-w-0 items-start gap-4">
-        <h1 className="min-w-0 flex-1 truncate text-2xl font-semibold text-ink" title={name.label}>
+      <div className="flex min-w-0 items-start gap-4 compact:flex-wrap compact:gap-y-2">
+        <h1 className="min-w-0 flex-1 truncate text-2xl font-semibold text-ink compact:basis-full" title={name.label}>
           {/* Il nome apre le impostazioni (shape chat-manage.md §3), restando il titolo. */}
           <button
             type="button"

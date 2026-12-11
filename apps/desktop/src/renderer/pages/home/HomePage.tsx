@@ -63,10 +63,10 @@ export function HomePage() {
     });
 
   const header = (
-    <header className="page-header flex shrink-0 items-center gap-6 pb-5 [--page-header-pr:32px] [--page-header-pt:32px]">
+    <header className="page-header flex shrink-0 items-center gap-6 pb-5 [--page-header-pr:32px] [--page-header-pt:32px] compact:flex-wrap compact:gap-x-3 compact:gap-y-2 compact:[--page-header-pr:0px] compact:[--page-header-pt:16px]">
       <h1 className="text-2xl font-semibold text-ink">{t("nav.home")}</h1>
       {data && !editing && (
-        <span className="flex min-w-0 flex-1 justify-end">
+        <span className="flex min-w-0 flex-1 justify-end compact:order-last compact:basis-full compact:justify-start">
           <DeptLegend departmentIds={Object.values(shownDepts).flat()} />
         </span>
       )}
@@ -164,8 +164,8 @@ export function HomePage() {
 
   return (
     <DepartmentsReport.Provider value={report}>
-      <section className="flex min-h-full flex-col pb-16 pl-8">
-        <div ref={body} className="flex w-full max-w-[960px] flex-col pr-8">
+      <section className="flex min-h-full flex-col pb-16 pl-8 compact:pl-4">
+        <div ref={body} className="flex w-full max-w-[960px] flex-col pr-8 compact:pr-4">
           {header}
           {content}
         </div>

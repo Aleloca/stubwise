@@ -342,7 +342,7 @@ function ColumnHeader({ showKind }: { showKind: boolean }) {
     <div
       aria-hidden="true"
       data-list-header
-      className="sticky top-0 z-10 flex h-8 items-center gap-3 border-b border-rule bg-ground pr-4 pl-4"
+      className="sticky top-0 z-10 flex h-8 items-center gap-3 border-b border-rule bg-ground pr-4 pl-4 compact:hidden"
     >
       <span className="w-3 shrink-0" />
       {showKind && <span className={`${cell} hidden w-[104px] min-[1280px]:block`}>{h("type")}</span>}
@@ -397,9 +397,10 @@ function ConversationListRow({
         params={{ id: row.id }}
         data-conversation-link
         title={[kind, title, stateLabel].filter(Boolean).join(" · ")}
-        className={`group relative flex min-w-0 border-b border-rule pr-4 pl-4 outline-offset-[-2px] transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4 focus-visible:bg-ink/6 ${live ? "h-14 flex-col justify-center gap-0.5" : "h-11 items-center"}`}
+        className={`group relative flex min-w-0 border-b border-rule pr-4 pl-4 outline-offset-[-2px] transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4 focus-visible:bg-ink/6 ${live ? "h-14 flex-col justify-center gap-0.5" : "h-11 items-center"} compact:h-auto compact:min-h-11 compact:py-2`}
       >
-        <span className="flex w-full min-w-0 items-center gap-3">
+        {/* Nel compatto una scheda: il titolo sulla prima riga, progetto e quando sotto. */}
+        <span className="flex w-full min-w-0 items-center gap-3 compact:flex-wrap compact:gap-y-0.5">
           <span className="grid w-3 shrink-0 place-items-center">
             <StateSign state={state === "public" ? null : state} />
           </span>
@@ -414,7 +415,7 @@ function ConversationListRow({
               {kind}
             </span>
           )}
-          <span className="flex min-w-0 flex-1 items-baseline gap-2">
+          <span className="flex min-w-0 flex-1 items-baseline gap-2 compact:basis-[calc(100%-24px)]">
             {row.objectCode && (
               <span className="num shrink-0 text-xs font-semibold tracking-[0.02em] text-ink">
                 {row.objectCode}
@@ -431,7 +432,7 @@ function ConversationListRow({
           <span
             data-row-project
             title={project ? `${project.code} · ${project.name}` : undefined}
-            className={`flex min-w-0 shrink-0 items-baseline gap-1.5 ${PROJECT_COLUMN}`}
+            className={`flex min-w-0 shrink-0 items-baseline gap-1.5 ${PROJECT_COLUMN} compact:ml-6 compact:w-auto compact:flex-1`}
           >
             {project && (
               <>

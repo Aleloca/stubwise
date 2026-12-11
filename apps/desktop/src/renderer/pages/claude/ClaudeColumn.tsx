@@ -19,7 +19,7 @@ export const RECENT_LIMIT = 8;
  * filetto, «Recent»: le ultime otto conversazioni proprie, con l'anello se
  * Claude ci sta lavorando. Tutto conta solo ciò che chi guarda vede.
  */
-export function ClaudeColumn() {
+export function ClaudeColumn({ embedded = false }: { embedded?: boolean } = {}) {
   const { t } = useTranslation();
   const { viewer } = useViewer();
   const location = useRouterState({ select: (s) => s.location });
@@ -48,7 +48,8 @@ export function ClaudeColumn() {
       aria-label={t("claude.destination.column.label")}
       className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pt-3 pb-2"
     >
-      {chat && (
+      {/* `embedded`: sotto la casella nuova del compatto, che è già «New conversation». */}
+      {chat && !embedded && (
         <Link
           to="/claude"
           search={{}}
@@ -68,7 +69,7 @@ export function ClaudeColumn() {
           </kbd>
         </Link>
       )}
-      <ul className={`${chat ? "mt-3 " : ""}flex flex-col gap-px`}>
+      <ul className={`${chat && !embedded ? "mt-3 " : ""}flex flex-col gap-px`}>
         {CLAUDE_SCOPES.filter((s) => (s !== "public" || canPublic) && (chat || s !== "mine")).map(
           (s) => (
             <li key={s}>

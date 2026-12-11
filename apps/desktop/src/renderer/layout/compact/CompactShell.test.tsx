@@ -8,7 +8,12 @@ import { ViewerProvider } from "../../data/viewer";
 import { createAppRouter } from "../../router";
 import { setMatchMedia } from "../../test/setup";
 import { ThemeProvider } from "../../theme/ThemeProvider";
-import { CLAUDE_PANEL_EVENT, setClaudePanelStatus } from "../claudePanel/panelEvents";
+import {
+  CLAUDE_PANEL_EVENT,
+  openClaudePanel,
+  resetPanelToggle,
+  setClaudePanelStatus,
+} from "../claudePanel/panelEvents";
 import { COMPACT_QUERY } from "../compact";
 
 function renderAt(path: string) {
@@ -34,6 +39,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   setClaudePanelStatus({ open: false, signal: null });
+  resetPanelToggle();
 });
 
 describe("il guscio compatto", () => {
@@ -153,5 +159,26 @@ describe("le aree sicure ai lati (iPhone in orizzontale)", () => {
     const grid = rail()!.parentElement!;
     expect(grid.className).toContain("safe-area-inset-left");
     expect(grid.className).toContain("safe-area-inset-right");
+  });
+});
+
+describe("attraversare la soglia (rotazione)", () => {
+  it("il riquadro di Claude resta aperto, col testo non inviato", async () => {
+    renderAt("/home");
+    await waitFor(() => expect(rail()).not.toBeNull());
+    act(() => openClaudePanel());
+    const panel = () => document.getElementById("claude-panel")!;
+    const box = await within(panel()).findByRole("textbox", { name: "Message to Claude" });
+    await userEvent.type(box, "una bozza");
+    act(() => setMatchMedia(COMPACT_QUERY, true));
+    // Il fuoco è nella casella: la barra in basso è nascosta (tastiera), il guscio no.
+    await waitFor(() => expect(document.querySelector('[data-shell="compact"]')).not.toBeNull());
+    expect(panel()).toHaveAttribute("data-claude-panel", "open");
+    expect(panel()).toHaveAttribute("data-sheet", "fullscreen");
+    expect(within(panel()).getByRole("textbox", { name: "Message to Claude" })).toHaveTextContent("una bozza");
+    act(() => setMatchMedia(COMPACT_QUERY, false));
+    await waitFor(() => expect(rail()).not.toBeNull());
+    expect(panel()).toHaveAttribute("data-claude-panel", "open");
+    expect(within(panel()).getByRole("textbox", { name: "Message to Claude" })).toHaveTextContent("una bozza");
   });
 });

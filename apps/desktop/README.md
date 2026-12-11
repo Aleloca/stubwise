@@ -111,26 +111,42 @@ pagina a tutta larghezza, barra in basso (Home, Posta, Chat, Progetti,
 Altro). Le regole (bersagli da 44 px, niente solo hover/trascinamento/
 tastiera, la pagina non scorre di lato, aree sicure…) e le tappe stanno nel
 design `docs/plans/2026-12-10-web-mobile-design.md`; la tappa 1 (il guscio)
-nel piano `docs/plans/2026-12-10-web-mobile-tappa1-plan.md`.
+nel piano `docs/plans/2026-12-10-web-mobile-tappa1-plan.md`, la tappa 2 (Home,
+Posta, Chat, Tasks e My week, task e richieste, Overview, Claude) in
+`docs/plans/2026-12-11-web-mobile-tappa2-plan.md`.
 
 - La soglia è UNA: `COMPACT_QUERY` in `src/renderer/layout/compact.ts`, e la
   variante Tailwind `compact:` in `styles/index.css` con la stessa media (un
   test le tiene d'accordo). Electron ha `minWidth: 1024`: nel Mac non scatta.
 - `AppLayout` sceglie fra il guscio largo e `layout/compact/CompactShell`; gli
   host (pannelli, dialoghi, palette…) stanno in `layout/Hosts.tsx`, gli stessi
-  per tutt'e due.
+  per tutt'e due. Quelli globali (`GlobalHosts`: Claude, dialoghi, palette,
+  notifiche) stanno FUORI dai due gusci: ruotare il telefono non li smonta.
+- Campi di scrittura a 16 px: una regola sola in `styles/index.css` (blocco
+  `campi-16px`, fuori dai layer, solo sotto la soglia). Un campo nuovo non
+  ha niente da fare; uno già da 16 px o più (`text-lg`, `text-xl`) non cambia.
+- Trascinamento e azioni al passaggio del mouse hanno l'alternativa con un
+  tocco nel «⋯» di riga (`layout/compact/RowMoreMenu`): Tasks e My week lo
+  usano per spostare, la Chat per le azioni di un messaggio. Ciò che compare
+  solo con `group-hover` prende `compact:opacity-100`.
 - I pannelli di dettaglio prendono il modo da `usePanelMode` (`fullscreen` nel
   compatto); chiuderli passa da `useCloseToParent` (`layout/backToParent.ts`),
   che nel compatto torna indietro nella cronologia invece di aggiungere una voce.
 - Le colonne contestuali di oggi si aprono dal ▾ del titolo
   (`CompactContextSheet`), provvisoriamente: le tappe 2–5 ne fanno il primo
-  livello di ogni sezione.
+  livello di ogni sezione. Dalla tappa 2 Posta (filtri in testa all'elenco),
+  Chat (`/chat` e `/p/CODE/chat` sono l'elenco dei canali) e Claude (gli
+  elenchi sotto la casella nuova) non ce l'hanno più.
 - Provarlo: `pnpm preview:web` e la finestra del browser sotto i 900 px (o
   gli strumenti del browser in modalità telefono). Prima di una PR che tocca
   il compatto: `pnpm check:compact` (con `preview:web` acceso; `--base` per
   un'altra porta, `--shots <cartella>` per gli screenshot) apre ogni rotta a
-  390×844 e fallisce se una pagina scorre di lato o manca la barra in basso.
-  Le pagine ancora larghe, lavoro della loro tappa, stanno in `KNOWN_WIDE`.
+  390×844 e fallisce se una pagina scorre di lato, manca la barra in basso o
+  un campo visibile sta sotto i 16 px. Apre anche i fogli (risposta a una
+  mail, Claude, palette, editor della Home) e controlla a 1280 px che la
+  regola dei 16 px non tocchi i campi. Stampa per rotta, come indicatori, i
+  bersagli sotto i 44 px e i bottoni visibili solo col mouse. Le pagine
+  ancora larghe, lavoro della loro tappa, stanno in `KNOWN_WIDE`.
 
 ## Cosa è finto
 

@@ -381,6 +381,13 @@ describe("a 1024 col pannello della task sovrapposto", () => {
     expect(panel().style.width).toBe("360px");
     expect(panel().style.right).toMatch(/px$/);
   });
+
+  it("il bordo destro rientra dall'area sicura (iPhone Pro Max in orizzontale)", async () => {
+    const user = userEvent.setup();
+    await lauraOnAcq3(user);
+    await ctrlJ(user);
+    expect(panel().className).toContain("mr-[env(safe-area-inset-right)]");
+  });
 });
 
 describe("il fuoco va nella CASELLA, non nella prima textarea (review finale, 2)", () => {

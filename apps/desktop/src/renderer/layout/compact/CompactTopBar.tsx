@@ -147,7 +147,9 @@ export function CompactTopBar({ title, after }: { title?: ReactNode; after?: Rea
           onClick={openNotifications}
           className={topButtonClass}
         >
-          <BellIcon />
+          <span data-bell-glyph="" className="contents">
+            <BellIcon />
+          </span>
           {unread > 0 && <Dot />}
         </button>
       </div>

@@ -72,7 +72,7 @@ export function MyWeekBlock() {
             );
           })}
         </ul>
-        <div className="ml-auto max-w-[280px] min-w-[160px] flex-1">
+        <div className="ml-auto max-w-[280px] min-w-[160px] flex-1 compact:ml-0 compact:max-w-none compact:min-w-0 compact:basis-full">
           <WeekLoad tasks={data.tasks} usual={data.usual} />
         </div>
       </div>

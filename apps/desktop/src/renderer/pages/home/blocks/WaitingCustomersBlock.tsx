@@ -15,7 +15,7 @@ import { BlockSection, Capped, queryState, rowKeys } from "./BlockSection";
  */
 
 const rowClass =
-  "grid min-h-11 grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_48px_96px] items-center gap-x-3 gap-y-0.5 rounded-md px-4 py-1.5 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 focus-visible:bg-ink/6";
+  "grid min-h-11 grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_48px_96px] items-center gap-x-3 gap-y-0.5 compact:flex compact:flex-wrap compact:items-baseline rounded-md px-4 py-1.5 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 focus-visible:bg-ink/6";
 
 function Row({ row }: { row: WaitingCustomer }) {
   const { t } = useTranslation();
@@ -34,12 +34,12 @@ function Row({ row }: { row: WaitingCustomer }) {
         className={rowClass}
       >
         <span
-          className="min-w-0 truncate text-md font-semibold text-ink"
+          className="min-w-0 truncate text-md font-semibold text-ink compact:basis-full"
           title={row.customer.email}
         >
           {who}
         </span>
-        <span className="min-w-0 truncate text-md text-ink">
+        <span className="min-w-0 truncate text-md text-ink compact:basis-full">
           {row.subject ?? t("mail.row.noSubject")}
         </span>
         <span className="num text-xs text-ink-muted" title={row.project.name}>
@@ -49,7 +49,7 @@ function Row({ row }: { row: WaitingCustomer }) {
         <span className="num text-xs text-ink-muted">
           {t("support.waiting", { time: sinceWords(row.waitingSince, t) })}
         </span>
-        <span className="col-span-4 flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm">
+        <span className="col-span-4 flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm compact:basis-full">
           {signal && <span className="shrink-0 font-medium text-ink">{signal}</span>}
           {/* Il ramo è sul giudizio (review M1): un «sì» senza motivo non è «da valutare». */}
           {row.judgment === "yes" ? (

@@ -278,13 +278,13 @@ function TimelineRow({
   return (
     <li
       data-timeline-event={event.kind}
-      className="relative grid h-9 grid-cols-[56px_132px_minmax(0,1fr)] items-center gap-3 border-b border-rule pr-3 pl-4 text-sm transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4"
+      className="relative grid h-9 grid-cols-[56px_132px_minmax(0,1fr)] items-center gap-3 border-b border-rule pr-3 pl-4 text-sm compact:h-auto compact:grid-cols-[56px_minmax(0,1fr)] compact:gap-y-0.5 compact:py-1.5 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4"
     >
       <span className="num text-xs text-ink-muted">
         {formatDue(displayDay(event.at), i18n.language)}
       </span>
       <span className="truncate text-ink-muted">{t(`overview.timeline.kinds.${event.kind}`)}</span>
-      <span className="flex min-w-0 items-center gap-2">
+      <span className="flex min-w-0 items-center gap-2 compact:col-start-2">
         {subject}
         {generated && <GeneratedTag />}
       </span>

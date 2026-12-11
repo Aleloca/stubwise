@@ -2189,18 +2189,19 @@ Design: `docs/plans/2026-11-11-integrazione-area5-docs-design.md`. Fetta 1
 
 ## Il sito comodo dal telefono (10 dic 2026, `docs/plans/2026-12-10-web-mobile-design.md`)
 
-La tappa 1 (il guscio, `docs/plans/2026-12-10-web-mobile-tappa1-plan.md`) è
-fatta; restano le tappe 2–5 del design, ciascuna con la sua PR. Da qui:
+La tappa 1 (il guscio, `docs/plans/2026-12-10-web-mobile-tappa1-plan.md`) e
+la tappa 2 (il lavoro di ogni giorno, `docs/plans/2026-12-11-web-mobile-tappa2-plan.md`)
+sono fatte; restano le tappe 3–5 del design, ciascuna con la sua PR. Da qui:
 
 - **Le colonne contestuali sono provvisorie** *(O)*: nel compatto la colonna
-  di oggi (Posta, Chat, Calendario, Drive, Claude, Automazioni, Preferenze,
-  Admin, e nei progetti Chat, Docs, Settings) si apre in un foglio dal ▾ del
-  titolo (`CompactContextSheet`). Ogni tappa la trasforma nel primo livello
-  della sua sezione (elenco a tutto schermo, o un selettore in testa dove è
-  corto) e toglie il ▾ per quella rotta.
+  di oggi (Calendario, Drive, Automazioni, Preferenze, Admin, e nei
+  progetti Docs e Settings) si apre in un foglio dal ▾ del titolo
+  (`CompactContextSheet`). Ogni tappa la trasforma nel primo livello della
+  sua sezione (elenco a tutto schermo, o un selettore in testa dove è
+  corto) e toglie il ▾ per quella rotta. Posta, Chat e Claude l'hanno fatto
+  con la tappa 2.
 - **Pagine larghe trovate da `check:compact`** *(O)*, nella `KNOWN_WIDE`
-  dello script: la Home (tappa 2: la testata con Departments e Customize
-  sporge di ~30 px), le due Planning (tappa 3: un giorno alla volta; oggi
+  dello script: le due Planning (tappa 3: un giorno alla volta; oggi
   passano perché la griglia scorre dentro sé), il Drive del progetto
   (tappa 4: la barra dei comandi), la Cassaforte `/vault` (tappa 5: le
   righe con colonne fisse). Chi le sistema le toglie dalla lista.
@@ -2208,11 +2209,8 @@ fatta; restano le tappe 2–5 del design, ciascuna con la sua PR. Da qui:
   Annulla a sinistra e l'azione a destra nella testata del foglio; `Dialog`
   riceve il piede come contenuto libero, quindi nella tappa 1 il ‹ chiude in
   testa e il piede resta in fondo. Portare l'azione in testa vuole che i
-  chiamanti la dichiarino (una prop), da decidere con le tappe 2–5.
-- **Due campanelle dentro un progetto** *(O)*: la testata compatta mostra la
-  campanella del progetto (`ProjectAlerts`, iscrizioni) accanto a quella
-  delle notifiche; si somigliano. Da rivedere con la tappa 2 (icona o posto
-  diversi).
+  chiamanti la dichiarino (una prop): proposta per la tappa 5, che tocca la
+  maggior parte dei dialoghi di configurazione.
 - **Chiusura che torna indietro: Calendario e credenziali** *(O)*:
   `useCloseToParent` copre i pannelli che chiudevano togliendo il loro
   parametro; Calendario (`?event=`) e Cassaforte (`?credential=`,
@@ -2222,18 +2220,48 @@ fatta; restano le tappe 2–5 del design, ciascuna con la sua PR. Da qui:
   non `DetailPanel`: nel compatto vanno a tutto schermo con la tappa 4.
 - **Attraversare i 900 px rimonta la pagina** *(O)*: `AppLayout` sceglie fra
   due alberi, quindi ruotare un iPad (820 ↔ 1180) o stringere la finestra
-  rimonta pagina e pannelli: indirizzo e pannello aperto restano, il testo
-  non salvato di un campo no, e nemmeno il riquadro di Claude aperto (si
-  chiude) e lo stato locale delle pagine (ad esempio `sideOpen` di
-  `RefineView`). Tenere pagina e host nella stessa posizione
-  dell'albero nei due gusci è da fare quando una tappa tocca i campi di
-  scrittura (tappa 2).
-- **iPhone Pro Max in orizzontale prendono il formato largo** *(O, review
-  della #208)*: a 932/956 px sono sopra la soglia dei 900. Il guscio largo
-  rientra dalle aree sicure ai lati, ma i pannelli sovrapposti
-  (`fixed right-0`, e così notifiche e riquadro di Claude larghi) non ne
-  tengono conto e finiscono sotto la tacca a destra. Da sistemare (o
-  alzare la soglia in orizzontale) con la tappa 2.
+  rimonta pagina e pannelli di dettaglio: indirizzo e pannello aperto
+  restano, il testo non salvato di un campo della pagina no, e nemmeno lo
+  stato locale delle pagine (ad esempio `sideOpen` di `RefineView`). Dalla
+  tappa 2 gli host globali (`GlobalHosts`: Claude, dialoghi, palette,
+  notifiche) stanno fuori dai due gusci e non si smontano più: Claude resta
+  aperto col suo testo. Tenere anche la pagina nella stessa posizione
+  dell'albero resta da fare.
+- **La Posta senza un elenco a sé delle caselle** *(O, tappa 2)*: nel
+  compatto la colonna della Posta non c'è; i filtri dell'elenco
+  (importanza, progetto, «nessun progetto») fanno da selettore e, con più
+  caselle, compare la scelta della casella. Lo stato d'allineamento di una
+  casella si legge nella fascia sopra l'elenco; «Google account» sta in
+  Altro (profilo).
+- **La risposta a una mail non è un foglio sopra tutto** *(O, tappa 2)*: nel
+  compatto prende il posto della conversazione (con ‹ «Back to the
+  conversation»), come già sotto i 1400 px; testata e barra in basso
+  restano (la barra sparisce con la tastiera). Un foglio vero con Invia in
+  testa va insieme all'«azione principale in testa» dei dialoghi.
+- **Lo stato si sposta in una chiusa e la task esce dall'elenco** *(O, tappa
+  2)*: come nella board, il filtro di base delle Tasks («Open») toglie una
+  task chiusa dal «⋯ → Sposta in»; si ritrova togliendo il filtro.
+- **J/K nelle Tasks compatte seguono l'ordine piatto** *(O, review della
+  tappa 2)*: con una tastiera esterna e una task aperta, J/K (`useTaskKeys`)
+  scorrono le task nell'ordine dell'elenco di partenza, non in quello dei
+  gruppi per stato a schermo. Al tocco non conta.
+- **Selezione multipla al tocco nelle Tasks** *(O, review della tappa 2)*:
+  nel compatto board ed elenco sono a gruppi per stato (`CompactTaskGroups`)
+  e la selezione di più task (Maiusc/⌘ + clic nell'elenco) non c'è, quindi
+  la barra delle azioni multiple (`BulkBar`) non si raggiunge. «Group by» e
+  «Lanes» sono nascosti nel compatto perché lì non fanno nulla.
+- **Posta compatta senza conteggi e righe di sincronizzazione** *(O, review
+  della tappa 2)*: i filtri in testa all'elenco non dicono quante non lette
+  ci sono per vista o per progetto, e la scelta della casella non mostra la
+  riga d'allineamento di ogni casella (resta la fascia sopra l'elenco).
+- **‹ dentro un canale della chat di progetto** *(O, review della tappa 2)*:
+  `compactParentOf("/p/CODE/chat/<id>")` dà `/projects`, non l'elenco dei
+  canali del progetto (`/p/CODE/chat`).
+- **Claude compatto: pannello laterale e livello sopra** *(O, review della
+  tappa 2)*: il pannello laterale della conversazione è ancora un riquadro
+  `absolute` a tutta larghezza, non un `DetailPanel` fullscreen (niente ‹
+  né chiusura che torna indietro); `/claude?scope=…` ha `/more` come livello
+  sopra invece di `/claude`.
 - **`check:compact` in CI** *(O)*: oggi a mano prima della PR (la CI non ha
   il prototipo acceso); da valutare in una tappa successiva.
 

@@ -37,6 +37,16 @@ function Harness({ withModal = false }: { withModal?: boolean }) {
 
 const panelEl = () => document.querySelector<HTMLElement>("[data-detail-panel]");
 
+describe("DetailPanel — sovrapposto", () => {
+  it("rientra dall'area sicura a destra (iPhone Pro Max in orizzontale)", async () => {
+    render(<Harness />);
+    await userEvent.click(screen.getByRole("button", { name: "open" }));
+    expect(panelEl()).toHaveAttribute("data-mode", "overlay");
+    expect(panelEl()!.className).toContain("right-[env(safe-area-inset-right)]");
+    expect(panelEl()!.className).not.toMatch(/(^| )right-0( |$)/);
+  });
+});
+
 describe("DetailPanel — Esc", () => {
   it("non chiude con un Esc già gestito da altri (defaultPrevented)", async () => {
     setMatchMedia("(min-width: 1200px)", true);

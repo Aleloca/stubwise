@@ -9604,3 +9604,32 @@ deploy o di un rollback che la tocca.
     larghezza (tappe 2, 4, 5);
   - il piede dei dialoghi resta in fondo;
   - dentro un progetto ci sono due campanelle che si somigliano (tappa 2).
+
+- **«Il sito comodo dal telefono, tappa 2: il lavoro di ogni giorno» (11
+  dic 2026)**: ramo `feat/web-mobile-tappa2`, PR #209. Piano
+  `docs/plans/2026-12-11-web-mobile-tappa2-plan.md`. Sotto i 900 px:
+  - Tasks a elenco raggruppato per stato e My week per giorno, con
+    «⋯ → Sposta in…/Sposta a…» al posto del trascinamento;
+  - Home a schede, editor con «Sposta su/giù»;
+  - dettaglio di task e richieste su una colonna, controlli sempre visibili;
+  - Posta con la scelta della casella fra i filtri e la risposta a tutto
+    schermo; Chat che parte dall'elenco dei canali, azioni del messaggio
+    in «⋯»;
+  - Overview a schede; una sola campanella nel progetto (gli avvisi stanno
+    nel «⋯» del progetto);
+  - campi di testo a 16 px (niente zoom di iOS sul fuoco), regola solo
+    sotto la soglia;
+  - Claude resta aperto attraversando la soglia (rotazione del telefono).
+
+  Sopra i 900 px non cambia niente.
+
+  **Solo `caddy`.** Nessuna migrazione, nessuna env, nessun changeset.
+
+  **Rollback**: discesa d'immagine di `caddy` sicura.
+
+  **Limiti noti** (nel registro dei rimandi):
+  - attraversando la soglia le pagine si rimontano ancora (indirizzo,
+    pannello e Claude restano; lo stato locale della pagina no);
+  - l'azione principale dei dialoghi resta in fondo al foglio (tappa 5);
+  - J/K con una tastiera esterna seguono l'ordine piatto, non i gruppi;
+  - Drive del progetto e `/vault` sforano ancora in larghezza (tappe 4, 5).
