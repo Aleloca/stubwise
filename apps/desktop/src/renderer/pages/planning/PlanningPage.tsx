@@ -35,7 +35,10 @@ import {
   type PlanRights,
 } from "../../domain/planning";
 import { addWeeks, compareWeeks, weekDays } from "../../domain/weeks";
+import { useCompact } from "../../layout/compact";
 import { DeptLegend } from "../../layout/DeptStrip";
+import { DetailPanel } from "../../layout/useDetailPanel";
+import { CompactPlanning } from "./CompactPlanning";
 import { useMediaQuery } from "../../layout/useMediaQuery";
 import { MenuGroup, RadioItem } from "../../tasks-ui/Menu";
 import { PageEmpty, PageError } from "../../tasks-ui/PageStates";
@@ -150,6 +153,9 @@ export function PlanningPage({ projectCode }: { projectCode?: string }) {
   const count = useWeekCount();
   // La prima settimana in vista, come distanza da quella corrente: al cambio di settimana si sposta con lei.
   const [offset, setOffset] = useState(0);
+  // Nel compatto (tappa 3, piano punto A): una settimana alla volta, la vasca a parte.
+  const compact = useCompact();
+  const [poolOpen, setPoolOpen] = useState(false);
   const start = addWeeks(now, offset);
   const weeks = useMemo(() => Array.from({ length: count }, (_, i) => addWeeks(start, i)), [start, count]);
   const menuWeeks = useMemo(() => Array.from({ length: MENU_WEEKS }, (_, i) => addWeeks(now, i)), [now]);
@@ -384,7 +390,14 @@ export function PlanningPage({ projectCode }: { projectCode?: string }) {
   if (gridState.status === "error") {
     grid = <PageError message={t("planning.error")} onRetry={gridRetry} />;
   } else if (gridState.status === "loading") {
-    grid = <GridSkeleton weeks={count} />;
+    // Nel compatto lo scheletro della griglia larga allargherebbe la pagina.
+    grid = compact ? (
+      <p role="status" className="px-4 py-3 text-sm text-ink-muted">
+        {t("taskUi.states.loading")}
+      </p>
+    ) : (
+      <GridSkeleton weeks={count} />
+    );
   } else if (rows.length === 0) {
     grid = (
       <PageEmpty
@@ -414,6 +427,23 @@ export function PlanningPage({ projectCode }: { projectCode?: string }) {
     );
   }
 
+  if (compact && gridState.status !== "error" && gridState.status !== "loading" && rows.length > 0) {
+    // Le settimane del selettore: quelle del menu «Plan», e fino a quella in vista se è oltre.
+    const choices = Array.from({ length: Math.max(MENU_WEEKS, offset + 1) }, (_, i) => addWeeks(now, i));
+    grid = (
+      <CompactPlanning
+        rows={rows}
+        week={start}
+        weeks={choices}
+        onWeek={(w) => {
+          for (let i = 0; i < 520; i++) if (addWeeks(now, i) === w) return setOffset(i);
+        }}
+        max={max}
+        projectView={!!projectId}
+      />
+    );
+  }
+
   const last = weeks.at(-1)!;
   const span =
     count === 1
@@ -432,13 +462,13 @@ export function PlanningPage({ projectCode }: { projectCode?: string }) {
   return (
     <PlanningContext.Provider value={ctx}>
       <section className="flex h-full min-h-0 flex-col">
-        <header className="page-header flex shrink-0 flex-col gap-2 pb-3 pl-8 [--page-header-pr:32px] [--page-header-pt:32px]">
+        <header className="page-header flex shrink-0 flex-col gap-2 pb-3 pl-8 [--page-header-pr:32px] [--page-header-pt:32px] compact:pl-4 compact:[--page-header-pr:16px] compact:[--page-header-pt:16px]">
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
             <h1 className="text-2xl font-semibold text-ink">{t("planning.title")}</h1>
             {!projectCode && (
               <MenuButton
                 menuLabel={t("planning.department")}
-                className="inline-flex h-8 items-center gap-1.5 rounded-md border border-rule px-2.5 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:border-rule-strong hover:text-ink aria-expanded:bg-ink/8"
+                className="inline-flex h-8 compact:h-11 items-center gap-1.5 rounded-md border border-rule px-2.5 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:border-rule-strong hover:text-ink aria-expanded:bg-ink/8"
                 label={
                   <>
                     <span>{t("planning.department")}:</span>
@@ -478,30 +508,42 @@ export function PlanningPage({ projectCode }: { projectCode?: string }) {
             <nav aria-label={t("planning.nav.label")} className="flex items-center gap-1">
               <button
                 type="button"
-                className={`${quietButton} disabled:text-ink-faint`}
+                className={`${quietButton} compact:size-11 compact:justify-center disabled:text-ink-faint`}
                 aria-label={t("planning.nav.previousLabel")}
                 disabled={compareWeeks(start, now) <= 0}
                 onClick={() => setOffset((o) => o - 1)}
               >
                 <Arrow dir="left" />
               </button>
+              {/* Nel compatto ci si torna dalla prima pillola delle settimane. */}
+              {!compact && (
+                <button
+                  type="button"
+                  className={`${quietButton} disabled:text-ink-faint`}
+                  disabled={start === now}
+                  onClick={() => setOffset(0)}
+                >
+                  {t("planning.nav.thisWeek")}
+                </button>
+              )}
               <button
                 type="button"
-                className={`${quietButton} disabled:text-ink-faint`}
-                disabled={start === now}
-                onClick={() => setOffset(0)}
-              >
-                {t("planning.nav.thisWeek")}
-              </button>
-              <button
-                type="button"
-                className={quietButton}
+                className={`${quietButton} compact:size-11 compact:justify-center`}
                 aria-label={t("planning.nav.nextLabel")}
                 onClick={() => setOffset((o) => o + 1)}
               >
                 <Arrow dir="right" />
               </button>
             </nav>
+            {compact && (
+              <button
+                type="button"
+                onClick={() => setPoolOpen(true)}
+                className="inline-flex h-11 items-center rounded-md border border-rule-strong px-3 text-sm font-medium text-ink"
+              >
+                {t("planning.toPlanCount", { count: poolTasks.length })}
+              </button>
+            )}
             <span className="ml-auto">
               <DeptLegend departmentIds={legendIds} />
             </span>
@@ -533,6 +575,11 @@ export function PlanningPage({ projectCode }: { projectCode?: string }) {
           <span data-testid="planning-announcer" role="status" aria-live="polite" className="sr-only">
             {announcement}
           </span>
+          {compact ? (
+            <div data-planning-compact="" className="min-h-0 flex-1 overflow-auto border-t border-rule">
+              {grid}
+            </div>
+          ) : (
           <div className="flex min-h-0 flex-1 border-t border-rule">
             <Unplanned
               tasks={poolTasks}
@@ -547,6 +594,20 @@ export function PlanningPage({ projectCode }: { projectCode?: string }) {
               {grid}
             </div>
           </div>
+          )}
+          {compact && poolOpen && (
+            <DetailPanel mode="fullscreen" label={t("planning.pool.title")} onClose={() => setPoolOpen(false)}>
+              <Unplanned
+                tasks={poolTasks}
+                status={poolStatus}
+                onRetry={poolRetry}
+                criteria={criteria}
+                onCriteria={setCriteria}
+                group={group}
+                onGroup={setGroup}
+              />
+            </DetailPanel>
+          )}
           <DragOverlay dropAnimation={null}>
             {dragging && (
               <div

@@ -8,6 +8,8 @@ import { DeptStrip, useDeptLabel } from "../../layout/DeptStrip";
 import { Avatar } from "../../tasks-ui/PersonChip";
 import { SizeMark } from "../../tasks-ui/SizeMark";
 import { SlipMark } from "../week/WeekBoard";
+import { useCompact } from "../../layout/compact";
+import { RowMoreMenu } from "../../layout/compact/RowMoreMenu";
 import { chipKey, dragId, spotId, usePlanning, type Spot } from "./context";
 
 /** La riga compatta di una task, condivisa da carta e anteprima del trascinamento. */
@@ -62,9 +64,11 @@ export function PlanChip({
   // Sul server vero lo dice la vista (`canPlan`): il client lo legge, non lo deduce.
   const movable = task.canPlan ?? canMove(task, ctx.rightsOf(task));
   const lock = movable ? null : ctx.lockReason(task);
+  // Nel compatto niente trascinamento (il dito scorre la pagina): «⋯ → Plan for…».
+  const compact = useCompact();
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: dragId(spot, task.id),
-    disabled: !movable,
+    disabled: !movable || compact,
     data: { spot, taskId: task.id },
   });
   const node = useRef<HTMLDivElement | null>(null);
@@ -97,8 +101,8 @@ export function PlanChip({
   }
 
   const current = ctx.openCode === task.code;
-  const dragProps = movable ? { ...attributes, ...listeners } : { role: "button", tabIndex: 0 };
-  return (
+  const dragProps = movable && !compact ? { ...attributes, ...listeners } : { role: "button", tabIndex: 0 };
+  const chip = (
     <div
       ref={ref}
       {...dragProps}
@@ -107,14 +111,46 @@ export function PlanChip({
       data-locked={lock ? "true" : undefined}
       aria-label={t("planning.chipLabel", { code: task.code, title: task.title })}
       aria-current={current ? "true" : undefined}
-      aria-description={lock ?? (movable ? t("planning.chipHint") : undefined)}
+      aria-description={lock ?? (movable && !compact ? t("planning.chipHint") : undefined)}
       title={[deptLabel, lock].filter(Boolean).join(" · ") || undefined}
       onKeyDown={onKeyDown}
       onClick={() => ctx.openTask(task.code)}
-      className={`${chipClass} ${current ? "bg-ink/10" : "hover:bg-ink/6"} ${isDragging ? "opacity-40" : ""}`}
+      className={`${chipClass} compact:h-11 compact:min-w-0 compact:flex-1 ${current ? "bg-ink/10" : "hover:bg-ink/6"} ${isDragging ? "opacity-40" : ""}`}
     >
       <ChipBody task={task} withAssignee={withAssignee} />
       {lock && <LockSign />}
+    </div>
+  );
+  if (!compact) return chip;
+  // Nel compatto il motivo del lucchetto si legge: al tocco il `title` non si vede.
+  if (!movable) {
+    return (
+      <div className="flex min-w-0 flex-col">
+        {chip}
+        {lock && <p className="pb-1 pl-3 text-xs text-ink-muted">{lock}</p>}
+      </div>
+    );
+  }
+  return (
+    <div className="flex min-w-0 items-center">
+      {chip}
+      <RowMoreMenu
+        label={t("compact.rowActions", { name: task.code })}
+        groups={[
+          {
+            items: [
+              {
+                kind: "action",
+                id: "plan",
+                label: t("planning.planFor"),
+                onSelect: () => {
+                  if (node.current) ctx.openPlanMenu(task, node.current);
+                },
+              },
+            ],
+          },
+        ]}
+      />
     </div>
   );
 }

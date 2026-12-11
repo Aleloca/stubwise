@@ -1,3 +1,4 @@
+import type { CalendarView } from "@stubwise/shared";
 import { localDayKey } from "@stubwise/shared";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useId, useState, useSyncExternalStore } from "react";
@@ -15,7 +16,7 @@ import { WorkingRing } from "../claude/conversation/parts";
 import { openGoogleAccount } from "../drive/GoogleAccountCard";
 import { AlertGlyph, ClockGlyph } from "../mail/glyphs";
 import { dayLabel, minutesSince } from "../mail/format";
-import { calendarSearch, resolveCalendar, windowDays, type CalendarSearch } from "./calendarParams";
+import { DEFAULT_VIEW, calendarSearch, resolveCalendar, windowDays, type CalendarSearch } from "./calendarParams";
 import { MailboxSwatch } from "./EventBlock";
 import { mailboxMarks } from "./gridLayout";
 import { googleSync } from "./calendarWrites";
@@ -206,7 +207,11 @@ function RefreshGlyph() {
 
 // --- la colonna -----------------------------------------------------------------------
 
-export function CalendarColumn() {
+/**
+ * `defaultView`: la vista di partenza del formato (nel compatto il giorno, e
+ * la colonna sta nel foglio «Choose a day» della pagina, tappa 3).
+ */
+export function CalendarColumn({ defaultView = DEFAULT_VIEW }: { defaultView?: CalendarView } = {}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const search = useRouterState({ select: (s) => s.location.search as CalendarSearch });
@@ -216,7 +221,7 @@ export function CalendarColumn() {
   const [hidden, setHidden] = useHiddenCalendars();
   const win = windowDays(calendarReadWindow());
   const today = localDayKey(new Date(now()));
-  const { view, anchor } = resolveCalendar(search, today, win);
+  const { view, anchor } = resolveCalendar(search, today, win, defaultView);
   const calendarsId = useId();
   const list = connected ? (calendars.data ?? []) : [];
   const marks = mailboxMarks(list.map((c) => c.email));
@@ -226,7 +231,7 @@ export function CalendarColumn() {
       to: "/calendar",
       search: (prev: Record<string, unknown>) => ({
         ...prev,
-        ...calendarSearch({ view, date: day }, today),
+        ...calendarSearch({ view, date: day }, today, defaultView),
       }),
     } as never);
 

@@ -113,7 +113,7 @@ export function Unplanned({
       ref={setNodeRef}
       aria-labelledby="planning-pool-title"
       data-pool
-      className={`flex min-h-0 w-[280px] shrink-0 flex-col border-r border-rule transition-colors duration-[var(--duration-fast)] ease-out ${isOver ? "bg-ink/6" : ""}`}
+      className={`flex min-h-0 w-[280px] shrink-0 flex-col border-r border-rule compact:w-full compact:border-r-0 transition-colors duration-[var(--duration-fast)] ease-out ${isOver ? "bg-ink/6" : ""}`}
     >
       <div className="flex shrink-0 flex-col gap-2 border-b border-rule px-3 pt-3 pb-3">
         <div className="flex items-baseline gap-2">

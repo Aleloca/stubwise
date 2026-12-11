@@ -9633,3 +9633,27 @@ deploy o di un rollback che la tocca.
   - l'azione principale dei dialoghi resta in fondo al foglio (tappa 5);
   - J/K con una tastiera esterna seguono l'ordine piatto, non i gruppi;
   - Drive del progetto e `/vault` sforano ancora in larghezza (tappe 4, 5).
+
+- **«Il sito comodo dal telefono, tappa 3: pianificare» (11 dic 2026)**:
+  ramo `feat/web-mobile-tappa3`, PR #210. Piano
+  `docs/plans/2026-12-11-web-mobile-tappa3-plan.md`. Sotto i 900 px:
+  - le due Planning mostrano una settimana alla volta (pillole delle
+    settimane in testa, persone una sotto l'altra), «To plan» come elenco
+    a sé e «⋯ → Plan for…» al posto del trascinamento;
+  - il Calendario parte dalla vista giorno; il mese, i calendari e le
+    serie stanno nel foglio «Choose a day» aperto dal titolo; «Move to…»
+    anche dal dettaglio dell'evento.
+
+  Corregge anche la tappa 1: dal telefono le pagine `/p/*` erano larghe
+  più di 1000 px (uno sr-only delle pillole del progetto). Sopra i 900 px
+  non cambia niente.
+
+  **Solo `caddy`.** Nessuna migrazione, nessuna env, nessun changeset.
+
+  **Rollback**: discesa d'immagine di `caddy` sicura (tornando alla tappa 2
+  ritorna anche la larghezza eccessiva di `/p/*` sul telefono).
+
+  **Limiti noti** (nel registro dei rimandi):
+  - niente vista agenda: dal telefono si parte dal giorno;
+  - nel Calendario il trascinamento col dito resta;
+  - Esc con due fogli impilati, selettore delle settimane non sticky.

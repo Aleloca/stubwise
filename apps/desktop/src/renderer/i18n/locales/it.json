@@ -2078,7 +2078,10 @@
       "past_week": "{{code}} non si può pianificare in una settimana già finita.",
       "not_in_week": "{{code}} non è più in questa settimana.",
       "claude_assign_forbidden": "Non puoi dare {{code}} a Claude: può farlo solo chi in questo progetto avvia il lavoro di Claude."
-    }
+    },
+    "planFor": "Pianifica per…",
+    "toPlanCount": "Da pianificare ({{count}})",
+    "weekPicker": "Scegli la settimana"
   },
   "requests": {
     "intro": "Idee e bisogni per {{project}}. Chiunque nel progetto può mandarne una; il team decide cosa diventa una task.",
@@ -7352,7 +7355,8 @@
       "loadFailed": "Impossibile caricare ciò che è nato da questa riunione",
       "loading": "Caricamento di ciò che è nato da questa riunione…"
     },
-    "backToEvent": "Torna all'evento"
+    "backToEvent": "Torna all'evento",
+    "chooseDay": "Scegli un giorno"
   },
   "automations": {
     "general": "Generali",

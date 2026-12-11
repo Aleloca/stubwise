@@ -1,5 +1,5 @@
 import { eventDayKey, localDayKey, rangeForView, stepAnchor, weekDays, startOfLocalDay, type CalendarView } from "@stubwise/shared";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isAppBuild } from "../../data/build";
@@ -22,7 +22,11 @@ import { occurrenceLabel, rangeLabel, shortDate, timeLabel } from "./calendarFor
 import { MoveToDialog } from "./MoveToDialog";
 import { openOnGoogle } from "../mail/mailFeatures";
 import { CALENDAR_HOME } from "./googleLinks";
-import { calendarSearch, canStep, clampDay, resolveCalendar, touchesEdge, viewSpan, windowDays, type CalendarSearch } from "./calendarParams";
+import { COMPACT_DEFAULT_VIEW, DEFAULT_VIEW, calendarSearch, canStep, clampDay, resolveCalendar, touchesEdge, viewSpan, windowDays, type CalendarSearch } from "./calendarParams";
+import { useCompact } from "../../layout/compact";
+import { useCloseToParent } from "../../layout/backToParent";
+import { Dialog } from "../../tasks-ui/Dialog";
+import { CalendarColumn } from "./CalendarColumn";
 import { CalendarToolbar } from "./CalendarToolbar";
 import { calendarWrites } from "./calendarWrites";
 import { EventDetail } from "./EventDetail";
@@ -57,7 +61,13 @@ export function CalendarPage() {
   const win = useMemo(() => windowDays(calendarReadWindow()), []);
   const nowIso = now();
   const today = localDayKey(new Date(nowIso));
-  const { view, date, anchor } = resolveCalendar(search, today, win);
+  const compact = useCompact();
+  const defaultView = compact ? COMPACT_DEFAULT_VIEW : DEFAULT_VIEW;
+  const [monthOpen, setMonthOpen] = useState(false);
+  // Il foglio si chiude a ogni navigazione: un giorno scelto, una serie aperta.
+  const href = useRouterState({ select: (s) => s.location.href });
+  useEffect(() => setMonthOpen(false), [href]);
+  const { view, date, anchor } = resolveCalendar(search, today, win, defaultView);
   const range = rangeForView(view, anchor);
   const events = useCalendarEvents(
     { from: range.from.toISOString(), to: range.to.toISOString() },
@@ -88,7 +98,7 @@ export function CalendarPage() {
       } as never),
     [navigate],
   );
-  const go = (next: { view: CalendarView; date: string }) => setSearch(calendarSearch(next, today));
+  const go = (next: { view: CalendarView; date: string }) => setSearch(calendarSearch(next, today, defaultView));
 
   // Cambio di persona: il pannello della persona di prima non resta aperto.
   const setSearchRef = useRef(setSearch);
@@ -103,7 +113,7 @@ export function CalendarPage() {
 
   // Una data fuori finestra nell'indirizzo torna al giorno di bordo più vicino.
   useEffect(() => {
-    if (search.date && search.date !== date) setSearch(calendarSearch({ view, date }, today), true);
+    if (search.date && search.date !== date) setSearch(calendarSearch({ view, date }, today, defaultView), true);
   }, [search.date, date, view, today, setSearch]);
 
   // [A 11] Un evento aperto da FUORI (Home, Posta, ⌘K) senza giorno: Day sul suo
@@ -115,7 +125,7 @@ export function CalendarPage() {
     if (!arrival.current || search.event !== arrival.current || !opened.data) return;
     arrival.current = null;
     if (search.date) return;
-    setSearch(calendarSearch({ view: "day", date: eventDayKey(opened.data) }, today), true);
+    setSearch(calendarSearch({ view: "day", date: eventDayKey(opened.data) }, today, defaultView), true);
     // Una volta per evento aperto.
   }, [search.event, search.date, opened.data?.id]);
 
@@ -151,9 +161,19 @@ export function CalendarPage() {
     (id: string) => setSearch({ event: id, series: undefined }),
     [setSearch],
   );
+  const closeToParent = useCloseToParent();
   const closePanel = useCallback(() => {
     const id = search.event;
-    setSearch({ event: undefined, series: undefined });
+    // Nel compatto chiudere torna indietro (tappa 3, la voce del registro), anche
+    // dal pannello di una serie; largo come prima.
+    if (compact && (id || search.series)) {
+      closeToParent({
+        to: "/calendar",
+        search: (prev: Record<string, unknown>) => ({ ...prev, event: undefined, series: undefined }),
+      } as never);
+    } else {
+      setSearch({ event: undefined, series: undefined });
+    }
     if (id) {
       requestAnimationFrame(() =>
         document
@@ -161,7 +181,7 @@ export function CalendarPage() {
           ?.focus({ preventScroll: true }),
       );
     }
-  }, [search.event, setSearch]);
+  }, [search.event, search.series, setSearch, compact, closeToParent]);
 
   const newMeeting = useCallback(
     (start?: EditorStart) => {
@@ -275,7 +295,14 @@ export function CalendarPage() {
           onStep={step}
           onView={(v) => go({ view: v, date })}
           onNew={calendarWrites() ? () => newMeeting() : undefined}
+          onOpenMonth={compact ? () => setMonthOpen(true) : undefined}
         />
+        {monthOpen && (
+          <Dialog title={t("calendar.chooseDay")} onClose={() => setMonthOpen(false)}>
+            {/* La colonna intera: il mese, i calendari da mostrare, le serie. */}
+            <CalendarColumn defaultView={defaultView} />
+          </Dialog>
+        )}
         {(problem || expired) && (
           <div className="flex shrink-0 flex-col gap-0.5 px-6 pb-2">
             {problem && <CalendarSyncRow calendar={problem} inline />}
@@ -384,6 +411,7 @@ export function CalendarPage() {
                       event: e,
                     })
                   }
+                  onMoveTo={compact && calendarWrites() ? setMovingTo : undefined}
                   onSeries={(id) => setSearch({ series: id, event: undefined })}
                   announce={announce}
                 />

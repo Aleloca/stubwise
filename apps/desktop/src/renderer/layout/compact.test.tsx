@@ -85,3 +85,10 @@ describe("i campi a 16 px nel compatto", () => {
     document.body.innerHTML = "";
   });
 });
+
+describe("i riquadri che scorrono di lato", () => {
+  it("sono posizionati: un figlio assoluto (uno sr-only) non allarga la pagina", () => {
+    expect(stylesCss).toMatch(/\[data-scroll-x\]\s*\{\s*position:\s*relative;\s*\}/);
+  });
+});
+

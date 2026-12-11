@@ -8,6 +8,8 @@ import { Menu, MenuGroup, MenuNote, RadioItem, itemClass } from "../../tasks-ui/
 import { Avatar } from "../../tasks-ui/PersonChip";
 import { useWeekRange } from "../week/WeekBoard";
 import { usePlanning } from "./context";
+import { createPortal } from "react-dom";
+import { useCompact } from "../../layout/compact";
 
 /** Altezza massima del menu (`max-h-96`): sotto non c'è posto → si apre sopra. */
 const MENU_MAX = 384;
@@ -70,6 +72,7 @@ export function PlanMenu({
   const ctx = usePlanning();
   const rights = ctx.rightsOf(task);
   const [person, setPerson] = useState<Person | null>(null);
+  const compact = useCompact();
   const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number }>({ left: 0 });
 
   useLayoutEffect(() => {
@@ -95,17 +98,22 @@ export function PlanMenu({
     );
   };
 
-  return (
+  const menu = (
     // Il menu si chiude al clic fuori dal suo genitore: qui, questo contenitore.
-    <div className="fixed z-50 w-80" style={pos}>
+    // Nel compatto è un foglio in fondo allo schermo, largo quanto lo schermo.
+    <div
+      className={compact ? "fixed inset-x-2 bottom-[calc(env(safe-area-inset-bottom)+8px)] z-50" : "fixed z-50 w-80"}
+      style={compact ? undefined : pos}
+    >
       <Menu
+        wide={compact}
         key={person?.id ?? "people"}
         label={
           person
             ? t("planning.menu.weekLabel", { code: task.code, person: person.name })
             : t("planning.menu.label", { code: task.code })
         }
-        placement={pos.bottom !== undefined ? "above" : "below"}
+        placement={compact || pos.bottom !== undefined ? "above" : "below"}
         onClose={onClose}
       >
         {person === null ? (
@@ -165,4 +173,6 @@ export function PlanMenu({
       </Menu>
     </div>
   );
+  // Nel compatto in un portal: un antenato con `transform` farebbe da riferimento al `fixed`.
+  return compact ? createPortal(menu, document.body) : menu;
 }
