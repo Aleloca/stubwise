@@ -108,7 +108,7 @@ export function DriveSearchField({
   }, [inputRef]);
 
   return (
-    <div className="relative flex h-8 w-[280px] min-w-[200px] shrink items-center max-[1200px]:w-[220px] rounded-md border border-rule text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out focus-within:border-ink/40 hover:border-rule-strong">
+    <div className="relative flex h-8 w-[280px] min-w-[200px] shrink items-center max-[1200px]:w-[220px] compact:h-11 compact:min-w-0 compact:flex-1 rounded-md border border-rule text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out focus-within:border-ink/40 hover:border-rule-strong">
       <label htmlFor={id} className="pl-2.5 text-ink-faint">
         <span className="sr-only">{t("drive.search.field")}</span>
         <SearchGlyph />
@@ -154,14 +154,14 @@ export function DriveSearchField({
             clear();
             inputRef.current?.focus();
           }}
-          className="mr-1 grid size-6 shrink-0 place-items-center rounded-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/8 hover:text-ink"
+          className="mr-1 grid size-6 shrink-0 place-items-center rounded-sm compact:mr-0 compact:size-11 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/8 hover:text-ink"
         >
           <svg viewBox="0 0 16 16" width={12} height={12} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden="true" focusable="false">
             <path d="m4 4 8 8M12 4l-8 8" />
           </svg>
         </button>
       ) : (
-        <kbd className="num pointer-events-none shrink-0 pr-2.5 font-sans text-xs text-ink-faint">
+        <kbd className="num pointer-events-none shrink-0 pr-2.5 compact:hidden font-sans text-xs text-ink-faint">
           {shortcutLabel(["mod", "F"])}
         </kbd>
       )}

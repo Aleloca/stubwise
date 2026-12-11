@@ -32,6 +32,7 @@ import {
   useUnlinkFolder,
 } from "../../data/queries";
 import { UploadsOffLine } from "../../components/InstanceBlock";
+import { useCompact } from "../../layout/compact";
 import type {
   DriveFileRow,
   DriveFilters,
@@ -334,13 +335,15 @@ export function DrivePage({ projectCode }: { projectCode?: string }) {
   const [unlinking, setUnlinking] = useState<FolderLinkView | null>(null);
 
   // Il «⋯» di una cartella collegata: apri (avviso), sincronizza e scollega (chi gestisce), copia.
+  const compact = useCompact();
   const folderMenu = (link: FolderLinkView) => (
     <MenuButton
       menuLabel={t("drive.google.folderActions", { name: link.name })}
       ariaLabel={t("drive.google.folderActions", { name: link.name })}
       title={t("drive.google.folderActions", { name: link.name })}
       align="right"
-      className={`${ghostButton} w-7 justify-center px-0 opacity-70 group-hover/folder:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100`}
+      portal={compact}
+      className={`${ghostButton} justify-center px-0 ${compact ? "size-11" : "w-7 opacity-70 group-hover/folder:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"}`}
       label={<MoreIcon />}
     >
       {(close) => {
@@ -738,7 +741,7 @@ export function DrivePage({ projectCode }: { projectCode?: string }) {
       onFiles={onDropped}
     >
       <section className="flex h-full min-h-0 flex-col" data-drive-page={project?.code ?? "all"}>
-        <header className="page-header flex shrink-0 flex-col gap-3 pb-3 pl-8 [--page-header-pr:32px] [--page-header-pt:32px]">
+        <header className="page-header flex shrink-0 flex-col gap-3 pb-3 pl-8 [--page-header-pr:32px] [--page-header-pt:32px] compact:pl-4 compact:[--page-header-pr:16px] compact:[--page-header-pt:16px]">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-2">
             <h1 className="text-2xl font-semibold text-ink">{title}</h1>
             {total !== undefined && (
@@ -747,7 +750,7 @@ export function DrivePage({ projectCode }: { projectCode?: string }) {
                 <span className="sr-only">{t("drive.count", { count: total })}</span>
               </span>
             )}
-            <div className="ml-auto flex items-center gap-2 self-center">
+            <div className="ml-auto flex items-center gap-2 self-center compact:ml-0 compact:w-full compact:flex-wrap compact:[&>button]:h-11 compact:[&>span>button]:h-11">
               {canAddGoogle && (
                 <button type="button" className={secondaryButton} onClick={() => setAdding(true)}>
                   <GoogleDriveGlyph />
@@ -1152,12 +1155,12 @@ function DriveToolbar({
     // ricerca e l'ordinamento stanno sopra, i filtri sotto, sullo stesso bordo.
     <div role="toolbar" aria-label={t("drive.commands")} className="@container">
       <div className="flex items-center gap-2 @max-[900px]:flex-col @max-[900px]:items-start">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2 compact:w-full">
           {searchField}
           {!searching && (
             <MenuButton
               menuLabel={t("drive.sort.label")}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm whitespace-nowrap text-ink-muted compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
               label={
                 <>
                   <span>{t("drive.sort.label")}:</span>

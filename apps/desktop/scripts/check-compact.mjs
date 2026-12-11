@@ -81,6 +81,45 @@ const ROUTES = [
   "/calendar?view=month",
   "/calendar?view=week",
   "/calendar?event=ev-aud-go-live-sofia",
+  // Tappa 4: il resto del progetto (come Giulia).
+  "/drive?file=STW-F3",
+  "/p/STW/drive?file=STW-F3",
+  "/p/STW/docs/stubwise/weekly-planning",
+  "/p/STW/docs/stubwise/graph",
+  "/p/AUD/releases",
+  "/p/STW/releases?view=releases",
+  "/p/AUD/releases/AUD-V3",
+  "/p/AUD/servers",
+  "/p/AUD/servers/SRV-3",
+  "/p/AUD/servers/SRV-4",
+  "/automations/AUD-A1",
+  "/automations/STW-A1",
+  "/automations/AUD-A1/runs/1",
+  "/automations/AUD-A1/runs/2",
+];
+
+/**
+ * Le rotte da guardare con un'altra persona del «vedi come» (tappa 4): Roberta
+ * è admin completa, vede ACQ, i Docs di prodotto e il costruttore.
+ */
+const ROUTES_AS = [
+  [
+    "Roberta Fontana",
+    [
+      "/p/ACQ/drive",
+      "/p/ACQ/docs/product",
+      "/p/ACQ/docs/product/ACQ-D3",
+      "/p/ACQ/docs/product/ACQ-D8",
+      "/p/ACQ/support",
+      "/p/ACQ/support?view=widgets",
+      "/p/ACQ/support/ACQ-S1",
+      "/p/ACQ/support/ACQ-S4",
+      "/automations/sources",
+      "/automations/AUD-A1/edit",
+      "/automations/AUD-A1/test",
+      "/admin/servers/SRV-3",
+    ],
+  ],
 ];
 
 /**
@@ -88,7 +127,6 @@ const ROUTES = [
  * stampano senza far fallire. Non si correggono qui.
  */
 const KNOWN_WIDE = new Map([
-  ["/p/STW/drive", "tappa 4: la barra del Drive"],
   ["/vault", "tappa 5: le righe della Cassaforte"],
 ]);
 
@@ -187,7 +225,21 @@ const page = await context.newPage();
 if (SHOTS) await mkdir(resolve(SHOTS), { recursive: true });
 
 let failed = 0;
-for (const route of ROUTES) {
+
+/**
+ * Il «vedi come» del prototipo, dalla pagina Altro: alcune rotte della tappa 4
+ * (ACQ, i Docs di prodotto, il costruttore) Giulia non le vede. Nel finto la
+ * persona resta finché la pagina non si ricarica.
+ */
+async function viewAs(p, name) {
+  await p.goto("about:blank");
+  await p.goto(new URL("#/more", BASE).href);
+  await p.waitForSelector('main[data-zone="work"]', { timeout: 15_000 });
+  await p.getByText(name, { exact: true }).first().click();
+  await p.waitForTimeout(400);
+}
+
+async function checkRoute(route) {
   await page.goto(new URL(`#${route}`, BASE).href);
   await page.waitForSelector('main[data-zone="work"]', { timeout: 15_000 });
   // Le letture del finto e i pannelli: un attimo per assestarsi.
@@ -207,6 +259,12 @@ for (const route of ROUTES) {
   );
   const shot = SHOTS_OF.get(route);
   if (SHOTS && shot) await page.screenshot({ path: resolve(SHOTS, `${shot}.png`) });
+}
+
+for (const route of ROUTES) await checkRoute(route);
+for (const [persona, routes] of ROUTES_AS) {
+  await viewAs(page, persona);
+  for (const route of routes) await checkRoute(route);
 }
 
 /**
