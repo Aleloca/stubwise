@@ -36,7 +36,7 @@ function WeekSkeleton() {
   const { t } = useTranslation();
   const bar = "rounded-sm bg-ink/8";
   return (
-    <div aria-busy="true" className="skeleton-breathe grid grid-cols-6 gap-2">
+    <div aria-busy="true" className="skeleton-breathe grid grid-cols-6 gap-2 compact:grid-cols-1">
       <span role="status" className="sr-only">
         {t("taskUi.states.loading")}
       </span>
