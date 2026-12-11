@@ -59,7 +59,7 @@ function ViewSwitch({
   // Gettoni, non link: la vista corrente si decide qui (anche col dettaglio
   // di una conversazione aperto, che è un'altra route).
   const token =
-    "inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-pressed:bg-ink/10 aria-pressed:text-ink";
+    "inline-flex h-7 compact:h-11 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-pressed:bg-ink/10 aria-pressed:text-ink";
   return (
     <div
       role="group"

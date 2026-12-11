@@ -224,7 +224,9 @@ function Page({ server, projectCode }: { server: Detail; projectCode: string | n
         </header>
         <nav
           aria-label={t("servers.index.label", { code: server.code })}
-          className="sticky top-0 z-[2] -ml-1 flex h-8 items-center gap-1 border-b border-rule bg-ground"
+          // Nel compatto le sei voci scorrono di lato dentro la barra (regola 5).
+          data-scroll-x=""
+          className="sticky top-0 z-[2] -ml-1 flex h-8 items-center gap-1 overflow-x-auto border-b border-rule bg-ground compact:h-11 compact:ml-0 [scrollbar-width:none]"
         >
           {parts.map((p) => (
             <button
@@ -235,7 +237,7 @@ function Page({ server, projectCode }: { server: Detail; projectCode: string | n
                 setCurrent(p);
                 document.getElementById(`server-${p}`)?.scrollIntoView?.({ block: "start" });
               }}
-              className="h-8 rounded-sm px-2 text-sm text-ink-muted underline-offset-[9px] transition-colors duration-[var(--duration-fast)] ease-out hover:text-ink aria-[current=location]:text-ink aria-[current=location]:underline aria-[current=location]:decoration-2"
+              className="h-8 shrink-0 rounded-sm px-2 text-sm whitespace-nowrap text-ink-muted underline-offset-[9px] compact:h-11 compact:underline-offset-[14px] transition-colors duration-[var(--duration-fast)] ease-out hover:text-ink aria-[current=location]:text-ink aria-[current=location]:underline aria-[current=location]:decoration-2"
             >
               {t(`servers.index.${p}`)}
             </button>

@@ -110,9 +110,12 @@ export function ServicesTable({ services }: { services: ServerService[] }) {
           {t("servers.services.empty")}
         </p>
       ) : (
+        // Nel compatto la tabella (cinque colonne di numeri) scorre di lato
+        // dentro il suo riquadro (regola 5), con l'inizio e la fine visibili.
+        <div data-scroll-x="" className="compact:overflow-x-auto">
         <table
           aria-label={t("servers.index.services")}
-          className="w-full table-fixed border-collapse text-sm"
+          className="w-full table-fixed border-collapse text-sm compact:min-w-[480px]"
         >
           <colgroup>
             <col />
@@ -193,6 +196,7 @@ export function ServicesTable({ services }: { services: ServerService[] }) {
             )}
           </tbody>
         </table>
+        </div>
       )}
     </Part>
   );

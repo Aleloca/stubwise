@@ -185,12 +185,12 @@ export function ConversationList({
           placeholder={t("support.list.search")}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          className="h-7 min-w-0 flex-1 rounded-md bg-transparent px-1 text-sm text-ink outline-none placeholder:text-ink-faint focus-visible:outline-2 focus-visible:outline-focus"
+          className="h-7 compact:h-11 min-w-0 flex-1 rounded-md bg-transparent px-1 text-sm text-ink outline-none placeholder:text-ink-faint focus-visible:outline-2 focus-visible:outline-focus"
         />
         <MenuButton
           menuLabel={t("support.list.channel")}
           align="right"
-          className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-expanded:bg-ink/10 ${channel === "any" ? "text-ink-muted" : "bg-ink/10 text-ink"}`}
+          className={`inline-flex h-7 compact:h-11 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-medium transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-expanded:bg-ink/10 ${channel === "any" ? "text-ink-muted" : "bg-ink/10 text-ink"}`}
           label={
             <>
               {channel === "any"
@@ -221,7 +221,7 @@ export function ConversationList({
                 setQuery("");
                 setChannel("any");
               }}
-              className="inline-flex h-8 items-center rounded-md border border-rule-strong px-3 text-sm font-medium text-ink hover:bg-ink/6"
+              className="inline-flex h-8 compact:h-11 items-center rounded-md border border-rule-strong px-3 text-sm font-medium text-ink hover:bg-ink/6"
             >
               {t("support.list.clear")}
             </button>
