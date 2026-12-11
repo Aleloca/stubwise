@@ -182,9 +182,8 @@ for (const route of ROUTES) {
   const m = await page.evaluate(measure);
   const small16 = (await page.evaluate(fieldSizes, FIELDS)).filter((f) => f.size < 16);
   const problems = [];
-  // Col fuoco in un campo (un pannello che lo prende all'apertura) la barra si nasconde: è giusto.
-  const typing = await page.evaluate(() => document.activeElement?.matches?.("input, textarea, [contenteditable]") ?? false);
-  if (!m.tabBar && !typing) problems.push("manca la barra in basso");
+  // Nelle rotte lo script non mette il fuoco da nessuna parte: la barra deve esserci sempre.
+  if (!m.tabBar) problems.push("manca la barra in basso");
   if (m.overflow.length > 0) problems.push(`scorre di lato: ${m.overflow.join("; ")}`);
   if (small16.length > 0) problems.push(`campi sotto i 16 px: ${small16.map((f) => `${f.name} ${f.size}px`).join("; ")}`);
   const known = KNOWN_WIDE.get(route);
@@ -253,6 +252,37 @@ for (const sheet of SHEETS) {
   if (problems.length > 0) failed++;
   console.log(`${(problems.length ? "NO" : "ok").padEnd(4)} [foglio] ${sheet.name.padEnd(39)}${problems.length ? `  — ${problems.join(" · ")}` : ""}`);
   if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${sheet.shot}.png`) });
+}
+
+// Tre messaggi corti raggruppati («ok», «va bene», «a dopo»): ogni «⋯» sta
+// nella riga del suo messaggio, senza sbordare su quello dopo (che lo
+// coprirebbe: un tocco aprirebbe Modifica/Elimina del messaggio sbagliato).
+{
+  await page.goto("about:blank");
+  await page.goto(new URL("#/chat/ch-aud-general", BASE).href);
+  await page.waitForSelector("[data-message-toolbar]", { timeout: 15_000 });
+  const box = page.locator("[data-chat-composer] textarea").first();
+  for (const text of ["ok", "va bene", "a dopo"]) {
+    await box.fill(text);
+    await box.press("Enter");
+    await page.waitForTimeout(250);
+  }
+  await page.waitForTimeout(600);
+  const spill = await page.evaluate(() =>
+    [...document.querySelectorAll("[data-message-toolbar] button[aria-haspopup='menu']")]
+      .map((b) => {
+        const row = b.closest(".group\\/message");
+        if (!row) return null;
+        const br = b.getBoundingClientRect();
+        const rr = row.getBoundingClientRect();
+        return br.bottom > rr.bottom + 1 || br.top < rr.top - 1
+          ? `${row.textContent?.slice(0, 20)}: «⋯» ${Math.round(br.top)}–${Math.round(br.bottom)}, riga ${Math.round(rr.top)}–${Math.round(rr.bottom)}`
+          : null;
+      })
+      .filter(Boolean),
+  );
+  if (spill.length > 0) failed++;
+  console.log(`${(spill.length ? "NO" : "ok").padEnd(4)} [chat] tre messaggi corti raggruppati${spill.length ? `  — il «⋯» sborda: ${spill.join("; ")}` : ""}`);
 }
 
 // Sopra i 900 px la regola dei 16 px non tocca niente: gli stessi campi a 1280 px.

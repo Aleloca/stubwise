@@ -7,6 +7,7 @@ import { COMPACT_QUERY } from "../../layout/compact";
 import { renderRoute } from "../../test/renderRoute";
 import { setMatchMedia } from "../../test/setup";
 import { clearToasts } from "../../tasks-ui/Toast";
+import { setLanguage } from "../../i18n";
 
 beforeEach(() => {
   setLatency(0);
@@ -79,6 +80,19 @@ describe("My week nel compatto: un gruppo per giorno", () => {
     await user.click(screen.getByRole("menuitemradio", { name: /^Wednesday/ }));
     expect(await screen.findByText("Couldn't move AUD-3. It's back where it was.")).toBeInTheDocument();
     await waitFor(() => expect(dayOf("AUD-3")).toBe("1"));
+  });
+
+  it("in italiano i giorni si raggiungono con «Sposta a», non «Sposta in»", async () => {
+    setLanguage("it");
+    try {
+      const user = userEvent.setup();
+      renderRoute("/home?view=week", "p-marco");
+      await row("AUD-3");
+      await user.click(screen.getByRole("button", { name: "Azioni per AUD-3" }));
+      expect(within(screen.getByRole("menu")).getByRole("group", { name: "Sposta a" })).toBeInTheDocument();
+    } finally {
+      setLanguage("en");
+    }
   });
 
   it("il reparto è scritto nella riga, non solo nel colore", async () => {

@@ -2245,6 +2245,23 @@ sono fatte; restano le tappe 3–5 del design, ciascuna con la sua PR. Da qui:
   tappa 2)*: con una tastiera esterna e una task aperta, J/K (`useTaskKeys`)
   scorrono le task nell'ordine dell'elenco di partenza, non in quello dei
   gruppi per stato a schermo. Al tocco non conta.
+- **Selezione multipla al tocco nelle Tasks** *(O, review della tappa 2)*:
+  nel compatto board ed elenco sono a gruppi per stato (`CompactTaskGroups`)
+  e la selezione di più task (Maiusc/⌘ + clic nell'elenco) non c'è, quindi
+  la barra delle azioni multiple (`BulkBar`) non si raggiunge. «Group by» e
+  «Lanes» sono nascosti nel compatto perché lì non fanno nulla.
+- **Posta compatta senza conteggi e righe di sincronizzazione** *(O, review
+  della tappa 2)*: i filtri in testa all'elenco non dicono quante non lette
+  ci sono per vista o per progetto, e la scelta della casella non mostra la
+  riga d'allineamento di ogni casella (resta la fascia sopra l'elenco).
+- **‹ dentro un canale della chat di progetto** *(O, review della tappa 2)*:
+  `compactParentOf("/p/CODE/chat/<id>")` dà `/projects`, non l'elenco dei
+  canali del progetto (`/p/CODE/chat`).
+- **Claude compatto: pannello laterale e livello sopra** *(O, review della
+  tappa 2)*: il pannello laterale della conversazione è ancora un riquadro
+  `absolute` a tutta larghezza, non un `DetailPanel` fullscreen (niente ‹
+  né chiusura che torna indietro); `/claude?scope=…` ha `/more` come livello
+  sopra invece di `/claude`.
 - **`check:compact` in CI** *(O)*: oggi a mano prima della PR (la CI non ha
   il prototipo acceso); da valutare in una tappa successiva.
 

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { failNext, getTaskByCode, listProjectStatuses, resetApi, setLatency } from "../../data/api";
@@ -39,6 +39,17 @@ describe("Tasks nel compatto: elenco raggruppato per stato", () => {
     expect(document.querySelector("[data-column-header]")).toBeNull();
   });
 
+  it("«Group by» e «Lanes» non ci sono: nel compatto non fanno nulla", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    renderRoute("/p/MKX/tasks?view=board", "p-giulia");
+    await waitFor(() => expect(groupNames().length).toBeGreaterThan(0));
+    expect(screen.queryByRole("button", { name: /^Lanes/ })).toBeNull();
+    cleanup();
+    renderRoute("/p/MKX/tasks?view=list", "p-giulia");
+    await waitFor(() => expect(groupNames().length).toBeGreaterThan(0));
+    expect(screen.queryByRole("button", { name: /^Group/ })).toBeNull();
+  });
+
   it("anche la vista elenco è a gruppi per stato", async () => {
     setMatchMedia(COMPACT_QUERY, true);
     const statuses = await listProjectStatuses("prj-mkx");
@@ -66,6 +77,8 @@ describe("Tasks nel compatto: elenco raggruppato per stato", () => {
     await user.click(within(menu).getByRole("menuitemradio", { name: target.name }));
     await waitFor(() => expect((async () => (await getTaskByCode(code))!.statusId)()).resolves.toBe(target.id));
     await waitFor(() => expect(groupOf(code)).toBe(target.id));
+    // Lo stesso annuncio della board.
+    expect(screen.getByTestId("board-announcer")).toHaveTextContent(`${code} moved to ${target.name}.`);
     await waitFor(() => expect(panel).toHaveTextContent(target.name));
   });
 

@@ -252,7 +252,7 @@ export function MessageItem(props: MessageItemProps) {
       id={`message-${m.id}`}
       data-message={m.id}
       data-selected={props.selected ? "" : undefined}
-      className={`group/message relative flex min-w-0 rounded-md px-2 compact:pr-11 transition-colors duration-[var(--duration-fast)] ease-out ${props.selected ? "bg-ink/10" : "hover:bg-ink/4 has-[:focus-visible]:bg-ink/4"} ${props.compact ? "gap-2.5" : "gap-3"} ${head ? "mt-2 pt-1.5 pb-1" : "py-0.5"}`}
+      className={`group/message relative flex min-w-0 rounded-md px-2 compact:min-h-11 compact:pr-11 transition-colors duration-[var(--duration-fast)] ease-out ${props.selected ? "bg-ink/10" : "hover:bg-ink/4 has-[:focus-visible]:bg-ink/4"} ${props.compact ? "gap-2.5" : "gap-3"} ${head ? "mt-2 pt-1.5 pb-1" : "py-0.5"}`}
     >
       <div className={`flex shrink-0 justify-center ${props.compact ? "w-6" : "w-8"}`}>
         {head && !deleted ? (

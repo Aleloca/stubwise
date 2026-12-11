@@ -425,3 +425,36 @@ comodo dal telefono» di `docs/plans/integrazione-registro-rimandi.md`.
 - **Lo stato locale delle pagine quando si attraversa la soglia.** Con il
   Task 1 si salvano Claude e i fogli globali. La pagina si rimonta ancora,
   ma l'indirizzo e il pannello aperto restano.
+
+## Come è andata (scostamenti dal piano, 11–12 dic)
+
+Decisi in esecuzione o dopo la review indipendente della #209:
+
+- **Task 3:** `RowMoreMenu` prende `groups` (gruppi con intestazione), non
+  voci con separatori.
+- **Task 4:** al posto di `moveTask` c'è `statusPatchFor(task, column)`,
+  condiviso da board e «⋯», con gli stessi annunci (`board-announcer`). La
+  barra delle azioni multiple NON resta raggiungibile: la selezione era solo
+  Maiusc/⌘ + clic nell'elenco, che il compatto sostituisce. «Group by» e
+  «Lanes» sono nascosti nel compatto (lì non fanno nulla); la selezione
+  multipla al tocco è nel registro dei rimandi.
+- **Task 5:** `CompactWeek` sta in `WeekBoard.tsx` (un file a sé avrebbe
+  importato `WeekBoard`, che importa lui). Il menu dei giorni dice «Sposta
+  a…», quello degli stati «Sposta in…».
+- **Task 7:** la colonna delle etichette da 88 px resta (a 390 px ci sta);
+  i campi sono bersagli da 44 px e la freccia è sempre visibile. Il chevron
+  di `pickers.tsx:274` non è toccato: è dell'elenco largo, che nel compatto
+  non c'è.
+- **Task 8:** niente `useMailColumnEntries`: i filtri già in testa
+  all'elenco (importanza, progetto, nessun progetto) fanno da selettore,
+  più la scelta della casella con più caselle; «Clear filters» azzera anche
+  la casella. La risposta prende il posto della conversazione (la forma che
+  la Posta ha già sotto i 1400 px), non un foglio nuovo. Approvato da 46.
+- **Task 2:** la regola dei 16 px esclude `text-lg` e oltre e le misure
+  arbitrarie da `text-[16px]` a `text-[48px]` (il titolo dei Docs è
+  `text-[28px]`).
+- **Task 11:** `check:compact` ha anche il caso dei tre messaggi corti
+  raggruppati (il «⋯» non sborda sul messaggio dopo) e non salta più il
+  controllo della barra in basso quando una pagina mette da sé il fuoco in
+  un campo.
+

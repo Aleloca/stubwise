@@ -334,6 +334,8 @@ export function TasksPage({
           >
             {TASK_VIEWS.map(viewButton)}
           </div>
+          {/* Nel compatto board ed elenco sono a gruppi per stato: corsie e raggruppamento non fanno nulla. */}
+          {!(compact && (view === "board" || view === "list")) && (
           <MenuButton
             menuLabel={groupName}
             className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
@@ -362,6 +364,7 @@ export function TasksPage({
               </MenuGroup>
             )}
           </MenuButton>
+          )}
           {/* I filtri salvati arrivano con la fetta 3 (design dell'integrazione, «Tasks di progetto»). */}
           {featureIntegrated("saved-filters") ? (
             <button

@@ -44,11 +44,17 @@ export function CompactTaskGroups({
   const update = useUpdateTask();
   const columns = useColumns(ctx, projectId);
   const [showOlder, setShowOlder] = useState<Set<string>>(new Set());
+  const [announcement, setAnnouncement] = useState("");
   const canEdit = (task: Task) => can(viewer, "tickets.edit", task.projectId);
 
   function moveTo(task: Task, column: BoardColumn) {
     const patch = statusPatchFor(task, column);
-    if (Object.keys(patch).length === 0) return;
+    // Gli stessi annunci della board (`move`).
+    if (Object.keys(patch).length === 0) {
+      setAnnouncement(t("tasks.board.unchanged", { code: task.code, column: column.name }));
+      return;
+    }
+    setAnnouncement(t("tasks.board.dropped", { code: task.code, column: column.name }));
     update.mutate(
       { id: task.id, patch },
       { onError: () => toast.error(t("tasks.board.moveFailed", { code: task.code })) },
@@ -57,6 +63,9 @@ export function CompactTaskGroups({
 
   return (
     <div className="flex flex-col gap-5 px-4 pt-2 pb-6">
+      <span data-testid="board-announcer" role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </span>
       {columns.map((column) => {
         let all = tasks.filter((task) => columnKeyOf(task, ctx, projectId) === column.key);
         // Come la board: le chiuse dalla più recente.

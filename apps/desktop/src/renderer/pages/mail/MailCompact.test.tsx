@@ -42,6 +42,16 @@ describe("la Posta nel compatto", () => {
     await waitFor(() => expect(router.state.location.search).toMatchObject({ mailbox: "ops@example.com" }));
   });
 
+  it("«Clear filters» azzera anche la casella scelta", async () => {
+    const mine = state.mailboxes.find((b) => b.personId === "p-giulia")!;
+    state.mailboxes.push({ ...mine, email: "ops@example.com" });
+    const user = userEvent.setup();
+    const router = renderRoute("/mail?mailbox=ops%40example.com&importance=high", "p-giulia");
+    await screen.findByRole("listbox", { name: "Conversations" });
+    await user.click(screen.getAllByRole("button", { name: "Clear filters" })[0]!);
+    await waitFor(() => expect((router.state.location.search as { mailbox?: string }).mailbox).toBeUndefined());
+  });
+
   it("con una casella sola la scelta non c'è (largo come prima)", async () => {
     renderRoute("/mail", "p-giulia");
     await screen.findByRole("listbox", { name: "Conversations" });

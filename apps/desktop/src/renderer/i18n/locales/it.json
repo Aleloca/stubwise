@@ -14805,6 +14805,7 @@
     "settings": "Impostazioni",
     "close": "Chiudi",
     "rowActions": "Azioni per {{name}}",
-    "moveTo": "Sposta in"
+    "moveTo": "Sposta in",
+    "moveToDay": "Sposta a"
   }
 }

@@ -314,7 +314,7 @@ export function ThreadList({
           {filtered && (
             <button
               type="button"
-              onClick={() => setSearch({ importance: undefined, project: undefined, q: undefined })}
+              onClick={() => setSearch({ importance: undefined, project: undefined, q: undefined, ...(compact ? { mailbox: undefined } : {}) })}
               className="ml-auto inline-flex h-7 items-center rounded-md px-2 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
             >
               {t("mail.filters.clear")}
@@ -387,7 +387,7 @@ export function ThreadList({
               filtered ? (
                 <button
                   type="button"
-                  onClick={() => setSearch({ importance: undefined, project: undefined, q: undefined })}
+                  onClick={() => setSearch({ importance: undefined, project: undefined, q: undefined, ...(compact ? { mailbox: undefined } : {}) })}
                   className="inline-flex h-8 items-center rounded-md border border-rule-strong px-3 text-sm font-medium text-ink hover:bg-ink/6"
                 >
                   {t("mail.filters.clear")}

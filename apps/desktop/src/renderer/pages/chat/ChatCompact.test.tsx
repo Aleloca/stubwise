@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
 import { resetApi, setLatency } from "../../data/api";
+import { state } from "../../data/store";
 import { COMPACT_QUERY } from "../../layout/compact";
 import { renderRoute } from "../../test/renderRoute";
 import { setMatchMedia } from "../../test/setup";
@@ -13,6 +14,13 @@ beforeEach(() => {
 });
 
 describe("la Chat del progetto nel compatto: attesa e vuoto", () => {
+  it("senza il canale general ma con altri canali: l'elenco, non «nessun canale»", async () => {
+    state.channels = state.channels.filter((c) => c.id !== "ch-aud-general");
+    renderRoute("/p/AUD/chat", "p-laura");
+    const list = await screen.findByRole("list", { name: "AUD channels" });
+    expect(within(list).getAllByRole("link").length).toBeGreaterThan(0);
+  });
+
   it("mentre i canali arrivano lo dice, e la pagina ha il suo h1", async () => {
     setLatency(200);
     renderRoute("/p/AUD/chat", "p-laura");
@@ -46,6 +54,14 @@ describe("la Chat nel compatto: canali → conversazione", () => {
     expect(within(list).getAllByRole("link").length).toBeGreaterThan(0);
     expect(router.state.location.pathname).toBe("/p/AUD/chat");
     expect(document.querySelector("[data-context-caret]")).toBeNull();
+  });
+
+  it("ogni messaggio è alto almeno 44 px: il «⋯» non sborda su quello dopo", async () => {
+    renderRoute("/chat/ch-aud-general", "p-laura");
+    await waitFor(() => expect(document.querySelector("[data-message-toolbar]")).not.toBeNull());
+    const rows = document.querySelectorAll<HTMLElement>(".group\\/message");
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(row).toHaveClass("compact:min-h-11");
   });
 
   it("le azioni di un messaggio stanno in un «⋯» sempre visibile, da 44 px", async () => {

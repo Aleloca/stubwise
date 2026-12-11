@@ -750,7 +750,7 @@ function CompactWeekRow({
       {places && (
         <RowMoreMenu
           label={t("compact.rowActions", { name: task.code })}
-          groups={[{ label: t("compact.moveTo"), items: places }]}
+          groups={[{ label: t("compact.moveToDay"), items: places }]}
         />
       )}
     </div>

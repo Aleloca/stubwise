@@ -14805,6 +14805,7 @@
     "settings": "Settings",
     "close": "Close",
     "rowActions": "Actions for {{name}}",
-    "moveTo": "Move to"
+    "moveTo": "Move to",
+    "moveToDay": "Move to"
   }
 }
