@@ -92,11 +92,14 @@ cambiare). Ogni voce riporta i pallini che oggi il binario mostra
 (non letti di Chat e Posta, segnali dei progetti sulla voce Progetti).
 Toccare la voce attiva riporta alla radice della sezione.
 
-- **Progetti** apre l'elenco dei progetti (quello di `/projects`, con i
-  segnali dei riquadri del binario), raggruppato per workspace come la
-  colonna Progetti di oggi (`ProjectsColumn`): le workspace sono le
-  intestazioni dell'elenco e la loro gestione sta in un «⋯» (mia scelta);
-  scelto un progetto si va a `/p/$code`.
+- **Progetti** apre «All projects» (`/projects`, la pagina intera con le
+  sue schede). Sopra, dove le workspace ci sono (`workspacesAvailable()`),
+  una riga di pillole con le voci della colonna di oggi (`ProjectsColumn`:
+  All, una per workspace, No workspace) che filtra la pagina
+  (`?workspace=`), e la creazione di una workspace in un «⋯» (corretto l'11
+  dic con l'orchestratore: la colonna è un filtro, non un elenco
+  raggruppato, e sostituire la pagina avrebbe tolto le sue schede); scelto
+  un progetto si va a `/p/$code`.
 - **Altro** è una pagina con il resto del binario e della colonna personale:
   Calendario, Drive, Claude, Automazioni, I miei filtri e quelli fissati,
   Planning, My week, **Cassaforte** (solo quando il binario la mostra,

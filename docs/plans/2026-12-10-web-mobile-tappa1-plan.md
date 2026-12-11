@@ -247,14 +247,18 @@ regole e le scelte stanno lì, qui ci sono solo i nomi e i test.
   (`scrollIntoView({ inline: "nearest" })`), contatori e pallini come nella
   colonna (Releases, Servers). La testata mostra codice e nome del progetto
   e ‹ verso `/projects`.
-- Compatto su `/projects`: i progetti raggruppati per workspace come in
-  `ProjectsColumn`, la gestione delle workspace in un menu «⋯».
+- Compatto su `/projects`: `AllProjectsPage` resta intera (con le sue
+  schede); sopra, solo se `workspacesAvailable()`, una riga di pillole con
+  le voci di `ProjectsColumn` (All, una per workspace, No workspace) che
+  scrive `?workspace=`, e «New workspace» in un menu «⋯» (corretto l'11 dic:
+  `ProjectsColumn` è un filtro della pagina, non un elenco raggruppato).
 
 - [ ] Test (Review 4): un progetto senza il modulo dei server e un utente
   che non vede Settings → le pillole sono esattamente le voci della colonna
   di oggi per gli stessi dati (stesso elenco in ordine).
 - [ ] Test: pillola attiva = sezione dell'indirizzo; tocco → naviga.
-- [ ] Test: `/projects` compatto mostra le intestazioni delle workspace.
+- [ ] Test: `/projects` compatto mostra le pillole delle workspace sopra la
+  pagina intera; un tocco filtra.
 - [ ] Implementa, giro, commit.
 
 ### Task 7: Fogli a tutto schermo

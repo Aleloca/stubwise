@@ -102,6 +102,7 @@ function MoreList() {
   });
   return (
     <div data-more className="flex flex-col pb-6">
+      <h1 className="sr-only">{t("compact.more")}</h1>
       <Group>
         <Row to="/calendar" icon={<CalendarIcon />} label={t("nav.calendar")} />
         <Row to="/drive" icon={<DriveIcon />} label={t("nav.drive")} />

@@ -101,9 +101,10 @@ export function CompactTopBar({ title, after }: { title?: ReactNode; after?: Rea
         ) : (
           <span aria-hidden="true" className="w-2 shrink-0" />
         )}
-        <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">
+        {/* Non un titolo: l'h1 è della pagina sotto (una sola per pagina). */}
+        <p data-compact-title className="min-w-0 flex-1 truncate text-[15px] font-semibold text-ink">
           {title ?? fallbackTitle}
-        </h1>
+        </p>
         {after}
         <ClaudeButton />
         <button

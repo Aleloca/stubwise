@@ -6,6 +6,8 @@ import { accessState } from "../../../data/access/index";
 import { markReauthenticated } from "../../../data/auth/reauth";
 import { visibleProjectIds } from "../../../data/store";
 import { renderRoute } from "../../../test/renderRoute";
+import { setMatchMedia } from "../../../test/setup";
+import { COMPACT_QUERY } from "../../../layout/compact";
 
 // Le workspace nel prototipo (shape `workspaces.md`): la colonna di All
 // projects, la pagina filtrata, la scheda People col pannello, l'invito e
@@ -267,5 +269,36 @@ describe("«Invite someone new to the instance»", () => {
     });
     expect(part).toHaveTextContent("Clienti storici");
     expect(within(part).getByRole("button", { name: /Role in Clienti storici/ })).toHaveTextContent("Viewer");
+  });
+});
+
+describe("le workspace nel formato compatto", () => {
+  it("sopra All projects, le stesse voci della colonna; un tocco filtra; «New workspace» nel ⋯", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    const user = userEvent.setup();
+    renderRoute("/projects", ROBERTA);
+    const nav = await screen.findByRole("navigation", { name: "Projects and workspaces" });
+    expect(nav.closest("[data-workspace-pills]")).not.toBeNull();
+    const items = within(nav)
+      .getAllByRole("link")
+      .map((a) => a.textContent);
+    expect(items[0]).toMatch(/^All projects\d+$/);
+    expect(items.slice(1, 3)).toEqual(["Clienti storici4", "Prodotti3"]);
+    expect(items[3]).toMatch(/^No workspace\d+$/);
+    // La pagina resta intera, con le sue schede.
+    expect(await screen.findByRole("heading", { level: 1 })).toBeInTheDocument();
+
+    await user.click(within(nav).getByRole("link", { name: /Clienti storici/ }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Clienti storici" })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: /Clienti storici/ })).toHaveAttribute("aria-current", "page");
+
+    await user.click(screen.getByRole("button", { name: "Workspaces" }));
+    expect(await screen.findByRole("menuitem", { name: "New workspace" })).toBeInTheDocument();
+  });
+
+  it("largo: nessuna riga di pillole (la colonna c'è)", async () => {
+    renderRoute("/projects", ROBERTA);
+    await screen.findByRole("navigation", { name: "Projects and workspaces" });
+    expect(document.querySelector("[data-workspace-pills]")).toBeNull();
   });
 });

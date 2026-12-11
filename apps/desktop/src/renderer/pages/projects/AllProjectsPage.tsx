@@ -38,6 +38,8 @@ import { PeopleActivity, PeopleActivityBar, PeopleActivityForbidden } from "./Pe
 import { PortfolioStalled } from "./PortfolioStalled";
 import { AddProjectsDialog, DeleteWorkspaceDialog, RenameWorkspaceDialog } from "./workspaces/dialogs";
 import { WorkspacePeople } from "./workspaces/WorkspacePeople";
+import { WorkspacePills } from "./workspaces/WorkspacePills";
+import { useCompact } from "../../layout/compact";
 import {
   NO_FILTERS,
   filterProjects,
@@ -91,6 +93,7 @@ export function AllProjectsPage() {
   // della workspace, `none` su quelli fuori da ogni workspace. Nella build app
   // le workspace restano «in arrivo»: il parametro non vale.
   const workspaceSlug = workspacesAvailable() ? search.workspace : undefined;
+  const compact = useCompact();
   const inNone = workspaceSlug === "none";
   const workspaceList = useWorkspaces().data;
   const workspace = useWorkspace(workspaceSlug);
@@ -424,6 +427,8 @@ export function AllProjectsPage() {
   const departmentName = departments?.find((d) => d.id === filters.departmentId)?.name;
   return (
     <section className="flex h-full min-h-0 flex-col">
+      {/* Nel formato compatto la colonna delle workspace non c'è: le sue voci stanno qui. */}
+      {compact && workspacesAvailable() && <WorkspacePills />}
       <header className="page-header flex shrink-0 flex-col gap-3 pb-3 pl-8 [--page-header-pr:32px] [--page-header-pt:32px]">
         <div className="flex min-w-0 items-baseline gap-3">
           <h1

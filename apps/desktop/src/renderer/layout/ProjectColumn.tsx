@@ -130,10 +130,7 @@ export function ProjectColumn({ code }: { code: string }) {
  */
 function ProjectSections({ project }: { project: Project }) {
   const { t } = useTranslation();
-  // «View only» nella forma (a) dello shape [PS 3], letta da `access`.
-  const access = useProjectSettingsAccess(project.id);
-  const marks = viewOnlyMarks(access);
-  const chat = useChatChannels({ scope: "project", projectId: project.id });
+  const { access, marks, channels, sections, signals } = useProjectSectionEntries(project);
   const onChat = useRouterState({
     select: (s) => new RegExp(`^/p/${project.code}/chat(/|$)`).test(s.location.pathname),
   });
@@ -143,6 +140,64 @@ function ProjectSections({ project }: { project: Project }) {
   const onSettings = useRouterState({
     select: (s) => new RegExp(`^/p/${project.code}/settings(/|$)`).test(s.location.pathname),
   });
+  return (
+    <>
+      <Header code={project.code} project={project} />
+      <nav
+        aria-label={t("column.projectSections")}
+        className="min-h-0 flex-1 overflow-y-auto px-2 py-2"
+      >
+        <ul className="flex flex-col gap-px">
+          {sections.map((s) => (
+            <li
+              key={s.id}
+              className={s.id === "settings" ? "mt-2 border-t border-rule pt-2" : undefined}
+            >
+              <Link
+                // «Docs» ha la sua route (`/p/$code/docs`): il link la nomina, o il
+                // router avverte che `/p/$code/$section` porta a un'altra.
+                {...(s.id === "docs"
+                  ? { to: "/p/$code/docs", params: { code: project.code } }
+                  : { to: "/p/$code/$section", params: { code: project.code, section: s.id } })}
+                data-section={s.id}
+                // Nella Chat il canale aperto è la sottovoce corrente, non la sezione;
+                // in Settings, la sezione aperta.
+                activeOptions={{ exact: s.id === "chat" || s.id === "settings" }}
+                style={{ whiteSpace: "nowrap" }}
+                className={columnItemClass}
+              >
+                <span style={ONE_LINE} className="min-w-0">
+                  {t(`project.sections.${s.id}`)}
+                </span>
+                <SectionSignals id={s.id} signals={signals} />
+              </Link>
+              {s.id === "chat" && onChat && (
+                <ProjectChatChannels project={project} channels={channels} />
+              )}
+              {s.id === "docs" && onDocs && <ProjectDocSpaces project={project} />}
+              {s.id === "settings" && onSettings && (
+                <ProjectSettingsSections project={project} access={access} marked={marks.sections} />
+              )}
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </>
+  );
+}
+
+/**
+ * Le sezioni di un progetto che chi guarda vede, nell'ordine di
+ * `PROJECT_SECTIONS` (senza i moduli spenti, Automations e Credentials solo
+ * se c'è qualcosa da vedere o da creare), e i segnali di ciascuna. Una sola
+ * regola per la colonna del progetto e per le pillole del formato compatto.
+ */
+export function useProjectSectionEntries(project: Project) {
+  const { t } = useTranslation();
+  // «View only» nella forma (a) dello shape [PS 3], letta da `access`.
+  const access = useProjectSettingsAccess(project.id);
+  const marks = viewOnlyMarks(access);
+  const chat = useChatChannels({ scope: "project", projectId: project.id });
   const channels = (chat.data ?? []).filter(inColumn).sort(
     (a, b) => Number(b.isGeneral) - Number(a.isGeneral) || a.name.localeCompare(b.name),
   );
@@ -177,118 +232,117 @@ function ProjectSections({ project }: { project: Project }) {
   ]
     .filter(Boolean)
     .join(", ");
+  return {
+    access,
+    marks,
+    chat,
+    channels,
+    sections,
+    signals: {
+      mentions,
+      running,
+      credentialsWaiting: credentials?.waitingMe === true,
+      releaseWaits,
+      openPrs,
+      serverRows,
+      serversDown,
+      serversTrouble,
+      serversLabel,
+      settingsViewOnly: marks.onSettings,
+    },
+  };
+}
+
+export type ProjectSectionSignals = ReturnType<typeof useProjectSectionEntries>["signals"];
+
+/** I segnali a destra di una sezione (menzioni, contatori, punti): colonna e pillole. */
+export function SectionSignals({ id, signals }: { id: string; signals: ProjectSectionSignals }) {
+  const { t } = useTranslation();
+  const {
+    mentions,
+    running,
+    credentialsWaiting,
+    releaseWaits,
+    openPrs,
+    serverRows,
+    serversDown,
+    serversTrouble,
+    serversLabel,
+    settingsViewOnly,
+  } = signals;
   return (
     <>
-      <Header code={project.code} project={project} />
-      <nav
-        aria-label={t("column.projectSections")}
-        className="min-h-0 flex-1 overflow-y-auto px-2 py-2"
-      >
-        <ul className="flex flex-col gap-px">
-          {sections.map((s) => (
-            <li
-              key={s.id}
-              className={s.id === "settings" ? "mt-2 border-t border-rule pt-2" : undefined}
-            >
-              <Link
-                // «Docs» ha la sua route (`/p/$code/docs`): il link la nomina, o il
-                // router avverte che `/p/$code/$section` porta a un'altra.
-                {...(s.id === "docs"
-                  ? { to: "/p/$code/docs", params: { code: project.code } }
-                  : { to: "/p/$code/$section", params: { code: project.code, section: s.id } })}
-                data-section={s.id}
-                // Nella Chat il canale aperto è la sottovoce corrente, non la sezione;
-                // in Settings, la sezione aperta.
-                activeOptions={{ exact: s.id === "chat" || s.id === "settings" }}
-                style={{ whiteSpace: "nowrap" }}
-                className={columnItemClass}
-              >
-                <span style={ONE_LINE} className="min-w-0">
-                  {t(`project.sections.${s.id}`)}
-                </span>
-                {s.id === "chat" && mentions > 0 && (
-                  <span className="ml-auto flex">
-                    <span className="sr-only">
-                      {t("chat.column.mentions", { count: mentions })}
-                    </span>
-                    <MentionPill count={mentions} />
-                  </span>
-                )}
-                {s.id === "credentials" && credentials?.waitingMe && (
-                  <span className="ml-auto flex shrink-0 items-center">
-                    <span
-                      aria-hidden="true"
-                      data-waiting-dot
-                      className="size-2 shrink-0 rounded-full bg-ink"
-                    />
-                    <span className="sr-only">{t("vault.column.waiting")}</span>
-                  </span>
-                )}
-                {s.id === "automations" && running > 0 && (
-                  <span className="num ml-auto shrink-0 text-xs font-normal text-ink-faint">
-                    <span className="sr-only">
-                      {t("automations.column.runningInProject", { count: running })}
-                    </span>
-                    <span aria-hidden="true">{running}</span>
-                  </span>
-                )}
-                {s.id === "releases" && (releaseWaits || openPrs > 0) && (
-                  <span className="ml-auto flex shrink-0 items-center gap-2">
-                    {releaseWaits && (
-                      <>
-                        <span
-                          aria-hidden="true"
-                          data-waiting-dot
-                          className="size-2 shrink-0 rounded-full bg-ink"
-                        />
-                        <span className="sr-only">{t("releases.column.waiting")}</span>
-                      </>
-                    )}
-                    {openPrs > 0 && (
-                      <span className="num text-xs font-normal text-ink-faint">
-                        <span className="sr-only">
-                          {t("releases.column.openPrs", { count: openPrs })}
-                        </span>
-                        <span aria-hidden="true">{openPrs}</span>
-                      </span>
-                    )}
-                  </span>
-                )}
-                {s.id === "servers" && serverRows.length > 0 && (
-                  <span className="ml-auto flex shrink-0 items-center">
-                    {serversDown + serversTrouble > 0 ? (
-                      <>
-                        <span
-                          aria-hidden="true"
-                          data-servers-dot={serversDown > 0 ? "down" : "trouble"}
-                          title={serversLabel}
-                          className={`size-1.5 shrink-0 rounded-full ${serversDown > 0 ? "bg-critical" : "bg-warning"}`}
-                        />
-                        <span className="sr-only">{serversLabel}</span>
-                      </>
-                    ) : (
-                      <span className="num text-xs font-normal text-ink-faint">
-                        <span className="sr-only">
-                          {t("servers.column.count", { count: serverRows.length })}
-                        </span>
-                        <span aria-hidden="true">{serverRows.length}</span>
-                      </span>
-                    )}
-                  </span>
-                )}
-                {s.id === "settings" && marks.onSettings && <ViewOnlyMark />}
-              </Link>
-              {s.id === "chat" && onChat && (
-                <ProjectChatChannels project={project} channels={channels} />
-              )}
-              {s.id === "docs" && onDocs && <ProjectDocSpaces project={project} />}
-              {s.id === "settings" && onSettings && (
-                <ProjectSettingsSections project={project} access={access} marked={marks.sections} />
-              )}
-            </li>
-          ))}
-        </ul>
-      </nav>
+      {id === "chat" && mentions > 0 && (
+        <span className="ml-auto flex">
+          <span className="sr-only">
+            {t("chat.column.mentions", { count: mentions })}
+          </span>
+          <MentionPill count={mentions} />
+        </span>
+      )}
+      {id === "credentials" && credentialsWaiting && (
+        <span className="ml-auto flex shrink-0 items-center">
+          <span
+            aria-hidden="true"
+            data-waiting-dot
+            className="size-2 shrink-0 rounded-full bg-ink"
+          />
+          <span className="sr-only">{t("vault.column.waiting")}</span>
+        </span>
+      )}
+      {id === "automations" && running > 0 && (
+        <span className="num ml-auto shrink-0 text-xs font-normal text-ink-faint">
+          <span className="sr-only">
+            {t("automations.column.runningInProject", { count: running })}
+          </span>
+          <span aria-hidden="true">{running}</span>
+        </span>
+      )}
+      {id === "releases" && (releaseWaits || openPrs > 0) && (
+        <span className="ml-auto flex shrink-0 items-center gap-2">
+          {releaseWaits && (
+            <>
+              <span
+                aria-hidden="true"
+                data-waiting-dot
+                className="size-2 shrink-0 rounded-full bg-ink"
+              />
+              <span className="sr-only">{t("releases.column.waiting")}</span>
+            </>
+          )}
+          {openPrs > 0 && (
+            <span className="num text-xs font-normal text-ink-faint">
+              <span className="sr-only">
+                {t("releases.column.openPrs", { count: openPrs })}
+              </span>
+              <span aria-hidden="true">{openPrs}</span>
+            </span>
+          )}
+        </span>
+      )}
+      {id === "servers" && serverRows.length > 0 && (
+        <span className="ml-auto flex shrink-0 items-center">
+          {serversDown + serversTrouble > 0 ? (
+            <>
+              <span
+                aria-hidden="true"
+                data-servers-dot={serversDown > 0 ? "down" : "trouble"}
+                title={serversLabel}
+                className={`size-1.5 shrink-0 rounded-full ${serversDown > 0 ? "bg-critical" : "bg-warning"}`}
+              />
+              <span className="sr-only">{serversLabel}</span>
+            </>
+          ) : (
+            <span className="num text-xs font-normal text-ink-faint">
+              <span className="sr-only">
+                {t("servers.column.count", { count: serverRows.length })}
+              </span>
+              <span aria-hidden="true">{serverRows.length}</span>
+            </span>
+          )}
+        </span>
+      )}
+      {id === "settings" && settingsViewOnly && <ViewOnlyMark />}
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { useRouterState } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 import { useInstanceChanges } from "../../data/queries";
 import { FormerCodeRedirect } from "../FormerCodeRedirect";
@@ -5,6 +6,7 @@ import { GlobalHosts, IntegrationGate, WorkRowHosts } from "../Hosts";
 import { useShortcuts } from "../useShortcuts";
 import { CompactTabBar } from "./CompactTabBar";
 import { CompactTopBar } from "./CompactTopBar";
+import { ProjectBell, ProjectSectionPills, ProjectTitle, projectCodeOf } from "./ProjectSectionPills";
 import { useSoftKeyboard } from "./useSoftKeyboard";
 
 /** Altezze della testata e della barra in basso, aree sicure comprese. */
@@ -24,6 +26,7 @@ export function CompactShell() {
   useInstanceChanges();
   useShortcuts();
   const keyboard = useSoftKeyboard();
+  const code = useRouterState({ select: (s) => projectCodeOf(s.location.pathname) });
   const vars = {
     "--compact-top": TOP,
     "--compact-bottom": keyboard ? "0px" : BOTTOM,
@@ -31,7 +34,14 @@ export function CompactShell() {
   return (
     <div data-shell="compact" style={vars} className="flex h-full flex-col bg-ground text-ink">
       <FormerCodeRedirect />
-      <CompactTopBar />
+      {code ? (
+        <>
+          <CompactTopBar title={<ProjectTitle code={code} />} after={<ProjectBell code={code} />} />
+          <ProjectSectionPills code={code} />
+        </>
+      ) : (
+        <CompactTopBar />
+      )}
       <div data-zone="work-row" className="relative flex min-h-0 min-w-0 flex-1">
         <main data-zone="work" className="min-w-0 flex-1 overflow-auto">
           <IntegrationGate />
