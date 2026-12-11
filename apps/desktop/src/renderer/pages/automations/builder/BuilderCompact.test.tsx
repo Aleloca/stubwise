@@ -40,12 +40,12 @@ beforeEach(() => {
 describe("costruttore nel compatto", () => {
   beforeEach(() => setMatchMedia(COMPACT_QUERY, true));
 
-  it("niente maniglie né «Add step here»: il «⋯» di ogni passo è in vista e da 44 px", async () => {
+  it("niente maniglie né «Add step here»: il «⋯» di ogni passo è in vista", async () => {
     await open("/automations/AUD-A1/edit");
     expect(tree().querySelector("[data-step-handle]")).toBeNull();
     expect(tree().querySelector("[data-add-here]")).toBeNull();
     const more = within(row("cd-wait")).getByRole("button", { name: "Actions for step 2" });
-    expect(more.className).toContain("size-11");
+    // La misura dei 44 px la fa check:compact (Playwright): happy-dom non calcola il CSS.
     expect(more.className).not.toMatch(/(^|\s)opacity-0(\s|$)/);
   });
 

@@ -2323,6 +2323,11 @@ sono fatte; resta la tappa 5 del design, con la sua PR. Da qui:
   bottone «Jump to now» delle esecuzioni (e i controlli simulati) sono solo
   del prototipo e nel compatto possono stare sopra la barra in basso; nella
   build app non ci sono.
+- **`check:compact`: i 44 px bloccano solo sulle rotte della tappa 4** *(O,
+  review della #211)*: sulle rotte delle tappe 1–3 il conteggio dei bottoni
+  piccoli resta un indicatore (i chip dei filtri e gli stili condivisi sono
+  già a 44, ma restano bottoni propri di quelle schermate). Si allarga
+  `STRICT_TARGETS` tappa per tappa, la 5 compresa.
 - **`check:compact` in CI** *(O)*: oggi a mano prima della PR (la CI non ha
   il prototipo acceso); da valutare in una tappa successiva.
 

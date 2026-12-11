@@ -69,7 +69,7 @@ describe("l'albero largo", () => {
 describe("i Docs generati nel compatto", () => {
   beforeEach(() => setMatchMedia(COMPACT_QUERY, true));
 
-  it("il «⋯» di una categoria dell'albero è da 44 px e non aspetta il mouse", async () => {
+  it("il «⋯» di una categoria dell'albero non aspetta il mouse", async () => {
     const user = userEvent.setup();
     renderRoute("/p/STW/docs/stubwise", LAURA);
     await waitFor(() =>
@@ -86,6 +86,6 @@ describe("i Docs generati nel compatto", () => {
       return b!;
     });
     expect(more.className).not.toMatch(/(^|\s)opacity-0(\s|$)/);
-    expect(more.className).toContain("size-11");
+    // La misura dei 44 px la fa check:compact (Playwright): happy-dom non calcola il CSS.
   });
 });

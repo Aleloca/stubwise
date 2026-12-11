@@ -144,7 +144,7 @@ export function MetricsCharts({
             aria-pressed={r === range}
             aria-keyshortcuts={String(i + 1)}
             onClick={() => setRange(r)}
-            className="num h-6 rounded-[4px] px-2.5 compact:h-10 compact:px-2 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:text-ink aria-pressed:bg-ink/10 aria-pressed:text-ink"
+            className="num h-6 rounded-[4px] px-2.5 compact:h-11 compact:min-w-11 compact:px-2 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:text-ink aria-pressed:bg-ink/10 aria-pressed:text-ink"
           >
             {r}
           </button>

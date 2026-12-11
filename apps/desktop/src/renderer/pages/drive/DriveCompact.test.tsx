@@ -29,6 +29,8 @@ describe("Drive nel compatto", () => {
     expect(card).toHaveAttribute("data-compact-card");
     // Il nome per intero, non spezzato in testa e coda con l'ellissi in mezzo.
     expect(card.querySelector("[data-drive-name]")?.textContent).toBe("Stubwise pitch deck");
+    // La data di modifica, come la riga larga.
+    expect(card.querySelector("[data-drive-modified]")?.textContent ?? "").toMatch(/\S/);
   });
 
   it("il «⋯» della scheda è sempre visibile e ha le azioni rapide e quelle del menu largo", async () => {
@@ -43,9 +45,11 @@ describe("Drive nel compatto", () => {
 
   it("un tocco sul «⋯» non apre il dettaglio del file", async () => {
     const user = userEvent.setup();
-    renderRoute("/p/STW/drive", "p-roberta");
+    const router = renderRoute("/p/STW/drive", "p-roberta");
     await user.click(await screen.findByRole("button", { name: "Actions for STW-F3" }));
-    expect(window.location.hash).not.toContain("file=STW-F3");
+    await screen.findByRole("menu", { name: "Actions for STW-F3" });
+    // La storia è in memoria (renderRoute): si legge dal router, non da window.location.
+    expect((router.state.location.search as { file?: string }).file).toBeUndefined();
   });
 
   it("«⋯ → Move…» di un file apre il dialogo e lo porta nella cartella scelta", async () => {

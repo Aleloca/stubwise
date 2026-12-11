@@ -5,19 +5,19 @@ import { useId, type ReactNode, type Ref } from "react";
 
 /** Azione leggera dentro una sezione («Add», «Edit», «Reply»): testo, tinta al passaggio. */
 export const ghostButton =
-  "inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink active:bg-ink/10";
+  "inline-flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink active:bg-ink/10 compact:min-h-11 compact:min-w-11";
 
 /** Azione distruttiva confermata: il rosso è nel testo e nel contorno, la parola dice cosa fa. */
 export const dangerButton =
-  "inline-flex h-7 shrink-0 items-center rounded-md border border-critical/50 px-2.5 text-sm font-semibold text-critical transition-colors duration-[var(--duration-fast)] ease-out hover:bg-critical/10";
+  "inline-flex h-7 shrink-0 items-center rounded-md border border-critical/50 px-2.5 text-sm font-semibold text-critical transition-colors duration-[var(--duration-fast)] ease-out hover:bg-critical/10 compact:min-h-11 compact:min-w-11";
 
 /** Bottone piccolo d'inchiostro pieno (il primario dentro una sezione). */
 export const smallPrimary =
-  "inline-flex h-7 shrink-0 items-center rounded-md bg-ink px-2.5 text-sm font-semibold text-ground transition-opacity duration-[var(--duration-fast)] ease-out hover:opacity-90 active:opacity-80 disabled:opacity-40";
+  "inline-flex h-7 shrink-0 items-center rounded-md bg-ink px-2.5 text-sm font-semibold text-ground transition-opacity duration-[var(--duration-fast)] ease-out hover:opacity-90 active:opacity-80 disabled:opacity-40 compact:min-h-11 compact:min-w-11";
 
 /** Bottone piccolo col contorno. */
 export const smallSecondary =
-  "inline-flex h-7 shrink-0 items-center rounded-md border border-rule-strong px-2.5 text-sm font-medium text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6";
+  "inline-flex h-7 shrink-0 items-center rounded-md border border-rule-strong px-2.5 text-sm font-medium text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 compact:min-h-11 compact:min-w-11";
 
 /**
  * Una sezione del pannello: filetto sopra, intestazione di gruppo (l'unico

@@ -257,6 +257,7 @@ export const DriveRow = memo(function DriveRow({
             <span className="num font-semibold tracking-[0.02em] text-ink">{row.code}</span>
             {global && <span className="num font-semibold tracking-[0.02em]">{row.projectCode}</span>}
             <PersonChip personId={row.addedById} />
+            <span data-drive-modified className="num">{modifiedLabel(row.modifiedAt, t, i18n.language)}</span>
             <span className="num">{opens}</span>
           </span>
           {showAgain && (

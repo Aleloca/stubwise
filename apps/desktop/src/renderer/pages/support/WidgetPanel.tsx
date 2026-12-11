@@ -375,7 +375,7 @@ export function WidgetPanel({
               {/* Il campione del colore: il selettore del sistema si apre al
                   clic, ma il controllo è disegnato come gli altri campi. */}
               <span
-                className="relative size-8 shrink-0 rounded-md border border-rule-strong focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--color-focus)]"
+                className="relative size-8 shrink-0 rounded-md border border-rule-strong compact:size-11 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-[var(--color-focus)]"
                 style={{ background: f.accentColor }}
               >
                 <input

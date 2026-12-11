@@ -284,7 +284,7 @@ function HeaderMenu({
       menuLabel={t("automations.builder.headerMenu")}
       align="right"
       label={<MoreGlyph />}
-      className="grid size-8 place-items-center rounded-md text-ink-muted hover:bg-ink/6 hover:text-ink"
+      className="grid size-8 place-items-center rounded-md text-ink-muted hover:bg-ink/6 hover:text-ink compact:size-11"
     >
       {(close) => (
         <>

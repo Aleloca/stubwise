@@ -727,7 +727,7 @@ function TreeNode({
                 e.stopPropagation();
                 onToggle();
               }}
-              className="grid size-4 shrink-0 place-items-center rounded-sm text-ink-faint hover:text-ink"
+              className="grid size-4 shrink-0 place-items-center rounded-sm text-ink-faint hover:text-ink compact:size-11 compact:-mx-3.5"
             >
               <Caret open={open} />
             </button>

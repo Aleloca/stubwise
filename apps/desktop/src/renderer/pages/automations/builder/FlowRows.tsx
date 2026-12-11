@@ -84,11 +84,12 @@ export function StartRow({ ctx }: { ctx: RowCtx }) {
         {chosen && (
           <span className="text-xs text-ink-muted">
             {t("automations.builder.start.dataCount", { count })}
-            {" · "}
+            {/* Nel compatto «See» è il tocco sulla riga stessa, che apre l'avvio. */}
+            <span className="compact:hidden">{" · "}</span>
             <button
               type="button"
               tabIndex={-1}
-              className="underline-offset-4 hover:text-ink hover:underline"
+              className="underline-offset-4 hover:text-ink hover:underline compact:hidden"
               onClick={(e) => {
                 e.stopPropagation();
                 b.select("trigger", { focusPanel: true });
@@ -297,7 +298,7 @@ export function StepRow({
               e.stopPropagation();
               b.toggleCollapsed(step.id);
             }}
-            className="grid size-7 shrink-0 place-items-center rounded-md hover:bg-ink/6"
+            className="grid size-7 shrink-0 place-items-center rounded-md hover:bg-ink/6 compact:size-11"
           >
             <Disclosure open={open} />
           </button>

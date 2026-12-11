@@ -53,7 +53,7 @@ export function FilterChip({
   return (
     <MenuButton
       menuLabel={label}
-      className={`flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-sm transition-colors duration-[var(--duration-fast)] ease-out ${active ? "border-rule-strong bg-ink/6 text-ink" : "border-rule text-ink-muted hover:border-rule-strong hover:text-ink"}`}
+      className={`flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-sm compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out ${active ? "border-rule-strong bg-ink/6 text-ink" : "border-rule text-ink-muted hover:border-rule-strong hover:text-ink"}`}
       label={
         <>
           <span className={active ? "text-ink-muted" : undefined}>{label}</span>

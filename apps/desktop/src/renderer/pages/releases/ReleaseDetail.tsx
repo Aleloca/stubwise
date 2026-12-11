@@ -247,7 +247,7 @@ function RunItem({ run, projectCode }: { run: RunView; projectCode: string }) {
             duration: duration(run, t),
           })}
           onClick={() => setOpen((v) => !v)}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2 text-left transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-2 text-left compact:min-h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6"
         >
           <ChevronGlyph open={open} />
           <ReleaseGlyph kind={kind} />

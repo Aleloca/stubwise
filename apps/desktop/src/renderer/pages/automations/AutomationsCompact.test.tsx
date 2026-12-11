@@ -25,7 +25,7 @@ describe("Automazioni nel compatto", () => {
     const user = userEvent.setup();
     renderRoute("/automations", ROBERTA);
     const more = await screen.findByRole("button", { name: "More actions for AUD-A1" });
-    expect(more.className).toContain("size-11");
+    // La misura dei 44 px la fa check:compact (Playwright): happy-dom non calcola il CSS.
     const row = more.closest("li")!;
     expect(hiddenByHover(more.closest("span.absolute")!)).toBe(false);
     expect(within(row).queryByRole("link", { name: "Open" })).toBeNull();
@@ -34,7 +34,7 @@ describe("Automazioni nel compatto", () => {
     expect(within(menu).getByRole("menuitem", { name: "Copy link" })).toBeInTheDocument();
   });
 
-  it("nella tabella dei clienti il «⋯» di ogni cliente è in vista e da 44 px", async () => {
+  it("nella tabella dei clienti il «⋯» di ogni cliente è in vista", async () => {
     renderRoute("/automations/sources", ROBERTA);
     const more = await waitFor(() => {
       // Solo i «⋯» delle righe dei clienti (la riga ha la colonna «Added by»).
@@ -45,7 +45,7 @@ describe("Automazioni nel compatto", () => {
       return b[0]!;
     });
     expect(hiddenByHover(more)).toBe(false);
-    expect(more.className).toContain("size-11");
+    // La misura dei 44 px la fa check:compact (Playwright): happy-dom non calcola il CSS.
   });
 });
 

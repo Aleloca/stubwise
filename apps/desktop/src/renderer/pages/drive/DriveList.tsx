@@ -414,7 +414,7 @@ export function DriveList({
                   type="button"
                   onClick={() => toggleGroup(g.id)}
                   aria-expanded={open}
-                  className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6"
+                  className="flex min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left compact:min-h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6"
                 >
                   <DisclosureGlyph open={open} />
                   <span className="text-ink-muted">
@@ -458,7 +458,7 @@ export function DriveList({
                   <button
                     type="button"
                     onClick={() => setExpanded((x) => [...x, g.id])}
-                    className="rounded-md px-2 py-1 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+                    className="rounded-md px-2 py-1 text-sm font-medium text-ink-muted compact:min-h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
                   >
                     {t("drive.folder.showMore", { count: more, name: g.name })}
                   </button>

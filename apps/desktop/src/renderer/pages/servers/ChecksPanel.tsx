@@ -232,7 +232,7 @@ function CheckRow({
           status: t(`servers.checks.status.${status}`),
         })}
         onClick={onSelect}
-        className="grid min-w-0 flex-1 grid-cols-[6.5rem_minmax(0,1.2fr)_6rem_minmax(0,1.6fr)_6rem_4.5rem] items-center gap-3 compact:flex compact:flex-wrap compact:gap-x-2 compact:gap-y-0.5 rounded-md px-3 py-2 text-left text-sm transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-pressed:bg-ink/10"
+        className="grid min-w-0 flex-1 grid-cols-[6.5rem_minmax(0,1.2fr)_6rem_minmax(0,1.6fr)_6rem_4.5rem] items-center gap-3 compact:flex compact:min-h-11 compact:flex-wrap compact:gap-x-2 compact:gap-y-0.5 rounded-md px-3 py-2 text-left text-sm transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-pressed:bg-ink/10"
       >
         <span className="flex items-center gap-1.5">
           <CheckGlyph status={check.enabled ? check.status : "unknown"} />

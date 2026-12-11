@@ -265,7 +265,7 @@ export function ServerSettings({
         </p>
         <button
           type="button"
-          className="inline-flex h-7 items-center rounded-md border border-critical/50 px-2.5 text-sm font-semibold text-critical transition-colors duration-[var(--duration-fast)] ease-out hover:bg-critical/10"
+          className="inline-flex h-7 items-center rounded-md border border-critical/50 px-2.5 compact:h-11 text-sm font-semibold text-critical transition-colors duration-[var(--duration-fast)] ease-out hover:bg-critical/10"
           onClick={() => setDialog("delete")}
         >
           {t("servers.settings.delete.button", { code: server.code })}

@@ -239,7 +239,7 @@ export function ChatStart({
                 <button
                   type="button"
                   onClick={() => chat.send(question)}
-                  className="flex min-h-9 w-full min-w-0 items-center rounded-md px-2 py-1.5 text-left text-sm text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+                  className="flex min-h-9 w-full min-w-0 items-center rounded-md px-2 py-1.5 text-left text-sm compact:min-h-11 text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
                 >
                   <span className="min-w-0">{question}</span>
                 </button>

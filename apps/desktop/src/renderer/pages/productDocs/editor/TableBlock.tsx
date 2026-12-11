@@ -425,8 +425,8 @@ function WritableTable({ block, editing }: { block: Table; editing: TableEditing
         onFocus={(e) => setMenuAlign(menuAlignFor(e.currentTarget))}
         className={
           compact
-            ? // Nel compatto: in basso a destra, nel margine del blocco (in alto c'è il gutter).
-              "invisible absolute -right-11 bottom-0 group-focus-within/table:visible has-[[aria-expanded=true]]:visible"
+            ? // Nel compatto: in basso a destra, nel margine del blocco, sopra il segno di Claude che scorre lungo la corsia.
+              "invisible absolute -right-11 bottom-0 z-20 group-focus-within/table:visible has-[[aria-expanded=true]]:visible"
             : "absolute top-0 -right-7 opacity-0 transition-opacity duration-[var(--duration-fast)] ease-out group-focus-within/table:opacity-100 group-hover/table:opacity-100 has-[[aria-expanded=true]]:opacity-100"
         }
       >

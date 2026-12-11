@@ -123,6 +123,33 @@ const ROUTES_AS = [
 ];
 
 /**
+ * Le rotte in cui un bottone sotto i 44 px fa fallire (dalla tappa 4: la
+ * regola 1 misurata davvero). Altrove il conteggio resta un indicatore.
+ */
+const STRICT_TARGETS = new Set([
+  "/drive?file=STW-F3",
+  "/p/STW/drive?file=STW-F3",
+  "/p/STW/docs/stubwise/weekly-planning",
+  "/p/STW/docs/stubwise/graph",
+  "/p/AUD/releases",
+  "/p/STW/releases?view=releases",
+  "/p/AUD/releases/AUD-V3",
+  "/p/AUD/servers",
+  "/p/AUD/servers/SRV-3",
+  "/p/AUD/servers/SRV-4",
+  "/automations/AUD-A1",
+  "/automations/STW-A1",
+  "/automations/AUD-A1/runs/1",
+  "/automations/AUD-A1/runs/2",
+  "/p/STW/drive",
+  "/drive",
+  "/p/STW/docs",
+  "/p/STW/releases",
+  "/p/STW/support",
+  "/automations",
+]);
+
+/**
  * Larghe di natura, lavoro della loro tappa (registro dei rimandi): si
  * stampano senza far fallire. Non si correggono qui.
  */
@@ -186,6 +213,42 @@ function fieldSizes(fields) {
       name: el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.tagName.toLowerCase(),
       size: parseFloat(getComputedStyle(el).fontSize),
     }));
+}
+
+/**
+ * I bottoni visibili sotto i 44 px (regola 1), nella pagina e nei fogli: la
+ * misura vera, che happy-dom non sa fare (una classe `size-11` battuta da un
+ * `h-7` dello stile base passa i test e qui no). Restano fuori le voci di menu
+ * (hanno la loro regola), i bottoni dentro una frase, i nodi SVG e i riquadri
+ * «Prototype only».
+ */
+function smallButtons() {
+  const scopes = [
+    ...document.querySelectorAll('main[data-zone="work"], [data-mode="fullscreen"], [role="dialog"], [role="menu"]'),
+  ];
+  const seen = new Set();
+  const out = [];
+  for (const scope of scopes) {
+    for (const el of scope.querySelectorAll('button, [role="button"]')) {
+      if (seen.has(el)) continue;
+      seen.add(el);
+      if (el.closest('[role^="menuitem"]') || el.closest("p") || el.closest("[data-prototype-only]")) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === "hidden") continue;
+      // Un bottone dentro una frase (display inline) è come un link nel testo;
+      // i nodi di un grafo SVG hanno la misura del disegno.
+      if (cs.display === "inline" || el.closest("svg")) continue;
+      // Un interruttore con la sua etichetta (`label for`) si tocca anche da lì.
+      if (el.getAttribute("role") === "switch" && el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)) continue;
+      if (r.width < 43.5 || r.height < 43.5) {
+        const name = (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 30);
+        out.push(`«${name}» ${Math.round(r.width)}×${Math.round(r.height)}`);
+      }
+    }
+  }
+  return out;
 }
 
 /** Misura nella pagina: scorrimento di lato dei contenitori e bersagli piccoli. */
@@ -256,7 +319,7 @@ async function viewAs(p, name) {
   await p.waitForTimeout(400);
 }
 
-async function checkRoute(route) {
+async function checkRoute(route, strict = STRICT_TARGETS.has(route)) {
   await page.goto(new URL(`#${route}`, BASE).href);
   await page.waitForSelector('main[data-zone="work"]', { timeout: 15_000 });
   // Le letture del finto e i pannelli: un attimo per assestarsi.
@@ -268,6 +331,10 @@ async function checkRoute(route) {
   if (!m.tabBar) problems.push("manca la barra in basso");
   if (m.overflow.length > 0) problems.push(`scorre di lato: ${m.overflow.join("; ")}`);
   if (small16.length > 0) problems.push(`campi sotto i 16 px: ${small16.map((f) => `${f.name} ${f.size}px`).join("; ")}`);
+  if (strict) {
+    const tiny = await page.evaluate(smallButtons);
+    if (tiny.length > 0) problems.push(`bottoni sotto i 44 px: ${tiny.join("; ")}`);
+  }
   const known = KNOWN_WIDE.get(route);
   const verdict = problems.length === 0 ? "ok" : known ? `nota (${known})` : "NO";
   if (problems.length > 0 && !known) failed++;
@@ -281,7 +348,8 @@ async function checkRoute(route) {
 for (const route of ROUTES) await checkRoute(route);
 for (const [persona, routes] of ROUTES_AS) {
   await viewAs(page, persona);
-  for (const route of routes) await checkRoute(route);
+  // Le rotte della tappa 4 viste da Roberta: tutte con la misura dei 44 px.
+  for (const route of routes) await checkRoute(route, true);
 }
 
 /**
@@ -440,6 +508,10 @@ for (const sheet of SHEETS) {
   await page.waitForTimeout(600);
   const problems = [];
   if (sheet.field && (await page.locator(sheet.field).count()) === 0) problems.push(`campo ${sheet.field} non trovato`);
+  if (sheet.as) {
+    const tiny = await page.evaluate(smallButtons);
+    if (tiny.length > 0) problems.push(`bottoni sotto i 44 px: ${tiny.join("; ")}`);
+  }
   const m = await page.evaluate(measure);
   if (m.overflow.length > 0) problems.push(`scorre di lato: ${m.overflow.join("; ")}`);
   // Il foglio (un menu o un dialogo) sta dentro lo schermo del telefono: si misura

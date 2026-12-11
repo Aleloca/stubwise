@@ -152,7 +152,7 @@ export function Chip({
   return (
     <div className="relative">
       <span
-        className={`flex h-7 items-stretch rounded-md border text-sm transition-colors duration-[var(--duration-fast)] ease-out ${active ? "border-rule-strong bg-ink/6 text-ink" : "border-rule text-ink-muted hover:border-rule-strong hover:text-ink"}`}
+        className={`flex h-7 items-stretch rounded-md border text-sm compact:h-auto transition-colors duration-[var(--duration-fast)] ease-out ${active ? "border-rule-strong bg-ink/6 text-ink" : "border-rule text-ink-muted hover:border-rule-strong hover:text-ink"}`}
       >
         <button
           ref={button}
@@ -160,7 +160,7 @@ export function Chip({
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={() => onOpenChange(!open)}
-          className="flex min-w-0 items-center gap-1.5 rounded-md px-2.5"
+          className="flex min-w-0 items-center gap-1.5 rounded-md px-2.5 compact:min-h-11"
         >
           <span className={active ? "text-ink-muted" : undefined}>
             {name}
@@ -175,7 +175,7 @@ export function Chip({
             aria-label={t("taskUi.filters.remove", { criterion: name })}
             title={t("taskUi.filters.remove", { criterion: name })}
             onClick={onRemove}
-            className="grid w-7 place-items-center rounded-r-md border-l border-rule text-ink-muted hover:bg-ink/6 hover:text-ink"
+            className="grid w-7 place-items-center rounded-r-md border-l border-rule text-ink-muted hover:bg-ink/6 hover:text-ink compact:w-11"
           >
             <Cross />
           </button>

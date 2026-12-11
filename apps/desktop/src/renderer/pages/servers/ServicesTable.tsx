@@ -133,12 +133,12 @@ export function ServicesTable({ services }: { services: ServerService[] }) {
                   key={c}
                   scope="col"
                   aria-sort={sort.column === c ? sort.dir : "none"}
-                  className={`h-8 px-2 font-medium text-ink-muted ${NUMERIC.has(c) ? "text-right" : "text-left"} ${c === "image" ? "hidden @min-[1100px]:table-cell" : ""}`}
+                  className={`h-8 px-2 font-medium text-ink-muted compact:h-11 ${NUMERIC.has(c) ? "text-right" : "text-left"} ${c === "image" ? "hidden @min-[1100px]:table-cell" : ""}`}
                 >
                   <button
                     type="button"
                     onClick={() => toggle(c)}
-                    className="inline-flex items-center gap-1 rounded-sm hover:text-ink"
+                    className="inline-flex items-center gap-1 rounded-sm hover:text-ink compact:min-h-11 compact:min-w-11"
                   >
                     {t(`servers.services.columns.${c}`)}
                     {sort.column === c && <SortGlyph up={sort.dir === "ascending"} />}

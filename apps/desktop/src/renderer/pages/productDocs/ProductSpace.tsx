@@ -965,7 +965,7 @@ function PageMenu({
           aria-label={exporting.busy ? `${more} · ${t("productDocs.export.preparing")}` : more}
           title={more}
           onClick={() => setOpen((o) => !o)}
-          className="grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10 aria-expanded:text-ink"
+          className="grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10 aria-expanded:text-ink compact:size-11"
         >
           {exporting.busy ? <Spinner /> : <MoreIcon />}
         </button>

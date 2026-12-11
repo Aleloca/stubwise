@@ -216,7 +216,7 @@ function TestBand() {
         aria-expanded={open}
         aria-controls={popId}
         onClick={() => setOpen((v) => !v)}
-        className="text-sm text-ink underline-offset-4 hover:underline"
+        className="text-sm text-ink underline-offset-4 hover:underline compact:min-h-11"
       >
         {t("automations.test.band.cant")}
       </button>

@@ -288,7 +288,7 @@ export function SshAccessPanel({ server }: { server: ServerDetail }) {
         aria-expanded={menuOpen}
         aria-label={t("servers.ssh.more", { code })}
         onClick={() => setMenuOpen((o) => !o)}
-        className="grid size-8 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+        className="grid size-8 place-items-center rounded-md text-ink-muted compact:size-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
       >
         <MoreGlyph />
       </button>

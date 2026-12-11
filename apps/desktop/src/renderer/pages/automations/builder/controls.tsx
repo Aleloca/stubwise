@@ -91,7 +91,7 @@ export function Segmented<T extends string>({
           aria-checked={value === o.value}
           disabled={disabled}
           onClick={() => onChange(o.value)}
-          className={`h-7 rounded-[5px] px-2.5 text-sm transition-colors duration-[var(--duration-fast)] ease-out ${value === o.value ? "bg-ink/10 font-medium text-ink" : "text-ink-muted hover:text-ink"}`}
+          className={`h-7 rounded-[5px] px-2.5 text-sm compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out ${value === o.value ? "bg-ink/10 font-medium text-ink" : "text-ink-muted hover:text-ink"}`}
         >
           {o.label}
         </button>

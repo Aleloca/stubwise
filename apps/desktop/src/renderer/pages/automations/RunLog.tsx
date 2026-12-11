@@ -506,7 +506,7 @@ export function RunLog({
               role="radio"
               aria-checked={filter === s.value}
               onClick={() => setFilter(s.value)}
-              className="h-6 rounded-[4px] px-2 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:text-ink aria-checked:bg-ink/10 aria-checked:text-ink"
+              className="h-6 rounded-[4px] px-2 text-sm text-ink-muted compact:h-11 compact:min-w-11 transition-colors duration-[var(--duration-fast)] ease-out hover:text-ink aria-checked:bg-ink/10 aria-checked:text-ink"
             >
               {s.label}
             </button>
@@ -564,7 +564,7 @@ export function RunLog({
             row?.scrollIntoView({ block: "center", behavior: "smooth" });
             row?.focus({ preventScroll: true });
           }}
-          className="fixed right-8 bottom-6 z-20 inline-flex h-8 items-center gap-1.5 rounded-md border border-rule-strong bg-surface px-3 text-sm font-medium text-ink shadow-[0_12px_32px_-8px_oklch(0_0_0/0.4)] hover:bg-ink/6"
+          className="fixed right-8 bottom-6 z-20 inline-flex h-8 items-center compact:right-4 compact:bottom-[calc(env(safe-area-inset-bottom)+68px)] compact:h-11 gap-1.5 rounded-md border border-rule-strong bg-surface px-3 text-sm font-medium text-ink shadow-[0_12px_32px_-8px_oklch(0_0_0/0.4)] hover:bg-ink/6"
         >
           {t("automations.log.jumpToNow")}
         </button>

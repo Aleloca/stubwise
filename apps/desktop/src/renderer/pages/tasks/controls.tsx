@@ -4,24 +4,29 @@ import { Chevron, Menu } from "../../tasks-ui/Menu";
 // Controlli comuni della pagina Tasks: i bottoni della barra dei comandi e
 // un bottone che apre un menu (raggruppamento, menu in riga, azioni in blocco).
 
+/**
+ * Nel compatto ogni bottone condiviso è almeno 44×44 (regola 1 del design del
+ * sito dal telefono): `min-height` vince su qualunque `h-*` della chiamata.
+ */
+
 /** Azione primaria della pagina («New task»): l'inchiostro pieno, una sola per pagina. */
 export const primaryButton =
-  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-ink px-3 text-sm font-semibold text-ground transition-opacity duration-[var(--duration-fast)] ease-out hover:opacity-90 active:opacity-80";
+  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-ink px-3 text-sm font-semibold text-ground transition-opacity duration-[var(--duration-fast)] ease-out hover:opacity-90 active:opacity-80 compact:min-h-11 compact:min-w-11";
 
 /** Azione secondaria: contorno forte, testo d'inchiostro. */
 export const secondaryButton =
-  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-rule-strong px-3 text-sm font-medium text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 active:bg-ink/10";
+  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-rule-strong px-3 text-sm font-medium text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 active:bg-ink/10 compact:min-h-11 compact:min-w-11";
 
 /**
  * Conferma di un'azione distruttiva in un dialogo («Delete», «Unlink»,
  * «Disconnect account»): il rosso pieno, la parola dice cosa fa.
  */
 export const dangerSolidButton =
-  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-critical px-3 text-sm font-semibold text-ground transition-opacity duration-[var(--duration-fast)] ease-out hover:opacity-90 active:opacity-80 disabled:opacity-40";
+  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-critical px-3 text-sm font-semibold text-ground transition-opacity duration-[var(--duration-fast)] ease-out hover:opacity-90 active:opacity-80 disabled:opacity-40 compact:min-h-11 compact:min-w-11";
 
 /** Azione quieta della barra («Save as filter», azioni del filtro): solo testo, tinta al passaggio. */
 export const quietButton =
-  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink active:bg-ink/10 disabled:pointer-events-none";
+  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink active:bg-ink/10 disabled:pointer-events-none compact:min-h-11 compact:min-w-11";
 
 /**
  * Un bottone che apre un menu sotto (o sopra) di sé. Il menu rende il fuoco
