@@ -1,5 +1,5 @@
 import { eventDayKey, localDayKey, rangeForView, stepAnchor, weekDays, startOfLocalDay, type CalendarView } from "@stubwise/shared";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isAppBuild } from "../../data/build";
@@ -26,7 +26,7 @@ import { COMPACT_DEFAULT_VIEW, DEFAULT_VIEW, calendarSearch, canStep, clampDay, 
 import { useCompact } from "../../layout/compact";
 import { useCloseToParent } from "../../layout/backToParent";
 import { Dialog } from "../../tasks-ui/Dialog";
-import { MiniMonth } from "./MiniMonth";
+import { CalendarColumn } from "./CalendarColumn";
 import { CalendarToolbar } from "./CalendarToolbar";
 import { calendarWrites } from "./calendarWrites";
 import { EventDetail } from "./EventDetail";
@@ -64,6 +64,9 @@ export function CalendarPage() {
   const compact = useCompact();
   const defaultView = compact ? COMPACT_DEFAULT_VIEW : DEFAULT_VIEW;
   const [monthOpen, setMonthOpen] = useState(false);
+  // Il foglio si chiude a ogni navigazione: un giorno scelto, una serie aperta.
+  const href = useRouterState({ select: (s) => s.location.href });
+  useEffect(() => setMonthOpen(false), [href]);
   const { view, date, anchor } = resolveCalendar(search, today, win, defaultView);
   const range = rangeForView(view, anchor);
   const events = useCalendarEvents(
@@ -167,9 +170,9 @@ export function CalendarPage() {
         to: "/calendar",
         search: (prev: Record<string, unknown>) => ({ ...prev, event: undefined, series: undefined }),
       } as never);
-      return;
+    } else {
+      setSearch({ event: undefined, series: undefined });
     }
-    setSearch({ event: undefined, series: undefined });
     if (id) {
       requestAnimationFrame(() =>
         document
@@ -295,17 +298,8 @@ export function CalendarPage() {
         />
         {monthOpen && (
           <Dialog title={t("calendar.chooseDay")} onClose={() => setMonthOpen(false)}>
-            <MiniMonth
-              view={view}
-              anchor={anchor}
-              today={today}
-              win={win}
-              enabled
-              onPick={(day) => {
-                setMonthOpen(false);
-                go({ view, date: day });
-              }}
-            />
+            {/* La colonna intera: il mese, i calendari da mostrare, le serie. */}
+            <CalendarColumn defaultView={defaultView} />
           </Dialog>
         )}
         {(problem || expired) && (

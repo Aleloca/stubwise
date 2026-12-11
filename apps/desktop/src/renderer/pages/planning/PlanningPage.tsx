@@ -390,7 +390,14 @@ export function PlanningPage({ projectCode }: { projectCode?: string }) {
   if (gridState.status === "error") {
     grid = <PageError message={t("planning.error")} onRetry={gridRetry} />;
   } else if (gridState.status === "loading") {
-    grid = <GridSkeleton weeks={count} />;
+    // Nel compatto lo scheletro della griglia larga allargherebbe la pagina.
+    grid = compact ? (
+      <p role="status" className="px-4 py-3 text-sm text-ink-muted">
+        {t("taskUi.states.loading")}
+      </p>
+    ) : (
+      <GridSkeleton weeks={count} />
+    );
   } else if (rows.length === 0) {
     grid = (
       <PageEmpty
@@ -421,8 +428,8 @@ export function PlanningPage({ projectCode }: { projectCode?: string }) {
   }
 
   if (compact && gridState.status !== "error" && gridState.status !== "loading" && rows.length > 0) {
-    // Le settimane del selettore: quelle del menu «Plan», più quella in vista se è oltre.
-    const choices = menuWeeks.includes(start) ? menuWeeks : [...menuWeeks, start];
+    // Le settimane del selettore: quelle del menu «Plan», e fino a quella in vista se è oltre.
+    const choices = Array.from({ length: Math.max(MENU_WEEKS, offset + 1) }, (_, i) => addWeeks(now, i));
     grid = (
       <CompactPlanning
         rows={rows}

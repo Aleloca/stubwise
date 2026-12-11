@@ -111,7 +111,7 @@ export function PlanChip({
       data-locked={lock ? "true" : undefined}
       aria-label={t("planning.chipLabel", { code: task.code, title: task.title })}
       aria-current={current ? "true" : undefined}
-      aria-description={lock ?? (movable ? t("planning.chipHint") : undefined)}
+      aria-description={lock ?? (movable && !compact ? t("planning.chipHint") : undefined)}
       title={[deptLabel, lock].filter(Boolean).join(" · ") || undefined}
       onKeyDown={onKeyDown}
       onClick={() => ctx.openTask(task.code)}

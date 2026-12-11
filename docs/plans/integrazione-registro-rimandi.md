@@ -2275,6 +2275,16 @@ sono fatte; restano le tappe 4 e 5 del design, ciascuna con la sua PR. Da qui:
   le pillole sono la settimana corrente e le 7 dopo (come il menu «Plan»);
   oltre si va con › in testa, e la pillola di quella settimana si aggiunge
   in fondo.
+- **Planning compatta: due fogli impilati ed Esc** *(O, review della tappa
+  3)*: con «To plan» aperto e una task aperta da lì (`?task=`), Esc chiude la
+  vasca sotto invece del pannello della task sopra (tutt'e due ascoltano
+  Esc sulla finestra). Conta solo con una tastiera esterna.
+- **Planning compatta: il selettore delle settimane scorre via** *(O, review
+  della tappa 3)*: non è `sticky`, quindi scorrendo le persone sparisce, e
+  cambiare settimana dalle frecce in testa riporta l'elenco in alto.
+- **`check:compact`: il foglio «To plan» si misura solo in grandezza** *(O,
+  review della tappa 3)*: è un pannello a tutto schermo, quindi il controllo
+  «dentro lo schermo» non può dire se è nel posto giusto, solo se sporge.
 - **`check:compact` in CI** *(O)*: oggi a mano prima della PR (la CI non ha
   il prototipo acceso); da valutare in una tappa successiva.
 

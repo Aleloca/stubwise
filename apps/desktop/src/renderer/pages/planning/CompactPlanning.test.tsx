@@ -56,6 +56,16 @@ describe("Planning nel compatto: una settimana alla volta", () => {
     expect(within(weeks).getByRole("button", { name: /^W44/ })).toHaveAttribute("aria-current", "true");
   });
 
+  it("oltre le 8 settimane del selettore (› in testa) le pillole restano di fila, senza buchi", async () => {
+    const user = userEvent.setup();
+    renderRoute("/p/MKX/planning");
+    const weeks = await screen.findByRole("navigation", { name: "Choose the week" });
+    for (let i = 0; i < 9; i++) await user.click(screen.getByRole("button", { name: "Next week" }));
+    const labels = within(weeks).getAllByRole("button").map((b) => b.textContent);
+    expect(labels).toEqual(["W43", "W44", "W45", "W46", "W47", "W48", "W49", "W50", "W51", "W52"]);
+    expect(within(weeks).getByRole("button", { name: "W52" })).toHaveAttribute("aria-current", "true");
+  });
+
   it("«To plan (N)» apre la vasca a tutto schermo; da lì «Plan for…» pianifica (Review 1: una settimana non in vista, con Undo)", async () => {
     const user = userEvent.setup();
     const before = { week: taskOf("MKX-8").plannedWeek, assignee: taskOf("MKX-8").assigneeId };

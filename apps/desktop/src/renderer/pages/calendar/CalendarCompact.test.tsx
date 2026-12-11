@@ -51,6 +51,23 @@ const panel = () =>
     return el;
   });
 
+describe("il foglio del mese ha anche il resto della colonna", () => {
+  it("i calendari da mostrare (le spunte) e le serie ricorrenti, come nella colonna", async () => {
+    // Le spunte compaiono con due calendari o più (`mailboxMarks`).
+    const mine = state.calendarSync.find((c) => c.personId === "p-giulia")!;
+    state.calendarSync.push({ ...mine, email: "ops@example.com" });
+    setMatchMedia(COMPACT_QUERY, true);
+    const user = userEvent.setup();
+    renderRoute("/calendar", "p-giulia");
+    await view("Day");
+    await user.click(screen.getByRole("button", { name: /^Choose a day/ }));
+    const sheet = await screen.findByRole("dialog", { name: "Choose a day" });
+    const boxes = await within(sheet).findAllByRole("checkbox", { name: /^Show / });
+    expect(boxes.length).toBeGreaterThan(0);
+    expect(within(sheet).getByText("Recurring series")).toBeInTheDocument();
+  });
+});
+
 describe("il Calendario nel compatto: spostare e creare senza trascinare", () => {
   it("«Move to…» dal dettaglio sposta l'evento", async () => {
     setMatchMedia(COMPACT_QUERY, true);
@@ -98,6 +115,10 @@ describe("il Calendario nel compatto: spostare e creare senza trascinare", () =>
     const opened = router.state.location.href;
     await user.click(within(el).getByRole("button", { name: "Back" }));
     await waitFor(() => expect((router.state.location.search as { event?: string }).event).toBeUndefined());
+    // Il fuoco torna sul blocco dell'evento, come da largo.
+    await waitFor(() =>
+      expect(document.activeElement?.getAttribute("data-event-block")).toBe("ev-aud-go-live-sofia"),
+    );
     // Indietro, non una voce nuova: avanti riporta all'evento.
     router.history.forward();
     await waitFor(() => expect(router.state.location.href).toBe(opened));
