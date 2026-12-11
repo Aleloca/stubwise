@@ -27,6 +27,7 @@ import { FIXED_BLOCKS, resolveHome, sameBlock, withHiddenBlocks } from "../../do
 import { Dialog } from "../../tasks-ui/Dialog";
 import { MenuGroup, MenuNote, itemClass } from "../../tasks-ui/Menu";
 import { useToast } from "../../tasks-ui/Toast";
+import { useCompact } from "../../layout/compact";
 import { ghostButton } from "../task/parts";
 import { MenuButton, primaryButton, quietButton, secondaryButton } from "../tasks/controls";
 import { blockKey, useBlockTitle } from "./blockTitle";
@@ -183,6 +184,23 @@ export function HomeEditor({
     setDraft((d) => arrayMove(d, at(active.id), at(over.id)));
   };
 
+  // --- compatto: «Sposta su/giù» con un tocco (design, regola 3) -------------
+  const compact = useCompact();
+  const moveBy = (index: number, delta: -1 | 1) => {
+    const to = index + delta;
+    if (to < 0 || to >= draft.length) return;
+    const block = draft[index]!;
+    const key = blockKey(block);
+    setDraft((d) => arrayMove(d, index, to));
+    setAnnouncement(t("home.editor.moved", { title: title(block), position: to + 1, total: draft.length }));
+    // La riga si è spostata: il fuoco resta sul bottone toccato (o sull'altro, se ora è spento).
+    requestAnimationFrame(() => {
+      const row = listRef.current?.querySelector(`[data-editor-row="${key}"]`);
+      const same = row?.querySelector<HTMLButtonElement>(`[data-move="${delta}"]`);
+      (same && !same.disabled ? same : row?.querySelector<HTMLButtonElement>(`[data-move="${-delta}"]`))?.focus();
+    });
+  };
+
   // --- tastiera: Spazio prende, frecce spostano, Spazio lascia, Esc annulla --
   const [picked, setPicked] = useState<{ key: string; from: number } | null>(null);
   const handleOf = (key: string) =>
@@ -285,6 +303,14 @@ export function HomeEditor({
                 onKeyDown={(e) => onHandleKey(e, index)}
                 onBlur={() => onHandleBlur(blockKey(block))}
                 onHide={() => hide(index)}
+                move={
+                  compact
+                    ? {
+                        up: index > 0 ? () => moveBy(index, -1) : null,
+                        down: index < draft.length - 1 ? () => moveBy(index, 1) : null,
+                      }
+                    : null
+                }
               />
             ))}
           </ul>
@@ -422,6 +448,7 @@ function EditorRow({
   onKeyDown,
   onBlur,
   onHide,
+  move,
 }: {
   id: string;
   title: string;
@@ -431,6 +458,8 @@ function EditorRow({
   onKeyDown: (e: KeyboardEvent) => void;
   onBlur: () => void;
   onHide: () => void;
+  /** Nel compatto, «Sposta su/giù» (`null` = spento, al bordo); assente da largo. */
+  move: { up: (() => void) | null; down: (() => void) | null } | null;
 }) {
   const { t } = useTranslation();
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({ id });
@@ -458,6 +487,23 @@ function EditorRow({
         <GripIcon />
       </button>
       <span className="min-w-0 flex-1 truncate text-lg font-semibold text-ink">{title}</span>
+      {move && (
+        <span className="flex shrink-0">
+          {(["up", "down"] as const).map((dir) => (
+            <button
+              key={dir}
+              type="button"
+              data-move={dir === "up" ? -1 : 1}
+              aria-label={t(dir === "up" ? "home.editor.moveUp" : "home.editor.moveDown", { title })}
+              disabled={!move[dir]}
+              onClick={() => move[dir]?.()}
+              className="grid size-11 place-items-center rounded-md text-ink-muted outline-none focus-visible:ring-2 focus-visible:ring-focus active:bg-ink/8 disabled:text-ink-faint/50"
+            >
+              <ArrowIcon dir={dir} />
+            </button>
+          ))}
+        </span>
+      )}
       {fixed ? (
         <span className="flex items-center gap-1.5 pr-2 text-sm text-ink-muted">
           <LockIcon />
@@ -474,5 +520,25 @@ function EditorRow({
         </button>
       )}
     </li>
+  );
+}
+
+/** La freccia di «Sposta su/giù». */
+function ArrowIcon({ dir }: { dir: "up" | "down" }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      width={16}
+      height={16}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={dir === "up" ? "M8 13V3M4 7l4-4 4 4" : "M8 3v10M4 9l4 4 4-4"} />
+    </svg>
   );
 }

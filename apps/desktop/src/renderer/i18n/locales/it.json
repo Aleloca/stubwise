@@ -1837,7 +1837,9 @@
       "departmentSaved": "Home di {{name}} salvata.",
       "saveFailed": "Impossibile salvare la Home. Le modifiche sono ancora qui.",
       "added": "{{title}} aggiunto in fondo.",
-      "hidden": "{{title}} nascosto."
+      "hidden": "{{title}} nascosto.",
+      "moveUp": "Sposta {{title}} su",
+      "moveDown": "Sposta {{title}} giù"
     },
     "mail": {
       "open": "Apri la Posta",

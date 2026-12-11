@@ -123,10 +123,10 @@ function MailRow({
   return (
     <li
       data-important-mail={row.threadId}
-      className="relative flex h-11 min-w-0 items-center gap-3 border-b border-rule pr-3 pl-4 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4"
+      className="relative flex h-11 min-w-0 items-center gap-3 border-b border-rule pr-3 pl-4 compact:h-auto compact:flex-wrap compact:gap-y-0.5 compact:py-2 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4"
     >
       <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-ink" />
-      <span className="w-40 shrink-0 truncate text-md font-semibold text-ink">
+      <span className="w-40 shrink-0 truncate text-md font-semibold text-ink compact:w-auto compact:min-w-0 compact:flex-1">
         {participantsLabel(row)}
       </span>
       <Link
@@ -134,7 +134,7 @@ function MailRow({
         params={{ threadId: row.threadId }}
         aria-label={label(row, projects, false)}
         title={row.subject}
-        className="min-w-0 flex-1 truncate text-md text-ink outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+        className="min-w-0 flex-1 truncate text-md text-ink compact:order-last compact:basis-full outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
       >
         {row.subject || t("mail.row.noSubject")}
       </Link>
