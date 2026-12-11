@@ -16,6 +16,8 @@ import { featureIntegrated } from "../../data/integration";
 import { ChatSearch } from "./ChatSearch";
 import { MentionsView } from "./MentionsView";
 import { ThreadsView } from "./ThreadsView";
+import { useCompact } from "../../layout/compact";
+import { ChatColumn } from "./ChatColumn";
 
 // `#/chat`: con `?view=` le viste della colonna (Threads, Mentions, Browse
 // channels, la ricerca); senza, l'atterraggio — l'ultimo canale aperto dalla persona,
@@ -72,11 +74,22 @@ export function ChatPage() {
 
 function ChatLanding() {
   const { t } = useTranslation();
+  // Nel compatto (tappa 2) i canali sono il primo livello: niente salto
+  // all'ultimo canale, l'elenco della colonna a tutto schermo.
+  const compact = useCompact();
   const me = useSessionPersonId();
   const channels = useChatChannels();
   const projects = useProjects().data;
   const pinned = usePinnedProjects().data;
   usePeople();
+  if (compact) {
+    return (
+      <section className="flex min-h-full flex-col">
+        <h1 className="sr-only">{t("nav.chat")}</h1>
+        <ChatColumn />
+      </section>
+    );
+  }
   if (channels.data && projects && pinned) {
     const target = landingChannel(
       channels.data,

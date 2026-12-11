@@ -39,7 +39,7 @@ export const ONE_LINE: CSSProperties = {
 };
 
 export const columnItemClass =
-  "flex h-8 min-w-0 items-center gap-2 rounded-md px-2.5 text-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink active:bg-ink/10 aria-[current=page]:bg-ink/10 aria-[current=page]:font-medium aria-[current=page]:text-ink";
+  "flex h-8 compact:h-11 min-w-0 items-center gap-2 rounded-md px-2.5 text-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink active:bg-ink/10 aria-[current=page]:bg-ink/10 aria-[current=page]:font-medium aria-[current=page]:text-ink";
 
 function sectionsOf(project: Project) {
   return PROJECT_SECTIONS.filter((s) => !("module" in s) || project.modules.includes(s.module));
@@ -422,6 +422,22 @@ function ProjectDocSpaces({ project }: { project: Project }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * I canali del progetto come primo livello della sua Chat (formato
+ * compatto, tappa 2): gli stessi della colonna, con «New channel».
+ */
+export function ProjectChannelDirectory({ project }: { project: Project }) {
+  const chat = useChatChannels({ scope: "project", projectId: project.id });
+  const channels = (chat.data ?? []).filter(inColumn).sort(
+    (a, b) => Number(b.isGeneral) - Number(a.isGeneral) || a.name.localeCompare(b.name),
+  );
+  return (
+    <div className="px-2 pt-3 pb-4">
+      <ProjectChatChannels project={project} channels={channels} />
+    </div>
   );
 }
 

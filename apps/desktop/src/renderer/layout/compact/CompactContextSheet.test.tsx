@@ -43,10 +43,11 @@ describe("contextSheetOf", () => {
     // La Posta ha i suoi filtri in testa all'elenco (tappa 2).
     ["/mail", null],
     ["/mail/thr-1", null],
-    ["/chat/ch-1", "chat"],
+    // Posta e Chat hanno il loro primo livello (tappa 2).
+    ["/chat/ch-1", null],
     ["/preferences/look", "preferences"],
     ["/admin/people", "admin"],
-    ["/p/MKX/chat", "p/MKX"],
+    ["/p/MKX/chat", null],
     ["/p/MKX/settings/members", "p/MKX"],
     ["/p/MKX/docs", "p/MKX"],
     ["/home", null],
@@ -87,10 +88,10 @@ describe("la colonna di oggi in un foglio (provvisoria)", () => {
 
 describe("il foglio della colonna: sopra tutto e col fuoco", () => {
   it("sta in fondo al body (sopra un pannello aperto), il fuoco entra e torna al ▾", async () => {
-    renderAt("/chat");
+    renderAt("/preferences/look");
     const button = await title();
     await userEvent.click(button);
-    const sheet = await screen.findByRole("dialog", { name: "Chat" });
+    const sheet = await screen.findByRole("dialog", { name: "Preferences" });
     expect(sheet.parentElement).toBe(document.body);
     await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
     await userEvent.click(within(sheet).getByRole("button", { name: "Close" }));

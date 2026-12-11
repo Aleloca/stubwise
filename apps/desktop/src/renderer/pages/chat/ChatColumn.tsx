@@ -529,7 +529,7 @@ function ProjectGroupItem({
           aria-label={t("chat.column.newChannelIn", { code: project.code })}
           title={t("chat.column.newChannelIn", { code: project.code })}
           onClick={() => openDialog("newChannel", project.code)}
-          className="absolute top-0.5 right-1 grid size-6 place-items-center rounded-md text-ink-muted opacity-0 transition-opacity duration-[var(--duration-fast)] ease-out group-hover/project:opacity-100 hover:bg-ink/6 hover:text-ink focus-visible:opacity-100"
+          className="absolute top-0.5 right-1 grid size-6 place-items-center rounded-md text-ink-muted opacity-0 transition-opacity duration-[var(--duration-fast)] ease-out group-hover/project:opacity-100 hover:bg-ink/6 hover:text-ink focus-visible:opacity-100 compact:top-0 compact:right-0 compact:size-11 compact:opacity-100"
         >
           <PlusGlyph size={12} />
         </button>

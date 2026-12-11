@@ -11,7 +11,6 @@ const FOCUSABLE =
 
 /** Le destinazioni la cui colonna di oggi ha un contenuto proprio (non la Home: sta in Altro). */
 const WITH_COLUMN: ReadonlySet<string> = new Set([
-  "chat",
   "calendar",
   "drive",
   "claude",
@@ -28,7 +27,7 @@ const WITH_COLUMN: ReadonlySet<string> = new Set([
 export function contextSheetOf(pathname: string): string | null {
   const context = contextOf(pathname);
   if (context.startsWith("p/")) {
-    return /^\/p\/[^/]+\/(chat|docs|settings)(\/|$)/.test(pathname) ? context : null;
+    return /^\/p\/[^/]+\/(docs|settings)(\/|$)/.test(pathname) ? context : null;
   }
   return WITH_COLUMN.has(context) ? context : null;
 }

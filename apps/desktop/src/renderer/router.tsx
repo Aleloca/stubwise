@@ -53,7 +53,9 @@ import {
   AdminRolePage,
   AdminServerPage,
 } from "./pages/admin/AdminLayout";
-import type { FilterCriteria } from "./data/types";
+import type { FilterCriteria, Project } from "./data/types";
+import { useCompact } from "./layout/compact";
+import { ProjectChannelDirectory } from "./layout/ProjectColumn";
 import { parseCriteria } from "./domain/filters";
 import { TasksPage } from "./pages/tasks/TasksPage";
 import { AllFiltersPage } from "./pages/filters/AllFiltersPage";
@@ -721,9 +723,13 @@ const projectChatHref =
  * La sezione Chat del progetto (`/p/<CODE>/chat`): atterra sul «general»
  * del progetto. Lo stesso `ChannelView` e gli stessi letti della Chat.
  */
-function ProjectChatLanding({ projectId, code }: { projectId: string; code: string }) {
+function ProjectChatLanding({ project }: { project: Project }) {
   const { t } = useTranslation();
+  const { id: projectId, code } = project;
   const { data } = useChatChannels({ scope: "project", projectId });
+  // Nel compatto (tappa 2) i canali sono il primo livello della Chat del progetto.
+  const compact = useCompact();
+  if (compact) return <ProjectChannelDirectory project={project} />;
   if (!data) {
     return (
       <p role="status" className="p-8 text-sm text-ink-muted">
@@ -1032,7 +1038,7 @@ function ProjectSectionPage() {
   if (section === "requests") {
     return <RequestsPage key={`${project.code}:${viewer.personId}`} projectCode={project.code} />;
   }
-  if (section === "chat") return <ProjectChatLanding projectId={project.id} code={project.code} />;
+  if (section === "chat") return <ProjectChatLanding project={project} />;
   if (section === "automations") {
     return (
       <ProjectAutomationsPage
