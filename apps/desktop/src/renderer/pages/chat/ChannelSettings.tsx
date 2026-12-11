@@ -4,43 +4,17 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { useTranslation } from "react-i18next";
 import { featureIntegrated } from "../../data/integration";
 import { CHAT_EVENT_KINDS } from "../../data/chat/constants";
-import {
-  useArchiveChannel,
-  useChannelMembers,
-  useChatChannel,
-  useDeleteChannel,
-  useDepartments,
-  useInviteMembers,
-  useJoinChannel,
-  useLeaveChannel,
-  usePeople,
-  useProjects,
-  useRemoveMember,
-  useSessionPersonId,
-  useSetNotifyLevel,
-  useSetPublishedEvents,
-  useUpdateChannel,
-} from "../../data/queries";
+import { useArchiveChannel, useChannelMembers, useChatChannel, useDeleteChannel, useDepartments, useInviteMembers, useJoinChannel, useLeaveChannel, usePeople, useProjects, useRemoveMember, useSessionPersonId, useSetNotifyLevel, useSetPublishedEvents, useUpdateChannel } from "../../data/queries";
 import type { ChannelView, ChatEventKind, NotifyLevel, Person } from "../../data/types";
-import {
-  DOCKED_PANEL_QUERY,
-  DetailPanel,
-  forcesOverlay,
-  type DetailPanelMode,
-} from "../../layout/useDetailPanel";
-import { useMediaQuery } from "../../layout/useMediaQuery";
+import { DetailPanel, forcesOverlay, usePanelMode } from "../../layout/useDetailPanel";
+import { useCloseToParent } from "../../layout/backToParent";
+
 import { Dialog, inputClass } from "../../tasks-ui/Dialog";
 import { CheckBox } from "../../tasks-ui/Menu";
 import { useToast } from "../../tasks-ui/Toast";
 import { formatDate } from "../../notifications/time";
 import { primaryButton, secondaryButton } from "../tasks/controls";
-import {
-  CloseIcon,
-  Section,
-  ghostButton,
-  smallPrimary,
-  smallSecondary,
-} from "../task/parts";
+import { CloseIcon, Section, ghostButton, smallPrimary, smallSecondary } from "../task/parts";
 import { channelIdOf } from "./ChatColumn";
 import { useChannelName } from "./ChannelView";
 import { ChatAvatar } from "./MessageItem";
@@ -67,16 +41,14 @@ const dangerText =
 /** Montato dal layout accanto al thread: si apre su `?settings=1` in un canale. */
 export function ChannelSettingsHost() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { settings?: string; thread?: string };
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const channelId = channelIdOf(pathname);
   const personId = useSessionPersonId();
-  const wide = useMediaQuery(DOCKED_PANEL_QUERY);
-  const overlayOnly = forcesOverlay(pathname);
-  const mode: DetailPanelMode = wide && !overlayOnly ? "docked" : "overlay";
+  const mode = usePanelMode({ forceOverlay: forcesOverlay(pathname) });
+  const closeToParent = useCloseToParent();
   const close = () =>
-    void navigate({
+    closeToParent({
       to: ".",
       search: (prev: Record<string, unknown>) => ({ ...prev, settings: undefined }),
     } as never);

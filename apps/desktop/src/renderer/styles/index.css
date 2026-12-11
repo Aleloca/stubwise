@@ -9,6 +9,10 @@
 @source not "../**/*.test.{ts,tsx}";
 @source not "../test";
 
+/* Il formato compatto: la stessa soglia di `COMPACT_QUERY`
+   (`layout/compact.ts`, un test le tiene d'accordo). */
+@custom-variant compact (@media (max-width: 899px));
+
 /* Solo i colori del sistema: niente palette di default di Tailwind. */
 @theme inline {
   --color-*: initial;

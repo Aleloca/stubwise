@@ -12,7 +12,7 @@ import {
 import type { AutomationDetail, SimulationView } from "../../../data/types";
 import { useViewer } from "../../../data/viewing";
 import { useClaudeBeside } from "../../../layout/claudePanel/panelEvents";
-import { DOCKED_PANEL_QUERY, DetailPanel } from "../../../layout/useDetailPanel";
+import { DOCKED_PANEL_QUERY, DetailPanel, usePanelMode } from "../../../layout/useDetailPanel";
 import { prefersReducedMotion, useMediaQuery } from "../../../layout/useMediaQuery";
 import { PageError } from "../../../tasks-ui/PageStates";
 import { TurnOnDialog } from "../AutomationDialogs";
@@ -125,6 +125,7 @@ function Test({ detail, adoptSimId }: { detail: AutomationDetail; adoptSimId: st
   const flow = version.flow;
   const versionKey: number | "draft" = draft ? "draft" : version.n;
   const docked = useMediaQuery(DOCKED_PANEL_QUERY);
+  const panelMode = usePanelMode();
   const beside = useClaudeBeside();
 
   const numbers = useMemo(() => stepNumbers(flow.steps), [flow.steps]);
@@ -407,7 +408,7 @@ function Test({ detail, adoptSimId }: { detail: AutomationDetail; adoptSimId: st
         )}
         {!blockedBy && sim && (docked || panelOpen) && (
           <DetailPanel
-            mode={docked ? "docked" : "overlay"}
+            mode={panelMode}
             label={t("automations.test.summary.label")}
             // D2: accanto al riquadro di Claude l'anteprima è di 400 (claude-automations §6).
             defaultWidth={beside > 0 ? 400 : 480}

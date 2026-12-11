@@ -100,3 +100,19 @@ export const SearchIcon = () => (
     <path d="m10.5 10.5 3 3" />
   </Icon>
 );
+
+/** Il ‹ del formato compatto: torna al livello sopra. */
+export const BackIcon = () => (
+  <Icon>
+    <path d="M10 3.5 5.5 8l4.5 4.5" />
+  </Icon>
+);
+
+/** «Altro» nella barra in basso del formato compatto. */
+export const MoreIcon = () => (
+  <Icon>
+    <circle cx="3.5" cy="8" r="0.6" fill="currentColor" />
+    <circle cx="8" cy="8" r="0.6" fill="currentColor" />
+    <circle cx="12.5" cy="8" r="0.6" fill="currentColor" />
+  </Icon>
+);

@@ -4,8 +4,8 @@ import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useConfirmKey, useRejectKey, useVaultPending } from "../../data/queries";
 import type { PendingPersonView } from "../../data/vault/types";
-import { DetailPanel } from "../../layout/useDetailPanel";
-import { useMediaQuery } from "../../layout/useMediaQuery";
+import { DetailPanel, usePanelMode } from "../../layout/useDetailPanel";
+
 import { useToast } from "../../tasks-ui/Toast";
 import { dangerSolidButton, primaryButton, quietButton, secondaryButton } from "../tasks/controls";
 import { CREDENTIAL_PANEL_DOCKED_QUERY } from "./CredentialPanel";
@@ -67,12 +67,12 @@ export function PendingPanelHost() {
 
 function PendingPanel() {
   const { t } = useTranslation();
-  const docked = useMediaQuery(CREDENTIAL_PANEL_DOCKED_QUERY);
+  const mode = usePanelMode({ dockedQuery: CREDENTIAL_PANEL_DOCKED_QUERY });
   const pending = useVaultPending().data;
   const setPending = useSetPending();
   return (
     <DetailPanel
-      mode={docked ? "docked" : "overlay"}
+      mode={mode}
       label={t("vault.pending.title")}
       onClose={() => setPending(false)}
     >

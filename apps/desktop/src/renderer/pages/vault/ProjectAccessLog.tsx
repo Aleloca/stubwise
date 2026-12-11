@@ -1,9 +1,10 @@
-import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
+import { useRouterState, useSearch } from "@tanstack/react-router";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import { useAccessLog, useProject } from "../../data/queries";
-import { DetailPanel } from "../../layout/useDetailPanel";
-import { useMediaQuery } from "../../layout/useMediaQuery";
+import { DetailPanel, usePanelMode } from "../../layout/useDetailPanel";
+import { useCloseToParent } from "../../layout/backToParent";
+
 import { quietButton } from "../tasks/controls";
 import { AccessLogList } from "./AccessLogList";
 import { CREDENTIAL_PANEL_DOCKED_QUERY } from "./CredentialPanel";
@@ -26,21 +27,21 @@ export function ProjectAccessLogHost() {
 
 function ProjectAccessLogPanel({ code }: { code: string }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
-  const docked = useMediaQuery(CREDENTIAL_PANEL_DOCKED_QUERY);
+  const mode = usePanelMode({ dockedQuery: CREDENTIAL_PANEL_DOCKED_QUERY });
   const project = useProject(code).data;
   const log = useAccessLog(project?.id);
+  const closeToParent = useCloseToParent();
   const close = useCallback(
     () =>
-      void navigate({
+      closeToParent({
         to: ".",
         search: ((prev: Record<string, unknown>) => ({ ...prev, log: undefined })) as never,
       }),
-    [navigate],
+    [closeToParent],
   );
   return (
     <DetailPanel
-      mode={docked ? "docked" : "overlay"}
+      mode={mode}
       label={t("vault.sectionMenu.panel", { code })}
       onClose={close}
     >

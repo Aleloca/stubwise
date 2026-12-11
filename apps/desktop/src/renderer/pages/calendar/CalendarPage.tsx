@@ -1,30 +1,13 @@
-import {
-  eventDayKey,
-  localDayKey,
-  rangeForView,
-  stepAnchor,
-  weekDays,
-  startOfLocalDay,
-  type CalendarView,
-} from "@stubwise/shared";
+import { eventDayKey, localDayKey, rangeForView, stepAnchor, weekDays, startOfLocalDay, type CalendarView } from "@stubwise/shared";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { isAppBuild } from "../../data/build";
 import { now } from "../../data/dates";
-import {
-  calendarReadWindow,
-  useCalendarEvent,
-  useCalendarEvents,
-  useCalendars,
-  useGoogleAccount,
-  useMoveEvent,
-  useRetryEventSave,
-  useProjects,
-} from "../../data/queries";
+import { calendarReadWindow, useCalendarEvent, useCalendarEvents, useCalendars, useGoogleAccount, useMoveEvent, useRetryEventSave, useProjects } from "../../data/queries";
 import { onBeforePersonaChange } from "../../data/session";
 import type { CalendarEventDetail, CalendarEventView, CalendarScope } from "../../data/types";
-import { DOCKED_PANEL_QUERY, DetailPanel } from "../../layout/useDetailPanel";
+import { DetailPanel, usePanelMode } from "../../layout/useDetailPanel";
 import { useMediaQuery } from "../../layout/useMediaQuery";
 import { hasModKey } from "../../platform/platform";
 import { PageError } from "../../tasks-ui/PageStates";
@@ -39,16 +22,7 @@ import { occurrenceLabel, rangeLabel, shortDate, timeLabel } from "./calendarFor
 import { MoveToDialog } from "./MoveToDialog";
 import { openOnGoogle } from "../mail/mailFeatures";
 import { CALENDAR_HOME } from "./googleLinks";
-import {
-  calendarSearch,
-  canStep,
-  clampDay,
-  resolveCalendar,
-  touchesEdge,
-  viewSpan,
-  windowDays,
-  type CalendarSearch,
-} from "./calendarParams";
+import { calendarSearch, canStep, clampDay, resolveCalendar, touchesEdge, viewSpan, windowDays, type CalendarSearch } from "./calendarParams";
 import { CalendarToolbar } from "./CalendarToolbar";
 import { calendarWrites } from "./calendarWrites";
 import { EventDetail } from "./EventDetail";
@@ -79,7 +53,7 @@ export function CalendarPage() {
   const account = useGoogleAccount();
   const connected = !!account.data;
   const wide = useMediaQuery(WIDE_QUERY);
-  const docked = useMediaQuery(DOCKED_PANEL_QUERY);
+  const panelMode = usePanelMode();
   const win = useMemo(() => windowDays(calendarReadWindow()), []);
   const nowIso = now();
   const today = localDayKey(new Date(nowIso));
@@ -286,7 +260,7 @@ export function CalendarPage() {
   const edge = touchesEdge(view, anchor, win);
   const empty = events.isSuccess && shown.length === 0;
   const panelOpen = !!(search.event || search.series);
-  const mode = docked ? "docked" : "overlay";
+  const mode = panelMode;
 
   return (
     <section data-calendar-page className="flex h-full min-h-0">

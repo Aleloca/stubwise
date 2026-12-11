@@ -6,6 +6,7 @@ import { state } from "../../data/store";
 import { grantProjectRole, resetViewerGrants } from "../../data/viewer";
 import { serversVisibleTo } from "../../data/servers/visibility";
 import { setLanguage } from "../../i18n";
+import { COMPACT_QUERY } from "../../layout/compact";
 import { DOCKED_PANEL_QUERY } from "../../layout/useDetailPanel";
 import { expectNoDeploy } from "../../test/noDeploy";
 import { renderRoute } from "../../test/renderRoute";
@@ -213,6 +214,22 @@ describe("Releases — il pannello di una PR", () => {
     await openSection("p-marco", "/p/AUD/releases?pr=opr-aud-246");
     const panel = await screen.findByRole("region", { name: "Pull request audin-app#246" });
     expect(panel.closest("[data-mode]")).toHaveAttribute("data-mode", "docked");
+  });
+
+  it("ruotando il telefono il pannello resta aperto e cambia modo: tutto schermo ↔ agganciato", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    setMatchMedia(DOCKED_PANEL_QUERY, false);
+    setMatchMedia(PR_PANEL_DOCKED_QUERY, false);
+    const router = await openSection("p-marco", "/p/AUD/releases?pr=opr-aud-246");
+    const panel = await screen.findByRole("dialog", { name: "Pull request audin-app#246" });
+    expect(panel).toHaveAttribute("data-mode", "fullscreen");
+    act(() => {
+      setMatchMedia(COMPACT_QUERY, false);
+      setMatchMedia(PR_PANEL_DOCKED_QUERY, true);
+    });
+    const docked = await screen.findByRole("region", { name: "Pull request audin-app#246" });
+    expect(docked).toHaveAttribute("data-mode", "docked");
+    expect(router.state.location.search).toMatchObject({ pr: "opr-aud-246" });
   });
 
   it("40 problemi: i primi 8 e «Show all 40», poi tutti leggibili", async () => {

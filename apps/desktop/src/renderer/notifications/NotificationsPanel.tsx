@@ -1,3 +1,4 @@
+import { useCompact } from "../layout/compact";
 import { useRouter } from "@tanstack/react-router";
 import {
   useCallback,
@@ -60,6 +61,7 @@ export function NotificationsPanel() {
 }
 
 function Panel({ onClose }: { onClose: () => void }) {
+  const compact = useCompact();
   const { t } = useTranslation();
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("new");
@@ -208,7 +210,13 @@ function Panel({ onClose }: { onClose: () => void }) {
       onKeyDown={onKeyDown}
       // Sopra il pannello della task e il riquadro di Claude, che coprono la
       // pagina anch'essi a `z-40`: viene dopo di loro (portal in fondo al body).
-      className="panel-enter fixed inset-y-0 right-0 z-40 flex w-[400px] max-w-full flex-col border-l border-rule-strong bg-surface text-ink"
+      // Nel formato compatto, a tutto schermo (aree sicure comprese).
+      data-sheet={compact ? "fullscreen" : undefined}
+      className={
+        compact
+          ? "fixed inset-0 z-40 flex flex-col bg-surface pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-ink"
+          : "panel-enter fixed inset-y-0 right-0 z-40 flex w-[400px] max-w-full flex-col border-l border-rule-strong bg-surface text-ink"
+      }
     >
       <div className="flex h-14 shrink-0 items-center justify-between border-b border-rule pr-3 pl-4">
         <h2 className="text-lg font-semibold text-ink">{t("notifications.title")}</h2>

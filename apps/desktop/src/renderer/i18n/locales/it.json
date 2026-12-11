@@ -14793,5 +14793,14 @@
       }
     },
     "deletedRole": "Ruolo eliminato"
+  },
+  "compact": {
+    "back": "Indietro",
+    "tabs": "Sezioni",
+    "projects": "Progetti",
+    "more": "Altro",
+    "mine": "Tue",
+    "settings": "Impostazioni",
+    "close": "Chiudi"
   }
 }

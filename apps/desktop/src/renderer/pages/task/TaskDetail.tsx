@@ -1,17 +1,13 @@
 import { featureIntegrated } from "../../data/integration";
-import { Link, useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
+import { Link, useRouterState, useSearch } from "@tanstack/react-router";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useStalled, useTask, useTaskDesignPlan } from "../../data/queries";
 import type { Task } from "../../data/types";
 import { can, useViewer } from "../../data/viewing";
-import {
-  DETAIL_PANEL_MIN_WIDTH,
-  DOCKED_PANEL_QUERY,
-  DetailPanel,
-  forcesOverlay,
-} from "../../layout/useDetailPanel";
-import { useMediaQuery } from "../../layout/useMediaQuery";
+import { DETAIL_PANEL_MIN_WIDTH, DetailPanel, forcesOverlay, usePanelMode } from "../../layout/useDetailPanel";
+import { useCloseToParent } from "../../layout/backToParent";
+
 import { PageError } from "../../tasks-ui/PageStates";
 import { BackToEvent } from "../calendar/meetingParts";
 import { Conversation } from "../claude/conversation/Conversation";
@@ -35,24 +31,23 @@ import { TechnicalSection } from "./TechnicalSection";
  */
 export function TaskDetailHost() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { task?: string; recordDecision?: string };
-  const wide = useMediaQuery(DOCKED_PANEL_QUERY);
   const overlayOnly = useRouterState({ select: (s) => forcesOverlay(s.location.pathname) });
-  const docked = wide && !overlayOnly;
+  const mode = usePanelMode({ forceOverlay: overlayOnly });
   const code = search.task;
+  const closeToParent = useCloseToParent();
   const close = useCallback(() => {
-    void navigate({
+    closeToParent({
       to: ".",
       search: (prev: Record<string, unknown>) => ({ ...prev, task: undefined }),
     } as never);
-  }, [navigate]);
+  }, [closeToParent]);
   // Con «Record a decision» aperto dal link di Claude (area 10a) `task` è la
   // task scelta nel dialogo, non un pannello da aprire.
   if (!code || search.recordDecision) return null;
   return (
     <DetailPanel
-      mode={docked ? "docked" : "overlay"}
+      mode={mode}
       label={t("taskDetail.label", { code })}
       onClose={close}
     >

@@ -8,6 +8,9 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { useTranslation } from "react-i18next";
+import { useCompact } from "../layout/compact";
+import { BackIcon } from "../layout/icons";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -71,6 +74,10 @@ export function Dialog({
   const keepRef = useRef<HTMLButtonElement>(null);
   const asking = confirming && confirmDiscard !== undefined;
   const dismiss = () => (confirmDiscard ? setConfirming(true) : onClose());
+  // Nel formato compatto è un foglio a tutto schermo: ‹ in testa per
+  // chiudere (passa dalla stessa conferma di Esc), il piede in fondo.
+  const compact = useCompact();
+  const { t } = useTranslation();
 
   useEffect(() => {
     if (asking) keepRef.current?.focus();
@@ -121,7 +128,7 @@ export function Dialog({
 
   return createPortal(
     <div
-      className="palette-backdrop fixed inset-0 z-50 overflow-y-auto bg-[var(--scrim)] px-4"
+      className={`palette-backdrop fixed inset-0 z-50 overflow-y-auto bg-[var(--scrim)] ${compact ? "" : "px-4"}`}
       onMouseDown={(e) => {
         downOnBackdrop.current = e.target === e.currentTarget;
       }}
@@ -136,13 +143,33 @@ export function Dialog({
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
         onKeyDown={onKeyDown}
-        style={{ width }}
-        className={`palette-enter mx-auto my-[10vh] flex max-w-full flex-col rounded-xl border border-rule-strong bg-surface text-ink shadow-[0_24px_48px_-16px_oklch(0_0_0/0.45)] ${scrollBody ? "max-h-[80vh]" : ""} ${className}`}
+        data-sheet={compact ? "fullscreen" : undefined}
+        style={compact ? undefined : { width }}
+        className={
+          compact
+            ? // Le classi del chiamante sono larghezze per la finestra: nel foglio non valgono.
+              "fixed inset-0 flex flex-col bg-surface pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-ink"
+            : `palette-enter mx-auto my-[10vh] flex max-w-full flex-col rounded-xl border border-rule-strong bg-surface text-ink shadow-[0_24px_48px_-16px_oklch(0_0_0/0.45)] ${scrollBody ? "max-h-[80vh]" : ""} ${className}`
+        }
       >
-        <header className="flex shrink-0 flex-col gap-1 px-5 pt-5 pb-4">
-          <h2 id={titleId} className="text-lg font-semibold text-ink">
-            {title}
-          </h2>
+        <header
+          className={`flex shrink-0 flex-col gap-1 ${compact ? "border-b border-rule px-4 pt-1 pb-3" : "px-5 pt-5 pb-4"}`}
+        >
+          <div className="flex items-center gap-1">
+            {compact && (
+              <button
+                type="button"
+                aria-label={t("compact.close")}
+                onClick={dismiss}
+                className="-ml-3 grid size-11 shrink-0 place-items-center text-ink-muted outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              >
+                <BackIcon />
+              </button>
+            )}
+            <h2 id={titleId} className="min-w-0 text-lg font-semibold text-ink">
+              {title}
+            </h2>
+          </div>
           {description && (
             <p id={descriptionId} className="text-sm text-ink-muted">
               {description}
@@ -151,7 +178,7 @@ export function Dialog({
         </header>
         <div
           data-dialog-body=""
-          className={`flex flex-col gap-4 px-5 pb-5 ${scrollBody ? "min-h-0 flex-1 overflow-y-auto" : ""}`}
+          className={`flex flex-col gap-4 px-5 pb-5 ${scrollBody || compact ? "min-h-0 flex-1 overflow-y-auto" : ""} ${compact ? "pt-4" : ""}`}
         >
           {children}
         </div>

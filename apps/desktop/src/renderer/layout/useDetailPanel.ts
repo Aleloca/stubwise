@@ -5,15 +5,22 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useViewer } from "../data/viewing";
+import { useCompact } from "./compact";
+import { BackIcon } from "./icons";
 import { useMediaQuery } from "./useMediaQuery";
 
-export type DetailPanelMode = "docked" | "overlay";
+/**
+ * Affiancato all'area di lavoro, sovrapposto a destra, o — nel formato
+ * compatto (sotto i 900 px) — a tutto schermo fra testata e barra in basso.
+ */
+export type DetailPanelMode = "docked" | "overlay" | "fullscreen";
 
 /** Da questa larghezza in su il pannello sta accanto all'area di lavoro. */
 export const DOCKED_PANEL_QUERY = "(min-width: 1200px)";
@@ -27,10 +34,35 @@ export function forcesOverlay(pathname: string): boolean {
   return /^\/(p\/[^/]+\/)?planning\/?$/.test(pathname);
 }
 
+// Quanti pannelli a tutto schermo sono aperti: la testata compatta, finché
+// ce n'è uno, non mostra il suo ‹ (il pannello ha il proprio, e chiudere
+// viene prima di salire di livello).
+let fullscreenOpen = 0;
+const fullscreenListeners = new Set<() => void>();
+function setFullscreenOpen(delta: number) {
+  fullscreenOpen += delta;
+  for (const l of fullscreenListeners) l();
+}
+
+/** Vero finché un pannello di dettaglio è aperto a tutto schermo. */
+export function useFullscreenPanelOpen(): boolean {
+  return useSyncExternalStore(
+    (l) => {
+      fullscreenListeners.add(l);
+      return () => fullscreenListeners.delete(l);
+    },
+    () => fullscreenOpen > 0,
+    () => false,
+  );
+}
+
 export const DETAIL_PANEL_MIN_WIDTH = 320;
 export const DETAIL_PANEL_MAX_WIDTH = 640;
 /** Larghezza di partenza, finché chi guarda non l'ha cambiata. */
-const DEFAULT_WIDTH: Record<DetailPanelMode, number> = { docked: 360, overlay: 400 };
+const DEFAULT_WIDTH: Record<Exclude<DetailPanelMode, "fullscreen">, number> = {
+  docked: 360,
+  overlay: 400,
+};
 /** Passo delle frecce sul bordo. */
 const KEY_STEP = 16;
 
@@ -71,23 +103,45 @@ export interface DetailPanelState {
 }
 
 /**
- * Apertura del pannello di dettaglio e la sua modalità: affiancato
- * (`docked`) da 1200 px di larghezza, sovrapposto (`overlay`) sotto. La
+ * Il modo di un pannello, deciso in UN posto per tutti gli host: a tutto
+ * schermo nel formato compatto (vince su tutto), altrimenti affiancato se
+ * `dockedQuery` corrisponde (di default `DOCKED_PANEL_QUERY`; la PR e la
+ * credenziale hanno la loro, 1024) e il pannello non è forzato sovrapposto
+ * (Planning), altrimenti sovrapposto. Segue la finestra dal vivo.
+ */
+export function usePanelMode(opts?: {
+  dockedQuery?: string;
+  forceOverlay?: boolean;
+}): DetailPanelMode {
+  const compact = useCompact();
+  const docked = useMediaQuery(opts?.dockedQuery ?? DOCKED_PANEL_QUERY);
+  if (compact) return "fullscreen";
+  return docked && !opts?.forceOverlay ? "docked" : "overlay";
+}
+
+/**
+ * Apertura del pannello di dettaglio e la sua modalità (`usePanelMode`). La
  * modalità segue la finestra mentre il pannello è aperto.
  */
 export function useDetailPanel(initialOpen = false): DetailPanelState {
   const [isOpen, setOpen] = useState(initialOpen);
-  const docked = useMediaQuery(DOCKED_PANEL_QUERY);
+  const mode = usePanelMode();
   const open = useCallback(() => setOpen(true), []);
   const close = useCallback(() => setOpen(false), []);
   const toggle = useCallback(() => setOpen((v) => !v), []);
-  return { isOpen, mode: docked ? "docked" : "overlay", open, close, toggle };
+  return { isOpen, mode, open, close, toggle };
 }
 
 const MODE_CLASS: Record<DetailPanelMode, string> = {
   docked: "relative h-full shrink-0 border-l border-rule bg-surface",
   overlay:
     "panel-enter fixed inset-y-0 right-0 z-40 max-w-[100vw] border-l border-rule-strong bg-surface",
+  // Fra la testata e la barra in basso del guscio compatto, che ne scrivono
+  // le altezze nelle variabili (0 fuori dal guscio): `fixed` e non
+  // `absolute`, perché alcuni pannelli stanno dentro una pagina con un
+  // proprio contenitore posizionato (Calendario, costruttore).
+  fullscreen:
+    "fixed inset-x-0 top-[var(--compact-top,0px)] bottom-[var(--compact-bottom,0px)] z-40 bg-surface pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]",
 };
 
 /** Un dialogo modale aperto (la palette ⌘K) ha la precedenza su Esc. */
@@ -145,7 +199,13 @@ export function DetailPanel({
   const personId = useViewer().viewer.personId;
   const storageKey = detailPanelWidthKey(personId);
   const [stored, setStored] = useState<number | null>(() => readWidth(storageKey));
-  const width = stored ?? defaultWidth ?? DEFAULT_WIDTH[mode];
+  const fullscreen = mode === "fullscreen";
+  useEffect(() => {
+    if (!fullscreen) return;
+    setFullscreenOpen(1);
+    return () => setFullscreenOpen(-1);
+  }, [fullscreen]);
+  const width = stored ?? defaultWidth ?? DEFAULT_WIDTH[fullscreen ? "overlay" : mode];
   const panel = useRef<HTMLElement>(null);
   const drag = useRef<{ x: number; width: number; pointerId: number } | null>(null);
 
@@ -170,7 +230,7 @@ export function DetailPanel({
   // di finestra a pannello aperto non lo sposta.
   const openedAs = useRef(mode);
   useLayoutEffect(() => {
-    if (openedAs.current !== "overlay") return;
+    if (openedAs.current === "docked") return;
     const origin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const el = panel.current;
     el?.focus();
@@ -244,22 +304,53 @@ export function DetailPanel({
     }),
   });
 
+  // A tutto schermo: niente maniglia (non c'è larghezza da scegliere), una
+  // testata col ‹ che chiude, 44×44 come ogni bersaglio del compatto.
+  const backLabel = t("compact.back");
+  const backBar = createElement(
+    "div",
+    { className: "flex h-11 shrink-0 items-center border-b border-rule pr-2" },
+    createElement(
+      "button",
+      {
+        type: "button",
+        onClick: onClose,
+        "aria-label": backLabel,
+        title: backLabel,
+        className:
+          "flex size-11 items-center justify-center text-ink-muted outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-focus",
+      },
+      createElement(BackIcon),
+    ),
+    createElement(
+      "span",
+      { className: "min-w-0 truncate text-sm font-semibold text-ink" },
+      label,
+    ),
+  );
+
+  const asDialog = mode !== "docked";
   return createElement(
     "section",
     {
       ref: panel,
-      // Affiancato è una regione della pagina; sovrapposto copre il lavoro
-      // (senza bloccarlo: non modale) e si annuncia come dialogo.
-      role: mode === "overlay" ? "dialog" : undefined,
+      // Affiancato è una regione della pagina; sovrapposto (o a tutto
+      // schermo) copre il lavoro e si annuncia come dialogo.
+      role: asDialog ? "dialog" : undefined,
+      // A tutto schermo testata e barra in basso restano toccabili: non è modale.
       "aria-modal": mode === "overlay" && modal ? "true" : undefined,
       "aria-label": label,
       "data-mode": mode,
       "data-detail-panel": "",
       tabIndex: -1,
-      style: mode === "overlay" && top !== undefined ? { width, top } : { width },
+      style: fullscreen
+        ? undefined
+        : mode === "overlay" && top !== undefined
+          ? { width, top }
+          : { width },
       className: `flex min-h-0 flex-col outline-none ${MODE_CLASS[mode]}`,
     },
-    handle,
+    fullscreen ? backBar : handle,
     createElement("div", { className: "flex min-h-0 flex-1 flex-col overflow-auto" }, children),
   );
 }

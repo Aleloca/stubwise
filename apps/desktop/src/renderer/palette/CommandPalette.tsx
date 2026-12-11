@@ -1,3 +1,4 @@
+import { useCompact } from "../layout/compact";
 import { isIntegrated } from "../data/integration";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import {
@@ -235,6 +236,7 @@ export function CommandPalette() {
 }
 
 function PaletteDialog({ onClose }: { onClose: () => void }) {
+  const compact = useCompact();
   const { t, i18n } = useTranslation();
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -1136,7 +1138,14 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
         aria-modal="true"
         aria-label={t("palette.label")}
         onKeyDown={onKeyDown}
-        className="palette-enter mx-auto mt-[12vh] flex max-h-[min(560px,76vh)] w-[640px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-xl border border-rule-strong bg-surface text-ink shadow-[0_24px_48px_-16px_oklch(0_0_0/0.45)]"
+        // Nel formato compatto è un foglio a tutto schermo, con «Chiudi» in
+        // testa (sul telefono non c'è Esc).
+        data-sheet={compact ? "fullscreen" : undefined}
+        className={
+          compact
+            ? "fixed inset-0 flex flex-col overflow-hidden bg-surface pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-ink"
+            : "palette-enter mx-auto mt-[12vh] flex max-h-[min(560px,76vh)] w-[640px] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-xl border border-rule-strong bg-surface text-ink shadow-[0_24px_48px_-16px_oklch(0_0_0/0.45)]"
+        }
       >
         <div className="flex h-13 shrink-0 items-center gap-3 border-b border-rule px-4">
           <span className="text-ink-muted">
@@ -1190,6 +1199,15 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
             }}
             className="h-full min-w-0 flex-1 bg-transparent text-lg text-ink outline-none placeholder:text-ink-faint focus-visible:outline-none"
           />
+          {compact && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="-mr-2 flex min-h-11 shrink-0 items-center px-2 text-sm font-medium text-ink-muted outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            >
+              {t("compact.close")}
+            </button>
+          )}
         </div>
 
         <div

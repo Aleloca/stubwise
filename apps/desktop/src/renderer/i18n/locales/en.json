@@ -14793,5 +14793,14 @@
       }
     },
     "deletedRole": "Deleted role"
+  },
+  "compact": {
+    "back": "Back",
+    "tabs": "Sections",
+    "projects": "Projects",
+    "more": "More",
+    "mine": "Yours",
+    "settings": "Settings",
+    "close": "Close"
   }
 }

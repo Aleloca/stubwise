@@ -1,25 +1,14 @@
 import { isAppBuild } from "../../data/build";
 import { featureIntegrated } from "../../data/integration";
-import { useBlocker, useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
+import { useBlocker, useRouterState, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { canSeeAdminSection } from "../../data/adminSections";
-import {
-  useAdminDepartments,
-  useAdminPeople,
-  useDeleteDepartment,
-  useTaskCount,
-  useDepartmentPreview,
-  useSaveDepartment,
-  useSessionPersonId,
-  useUpdateDepartment,
-  type DepartmentPreview,
-  type DepartmentView,
-  type PersonRow,
-} from "../../data/queries";
+import { useAdminDepartments, useAdminPeople, useDeleteDepartment, useTaskCount, useDepartmentPreview, useSaveDepartment, useSessionPersonId, useUpdateDepartment, type DepartmentPreview, type DepartmentView, type PersonRow } from "../../data/queries";
 import { useViewer } from "../../data/viewing";
-import { DOCKED_PANEL_QUERY, DetailPanel } from "../../layout/useDetailPanel";
-import { useMediaQuery } from "../../layout/useMediaQuery";
+import { DetailPanel, usePanelMode } from "../../layout/useDetailPanel";
+import { useCloseToParent } from "../../layout/backToParent";
+
 import { useReauth } from "../../layout/useReauth";
 import { Dialog, inputClass } from "../../tasks-ui/Dialog";
 import { CheckBox, RadioDot, itemClass } from "../../tasks-ui/Menu";
@@ -29,15 +18,7 @@ import { CloseIcon, InlineConfirm } from "../task/parts";
 import { Chevron, MenuButton, dangerSolidButton, primaryButton, quietButton, secondaryButton } from "../tasks/controls";
 import { ColorChoice, departmentInvalid } from "./DepartmentsPage";
 import { PermissionTable } from "./PermissionTable";
-import {
-  AdminAvatar,
-  DeptSwatch,
-  SaveBar,
-  useGiveBlock,
-  useMissingWords,
-  useRefusalWords,
-  type UiRefusal,
-} from "./parts";
+import { AdminAvatar, DeptSwatch, SaveBar, useGiveBlock, useMissingWords, useRefusalWords, type UiRefusal } from "./parts";
 
 // Il pannello di un reparto (shape admin-people.md, «Departments», [PE 7]):
 // nome e colore si salvano subito; persone, Home e permessi in una bozza che
@@ -55,23 +36,23 @@ import {
  */
 export function DepartmentPanelHost() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const { viewer } = useViewer();
   const search = useSearch({ strict: false }) as { department?: string };
   const onPage = useRouterState({
     select: (s) => s.location.pathname === "/admin/departments",
   });
-  const wide = useMediaQuery(DOCKED_PANEL_QUERY);
+  const mode = usePanelMode();
   const personId = useSessionPersonId();
   const allowed = onPage && canSeeAdminSection(viewer, "departments");
   const departments = useAdminDepartments(allowed && !!search.department);
+  const closeToParent = useCloseToParent();
   const close = useCallback(() => {
-    void navigate({
+    closeToParent({
       to: "/admin/$section",
       params: { section: "departments" },
       search: ((prev: Record<string, unknown>) => ({ ...prev, department: undefined })) as never,
     });
-  }, [navigate]);
+  }, [closeToParent]);
   const [viewerId, setViewerId] = useState(personId);
   useEffect(() => {
     if (viewerId !== personId) {
@@ -90,7 +71,7 @@ export function DepartmentPanelHost() {
   if (!department) return null;
   return (
     <DetailPanel
-      mode={wide ? "docked" : "overlay"}
+      mode={mode}
       label={t("admin.department.panelLabel", { name: department.name })}
       onClose={close}
     >

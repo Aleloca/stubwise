@@ -111,6 +111,8 @@ import { CredentialsSection } from "./pages/vault/CredentialsSection";
 import { ConversationNotFound, SupportPage } from "./pages/support/SupportPage";
 import { PageError } from "./tasks-ui/PageStates";
 import { useSupportConversation } from "./data/queries";
+import { trackNavigation } from "./layout/backToParent";
+import { MorePage } from "./pages/more/MorePage";
 
 /** La ricerca che ogni route accetta (`?task=` apre il pannello, gli altri li montano i dialoghi). */
 export interface AppSearch {
@@ -658,6 +660,12 @@ const appRoutes = APP_ROUTES.map((name) =>
  * legge `MailPage` dai parametri; qui non si disegna nulla.
  */
 const mailRoute = appRoutes[APP_ROUTES.indexOf("mail")]!;
+
+/**
+ * «Altro» del formato compatto (`/more`): sopra i 900 px rimanda alla Home.
+ * Non è una destinazione del binario (non sta in `APP_ROUTES`).
+ */
+const moreRoute = createRoute({ getParentRoute: () => rootRoute, path: "/more", component: MorePage });
 const mailThreadRoute = createRoute({
   getParentRoute: () => mailRoute,
   path: "$threadId",
@@ -1622,6 +1630,7 @@ const routeTree = rootRoute.addChildren([
   emailChangeRoute,
   setupRoute,
   ...appRoutes.map((r) => (r === mailRoute ? mailRoute.addChildren([mailThreadRoute]) : r)),
+  moreRoute,
   conversationRoute,
   preferencesSectionRoute,
   adminSectionRoute,
@@ -1665,7 +1674,11 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 export function createAppRouter(history: RouterHistory) {
-  return createRouter({ routeTree, history });
+  const router = createRouter({ routeTree, history });
+  // La traccia della cronologia: chiudere un pannello nel formato compatto
+  // torna indietro quando la voce prima è il livello sopra (backToParent.ts).
+  trackNavigation(router);
+  return router;
 }
 
 declare module "@tanstack/react-router" {

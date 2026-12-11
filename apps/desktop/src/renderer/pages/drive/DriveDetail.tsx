@@ -1,27 +1,11 @@
-import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
+import { useRouterState, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  useChatChannels,
-  useConnectGoogle,
-  useDeleteDriveFile,
-  useDriveFile,
-  useFolderLinks,
-  usePeople,
-  useProjects,
-  useRemoveGoogleFile,
-  useRetryExtraction,
-  useSessionPersonId,
-  useSetDriveHidden,
-} from "../../data/queries";
+import { useChatChannels, useConnectGoogle, useDeleteDriveFile, useDriveFile, useFolderLinks, usePeople, useProjects, useRemoveGoogleFile, useRetryExtraction, useSessionPersonId, useSetDriveHidden } from "../../data/queries";
 import type { DriveFileDetail, DriveOpen } from "../../data/types";
-import {
-  DOCKED_PANEL_QUERY,
-  DetailPanel,
-  forcesOverlay,
-  type DetailPanelMode,
-} from "../../layout/useDetailPanel";
-import { useMediaQuery } from "../../layout/useMediaQuery";
+import { DetailPanel, forcesOverlay, usePanelMode } from "../../layout/useDetailPanel";
+import { useCloseToParent } from "../../layout/backToParent";
+
 import { formatDate, formatDateTime } from "../../notifications/time";
 import { Dialog } from "../../tasks-ui/Dialog";
 import { itemClass } from "../../tasks-ui/Menu";
@@ -37,15 +21,7 @@ import { previewKind } from "./driveFilters";
 import { GoogleCard, PreviewThumb, useDriveOpeners, viewItemsFor } from "./FilePreview";
 import { ShareToChatDialog, writableChannels } from "./ShareToChat";
 import { formatSize, modifiedLabel } from "./format";
-import {
-  DownloadGlyph,
-  ErrorGlyph,
-  ExternalGlyph,
-  OpenGlyph,
-  Spinner,
-  TypeGlyph,
-  UnavailableGlyph,
-} from "./glyphs";
+import { DownloadGlyph, ErrorGlyph, ExternalGlyph, OpenGlyph, Spinner, TypeGlyph, UnavailableGlyph } from "./glyphs";
 
 // Il pannello di dettaglio di un file (`?file=AUD-F7`, shape drive.md §6):
 // stessa meccanica del dettaglio della task — affiancato da 1200 px,
@@ -59,17 +35,16 @@ const HISTORY_PREVIEW = 10;
 
 export function DriveDetailHost() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { file?: string };
   const personId = useSessionPersonId();
-  const wide = useMediaQuery(DOCKED_PANEL_QUERY);
   const overlayOnly = useRouterState({ select: (s) => forcesOverlay(s.location.pathname) });
-  const mode: DetailPanelMode = wide && !overlayOnly ? "docked" : "overlay";
+  const mode = usePanelMode({ forceOverlay: overlayOnly });
   const code = search.file;
 
+  const closeToParent = useCloseToParent();
   const close = useCallback(
     (focusRow = true) => {
-      void navigate({
+      closeToParent({
         to: ".",
         search: (prev: Record<string, unknown>) => ({ ...prev, file: undefined }),
       } as never);
@@ -81,7 +56,7 @@ export function DriveDetailHost() {
         );
       }
     },
-    [navigate, code],
+    [closeToParent, code],
   );
 
   // Cambio di persona: il pannello si chiude, e niente della persona di prima
