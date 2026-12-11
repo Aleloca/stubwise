@@ -9572,3 +9572,35 @@ deploy o di un rollback che la tocca.
 
   **Limite noto**: un messaggio di chat che cita «OLD-12», modificato
   dopo il cambio, può perdere la citazione.
+
+- **«Il sito comodo dal telefono, tappa 1: il guscio» (11 dic 2026)**: ramo
+  `feat/web-mobile-tappa1`, PR #208. Design
+  `docs/plans/2026-12-10-web-mobile-design.md`, piano della tappa accanto.
+  Sotto i 900 px di larghezza (`COMPACT_QUERY`, variante CSS `compact:`)
+  il renderer mostra il formato compatto:
+  - barra in basso (Home, Posta, Chat, Progetti, Altro) con i pallini del
+    binario; sparisce con la tastiera aperta;
+  - testata con ‹, titolo, Claude, ricerca e campanella; ▾ sul titolo apre
+    la colonna di oggi (provvisorio, fino alle tappe 2–5);
+  - pagina Altro (`/more`, sopra la soglia rimanda alla Home);
+  - pillole delle sezioni dentro un progetto;
+  - pannelli di dettaglio, dialoghi, palette, notifiche e riquadro di
+    Claude a tutto schermo; nel compatto chiudere torna indietro nella
+    cronologia.
+
+  Sopra i 900 px non cambia niente; l'app desktop (Electron, larghezza
+  minima 1024) non vede mai il formato compatto.
+
+  **Solo `caddy`.** Nessuna migrazione, nessuna env, nessun changeset.
+  L'app desktop installata non cambia (non può scendere sotto i 1024 px).
+
+  **Rollback**: discesa d'immagine di `caddy` sicura.
+
+  **Limiti noti** (nel registro dei rimandi):
+  - attraversare la soglia (ruotare il telefono, stringere la finestra)
+    rimonta la pagina: indirizzo e pannello restano, il testo non salvato
+    si perde;
+  - Home, Drive del progetto e `/vault` sforano ancora un po' in
+    larghezza (tappe 2, 4, 5);
+  - il piede dei dialoghi resta in fondo;
+  - dentro un progetto ci sono due campanelle che si somigliano (tappa 2).
