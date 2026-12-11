@@ -9674,6 +9674,12 @@ deploy o di un rollback che la tocca.
   le rotte che la persona di default non vede. Sopra i 900 px non cambia
   niente, salvo la barra del server che sul Mac scorreva di 1 px.
 
+  Gli stili condivisi dei bottoni hanno un minimo di 44 px nel compatto:
+  vale anche per Posta, Chat, Tasks e Calendario (tappe 2–3), dove i
+  bottoni diventano solo più alti. `check:compact` misura i bersagli e
+  fallisce sotto i 44 px sulle rotte della tappa 4; sulle tappe 1–3 per ora
+  è solo un indicatore.
+
   **Solo `caddy`.** Nessuna migrazione, nessuna env, nessun changeset.
 
   **Rollback**: discesa d'immagine di `caddy` sicura (tornando alla tappa 3
