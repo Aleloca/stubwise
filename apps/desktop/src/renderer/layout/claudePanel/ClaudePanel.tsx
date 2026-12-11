@@ -1,3 +1,4 @@
+import { useCompact } from "../compact";
 import { featureIntegrated } from "../../data/integration";
 import { ComingSoonBlock } from "../../pages/Placeholder";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
@@ -146,6 +147,9 @@ export function ClaudePanelHost() {
   const panel = useRef<HTMLElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const wide = useMediaQuery(WIDE_QUERY);
+  // Nel formato compatto il riquadro è un foglio a tutto schermo: niente
+  // larghezza da scegliere, niente «accanto» (non c'è una colonna da chiudere).
+  const compact = useCompact();
   const { right, room } = useDockGeometry();
   const width = Math.max(MIN_WIDTH, Math.min(wide ? 400 : 360, room));
   // Il contenuto nasce alla prima apertura, poi resta: prima non legge niente
@@ -234,7 +238,10 @@ export function ClaudePanelHost() {
     });
   }, [open, working, unseen]);
   useEffect(() => () => setClaudePanelStatus({ open: false, signal: null }), []);
-  useEffect(() => setClaudeBeside(open && landed ? width : 0), [open, landed, width]);
+  useEffect(
+    () => setClaudeBeside(open && landed && !compact ? width : 0),
+    [open, landed, width, compact],
+  );
   useEffect(() => () => setClaudeBeside(0), []);
 
   const onKeyDown = (e: ReactKeyboardEvent) => {
@@ -255,8 +262,13 @@ export function ClaudePanelHost() {
       inert={!open}
       data-claude-panel={open ? "open" : "closed"}
       onKeyDown={onKeyDown}
-      style={{ width, right }}
-      className="panel-enter fixed inset-y-0 z-40 flex max-w-[100vw] min-w-0 flex-col border-l border-rule-strong bg-surface text-ink"
+      data-sheet={compact ? "fullscreen" : undefined}
+      style={compact ? undefined : { width, right }}
+      className={
+        compact
+          ? "fixed inset-0 z-40 flex min-w-0 flex-col bg-surface pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] text-ink"
+          : "panel-enter fixed inset-y-0 z-40 flex max-w-[100vw] min-w-0 flex-col border-l border-rule-strong bg-surface text-ink"
+      }
     >
       {born && !featureIntegrated("claude-panel") && <PanelComingSoon onClose={close} />}
       {born && featureIntegrated("claude-panel") && (
