@@ -26,6 +26,10 @@ import { useClockRefresh } from "../data/clock";
  * Sotto i 900 px (`useCompact`) al posto delle tre zone c'è il guscio
  * compatto (`CompactShell`: testata, pagina, barra in basso), con gli
  * stessi host (`Hosts.tsx`). Il passaggio è dal vivo e l'indirizzo resta.
+ *
+ * `GlobalHosts` (Claude, dialoghi, palette, notifiche: tutti `fixed`) sta
+ * FUORI dai due gusci, nella stessa posizione dell'albero: ruotare il
+ * telefono non li smonta, quindi Claude resta aperto col suo testo (tappa 2).
  */
 export function AppLayout() {
   useMenuEvents();
@@ -44,7 +48,16 @@ export function AppLayout() {
   // sua larghezza: il flusso gli sta accanto, non sotto, claude-automations §6).
   const beside = useClaudeBeside();
   const compact = useCompact();
-  if (compact) return <CompactShell />;
+  return (
+    <>
+      {compact ? <CompactShell /> : <WideShell pathname={pathname} wide={wide} beside={beside} />}
+      <GlobalHosts />
+    </>
+  );
+}
+
+/** Le tre zone del guscio largo. */
+function WideShell({ pathname, wide, beside }: { pathname: string; wide: boolean; beside: number }) {
   const noColumn = (!wide && /^\/automations\/[^/]+\/(edit|test)$/.test(pathname)) || beside > 0;
   return (
     <div
@@ -60,7 +73,6 @@ export function AppLayout() {
         </main>
         <WorkRowHosts />
       </div>
-      <GlobalHosts />
     </div>
   );
 }

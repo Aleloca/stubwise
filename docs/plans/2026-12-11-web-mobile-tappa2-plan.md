@@ -73,7 +73,7 @@ comodo dal telefono» di `docs/plans/integrazione-registro-rimandi.md`.
    `text-xl`): non deve rimpicciolire → test nel Task 2.
 5. **Una mail con una proposta e un progetto da scegliere, aperta a 390
    px:** la card resta intera, con tutte le azioni raggiungibili e la
-   scelta del progetto → controllo nel Task 6 e in check:compact (Task 11).
+   scelta del progetto → controllo nel Task 8 e in check:compact (Task 11).
 
 ---
 
@@ -128,6 +128,11 @@ comodo dal telefono» di `docs/plans/integrazione-registro-rimandi.md`.
 - [ ] Test (Review 4): il selettore esclude `.text-xl`. Si verifica con
   `element.matches(selettore)` su un `textarea.text-xl` e su un
   `textarea.text-md`.
+- [ ] Test: la regola sta SOLO dentro la media compatta (nessuna copia
+  fuori dal blocco `@media`), così sopra i 900 px i campi non cambiano.
+- [ ] Prova vera nel Task 11: `check:compact` misura il campo del foglio
+  di Claude e quello della palette a 390 px (≥ 16) e, a 1280 px, che gli
+  stessi campi restano alla misura di oggi.
 - [ ] Implementa, giro, commit.
 
 ### Task 3: Il menu di riga «⋯»

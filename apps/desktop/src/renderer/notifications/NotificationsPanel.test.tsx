@@ -66,6 +66,15 @@ async function openPanel(user: ReturnType<typeof userEvent.setup>) {
 const byRecency = (list: Awaited<ReturnType<typeof listNotifications>>) =>
   [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
+describe("pannello largo", () => {
+  it("rientra dall'area sicura a destra (iPhone Pro Max in orizzontale)", async () => {
+    renderAt("/home");
+    const panel = await openPanel(userEvent.setup());
+    expect(panel.className).toContain("right-[env(safe-area-inset-right)]");
+    expect(panel.className).not.toMatch(/(^| )right-0( |$)/);
+  });
+});
+
 describe("campanella", () => {
   it("mostra un punto e dice quante sono le non lette", async () => {
     renderAt("/home");

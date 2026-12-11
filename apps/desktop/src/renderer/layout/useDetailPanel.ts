@@ -134,8 +134,10 @@ export function useDetailPanel(initialOpen = false): DetailPanelState {
 
 const MODE_CLASS: Record<DetailPanelMode, string> = {
   docked: "relative h-full shrink-0 border-l border-rule bg-surface",
+  // Il bordo destro rientra dall'area sicura: un iPhone Pro Max in
+  // orizzontale (932/956 px) prende il guscio largo, con la tacca a destra.
   overlay:
-    "panel-enter fixed inset-y-0 right-0 z-40 max-w-[100vw] border-l border-rule-strong bg-surface",
+    "panel-enter fixed inset-y-0 right-[env(safe-area-inset-right)] z-40 max-w-[100vw] border-l border-rule-strong bg-surface",
   // Fra la testata e la barra in basso del guscio compatto, che ne scrivono
   // le altezze nelle variabili (0 fuori dal guscio): `fixed` e non
   // `absolute`, perché alcuni pannelli stanno dentro una pagina con un
