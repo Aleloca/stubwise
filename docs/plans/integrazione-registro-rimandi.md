@@ -2241,6 +2241,10 @@ sono fatte; restano le tappe 3–5 del design, ciascuna con la sua PR. Da qui:
 - **Lo stato si sposta in una chiusa e la task esce dall'elenco** *(O, tappa
   2)*: come nella board, il filtro di base delle Tasks («Open») toglie una
   task chiusa dal «⋯ → Sposta in»; si ritrova togliendo il filtro.
+- **J/K nelle Tasks compatte seguono l'ordine piatto** *(O, review della
+  tappa 2)*: con una tastiera esterna e una task aperta, J/K (`useTaskKeys`)
+  scorrono le task nell'ordine dell'elenco di partenza, non in quello dei
+  gruppi per stato a schermo. Al tocco non conta.
 - **`check:compact` in CI** *(O)*: oggi a mano prima della PR (la CI non ha
   il prototipo acceso); da valutare in una tappa successiva.
 

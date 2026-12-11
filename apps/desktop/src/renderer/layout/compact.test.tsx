@@ -69,6 +69,7 @@ describe("i campi a 16 px nel compatto", () => {
       <input id="big" class="text-lg" />
       <div id="editable" contenteditable="true" class="text-md"></div>
       <h1 id="plain" contenteditable="plaintext-only" class="text-md"></h1>
+      <h1 id="doctitle" contenteditable="plaintext-only" class="text-[28px] font-semibold"></h1>
       <div id="frozen" contenteditable="false" class="text-md"></div>
       <select id="select" class="text-sm"></select>
       <input id="check" type="checkbox" />
@@ -77,7 +78,7 @@ describe("i campi a 16 px nel compatto", () => {
     `;
     const hit = (id: string) => document.getElementById(id)!.matches(selector);
     for (const id of ["text", "search", "small", "editable", "plain", "select"]) expect(hit(id), id).toBe(true);
-    for (const id of ["title", "big", "frozen", "check", "radio", "button"]) expect(hit(id), id).toBe(false);
+    for (const id of ["title", "big", "doctitle", "frozen", "check", "radio", "button"]) expect(hit(id), id).toBe(false);
     document.body.innerHTML = "";
   });
 });

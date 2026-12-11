@@ -729,7 +729,6 @@ function ProjectChatLanding({ project }: { project: Project }) {
   const { data } = useChatChannels({ scope: "project", projectId });
   // Nel compatto (tappa 2) i canali sono il primo livello della Chat del progetto.
   const compact = useCompact();
-  if (compact) return <ProjectChannelDirectory project={project} />;
   if (!data) {
     return (
       <p role="status" className="p-8 text-sm text-ink-muted">
@@ -741,6 +740,7 @@ function ProjectChatLanding({ project }: { project: Project }) {
   if (!general) {
     return <Placeholder titleKey="project.sections.chat" bodyKey="chat.project.noChannels" />;
   }
+  if (compact) return <ProjectChannelDirectory project={project} />;
   return (
     <Navigate to="/p/$code/chat/$channelId" params={{ code, channelId: general.id }} replace />
   );

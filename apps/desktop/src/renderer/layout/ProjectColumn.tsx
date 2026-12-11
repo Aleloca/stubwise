@@ -430,12 +430,14 @@ function ProjectDocSpaces({ project }: { project: Project }) {
  * compatto, tappa 2): gli stessi della colonna, con «New channel».
  */
 export function ProjectChannelDirectory({ project }: { project: Project }) {
+  const { t } = useTranslation();
   const chat = useChatChannels({ scope: "project", projectId: project.id });
   const channels = (chat.data ?? []).filter(inColumn).sort(
     (a, b) => Number(b.isGeneral) - Number(a.isGeneral) || a.name.localeCompare(b.name),
   );
   return (
     <div className="px-2 pt-3 pb-4">
+      <h1 className="sr-only">{t("project.sections.chat")}</h1>
       <ProjectChatChannels project={project} channels={channels} />
     </div>
   );

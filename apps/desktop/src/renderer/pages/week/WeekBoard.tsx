@@ -534,7 +534,11 @@ export function WeekBoard({
 
   if (compact) {
     return (
-      <CompactWeek
+      <>
+        <span data-testid="week-announcer" role="status" aria-live="polite" className="sr-only">
+          {announcement}
+        </span>
+        <CompactWeek
         bySlot={bySlot}
         today={today}
         labelOf={labelOf}
@@ -542,7 +546,8 @@ export function WeekBoard({
         openCode={openCode}
         onOpen={onOpen}
         onMove={move}
-      />
+        />
+      </>
     );
   }
 

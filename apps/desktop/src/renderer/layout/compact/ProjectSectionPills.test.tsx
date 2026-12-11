@@ -131,6 +131,13 @@ describe("una campanella sola dentro un progetto", () => {
     const trigger = await screen.findByRole("button", { name: "Alerts for STW" });
     expect(trigger).toHaveAttribute("data-alerts-trigger", "more");
     expect(trigger).toHaveClass("size-11");
+    // Il riassunto degli avvisi (che al tocco il `title` non mostra) descrive il «⋯».
+    // (Non dal `title`, che vale anche lui come descrizione ma al tocco non si vede.)
+    await waitFor(() => {
+      const id = trigger.getAttribute("aria-describedby");
+      expect(id).toBeTruthy();
+      expect(document.getElementById(id!)).toHaveTextContent(/.+/);
+    });
     // Un solo bottone a forma di campanella: quello delle notifiche.
     expect(document.querySelectorAll("[data-compact-topbar] [data-bell-glyph]")).toHaveLength(1);
     await userEvent.click(trigger);

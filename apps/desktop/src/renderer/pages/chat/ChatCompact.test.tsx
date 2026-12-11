@@ -12,6 +12,16 @@ beforeEach(() => {
   setMatchMedia(COMPACT_QUERY, true);
 });
 
+describe("la Chat del progetto nel compatto: attesa e vuoto", () => {
+  it("mentre i canali arrivano lo dice, e la pagina ha il suo h1", async () => {
+    setLatency(200);
+    renderRoute("/p/AUD/chat", "p-laura");
+    expect(await screen.findByRole("status")).toHaveTextContent(/Loading/i);
+    setLatency(0);
+    expect(await screen.findByRole("heading", { level: 1, name: /Chat/ })).toBeInTheDocument();
+  });
+});
+
 describe("la Chat nel compatto: canali → conversazione", () => {
   it("/chat è l'elenco dei canali a tutto schermo, senza saltare a un canale e senza ▾", async () => {
     const router = renderRoute("/chat", "p-laura");

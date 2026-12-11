@@ -278,9 +278,12 @@ for (const sheet of SHEETS.filter((x) => x.name !== "risposta a una mail" && x.f
       } catch {
         continue;
       }
+      // Ogni regola dei campi a 16 px, dentro una media o no: una copia fuori
+      // dalla soglia cambierebbe le misure a 1280 px, e qui si vedrebbe.
+      const isFieldRule = (x) => x.style?.fontSize === "16px" && x.selectorText?.includes("textarea");
       for (let i = rules.length - 1; i >= 0; i--) {
         const r = rules[i];
-        if (r instanceof CSSMediaRule && r.conditionText.includes("max-width: 899px") && [...r.cssRules].some((x) => x.style?.fontSize === "16px" && x.selectorText?.includes("textarea"))) {
+        if (isFieldRule(r) || (r instanceof CSSMediaRule && [...r.cssRules].some(isFieldRule))) {
           sheet.deleteRule(i);
           found = true;
         }

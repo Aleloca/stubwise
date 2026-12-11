@@ -50,6 +50,8 @@ describe("My week nel compatto: un gruppo per giorno", () => {
     await user.click(within(menu).getByRole("menuitemradio", { name: /^Wednesday/ }));
     await waitFor(() => expect(dayOf("AUD-3")).toBe("3"));
     await waitFor(() => expect(state.arrangements.find((a) => a.taskId === "t-aud-3")?.day).toBe(3));
+    // Lo stesso annuncio del trascinamento, anche nel compatto.
+    expect(screen.getByTestId("week-announcer")).toHaveTextContent("AUD-3 moved to Wednesday");
   });
 
   it("una task senza giorno: il posto attuale è «This week»; spostarla su un giorno la sistema", async () => {

@@ -94,6 +94,7 @@ function ProjectAlertsBell({
   const subs = useAlertSubscriptions();
   const [anchor, setAnchor] = useState<{ top: number; left: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const summaryId = useId();
   const project = subs.data?.find((p) => p.projectId === projectId);
   const rows = project?.rows ?? [];
   const off = project !== undefined && allOff(rows);
@@ -134,6 +135,7 @@ function ProjectAlertsBell({
         aria-haspopup="dialog"
         aria-expanded={anchor !== null}
         aria-label={t("alerts.bell.label", { code })}
+        aria-describedby={trigger === "more" && summary ? summaryId : undefined}
         title={summary ? t("alerts.bell.tooltip", { code, summary }) : undefined}
         data-alerts-off={off || undefined}
         data-alerts-trigger={trigger}
@@ -141,6 +143,12 @@ function ProjectAlertsBell({
         className={`grid ${trigger === "more" ? "size-11" : "size-7"} place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10 aria-expanded:text-ink`}
       >
         {trigger === "more" ? <MoreIcon /> : <BellGlyph off={off} />}
+        {/* Al tocco il `title` non si vede: il riassunto (avvisi spenti compresi) descrive il «⋯». */}
+        {trigger === "more" && summary && (
+          <span id={summaryId} className="sr-only">
+            {summary}
+          </span>
+        )}
       </button>
       {anchor &&
         createPortal(

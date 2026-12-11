@@ -25,7 +25,7 @@ import { GMAIL_HOME, mailImportance, openInGmail } from "./mailFeatures";
 export const LIST_WINDOW = 50;
 
 const chip =
-  "inline-flex h-7 max-w-full shrink-0 items-center gap-1.5 rounded-md border border-rule-strong px-2.5 text-sm font-medium text-ink compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-expanded:bg-ink/10";
+  "inline-flex h-7 compact:max-w-full shrink-0 items-center gap-1.5 rounded-md border border-rule-strong px-2.5 text-sm font-medium text-ink compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-expanded:bg-ink/10";
 const chipOn = "border-ink/60";
 
 /** Il frammento con le parole cercate in grassetto. */
