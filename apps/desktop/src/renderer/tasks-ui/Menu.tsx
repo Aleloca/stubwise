@@ -21,6 +21,7 @@ export function Menu({
   placement = "below",
   anchor = null,
   initialFocus = ITEM_SELECTOR,
+  wide = false,
   children,
 }: {
   label: string;
@@ -36,6 +37,8 @@ export function Menu({
   anchor?: HTMLElement | null;
   /** Dove va il fuoco all'apertura (di base la prima voce; un campo di ricerca, se c'è). */
   initialFocus?: string;
+  /** Largo quanto il suo contenitore (un foglio in fondo allo schermo, nel compatto). */
+  wide?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -119,7 +122,7 @@ export function Menu({
   }
 
   const look =
-    "menu-enter flex max-w-80 min-w-56 flex-col overflow-y-auto rounded-lg border border-rule-strong bg-surface p-1.5 shadow-[0_12px_32px_-8px_oklch(0_0_0/0.4)]";
+    `menu-enter flex ${wide ? "w-full" : "max-w-80 min-w-56"} flex-col overflow-y-auto rounded-lg border border-rule-strong bg-surface p-1.5 shadow-[0_12px_32px_-8px_oklch(0_0_0/0.4)]`;
   if (anchor) {
     return createPortal(
       <div

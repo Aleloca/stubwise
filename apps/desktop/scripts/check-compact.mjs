@@ -83,8 +83,6 @@ const ROUTES = [
  * stampano senza far fallire. Non si correggono qui.
  */
 const KNOWN_WIDE = new Map([
-  ["/planning", "tappa 3: un giorno alla volta"],
-  ["/p/STW/planning", "tappa 3: un giorno alla volta"],
   ["/p/STW/drive", "tappa 4: la barra del Drive"],
   ["/vault", "tappa 5: le righe della Cassaforte"],
 ]);

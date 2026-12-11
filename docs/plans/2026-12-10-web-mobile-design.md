@@ -216,16 +216,21 @@ schermata va rifinita. Dove la forma compatta non è ovvia la scrivo qui
 (mie scelte, salvo dove detto); il resto lo decide chi costruisce seguendo
 le regole sopra.
 
-- **Planning** (personale e di progetto): oggi una griglia per persona ×
-  giorno larga il doppio dello schermo. Compatto: **un giorno alla volta**
-  (selettore dei giorni della settimana in testa, scorrimento laterale fra
-  i giorni), «To plan» come elenco a sé raggiungibile da un bottone, e
-  «Pianifica per…» col tocco invece del trascinamento.
+- **Planning** (personale e di progetto): oggi una griglia persone ×
+  settimane larga il doppio dello schermo. Compatto: **una settimana alla
+  volta** (selettore delle settimane in testa, che scorre di lato dentro il
+  suo riquadro), le persone una sotto l'altra con il loro carico, «To plan»
+  come elenco a sé raggiungibile da un bottone, e «Plan for…» col tocco (il
+  menu di oggi, persona e settimana) invece del trascinamento. *Corretto
+  l'11 dic: la Planning pianifica per settimana, non per giorno; vedi
+  `docs/plans/2026-12-11-web-mobile-tappa3-plan.md`, punto A.*
 - **Tasks e My week** (bacheche): compatto **a elenco raggruppato per
   stato** (o per giorno), con lo stato cambiabile dal dettaglio o da «⋯».
-- **Calendario**: compatto parte dalla **vista giorno/agenda**; mese
-  disponibile come selettore. Creare e spostare un evento dal foglio di
-  modifica, non trascinando.
+- **Calendario**: compatto parte dalla **vista giorno**; il mese si apre
+  come selettore dalla data nel titolo. Creare e spostare un evento dal
+  foglio di modifica o da «Move to…», non trascinando. *Corretto l'11 dic:
+  non c'è una vista agenda, e non se ne fa una nuova; vedi
+  `docs/plans/2026-12-11-web-mobile-tappa3-plan.md`, punto B.*
 - **Posta**: elenco → conversazione a tutto schermo → risposta in un foglio;
   le card delle proposte nella conversazione restano complete (scelta del
   progetto, azioni).

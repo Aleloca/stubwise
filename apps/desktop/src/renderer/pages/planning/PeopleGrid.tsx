@@ -77,7 +77,7 @@ function gridNav(e: KeyboardEvent<HTMLElement>) {
   }
 }
 
-function WeekCell({
+export function WeekCell({
   row,
   rowIndex,
   week,
@@ -85,6 +85,7 @@ function WeekCell({
   max,
   expanded,
   onExpand,
+  standalone = false,
 }: {
   row: GridRow;
   rowIndex: number;
@@ -93,6 +94,8 @@ function WeekCell({
   max: number;
   expanded: boolean;
   onExpand: () => void;
+  /** Fuori dalla griglia (la Planning compatta): niente ruolo di cella né frecce. */
+  standalone?: boolean;
 }) {
   const { t } = useTranslation();
   const ctx = usePlanning();
@@ -114,17 +117,17 @@ function WeekCell({
   return (
     <div
       ref={setNodeRef}
-      role="gridcell"
-      tabIndex={-1}
+      role={standalone ? undefined : "gridcell"}
+      tabIndex={standalone ? undefined : -1}
       data-cell
       data-row={rowIndex}
       data-col={colIndex}
       data-week={week}
       aria-label={t("planning.cellLabel", { person: name, week: shortWeek(week), count: cellLoad.count })}
       onKeyDown={(e) => {
-        if (e.target === e.currentTarget) gridNav(e);
+        if (!standalone && e.target === e.currentTarget) gridNav(e);
       }}
-      className={`flex min-w-0 flex-col gap-1.5 border-b border-l border-rule px-2 pt-2.5 pb-2 outline-none transition-colors duration-[var(--duration-fast)] ease-out focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus ${isOver ? "bg-ink/6" : ""} ${dragging && !accepts ? "opacity-60" : ""}`}
+      className={`flex min-w-0 flex-col gap-1.5 ${standalone ? "" : "border-b border-l border-rule"} px-2 pt-2.5 pb-2 outline-none transition-colors duration-[var(--duration-fast)] ease-out focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus ${isOver ? "bg-ink/6" : ""} ${dragging && !accepts ? "opacity-60" : ""}`}
     >
       <div className="px-1">
         <LoadBar
@@ -156,7 +159,7 @@ function WeekCell({
               key={task.id}
               task={task}
               spot={{ kind: "cell", personId, week }}
-              onKeyNav={gridNav}
+              onKeyNav={standalone ? undefined : gridNav}
             />
           ))}
         </div>
@@ -180,7 +183,16 @@ function WeekCell({
   );
 }
 
-function RowHead({ row, projectView }: { row: GridRow; projectView: boolean }) {
+export function RowHead({
+  row,
+  projectView,
+  standalone = false,
+}: {
+  row: GridRow;
+  projectView: boolean;
+  /** Fuori dalla griglia (la Planning compatta): un titolo di blocco, non un'intestazione di riga. */
+  standalone?: boolean;
+}) {
   const { t } = useTranslation();
   const { load, person } = row;
   const stats = [
@@ -192,11 +204,11 @@ function RowHead({ row, projectView }: { row: GridRow; projectView: boolean }) {
   ];
   return (
     <div
-      role="rowheader"
+      role={standalone ? undefined : "rowheader"}
       data-row-head={person.id}
       data-readonly={row.readOnly ? "true" : undefined}
       title={row.readOnly ?? undefined}
-      className="sticky left-0 z-10 flex min-w-0 flex-col gap-1 border-b border-rule bg-ground py-2.5 pr-2 pl-4"
+      className={`flex min-w-0 flex-col gap-1 ${standalone ? "pt-2 pr-1 pl-1" : "sticky left-0 z-10 border-b border-rule bg-ground py-2.5 pr-2 pl-4"}`}
     >
       <span className="flex min-w-0 items-center gap-2">
         <Avatar person={person} />
