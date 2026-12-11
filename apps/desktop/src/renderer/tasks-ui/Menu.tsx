@@ -195,7 +195,7 @@ function useFixedPosition(
 }
 
 export const itemClass =
-  "flex min-h-8 w-full shrink-0 items-center gap-2.5 rounded-md px-2 py-1 text-left text-sm text-ink outline-none transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 focus-visible:bg-ink/8";
+  "flex min-h-8 compact:min-h-11 w-full shrink-0 items-center gap-2.5 rounded-md px-2 py-1 text-left text-sm text-ink outline-none transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 focus-visible:bg-ink/8";
 
 export function CheckBox({ checked }: { checked: boolean }) {
   return (
