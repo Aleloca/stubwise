@@ -131,16 +131,20 @@ export function touchesEdge(
   return null;
 }
 
-/** Vista e giorno dalla ricerca: default Week di oggi, la data dentro la finestra. */
+/** La vista di partenza: la settimana, e il giorno nel formato compatto (tappa 3, piano punto B). */
+export const COMPACT_DEFAULT_VIEW: CalendarView = "day";
+
+/** Vista e giorno dalla ricerca: default Week (o `defaultView`) di oggi, la data dentro la finestra. */
 export function resolveCalendar(
   search: CalendarSearch,
   today: DayKey,
   w: WindowDays,
+  defaultView: CalendarView = DEFAULT_VIEW,
 ): { view: CalendarView; date: DayKey; anchor: Date } {
   const view =
     search.view && (CALENDAR_VIEWS as readonly string[]).includes(search.view)
       ? (search.view as CalendarView)
-      : DEFAULT_VIEW;
+      : defaultView;
   const date = clampDay(search.date && isDay(search.date) ? search.date : today, w);
   return { view, date, anchor: parseDayKey(date) };
 }
@@ -149,9 +153,10 @@ export function resolveCalendar(
 export function calendarSearch(
   next: { view: CalendarView; date: DayKey },
   today: DayKey,
+  defaultView: CalendarView = DEFAULT_VIEW,
 ): { view: string | undefined; date: string | undefined } {
   return {
-    view: next.view === DEFAULT_VIEW ? undefined : next.view,
+    view: next.view === defaultView ? undefined : next.view,
     date: next.date === today ? undefined : next.date,
   };
 }

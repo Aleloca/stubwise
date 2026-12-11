@@ -7355,7 +7355,8 @@
       "loadFailed": "Couldn't load what came out of this meeting",
       "loading": "Loading what came out of this meeting…"
     },
-    "backToEvent": "Back to event"
+    "backToEvent": "Back to event",
+    "chooseDay": "Choose a day"
   },
   "automations": {
     "general": "General",

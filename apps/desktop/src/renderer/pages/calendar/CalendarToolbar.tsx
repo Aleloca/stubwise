@@ -2,7 +2,7 @@ import type { CalendarView } from "@stubwise/shared";
 import { useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { shortcutLabel } from "../../platform/platform";
-import { primaryButton, secondaryButton } from "../tasks/controls";
+import { Chevron, primaryButton, secondaryButton } from "../tasks/controls";
 import { CALENDAR_VIEWS } from "./calendarParams";
 
 // La testata dell'area di lavoro (shape calendar.md §3): h1 «Calendar»,
@@ -48,6 +48,7 @@ export function CalendarToolbar({
   onStep,
   onView,
   onNew,
+  onOpenMonth,
 }: {
   view: CalendarView;
   range: string;
@@ -60,6 +61,8 @@ export function CalendarToolbar({
   onView: (view: CalendarView) => void;
   /** «Nuova riunione»: assente dove la build non scrive sul calendario. */
   onNew?: () => void;
+  /** Nel compatto la data del titolo apre il mese (tappa 3): senza, è testo. */
+  onOpenMonth?: () => void;
 }) {
   const { t } = useTranslation();
   const keyOf: Record<CalendarView, string> = { day: "D", week: "W", month: "M" };
@@ -69,17 +72,33 @@ export function CalendarToolbar({
     <header
       ref={bar}
       data-calendar-toolbar
-      className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-6 pt-6 pb-3"
+      className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 px-6 pt-6 pb-3 compact:px-4 compact:pt-4"
     >
       <div className="flex min-w-0 flex-1 items-baseline gap-4">
         <h1 className="shrink-0 text-2xl font-semibold text-ink">{t("nav.calendar")}</h1>
-        <p
-          aria-live="polite"
-          data-calendar-range
-          className="num min-w-0 truncate text-md text-ink-muted"
-        >
-          {range}
-        </p>
+        {onOpenMonth ? (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            aria-label={`${t("calendar.chooseDay")} · ${range}`}
+            onClick={onOpenMonth}
+            data-calendar-range
+            className="num -mx-2 inline-flex h-11 min-w-0 items-center gap-1 rounded-md px-2 text-md text-ink-muted"
+          >
+            <span aria-live="polite" className="min-w-0 truncate">
+              {range}
+            </span>
+            <Chevron />
+          </button>
+        ) : (
+          <p
+            aria-live="polite"
+            data-calendar-range
+            className="num min-w-0 truncate text-md text-ink-muted"
+          >
+            {range}
+          </p>
+        )}
       </div>
       <div className="flex shrink-0 items-center gap-2">
         <button

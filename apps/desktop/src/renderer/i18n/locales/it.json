@@ -7355,7 +7355,8 @@
       "loadFailed": "Impossibile caricare ciò che è nato da questa riunione",
       "loading": "Caricamento di ciò che è nato da questa riunione…"
     },
-    "backToEvent": "Torna all'evento"
+    "backToEvent": "Torna all'evento",
+    "chooseDay": "Scegli un giorno"
   },
   "automations": {
     "general": "Generali",
