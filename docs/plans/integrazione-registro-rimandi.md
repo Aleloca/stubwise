@@ -2187,6 +2187,42 @@ Design: `docs/plans/2026-11-11-integrazione-area5-docs-design.md`. Fetta 1
   API dell'Amministrazione; il link profondo alla pagina del webhook arriva
   quando c'è la pagina.
 
+## Il sito comodo dal telefono (10 dic 2026, `docs/plans/2026-12-10-web-mobile-design.md`)
+
+La tappa 1 (il guscio, `docs/plans/2026-12-10-web-mobile-tappa1-plan.md`) è
+fatta; restano le tappe 2–5 del design, ciascuna con la sua PR. Da qui:
+
+- **Le colonne contestuali sono provvisorie** *(O)*: nel compatto la colonna
+  di oggi (Posta, Chat, Calendario, Drive, Claude, Automazioni, Preferenze,
+  Admin, e nei progetti Chat, Docs, Settings) si apre in un foglio dal ▾ del
+  titolo (`CompactContextSheet`). Ogni tappa la trasforma nel primo livello
+  della sua sezione (elenco a tutto schermo, o un selettore in testa dove è
+  corto) e toglie il ▾ per quella rotta.
+- **Pagine larghe trovate da `check:compact`** *(O)*, nella `KNOWN_WIDE`
+  dello script: la Home (tappa 2: la testata con Departments e Customize
+  sporge di ~30 px), le due Planning (tappa 3: un giorno alla volta; oggi
+  passano perché la griglia scorre dentro sé), il Drive del progetto
+  (tappa 4: la barra dei comandi), la Cassaforte `/vault` (tappa 5: le
+  righe con colonne fisse). Chi le sistema le toglie dalla lista.
+- **Dialoghi: l'azione principale resta in fondo** *(O)*: il design voleva
+  Annulla a sinistra e l'azione a destra nella testata del foglio; `Dialog`
+  riceve il piede come contenuto libero, quindi nella tappa 1 il ‹ chiude in
+  testa e il piede resta in fondo. Portare l'azione in testa vuole che i
+  chiamanti la dichiarino (una prop), da decidere con le tappe 2–5.
+- **Due campanelle dentro un progetto** *(O)*: la testata compatta mostra la
+  campanella del progetto (`ProjectAlerts`, iscrizioni) accanto a quella
+  delle notifiche; si somigliano. Da rivedere con la tappa 2 (icona o posto
+  diversi).
+- **Chiusura che torna indietro: Calendario e credenziali** *(O)*:
+  `useCloseToParent` copre i pannelli che chiudevano togliendo il loro
+  parametro; Calendario (`?event=`) e Cassaforte (`?credential=`,
+  `?pending=`) chiudono coi loro `setSearch` e passano alle tappe 3 e 5.
+- **Colonna laterale della doc di prodotto** *(O)*: commenti e cronologia di
+  `ProductSpace` hanno un loro telaio (`SideColumnFrame`, docked/overlay),
+  non `DetailPanel`: nel compatto vanno a tutto schermo con la tappa 4.
+- **`check:compact` in CI** *(O)*: oggi a mano prima della PR (la CI non ha
+  il prototipo acceso); da valutare in una tappa successiva.
+
 ## Trasversali
 
 - **La pagina a sé della cassaforte su un'ORIGINE separata** *(S, seconda

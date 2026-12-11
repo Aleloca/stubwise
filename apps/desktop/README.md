@@ -103,6 +103,35 @@ documentazione di prodotto (11a, 11b).
   gruppo (`domain/access/actions.ts`) con nome e frase nelle due lingue, o i
   test falliscono.
 
+## Il formato compatto (dal telefono)
+
+Sotto i 900 px di larghezza il renderer mostra il **guscio compatto** invece
+di binario e colonna: testata (‹, titolo, Claude, ricerca, campanella),
+pagina a tutta larghezza, barra in basso (Home, Posta, Chat, Progetti,
+Altro). Le regole (bersagli da 44 px, niente solo hover/trascinamento/
+tastiera, la pagina non scorre di lato, aree sicure…) e le tappe stanno nel
+design `docs/plans/2026-12-10-web-mobile-design.md`; la tappa 1 (il guscio)
+nel piano `docs/plans/2026-12-10-web-mobile-tappa1-plan.md`.
+
+- La soglia è UNA: `COMPACT_QUERY` in `src/renderer/layout/compact.ts`, e la
+  variante Tailwind `compact:` in `styles/index.css` con la stessa media (un
+  test le tiene d'accordo). Electron ha `minWidth: 1024`: nel Mac non scatta.
+- `AppLayout` sceglie fra il guscio largo e `layout/compact/CompactShell`; gli
+  host (pannelli, dialoghi, palette…) stanno in `layout/Hosts.tsx`, gli stessi
+  per tutt'e due.
+- I pannelli di dettaglio prendono il modo da `usePanelMode` (`fullscreen` nel
+  compatto); chiuderli passa da `useCloseToParent` (`layout/backToParent.ts`),
+  che nel compatto torna indietro nella cronologia invece di aggiungere una voce.
+- Le colonne contestuali di oggi si aprono dal ▾ del titolo
+  (`CompactContextSheet`), provvisoriamente: le tappe 2–5 ne fanno il primo
+  livello di ogni sezione.
+- Provarlo: `pnpm preview:web` e la finestra del browser sotto i 900 px (o
+  gli strumenti del browser in modalità telefono). Prima di una PR che tocca
+  il compatto: `pnpm check:compact` (con `preview:web` acceso; `--base` per
+  un'altra porta, `--shots <cartella>` per gli screenshot) apre ogni rotta a
+  390×844 e fallisce se una pagina scorre di lato o manca la barra in basso.
+  Le pagine ancora larghe, lavoro della loro tappa, stanno in `KNOWN_WIDE`.
+
 ## Cosa è finto
 
 Nella build `prototype`, tutto: i dati (task, progetti, chat, calendario,
