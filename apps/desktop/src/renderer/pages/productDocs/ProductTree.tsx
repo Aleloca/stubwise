@@ -38,6 +38,7 @@ import {
   useRenameProductPage,
 } from "../../data/queries";
 import type { ProductPageRef, ProductSpaceView, ProductTreeNode, Project } from "../../data/types";
+import { useCompact } from "../../layout/compact";
 import { Menu, itemClass } from "../../tasks-ui/Menu";
 import { useToast } from "../../tasks-ui/Toast";
 import { copyText } from "../../tasks-ui/exportFile";
@@ -82,7 +83,7 @@ const indentOf = (depth: number) => 20 + Math.min(depth, MAX_INDENT) * 12;
 
 /** «+» e «⋯» del nodo: 20 px ciascuno, `ink-muted`. */
 const nodeAction =
-  "grid size-5 shrink-0 place-items-center rounded-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/8 hover:text-ink aria-expanded:bg-ink/8 aria-expanded:text-ink disabled:opacity-50";
+  "grid size-5 compact:size-11 shrink-0 place-items-center rounded-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/8 hover:text-ink aria-expanded:bg-ink/8 aria-expanded:text-ink disabled:opacity-50";
 
 export function ProductTree({
   project,
@@ -475,7 +476,7 @@ export function ProductTree({
             type="button"
             disabled={create.isPending}
             onClick={() => void create.run(null)}
-            className={`${ghostButton} ml-auto h-6 px-1.5 text-xs disabled:opacity-60`}
+            className={`${ghostButton} ml-auto h-6 compact:h-11 px-1.5 text-xs disabled:opacity-60`}
           >
             <PlusIcon />
             {t("productDocs.tree.newPage")}
@@ -647,13 +648,16 @@ function TreeNode({
   onRenamed: (value: string | null) => void;
 }) {
   const { t } = useTranslation();
+  const compact = useCompact();
+  // Nel compatto il menu va in un portal accanto al «⋯» (il cassetto taglia).
+  const [moreButton, setMoreButton] = useState<HTMLButtonElement | null>(null);
   const { page, depth, hasChildren } = flat;
   const {
     setNodeRef,
     setActivatorNodeRef,
     listeners,
     isDragging,
-  } = useSortable({ id: page.id, disabled: !edit || renaming });
+  } = useSortable({ id: page.id, disabled: !edit || renaming || compact });
   const stop = (e: MouseEvent) => e.stopPropagation();
 
   return (
@@ -697,11 +701,11 @@ function TreeNode({
           // La freccia (16) e il suo spazio (4) stanno prima del titolo: foglie e
           // genitori hanno il titolo sullo stesso bordo (Impeccable 11).
           style={{ paddingLeft: indentOf(depth) + (hasChildren ? -16 : 4) }}
-          className={`relative flex h-7 min-w-0 cursor-default items-center gap-1 rounded-md pr-1 text-sm transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 ${
+          className={`relative flex h-7 min-w-0 cursor-default items-center gap-1 rounded-md pr-1 text-sm compact:h-11 compact:pr-0 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 ${
             selected ? "bg-ink/10 font-semibold text-ink" : "text-ink-muted hover:text-ink"
           } ${dropInside ? "bg-ink/10 ring-1 ring-ink/40 ring-inset" : ""}`}
         >
-          {edit && (
+          {edit && !compact && (
             <button
               ref={setActivatorNodeRef}
               type="button"
@@ -736,7 +740,7 @@ function TreeNode({
           {edit && !renaming && (
             <span
               onClick={stop}
-              className={`flex shrink-0 items-center opacity-0 group-focus-within/node:opacity-100 group-hover/node:opacity-100 ${menuOpen ? "opacity-100" : ""}`}
+              className={`flex shrink-0 items-center ${compact || menuOpen ? "" : "opacity-0 group-focus-within/node:opacity-100 group-hover/node:opacity-100"}`}
             >
               <button
                 type="button"
@@ -755,6 +759,7 @@ function TreeNode({
                   tabIndex={-1}
                   aria-haspopup="menu"
                   aria-expanded={menuOpen}
+                  ref={setMoreButton}
                   aria-label={t("productDocs.tree.more", { title: page.title })}
                   title={t("productDocs.tree.more", { title: page.title })}
                   onClick={() => onMenu(!menuOpen)}
@@ -767,6 +772,7 @@ function TreeNode({
                     label={t("productDocs.tree.more", { title: page.title })}
                     onClose={onCloseMenu}
                     align="right"
+                    anchor={compact ? moreButton : null}
                   >
                     <NodeMenuItems page={page} position={position} onAction={onAction} />
                   </Menu>
@@ -889,7 +895,7 @@ function RenameField({ title, onDone }: { title: string; onDone: (value: string 
         }
       }}
       onBlur={() => finish(value)}
-      className="h-6 min-w-0 flex-1 rounded-sm border border-rule-strong bg-ground px-1.5 text-sm font-normal text-ink outline-none focus-visible:border-focus aria-invalid:border-critical"
+      className="h-6 compact:h-11 min-w-0 flex-1 rounded-sm border border-rule-strong bg-ground px-1.5 text-sm font-normal text-ink outline-none focus-visible:border-focus aria-invalid:border-critical"
     />
   );
 }

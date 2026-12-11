@@ -59,7 +59,7 @@ export const TREE_DEFAULT = 240;
 
 /** Una voce della barra secondaria: testo, tinta al passaggio, corrente in tinta piena. */
 const barItem =
-  "inline-flex h-7 min-w-0 shrink-0 items-center rounded-md px-2 text-sm font-medium whitespace-nowrap text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-[current=page]:bg-ink/10 aria-[current=page]:text-ink";
+  "inline-flex h-7 compact:h-11 min-w-0 shrink-0 items-center rounded-md px-2 text-sm font-medium whitespace-nowrap text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-[current=page]:bg-ink/10 aria-[current=page]:text-ink";
 
 /** La chat del repository aperta o chiusa, per persona (solo una comodità: può mancare). */
 const chatKey = (personId: string) => `stubwise.docs.repoChat.${personId}`;
@@ -511,7 +511,7 @@ function SpaceBar({
           aria-keyshortcuts="Meta+Backslash"
           title={`${t("docs.space.pagesToggle")} · ⌘\\`}
           onClick={onPages}
-          className="inline-flex h-7 shrink-0 items-center rounded-md px-2 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10 aria-expanded:text-ink"
+          className="inline-flex h-7 compact:h-11 shrink-0 items-center rounded-md px-2 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10 aria-expanded:text-ink"
         >
           {t("docs.space.pagesToggle")}
         </button>

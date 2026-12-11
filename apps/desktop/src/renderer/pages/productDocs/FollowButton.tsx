@@ -13,7 +13,7 @@ import { useToast } from "../../tasks-ui/Toast";
 // persone che chi guarda vede (il livello dati le filtra, R-G5).
 
 export const pageBarButton =
-  "inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium whitespace-nowrap text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-pressed:bg-ink/10 aria-pressed:text-ink";
+  "inline-flex h-7 compact:h-11 shrink-0 items-center gap-1.5 rounded-md px-2 text-sm font-medium whitespace-nowrap text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-pressed:bg-ink/10 aria-pressed:text-ink";
 
 export function FollowButton({ page }: { page: ProductPageView }) {
   const { t, i18n } = useTranslation();

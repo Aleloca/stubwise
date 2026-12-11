@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { DocKind, DocPageRef, DocTreeCategory, DocTreeNode } from "../../data/types";
 import { useExportDocCategory } from "../../data/queries";
+import { useCompact } from "../../layout/compact";
 import { itemClass } from "../../tasks-ui/Menu";
 import { downloadText } from "../../tasks-ui/exportFile";
 import { useToast } from "../../tasks-ui/Toast";
@@ -88,7 +89,7 @@ function Caret({ open }: { open: boolean }) {
 }
 
 const nodeClass =
-  "flex h-7 w-full min-w-0 cursor-default items-center gap-1.5 rounded-md pr-2 text-left text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink";
+  "flex h-7 compact:h-11 w-full min-w-0 cursor-default items-center gap-1.5 rounded-md pr-2 text-left text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink";
 
 /** Rientro di un livello: 12 px, più lo spazio della freccia per le foglie. */
 const indent = (level: number, leaf: boolean) => ({
@@ -125,13 +126,13 @@ export function DocTree({
   return (
     <div className="flex flex-col pb-4">
       <div className="flex items-center gap-1 px-2 pt-2 pb-1">
-        <button type="button" onClick={onExpandAll} className={`${ghostButton} h-6 px-1.5 text-xs`}>
+        <button type="button" onClick={onExpandAll} className={`${ghostButton} h-6 px-1.5 text-xs compact:h-11`}>
           {t("docs.tree.expandAll")}
         </button>
         <button
           type="button"
           onClick={onCollapseAll}
-          className={`${ghostButton} h-6 px-1.5 text-xs`}
+          className={`${ghostButton} h-6 px-1.5 text-xs compact:h-11`}
         >
           {t("docs.tree.collapseAll")}
         </button>
@@ -172,6 +173,7 @@ function Category({
   focusNonce: number | null;
   onNavigate?: () => void;
 }) {
+  const compact = useCompact();
   const { t } = useTranslation();
   const toast = useToast();
   const treeId = useId();
@@ -216,7 +218,7 @@ function Category({
     <section data-doc-category={category.kind} className="mt-2 flex flex-col">
       {/* Il «⋯» della categoria compare col passaggio o col fuoco sulla riga:
           fermo, a 24 px, si leggeva come un filetto puntinato. */}
-      <div className="group/category flex h-8 items-center gap-1 pr-1 pl-1">
+      <div className="group/category flex h-8 items-center gap-1 pr-1 pl-1 compact:h-11 compact:pr-0">
         <h3 className="min-w-0 flex-1">
           <button
             ref={header}
@@ -224,7 +226,7 @@ function Category({
             aria-expanded={open}
             aria-controls={treeId}
             onClick={() => onToggle(categoryKey(category.kind))}
-            className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left outline-none transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+            className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left compact:h-11 outline-none transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
           >
             <Caret open={open} />
             <span className="heading-group truncate">{label}</span>
@@ -237,7 +239,7 @@ function Category({
             ariaLabel={t("docs.tree.more", { name: label })}
             title={t("docs.tree.more", { name: label })}
             align="right"
-            className={`${ghostButton} h-6 w-6 justify-center px-0 opacity-0 group-focus-within/category:opacity-100 group-hover/category:opacity-100 aria-expanded:bg-ink/8 aria-expanded:opacity-100`}
+            className={`${ghostButton} justify-center px-0 aria-expanded:bg-ink/8 ${compact ? "size-11" : "h-6 w-6 opacity-0 group-focus-within/category:opacity-100 group-hover/category:opacity-100 aria-expanded:opacity-100"}`}
             label={<MoreIcon />}
           >
             {(close) => (
