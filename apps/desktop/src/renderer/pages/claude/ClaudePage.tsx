@@ -588,8 +588,8 @@ function PageHeader({
       : [];
 
   return (
-    <header className="page-header flex shrink-0 flex-col gap-1.5 border-b border-rule pb-3 pl-8 [--page-header-pr:32px] [--page-header-pt:28px]">
-      <div className="flex min-w-0 items-center gap-3">
+    <header className="page-header flex shrink-0 flex-col gap-1.5 border-b border-rule pb-3 pl-8 [--page-header-pr:32px] [--page-header-pt:28px] compact:pl-4 compact:[--page-header-pr:16px] compact:[--page-header-pt:16px]">
+      <div className="flex min-w-0 items-center gap-3 compact:flex-wrap compact:gap-y-2">
         {editing ? (
           <input
             autoFocus
@@ -607,14 +607,14 @@ function PageHeader({
                 finishRename(false);
               }
             }}
-            className="-ml-2 h-[38px] min-w-0 flex-1 rounded-md border border-rule-strong bg-surface px-2 text-2xl font-semibold text-ink outline-none focus-visible:border-ink/45"
+            className="-ml-2 h-[38px] min-w-0 flex-1 compact:basis-full rounded-md border border-rule-strong bg-surface px-2 text-2xl font-semibold text-ink outline-none focus-visible:border-ink/45"
           />
         ) : (
           <h1
             ref={titleRef}
             tabIndex={-1}
             title={title}
-            className="min-w-0 flex-1 truncate text-2xl font-semibold text-ink outline-none"
+            className="min-w-0 flex-1 truncate text-2xl font-semibold text-ink outline-none compact:basis-full compact:whitespace-normal"
           >
             {title}
           </h1>

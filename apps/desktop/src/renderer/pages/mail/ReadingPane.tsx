@@ -489,9 +489,9 @@ export function ReadingPane({
     >
       {narrow && <BackLink />}
       <header className="flex min-w-0 flex-col gap-2 border-b border-rule pb-4">
-        <div className="flex min-w-0 items-start gap-3">
+        <div className="flex min-w-0 items-start gap-3 compact:flex-wrap">
           <h2
-            className={`min-w-0 flex-1 text-xl leading-[26px] font-semibold [overflow-wrap:anywhere] ${data.subject ? "text-ink" : "text-ink-faint"}`}
+            className={`min-w-0 flex-1 text-xl leading-[26px] font-semibold [overflow-wrap:anywhere] compact:basis-full ${data.subject ? "text-ink" : "text-ink-faint"}`}
           >
             {data.subject || t("mail.row.noSubject")}
           </h2>

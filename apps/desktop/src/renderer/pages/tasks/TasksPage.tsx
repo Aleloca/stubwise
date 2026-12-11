@@ -302,7 +302,7 @@ export function TasksPage({
 
   return (
     <section className="flex h-full min-h-0 flex-col">
-      <header className="page-header flex shrink-0 flex-col gap-3 pb-3 pl-8 [--page-header-pr:32px] [--page-header-pt:32px]">
+      <header className="page-header flex shrink-0 flex-col gap-3 pb-3 pl-8 [--page-header-pr:32px] [--page-header-pt:32px] compact:pl-4 compact:[--page-header-pr:16px] compact:[--page-header-pt:16px]">
         <div className="flex flex-col gap-1">
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-2">
             <h1 className="min-w-0 truncate text-2xl font-semibold text-ink" title={title}>

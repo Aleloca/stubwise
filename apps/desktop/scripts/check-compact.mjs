@@ -2,8 +2,13 @@
 // `docs/plans/2026-12-10-web-mobile-design.md`, «Verifica»): apre ogni rotta
 // del prototipo a 390×844 (profilo iPhone 15 di Playwright) e fallisce se
 // manca la barra in basso o se la pagina scorre di lato. Stampa per rotta
-// anche quanti bersagli toccabili stanno sotto i 44 px: un indicatore, non
-// una soglia (i link nel testo sono legittimi).
+// anche quanti bersagli toccabili stanno sotto i 44 px e quanti bottoni sono
+// invisibili finché non passa il mouse: indicatori, non soglie (i link nel
+// testo sono legittimi). Fa fallire anche un campo di scrittura visibile sotto
+// i 16 px (regola 7: Safari di iPhone ingrandirebbe la pagina). Dalla tappa 2
+// apre anche i fogli (risposta a una mail, Claude, palette) e controlla che a
+// 1280 px gli stessi campi restino alla loro misura (la regola dei 16 px vale
+// solo sotto i 900).
 //
 // Si lancia a mano prima di una PR, con `preview:web` già acceso:
 //
@@ -29,8 +34,10 @@ const BASE = arg("base", "http://localhost:5174/");
 const SHOTS = arg("shots", null);
 
 /**
- * Le rotte della tappa 1: le schermate del sopralluogo del 10 dic, più un
- * pannello aperto. Ogni tappa allarga l'elenco (alla fine: tutto `router.tsx`).
+ * Le rotte delle tappe 1 e 2: le schermate del sopralluogo del 10 dic, più
+ * una mail, una task, una richiesta, un canale, un thread e una conversazione
+ * di Claude aperti. Ogni tappa allarga l'elenco (alla fine: tutto `router.tsx`).
+ * Gli id sono del seme (persona di partenza: Giulia).
  */
 const ROUTES = [
   "/home",
@@ -60,6 +67,15 @@ const ROUTES = [
   "/p/STW/support",
   "/p/STW/settings/general",
   "/p/MKX/tasks?task=MKX-2",
+  // Tappa 2: il lavoro di ogni giorno.
+  "/p/STW/tasks?view=board",
+  "/p/AUD/requests?request=req-aud-2",
+  "/mail/th-aud-billing-vat",
+  "/chat/ch-aud-general",
+  "/chat/ch-aud-general?thread=ch-aud-general-m17",
+  "/p/STW/chat/ch-stw-desktop",
+  "/claude?scope=mine",
+  "/claude/cv-giulia-callbacks",
 ];
 
 /**
@@ -76,11 +92,38 @@ const KNOWN_WIDE = new Map([
 /** Le schermate da allegare alla PR. */
 const SHOTS_OF = new Map([
   ["/home", "home"],
+  ["/home?view=week", "settimana"],
   ["/mail", "posta"],
+  ["/mail/th-aud-billing-vat", "posta-conversazione"],
+  ["/chat", "chat-canali"],
+  ["/chat/ch-aud-general", "chat-canale"],
+  ["/chat/ch-aud-general?thread=ch-aud-general-m17", "chat-thread"],
   ["/p/STW/overview", "progetto"],
+  ["/p/STW/tasks?view=board", "tasks"],
   ["/p/MKX/tasks?task=MKX-2", "task-aperta"],
+  ["/p/AUD/requests?request=req-aud-2", "richiesta-aperta"],
+  ["/claude", "claude"],
+  ["/claude?scope=mine", "claude-elenco"],
+  ["/claude/cv-giulia-callbacks", "claude-conversazione"],
   ["/more", "altro"],
 ]);
+
+/** I campi di scrittura (la stessa idea della regola CSS dei 16 px). */
+const FIELDS =
+  'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=button]):not([type=submit]):not([type=reset]):not([type=image]):not([type=hidden]), textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]';
+
+/** I campi visibili della pagina e la loro misura (`fields`: `FIELDS`, passato alla pagina). */
+function fieldSizes(fields) {
+  return [...document.querySelectorAll(fields)]
+    .filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
+    })
+    .map((el) => ({
+      name: el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.tagName.toLowerCase(),
+      size: parseFloat(getComputedStyle(el).fontSize),
+    }));
+}
 
 /** Misura nella pagina: scorrimento di lato dei contenitori e bersagli piccoli. */
 function measure() {
@@ -108,10 +151,20 @@ function measure() {
     if (getComputedStyle(el).visibility === "hidden") return false;
     return r.width < 44 || r.height < 44;
   }).length;
+  // Bottoni invisibili finché non passa il mouse (regola 2): opacità 0 propria o di un antenato vicino.
+  const hidden = [...document.querySelectorAll("button, a[href], [role='button']")].filter((el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return false;
+    for (let n = el, i = 0; n && i < 3; n = n.parentElement, i++) {
+      if (getComputedStyle(n).opacity === "0") return true;
+    }
+    return false;
+  }).length;
   return {
     tabBar: document.querySelector("[data-compact-tabbar]") !== null,
     overflow,
     small,
+    hidden,
   };
 }
 
@@ -127,31 +180,122 @@ for (const route of ROUTES) {
   // Le letture del finto e i pannelli: un attimo per assestarsi.
   await page.waitForTimeout(600);
   const m = await page.evaluate(measure);
+  const small16 = (await page.evaluate(fieldSizes, FIELDS)).filter((f) => f.size < 16);
   const problems = [];
-  if (!m.tabBar) problems.push("manca la barra in basso");
+  // Col fuoco in un campo (un pannello che lo prende all'apertura) la barra si nasconde: è giusto.
+  const typing = await page.evaluate(() => document.activeElement?.matches?.("input, textarea, [contenteditable]") ?? false);
+  if (!m.tabBar && !typing) problems.push("manca la barra in basso");
   if (m.overflow.length > 0) problems.push(`scorre di lato: ${m.overflow.join("; ")}`);
+  if (small16.length > 0) problems.push(`campi sotto i 16 px: ${small16.map((f) => `${f.name} ${f.size}px`).join("; ")}`);
   const known = KNOWN_WIDE.get(route);
   const verdict = problems.length === 0 ? "ok" : known ? `nota (${known})` : "NO";
   if (problems.length > 0 && !known) failed++;
   console.log(
-    `${verdict.padEnd(4)} ${route.padEnd(30)} bersagli <44px: ${String(m.small).padStart(3)}${problems.length ? `  — ${problems.join(" · ")}` : ""}`,
+    `${verdict.padEnd(4)} ${route.padEnd(48)} bersagli <44px: ${String(m.small).padStart(3)} · solo-hover: ${String(m.hidden).padStart(2)}${problems.length ? `  — ${problems.join(" · ")}` : ""}`,
   );
   const shot = SHOTS_OF.get(route);
   if (SHOTS && shot) await page.screenshot({ path: resolve(SHOTS, `${shot}.png`) });
 }
 
-// Il riquadro di Claude aperto, dalla testata.
-if (SHOTS) {
-  await page.goto(new URL("#/home", BASE).href);
-  await page.waitForSelector("[data-claude-topbar]");
-  await page.click("[data-claude-topbar]");
+/**
+ * I fogli: aperti con un tocco, misurati come una rotta (scorrimento e campi
+ * sotto i 16 px). `field` è il campo da trovare (prova che il foglio c'è).
+ */
+const SHEETS = [
+  {
+    name: "risposta a una mail",
+    route: "/mail/th-aud-billing-vat",
+    open: (p) => p.getByRole("button", { name: "Reply", exact: true }).first().click(),
+    field: "[data-composer] textarea",
+    shot: "posta-risposta",
+  },
+  {
+    name: "Claude dalla testata",
+    route: "/home",
+    open: (p) => p.click("[data-claude-topbar]"),
+    field: "#claude-panel textarea",
+    shot: "claude-riquadro",
+  },
+  {
+    name: "palette",
+    route: "/home",
+    open: (p) => p.getByRole("button", { name: "Search", exact: false }).first().click(),
+    field: '[role="dialog"] input',
+    shot: "palette",
+  },
+  {
+    name: "editor della Home",
+    route: "/home",
+    open: async (p) => {
+      await p.getByRole("button", { name: "Customize" }).click();
+      const mine = p.getByRole("menuitem", { name: "My Home" });
+      if (await mine.count()) await mine.click();
+    },
+    field: null,
+    shot: "home-editor",
+  },
+];
+
+for (const sheet of SHEETS) {
+  // Una pagina nuova per foglio: un cambio del solo `#` lascerebbe aperto il foglio di prima.
+  await page.goto("about:blank");
+  await page.goto(new URL(`#${sheet.route}`, BASE).href);
+  await page.waitForSelector('main[data-zone="work"]', { timeout: 15_000 });
   await page.waitForTimeout(600);
-  await page.screenshot({ path: resolve(SHOTS, "claude.png") });
+  await sheet.open(page);
+  await page.waitForTimeout(600);
+  const problems = [];
+  if (sheet.field && (await page.locator(sheet.field).count()) === 0) problems.push(`campo ${sheet.field} non trovato`);
+  const m = await page.evaluate(measure);
+  if (m.overflow.length > 0) problems.push(`scorre di lato: ${m.overflow.join("; ")}`);
+  const small16 = (await page.evaluate(fieldSizes, FIELDS)).filter((f) => f.size < 16);
+  if (small16.length > 0) problems.push(`campi sotto i 16 px: ${small16.map((f) => `${f.name} ${f.size}px`).join("; ")}`);
+  if (problems.length > 0) failed++;
+  console.log(`${(problems.length ? "NO" : "ok").padEnd(4)} [foglio] ${sheet.name.padEnd(39)}${problems.length ? `  — ${problems.join(" · ")}` : ""}`);
+  if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${sheet.shot}.png`) });
+}
+
+// Sopra i 900 px la regola dei 16 px non tocca niente: gli stessi campi a 1280 px.
+const wide = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+for (const sheet of SHEETS.filter((x) => x.name !== "risposta a una mail" && x.field)) {
+  await wide.goto("about:blank");
+  await wide.goto(new URL(`#${sheet.route}`, BASE).href);
+  await wide.waitForSelector('main[data-zone="work"]', { timeout: 15_000 });
+  await wide.waitForTimeout(600);
+  // Largo: Claude e la palette dai bottoni del binario.
+  if (sheet.name === "palette") await wide.getByRole("button", { name: "Search and commands" }).first().click();
+  else await wide.click("[data-claude-rail]");
+  await wide.waitForTimeout(600);
+  // Le misure con la regola dei 16 px e senza (tolta dal foglio di stile): devono coincidere.
+  const { before, after, found } = await wide.evaluate((sel) => {
+    const measure = () => [...document.querySelectorAll(sel)].map((el) => parseFloat(getComputedStyle(el).fontSize));
+    const before = measure();
+    let found = false;
+    for (const sheet of document.styleSheets) {
+      let rules;
+      try {
+        rules = sheet.cssRules;
+      } catch {
+        continue;
+      }
+      for (let i = rules.length - 1; i >= 0; i--) {
+        const r = rules[i];
+        if (r instanceof CSSMediaRule && r.conditionText.includes("max-width: 899px") && [...r.cssRules].some((x) => x.style?.fontSize === "16px" && x.selectorText?.includes("textarea"))) {
+          sheet.deleteRule(i);
+          found = true;
+        }
+      }
+    }
+    return { before, after: measure(), found };
+  }, sheet.field);
+  const ok = found && before.length > 0 && before.join() === after.join();
+  if (!ok) failed++;
+  console.log(`${(ok ? "ok" : "NO").padEnd(4)} [1280 px] ${sheet.name.padEnd(38)} campi: ${before.map((x) => `${x}px`).join(", ") || "nessuno"}${found ? "" : " — regola dei 16 px non trovata"}${before.join() === after.join() ? "" : ` — senza la regola: ${after.join(", ")}`}`);
 }
 
 await browser.close();
 if (failed > 0) {
-  console.error(`\n${failed} rotte scorrono di lato o non hanno la barra in basso.`);
+  console.error(`\n${failed} controlli non passano (scorrimento di lato, barra in basso, campi sotto i 16 px, fogli).`);
   process.exit(1);
 }
 console.log("\nTutte le rotte reggono a 390×844.");
