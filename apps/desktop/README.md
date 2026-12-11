@@ -115,7 +115,11 @@ nel piano `docs/plans/2026-12-10-web-mobile-tappa1-plan.md`, la tappa 2 (Home,
 Posta, Chat, Tasks e My week, task e richieste, Overview, Claude) in
 `docs/plans/2026-12-11-web-mobile-tappa2-plan.md`, la tappa 3 (le due
 Planning, una settimana alla volta, e il Calendario, dal giorno) in
-`docs/plans/2026-12-11-web-mobile-tappa3-plan.md`.
+`docs/plans/2026-12-11-web-mobile-tappa3-plan.md`, la tappa 4 (Docs con
+l'editor a blocchi al tocco, Drive, Releases, Support, Servers, Automazioni
+col costruttore) in `docs/plans/2026-12-11-web-mobile-tappa4-plan.md`.
+`check:compact` sceglie la persona del «vedi come» dalla pagina Altro per
+le rotte che Giulia non vede (`ROUTES_AS` e `as` nei fogli).
 
 - La soglia è UNA: `COMPACT_QUERY` in `src/renderer/layout/compact.ts`, e la
   variante Tailwind `compact:` in `styles/index.css` con la stessa media (un

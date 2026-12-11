@@ -2192,7 +2192,8 @@ Design: `docs/plans/2026-11-11-integrazione-area5-docs-design.md`. Fetta 1
 La tappa 1 (il guscio, `docs/plans/2026-12-10-web-mobile-tappa1-plan.md`) e
 la tappa 2 (il lavoro di ogni giorno, `docs/plans/2026-12-11-web-mobile-tappa2-plan.md`)
 e la tappa 3 (pianificare, `docs/plans/2026-12-11-web-mobile-tappa3-plan.md`)
-sono fatte; restano le tappe 4 e 5 del design, ciascuna con la sua PR. Da qui:
+e la tappa 4 (il resto del progetto, `docs/plans/2026-12-11-web-mobile-tappa4-plan.md`)
+sono fatte; resta la tappa 5 del design, con la sua PR. Da qui:
 
 - **Le colonne contestuali sono provvisorie** *(O)*: nel compatto la colonna
   di oggi (Drive, Automazioni, Preferenze, Admin, e nei
@@ -2296,6 +2297,30 @@ sono fatte; restano le tappe 4 e 5 del design, ciascuna con la sua PR. Da qui:
   fuoco passa dal «⋯» (che lo riprende alla chiusura del suo menu) al menu
   «Plan» in due tempi; con la tastiera può capitare che il primo tasto vada
   al «⋯».
+- **Docs, l'Annulla dal telefono** *(O, tappa 4, decisione di 46)*:
+  nessun bottone (il Mac non ce l'ha): vale il gesto nativo di iOS
+  (scuotere, tre dita a sinistra), che arriva come `beforeinput
+  historyUndo` in un blocco di testo. Dopo «Move up/down», «Duplicate» o
+  «Delete» dal menu del blocco l'Annulla arriva solo col fuoco in un blocco
+  di testo, come sul Mac dal menu Modifica.
+- **Docs, l'editor compatto a due corsie** *(O, tappa 4)*: 44 px a
+  sinistra per il gutter (solo sul blocco col fuoco) e 44 a destra per
+  commenti e segno di Claude lasciano al testo ~270 px a 390. Su una tabella
+  bassa (due righe) il segno dei commenti in alto e il «⋯» della tabella in
+  basso, nella stessa corsia, possono toccarsi. Il segno di Claude parte
+  44 px sotto l'inizio del blocco (sopra c'è il posto dei commenti).
+- **Servers, la tabella dei servizi scorre di lato** *(O, tappa 4)*: nel
+  compatto sta nel suo riquadro (`data-scroll-x`, regola 5) invece di
+  diventare schede (regola 6): sono cinque colonne di numeri da confrontare
+  riga per riga. Se dal telefono vero non si legge, si passa alle schede.
+- **Costruttore compatto: la testata non resta in alto** *(O, tappa 4)*:
+  sul Mac è `sticky` (Test, Publish e i problemi sempre a portata); nel
+  compatto è alta un terzo dello schermo e scorre via col flusso. Per
+  pubblicare si torna in cima.
+- **I riquadri «Prototype only» sopra la barra in basso** *(O, tappa 4)*: il
+  bottone «Jump to now» delle esecuzioni (e i controlli simulati) sono solo
+  del prototipo e nel compatto possono stare sopra la barra in basso; nella
+  build app non ci sono.
 - **`check:compact` in CI** *(O)*: oggi a mano prima della PR (la CI non ha
   il prototipo acceso); da valutare in una tappa successiva.
 
