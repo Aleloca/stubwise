@@ -14801,6 +14801,8 @@
     "more": "Altro",
     "mine": "Tue",
     "settings": "Impostazioni",
-    "close": "Chiudi"
+    "close": "Chiudi",
+    "rowActions": "Azioni per {{name}}",
+    "moveTo": "Sposta in"
   }
 }

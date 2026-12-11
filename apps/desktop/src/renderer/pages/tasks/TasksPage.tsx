@@ -7,6 +7,7 @@ import { GROUP_BYS, TASK_VIEWS } from "../../data/routes";
 import type { FilterCriteria, GroupBy, SavedFilter, Task, TaskView } from "../../data/types";
 import { can, useViewer } from "../../data/viewing";
 import { parseCriteria, runnableCriteria } from "../../domain/filters";
+import { useCompact } from "../../layout/compact";
 import { DeptLegend } from "../../layout/DeptStrip";
 import { MenuGroup, RadioItem } from "../../tasks-ui/Menu";
 import { FilterBar } from "../../tasks-ui/FilterBar";
@@ -15,6 +16,7 @@ import { ComingSoonBlock } from "../Placeholder";
 import { SaveFilterDialog } from "../filters/SaveFilterDialog";
 import { useGroupContextState, useStallMap } from "./context";
 import { Chevron, MenuButton, primaryButton, quietButton, secondaryButton } from "./controls";
+import { CompactTaskGroups } from "./CompactTaskGroups";
 import { TaskBoard, type BoardLanes } from "./TaskBoard";
 import { TaskList } from "./TaskList";
 import { TaskTimeline } from "./TaskTimeline";
@@ -165,6 +167,7 @@ export function TasksPage({
     } as never);
   }
   const open = (task: Task) => setSearch({ task: task.code });
+  const compact = useCompact();
   const newTask = () => setSearch({ newTask: "1", project: project?.code } as never);
   const setCriteria = (next: FilterCriteria) => setSearch({ filters: next }, true);
   // J/K scorrono senza riempire la cronologia: «indietro» torna da dove si era partiti.
@@ -240,6 +243,19 @@ export function TasksPage({
             </button>
           ) : undefined
         }
+      />
+    );
+  } else if (compact && (view === "board" || view === "list")) {
+    // Nel compatto board ed elenco sono un elenco a gruppi per stato:
+    // lo stato si cambia dal «⋯» della riga, mai trascinando.
+    body = (
+      <CompactTaskGroups
+        tasks={tasks}
+        projectId={projectId}
+        ctx={ctx}
+        stalls={stalls}
+        openCode={search.task}
+        onOpen={open}
       />
     );
   } else if (view === "board") {
