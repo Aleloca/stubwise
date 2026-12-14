@@ -1828,6 +1828,13 @@
       "when": 1807401600000,
       "tag": "0266_custom_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 267,
+      "version": "7",
+      "when": 1807488000000,
+      "tag": "0267_custom_field_values",
+      "breakpoints": true
     }
   ]
 }
