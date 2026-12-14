@@ -192,6 +192,8 @@ describe("isIntegrated", () => {
         "projectSettings:members",
         // Clienti di progetto (fetta 2 di clienti e cartelle del Drive, 4 dic 2026).
         "projectSettings:clients",
+        // Wilco 1a: i tipi di task del progetto.
+        "projectSettings:task-types",
         // API pubbliche, fetta 1: le chiavi API (progetto e Amministrazione).
         "projectSettings:api-keys",
         "admin:api-keys",

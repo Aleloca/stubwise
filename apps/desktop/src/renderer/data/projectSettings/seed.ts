@@ -1,5 +1,5 @@
 import { seedInstanceState } from "../instance/seed";
-import type { EnvFile, ProjectClientRecord } from "../model";
+import type { EnvFile, ProjectClientRecord, ProjectTaskTypeRecord } from "../model";
 import { PROJECT_PLUGINS } from "../seed/commands";
 import { daysFromToday } from "../seed/dates";
 import { PROJECTS } from "../seed/projects";
@@ -186,4 +186,16 @@ export const PROJECT_CLIENTS: ProjectClientRecord[] = [
     createdById: "p-laura",
     contacts: [{ id: "pcc-borsa-1", kind: "domain", value: "borsa.example" }],
   },
+];
+
+/**
+ * I tipi di task del seme (Wilco 1a, 14 dic 2026): in MKX tre fasi di una
+ * campagna e «Print», archiviato (lo porta ancora «Old autumn creatives»).
+ * Le task che li portano sono nel seme delle task (`taskType`).
+ */
+export const PROJECT_TASK_TYPES: ProjectTaskTypeRecord[] = [
+  { id: "ptt-mkx-brief", projectId: "prj-mkx", name: "Brief", position: 1, archivedAt: null, createdAt: "2026-10-01T09:00:00Z", createdById: "p-giulia" },
+  { id: "ptt-mkx-creative", projectId: "prj-mkx", name: "Creative", position: 2, archivedAt: null, createdAt: "2026-10-01T09:01:00Z", createdById: "p-giulia" },
+  { id: "ptt-mkx-media", projectId: "prj-mkx", name: "Media plan", position: 3, archivedAt: null, createdAt: "2026-10-01T09:02:00Z", createdById: "p-giulia" },
+  { id: "ptt-mkx-print", projectId: "prj-mkx", name: "Print", position: 4, archivedAt: "2026-11-20T09:00:00Z", createdAt: "2026-10-01T09:03:00Z", createdById: "p-giulia" },
 ];

@@ -158,6 +158,7 @@ import type {
   DriveFolder,
   DriveOpen,
   ProjectClientRecord,
+  ProjectTaskTypeRecord,
   FolderLink,
   GoogleAccount,
   GoogleDriveFile,
@@ -227,7 +228,7 @@ import { emptyInstanceState, seedInstanceState } from "./instance/seed";
 import type { InstanceState } from "./instance/state";
 // Area 9c: solo stato e seme, mai `projectSettings/index.ts` né un modulo
 // che importa il caveau dei segreti (ruling del controller (pre-flight), P6).
-import { PROJECT_CLIENTS, seedEnvFiles, seedProjectSettings } from "./projectSettings/seed";
+import { PROJECT_CLIENTS, PROJECT_TASK_TYPES, seedEnvFiles, seedProjectSettings } from "./projectSettings/seed";
 import {
   emptyRepositoryChecks,
   type DeletedProject,
@@ -985,6 +986,11 @@ export type ApiFnName =
   | "projectSettings.archiveProjectClient"
   | "projectSettings.addProjectClientContact"
   | "projectSettings.removeProjectClientContact"
+  | "projectSettings.listProjectTaskTypes"
+  | "projectSettings.createProjectTaskType"
+  | "projectSettings.updateProjectTaskType"
+  | "projectSettings.archiveProjectTaskType"
+  | "projectSettings.reorderProjectTaskTypes"
   | "projectSettings.getProjectSettings"
   | "projectSettings.getProjectSwitches"
   | "projectSettings.updateProjectGeneral"
@@ -1304,6 +1310,8 @@ interface State {
   driveFolders: DriveFolder[];
   /** I clienti di progetto (4 dic 2026), coi contatti e chi li ha creati. */
   projectClients: ProjectClientRecord[];
+  /** I tipi di task dei progetti (Wilco 1a, 14 dic 2026). */
+  projectTaskTypes: ProjectTaskTypeRecord[];
   /** Le aperture contate, in ordine di tempo. */
   driveOpens: DriveOpen[];
   /** Gli account Google personali; senza riga = non collegato. */
@@ -1597,6 +1605,7 @@ function freshState(): State {
     driveFiles: DRIVE_FILES.map(copy),
     driveFolders: DRIVE_FOLDERS.map(copy),
     projectClients: PROJECT_CLIENTS.map(copy),
+    projectTaskTypes: PROJECT_TASK_TYPES.map(copy),
     driveOpens: DRIVE_OPENS.map(copy),
     googleAccounts: GOOGLE_ACCOUNTS.map(copy),
     folderLinks: FOLDER_LINKS.map(copy),

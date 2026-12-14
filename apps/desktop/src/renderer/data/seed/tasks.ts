@@ -124,6 +124,8 @@ interface Spec {
   source?: TaskSource;
   occurrences?: number;
   technical?: Record<string, string>;
+  /** Il tipo di task del progetto (Wilco 1a), solo su un'attività. */
+  taskType?: string;
 }
 
 // Una riga per task: la tabella si legge meglio di oggetti a capo.
@@ -159,18 +161,18 @@ const REFERENCE: Record<string, Spec[]> = {
     { title: "Crash when the window is resized to the minimum", dept: D, family: "active", assignee: "p-marco", size: "S", week: "2026-W43", lastDays: 0, createdDays: 2, type: "bug", priority: "high", claude: "awaiting_approval", source: "sdk", occurrences: 12, technical: { error: "RangeError: Invalid array length", where: "layout/useFitSlots.ts:42", release: "desktop 0.4.2 (fake)", os: "macOS 15.1", window: "1024 × 680", "first seen": "2026-10-21 08:14 UTC" } },
   ],
   MKX: [
-    { title: "Spring campaign brief", dept: M, family: "closed", assignee: "p-giulia", size: "M", week: "2026-W41", ms: 1, requestId: "req-mkx-1", lastDays: 9, createdDays: 28, type: "activity" },
-    { title: "Pick the hero photo for the kitchens line", dept: M, family: "active", nth: 1, assignee: "p-chiara", size: "S", week: "2026-W43", ms: 1, lastDays: 1, createdDays: 12, type: "activity" },
-    { title: "Media plan for April", dept: M, family: "active", assignee: "p-paolo", size: "L", week: "2026-W43", ms: 1, due: 6, lastDays: 2, createdDays: 15, type: "activity", priority: "high" },
+    { title: "Spring campaign brief", dept: M, family: "closed", assignee: "p-giulia", size: "M", week: "2026-W41", ms: 1, requestId: "req-mkx-1", lastDays: 9, createdDays: 28, type: "activity", taskType: "ptt-mkx-brief" },
+    { title: "Pick the hero photo for the kitchens line", dept: M, family: "active", nth: 1, assignee: "p-chiara", size: "S", week: "2026-W43", ms: 1, lastDays: 1, createdDays: 12, type: "activity", taskType: "ptt-mkx-creative" },
+    { title: "Media plan for April", dept: M, family: "active", assignee: "p-paolo", size: "L", week: "2026-W43", ms: 1, due: 6, lastDays: 2, createdDays: 15, type: "activity", priority: "high", taskType: "ptt-mkx-media" },
     { title: "Social posts for the showroom week", dept: M, family: "todo", assignee: "p-tommaso", size: "M", week: "2026-W45", ms: 2, lastDays: 3, createdDays: 7, type: "activity" },
     { title: "Price list for the dealers' leaflet", dept: S, family: "active", nth: 1, assignee: "p-matteo", size: "S", week: "2026-W42", slip: 1, ms: 1, manual: { reason: "Waiting on the client", note: "Mix Cucine has to confirm the spring discounts.", byId: "p-giulia", sinceDays: 6 }, lastDays: 6, createdDays: 18, type: "activity", source: "email" },
-    { title: "Landing page copy for the campaign", dept: M, family: "active", assignee: "p-elena", size: "M", week: "2026-W43", ms: 1, lastDays: 1, createdDays: 10, type: "activity" },
+    { title: "Landing page copy for the campaign", dept: M, family: "active", assignee: "p-elena", size: "M", week: "2026-W43", ms: 1, lastDays: 1, createdDays: 10, type: "activity", taskType: "ptt-mkx-creative" },
     { title: "Translate the landing page into German", dept: M, family: "todo", assignee: "p-chiara", size: "S", week: "2026-W44", ms: 1, blockedBy: 6, lastDays: 4, createdDays: 9, type: "activity" },
     { title: "Book the photographer for the showroom", dept: M, family: "active", assignee: null, size: "XS", week: "2026-W43", ms: 2, lastDays: 3, createdDays: 8, type: "activity" },
     { title: "Newsletter for the showroom invitations", dept: M, family: "todo", assignee: "p-paolo", size: null, week: "2026-W46", ms: 2, lastDays: 2, createdDays: 4, type: "activity" },
     { title: "Leads report for the dealers", dept: S, family: "closed", assignee: "p-francesca", size: "S", week: "2026-W42", lastDays: 4, createdDays: 14, type: "activity" },
     { title: "Banner sizes for the trade press", dept: M, family: "todo", assignee: "p-tommaso", size: "XS", week: "2026-W44", lastDays: 1, createdDays: 3, type: "activity", claude: "working" },
-    { title: "Old autumn creatives", dept: M, family: "closed", nth: 1, assignee: "p-paolo", size: null, week: "2026-W41", lastDays: 13, createdDays: 35, type: "activity" },
+    { title: "Old autumn creatives", dept: M, family: "closed", nth: 1, assignee: "p-paolo", size: null, week: "2026-W41", lastDays: 13, createdDays: 35, type: "activity", taskType: "ptt-mkx-print" },
   ],
   // Area 9c: RNC, archiviato 28 giorni fa. Tutto è fermo da prima.
   RNC: [
@@ -266,6 +268,7 @@ function referenceTasks(project: Project, specs: Spec[]): Task[] {
       source: s.source ?? "manual",
       occurrences: s.occurrences ?? 1,
       technical: s.technical ?? null,
+      ...(s.taskType ? { taskTypeId: s.taskType } : {}),
     } satisfies Task;
   });
 }

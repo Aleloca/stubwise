@@ -115,6 +115,9 @@ describe("route grammar", () => {
     // vista, raggruppamento e criteri: sulle task di un progetto e sui filtri
     expect(isAppRoute("#/p/AUD/tasks?view=board&group=assignee")).toBe(true);
     expect(isAppRoute("#/filters/flt-open?view=timeline&group=week")).toBe(true);
+    // Wilco 1a: il raggruppamento per tipo di task, e la sezione dei tipi.
+    expect(isAppRoute("#/p/MKX/tasks?group=taskType")).toBe(true);
+    expect(isAppRoute("#/p/MKX/settings/task-types")).toBe(true);
     expect(isAppRoute("#/p/AUD/tasks?view=week")).toBe(false);
     expect(isAppRoute("#/p/AUD/tasks?group=colour")).toBe(false);
     expect(isAppRoute("#/home?group=status")).toBe(false);

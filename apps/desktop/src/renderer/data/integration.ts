@@ -63,6 +63,8 @@ const INTEGRATED: Record<IntegrationTarget["kind"], ReadonlySet<string>> = {
   projectSettings: new Set([
     // Clienti di progetto (fetta 2, 4 dic 2026): `GET/POST /api/projects/:id/clients`.
     "clients",
+    // Tipi di task del progetto (Wilco 1a): `GET/POST /api/projects/:id/task-types`.
+    "task-types",
     // API pubbliche, fetta 1: le chiavi API del progetto (`GET /api/projects/:id/api-keys`).
     "api-keys",
     "statuses",

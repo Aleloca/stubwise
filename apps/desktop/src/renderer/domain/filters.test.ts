@@ -81,6 +81,14 @@ describe("matches", () => {
     expect(ok(makeTask({ clientId: "c1" }), { clientIds: [] })).toBe(true);
   });
 
+  it("tipo di task del progetto (Wilco 1a): un id, più id, e «none» = senza tipo", () => {
+    expect(ok(makeTask({ taskTypeId: "tt1" }), { taskTypeIds: ["tt1"] })).toBe(true);
+    expect(ok(makeTask({ taskTypeId: "tt2" }), { taskTypeIds: ["tt1"] })).toBe(false);
+    expect(ok(makeTask({}), { taskTypeIds: ["none"] })).toBe(true);
+    expect(ok(makeTask({ taskTypeId: "tt1" }), { taskTypeIds: ["none"] })).toBe(false);
+    expect(ok(makeTask({ taskTypeId: "tt1" }), { taskTypeIds: ["none", "tt1"] })).toBe(true);
+  });
+
   it("ferme: true prende le ferme, false le non ferme", () => {
     const s = makeTask({ id: "stalled" });
     const n = makeTask({ id: "fine" });
