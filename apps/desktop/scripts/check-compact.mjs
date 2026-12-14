@@ -252,9 +252,11 @@ function fieldSizes(fields) {
 /**
  * I bottoni visibili sotto i 44 px (regola 1), nella pagina e nei fogli: la
  * misura vera, che happy-dom non sa fare (una classe `size-11` battuta da un
- * `h-7` dello stile base passa i test e qui no). Restano fuori le voci di menu
- * (hanno la loro regola), i bottoni dentro una frase, i nodi SVG e i riquadri
- * «Prototype only».
+ * `h-7` dello stile base passa i test e qui no). Bottoni e link: 44 × 44;
+ * campi (input, select, textarea): almeno 44 di altezza. Restano fuori le voci
+ * di menu (hanno la loro regola), bottoni e link dentro una frase, i nodi SVG,
+ * i riquadri «Prototype only» e una casella o un radio con la sua etichetta
+ * (si tocca anche da lì).
  */
 function smallButtons(classes = false) {
   // Con un foglio aperto (dialogo, menu, pannello a tutto schermo, Claude) si
@@ -273,7 +275,9 @@ function smallButtons(classes = false) {
   const seen = new Set();
   const out = [];
   for (const scope of scopes) {
-    for (const el of scope.querySelectorAll('button, [role="button"], nav a[href]')) {
+    for (const el of scope.querySelectorAll(
+      'button, [role="button"], a[href], input:not([type="hidden"]), select, textarea',
+    )) {
       if (seen.has(el)) continue;
       seen.add(el);
       if (
@@ -291,13 +295,15 @@ function smallButtons(classes = false) {
       // Un bottone dentro una frase (display inline) è come un link nel testo;
       // i nodi di un grafo SVG hanno la misura del disegno.
       if (cs.display === "inline" || el.closest("svg")) continue;
-      // Un interruttore con la sua etichetta (`label for`) si tocca anche da lì.
-      if (
-        el.getAttribute("role") === "switch" &&
-        el.id &&
-        document.querySelector(`label[for="${CSS.escape(el.id)}"]`)
-      )
-        continue;
+      // Un interruttore, una casella o un radio con la sua etichetta (`label for`
+      // o dentro una `label`) si tocca anche da lì.
+      const labelled =
+        el.closest("label") !== null ||
+        (el.id !== "" && document.querySelector(`label[for="${CSS.escape(el.id)}"]`) !== null);
+      const box = el instanceof HTMLInputElement && ["checkbox", "radio"].includes(el.type);
+      if ((el.getAttribute("role") === "switch" || box) && labelled) continue;
+      // Un campo: conta l'altezza (la larghezza la decide il modulo).
+      const field = el.matches("input, select, textarea") && !box;
       // Un «link allungato» (`after:absolute after:inset-0`): il bersaglio è
       // il riquadro che il suo ::after copre, cioè la riga, non il testo.
       const after = getComputedStyle(el, "::after");
@@ -307,11 +313,18 @@ function smallButtons(classes = false) {
         after.position === "absolute" &&
         ["top", "right", "bottom", "left"].every((k) => after[k] === "0px")
       ) {
-        const box = cs.position === "static" ? el.offsetParent : el;
-        if (box) target = box.getBoundingClientRect();
+        const cover = cs.position === "static" ? el.offsetParent : el;
+        if (cover) target = cover.getBoundingClientRect();
       }
-      if (target.width < 43.5 || target.height < 43.5) {
-        const name = (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 30);
+      if ((!field && target.width < 43.5) || target.height < 43.5) {
+        const name = (
+          el.getAttribute("aria-label") ||
+          el.getAttribute("placeholder") ||
+          el.textContent ||
+          el.tagName.toLowerCase()
+        )
+          .trim()
+          .slice(0, 30);
         out.push(
           `«${name}» ${Math.round(target.width)}×${Math.round(target.height)}${classes ? ` [${String(el.className).slice(0, 110)}]` : ""}`,
         );

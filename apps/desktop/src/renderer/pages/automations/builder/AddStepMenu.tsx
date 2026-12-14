@@ -125,7 +125,7 @@ export function AddStepMenu({
           setActive(0);
         }}
         onKeyDown={onKeyDown}
-        className="h-9 shrink-0 border-b border-rule bg-transparent px-3 text-md text-ink outline-none placeholder:text-ink-faint"
+        className="h-9 shrink-0 border-b border-rule bg-transparent px-3 compact:h-11 text-md text-ink outline-none placeholder:text-ink-faint"
       />
       <div
         id={listId}

@@ -193,7 +193,7 @@ export function RequestBlock({ conv }: { conv: SupportConversationView }) {
             params={{ code: conv.projectCode, section: "requests" }}
             search={{ request: req.id } as never}
             data-request-code
-            className="flex min-w-0 items-baseline gap-2 rounded-sm text-md text-ink underline-offset-4 hover:underline"
+            className="flex min-w-0 items-baseline gap-2 rounded-sm text-md compact:min-h-11 compact:items-center text-ink underline-offset-4 hover:underline"
           >
             <span className="num shrink-0 text-xs font-semibold tracking-[0.02em]">{req.code}</span>
             <span className="min-w-0 truncate">{req.title}</span>
@@ -232,7 +232,7 @@ export function RequestBlock({ conv }: { conv: SupportConversationView }) {
             to="/p/$code/$section"
             params={{ code: conv.projectCode, section: "tasks" }}
             search={{ task: task.code }}
-            className="flex min-w-0 items-baseline gap-2 rounded-sm text-md text-ink underline-offset-4 hover:underline"
+            className="flex min-w-0 items-baseline gap-2 rounded-sm text-md compact:min-h-11 compact:items-center text-ink underline-offset-4 hover:underline"
           >
             <span className="num shrink-0 text-xs font-semibold tracking-[0.02em]">
               {task.code}

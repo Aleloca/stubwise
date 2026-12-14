@@ -2325,10 +2325,12 @@ sono fatte: il design è chiuso. Da qui:
   giorno) e gli eventi sono puntini, al massimo tre. Un evento del mese si
   apre in due tocchi (giorno, poi evento).
 - **`data-touch-exempt`** *(O, tappa 5)*: dichiara un elemento la cui misura
-  È il dato, fuori dalla misura dei 44 px di `check:compact`. Oggi solo i
-  blocchi orari del Calendario (alti quanto la durata) e le barre «tutto il
-  giorno» della settimana (larghe quanto i giorni). Non è una scappatoia per
-  i bottoni (regola di 46).
+  È il dato, fuori dalla misura dei 44 px di `check:compact`. Oggi solo il
+  bottone di un blocco orario del Calendario (alto quanto la durata) e le
+  barre «tutto il giorno» della settimana (larghe quanto i giorni): ciò che
+  gli sta accanto si misura. Il «Retry» sopra un blocco non salvato non c'è
+  nel compatto (sta nel dettaglio dell'evento). Non è una scappatoia per i
+  bottoni (regola di 46).
 - **`check:compact` in CI** *(O)*: oggi a mano prima della PR (la CI non ha
   il prototipo acceso); da valutare in una tappa successiva.
 

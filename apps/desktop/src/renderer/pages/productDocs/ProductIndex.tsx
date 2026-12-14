@@ -1,5 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { WithWho } from "../../components/InstanceBlock";
 import { SentenceWithWho } from "../../components/WhoCanLink";
@@ -54,7 +62,9 @@ export function ProductIndex() {
   // Fermata prima della prima pagina: niente è scritto, lo spazio è di nuovo
   // vuoto, con le sue strade (scelta del costruttore decisa da 46, 22 nov 2026).
   const nothingWritten =
-    firstVersion?.status === "done" && firstVersion.interrupted && !firstVersion.pages.some((p) => p.state === "written");
+    firstVersion?.status === "done" &&
+    firstVersion.interrupted &&
+    !firstVersion.pages.some((p) => p.state === "written");
   const progress =
     firstVersion &&
     !nothingWritten &&
@@ -183,7 +193,7 @@ export function ProductIndex() {
                   <Link
                     {...productPageLink(project.code, page.code)}
                     style={{ paddingLeft: 8 + Math.min(depth, MAX_INDENT) * 16 }}
-                    className="flex min-h-8 min-w-0 items-center gap-3 border-b border-rule py-1 pr-2 text-left outline-none transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
+                    className="flex min-h-8 min-w-0 items-center gap-3 compact:min-h-11 border-b border-rule py-1 pr-2 text-left outline-none transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus"
                   >
                     <DocCode code={page.code} />
                     <span className="min-w-0 flex-1 truncate text-md text-ink" title={page.title}>
@@ -196,7 +206,9 @@ export function ProductIndex() {
           </DocsGroup>
         </>
       )}
-      {dialog && <FirstVersionDialog project={project} onClose={closeDialog} onStarted={onStarted} />}
+      {dialog && (
+        <FirstVersionDialog project={project} onClose={closeDialog} onStarted={onStarted} />
+      )}
     </article>
   );
 }
@@ -256,7 +268,9 @@ function EmptySpace({
               </span>
               {/* Fra due elementi flessibili lo spazio non si vede: separa il nome dalla frase. */}{" "}
               {!off && (
-                <span className="text-xs text-pretty text-ink-muted">{t("productDocs.firstVersion.wayHint")}</span>
+                <span className="text-xs text-pretty text-ink-muted">
+                  {t("productDocs.firstVersion.wayHint")}
+                </span>
               )}
             </span>
           </button>

@@ -31,7 +31,12 @@ import { ErrorLine } from "../../entry/parts";
 import { ReadError, refusalOf } from "../../preferences/parts";
 import { SecretOnce } from "../../preferences/SecretOnce";
 import { Switch } from "../../preferences/SubscriptionRow";
-import { dangerSolidButton, primaryButton, quietButton, secondaryButton } from "../../tasks/controls";
+import {
+  dangerSolidButton,
+  primaryButton,
+  quietButton,
+  secondaryButton,
+} from "../../tasks/controls";
 import { AiSkeleton } from "../ai/parts";
 import {
   CHECK_MS,
@@ -95,9 +100,14 @@ export function WebhooksPage() {
           <AiSkeleton rows={3} height={52} />
         </div>
       ) : webhooks.isError ? (
-        <ReadError message={t("admin.webhooks.loadError")} onRetry={() => void webhooks.refetch()} />
+        <ReadError
+          message={t("admin.webhooks.loadError")}
+          onRetry={() => void webhooks.refetch()}
+        />
       ) : webhooks.data.length === 0 ? (
-        <p className="mt-6 border-t border-rule pt-6 text-md text-ink">{t("admin.webhooks.empty")}</p>
+        <p className="mt-6 border-t border-rule pt-6 text-md text-ink">
+          {t("admin.webhooks.empty")}
+        </p>
       ) : (
         <>
           <ul className="mt-6 border-t border-rule">
@@ -124,7 +134,7 @@ function WebhookRow({ webhook: w }: { webhook: WebhookView }) {
         <Link
           to="/admin/webhooks/$webhookId"
           params={{ webhookId: w.id }}
-          className="min-w-0 truncate text-md font-medium text-ink underline-offset-4 hover:underline"
+          className="min-w-0 truncate text-md font-medium text-ink underline-offset-4 compact:leading-11 hover:underline"
         >
           {w.name}
         </Link>
@@ -158,7 +168,7 @@ export function WebhookPage({ webhookId }: { webhookId: string }) {
           to="/admin/$section"
           params={{ section: "webhooks" }}
           data-back-link
-          className="inline-flex items-center gap-1 rounded-sm text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:text-ink"
+          className="inline-flex items-center gap-1 rounded-sm text-sm text-ink-muted compact:min-h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:text-ink"
         >
           <span aria-hidden="true">←</span>
           <span>{t("admin.webhooks.back")}</span>
@@ -302,7 +312,10 @@ function WebhookForm({
 
   return (
     <div className="@container">
-      <h1 tabIndex={-1} className="mt-4 text-2xl font-semibold tracking-[-0.01em] text-ink outline-none">
+      <h1
+        tabIndex={-1}
+        className="mt-4 text-2xl font-semibold tracking-[-0.01em] text-ink outline-none"
+      >
         {isNew ? t("admin.webhooks.newTitle") : w.name}
       </h1>
       <div className="mt-6 grid gap-x-10 gap-y-8 border-t border-rule pt-6 @min-[960px]:grid-cols-[560px_minmax(0,1fr)]">
@@ -639,7 +652,13 @@ function EventsSection({
 }
 
 /** «Send a test» e il suo esito: la prova va all'indirizzo salvato, anche con i messaggi spenti. */
-function TestButton({ webhook: w, unsavedTarget }: { webhook: WebhookView; unsavedTarget: boolean }) {
+function TestButton({
+  webhook: w,
+  unsavedTarget,
+}: {
+  webhook: WebhookView;
+  unsavedTarget: boolean;
+}) {
   const { t } = useTranslation();
   const test = useTestWebhook();
   const refusalWords = useRefusalWords();
@@ -683,13 +702,7 @@ function TestButton({ webhook: w, unsavedTarget }: { webhook: WebhookView; unsav
 }
 
 /** L'esito dell'ultima prova, in parole: «Sent · delivered · Oct 28» o l'errore (`critical`). */
-function TestWords({
-  sending,
-  last,
-}: {
-  sending: boolean;
-  last: WebhookView["lastTest"];
-}) {
+function TestWords({ sending, last }: { sending: boolean; last: WebhookView["lastTest"] }) {
   const { t, i18n } = useTranslation();
   if (sending) return <span>{t("admin.webhooks.sending")}</span>;
   if (!last) return <span>{t("admin.webhooks.result.never")}</span>;
@@ -762,7 +775,9 @@ function Preview({ eventId, format }: { eventId: WebhookEventId; format: Webhook
  */
 function renderMessage(text: string, format: "slack" | "discord"): ReactNode[] {
   const pattern =
-    format === "slack" ? /\*([^*]+)\*|<([^|>]+)\|([^>]+)>/g : /\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)]+)\)/g;
+    format === "slack"
+      ? /\*([^*]+)\*|<([^|>]+)\|([^>]+)>/g
+      : /\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)]+)\)/g;
   const out: ReactNode[] = [];
   let at = 0;
   for (const m of text.matchAll(pattern)) {
@@ -793,12 +808,12 @@ function NextTestBox() {
       <Segmented<WebhookTestOutcome>
         label={t("admin.webhooks.prototype.outcome")}
         value={outcome}
-        options={(
-          ["ok", "invalid_credentials", "destination_error", "unreachable"] as const
-        ).map((o) => ({
-          value: o,
-          label: t(`admin.webhooks.prototype.${o}`),
-        }))}
+        options={(["ok", "invalid_credentials", "destination_error", "unreachable"] as const).map(
+          (o) => ({
+            value: o,
+            label: t(`admin.webhooks.prototype.${o}`),
+          }),
+        )}
         onChange={(o) => {
           setOutcome(o);
           simulate.mutate(["webhook", o]);

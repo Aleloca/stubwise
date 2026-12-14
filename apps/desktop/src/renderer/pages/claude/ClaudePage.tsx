@@ -333,7 +333,7 @@ export function NewConversationComposer({
           className={
             page
               ? "block min-h-[84px] w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-lg text-ink outline-none placeholder:text-ink-faint focus-visible:outline-none"
-              : "block max-h-[176px] min-h-9 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-md text-ink outline-none placeholder:text-ink-faint focus-visible:outline-none"
+              : "block max-h-[176px] compact:min-h-11 min-h-9 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-md text-ink outline-none placeholder:text-ink-faint focus-visible:outline-none"
           }
         />
         <div className={`flex min-w-0 items-center gap-2 ${page ? "px-2 pb-2" : "px-1.5 pb-1.5"}`}>

@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { shortcutLabel } from "../../platform/platform";
 import type { MailboxView, MailThreadRow } from "../../data/types";
@@ -211,9 +219,12 @@ export function ThreadList({
             }}
             placeholder={t("mail.filters.search")}
             aria-label={t("mail.filters.search")}
-            className="min-w-0 flex-1 bg-transparent text-md text-ink outline-none placeholder:text-ink-faint"
+            className="min-w-0 flex-1 bg-transparent text-md text-ink outline-none compact:min-h-11 placeholder:text-ink-faint"
           />
-          <kbd aria-hidden="true" className="num rounded-[5px] border border-rule-strong px-1 text-xs text-ink-faint">
+          <kbd
+            aria-hidden="true"
+            className="num rounded-[5px] border border-rule-strong px-1 text-xs text-ink-faint"
+          >
             {shortcutLabel(["mod", "F"])}
           </kbd>
         </label>
@@ -231,7 +242,10 @@ export function ThreadList({
             >
               {(close) => (
                 <MenuGroup label={t("mail.filters.importance")}>
-                  <RadioItem checked={!search.importance} onSelect={() => (setSearch({ importance: undefined }), close())}>
+                  <RadioItem
+                    checked={!search.importance}
+                    onSelect={() => (setSearch({ importance: undefined }), close())}
+                  >
                     {t("mail.filters.any")}
                   </RadioItem>
                   {IMPORTANCES.map((value) => (
@@ -259,7 +273,10 @@ export function ThreadList({
           >
             {(close) => (
               <MenuGroup label={t("mail.filters.project")}>
-                <RadioItem checked={!search.project} onSelect={() => (setSearch({ project: undefined }), close())}>
+                <RadioItem
+                  checked={!search.project}
+                  onSelect={() => (setSearch({ project: undefined }), close())}
+                >
                   {t("mail.filters.any")}
                 </RadioItem>
                 {mailProjects.map((p) => (
@@ -288,14 +305,19 @@ export function ThreadList({
               className={`${chip} ${search.mailbox ? chipOn : ""}`}
               label={
                 <>
-                  <span className="min-w-0 truncate">{search.mailbox ?? t("mail.column.mailboxes")}</span>
+                  <span className="min-w-0 truncate">
+                    {search.mailbox ?? t("mail.column.mailboxes")}
+                  </span>
                   <Chevron />
                 </>
               }
             >
               {(close) => (
                 <MenuGroup label={t("mail.column.mailboxes")}>
-                  <RadioItem checked={!search.mailbox} onSelect={() => (setSearch({ mailbox: undefined }), close())}>
+                  <RadioItem
+                    checked={!search.mailbox}
+                    onSelect={() => (setSearch({ mailbox: undefined }), close())}
+                  >
                     {t("mail.column.allMailboxes")}
                   </RadioItem>
                   {boxes.map((b) => (
@@ -314,7 +336,14 @@ export function ThreadList({
           {filtered && (
             <button
               type="button"
-              onClick={() => setSearch({ importance: undefined, project: undefined, q: undefined, ...(compact ? { mailbox: undefined } : {}) })}
+              onClick={() =>
+                setSearch({
+                  importance: undefined,
+                  project: undefined,
+                  q: undefined,
+                  ...(compact ? { mailbox: undefined } : {}),
+                })
+              }
               className="ml-auto inline-flex h-7 items-center rounded-md px-2 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
             >
               {t("mail.filters.clear")}
@@ -323,7 +352,9 @@ export function ThreadList({
         </div>
       </div>
       {/* Scaduto: la fascia dice tutto (da quando, cosa non succede, «Reconnect»). */}
-      {statusBox && !statusBox.expired && <SyncStatus box={statusBox} prefix={!box && boxes.length > 1} />}
+      {statusBox && !statusBox.expired && (
+        <SyncStatus box={statusBox} prefix={!box && boxes.length > 1} />
+      )}
       {statusBox?.expired && <ExpiredBanner box={statusBox} />}
       {box && !box.proposalsEnabled && (
         <p className="flex shrink-0 items-center gap-1 px-4 pb-1 text-xs text-ink-muted">
@@ -343,7 +374,11 @@ export function ThreadList({
         onScroll={(e) => {
           const el = e.currentTarget;
           if (el.scrollTop === 0 && newCount > 0) setNewCount(0);
-          if (rows && limit < rows.length && el.scrollTop + el.clientHeight > el.scrollHeight - 300) {
+          if (
+            rows &&
+            limit < rows.length &&
+            el.scrollTop + el.clientHeight > el.scrollHeight - 300
+          ) {
             setLimit((l) => l + LIST_WINDOW);
           }
         }}
@@ -372,7 +407,9 @@ export function ThreadList({
               <PencilGlyph />
             </span>
             <span className="min-w-0 truncate font-medium text-ink">
-              {t("mail.compose.draftRow", { subject: newDraft.subject.trim() || t("mail.compose.noSubject") })}
+              {t("mail.compose.draftRow", {
+                subject: newDraft.subject.trim() || t("mail.compose.noSubject"),
+              })}
             </span>
           </button>
         ))}
@@ -387,7 +424,14 @@ export function ThreadList({
               filtered ? (
                 <button
                   type="button"
-                  onClick={() => setSearch({ importance: undefined, project: undefined, q: undefined, ...(compact ? { mailbox: undefined } : {}) })}
+                  onClick={() =>
+                    setSearch({
+                      importance: undefined,
+                      project: undefined,
+                      q: undefined,
+                      ...(compact ? { mailbox: undefined } : {}),
+                    })
+                  }
                   className="inline-flex h-8 items-center rounded-md border border-rule-strong px-3 text-sm font-medium text-ink hover:bg-ink/6"
                 >
                   {t("mail.filters.clear")}
@@ -413,7 +457,9 @@ export function ThreadList({
                 draft={drafts.has(row.threadId)}
                 label={rowLabel(row, projects, drafts.has(row.threadId))}
                 onOpen={(id) => onOpen(id, "click")}
-                snippet={search.q ? highlight(hits.get(row.threadId) ?? row.snippet, search.q) : undefined}
+                snippet={
+                  search.q ? highlight(hits.get(row.threadId) ?? row.snippet, search.q) : undefined
+                }
                 arrived={arrived.has(row.threadId)}
               />
             ))}
@@ -425,7 +471,9 @@ export function ThreadList({
             <button
               type="button"
               // Build app: Gmail davvero (1° dic 2026); nel prototipo l'avviso.
-              onClick={() => (isAppBuild() ? openInGmail(GMAIL_HOME) : toast.show(t("mail.gmailNotice")))}
+              onClick={() =>
+                isAppBuild() ? openInGmail(GMAIL_HOME) : toast.show(t("mail.gmailNotice"))
+              }
               className="rounded-sm font-medium text-ink-muted underline decoration-ink/30 underline-offset-2 hover:text-ink"
             >
               {t("mail.list.openGmail")}
@@ -447,7 +495,11 @@ function ListSkeleton() {
         {t("taskUi.states.loading")}
       </span>
       {Array.from({ length: 8 }, (_, i) => (
-        <div key={i} data-skeleton-row className="flex h-[72px] flex-col justify-center gap-2 border-b border-rule px-4">
+        <div
+          key={i}
+          data-skeleton-row
+          className="flex h-[72px] flex-col justify-center gap-2 border-b border-rule px-4"
+        >
           <span className={`${bar} h-2.5`} style={{ width: `${40 + ((i * 13) % 30)}%` }} />
           <span className={`${bar} ml-4 h-2.5`} style={{ width: `${55 + ((i * 7) % 30)}%` }} />
           <span className={`${bar} ml-4 h-2`} style={{ width: `${30 + ((i * 11) % 25)}%` }} />

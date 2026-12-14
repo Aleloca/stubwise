@@ -442,16 +442,20 @@ function Check({
   describedBy?: string;
   onChange: (on: boolean) => void;
 }) {
+  // Nel compatto un'etichetta senza testo dà alla casella un bersaglio da 44
+  // px (tappa 5); sopra i 900 px è `contents`: nessun riquadro, tutto come prima.
   return (
-    <input
-      type="checkbox"
-      aria-label={label}
-      checked={checked}
-      disabled={disabled}
-      aria-describedby={describedBy}
-      onChange={(e) => onChange(e.target.checked)}
-      className="size-4 shrink-0 accent-[var(--color-ink)] disabled:cursor-not-allowed disabled:opacity-50"
-    />
+    <label className="contents compact:-m-3.5 compact:grid compact:size-11 compact:place-items-center">
+      <input
+        type="checkbox"
+        aria-label={label}
+        checked={checked}
+        disabled={disabled}
+        aria-describedby={describedBy}
+        onChange={(e) => onChange(e.target.checked)}
+        className="size-4 shrink-0 accent-[var(--color-ink)] disabled:cursor-not-allowed disabled:opacity-50"
+      />
+    </label>
   );
 }
 

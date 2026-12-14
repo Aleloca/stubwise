@@ -47,10 +47,10 @@ import { ViewOnlyLine } from "./ViewOnly";
 const FAMILIES: StatusFamily[] = ["todo", "active", "closed"];
 
 const nameInputClass =
-  "h-8 w-full min-w-0 rounded-md border border-transparent bg-transparent px-2 text-md text-ink placeholder:text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:border-rule-strong focus-visible:border-transparent aria-invalid:border-critical";
+  "h-8 w-full min-w-0 rounded-md border border-transparent compact:h-11 bg-transparent px-2 text-md text-ink placeholder:text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:border-rule-strong focus-visible:border-transparent aria-invalid:border-critical";
 
 const thresholdInputClass =
-  "num h-8 w-16 rounded-md border border-rule-strong bg-transparent px-2 text-right text-md text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:border-ink/40 focus-visible:border-transparent aria-invalid:border-critical";
+  "num h-8 w-16 rounded-md border border-rule-strong compact:h-11 bg-transparent px-2 text-right text-md text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:border-ink/40 focus-visible:border-transparent aria-invalid:border-critical";
 
 let nextKey = 0;
 

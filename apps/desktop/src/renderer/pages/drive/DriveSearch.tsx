@@ -1,7 +1,12 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import type { DriveFileRow, DriveSearchHit, DriveSearchResult, GoogleOutsideHit } from "../../data/types";
+import type {
+  DriveFileRow,
+  DriveSearchHit,
+  DriveSearchResult,
+  GoogleOutsideHit,
+} from "../../data/types";
 import { hasModKey, shortcutLabel } from "../../platform/platform";
 import { PageError } from "../../tasks-ui/PageStates";
 import { Highlighted } from "../chat/ChatSearch";
@@ -98,7 +103,8 @@ export function DriveSearchField({
     function onKeyDown(e: globalThis.KeyboardEvent) {
       if (e.defaultPrevented || !hasModKey(e) || e.altKey || e.shiftKey) return;
       if (e.key.toLowerCase() !== "f") return;
-      if (document.querySelector('[role="dialog"][aria-modal="true"]:not([data-detail-panel])')) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]:not([data-detail-panel])'))
+        return;
       e.preventDefault();
       inputRef.current?.focus();
       inputRef.current?.select();
@@ -108,7 +114,7 @@ export function DriveSearchField({
   }, [inputRef]);
 
   return (
-    <div className="relative flex h-8 w-[280px] min-w-[200px] shrink items-center max-[1200px]:w-[220px] compact:h-11 compact:min-w-0 compact:flex-1 rounded-md border border-rule text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out focus-within:border-ink/40 hover:border-rule-strong">
+    <div className="relative flex h-8 w-[280px] min-w-[200px] shrink items-center max-[1200px]:w-[220px] compact:h-12 compact:min-w-0 compact:flex-1 rounded-md border border-rule text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out focus-within:border-ink/40 hover:border-rule-strong">
       <label htmlFor={id} className="pl-2.5 text-ink-faint">
         <span className="sr-only">{t("drive.search.field")}</span>
         <SearchGlyph />
@@ -156,7 +162,17 @@ export function DriveSearchField({
           }}
           className="mr-1 grid size-6 shrink-0 place-items-center rounded-sm compact:mr-0 compact:size-11 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/8 hover:text-ink"
         >
-          <svg viewBox="0 0 16 16" width={12} height={12} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" aria-hidden="true" focusable="false">
+          <svg
+            viewBox="0 0 16 16"
+            width={12}
+            height={12}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.6}
+            strokeLinecap="round"
+            aria-hidden="true"
+            focusable="false"
+          >
             <path d="m4 4 8 8M12 4l-8 8" />
           </svg>
         </button>
@@ -256,9 +272,13 @@ export function DriveSearchResults({
   const moreOutside = result.outside.length - outside.length;
 
   /** Le righe focalizzabili, nell'ordine dello schermo. */
-  const focusables = () =>
-    [...(listRef.current?.querySelectorAll<HTMLElement>("[data-drive-result]") ?? [])];
-  const onKey = (e: KeyboardEvent<HTMLElement>, run: { open: () => void; details?: () => void }) => {
+  const focusables = () => [
+    ...(listRef.current?.querySelectorAll<HTMLElement>("[data-drive-result]") ?? []),
+  ];
+  const onKey = (
+    e: KeyboardEvent<HTMLElement>,
+    run: { open: () => void; details?: () => void },
+  ) => {
     if (e.target !== e.currentTarget) return;
     const all = focusables();
     const at = all.indexOf(e.currentTarget);
@@ -291,7 +311,9 @@ export function DriveSearchResults({
       <div role="status" aria-live="polite">
         {empty ? (
           <div className="flex max-w-[60ch] flex-col items-start gap-2 px-4 pt-9 pb-1">
-            <h2 className="text-lg font-semibold text-ink">{t("drive.search.emptyTitle", { q })}</h2>
+            <h2 className="text-lg font-semibold text-ink">
+              {t("drive.search.emptyTitle", { q })}
+            </h2>
             {!hasFilters && <p className="text-md text-ink-muted">{t("drive.search.emptyHint")}</p>}
           </div>
         ) : (
@@ -299,7 +321,9 @@ export function DriveSearchResults({
             {files.length === 0
               ? t("drive.search.noneInProjects", { q })
               : t("drive.search.count", { count: files.length, q })}
-            {files.length > 0 && <span className="text-ink-faint"> · {t("drive.search.sorted")}</span>}
+            {files.length > 0 && (
+              <span className="text-ink-faint"> · {t("drive.search.sorted")}</span>
+            )}
           </p>
         )}
       </div>
@@ -312,7 +336,11 @@ export function DriveSearchResults({
       )}
       {empty && <div className="pb-6" />}
       {files.length > 0 && (
-        <ul aria-label={t("drive.search.results", { q })} key={q} className="drive-count-fade border-t border-rule">
+        <ul
+          aria-label={t("drive.search.results", { q })}
+          key={q}
+          className="drive-count-fade border-t border-rule"
+        >
           {files.map((hit) => (
             <ResultRow
               key={hit.file.id}
@@ -331,7 +359,10 @@ export function DriveSearchResults({
       {result.outside.length > 0 && (
         // Un solo filetto forte: copre quello dell’ultima riga dei file, senza
         // una fascia vuota fra due linee.
-        <section aria-labelledby="drive-outside-heading" className="relative -mt-px border-t border-rule-strong pb-4">
+        <section
+          aria-labelledby="drive-outside-heading"
+          className="relative -mt-px border-t border-rule-strong pb-4"
+        >
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-4 pt-4 pb-2">
             <h2 id="drive-outside-heading" className="heading-group">
               {t("drive.search.outsideTitle")}
@@ -344,14 +375,20 @@ export function DriveSearchResults({
             ))}
           </ul>
           {moreOutside > 0 && (
-            <button type="button" className={`${quietButton} mt-1 ml-[88px]`} onClick={() => setShowAllOutside(true)}>
+            <button
+              type="button"
+              className={`${quietButton} mt-1 ml-[88px]`}
+              onClick={() => setShowAllOutside(true)}
+            >
               {t("drive.search.showMore", { count: moreOutside })}
             </button>
           )}
         </section>
       )}
       {/* Vuoto (account collegato): niente filetto. */}
-      <div className={`empty:hidden ${files.length > 0 || result.outside.length > 0 ? "mt-2 border-t border-rule" : ""}`}>
+      <div
+        className={`empty:hidden ${files.length > 0 || result.outside.length > 0 ? "mt-2 border-t border-rule" : ""}`}
+      >
         {/* L'invito a collegare Google (area 6) solo dove Google c'è. */}
         {featureIntegrated("google") && <GoogleConnectInvite />}
       </div>
@@ -394,11 +431,11 @@ function ResultRow({
     `${file.code}, ${file.name}, ${typeName}, ${file.projectCode}.`,
     stateLine ??
       [
-            summary && t("drive.search.labelSummary", { summary }),
-            passage ? t("drive.search.labelMatched", { passage }) : t("drive.search.matchedName"),
-          ]
-            .filter(Boolean)
-            .join(" "),
+        summary && t("drive.search.labelSummary", { summary }),
+        passage ? t("drive.search.labelMatched", { passage }) : t("drive.search.matchedName"),
+      ]
+        .filter(Boolean)
+        .join(" "),
     `${opens}.`,
   ].join(" ");
 
@@ -418,7 +455,9 @@ function ResultRow({
           {file.code}
         </span>
         <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <span className={`flex min-w-0 items-center gap-2 ${unavailable ? "text-ink-faint" : "text-ink"}`}>
+          <span
+            className={`flex min-w-0 items-center gap-2 ${unavailable ? "text-ink-faint" : "text-ink"}`}
+          >
             <span className="text-ink-muted">
               <TypeGlyph type={file.type} />
             </span>
@@ -426,20 +465,30 @@ function ResultRow({
               <Highlighted text={file.name} words={words} />
             </span>
             {file.source === "google" && (
-              <span title={t("drive.google.file")} className="flex shrink-0 items-center gap-0.5 text-ink-muted">
+              <span
+                title={t("drive.google.file")}
+                className="flex shrink-0 items-center gap-0.5 text-ink-muted"
+              >
                 <GoogleDriveGlyph />
                 <ExternalGlyph size={10} />
               </span>
             )}
             {global && (
               <span className="ml-1 flex min-w-0 shrink items-baseline gap-1.5">
-                <span className="num text-xs font-semibold tracking-[0.02em] text-ink-muted">{file.projectCode}</span>
-                <span className="min-w-0 truncate text-sm text-ink-faint @max-[900px]:hidden">{projectName}</span>
+                <span className="num text-xs font-semibold tracking-[0.02em] text-ink-muted">
+                  {file.projectCode}
+                </span>
+                <span className="min-w-0 truncate text-sm text-ink-faint @max-[900px]:hidden">
+                  {projectName}
+                </span>
               </span>
             )}
             {/* La cartella nativa in cui sta (4 dic 2026): la ricerca resta globale sul progetto. */}
             {file.driveFolderPath && (
-              <span title={file.driveFolderPath} className="ml-1 min-w-0 shrink truncate text-sm text-ink-faint">
+              <span
+                title={file.driveFolderPath}
+                className="ml-1 min-w-0 shrink truncate text-sm text-ink-faint"
+              >
                 {t("drive.folders.in", { path: file.driveFolderPath })}
               </span>
             )}
@@ -466,7 +515,10 @@ function ResultRow({
                 )}
               </span>
               {passage ? (
-                <span data-drive-passage className="max-w-[80ch] border-l-2 border-rule-strong pl-2.5 text-sm text-ink">
+                <span
+                  data-drive-passage
+                  className="max-w-[80ch] border-l-2 border-rule-strong pl-2.5 text-sm text-ink"
+                >
                   <span className="line-clamp-2 @max-[1100px]:line-clamp-1">
                     <Highlighted text={passage} words={words} />
                   </span>
@@ -569,7 +621,10 @@ function OutsideRow({
           )}
         </span>
         <span className="flex w-[124px] shrink-0 justify-end">
-          <span className="inline-flex h-7 items-center rounded-md border border-rule-strong px-2.5 text-sm font-medium text-ink" aria-hidden="true">
+          <span
+            className="inline-flex h-7 items-center rounded-md border border-rule-strong px-2.5 text-sm font-medium text-ink"
+            aria-hidden="true"
+          >
             {t("drive.search.open")}
           </span>
         </span>

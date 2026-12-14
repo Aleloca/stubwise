@@ -209,7 +209,7 @@ export function SshAccessPanel({ server }: { server: ServerDetail }) {
               failedHere ? (
                 <button
                   type="button"
-                  className="rounded-sm text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+                  className="rounded-sm text-sm text-ink-muted underline-offset-4 compact:min-h-11 hover:text-ink hover:underline"
                   aria-expanded={showCommand}
                   onClick={() => setShowCommand((s) => !s)}
                 >

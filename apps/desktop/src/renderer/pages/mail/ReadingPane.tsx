@@ -719,7 +719,7 @@ function BackLink() {
     <Link
       to="/mail"
       search={(prev: Record<string, unknown>) => prev as never}
-      className="mb-4 inline-flex h-8 items-center gap-1.5 self-start rounded-md px-2 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+      className="mb-4 inline-flex h-8 items-center gap-1.5 self-start compact:h-11 rounded-md px-2 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
     >
       <ArrowLeftGlyph />
       {t("mail.reading.back")}

@@ -70,7 +70,7 @@ export function BuilderHeader(p: HeaderProps) {
         <Link
           to="/automations"
           data-back-link
-          className="w-fit text-sm text-ink-muted hover:text-ink"
+          className="w-fit text-sm text-ink-muted hover:text-ink compact:min-h-11"
         >
           ← {t("automations.builder.backToList")}
         </Link>
@@ -79,7 +79,7 @@ export function BuilderHeader(p: HeaderProps) {
           to="/automations/$code"
           params={{ code: a.code }}
           data-back-link
-          className="w-fit text-sm text-ink-muted hover:text-ink"
+          className="w-fit text-sm text-ink-muted hover:text-ink compact:min-h-11"
         >
           ← <span className={codeClass}>{a.code}</span> {a.name}
         </Link>

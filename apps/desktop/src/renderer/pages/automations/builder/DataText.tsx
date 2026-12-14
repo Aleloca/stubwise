@@ -8,13 +8,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  ancestorsAt,
-  availableFields,
-  childLists,
-  scopeAt,
-  triggerFields,
-} from "@stubwise/shared";
+import { ancestorsAt, availableFields, childLists, scopeAt, triggerFields } from "@stubwise/shared";
 import { WAIT_REPLY_FIELDS } from "@stubwise/shared";
 import type { AutomationFlow, DataField } from "../../../data/types";
 import { CriticalGlyph } from "../glyphs";
@@ -417,7 +411,7 @@ function DataPicker({
           setActive(0);
         }}
         onKeyDown={onKeyDown}
-        className="h-9 shrink-0 border-b border-rule bg-transparent px-3 text-md text-ink outline-none placeholder:text-ink-faint"
+        className="h-9 shrink-0 border-b border-rule bg-transparent px-3 compact:h-11 text-md text-ink outline-none placeholder:text-ink-faint"
       />
       <div id={listId} role="listbox" className="flex min-h-0 flex-col overflow-y-auto p-1.5">
         {shown.length === 0 && (

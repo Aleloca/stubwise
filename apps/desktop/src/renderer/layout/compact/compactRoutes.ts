@@ -36,9 +36,14 @@ const TAB_ROOTS: ReadonlySet<string> = new Set(["/", ...COMPACT_TABS.map((t) => 
 export function compactParentOf(pathname: string): string | null {
   const path = clean(pathname);
   if (TAB_ROOTS.has(path)) return null;
-  // Le sezioni di Settings tornano al loro elenco (tappa 5).
+  // Le sezioni di Settings tornano al loro elenco (tappa 5); le loro figlie
+  // (una chiave API, un suo webhook) al genitore, come in Admin.
   const settings = /^(\/p\/[^/]+\/settings)\/[^/]+$/.exec(path);
   if (settings) return settings[1]!;
+  if (/^\/p\/[^/]+\/settings\/[^/]+\//.test(path)) {
+    const webhookOfKey = /^(.*)\/webhooks\/[^/]+$/.exec(path);
+    return webhookOfKey ? webhookOfKey[1]! : path.slice(0, path.lastIndexOf("/"));
+  }
   if (IN_PROJECT.test(path)) return "/projects";
   // Le sezioni di Preferenze e Admin tornano al loro elenco (tappa 5).
   const section = /^(\/(?:preferences|admin))\/[^/]+$/.exec(path);

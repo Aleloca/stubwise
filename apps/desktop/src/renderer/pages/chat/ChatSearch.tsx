@@ -1225,7 +1225,7 @@ export function ColumnSearchField() {
   }, []);
 
   return (
-    <div className="relative mt-2 flex h-8 shrink-0 items-center rounded-md border border-rule bg-transparent text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out focus-within:border-ink/40 hover:border-rule-strong">
+    <div className="relative mt-2 flex h-8 shrink-0 items-center rounded-md border border-rule bg-transparent compact:h-12 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out focus-within:border-ink/40 hover:border-rule-strong">
       <label htmlFor={id} className="pl-2.5 text-ink-faint">
         <span className="sr-only">{t("chat.column.search")}</span>
         <SearchGlyph />

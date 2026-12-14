@@ -49,6 +49,9 @@ describe("compactParentOf — il livello sopra (il ‹ della testata)", () => {
     // Tappa 5: le sezioni di Settings tornano al loro elenco, l'elenco ai progetti.
     ["/p/STW/settings/members", "/p/STW/settings"],
     ["/p/STW/settings", "/projects"],
+    // Review della #212: le figlie di una sezione tornano alla sezione, come in Admin.
+    ["/p/AUD/settings/api-keys/k-1", "/p/AUD/settings/api-keys"],
+    ["/p/AUD/settings/api-keys/k-1/webhooks/w-1", "/p/AUD/settings/api-keys/k-1"],
     ["/archived/OLD", "/projects"],
     ["/calendar", "/more"],
     ["/drive", "/more"],

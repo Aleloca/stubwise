@@ -39,7 +39,7 @@ export function RequestItem({
               search={{ request: request.id }}
               aria-label={t("home.decide.openRequest", { title: request.title })}
               title={request.title}
-              className="min-w-0 truncate text-md text-ink hover:underline hover:underline-offset-4"
+              className="min-w-0 truncate text-md text-ink hover:underline compact:leading-11 hover:underline-offset-4"
             >
               {request.title}
             </Link>

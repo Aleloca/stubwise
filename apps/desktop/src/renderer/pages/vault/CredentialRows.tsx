@@ -133,7 +133,7 @@ export function CredentialRows({
               <Link
                 to="/p/$code/$section"
                 params={{ code: projectCodeOf(row.projectId), section: "credentials" }}
-                className="num w-12 shrink-0 text-sm font-semibold text-ink-muted hover:text-ink hover:underline compact:-order-3 compact:inline-flex compact:min-h-11 compact:items-center compact:w-auto"
+                className="num w-12 shrink-0 text-sm font-semibold text-ink-muted hover:text-ink hover:underline compact:-order-3 compact:inline-flex compact:min-h-11 compact:items-center compact:w-auto compact:min-w-11"
               >
                 {projectCodeOf(row.projectId)}
               </Link>

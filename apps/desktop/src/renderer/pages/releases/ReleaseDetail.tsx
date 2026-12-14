@@ -18,15 +18,7 @@ import { PrototypeBox } from "../automations/shared";
 import { ChevronGlyph } from "../preferences/glyphs";
 import { smallPrimary, smallSecondary } from "../task/parts";
 import { FixDialog, useExplain } from "./FixDialog";
-import {
-  clock,
-  duration,
-  mergedBy,
-  nowSentence,
-  platformOf,
-  prCode,
-  shortSha,
-} from "./format";
+import { clock, duration, mergedBy, nowSentence, platformOf, prCode, shortSha } from "./format";
 import { ExternalGlyph, ReleaseGlyph } from "./glyphs";
 import { ReleaseNoteSection } from "./ReleaseNote";
 import { ReleaseNotesProse } from "./ReleaseNotesField";
@@ -40,7 +32,7 @@ import { WhoCanLink } from "../../components/WhoCanLink";
 // «Riprova»: la riga-confine lo dice dove lo si cercherebbe ([R 1]).
 
 const linkClass =
-  "inline-flex items-center gap-1 rounded-sm text-sm text-ink underline-offset-4 hover:underline";
+  "inline-flex items-center gap-1 rounded-sm text-sm text-ink underline-offset-4 compact:min-h-11 hover:underline";
 
 function NowBox({ release }: { release: ReleaseView }) {
   const { t, i18n } = useTranslation();
@@ -136,7 +128,11 @@ function NowBox({ release }: { release: ReleaseView }) {
       {s.kind === "failed" && !release.canFix && !fixTask && (
         <p className="text-sm text-ink-muted">
           {t("releases.fix.noPermission", { code: release.projectCode })}{" "}
-          <WhoCanLink action="createTasks" projectId={release.projectId} projectCode={release.projectCode} />
+          <WhoCanLink
+            action="createTasks"
+            projectId={release.projectId}
+            projectCode={release.projectCode}
+          />
         </p>
       )}
       {s.kind === "failed" && <p className="text-xs text-ink-muted">{t("releases.boundary")}</p>}
@@ -256,7 +252,12 @@ function RunItem({ run, projectCode }: { run: RunView; projectCode: string }) {
           <span className="num ml-auto text-sm text-ink-muted">{duration(run, t)}</span>
         </button>
         {run.url && (
-          <a href={run.url} target="_blank" rel="noreferrer" className={`${linkClass} shrink-0 pr-2`}>
+          <a
+            href={run.url}
+            target="_blank"
+            rel="noreferrer"
+            className={`${linkClass} shrink-0 pr-2`}
+          >
             {t("releases.openOn", { platform: platformOf(run.url) })}
             <ExternalGlyph />
           </a>
@@ -313,7 +314,10 @@ export function ReleaseDetail({ projectCode, code }: { projectCode: string; code
   }
   if (q.data === undefined) {
     return (
-      <section aria-busy="true" className="flex max-w-[960px] flex-col gap-4 p-8 compact:p-4 skeleton-breathe">
+      <section
+        aria-busy="true"
+        className="flex max-w-[960px] flex-col gap-4 p-8 compact:p-4 skeleton-breathe"
+      >
         <span role="status" className="sr-only">
           {t("taskUi.states.loading")}
         </span>

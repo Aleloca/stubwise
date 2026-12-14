@@ -1,7 +1,19 @@
-import { useCallback, useId, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useId,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type KeyboardEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { featureIntegrated } from "../../data/integration";
-import { useDepartments, usePeople, useProjects, useStorageAllowsUploads } from "../../data/queries";
+import {
+  useDepartments,
+  usePeople,
+  useProjects,
+  useStorageAllowsUploads,
+} from "../../data/queries";
 import type { Attachment, CitationRef, DriveFileRow } from "../../data/types";
 import { DriveAttachDialog } from "../mail/ComposeAttachments";
 import { CheckItem, itemClass, MenuGroup, MenuNote } from "../../tasks-ui/Menu";
@@ -326,7 +338,7 @@ export function ChatComposer({
             onSelect={(e) => composer.setCaret(e.currentTarget.selectionStart)}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
-            className="block max-h-[216px] min-h-9 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-md text-ink outline-none placeholder:text-ink-faint focus-visible:outline-none"
+            className="block max-h-[216px] compact:min-h-11 min-h-9 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-md text-ink outline-none placeholder:text-ink-faint focus-visible:outline-none"
           />
           {alsoSendTo !== undefined && alsoOn && (
             <label
@@ -359,92 +371,94 @@ export function ChatComposer({
               }}
             />
             {attachOn && (
-            <MenuButton
-              placement="above"
-              menuLabel={t("chat.composer.attachMenu")}
-              ariaLabel={t("chat.composer.attach")}
-              title={t("chat.composer.attach")}
-              className={quietButton}
-              label={<PaperclipGlyph />}
-            >
-              {(close) => (
-                <MenuGroup>
-                  {uploadsOff ? (
-                    // I caricamenti spenti (area 9b): la voce resta, spenta, con il perché.
-                    <button
-                      type="button"
-                      role="menuitem"
-                      aria-disabled="true"
-                      className={`${itemClass} cursor-default flex-col items-start gap-0 opacity-60 hover:bg-transparent`}
-                      onClick={(e) => e.preventDefault()}
-                    >
-                      <span>{t("chat.composer.upload")}</span>
-                      <span className="text-xs text-ink-muted">
-                        {t("instanceEffects.storage.attach")}
-                      </span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={itemClass}
-                      onClick={() => {
-                        close();
-                        fileInput.current?.click();
-                      }}
-                    >
-                      {t("chat.composer.upload")}
-                    </button>
-                  )}
-                  {onAddDriveFiles && driveScope !== null && !uploadsOff ? (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className={itemClass}
-                      onClick={() => {
-                        close();
-                        setDrivePicker(true);
-                      }}
-                    >
-                      {t("chat.composer.drive")}
-                    </button>
-                  ) : (
-                    // Spenta col perché: un canale generale, o i caricamenti spenti.
-                    <button
-                      type="button"
-                      role="menuitem"
-                      aria-disabled="true"
-                      className={`${itemClass} cursor-default flex-col items-start gap-0 opacity-60 hover:bg-transparent`}
-                      onClick={(e) => e.preventDefault()}
-                    >
-                      <span>{t("chat.composer.drive")}</span>
-                      <span className="text-xs text-ink-muted">
-                        {uploadsOff ? t("instanceEffects.storage.attach") : t("chat.composer.driveOff")}
-                      </span>
-                    </button>
-                  )}
-                </MenuGroup>
-              )}
-            </MenuButton>
+              <MenuButton
+                placement="above"
+                menuLabel={t("chat.composer.attachMenu")}
+                ariaLabel={t("chat.composer.attach")}
+                title={t("chat.composer.attach")}
+                className={quietButton}
+                label={<PaperclipGlyph />}
+              >
+                {(close) => (
+                  <MenuGroup>
+                    {uploadsOff ? (
+                      // I caricamenti spenti (area 9b): la voce resta, spenta, con il perché.
+                      <button
+                        type="button"
+                        role="menuitem"
+                        aria-disabled="true"
+                        className={`${itemClass} cursor-default flex-col items-start gap-0 opacity-60 hover:bg-transparent`}
+                        onClick={(e) => e.preventDefault()}
+                      >
+                        <span>{t("chat.composer.upload")}</span>
+                        <span className="text-xs text-ink-muted">
+                          {t("instanceEffects.storage.attach")}
+                        </span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={itemClass}
+                        onClick={() => {
+                          close();
+                          fileInput.current?.click();
+                        }}
+                      >
+                        {t("chat.composer.upload")}
+                      </button>
+                    )}
+                    {onAddDriveFiles && driveScope !== null && !uploadsOff ? (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={itemClass}
+                        onClick={() => {
+                          close();
+                          setDrivePicker(true);
+                        }}
+                      >
+                        {t("chat.composer.drive")}
+                      </button>
+                    ) : (
+                      // Spenta col perché: un canale generale, o i caricamenti spenti.
+                      <button
+                        type="button"
+                        role="menuitem"
+                        aria-disabled="true"
+                        className={`${itemClass} cursor-default flex-col items-start gap-0 opacity-60 hover:bg-transparent`}
+                        onClick={(e) => e.preventDefault()}
+                      >
+                        <span>{t("chat.composer.drive")}</span>
+                        <span className="text-xs text-ink-muted">
+                          {uploadsOff
+                            ? t("instanceEffects.storage.attach")
+                            : t("chat.composer.driveOff")}
+                        </span>
+                      </button>
+                    )}
+                  </MenuGroup>
+                )}
+              </MenuButton>
             )}
             {questionsOn && (
-            <MenuButton
-              placement="above"
-              menuLabel={t("chat.composer.options")}
-              ariaLabel={t("chat.composer.options")}
-              title={t("chat.composer.options")}
-              className={quietButton}
-              label={<OptionsGlyph />}
-            >
-              {() => (
-                <MenuGroup>
-                  <CheckItem checked={asksReply} onToggle={() => setAsksReply((v) => !v)}>
-                    {t("chat.composer.askReply")}
-                  </CheckItem>
-                  <MenuNote>{t("chat.composer.askReplyNote")}</MenuNote>
-                </MenuGroup>
-              )}
-            </MenuButton>
+              <MenuButton
+                placement="above"
+                menuLabel={t("chat.composer.options")}
+                ariaLabel={t("chat.composer.options")}
+                title={t("chat.composer.options")}
+                className={quietButton}
+                label={<OptionsGlyph />}
+              >
+                {() => (
+                  <MenuGroup>
+                    <CheckItem checked={asksReply} onToggle={() => setAsksReply((v) => !v)}>
+                      {t("chat.composer.askReply")}
+                    </CheckItem>
+                    <MenuNote>{t("chat.composer.askReplyNote")}</MenuNote>
+                  </MenuGroup>
+                )}
+              </MenuButton>
             )}
             <span className="ml-1 min-w-0 truncate text-xs text-ink-faint" aria-hidden="true">
               {t("chat.composer.triggers")}

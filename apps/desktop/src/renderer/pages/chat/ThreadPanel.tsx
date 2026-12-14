@@ -241,7 +241,7 @@ function PanelTop({
       {channelLabel && channelHref && (
         <a
           href={channelHref}
-          className="min-w-0 truncate text-sm text-ink-muted hover:text-ink hover:underline"
+          className="min-w-0 truncate text-sm text-ink-muted hover:text-ink compact:leading-11 hover:underline"
           title={channelLabel}
         >
           {t("chat.thread.in", { name: channelLabel })}

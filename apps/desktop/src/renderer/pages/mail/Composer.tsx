@@ -538,7 +538,7 @@ export function Composer(props: ComposerProps) {
             setFields({ subject: e.target.value });
           }}
           placeholder={t("mail.compose.subject")}
-          className="h-full min-w-0 flex-1 bg-transparent text-md text-ink outline-none placeholder:text-ink-faint"
+          className="h-full min-w-0 flex-1 bg-transparent text-md text-ink compact:min-h-11 outline-none placeholder:text-ink-faint"
         />
       </div>
       <div className={`flex min-w-0 flex-col ${full ? "flex-1" : ""}`}>

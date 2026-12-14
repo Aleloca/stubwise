@@ -762,7 +762,7 @@ export function FilterBar({
             onChange={(e) => update({ text: e.target.value || undefined })}
             aria-label={t("taskUi.filters.search")}
             placeholder={t("taskUi.filters.searchPlaceholder")}
-            className={`h-7 ${compact ? "w-full" : "w-48"} rounded-md border border-rule bg-transparent pr-2 pl-8 text-sm text-ink transition-colors duration-[var(--duration-fast)] ease-out placeholder:text-ink-faint hover:border-rule-strong focus:border-rule-strong`}
+            className={`h-7 ${compact ? "w-full" : "w-48"} rounded-md border border-rule bg-transparent pr-2 pl-8 compact:h-11 text-sm text-ink transition-colors duration-[var(--duration-fast)] ease-out placeholder:text-ink-faint hover:border-rule-strong focus:border-rule-strong`}
           />
         </span>
       </div>

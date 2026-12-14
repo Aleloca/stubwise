@@ -277,7 +277,7 @@ export function NotificationsSection({ focusCode }: { focusCode?: string }) {
               onChange={(e) => setQuery(e.target.value)}
               aria-label={t("alerts.find")}
               placeholder={t("alerts.findPlaceholder")}
-              className="h-8 w-72 min-w-0 rounded-md border border-rule-strong bg-transparent px-2.5 text-md text-ink placeholder:text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:border-ink/40 focus-visible:border-transparent"
+              className="h-8 w-72 min-w-0 rounded-md border border-rule-strong compact:h-11 bg-transparent px-2.5 text-md text-ink placeholder:text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:border-ink/40 focus-visible:border-transparent"
             />
             <span className="ml-auto flex gap-1">
               {/* Con una ricerca i trovati restano aperti: aprire e chiudere tutto non c'entra. */}

@@ -112,7 +112,7 @@ export function Switch({
       }}
       // Nel compatto il bottone è un bersaglio da 44 px e il disegno da 32×18
       // sta al centro; sul Mac bottone e disegno coincidono, come prima.
-      className={`group/switch relative inline-flex shrink-0 items-center justify-center compact:size-11 ${disabled ? "cursor-not-allowed opacity-40" : ""}`}
+      className={`group/switch relative inline-flex shrink-0 items-center justify-center rounded-full compact:size-11 ${disabled ? "cursor-not-allowed opacity-40" : ""}`}
     >
       <span
         aria-hidden="true"

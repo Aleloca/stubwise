@@ -122,8 +122,10 @@ tappa 5 (Preferenze, Admin, Settings, Cassaforte con `vault.html`, ingresso)
 in `docs/plans/2026-12-14-web-mobile-tappa5-plan.md`.
 `check:compact` sceglie la persona del «vedi come» dalla pagina Altro per
 le rotte che Giulia non vede (`ROUTES_AS` e `as` nei fogli), e dalla tappa 5
-fallisce su OGNI rotta e foglio se un bottone visibile è sotto i 44 px: la
-misura vera, che happy-dom non sa fare. Con un foglio aperto misura solo il
+fallisce su OGNI rotta e foglio se un bottone o un link visibile è sotto i
+44 × 44 px, o un campo (input, select, textarea) è più basso di 44: la
+misura vera, che happy-dom non sa fare. Restano fuori i link e i bottoni in
+una frase (inline o dentro un `<p>`) e una casella con la sua etichetta. Con un foglio aperto misura solo il
 foglio; un «link allungato» (`after:absolute after:inset-0`) conta per la
 riga che copre; un elemento la cui misura È il dato (i blocchi orari del
 Calendario, alti quanto la durata) si dichiara con `data-touch-exempt`, e
@@ -171,7 +173,7 @@ Gli stili condivisi dei bottoni (`tasks/controls.tsx`, `task/parts.tsx`,
   Planning, mese, editor, «Move to…» e «New meeting» del Calendario), con
   ogni foglio dentro i 390×844, e controlla a 1280 px che la regola dei 16
   px non tocchi i campi. Fallisce anche se la pagina intera si allarga o se
-  un bottone sta sotto i 44 px. Misura anche le pagine d'ingresso (login,
+  un bottone, un link o un campo sta sotto i 44 px. Misura anche le pagine d'ingresso (login,
   secondo fattore, invito, link non validi) e `vault.html` (le risposte del
   server simulate, tre stati × quattro pagine). `--only <testo>` lancia solo
   le rotte e i fogli che lo contengono, `--classes` stampa le classi dei

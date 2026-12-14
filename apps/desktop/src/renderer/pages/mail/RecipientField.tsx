@@ -312,7 +312,7 @@ export function RecipientField({
               setSelected(null);
               commitTyped();
             }}
-            className={`h-6 min-w-[120px] flex-1 bg-transparent text-md text-ink outline-none placeholder:text-ink-faint ${variant === "field" ? "pl-1" : ""}`}
+            className={`h-6 min-w-[120px] compact:h-11 flex-1 bg-transparent text-md text-ink outline-none placeholder:text-ink-faint ${variant === "field" ? "pl-1" : ""}`}
           />
         </div>
         {trailing && <div className="flex shrink-0 items-center py-1">{trailing}</div>}

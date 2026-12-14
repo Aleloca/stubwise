@@ -7,7 +7,7 @@ import { RadioDot } from "../../../tasks-ui/Menu";
 // campi di dialogo (`inputClass`).
 
 export const smallInput =
-  "h-8 min-w-0 rounded-md border border-rule-strong bg-transparent px-2.5 text-md text-ink placeholder:text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:border-ink/40 focus-visible:border-transparent disabled:opacity-60";
+  "h-8 min-w-0 rounded-md border border-rule-strong bg-transparent compact:h-11 px-2.5 text-md text-ink placeholder:text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:border-ink/40 focus-visible:border-transparent disabled:opacity-60";
 
 export const selectClass = `${smallInput} pr-1.5`;
 
