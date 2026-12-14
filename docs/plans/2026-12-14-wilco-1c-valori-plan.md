@@ -41,7 +41,8 @@ valori (decisione del design: niente in v1).
 
 ## Scelte da decidere (D1…D12), con la mia raccomandazione — decise il 14 dic 2026
 
-Decise da 46: D1–D10 e D12 come raccomandato; D11 modificata (sotto). In più:
+Decise da 46: D1–D10 e D12 come raccomandato; D11 modificata (sotto); D5
+ritoccata durante l'implementazione (sotto, approvata da 46). In più:
 - `customFields` nella vista nasce `.default([])`, con un test che parsa una
   risposta senza il campo (cambi additivi);
 - `draft_meta` porta la nota «contenuto non fidato» nella superficie
@@ -100,17 +101,19 @@ Decise da 46: D1–D10 e D12 come raccomandato; D11 modificata (sotto). In più:
     per sbaglio non distrugge dati. Unica eccezione: chi sposterà una task
     di progetto (oggi nessuno) cancella i valori nello stesso UPDATE (D9).
 - **D5 · La lettura: `customFields` nella vista della task, elenco compreso.**
-  - Consiglio: `taskViewSchema.customFields` (additivo, `.default([])`):
-    un elenco, non una mappa, di
-    `{ fieldId, key, value, updatedAt, updatedById, draft }`, con
-    `draft = { value, sources, estimate, note, byId, at } | null`; solo i
-    campi della D4 che hanno un valore o una bozza. Le definizioni (label,
-    tipo, opzioni) si leggono da `GET /api/projects/:id/fields` (1b).
+  *(Ritoccata e approvata da 46.)*
+  - `taskViewSchema.customFields` (additivo, `.default([])`): un elenco, non
+    una mappa, di `{ fieldId, key, value, updatedAt, updatedById, draft }`,
+    con `draft = { byId, at } | null` — SOLO il segnale della bozza (anche
+    lui nullable/default). Solo i campi della D4 che hanno un valore o una
+    bozza. Le definizioni si leggono da `GET /api/projects/:id/fields` (1b).
+  - Il CONTENUTO della bozza (valore, fonti, stima, nota) si legge da `GET
+    /api/tasks/:ticketId/fields/drafts` (`tasks.fields.drafts`), con lo
+    stesso permesso di lettura della task (invisibile: 404). Solo quello
+    schema è «contenuto non fidato»: dentro la vista, la regola di
+    `mcp-parity.test.ts` avrebbe marcato non fidata ogni azione delle task.
   - Anche nell'elenco `GET /api/tasks`: UNA query per pagina (come i
     clienti). È la lettura «in blocco» che serve all'app Wilco.
-  - Un elenco e non una mappa: il parse di `readerSchema` resta semplice, e
-    nessuna chiave dell'utente diventa un nome di proprietà (la parità MCP
-    controlla i nomi «segreti»).
 - **D6 · Bozze: scriverle, confermarle, scartarle.**
   - Consiglio:
     - **scrivere una bozza** è una funzione del servizio,
