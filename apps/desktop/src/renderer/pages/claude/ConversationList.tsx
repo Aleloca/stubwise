@@ -7,7 +7,13 @@ import type { ConversationKind, ConversationRow, Outcome } from "../../data/type
 import { relativeTime } from "../../notifications/time";
 import { MenuGroup, RadioItem } from "../../tasks-ui/Menu";
 import { PageEmpty, PageError } from "../../tasks-ui/PageStates";
-import { Chevron, MenuButton, primaryButton, quietButton, secondaryButton } from "../tasks/controls";
+import {
+  Chevron,
+  MenuButton,
+  primaryButton,
+  quietButton,
+  secondaryButton,
+} from "../tasks/controls";
 import { StateSign, activityText, rowStateLabel, rowStateOf, useKindWord } from "./marks";
 
 /** I tipi che si filtrano, per elenco: le sessioni di brief e report nascono già concluse. */
@@ -28,7 +34,7 @@ const KINDS: Record<"live" | "finished", readonly ConversationKind[]> = {
 const OUTCOMES: readonly Outcome[] = ["ok", "failed", "timed_out", "stopped"];
 
 const chipClass =
-  "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8";
+  "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-ink-muted compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8";
 
 interface Filters {
   projectId: string | null;
@@ -345,7 +351,9 @@ function ColumnHeader({ showKind }: { showKind: boolean }) {
       className="sticky top-0 z-10 flex h-8 items-center gap-3 border-b border-rule bg-ground pr-4 pl-4 compact:hidden"
     >
       <span className="w-3 shrink-0" />
-      {showKind && <span className={`${cell} hidden w-[104px] min-[1280px]:block`}>{h("type")}</span>}
+      {showKind && (
+        <span className={`${cell} hidden w-[104px] min-[1280px]:block`}>{h("type")}</span>
+      )}
       <span className={`${cell} min-w-0 flex-1`}>{h("title")}</span>
       <span className={`${cell} ${PROJECT_COLUMN}`}>{h("project")}</span>
       <span className={`${cell} hidden w-[200px] min-[1100px]:block`}>{h("status")}</span>
@@ -405,11 +413,7 @@ function ConversationListRow({
             <StateSign state={state === "public" ? null : state} />
           </span>
           {/* Sotto 1100 px la colonna dello stato non c'è: la parola resta qui. */}
-          {stateLabel && !live && (
-            <span className="sr-only min-[1100px]:hidden">
-              {stateLabel}
-            </span>
-          )}
+          {stateLabel && !live && <span className="sr-only min-[1100px]:hidden">{stateLabel}</span>}
           {showKind && (
             <span className="hidden w-[104px] shrink-0 truncate text-sm text-ink-muted min-[1280px]:block">
               {kind}
@@ -466,9 +470,7 @@ function ConversationListRow({
             </span>
             {/* Sotto 1100 px lo stato non ha colonna: resta qui, in parola. */}
             {stateLabel && activity && (
-              <span className={`shrink-0 text-sm min-[1100px]:hidden ${tone}`}>
-                · {stateLabel}
-              </span>
+              <span className={`shrink-0 text-sm min-[1100px]:hidden ${tone}`}>· {stateLabel}</span>
             )}
           </span>
         )}

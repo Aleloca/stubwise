@@ -40,7 +40,9 @@ describe("il Calendario nel compatto: giorno e mese come selettore", () => {
     await user.click(screen.getByRole("button", { name: /^Choose a day/ }));
     const sheet = await screen.findByRole("dialog", { name: "Choose a day" });
     await user.click(within(sheet).getByRole("button", { name: /^Tuesday, October 27/ }));
-    await waitFor(() => expect((router.state.location.search as { date?: string }).date).toBe("2026-10-27"));
+    await waitFor(() =>
+      expect((router.state.location.search as { date?: string }).date).toBe("2026-10-27"),
+    );
     expect(screen.queryByRole("dialog", { name: "Choose a day" })).toBeNull();
   });
 });
@@ -103,7 +105,9 @@ describe("il Calendario nel compatto: spostare e creare senza trascinare", () =>
     const router = renderRoute("/calendar?event=ev-aud-go-live-sofia", "p-giulia");
     const el = await panel();
     await user.click(within(el).getByRole("button", { name: "Back" }));
-    await waitFor(() => expect((router.state.location.search as { event?: string }).event).toBeUndefined());
+    await waitFor(() =>
+      expect((router.state.location.search as { event?: string }).event).toBeUndefined(),
+    );
     expect(router.state.location.pathname).toBe("/calendar");
     expect(await view("Day")).toHaveAttribute("aria-checked", "true");
   });
@@ -116,7 +120,9 @@ describe("il Calendario nel compatto: spostare e creare senza trascinare", () =>
     const el = await panel();
     const opened = router.state.location.href;
     await user.click(within(el).getByRole("button", { name: "Back" }));
-    await waitFor(() => expect((router.state.location.search as { event?: string }).event).toBeUndefined());
+    await waitFor(() =>
+      expect((router.state.location.search as { event?: string }).event).toBeUndefined(),
+    );
     // Il fuoco torna sul blocco dell'evento, come da largo.
     await waitFor(() =>
       expect(document.activeElement?.getAttribute("data-event-block")).toBe("ev-aud-go-live-sofia"),
@@ -162,7 +168,9 @@ describe("«Move to…» dal dettaglio: Annulla, serie, rifiuti, largo", () => {
     setMatchMedia(COMPACT_QUERY, true);
     const user = userEvent.setup();
     const other = state.calendarEvents.find(
-      (e) => e.seriesId === ev("ev-stw-standup-2026-10-23").seriesId && e.id !== "ev-stw-standup-2026-10-23",
+      (e) =>
+        e.seriesId === ev("ev-stw-standup-2026-10-23").seriesId &&
+        e.id !== "ev-stw-standup-2026-10-23",
     )!;
     const otherBefore = other.startsAt;
     renderRoute("/calendar?event=ev-stw-standup-2026-10-23", "p-laura");
@@ -178,7 +186,9 @@ describe("«Move to…» dal dettaglio: Annulla, serie, rifiuti, largo", () => {
     setMatchMedia(COMPACT_QUERY, true);
     const user = userEvent.setup();
     const other = state.calendarEvents.find(
-      (e) => e.seriesId === ev("ev-stw-standup-2026-10-23").seriesId && e.id !== "ev-stw-standup-2026-10-23",
+      (e) =>
+        e.seriesId === ev("ev-stw-standup-2026-10-23").seriesId &&
+        e.id !== "ev-stw-standup-2026-10-23",
     )!;
     const otherBefore = other.startsAt;
     renderRoute("/calendar?event=ev-stw-standup-2026-10-23", "p-laura");
@@ -222,8 +232,48 @@ describe("il pannello di una serie nel compatto", () => {
     const el = await panel();
     const opened = router.state.location.href;
     await user.click(within(el).getByRole("button", { name: "Back" }));
-    await waitFor(() => expect((router.state.location.search as { series?: string }).series).toBeUndefined());
+    await waitFor(() =>
+      expect((router.state.location.search as { series?: string }).series).toBeUndefined(),
+    );
     router.history.forward();
     await waitFor(() => expect(router.state.location.href).toBe(opened));
+  });
+});
+
+describe("la vista mese nel compatto (tappa 5)", () => {
+  it("la cella è il bottone del giorno e gli eventi sono puntini: un tocco porta al giorno", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    const user = userEvent.setup();
+    const router = renderRoute("/calendar?view=month&date=2026-10-23", "p-giulia");
+    const grid = await waitFor(() => {
+      const g = document.querySelector<HTMLElement>('[data-calendar-grid="month"]');
+      expect(g).not.toBeNull();
+      return g!;
+    });
+    const cell = await waitFor(() => {
+      const c = grid.querySelector<HTMLElement>('[data-day-cell="2026-10-22"]');
+      expect(c?.querySelector("[data-day-dots]")).not.toBeNull();
+      return c!;
+    });
+    // Nessuna riga d'evento né «+N more» nella cella: solo il giorno e i puntini.
+    expect(within(cell).getAllByRole("button")).toHaveLength(1);
+    await user.click(within(cell).getByRole("button"));
+    await waitFor(() => {
+      const search = router.state.location.search as { view?: string; date?: string };
+      // Il 23 è oggi nel seme: si prova su un altro giorno, che resta nell'indirizzo.
+      expect(search.date).toBe("2026-10-22");
+      expect(search.view).not.toBe("month");
+    });
+  });
+
+  it("largo: le righe degli eventi restano, niente puntini", async () => {
+    renderRoute("/calendar?view=month&date=2026-10-23", "p-giulia");
+    const cell = await waitFor(() => {
+      const c = document.querySelector<HTMLElement>('[data-day-cell="2026-10-23"]');
+      expect(c).not.toBeNull();
+      expect(within(c!).getAllByRole("button").length).toBeGreaterThan(1);
+      return c!;
+    });
+    expect(cell.querySelector("[data-day-dots]")).toBeNull();
   });
 });

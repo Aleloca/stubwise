@@ -1,7 +1,32 @@
 import { useRouterState, useSearch } from "@tanstack/react-router";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
-import { useChatChannel, useChatThread, useCitations, useCodeCitations, useDeleteChatMessage, useDepartments, useEditChatMessage, useJoinChannel, useMarkThreadRead, usePeople, useSendChatMessage, useSessionPersonId, useSetThreadFollow, useThreadStream, useToggleReaction } from "../../data/queries";
+import {
+  useChatChannel,
+  useChatThread,
+  useCitations,
+  useCodeCitations,
+  useDeleteChatMessage,
+  useDepartments,
+  useEditChatMessage,
+  useJoinChannel,
+  useMarkThreadRead,
+  usePeople,
+  useSendChatMessage,
+  useSessionPersonId,
+  useSetThreadFollow,
+  useThreadStream,
+  useToggleReaction,
+} from "../../data/queries";
 import type {
   ChannelView as ChannelData,
   ChatMessageView,
@@ -32,7 +57,13 @@ import { mostUsed } from "./emoji";
 import { mergeThread, threadRows } from "./flow";
 import { flashMessage } from "./search";
 import { ChatAvatar, MessageItem } from "./MessageItem";
-import { attachmentLimits, attachmentRefusal, driveScopeOf, sendRefusalKey, withDriveFiles } from "./attachments";
+import {
+  attachmentLimits,
+  attachmentRefusal,
+  driveScopeOf,
+  sendRefusalKey,
+  withDriveFiles,
+} from "./attachments";
 
 // Il pannello del thread (`?thread=<radice>`): lo stesso posto del dettaglio
 // della task — 400px agganciato da 1200px, sovrapposto con il velo sotto —
@@ -440,7 +471,9 @@ function ThreadBody({
         () => setLocal((list) => list.filter((l) => l.key !== key)),
         (error: unknown) =>
           setLocal((list) =>
-            list.map((l) => (l.key === key ? { ...l, state: "failed", reason: sendRefusalKey(error) } : l)),
+            list.map((l) =>
+              l.key === key ? { ...l, state: "failed", reason: sendRefusalKey(error) } : l,
+            ),
           ),
       );
   };
@@ -462,7 +495,10 @@ function ThreadBody({
     setAttachError(null);
     setDrafts((current) => {
       const { next, overflow } = withDriveFiles(current, files, (attachment) => ({ attachment }));
-      if (overflow) setAttachError(t("claude.conversation.attachments.tooMany", { count: attachmentLimits().count }));
+      if (overflow)
+        setAttachError(
+          t("claude.conversation.attachments.tooMany", { count: attachmentLimits().count }),
+        );
       return next;
     });
   };
@@ -566,7 +602,10 @@ function ThreadBody({
     const mine = [...replies]
       .reverse()
       // Build app: solo un messaggio che il server lascia modificare.
-      .find((m) => m.kind === "person" && m.authorId === me && m.deletedAt === null && m.canEdit !== false);
+      .find(
+        (m) =>
+          m.kind === "person" && m.authorId === me && m.deletedAt === null && m.canEdit !== false,
+      );
     if (!mine) return false;
     setEditingId(mine.id);
     return true;
@@ -628,7 +667,7 @@ function ThreadBody({
       ariaLabel={t("chat.thread.more")}
       title={t("chat.thread.more")}
       align="right"
-      className="grid size-8 place-items-center rounded-md text-ink-muted hover:bg-ink/6 hover:text-ink"
+      className="grid size-8 place-items-center rounded-md text-ink-muted hover:bg-ink/6 hover:text-ink compact:size-11"
       label={
         <svg viewBox="0 0 16 16" width={16} height={16} aria-hidden="true" fill="currentColor">
           <circle cx="3.5" cy="8" r="1.2" />

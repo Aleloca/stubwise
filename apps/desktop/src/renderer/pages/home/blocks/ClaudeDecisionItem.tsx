@@ -259,7 +259,14 @@ function PlanItem({ decision, claude, onOpenTask, defer, label }: ItemProps<Plan
 
   const decide = (choice: "approve" | "reject", instructions?: string) =>
     defer(
-      () => decideNow(decision.conversationId, decision.planId, choice, instructions, decision.planDigest),
+      () =>
+        decideNow(
+          decision.conversationId,
+          decision.planId,
+          choice,
+          instructions,
+          decision.planDigest,
+        ),
       t(choice === "approve" ? "home.decide.claude.approved" : "home.decide.claude.rejected", {
         code: label,
       }),
@@ -411,7 +418,8 @@ function ProductQuestionItem({ decision }: { decision: ProductQuestionDecision }
 
   const failed = (error: unknown) => {
     const e = error as { message?: string; byId?: string | null } | null;
-    if (e?.message === "already_answered") toast.show(t("home.decide.claude.alreadyAnswered", { name: name(e.byId) }));
+    if (e?.message === "already_answered")
+      toast.show(t("home.decide.claude.alreadyAnswered", { name: name(e.byId) }));
     // Chi non ha più Modifica Docs (T10 M4c): la frase del permesso, e il suo «Who?».
     else if (e?.message === "forbidden")
       toast.error(t("home.decide.product.forbidden", { code: decision.projectCode }), {
@@ -470,7 +478,9 @@ function ProductQuestionItem({ decision }: { decision: ProductQuestionDecision }
       return;
     }
     const cancel = deferAnswer(decision.id, () => answerNow(decision.commentId, "keep"), failed);
-    toast.show(t("home.decide.answered", { code }), { action: { label: t("home.decide.undo"), run: cancel } });
+    toast.show(t("home.decide.answered", { code }), {
+      action: { label: t("home.decide.undo"), run: cancel },
+    });
   };
 
   return (
@@ -482,7 +492,10 @@ function ProductQuestionItem({ decision }: { decision: ProductQuestionDecision }
         heading={t("home.decide.claude.asks")}
         content={
           <>
-            <p title={sentence} className="line-clamp-2 max-w-[72ch] text-lg font-medium text-ink [overflow-wrap:anywhere]">
+            <p
+              title={sentence}
+              className="line-clamp-2 max-w-[72ch] text-lg font-medium text-ink [overflow-wrap:anywhere]"
+            >
               <QuestionSentence words={words} />
             </p>
             <SourceLine sources={[decision.source]} className="max-w-[72ch]" />
@@ -499,9 +512,11 @@ function ProductQuestionItem({ decision }: { decision: ProductQuestionDecision }
         object={
           <a
             href={decision.link}
-            className="flex min-w-0 items-baseline gap-2 self-start rounded-sm text-left text-sm text-ink-muted hover:text-ink"
+            className="flex min-w-0 items-baseline gap-2 self-start rounded-sm text-left text-sm text-ink-muted hover:text-ink compact:min-h-11 compact:items-center"
           >
-            <span className="num shrink-0 text-xs font-semibold tracking-[0.02em] text-ink">{code}</span>
+            <span className="num shrink-0 text-xs font-semibold tracking-[0.02em] text-ink">
+              {code}
+            </span>
             <span className="min-w-0 truncate">{decision.pageTitle}</span>
           </a>
         }
@@ -525,7 +540,9 @@ function ProductQuestionItem({ decision }: { decision: ProductQuestionDecision }
                       search: { comment: decision.commentId, requestCard: "1" } as never,
                     })
                   : openClaudePanel({
-                      draft: t("claude.answers.productDocs.ask.question", { id: decision.commentId }),
+                      draft: t("claude.answers.productDocs.ask.question", {
+                        id: decision.commentId,
+                      }),
                       fresh: true,
                       send: true,
                     })
@@ -574,7 +591,10 @@ function Frame({
 }) {
   const { t } = useTranslation();
   return (
-    <div data-claude-decision={id} className="flex flex-col gap-2 border-b border-rule py-3 pr-3 pl-4">
+    <div
+      data-claude-decision={id}
+      className="flex flex-col gap-2 border-b border-rule py-3 pr-3 pl-4"
+    >
       <div className="flex items-center gap-2 text-sm text-ink-muted">
         <Avatar person={claude} />
         <span className="min-w-0 truncate">{heading}</span>
@@ -614,7 +634,7 @@ function Shell({
 }) {
   const { t, i18n } = useTranslation();
   const objectClass =
-    "flex min-w-0 items-baseline gap-2 self-start rounded-sm text-left text-sm text-ink-muted hover:text-ink";
+    "flex min-w-0 items-baseline gap-2 self-start rounded-sm text-left text-sm text-ink-muted hover:text-ink compact:min-h-11 compact:items-center";
   const object = (
     <>
       {decision.objectCode && (

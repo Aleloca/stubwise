@@ -113,7 +113,7 @@ export function MyTasksBlock() {
             aria-selected={tab === key}
             tabIndex={tab === key ? 0 : -1}
             onClick={() => setTab(key)}
-            className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-sm transition-colors duration-[var(--duration-fast)] ease-out ${tab === key ? "bg-ink/10 font-semibold text-ink" : "text-ink-muted hover:bg-ink/6 hover:text-ink"}`}
+            className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-sm compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out ${tab === key ? "bg-ink/10 font-semibold text-ink" : "text-ink-muted hover:bg-ink/6 hover:text-ink"}`}
           >
             {t(`home.myTasks.${key}`)}
             <span className="num text-xs text-ink-faint">{byTab[key].length}</span>

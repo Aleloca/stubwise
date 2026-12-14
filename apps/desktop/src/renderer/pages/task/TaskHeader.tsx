@@ -40,7 +40,7 @@ import { useToday } from "../../data/clock";
 
 /** Il bottone-valore di un campo modificabile: il valore com'è, tinta e freccia al passaggio. */
 export const fieldButton =
-  "group/field -mx-1.5 flex h-8 compact:min-h-11 max-w-[calc(100%+12px)] min-w-0 items-center gap-1.5 rounded-md px-1.5 text-sm text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-expanded:bg-ink/8";
+  "group/field -mx-1.5 flex h-8 compact:min-h-11 compact:min-w-11 max-w-[calc(100%+12px)] min-w-0 items-center gap-1.5 rounded-md px-1.5 text-sm text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-expanded:bg-ink/8";
 
 export const hoverChevron = (
   // Nel compatto sempre visibile: al tocco non c'è passaggio del mouse (regola 2).
@@ -156,7 +156,7 @@ function TitleEditor({ task, canEdit }: { task: Task; canEdit: boolean }) {
   );
   if (!canEdit) return heading;
   return (
-    <div className="group/title relative -mx-1.5 rounded-md px-1.5 py-0.5 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6">
+    <div className="group/title relative -mx-1.5 rounded-md px-1.5 py-0.5 compact:flex compact:min-h-11 compact:items-center transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6">
       {heading}
       <button
         type="button"
@@ -204,7 +204,11 @@ function LabelsField({ task, canEdit }: { task: Task; canEdit: boolean }) {
         ))}
         {canEdit &&
           (adding === null ? (
-            <button type="button" className={`${ghostButton} h-6 px-1.5`} onClick={() => setAdding("")}>
+            <button
+              type="button"
+              className={`${ghostButton} h-6 px-1.5`}
+              onClick={() => setAdding("")}
+            >
               <PlusIcon />
               {t("taskDetail.fields.addLabel")}
             </button>
@@ -386,7 +390,7 @@ export function TaskHeader({
           onClick={copyCode}
           title={t("taskDetail.copyCode")}
           aria-label={t("taskDetail.copyCodeLabel", { code: task.code })}
-          className="num -ml-1.5 inline-flex h-7 shrink-0 items-center rounded-md px-1.5 whitespace-nowrap text-xs font-semibold tracking-[0.02em] text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+          className="num -ml-1.5 inline-flex h-7 shrink-0 items-center rounded-md px-1.5 compact:h-11 whitespace-nowrap text-xs font-semibold tracking-[0.02em] text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
         >
           {task.code}
         </button>
@@ -544,7 +548,9 @@ export function TaskHeader({
         {featureIntegrated("planning-week") && (
           <MenuField
             label={t("taskDetail.fields.week")}
-            name={task.plannedWeek ? weekLabel(task.plannedWeek, i18n.language) : t("tasks.bulk.noWeek")}
+            name={
+              task.plannedWeek ? weekLabel(task.plannedWeek, i18n.language) : t("tasks.bulk.noWeek")
+            }
             value={
               task.plannedWeek ? (
                 <span className="num flex min-w-0 items-baseline gap-1.5">

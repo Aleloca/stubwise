@@ -131,7 +131,7 @@ export function ActionRow({
           aria-expanded={open}
           aria-controls={detailId}
           onClick={() => setOpen((o) => !o)}
-          className="flex min-h-7 w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/5 hover:text-ink"
+          className="flex min-h-7 w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 compact:min-h-11 text-left text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/5 hover:text-ink"
         >
           {body}
           <DisclosureGlyph open={open} />
@@ -228,7 +228,7 @@ export function ActionRows({
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setChoice(!open)}
-        className="flex min-h-7 w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/5 hover:text-ink"
+        className="flex min-h-7 w-full min-w-0 items-center gap-2 rounded-md px-1.5 py-1 compact:min-h-11 text-left text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/5 hover:text-ink"
       >
         {running ? <WorkingRing /> : <DisclosureGlyph open={open} />}
         <span className="num shrink-0 font-medium text-ink">

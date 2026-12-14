@@ -46,10 +46,12 @@ import { ChatAvatar } from "./MessageItem";
 // matita. La sezione Chat del progetto usa le stesse righe (`ChannelLink`).
 
 /** Dove si apre un canale: la Chat o la sezione Chat del progetto. */
-export type ChannelTo = { to: "/chat/$channelId"; params: { channelId: string } } | {
-  to: "/p/$code/chat/$channelId";
-  params: { code: string; channelId: string };
-};
+export type ChannelTo =
+  | { to: "/chat/$channelId"; params: { channelId: string } }
+  | {
+      to: "/p/$code/chat/$channelId";
+      params: { code: string; channelId: string };
+    };
 
 export const chatTo = (channelId: string): ChannelTo => ({
   to: "/chat/$channelId",
@@ -229,7 +231,9 @@ export function useChatKeys(order: readonly ChannelRow[], hrefOf: (row: ChannelR
       const at = pool.findIndex((r) => r.id === current);
       const step = e.key === "ArrowDown" ? 1 : -1;
       const next =
-        at < 0 ? pool[step > 0 ? 0 : pool.length - 1] : pool[(at + step + pool.length) % pool.length];
+        at < 0
+          ? pool[step > 0 ? 0 : pool.length - 1]
+          : pool[(at + step + pool.length) % pool.length];
       if (!next || next.id === current) return;
       e.preventDefault();
       void navigate(hrefOf(next) as never);
@@ -287,7 +291,7 @@ export function ChatColumn() {
         <button
           type="button"
           onClick={() => openDialog("newMessage")}
-          className="flex h-8 w-full shrink-0 items-center gap-2 rounded-md border border-rule-strong px-2.5 text-md font-medium text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 active:bg-ink/10"
+          className="flex h-8 w-full shrink-0 items-center gap-2 rounded-md border border-rule-strong px-2.5 compact:h-11 text-md font-medium text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 active:bg-ink/10"
         >
           <ComposeGlyph />
           <span className="min-w-0 flex-1 truncate text-left">{t("chat.column.newMessage")}</span>
@@ -349,7 +353,7 @@ export function ChatColumn() {
               aria-label={t("chat.column.newChannel")}
               title={t("chat.column.newChannel")}
               onClick={() => openDialog("newChannel")}
-              className="grid size-6 place-items-center rounded-md text-ink-muted hover:bg-ink/6 hover:text-ink"
+              className="grid size-6 place-items-center rounded-md text-ink-muted hover:bg-ink/6 hover:text-ink compact:size-11"
             >
               <PlusGlyph />
             </button>
@@ -418,34 +422,34 @@ export function ChatColumn() {
         </Link>
       </div>
 
-{dms && (
-      <div className="mt-3 border-t border-rule pt-3">
-        <div className="flex items-center justify-between pr-1 pl-2.5">
-          <p id={dmsId} className="heading-group py-1.5">
-            {t("chat.column.direct")}
-          </p>
-          <button
-            type="button"
-            aria-label={t("chat.column.newMessage")}
-            title={t("chat.column.newMessage")}
-            onClick={() => openDialog("newMessage")}
-            className="grid size-6 place-items-center rounded-md text-ink-muted hover:bg-ink/6 hover:text-ink"
-          >
-            <PlusGlyph />
-          </button>
+      {dms && (
+        <div className="mt-3 border-t border-rule pt-3">
+          <div className="flex items-center justify-between pr-1 pl-2.5">
+            <p id={dmsId} className="heading-group py-1.5">
+              {t("chat.column.direct")}
+            </p>
+            <button
+              type="button"
+              aria-label={t("chat.column.newMessage")}
+              title={t("chat.column.newMessage")}
+              onClick={() => openDialog("newMessage")}
+              className="grid size-6 place-items-center rounded-md text-ink-muted hover:bg-ink/6 hover:text-ink compact:size-11"
+            >
+              <PlusGlyph />
+            </button>
+          </div>
+          {!loading && model.dms.length === 0 ? (
+            <p className="px-2.5 py-1.5 text-sm text-ink-muted">{t("chat.column.noDms")}</p>
+          ) : (
+            <ul aria-labelledby={dmsId} className="flex flex-col gap-px">
+              {model.dms.map((row) => (
+                <li key={row.id}>
+                  <ChannelLink row={row} to={chatTo(row.id)} people={people} />
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-        {!loading && model.dms.length === 0 ? (
-          <p className="px-2.5 py-1.5 text-sm text-ink-muted">{t("chat.column.noDms")}</p>
-        ) : (
-          <ul aria-labelledby={dmsId} className="flex flex-col gap-px">
-            {model.dms.map((row) => (
-              <li key={row.id}>
-                <ChannelLink row={row} to={chatTo(row.id)} people={people} />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
       )}
     </nav>
   );
@@ -500,7 +504,7 @@ function ProjectGroupItem({
           setChosen(next);
           rememberGroupOpen(me, project.id, next);
         }}
-        className={`flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-2.5 text-left text-sm transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 ${canCreate ? "pr-8" : ""}`}
+        className={`flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-2.5 text-left text-sm compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 ${canCreate ? "pr-8" : ""}`}
       >
         <DisclosureGlyph open={open} />
         <span
@@ -515,11 +519,7 @@ function ProjectGroupItem({
           {project.name}
         </span>
         {!open && group.mentions > 0 && (
-          <span
-            aria-hidden="true"
-            data-group-dot
-            className="size-2 shrink-0 rounded-full bg-ink"
-          />
+          <span aria-hidden="true" data-group-dot className="size-2 shrink-0 rounded-full bg-ink" />
         )}
       </button>
       {canCreate && (
@@ -585,7 +585,7 @@ function OtherProjects({
           setChosen(!open);
           rememberGroupOpen(me, OTHERS, !open);
         }}
-        className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-2.5 text-left text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+        className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-2.5 text-left text-sm compact:h-11 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
       >
         <DisclosureGlyph open={open} />
         <span style={ONE_LINE} className="min-w-0 flex-1">
@@ -617,7 +617,11 @@ function ColumnSkeleton() {
         {t("chat.column.loading")}
       </span>
       {Array.from({ length: 6 }, (_, i) => (
-        <span key={i} className="h-3 rounded bg-ink/8" style={{ width: `${45 + ((i * 23) % 40)}%` }} />
+        <span
+          key={i}
+          className="h-3 rounded bg-ink/8"
+          style={{ width: `${45 + ((i * 23) % 40)}%` }}
+        />
       ))}
     </div>
   );

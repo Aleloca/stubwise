@@ -58,7 +58,7 @@ export function SeriesSidebar() {
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setOpen((v) => !v)}
-        className="heading-group flex h-8 w-full items-center gap-1.5 rounded-md px-2.5 text-left transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6"
+        className="heading-group flex h-8 w-full items-center gap-1.5 rounded-md px-2.5 compact:h-11 text-left transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6"
       >
         <DisclosureGlyph open={open} />
         <span className="min-w-0 flex-1">{t("calendar.column.series")}</span>

@@ -97,7 +97,7 @@ function Token({
         onMouseDown={(e) => e.preventDefault()}
         onClick={onRemove}
         aria-label={t("mail.compose.removeRecipient", { name })}
-        className="grid size-5 shrink-0 place-items-center rounded-[4px] text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+        className="grid size-5 shrink-0 place-items-center rounded-[4px] compact:-my-3 compact:size-11 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
       >
         <CrossGlyph size={10} />
       </button>

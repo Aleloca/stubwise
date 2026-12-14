@@ -262,7 +262,10 @@ function TimeGrid({
                   type="button"
                   {...blockProps(ev, start)}
                   style={{ gridColumn: `${start + 1} / ${end + 2}`, gridRow: row + 1 }}
-                  className={`relative mx-1 flex h-6 min-w-0 items-center gap-1.5 rounded-md border px-2 text-left text-xs transition-[background-color,box-shadow] duration-[var(--duration-fast)] ease-out ${blockShape(ev)} ${canEditEvent(ev) ? "cursor-move" : ""} ${pending?.id === ev.id ? "ring-1 ring-ink" : ""}`}
+                  // La larghezza della barra È la sua durata in giorni (nella
+                  // settimana, una colonna per giorno): fuori dalla misura dei 44 px.
+                  data-touch-exempt=""
+                  className={`relative mx-1 flex h-6 min-w-0 items-center gap-1.5 rounded-md border px-2 compact:h-11 text-left text-xs transition-[background-color,box-shadow] duration-[var(--duration-fast)] ease-out ${blockShape(ev)} ${canEditEvent(ev) ? "cursor-move" : ""} ${pending?.id === ev.id ? "ring-1 ring-ink" : ""}`}
                 >
                   {mark && <MailboxRule mark={mark} />}
                   {project && (
@@ -376,6 +379,9 @@ function TimeGrid({
                         left: `calc(${(p.lane / p.lanes) * 100}% + 2px)`,
                         width: `calc(${100 / p.lanes}% - 4px)`,
                       }}
+                      // L'altezza del blocco È la durata dell'evento: la misura dei
+                      // 44 px di check:compact non vale qui (data-touch-exempt).
+                      data-touch-exempt=""
                       className="group absolute"
                     >
                       <button

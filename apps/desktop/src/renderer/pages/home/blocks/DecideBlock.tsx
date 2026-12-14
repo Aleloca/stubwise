@@ -146,14 +146,11 @@ export function DecideBlock() {
     closures,
     tasks,
   ];
-  const state = queryState(
-    sources,
-    {
-      when: visible.length === 0,
-      text: t("home.decide.empty"),
-      body: t("home.decide.emptyBody"),
-    },
-  );
+  const state = queryState(sources, {
+    when: visible.length === 0,
+    text: t("home.decide.empty"),
+    body: t("home.decide.emptyBody"),
+  });
   const person = (id: string | null) => (id ? people.data?.find((p) => p.id === id) : undefined);
 
   return (
@@ -283,7 +280,7 @@ function DecisionItem({
         <button
           type="button"
           onClick={() => onOpenTask(task.code)}
-          className="flex min-w-0 items-baseline gap-2 self-start rounded-sm text-left text-sm text-ink-muted hover:text-ink"
+          className="flex min-w-0 items-baseline gap-2 self-start rounded-sm text-left text-sm text-ink-muted hover:text-ink compact:min-h-11 compact:items-center"
         >
           <span className="num shrink-0 text-xs font-semibold tracking-[0.02em] text-ink">
             {task.code}
@@ -352,4 +349,3 @@ function DecisionItem({
     </div>
   );
 }
-

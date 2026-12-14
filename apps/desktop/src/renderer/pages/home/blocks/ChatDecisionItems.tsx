@@ -26,7 +26,7 @@ import { ClaudeAnswers, QuestionText } from "./ClaudeDecisionItem";
 
 const rowClass = "flex flex-col gap-2 border-b border-rule py-3 pr-3 pl-4";
 const objectClass =
-  "flex min-w-0 items-baseline gap-2 self-start rounded-sm text-left text-sm text-ink-muted hover:text-ink";
+  "flex min-w-0 items-baseline gap-2 self-start rounded-sm text-left text-sm text-ink-muted hover:text-ink compact:min-h-11 compact:items-center";
 
 /** Chi chiede e quando, come in una richiesta di decisione. */
 function Asker({

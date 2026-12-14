@@ -170,7 +170,7 @@ export function ClaudeSuggestionRow({
             <button
               type="button"
               onClick={notNow}
-              className="shrink-0 rounded-sm py-[5px] text-xs leading-[18px] text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:text-ink-muted hover:underline focus-visible:text-ink-muted focus-visible:underline focus-visible:outline-offset-[-2px] underline-offset-2"
+              className="shrink-0 rounded-sm py-[5px] text-xs leading-[18px] compact:min-h-11 text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:text-ink-muted hover:underline focus-visible:text-ink-muted focus-visible:underline focus-visible:outline-offset-[-2px] underline-offset-2"
             >
               {t("claude.suggestions.notNow")}
             </button>

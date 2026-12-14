@@ -15,7 +15,8 @@ import { chipKey, dragId, spotId, usePlanning, type Spot } from "./context";
 /** La riga compatta di una task, condivisa da carta e anteprima del trascinamento. */
 export function ChipBody({ task, withAssignee }: { task: Task; withAssignee: boolean }) {
   const people = usePeople().data;
-  const assignee = withAssignee && task.assigneeId ? people?.find((p) => p.id === task.assigneeId) : null;
+  const assignee =
+    withAssignee && task.assigneeId ? people?.find((p) => p.id === task.assigneeId) : null;
   return (
     <>
       <DeptStrip departmentId={task.departmentId} />
@@ -38,7 +39,7 @@ export function ChipBody({ task, withAssignee }: { task: Task; withAssignee: boo
 }
 
 export const chipClass =
-  "group relative flex h-8 min-w-0 cursor-default items-center gap-2 rounded-md pr-2 pl-3 text-left outline-none transition-colors duration-[var(--duration-fast)] ease-out focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus";
+  "group relative flex h-8 min-w-0 cursor-default items-center gap-2 rounded-md pr-2 pl-3 compact:min-h-11 text-left outline-none transition-colors duration-[var(--duration-fast)] ease-out focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-focus";
 
 /**
  * Una task nella vasca o in una cella: striscia, codice, titolo, segni.
@@ -101,7 +102,8 @@ export function PlanChip({
   }
 
   const current = ctx.openCode === task.code;
-  const dragProps = movable && !compact ? { ...attributes, ...listeners } : { role: "button", tabIndex: 0 };
+  const dragProps =
+    movable && !compact ? { ...attributes, ...listeners } : { role: "button", tabIndex: 0 };
   const chip = (
     <div
       ref={ref}

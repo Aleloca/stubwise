@@ -18,7 +18,7 @@
 // Si lancia a mano prima di una PR, con `preview:web` già acceso:
 //
 //   pnpm --filter @stubwise/desktop preview:web            # in un altro terminale
-//   pnpm --filter @stubwise/desktop check:compact [-- --base http://localhost:5174/] [--shots <dir>]
+//   pnpm --filter @stubwise/desktop check:compact [-- --base http://localhost:5174/] [--shots <dir>] [--only <testo>] [--classes]
 //
 // `html` e `body` hanno `overflow: hidden`: a scorrere è `main[data-zone=work]`
 // (e i pannelli a tutto schermo), quindi la misura si fa su quelli. Un
@@ -37,6 +37,11 @@ function arg(name, fallback) {
 
 const BASE = arg("base", "http://localhost:5174/");
 const SHOTS = arg("shots", null);
+/** `--only <testo>`: solo le rotte, i fogli e le pagine fuori che lo contengono (per lavorare su un pezzo). */
+const ONLY = arg("only", null);
+const picked = (name) => ONLY === null || name.includes(ONLY);
+/** `--classes`: accanto a ogni bottone piccolo le sue classi (per trovarlo nel sorgente). */
+const CLASSES = process.argv.includes("--classes");
 
 /**
  * Le rotte delle tappe 1 e 2: le schermate del sopralluogo del 10 dic, più
@@ -238,7 +243,8 @@ function fieldSizes(fields) {
       return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
     })
     .map((el) => ({
-      name: el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.tagName.toLowerCase(),
+      name:
+        el.getAttribute("aria-label") || el.getAttribute("placeholder") || el.tagName.toLowerCase(),
       size: parseFloat(getComputedStyle(el).fontSize),
     }));
 }
@@ -250,12 +256,14 @@ function fieldSizes(fields) {
  * (hanno la loro regola), i bottoni dentro una frase, i nodi SVG e i riquadri
  * «Prototype only».
  */
-function smallButtons() {
+function smallButtons(classes = false) {
   // Con un foglio aperto (dialogo, menu, pannello a tutto schermo, Claude) si
   // misura solo quello in cima: la pagina sotto non si tocca. Senza fogli, la
   // pagina; fuori dall'intelaiatura (ingresso, `vault.html`), il documento.
   const layers = [
-    ...document.querySelectorAll('[role="dialog"], [role="menu"], [data-mode="fullscreen"], #claude-panel'),
+    ...document.querySelectorAll(
+      '[role="dialog"], [role="menu"], [data-mode="fullscreen"], #claude-panel',
+    ),
   ].filter((el) => {
     const r = el.getBoundingClientRect();
     return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden";
@@ -268,7 +276,12 @@ function smallButtons() {
     for (const el of scope.querySelectorAll('button, [role="button"], nav a[href]')) {
       if (seen.has(el)) continue;
       seen.add(el);
-      if (el.closest('[role^="menuitem"]') || el.closest("p") || el.closest("[data-prototype-only]")) continue;
+      if (
+        el.closest('[role^="menuitem"]') ||
+        el.closest("p") ||
+        el.closest("[data-prototype-only]")
+      )
+        continue;
       // Dove la misura è il dato (un blocco orario alto quanto la sua durata).
       if (el.closest("[data-touch-exempt]")) continue;
       const r = el.getBoundingClientRect();
@@ -279,10 +292,29 @@ function smallButtons() {
       // i nodi di un grafo SVG hanno la misura del disegno.
       if (cs.display === "inline" || el.closest("svg")) continue;
       // Un interruttore con la sua etichetta (`label for`) si tocca anche da lì.
-      if (el.getAttribute("role") === "switch" && el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)) continue;
-      if (r.width < 43.5 || r.height < 43.5) {
+      if (
+        el.getAttribute("role") === "switch" &&
+        el.id &&
+        document.querySelector(`label[for="${CSS.escape(el.id)}"]`)
+      )
+        continue;
+      // Un «link allungato» (`after:absolute after:inset-0`): il bersaglio è
+      // il riquadro che il suo ::after copre, cioè la riga, non il testo.
+      const after = getComputedStyle(el, "::after");
+      let target = r;
+      if (
+        after.content !== "none" &&
+        after.position === "absolute" &&
+        ["top", "right", "bottom", "left"].every((k) => after[k] === "0px")
+      ) {
+        const box = cs.position === "static" ? el.offsetParent : el;
+        if (box) target = box.getBoundingClientRect();
+      }
+      if (target.width < 43.5 || target.height < 43.5) {
         const name = (el.getAttribute("aria-label") || el.textContent || "").trim().slice(0, 30);
-        out.push(`«${name}» ${Math.round(r.width)}×${Math.round(r.height)}`);
+        out.push(
+          `«${name}» ${Math.round(target.width)}×${Math.round(target.height)}${classes ? ` [${String(el.className).slice(0, 110)}]` : ""}`,
+        );
       }
     }
   }
@@ -308,7 +340,9 @@ function measure() {
       return `${el.matches("main") ? "main" : "pannello"} ${el.scrollWidth}>${el.clientWidth} (${name})`;
     });
   const small = [
-    ...document.querySelectorAll('a[href], button, input, select, textarea, [role="button"], [role="tab"]'),
+    ...document.querySelectorAll(
+      'a[href], button, input, select, textarea, [role="button"], [role="tab"]',
+    ),
   ].filter((el) => {
     const r = el.getBoundingClientRect();
     if (r.width === 0 || r.height === 0) return false;
@@ -338,7 +372,10 @@ function measure() {
 }
 
 const browser = await chromium.launch();
-const context = await browser.newContext({ ...devices["iPhone 15"], viewport: { width: 390, height: 844 } });
+const context = await browser.newContext({
+  ...devices["iPhone 15"],
+  viewport: { width: 390, height: 844 },
+});
 const page = await context.newPage();
 if (SHOTS) await mkdir(resolve(SHOTS), { recursive: true });
 
@@ -368,8 +405,9 @@ async function checkRoute(route) {
   // Nelle rotte lo script non mette il fuoco da nessuna parte: la barra deve esserci sempre.
   if (!m.tabBar) problems.push("manca la barra in basso");
   if (m.overflow.length > 0) problems.push(`scorre di lato: ${m.overflow.join("; ")}`);
-  if (small16.length > 0) problems.push(`campi sotto i 16 px: ${small16.map((f) => `${f.name} ${f.size}px`).join("; ")}`);
-  const tiny = await page.evaluate(smallButtons);
+  if (small16.length > 0)
+    problems.push(`campi sotto i 16 px: ${small16.map((f) => `${f.name} ${f.size}px`).join("; ")}`);
+  const tiny = await page.evaluate(smallButtons, CLASSES);
   if (tiny.length > 0) problems.push(`bottoni sotto i 44 px: ${tiny.join("; ")}`);
   const verdict = problems.length === 0 ? "ok" : "NO";
   if (problems.length > 0) failed++;
@@ -380,10 +418,11 @@ async function checkRoute(route) {
   if (SHOTS && shot) await page.screenshot({ path: resolve(SHOTS, `${shot}.png`) });
 }
 
-for (const route of ROUTES) await checkRoute(route);
+for (const route of ROUTES.filter(picked)) await checkRoute(route);
 for (const [persona, routes] of ROUTES_AS) {
+  if (!routes.some(picked)) continue;
   await viewAs(page, persona);
-  for (const route of routes) await checkRoute(route);
+  for (const route of routes.filter(picked)) await checkRoute(route);
 }
 
 /**
@@ -423,7 +462,10 @@ const SHEETS = [
     name: "Planning: Plan for…",
     route: "/p/MKX/planning",
     open: async (p) => {
-      await p.getByRole("button", { name: /^Actions for / }).first().click();
+      await p
+        .getByRole("button", { name: /^Actions for / })
+        .first()
+        .click();
       await p.getByRole("menuitem", { name: "Plan for…" }).click();
     },
     field: null,
@@ -475,7 +517,11 @@ const SHEETS = [
     route: "/p/ACQ/docs/product/ACQ-D5",
     open: async (p) => {
       await p.locator("[data-editor-body] [role=textbox]").nth(1).click();
-      await p.locator("[data-block-gutter] button[aria-haspopup]").locator("visible=true").first().click();
+      await p
+        .locator("[data-block-gutter] button[aria-haspopup]")
+        .locator("visible=true")
+        .first()
+        .click();
     },
     field: null,
     shot: "docs-menu-blocco",
@@ -486,7 +532,11 @@ const SHEETS = [
     route: "/p/ACQ/docs/product/ACQ-D5",
     open: async (p) => {
       await p.locator("[data-editor-body] [role=textbox]").nth(1).click();
-      await p.getByRole("button", { name: "Add a block below" }).locator("visible=true").first().click();
+      await p
+        .getByRole("button", { name: "Add a block below" })
+        .locator("visible=true")
+        .first()
+        .click();
     },
     field: null,
     shot: "docs-menu-slash",
@@ -530,7 +580,7 @@ const SHEETS = [
   },
 ];
 
-for (const sheet of SHEETS) {
+for (const sheet of SHEETS.filter((x) => picked(x.name) || picked(x.route))) {
   // Una pagina nuova per foglio: un cambio del solo `#` lascerebbe aperto il foglio di prima.
   // Con `as`, prima la persona (il ricaricamento la riporta a Giulia).
   if (sheet.as) await viewAs(page, sheet.as);
@@ -541,31 +591,40 @@ for (const sheet of SHEETS) {
   await sheet.open(page);
   await page.waitForTimeout(600);
   const problems = [];
-  if (sheet.field && (await page.locator(sheet.field).count()) === 0) problems.push(`campo ${sheet.field} non trovato`);
-  const tiny = await page.evaluate(smallButtons);
+  if (sheet.field && (await page.locator(sheet.field).count()) === 0)
+    problems.push(`campo ${sheet.field} non trovato`);
+  const tiny = await page.evaluate(smallButtons, CLASSES);
   if (tiny.length > 0) problems.push(`bottoni sotto i 44 px: ${tiny.join("; ")}`);
   const m = await page.evaluate(measure);
   if (m.overflow.length > 0) problems.push(`scorre di lato: ${m.overflow.join("; ")}`);
   // Il foglio (un menu o un dialogo) sta dentro lo schermo del telefono: si misura
   // contro 390×844, non `innerWidth`, che su un telefono cresce se qualcosa sporge.
-  const outside = await page.evaluate(([W, H]) =>
-    [...document.querySelectorAll('[role="menu"], [role="dialog"]')]
-      .map((el) => ({ el, r: el.getBoundingClientRect() }))
-      .filter(({ r }) => r.width > 0 && (r.left < -1 || r.right > W + 1 || r.bottom > H + 1))
-      .map(({ el, r }) => `${el.getAttribute("aria-label") ?? el.getAttribute("role")} ${Math.round(r.left)}–${Math.round(r.right)}×${Math.round(r.top)}–${Math.round(r.bottom)}`),
-  [390, 844]);
+  const outside = await page.evaluate(
+    ([W, H]) =>
+      [...document.querySelectorAll('[role="menu"], [role="dialog"]')]
+        .map((el) => ({ el, r: el.getBoundingClientRect() }))
+        .filter(({ r }) => r.width > 0 && (r.left < -1 || r.right > W + 1 || r.bottom > H + 1))
+        .map(
+          ({ el, r }) =>
+            `${el.getAttribute("aria-label") ?? el.getAttribute("role")} ${Math.round(r.left)}–${Math.round(r.right)}×${Math.round(r.top)}–${Math.round(r.bottom)}`,
+        ),
+    [390, 844],
+  );
   if (outside.length > 0) problems.push(`fuori dallo schermo: ${outside.join("; ")}`);
   const small16 = (await page.evaluate(fieldSizes, FIELDS)).filter((f) => f.size < 16);
-  if (small16.length > 0) problems.push(`campi sotto i 16 px: ${small16.map((f) => `${f.name} ${f.size}px`).join("; ")}`);
+  if (small16.length > 0)
+    problems.push(`campi sotto i 16 px: ${small16.map((f) => `${f.name} ${f.size}px`).join("; ")}`);
   if (problems.length > 0) failed++;
-  console.log(`${(problems.length ? "NO" : "ok").padEnd(4)} [foglio] ${sheet.name.padEnd(39)}${problems.length ? `  — ${problems.join(" · ")}` : ""}`);
+  console.log(
+    `${(problems.length ? "NO" : "ok").padEnd(4)} [foglio] ${sheet.name.padEnd(39)}${problems.length ? `  — ${problems.join(" · ")}` : ""}`,
+  );
   if (SHOTS) await page.screenshot({ path: resolve(SHOTS, `${sheet.shot}.png`) });
 }
 
 // Tre messaggi corti raggruppati («ok», «va bene», «a dopo»): ogni «⋯» sta
 // nella riga del suo messaggio, senza sbordare su quello dopo (che lo
 // coprirebbe: un tocco aprirebbe Modifica/Elimina del messaggio sbagliato).
-{
+if (ONLY === null) {
   await page.goto("about:blank");
   await page.goto(new URL("#/chat/ch-aud-general", BASE).href);
   await page.waitForSelector("[data-message-toolbar]", { timeout: 15_000 });
@@ -590,23 +649,29 @@ for (const sheet of SHEETS) {
       .filter(Boolean),
   );
   if (spill.length > 0) failed++;
-  console.log(`${(spill.length ? "NO" : "ok").padEnd(4)} [chat] tre messaggi corti raggruppati${spill.length ? `  — il «⋯» sborda: ${spill.join("; ")}` : ""}`);
+  console.log(
+    `${(spill.length ? "NO" : "ok").padEnd(4)} [chat] tre messaggi corti raggruppati${spill.length ? `  — il «⋯» sborda: ${spill.join("; ")}` : ""}`,
+  );
 }
 
 // Sopra i 900 px la regola dei 16 px non tocca niente: gli stessi campi a 1280 px.
 const wide = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
-for (const sheet of SHEETS.filter((x) => x.name === "Claude dalla testata" || x.name === "palette")) {
+for (const sheet of SHEETS.filter(
+  (x) => ONLY === null && (x.name === "Claude dalla testata" || x.name === "palette"),
+)) {
   await wide.goto("about:blank");
   await wide.goto(new URL(`#${sheet.route}`, BASE).href);
   await wide.waitForSelector('main[data-zone="work"]', { timeout: 15_000 });
   await wide.waitForTimeout(600);
   // Largo: Claude e la palette dai bottoni del binario.
-  if (sheet.name === "palette") await wide.getByRole("button", { name: "Search and commands" }).first().click();
+  if (sheet.name === "palette")
+    await wide.getByRole("button", { name: "Search and commands" }).first().click();
   else await wide.click("[data-claude-rail]");
   await wide.waitForTimeout(600);
   // Le misure con la regola dei 16 px e senza (tolta dal foglio di stile): devono coincidere.
   const { before, after, found } = await wide.evaluate((sel) => {
-    const measure = () => [...document.querySelectorAll(sel)].map((el) => parseFloat(getComputedStyle(el).fontSize));
+    const measure = () =>
+      [...document.querySelectorAll(sel)].map((el) => parseFloat(getComputedStyle(el).fontSize));
     const before = measure();
     let found = false;
     for (const sheet of document.styleSheets) {
@@ -618,7 +683,8 @@ for (const sheet of SHEETS.filter((x) => x.name === "Claude dalla testata" || x.
       }
       // Ogni regola dei campi a 16 px, dentro una media o no: una copia fuori
       // dalla soglia cambierebbe le misure a 1280 px, e qui si vedrebbe.
-      const isFieldRule = (x) => x.style?.fontSize === "16px" && x.selectorText?.includes("textarea");
+      const isFieldRule = (x) =>
+        x.style?.fontSize === "16px" && x.selectorText?.includes("textarea");
       for (let i = rules.length - 1; i >= 0; i--) {
         const r = rules[i];
         if (isFieldRule(r) || (r instanceof CSSMediaRule && [...r.cssRules].some(isFieldRule))) {
@@ -631,7 +697,9 @@ for (const sheet of SHEETS.filter((x) => x.name === "Claude dalla testata" || x.
   }, sheet.field);
   const ok = found && before.length > 0 && before.join() === after.join();
   if (!ok) failed++;
-  console.log(`${(ok ? "ok" : "NO").padEnd(4)} [1280 px] ${sheet.name.padEnd(38)} campi: ${before.map((x) => `${x}px`).join(", ") || "nessuno"}${found ? "" : " — regola dei 16 px non trovata"}${before.join() === after.join() ? "" : ` — senza la regola: ${after.join(", ")}`}`);
+  console.log(
+    `${(ok ? "ok" : "NO").padEnd(4)} [1280 px] ${sheet.name.padEnd(38)} campi: ${before.map((x) => `${x}px`).join(", ") || "nessuno"}${found ? "" : " — regola dei 16 px non trovata"}${before.join() === after.join() ? "" : ` — senza la regola: ${after.join(", ")}`}`,
+  );
 }
 
 // Fuori dall'intelaiatura: le pagine d'ingresso e la pagina a sé della
@@ -640,20 +708,26 @@ for (const sheet of SHEETS.filter((x) => x.name === "Claude dalla testata" || x.
 async function checkBare(p, label, shot) {
   await p.waitForTimeout(900);
   const problems = [];
-  const tiny = await p.evaluate(smallButtons);
+  const tiny = await p.evaluate(smallButtons, CLASSES);
   if (tiny.length > 0) problems.push(`bottoni sotto i 44 px: ${tiny.join("; ")}`);
   const small16 = (await p.evaluate(fieldSizes, FIELDS)).filter((f) => f.size < 16);
-  if (small16.length > 0) problems.push(`campi sotto i 16 px: ${small16.map((f) => `${f.name} ${f.size}px`).join("; ")}`);
+  if (small16.length > 0)
+    problems.push(`campi sotto i 16 px: ${small16.map((f) => `${f.name} ${f.size}px`).join("; ")}`);
   const width = await p.evaluate(() => document.documentElement.scrollWidth);
   if (width > 391) problems.push(`scorre di lato: pagina ${width}>390`);
   if (problems.length > 0) failed++;
-  console.log(`${(problems.length ? "NO" : "ok").padEnd(4)} [fuori] ${label.padEnd(40)}${problems.length ? `  — ${problems.join(" · ")}` : ""}`);
+  console.log(
+    `${(problems.length ? "NO" : "ok").padEnd(4)} [fuori] ${label.padEnd(40)}${problems.length ? `  — ${problems.join(" · ")}` : ""}`,
+  );
   if (SHOTS && shot) await p.screenshot({ path: resolve(SHOTS, `${shot}.png`) });
 }
 
-{
+if (picked("ingresso")) {
   // L'ingresso: «Sign out» da Altro, poi le pagine del login.
-  const ctx = await browser.newContext({ ...devices["iPhone 15"], viewport: { width: 390, height: 844 } });
+  const ctx = await browser.newContext({
+    ...devices["iPhone 15"],
+    viewport: { width: 390, height: 844 },
+  });
   const p = await ctx.newPage();
   await p.goto(new URL("#/more", BASE).href);
   await p.waitForSelector('main[data-zone="work"]', { timeout: 15_000 });
@@ -685,12 +759,14 @@ async function checkBare(p, label, shot) {
     await checkBare(p, "secondo fattore", "secondo-fattore");
   } else {
     failed++;
-    console.log("NO   [fuori] secondo fattore                          — Roberta è entrata senza il secondo passo");
+    console.log(
+      "NO   [fuori] secondo fattore                          — Roberta è entrata senza il secondo passo",
+    );
   }
   await ctx.close();
 }
 
-{
+if (picked("vault.html")) {
   // `vault.html`: nel prototipo non raggiunge il server, quindi le risposte
   // si simulano (chi guarda, lo stato della cassaforte, le passkey).
   for (const [state, activated, key] of [
@@ -698,12 +774,20 @@ async function checkBare(p, label, shot) {
     ["senza chiave", true, null],
     ["chiave confermata", true, "confirmed"],
   ]) {
-    const ctx = await browser.newContext({ ...devices["iPhone 15"], viewport: { width: 390, height: 844 } });
+    const ctx = await browser.newContext({
+      ...devices["iPhone 15"],
+      viewport: { width: 390, height: 844 },
+    });
     await ctx.route("**/api/**", (r) => {
       const path = new URL(r.request().url()).pathname;
-      const json = (body) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+      const json = (body) =>
+        r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
       if (path === "/api/auth/me")
-        return json({ user: { id: "p-roberta", email: "roberta@example.com" }, instancePermissions: ["instance.full_admin"], sessionTag: "t" });
+        return json({
+          user: { id: "p-roberta", email: "roberta@example.com" },
+          instancePermissions: ["instance.full_admin"],
+          sessionTag: "t",
+        });
       if (path === "/api/vault/status")
         return json({
           activated,
@@ -712,15 +796,30 @@ async function checkBare(p, label, shot) {
           passkeys: [],
         });
       if (path === "/api/me/security")
-        return json({ passkeys: [{ id: "pk1", name: "MacBook Pro Touch ID" }, { id: "pk2", name: "YubiKey" }], totp: null, sessions: [] });
-      return r.fulfill({ status: 404, contentType: "application/json", body: '{"code":"not_found"}' });
+        return json({
+          passkeys: [
+            { id: "pk1", name: "MacBook Pro Touch ID" },
+            { id: "pk2", name: "YubiKey" },
+          ],
+          totp: null,
+          sessions: [],
+        });
+      return r.fulfill({
+        status: 404,
+        contentType: "application/json",
+        body: '{"code":"not_found"}',
+      });
     });
     const p = await ctx.newPage();
     for (const page of ["setup", "recover", "pair?state=abc", "passkeys"]) {
       await p.goto(new URL(`vault.html#/${page}`, BASE).href);
       await p.waitForTimeout(900);
       const name = page.split("?")[0];
-      await checkBare(p, `vault.html ${name} (${state})`, state === "chiave confermata" ? `vault-html-${name}` : null);
+      await checkBare(
+        p,
+        `vault.html ${name} (${state})`,
+        state === "chiave confermata" ? `vault-html-${name}` : null,
+      );
     }
     await ctx.close();
   }
@@ -728,7 +827,9 @@ async function checkBare(p, label, shot) {
 
 await browser.close();
 if (failed > 0) {
-  console.error(`\n${failed} controlli non passano (scorrimento di lato, barra in basso, campi sotto i 16 px, bottoni sotto i 44 px, fogli).`);
+  console.error(
+    `\n${failed} controlli non passano (scorrimento di lato, barra in basso, campi sotto i 16 px, bottoni sotto i 44 px, fogli).`,
+  );
   process.exit(1);
 }
 console.log("\nTutte le rotte reggono a 390×844.");

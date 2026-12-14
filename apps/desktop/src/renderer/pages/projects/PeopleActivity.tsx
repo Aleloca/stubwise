@@ -48,10 +48,10 @@ import { isHuman } from "../../domain/names";
 // reparto e in ordine alfabetico, la sintesi dice solo ciò che non è zero.
 
 const chipClass =
-  "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8";
+  "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-ink-muted compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8";
 
 const iconButton =
-  "grid size-8 shrink-0 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink disabled:pointer-events-none disabled:text-ink-faint/60";
+  "grid size-8 shrink-0 place-items-center rounded-md text-ink-muted compact:size-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink disabled:pointer-events-none disabled:text-ink-faint/60";
 
 /** Si sta scrivendo: la lettera va al campo, non alla pagina. */
 function typing(target: EventTarget | null): boolean {
@@ -744,13 +744,21 @@ function ReportCell({
           onClick={() => reports.generate(todo)}
         >
           {perProject
-            ? t(state === "failed" ? "projects.people.report.retry" : "projects.people.report.generate")
+            ? t(
+                state === "failed"
+                  ? "projects.people.report.retry"
+                  : "projects.people.report.generate",
+              )
             : t("projects.people.report.generateAll")}
         </button>
       )}
       {/* Per progetto: con più progetti il codice dice di quale report si parla. */}
       {stale.map((id) => (
-        <span key={id} data-report-stale={projects.get(id)?.code} className="flex items-center gap-1">
+        <span
+          key={id}
+          data-report-stale={projects.get(id)?.code}
+          className="flex items-center gap-1"
+        >
           <span className="text-warning">
             {projectIds.length > 1 && (
               <span className="num font-semibold">{projects.get(id)?.code} </span>
@@ -768,7 +776,9 @@ function ReportCell({
               }
               onClick={() => reports.generate([id])}
             >
-              {perProject ? t("projects.people.report.regenerate") : t("projects.people.report.generateAll")}
+              {perProject
+                ? t("projects.people.report.regenerate")
+                : t("projects.people.report.generateAll")}
             </button>
           )}
         </span>
@@ -1011,7 +1021,9 @@ function EntryRow({
       <span className="num w-10 shrink-0 text-xs font-semibold tracking-[0.02em] text-ink-muted @max-[760px]:hidden">
         {projectCode}
       </span>
-      <span className="num w-16 shrink-0 text-right whitespace-nowrap text-xs text-ink-muted">{time}</span>
+      <span className="num w-16 shrink-0 text-right whitespace-nowrap text-xs text-ink-muted">
+        {time}
+      </span>
     </li>
   );
 }
@@ -1125,11 +1137,17 @@ function UnlinkedGroup({
   const doLink = async (p: PersonDayActivity, person: Person) => {
     try {
       const result = await reauth(
-        () => link.mutateAsync({ authorName: p.name, personId: person.id, authorEmail: p.authorEmail ?? null }),
+        () =>
+          link.mutateAsync({
+            authorName: p.name,
+            personId: person.id,
+            authorEmail: p.authorEmail ?? null,
+          }),
         { action: t("projects.people.linkAction", { name: p.name, person: person.name }) },
       );
       if (result.ok) toast.show(t("projects.people.linked", { name: p.name, person: person.name }));
-      else if (result.error === "taken") toast.error(t("projects.people.linkTaken", { name: p.name }));
+      else if (result.error === "taken")
+        toast.error(t("projects.people.linkTaken", { name: p.name }));
       // `reauth_cancelled`: lo dice il dialogo; niente è cambiato.
     } catch {
       toast.error(t("projects.people.linkFailed", { name: p.name }));
@@ -1161,9 +1179,13 @@ function UnlinkedGroup({
                   <Disclosure open={isOpen} />
                   <Avatar person={null} />
                   <span className="flex min-w-0 flex-col">
-                    <span className="min-w-0 truncate text-md font-medium text-ink">“{p.name}”</span>
+                    <span className="min-w-0 truncate text-md font-medium text-ink">
+                      “{p.name}”
+                    </span>
                     {authorLine(p) && (
-                      <span className="min-w-0 truncate text-xs text-ink-muted">{authorLine(p)}</span>
+                      <span className="min-w-0 truncate text-xs text-ink-muted">
+                        {authorLine(p)}
+                      </span>
                     )}
                   </span>
                   <span className="num min-w-0 truncate text-sm text-ink-muted @max-[620px]:col-start-3">

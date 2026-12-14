@@ -110,7 +110,8 @@ export interface MailFieldBridge {
 function reasonKey(error: unknown): string {
   const message = error instanceof Error ? error.message : "";
   // Scaduta, o senza il permesso nuovo del riconsenso: in entrambi i casi si ricollega.
-  if (message === "google_not_connected" || message === "google_scope_missing") return "mail.compose.reason.notConnected";
+  if (message === "google_not_connected" || message === "google_scope_missing")
+    return "mail.compose.reason.notConnected";
   if (message === "attachment_unavailable") return "mail.compose.reason.attachment";
   if (message === "invalid: too_large" || message === "invalid: attachments")
     return "mail.compose.reason.tooLarge";
@@ -334,7 +335,9 @@ export function Composer(props: ComposerProps) {
         setSending(false);
         const id = (error as { messageId?: string }).messageId;
         const el = id
-          ? ([...document.querySelectorAll<HTMLElement>("[data-message]")].find((m) => m.dataset.message === id) ?? null)
+          ? ([...document.querySelectorAll<HTMLElement>("[data-message]")].find(
+              (m) => m.dataset.message === id,
+            ) ?? null)
           : null;
         if (el) {
           if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
@@ -450,7 +453,7 @@ export function Composer(props: ComposerProps) {
         requestAnimationFrame(() => ccRef.current?.focus());
       }}
       title={`Cc (${shortcutLabel(["mod", "shift", "C"])})`}
-      className="rounded-sm px-1 text-sm font-medium text-ink-muted underline decoration-ink/30 underline-offset-2 hover:text-ink"
+      className="rounded-sm px-1 text-sm font-medium compact:min-h-11 compact:min-w-11 text-ink-muted underline decoration-ink/30 underline-offset-2 hover:text-ink"
     >
       {t("mail.compose.cc")}
     </button>
@@ -480,7 +483,7 @@ export function Composer(props: ComposerProps) {
           <MenuButton
             menuLabel={t("mail.compose.modeMenu")}
             ariaLabel={`${t("mail.compose.modeMenu")}: ${title}`}
-            className="inline-flex h-6 min-w-0 items-center gap-1 rounded-md px-1.5 text-xs font-semibold text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10"
+            className="inline-flex h-6 min-w-0 items-center gap-1 rounded-md px-1.5 compact:h-11 text-xs font-semibold text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10"
             label={
               <>
                 <span className="truncate">{title}</span>
@@ -589,7 +592,7 @@ export function Composer(props: ComposerProps) {
                 type="button"
                 aria-expanded={quotedOpen}
                 onClick={() => setQuotedOpen((v) => !v)}
-                className="rounded-md border border-rule px-2 leading-5 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+                className="rounded-md border border-rule px-2 leading-5 compact:min-h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
               >
                 <span aria-hidden="true">··· </span>
                 {quotedOpen ? t("mail.compose.hideQuoted") : t("mail.compose.showQuoted")}
@@ -599,7 +602,7 @@ export function Composer(props: ComposerProps) {
                   <button
                     type="button"
                     onClick={() => setFields({ quote: false })}
-                    className="rounded-sm underline decoration-ink/30 underline-offset-2 hover:text-ink"
+                    className="rounded-sm underline decoration-ink/30 underline-offset-2 hover:text-ink compact:min-h-11"
                   >
                     {t("mail.compose.removeQuoted")}
                   </button>
@@ -751,7 +754,10 @@ export function Composer(props: ComposerProps) {
         {mailClaudeDraft() && <ClaudeDraftButton flow={claude} />}
         <span className="ml-auto flex items-center gap-1">
           {draft.unsaved ? (
-            <span role="alert" className="flex flex-wrap items-center gap-1 px-1 text-xs text-critical">
+            <span
+              role="alert"
+              className="flex flex-wrap items-center gap-1 px-1 text-xs text-critical"
+            >
               <span>
                 {t("mail.compose.unsaved")}
                 {draft.unsaved.leftInGmail.length > 0 &&
@@ -874,7 +880,9 @@ function FromField({
   value,
   onChange,
 }: {
-  box: { email: string; sendAs?: SendAsAddress[]; sendAsStatus?: "present" | "scope_missing" } | undefined;
+  box:
+    | { email: string; sendAs?: SendAsAddress[]; sendAsStatus?: "present" | "scope_missing" }
+    | undefined;
   value: string | null;
   onChange: (from: string | null) => void;
 }) {
@@ -905,7 +913,7 @@ function FromField({
       <MenuButton
         menuLabel={t("mail.compose.from.menu")}
         ariaLabel={`${t("mail.compose.from.menu")}: ${chosen ? label(chosen) : current}`}
-        className="inline-flex h-6 min-w-0 items-center gap-1 rounded-md px-1.5 text-sm text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-expanded:bg-ink/10"
+        className="inline-flex h-6 min-w-0 items-center gap-1 rounded-md px-1.5 compact:h-11 text-sm text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 aria-expanded:bg-ink/10"
         label={
           <>
             <span className="truncate">{chosen ? label(chosen) : current}</span>

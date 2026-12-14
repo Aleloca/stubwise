@@ -1,5 +1,13 @@
 import { Link } from "@tanstack/react-router";
-import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { isAppBuild } from "../../data/build";
 import {
@@ -29,8 +37,18 @@ import { MenuButton } from "../tasks/controls";
 import { fold, searchWords } from "../chat/search";
 import { ArrowLeftGlyph, MoreGlyph } from "./glyphs";
 import { Composer, type MailFieldBridge } from "./Composer";
-import { closeComposer, onComposeRequest, takeCompose, type ComposeRequest } from "./composeRequest";
-import { holdRestored, useDiscardedNotice, useDroppedNotice, useUndoSendToast } from "./UndoSendToast";
+import {
+  closeComposer,
+  onComposeRequest,
+  takeCompose,
+  type ComposeRequest,
+} from "./composeRequest";
+import {
+  holdRestored,
+  useDiscardedNotice,
+  useDroppedNotice,
+  useUndoSendToast,
+} from "./UndoSendToast";
 import { MailProposalCard } from "./MailProposalCard";
 import { isLiveProposal } from "./proposalText";
 import { MessageView } from "./MessageView";
@@ -51,7 +69,8 @@ export const COLLAPSE_RUN = 6;
 export const READ_AFTER_MS = 1000;
 
 const matches = (m: MailMessageView, words: string[]) =>
-  words.length > 0 && words.every((w) => fold(`${m.subject}\n${m.from.name} ${m.from.email}\n${m.text}`).includes(w));
+  words.length > 0 &&
+  words.every((w) => fold(`${m.subject}\n${m.from.name} ${m.from.email}\n${m.text}`).includes(w));
 
 /**
  * I messaggi aperti all'arrivo: i non letti, l'ultimo, quelli cercati e
@@ -120,9 +139,10 @@ export function ReadingPane({
   // La casella di scrittura in fondo (shape mail-compose): una per
   // conversazione; si riapre da sé se c'è una bozza (senza prendere il
   // fuoco), o su richiesta (R/A/F dall'elenco, «Undo», «Edit»).
-  const [compose, setCompose] = useState<{ mode: ReplyMode; focus: ComposeRequest["focus"] | "none" } | null>(
-    null,
-  );
+  const [compose, setCompose] = useState<{
+    mode: ReplyMode;
+    focus: ComposeRequest["focus"] | "none";
+  } | null>(null);
   const replyButtons = useRef(new Map<ReplyMode, HTMLButtonElement>());
   const opener = useRef<ReplyMode | null>(null);
   const draftChecked = useRef(false);
@@ -186,7 +206,9 @@ export function ReadingPane({
   const found = useRef<Set<string>>(new Set());
   // Le proposte che non si leggono non chiudono i messaggi: si apre come senza proposte.
   if (thread.data && !proposals.isPending && !initial.current) {
-    const live = new Set((proposals.data ?? []).filter(isLiveProposal).map((v) => v.proposal.sourceId));
+    const live = new Set(
+      (proposals.data ?? []).filter(isLiveProposal).map((v) => v.proposal.sourceId),
+    );
     initial.current = initiallyOpen(thread.data, q, live);
     // Una fonte di una proposta apre la conversazione SU quel messaggio.
     if (focus && thread.data.messages.some((m) => m.id === focus)) initial.current.add(focus);
@@ -201,7 +223,8 @@ export function ReadingPane({
   const keptUnread = useRef(false);
   // Un messaggio arrivato dopo la prima lettura (un mio invio) si apre.
   const isOpen = (id: string) =>
-    toggled.get(id) ?? (initial.current ? initial.current.has(id) || !known.current.has(id) : false);
+    toggled.get(id) ??
+    (initial.current ? initial.current.has(id) || !known.current.has(id) : false);
   const toggle = (id: string) => setToggled((m) => new Map(m).set(id, !isOpen(id)));
 
   // `?message=`: portato in vista una volta, appena la conversazione c'è.
@@ -221,7 +244,9 @@ export function ReadingPane({
       return;
     }
     if (scrolledTo.current === focusedRow) return;
-    const el = paneRef.current?.querySelector<HTMLElement>(`article[data-message="${CSS.escape(focusedRow)}"]`);
+    const el = paneRef.current?.querySelector<HTMLElement>(
+      `article[data-message="${CSS.escape(focusedRow)}"]`,
+    );
     if (!el) return;
     scrolledTo.current = focusedRow;
     el.scrollIntoView?.({ block: "start" });
@@ -237,7 +262,10 @@ export function ReadingPane({
   useEffect(() => {
     if (!hasUnread || keptUnread.current) return;
     const timer = window.setTimeout(
-      () => markReadMutate(threadId, { onError: (e) => readError.current(e, { auto: true, mailbox: thread.data?.mailbox }) }),
+      () =>
+        markReadMutate(threadId, {
+          onError: (e) => readError.current(e, { auto: true, mailbox: thread.data?.mailbox }),
+        }),
       READ_AFTER_MS,
     );
     return () => window.clearTimeout(timer);
@@ -249,7 +277,8 @@ export function ReadingPane({
   const bySource = useMemo(() => {
     const map = new Map<string, MailProposalView[]>();
     const ownerOf = new Map<string, string>();
-    for (const m of thread.data?.messages ?? []) for (const id of m.proposalIds ?? []) ownerOf.set(id, m.messageId);
+    for (const m of thread.data?.messages ?? [])
+      for (const id of m.proposalIds ?? []) ownerOf.set(id, m.messageId);
     for (const v of proposals.data ?? []) {
       if (v.proposal.source === "calendar") continue;
       const key = ownerOf.get(v.proposal.id) ?? v.proposal.sourceId;
@@ -257,7 +286,8 @@ export function ReadingPane({
       list.push(v);
       map.set(key, list);
     }
-    for (const list of map.values()) list.sort((a, b) => a.proposal.createdAt.localeCompare(b.proposal.createdAt));
+    for (const list of map.values())
+      list.sort((a, b) => a.proposal.createdAt.localeCompare(b.proposal.createdAt));
     return map;
   }, [proposals.data, thread.data]);
 
@@ -267,7 +297,9 @@ export function ReadingPane({
     if (!id || !thread.data?.messages.some((m) => m.id === id)) return;
     focusSent.current = null;
     requestAnimationFrame(() =>
-      paneRef.current?.querySelector<HTMLElement>(`[data-message="${CSS.escape(id)}"] button`)?.focus(),
+      paneRef.current
+        ?.querySelector<HTMLElement>(`[data-message="${CSS.escape(id)}"] button`)
+        ?.focus(),
     );
   }, [thread.data, paneRef]);
 
@@ -285,7 +317,9 @@ export function ReadingPane({
   const data = thread.data;
   const messages = data.messages;
   const last = messages[messages.length - 1]!;
-  const done = messages.flatMap((m) => (m.classification.state === "done" ? [m.classification] : []));
+  const done = messages.flatMap((m) =>
+    m.classification.state === "done" ? [m.classification] : [],
+  );
   const threadProjects = [...new Set(done.flatMap((c) => c.projectIds))].flatMap((id) => {
     const p = projectById.get(id);
     return p ? [p] : [];
@@ -307,7 +341,8 @@ export function ReadingPane({
   const items: Item[] = [];
   let run: MailMessageView[] = [];
   const flush = () => {
-    if (run.length > COLLAPSE_RUN && !bandsOpen) items.push({ kind: "band", ids: run.map((m) => m.id) });
+    if (run.length > COLLAPSE_RUN && !bandsOpen)
+      items.push({ kind: "band", ids: run.map((m) => m.id) });
     else for (const m of run) items.push({ kind: "message", message: m });
     run = [];
   };
@@ -335,7 +370,8 @@ export function ReadingPane({
     if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
     // Dentro una scheda o un menu i tasti sono loro (Space, E, ⌘Enter, Esc).
     // Nella casella di scrittura i tasti sono suoi (Esc la chiude).
-    if ((e.target as HTMLElement).closest("[data-mail-proposal], [role=menu], [data-composer]")) return;
+    if ((e.target as HTMLElement).closest("[data-mail-proposal], [role=menu], [data-composer]"))
+      return;
     const ids = messages.map((m) => m.id);
     const at = Math.max(0, ids.indexOf(current ?? last.id));
     const go = (index: number) => {
@@ -344,7 +380,9 @@ export function ReadingPane({
       setToggled((m) => new Map(m).set(id, true));
       setCurrent(id);
       requestAnimationFrame(() =>
-        paneRef.current?.querySelector<HTMLElement>(`[data-message="${CSS.escape(id)}"] button`)?.focus(),
+        paneRef.current
+          ?.querySelector<HTMLElement>(`[data-message="${CSS.escape(id)}"] button`)
+          ?.focus(),
       );
     };
     switch (e.key.toLowerCase()) {
@@ -406,8 +444,18 @@ export function ReadingPane({
               .mutateAsync(m.id)
               // Dopo un ricaricamento la casella dell'invio non si sa (`threadId` ""):
               // è questa conversazione, e «Undo» deve chiuderne la casella.
-              .then((result) => showUndo({ ...result, threadId: result.threadId || threadId }, [...m.to, ...(m.cc ?? [])], false))
-              .catch(() => toast.error(t("mail.compose.couldntSend", { reason: t("mail.compose.reason.other") }))),
+              .then((result) =>
+                showUndo(
+                  { ...result, threadId: result.threadId || threadId },
+                  [...m.to, ...(m.cc ?? [])],
+                  false,
+                ),
+              )
+              .catch(() =>
+                toast.error(
+                  t("mail.compose.couldntSend", { reason: t("mail.compose.reason.other") }),
+                ),
+              ),
           onEdit: () =>
             void closeComposer(threadId)
               .then(() => removeFailed.mutateAsync(m.id))
@@ -496,43 +544,71 @@ export function ReadingPane({
             {data.subject || t("mail.row.noSubject")}
           </h2>
           <div className="flex shrink-0 items-center gap-1">
-            {mailWrites() && REPLY_MODES.map(({ mode, key }) => (
-              <button
-                key={mode}
-                ref={(el) => {
-                  if (el) replyButtons.current.set(mode, el);
-                  else replyButtons.current.delete(mode);
-                }}
-                type="button"
-                aria-pressed={compose?.mode === mode}
-                title={`${t(`mail.compose.${mode}`)} (${key})`}
-                onClick={() => openCompose(mode, "start")}
-                className={`inline-flex h-8 shrink-0 items-center rounded-md px-2.5 text-sm font-medium transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-pressed:bg-ink/10 aria-pressed:text-ink ${
-                  mode === "reply" ? "border border-rule-strong text-ink" : "text-ink-muted"
-                }`}
-              >
-                {t(`mail.compose.${mode}`)}
-              </button>
-            ))}
+            {mailWrites() &&
+              REPLY_MODES.map(({ mode, key }) => (
+                <button
+                  key={mode}
+                  ref={(el) => {
+                    if (el) replyButtons.current.set(mode, el);
+                    else replyButtons.current.delete(mode);
+                  }}
+                  type="button"
+                  aria-pressed={compose?.mode === mode}
+                  title={`${t(`mail.compose.${mode}`)} (${key})`}
+                  onClick={() => openCompose(mode, "start")}
+                  className={`inline-flex h-8 shrink-0 items-center rounded-md px-2.5 text-sm font-medium compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-pressed:bg-ink/10 aria-pressed:text-ink ${
+                    mode === "reply" ? "border border-rule-strong text-ink" : "text-ink-muted"
+                  }`}
+                >
+                  {t(`mail.compose.${mode}`)}
+                </button>
+              ))}
           </div>
           <MenuButton
             menuLabel={t("mail.reading.more")}
             ariaLabel={t("mail.reading.more")}
             align="right"
-            className="grid size-8 shrink-0 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10"
+            className="grid size-8 shrink-0 place-items-center rounded-md text-ink-muted compact:size-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10"
             label={<MoreGlyph />}
           >
             {(close) => (
               <>
-                <button type="button" role="menuitem" tabIndex={-1} className={itemClass} onClick={() => (close(), data.gmailUrl ? openInGmail(data.gmailUrl) : isAppBuild() ? openInGmail(GMAIL_HOME) : toast.show(t("mail.gmailNotice")))}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  className={itemClass}
+                  onClick={() => (
+                    close(),
+                    data.gmailUrl
+                      ? openInGmail(data.gmailUrl)
+                      : isAppBuild()
+                        ? openInGmail(GMAIL_HOME)
+                        : toast.show(t("mail.gmailNotice"))
+                  )}
+                >
                   {t("mail.reading.openInGmail")}
                 </button>
-                <button type="button" role="menuitem" tabIndex={-1} className={itemClass} onClick={() => (close(), unread())}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  tabIndex={-1}
+                  className={itemClass}
+                  onClick={() => (close(), unread())}
+                >
                   {t("mail.reading.markUnread")}
-                  <kbd aria-hidden="true" className="num ml-auto text-xs text-ink-faint">U</kbd>
+                  <kbd aria-hidden="true" className="num ml-auto text-xs text-ink-faint">
+                    U
+                  </kbd>
                 </button>
                 {failed && (
-                  <button type="button" role="menuitem" tabIndex={-1} className={itemClass} onClick={() => (close(), repropose.mutate(failed.id))}>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    tabIndex={-1}
+                    className={itemClass}
+                    onClick={() => (close(), repropose.mutate(failed.id))}
+                  >
                     {t("mail.repropose")}
                   </button>
                 )}
@@ -543,7 +619,9 @@ export function ReadingPane({
                   className={itemClass}
                   onClick={() => {
                     close();
-                    void navigator.clipboard?.writeText(`#/mail/${threadId}`).catch(() => undefined);
+                    void navigator.clipboard
+                      ?.writeText(`#/mail/${threadId}`)
+                      .catch(() => undefined);
                     toast.show(t("mail.reading.linkCopied"));
                   }}
                 >
@@ -580,7 +658,9 @@ export function ReadingPane({
             </span>
           )}
         </p>
-        {notAboutProjects && <p className="text-xs text-ink-faint">{t("mail.reading.noProject")}</p>}
+        {notAboutProjects && (
+          <p className="text-xs text-ink-faint">{t("mail.reading.noProject")}</p>
+        )}
       </header>
       <div className="flex min-w-0 flex-col">
         {items.map((item) =>
@@ -652,7 +732,10 @@ function PaneSkeleton() {
   const { t } = useTranslation();
   const bar = "block rounded-sm bg-ink/8";
   return (
-    <div aria-busy="true" className="skeleton-breathe mx-auto flex w-full max-w-[824px] flex-col gap-6 px-8 pt-6">
+    <div
+      aria-busy="true"
+      className="skeleton-breathe mx-auto flex w-full max-w-[824px] flex-col gap-6 px-8 pt-6"
+    >
       <span role="status" className="sr-only">
         {t("taskUi.states.loading")}
       </span>

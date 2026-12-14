@@ -97,7 +97,9 @@ function useDockGeometry(): { right: number; room: number } {
       // Il pannello di dettaglio e, a 1024, la colonna dei commenti o della
       // cronologia di una pagina di prodotto, sovrapposta (area 11a, [PE 22]):
       // il riquadro sta a sinistra della più larga delle due.
-      const els = [...document.querySelectorAll('[data-detail-panel], [data-product-side="overlay"]')];
+      const els = [
+        ...document.querySelectorAll('[data-detail-panel], [data-product-side="overlay"]'),
+      ];
       if (els.length !== watched.length || els.some((el, i) => el !== watched[i])) {
         for (const el of watched) resize?.unobserve(el);
         for (const el of els) resize?.observe(el);
@@ -424,8 +426,12 @@ function PanelBody({
   contextRef.current = context;
   // Lotto 8, §1 (decisione del maintainer): in una libera i contesti si
   // accumulano. Una pagina nuova entra in fondo (il primario), al più 5.
-  const grouped = featureIntegrated("claude-contexts") && !!conversationId && detail?.kind === "free";
-  const group = useMemo(() => (grouped ? (detail?.contexts ?? []) : []), [grouped, detail?.contexts]);
+  const grouped =
+    featureIntegrated("claude-contexts") && !!conversationId && detail?.kind === "free";
+  const group = useMemo(
+    () => (grouped ? (detail?.contexts ?? []) : []),
+    [grouped, detail?.contexts],
+  );
   const { mutate: setGroup } = useSetConversationContexts();
   const sentKey = context.sent ? JSON.stringify(context.sent) : null;
   useEffect(() => {
@@ -778,7 +784,9 @@ function QuestionsToClose({ context }: { context: PageContext }) {
         onClick={() => setOpen((v) => !v)}
         className="flex h-9 w-full items-center gap-1.5 px-4 text-left text-sm text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4"
       >
-        <span className="min-w-0 flex-1 truncate">{t("claude.panel.questions.toClose", { count: data.count, code })}</span>
+        <span className="min-w-0 flex-1 truncate">
+          {t("claude.panel.questions.toClose", { count: data.count, code })}
+        </span>
         <svg
           viewBox="0 0 16 16"
           width={12}
@@ -846,7 +854,9 @@ function ContextGroupRow({
   if (group.length === 0 && !(context.removed && context.description)) return null;
   return (
     <div className="event-enter flex min-h-9 shrink-0 flex-wrap items-center gap-2 border-b border-rule px-4 py-1.5 text-sm">
-      {group.length > 0 && <span className="shrink-0 text-ink-muted">{t("claude.panel.lookingAt")}</span>}
+      {group.length > 0 && (
+        <span className="shrink-0 text-ink-muted">{t("claude.panel.lookingAt")}</span>
+      )}
       {group.map((ref) => (
         <GroupChip key={JSON.stringify(ref)} contextRef={ref} onRemove={() => onRemove(ref)} />
       ))}
@@ -956,7 +966,7 @@ function EmptyConversation({
             <button
               type="button"
               onClick={() => onTry(s)}
-              className="flex h-8 w-full min-w-0 items-center rounded-md px-2 text-left text-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4 hover:text-ink"
+              className="flex h-8 w-full min-w-0 items-center rounded-md px-2 compact:h-11 text-left text-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4 hover:text-ink"
             >
               <span className="min-w-0 truncate">{s}</span>
             </button>
@@ -1000,7 +1010,7 @@ function HeaderButton({
         aria-describedby={disabled ? disabledId : undefined}
         aria-keyshortcuts={shortcut}
         onClick={disabled ? undefined : onClick}
-        className={`grid size-8 shrink-0 place-items-center rounded-md transition-colors duration-[var(--duration-fast)] ease-out ${disabled ? "cursor-default text-ink-faint/60" : "text-ink-muted hover:bg-ink/6 hover:text-ink active:bg-ink/10"}`}
+        className={`grid size-8 shrink-0 place-items-center rounded-md compact:size-11 transition-colors duration-[var(--duration-fast)] ease-out ${disabled ? "cursor-default text-ink-faint/60" : "text-ink-muted hover:bg-ink/6 hover:text-ink active:bg-ink/10"}`}
       >
         <svg
           viewBox="0 0 16 16"

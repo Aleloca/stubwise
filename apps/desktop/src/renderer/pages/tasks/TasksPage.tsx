@@ -133,9 +133,7 @@ export function TasksPage({
   const tasksQuery = useTasks(effective, { enabled });
   // Quante ce ne sono senza filtri: dice se il vuoto è «ancora nessuna» o «nessuna corrisponde».
   const allQuery = useTasks(
-    projectId
-      ? { projectIds: [projectId] }
-      : savedFilter && runnableCriteria(savedFilter),
+    projectId ? { projectIds: [projectId] } : savedFilter && runnableCriteria(savedFilter),
     {
       enabled,
     },
@@ -187,7 +185,7 @@ export function TasksPage({
       aria-pressed={view === v}
       // Il raggruppamento resta: la board ne tiene solo le corsie che ha.
       onClick={() => setSearch({ view: v })}
-      className={`h-7 rounded-[5px] px-3 text-sm transition-colors duration-[var(--duration-fast)] ease-out ${view === v ? "bg-ink/10 font-semibold text-ink" : "font-medium text-ink-muted hover:text-ink"}`}
+      className={`h-7 rounded-[5px] px-3 text-sm compact:min-h-11 transition-colors duration-[var(--duration-fast)] ease-out ${view === v ? "bg-ink/10 font-semibold text-ink" : "font-medium text-ink-muted hover:text-ink"}`}
     >
       {t(`tasks.views.${v}`)}
     </button>
@@ -330,40 +328,40 @@ export function TasksPage({
           <div
             role="group"
             aria-label={t("tasks.views.label")}
-            className="flex h-8 items-center gap-0.5 rounded-md border border-rule p-0.5"
+            className="flex h-8 items-center gap-0.5 rounded-md border border-rule p-0.5 compact:h-auto"
           >
             {TASK_VIEWS.map(viewButton)}
           </div>
           {/* Nel compatto board ed elenco sono a gruppi per stato: corsie e raggruppamento non fanno nulla. */}
           {!(compact && (view === "board" || view === "list")) && (
-          <MenuButton
-            menuLabel={groupName}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
-            label={
-              <>
-                <span>{groupName}:</span>
-                <span className="font-medium text-ink">{t(`tasks.group.${group}`)}</span>
-                <Chevron />
-              </>
-            }
-          >
-            {(close) => (
-              <MenuGroup>
-                {groupChoices.map((g) => (
-                  <RadioItem
-                    key={g}
-                    checked={g === group}
-                    onSelect={() => {
-                      close();
-                      setSearch({ group: g }, true);
-                    }}
-                  >
-                    {t(`tasks.group.${g}`)}
-                  </RadioItem>
-                ))}
-              </MenuGroup>
-            )}
-          </MenuButton>
+            <MenuButton
+              menuLabel={groupName}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-ink-muted compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
+              label={
+                <>
+                  <span>{groupName}:</span>
+                  <span className="font-medium text-ink">{t(`tasks.group.${group}`)}</span>
+                  <Chevron />
+                </>
+              }
+            >
+              {(close) => (
+                <MenuGroup>
+                  {groupChoices.map((g) => (
+                    <RadioItem
+                      key={g}
+                      checked={g === group}
+                      onSelect={() => {
+                        close();
+                        setSearch({ group: g }, true);
+                      }}
+                    >
+                      {t(`tasks.group.${g}`)}
+                    </RadioItem>
+                  ))}
+                </MenuGroup>
+              )}
+            </MenuButton>
           )}
           {/* I filtri salvati arrivano con la fetta 3 (design dell'integrazione, «Tasks di progetto»). */}
           {featureIntegrated("saved-filters") ? (

@@ -192,12 +192,17 @@ export function HomeEditor({
     const block = draft[index]!;
     const key = blockKey(block);
     setDraft((d) => arrayMove(d, index, to));
-    setAnnouncement(t("home.editor.moved", { title: title(block), position: to + 1, total: draft.length }));
+    setAnnouncement(
+      t("home.editor.moved", { title: title(block), position: to + 1, total: draft.length }),
+    );
     // La riga si è spostata: il fuoco resta sul bottone toccato (o sull'altro, se ora è spento).
     requestAnimationFrame(() => {
       const row = listRef.current?.querySelector(`[data-editor-row="${key}"]`);
       const same = row?.querySelector<HTMLButtonElement>(`[data-move="${delta}"]`);
-      (same && !same.disabled ? same : row?.querySelector<HTMLButtonElement>(`[data-move="${-delta}"]`))?.focus();
+      (same && !same.disabled
+        ? same
+        : row?.querySelector<HTMLButtonElement>(`[data-move="${-delta}"]`)
+      )?.focus();
     });
   };
 
@@ -473,19 +478,22 @@ function EditorRow({
       }}
       className={`relative flex h-11 items-center gap-3 border-b border-rule bg-ground pr-3 pl-1 ${picked || isDragging ? "z-10 bg-surface shadow-[0_12px_32px_-8px_oklch(0_0_0/0.4)]" : ""}`}
     >
-      <button
-        type="button"
-        data-block-handle={id}
-        aria-label={t("home.editor.handle", { title })}
-        aria-describedby={describedBy}
-        aria-pressed={picked}
-        onKeyDown={onKeyDown}
-        onBlur={onBlur}
-        {...listeners}
-        className={`grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-md text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink active:cursor-grabbing ${picked ? "bg-ink/10 text-ink" : ""}`}
-      >
-        <GripIcon />
-      </button>
+      {/* Nel compatto si sposta coi bottoni «Move up/down» (tappa 5): niente maniglia. */}
+      {!move && (
+        <button
+          type="button"
+          data-block-handle={id}
+          aria-label={t("home.editor.handle", { title })}
+          aria-describedby={describedBy}
+          aria-pressed={picked}
+          onKeyDown={onKeyDown}
+          onBlur={onBlur}
+          {...listeners}
+          className={`grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-md text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink active:cursor-grabbing ${picked ? "bg-ink/10 text-ink" : ""}`}
+        >
+          <GripIcon />
+        </button>
+      )}
       <span className="min-w-0 flex-1 truncate text-lg font-semibold text-ink">{title}</span>
       {move && (
         <span className="flex shrink-0">
@@ -494,7 +502,9 @@ function EditorRow({
               key={dir}
               type="button"
               data-move={dir === "up" ? -1 : 1}
-              aria-label={t(dir === "up" ? "home.editor.moveUp" : "home.editor.moveDown", { title })}
+              aria-label={t(dir === "up" ? "home.editor.moveUp" : "home.editor.moveDown", {
+                title,
+              })}
               disabled={!move[dir]}
               onClick={() => move[dir]?.()}
               className="grid size-11 place-items-center rounded-md text-ink-muted outline-none focus-visible:ring-2 focus-visible:ring-focus active:bg-ink/8 disabled:text-ink-faint/50"

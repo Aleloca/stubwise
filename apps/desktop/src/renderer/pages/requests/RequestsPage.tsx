@@ -29,7 +29,10 @@ export const REQUEST_STATUSES: readonly RequestStatus[] = [
 
 type StatusFilter = "open" | "all" | RequestStatus;
 // Nel menu: prima «Open» e «All», poi i singoli stati.
-const STATUS_FILTER_GROUPS: readonly (readonly StatusFilter[])[] = [["open", "all"], REQUEST_STATUSES];
+const STATUS_FILTER_GROUPS: readonly (readonly StatusFilter[])[] = [
+  ["open", "all"],
+  REQUEST_STATUSES,
+];
 
 function matchesStatus(request: ProjectRequest, filter: StatusFilter): boolean {
   if (filter === "all") return true;
@@ -112,23 +115,23 @@ function RequestsList({ projectCode }: { projectCode: string }) {
       <PageEmpty
         title={t("requests.states.emptyTitle")}
         body={
-          canCreate
-            ? t("requests.states.emptyBody", { project: project?.name })
-            : (
+          canCreate ? (
+            t("requests.states.emptyBody", { project: project?.name })
+          ) : (
+            <>
+              {t("requests.states.emptyWho", { project: project?.name })}
+              {project && (
                 <>
-                  {t("requests.states.emptyWho", { project: project?.name })}
-                  {project && (
-                    <>
-                      {" "}
-                      <WhoCanLink
-                        action="addRequests"
-                        projectId={project.id}
-                        projectCode={project.code}
-                      />
-                    </>
-                  )}
+                  {" "}
+                  <WhoCanLink
+                    action="addRequests"
+                    projectId={project.id}
+                    projectCode={project.code}
+                  />
                 </>
-              )
+              )}
+            </>
+          )
         }
         action={
           canCreate ? (
@@ -226,7 +229,7 @@ function RequestsList({ projectCode }: { projectCode: string }) {
           </span>
           <MenuButton
             menuLabel={t("requests.filter.label")}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-ink-muted compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
             label={
               <>
                 <span>{t("requests.filter.label")}:</span>
@@ -257,7 +260,7 @@ function RequestsList({ projectCode }: { projectCode: string }) {
           {clients.length > 0 && (
             <MenuButton
               menuLabel={t("clients.field.label")}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
+              className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-ink-muted compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
               label={
                 <>
                   <span>{t("clients.field.label")}:</span>
@@ -385,7 +388,7 @@ function RequestRow({
       }}
       className={`@container relative cursor-default border-b border-rule transition-colors duration-[var(--duration-fast)] ease-out has-[[data-row-open]:focus-visible]:outline-2 has-[[data-row-open]:focus-visible]:-outline-offset-2 has-[[data-row-open]:focus-visible]:outline-focus ${current ? "bg-ink/10" : "hover:bg-ink/4"}`}
     >
-      <div className="flex h-9 items-center gap-3 pr-3 pl-4">
+      <div className="flex h-9 items-center gap-3 pr-3 pl-4 compact:h-11">
         <button
           type="button"
           data-row-open
@@ -398,7 +401,9 @@ function RequestRow({
             {request.code}
           </span>
           <span className="min-w-0 truncate text-md text-ink">{request.title}</span>
-          {request.clientId && <ClientMark projectId={request.projectId} clientId={request.clientId} />}
+          {request.clientId && (
+            <ClientMark projectId={request.projectId} clientId={request.clientId} />
+          )}
           {note && (
             <span
               data-request-note
@@ -415,18 +420,31 @@ function RequestRow({
         >
           {/* Una persona sola per riga: i dischi sovrapposti si confondono; tutti i nomi sono nel `title` e nel pannello. */}
           <Avatar person={requesters[0]} />
-          <span className="min-w-0 truncate text-sm text-ink-muted @max-[700px]:sr-only">{who}</span>
+          <span className="min-w-0 truncate text-sm text-ink-muted @max-[700px]:sr-only">
+            {who}
+          </span>
           {times > 1 && (
-            <span aria-hidden="true" className="num hidden text-xs text-ink-faint @max-[700px]:inline">
+            <span
+              aria-hidden="true"
+              className="num hidden text-xs text-ink-faint @max-[700px]:inline"
+            >
               +{times - 1}
             </span>
           )}
         </span>
         <span className="relative flex w-[132px] shrink-0 @max-[560px]:w-4">
-          <RequestStatusLabel status={request.status} done={request.done === true} nameClassName="@max-[560px]:sr-only" />
+          <RequestStatusLabel
+            status={request.status}
+            done={request.done === true}
+            nameClassName="@max-[560px]:sr-only"
+          />
         </span>
         <span className="relative flex w-[76px] shrink-0 @max-[560px]:w-3">
-          <UrgencyMark urgency={request.urgency} urgent={request.urgent} nameClassName="@max-[560px]:sr-only" />
+          <UrgencyMark
+            urgency={request.urgency}
+            urgent={request.urgent}
+            nameClassName="@max-[560px]:sr-only"
+          />
         </span>
         <span className="relative flex w-10 shrink-0 justify-center">
           <SizeMark size={request.size ?? null} />

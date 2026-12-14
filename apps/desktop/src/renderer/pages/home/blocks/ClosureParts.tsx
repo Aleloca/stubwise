@@ -9,13 +9,21 @@ import { closureEvidenceLabel } from "../../../tasks-ui/closureEvidence";
 // «Chiuse da sole»: la voce (codice e titolo, che la aprono) e il motivo.
 
 const targetClass =
-  "flex min-w-0 items-baseline gap-2 self-start rounded-sm text-left text-md text-ink hover:underline hover:underline-offset-4";
+  "flex min-w-0 items-baseline gap-2 self-start rounded-sm text-left text-md text-ink hover:underline hover:underline-offset-4 compact:min-h-11 compact:items-center";
 
 /** La voce: una task si apre nel pannello, una richiesta nel suo progetto. */
-export function ClosureTarget({ closure: c, onOpenTask }: { closure: ClosureView; onOpenTask: (code: string) => void }) {
+export function ClosureTarget({
+  closure: c,
+  onOpenTask,
+}: {
+  closure: ClosureView;
+  onOpenTask: (code: string) => void;
+}) {
   const { t } = useTranslation();
   const code = (
-    <span className="num shrink-0 text-xs font-semibold tracking-[0.02em] text-ink">{c.target.code}</span>
+    <span className="num shrink-0 text-xs font-semibold tracking-[0.02em] text-ink">
+      {c.target.code}
+    </span>
   );
   const title = (
     <span className="min-w-0 truncate" title={c.target.title}>
@@ -44,7 +52,10 @@ export function ClosureTarget({ closure: c, onOpenTask }: { closure: ClosureView
         params={{ code: c.projectCode, section: "requests" }}
         search={{ request: c.target.id } as never}
         data-closure-target
-        aria-label={t("home.closures.openRequest", { code: c.target.code ?? "", title: c.target.title })}
+        aria-label={t("home.closures.openRequest", {
+          code: c.target.code ?? "",
+          title: c.target.title,
+        })}
         className={targetClass}
       >
         {code}
@@ -83,7 +94,9 @@ export function ClosureReasonLine({ closure: c }: { closure: ClosureView }) {
             {releaseCode}
           </Link>
         ) : (
-          <span className="num font-semibold text-ink">{releaseCode ?? t("home.closures.reason.aRelease")}</span>
+          <span className="num font-semibold text-ink">
+            {releaseCode ?? t("home.closures.reason.aRelease")}
+          </span>
         )}
       </p>
     );
@@ -96,7 +109,9 @@ export function ClosureReasonLine({ closure: c }: { closure: ClosureView }) {
         {r.evidence ? (
           <>
             {": "}
-            <span className="num font-semibold text-ink [overflow-wrap:anywhere]">{closureEvidenceLabel(r.evidence, t)}</span>
+            <span className="num font-semibold text-ink [overflow-wrap:anywhere]">
+              {closureEvidenceLabel(r.evidence, t)}
+            </span>
           </>
         ) : (
           "."
@@ -109,7 +124,10 @@ export function ClosureReasonLine({ closure: c }: { closure: ClosureView }) {
   const who = r.fromName || r.fromAddress;
   const when = r.receivedAt ? formatDateTime(r.receivedAt, i18n.language) : null;
   return (
-    <div data-closure-reason="email" className="flex max-w-[72ch] flex-col gap-1 text-sm text-ink-muted">
+    <div
+      data-closure-reason="email"
+      className="flex max-w-[72ch] flex-col gap-1 text-sm text-ink-muted"
+    >
       <p>
         {who
           ? when

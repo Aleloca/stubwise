@@ -25,7 +25,15 @@ import { displayClock } from "../../notifications/time";
 /** Oltre questi destinatari la riga «to …» si comprime in «and N others». */
 const RECIPIENTS_INLINE = 3;
 
-function Avatar({ address, people, size }: { address: MailAddress; people: ReadonlyMap<string, Person>; size: 24 | 32 }) {
+function Avatar({
+  address,
+  people,
+  size,
+}: {
+  address: MailAddress;
+  people: ReadonlyMap<string, Person>;
+  size: 24 | 32;
+}) {
   const person = address.personId ? people.get(address.personId) : undefined;
   const text = person?.initials ?? (address.name || address.email).charAt(0).toUpperCase();
   return (
@@ -60,7 +68,8 @@ function Recipients({ message }: { message: MailMessageView }) {
     return (
       <p className="text-sm text-ink-muted [overflow-wrap:anywhere]">
         {to.length > 0 && `${t("mail.message.to")} ${to.map(nameOf).join(", ")}`}
-        {cc.length > 0 && `${to.length > 0 ? " · " : ""}${t("mail.message.cc")} ${cc.map(nameOf).join(", ")}`}
+        {cc.length > 0 &&
+          `${to.length > 0 ? " · " : ""}${t("mail.message.cc")} ${cc.map(nameOf).join(", ")}`}
       </p>
     );
   }
@@ -82,10 +91,12 @@ function Recipients({ message }: { message: MailMessageView }) {
         </p>
       ) : (
         <div id={listId} data-recipients className="flex max-h-40 flex-col gap-1.5 overflow-y-auto">
-          {([
-            ["to", to],
-            ["cc", cc],
-          ] as const).map(([group, list]) =>
+          {(
+            [
+              ["to", to],
+              ["cc", cc],
+            ] as const
+          ).map(([group, list]) =>
             list.length > 0 ? (
               <p key={group} className="[overflow-wrap:anywhere]">
                 <span className="font-medium text-ink">{t(`mail.message.${group}Group`)}</span>{" "}
@@ -110,7 +121,9 @@ function Recipients({ message }: { message: MailMessageView }) {
 /** Il testo pulito, a paragrafi, ≤ 68ch. */
 function Body({ text, muted = false }: { text: string; muted?: boolean }) {
   return (
-    <div className={`flex max-w-[68ch] flex-col gap-3 text-md [overflow-wrap:anywhere] ${muted ? "text-ink-muted" : "text-ink"}`}>
+    <div
+      className={`flex max-w-[68ch] flex-col gap-3 text-md [overflow-wrap:anywhere] ${muted ? "text-ink-muted" : "text-ink"}`}
+    >
       {text.split(/\n{2,}/).map((para, i) => (
         <p key={i} className="whitespace-pre-line">
           {para}
@@ -136,7 +149,10 @@ function MeetingBlock({ message }: { message: MailMessageView }) {
         <span className="text-ink-muted">
           ·{" "}
           {event ? (
-            <a href={`#/calendar?event=${encodeURIComponent(event.id)}`} className="text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-ink">
+            <a
+              href={`#/calendar?event=${encodeURIComponent(event.id)}`}
+              className="text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-ink"
+            >
               {event.title}
             </a>
           ) : (
@@ -196,7 +212,9 @@ function MeetingBlock({ message }: { message: MailMessageView }) {
               type="button"
               onClick={() =>
                 // Nella build app apre il Google Doc (F5a); nel prototipo lo dice.
-                note.docUrl ? openOnGoogle(note.docUrl) : toast.show(t("mail.meeting.transcriptNotice"))
+                note.docUrl
+                  ? openOnGoogle(note.docUrl)
+                  : toast.show(t("mail.meeting.transcriptNotice"))
               }
               className="self-start rounded-sm text-sm font-medium text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-ink"
             >
@@ -262,7 +280,10 @@ function Analysis({
 export const SENT_NOTE_MS = 3000;
 
 /** La ragione di un invio fallito, in parole: «address not found (luca@bounce.example)». */
-function failureReason(error: string | undefined, t: (key: string, o?: Record<string, unknown>) => string) {
+function failureReason(
+  error: string | undefined,
+  t: (key: string, o?: Record<string, unknown>) => string,
+) {
   const found = /^address_not_found: (.+)$/.exec(error ?? "");
   return found
     ? t("mail.compose.reason.addressNotFound", { email: found[1] })
@@ -275,13 +296,7 @@ function failureReason(error: string | undefined, t: (key: string, o?: Record<st
  * col perché e «Retry» · «Edit» · «Delete» se fallisce — mai un nuovo
  * tentativo da solo. Lo vede solo chi l'ha scritto (il livello dati).
  */
-function Delivery({
-  message,
-  actions,
-}: {
-  message: MailMessageView;
-  actions?: DeliveryActions;
-}) {
+function Delivery({ message, actions }: { message: MailMessageView; actions?: DeliveryActions }) {
   const { t } = useTranslation();
   const state = message.delivery?.state;
   const previous = useRef(state);
@@ -322,7 +337,12 @@ function Delivery({
         </p>
         {actions && (
           <span className="flex items-center gap-2 text-ink-muted">
-            <button type="button" className={link} disabled={actions.busy} onClick={actions.onRetry}>
+            <button
+              type="button"
+              className={link}
+              disabled={actions.busy}
+              onClick={actions.onRetry}
+            >
               {t("mail.compose.retry")}
             </button>
             <span aria-hidden="true">·</span>
@@ -330,7 +350,12 @@ function Delivery({
               {t("mail.compose.edit")}
             </button>
             <span aria-hidden="true">·</span>
-            <button type="button" className={link} disabled={actions.busy} onClick={actions.onDelete}>
+            <button
+              type="button"
+              className={link}
+              disabled={actions.busy}
+              onClick={actions.onDelete}
+            >
               {t("mail.compose.delete")}
             </button>
           </span>
@@ -396,15 +421,24 @@ export function MessageView({
   const [quoted, setQuoted] = useState(false);
   // Con l'HTML decide l'HTML, e il testo si taglia alla stessa riga d'attacco
   // (`splitQuotedMessage`); senza, il testo da solo.
-  const parts = useMemo(() => splitQuotedMessage(message.text, message.html ?? null), [message.text, message.html]);
-  const textParts = message.quoted !== null ? { text: message.text, quoted: message.quoted } : parts.text;
+  const parts = useMemo(
+    () => splitQuotedMessage(message.text, message.html ?? null),
+    [message.text, message.html],
+  );
+  const textParts =
+    message.quoted !== null ? { text: message.text, quoted: message.quoted } : parts.text;
   const htmlParts = parts.html;
   const headingId = useId();
   const from = message.from;
 
   if (!expanded) {
     return (
-      <article aria-labelledby={headingId} data-message={message.id} data-collapsed className="border-b border-rule">
+      <article
+        aria-labelledby={headingId}
+        data-message={message.id}
+        data-collapsed
+        className="border-b border-rule"
+      >
         <button
           type="button"
           onClick={onToggle}
@@ -412,11 +446,18 @@ export function MessageView({
           className="flex h-10 w-full min-w-0 items-center gap-2.5 px-1 text-left text-sm transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6"
         >
           <Avatar address={from} people={people} size={24} />
-          <span id={headingId} className={`shrink-0 ${message.read ? "font-medium" : "font-semibold"} text-ink`}>
+          <span
+            id={headingId}
+            className={`shrink-0 ${message.read ? "font-medium" : "font-semibold"} text-ink`}
+          >
             {nameOf(from)}
           </span>
-          <span className="min-w-0 flex-1 truncate text-ink-muted">{message.text.replace(/\s+/g, " ")}</span>
-          <span className="num shrink-0 text-xs text-ink-muted">{whenLabel(message.at, i18n.language)}</span>
+          <span className="min-w-0 flex-1 truncate text-ink-muted">
+            {message.text.replace(/\s+/g, " ")}
+          </span>
+          <span className="num shrink-0 text-xs text-ink-muted">
+            {whenLabel(message.at, i18n.language)}
+          </span>
         </button>
       </article>
     );
@@ -435,7 +476,7 @@ export function MessageView({
             type="button"
             onClick={onToggle}
             aria-expanded={true}
-            className="flex min-w-0 items-baseline gap-2 text-left"
+            className="flex min-w-0 items-baseline gap-2 text-left compact:min-h-11 compact:items-center"
           >
             <span id={headingId} className="shrink-0 text-md font-semibold text-ink">
               {nameOf(from)}
@@ -444,7 +485,10 @@ export function MessageView({
           </button>
           <Recipients message={message} />
         </div>
-        <span className="num shrink-0 pt-0.5 text-xs text-ink-muted" title={whenWithTime(message.at, i18n.language)}>
+        <span
+          className="num shrink-0 pt-0.5 text-xs text-ink-muted"
+          title={whenWithTime(message.at, i18n.language)}
+        >
           {whenLabel(message.at, i18n.language)}
         </span>
         {message.html && (
@@ -452,7 +496,7 @@ export function MessageView({
             menuLabel={t("mail.message.menu")}
             ariaLabel={t("mail.message.menu")}
             align="right"
-            className="grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10"
+            className="grid size-7 shrink-0 place-items-center rounded-md compact:size-11 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10"
             label={<MoreGlyph />}
           >
             {(close) => (
@@ -505,7 +549,9 @@ export function MessageView({
               className="self-start rounded-md border border-rule px-2 text-sm leading-5 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
             >
               <span aria-hidden="true">···</span>
-              <span className="sr-only">{quoted ? t("mail.message.hideQuoted") : t("mail.message.showQuoted")}</span>
+              <span className="sr-only">
+                {quoted ? t("mail.message.hideQuoted") : t("mail.message.showQuoted")}
+              </span>
             </button>
             {/* Nell'originale la citazione aperta è nel frame, al suo posto. */}
             {quoted && !(original && message.html) && (
@@ -518,20 +564,38 @@ export function MessageView({
         {message.attachments.length > 0 && (
           <ul className="flex flex-wrap gap-2">
             {message.attachments.map((a, index) => (
-              <li key={a.id} className="group flex h-8 max-w-64 items-center gap-1 rounded-md border border-rule-strong pr-1 pl-2">
+              <li
+                key={a.id}
+                className="group flex h-8 max-w-64 items-center gap-1 rounded-md border border-rule-strong pr-1 pl-2"
+              >
                 <button
                   type="button"
                   onClick={() =>
-                    message.gmailUrl ? openInGmail(message.gmailUrl) : toast.show(t("mail.message.attachmentNotice"))
+                    message.gmailUrl
+                      ? openInGmail(message.gmailUrl)
+                      : toast.show(t("mail.message.attachmentNotice"))
                   }
-                  aria-label={t("mail.message.attachment", { name: a.name, size: formatSize(a.sizeBytes, i18n.language) })}
-                  className="flex min-w-0 items-center gap-1.5 text-sm text-ink"
+                  aria-label={t("mail.message.attachment", {
+                    name: a.name,
+                    size: formatSize(a.sizeBytes, i18n.language),
+                  })}
+                  className="flex min-w-0 items-center gap-1.5 text-sm text-ink compact:min-h-11"
                 >
                   <span className="text-ink-muted">
-                    <TypeGlyph type={/\.pdf$/i.test(a.name) ? "pdf" : /\.(csv|xlsx?)$/i.test(a.name) ? "sheet" : "other"} />
+                    <TypeGlyph
+                      type={
+                        /\.pdf$/i.test(a.name)
+                          ? "pdf"
+                          : /\.(csv|xlsx?)$/i.test(a.name)
+                            ? "sheet"
+                            : "other"
+                      }
+                    />
                   </span>
                   <span className="min-w-0 truncate">{a.name}</span>
-                  <span className="num shrink-0 text-xs text-ink-faint">{formatSize(a.sizeBytes, i18n.language)}</span>
+                  <span className="num shrink-0 text-xs text-ink-faint">
+                    {formatSize(a.sizeBytes, i18n.language)}
+                  </span>
                 </button>
                 {projectId && (
                   <span className="opacity-0 transition-opacity duration-[var(--duration-fast)] group-focus-within:opacity-100 group-hover:opacity-100 compact:opacity-100">
@@ -548,11 +612,15 @@ export function MessageView({
           </ul>
         )}
         {!message.context && (
-          <Analysis message={message} nothingFor={nothingFor} onRepropose={onRepropose} reproposing={reproposing} />
+          <Analysis
+            message={message}
+            nothingFor={nothingFor}
+            onRepropose={onRepropose}
+            reproposing={reproposing}
+          />
         )}
         {children}
       </div>
     </article>
   );
 }
-

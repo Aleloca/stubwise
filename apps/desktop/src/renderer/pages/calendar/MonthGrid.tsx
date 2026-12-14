@@ -17,9 +17,13 @@ import {
 } from "./EventBlock";
 import { MONTH_ROWS, type MailboxMark } from "./gridLayout";
 import { AlertGlyph } from "../mail/glyphs";
+import { useCompact } from "../../layout/compact";
 
 // La vista Month del Calendario (shape calendar.md §6): 6 × 7 celle, per
 // cella 3 righe e poi «+N more» [A 2]; il numero del giorno porta in Day.
+// Nel compatto (tappa 5) a 390 px le righe non si leggono e non si toccano:
+// la cella intera è il bottone del giorno (porta in Day, come il numero) e
+// gli eventi sono puntini, al massimo tre, come il mese del telefono.
 
 /** La vista Month: 6 × 7 celle; per cella 3 righe e «+N more». */
 export function MonthGrid({
@@ -38,6 +42,7 @@ export function MonthGrid({
   const month = anchor!.getMonth();
   const todayKey = localDayKey(new Date(nowIso));
   const [more, setMore] = useState<string | null>(null);
+  const compact = useCompact();
   const weeks = Array.from({ length: cells.length / 7 }, (_, w) => cells.slice(w * 7, w * 7 + 7));
   return (
     <div
@@ -58,7 +63,7 @@ export function MonthGrid({
           <div
             role="row"
             key={week[0]!.getTime()}
-            className="grid min-h-[112px] grid-cols-7 border-b border-rule"
+            className="grid min-h-[112px] grid-cols-7 border-b border-rule compact:min-h-16"
           >
             {week.map((d) => {
               const key = localDayKey(d);
@@ -83,11 +88,20 @@ export function MonthGrid({
                     disabled={out}
                     onClick={() => onDayOpen(key)}
                     aria-label={`${new Intl.DateTimeFormat(i18n.language, { weekday: "long", month: "long", day: "numeric" }).format(d)}${isToday ? `, ${t("calendar.today")}` : ""}`}
-                    className={`num mb-0.5 grid size-6 place-items-center self-start rounded-full text-xs font-semibold transition-colors duration-[var(--duration-fast)] ease-out ${isToday ? "bg-ink text-ground" : d.getMonth() === month && !out ? "text-ink hover:bg-ink/6" : "text-ink-faint"}`}
+                    data-day-open=""
+                    className={`num mb-0.5 grid size-6 place-items-center self-start rounded-full text-xs font-semibold transition-colors duration-[var(--duration-fast)] ease-out ${compact ? "after:absolute after:inset-0" : ""} ${isToday ? "bg-ink text-ground" : d.getMonth() === month && !out ? "text-ink hover:bg-ink/6" : "text-ink-faint"}`}
                   >
                     {d.getDate()}
                   </button>
-                  {!out &&
+                  {compact && !out && dayEvents.length > 0 && (
+                    <span aria-hidden="true" data-day-dots="" className="flex gap-0.5 px-1">
+                      {dayEvents.slice(0, MONTH_ROWS).map((e) => (
+                        <span key={e.id} className="size-1.5 rounded-full bg-ink-muted" />
+                      ))}
+                    </span>
+                  )}
+                  {!compact &&
+                    !out &&
                     shownRows.map((e) => (
                       <MonthRow
                         key={e.id}
@@ -100,7 +114,7 @@ export function MonthGrid({
                         onOpen={() => onOpen(e.id)}
                       />
                     ))}
-                  {!out && rest > 0 && (
+                  {!compact && !out && rest > 0 && (
                     <button
                       type="button"
                       aria-haspopup="dialog"
