@@ -5,6 +5,7 @@ import {
   customFieldDraftMetaSchema,
   customFieldDraftsViewSchema,
   customFieldValueViewSchema,
+  parseDecimalInput,
   setCustomFieldValuesBodySchema,
 } from "./custom-field-values.js";
 import type { CustomFieldConfig, CustomFieldType } from "./custom-fields.js";
@@ -109,5 +110,24 @@ describe("schemi dei valori", () => {
     expect(customFieldDraftMetaInputSchema.safeParse({ sources: [{ url: "javascript:x" }] }).success).toBe(false);
     expect(customFieldDraftMetaInputSchema.safeParse({ sources: Array.from({ length: 21 }, () => ({ url: "https://a.example" })) }).success).toBe(false);
     expect(customFieldDraftsViewSchema.parse({})).toEqual({ drafts: [] });
+  });
+});
+
+describe("parseDecimalInput (review della #217, K2)", () => {
+  it("punto o virgola per i decimali; con entrambi l'ultimo è dei decimali; ripetuto separa le migliaia", () => {
+    expect(parseDecimalInput("1,5")).toBe(1.5);
+    expect(parseDecimalInput("1.5")).toBe(1.5);
+    expect(parseDecimalInput("12.500,50")).toBe(12500.5);
+    expect(parseDecimalInput("12,500.50")).toBe(12500.5);
+    expect(parseDecimalInput("1.234.567")).toBe(1234567);
+    expect(parseDecimalInput(" -3 ")).toBe(-3);
+    expect(parseDecimalInput("1 200,5")).toBe(1200.5);
+  });
+
+  it("non è un numero: null (chi chiama non lo manda)", () => {
+    expect(parseDecimalInput("abc")).toBeNull();
+    expect(parseDecimalInput("1,2,3.4,5")).toBeNull();
+    expect(parseDecimalInput("12e3")).toBeNull();
+    expect(parseDecimalInput("")).toBeNull();
   });
 });

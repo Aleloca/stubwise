@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { projectSettings, resetApi, setLatency } from "../api";
+import { listActivity, projectSettings, resetApi, setLatency } from "../api";
 import { setSessionPersonId } from "../session";
 import { state } from "../store";
 import { grantProjectRole } from "../viewer";
@@ -63,11 +63,15 @@ describe("valori dei campi: scrivere", () => {
     ok(await projectSettings.setTaskFieldValues(BRIEF_TASK, [{ key: "channel", value: PRINT }, { key: "budget", value: null }]));
     expect(await values()).toMatchObject({ channel: PRINT });
     expect(await values()).not.toHaveProperty("budget");
-    const changes = state.activity.filter((e) => e.taskId === BRIEF_TASK && e.field === "customField");
-    expect(changes.map((e) => [e.fieldLabel, e.from, e.to])).toEqual([
-      ["Main channel", "Social", "Print"],
-      ["Budget", "12000", null],
+    const changes = async () => (await listActivity(BRIEF_TASK)).filter((e) => e.field === "customField");
+    expect((await changes()).map((e) => [e.fieldLabel, e.fieldType, e.from, e.to])).toEqual([
+      ["Main channel", "choice", "Social", "Print"],
+      ["Budget", "currency", "12000", null],
     ]);
+    // K6 (review della #217): le opzioni si risolvono A LETTURA, come sul server.
+    state.customFields.find((f) => f.id === "cf-mkx-channel")!.config.options!.find((o) => o.id === PRINT)!.label = "Press";
+    expect((await changes())[0]).toMatchObject({ from: "Social", to: "Press" });
+    expect((await changes())[0]).not.toHaveProperty("customValue");
   });
 
   it("tutto o niente; chiave sconosciuta, archiviata, valore e opzione sbagliati", async () => {
@@ -96,7 +100,7 @@ describe("bozze", () => {
     await refused(projectSettings.confirmTaskFieldDrafts(BRIEF_TASK, ["budget"]), "invalid", "no_draft");
     ok(await projectSettings.confirmTaskFieldDrafts(BRIEF_TASK));
     expect(await values()).toMatchObject({ audience: "Families renovating a kitchen, 35–55, in northern Italy." });
-    const last = state.activity.filter((e) => e.field === "customField").at(-1)!;
+    const last = (await listActivity(BRIEF_TASK)).filter((e) => e.field === "customField").at(-1)!;
     expect(last).toMatchObject({ fieldLabel: "Target audience", confirmedDraft: true, from: null });
   });
 

@@ -722,6 +722,14 @@ export interface ActivityEntry {
   fieldLabel?: string;
   /** Wilco 1c: il cambio è la conferma di una bozza di Claude. */
   confirmedDraft?: boolean;
+  /** Wilco 1c (review della #217, K7): il tipo del campo, per dire sì/no solo sui `boolean`. */
+  fieldType?: string;
+  /**
+   * Solo nello stato del finto (review della #217, K6): i valori GREZZI del
+   * cambio di un campo, che `listActivity` rende a lettura come il server
+   * (le opzioni per etichetta di adesso). Non esce mai dalla lettura.
+   */
+  customValue?: { fieldId: string; from: CustomFieldValue | null; to: CustomFieldValue | null };
   from?: string | null;
   to?: string | null;
   decisionRequestId?: string;

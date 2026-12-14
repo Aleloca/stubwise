@@ -1,4 +1,5 @@
-import { useId, useState, type FormEvent } from "react";
+import { decimalsOf, isHttpUrl, parseDecimalInput } from "@stubwise/shared";
+import { useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   CustomField,
@@ -25,20 +26,51 @@ import { Section, ghostButton, smallPrimary, smallSecondary } from "./parts";
  * le tiene il livello dati (la stessa `checkCustomFieldValue` di server e finto).
  */
 export function CustomFieldsSection({ task, canEdit }: { task: Task; canEdit: boolean }) {
+  const { t } = useTranslation();
+  const typed = task.type === "activity" && Boolean(task.taskTypeId);
   const defs = useCustomFields(task.projectId);
-  const values = useTaskFieldValues(task.id);
+  const values = useTaskFieldValues(task.id, typed);
   const list = values.data?.ok ? values.data.values : [];
   const drafts = useTaskFieldDrafts(
     task.id,
     list.some((v) => v.draft !== null),
   );
-  if (task.type !== "activity" || !task.taskTypeId || !defs.data?.ok) return null;
-  const groups = defs.data.groups.filter(
-    (g) => g.appliesTo === "task_type" && g.taskTypeId === task.taskTypeId && g.fields.length > 0,
-  );
-  if (groups.length === 0) return null;
+  if (!typed) return null;
+  // Caricamento ed errore si dicono (review della #217, K3): mai campi vuoti modificabili.
+  if (defs.isPending) return null;
+  const groups = defs.data?.ok
+    ? defs.data.groups.filter(
+        (g) => g.appliesTo === "task_type" && g.taskTypeId === task.taskTypeId && g.fields.length > 0,
+      )
+    : null;
+  if (groups !== null && groups.length === 0) return null;
+  const failed = groups === null || values.isError || (values.data !== undefined && !values.data.ok);
+  if (failed || values.isPending) {
+    return (
+      <Section title={t("taskDetail.customFields.title")}>
+        {failed ? (
+          <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-critical">
+            {t("taskDetail.customFields.loadError")}
+            <button
+              type="button"
+              className={ghostButton}
+              onClick={() => void Promise.all([defs.refetch(), values.refetch()])}
+            >
+              {t("taskDetail.customFields.retry")}
+            </button>
+          </div>
+        ) : (
+          <p className="text-sm text-ink-faint">{t("taskDetail.customFields.loading")}</p>
+        )}
+      </Section>
+    );
+  }
   const valueOf = new Map(list.map((v) => [v.fieldId, v]));
-  const draftOf = new Map((drafts.data?.ok ? drafts.data.drafts : []).map((d) => [d.fieldId, d]));
+  // Solo le bozze che la vista dice vive (review della #217, K11): una lettura delle bozze più vecchia non le rimette.
+  const withDraft = new Set(list.filter((v) => v.draft !== null).map((v) => v.fieldId));
+  const draftOf = new Map(
+    (drafts.data?.ok ? drafts.data.drafts : []).filter((d) => withDraft.has(d.fieldId)).map((d) => [d.fieldId, d]),
+  );
   return (
     <>
       {groups.map((g) => (
@@ -84,7 +116,12 @@ function GroupBlock({
       title={group.name}
       action={
         canEdit && keysWithDraft.length > 1 ? (
-          <button type="button" className={ghostButton} onClick={() => void confirmAll()}>
+          <button
+            type="button"
+            className={ghostButton}
+            disabled={writes.confirm.isPending}
+            onClick={() => void confirmAll()}
+          >
             {t("taskDetail.customFields.confirmAll")}
           </button>
         ) : undefined
@@ -140,8 +177,9 @@ function display(t: T, lang: string, field: CustomField, value: CustomFieldValue
         currency: field.config.currency ?? "EUR",
       }).format(value as number);
     case "number":
+      // Mai meno decimali del valore (review della #217, K5): la vista non arrotonda.
       return new Intl.NumberFormat(lang, {
-        maximumFractionDigits: field.config.decimals ?? 0,
+        maximumFractionDigits: Math.max(field.config.decimals ?? 0, decimalsOf(value as number)),
       }).format(value as number);
     case "date":
       return new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeZone: "UTC" }).format(
@@ -180,10 +218,15 @@ function FieldRow({
       <div className="flex min-h-7 items-baseline gap-2">
         <span className="w-32 shrink-0 truncate text-sm text-ink-muted" title={field.label}>
           {field.label}
-          {field.required && <span aria-label={t("taskDetail.customFields.required")}> *</span>}
+          {field.required && (
+            <>
+              <span aria-hidden="true"> *</span>
+              <span className="sr-only"> ({t("taskDetail.customFields.required")})</span>
+            </>
+          )}
         </span>
         {!editing &&
-          (field.type === "link" && typeof current === "string" ? (
+          (field.type === "link" && typeof current === "string" && isHttpUrl(current) ? (
             <a
               href={current}
               target="_blank"
@@ -218,12 +261,20 @@ function FieldRow({
   );
 }
 
-/** Il testo dell'editor per un valore, e il valore dal testo (`null` = togliere). */
+/** Il testo dell'editor per un valore. */
 const toText = (v: CustomFieldValue | null): string =>
   v === null ? "" : Array.isArray(v) ? "" : String(v);
-function fromText(field: CustomField, text: string): CustomFieldValue | null {
+
+/**
+ * Il valore dal testo dell'editor (review della #217, K2): `null` toglie il
+ * valore SOLO se il campo è davvero vuoto; un numero si legge col punto o la
+ * virgola (`parseDecimalInput`); un numero o una data che non si leggono sono
+ * `invalid`, e non si manda niente.
+ */
+function fromText(field: CustomField, text: string, badInput: boolean): CustomFieldValue | null | "invalid" {
+  if (badInput) return "invalid";
   if (text.trim() === "") return null;
-  if (field.type === "number" || field.type === "currency") return Number(text);
+  if (field.type === "number" || field.type === "currency") return parseDecimalInput(text) ?? "invalid";
   if (field.type === "boolean") return text === "true";
   return text;
 }
@@ -245,6 +296,7 @@ function FieldEditor({
   const [text, setText] = useState(toText(current));
   const [picked, setPicked] = useState<string[]>(Array.isArray(current) ? current : []);
   const [error, setError] = useState<string | null>(null);
+  const dateRef = useRef<HTMLInputElement>(null);
   const options = (field.config.options ?? []).filter(
     (o) => !o.archived || (Array.isArray(current) ? current.includes(o.id) : current === o.id),
   );
@@ -252,7 +304,15 @@ function FieldEditor({
     e.preventDefault();
     setError(null);
     const value =
-      field.type === "multi_choice" ? (picked.length ? picked : null) : fromText(field, text);
+      field.type === "multi_choice"
+        ? picked.length
+          ? picked
+          : null
+        : fromText(field, text, dateRef.current?.validity.badInput ?? false);
+    if (value === "invalid") {
+      setError(t("taskDetail.customFields.errors.invalid_value"));
+      return;
+    }
     const r = await writes.set
       .mutateAsync({ taskId: task.id, values: [{ key: field.key, value }] })
       .catch(() => null);
@@ -280,8 +340,8 @@ function FieldEditor({
           <input
             id={id}
             aria-label={label}
-            type="number"
-            step="any"
+            type="text"
+            inputMode="decimal"
             value={text}
             onChange={(e) => setText(e.target.value)}
             className={inputClass}
@@ -290,6 +350,7 @@ function FieldEditor({
       case "date":
         return (
           <input
+            ref={dateRef}
             id={id}
             aria-label={label}
             type="date"
@@ -346,7 +407,7 @@ function FieldEditor({
         return (
           <fieldset aria-label={label} className="flex flex-col gap-1">
             {options.map((o) => (
-              <label key={o.id} className="flex items-center gap-2 text-sm text-ink">
+              <label key={o.id} className="flex items-center gap-2 text-sm text-ink compact:min-h-11">
                 <input
                   type="checkbox"
                   checked={picked.includes(o.id)}
@@ -439,14 +500,19 @@ function DraftNote({
         <ul aria-label={t("taskDetail.customFields.sources")} className="flex flex-col gap-0.5">
           {draft.meta.sources.map((s) => (
             <li key={s.url} className="min-w-0 truncate text-sm">
-              <a
-                href={s.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-ink-muted underline"
-              >
-                {s.title || s.url}
-              </a>
+              {/* Una fonte viene dal web (contenuto non fidato): un link solo se è http(s). */}
+              {isHttpUrl(s.url) ? (
+                <a
+                  href={s.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-ink-muted underline"
+                >
+                  {s.title || s.url}
+                </a>
+              ) : (
+                <span className="text-ink-muted">{s.title || s.url}</span>
+              )}
             </li>
           ))}
         </ul>
@@ -461,6 +527,7 @@ function DraftNote({
           <button
             type="button"
             className={smallPrimary}
+            disabled={writes.confirm.isPending || writes.discard.isPending}
             aria-label={t("taskDetail.customFields.confirmLabel", { field: field.label })}
             onClick={() => void run("confirm")}
           >
@@ -469,6 +536,7 @@ function DraftNote({
           <button
             type="button"
             className={smallSecondary}
+            disabled={writes.confirm.isPending || writes.discard.isPending}
             aria-label={t("taskDetail.customFields.discardLabel", { field: field.label })}
             onClick={() => void run("discard")}
           >

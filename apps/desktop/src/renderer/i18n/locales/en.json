@@ -1605,10 +1605,14 @@
         "unknown_option": "Choose an active option.",
         "unknown_field": "This field isn't on the task any more. Reload the page.",
         "field_archived": "This field has been archived.",
-        "no_draft": "There's no draft to confirm any more.",
+        "no_draft": "This draft has already been decided.",
         "forbidden": "You can't change the fields of this task.",
         "network": "Couldn't save. Try again."
-      }
+      },
+      "title": "Fields",
+      "loading": "Loading the fields…",
+      "loadError": "Couldn't load the fields.",
+      "retry": "Retry"
     }
   },
   "newTask": {

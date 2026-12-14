@@ -113,7 +113,7 @@ export function isHttpUrl(v: string): boolean {
 }
 
 /** I decimali di un numero scritto, dalla sua forma più corta (`0.1 + 0.2` ne ha 17). */
-function decimalsOf(n: number): number {
+export function decimalsOf(n: number): number {
   const s = String(n);
   if (s.includes("e")) {
     const [mant, exp] = s.split("e");
@@ -121,6 +121,35 @@ function decimalsOf(n: number): number {
     return Math.max(0, frac - Number(exp));
   }
   return s.split(".")[1]?.length ?? 0;
+}
+
+/**
+ * Un numero scritto da una persona (review della #217, K2), col punto o la
+ * virgola come separatore dei decimali: «1,5», «1.5», «12.500,50», «12,500.50».
+ * Con entrambi i segni, l'ULTIMO è quello dei decimali e l'altro separa le
+ * migliaia; con uno solo ripetuto, separa le migliaia; uno solo, una volta, è
+ * dei decimali. Gli spazi non contano. `null` se non è un numero (il campo
+ * vuoto lo decide chi chiama: vuol dire togliere il valore).
+ */
+export function parseDecimalInput(text: string): number | null {
+  const s = text.replace(/[\s\u00a0']/g, "");
+  if (!/^[-+]?[0-9][0-9.,]*$/.test(s) && !/^[-+]?[.,][0-9]+$/.test(s)) return null;
+  const lastDot = s.lastIndexOf(".");
+  const lastComma = s.lastIndexOf(",");
+  let normalized: string;
+  if (lastDot >= 0 && lastComma >= 0) {
+    const decimal = lastDot > lastComma ? "." : ",";
+    const thousands = decimal === "." ? "," : ".";
+    if (s.split(decimal).length > 2) return null;
+    normalized = s.split(thousands).join("").replace(decimal, ".");
+  } else {
+    const sep = lastDot >= 0 ? "." : lastComma >= 0 ? "," : null;
+    if (sep === null) normalized = s;
+    else if (s.split(sep).length > 2) normalized = s.split(sep).join("");
+    else normalized = s.replace(sep, ".");
+  }
+  const n = Number(normalized);
+  return Number.isFinite(n) ? n : null;
 }
 
 function isIsoDate(v: string): boolean {

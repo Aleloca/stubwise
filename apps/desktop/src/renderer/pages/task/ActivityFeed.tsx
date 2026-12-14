@@ -211,12 +211,13 @@ function FieldChangeRow({ entry, person }: { entry: ActivityEntry; person: Perso
     t,
   );
   const field = entry.field ?? "";
-  // Wilco 1c: un campo personalizzato si chiama con la sua etichetta; sì/no tradotti.
+  // Wilco 1c: un campo personalizzato si chiama con la sua etichetta; sì/no tradotti solo su un
+  // campo sì/no (review della #217, K7: «true» scritto in un campo di testo resta com'è).
   const custom = field === "customField";
   const fieldLabel = (f: string) => (custom ? (entry.fieldLabel ?? t("taskDetail.activity.fields.customField")) : fieldName(f, t));
   // La settimana si legge corta, con la convenzione dell'app (rifinitura 7).
   const value = (v: string) =>
-    custom && (v === "true" || v === "false")
+    custom && entry.fieldType === "boolean" && (v === "true" || v === "false")
       ? t(v === "true" ? "taskDetail.customFields.yes" : "taskDetail.customFields.no")
       : field === "week"
         ? shortWeekIn(t, v)

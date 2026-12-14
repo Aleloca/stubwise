@@ -44,6 +44,7 @@ function fieldForKey(task: Task, key: string): CustomFieldRecord | ProjectRefusa
   return archived ? refuse.invalid("field_archived") : refuse.invalid("unknown_field");
 }
 
+const copyValue = (v: CustomFieldValue | null): CustomFieldValue | null => (Array.isArray(v) ? [...v] : v);
 const rowOf = (taskId: string, fieldId: string) => state.customFieldValues.find((r) => r.taskId === taskId && r.fieldId === fieldId);
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
@@ -55,7 +56,16 @@ function valuesOf(task: Task): CustomFieldValueView[] {
   });
 }
 
-/** Il racconto di un valore nella storia: le opzioni per etichetta. */
+/**
+ * Il racconto di un valore nella storia, A LETTURA come il server: le opzioni
+ * per l'etichetta di adesso (gli id non si riusano). Lo usa `listActivity`.
+ */
+export function describeCustomFieldValue(fieldId: string, value: CustomFieldValue | null): string | null {
+  const field = state.customFields.find((f) => f.id === fieldId);
+  if (!field) return value === null ? null : Array.isArray(value) ? value.join(", ") : String(value);
+  return describe(field, value);
+}
+
 function describe(field: CustomFieldRecord, value: CustomFieldValue | null): string | null {
   if (value === null) return null;
   const label = (id: string) => field.config.options?.find((o) => o.id === id)?.label ?? id;
@@ -77,9 +87,12 @@ function setConfirmed(me: string, task: Task, field: CustomFieldRecord, value: C
       at,
       field: "customField",
       fieldLabel: field.label,
+      fieldType: field.type,
       ...(confirmedDraft ? { confirmedDraft: true } : {}),
-      from: describe(field, row?.value ?? null),
-      to: describe(field, value),
+      // I valori grezzi (K6): `listActivity` li rende a lettura, come il server.
+      customValue: { fieldId: field.id, from: copyValue(row?.value ?? null), to: copyValue(value) },
+      from: null,
+      to: null,
     });
     task.lastActivityAt = at;
   }

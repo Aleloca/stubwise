@@ -688,11 +688,13 @@ export function useProjectApiKeys(projectId: string, { includeRevoked = false }:
 const TASK_FIELD_WRITE_AREAS: readonly string[] = ["taskFields", "taskFieldDrafts", "task", "tasks", "activity"];
 
 /** Il confermato e il segnale delle bozze di una task. */
-export function useTaskFieldValues(taskId: string) {
+export function useTaskFieldValues(taskId: string, enabled = true) {
   const me = useSessionPersonId();
   return useQuery({
     queryKey: ["as", me, "taskFields", taskId] as const,
     queryFn: () => api.projectSettings.listTaskFieldValues(taskId),
+    // Solo una task con un tipo di progetto ha campi (review della #217, K10).
+    enabled,
   });
 }
 

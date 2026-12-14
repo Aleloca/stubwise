@@ -1605,10 +1605,14 @@
         "unknown_option": "Scegli un'opzione attiva.",
         "unknown_field": "Questo campo non è più sulla task. Ricarica la pagina.",
         "field_archived": "Questo campo è stato archiviato.",
-        "no_draft": "Non c'è più una bozza da confermare.",
+        "no_draft": "Questa bozza è già stata decisa.",
         "forbidden": "Non puoi cambiare i campi di questa task.",
         "network": "Non è stato possibile salvare. Riprova."
-      }
+      },
+      "title": "Campi",
+      "loading": "Carico i campi…",
+      "loadError": "Non è stato possibile caricare i campi.",
+      "retry": "Riprova"
     }
   },
   "newTask": {

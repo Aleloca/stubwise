@@ -165,6 +165,15 @@ la 1d.
 - Tre test deterministici (una transazione di test tiene la riga mentre
   parte la richiesta): un'opzione archiviata, il gruppo archiviato, il tipo
   della task cambiato. Rossi senza i due lock.
+- **Fra le righe F l'ordine è l'ID** (review della #217, B1): ogni scrittura
+  che blocca più campi li prende in ordine di id — i valori (`FOR SHARE`), il
+  riordino e l'archivio del gruppo (`SELECT … ORDER BY id FOR UPDATE` prima
+  dell'UPDATE). Un altro ordine (creazione, posizione, scansione) va in
+  deadlock contro gli altri (40P01, un 500). Tre test: chi tiene il campo
+  con l'id basso e poi vuole l'alto non si blocca contro patch, riordino e
+  archivio; rossi con l'ordine di prima.
+- Una task eliminata fra il controllo d'accesso e la transazione è 404, non
+  500 (`TaskGoneError`, B4).
 
 ### Storia e webhook: solo il confermato
 
@@ -173,11 +182,21 @@ la 1d.
   CONFERMATO; `task-activity.ts` lo rende A LETTURA (`field = customField`,
   `fieldLabel`, le opzioni per etichetta: gli id non si riusano). Scrivere o
   scartare una bozza non entra nella storia (D8).
-- Il trigger `custom_field_values_data_event` fa uscire `task.updated` con
+- I trigger `custom_field_values_data_event_*` fanno uscire `task.updated` con
   `changes = ["customFields"]` **solo quando cambia il confermato** (D11,
   decisa da 46): scrittura di una persona, conferma, `null`. Le bozze non
   fanno rumore (la 4b le scriverà in blocco). `data` è la vista della task,
   che porta già `customFields`. Nella cascata di una task il trigger tace.
+- **UN evento per task e per transazione** (review della #217, B2): trigger per
+  ISTRUZIONE con le tabelle di transizione (uno per INSERT, UPDATE, DELETE),
+  e una task che ha già il suo `customFields` nella stessa transazione
+  (`data_events.txid`) non ne fa un altro. Una patch di N chiavi è un evento.
+- **Il tipo cambiato porta `customFields`** fra i `changes` del `task.updated`
+  quando la task ha valori confermati (B3, decisione di 46): cambiano i valori
+  VISIBILI (D4). Lo fa `tickets_data_event` (riscritta nella 0267).
+- **Limite accettato**: archiviare un campo o un gruppo nasconde i valori
+  delle task, ma non fa uscire eventi (sarebbero N task per un gesto nelle
+  impostazioni). Chi legge li vede sparire alla lettura successiva.
 - Nessun evento di automazione: i campi nelle automazioni sono della fetta E.
 - I valori non nascono con la task (D12): `createTicket` non cambia; i
   valori iniziali arrivano con `createTask` ricco (fetta E), nello scrittore
