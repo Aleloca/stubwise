@@ -1821,6 +1821,13 @@
       "when": 1807315200000,
       "tag": "0265_project_task_types",
       "breakpoints": true
+    },
+    {
+      "idx": 266,
+      "version": "7",
+      "when": 1807401600000,
+      "tag": "0266_custom_fields",
+      "breakpoints": true
     }
   ]
 }

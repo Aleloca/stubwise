@@ -7623,6 +7623,73 @@ export const projectTaskTypes = pgTable(
 );
 
 /**
+ * I gruppi di campi personalizzati di un progetto (0266, Wilco 1b): si
+ * attaccano ai traguardi (`milestone`) o a un tipo di task (`task_type`, FK
+ * composta). Il bersaglio non cambia; si archiviano, non si eliminano.
+ */
+export const customFieldGroups = pgTable(
+  "custom_field_groups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    appliesTo: text("applies_to", { enum: ["milestone", "task_type"] }).notNull(),
+    taskTypeId: uuid("task_type_id"),
+    position: integer("position").notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("custom_field_groups_id_project_unique").on(table.id, table.projectId),
+    foreignKey({ name: "custom_field_groups_task_type_fk", columns: [table.taskTypeId, table.projectId], foreignColumns: [projectTaskTypes.id, projectTaskTypes.projectId] }),
+    uniqueIndex("custom_field_groups_live_name_idx")
+      .on(table.projectId, table.appliesTo, sql`coalesce(${table.taskTypeId}, '00000000-0000-0000-0000-000000000000'::uuid)`, sql`lower(${table.name})`)
+      .where(sql`${table.archivedAt} IS NULL`),
+    check("custom_field_groups_name_chk", sql`btrim(${table.name}) <> '' AND char_length(${table.name}) <= 80`),
+    check("custom_field_groups_applies_to_chk", sql`${table.appliesTo} IN ('milestone', 'task_type')`),
+    check("custom_field_groups_target_chk", sql`(${table.appliesTo} = 'task_type') = (${table.taskTypeId} IS NOT NULL)`),
+  ],
+);
+
+/**
+ * I campi personalizzati (0266, Wilco 1b). `key` è unica fra i campi VIVI
+ * dello stesso bersaglio del gruppo: la tiene il servizio sotto un lock per
+ * bersaglio (non c'è un indice). Tipo e chiave non cambiano; le opzioni delle
+ * scelte stanno in `config` con id stabili. I valori arrivano con la 1c.
+ */
+export const customFields = pgTable(
+  "custom_fields",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    groupId: uuid("group_id").notNull(),
+    key: text("key").notNull(),
+    label: text("label").notNull(),
+    type: text("type", { enum: ["text", "long_text", "number", "currency", "date", "boolean", "choice", "multi_choice", "link"] }).notNull(),
+    required: boolean("required").notNull().default(false),
+    config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
+    position: integer("position").notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({ name: "custom_fields_group_fk", columns: [table.groupId, table.projectId], foreignColumns: [customFieldGroups.id, customFieldGroups.projectId] }),
+    index("custom_fields_group_idx").on(table.groupId),
+    check("custom_fields_key_chk", sql`${table.key} ~ '^[a-z][a-z0-9_]{0,62}$'`),
+    check("custom_fields_label_chk", sql`btrim(${table.label}) <> '' AND char_length(${table.label}) <= 80`),
+    check("custom_fields_type_chk", sql`${table.type} IN ('text', 'long_text', 'number', 'currency', 'date', 'boolean', 'choice', 'multi_choice', 'link')`),
+  ],
+);
+
+/**
  * I contatti di un cliente (0258): anagrafica, email o dominio, normalizzati
  * da `normalizeClientContact` (il CHECK tiene il minuscolo senza spazi). Oggi
  * nessuno cerca un cliente da un contatto: niente indice su `(kind, value)`.

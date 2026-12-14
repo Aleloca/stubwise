@@ -30,7 +30,15 @@ PR #215), cioè:
 - archivio al posto dell'eliminazione;
 - FK composte sul progetto.
 
-## Scelte da decidere (D1…D12), con la mia raccomandazione
+## Scelte da decidere (D1…D12), con la mia raccomandazione — decise il 14 dic 2026
+
+Decise da 46: tutte come raccomandato. In più:
+- D4: un test di concorrenza (due creazioni con la stessa key sullo stesso
+  bersaglio: ne passa una, l'altra 409), e nell'invariante «il lock È il
+  vincolo».
+- D6/D7: gli id di campi e opzioni non si riusano mai (i valori della 1c li
+  citeranno), scritto nell'invariante.
+
 
 - **D1 · Quali tipi di campo si possono definire nella 1b.**
   - Consiglio: i tipi semplici, cioè `text`, `long_text`, `number`,
