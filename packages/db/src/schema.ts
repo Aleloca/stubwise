@@ -7040,7 +7040,7 @@ export const taskFilters = pgTable(
     criteria: jsonb("criteria").$type<Record<string, unknown>>().notNull().default({}),
     view: text("view", { enum: ["list", "board", "timeline"] }).notNull(),
     groupBy: text("group_by", {
-      enum: ["none", "status", "assignee", "department", "milestone", "week", "project"],
+      enum: ["none", "status", "assignee", "department", "milestone", "week", "project", "taskType"],
     }).notNull(),
     seedKey: text("seed_key").unique("task_filters_seed_key_unique"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

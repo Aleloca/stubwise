@@ -24,6 +24,8 @@ const PROBES: readonly [phrase: string, action: string][] = [
   ["eventi del calendario", "calendar.range"],
   ["crea una cartella nel drive", "drive.createFolder"],
   ["aggiungi un cliente al progetto", "clients.create"],
+  ["aggiungi un tipo di task al progetto", "taskTypes.create"],
+  ["i tipi di task di un progetto", "taskTypes.list"],
   ["elenca le chiavi API", "apiKeys.list"],
   ["revoca una chiave API", "apiKeys.revoke"],
   ["webhook di una chiave API", "apiKeys.webhooks"],

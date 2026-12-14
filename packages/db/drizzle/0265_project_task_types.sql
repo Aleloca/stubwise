@@ -52,6 +52,13 @@ $$;
 CREATE TRIGGER "tickets_task_type" BEFORE INSERT OR UPDATE OF "type", "task_type_id" ON "tickets"
 	FOR EACH ROW EXECUTE FUNCTION "tickets_task_type"();
 --> statement-breakpoint
+-- Un filtro salvato si può raggruppare per tipo di task (`taskType`).
+ALTER TABLE "task_filters" DROP CONSTRAINT "task_filters_group_by_chk";
+--> statement-breakpoint
+ALTER TABLE "task_filters" ADD CONSTRAINT "task_filters_group_by_chk" CHECK (
+	"group_by" IN ('none', 'status', 'assignee', 'department', 'milestone', 'week', 'project', 'taskType')
+);
+--> statement-breakpoint
 -- La funzione dei webhook (0260) con il campo pubblico nuovo: `taskType`.
 -- Task. I campi PUBBLICI stanno in UNA lista, qui, coi nomi di `taskViewSchema`
 -- in `changes`: un campo pubblico nuovo si aggiunge qui, o i suoi cambi non escono.

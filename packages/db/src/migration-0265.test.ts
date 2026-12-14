@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { dataEvents, projects, projectTaskTypes, tickets } from "./schema.js";
+import { dataEvents, projects, projectTaskTypes, taskFilters, tickets } from "./schema.js";
 import { seedKeyWebhook, startTestDb, type TestDb } from "./testing.js";
 
 /**
@@ -101,6 +101,11 @@ describe("migrazione 0265", () => {
     await t.db.update(tickets).set({ taskTypeId: own }).where(eq(tickets.id, row!.id));
     await t.db.update(tickets).set({ type: "bug" }).where(eq(tickets.id, row!.id));
     expect(await changesOf()).toEqual([["taskType"], ["type", "taskType"]]);
+  });
+
+  it("un filtro salvato si raggruppa per `taskType`; un valore sconosciuto viola ancora il CHECK", async () => {
+    await expect(t.db.insert(taskFilters).values({ name: "Fasi", visibility: "public", view: "list", groupBy: "taskType" })).resolves.toBeTruthy();
+    expect(await pgCode(t.db.insert(taskFilters).values({ name: "X", visibility: "public", view: "list", groupBy: "boh" as "none" }))).toBe("23514");
   });
 
   it("eliminare il progetto porta via tipi e task", async () => {
