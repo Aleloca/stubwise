@@ -340,3 +340,51 @@ describe("campi", () => {
     });
   }
 });
+
+describe("ordine canonico delle righe dei campi (review della #217, B1)", () => {
+  /**
+   * Due campi di un gruppo con id «basso» e «alto», l'alto davanti (posizione e
+   * creazione). Chi tiene il basso e poi vuole l'alto (l'ordine per id, come i
+   * valori della 1c) non va in deadlock contro riordino e archivio del gruppo.
+   */
+  async function lowHigh() {
+    const p = await freshProject();
+    const g = await group(p, { name: unique("Ordine"), appliesTo: "milestone" });
+    const tail = () => randomUUID().slice(24);
+    const high = `ffffffff-ffff-4fff-bfff-${tail()}`;
+    const low = `00000000-0000-4000-8000-${tail()}`;
+    await t.db.insert(customFields).values({ id: high, projectId: p, groupId: g.id, key: "alto", label: "Alto", type: "text", position: 1 });
+    await t.db.insert(customFields).values({ id: low, projectId: p, groupId: g.id, key: "basso", label: "Basso", type: "text", position: 2 });
+    return { p, g, high, low };
+  }
+  async function holdingLowThenHigh(low: string, high: string, request: () => Promise<{ statusCode: number; body: string }>) {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let held!: () => void;
+    const locked = new Promise<void>((r) => (held = r));
+    const holding = t.db.transaction(async (tx) => {
+      await tx.select().from(customFields).where(eq(customFields.id, low)).for("share");
+      held();
+      await gate;
+      await tx.select().from(customFields).where(eq(customFields.id, high)).for("share");
+    });
+    await locked;
+    const pending = request();
+    await new Promise((r) => setTimeout(r, 300));
+    release();
+    await expect(holding).resolves.toBeUndefined();
+    return pending;
+  }
+
+  it("il riordino blocca in ordine di id", async () => {
+    const { p, g, high, low } = await lowHigh();
+    const res = await holdingLowThenHigh(low, high, () => as(lead, "PUT", `${base(p)}/order`, { groupId: g.id, ids: [low, high] }));
+    expect(res.statusCode, res.body).toBe(200);
+  });
+
+  it("l'archivio del gruppo blocca i campi in ordine di id prima dell'UPDATE", async () => {
+    const { p, g, high, low } = await lowHigh();
+    const res = await holdingLowThenHigh(low, high, () => as(lead, "POST", `${base(p)}/groups/${g.id}/archive`));
+    expect(res.statusCode, res.body).toBe(200);
+  });
+});

@@ -163,11 +163,11 @@ export function createTasksEndpoints(request: ApiRequest) {
     },
     /** Conferma le bozze delle chiavi date (tutte senza): 400 `no_draft` / `unknown_option` / … */
     confirmFieldDrafts(ticketId: string, keys?: string[]): Promise<Reader<TaskViewData>> {
-      return request("POST", `/api/tasks/${seg(ticketId)}/fields/confirm`, keys ? { keys } : {}, taskViewSchema);
+      return request("POST", `/api/tasks/${seg(ticketId)}/fields/confirm`, keys?.length ? { keys } : {}, taskViewSchema);
     },
     /** Scarta le bozze delle chiavi date (tutte senza); i valori confermati restano. */
     discardFieldDrafts(ticketId: string, keys?: string[]): Promise<Reader<TaskViewData>> {
-      return request("POST", `/api/tasks/${seg(ticketId)}/fields/discard`, keys ? { keys } : {}, taskViewSchema);
+      return request("POST", `/api/tasks/${seg(ticketId)}/fields/discard`, keys?.length ? { keys } : {}, taskViewSchema);
     },
     /** 204 senza corpo: nessuno schema da validare. */
     follow(ticketId: string): Promise<void> {

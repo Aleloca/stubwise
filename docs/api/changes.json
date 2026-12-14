@@ -710,6 +710,10 @@
       },
       {
         "kind": "added",
+        "where": "GET /api/tasks/{}/activity 200:[].fieldType"
+      },
+      {
+        "kind": "added",
         "where": "GET /api/tasks/{}/fields/drafts"
       },
       {
@@ -746,6 +750,6 @@
       }
     ],
     "date": "2026-12-14",
-    "note": "Custom field values on tasks: every task view carries `customFields`, the confirmed values of the fields of its task type (by `key`) and whether a field has a draft waiting. `PATCH /api/tasks/{ticketId}/fields` writes values by key, all or nothing (`null` clears one); `POST …/fields/confirm` and `POST …/fields/discard` decide the drafts; `GET …/fields/drafts` reads their content (value, sources, estimate), which is untrusted until confirmed. A change of a confirmed value is a `task.updated` webhook with `customFields` in `changes`; drafts send nothing. The task history shows a `customField` change with `fieldLabel`."
+    "note": "Custom field values on tasks: every task view carries `customFields`, the confirmed values of the fields of its task type (by `key`) and whether a field has a draft waiting. `PATCH /api/tasks/{ticketId}/fields` writes values by key, all or nothing (`null` clears one); `POST …/fields/confirm` and `POST …/fields/discard` decide the drafts; `GET …/fields/drafts` reads their content (value, sources, estimate), which is untrusted until confirmed. A change of a confirmed value is a `task.updated` webhook with `customFields` in `changes`; drafts send nothing. The task history shows a `customField` change with `fieldLabel` and `fieldType`; changing a task's type also lists `customFields` among the webhook's `changes` when the task has values."
   }
 ]

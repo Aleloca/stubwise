@@ -57,5 +57,8 @@ describe("tasks: campi personalizzati", () => {
     expect(last(w.fetchImpl)).toMatchObject({ url: `/api/tasks/${T}/fields/confirm`, method: "POST", body: JSON.stringify({ keys: ["budget"] }) });
     await w.c.tasks.discardFieldDrafts(T);
     expect(last(w.fetchImpl)).toMatchObject({ url: `/api/tasks/${T}/fields/discard`, method: "POST", body: "{}" });
+    // Un elenco vuoto vuol dire «tutte»: il server rifiuterebbe `keys: []` (review della #217, B6).
+    await w.c.tasks.confirmFieldDrafts(T, []);
+    expect(last(w.fetchImpl)).toMatchObject({ url: `/api/tasks/${T}/fields/confirm`, body: "{}" });
   });
 });

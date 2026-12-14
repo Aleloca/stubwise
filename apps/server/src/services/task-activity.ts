@@ -226,7 +226,11 @@ export async function taskActivity(
         viaClaudeCode: e.actorId !== null && e.viaClient === "claude_code",
         ...closureOf(e.kind, payload),
         ...(e.kind === "custom_field_changed"
-          ? { ...(typeof payload.label === "string" ? { fieldLabel: payload.label } : {}), ...(payload.confirmedDraft === true ? { confirmedDraft: true } : {}) }
+          ? {
+              ...(typeof payload.label === "string" ? { fieldLabel: payload.label } : {}),
+              ...(typeof payload.type === "string" ? { fieldType: payload.type } : {}),
+              ...(payload.confirmedDraft === true ? { confirmedDraft: true } : {}),
+            }
           : {}),
         sortAt: e.createdAt.getTime(),
       };

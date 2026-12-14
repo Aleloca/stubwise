@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   checkCustomFieldValue,
+  customFieldDraftMetaInputSchema,
   customFieldDraftMetaSchema,
   customFieldDraftsViewSchema,
   customFieldValueViewSchema,
@@ -105,7 +106,8 @@ describe("schemi dei valori", () => {
     const F = "7f1c2a1e-0000-4000-8000-0000000000c2";
     expect(customFieldValueViewSchema.parse({ fieldId: F, key: "budget", value: 3 })).toMatchObject({ updatedAt: null, updatedById: null, draft: null });
     expect(customFieldDraftMetaSchema.parse({})).toEqual({ sources: [], estimate: false, note: null });
-    expect(customFieldDraftMetaSchema.safeParse({ sources: [{ url: "javascript:x" }] }).success).toBe(false);
+    expect(customFieldDraftMetaInputSchema.safeParse({ sources: [{ url: "javascript:x" }] }).success).toBe(false);
+    expect(customFieldDraftMetaInputSchema.safeParse({ sources: Array.from({ length: 21 }, () => ({ url: "https://a.example" })) }).success).toBe(false);
     expect(customFieldDraftsViewSchema.parse({})).toEqual({ drafts: [] });
   });
 });

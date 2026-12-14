@@ -303,6 +303,8 @@ export const taskActivityEntryViewSchema = z.object({
   field: z.string().optional(),
   /** Wilco 1c: con `field = customField`, l'etichetta del campo al momento del cambio. Additivo. */
   fieldLabel: z.string().optional(),
+  /** Wilco 1c (review della #217, K7): con `field = customField`, il tipo del campo (per dire sì/no solo sui `boolean`). Additivo. */
+  fieldType: z.string().optional(),
   /** Wilco 1c: il cambio è la conferma di una bozza. Additivo. */
   confirmedDraft: z.boolean().optional(),
   from: z.string().nullable().optional(),

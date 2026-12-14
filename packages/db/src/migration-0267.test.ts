@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { customFieldGroups, customFields, customFieldValues, dataEvents, projects, tickets } from "./schema.js";
+import { customFieldGroups, customFields, customFieldValues, dataEvents, projects, projectTaskTypes, tickets } from "./schema.js";
 import { seedKeyWebhook, startTestDb, type TestDb } from "./testing.js";
 
 /**
@@ -104,6 +104,37 @@ describe("migrazione 0267", () => {
       await t.db.delete(customFieldValues).where(eq(customFieldValues.id, row!.id));
       const updated = ["task.updated", ["customFields"]];
       expect(await changes(own)).toEqual([updated, updated, updated]);
+    });
+
+    it("B2: una sola istruzione su più campi, o più istruzioni nella stessa transazione, fanno UN evento", async () => {
+      await seedKeyWebhook(t.db, { events: ["task.updated"] });
+      const own = await ticket();
+      const second = await mkField(projectId);
+      await t.db.insert(customFieldValues).values([
+        { projectId, ticketId: own, fieldId, value: "a", updatedAt: now },
+        { projectId, ticketId: own, fieldId: second, value: "b", updatedAt: now },
+      ]);
+      expect(await changes(own)).toHaveLength(1);
+      await t.db.delete(dataEvents);
+      await t.db.transaction(async (tx) => {
+        await tx.update(customFieldValues).set({ value: "c" }).where(and(eq(customFieldValues.ticketId, own), eq(customFieldValues.fieldId, fieldId)));
+        await tx.delete(customFieldValues).where(and(eq(customFieldValues.ticketId, own), eq(customFieldValues.fieldId, second)));
+      });
+      expect(await changes(own)).toEqual([["task.updated", ["customFields"]]]);
+    });
+
+    it("B3: cambiare il tipo di una task coi valori porta `customFields` fra i cambi; senza valori no", async () => {
+      await seedKeyWebhook(t.db, { events: ["task.updated"] });
+      const typeA = (await t.db.insert(projectTaskTypes).values({ projectId, name: `A ${n++}`, position: n }).returning())[0]!.id;
+      const typeB = (await t.db.insert(projectTaskTypes).values({ projectId, name: `B ${n++}`, position: n }).returning())[0]!.id;
+      const withValues = await ticket();
+      const without = await ticket();
+      await confirmed(withValues);
+      await t.db.delete(dataEvents);
+      await t.db.update(tickets).set({ taskTypeId: typeA }).where(eq(tickets.id, withValues));
+      await t.db.update(tickets).set({ taskTypeId: typeB }).where(eq(tickets.id, without));
+      expect(await changes(withValues)).toEqual([["task.updated", ["taskType", "customFields"]]]);
+      expect(await changes(without)).toEqual([["task.updated", ["taskType"]]]);
     });
 
     it("la cascata di una task non fa un `task.updated`", async () => {

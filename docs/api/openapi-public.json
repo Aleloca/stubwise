@@ -112356,6 +112356,9 @@
                       "fieldLabel": {
                         "type": "string"
                       },
+                      "fieldType": {
+                        "type": "string"
+                      },
                       "from": {
                         "anyOf": [
                           {
@@ -117250,7 +117253,6 @@
                               "note": {
                                 "anyOf": [
                                   {
-                                    "maxLength": 2000,
                                     "type": "string"
                                   },
                                   {
@@ -117265,11 +117267,9 @@
                                   "additionalProperties": false,
                                   "properties": {
                                     "title": {
-                                      "maxLength": 300,
                                       "type": "string"
                                     },
                                     "url": {
-                                      "maxLength": 2048,
                                       "type": "string"
                                     }
                                   },
@@ -117278,7 +117278,6 @@
                                   ],
                                   "type": "object"
                                 },
-                                "maxItems": 20,
                                 "type": "array"
                               }
                             },

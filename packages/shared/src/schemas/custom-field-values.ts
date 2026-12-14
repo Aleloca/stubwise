@@ -32,13 +32,25 @@ const httpUrl = (max: number) =>
     .max(max)
     .refine((v) => isHttpUrl(v), { message: "http or https URL" });
 
-/** Le fonti e il «perché» di una bozza (D6): link, stima sì/no, nota col ragionamento. */
+/**
+ * Le fonti e il «perché» di una bozza (D6): link, stima sì/no, nota col
+ * ragionamento. Nella RISPOSTA senza limiti né controlli (`readerSchema` non
+ * attraversa un array con i suoi controlli, e un lettore non rifiuta ciò che
+ * il server ha già accettato); i limiti stanno nell'INGRESSO, sotto.
+ */
 export const customFieldDraftMetaSchema = z.object({
+  sources: z.array(z.object({ url: z.string(), title: z.string().optional() })).default([]),
+  estimate: z.boolean().default(false),
+  note: z.string().nullable().default(null),
+});
+export type CustomFieldDraftMeta = z.infer<typeof customFieldDraftMetaSchema>;
+
+/** Le stesse fonti in INGRESSO (chi scrive una bozza, 4b): al più 20 link `http(s)`, titoli e nota limitati. */
+export const customFieldDraftMetaInputSchema = z.object({
   sources: z.array(z.object({ url: httpUrl(MAX_CUSTOM_LINK), title: z.string().max(300).optional() })).max(20).default([]),
   estimate: z.boolean().default(false),
   note: z.string().max(2000).nullable().default(null),
 });
-export type CustomFieldDraftMeta = z.infer<typeof customFieldDraftMetaSchema>;
 
 /** Il valore di un campo nella vista della task: il CONFERMATO e il segnale della bozza. */
 export const customFieldValueViewSchema = z.object({

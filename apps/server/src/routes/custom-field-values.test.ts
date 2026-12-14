@@ -217,7 +217,7 @@ describe("bozze", () => {
     expect(actRes.statusCode, actRes.body).toBe(200);
     const activity = actRes.json() as unknown[];
     const changes = activity.map((e) => taskActivityEntryViewSchema.parse(e)).filter((e) => e.field === "customField");
-    expect(changes.map((e) => [e.fieldLabel, e.from, e.to, e.confirmedDraft])).toEqual([["BUDGET", null, "99", true]]);
+    expect(changes.map((e) => [e.fieldLabel, e.fieldType, e.from, e.to, e.confirmedDraft])).toEqual([["BUDGET", "currency", null, "99", true]]);
   });
 
   it("D3: scrivere a mano un campo scarta la sua bozza", async () => {
@@ -286,6 +286,7 @@ describe("concorrenza (D10)", () => {
       () => as(lead, "PATCH", url(tk.id), { values: [{ key: "channel", value: s.tv }] }),
     );
     expect(res.statusCode, res.body).toBe(400);
+    expect(JSON.parse(res.body)).toMatchObject({ code: "unknown_option" });
     expect(await rows(tk.id)).toEqual([]);
   });
 
@@ -313,5 +314,54 @@ describe("concorrenza (D10)", () => {
     );
     expect(JSON.parse(res.body)).toMatchObject({ code: "unknown_field" });
     expect(await rows(tk.id)).toEqual([]);
+  });
+  it("B1: le righe dei campi si bloccano in ordine di id (non di creazione): niente deadlock contro chi le prende così", async () => {
+    const s = await setup();
+    const tk = await task(s);
+    // H nasce prima di L ma ha l'id più grande: l'ordine di creazione e quello degli id divergono.
+    const tail = () => randomUUID().slice(24);
+    const high = `ffffffff-ffff-4fff-bfff-${tail()}`;
+    const low = `00000000-0000-4000-8000-${tail()}`;
+    await t.db.insert(customFields).values({ id: high, projectId: s.projectId, groupId: s.groupId, key: "alto", label: "Alto", type: "text", position: 10 });
+    await t.db.insert(customFields).values({ id: low, projectId: s.projectId, groupId: s.groupId, key: "basso", label: "Basso", type: "text", position: 11 });
+    // Chi tiene L e poi vuole H (come il riordino e l'archivio, in ordine di id).
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let held!: () => void;
+    const locked = new Promise<void>((r) => (held = r));
+    const holding = t.db.transaction(async (tx) => {
+      await tx.select().from(customFields).where(eq(customFields.id, low)).for("update");
+      held();
+      await gate;
+      await tx.select().from(customFields).where(eq(customFields.id, high)).for("update");
+    });
+    await locked;
+    const pending = as(lead, "PATCH", url(tk.id), { values: [{ key: "alto", value: "a" }, { key: "basso", value: "b" }] });
+    await new Promise((r) => setTimeout(r, 300));
+    release();
+    await expect(holding).resolves.toBeUndefined();
+    const res = await pending;
+    expect(res.statusCode, res.body).toBe(200);
+  });
+
+  it("B4: la task eliminata mentre si scrive è 404, non 500", async () => {
+    const s = await setup();
+    const tk = await task(s);
+    const res = await race(
+      async (tx) => {
+        await tx.delete(tickets).where(eq(tickets.id, tk.id));
+      },
+      () => as(lead, "PATCH", url(tk.id), { values: [{ key: "budget", value: 5 }] }),
+    );
+    expect(res.statusCode, res.body).toBe(404);
+  });
+
+  it("B2: una patch di più chiavi fa UN task.updated", async () => {
+    await seedKeyWebhook(t.db, { events: ["task.updated"] });
+    const s = await setup();
+    const tk = await task(s);
+    await as(lead, "PATCH", url(tk.id), { values: [{ key: "budget", value: 1 }, { key: "channel", value: s.social }, { key: "launch", value: "2027-01-01" }] });
+    await as(lead, "PATCH", url(tk.id), { values: [{ key: "budget", value: 2 }, { key: "launch", value: null }] });
+    expect(await t.db.select().from(dataEvents).where(eq(dataEvents.objectId, tk.id))).toHaveLength(2);
   });
 });

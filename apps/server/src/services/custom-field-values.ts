@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { customFieldGroups, customFields, customFieldValues, ticketEvents, tickets, type Db } from "@stubwise/db";
 import {
   checkCustomFieldValue,
+  customFieldDraftMetaInputSchema,
   customFieldDraftMetaSchema,
   type CustomFieldConfig,
   type CustomFieldDraftMeta,
@@ -46,6 +47,9 @@ export class CustomFieldValueError extends Error {
   }
 }
 
+/** La task non c'è più (eliminata fra il controllo d'accesso e la transazione): 404 (review della #217, B4). */
+export class TaskGoneError extends Error {}
+
 const MESSAGES: Record<ValueErrorCode, string> = {
   unknown_field: "This task has no field with this key",
   field_archived: "This field is archived",
@@ -65,7 +69,7 @@ async function lockTask(tx: Tx, ticketId: string): Promise<TaskRow> {
     .from(tickets)
     .where(eq(tickets.id, ticketId))
     .for("update");
-  if (!t) throw new Error(`task ${ticketId} assente dopo il controllo d'accesso`);
+  if (!t) throw new TaskGoneError(ticketId);
   return t;
 }
 
@@ -89,7 +93,9 @@ async function fieldsForKeys(tx: Tx, task: TaskRow, keys: readonly string[]): Pr
         inArray(customFields.key, [...keys]),
       ),
     )
-    .orderBy(asc(customFields.createdAt))
+    // L'ordine canonico fra le righe F è l'id (review della #217, B1): lo stesso del riordino e
+    // dell'archivio del gruppo. Un altro ordine va in deadlock contro di loro.
+    .orderBy(asc(customFields.id))
     .for("share", { of: customFields });
   const byKey = new Map<string, FieldRow>();
   for (const { f } of rows) {
@@ -211,7 +217,7 @@ export async function writeCustomFieldDrafts(
     const checked = drafts.map((d, i) => {
       const v = check(fields[i]!, d.value, rows.get(fields[i]!.id)?.value ?? null, d.key);
       if (v === null) throw new CustomFieldValueError("invalid_value", d.key);
-      const meta = customFieldDraftMetaSchema.safeParse(d.meta ?? {});
+      const meta = customFieldDraftMetaInputSchema.safeParse(d.meta ?? {});
       if (!meta.success) throw new CustomFieldValueError("invalid_value", d.key);
       return { value: v, meta: meta.data };
     });
