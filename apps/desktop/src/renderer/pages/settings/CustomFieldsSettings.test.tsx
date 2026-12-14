@@ -88,7 +88,11 @@ describe("Settings → Fields", () => {
     const dialog = await screen.findByRole("dialog", { name: "Edit Main channel" });
     expect(within(dialog).getByLabelText("Key")).toHaveAttribute("readonly");
     expect(within(dialog).getByLabelText("Type")).toBeDisabled();
-    await user.click(within(dialog).getByRole("button", { name: "Remove Print" }));
+    // Un'opzione che c'è già si archivia (lo dice il bottone e la riga d'aiuto); se ne sposta un'altra.
+    expect(within(dialog).getByText(/stays on the values that already have it/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Move Print up" }));
+    expect(within(dialog).getByLabelText("Option 1")).toHaveValue("Print");
+    await user.click(within(dialog).getByRole("button", { name: "Archive Print" }));
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(state.customFields.find((f) => f.id === "cf-mkx-channel")!.config.options!.map((o) => [o.label, o.archived])).toEqual([
@@ -134,5 +138,24 @@ describe("i dialoghi (rete giù, nome vuoto, chiave non valida)", () => {
     await userEvent.type(within(dialog).getByLabelText("Key"), "prezzo");
     await userEvent.click(within(dialog).getByRole("button", { name: "Create" }));
     await waitFor(() => expect(within(dialog).getByRole("alert")).toHaveTextContent("Another field here already uses the key prezzo."));
+  });
+
+  it("la chiave non toccata non si manda (la propone il server); un'opzione nuova si toglie e si riordina (review della #216)", async () => {
+    const onCreate = vi.fn().mockResolvedValue({ ok: true });
+    renderWithData(<FieldDialog onCreate={onCreate} onUpdate={vi.fn()} onClose={vi.fn()} />);
+    const dialog = await screen.findByRole("dialog", { name: "New field" });
+    await userEvent.type(within(dialog).getByLabelText("Label"), "Esito");
+    await userEvent.selectOptions(within(dialog).getByLabelText("Type"), "choice");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add option" }));
+    await userEvent.type(within(dialog).getByLabelText("Option 1"), "Fermarsi");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add option" }));
+    await userEvent.type(within(dialog).getByLabelText("Option 2"), "Procedere");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Move Procedere up" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add option" }));
+    // Una nuova si «toglie», non si archivia.
+    await userEvent.click(within(dialog).getByRole("button", { name: "Remove 3" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalled());
+    expect(onCreate.mock.calls[0]![0]).toEqual({ label: "Esito", type: "choice", required: false, config: { options: [{ label: "Procedere" }, { label: "Fermarsi" }] } });
   });
 });

@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
-import { changeLog, customFields, projects, projectTaskTypes } from "@stubwise/db";
+import { changeLog, customFieldGroups, customFields, projects, projectTaskTypes } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { buildApp } from "../app.js";
 import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
@@ -231,5 +231,74 @@ describe("campi", () => {
     expect(res.statusCode, res.body).toBe(200);
     expect((res.json() as Group).fields.map((f) => f.label)).toEqual(["B", "A"]);
     expect((await as(lead, "PUT", `${base(p)}/order`, { groupId: g.id, ids: [a.id] })).json()).toMatchObject({ code: "invalid_order" });
+  });
+
+  it("CONCORRENZA (review della #216): due PATCH delle opzioni insieme non perdono nessun id (vivo o archiviato)", async () => {
+    for (let round = 0; round < 3; round++) {
+      const p = await freshProject();
+      const g = await group(p, { name: "Analisi", appliesTo: "milestone" });
+      const f = await field(p, { groupId: g.id, label: "Esito", type: "choice", config: { options: [{ label: "Procedere" }, { label: "Fermarsi" }] } });
+      const [go, stop] = f.config.options!;
+      // Una transazione del test tiene la riga del campo bloccata mentre partono le due PATCH:
+      // senza il lock del servizio leggerebbero entrambe la config di prima e l'ultima vincerebbe.
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      let held!: () => void;
+      const locked = new Promise<void>((r) => (held = r));
+      const holding = t.db.transaction(async (tx) => {
+        await tx.select().from(customFields).where(eq(customFields.id, f.id)).for("update");
+        held();
+        await gate;
+      });
+      await locked;
+      const both = Promise.all([
+        as(lead, "PATCH", `${base(p)}/${f.id}`, { config: { options: [{ id: go!.id, label: "Procedere" }, { id: stop!.id, label: "Fermarsi" }, { label: "Rinviare" }] } }),
+        as(lead, "PATCH", `${base(p)}/${f.id}`, { config: { options: [{ id: go!.id, label: "Avanti" }, { id: stop!.id, label: "Fermarsi" }] } }),
+      ]);
+      await new Promise((r) => setTimeout(r, 300));
+      release();
+      await holding;
+      const [a, b] = await both;
+      expect([a.statusCode, b.statusCode], a.body + b.body).toEqual([200, 200]);
+      const created = [...((a.json() as Field).config.options ?? []), ...((b.json() as Field).config.options ?? [])].map((o) => o.id);
+      const [row] = await t.db.select({ config: customFields.config }).from(customFields).where(eq(customFields.id, f.id));
+      const stored = ((row!.config as { options: Option[] }).options ?? []).map((o) => o.id);
+      // Ogni id mai creato c'è ancora, vivo o archiviato.
+      for (const id of new Set([go!.id, stop!.id, ...created])) expect(stored, `round ${round}`).toContain(id);
+    }
+  });
+
+  it("archiviare un gruppo archivia i suoi campi vivi e ne libera le chiavi: la stessa key su un altro gruppo del bersaglio è 201 (review della #216)", async () => {
+    const p = await freshProject();
+    const tt = await taskType(p, "Budget");
+    const [old, other] = [await group(p, { name: "Vecchio", appliesTo: "task_type", taskTypeId: tt }), await group(p, { name: "Nuovo", appliesTo: "task_type", taskTypeId: tt })];
+    const f = await field(p, { groupId: old.id, key: "prezzo", label: "Prezzo", type: "currency" });
+    const res = await as(lead, "POST", `${base(p)}/groups/${old.id}/archive`);
+    expect(res.statusCode, res.body).toBe(200);
+    expect((res.json() as Group).fields.map((x) => [x.id, x.archivedAt !== null])).toEqual([[f.id, true]]);
+    const again = await as(lead, "POST", base(p), { groupId: other.id, key: "prezzo", label: "Prezzo", type: "currency" });
+    expect(again.statusCode, again.body).toBe(201);
+  });
+
+  it("un campo non nasce vivo in un gruppo che si archivia in quel momento: la lettura del gruppo aspetta (review della #216)", async () => {
+    const p = await freshProject();
+    const g = await group(p, { name: "Budget", appliesTo: "milestone" });
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let held!: () => void;
+    const locked = new Promise<void>((r) => (held = r));
+    const archiving = t.db.transaction(async (tx) => {
+      await tx.update(customFieldGroups).set({ archivedAt: new Date() }).where(eq(customFieldGroups.id, g.id));
+      held();
+      await gate;
+    });
+    await locked;
+    const creating = as(lead, "POST", base(p), { groupId: g.id, label: "Prezzo", type: "currency" });
+    await new Promise((r) => setTimeout(r, 300));
+    release();
+    await archiving;
+    const res = await creating;
+    expect(res.statusCode, res.body).toBe(400);
+    expect(res.json()).toMatchObject({ code: "group_archived" });
   });
 });

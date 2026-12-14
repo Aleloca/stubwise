@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CUSTOM_FIELD_TYPES, customFieldKeyFrom } from "@stubwise/shared";
 import { useCustomFields, useCustomFieldWrites, useProjectSettingsAccess, useProjectTaskTypes } from "../../data/queries/projectSettings";
@@ -77,8 +77,11 @@ export function CustomFieldsSettings({ project }: { project: Project }) {
   const canEdit = access.canEdit;
   const [archived, setArchived] = useState(false);
   const fields = useCustomFields(project.id, { includeArchived: archived });
-  const typesResult = useProjectTaskTypes(project.id, { includeArchived: true }).data;
+  const typesQuery = useProjectTaskTypes(project.id, { includeArchived: true });
+  const typesResult = typesQuery.data;
   const types = typesResult && typesResult.ok ? typesResult.items : [];
+  // Senza i tipi i loro blocchi sparirebbero in silenzio (review della #216): l'errore, con il riprova.
+  const typesFailed = typesQuery.isError || (typesResult !== undefined && !typesResult.ok);
   const w = useCustomFieldWrites();
   const [groupDialog, setGroupDialog] = useState<{ target: Target; group?: CustomFieldGroup } | null>(null);
   const [fieldDialog, setFieldDialog] = useState<{ group: CustomFieldGroup; field?: CustomField } | null>(null);
@@ -127,8 +130,14 @@ export function CustomFieldsSettings({ project }: { project: Project }) {
           {t("customFields.showArchived")}
         </span>
       </div>
-      {fields.isError || (result && !result.ok) ? (
-        <PageError message={t("customFields.errors.load")} onRetry={() => void fields.refetch()} />
+      {fields.isError || (result && !result.ok) || typesFailed ? (
+        <PageError
+          message={t("customFields.errors.load")}
+          onRetry={() => {
+            void fields.refetch();
+            void typesQuery.refetch();
+          }}
+        />
       ) : (
         blocks.map((block) => {
           const own = groupsOf(block.target);
@@ -407,9 +416,19 @@ export function FieldDialog({
   const [type, setType] = useState<CustomFieldType>(field?.type ?? "text");
   const [required, setRequired] = useState(field?.required ?? false);
   const [decimals, setDecimals] = useState(field?.config.decimals ?? 0);
-  const [options, setOptions] = useState<{ id?: string; label: string }[]>(
-    (field?.config.options ?? []).filter((o) => !o.archived).map((o) => ({ id: o.id, label: o.label })),
+  // `local` è la chiave React stabile di una riga (review della #216): l'id per le esistenti, un contatore per le nuove. Non va al server.
+  const nextLocal = useRef(0);
+  const [options, setOptions] = useState<{ local: string; id?: string; label: string }[]>(
+    (field?.config.options ?? []).filter((o) => !o.archived).map((o) => ({ local: o.id, id: o.id, label: o.label })),
   );
+  const moveOption = (i: number, delta: -1 | 1) =>
+    setOptions((all) => {
+      const j = i + delta;
+      if (j < 0 || j >= all.length) return all;
+      const next = [...all];
+      [next[i], next[j]] = [next[j]!, next[i]!];
+      return next;
+    });
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const choice = type === "choice" || type === "multi_choice";
@@ -419,12 +438,19 @@ export function FieldDialog({
     const clean = label.trim();
     if (!clean) return setError(errorText({ ok: false, error: "invalid", reason: "name" }));
     if (!field && !/^[a-z][a-z0-9_]{0,62}$/.test(shownKey)) return setError(errorText({ ok: false, error: "invalid", reason: "key" }));
-    const config = choice ? { options: options.map((o) => ({ ...o, label: o.label.trim() })) } : type === "number" ? { decimals } : undefined;
+    const config = choice
+      ? { options: options.map((o) => ({ ...(o.id ? { id: o.id } : {}), label: o.label.trim() })) }
+      : type === "number"
+        ? { decimals }
+        : undefined;
     if (choice && options.some((o) => !o.label.trim())) return setError(errorText({ ok: false, error: "invalid", reason: "invalid_config" }));
     setPending(true);
     setError(null);
     try {
-      const r = field ? await onUpdate({ label: clean, required, ...(config ? { config } : {}) }) : await onCreate({ key: shownKey, label: clean, type, required, ...(config ? { config } : {}) });
+      // Una chiave non toccata non si manda (review della #216): la propone il server, che sceglie anche il `_2`.
+      const r = field
+        ? await onUpdate({ label: clean, required, ...(config ? { config } : {}) })
+        : await onCreate({ ...(keyEdited ? { key: shownKey } : {}), label: clean, type, required, ...(config ? { config } : {}) });
       if (!r.ok) return setError(errorText(r, { key: shownKey }));
       onClose();
     } catch {
@@ -508,7 +534,7 @@ export function FieldDialog({
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-sm font-medium text-ink">{t("customFields.fieldDialog.options")}</legend>
             {options.map((o, i) => (
-              <div key={o.id ?? `new-${i}`} className="flex items-center gap-2">
+              <div key={o.local} className="flex flex-wrap items-center gap-2">
                 <input
                   aria-label={t("customFields.fieldDialog.option", { n: i + 1 })}
                   value={o.label}
@@ -519,14 +545,34 @@ export function FieldDialog({
                 <button
                   type="button"
                   className={ACTION}
-                  aria-label={t("customFields.fieldDialog.removeOption", { label: o.label || i + 1 })}
+                  aria-label={t("customFields.fieldDialog.moveOptionUp", { label: o.label || i + 1 })}
+                  disabled={i === 0}
+                  onClick={() => moveOption(i, -1)}
+                >
+                  {t("customFields.moveUp")}
+                </button>
+                <button
+                  type="button"
+                  className={ACTION}
+                  aria-label={t("customFields.fieldDialog.moveOptionDown", { label: o.label || i + 1 })}
+                  disabled={i === options.length - 1}
+                  onClick={() => moveOption(i, 1)}
+                >
+                  {t("customFields.moveDown")}
+                </button>
+                {/* Un'opzione che esiste già si ARCHIVIA (resta sui valori che l'hanno); una nuova si toglie e basta. */}
+                <button
+                  type="button"
+                  className={ACTION}
+                  aria-label={t(o.id ? "customFields.fieldDialog.archiveOption" : "customFields.fieldDialog.removeOption", { label: o.label || i + 1 })}
                   onClick={() => setOptions((all) => all.filter((_, j) => j !== i))}
                 >
-                  ×
+                  {t(o.id ? "customFields.archive" : "customFields.fieldDialog.remove")}
                 </button>
               </div>
             ))}
-            <button type="button" className={`${secondaryButton} self-start compact:min-h-11`} onClick={() => setOptions((all) => [...all, { label: "" }])}>
+            {options.some((o) => o.id) && <p className="text-xs text-ink-muted">{t("customFields.fieldDialog.archiveOptionHint")}</p>}
+            <button type="button" className={`${secondaryButton} self-start compact:min-h-11`} onClick={() => setOptions((all) => [...all, { local: `new-${nextLocal.current++}`, label: "" }])}>
               {t("customFields.fieldDialog.addOption")}
             </button>
           </fieldset>

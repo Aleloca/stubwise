@@ -84,4 +84,15 @@ describe("checkCustomFieldConfig", () => {
     // Senza `options` nella PATCH restano quelle di prima.
     expect(checkCustomFieldConfig("choice", {}, current, newId)).toEqual({ ok: true, config: current });
   });
+
+  it("il tetto: 200 opzioni vive, 1000 in tutto con le archiviate (review della #216)", () => {
+    const archived = Array.from({ length: 800 }, (_, i) => ({ id: `7f1c2a1e-0000-4000-8000-${String(i).padStart(12, "0")}`, label: `A${i}`, archived: true }));
+    const live = (k: number) => Array.from({ length: k }, (_, i) => ({ label: `L${i}` }));
+    expect(checkCustomFieldConfig("choice", { options: live(200) }, { options: archived }, newId).ok).toBe(true);
+    expect(checkCustomFieldConfig("choice", { options: live(201) }, { options: [] }, newId)).toEqual({ ok: false, reason: "invalid_config" });
+    expect(checkCustomFieldConfig("choice", { options: live(200) }, { options: [...archived, { id: "7f1c2a1e-0000-4000-8000-999999999999", label: "X", archived: true }] }, newId)).toEqual({
+      ok: false,
+      reason: "invalid_config",
+    });
+  });
 });

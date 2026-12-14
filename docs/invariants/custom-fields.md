@@ -28,8 +28,7 @@ Wilco, fetta 1b (design `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md
 - `key` (`^[a-z][a-z0-9_]{0,62}$`) è il nome con cui un'app legge un valore:
   la propone l'etichetta (`customFieldKeyFrom`), si sceglie solo alla
   creazione e poi **non cambia** (D4).
-- È unica fra i campi VIVI dello stesso **bersaglio** (tutti i suoi gruppi,
-  anche archiviati: un campo vivo di un gruppo archiviato tiene la chiave).
+- È unica fra i campi VIVI dello stesso **bersaglio** (tutti i suoi gruppi).
   Il bersaglio sta sul gruppo, non sul campo, quindi **nessun indice del DB
   la tiene**: la tiene `lockTarget`, un `pg_advisory_xact_lock` per
   bersaglio preso PRIMA di leggere le chiavi, nella transazione che scrive.
@@ -38,7 +37,24 @@ Wilco, fetta 1b (design `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md
   creazioni con la stessa chiave sullo stesso bersaglio, insieme: ne passa
   una sola, l'altra 409»), rosso senza il lock.
 - Una chiave esplicita presa è 409 `key_taken`; quella proposta prende
-  `_2`, `_3`…
+  `_2`, `_3`… (il desktop non manda la chiave che non è stata toccata:
+  la sceglie il server).
+- **Archiviare un gruppo archivia INSIEME i suoi campi vivi** (decisione di
+  46, review della #216), nella stessa transazione e sotto il lock del
+  bersaglio: le loro chiavi tornano libere. Senza, una chiave di un gruppo
+  archiviato resterebbe presa per sempre (le azioni non ci sono più). Il
+  finto fa lo stesso.
+
+## Le scritture concorrenti
+
+- La PATCH di un campo rilegge la riga **dentro** la transazione con `FOR
+  UPDATE` e calcola lì config e differenze (review della #216): due PATCH
+  delle opzioni insieme si mettono in fila, e nessun id si perde. Lo prova
+  un test che tiene la riga bloccata mentre partono le due PATCH (rosso
+  senza il lock).
+- Creare un campo legge il gruppo `FOR SHARE`; archiviare il gruppo lo
+  blocca `FOR UPDATE` prima: un campo non nasce vivo in un gruppo che si
+  sta archiviando (`group_archived`). Anche questo ha il suo test.
 
 ## Tipo fisso; si archivia, non si elimina, e gli id non si riusano
 
@@ -54,6 +70,9 @@ Wilco, fetta 1b (design `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md
   archivia; un id sconosciuto, o di un'opzione archiviata, è 400
   `unknown_option`. La regola è `checkCustomFieldConfig` di
   `@stubwise/shared`, la stessa per server e finto.
+- **Tetto: al più 200 opzioni vive, e 1000 in tutto, archiviate comprese**
+  (decisione di 46): gli id non si riusano, quindi le archiviate si
+  accumulano; il tetto totale ferma la crescita (`invalid_config`).
 - La configurazione è per tipo: `options` per `choice`/`multi_choice`,
   `decimals` (0–4) per `number`, `currency` (oggi solo `EUR`) per
   `currency`; una chiave di un altro tipo è `invalid_config`. Una chiave

@@ -14704,7 +14704,7 @@
     "moveUpLabel": "Sposta su {{name}}",
     "moveDownLabel": "Sposta giù {{name}}",
     "archiveGroupTitle": "Archiviare {{name}}?",
-    "archiveGroupBody": "Il gruppo e i suoi campi spariscono. Non si può ripristinare.",
+    "archiveGroupBody": "Il gruppo e tutti i suoi campi spariscono, e le loro chiavi si liberano. Non si può ripristinare.",
     "archiveFieldTitle": "Archiviare {{name}}?",
     "archiveFieldBody": "Il campo sparisce e la sua chiave si libera. Non si può ripristinare.",
     "archivedToast": "{{name}} archiviato",
@@ -14737,7 +14737,12 @@
       "options": "Opzioni",
       "option": "Opzione {{n}}",
       "addOption": "Aggiungi opzione",
-      "removeOption": "Togli {{label}}"
+      "removeOption": "Togli {{label}}",
+      "moveOptionUp": "Sposta su {{label}}",
+      "moveOptionDown": "Sposta giù {{label}}",
+      "archiveOption": "Archivia {{label}}",
+      "remove": "Togli",
+      "archiveOptionHint": "Archiviare un'opzione la toglie dalle scelte; resta sui valori che già la hanno."
     },
     "cancel": "Annulla",
     "create": "Crea",

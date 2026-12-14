@@ -159,7 +159,7 @@ async function groupNameInUse(tx: Tx, projectId: string, target: Target, name: s
   return Boolean(hit);
 }
 
-/** Le chiavi dei campi VIVI di un bersaglio (tutti i suoi gruppi, anche archiviati: un campo vivo di un gruppo archiviato tiene la chiave). */
+/** Le chiavi dei campi VIVI di un bersaglio (archiviare un gruppo archivia anche i suoi campi, e ne libera le chiavi). */
 async function liveKeysOfTarget(tx: Tx, projectId: string, target: Target): Promise<Set<string>> {
   const rows = await tx
     .select({ key: customFields.key })
@@ -230,20 +230,35 @@ export async function updateCustomFieldGroup(db: Db, actor: Actor, projectId: st
   return groupView(row, await fieldsOf(db, groupId));
 }
 
-/** Archivia il gruppo: sparisce coi suoi campi; i campi restano com'erano (le loro chiavi restano prese). */
+/**
+ * Archivia il gruppo e, nella STESSA transazione e sotto il lock del
+ * bersaglio, tutti i suoi campi vivi (decisione di 46, review della #216):
+ * le loro chiavi tornano libere per il bersaglio. La riga del gruppo si
+ * blocca (`FOR UPDATE`) prima, così un campo che nasce nello stesso momento
+ * (che legge il gruppo `FOR SHARE`) aspetta e lo trova archiviato.
+ */
 export async function archiveCustomFieldGroup(db: Db, actor: Actor, projectId: string, groupId: string): Promise<CustomFieldGroup> {
   await groupOfProject(db, projectId, groupId);
-  const row = await db.transaction(async (tx) => {
-    const [updated] = await tx
-      .update(customFieldGroups)
-      .set({ archivedAt: new Date(), updatedAt: new Date() })
-      .where(and(eq(customFieldGroups.id, groupId), isNull(customFieldGroups.archivedAt)))
+  const { row, fields } = await db.transaction(async (tx) => {
+    const [locked] = await tx
+      .select()
+      .from(customFieldGroups)
+      .where(and(eq(customFieldGroups.id, groupId), eq(customFieldGroups.projectId, projectId)))
+      .for("update");
+    if (!locked) throw notFound();
+    if (locked.archivedAt) throw groupArchived();
+    await lockTarget(tx, projectId, targetOf(locked));
+    const at = new Date();
+    const [updated] = (await tx.update(customFieldGroups).set({ archivedAt: at, updatedAt: at }).where(eq(customFieldGroups.id, groupId)).returning()) as [GroupRow];
+    const archivedFields = await tx
+      .update(customFields)
+      .set({ archivedAt: at, updatedAt: at })
+      .where(and(eq(customFields.groupId, groupId), isNull(customFields.archivedAt)))
       .returning();
-    if (!updated) throw groupArchived();
-    await recordChange(tx, { type: "project.field_group_archived", actor: actorOf(actor), projectId, data: { object: groupObject(updated) } });
-    return updated;
+    await recordChange(tx, { type: "project.field_group_archived", actor: actorOf(actor), projectId, data: { object: groupObject(updated), params: { fields: String(archivedFields.length) } } });
+    return { row: updated, fields: archivedFields };
   });
-  return groupView(row, await fieldsOf(db, groupId));
+  return groupView(row, fields.sort((a, b) => a.position - b.position));
 }
 
 /** Il nuovo ordine dei gruppi VIVI di un bersaglio: esattamente quelli (400 `invalid_order`). */
@@ -282,7 +297,14 @@ export async function createCustomField(db: Db, actor: Actor, projectId: string,
   const label = body.label.trim();
   const config = configOrThrow(body.type, body.config, null);
   const row = await db.transaction(async (tx) => {
-    const [group] = await tx.select().from(customFieldGroups).where(and(eq(customFieldGroups.id, body.groupId), eq(customFieldGroups.projectId, projectId)));
+    // Il gruppo bloccato in condivisione (review della #216): un'archiviazione
+    // concorrente (FOR UPDATE) aspetta, e un campo non nasce vivo in un gruppo
+    // che si sta archiviando.
+    const [group] = await tx
+      .select()
+      .from(customFieldGroups)
+      .where(and(eq(customFieldGroups.id, body.groupId), eq(customFieldGroups.projectId, projectId)))
+      .for("share");
     if (!group) throw new CustomFieldError(400, "invalid_group", "Choose a group of this project");
     if (group.archivedAt) throw groupArchived();
     // Il lock PRIMA di leggere le chiavi: è lui il vincolo d'unicità (D4).
@@ -311,24 +333,32 @@ export async function createCustomField(db: Db, actor: Actor, projectId: string,
 
 /** Etichetta, obbligatorio e configurazione. Tipo, chiave e gruppo non cambiano (D4, D5); un archiviato non si tocca. */
 export async function updateCustomField(db: Db, actor: Actor, projectId: string, fieldId: string, body: UpdateCustomFieldInput): Promise<CustomField> {
-  const current = await fieldOfProject(db, projectId, fieldId);
-  if (current.archivedAt) throw fieldArchived();
-  const updates: Partial<FieldRow> = {};
-  const label = body.label?.trim();
-  if (label !== undefined && label !== current.label) updates.label = label;
-  if (body.required !== undefined && body.required !== current.required) updates.required = body.required;
-  if (body.config !== undefined) {
-    const config = configOrThrow(current.type, body.config, current.config as CustomFieldConfig);
-    if (JSON.stringify(config) !== JSON.stringify(current.config)) updates.config = config;
-  }
-  if (Object.keys(updates).length === 0) return fieldView(current);
+  await fieldOfProject(db, projectId, fieldId);
   const row = await db.transaction(async (tx) => {
-    const [updated] = await tx
+    // La riga del campo si rilegge BLOCCATA, e config e diff si calcolano qui
+    // (review della #216): due PATCH insieme non si sovrascrivono, e nessun id
+    // di opzione si perde (né vivo né archiviato).
+    const [current] = await tx
+      .select()
+      .from(customFields)
+      .where(and(eq(customFields.id, fieldId), eq(customFields.projectId, projectId)))
+      .for("update");
+    if (!current) throw notFound();
+    if (current.archivedAt) throw fieldArchived();
+    const updates: Partial<FieldRow> = {};
+    const label = body.label?.trim();
+    if (label !== undefined && label !== current.label) updates.label = label;
+    if (body.required !== undefined && body.required !== current.required) updates.required = body.required;
+    if (body.config !== undefined) {
+      const config = configOrThrow(current.type, body.config, current.config as CustomFieldConfig);
+      if (JSON.stringify(config) !== JSON.stringify(current.config)) updates.config = config;
+    }
+    if (Object.keys(updates).length === 0) return current;
+    const [updated] = (await tx
       .update(customFields)
       .set({ ...updates, updatedAt: new Date() })
-      .where(and(eq(customFields.id, fieldId), isNull(customFields.archivedAt)))
-      .returning();
-    if (!updated) throw fieldArchived();
+      .where(eq(customFields.id, fieldId))
+      .returning()) as [FieldRow];
     await recordChange(tx, {
       type: "project.field_updated",
       actor: actorOf(actor),

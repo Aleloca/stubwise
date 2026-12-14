@@ -26,7 +26,10 @@ export type CustomFieldTarget = z.infer<typeof customFieldTargetSchema>;
 
 /** Le valute ammesse (D10): oggi solo l'euro. */
 export const CUSTOM_FIELD_CURRENCIES = ["EUR"] as const;
+/** Le opzioni VIVE di una scelta, al più (decisione di 46, review della #216). */
 export const MAX_CUSTOM_FIELD_OPTIONS = 200;
+/** Le opzioni in tutto, archiviate comprese: gli id non si riusano, il tetto ferma la crescita. */
+export const MAX_CUSTOM_FIELD_OPTIONS_TOTAL = 1000;
 export const MAX_CUSTOM_FIELD_DECIMALS = 4;
 
 /** La chiave di un campo: minuscole, cifre e `_`, a partire da una lettera. */
@@ -227,6 +230,7 @@ export function checkCustomFieldConfig(
   // Le omesse si archiviano e restano in fondo (le già archiviate nel loro
   // ordine): gli id non si perdono né si riusano.
   const archived = before.filter((b) => !seen.has(b.id)).map((b) => ({ ...b, archived: true }));
-  if (live.length + archived.length > MAX_CUSTOM_FIELD_OPTIONS) return { ok: false, reason: "invalid_config" };
+  // Al più 200 vive e 1000 in tutto, archiviate comprese (review della #216).
+  if (live.length > MAX_CUSTOM_FIELD_OPTIONS || live.length + archived.length > MAX_CUSTOM_FIELD_OPTIONS_TOTAL) return { ok: false, reason: "invalid_config" };
   return { ok: true, config: { options: [...live, ...archived] } };
 }

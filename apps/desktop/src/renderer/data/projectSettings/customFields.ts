@@ -25,7 +25,9 @@ import type { ProjectRefusal, ProjectResult } from "./types";
 //   vivi del bersaglio (`key_taken`; quella proposta prende `_2`, `_3`…);
 // - niente gruppo su un tipo archiviato o di un altro progetto;
 // - si archivia, non si elimina, e niente «riattiva»; le opzioni omesse si
-//   archiviano, un id sconosciuto è `unknown_option`.
+//   archiviano, un id sconosciuto è `unknown_option`;
+// - archiviare un gruppo archivia anche i suoi campi vivi, e ne libera le
+//   chiavi (review della #216).
 
 type Target = { appliesTo: CustomFieldTarget; taskTypeId: string | null };
 const NAME_MAX = 80;
@@ -174,9 +176,13 @@ export async function archiveCustomFieldGroup(projectId: string, groupId: string
   if ("refusal" in got) return got.refusal;
   const { group } = got;
   if (group.archivedAt !== null) return refuse.invalid("group_archived");
-  group.archivedAt = now();
-  recordChange({ kind: "project.field_group_archived", actorId: me, projectId, object: groupObject(group) });
-  return { ok: true, group: groupView(group) };
+  // Il gruppo e, insieme, i suoi campi vivi (review della #216): le loro chiavi tornano libere.
+  const at = now();
+  group.archivedAt = at;
+  const fields = state.customFields.filter((f) => f.groupId === group.id && f.archivedAt === null);
+  for (const f of fields) f.archivedAt = at;
+  recordChange({ kind: "project.field_group_archived", actorId: me, projectId, object: groupObject(group), params: { fields: String(fields.length) } });
+  return { ok: true, group: groupView(group, true) };
 }
 
 export async function reorderCustomFieldGroups(

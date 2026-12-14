@@ -76,6 +76,13 @@ describe("campi personalizzati: gruppi", () => {
     await refused(projectSettings.updateCustomFieldGroup(AUD, CAMPAIGN, { name: "X" }), "not_found");
   });
 
+  it("archiviare un gruppo archivia i suoi campi e ne libera le chiavi (review della #216)", async () => {
+    const media = ok(await projectSettings.createCustomFieldGroup(MKX, { name: "Media", appliesTo: "task_type", taskTypeId: BRIEF_TYPE })).group;
+    const archived = ok(await projectSettings.archiveCustomFieldGroup(MKX, BRIEF)).group;
+    expect(archived.fields.filter((f) => f.archivedAt === null)).toEqual([]);
+    expect(ok(await projectSettings.createCustomField(MKX, { groupId: media.id, key: "budget", label: "Budget", type: "currency" })).field.key).toBe("budget");
+  });
+
   it("rinomina, archivia (niente riattiva), riordina coi vivi esatti", async () => {
     ok(await projectSettings.updateCustomFieldGroup(MKX, CAMPAIGN, { name: "Product" }));
     expect(entries("project.field_group_updated")[0]).toMatchObject({ before: "Campaign", after: "Product" });

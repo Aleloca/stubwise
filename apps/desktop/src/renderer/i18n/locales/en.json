@@ -14704,7 +14704,7 @@
     "moveUpLabel": "Move {{name}} up",
     "moveDownLabel": "Move {{name}} down",
     "archiveGroupTitle": "Archive {{name}}?",
-    "archiveGroupBody": "The group and its fields disappear. It can't be restored.",
+    "archiveGroupBody": "The group and all its fields disappear, and their keys become free. It can't be restored.",
     "archiveFieldTitle": "Archive {{name}}?",
     "archiveFieldBody": "The field disappears and its key becomes free. It can't be restored.",
     "archivedToast": "{{name}} archived",
@@ -14737,7 +14737,12 @@
       "options": "Options",
       "option": "Option {{n}}",
       "addOption": "Add option",
-      "removeOption": "Remove {{label}}"
+      "removeOption": "Remove {{label}}",
+      "moveOptionUp": "Move {{label}} up",
+      "moveOptionDown": "Move {{label}} down",
+      "archiveOption": "Archive {{label}}",
+      "remove": "Remove",
+      "archiveOptionHint": "Archiving an option takes it out of the choices; it stays on the values that already have it."
     },
     "cancel": "Cancel",
     "create": "Create",
