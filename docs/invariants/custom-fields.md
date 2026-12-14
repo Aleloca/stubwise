@@ -1,4 +1,4 @@
-# Campi personalizzati: le definizioni (14 dic 2026)
+# Campi personalizzati: definizioni e valori (14 dic 2026)
 
 Wilco, fetta 1b (design `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`
 §B, piano `docs/plans/2026-12-14-wilco-1b-campi-plan.md`). Migrazione
@@ -7,7 +7,17 @@ Wilco, fetta 1b (design `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md
 `apps/server/src/services/custom-fields.ts`, rotte
 `apps/server/src/routes/custom-fields.ts`, test
 `apps/server/src/routes/custom-fields.test.ts` e
-`packages/db/src/migration-0266.test.ts`. I VALORI non ci sono ancora (1c).
+`packages/db/src/migration-0266.test.ts`.
+
+I VALORI sulle task sono della fetta 1c (piano
+`docs/plans/2026-12-14-wilco-1c-valori-plan.md`): migrazione
+`packages/db/drizzle/0267_custom_field_values.sql`, regola condivisa
+`packages/shared/src/schemas/custom-field-values.ts`, servizio
+`apps/server/src/services/custom-field-values.ts`, rotte
+`apps/server/src/routes/custom-field-values.ts`, test
+`apps/server/src/routes/custom-field-values.test.ts` e
+`packages/db/src/migration-0267.test.ts`. I valori sui traguardi arrivano con
+la 1d.
 
 ## Un gruppo ha un bersaglio, e non lo cambia
 
@@ -86,13 +96,97 @@ Wilco, fetta 1b (design `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md
   `currency`; una chiave di un altro tipo è `invalid_config`. Una chiave
   nuova di configurazione (le colonne della tabella, 1e) è un'aggiunta.
 
-## Lo spazio per la 1c
+## I valori sulle task (1c)
 
-- La 1b non ha valori né stato bozza/confermato: la tabella dei valori della
-  1c punterà a `custom_fields.id` e porterà lì lo stato, l'autore e le fonti.
-  Le definizioni non descrivono lo stato di un valore.
-- «Obbligatorio» oggi è solo un dato (D9): chi lo fa rispettare, e quando,
-  lo decide la 1c.
+### Una task ha i campi del suo tipo, e un valore non si perde
+
+- Una task ha i campi VIVI dei gruppi VIVI del suo tipo di progetto (solo
+  un'attività con un tipo). Scrivere un'altra chiave è 400 `unknown_field`,
+  un campo archiviato `field_archived` (D4).
+- **Un valore non si cancella quando la task cambia tipo** o il campo (o il
+  gruppo) si archivia: resta nel DB e non si mostra, né nella vista né nel
+  webhook. Se la task torna al tipo di prima, i valori tornano. Che il campo
+  sia del tipo della task lo decide il servizio a lettura, non il DB.
+- FK COMPOSTE sul progetto (`(ticket_id, project_id)` e `(field_id,
+  project_id)`, D9). **Chi aggiunge un percorso che sposta una task di
+  progetto cancella i suoi valori nello STESSO UPDATE**, come cliente e tipo:
+  senza, la FK lo ferma. Eliminare la task (o il campo, che non succede: si
+  archivia) li porta via in cascata.
+
+### Il confermato e la bozza: due posti, una regola
+
+- Una riga per (task, campo) con il valore **confermato** (`value`) e,
+  accanto, la **bozza** (`draft_value`, `draft_meta` con fonti, stima e
+  nota, autore e data; CHECK «tutta o niente») (D1). **Una bozza non
+  sostituisce mai il confermato finché qualcuno non la conferma**: è «una
+  bozza in un campo non si salva da sola» detta dal DB. Rifare una bozza non
+  tocca un valore già confermato.
+- Il valore è JSON, validato da UNA regola, `checkCustomFieldValue` di
+  `@stubwise/shared` (D2), la stessa per server e finto: testo 1–500, testo
+  lungo fino a 10 000, numero coi decimali del campo (entro 1e15), valuta con
+  2 decimali, data `YYYY-MM-DD`, sì/no, link `http(s)` fino a 2048, una
+  scelta per ID di opzione. Un'opzione archiviata è `unknown_option`,
+  **tranne** se il valore confermato attuale la ha già. `null` (o un testo
+  vuoto, una scelta multipla vuota) toglie il valore.
+- Si scrive **per chiave**, tutto o niente (`PATCH
+  /api/tasks/:ticketId/fields`, D3); l'errore dice la chiave. Serve
+  `tickets.edit` sulla task. **Scrivere a mano un campo scarta la sua
+  bozza**: ha deciso la persona.
+- Conferma e scarto (`POST …/fields/confirm` e `…/discard`, chiavi o tutte,
+  `tickets.edit`, D6). **La conferma RIVALIDA la bozza adesso**: un'opzione
+  archiviata dopo la bozza è `unknown_option`, e non si scrive niente.
+- Le bozze le scrive SOLO `writeCustomFieldDrafts` del servizio, senza
+  rotta: la chiamerà il lavoro di Claude della 4b. «Obbligatorio» resta
+  un'indicazione (D7, registro dei rimandi).
+
+### Il contenuto della bozza è non fidato, e sta da parte
+
+- La vista della task (`customFields`, elenco e dettaglio) porta il
+  confermato e solo il **segnale** della bozza (`draft: { byId, at }`). Il
+  contenuto (valore, fonti, stima, nota) si legge SOLO da `GET
+  /api/tasks/:ticketId/fields/drafts` (`tasks.fields.drafts`), con lo stesso
+  permesso di lettura della task (invisibile: 404). Il suo schema
+  (`customFieldDraftsViewSchema`) sta in `UNTRUSTED_SCHEMAS` di
+  `mcp-parity.test.ts`: è l'unica risposta coi campi marcata «contenuto non
+  fidato» (ritocco a D5 deciso da 46). Chi mette il contenuto della bozza
+  nella vista della task fa ereditare quella nota a ogni azione delle task.
+- Nella parità MCP `key` è innocuo per PERCORSO: `customFields[].key`,
+  `values[].key` e `drafts[].key` (`customFieldKey`).
+
+### Le scritture concorrenti: T → G → A → F
+
+- Scrivere, confermare o scartare blocca prima la **riga della task** `FOR
+  UPDATE` (T: il tipo non cambia sotto, due scritture sulla stessa task in
+  fila), poi le **righe dei campi** `FOR SHARE` (F), e valida lì (D10).
+  Nessuna scrittura delle definizioni prende T, nessuna scrittura dei valori
+  prende il gruppo (G) né il lock del bersaglio (A): con il G → A → F delle
+  definizioni non c'è ciclo. Chi fa prendere T a una scrittura delle
+  definizioni, o G/A a una dei valori, deve tenere quest'ordine.
+- Tre test deterministici (una transazione di test tiene la riga mentre
+  parte la richiesta): un'opzione archiviata, il gruppo archiviato, il tipo
+  della task cambiato. Rossi senza i due lock.
+
+### Storia e webhook: solo il confermato
+
+- La storia registra un `custom_field_changed` (`{ fieldId, key, label,
+  type, from, to, confirmedDraft? }`, valori grezzi) a ogni cambio del
+  CONFERMATO; `task-activity.ts` lo rende A LETTURA (`field = customField`,
+  `fieldLabel`, le opzioni per etichetta: gli id non si riusano). Scrivere o
+  scartare una bozza non entra nella storia (D8).
+- Il trigger `custom_field_values_data_event` fa uscire `task.updated` con
+  `changes = ["customFields"]` **solo quando cambia il confermato** (D11,
+  decisa da 46): scrittura di una persona, conferma, `null`. Le bozze non
+  fanno rumore (la 4b le scriverà in blocco). `data` è la vista della task,
+  che porta già `customFields`. Nella cascata di una task il trigger tace.
+- Nessun evento di automazione: i campi nelle automazioni sono della fetta E.
+- I valori non nascono con la task (D12): `createTicket` non cambia; i
+  valori iniziali arrivano con `createTask` ricco (fetta E), nello scrittore
+  unico.
+
+## Le definizioni e i valori
+
+- Le definizioni non descrivono lo stato di un valore: confermato e bozza
+  stanno sulla riga del valore.
 - Le «istruzioni per Claude» stanno sul tipo di task (4b), non sui campi.
 
 ## Leggere, scrivere, MCP
