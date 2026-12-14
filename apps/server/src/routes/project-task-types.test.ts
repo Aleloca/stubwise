@@ -110,6 +110,19 @@ describe("creare e leggere i tipi", () => {
   });
 });
 
+describe("il conteggio delle task (review della #215)", () => {
+  it("chi non ha `tickets.view_all` conta solo le task che vede (le sue)", async () => {
+    const p = await freshProject();
+    const contributor = await createUserWithSession(app, `contrib-${randomUUID().slice(0, 6)}@example.com`);
+    await addMember(app, p, contributor.id, "contributor");
+    const tt = await create(lead, "Fase · Conta", p);
+    const row = (n: number, requestedByUserId: string) => ({ projectId: p, number: n, title: "T", type: "task" as const, priority: "medium" as const, source: "manual" as const, taskTypeId: tt.id, requestedByUserId });
+    await t.db.insert(tickets).values([row(1, lead.id), row(2, lead.id), row(3, contributor.id)]);
+    expect((await list(lead, "", p))[0]!.taskCount).toBe(3);
+    expect((await list(contributor, "", p))[0]!.taskCount).toBe(1);
+  });
+});
+
 describe("rinominare e archiviare", () => {
   it("rinominare scrive la voce con prima e dopo; lo stesso nome non scrive niente", async () => {
     const tt = await create(lead, unique("Vecchio"));

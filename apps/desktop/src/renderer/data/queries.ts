@@ -1233,6 +1233,8 @@ export function useOptimistic<TVars, TData>(
   areas: readonly string[],
   optimistic: (vars: TVars, area: string, old: unknown, key: readonly unknown[]) => unknown,
   settleAreas: readonly string[] = areas,
+  /** Aree in più da rileggere a fine scrittura, secondo cosa la scrittura tocca. */
+  settleAlso?: (vars: TVars) => readonly string[],
 ) {
   const client = useQueryClient();
   const me = useSessionPersonId();
@@ -1258,9 +1260,27 @@ export function useOptimistic<TVars, TData>(
     onError: (_error, _vars, context) => {
       for (const [key, old] of context?.snapshots ?? []) client.setQueryData(key, old);
     },
-    onSettled: invalidate,
+    onSettled: (_data, _error, vars) => {
+      const also = settleAlso?.(vars) ?? [];
+      // Come prima: la mutazione aspetta le riletture.
+      return Promise.all([
+        invalidate(),
+        also.length > 0
+          ? client.invalidateQueries({
+              predicate: (query) => query.queryKey[0] === "as" && query.queryKey[1] === me && also.includes(query.queryKey[2] as string),
+            })
+          : undefined,
+      ]);
+    },
   });
 }
+
+/**
+ * Una patch che tocca il tipo (di progetto o neutro, che lo toglie) cambia il
+ * conteggio delle task di un tipo (Wilco 1a, review della #215): si rilegge.
+ */
+const taskTypesTouched = (patch: TaskPatch): readonly string[] =>
+  patch.taskTypeId !== undefined || patch.type !== undefined ? ["projectTaskTypes"] : [];
 
 /**
  * Applica una `TaskPatch` alle task in cache: liste, ferme e singola. Sotto
@@ -1296,6 +1316,7 @@ export function useUpdateTask() {
     ["tasks", "task", "stalled"],
     (vars, area, old) => patchTasks([vars.id], vars.patch, area, old),
     TASK_AREAS,
+    (vars) => taskTypesTouched(vars.patch),
   );
 }
 
@@ -1403,6 +1424,7 @@ export function useBulkUpdateTasks() {
     ["tasks", "task", "stalled"],
     (vars, area, old) => patchTasks(vars.ids, vars.patch, area, old),
     TASK_AREAS,
+    (vars) => taskTypesTouched(vars.patch),
   );
 }
 

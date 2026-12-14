@@ -1,10 +1,14 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetApi, setLatency } from "../../data/api";
 import { state } from "../../data/store";
 import { grantProjectRole, resetViewerGrants } from "../../data/viewer";
 import { renderRoute } from "../../test/renderRoute";
+import { renderWithData } from "../../test/renderWithData";
+import { TaskTypeDialog } from "./TaskTypesSettings";
+import { useBulkUpdateTasks, useUpdateTask } from "../../data/queries";
+import { useProjectTaskTypes } from "../../data/queries/projectSettings";
 
 // La sezione «Task types» delle impostazioni di progetto (Wilco 1a, Task 8):
 // elenco nell'ordine col conteggio, aggiungi, rinomina, riordina, archivia;
@@ -77,5 +81,61 @@ describe("Settings → Task types", () => {
     expect(names(list)).toEqual(["Brief", "Creative", "Media plan"]);
     expect(screen.queryByRole("button", { name: "New task type" })).toBeNull();
     expect(within(list).queryByRole("button", { name: /Rename|Archive|Move/ })).toBeNull();
+  });
+});
+
+describe("il dialogo di un tipo (review della #215)", () => {
+  const errorText = (r: { reason?: string }) => (r.reason === "name" ? "Give it a name, up to 80 characters." : "other");
+
+  it("un nome vuoto (dopo il trim) si ferma nel client, col messaggio del nome", async () => {
+    const onSave = vi.fn();
+    renderWithData(<TaskTypeDialog errorText={errorText} onSave={onSave} onClose={vi.fn()} />);
+    const dialog = await screen.findByRole("dialog", { name: "New task type" });
+    await userEvent.type(within(dialog).getByLabelText("Name"), "   ");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Give it a name, up to 80 characters.");
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it("un 5xx o la rete giù: il messaggio, e il dialogo non resta bloccato", async () => {
+    const onSave = vi.fn().mockRejectedValue(new Error("500"));
+    const onClose = vi.fn();
+    renderWithData(<TaskTypeDialog errorText={errorText} onSave={onSave} onClose={onClose} />);
+    const dialog = await screen.findByRole("dialog", { name: "New task type" });
+    await userEvent.type(within(dialog).getByLabelText("Name"), "Analytics");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Couldn't save. Try again.");
+    expect(within(dialog).getByRole("button", { name: "Create" })).toBeEnabled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe("il conteggio delle task di un tipo si rilegge (review della #215)", () => {
+  function Probe() {
+    const types = useProjectTaskTypes("prj-mkx").data;
+    const update = useUpdateTask();
+    const bulk = useBulkUpdateTasks();
+    const brief = types && types.ok ? types.items.find((x) => x.id === "ptt-mkx-brief") : undefined;
+    return (
+      <div>
+        <span data-testid="count">{brief?.taskCount ?? "-"}</span>
+        <button type="button" onClick={() => update.mutate({ id: "t-mkx-4", patch: { taskTypeId: "ptt-mkx-brief" } })}>
+          one
+        </button>
+        <button type="button" onClick={() => bulk.mutate({ ids: ["t-mkx-1"], patch: { type: "bug" } })}>
+          bulk
+        </button>
+      </div>
+    );
+  }
+
+  it("dopo una patch del tipo (singola o in blocco) il conteggio è quello nuovo", async () => {
+    renderWithData(<Probe />, { personId: LEAD });
+    await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("1"));
+    await userEvent.click(screen.getByRole("button", { name: "one" }));
+    await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("2"));
+    // Un tipo neutro diverso dall'attività toglie il tipo di progetto: il conteggio scende.
+    await userEvent.click(screen.getByRole("button", { name: "bulk" }));
+    await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("1"));
   });
 });

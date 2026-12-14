@@ -1,8 +1,8 @@
 import { recordChange } from "../changelog/index";
 import type { ProjectTaskType, ProjectTaskTypeRecord } from "../model";
-import { copy, gate, newId, now, state } from "../store";
+import { copy, gate, newId, now, state, visibleTasks } from "../store";
 import { writer } from "../writer";
-import { managedProject, projectObject, refuse } from "./common";
+import { canI, managedProject, projectObject, refuse } from "./common";
 import { openProject } from "./reads";
 import type { ProjectRefusal, ProjectResult } from "./types";
 
@@ -21,10 +21,13 @@ const NAME_MAX = 80;
 
 const typeObject = (t: { id: string; name: string }) => ({ type: "project_task_type", id: t.id, label: t.name });
 
-function viewOf(t: ProjectTaskTypeRecord): ProjectTaskType {
+/** Il conteggio conta solo le task che chi guarda vede, come il server (review della #215). */
+function viewOf(me: string, t: ProjectTaskTypeRecord): ProjectTaskType {
   const { createdById: _by, ...rest } = copy(t);
   void _by;
-  return { ...rest, taskCount: state.tasks.filter((x) => x.taskTypeId === t.id).length };
+  const sees = (x: { projectId: string; createdById: string | null }) =>
+    canI(me, "tickets.view_all", x.projectId) || x.createdById === me;
+  return { ...rest, taskCount: visibleTasks(me).filter((x) => x.taskTypeId === t.id && sees(x)).length };
 }
 
 function cleanName(raw: string): string | null {
@@ -64,7 +67,7 @@ export async function listProjectTaskTypes(
   const items = state.projectTaskTypes
     .filter((t) => t.projectId === projectId && (includeArchived || t.archivedAt === null))
     .sort(byPosition)
-    .map(viewOf);
+    .map((t) => viewOf(me, t));
   return { ok: true, items };
 }
 
@@ -85,7 +88,7 @@ export async function createProjectTaskType(
   const taskType: ProjectTaskTypeRecord = { id: newId("ptt"), projectId, name, position: last + 1, archivedAt: null, createdAt: now(), createdById: me };
   state.projectTaskTypes.push(taskType);
   recordChange({ kind: "project.task_type_created", actorId: me, projectId, object: typeObject(taskType) });
-  return { ok: true, taskType: viewOf(taskType) };
+  return { ok: true, taskType: viewOf(me, taskType) };
 }
 
 /** Rinomina (oggi l'unico campo). Lo stesso nome non è un cambio. */
@@ -101,12 +104,12 @@ export async function updateProjectTaskType(
   if (taskType.archivedAt !== null) return refuse.invalid("task_type_archived");
   const name = patch.name === undefined ? undefined : cleanName(patch.name);
   if (name === null) return refuse.invalid("name");
-  if (name === undefined || name === taskType.name) return { ok: true, taskType: viewOf(taskType) };
+  if (name === undefined || name === taskType.name) return { ok: true, taskType: viewOf(me, taskType) };
   if (nameInUse(projectId, name, taskType.id)) return refuse.invalid("name_taken");
   const before = taskType.name;
   taskType.name = name;
   recordChange({ kind: "project.task_type_updated", actorId: me, projectId, object: typeObject(taskType), before, after: name });
-  return { ok: true, taskType: viewOf(taskType) };
+  return { ok: true, taskType: viewOf(me, taskType) };
 }
 
 /** Archivia: sparisce dalle scelte; le task che lo hanno lo tengono. */
@@ -121,7 +124,7 @@ export async function archiveProjectTaskType(
   if (taskType.archivedAt !== null) return refuse.invalid("task_type_archived");
   taskType.archivedAt = now();
   recordChange({ kind: "project.task_type_archived", actorId: me, projectId, object: typeObject(taskType) });
-  return { ok: true, taskType: viewOf(taskType) };
+  return { ok: true, taskType: viewOf(me, taskType) };
 }
 
 /** Il nuovo ordine dei vivi: esattamente quell'insieme, una volta ciascuno. */
@@ -143,6 +146,6 @@ export async function reorderProjectTaskTypes(
   }
   return {
     ok: true,
-    items: state.projectTaskTypes.filter((t) => t.projectId === projectId && t.archivedAt === null).sort(byPosition).map(viewOf),
+    items: state.projectTaskTypes.filter((t) => t.projectId === projectId && t.archivedAt === null).sort(byPosition).map((t) => viewOf(me, t)),
   };
 }

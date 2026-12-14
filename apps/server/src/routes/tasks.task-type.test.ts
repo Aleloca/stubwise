@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { projects, projectTaskTypes, ticketEvents, tickets } from "@stubwise/db";
+import { dataEvents, projects, projectTaskTypes, ticketEvents, tickets } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
-import { seedRepository, startTestDb } from "@stubwise/db/testing";
+import { seedKeyWebhook, seedRepository, startTestDb } from "@stubwise/db/testing";
 import { taskViewSchema } from "@stubwise/shared";
 import { and, asc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
@@ -198,5 +198,44 @@ describe("il tipo di task su /api/tickets", () => {
     const wrong = await send("PATCH", `/api/tickets/${id}`, { taskTypeId: foreign });
     expect(wrong.statusCode).toBe(400);
     expect(wrong.json()).toMatchObject({ code: "invalid_task_type" });
+  });
+});
+
+describe("review della #215: il tipo nell'INSERT e dentro la transazione", () => {
+  it("creare con un tipo fa UN solo evento, `task.created`, e la riga nasce col tipo (/api/tasks e /api/tickets)", async () => {
+    await seedKeyWebhook(testDb.db, { events: ["task.created", "task.updated"] });
+    const a = await seedType(projectId, "Fase · Evento");
+    const viaTasks = await createTask({ taskTypeId: a });
+    const viaTickets = await send("POST", "/api/tickets", { projectId, title: "Via API", type: "task", taskTypeId: a });
+    expect(viaTickets.statusCode, viaTickets.body).toBe(201);
+    for (const id of [viaTasks.id, (viaTickets.json() as { id: string }).id]) {
+      const events = await testDb.db.select({ type: dataEvents.type }).from(dataEvents).where(eq(dataEvents.objectId, id));
+      expect(events.map((e) => e.type), id).toEqual(["task.created"]);
+      expect((await rowOf(id)).taskTypeId).toBe(a);
+    }
+  });
+
+  it("un tipo archiviato mentre la scrittura aspetta non entra: la riga del tipo è bloccata in condivisione", async () => {
+    const a = await seedType(projectId, "Fase · Gara");
+    const task = await createTask();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let archived!: () => void;
+    const locked = new Promise<void>((r) => (archived = r));
+    // Una transazione archivia il tipo e resta aperta: la PATCH deve aspettarla.
+    const archiving = testDb.db.transaction(async (tx) => {
+      await tx.update(projectTaskTypes).set({ archivedAt: new Date() }).where(eq(projectTaskTypes.id, a));
+      archived();
+      await gate;
+    });
+    await locked;
+    const patch = send("PATCH", `/api/tasks/${task.id}`, { taskTypeId: a });
+    await new Promise((r) => setTimeout(r, 300));
+    release();
+    await archiving;
+    const res = await patch;
+    expect(res.statusCode, res.body).toBe(400);
+    expect(res.json()).toMatchObject({ code: "invalid_task_type" });
+    expect((await rowOf(task.id)).taskTypeId).toBeNull();
   });
 });

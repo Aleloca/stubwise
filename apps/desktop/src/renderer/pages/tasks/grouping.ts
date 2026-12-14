@@ -23,7 +23,7 @@ export interface GroupContext {
   /** I progetti delle task (per il raggruppamento per progetto, fuori da un progetto). */
   projects?: Pick<Project, "id" | "code" | "name">[];
   /** I tipi di task dei progetti delle task, archiviati compresi (Wilco 1a): raggruppamento e ordinamento per tipo. */
-  taskTypes?: Pick<ProjectTaskType, "id" | "projectId" | "name" | "position">[];
+  taskTypes?: (Pick<ProjectTaskType, "id" | "projectId" | "name" | "position"> & { archivedAt?: string | null })[];
   labels: {
     all: string;
     noAssignee: string;
@@ -31,6 +31,8 @@ export interface GroupContext {
     noWeek: string;
     /** Il gruppo delle task senza tipo di progetto (Wilco 1a). */
     noTaskType?: string;
+    /** Il nome di un tipo archiviato: «Print (archived)» (review della #215). */
+    archivedTaskType?(name: string): string;
     /** I gruppi di ciò che il contesto non conosce (uno stato o un reparto appena tolto…). */
     other: string;
     family(family: StatusFamily): string;
@@ -168,7 +170,10 @@ export function groupTasks(tasks: Task[], by: GroupBy, ctx: GroupContext): TaskG
       const many = spansProjects(tasks);
       const codeOf = (projectId: string) => ctx.projects?.find((p) => p.id === projectId)?.code ?? "";
       return ordered([
-        ...orderedTaskTypes(ctx).map((t) => ({ key: t.id, label: many ? `${t.name} · ${codeOf(t.projectId)}` : t.name })),
+        ...orderedTaskTypes(ctx).map((t) => {
+          const name = t.archivedAt ? (ctx.labels.archivedTaskType?.(t.name) ?? t.name) : t.name;
+          return { key: t.id, label: many ? `${name} · ${codeOf(t.projectId)}` : name };
+        }),
         { key: NONE, label: ctx.labels.noTaskType ?? ctx.labels.other },
       ]);
     }

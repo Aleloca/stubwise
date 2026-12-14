@@ -185,15 +185,17 @@ export function taskFilterConditions(q: TaskListQuery, today: string, viewerId: 
     if (q.clientIds.includes("none")) parts.push(isNull(tickets.clientId));
     c.push(or(...parts)!);
   }
-  // Il tipo di task del progetto (Wilco 1a); `none` = senza tipo di progetto.
-  if (q.taskTypeIds?.length) {
-    const ids = q.taskTypeIds.filter((id) => id !== "none");
+  // Il tipo base e il tipo di task del progetto (Wilco 1a): lo stesso chip
+  // «Type», in OR (decisione di 46, review della #215). `none` = senza tipo di
+  // progetto. La stessa regola di `matches` del finto (`domain/filters.ts`).
+  if (q.types?.length || q.taskTypeIds?.length) {
     const parts: SQL[] = [];
+    if (q.types?.length) parts.push(inArray(tickets.type, q.types.flatMap((t) => DB_TYPES_FOR_UI[t] ?? [])));
+    const ids = (q.taskTypeIds ?? []).filter((id) => id !== "none");
     if (ids.length) parts.push(inArray(tickets.taskTypeId, ids));
-    if (q.taskTypeIds.includes("none")) parts.push(isNull(tickets.taskTypeId));
+    if (q.taskTypeIds?.includes("none")) parts.push(isNull(tickets.taskTypeId));
     c.push(or(...parts)!);
   }
-  if (q.types?.length) c.push(inArray(tickets.type, q.types.flatMap((t) => DB_TYPES_FOR_UI[t] ?? [])));
   if (q.priorities?.length) c.push(inArray(tickets.priority, q.priorities));
   const text = q.text?.trim().toLowerCase();
   if (text) {

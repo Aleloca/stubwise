@@ -182,3 +182,14 @@ describe("FilterBar: tipo di task del progetto (Wilco 1a, D7)", () => {
     expect(within(menu).queryByRole("menuitemcheckbox", { name: "Creative" })).toBeNull();
   });
 });
+
+describe("FilterBar: il tipo di progetto non resta attivo su più progetti (review della #215)", () => {
+  it("aggiungendo un secondo progetto `taskTypeIds` si toglie, il tipo base resta", async () => {
+    const onChange = vi.fn();
+    renderWithData(<Harness initial={{ projectIds: ["prj-mkx"], types: ["bug"], taskTypeIds: ["ptt-mkx-brief"] }} onChange={onChange} />);
+    await userEvent.click(await screen.findByRole("button", { name: /^Project/ }));
+    const menu = await screen.findByRole("menu", { name: /Project/ });
+    await userEvent.click(await within(menu).findByRole("menuitemcheckbox", { name: /AUD/ }));
+    expect(onChange).toHaveBeenLastCalledWith({ projectIds: ["prj-mkx", "prj-aud"], types: ["bug"] });
+  });
+});

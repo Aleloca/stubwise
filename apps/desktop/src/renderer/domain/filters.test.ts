@@ -89,6 +89,17 @@ describe("matches", () => {
     expect(ok(makeTask({ taskTypeId: "tt1" }), { taskTypeIds: ["none", "tt1"] })).toBe(true);
   });
 
+  it("tipo base e tipo di progetto nello stesso chip valgono in OR (review della #215)", () => {
+    const c = { types: ["bug" as const], taskTypeIds: ["tt1"] };
+    expect(ok(makeTask({ type: "bug" }), c)).toBe(true);
+    expect(ok(makeTask({ type: "activity", taskTypeId: "tt1" }), c)).toBe(true);
+    expect(ok(makeTask({ type: "activity" }), c)).toBe(false);
+    expect(ok(makeTask({ type: "feature" }), c)).toBe(false);
+    // `none` col tipo base: i bug, più le task senza tipo di progetto.
+    expect(ok(makeTask({ type: "feature" }), { types: ["bug"], taskTypeIds: ["none"] })).toBe(true);
+    expect(ok(makeTask({ type: "activity", taskTypeId: "tt1" }), { types: ["bug"], taskTypeIds: ["none"] })).toBe(false);
+  });
+
   it("ferme: true prende le ferme, false le non ferme", () => {
     const s = makeTask({ id: "stalled" });
     const n = makeTask({ id: "fine" });

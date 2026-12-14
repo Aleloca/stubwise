@@ -1,5 +1,5 @@
 import { appPath } from "@stubwise/shared";
-import { projectCodeOf, promotePendingForTicket, taskTypeWrite } from "@stubwise/notifications";
+import { projectCodeOf, promotePendingForTicket, TaskTypeGoneError, taskTypeWrite } from "@stubwise/notifications";
 import {
   answerBodySchema,
   inboxActionErrorSchema,
@@ -499,6 +499,8 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
         // createTicket). L'agente sceglierà da sé i repo da toccare.
         let diverted = false;
         const ticket = await app.db.transaction(async (tx) => {
+          // Il tipo di task di nuovo DENTRO la transazione, con la riga bloccata (review della #215).
+          if (taskTypeId && !(await taskTypeWrite(tx, projectId, null, { taskTypeId, type })).ok) throw new TaskTypeGoneError();
           const created = await createTicket(tx, {
             projectId,
             title,
@@ -512,16 +514,14 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
             labels,
             requestedByUserId: request.user!.id,
             actorId: request.user!.id,
+            // Nell'INSERT (review della #215): `task.created` porta già il tipo.
+            ...(taskType.set.taskTypeId ? { taskTypeId: taskType.set.taskTypeId } : {}),
           });
           // Feedback/feature su progetto con backlogEnabled → job intake nel
           // backlog di discovery. La creazione manuale non ha mai accodato
           // aiJobs (l'automazione parte da POST /:id/run-ai): qui si AGGIUNGE
           // solo la deviazione al backlog, atomica col ticket.
           diverted = await maybeEnqueueBacklogIntake(tx, created);
-          if (taskType.set.taskTypeId) {
-            const [typed] = await tx.update(tickets).set({ taskTypeId: taskType.set.taskTypeId }).where(eq(tickets.id, created.id)).returning(ticketColumns);
-            return typed!;
-          }
           return created;
         });
         // Avviso agli admin (dopo il commit: un avviso non deve poter far
@@ -569,6 +569,9 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
       } catch (error) {
         if (error instanceof ProjectNotFoundError) {
           return apiError(reply, 404, "project_not_found", "Project not found");
+        }
+        if (error instanceof TaskTypeGoneError) {
+          return apiError(reply, 400, "invalid_task_type", "Choose an active task type of this project, on a task");
         }
         // Finestra TOCTOU: l'utente verificato sopra può sparire prima
         // dell'insert; la FK su assignee_id lo segnala a posteriori.

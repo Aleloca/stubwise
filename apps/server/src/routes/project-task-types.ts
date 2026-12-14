@@ -52,7 +52,7 @@ export async function projectTaskTypeRoutes(instance: FastifyInstance): Promise<
       config: { access: MEMBER, mcp: { action: "taskTypes.list", summary: "I tipi di task di un progetto (sottotipi dell'«attività»), nell'ordine del progetto.", effect: "read" } },
       schema: { params: projectParams, querystring: projectTaskTypeListQuerySchema, response: { 200: projectTaskTypeListSchema, ...errors } },
     },
-    async (request) => listProjectTaskTypes(app.db, request.params.projectId, { includeArchived: request.query.archived === "include" }),
+    async (request) => listProjectTaskTypes(app.db, request.user!, request.params.projectId, { includeArchived: request.query.archived === "include" }),
   );
 
   app.post(

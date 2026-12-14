@@ -58,6 +58,19 @@ describe("tipi di task: la sezione", () => {
     expect(all.find((t) => t.id === PRINT)).toMatchObject({ name: "Print", taskCount: 1 });
   });
 
+  it("chi non ha tickets.view_all conta solo le task che vede (le sue), come il server (review della #215)", async () => {
+    grantProjectRole("p-sara", MKX, "contributor");
+    as("p-sara");
+    const mine = await createTask({ projectId: MKX, title: "Mia", taskTypeId: BRIEF });
+    expect(mine.taskTypeId).toBe(BRIEF);
+    const items = ok(await projectSettings.listProjectTaskTypes(MKX)).items;
+    expect(items.map((t) => [t.name, t.taskCount])).toEqual([
+      ["Brief", 1],
+      ["Creative", 0],
+      ["Media plan", 0],
+    ]);
+  });
+
   it("aggiungere: in fondo, una voce del registro; un nome vivo già usato (maiuscole diverse) è name_taken; quello di un archiviato è libero", async () => {
     const added = ok(await projectSettings.createProjectTaskType(MKX, { name: "  Analytics  " })).taskType;
     expect(added).toMatchObject({ name: "Analytics", position: 5, archivedAt: null, taskCount: 0 });

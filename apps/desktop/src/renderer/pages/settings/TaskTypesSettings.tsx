@@ -71,9 +71,13 @@ export function TaskTypesSettings({ project }: { project: Project }) {
     const to = from + delta;
     if (from === -1 || to < 0 || to >= ids.length) return;
     [ids[from], ids[to]] = [ids[to]!, ids[from]!];
-    void reorder.mutateAsync({ projectId: project.id, ids }).then((r) => {
-      if (!r.ok) toast.error(errorText(r));
-    });
+    void reorder
+      .mutateAsync({ projectId: project.id, ids })
+      .then((r) => {
+        if (!r.ok) toast.error(errorText(r));
+      })
+      // Un 5xx o la rete giù (review della #215): il messaggio, non una promessa persa.
+      .catch(() => toast.error(t("taskTypes.errors.failed")));
   }
 
   return (
@@ -187,11 +191,14 @@ export function TaskTypesSettings({ project }: { project: Project }) {
                 disabled={archive.isPending}
                 onClick={() => {
                   const x = archiving;
-                  void archive.mutateAsync({ projectId: project.id, taskTypeId: x.id }).then((r) => {
-                    setArchiving(null);
-                    if (r.ok) toast.show(t("taskTypes.archivedToast", { name: x.name }));
-                    else toast.error(errorText(r));
-                  });
+                  void archive
+                    .mutateAsync({ projectId: project.id, taskTypeId: x.id })
+                    .then((r) => {
+                      if (r.ok) toast.show(t("taskTypes.archivedToast", { name: x.name }));
+                      else toast.error(errorText(r));
+                    })
+                    .catch(() => toast.error(t("taskTypes.errors.failed")))
+                    .finally(() => setArchiving(null));
                 }}
               >
                 {t("taskTypes.archive")}
@@ -206,8 +213,8 @@ export function TaskTypesSettings({ project }: { project: Project }) {
   );
 }
 
-/** Aggiunge o rinomina un tipo: un campo solo, il nome. */
-function TaskTypeDialog({
+/** Aggiunge o rinomina un tipo: un campo solo, il nome. Esportato per i test. */
+export function TaskTypeDialog({
   taskType,
   errorText,
   onSave,
@@ -226,12 +233,22 @@ function TaskTypeDialog({
   const [pending, setPending] = useState(false);
 
   async function submit() {
+    const clean = name.trim();
+    // Un nome vuoto si ferma qui (review della #215): al server arriverebbe come
+    // errore di validazione, che la pagina leggerebbe come «Couldn't save».
+    if (!clean) return setError(errorText({ ok: false, error: "invalid", reason: "name" }));
     setPending(true);
     setError(null);
-    const r = await onSave(name.trim());
-    setPending(false);
-    if (!r.ok) return setError(errorText(r, name.trim()));
-    onClose();
+    try {
+      const r = await onSave(clean);
+      if (!r.ok) return setError(errorText(r, clean));
+      onClose();
+    } catch {
+      // Un 5xx o la rete giù: il dialogo non resta bloccato.
+      setError(t("taskTypes.errors.failed"));
+    } finally {
+      setPending(false);
+    }
   }
 
   return (

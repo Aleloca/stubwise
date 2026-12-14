@@ -50,8 +50,9 @@ describe("groupTasks", () => {
         { id: "t2", projectId: "p1", name: "Budget", position: 2 },
         { id: "t1", projectId: "p1", name: "Brief", position: 1 },
         { id: "t3", projectId: "p2", name: "Brief", position: 1 },
+        { id: "t4", projectId: "p1", name: "Print", position: 3, archivedAt: "2026-12-01T00:00:00Z" },
       ],
-      labels: { ...ctx.labels, noTaskType: "No task type" },
+      labels: { ...ctx.labels, noTaskType: "No task type", archivedTaskType: (n) => `${n} (archived)` },
     };
     const one = [makeTask({ id: "a", taskTypeId: "t2" }), makeTask({ id: "b" }), makeTask({ id: "c", taskTypeId: "t1" })];
     expect(groupTasks(one, "taskType", withTypes).map((g) => [g.label, g.tasks.map((t) => t.id)])).toEqual([
@@ -61,6 +62,8 @@ describe("groupTasks", () => {
     ]);
     const many = [...one, makeTask({ id: "d", projectId: "p2", taskTypeId: "t3" })];
     expect(groupTasks(many, "taskType", withTypes).map((g) => g.label)).toEqual(["Brief · ABC", "Budget · ABC", "Brief · ZED", "No task type"]);
+    // Un tipo archiviato ha il suo segno anche nel gruppo (review della #215).
+    expect(groupTasks([makeTask({ id: "e", taskTypeId: "t4" })], "taskType", withTypes).map((g) => g.label)).toEqual(["Print (archived)"]);
     // Ordinare per tipo segue lo stesso ordine; senza tipo in fondo, nei due versi.
     expect(sortTasks(one, { key: "taskType", dir: "asc" }, withTypes).map((t) => t.id)).toEqual(["c", "a", "b"]);
     expect(sortTasks(one, { key: "taskType", dir: "desc" }, withTypes).map((t) => t.id)).toEqual(["a", "c", "b"]);

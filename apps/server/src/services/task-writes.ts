@@ -28,7 +28,7 @@ import {
   type TaskViewData,
 } from "@stubwise/shared";
 import { and, asc, eq, inArray, notInArray, sql, isNull } from "drizzle-orm";
-import { addTaskTypeChange, projectViewerIds, taskTypeColumns, taskTypeWrite } from "@stubwise/notifications";
+import { addTaskTypeChange, projectViewerIds, taskTypeColumns, TaskTypeGoneError, taskTypeWrite } from "@stubwise/notifications";
 import { projectIdsWithPermission, projectPermissionsFor, projectPermissionsOfUser } from "../auth/access.js";
 import { backlogVisibleSql } from "./backlog-visibility.js";
 import { closeRefineSessionForItem } from "./backlog-refine.js";
@@ -206,7 +206,12 @@ export async function createTask(
   const seesAll = body.requestId
     ? ((await projectPermissionsFor(db, viewer, body.projectId))?.has("tickets.view_all") ?? false)
     : false;
-  const ticketId = await db.transaction(async (tx) => {
+  const created = db.transaction(async (tx) => {
+    // Il tipo di task di nuovo DENTRO la transazione, con la riga bloccata in
+    // condivisione (review della #215): un tipo archiviato nel frattempo non entra.
+    if (body.taskTypeId && !(await taskTypeWrite(tx, body.projectId, null, { taskTypeId: body.taskTypeId, type: ticketTypeFor(body.type) })).ok) {
+      throw new TaskTypeGoneError();
+    }
     if (body.requestId) {
       // La richiesta diventa `converted` per PRIMA cosa (fix della fetta 3,
       // la claim di `convertBacklogItem`): due conversioni concorrenti si
@@ -260,6 +265,8 @@ export async function createTask(
       effort: effortFromSize(body.size ?? null),
       milestoneId: body.milestoneId ?? null,
       ...(body.plannedWeek ? { plannedWeek: isoWeekToMonday(body.plannedWeek) } : {}),
+      // Nell'INSERT (review della #215): `task.created` porta già il tipo.
+      ...(taskType.set.taskTypeId ? { taskTypeId: taskType.set.taskTypeId } : {}),
     });
     // Il cliente di progetto (4 dic 2026), già validato: nella stessa transazione.
     // Senza clientId nel body, una task nata da una richiesta eredita il
@@ -268,7 +275,6 @@ export async function createTask(
     const clientId =
       body.clientId !== undefined ? body.clientId : body.requestId ? await inheritedClientOfRequest(tx, body.requestId) : null;
     if (clientId) await tx.update(tickets).set({ clientId }).where(eq(tickets.id, ticket.id));
-    if (taskType.set.taskTypeId) await tx.update(tickets).set({ taskTypeId: taskType.set.taskTypeId }).where(eq(tickets.id, ticket.id));
     // Chi crea vede la task (l'ha chiesta lui); l'assegnatario segue solo se la vede.
     await follow(tx, ticket.id, [
       viewer.id,
@@ -286,6 +292,11 @@ export async function createTask(
     }
     return ticket.id;
   });
+  const ticketId = await created.catch((error: unknown) => {
+    if (error instanceof TaskTypeGoneError) return "invalid_task_type" as const;
+    throw error;
+  });
+  if (ticketId === "invalid_task_type") return { ok: false, error: "invalid_task_type" };
   if (ticketId === null) return { ok: false, error: "request_not_convertible" };
   const claudeRun =
     body.assigneeId && body.assigneeId === (await agentUserId(db))
@@ -489,9 +500,18 @@ export async function updateTask(
   const taskType = await taskTypeWrite(db, current.projectId, current, { taskTypeId: patch.taskTypeId, type: patch.type && ticketTypeFor(patch.type) });
   if (!taskType.ok) return { ok: false, error: taskType.error };
   if (await isPastWeek(db, current.id, patch.plannedWeek)) return { ok: false, error: "past_week" };
-  await db.transaction(async (tx) => {
-    await applyTaskPatch(tx, viewer.id, current, patch);
-  });
+  try {
+    await db.transaction(async (tx) => {
+      // Il tipo di task di nuovo DENTRO la transazione, con la riga bloccata (review della #215).
+      if (patch.taskTypeId && !(await taskTypeWrite(tx, current.projectId, current, { taskTypeId: patch.taskTypeId, type: patch.type && ticketTypeFor(patch.type) })).ok) {
+        throw new TaskTypeGoneError();
+      }
+      await applyTaskPatch(tx, viewer.id, current, patch);
+    });
+  } catch (error) {
+    if (error instanceof TaskTypeGoneError) return { ok: false, error: "invalid_task_type" };
+    throw error;
+  }
   const agent = await agentUserId(db);
   const claudeRun =
     agent && patch.assigneeId === agent && current.assigneeId !== agent
@@ -558,9 +578,20 @@ export async function bulkUpdateTasks(
   for (const { t } of rows) {
     if (await isPastWeek(db, t.id, patch.plannedWeek)) return { ok: false, error: "past_week" };
   }
-  await db.transaction(async (tx) => {
-    for (const { t } of rows) await applyTaskPatch(tx, viewer.id, t, patch);
-  });
+  try {
+    await db.transaction(async (tx) => {
+      // Il tipo di task di nuovo DENTRO la transazione, per ogni task (review della #215).
+      if (patch.taskTypeId) {
+        for (const { t } of rows) {
+          if (!(await taskTypeWrite(tx, t.projectId, t, { taskTypeId: patch.taskTypeId })).ok) throw new TaskTypeGoneError();
+        }
+      }
+      for (const { t } of rows) await applyTaskPatch(tx, viewer.id, t, patch);
+    });
+  } catch (error) {
+    if (error instanceof TaskTypeGoneError) return { ok: false, error: "invalid_task_type" };
+    throw error;
+  }
   const agent = await agentUserId(db);
   const runs =
     agent && patch.assigneeId === agent

@@ -18,12 +18,27 @@ type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
 type TicketKind = "bug" | "feature" | "task" | "feedback" | "review";
 type PendingEvent = Pick<typeof ticketEvents.$inferInsert, "kind" | "payload">;
 
+/**
+ * Il tipo è VIVO e dello stesso progetto? Dentro una transazione blocca la riga
+ * del tipo in condivisione (`FOR SHARE`, review della #215): un'archiviazione
+ * concorrente (un UPDATE della riga) aspetta il commit di chi scrive la task, e
+ * chi scrive dopo l'archiviazione lo vede archiviato. Per questo le porte lo
+ * richiamano DENTRO la transazione che scrive la task.
+ */
 export async function liveTaskTypeInProject(db: DbOrTx, taskTypeId: string, projectId: string): Promise<boolean> {
   const [row] = await db
     .select({ id: projectTaskTypes.id })
     .from(projectTaskTypes)
-    .where(and(eq(projectTaskTypes.id, taskTypeId), eq(projectTaskTypes.projectId, projectId), isNull(projectTaskTypes.archivedAt)));
+    .where(and(eq(projectTaskTypes.id, taskTypeId), eq(projectTaskTypes.projectId, projectId), isNull(projectTaskTypes.archivedAt)))
+    .for("share");
   return Boolean(row);
+}
+
+/** Il tipo è diventato invalido dentro la transazione (archiviato nel frattempo): chi lo lancia annulla la scrittura. */
+export class TaskTypeGoneError extends Error {
+  constructor() {
+    super("invalid_task_type");
+  }
 }
 
 export type TaskTypeWrite = { ok: false; error: "invalid_task_type" } | { ok: true; set: { taskTypeId?: string | null; type?: "task" } };

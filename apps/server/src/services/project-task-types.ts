@@ -1,9 +1,11 @@
 import { and, asc, count, eq, inArray, isNull, max, sql } from "drizzle-orm";
+import type { InstancePermission } from "@stubwise/shared";
 import { projects, projectTaskTypes, tickets, type Db } from "@stubwise/db";
 import type { CreateProjectTaskTypeInput, ProjectTaskType, UpdateProjectTaskTypeInput } from "@stubwise/shared";
 import { isUniqueViolation } from "../routes/shared.js";
 import { recordChange, type ChangeInput } from "./change-log.js";
 import { projectObject } from "./project-settings-log.js";
+import { visibleTasksCondition } from "./task-view.js";
 
 /**
  * I tipi di task di un progetto (Wilco 1a, 14 dic 2026; invariante
@@ -21,7 +23,8 @@ import { projectObject } from "./project-settings-log.js";
  */
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
-type Actor = { id: string; email: string; isAgent?: boolean };
+type Viewer = { id: string; instancePermissions: ReadonlySet<InstancePermission> };
+type Actor = Viewer & { email: string; isAgent?: boolean };
 type TypeRow = typeof projectTaskTypes.$inferSelect;
 
 export class ProjectTaskTypeError extends Error {
@@ -63,14 +66,20 @@ async function nameInUse(db: Db | Tx, projectId: string, name: string, exceptId?
   return Boolean(hit);
 }
 
-/** Le viste, col numero di task che portano ogni tipo (UNA query per i conteggi). */
-async function views(db: Db | Tx, rows: TypeRow[]): Promise<ProjectTaskType[]> {
+/**
+ * Le viste, col numero di task che portano ogni tipo (UNA query per i
+ * conteggi). Si contano solo le task che chi guarda VEDE (review della #215):
+ * senza `tickets.view_all` un conteggio di tutte direbbe quante task altrui
+ * esistono (la regola degli elenchi, `docs/invariants/permissions.md`).
+ */
+async function views(db: Db, rows: TypeRow[], viewer: Viewer): Promise<ProjectTaskType[]> {
+  const visible = rows.length > 0 ? await visibleTasksCondition(db, viewer) : undefined;
   const counts =
     rows.length > 0
       ? await db
           .select({ id: tickets.taskTypeId, n: count() })
           .from(tickets)
-          .where(inArray(tickets.taskTypeId, rows.map((r) => r.id)))
+          .where(and(inArray(tickets.taskTypeId, rows.map((r) => r.id)), ...(visible ? [visible] : [])))
           .groupBy(tickets.taskTypeId)
       : [];
   const countOf = new Map(counts.map((c) => [c.id, c.n]));
@@ -85,13 +94,13 @@ async function views(db: Db | Tx, rows: TypeRow[]): Promise<ProjectTaskType[]> {
   }));
 }
 
-export async function listProjectTaskTypes(db: Db, projectId: string, opts: { includeArchived: boolean }): Promise<{ items: ProjectTaskType[] }> {
+export async function listProjectTaskTypes(db: Db, viewer: Viewer, projectId: string, opts: { includeArchived: boolean }): Promise<{ items: ProjectTaskType[] }> {
   const rows = await db
     .select()
     .from(projectTaskTypes)
     .where(and(eq(projectTaskTypes.projectId, projectId), opts.includeArchived ? undefined : isNull(projectTaskTypes.archivedAt)))
     .orderBy(asc(projectTaskTypes.position), asc(projectTaskTypes.createdAt), asc(projectTaskTypes.id));
-  return { items: await views(db, rows) };
+  return { items: await views(db, rows, viewer) };
 }
 
 export async function createProjectTaskType(db: Db, actor: Actor, projectId: string, body: CreateProjectTaskTypeInput): Promise<ProjectTaskType> {
@@ -115,7 +124,7 @@ export async function createProjectTaskType(db: Db, actor: Actor, projectId: str
     await recordChange(tx, { type: "project.task_type_created", actor: actorOf(actor), projectId, data: { object: typeObject(created) } });
     return created;
   });
-  return (await views(db, [row]))[0]!;
+  return (await views(db, [row], actor))[0]!;
 }
 
 /** Rinomina (oggi l'unico campo). Un tipo archiviato non si tocca. Lo stesso nome non è un cambio. */
@@ -129,7 +138,7 @@ export async function updateProjectTaskType(
   const current = await typeOfProject(db, projectId, taskTypeId);
   if (current.archivedAt) throw archivedAlready();
   const name = body.name?.trim();
-  if (name === undefined || name === current.name) return (await views(db, [current]))[0]!;
+  if (name === undefined || name === current.name) return (await views(db, [current], actor))[0]!;
   const row = await db.transaction(async (tx) => {
     if (await nameInUse(tx, projectId, name, taskTypeId)) throw nameTaken();
     let updated: TypeRow | undefined;
@@ -152,7 +161,7 @@ export async function updateProjectTaskType(
     });
     return updated;
   });
-  return (await views(db, [row]))[0]!;
+  return (await views(db, [row], actor))[0]!;
 }
 
 /** Archivia: sparisce dalle scelte; le task che lo avevano lo tengono. Niente «riattiva» in v1. */
@@ -168,7 +177,7 @@ export async function archiveProjectTaskType(db: Db, actor: Actor, projectId: st
     await recordChange(tx, { type: "project.task_type_archived", actor: actorOf(actor), projectId, data: { object: typeObject(updated) } });
     return updated;
   });
-  return (await views(db, [row]))[0]!;
+  return (await views(db, [row], actor))[0]!;
 }
 
 /**
@@ -196,5 +205,5 @@ export async function reorderProjectTaskTypes(db: Db, actor: Actor, projectId: s
     const [project] = await tx.select({ id: projects.id, code: projects.code }).from(projects).where(eq(projects.id, projectId));
     await recordChange(tx, { type: "project.task_types_reordered", actor: actorOf(actor), projectId, data: { object: projectObject(project!) } });
   });
-  return listProjectTaskTypes(db, projectId, { includeArchived: false });
+  return listProjectTaskTypes(db, actor, projectId, { includeArchived: false });
 }

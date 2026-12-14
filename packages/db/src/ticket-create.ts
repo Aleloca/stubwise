@@ -72,6 +72,11 @@ export interface TicketRowInput {
   plannedWeek?: string | null;
   /** Area 7: l'esecuzione che la crea (l'origine si DERIVA a lettura da qui). */
   automationRunId?: string | null;
+  /**
+   * Il tipo di task del progetto (Wilco 1a), già validato da chi chiama: nella
+   * riga dell'INSERT, così `task.created` lo porta già (review della #215).
+   */
+  taskTypeId?: string | null;
 }
 
 /**
@@ -129,6 +134,7 @@ export async function insertTicketRow(db: Db | Parameters<Parameters<Db["transac
         ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
         ...(input.plannedWeek !== undefined ? { plannedWeek: input.plannedWeek } : {}),
         ...(input.automationRunId ? { automationRunId: input.automationRunId } : {}),
+        ...(input.taskTypeId ? { taskTypeId: input.taskTypeId } : {}),
       })
       .returning(ticketColumns);
 

@@ -424,7 +424,12 @@ export function FilterBar({
   function update(patch: Partial<FilterCriteria>) {
     const next = clean({ ...value, ...patch });
     const withLock = lockedProjectId ? { ...next, projectIds: [lockedProjectId] } : next;
-    if (!canUseStatusIds(withLock)) delete next.statusIds;
+    if (!canUseStatusIds(withLock)) {
+      delete next.statusIds;
+      // I tipi di task sono di UN progetto (review della #215): su più progetti il
+      // menu non li mostra, quindi non restano attivi e invisibili.
+      delete next.taskTypeIds;
+    }
     onChange(next);
   }
 

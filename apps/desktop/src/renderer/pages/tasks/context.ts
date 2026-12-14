@@ -76,6 +76,7 @@ export function useGroupContextState(
         noMilestone: t("tasks.groups.noMilestone"),
         noWeek: t("tasks.groups.noWeek"),
         noTaskType: t("tasks.groups.noTaskType"),
+        archivedTaskType: (name) => t("taskTypes.archivedMark", { name }),
         other: t("tasks.groups.other"),
         family: (f) => t(`taskUi.families.${f}`),
         week: (w) =>
