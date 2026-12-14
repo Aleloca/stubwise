@@ -79,7 +79,12 @@ describe("campi personalizzati: gruppi", () => {
   it("archiviare un gruppo archivia i suoi campi e ne libera le chiavi (review della #216)", async () => {
     const media = ok(await projectSettings.createCustomFieldGroup(MKX, { name: "Media", appliesTo: "task_type", taskTypeId: BRIEF_TYPE })).group;
     const archived = ok(await projectSettings.archiveCustomFieldGroup(MKX, BRIEF)).group;
-    expect(archived.fields.filter((f) => f.archivedAt === null)).toEqual([]);
+    // Nella risposta i campi appena archiviati (come il server), non «notes» che lo era già.
+    expect(archived.fields.map((f) => [f.key, f.archivedAt !== null])).toEqual([
+      ["audience", true],
+      ["budget", true],
+      ["channel", true],
+    ]);
     expect(ok(await projectSettings.createCustomField(MKX, { groupId: media.id, key: "budget", label: "Budget", type: "currency" })).field.key).toBe("budget");
   });
 

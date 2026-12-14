@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { changeLog, customFieldGroups, customFields, projects, projectTaskTypes } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { buildApp } from "../app.js";
@@ -253,7 +253,8 @@ describe("campi", () => {
       await locked;
       const both = Promise.all([
         as(lead, "PATCH", `${base(p)}/${f.id}`, { config: { options: [{ id: go!.id, label: "Procedere" }, { id: stop!.id, label: "Fermarsi" }, { label: "Rinviare" }] } }),
-        as(lead, "PATCH", `${base(p)}/${f.id}`, { config: { options: [{ id: go!.id, label: "Avanti" }, { id: stop!.id, label: "Fermarsi" }] } }),
+        // B rinomina E aggiunge: ognuna delle due crea un id, così senza il lock l'ultima perde quello dell'altra, in entrambi gli ordini.
+        as(lead, "PATCH", `${base(p)}/${f.id}`, { config: { options: [{ id: go!.id, label: "Avanti" }, { id: stop!.id, label: "Fermarsi" }, { label: "Sospendere" }] } }),
       ]);
       await new Promise((r) => setTimeout(r, 300));
       release();
@@ -263,8 +264,13 @@ describe("campi", () => {
       const created = [...((a.json() as Field).config.options ?? []), ...((b.json() as Field).config.options ?? [])].map((o) => o.id);
       const [row] = await t.db.select({ config: customFields.config }).from(customFields).where(eq(customFields.id, f.id));
       const stored = ((row!.config as { options: Option[] }).options ?? []).map((o) => o.id);
-      // Ogni id mai creato c'è ancora, vivo o archiviato.
+      // Ogni id mai creato c'è ancora, vivo o archiviato; ed entrambe le PATCH si vedono, in qualunque
+      // ordine abbiano vinto il lock: «Rinviare» c'è (vivo o archiviato) e «Avanti» è applicata.
       for (const id of new Set([go!.id, stop!.id, ...created])) expect(stored, `round ${round}`).toContain(id);
+      const labels = (row!.config as { options: Option[] }).options.map((o) => o.label);
+      expect(labels, `round ${round}`).toEqual(expect.arrayContaining(["Rinviare", "Sospendere"]));
+      // La rinomina di B è stata applicata: la sua risposta la porta.
+      expect((b.json() as Field).config.options!.find((o) => o.id === go!.id)!.label, `round ${round}`).toBe("Avanti");
     }
   });
 
@@ -301,4 +307,36 @@ describe("campi", () => {
     expect(res.statusCode, res.body).toBe(400);
     expect(res.json()).toMatchObject({ code: "group_archived" });
   });
+
+  /**
+   * L'ordine dei lock è G (riga del gruppo) → A (lock del bersaglio) → F
+   * (review della #216). Una transazione del test fa ciò che fanno creazione
+   * (FOR SHARE) e archiviazione (FOR UPDATE): prende G, lascia partire una
+   * rinomina dello stesso gruppo, POI chiede A. Con la rinomina in ordine
+   * inverso (A, poi G) è un deadlock: Postgres ne uccide una (40P01, un 500).
+   */
+  for (const mode of ["share", "update"] as const) {
+    it(`una rinomina contro una scrittura che tiene il gruppo (FOR ${mode.toUpperCase()}) e poi il bersaglio: nessun deadlock, nessun 500`, async () => {
+      const p = await freshProject();
+      const g = await group(p, { name: "Budget", appliesTo: "milestone" });
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      let held!: () => void;
+      const locked = new Promise<void>((r) => (held = r));
+      const other = t.db.transaction(async (tx) => {
+        await tx.select().from(customFieldGroups).where(eq(customFieldGroups.id, g.id)).for(mode);
+        held();
+        await gate;
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${`stubwise-fields:${p}:milestone:`}, 0))`);
+      });
+      await locked;
+      const renaming = as(lead, "PATCH", `${base(p)}/groups/${g.id}`, { name: "Costi" });
+      await new Promise((r) => setTimeout(r, 300));
+      release();
+      await other;
+      const res = await renaming;
+      expect(res.statusCode, res.body).toBe(200);
+      expect(res.json()).toMatchObject({ name: "Costi" });
+    });
+  }
 });

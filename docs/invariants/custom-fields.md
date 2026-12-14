@@ -47,6 +47,14 @@ Wilco, fetta 1b (design `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md
 
 ## Le scritture concorrenti
 
+- **L'ordine dei lock è G → A → F**: prima la riga del gruppo (`FOR SHARE`
+  per creare un campo, `FOR UPDATE` per rinominare o archiviare il gruppo),
+  poi il lock advisory del bersaglio (`lockTarget`), poi le righe dei campi.
+  Chi lo inverte va in deadlock contro le altre scritture (40P01, un 500):
+  succedeva alla rinomina del gruppo, che prendeva prima il bersaglio
+  (review della #216). Lo provano due test (rinomina contro una scrittura che
+  tiene il gruppo e poi il bersaglio), rossi con l'ordine inverso.
+
 - La PATCH di un campo rilegge la riga **dentro** la transazione con `FOR
   UPDATE` e calcola lì config e differenze (review della #216): due PATCH
   delle opzioni insieme si mettono in fila, e nessun id si perde. Lo prova

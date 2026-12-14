@@ -34,6 +34,9 @@ import { projectObject } from "./project-settings-log.js";
  * - Gruppi, campi e opzioni si archiviano, mai si eliminano, e i loro id non
  *   si riusano: i valori della 1c li citeranno.
  * - Ogni scrittura lascia la sua voce nel registro, nella stessa transazione.
+ * - **L'ordine dei lock è G → A → F**: la riga del gruppo (FOR SHARE o FOR
+ *   UPDATE), poi il lock advisory del bersaglio (`lockTarget`), poi le righe
+ *   dei campi. Chi lo inverte va in deadlock contro le altre scritture.
  */
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -211,19 +214,22 @@ async function fieldsOf(db: Db | Tx, groupId: string): Promise<FieldRow[]> {
 
 /** Rinomina (oggi l'unico campo). Il bersaglio non cambia; un archiviato non si tocca. */
 export async function updateCustomFieldGroup(db: Db, actor: Actor, projectId: string, groupId: string, body: UpdateCustomFieldGroupInput): Promise<CustomFieldGroup> {
-  const current = await groupOfProject(db, projectId, groupId);
-  if (current.archivedAt) throw groupArchived();
   const name = body.name?.trim();
-  if (name === undefined || name === current.name) return groupView(current, await fieldsOf(db, groupId));
   const row = await db.transaction(async (tx) => {
+    // L'ordine dei lock è G → A → F (review della #216): prima la riga del
+    // gruppo, POI il lock del bersaglio. Al contrario, contro una creazione o
+    // un'archiviazione (che prendono G e poi A) si andrebbe in deadlock.
+    const [current] = await tx
+      .select()
+      .from(customFieldGroups)
+      .where(and(eq(customFieldGroups.id, groupId), eq(customFieldGroups.projectId, projectId)))
+      .for("update");
+    if (!current) throw notFound();
+    if (current.archivedAt) throw groupArchived();
+    if (name === undefined || name === current.name) return current;
     await lockTarget(tx, projectId, targetOf(current));
     if (await groupNameInUse(tx, projectId, targetOf(current), name, groupId)) throw new CustomFieldError(409, "name_taken", "A group with this name already exists here");
-    const [updated] = await tx
-      .update(customFieldGroups)
-      .set({ name, updatedAt: new Date() })
-      .where(and(eq(customFieldGroups.id, groupId), isNull(customFieldGroups.archivedAt)))
-      .returning();
-    if (!updated) throw groupArchived();
+    const [updated] = (await tx.update(customFieldGroups).set({ name, updatedAt: new Date() }).where(eq(customFieldGroups.id, groupId)).returning()) as [GroupRow];
     await recordChange(tx, { type: "project.field_group_updated", actor: actorOf(actor), projectId, data: { object: groupObject(updated), before: current.name, after: name } });
     return updated;
   });

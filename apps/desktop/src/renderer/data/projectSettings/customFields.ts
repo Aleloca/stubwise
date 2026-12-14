@@ -182,7 +182,8 @@ export async function archiveCustomFieldGroup(projectId: string, groupId: string
   const fields = state.customFields.filter((f) => f.groupId === group.id && f.archivedAt === null);
   for (const f of fields) f.archivedAt = at;
   recordChange({ kind: "project.field_group_archived", actorId: me, projectId, object: groupObject(group), params: { fields: String(fields.length) } });
-  return { ok: true, group: groupView(group, true) };
+  // Come il server: nella risposta i campi appena archiviati, non quelli che lo erano già.
+  return { ok: true, group: { ...groupView(group), fields: fields.sort(byPosition).map(fieldView) } };
 }
 
 export async function reorderCustomFieldGroups(
