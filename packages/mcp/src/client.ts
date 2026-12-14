@@ -122,12 +122,21 @@ export interface TaskListParams {
   assigneeIds?: string[];
   /** Il cliente di progetto (4 dic 2026); `none` = senza cliente. */
   clientIds?: string[];
+  /** Il tipo di task del progetto (Wilco 1a); `none` = senza tipo di progetto. */
+  taskTypeIds?: string[];
   text?: string;
   stalled?: boolean;
 }
 
 /** Un cliente di progetto (`GET /api/projects/:id/clients`, i campi che usano i tool). */
 export interface ProjectClientItem {
+  id: string;
+  name: string;
+  archivedAt: string | null;
+}
+
+/** Un tipo di task del progetto (`GET /api/projects/:id/task-types`, i campi che usano i tool). */
+export interface ProjectTaskTypeItem {
   id: string;
   name: string;
   archivedAt: string | null;
@@ -151,6 +160,8 @@ export interface TaskItem {
   requestId?: string | null;
   /** Il cliente di progetto (4 dic 2026); assente da un server di prima. */
   client?: { id: string; name: string; archived?: boolean } | null;
+  /** Il tipo di task del progetto (Wilco 1a); assente da un server di prima. */
+  taskType?: { id: string; name: string; archived?: boolean } | null;
 }
 
 /** Una persona di `GET /api/people` (i campi che usa `update_task`). */
@@ -172,6 +183,8 @@ export interface TaskPatchBody {
   plannedWeek?: string | null;
   /** Il cliente di progetto (4 dic 2026): uno vivo dello stesso progetto, o null per toglierlo. */
   clientId?: string | null;
+  /** Il tipo di task del progetto (Wilco 1a): uno vivo dello stesso progetto (porta la task ad attività), o null. */
+  taskTypeId?: string | null;
 }
 
 export interface ProjectStatusItem {
@@ -480,6 +493,8 @@ export interface CreateTicketParams {
   priority?: TicketPriority;
   assigneeId?: string;
   labels?: string[];
+  /** Il tipo di task del progetto (Wilco 1a), solo con `type: task`. */
+  taskTypeId?: string;
 }
 
 export interface ListTicketsParams {
@@ -1128,6 +1143,7 @@ export class StubwiseClient {
         sizes: csv(query.sizes),
         assigneeIds: csv(query.assigneeIds),
         clientIds: csv(query.clientIds),
+        taskTypeIds: csv(query.taskTypeIds),
         text: query.text,
         stalled: query.stalled === undefined ? undefined : String(query.stalled),
       },
@@ -1142,6 +1158,12 @@ export class StubwiseClient {
   /** I clienti di un progetto, archiviati compresi (4 dic 2026): i tool li risolvono per nome. */
   async listProjectClients(projectId: string): Promise<ProjectClientItem[]> {
     const page = await this.request<{ items: ProjectClientItem[] }>(`/api/projects/${projectId}/clients`, { query: { archived: "include" } });
+    return page.items;
+  }
+
+  /** I tipi di task di un progetto, archiviati compresi (Wilco 1a): i tool li risolvono per nome. */
+  async listProjectTaskTypes(projectId: string): Promise<ProjectTaskTypeItem[]> {
+    const page = await this.request<{ items: ProjectTaskTypeItem[] }>(`/api/projects/${projectId}/task-types`, { query: { archived: "include" } });
     return page.items;
   }
 

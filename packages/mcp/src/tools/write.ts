@@ -50,12 +50,18 @@ const createTicketInput = {
     .optional()
     .describe("A chi assegnarlo: 'me', l'email o il nome di una persona, o «Claude»."),
   labels: z.array(z.string().trim().min(1).max(50)).max(20).optional().describe("Le etichette: al più 20, da 50 caratteri (come la rotta)."),
+  taskType: z
+    .string()
+    .min(1)
+    .max(200)
+    .optional()
+    .describe("Il tipo di task del progetto, per nome o id (vedi list_task_fields): solo con type 'task' (il default)."),
 };
 
 const createTicket: ToolDef = {
   name: "create_ticket",
   description:
-    "Crea un nuovo ticket in un progetto Stubwise. Risolve il progetto dallo slug 'project' o dal repo collegato. Il tipo di default è 'task'. Si può assegnare ('me', email, nome) e dare le etichette. Ritorna number, id e l'URL del dettaglio. " +
+    "Crea un nuovo ticket in un progetto Stubwise. Risolve il progetto dallo slug 'project' o dal repo collegato. Il tipo di default è 'task'. Si può assegnare ('me', email, nome), dare le etichette e, per un 'task', un tipo di task del progetto. Ritorna number, id e l'URL del dettaglio. " +
     "Assegnarlo all'utente «Claude» avvia il lavoro come `run_ticket`: serve `runs.start`, passa dal gate del piano e spende budget.",
   inputSchema: createTicketInput,
   handler: (args, ctx): Promise<ToolResult> =>
@@ -72,19 +78,33 @@ const createTicket: ToolDef = {
         claude = a.claude;
       }
       const labels = Array.isArray(args.labels) ? (args.labels as string[]) : undefined;
+      const type = (args.type as TicketType | undefined) ?? "task";
+      // Il tipo di task del progetto (Wilco 1a): uno ATTIVO, per nome o id; vale solo su un 'task'.
+      let taskTypeId: string | undefined;
+      let taskTypeName: string | undefined;
+      if (typeof args.taskType === "string") {
+        if (type !== "task") return errorResult(`Non creo il ticket: un tipo di task vale solo con type 'task' (non '${type}').`);
+        const wanted = args.taskType.trim();
+        const live = (await ctx.client.listProjectTaskTypes(resolved.project.id)).filter((x) => x.archivedAt === null);
+        const hit = live.find((x) => x.id === wanted || x.name.trim().toLocaleLowerCase() === wanted.toLocaleLowerCase());
+        if (!hit) return errorResult(`Non creo il ticket: tipo di task sconosciuto: ${wanted} (validi: ${live.map((x) => x.name).join(", ") || "nessuno"}).`);
+        taskTypeId = hit.id;
+        taskTypeName = hit.name;
+      }
 
       const ticket = await ctx.client.createTicket({
         projectId: resolved.project.id,
         title: args.title as string,
         body: args.body as string | undefined,
-        type: (args.type as TicketType | undefined) ?? "task",
+        type,
         priority: args.priority as TicketPriority | undefined,
         ...(assigneeId !== undefined ? { assigneeId } : {}),
         ...(labels !== undefined ? { labels } : {}),
+        ...(taskTypeId !== undefined ? { taskTypeId } : {}),
       });
 
       return textResult(
-        `Ticket #${ticket.number} creato (id: ${ticket.id}, tipo: ${ticket.type}, priorità: ${ticket.priority}).${urlLine(ctx, ticket.appPath)}${claude ? `\n${CLAUDE_ASSIGNED_LINE}` : ""}`,
+        `Ticket #${ticket.number} creato (id: ${ticket.id}, tipo: ${ticket.type}${taskTypeName ? ` · ${taskTypeName}` : ""}, priorità: ${ticket.priority}).${urlLine(ctx, ticket.appPath)}${claude ? `\n${CLAUDE_ASSIGNED_LINE}` : ""}`,
       );
     }),
 };

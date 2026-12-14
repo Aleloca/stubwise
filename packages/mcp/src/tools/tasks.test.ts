@@ -21,6 +21,12 @@ const clients = [
   { id: CL_ACME, name: "Acme", archivedAt: null },
   { id: CL_OLD, name: "Borsa", archivedAt: "2026-12-01T00:00:00.000Z" },
 ];
+const TT_BUDGET = "77777777-7777-4777-8777-777777777777";
+const TT_OLD = "88888888-8888-4888-8888-888888888888";
+const taskTypes = [
+  { id: TT_BUDGET, name: "Fase · Budget", archivedAt: null },
+  { id: TT_OLD, name: "Fase · Vecchia", archivedAt: "2026-12-01T00:00:00.000Z" },
+];
 const task = { id: "t-1", code: "ACQ-12", projectId: PROJECT_ID, title: "Il bottone", description: "Corpo", statusId: ST_REVIEW, departmentId: DEP, size: "M", priority: "high", type: "task", assigneeId: null };
 
 // Il doppio del client: OGNI metodo che i tool chiamano (regola del CLAUDE.md sui doppi parziali).
@@ -34,6 +40,7 @@ function makeClient() {
     getTaskByCode: vi.fn().mockResolvedValue(task),
     getRequestByCode: vi.fn(),
     listProjectClients: vi.fn().mockResolvedValue(clients),
+    listProjectTaskTypes: vi.fn().mockResolvedValue(taskTypes),
   };
 }
 const ctxOf = (client: ReturnType<typeof makeClient>): ToolContext => ({
@@ -159,5 +166,36 @@ describe("il cliente di progetto: review della #193", () => {
     const res = await tool("list_tasks").handler({ project: "acq", clients: "Acme" }, ctxOf(client));
     expect(client.listTasks).toHaveBeenCalledWith({ projectIds: [PROJECT_ID], clientIds: [CL_ACME, ACME_OLD] });
     expect(text(res)).toContain("«Acme» corrisponde a 2 clienti, di cui 1 archiviato");
+  });
+});
+
+// Wilco 1a: i tipi di task del progetto.
+describe("i tipi di task del progetto", () => {
+  it("list_task_fields elenca i tipi ATTIVI con l'id; un server senza la rotta li dice «non disponibili»", async () => {
+    const client = makeClient();
+    const res = await tool("list_task_fields").handler({ project: "acq" }, ctxOf(client));
+    expect(text(res)).toContain(`- Fase · Budget (id: ${TT_BUDGET})`);
+    expect(text(res)).not.toContain("Fase · Vecchia");
+    client.listProjectTaskTypes.mockRejectedValue(new StubwiseApiError("Not found", 404, "not_found"));
+    const old = await tool("list_task_fields").handler({ project: "acq" }, ctxOf(client));
+    expect(old.isError).toBeFalsy();
+    expect(text(old)).toContain("- Da fare (todo)");
+    expect(text(old)).toContain("Tipi di task: non disponibili");
+  });
+
+  it("list_tasks: i tipi per nome o id (archiviati compresi) e `none` arrivano al server; la riga dice il tipo", async () => {
+    const client = makeClient();
+    client.listTasks.mockResolvedValue({ items: [{ ...task, taskType: { id: TT_OLD, name: "Fase · Vecchia", archived: true } }], truncated: false });
+    const res = await tool("list_tasks").handler({ project: "acq", taskTypes: ["fase · budget", TT_OLD, "none"] }, ctxOf(client));
+    expect(client.listTasks).toHaveBeenCalledWith({ projectIds: [PROJECT_ID], taskTypeIds: [TT_BUDGET, TT_OLD, "none"] });
+    expect(text(res)).toContain("tipo: Fase · Vecchia (archiviato)");
+  });
+
+  it("list_tasks: un tipo sconosciuto è un errore che elenca i validi, e non chiede le task", async () => {
+    const client = makeClient();
+    const res = await tool("list_tasks").handler({ project: "acq", taskTypes: "Zeta" }, ctxOf(client));
+    expect(res.isError).toBe(true);
+    expect(text(res)).toContain("tipi di task sconosciuti: Zeta");
+    expect(client.listTasks).not.toHaveBeenCalled();
   });
 });

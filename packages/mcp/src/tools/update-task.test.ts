@@ -45,6 +45,11 @@ const CLIENTS = [
   { id: "c-old", name: "Borsa Spa", archivedAt: "2026-12-01T00:00:00.000Z" },
 ];
 
+const TASK_TYPES = [
+  { id: "tt-budget", name: "Fase · Budget", archivedAt: null },
+  { id: "tt-old", name: "Fase · Vecchia", archivedAt: "2026-12-01T00:00:00.000Z" },
+];
+
 function makeClient(over: Partial<Record<keyof StubwiseClient, unknown>> = {}) {
   return {
     getTaskByCode: vi.fn().mockResolvedValue(TASK),
@@ -55,6 +60,7 @@ function makeClient(over: Partial<Record<keyof StubwiseClient, unknown>> = {}) {
     getMe: vi.fn().mockResolvedValue({ id: "u-laura", email: "laura@acq.it", role: "member" }),
     patchTask: vi.fn().mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({ ...TASK, ...patch })),
     listProjectClients: vi.fn().mockResolvedValue(CLIENTS),
+    listProjectTaskTypes: vi.fn().mockResolvedValue(TASK_TYPES),
     setTaskDay: vi.fn().mockImplementation(async (taskId: string, body: { week: string; day: number | null }) => ({ taskId, ...body })),
     ...over,
   };
@@ -229,6 +235,32 @@ describe("update_task: il cliente di progetto (4 dic 2026)", () => {
       expect(r.isError).toBe(true);
       expect(text(r)).toContain("cliente sconosciuto");
       expect(text(r)).toContain("Acme Srl");
+    }
+    expect(client.patchTask).not.toHaveBeenCalled();
+  });
+});
+
+describe("update_task: il tipo di task del progetto (Wilco 1a)", () => {
+  it("per nome o id manda `taskTypeId`; `none` lo toglie", async () => {
+    const client = makeClient();
+    const r = await tool.handler({ task: "ACQ-12", taskType: "fase · budget" }, ctxOf(client));
+    expect(r.isError).toBeUndefined();
+    expect(client.listProjectTaskTypes).toHaveBeenCalledWith("p1");
+    expect(client.patchTask).toHaveBeenCalledWith(TASK.id, { taskTypeId: "tt-budget" });
+    expect(text(r)).toContain("tipo: Fase · Budget");
+    await tool.handler({ task: "ACQ-12", taskType: "tt-budget" }, ctxOf(client));
+    expect(client.patchTask).toHaveBeenLastCalledWith(TASK.id, { taskTypeId: "tt-budget" });
+    await tool.handler({ task: "ACQ-12", taskType: "none" }, ctxOf(client));
+    expect(client.patchTask).toHaveBeenLastCalledWith(TASK.id, { taskTypeId: null });
+  });
+
+  it("un tipo archiviato o sconosciuto non si mette: errore coi tipi validi, niente PATCH", async () => {
+    const client = makeClient();
+    for (const name of ["Fase · Vecchia", "Zeta"]) {
+      const r = await tool.handler({ task: "ACQ-12", taskType: name }, ctxOf(client));
+      expect(r.isError).toBe(true);
+      expect(text(r)).toContain("tipo di task sconosciuto");
+      expect(text(r)).toContain("Fase · Budget");
     }
     expect(client.patchTask).not.toHaveBeenCalled();
   });
