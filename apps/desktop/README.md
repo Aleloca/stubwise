@@ -117,11 +117,17 @@ Posta, Chat, Tasks e My week, task e richieste, Overview, Claude) in
 Planning, una settimana alla volta, e il Calendario, dal giorno) in
 `docs/plans/2026-12-11-web-mobile-tappa3-plan.md`, la tappa 4 (Docs con
 l'editor a blocchi al tocco, Drive, Releases, Support, Servers, Automazioni
-col costruttore) in `docs/plans/2026-12-11-web-mobile-tappa4-plan.md`.
+col costruttore) in `docs/plans/2026-12-11-web-mobile-tappa4-plan.md`, la
+tappa 5 (Preferenze, Admin, Settings, Cassaforte con `vault.html`, ingresso)
+in `docs/plans/2026-12-14-web-mobile-tappa5-plan.md`.
 `check:compact` sceglie la persona del «vedi come» dalla pagina Altro per
-le rotte che Giulia non vede (`ROUTES_AS` e `as` nei fogli), e sulle rotte
-della tappa 4 (`STRICT_TARGETS`, `ROUTES_AS` e i fogli con `as`) fallisce se un
-bottone visibile è sotto i 44 px: la misura vera, che happy-dom non sa fare.
+le rotte che Giulia non vede (`ROUTES_AS` e `as` nei fogli), e dalla tappa 5
+fallisce su OGNI rotta e foglio se un bottone visibile è sotto i 44 px: la
+misura vera, che happy-dom non sa fare. Con un foglio aperto misura solo il
+foglio; un «link allungato» (`after:absolute after:inset-0`) conta per la
+riga che copre; un elemento la cui misura È il dato (i blocchi orari del
+Calendario, alti quanto la durata) si dichiara con `data-touch-exempt`, e
+solo lì.
 Gli stili condivisi dei bottoni (`tasks/controls.tsx`, `task/parts.tsx`,
 `claude/conversation/parts.tsx`) hanno `compact:min-h-11 compact:min-w-11`.
 
@@ -149,7 +155,12 @@ Gli stili condivisi dei bottoni (`tasks/controls.tsx`, `task/parts.tsx`,
   (`CompactContextSheet`), provvisoriamente: le tappe 2–5 ne fanno il primo
   livello di ogni sezione. Dalla tappa 2 Posta (filtri in testa all'elenco),
   Chat (`/chat` e `/p/CODE/chat` sono l'elenco dei canali) e Claude (gli
-  elenchi sotto la casella nuova) non ce l'hanno più.
+  elenchi sotto la casella nuova) non ce l'hanno più; dalla tappa 5
+  nemmeno Preferenze, Admin e Settings del progetto (`/preferences`,
+  `/admin`, `/p/CODE/settings` sono l'elenco delle sezioni). Restano Drive,
+  Automazioni e Docs.
+- Nel compatto `Dialog` prende altezza e posizione dal viewport visibile
+  (`visualViewport`): con la tastiera aperta il piede resta sopra di lei.
 - Provarlo: `pnpm preview:web` e la finestra del browser sotto i 900 px (o
   gli strumenti del browser in modalità telefono). Prima di una PR che tocca
   il compatto: `pnpm check:compact` (con `preview:web` acceso; `--base` per
@@ -159,9 +170,13 @@ Gli stili condivisi dei bottoni (`tasks/controls.tsx`, `task/parts.tsx`,
   mail, Claude, palette, editor della Home, «To plan» e «Plan for…» della
   Planning, mese, editor, «Move to…» e «New meeting» del Calendario), con
   ogni foglio dentro i 390×844, e controlla a 1280 px che la regola dei 16
-  px non tocchi i campi. Fallisce anche se la pagina intera si allarga. Stampa per rotta, come indicatori, i
-  bersagli sotto i 44 px e i bottoni visibili solo col mouse. Le pagine
-  ancora larghe, lavoro della loro tappa, stanno in `KNOWN_WIDE`.
+  px non tocchi i campi. Fallisce anche se la pagina intera si allarga o se
+  un bottone sta sotto i 44 px. Misura anche le pagine d'ingresso (login,
+  secondo fattore, invito, link non validi) e `vault.html` (le risposte del
+  server simulate, tre stati × quattro pagine). `--only <testo>` lancia solo
+  le rotte e i fogli che lo contengono, `--classes` stampa le classi dei
+  bottoni piccoli. Stampa per rotta, come indicatori, tutti i bersagli sotto i
+  44 px (link compresi) e i bottoni visibili solo col mouse.
 
 ## Cosa è finto
 

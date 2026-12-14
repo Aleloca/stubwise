@@ -2193,29 +2193,25 @@ La tappa 1 (il guscio, `docs/plans/2026-12-10-web-mobile-tappa1-plan.md`) e
 la tappa 2 (il lavoro di ogni giorno, `docs/plans/2026-12-11-web-mobile-tappa2-plan.md`)
 e la tappa 3 (pianificare, `docs/plans/2026-12-11-web-mobile-tappa3-plan.md`)
 e la tappa 4 (il resto del progetto, `docs/plans/2026-12-11-web-mobile-tappa4-plan.md`)
-sono fatte; resta la tappa 5 del design, con la sua PR. Da qui:
+e la tappa 5 (configurare, `docs/plans/2026-12-14-web-mobile-tappa5-plan.md`)
+sono fatte: il design è chiuso. Da qui:
 
 - **Le colonne contestuali sono provvisorie** *(O)*: nel compatto la colonna
-  di oggi (Drive, Automazioni, Preferenze, Admin, e nei
-  progetti Docs e Settings) si apre in un foglio dal ▾ del titolo
-  (`CompactContextSheet`). Ogni tappa la trasforma nel primo livello della
-  sua sezione (elenco a tutto schermo, o un selettore in testa dove è
-  corto) e toglie il ▾ per quella rotta. Posta, Chat e Claude l'hanno fatto
-  con la tappa 2, il Calendario (mese dalla data del titolo) con la 3.
-- **Pagine larghe trovate da `check:compact`** *(O)*, nella `KNOWN_WIDE`
-  dello script: il Drive del progetto
-  (tappa 4: la barra dei comandi), la Cassaforte `/vault` (tappa 5: le
-  righe con colonne fisse). Chi le sistema le toglie dalla lista.
-- **Dialoghi: l'azione principale resta in fondo** *(O)*: il design voleva
-  Annulla a sinistra e l'azione a destra nella testata del foglio; `Dialog`
-  riceve il piede come contenuto libero, quindi nella tappa 1 il ‹ chiude in
-  testa e il piede resta in fondo. Portare l'azione in testa vuole che i
-  chiamanti la dichiarino (una prop): proposta per la tappa 5, che tocca la
-  maggior parte dei dialoghi di configurazione.
-- **Chiusura che torna indietro: credenziali** *(O)*: `useCloseToParent`
-  copre i pannelli che chiudevano togliendo il loro parametro, e dalla tappa
-  3 il dettaglio di un evento del Calendario; la Cassaforte (`?credential=`,
-  `?pending=`) chiude coi suoi `setSearch` e passa alla tappa 5.
+  di oggi di Drive, Automazioni e Docs del progetto si apre ancora in un
+  foglio dal ▾ del titolo (`CompactContextSheet`). Le altre sono diventate il
+  primo livello della loro sezione: Posta, Chat e Claude con la tappa 2, il
+  Calendario (mese dalla data del titolo) con la 3, Preferenze, Admin e
+  Settings del progetto (`/preferences`, `/admin`, `/p/CODE/settings` sono
+  l'elenco delle sezioni) con la 5. Le tre rimaste non sono configurazione
+  e restano qui (decisione di 46 sulla tappa 5).
+- **Dialoghi: l'azione principale resta in fondo** *(O, chiusa con la tappa
+  5, decisione dell'utente: strada 2)*: il piede resta in fondo, ma nel
+  compatto `Dialog` prende altezza e posizione dal viewport visibile
+  (`visualViewport`), così con la tastiera aperta il piede sta appena sopra
+  di lei invece di finirci sotto. Nessun chiamante toccato. **Da verificare
+  dal telefono vero dopo il deploy** (Playwright non apre la tastiera): se
+  l'azione in fondo non basta, l'azione in testa (una prop per chiamante)
+  resta possibile, a partire dai dialoghi di configurazione.
 - **Colonna laterale della doc di prodotto** *(O)*: commenti e cronologia di
   `ProductSpace` hanno un loro telaio (`SideColumnFrame`, docked/overlay),
   non `DetailPanel`: nel compatto vanno a tutto schermo con la tappa 4.
@@ -2238,7 +2234,7 @@ sono fatte; resta la tappa 5 del design, con la sua PR. Da qui:
   compatto prende il posto della conversazione (con ‹ «Back to the
   conversation»), come già sotto i 1400 px; testata e barra in basso
   restano (la barra sparisce con la tastiera). Un foglio vero con Invia in
-  testa va insieme all'«azione principale in testa» dei dialoghi.
+  testa resta fuori: con la tappa 5 i dialoghi tengono l'azione in fondo.
 - **Lo stato si sposta in una chiusa e la task esce dall'elenco** *(O, tappa
   2)*: come nella board, il filtro di base delle Tasks («Open») toglie una
   task chiusa dal «⋯ → Sposta in»; si ritrova togliendo il filtro.
@@ -2323,11 +2319,21 @@ sono fatte; resta la tappa 5 del design, con la sua PR. Da qui:
   bottone «Jump to now» delle esecuzioni (e i controlli simulati) sono solo
   del prototipo e nel compatto possono stare sopra la barra in basso; nella
   build app non ci sono.
-- **`check:compact`: i 44 px bloccano solo sulle rotte della tappa 4** *(O,
-  review della #211)*: sulle rotte delle tappe 1–3 il conteggio dei bottoni
-  piccoli resta un indicatore (i chip dei filtri e gli stili condivisi sono
-  già a 44, ma restano bottoni propri di quelle schermate). Si allarga
-  `STRICT_TARGETS` tappa per tappa, la 5 compresa.
+- **Il Calendario compatto: il mese a puntini** *(O, tappa 5)*: a 390 px le
+  righe degli eventi del mese non si leggevano né si toccavano; nel
+  compatto la cella intera è il bottone del giorno (porta alla vista
+  giorno) e gli eventi sono puntini, al massimo tre. Un evento del mese si
+  apre in due tocchi (giorno, poi evento).
+- **`data-touch-exempt`** *(O, tappa 5)*: dichiara un elemento la cui misura
+  È il dato, fuori dalla misura dei 44 px di `check:compact`. Oggi solo i
+  blocchi orari del Calendario (alti quanto la durata) e le barre «tutto il
+  giorno» della settimana (larghe quanto i giorni). Non è una scappatoia per
+  i bottoni (regola di 46).
+- **Stati del progetto: si riordinano solo trascinando** *(O, tappa 5)*: in
+  Settings → Statuses la maniglia è a 44 nel compatto ma non c'è un «Move
+  up/down» (sul Mac ci sono il trascinamento e le frecce dalla maniglia).
+  Ciò che il Mac non fa, il telefono non lo fa: se dal telefono vero il
+  trascinamento non va, il comando va aggiunto su tutt'e due.
 - **`check:compact` in CI** *(O)*: oggi a mano prima della PR (la CI non ha
   il prototipo acceso); da valutare in una tappa successiva.
 
