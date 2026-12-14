@@ -9757,3 +9757,22 @@ deploy o di un rollback che la tocca.
   `update task_filters set group_by = 'none' where group_by = 'taskType';`.
   Caddy scende **insieme** al server. Tabella, colonna e trigger restano,
   inerti: non si toglie la migrazione.
+
+- **«Wilco, fetta 1b: le definizioni dei campi personalizzati» (14 dic 2026)**:
+  ramo `feat/wilco-1b-campi`, PR #216. Design §B di
+  `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-14-wilco-1b-campi-plan.md`, regole
+  `docs/invariants/custom-fields.md`. Tabelle `custom_field_groups`
+  (bersaglio: i traguardi o un tipo di task) e `custom_fields`; lettura
+  `GET /api/projects/:id/fields`, scritture con `project.settings.manage`;
+  sezione «Fields» nelle impostazioni del progetto. Nessun valore: arrivano
+  con la 1c.
+
+  **Migrazione 0266, solo additiva** (due tabelle). Nessuna env, nessun
+  changeset (l'MCP usa le azioni del catalogo servito dal server).
+
+  **Ordine**: backup del DB, poi **`server`** (healthy e 0266 applicata),
+  poi **`caddy`**. Il worker non cambia.
+
+  **Rollback**: discesa d'immagine di server e caddy sicura, insieme; le due
+  tabelle restano, inerti.
