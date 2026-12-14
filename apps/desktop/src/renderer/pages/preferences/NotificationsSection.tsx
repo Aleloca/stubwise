@@ -55,7 +55,7 @@ function writeOpen(personId: string, change: Record<string, boolean>) {
 }
 
 const buttonClass =
-  "inline-flex h-8 shrink-0 items-center rounded-md px-2.5 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink active:bg-ink/10 disabled:pointer-events-none disabled:opacity-40";
+  "inline-flex h-8 shrink-0 items-center rounded-md px-2.5 compact:h-11 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink active:bg-ink/10 disabled:pointer-events-none disabled:opacity-40";
 
 /** L'intestazione delle colonne App / Phone ⓘ: agganciata in alto mentre si scorre. */
 function ColumnsHeader() {
@@ -78,7 +78,7 @@ function ColumnsHeader() {
           <button
             type="button"
             aria-label={phoneNote}
-            className="grid size-4 place-items-center rounded-full text-ink-faint hover:text-ink"
+            className="grid size-4 place-items-center rounded-full text-ink-faint hover:text-ink compact:-m-3.5 compact:size-11"
           >
             <InfoGlyph />
           </button>
@@ -347,10 +347,7 @@ function NotSetHere() {
       <p className="mt-2 max-w-[62ch] text-sm text-ink-muted">
         {t("alerts.notSet.security")}{" "}
         {/* Un messaggio solo col link dentro: l'ordine delle parole è della lingua. */}
-        <Trans
-          i18nKey="alerts.notSet.decisions"
-          components={{ home: <HomeLink /> }}
-        />{" "}
+        <Trans i18nKey="alerts.notSet.decisions" components={{ home: <HomeLink /> }} />{" "}
         {t("alerts.notSet.rest")}
       </p>
     </section>
@@ -384,7 +381,7 @@ function ProjectGroup({
             aria-controls={open ? bodyId : undefined}
             onClick={onToggle}
             onKeyDown={onHeaderKeyDown}
-            className="-ml-2 flex h-10 w-[calc(100%+8px)] scroll-mt-12 min-w-0 items-center gap-2.5 rounded-md px-2 text-left transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4"
+            className="-ml-2 flex h-10 compact:h-11 w-[calc(100%+8px)] scroll-mt-12 min-w-0 items-center gap-2.5 rounded-md px-2 text-left transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4"
           >
             <ChevronGlyph open={open} />
             <span className="num w-10 shrink-0 text-sm font-semibold text-ink">{p.code}</span>

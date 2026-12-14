@@ -78,7 +78,7 @@ export const rowClass =
 
 /** Bottone di riga, testo quieto: «Rename», «Sign out», «Reconnect». */
 export const rowButton =
-  "inline-flex h-7 shrink-0 items-center rounded-md px-2 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink active:bg-ink/10 disabled:pointer-events-none disabled:opacity-40";
+  "inline-flex h-7 shrink-0 items-center rounded-md px-2 compact:h-11 compact:min-w-11 compact:justify-center text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink active:bg-ink/10 disabled:pointer-events-none disabled:opacity-40";
 
 /** Quanto resta armata una conferma a due tempi. */
 const ARMED_MS = 4000;
@@ -172,7 +172,7 @@ export function RowMenu({
         aria-expanded={open}
         aria-label={label}
         onClick={() => setOpen((o) => !o)}
-        className="grid size-7 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10 aria-expanded:text-ink"
+        className="grid size-7 place-items-center rounded-md compact:size-11 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10 aria-expanded:text-ink"
       >
         <MoreGlyph />
       </button>

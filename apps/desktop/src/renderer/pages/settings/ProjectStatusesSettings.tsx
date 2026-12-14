@@ -206,10 +206,18 @@ export function ProjectStatusesSettings({ project }: { project: Project }) {
   const total = keys.length;
   const announcements: Announcements = {
     onDragStart: ({ active }) =>
-      t("settings.statuses.picked", { name: titleOf(active.id), position: at(active.id) + 1, total }),
+      t("settings.statuses.picked", {
+        name: titleOf(active.id),
+        position: at(active.id) + 1,
+        total,
+      }),
     onDragOver: ({ active, over }) =>
       over
-        ? t("settings.statuses.moved", { name: titleOf(active.id), position: at(over.id) + 1, total })
+        ? t("settings.statuses.moved", {
+            name: titleOf(active.id),
+            position: at(over.id) + 1,
+            total,
+          })
         : undefined,
     onDragEnd: ({ active, over }) =>
       t("settings.statuses.dropped", {
@@ -287,7 +295,11 @@ export function ProjectStatusesSettings({ project }: { project: Project }) {
         accessibility={{ announcements }}
       >
         <SortableContext items={keys} strategy={verticalListSortingStrategy}>
-          <ul ref={listRef} aria-label={t("settings.statuses.list")} className="border-t border-rule">
+          <ul
+            ref={listRef}
+            aria-label={t("settings.statuses.list")}
+            className="border-t border-rule"
+          >
             {draft.statuses.map((status, index) => (
               <StatusRow
                 key={status.key}
@@ -414,7 +426,14 @@ export function ProjectStatusesSettings({ project }: { project: Project }) {
 
 function GripIcon() {
   return (
-    <svg viewBox="0 0 16 16" width={16} height={16} fill="currentColor" aria-hidden="true" focusable="false">
+    <svg
+      viewBox="0 0 16 16"
+      width={16}
+      height={16}
+      fill="currentColor"
+      aria-hidden="true"
+      focusable="false"
+    >
       {[4, 8, 12].flatMap((y) =>
         [6, 10].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r={1.1} />),
       )}
@@ -487,7 +506,7 @@ function StatusRow({
             onKeyDown={onHandleKey}
             onBlur={onHandleBlur}
             {...listeners}
-            className={`grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-md text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink active:cursor-grabbing ${picked ? "bg-ink/10 text-ink" : ""}`}
+            className={`grid size-8 shrink-0 compact:size-11 cursor-grab touch-none place-items-center rounded-md text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink active:cursor-grabbing ${picked ? "bg-ink/10 text-ink" : ""}`}
           >
             <GripIcon />
           </button>
@@ -520,7 +539,7 @@ function StatusRow({
             menuLabel={t("settings.statuses.familyOf", { name })}
             ariaLabel={t("settings.statuses.familyButton", { name, family })}
             align="right"
-            className="inline-flex h-8 w-36 items-center gap-2 rounded-md px-2 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
+            className="inline-flex h-8 w-36 items-center gap-2 rounded-md px-2 compact:h-11 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
             label={
               <>
                 <FamilySign family={status.family} />
@@ -564,7 +583,9 @@ function StatusRow({
           </span>
         )}
         <span className="num w-20 shrink-0 text-right text-sm text-ink-muted">
-          {count > 0 ? t("settings.statuses.tasks", { count }) : (
+          {count > 0 ? (
+            t("settings.statuses.tasks", { count })
+          ) : (
             <span className="text-ink-faint">{t("settings.statuses.noTasks")}</span>
           )}
         </span>
@@ -659,7 +680,9 @@ function DeleteStatusDialog({
               <RadioDot checked={target === s.key} />
               <FamilySign family={s.family} />
               <span className="min-w-0 truncate">{nameOf(s)}</span>
-              <span className="ml-auto shrink-0 text-xs text-ink-faint">{familyName(s.family)}</span>
+              <span className="ml-auto shrink-0 text-xs text-ink-faint">
+                {familyName(s.family)}
+              </span>
             </label>
           ))}
         </div>

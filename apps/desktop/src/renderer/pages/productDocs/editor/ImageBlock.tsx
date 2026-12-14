@@ -60,7 +60,9 @@ export function ImageBlock({
         </figcaption>
       ) : (
         block.caption.trim() !== "" && (
-          <figcaption className="text-[13px] leading-[18px] text-pretty text-ink-muted">{block.caption}</figcaption>
+          <figcaption className="text-[13px] leading-[18px] text-pretty text-ink-muted">
+            {block.caption}
+          </figcaption>
         )
       )}
     </figure>
@@ -125,7 +127,13 @@ function CaptionField({
  * frase, `role="alert"`, 6 s o fino a «Dismiss». Il testo si compone in
  * lettura dal motivo.
  */
-export function ImageRefusalRow({ reason, onDismiss }: { reason: ImageRefusal; onDismiss: () => void }) {
+export function ImageRefusalRow({
+  reason,
+  onDismiss,
+}: {
+  reason: ImageRefusal;
+  onDismiss: () => void;
+}) {
   const { t } = useTranslation();
   return (
     <div role="alert" className="flex items-center gap-2 py-2 text-sm text-ink">
@@ -136,7 +144,7 @@ export function ImageRefusalRow({ reason, onDismiss }: { reason: ImageRefusal; o
       <button
         type="button"
         onClick={onDismiss}
-        className="inline-flex h-7 shrink-0 items-center rounded-md px-2 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+        className="inline-flex h-7 shrink-0 items-center rounded-md px-2 compact:h-11 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
       >
         {t("productDocs.blocks.image.dismiss")}
       </button>

@@ -16,7 +16,13 @@ import { itemClass } from "../../tasks-ui/Menu";
 import { PageError } from "../../tasks-ui/PageStates";
 import { useToast } from "../../tasks-ui/Toast";
 import { ArmedButton, RowMenu, WriteError, refusalOf } from "../preferences/parts";
-import { Chevron, MenuButton, dangerSolidButton, primaryButton, secondaryButton } from "../tasks/controls";
+import {
+  Chevron,
+  MenuButton,
+  dangerSolidButton,
+  primaryButton,
+  secondaryButton,
+} from "../tasks/controls";
 import { RoleOptions } from "./InviteDialog";
 import { useRefusalWords, type UiRefusal } from "./parts";
 
@@ -99,7 +105,15 @@ function RolesSkeleton() {
 }
 
 /** Un gruppo (INSTANCE ROLES, PROJECT ROLES) con «New … role» a destra. */
-function RoleGroup({ scope, roles, onNew }: { scope: Scope; roles: RoleView[]; onNew: () => void }) {
+function RoleGroup({
+  scope,
+  roles,
+  onNew,
+}: {
+  scope: Scope;
+  roles: RoleView[];
+  onNew: () => void;
+}) {
   const { t } = useTranslation();
   const id = useId();
   return (
@@ -135,8 +149,12 @@ function RoleRow({ role }: { role: RoleView }) {
   const lift = "relative z-10";
   return (
     <li className="border-b border-rule">
-      <div className="relative flex min-h-11 items-center gap-4 rounded-md px-1 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4">
-        <span className="flex min-w-0 flex-1 items-baseline gap-2">
+      {/*
+        Nel compatto (tappa 5) una scheda: il nome e «Preset» in testa, sotto i
+        permessi e chi lo ha, il «⋯» a destra; a colonne fisse il nome sparirebbe.
+      */}
+      <div className="relative flex min-h-11 items-center gap-4 rounded-md px-1 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4 compact:grid compact:grid-cols-[minmax(0,1fr)_auto] compact:gap-x-2 compact:gap-y-0 compact:py-1.5">
+        <span className="flex min-w-0 flex-1 items-baseline gap-2 compact:col-start-1 compact:row-start-1">
           <Link
             to="/admin/roles/$roleId"
             params={{ roleId: role.id }}
@@ -148,10 +166,10 @@ function RoleRow({ role }: { role: RoleView }) {
             <span className="shrink-0 text-xs text-ink-muted">{t("admin.roles.preset")}</span>
           )}
         </span>
-        <span className="num w-28 shrink-0 text-right text-sm text-ink-muted">
+        <span className="num w-28 shrink-0 text-right text-sm text-ink-muted compact:col-start-1 compact:row-start-2 compact:w-auto compact:text-left">
           {t("admin.roles.permissions", { count: role.permissions.length })}
         </span>
-        <span className="w-32 shrink-0 text-right text-sm">
+        <span className="w-32 shrink-0 text-right text-sm compact:col-start-1 compact:row-start-3 compact:w-auto compact:text-left">
           {role.scope === "instance" ? (
             count > 0 ? (
               <Link
@@ -171,10 +189,12 @@ function RoleRow({ role }: { role: RoleView }) {
               aria-expanded={showHolders}
               aria-controls={listId}
               onClick={() => setShowHolders((s) => !s)}
-              className={`${lift} num inline-flex items-center gap-1 rounded-sm text-ink-muted underline-offset-2 hover:text-ink hover:underline`}
+              className={`${lift} num inline-flex items-center gap-1 rounded-sm text-ink-muted underline-offset-2 hover:text-ink hover:underline compact:min-h-11`}
             >
               {t("admin.roles.memberships", { count })}
-              <span className={`transition-transform duration-[var(--duration-fast)] ${showHolders ? "rotate-180" : ""}`}>
+              <span
+                className={`transition-transform duration-[var(--duration-fast)] ${showHolders ? "rotate-180" : ""}`}
+              >
                 <Chevron />
               </span>
             </button>
@@ -182,7 +202,9 @@ function RoleRow({ role }: { role: RoleView }) {
             <span className="num text-ink-faint">{t("admin.roles.memberships", { count })}</span>
           )}
         </span>
-        <span className={lift}>
+        <span
+          className={`${lift} compact:col-start-2 compact:row-span-3 compact:row-start-1 compact:self-center`}
+        >
           <RoleMenu role={role} />
         </span>
       </div>
@@ -213,7 +235,10 @@ export function HolderList({ role }: { role: RoleView }) {
   return (
     <ul aria-label={t("admin.roles.holdersLabel", { role: role.name })} className="flex flex-col">
       {rows.map((h) => (
-        <li key={`${h.personId}:${h.projectId ?? ""}`} className="flex h-8 items-center gap-3 text-sm">
+        <li
+          key={`${h.personId}:${h.projectId ?? ""}`}
+          className="flex h-8 items-center gap-3 text-sm"
+        >
           <Link
             to="/admin/people/$personId"
             params={{ personId: h.personId }}
@@ -280,7 +305,9 @@ export function RoleMenu({ role, afterDelete }: { role: RoleView; afterDelete?: 
                 {t("admin.roles.duplicate")}
               </span>
               {copyBlocked && (
-                <span className="text-xs text-ink-muted">{t("admin.person.instanceRole.beyond")}</span>
+                <span className="text-xs text-ink-muted">
+                  {t("admin.person.instanceRole.beyond")}
+                </span>
               )}
             </button>
             {role.deleteBlock === "preset" ? (
@@ -439,7 +466,9 @@ function NewRoleDialog({
     const refusal = refusalOf(result) as UiRefusal | null;
     if (refusal) {
       if (refusal.error === "invalid")
-        return setError(t(`admin.roles.nameErrors.${refusal.reason === "name_taken" ? "taken" : "empty"}`));
+        return setError(
+          t(`admin.roles.nameErrors.${refusal.reason === "name_taken" ? "taken" : "empty"}`),
+        );
       return setError(refusalWords(refusal, { what: fromRole?.name }));
     }
     onClose();
@@ -500,7 +529,9 @@ function NewRoleDialog({
           />
         </div>
         <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium text-ink">{t("admin.roles.newDialog.startFrom")}</span>
+          <span className="text-sm font-medium text-ink">
+            {t("admin.roles.newDialog.startFrom")}
+          </span>
           <MenuButton
             menuLabel={t("admin.roles.newDialog.startFrom")}
             className={`${secondaryButton} justify-between`}

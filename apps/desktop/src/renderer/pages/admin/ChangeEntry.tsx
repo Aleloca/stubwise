@@ -408,7 +408,9 @@ function useSentenceValues() {
     // API pubbliche, fetta 1: una voce scritta con una chiave dice «Key <nome>»
     // (lo dice il livello dati: la frase non legge l'elenco delle persone).
     const actor =
-      entry.actorIsApiKey && entry.actorName ? actorName(t, { name: entry.actorName, isApiKey: true }) : entry.actorName;
+      entry.actorIsApiKey && entry.actorName
+        ? actorName(t, { name: entry.actorName, isApiKey: true })
+        : entry.actorName;
     // I parametri della voce (quelli del 9b: `kind`, `provider`, `ref`,
     // `check`, `scope`, vedi `instance/changeTypes.ts`) prima delle chiavi
     // calcolate, che vincono sempre.
@@ -548,7 +550,7 @@ export function ChangeEntry({
               aria-expanded={open}
               aria-controls={detailsId}
               onClick={() => setOpen((o) => !o)}
-              className="mt-1 rounded-sm text-sm font-medium text-ink-muted underline-offset-2 hover:text-ink hover:underline"
+              className="mt-1 rounded-sm compact:min-h-11 text-sm font-medium text-ink-muted underline-offset-2 hover:text-ink hover:underline"
             >
               {open ? t("changelog.entry.hideDetails") : t("changelog.entry.showDetails")}
             </button>

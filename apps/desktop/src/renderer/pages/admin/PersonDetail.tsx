@@ -228,7 +228,7 @@ function MoreMenu({
           aria-expanded={open}
           aria-label={t("admin.person.more", { name })}
           onClick={() => setOpen((o) => !o)}
-          className="grid size-8 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10 aria-expanded:text-ink"
+          className="grid size-8 compact:size-11 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10 aria-expanded:text-ink"
         >
           <MoreGlyph />
         </button>

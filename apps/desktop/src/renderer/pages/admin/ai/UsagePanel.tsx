@@ -73,9 +73,7 @@ function readSearch<D extends UsageDimension>(
   const to = DAY_RE.test(search.to ?? "") ? search.to! : today;
   const group = dimensions.includes(search.group as D) ? (search.group as D) : defaultGroup;
   const then =
-    dimensions.includes(search.then as D) && search.then !== group
-      ? (search.then as D)
-      : undefined;
+    dimensions.includes(search.then as D) && search.then !== group ? (search.then as D) : undefined;
   return { period, from, to, group, then };
 }
 
@@ -323,7 +321,7 @@ function UsageBody<D extends UsageDimension>({
       {/* I cinque totali: in fila a tutta larghezza, 3 + 2 quando lo spazio è poco. */}
       <ul
         aria-label={t("admin.ai.usage.totalsLabel")}
-        className="mt-6 grid grid-cols-3 gap-x-6 gap-y-4 border-t border-rule pt-5 @min-[820px]:grid-cols-5"
+        className="mt-6 grid grid-cols-3 gap-x-6 gap-y-4 border-t border-rule pt-5 compact:grid-cols-2 @min-[820px]:grid-cols-5"
       >
         {TOTALS.map((k) => (
           <li key={k} className="flex min-w-0 flex-col gap-1">
@@ -609,11 +607,13 @@ function DimensionTable<D extends UsageDimension>({
           className={`${selectClass} h-7 text-sm`}
         >
           <option value="">{t("admin.ai.usage.noThen")}</option>
-          {dimensions.filter((d) => d !== group).map((d) => (
-            <option key={d} value={d}>
-              {t(`admin.ai.usage.dimensions.${d}`)}
-            </option>
-          ))}
+          {dimensions
+            .filter((d) => d !== group)
+            .map((d) => (
+              <option key={d} value={d}>
+                {t(`admin.ai.usage.dimensions.${d}`)}
+              </option>
+            ))}
         </select>
       </div>
       <div className="mt-3 max-h-[min(760px,70vh)] overflow-y-auto">
@@ -754,7 +754,7 @@ function UsageSkeleton() {
       <span role="status" className="sr-only">
         {t("taskUi.states.loading")}
       </span>
-      <div className="mt-6 grid grid-cols-3 gap-x-6 gap-y-4 border-t border-rule pt-5 @min-[820px]:grid-cols-5">
+      <div className="mt-6 grid grid-cols-3 gap-x-6 gap-y-4 border-t border-rule pt-5 compact:grid-cols-2 @min-[820px]:grid-cols-5">
         {TOTALS.map((k) => (
           <div key={k} className="flex flex-col gap-2">
             <span className={`h-2.5 w-16 ${bar}`} />

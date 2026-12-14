@@ -126,13 +126,13 @@ function TabBar({
   }
 
   return (
-    <div className="relative mt-5 overflow-x-auto [scrollbar-width:none]">
+    <div data-scroll-x="" className="relative mt-5 overflow-x-auto [scrollbar-width:none]">
       <div
         ref={list}
         role="tablist"
         aria-label={t("admin.ai.tabsLabel")}
         onKeyDown={onKeyDown}
-        className="relative flex h-9 min-w-max items-stretch gap-5 border-b border-rule"
+        className="relative flex h-9 min-w-max items-stretch gap-5 border-b border-rule compact:h-11"
       >
         {tabs.map((tab) => {
           const selected = tab === current;
@@ -146,7 +146,7 @@ function TabBar({
               aria-controls={panelId}
               tabIndex={selected ? 0 : -1}
               onClick={() => onSelect(tab)}
-              className={`-mb-px rounded-sm text-md whitespace-nowrap transition-colors duration-[var(--duration-fast)] ease-out ${
+              className={`-mb-px rounded-sm text-md whitespace-nowrap compact:min-w-11 transition-colors duration-[var(--duration-fast)] ease-out ${
                 selected ? "font-semibold text-ink" : "text-ink-muted hover:text-ink"
               }`}
             >

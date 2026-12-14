@@ -1,7 +1,27 @@
 import { Link, useBlocker, useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { useTranslation } from "react-i18next";
-import { useCanSeeAdminSection, useMemberPreview, useMembers, useProject, useRemoveProjectMember, useSaveMember, useSessionPersonId, type MemberPreview, type MemberRow, type ProjectMembersView, type SourceView } from "../../data/queries";
+import {
+  useCanSeeAdminSection,
+  useMemberPreview,
+  useMembers,
+  useProject,
+  useRemoveProjectMember,
+  useSaveMember,
+  useSessionPersonId,
+  type MemberPreview,
+  type MemberRow,
+  type ProjectMembersView,
+  type SourceView,
+} from "../../data/queries";
 import { isAppBuild } from "../../data/build";
 import type { Project } from "../../data/types";
 import { DetailPanel, usePanelMode } from "../../layout/useDetailPanel";
@@ -13,7 +33,18 @@ import { PageSkeleton } from "../../tasks-ui/PageStates";
 import { useToast } from "../../tasks-ui/Toast";
 import { RolePicker } from "../admin/InviteDialog";
 import { PermissionTable, type RowContext } from "../admin/PermissionTable";
-import { AdminAvatar, QuietLine, SaveBar, lowerFirst, reasonWords, useMissingWords, usePermissionWords, useRefusalWords, useShortDate, type UiRefusal } from "../admin/parts";
+import {
+  AdminAvatar,
+  QuietLine,
+  SaveBar,
+  lowerFirst,
+  reasonWords,
+  useMissingWords,
+  usePermissionWords,
+  useRefusalWords,
+  useShortDate,
+  type UiRefusal,
+} from "../admin/parts";
 import { OpenCircleGlyph, TriangleGlyph } from "../preferences/glyphs";
 import { WriteError, refusalOf, rowButton } from "../preferences/parts";
 import { CloseIcon, InlineConfirm } from "../task/parts";
@@ -57,14 +88,20 @@ function useShortSource() {
         if (s.origin === "seed" && !isAppBuild()) return t("settings.members.short.seed");
         if (s.origin === "draft") return t("settings.members.short.draft");
         return s.grantedByName
-          ? t("settings.members.short.given", { name: firstName(s.grantedByName), date: date(s.at) })
+          ? t("settings.members.short.given", {
+              name: firstName(s.grantedByName),
+              date: date(s.at),
+            })
           : t("settings.members.short.givenNoName", { date: date(s.at) });
       case "department":
         return t("settings.members.short.department", { name: s.departmentName });
       case "role":
         return s.roleName;
       case "workspace":
-        return t("settings.members.short.workspace", { role: s.roleName, workspace: s.workspaceName });
+        return t("settings.members.short.workspace", {
+          role: s.roleName,
+          workspace: s.workspaceName,
+        });
       case "full_admin":
         return t("admin.person.projects.fullAdmin");
     }
@@ -233,9 +270,7 @@ function MemberList({
   const shown = rows
     .filter((r) => !q || `${r.name} ${r.email}`.toLowerCase().includes(q))
     .filter(
-      (r) =>
-        source === "all" ||
-        (source === "members" ? r.explicit !== false : !!r.workspace),
+      (r) => source === "all" || (source === "members" ? r.explicit !== false : !!r.workspace),
     )
     // Chi è appena entrato sta in cima per due secondi, poi va al suo posto.
     .sort((a, b) => Number(b.personId === justAdded) - Number(a.personId === justAdded));
@@ -252,7 +287,11 @@ function MemberList({
   return (
     <div className="@container">
       {workspace && (
-        <div role="group" aria-label={t("settings.members.sourceFilter")} className="mb-3 flex gap-1">
+        <div
+          role="group"
+          aria-label={t("settings.members.sourceFilter")}
+          className="mb-3 flex gap-1"
+        >
           {(["all", "members", "workspace"] as const).map((key) => (
             <button
               key={key}
@@ -304,7 +343,10 @@ function MemberList({
       )}
       {workspace && (
         <p className="mt-3 text-sm text-ink-muted" data-workspace-note>
-          {t("settings.members.workspaceNote", { workspace: workspace.workspaceName, code: project.code })}{" "}
+          {t("settings.members.workspaceNote", {
+            workspace: workspace.workspaceName,
+            code: project.code,
+          })}{" "}
           <Link
             to="/projects"
             search={{ workspace: workspace.workspaceSlug, view: "people" } as never}
@@ -661,7 +703,7 @@ export function MemberPanel({
             type="button"
             aria-label={t("settings.members.panel.close")}
             onClick={onClose}
-            className="grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+            className="grid size-7 shrink-0 place-items-center rounded-md compact:size-11 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
           >
             <CloseIcon />
           </button>
