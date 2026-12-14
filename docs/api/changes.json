@@ -681,5 +681,71 @@
     ],
     "date": "2026-12-14",
     "note": "Custom field definitions of a project: `/api/projects/{projectId}/fields` lists the groups of fields (attached to the project's milestones or to one of its task types) with their fields, in order; groups and fields are created, renamed or reconfigured, reordered and archived there. A field's type, key and group, and a group's target, never change. Values come later."
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "where": "DELETE /api/tasks/{}/manual-stall 200:customFields"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks 200:items[].customFields"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/by-code/{} 200:customFields"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/stalled 200:[].task.customFields"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/{}/activity 200:[].confirmedDraft"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/{}/activity 200:[].fieldLabel"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/{}/fields/drafts"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/bulk 200:[].customFields"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/{} 200:customFields"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/{}/fields"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks 201:customFields"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks/{}/fields/confirm"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks/{}/fields/discard"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks/{}/plan 200:customFields"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/tasks/{}/manual-stall 200:customFields"
+      }
+    ],
+    "date": "2026-12-14",
+    "note": "Custom field values on tasks: every task view carries `customFields`, the confirmed values of the fields of its task type (by `key`) and whether a field has a draft waiting. `PATCH /api/tasks/{ticketId}/fields` writes values by key, all or nothing (`null` clears one); `POST …/fields/confirm` and `POST …/fields/discard` decide the drafts; `GET …/fields/drafts` reads their content (value, sources, estimate), which is untrusted until confirmed. A change of a confirmed value is a `task.updated` webhook with `customFields` in `changes`; drafts send nothing. The task history shows a `customField` change with `fieldLabel`."
   }
 ]

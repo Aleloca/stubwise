@@ -1,4 +1,5 @@
 import {
+  customFieldDraftsViewSchema,
   dayArrangementSchema,
   decisionRequestViewSchema,
   stalledTaskViewSchema,
@@ -9,6 +10,8 @@ import {
   taskWorkViewSchema,
 } from "@stubwise/shared";
 import type {
+  CustomFieldDraftsView,
+  CustomFieldValue,
   DayArrangement,
   DecisionRequestView,
   NewTaskBody,
@@ -145,6 +148,26 @@ export function createTasksEndpoints(request: ApiRequest) {
     },
     clearManualStall(ticketId: string): Promise<Reader<TaskViewData>> {
       return request("DELETE", `/api/tasks/${seg(ticketId)}/manual-stall`, undefined, taskViewSchema);
+    },
+    /**
+     * I valori dei campi personalizzati (Wilco 1c): per chiave, tutto o niente;
+     * `null` toglie. 403 senza `tickets.edit`; 400 `unknown_field` /
+     * `field_archived` / `invalid_value` / `unknown_option` (il messaggio dice la chiave).
+     */
+    setFields(ticketId: string, values: { key: string; value: CustomFieldValue | null }[]): Promise<Reader<TaskViewData>> {
+      return request("PATCH", `/api/tasks/${seg(ticketId)}/fields`, { values }, taskViewSchema);
+    },
+    /** Il contenuto delle bozze (valore, fonti, stima): non fidato finché nessuno lo conferma. */
+    fieldDrafts(ticketId: string): Promise<Reader<CustomFieldDraftsView>> {
+      return request("GET", `/api/tasks/${seg(ticketId)}/fields/drafts`, undefined, customFieldDraftsViewSchema);
+    },
+    /** Conferma le bozze delle chiavi date (tutte senza): 400 `no_draft` / `unknown_option` / … */
+    confirmFieldDrafts(ticketId: string, keys?: string[]): Promise<Reader<TaskViewData>> {
+      return request("POST", `/api/tasks/${seg(ticketId)}/fields/confirm`, keys ? { keys } : {}, taskViewSchema);
+    },
+    /** Scarta le bozze delle chiavi date (tutte senza); i valori confermati restano. */
+    discardFieldDrafts(ticketId: string, keys?: string[]): Promise<Reader<TaskViewData>> {
+      return request("POST", `/api/tasks/${seg(ticketId)}/fields/discard`, keys ? { keys } : {}, taskViewSchema);
     },
     /** 204 senza corpo: nessuno schema da validare. */
     follow(ticketId: string): Promise<void> {
