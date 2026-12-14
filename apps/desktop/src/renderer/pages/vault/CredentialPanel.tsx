@@ -1,8 +1,15 @@
 import { useNavigate, useRouterState, useSearch } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useAccessLog, useCredential, useProject, useProjects, useVaultEntry } from "../../data/queries";
+import {
+  useAccessLog,
+  useCredential,
+  useProject,
+  useProjects,
+  useVaultEntry,
+} from "../../data/queries";
 import type { CredentialView } from "../../data/vault/types";
+import { useCloseToParent } from "../../layout/backToParent";
 import { DetailPanel, usePanelMode } from "../../layout/useDetailPanel";
 
 import { openInWeb } from "../../platform/openWeb";
@@ -52,13 +59,10 @@ function NewCredentialPanel({ code }: { code: string }) {
   const mode = usePanelMode({ dockedQuery: CREDENTIAL_PANEL_DOCKED_QUERY });
   const project = useProject(code).data;
   const go = useGoToCredential();
+  const closeDetail = useCloseCredential();
   if (!project) return null;
   return (
-    <DetailPanel
-      mode={mode}
-      label={t("vault.form.newTitle")}
-      onClose={() => go(undefined)}
-    >
+    <DetailPanel mode={mode} label={t("vault.form.newTitle")} onClose={closeDetail}>
       <CredentialForm
         mode={{ kind: "new", projectId: project.id }}
         onSaved={(id) => go(id)}
@@ -75,22 +79,35 @@ function NewCredentialPanelVault() {
   const entry = useVaultEntry().data;
   const projects = useProjects().data;
   const go = useGoToCredential();
+  const closeDetail = useCloseCredential();
   if (!entry || !projects) return null;
   const choices = entry.createProjectIds
     .map((id) => ({ id, code: projects.find((p) => p.id === id)?.code ?? id }))
     .sort((a, b) => a.code.localeCompare(b.code));
   return (
-    <DetailPanel
-      mode={mode}
-      label={t("vault.form.newTitle")}
-      onClose={() => go(undefined)}
-    >
+    <DetailPanel mode={mode} label={t("vault.form.newTitle")} onClose={closeDetail}>
       <CredentialForm
         mode={{ kind: "new", projectChoices: choices }}
         onSaved={(id) => go(id)}
         onCancel={() => go(undefined)}
       />
     </DetailPanel>
+  );
+}
+
+/**
+ * Chiude `?credential=`: nel compatto (tappa 5) torna indietro nella
+ * cronologia, come gli altri pannelli (`useCloseToParent`); largo, come prima.
+ */
+function useCloseCredential() {
+  const closeToParent = useCloseToParent();
+  return useCallback(
+    () =>
+      closeToParent({
+        to: ".",
+        search: (prev: Record<string, unknown>) => ({ ...prev, credential: undefined }),
+      } as never),
+    [closeToParent],
   );
 }
 
@@ -109,12 +126,11 @@ function useGoToCredential() {
 
 function CredentialPanelFor({ id, startEditing }: { id: string; startEditing: boolean }) {
   const { t } = useTranslation();
-  const go = useGoToCredential();
   const mode = usePanelMode({ dockedQuery: CREDENTIAL_PANEL_DOCKED_QUERY });
   const credential = useCredential(id);
   // Dal «⋯» della riga il dettaglio si apre già in modifica (`?edit=1`).
   const [editing, setEditing] = useState(startEditing);
-  const close = useCallback(() => go(undefined), [go]);
+  const close = useCloseCredential();
   const unknown = credential.data === null || credential.isError;
   useEffect(() => {
     if (unknown) close();
@@ -194,7 +210,7 @@ function CredentialBody({
           <Field label={t("vault.detail.url")}>
             <button
               type="button"
-              className="min-w-0 truncate text-left text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-ink"
+              className="min-w-0 truncate text-left text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-ink compact:min-h-11"
               aria-label={t("vault.detail.openUrl", { url: view.url })}
               onClick={() => /^https?:\/\//i.test(view.url!) && openInWeb(view.url!)}
             >

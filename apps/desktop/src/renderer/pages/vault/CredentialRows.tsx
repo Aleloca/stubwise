@@ -120,23 +120,28 @@ export function CredentialRows({
     <ul className="border-t border-rule">
       {rows.map((row) => (
         <Fragment key={row.id}>
+          {/*
+            Nel compatto (tappa 5) una scheda, solo nell'ordine visivo: servizio
+            e «⋯» in testa, poi progetto e utente, poi la password con Show e
+            Copy (l'ordine del DOM, e quindi della tastiera, resta quello di oggi).
+          */}
           <li
             data-credential={row.id}
-            className="flex min-h-11 items-center gap-4 border-b border-rule px-3 py-1.5"
+            className="flex min-h-11 items-center gap-4 border-b border-rule px-3 py-1.5 compact:flex-wrap compact:gap-x-3 compact:gap-y-0 compact:py-2"
           >
             {projectCodeOf && (
               <Link
                 to="/p/$code/$section"
                 params={{ code: projectCodeOf(row.projectId), section: "credentials" }}
-                className="num w-12 shrink-0 text-sm font-semibold text-ink-muted hover:text-ink hover:underline"
+                className="num w-12 shrink-0 text-sm font-semibold text-ink-muted hover:text-ink hover:underline compact:-order-3 compact:inline-flex compact:min-h-11 compact:items-center compact:w-auto"
               >
                 {projectCodeOf(row.projectId)}
               </Link>
             )}
-            <span className="flex w-56 min-w-0 shrink-0 flex-col items-start">
+            <span className="flex w-56 min-w-0 shrink-0 flex-col items-start compact:-order-5 compact:w-auto compact:flex-1 compact:basis-[calc(100%-56px)]">
               <button
                 type="button"
-                className="max-w-full truncate rounded-sm text-left text-md font-semibold text-ink hover:underline"
+                className="max-w-full truncate rounded-sm text-left text-md font-semibold text-ink hover:underline compact:min-h-11 compact:w-full"
                 onClick={() => openDetail(row.id)}
               >
                 {row.service}
@@ -144,11 +149,16 @@ export function CredentialRows({
               {row.label && <span className="truncate text-sm text-ink-muted">{row.label}</span>}
             </span>
             <span
-              className="w-48 min-w-0 shrink-0 truncate text-md text-ink"
+              className="w-48 min-w-0 shrink-0 truncate text-md text-ink compact:-order-2 compact:w-auto compact:flex-1 compact:basis-[calc(100%-80px)]"
               title={row.username ?? undefined}
             >
               {row.username}
             </span>
+            {/* Nel compatto la password va a capo, su una riga sua. */}
+            <span
+              aria-hidden="true"
+              className="hidden compact:-order-1 compact:block compact:h-0 compact:basis-full"
+            />
             {row.access === "reads" ? (
               <PasswordField row={row} reveal={reveal} />
             ) : (
@@ -160,6 +170,7 @@ export function CredentialRows({
               ariaLabel={t("vault.rowMenu.more", { name: row.service })}
               menuLabel={t("vault.rowMenu.menu", { name: row.service })}
               className={quietButton}
+              wrapperClassName="inline-flex min-w-0 compact:-order-4"
               align="right"
             >
               {(close) => (

@@ -103,7 +103,7 @@ export function VaultPage() {
                   key={code}
                   type="button"
                   aria-pressed={chosen.has(code)}
-                  className="num h-8 rounded-md border border-rule px-2.5 text-sm font-semibold text-ink-muted aria-pressed:border-ink aria-pressed:text-ink"
+                  className="num h-8 rounded-md border border-rule px-2.5 compact:h-11 text-sm font-semibold text-ink-muted aria-pressed:border-ink aria-pressed:text-ink"
                   onClick={() => toggle(code)}
                 >
                   {code}
