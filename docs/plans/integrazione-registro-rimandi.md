@@ -2329,11 +2329,6 @@ sono fatte: il design è chiuso. Da qui:
   blocchi orari del Calendario (alti quanto la durata) e le barre «tutto il
   giorno» della settimana (larghe quanto i giorni). Non è una scappatoia per
   i bottoni (regola di 46).
-- **Stati del progetto: si riordinano solo trascinando** *(O, tappa 5)*: in
-  Settings → Statuses la maniglia è a 44 nel compatto ma non c'è un «Move
-  up/down» (sul Mac ci sono il trascinamento e le frecce dalla maniglia).
-  Ciò che il Mac non fa, il telefono non lo fa: se dal telefono vero il
-  trascinamento non va, il comando va aggiunto su tutt'e due.
 - **`check:compact` in CI** *(O)*: oggi a mano prima della PR (la CI non ha
   il prototipo acceso); da valutare in una tappa successiva.
 

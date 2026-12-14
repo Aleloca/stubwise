@@ -24,7 +24,8 @@ import {
 } from "../../data/queries";
 import type { Project, StatusFamily } from "../../data/types";
 import { Dialog } from "../../tasks-ui/Dialog";
-import { MenuGroup, MenuNote, RadioDot, RadioItem } from "../../tasks-ui/Menu";
+import { MenuGroup, MenuNote, RadioDot, RadioItem, itemClass } from "../../tasks-ui/Menu";
+import { useCompact } from "../../layout/compact";
 import { FamilySign } from "../../tasks-ui/StatusLabel";
 import { useToast } from "../../tasks-ui/Toast";
 import { queryState } from "../home/blocks/BlockSection";
@@ -267,6 +268,14 @@ export function ProjectStatusesSettings({ project }: { project: Project }) {
       requestAnimationFrame(() => handleOf(status.key)?.focus());
     }
   };
+  /** Su o giù di un posto, dal menu della maniglia nel compatto: come le frecce. */
+  const moveBy = (index: number, delta: -1 | 1) => {
+    const status = draft.statuses[index]!;
+    update({ ...draft, statuses: arrayMove(draft.statuses, index, index + delta) });
+    setAnnouncement(
+      t("settings.statuses.moved", { name: nameOf(status), position: index + delta + 1, total }),
+    );
+  };
   const onHandleBlur = (key: string) =>
     requestAnimationFrame(() => {
       if (document.activeElement === handleOf(key)) return;
@@ -317,6 +326,10 @@ export function ProjectStatusesSettings({ project }: { project: Project }) {
                 onDelete={() => askDelete(status)}
                 onHandleKey={(e) => onHandleKey(e, index)}
                 onHandleBlur={() => onHandleBlur(status.key)}
+                onMove={{
+                  up: index > 0 ? () => moveBy(index, -1) : null,
+                  down: index < total - 1 ? () => moveBy(index, 1) : null,
+                }}
               />
             ))}
           </ul>
@@ -461,7 +474,10 @@ function StatusRow({
   onDelete,
   onHandleKey,
   onHandleBlur,
+  onMove,
 }: {
+  /** Su o giù di un posto (`null` al bordo): nel compatto dal menu della maniglia. */
+  onMove: { up: (() => void) | null; down: (() => void) | null };
   status: DraftStatus;
   count: number;
   birth: boolean;
@@ -484,6 +500,9 @@ function StatusRow({
   });
   const name = status.name.trim() || t("settings.statuses.untitled");
   const family = t(`taskUi.families.${status.family}`);
+  // Nel compatto (tappa 5, review di 46) la maniglia è un menu con Move up /
+  // Move down: la stessa operazione delle frecce dalla maniglia sul Mac.
+  const compact = useCompact();
   return (
     <li
       ref={setNodeRef}
@@ -496,7 +515,35 @@ function StatusRow({
       className={`relative border-b border-rule bg-ground ${picked || isDragging ? "z-10 bg-surface shadow-[0_12px_32px_-8px_oklch(0_0_0/0.4)]" : ""}`}
     >
       <div className="flex h-11 items-center gap-3 pr-2 pl-1">
-        {canManage ? (
+        {canManage && compact ? (
+          <MenuButton
+            ariaLabel={t("settings.statuses.handle", { name })}
+            menuLabel={t("settings.statuses.handle", { name })}
+            portal
+            className="grid size-11 shrink-0 place-items-center rounded-md text-ink-faint aria-expanded:bg-ink/8"
+            label={<GripIcon />}
+          >
+            {(close) => (
+              <>
+                {(["up", "down"] as const).map((dir) => (
+                  <button
+                    key={dir}
+                    type="button"
+                    role="menuitem"
+                    className={itemClass}
+                    disabled={!onMove[dir]}
+                    onClick={() => {
+                      close();
+                      onMove[dir]?.();
+                    }}
+                  >
+                    {t(dir === "up" ? "settings.statuses.moveUp" : "settings.statuses.moveDown")}
+                  </button>
+                ))}
+              </>
+            )}
+          </MenuButton>
+        ) : canManage ? (
           <button
             type="button"
             data-status-handle={status.key}
