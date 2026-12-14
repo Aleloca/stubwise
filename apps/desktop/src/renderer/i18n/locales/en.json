@@ -1376,7 +1376,8 @@
         "priority": "priority",
         "labels": "labels",
         "links": "linked tasks",
-        "attachments": "attachments"
+        "attachments": "attachments",
+        "customField": "field"
       },
       "closure": {
         "auto": "closed on its own",
@@ -1392,7 +1393,8 @@
         "confirmedBackfill": "closed because the open items check found it done: {{evidence}}",
         "confirmedBackfillNoEvidence": "closed because the open items check found it done",
         "reopened": "reopened: the closure was undone"
-      }
+      },
+      "confirmedDraft": "confirmed Claude's draft"
     },
     "more": "More actions for {{code}}",
     "source": {
@@ -1578,6 +1580,35 @@
       },
       "stop": "Stop the fix",
       "stopFailed": "Couldn't stop the fix. Try again."
+    },
+    "customFields": {
+      "edit": "Edit",
+      "editLabel": "Edit {{field}}",
+      "valueOf": "Value of {{field}}",
+      "save": "Save",
+      "cancel": "Cancel",
+      "required": "required",
+      "yes": "Yes",
+      "no": "No",
+      "archivedOption": "{{label}} (archived)",
+      "draft": "Claude's draft:",
+      "estimate": "estimate",
+      "sources": "Sources",
+      "confirm": "Confirm",
+      "confirmLabel": "Confirm Claude's draft for {{field}}",
+      "discard": "Discard",
+      "discardLabel": "Discard Claude's draft for {{field}}",
+      "confirmAll": "Confirm all drafts",
+      "errors": {
+        "invalid": "This value doesn't fit the field.",
+        "invalid_value": "This value doesn't fit the field.",
+        "unknown_option": "Choose an active option.",
+        "unknown_field": "This field isn't on the task any more. Reload the page.",
+        "field_archived": "This field has been archived.",
+        "no_draft": "There's no draft to confirm any more.",
+        "forbidden": "You can't change the fields of this task.",
+        "network": "Couldn't save. Try again."
+      }
     }
   },
   "newTask": {

@@ -74,7 +74,7 @@ function OriginRequest({ task, requestId }: { task: Task; requestId: string }) {
           to="/p/$code/$section"
           params={{ code: project.code, section: "requests" }}
           search={{ request: request.id } as never}
-          className="-mx-1.5 flex min-h-8 items-center rounded-md px-1.5 text-md text-ink underline-offset-4 hover:bg-ink/6 hover:underline"
+          className="-mx-1.5 flex min-h-8 items-center rounded-md px-1.5 text-md text-ink underline-offset-4 hover:bg-ink/6 hover:underline compact:min-h-11"
         >
           <span className="min-w-0 truncate" title={request.title}>
             {request.title}
