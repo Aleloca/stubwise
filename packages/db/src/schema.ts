@@ -1181,11 +1181,20 @@ export const tickets = pgTable(
      * progetto non entra, e spostare la task di progetto vuole azzerarlo.
      */
     clientId: uuid("client_id"),
+    /**
+     * Il tipo di task del progetto (0265, Wilco 1a), solo con `type = 'task'`:
+     * il trigger `tickets_task_type` lo AZZERA quando `type` è un altro (non un
+     * CHECK: triage e PATCH riscrivono `type`). FK COMPOSTA `(task_type_id,
+     * project_id)` con `ON DELETE SET NULL (task_type_id)`, come `client_id`.
+     */
+    taskTypeId: uuid("task_type_id"),
   },
   (table) => [
     uniqueIndex("tickets_project_id_number_unique").on(table.projectId, table.number),
     foreignKey({ name: "tickets_client_fk", columns: [table.clientId, table.projectId], foreignColumns: [projectClients.id, projectClients.projectId] }),
     index("tickets_client_idx").on(table.clientId).where(sql`${table.clientId} IS NOT NULL`),
+    foreignKey({ name: "tickets_task_type_fk", columns: [table.taskTypeId, table.projectId], foreignColumns: [projectTaskTypes.id, projectTaskTypes.projectId] }),
+    index("tickets_task_type_idx").on(table.taskTypeId).where(sql`${table.taskTypeId} IS NOT NULL`),
     // Board e liste filtrano sempre per progetto e stato.
     // L'indice c'è ancora nel DB sulla colonna enum (fuori dallo schema, R0):
     // se ne va con lei nelle migrazioni del ritiro (R3).
@@ -7584,6 +7593,32 @@ export const projectClients = pgTable(
   (table) => [
     unique("project_clients_id_project_unique").on(table.id, table.projectId),
     uniqueIndex("project_clients_live_name_idx").on(table.projectId, sql`lower(${table.name})`).where(sql`${table.archivedAt} IS NULL`),
+  ],
+);
+
+/**
+ * I tipi di task di un progetto (0265, Wilco 1a): un sottotipo dell'«attività»
+ * (`tickets.type = 'task'`). Si archiviano, non si eliminano; il nome è unico
+ * fra i vivi del progetto senza distinguere le maiuscole.
+ */
+export const projectTaskTypes = pgTable(
+  "project_task_types",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    position: integer("position").notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("project_task_types_id_project_unique").on(table.id, table.projectId),
+    uniqueIndex("project_task_types_live_name_idx").on(table.projectId, sql`lower(${table.name})`).where(sql`${table.archivedAt} IS NULL`),
+    check("project_task_types_name_chk", sql`btrim(${table.name}) <> '' AND char_length(${table.name}) <= 80`),
   ],
 );
 

@@ -83,8 +83,8 @@ filtri salvati, sezione delle impostazioni, campo nel dettaglio, BulkBar, MCP.
      BulkBar.
    - Resta nel filtro, marcato «archiviato», come i clienti in `list_tasks`.
      Così si possono ancora trovare le task che lo portano.
-   - Riattivare un tipo è un `PATCH { archived: false }`, purché il nome non
-     sia preso da un tipo vivo. → **D2**
+   - Nessun «Riattiva», come per i clienti: se servirà, si farà per entrambi
+     insieme. → **D2**
 4. **Eliminare un tipo usato.** Proposta: in v1 non si elimina, si archivia
    soltanto, come i clienti. La FK resta comunque `ON DELETE SET NULL
    (task_type_id)` come rete. La cascata del progetto porta via tipi e task
@@ -107,7 +107,7 @@ filtri salvati, sezione delle impostazioni, campo nel dettaglio, BulkBar, MCP.
      `PUT /api/projects/:id/task-types/order { ids }`, che deve contenere
      esattamente i vivi.
 7. **Registro delle modifiche.** Ogni scrittura della sezione lascia una
-   voce: `project.task_type_created`, `_updated` (rinomina e riattiva),
+   voce: `project.task_type_created`, `_updated` (rinomina),
    `_archived` e `_reordered`.
 8. **Storia della task.** Proposta: un cambio di tipo di progetto scrive
    `type_changed`, come oggi il cambio bug/funzionalità/attività. Il payload
@@ -121,7 +121,10 @@ filtri salvati, sezione delle impostazioni, campo nel dettaglio, BulkBar, MCP.
 
    I tipi stessi non hanno eventi webhook: fuori ambito, come i clienti.
 
-## Domande per 46 (scelte di prodotto)
+## Domande per 46 (scelte di prodotto) — risposte del 14 dic 2026
+
+Decise da 46: D1 sì; D2 niente «Riattiva», archiviati nel filtro con
+l'etichetta; D3 solo archiviare; D4 sì; D5, D6, D7 come proposto.
 
 - **D1.** Un `taskTypeId` senza `type` porta la task ad «attività»? Consiglio
   sì, è il gesto del selettore unico. L'alternativa è un 400 se la task non è
@@ -275,7 +278,7 @@ filtri salvati, sezione delle impostazioni, campo nel dettaglio, BulkBar, MCP.
     serve alla sezione («usato da N task»). Se non serve, lo tolgo nel
     review del piano;
   - elenco e corpi: `create { name }`, `update { name?, archived? }`,
-    `order { ids: uuid[] }`.
+    `order { ids: uuid[] }` (`update` porta solo `name`).
 - `task-view.ts`: `taskType: taskTypeRefSchema.nullable().default(null)`.
 - Corpi di creazione e patch di task, bulk e ticket: `taskTypeId:
   z.uuid().nullable().optional()`.
@@ -303,8 +306,8 @@ filtri salvati, sezione delle impostazioni, campo nel dettaglio, BulkBar, MCP.
 - **Test** `routes/project-task-types.test.ts`:
   - a due utenti: membro senza gestione → 403 sulle scritture, non membro →
     404;
-  - `name_taken`, il riordino con insieme sbagliato → 400, l'archivia, la
-    riattiva (D2);
+  - `name_taken`, il riordino con insieme sbagliato → 400, l'archivia
+    (niente riattiva, D2);
   - le voci del registro;
   - lanciato con `STUBWISE_STRICT_RESPONSES=1`.
 - Il probe in `find-actions-probes.test.ts`, più `route-access.test.ts`.
@@ -390,7 +393,7 @@ filtri salvati, sezione delle impostazioni, campo nel dettaglio, BulkBar, MCP.
 - **`TaskTypesSettings`**, sul modello di `ClientsSettings` e
   `ProjectStatusesSettings`:
   - elenco nell'ordine, ognuno con il conteggio delle task;
-  - aggiungi, rinomina, archivia e riattiva;
+  - aggiungi, rinomina e archivia;
   - riordino con la maniglia sopra i 900px e con «Sposta su/giù» nel
     compatto, come gli stati;
   - in sola lettura per chi non gestisce (`ViewOnly`).
