@@ -164,3 +164,31 @@ describe("TaskList: il cliente in blocco (4 dic 2026)", () => {
     }
   });
 });
+
+describe("TaskList: il tipo di task del progetto (Wilco 1a)", () => {
+  it("la colonna «Type» c'è se una task ha un tipo, col nome (anche archiviato); in blocco si mette il tipo", async () => {
+    renderWithData(<Harness projectId="prj-mkx" onOpen={vi.fn()} />, { personId: "p-giulia" });
+    await waitFor(() => expect(rows().length).toBeGreaterThan(2));
+    expect(screen.getByRole("button", { name: /Sort by Type/ })).toBeInTheDocument();
+    const row = (code: string) => rows().find((r) => r.dataset.taskRow === code)!;
+    await waitFor(() => expect(within(row("MKX-3")).getByText("Media plan")).toBeInTheDocument());
+    const [first, second] = rows().filter((r) => !["MKX-1", "MKX-2", "MKX-3", "MKX-6", "MKX-12"].includes(r.dataset.taskRow!));
+    const user = userEvent.setup();
+    await user.keyboard("{Meta>}");
+    await user.click(openButton(first!));
+    await user.click(openButton(second!));
+    await user.keyboard("{/Meta}");
+    const bar = await screen.findByRole("region", { name: "Change the selected tasks" });
+    await user.click(await within(bar).findByRole("button", { name: /Type/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Brief" }));
+    for (const code of [first!, second!].map((r) => r.dataset.taskRow!)) {
+      await waitFor(async () => expect((await getTaskByCode(code))?.taskTypeId).toBe("ptt-mkx-brief"));
+    }
+  });
+
+  it("senza task con un tipo la colonna non c'è", async () => {
+    renderWithData(<Harness projectId="prj-aud" onOpen={vi.fn()} />, { personId: "p-laura" });
+    await waitFor(() => expect(rows().length).toBeGreaterThan(2));
+    expect(screen.queryByRole("button", { name: /Sort by Type/ })).toBeNull();
+  });
+});

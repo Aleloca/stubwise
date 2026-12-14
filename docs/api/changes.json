@@ -229,5 +229,223 @@
     ],
     "date": "2026-12-10",
     "note": "A project's former codes (`formerCodes`): after a project's code changes, the old code stays as an alias, so links and references written with it still open the project."
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "where": "DELETE /api/tasks/{}/manual-stall 200:taskType"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"project.task_type_archived\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"project.task_type_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"project.task_type_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"project.task_types_reordered\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"project.task_type_archived\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"project.task_type_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"project.task_type_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"project.task_types_reordered\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"project.task_type_archived\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"project.task_type_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"project.task_type_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"project.task_types_reordered\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/filters 200:[].groupBy=enum:\"taskType\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/filters/{} 200:groupBy=enum:\"taskType\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"project.task_type_archived\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"project.task_type_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"project.task_type_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"project.task_types_reordered\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"project.task_type_archived\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"project.task_type_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"project.task_type_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"project.task_types_reordered\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"project.task_type_archived\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"project.task_type_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"project.task_type_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"project.task_types_reordered\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/task-types"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks 200:items[].taskType"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks param:query:taskTypeIds"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/by-code/{} 200:taskType"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/stalled 200:[].task.taskType"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/stalled param:query:taskTypeIds"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/filters/{} 200:groupBy=enum:\"taskType\""
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/filters/{} request:criteria.taskTypeIds"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/filters/{} request:groupBy=enum:\"taskType\""
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/task-types/{}"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/bulk 200:[].taskType"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/bulk request:patch.taskTypeId"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/{} 200:taskType"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/{} request:taskTypeId"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tickets/{} request:taskTypeId"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/filters 201:groupBy=enum:\"taskType\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/filters request:criteria.taskTypeIds"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/filters request:groupBy=enum:\"taskType\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/task-types"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/task-types/{}/archive"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks 201:taskType"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks request:taskTypeId"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks/{}/plan 200:taskType"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tickets request:taskTypeId"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/task-types/order"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/tasks/{}/manual-stall 200:taskType"
+      }
+    ],
+    "date": "2026-12-14",
+    "note": "Task types defined by a project (a subtype of `task`): `/api/projects/{projectId}/task-types` to list, create, rename, archive and reorder them; `taskType` on a task, `taskTypeId` when writing one (on `/api/tasks`, the bulk patch and `/api/tickets`), `taskTypeIds` to filter, and `groupBy=taskType` for saved filters. A task type only applies to a `task`: giving one moves the task to `task`, and changing `type` to anything else removes it."
   }
 ]

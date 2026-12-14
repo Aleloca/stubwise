@@ -52,12 +52,14 @@ beforeEach(() => {
 afterEach(() => resetApi());
 
 describe("le sezioni di Progetto → Settings, per persona", () => {
-  it("sono tredici, nell'ordine della colonna, e General è la prima", () => {
+  it("sono quattordici, nell'ordine della colonna, e General è la prima", () => {
     expect(SECTIONS).toEqual([
       "general",
       "statuses",
       "members",
       "clients",
+      // Wilco 1a: i tipi di task del progetto.
+      "task-types",
       "ai",
       "automations",
       "repositories",
@@ -71,7 +73,7 @@ describe("le sezioni di Progetto → Settings, per persona", () => {
     ]);
   });
 
-  it("Roberta (full admin) vede tutte le tredici in ACQ, tutte scrivibili", () => {
+  it("Roberta (full admin) vede tutte le quattordici in ACQ, tutte scrivibili", () => {
     const a = access(ROBERTA, ACQ);
     expect(Object.keys(a)).toEqual(SECTIONS);
     for (const s of SECTIONS) expect(a[s], s).toMatchObject({ visible: true, canEdit: true });

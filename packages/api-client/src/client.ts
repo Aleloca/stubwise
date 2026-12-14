@@ -31,6 +31,7 @@ import { createFiltersEndpoints } from "./endpoints/filters.js";
 import { createHomeEndpoints } from "./endpoints/home.js";
 import { createRequestsEndpoints } from "./endpoints/requests.js";
 import { createProjectClientsEndpoints } from "./endpoints/project-clients.js";
+import { createProjectTaskTypesEndpoints } from "./endpoints/project-task-types.js";
 import { createApiKeysEndpoints } from "./endpoints/api-keys.js";
 import { createApiKeyWebhooksEndpoints } from "./endpoints/api-key-webhooks.js";
 import { createMeEndpoints } from "./endpoints/me.js";
@@ -192,6 +193,8 @@ export function createEndpoints(request: ApiRequest) {
     requests: createRequestsEndpoints(request),
     // I clienti di un progetto (4 dic 2026).
     projectClients: createProjectClientsEndpoints(request),
+    // I tipi di task di un progetto (Wilco 1a, 14 dic 2026).
+    projectTaskTypes: createProjectTaskTypesEndpoints(request),
     apiKeys: createApiKeysEndpoints(request),
     apiKeyWebhooks: createApiKeyWebhooksEndpoints(request),
     // Fetta 4: i traguardi (scritture; l'elenco è projects.milestones).

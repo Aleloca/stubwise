@@ -34,6 +34,37 @@ function resolveNames<T extends { id: string; name: string }>(wanted: string[], 
   return { ids, unknown };
 }
 
+/**
+ * Clienti o tipi di task per nome o id, archiviati compresi (si filtra anche
+ * per uno di prima); `none` passa così. Un nome può valere PIÙ voci (una
+ * archiviata e una viva: il nome torna libero): si prendono tutte, e la
+ * risposta lo dice (review della #193).
+ */
+function resolveLabelled(
+  wanted: string[],
+  all: readonly { id: string; name: string; archivedAt: string | null }[],
+  plural: string,
+): { ids: string[]; unknown: string[]; notes: string[] } {
+  const ids: string[] = [];
+  const unknown: string[] = [];
+  const notes: string[] = [];
+  for (const w of wanted) {
+    if (norm(w) === "none") {
+      ids.push("none");
+      continue;
+    }
+    const byId = all.find((x) => x.id === w.trim());
+    const hits = byId ? [byId] : all.filter((x) => norm(x.name) === norm(w));
+    if (hits.length === 0) unknown.push(w);
+    for (const h of hits) if (!ids.includes(h.id)) ids.push(h.id);
+    if (hits.length > 1) {
+      const archived = hits.filter((h) => h.archivedAt !== null).length;
+      notes.push(`«${w}» corrisponde a ${hits.length} ${plural}${archived > 0 ? `, di cui ${archived} archiviat${archived === 1 ? "o" : "i"}` : ""}: li prendo tutti.`);
+    }
+  }
+  return { ids, unknown, notes };
+}
+
 function taskLine(t: TaskItem, statuses: Map<string, ProjectStatusItem>, departments: Map<string, DepartmentItem>): string {
   const st = statuses.get(t.statusId);
   const parts = [
@@ -42,6 +73,7 @@ function taskLine(t: TaskItem, statuses: Map<string, ProjectStatusItem>, departm
     `taglia: ${t.size ?? "—"}`,
     `priorità: ${t.priority}`,
     ...(t.client ? [`cliente: ${t.client.name}${t.client.archived ? " (archiviato)" : ""}`] : []),
+    ...(t.taskType ? [`tipo: ${t.taskType.name}${t.taskType.archived ? " (archiviato)" : ""}`] : []),
   ];
   return `- ${t.code} ${t.title} [${parts.join(", ")}] (id: ${t.id})`;
 }
@@ -51,24 +83,27 @@ function taskLine(t: TaskItem, statuses: Map<string, ProjectStatusItem>, departm
 const listTaskFields: ToolDef = {
   name: "list_task_fields",
   description:
-    "Il vocabolario delle task di un progetto: gli stati (nome e famiglia todo/active/closed, nell'ordine del progetto), i reparti, le taglie e i clienti del progetto (quelli attivi). Serve per filtrare con list_tasks e cambiare con update_task usando i nomi giusti.",
+    "Il vocabolario delle task di un progetto: gli stati (nome e famiglia todo/active/closed, nell'ordine del progetto), i reparti, le taglie, i clienti e i tipi di task del progetto (quelli attivi). Serve per filtrare con list_tasks e cambiare con update_task usando i nomi giusti.",
   inputSchema: { project: z.string().optional().describe("Slug del progetto. Se omesso, usa il progetto collegato al repo corrente.") },
   handler: (args, ctx): Promise<ToolResult> =>
     runTool(async () => {
       const resolved = await resolveProject(args.project as string | undefined, ctx);
       if (!resolved.ok) return resolved.result;
-      const [statuses, departments, clients] = await Promise.all([
+      const [statuses, departments, clients, taskTypes] = await Promise.all([
         ctx.client.listProjectStatuses(resolved.project.id),
         ctx.client.listDepartments(),
         // Un server senza la rotta dei clienti (npm esce prima del deploy, o un
         // self-hosted vecchio) non fa fallire il tool: la sezione dice che non c'è (review della #193).
         ctx.client.listProjectClients(resolved.project.id).catch(() => null),
+        // Lo stesso per i tipi di task (Wilco 1a).
+        ctx.client.listProjectTaskTypes(resolved.project.id).catch(() => null),
       ]);
       const st = [...statuses].sort((a, b) => a.position - b.position).map((s) => `- ${s.name} (${s.family})`);
       const dep = departments.map((d) => `- ${d.name}${d.isDefault ? " (predefinito)" : ""}`);
       const cl = clients === null ? null : clients.filter((c) => c.archivedAt === null).map((c) => `- ${c.name} (id: ${c.id})`);
+      const tt = taskTypes === null ? null : taskTypes.filter((x) => x.archivedAt === null).map((x) => `- ${x.name} (id: ${x.id})`);
       return textResult(
-        `Stati di '${resolved.project.slug}':\n${st.join("\n") || "- nessuno"}\n\nReparti:\n${dep.join("\n") || "- nessuno"}\n\nTaglie: ${SIZES.join(", ")} (o «none» per le task senza taglia).\n\n${cl === null ? "Clienti: non disponibili su questo server." : `Clienti:\n${cl.join("\n") || "- nessuno"}`}`,
+        `Stati di '${resolved.project.slug}':\n${st.join("\n") || "- nessuno"}\n\nReparti:\n${dep.join("\n") || "- nessuno"}\n\nTaglie: ${SIZES.join(", ")} (o «none» per le task senza taglia).\n\n${cl === null ? "Clienti: non disponibili su questo server." : `Clienti:\n${cl.join("\n") || "- nessuno"}`}\n\n${tt === null ? "Tipi di task: non disponibili su questo server." : `Tipi di task (sottotipi dell'attività; «none» per le attività senza tipo):\n${tt.join("\n") || "- nessuno"}`}`,
       );
     }),
 };
@@ -78,7 +113,7 @@ const listTaskFields: ToolDef = {
 const listTasks: ToolDef = {
   name: "list_tasks",
   description:
-    "Elenca le task di un progetto con codice (es. ACQ-12), stato del progetto, reparto, taglia e cliente. Filtri opzionali: stati per NOME (quelli del progetto, vedi list_task_fields), famiglie (todo, active, closed), reparti per nome, taglie (XS, S, M, L, XL, none), clienti per nome o id ('none' = senza cliente), assegnatario ('me' o 'none'), testo, ferme. Oltre 2000 task la lista è troncata e lo dice.",
+    "Elenca le task di un progetto con codice (es. ACQ-12), stato del progetto, reparto, taglia, cliente e tipo di task. Filtri opzionali: stati per NOME (quelli del progetto, vedi list_task_fields), famiglie (todo, active, closed), reparti per nome, taglie (XS, S, M, L, XL, none), clienti per nome o id ('none' = senza cliente), tipi di task per nome o id ('none' = attività senza tipo; insieme a un filtro per tipo base vale in OR), assegnatario ('me' o 'none'), testo, ferme. Oltre 2000 task la lista è troncata e lo dice.",
   inputSchema: {
     project: z.string().optional().describe("Slug del progetto. Se omesso, usa il progetto collegato al repo corrente."),
     statuses: list.describe("Stati del progetto per nome (array o CSV), es. «In review»."),
@@ -86,6 +121,7 @@ const listTasks: ToolDef = {
     departments: list.describe("Reparti per nome (array o CSV)."),
     sizes: list.describe("Taglie: XS, S, M, L, XL, none."),
     clients: list.describe("Clienti del progetto per nome o id (array o CSV); 'none' per le task senza cliente."),
+    taskTypes: list.describe("Tipi di task del progetto per nome o id (array o CSV); 'none' per le attività senza tipo di progetto (non i bug né le feature)."),
     assignee: z.enum(["me", "none"]).optional().describe("'me' per le proprie, 'none' per quelle senza assegnatario."),
     text: z.string().max(500).optional().describe("Ricerca nel titolo e nella descrizione."),
     stalled: z.boolean().optional().describe("true: solo le ferme; false: solo quelle non ferme."),
@@ -95,31 +131,17 @@ const listTasks: ToolDef = {
       const resolved = await resolveProject(args.project as string | undefined, ctx);
       if (!resolved.ok) return resolved.result;
       const wantedClients = names(args.clients);
-      const [statuses, departments, clients] = await Promise.all([
+      const wantedTypes = names(args.taskTypes);
+      const [statuses, departments, clients, taskTypes] = await Promise.all([
         ctx.client.listProjectStatuses(resolved.project.id),
         ctx.client.listDepartments(),
         wantedClients.length > 0 ? ctx.client.listProjectClients(resolved.project.id) : Promise.resolve([]),
+        wantedTypes.length > 0 ? ctx.client.listProjectTaskTypes(resolved.project.id) : Promise.resolve([]),
       ]);
-      // I clienti per nome o id, archiviati compresi (si filtra anche per un cliente di prima); `none` passa così.
-      // Un nome può valere PIÙ clienti (uno archiviato e uno vivo, il nome torna libero): si prendono
-      // tutti, e la risposta lo dice (review della #193).
-      const clientIds: string[] = [];
-      const clientNotes: string[] = [];
-      const cl = { unknown: [] as string[] };
-      for (const w of wantedClients) {
-        if (norm(w) === "none") {
-          clientIds.push("none");
-          continue;
-        }
-        const byId = clients.find((x) => x.id === w.trim());
-        const hits = byId ? [byId] : clients.filter((x) => norm(x.name) === norm(w));
-        if (hits.length === 0) cl.unknown.push(w);
-        for (const h of hits) if (!clientIds.includes(h.id)) clientIds.push(h.id);
-        if (hits.length > 1) {
-          const archived = hits.filter((h) => h.archivedAt !== null).length;
-          clientNotes.push(`«${w}» corrisponde a ${hits.length} clienti${archived > 0 ? `, di cui ${archived} archiviat${archived === 1 ? "o" : "i"}` : ""}: li prendo tutti.`);
-        }
-      }
+      const cl = resolveLabelled(wantedClients, clients, "clienti");
+      const clientIds = cl.ids;
+      const tt = resolveLabelled(wantedTypes, taskTypes, "tipi di task");
+      const clientNotes = [...cl.notes, ...tt.notes];
       const st = resolveNames(names(args.statuses), statuses);
       const dep = resolveNames(names(args.departments), departments);
       const families = names(args.families).map(norm);
@@ -132,6 +154,7 @@ const listTasks: ToolDef = {
         badFamilies.length > 0 ? `famiglie sconosciute: ${badFamilies.join(", ")} (valide: ${FAMILIES.join(", ")})` : null,
         badSizes.length > 0 ? `taglie sconosciute: ${badSizes.join(", ")} (valide: ${SIZES.join(", ")}, none)` : null,
         cl.unknown.length > 0 ? `clienti sconosciuti: ${cl.unknown.join(", ")} (validi: ${clients.map((c) => c.name).join(", ") || "nessuno"}, none)` : null,
+        tt.unknown.length > 0 ? `tipi di task sconosciuti: ${tt.unknown.join(", ")} (validi: ${taskTypes.map((c) => c.name).join(", ") || "nessuno"}, none)` : null,
       ].filter((p): p is string => p !== null);
       if (problems.length > 0) return errorResult(`Filtri non validi per '${resolved.project.slug}': ${problems.join("; ")}.`);
 
@@ -142,6 +165,7 @@ const listTasks: ToolDef = {
         ...(dep.ids.length > 0 ? { departmentIds: dep.ids } : {}),
         ...(sizes.length > 0 ? { sizes } : {}),
         ...(clientIds.length > 0 ? { clientIds } : {}),
+        ...(tt.ids.length > 0 ? { taskTypeIds: tt.ids } : {}),
         ...(args.assignee ? { assigneeIds: [args.assignee as string] } : {}),
         ...(typeof args.text === "string" && args.text.length > 0 ? { text: args.text } : {}),
         ...(typeof args.stalled === "boolean" ? { stalled: args.stalled } : {}),
@@ -231,7 +255,7 @@ function validDate(s: string): boolean {
 const updateTask: ToolDef = {
   name: "update_task",
   description:
-    "Modifica una task per CODICE (es. ACQ-12) o per id: stato (per nome, quelli del progetto), assegnatario ('me', 'none', email o nome, anche «Claude»), settimana (ISO 2026-W49, una data, o 'none'), giorno (lunedì–venerdì, 1–5, una data, o 'none'), priorità (low, medium, high, urgent), reparto (per nome), taglia (XS–XL o 'none'), cliente del progetto (per nome o id, solo uno attivo; 'none' lo toglie). Cambia solo i campi dati. " +
+    "Modifica una task per CODICE (es. ACQ-12) o per id: stato (per nome, quelli del progetto), assegnatario ('me', 'none', email o nome, anche «Claude»), settimana (ISO 2026-W49, una data, o 'none'), giorno (lunedì–venerdì, 1–5, una data, o 'none'), priorità (low, medium, high, urgent), reparto (per nome), taglia (XS–XL o 'none'), cliente del progetto (per nome o id, solo uno attivo; 'none' lo toglie), tipo di task del progetto (per nome o id, solo uno attivo: porta la task ad attività; 'none' lo toglie). Cambia solo i campi dati. " +
     "«Sposta ACQ-12 a giovedì» è `day: \"giovedì\"`: il giorno vale nella settimana della task, ed è la sistemazione personale di chi ce l'ha in carico (solo l'assegnatario la imposta). " +
     "Assegnare l'utente «Claude» avvia il lavoro come `run_ticket`: serve `runs.start`, passa dal gate del piano e spende budget. Prima di chiamarlo di' all'utente in una riga cosa cambi e su quale task.",
   inputSchema: {
@@ -244,10 +268,11 @@ const updateTask: ToolDef = {
     department: z.string().min(1).max(100).optional().describe("Il reparto, per nome (vedi list_task_fields)."),
     size: z.string().min(1).max(5).optional().describe("La taglia: XS, S, M, L, XL o 'none'."),
     client: z.string().min(1).max(200).optional().describe("Il cliente del progetto, per nome o id (vedi list_task_fields), o 'none' per toglierlo."),
+    taskType: z.string().min(1).max(200).optional().describe("Il tipo di task del progetto, per nome o id (vedi list_task_fields), o 'none' per toglierlo. Un tipo porta la task ad attività."),
   },
   handler: (args, ctx): Promise<ToolResult> =>
     runTool(async () => {
-      const fields = ["status", "assignee", "week", "day", "priority", "department", "size", "client"] as const;
+      const fields = ["status", "assignee", "week", "day", "priority", "department", "size", "client", "taskType"] as const;
       if (fields.every((f) => args[f] === undefined)) {
         return errorResult(`Per ${String(args.task)} non c'è niente da cambiare: dai almeno uno fra ${fields.join(", ")}.`);
       }
@@ -321,6 +346,21 @@ const updateTask: ToolDef = {
             patch.clientId = hit.id;
             said.push(`cliente: ${hit.name}`);
           } else problems.push(`cliente sconosciuto: ${wanted} (validi: ${live.map((c) => c.name).join(", ") || "nessuno"}, none)`);
+        }
+      }
+      if (args.taskType !== undefined) {
+        const wanted = String(args.taskType).trim();
+        if (norm(wanted) === "none") {
+          patch.taskTypeId = null;
+          said.push("tipo: nessuno");
+        } else {
+          // Solo un tipo ATTIVO si mette su una task (il server risponde invalid_task_type a un archiviato).
+          const live = (await ctx.client.listProjectTaskTypes(projectId)).filter((x) => x.archivedAt === null);
+          const hit = live.find((x) => x.id === wanted || norm(x.name) === norm(wanted));
+          if (hit) {
+            patch.taskTypeId = hit.id;
+            said.push(`tipo: ${hit.name}`);
+          } else problems.push(`tipo di task sconosciuto: ${wanted} (validi: ${live.map((x) => x.name).join(", ") || "nessuno"}, none)`);
         }
       }
       if (args.priority !== undefined) {

@@ -5,6 +5,7 @@ import type {
   Person,
   Project,
   ProjectStatus,
+  ProjectTaskType,
   StatusFamily,
   Task,
 } from "../../data/types";
@@ -21,11 +22,17 @@ export interface GroupContext {
   milestones: Milestone[];
   /** I progetti delle task (per il raggruppamento per progetto, fuori da un progetto). */
   projects?: Pick<Project, "id" | "code" | "name">[];
+  /** I tipi di task dei progetti delle task, archiviati compresi (Wilco 1a): raggruppamento e ordinamento per tipo. */
+  taskTypes?: (Pick<ProjectTaskType, "id" | "projectId" | "name" | "position"> & { archivedAt?: string | null })[];
   labels: {
     all: string;
     noAssignee: string;
     noMilestone: string;
     noWeek: string;
+    /** Il gruppo delle task senza tipo di progetto (Wilco 1a). */
+    noTaskType?: string;
+    /** Il nome di un tipo archiviato: «Print (archived)» (review della #215). */
+    archivedTaskType?(name: string): string;
     /** I gruppi di ciò che il contesto non conosce (uno stato o un reparto appena tolto…). */
     other: string;
     family(family: StatusFamily): string;
@@ -96,6 +103,8 @@ export function groupTasks(tasks: Task[], by: GroupBy, ctx: GroupContext): TaskG
         return task.plannedWeek ?? NONE;
       case "project":
         return task.projectId;
+      case "taskType":
+        return task.taskTypeId ?? NONE;
     }
   };
   for (const task of tasks) {
@@ -155,10 +164,29 @@ export function groupTasks(tasks: Task[], by: GroupBy, ctx: GroupContext): TaskG
           .sort((a, b) => a.code.localeCompare(b.code))
           .map((p) => ({ key: p.id, label: `${p.code} · ${p.name}` })),
       );
+    case "taskType": {
+      // D6 (46, 14 dic 2026): un gruppo per tipo di progetto nell'ordine del
+      // progetto, «Nessun tipo» in fondo; su più progetti «Nome · CODICE».
+      const many = spansProjects(tasks);
+      const codeOf = (projectId: string) => ctx.projects?.find((p) => p.id === projectId)?.code ?? "";
+      return ordered([
+        ...orderedTaskTypes(ctx).map((t) => {
+          const name = t.archivedAt ? (ctx.labels.archivedTaskType?.(t.name) ?? t.name) : t.name;
+          return { key: t.id, label: many ? `${name} · ${codeOf(t.projectId)}` : name };
+        }),
+        { key: NONE, label: ctx.labels.noTaskType ?? ctx.labels.other },
+      ]);
+    }
   }
 }
 
-export type SortKey = "code" | "title" | "status" | "assignee" | "size" | "due";
+/** I tipi nell'ordine dei progetti (per codice) e, dentro un progetto, per posizione. */
+function orderedTaskTypes(ctx: GroupContext): NonNullable<GroupContext["taskTypes"]> {
+  const codeOf = (projectId: string) => ctx.projects?.find((p) => p.id === projectId)?.code ?? projectId;
+  return [...(ctx.taskTypes ?? [])].sort((a, b) => codeOf(a.projectId).localeCompare(codeOf(b.projectId)) || a.position - b.position);
+}
+
+export type SortKey = "code" | "title" | "status" | "assignee" | "size" | "due" | "taskType";
 export interface SortState {
   key: SortKey;
   dir: "asc" | "desc";
@@ -179,6 +207,7 @@ export function sortTasks(tasks: Task[], sort: SortState, ctx: GroupContext): Ta
     // Fra progetti diversi conta la famiglia, poi l'ordine nel progetto.
     return s ? FAMILIES.indexOf(s.family) * 100 + s.order : null;
   };
+  const typeOrder = orderedTaskTypes(ctx);
   const value = (t: Task): string | number | null => {
     switch (sort.key) {
       case "code":
@@ -195,6 +224,11 @@ export function sortTasks(tasks: Task[], sort: SortState, ctx: GroupContext): Ta
         return t.size ? SIZE_WEIGHT[t.size] : null;
       case "due":
         return t.dueDate;
+      case "taskType": {
+        // L'ordine dei tipi nel progetto (D6); senza tipo in fondo.
+        const at = t.taskTypeId ? typeOrder.findIndex((x) => x.id === t.taskTypeId) : -1;
+        return at === -1 ? null : at;
+      }
     }
   };
   return [...tasks].sort((a, b) => {

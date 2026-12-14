@@ -904,7 +904,8 @@
       "department": "Reparto",
       "milestone": "Traguardo",
       "week": "Settimana pianificata",
-      "project": "Progetto"
+      "project": "Progetto",
+      "taskType": "Tipo di task"
     },
     "newTask": "Nuova task",
     "saveAsFilter": "Salva come filtro",
@@ -923,7 +924,8 @@
       "noMilestone": "Senza traguardo",
       "noWeek": "Senza settimana",
       "week": "{{week}} · {{range}}",
-      "other": "Altro"
+      "other": "Altro",
+      "noTaskType": "Nessun tipo"
     },
     "list": {
       "label": "Task",
@@ -934,7 +936,8 @@
         "assignee": "Assegnatario",
         "size": "Taglia",
         "due": "Scadenza",
-        "stalled": "Ferma"
+        "stalled": "Ferma",
+        "taskType": "Tipo"
       },
       "sortBy": "Ordina per {{column}}",
       "sortedAsc": "{{column}}, crescente",
@@ -965,7 +968,8 @@
       "failed_one": "Impossibile modificare {{count}} task. È tornata com'era.",
       "failed_other": "Impossibile modificare {{count}} task. Sono tornate com'erano.",
       "claudeForbidden_one": "Non puoi dare {{count}} task a Claude: può farlo solo chi nel suo progetto avvia il lavoro di Claude. È tornata com'era.",
-      "claudeForbidden_other": "Non puoi dare queste {{count}} task a Claude: può farlo solo chi nel loro progetto avvia il lavoro di Claude. Sono tornate com'erano."
+      "claudeForbidden_other": "Non puoi dare queste {{count}} task a Claude: può farlo solo chi nel loro progetto avvia il lavoro di Claude. Sono tornate com'erano.",
+      "taskType": "Tipo"
     },
     "board": {
       "label": "Board",
@@ -1601,7 +1605,8 @@
       "status": "Stato",
       "size": "Taglia",
       "week": "Settimana",
-      "milestone": "Traguardo"
+      "milestone": "Traguardo",
+      "taskType": "Tipo"
     },
     "requestGone": "Questa richiesta non è più disponibile: forse è stata trasformata, archiviata o nascosta.",
     "requestNotConvertible": "Questa richiesta è già stata trasformata o archiviata."
@@ -3061,7 +3066,8 @@
       "plugins": "Plugin",
       "usage": "Consumi",
       "archive": "Archivia",
-      "api-keys": "Chiavi API"
+      "api-keys": "Chiavi API",
+      "task-types": "Tipi di task"
     },
     "members": {
       "intro": "Chi lavora su {{code}}, con quale ruolo, e cosa può fare ognuno oltre al ruolo.",
@@ -12999,6 +13005,10 @@
         "client_contact_removed": "<actor>{{actor}}</actor> ha tolto un contatto da <object>{{object}}</object>.",
         "client_contact_removed_email": "<actor>{{actor}}</actor> ha tolto un contatto email da <object>{{object}}</object>.",
         "client_contact_removed_domain": "<actor>{{actor}}</actor> ha tolto un contatto per dominio da <object>{{object}}</object>.",
+        "task_type_created": "<actor>{{actor}}</actor> ha aggiunto il tipo di task <object>{{object}}</object>.",
+        "task_type_updated": "<actor>{{actor}}</actor> ha rinominato il tipo di task <object>{{object}}</object>.",
+        "task_type_archived": "<actor>{{actor}}</actor> ha archiviato il tipo di task <object>{{object}}</object>.",
+        "task_types_reordered": "<actor>{{actor}}</actor> ha riordinato i tipi di task di <object>{{object}}</object>.",
         "api_key_created": "<actor>{{actor}}</actor> ha creato la chiave API <object>{{object}}</object>.",
         "api_key_updated": "<actor>{{actor}}</actor> ha cambiato la chiave API <object>{{object}}</object>.",
         "api_key_regenerated": "<actor>{{actor}}</actor> ha rigenerato il segreto della chiave API <object>{{object}}</object>.",
@@ -14619,6 +14629,47 @@
     },
     "folder": "Cliente",
     "folderArchived": "Cliente archiviato"
+  },
+  "taskTypes": {
+    "intro": "I tipi di lavoro di {{project}}, oltre a bug, funzionalità e attività. Un tipo di task è un'attività di un certo tipo: sceglierlo rende la task un'attività.",
+    "new": "Nuovo tipo",
+    "showArchived": "Mostra gli archiviati",
+    "empty": "Nessun tipo di task, per ora.",
+    "archived": "archiviato",
+    "tasks_one": "{{count}} task",
+    "tasks_other": "{{count}} task",
+    "rename": "Rinomina",
+    "renameLabel": "Rinomina {{name}}",
+    "archive": "Archivia",
+    "archiveLabel": "Archivia {{name}}",
+    "moveUp": "Sposta su",
+    "moveDown": "Sposta giù",
+    "moveUpLabel": "Sposta su {{name}}",
+    "moveDownLabel": "Sposta giù {{name}}",
+    "archiveTitle": "Archiviare {{name}}?",
+    "archiveBody": "Sparisce dalle scelte. Le task che lo hanno lo tengono, segnato come archiviato. Non si può ripristinare.",
+    "archivedToast": "{{name}} archiviato",
+    "archivedMark": "{{name}} (archiviato)",
+    "dialog": {
+      "newTitle": "Nuovo tipo di task",
+      "renameTitle": "Rinomina {{name}}",
+      "name": "Nome",
+      "cancel": "Annulla",
+      "create": "Crea",
+      "save": "Salva"
+    },
+    "errors": {
+      "load": "Non riesco a caricare i tipi di task.",
+      "forbidden": "Non puoi cambiare i tipi di task di questo progetto.",
+      "notFound": "Questo tipo di task non esiste più.",
+      "nameTaken": "C'è già un tipo di task che si chiama {{name}}.",
+      "name": "Dagli un nome, fino a 80 caratteri.",
+      "archived": "Questo tipo di task è archiviato.",
+      "order": "I tipi di task sono cambiati nel frattempo: riprova.",
+      "failed": "Non sono riuscito a salvare. Riprova."
+    },
+    "group": "Tipi di task del progetto",
+    "filterNone": "Attività senza tipo"
   },
   "people": {
     "apiKey": "Chiave {{name}}"

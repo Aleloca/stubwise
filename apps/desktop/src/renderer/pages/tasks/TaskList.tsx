@@ -130,6 +130,7 @@ export function TaskList({
     [tasks, sort, groupBy, ctx],
   );
   const order = useMemo(() => groups.flatMap((g) => g.tasks), [groups]);
+  const typeColumn = tasks.some((x) => x.taskTypeId);
   // Ciò che non è più nell'insieme (filtri cambiati, task spostata) esce dalla selezione.
   const selected = order.filter((task) => selection.ids.has(task.id));
   const showBar = selected.length > 0;
@@ -200,6 +201,10 @@ export function TaskList({
             <SortHeader column="code" sort={sort} onSort={onSort} className="w-16" />
             <SortHeader column="title" sort={sort} onSort={onSort} className="min-w-0" />
           </span>
+          {/* Il tipo di task del progetto (Wilco 1a, D6): la colonna c'è solo se una task dell'elenco ne ha uno. */}
+          {typeColumn && (
+            <SortHeader column="taskType" sort={sort} onSort={onSort} className="w-[120px] @max-[760px]:hidden" />
+          )}
           <SortHeader column="status" sort={sort} onSort={onSort} className="w-[140px] @max-[560px]:w-4 @max-[560px]:invisible" />
           <SortHeader column="assignee" sort={sort} onSort={onSort} className="w-[120px] @max-[760px]:w-[22px] @max-[760px]:invisible" />
           <SortHeader column="size" sort={sort} onSort={onSort} align="center" className="w-8 @max-[560px]:hidden" />
@@ -243,6 +248,7 @@ export function TaskList({
                     onModifiedClick={editable ? modified : undefined}
                     statusCell={editable ? <InlineStatus task={task} /> : undefined}
                     assigneeCell={editable ? <InlineAssignee task={task} /> : undefined}
+                    typeColumn={typeColumn}
                   />
                 </div>
               );

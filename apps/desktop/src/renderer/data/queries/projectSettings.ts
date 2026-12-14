@@ -154,6 +154,71 @@ export function useRemoveProjectClientContact() {
   );
 }
 
+// --- Tipi di task del progetto (Wilco 1a, 14 dic 2026) ---
+
+/** Un tipo scritto si vede nella sezione, nelle task (nome, filtri, gruppi) e nel registro. */
+const TASK_TYPE_WRITE_AREAS: readonly string[] = [...SETTINGS_AREAS, "projectTaskTypes", "tasks", "task"];
+
+/** I tipi di task del progetto nell'ordine (`includeArchived` anche gli archiviati). */
+export function useProjectTaskTypes(projectId: string, { includeArchived = false } = {}) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: ["as", me, "projectTaskTypes", projectId, includeArchived] as const,
+    queryFn: () => api.projectSettings.listProjectTaskTypes(projectId, { includeArchived }),
+    enabled: projectId !== "",
+  });
+}
+
+/**
+ * I tipi di task (archiviati compresi) di più progetti insieme, per i gruppi e
+ * l'ordinamento di un insieme di task. Lettura accessoria: finché carica, o se
+ * un progetto non risponde, quei tipi mancano (le task finiscono in «Other»).
+ */
+export function useTaskTypesOf(projectIds: readonly string[]) {
+  const me = useSessionPersonId();
+  return useQueries({
+    queries: projectIds.map((id) => ({
+      queryKey: ["as", me, "projectTaskTypes", id, true] as const,
+      queryFn: () => api.projectSettings.listProjectTaskTypes(id, { includeArchived: true }),
+    })),
+    combine: combineTaskTypes,
+  });
+}
+
+/** Fuori dal componente: una `combine` stabile, così il risultato resta lo stesso finché le letture non cambiano. */
+function combineTaskTypes(results: { data?: Awaited<ReturnType<typeof api.projectSettings.listProjectTaskTypes>> }[]) {
+  return results.flatMap((r) => (r.data && r.data.ok ? r.data.items : []));
+}
+
+export function useCreateProjectTaskType() {
+  return useWrite(
+    ({ projectId, name }: { projectId: string; name: string }) => api.projectSettings.createProjectTaskType(projectId, { name }),
+    TASK_TYPE_WRITE_AREAS,
+  );
+}
+
+export function useUpdateProjectTaskType() {
+  return useWrite(
+    ({ projectId, taskTypeId, name }: { projectId: string; taskTypeId: string; name: string }) =>
+      api.projectSettings.updateProjectTaskType(projectId, taskTypeId, { name }),
+    TASK_TYPE_WRITE_AREAS,
+  );
+}
+
+export function useArchiveProjectTaskType() {
+  return useWrite(
+    ({ projectId, taskTypeId }: { projectId: string; taskTypeId: string }) => api.projectSettings.archiveProjectTaskType(projectId, taskTypeId),
+    TASK_TYPE_WRITE_AREAS,
+  );
+}
+
+export function useReorderProjectTaskTypes() {
+  return useWrite(
+    ({ projectId, ids }: { projectId: string; ids: string[] }) => api.projectSettings.reorderProjectTaskTypes(projectId, ids),
+    TASK_TYPE_WRITE_AREAS,
+  );
+}
+
 /** Le impostazioni di General, AI e Automations; `null` su un progetto invisibile o archiviato. */
 export function useProjectSettings(projectId: string) {
   const me = useSessionPersonId();

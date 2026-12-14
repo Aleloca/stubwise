@@ -1,5 +1,5 @@
 import { featureIntegrated } from "../../data/integration";
-import { useProjectClients } from "../../data/queries/projectSettings";
+import { useProjectClients, useProjectTaskTypes } from "../../data/queries/projectSettings";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -173,6 +173,8 @@ export function NewTaskDialog({
    */
   const [requestRefusal, setRequestRefusal] = useState<"gone" | "notConvertible" | null>(null);
   const [clientId, setClient] = useState<string | null>(null);
+  // Il tipo di task del progetto (Wilco 1a, D5): null = un'attività senza tipo.
+  const [taskTypeId, setTaskType] = useState<string | null>(null);
   // La richiesta arriva dopo il primo disegno: i campi si riempiono una volta.
   const [seeded, setSeeded] = useState(false);
   if (request && !seeded) {
@@ -203,6 +205,10 @@ export function NewTaskDialog({
   const clientsResult = useProjectClients(project?.id ?? "").data;
   const clients = clientsResult && clientsResult.ok ? clientsResult.items : [];
   const client = clients.find((c) => c.id === clientId);
+  // I tipi di task VIVI del progetto scelto (D5): il campo c'è solo se ce n'è almeno uno.
+  const taskTypesResult = useProjectTaskTypes(project?.id ?? "").data;
+  const taskTypes = taskTypesResult && taskTypesResult.ok ? taskTypesResult.items : [];
+  const taskType = taskTypes.find((x) => x.id === taskTypeId);
 
   const pickProject = (id: string) => {
     if (id === chosenProject) return;
@@ -211,6 +217,7 @@ export function NewTaskDialog({
     setAssignee(null);
     setMilestone(null);
     setClient(null);
+    setTaskType(null);
   };
 
   const submit = () => {
@@ -235,6 +242,7 @@ export function NewTaskDialog({
         : clientId
           ? { clientId }
           : {}),
+      ...(taskTypeId ? { taskTypeId } : {}),
     };
     const callbacks = {
       onSuccess: (created: Parameters<typeof onCreated>[0]) => {
@@ -533,6 +541,41 @@ export function NewTaskDialog({
                       setClient(id);
                     }}
                   />
+                </MenuGroup>
+              )}
+            </SelectField>
+          )}
+
+          {taskTypes.length > 0 && (
+            <SelectField
+              label={t("newTask.fields.taskType")}
+              valueText={taskType?.name ?? t("taskDetail.types.activity")}
+              value={<span className="truncate">{taskType?.name ?? t("taskDetail.types.activity")}</span>}
+              placeholder={t("taskDetail.types.activity")}
+            >
+              {(close) => (
+                <MenuGroup>
+                  <RadioItem
+                    checked={taskTypeId === null}
+                    onSelect={() => {
+                      close();
+                      setTaskType(null);
+                    }}
+                  >
+                    {t("taskDetail.types.activity")}
+                  </RadioItem>
+                  {taskTypes.map((x) => (
+                    <RadioItem
+                      key={x.id}
+                      checked={x.id === taskTypeId}
+                      onSelect={() => {
+                        close();
+                        setTaskType(x.id);
+                      }}
+                    >
+                      {x.name}
+                    </RadioItem>
+                  ))}
                 </MenuGroup>
               )}
             </SelectField>

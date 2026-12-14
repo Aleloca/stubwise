@@ -46,6 +46,8 @@ export interface TaskListFilters {
   priorities?: TicketPriority[];
   /** Il cliente di progetto (4 dic 2026); `none` = senza cliente. */
   clientIds?: (string | "none")[];
+  /** Il tipo di task del progetto (Wilco 1a); `none` = senza tipo di progetto. */
+  taskTypeIds?: (string | "none")[];
   stalled?: boolean;
   text?: string;
   period?: { field: "created" | "closed" | "plannedWeek" | "due" } & (
@@ -62,7 +64,7 @@ export interface TaskListFilters {
 
 export type TaskBulkPatch = Pick<
   TaskPatch,
-  "statusId" | "assigneeId" | "milestoneId" | "size" | "departmentId" | "plannedWeek" | "clientId"
+  "statusId" | "assigneeId" | "milestoneId" | "size" | "departmentId" | "plannedWeek" | "clientId" | "taskTypeId"
 >;
 
 /** `?families=todo,active&…`: la forma che `taskListQuerySchema` si aspetta. */
@@ -79,6 +81,7 @@ export function taskListQuery(f: TaskListFilters = {}): string {
     types: csv(f.types),
     priorities: csv(f.priorities),
     clientIds: csv(f.clientIds),
+    taskTypeIds: csv(f.taskTypeIds),
     stalled: f.stalled === undefined ? undefined : String(f.stalled),
     text: f.text,
     periodField: f.period?.field,

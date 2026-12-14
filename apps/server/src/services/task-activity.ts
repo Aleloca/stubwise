@@ -78,6 +78,11 @@ export async function taskActivity(
     if (kind === "assignee_changed") return typeof raw === "string" ? (hidden && !hidden.knows(raw) ? hidden.person(raw) : (userName.get(raw) ?? raw)) : null;
     if (kind === "milestone_changed") return typeof raw === "string" ? (milestoneName.get(raw) ?? raw) : null;
     if (kind === "effort_changed") return typeof raw === "number" ? sizeFromEffort(raw) : null;
+    // Il tipo di task del progetto (Wilco 1a, D4): il suo NOME, scritto nell'evento, al posto del tipo neutro.
+    if (kind === "type_changed") {
+      const name = payload[side === "from" ? "fromTaskType" : "toTaskType"];
+      if (typeof name === "string") return name;
+    }
     return eventValue(raw);
   };
   const departmentName = new Map(

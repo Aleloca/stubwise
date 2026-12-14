@@ -447,6 +447,11 @@ export interface Task {
    */
   clientId?: string | null;
   /**
+   * Il tipo di task del progetto (Wilco 1a, 14 dic 2026): un sottotipo
+   * dell'«attività», solo con `type: "activity"`. Assente = nessuno.
+   */
+  taskTypeId?: string | null;
+  /**
    * Solo sul server vero (fetta 2): chi guarda può spostarla nel Planning,
    * calcolato dal server (`canMove` coi suoi permessi). Assente nel prototipo
    * e da un server più vecchio: allora decide `canMove` sul client.
@@ -916,6 +921,8 @@ export interface FilterCriteria {
   milestoneIds?: string[];
   /** I clienti di progetto (4 dic 2026); `none` = senza cliente. */
   clientIds?: (string | "none")[];
+  /** I tipi di task del progetto (Wilco 1a); `none` = un'attività senza tipo di progetto. In OR con `types`. */
+  taskTypeIds?: (string | "none")[];
   types?: TaskType[];
   priorities?: TaskPriority[];
   stalled?: boolean;
@@ -934,7 +941,9 @@ export type GroupBy =
   | "department"
   | "milestone"
   | "week"
-  | "project";
+  | "project"
+  // Il tipo di task del progetto (Wilco 1a).
+  | "taskType";
 
 export interface SavedFilter {
   id: string;
@@ -1021,6 +1030,8 @@ export interface NewTaskInput {
   requestId?: string | null;
   /** Il cliente di progetto: vivo e dello stesso progetto (`invalid_client` altrimenti). */
   clientId?: string | null;
+  /** Il tipo di task del progetto: vivo e dello stesso progetto, solo su un'attività (`invalid_task_type`). */
+  taskTypeId?: string | null;
 }
 
 export type TaskPatch = Partial<
@@ -1043,6 +1054,7 @@ export type TaskPatch = Partial<
     | "manualStall"
     | "attachments"
     | "clientId"
+    | "taskTypeId"
   >
 >;
 
@@ -1092,6 +1104,29 @@ export interface ProjectClient {
 /** Un cliente nello stato del prototipo: i contatti sempre, e chi l'ha creato. */
 export interface ProjectClientRecord extends Omit<ProjectClient, "contacts"> {
   contacts: ProjectClientContact[];
+  createdById: string | null;
+}
+
+// --- Tipi di task del progetto (Wilco 1a, 14 dic 2026) ---
+
+/**
+ * Un tipo di task del progetto: un sottotipo dell'«attività» (es. «Fase ·
+ * Budget»). Si archivia, non si elimina; il nome è unico fra i vivi.
+ */
+export interface ProjectTaskType {
+  id: string;
+  projectId: string;
+  name: string;
+  /** L'ordine nel progetto (crescente). */
+  position: number;
+  archivedAt: string | null;
+  /** Quante task lo portano (anche chiuse). */
+  taskCount: number;
+  createdAt: string;
+}
+
+/** Un tipo nello stato del prototipo: senza il conteggio (si deriva), con chi l'ha creato. */
+export interface ProjectTaskTypeRecord extends Omit<ProjectTaskType, "taskCount"> {
   createdById: string | null;
 }
 

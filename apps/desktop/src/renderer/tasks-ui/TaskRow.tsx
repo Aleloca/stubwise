@@ -1,5 +1,6 @@
 import type { MouseEvent, ReactNode } from "react";
 import { ClientMark } from "./ClientMark";
+import { TaskTypeMark } from "./TaskTypeMark";
 import { useTranslation } from "react-i18next";
 import { isOverdue } from "../domain/due";
 import { useProjectStatuses } from "../data/queries";
@@ -96,6 +97,7 @@ export function TaskRow({
   onModifiedClick,
   statusCell,
   assigneeCell,
+  typeColumn = false,
 }: {
   task: Task;
   density?: "compact" | "regular";
@@ -111,6 +113,8 @@ export function TaskRow({
   onModifiedClick?: (task: Task, mods: { range: boolean; toggle: boolean }) => void;
   statusCell?: ReactNode;
   assigneeCell?: ReactNode;
+  /** La colonna del tipo di task del progetto (Wilco 1a): solo dove l'elenco ha l'intestazione «Type». */
+  typeColumn?: boolean;
 }) {
   // «Oggi» avanza nella build app: a mezzanotte si ridisegna.
   useToday();
@@ -162,6 +166,11 @@ export function TaskRow({
             <span className="sr-only">, {t("taskUi.selected")}</span>
           )}
         </button>
+        {typeColumn && (
+          <span className="relative flex w-[120px] shrink-0 @max-[760px]:hidden">
+            {task.taskTypeId && <TaskTypeMark projectId={task.projectId} taskTypeId={task.taskTypeId} />}
+          </span>
+        )}
         <span className="relative flex w-[140px] shrink-0 @max-[560px]:w-4">
           {statusCell ?? <StatusLabel status={status} nameClassName="@max-[560px]:sr-only" />}
         </span>

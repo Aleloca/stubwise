@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { driveFolders, projectClients, projectStatuses, tickets } from "@stubwise/db";
+import { driveFolders, projectClients, projectStatuses, projectTaskTypes, tickets } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import { seedRepository, startTestDb } from "@stubwise/db/testing";
 import {
@@ -174,5 +174,59 @@ describe("parità del filtro per cliente", () => {
     expect(filter.criteria.clientIds).toEqual([acme, "none"]);
     const withSaved = (await listIds(`&clientIds=${acme},none&savedFilterId=${filter.id}`)).map((t) => t.id).sort();
     expect(withSaved).toEqual(all.filter(rule([acme, "none"])).map((t) => t.id).sort());
+  });
+});
+
+// Il tipo base e il tipo di task del progetto (Wilco 1a, review della #215):
+// lo stesso chip, in OR. La query dà le stesse task della regola di `matches`
+// del finto (`types` sul tipo mostrato, OPPURE `taskTypeIds` sul tipo di
+// progetto, `none` = senza), anche da un filtro salvato.
+describe("parità del filtro per tipo (Wilco 1a)", () => {
+  it("`types` e `taskTypeIds` insieme valgono in OR ↔ la regola sulle viste, e col filtro salvato", async () => {
+    const [budget] = await testDb.db.insert(projectTaskTypes).values({ projectId, name: "Budget", position: 1 }).returning();
+    const all0 = await listIds("");
+    // Un quarto bug, un quarto feature, metà attività (metà di queste col tipo Budget).
+    for (const [i, t] of all0.entries()) {
+      const type = i % 4 === 0 ? "bug" : i % 4 === 1 ? "feature" : "task";
+      await testDb.db.update(tickets).set({ type, taskTypeId: type === "task" && i % 2 === 0 ? budget!.id : null }).where(eq(tickets.id, t.id));
+    }
+    const all = await listIds("");
+    // `none` = un'attività senza tipo di progetto (review della #215), non anche bug e feature.
+    const rule = (types: string[], ids: string[]) => (t: (typeof all)[number]) =>
+      types.includes(t.type) || (t.taskType ? ids.includes(t.taskType.id) : t.type === "activity" && ids.includes("none"));
+    const cases: [string[], string[]][] = [
+      [["bug"], [budget!.id]],
+      [["bug"], ["none"]],
+      [["feature", "activity"], [budget!.id]],
+      [[], [budget!.id]],
+      [["bug"], []],
+      [[], ["none"]],
+    ];
+    for (const [types, ids] of cases) {
+      const q = `${types.length ? `&types=${types.join(",")}` : ""}${ids.length ? `&taskTypeIds=${ids.join(",")}` : ""}`;
+      const fromServer = (await listIds(q)).map((t) => t.id).sort();
+      const fromRule = all.filter(rule(types, ids)).map((t) => t.id).sort();
+      expect(fromServer.length, q).toBeGreaterThan(0);
+      expect(fromServer, q).toEqual(fromRule);
+    }
+    // In OR, non in AND: «bug» più «Budget» non è vuoto e li prende entrambi.
+    const both = await listIds(`&types=bug&taskTypeIds=${budget!.id}`);
+    expect(both.some((t) => t.type === "bug") && both.some((t) => t.taskType?.id === budget!.id)).toBe(true);
+    // `none` da solo: nessun bug né feature; con `types=bug`: i bug più le attività senza tipo.
+    const none = await listIds("&taskTypeIds=none");
+    expect(none.every((t) => t.type === "activity" && t.taskType === null)).toBe(true);
+    const bugOrNone = await listIds("&types=bug&taskTypeIds=none");
+    expect(new Set(bugOrNone.map((t) => (t.type === "bug" ? "bug" : t.taskType === null && t.type === "activity" ? "none" : "other")))).toEqual(new Set(["bug", "none"]));
+
+    const saved = await app.inject({
+      method: "POST",
+      url: "/api/filters",
+      headers: { cookie: users.adminCookie },
+      payload: { name: "Per tipo", visibility: "private", criteria: { projectIds: [projectId], types: ["bug"], taskTypeIds: [budget!.id] }, view: "list", groupBy: "taskType" },
+    });
+    expect(saved.statusCode, saved.body).toBe(201);
+    const filter = saved.json() as { id: string };
+    const withSaved = (await listIds(`&types=bug&taskTypeIds=${budget!.id}&savedFilterId=${filter.id}`)).map((t) => t.id).sort();
+    expect(withSaved).toEqual(all.filter(rule(["bug"], [budget!.id])).map((t) => t.id).sort());
   });
 });

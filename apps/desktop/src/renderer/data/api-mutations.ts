@@ -1,5 +1,6 @@
 import { isHiddenId, personMasker } from "./access/hidden";
 import { clientName, isLiveClientOf } from "./projectSettings/clientRefs";
+import { isLiveTaskTypeOf, taskTypeName } from "./projectSettings/taskTypeRefs";
 import { MAX_CONVERSATION_CONTEXTS, sameContext, withContext } from "../domain/claude/contexts";
 import { wouldCycle } from "../domain/decisionLog";
 import { assignedRecipientOf as sharedAssignedRecipientOf, claudePageOutcomeMoveAllowed, planRecipientsOf as sharedPlanRecipientsOf } from "@stubwise/shared";
@@ -384,6 +385,9 @@ function buildTask(me: string, input: NewTaskInput): Task {
   if (input.assigneeId && isDeactivated(input.assigneeId)) throw invalid("assignee");
   // Il cliente di progetto (4 dic 2026): vivo e dello stesso progetto, come sul server.
   if (input.clientId && !isLiveClientOf(project.id, input.clientId)) throw invalid("client");
+  // Il tipo di task del progetto (Wilco 1a): vivo e dello stesso progetto, solo su un'attività.
+  if (input.taskTypeId && ((input.type ?? "activity") !== "activity" || !isLiveTaskTypeOf(project.id, input.taskTypeId)))
+    throw invalid("task_type");
   // Una task nata da una richiesta (decisione del maintainer, 5 dic 2026, come
   // il server): un `clientId` esplicito, anche null, vince; altrimenti eredita
   // il cliente della richiesta se è vivo e dello stesso progetto.
@@ -419,6 +423,7 @@ function buildTask(me: string, input: NewTaskInput): Task {
     priority: input.priority ?? "medium",
     requestId: input.requestId ?? null,
     ...(clientId ? { clientId } : {}),
+    ...(input.taskTypeId ? { taskTypeId: input.taskTypeId } : {}),
     links: [],
     attachments: [],
     manualStall: null,
@@ -511,6 +516,8 @@ const FIELD_LABEL: Partial<Record<keyof TaskPatch, string>> = {
   plannedWeek: "week",
   milestoneId: "milestone",
   clientId: "client",
+  // Il tipo di task del progetto (Wilco 1a) è il campo «tipo», come sul server (D4).
+  taskTypeId: "type",
 };
 
 function describeValue(key: keyof TaskPatch, value: unknown): string | null {
@@ -526,6 +533,8 @@ function describeValue(key: keyof TaskPatch, value: unknown): string | null {
       return state.milestones.find((m) => m.id === value)?.name ?? String(value);
     case "clientId":
       return clientName(value as string) ?? String(value);
+    case "taskTypeId":
+      return taskTypeName(value as string) ?? String(value);
     case "labels":
     case "followerIds":
       return (value as string[]).join(", ");
@@ -552,17 +561,18 @@ const STORED_LINK_KINDS: StoredLinkKind[] = ["blocks", "relates", "parent"];
 function prepareTaskPatch(me: string, task: Task, patch: TaskPatch): Diff[] {
   const keys = (Object.keys(patch) as (keyof TaskPatch)[]).filter((k) => patch[k] !== undefined);
   const diffs: Diff[] = keys
-    // Il cliente assente vale «nessuno»: toglierne uno che non c'è non è un cambio.
+    // Il cliente (e il tipo di task) assente vale «nessuno»: toglierne uno che non c'è non è un cambio.
     .filter((k) =>
-      k === "clientId"
-        ? (task.clientId ?? null) !== (patch.clientId ?? null)
+      k === "clientId" || k === "taskTypeId"
+        ? (task[k] ?? null) !== (patch[k] ?? null)
         : JSON.stringify(task[k]) !== JSON.stringify(patch[k]),
     )
-    .map((key) => ({ key, from: key === "clientId" ? (task.clientId ?? null) : task[key], to: patch[key] }));
+    .map((key) => ({ key, from: key === "clientId" || key === "taskTypeId" ? (task[key] ?? null) : task[key], to: patch[key] }));
   // Il cliente di progetto (4 dic 2026): solo un cliente VIVO dello stesso progetto.
   const clientDiff = diffs.find((d) => d.key === "clientId");
   if (clientDiff && clientDiff.to !== null && !isLiveClientOf(task.projectId, clientDiff.to as string))
     throw invalid("client");
+  taskTypeRule(task, patch, diffs);
   // Seguire sé stessi (o smettere) è di chiunque veda la task; il resto è `tickets.edit`.
   const followOnly =
     diffs.every((d) => d.key === "followerIds") &&
@@ -611,11 +621,53 @@ function prepareTaskPatch(me: string, task: Task, patch: TaskPatch): Diff[] {
   return diffs;
 }
 
+/**
+ * Il tipo di task del progetto (Wilco 1a), con la regola del server
+ * (`taskTypeWrite` di `@stubwise/notifications` e il trigger del DB): un tipo
+ * vale solo su un'attività ed è VIVO dello stesso progetto; scelto su un bug o
+ * una funzionalità porta la task ad attività (D1); un tipo neutro diverso
+ * dall'attività toglie il tipo di progetto.
+ */
+function taskTypeRule(task: Task, patch: TaskPatch, diffs: Diff[]): void {
+  if (patch.taskTypeId && patch.type !== undefined && patch.type !== "activity") throw invalid("task_type");
+  const typeDiff = diffs.find((d) => d.key === "type");
+  const taskTypeDiff = diffs.find((d) => d.key === "taskTypeId");
+  if (taskTypeDiff && taskTypeDiff.to !== null) {
+    if (!isLiveTaskTypeOf(task.projectId, taskTypeDiff.to as string)) throw invalid("task_type");
+    if (task.type !== "activity" && !typeDiff) diffs.push({ key: "type", from: task.type, to: "activity" });
+  } else if (typeDiff && typeDiff.to !== "activity" && task.taskTypeId && !taskTypeDiff) {
+    diffs.push({ key: "taskTypeId", from: task.taskTypeId, to: null });
+  }
+}
+
 function commitTaskPatch(me: string, task: Task, diffs: Diff[]): void {
   if (diffs.length === 0) return;
   const at = now();
   const oldFamily = familyOf(task);
+  // Il cambio di tipo di progetto è UNA voce «tipo» col nome (D4), come sul server.
+  const taskTypeDiff = diffs.find((d) => d.key === "taskTypeId");
+  const typeBefore = task.type;
+  const typeAfter = (diffs.find((d) => d.key === "type")?.to as Task["type"] | undefined) ?? task.type;
   for (const { key, from, to } of diffs) {
+    if (key === "type" && taskTypeDiff) {
+      task.type = to as Task["type"];
+      continue;
+    }
+    if (key === "taskTypeId") {
+      state.activity.push({
+        id: newId("act"),
+        taskId: task.id,
+        kind: "field_change",
+        authorId: me,
+        at,
+        field: "type",
+        from: from ? (taskTypeName(from as string) ?? String(from)) : typeBefore,
+        to: to ? (taskTypeName(to as string) ?? String(to)) : typeAfter,
+        ...activityMark(),
+      });
+      task.taskTypeId = to as string | null;
+      continue;
+    }
     state.activity.push({
       id: newId("act"),
       taskId: task.id,

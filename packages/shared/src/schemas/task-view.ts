@@ -6,6 +6,7 @@ import { UI_TASK_TYPES } from "../tasks/types.js";
 import { isIsoWeek } from "../tasks/weeks.js";
 import { viaClaudeShape } from "./actor.js";
 import { clientRefSchema } from "./client-ref.js";
+import { taskTypeRefSchema } from "./task-type-ref.js";
 import { itemClosureSchema } from "./closures.js";
 import { productOriginSchema } from "./product-docs.js";
 import { ticketPrioritySchema } from "./ticket.js";
@@ -218,6 +219,8 @@ export const taskViewSchema = z.object({
   closure: itemClosureSchema.optional(),
   /** Il cliente di progetto per cui è la task (4 dic 2026), solo interno. Additivo. */
   client: clientRefSchema.nullable().default(null),
+  /** Il tipo di task del progetto (Wilco 1a), solo su un'attività. Additivo. */
+  taskType: taskTypeRefSchema.nullable().default(null),
 });
 export type TaskViewData = z.infer<typeof taskViewSchema>;
 
@@ -535,6 +538,12 @@ export const taskPatchSchema = z
     priority: ticketPrioritySchema,
     /** Il cliente di progetto (4 dic 2026): uno vivo dello stesso progetto, o null per toglierlo. Vale anche per la PATCH di massa. */
     clientId: z.string().uuid().nullable(),
+    /**
+     * Il tipo di task del progetto (Wilco 1a): uno vivo dello stesso progetto, o
+     * null per toglierlo. Un tipo porta la task ad «attività» (`type` assente o
+     * `activity`; con un altro `type` è 400). Vale anche per la PATCH di massa.
+     */
+    taskTypeId: z.string().uuid().nullable(),
   })
   .partial();
 export type TaskPatch = z.infer<typeof taskPatchSchema>;
@@ -559,6 +568,8 @@ export const newTaskBodySchema = z.object({
   chatMessageId: z.string().uuid().optional(),
   /** Il cliente di progetto (4 dic 2026): uno vivo dello stesso progetto. */
   clientId: z.string().uuid().nullable().optional(),
+  /** Il tipo di task del progetto (Wilco 1a): uno vivo dello stesso progetto, solo con `type: activity`. */
+  taskTypeId: z.string().uuid().nullable().optional(),
 });
 export type NewTaskBody = z.infer<typeof newTaskBodySchema>;
 
@@ -593,6 +604,8 @@ export const taskListQuerySchema = z.object({
   priorities: csv(ticketPrioritySchema).optional(),
   /** Il cliente di progetto (4 dic 2026); `none` = senza cliente. */
   clientIds: csv(z.union([z.string().uuid(), z.literal("none")])).optional(),
+  /** Il tipo di task del progetto (Wilco 1a); `none` = un'attività senza tipo di progetto. In OR con `types`. */
+  taskTypeIds: csv(z.union([z.string().uuid(), z.literal("none")])).optional(),
   stalled: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
   text: z.string().max(500).optional(),
   periodField: periodFieldSchema.optional(),

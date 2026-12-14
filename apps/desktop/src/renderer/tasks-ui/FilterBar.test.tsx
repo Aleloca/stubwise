@@ -160,3 +160,36 @@ describe("FilterBar: cliente di progetto (4 dic 2026)", () => {
     expect(screen.queryByRole("menuitem", { name: "Client" })).toBeNull();
   });
 });
+
+describe("FilterBar: tipo di task del progetto (Wilco 1a, D7)", () => {
+  it("con un progetto: «Type» offre anche «No task type» e i tipi, l'archiviato con l'etichetta", async () => {
+    const onChange = vi.fn();
+    renderWithData(<Harness initial={{}} lockedProjectId="prj-mkx" onChange={onChange} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Add a filter" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Type" }));
+    const menu = await screen.findByRole("menu", { name: /Type/ });
+    expect(await within(menu).findByRole("menuitemcheckbox", { name: "Print (archived)" })).toBeInTheDocument();
+    await userEvent.click(within(menu).getByRole("menuitemcheckbox", { name: "Creative" }));
+    expect(onChange).toHaveBeenLastCalledWith({ taskTypeIds: ["ptt-mkx-creative"] });
+  });
+
+  it("con più progetti restano solo bug, funzionalità e attività", async () => {
+    renderWithData(<Harness initial={{ projectIds: ["prj-aud", "prj-mkx"] }} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Add a filter" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Type" }));
+    const menu = await screen.findByRole("menu", { name: /Type/ });
+    expect(within(menu).getByRole("menuitemcheckbox", { name: "Bug" })).toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitemcheckbox", { name: "Creative" })).toBeNull();
+  });
+});
+
+describe("FilterBar: il tipo di progetto non resta attivo su più progetti (review della #215)", () => {
+  it("aggiungendo un secondo progetto `taskTypeIds` si toglie, il tipo base resta", async () => {
+    const onChange = vi.fn();
+    renderWithData(<Harness initial={{ projectIds: ["prj-mkx"], types: ["bug"], taskTypeIds: ["ptt-mkx-brief"] }} onChange={onChange} />);
+    await userEvent.click(await screen.findByRole("button", { name: /^Project/ }));
+    const menu = await screen.findByRole("menu", { name: /Project/ });
+    await userEvent.click(await within(menu).findByRole("menuitemcheckbox", { name: /AUD/ }));
+    expect(onChange).toHaveBeenLastCalledWith({ projectIds: ["prj-mkx", "prj-aud"], types: ["bug"] });
+  });
+});

@@ -96,6 +96,7 @@ function makeClient() {
     getTicket: vi.fn().mockResolvedValue({ appPath: TASK_PATH }),
     listPeople: vi.fn(),
     getMe: vi.fn(),
+    listProjectTaskTypes: vi.fn(),
   };
 }
 
@@ -191,6 +192,25 @@ describe("create_ticket", () => {
     expect(res.isError).toBe(true);
     expect(firstText(res)).toContain("nessuna persona «giulia»");
     expect(client.createTicket).not.toHaveBeenCalled();
+  });
+
+  it("Wilco 1a: un tipo di task ATTIVO per nome va col ticket; su un bug, archiviato o sconosciuto è un errore, nessun ticket", async () => {
+    const client = makeClient();
+    client.getProjectBySlug.mockResolvedValue(fakeProject({ slug: "acme" }));
+    client.listProjectTaskTypes.mockResolvedValue([
+      { id: "tt-budget", name: "Fase · Budget", archivedAt: null },
+      { id: "tt-old", name: "Fase · Vecchia", archivedAt: "2026-12-01T00:00:00.000Z" },
+    ]);
+    client.createTicket.mockResolvedValue(fakeTicket({ type: "task", number: 9 }));
+    const { ctx } = makeCtx(client);
+    const res = await tool("create_ticket").handler({ project: "acme", title: "Budget", taskType: "fase · budget" }, ctx);
+    expect(client.createTicket).toHaveBeenCalledWith(expect.objectContaining({ type: "task", taskTypeId: "tt-budget" }));
+    expect(firstText(res)).toContain("Fase · Budget");
+    for (const args of [{ taskType: "Fase · Budget", type: "bug" }, { taskType: "Fase · Vecchia" }, { taskType: "Zeta" }]) {
+      const bad = await tool("create_ticket").handler({ project: "acme", title: "No", ...args }, ctx);
+      expect(bad.isError, JSON.stringify(args)).toBe(true);
+    }
+    expect(client.createTicket).toHaveBeenCalledTimes(1);
   });
 
   it("senza progetto risolvibile ritorna errore che chiede il progetto e non crea il ticket", async () => {

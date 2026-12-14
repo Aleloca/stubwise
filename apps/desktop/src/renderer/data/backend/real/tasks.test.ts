@@ -104,6 +104,22 @@ describe("il cliente di progetto (4 dic 2026)", () => {
   });
 });
 
+describe("il tipo di task del progetto (Wilco 1a)", () => {
+  const TYPE = "66666666-6666-4666-8666-666666666666";
+  it("la vista senza `taskType` (server di prima) dà null; con, l'id; la patch lo manda", async () => {
+    const { seen } = installFakeServer({
+      [`PATCH /api/tasks/${TICKET_ID}`]: () =>
+        seen.length === 1
+          ? { body: serverTask() }
+          : { body: serverTask({ taskType: { id: TYPE, name: "Fase · Budget", archived: false } }) },
+    });
+    // La fixture del server non ha `taskType` apposta: è la prova della difesa.
+    expect((await updateTask(TICKET_ID, { title: "x" })).taskTypeId).toBeNull();
+    expect((await updateTask(TICKET_ID, { taskTypeId: TYPE })).taskTypeId).toBe(TYPE);
+    expect(seen[1]!.body).toEqual({ taskTypeId: TYPE });
+  });
+});
+
 describe("collegamenti e allegati sulle rotte di oggi", () => {
   it("relates diventa relates_to e ritorno", async () => {
     const { seen } = installFakeServer({

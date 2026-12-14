@@ -35,7 +35,7 @@ import {
 } from "../tasks/pickers";
 import { CloseIcon, PlusIcon, ghostButton } from "./parts";
 import { TaskMoreMenu } from "./TaskMoreMenu";
-import { useProjectClients } from "../../data/queries/projectSettings";
+import { useProjectClients, useProjectTaskTypes } from "../../data/queries/projectSettings";
 import { useToday } from "../../data/clock";
 
 /** Il bottone-valore di un campo modificabile: il valore com'è, tinta e freccia al passaggio. */
@@ -360,6 +360,15 @@ export function TaskHeader({
       ? t("clients.field.archivedMark", { name: client.name })
       : client.name
     : null;
+  // Il tipo di task del progetto (Wilco 1a): anche gli archiviati, per il nome di uno che c'era.
+  const taskTypesResult = useProjectTaskTypes(task.projectId, { includeArchived: true }).data;
+  const taskTypes = taskTypesResult && taskTypesResult.ok ? taskTypesResult.items : [];
+  const taskType = taskTypes.find((x) => x.id === task.taskTypeId);
+  const typeName = taskType
+    ? taskType.archivedAt
+      ? t("taskTypes.archivedMark", { name: taskType.name })
+      : taskType.name
+    : t(`taskDetail.types.${task.type}`);
   // Da tutte le persone, non dai membri: un assegnatario disattivato non è più fra chi si assegna.
   const assignee = usePeople().data?.find((p) => p.id === task.assigneeId);
   const following = task.followerIds.includes(me);
@@ -642,26 +651,50 @@ export function TaskHeader({
 
         <MenuField
           label={t("taskDetail.fields.type")}
-          name={t(`taskDetail.types.${task.type}`)}
-          value={<span>{t(`taskDetail.types.${task.type}`)}</span>}
+          name={typeName}
+          value={<span>{typeName}</span>}
           canEdit={canEdit}
           menuLabel={t("taskDetail.fields.typeMenu", { code: task.code })}
         >
           {(close) => (
-            <MenuGroup>
-              {TASK_TYPES.map((type) => (
-                <RadioItem
-                  key={type}
-                  checked={type === task.type}
-                  onSelect={() => {
-                    close();
-                    if (type !== task.type) change(task, { type });
-                  }}
-                >
-                  {t(`taskDetail.types.${type}`)}
-                </RadioItem>
-              ))}
-            </MenuGroup>
+            <>
+              <MenuGroup>
+                {TASK_TYPES.map((type) => (
+                  <RadioItem
+                    key={type}
+                    checked={type === task.type && !task.taskTypeId}
+                    onSelect={() => {
+                      close();
+                      // «Attività» su una task con un tipo di progetto toglie il tipo; bug e
+                      // funzionalità lo tolgono da sé (la regola del server).
+                      if (type === "activity" && task.taskTypeId) change(task, { taskTypeId: null });
+                      else if (type !== task.type) change(task, { type });
+                    }}
+                  >
+                    {t(`taskDetail.types.${type}`)}
+                  </RadioItem>
+                ))}
+              </MenuGroup>
+              {/* I tipi di task del progetto (Wilco 1a): sottotipi dell'attività, solo i vivi. */}
+              {taskTypes.some((x) => !x.archivedAt) && (
+                <MenuGroup label={t("taskTypes.group")}>
+                  {taskTypes
+                    .filter((x) => !x.archivedAt)
+                    .map((x) => (
+                      <RadioItem
+                        key={x.id}
+                        checked={x.id === task.taskTypeId}
+                        onSelect={() => {
+                          close();
+                          if (x.id !== task.taskTypeId) change(task, { taskTypeId: x.id });
+                        }}
+                      >
+                        {x.name}
+                      </RadioItem>
+                    ))}
+                </MenuGroup>
+              )}
+            </>
           )}
         </MenuField>
 

@@ -9729,3 +9729,31 @@ deploy o di un rollback che la tocca.
   **Limiti noti** (nel registro dei rimandi): mese a puntini (un evento si
   apre in due tocchi), `data-touch-exempt`, il ▾ di Drive, Automazioni e
   Docs.
+
+- **«Wilco, fetta 1a: i tipi di task del progetto» (14 dic 2026)**:
+  ramo `feat/wilco-1a-tipi-task`, PR #215. Design §A di
+  `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-14-wilco-1a-tipi-task-plan.md`, regole
+  `docs/invariants/task-types.md`. Tabella `project_task_types`,
+  `tickets.task_type_id` con FK composta sul progetto e trigger
+  `tickets_task_type` che azzera il tipo quando `type <> 'task'`; rotte
+  `/api/projects/:id/task-types` (crea, rinomina, archivia, riordina con
+  `project.settings.manage`), tipo su `/api/tasks` e `/api/tickets`, filtro
+  `taskTypeIds` e `groupBy=taskType`; MCP e desktop.
+
+  **Migrazione 0265, additiva con un trigger nuovo** (e `taskType` nei
+  campi pubblici di `tickets_data_event`, CHECK di `task_filters.group_by`
+  allargato). Nessuna env. Changeset di `@stubwise/mcp` e
+  `@stubwise/claude-plugin`: dopo il merge verificare Release
+  (`npm view @stubwise/mcp version` e il commit di versione su `main`).
+
+  **Ordine**: backup del DB, poi **`server`** (healthy e 0265 applicata),
+  poi **`caddy`**. Il worker non cambia (il trigger vale anche per le sue
+  scritture di `type`).
+
+  **Rollback**: discesa d'immagine del server sicura con la colonna
+  presente, a UNA condizione: un filtro salvato con `group_by = 'taskType'`
+  fa fallire `/api/filters` sul server vecchio. Prima di scendere:
+  `update task_filters set group_by = 'none' where group_by = 'taskType';`.
+  Caddy scende **insieme** al server. Tabella, colonna e trigger restano,
+  inerti: non si toglie la migrazione.

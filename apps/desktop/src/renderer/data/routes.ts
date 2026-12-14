@@ -174,6 +174,8 @@ export const PROJECT_SETTINGS_SECTIONS = [
   { id: "members" },
   // Clienti di progetto (fetta 2 di clienti e cartelle del Drive, 4 dic 2026).
   { id: "clients" },
+  // Tipi di task del progetto (Wilco 1a, 14 dic 2026).
+  { id: "task-types" },
   { id: "ai" },
   { id: "automations" },
   { id: "repositories" },
@@ -522,6 +524,8 @@ export const GROUP_BYS = [
   "week",
   // Solo fuori da un progetto (filtri salvati su più progetti).
   "project",
+  // Il tipo di task del progetto (Wilco 1a).
+  "taskType",
 ] as const satisfies readonly GroupBy[];
 
 /** Le pagine che mostrano un insieme di task: accettano `view`, `group`, `filters`. */
@@ -581,7 +585,7 @@ export function isAppRoute(route: string): boolean {
   // Il dettaglio di un server (area 8b): `#/p/STW/servers/SRV-2` (codice d'istanza).
   if (/^p\/[A-Z][A-Z0-9]{1,5}\/servers\/SRV-\d+$/.test(path)) return true;
   // Le sezioni di Settings (area 9a): `#/p/ACQ/settings/members`.
-  const settings = /^p\/[A-Z][A-Z0-9]{1,5}\/settings\/([a-z]+)$/.exec(path);
+  const settings = /^p\/[A-Z][A-Z0-9]{1,5}\/settings\/([a-z][a-z-]*)$/.exec(path);
   if (settings) return isProjectSettingsSection(settings[1]!);
   const p = /^p\/([A-Z][A-Z0-9]{1,5})(?:\/([a-z]+))?$/.exec(path);
   if (!p) return false;

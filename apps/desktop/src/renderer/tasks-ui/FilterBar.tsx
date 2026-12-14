@@ -1,5 +1,5 @@
 import { featureIntegrated } from "../data/integration";
-import { useProjectClients } from "../data/queries/projectSettings";
+import { useProjectClients, useProjectTaskTypes } from "../data/queries/projectSettings";
 import { isHiddenId } from "../data/access/hiddenId";
 import { isAssignableIn } from "../data/assignable";
 import { useRef, useState, type ReactNode } from "react";
@@ -77,7 +77,8 @@ const KEYS: Record<Criterion, (keyof FilterCriteria)[]> = {
   size: ["sizes"],
   milestone: ["milestoneIds"],
   client: ["clientIds"],
-  type: ["types"],
+  // Il tipo neutro e il tipo di task del progetto (Wilco 1a, D7) stanno nello stesso chip.
+  type: ["types", "taskTypeIds"],
   priority: ["priorities"],
   stalled: ["stalled"],
   period: ["period"],
@@ -412,13 +413,23 @@ export function FilterBar({
   // I clienti di progetto (4 dic 2026): sono di UN progetto, il criterio c'è solo con un progetto.
   const clientsResult = useProjectClients(singleProjectId ?? "", { includeArchived: true }).data;
   const clients = clientsResult && clientsResult.ok ? clientsResult.items : [];
+  // I tipi di task del progetto (Wilco 1a, D7): come i clienti, solo dentro un progetto; gli archiviati con l'etichetta.
+  const taskTypesResult = useProjectTaskTypes(singleProjectId ?? "", { includeArchived: true }).data;
+  const taskTypes = taskTypesResult && taskTypesResult.ok ? taskTypesResult.items : [];
+  const taskTypeLabel = (x: { name: string; archivedAt: string | null }) =>
+    x.archivedAt ? t("taskTypes.archivedMark", { name: x.name }) : x.name;
   const me = useViewer().viewer.personId;
   const statusSummary = useStatusSummary(value, singleProjectId);
 
   function update(patch: Partial<FilterCriteria>) {
     const next = clean({ ...value, ...patch });
     const withLock = lockedProjectId ? { ...next, projectIds: [lockedProjectId] } : next;
-    if (!canUseStatusIds(withLock)) delete next.statusIds;
+    if (!canUseStatusIds(withLock)) {
+      delete next.statusIds;
+      // I tipi di task sono di UN progetto (review della #215): su più progetti il
+      // menu non li mostra, quindi non restano attivi e invisibili.
+      delete next.taskTypeIds;
+    }
     onChange(next);
   }
 
@@ -482,7 +493,14 @@ export function FilterBar({
         id === "none" ? t("clients.field.none") : clients.find((c) => c.id === id)?.name,
       ),
     ),
-    type: summary((value.types ?? []).map((x) => t(`taskDetail.types.${x}`))),
+    type: summary([
+      ...(value.types ?? []).map((x) => t(`taskDetail.types.${x}`)),
+      ...(value.taskTypeIds ?? []).map((id) => {
+        if (id === "none") return t("taskTypes.filterNone");
+        const x = taskTypes.find((tt) => tt.id === id);
+        return x ? taskTypeLabel(x) : undefined;
+      }),
+    ]),
     priority: summary((value.priorities ?? []).map((x) => t(`taskDetail.priorities.${x}`))),
     stalled:
       value.stalled === undefined
@@ -610,17 +628,38 @@ export function FilterBar({
       </MenuGroup>
     ),
     type: () => (
-      <MenuGroup>
-        {TASK_TYPES.map((x) => (
-          <CheckItem
-            key={x}
-            checked={value.types?.includes(x) ?? false}
-            onToggle={() => update({ types: toggle(value.types, x) })}
-          >
-            {t(`taskDetail.types.${x}`)}
-          </CheckItem>
-        ))}
-      </MenuGroup>
+      <>
+        <MenuGroup>
+          {TASK_TYPES.map((x) => (
+            <CheckItem
+              key={x}
+              checked={value.types?.includes(x) ?? false}
+              onToggle={() => update({ types: toggle(value.types, x) })}
+            >
+              {t(`taskDetail.types.${x}`)}
+            </CheckItem>
+          ))}
+        </MenuGroup>
+        {singleProjectId && taskTypes.length > 0 && (
+          <MenuGroup label={t("taskTypes.group")}>
+            <CheckItem
+              checked={value.taskTypeIds?.includes("none") ?? false}
+              onToggle={() => update({ taskTypeIds: toggle(value.taskTypeIds, "none") })}
+            >
+              {t("taskTypes.filterNone")}
+            </CheckItem>
+            {taskTypes.map((x) => (
+              <CheckItem
+                key={x.id}
+                checked={value.taskTypeIds?.includes(x.id) ?? false}
+                onToggle={() => update({ taskTypeIds: toggle(value.taskTypeIds, x.id) })}
+              >
+                <span className="truncate">{taskTypeLabel(x)}</span>
+              </CheckItem>
+            ))}
+          </MenuGroup>
+        )}
+      </>
     ),
     priority: () => (
       <MenuGroup>

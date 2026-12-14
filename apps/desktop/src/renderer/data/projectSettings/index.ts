@@ -114,3 +114,11 @@ export {
 } from "./clients";
 // Chiavi API del progetto (API pubbliche, fetta 1).
 export { listProjectApiKeys } from "./apiKeys";
+// Tipi di task del progetto (Wilco 1a, 14 dic 2026).
+export {
+  archiveProjectTaskType,
+  createProjectTaskType,
+  listProjectTaskTypes,
+  reorderProjectTaskTypes,
+  updateProjectTaskType,
+} from "./taskTypes";

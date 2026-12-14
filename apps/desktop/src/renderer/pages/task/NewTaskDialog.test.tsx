@@ -182,3 +182,25 @@ describe("il cliente nella trasformazione di una richiesta (5 dic 2026)", () => 
     expect(created()!.clientId ?? null).toBeNull();
   });
 });
+
+describe("il tipo di task del progetto nella task nuova (Wilco 1a, D5)", () => {
+  it("in un progetto coi tipi il campo offre «Activity» e i tipi vivi; la task nasce con il tipo", async () => {
+    renderAt("/p/MKX/tasks?newTask=1&project=MKX", "p-giulia");
+    const dialog = await screen.findByRole("dialog", { name: "New task" });
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "Title" }), "Brief di giugno");
+    await userEvent.click(await within(dialog).findByRole("button", { name: /^Type/ }));
+    const menu = await screen.findByRole("menu");
+    expect(within(menu).getByRole("menuitemradio", { name: "Activity" })).toBeInTheDocument();
+    expect(within(menu).queryByRole("menuitemradio", { name: /Print/ })).toBeNull();
+    await userEvent.click(within(menu).getByRole("menuitemradio", { name: "Brief" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create task" }));
+    await waitFor(() => expect(state.tasks.find((t) => t.title === "Brief di giugno")).toMatchObject({ type: "activity", taskTypeId: "ptt-mkx-brief" }));
+  });
+
+  it("in un progetto senza tipi il campo non c'è", async () => {
+    renderAt("/p/AUD/tasks?newTask=1&project=AUD", "p-laura");
+    const dialog = await screen.findByRole("dialog", { name: "New task" });
+    await within(dialog).findByRole("button", { name: /^Project/ });
+    expect(within(dialog).queryByRole("button", { name: /^Type/ })).toBeNull();
+  });
+});

@@ -8,6 +8,7 @@ import {
   useStalled,
   useStatusesOf,
 } from "../../data/queries";
+import { useTaskTypesOf } from "../../data/queries/projectSettings";
 import type { FilterCriteria, Task } from "../../data/types";
 import type { Stall } from "../../domain/stalled";
 import { weekLabel } from "../../domain/weeks";
@@ -56,6 +57,8 @@ export function useGroupContextState(
   const departments = departmentsQuery.data;
   const milestones = milestonesQuery.data;
   const projects = projectsQuery.data;
+  // I tipi di task (Wilco 1a): lettura accessoria, non trattiene la pagina.
+  const taskTypes = useTaskTypesOf(projectIds);
 
   const ctx = useMemo((): GroupContext | undefined => {
     if (!statuses || !people || !departments || !milestones || !projects) return undefined;
@@ -66,11 +69,14 @@ export function useGroupContextState(
       departments,
       milestones: milestones.filter((m) => wanted.has(m.projectId)),
       projects: projects.filter((p) => wanted.has(p.id)),
+      taskTypes,
       labels: {
         all: t("tasks.groups.all"),
         noAssignee: t("tasks.groups.noAssignee"),
         noMilestone: t("tasks.groups.noMilestone"),
         noWeek: t("tasks.groups.noWeek"),
+        noTaskType: t("tasks.groups.noTaskType"),
+        archivedTaskType: (name) => t("taskTypes.archivedMark", { name }),
         other: t("tasks.groups.other"),
         family: (f) => t(`taskUi.families.${f}`),
         week: (w) =>
@@ -79,7 +85,7 @@ export function useGroupContextState(
         person: (p) => personName(t, p),
       },
     };
-  }, [statuses, people, departments, milestones, projects, projectIds, t, i18n.language]);
+  }, [statuses, people, departments, milestones, projects, projectIds, taskTypes, t, i18n.language]);
 
   const queries = [peopleQuery, departmentsQuery, milestonesQuery, projectsQuery];
   return {

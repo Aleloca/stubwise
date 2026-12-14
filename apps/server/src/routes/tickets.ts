@@ -1,5 +1,5 @@
 import { appPath } from "@stubwise/shared";
-import { projectCodeOf, promotePendingForTicket } from "@stubwise/notifications";
+import { projectCodeOf, promotePendingForTicket, TaskTypeGoneError, taskTypeWrite } from "@stubwise/notifications";
 import {
   answerBodySchema,
   inboxActionErrorSchema,
@@ -91,6 +91,8 @@ const createTicketBodySchema = z.object({
   priority: ticketPrioritySchema.default("medium"),
   assigneeId: z.uuid().optional(),
   labels: labelsSchema.optional(),
+  /** Il tipo di task del progetto (Wilco 1a): uno vivo del progetto, solo con `type: task`. */
+  taskTypeId: z.uuid().nullable().optional(),
 });
 
 const updateTicketBodySchema = z.object({
@@ -104,6 +106,12 @@ const updateTicketBodySchema = z.object({
   // Milestone del ticket; null = nessuna milestone (azzeramento).
   milestoneId: z.uuid().nullable().optional(),
   labels: labelsSchema.optional(),
+  /**
+   * Il tipo di task del progetto (Wilco 1a): uno vivo del progetto, o null per
+   * toglierlo. Porta il ticket a `task`; con un altro `type` è 400. Un `type`
+   * diverso da `task` senza `taskTypeId` toglie il tipo (lo fa il DB).
+   */
+  taskTypeId: z.uuid().nullable().optional(),
 });
 
 const listTicketsQuerySchema = z.object({
@@ -467,7 +475,10 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
       },
     },
     async (request, reply) => {
-      const { projectId, title, body, type, priority, assigneeId, labels } = request.body;
+      const { projectId, title, body, type, priority, assigneeId, labels, taskTypeId } = request.body;
+      // Il tipo di task del progetto (Wilco 1a): la stessa regola di `/api/tasks`.
+      const taskType = await taskTypeWrite(app.db, projectId, null, { taskTypeId, type });
+      if (!taskType.ok) return apiError(reply, 400, "invalid_task_type", "Choose an active task type of this project, on a task");
       if (assigneeId !== undefined) {
         const state = await assigneeState(app.db, assigneeId);
         if (state === "missing") return apiError(reply, 400, "assignee_not_found", "Assignee not found");
@@ -488,6 +499,8 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
         // createTicket). L'agente sceglierà da sé i repo da toccare.
         let diverted = false;
         const ticket = await app.db.transaction(async (tx) => {
+          // Il tipo di task di nuovo DENTRO la transazione, con la riga bloccata (review della #215).
+          if (taskTypeId && !(await taskTypeWrite(tx, projectId, null, { taskTypeId, type })).ok) throw new TaskTypeGoneError();
           const created = await createTicket(tx, {
             projectId,
             title,
@@ -501,6 +514,8 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
             labels,
             requestedByUserId: request.user!.id,
             actorId: request.user!.id,
+            // Nell'INSERT (review della #215): `task.created` porta già il tipo.
+            ...(taskType.set.taskTypeId ? { taskTypeId: taskType.set.taskTypeId } : {}),
           });
           // Feedback/feature su progetto con backlogEnabled → job intake nel
           // backlog di discovery. La creazione manuale non ha mai accodato
@@ -554,6 +569,9 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
       } catch (error) {
         if (error instanceof ProjectNotFoundError) {
           return apiError(reply, 404, "project_not_found", "Project not found");
+        }
+        if (error instanceof TaskTypeGoneError) {
+          return apiError(reply, 400, "invalid_task_type", "Choose an active task type of this project, on a task");
         }
         // Finestra TOCTOU: l'utente verificato sopra può sparire prima
         // dell'insert; la FK su assignee_id lo segnala a posteriori.
@@ -1112,6 +1130,9 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
           }
           if (result.error === "ticket_not_found") {
             return apiError(reply, 404, "ticket_not_found", "Ticket not found");
+          }
+          if (result.error === "invalid_task_type") {
+            return apiError(reply, 400, "invalid_task_type", "Choose an active task type of this project, on a task");
           }
           return apiError(
             reply,

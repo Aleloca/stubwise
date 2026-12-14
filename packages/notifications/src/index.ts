@@ -31,6 +31,7 @@ export * from "./backlog-intake.js";
 export * from "./comment-write.js";
 export * from "./mail-proposal-actions.js";
 export * from "./ticket-patch.js";
+export * from "./task-types.js";
 export {
   ASSIGNED_NOTICE_ON_CREATE,
   assignedOnCreateRecipient,

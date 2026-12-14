@@ -539,6 +539,7 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «Il sito comodo dal telefono, tappa 3: pianificare» (11 dic 2026; solo caddy, nessuna migrazione né env; rollback d'immagine sicuro)
   - «Il sito comodo dal telefono, tappa 4: il resto del progetto» (11 dic 2026; solo caddy, nessuna migrazione né env; rollback d'immagine sicuro)
   - «Il sito comodo dal telefono, tappa 5: configurazione, Cassaforte e ingresso» (14 dic 2026; solo caddy, nessuna migrazione né env; rollback d'immagine sicuro)
+  - «Wilco, fetta 1a: i tipi di task del progetto» (14 dic 2026; migrazione 0265 additiva con un trigger, backup, server poi caddy, worker invariato, changeset dell'MCP; rollback del server sicuro dopo aver riportato a `none` i filtri salvati con `group_by = 'taskType'`, caddy insieme)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.
@@ -626,6 +627,12 @@ una voce ti riguarda.
   - I contatti li vede solo chi gestisce il progetto, e non entrano nel registro.
   - La cartella del cliente nasce col cliente, e lo segue.
   - Il cliente su task e richieste: solo dello stesso progetto (chi aggiunge lo spostamento di progetto azzera `client_id`).
+- **Tipi di task del progetto → `docs/invariants/task-types.md`** (14 dic 2026, Wilco 1a):
+  - Un tipo di progetto è un sottotipo dell'attività, e lo tiene un trigger che AZZERA (non un CHECK); una regola sola per le scritture, `taskTypeWrite`.
+  - FK composta sul progetto, come il cliente (chi aggiunge lo spostamento di progetto azzera `task_type_id`).
+  - Si archivia, non si elimina e non si riattiva.
+  - Nei filtri salvati il tipo è una restrizione.
+  - Storia e webhook: `type_changed` col nome, `taskType` nei campi pubblici di `tickets_data_event`.
 - **Chiavi API → `docs/invariants/api-keys.md`** (7 dic 2026):
   - Una chiave è un utente di servizio (`is_api_key`), mai una persona, e il test di registro lo tiene.
   - Il perimetro è una fonte della vista `project_access`; chi legge persone usa `projectAccessRowCounts`.

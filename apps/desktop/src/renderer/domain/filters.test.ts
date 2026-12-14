@@ -81,6 +81,31 @@ describe("matches", () => {
     expect(ok(makeTask({ clientId: "c1" }), { clientIds: [] })).toBe(true);
   });
 
+  it("tipo di task del progetto (Wilco 1a): un id, più id, e «none» = senza tipo", () => {
+    expect(ok(makeTask({ taskTypeId: "tt1" }), { taskTypeIds: ["tt1"] })).toBe(true);
+    expect(ok(makeTask({ taskTypeId: "tt2" }), { taskTypeIds: ["tt1"] })).toBe(false);
+    // `none` = un'attività senza tipo di progetto: non i bug né le feature (review della #215).
+    expect(ok(makeTask({ type: "activity" }), { taskTypeIds: ["none"] })).toBe(true);
+    expect(ok(makeTask({ type: "bug" }), { taskTypeIds: ["none"] })).toBe(false);
+    expect(ok(makeTask({ type: "feature" }), { taskTypeIds: ["none"] })).toBe(false);
+    expect(ok(makeTask({ taskTypeId: "tt1" }), { taskTypeIds: ["none"] })).toBe(false);
+    expect(ok(makeTask({ taskTypeId: "tt1" }), { taskTypeIds: ["none", "tt1"] })).toBe(true);
+  });
+
+  it("tipo base e tipo di progetto nello stesso chip valgono in OR (review della #215)", () => {
+    const c = { types: ["bug" as const], taskTypeIds: ["tt1"] };
+    expect(ok(makeTask({ type: "bug" }), c)).toBe(true);
+    expect(ok(makeTask({ type: "activity", taskTypeId: "tt1" }), c)).toBe(true);
+    expect(ok(makeTask({ type: "activity" }), c)).toBe(false);
+    expect(ok(makeTask({ type: "feature" }), c)).toBe(false);
+    // `none` col tipo base: i bug, più le attività senza tipo di progetto; non le feature.
+    const withNone = { types: ["bug" as const], taskTypeIds: ["none"] };
+    expect(ok(makeTask({ type: "bug" }), withNone)).toBe(true);
+    expect(ok(makeTask({ type: "activity" }), withNone)).toBe(true);
+    expect(ok(makeTask({ type: "feature" }), withNone)).toBe(false);
+    expect(ok(makeTask({ type: "activity", taskTypeId: "tt1" }), withNone)).toBe(false);
+  });
+
   it("ferme: true prende le ferme, false le non ferme", () => {
     const s = makeTask({ id: "stalled" });
     const n = makeTask({ id: "fine" });
