@@ -15,7 +15,13 @@ import {
   useTasks,
 } from "../../data/queries";
 import { featureIntegrated } from "../../data/integration";
-import type { MailProposalSeemsDone, MailProposalView, Person, Project, ProposedAction } from "../../data/types";
+import type {
+  MailProposalSeemsDone,
+  MailProposalView,
+  Person,
+  Project,
+  ProposedAction,
+} from "../../data/types";
 import { can, useViewer } from "../../data/viewing";
 import { useReauth } from "../../layout/useReauth";
 import { hasModKey } from "../../platform/platform";
@@ -122,7 +128,8 @@ export function MailProposalCard({
   const people = useMemo(() => {
     const map = new Map((peopleList ?? []).map((x) => [x.id, x]));
     for (const o of [...view.outsiders, ...view.sharedWith])
-      if (o.name && !map.has(o.personId)) map.set(o.personId, { id: o.personId, name: o.name } as Person);
+      if (o.name && !map.has(o.personId))
+        map.set(o.personId, { id: o.personId, name: o.name } as Person);
     return map;
   }, [peopleList, view.outsiders, view.sharedWith]);
   const tasks = useMemo(() => new Map((taskList ?? []).map((x) => [x.id, x])), [taskList]);
@@ -148,26 +155,39 @@ export function MailProposalCard({
   const status = p.status;
   const choosing = p.actions.some((a) => a.fn === "chooseProject");
   // «Sembra fatta» solo su una proposta da decidere (aperta o passata).
-  const seemsDone = p.seemsDoneBy && (status === "open" || status === "handed") ? p.seemsDoneBy : null;
+  const seemsDone =
+    p.seemsDoneBy && (status === "open" || status === "handed") ? p.seemsDoneBy : null;
   const autoDone = p.autoDone ?? [];
   const autoDoneCodes = autoDone.flatMap((d) => (d.result?.code ? [d.result.code] : []));
   // Le azioni con un «Sembra fatta» la cui riga è nascosta dalla card raccolta (solo la prima aperta si vede).
   const hiddenSeems =
-    seemsDone && !allActions && !choosing ? seemsDone.actionIndices.filter((i) => !closed.has(i) && i !== openIdx[0] && i < p.actions.length).length : 0;
+    seemsDone && !allActions && !choosing
+      ? seemsDone.actionIndices.filter(
+          (i) => !closed.has(i) && i !== openIdx[0] && i < p.actions.length,
+        ).length
+      : 0;
   const decidable = (status === "open" || status === "handed") && view.canConfirm;
   const handable = status === "open" && !view.canConfirm && view.canHand;
   // Aspetta me = posso decidere, passarla o sceglierne il progetto.
   const live = isLiveProposal(view);
   const resolvedRef = useFocusWhenResolved<HTMLElement>(!live);
-  const busy = confirm.isPending || alreadyDone.isPending || ignore.isPending || hand.isPending || choose.isPending || reassign.isPending;
+  const busy =
+    confirm.isPending ||
+    alreadyDone.isPending ||
+    ignore.isPending ||
+    hand.isPending ||
+    choose.isPending ||
+    reassign.isPending;
   const many = openIdx.length > 1;
   const indexes = selected.flatMap((on, i) => (on && !closed.has(i) ? [i] : []));
   const waitsOnMe = live;
   // Che cosa serve per decidere, da tutte le azioni: «create tasks and comment on tasks».
   // Solo le azioni aperte: una chiusa da sola non chiede più niente a chi decide (0263).
-  const abilities = [...new Set(p.actions.flatMap((a, i) => (!closed.has(i) && ABILITY[a.fn] ? [ABILITY[a.fn]!] : [])))].map(
-    (key) => t(`mail.proposal.ability.${key}`),
-  );
+  const abilities = [
+    ...new Set(
+      p.actions.flatMap((a, i) => (!closed.has(i) && ABILITY[a.fn] ? [ABILITY[a.fn]!] : [])),
+    ),
+  ].map((key) => t(`mail.proposal.ability.${key}`));
   const ability =
     abilities.length <= 1
       ? (abilities[0] ?? t("mail.proposal.ability.createTasks"))
@@ -204,8 +224,11 @@ export function MailProposalCard({
     }
     // Una proposta di cui il server non accetta i campi cambiati (le proposte di prima,
     // `editable` falso); su una modificabile `invalid_edits` è un campo non valido.
-    if (err.message === "invalid: edits" && view.editable === false) return setError(t("mail.proposal.errorEdits"));
-    setError(t(err.message === "forbidden" ? "mail.proposal.errorForbidden" : "mail.proposal.error"));
+    if (err.message === "invalid: edits" && view.editable === false)
+      return setError(t("mail.proposal.errorEdits"));
+    setError(
+      t(err.message === "forbidden" ? "mail.proposal.errorForbidden" : "mail.proposal.error"),
+    );
   };
 
   /** Gli incaricati fuori dal progetto fra le azioni scelte, con le modifiche. */
@@ -216,7 +239,10 @@ export function MailProposalCard({
       const who = assigneeOf(a.fn, effectiveArgs(a, edits[i]));
       if (typeof who === "string" && isOutside(i, who)) ids.add(who);
     }
-    return [...ids].map((personId) => ({ personId, name: people.get(personId)?.name ?? t("mail.someone") }));
+    return [...ids].map((personId) => ({
+      personId,
+      name: people.get(personId)?.name ?? t("mail.someone"),
+    }));
   };
 
   const editsFor = (extra: Edits = {}) => {
@@ -389,16 +415,23 @@ export function MailProposalCard({
         </h3>
         {raced && (
           <p className="text-sm text-ink">
-            {t(`mail.outcome.raced_${status === "ignored" ? "ignored" : status === "handed" ? "handed" : p.closedByMessage ? "closedByMessage" : p.alreadyDone ? "alreadyDone" : "confirmed"}`, {
-              // R.1414: chi guarda non lo conosce (nome vuoto) → «Someone».
-              name: view.decidedBy?.name || t("mail.someone"),
-            })}
-            {raced.hadEdits && <span className="text-ink-muted"> {t("mail.outcome.editsDropped")}</span>}
+            {t(
+              `mail.outcome.raced_${status === "ignored" ? "ignored" : status === "handed" ? "handed" : p.closedByMessage ? "closedByMessage" : p.alreadyDone ? "alreadyDone" : "confirmed"}`,
+              {
+                // R.1414: chi guarda non lo conosce (nome vuoto) → «Someone».
+                name: view.decidedBy?.name || t("mail.someone"),
+              },
+            )}
+            {raced.hadEdits && (
+              <span className="text-ink-muted"> {t("mail.outcome.editsDropped")}</span>
+            )}
           </p>
         )}
         <Outcome view={view} code={code} ability={ability} me={me} added={added} />
         {/* Chiusure automatiche: risolta da una mail del thread, con «Riapri» per i destinatari. */}
-        {view.closure && <ItemClosureNote closure={view.closure} code={code} kind="email_proposal" inset={false} />}
+        {view.closure && (
+          <ItemClosureNote closure={view.closure} code={code} kind="email_proposal" inset={false} />
+        )}
         {/* Date e fonti (10 dic 2026): anche sulla card decisa. */}
         <ProposalDates proposal={p} />
         <ProposalSources proposal={p} code={code} />
@@ -422,7 +455,10 @@ export function MailProposalCard({
           {waitsOnMe && <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-ink" />}
           <h3 id={headingId} className="min-w-0 flex-1 text-sm font-semibold text-ink">
             {handedHeader && fromEmailTo
-              ? t("mail.proposal.handedHeader", { code, name: people.get(p.handedById!)?.name ?? t("mail.someone") })
+              ? t("mail.proposal.handedHeader", {
+                  code,
+                  name: people.get(p.handedById!)?.name ?? t("mail.someone"),
+                })
               : choosing
                 ? t("mail.proposal.choose")
                 : t("mail.proposal.proposes", { count: p.actions.length })}
@@ -430,7 +466,8 @@ export function MailProposalCard({
               <span className="font-normal text-ink-muted">
                 {" "}
                 {t("mail.proposal.for")}{" "}
-                <span className="num font-semibold tracking-[0.02em] text-ink">{project.code}</span> {project.name}
+                <span className="num font-semibold tracking-[0.02em] text-ink">{project.code}</span>{" "}
+                {project.name}
               </span>
             )}
             <span className="sr-only"> · {t("mail.proposal.waitingOnYou")}</span>
@@ -442,7 +479,7 @@ export function MailProposalCard({
               align="right"
               // Fuori dai contenitori con overflow (la Home, la Posta): 5 dic 2026.
               portal
-              className="grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10"
+              className="grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10 compact:size-11"
               label={<MoreGlyph />}
             >
               {(close) => (
@@ -491,7 +528,10 @@ export function MailProposalCard({
         </div>
         {/* «Quale progetto?» non ha azioni che descrivano la mail: lo dice il riassunto (10 dic 2026). */}
         {choosing && p.summary && (
-          <p data-proposal-summary className="text-sm whitespace-pre-line text-ink-muted [overflow-wrap:anywhere]">
+          <p
+            data-proposal-summary
+            className="text-sm whitespace-pre-line text-ink-muted [overflow-wrap:anywhere]"
+          >
             {p.summary}
           </p>
         )}
@@ -505,7 +545,9 @@ export function MailProposalCard({
         )}
         {handedHeader && !fromEmailTo && (
           <p className="text-xs text-ink-muted">
-            {t("mail.outcome.handedBy", { name: people.get(p.handedById!)?.name ?? t("mail.someone") })}
+            {t("mail.outcome.handedBy", {
+              name: people.get(p.handedById!)?.name ?? t("mail.someone"),
+            })}
           </p>
         )}
         {view.sharedWith.length > 0 && (
@@ -516,11 +558,18 @@ export function MailProposalCard({
         {/* Proposte superate, parte C: un rilascio sembra averla risolta. Solo
             un'indicazione: decidono i bottoni di sempre. */}
         {/* Sulla proposta intera; per alcune azioni lo dice la loro riga (0263). */}
-        {seemsDone && seemsDone.actionIndices.length === 0 && <SeemsDone seems={seemsDone} code={code} />}
+        {seemsDone && seemsDone.actionIndices.length === 0 && (
+          <SeemsDone seems={seemsDone} code={code} />
+        )}
         {/* Su alcune azioni lo dice la loro riga; da card raccolta quelle righe possono essere nascoste: un segnale qui. */}
         {seemsDone && hiddenSeems > 0 && (
           <p data-seems-done-hidden className="text-xs text-ink-muted">
-            {t(seemsDone.kind === "mail" ? "mail.proposal.seemsDoneMailHidden" : "mail.proposal.seemsDoneHidden", { count: hiddenSeems })}
+            {t(
+              seemsDone.kind === "mail"
+                ? "mail.proposal.seemsDoneMailHidden"
+                : "mail.proposal.seemsDoneHidden",
+              { count: hiddenSeems },
+            )}
           </p>
         )}
       </header>
@@ -537,10 +586,14 @@ export function MailProposalCard({
               setChosen(null);
               // Un server di prima accetta solo i candidati (4 dic 2026): lo si dice qui.
               // Su un candidato `invalid_target` vuol dire altro (permessi persi): l'errore di sempre.
-              const candidates = (p.actions.find((a) => a.fn === "chooseProject")?.args.projectIds as string[] | undefined) ?? [];
+              const candidates =
+                (p.actions.find((a) => a.fn === "chooseProject")?.args.projectIds as
+                  | string[]
+                  | undefined) ?? [];
               if ((e as Error).message === "invalid: target" && !candidates.includes(projectId))
                 return setError(t("mail.proposal.errorOtherProject"));
-              if ((e as Error).message === "already_in_project") return setError(t("mail.proposal.errorAlreadyInProject"));
+              if ((e as Error).message === "already_in_project")
+                return setError(t("mail.proposal.errorAlreadyInProject"));
               fail(e);
             });
           }}
@@ -557,7 +610,11 @@ export function MailProposalCard({
             const who = assigneeOf(action.fn, args);
             const rowEditing = editing?.index === i;
             return (
-              <li key={i} data-action-row={i} className="flex min-h-10 min-w-0 flex-col justify-center gap-2 py-1">
+              <li
+                key={i}
+                data-action-row={i}
+                className="flex min-h-10 min-w-0 flex-col justify-center gap-2 py-1"
+              >
                 <div className="flex min-w-0 items-start gap-2.5 text-md text-ink">
                   {decidable && many ? (
                     <label className="flex min-w-0 flex-1 cursor-pointer items-start gap-2.5">
@@ -570,30 +627,53 @@ export function MailProposalCard({
                       <span className="mt-[3px] rounded-[3px] outline-offset-2 peer-focus-visible:outline-2 peer-focus-visible:outline-focus">
                         <CheckBox checked={!!selected[i]} />
                       </span>
-                      <Phrase action={action} args={args} who={who} ctx={ctx} isOutside={(who) => isOutside(i, who)} edited={!!edits[i]} />
+                      <Phrase
+                        action={action}
+                        args={args}
+                        who={who}
+                        ctx={ctx}
+                        isOutside={(who) => isOutside(i, who)}
+                        edited={!!edits[i]}
+                      />
                     </label>
                   ) : (
-                    <span tabIndex={decidable ? 0 : undefined} className="min-w-0 flex-1 rounded-sm outline-offset-2">
-                      <Phrase action={action} args={args} who={who} ctx={ctx} isOutside={(who) => isOutside(i, who)} edited={!!edits[i]} />
+                    <span
+                      tabIndex={decidable ? 0 : undefined}
+                      className="min-w-0 flex-1 rounded-sm outline-offset-2"
+                    >
+                      <Phrase
+                        action={action}
+                        args={args}
+                        who={who}
+                        ctx={ctx}
+                        isOutside={(who) => isOutside(i, who)}
+                        edited={!!edits[i]}
+                      />
                     </span>
                   )}
-                  {decidable && mailProposalEdits() && view.editable !== false && EDITABLE.has(action.fn) && !rowEditing && (
-                    <button
-                      type="button"
-                      className={`${quietButton} h-7`}
-                      disabled={busy}
-                      aria-label={t("mail.proposal.editRow", { n: i + 1 })}
-                      title={t("mail.proposal.editShortcut")}
-                      onClick={() => {
-                        setAsking(null);
-                        setEditing({ index: i });
-                      }}
-                    >
-                      {t("mail.proposal.edit")}
-                    </button>
-                  )}
+                  {decidable &&
+                    mailProposalEdits() &&
+                    view.editable !== false &&
+                    EDITABLE.has(action.fn) &&
+                    !rowEditing && (
+                      <button
+                        type="button"
+                        className={`${quietButton} h-7`}
+                        disabled={busy}
+                        aria-label={t("mail.proposal.editRow", { n: i + 1 })}
+                        title={t("mail.proposal.editShortcut")}
+                        onClick={() => {
+                          setAsking(null);
+                          setEditing({ index: i });
+                        }}
+                      >
+                        {t("mail.proposal.edit")}
+                      </button>
+                    )}
                 </div>
-                {seemsDone && seemsDone.actionIndices.includes(i) && <SeemsDone seems={seemsDone} code={code} />}
+                {seemsDone && seemsDone.actionIndices.includes(i) && (
+                  <SeemsDone seems={seemsDone} code={code} />
+                )}
                 {rowEditing && (
                   <EditRow
                     action={action}
@@ -660,7 +740,7 @@ export function MailProposalCard({
             type="button"
             aria-expanded={showRead}
             onClick={() => setShowRead((v) => !v)}
-            className="self-start rounded-sm text-xs font-medium text-ink-muted underline decoration-ink/30 underline-offset-2 hover:text-ink"
+            className="self-start rounded-sm text-xs font-medium text-ink-muted underline decoration-ink/30 underline-offset-2 hover:text-ink compact:min-h-11"
           >
             {showRead ? t("mail.proposal.hideRead") : t("mail.proposal.showRead")}
           </button>
@@ -672,7 +752,11 @@ export function MailProposalCard({
         </div>
       )}
 
-      {handable && <p className="text-sm text-ink-muted">{t("mail.proposal.cantConfirm", { ability, code })}</p>}
+      {handable && (
+        <p className="text-sm text-ink-muted">
+          {t("mail.proposal.cantConfirm", { ability, code })}
+        </p>
+      )}
 
       {asking && (
         <OutsiderPrompt
@@ -719,7 +803,13 @@ export function MailProposalCard({
                 : t("mail.proposal.confirmSome", { n: indexes.length, count: openIdx.length })}
             </button>
           ) : (
-            <button type="button" className={primaryButton} disabled={busy} onClick={doHand} aria-keyshortcuts="Meta+Enter">
+            <button
+              type="button"
+              className={primaryButton}
+              disabled={busy}
+              onClick={doHand}
+              aria-keyshortcuts="Meta+Enter"
+            >
               {t("mail.proposal.hand")}
             </button>
           )}
@@ -793,7 +883,11 @@ function SeemsDone({ seems, code }: { seems: MailProposalSeemsDone; code: string
   const { t } = useTranslation();
   if (seems.kind === "mail") {
     return (
-      <p data-seems-done={seems.emailMessageId ?? ""} data-seems-done-kind="mail" className="text-xs text-ink-muted">
+      <p
+        data-seems-done={seems.emailMessageId ?? ""}
+        data-seems-done-kind="mail"
+        className="text-xs text-ink-muted"
+      >
         {t("mail.proposal.seemsDoneMail")}
         {/* L'oggetto solo a chi è fra gli indirizzi della mail: agli altri il server non lo manda. */}
         {seems.subject && <span className="font-semibold text-ink"> {seems.subject}</span>}
@@ -801,7 +895,11 @@ function SeemsDone({ seems, code }: { seems: MailProposalSeemsDone; code: string
     );
   }
   return (
-    <p data-seems-done={seems.releaseId ?? ""} data-seems-done-kind="release" className="text-xs text-ink-muted">
+    <p
+      data-seems-done={seems.releaseId ?? ""}
+      data-seems-done-kind="release"
+      className="text-xs text-ink-muted"
+    >
       {t("mail.proposal.seemsDone")}{" "}
       {code && seems.code && featureIntegrated("releases") ? (
         <Link

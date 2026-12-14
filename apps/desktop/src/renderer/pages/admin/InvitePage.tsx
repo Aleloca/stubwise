@@ -5,7 +5,14 @@ import { useInvites, useRevokeInvite } from "../../data/queries";
 import { can, useViewer } from "../../data/viewing";
 import { useToast } from "../../tasks-ui/Toast";
 import { NotFound } from "../NotFound";
-import { ArmedButton, Part, ReadError, RowsSkeleton, WriteError, refusalOf } from "../preferences/parts";
+import {
+  ArmedButton,
+  Part,
+  ReadError,
+  RowsSkeleton,
+  WriteError,
+  refusalOf,
+} from "../preferences/parts";
 import { TriangleGlyph } from "../preferences/glyphs";
 import { secondaryButton } from "../tasks/controls";
 import { useRefusalWords, useShortDate, type UiRefusal } from "./parts";
@@ -137,7 +144,7 @@ export function BackToPeople({
     <Link
       to="/admin/$section"
       params={{ section }}
-      className="-ml-1.5 inline-flex h-7 items-center gap-1 rounded-md px-1.5 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+      className="-ml-1.5 inline-flex h-7 items-center gap-1 compact:h-11 rounded-md px-1.5 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
     >
       <svg
         viewBox="0 0 16 16"

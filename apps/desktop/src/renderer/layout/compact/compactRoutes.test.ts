@@ -46,7 +46,12 @@ describe("compactParentOf — il livello sopra (il ‹ della testata)", () => {
     ["/more", null],
     ["/p/STW", "/projects"],
     ["/p/STW/tasks", "/projects"],
-    ["/p/STW/settings/members", "/projects"],
+    // Tappa 5: le sezioni di Settings tornano al loro elenco, l'elenco ai progetti.
+    ["/p/STW/settings/members", "/p/STW/settings"],
+    ["/p/STW/settings", "/projects"],
+    // Review della #212: le figlie di una sezione tornano alla sezione, come in Admin.
+    ["/p/AUD/settings/api-keys/k-1", "/p/AUD/settings/api-keys"],
+    ["/p/AUD/settings/api-keys/k-1/webhooks/w-1", "/p/AUD/settings/api-keys/k-1"],
     ["/archived/OLD", "/projects"],
     ["/calendar", "/more"],
     ["/drive", "/more"],
@@ -55,8 +60,11 @@ describe("compactParentOf — il livello sopra (il ‹ della testata)", () => {
     ["/filters", "/more"],
     ["/planning", "/more"],
     ["/vault", "/more"],
-    ["/preferences/look", "/more"],
-    ["/admin/people", "/more"],
+    // Tappa 5: le sezioni tornano al loro elenco, l'elenco ad Altro.
+    ["/preferences/look", "/preferences"],
+    ["/admin/people", "/admin"],
+    ["/preferences", "/more"],
+    ["/admin", "/more"],
     ["/mail/thr-1", "/mail"],
     ["/chat/ch-1", "/chat"],
     ["/claude/s-1", "/claude"],

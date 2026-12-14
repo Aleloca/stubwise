@@ -2959,6 +2959,8 @@
       "list": "Statuses, in order",
       "instructions": "Press Space to pick up a status, the arrow keys to move it, Space to drop it, Escape to cancel.",
       "handle": "Move {{name}}",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
       "picked": "Picked up {{name}}, position {{position}} of {{total}}.",
       "moved": "{{name}}, position {{position}} of {{total}}.",
       "dropped": "{{name}} dropped at position {{position}} of {{total}}.",

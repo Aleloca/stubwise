@@ -140,7 +140,11 @@ function SpaceGate({ project }: { project: Project }) {
 function taskPanelHasText(): boolean {
   const panel = document.querySelector("[data-detail-panel]");
   if (!panel) return false;
-  return [...panel.querySelectorAll<HTMLTextAreaElement | HTMLElement>("textarea, [contenteditable=true]")].some(
+  return [
+    ...panel.querySelectorAll<HTMLTextAreaElement | HTMLElement>(
+      "textarea, [contenteditable=true]",
+    ),
+  ].some(
     (el) => (el instanceof HTMLTextAreaElement ? el.value : (el.textContent ?? "")).trim() !== "",
   );
 }
@@ -150,7 +154,13 @@ function SpaceShell({ project, space }: { project: Project; space: ProductSpaceV
   const me = useSessionPersonId();
   const docked = useMediaQuery(DOCKED_PANEL_QUERY);
   const params = useParams({ strict: false }) as { page?: string };
-  const search = useSearch({ strict: false }) as { comment?: string; task?: string; mark?: string; history?: string; requestCard?: string };
+  const search = useSearch({ strict: false }) as {
+    comment?: string;
+    task?: string;
+    mark?: string;
+    history?: string;
+    requestCard?: string;
+  };
   const pageCode = params.page ?? null;
   const [width, setWidth] = useState(TREE_DEFAULT);
   const [drawer, setDrawer] = useState(false);
@@ -211,11 +221,17 @@ function SpaceShell({ project, space }: { project: Project; space: ProductSpaceV
     if (!view || !productLaterOn("comments")) return null;
     const open = comments.data?.open ?? [];
     const counts = new Map<string, number>();
-    for (const th of open) if (!th.anchorGone) counts.set(th.root.anchorId, (counts.get(th.root.anchorId) ?? 0) + 1);
-    const activeThread = side.active ? open.find((th) => th.root.id === side.active && !th.anchorGone) : undefined;
+    for (const th of open)
+      if (!th.anchorGone) counts.set(th.root.anchorId, (counts.get(th.root.anchorId) ?? 0) + 1);
+    const activeThread = side.active
+      ? open.find((th) => th.root.id === side.active && !th.anchorGone)
+      : undefined;
     return {
       counts,
-      activeAnchor: side.side === "comments" ? (side.draft?.anchorId ?? activeThread?.root.anchorId ?? null) : null,
+      activeAnchor:
+        side.side === "comments"
+          ? (side.draft?.anchorId ?? activeThread?.root.anchorId ?? null)
+          : null,
       canComment: view.permissions.edit,
       start: side.start,
       openAnchor: (ids) => {
@@ -230,7 +246,11 @@ function SpaceShell({ project, space }: { project: Project; space: ProductSpaceV
   // segno se ne va, e l'annuncio con lui no.
   const marksQuery = useProductMarks(view?.id ?? "", { enabled: view !== null });
   const marksKey = view ? `${me}:${view.id}` : null;
-  const [openMark, setOpenMark] = useState<{ key: string | null; blockId: string; n: number } | null>(null);
+  const [openMark, setOpenMark] = useState<{
+    key: string | null;
+    blockId: string;
+    n: number;
+  } | null>(null);
   const markSeq = useRef(0);
   const markParamSeen = useRef<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -258,14 +278,18 @@ function SpaceShell({ project, space }: { project: Project; space: ProductSpaceV
     const seen = `${marksKey}:${search.mark}`;
     if (markParamSeen.current === seen) return;
     markParamSeen.current = seen;
-    const found = marksQuery.data.find((m) => m.anchorId === search.mark || m.blockId === search.mark);
+    const found = marksQuery.data.find(
+      (m) => m.anchorId === search.mark || m.blockId === search.mark,
+    );
     if (found) setOpenMark({ key: marksKey, blockId: found.blockId, n: ++markSeq.current });
   }, [marksKey, search.mark, marksQuery.data]);
   const marksBridge = ((): MarksBridge | null => {
     if (!view) return null;
     const byBlock = new Map<string, ProductMarkView[]>();
-    for (const m of marksQuery.data ?? []) byBlock.set(m.blockId, [...(byBlock.get(m.blockId) ?? []), m]);
-    const open = openMark && openMark.key === marksKey && byBlock.has(openMark.blockId) ? openMark : null;
+    for (const m of marksQuery.data ?? [])
+      byBlock.set(m.blockId, [...(byBlock.get(m.blockId) ?? []), m]);
+    const open =
+      openMark && openMark.key === marksKey && byBlock.has(openMark.blockId) ? openMark : null;
     return {
       pageId: view.id,
       byBlock,
@@ -275,7 +299,13 @@ function SpaceShell({ project, space }: { project: Project; space: ProductSpaceV
       setOpen: (blockId) =>
         setOpenMark(blockId ? { key: marksKey, blockId, n: ++markSeq.current } : null),
       hasBlock: (blockId) => {
-        const fresh = client.getQueryData<ProductPageView | null>(["as", me, "productDocs", "page", view.code]);
+        const fresh = client.getQueryData<ProductPageView | null>([
+          "as",
+          me,
+          "productDocs",
+          "page",
+          view.code,
+        ]);
         return (fresh ?? view).blocks.some((b) => b.id === blockId);
       },
       announce,
@@ -296,7 +326,8 @@ function SpaceShell({ project, space }: { project: Project; space: ProductSpaceV
   const [undoAsk, setUndoAsk] = useState<"ask" | "undone" | null>(null);
   const undoOrigin = useRef<HTMLElement | null>(null);
   const askUndoFirstVersion = useCallback(() => {
-    undoOrigin.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    undoOrigin.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setUndoAsk("ask");
   }, []);
   const closeUndo = useCallback(() => {
@@ -315,7 +346,11 @@ function SpaceShell({ project, space }: { project: Project; space: ProductSpaceV
     void navigate(productIndexLink(project.code));
   };
   useLayoutEffect(() => {
-    if (undoAsk === "undone" && pageCode === null && !isFresh(firstVersionWayFreshKey(project.code)))
+    if (
+      undoAsk === "undone" &&
+      pageCode === null &&
+      !isFresh(firstVersionWayFreshKey(project.code))
+    )
       setUndoAsk(null);
   }, [undoAsk, pageCode, space, project.code]);
 
@@ -602,30 +637,48 @@ function SpaceBar({
   const measure = useRef<HTMLDivElement>(null);
   // Prima di una misura (o dove non si impagina) vale la regola di prima:
   // nessun gesto nel «⋯», briciole corte quando l'albero è un cassetto.
-  const [fit, setFit] = useState<{ hidden: readonly OptionalPageItem[]; compact: boolean } | null>(null);
+  const [fit, setFit] = useState<{ hidden: readonly OptionalPageItem[]; compact: boolean } | null>(
+    null,
+  );
 
   const measureBar = useCallback(() => {
     const bar = nav.current;
     const copy = measure.current;
     if (!bar || !copy || bar.clientWidth === 0) return;
-    const width = (el: Element | null | undefined) => (el instanceof HTMLElement ? el.offsetWidth : 0);
+    const width = (el: Element | null | undefined) =>
+      el instanceof HTMLElement ? el.offsetWidth : 0;
     const copyWidth = (id: string) => width(copy.querySelector(`[data-bar="${id}"]`));
     const style = getComputedStyle(bar);
     const available =
-      bar.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+      bar.clientWidth -
+      (parseFloat(style.paddingLeft) || 0) -
+      (parseFloat(style.paddingRight) || 0);
     // Ciò che resta sempre: i pezzi segnati `data-bar-keep`, misurati dal vivo
     // (lo stato di salvataggio e gli avatar cambiano larghezza da soli).
-    const kept = [...bar.querySelectorAll("[data-bar-keep]")].reduce((sum, el) => sum + width(el) + BAR_GAP, 0);
+    const kept = [...bar.querySelectorAll("[data-bar-keep]")].reduce(
+      (sum, el) => sum + width(el) + BAR_GAP,
+      0,
+    );
     const last = copyWidth("last");
     const lastMin = Math.min(last, copyWidth("separator") + LAST_CRUMB_MIN);
     const ellipsis = copyWidth("ellipsis");
     const optional = OPTIONAL_PAGE_BAR.map((id) => ({ id, width: copyWidth(id) }));
-    const hidden = overflowingBarItems(available, kept + ellipsis + lastMin, optional, 0, BAR_GAP) as OptionalPageItem[];
-    const shown = optional.filter((o) => !hidden.includes(o.id)).reduce((sum, o) => sum + o.width + BAR_GAP, 0);
+    const hidden = overflowingBarItems(
+      available,
+      kept + ellipsis + lastMin,
+      optional,
+      0,
+      BAR_GAP,
+    ) as OptionalPageItem[];
+    const shown = optional
+      .filter((o) => !hidden.includes(o.id))
+      .reduce((sum, o) => sum + o.width + BAR_GAP, 0);
     const room = available - kept - shown;
     const compact = room - copyWidth("ancestors") < lastMin;
     setFit((prev) =>
-      prev && prev.compact === compact && prev.hidden.join() === hidden.join() ? prev : { hidden, compact },
+      prev && prev.compact === compact && prev.hidden.join() === hidden.join()
+        ? prev
+        : { hidden, compact },
     );
   }, []);
 
@@ -633,7 +686,8 @@ function SpaceBar({
   // numero dei commenti, stato di salvataggio, chi è presente: la stessa
   // lettura degli avatar) e a ogni cambio di larghezza.
   const ancestors = view?.breadcrumbs.map((a) => a.title).join("/") ?? "";
-  const presentCount = useProductPresence(view?.id ?? "", { enabled: view !== null }).data?.length ?? 0;
+  const presentCount =
+    useProductPresence(view?.id ?? "", { enabled: view !== null }).data?.length ?? 0;
   const saveState = editorStatus
     ? `${editorStatus.state} ${editorStatus.skipped} ${editorStatus.dropped}`
     : "";
@@ -756,7 +810,9 @@ function SpaceBar({
             <kbd className="num ml-1.5 font-sans text-xs text-ink-faint">⌘K</kbd>
           </button>
         )}
-        {pageCode === null && pageCount > 0 && exportOn && <ExportMenu project={project} page={null} pageCount={pageCount} />}
+        {pageCode === null && pageCount > 0 && exportOn && (
+          <ExportMenu project={project} page={null} pageCount={pageCount} />
+        )}
         {view && editorStatus && (
           <span data-bar-keep="" className="flex shrink-0">
             <SaveStatus status={editorStatus} />
@@ -782,7 +838,9 @@ function SpaceBar({
           >
             <CommentGlyph />
             {t("productDocs.space.comments")}
-            {view.openComments > 0 && <span className="num text-ink-faint">{view.openComments}</span>}
+            {view.openComments > 0 && (
+              <span className="num text-ink-faint">{view.openComments}</span>
+            )}
           </button>
         )}
         {view && shows("history") && (
@@ -825,7 +883,18 @@ function SpaceBar({
 
 function CommentGlyph() {
   return (
-    <svg viewBox="0 0 16 16" width={16} height={16} fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinejoin="round" aria-hidden="true" focusable="false" className="shrink-0">
+    <svg
+      viewBox="0 0 16 16"
+      width={16}
+      height={16}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.4}
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      className="shrink-0"
+    >
       <path d="M2.75 3.75h10.5v7h-5.5l-3 2.5v-2.5h-2Z" />
     </svg>
   );
@@ -833,7 +902,19 @@ function CommentGlyph() {
 
 function HistoryGlyph() {
   return (
-    <svg viewBox="0 0 16 16" width={16} height={16} fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className="shrink-0">
+    <svg
+      viewBox="0 0 16 16"
+      width={16}
+      height={16}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.4}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+      className="shrink-0"
+    >
       <path d="M2.75 8a5.25 5.25 0 1 0 1.6-3.77" />
       <path d="M2.5 2.75v2.5H5" />
       <path d="M8 5.25V8l2 1.5" />
@@ -889,7 +970,11 @@ function Breadcrumbs({
         )}
         <li className="flex min-w-0 items-center">
           {separator}
-          <span aria-current="page" title={page.title} className="min-w-[60px] truncate px-1 text-ink">
+          <span
+            aria-current="page"
+            title={page.title}
+            className="min-w-[60px] truncate px-1 text-ink"
+          >
             {page.title}
           </span>
         </li>
@@ -965,7 +1050,7 @@ function PageMenu({
           aria-label={exporting.busy ? `${more} · ${t("productDocs.export.preparing")}` : more}
           title={more}
           onClick={() => setOpen((o) => !o)}
-          className="grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10 aria-expanded:text-ink compact:size-11"
+          className="grid size-7 shrink-0 place-items-center rounded-md compact:size-11 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10 aria-expanded:text-ink compact:size-11"
         >
           {exporting.busy ? <Spinner /> : <MoreIcon />}
         </button>
@@ -1020,7 +1105,11 @@ function PageMenu({
             )}
             {/* I gesti di Claude (11b, [PB 2]): per chi scrive, prima di Copy link. */}
             {page.permissions.edit && productLaterOn("actions") && (
-              <PageClaudeGroup page={page} close={() => close(true)} onDraw={() => editor?.current?.drawScreen()} />
+              <PageClaudeGroup
+                page={page}
+                close={() => close(true)}
+                onDraw={() => editor?.current?.drawScreen()}
+              />
             )}
             <MenuGroup>
               <button
@@ -1043,7 +1132,9 @@ function PageMenu({
                     className={`${itemClass} cursor-default flex-col items-start gap-0 hover:bg-transparent`}
                   >
                     <span className="text-ink-muted">{t("productDocs.space.deletePage")}</span>
-                    <span className="text-xs text-ink-muted">{t("productDocs.tree.hasChildren")}</span>
+                    <span className="text-xs text-ink-muted">
+                      {t("productDocs.tree.hasChildren")}
+                    </span>
                   </button>
                 ) : page.permissions.delete ? (
                   <button
@@ -1061,7 +1152,9 @@ function PageMenu({
             </MenuGroup>
           </Menu>
         )}
-        {exporting.printing && <PrintView doc={exporting.printing} label={t("productDocs.export.printLabel")} />}
+        {exporting.printing && (
+          <PrintView doc={exporting.printing} label={t("productDocs.export.printLabel")} />
+        )}
       </span>
       {deleting && (
         <DeletePageDialog
@@ -1074,7 +1167,9 @@ function PageMenu({
             if (docked) onDeleted(parent?.id ?? null);
             else markFresh(parent ? parent.code : indexFreshKey(project.code));
             void navigate({
-              ...(parent ? productPageLink(project.code, parent.code) : productIndexLink(project.code)),
+              ...(parent
+                ? productPageLink(project.code, parent.code)
+                : productIndexLink(project.code)),
               replace: true,
             });
           }}

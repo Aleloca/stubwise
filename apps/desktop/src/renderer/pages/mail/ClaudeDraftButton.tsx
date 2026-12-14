@@ -266,7 +266,7 @@ export function ClaudeHintRow({
                 flow.closeHint();
               }
             }}
-            className="min-w-0 flex-1 bg-transparent text-md text-ink outline-none placeholder:text-ink-faint"
+            className="min-w-0 flex-1 bg-transparent text-md text-ink outline-none compact:min-h-11 placeholder:text-ink-faint"
           />
         </label>
         {flow.newEmail && (

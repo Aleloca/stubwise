@@ -166,7 +166,11 @@ function NewConversation({ initial }: { initial: string }) {
           </h1>
           <p className="max-w-[72ch] text-sm text-ink-muted">
             {/* Senza le azioni di Claude in chat (build app, chat fetta 2): la promessa di sola lettura. */}
-            {t(featureIntegrated("claude-chat-actions") ? "claude.destination.landing.intro" : "claude.destination.landing.introRead")}
+            {t(
+              featureIntegrated("claude-chat-actions")
+                ? "claude.destination.landing.intro"
+                : "claude.destination.landing.introRead",
+            )}
           </p>
         </div>
         <NewConversationComposer
@@ -184,7 +188,7 @@ function NewConversation({ initial }: { initial: string }) {
                 <button
                   type="button"
                   onClick={() => setDraft((d) => ({ text: s, nonce: (d?.nonce ?? 0) + 1 }))}
-                  className="flex h-10 w-full min-w-0 items-center gap-3 rounded-md px-2 text-left text-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4 hover:text-ink"
+                  className="flex h-10 w-full min-w-0 items-center gap-3 rounded-md px-2 text-left text-md text-ink-muted compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4 hover:text-ink"
                 >
                   <ArrowGlyph />
                   <span className="min-w-0 truncate">{s}</span>
@@ -329,7 +333,7 @@ export function NewConversationComposer({
           className={
             page
               ? "block min-h-[84px] w-full resize-none bg-transparent px-4 pt-3.5 pb-2 text-lg text-ink outline-none placeholder:text-ink-faint focus-visible:outline-none"
-              : "block max-h-[176px] min-h-9 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-md text-ink outline-none placeholder:text-ink-faint focus-visible:outline-none"
+              : "block max-h-[176px] compact:min-h-11 min-h-9 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-md text-ink outline-none placeholder:text-ink-faint focus-visible:outline-none"
           }
         />
         <div className={`flex min-w-0 items-center gap-2 ${page ? "px-2 pb-2" : "px-1.5 pb-1.5"}`}>
@@ -337,7 +341,7 @@ export function NewConversationComposer({
             <MenuButton
               menuLabel={t("claude.conversation.context.menu")}
               placement="below"
-              className="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-md px-2 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
+              className="inline-flex h-7 min-w-0 items-center gap-1.5 rounded-md px-2 text-sm text-ink-muted compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
               label={
                 <>
                   <span className="truncate">
@@ -632,17 +636,20 @@ function PageHeader({
                 : t("claude.destination.page.objectRequest", { code: detail.objectCode ?? "" })}
             </button>
           )}
-          {free && (detail.canPublish ?? detail.canManage) && !detail.archived && featureIntegrated("claude-public") && (
-            <button
-              type="button"
-              className={secondaryButton}
-              onClick={() => (isPublic ? makePrivate() : setPublishing("publish"))}
-            >
-              {isPublic
-                ? t("claude.destination.page.makePrivate")
-                : t("claude.destination.page.makePublic")}
-            </button>
-          )}
+          {free &&
+            (detail.canPublish ?? detail.canManage) &&
+            !detail.archived &&
+            featureIntegrated("claude-public") && (
+              <button
+                type="button"
+                className={secondaryButton}
+                onClick={() => (isPublic ? makePrivate() : setPublishing("publish"))}
+              >
+                {isPublic
+                  ? t("claude.destination.page.makePrivate")
+                  : t("claude.destination.page.makePublic")}
+              </button>
+            )}
           {free && detail.canManage && (
             <span className="inline-flex">
               <MenuButton

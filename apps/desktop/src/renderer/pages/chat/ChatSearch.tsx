@@ -381,9 +381,7 @@ function SearchPage({ params }: { params: ChatSearchParams }) {
                     <h2 className="flex h-7 min-w-0 items-center gap-2 border-b border-rule px-4 text-sm">
                       <span className="min-w-0 truncate" title={name?.label}>
                         {name?.code && (
-                          <span className="num font-semibold text-ink">
-                            {name.prefix}
-                          </span>
+                          <span className="num font-semibold text-ink">{name.prefix}</span>
                         )}
                         <span className="text-ink-muted">{name?.name}</span>
                       </span>
@@ -780,7 +778,7 @@ function FilterRow({
         <button
           type="button"
           onClick={() => goSearch({ q: params.q }, true)}
-          className="ml-auto h-7 rounded-md px-2 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+          className="ml-auto h-7 rounded-md px-2 text-sm compact:h-11 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
         >
           {t("chat.search.clearFilters")}
         </button>
@@ -916,11 +914,7 @@ function ChannelMenu({
           {s.items.slice(0, 50).map(({ r, name }) => (
             <RadioItem key={r.id} checked={value === r.id} onSelect={() => onPick(r.id)}>
               <span className="min-w-0 truncate" title={name.label}>
-                {name.code && (
-                  <span className="num font-semibold">
-                    {name.prefix}
-                  </span>
-                )}
+                {name.code && <span className="num font-semibold">{name.prefix}</span>}
                 {name.name}
               </span>
               {r.archived && (
@@ -1023,7 +1017,12 @@ function CitationToken({ refItem }: { refItem: CitationRef }) {
   );
 }
 
-function authorName(m: ChatMessageView, people: Person[] | undefined, system: string, someone: string): string {
+function authorName(
+  m: ChatMessageView,
+  people: Person[] | undefined,
+  system: string,
+  someone: string,
+): string {
   return m.authorId ? nameOrSomeone(people, m.authorId, someone) : system;
 }
 
@@ -1085,7 +1084,8 @@ function Result({
           data-result-context
         >
           <span className="sr-only">{t("chat.search.before")} </span>
-          {authorName(context, people, system, t("chat.message.someone"))}: {plainText(context.text)}
+          {authorName(context, people, system, t("chat.message.someone"))}:{" "}
+          {plainText(context.text)}
         </span>
       )}
       <span className="flex min-w-0 gap-3">
@@ -1225,7 +1225,7 @@ export function ColumnSearchField() {
   }, []);
 
   return (
-    <div className="relative mt-2 flex h-8 shrink-0 items-center rounded-md border border-rule bg-transparent text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out focus-within:border-ink/40 hover:border-rule-strong">
+    <div className="relative mt-2 flex h-8 shrink-0 items-center rounded-md border border-rule bg-transparent compact:h-12 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out focus-within:border-ink/40 hover:border-rule-strong">
       <label htmlFor={id} className="pl-2.5 text-ink-faint">
         <span className="sr-only">{t("chat.column.search")}</span>
         <SearchGlyph />

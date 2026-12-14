@@ -44,7 +44,7 @@ import { ViewOnlyLine } from "./ViewOnly";
 // lettura: i valori come testo e la riga ○, nessun bottone.
 
 const fieldClass =
-  "w-full rounded-md border border-rule-strong bg-transparent px-2.5 text-md text-ink placeholder:text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:border-ink/40 focus-visible:border-transparent aria-invalid:border-critical";
+  "w-full rounded-md border border-rule-strong bg-transparent px-2.5 text-md text-ink placeholder:text-ink-faint compact:min-h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:border-ink/40 focus-visible:border-transparent aria-invalid:border-critical";
 
 export function GeneralSettings({ project }: { project: Project }) {
   const { t } = useTranslation();
@@ -363,17 +363,28 @@ function WorkspaceRow({ project }: { project: Project }) {
             </select>
           ) : (
             <span className="text-md text-ink @min-[720px]:pt-2">
-              {current ? t("settings.general.inWorkspace", { name: current.name }) : t("workspaces.none")}
+              {current
+                ? t("settings.general.inWorkspace", { name: current.name })
+                : t("workspaces.none")}
             </span>
           )}
           {changed && (
             <>
               <EffectLine effect={effect} />
               <span className="flex gap-2">
-                <button type="button" className={secondaryButton} onClick={() => setChoice(undefined)}>
+                <button
+                  type="button"
+                  className={secondaryButton}
+                  onClick={() => setChoice(undefined)}
+                >
                   {t("workspaces.panel.discard")}
                 </button>
-                <button type="button" className={primaryButton} disabled={blocks(effect)} onClick={() => void save()}>
+                <button
+                  type="button"
+                  className={primaryButton}
+                  disabled={blocks(effect)}
+                  onClick={() => void save()}
+                >
                   {t("workspaces.dialog.save")}
                 </button>
               </span>

@@ -13,7 +13,12 @@ import { Dialog } from "../../../tasks-ui/Dialog";
 import { useToast } from "../../../tasks-ui/Toast";
 import { ReadError } from "../../preferences/parts";
 import { Switch } from "../../preferences/SubscriptionRow";
-import { dangerSolidButton, primaryButton, quietButton, secondaryButton } from "../../tasks/controls";
+import {
+  dangerSolidButton,
+  primaryButton,
+  quietButton,
+  secondaryButton,
+} from "../../tasks/controls";
 import { AiSkeleton } from "../ai/parts";
 import { ApiKeyDialog, useApiKeyErrorText } from "./ApiKeyDialog";
 import { ApiKeySecret } from "./ApiKeySecret";
@@ -32,7 +37,9 @@ import { IntegrationPage } from "./parts";
 // (la regola della creazione su TUTTO il perimetro): altrove la riga è in sola
 // lettura. Le revocate sotto l'interruttore. Il segreto si vede una volta.
 
-type Scope = { kind: "instance" } | { kind: "project"; project: Pick<Project, "id" | "code" | "name"> };
+type Scope =
+  | { kind: "instance" }
+  | { kind: "project"; project: Pick<Project, "id" | "code" | "name"> };
 
 /** `/admin/api-keys`. */
 export function ApiKeysPage() {
@@ -97,7 +104,11 @@ export function ApiKeyList({
             <ApiKeyRow
               key={k.id}
               apiKey={k}
-              base={scope.kind === "instance" ? { kind: "admin" } : { kind: "project", code: scope.project.code }}
+              base={
+                scope.kind === "instance"
+                  ? { kind: "admin" }
+                  : { kind: "project", code: scope.project.code }
+              }
               showInstanceRole={scope.kind === "instance"}
               onEdit={() => setEditing(k)}
               onRegenerate={() => setRegenerating(k)}
@@ -107,7 +118,9 @@ export function ApiKeyList({
         </ul>
       )}
       {editing && <ApiKeyDialog scope={scope} apiKey={editing} onClose={() => setEditing(null)} />}
-      {regenerating && <RegenerateDialog apiKey={regenerating} onClose={() => setRegenerating(null)} />}
+      {regenerating && (
+        <RegenerateDialog apiKey={regenerating} onClose={() => setRegenerating(null)} />
+      )}
       {revoking && <RevokeDialog apiKey={revoking} onClose={() => setRevoking(null)} />}
     </div>
   );
@@ -141,21 +154,32 @@ function ApiKeyRow({
         .join(" ");
   const details = [
     t("apiKeys.projectRole", { name: k.projectRole?.name ?? t("apiKeys.deletedRole") }),
-    showInstanceRole && k.instanceRole ? t("apiKeys.instanceRole", { name: k.instanceRole.name }) : null,
+    showInstanceRole && k.instanceRole
+      ? t("apiKeys.instanceRole", { name: k.instanceRole.name })
+      : null,
     t("apiKeys.rate", { count: k.rateLimitPerMinute }),
     k.lastUsedAt ? t("apiKeys.lastUsed", { date: date(k.lastUsedAt) }) : t("apiKeys.neverUsed"),
     k.expiresAt ? t("apiKeys.expires", { date: date(k.expiresAt) }) : null,
   ].filter((x): x is string => !!x);
   const live = k.revokedAt === null;
   return (
-    <li aria-label={k.name} className="flex flex-wrap items-start gap-x-4 gap-y-1 border-b border-rule py-3">
+    <li
+      aria-label={k.name}
+      className="flex flex-wrap items-start gap-x-4 gap-y-1 border-b border-rule py-3"
+    >
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex items-baseline gap-2">
-          <KeyLink base={base} keyId={k.id} className="truncate text-md font-semibold text-ink underline-offset-4 hover:underline">
+          <KeyLink
+            base={base}
+            keyId={k.id}
+            className="truncate text-md font-semibold text-ink underline-offset-4 compact:leading-11 hover:underline"
+          >
             {k.name}
           </KeyLink>
           {!live && <span className="text-xs text-ink-faint">{t("apiKeys.revoked")}</span>}
-          {live && !k.canManage && <span className="text-xs text-ink-faint">{t("apiKeys.viewOnly")}</span>}
+          {live && !k.canManage && (
+            <span className="text-xs text-ink-faint">{t("apiKeys.viewOnly")}</span>
+          )}
         </span>
         <span className="text-sm text-ink">{perimeter}</span>
         <span className="text-sm text-ink-muted">{details.join(" · ")}</span>
@@ -167,7 +191,12 @@ function ApiKeyRow({
       </div>
       {live && k.canManage && (
         <div className="flex shrink-0 items-center gap-1">
-          <button type="button" className={quietButton} aria-label={t("apiKeys.editLabel", { name: k.name })} onClick={onEdit}>
+          <button
+            type="button"
+            className={quietButton}
+            aria-label={t("apiKeys.editLabel", { name: k.name })}
+            onClick={onEdit}
+          >
             {t("apiKeys.edit")}
           </button>
           <button
@@ -178,7 +207,12 @@ function ApiKeyRow({
           >
             {t("apiKeys.regenerate")}
           </button>
-          <button type="button" className={quietButton} aria-label={t("apiKeys.revokeLabel", { name: k.name })} onClick={onRevoke}>
+          <button
+            type="button"
+            className={quietButton}
+            aria-label={t("apiKeys.revokeLabel", { name: k.name })}
+            onClick={onRevoke}
+          >
             {t("apiKeys.revoke")}
           </button>
         </div>
@@ -214,7 +248,13 @@ function RegenerateDialog({ apiKey: k, onClose }: { apiKey: ApiKeyView; onClose:
             <button type="button" className={secondaryButton} onClick={onClose}>
               {t("apiKeys.dialog.cancel")}
             </button>
-            <button type="button" data-autofocus className={dangerSolidButton} disabled={regenerate.isPending} onClick={() => void run()}>
+            <button
+              type="button"
+              data-autofocus
+              className={dangerSolidButton}
+              disabled={regenerate.isPending}
+              onClick={() => void run()}
+            >
               {t("apiKeys.regenerate")}
             </button>
           </>

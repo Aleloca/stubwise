@@ -39,7 +39,7 @@ export function PluginPage({ pluginId }: { pluginId: string }) {
           to="/admin/$section"
           params={{ section: "plugins" }}
           data-back-link
-          className="inline-flex items-center gap-1 rounded-sm text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:text-ink"
+          className="inline-flex items-center gap-1 rounded-sm text-sm text-ink-muted compact:min-h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:text-ink"
         >
           <span aria-hidden="true">←</span>
           <span>{t("admin.plugins.page.back")}</span>

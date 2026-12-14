@@ -1,12 +1,5 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import {
   ACTIONS,
@@ -33,7 +26,6 @@ import { AdminAvatar, capitalized, usePermissionHint, usePermissionWords } from 
 // ha, ognuno con la sua fonte. Le risposte sono `can()` (`api.access`), e i
 // menu offrono solo progetti e persone che chi guarda vede (R-G5): un
 // indirizzo con un progetto invisibile torna su «Choose a project».
-
 
 interface Search {
   view?: string;
@@ -184,7 +176,7 @@ export function InlinePicker({
         aria-expanded={open}
         aria-label={`${label}: ${value ? [value, valueDetail].filter(Boolean).join(" ") : placeholder}`}
         onClick={() => (open ? close(false) : setOpen(true))}
-        className={`inline-flex items-baseline gap-1 rounded-sm border-b border-dashed border-rule-strong font-semibold transition-colors duration-[var(--duration-fast)] ease-out hover:border-ink ${value ? "text-ink" : "text-ink-muted"}`}
+        className={`inline-flex items-baseline gap-1 rounded-sm border-b border-dashed border-rule-strong compact:min-h-11 compact:items-center font-semibold transition-colors duration-[var(--duration-fast)] ease-out hover:border-ink ${value ? "text-ink" : "text-ink-muted"}`}
       >
         {value ?? placeholder}
         {value && valueDetail && (
@@ -323,7 +315,7 @@ export function WhoCanPage() {
               type="button"
               aria-pressed={mode === m}
               onClick={() => set({ view: m })}
-              className="h-7 rounded-[5px] px-3 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:text-ink aria-pressed:bg-ink/10 aria-pressed:text-ink"
+              className="h-7 rounded-[5px] px-3 compact:h-11 text-sm font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:text-ink aria-pressed:bg-ink/10 aria-pressed:text-ink"
             >
               {t(m === "who" ? "whoCan.page.modeWho" : "whoCan.page.modeWhat")}
             </button>
@@ -525,8 +517,7 @@ function WhatQuestion({
     search.project && search.project !== INSTANCE_ONLY
       ? choices.projects.find((p) => p.code === search.project)
       : undefined;
-  const invisibleProject =
-    !!search.project && search.project !== INSTANCE_ONLY && !project;
+  const invisibleProject = !!search.project && search.project !== INSTANCE_ONLY && !project;
   const projectId = project?.projectId ?? null;
   const answer = useWhatCan(person && !invisibleProject ? person.id : undefined, projectId);
   const projectOptions: PickerOption[] = [
@@ -554,11 +545,7 @@ function WhatQuestion({
               <InlinePicker
                 label={t("whoCan.page.projectMenu")}
                 value={
-                  invisibleProject
-                    ? null
-                    : project
-                      ? project.code
-                      : t("whoCan.page.wholeInstance")
+                  invisibleProject ? null : project ? project.code : t("whoCan.page.wholeInstance")
                 }
                 valueDetail={project?.name}
                 placeholder={t("whoCan.page.chooseProject")}

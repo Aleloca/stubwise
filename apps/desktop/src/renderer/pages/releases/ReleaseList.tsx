@@ -63,7 +63,11 @@ export function ReleaseRow({ release }: { release: ReleaseView }) {
       >
         <span className="num text-xs font-semibold tracking-[0.02em] text-ink">{release.code}</span>
         {/* Nel compatto: codice e stato sopra, il titolo intero sotto, poi chi e quando. */}
-        <span data-release-title className="min-w-0 truncate text-md text-ink compact:col-span-2 compact:row-start-2 compact:line-clamp-2 compact:whitespace-normal" title={release.title}>
+        <span
+          data-release-title
+          className="min-w-0 truncate text-md text-ink compact:col-span-2 compact:row-start-2 compact:line-clamp-2 compact:whitespace-normal"
+          title={release.title}
+        >
           {release.title}
         </span>
         <ReleaseStatusWord release={release} />
@@ -167,7 +171,10 @@ export function ReleaseFeed({
   // risponde, o se è in errore, l'elenco ha i soli rilasci (nessuna nota,
   // nessun confine di pagina) e lo stato dello storico è una riga a parte.
   const historyReady = history.data !== undefined && !history.isError;
-  const notes = useMemo(() => (historyReady ? (history.data?.pages.flatMap((p) => p.items) ?? []) : []), [historyReady, history.data]);
+  const notes = useMemo(
+    () => (historyReady ? (history.data?.pages.flatMap((p) => p.items) ?? []) : []),
+    [historyReady, history.data],
+  );
   const hasMoreNotes = historyReady && history.hasNextPage;
   const items = useMemo(
     () => mergeFeed(filterReleases(releases, filter, foundIds), notes, hasMoreNotes),
@@ -180,7 +187,8 @@ export function ReleaseFeed({
   const options = useMemo(() => {
     const byId = new Map<string, string>();
     for (const r of repos ?? []) byId.set(r.id, r.name);
-    for (const n of notes) if (!byId.has(n.repositoryId)) byId.set(n.repositoryId, n.repositoryName);
+    for (const n of notes)
+      if (!byId.has(n.repositoryId)) byId.set(n.repositoryId, n.repositoryName);
     return [...byId].map(([id, name]) => ({ id, name }));
   }, [repos, notes]);
   const filtered = filter.q !== "" || filter.repositoryId !== "" || filter.significant;
@@ -194,14 +202,14 @@ export function ReleaseFeed({
         onChange={(e) => setQuery(e.target.value)}
         aria-label={t("releases.feed.search")}
         placeholder={t("releases.feed.search")}
-        className="h-8 w-[280px] max-w-full rounded-md border border-rule-strong bg-transparent px-2.5 text-md text-ink outline-none placeholder:text-ink-faint focus-visible:border-ink/45"
+        className="h-8 w-[280px] compact:h-11 max-w-full rounded-md border border-rule-strong bg-transparent px-2.5 text-md text-ink outline-none placeholder:text-ink-faint focus-visible:border-ink/45"
       />
       {options.length > 1 && (
         <select
           value={repositoryId}
           onChange={(e) => setRepositoryId(e.target.value)}
           aria-label={t("releases.feed.repository")}
-          className="h-8 rounded-md border border-rule-strong bg-transparent px-2 text-md text-ink outline-none focus-visible:border-ink/45"
+          className="h-8 rounded-md border border-rule-strong bg-transparent px-2 compact:h-11 text-md text-ink outline-none focus-visible:border-ink/45"
         >
           <option value="">{t("releases.feed.allRepositories")}</option>
           {options.map((r) => (

@@ -106,7 +106,10 @@ export function WeekCell({
   const accepts = !!dragging && planBlock(dragging, personId, ctx.rightsOf(dragging)) === null;
   const { setNodeRef } = useDroppable({ id: `cell:${personId}:${week}`, disabled: !accepts });
   const isOver =
-    accepts && ctx.over?.kind === "cell" && ctx.over.personId === personId && ctx.over.week === week;
+    accepts &&
+    ctx.over?.kind === "cell" &&
+    ctx.over.personId === personId &&
+    ctx.over.week === week;
   // Anteprima: la barra si allunga sotto il puntatore, prima del rilascio.
   const already = dragging && dragging.assigneeId === personId && dragging.plannedWeek === week;
   const preview = isOver && dragging?.size && !already ? SIZE_WEIGHT[dragging.size] : 0;
@@ -123,7 +126,11 @@ export function WeekCell({
       data-row={rowIndex}
       data-col={colIndex}
       data-week={week}
-      aria-label={t("planning.cellLabel", { person: name, week: shortWeek(week), count: cellLoad.count })}
+      aria-label={t("planning.cellLabel", {
+        person: name,
+        week: shortWeek(week),
+        count: cellLoad.count,
+      })}
       onKeyDown={(e) => {
         if (!standalone && e.target === e.currentTarget) gridNav(e);
       }}
@@ -148,7 +155,13 @@ export function WeekCell({
                     label: t("planning.loadOthers"),
                   },
                 ]
-              : [{ weight: cellLoad.weight + preview, tone: "strong", label: t("planning.loadAll") }]
+              : [
+                  {
+                    weight: cellLoad.weight + preview,
+                    tone: "strong",
+                    label: t("planning.loadAll"),
+                  },
+                ]
           }
         />
       </div>
@@ -174,7 +187,7 @@ export function WeekCell({
           type="button"
           aria-expanded={expanded}
           onClick={onExpand}
-          className="self-start rounded-md px-2 py-0.5 text-xs font-medium text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+          className="self-start rounded-md px-2 py-0.5 text-xs font-medium text-ink-muted compact:min-h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
         >
           {expanded ? t("planning.showFewer") : t("planning.showMore", { count: hidden })}
         </button>
@@ -236,7 +249,10 @@ export function GridSkeleton({ weeks }: { weeks: number }) {
       <span role="status" className="sr-only">
         {t("taskUi.states.loading")}
       </span>
-      <div className="grid border-b border-rule" style={{ gridTemplateColumns: gridTemplate(weeks) }}>
+      <div
+        className="grid border-b border-rule"
+        style={{ gridTemplateColumns: gridTemplate(weeks) }}
+      >
         <span className="h-12" />
         {Array.from({ length: weeks }, (_, i) => (
           <span key={i} className="flex flex-col justify-center gap-1.5 border-l border-rule px-3">
@@ -256,9 +272,16 @@ export function GridSkeleton({ weeks }: { weeks: number }) {
           </span>
           {Array.from({ length: weeks }, (_, c) => (
             <span key={c} className="flex flex-col gap-2 border-b border-l border-rule px-3 py-3">
-              <span className={`h-1.5 rounded-full ${bar}`} style={{ width: `${30 + ((r * 3 + c * 5) % 6) * 10}%` }} />
+              <span
+                className={`h-1.5 rounded-full ${bar}`}
+                style={{ width: `${30 + ((r * 3 + c * 5) % 6) * 10}%` }}
+              />
               {Array.from({ length: 1 + ((r + c) % 3) }, (_, i) => (
-                <span key={i} className={`h-2.5 ${bar}`} style={{ width: `${55 + ((r + i) % 4) * 10}%` }} />
+                <span
+                  key={i}
+                  className={`h-2.5 ${bar}`}
+                  style={{ width: `${55 + ((r + i) % 4) * 10}%` }}
+                />
               ))}
             </span>
           ))}
@@ -323,10 +346,14 @@ export function PeopleGrid({
                 <span className="num flex items-baseline gap-2 text-sm font-semibold text-ink">
                   {shortWeek(week)}
                   {week === now && (
-                    <span className="text-xs font-medium text-ink-muted">{t("planning.thisWeek")}</span>
+                    <span className="text-xs font-medium text-ink-muted">
+                      {t("planning.thisWeek")}
+                    </span>
                   )}
                 </span>
-                <span className="num truncate text-xs text-ink-muted">{weekLabel(week, i18n.language)}</span>
+                <span className="num truncate text-xs text-ink-muted">
+                  {weekLabel(week, i18n.language)}
+                </span>
               </span>
               {i === weeks.length - 1 && <span className="ml-auto shrink-0">{later}</span>}
             </div>
@@ -335,7 +362,13 @@ export function PeopleGrid({
       </div>
       <div role="rowgroup">
         {rows.map((row, r) => (
-          <div key={row.person.id} role="row" data-person={row.person.id} className="grid" style={template}>
+          <div
+            key={row.person.id}
+            role="row"
+            data-person={row.person.id}
+            className="grid"
+            style={template}
+          >
             <RowHead row={row} projectView={!!ctx.projectId} />
             {weeks.map((week, c) => (
               <WeekCell

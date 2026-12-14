@@ -79,7 +79,9 @@ export function Unplanned({
   const dragging = ctx.dragging;
   // Si accetta la carta solo se ha una settimana da togliere e chi guarda può toglierla.
   const accepts =
-    !!dragging && dragging.plannedWeek !== null && planBlock(dragging, null, ctx.rightsOf(dragging)) === null;
+    !!dragging &&
+    dragging.plannedWeek !== null &&
+    planBlock(dragging, null, ctx.rightsOf(dragging)) === null;
   const { setNodeRef, isOver } = useDroppable({ id: "pool", disabled: !accepts });
 
   const groups = useMemo(() => {
@@ -101,7 +103,11 @@ export function Unplanned({
     };
     // Reparti nell'ordine di configurazione; traguardi per nome, «senza» in fondo.
     const order = (key: string) =>
-      group === "department" ? (departments?.findIndex((d) => d.id === key) ?? 0) : key === "none" ? 1 : 0;
+      group === "department"
+        ? (departments?.findIndex((d) => d.id === key) ?? 0)
+        : key === "none"
+          ? 1
+          : 0;
     return [...map.entries()]
       .map(([key, list]) => ({ key, label: label(key), tasks: list }))
       .sort((a, b) => order(a.key) - order(b.key) || a.label.localeCompare(b.label));
@@ -130,7 +136,7 @@ export function Unplanned({
             <MenuButton
               menuLabel={groupName}
               align="right"
-              className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
+              className="inline-flex h-7 items-center gap-1 rounded-md px-2 compact:h-11 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
               label={
                 <>
                   <span className="sr-only">{groupName}: </span>
@@ -177,7 +183,9 @@ export function Unplanned({
                 {g.label && (
                   <h3 className="heading-group flex items-baseline gap-2 px-3 pt-1 pb-1">
                     <span className="min-w-0 truncate">{g.label}</span>
-                    <span className="num ml-auto tracking-normal text-ink-faint">{g.tasks.length}</span>
+                    <span className="num ml-auto tracking-normal text-ink-faint">
+                      {g.tasks.length}
+                    </span>
                   </h3>
                 )}
                 <div className="flex flex-col px-1">

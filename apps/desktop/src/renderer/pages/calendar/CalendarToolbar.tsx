@@ -36,7 +36,7 @@ function useNarrow(ref: React.RefObject<HTMLElement | null>): boolean {
 }
 
 const arrowButton =
-  "grid size-8 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent";
+  "grid size-8 place-items-center rounded-md compact:size-11 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent";
 
 export function CalendarToolbar({
   view,
@@ -100,7 +100,7 @@ export function CalendarToolbar({
           </p>
         )}
       </div>
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2 compact:shrink compact:flex-wrap">
         <button
           type="button"
           onClick={onToday}
@@ -134,7 +134,7 @@ export function CalendarToolbar({
         <div
           role="radiogroup"
           aria-label={t("calendar.views")}
-          className="flex h-8 items-center rounded-md border border-rule-strong p-0.5"
+          className="flex h-8 items-center rounded-md border border-rule-strong p-0.5 compact:h-auto"
         >
           {CALENDAR_VIEWS.map((v) => (
             <button
@@ -144,7 +144,7 @@ export function CalendarToolbar({
               aria-checked={view === v}
               onClick={() => onView(v)}
               title={`${t(`calendar.view.${v}`)} (${keyOf[v]})`}
-              className={`h-full rounded-[4px] px-2.5 text-sm transition-colors duration-[var(--duration-fast)] ease-out ${view === v ? "bg-ink/10 font-semibold text-ink" : "text-ink-muted hover:text-ink"}`}
+              className={`h-full rounded-[4px] px-2.5 text-sm compact:min-h-11 compact:min-w-11 transition-colors duration-[var(--duration-fast)] ease-out ${view === v ? "bg-ink/10 font-semibold text-ink" : "text-ink-muted hover:text-ink"}`}
             >
               {t(`calendar.view.${v}`)}
             </button>

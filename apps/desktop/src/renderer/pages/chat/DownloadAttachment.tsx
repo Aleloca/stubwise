@@ -10,7 +10,15 @@ import { useToast } from "../../tasks-ui/Toast";
 // vede più (eliminato, canale lasciato) lo dice.
 
 const DownloadGlyph = () => (
-  <svg viewBox="0 0 16 16" width={14} height={14} aria-hidden="true" fill="none" stroke="currentColor" strokeWidth={1.5}>
+  <svg
+    viewBox="0 0 16 16"
+    width={14}
+    height={14}
+    aria-hidden="true"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.5}
+  >
     <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
@@ -50,7 +58,7 @@ export function DownloadAttachmentButton({
       }
       className={
         className ??
-        "grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink disabled:opacity-40"
+        "grid size-7 shrink-0 place-items-center rounded-md compact:size-11 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink disabled:opacity-40"
       }
     >
       <DownloadGlyph />

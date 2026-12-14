@@ -359,8 +359,7 @@ export function DocsAnswerSources({ answer }: { answer: DocsAnswer }) {
   const rows = answer.refs.flatMap((ref, i) => {
     const view = index.byRef.get(refKey(ref));
     const source = answer.sources[i];
-    const repo =
-      source?.space === "product" ? t("docs.space.product") : source?.repositoryName;
+    const repo = source?.space === "product" ? t("docs.space.product") : source?.repositoryName;
     return view ? [{ view: withRecordedCode(view, ref), repo }] : [];
   });
   if (rows.length === 0) return null;
@@ -436,7 +435,7 @@ export function DocsComposer({
           placeholder={placeholder}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKeyDown}
-          className="block max-h-[136px] min-h-8 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1.5 text-md text-ink outline-none placeholder:text-ink-faint focus-visible:outline-none"
+          className="block max-h-[136px] compact:min-h-11 min-h-8 min-w-0 flex-1 resize-none bg-transparent px-1.5 py-1.5 text-md text-ink outline-none placeholder:text-ink-faint focus-visible:outline-none"
         />
         <button
           type="button"

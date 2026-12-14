@@ -84,7 +84,7 @@ export function AttachmentToken({
         type="button"
         onClick={onRemove}
         aria-label={t("mail.compose.removeAttachment", { name: attachment.name })}
-        className="grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+        className="grid size-7 shrink-0 place-items-center rounded-md compact:size-11 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
       >
         <CrossGlyph size={12} />
       </button>

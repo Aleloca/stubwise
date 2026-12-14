@@ -40,7 +40,7 @@ function useUpdatedLabel() {
 }
 
 const linkBase =
-  "rounded-sm font-medium underline decoration-ink/30 underline-offset-2 transition-colors duration-[var(--duration-fast)] ease-out hover:decoration-ink disabled:opacity-40";
+  "rounded-sm font-medium underline decoration-ink/30 underline-offset-2 transition-colors duration-[var(--duration-fast)] ease-out hover:decoration-ink disabled:opacity-40 compact:min-h-11 compact:min-w-11";
 const link = `${linkBase} text-ink`;
 
 /** La seconda linea di una casella nella colonna: solo lo stato, in parole. */
@@ -146,7 +146,11 @@ export function SyncStatus({ box, prefix }: { box: MailboxView; prefix?: boolean
       {phase === "ok" && (
         <>
           <span className="truncate">{updated(box.syncedAt)}</span>·
-          <button type="button" className={`${linkBase} text-ink-muted hover:text-ink`} onClick={refresh}>
+          <button
+            type="button"
+            className={`${linkBase} text-ink-muted hover:text-ink`}
+            onClick={refresh}
+          >
             {t("mail.sync.refresh")}
           </button>
         </>

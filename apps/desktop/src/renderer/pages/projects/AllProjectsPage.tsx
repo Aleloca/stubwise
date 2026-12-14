@@ -36,7 +36,11 @@ import { ArchivedProjects } from "./ArchivedProjects";
 import { NewProjectDialog } from "./NewProjectDialog";
 import { PeopleActivity, PeopleActivityBar, PeopleActivityForbidden } from "./PeopleActivity";
 import { PortfolioStalled } from "./PortfolioStalled";
-import { AddProjectsDialog, DeleteWorkspaceDialog, RenameWorkspaceDialog } from "./workspaces/dialogs";
+import {
+  AddProjectsDialog,
+  DeleteWorkspaceDialog,
+  RenameWorkspaceDialog,
+} from "./workspaces/dialogs";
 import { WorkspacePeople } from "./workspaces/WorkspacePeople";
 import { WorkspacePills } from "./workspaces/WorkspacePills";
 import { useCompact } from "../../layout/compact";
@@ -58,7 +62,7 @@ type Tab = (typeof TABS)[number];
 const OPEN_FAMILIES = ["todo", "active"] as const;
 
 const chipClass =
-  "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8 aria-pressed:bg-ink/10 aria-pressed:text-ink";
+  "inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-ink-muted compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8 aria-pressed:bg-ink/10 aria-pressed:text-ink";
 
 /** Si sta scrivendo: la lettera va al campo, non alla pagina. */
 function typing(target: EventTarget | null): boolean {
@@ -108,10 +112,10 @@ export function AllProjectsPage() {
       : search.view === "people" && search.workspace && search.workspace !== "none"
         ? "people"
         : search.view === "stalled"
-        ? "stalled"
-        : personView
-          ? "activity"
-          : "projects",
+          ? "stalled"
+          : personView
+            ? "activity"
+            : "projects",
   );
   // «Open Archived» (il toast dopo un'archiviazione) riscrive `?view=archived`
   // con la pagina già aperta.
@@ -195,8 +199,8 @@ export function AllProjectsPage() {
   );
   const clients = useMemo(
     () =>
-      [...new Set(scoped.flatMap((p) => (p.clientName ? [p.clientName] : [])))].sort(
-        (a, b) => a.localeCompare(b, i18n.language),
+      [...new Set(scoped.flatMap((p) => (p.clientName ? [p.clientName] : [])))].sort((a, b) =>
+        a.localeCompare(b, i18n.language),
       ),
     [scoped, i18n.language],
   );
@@ -368,7 +372,11 @@ export function AllProjectsPage() {
         title={t("workspaces.page.empty", { name: workspace.data.name })}
         action={
           workspace.data.canManage ? (
-            <button type="button" className={primaryButton} onClick={() => setWorkspaceDialog("add")}>
+            <button
+              type="button"
+              className={primaryButton}
+              onClick={() => setWorkspaceDialog("add")}
+            >
               {t("workspaces.page.addProjects")}
             </button>
           ) : undefined
@@ -447,7 +455,11 @@ export function AllProjectsPage() {
           )}
           {workspace.data?.canManage && (
             <span className="ml-auto flex items-center gap-1 self-center">
-              <button type="button" className={secondaryButton} onClick={() => setWorkspaceDialog("add")}>
+              <button
+                type="button"
+                className={secondaryButton}
+                onClick={() => setWorkspaceDialog("add")}
+              >
                 {t("workspaces.page.addProjects")}
               </button>
               <MenuButton
@@ -459,10 +471,26 @@ export function AllProjectsPage() {
               >
                 {(close) => (
                   <MenuGroup>
-                    <button type="button" role="menuitem" className="w-full px-3 py-1.5 text-left text-sm hover:bg-ink/6" onClick={() => { close(); setWorkspaceDialog("rename"); }}>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="w-full px-3 py-1.5 text-left text-sm hover:bg-ink/6"
+                      onClick={() => {
+                        close();
+                        setWorkspaceDialog("rename");
+                      }}
+                    >
                       {t("workspaces.page.rename")}
                     </button>
-                    <button type="button" role="menuitem" className="w-full px-3 py-1.5 text-left text-sm text-critical hover:bg-ink/6" onClick={() => { close(); setWorkspaceDialog("delete"); }}>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="w-full px-3 py-1.5 text-left text-sm text-critical hover:bg-ink/6"
+                      onClick={() => {
+                        close();
+                        setWorkspaceDialog("delete");
+                      }}
+                    >
                       {t("workspaces.page.delete")}
                     </button>
                   </MenuGroup>
@@ -494,7 +522,10 @@ export function AllProjectsPage() {
           <AddProjectsDialog workspace={workspace.data} onClose={() => setWorkspaceDialog(null)} />
         )}
         {workspace.data && workspaceDialog === "rename" && (
-          <RenameWorkspaceDialog workspace={workspace.data} onClose={() => setWorkspaceDialog(null)} />
+          <RenameWorkspaceDialog
+            workspace={workspace.data}
+            onClose={() => setWorkspaceDialog(null)}
+          />
         )}
         {workspace.data && workspaceDialog === "delete" && (
           <DeleteWorkspaceDialog
@@ -520,7 +551,7 @@ export function AllProjectsPage() {
               aria-controls="projects-panel"
               tabIndex={shownTab === key ? 0 : -1}
               onClick={() => setTab(key)}
-              className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm transition-colors duration-[var(--duration-fast)] ease-out ${shownTab === key ? "bg-ink/10 font-semibold text-ink" : "text-ink-muted hover:bg-ink/6 hover:text-ink"}`}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out ${shownTab === key ? "bg-ink/10 font-semibold text-ink" : "text-ink-muted hover:bg-ink/6 hover:text-ink"}`}
             >
               {t(`projects.tab.${key}`)}
               {key === "archived" && archivedRows.length > 0 && (
@@ -715,7 +746,7 @@ function ActivityViewSwitch({
       role="radiogroup"
       aria-label={t("projects.people.views")}
       onKeyDown={onKey}
-      className="mr-3 flex h-8 items-center gap-0.5 rounded-md border border-rule p-0.5"
+      className="mr-3 flex h-8 items-center gap-0.5 rounded-md border border-rule p-0.5 compact:h-auto"
     >
       {views.map((v) => (
         <button
@@ -726,7 +757,7 @@ function ActivityViewSwitch({
           aria-checked={view === v}
           tabIndex={view === v ? 0 : -1}
           onClick={() => onChange(v)}
-          className={`inline-flex h-full items-center rounded-[4px] px-2.5 text-sm transition-colors duration-[var(--duration-fast)] ease-out ${view === v ? "bg-ink/10 font-semibold text-ink" : "text-ink-muted hover:bg-ink/6 hover:text-ink"}`}
+          className={`inline-flex h-full items-center rounded-[4px] px-2.5 text-sm compact:min-h-11 transition-colors duration-[var(--duration-fast)] ease-out ${view === v ? "bg-ink/10 font-semibold text-ink" : "text-ink-muted hover:bg-ink/6 hover:text-ink"}`}
         >
           {t(`projects.people.view.${v}`)}
         </button>
@@ -823,7 +854,7 @@ function ProjectRow({
           aria-label={t(pinned ? "projects.unpin" : "projects.pin", { code: project.code })}
           title={t(pinned ? "projects.unpin" : "projects.pin", { code: project.code })}
           onClick={onTogglePin}
-          className={`relative grid size-8 shrink-0 place-items-center rounded-md transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink ${pinned ? "text-ink" : "text-ink-faint"}`}
+          className={`relative grid size-8 shrink-0 place-items-center rounded-md transition-colors compact:size-11 duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink ${pinned ? "text-ink" : "text-ink-faint"}`}
         >
           <PinIcon filled={pinned} />
         </button>

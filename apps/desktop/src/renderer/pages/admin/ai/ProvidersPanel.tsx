@@ -25,6 +25,7 @@ import {
   type ProviderView,
   type TestOutcome,
 } from "../../../data/queries";
+import { useCompact } from "../../../layout/compact";
 import { useReauth } from "../../../layout/useReauth";
 import { displayClock, displayDay, displayToday, formatDate } from "../../../notifications/time";
 import { Dialog } from "../../../tasks-ui/Dialog";
@@ -345,6 +346,11 @@ function ProviderRow({
   }
 
   const muted = !p.enabled;
+  // Nel compatto (tappa 5) la riga è una scheda a tre colonne: posizione ·
+  // nome e tipo · interruttore; sotto quota, chiave e prova, poi Test e «⋯».
+  // L'ordine si cambia dal «⋯» (Move up/down): niente maniglia.
+  const compact = useCompact();
+  const cell = (wide: string, narrow: string) => (compact ? narrow : wide);
   // «read 3h ago»: lo stesso formattatore corto del resto dell'app (Impeccable
   // 6), con «Yesterday»/«Just now» in minuscolo dentro la frase.
   const readWords = (iso: string) => {
@@ -394,12 +400,14 @@ function ProviderRow({
         */}
         <div
           className={`grid min-w-0 items-center gap-x-3 gap-y-1 ${
-            canWrite
-              ? "grid-cols-[28px_20px_minmax(0,1fr)_auto_auto]"
-              : "grid-cols-[4px_20px_minmax(0,1fr)_auto_auto]"
+            compact
+              ? "grid-cols-[20px_minmax(0,1fr)_auto]"
+              : canWrite
+                ? "grid-cols-[28px_20px_minmax(0,1fr)_auto_auto]"
+                : "grid-cols-[4px_20px_minmax(0,1fr)_auto_auto]"
           }`}
         >
-          {canWrite ? (
+          {compact ? null : canWrite ? (
             <button
               type="button"
               aria-label={t("admin.ai.providers.handle", { name: p.name })}
@@ -414,7 +422,7 @@ function ProviderRow({
             <span className="col-start-1 row-start-1" />
           )}
           <span
-            className={`num col-start-2 row-start-1 text-right text-lg font-semibold ${muted ? "text-ink-faint" : "text-ink"}`}
+            className={`num ${cell("col-start-2", "col-start-1")} row-start-1 text-right text-lg font-semibold ${muted ? "text-ink-faint" : "text-ink"}`}
             title={
               p.enabled
                 ? t("admin.ai.providers.position", { position })
@@ -423,7 +431,9 @@ function ProviderRow({
           >
             {p.enabled ? position : "–"}
           </span>
-          <span className="col-start-3 col-end-4 row-start-1 flex min-w-0 items-baseline gap-2 @max-[719px]:col-end-5">
+          <span
+            className={`${cell("col-start-3 col-end-4 @max-[719px]:col-end-5", "col-start-2 col-end-3")} row-start-1 flex min-w-0 items-baseline gap-2`}
+          >
             <span
               id={nameId}
               className={`min-w-0 truncate text-md font-semibold ${muted ? "text-ink-muted" : "text-ink"}`}
@@ -435,11 +445,15 @@ function ProviderRow({
             </span>
           </span>
           {quota && (
-            <span className="col-start-4 row-start-1 flex justify-end @max-[719px]:row-start-2">
+            <span
+              className={`flex ${cell("col-start-4 row-start-1 justify-end @max-[719px]:row-start-2", "col-start-2 col-end-4 row-start-2")}`}
+            >
               <QuotaWords quota={quota} />
             </span>
           )}
-          <span className="col-start-5 row-start-1 flex shrink-0 items-center justify-end gap-2">
+          <span
+            className={`${cell("col-start-5", "col-start-3")} row-start-1 flex shrink-0 items-center justify-end gap-2`}
+          >
             <span className="w-12 text-right text-xs text-ink-muted" aria-hidden="true">
               {p.enabled ? t("admin.ai.providers.on") : t("admin.ai.providers.off")}
             </span>
@@ -458,7 +472,10 @@ function ProviderRow({
             />
           </span>
           <MetaLine
-            className="col-start-3 col-end-5 row-start-2 @max-[719px]:col-end-4"
+            className={cell(
+              "col-start-3 col-end-5 row-start-2 @max-[719px]:col-end-4",
+              "col-start-2 col-end-4 row-start-3",
+            )}
             parts={[
               <span className="num font-code">{maskedSecret(p.last4)}</span>,
               p.kind === "api_key" &&
@@ -472,7 +489,9 @@ function ProviderRow({
                   : t("admin.ai.providers.noReading")),
             ]}
           />
-          <span className="col-start-5 row-start-2 flex shrink-0 items-center justify-end gap-2">
+          <span
+            className={`${cell("col-start-5 row-start-2", "col-start-2 col-end-4 row-start-4")} flex shrink-0 items-center justify-end gap-2`}
+          >
             {/* Spento per permesso: la frase e «Who?» accanto (GC del maintainer). */}
             {!canWrite && <AiWhoCan scope="providers" />}
             <button
@@ -514,7 +533,7 @@ function ProviderRow({
           </span>
         </div>
         {p.lastEnabled && canWrite && (
-          <p id={noteId} className="pl-[72px] text-xs text-ink-muted">
+          <p id={noteId} className="pl-[72px] text-xs text-ink-muted compact:pl-8">
             {t("admin.ai.providers.lastEnabled")}
           </p>
         )}

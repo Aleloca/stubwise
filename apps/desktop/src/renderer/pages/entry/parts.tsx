@@ -173,7 +173,9 @@ export function TotpInput({
       error={error}
       autoFocus={autoFocus}
       data-autofocus
-      className="num text-lg tracking-[0.2em]"
+      // Nel compatto 16 px fissi (tappa 5): qui `text-md` del campo batte
+      // `text-lg`, e la regola dei 16 px salta i campi con `.text-lg`.
+      className="num text-lg tracking-[0.2em] compact:text-[16px]"
     />
   );
 }
@@ -207,7 +209,7 @@ export function BackupCodeInput({
       disabled={disabled}
       error={error}
       data-autofocus
-      className="font-code text-[14px]!"
+      className="font-code text-[14px]! compact:text-[16px]!"
     />
   );
 }

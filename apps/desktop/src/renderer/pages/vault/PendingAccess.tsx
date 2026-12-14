@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useConfirmKey, useRejectKey, useVaultPending } from "../../data/queries";
 import type { PendingPersonView } from "../../data/vault/types";
+import { useCloseToParent } from "../../layout/backToParent";
 import { DetailPanel, usePanelMode } from "../../layout/useDetailPanel";
 
 import { useToast } from "../../tasks-ui/Toast";
@@ -69,19 +70,26 @@ function PendingPanel() {
   const { t } = useTranslation();
   const mode = usePanelMode({ dockedQuery: CREDENTIAL_PANEL_DOCKED_QUERY });
   const pending = useVaultPending().data;
-  const setPending = useSetPending();
+  // Chiudere torna indietro nella cronologia nel compatto (tappa 5), come gli
+  // altri pannelli; largo, come prima (`?pending` e `?credential` tolti).
+  const closeToParent = useCloseToParent();
+  const close = () =>
+    closeToParent({
+      to: ".",
+      search: (prev: Record<string, unknown>) => ({
+        ...prev,
+        pending: undefined,
+        credential: undefined,
+      }),
+    } as never);
   return (
-    <DetailPanel
-      mode={mode}
-      label={t("vault.pending.title")}
-      onClose={() => setPending(false)}
-    >
+    <DetailPanel mode={mode} label={t("vault.pending.title")} onClose={close}>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
         <header className="flex items-start gap-3">
           <h2 className="min-w-0 flex-1 text-lg font-semibold text-ink">
             {t("vault.pending.title")}
           </h2>
-          <button type="button" className={quietButton} onClick={() => setPending(false)}>
+          <button type="button" className={quietButton} onClick={close}>
             {t("vault.detail.close")}
           </button>
         </header>

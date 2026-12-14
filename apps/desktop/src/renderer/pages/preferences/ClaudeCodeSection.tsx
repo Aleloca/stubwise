@@ -75,7 +75,7 @@ export function ClaudeCodeSection() {
               href="https://nodejs.org"
               target="_blank"
               rel="noreferrer"
-              className="text-sm text-ink underline decoration-rule-strong underline-offset-2 hover:decoration-ink"
+              className="text-sm text-ink underline decoration-rule-strong underline-offset-2 compact:inline-flex compact:min-h-11 compact:items-center hover:decoration-ink"
             >
               {t("prefs.claudeCode.nodeSite")}
             </a>

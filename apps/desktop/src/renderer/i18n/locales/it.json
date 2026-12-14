@@ -2959,6 +2959,8 @@
       "list": "Stati, in ordine",
       "instructions": "Premi Spazio per prendere uno stato, le frecce per spostarlo, Spazio per lasciarlo, Esc per annullare.",
       "handle": "Sposta {{name}}",
+      "moveUp": "Sposta su",
+      "moveDown": "Sposta giù",
       "picked": "{{name}} preso, posizione {{position}} di {{total}}.",
       "moved": "{{name}}, posizione {{position}} di {{total}}.",
       "dropped": "{{name}} lasciato in posizione {{position}} di {{total}}.",

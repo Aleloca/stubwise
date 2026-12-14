@@ -24,7 +24,8 @@ import {
 } from "../../data/queries";
 import type { Project, StatusFamily } from "../../data/types";
 import { Dialog } from "../../tasks-ui/Dialog";
-import { MenuGroup, MenuNote, RadioDot, RadioItem } from "../../tasks-ui/Menu";
+import { MenuGroup, MenuNote, RadioDot, RadioItem, itemClass } from "../../tasks-ui/Menu";
+import { useCompact } from "../../layout/compact";
 import { FamilySign } from "../../tasks-ui/StatusLabel";
 import { useToast } from "../../tasks-ui/Toast";
 import { queryState } from "../home/blocks/BlockSection";
@@ -46,10 +47,10 @@ import { ViewOnlyLine } from "./ViewOnly";
 const FAMILIES: StatusFamily[] = ["todo", "active", "closed"];
 
 const nameInputClass =
-  "h-8 w-full min-w-0 rounded-md border border-transparent bg-transparent px-2 text-md text-ink placeholder:text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:border-rule-strong focus-visible:border-transparent aria-invalid:border-critical";
+  "h-8 w-full min-w-0 rounded-md border border-transparent compact:h-11 bg-transparent px-2 text-md text-ink placeholder:text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:border-rule-strong focus-visible:border-transparent aria-invalid:border-critical";
 
 const thresholdInputClass =
-  "num h-8 w-16 rounded-md border border-rule-strong bg-transparent px-2 text-right text-md text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:border-ink/40 focus-visible:border-transparent aria-invalid:border-critical";
+  "num h-8 w-16 rounded-md border border-rule-strong compact:h-11 bg-transparent px-2 text-right text-md text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:border-ink/40 focus-visible:border-transparent aria-invalid:border-critical";
 
 let nextKey = 0;
 
@@ -206,10 +207,18 @@ export function ProjectStatusesSettings({ project }: { project: Project }) {
   const total = keys.length;
   const announcements: Announcements = {
     onDragStart: ({ active }) =>
-      t("settings.statuses.picked", { name: titleOf(active.id), position: at(active.id) + 1, total }),
+      t("settings.statuses.picked", {
+        name: titleOf(active.id),
+        position: at(active.id) + 1,
+        total,
+      }),
     onDragOver: ({ active, over }) =>
       over
-        ? t("settings.statuses.moved", { name: titleOf(active.id), position: at(over.id) + 1, total })
+        ? t("settings.statuses.moved", {
+            name: titleOf(active.id),
+            position: at(over.id) + 1,
+            total,
+          })
         : undefined,
     onDragEnd: ({ active, over }) =>
       t("settings.statuses.dropped", {
@@ -259,6 +268,14 @@ export function ProjectStatusesSettings({ project }: { project: Project }) {
       requestAnimationFrame(() => handleOf(status.key)?.focus());
     }
   };
+  /** Su o giù di un posto, dal menu della maniglia nel compatto: come le frecce. */
+  const moveBy = (index: number, delta: -1 | 1) => {
+    const status = draft.statuses[index]!;
+    update({ ...draft, statuses: arrayMove(draft.statuses, index, index + delta) });
+    setAnnouncement(
+      t("settings.statuses.moved", { name: nameOf(status), position: index + delta + 1, total }),
+    );
+  };
   const onHandleBlur = (key: string) =>
     requestAnimationFrame(() => {
       if (document.activeElement === handleOf(key)) return;
@@ -287,7 +304,11 @@ export function ProjectStatusesSettings({ project }: { project: Project }) {
         accessibility={{ announcements }}
       >
         <SortableContext items={keys} strategy={verticalListSortingStrategy}>
-          <ul ref={listRef} aria-label={t("settings.statuses.list")} className="border-t border-rule">
+          <ul
+            ref={listRef}
+            aria-label={t("settings.statuses.list")}
+            className="border-t border-rule"
+          >
             {draft.statuses.map((status, index) => (
               <StatusRow
                 key={status.key}
@@ -305,6 +326,10 @@ export function ProjectStatusesSettings({ project }: { project: Project }) {
                 onDelete={() => askDelete(status)}
                 onHandleKey={(e) => onHandleKey(e, index)}
                 onHandleBlur={() => onHandleBlur(status.key)}
+                onMove={{
+                  up: index > 0 ? () => moveBy(index, -1) : null,
+                  down: index < total - 1 ? () => moveBy(index, 1) : null,
+                }}
               />
             ))}
           </ul>
@@ -414,7 +439,14 @@ export function ProjectStatusesSettings({ project }: { project: Project }) {
 
 function GripIcon() {
   return (
-    <svg viewBox="0 0 16 16" width={16} height={16} fill="currentColor" aria-hidden="true" focusable="false">
+    <svg
+      viewBox="0 0 16 16"
+      width={16}
+      height={16}
+      fill="currentColor"
+      aria-hidden="true"
+      focusable="false"
+    >
       {[4, 8, 12].flatMap((y) =>
         [6, 10].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r={1.1} />),
       )}
@@ -442,7 +474,10 @@ function StatusRow({
   onDelete,
   onHandleKey,
   onHandleBlur,
+  onMove,
 }: {
+  /** Su o giù di un posto (`null` al bordo): nel compatto dal menu della maniglia. */
+  onMove: { up: (() => void) | null; down: (() => void) | null };
   status: DraftStatus;
   count: number;
   birth: boolean;
@@ -465,6 +500,9 @@ function StatusRow({
   });
   const name = status.name.trim() || t("settings.statuses.untitled");
   const family = t(`taskUi.families.${status.family}`);
+  // Nel compatto (tappa 5, review di 46) la maniglia è un menu con Move up /
+  // Move down: la stessa operazione delle frecce dalla maniglia sul Mac.
+  const compact = useCompact();
   return (
     <li
       ref={setNodeRef}
@@ -477,7 +515,35 @@ function StatusRow({
       className={`relative border-b border-rule bg-ground ${picked || isDragging ? "z-10 bg-surface shadow-[0_12px_32px_-8px_oklch(0_0_0/0.4)]" : ""}`}
     >
       <div className="flex h-11 items-center gap-3 pr-2 pl-1">
-        {canManage ? (
+        {canManage && compact ? (
+          <MenuButton
+            ariaLabel={t("settings.statuses.handle", { name })}
+            menuLabel={t("settings.statuses.handle", { name })}
+            portal
+            className="grid size-11 shrink-0 place-items-center rounded-md text-ink-faint aria-expanded:bg-ink/8"
+            label={<GripIcon />}
+          >
+            {(close) => (
+              <>
+                {(["up", "down"] as const).map((dir) => (
+                  <button
+                    key={dir}
+                    type="button"
+                    role="menuitem"
+                    className={itemClass}
+                    disabled={!onMove[dir]}
+                    onClick={() => {
+                      close();
+                      onMove[dir]?.();
+                    }}
+                  >
+                    {t(dir === "up" ? "settings.statuses.moveUp" : "settings.statuses.moveDown")}
+                  </button>
+                ))}
+              </>
+            )}
+          </MenuButton>
+        ) : canManage ? (
           <button
             type="button"
             data-status-handle={status.key}
@@ -487,7 +553,7 @@ function StatusRow({
             onKeyDown={onHandleKey}
             onBlur={onHandleBlur}
             {...listeners}
-            className={`grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-md text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink active:cursor-grabbing ${picked ? "bg-ink/10 text-ink" : ""}`}
+            className={`grid size-8 shrink-0 compact:size-11 cursor-grab touch-none place-items-center rounded-md text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink active:cursor-grabbing ${picked ? "bg-ink/10 text-ink" : ""}`}
           >
             <GripIcon />
           </button>
@@ -520,7 +586,7 @@ function StatusRow({
             menuLabel={t("settings.statuses.familyOf", { name })}
             ariaLabel={t("settings.statuses.familyButton", { name, family })}
             align="right"
-            className="inline-flex h-8 w-36 items-center gap-2 rounded-md px-2 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
+            className="inline-flex h-8 w-36 items-center gap-2 rounded-md px-2 compact:h-11 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
             label={
               <>
                 <FamilySign family={status.family} />
@@ -564,7 +630,9 @@ function StatusRow({
           </span>
         )}
         <span className="num w-20 shrink-0 text-right text-sm text-ink-muted">
-          {count > 0 ? t("settings.statuses.tasks", { count }) : (
+          {count > 0 ? (
+            t("settings.statuses.tasks", { count })
+          ) : (
             <span className="text-ink-faint">{t("settings.statuses.noTasks")}</span>
           )}
         </span>
@@ -659,7 +727,9 @@ function DeleteStatusDialog({
               <RadioDot checked={target === s.key} />
               <FamilySign family={s.family} />
               <span className="min-w-0 truncate">{nameOf(s)}</span>
-              <span className="ml-auto shrink-0 text-xs text-ink-faint">{familyName(s.family)}</span>
+              <span className="ml-auto shrink-0 text-xs text-ink-faint">
+                {familyName(s.family)}
+              </span>
             </label>
           ))}
         </div>

@@ -60,7 +60,13 @@ import { MessageList } from "./MessageList";
 import { PrivateChannelPage } from "./PrivateChannelPage";
 import { BackToResults } from "./ChatSearch";
 import { SystemCard } from "./SystemCard";
-import { attachmentLimits, attachmentRefusal, driveScopeOf, sendRefusalKey, withDriveFiles } from "./attachments";
+import {
+  attachmentLimits,
+  attachmentRefusal,
+  driveScopeOf,
+  sendRefusalKey,
+  withDriveFiles,
+} from "./attachments";
 import { channelName, type ChannelName } from "../../domain/chatLabel";
 
 // Il canale: testata (nome, aperto/privato, membri, argomento, «People
@@ -403,7 +409,10 @@ function ChannelBody({
     setAttachError(null);
     setDrafts((current) => {
       const { next, overflow } = withDriveFiles(current, files, (attachment) => ({ attachment }));
-      if (overflow) setAttachError(t("claude.conversation.attachments.tooMany", { count: attachmentLimits().count }));
+      if (overflow)
+        setAttachError(
+          t("claude.conversation.attachments.tooMany", { count: attachmentLimits().count }),
+        );
       return next;
     });
   };
@@ -490,7 +499,9 @@ function ChannelBody({
         (error: unknown) =>
           setLocal((list) =>
             list.map((l) =>
-              l.key === key ? { ...l, state: "failed", slow: false, reason: sendRefusalKey(error) } : l,
+              l.key === key
+                ? { ...l, state: "failed", slow: false, reason: sendRefusalKey(error) }
+                : l,
             ),
           ),
       )
@@ -515,7 +526,10 @@ function ChannelBody({
     const mine = [...messages]
       .reverse()
       // Build app: solo un messaggio che il server lascia modificare.
-      .find((m) => m.kind === "person" && m.authorId === me && m.deletedAt === null && m.canEdit !== false);
+      .find(
+        (m) =>
+          m.kind === "person" && m.authorId === me && m.deletedAt === null && m.canEdit !== false,
+      );
     if (!mine) return false;
     setEditingId(mine.id);
     return true;
@@ -731,26 +745,26 @@ function ChannelBody({
           <ChannelSkeleton />
         ) : (
           <>
-          {/* Caricando i più vecchi: la pagina di prima resta, l'errore si vede sopra. */}
-          {query.isError && (
-            <div className="px-4">
-              <PageError message={t("chat.channel.error")} onRetry={() => void query.refetch()} />
-            </div>
-          )}
-          <MessageList
-            days={days}
-            hasMore={page.hasMore}
-            loadingEarlier={query.isFetching && !query.data}
-            onLoadEarlier={() => query.older(PAGE)}
-            renderRow={renderRow}
-            onAtBottom={onAtBottom}
-            focusId={reachId}
-            flashFocus={!openThreadId}
-            tail={tail}
-            intro={intro}
-            label={t("chat.flow.label", { name: name.label })}
-            announce={announce}
-          />
+            {/* Caricando i più vecchi: la pagina di prima resta, l'errore si vede sopra. */}
+            {query.isError && (
+              <div className="px-4">
+                <PageError message={t("chat.channel.error")} onRetry={() => void query.refetch()} />
+              </div>
+            )}
+            <MessageList
+              days={days}
+              hasMore={page.hasMore}
+              loadingEarlier={query.isFetching && !query.data}
+              onLoadEarlier={() => query.older(PAGE)}
+              renderRow={renderRow}
+              onAtBottom={onAtBottom}
+              focusId={reachId}
+              flashFocus={!openThreadId}
+              tail={tail}
+              intro={intro}
+              label={t("chat.flow.label", { name: name.label })}
+              announce={announce}
+            />
           </>
         )}
         {channel.canRead && (
@@ -760,7 +774,11 @@ function ChannelBody({
                 <span>
                   {channel.archivedById && channel.archivedAt
                     ? t("chat.channel.archivedBandBy", {
-                        name: nameOrSomeone(people, channel.archivedById, t("chat.message.someone")),
+                        name: nameOrSomeone(
+                          people,
+                          channel.archivedById,
+                          t("chat.message.someone"),
+                        ),
                         date: formatDate(channel.archivedAt, i18n.language),
                       })
                     : t("chat.channel.archivedBand")}
@@ -922,20 +940,19 @@ function ChannelHeader({
   return (
     <header className="page-header flex min-w-0 flex-col gap-1 border-b border-rule pb-3 pl-8 [--page-header-pr:32px] [--page-header-pt:24px] @max-[620px]:pl-4">
       <div className="flex min-w-0 items-start gap-4 compact:flex-wrap compact:gap-y-2">
-        <h1 className="min-w-0 flex-1 truncate text-2xl font-semibold text-ink compact:basis-full" title={name.label}>
+        <h1
+          className="min-w-0 flex-1 truncate text-2xl font-semibold text-ink compact:basis-full"
+          title={name.label}
+        >
           {/* Il nome apre le impostazioni (shape chat-manage.md §3), restando il titolo. */}
           <button
             type="button"
             onClick={openSettings}
             title={t("chat.channel.settings")}
             aria-describedby={settingsHintId}
-            className="max-w-full truncate rounded-md text-left transition-colors duration-[var(--duration-fast)] ease-out hover:text-ink/80"
+            className="max-w-full truncate rounded-md text-left compact:min-h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:text-ink/80"
           >
-            {name.code && (
-              <span className="num text-ink-muted">
-                {name.prefix}
-              </span>
-            )}
+            {name.code && <span className="num text-ink-muted">{name.prefix}</span>}
             {name.name}
           </button>
         </h1>
@@ -947,7 +964,7 @@ function ChannelHeader({
           <button
             type="button"
             onClick={openSettings}
-            className="flex h-8 items-center gap-1.5 rounded-md px-1.5 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+            className="flex h-8 items-center gap-1.5 rounded-md px-1.5 text-sm text-ink-muted compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
             aria-label={t("chat.channel.membersOpen", { count: channel.memberIds.length })}
           >
             <span className="flex gap-0.5" aria-hidden="true">
@@ -966,7 +983,7 @@ function ChannelHeader({
               type="button"
               aria-pressed={peopleOnly}
               onClick={onPeopleOnly}
-              className={`inline-flex h-8 items-center rounded-md border px-2.5 text-sm font-medium transition-colors duration-[var(--duration-fast)] ease-out ${
+              className={`inline-flex h-8 items-center rounded-md border px-2.5 text-sm font-medium compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out ${
                 peopleOnly
                   ? "border-rule-strong bg-ink/10 text-ink"
                   : "border-rule text-ink-muted hover:bg-ink/6 hover:text-ink"
@@ -980,7 +997,7 @@ function ChannelHeader({
             ariaLabel={t("chat.channel.more")}
             title={t("chat.channel.more")}
             align="right"
-            className="grid size-8 place-items-center rounded-md text-ink-muted hover:bg-ink/6 hover:text-ink"
+            className="grid size-8 place-items-center rounded-md text-ink-muted hover:bg-ink/6 hover:text-ink compact:size-11"
             label={
               <svg
                 viewBox="0 0 16 16"

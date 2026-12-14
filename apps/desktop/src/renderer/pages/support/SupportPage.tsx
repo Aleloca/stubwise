@@ -170,7 +170,7 @@ export function SupportPage({
     <Link
       to="/p/$code/$section"
       params={{ code: projectCode, section: "support" }}
-      className="self-start rounded-sm text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+      className="self-start rounded-sm text-sm text-ink-muted underline-offset-4 compact:min-h-11 hover:text-ink hover:underline"
     >
       ← {t("support.list.back")}
     </Link>

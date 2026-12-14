@@ -427,7 +427,7 @@ export function Composer({
             onSelect={(e) => composer.setCaret(e.currentTarget.selectionStart)}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
-            className="block max-h-[176px] min-h-9 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-md text-ink outline-none placeholder:text-ink-faint focus-visible:outline-none"
+            className="block max-h-[176px] compact:min-h-11 min-h-9 w-full resize-none bg-transparent px-3 pt-2.5 pb-1 text-md text-ink outline-none placeholder:text-ink-faint focus-visible:outline-none"
           />
           <div className="flex min-w-0 items-center gap-1 px-1.5 pb-1.5">
             {attachOn && (
@@ -472,7 +472,7 @@ export function Composer({
                   <button
                     key={char}
                     type="button"
-                    className="grid size-8 place-items-center rounded-md text-ink-muted hover:bg-ink/6 hover:text-ink"
+                    className="grid size-8 place-items-center rounded-md text-ink-muted hover:bg-ink/6 hover:text-ink compact:size-11"
                     aria-label={t(
                       `claude.conversation.composer.insert.${char === "/" ? "command" : char === "#" ? "object" : "person"}`,
                     )}

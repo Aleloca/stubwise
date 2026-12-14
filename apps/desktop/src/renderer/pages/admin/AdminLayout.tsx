@@ -7,6 +7,7 @@ import { useAdminPeople } from "../../data/queries";
 import { isAdminSection, type AdminSection } from "../../data/routes";
 import { useViewer } from "../../data/viewing";
 import { ONE_LINE, columnItemClass } from "../../layout/ProjectColumn";
+import { useCompact } from "../../layout/compact";
 import { NotFound } from "../NotFound";
 import { AiPage } from "./ai/AiPage";
 import { ChangeLogPage } from "./ChangeLogPage";
@@ -91,12 +92,17 @@ export function AdminColumn() {
   );
 }
 
-/** `/admin`: la prima voce visibile; senza voci, «not found». */
+/**
+ * `/admin`: la prima voce visibile; senza voci, «not found». Nel compatto
+ * (tappa 5) l'elenco delle voci, il primo livello.
+ */
 export function AdminIndex() {
   const { viewer } = useViewer();
+  const compact = useCompact();
   // Nella build app, la prima voce integrata (fetta 1: Reparti).
   const first = adminSections(viewer).find((s) => isIntegrated({ kind: "admin", name: s.id }));
   if (!first) return <NotFound />;
+  if (compact) return <AdminColumn />;
   return <Navigate to="/admin/$section" params={{ section: first.id }} replace />;
 }
 

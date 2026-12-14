@@ -37,7 +37,12 @@ function dismiss(id: number) {
   emit();
 }
 
-function push(kind: ToastItem["kind"], message: string, action?: ToastAction, durationMs?: number): number {
+function push(
+  kind: ToastItem["kind"],
+  message: string,
+  action?: ToastAction,
+  durationMs?: number,
+): number {
   const id = nextId++;
   items = [...items, { id, kind, message, action }].slice(-MAX_VISIBLE);
   timers.set(
@@ -176,7 +181,7 @@ export function ToastRegion({ centered = false }: { centered?: boolean }) {
             aria-label={t("taskUi.toast.dismiss")}
             title={t("taskUi.toast.dismiss")}
             onClick={() => dismiss(item.id)}
-            className="grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+            className="grid size-7 shrink-0 place-items-center rounded-md compact:size-11 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
           >
             <CloseSign />
           </button>

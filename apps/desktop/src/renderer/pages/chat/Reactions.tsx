@@ -62,7 +62,7 @@ export function Reactions({
               disabled={!canReact}
               data-reaction={r.emoji}
               onClick={() => onToggle(r.emoji)}
-              className={`inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-sm transition-colors duration-[var(--duration-fast)] ease-out disabled:cursor-default ${
+              className={`inline-flex h-6 items-center gap-1 rounded-md border px-1.5 text-sm compact:h-11 compact:min-w-11 compact:justify-center transition-colors duration-[var(--duration-fast)] ease-out disabled:cursor-default ${
                 mine
                   ? "border-rule-strong bg-ink/10 text-ink"
                   : "border-rule text-ink-muted enabled:hover:border-rule-strong enabled:hover:bg-ink/5"
@@ -85,7 +85,7 @@ export function Reactions({
             aria-label={t("chat.reactions.add")}
             title={t("chat.reactions.add")}
             onClick={onAdd}
-            className="inline-flex h-6 items-center rounded-md border border-rule px-1.5 text-ink-muted hover:border-rule-strong hover:text-ink focus-visible:opacity-100"
+            className="inline-flex h-6 items-center rounded-md border border-rule px-1.5 text-ink-muted compact:h-11 compact:min-w-11 compact:justify-center hover:border-rule-strong hover:text-ink focus-visible:opacity-100"
           >
             <PlusFaceGlyph />
           </button>

@@ -9693,3 +9693,39 @@ deploy o di un rollback che la tocca.
   - la tabella dei servizi del server scorre invece di diventare schede;
   - la testata del costruttore non resta in alto; i riquadri «Prototype
     only» stanno sopra la barra.
+
+- **«Il sito comodo dal telefono, tappa 5: configurazione, Cassaforte e ingresso» (14 dic 2026)**:
+  ramo `feat/web-mobile-tappa5`, PR #212. Piano
+  `docs/plans/2026-12-14-web-mobile-tappa5-plan.md`. Ultima tappa. Sotto i
+  900 px:
+  - Preferenze, Admin e Settings del progetto: le sezioni sono il primo
+    livello (elenco a tutto schermo, ‹ per tornare); Ruoli e provider
+    dell'AI a schede; interruttori, «⋯» e Copy a 44 px;
+  - Cassaforte (`/vault`, Credentials) a schede, solo ordine visivo (DOM e
+    tastiera invariati); ‹ di `?credential=`/`?pending=` torna all'elenco
+    (`useCloseToParent`, solo navigazione); `vault.html` e pagine di
+    ingresso solo classi (campi dei codici del secondo fattore a 16 px);
+  - i dialoghi: il piede segue la tastiera (`visualViewport`, solo in
+    `Dialog.tsx`), scelta dell'utente del 14 dic 2026;
+  - tappe 1–3 portate a 44 px: il mese del Calendario mostra gli eventi a
+    puntini e la cella intera apre il giorno; l'editor della Home perde la
+    maniglia (restano Move up/down).
+
+  Nessuna logica di Cassaforte, chiavi, reveal o login toccata.
+  `check:compact` ora è severo ovunque (niente più `KNOWN_WIDE` né
+  `STRICT_TARGETS`); `data-touch-exempt` solo dove la misura è una durata.
+  Sopra i 900 px non cambia niente.
+
+  **Solo `caddy`.** Nessuna migrazione, nessuna env, nessun changeset.
+
+  **Rollback**: discesa d'immagine di `caddy` sicura (tornando alla tappa 4
+  `/vault` torna più largo dello schermo e i dialoghi tornano sotto la
+  tastiera).
+
+  **Dopo il deploy**: provare dall'iPhone vero che, aprendo un dialogo con
+  un campo, il piede con i bottoni resti sopra la tastiera (non si
+  verifica in Playwright).
+
+  **Limiti noti** (nel registro dei rimandi): mese a puntini (un evento si
+  apre in due tocchi), `data-touch-exempt`, il ▾ di Drive, Automazioni e
+  Docs.

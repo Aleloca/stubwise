@@ -72,7 +72,7 @@ export function MiniMonth({
     to: shortKey(win.last, i18n.language),
   });
   const arrow =
-    "grid size-7 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink disabled:opacity-35 disabled:hover:bg-transparent";
+    "grid size-7 place-items-center rounded-md compact:size-11 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink disabled:opacity-35 disabled:hover:bg-transparent";
   return (
     <section
       aria-label={t("calendar.miniMonth")}
@@ -125,7 +125,7 @@ export function MiniMonth({
                 <span
                   role="gridcell"
                   key={key}
-                  className={`flex h-7 items-center justify-center ${inView ? "bg-ink/10" : ""}`}
+                  className={`flex h-7 items-center justify-center compact:h-11 ${inView ? "bg-ink/10" : ""}`}
                 >
                   <button
                     type="button"
@@ -133,7 +133,7 @@ export function MiniMonth({
                     aria-current={isToday ? "date" : undefined}
                     aria-label={`${new Intl.DateTimeFormat(i18n.language, { weekday: "long", month: "long", day: "numeric" }).format(d)}${busy.has(key) ? `, ${t("calendar.hasEvents")}` : ""}`}
                     onClick={() => onPick(key)}
-                    className={`num relative grid size-6 place-items-center rounded-full text-xs transition-colors duration-[var(--duration-fast)] ease-out ${isToday ? "bg-ink font-semibold text-ground" : out || d.getMonth() !== month ? "text-ink-faint" : "text-ink hover:bg-ink/10"} disabled:cursor-default`}
+                    className={`num relative grid size-6 place-items-center rounded-full text-xs compact:size-11 transition-colors duration-[var(--duration-fast)] ease-out ${isToday ? "bg-ink font-semibold text-ground" : out || d.getMonth() !== month ? "text-ink-faint" : "text-ink hover:bg-ink/10"} disabled:cursor-default`}
                   >
                     {d.getDate()}
                     {busy.has(key) && !out && (

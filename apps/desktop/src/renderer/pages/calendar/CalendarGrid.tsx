@@ -262,7 +262,10 @@ function TimeGrid({
                   type="button"
                   {...blockProps(ev, start)}
                   style={{ gridColumn: `${start + 1} / ${end + 2}`, gridRow: row + 1 }}
-                  className={`relative mx-1 flex h-6 min-w-0 items-center gap-1.5 rounded-md border px-2 text-left text-xs transition-[background-color,box-shadow] duration-[var(--duration-fast)] ease-out ${blockShape(ev)} ${canEditEvent(ev) ? "cursor-move" : ""} ${pending?.id === ev.id ? "ring-1 ring-ink" : ""}`}
+                  // La larghezza della barra È la sua durata in giorni (nella
+                  // settimana, una colonna per giorno): fuori dalla misura dei 44 px.
+                  data-touch-exempt=""
+                  className={`relative mx-1 flex h-6 min-w-0 items-center gap-1.5 rounded-md border px-2 compact:h-11 text-left text-xs transition-[background-color,box-shadow] duration-[var(--duration-fast)] ease-out ${blockShape(ev)} ${canEditEvent(ev) ? "cursor-move" : ""} ${pending?.id === ev.id ? "ring-1 ring-ink" : ""}`}
                 >
                   {mark && <MailboxRule mark={mark} />}
                   {project && (
@@ -381,6 +384,10 @@ function TimeGrid({
                       <button
                         type="button"
                         {...blockProps(ev, i)}
+                        // L'altezza del blocco È la durata dell'evento: la misura dei
+                        // 44 px di check:compact non vale per lui (data-touch-exempt),
+                        // ma sì per ciò che gli sta accanto.
+                        data-touch-exempt=""
                         className={`relative flex h-full w-full min-w-0 flex-col items-stretch overflow-hidden border px-1.5 ${minutes <= 20 ? "py-px" : "py-0.5"} text-left text-ink transition-[background-color,box-shadow,top] duration-[var(--duration-fast)] ease-out ${blockShape(ev)} ${fromPrevious ? "rounded-t-none rounded-b-md" : continues ? "rounded-t-md rounded-b-none" : "rounded-md"} ${canEditEvent(original) ? "cursor-move" : ""} ${moving ? "z-10 ring-1 ring-ink" : ""}`}
                       >
                         {mark && <MailboxRule mark={mark} />}
@@ -409,7 +416,8 @@ function TimeGrid({
                           onPointerDown={(e) => e.stopPropagation()}
                           onClick={() => onRetry(ev.id)}
                           aria-label={`${t("calendar.save.retry")}: ${ev.title}`}
-                          className="absolute right-1 bottom-1 z-10 rounded-sm bg-surface px-1 text-xs font-semibold text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-ink"
+                          // Nel compatto non c'è: «Retry» sta nel dettaglio dell'evento, a un tocco.
+                          className="absolute right-1 bottom-1 z-10 rounded-sm bg-surface px-1 text-xs font-semibold text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-ink compact:hidden"
                         >
                           {t("calendar.save.retry")}
                         </button>

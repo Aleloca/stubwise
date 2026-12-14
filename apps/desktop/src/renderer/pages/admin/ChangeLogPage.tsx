@@ -84,7 +84,8 @@ export function filterOf(
   // voce col segno; altrimenti l'indirizzo si ignora in silenzio.
   if (search.via === "claude" && choices?.claude) filter.via = "claude";
   const period = search.period as ChangelogPeriod | undefined;
-  if (period && period !== "custom" && period in PERIOD_DAYS) filter.withinDays = PERIOD_DAYS[period];
+  if (period && period !== "custom" && period in PERIOD_DAYS)
+    filter.withinDays = PERIOD_DAYS[period];
   if (period === "custom") {
     if (search.since) filter.from = `${search.since}T00:00:00Z`;
     if (search.until) filter.to = `${search.until}T23:59:59Z`;
@@ -135,12 +136,7 @@ export function ChangeLogPage() {
           {t("admin.sections.changelog")}
         </h1>
         <p className="mt-2 max-w-[72ch] text-md text-pretty text-ink-muted">{intro}</p>
-        <ChangeFilters
-          search={search}
-          choices={choices.data}
-          withProject
-          onChange={set}
-        />
+        <ChangeFilters search={search} choices={choices.data} withProject onChange={set} />
         <ChangeJournal
           state={journalState(choices, changes)}
           {...journalPages(changes)}
@@ -241,9 +237,7 @@ export function ChangeFilters({
     : null;
   const needle = folded(find.trim());
   const shownPeople = people.filter((p) => folded(p.name).includes(needle));
-  const shownProjects = projects.filter((p) =>
-    folded(`${p.code} ${p.name}`).includes(needle),
-  );
+  const shownProjects = projects.filter((p) => folded(`${p.code} ${p.name}`).includes(needle));
   const close = () => setOpen(null);
   const periodSummary =
     period === "custom" && (search.since || search.until)
@@ -303,9 +297,7 @@ export function ChangeFilters({
               {t("changelog.filters.instanceOnly")}
             </RadioItem>
           )}
-          {shownProjects.length === 0 && (
-            <MenuNote>{t("changelog.filters.noProjects")}</MenuNote>
-          )}
+          {shownProjects.length === 0 && <MenuNote>{t("changelog.filters.noProjects")}</MenuNote>}
           {shownProjects.map((p) => (
             <RadioItem
               key={p.projectId}
@@ -350,7 +342,7 @@ export function ChangeFilters({
           type="button"
           aria-pressed={viaOn(search, choices)}
           onClick={() => onChange({ via: viaOn(search, choices) ? undefined : "claude" })}
-          className="flex h-7 items-center gap-1.5 rounded-md border border-rule px-2.5 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:border-rule-strong hover:text-ink aria-pressed:border-rule-strong aria-pressed:bg-ink/10 aria-pressed:text-ink"
+          className="flex h-7 items-center gap-1.5 rounded-md border border-rule px-2.5 compact:h-11 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:border-rule-strong hover:text-ink aria-pressed:border-rule-strong aria-pressed:bg-ink/10 aria-pressed:text-ink"
         >
           <ClaudeMark />
           {t("changelog.via.filter")}
@@ -371,7 +363,11 @@ export function ChangeFilters({
               onSelect={() => {
                 onChange(
                   p === "custom"
-                    ? { period: p, since: search.since ?? daysFromToday(-30), until: search.until ?? TODAY }
+                    ? {
+                        period: p,
+                        since: search.since ?? daysFromToday(-30),
+                        until: search.until ?? TODAY,
+                      }
                     : { period: p, since: undefined, until: undefined },
                 );
                 close();
@@ -410,7 +406,7 @@ export function ChangeFilters({
         <button
           type="button"
           onClick={() => onChange(CLEARED)}
-          className="h-7 rounded-md px-2 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+          className="h-7 rounded-md px-2 compact:h-11 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
         >
           {t("changelog.filters.clear")}
         </button>

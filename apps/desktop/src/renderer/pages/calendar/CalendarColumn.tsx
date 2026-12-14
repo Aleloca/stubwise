@@ -16,7 +16,13 @@ import { WorkingRing } from "../claude/conversation/parts";
 import { openGoogleAccount } from "../drive/GoogleAccountCard";
 import { AlertGlyph, ClockGlyph } from "../mail/glyphs";
 import { dayLabel, minutesSince } from "../mail/format";
-import { DEFAULT_VIEW, calendarSearch, resolveCalendar, windowDays, type CalendarSearch } from "./calendarParams";
+import {
+  DEFAULT_VIEW,
+  calendarSearch,
+  resolveCalendar,
+  windowDays,
+  type CalendarSearch,
+} from "./calendarParams";
 import { MailboxSwatch } from "./EventBlock";
 import { mailboxMarks } from "./gridLayout";
 import { googleSync } from "./calendarWrites";
@@ -182,7 +188,7 @@ export function CalendarSyncRow({
           onClick={refresh}
           aria-label={t("calendar.sync.refreshNow")}
           title={t("calendar.sync.refreshNow")}
-          className="grid size-5 place-items-center rounded-sm text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+          className="grid size-5 place-items-center rounded-sm compact:-my-3 compact:size-11 text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
         >
           <RefreshGlyph />
         </button>
@@ -211,7 +217,9 @@ function RefreshGlyph() {
  * `defaultView`: la vista di partenza del formato (nel compatto il giorno, e
  * la colonna sta nel foglio «Choose a day» della pagina, tappa 3).
  */
-export function CalendarColumn({ defaultView = DEFAULT_VIEW }: { defaultView?: CalendarView } = {}) {
+export function CalendarColumn({
+  defaultView = DEFAULT_VIEW,
+}: { defaultView?: CalendarView } = {}) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const search = useRouterState({ select: (s) => s.location.search as CalendarSearch });

@@ -519,7 +519,7 @@ export function Environments({
                   href={e.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex min-w-0 items-center gap-1 truncate rounded-sm text-sm text-ink underline-offset-4 hover:underline"
+                  className="inline-flex min-w-0 items-center gap-1 truncate rounded-sm compact:min-h-11 text-sm text-ink underline-offset-4 hover:underline"
                 >
                   {e.url.replace(/^https?:\/\//, "")}
                   <ExternalGlyph />

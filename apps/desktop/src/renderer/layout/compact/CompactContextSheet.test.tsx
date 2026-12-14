@@ -14,7 +14,9 @@ import { contextSheetOf } from "./CompactContextSheet";
 function renderAt(path: string) {
   const router = createAppRouter(createMemoryHistory({ initialEntries: [path] }));
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
       <ViewerProvider initialPersonId="p-giulia">
         <ThemeProvider>
           <RouterProvider router={router} />
@@ -45,10 +47,13 @@ describe("contextSheetOf", () => {
     ["/mail/thr-1", null],
     // Posta e Chat hanno il loro primo livello (tappa 2).
     ["/chat/ch-1", null],
-    ["/preferences/look", "preferences"],
-    ["/admin/people", "admin"],
+    // Tappa 5: Preferenze, Admin e Settings hanno il loro elenco come primo livello.
+    ["/preferences/look", null],
+    ["/admin/people", null],
+    ["/drive", "drive"],
+    ["/automations", "automations"],
     ["/p/MKX/chat", null],
-    ["/p/MKX/settings/members", "p/MKX"],
+    ["/p/MKX/settings/members", null],
     ["/p/MKX/docs", "p/MKX"],
     ["/claude", null],
     ["/calendar", null],
@@ -63,21 +68,21 @@ describe("contextSheetOf", () => {
 });
 
 describe("la colonna di oggi in un foglio (provvisoria)", () => {
-  it("su /admin il ▾ apre il foglio con le voci dell'Admin; una voce naviga e chiude il foglio", async () => {
-    const router = renderAt("/admin/people");
+  it("sul Drive il ▾ apre il foglio con le voci del Drive; una voce naviga e chiude il foglio", async () => {
+    const router = renderAt("/drive");
     const button = await title();
     expect(button.tagName).toBe("BUTTON");
     expect(button.querySelector("[data-context-caret]")).not.toBeNull();
     await userEvent.click(button);
-    const sheet = await screen.findByRole("dialog", { name: "Administration" });
-    expect(sheet).toHaveAttribute("data-context-sheet", "admin");
+    const sheet = await screen.findByRole("dialog", { name: "Drive" });
+    expect(sheet).toHaveAttribute("data-context-sheet", "drive");
     const links = within(sheet).getAllByRole("link");
     expect(links.length).toBeGreaterThan(1);
-    const target = links.find((a) => a.getAttribute("href") !== "/admin/people")!;
+    const target = links.find((a) => a.getAttribute("href") !== "/drive")!;
     const href = target.getAttribute("href")!;
     await userEvent.click(target);
     await waitFor(() => expect(router.state.location.href).toBe(href));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Administration" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Drive" })).toBeNull());
   });
 
   it("su /home il ▾ non c'è", async () => {
@@ -90,10 +95,10 @@ describe("la colonna di oggi in un foglio (provvisoria)", () => {
 
 describe("il foglio della colonna: sopra tutto e col fuoco", () => {
   it("sta in fondo al body (sopra un pannello aperto), il fuoco entra e torna al ▾", async () => {
-    renderAt("/preferences/look");
+    renderAt("/drive");
     const button = await title();
     await userEvent.click(button);
-    const sheet = await screen.findByRole("dialog", { name: "Preferences" });
+    const sheet = await screen.findByRole("dialog", { name: "Drive" });
     expect(sheet.parentElement).toBe(document.body);
     await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true));
     await userEvent.click(within(sheet).getByRole("button", { name: "Close" }));

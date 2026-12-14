@@ -24,16 +24,25 @@ export interface Route {
 
 export function parseRoute(hash: string): Route {
   const m = /^#\/(setup|recover|pair|passkeys)(?:\?(.*))?$/.exec(hash);
-  return m ? { page: m[1] as VaultPage, search: new URLSearchParams(m[2] ?? "") } : { page: "setup", search: new URLSearchParams() };
+  return m
+    ? { page: m[1] as VaultPage, search: new URLSearchParams(m[2] ?? "") }
+    : { page: "setup", search: new URLSearchParams() };
 }
 
 /** Il login dell'app, che dopo l'accesso riporta qui (`next` in elenco chiuso). */
 export function loginPath(route: Route): string {
   const state = route.page === "pair" ? route.search.get("state") : null;
-  return appPath({ to: "login", search: { next: `vault-${route.page}`, ...(state ? { state } : {}) } });
+  return appPath({
+    to: "login",
+    search: { next: `vault-${route.page}`, ...(state ? { state } : {}) },
+  });
 }
 
-export function VaultPageApp({ navigate = (url: string) => window.location.assign(url) }: { navigate?: (url: string) => void }) {
+export function VaultPageApp({
+  navigate = (url: string) => window.location.assign(url),
+}: {
+  navigate?: (url: string) => void;
+}) {
   const { t } = useTranslation();
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
   const [me, setMe] = useState<Me | null | "loading" | "error">("loading");
@@ -74,7 +83,11 @@ export function VaultPageApp({ navigate = (url: string) => window.location.assig
       <Column>
         <Heading title={t("vault.setup.title")} />
         <ErrorLine>{t("vault.setup.errors.network")}</ErrorLine>
-        <button type="button" className={`${secondaryButton} mt-3 self-start`} onClick={() => window.location.reload()}>
+        <button
+          type="button"
+          className={`${secondaryButton} mt-3 self-start`}
+          onClick={() => window.location.reload()}
+        >
           {t("vault.setup.retry")}
         </button>
       </Column>
@@ -85,23 +98,40 @@ export function VaultPageApp({ navigate = (url: string) => window.location.assig
       {route.page === "setup" && <SetupPage me={me} />}
       {route.page === "recover" && <RecoverPage me={me} />}
       {route.page === "passkeys" && <PasskeysPage />}
-      {route.page === "pair" && <PairPage state={route.search.get("state") ?? ""} navigate={navigate} />}
-      <nav aria-label={t("vault.setup.page.nav")} className="mt-10 flex flex-wrap gap-x-4 gap-y-2 border-t border-rule pt-4 text-sm">
-        <a className="text-ink-muted underline hover:text-ink" href={appPath({ to: "vault" })}>
+      {route.page === "pair" && (
+        <PairPage state={route.search.get("state") ?? ""} navigate={navigate} />
+      )}
+      <nav
+        aria-label={t("vault.setup.page.nav")}
+        className="mt-10 flex flex-wrap gap-x-4 gap-y-2 border-t border-rule pt-4 text-sm compact:gap-y-0"
+      >
+        <a
+          className="text-ink-muted underline hover:text-ink compact:inline-flex compact:min-h-11 compact:items-center"
+          href={appPath({ to: "vault" })}
+        >
           {t("vault.setup.page.backToApp")}
         </a>
         {route.page !== "setup" && (
-          <a className="text-ink-muted underline hover:text-ink" href="#/setup">
+          <a
+            className="text-ink-muted underline hover:text-ink compact:inline-flex compact:min-h-11 compact:items-center"
+            href="#/setup"
+          >
             {t("vault.setup.title")}
           </a>
         )}
         {route.page !== "passkeys" && (
-          <a className="text-ink-muted underline hover:text-ink" href="#/passkeys">
+          <a
+            className="text-ink-muted underline hover:text-ink compact:inline-flex compact:min-h-11 compact:items-center"
+            href="#/passkeys"
+          >
             {t("vault.setup.page.passkeys")}
           </a>
         )}
         {me.fullAdmin && route.page !== "recover" && (
-          <a className="text-ink-muted underline hover:text-ink" href="#/recover">
+          <a
+            className="text-ink-muted underline hover:text-ink compact:inline-flex compact:min-h-11 compact:items-center"
+            href="#/recover"
+          >
             {t("vault.setup.recovery.title")}
           </a>
         )}

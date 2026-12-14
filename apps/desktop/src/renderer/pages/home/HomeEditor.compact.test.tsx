@@ -23,9 +23,18 @@ async function openEditor() {
 }
 
 const rows = () =>
-  [...document.querySelectorAll("[data-editor-row]")].map((el) => el.getAttribute("data-editor-row"));
+  [...document.querySelectorAll("[data-editor-row]")].map((el) =>
+    el.getAttribute("data-editor-row"),
+  );
 
 describe("l'editor della Home nel compatto: «Sposta su/giù»", () => {
+  it("niente maniglia di trascinamento (tappa 5): si sposta coi bottoni", async () => {
+    setMatchMedia(COMPACT_QUERY, true);
+    await openEditor();
+    expect(document.querySelector("[data-block-handle]")).toBeNull();
+    expect(screen.getByRole("button", { name: "Move My week down" })).toBeInTheDocument();
+  });
+
   it("«Sposta su» fa lo stesso spostamento della tastiera, e Done salva quell'ordine", async () => {
     setMatchMedia(COMPACT_QUERY, true);
     await openEditor();
@@ -53,7 +62,13 @@ describe("l'editor della Home nel compatto: «Sposta su/giù»", () => {
     await openEditor();
     await userEvent.click(screen.getByRole("button", { name: "Move My week down" }));
     await userEvent.click(screen.getByRole("button", { name: "Move My week down" }));
-    expect(rows().slice(0, 5)).toEqual(["decide", "newRequests", "upcomingEvents", "importantMail", "myWeek"]);
+    expect(rows().slice(0, 5)).toEqual([
+      "decide",
+      "newRequests",
+      "upcomingEvents",
+      "importantMail",
+      "myWeek",
+    ]);
   });
 
   it("ai bordi i bottoni sono spenti: il primo non sale, l'ultimo non scende", async () => {

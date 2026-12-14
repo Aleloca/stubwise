@@ -64,7 +64,7 @@ export function ContextChip({
         onClick={onRemove}
         aria-label={t("claude.panel.removeContext")}
         title={t("claude.panel.removeContext")}
-        className="grid size-5 shrink-0 place-items-center rounded-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/8 hover:text-ink"
+        className="grid size-5 shrink-0 place-items-center rounded-sm compact:-my-3 compact:size-11 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/8 hover:text-ink"
       >
         <svg viewBox="0 0 12 12" width={10} height={10} aria-hidden="true" focusable="false">
           <path

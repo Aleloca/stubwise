@@ -282,7 +282,7 @@ export function Disclosure({ title, children }: { title: string; children: React
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((o) => !o)}
-        className="flex h-9 w-full items-center gap-2 rounded-md px-3 text-left text-sm font-medium text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4"
+        className="flex h-9 w-full items-center gap-2 rounded-md px-3 compact:h-11 text-left text-sm font-medium text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4"
       >
         <ChevronGlyph open={open} />
         {title}

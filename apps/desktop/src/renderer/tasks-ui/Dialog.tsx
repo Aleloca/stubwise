@@ -12,6 +12,35 @@ import { useTranslation } from "react-i18next";
 import { useCompact } from "../layout/compact";
 import { BackIcon } from "../layout/icons";
 
+/**
+ * Il riquadro del viewport visibile (altezza e scostamento dall'alto), riletto
+ * quando cambia: con la tastiera del telefono aperta è più basso della
+ * finestra. `null` quando non serve (largo) o il browser non lo dà.
+ */
+function useVisualViewportBox(enabled: boolean): { height: number; top: number } | null {
+  const read = () => {
+    const vv = typeof window === "undefined" ? undefined : window.visualViewport;
+    return enabled && vv ? { height: vv.height, top: vv.offsetTop } : null;
+  };
+  const [box, setBox] = useState(read);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!enabled || !vv) {
+      setBox(null);
+      return;
+    }
+    const update = () => setBox({ height: vv.height, top: vv.offsetTop });
+    update();
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+    };
+  }, [enabled]);
+  return box;
+}
+
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -78,6 +107,10 @@ export function Dialog({
   // chiudere (passa dalla stessa conferma di Esc), il piede in fondo.
   const compact = useCompact();
   const { t } = useTranslation();
+  // Tappa 5, decisione A: nel compatto il foglio è alto quanto il viewport
+  // visibile, così con la tastiera aperta il piede resta appena sopra di lei
+  // (iOS non accorcia la finestra: un `fixed inset-0` finirebbe sotto).
+  const viewport = useVisualViewportBox(compact);
 
   useEffect(() => {
     if (asking) keepRef.current?.focus();
@@ -144,7 +177,13 @@ export function Dialog({
         aria-describedby={description ? descriptionId : undefined}
         onKeyDown={onKeyDown}
         data-sheet={compact ? "fullscreen" : undefined}
-        style={compact ? undefined : { width }}
+        style={
+          compact
+            ? viewport
+              ? { top: viewport.top, height: viewport.height, bottom: "auto" }
+              : undefined
+            : { width }
+        }
         className={
           compact
             ? // Le classi del chiamante sono larghezze per la finestra: nel foglio non valgono.
@@ -183,7 +222,10 @@ export function Dialog({
           {children}
         </div>
         {beforeFooter && (
-          <div data-dialog-before-footer="" className="flex shrink-0 flex-col gap-2 border-t border-rule px-5 py-3">
+          <div
+            data-dialog-before-footer=""
+            className="flex shrink-0 flex-col gap-2 border-t border-rule px-5 py-3"
+          >
             {beforeFooter}
           </div>
         )}
@@ -254,8 +296,8 @@ export function DialogField({
 
 /** Campo di testo dei dialoghi e del pannello: filetto forte, fuoco blu (l'anello di sistema). */
 export const inputClass =
-  "w-full min-w-0 rounded-md border border-rule-strong bg-transparent px-2.5 py-1.5 text-md text-ink placeholder:text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:border-ink/40 focus-visible:border-transparent";
+  "w-full min-w-0 rounded-md border border-rule-strong bg-transparent px-2.5 py-1.5 compact:min-h-11 text-md text-ink placeholder:text-ink-faint transition-colors duration-[var(--duration-fast)] ease-out hover:border-ink/40 focus-visible:border-transparent";
 
 /** Il bottone che apre un menu dentro un modulo: come un campo, con la freccia. */
 export const selectButtonClass =
-  "flex h-8 w-full min-w-0 items-center gap-2 rounded-md border border-rule-strong px-2.5 text-left text-md text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:border-ink/40 aria-expanded:border-ink/40";
+  "flex h-8 w-full min-w-0 items-center gap-2 rounded-md border border-rule-strong px-2.5 compact:h-11 text-left text-md text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:border-ink/40 aria-expanded:border-ink/40";

@@ -658,7 +658,7 @@ function Availability({
           type="button"
           onClick={onFind}
           disabled={finding}
-          className="ml-auto rounded-sm text-sm font-medium text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-ink disabled:opacity-50"
+          className="ml-auto rounded-sm text-sm font-medium compact:min-h-11 text-ink underline decoration-ink/30 underline-offset-2 hover:decoration-ink disabled:opacity-50"
         >
           {t("calendar.editor.findTime")}
         </button>

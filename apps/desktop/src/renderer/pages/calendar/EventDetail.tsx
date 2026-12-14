@@ -332,7 +332,7 @@ function Detail({
               type="button"
               aria-expanded={moreWays}
               onClick={() => setMoreWays((v) => !v)}
-              className="flex items-center gap-1 self-start rounded-sm text-xs font-medium text-ink-muted hover:text-ink"
+              className="flex items-center gap-1 self-start rounded-sm text-xs font-medium text-ink-muted hover:text-ink compact:min-h-11"
             >
               <DisclosureGlyph open={moreWays} />
               {t("calendar.detail.moreWays")}
@@ -463,7 +463,7 @@ function Detail({
                 ariaLabel={t("calendar.detail.more")}
                 align="right"
                 placement="above"
-                className="grid size-7 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10"
+                className="grid size-7 place-items-center rounded-md compact:size-11 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/10"
                 label={<MoreIcon />}
               >
                 {(close) => (

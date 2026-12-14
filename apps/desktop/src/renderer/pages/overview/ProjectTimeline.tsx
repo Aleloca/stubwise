@@ -98,7 +98,9 @@ export function ProjectTimeline({ projectId }: { projectId: string }) {
   const [type, setType] = useState<TimelineType>("all");
   const [weeks, setWeeks] = useState(WEEKS_STEP);
   /** Le pagine chieste per un «Show earlier»: quante voci c'erano, quale pagina si aspetta, quante. */
-  const [chase, setChase] = useState<{ before: number; waitFor: number; asked: number } | null>(null);
+  const [chase, setChase] = useState<{ before: number; waitFor: number; asked: number } | null>(
+    null,
+  );
   const [nothingFound, setNothingFound] = useState(false);
 
   const events = (timeline.data ?? []).filter(
@@ -129,7 +131,7 @@ export function ProjectTimeline({ projectId }: { projectId: string }) {
     <MenuButton
       menuLabel={t("overview.timeline.type")}
       align="right"
-      className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
+      className="inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm text-ink-muted compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/8"
       label={
         <>
           <span>{t("overview.timeline.type")}:</span>

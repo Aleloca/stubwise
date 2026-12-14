@@ -83,7 +83,11 @@ export function SaveToDriveButton({
         attachmentId: attachment.id,
         input: uploadInputOf(attachment),
         // Nel canale di progetto il progetto è il suo: il server non lo vuole sentire.
-        target: { projectId: project.id, channelProject: here !== null && here.id === project.id, ...(mail ? { mail } : {}) },
+        target: {
+          projectId: project.id,
+          channelProject: here !== null && here.id === project.id,
+          ...(mail ? { mail } : {}),
+        },
       },
       {
         onSuccess: (result) => {
@@ -122,7 +126,7 @@ export function SaveToDriveButton({
         disabled={upload.isPending}
         aria-label={label}
         title={t("chat.saveToDrive.short")}
-        className="grid size-7 shrink-0 place-items-center rounded-md text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink disabled:opacity-40"
+        className="grid size-7 shrink-0 place-items-center rounded-md compact:size-11 text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink disabled:opacity-40"
       >
         <UploadGlyph />
       </button>

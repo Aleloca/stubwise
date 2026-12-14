@@ -266,7 +266,7 @@ function AskTheDocs({
           chat.turns.length > 0 && !open ? (
             <button
               type="button"
-              className="rounded-sm text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+              className="rounded-sm text-sm text-ink-muted underline-offset-4 compact:min-h-11 hover:text-ink hover:underline"
               onClick={() => setOpen(true)}
             >
               {t("docs.chat.open")}
@@ -448,7 +448,7 @@ function HomeBody({ project, home }: { project: Project; home: ProjectDocsHome }
           <Link
             to="/p/$code/$section"
             params={{ code: project.code, section: "overview" }}
-            className="rounded-sm text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline"
+            className="rounded-sm text-sm text-ink-muted underline-offset-4 compact:min-h-11 hover:text-ink hover:underline"
           >
             {t("docs.home.seeRegister")}
           </Link>
@@ -472,7 +472,6 @@ function HomeBody({ project, home }: { project: Project; home: ProjectDocsHome }
           </ul>
         )}
       </DocsGroup>
-
     </>
   );
 }

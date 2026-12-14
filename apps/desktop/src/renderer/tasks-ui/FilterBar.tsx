@@ -709,7 +709,7 @@ export function FilterBar({
             aria-expanded={open === "add"}
             aria-label={t("taskUi.filters.addLabel")}
             onClick={() => setOpen(open === "add" ? null : "add")}
-            className="flex h-7 items-center gap-1.5 rounded-md px-2 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/6"
+            className="flex h-7 items-center gap-1.5 rounded-md px-2 text-sm text-ink-muted compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink aria-expanded:bg-ink/6"
           >
             <PlusSign />
             {t("taskUi.filters.add")}
@@ -749,7 +749,7 @@ export function FilterBar({
               onChange({});
               setAdded([]);
             }}
-            className="h-7 rounded-md px-2 text-sm text-ink-muted transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
+            className="h-7 rounded-md px-2 text-sm text-ink-muted compact:h-11 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink"
           >
             {t("taskUi.filters.clear")}
           </button>
@@ -762,7 +762,7 @@ export function FilterBar({
             onChange={(e) => update({ text: e.target.value || undefined })}
             aria-label={t("taskUi.filters.search")}
             placeholder={t("taskUi.filters.searchPlaceholder")}
-            className={`h-7 ${compact ? "w-full" : "w-48"} rounded-md border border-rule bg-transparent pr-2 pl-8 text-sm text-ink transition-colors duration-[var(--duration-fast)] ease-out placeholder:text-ink-faint hover:border-rule-strong focus:border-rule-strong`}
+            className={`h-7 ${compact ? "w-full" : "w-48"} rounded-md border border-rule bg-transparent pr-2 pl-8 compact:h-11 text-sm text-ink transition-colors duration-[var(--duration-fast)] ease-out placeholder:text-ink-faint hover:border-rule-strong focus:border-rule-strong`}
           />
         </span>
       </div>

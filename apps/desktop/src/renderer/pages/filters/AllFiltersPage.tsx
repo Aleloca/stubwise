@@ -23,7 +23,8 @@ function FilterCount({ filter }: { filter: SavedFilter }) {
   const { t } = useTranslation();
   const { data, isError } = useTasks(runnableCriteria(filter));
   if (isError) return <span className="text-sm text-ink-faint">—</span>;
-  if (!data) return <span aria-hidden="true" className="ml-auto block h-2.5 w-6 rounded-sm bg-ink/8" />;
+  if (!data)
+    return <span aria-hidden="true" className="ml-auto block h-2.5 w-6 rounded-sm bg-ink/8" />;
   return (
     <span className="num text-sm text-ink-muted">
       <span aria-hidden="true">{data.length}</span>
@@ -66,7 +67,9 @@ function FilterRow({
   const { t } = useTranslation();
   const pinLabel = t("filter.pinLabel", { name: filter.name });
   return (
-    <li className={`${COLS} relative h-11 border-b border-rule pr-3 pl-4 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4`}>
+    <li
+      className={`${COLS} relative h-11 border-b border-rule pr-3 pl-4 transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/4`}
+    >
       <Link
         to="/filters/$id"
         params={{ id: filter.id }}
@@ -89,7 +92,7 @@ function FilterRow({
         title={pinned ? t("filter.unpin") : t("filter.pin")}
         disabled={pinned === undefined}
         onClick={onPin}
-        className={`relative z-10 grid size-8 place-items-center rounded-md transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink ${pinned ? "text-ink" : "text-ink-faint"}`}
+        className={`relative z-10 grid size-8 place-items-center rounded-md transition-colors compact:size-11 duration-[var(--duration-fast)] ease-out hover:bg-ink/6 hover:text-ink ${pinned ? "text-ink" : "text-ink-faint"}`}
       >
         <PinIcon filled={!!pinned} />
       </button>
@@ -239,7 +242,9 @@ export function AllFiltersPage() {
           filters={others}
           empty={t("filter.publicEmpty")}
           pinnedIds={pinned.data}
-          authorOf={(f) => (f.ownerId === null ? null : (people?.find((p) => p.id === f.ownerId)?.name ?? "…"))}
+          authorOf={(f) =>
+            f.ownerId === null ? null : (people?.find((p) => p.id === f.ownerId)?.name ?? "…")
+          }
           onPin={onPin}
         />
       </>

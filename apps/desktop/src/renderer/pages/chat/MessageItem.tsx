@@ -269,7 +269,7 @@ export function MessageItem(props: MessageItemProps) {
         {m.alsoInChannel && m.threadOf && !props.compact && (
           <a
             href={threadHref}
-            className="truncate text-xs text-ink-muted hover:text-ink"
+            className="truncate text-xs text-ink-muted hover:text-ink compact:leading-11"
             data-replied-to-thread
           >
             {t("chat.message.repliedToThread", { excerpt: props.rootExcerpt ?? "" })}
@@ -433,7 +433,9 @@ function AsksLine({
   if (waiting.length === 1 && waiting[0] === viewerId) {
     return <p className="pt-0.5 text-xs font-semibold text-ink">{t("chat.message.asksYou")}</p>;
   }
-  const names = waiting.map((id) => nameOrSomeone(people, id, t("chat.message.someone"))).join(", ");
+  const names = waiting
+    .map((id) => nameOrSomeone(people, id, t("chat.message.someone")))
+    .join(", ");
   return <p className="pt-0.5 text-xs text-ink-muted">{t("chat.message.asks", { names })}</p>;
 }
 
@@ -454,7 +456,7 @@ function ThreadLine({
     <a
       href={href}
       data-thread-summary
-      className="-ml-1 mt-1 flex w-fit max-w-full min-w-0 items-center gap-2 rounded-md px-1 py-0.5 text-sm hover:bg-ink/6"
+      className="-ml-1 mt-1 flex w-fit max-w-full min-w-0 items-center gap-2 compact:min-h-11 rounded-md px-1 py-0.5 text-sm hover:bg-ink/6"
     >
       {thread.hasNews && (
         <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-ink" />
@@ -478,7 +480,8 @@ function ThreadLine({
       ) : (
         <span className="min-w-0 truncate text-ink-muted">
           {t("chat.message.lastReply", {
-            name: last?.name ?? nameOrSomeone(people, thread.lastReplyById, t("chat.message.someone")),
+            name:
+              last?.name ?? nameOrSomeone(people, thread.lastReplyById, t("chat.message.someone")),
             time: relativeTime(thread.lastReplyAt, t, i18n.language),
           })}
         </span>
@@ -536,7 +539,7 @@ function EditBox({
             save();
           }
         }}
-        className="block max-h-[216px] w-full resize-none rounded-lg border border-rule-strong bg-surface px-3 py-2 text-md text-ink outline-none focus:border-ink/45"
+        className="block max-h-[216px] compact:min-h-11 w-full resize-none rounded-lg border border-rule-strong bg-surface px-3 py-2 text-md text-ink outline-none focus:border-ink/45"
       />
       <p className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
         {failed ? (

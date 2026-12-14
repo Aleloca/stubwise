@@ -47,7 +47,9 @@ export function DueDate({ date, overdue }: { date: string | null; overdue: boole
   const { t, i18n } = useTranslation();
   if (!date) return null;
   const text = formatDue(date, i18n.language);
-  const label = overdue ? t("taskUi.due.overdue", { date: text }) : t("taskUi.due.label", { date: text });
+  const label = overdue
+    ? t("taskUi.due.overdue", { date: text })
+    : t("taskUi.due.label", { date: text });
   return (
     <span
       title={label}
@@ -60,7 +62,7 @@ export function DueDate({ date, overdue }: { date: string | null; overdue: boole
   );
 }
 
-const HEIGHT = { compact: "h-9", regular: "h-11" } as const;
+const HEIGHT = { compact: "h-9 compact:h-11", regular: "h-11" } as const;
 
 /**
  * Una task in un elenco, nell'ordine condiviso con carta e pannello:

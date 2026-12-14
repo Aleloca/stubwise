@@ -55,7 +55,7 @@ import {
 } from "./pages/admin/AdminLayout";
 import type { FilterCriteria, Project } from "./data/types";
 import { useCompact } from "./layout/compact";
-import { ProjectChannelDirectory } from "./layout/ProjectColumn";
+import { ProjectChannelDirectory, ProjectSettingsList } from "./layout/ProjectColumn";
 import { parseCriteria } from "./domain/filters";
 import { TasksPage } from "./pages/tasks/TasksPage";
 import { AllFiltersPage } from "./pages/filters/AllFiltersPage";
@@ -104,7 +104,11 @@ import { ProjectAutomationsPage } from "./pages/automations/ProjectAutomations";
 import { SourcesPage } from "./pages/automations/SourcesPage";
 import { BuilderRoutePage } from "./pages/automations/builder/BuilderPage";
 import { TestRoutePage } from "./pages/automations/test/TestPage";
-import { PreferencesPage, isPreferenceSection } from "./pages/preferences/PreferencesPage";
+import {
+  PreferencesColumn,
+  PreferencesPage,
+  isPreferenceSection,
+} from "./pages/preferences/PreferencesPage";
 import { ReleasesPage } from "./pages/releases/ReleasesPage";
 import { ReleaseDetail } from "./pages/releases/ReleaseDetail";
 import { ServerDetail } from "./pages/servers/ServerDetail";
@@ -624,6 +628,12 @@ function PreferencesLanding() {
   );
 }
 
+/** `/preferences`: nel compatto (tappa 5) l'elenco delle sezioni, il primo livello; largo, Notifiche. */
+function PreferencesIndex() {
+  const compact = useCompact();
+  return compact ? <PreferencesColumn /> : <PreferencesLanding />;
+}
+
 /**
  * Una sezione delle Preferenze (`/preferences/notifications`); una sezione
  * che non c'è torna a Notifiche. `?project=AUD` apre quel gruppo.
@@ -648,7 +658,7 @@ function pageOf(name: (typeof APP_ROUTES)[number]) {
   if (name === "mail") return MailRoutePage;
   if (name === "calendar") return CalendarRoutePage;
   if (name === "automations") return AutomationsPage;
-  if (name === "preferences") return PreferencesLanding;
+  if (name === "preferences") return PreferencesIndex;
   return () => <Placeholder titleKey={`nav.${name}`} bodyKey={`placeholder.pages.${name}`} />;
 }
 
@@ -667,7 +677,11 @@ const mailRoute = appRoutes[APP_ROUTES.indexOf("mail")]!;
  * «Altro» del formato compatto (`/more`): sopra i 900 px rimanda alla Home.
  * Non è una destinazione del binario (non sta in `APP_ROUTES`).
  */
-const moreRoute = createRoute({ getParentRoute: () => rootRoute, path: "/more", component: MorePage });
+const moreRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/more",
+  component: MorePage,
+});
 const mailThreadRoute = createRoute({
   getParentRoute: () => mailRoute,
   path: "$threadId",
@@ -1000,6 +1014,7 @@ function ProjectSectionPage() {
   const { code, section } = projectSectionRoute.useParams();
   const { t } = useTranslation();
   const { viewer } = useViewer();
+  const compact = useCompact();
   const { data: project, isPending, isError, refetch } = useProject(code);
   if (isError) {
     return (
@@ -1057,6 +1072,8 @@ function ProjectSectionPage() {
     return <DrivePage key={`${project.code}:${viewer.personId}`} projectCode={project.code} />;
   }
   // Settings è un elenco di sezioni (area 9a, [RM 4]): l'indirizzo nudo apre la prima.
+  // Nel compatto (tappa 5) l'indirizzo nudo è l'elenco, il primo livello.
+  if (section === "settings" && compact) return <ProjectSettingsList project={project} />;
   if (section === "settings") {
     return (
       <Navigate
@@ -1450,7 +1467,14 @@ function AdminApiKeyWebhookRoutePage() {
   const { keyId, webhookId } = adminApiKeyWebhookRoute.useParams();
   const { viewer } = useViewer();
   if (!canSeeAdminSection(viewer, "api-keys")) return <NotFound />;
-  return <ApiKeyWebhookPage key={`${viewer.personId}:${webhookId}`} keyId={keyId} webhookId={webhookId} base={{ kind: "admin" }} />;
+  return (
+    <ApiKeyWebhookPage
+      key={`${viewer.personId}:${webhookId}`}
+      keyId={keyId}
+      webhookId={webhookId}
+      base={{ kind: "admin" }}
+    />
+  );
 }
 
 const adminApiKeyRoute = createRoute({
@@ -1466,7 +1490,13 @@ const adminApiKeyWebhookRoute = createRoute({
 });
 
 /** Il progetto della rotta, se chi guarda vede la sezione «API keys»; altrimenti la pagina che lo dice. */
-function ProjectApiKeysGate({ code, children }: { code: string; children: (projectCode: string) => ReactNode }) {
+function ProjectApiKeysGate({
+  code,
+  children,
+}: {
+  code: string;
+  children: (projectCode: string) => ReactNode;
+}) {
   const { viewer } = useViewer();
   const { data: project, isPending } = useProject(code);
   if (isPending) return null;
@@ -1480,7 +1510,13 @@ function ProjectApiKeyRoutePage() {
   const { viewer } = useViewer();
   return (
     <ProjectApiKeysGate code={code}>
-      {(projectCode) => <ApiKeyPage key={`${viewer.personId}:${keyId}`} keyId={keyId} base={{ kind: "project", code: projectCode }} />}
+      {(projectCode) => (
+        <ApiKeyPage
+          key={`${viewer.personId}:${keyId}`}
+          keyId={keyId}
+          base={{ kind: "project", code: projectCode }}
+        />
+      )}
     </ProjectApiKeysGate>
   );
 }
@@ -1518,10 +1554,18 @@ function ApiKeyWebhookLinkRoutePage() {
   const key = useApiKey(keyId);
   const projects = useProjects().data;
   if (admin)
-    return <Navigate to="/admin/api-keys/$keyId/webhooks/$webhookId" params={{ keyId, webhookId }} replace />;
+    return (
+      <Navigate
+        to="/admin/api-keys/$keyId/webhooks/$webhookId"
+        params={{ keyId, webhookId }}
+        replace
+      />
+    );
   if (key.isPending || !projects) return null;
   if (key.isError || !key.data) return <NotFound />;
-  const candidates = key.data.allProjects ? projects : projects.filter((p) => key.data.projects.some((k) => k.id === p.id));
+  const candidates = key.data.allProjects
+    ? projects
+    : projects.filter((p) => key.data.projects.some((k) => k.id === p.id));
   const project = candidates.find((p) => projectSettingsAccess(viewer, p.id)["api-keys"].visible);
   if (!project) return <NotFound />;
   return (

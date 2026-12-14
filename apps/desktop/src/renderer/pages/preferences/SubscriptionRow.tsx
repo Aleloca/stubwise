@@ -110,16 +110,24 @@ export function Switch({
       onClick={() => {
         if (!disabled) onChange(!checked);
       }}
-      className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full border transition-colors duration-[var(--duration-fast)] ease-out ${
-        checked ? "border-ink bg-ink" : "border-rule-strong bg-transparent hover:border-ink/40"
-      } ${disabled ? "cursor-not-allowed opacity-40" : ""}`}
+      // Nel compatto il bottone è un bersaglio da 44 px e il disegno da 32×18
+      // sta al centro; sul Mac bottone e disegno coincidono, come prima.
+      className={`group/switch relative inline-flex shrink-0 items-center justify-center rounded-full compact:size-11 ${disabled ? "cursor-not-allowed opacity-40" : ""}`}
     >
       <span
         aria-hidden="true"
-        className={`absolute top-1/2 size-3 -translate-y-1/2 rounded-full transition-[left,background-color] duration-[var(--duration-fast)] ease-out ${
-          checked ? "left-[15px] bg-ground" : "left-[2px] bg-ink-muted"
+        className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full border transition-colors duration-[var(--duration-fast)] ease-out ${
+          checked
+            ? "border-ink bg-ink"
+            : "border-rule-strong bg-transparent group-hover/switch:border-ink/40"
         }`}
-      />
+      >
+        <span
+          className={`absolute top-1/2 size-3 -translate-y-1/2 rounded-full transition-[left,background-color] duration-[var(--duration-fast)] ease-out ${
+            checked ? "left-[15px] bg-ground" : "left-[2px] bg-ink-muted"
+          }`}
+        />
+      </span>
     </button>
   );
 }

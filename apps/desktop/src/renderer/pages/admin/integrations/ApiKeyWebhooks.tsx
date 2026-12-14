@@ -1,11 +1,7 @@
 import { DATA_EVENT_CATALOG, STORED_DATA_EVENT_TYPES } from "@stubwise/shared";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  useCreateKeyWebhook,
-  useKeyWebhooks,
-  type ApiKeyWebhookView,
-} from "../../../data/queries";
+import { useCreateKeyWebhook, useKeyWebhooks, type ApiKeyWebhookView } from "../../../data/queries";
 import { useReauth } from "../../../layout/useReauth";
 import { Dialog, DialogField, inputClass } from "../../../tasks-ui/Dialog";
 import { ReadError } from "../../preferences/parts";
@@ -25,7 +21,8 @@ type Refusal = { ok: false; error: string; reason?: string };
 
 /** I gruppi degli eventi, nell'ordine del catalogo (il ping non si sceglie). */
 export const EVENT_GROUPS = ["tasks", "requests", "comments", "docs", "releases"] as const;
-const eventsOf = (group: string) => STORED_DATA_EVENT_TYPES.filter((t) => DATA_EVENT_CATALOG[t].group === group);
+const eventsOf = (group: string) =>
+  STORED_DATA_EVENT_TYPES.filter((t) => DATA_EVENT_CATALOG[t].group === group);
 
 /** La frase di un rifiuto (la riconferma annullata non dice niente). */
 export function useWebhookErrorText() {
@@ -64,7 +61,8 @@ export function EventsPicker({
   disabled?: boolean;
 }) {
   const { t } = useTranslation();
-  const toggle = (e: string) => onChange(value.includes(e) ? value.filter((x) => x !== e) : [...value, e]);
+  const toggle = (e: string) =>
+    onChange(value.includes(e) ? value.filter((x) => x !== e) : [...value, e]);
   return (
     <fieldset className="flex flex-col gap-3" disabled={disabled}>
       <legend className="mb-1 text-sm font-medium text-ink">{t("apiKeys.webhooks.events")}</legend>
@@ -77,9 +75,15 @@ export function EventsPicker({
               <input
                 type="checkbox"
                 checked={all}
-                aria-label={t("apiKeys.webhooks.allOf", { group: t(`apiKeys.webhooks.groups.${group}`) })}
+                aria-label={t("apiKeys.webhooks.allOf", {
+                  group: t(`apiKeys.webhooks.groups.${group}`),
+                })}
                 onChange={() =>
-                  onChange(all ? value.filter((x) => !events.includes(x as never)) : [...new Set([...value, ...events])])
+                  onChange(
+                    all
+                      ? value.filter((x) => !events.includes(x as never))
+                      : [...new Set([...value, ...events])],
+                  )
                 }
               />
               {t(`apiKeys.webhooks.groups.${group}`)}
@@ -135,7 +139,9 @@ export function ApiKeyWebhooks({ keyId, base }: { keyId: string; base: KeyBase }
           {t("apiKeys.webhooks.new")}
         </button>
       </div>
-      <p className="mt-1 max-w-[640px] text-sm text-pretty text-ink-muted">{t("apiKeys.webhooks.intro")}</p>
+      <p className="mt-1 max-w-[640px] text-sm text-pretty text-ink-muted">
+        {t("apiKeys.webhooks.intro")}
+      </p>
       {hooks.isPending ? (
         <div className="mt-4">
           <AiSkeleton rows={2} height={52} />
@@ -143,7 +149,9 @@ export function ApiKeyWebhooks({ keyId, base }: { keyId: string; base: KeyBase }
       ) : hooks.isError || !hooks.data ? (
         <ReadError message={t("apiKeys.webhooks.loadError")} onRetry={() => void hooks.refetch()} />
       ) : hooks.data.length === 0 ? (
-        <p className="mt-4 border-t border-rule py-6 text-md text-ink-muted">{t("apiKeys.webhooks.empty")}</p>
+        <p className="mt-4 border-t border-rule py-6 text-md text-ink-muted">
+          {t("apiKeys.webhooks.empty")}
+        </p>
       ) : (
         <ul aria-label={t("apiKeys.webhooks.title")} className="mt-4 border-t border-rule">
           {hooks.data.map((w) => (
@@ -153,11 +161,13 @@ export function ApiKeyWebhooks({ keyId, base }: { keyId: string; base: KeyBase }
                   base={base}
                   keyId={keyId}
                   webhookId={w.id}
-                  className="min-w-0 truncate text-md font-medium text-ink underline-offset-4 hover:underline"
+                  className="min-w-0 truncate text-md font-medium text-ink underline-offset-4 compact:leading-11 hover:underline"
                 >
                   {w.name}
                 </WebhookLink>
-                <span className={`text-sm ${w.enabled ? "text-ink-muted" : "text-warning"}`}>{stateOf(w)}</span>
+                <span className={`text-sm ${w.enabled ? "text-ink-muted" : "text-warning"}`}>
+                  {stateOf(w)}
+                </span>
                 <span className="num ml-auto shrink-0 text-sm text-ink-muted">
                   {t("apiKeys.webhooks.eventCount", { count: w.events.length })}
                 </span>
@@ -237,7 +247,11 @@ function NewWebhookDialog({ keyId, onClose }: { keyId: string; onClose: () => vo
             className={inputClass}
           />
         </DialogField>
-        <DialogField label={t("apiKeys.webhooks.url")} htmlFor={`${id}-url`} hint={t("apiKeys.webhooks.urlHint")}>
+        <DialogField
+          label={t("apiKeys.webhooks.url")}
+          htmlFor={`${id}-url`}
+          hint={t("apiKeys.webhooks.urlHint")}
+        >
           <input
             id={`${id}-url`}
             value={url}

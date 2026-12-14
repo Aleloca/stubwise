@@ -57,10 +57,10 @@ export function MailDecisionItem({ view }: { view: MailProposalView }) {
       status === "confirmed" && p?.closedByMessage
         ? t("home.decide.mail.already_closedByMessage")
         : status === "confirmed" && p?.alreadyDone
-        ? t("home.decide.mail.already_alreadyDone", { name: who })
-        : status === "confirmed" || status === "ignored" || status === "handed"
-        ? t(`home.decide.mail.already_${status}`, { name: who })
-        : t("home.decide.claude.alreadyDecided", { name: who });
+          ? t("home.decide.mail.already_alreadyDone", { name: who })
+          : status === "confirmed" || status === "ignored" || status === "handed"
+            ? t(`home.decide.mail.already_${status}`, { name: who })
+            : t("home.decide.claude.alreadyDecided", { name: who });
     const born =
       p?.status === "confirmed" ? p.resultCodes.find((c) => TASK_CODE_RE.test(c)) : undefined;
     toast.show(text, {
@@ -108,7 +108,10 @@ export function MailDecisionItem({ view }: { view: MailProposalView }) {
       className="flex flex-col gap-2 border-b border-rule py-3 pr-3 pl-4"
     >
       {/* Con le fonti (10 dic 2026) la mail d'origine sta nel blocco «Fonti» della card, con data e link. */}
-      {view.origin && !(view.origin.kind === "email" && (view.proposal.sources?.length ?? 0) > 0) && <OriginLine origin={view.origin} />}
+      {view.origin &&
+        !(view.origin.kind === "email" && (view.proposal.sources?.length ?? 0) > 0) && (
+          <OriginLine origin={view.origin} />
+        )}
       <div className="max-w-[72ch]">
         <MailProposalCard
           view={view}
@@ -139,7 +142,7 @@ function OriginLine({ origin }: { origin: MailProposalOrigin }) {
           })
         : t("home.decide.mail.fromCalendar", { title: origin.title });
   const linkClass =
-    "shrink-0 rounded-sm text-xs font-medium text-ink-muted underline decoration-ink/30 underline-offset-2 hover:text-ink hover:decoration-ink";
+    "shrink-0 rounded-sm text-xs font-medium text-ink-muted compact:min-h-11 underline decoration-ink/30 underline-offset-2 hover:text-ink hover:decoration-ink";
   return (
     <div className="flex min-w-0 items-baseline gap-3 text-sm text-ink-muted">
       <span title={text} className="min-w-0 truncate">
