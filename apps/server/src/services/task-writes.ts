@@ -28,7 +28,7 @@ import {
   type TaskViewData,
 } from "@stubwise/shared";
 import { and, asc, eq, inArray, notInArray, sql, isNull } from "drizzle-orm";
-import { projectViewerIds } from "@stubwise/notifications";
+import { addTaskTypeChange, projectViewerIds, taskTypeColumns, taskTypeWrite } from "@stubwise/notifications";
 import { projectIdsWithPermission, projectPermissionsFor, projectPermissionsOfUser } from "../auth/access.js";
 import { backlogVisibleSql } from "./backlog-visibility.js";
 import { closeRefineSessionForItem } from "./backlog-refine.js";
@@ -71,7 +71,9 @@ export type TaskWriteError =
   /** Assegnare Claude avvia il lavoro: chiede `runs.start` nel progetto (fetta 3e). */
   | "claude_assign_forbidden"
   /** Il cliente di progetto non è un cliente VIVO dello stesso progetto (4 dic 2026). */
-  | "invalid_client";
+  | "invalid_client"
+  /** Il tipo di task non è un tipo VIVO dello stesso progetto, o la task non è un'attività (Wilco 1a). */
+  | "invalid_task_type";
 
 export type TaskWriteResult = { ok: true; task: TaskViewData } | { ok: false; error: TaskWriteError };
 
@@ -179,6 +181,9 @@ export async function createTask(
 ): Promise<TaskWriteResult> {
   const invalid = (await validateRefs(db, body.projectId, body)) ?? (await claudeAssignGuard(db, viewer, body.projectId, body.assigneeId));
   if (invalid) return { ok: false, error: invalid };
+  // Il tipo di task del progetto (Wilco 1a): solo su un'attività.
+  const taskType = await taskTypeWrite(db, body.projectId, null, { taskTypeId: body.taskTypeId, type: ticketTypeFor(body.type) });
+  if (!taskType.ok) return { ok: false, error: taskType.error };
   if (await isPastWeek(db, null, body.plannedWeek)) return { ok: false, error: "past_week" };
   if (body.chatMessageId && !(await messageLinkable(db, viewer, body.chatMessageId))) {
     return { ok: false, error: "chat_message_not_found" };
@@ -263,6 +268,7 @@ export async function createTask(
     const clientId =
       body.clientId !== undefined ? body.clientId : body.requestId ? await inheritedClientOfRequest(tx, body.requestId) : null;
     if (clientId) await tx.update(tickets).set({ clientId }).where(eq(tickets.id, ticket.id));
+    if (taskType.set.taskTypeId) await tx.update(tickets).set({ taskTypeId: taskType.set.taskTypeId }).where(eq(tickets.id, ticket.id));
     // Chi crea vede la task (l'ha chiesta lui); l'assegnatario segue solo se la vede.
     await follow(tx, ticket.id, [
       viewer.id,
@@ -312,6 +318,8 @@ function updatesFor(current: Ticket, patch: TaskPatch): Partial<Ticket> {
   if (patch.labels !== undefined) updates.labels = patch.labels;
   if (patch.priority !== undefined) updates.priority = patch.priority;
   if (patch.type !== undefined && uiTypeOf(current.type) !== patch.type) updates.type = ticketTypeFor(patch.type);
+  // Il tipo di task del progetto, già validato (`taskTypeWrite`): porta `type = 'task'` se serve.
+  Object.assign(updates, taskTypeColumns(current, patch.taskTypeId));
   return updates;
 }
 
@@ -387,6 +395,8 @@ export async function applyTaskPatch(
   if (updates.effort !== undefined && updates.effort !== current.effort) {
     events.push({ kind: "effort_changed", payload: { from: current.effort, to: updates.effort } });
   }
+  // Il tipo di task del progetto nella storia (D4): sul `type_changed`, anche quando lo azzera il trigger.
+  await addTaskTypeChange(tx, current, updated!, events);
   if (events.length > 0) {
     await tx.insert(ticketEvents).values(events.map((e) => ({ ...e, ticketId: current.id, actorId })));
   }
@@ -476,6 +486,8 @@ export async function updateTask(
   const refs = patch.clientId === current.clientId ? { ...patch, clientId: undefined } : patch;
   const invalid = (await validateRefs(db, current.projectId, refs)) ?? (await claudeAssignGuard(db, viewer, current.projectId, patch.assigneeId));
   if (invalid) return { ok: false, error: invalid };
+  const taskType = await taskTypeWrite(db, current.projectId, current, { taskTypeId: patch.taskTypeId, type: patch.type && ticketTypeFor(patch.type) });
+  if (!taskType.ok) return { ok: false, error: taskType.error };
   if (await isPastWeek(db, current.id, patch.plannedWeek)) return { ok: false, error: "past_week" };
   await db.transaction(async (tx) => {
     await applyTaskPatch(tx, viewer.id, current, patch);
@@ -490,7 +502,7 @@ export async function updateTask(
 
 export type BulkPatch = Pick<
   TaskPatch,
-  "statusId" | "assigneeId" | "milestoneId" | "size" | "departmentId" | "plannedWeek" | "clientId"
+  "statusId" | "assigneeId" | "milestoneId" | "size" | "departmentId" | "plannedWeek" | "clientId" | "taskTypeId"
 >;
 
 export type BulkResult =
@@ -537,6 +549,11 @@ export async function bulkUpdateTasks(
   for (const pid of projectIds) {
     const invalid = (await validateRefs(db, pid, refs)) ?? (await claudeAssignGuard(db, viewer, pid, patch.assigneeId));
     if (invalid) return { ok: false, error: invalid };
+  }
+  // Il tipo di task: valido per il progetto di OGNI task (tutto o niente); lo stesso che una task ha già non si rivalida.
+  for (const { t } of rows) {
+    const taskType = await taskTypeWrite(db, t.projectId, t, { taskTypeId: patch.taskTypeId });
+    if (!taskType.ok) return { ok: false, error: taskType.error };
   }
   for (const { t } of rows) {
     if (await isPastWeek(db, t.id, patch.plannedWeek)) return { ok: false, error: "past_week" };

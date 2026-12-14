@@ -93,6 +93,7 @@ const WRITE_ERRORS: Record<TaskWriteError, string> = {
   chat_message_not_found: "Chat message not found",
   claude_assign_forbidden: "Assigning Claude starts the work: it needs permission to start runs in this project",
   invalid_client: "Choose an active client of this project",
+  invalid_task_type: "Choose an active task type of this project, on an activity",
 };
 
 /** Un errore di scrittura: 403 per «assegnare Claude» senza `runs.start`, altrimenti lo status dato. */
@@ -229,6 +230,8 @@ export async function taskRoutes(instance: FastifyInstance): Promise<void> {
               plannedWeek: isoWeekSchema.nullable(),
               // Il cliente di progetto (4 dic 2026): uno vivo del progetto delle task.
               clientId: z.uuid().nullable(),
+              // Il tipo di task del progetto (Wilco 1a): uno vivo del progetto di OGNI task; porta le task ad attività.
+              taskTypeId: z.uuid().nullable(),
             })
             .partial(),
         }),

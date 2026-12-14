@@ -6,6 +6,7 @@ import {
   comments,
   decisionRequests,
   projectClients,
+  projectTaskTypes,
   projectStatuses,
   projects,
   ticketEvents,
@@ -26,6 +27,7 @@ import {
   type AiJobStatus,
   type ClaudeWorkStateView,
   type ClientRef,
+  type TaskTypeRef,
   type InstancePermission,
   type Stall,
   type StatusFamily,
@@ -181,6 +183,14 @@ export function taskFilterConditions(q: TaskListQuery, today: string, viewerId: 
     const parts: SQL[] = [];
     if (ids.length) parts.push(inArray(tickets.clientId, ids));
     if (q.clientIds.includes("none")) parts.push(isNull(tickets.clientId));
+    c.push(or(...parts)!);
+  }
+  // Il tipo di task del progetto (Wilco 1a); `none` = senza tipo di progetto.
+  if (q.taskTypeIds?.length) {
+    const ids = q.taskTypeIds.filter((id) => id !== "none");
+    const parts: SQL[] = [];
+    if (ids.length) parts.push(inArray(tickets.taskTypeId, ids));
+    if (q.taskTypeIds.includes("none")) parts.push(isNull(tickets.taskTypeId));
     c.push(or(...parts)!);
   }
   if (q.types?.length) c.push(inArray(tickets.type, q.types.flatMap((t) => DB_TYPES_FOR_UI[t] ?? [])));
@@ -403,6 +413,17 @@ export async function clientRefsOf(db: Db, ids: readonly (string | null)[]): Pro
   return new Map(rows.map((r) => [r.id, { id: r.id, name: r.name, archived: r.archivedAt !== null }]));
 }
 
+/** I tipi di task delle task (Wilco 1a), con il segno «archiviato»: UNA query per pagina. */
+export async function taskTypeRefsOf(db: Db, ids: readonly (string | null)[]): Promise<Map<string, TaskTypeRef>> {
+  const unique = [...new Set(ids.filter((id): id is string => id !== null))];
+  if (unique.length === 0) return new Map();
+  const rows = await db
+    .select({ id: projectTaskTypes.id, name: projectTaskTypes.name, archivedAt: projectTaskTypes.archivedAt })
+    .from(projectTaskTypes)
+    .where(inArray(projectTaskTypes.id, unique));
+  return new Map(rows.map((r) => [r.id, { id: r.id, name: r.name, archived: r.archivedAt !== null }]));
+}
+
 export async function loadTaskViews(
   db: Db,
   viewer: TaskViewer,
@@ -445,6 +466,7 @@ export async function loadTaskViews(
   const supportCodeOf = await supportCodesForTickets(db, ids);
   // Il cliente di progetto (4 dic 2026): UNA query per pagina.
   const clientOf = await clientRefsOf(db, rows.map((r) => r.t.clientId));
+  const taskTypeOf = await taskTypeRefsOf(db, rows.map((r) => r.t.taskTypeId));
   const linksOf = new Map<string, typeof links>();
   for (const l of links) linksOf.set(l.sourceTicketId, [...(linksOf.get(l.sourceTicketId) ?? []), l]);
   const filesOf = group(files);
@@ -514,6 +536,7 @@ export async function loadTaskViews(
       claudeRun: null,
       supportConversationCode: supportCodeOf.get(t.id) ?? null,
       client: t.clientId ? (clientOf.get(t.clientId) ?? null) : null,
+      taskType: t.taskTypeId ? (taskTypeOf.get(t.taskTypeId) ?? null) : null,
       ...(() => {
         const closure = family === "closed" ? closureOf.get(t.id) : undefined;
         if (!closure) return {};

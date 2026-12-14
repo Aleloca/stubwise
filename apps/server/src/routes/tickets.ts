@@ -1,5 +1,5 @@
 import { appPath } from "@stubwise/shared";
-import { projectCodeOf, promotePendingForTicket } from "@stubwise/notifications";
+import { projectCodeOf, promotePendingForTicket, taskTypeWrite } from "@stubwise/notifications";
 import {
   answerBodySchema,
   inboxActionErrorSchema,
@@ -91,6 +91,8 @@ const createTicketBodySchema = z.object({
   priority: ticketPrioritySchema.default("medium"),
   assigneeId: z.uuid().optional(),
   labels: labelsSchema.optional(),
+  /** Il tipo di task del progetto (Wilco 1a): uno vivo del progetto, solo con `type: task`. */
+  taskTypeId: z.uuid().nullable().optional(),
 });
 
 const updateTicketBodySchema = z.object({
@@ -104,6 +106,12 @@ const updateTicketBodySchema = z.object({
   // Milestone del ticket; null = nessuna milestone (azzeramento).
   milestoneId: z.uuid().nullable().optional(),
   labels: labelsSchema.optional(),
+  /**
+   * Il tipo di task del progetto (Wilco 1a): uno vivo del progetto, o null per
+   * toglierlo. Porta il ticket a `task`; con un altro `type` è 400. Un `type`
+   * diverso da `task` senza `taskTypeId` toglie il tipo (lo fa il DB).
+   */
+  taskTypeId: z.uuid().nullable().optional(),
 });
 
 const listTicketsQuerySchema = z.object({
@@ -467,7 +475,10 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
       },
     },
     async (request, reply) => {
-      const { projectId, title, body, type, priority, assigneeId, labels } = request.body;
+      const { projectId, title, body, type, priority, assigneeId, labels, taskTypeId } = request.body;
+      // Il tipo di task del progetto (Wilco 1a): la stessa regola di `/api/tasks`.
+      const taskType = await taskTypeWrite(app.db, projectId, null, { taskTypeId, type });
+      if (!taskType.ok) return apiError(reply, 400, "invalid_task_type", "Choose an active task type of this project, on a task");
       if (assigneeId !== undefined) {
         const state = await assigneeState(app.db, assigneeId);
         if (state === "missing") return apiError(reply, 400, "assignee_not_found", "Assignee not found");
@@ -507,6 +518,10 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
           // aiJobs (l'automazione parte da POST /:id/run-ai): qui si AGGIUNGE
           // solo la deviazione al backlog, atomica col ticket.
           diverted = await maybeEnqueueBacklogIntake(tx, created);
+          if (taskType.set.taskTypeId) {
+            const [typed] = await tx.update(tickets).set({ taskTypeId: taskType.set.taskTypeId }).where(eq(tickets.id, created.id)).returning(ticketColumns);
+            return typed!;
+          }
           return created;
         });
         // Avviso agli admin (dopo il commit: un avviso non deve poter far
@@ -1112,6 +1127,9 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
           }
           if (result.error === "ticket_not_found") {
             return apiError(reply, 404, "ticket_not_found", "Ticket not found");
+          }
+          if (result.error === "invalid_task_type") {
+            return apiError(reply, 400, "invalid_task_type", "Choose an active task type of this project, on a task");
           }
           return apiError(
             reply,

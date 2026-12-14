@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
-import { driveFolders, milestones, projectClients, projectStatuses, taskFilters, tickets, users } from "@stubwise/db";
+import { driveFolders, milestones, projectClients, projectStatuses, projectTaskTypes, taskFilters, tickets, users } from "@stubwise/db";
 import { seedTicket, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { buildApp } from "../app.js";
 import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
@@ -169,6 +169,20 @@ describe("i filtri pubblici senza i progetti che chi guarda non vede (revisione 
     // Il client manda ciò che ha letto (`none`): col filtro salvato il cliente nascosto torna nella query.
     const withSaved = await get(s.reader, `/api/tasks?clientIds=none&savedFilterId=${s.publicId}`);
     const without = await get(s.reader, `/api/tasks?clientIds=none`);
+    expect(withSaved.statusCode, withSaved.body).toBe(200);
+    expect((withSaved.json() as { items: unknown[] }).items.length).toBe((without.json() as { items: unknown[] }).items.length);
+  });
+
+  it("il tipo di task di un progetto che chi legge non vede (Wilco 1a): non esce in lettura, e torna in esecuzione", async () => {
+    const s = await scope();
+    const [tt] = await t.db.insert(projectTaskTypes).values({ projectId: s.p2, name: "Fase · Budget", position: 1 }).returning({ id: projectTaskTypes.id });
+    await t.db.update(taskFilters).set({ criteria: { taskTypeIds: [tt!.id, "none"] } } as never).where(eq(taskFilters.id, s.publicId));
+    const res = await get(s.reader, `/api/filters/${s.publicId}`);
+    expect((res.json() as { criteria: Record<string, unknown> }).criteria).toEqual({ taskTypeIds: ["none"] });
+    expect(res.body).not.toContain(tt!.id);
+    expect((await get(s.colleague, `/api/filters/${s.publicId}`)).json()).toMatchObject({ criteria: { taskTypeIds: [tt!.id, "none"] } });
+    const withSaved = await get(s.reader, `/api/tasks?taskTypeIds=none&savedFilterId=${s.publicId}`);
+    const without = await get(s.reader, `/api/tasks?taskTypeIds=none`);
     expect(withSaved.statusCode, withSaved.body).toBe(200);
     expect((withSaved.json() as { items: unknown[] }).items.length).toBe((without.json() as { items: unknown[] }).items.length);
   });

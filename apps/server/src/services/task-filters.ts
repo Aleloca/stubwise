@@ -1,4 +1,4 @@
-import { milestones, projectClients, projectStatuses, taskFilters, type Db } from "@stubwise/db";
+import { milestones, projectClients, projectStatuses, projectTaskTypes, taskFilters, type Db } from "@stubwise/db";
 import { isPersonPlaceholder, parseCriteria, type NewFilterBody, type TaskListQuery } from "@stubwise/shared";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { isAllProjects, visibleProjectIds } from "../auth/access.js";
@@ -146,9 +146,11 @@ export interface HiddenScope {
   milestoneIds: string[];
   /** I clienti di progetto (4 dic 2026): di un progetto che chi guarda non vede, come i traguardi. */
   clientIds: string[];
+  /** I tipi di task (Wilco 1a): di un progetto che chi guarda non vede, come i clienti. */
+  taskTypeIds: string[];
 }
-type ScopeCriteria = { projectIds?: string[]; statusIds?: string[]; milestoneIds?: string[]; clientIds?: string[] };
-const SCOPE_KEYS = ["projectIds", "statusIds", "milestoneIds", "clientIds"] as const;
+type ScopeCriteria = { projectIds?: string[]; statusIds?: string[]; milestoneIds?: string[]; clientIds?: string[]; taskTypeIds?: string[] };
+const SCOPE_KEYS = ["projectIds", "statusIds", "milestoneIds", "clientIds", "taskTypeIds"] as const;
 
 /**
  * Revisione 3bbe2ddc6..444b8b773, M-1: per un elenco di criteri (una pagina di
@@ -171,6 +173,12 @@ export async function hiddenScopes(db: Db, viewer: Viewer, list: readonly ScopeC
   const clientProject = new Map(
     clientIds.length ? (await db.select({ id: projectClients.id, projectId: projectClients.projectId }).from(projectClients).where(inArray(projectClients.id, clientIds))).map((r) => [r.id, r.projectId]) : [],
   );
+  const taskTypeIds = [...new Set(list.flatMap((c) => c.taskTypeIds ?? []))].filter(isUuid);
+  const taskTypeProject = new Map(
+    taskTypeIds.length
+      ? (await db.select({ id: projectTaskTypes.id, projectId: projectTaskTypes.projectId }).from(projectTaskTypes).where(inArray(projectTaskTypes.id, taskTypeIds))).map((r) => [r.id, r.projectId])
+      : [],
+  );
   const hiddenBy = (owner: Map<string, string>) => (id: string) => {
     const projectId = owner.get(id);
     return projectId !== undefined && !sees(projectId);
@@ -180,6 +188,7 @@ export async function hiddenScopes(db: Db, viewer: Viewer, list: readonly ScopeC
     statusIds: (c.statusIds ?? []).filter(hiddenBy(statusProject)),
     milestoneIds: (c.milestoneIds ?? []).filter(hiddenBy(milestoneProject)),
     clientIds: (c.clientIds ?? []).filter(hiddenBy(clientProject)),
+    taskTypeIds: (c.taskTypeIds ?? []).filter(hiddenBy(taskTypeProject)),
   });
 }
 

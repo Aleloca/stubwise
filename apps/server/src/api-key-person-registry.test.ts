@@ -31,6 +31,7 @@ const ALLOWED_AGENT: Readonly<Record<string, string>> = {
   "apps/server/src/services/product-question-origin.ts": "il nome dell'autore di una domanda sui documenti",
   "apps/server/src/services/product-first-version.ts": "riconosce le risposte di Claude fra gli autori, non sceglie persone",
   "apps/server/src/services/project-clients.ts": "l'attore del registro: \`recordChange\` ricava \`api_key\` dall'utente",
+  "apps/server/src/services/project-task-types.ts": "l'attore del registro: \`recordChange\` ricava \`api_key\` dall'utente",
   // Trovano Claude, non escludono persone.
   "apps/server/src/services/people-known.ts": "Claude lo conoscono tutti (un'inclusione, non un'esclusione)",
   "apps/server/src/services/claude-assign.ts": "trova l'utente di Claude",

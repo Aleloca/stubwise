@@ -33,6 +33,7 @@
 
 import { eq } from "drizzle-orm";
 import { milestones, ticketEvents, tickets, users, ticketColumns, roleUpdate, type Db, type Ticket } from "@stubwise/db";
+import { addTaskTypeChange, taskTypeWrite } from "./task-types.js";
 
 /** `Db` o una transazione drizzle già aperta dal chiamante. */
 type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -44,11 +45,11 @@ export type PendingEvent = Pick<typeof ticketEvents.$inferInsert, "kind" | "payl
 export type TicketPatch = Partial<
   Pick<
     Ticket,
-    "title" | "body" | "type" | "priority" | "status" | "assigneeId" | "milestoneId" | "labels"
+    "title" | "body" | "type" | "priority" | "status" | "assigneeId" | "milestoneId" | "labels" | "taskTypeId"
   >
 >;
 
-export type PatchTicketError = "assignee_not_found" | "user_deactivated" | "ticket_not_found" | "milestone_cross_project";
+export type PatchTicketError = "assignee_not_found" | "user_deactivated" | "ticket_not_found" | "milestone_cross_project" | "invalid_task_type";
 
 export type PatchTicketResult =
   | { ok: true; ticket: Ticket; events: PendingEvent[] }
@@ -204,6 +205,11 @@ export async function patchTicket(
     }
   }
 
+  // Il tipo di task del progetto (Wilco 1a): la regola di `taskTypeWrite`, come su `/api/tasks`.
+  const taskType = await taskTypeWrite(tx, current.projectId, current, { taskTypeId: patch.taskTypeId, type: patch.type });
+  if (!taskType.ok) return { ok: false, error: taskType.error };
+  Object.assign(updates, taskType.set);
+
   if (Object.keys(updates).length === 0 && patch.status === undefined) return { ok: true, ticket: current, events: [] };
 
   const events = diffTicketEvents(current, updates);
@@ -225,6 +231,7 @@ export async function patchTicket(
     if (at === -1) events.push(statusEvent);
     else events.splice(at, 0, statusEvent);
   }
+  await addTaskTypeChange(tx, current, updated!, events);
   // L'id è già stato verificato dalla SELECT nella stessa transazione: l'update
   // tocca sempre la riga.
   if (events.length > 0) {
