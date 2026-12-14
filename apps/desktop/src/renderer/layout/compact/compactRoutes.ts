@@ -29,15 +29,20 @@ const TAB_ROOTS: ReadonlySet<string> = new Set(["/", ...COMPACT_TABS.map((t) => 
 
 /**
  * `null` sulle radici delle cinque voci; dentro un progetto (o un archiviato)
- * l'elenco dei progetti; le sezioni di Preferenze e Admin e le pagine di
- * primo livello raggiunte da Altro tornano ad Altro; le figlie al loro
- * genitore.
+ * l'elenco dei progetti (le sezioni di Settings: il loro elenco); le sezioni
+ * di Preferenze e Admin al loro elenco; le pagine di primo livello raggiunte
+ * da Altro tornano ad Altro; le figlie al loro genitore.
  */
 export function compactParentOf(pathname: string): string | null {
   const path = clean(pathname);
   if (TAB_ROOTS.has(path)) return null;
+  // Le sezioni di Settings tornano al loro elenco (tappa 5).
+  const settings = /^(\/p\/[^/]+\/settings)\/[^/]+$/.exec(path);
+  if (settings) return settings[1]!;
   if (IN_PROJECT.test(path)) return "/projects";
-  if (/^\/(preferences|admin)\/[^/]+$/.test(path)) return "/more";
+  // Le sezioni di Preferenze e Admin tornano al loro elenco (tappa 5).
+  const section = /^(\/(?:preferences|admin))\/[^/]+$/.exec(path);
+  if (section) return section[1]!;
   // Figlie senza una pagina propria per il segmento di mezzo.
   const run = /^(\/automations\/[^/]+)\/runs\/[^/]+$/.exec(path);
   if (run) return run[1]!;

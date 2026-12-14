@@ -180,7 +180,11 @@ function ProjectSections({ project }: { project: Project }) {
               )}
               {s.id === "docs" && onDocs && <ProjectDocSpaces project={project} />}
               {s.id === "settings" && onSettings && (
-                <ProjectSettingsSections project={project} access={access} marked={marks.sections} />
+                <ProjectSettingsSections
+                  project={project}
+                  access={access}
+                  marked={marks.sections}
+                />
               )}
             </li>
           ))}
@@ -202,9 +206,9 @@ export function useProjectSectionEntries(project: Project) {
   const access = useProjectSettingsAccess(project.id);
   const marks = viewOnlyMarks(access);
   const chat = useChatChannels({ scope: "project", projectId: project.id });
-  const channels = (chat.data ?? []).filter(inColumn).sort(
-    (a, b) => Number(b.isGeneral) - Number(a.isGeneral) || a.name.localeCompare(b.name),
-  );
+  const channels = (chat.data ?? [])
+    .filter(inColumn)
+    .sort((a, b) => Number(b.isGeneral) - Number(a.isGeneral) || a.name.localeCompare(b.name));
   const mentions = channels.reduce((n, c) => n + c.mentions, 0);
   // «Automations» solo se c'è qualcosa o chi guarda può crearne [A 22]; conta le esecuzioni in corso.
   const automations = useProjectAutomations(project.id).data;
@@ -214,7 +218,8 @@ export function useProjectSectionEntries(project: Project) {
   const credentials = useCredentialsEntry(project.id).data;
   const sections = sectionsOf(project).filter(
     (s) =>
-      (s.id !== "automations" || automations?.show) && (s.id !== "credentials" || credentials?.show),
+      (s.id !== "automations" || automations?.show) &&
+      (s.id !== "credentials" || credentials?.show),
   );
   // «Releases» ([R 6]): il conteggio delle PR aperte; il punto pieno solo per un
   // rilascio fallito che aspetta chi guarda (destinatario obbligatorio, senza riparazione).
@@ -278,9 +283,7 @@ export function SectionSignals({ id, signals }: { id: string; signals: ProjectSe
     <>
       {id === "chat" && mentions > 0 && (
         <span className="ml-auto flex">
-          <span className="sr-only">
-            {t("chat.column.mentions", { count: mentions })}
-          </span>
+          <span className="sr-only">{t("chat.column.mentions", { count: mentions })}</span>
           <MentionPill count={mentions} />
         </span>
       )}
@@ -316,9 +319,7 @@ export function SectionSignals({ id, signals }: { id: string; signals: ProjectSe
           )}
           {openPrs > 0 && (
             <span className="num text-xs font-normal text-ink-faint">
-              <span className="sr-only">
-                {t("releases.column.openPrs", { count: openPrs })}
-              </span>
+              <span className="sr-only">{t("releases.column.openPrs", { count: openPrs })}</span>
               <span aria-hidden="true">{openPrs}</span>
             </span>
           )}
@@ -362,10 +363,13 @@ function ProjectSettingsSections({
   project,
   access,
   marked,
+  indent = true,
 }: {
   project: Project;
   access: ReturnType<typeof useProjectSettingsAccess>;
   marked: ReadonlySet<ProjectSettingsSection>;
+  /** Rientrate sotto «Settings» nella colonna; a filo nell'elenco compatto. */
+  indent?: boolean;
 }) {
   const { t } = useTranslation();
   const sections = PROJECT_SETTINGS_SECTIONS.filter((s) => access[s.id].visible);
@@ -381,7 +385,7 @@ function ProjectSettingsSections({
             params={{ code: project.code, section: s.id }}
             data-settings-section={s.id}
             style={{ whiteSpace: "nowrap" }}
-            className={`${columnItemClass} pl-7`}
+            className={`${columnItemClass} ${indent ? "pl-7" : ""}`}
           >
             <span style={ONE_LINE} title={t(`settings.sections.${s.id}`)} className="min-w-0">
               {t(`settings.sections.${s.id}`)}
@@ -395,6 +399,26 @@ function ProjectSettingsSections({
 }
 
 /**
+ * `/p/:code/settings` nel formato compatto (tappa 5): le sezioni di Settings
+ * come primo livello, a tutto schermo, le stesse che la colonna mostra sotto
+ * «Settings» (stessi permessi e stessi «View only»).
+ */
+export function ProjectSettingsList({ project }: { project: Project }) {
+  const access = useProjectSettingsAccess(project.id);
+  const marks = viewOnlyMarks(access);
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto px-2 pt-3 pb-2">
+      <ProjectSettingsSections
+        project={project}
+        access={access}
+        marked={marks.sections}
+        indent={false}
+      />
+    </div>
+  );
+}
+
+/**
  * La sezione «Docs», da corrente, si apre in sottovoci rientrate: una per
  * spazio di repository, col numero di pagine (shape docs.md, A 1). Con un
  * solo repository nessuna sottovoce: la sezione basta.
@@ -404,7 +428,10 @@ function ProjectDocSpaces({ project }: { project: Project }) {
   const spaces = useDocSpaces(project.id).data ?? [];
   if (spaces.length < 2) return null;
   return (
-    <ul aria-label={t("docs.space.columnLabel", { code: project.code })} className="mt-px flex flex-col gap-px">
+    <ul
+      aria-label={t("docs.space.columnLabel", { code: project.code })}
+      className="mt-px flex flex-col gap-px"
+    >
       {spaces.map((space) => (
         <li key={space.repositoryId}>
           <Link
@@ -432,9 +459,9 @@ function ProjectDocSpaces({ project }: { project: Project }) {
 export function ProjectChannelDirectory({ project }: { project: Project }) {
   const { t } = useTranslation();
   const chat = useChatChannels({ scope: "project", projectId: project.id });
-  const channels = (chat.data ?? []).filter(inColumn).sort(
-    (a, b) => Number(b.isGeneral) - Number(a.isGeneral) || a.name.localeCompare(b.name),
-  );
+  const channels = (chat.data ?? [])
+    .filter(inColumn)
+    .sort((a, b) => Number(b.isGeneral) - Number(a.isGeneral) || a.name.localeCompare(b.name));
   return (
     <div className="px-2 pt-3 pb-4">
       <h1 className="sr-only">{t("project.sections.chat")}</h1>
@@ -450,7 +477,10 @@ function ProjectChatChannels({ project, channels }: { project: Project; channels
   const openDialog = useOpenChatDialog();
   useChatKeys(channels, (row) => projectChatTo(project.code, row.id));
   return (
-    <ul aria-label={t("chat.column.projectChannels", { code: project.code })} className="mt-px flex flex-col gap-px">
+    <ul
+      aria-label={t("chat.column.projectChannels", { code: project.code })}
+      className="mt-px flex flex-col gap-px"
+    >
       {channels.map((row) => (
         <li key={row.id}>
           <ChannelLink row={row} to={projectChatTo(project.code, row.id)} people={people} nested />

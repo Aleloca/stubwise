@@ -9,23 +9,23 @@ import { ProjectColumn } from "../ProjectColumn";
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-/** Le destinazioni la cui colonna di oggi ha un contenuto proprio (non la Home: sta in Altro). */
-const WITH_COLUMN: ReadonlySet<string> = new Set([
-  "drive",
-  "automations",
-  "preferences",
-  "admin",
-]);
+/**
+ * Le destinazioni la cui colonna di oggi ha un contenuto proprio (non la Home:
+ * sta in Altro). Preferenze e Admin no: dalla tappa 5 il loro elenco è il
+ * primo livello (`/preferences`, `/admin`).
+ */
+const WITH_COLUMN: ReadonlySet<string> = new Set(["drive", "automations"]);
 
 /**
  * La colonna di oggi da aprire in un foglio, per l'indirizzo, o `null`.
- * Dentro un progetto solo dove la colonna ha delle sottovoci (canali della
- * Chat, spazi dei Docs, sezioni di Settings): le sezioni sono già le pillole.
+ * Dentro un progetto solo dove la colonna ha delle sottovoci (gli spazi dei
+ * Docs): le sezioni sono già le pillole.
  */
 export function contextSheetOf(pathname: string): string | null {
   const context = contextOf(pathname);
   if (context.startsWith("p/")) {
-    return /^\/p\/[^/]+\/(docs|settings)(\/|$)/.test(pathname) ? context : null;
+    // Settings no: dalla tappa 5 il suo elenco è `/p/:code/settings`.
+    return /^\/p\/[^/]+\/docs(\/|$)/.test(pathname) ? context : null;
   }
   return WITH_COLUMN.has(context) ? context : null;
 }
