@@ -39,7 +39,15 @@ valori (decisione del design: niente in v1).
   `UNIQUE (id, project_id)`, `custom_fields` nemmeno.
 - La PATCH di una task chiede `tickets.edit` sulla task (`onTicket`).
 
-## Scelte da decidere (D1…D12), con la mia raccomandazione
+## Scelte da decidere (D1…D12), con la mia raccomandazione — decise il 14 dic 2026
+
+Decise da 46: D1–D10 e D12 come raccomandato; D11 modificata (sotto). In più:
+- `customFields` nella vista nasce `.default([])`, con un test che parsa una
+  risposta senza il campo (cambi additivi);
+- `draft_meta` porta la nota «contenuto non fidato» nella superficie
+  pubblica e nell'MCP (`mcp-parity.test.ts` lo pretende);
+- lo schema nuovo si prova con `STUBWISE_STRICT_RESPONSES=1`, e
+  `pnpm api:snapshot` si lancia con il suo elenco delle modifiche.
 
 - **D1 · Una riga per (task, campo), con DUE posti: il valore confermato e
   la bozza.**
@@ -160,15 +168,20 @@ valori (decisione del design: niente in v1).
     riceve `unknown_option`. Un campo archiviato insieme al gruppo è
     `field_archived`. Due test deterministici come nella 1b (una
     transazione di test tiene la riga, poi rilascia), rossi senza i lock.
-- **D11 · Webhook sì, automazioni no.**
-  - Consiglio: un trigger `custom_field_values_data_event` che fa uscire
-    `task.updated` con `changes = ["customFields"]` (UN nome, in
-    `taskViewSchema`) per ogni cambio di valore O di bozza (la bozza è nella
-    vista). `data` è la vista della task, che porta già `customFields` (D5).
-    Il trigger salta se la riga cancellata è quella di una task che se ne
-    va (cascata). La regola generale è già in
-    `docs/invariants/api-webhooks.md`; il dettaglio va nell'invariante dei
-    campi.
+- **D11 · Webhook sì (solo sul confermato), automazioni no.** *(Decisa da 46
+  con una modifica.)*
+  - Un trigger `custom_field_values_data_event` fa uscire `task.updated` con
+    `changes = ["customFields"]` (UN nome, in `taskViewSchema`) **solo
+    quando cambia il valore CONFERMATO**: scrittura di una persona,
+    conferma di una bozza, `null`. Scrivere o scartare una bozza non emette
+    niente: la 4b scriverà bozze in blocco, e chi riceve il webhook non
+    deve sentire rumore per dati che nessuno ha confermato (coerente con
+    D8). Il trigger confronta `OLD.value` con `NEW.value` (`IS DISTINCT
+    FROM`); su INSERT emette se `value` non è nullo, su DELETE se lo era.
+  - `data` è la vista della task, che porta già `customFields` (D5). Il
+    trigger salta se la task non c'è più (cascata). La regola generale è già
+    in `docs/invariants/api-webhooks.md`; il dettaglio va nell'invariante
+    dei campi.
   - Nessun evento di automazione nuovo: oggi non c'è un «task aggiornata»,
     i campi nelle automazioni sono della fetta E.
 - **D12 · I valori non nascono con la task, nella 1c.**
@@ -216,7 +229,8 @@ valori (decisione del design: niente in v1).
    project_id)`, il trigger dei webhook (D11), `ADD VALUE
    'custom_field_changed'` da solo. Test della migrazione: FK di un altro
    progetto 23503, cascata della task, CHECK, evento `task.updated` con
-   `customFields` quando c'è un webhook acceso, niente evento senza.
+   `customFields` quando cambia il confermato e c'è un webhook acceso; niente
+   evento senza webhook, né per una bozza scritta o scartata.
 2. **Regola condivisa.** `checkCustomFieldValue` coi casi di D2 (un test per
    tipo, l'opzione archiviata già presente che resta, quella nuova che no).
 3. **Servizio e rotte.** Scrittura per chiave (D3, D4), bozze (D6), lock
