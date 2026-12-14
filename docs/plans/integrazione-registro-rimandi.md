@@ -2334,6 +2334,24 @@ sono fatte: il design è chiuso. Da qui:
 - **`check:compact` in CI** *(O)*: oggi a mano prima della PR (la CI non ha
   il prototipo acceso); da valutare in una tappa successiva.
 
+## Wilco 1a — tipi di task del progetto (14 dic 2026, `docs/plans/2026-12-14-wilco-1a-tipi-task-plan.md`)
+
+- **Riattivare o eliminare un tipo** *(S)*: oggi si archivia soltanto, come i
+  clienti (decisioni di 46, D2 e D3). Se servirà, per entrambi insieme.
+- **Eventi webhook dei tipi** *(S)*: un tipo creato, rinominato o archiviato
+  non esce come evento; esce solo il cambio di tipo su una task (`taskType`
+  in `task.updated`).
+- **Le azioni di Claude sui tipi** *(S)*: Claude legge il tipo dalla vista
+  della task, ma il catalogo delle azioni non lo scrive (come i campi custom,
+  «Domande chiuse» del design).
+- **Tipi nelle automazioni** *(S)*: filtri e `createTask` col tipo arrivano
+  con la fetta E.
+- **Il tipo nell'app mobile** *(O)*: l'app vecchia non lo legge; verrà con
+  l'app rifatta.
+- **Colonna «Type» solo se serve** *(O)*: la lista mostra la colonna solo se
+  almeno una task dell'elenco ha un tipo, per non togliere spazio ai progetti
+  che non li usano; la board non raggruppa per tipo.
+
 ## Trasversali
 
 - **La pagina a sé della cassaforte su un'ORIGINE separata** *(S, seconda
