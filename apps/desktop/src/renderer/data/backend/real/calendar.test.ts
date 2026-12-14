@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bySeries, calendar, eventView, seriesView } from "./calendar";
+import { advanceClock } from "./clock";
 import { session, setAppClientForTests } from "./client";
 import { calendarRangeRoute, installFakeServer, ME_ID, PROJECT_ID } from "./fakeServer";
 
@@ -79,12 +80,20 @@ const account = (over: Record<string, unknown> = {}) => ({
 const range = (items: unknown[]) => calendarRangeRoute(items);
 const query = (path: string) => new URLSearchParams(path.split("?")[1] ?? "");
 
+// «Oggi» dell'orologio dell'app (`TODAY` in `./clock`) si fissa al caricamento
+// del modulo sull'ora VERA, e la finestra letta (`calendarWindow`, oggi − 30gg →
+// oggi + 60gg) taglia gli intervalli chiesti. Le fixture sono del 12 nov 2026:
+// senza fissarlo, dal 13 dic 2026 cadono fuori finestra e la lista torna vuota.
+// `vi.setSystemTime` da solo NON basta: `TODAY` non rilegge `Date`.
+const FIXTURE_NOW = new Date("2026-11-12T10:00:00Z");
 beforeEach(() => {
+  advanceClock(FIXTURE_NOW);
   setAppClientForTests(null);
   vi.stubEnv("VITE_STUBWISE_BUILD", "app");
   session.personId = ME_ID;
 });
 afterEach(() => {
+  advanceClock(new Date());
   session.personId = null;
   vi.useRealTimers();
   vi.unstubAllEnvs();
