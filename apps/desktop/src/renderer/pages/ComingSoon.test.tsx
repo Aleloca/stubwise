@@ -311,6 +311,12 @@ const INTEGRATED_CALLS = new Set([
   "projectSettings.updateCustomField",
   "projectSettings.archiveCustomField",
   "projectSettings.reorderCustomFields",
+  // Valori dei campi sulle task (Wilco 1c): integrati sul server (`/api/tasks/:id/fields`).
+  "projectSettings.listTaskFieldValues",
+  "projectSettings.listTaskFieldDrafts",
+  "projectSettings.setTaskFieldValues",
+  "projectSettings.confirmTaskFieldDrafts",
+  "projectSettings.discardTaskFieldDrafts",
   // API pubbliche, fetta 1: le chiavi API (istanza e progetto).
   "projectSettings.listProjectApiKeys",
   "instance.listApiKeys",

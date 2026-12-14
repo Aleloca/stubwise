@@ -1,5 +1,7 @@
 import type {
   Attribution,
+  CustomFieldDraftMeta,
+  CustomFieldValue,
   CustomField,
   CustomFieldGroup,
   MandatoryReason as SharedMandatoryReason,
@@ -716,6 +718,10 @@ export interface ActivityEntry {
   deletedAt?: string;
   deletedById?: string;
   field?: string;
+  /** Wilco 1c: con `field = customField`, l'etichetta del campo al momento del cambio. */
+  fieldLabel?: string;
+  /** Wilco 1c: il cambio è la conferma di una bozza di Claude. */
+  confirmedDraft?: boolean;
   from?: string | null;
   to?: string | null;
   decisionRequestId?: string;
@@ -1146,6 +1152,23 @@ export interface CustomFieldGroupRecord extends Omit<CustomFieldGroup, "fields">
 export interface CustomFieldRecord extends CustomField {
   projectId: string;
   createdById: string | null;
+}
+
+// --- Valori dei campi sulle task (Wilco 1c, 14 dic 2026) ---
+
+export type { CustomFieldDraftMeta, CustomFieldDraftView, CustomFieldValue, CustomFieldValueView } from "@stubwise/shared";
+
+/**
+ * Un valore nello stato del prototipo: una riga per (task, campo) con il
+ * CONFERMATO e la BOZZA accanto (D1), come `custom_field_values` sul server.
+ */
+export interface CustomFieldValueRecord {
+  taskId: string;
+  fieldId: string;
+  value: CustomFieldValue | null;
+  updatedAt: string | null;
+  updatedById: string | null;
+  draft: { value: CustomFieldValue; meta: CustomFieldDraftMeta; byId: string | null; at: string } | null;
 }
 
 /** Il cliente come lo porta una task o una richiesta. */
