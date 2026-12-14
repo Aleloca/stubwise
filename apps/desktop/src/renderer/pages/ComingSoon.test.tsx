@@ -294,6 +294,13 @@ const INTEGRATED_CALLS = new Set([
   "projectSettings.archiveProjectClient",
   "projectSettings.addProjectClientContact",
   "projectSettings.removeProjectClientContact",
+  // Tipi di task del progetto (Wilco 1a, 14 dic 2026): integrati sul server
+  // (`/api/projects/:id/task-types`); le task, il dettaglio e i filtri li leggono.
+  "projectSettings.listProjectTaskTypes",
+  "projectSettings.createProjectTaskType",
+  "projectSettings.updateProjectTaskType",
+  "projectSettings.archiveProjectTaskType",
+  "projectSettings.reorderProjectTaskTypes",
   // API pubbliche, fetta 1: le chiavi API (istanza e progetto).
   "projectSettings.listProjectApiKeys",
   "instance.listApiKeys",
