@@ -6,11 +6,11 @@ import { useTranslation } from "react-i18next";
 // riscritti qui perché quei moduli tirano dentro il livello dati dell'app.
 
 export const primaryButton =
-  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-ink px-3 text-sm font-semibold text-ground transition-opacity duration-[var(--duration-fast)] ease-out hover:opacity-90 active:opacity-80 disabled:opacity-40";
+  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md compact:h-11 bg-ink px-3 text-sm font-semibold text-ground transition-opacity duration-[var(--duration-fast)] ease-out hover:opacity-90 active:opacity-80 disabled:opacity-40";
 export const secondaryButton =
-  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-rule-strong px-3 text-sm font-medium text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 active:bg-ink/10 disabled:opacity-40";
+  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md compact:h-11 border border-rule-strong px-3 text-sm font-medium text-ink transition-colors duration-[var(--duration-fast)] ease-out hover:bg-ink/6 active:bg-ink/10 disabled:opacity-40";
 export const inputClass =
-  "w-full rounded-md border border-rule-strong bg-ground px-3 text-md text-ink outline-none focus-visible:border-ink";
+  "w-full rounded-md border border-rule-strong bg-ground px-3 text-md text-ink outline-none focus-visible:border-ink compact:h-11";
 
 /** Il monogramma «S_» dell'app. */
 function Logo() {
@@ -61,10 +61,22 @@ export function ErrorLine({ children }: { children: ReactNode }) {
 }
 
 export function Notice({ children }: { children: ReactNode }) {
-  return <p role="status" className="text-md text-positive">{children}</p>;
+  return (
+    <p role="status" className="text-md text-positive">
+      {children}
+    </p>
+  );
 }
 
-export function BusyLabel({ busy, idle, pending }: { busy: boolean; idle: ReactNode; pending: ReactNode }) {
+export function BusyLabel({
+  busy,
+  idle,
+  pending,
+}: {
+  busy: boolean;
+  idle: ReactNode;
+  pending: ReactNode;
+}) {
   return (
     <span className="inline-grid justify-items-center">
       <span className={`col-start-1 row-start-1 ${busy ? "invisible" : ""}`}>{idle}</span>
@@ -76,7 +88,15 @@ export function BusyLabel({ busy, idle, pending }: { busy: boolean; idle: ReactN
 }
 
 /** Il codice a 6 cifre dell'app di autenticazione. */
-export function CodeInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+export function CodeInput({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+}) {
   return (
     <label className="flex flex-col gap-1.5 text-sm font-medium text-ink">
       {label}
@@ -94,9 +114,13 @@ export function CodeInput({ label, value, onChange }: { label: string; value: st
 }
 
 export function formatDateTime(iso: string, language: string): string {
-  return new Intl.DateTimeFormat(language, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(
-    new Date(iso),
-  );
+  return new Intl.DateTimeFormat(language, {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(new Date(iso));
 }
 
 /** Il codice di un esito nella frase da mostrare; un codice ignoto è «qualcosa non è andato». */
