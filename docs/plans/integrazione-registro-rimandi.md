@@ -2351,6 +2351,14 @@ sono fatte: il design è chiuso. Da qui:
 - **Colonna «Type» solo se serve** *(O)*: la lista mostra la colonna solo se
   almeno una task dell'elenco ha un tipo, per non togliere spazio ai progetti
   che non li usano; la board non raggruppa per tipo.
+- **Clienti: gli stessi due difetti corretti sui tipi** *(S, review della
+  #215, 14 dic 2026)*: `ClientsSettings` resta bloccato su un 5xx o con la
+  rete giù (nessun `finally`, nessun messaggio), e un cliente scritto alla
+  creazione di una task entra con un UPDATE dopo `createTicket`, quindi i
+  webhook ricevono `task.created` senza cliente e poi `task.updated`. Sui
+  tipi è corretto (dialogo con `try/finally`, `taskTypeId` nell'INSERT): da
+  fare uguale per `clientId` prima che le automazioni (fetta 4) filtrino sul
+  cliente al `task.created`.
 
 ## Trasversali
 
