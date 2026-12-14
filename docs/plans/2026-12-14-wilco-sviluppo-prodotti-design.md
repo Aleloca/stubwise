@@ -253,6 +253,57 @@ decisione, registro decisioni, aziende con ruoli. L'app Wilco legge in pochi
 giri il progetto intero (traguardi + task + campi): serve una lettura «in
 blocco» per progetto *(scelta di Claude)*.
 
+### J. Claude che lavora su una task senza codice *(maintainer, 14 dic 2026)*
+
+Requisito Wilco: le **analisi di mercato le fa Claude**, assegnato alla task
+«Fase · Analisi di mercato». Generico: vale per ogni task di analisi.
+
+Oggi assegnare Claude a una task avvia la pipeline di fix
+(`apps/worker/src/pipeline/fix.ts`), che senza repository fallisce; la chat
+di Claude nega WebSearch e WebFetch (`CHAT_DENIED_BUILTIN_TOOLS`); il passo
+Claude delle automazioni compila campi solo dai dati del flusso. Serve una
+capacità nuova.
+
+Decisioni del maintainer:
+
+1. **Bozza da confermare.** Claude compila i campi custom del gruppo del tipo
+   di task come **«bozza di Claude»**, con la **fonte per ogni dato** (link),
+   poi porta la task in revisione e la assegna all'owner del prodotto. La
+   persona corregge e conferma: solo allora i valori sono definitivi e la fase
+   si può chiudere. Coerente con «una bozza in un campo non si salva da sola»
+   (`docs/invariants/claude-actions.md`).
+2. **Fonti: solo web pubblico** per ora. Prezzi, formati, recensioni e voti
+   sono dati reali con link; ricerche al mese e vendite dei concorrenti sono
+   **stime**, marcate «stima» con il ragionamento. Il lavoro va fatto in modo
+   da collegare più avanti uno strumento a pagamento (Helium 10 / Semrush,
+   chiave nella cassaforte) senza rifare niente.
+3. **Avvio automatico e manuale.** Chiusa la «Fase · Scheda iniziale»,
+   un'automazione assegna la «Fase · Analisi di mercato» a Claude e il lavoro
+   parte; si può anche assegnare a mano, o rilanciare dopo aver cambiato la
+   scheda. Le **istruzioni per Claude stanno sul tipo di task** (cosa
+   cercare, quanti concorrenti, quali campi), non nel codice.
+
+Conseguenze:
+
+- **Valori dei campi con uno stato** bozza/confermato (per valore o per
+  gruppo, lo decide il piano), con autore e fonti. Va previsto già nello
+  schema dei valori della fetta 1c, per non migrare dopo.
+- **Un modo di lavoro di Claude senza codice**: niente repository, web
+  abilitato, scrive **solo** i campi del gruppo del suo tipo, attraverso il
+  server e con i permessi di Claude; l'output è validato contro la
+  definizione dei campi; il costo va nel budget del progetto come gli altri
+  lavori (`TrackingAgentRunner`, un `UsageTag` nuovo).
+- **L'assegnazione a Claude sceglie la strada** (codice o analisi) dal tipo
+  di task o dal progetto.
+- **Il tipo di task guadagna le «istruzioni per Claude»** (testo).
+- Automazioni: «aggiorna task» deve poter assegnare a Claude.
+
+Rischio da trattare nel piano *(nota di Claude)*: il contenuto del web è un
+dato esterno non fidato (prompt injection). Il perimetro lo contiene: Claude
+scrive solo bozze nei campi del gruppo, nessun'altra azione, e una persona
+conferma. Va scritto come invariante, sul modello della «tinta» dei dati
+esterni delle automazioni.
+
 ## L'app Wilco (fuori da questo repo)
 
 - Repo/progetto suo. Un backend piccolo (la chiave o il token non stanno mai
@@ -293,6 +344,8 @@ blocco» per progetto *(scelta di Claude)*.
    «chiedi una decisione», «registra decisione», «aggiorna task».
 5. **Drive per traguardo + creazione cartelle Google** (F).
 6. **«Accedi con Stubwise»** (H).
+4b. **Claude su task senza codice** (J): dipende dalle fette 1c/1e
+    (valori, con lo stato bozza) e 4 (automazioni).
 7. **API/webhook in blocco** (I) — in realtà cresce con ogni fetta; qui solo
    la lettura in blocco e la verifica finale per l'app Wilco.
 
