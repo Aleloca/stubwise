@@ -1,10 +1,10 @@
 import { featureIntegrated } from "../../data/integration";
-import { useProjectClients } from "../../data/queries/projectSettings";
+import { useProjectClients, useProjectTaskTypes } from "../../data/queries/projectSettings";
 import { planRefusalOf } from "../planning/planRefusal";
 import { useTranslation } from "react-i18next";
 import { useBulkUpdateTasks, useMilestones, useProjectStatuses } from "../../data/queries";
 import type { Task, TaskPatch } from "../../data/types";
-import { MenuGroup, MenuNote } from "../../tasks-ui/Menu";
+import { MenuGroup, MenuNote, RadioItem } from "../../tasks-ui/Menu";
 import { useToast } from "../../tasks-ui/Toast";
 import { Chevron, MenuButton } from "./controls";
 import {
@@ -47,6 +47,9 @@ export function BulkBar({ tasks, onClear }: { tasks: Task[]; onClear: () => void
   // Il cliente di progetto (4 dic 2026): solo con le task di un progetto, solo i vivi.
   const clientsResult = useProjectClients(projectId ?? "").data;
   const clients = clientsResult && clientsResult.ok ? clientsResult.items : [];
+  // Il tipo di task del progetto (Wilco 1a): solo con le task di un progetto, solo i vivi.
+  const taskTypesResult = useProjectTaskTypes(projectId ?? "").data;
+  const taskTypes = taskTypesResult && taskTypesResult.ok ? taskTypesResult.items : [];
   const members = useProjectMembers(projectId);
 
   const apply = (patch: TaskPatch) => {
@@ -202,6 +205,43 @@ export function BulkBar({ tasks, onClear }: { tasks: Task[]; onClear: () => void
               )}
             </MenuGroup>
           )}
+        </MenuButton>
+      )}
+      {projectId && taskTypes.length > 0 && (
+        <MenuButton
+          menuLabel={t("tasks.bulk.taskType")}
+          className={barButton}
+          placement="above"
+          label={label("taskType")}
+        >
+          {(close) => {
+            const current = common(tasks, (task) => task.taskTypeId ?? null);
+            return (
+              <MenuGroup>
+                <RadioItem
+                  checked={current === null}
+                  onSelect={() => {
+                    close();
+                    apply({ taskTypeId: null });
+                  }}
+                >
+                  {t("tasks.groups.noTaskType")}
+                </RadioItem>
+                {taskTypes.map((x) => (
+                  <RadioItem
+                    key={x.id}
+                    checked={current === x.id}
+                    onSelect={() => {
+                      close();
+                      apply({ taskTypeId: x.id });
+                    }}
+                  >
+                    {x.name}
+                  </RadioItem>
+                ))}
+              </MenuGroup>
+            );
+          }}
         </MenuButton>
       )}
       <MenuButton

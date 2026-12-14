@@ -904,7 +904,8 @@
       "department": "Department",
       "milestone": "Milestone",
       "week": "Planned week",
-      "project": "Project"
+      "project": "Project",
+      "taskType": "Task type"
     },
     "newTask": "New task",
     "saveAsFilter": "Save as filter",
@@ -923,7 +924,8 @@
       "noMilestone": "No milestone",
       "noWeek": "No planned week",
       "week": "{{week}} · {{range}}",
-      "other": "Other"
+      "other": "Other",
+      "noTaskType": "No task type"
     },
     "list": {
       "label": "Tasks",
@@ -934,7 +936,8 @@
         "assignee": "Assignee",
         "size": "Size",
         "due": "Due",
-        "stalled": "Stalled"
+        "stalled": "Stalled",
+        "taskType": "Type"
       },
       "sortBy": "Sort by {{column}}",
       "sortedAsc": "{{column}}, ascending",
@@ -965,7 +968,8 @@
       "failed_one": "Couldn't change {{count}} task. It's back as it was.",
       "failed_other": "Couldn't change {{count}} tasks. They're back as they were.",
       "claudeForbidden_one": "You can't give {{count}} task to Claude: only someone who can start Claude's work in its project can. It's back as it was.",
-      "claudeForbidden_other": "You can't give these {{count}} tasks to Claude: only someone who can start Claude's work in their project can. They're back as they were."
+      "claudeForbidden_other": "You can't give these {{count}} tasks to Claude: only someone who can start Claude's work in their project can. They're back as they were.",
+      "taskType": "Type"
     },
     "board": {
       "label": "Board",
@@ -1601,7 +1605,8 @@
       "status": "Status",
       "size": "Size",
       "week": "Week",
-      "milestone": "Milestone"
+      "milestone": "Milestone",
+      "taskType": "Type"
     },
     "requestGone": "This request is no longer available: it may have been converted, archived or hidden.",
     "requestNotConvertible": "This request has already been converted or archived."
@@ -3061,7 +3066,8 @@
       "plugins": "Plugins",
       "usage": "Usage",
       "archive": "Archive",
-      "api-keys": "API keys"
+      "api-keys": "API keys",
+      "task-types": "Task types"
     },
     "members": {
       "intro": "Who works on {{code}}, with which role, and what each person can do beyond it.",
@@ -14623,6 +14629,46 @@
     },
     "folder": "Client",
     "folderArchived": "Archived client"
+  },
+  "taskTypes": {
+    "intro": "The kinds of work in {{project}}, on top of bug, feature and activity. A task type is a kind of activity: choosing one makes the task an activity.",
+    "new": "New task type",
+    "showArchived": "Show archived",
+    "empty": "No task types yet.",
+    "archived": "archived",
+    "tasks_one": "{{count}} task",
+    "tasks_other": "{{count}} tasks",
+    "rename": "Rename",
+    "renameLabel": "Rename {{name}}",
+    "archive": "Archive",
+    "archiveLabel": "Archive {{name}}",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "moveUpLabel": "Move {{name}} up",
+    "moveDownLabel": "Move {{name}} down",
+    "archiveTitle": "Archive {{name}}?",
+    "archiveBody": "It disappears from the choices. Tasks that have it keep it, marked as archived. It can't be restored.",
+    "archivedToast": "{{name}} archived",
+    "archivedMark": "{{name}} (archived)",
+    "dialog": {
+      "newTitle": "New task type",
+      "renameTitle": "Rename {{name}}",
+      "name": "Name",
+      "cancel": "Cancel",
+      "create": "Create",
+      "save": "Save"
+    },
+    "errors": {
+      "load": "Couldn't load the task types.",
+      "forbidden": "You can't change the task types of this project.",
+      "notFound": "This task type no longer exists.",
+      "nameTaken": "There is already a task type called {{name}}.",
+      "name": "Give it a name, up to 80 characters.",
+      "archived": "This task type is archived.",
+      "order": "The task types changed in the meantime: try again.",
+      "failed": "Couldn't save. Try again."
+    },
+    "group": "Task types of the project"
   },
   "people": {
     "apiKey": "Key {{name}}"

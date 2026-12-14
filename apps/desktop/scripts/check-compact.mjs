@@ -164,6 +164,8 @@ const ROUTES_AS = [
       "/p/AUD/settings/usage",
       "/p/AUD/settings/members",
       "/p/AUD/settings/clients",
+      "/p/MKX/settings/task-types",
+      "/p/MKX/tasks?group=taskType",
       "/p/AUD/settings/api-keys",
       "/p/MKX/settings/changelog",
       "/p/AUD/settings/repositories",

@@ -8,6 +8,7 @@ import { ArchiveSettings } from "./ArchiveSettings";
 import { AutomationSettings } from "./AutomationSettings";
 import { ApiKeysSettings } from "./ApiKeysSettings";
 import { ClientsSettings } from "./ClientsSettings";
+import { TaskTypesSettings } from "./TaskTypesSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { IntegrationSettings } from "./IntegrationSettings";
 import { MembersSettings } from "./MembersSettings";
@@ -56,6 +57,8 @@ function Section({ project, section }: { project: Project; section: ProjectSetti
       return <MembersSettings project={project} />;
     case "clients":
       return <ClientsSettings project={project} />;
+    case "task-types":
+      return <TaskTypesSettings project={project} />;
     case "api-keys":
       return <ApiKeysSettings project={project} />;
     case "changelog":

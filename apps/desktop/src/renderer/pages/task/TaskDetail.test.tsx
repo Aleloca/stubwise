@@ -136,6 +136,23 @@ describe("pannello della task", () => {
     await waitFor(() => expect(within(row).getByText("Acme Srl")).toBeInTheDocument());
   });
 
+  it("tipo di task del progetto (Wilco 1a): il menu «Type» offre i tipi vivi; sceglierne uno, poi «Bug» lo toglie", async () => {
+    const task = await calmTask("prj-mkx", "p-giulia");
+    renderAt(`/p/MKX/tasks?task=${task.code}`, "p-giulia");
+    const panel = await panelOf(task.code);
+    const field = () => within(panel).findByRole("button", { name: /^Type: .*\. Change$/ });
+    await userEvent.click(await field());
+    let menu = await within(panel).findByRole("menu", { name: `Type of ${task.code}` });
+    expect(within(menu).queryByRole("menuitemradio", { name: /Print/ })).toBeNull();
+    await userEvent.click(await within(menu).findByRole("menuitemradio", { name: "Media plan" }));
+    await waitFor(() => expect(state.tasks.find((t) => t.id === task.id)).toMatchObject({ type: "activity", taskTypeId: "ptt-mkx-media" }));
+    await waitFor(async () => expect(await field()).toHaveAccessibleName("Type: Media plan. Change"));
+    await userEvent.click(await field());
+    menu = await within(panel).findByRole("menu", { name: `Type of ${task.code}` });
+    await userEvent.click(within(menu).getByRole("menuitemradio", { name: "Bug" }));
+    await waitFor(() => expect(state.tasks.find((t) => t.id === task.id)).toMatchObject({ type: "bug", taskTypeId: null }));
+  });
+
   it("Sara (Contributor) vede i campi in sola lettura ma può commentare", async () => {
     renderAt("/home?task=STW-6", "p-sara");
     const panel = await panelOf("STW-6");
