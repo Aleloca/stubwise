@@ -16,6 +16,7 @@ import {
   type Db,
   projectCodeAliases,
 } from "@stubwise/db";
+import { customFieldValuesFor } from "./custom-field-values.js";
 import {
   WEEK_TIME_ZONE,
   canMove,
@@ -470,6 +471,8 @@ export async function loadTaskViews(
   // Il cliente di progetto (4 dic 2026): UNA query per pagina.
   const clientOf = await clientRefsOf(db, rows.map((r) => r.t.clientId));
   const taskTypeOf = await taskTypeRefsOf(db, rows.map((r) => r.t.taskTypeId));
+  // I valori dei campi personalizzati (Wilco 1c, D5): UNA query per pagina.
+  const customFieldsOf = await customFieldValuesFor(db, ids);
   const linksOf = new Map<string, typeof links>();
   for (const l of links) linksOf.set(l.sourceTicketId, [...(linksOf.get(l.sourceTicketId) ?? []), l]);
   const filesOf = group(files);
@@ -540,6 +543,7 @@ export async function loadTaskViews(
       supportConversationCode: supportCodeOf.get(t.id) ?? null,
       client: t.clientId ? (clientOf.get(t.clientId) ?? null) : null,
       taskType: t.taskTypeId ? (taskTypeOf.get(t.taskTypeId) ?? null) : null,
+      customFields: customFieldsOf.get(t.id) ?? [],
       ...(() => {
         const closure = family === "closed" ? closureOf.get(t.id) : undefined;
         if (!closure) return {};

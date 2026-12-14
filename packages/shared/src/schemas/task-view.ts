@@ -301,6 +301,10 @@ export const taskActivityEntryViewSchema = z.object({
   deletedAt: z.string().optional(),
   deletedById: z.string().optional(),
   field: z.string().optional(),
+  /** Wilco 1c: con `field = customField`, l'etichetta del campo al momento del cambio. Additivo. */
+  fieldLabel: z.string().optional(),
+  /** Wilco 1c: il cambio è la conferma di una bozza. Additivo. */
+  confirmedDraft: z.boolean().optional(),
   from: z.string().nullable().optional(),
   to: z.string().nullable().optional(),
   decisionRequestId: z.string().optional(),
