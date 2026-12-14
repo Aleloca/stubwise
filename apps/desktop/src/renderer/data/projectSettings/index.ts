@@ -122,3 +122,15 @@ export {
   reorderProjectTaskTypes,
   updateProjectTaskType,
 } from "./taskTypes";
+// Campi personalizzati (Wilco 1b, 14 dic 2026).
+export {
+  archiveCustomField,
+  archiveCustomFieldGroup,
+  createCustomField,
+  createCustomFieldGroup,
+  listCustomFields,
+  reorderCustomFieldGroups,
+  reorderCustomFields,
+  updateCustomField,
+  updateCustomFieldGroup,
+} from "./customFields";

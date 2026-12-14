@@ -447,5 +447,239 @@
     ],
     "date": "2026-12-14",
     "note": "Task types defined by a project (a subtype of `task`): `/api/projects/{projectId}/task-types` to list, create, rename, archive and reorder them; `taskType` on a task, `taskTypeId` when writing one (on `/api/tasks`, the bulk patch and `/api/tickets`), `taskTypeIds` to filter, and `groupBy=taskType` for saved filters. A task type only applies to a `task`: giving one moves the task to `task`, and changing `type` to anything else removes it."
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"project.field_archived\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"project.field_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"project.field_group_archived\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"project.field_group_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"project.field_group_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"project.field_groups_reordered\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"project.field_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"project.fields_reordered\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"project.field_archived\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"project.field_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"project.field_group_archived\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"project.field_group_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"project.field_group_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"project.field_groups_reordered\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"project.field_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"project.fields_reordered\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"project.field_archived\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"project.field_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"project.field_group_archived\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"project.field_group_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"project.field_group_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"project.field_groups_reordered\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"project.field_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"project.fields_reordered\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"project.field_archived\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"project.field_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"project.field_group_archived\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"project.field_group_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"project.field_group_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"project.field_groups_reordered\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"project.field_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"project.fields_reordered\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"project.field_archived\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"project.field_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"project.field_group_archived\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"project.field_group_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"project.field_group_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"project.field_groups_reordered\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"project.field_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"project.fields_reordered\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"project.field_archived\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"project.field_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"project.field_group_archived\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"project.field_group_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"project.field_group_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"project.field_groups_reordered\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"project.field_updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"project.fields_reordered\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/fields"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/groups/{}"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/{}"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/groups"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/groups/{}/archive"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/{}/archive"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/fields/groups/order"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/fields/order"
+      }
+    ],
+    "date": "2026-12-14",
+    "note": "Custom field definitions of a project: `/api/projects/{projectId}/fields` lists the groups of fields (attached to the project's milestones or to one of its task types) with their fields, in order; groups and fields are created, renamed or reconfigured, reordered and archived there. A field's type, key and group, and a group's target, never change. Values come later."
   }
 ]

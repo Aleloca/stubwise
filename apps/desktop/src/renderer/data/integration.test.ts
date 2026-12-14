@@ -194,6 +194,8 @@ describe("isIntegrated", () => {
         "projectSettings:clients",
         // Wilco 1a: i tipi di task del progetto.
         "projectSettings:task-types",
+        // Wilco 1b: i campi personalizzati.
+        "projectSettings:fields",
         // API pubbliche, fetta 1: le chiavi API (progetto e Amministrazione).
         "projectSettings:api-keys",
         "admin:api-keys",

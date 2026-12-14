@@ -61,6 +61,7 @@ import { instanceStatusRoutes } from "./routes/instance-status.js";
 import { projectArchiveRoutes } from "./routes/project-archive.js";
 import { projectClientRoutes } from "./routes/project-clients.js";
 import { projectTaskTypeRoutes } from "./routes/project-task-types.js";
+import { customFieldRoutes } from "./routes/custom-fields.js";
 import { apiKeyRoutes } from "./routes/api-keys.js";
 import { apiKeyWebhookRoutes } from "./routes/api-key-webhooks.js";
 import { apiInternal, markMcpClientRoutes } from "./api/public-surface.js";
@@ -1032,6 +1033,7 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   // I clienti di progetto (4 dic 2026): solo rotte `/:projectId/clients…`.
   void app.register(projectClientRoutes, { prefix: "/api/projects" });
   void app.register(projectTaskTypeRoutes, { prefix: "/api/projects" });
+  void app.register(customFieldRoutes, { prefix: "/api/projects" });
   // API pubbliche, fetta 1 (7 dic 2026): le chiavi API e le chiavi di un progetto.
   void app.register(apiInternal("credentials", apiKeyRoutes), { prefix: "/api" });
   // Fetta 3 di «API pubbliche»: i webhook delle chiavi (gestione delle chiavi: interna).

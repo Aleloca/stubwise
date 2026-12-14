@@ -2360,6 +2360,21 @@ sono fatte: il design è chiuso. Da qui:
   fare uguale per `clientId` prima che le automazioni (fetta 4) filtrino sul
   cliente al `task.created`.
 
+## Wilco 1b — definizioni dei campi personalizzati (14 dic 2026, `docs/plans/2026-12-14-wilco-1b-campi-plan.md`)
+
+- **«Obbligatorio» fatto rispettare** *(S)*: oggi è solo un dato. Quando
+  vale (alla conferma della bozza, alla chiusura della task) lo decide la 1c.
+- **Eventi webhook delle definizioni** *(S)*: gruppi e campi creati,
+  modificati o archiviati non escono come eventi (come i tipi di task).
+- **`list_task_fields` coi gruppi** *(S)*: l'MCP elenca i gruppi di un tipo
+  quando ci saranno valori da scrivere (1c); oggi bastano le azioni generiche.
+- **Spostare un campo fra gruppi** *(O)*: non in v1; si archivia e si ricrea
+  (la chiave si libera).
+- **Riattivare** gruppi, campi e opzioni *(O)*: come i tipi e i clienti, non
+  in v1.
+- **Tipi `person`, `table`, `company`** *(S)*: `person` e `table` con la 1e,
+  `company` con la fetta G (il CHECK del tipo si allarga).
+
 ## Trasversali
 
 - **La pagina a sé della cassaforte su un'ORIGINE separata** *(S, seconda

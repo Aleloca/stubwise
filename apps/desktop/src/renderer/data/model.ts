@@ -1,5 +1,7 @@
 import type {
   Attribution,
+  CustomField,
+  CustomFieldGroup,
   MandatoryReason as SharedMandatoryReason,
   ProductPageRef as SharedProductPageRef,
   ProductTreeNode as SharedProductTreeNode,
@@ -1127,6 +1129,22 @@ export interface ProjectTaskType {
 
 /** Un tipo nello stato del prototipo: senza il conteggio (si deriva), con chi l'ha creato. */
 export interface ProjectTaskTypeRecord extends Omit<ProjectTaskType, "taskCount"> {
+  createdById: string | null;
+}
+
+// --- Campi personalizzati (Wilco 1b, 14 dic 2026) ---
+
+// Le forme del filo sono quelle di `@stubwise/shared` (una fonte per server e finto).
+export type { CustomField, CustomFieldConfig, CustomFieldGroup, CustomFieldOption, CustomFieldTarget, CustomFieldType } from "@stubwise/shared";
+
+/** Un gruppo nello stato del prototipo: senza i campi (stanno a parte), con chi l'ha creato. */
+export interface CustomFieldGroupRecord extends Omit<CustomFieldGroup, "fields"> {
+  createdById: string | null;
+}
+
+/** Un campo nello stato del prototipo: col progetto e chi l'ha creato. */
+export interface CustomFieldRecord extends CustomField {
+  projectId: string;
   createdById: string | null;
 }
 

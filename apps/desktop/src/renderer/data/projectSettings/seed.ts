@@ -1,5 +1,5 @@
 import { seedInstanceState } from "../instance/seed";
-import type { EnvFile, ProjectClientRecord, ProjectTaskTypeRecord } from "../model";
+import type { CustomFieldGroupRecord, CustomFieldRecord, EnvFile, ProjectClientRecord, ProjectTaskTypeRecord } from "../model";
 import { PROJECT_PLUGINS } from "../seed/commands";
 import { daysFromToday } from "../seed/dates";
 import { PROJECTS } from "../seed/projects";
@@ -198,4 +198,42 @@ export const PROJECT_TASK_TYPES: ProjectTaskTypeRecord[] = [
   { id: "ptt-mkx-creative", projectId: "prj-mkx", name: "Creative", position: 2, archivedAt: null, createdAt: "2026-10-01T09:01:00Z", createdById: "p-giulia" },
   { id: "ptt-mkx-media", projectId: "prj-mkx", name: "Media plan", position: 3, archivedAt: null, createdAt: "2026-10-01T09:02:00Z", createdById: "p-giulia" },
   { id: "ptt-mkx-print", projectId: "prj-mkx", name: "Print", position: 4, archivedAt: "2026-11-20T09:00:00Z", createdAt: "2026-10-01T09:03:00Z", createdById: "p-giulia" },
+];
+
+/**
+ * I campi personalizzati del seme (Wilco 1b, 14 dic 2026): in MKX un gruppo
+ * «Brief» sul tipo Brief e uno «Campaign» sui traguardi; un campo archiviato
+ * e un'opzione archiviata, per vedere com'è.
+ */
+export const CUSTOM_FIELD_GROUPS: CustomFieldGroupRecord[] = [
+  { id: "cfg-mkx-campaign", projectId: "prj-mkx", name: "Campaign", appliesTo: "milestone", taskTypeId: null, position: 1, archivedAt: null, createdAt: "2026-10-02T09:00:00Z", createdById: "p-giulia" },
+  { id: "cfg-mkx-brief", projectId: "prj-mkx", name: "Brief", appliesTo: "task_type", taskTypeId: "ptt-mkx-brief", position: 1, archivedAt: null, createdAt: "2026-10-02T09:01:00Z", createdById: "p-giulia" },
+];
+
+export const CUSTOM_FIELDS: CustomFieldRecord[] = [
+  { id: "cf-mkx-owner", projectId: "prj-mkx", groupId: "cfg-mkx-campaign", key: "owner", label: "Owner", type: "text", required: true, config: {}, position: 1, archivedAt: null, createdAt: "2026-10-02T09:02:00Z", createdById: "p-giulia" },
+  { id: "cf-mkx-launch", projectId: "prj-mkx", groupId: "cfg-mkx-campaign", key: "launch_date", label: "Launch date", type: "date", required: false, config: {}, position: 2, archivedAt: null, createdAt: "2026-10-02T09:03:00Z", createdById: "p-giulia" },
+  { id: "cf-mkx-audience", projectId: "prj-mkx", groupId: "cfg-mkx-brief", key: "audience", label: "Target audience", type: "long_text", required: false, config: {}, position: 1, archivedAt: null, createdAt: "2026-10-02T09:04:00Z", createdById: "p-giulia" },
+  { id: "cf-mkx-budget", projectId: "prj-mkx", groupId: "cfg-mkx-brief", key: "budget", label: "Budget", type: "currency", required: false, config: { currency: "EUR" }, position: 2, archivedAt: null, createdAt: "2026-10-02T09:05:00Z", createdById: "p-giulia" },
+  {
+    id: "cf-mkx-channel",
+    projectId: "prj-mkx",
+    groupId: "cfg-mkx-brief",
+    key: "channel",
+    label: "Main channel",
+    type: "choice",
+    required: false,
+    config: {
+      options: [
+        { id: "cfo-mkx-social", label: "Social", archived: false },
+        { id: "cfo-mkx-print", label: "Print", archived: false },
+        { id: "cfo-mkx-tv", label: "TV", archived: true },
+      ],
+    },
+    position: 3,
+    archivedAt: null,
+    createdAt: "2026-10-02T09:06:00Z",
+    createdById: "p-giulia",
+  },
+  { id: "cf-mkx-notes", projectId: "prj-mkx", groupId: "cfg-mkx-brief", key: "notes", label: "Notes", type: "long_text", required: false, config: {}, position: 4, archivedAt: "2026-11-20T09:00:00Z", createdAt: "2026-10-02T09:07:00Z", createdById: "p-giulia" },
 ];

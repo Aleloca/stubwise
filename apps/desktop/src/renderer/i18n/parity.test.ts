@@ -49,6 +49,8 @@ describe("parità delle chiavi en/it", () => {
         "clients",
         // Wilco 1a: i tipi di task del progetto.
         "taskTypes",
+        // Wilco 1b: i campi personalizzati.
+        "customFields",
         "docs",
         "drive",
         "filter",

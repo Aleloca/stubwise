@@ -55,7 +55,7 @@ describe("la colonna e le rotte di Settings", () => {
     await waitFor(() => expect(heading).toHaveFocus());
   });
 
-  it("Laura legge le quattordici sezioni senza nessun «View only»", async () => {
+  it("Laura legge le quindici sezioni senza nessun «View only»", async () => {
     await open("general", LAURA);
     await h1("General");
     const list = await nested();
@@ -69,6 +69,7 @@ describe("la colonna e le rotte di Settings", () => {
       "members",
       "clients",
       "task-types",
+      "fields",
       "ai",
       "automations",
       "repositories",

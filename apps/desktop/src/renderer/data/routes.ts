@@ -176,6 +176,8 @@ export const PROJECT_SETTINGS_SECTIONS = [
   { id: "clients" },
   // Tipi di task del progetto (Wilco 1a, 14 dic 2026).
   { id: "task-types" },
+  // Campi personalizzati (Wilco 1b, 14 dic 2026).
+  { id: "fields" },
   { id: "ai" },
   { id: "automations" },
   { id: "repositories" },
