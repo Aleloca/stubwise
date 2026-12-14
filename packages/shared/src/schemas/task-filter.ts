@@ -40,6 +40,8 @@ const criteriaShape = {
   priorities: list(ticketPrioritySchema).optional(),
   /** Il cliente di progetto (4 dic 2026); `none` = senza cliente. */
   clientIds: list(idSchema).optional(),
+  /** Il tipo di task del progetto (Wilco 1a); `none` = senza tipo di progetto. */
+  taskTypeIds: list(idSchema).optional(),
   stalled: z.boolean().optional(),
   text: z.string().max(500).optional(),
   period: periodSchema.optional(),
@@ -60,6 +62,7 @@ const LIST_ITEMS: Partial<Record<keyof FilterCriteria, z.ZodType>> = {
   types: uiTaskTypeSchema,
   priorities: ticketPrioritySchema,
   clientIds: idSchema,
+  taskTypeIds: idSchema,
 };
 
 /**
@@ -91,7 +94,7 @@ export function parseCriteria(raw: unknown): FilterCriteria | null {
 
 export const filterVisibilitySchema = z.enum(["private", "public"]);
 export const taskViewModeSchema = z.enum(["list", "board", "timeline"]);
-export const taskGroupBySchema = z.enum(["none", "status", "assignee", "department", "milestone", "week", "project"]);
+export const taskGroupBySchema = z.enum(["none", "status", "assignee", "department", "milestone", "week", "project", "taskType"]);
 
 /** Un filtro salvato come lo vede chi guarda. `ownerId` null: un filtro di esempio, di nessuno. */
 export const savedFilterViewSchema = z.object({

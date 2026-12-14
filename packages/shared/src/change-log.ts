@@ -139,6 +139,11 @@ export const CHANGE_LOG_TYPES = [
   settings9c("project.client_archived"),
   settings9c("project.client_contact_added"),
   settings9c("project.client_contact_removed"),
+  // Tipi di task del progetto (Wilco 1a, 14 dic 2026): la sezione «Task types».
+  settings9c("project.task_type_created"),
+  settings9c("project.task_type_updated"),
+  settings9c("project.task_type_archived"),
+  settings9c("project.task_types_reordered"),
   // Una chiave API a elenco: una voce in OGNI progetto del perimetro.
   settings9c("project.api_key_created"),
   settings9c("project.api_key_updated"),
@@ -333,6 +338,11 @@ export const CHANGE_DATA_SCHEMAS: Record<ChangeLogKind, z.ZodType<ChangeData>> =
   "project.client_archived": changeDataSchema,
   "project.client_contact_added": withParams("contactKind"),
   "project.client_contact_removed": withParams("contactKind"),
+  // Tipi di task: `object` è il tipo (il riordino: il progetto).
+  "project.task_type_created": changeDataSchema,
+  "project.task_type_updated": changeDataSchema,
+  "project.task_type_archived": changeDataSchema,
+  "project.task_types_reordered": changeDataSchema,
   "project.api_key_created": withParams("allProjects", "projects", "projectRole", "rateLimitPerMinute"),
   "project.api_key_updated": withParams("allProjects", "projects", "projectRole", "rateLimitPerMinute"),
   "project.api_key_regenerated": changeDataSchema,
