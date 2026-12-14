@@ -6,6 +6,7 @@
 // mai nel bundle.
 import { liveProjectClients } from "./projectClients";
 import { liveProjectTaskTypes } from "./projectTaskTypes";
+import { liveCustomFields } from "./customFields";
 import { liveProjectApiKeys } from "./apiKeys";
 import type * as Fake from "../../api";
 import { liveAlerts } from "./alerts";
@@ -88,6 +89,8 @@ export const projectSettings: typeof Fake.projectSettings = partialNamespace<
   ...liveProjectClients,
   // Tipi di task del progetto (Wilco 1a, 14 dic 2026).
   ...liveProjectTaskTypes,
+  // Campi personalizzati (Wilco 1b, 14 dic 2026).
+  ...liveCustomFields,
   // API pubbliche, fetta 1: le chiavi API del progetto.
   ...liveProjectApiKeys,
 });

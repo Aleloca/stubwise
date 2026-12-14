@@ -354,13 +354,14 @@ describe("la navigazione di Settings", () => {
     expect(router.state.location.pathname).toBe("/p/AUD/settings/general");
     const sub = await screen.findByRole("list", { name: "Settings of AUD" });
     const links = within(sub).getAllByRole("link");
-    // Le quattordici sezioni (Clients dal 4 dic 2026, API keys dal 7 dic, Task types dal 14 dic); Usage e Change log ci sono per Roberta (full admin).
+    // Le quindici sezioni (Clients dal 4 dic 2026, API keys dal 7 dic, Task types e Fields dal 14 dic); Usage e Change log ci sono per Roberta (full admin).
     expect(links.map((l) => l.textContent)).toEqual([
       "General",
       "Statuses",
       "Members",
       "Clients",
       "Task types",
+      "Fields",
       "AI",
       "Automations",
       "Repositories",

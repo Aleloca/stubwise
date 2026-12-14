@@ -301,6 +301,16 @@ const INTEGRATED_CALLS = new Set([
   "projectSettings.updateProjectTaskType",
   "projectSettings.archiveProjectTaskType",
   "projectSettings.reorderProjectTaskTypes",
+  // Campi personalizzati (Wilco 1b, 14 dic 2026): integrati sul server (`/api/projects/:id/fields`).
+  "projectSettings.listCustomFields",
+  "projectSettings.createCustomFieldGroup",
+  "projectSettings.updateCustomFieldGroup",
+  "projectSettings.archiveCustomFieldGroup",
+  "projectSettings.reorderCustomFieldGroups",
+  "projectSettings.createCustomField",
+  "projectSettings.updateCustomField",
+  "projectSettings.archiveCustomField",
+  "projectSettings.reorderCustomFields",
   // API pubbliche, fetta 1: le chiavi API (istanza e progetto).
   "projectSettings.listProjectApiKeys",
   "instance.listApiKeys",

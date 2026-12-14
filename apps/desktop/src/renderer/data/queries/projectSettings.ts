@@ -219,6 +219,39 @@ export function useReorderProjectTaskTypes() {
   );
 }
 
+// --- Campi personalizzati (Wilco 1b, 14 dic 2026) ---
+
+/** Un campo o un gruppo scritto si vede nella sezione e nel registro. */
+const CUSTOM_FIELD_WRITE_AREAS: readonly string[] = [...SETTINGS_AREAS, "customFields"];
+
+/** Gruppi e campi del progetto (`includeArchived` anche gli archiviati), nell'ordine del server. */
+export function useCustomFields(projectId: string, { includeArchived = false } = {}) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: ["as", me, "customFields", projectId, includeArchived] as const,
+    queryFn: () => api.projectSettings.listCustomFields(projectId, { includeArchived }),
+    enabled: projectId !== "",
+  });
+}
+
+/** Le scritture della sezione, una per funzione del livello dati (stessi argomenti). */
+export function useCustomFieldWrites() {
+  const area = CUSTOM_FIELD_WRITE_AREAS;
+  return {
+    createGroup: useWrite((v: { projectId: string; input: Parameters<typeof api.projectSettings.createCustomFieldGroup>[1] }) => api.projectSettings.createCustomFieldGroup(v.projectId, v.input), area),
+    updateGroup: useWrite((v: { projectId: string; groupId: string; name: string }) => api.projectSettings.updateCustomFieldGroup(v.projectId, v.groupId, { name: v.name }), area),
+    archiveGroup: useWrite((v: { projectId: string; groupId: string }) => api.projectSettings.archiveCustomFieldGroup(v.projectId, v.groupId), area),
+    reorderGroups: useWrite((v: { projectId: string; input: Parameters<typeof api.projectSettings.reorderCustomFieldGroups>[1] }) => api.projectSettings.reorderCustomFieldGroups(v.projectId, v.input), area),
+    createField: useWrite((v: { projectId: string; input: Parameters<typeof api.projectSettings.createCustomField>[1] }) => api.projectSettings.createCustomField(v.projectId, v.input), area),
+    updateField: useWrite(
+      (v: { projectId: string; fieldId: string; patch: Parameters<typeof api.projectSettings.updateCustomField>[2] }) => api.projectSettings.updateCustomField(v.projectId, v.fieldId, v.patch),
+      area,
+    ),
+    archiveField: useWrite((v: { projectId: string; fieldId: string }) => api.projectSettings.archiveCustomField(v.projectId, v.fieldId), area),
+    reorderFields: useWrite((v: { projectId: string; input: Parameters<typeof api.projectSettings.reorderCustomFields>[1] }) => api.projectSettings.reorderCustomFields(v.projectId, v.input), area),
+  };
+}
+
 /** Le impostazioni di General, AI e Automations; `null` su un progetto invisibile o archiviato. */
 export function useProjectSettings(projectId: string) {
   const me = useSessionPersonId();

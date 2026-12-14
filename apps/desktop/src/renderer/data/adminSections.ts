@@ -204,6 +204,8 @@ export function projectSettingsAccess(
     clients: writable(member, settings, "manageProjectSettings"),
     // I tipi di task li legge ogni membro; li scrive chi gestisce le impostazioni (Wilco 1a).
     "task-types": writable(member, settings, "manageProjectSettings"),
+    // I campi personalizzati: come i tipi di task (Wilco 1b).
+    fields: writable(member, settings, "manageProjectSettings"),
     ai: writable(member, settings, "manageProjectSettings"),
     automations: writable(member, settings, "manageProjectSettings"),
     repositories: writable(has("repos.view"), has("repos.manage"), "manageRepos"),

@@ -3067,7 +3067,8 @@
       "usage": "Consumi",
       "archive": "Archivia",
       "api-keys": "Chiavi API",
-      "task-types": "Tipi di task"
+      "task-types": "Tipi di task",
+      "fields": "Campi"
     },
     "members": {
       "intro": "Chi lavora su {{code}}, con quale ruolo, e cosa può fare ognuno oltre al ruolo.",
@@ -13016,7 +13017,15 @@
         "api_key_webhook_created": "<actor>{{actor}}</actor> ha aggiunto il webhook <object>{{object}}</object> a una chiave API.",
         "api_key_webhook_updated": "<actor>{{actor}}</actor> ha cambiato il webhook <object>{{object}}</object> di una chiave API.",
         "api_key_webhook_deleted": "<actor>{{actor}}</actor> ha eliminato il webhook <object>{{object}}</object> di una chiave API.",
-        "api_key_webhook_secret_rotated": "<actor>{{actor}}</actor> ha rigenerato il segreto del webhook <object>{{object}}</object> di una chiave API."
+        "api_key_webhook_secret_rotated": "<actor>{{actor}}</actor> ha rigenerato il segreto del webhook <object>{{object}}</object> di una chiave API.",
+        "field_group_created": "<actor>{{actor}}</actor> ha aggiunto il gruppo di campi <object>{{object}}</object>.",
+        "field_group_updated": "<actor>{{actor}}</actor> ha rinominato il gruppo di campi <object>{{object}}</object>.",
+        "field_group_archived": "<actor>{{actor}}</actor> ha archiviato il gruppo di campi <object>{{object}}</object>.",
+        "field_groups_reordered": "<actor>{{actor}}</actor> ha riordinato i gruppi di campi di <object>{{object}}</object>.",
+        "field_created": "<actor>{{actor}}</actor> ha aggiunto il campo <object>{{object}}</object>.",
+        "field_updated": "<actor>{{actor}}</actor> ha modificato il campo <object>{{object}}</object>.",
+        "field_archived": "<actor>{{actor}}</actor> ha archiviato il campo <object>{{object}}</object>.",
+        "fields_reordered": "<actor>{{actor}}</actor> ha riordinato i campi di <object>{{object}}</object>."
       },
       "repository": {
         "created": "<actor>{{actor}}</actor> ha aggiunto il repository <object>{{object}}</object> a {{project}}.",
@@ -14670,6 +14679,83 @@
     },
     "group": "Tipi di task del progetto",
     "filterNone": "Attività senza tipo"
+  },
+  "customFields": {
+    "intro": "I campi in più di {{project}}: gruppi di campi per i suoi traguardi o per uno dei suoi tipi di task. I valori arriveranno dopo.",
+    "milestones": "Traguardi",
+    "archivedType": "{{name}} (tipo archiviato)",
+    "showArchived": "Mostra gli archiviati",
+    "empty": "Nessun gruppo, per ora.",
+    "emptyGroup": "Nessun campo, per ora.",
+    "archived": "archiviato",
+    "required": "obbligatorio",
+    "newGroup": "Nuovo gruppo",
+    "newGroupLabel": "Nuovo gruppo per {{target}}",
+    "newField": "Nuovo campo",
+    "newFieldLabel": "Nuovo campo in {{name}}",
+    "rename": "Rinomina",
+    "renameLabel": "Rinomina {{name}}",
+    "edit": "Modifica",
+    "editLabel": "Modifica {{name}}",
+    "archive": "Archivia",
+    "archiveLabel": "Archivia {{name}}",
+    "moveUp": "Sposta su",
+    "moveDown": "Sposta giù",
+    "moveUpLabel": "Sposta su {{name}}",
+    "moveDownLabel": "Sposta giù {{name}}",
+    "archiveGroupTitle": "Archiviare {{name}}?",
+    "archiveGroupBody": "Il gruppo e i suoi campi spariscono. Non si può ripristinare.",
+    "archiveFieldTitle": "Archiviare {{name}}?",
+    "archiveFieldBody": "Il campo sparisce e la sua chiave si libera. Non si può ripristinare.",
+    "archivedToast": "{{name}} archiviato",
+    "types": {
+      "text": "Testo",
+      "long_text": "Testo lungo",
+      "number": "Numero",
+      "currency": "Importo (€)",
+      "date": "Data",
+      "boolean": "Sì / no",
+      "choice": "Scelta",
+      "multi_choice": "Scelta multipla",
+      "link": "Link"
+    },
+    "groupDialog": {
+      "newTitle": "Nuovo gruppo di campi",
+      "renameTitle": "Rinomina {{name}}",
+      "name": "Nome"
+    },
+    "fieldDialog": {
+      "newTitle": "Nuovo campo",
+      "editTitle": "Modifica {{name}}",
+      "label": "Etichetta",
+      "key": "Chiave",
+      "keyHint": "Come le app leggono il valore. Non si può cambiare dopo.",
+      "type": "Tipo",
+      "typeFixed": "Il tipo non si può cambiare.",
+      "required": "Obbligatorio",
+      "decimals": "Decimali",
+      "options": "Opzioni",
+      "option": "Opzione {{n}}",
+      "addOption": "Aggiungi opzione",
+      "removeOption": "Togli {{label}}"
+    },
+    "cancel": "Annulla",
+    "create": "Crea",
+    "save": "Salva",
+    "errors": {
+      "load": "Non riesco a caricare i campi.",
+      "forbidden": "Non puoi cambiare i campi di questo progetto.",
+      "notFound": "Non esiste più.",
+      "nameTaken": "C'è già un gruppo che si chiama {{name}} qui.",
+      "keyTaken": "Un altro campo qui usa già la chiave {{key}}.",
+      "name": "Dagli un nome, fino a 80 caratteri.",
+      "key": "Una chiave usa lettere minuscole, cifre e _, e comincia con una lettera.",
+      "archived": "È archiviato.",
+      "taskTypeArchived": "Questo tipo di task è archiviato.",
+      "config": "Controlla le opzioni: niente vuote né ripetute.",
+      "order": "Qualcosa è cambiato nel frattempo: riprova.",
+      "failed": "Non sono riuscito a salvare. Riprova."
+    }
   },
   "people": {
     "apiKey": "Chiave {{name}}"

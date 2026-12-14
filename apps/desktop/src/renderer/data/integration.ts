@@ -65,6 +65,8 @@ const INTEGRATED: Record<IntegrationTarget["kind"], ReadonlySet<string>> = {
     "clients",
     // Tipi di task del progetto (Wilco 1a): `GET/POST /api/projects/:id/task-types`.
     "task-types",
+    // Campi personalizzati (Wilco 1b): `GET/POST /api/projects/:id/fields`.
+    "fields",
     // API pubbliche, fetta 1: le chiavi API del progetto (`GET /api/projects/:id/api-keys`).
     "api-keys",
     "statuses",
