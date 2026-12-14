@@ -569,6 +569,12 @@ describe("parità MCP: ogni rotta dichiara config.mcp", () => {
     ]);
     /** Un campo d'INGRESSO dall'aria segreta che non lo è: il token push di un telefono (dell'app mobile). */
     const INNOCENT_BODY = new Set<string>([]);
+    /**
+     * `key` di un campo personalizzato (Wilco 1b): il nome stabile con cui un
+     * client legge un valore, non un segreto. Solo sulle rotte dei campi, così
+     * un `key` altrove resta controllato.
+     */
+    const customFieldKey = (r: Collected, name: string) => name === "key" && /^\/api\/projects\/:projectId\/fields(\/|$)/.test(r.url);
 
     type Op = { requestBody?: { content?: Record<string, { schema?: unknown }> }; responses?: Record<string, { content?: Record<string, { schema?: unknown }> }> };
     async function specAndRedacted() {
@@ -606,7 +612,7 @@ describe("parità MCP: ogni rotta dichiara config.mcp", () => {
         const byPath = new Set(mcp.redact ?? []);
         for (const code of ["200", "201", "202"]) {
           for (const f of fields(opOf(spec, r)?.responses?.[code]?.content?.["application/json"]?.schema)) {
-            const secretish = SECRETISH.test(f.name) && !INNOCENT_NAMES.has(f.name) && !INNOCENT_PATHS.has(f.at);
+            const secretish = SECRETISH.test(f.name) && !INNOCENT_NAMES.has(f.name) && !INNOCENT_PATHS.has(f.at) && !customFieldKey(r, f.name);
             // I3c: l'`url` di un webhook in USCITA è una credenziale al portatore (Slack, Discord).
             const webhookUrl = f.name === "url" && /^\/api\/settings\/webhooks(\/|$)/.test(r.url);
             if ((secretish || webhookUrl) && !redacted.has(f.name) && !byPath.has(f.at)) found.push(`${r.key}: ${f.at}`);
@@ -622,7 +628,7 @@ describe("parità MCP: ogni rotta dichiara config.mcp", () => {
       for (const r of await registered()) {
         if (!isMcpAction(mcpOf(r)) || r.route.config?.partialReauth) continue;
         for (const f of fields(opOf(spec, r)?.requestBody?.content?.["application/json"]?.schema)) {
-          if (SECRETISH.test(f.name) && !INNOCENT_NAMES.has(f.name) && !INNOCENT_PATHS.has(f.at) && !INNOCENT_BODY.has(`${r.key}: ${f.at}`)) found.push(`${r.key}: ${f.at}`);
+          if (SECRETISH.test(f.name) && !INNOCENT_NAMES.has(f.name) && !INNOCENT_PATHS.has(f.at) && !INNOCENT_BODY.has(`${r.key}: ${f.at}`) && !customFieldKey(r, f.name)) found.push(`${r.key}: ${f.at}`);
         }
       }
       expect(found).toEqual([]);

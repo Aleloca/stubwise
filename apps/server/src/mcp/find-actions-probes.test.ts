@@ -26,6 +26,8 @@ const PROBES: readonly [phrase: string, action: string][] = [
   ["aggiungi un cliente al progetto", "clients.create"],
   ["aggiungi un tipo di task al progetto", "taskTypes.create"],
   ["i tipi di task di un progetto", "taskTypes.list"],
+  ["i campi personalizzati di un progetto", "fields.list"],
+  ["aggiungi un gruppo di campi personalizzati", "fieldGroups.create"],
   ["elenca le chiavi API", "apiKeys.list"],
   ["revoca una chiave API", "apiKeys.revoke"],
   ["webhook di una chiave API", "apiKeys.webhooks"],
