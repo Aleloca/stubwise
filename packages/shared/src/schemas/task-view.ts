@@ -604,7 +604,7 @@ export const taskListQuerySchema = z.object({
   priorities: csv(ticketPrioritySchema).optional(),
   /** Il cliente di progetto (4 dic 2026); `none` = senza cliente. */
   clientIds: csv(z.union([z.string().uuid(), z.literal("none")])).optional(),
-  /** Il tipo di task del progetto (Wilco 1a); `none` = senza tipo di progetto. */
+  /** Il tipo di task del progetto (Wilco 1a); `none` = un'attività senza tipo di progetto. In OR con `types`. */
   taskTypeIds: csv(z.union([z.string().uuid(), z.literal("none")])).optional(),
   stalled: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
   text: z.string().max(500).optional(),

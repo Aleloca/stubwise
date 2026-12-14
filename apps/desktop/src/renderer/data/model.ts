@@ -921,7 +921,7 @@ export interface FilterCriteria {
   milestoneIds?: string[];
   /** I clienti di progetto (4 dic 2026); `none` = senza cliente. */
   clientIds?: (string | "none")[];
-  /** I tipi di task del progetto (Wilco 1a); `none` = senza tipo di progetto. */
+  /** I tipi di task del progetto (Wilco 1a); `none` = un'attività senza tipo di progetto. In OR con `types`. */
   taskTypeIds?: (string | "none")[];
   types?: TaskType[];
   priorities?: TaskPriority[];

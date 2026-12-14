@@ -37,11 +37,13 @@ export function matches(task: Task, c: FilterCriteria, ctx: FilterContext): bool
   if (c.clientIds?.length && !c.clientIds.includes(task.clientId ?? "none")) return false;
   // Il tipo base e il tipo di task del progetto (Wilco 1a) stanno nello stesso
   // chip «Type» e valgono in OR (decisione di 46, review della #215): passa la
-  // task col tipo base fra `types` OPPURE col tipo di progetto fra `taskTypeIds`
-  // (`none` = senza tipo di progetto). Come sul server.
+  // task col tipo base fra `types` OPPURE col tipo di progetto fra `taskTypeIds`.
+  // `none` = un'ATTIVITÀ senza tipo di progetto (non anche bug e feature). Come sul server.
   if (c.types?.length || c.taskTypeIds?.length) {
     const byType = c.types?.includes(task.type) ?? false;
-    const byTaskType = c.taskTypeIds?.includes(task.taskTypeId ?? "none") ?? false;
+    const byTaskType = task.taskTypeId
+      ? (c.taskTypeIds?.includes(task.taskTypeId) ?? false)
+      : task.type === "activity" && (c.taskTypeIds?.includes("none") ?? false);
     if (!byType && !byTaskType) return false;
   }
   if (c.milestoneIds?.length && (!task.milestoneId || !c.milestoneIds.includes(task.milestoneId))) {

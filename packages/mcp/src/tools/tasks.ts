@@ -103,7 +103,7 @@ const listTaskFields: ToolDef = {
       const cl = clients === null ? null : clients.filter((c) => c.archivedAt === null).map((c) => `- ${c.name} (id: ${c.id})`);
       const tt = taskTypes === null ? null : taskTypes.filter((x) => x.archivedAt === null).map((x) => `- ${x.name} (id: ${x.id})`);
       return textResult(
-        `Stati di '${resolved.project.slug}':\n${st.join("\n") || "- nessuno"}\n\nReparti:\n${dep.join("\n") || "- nessuno"}\n\nTaglie: ${SIZES.join(", ")} (o «none» per le task senza taglia).\n\n${cl === null ? "Clienti: non disponibili su questo server." : `Clienti:\n${cl.join("\n") || "- nessuno"}`}\n\n${tt === null ? "Tipi di task: non disponibili su questo server." : `Tipi di task (sottotipi dell'attività; «none» per le task senza tipo):\n${tt.join("\n") || "- nessuno"}`}`,
+        `Stati di '${resolved.project.slug}':\n${st.join("\n") || "- nessuno"}\n\nReparti:\n${dep.join("\n") || "- nessuno"}\n\nTaglie: ${SIZES.join(", ")} (o «none» per le task senza taglia).\n\n${cl === null ? "Clienti: non disponibili su questo server." : `Clienti:\n${cl.join("\n") || "- nessuno"}`}\n\n${tt === null ? "Tipi di task: non disponibili su questo server." : `Tipi di task (sottotipi dell'attività; «none» per le attività senza tipo):\n${tt.join("\n") || "- nessuno"}`}`,
       );
     }),
 };
@@ -113,7 +113,7 @@ const listTaskFields: ToolDef = {
 const listTasks: ToolDef = {
   name: "list_tasks",
   description:
-    "Elenca le task di un progetto con codice (es. ACQ-12), stato del progetto, reparto, taglia, cliente e tipo di task. Filtri opzionali: stati per NOME (quelli del progetto, vedi list_task_fields), famiglie (todo, active, closed), reparti per nome, taglie (XS, S, M, L, XL, none), clienti per nome o id ('none' = senza cliente), tipi di task per nome o id ('none' = senza tipo), assegnatario ('me' o 'none'), testo, ferme. Oltre 2000 task la lista è troncata e lo dice.",
+    "Elenca le task di un progetto con codice (es. ACQ-12), stato del progetto, reparto, taglia, cliente e tipo di task. Filtri opzionali: stati per NOME (quelli del progetto, vedi list_task_fields), famiglie (todo, active, closed), reparti per nome, taglie (XS, S, M, L, XL, none), clienti per nome o id ('none' = senza cliente), tipi di task per nome o id ('none' = attività senza tipo; insieme a un filtro per tipo base vale in OR), assegnatario ('me' o 'none'), testo, ferme. Oltre 2000 task la lista è troncata e lo dice.",
   inputSchema: {
     project: z.string().optional().describe("Slug del progetto. Se omesso, usa il progetto collegato al repo corrente."),
     statuses: list.describe("Stati del progetto per nome (array o CSV), es. «In review»."),
@@ -121,7 +121,7 @@ const listTasks: ToolDef = {
     departments: list.describe("Reparti per nome (array o CSV)."),
     sizes: list.describe("Taglie: XS, S, M, L, XL, none."),
     clients: list.describe("Clienti del progetto per nome o id (array o CSV); 'none' per le task senza cliente."),
-    taskTypes: list.describe("Tipi di task del progetto per nome o id (array o CSV); 'none' per le task senza tipo."),
+    taskTypes: list.describe("Tipi di task del progetto per nome o id (array o CSV); 'none' per le attività senza tipo di progetto (non i bug né le feature)."),
     assignee: z.enum(["me", "none"]).optional().describe("'me' per le proprie, 'none' per quelle senza assegnatario."),
     text: z.string().max(500).optional().describe("Ricerca nel titolo e nella descrizione."),
     stalled: z.boolean().optional().describe("true: solo le ferme; false: solo quelle non ferme."),

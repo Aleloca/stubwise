@@ -1307,7 +1307,8 @@ export function useTaskCount(criteria: FilterCriteria, enabled = true) {
 }
 
 export function useCreateTask() {
-  return useWrite(api.createTask, TASK_AREAS);
+  // Una task nata con un tipo cambia il conteggio del tipo (Wilco 1a, review della #215).
+  return useWrite(api.createTask, [...TASK_AREAS, "projectTaskTypes"]);
 }
 
 export function useUpdateTask() {

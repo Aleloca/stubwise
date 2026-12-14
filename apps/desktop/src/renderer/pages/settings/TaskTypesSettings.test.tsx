@@ -7,7 +7,7 @@ import { grantProjectRole, resetViewerGrants } from "../../data/viewer";
 import { renderRoute } from "../../test/renderRoute";
 import { renderWithData } from "../../test/renderWithData";
 import { TaskTypeDialog } from "./TaskTypesSettings";
-import { useBulkUpdateTasks, useUpdateTask } from "../../data/queries";
+import { useBulkUpdateTasks, useCreateTask, useUpdateTask } from "../../data/queries";
 import { useProjectTaskTypes } from "../../data/queries/projectSettings";
 
 // La sezione «Task types» delle impostazioni di progetto (Wilco 1a, Task 8):
@@ -115,6 +115,7 @@ describe("il conteggio delle task di un tipo si rilegge (review della #215)", ()
     const types = useProjectTaskTypes("prj-mkx").data;
     const update = useUpdateTask();
     const bulk = useBulkUpdateTasks();
+    const create = useCreateTask();
     const brief = types && types.ok ? types.items.find((x) => x.id === "ptt-mkx-brief") : undefined;
     return (
       <div>
@@ -124,6 +125,9 @@ describe("il conteggio delle task di un tipo si rilegge (review della #215)", ()
         </button>
         <button type="button" onClick={() => bulk.mutate({ ids: ["t-mkx-1"], patch: { type: "bug" } })}>
           bulk
+        </button>
+        <button type="button" onClick={() => create.mutate({ projectId: "prj-mkx", title: "Nuova", taskTypeId: "ptt-mkx-brief" })}>
+          create
         </button>
       </div>
     );
@@ -137,5 +141,8 @@ describe("il conteggio delle task di un tipo si rilegge (review della #215)", ()
     // Un tipo neutro diverso dall'attività toglie il tipo di progetto: il conteggio scende.
     await userEvent.click(screen.getByRole("button", { name: "bulk" }));
     await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("1"));
+    // Anche una task NATA col tipo (useCreateTask).
+    await userEvent.click(screen.getByRole("button", { name: "create" }));
+    await waitFor(() => expect(screen.getByTestId("count")).toHaveTextContent("2"));
   });
 });

@@ -68,7 +68,15 @@ Wilco, fetta 1a (design `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md
 - Nel filtro delle task `types` (bug, funzionalità, attività) e `taskTypeIds`
   (con `none`) stanno nello stesso chip e valgono in **OR** (decisione di 46,
   review della #215): passa la task col tipo base fra `types` OPPURE col tipo
-  di progetto fra `taskTypeIds`. Fra gli altri criteri resta l'AND. La regola
+  di progetto fra `taskTypeIds`. Fra gli altri criteri resta l'AND.
+- **`none` in `taskTypeIds` vuol dire «un'ATTIVITÀ senza tipo di progetto»**
+  (`type = 'task'` e `task_type_id` nullo, decisione di 46), non «nessun tipo
+  di progetto»: altrimenti prenderebbe anche tutti i bug e le feature, e
+  `types=[bug]` più `none` varrebbe quanto «solo none». Da solo, nel chip
+  insieme a `types` e nei filtri salvati. Nel finto è un'attività
+  (`activity`) senza `taskTypeId`; l'etichetta è «Activity without a type».
+  Una `review`, che l'app mostra come attività, sul server non rientra in
+  `none` (la regola è su `type = 'task'`). La regola
   sta nella WHERE di `/api/tasks` (`services/task-view.ts`, quindi anche
   ferme, conteggi ed esecuzione dei filtri salvati) e in `matches` del finto
   (`domain/filters.ts`); `tasks.filter-parity.test.ts` le tiene pari. L'MCP

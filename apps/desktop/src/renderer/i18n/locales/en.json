@@ -14668,7 +14668,8 @@
       "order": "The task types changed in the meantime: try again.",
       "failed": "Couldn't save. Try again."
     },
-    "group": "Task types of the project"
+    "group": "Task types of the project",
+    "filterNone": "Activity without a type"
   },
   "people": {
     "apiKey": "Key {{name}}"

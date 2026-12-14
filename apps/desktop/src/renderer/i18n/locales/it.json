@@ -14668,7 +14668,8 @@
       "order": "I tipi di task sono cambiati nel frattempo: riprova.",
       "failed": "Non sono riuscito a salvare. Riprova."
     },
-    "group": "Tipi di task del progetto"
+    "group": "Tipi di task del progetto",
+    "filterNone": "Attività senza tipo"
   },
   "people": {
     "apiKey": "Chiave {{name}}"

@@ -191,14 +191,16 @@ describe("parità del filtro per tipo (Wilco 1a)", () => {
       await testDb.db.update(tickets).set({ type, taskTypeId: type === "task" && i % 2 === 0 ? budget!.id : null }).where(eq(tickets.id, t.id));
     }
     const all = await listIds("");
+    // `none` = un'attività senza tipo di progetto (review della #215), non anche bug e feature.
     const rule = (types: string[], ids: string[]) => (t: (typeof all)[number]) =>
-      types.includes(t.type) || ids.includes(t.taskType?.id ?? "none");
+      types.includes(t.type) || (t.taskType ? ids.includes(t.taskType.id) : t.type === "activity" && ids.includes("none"));
     const cases: [string[], string[]][] = [
       [["bug"], [budget!.id]],
       [["bug"], ["none"]],
       [["feature", "activity"], [budget!.id]],
       [[], [budget!.id]],
       [["bug"], []],
+      [[], ["none"]],
     ];
     for (const [types, ids] of cases) {
       const q = `${types.length ? `&types=${types.join(",")}` : ""}${ids.length ? `&taskTypeIds=${ids.join(",")}` : ""}`;
@@ -210,6 +212,11 @@ describe("parità del filtro per tipo (Wilco 1a)", () => {
     // In OR, non in AND: «bug» più «Budget» non è vuoto e li prende entrambi.
     const both = await listIds(`&types=bug&taskTypeIds=${budget!.id}`);
     expect(both.some((t) => t.type === "bug") && both.some((t) => t.taskType?.id === budget!.id)).toBe(true);
+    // `none` da solo: nessun bug né feature; con `types=bug`: i bug più le attività senza tipo.
+    const none = await listIds("&taskTypeIds=none");
+    expect(none.every((t) => t.type === "activity" && t.taskType === null)).toBe(true);
+    const bugOrNone = await listIds("&types=bug&taskTypeIds=none");
+    expect(new Set(bugOrNone.map((t) => (t.type === "bug" ? "bug" : t.taskType === null && t.type === "activity" ? "none" : "other")))).toEqual(new Set(["bug", "none"]));
 
     const saved = await app.inject({
       method: "POST",

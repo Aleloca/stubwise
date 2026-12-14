@@ -84,7 +84,10 @@ describe("matches", () => {
   it("tipo di task del progetto (Wilco 1a): un id, più id, e «none» = senza tipo", () => {
     expect(ok(makeTask({ taskTypeId: "tt1" }), { taskTypeIds: ["tt1"] })).toBe(true);
     expect(ok(makeTask({ taskTypeId: "tt2" }), { taskTypeIds: ["tt1"] })).toBe(false);
-    expect(ok(makeTask({}), { taskTypeIds: ["none"] })).toBe(true);
+    // `none` = un'attività senza tipo di progetto: non i bug né le feature (review della #215).
+    expect(ok(makeTask({ type: "activity" }), { taskTypeIds: ["none"] })).toBe(true);
+    expect(ok(makeTask({ type: "bug" }), { taskTypeIds: ["none"] })).toBe(false);
+    expect(ok(makeTask({ type: "feature" }), { taskTypeIds: ["none"] })).toBe(false);
     expect(ok(makeTask({ taskTypeId: "tt1" }), { taskTypeIds: ["none"] })).toBe(false);
     expect(ok(makeTask({ taskTypeId: "tt1" }), { taskTypeIds: ["none", "tt1"] })).toBe(true);
   });
@@ -95,9 +98,12 @@ describe("matches", () => {
     expect(ok(makeTask({ type: "activity", taskTypeId: "tt1" }), c)).toBe(true);
     expect(ok(makeTask({ type: "activity" }), c)).toBe(false);
     expect(ok(makeTask({ type: "feature" }), c)).toBe(false);
-    // `none` col tipo base: i bug, più le task senza tipo di progetto.
-    expect(ok(makeTask({ type: "feature" }), { types: ["bug"], taskTypeIds: ["none"] })).toBe(true);
-    expect(ok(makeTask({ type: "activity", taskTypeId: "tt1" }), { types: ["bug"], taskTypeIds: ["none"] })).toBe(false);
+    // `none` col tipo base: i bug, più le attività senza tipo di progetto; non le feature.
+    const withNone = { types: ["bug" as const], taskTypeIds: ["none"] };
+    expect(ok(makeTask({ type: "bug" }), withNone)).toBe(true);
+    expect(ok(makeTask({ type: "activity" }), withNone)).toBe(true);
+    expect(ok(makeTask({ type: "feature" }), withNone)).toBe(false);
+    expect(ok(makeTask({ type: "activity", taskTypeId: "tt1" }), withNone)).toBe(false);
   });
 
   it("ferme: true prende le ferme, false le non ferme", () => {

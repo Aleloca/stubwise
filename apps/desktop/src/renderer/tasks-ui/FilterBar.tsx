@@ -496,7 +496,7 @@ export function FilterBar({
     type: summary([
       ...(value.types ?? []).map((x) => t(`taskDetail.types.${x}`)),
       ...(value.taskTypeIds ?? []).map((id) => {
-        if (id === "none") return t("tasks.groups.noTaskType");
+        if (id === "none") return t("taskTypes.filterNone");
         const x = taskTypes.find((tt) => tt.id === id);
         return x ? taskTypeLabel(x) : undefined;
       }),
@@ -646,7 +646,7 @@ export function FilterBar({
               checked={value.taskTypeIds?.includes("none") ?? false}
               onToggle={() => update({ taskTypeIds: toggle(value.taskTypeIds, "none") })}
             >
-              {t("tasks.groups.noTaskType")}
+              {t("taskTypes.filterNone")}
             </CheckItem>
             {taskTypes.map((x) => (
               <CheckItem
