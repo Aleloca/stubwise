@@ -9776,3 +9776,36 @@ deploy o di un rollback che la tocca.
 
   **Rollback**: discesa d'immagine di server e caddy sicura, insieme; le due
   tabelle restano, inerti.
+
+- **«Wilco, fetta 1c: i valori dei campi personalizzati sulle task» (15 dic 2026)**:
+  ramo `feat/wilco-1c-valori`, PR #217. Design §B di
+  `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-14-wilco-1c-valori-plan.md`, regole
+  `docs/invariants/custom-fields.md` (sezione «I valori sulle task (1c)»).
+  Tabella `custom_field_values` (una riga per task e campo, il confermato e
+  la bozza accanto); `PATCH /api/tasks/:ticketId/fields`, `POST …/fields/confirm`
+  e `…/fields/discard` con `tickets.edit`; `GET …/fields/drafts` (contenuto
+  non fidato, letto come la task); `customFields` e il segnale `draft` nella
+  vista della task; sezione dei campi nel dettaglio della task. Le bozze le
+  scrive solo il servizio (nessuna rotta): arriveranno dalla 4b.
+
+  **Migrazione 0267**: additiva per la tabella e i suoi tre trigger per
+  istruzione (`task.updated` con `changes: ["customFields"]`, solo quando
+  cambia il confermato, uno per task e transazione); aggiunge
+  `custom_field_changed` a `ticket_event_kind` (statement a sé, non usato
+  nel batch) e **riscrive `tickets_data_event`**: col tipo cambiato,
+  `changes` porta anche `customFields` se la task ha valori confermati.
+  Nessuna env, nessun changeset (l'MCP usa le azioni del catalogo servito
+  dal server: `tasks.fields.*`).
+
+  **Ordine**: backup del DB, poi **`server`** (healthy e 0267 applicata:
+  la tabella `custom_field_values` e i trigger
+  `custom_field_values_data_event_*`), poi **`caddy`**. Il worker non cambia.
+
+  **Rollback**: discesa d'immagine di server e caddy, insieme. Tabella e
+  trigger restano, inerti per il server vecchio (che non scrive valori).
+  Limiti accettati: il server vecchio mostra nella storia le voci
+  `custom_field_changed` col nome grezzo del kind (il campo `field` è una
+  stringa libera, nessun 500), e la `tickets_data_event` nuova resta nel DB
+  (aggiunge `customFields` ai `changes` solo per le task con valori, che il
+  server vecchio non crea).
