@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { customFieldGroups, customFields, customFieldValues, dataEvents, projects, projectTaskTypes, ticketEvents, tickets } from "@stubwise/db";
 import { seedKeyWebhook, seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { customFieldDraftsViewSchema, taskActivityEntryViewSchema, taskViewSchema, type TaskViewData } from "@stubwise/shared";
@@ -250,6 +250,21 @@ describe("storia e webhook", () => {
     ]);
     const stored = await t.db.select().from(ticketEvents).where(and(eq(ticketEvents.ticketId, tk.id), eq(ticketEvents.kind, "custom_field_changed")));
     expect(stored[0]!.payload).toMatchObject({ key: "channel", label: "CHANNEL", type: "choice", from: null, to: s.social });
+  });
+});
+
+describe("ordine della storia (review della #218, B2)", () => {
+  it("le voci di una patch hanno date DISTINTE, nell'ordine delle chiavi", async () => {
+    const s = await setup();
+    const tk = await task(s);
+    await as(lead, "PATCH", url(tk.id), { values: [{ key: "launch", value: "2027-01-01" }, { key: "channel", value: s.social }, { key: "budget", value: 3 }] });
+    const stored = await t.db
+      .select({ key: sql<string>`${ticketEvents.payload} ->> 'key'`, at: ticketEvents.createdAt })
+      .from(ticketEvents)
+      .where(and(eq(ticketEvents.ticketId, tk.id), eq(ticketEvents.kind, "custom_field_changed")))
+      .orderBy(ticketEvents.createdAt);
+    expect(stored.map((e) => e.key)).toEqual(["launch", "channel", "budget"]);
+    expect(new Set(stored.map((e) => e.at.getTime())).size).toBe(3);
   });
 });
 

@@ -194,9 +194,12 @@ async function recordEvents(tx: Tx, locked: Locked, actorId: string, events: (Re
   const real = events.filter((e): e is ReturnType<typeof changeEvent> => e !== null);
   if (real.length === 0) return;
   const { target } = locked;
-  if (target.kind === "task") await tx.insert(ticketEvents).values(real.map((e) => ({ ...e, ticketId: target.id, actorId })));
-  // `clock_timestamp()` per riga: le voci di una stessa patch restano nell'ordine delle chiavi.
-  else await tx.insert(milestoneEvents).values(real.map((e) => ({ ...e, milestoneId: target.id, projectId: locked.projectId, actorId, createdAt: sql`clock_timestamp()` })));
+  // Un ORDINALE esplicito (review della #218, B2): `now()` è uguale per tutta la transazione, e
+  // lo spareggio delle storie è l'uuid (casuale). La voce i-esima nasce i millisecondi dopo —
+  // millisecondi, non microsecondi: le storie si ordinano a lettura su `Date`, che ha i ms.
+  const at = (i: number) => sql`now() + ${i} * interval '1 millisecond'`;
+  if (target.kind === "task") await tx.insert(ticketEvents).values(real.map((e, i) => ({ ...e, ticketId: target.id, actorId, createdAt: at(i) })));
+  else await tx.insert(milestoneEvents).values(real.map((e, i) => ({ ...e, milestoneId: target.id, projectId: locked.projectId, actorId, createdAt: at(i) })));
 }
 
 const check = (field: FieldRow, value: unknown, current: unknown, key: string): CustomFieldValue | null => {

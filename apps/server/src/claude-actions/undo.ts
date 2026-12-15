@@ -16,6 +16,9 @@ import {
   claudeActionGroups,
   claudeActions,
   comments,
+  customFieldValues,
+  milestoneEvents,
+  milestones,
   taskFilters,
   ticketEvents,
   ticketFollowers,
@@ -26,7 +29,7 @@ import { latestVersion } from "../automations/model.js";
 import { membersLock } from "../services/roles.js";
 import { automationStamp } from "./catalog-automations.js";
 import type { ClaudeActionFn } from "@stubwise/shared";
-import { and, asc, desc, eq, gt, inArray, isNull, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, notInArray, or, sql, type SQL } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 import type { SessionUser } from "../auth/session.js";
 import { reauthOf, type ActionObject } from "./catalog.js";
@@ -130,6 +133,25 @@ async function laterChangeOf(
       )
       .limit(1);
     if (later) return { byUserId: later.by };
+  }
+  // Wilco 1d (review della #218, B3, decisione di 46): un traguardo con valori CONFERMATI dei
+  // campi o con una storia è stato toccato dopo da qualcuno; eliminarlo («Annulla» di
+  // `createMilestone`) li porterebbe via in cascata. Claude non scrive valori: ogni riga è d'altri.
+  const milestoneIds = objects.filter((o) => o.kind === "milestone").map((o) => o.id);
+  if (milestoneIds.length > 0) {
+    const [event] = await db
+      .select({ by: milestoneEvents.actorId })
+      .from(milestoneEvents)
+      .where(inArray(milestoneEvents.milestoneId, milestoneIds))
+      .orderBy(asc(milestoneEvents.createdAt))
+      .limit(1);
+    if (event) return { byUserId: event.by };
+    const [value] = await db
+      .select({ by: customFieldValues.updatedByUserId })
+      .from(customFieldValues)
+      .where(and(inArray(customFieldValues.milestoneId, milestoneIds), isNotNull(customFieldValues.value)))
+      .limit(1);
+    if (value) return { byUserId: value.by };
   }
   const taskIds = objects.filter((o) => o.kind === "task").map((o) => o.id);
   if (taskIds.length === 0) return undefined;
@@ -305,6 +327,12 @@ export async function undoGroup(
       // Area 10, F2 (review I1): una bozza di automazione si blocca come una
       // task, PRIMA di guardare `changed_after`: una pubblicazione concorrente
       // (che prende lo stesso lock) aspetta, o è già passata e lo stamp lo dice.
+      // Wilco 1d (B3): il traguardo `FOR NO KEY UPDATE`, lo stesso lock della scrittura dei suoi
+      // valori: una scrittura in corso finisce prima (e si vede), una che arriva dopo aspetta.
+      const milestoneIds = all.filter((o) => o.kind === "milestone").map((o) => o.id);
+      if (milestoneIds.length > 0) {
+        await tx.execute(sql`select id from ${milestones} where ${inArray(milestones.id, milestoneIds)} order by id for no key update`);
+      }
       const automationIds = all.filter((o) => o.kind === "automation").map((o) => o.id);
       if (automationIds.length > 0) {
         await tx.execute(sql`select id from ${automations} where ${inArray(automations.id, automationIds)} for update`);

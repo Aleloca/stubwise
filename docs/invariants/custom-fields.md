@@ -257,12 +257,24 @@ regole dei valori sulle task valgono uguali; qui solo ciò che cambia.
   `confirmedDraft`. La rende A LETTURA `customFieldChangeReader`, lo stesso
   della storia della task (etichetta e tipo dal payload, opzioni per
   etichetta di oggi). `GET /api/milestones/:id/activity`
-  (`milestones.activity`, ogni membro). Le voci di una patch sono in ordine
-  di chiave (`clock_timestamp()` per riga). Nome, data e stato NON ci sono
+  (`milestones.activity`, ogni membro). Le voci di una patch hanno un ORDINALE
+  esplicito (review della #218, B2): la i-esima nasce `now() + i ms` —
+  millisecondi, perché le storie si ordinano a lettura su `Date` e lo
+  spareggio è l'uuid. Vale anche per `ticket_events` della 1c (stesso
+  `recordEvents`). Nome, data e stato NON ci sono
   ancora (registro dei rimandi).
+- **«Annulla» di un traguardo creato da Claude** (review della #218, B3,
+  decisione di 46): l'inverso è `deleteMilestone`, che porterebbe via in
+  cascata valori e storia d'altri. Se il traguardo ha valori confermati o
+  voci in `milestone_events`, è `changed_after` come gli altri «toccato
+  dopo» (`laterChangeOf` in `undo.ts`, il traguardo bloccato `FOR NO KEY
+  UPDATE` prima di guardare, lo stesso lock della scrittura dei valori).
 - **Webhook**: nessuno (D6). `milestone.*` non esiste; i trigger di
   `custom_field_values` pubblicano solo righe con `ticket_id` (0268), e un
   test prova che i valori di un traguardo non fanno nascere `data_events`.
+  Quel test resta verde anche senza il filtro (la pubblicazione tace senza
+  task): un secondo test guarda il SORGENTE della funzione
+  (`pg_get_functiondef`, B1).
   Quando nasceranno gli eventi dei traguardi (§I), il cambio del confermato
   sarà un `milestone.updated` con `changes = ["customFields"]`, con lo stesso
   trigger per istruzione.

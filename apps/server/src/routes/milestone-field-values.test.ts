@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { customFieldGroups, customFields, customFieldValues, dataEvents, milestoneEvents, milestones, projects, projectTaskTypes, tickets } from "@stubwise/db";
 import { seedKeyWebhook, seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { customFieldDraftsViewSchema, milestoneActivityViewSchema, milestoneWithCountsSchema, type MilestoneWithCounts } from "@stubwise/shared";
@@ -209,6 +209,19 @@ describe("storia e webhook", () => {
     ]);
   });
 
+  it("B2 (review della #218): le voci di una patch hanno date DISTINTE, nell'ordine delle chiavi", async () => {
+    const s = await setup();
+    await as(lead, "PATCH", url(s.milestoneId), { values: [{ key: "owner", value: "Anna" }, { key: "channel", value: s.social }, { key: "budget", value: 3 }] });
+    const stored = await t.db
+      .select({ key: sql<string>`${milestoneEvents.payload} ->> 'key'`, at: milestoneEvents.createdAt })
+      .from(milestoneEvents)
+      .where(eq(milestoneEvents.milestoneId, s.milestoneId))
+      .orderBy(milestoneEvents.createdAt);
+    expect(stored.map((e) => e.key)).toEqual(["owner", "channel", "budget"]);
+    expect(new Set(stored.map((e) => e.at.getTime())).size).toBe(3);
+    expect((await activity(lead, s.milestoneId)).map((e) => e.fieldLabel)).toEqual(["OWNER", "CHANNEL", "BUDGET"]);
+  });
+
   it("D5: la storia segue il traguardo eliminato; una task non scrive nella storia dei traguardi", async () => {
     const s = await setup();
     await as(lead, "PATCH", url(s.milestoneId), { values: [{ key: "budget", value: 1 }] });
@@ -243,10 +256,24 @@ describe("concorrenza (D4)", () => {
     });
     await locked;
     const pending = request();
-    await new Promise((r) => setTimeout(r, 300));
+    // B4 (review della #218): la richiesta ASPETTA davvero il lock della transazione del test,
+    // non arriva dopo per caso. Lo dice `pg_stat_activity` prima del rilascio.
+    expect(await waitingOnLock()).toBe(true);
     release();
     await holding;
     return pending;
+  }
+
+  /** Un'altra connessione ferma su un lock (`wait_event_type = 'Lock'`), entro 3 secondi. */
+  async function waitingOnLock(): Promise<boolean> {
+    for (let i = 0; i < 60; i++) {
+      const rows = await t.db.execute<{ n: number }>(
+        sql`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock' and pid <> pg_backend_pid()`,
+      );
+      if ((rows[0]?.n ?? 0) > 0) return true;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    return false;
   }
 
   it("il traguardo eliminato mentre si scrive è 404, non 500, e nessuna riga resta", async () => {

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { customFieldGroups, customFields, customFieldValues, dataEvents, milestoneEvents, milestones, projects, tickets } from "./schema.js";
 import { seedKeyWebhook, startTestDb, type TestDb } from "./testing.js";
@@ -83,5 +83,13 @@ describe("migrazione 0268", () => {
     expect(await t.db.select().from(dataEvents)).toEqual([]);
     await t.db.insert(customFieldValues).values({ projectId, ticketId: task, fieldId, value: "x", updatedAt: now });
     expect((await t.db.select({ type: dataEvents.type }).from(dataEvents)).map((e) => e.type)).toEqual(["task.updated"]);
+  });
+
+  it("B1 (review della #218): la regola dei trigger è SCRITTA, non dedotta: ogni ramo filtra `ticket_id IS NOT NULL`", async () => {
+    // I test sopra restano verdi anche senza il filtro (la pubblicazione tace senza task): questo lo guarda nel sorgente.
+    const [row] = await t.db.execute<{ def: string }>(sql`select pg_get_functiondef('custom_field_values_data_event'::regproc) as def`);
+    const def = row!.def;
+    expect(def.match(/n\."ticket_id" IS NOT NULL/g)).toHaveLength(2);
+    expect(def.match(/o\."ticket_id" IS NOT NULL/g)).toHaveLength(1);
   });
 });
