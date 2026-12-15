@@ -290,7 +290,7 @@ describe("Wilco 3: le aziende con i ruoli", () => {
     expect(await rootOf(both.rootFolderId)).toMatchObject({ name: "Fornitori", parentId: null });
     const partner = await create(lead, { name: "Agenzia", roles: ["partner"] }, p);
     expect((await rootOf(partner.rootFolderId)).name).toBe("Partner");
-    expect((await logOf(both.id))[0]!.data).toMatchObject({ params: { roles: ["supplier", "partner"] } });
+    expect((await logOf(both.id))[0]!.data).toMatchObject({ params: { roles: "supplier,partner" } });
   });
 
   it("un fornitore e un partner creati insieme a più riprese: una sola «Fornitori» e una sola «Partner»", async () => {
@@ -325,7 +325,7 @@ describe("Wilco 3: le aziende con i ruoli", () => {
     expect((res.json() as Client).roles).toEqual(["client", "supplier"]);
     expect((await rootOf(c.rootFolderId)).id).toBe(before.id);
     const updated = (await logOf(c.id)).filter((e) => e.type === "project.client_updated");
-    expect(updated.at(-1)!.data).toMatchObject({ params: { rolesBefore: ["client"], rolesAfter: ["client", "supplier"] } });
+    expect(updated.at(-1)!.data).toMatchObject({ params: { rolesBefore: "client", rolesAfter: "client,supplier" } });
     // Gli stessi ruoli in un altro ordine: nessun cambio, nessuna voce.
     expect((await as(lead, "PATCH", `${base()}/${c.id}`, { roles: ["supplier", "client"] })).statusCode).toBe(200);
     expect((await logOf(c.id)).filter((e) => e.type === "project.client_updated")).toHaveLength(updated.length);

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAppClientForTests } from "./client";
 import { installFakeServer, ME_ID, PROJECT_ID, serverProject } from "./fakeServer";
-import { liveProjectClients } from "./projectClients";
+import { knownRoles, liveProjectClients } from "./projectClients";
 
 // I clienti di progetto contro il server (fetta 2, Task 6 del piano 2): le
 // rotte del contratto e i rifiuti nella forma della pagina (`ProjectResult`).
@@ -44,6 +44,16 @@ describe("clienti di progetto nella build app", () => {
     const all = await liveProjectClients.listProjectClients(PROJECT_ID, { includeArchived: true });
     expect(all.ok && all.items.map((c) => c.name)).toEqual(["Acme Srl", "Borsa"]);
     expect(seen.map((r) => r.path)).toEqual([base, `${base}?archived=include`]);
+  });
+
+  it("Wilco 3: i ruoli dal server; un server di prima (senza `roles`) vuol dire cliente; un ruolo ignoto si scarta", async () => {
+    installFakeServer({
+      [`GET ${base}`]: { body: { items: [serverClient({ roles: ["supplier", "partner"] }), serverClient({ id: FOLDER_ID, name: "Vecchio" })] } },
+    });
+    const r = await liveProjectClients.listProjectClients(PROJECT_ID);
+    expect(r.ok && r.items.map((c) => c.roles)).toEqual([["supplier", "partner"], ["client"]]);
+    expect(knownRoles(["reseller", "partner"])).toEqual(["partner"]);
+    expect(knownRoles(["reseller"])).toEqual(["client"]);
   });
 
   it("crea, modifica, archivia, aggiunge e toglie un contatto: le rotte e i corpi", async () => {

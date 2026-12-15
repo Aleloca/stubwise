@@ -1,4 +1,4 @@
-import { normalizeClientContact } from "@stubwise/shared";
+import { canonicalCompanyRoles, COMPANY_ROLE_FOLDER_NAMES, normalizeClientContact, type ProjectCompanyRole } from "@stubwise/shared";
 import { recordChange } from "../changelog/index";
 import type { DriveFolder, ProjectClient, ProjectClientContact, ProjectClientRecord } from "../model";
 import { copy, gate, newId, now, state, visibleProjectIds } from "../store";
@@ -22,11 +22,13 @@ import type { ProjectRefusal, ProjectResult } from "./types";
 //   manca), col nome del cliente («(2)» se occupato) e il segno `clientId`;
 // - archiviare: sparisce dalle scelte, cartella e contatti restano; due
 //   volte è `client_archived`. Niente «riattiva» (rimandi).
+// - Wilco 3: le AZIENDE con i ruoli (cliente, fornitore, partner; almeno
+//   uno, in ordine canonico; `invalid_roles` altrimenti). La cartella nasce
+//   sotto la radice del PRIMO ruolo; cambiare i ruoli non la sposta.
 // Il registro dice il cliente e, per un contatto, il TIPO, mai il valore.
 
 const NAME_MAX = 120;
 const CONTACTS_MAX = 50;
-const CLIENTS_FOLDER = "Clienti";
 
 type ContactInput = { kind: "email" | "domain"; value: string };
 
@@ -67,17 +69,24 @@ function clientOf(projectId: string, clientId: string): ProjectClientRecord | un
   return state.projectClients.find((c) => c.id === clientId && c.projectId === projectId);
 }
 
-/** La cartella «Clienti» alla radice: quella viva con quel nome, o una nuova. */
-function clientsRoot(projectId: string, me: string): string {
+/** I ruoli in ordine canonico, o null (vuoti, ignoti o ripetuti: `invalid_roles` sul server). */
+function rolesOf(input: readonly string[]): ProjectCompanyRole[] | null {
+  const roles = canonicalCompanyRoles(input);
+  return roles && roles.length === input.length ? roles : null;
+}
+
+/** La cartella radice del ruolo alla radice: quella viva con quel nome, o una nuova. */
+function roleRoot(projectId: string, role: ProjectCompanyRole, me: string): string {
+  const rootName = COMPANY_ROLE_FOLDER_NAMES[role];
   const found = state.driveFolders.find(
-    (f) => f.projectId === projectId && f.parentId === null && f.name.toLowerCase() === CLIENTS_FOLDER.toLowerCase(),
+    (f) => f.projectId === projectId && f.parentId === null && f.name.toLowerCase() === rootName.toLowerCase(),
   );
   if (found) return found.id;
   const folder: DriveFolder = {
     id: newId("dfo"),
     projectId,
     parentId: null,
-    name: CLIENTS_FOLDER,
+    name: rootName,
     clientId: null,
     createdById: me,
     createdAt: now(),
@@ -131,13 +140,15 @@ export async function listClientResponsibles(projectId: string): Promise<string[
 /** Crea un cliente, coi contatti e la sua cartella sotto «Clienti». */
 export async function createProjectClient(
   projectId: string,
-  input: { name: string; responsibleUserId?: string | null; contacts?: ContactInput[] },
+  input: { name: string; roles?: ProjectCompanyRole[]; responsibleUserId?: string | null; contacts?: ContactInput[] },
 ): Promise<ProjectResult<{ client: ProjectClient }>> {
   const me = await writer("projectSettings.createProjectClient");
   const managed = managedProject(me, projectId);
   if ("refusal" in managed) return managed.refusal;
   const name = cleanName(input.name);
   if (!name) return refuse.invalid("name");
+  const roles = rolesOf(input.roles ?? ["client"]);
+  if (!roles) return refuse.invalid("invalid_roles");
   const responsible = input.responsibleUserId ?? null;
   if (responsible !== null && !visibleProjectIds(responsible).has(projectId))
     return refuse.invalid("responsible_not_member");
@@ -151,7 +162,7 @@ export async function createProjectClient(
   }
   if (nameInUse(projectId, name)) return refuse.invalid("name_taken");
   const id = newId("pcl");
-  const parentId = clientsRoot(projectId, me);
+  const parentId = roleRoot(projectId, roles[0]!, me);
   const folder: DriveFolder = {
     id: newId("dfo"),
     projectId,
@@ -168,13 +179,14 @@ export async function createProjectClient(
     name,
     responsibleUserId: responsible,
     rootFolderId: folder.id,
+    roles,
     archivedAt: null,
     createdAt: now(),
     createdById: me,
     contacts,
   };
   state.projectClients.push(client);
-  recordChange({ kind: "project.client_created", actorId: me, projectId, object: clientObject(client) });
+  recordChange({ kind: "project.client_created", actorId: me, projectId, object: clientObject(client), params: { roles: roles.join(",") } });
   return { ok: true, client: viewOf(me, client) };
 }
 
@@ -194,7 +206,7 @@ function managedClient(
 export async function updateProjectClient(
   projectId: string,
   clientId: string,
-  patch: { name?: string; responsibleUserId?: string | null },
+  patch: { name?: string; roles?: ProjectCompanyRole[]; responsibleUserId?: string | null },
 ): Promise<ProjectResult<{ client: ProjectClient }>> {
   const me = await writer("projectSettings.updateProjectClient");
   const got = managedClient(me, projectId, clientId);
@@ -202,6 +214,8 @@ export async function updateProjectClient(
   const { client } = got;
   const name = patch.name === undefined ? undefined : cleanName(patch.name);
   if (name === null) return refuse.invalid("name");
+  const roles = patch.roles === undefined ? undefined : rolesOf(patch.roles);
+  if (roles === null) return refuse.invalid("invalid_roles");
   // Come il server (review della #193): il responsabile si controlla solo se cambia.
   if (
     patch.responsibleUserId &&
@@ -215,7 +229,11 @@ export async function updateProjectClient(
   const renamed = name !== undefined && name !== client.name;
   const responsibleChanged =
     patch.responsibleUserId !== undefined && patch.responsibleUserId !== client.responsibleUserId;
-  if (!renamed && !responsibleChanged) return { ok: true, client: viewOf(me, client) };
+  const rolesBefore = client.roles;
+  const rolesChanged = roles !== undefined && roles.join(",") !== client.roles.join(",");
+  if (!renamed && !responsibleChanged && !rolesChanged) return { ok: true, client: viewOf(me, client) };
+  // I ruoli (Wilco 3, D4): la cartella NON si sposta, i valori che li usano restano.
+  if (rolesChanged) client.roles = roles!;
   if (renamed) {
     client.name = name!;
     // Decisione del maintainer (5 dic 2026): la cartella radice del cliente
@@ -232,7 +250,10 @@ export async function updateProjectClient(
     object: clientObject(client),
     before: renamed ? before : null,
     after: renamed ? client.name : null,
-    params: responsibleChanged ? { field: "responsible" } : {},
+    params: {
+      ...(responsibleChanged ? { field: "responsible" } : {}),
+      ...(rolesChanged ? { rolesBefore: rolesBefore.join(","), rolesAfter: client.roles.join(",") } : {}),
+    },
   });
   return { ok: true, client: viewOf(me, client) };
 }

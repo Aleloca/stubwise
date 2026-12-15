@@ -59,6 +59,9 @@ describe("endpoints projectClients", () => {
     expect(last(t.fetchImpl).url).toBe("/api/tasks?clientIds=none");
     await t.c.tasks.list({ clientIds: [C, "none"] });
     expect(last(t.fetchImpl).url).toBe(`/api/tasks?clientIds=${C}%2Cnone`);
+    // Wilco 3: il ruolo dell'azienda.
+    await t.c.tasks.list({ clientRoles: ["supplier", "partner"] });
+    expect(last(t.fetchImpl).url).toBe("/api/tasks?clientRoles=supplier%2Cpartner");
     const r = fake([]);
     await r.c.requests.list(P, { clientId: C });
     expect(last(r.fetchImpl).url).toBe(`/api/requests?projectId=${P}&clientId=${C}`);

@@ -1,4 +1,5 @@
 import { ApiError } from "@stubwise/api-client";
+import { PROJECT_COMPANY_ROLES, type ProjectCompanyRole } from "@stubwise/shared";
 import type * as Fake from "../../api";
 import type { ProjectClient } from "../../model";
 import type { ProjectRefusal } from "../../projectSettings/types";
@@ -24,6 +25,12 @@ function refusalOf(error: unknown): ProjectRefusal {
   throw error;
 }
 
+/** I ruoli che l'app conosce, in ordine canonico; un server di prima (o nessuno noto) vuol dire cliente. */
+export function knownRoles(roles: readonly string[] | undefined): ProjectCompanyRole[] {
+  const out = PROJECT_COMPANY_ROLES.filter((r) => (roles ?? []).includes(r));
+  return out.length > 0 ? out : ["client"];
+}
+
 type ServerClient = Awaited<ReturnType<ReturnType<typeof appClient>["projectClients"]["create"]>>;
 
 /** Il cliente del server nella forma del prototipo; i contatti assenti (un server di prima, chi non gestisce) sono null. */
@@ -34,6 +41,8 @@ function clientOf(c: ServerClient): ProjectClient {
     name: c.name,
     responsibleUserId: c.responsibleUserId ?? null,
     rootFolderId: c.rootFolderId,
+    // Wilco 3: i ruoli noti (un ruolo nuovo di un server più giovane si scarta); nessuno = cliente.
+    roles: knownRoles(c.roles),
     archivedAt: c.archivedAt ?? null,
     createdAt: c.createdAt,
     contacts: c.contacts ? c.contacts.map((x) => ({ id: x.id, kind: x.kind === "domain" ? "domain" : "email", value: x.value })) : null,

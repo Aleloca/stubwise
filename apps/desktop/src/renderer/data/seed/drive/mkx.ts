@@ -1,4 +1,4 @@
-import type { DriveFile, DriveOpen } from "../../types";
+import type { DriveFile, DriveFolder, DriveOpen } from "../../types";
 import { MKX_CAMPAIGN_FOLDER as F } from "./google";
 import { at, google, ready, spread, upload } from "./helpers";
 
@@ -126,4 +126,15 @@ export const MKX_OPENS: DriveOpen[] = [
   ...spread("drv-mkx-7", ["p-chiara"], 2, 40, 20, "google"),
   ...spread("drv-mkx-12", ["p-tommaso"], 1, 33, 33, "google"),
   ...spread("drv-mkx-28", ["p-giulia", "p-matteo", "p-tommaso"], 4, 7, 1, "preview"),
+];
+
+// Le aziende di MKX (Wilco 3, 15 dic 2026): due fornitori (uno anche
+// partner), con le cartelle sotto «Fornitori», la radice del loro primo ruolo.
+export const MKX_FOLDER_FORNITORI = "dfo-mkx-fornitori";
+export const MKX_COMPANY_VETRERIA = "pcl-mkx-vetreria";
+export const MKX_COMPANY_LUMEN = "pcl-mkx-lumen";
+export const MKX_FOLDERS: DriveFolder[] = [
+  { id: MKX_FOLDER_FORNITORI, projectId: "prj-mkx", parentId: null, name: "Fornitori", clientId: null, createdById: "p-giulia", createdAt: at(6, "09:00") },
+  { id: "dfo-mkx-co-vetreria", projectId: "prj-mkx", parentId: MKX_FOLDER_FORNITORI, name: "Vetreria Nord", clientId: MKX_COMPANY_VETRERIA, createdById: "p-giulia", createdAt: at(6, "09:00") },
+  { id: "dfo-mkx-co-lumen", projectId: "prj-mkx", parentId: MKX_FOLDER_FORNITORI, name: "Studio Lumen", clientId: MKX_COMPANY_LUMEN, createdById: "p-giulia", createdAt: at(5, "10:00") },
 ];

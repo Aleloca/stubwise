@@ -189,10 +189,26 @@ function setConfirmed(me: string, target: Target, field: CustomFieldRecord, valu
 const allowedPerson = (id: string, projectId: string) =>
   id !== CLAUDE_ID && PEOPLE.some((p) => p.id === id) && isActivePerson(id) && (isMember(id, projectId) || isFullAdmin(id));
 
+/**
+ * Wilco 3 (D8): un'azienda NUOVA in un valore (o in una cella) è viva, dello
+ * stesso progetto e col ruolo del campo o della colonna (`null` = qualunque).
+ * La stessa regola di `verifyCompanies` del server; quelle che il valore aveva
+ * già non arrivano qui.
+ */
+const allowedCompany = (id: string, role: string | null, projectId: string) =>
+  state.projectClients.some((c) => c.id === id && c.projectId === projectId && c.archivedAt === null && (role === null || (c.roles as readonly string[]).includes(role)));
+
 function checked(field: CustomFieldRecord, value: unknown, current: unknown, projectId: string, opts: { archivedFrom?: unknown } = {}): { value: StoredCustomFieldValue | null } | ProjectRefusal {
-  const r = checkCustomFieldValue({ type: field.type, config: field.config }, value, current, { newId: () => newId("cfr"), isPersonId: (id) => PEOPLE.some((p) => p.id === id), ...opts });
+  const r = checkCustomFieldValue({ type: field.type, config: field.config }, value, current, {
+    newId: () => newId("cfr"),
+    isPersonId: (id) => PEOPLE.some((p) => p.id === id),
+    // Gli id del finto non sono uuid: un'azienda è un id che lo stato conosce (la regola vera sta sotto).
+    isCompanyId: (id) => state.projectClients.some((c) => c.id === id),
+    ...opts,
+  });
   if (!r.ok) return refuse.invalid(r.reason);
   if (r.personIds.some((id) => !allowedPerson(id, projectId))) return refuse.invalid("person_not_allowed");
+  if (r.companies.some((c) => !allowedCompany(c.id, c.role, projectId))) return refuse.invalid("invalid_value");
   return { value: r.value };
 }
 const isRefusal = (x: object): x is ProjectRefusal => "ok" in x && (x as { ok: boolean }).ok === false;

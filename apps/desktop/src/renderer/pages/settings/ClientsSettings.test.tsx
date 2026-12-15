@@ -137,6 +137,7 @@ describe("Settings → Clients", () => {
       name: "Acme Srl",
       responsibleUserId: "p-sara",
       rootFolderId: "f1",
+      roles: ["client" as const],
       archivedAt: null,
       createdAt: "2026-12-01T09:00:00Z",
       contacts: [],

@@ -233,7 +233,7 @@ export async function createProjectClient(db: Db, actor: Actor, projectId: strin
         throw error;
       }
     }
-    await recordChange(tx, { type: "project.client_created", actor: actorOf(actor), projectId, data: { object: clientObject(created), params: { roles } } });
+    await recordChange(tx, { type: "project.client_created", actor: actorOf(actor), projectId, data: { object: clientObject(created), params: { roles: roles.join(",") } } });
     return created;
   });
   return (await views(db, [row], true))[0]!;
@@ -291,7 +291,8 @@ export async function updateProjectClient(
         after: updates.name !== undefined ? updated.name : null,
         params: {
           ...(updates.responsibleUserId !== undefined ? { field: "responsible" } : {}),
-          ...(updates.roles !== undefined ? { rolesBefore: current.roles, rolesAfter: updates.roles } : {}),
+          // I ruoli come elenco separato da virgole, come nel finto (`params` di testo).
+          ...(updates.roles !== undefined ? { rolesBefore: current.roles.join(","), rolesAfter: updates.roles.join(",") } : {}),
         },
       },
     });
