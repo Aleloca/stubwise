@@ -272,13 +272,18 @@ export function useInlineWrite() {
     );
 }
 
+/** Le voci dello stato di una task bloccata, spente col motivo (Wilco 2, D11). */
+function BlockedStatusOptions({ task, statuses, onPick }: { task: Task; statuses: ProjectStatus[]; onPick: (statusId: string) => void }) {
+  const blocked = useBlockedReason(task);
+  return <StatusOptions statuses={statuses} current={task.statusId} blockedReason={blocked} onPick={onPick} />;
+}
+
 /** Lo stato di una task nell'elenco, modificabile: il segno, il nome e il menu degli stati. */
 export function InlineStatus({ task }: { task: Task }) {
   const { t } = useTranslation();
   const statuses = useProjectStatuses(task.projectId).data;
   const status = statuses?.find((s) => s.id === task.statusId);
   const change = useInlineUpdate();
-  const blocked = useBlockedReason(task);
   if (!statuses || !status) return null;
   return (
     <MenuButton
@@ -296,15 +301,26 @@ export function InlineStatus({ task }: { task: Task }) {
     >
       {(close) => (
         <MenuGroup>
-          <StatusOptions
-            statuses={statuses}
-            current={task.statusId}
-            blockedReason={blocked}
-            onPick={(statusId) => {
-              close();
-              if (statusId !== task.statusId) change(task, { statusId });
-            }}
-          />
+          {/* L'hook del motivo solo per una task bloccata (review della #220, D5): una riga non bloccata non legge la lista. */}
+          {task.blockedBy ? (
+            <BlockedStatusOptions
+              task={task}
+              statuses={statuses}
+              onPick={(statusId) => {
+                close();
+                if (statusId !== task.statusId) change(task, { statusId });
+              }}
+            />
+          ) : (
+            <StatusOptions
+              statuses={statuses}
+              current={task.statusId}
+              onPick={(statusId) => {
+                close();
+                if (statusId !== task.statusId) change(task, { statusId });
+              }}
+            />
+          )}
         </MenuGroup>
       )}
     </MenuButton>

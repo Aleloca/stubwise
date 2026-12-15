@@ -71,6 +71,20 @@ async function firstTodoCard(): Promise<HTMLElement> {
 }
 
 describe("TaskBoard", () => {
+  it("Wilco 2 (review della #220, D1): spostare da tastiera una task bloccata in una colonna active dice perché, e lo stato resta", async () => {
+    renderWithData(<Harness projectId="prj-mkx" />, { personId: "p-giulia" });
+    await waitFor(() => expect(document.querySelector('[data-card="MKX-14"]')).not.toBeNull());
+    const statuses = await listProjectStatuses("prj-mkx");
+    const before = (await getTaskByCode("MKX-14"))!.statusId;
+    const from = statuses.findIndex((s) => s.id === before);
+    const steps = statuses.findIndex((s, i) => i > from && s.family === "active") - from;
+    const user = userEvent.setup();
+    document.querySelector<HTMLElement>('[data-card="MKX-14"]')!.focus();
+    await user.keyboard(" " + "{ArrowRight}".repeat(steps) + " ");
+    expect(await screen.findByText(/MKX-14 is blocked/)).toBeInTheDocument();
+    expect((await getTaskByCode("MKX-14"))!.statusId).toBe(before);
+  });
+
   it("una colonna per stato, nell'ordine del progetto", async () => {
     setSessionPersonId("p-giulia");
     const statuses = await listProjectStatuses("prj-mkx");

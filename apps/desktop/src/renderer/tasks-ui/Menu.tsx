@@ -269,12 +269,13 @@ export function RadioItem({
       type="button"
       role="menuitemradio"
       aria-checked={checked}
+      // Spenta con `aria-disabled`, non col `disabled` nativo (review della #220, D4): le frecce la
+      // attraversano e il motivo resta leggibile; il click non fa niente.
       aria-disabled={disabled || undefined}
-      disabled={disabled}
       title={disabled ? reason : undefined}
       tabIndex={-1}
-      onClick={onSelect}
-      className={`${itemClass} disabled:cursor-not-allowed disabled:text-ink-faint disabled:hover:bg-transparent`}
+      onClick={disabled ? undefined : onSelect}
+      className={`${itemClass} aria-disabled:cursor-not-allowed aria-disabled:text-ink-faint aria-disabled:hover:bg-transparent`}
     >
       <RadioDot checked={checked} />
       {children}

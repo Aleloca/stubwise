@@ -827,9 +827,46 @@ export async function removeLink(id: string, link: { kind: StoredLinkKind; taskI
 export async function bulkUpdateTasks(ids: string[], patch: TaskPatch): Promise<Task[]> {
   const me = await gate("bulkUpdateTasks");
   const tasks = [...new Set(ids)].map((id) => taskFor(me, id));
-  const prepared = tasks.map((task) => ({ task, diffs: prepareTaskPatch(me, task, patch) }));
+  // Wilco 2 (review della #220, D7/B2): in ordine topologico sui legami `blocks`/`parent` interni
+  // all'insieme (bloccanti e padri prima), poi per id; ogni task si valuta sullo stato già
+  // aggiornato delle precedenti. Lo stato si mette provvisoriamente e si rimette prima di
+  // scrivere: tutto o niente.
+  const ordered = blockOrder(tasks);
+  const provisional: { task: Task; statusId: string }[] = [];
+  let prepared: { task: Task; diffs: Diff[] }[];
+  try {
+    prepared = ordered.map((task) => {
+      const diffs = prepareTaskPatch(me, task, patch);
+      if (patch.statusId !== undefined && patch.statusId !== task.statusId) {
+        provisional.push({ task, statusId: task.statusId });
+        task.statusId = patch.statusId;
+      }
+      return { task, diffs };
+    });
+  } finally {
+    for (const { task, statusId } of provisional) task.statusId = statusId;
+  }
   for (const { task, diffs } of prepared) commitTaskPatch(me, task, diffs);
   return tasks.map(copy);
+}
+
+/** L'ordine di una massa (Kahn sui legami interni `blocks`/`parent`, poi per id), come il server. */
+function blockOrder(tasks: Task[]): Task[] {
+  const ids = new Set(tasks.map((t) => t.id));
+  const edges = tasks.flatMap((t) => t.links.filter((l) => (l.kind === "blocks" || l.kind === "parent") && ids.has(l.taskId)).map((l) => ({ from: t.id, to: l.taskId })));
+  const incoming = new Map(tasks.map((t) => [t.id, 0]));
+  for (const e of edges) incoming.set(e.to, (incoming.get(e.to) ?? 0) + 1);
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const out: Task[] = [];
+  const ready = () => [...incoming].filter(([, n]) => n === 0).map(([id]) => id).sort();
+  for (let next = ready(); next.length > 0; next = ready()) {
+    const id = next[0]!;
+    incoming.delete(id);
+    out.push(byId.get(id)!);
+    for (const e of edges) if (e.from === id && incoming.has(e.to)) incoming.set(e.to, incoming.get(e.to)! - 1);
+  }
+  for (const id of [...incoming.keys()].sort()) out.push(byId.get(id)!);
+  return out;
 }
 
 /**
@@ -3916,6 +3953,9 @@ function busyReasonsOf(error: unknown): (BusyReason | TaskBusyReason)[] | null {
 
 function failureCode(error: unknown): FailureCode {
   const message = error instanceof Error ? error.message : "";
+  // Wilco 2 (review della #220, D6): come il catalogo del server.
+  if (message === "blocked_by_open") return "conflict";
+  if (message === "start_after_due" || message === "link_cycle" || message === "second_parent") return "invalid";
   // Un nome di traguardo già usato: il catalogo del server lo rifiuta come `conflict`.
   if (message === "milestone_exists") return "conflict";
   if (
@@ -4153,6 +4193,8 @@ export function prepareRunAs(me: string, taskId: string): Task {
 function prepareRun(me: string, task: Task, pending: Task[] = []): void {
   need(me, "runs.start", task.projectId);
   if (familyOf(task) === "closed") throw invalid("status");
+  // Wilco 2 (review della #220, D2): niente lavoro su una task bloccata, come `startRun` del server.
+  if (openBlockerOf(task.id, state.tasks, (t) => familyOf(t))) throw refusal("blocked_by_open");
   const live = latestRunOf(task.id);
   if ((live && live.state !== "finished") || pending.some((t) => t.id === task.id)) {
     throw conflict();

@@ -1423,6 +1423,11 @@ export interface Conversation {
   /** Solo sessione di lavoro fallita: il riassunto del fallimento, in una riga. */
   failureSummary?: string | null;
   /**
+   * Solo sessione di lavoro ferma (`ai_jobs.held_reason`): `blocked` (Wilco 2,
+   * D5) = in attesa che si chiuda la task che la blocca. Assente/null altrove.
+   */
+  heldReason?: string | null;
+  /**
    * Solo libera: l'oggetto di contesto con cui è nata («Chiedi a Claude di
    * spiegarlo» su un rilascio, area 8a). Resta di chi la apre (privacy area 3).
    */

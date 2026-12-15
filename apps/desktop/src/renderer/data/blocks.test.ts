@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { addLink, getTaskByCode, listStalled, listTasks, resetApi, setLatency, updateTask } from "./api";
+import { addLink, bulkUpdateTasks, getTaskByCode, listStalled, listTasks, resetApi, setLatency, startRun, updateTask } from "./api";
 import { setSessionPersonId } from "./session";
+import { PEOPLE } from "./seed/people";
+import { visibleProjectIds } from "./store";
+import { applyActions } from "./api-mutations";
 import { state } from "./store";
 
 // Wilco 2 nel finto (piano `docs/plans/2026-12-15-wilco-2-inizio-blocco-plan.md`):
@@ -40,6 +43,53 @@ describe("il blocco vero nel finto", () => {
     const tasks = await listTasks();
     expect(tasks.find((t) => t.id === id(14))!.blockedBy).toEqual({ taskId: id(13), viaParentId: null });
     expect(tasks.find((t) => t.id === id(13))!.blockedBy).toBeNull();
+  });
+
+  it("review della #220, D2: «Avvia» su una task bloccata è rifiutato, come `startRun` del server", async () => {
+    expect(await codeOfError(startRun(id(14)))).toBe("blocked_by_open");
+    expect(await codeOfError(startRun(id(16)))).toBe("blocked_by_open");
+  });
+
+  it("review della #220, D6: le azioni di Claude: il blocco è «conflict», un inizio dopo la scadenza e un ciclo «invalid»", () => {
+    const run = (fn: string, args: Record<string, unknown>) => applyActions(LEAD, [{ fn, args, summary: "x" } as never]);
+    expect(run("updateTask", { id: id(14), patch: { statusId: statusOf("active") } })).toMatchObject({ ok: false, code: "conflict" });
+    expect(run("updateTask", { id: id(14), patch: { startDate: "2099-01-01" } })).toMatchObject({ ok: false, code: "invalid" });
+  });
+
+  it("review della #220, D7/B2: in massa, bloccante e bloccata insieme — «Done» passa (prima il bloccante), in qualunque ordine", async () => {
+    await expect(bulkUpdateTasks([id(14), id(13)], { statusId: statusOf("closed") })).resolves.toHaveLength(2);
+    expect([13, 14].map((n) => state.tasksById.get(id(n))!.statusId)).toEqual([statusOf("closed"), statusOf("closed")]);
+  });
+
+  it("D7/B2: il padre e la sua figlia insieme al bloccante, in ordine qualunque: «Done» passa", async () => {
+    await expect(bulkUpdateTasks([id(16), id(14), id(13)], { statusId: statusOf("closed") })).resolves.toHaveLength(3);
+  });
+
+  it("D7/B2: «In progress» su bloccante e bloccata resta rifiutato, e non cambia niente (tutto o niente)", async () => {
+    const before = [13, 14].map((n) => state.tasksById.get(id(n))!.statusId);
+    expect(await codeOfError(bulkUpdateTasks([id(13), id(14)], { statusId: statusOf("active") }))).toBe("blocked_by_open");
+    expect([13, 14].map((n) => state.tasksById.get(id(n))!.statusId)).toEqual(before);
+  });
+
+  it("review della #220, D8: un bloccante di un progetto che chi guarda non vede esce null, e il blocco resta", async () => {
+    // Una persona che vede MKX e non vede un altro progetto: da lì viene il bloccante.
+    let reader = "";
+    let hiddenTask = "";
+    for (const p of PEOPLE.filter((x) => !x.isClaude)) {
+      const visible = visibleProjectIds(p.id);
+      if (!visible.has("prj-mkx")) continue;
+      const other = state.tasks.find((t) => !visible.has(t.projectId) && state.statusById.get(t.statusId)?.family !== "closed");
+      if (other) {
+        reader = p.id;
+        hiddenTask = other.id;
+        break;
+      }
+    }
+    expect(reader).not.toBe("");
+    state.tasksById.get(hiddenTask)!.links.push({ kind: "blocks", taskId: id(11) });
+    setSessionPersonId(reader);
+    const view = await getTaskByCode("MKX-11");
+    expect(view!.blockedBy).toEqual({ taskId: null, viaParentId: null });
   });
 
   it("D8: la «ferma» conta anche il blocco ereditato", async () => {

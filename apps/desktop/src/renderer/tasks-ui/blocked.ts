@@ -15,7 +15,9 @@ export function useBlockedReason(task: Pick<Task, "blockedBy">): string | null {
   const tasks = useTasks().data;
   const blocked = task.blockedBy;
   if (!blocked) return null;
-  const codeOf = (id: string | null) => (id ? (tasks?.find((x) => x.id === id)?.code ?? null) : null);
+  // Mentre la lista non c'è, una frase neutra (review della #220, D5): «da una task che non vedi» sarebbe falso.
+  if (!tasks) return t("tasks.blocked.pending");
+  const codeOf = (id: string | null) => (id ? (tasks.find((x) => x.id === id)?.code ?? null) : null);
   const blocker = codeOf(blocked.taskId);
   const parent = codeOf(blocked.viaParentId);
   if (!blocker) return t("tasks.blocked.hidden");

@@ -1,3 +1,4 @@
+import { blockRefusalText } from "../../tasks-ui/blocked";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useUpdateTask } from "../../data/queries";
@@ -57,7 +58,8 @@ export function CompactTaskGroups({
     setAnnouncement(t("tasks.board.dropped", { code: task.code, column: column.name }));
     update.mutate(
       { id: task.id, patch },
-      { onError: () => toast.error(t("tasks.board.moveFailed", { code: task.code })) },
+      // Wilco 2 (review della #220, D1): il blocco vero e gli altri rifiuti dicono il loro perché.
+      { onError: (error) => toast.error(blockRefusalText(t, error, task.code) ?? t("tasks.board.moveFailed", { code: task.code })) },
     );
   }
 

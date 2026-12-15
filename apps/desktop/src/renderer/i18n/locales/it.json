@@ -884,7 +884,8 @@
       "budget_exhausted": "{{code}} è assegnata a Claude, ma il lavoro non è partito: il budget AI del mese è esaurito.",
       "other": "{{code}} è assegnata a Claude, ma il lavoro non è partito. Avvialo dalla sezione Claude della task.",
       "bulk_one": "{{count}} task è assegnata a Claude, ma il suo lavoro non è partito. Avvialo dalla sezione Claude della task.",
-      "bulk_other": "{{count}} task sono assegnate a Claude, ma il loro lavoro non è partito. Avvialo dalla sezione Claude di ciascuna."
+      "bulk_other": "{{count}} task sono assegnate a Claude, ma il loro lavoro non è partito. Avvialo dalla sezione Claude di ciascuna.",
+      "blocked_by_open": "{{code}} è assegnata a Claude, ma il lavoro non è partito: è bloccata da una task ancora aperta."
     },
     "count_one": "{{count}} task",
     "count_other": "{{count}} task",
@@ -970,7 +971,8 @@
       "claudeForbidden_one": "Non puoi dare {{count}} task a Claude: può farlo solo chi nel suo progetto avvia il lavoro di Claude. È tornata com'era.",
       "claudeForbidden_other": "Non puoi dare queste {{count}} task a Claude: può farlo solo chi nel loro progetto avvia il lavoro di Claude. Sono tornate com'erano.",
       "taskType": "Tipo",
-      "blocked": "Nessun cambio: almeno una delle {{count}} task è bloccata da una task ancora aperta."
+      "blocked_one": "Nessun cambio: la task è bloccata da una task ancora aperta.",
+      "blocked_other": "Nessun cambio: almeno una delle {{count}} task è bloccata da una task ancora aperta."
     },
     "board": {
       "label": "Board",
@@ -1009,7 +1011,8 @@
       "by": "Bloccata da {{code}}, ancora aperta",
       "viaParent": "Bloccata da {{code}}, tramite il padre {{parent}}",
       "hidden": "Bloccata da una task che non vedi",
-      "refused": "{{code}} è bloccata: si avvia o si chiude solo dopo che la task che la blocca è chiusa."
+      "refused": "{{code}} è bloccata: si avvia o si chiude solo dopo che la task che la blocca è chiusa.",
+      "pending": "Bloccata"
     },
     "startAfterDue": "La data di inizio non può venire dopo la scadenza.",
     "links": {
@@ -1313,8 +1316,10 @@
         "question_not_pending": "A questa domanda è già stata data una risposta, o è cambiata.",
         "forbidden": "Non hai il permesso per farlo.",
         "not_found": "Questa task o sessione non è più disponibile.",
-        "pr_not_open": "Non c'è una pull request aperta da correggere."
-      }
+        "pr_not_open": "Non c'è una pull request aperta da correggere.",
+        "blocked_by_open": "Questa task è bloccata da una task ancora aperta: Claude parte quando quella si chiude."
+      },
+      "heldBlocked": "In attesa che si chiuda la task che la blocca."
     },
     "links": {
       "origin": "Richiesta d'origine",

@@ -319,6 +319,10 @@ function DueField({ task, canEdit, kind = "due" }: { task: Task; canEdit: boolea
           tabIndex={-1}
           aria-hidden="true"
           value={date ?? ""}
+          // Review della #220, D10: il calendario non offre un inizio dopo la scadenza, né il contrario.
+          data-date-input={kind}
+          {...(kind === "start" && task.dueDate ? { max: task.dueDate } : {})}
+          {...(kind === "due" && task.startDate ? { min: task.startDate } : {})}
           onChange={(e) => change(task, { [key]: e.target.value || null })}
           className="pointer-events-none absolute bottom-0 left-0 h-0 w-0 opacity-0"
         />

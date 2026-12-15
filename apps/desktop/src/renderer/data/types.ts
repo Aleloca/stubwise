@@ -188,6 +188,8 @@ export interface TaskRun {
   provider: RunProvider | null;
   /** Fallita: il riassunto del fallimento in una riga; altrimenti `null`. */
   failureSummary: string | null;
+  /** Ferma (`ai_jobs.held_reason`): `blocked` (Wilco 2) = aspetta che si chiuda la task che la blocca. Assente = nessuna. */
+  heldReason?: string | null;
   /** Il modello con cui è partita (area 9b, «claude-haiku-5-5»); `null` per le sessioni di prima. */
   model: string | null;
   /** In attesa di un blocco d'istanza (area 9b: coda in pausa, budget); `null` se non aspetta. */
