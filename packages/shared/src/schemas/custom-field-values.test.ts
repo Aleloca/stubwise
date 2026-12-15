@@ -24,7 +24,7 @@ const options: CustomFieldConfig = {
 };
 const check = (type: CustomFieldType, value: unknown, config: CustomFieldConfig = {}, current: unknown = null) =>
   checkCustomFieldValue({ type, config }, value, current);
-const ok = (value: unknown) => ({ ok: true, value, personIds: [] });
+const ok = (value: unknown) => ({ ok: true, value, personIds: [], companies: [] });
 const bad = { ok: false, reason: "invalid_value" };
 
 describe("checkCustomFieldValue", () => {

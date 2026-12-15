@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CLIENT_CONTACT_KINDS } from "../client-contact.js";
+import { PROJECT_COMPANY_ROLES } from "../company-roles.js";
 
 /**
  * I clienti di un progetto (fetta 2 di clienti e cartelle del Drive, 4 dic
@@ -11,6 +12,11 @@ import { CLIENT_CONTACT_KINDS } from "../client-contact.js";
  */
 
 export const clientContactKindSchema = z.enum(CLIENT_CONTACT_KINDS);
+
+/** Il ruolo di un'azienda del progetto (Wilco 3, D1). */
+export const projectCompanyRoleSchema = z.enum(PROJECT_COMPANY_ROLES);
+/** L'insieme dei ruoli in scrittura: almeno uno; il server lo rimette in ordine canonico e rifiuta i doppioni (`invalid_roles`). */
+export const projectCompanyRolesInputSchema = z.array(projectCompanyRoleSchema).min(1).max(PROJECT_COMPANY_ROLES.length);
 
 export const projectClientContactSchema = z.object({
   id: z.uuid(),
@@ -25,8 +31,13 @@ export const projectClientSchema = z.object({
   projectId: z.uuid(),
   name: z.string(),
   responsibleUserId: z.uuid().nullable().default(null),
-  /** La cartella del cliente nel Drive, sotto «Clienti». */
+  /** La cartella dell'azienda nel Drive, sotto la radice del suo primo ruolo («Clienti», «Fornitori», «Partner»). */
   rootFolderId: z.uuid(),
+  /**
+   * I ruoli (Wilco 3), in ordine canonico. Additivo: un server di prima ha solo
+   * clienti, quindi il default dice il vero.
+   */
+  roles: z.array(projectCompanyRoleSchema).default(["client"]),
   archivedAt: z.iso.datetime().nullable().default(null),
   createdAt: z.iso.datetime(),
   /** Null a chi non ha `project.settings.manage`. */
@@ -52,6 +63,8 @@ export type AddProjectClientContactInput = z.input<typeof addProjectClientContac
 export const createProjectClientBodySchema = z.object({
   name: projectClientNameSchema,
   responsibleUserId: z.uuid().nullable().optional(),
+  /** Assente = `["client"]`, come prima della Wilco 3. */
+  roles: projectCompanyRolesInputSchema.optional(),
   contacts: z.array(addProjectClientContactBodySchema).max(50).optional(),
 });
 export type CreateProjectClientInput = z.input<typeof createProjectClientBodySchema>;
@@ -59,5 +72,7 @@ export type CreateProjectClientInput = z.input<typeof createProjectClientBodySch
 export const updateProjectClientBodySchema = z.object({
   name: projectClientNameSchema.optional(),
   responsibleUserId: z.uuid().nullable().optional(),
+  /** L'insieme intero, non vuoto (Wilco 3, D4). Cambiarlo non sposta la cartella. */
+  roles: projectCompanyRolesInputSchema.optional(),
 });
 export type UpdateProjectClientInput = z.input<typeof updateProjectClientBodySchema>;

@@ -123,13 +123,13 @@ describe("le definizioni", () => {
 describe("i valori: persona", () => {
   const person = { type: "person" as const, config: {} };
   it("un uuid; un segnaposto o un testo no; le persone nuove da verificare", () => {
-    expect(checkCustomFieldValue(person, A, null)).toEqual({ ok: true, value: A, personIds: [A] });
+    expect(checkCustomFieldValue(person, A, null)).toEqual({ ok: true, value: A, personIds: [A], companies: [] });
     // Il valore che c'era non si riverifica (D1: resta valido).
-    expect(checkCustomFieldValue(person, A, A)).toEqual({ ok: true, value: A, personIds: [] });
+    expect(checkCustomFieldValue(person, A, A)).toEqual({ ok: true, value: A, personIds: [], companies: [] });
     expect(checkCustomFieldValue(person, "hidden-1", null)).toEqual({ ok: false, reason: "invalid_value" });
     expect(checkCustomFieldValue(person, "Laura", null)).toEqual({ ok: false, reason: "invalid_value" });
     expect(checkCustomFieldValue(person, [A], null)).toEqual({ ok: false, reason: "invalid_value" });
-    expect(checkCustomFieldValue(person, null, A)).toEqual({ ok: true, value: null, personIds: [] });
+    expect(checkCustomFieldValue(person, null, A)).toEqual({ ok: true, value: null, personIds: [], companies: [] });
   });
 });
 
@@ -151,7 +151,7 @@ describe("i valori: tabella", () => {
 
   it("nessuna riga = togliere; una cella sbagliata, una colonna sconosciuta o un segnaposto: invalid", () => {
     const f = field();
-    expect(checkCustomFieldValue(f, [], null)).toEqual({ ok: true, value: null, personIds: [] });
+    expect(checkCustomFieldValue(f, [], null)).toEqual({ ok: true, value: null, personIds: [], companies: [] });
     expect(checkCustomFieldValue(f, [{ cells: { prezzo: 1.234 } }], null).ok).toBe(false);
     expect(checkCustomFieldValue(f, [{ cells: { boh: "x" } }], null)).toEqual({ ok: false, reason: "invalid_value" });
     expect(checkCustomFieldValue(f, [{ cells: { chi: "hidden-2" } }], null)).toEqual({ ok: false, reason: "invalid_value" });
@@ -167,7 +167,7 @@ describe("i valori: tabella", () => {
       { id: B, cells: { nome: "Beta" } },
     ];
     const r = checkCustomFieldValue(f, [{ id: B, cells: { nome: "Beta" } }, { id: A, cells: { nome: "Alfa", chi: B } }], current, { newId });
-    expect(r).toEqual({ ok: true, value: [current[1], current[0]], personIds: [] });
+    expect(r).toEqual({ ok: true, value: [current[1], current[0]], personIds: [], companies: [] });
     expect(checkCustomFieldValue(f, [{ id: newId(), cells: {} }], current)).toEqual({ ok: false, reason: "invalid_value" });
   });
 
@@ -184,7 +184,7 @@ describe("i valori: tabella", () => {
     const after = checkCustomFieldConfig("table", { columns: [{ id: nome!.id, label: "Nome", type: "text" }] }, before, newId);
     const f = { type: "table" as const, config: (after as { config: CustomFieldConfig }).config };
     const current = [{ id: A, cells: { nome: "Alfa", prezzo: 3 } }];
-    expect(checkCustomFieldValue(f, [{ id: A, cells: { nome: "Alfa 2" } }], current)).toEqual({ ok: true, value: [{ id: A, cells: { nome: "Alfa 2", prezzo: 3 } }], personIds: [] });
+    expect(checkCustomFieldValue(f, [{ id: A, cells: { nome: "Alfa 2" } }], current)).toEqual({ ok: true, value: [{ id: A, cells: { nome: "Alfa 2", prezzo: 3 } }], personIds: [], companies: [] });
     expect(checkCustomFieldValue(f, [{ id: A, cells: { nome: "Alfa", prezzo: 4 } }], current)).toEqual({ ok: false, reason: "invalid_value" });
     // La vista non le mostra.
     expect(visibleCustomFieldValue(f, current)).toEqual([{ id: A, cells: { nome: "Alfa" } }]);
@@ -196,12 +196,13 @@ describe("i valori: tabella", () => {
     const after = checkCustomFieldConfig("table", { columns: [{ id: nome!.id, label: "Nome", type: "text" }] }, before, newId);
     const f = { type: "table" as const, config: (after as { config: CustomFieldConfig }).config };
     const current = [{ id: A, cells: { nome: "Alfa", prezzo: 3 } }];
-    expect(checkCustomFieldValue(f, [{ id: A, cells: { nome: "Alfa 2" } }], current, { archivedFrom: null })).toEqual({ ok: true, value: [{ id: A, cells: { nome: "Alfa 2" } }], personIds: [] });
+    expect(checkCustomFieldValue(f, [{ id: A, cells: { nome: "Alfa 2" } }], current, { archivedFrom: null })).toEqual({ ok: true, value: [{ id: A, cells: { nome: "Alfa 2" } }], personIds: [], companies: [] });
     // Alla conferma si riprendono da un altro valore (il confermato), per id di riga.
     expect(checkCustomFieldValue(f, [{ id: A, cells: { nome: "Alfa 2" } }], [{ id: A, cells: {} }], { archivedFrom: current })).toEqual({
       ok: true,
       value: [{ id: A, cells: { nome: "Alfa 2", prezzo: 3 } }],
       personIds: [],
+      companies: [],
     });
   });
 

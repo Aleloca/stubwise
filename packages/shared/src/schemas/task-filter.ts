@@ -8,6 +8,9 @@ import {
   uiTaskTypeSchema,
 } from "./task-view.js";
 import { ticketPrioritySchema } from "./ticket.js";
+import { PROJECT_COMPANY_ROLES } from "../company-roles.js";
+
+const companyRoleSchema = z.enum(PROJECT_COMPANY_ROLES);
 
 /**
  * I criteri e i filtri salvati dell'app nuova (integrazione area 2, fetta 3).
@@ -40,6 +43,8 @@ const criteriaShape = {
   priorities: list(ticketPrioritySchema).optional(),
   /** Il cliente di progetto (4 dic 2026); `none` = senza cliente. */
   clientIds: list(idSchema).optional(),
+  /** Il ruolo dell'azienda della task (Wilco 3, D6): almeno uno dei ruoli. Non è una restrizione nei filtri salvati. */
+  clientRoles: list(companyRoleSchema).optional(),
   /** Il tipo di task del progetto (Wilco 1a); `none` = un'attività senza tipo di progetto. In OR con `types`. */
   taskTypeIds: list(idSchema).optional(),
   stalled: z.boolean().optional(),
@@ -62,6 +67,7 @@ const LIST_ITEMS: Partial<Record<keyof FilterCriteria, z.ZodType>> = {
   types: uiTaskTypeSchema,
   priorities: ticketPrioritySchema,
   clientIds: idSchema,
+  clientRoles: companyRoleSchema,
   taskTypeIds: idSchema,
 };
 

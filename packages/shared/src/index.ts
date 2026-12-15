@@ -24,6 +24,7 @@ export * from "./schemas/api-key-webhooks.js";
 export * from "./data-events.js";
 export * from "./schemas/opaque.js";
 export * from "./client-contact.js";
+export * from "./company-roles.js";
 export * from "./schemas/search.js";
 export * from "./schemas/server.js";
 export * from "./schemas/pat.js";

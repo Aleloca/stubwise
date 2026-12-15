@@ -53,7 +53,7 @@ const request = {
 describe("schemi dei clienti di progetto", () => {
   it("una vista di task SENZA `client` (un server di prima) si legge con null", () => {
     expect(taskViewSchema.parse(task).client).toBeNull();
-    expect(taskViewSchema.parse({ ...task, client: { id: ID2, name: "Acme", archived: true } }).client).toEqual({ id: ID2, name: "Acme", archived: true });
+    expect(taskViewSchema.parse({ ...task, client: { id: ID2, name: "Acme", archived: true } }).client).toEqual({ id: ID2, name: "Acme", archived: true, roles: ["client"] });
   });
 
   it("una richiesta SENZA `client` si legge con null, nella vista e nell'elenco", () => {
@@ -64,7 +64,7 @@ describe("schemi dei clienti di progetto", () => {
   });
 
   it("`clientRefSchema` senza `archived` dice false", () => {
-    expect(clientRefSchema.parse({ id: ID, name: "Acme" })).toEqual({ id: ID, name: "Acme", archived: false });
+    expect(clientRefSchema.parse({ id: ID, name: "Acme" })).toEqual({ id: ID, name: "Acme", archived: false, roles: ["client"] });
   });
 
   it("un cliente senza contatti (chi non gestisce il progetto) li ha `null`", () => {

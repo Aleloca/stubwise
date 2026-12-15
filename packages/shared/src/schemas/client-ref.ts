@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PROJECT_COMPANY_ROLES } from "../company-roles.js";
 
 /**
  * Il cliente di progetto su una task o una richiesta (fetta 2 di clienti e
@@ -11,5 +12,7 @@ export const clientRefSchema = z.object({
   name: z.string(),
   /** Archiviato: resta sulle voci che già lo avevano, con l'etichetta «archiviato». */
   archived: z.boolean().default(false),
+  /** I ruoli dell'azienda (Wilco 3), in ordine canonico. Additivo: un server di prima ha solo clienti. */
+  roles: z.array(z.enum(PROJECT_COMPANY_ROLES)).default(["client"]),
 });
 export type ClientRef = z.infer<typeof clientRefSchema>;

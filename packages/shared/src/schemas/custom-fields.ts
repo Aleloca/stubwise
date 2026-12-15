@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PROJECT_COMPANY_ROLES } from "../company-roles.js";
 
 /**
  * Le definizioni dei campi personalizzati di un progetto (Wilco 1b, 14 dic
@@ -16,12 +17,12 @@ import { z } from "zod";
  *   si riusano (i valori della 1c li citeranno).
  */
 
-/** I tipi della 1b (D1), più `person` e `table` della 1e; `company` con la fetta G. */
-export const CUSTOM_FIELD_TYPES = ["text", "long_text", "number", "currency", "date", "boolean", "choice", "multi_choice", "link", "person", "table"] as const;
+/** I tipi della 1b (D1), più `person` e `table` della 1e e `company` della Wilco 3. */
+export const CUSTOM_FIELD_TYPES = ["text", "long_text", "number", "currency", "date", "boolean", "choice", "multi_choice", "link", "person", "table", "company"] as const;
 export const customFieldTypeSchema = z.enum(CUSTOM_FIELD_TYPES);
 export type CustomFieldType = z.infer<typeof customFieldTypeSchema>;
 /** I tipi di una colonna di tabella (1e, D4): gli stessi tranne `table`. */
-export const CUSTOM_COLUMN_TYPES = ["text", "long_text", "number", "currency", "date", "boolean", "choice", "multi_choice", "link", "person"] as const;
+export const CUSTOM_COLUMN_TYPES = ["text", "long_text", "number", "currency", "date", "boolean", "choice", "multi_choice", "link", "person", "company"] as const;
 export const customColumnTypeSchema = z.enum(CUSTOM_COLUMN_TYPES);
 export type CustomColumnType = z.infer<typeof customColumnTypeSchema>;
 
@@ -61,6 +62,8 @@ const baseConfigShape = {
   options: z.array(customFieldOptionSchema).optional(),
   decimals: z.number().int().min(0).max(MAX_CUSTOM_FIELD_DECIMALS).optional(),
   currency: z.enum(CUSTOM_FIELD_CURRENCIES).optional(),
+  /** `company` (Wilco 3, D7): solo le aziende con questo ruolo; assente = tutte. Si cambia; i valori che c'erano restano. */
+  role: z.enum(PROJECT_COMPANY_ROLES).optional(),
 };
 /** La configurazione di una colonna: le chiavi del suo tipo (niente colonne dentro una colonna). */
 export const customColumnConfigSchema = z.object(baseConfigShape);
@@ -161,6 +164,8 @@ const baseConfigInputShape = {
   options: z.array(customFieldOptionInputSchema).max(MAX_CUSTOM_FIELD_OPTIONS).optional(),
   decimals: z.number().int().min(0).max(MAX_CUSTOM_FIELD_DECIMALS).optional(),
   currency: z.enum(CUSTOM_FIELD_CURRENCIES).optional(),
+  /** `company`: il ruolo delle aziende ammesse; `null` lo toglie, assente lo lascia com'è. */
+  role: z.enum(PROJECT_COMPANY_ROLES).nullable().optional(),
 };
 /**
  * Le colonne scritte (1e, D4), come le opzioni: le esistenti col loro `id`
@@ -254,11 +259,16 @@ export function checkCustomFieldConfig(
     multi_choice: ["options"],
     person: [],
     table: ["columns"],
+    company: ["role"],
   };
   if (keys.some((k) => !allowed[type].includes(k))) return { ok: false, reason: "invalid_config" };
   if (type === "table") return checkColumns(given.columns, current?.columns ?? [], newId);
   if (type === "number") return { ok: true, config: { decimals: given.decimals ?? current?.decimals ?? 0 } };
   if (type === "currency") return { ok: true, config: { currency: given.currency ?? current?.currency ?? "EUR" } };
+  if (type === "company") {
+    const role = given.role === undefined ? current?.role : (given.role ?? undefined);
+    return { ok: true, config: role ? { role } : {} };
+  }
   if (type !== "choice" && type !== "multi_choice") return { ok: true, config: {} };
   const before = current?.options ?? [];
   if (given.options === undefined) return { ok: true, config: { options: before } };

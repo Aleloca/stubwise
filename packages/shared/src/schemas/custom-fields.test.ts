@@ -45,9 +45,10 @@ describe("schemi dei campi personalizzati", () => {
     expect(reorderCustomFieldGroupsBodySchema.safeParse({ appliesTo: "milestone", ids: [G] }).success).toBe(true);
   });
 
-  it("il campo: tipi della 1b soli, chiave nel formato; la PATCH non porta tipo né chiave", () => {
+  it("il campo: i tipi ammessi (anche `company` dalla Wilco 3), chiave nel formato; la PATCH non porta tipo né chiave", () => {
     expect(createCustomFieldBodySchema.safeParse({ groupId: G, label: "Prezzo", type: "currency" }).success).toBe(true);
-    expect(createCustomFieldBodySchema.safeParse({ groupId: G, label: "Azienda", type: "company" }).success).toBe(false);
+    expect(createCustomFieldBodySchema.safeParse({ groupId: G, label: "Azienda", type: "company" }).success).toBe(true);
+    expect(createCustomFieldBodySchema.safeParse({ groupId: G, label: "Azienda", type: "vendor" }).success).toBe(false);
     expect(createCustomFieldBodySchema.safeParse({ groupId: G, label: "X", type: "text", key: "Prezzo" }).success).toBe(false);
     expect(updateCustomFieldBodySchema.parse({ type: "number", key: "x" } as never)).toEqual({});
   });
