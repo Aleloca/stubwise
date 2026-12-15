@@ -118,6 +118,7 @@ export function ProgressSection({
       {managing && (
         <MilestonesDialog
           projectId={projectId}
+          projectCode={projectCode}
           startWithNew={managing === "new"}
           onClose={() => setManaging(null)}
         />

@@ -141,4 +141,10 @@ export {
   listTaskFieldDrafts,
   listTaskFieldValues,
   setTaskFieldValues,
+  confirmMilestoneFieldDrafts,
+  discardMilestoneFieldDrafts,
+  listMilestoneActivity,
+  listMilestoneFieldDrafts,
+  listMilestoneFieldValues,
+  setMilestoneFieldValues,
 } from "./customFieldValues";

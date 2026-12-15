@@ -162,6 +162,7 @@ import type {
   CustomFieldGroupRecord,
   CustomFieldRecord,
   CustomFieldValueRecord,
+  MilestoneActivityRecord,
   FolderLink,
   GoogleAccount,
   GoogleDriveFile,
@@ -1009,6 +1010,12 @@ export type ApiFnName =
   | "projectSettings.setTaskFieldValues"
   | "projectSettings.confirmTaskFieldDrafts"
   | "projectSettings.discardTaskFieldDrafts"
+  | "projectSettings.listMilestoneFieldValues"
+  | "projectSettings.listMilestoneFieldDrafts"
+  | "projectSettings.setMilestoneFieldValues"
+  | "projectSettings.confirmMilestoneFieldDrafts"
+  | "projectSettings.discardMilestoneFieldDrafts"
+  | "projectSettings.listMilestoneActivity"
   | "projectSettings.getProjectSettings"
   | "projectSettings.getProjectSwitches"
   | "projectSettings.updateProjectGeneral"
@@ -1335,6 +1342,8 @@ interface State {
   customFields: CustomFieldRecord[];
   /** Wilco 1c: i valori dei campi sulle task (confermato e bozza). */
   customFieldValues: CustomFieldValueRecord[];
+  /** Wilco 1d: la storia dei traguardi (i cambi dei campi). */
+  milestoneActivity: MilestoneActivityRecord[];
   /** Le aperture contate, in ordine di tempo. */
   driveOpens: DriveOpen[];
   /** Gli account Google personali; senza riga = non collegato. */
@@ -1632,6 +1641,7 @@ function freshState(): State {
     customFieldGroups: CUSTOM_FIELD_GROUPS.map(copy),
     customFields: CUSTOM_FIELDS.map(copy),
     customFieldValues: CUSTOM_FIELD_VALUES.map(copy),
+    milestoneActivity: [],
     driveOpens: DRIVE_OPENS.map(copy),
     googleAccounts: GOOGLE_ACCOUNTS.map(copy),
     folderLinks: FOLDER_LINKS.map(copy),

@@ -1164,19 +1164,38 @@ export interface CustomFieldRecord extends CustomField {
 
 // --- Valori dei campi sulle task (Wilco 1c, 14 dic 2026) ---
 
-export type { CustomFieldDraftMeta, CustomFieldDraftView, CustomFieldValue, CustomFieldValueView } from "@stubwise/shared";
+export type { CustomFieldDraftMeta, CustomFieldDraftView, CustomFieldValue, CustomFieldValueView, MilestoneActivityEntryView } from "@stubwise/shared";
 
 /**
  * Un valore nello stato del prototipo: una riga per (task, campo) con il
  * CONFERMATO e la BOZZA accanto (D1), come `custom_field_values` sul server.
  */
 export interface CustomFieldValueRecord {
-  taskId: string;
+  /** La task, oppure (Wilco 1d) il traguardo: uno dei due. */
+  taskId?: string;
+  milestoneId?: string;
   fieldId: string;
   value: CustomFieldValue | null;
   updatedAt: string | null;
   updatedById: string | null;
   draft: { value: CustomFieldValue; meta: CustomFieldDraftMeta; byId: string | null; at: string } | null;
+}
+
+/**
+ * Una voce della storia di un traguardo nel finto (Wilco 1d, D5): un cambio
+ * del confermato di un campo, coi valori GREZZI (resi a lettura come sul server).
+ */
+export interface MilestoneActivityRecord {
+  id: string;
+  milestoneId: string;
+  actorId: string | null;
+  at: string;
+  fieldId: string;
+  fieldLabel: string;
+  fieldType: string;
+  confirmedDraft: boolean;
+  from: CustomFieldValue | null;
+  to: CustomFieldValue | null;
 }
 
 /** Il cliente come lo porta una task o una richiesta. */

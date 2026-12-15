@@ -317,6 +317,13 @@ const INTEGRATED_CALLS = new Set([
   "projectSettings.setTaskFieldValues",
   "projectSettings.confirmTaskFieldDrafts",
   "projectSettings.discardTaskFieldDrafts",
+  // Valori dei campi e storia dei traguardi (Wilco 1d): integrati sul server (`/api/milestones/:id/fields`).
+  "projectSettings.listMilestoneFieldValues",
+  "projectSettings.listMilestoneFieldDrafts",
+  "projectSettings.setMilestoneFieldValues",
+  "projectSettings.confirmMilestoneFieldDrafts",
+  "projectSettings.discardMilestoneFieldDrafts",
+  "projectSettings.listMilestoneActivity",
   // API pubbliche, fetta 1: le chiavi API (istanza e progetto).
   "projectSettings.listProjectApiKeys",
   "instance.listApiKeys",

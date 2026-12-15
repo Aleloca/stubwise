@@ -10,13 +10,48 @@ import type {
 } from "../../data/model";
 import {
   useCustomFields,
+  useMilestoneFieldDrafts,
+  useMilestoneFieldValues,
+  useMilestoneFieldWrites,
   useTaskFieldDrafts,
   useTaskFieldValues,
   useTaskFieldWrites,
 } from "../../data/queries/projectSettings";
-import type { Task } from "../../data/types";
+import type { Milestone, Task } from "../../data/types";
 import { inputClass } from "../../tasks-ui/Dialog";
 import { Section, ghostButton, smallPrimary, smallSecondary } from "./parts";
+
+/** Di chi sono i campi (Wilco 1d): una task o un traguardo. */
+type FieldTarget = { kind: "task" | "milestone"; id: string };
+
+type Result = { ok: false; error: string; reason?: string } | { ok: true };
+type Write<A> = { isPending: boolean; run: (arg: A) => Promise<Result> };
+type Writes = {
+  set: Write<{ key: string; value: CustomFieldValue | null }[]>;
+  confirm: Write<string[]>;
+  discard: Write<string[]>;
+};
+
+/** Le scritture del bersaglio, con la stessa forma per task e traguardi (gli hook si chiamano sempre tutti e due). */
+function useTargetWrites(target: FieldTarget): Writes {
+  const task = useTaskFieldWrites();
+  const milestone = useMilestoneFieldWrites();
+  if (target.kind === "task") {
+    return {
+      set: { isPending: task.set.isPending, run: (values) => task.set.mutateAsync({ taskId: target.id, values }) },
+      confirm: { isPending: task.confirm.isPending, run: (keys) => task.confirm.mutateAsync({ taskId: target.id, keys }) },
+      discard: { isPending: task.discard.isPending, run: (keys) => task.discard.mutateAsync({ taskId: target.id, keys }) },
+    };
+  }
+  return {
+    set: { isPending: milestone.set.isPending, run: (values) => milestone.set.mutateAsync({ milestoneId: target.id, values }) },
+    confirm: { isPending: milestone.confirm.isPending, run: (keys) => milestone.confirm.mutateAsync({ milestoneId: target.id, keys }) },
+    discard: { isPending: milestone.discard.isPending, run: (keys) => milestone.discard.mutateAsync({ milestoneId: target.id, keys }) },
+  };
+}
+
+type ValuesQuery = ReturnType<typeof useTaskFieldValues>;
+type DraftsQuery = ReturnType<typeof useTaskFieldDrafts>;
 
 /**
  * I campi personalizzati della task (Wilco 1c, 14 dic 2026): un blocco per
@@ -26,7 +61,6 @@ import { Section, ghostButton, smallPrimary, smallSecondary } from "./parts";
  * le tiene il livello dati (la stessa `checkCustomFieldValue` di server e finto).
  */
 export function CustomFieldsSection({ task, canEdit }: { task: Task; canEdit: boolean }) {
-  const { t } = useTranslation();
   const typed = task.type === "activity" && Boolean(task.taskTypeId);
   const defs = useCustomFields(task.projectId);
   const values = useTaskFieldValues(task.id, typed);
@@ -36,13 +70,63 @@ export function CustomFieldsSection({ task, canEdit }: { task: Task; canEdit: bo
     list.some((v) => v.draft !== null),
   );
   if (!typed) return null;
+  return (
+    <FieldsBody
+      target={{ kind: "task", id: task.id }}
+      defs={defs}
+      appliesTo={(g) => g.appliesTo === "task_type" && g.taskTypeId === task.taskTypeId}
+      values={values}
+      drafts={drafts}
+      canEdit={canEdit}
+    />
+  );
+}
+
+/**
+ * I campi personalizzati del traguardo (Wilco 1d, 15 dic 2026): i gruppi dei
+ * traguardi del progetto, con le stesse regole della task. Senza gruppi non
+ * compare.
+ */
+export function MilestoneFieldsSection({ milestone, canEdit }: { milestone: Pick<Milestone, "id" | "projectId">; canEdit: boolean }) {
+  const defs = useCustomFields(milestone.projectId);
+  const values = useMilestoneFieldValues(milestone.id);
+  const list = values.data?.ok ? values.data.values : [];
+  const drafts = useMilestoneFieldDrafts(
+    milestone.id,
+    list.some((v) => v.draft !== null),
+  );
+  return (
+    <FieldsBody
+      target={{ kind: "milestone", id: milestone.id }}
+      defs={defs}
+      appliesTo={(g) => g.appliesTo === "milestone"}
+      values={values}
+      drafts={drafts}
+      canEdit={canEdit}
+    />
+  );
+}
+
+function FieldsBody({
+  target,
+  defs,
+  appliesTo,
+  values,
+  drafts,
+  canEdit,
+}: {
+  target: FieldTarget;
+  defs: ReturnType<typeof useCustomFields>;
+  appliesTo: (g: CustomFieldGroup) => boolean;
+  values: ValuesQuery;
+  drafts: DraftsQuery;
+  canEdit: boolean;
+}) {
+  const { t } = useTranslation();
+  const list = values.data?.ok ? values.data.values : [];
   // Caricamento ed errore si dicono (review della #217, K3): mai campi vuoti modificabili.
   if (defs.isPending) return null;
-  const groups = defs.data?.ok
-    ? defs.data.groups.filter(
-        (g) => g.appliesTo === "task_type" && g.taskTypeId === task.taskTypeId && g.fields.length > 0,
-      )
-    : null;
+  const groups = defs.data?.ok ? defs.data.groups.filter((g) => appliesTo(g) && g.fields.length > 0) : null;
   if (groups !== null && groups.length === 0) return null;
   const failed = groups === null || values.isError || (values.data !== undefined && !values.data.ok);
   if (failed || values.isPending) {
@@ -76,7 +160,7 @@ export function CustomFieldsSection({ task, canEdit }: { task: Task; canEdit: bo
       {groups.map((g) => (
         <GroupBlock
           key={g.id}
-          task={task}
+          target={target}
           group={g}
           valueOf={valueOf}
           draftOf={draftOf}
@@ -90,7 +174,7 @@ export function CustomFieldsSection({ task, canEdit }: { task: Task; canEdit: bo
 }
 
 function GroupBlock({
-  task,
+  target,
   group,
   valueOf,
   draftOf,
@@ -98,7 +182,7 @@ function GroupBlock({
   draftsFailed,
   retryDrafts,
 }: {
-  task: Task;
+  target: FieldTarget;
   group: CustomFieldGroup;
   valueOf: Map<string, CustomFieldValueView>;
   draftOf: Map<string, CustomFieldDraftView>;
@@ -109,15 +193,13 @@ function GroupBlock({
   const { t } = useTranslation();
   // UNA istanza delle scritture per il gruppo, passata alle bozze (review della #217, N2): Conferma,
   // Scarta e «Conferma tutte» si fermano insieme mentre una delle tre è in corso.
-  const writes = useTaskFieldWrites();
+  const writes = useTargetWrites(target);
   const deciding = writes.confirm.isPending || writes.discard.isPending;
   const [error, setError] = useState<string | null>(null);
   const keysWithDraft = group.fields.filter((f) => draftOf.has(f.id)).map((f) => f.key);
   const confirmAll = async () => {
     setError(null);
-    const r = await writes.confirm
-      .mutateAsync({ taskId: task.id, keys: keysWithDraft })
-      .catch(() => null);
+    const r = await writes.confirm.run(keysWithDraft).catch(() => null);
     if (!r?.ok) setError(errorText(t, r));
   };
   return (
@@ -140,7 +222,7 @@ function GroupBlock({
         {group.fields.map((f) => (
           <FieldRow
             key={f.id}
-            task={task}
+            target={target}
             field={f}
             value={valueOf.get(f.id)}
             draft={draftOf.get(f.id)}
@@ -161,12 +243,8 @@ function GroupBlock({
 }
 
 type T = (key: string, opts?: Record<string, unknown>) => string;
-type Writes = ReturnType<typeof useTaskFieldWrites>;
 
-function errorText(
-  t: T,
-  r: { ok: false; error: string; reason?: string } | { ok: true } | null,
-): string {
+function errorText(t: T, r: Result | null): string {
   if (!r) return t("taskDetail.customFields.errors.network");
   if (r.ok) return "";
   if (r.error === "forbidden") return t("taskDetail.customFields.errors.forbidden");
@@ -210,7 +288,7 @@ function display(t: T, lang: string, field: CustomField, value: CustomFieldValue
 }
 
 function FieldRow({
-  task,
+  target,
   field,
   value,
   draft,
@@ -219,7 +297,7 @@ function FieldRow({
   draftsFailed,
   retryDrafts,
 }: {
-  task: Task;
+  target: FieldTarget;
   field: CustomField;
   value?: CustomFieldValueView;
   draft?: CustomFieldDraftView;
@@ -273,9 +351,9 @@ function FieldRow({
         )}
       </div>
       {editing && (
-        <FieldEditor task={task} field={field} current={current} onDone={() => setEditing(false)} />
+        <FieldEditor target={target} field={field} current={current} onDone={() => setEditing(false)} />
       )}
-      {draft && <DraftNote task={task} field={field} draft={draft} canEdit={canEdit} writes={writes} />}
+      {draft && <DraftNote field={field} draft={draft} canEdit={canEdit} writes={writes} />}
       {/* La vista dice che c'è una bozza ma la sua lettura è fallita (review della #217, K3). */}
       {!draft && value?.draft && draftsFailed && (
         <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-critical">
@@ -308,19 +386,19 @@ function fromText(field: CustomField, text: string, badInput: boolean): CustomFi
 }
 
 function FieldEditor({
-  task,
+  target,
   field,
   current,
   onDone,
 }: {
-  task: Task;
+  target: FieldTarget;
   field: CustomField;
   current: CustomFieldValue | null;
   onDone: () => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const writes = useTaskFieldWrites();
+  const writes = useTargetWrites(target);
   const [text, setText] = useState(toText(current));
   const [picked, setPicked] = useState<string[]>(Array.isArray(current) ? current : []);
   const [error, setError] = useState<string | null>(null);
@@ -341,9 +419,7 @@ function FieldEditor({
       setError(t("taskDetail.customFields.errors.invalid_value"));
       return;
     }
-    const r = await writes.set
-      .mutateAsync({ taskId: task.id, values: [{ key: field.key, value }] })
-      .catch(() => null);
+    const r = await writes.set.run([{ key: field.key, value }]).catch(() => null);
     if (r?.ok) onDone();
     else setError(errorText(t, r));
   };
@@ -487,13 +563,11 @@ function FieldEditor({
 
 /** La bozza di Claude accanto al valore: il valore proposto, le fonti, la stima; Conferma / Scarta. */
 function DraftNote({
-  task,
   field,
   draft,
   canEdit,
   writes,
 }: {
-  task: Task;
   field: CustomField;
   draft: CustomFieldDraftView;
   canEdit: boolean;
@@ -503,9 +577,7 @@ function DraftNote({
   const [error, setError] = useState<string | null>(null);
   const run = async (which: "confirm" | "discard") => {
     setError(null);
-    const r = await writes[which]
-      .mutateAsync({ taskId: task.id, keys: [field.key] })
-      .catch(() => null);
+    const r = await writes[which].run([field.key]).catch(() => null);
     if (!r?.ok) setError(errorText(t, r));
   };
   return (

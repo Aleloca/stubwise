@@ -1,5 +1,14 @@
 import { checkCustomFieldValue } from "@stubwise/shared";
-import type { CustomFieldDraftView, CustomFieldRecord, CustomFieldValue, CustomFieldValueRecord, CustomFieldValueView, Task } from "../model";
+import type {
+  CustomFieldDraftView,
+  CustomFieldRecord,
+  CustomFieldValue,
+  CustomFieldValueRecord,
+  CustomFieldValueView,
+  Milestone,
+  MilestoneActivityEntryView,
+  Task,
+} from "../model";
 import { copy, gate, newId, now, state } from "../store";
 import { writer } from "../writer";
 import { managedProject, refuse } from "./common";
@@ -18,39 +27,59 @@ import type { ProjectRefusal, ProjectResult } from "./types";
 //   bozza si legge a parte (D5 ritoccata);
 // - la storia registra solo i cambi del confermato (D8).
 // Le bozze le scrive Claude (4b): nel finto c'è solo quella del seme.
+//
+// Wilco 1d (15 dic 2026): le stesse regole su un traguardo, coi campi dei
+// gruppi `milestone` del suo progetto; la storia del traguardo sta in
+// `state.milestoneActivity` (D5), coi valori grezzi resi a lettura.
 
 type Values = { values: CustomFieldValueView[] };
+
+/** Di chi sono i valori: una task o un traguardo (Wilco 1d, D3). */
+type Target = { kind: "task"; task: Task } | { kind: "milestone"; milestone: Milestone };
+const projectOf = (t: Target) => (t.kind === "task" ? t.task.projectId : t.milestone.projectId);
 
 function taskOf(me: string, taskId: string): Task | null {
   const task = state.tasks.find((t) => t.id === taskId);
   return task && openProject(me, task.projectId) ? task : null;
 }
+function milestoneOf(me: string, milestoneId: string): Milestone | null {
+  const m = state.milestones.find((x) => x.id === milestoneId);
+  return m && openProject(me, m.projectId) ? m : null;
+}
 
-/** I campi vivi dei gruppi vivi del tipo della task, nell'ordine di gruppi e campi. */
-function liveFieldsOf(task: Task): CustomFieldRecord[] {
+/** I gruppi del bersaglio (vivi o no): quelli del tipo della task, o quelli dei traguardi. */
+function groupsOf(target: Target) {
+  if (target.kind === "milestone") return state.customFieldGroups.filter((g) => g.projectId === target.milestone.projectId && g.appliesTo === "milestone");
+  const { task } = target;
   if (task.type !== "activity" || !task.taskTypeId) return [];
-  const groups = state.customFieldGroups
-    .filter((g) => g.projectId === task.projectId && g.appliesTo === "task_type" && g.taskTypeId === task.taskTypeId && g.archivedAt === null)
+  return state.customFieldGroups.filter((g) => g.projectId === task.projectId && g.appliesTo === "task_type" && g.taskTypeId === task.taskTypeId);
+}
+
+/** I campi vivi dei gruppi vivi del bersaglio, nell'ordine di gruppi e campi. */
+function liveFieldsOf(target: Target): CustomFieldRecord[] {
+  const groups = groupsOf(target)
+    .filter((g) => g.archivedAt === null)
     .sort((a, b) => a.position - b.position);
   return groups.flatMap((g) => state.customFields.filter((f) => f.groupId === g.id && f.archivedAt === null).sort((a, b) => a.position - b.position));
 }
 
-/** Per chiave il campo vivo, se no l'archiviato del tipo (→ `field_archived`), se no niente. */
-function fieldForKey(task: Task, key: string): CustomFieldRecord | ProjectRefusal {
-  const live = liveFieldsOf(task).find((f) => f.key === key);
+/** Per chiave il campo vivo, se no l'archiviato del bersaglio (→ `field_archived`), se no niente. */
+function fieldForKey(target: Target, key: string): CustomFieldRecord | ProjectRefusal {
+  const live = liveFieldsOf(target).find((f) => f.key === key);
   if (live) return live;
-  const groups = new Set(state.customFieldGroups.filter((g) => g.projectId === task.projectId && g.appliesTo === "task_type" && g.taskTypeId === task.taskTypeId).map((g) => g.id));
-  const archived = task.type === "activity" && task.taskTypeId ? state.customFields.find((f) => groups.has(f.groupId) && f.key === key) : undefined;
+  const groups = new Set(groupsOf(target).map((g) => g.id));
+  const archived = state.customFields.find((f) => groups.has(f.groupId) && f.key === key);
   return archived ? refuse.invalid("field_archived") : refuse.invalid("unknown_field");
 }
 
 const copyValue = (v: CustomFieldValue | null): CustomFieldValue | null => (Array.isArray(v) ? [...v] : v);
-const rowOf = (taskId: string, fieldId: string) => state.customFieldValues.find((r) => r.taskId === taskId && r.fieldId === fieldId);
+const rowOf = (target: Target, fieldId: string) =>
+  state.customFieldValues.find((r) => r.fieldId === fieldId && (target.kind === "task" ? r.taskId === target.task.id : r.milestoneId === target.milestone.id));
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-function valuesOf(task: Task): CustomFieldValueView[] {
-  return liveFieldsOf(task).flatMap((f) => {
-    const r = rowOf(task.id, f.id);
+function valuesOf(target: Target): CustomFieldValueView[] {
+  return liveFieldsOf(target).flatMap((f) => {
+    const r = rowOf(target, f.id);
     if (!r) return [];
     return [{ fieldId: f.id, key: f.key, value: Array.isArray(r.value) ? [...r.value] : r.value, updatedAt: r.updatedAt, updatedById: r.value === null ? null : r.updatedById, draft: r.draft ? { byId: r.draft.byId, at: r.draft.at } : null }];
   });
@@ -74,35 +103,43 @@ function describe(field: CustomFieldRecord, value: CustomFieldValue | null): str
   return String(value);
 }
 
-/** Il confermato di un campo diventa `value` (null toglie), la bozza se ne va; la storia se è cambiato. */
-function setConfirmed(me: string, task: Task, field: CustomFieldRecord, value: CustomFieldValue | null, confirmedDraft = false): void {
-  const row = rowOf(task.id, field.id);
-  const at = now();
-  if (!same(row?.value, value)) {
-    state.activity.push({
-      id: newId("act"),
-      taskId: task.id,
-      kind: "field_change",
-      authorId: me,
-      at,
-      field: "customField",
-      fieldLabel: field.label,
-      fieldType: field.type,
-      ...(confirmedDraft ? { confirmedDraft: true } : {}),
-      // I valori grezzi (K6): `listActivity` li rende a lettura, come il server.
-      customValue: { fieldId: field.id, from: copyValue(row?.value ?? null), to: copyValue(value) },
-      from: null,
-      to: null,
-    });
-    task.lastActivityAt = at;
+/** La voce della storia del bersaglio: della task, o del traguardo (D5). */
+function recordChange(me: string, target: Target, field: CustomFieldRecord, from: CustomFieldValue | null, to: CustomFieldValue | null, at: string, confirmedDraft: boolean): void {
+  if (target.kind === "milestone") {
+    state.milestoneActivity.push({ id: newId("mact"), milestoneId: target.milestone.id, actorId: me, at, fieldId: field.id, fieldLabel: field.label, fieldType: field.type, confirmedDraft, from, to });
+    return;
   }
+  state.activity.push({
+    id: newId("act"),
+    taskId: target.task.id,
+    kind: "field_change",
+    authorId: me,
+    at,
+    field: "customField",
+    fieldLabel: field.label,
+    fieldType: field.type,
+    ...(confirmedDraft ? { confirmedDraft: true } : {}),
+    // I valori grezzi (K6): `listActivity` li rende a lettura, come il server.
+    customValue: { fieldId: field.id, from, to },
+    from: null,
+    to: null,
+  });
+  target.task.lastActivityAt = at;
+}
+
+/** Il confermato di un campo diventa `value` (null toglie), la bozza se ne va; la storia se è cambiato. */
+function setConfirmed(me: string, target: Target, field: CustomFieldRecord, value: CustomFieldValue | null, confirmedDraft = false): void {
+  const row = rowOf(target, field.id);
+  const at = now();
+  if (!same(row?.value, value)) recordChange(me, target, field, copyValue(row?.value ?? null), copyValue(value), at, confirmedDraft);
   if (value === null) {
     if (row) state.customFieldValues.splice(state.customFieldValues.indexOf(row), 1);
   } else if (row) {
     if (!same(row.value, value)) Object.assign(row, { value, updatedAt: at, updatedById: me });
     row.draft = null;
   } else {
-    state.customFieldValues.push({ taskId: task.id, fieldId: field.id, value, updatedAt: at, updatedById: me, draft: null });
+    const owner = target.kind === "task" ? { taskId: target.task.id } : { milestoneId: target.milestone.id };
+    state.customFieldValues.push({ ...owner, fieldId: field.id, value, updatedAt: at, updatedById: me, draft: null });
   }
 }
 
@@ -112,74 +149,46 @@ function checked(field: CustomFieldRecord, value: unknown, current: unknown): { 
 }
 const isRefusal = (x: object): x is ProjectRefusal => "ok" in x && (x as { ok: boolean }).ok === false;
 
-/** Il confermato e il segnale delle bozze della task (`customFields` della vista). */
-export async function listTaskFieldValues(taskId: string): Promise<ProjectResult<Values>> {
-  const me = await gate("projectSettings.listTaskFieldValues");
-  const task = taskOf(me, taskId);
-  if (!task) return refuse.notFound();
-  return { ok: true, values: valuesOf(task) };
-}
-
-/** Il contenuto delle bozze (`…/fields/drafts`). */
-export async function listTaskFieldDrafts(taskId: string): Promise<ProjectResult<{ drafts: CustomFieldDraftView[] }>> {
-  const me = await gate("projectSettings.listTaskFieldDrafts");
-  const task = taskOf(me, taskId);
-  if (!task) return refuse.notFound();
-  const drafts = liveFieldsOf(task).flatMap((f) => {
-    const r = rowOf(task.id, f.id);
+function draftsOf(target: Target): CustomFieldDraftView[] {
+  return liveFieldsOf(target).flatMap((f) => {
+    const r = rowOf(target, f.id);
     return r?.draft ? [{ fieldId: f.id, key: f.key, value: Array.isArray(r.draft.value) ? [...r.draft.value] : r.draft.value, meta: copy(r.draft.meta), byId: r.draft.byId, at: r.draft.at }] : [];
   });
-  return { ok: true, drafts };
-}
-
-async function writableTask(fn: Parameters<typeof writer>[0], taskId: string): Promise<{ me: string; task: Task } | ProjectRefusal> {
-  const me = await writer(fn);
-  const task = taskOf(me, taskId);
-  if (!task) return refuse.notFound();
-  const managed = managedProject(me, task.projectId, "tickets.edit");
-  if ("refusal" in managed) return managed.refusal;
-  return { me, task };
 }
 
 /** Per chiave, tutto o niente; `null` toglie; scrivere un campo ne scarta la bozza. */
-export async function setTaskFieldValues(taskId: string, values: { key: string; value: CustomFieldValue | null }[]): Promise<ProjectResult<Values>> {
-  const w = await writableTask("projectSettings.setTaskFieldValues", taskId);
-  if ("ok" in w) return w;
-  const { me, task } = w;
+function writeValues(me: string, target: Target, values: { key: string; value: CustomFieldValue | null }[]): ProjectResult<Values> {
   const plan: { field: CustomFieldRecord; value: CustomFieldValue | null }[] = [];
   for (const v of values) {
-    const field = fieldForKey(task, v.key);
+    const field = fieldForKey(target, v.key);
     if (isRefusal(field)) return field;
-    const c = checked(field, v.value, rowOf(task.id, field.id)?.value ?? null);
+    const c = checked(field, v.value, rowOf(target, field.id)?.value ?? null);
     if (isRefusal(c)) return c;
     plan.push({ field, value: c.value });
   }
-  for (const p of plan) setConfirmed(me, task, p.field, p.value);
-  return { ok: true, values: valuesOf(task) };
+  for (const p of plan) setConfirmed(me, target, p.field, p.value);
+  return { ok: true, values: valuesOf(target) };
 }
 
 /** Le righe con una bozza delle chiavi date (tutte senza); una chiave senza bozza è `no_draft`. */
-function draftRows(task: Task, keys: string[] | undefined): { field: CustomFieldRecord; row: CustomFieldValueRecord }[] | ProjectRefusal {
+function draftRows(target: Target, keys: string[] | undefined): { field: CustomFieldRecord; row: CustomFieldValueRecord }[] | ProjectRefusal {
   const fields: CustomFieldRecord[] = [];
   if (keys) {
     for (const k of keys) {
-      const f = fieldForKey(task, k);
+      const f = fieldForKey(target, k);
       if (isRefusal(f)) return f;
-      if (!rowOf(task.id, f.id)?.draft) return refuse.invalid("no_draft");
+      if (!rowOf(target, f.id)?.draft) return refuse.invalid("no_draft");
       fields.push(f);
     }
   } else {
-    fields.push(...liveFieldsOf(task).filter((f) => rowOf(task.id, f.id)?.draft));
+    fields.push(...liveFieldsOf(target).filter((f) => rowOf(target, f.id)?.draft));
   }
-  return fields.map((field) => ({ field, row: rowOf(task.id, field.id)! }));
+  return fields.map((field) => ({ field, row: rowOf(target, field.id)! }));
 }
 
 /** Conferma le bozze, rivalidate adesso (un'opzione archiviata nel frattempo è `unknown_option`). */
-export async function confirmTaskFieldDrafts(taskId: string, keys?: string[]): Promise<ProjectResult<Values>> {
-  const w = await writableTask("projectSettings.confirmTaskFieldDrafts", taskId);
-  if ("ok" in w) return w;
-  const { me, task } = w;
-  const rows = draftRows(task, keys);
+function confirmDrafts(me: string, target: Target, keys: string[] | undefined): ProjectResult<Values> {
+  const rows = draftRows(target, keys);
   if (isRefusal(rows)) return rows;
   const plan: { field: CustomFieldRecord; value: CustomFieldValue | null }[] = [];
   for (const { field, row } of rows) {
@@ -187,19 +196,128 @@ export async function confirmTaskFieldDrafts(taskId: string, keys?: string[]): P
     if (isRefusal(c)) return c;
     plan.push({ field, value: c.value });
   }
-  for (const p of plan) setConfirmed(me, task, p.field, p.value, true);
-  return { ok: true, values: valuesOf(task) };
+  for (const p of plan) setConfirmed(me, target, p.field, p.value, true);
+  return { ok: true, values: valuesOf(target) };
 }
 
 /** Scarta le bozze: il confermato resta. */
-export async function discardTaskFieldDrafts(taskId: string, keys?: string[]): Promise<ProjectResult<Values>> {
-  const w = await writableTask("projectSettings.discardTaskFieldDrafts", taskId);
-  if ("ok" in w) return w;
-  const rows = draftRows(w.task, keys);
+function discardDrafts(target: Target, keys: string[] | undefined): ProjectResult<Values> {
+  const rows = draftRows(target, keys);
   if (isRefusal(rows)) return rows;
   for (const { row } of rows) {
     if (row.value === null) state.customFieldValues.splice(state.customFieldValues.indexOf(row), 1);
     else row.draft = null;
   }
-  return { ok: true, values: valuesOf(w.task) };
+  return { ok: true, values: valuesOf(target) };
+}
+
+/** Chi scrive: `tickets.edit` nel progetto del bersaglio (D8), come le task e come modificare il traguardo. */
+function canWrite(me: string, target: Target): ProjectRefusal | null {
+  const managed = managedProject(me, projectOf(target), "tickets.edit");
+  return "refusal" in managed ? managed.refusal : null;
+}
+
+// --- task (1c) -------------------------------------------------------------------------
+
+async function writableTask(fn: Parameters<typeof writer>[0], taskId: string): Promise<{ me: string; target: Target } | ProjectRefusal> {
+  const me = await writer(fn);
+  const task = taskOf(me, taskId);
+  if (!task) return refuse.notFound();
+  const target: Target = { kind: "task", task };
+  return canWrite(me, target) ?? { me, target };
+}
+
+/** Il confermato e il segnale delle bozze della task (`customFields` della vista). */
+export async function listTaskFieldValues(taskId: string): Promise<ProjectResult<Values>> {
+  const me = await gate("projectSettings.listTaskFieldValues");
+  const task = taskOf(me, taskId);
+  if (!task) return refuse.notFound();
+  return { ok: true, values: valuesOf({ kind: "task", task }) };
+}
+
+/** Il contenuto delle bozze (`…/fields/drafts`). */
+export async function listTaskFieldDrafts(taskId: string): Promise<ProjectResult<{ drafts: CustomFieldDraftView[] }>> {
+  const me = await gate("projectSettings.listTaskFieldDrafts");
+  const task = taskOf(me, taskId);
+  if (!task) return refuse.notFound();
+  return { ok: true, drafts: draftsOf({ kind: "task", task }) };
+}
+
+export async function setTaskFieldValues(taskId: string, values: { key: string; value: CustomFieldValue | null }[]): Promise<ProjectResult<Values>> {
+  const w = await writableTask("projectSettings.setTaskFieldValues", taskId);
+  return "ok" in w ? w : writeValues(w.me, w.target, values);
+}
+
+export async function confirmTaskFieldDrafts(taskId: string, keys?: string[]): Promise<ProjectResult<Values>> {
+  const w = await writableTask("projectSettings.confirmTaskFieldDrafts", taskId);
+  return "ok" in w ? w : confirmDrafts(w.me, w.target, keys);
+}
+
+export async function discardTaskFieldDrafts(taskId: string, keys?: string[]): Promise<ProjectResult<Values>> {
+  const w = await writableTask("projectSettings.discardTaskFieldDrafts", taskId);
+  return "ok" in w ? w : discardDrafts(w.target, keys);
+}
+
+// --- traguardi (1d) --------------------------------------------------------------------
+
+async function writableMilestone(fn: Parameters<typeof writer>[0], milestoneId: string): Promise<{ me: string; target: Target } | ProjectRefusal> {
+  const me = await writer(fn);
+  const milestone = milestoneOf(me, milestoneId);
+  if (!milestone) return refuse.notFound();
+  const target: Target = { kind: "milestone", milestone };
+  return canWrite(me, target) ?? { me, target };
+}
+
+/** Il confermato e il segnale delle bozze del traguardo (`customFields` del traguardo). */
+export async function listMilestoneFieldValues(milestoneId: string): Promise<ProjectResult<Values>> {
+  const me = await gate("projectSettings.listMilestoneFieldValues");
+  const milestone = milestoneOf(me, milestoneId);
+  if (!milestone) return refuse.notFound();
+  return { ok: true, values: valuesOf({ kind: "milestone", milestone }) };
+}
+
+export async function listMilestoneFieldDrafts(milestoneId: string): Promise<ProjectResult<{ drafts: CustomFieldDraftView[] }>> {
+  const me = await gate("projectSettings.listMilestoneFieldDrafts");
+  const milestone = milestoneOf(me, milestoneId);
+  if (!milestone) return refuse.notFound();
+  return { ok: true, drafts: draftsOf({ kind: "milestone", milestone }) };
+}
+
+export async function setMilestoneFieldValues(milestoneId: string, values: { key: string; value: CustomFieldValue | null }[]): Promise<ProjectResult<Values>> {
+  const w = await writableMilestone("projectSettings.setMilestoneFieldValues", milestoneId);
+  return "ok" in w ? w : writeValues(w.me, w.target, values);
+}
+
+export async function confirmMilestoneFieldDrafts(milestoneId: string, keys?: string[]): Promise<ProjectResult<Values>> {
+  const w = await writableMilestone("projectSettings.confirmMilestoneFieldDrafts", milestoneId);
+  return "ok" in w ? w : confirmDrafts(w.me, w.target, keys);
+}
+
+export async function discardMilestoneFieldDrafts(milestoneId: string, keys?: string[]): Promise<ProjectResult<Values>> {
+  const w = await writableMilestone("projectSettings.discardMilestoneFieldDrafts", milestoneId);
+  return "ok" in w ? w : discardDrafts(w.target, keys);
+}
+
+/** La storia del traguardo (D5): i cambi dei campi, resi a lettura. */
+export async function listMilestoneActivity(milestoneId: string): Promise<ProjectResult<{ entries: MilestoneActivityEntryView[] }>> {
+  const me = await gate("projectSettings.listMilestoneActivity");
+  const milestone = milestoneOf(me, milestoneId);
+  if (!milestone) return refuse.notFound();
+  const entries = state.milestoneActivity
+    .filter((a) => a.milestoneId === milestoneId)
+    .map((a) => ({
+      id: a.id,
+      milestoneId,
+      kind: "field_change" as const,
+      authorId: a.actorId,
+      at: a.at,
+      field: "customField",
+      fieldLabel: a.fieldLabel,
+      fieldType: a.fieldType,
+      ...(a.confirmedDraft ? { confirmedDraft: true } : {}),
+      from: describeCustomFieldValue(a.fieldId, a.from),
+      to: describeCustomFieldValue(a.fieldId, a.to),
+      viaClaudeCode: false,
+    }));
+  return { ok: true, entries };
 }

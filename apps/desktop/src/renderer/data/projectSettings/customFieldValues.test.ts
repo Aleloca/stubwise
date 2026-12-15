@@ -112,3 +112,48 @@ describe("bozze", () => {
     expect(state.activity.length).toBe(before);
   });
 });
+
+// Wilco 1d (15 dic 2026): le stesse regole sui traguardi, gli stessi casi di
+// `apps/server/src/routes/milestone-field-values.test.ts`.
+describe("valori dei campi sui traguardi", () => {
+  const SPRING = "ms-mkx-1";
+  const mValues = async () => Object.fromEntries(ok(await projectSettings.listMilestoneFieldValues(SPRING)).values.map((v) => [v.key, v.value]));
+
+  it("li legge chi vede il progetto: il confermato, il segnale della bozza, il contenuto a parte", async () => {
+    as(VIEWER);
+    const list = ok(await projectSettings.listMilestoneFieldValues(SPRING)).values;
+    expect(list.map((v) => [v.key, v.value, v.draft !== null])).toEqual([
+      ["owner", "Giulia", false],
+      ["launch_date", null, true],
+    ]);
+    expect(ok(await projectSettings.listMilestoneFieldDrafts(SPRING)).drafts.map((d) => [d.key, d.value])).toEqual([["launch_date", "2027-03-15"]]);
+  });
+
+  it("scrivere per chiave, tutto o niente; una chiave dei tipi di task è unknown_field; chi non ha tickets.edit no", async () => {
+    await refused(projectSettings.setMilestoneFieldValues(SPRING, [{ key: "owner", value: "Anna" }, { key: "budget", value: 1 }]), "invalid", "unknown_field");
+    ok(await projectSettings.setMilestoneFieldValues(SPRING, [{ key: "owner", value: "Anna" }]));
+    expect(await mValues()).toMatchObject({ owner: "Anna" });
+    as(VIEWER);
+    await refused(projectSettings.setMilestoneFieldValues(SPRING, [{ key: "owner", value: "Marco" }]), "forbidden");
+    await refused(projectSettings.confirmMilestoneFieldDrafts(SPRING), "forbidden");
+  });
+
+  it("conferma e scarto; la storia del traguardo dice etichetta, valori e la conferma; la task non la vede", async () => {
+    const before = state.activity.length;
+    ok(await projectSettings.setMilestoneFieldValues(SPRING, [{ key: "owner", value: "Anna" }]));
+    ok(await projectSettings.confirmMilestoneFieldDrafts(SPRING, ["launch_date"]));
+    expect(await mValues()).toMatchObject({ launch_date: "2027-03-15" });
+    await refused(projectSettings.discardMilestoneFieldDrafts(SPRING, ["launch_date"]), "invalid", "no_draft");
+    const entries = ok(await projectSettings.listMilestoneActivity(SPRING)).entries;
+    expect(entries.map((e) => [e.fieldLabel, e.from, e.to, e.confirmedDraft ?? false])).toEqual([
+      ["Owner", "Giulia", "Anna", false],
+      ["Launch date", null, "2027-03-15", true],
+    ]);
+    expect(state.activity.length).toBe(before);
+  });
+
+  it("un traguardo di un progetto che non si vede è not_found", async () => {
+    as("p-nobody");
+    expect(await projectSettings.listMilestoneFieldValues(SPRING)).toMatchObject({ ok: false, error: "not_found" });
+  });
+});

@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -36,10 +37,13 @@ type Editing = { kind: "new" } | { kind: "edit"; id: string } | { kind: "delete"
  */
 export function MilestonesDialog({
   projectId,
+  projectCode,
   startWithNew,
   onClose,
 }: {
   projectId: string;
+  /** Wilco 1d: col codice, il nome di un traguardo apre la sua pagina. */
+  projectCode?: string;
   startWithNew: boolean;
   onClose: () => void;
 }) {
@@ -122,9 +126,20 @@ export function MilestonesDialog({
           className="flex min-h-10 items-center gap-3 border-b border-rule py-1.5"
         >
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className={`truncate text-md ${m.closed ? "text-ink-muted" : "text-ink"}`}>
-              {m.name}
-            </span>
+            {projectCode ? (
+              <Link
+                to="/p/$code/milestones/$milestone"
+                params={{ code: projectCode, milestone: m.id }}
+                onClick={onClose}
+                className={`truncate text-md underline-offset-4 hover:underline ${m.closed ? "text-ink-muted" : "text-ink"}`}
+              >
+                {m.name}
+              </Link>
+            ) : (
+              <span className={`truncate text-md ${m.closed ? "text-ink-muted" : "text-ink"}`}>
+                {m.name}
+              </span>
+            )}
             {m.closed && (
               <span className="text-xs text-ink-muted">{t("overview.milestones.closed")}</span>
             )}
