@@ -54,7 +54,7 @@ async function handle(app: FastifyInstance, request: FastifyRequest, id: string,
     if (error instanceof MilestoneGoneError) return apiError(reply, 404, "milestone_not_found", "Milestone not found");
     throw error;
   }
-  const loaded = await loadMilestoneWithCounts(app.db, id, countedTickets(request));
+  const loaded = await loadMilestoneWithCounts(app.db, request.user!, id, countedTickets(request));
   return loaded ?? apiError(reply, 404, "milestone_not_found", "Milestone not found");
 }
 
@@ -77,7 +77,7 @@ export async function milestoneFieldValueRoutes(instance: FastifyInstance): Prom
       },
       schema: { params, response: { 200: customFieldDraftsViewSchema, ...errors } },
     },
-    async (request) => ({ drafts: await fieldDraftsOf(app.db, target(request.params.id)) }),
+    async (request) => ({ drafts: await fieldDraftsOf(app.db, request.user!, target(request.params.id)) }),
   );
 
   app.get(
@@ -89,7 +89,7 @@ export async function milestoneFieldValueRoutes(instance: FastifyInstance): Prom
       },
       schema: { params, response: { 200: milestoneActivityViewSchema, ...errors } },
     },
-    async (request) => ({ entries: await milestoneActivity(app.db, request.params.id) }),
+    async (request) => ({ entries: await milestoneActivity(app.db, request.params.id, request.user!) }),
   );
 
   app.patch(

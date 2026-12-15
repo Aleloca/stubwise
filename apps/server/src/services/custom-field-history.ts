@@ -1,6 +1,8 @@
 import { customFields, type Db } from "@stubwise/db";
 import { inArray } from "drizzle-orm";
 import { z } from "zod";
+import type { SessionUser } from "../auth/session.js";
+import { hiddenFor } from "./people-known.js";
 
 /**
  * La resa A LETTURA di un `custom_field_changed` (Wilco 1c, D8), condivisa
@@ -8,6 +10,10 @@ import { z } from "zod";
  * etichetta dalla config di oggi (gli id non si riusano e le opzioni non si
  * eliminano), il resto com'è; etichetta, tipo e conferma della bozza dal
  * payload, cioè come erano al momento del cambio.
+ *
+ * Wilco 1e (D6): una persona è il suo id, col segnaposto di chi guarda se non
+ * la conosce (la pagina la risolve coi nomi che ha); una tabella è il numero
+ * delle righe (`fromRows`/`toRows`: il payload non porta le righe).
  */
 
 /** Un valore di un evento della storia come testo (null = vuoto). */
@@ -22,7 +28,7 @@ export function eventValue(value: unknown): string | null {
 type Payload = Record<string, unknown>;
 
 /** Il lettore dei cambi dei campi di UNA storia: UNA query per le etichette delle opzioni. */
-export async function customFieldChangeReader(db: Db, payloads: readonly Payload[]) {
+export async function customFieldChangeReader(db: Db, payloads: readonly Payload[], viewer?: Pick<SessionUser, "id" | "instancePermissions">) {
   const ids = [
     ...new Set(payloads.map((p) => p.fieldId).filter((id): id is string => typeof id === "string" && z.uuid().safeParse(id).success)),
   ];
@@ -32,9 +38,16 @@ export async function customFieldChangeReader(db: Db, payloads: readonly Payload
       for (const o of (f.config as { options?: { id: string; label: string }[] }).options ?? []) optionLabel.set(o.id, o.label);
     }
   }
+  const people = payloads.filter((p) => p.type === "person").flatMap((p) => [p.from, p.to]).filter((v): v is string => typeof v === "string");
+  const hidden = viewer && people.length ? await hiddenFor(db, viewer, people) : null;
   return {
     value(payload: Payload, side: "from" | "to"): string | null {
+      if (payload.type === "table") {
+        const rows = payload[side === "from" ? "fromRows" : "toRows"];
+        return typeof rows === "number" ? String(rows) : null;
+      }
       const raw = payload[side];
+      if (payload.type === "person" && typeof raw === "string") return hidden ? hidden.person(raw) : raw;
       if (payload.type === "choice" && typeof raw === "string") return optionLabel.get(raw) ?? raw;
       if (payload.type === "multi_choice" && Array.isArray(raw)) return raw.map((id) => (typeof id === "string" ? (optionLabel.get(id) ?? id) : String(id))).join(", ");
       return eventValue(raw);

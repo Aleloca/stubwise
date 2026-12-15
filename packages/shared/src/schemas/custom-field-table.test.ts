@@ -6,6 +6,8 @@ import {
   customFieldValueViewSchema,
   setCustomFieldValuesBodySchema,
   visibleCustomFieldValue,
+  entryContent,
+  wireOf,
   MAX_CUSTOM_TABLE_ROWS,
 } from "./custom-field-values.js";
 
@@ -198,10 +200,31 @@ describe("i valori: tabella", () => {
 });
 
 describe("sul filo e nella storia", () => {
-  it("la vista legge una tabella; la patch accetta righe senza id", () => {
-    const v = customFieldValueViewSchema.parse({ fieldId: F, key: "t", value: [{ id: A, cells: { nome: "Alfa", prezzo: 2, tag: ["x"], vuota: null } }] });
-    expect(v.value).toEqual([{ id: A, cells: { nome: "Alfa", prezzo: 2, tag: ["x"], vuota: null } }]);
-    expect(setCustomFieldValuesBodySchema.safeParse({ values: [{ key: "t", value: [{ cells: { nome: "Alfa" } }] }] }).success).toBe(true);
+  it("la vista legge le righe in `rows`; una vista di prima (senza) le ha null", () => {
+    const v = customFieldValueViewSchema.parse({ fieldId: F, key: "t", rows: [{ id: A, cells: { nome: "Alfa", prezzo: 2, tag: ["x"], vuota: null } }] });
+    expect([v.value, v.rows]).toEqual([null, [{ id: A, cells: { nome: "Alfa", prezzo: 2, tag: ["x"], vuota: null } }]]);
+    expect(customFieldValueViewSchema.parse({ fieldId: F, key: "t" }).rows).toBeNull();
+  });
+
+  it("la patch: esattamente uno fra value e rows; le righe nuove senza id", () => {
+    const ok = (e: object) => setCustomFieldValuesBodySchema.safeParse({ values: [{ key: "t", ...e }] }).success;
+    expect(ok({ rows: [{ cells: { nome: "Alfa" } }] })).toBe(true);
+    expect(ok({ rows: null })).toBe(true);
+    expect(ok({ value: null })).toBe(true);
+    expect(ok({})).toBe(false);
+    expect(ok({ value: "x", rows: [] })).toBe(false);
+    // Le righe non sono un valore.
+    expect(ok({ value: [{ cells: {} }] })).toBe(false);
+  });
+
+  it("entryContent: le righe per una tabella, il valore per gli altri", () => {
+    expect(entryContent("table", { rows: [] })).toEqual({ ok: true, content: [] });
+    expect(entryContent("table", { value: null })).toEqual({ ok: false });
+    expect(entryContent("text", { rows: null })).toEqual({ ok: false });
+    expect(entryContent("text", { value: "x" })).toEqual({ ok: true, content: "x" });
+    expect(wireOf("table", [{ id: A, cells: {} }])).toEqual({ value: null, rows: [{ id: A, cells: {} }] });
+    expect(wireOf("table", null)).toEqual({ value: null, rows: null });
+    expect(wireOf("person", A)).toEqual({ value: A, rows: null });
   });
 
   it("la storia di una tabella porta i conteggi, non le righe (D6); gli altri tipi i valori", () => {

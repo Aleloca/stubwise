@@ -111,13 +111,21 @@ salvati e flussi delle automazioni).
   perde niente) ma escono dalla vista; una scrittura che le nomina è
   `invalid_value`; una scrittura della riga le conserva dal valore di prima,
   per `id` di riga.
-- **Sul filo**: `customFieldValueSchema` guadagna la riga di tabella
-  nell'unione. ⚠️ Non è additivo per un client VECCHIO che parsa la task
-  (l'unione di prima rifiuta un array di oggetti, e salta la vista intera):
-  il desktop web esce col caddy; il Mac va ricostruito (`package:mac`); la
-  mobile (un solo utente, da rifare) non legge i campi personalizzati.
-  *Alternativa:* la tabella come stringa JSON: niente rottura, ma la API
-  pubblica peggiora per sempre.
+- **Sul filo (scelta B di 46, 15 dic 2026, dopo `api:check`)**: le righe NON
+  stanno in `value` (allargare l'unione rompeva il contratto pubblico) ma in
+  una proprietà nuova, **`rows`**, accanto:
+  - vista del valore: `value` null e `rows` con le righe per una tabella;
+    `rows` null per gli altri tipi e per una tabella senza righe;
+  - vista della bozza: `rows` con le righe; `value` (obbligatorio da prima)
+    è `[]` per una tabella;
+  - scrittura (`PATCH …/fields`, e le bozze di `writeFieldDrafts`): ogni voce
+    ha ESATTAMENTE uno fra `value` e `rows` (lo schema condiviso
+    `customFieldValueEntrySchema`), `rows` solo su un campo tabella e `value`
+    solo sugli altri (`entryContent`, altrimenti `invalid_value`);
+  - il DB salva le righe in `value` (jsonb) come prima: la forma B è solo sul
+    filo (`wireOf`).
+  Il cambio esce additivo da `api:check` senza eccezioni; nessun client vecchio
+  si rompe.
 
 **D5 · Bozze.** *Proposta:* sì per entrambi, stesse regole (la 4b deve poter
 proporre una tabella dei concorrenti): una bozza persona passa da D1, una
@@ -132,7 +140,7 @@ bozza tabella da D4; la conferma rivalida tutto adesso.
   righe → 4 righe». Le celle si vedono nel campo.
 
 **D7 · Scrittura in blocco.** *Proposta:* la tabella si scrive intera con la
-`PATCH …/fields` che c'è già (task e traguardi), che è già «in blocco».
+`PATCH …/fields` che c'è già (task e traguardi, con `rows`), che è già «in blocco».
 Nessuna rotta per riga nella v1: due persone sulla stessa tabella → vince
 l'ultima, come per ogni campo (limite dichiarato). *Alternativa:* rotte per
 riga (aggiungi, modifica, sposta, togli) con `ifMatch`: più superficie
@@ -173,13 +181,25 @@ applica D1, D3, D4, D6 con le funzioni condivise.
 ricerca, e la 1e non la apre (resta la «scelta di Claude» del design per una
 fetta a sé).
 
+## Invarianti della 1e (approvate da 46)
+
+- Una persona in un campo o in una cella è attiva, con accesso al progetto,
+  mai Claude né una chiave; quella che il valore ha già resta valida.
+- Chi guarda riceve il segnaposto per chi non conosce, in vista, bozze, storia
+  e webhook; un segnaposto in una scrittura è sempre 400 (nessuna eccezione).
+- Una tabella si scrive intera: con due persone sulla stessa tabella **vince
+  l'ultima scrittura** (dichiarato, D7); le rotte per riga stanno nel registro
+  dei rimandi.
+- Le righe di una tabella viaggiano in `rows`, mai in `value` (D4, scelta B).
+
 ## Struttura dei file
 
 - `packages/shared/src/schemas/custom-fields.ts`: tipi, `config.columns`
   (risposta e ingresso), `checkCustomFieldConfig` per `table` (colonne come
   le opzioni) e la config delle colonne; test accanto.
-- `packages/shared/src/schemas/custom-field-values.ts`: la riga di tabella
-  nell'unione, `checkCustomFieldValue` per `person` (forma: uuid, mai
+- `packages/shared/src/schemas/custom-field-values.ts`: `rows` nelle viste,
+  `customFieldValueEntrySchema` (uno fra `value` e `rows`), `entryContent` e
+  `wireOf`, `checkCustomFieldValue` per `person` (forma: uuid, mai
   `hidden-…`) e `table` (D4); restituisce anche gli id di persona NUOVI da
   verificare (`personIds`), così la regola D1, che vuole il DB, sta nel
   server e nel finto senza duplicare la forma; test accanto.

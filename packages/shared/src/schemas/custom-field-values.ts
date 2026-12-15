@@ -32,22 +32,19 @@ export type CustomFieldCellValue = z.infer<typeof customFieldCellValueSchema>;
 export const customFieldTableRowSchema = z.object({ id: z.string(), cells: z.record(z.string(), customFieldCellValueSchema.nullable()) });
 export type CustomFieldTableRow = z.infer<typeof customFieldTableRowSchema>;
 
+/** Una riga in INGRESSO: una nuova senza `id` (lo dà il server). */
+export const customFieldTableRowInputSchema = z.object({ id: z.string().optional(), cells: z.record(z.string(), customFieldCellValueSchema.nullable()).default({}) });
+export type CustomFieldTableRowInput = z.input<typeof customFieldTableRowInputSchema>;
+
 /**
- * Un valore sul filo: testo, numero, sì/no, elenco di id (scelta multipla), le
- * righe di una tabella (1e). ⚠️ La riga di tabella non è additiva per un
- * client che parsa con l'unione di prima (D4, decisione di 46).
+ * Un valore sul filo: testo, numero, sì/no, elenco di id (scelta multipla).
+ * Le righe di una TABELLA non stanno qui ma in `rows`, accanto (1e, D4 scelta
+ * B di 46): così il cambio è additivo per chi legge già `value`.
  */
-export const customFieldValueSchema = z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.array(customFieldTableRowSchema)]);
+export const customFieldValueSchema = z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]);
 export type CustomFieldValue = z.infer<typeof customFieldValueSchema>;
-/** Lo stesso in INGRESSO: le righe nuove di una tabella senza `id`. */
-export const customFieldValueInputSchema = z.union([
-  z.string(),
-  z.number(),
-  z.boolean(),
-  z.array(z.string()),
-  z.array(z.object({ id: z.string().optional(), cells: z.record(z.string(), customFieldCellValueSchema.nullable()) })),
-]);
-export type CustomFieldValueInput = z.infer<typeof customFieldValueInputSchema>;
+/** Quello che si salva (jsonb) e si controlla: un valore, o le righe di una tabella. */
+export type StoredCustomFieldValue = CustomFieldValue | CustomFieldTableRow[];
 
 const httpUrl = (max: number) =>
   z
@@ -79,8 +76,10 @@ export const customFieldDraftMetaInputSchema = z.object({
 export const customFieldValueViewSchema = z.object({
   fieldId: z.uuid(),
   key: z.string(),
-  /** Il confermato; null se c'è solo la bozza. */
+  /** Il confermato; null se c'è solo la bozza, e sempre per una tabella (sta in `rows`). */
   value: customFieldValueSchema.nullable().default(null),
+  /** Le righe confermate di una tabella (1e); null per gli altri tipi e per una tabella senza righe. */
+  rows: z.array(customFieldTableRowSchema).nullable().default(null),
   updatedAt: z.iso.datetime().nullable().default(null),
   updatedById: personRefSchema.nullable().default(null),
   /** C'è una bozza da confermare (chi e quando); il contenuto sta in `…/fields/drafts`. */
@@ -92,7 +91,10 @@ export type CustomFieldValueView = z.infer<typeof customFieldValueViewSchema>;
 export const customFieldDraftViewSchema = z.object({
   fieldId: z.uuid(),
   key: z.string(),
+  /** La bozza; per una tabella `[]` (le righe stanno in `rows`: il campo resta quello di prima). */
   value: customFieldValueSchema,
+  /** Le righe della bozza di una tabella (1e); null per gli altri tipi. */
+  rows: z.array(customFieldTableRowSchema).nullable().default(null),
   meta: customFieldDraftMetaSchema,
   byId: personRefSchema.nullable().default(null),
   at: z.iso.datetime(),
@@ -103,10 +105,24 @@ export type CustomFieldDraftsView = z.infer<typeof customFieldDraftsViewSchema>;
 
 const distinctKeys = (keys: string[]) => new Set(keys).size === keys.length;
 
+/**
+ * Una voce di scrittura (1e, D4 scelta B di 46): `value` per i tipi semplici,
+ * `rows` per una tabella; ESATTAMENTE uno dei due (`null` toglie). Quale va
+ * con quale campo lo controlla chi scrive (`invalid_value`).
+ */
+export const customFieldValueEntrySchema = z
+  .object({
+    key: customFieldKeySchema,
+    value: customFieldValueSchema.nullable().optional(),
+    rows: z.array(customFieldTableRowInputSchema).nullable().optional(),
+  })
+  .refine((e) => (e.value !== undefined) !== (e.rows !== undefined), { message: "exactly one of value and rows" });
+export type CustomFieldValueEntry = z.input<typeof customFieldValueEntrySchema>;
+
 /** `PATCH /api/tasks/:ticketId/fields` (D3): per chiave, solo le mandate; `null` toglie. Tutto o niente. */
 export const setCustomFieldValuesBodySchema = z.object({
   values: z
-    .array(z.object({ key: customFieldKeySchema, value: customFieldValueInputSchema.nullable() }))
+    .array(customFieldValueEntrySchema)
     .min(1)
     .max(MAX_CUSTOM_VALUES_PATCH)
     .refine((v) => distinctKeys(v.map((e) => e.key)), { message: "keys must be distinct" }),
@@ -204,7 +220,7 @@ function isIsoDate(v: string): boolean {
  * nel valore di prima) che chi scrive deve far verificare (1e, D1: la regola
  * vuole il database, sta nel server e nel finto).
  */
-export type ValueCheck = { ok: true; value: CustomFieldValue | null; personIds: string[] } | { ok: false; reason: "invalid_value" | "unknown_option" };
+export type ValueCheck = { ok: true; value: StoredCustomFieldValue | null; personIds: string[] } | { ok: false; reason: "invalid_value" | "unknown_option" };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const randomId = () => globalThis.crypto.randomUUID();
@@ -225,7 +241,7 @@ export function checkCustomFieldValue(
   return r.ok ? { ...r, personIds: r.personIds ?? [] } : r;
 }
 
-type Inner = { ok: true; value: CustomFieldValue | null; personIds?: string[] } | { ok: false; reason: "invalid_value" | "unknown_option" };
+type Inner = { ok: true; value: StoredCustomFieldValue | null; personIds?: string[] } | { ok: false; reason: "invalid_value" | "unknown_option" };
 
 function checkScalarOrTable(field: { type: CustomFieldType; config: CustomFieldConfig }, value: unknown, current: unknown, newId: () => string): Inner {
   const bad: Inner = { ok: false, reason: "invalid_value" };
@@ -373,4 +389,22 @@ export function mapPersonIdsOfValue<T>(field: { type: CustomFieldType; config: C
 export function customFieldChangeValues(type: CustomFieldType, from: unknown, to: unknown): { from: unknown; to: unknown } | { fromRows: number; toRows: number } {
   if (type === "table") return { fromRows: rowsOf(from).length, toRows: rowsOf(to).length };
   return { from: from ?? null, to: to ?? null };
+}
+
+/**
+ * Il contenuto di una voce per il suo campo (1e, D4 scelta B): le righe per
+ * una tabella, il valore per gli altri; quello sbagliato è `null` = non va
+ * (`invalid_value`). `undefined` vuol dire «assente».
+ */
+export function entryContent(type: CustomFieldType, entry: { value?: unknown; rows?: unknown }): { ok: true; content: unknown } | { ok: false } {
+  const given = type === "table" ? entry.rows : entry.value;
+  const other = type === "table" ? entry.value : entry.rows;
+  if (given === undefined || other !== undefined) return { ok: false };
+  return { ok: true, content: given };
+}
+
+/** Il valore salvato messo sul filo (1e, D4 scelta B): `value` per i tipi semplici, `rows` per una tabella. */
+export function wireOf(type: CustomFieldType, stored: unknown): { value: CustomFieldValue | null; rows: CustomFieldTableRow[] | null } {
+  if (type === "table") return { value: null, rows: Array.isArray(stored) && stored.length > 0 ? (stored as CustomFieldTableRow[]) : null };
+  return { value: (stored ?? null) as CustomFieldValue | null, rows: null };
 }

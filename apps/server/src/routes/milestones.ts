@@ -17,7 +17,7 @@ import { milestones, tickets, ticketStatusSql } from "@stubwise/db";
 import { apiError } from "../errors.js";
 import { authErrorResponses, errorSchema, isUniqueViolation } from "./shared.js";
 import { createMilestone, deleteMilestone } from "../services/milestones.js";
-import { customFieldValuesForMilestones } from "../services/custom-field-values.js";
+import { customFieldValuesForMilestones, type ValueViewer } from "../services/custom-field-values.js";
 import { registerPersonMask } from "../services/people-known.js";
 
 /** Le persone nelle risposte dei traguardi (Wilco 1d): chi ha scritto un valore o una bozza, l'autore di una voce della storia. */
@@ -79,8 +79,8 @@ function toPublicMilestoneWithCounts(
 }
 
 /** I valori dei campi di UN traguardo (Wilco 1d, D7). */
-async function fieldsOf(db: Db, id: string) {
-  return (await customFieldValuesForMilestones(db, [id])).get(id) ?? [];
+async function fieldsOf(db: Db, viewer: ValueViewer, id: string) {
+  return (await customFieldValuesForMilestones(db, viewer, [id])).get(id) ?? [];
 }
 
 /**
@@ -124,13 +124,14 @@ async function countsForMilestone(
  */
 export async function loadMilestoneWithCounts(
   db: Db,
+  viewer: ValueViewer,
   id: string,
   counted: SQL | undefined,
 ): Promise<z.infer<typeof milestoneWithCountsSchema> | null> {
   const [row] = await db.select().from(milestones).where(eq(milestones.id, id));
   if (!row) return null;
   const counts = await countsForMilestone(db, id, counted);
-  return toPublicMilestoneWithCounts(row, counts, await fieldsOf(db, id));
+  return toPublicMilestoneWithCounts(row, counts, await fieldsOf(db, viewer, id));
 }
 
 /**
@@ -243,7 +244,7 @@ export async function milestoneRoutes(instance: FastifyInstance): Promise<void> 
       }
 
       // I valori dei campi di TUTTI i traguardi in una query (D7), non una per traguardo.
-      const fields = await customFieldValuesForMilestones(app.db, rows.map((r) => r.id));
+      const fields = await customFieldValuesForMilestones(app.db, request.user!, rows.map((r) => r.id));
       return rows.map((row) =>
         toPublicMilestoneWithCounts(row, countsByMilestone.get(row.id) ?? emptyCounts(), fields.get(row.id) ?? []),
       );
@@ -260,7 +261,7 @@ export async function milestoneRoutes(instance: FastifyInstance): Promise<void> 
       },
     },
     async (request, reply) => {
-      const result = await loadMilestoneWithCounts(app.db, request.params.id, countedTickets(request));
+      const result = await loadMilestoneWithCounts(app.db, request.user!, request.params.id, countedTickets(request));
       if (!result) return apiError(reply, 404, "milestone_not_found", "Milestone not found");
       return result;
     },
@@ -314,7 +315,7 @@ export async function milestoneRoutes(instance: FastifyInstance): Promise<void> 
           return apiError(reply, 404, "milestone_not_found", "Milestone not found");
         }
         const counts = await countsForMilestone(app.db, id, countedTickets(request));
-        return toPublicMilestoneWithCounts(updated[0]!, counts, await fieldsOf(app.db, id));
+        return toPublicMilestoneWithCounts(updated[0]!, counts, await fieldsOf(app.db, request.user!, id));
       } catch (error) {
         if (isUniqueViolation(error)) {
           return apiError(reply, 409, "milestone_exists", "A milestone with this name already exists in the project");

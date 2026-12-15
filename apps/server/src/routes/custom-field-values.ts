@@ -74,7 +74,7 @@ export async function customFieldValueRoutes(instance: FastifyInstance): Promise
       },
       schema: { params, response: { 200: customFieldDraftsViewSchema, ...errors } },
     },
-    async (request) => ({ drafts: await customFieldDraftsOf(app.db, request.params.ticketId) }),
+    async (request) => ({ drafts: await customFieldDraftsOf(app.db, request.user!, request.params.ticketId) }),
   );
 
   app.patch(
