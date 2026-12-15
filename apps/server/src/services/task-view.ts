@@ -438,10 +438,11 @@ export async function clientRefsOf(db: Db, ids: readonly (string | null)[]): Pro
   const unique = [...new Set(ids.filter((id): id is string => id !== null))];
   if (unique.length === 0) return new Map();
   const rows = await db
-    .select({ id: projectClients.id, name: projectClients.name, archivedAt: projectClients.archivedAt })
+    .select({ id: projectClients.id, name: projectClients.name, archivedAt: projectClients.archivedAt, roles: projectClients.roles })
     .from(projectClients)
     .where(inArray(projectClients.id, unique));
-  return new Map(rows.map((r) => [r.id, { id: r.id, name: r.name, archived: r.archivedAt !== null }]));
+  // I ruoli (Wilco 3, D5): il riferimento dice anche se è un cliente, un fornitore o un partner.
+  return new Map(rows.map((r) => [r.id, { id: r.id, name: r.name, archived: r.archivedAt !== null, roles: r.roles }]));
 }
 
 /** I tipi di task delle task (Wilco 1a), con il segno «archiviato»: UNA query per pagina. */

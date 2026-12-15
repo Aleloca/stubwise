@@ -279,6 +279,12 @@ export async function createTask(
       .where(and(eq(projectStatuses.projectId, body.projectId), eq(projectStatuses.family, "todo")))
       .orderBy(asc(projectStatuses.position))
       .limit(1);
+    // Il cliente di progetto (4 dic 2026), già validato. Senza clientId nel
+    // body, una task nata da una richiesta eredita il cliente della richiesta
+    // se è ancora vivo (decisione del 5 dic 2026); un clientId esplicito, anche
+    // `null`, vince. Nell'INSERT (Wilco 3, D12): `task.created` lo porta già.
+    const clientId =
+      body.clientId !== undefined ? body.clientId : body.requestId ? await inheritedClientOfRequest(tx, body.requestId) : null;
     // `createTicket` apre una transazione sua: dentro `tx` diventa un savepoint.
     // Pubblica anche `task.assigned` a chi la riceve da `viewer` (aperta).
     const ticket = await createTicket(tx as unknown as Db, {
@@ -299,14 +305,8 @@ export async function createTask(
       ...(body.plannedWeek ? { plannedWeek: isoWeekToMonday(body.plannedWeek) } : {}),
       // Nell'INSERT (review della #215): `task.created` porta già il tipo.
       ...(taskType.set.taskTypeId ? { taskTypeId: taskType.set.taskTypeId } : {}),
+      ...(clientId ? { clientId } : {}),
     });
-    // Il cliente di progetto (4 dic 2026), già validato: nella stessa transazione.
-    // Senza clientId nel body, una task nata da una richiesta eredita il
-    // cliente della richiesta se è ancora vivo (decisione del 5 dic 2026);
-    // un clientId esplicito, anche `null`, vince.
-    const clientId =
-      body.clientId !== undefined ? body.clientId : body.requestId ? await inheritedClientOfRequest(tx, body.requestId) : null;
-    if (clientId) await tx.update(tickets).set({ clientId }).where(eq(tickets.id, ticket.id));
     // Chi crea vede la task (l'ha chiesta lui); l'assegnatario segue solo se la vede.
     await follow(tx, ticket.id, [
       viewer.id,

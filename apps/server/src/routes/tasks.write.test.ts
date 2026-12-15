@@ -4,6 +4,7 @@ import {
   backlogItemTickets,
   backlogJobs,
   departmentMembers,
+  dataEvents,
   departments,
   driveFolders,
   projectClients,
@@ -13,7 +14,7 @@ import {
   ticketFollowers,
   tickets, ticketStatusSql, ticketColumns } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
-import { addDepartmentMember, seedBacklogItem, seedDepartment, seedRepository, startTestDb } from "@stubwise/db/testing";
+import { addDepartmentMember, seedBacklogItem, seedDepartment, seedKeyWebhook, seedRepository, startTestDb } from "@stubwise/db/testing";
 import { stalledTaskViewSchema, taskViewSchema } from "@stubwise/shared";
 import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
@@ -325,6 +326,16 @@ describe("il cliente sulla task", () => {
     expect(taskViewSchema.parse(cleared.json()).client).toBeNull();
     const set = await send("PATCH", `/api/tasks/${task.id}`, { clientId: acme });
     expect(taskViewSchema.parse(set.json()).client).toMatchObject({ id: acme });
+  });
+
+  it("Wilco 3 (D12, rimando della 1a): creare con un'azienda fa UN solo evento, `task.created`, e la vista porta i ruoli", async () => {
+    await seedKeyWebhook(testDb.db, { events: ["task.created", "task.updated"] });
+    const acme = await seedClient(projectId, "Evento");
+    await testDb.db.update(projectClients).set({ roles: ["client", "supplier"] }).where(eq(projectClients.id, acme));
+    const task = await createTask({ clientId: acme });
+    expect(task.client).toMatchObject({ id: acme, roles: ["client", "supplier"] });
+    const events = await testDb.db.select({ type: dataEvents.type }).from(dataEvents).where(eq(dataEvents.objectId, task.id));
+    expect(events.map((e) => e.type)).toEqual(["task.created"]);
   });
 
   it("un cliente di un ALTRO progetto: 400 `invalid_client`, e niente scritto (patch, nuova task, bulk)", async () => {

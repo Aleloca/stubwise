@@ -51,7 +51,7 @@ const call = (cookie: string, method: Method, url: string, payload?: unknown) =>
 const as = (u: U, method: Method, url: string, payload?: unknown) => call(u.headers.cookie, method, url, payload);
 const base = (p = projectId) => `/api/projects/${p}/clients`;
 
-type Client = { id: string; name: string; rootFolderId: string; responsibleUserId: string | null; archivedAt: string | null; contacts: { id: string; kind: string; value: string }[] | null };
+type Client = { id: string; name: string; rootFolderId: string; roles: string[]; responsibleUserId: string | null; archivedAt: string | null; contacts: { id: string; kind: string; value: string }[] | null };
 let seq = 0;
 const unique = (name: string) => `${name} ${++seq}`;
 async function create(u: U, body: Record<string, unknown>, p = projectId): Promise<Client> {
@@ -262,3 +262,80 @@ describe("modificare, archiviare, contatti", () => {
     expect((res.json() as { items: Client[] }).items.find((x) => x.id === c.id)!.contacts).toHaveLength(1);
   });
 });
+
+// Wilco 3 (15 dic 2026, piano `docs/plans/2026-12-15-wilco-3-aziende-plan.md`):
+// le AZIENDE del progetto con i ruoli (D1–D5).
+describe("Wilco 3: le aziende con i ruoli", () => {
+  const rootOf = async (folderId: string) => {
+    const [folder] = await t.db.select().from(driveFolders).where(eq(driveFolders.id, folderId));
+    const [parent] = await t.db.select().from(driveFolders).where(eq(driveFolders.id, folder!.parentId!));
+    return parent!;
+  };
+  const freshProject = async () => {
+    const [p] = await t.db.insert(projects).values({ name: "Aziende", slug: `aziende-${randomUUID().slice(0, 6)}`, ingestionKey: randomUUID() }).returning();
+    await addMember(app, p!.id, lead.id, "project_lead");
+    return p!.id;
+  };
+
+  it("senza ruoli un'azienda nasce cliente, sotto «Clienti» (come prima)", async () => {
+    const c = await create(lead, { name: unique("Senza ruoli") });
+    expect(c.roles).toEqual(["client"]);
+    expect((await rootOf(c.rootFolderId)).name).toBe("Clienti");
+  });
+
+  it("i ruoli in ordine canonico; la cartella sotto il PRIMO («Fornitori» per fornitore e partner, «Partner» per un partner)", async () => {
+    const p = await freshProject();
+    const both = await create(lead, { name: "Vetreria", roles: ["partner", "supplier"] }, p);
+    expect(both.roles).toEqual(["supplier", "partner"]);
+    expect(await rootOf(both.rootFolderId)).toMatchObject({ name: "Fornitori", parentId: null });
+    const partner = await create(lead, { name: "Agenzia", roles: ["partner"] }, p);
+    expect((await rootOf(partner.rootFolderId)).name).toBe("Partner");
+    expect((await logOf(both.id))[0]!.data).toMatchObject({ params: { roles: ["supplier", "partner"] } });
+  });
+
+  it("un fornitore e un partner creati insieme a più riprese: una sola «Fornitori» e una sola «Partner»", async () => {
+    const p = await freshProject();
+    const bodies = [
+      { name: "F1", roles: ["supplier"] },
+      { name: "F2", roles: ["supplier"] },
+      { name: "P1", roles: ["partner"] },
+      { name: "P2", roles: ["partner"] },
+    ];
+    const res = await Promise.all(bodies.map((b) => as(lead, "POST", base(p), b)));
+    expect(res.map((r) => r.statusCode), res.map((r) => r.body).join("\n")).toEqual([201, 201, 201, 201]);
+    const roots = await t.db.select().from(driveFolders).where(and(eq(driveFolders.projectId, p), isNull(driveFolders.parentId), isNull(driveFolders.deletedAt)));
+    expect(roots.map((r) => r.name).sort()).toEqual(["Fornitori", "Partner"]);
+  });
+
+  it("ruoli vuoti o ignoti: 400 dalla validazione; ripetuti: 400 `invalid_roles`; nulla scritto", async () => {
+    const name = unique("Ruoli sbagliati");
+    expect((await as(lead, "POST", base(), { name, roles: [] })).statusCode).toBe(400);
+    expect((await as(lead, "POST", base(), { name, roles: ["vendor"] })).statusCode).toBe(400);
+    const dup = await as(lead, "POST", base(), { name, roles: ["supplier", "supplier"] });
+    expect(dup.statusCode).toBe(400);
+    expect((dup.json() as { code: string }).code).toBe("invalid_roles");
+    expect((await list(lead)).some((c) => c.name === name)).toBe(false);
+  });
+
+  it("cambiare i ruoli: l'insieme intero, una voce coi ruoli di prima e di dopo, e la cartella NON si sposta (D3)", async () => {
+    const c = await create(lead, { name: unique("Diventa fornitore") });
+    const before = await rootOf(c.rootFolderId);
+    const res = await as(lead, "PATCH", `${base()}/${c.id}`, { roles: ["supplier", "client"] });
+    expect(res.statusCode, res.body).toBe(200);
+    expect((res.json() as Client).roles).toEqual(["client", "supplier"]);
+    expect((await rootOf(c.rootFolderId)).id).toBe(before.id);
+    const updated = (await logOf(c.id)).filter((e) => e.type === "project.client_updated");
+    expect(updated.at(-1)!.data).toMatchObject({ params: { rolesBefore: ["client"], rolesAfter: ["client", "supplier"] } });
+    // Gli stessi ruoli in un altro ordine: nessun cambio, nessuna voce.
+    expect((await as(lead, "PATCH", `${base()}/${c.id}`, { roles: ["supplier", "client"] })).statusCode).toBe(200);
+    expect((await logOf(c.id)).filter((e) => e.type === "project.client_updated")).toHaveLength(updated.length);
+    expect((await as(lead, "PATCH", `${base()}/${c.id}`, { roles: [] })).statusCode).toBe(400);
+  });
+
+  it("un Developer non cambia i ruoli: 403, e restano", async () => {
+    const c = await create(lead, { name: unique("Fissa") });
+    expect((await as(dev, "PATCH", `${base()}/${c.id}`, { roles: ["partner"] })).statusCode).toBe(403);
+    expect((await list(lead)).find((x) => x.id === c.id)!.roles).toEqual(["client"]);
+  });
+});
+
