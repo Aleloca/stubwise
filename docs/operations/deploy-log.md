@@ -9809,3 +9809,37 @@ deploy o di un rollback che la tocca.
   stringa libera, nessun 500), e la `tickets_data_event` nuova resta nel DB
   (aggiunge `customFields` ai `changes` solo per le task con valori, che il
   server vecchio non crea).
+
+- **«Wilco, fetta 1d: i valori dei campi personalizzati sui traguardi» (15 dic 2026)**:
+  ramo `feat/wilco-1d-traguardi`, PR #218. Design §B di
+  `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-14-wilco-1d-traguardi-plan.md`, regole
+  `docs/invariants/custom-fields.md`. I valori dei gruppi «traguardi» nella
+  stessa `custom_field_values` (un bersaglio: task o traguardo); rotte
+  `…/api/milestones/:id/fields` (scrittura con `tickets.edit`),
+  `…/fields/drafts` (non fidato) e `…/activity` (la storia dei soli campi,
+  tabella `milestone_events`); `customFields` nelle risposte dei traguardi;
+  la pagina del traguardo nel desktop (`/p/<codice>/milestones/<id>`).
+  Nessun webhook per i traguardi (arriva con la fetta delle API).
+  L'«Annulla» di un traguardo creato da Claude rifiuta se ha valori o storia.
+
+  **Migrazione 0268**: aggiunge `milestone_id` a `custom_field_values`,
+  **toglie il NOT NULL da `ticket_id`** (CHECK: esattamente un bersaglio),
+  un UNIQUE `(id, project_id)` su `milestones` per la FK composta, l'enum
+  `milestone_event_kind` (nasce col suo valore, niente `ADD VALUE`) e la
+  tabella `milestone_events`; ridefinisce la funzione dei trigger della 0267
+  perché pubblichi solo le righe con `ticket_id`. Nessuna DML, nessuna env,
+  nessun changeset. Lock brevi su `milestones` e `custom_field_values`,
+  entrambe piccole; `tickets` non è toccata.
+
+  **Ordine**: backup del DB, poi **`server`** (healthy e 0268 applicata:
+  colonna `milestone_id`, tabella `milestone_events`), poi **`caddy`**. Il
+  worker non cambia.
+
+  **Rollback**: discesa d'immagine di server e caddy, insieme, alla 1c
+  (`pre-218`): sicura. Il server della 1c legge i valori solo per
+  `ticket_id`, quindi le righe dei traguardi restano nel DB, invisibili
+  finché non si risale; la colonna resta nullable e la funzione dei trigger
+  della 0268 è innocua anche per lui. Limite: sul server della 1c l'«Annulla»
+  di un traguardo creato da Claude non guarda i valori, e la cascata li
+  cancella.
