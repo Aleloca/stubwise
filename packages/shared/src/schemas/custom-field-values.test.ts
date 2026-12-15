@@ -122,12 +122,23 @@ describe("parseDecimalInput (review della #217, K2)", () => {
     expect(parseDecimalInput("1.234.567")).toBe(1234567);
     expect(parseDecimalInput(" -3 ")).toBe(-3);
     expect(parseDecimalInput("1 200,5")).toBe(1200.5);
+    expect(parseDecimalInput("1.234")).toBe(1.234);
+    expect(parseDecimalInput("1,234,567.25")).toBe(1234567.25);
+    expect(parseDecimalInput("1 234 567")).toBe(1234567);
+    expect(parseDecimalInput(",5")).toBe(0.5);
+    expect(parseDecimalInput("-12.500,50")).toBe(-12500.5);
   });
 
   it("non è un numero: null (chi chiama non lo manda)", () => {
     expect(parseDecimalInput("abc")).toBeNull();
     expect(parseDecimalInput("1,2,3.4,5")).toBeNull();
     expect(parseDecimalInput("12e3")).toBeNull();
+    // N1: le migliaia solo a gruppi di 3.
+    expect(parseDecimalInput("1,2,3")).toBeNull();
+    expect(parseDecimalInput("1.5.2026")).toBeNull();
+    expect(parseDecimalInput("1 2 3")).toBeNull();
+    expect(parseDecimalInput("12.50,5")).toBeNull();
+    expect(parseDecimalInput("1,234.5.6")).toBeNull();
     expect(parseDecimalInput("")).toBeNull();
   });
 });

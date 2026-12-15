@@ -1612,7 +1612,8 @@
       "title": "Campi",
       "loading": "Carico i campi…",
       "loadError": "Non è stato possibile caricare i campi.",
-      "retry": "Riprova"
+      "retry": "Riprova",
+      "draftLoadError": "Impossibile caricare la bozza."
     }
   },
   "newTask": {

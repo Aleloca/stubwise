@@ -98,7 +98,9 @@ BEGIN
 	IF NOT FOUND THEN RETURN; END IF;
 	IF EXISTS (
 		SELECT 1 FROM "data_events" e
-		WHERE e."object_id" = p_ticket AND e."type" = 'task.updated' AND e."txid" = txid_current()
+		-- `dispatched_at IS NULL` fa entrare nell'indice parziale `data_events_pending_idx` (review della
+		-- #217, N3): le righe della transazione in corso non sono mai smistate, la logica non cambia.
+		WHERE e."dispatched_at" IS NULL AND e."object_id" = p_ticket AND e."type" = 'task.updated' AND e."txid" = txid_current()
 			AND e."payload" -> 'changes' = '["customFields"]'::jsonb
 	) THEN
 		RETURN;

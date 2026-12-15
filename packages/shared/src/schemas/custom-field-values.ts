@@ -124,31 +124,49 @@ export function decimalsOf(n: number): number {
 }
 
 /**
- * Un numero scritto da una persona (review della #217, K2), col punto o la
- * virgola come separatore dei decimali: «1,5», «1.5», «12.500,50», «12,500.50».
- * Con entrambi i segni, l'ULTIMO è quello dei decimali e l'altro separa le
- * migliaia; con uno solo ripetuto, separa le migliaia; uno solo, una volta, è
- * dei decimali. Gli spazi non contano. `null` se non è un numero (il campo
- * vuoto lo decide chi chiama: vuol dire togliere il valore).
+ * Un numero scritto da una persona (review della #217, K2 e N1), col punto o
+ * la virgola come separatore dei decimali: «1,5», «1.5», «12.500,50»,
+ * «12,500.50», «12 500,5». Le migliaia si separano SOLO a gruppi di 3 cifre:
+ * - un separatore usato una volta sola è dei decimali («1.234» è 1,234);
+ * - un separatore ripetuto, o gli spazi, separano le migliaia: «1.234.567»;
+ * - con entrambi i segni, l'ULTIMO (una volta sola) è dei decimali e l'altro
+ *   separa le migliaia.
+ * Gruppi non da 3 («1,2,3», «1.5.2026», «1 2 3») non sono un numero. `null`
+ * se non è un numero (il campo vuoto lo decide chi chiama: vuol dire togliere).
  */
 export function parseDecimalInput(text: string): number | null {
-  const s = text.replace(/[\s\u00a0']/g, "");
-  if (!/^[-+]?[0-9][0-9.,]*$/.test(s) && !/^[-+]?[.,][0-9]+$/.test(s)) return null;
-  const lastDot = s.lastIndexOf(".");
-  const lastComma = s.lastIndexOf(",");
-  let normalized: string;
-  if (lastDot >= 0 && lastComma >= 0) {
-    const decimal = lastDot > lastComma ? "." : ",";
-    const thousands = decimal === "." ? "," : ".";
-    if (s.split(decimal).length > 2) return null;
-    normalized = s.split(thousands).join("").replace(decimal, ".");
+  const trimmed = text.trim();
+  const sign = /^[-+]/.test(trimmed) ? trimmed[0] : "";
+  const body = sign ? trimmed.slice(1) : trimmed;
+  const groups = (sep: string) => new RegExp(`^\\d{1,3}(?:${sep === " " ? " " : `\\${sep}`}\\d{3})+`);
+  let normalized: string | null = null;
+  if (/\s/.test(body)) {
+    // Gli spazi separano le migliaia (a gruppi di 3), poi al più un separatore dei decimali.
+    const m = body.match(/^(\d{1,3}(?: \d{3})+)(?:[.,](\d+))?$/);
+    if (m) normalized = m[1]!.replace(/ /g, "") + (m[2] ? `.${m[2]}` : "");
   } else {
-    const sep = lastDot >= 0 ? "." : lastComma >= 0 ? "," : null;
-    if (sep === null) normalized = s;
-    else if (s.split(sep).length > 2) normalized = s.split(sep).join("");
-    else normalized = s.replace(sep, ".");
+    const dots = body.split(".").length - 1;
+    const commas = body.split(",").length - 1;
+    if (dots === 0 && commas === 0) {
+      if (/^\d+$/.test(body)) normalized = body;
+    } else if (dots > 0 && commas > 0) {
+      const decimal = body.lastIndexOf(".") > body.lastIndexOf(",") ? "." : ",";
+      const thousands = decimal === "." ? "," : ".";
+      const [int, frac, extra] = body.split(decimal);
+      if (extra === undefined && frac !== undefined && /^\d+$/.test(frac) && new RegExp(`${groups(thousands).source}$`).test(int!)) {
+        normalized = `${int!.split(thousands).join("")}.${frac}`;
+      }
+    } else {
+      const sep = dots > 0 ? "." : ",";
+      if (dots + commas === 1) {
+        if (/^\d*[.,]\d+$/.test(body)) normalized = body.replace(sep, ".");
+      } else if (new RegExp(`${groups(sep).source}$`).test(body)) {
+        normalized = body.split(sep).join("");
+      }
+    }
   }
-  const n = Number(normalized);
+  if (normalized === null) return null;
+  const n = Number(`${sign}${normalized}`);
   return Number.isFinite(n) ? n : null;
 }
 

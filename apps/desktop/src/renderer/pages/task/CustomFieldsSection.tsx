@@ -81,6 +81,8 @@ export function CustomFieldsSection({ task, canEdit }: { task: Task; canEdit: bo
           valueOf={valueOf}
           draftOf={draftOf}
           canEdit={canEdit}
+          draftsFailed={drafts.isError || (drafts.data !== undefined && !drafts.data.ok)}
+          retryDrafts={() => void drafts.refetch()}
         />
       ))}
     </>
@@ -93,15 +95,22 @@ function GroupBlock({
   valueOf,
   draftOf,
   canEdit,
+  draftsFailed,
+  retryDrafts,
 }: {
   task: Task;
   group: CustomFieldGroup;
   valueOf: Map<string, CustomFieldValueView>;
   draftOf: Map<string, CustomFieldDraftView>;
   canEdit: boolean;
+  draftsFailed: boolean;
+  retryDrafts: () => void;
 }) {
   const { t } = useTranslation();
+  // UNA istanza delle scritture per il gruppo, passata alle bozze (review della #217, N2): Conferma,
+  // Scarta e «Conferma tutte» si fermano insieme mentre una delle tre è in corso.
   const writes = useTaskFieldWrites();
+  const deciding = writes.confirm.isPending || writes.discard.isPending;
   const [error, setError] = useState<string | null>(null);
   const keysWithDraft = group.fields.filter((f) => draftOf.has(f.id)).map((f) => f.key);
   const confirmAll = async () => {
@@ -119,7 +128,7 @@ function GroupBlock({
           <button
             type="button"
             className={ghostButton}
-            disabled={writes.confirm.isPending}
+            disabled={deciding}
             onClick={() => void confirmAll()}
           >
             {t("taskDetail.customFields.confirmAll")}
@@ -136,6 +145,9 @@ function GroupBlock({
             value={valueOf.get(f.id)}
             draft={draftOf.get(f.id)}
             canEdit={canEdit}
+            writes={writes}
+            draftsFailed={draftsFailed}
+            retryDrafts={retryDrafts}
           />
         ))}
       </ul>
@@ -149,6 +161,7 @@ function GroupBlock({
 }
 
 type T = (key: string, opts?: Record<string, unknown>) => string;
+type Writes = ReturnType<typeof useTaskFieldWrites>;
 
 function errorText(
   t: T,
@@ -202,12 +215,18 @@ function FieldRow({
   value,
   draft,
   canEdit,
+  writes,
+  draftsFailed,
+  retryDrafts,
 }: {
   task: Task;
   field: CustomField;
   value?: CustomFieldValueView;
   draft?: CustomFieldDraftView;
   canEdit: boolean;
+  writes: Writes;
+  draftsFailed: boolean;
+  retryDrafts: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const [editing, setEditing] = useState(false);
@@ -256,7 +275,16 @@ function FieldRow({
       {editing && (
         <FieldEditor task={task} field={field} current={current} onDone={() => setEditing(false)} />
       )}
-      {draft && <DraftNote task={task} field={field} draft={draft} canEdit={canEdit} />}
+      {draft && <DraftNote task={task} field={field} draft={draft} canEdit={canEdit} writes={writes} />}
+      {/* La vista dice che c'è una bozza ma la sua lettura è fallita (review della #217, K3). */}
+      {!draft && value?.draft && draftsFailed && (
+        <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-critical">
+          {t("taskDetail.customFields.draftLoadError")}
+          <button type="button" className={ghostButton} onClick={retryDrafts}>
+            {t("taskDetail.customFields.retry")}
+          </button>
+        </p>
+      )}
     </li>
   );
 }
@@ -463,14 +491,15 @@ function DraftNote({
   field,
   draft,
   canEdit,
+  writes,
 }: {
   task: Task;
   field: CustomField;
   draft: CustomFieldDraftView;
   canEdit: boolean;
+  writes: Writes;
 }) {
   const { t, i18n } = useTranslation();
-  const writes = useTaskFieldWrites();
   const [error, setError] = useState<string | null>(null);
   const run = async (which: "confirm" | "discard") => {
     setError(null);

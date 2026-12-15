@@ -1612,7 +1612,8 @@
       "title": "Fields",
       "loading": "Loading the fields…",
       "loadError": "Couldn't load the fields.",
-      "retry": "Retry"
+      "retry": "Retry",
+      "draftLoadError": "Couldn't load the draft."
     }
   },
   "newTask": {

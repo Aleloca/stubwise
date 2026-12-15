@@ -66,7 +66,7 @@ vi.mock("../../data/queries/projectSettings", async (importOriginal) => {
 
 beforeEach(() => {
   mock.pending = false;
-  mock.drafts = { data: { ok: true, drafts: [] } };
+  mock.drafts = { data: { ok: true, drafts: [] }, isError: false, refetch: mock.refetch };
   mock.values = { data: { ok: true, values: [] }, isPending: false, isError: false, refetch: mock.refetch };
 });
 
@@ -106,7 +106,7 @@ describe("la sezione dei campi: stati", () => {
 
   it("K11 e K4: solo le bozze che la vista dice; mentre si decide, Conferma e Scarta sono fermi; una fonte non http è testo", () => {
     mock.values = { data: { ok: true, values: [value("f-text", "note", "a", true)] }, isPending: false, isError: false, refetch: mock.refetch };
-    mock.drafts = { data: { ok: true, drafts: [draftOf("f-text", "note", "b"), draftOf("f-link", "sito", "https://old.example")] } };
+    mock.drafts = { data: { ok: true, drafts: [draftOf("f-text", "note", "b"), draftOf("f-link", "sito", "https://old.example")] }, isError: false, refetch: mock.refetch };
     mock.pending = true;
     renderWithData(<CustomFieldsSection task={task} canEdit />);
     const list = screen.getByRole("list", { name: "Budget" });
@@ -116,5 +116,31 @@ describe("la sezione dei campi: stati", () => {
     expect(within(note).getByRole("button", { name: "Discard Claude's draft for Note" })).toBeDisabled();
     expect(within(note).queryByRole("link", { name: "Bad source" })).toBeNull();
     expect(note).toHaveTextContent("Bad source");
+  });
+
+  it("N2: con due bozze nel gruppo, anche «Conferma tutte» è ferma mentre si decide", () => {
+    mock.values = {
+      data: { ok: true, values: [value("f-text", "note", "a", true), value("f-num", "pezzi", 1, true)] },
+      isPending: false,
+      isError: false,
+      refetch: mock.refetch,
+    };
+    mock.drafts = { data: { ok: true, drafts: [draftOf("f-text", "note", "b"), draftOf("f-num", "pezzi", 2)] }, isError: false, refetch: mock.refetch };
+    mock.pending = true;
+    renderWithData(<CustomFieldsSection task={task} canEdit />);
+    expect(screen.getByRole("button", { name: "Confirm all drafts" })).toBeDisabled();
+  });
+
+  it("K3: se fallisce solo la lettura delle bozze, il campo col segnale lo dice, con Riprova", () => {
+    mock.values = { data: { ok: true, values: [value("f-text", "note", "a", true)] }, isPending: false, isError: false, refetch: mock.refetch };
+    mock.drafts = { data: undefined, isError: true, refetch: mock.refetch };
+    renderWithData(<CustomFieldsSection task={task} canEdit />);
+    const note = within(screen.getByRole("list", { name: "Budget" })).getByRole("listitem", { name: "Note" });
+    const alert = within(note).getByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't load the draft.");
+    mock.refetch.mockClear();
+    within(alert).getByRole("button", { name: "Retry" }).click();
+    expect(mock.refetch).toHaveBeenCalled();
+    expect(within(within(screen.getByRole("list", { name: "Budget" })).getByRole("listitem", { name: "Site" })).queryByRole("alert")).toBeNull();
   });
 });
