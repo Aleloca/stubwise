@@ -42,8 +42,11 @@ type ServerField = ServerGroup["fields"][number];
 function fieldOf(f: ServerField): CustomField | null {
   const config = f.config ?? {};
   if (f.type === "__unknown__" || config.currency === "__unknown__") return null;
+  // Una tabella con una colonna di un tipo che non conosce (Wilco 1e): non saprebbe né mostrarla né riscriverla.
+  const columns = config.columns;
+  if (columns?.some((c) => c.type === "__unknown__" || c.config?.currency === "__unknown__")) return null;
   const { currency, ...rest } = config;
-  return { ...f, type: f.type, config: { ...rest, ...(currency ? { currency } : {}) } };
+  return { ...f, type: f.type, config: { ...rest, ...(currency ? { currency } : {}) } } as CustomField;
 }
 function groupOf(g: ServerGroup): CustomFieldGroup | null {
   if (g.appliesTo === "__unknown__") return null;

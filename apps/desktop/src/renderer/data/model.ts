@@ -2,6 +2,7 @@ import type {
   Attribution,
   CustomFieldDraftMeta,
   CustomFieldValue,
+  StoredCustomFieldValue,
   CustomField,
   CustomFieldGroup,
   MandatoryReason as SharedMandatoryReason,
@@ -729,7 +730,8 @@ export interface ActivityEntry {
    * cambio di un campo, che `listActivity` rende a lettura come il server
    * (le opzioni per etichetta di adesso). Non esce mai dalla lettura.
    */
-  customValue?: { fieldId: string; from: CustomFieldValue | null; to: CustomFieldValue | null };
+  /** I valori grezzi (per una tabella i conteggi delle righe, Wilco 1e). */
+  customValue?: { fieldId: string; from: CustomFieldValue | number | null; to: CustomFieldValue | number | null };
   from?: string | null;
   to?: string | null;
   decisionRequestId?: string;
@@ -1164,7 +1166,7 @@ export interface CustomFieldRecord extends CustomField {
 
 // --- Valori dei campi sulle task (Wilco 1c, 14 dic 2026) ---
 
-export type { CustomFieldDraftMeta, CustomFieldDraftView, CustomFieldValue, CustomFieldValueView, MilestoneActivityEntryView } from "@stubwise/shared";
+export type { CustomFieldDraftMeta, CustomFieldDraftView, CustomFieldTableRow, CustomFieldValue, CustomFieldValueEntry, CustomFieldValueView, MilestoneActivityEntryView, StoredCustomFieldValue } from "@stubwise/shared";
 
 /**
  * Un valore nello stato del prototipo: una riga per (task, campo) con il
@@ -1175,10 +1177,11 @@ export interface CustomFieldValueRecord {
   taskId?: string;
   milestoneId?: string;
   fieldId: string;
-  value: CustomFieldValue | null;
+  /** Il valore salvato: per una tabella le sue righe (Wilco 1e). */
+  value: StoredCustomFieldValue | null;
   updatedAt: string | null;
   updatedById: string | null;
-  draft: { value: CustomFieldValue; meta: CustomFieldDraftMeta; byId: string | null; at: string } | null;
+  draft: { value: StoredCustomFieldValue; meta: CustomFieldDraftMeta; byId: string | null; at: string } | null;
 }
 
 /**
@@ -1194,8 +1197,9 @@ export interface MilestoneActivityRecord {
   fieldLabel: string;
   fieldType: string;
   confirmedDraft: boolean;
-  from: CustomFieldValue | null;
-  to: CustomFieldValue | null;
+  /** I valori grezzi; per una tabella i conteggi delle righe (Wilco 1e, D6). */
+  from: CustomFieldValue | number | null;
+  to: CustomFieldValue | number | null;
 }
 
 /** Il cliente come lo porta una task o una richiesta. */

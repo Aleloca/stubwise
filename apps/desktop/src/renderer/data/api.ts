@@ -428,6 +428,11 @@ export async function listActivity(taskId: string): Promise<ActivityEntry[]> {
       if (a.customValue) {
         out.from = describeCustomFieldValue(a.customValue.fieldId, a.customValue.from);
         out.to = describeCustomFieldValue(a.customValue.fieldId, a.customValue.to);
+        // Una persona di un campo (Wilco 1e): il segnaposto se chi guarda non la conosce.
+        if (a.fieldType === "person") {
+          out.from = mask(out.from);
+          out.to = mask(out.to);
+        }
         delete out.customValue;
       }
       // I follower sono id separati da virgole.

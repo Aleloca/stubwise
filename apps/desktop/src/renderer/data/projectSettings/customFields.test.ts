@@ -50,8 +50,8 @@ describe("campi personalizzati: leggere", () => {
     as(DEV);
     const groups = ok(await projectSettings.listCustomFields(MKX)).groups;
     expect(groups.map((g) => [g.name, g.appliesTo, g.fields.map((f) => f.key)])).toEqual([
-      ["Campaign", "milestone", ["owner", "launch_date"]],
-      ["Brief", "task_type", ["audience", "budget", "channel"]],
+      ["Campaign", "milestone", ["owner", "launch_date", "approver"]],
+      ["Brief", "task_type", ["audience", "budget", "channel", "competitors"]],
     ]);
     const all = ok(await projectSettings.listCustomFields(MKX, { includeArchived: true })).groups;
     expect(all.find((g) => g.id === BRIEF)!.fields.map((f) => f.key)).toContain("notes");
@@ -84,6 +84,7 @@ describe("campi personalizzati: gruppi", () => {
       ["audience", true],
       ["budget", true],
       ["channel", true],
+      ["competitors", true],
     ]);
     expect(ok(await projectSettings.createCustomField(MKX, { groupId: media.id, key: "budget", label: "Budget", type: "currency" })).field.key).toBe("budget");
   });
@@ -135,8 +136,8 @@ describe("campi personalizzati: campi", () => {
     await refused(projectSettings.archiveCustomField(MKX, "cf-mkx-launch"), "invalid", "field_archived");
     await refused(projectSettings.updateCustomField(MKX, "cf-mkx-launch", { label: "X" }), "invalid", "field_archived");
     const extra = ok(await projectSettings.createCustomField(MKX, { groupId: CAMPAIGN, label: "Priority", type: "choice", config: { options: [{ label: "High" }] } })).field;
-    const group = ok(await projectSettings.reorderCustomFields(MKX, { groupId: CAMPAIGN, ids: [extra.id, "cf-mkx-owner"] })).group;
-    expect(group.fields.map((f) => f.key)).toEqual(["priority", "owner"]);
+    const group = ok(await projectSettings.reorderCustomFields(MKX, { groupId: CAMPAIGN, ids: [extra.id, "cf-mkx-approver", "cf-mkx-owner"] })).group;
+    expect(group.fields.map((f) => f.key)).toEqual(["priority", "approver", "owner"]);
     await refused(projectSettings.reorderCustomFields(MKX, { groupId: CAMPAIGN, ids: [extra.id] }), "invalid", "invalid_order");
   });
 });

@@ -235,15 +235,18 @@ export function checkCustomFieldValue(
   field: { type: CustomFieldType; config: CustomFieldConfig },
   value: unknown,
   current: unknown,
-  opts: { newId?: () => string } = {},
+  opts: { newId?: () => string; isPersonId?: (id: string) => boolean } = {},
 ): ValueCheck {
-  const r = checkScalarOrTable(field, value, current, opts.newId ?? randomId);
+  // Un id di persona: un uuid (un segnaposto `hidden-…` no, D3); il finto del desktop passa i suoi id.
+  const r = checkScalarOrTable(field, value, current, { newId: opts.newId ?? randomId, isPersonId: opts.isPersonId ?? ((id) => UUID_RE.test(id)) });
   return r.ok ? { ...r, personIds: r.personIds ?? [] } : r;
 }
 
 type Inner = { ok: true; value: StoredCustomFieldValue | null; personIds?: string[] } | { ok: false; reason: "invalid_value" | "unknown_option" };
 
-function checkScalarOrTable(field: { type: CustomFieldType; config: CustomFieldConfig }, value: unknown, current: unknown, newId: () => string): Inner {
+type Ctx = { newId: () => string; isPersonId: (id: string) => boolean };
+
+function checkScalarOrTable(field: { type: CustomFieldType; config: CustomFieldConfig }, value: unknown, current: unknown, ctx: Ctx): Inner {
   const bad: Inner = { ok: false, reason: "invalid_value" };
   if (value === null) return { ok: true, value: null };
   const optionOk = (id: string, had: readonly unknown[]) => {
@@ -283,10 +286,10 @@ function checkScalarOrTable(field: { type: CustomFieldType; config: CustomFieldC
     }
     case "person":
       // Un uuid; un segnaposto `hidden-…` non lo è (D3). Il valore di prima non si riverifica (D1).
-      if (typeof value !== "string" || !UUID_RE.test(value)) return bad;
+      if (typeof value !== "string" || value.startsWith("hidden-") || !ctx.isPersonId(value)) return bad;
       return { ok: true, value, personIds: value === current ? [] : [value] };
     case "table":
-      return checkTable(field.config.columns ?? [], value, current, newId);
+      return checkTable(field.config.columns ?? [], value, current, ctx);
   }
 }
 
@@ -309,7 +312,7 @@ function rowsOf(v: unknown): { id: string; cells: Record<string, unknown> }[] {
  * colonna archiviata o sconosciuta è `invalid_value`, e le celle delle
  * archiviate restano dal valore di prima. Nessuna riga = togliere.
  */
-function checkTable(columns: CustomFieldColumn[], value: unknown, current: unknown, newId: () => string): Inner {
+function checkTable(columns: CustomFieldColumn[], value: unknown, current: unknown, ctx: Ctx): Inner {
   const bad: Inner = { ok: false, reason: "invalid_value" };
   if (!Array.isArray(value)) return bad;
   if (value.length === 0) return { ok: true, value: null };
@@ -328,7 +331,7 @@ function checkTable(columns: CustomFieldColumn[], value: unknown, current: unkno
     const { id, cells } = raw as { id?: unknown; cells?: unknown };
     if (cells !== undefined && (cells === null || typeof cells !== "object" || Array.isArray(cells))) return bad;
     let rowId: string;
-    if (id === undefined) rowId = newId();
+    if (id === undefined) rowId = ctx.newId();
     else {
       if (typeof id !== "string" || !before.has(id) || seen.has(id)) return bad;
       rowId = id;
@@ -339,7 +342,7 @@ function checkTable(columns: CustomFieldColumn[], value: unknown, current: unkno
     for (const [k, v] of Object.entries((cells ?? {}) as Record<string, unknown>)) {
       const col = live.get(k);
       if (!col) return bad;
-      const r = checkScalarOrTable({ type: col.type, config: col.config }, v === undefined ? null : v, prev[k] ?? null, newId);
+      const r = checkScalarOrTable({ type: col.type, config: col.config }, v === undefined ? null : v, prev[k] ?? null, ctx);
       if (!r.ok) return r;
       if (r.value === null) continue;
       out[k] = r.value as CustomFieldCellValue;

@@ -1,7 +1,7 @@
 import { customFieldDraftsViewSchema, milestoneActivityViewSchema, milestoneSchema, milestoneWithCountsSchema } from "@stubwise/shared";
 import type {
   CustomFieldDraftsView,
-  CustomFieldValue,
+  CustomFieldValueEntry,
   Milestone,
   MilestoneActivityView,
   MilestoneDraft,
@@ -36,7 +36,7 @@ export function createMilestonesEndpoints(request: ApiRequest) {
       return request("DELETE", `/api/milestones/${seg(id)}`);
     },
     /** Wilco 1d: scrive i valori dei campi per chiave, tutto o niente (null toglie). */
-    setFields(id: string, values: { key: string; value: CustomFieldValue | null }[]): Promise<Reader<MilestoneWithCounts>> {
+    setFields(id: string, values: CustomFieldValueEntry[]): Promise<Reader<MilestoneWithCounts>> {
       return request("PATCH", `/api/milestones/${seg(id)}/fields`, { values }, milestoneWithCountsSchema);
     },
     /** Il contenuto delle bozze (valore, fonti, stima): non fidato finché nessuno lo conferma. */

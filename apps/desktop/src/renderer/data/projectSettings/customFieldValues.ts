@@ -1,4 +1,17 @@
-import { checkCustomFieldValue } from "@stubwise/shared";
+import {
+  checkCustomFieldValue,
+  customFieldChangeValues,
+  entryContent,
+  mapPersonIdsOfValue,
+  personIdsOfValue,
+  visibleCustomFieldValue,
+  wireOf,
+  type CustomFieldValueEntry,
+  type StoredCustomFieldValue,
+} from "@stubwise/shared";
+import { isActivePerson, isFullAdmin, isMember } from "../access/index";
+import { personMasker } from "../access/hidden";
+import { CLAUDE_ID, PEOPLE } from "../seed/people";
 import type {
   CustomFieldDraftView,
   CustomFieldRecord,
@@ -31,6 +44,12 @@ import type { ProjectRefusal, ProjectResult } from "./types";
 // Wilco 1d (15 dic 2026): le stesse regole su un traguardo, coi campi dei
 // gruppi `milestone` del suo progetto; la storia del traguardo sta in
 // `state.milestoneActivity` (D5), coi valori grezzi resi a lettura.
+//
+// Wilco 1e (15 dic 2026): persona e tabella. Una persona in un campo o in una
+// cella è attiva, membro del progetto (o full admin), mai Claude (D1); quella
+// che il valore ha già resta valida. Le viste mascherano chi guarda non
+// conosce (D2); le righe di una tabella viaggiano in `rows` (D4, scelta B); la
+// storia di una tabella tiene i conteggi delle righe (D6).
 
 type Values = { values: CustomFieldValueView[] };
 
@@ -72,16 +91,34 @@ function fieldForKey(target: Target, key: string): CustomFieldRecord | ProjectRe
   return archived ? refuse.invalid("field_archived") : refuse.invalid("unknown_field");
 }
 
-const copyValue = (v: CustomFieldValue | null): CustomFieldValue | null => (Array.isArray(v) ? [...v] : v);
+const copyValue = <T,>(v: T): T => (v === null || typeof v !== "object" ? v : structuredClone(v));
 const rowOf = (target: Target, fieldId: string) =>
   state.customFieldValues.find((r) => r.fieldId === fieldId && (target.kind === "task" ? r.taskId === target.task.id : r.milestoneId === target.milestone.id));
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-function valuesOf(target: Target): CustomFieldValueView[] {
+type Mask = ReturnType<typeof personMasker>;
+
+/** Il valore come lo vede chi guarda: senza le colonne archiviate, e coi segnaposto (D2). */
+function shown(field: CustomFieldRecord, stored: unknown, mask: Mask): unknown {
+  const f = { type: field.type, config: field.config };
+  return mapPersonIdsOfValue(f, copyValue(visibleCustomFieldValue(f, stored)), (id) => mask(id));
+}
+
+function valuesOf(me: string, target: Target): CustomFieldValueView[] {
+  const mask = personMasker(me);
   return liveFieldsOf(target).flatMap((f) => {
     const r = rowOf(target, f.id);
     if (!r) return [];
-    return [{ fieldId: f.id, key: f.key, value: Array.isArray(r.value) ? [...r.value] : r.value, updatedAt: r.updatedAt, updatedById: r.value === null ? null : r.updatedById, draft: r.draft ? { byId: r.draft.byId, at: r.draft.at } : null }];
+    return [
+      {
+        fieldId: f.id,
+        key: f.key,
+        ...wireOf(f.type, shown(f, r.value, mask)),
+        updatedAt: r.updatedAt,
+        updatedById: r.value === null ? null : mask(r.updatedById),
+        draft: r.draft ? { byId: mask(r.draft.byId), at: r.draft.at } : null,
+      },
+    ];
   });
 }
 
@@ -89,14 +126,16 @@ function valuesOf(target: Target): CustomFieldValueView[] {
  * Il racconto di un valore nella storia, A LETTURA come il server: le opzioni
  * per l'etichetta di adesso (gli id non si riusano). Lo usa `listActivity`.
  */
-export function describeCustomFieldValue(fieldId: string, value: CustomFieldValue | null): string | null {
+export function describeCustomFieldValue(fieldId: string, value: unknown): string | null {
   const field = state.customFields.find((f) => f.id === fieldId);
-  if (!field) return value === null ? null : Array.isArray(value) ? value.join(", ") : String(value);
+  if (!field) return value === null || value === undefined ? null : Array.isArray(value) ? value.join(", ") : String(value);
   return describe(field, value);
 }
 
-function describe(field: CustomFieldRecord, value: CustomFieldValue | null): string | null {
-  if (value === null) return null;
+function describe(field: CustomFieldRecord, value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  // Una tabella: il numero delle righe (D6); una persona: il suo id (la pagina la nomina).
+  if (field.type === "table") return typeof value === "number" ? String(value) : null;
   const label = (id: string) => field.config.options?.find((o) => o.id === id)?.label ?? id;
   if (field.type === "choice" && typeof value === "string") return label(value);
   if (Array.isArray(value)) return value.map(label).join(", ");
@@ -104,7 +143,11 @@ function describe(field: CustomFieldRecord, value: CustomFieldValue | null): str
 }
 
 /** La voce della storia del bersaglio: della task, o del traguardo (D5). */
-function recordChange(me: string, target: Target, field: CustomFieldRecord, from: CustomFieldValue | null, to: CustomFieldValue | null, at: string, confirmedDraft: boolean): void {
+function recordChange(me: string, target: Target, field: CustomFieldRecord, before: unknown, after: unknown, at: string, confirmedDraft: boolean): void {
+  // Una tabella: i conteggi delle righe, non le righe (D6).
+  const change = customFieldChangeValues(field.type, before, after);
+  const from = ("fromRows" in change ? change.fromRows : change.from) as CustomFieldValue | number | null;
+  const to = ("toRows" in change ? change.toRows : change.to) as CustomFieldValue | number | null;
   if (target.kind === "milestone") {
     state.milestoneActivity.push({ id: newId("mact"), milestoneId: target.milestone.id, actorId: me, at, fieldId: field.id, fieldLabel: field.label, fieldType: field.type, confirmedDraft, from, to });
     return;
@@ -128,7 +171,7 @@ function recordChange(me: string, target: Target, field: CustomFieldRecord, from
 }
 
 /** Il confermato di un campo diventa `value` (null toglie), la bozza se ne va; la storia se è cambiato. */
-function setConfirmed(me: string, target: Target, field: CustomFieldRecord, value: CustomFieldValue | null, confirmedDraft = false): void {
+function setConfirmed(me: string, target: Target, field: CustomFieldRecord, value: StoredCustomFieldValue | null, confirmedDraft = false): void {
   const row = rowOf(target, field.id);
   const at = now();
   if (!same(row?.value, value)) recordChange(me, target, field, copyValue(row?.value ?? null), copyValue(value), at, confirmedDraft);
@@ -143,31 +186,46 @@ function setConfirmed(me: string, target: Target, field: CustomFieldRecord, valu
   }
 }
 
-function checked(field: CustomFieldRecord, value: unknown, current: unknown): { value: CustomFieldValue | null } | ProjectRefusal {
-  const r = checkCustomFieldValue({ type: field.type, config: field.config }, value, current);
-  return r.ok ? { value: r.value } : refuse.invalid(r.reason);
+/** D1: chi può stare in un campo persona (o in una cella) del progetto. */
+const allowedPerson = (id: string, projectId: string) =>
+  id !== CLAUDE_ID && PEOPLE.some((p) => p.id === id) && isActivePerson(id) && (isMember(id, projectId) || isFullAdmin(id));
+
+function checked(field: CustomFieldRecord, value: unknown, current: unknown, projectId: string, people?: (value: unknown) => string[]): { value: StoredCustomFieldValue | null } | ProjectRefusal {
+  const r = checkCustomFieldValue({ type: field.type, config: field.config }, value, current, { newId: () => newId("cfr"), isPersonId: (id) => PEOPLE.some((p) => p.id === id) });
+  if (!r.ok) return refuse.invalid(r.reason);
+  const fresh = people ? people(r.value) : r.personIds;
+  if (fresh.some((id) => !allowedPerson(id, projectId))) return refuse.invalid("person_not_allowed");
+  return { value: r.value };
 }
 const isRefusal = (x: object): x is ProjectRefusal => "ok" in x && (x as { ok: boolean }).ok === false;
 
-function draftsOf(target: Target): CustomFieldDraftView[] {
+function draftsOf(me: string, target: Target): CustomFieldDraftView[] {
+  const mask = personMasker(me);
   return liveFieldsOf(target).flatMap((f) => {
     const r = rowOf(target, f.id);
-    return r?.draft ? [{ fieldId: f.id, key: f.key, value: Array.isArray(r.draft.value) ? [...r.draft.value] : r.draft.value, meta: copy(r.draft.meta), byId: r.draft.byId, at: r.draft.at }] : [];
+    if (!r?.draft) return [];
+    const value = shown(f, r.draft.value, mask);
+    // Una bozza di tabella: `value` resta `[]`, le righe in `rows` (D4, scelta B).
+    const wire = f.type === "table" ? { value: [] as string[], rows: wireOf(f.type, value).rows } : { value: value as CustomFieldValue, rows: null };
+    return [{ fieldId: f.id, key: f.key, ...wire, meta: copy(r.draft.meta), byId: mask(r.draft.byId), at: r.draft.at }];
   });
 }
 
 /** Per chiave, tutto o niente; `null` toglie; scrivere un campo ne scarta la bozza. */
-function writeValues(me: string, target: Target, values: { key: string; value: CustomFieldValue | null }[]): ProjectResult<Values> {
-  const plan: { field: CustomFieldRecord; value: CustomFieldValue | null }[] = [];
+function writeValues(me: string, target: Target, values: CustomFieldValueEntry[]): ProjectResult<Values> {
+  const plan: { field: CustomFieldRecord; value: StoredCustomFieldValue | null }[] = [];
   for (const v of values) {
     const field = fieldForKey(target, v.key);
     if (isRefusal(field)) return field;
-    const c = checked(field, v.value, rowOf(target, field.id)?.value ?? null);
+    // Le righe in `rows` solo per una tabella, il valore in `value` per gli altri (D4, scelta B).
+    const content = entryContent(field.type, v);
+    if (!content.ok) return refuse.invalid("invalid_value");
+    const c = checked(field, content.content, rowOf(target, field.id)?.value ?? null, projectOf(target));
     if (isRefusal(c)) return c;
     plan.push({ field, value: c.value });
   }
   for (const p of plan) setConfirmed(me, target, p.field, p.value);
-  return { ok: true, values: valuesOf(target) };
+  return { ok: true, values: valuesOf(me, target) };
 }
 
 /** Le righe con una bozza delle chiavi date (tutte senza); una chiave senza bozza è `no_draft`. */
@@ -186,29 +244,40 @@ function draftRows(target: Target, keys: string[] | undefined): { field: CustomF
   return fields.map((field) => ({ field, row: rowOf(target, field.id)! }));
 }
 
+/** Il «valore di prima» di una bozza alla conferma: per una tabella, il confermato più le righe nuove della bozza. */
+function draftBase(field: CustomFieldRecord, row: CustomFieldValueRecord): unknown {
+  if (field.type !== "table" || !Array.isArray(row.draft?.value)) return row.value;
+  const confirmed = Array.isArray(row.value) ? (row.value as { id: string }[]) : [];
+  const known = new Set(confirmed.map((r) => r.id));
+  return [...confirmed, ...(row.draft.value as { id: string }[]).filter((r) => !known.has(r.id))];
+}
+
 /** Conferma le bozze, rivalidate adesso (un'opzione archiviata nel frattempo è `unknown_option`). */
 function confirmDrafts(me: string, target: Target, keys: string[] | undefined): ProjectResult<Values> {
   const rows = draftRows(target, keys);
   if (isRefusal(rows)) return rows;
-  const plan: { field: CustomFieldRecord; value: CustomFieldValue | null }[] = [];
+  const plan: { field: CustomFieldRecord; value: StoredCustomFieldValue | null }[] = [];
   for (const { field, row } of rows) {
-    const c = checked(field, row.draft!.value, row.value);
+    const f = { type: field.type, config: field.config };
+    const had = new Set(personIdsOfValue(f, row.value));
+    // Come il server: le righe nuove della bozza tengono i loro id; le persone si riverificano rispetto al confermato.
+    const c = checked(field, row.draft!.value, draftBase(field, row), projectOf(target), (v) => personIdsOfValue(f, v).filter((id) => !had.has(id)));
     if (isRefusal(c)) return c;
     plan.push({ field, value: c.value });
   }
   for (const p of plan) setConfirmed(me, target, p.field, p.value, true);
-  return { ok: true, values: valuesOf(target) };
+  return { ok: true, values: valuesOf(me, target) };
 }
 
 /** Scarta le bozze: il confermato resta. */
-function discardDrafts(target: Target, keys: string[] | undefined): ProjectResult<Values> {
+function discardDrafts(me: string, target: Target, keys: string[] | undefined): ProjectResult<Values> {
   const rows = draftRows(target, keys);
   if (isRefusal(rows)) return rows;
   for (const { row } of rows) {
     if (row.value === null) state.customFieldValues.splice(state.customFieldValues.indexOf(row), 1);
     else row.draft = null;
   }
-  return { ok: true, values: valuesOf(target) };
+  return { ok: true, values: valuesOf(me, target) };
 }
 
 /** Chi scrive: `tickets.edit` nel progetto del bersaglio (D8), come le task e come modificare il traguardo. */
@@ -232,7 +301,7 @@ export async function listTaskFieldValues(taskId: string): Promise<ProjectResult
   const me = await gate("projectSettings.listTaskFieldValues");
   const task = taskOf(me, taskId);
   if (!task) return refuse.notFound();
-  return { ok: true, values: valuesOf({ kind: "task", task }) };
+  return { ok: true, values: valuesOf(me, { kind: "task", task }) };
 }
 
 /** Il contenuto delle bozze (`…/fields/drafts`). */
@@ -240,10 +309,10 @@ export async function listTaskFieldDrafts(taskId: string): Promise<ProjectResult
   const me = await gate("projectSettings.listTaskFieldDrafts");
   const task = taskOf(me, taskId);
   if (!task) return refuse.notFound();
-  return { ok: true, drafts: draftsOf({ kind: "task", task }) };
+  return { ok: true, drafts: draftsOf(me, { kind: "task", task }) };
 }
 
-export async function setTaskFieldValues(taskId: string, values: { key: string; value: CustomFieldValue | null }[]): Promise<ProjectResult<Values>> {
+export async function setTaskFieldValues(taskId: string, values: CustomFieldValueEntry[]): Promise<ProjectResult<Values>> {
   const w = await writableTask("projectSettings.setTaskFieldValues", taskId);
   return "ok" in w ? w : writeValues(w.me, w.target, values);
 }
@@ -255,7 +324,7 @@ export async function confirmTaskFieldDrafts(taskId: string, keys?: string[]): P
 
 export async function discardTaskFieldDrafts(taskId: string, keys?: string[]): Promise<ProjectResult<Values>> {
   const w = await writableTask("projectSettings.discardTaskFieldDrafts", taskId);
-  return "ok" in w ? w : discardDrafts(w.target, keys);
+  return "ok" in w ? w : discardDrafts(w.me, w.target, keys);
 }
 
 // --- traguardi (1d) --------------------------------------------------------------------
@@ -273,17 +342,17 @@ export async function listMilestoneFieldValues(milestoneId: string): Promise<Pro
   const me = await gate("projectSettings.listMilestoneFieldValues");
   const milestone = milestoneOf(me, milestoneId);
   if (!milestone) return refuse.notFound();
-  return { ok: true, values: valuesOf({ kind: "milestone", milestone }) };
+  return { ok: true, values: valuesOf(me, { kind: "milestone", milestone }) };
 }
 
 export async function listMilestoneFieldDrafts(milestoneId: string): Promise<ProjectResult<{ drafts: CustomFieldDraftView[] }>> {
   const me = await gate("projectSettings.listMilestoneFieldDrafts");
   const milestone = milestoneOf(me, milestoneId);
   if (!milestone) return refuse.notFound();
-  return { ok: true, drafts: draftsOf({ kind: "milestone", milestone }) };
+  return { ok: true, drafts: draftsOf(me, { kind: "milestone", milestone }) };
 }
 
-export async function setMilestoneFieldValues(milestoneId: string, values: { key: string; value: CustomFieldValue | null }[]): Promise<ProjectResult<Values>> {
+export async function setMilestoneFieldValues(milestoneId: string, values: CustomFieldValueEntry[]): Promise<ProjectResult<Values>> {
   const w = await writableMilestone("projectSettings.setMilestoneFieldValues", milestoneId);
   return "ok" in w ? w : writeValues(w.me, w.target, values);
 }
@@ -295,7 +364,7 @@ export async function confirmMilestoneFieldDrafts(milestoneId: string, keys?: st
 
 export async function discardMilestoneFieldDrafts(milestoneId: string, keys?: string[]): Promise<ProjectResult<Values>> {
   const w = await writableMilestone("projectSettings.discardMilestoneFieldDrafts", milestoneId);
-  return "ok" in w ? w : discardDrafts(w.target, keys);
+  return "ok" in w ? w : discardDrafts(w.me, w.target, keys);
 }
 
 /** La storia del traguardo (D5): i cambi dei campi, resi a lettura. */
@@ -303,6 +372,12 @@ export async function listMilestoneActivity(milestoneId: string): Promise<Projec
   const me = await gate("projectSettings.listMilestoneActivity");
   const milestone = milestoneOf(me, milestoneId);
   if (!milestone) return refuse.notFound();
+  const mask = personMasker(me);
+  // Una persona di un campo: il suo id, col segnaposto se chi guarda non la conosce (D6).
+  const said = (a: { fieldId: string; fieldType: string }, v: unknown) => {
+    const text = describeCustomFieldValue(a.fieldId, v);
+    return a.fieldType === "person" ? mask(text) : text;
+  };
   const entries = state.milestoneActivity
     .filter((a) => a.milestoneId === milestoneId)
     .map((a) => ({
@@ -315,8 +390,8 @@ export async function listMilestoneActivity(milestoneId: string): Promise<Projec
       fieldLabel: a.fieldLabel,
       fieldType: a.fieldType,
       ...(a.confirmedDraft ? { confirmedDraft: true } : {}),
-      from: describeCustomFieldValue(a.fieldId, a.from),
-      to: describeCustomFieldValue(a.fieldId, a.to),
+      from: said(a, a.from),
+      to: said(a, a.to),
       viaClaudeCode: false,
     }));
   return { ok: true, entries };
