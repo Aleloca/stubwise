@@ -46,7 +46,7 @@ export type {
 // deve essere una sola.
 export { recordTicketStatusChange } from "./ticket-events.js";
 export { CLOSED_ROLES, roleUpdate, statusIdForRole, ticketColumns, ticketRoleIn, ticketRoleNotIn, ticketStatusSql, type TicketRole } from "./ticket-status.js";
-export { BLOCKED_BY_OPEN, allowBlockedTransitions, blockerOfTransition, isBlockedByOpen, lockProjectLinks, openBlockerOf, projectLinksHaveCycle, type OpenBlocker } from "./ticket-blocks.js";
+export { BLOCKED_BY_OPEN, allowBlockedTransitions, blockerOfTransition, isBlockedByOpen, linkWouldCycle, lockProjectLinks, openBlockerOf, requireBlockChecks, type OpenBlocker } from "./ticket-blocks.js";
 // Registro delle DECISIONI di progetto: vive qui perché a scrivere in
 // `project_decisions` sono il server (risposta a una domanda, gate del piano,
 // "Procedi" del pulse, voci manuali) e, in lettura, il worker che compone il

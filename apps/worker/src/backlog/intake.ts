@@ -201,7 +201,11 @@ async function mergeIntoItem(
       .update(backlogItems)
       .set({ document: parsed.document, requestCount: sql`${backlogItems.requestCount} + 1` })
       .where(eq(backlogItems.id, item.id));
-    if (ticket) await closeOriginTicket(tx, ticket, item.id, item.title, lang);
+    if (ticket) {
+      await closeOriginTicket(tx, ticket, item.id, item.title, lang, (blockerId) =>
+        deps.logger.warn({ jobId, ticketId: ticket.id, blockerId }, "[backlog] intake: il ticket d'origine ha un bloccante aperto e resta aperto (blocco vero)"),
+      );
+    }
     if (requesterId) await addRequester(tx, item.id, requesterId);
     // Auto-merge: il job punta alla voce CANONICA in cui il feedback è confluito
     // (lo stesso id usato per il link del ticket), così jobId → itemId è coerente.
@@ -302,7 +306,11 @@ async function createNewItem(
       })
       .returning({ id: backlogItems.id, title: backlogItems.title });
     const item = inserted!;
-    if (ticket) await closeOriginTicket(tx, ticket, item.id, item.title, lang);
+    if (ticket) {
+      await closeOriginTicket(tx, ticket, item.id, item.title, lang, (blockerId) =>
+        deps.logger.warn({ jobId, ticketId: ticket.id, blockerId }, "[backlog] intake: il ticket d'origine ha un bloccante aperto e resta aperto (blocco vero)"),
+      );
+    }
     if (requesterId) await addRequester(tx, item.id, requesterId);
     // Collega il job alla voce appena creata (jobId → itemId), nella stessa
     // transazione dell'insert: item e link committano insieme (atomicità).
@@ -378,7 +386,16 @@ async function closeOriginTicket(
   itemId: string,
   itemTitle: string,
   lang: Language,
+  onBlocked: (blockerId: string) => void,
 ): Promise<void> {
+  // Wilco 2 (D4, C2; review della #220, B5): PRIMA si guarda se la chiusura può avvenire. Con un
+  // bloccante aperto il ticket d'origine resta aperto, e niente commento «spostato nel backlog» né
+  // legame d'origine: lo dice il log del job.
+  const blocker = await openBlockerOf(tx, ticket.id);
+  if (blocker) {
+    onBlocked(blocker.blockerId);
+    return;
+  }
   await tx
     .insert(backlogItemTickets)
     .values({ itemId, ticketId: ticket.id, role: "origin" })
@@ -389,11 +406,6 @@ async function closeOriginTicket(
     authorType: "ai",
     body: t(lang, "comment.backlogIntake", { title: itemTitle }),
   });
-  // Wilco 2 (D4, C2): con un bloccante aperto il ticket d'origine resta aperto (il blocco vero).
-  if (await openBlockerOf(tx, ticket.id)) {
-    console.error(`[stubwise-worker] intake: il ticket ${ticket.id} ha un bloccante aperto, resta aperto`);
-    return;
-  }
   const [before] = await tx
     .select({ status: ticketStatusSql })
     .from(tickets)

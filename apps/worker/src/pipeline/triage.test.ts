@@ -10,6 +10,7 @@ import {
   instanceSettings,
   projects,
   ticketEvents,
+  ticketLinks,
   tickets,
   type Db, ticketColumns, type TicketRole } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
@@ -897,6 +898,22 @@ describe("runTriage", () => {
     const after = await getJob(db, job.id);
     expect(after.status).toBe("skipped");
     expect(after.log).toContain(`#${original.number}`);
+  });
+
+  it("Wilco 2 (review della #220, B5): un duplicato con un bloccante aperto resta aperto, senza commento, e il log del job dice perché", async () => {
+    const { db } = testDb;
+    const original = await createTicket(db, { title: "Crash originale al checkout" });
+    const ticket = await createTicket(db, { title: "Crash al checkout (di nuovo)" });
+    const blocker = await createTicket(db, { title: "Bloccante" });
+    await db.insert(ticketLinks).values({ sourceTicketId: blocker.id, targetTicketId: ticket.id, kind: "blocks" });
+    const job = await createTriagingJob(db, ticket.id);
+    const runner = new FakeAgentRunner({
+      output: `Sembra già noto.\n{"decision":"duplicate","type":"bug","effort":2,"of":${original.number}}`,
+    });
+    expect(await runTriage(makeDeps(runner), job)).toBe("closed_duplicate");
+    expect((await getTicket(db, ticket.id)).status).toBe("open");
+    expect(await db.select().from(comments).where(eq(comments.ticketId, ticket.id))).toEqual([]);
+    expect((await getJob(db, job.id)).log).toContain("bloccante aperto");
   });
 
   it("output non-JSON → un retry, poi job 'failed' con entrambi gli output nel log", async () => {

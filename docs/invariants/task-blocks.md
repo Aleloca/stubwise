@@ -49,9 +49,11 @@ Il trigger si spegne per UNA transazione con `allowBlockedTransitions(tx)`
   è già avvenuta, e rifiutarla farebbe mentire lo stato;
 - il worker DOPO l'avvio di un lavoro (`pipeline/fix.ts`: piano pronto →
   in_progress, PR aperta → in_review): il claim ha già guardato il blocco;
-- la rimappatura di uno stato cancellato (`routes/project-statuses.ts`): il
-  flusso, non il progresso di una task. Il cambio di FAMIGLIA di uno stato
-  non tocca `status_id` e il trigger non lo vede: esente per lo stesso motivo;
+- la rimappatura di uno stato cancellato verso uno stato della STESSA famiglia
+  (`routes/project-statuses.ts`; review della #220, B4): il flusso, non il
+  progresso di una task. Verso un'altra famiglia decide il trigger, e la rotta
+  risponde 409 `blocked_by_open`. Il cambio di FAMIGLIA di uno stato non tocca
+  `status_id` e il trigger non lo vede: esente;
 - «Riapri» una chiusura (`reopenClosure`, `packages/db/src/closures.ts`, C5):
   ANNULLA una chiusura e rimette lo stato che la task aveva già.
 
@@ -64,14 +66,26 @@ Il trigger si spegne per UNA transazione con `allowBlockedTransitions(tx)`
   bloccante aperto la task resta aperta, con una riga nel log.
 - **Azione `update_ticket` della posta**: fallisce (`blocked_by_open`) come le
   altre azioni rifiutate.
-- **Lavoro di Claude**: `startRun` rifiuta (409); il worker al CLAIM mette il
-  job `held` con `held_reason = 'blocked'` e lo riaccoda da solo quando la
-  task non è più bloccata (`resumeUnblockedJobs`, a ogni tick).
+- **Lavoro di Claude**: `startRun` rifiuta (409, anche dall'inbox); il worker
+  al CLAIM mette il job `held` con `held_reason = 'blocked'` e lo riaccoda da
+  solo quando la task non è più bloccata (`resumeUnblockedJobs`, a ogni tick);
+  se nel frattempo la task si è chiusa, il job va `skipped` (B6).
+- **Triage e intake** guardano il blocco PRIMA: con un bloccante aperto non
+  scrivono né il commento («duplicato di», «spostato nel backlog») né il
+  legame d'origine, e lo dice il log del job (B5).
 - **Automazioni** (C2): oggi nessun effetto cambia lo stato. Un effetto che lo
   farà tratta `SW409` (`isBlockedByOpen`) come un fallimento del passo con la
   ragione `blocked_by_open`, senza ritentativi (test sul sorgente).
 - **«Già fatta»** crea task NATE chiuse (INSERT): se un giorno chiuderà una
   voce esistente, sarà soggetta alla regola come `applyClosure`.
+
+## La massa (review della #220, B2, decisione di 46)
+
+`PATCH /api/tasks/bulk` applica le righe in ordine TOPOLOGICO sui legami
+`blocks`/`parent` interni all'insieme (bloccanti e padri prima), poi per id,
+e valuta ogni task sullo stato già aggiornato delle precedenti: «Done» su un
+bloccante e la sua bloccata passa sempre; «In progress» su tutte e due resta
+409 (il bloccante non si chiude). Tutto o niente. Il finto fa lo stesso.
 
 ## I legami
 
@@ -79,9 +93,11 @@ Il trigger si spegne per UNA transazione con `allowBlockedTransitions(tx)`
   la rotta risponde 409 `second_parent`.
 - **Niente cicli**: nella catena dei padri, e nel grafo «aspetta» (X aspetta Y
   se Y blocca X o un suo antenato; una figlia che blocca il proprio padre è un
-  ciclo). La rotta dei legami controlla DOPO l'inserimento, nella stessa
-  transazione e sotto l'advisory lock del progetto (`lockProjectLinks`,
-  `projectLinksHaveCycle`): un ciclo annulla tutto con 400 `link_cycle`.
+  ciclo). La rotta dei legami guarda SOLO il legame nuovo (`linkWouldCycle`,
+  review della #220, B1: una visita lineare, prima dell'inserimento, sotto
+  l'advisory lock del progetto): un ciclo preesistente altrove non blocca un
+  legame estraneo. Un ciclo è 400 `link_cycle`; un secondo padre, anche per
+  il vincolo, 409 `second_parent`.
 
 ## Concorrenza (D7)
 

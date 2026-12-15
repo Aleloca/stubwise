@@ -13,6 +13,7 @@ import {
   googleAccounts,
   googleWorkspaces,
   notifications,
+  ticketLinks,
   users,
 } from "@stubwise/db";
 import type { Db } from "@stubwise/db";
@@ -830,6 +831,24 @@ describe("POST /api/inbox/:id/actions/:action", () => {
     expect(body.jobId).toBe(jobId);
     expect(body.changedNotificationIds).toEqual([id]);
     expect((await readJob(jobId))?.status).toBe("queued");
+  });
+
+  it("Wilco 2 (review della #220, B7): relaunch su una task bloccata: 409 blocked_by_open, la card resta", async () => {
+    const ticketId = await seedTicket();
+    const blockerId = await seedTicket();
+    await db.insert(ticketLinks).values({ sourceTicketId: blockerId, targetTicketId: ticketId, kind: "blocks" });
+    const jobId = await seedJob(ticketId, "failed");
+    const id = await seedNotification({
+      userId: seeded.memberId,
+      kind: "job.failed",
+      event: planReviewEvent({ kind: "job.failed" }),
+      ticketId,
+      jobId,
+    });
+    const res = await post(`/api/inbox/${id}/actions/relaunch`, seeded.memberCookie);
+    expect(res.statusCode, res.body).toBe(409);
+    expect(res.json()).toMatchObject({ code: "blocked_by_open" });
+    expect((await readNotification(id))?.status).toBe("open");
   });
 
   it("relaunch con un job in volo: 409 job_in_flight", async () => {

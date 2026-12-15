@@ -50,7 +50,7 @@ import {
   ticketRepositories,
   repositories,
   tickets,
-  users, ticketStatusSql, ticketRoleIn, ticketColumns, lockProjectLinks, projectLinksHaveCycle } from "@stubwise/db";
+  users, ticketStatusSql, ticketRoleIn, ticketColumns, lockProjectLinks, linkWouldCycle } from "@stubwise/db";
 import { maybeEnqueueBacklogIntake } from "../backlog/enqueue.js";
 import { publicUrlOrUndefined, ticketUrl } from "../ingest/shared.js";
 import { createTicket, ProjectNotFoundError, type Ticket } from "../db/tickets.js";
@@ -70,6 +70,7 @@ import {
   errorSchema,
   isForeignKeyViolation,
   isUniqueViolation,
+  uniqueViolationConstraint,
 } from "./shared.js";
 import { agentUserId, claudeAssignGuard, claudeStart, startClaudeRuns } from "../services/claude-assign.js";
 
@@ -995,14 +996,15 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
               .where(and(eq(ticketLinks.targetTicketId, targetTicketId), eq(ticketLinks.kind, "parent")));
             if (parent) throw new LinkRefused(409, "second_parent", "This task already has a parent");
           }
+          // Un ciclo (nei padri, o nel grafo «aspetta» del blocco ereditato): si guarda solo il
+          // legame nuovo, PRIMA di scriverlo (review della #220, B1).
+          if (kind !== "relates_to" && (await linkWouldCycle(tx, id, targetTicketId, kind))) {
+            throw new LinkRefused(400, "link_cycle", "This link would make tasks wait for each other in a loop");
+          }
           const [created] = await tx
             .insert(ticketLinks)
             .values({ sourceTicketId: id, targetTicketId, kind })
             .returning();
-          // Un ciclo (nei padri, o nel grafo «aspetta» del blocco ereditato) annulla tutto.
-          if (kind !== "relates_to" && (await projectLinksHaveCycle(tx, source.projectId))) {
-            throw new LinkRefused(400, "link_cycle", "This link would make tasks wait for each other in a loop");
-          }
           await tx.insert(ticketEvents).values([
             {
               ticketId: id,
@@ -1038,6 +1040,10 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
         });
       } catch (error) {
         if (error instanceof LinkRefused) return apiError(reply, error.status, error.code, error.message);
+        // Il padre unico per nome del vincolo (review della #220, B9): una corsa fra due padri.
+        if (uniqueViolationConstraint(error) === "ticket_links_one_parent") {
+          return apiError(reply, 409, "second_parent", "This task already has a parent");
+        }
         // Finestra TOCTOU: il duplicato verificato sopra può essere inserito da
         // una richiesta concorrente; l'unique (source, target, kind) lo segnala.
         if (isUniqueViolation(error)) {

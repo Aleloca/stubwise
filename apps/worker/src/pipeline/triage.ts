@@ -570,37 +570,42 @@ export async function runTriage(deps: TriageDeps, job: AiJob): Promise<TriageOut
       // duplicateOf è sempre valorizzato qui (validato nel loop sopra).
       const target = duplicateOf as Ticket;
       // Commento + chiusura del ticket nella stessa transazione: o il
-      // ticket risulta chiuso CON la spiegazione, o niente.
-      await db.transaction(async (tx) => {
+      // ticket risulta chiuso CON la spiegazione, o niente. Wilco 2 (review
+      // della #220, B5): PRIMA si guarda il blocco vero; con un bloccante
+      // aperto il duplicato resta aperto, senza il commento «duplicato di»,
+      // e lo dice il log del job col motivo.
+      const blocked = await db.transaction(async (tx) => {
+        const blocker = await openBlockerOf(tx, ticket.id);
+        if (blocker) return blocker;
+        const [before] = await tx
+          .select({ status: ticketStatusSql })
+          .from(tickets)
+          .where(eq(tickets.id, ticket.id));
+        const [reached] = await tx
+          .update(tickets)
+          .set(roleUpdate("closed"))
+          .where(eq(tickets.id, ticket.id))
+          .returning({ status: ticketStatusSql });
+        if (before) {
+          await recordTicketStatusChange(tx, {
+            ticketId: ticket.id,
+            from: before.status,
+            to: reached?.status ?? "closed",
+            actorId: null,
+          });
+        }
         await tx.insert(comments).values({
           ticketId: ticket.id,
           authorType: "ai",
           body: t(lang, "comment.triageDuplicate", { number: target.number, title: target.title }),
         });
-        // Wilco 2 (D4, C2): con un bloccante aperto il duplicato resta aperto (lo dice il log del job).
-        if (!(await openBlockerOf(tx, ticket.id))) {
-          const [before] = await tx
-            .select({ status: ticketStatusSql })
-            .from(tickets)
-            .where(eq(tickets.id, ticket.id));
-          const [reached] = await tx
-            .update(tickets)
-            .set(roleUpdate("closed"))
-            .where(eq(tickets.id, ticket.id))
-            .returning({ status: ticketStatusSql });
-          if (before) {
-            await recordTicketStatusChange(tx, {
-              ticketId: ticket.id,
-              from: before.status,
-              to: reached?.status ?? "closed",
-              actorId: null,
-            });
-          }
-        }
+        return null;
       });
       const closed = await completeJob(db, job.id, {
         status: "skipped",
-        log: `[triage] decisione: duplicato di #${target.number}, ticket chiuso`,
+        log: blocked
+          ? `[triage] decisione: duplicato di #${target.number}, ma il ticket ha un bloccante aperto (${blocked.blockerId}) e resta aperto`
+          : `[triage] decisione: duplicato di #${target.number}, ticket chiuso`,
       });
       if (!closed) {
         await appendLog(db, job.id, "[triage] ownership persa dopo la chiusura del duplicato");

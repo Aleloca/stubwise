@@ -64,41 +64,41 @@ export async function allowBlockedTransitions(tx: DbOrTx): Promise<void> {
   await tx.execute(sql`select set_config('stubwise.block_check', 'off', true)`);
 }
 
+/** Rimette il blocco vero, dopo `allowBlockedTransitions`, per il resto della transazione. */
+export async function requireBlockChecks(tx: DbOrTx): Promise<void> {
+  await tx.execute(sql`select set_config('stubwise.block_check', 'on', true)`);
+}
+
 /**
- * C'è un CICLO fra i legami delle task del progetto (D6)? Due forme:
- * - nella catena dei padri (una task antenata di sé stessa);
- * - nel grafo «aspetta»: X aspetta Y se Y blocca X o un antenato di X. Una
- *   figlia che blocca il proprio padre è un ciclo (il padre aspetta la figlia,
- *   che eredita il blocco del padre).
- * Le scritture dei legami la chiamano DOPO l'inserimento, nella stessa
- * transazione e sotto il lock del progetto (`lockProjectLinks`): un ciclo
- * annulla tutto. Le stesse query hanno cercato i cicli esistenti prima della 0270.
+ * Il legame NUOVO (`source` → `target`, di tipo `kind`) creerebbe un ciclo
+ * (D6; review della #220, B1: si guarda solo il legame nuovo, non tutto il
+ * progetto, e un ciclo preesistente altrove non conta)?
+ * - Un ciclo di padri: col nuovo padre `source`, la catena tornerebbe su sé
+ *   stessa se `source` è già `target` o un suo discendente.
+ * - Il grafo «aspetta»: X aspetta Y se Y blocca X o un suo antenato. Il
+ *   legame nuovo fa aspettare `target` e i suoi discendenti (per `blocks`:
+ *   `source`; per `parent`: i bloccanti di `source` e dei suoi antenati). C'è
+ *   un ciclo se da lì, seguendo ciò che si aspetta, si torna in `target` o in
+ *   un suo discendente.
+ * Una visita in ampiezza sugli stati (task, «aspettata?») con UNION: lineare
+ * nei legami, senza profondità. La si chiama PRIMA dell'inserimento, nella
+ * transazione e sotto il lock del progetto (`lockProjectLinks`).
  */
-export async function projectLinksHaveCycle(tx: DbOrTx, projectId: string): Promise<boolean> {
+export async function linkWouldCycle(tx: DbOrTx, sourceId: string, targetId: string, kind: "blocks" | "parent"): Promise<boolean> {
   const rows = await tx.execute<{ cycle: boolean }>(sql`
-    with recursive pl as (
-      select l.source_ticket_id as source, l.target_ticket_id as target, l.kind
-      from ticket_links l join tickets t on t.id = l.target_ticket_id
-      where t.project_id = ${projectId}::uuid
-    ), up(start, node, depth) as (
-      select target, source, 1 from pl where kind = 'parent'
-      union all
-      select u.start, pl.source, u.depth + 1 from up u join pl on pl.kind = 'parent' and pl.target = u.node
-      where u.depth < 100 and u.node <> u.start
-    ), linked as (
-      select source as id from pl union select target from pl
-    ), anc(t, a, d) as (
-      select id, id, 0 from linked
-      union all
-      select anc.t, pl.source, anc.d + 1 from anc join pl on pl.kind = 'parent' and pl.target = anc.a where anc.d < 50
-    ), w as (
-      select distinct anc.t as x, pl.source as y from anc join pl on pl.kind = 'blocks' and pl.target = anc.a
-    ), reach(start, node, d) as (
-      select x, y, 1 from w
-      union all
-      select r.start, w.y, r.d + 1 from reach r join w on w.x = r.node where r.d < 50 and r.node <> r.start
+    with recursive down(id) as (
+      select ${targetId}::uuid
+      union
+      select l.target_ticket_id from ticket_links l join down d on l.source_ticket_id = d.id and l.kind = 'parent'
+    ), walk(id, waited) as (
+      select ${sourceId}::uuid, ${kind === "blocks"}::boolean
+      union
+      -- Dal nodo: il suo padre (risalire, non aspettato) o un suo bloccante (aspettato).
+      select l.source_ticket_id, l.kind = 'blocks'
+      from walk w join ticket_links l on l.target_ticket_id = w.id and l.kind in ('parent', 'blocks')
     )
-    select exists (select 1 from up where node = start) or exists (select 1 from reach where node = start) as cycle
+    select exists (select 1 from walk w join down d on d.id = w.id where w.waited)
+      or (${kind === "parent"}::boolean and exists (select 1 from down where id = ${sourceId}::uuid)) as cycle
   `);
   return rows[0]?.cycle === true;
 }

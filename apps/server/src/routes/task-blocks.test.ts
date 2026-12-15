@@ -47,7 +47,7 @@ afterAll(async () => {
   await t.stop();
 });
 
-type Method = "GET" | "POST" | "PATCH";
+type Method = "GET" | "POST" | "PATCH" | "PUT";
 const as = (u: U, method: Method, url: string, payload?: unknown) =>
   app.inject({ method, url, headers: { cookie: u.headers.cookie }, ...(payload !== undefined ? { payload: payload as Record<string, unknown> } : {}) });
 async function task(): Promise<{ id: string; code: string }> {
@@ -104,6 +104,32 @@ describe("il 409 dalle porte delle persone", () => {
     expect(await statusOf(free.id)).toBe(todo);
   });
 
+  it("review della #220, B2: in massa, bloccante e bloccata insieme — «Done» passa sempre (prima il bloccante), nei due ordini di creazione", async () => {
+    for (const order of ["blocker-first", "blocked-first"] as const) {
+      const [x, y] = [await task(), await task()];
+      const [a, b] = order === "blocker-first" ? [x, y] : [y, x];
+      await link(a.id, b.id, "blocks");
+      const res = await as(lead, "PATCH", "/api/tasks/bulk", { ids: [b.id, a.id], patch: { statusId: closed } });
+      expect(res.statusCode, `${order}: ${res.body}`).toBe(200);
+      expect([await statusOf(a.id), await statusOf(b.id)]).toEqual([closed, closed]);
+    }
+  });
+
+  it("B2: «In progress» su bloccante e bloccata resta 409 (il bloccante non si chiude), e non cambia niente", async () => {
+    const [a, b] = [await task(), await task()];
+    await link(a.id, b.id, "blocks");
+    expect(err(await as(lead, "PATCH", "/api/tasks/bulk", { ids: [a.id, b.id], patch: { statusId: active } }), 409).code).toBe("blocked_by_open");
+    expect([await statusOf(a.id), await statusOf(b.id)]).toEqual([todo, todo]);
+  });
+
+  it("B2: il padre prima della figlia (una figlia eredita il blocco del padre, che si chiude nella stessa massa)", async () => {
+    const [blocker, parent, child] = [await task(), await task(), await task()];
+    await link(blocker.id, parent.id, "blocks");
+    await link(parent.id, child.id, "parent");
+    const res = await as(lead, "PATCH", "/api/tasks/bulk", { ids: [child.id, parent.id, blocker.id], patch: { statusId: closed } });
+    expect(res.statusCode, res.body).toBe(200);
+  });
+
   it("PATCH /api/tickets (un ruolo) e run-ai: 409", async () => {
     const [a, b] = [await task(), await task()];
     await link(a.id, b.id, "blocks");
@@ -125,8 +151,57 @@ describe("il 409 dalle porte delle persone", () => {
   });
 });
 
+describe("review della #220, B4: la rimappatura alla cancellazione di uno stato", () => {
+  it("verso un'altra famiglia decide il trigger (409); nella stessa famiglia passa", async () => {
+    const { projectId: pid } = await seedRepository(t.db);
+    await addMember(app, pid, lead.id, "project_lead");
+    const [extra] = await t.db.insert(projectStatuses).values({ projectId: pid, name: "Da smistare", family: "todo", position: 99, legacyStatus: "open" }).returning();
+    const kept = await t.db.select().from(projectStatuses).where(eq(projectStatuses.projectId, pid)).orderBy(asc(projectStatuses.position));
+    const body = (to: string) => ({
+      statuses: kept.filter((s) => s.id !== extra!.id).map((s) => ({ id: s.id, name: s.name, family: s.family })),
+      reassign: { [extra!.id]: to },
+    });
+    const mk = async () =>
+      (await t.db.insert(tickets).values({ projectId: pid, number: n++, title: "T", type: "task", priority: "medium", source: "manual", statusId: extra!.id }).returning())[0]!.id;
+    const [a, b] = [await mk(), await mk()];
+    await link(a, b, "blocks");
+    const activeHere = kept.find((s) => s.family === "active")!.id;
+    const todoHere = kept.find((s) => s.family === "todo" && s.id !== extra!.id)!.id;
+    expect(err(await as(lead, "PUT" as Method, `/api/projects/${pid}/statuses`, body(activeHere)), 409).code).toBe("blocked_by_open");
+    expect(await statusOf(b)).toBe(extra!.id);
+    const ok = await as(lead, "PUT" as Method, `/api/projects/${pid}/statuses`, body(todoHere));
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect(await statusOf(b)).toBe(todoHere);
+  });
+});
+
 describe("i legami (D6)", () => {
   const add = (id: string, targetTicketId: string, kind: "blocks" | "parent") => as(lead, "POST", `/api/tickets/${id}/links`, { targetTicketId, kind });
+
+  it("review della #220, B1: si guarda solo il legame nuovo — una catena di 40 task, ognuna bloccata dalle due precedenti, risponde subito", async () => {
+    const chain: { id: string }[] = [];
+    for (let i = 0; i < 40; i++) chain.push(await task());
+    const rows = chain.flatMap((c, i) => [
+      ...(i >= 1 ? [{ sourceTicketId: chain[i - 1]!.id, targetTicketId: c.id, kind: "blocks" as const }] : []),
+      ...(i >= 2 ? [{ sourceTicketId: chain[i - 2]!.id, targetTicketId: c.id, kind: "blocks" as const }] : []),
+    ]);
+    await t.db.insert(ticketLinks).values(rows);
+    const tail = await task();
+    const started = Date.now();
+    expect((await add(chain[39]!.id, tail.id, "blocks")).statusCode).toBe(201);
+    expect(Date.now() - started).toBeLessThan(3000);
+    // E il ciclo vero lungo la catena si vede ancora.
+    expect(err(await add(chain[39]!.id, chain[0]!.id, "blocks"), 400).code).toBe("link_cycle");
+  }, 30_000);
+
+  it("B1: un ciclo PREESISTENTE altrove (scritto fuori dalla rotta) non blocca un legame estraneo", async () => {
+    const [a, b, c, d] = [await task(), await task(), await task(), await task()];
+    await t.db.insert(ticketLinks).values([
+      { sourceTicketId: a.id, targetTicketId: b.id, kind: "blocks" },
+      { sourceTicketId: b.id, targetTicketId: a.id, kind: "blocks" },
+    ]);
+    expect((await add(c.id, d.id, "blocks")).statusCode).toBe(201);
+  });
 
   it("un solo padre: il secondo è 409 `second_parent`", async () => {
     const [p1, p2, child] = [await task(), await task(), await task()];

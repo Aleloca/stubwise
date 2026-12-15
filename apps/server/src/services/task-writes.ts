@@ -10,6 +10,7 @@ import {
   projects,
   ticketEvents,
   ticketFollowers,
+  ticketLinks,
   tickets,
   users,
   type Db, ticketColumns } from "@stubwise/db";
@@ -82,6 +83,17 @@ export type TaskWriteError =
 
 export type TaskWriteResult = { ok: true; task: TaskViewData } | { ok: false; error: TaskWriteError; message?: string };
 
+/** Il nome del CHECK violato (23514), risalendo la catena dei `cause` (Drizzle incapsula il driver). */
+function checkViolationConstraint(error: unknown): string | undefined {
+  let current: unknown = error;
+  while (current instanceof Error) {
+    const err = current as Error & { code?: unknown; constraint_name?: unknown };
+    if (err.code === "23514" && typeof err.constraint_name === "string") return err.constraint_name;
+    current = current.cause;
+  }
+  return undefined;
+}
+
 /** La data di inizio viene dopo la scadenza, con la patch applicata (D9). */
 class StartAfterDueError extends Error {}
 
@@ -91,7 +103,8 @@ class StartAfterDueError extends Error {}
  * chi agisce lo vede, D8). Altrimenti null.
  */
 async function patchRefusal(db: Db, viewer: TaskViewer, error: unknown): Promise<{ ok: false; error: TaskWriteError; message?: string } | null> {
-  if (error instanceof StartAfterDueError) return { ok: false, error: "start_after_due" };
+  // Il CHECK del DB per nome (review della #220, B8): una corsa dopo la verifica di `applyTaskPatch`.
+  if (error instanceof StartAfterDueError || checkViolationConstraint(error) === "tickets_start_before_due_chk") return { ok: false, error: "start_after_due" };
   const blocked = asBlocked(error);
   if (blocked) return { ok: false, error: "blocked_by_open", message: blockedMessage(await visibleBlockerCode(db, viewer, blocked.blockerId)) };
   return null;
@@ -615,7 +628,10 @@ export async function bulkUpdateTasks(
           if (!(await taskTypeWrite(tx, t.projectId, t, { taskTypeId: patch.taskTypeId })).ok) throw new TaskTypeGoneError();
         }
       }
-      for (const { t } of rows) await applyTaskPatch(tx, viewer.id, t, patch);
+      // Review della #220, B2 (decisione di 46): le righe in ordine TOPOLOGICO sui legami
+      // `blocks`/`parent` interni all'insieme (bloccanti e padri prima), poi per id. Ogni task si
+      // valuta sullo stato già aggiornato delle precedenti: «Done» su bloccante e bloccata passa.
+      for (const { t } of await blockOrder(tx, rows)) await applyTaskPatch(tx, viewer.id, t, patch);
     });
   } catch (error) {
     if (error instanceof TaskTypeGoneError) return { ok: false, error: "invalid_task_type" };
@@ -637,6 +653,36 @@ export async function bulkUpdateTasks(
   const views = await loadTaskViews(db, viewer, [inArray(tickets.id, unique)]);
   const byId = new Map(views.map((v) => [v.view.id, v.view]));
   return { ok: true, tasks: unique.map((id) => ({ ...byId.get(id)!, claudeRun: runs.get(id) ?? null })) };
+}
+
+/**
+ * L'ordine di applicazione di una massa (review della #220, B2): Kahn sui
+ * legami `blocks` (bloccante prima) e `parent` (padre prima) fra le task
+ * dell'insieme; a parità, per id. Un ciclo (non dovrebbe esistere, la rotta
+ * dei legami lo rifiuta) lascia le restanti in fondo, per id.
+ */
+async function blockOrder<R extends { t: Ticket }>(tx: Tx, rows: readonly R[]): Promise<R[]> {
+  const ids = rows.map((r) => r.t.id);
+  const edges =
+    ids.length > 1
+      ? await tx
+          .select({ from: ticketLinks.sourceTicketId, to: ticketLinks.targetTicketId })
+          .from(ticketLinks)
+          .where(and(inArray(ticketLinks.sourceTicketId, ids), inArray(ticketLinks.targetTicketId, ids), inArray(ticketLinks.kind, ["blocks", "parent"])))
+      : [];
+  const incoming = new Map(ids.map((id) => [id, 0]));
+  for (const e of edges) incoming.set(e.to, (incoming.get(e.to) ?? 0) + 1);
+  const byId = new Map(rows.map((r) => [r.t.id, r]));
+  const out: R[] = [];
+  const ready = () => [...incoming].filter(([, n]) => n === 0).map(([id]) => id).sort();
+  for (let next = ready(); next.length > 0; next = ready()) {
+    const id = next[0]!;
+    incoming.delete(id);
+    out.push(byId.get(id)!);
+    for (const e of edges) if (e.from === id && incoming.has(e.to)) incoming.set(e.to, incoming.get(e.to)! - 1);
+  }
+  for (const id of [...incoming.keys()].sort()) out.push(byId.get(id)!);
+  return out;
 }
 
 export async function setManualStall(

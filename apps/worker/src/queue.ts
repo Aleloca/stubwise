@@ -152,6 +152,23 @@ export async function claimNextJob(
  * un job già riaccodato da una persona non si tocca. Restituisce gli id.
  */
 export async function resumeUnblockedJobs(db: Db): Promise<string[]> {
+  // Review della #220, B6: la task nel frattempo è chiusa (un merge, una chiusura): il lavoro non
+  // serve più, il job si chiude `skipped` invece di ripartire.
+  await db
+    .update(aiJobs)
+    .set({
+      status: "skipped",
+      finishedAt: sql`now()`,
+      lastActivityAt: sql`now()`,
+      log: sql`${aiJobs.log} || ${"[stubwise] la task si è chiusa mentre era bloccata: il lavoro non riparte\n"}`,
+    })
+    .where(
+      and(
+        eq(aiJobs.status, "held"),
+        eq(aiJobs.heldReason, "blocked"),
+        sql`exists (select 1 from tickets t join project_statuses s on s.id = t.status_id where t.id = ${aiJobs.ticketId} and s.family = 'closed')`,
+      ),
+    );
   const rows = await db
     .update(aiJobs)
     .set({
