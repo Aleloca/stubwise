@@ -542,6 +542,7 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «Wilco, fetta 1a: i tipi di task del progetto» (14 dic 2026; migrazione 0265 additiva con un trigger, backup, server poi caddy, worker invariato, changeset dell'MCP; rollback del server sicuro dopo aver riportato a `none` i filtri salvati con `group_by = 'taskType'`, caddy insieme)
   - «Wilco, fetta 1b: le definizioni dei campi personalizzati» (14 dic 2026; migrazione 0266 additiva, backup, server poi caddy, worker invariato, nessun changeset; rollback d'immagine sicuro, server e caddy insieme)
   - «Wilco, fetta 1c: i valori dei campi personalizzati sulle task» (15 dic 2026; migrazione 0267: tabella e trigger per istruzione additivi, un `ADD VALUE` a `ticket_event_kind`, `tickets_data_event` riscritta; backup, server poi caddy, worker invariato, nessun changeset; rollback d'immagine sicuro, server e caddy insieme, la storia del server vecchio mostra il kind grezzo)
+  - «Wilco, fetta 1d: i valori dei campi personalizzati sui traguardi» (15 dic 2026; migrazione 0268: `milestone_id` e `ticket_id` nullable con un CHECK, UNIQUE su `milestones`, tabella `milestone_events`, trigger della 0267 ridefiniti solo per le task; backup, server poi caddy, worker invariato, nessun changeset; rollback d'immagine sicuro, server e caddy insieme)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.
@@ -646,6 +647,7 @@ una voce ti riguarda.
   - Il contenuto della bozza è non fidato e si legge solo da `…/fields/drafts`; nella vista solo il segnale.
   - Ordine dei lock T → G → A → F, e fra più righe F sempre per id.
   - Storia e webhook solo sul confermato: un evento per task e transazione.
+  - I traguardi (1d): stessa tabella con un bersaglio solo (CHECK), lock M (FOR NO KEY UPDATE) → F; storia dei soli campi in `milestone_events`, nessun webhook; l'«Annulla» di Claude rifiuta un traguardo toccato.
 - **Chiavi API → `docs/invariants/api-keys.md`** (7 dic 2026):
   - Una chiave è un utente di servizio (`is_api_key`), mai una persona, e il test di registro lo tiene.
   - Il perimetro è una fonte della vista `project_access`; chi legge persone usa `projectAccessRowCounts`.

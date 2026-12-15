@@ -18,7 +18,8 @@ export const projectPulseViewSchema = z.object({
   waitingOnMe: z.boolean(),
   claudeWorking: z.boolean(),
   /** Il traguardo aperto con la scadenza più vicina (anche passata); null se nessuno. */
-  nextMilestone: milestoneSchema.nullable(),
+  /** Senza i valori dei campi personalizzati (Wilco 1d): il polso non li legge, e un `[]` direbbe «nessun valore». */
+  nextMilestone: milestoneSchema.omit({ customFields: true }).nullable(),
   /** Di cosa è fatto `waitingOnMe` (additivo: per dirlo nella riga). */
   waiting: z
     .object({ decisionsForMe: z.number().int(), requestsToConvert: z.number().int(), claudeWaitingForMe: z.number().int() })

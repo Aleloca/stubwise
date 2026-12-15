@@ -92,6 +92,7 @@ import { ingestRoutes } from "./routes/ingest.js";
 import { widgetRoutes } from "./routes/widget.js";
 import { monitorRoutes } from "./routes/monitor.js";
 import { milestoneRoutes } from "./routes/milestones.js";
+import { milestoneFieldValueRoutes } from "./routes/milestone-field-values.js";
 import { departmentRoutes } from "./routes/departments.js";
 import { workspaceRoutes } from "./routes/workspaces.js";
 import { peopleRoutes } from "./routes/people.js";
@@ -879,6 +880,8 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   void app.register(projectDocsRoutes, { prefix: "/api" });
   // Milestone di progetto: pianificazione e avanzamento, per ogni utente.
   void app.register(milestoneRoutes, { prefix: "/api/milestones" });
+  // Wilco 1d: i valori dei campi e la storia dei traguardi.
+  void app.register(milestoneFieldValueRoutes, { prefix: "/api/milestones" });
   // Integrazione area 2, fetta 1: reparti, persone, stati e soglie del progetto.
   void app.register(departmentRoutes, { prefix: "/api/departments" });
   void app.register(workspaceRoutes, { prefix: "/api/workspaces" });

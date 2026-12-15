@@ -1,5 +1,5 @@
 import { ApiError } from "@stubwise/api-client";
-import type { Reader, TaskViewData } from "@stubwise/shared";
+import type { MilestoneWithCounts, Reader, TaskViewData } from "@stubwise/shared";
 import type * as Fake from "../../api";
 import type { CustomFieldValueView } from "../../model";
 import type { ProjectRefusal } from "../../projectSettings/types";
@@ -11,6 +11,10 @@ import { knownTaskCode, toTask } from "./tasks";
 // dell'api-client. I rifiuti del server diventano `invalid` col codice come
 // motivo (`unknown_field`, `field_archived`, `invalid_value`,
 // `unknown_option`, `no_draft`), come li dice il prototipo.
+//
+// Wilco 1d (15 dic 2026): gli stessi sui traguardi, da `customFields` del
+// traguardo e dalle rotte `/api/milestones/:id/fields`; la storia da
+// `/api/milestones/:id/activity`.
 
 type Settings = typeof Fake.projectSettings;
 
@@ -36,6 +40,9 @@ function valuesOf(view: Reader<TaskViewData>): { values: CustomFieldValueView[] 
   return { values: (view.customFields ?? []) as CustomFieldValueView[] };
 }
 
+/** I valori di un traguardo (un server di prima della 1d non li manda: vuoti). */
+const milestoneValues = (m: Reader<MilestoneWithCounts>): { values: CustomFieldValueView[] } => ({ values: (m.customFields ?? []) as CustomFieldValueView[] });
+
 export const liveCustomFieldValues = {
   listTaskFieldValues: ((taskId) => {
     const code = knownTaskCode(taskId);
@@ -46,4 +53,10 @@ export const liveCustomFieldValues = {
   setTaskFieldValues: ((taskId, values) => result(async () => valuesOf(await appClient().tasks.setFields(taskId, values)))) as Settings["setTaskFieldValues"],
   confirmTaskFieldDrafts: ((taskId, keys) => result(async () => valuesOf(await appClient().tasks.confirmFieldDrafts(taskId, keys)))) as Settings["confirmTaskFieldDrafts"],
   discardTaskFieldDrafts: ((taskId, keys) => result(async () => valuesOf(await appClient().tasks.discardFieldDrafts(taskId, keys)))) as Settings["discardTaskFieldDrafts"],
+  listMilestoneFieldValues: ((id) => result(async () => milestoneValues(await appClient().milestones.get(id)))) as Settings["listMilestoneFieldValues"],
+  listMilestoneFieldDrafts: ((id) => result(async () => ({ drafts: (await appClient().milestones.fieldDrafts(id)).drafts ?? [] }))) as Settings["listMilestoneFieldDrafts"],
+  setMilestoneFieldValues: ((id, values) => result(async () => milestoneValues(await appClient().milestones.setFields(id, values)))) as Settings["setMilestoneFieldValues"],
+  confirmMilestoneFieldDrafts: ((id, keys) => result(async () => milestoneValues(await appClient().milestones.confirmFieldDrafts(id, keys)))) as Settings["confirmMilestoneFieldDrafts"],
+  discardMilestoneFieldDrafts: ((id, keys) => result(async () => milestoneValues(await appClient().milestones.discardFieldDrafts(id, keys)))) as Settings["discardMilestoneFieldDrafts"],
+  listMilestoneActivity: ((id) => result(async () => ({ entries: (await appClient().milestones.activity(id)).entries ?? [] }))) as Settings["listMilestoneActivity"],
 };

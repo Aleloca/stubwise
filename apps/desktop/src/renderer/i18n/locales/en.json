@@ -2429,7 +2429,28 @@
       "failed": "That didn't go through, nothing was changed. Try again.",
       "nameTaken": "A milestone with this name already exists in the project.",
       "error": "Couldn't load the milestones.",
-      "noneOpen": "No open milestones"
+      "noneOpen": "No open milestones",
+      "page": {
+        "kicker": "Milestone",
+        "open": "Open",
+        "closed": "Closed",
+        "noDate": "No due date",
+        "manage": "Manage milestones",
+        "tasks": "Tasks",
+        "noTasks": "No tasks in this milestone yet.",
+        "allTasks": "See them in Tasks",
+        "history": "History",
+        "noHistory": "No changes to its fields yet.",
+        "notFound": "This milestone doesn't exist, or you can't see it.",
+        "error": "Couldn't load the milestone.",
+        "historyError": "Couldn't load the history.",
+        "retry": "Retry",
+        "backToOverview": "Back to the project overview",
+        "tasksError": "Couldn't load the tasks.",
+        "loading": "Loading…",
+        "changed": "{{who}} changed {{field}}",
+        "confirmedDraft": "{{who}} confirmed Claude's draft for {{field}}"
+      }
     },
     "brief": {
       "title": "Weekly brief",

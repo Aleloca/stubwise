@@ -111,6 +111,7 @@ import {
 } from "./pages/preferences/PreferencesPage";
 import { ReleasesPage } from "./pages/releases/ReleasesPage";
 import { ReleaseDetail } from "./pages/releases/ReleaseDetail";
+import { MilestonePage } from "./pages/milestone/MilestonePage";
 import { ServerDetail } from "./pages/servers/ServerDetail";
 import { ServersPage } from "./pages/servers/ServersPage";
 import { CredentialsSection } from "./pages/vault/CredentialsSection";
@@ -819,6 +820,33 @@ function ReleaseRoutePage() {
   if (!releasesIntegrated()) return <ComingSoon titleKey="releases.title" />;
   return <ReleaseDetail key={`${release}:${viewer.personId}`} projectCode={code} code={release} />;
 }
+
+/**
+ * La pagina di un traguardo (`#/p/MKX/milestones/<id>`, Wilco 1d): i campi
+ * personalizzati, le task e la storia. Un traguardo che non c'è o di un
+ * progetto che non si vede risponde uguale. Cambiare persona rimonta la pagina.
+ */
+function MilestoneRoutePage() {
+  const { code, milestone } = milestoneRoute.useParams();
+  const { viewer } = useViewer();
+  return <MilestonePage key={`${milestone}:${viewer.personId}`} projectCode={code} milestoneId={milestone} />;
+}
+
+const milestoneRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/p/$code/milestones/$milestone",
+  beforeLoad: ({ params }) => {
+    if (upperCaseCode(params.code)) {
+      throw redirect({
+        to: "/p/$code/milestones/$milestone",
+        params: { code: params.code.toUpperCase(), milestone: params.milestone },
+        search: (prev) => prev,
+        replace: true,
+      });
+    }
+  },
+  component: MilestoneRoutePage,
+});
 
 /**
  * La pagina di un progetto archiviato (`#/archived/RNC`, area 9c, Task 11),
@@ -1707,6 +1735,7 @@ const routeTree = rootRoute.addChildren([
   apiKeyWebhookLinkRoute,
   projectChatChannelRoute,
   releaseRoute,
+  milestoneRoute,
   archivedRoute,
   serverRoute,
   supportConversationRoute,

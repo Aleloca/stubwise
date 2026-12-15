@@ -491,11 +491,13 @@ export function useStatusesOf(projectIds: readonly string[]) {
   });
 }
 
-export function useMilestones(projectId?: string) {
+/** `enabled: false` aspetta (la pagina del traguardo, prima che il progetto sia letto: senza id leggerebbe l'istanza intera). */
+export function useMilestones(projectId?: string, { enabled = true }: { enabled?: boolean } = {}) {
   const me = useSessionPersonId();
   return useQuery({
     queryKey: queryKeys.milestones(me, projectId),
     queryFn: () => api.listMilestones(projectId),
+    enabled,
   });
 }
 
@@ -1185,7 +1187,7 @@ export const PROJECT_AREAS = [
 
 const DECISION_AREAS = ["decisionLog", "timeline"] as const;
 /** Un traguardo cambiato sposta avanzamenti, polso, cronologia e le task che lo portano. */
-const MILESTONE_AREAS = ["milestones", "tasks", "task", "pulse", "timeline", "meeting"] as const;
+const MILESTONE_AREAS = ["milestones", "tasks", "task", "pulse", "timeline", "meeting", "milestoneFields", "milestoneFieldDrafts", "milestoneActivity"] as const;
 
 /** Ricarica le aree indicate, ma solo di chi sta guardando. */
 export function useInvalidate(areas: readonly string[]) {

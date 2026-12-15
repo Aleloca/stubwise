@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { customFieldValueViewSchema } from "./custom-field-values.js";
+import { personRefSchema } from "./person-ref.js";
 import { ticketStatusSchema } from "./ticket.js";
 
 /**
@@ -39,6 +41,14 @@ export const milestoneSchema = z.object({
    * «no» (`automationCreated === true` per chiedere la riga).
    */
   automationCreated: z.boolean().optional(),
+  /**
+   * Wilco 1d (D7): i valori dei campi personalizzati del traguardo (i campi
+   * vivi dei gruppi `milestone`), col confermato e il SEGNALE della bozza; il
+   * contenuto della bozza si legge solo da `…/fields/drafts`. Additivo con
+   * default: MCP e mobile leggono già i traguardi, e un server di prima non
+   * lo manda.
+   */
+  customFields: z.array(customFieldValueViewSchema).default([]),
 });
 export type Milestone = z.infer<typeof milestoneSchema>;
 
@@ -95,3 +105,32 @@ export const milestonePatchSchema = z.object({
   status: milestoneStatusSchema.optional(),
 });
 export type MilestonePatch = z.infer<typeof milestonePatchSchema>;
+
+/**
+ * Una voce della storia di un traguardo (Wilco 1d, D5 decisa da 46,
+ * `GET /api/milestones/:id/activity`). Per ora solo i cambi del CONFERMATO dei
+ * campi personalizzati (`field = customField`), resi a lettura come quelli
+ * della task: le opzioni per etichetta, le persone dalla maschera.
+ */
+export const milestoneActivityEntryViewSchema = z.object({
+  id: z.string(),
+  milestoneId: z.uuid(),
+  kind: z.enum(["field_change"]),
+  authorId: personRefSchema.nullable(),
+  at: z.iso.datetime(),
+  field: z.string(),
+  /** L'etichetta del campo al momento del cambio. */
+  fieldLabel: z.string().optional(),
+  /** Il tipo del campo (per dire sì/no solo sui `boolean`). */
+  fieldType: z.string().optional(),
+  /** Il cambio è la conferma di una bozza. */
+  confirmedDraft: z.boolean().optional(),
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+  /** «via Claude Code» (0237). */
+  viaClaudeCode: z.boolean().default(false),
+});
+export type MilestoneActivityEntryView = z.infer<typeof milestoneActivityEntryViewSchema>;
+
+export const milestoneActivityViewSchema = z.object({ entries: z.array(milestoneActivityEntryViewSchema) });
+export type MilestoneActivityView = z.infer<typeof milestoneActivityViewSchema>;

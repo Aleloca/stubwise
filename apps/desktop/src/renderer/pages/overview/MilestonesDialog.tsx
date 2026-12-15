@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -36,10 +37,16 @@ type Editing = { kind: "new" } | { kind: "edit"; id: string } | { kind: "delete"
  */
 export function MilestonesDialog({
   projectId,
+  projectCode,
   startWithNew,
   onClose,
+  onDeleted,
 }: {
   projectId: string;
+  /** Wilco 1d (review della #218, K5): un traguardo eliminato; la sua pagina se ne va. */
+  onDeleted?: (id: string) => void;
+  /** Wilco 1d: col codice, il nome di un traguardo apre la sua pagina. */
+  projectCode?: string;
   startWithNew: boolean;
   onClose: () => void;
 }) {
@@ -110,7 +117,15 @@ export function MilestonesDialog({
               confirm={t("overview.milestones.delete")}
               cancelLabel={t("overview.cancel")}
               onCancel={() => setEditing(null)}
-              onConfirm={() => remove.mutate(m.id, { onSuccess: done, onError: failed })}
+              onConfirm={() =>
+                remove.mutate(m.id, {
+                  onSuccess: () => {
+                    done();
+                    onDeleted?.(m.id);
+                  },
+                  onError: failed,
+                })
+              }
             />
           </li>
         );
@@ -122,9 +137,21 @@ export function MilestonesDialog({
           className="flex min-h-10 items-center gap-3 border-b border-rule py-1.5"
         >
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className={`truncate text-md ${m.closed ? "text-ink-muted" : "text-ink"}`}>
-              {m.name}
-            </span>
+            {projectCode ? (
+              <Link
+                to="/p/$code/milestones/$milestone"
+                params={{ code: projectCode, milestone: m.id }}
+                onClick={onClose}
+                className={`block min-w-0 text-md underline-offset-4 compact:flex compact:min-h-11 compact:items-center hover:underline ${m.closed ? "text-ink-muted" : "text-ink"}`}
+              >
+                {/* Il testo in uno span: in un link flex un nodo di testo anonimo non prende l'ellissi (R2). */}
+                <span className="block min-w-0 truncate">{m.name}</span>
+              </Link>
+            ) : (
+              <span className={`truncate text-md ${m.closed ? "text-ink-muted" : "text-ink"}`}>
+                {m.name}
+              </span>
+            )}
             {m.closed && (
               <span className="text-xs text-ink-muted">{t("overview.milestones.closed")}</span>
             )}

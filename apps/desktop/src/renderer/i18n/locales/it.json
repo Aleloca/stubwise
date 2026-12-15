@@ -2429,7 +2429,28 @@
       "failed": "Non è andata a buon fine, nulla è cambiato. Riprova.",
       "nameTaken": "C'è già un traguardo con questo nome nel progetto.",
       "error": "Impossibile caricare i traguardi.",
-      "noneOpen": "Nessun traguardo aperto"
+      "noneOpen": "Nessun traguardo aperto",
+      "page": {
+        "kicker": "Traguardo",
+        "open": "Aperto",
+        "closed": "Chiuso",
+        "noDate": "Nessuna scadenza",
+        "manage": "Gestisci i traguardi",
+        "tasks": "Task",
+        "noTasks": "Ancora nessuna task in questo traguardo.",
+        "allTasks": "Vedile in Task",
+        "history": "Storia",
+        "noHistory": "Ancora nessun cambio ai suoi campi.",
+        "notFound": "Questo traguardo non esiste, o non puoi vederlo.",
+        "error": "Impossibile caricare il traguardo.",
+        "historyError": "Impossibile caricare la storia.",
+        "retry": "Riprova",
+        "backToOverview": "Torna alla panoramica del progetto",
+        "tasksError": "Impossibile caricare le task.",
+        "loading": "Caricamento…",
+        "changed": "{{who}} ha cambiato {{field}}",
+        "confirmedDraft": "{{who}} ha confermato la bozza di Claude per {{field}}"
+      }
     },
     "brief": {
       "title": "Brief settimanale",

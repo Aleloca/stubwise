@@ -291,6 +291,8 @@ const INTEGRATED: Record<IntegrationTarget["kind"], ReadonlySet<string>> = {
     "product-claude-actions",
     // Fetta 3.0 della chat: «Elimina task», a mano dal menu «⋯» della task.
     "task-delete",
+    // Wilco 1d: la pagina del traguardo (campi, task, storia) sulle rotte `/api/milestones/:id/…`.
+    "milestone-page",
     // Fetta 2 della chat, il riquadro (⌘J, ⌘K «Ask Claude…») col chip del contesto.
     "claude-panel",
     // Fetta 3e: Claude fra gli assegnatari, solo nei progetti che la sua riga
@@ -463,6 +465,9 @@ export function integrationTargetOf(
     // con la sua funzione (`product-space`, accesa con F1).
     if (third === "docs" && parts[3] === "product")
       return { target: { kind: "feature", name: "product-space" }, titleKey: "productDocs.space.title" };
+    // Wilco 1d: la pagina di un traguardo non è una sezione del progetto, ha la sua funzione.
+    if (third === "milestones" && parts[3])
+      return { target: { kind: "feature", name: "milestone-page" }, titleKey: "overview.milestones.page.kicker" };
     return { target: { kind: "projectSection", name: third }, titleKey: `project.sections.${third}` };
   }
   if (first === "admin") {

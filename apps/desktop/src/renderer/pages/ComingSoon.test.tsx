@@ -317,6 +317,13 @@ const INTEGRATED_CALLS = new Set([
   "projectSettings.setTaskFieldValues",
   "projectSettings.confirmTaskFieldDrafts",
   "projectSettings.discardTaskFieldDrafts",
+  // Valori dei campi e storia dei traguardi (Wilco 1d): integrati sul server (`/api/milestones/:id/fields`).
+  "projectSettings.listMilestoneFieldValues",
+  "projectSettings.listMilestoneFieldDrafts",
+  "projectSettings.setMilestoneFieldValues",
+  "projectSettings.confirmMilestoneFieldDrafts",
+  "projectSettings.discardMilestoneFieldDrafts",
+  "projectSettings.listMilestoneActivity",
   // API pubbliche, fetta 1: le chiavi API (istanza e progetto).
   "projectSettings.listProjectApiKeys",
   "instance.listApiKeys",
@@ -1009,6 +1016,17 @@ describe("aree non integrate nella build app", () => {
     renderRoute("/projects");
     expect(await screen.findByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
     await settle();
+    expect(outside()).toEqual([]);
+  });
+
+  // Wilco 1d (review della #218, K1): la pagina del traguardo nella build app
+  // si apre e legge solo chiamate integrate.
+  it("la pagina di un traguardo (/p/X/milestones/<id>) si apre senza «Coming soon»", async () => {
+    signedInAs("p-giulia");
+    renderRoute("/p/MKX/milestones/ms-mkx-1");
+    expect(await screen.findByRole("heading", { level: 1, name: "Spring campaign" })).toBeInTheDocument();
+    await settle();
+    expect(screen.queryByText("Coming soon")).toBeNull();
     expect(outside()).toEqual([]);
   });
 

@@ -751,5 +751,47 @@
     ],
     "date": "2026-12-14",
     "note": "Custom field values on tasks: every task view carries `customFields`, the confirmed values of the fields of its task type (by `key`) and whether a field has a draft waiting. `PATCH /api/tasks/{ticketId}/fields` writes values by key, all or nothing (`null` clears one); `POST …/fields/confirm` and `POST …/fields/discard` decide the drafts; `GET …/fields/drafts` reads their content (value, sources, estimate), which is untrusted until confirmed. A change of a confirmed value is a `task.updated` webhook with `customFields` in `changes`; drafts send nothing. The task history shows a `customField` change with `fieldLabel` and `fieldType`; changing a task's type also lists `customFields` among the webhook's `changes` when the task has values."
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "where": "GET /api/milestones 200:[].customFields"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/milestones/{} 200:customFields"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/milestones/{}/activity"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/milestones/{}/fields/drafts"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/milestones/{} 200:customFields"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/milestones/{}/fields"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/milestones 201:customFields"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/milestones/{}/fields/confirm"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/milestones/{}/fields/discard"
+      }
+    ],
+    "date": "2026-12-15",
+    "note": "Custom field values on milestones: every milestone (list, detail, create, update) carries `customFields`, the confirmed values of the project's milestone fields (by `key`) and whether a field has a draft waiting. `PATCH /api/milestones/{id}/fields` writes values by key, all or nothing (`null` clears one); `POST …/fields/confirm` and `POST …/fields/discard` decide the drafts; `GET …/fields/drafts` reads their content (value, sources, estimate), which is untrusted until confirmed. `GET /api/milestones/{id}/activity` is the milestone's history: for now, the changes of its confirmed field values. Milestones send no webhook yet."
   }
 ]

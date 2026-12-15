@@ -30,6 +30,8 @@ const PROBES: readonly [phrase: string, action: string][] = [
   ["aggiungi un gruppo di campi personalizzati", "fieldGroups.create"],
   ["scrivi i valori dei campi personalizzati di una task", "tasks.fields.set"],
   ["conferma le bozze dei campi personalizzati di una task", "tasks.fields.confirm"],
+  ["scrivi i valori dei campi personalizzati di un traguardo", "milestones.fields.set"],
+  ["la storia di un traguardo", "milestones.activity"],
   ["elenca le chiavi API", "apiKeys.list"],
   ["revoca una chiave API", "apiKeys.revoke"],
   ["webhook di una chiave API", "apiKeys.webhooks"],

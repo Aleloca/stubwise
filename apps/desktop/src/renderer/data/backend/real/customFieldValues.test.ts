@@ -61,4 +61,45 @@ describe("valori dei campi nella build app", () => {
     expect(await liveCustomFieldValues.setTaskFieldValues(TICKET_ID, [{ key: "channel", value: "x" }])).toEqual({ ok: false, error: "invalid", reason: "unknown_option" });
     expect(await liveCustomFieldValues.confirmTaskFieldDrafts(TICKET_ID)).toEqual({ ok: false, error: "forbidden" });
   });
+
+  it("Wilco 1d, traguardi: i valori dal traguardo (un server di prima li dà vuoti), le rotte dei campi e la storia", async () => {
+    const M = "99999999-9999-4999-8999-999999999999";
+    const mb = `/api/milestones/${M}`;
+    const milestone = (customFields?: unknown[]) => ({
+      id: M,
+      projectId: F,
+      name: "Spring",
+      description: null,
+      dueDate: null,
+      status: "open",
+      closedAt: null,
+      createdAt: NOW,
+      counts: { total: 0, completed: 0, byStatus: {} },
+      ...(customFields ? { customFields } : {}),
+    });
+    const { seen } = installFakeServer({
+      [`GET ${mb}`]: { body: milestone() },
+      [`PATCH ${mb}/fields`]: { body: milestone([{ fieldId: F, key: "owner", value: "Anna" }]) },
+      [`POST ${mb}/fields/confirm`]: { body: milestone() },
+      [`POST ${mb}/fields/discard`]: { body: milestone() },
+      [`GET ${mb}/fields/drafts`]: { body: { drafts: [] } },
+      [`GET ${mb}/activity`]: { body: { entries: [{ id: "e", milestoneId: M, kind: "field_change", authorId: null, at: NOW, field: "customField", from: null, to: "Anna" }] } },
+    });
+    expect(await liveCustomFieldValues.listMilestoneFieldValues(M)).toEqual({ ok: true, values: [] });
+    const set = await liveCustomFieldValues.setMilestoneFieldValues(M, [{ key: "owner", value: "Anna" }]);
+    expect(set.ok && set.values.map((v) => [v.key, v.value])).toEqual([["owner", "Anna"]]);
+    await liveCustomFieldValues.confirmMilestoneFieldDrafts(M, ["owner"]);
+    await liveCustomFieldValues.discardMilestoneFieldDrafts(M);
+    expect(await liveCustomFieldValues.listMilestoneFieldDrafts(M)).toEqual({ ok: true, drafts: [] });
+    const act = await liveCustomFieldValues.listMilestoneActivity(M);
+    expect(act.ok && act.entries.map((e) => [e.to, e.viaClaudeCode])).toEqual([["Anna", false]]);
+    expect(seen.map((s) => [s.method, s.path])).toEqual([
+      ["GET", mb],
+      ["PATCH", `${mb}/fields`],
+      ["POST", `${mb}/fields/confirm`],
+      ["POST", `${mb}/fields/discard`],
+      ["GET", `${mb}/fields/drafts`],
+      ["GET", `${mb}/activity`],
+    ]);
+  });
 });

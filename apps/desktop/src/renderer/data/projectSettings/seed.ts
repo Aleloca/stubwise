@@ -241,7 +241,8 @@ export const CUSTOM_FIELDS: CustomFieldRecord[] = [
 /**
  * I valori del seme (Wilco 1c, 14 dic 2026): MKX-1 («Spring campaign brief»,
  * tipo Brief) ha budget e canale confermati, e una BOZZA di Claude sul
- * pubblico con le sue fonti, da confermare o scartare.
+ * pubblico con le sue fonti, da confermare o scartare. Wilco 1d: il traguardo
+ * «Spring campaign» (`ms-mkx-1`) ha i suoi.
  */
 export const CUSTOM_FIELD_VALUES: CustomFieldValueRecord[] = [
   { taskId: "t-mkx-1", fieldId: "cf-mkx-budget", value: 12000, updatedAt: "2026-10-05T10:00:00Z", updatedById: "p-giulia", draft: null },
@@ -257,6 +258,21 @@ export const CUSTOM_FIELD_VALUES: CustomFieldValueRecord[] = [
       meta: { sources: [{ url: "https://example.com/kitchen-market-report", title: "Kitchen market report" }], estimate: true, note: "From two market reports; the age range is an estimate." },
       byId: "p-claude",
       at: "2026-10-04T09:00:00Z",
+    },
+  },
+  // Wilco 1d: il traguardo «Spring campaign» ha l'owner confermato e una bozza di Claude sulla data di lancio.
+  { milestoneId: "ms-mkx-1", fieldId: "cf-mkx-owner", value: "Giulia", updatedAt: "2026-10-05T11:00:00Z", updatedById: "p-giulia", draft: null },
+  {
+    milestoneId: "ms-mkx-1",
+    fieldId: "cf-mkx-launch",
+    value: null,
+    updatedAt: null,
+    updatedById: null,
+    draft: {
+      value: "2027-03-15",
+      meta: { sources: [{ url: "https://example.com/trade-fair-calendar", title: "Trade fair calendar" }], estimate: true, note: "Two weeks before the spring trade fair." },
+      byId: "p-claude",
+      at: "2026-10-04T09:30:00Z",
     },
   },
 ];

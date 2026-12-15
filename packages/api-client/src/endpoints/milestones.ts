@@ -1,5 +1,14 @@
-import { milestoneSchema, milestoneWithCountsSchema } from "@stubwise/shared";
-import type { Milestone, MilestoneDraft, MilestonePatch, MilestoneWithCounts, Reader } from "@stubwise/shared";
+import { customFieldDraftsViewSchema, milestoneActivityViewSchema, milestoneSchema, milestoneWithCountsSchema } from "@stubwise/shared";
+import type {
+  CustomFieldDraftsView,
+  CustomFieldValue,
+  Milestone,
+  MilestoneActivityView,
+  MilestoneDraft,
+  MilestonePatch,
+  MilestoneWithCounts,
+  Reader,
+} from "@stubwise/shared";
 import type { ApiRequest } from "../client.js";
 import { seg } from "../query.js";
 
@@ -25,6 +34,26 @@ export function createMilestonesEndpoints(request: ApiRequest) {
     /** 204; le task del traguardo restano, senza traguardo. */
     remove(id: string): Promise<void> {
       return request("DELETE", `/api/milestones/${seg(id)}`);
+    },
+    /** Wilco 1d: scrive i valori dei campi per chiave, tutto o niente (null toglie). */
+    setFields(id: string, values: { key: string; value: CustomFieldValue | null }[]): Promise<Reader<MilestoneWithCounts>> {
+      return request("PATCH", `/api/milestones/${seg(id)}/fields`, { values }, milestoneWithCountsSchema);
+    },
+    /** Il contenuto delle bozze (valore, fonti, stima): non fidato finché nessuno lo conferma. */
+    fieldDrafts(id: string): Promise<Reader<CustomFieldDraftsView>> {
+      return request("GET", `/api/milestones/${seg(id)}/fields/drafts`, undefined, customFieldDraftsViewSchema);
+    },
+    /** Conferma le bozze delle chiavi date (tutte senza, o con un elenco vuoto). */
+    confirmFieldDrafts(id: string, keys?: string[]): Promise<Reader<MilestoneWithCounts>> {
+      return request("POST", `/api/milestones/${seg(id)}/fields/confirm`, keys?.length ? { keys } : {}, milestoneWithCountsSchema);
+    },
+    /** Scarta le bozze delle chiavi date (tutte senza); i valori confermati restano. */
+    discardFieldDrafts(id: string, keys?: string[]): Promise<Reader<MilestoneWithCounts>> {
+      return request("POST", `/api/milestones/${seg(id)}/fields/discard`, keys?.length ? { keys } : {}, milestoneWithCountsSchema);
+    },
+    /** La storia del traguardo: per ora i cambi dei campi confermati. */
+    activity(id: string): Promise<Reader<MilestoneActivityView>> {
+      return request("GET", `/api/milestones/${seg(id)}/activity`, undefined, milestoneActivityViewSchema);
     },
   };
 }

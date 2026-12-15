@@ -88,8 +88,8 @@ function MilestoneRow({
           {project.code}
         </span>
         <Link
-          to="/p/$code/$section"
-          params={{ code: project.code, section: "tasks" }}
+          to="/p/$code/milestones/$milestone"
+          params={{ code: project.code, milestone: milestone.id }}
           title={`${milestone.name} · ${project.name}`}
           className="min-w-0 truncate text-md text-ink outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
         >

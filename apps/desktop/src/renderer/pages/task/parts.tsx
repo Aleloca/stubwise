@@ -30,9 +30,12 @@ export function Section({
   action,
   empty,
   sectionRef,
+  level = 3,
   children,
 }: {
   title: string;
+  /** Il livello del titolo: 3 nel dettaglio della task, 2 sotto l'h1 di una pagina (Wilco 1d, review della #218, K8). */
+  level?: 2 | 3;
   count?: number;
   action?: ReactNode;
   empty?: string;
@@ -44,9 +47,15 @@ export function Section({
   return (
     <section ref={sectionRef} aria-labelledby={id} className="flex flex-col gap-2 border-t border-rule px-4 py-3">
       <div className="flex min-h-7 items-center gap-2">
-        <h3 id={id} className="heading-group shrink-0">
-          {title}
-        </h3>
+        {level === 2 ? (
+          <h2 id={id} className="heading-group shrink-0">
+            {title}
+          </h2>
+        ) : (
+          <h3 id={id} className="heading-group shrink-0">
+            {title}
+          </h3>
+        )}
         {count !== undefined && count > 0 && (
           <span className="num text-xs text-ink-faint">{count}</span>
         )}

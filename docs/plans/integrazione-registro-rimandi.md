@@ -2386,8 +2386,7 @@ sono fatte: il design è chiuso. Da qui:
 - **Valori alla creazione della task** *(S)*: `createTicket` non li prende
   (D12). Arrivano con `createTask` ricco della fetta E, nello scrittore unico
   (un evento solo, come il tipo nella 1a).
-- **Valori sui traguardi** *(S)*: la 1d, con la superficie del traguardo nel
-  desktop.
+- **Valori sui traguardi** *(S)*: fatti nella 1d (sotto).
 - **Campi nei filtri, nelle automazioni e nella ricerca** *(S)*: filtri e
   automazioni con la fetta E; un cambio di valore non è un evento di
   automazione (oggi non c'è un «task aggiornata»); niente ricerca sui valori
@@ -2395,6 +2394,24 @@ sono fatte: il design è chiuso. Da qui:
 - **Spostare una task di progetto** *(S)*: nessun percorso oggi. Chi lo
   aggiunge cancella i valori della task nello stesso UPDATE (FK composte della
   0267), come cliente e tipo.
+
+## Wilco 1d — valori dei campi sui traguardi (15 dic 2026, `docs/plans/2026-12-14-wilco-1d-traguardi-plan.md`)
+
+- **La storia del traguardo copre solo i campi** *(S, decisione di 46)*: nome,
+  data e stato si aggiungono con la stessa tabella (`milestone_events`, un
+  valore nuovo di `milestone_event_kind` in uno statement a sé), scritti
+  dalla PATCH del traguardo e da `createMilestone`/`deleteMilestone`.
+- **Webhook dei traguardi** *(S, con la fetta 7 / §I)*: `milestone.created`,
+  `milestone.updated`, `milestone.deleted`; il cambio del confermato dei
+  campi diventa `milestone.updated` con `changes = ["customFields"]`, nel
+  trigger per istruzione di `custom_field_values` (oggi limitato alle righe
+  con `ticket_id`, 0268).
+- **Ingressi alla pagina del traguardo** *(S)*: oggi da «Manage milestones» e
+  dal blocco della Home. Il nome nella panoramica apre ancora le task del
+  traguardo, e l'intestazione della task e la Timeline non portano alla
+  pagina: da decidere quando la pagina avrà anche nome, data e stato.
+- **Modificare nome, data e stato dalla pagina** *(S)*: oggi da «Manage
+  milestones», che la pagina apre (D9).
 
 ## Trasversali
 

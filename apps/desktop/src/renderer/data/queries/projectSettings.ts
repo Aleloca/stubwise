@@ -717,3 +717,47 @@ export function useTaskFieldWrites() {
     discard: useWrite((v: { taskId: string; keys?: string[] }) => api.projectSettings.discardTaskFieldDrafts(v.taskId, v.keys), area),
   };
 }
+
+// --- Valori dei campi sui traguardi (Wilco 1d, 15 dic 2026) ---
+
+/** Le aree che un valore scritto su un traguardo cambia: i valori, le bozze, la storia del traguardo e i traguardi. */
+const MILESTONE_FIELD_WRITE_AREAS: readonly string[] = ["milestoneFields", "milestoneFieldDrafts", "milestoneActivity", "milestones"];
+
+/** Il confermato e il segnale delle bozze di un traguardo. */
+export function useMilestoneFieldValues(milestoneId: string, enabled = true) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: ["as", me, "milestoneFields", milestoneId] as const,
+    queryFn: () => api.projectSettings.listMilestoneFieldValues(milestoneId),
+    enabled,
+  });
+}
+
+/** Il contenuto delle bozze del traguardo: si chiede solo quando ne ha. */
+export function useMilestoneFieldDrafts(milestoneId: string, enabled: boolean) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: ["as", me, "milestoneFieldDrafts", milestoneId] as const,
+    queryFn: () => api.projectSettings.listMilestoneFieldDrafts(milestoneId),
+    enabled,
+  });
+}
+
+/** La storia del traguardo (per ora i cambi dei campi). */
+export function useMilestoneActivity(milestoneId: string) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: ["as", me, "milestoneActivity", milestoneId] as const,
+    queryFn: () => api.projectSettings.listMilestoneActivity(milestoneId),
+  });
+}
+
+/** Scrivere, confermare e scartare sul traguardo (stessi argomenti del livello dati). */
+export function useMilestoneFieldWrites() {
+  const area = MILESTONE_FIELD_WRITE_AREAS;
+  return {
+    set: useWrite((v: { milestoneId: string; values: Parameters<typeof api.projectSettings.setMilestoneFieldValues>[1] }) => api.projectSettings.setMilestoneFieldValues(v.milestoneId, v.values), area),
+    confirm: useWrite((v: { milestoneId: string; keys?: string[] }) => api.projectSettings.confirmMilestoneFieldDrafts(v.milestoneId, v.keys), area),
+    discard: useWrite((v: { milestoneId: string; keys?: string[] }) => api.projectSettings.discardMilestoneFieldDrafts(v.milestoneId, v.keys), area),
+  };
+}

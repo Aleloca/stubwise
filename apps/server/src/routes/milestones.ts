@@ -17,6 +17,11 @@ import { milestones, tickets, ticketStatusSql } from "@stubwise/db";
 import { apiError } from "../errors.js";
 import { authErrorResponses, errorSchema, isUniqueViolation } from "./shared.js";
 import { createMilestone, deleteMilestone } from "../services/milestones.js";
+import { customFieldValuesForMilestones } from "../services/custom-field-values.js";
+import { registerPersonMask } from "../services/people-known.js";
+
+/** Le persone nelle risposte dei traguardi (Wilco 1d): chi ha scritto un valore o una bozza, l'autore di una voce della storia. */
+export const MILESTONE_PERSON_KEYS: ReadonlySet<string> = new Set(["updatedById", "byId", "authorId"]);
 
 /**
  * Stato terminale "completato" di un ticket ai fini dell'avanzamento di una
@@ -49,8 +54,8 @@ function emptyCounts(): Counts {
   return { total: 0, completed: 0, byStatus };
 }
 
-/** Proiezione pubblica senza avanzamento. */
-export function toPublicMilestone(row: MilestoneRow): z.infer<typeof milestoneSchema> {
+/** Proiezione pubblica senza avanzamento né valori dei campi (il polso dei progetti la usa così). */
+export function toPublicMilestone(row: MilestoneRow): Omit<z.infer<typeof milestoneSchema>, "customFields"> {
   return {
     id: row.id,
     projectId: row.projectId,
@@ -68,8 +73,14 @@ export function toPublicMilestone(row: MilestoneRow): z.infer<typeof milestoneSc
 function toPublicMilestoneWithCounts(
   row: MilestoneRow,
   counts: Counts,
+  customFields: z.infer<typeof milestoneWithCountsSchema>["customFields"],
 ): z.infer<typeof milestoneWithCountsSchema> {
-  return { ...toPublicMilestone(row), counts };
+  return { ...toPublicMilestone(row), customFields, counts };
+}
+
+/** I valori dei campi di UN traguardo (Wilco 1d, D7). */
+async function fieldsOf(db: Db, id: string) {
+  return (await customFieldValuesForMilestones(db, [id])).get(id) ?? [];
 }
 
 /**
@@ -78,7 +89,7 @@ function toPublicMilestoneWithCounts(
  * nell'elenco dei ticket — un conteggio non dice quanti ticket altrui ci sono.
  * `undefined` = tutti.
  */
-function countedTickets(request: FastifyRequest): SQL | undefined {
+export function countedTickets(request: FastifyRequest): SQL | undefined {
   return routePermissions(request).has("tickets.view_all")
     ? undefined
     : eq(tickets.requestedByUserId, request.user!.id);
@@ -111,7 +122,7 @@ async function countsForMilestone(
  * Carica una milestone e il suo avanzamento. Restituisce null se la milestone
  * non esiste (i chiamanti traducono in 404).
  */
-async function loadMilestoneWithCounts(
+export async function loadMilestoneWithCounts(
   db: Db,
   id: string,
   counted: SQL | undefined,
@@ -119,7 +130,7 @@ async function loadMilestoneWithCounts(
   const [row] = await db.select().from(milestones).where(eq(milestones.id, id));
   if (!row) return null;
   const counts = await countsForMilestone(db, id, counted);
-  return toPublicMilestoneWithCounts(row, counts);
+  return toPublicMilestoneWithCounts(row, counts, await fieldsOf(db, id));
 }
 
 /**
@@ -130,6 +141,8 @@ async function loadMilestoneWithCounts(
  */
 export async function milestoneRoutes(instance: FastifyInstance): Promise<void> {
   const app = instance.withTypeProvider<ZodTypeProvider>();
+  // Registro, A11 r.1414: chi guarda non riceve l'id di chi non conosce.
+  registerPersonMask(app, MILESTONE_PERSON_KEYS);
 
   app.post(
     "/",
@@ -169,7 +182,8 @@ export async function milestoneRoutes(instance: FastifyInstance): Promise<void> 
           "A milestone with this name already exists in the project",
         );
       }
-      return await reply.code(201).send(toPublicMilestone(result.milestone));
+      // Un traguardo appena nato non ha valori (D7).
+      return await reply.code(201).send({ ...toPublicMilestone(result.milestone), customFields: [] });
     },
   );
 
@@ -228,8 +242,10 @@ export async function milestoneRoutes(instance: FastifyInstance): Promise<void> 
         if (row.status === COMPLETED_STATUS) counts.completed = row.count;
       }
 
+      // I valori dei campi di TUTTI i traguardi in una query (D7), non una per traguardo.
+      const fields = await customFieldValuesForMilestones(app.db, rows.map((r) => r.id));
       return rows.map((row) =>
-        toPublicMilestoneWithCounts(row, countsByMilestone.get(row.id) ?? emptyCounts()),
+        toPublicMilestoneWithCounts(row, countsByMilestone.get(row.id) ?? emptyCounts(), fields.get(row.id) ?? []),
       );
     },
   );
@@ -298,7 +314,7 @@ export async function milestoneRoutes(instance: FastifyInstance): Promise<void> 
           return apiError(reply, 404, "milestone_not_found", "Milestone not found");
         }
         const counts = await countsForMilestone(app.db, id, countedTickets(request));
-        return toPublicMilestoneWithCounts(updated[0]!, counts);
+        return toPublicMilestoneWithCounts(updated[0]!, counts, await fieldsOf(app.db, id));
       } catch (error) {
         if (isUniqueViolation(error)) {
           return apiError(reply, 409, "milestone_exists", "A milestone with this name already exists in the project");

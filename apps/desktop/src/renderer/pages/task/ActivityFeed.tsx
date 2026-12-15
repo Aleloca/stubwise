@@ -24,13 +24,9 @@ import { InlineConfirm, Section, ghostButton, smallPrimary, smallSecondary } fro
 
 type PersonOf = (id: string | null | undefined) => Person | undefined;
 
-/**
- * Chi ha scritto una voce: il nome, o «Claude on behalf of <nome>» se l'ha
- * scritta Claude per lui (area 10a, `via`; shape claude-trace.md). La persona
- * resta l'autore: il commento è suo, lo modifica e lo elimina come suo.
- */
-function authorLabel(
-  entry: ActivityEntry,
+/** Chi ha fatto una voce: «Claude on behalf of …», «… via Claude Code» o il nome. La usa anche la storia del traguardo (Wilco 1d). */
+export function authorLabel(
+  entry: Pick<ActivityEntry, "via" | "viaClaudeCode">,
   name: string,
   t: (key: string, opts?: Record<string, unknown>) => string,
 ): string {
@@ -167,7 +163,7 @@ function EntryRow({
   );
 }
 
-function When({ at }: { at: string }) {
+export function When({ at }: { at: string }) {
   const { t, i18n } = useTranslation();
   return (
     <time
