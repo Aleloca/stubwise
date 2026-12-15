@@ -125,7 +125,7 @@ describe("get_by_code", () => {
 describe("il cliente di progetto", () => {
   it("list_task_fields elenca i clienti VIVI del progetto, con l'id", async () => {
     const out = text(await tool("list_task_fields").handler({ project: "acq" }, ctxOf(makeClient())));
-    expect(out).toContain(`Clienti:\n- Acme (id: ${CL_ACME})`);
+    expect(out).toContain(`Aziende (cliente, fornitore, partner):\n- Acme (cliente; id: ${CL_ACME})`);
     expect(out).not.toContain("Borsa");
   });
 
@@ -134,7 +134,7 @@ describe("il cliente di progetto", () => {
     client.listTasks.mockResolvedValue({ items: [{ ...task, client: { id: CL_ACME, name: "Acme", archived: false } }], truncated: false });
     const res = await tool("list_tasks").handler({ project: "acq", clients: "acme,none" }, ctxOf(client));
     expect(client.listTasks).toHaveBeenCalledWith({ projectIds: [PROJECT_ID], clientIds: [CL_ACME, "none"] });
-    expect(text(res)).toContain("cliente: Acme");
+    expect(text(res)).toContain("azienda: Acme (cliente)");
     await tool("list_tasks").handler({ project: "acq", clients: ["Borsa"] }, ctxOf(client));
     expect(client.listTasks).toHaveBeenLastCalledWith({ projectIds: [PROJECT_ID], clientIds: [CL_OLD] });
   });
@@ -143,8 +143,29 @@ describe("il cliente di progetto", () => {
     const client = makeClient();
     const res = await tool("list_tasks").handler({ project: "acq", clients: "Zeta" }, ctxOf(client));
     expect(res.isError).toBe(true);
-    expect(text(res)).toContain("clienti sconosciuti: Zeta");
+    expect(text(res)).toContain("aziende sconosciute: Zeta");
     expect(client.listTasks).not.toHaveBeenCalled();
+  });
+});
+
+// Wilco 3: le aziende coi ruoli.
+describe("le aziende coi ruoli (Wilco 3)", () => {
+  it("la riga e list_task_fields dicono i ruoli; un server di prima (senza `roles`) vuol dire cliente", async () => {
+    const client = makeClient();
+    client.listProjectClients.mockResolvedValue([{ id: CL_ACME, name: "Acme", archivedAt: null, roles: ["supplier", "partner"] }]);
+    expect(text(await tool("list_task_fields").handler({ project: "acq" }, ctxOf(client)))).toContain("- Acme (fornitore, partner; id:");
+    client.listTasks.mockResolvedValue({ items: [{ ...task, client: { id: CL_ACME, name: "Acme", archived: true, roles: ["supplier"] } }], truncated: false });
+    expect(text(await tool("list_tasks").handler({ project: "acq" }, ctxOf(client)))).toContain("azienda: Acme (fornitore) (archiviata)");
+  });
+
+  it("list_tasks filtra per ruolo, in italiano o coi codici; un ruolo ignoto è un errore", async () => {
+    const client = makeClient();
+    client.listTasks.mockResolvedValue({ items: [], truncated: false });
+    await tool("list_tasks").handler({ project: "acq", companyRoles: "Fornitore,partner" }, ctxOf(client));
+    expect(client.listTasks).toHaveBeenCalledWith({ projectIds: [PROJECT_ID], clientRoles: ["supplier", "partner"] });
+    const bad = await tool("list_tasks").handler({ project: "acq", companyRoles: "venditore" }, ctxOf(client));
+    expect(bad.isError).toBe(true);
+    expect(text(bad)).toContain("ruoli sconosciuti: venditore");
   });
 });
 
@@ -156,7 +177,7 @@ describe("il cliente di progetto: review della #193", () => {
     const res = await tool("list_task_fields").handler({ project: "acq" }, ctxOf(client));
     expect(res.isError).toBeFalsy();
     expect(text(res)).toContain("- Da fare (todo)");
-    expect(text(res)).toContain("Clienti: non disponibili");
+    expect(text(res)).toContain("Aziende: non disponibili");
   });
 
   it("list_tasks: un nome che corrisponde a più clienti (uno archiviato) li prende TUTTI e lo dice", async () => {
@@ -165,7 +186,7 @@ describe("il cliente di progetto: review della #193", () => {
     client.listProjectClients.mockResolvedValue([...clients, { id: ACME_OLD, name: "acme", archivedAt: "2026-11-01T00:00:00.000Z" }]);
     const res = await tool("list_tasks").handler({ project: "acq", clients: "Acme" }, ctxOf(client));
     expect(client.listTasks).toHaveBeenCalledWith({ projectIds: [PROJECT_ID], clientIds: [CL_ACME, ACME_OLD] });
-    expect(text(res)).toContain("«Acme» corrisponde a 2 clienti, di cui 1 archiviato");
+    expect(text(res)).toContain("«Acme» corrisponde a 2 aziende, di cui 1 archiviata: le prendo tutte");
   });
 });
 
