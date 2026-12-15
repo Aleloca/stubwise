@@ -23,6 +23,7 @@ import {
   CANCEL_REQUEST_CLEARED,
   aiJobs,
   comments,
+  openBlockerOf,
   planDigest,
   prCorrections,
   projectDecisions,
@@ -131,7 +132,10 @@ export type StartRunResult =
   | { ok: false; error: "adopted_branch_protected" }
   // La ripresa di una correzione ferma su una PR di un collega con «Solo
   // analisi» o il repository «spento» (area 8, F1, S8). Niente scritto.
-  | { ok: false; error: "colleague_analysis_only" };
+  | { ok: false; error: "colleague_analysis_only" }
+  // Wilco 2 (D5): la task ha un bloccante aperto (suo o di un antenato): il lavoro non parte.
+  // `blockerId` serve al messaggio, che lo nomina solo a chi lo vede. Niente scritto.
+  | { ok: false; error: "blocked_by_open"; blockerId: string };
 
 export interface StartRunInput {
   ticketId: string;
@@ -249,6 +253,9 @@ export async function startRun(db: Db, input: StartRunInput): Promise<StartRunRe
   // come sempre (`manualTrigger`, «Il budget di una correzione lo scavalca solo
   // chi ha plans.approve»). Niente scritto. docs/invariants/providers.md.
   if (!actor.permissions.has("plans.approve") && (await aiBudgetState(db)).exhausted) return { ok: false, error: "budget_exhausted" };
+  // Wilco 2 (D5): niente lavoro su una task bloccata; il worker ricontrolla al claim (`held: blocked`).
+  const blocker = await openBlockerOf(db, ticketId);
+  if (blocker) return { ok: false, error: "blocked_by_open", blockerId: blocker.blockerId };
 
   const useSavedPlan = ticket.implementationPlan !== null && input.mode !== "ai_plan";
   // resumeMode: "execute" col piano salvato; altrimenti "fix" se withInstructions

@@ -35,6 +35,7 @@ import { closeRefineSessionForItem } from "./backlog-refine.js";
 import { createTicket, type Ticket } from "../db/tickets.js";
 import { assigneeState, descriptionUpdate, diffTicketEvents } from "./tickets.js";
 import { loadTaskViews, visibleTasksCondition, type TaskViewer } from "./task-view.js";
+import { asBlocked, assertNotBlocked, blockedMessage, visibleBlockerCode } from "./task-blocks.js";
 import { personName } from "./people.js";
 import { notifyTaskActivity, notifyTaskPeople } from "./task-notify.js";
 import { agentUserId, claudeAssignGuard, startClaudeRuns, type ClaudeStartOptions } from "./claude-assign.js";
@@ -73,9 +74,28 @@ export type TaskWriteError =
   /** Il cliente di progetto non è un cliente VIVO dello stesso progetto (4 dic 2026). */
   | "invalid_client"
   /** Il tipo di task non è un tipo VIVO dello stesso progetto, o la task non è un'attività (Wilco 1a). */
-  | "invalid_task_type";
+  | "invalid_task_type"
+  /** La data di inizio viene dopo la scadenza (Wilco 2, D9). */
+  | "start_after_due"
+  /** La task ha un bloccante aperto e non entra in active o closed (Wilco 2, D1–D3): 409. */
+  | "blocked_by_open";
 
-export type TaskWriteResult = { ok: true; task: TaskViewData } | { ok: false; error: TaskWriteError };
+export type TaskWriteResult = { ok: true; task: TaskViewData } | { ok: false; error: TaskWriteError; message?: string };
+
+/** La data di inizio viene dopo la scadenza, con la patch applicata (D9). */
+class StartAfterDueError extends Error {}
+
+/**
+ * Un errore della transazione di una patch come risultato (Wilco 2): inizio
+ * dopo la scadenza, o un bloccante aperto (col codice del bloccante solo se
+ * chi agisce lo vede, D8). Altrimenti null.
+ */
+async function patchRefusal(db: Db, viewer: TaskViewer, error: unknown): Promise<{ ok: false; error: TaskWriteError; message?: string } | null> {
+  if (error instanceof StartAfterDueError) return { ok: false, error: "start_after_due" };
+  const blocked = asBlocked(error);
+  if (blocked) return { ok: false, error: "blocked_by_open", message: blockedMessage(await visibleBlockerCode(db, viewer, blocked.blockerId)) };
+  return null;
+}
 
 async function viewOf(db: Db, viewer: TaskViewer, ticketId: string): Promise<TaskViewData> {
   const [loaded] = await loadTaskViews(db, viewer, [eq(tickets.id, ticketId)], 1);
@@ -319,6 +339,7 @@ function updatesFor(current: Ticket, patch: TaskPatch): Partial<Ticket> {
   if (patch.assigneeId !== undefined && patch.assigneeId !== current.assigneeId) updates.assigneeId = patch.assigneeId;
   if (patch.size !== undefined) updates.effort = effortFromSize(patch.size);
   if (patch.dueDate !== undefined) updates.dueDate = patch.dueDate;
+  if (patch.startDate !== undefined && patch.startDate !== current.startDate) updates.startDate = patch.startDate;
   // Il lunedì nel DB; il consolidamento dello slittamento lo fa il trigger.
   if (patch.plannedWeek !== undefined) {
     const monday = patch.plannedWeek === null ? null : isoWeekToMonday(patch.plannedWeek);
@@ -381,6 +402,12 @@ export async function applyTaskPatch(
 ): Promise<Ticket> {
   const updates = updatesFor(current, patch);
   if (Object.keys(updates).length === 0) return current;
+  // Wilco 2 (D9): l'inizio non viene dopo la scadenza, con la patch applicata (prima del CHECK).
+  const start = updates.startDate !== undefined ? updates.startDate : current.startDate;
+  const due = updates.dueDate !== undefined ? updates.dueDate : current.dueDate;
+  if (start && due && start > due) throw new StartAfterDueError();
+  // Wilco 2 (D3): la verifica preventiva del blocco; l'autorità resta il trigger.
+  if (updates.statusId !== undefined) await assertNotBlocked(tx, current.id, current.statusId, updates.statusId);
   const fromWeek = updates.plannedWeek !== undefined ? await effectiveWeekOf(tx, current.id) : null;
   const [updated] = await tx.update(tickets).set(updates).where(eq(tickets.id, current.id)).returning(ticketColumns);
   const events: { kind: (typeof ticketEvents.$inferInsert)["kind"]; payload: Record<string, unknown> }[] =
@@ -510,6 +537,8 @@ export async function updateTask(
     });
   } catch (error) {
     if (error instanceof TaskTypeGoneError) return { ok: false, error: "invalid_task_type" };
+    const refusal = await patchRefusal(db, viewer, error);
+    if (refusal) return refusal;
     throw error;
   }
   const agent = await agentUserId(db);
@@ -530,7 +559,7 @@ export type BulkResult =
   | { ok: false; error: "not_found" }
   | { ok: false; error: "forbidden"; codes: string[] }
   | { ok: false; error: "status_cross_project" }
-  | { ok: false; error: TaskWriteError };
+  | { ok: false; error: TaskWriteError; message?: string };
 
 /**
  * Azioni in blocco: `tickets.edit` verificato PER TASK, tutto o niente. Una
@@ -590,6 +619,9 @@ export async function bulkUpdateTasks(
     });
   } catch (error) {
     if (error instanceof TaskTypeGoneError) return { ok: false, error: "invalid_task_type" };
+    // Tutto o niente: una task bloccata ferma la patch di massa intera (D3).
+    const refusal = await patchRefusal(db, viewer, error);
+    if (refusal) return refusal;
     throw error;
   }
   const agent = await agentUserId(db);

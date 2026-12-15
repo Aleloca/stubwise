@@ -356,6 +356,33 @@ async function visibleLinksOf(db: Db, ids: string[], visible: SQL | undefined) {
   return out.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
 }
 
+/**
+ * Il blocco vero di una pagina di task (Wilco 2, D8), in UNA query per lotto:
+ * il primo bloccante aperto (`stubwise_open_blocker_of`, diretto o di un
+ * antenato) e l'antenato da cui eredita. Un id che chi guarda non vede esce
+ * null: il blocco resta, il riferimento no.
+ */
+export async function blockedByOf(db: Db, ids: readonly string[], visible: SQL | undefined): Promise<Map<string, { taskId: string | null; viaParentId: string | null }>> {
+  const found: { id: string; blocker: string; via: string | null }[] = [];
+  for (const chunk of batches([...ids])) {
+    const list = sql.join(chunk.map((id) => sql`${id}::uuid`), sql`, `);
+    const rows = await db.execute<{ id: string; blocker_id: string; via_id: string | null }>(
+      sql`select t.id, o.blocker_id, o.via_id from unnest(array[${list}]) as t(id) cross join lateral stubwise_open_blocker_of(t.id) o`,
+    );
+    for (const r of rows) found.push({ id: r.id, blocker: r.blocker_id, via: r.via_id });
+  }
+  const out = new Map<string, { taskId: string | null; viaParentId: string | null }>();
+  if (found.length === 0) return out;
+  const refs = [...new Set(found.flatMap((f) => (f.via ? [f.blocker, f.via] : [f.blocker])))];
+  const seen = new Set<string>();
+  for (const chunk of batches(refs)) {
+    const rows = await db.select({ id: tickets.id }).from(tickets).where(and(inArray(tickets.id, chunk), ...(visible ? [visible] : [])));
+    for (const r of rows) seen.add(r.id);
+  }
+  for (const f of found) out.set(f.id, { taskId: seen.has(f.blocker) ? f.blocker : null, viaParentId: f.via && seen.has(f.via) ? f.via : null });
+  return out;
+}
+
 const manualStallOf = (t: Pick<typeof tickets.$inferSelect, "manualStallReason" | "manualStallSince" | "manualStallNote" | "manualStallByUserId">) =>
   t.manualStallReason && t.manualStallSince
     ? { reason: t.manualStallReason, note: t.manualStallNote ?? "", since: t.manualStallSince.toISOString(), byId: t.manualStallByUserId }
@@ -473,6 +500,8 @@ export async function loadTaskViews(
   const taskTypeOf = await taskTypeRefsOf(db, rows.map((r) => r.t.taskTypeId));
   // I valori dei campi personalizzati (Wilco 1c, D5): UNA query per pagina.
   const customFieldsOf = await customFieldValuesFor(db, viewer, ids);
+  // Il blocco vero (Wilco 2, D8): UNA query per lotto.
+  const blockedOf = await blockedByOf(db, ids, visible);
   const linksOf = new Map<string, typeof links>();
   for (const l of links) linksOf.set(l.sourceTicketId, [...(linksOf.get(l.sourceTicketId) ?? []), l]);
   const filesOf = group(files);
@@ -516,6 +545,8 @@ export async function loadTaskViews(
       followerIds: (followersOf.get(t.id) ?? []).map((f) => f.userId),
       size: sizeFromEffort(t.effort),
       dueDate: t.dueDate,
+      startDate: t.startDate,
+      blockedBy: blockedOf.get(t.id) ?? null,
       plannedWeek: effectiveWeek ? mondayToIsoWeek(effectiveWeek) : null,
       slipCount: slips,
       milestoneId: t.milestoneId,
@@ -624,6 +655,11 @@ export async function stallsOf(
   const decisionsOf = group(decisions, (d) => d.ticketId);
   const questionOf = new Map(questions.map((q) => [q.ticketId, q.since] as const));
   const blockersOf = group(blockers, (b) => b.targetId);
+  // Il blocco EREDITATO (Wilco 2, D2/D8): dopo i diretti, il bloccante aperto di un antenato, se chi guarda lo vede.
+  const inherited = await blockedByOf(db, ids, visible);
+  for (const [id, b] of inherited) {
+    if (b.taskId && !(blockersOf.get(id) ?? []).some((x) => x.id === b.taskId)) blockersOf.set(id, [...(blockersOf.get(id) ?? []), { targetId: id, id: b.taskId, family: "todo", since: new Date(0) }]);
+  }
 
   for (const { view, family } of open) {
     const since = questionOf.get(view.id);

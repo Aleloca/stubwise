@@ -12,7 +12,7 @@ import {
   widgetConversations,
   widgetMessages,
   users,
-  type Db, ticketStatusSql, roleUpdate } from "@stubwise/db";
+  type Db, ticketStatusSql, roleUpdate, openBlockerOf } from "@stubwise/db";
 import { t } from "@stubwise/i18n";
 import {
   isCollaboratorRequest,
@@ -389,6 +389,11 @@ async function closeOriginTicket(
     authorType: "ai",
     body: t(lang, "comment.backlogIntake", { title: itemTitle }),
   });
+  // Wilco 2 (D4, C2): con un bloccante aperto il ticket d'origine resta aperto (il blocco vero).
+  if (await openBlockerOf(tx, ticket.id)) {
+    console.error(`[stubwise-worker] intake: il ticket ${ticket.id} ha un bloccante aperto, resta aperto`);
+    return;
+  }
   const [before] = await tx
     .select({ status: ticketStatusSql })
     .from(tickets)

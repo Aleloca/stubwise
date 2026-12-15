@@ -1,3 +1,4 @@
+import { allowBlockedTransitions } from "@stubwise/db";
 import { changedFields, recordChange } from "../services/change-log.js";
 import { projectObject } from "../services/project-settings-log.js";
 import { projectStatuses, projects, ticketEvents, tickets, type Db, ticketStatusSql } from "@stubwise/db";
@@ -127,6 +128,10 @@ export async function projectStatusRoutes(instance: FastifyInstance): Promise<vo
         // `task_closed` e le automazioni partirebbero a decine
         // (`docs/invariants/automations.md`, le due GUC).
         await tx.execute(sql`select set_config('stubwise.automation_events', 'off', true)`);
+        // Wilco 2 (D4): la rimappatura di uno stato cancellato definisce il FLUSSO, non il
+        // progresso di una task: il blocco vero non la ferma. Il cambio di famiglia di uno stato
+        // non tocca `status_id`, e il trigger non lo vede (esente, docs/invariants/task-blocks.md).
+        await allowBlockedTransitions(tx);
         const current = (await tx.execute(sql`
           select "id", "name", "family", "legacy_status" from "project_statuses"
           where "project_id" = ${projectId} order by "position" for update

@@ -1022,6 +1022,132 @@
       }
     ],
     "date": "2026-12-15",
-    "note": "Two new custom field types. `person`: the value is a person's id; only an active person with access to the project can be written (400 `person_not_allowed`), and a person the reader doesn't know reads as a `hidden-<n>` placeholder, which is never accepted back. `table`: the field's `config.columns` defines typed columns (any type but `table`; columns are archived, not deleted, and their keys are never reused); the rows live in the new `rows` property of a field value and of a draft (for a table, `value` is null in a value and `[]` in a draft). Write a table with `{ \"key\": \u2026, \"rows\": [{ \"id\"?: \u2026, \"cells\": { <column key>: value } }] }`: exactly one of `value` and `rows` per entry, `rows` only for tables; rows sent without an `id` get one, rows keep their order, an empty list clears the table. The task history records a table change as the number of rows before and after."
+    "note": "Two new custom field types. `person`: the value is a person's id; only an active person with access to the project can be written (400 `person_not_allowed`), and a person the reader doesn't know reads as a `hidden-<n>` placeholder, which is never accepted back. `table`: the field's `config.columns` defines typed columns (any type but `table`; columns are archived, not deleted, and their keys are never reused); the rows live in the new `rows` property of a field value and of a draft (for a table, `value` is null in a value and `[]` in a draft). Write a table with `{ \"key\": …, \"rows\": [{ \"id\"?: …, \"cells\": { <column key>: value } }] }`: exactly one of `value` and `rows` per entry, `rows` only for tables; rows sent without an `id` get one, rows keep their order, an empty list clears the table. The task history records a table change as the number of rows before and after."
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "where": "DELETE /api/tasks/{}/manual-stall 200:blockedBy"
+      },
+      {
+        "kind": "added",
+        "where": "DELETE /api/tasks/{}/manual-stall 200:startDate"
+      },
+      {
+        "kind": "added",
+        "where": "DELETE /api/tickets/{}/design 200:repositories[].cycle.heldReason=enum:\"blocked\""
+      },
+      {
+        "kind": "added",
+        "where": "DELETE /api/tickets/{}/plan 200:repositories[].cycle.heldReason=enum:\"blocked\""
+      },
+      {
+        "kind": "added",
+        "where": "DELETE /api/tickets/{}/pre-approve-plan 200:repositories[].cycle.heldReason=enum:\"blocked\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks 200:items[].blockedBy"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks 200:items[].startDate"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/by-code/{} 200:blockedBy"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/by-code/{} 200:startDate"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/stalled 200:[].task.blockedBy"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/stalled 200:[].task.startDate"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tickets/{} 200:repositories[].cycle.heldReason=enum:\"blocked\""
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/bulk 200:[].blockedBy"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/bulk 200:[].startDate"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/{} 200:blockedBy"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/{} 200:startDate"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/{} request:startDate"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/{}/fields 200:blockedBy"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/{}/fields 200:startDate"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks 201:blockedBy"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks 201:startDate"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks/{}/fields/confirm 200:blockedBy"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks/{}/fields/confirm 200:startDate"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks/{}/fields/discard 200:blockedBy"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks/{}/fields/discard 200:startDate"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks/{}/plan 200:blockedBy"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks/{}/plan 200:startDate"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tickets/{}/pre-approve-plan 200:repositories[].cycle.heldReason=enum:\"blocked\""
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/tasks/{}/manual-stall 200:blockedBy"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/tasks/{}/manual-stall 200:startDate"
+      }
+    ],
+    "date": "2026-12-15",
+    "note": "Tasks get a start date and a real block. `startDate` (a date, never after `dueDate`: 400 `start_after_due`, also when only the due date moves) is read on every task view and written with `PATCH /api/tasks/{id}`; webhooks list it in `changes`. A task with an OPEN blocker (a `blocks` link whose source is not closed), its own or one of its ancestors' through `parent` links, cannot ENTER a status of family active or closed from another family: `PATCH /api/tasks/{id}`, `PATCH /api/tasks/bulk` (all or nothing), `PATCH /api/tickets/{id}` and `POST /api/tickets/{id}/run-ai` answer 409 `blocked_by_open`, naming the blocker only to who can see it. Moving to a to-do status or between two statuses of the same family stays free, and any closing of the blocker unblocks. Task views carry `blockedBy` (`taskId` of the first open blocker, or null if you can't see it; `viaParentId`, the ancestor it is inherited from). A task has at most one parent (409 `second_parent`) and links never make tasks wait for each other in a loop (400 `link_cycle`). A held AI job can have `heldReason: \"blocked\"`: it restarts by itself when the task is unblocked."
   }
 ]

@@ -176,6 +176,8 @@ function taskRefusal(error: string): { ok: false; refusal: CatalogRefusal } {
     case "not_found":
       return refused("not_found", error);
     case "request_not_convertible":
+    // Wilco 2 (D3): un bloccante aperto, anche per l'inverso di un «Annulla» che rimetterebbe active.
+    case "blocked_by_open":
       return refused("conflict", error);
     default:
       return refused("invalid", error);
@@ -423,7 +425,9 @@ const ENTRIES: CatalogEntry[] = [
               ? "forbidden"
               : result.error === "budget_exhausted"
                 ? "budget_exhausted"
-                : "busy",
+                : result.error === "blocked_by_open"
+                  ? "conflict"
+                  : "busy",
           result.error,
         );
       }

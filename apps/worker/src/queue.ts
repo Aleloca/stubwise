@@ -146,6 +146,34 @@ export async function claimNextJob(
 }
 
 /**
+ * Riaccoda i job fermi per BLOCCO (Wilco 2, D5: `held` con `held_reason =
+ * 'blocked'`) la cui task non ha più bloccanti aperti (`stubwise_open_blocker_of`,
+ * diretti o ereditati). Guardato su stato e ragione, come la ripresa dei limiti:
+ * un job già riaccodato da una persona non si tocca. Restituisce gli id.
+ */
+export async function resumeUnblockedJobs(db: Db): Promise<string[]> {
+  const rows = await db
+    .update(aiJobs)
+    .set({
+      status: "queued",
+      startedAt: null,
+      finishedAt: null,
+      ...CANCEL_REQUEST_CLEARED,
+      lastActivityAt: sql`now()`,
+      log: sql`${aiJobs.log} || ${"[stubwise] la task non è più bloccata: il lavoro riparte\n"}`,
+    })
+    .where(
+      and(
+        eq(aiJobs.status, "held"),
+        eq(aiJobs.heldReason, "blocked"),
+        sql`not exists (select 1 from stubwise_open_blocker_of(${aiJobs.ticketId}))`,
+      ),
+    )
+    .returning({ id: aiJobs.id });
+  return rows.map((r) => r.id);
+}
+
+/**
  * Accoda una riga al log del job (con newline finale). L'append è fatto
  * lato DB (`log || riga`) così più scritture concorrenti non si perdono.
  * Aggiorna anche `lastActivityAt`: ogni riga di log è un heartbeat gratuito
@@ -737,6 +765,12 @@ export async function runWorker(options: RunWorkerOptions): Promise<void> {
             console.error(
               `[stubwise-worker] correction: riconciliazione delle correzioni orfane fallita (${err instanceof Error ? err.message : String(err)})`,
             );
+          }
+          // Wilco 2 (D5): i job fermi per blocco la cui task non è più bloccata ripartono.
+          try {
+            for (const id of await resumeUnblockedJobs(db)) console.error(`[stubwise-worker] blocco: job ${id} riaccodato, la task non è più bloccata`);
+          } catch (err) {
+            console.error(`[stubwise-worker] blocco: ripresa dei job sbloccati fallita (${err instanceof Error ? err.message : String(err)})`);
           }
           // 2. POI le `pending` su un ticket dove nessun job blocca più (A7).
           //    Una riga per ciascuna, che NON afferma una causa: può essere un

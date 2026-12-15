@@ -1,4 +1,4 @@
-import { aiJobs, comments, projects, tickets, type Db } from "@stubwise/db";
+import { aiJobs, comments, openBlockerOf, projects, tickets, type Db } from "@stubwise/db";
 import { checkCancelNow, withCancelSignal, type CancelRegistry } from "./pipeline/cancel.js";
 import type { GitProvider } from "@stubwise/git";
 import { t } from "@stubwise/i18n";
@@ -371,6 +371,12 @@ async function processJobRegistered(
   notifyOpts: { publicUrl?: string; projectName: string; publish?: PublishFn },
   cancel: { signal: AbortSignal } | undefined,
 ): Promise<void> {
+  // Wilco 2 (D5): una task con un bloccante aperto (suo o di un antenato) non si lavora. Il job va
+  // `held` con la ragione `blocked`; lo riaccoda il tick del worker quando il bloccante si chiude.
+  if (await openBlockerOf(deps.db, ticketId)) {
+    await holdJobWithReason(deps, job, "[stubwise] la task ha un bloccante aperto → job in pausa, riparte quando si chiude", "blocked");
+    return;
+  }
 
   // SCELTA DELL'ACCOUNT (providers/select.ts, la stessa di ogni run `claude`
   // del worker): il provider del progetto è PREFERITO (con «solo questo» è

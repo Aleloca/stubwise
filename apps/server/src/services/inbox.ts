@@ -754,6 +754,9 @@ async function runDecision(
     if (result.error === "adopted_branch_protected") return { ok: false, error: "forbidden" };
     if (result.error === "colleague_analysis_only") return { ok: false, error: "forbidden" };
     if (result.error === "budget_exhausted") return { ok: false, error: "budget_exhausted" };
+    // Wilco 2 (D5): una task bloccata non riparte finché il bloccante è aperto; per l'inbox
+    // il significato più vicino è «non è un'azione che puoi fare adesso».
+    if (result.error === "blocked_by_open") return { ok: false, error: "forbidden" };
     return result.error === "ticket_not_found"
       ? { ok: false, error: "not_found" }
       : {

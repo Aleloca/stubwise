@@ -5,7 +5,7 @@ import {
   projects,
   recordTicketStatusChange,
   tickets,
-  type Db, ticketStatusSql, roleUpdate } from "@stubwise/db";
+  type Db, ticketStatusSql, roleUpdate, openBlockerOf } from "@stubwise/db";
 import { t } from "@stubwise/i18n";
 import type { AgentSegmentLabel, TicketType } from "@stubwise/shared";
 import { and, desc, eq, ne } from "drizzle-orm";
@@ -577,22 +577,25 @@ export async function runTriage(deps: TriageDeps, job: AiJob): Promise<TriageOut
           authorType: "ai",
           body: t(lang, "comment.triageDuplicate", { number: target.number, title: target.title }),
         });
-        const [before] = await tx
-          .select({ status: ticketStatusSql })
-          .from(tickets)
-          .where(eq(tickets.id, ticket.id));
-        const [reached] = await tx
-          .update(tickets)
-          .set(roleUpdate("closed"))
-          .where(eq(tickets.id, ticket.id))
-          .returning({ status: ticketStatusSql });
-        if (before) {
-          await recordTicketStatusChange(tx, {
-            ticketId: ticket.id,
-            from: before.status,
-            to: reached?.status ?? "closed",
-            actorId: null,
-          });
+        // Wilco 2 (D4, C2): con un bloccante aperto il duplicato resta aperto (lo dice il log del job).
+        if (!(await openBlockerOf(tx, ticket.id))) {
+          const [before] = await tx
+            .select({ status: ticketStatusSql })
+            .from(tickets)
+            .where(eq(tickets.id, ticket.id));
+          const [reached] = await tx
+            .update(tickets)
+            .set(roleUpdate("closed"))
+            .where(eq(tickets.id, ticket.id))
+            .returning({ status: ticketStatusSql });
+          if (before) {
+            await recordTicketStatusChange(tx, {
+              ticketId: ticket.id,
+              from: before.status,
+              to: reached?.status ?? "closed",
+              actorId: null,
+            });
+          }
         }
       });
       const closed = await completeJob(db, job.id, {

@@ -1,3 +1,4 @@
+import { asBlocked, blockedMessage, visibleBlockerCode } from "../services/task-blocks.js";
 import { appPath } from "@stubwise/shared";
 import { projectCodeOf, promotePendingForTicket, TaskTypeGoneError, taskTypeWrite } from "@stubwise/notifications";
 import {
@@ -49,7 +50,7 @@ import {
   ticketRepositories,
   repositories,
   tickets,
-  users, ticketStatusSql, ticketRoleIn, ticketColumns } from "@stubwise/db";
+  users, ticketStatusSql, ticketRoleIn, ticketColumns, lockProjectLinks, projectLinksHaveCycle } from "@stubwise/db";
 import { maybeEnqueueBacklogIntake } from "../backlog/enqueue.js";
 import { publicUrlOrUndefined, ticketUrl } from "../ingest/shared.js";
 import { createTicket, ProjectNotFoundError, type Ticket } from "../db/tickets.js";
@@ -915,6 +916,17 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
   // Crea una relazione source(:id) → target. Valida self-link, cross-project e
   // duplicato; in transazione inserisce il link + DUE eventi (uno per ciascun
   // ticket, con direzione e numero dell'altro nel payload).
+  /** Un legame rifiutato dentro la transazione (Wilco 2, D6): un secondo padre, un ciclo. */
+  class LinkRefused extends Error {
+    constructor(
+      readonly status: 400 | 409,
+      readonly code: string,
+      message: string,
+    ) {
+      super(message);
+    }
+  }
+
   app.post(
     "/:id/links",
     {
@@ -974,10 +986,23 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
       const actorId = request.user!.id;
       try {
         const link = await app.db.transaction(async (tx) => {
+          // Wilco 2 (D6): i legami di un progetto in fila, così il controllo dei cicli li vede tutti.
+          await lockProjectLinks(tx, source.projectId);
+          if (kind === "parent") {
+            const [parent] = await tx
+              .select({ id: ticketLinks.id })
+              .from(ticketLinks)
+              .where(and(eq(ticketLinks.targetTicketId, targetTicketId), eq(ticketLinks.kind, "parent")));
+            if (parent) throw new LinkRefused(409, "second_parent", "This task already has a parent");
+          }
           const [created] = await tx
             .insert(ticketLinks)
             .values({ sourceTicketId: id, targetTicketId, kind })
             .returning();
+          // Un ciclo (nei padri, o nel grafo «aspetta» del blocco ereditato) annulla tutto.
+          if (kind !== "relates_to" && (await projectLinksHaveCycle(tx, source.projectId))) {
+            throw new LinkRefused(400, "link_cycle", "This link would make tasks wait for each other in a loop");
+          }
           await tx.insert(ticketEvents).values([
             {
               ticketId: id,
@@ -1012,6 +1037,7 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
           createdAt: link.createdAt.toISOString(),
         });
       } catch (error) {
+        if (error instanceof LinkRefused) return apiError(reply, error.status, error.code, error.message);
         // Finestra TOCTOU: il duplicato verificato sopra può essere inserito da
         // una richiesta concorrente; l'unique (source, target, kind) lo segnala.
         if (isUniqueViolation(error)) {
@@ -1098,7 +1124,8 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
       schema: {
         params: idParamsSchema,
         body: updateTicketBodySchema,
-        response: { 200: ticketSchema, 400: errorSchema, 404: errorSchema, ...authErrorResponses },
+        // 409 `blocked_by_open` (Wilco 2, D3): lo stato porterebbe in active o closed una task con un bloccante aperto.
+        response: { 200: ticketSchema, 400: errorSchema, 404: errorSchema, 409: errorSchema, ...authErrorResponses },
       },
     },
     async (request, reply) => {
@@ -1134,6 +1161,9 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
           if (result.error === "invalid_task_type") {
             return apiError(reply, 400, "invalid_task_type", "Choose an active task type of this project, on a task");
           }
+          if (result.error === "blocked_by_open") {
+            return apiError(reply, 409, "blocked_by_open", blockedMessage(await visibleBlockerCode(app.db, request.user!, result.blockerId ?? null)));
+          }
           return apiError(
             reply,
             400,
@@ -1157,6 +1187,9 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
         // dell'update; la FK su assignee_id lo segnala a posteriori. Va
         // catturato QUI, fuori dalla transazione: l'errore Postgres l'ha già
         // abortita, quindi il servizio non poteva farci niente.
+        // Il trigger del blocco (Wilco 2): una corsa dopo la verifica preventiva.
+        const blocked = asBlocked(error, id);
+        if (blocked) return apiError(reply, 409, "blocked_by_open", blockedMessage(await visibleBlockerCode(app.db, request.user!, blocked.blockerId)));
         if (isForeignKeyViolation(error)) {
           return apiError(reply, 400, "assignee_not_found", "Assignee not found");
         }
@@ -1358,7 +1391,7 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
           202: runAiResultSchema,
           // 403 `needs_maintainer` (in authErrorResponses)
           404: errorSchema,
-          // 409 `job_in_flight` | `correction_not_held` | `review_ticket_not_runnable` | `adopted_branch_protected`
+          // 409 `job_in_flight` | `correction_not_held` | `review_ticket_not_runnable` | `adopted_branch_protected` | `blocked_by_open` (Wilco 2)
           409: errorSchema,
           ...authErrorResponses,
         },
@@ -1418,6 +1451,9 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
           );
         }
         if (result.error === "budget_exhausted") return apiError(reply, 409, "budget_exhausted", "The monthly AI budget is used up");
+        if (result.error === "blocked_by_open") {
+          return apiError(reply, 409, "blocked_by_open", blockedMessage(await visibleBlockerCode(app.db, request.user!, result.blockerId)));
+        }
         return apiError(
           reply,
           409,
