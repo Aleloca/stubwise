@@ -7588,6 +7588,10 @@ export const driveFolders = pgTable(
  * L'unicità `(id, project_id)` serve alla FK COMPOSTA di `tickets` e
  * `backlog_items`: un cliente di un altro progetto non entra.
  */
+/** I ruoli di un'azienda del progetto (0271, Wilco 3), nell'ordine canonico. */
+export const PROJECT_COMPANY_ROLES = ["client", "supplier", "partner"] as const;
+export type ProjectCompanyRole = (typeof PROJECT_COMPANY_ROLES)[number];
+
 export const projectClients = pgTable(
   "project_clients",
   {
@@ -7601,12 +7605,19 @@ export const projectClients = pgTable(
       .notNull()
       .references(() => driveFolders.id),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
+    /**
+     * I ruoli dell'azienda (0271, Wilco 3): `client` | `supplier` | `partner`,
+     * almeno uno, senza doppioni (`stubwise_company_roles_valid`), in ordine
+     * canonico (lo scrive il server). Le righe di prima sono `{client}`.
+     */
+    roles: text("roles").array().$type<ProjectCompanyRole[]>().notNull().default(sql`'{client}'::text[]`),
     createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     unique("project_clients_id_project_unique").on(table.id, table.projectId),
+    check("project_clients_roles_chk", sql`stubwise_company_roles_valid(${table.roles})`),
     uniqueIndex("project_clients_live_name_idx").on(table.projectId, sql`lower(${table.name})`).where(sql`${table.archivedAt} IS NULL`),
   ],
 );
@@ -7686,7 +7697,7 @@ export const customFields = pgTable(
     groupId: uuid("group_id").notNull(),
     key: text("key").notNull(),
     label: text("label").notNull(),
-    type: text("type", { enum: ["text", "long_text", "number", "currency", "date", "boolean", "choice", "multi_choice", "link", "person", "table"] }).notNull(),
+    type: text("type", { enum: ["text", "long_text", "number", "currency", "date", "boolean", "choice", "multi_choice", "link", "person", "table", "company"] }).notNull(),
     required: boolean("required").notNull().default(false),
     config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
     position: integer("position").notNull(),
@@ -7702,7 +7713,7 @@ export const customFields = pgTable(
     index("custom_fields_group_idx").on(table.groupId),
     check("custom_fields_key_chk", sql`${table.key} ~ '^[a-z][a-z0-9_]{0,62}$'`),
     check("custom_fields_label_chk", sql`btrim(${table.label}) <> '' AND char_length(${table.label}) <= 80`),
-    check("custom_fields_type_chk", sql`${table.type} IN ('text', 'long_text', 'number', 'currency', 'date', 'boolean', 'choice', 'multi_choice', 'link', 'person', 'table')`),
+    check("custom_fields_type_chk", sql`${table.type} IN ('text', 'long_text', 'number', 'currency', 'date', 'boolean', 'choice', 'multi_choice', 'link', 'person', 'table', 'company')`),
   ],
 );
 
