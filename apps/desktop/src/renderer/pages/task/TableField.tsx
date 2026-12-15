@@ -157,6 +157,12 @@ export function TableEditor({
     const failed = await onSave(out);
     if (failed) setError(failed);
   };
+  /** La cella SALVATA della riga (review della #221, D4): le scelte di un'azienda tengono quella, non il testo. */
+  const savedCell = (i: number, key: string): string | null => {
+    const id = draft[i]?.id;
+    const v = id ? rows?.find((r) => r.id === id)?.cells[key] : null;
+    return typeof v === "string" ? v : null;
+  };
   const control = (c: Column, i: number, value: string | string[]) => {
     const label = t("taskDetail.customFields.table.cell", { column: c.label, n: i + 1 });
     const text = Array.isArray(value) ? "" : value;
@@ -214,9 +220,9 @@ export function TableEditor({
         return (
           <select aria-label={label} value={text} onChange={(e) => set(e.target.value)} className={inputClass}>
             <option value="">—</option>
-            {companies.choices(c.config.role, text).map((x) => (
+            {companies.choices(c.config.role, savedCell(i, c.key)).map((x) => (
               <option key={x.id} value={x.id}>
-                {companies.label(x.id)}
+                {x.label}
               </option>
             ))}
           </select>

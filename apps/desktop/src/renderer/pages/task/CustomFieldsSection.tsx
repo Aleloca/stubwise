@@ -281,17 +281,10 @@ export function usePersonLabel(): (personId: string) => string {
  * Un valore di un campo personalizzato nella storia (task e traguardo): sì/no
  * tradotti, una persona col suo nome, una tabella col numero delle righe (1e, D6).
  */
-export function customChangeText(
-  t: T,
-  fieldType: string | undefined,
-  v: string,
-  nameOf: (personId: string) => string,
-  companyName: (companyId: string) => string = (id) => id,
-): string {
+export function customChangeText(t: T, fieldType: string | undefined, v: string, nameOf: (personId: string) => string): string {
   if (fieldType === "boolean" && (v === "true" || v === "false")) return t(v === "true" ? "taskDetail.customFields.yes" : "taskDetail.customFields.no");
   if (fieldType === "person") return nameOf(v);
-  // Wilco 3 (D9): un'azienda col suo nome.
-  if (fieldType === "company") return companyName(v);
+  // Un'azienda (Wilco 3) arriva già col suo nome: la risolve chi scrive la storia (server e finto, B3).
   if (fieldType === "table") return rowsText(t, v);
   return v;
 }
@@ -634,9 +627,9 @@ function FieldEditor({
         return (
           <select id={id} aria-label={label} value={text} onChange={(e) => setText(e.target.value)} className={inputClass}>
             <option value="">—</option>
-            {companies.choices(field.config.role, text).map((c) => (
+            {companies.choices(field.config.role, typeof current === "string" ? current : null).map((c) => (
               <option key={c.id} value={c.id}>
-                {companies.label(c.id)}
+                {c.label}
               </option>
             ))}
           </select>

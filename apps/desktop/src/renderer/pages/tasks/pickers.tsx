@@ -148,8 +148,10 @@ export function WeekOptions({
 
 /**
  * Le aziende VIVE del progetto fra cui scegliere (4 dic 2026; Wilco 3: coi
- * ruoli). «Nessuna azienda» la toglie. Con i ruoli, raggruppate per il PRIMO
- * ruolo (l'ordine canonico), e i ruoli accanto al nome.
+ * ruoli). «Nessuna azienda» la toglie. Il ruolo si vede sempre accanto al nome
+ * (review della #221, D5); con più ruoli fra le aziende, raggruppate per il
+ * PRIMO (l'ordine canonico). Dà da sé i suoi gruppi, al primo livello del menu:
+ * chi la usa non la avvolge in un altro `MenuGroup` (niente gruppi annidati).
  */
 export function ClientOptions({
   clients,
@@ -166,27 +168,35 @@ export function ClientOptions({
       <span className="min-w-0 truncate" title={c.name}>
         {c.name}
       </span>
-      {c.roles && c.roles.length > 1 && (
-        <span className="ml-auto shrink-0 pl-2 text-xs text-ink-muted">{c.roles.map((r) => t(`clients.roles.${r}`)).join(" · ")}</span>
-      )}
+      <span data-company-roles className="ml-auto shrink-0 pl-2 text-xs text-ink-muted">
+        {(c.roles ?? ["client"]).map((r) => t(`clients.roles.${r}`)).join(" · ")}
+      </span>
     </RadioItem>
   );
   const groups = PROJECT_COMPANY_ROLES.map((role) => ({ role, items: clients.filter((c) => (c.roles?.[0] ?? "client") === role) })).filter(
     (g) => g.items.length > 0,
   );
+  const none = (
+    <RadioItem checked={!current} onSelect={() => onPick(null)}>
+      <span className="text-ink-muted">{t("clients.field.none")}</span>
+    </RadioItem>
+  );
+  // Un solo ruolo fra tutte: un gruppo solo, senza intestazione.
+  if (groups.length <= 1)
+    return (
+      <MenuGroup>
+        {none}
+        {clients.map(item)}
+      </MenuGroup>
+    );
   return (
     <>
-      <RadioItem checked={!current} onSelect={() => onPick(null)}>
-        <span className="text-ink-muted">{t("clients.field.none")}</span>
-      </RadioItem>
-      {/* Un solo ruolo fra tutte: niente intestazioni, come prima della Wilco 3. */}
-      {groups.length <= 1
-        ? clients.map(item)
-        : groups.map((g) => (
-            <MenuGroup key={g.role} label={t(`clients.roles.${g.role}`)}>
-              {g.items.map(item)}
-            </MenuGroup>
-          ))}
+      <MenuGroup>{none}</MenuGroup>
+      {groups.map((g) => (
+        <MenuGroup key={g.role} label={t(`clients.roles.${g.role}`)}>
+          {g.items.map(item)}
+        </MenuGroup>
+      ))}
     </>
   );
 }

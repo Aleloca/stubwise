@@ -1,4 +1,3 @@
-import { useCompanies } from "./companyField";
 import { useId, useState, type ReactNode } from "react";
 import { customChangeText, usePersonLabel } from "./CustomFieldsSection";
 import { isHiddenId } from "../../data/access/hiddenId";
@@ -140,7 +139,7 @@ function EntryRow({
   onReply: () => void;
   onReplyDone: () => void;
 }) {
-  if (entry.kind === "field_change") return <FieldChangeRow entry={entry} person={person} projectId={task.projectId} />;
+  if (entry.kind === "field_change") return <FieldChangeRow entry={entry} person={person} />;
   if (entry.kind === "decision") {
     return <DecisionRow entry={entry} person={person} decisions={decisions} />;
   }
@@ -201,11 +200,9 @@ function fieldName(field: string, t: (key: string, opts?: Record<string, unknown
  * Col segno di Claude il nome diventa «Claude on behalf of Giulia Ferri»;
  * l'inverso di un «Annulla» è una riga come le altre [CT 8].
  */
-function FieldChangeRow({ entry, person, projectId }: { entry: ActivityEntry; person: PersonOf; projectId: string }) {
+function FieldChangeRow({ entry, person }: { entry: ActivityEntry; person: PersonOf }) {
   const { t } = useTranslation();
   const nameOf = usePersonLabel();
-  // Wilco 3 (D9): un campo «azienda» si legge col nome dell'azienda.
-  const companies = useCompanies(projectId);
   const who = authorLabel(
     entry,
     person(entry.authorId)?.name ?? t("taskDetail.activity.system"),
@@ -219,7 +216,7 @@ function FieldChangeRow({ entry, person, projectId }: { entry: ActivityEntry; pe
   // La settimana si legge corta, con la convenzione dell'app (rifinitura 7).
   const value = (v: string) =>
     custom
-      ? customChangeText(t, entry.fieldType, v, nameOf, companies.label)
+      ? customChangeText(t, entry.fieldType, v, nameOf)
       : field === "week"
         ? shortWeekIn(t, v)
         : isGoneRef(field, v)

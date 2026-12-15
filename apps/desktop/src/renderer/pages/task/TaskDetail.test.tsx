@@ -126,7 +126,10 @@ describe("pannello della task", () => {
     const menu = await within(panel).findByRole("menu", { name: `Company of ${task.code}` });
     // L'archiviato non si offre.
     expect(within(menu).queryByRole("menuitemradio", { name: /Borsa/ })).toBeNull();
-    await userEvent.click(within(menu).getByRole("menuitemradio", { name: "Acme Srl" }));
+    // Review della #221, D5: con un solo ruolo fra le aziende il ruolo si vede comunque accanto al nome.
+    const acme = within(menu).getByRole("menuitemradio", { name: /^Acme Srl/ });
+    expect(acme).toHaveTextContent("Acme SrlClient");
+    await userEvent.click(acme);
     await waitFor(() => expect(state.tasks.find((t) => t.id === task.id)!.clientId).toBe("pcl-aud-acme"));
     const row = await waitFor(() => {
       const el = document.querySelector<HTMLElement>(`[data-task-row="${task.code}"]`);

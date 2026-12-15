@@ -129,7 +129,7 @@ describe("il cliente di progetto nella task nuova (4 dic 2026)", () => {
     await userEvent.click(await within(dialog).findByRole("button", { name: /^Company/ }));
     const menu = await screen.findByRole("menu");
     expect(within(menu).queryByRole("menuitemradio", { name: /Borsa/ })).toBeNull();
-    await userEvent.click(within(menu).getByRole("menuitemradio", { name: "Acme Srl" }));
+    await userEvent.click(within(menu).getByRole("menuitemradio", { name: /^Acme Srl/ }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Create task" }));
     await waitFor(() => expect(state.tasks.find((t) => t.title === "Per Acme")?.clientId).toBe("pcl-aud-acme"));
   });

@@ -667,16 +667,14 @@ export function TaskHeader({
             menuLabel={t("clients.field.menu", { code: task.code })}
           >
             {(close) => (
-              <MenuGroup>
-                <ClientOptions
-                  clients={clients.filter((c) => !c.archivedAt)}
-                  current={task.clientId ?? null}
-                  onPick={(clientId) => {
-                    close();
-                    if (clientId !== (task.clientId ?? null)) change(task, { clientId });
-                  }}
-                />
-              </MenuGroup>
+              <ClientOptions
+                clients={clients.filter((c) => !c.archivedAt)}
+                current={task.clientId ?? null}
+                onPick={(clientId) => {
+                  close();
+                  if (clientId !== (task.clientId ?? null)) change(task, { clientId });
+                }}
+              />
             )}
           </MenuField>
         )}

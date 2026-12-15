@@ -1132,6 +1132,12 @@ export interface ProjectClient {
   responsibleUserId: string | null;
   rootFolderId: string;
   roles: ProjectCompanyRole[];
+  /**
+   * Solo nella build app (review della #221, D12): i ruoli di un server più
+   * giovane che questa versione non conosce. Non si mostrano, ma tornano
+   * intatti nella PATCH dei ruoli dal dialogo.
+   */
+  otherRoles?: string[];
   archivedAt: string | null;
   createdAt: string;
   contacts: ProjectClientContact[] | null;

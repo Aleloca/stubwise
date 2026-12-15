@@ -91,7 +91,9 @@ export function ClientDialog({
       setValue("");
       return;
     }
-    const r = await onAddContact({ kind, value: v });
+    // La rete giù o un 5xx: lo dice, come Crea/Salva (review della #221, D8).
+    const r = await onAddContact({ kind, value: v }).catch(() => null);
+    if (!r) return setError(t("clients.errors.failed"));
     if (!r.ok) return setError(errorText(r));
     if (r.client?.contacts) setSaved(r.client.contacts);
     setValue("");
@@ -100,13 +102,16 @@ export function ClientDialog({
   async function removeContact(index: number, contactId?: string) {
     setError(null);
     if (!client) return setDraft((d) => d.filter((_, i) => i !== index));
-    const r = await onRemoveContact(contactId!);
+    const r = await onRemoveContact(contactId!).catch(() => null);
+    if (!r) return setError(t("clients.errors.failed"));
     if (!r.ok) return setError(errorText(r));
     if (r.client?.contacts) setSaved(r.client.contacts);
   }
 
   async function submit() {
-    if (roles.length === 0) return setError(t("clients.errors.invalidRoles"));
+    // Un ruolo che questa versione non conosce (un server più giovane) conta, e torna intatto (D12).
+    const otherRoles = client?.otherRoles ?? [];
+    if (roles.length === 0 && otherRoles.length === 0) return setError(t("clients.errors.invalidRoles"));
     setPending(true);
     setError(null);
     // Il responsabile si manda solo se cambia (review della #193): uno che ha
@@ -119,7 +124,7 @@ export function ClientDialog({
       r = client
         ? await onUpdate({
             name: name.trim(),
-            ...(nextRoles.join(",") !== client.roles.join(",") ? { roles: nextRoles } : {}),
+            ...(nextRoles.join(",") !== client.roles.join(",") ? { roles: [...nextRoles, ...otherRoles] as ProjectCompanyRole[] } : {}),
             ...(nextResponsible !== client.responsibleUserId ? { responsibleUserId: nextResponsible } : {}),
           })
         : await onCreate({ name: name.trim(), roles: nextRoles, responsibleUserId: responsible || null, contacts: draft });
@@ -176,7 +181,7 @@ export function ClientDialog({
           <legend className="mb-1 text-sm font-medium text-ink">{t("clients.dialog.roles")}</legend>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             {PROJECT_COMPANY_ROLES.map((role) => (
-              <label key={role} className="flex min-h-[44px] items-center gap-2 text-sm text-ink md:min-h-0">
+              <label key={role} className="flex items-center gap-2 text-sm text-ink compact:min-h-11">
                 <input
                   type="checkbox"
                   checked={roles.includes(role)}

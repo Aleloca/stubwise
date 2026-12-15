@@ -63,8 +63,10 @@ describe("le aziende con i ruoli", () => {
   });
 
   it("ruoli vuoti, ignoti o ripetuti: `invalid_roles`, e nulla scritto", async () => {
-    await refused(projectSettings.createProjectClient(AUD, { name: "X", roles: [] }), "invalid", "invalid_roles");
-    await refused(projectSettings.createProjectClient(AUD, { name: "X", roles: ["supplier", "supplier"] }), "invalid", "invalid_roles");
+    // Gli stessi casi del server (review della #221, D2): vuoti, ignoti, ripetuti, più di tre.
+    for (const roles of [[], ["vendor"], ["supplier", "supplier"], ["client", "supplier", "partner", "client"]]) {
+      await refused(projectSettings.createProjectClient(AUD, { name: "X", roles: roles as never }), "invalid", "invalid_roles");
+    }
     await refused(projectSettings.updateProjectClient(MKX, VETRERIA, { roles: [] }), "invalid", "invalid_roles");
   });
 
@@ -100,6 +102,28 @@ describe("il campo «azienda» (D7, D8)", () => {
     for (const bad of [company(MKX, ["client"]), company(MKX, ["supplier"], true), company(AUD, ["supplier"]), "pcl-nessuna"]) {
       await refused(projectSettings.setMilestoneFieldValues(milestone(), [{ key: "print_supplier", value: bad }]), "invalid", "invalid_value");
     }
+  });
+
+  it("review della #221, D11: l'ordine degli errori del server: prima le forme, poi TUTTE le persone, poi le aziende", async () => {
+    // A: un cliente nel campo dei fornitori; B: una persona che non è nel progetto. Vince la persona.
+    const outsider = "p-nessuno-in-mkx";
+    await refused(
+      projectSettings.setMilestoneFieldValues(milestone(), [
+        { key: "print_supplier", value: company(MKX, ["client"]) },
+        { key: "approver", value: outsider },
+      ]),
+      "invalid",
+      "invalid_value",
+    );
+    const nonMember = (await import("../seed/people")).PEOPLE.find((p) => !p.isClaude && !state.projects.find((x) => x.id === MKX)!.memberIds.includes(p.id))!;
+    await refused(
+      projectSettings.setMilestoneFieldValues(milestone(), [
+        { key: "print_supplier", value: company(MKX, ["client"]) },
+        { key: "approver", value: nonMember.id },
+      ]),
+      "invalid",
+      "person_not_allowed",
+    );
   });
 
   it("il valore che c'era non si riverifica, anche se l'azienda perde il ruolo", async () => {

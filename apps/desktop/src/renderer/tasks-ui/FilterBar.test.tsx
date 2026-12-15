@@ -164,6 +164,11 @@ describe("FilterBar: cliente di progetto (4 dic 2026)", () => {
     expect(onChange).toHaveBeenLastCalledWith({ clientRoles: ["supplier"] });
   });
 
+  it("review della #221, D9: il riepilogo separa ruoli e aziende («Supplier · Vetreria Nord»)", async () => {
+    renderWithData(<Harness initial={{ clientRoles: ["supplier"], clientIds: ["pcl-mkx-vetreria"] }} lockedProjectId="prj-mkx" />);
+    expect(await screen.findByRole("button", { name: /Supplier · Vetreria Nord/ })).toBeInTheDocument();
+  });
+
   it("con più progetti il criterio non c'è (i clienti sono di un progetto)", async () => {
     renderWithData(<Harness initial={{ projectIds: ["prj-aud", "prj-mkx"] }} />);
     await userEvent.click(await screen.findByRole("button", { name: "Add a filter" }));

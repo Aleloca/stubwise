@@ -25,10 +25,19 @@ function refusalOf(error: unknown): ProjectRefusal {
   throw error;
 }
 
-/** I ruoli che l'app conosce, in ordine canonico; un server di prima (o nessuno noto) vuol dire cliente. */
+/**
+ * I ruoli che l'app conosce, in ordine canonico. Senza `roles` (un server di
+ * prima della Wilco 3) è un cliente; un ruolo ignoto NON diventa cliente
+ * (review della #221, D12): resta in `unknownRoles`.
+ */
 export function knownRoles(roles: readonly string[] | undefined): ProjectCompanyRole[] {
-  const out = PROJECT_COMPANY_ROLES.filter((r) => (roles ?? []).includes(r));
-  return out.length > 0 ? out : ["client"];
+  if (roles === undefined) return ["client"];
+  return PROJECT_COMPANY_ROLES.filter((r) => roles.includes(r));
+}
+
+/** I ruoli che l'app non conosce (di un server più giovane), così come arrivano. */
+export function unknownRoles(roles: readonly string[] | undefined): string[] {
+  return (roles ?? []).filter((r) => !(PROJECT_COMPANY_ROLES as readonly string[]).includes(r));
 }
 
 type ServerClient = Awaited<ReturnType<ReturnType<typeof appClient>["projectClients"]["create"]>>;
@@ -41,8 +50,9 @@ function clientOf(c: ServerClient): ProjectClient {
     name: c.name,
     responsibleUserId: c.responsibleUserId ?? null,
     rootFolderId: c.rootFolderId,
-    // Wilco 3: i ruoli noti (un ruolo nuovo di un server più giovane si scarta); nessuno = cliente.
+    // Wilco 3: i ruoli noti; quelli di un server più giovane si tengono a parte e tornano intatti (D12).
     roles: knownRoles(c.roles),
+    ...(unknownRoles(c.roles).length ? { otherRoles: unknownRoles(c.roles) } : {}),
     archivedAt: c.archivedAt ?? null,
     createdAt: c.createdAt,
     contacts: c.contacts ? c.contacts.map((x) => ({ id: x.id, kind: x.kind === "domain" ? "domain" : "email", value: x.value })) : null,

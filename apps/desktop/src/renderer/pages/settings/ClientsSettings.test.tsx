@@ -211,5 +211,17 @@ describe("Settings → Companies: i ruoli (Wilco 3)", () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(onCreate).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Rete", roles: ["client"] }));
   });
-});
 
+  it("review della #221, D8: aggiungere un contatto con la rete giù lo dice, e il dialogo resta usabile", async () => {
+    const onAddContact = vi.fn().mockRejectedValueOnce(new Error("network"));
+    const client = { id: "c1", projectId: "prj-aud", name: "Acme Srl", responsibleUserId: null, rootFolderId: "f1", roles: ["client" as const], archivedAt: null, createdAt: "2026-12-01T09:00:00Z", contacts: [] };
+    renderWithData(
+      <ClientDialog client={client} members={[]} personName={() => ""} onCreate={vi.fn()} onUpdate={vi.fn()} onAddContact={onAddContact} onRemoveContact={vi.fn()} onClose={vi.fn()} />,
+    );
+    const user = userEvent.setup();
+    const dialog = await screen.findByRole("dialog", { name: "Edit Acme Srl" });
+    await user.type(within(dialog).getByLabelText("Contact"), "anna@acme.it");
+    await user.click(within(dialog).getByRole("button", { name: "Add contact" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Couldn't do that. Try again.");
+  });
+});

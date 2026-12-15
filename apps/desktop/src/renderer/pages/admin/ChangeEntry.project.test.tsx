@@ -94,6 +94,15 @@ describe("una voce per gruppo, in inglese e in italiano", () => {
     await waitFor(() => expect(lines()).toEqual(expected.it));
   });
 
+  it("Wilco 3 (review della #221, D7): il cambio dei ruoli di un'azienda, coi ruoli tradotti", async () => {
+    as(ROBERTA);
+    expect((await projectSettings.updateProjectClient("prj-mkx", "pcl-mkx-vetreria", { roles: ["client", "supplier"] })).ok).toBe(true);
+    await openAdminLog(ROBERTA);
+    await waitFor(() => expect(lines()).toEqual(["Roberta Fontana changed the company Vetreria Nord. | Supplier → Client · Supplier"]));
+    act(() => setLanguage("it"));
+    await waitFor(() => expect(lines()).toEqual(["Roberta Fontana ha modificato l'azienda Vetreria Nord. | Fornitore → Cliente · Fornitore"]));
+  });
+
   it("project: l'account eliminato si legge «(deleted)», col nome di allora", async () => {
     as(ROBERTA);
     await projectSettings.setProjectAi(ACQ, { providerId: "prv-backup-max", exclusive: false });

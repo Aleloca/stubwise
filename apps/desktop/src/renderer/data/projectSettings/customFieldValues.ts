@@ -5,6 +5,7 @@ import {
   mapPersonIdsOfValue,
   visibleCustomFieldValue,
   wireOf,
+  type CompanyToCheck,
   type CustomFieldValueEntry,
   type StoredCustomFieldValue,
 } from "@stubwise/shared";
@@ -137,6 +138,8 @@ function describe(field: CustomFieldRecord, value: unknown): string | null {
   if (field.type === "table") return typeof value === "number" ? String(value) : null;
   const label = (id: string) => field.config.options?.find((o) => o.id === id)?.label ?? id;
   if (field.type === "choice" && typeof value === "string") return label(value);
+  // Un'azienda col suo nome di oggi, come il server (Wilco 3, review della #221, B3); una che non c'è più resta l'id.
+  if (field.type === "company" && typeof value === "string") return state.projectClients.find((c) => c.id === value)?.name ?? value;
   if (Array.isArray(value)) return value.map(label).join(", ");
   return String(value);
 }
@@ -198,7 +201,14 @@ const allowedPerson = (id: string, projectId: string) =>
 const allowedCompany = (id: string, role: string | null, projectId: string) =>
   state.projectClients.some((c) => c.id === id && c.projectId === projectId && c.archivedAt === null && (role === null || (c.roles as readonly string[]).includes(role)));
 
-function checked(field: CustomFieldRecord, value: unknown, current: unknown, projectId: string, opts: { archivedFrom?: unknown } = {}): { value: StoredCustomFieldValue | null } | ProjectRefusal {
+type Checked = { value: StoredCustomFieldValue | null; personIds: string[]; companies: CompanyToCheck[] };
+
+/**
+ * La FORMA di un valore (review della #221, D11): persone e aziende si
+ * verificano dopo, per tutte le voci insieme (`verified`), nell'ordine del
+ * server: prima tutte le forme, poi tutte le persone, poi tutte le aziende.
+ */
+function checked(field: CustomFieldRecord, value: unknown, current: unknown, opts: { archivedFrom?: unknown } = {}): Checked | ProjectRefusal {
   const r = checkCustomFieldValue({ type: field.type, config: field.config }, value, current, {
     newId: () => newId("cfr"),
     isPersonId: (id) => PEOPLE.some((p) => p.id === id),
@@ -207,9 +217,14 @@ function checked(field: CustomFieldRecord, value: unknown, current: unknown, pro
     ...opts,
   });
   if (!r.ok) return refuse.invalid(r.reason);
-  if (r.personIds.some((id) => !allowedPerson(id, projectId))) return refuse.invalid("person_not_allowed");
-  if (r.companies.some((c) => !allowedCompany(c.id, c.role, projectId))) return refuse.invalid("invalid_value");
-  return { value: r.value };
+  return { value: r.value, personIds: r.personIds, companies: r.companies };
+}
+
+/** Le persone, poi le aziende, di TUTTE le voci (`verifyPeople`, `verifyCompanies` del server). */
+function verified(all: readonly Checked[], projectId: string): ProjectRefusal | null {
+  if (all.some((c) => c.personIds.some((id) => !allowedPerson(id, projectId)))) return refuse.invalid("person_not_allowed");
+  if (all.some((c) => c.companies.some((x) => !allowedCompany(x.id, x.role, projectId)))) return refuse.invalid("invalid_value");
+  return null;
 }
 const isRefusal = (x: object): x is ProjectRefusal => "ok" in x && (x as { ok: boolean }).ok === false;
 
@@ -227,17 +242,19 @@ function draftsOf(me: string, target: Target): CustomFieldDraftView[] {
 
 /** Per chiave, tutto o niente; `null` toglie; scrivere un campo ne scarta la bozza. */
 function writeValues(me: string, target: Target, values: CustomFieldValueEntry[]): ProjectResult<Values> {
-  const plan: { field: CustomFieldRecord; value: StoredCustomFieldValue | null }[] = [];
+  const plan: { field: CustomFieldRecord; value: StoredCustomFieldValue | null; c: Checked }[] = [];
   for (const v of values) {
     const field = fieldForKey(target, v.key);
     if (isRefusal(field)) return field;
     // Le righe in `rows` solo per una tabella, il valore in `value` per gli altri (D4, scelta B).
     const content = entryContent(field.type, v);
     if (!content.ok) return refuse.invalid("invalid_value");
-    const c = checked(field, content.content, rowOf(target, field.id)?.value ?? null, projectOf(target));
+    const c = checked(field, content.content, rowOf(target, field.id)?.value ?? null);
     if (isRefusal(c)) return c;
-    plan.push({ field, value: c.value });
+    plan.push({ field, value: c.value, c });
   }
+  const refused = verified(plan.map((p) => p.c), projectOf(target));
+  if (refused) return refused;
   for (const p of plan) setConfirmed(me, target, p.field, p.value);
   return { ok: true, values: valuesOf(me, target) };
 }
@@ -270,15 +287,17 @@ function draftBase(field: CustomFieldRecord, row: CustomFieldValueRecord): unkno
 function confirmDrafts(me: string, target: Target, keys: string[] | undefined): ProjectResult<Values> {
   const rows = draftRows(target, keys);
   if (isRefusal(rows)) return rows;
-  const plan: { field: CustomFieldRecord; value: StoredCustomFieldValue | null }[] = [];
+  const plan: { field: CustomFieldRecord; value: StoredCustomFieldValue | null; c: Checked }[] = [];
   for (const { field, row } of rows) {
     // Come il server (review della #219, S1–S3): le celle archiviate fuori dalla bozza e riprese dal
     // confermato; le righe nuove senza un «prima»; le persone già presenti sono quelle del confermato.
     const draft = visibleCustomFieldValue({ type: field.type, config: field.config }, row.draft!.value);
-    const c = checked(field, draft, draftBase(field, row), projectOf(target), { archivedFrom: row.value });
+    const c = checked(field, draft, draftBase(field, row), { archivedFrom: row.value });
     if (isRefusal(c)) return c;
-    plan.push({ field, value: c.value });
+    plan.push({ field, value: c.value, c });
   }
+  const refused = verified(plan.map((p) => p.c), projectOf(target));
+  if (refused) return refused;
   for (const p of plan) setConfirmed(me, target, p.field, p.value, true);
   return { ok: true, values: valuesOf(me, target) };
 }

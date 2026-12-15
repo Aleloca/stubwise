@@ -1,4 +1,8 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ClientDialog } from "../../../pages/settings/ClientDialog";
+import { renderWithData } from "../../../test/renderWithData";
 import { setAppClientForTests } from "./client";
 import { installFakeServer, ME_ID, PROJECT_ID, serverProject } from "./fakeServer";
 import { knownRoles, liveProjectClients } from "./projectClients";
@@ -46,14 +50,37 @@ describe("clienti di progetto nella build app", () => {
     expect(seen.map((r) => r.path)).toEqual([base, `${base}?archived=include`]);
   });
 
-  it("Wilco 3: i ruoli dal server; un server di prima (senza `roles`) vuol dire cliente; un ruolo ignoto si scarta", async () => {
+  it("Wilco 3: i ruoli dal server; un server di prima (senza `roles`) vuol dire cliente", async () => {
     installFakeServer({
       [`GET ${base}`]: { body: { items: [serverClient({ roles: ["supplier", "partner"] }), serverClient({ id: FOLDER_ID, name: "Vecchio" })] } },
     });
     const r = await liveProjectClients.listProjectClients(PROJECT_ID);
     expect(r.ok && r.items.map((c) => c.roles)).toEqual([["supplier", "partner"], ["client"]]);
-    expect(knownRoles(["reseller", "partner"])).toEqual(["partner"]);
-    expect(knownRoles(["reseller"])).toEqual(["client"]);
+  });
+
+  it("review della #221, D12: un ruolo ignoto non diventa cliente; si tiene a parte e torna intatto nella PATCH dal dialogo", async () => {
+    const { seen } = installFakeServer({
+      [`GET ${base}`]: { body: { items: [serverClient({ roles: ["partner", "reseller"] }), serverClient({ id: FOLDER_ID, name: "Solo nuovo", roles: ["reseller"] })] } },
+    });
+    const r = await liveProjectClients.listProjectClients(PROJECT_ID);
+    expect(r.ok && r.items.map((c) => [c.roles, c.otherRoles])).toEqual([
+      [["partner"], ["reseller"]],
+      [[], ["reseller"]],
+    ]);
+    expect(knownRoles(["reseller"])).toEqual([]);
+    expect(knownRoles(undefined)).toEqual(["client"]);
+    // Il dialogo: scelti cliente e partner, il ruolo ignoto torna con loro.
+    const client = r.ok ? r.items[0]! : null;
+    const onUpdate = vi.fn().mockResolvedValue({ ok: true });
+    renderWithData(
+      <ClientDialog client={client!} members={[]} personName={() => ""} onCreate={vi.fn()} onUpdate={onUpdate} onAddContact={vi.fn()} onRemoveContact={vi.fn()} onClose={vi.fn()} />,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("checkbox", { name: "Client" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onUpdate).toHaveBeenCalled());
+    expect(onUpdate.mock.calls[0]![0]).toMatchObject({ roles: ["client", "partner", "reseller"] });
+    expect(seen.length).toBeGreaterThan(0);
   });
 
   it("crea, modifica, archivia, aggiunge e toglie un contatto: le rotte e i corpi", async () => {

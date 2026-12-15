@@ -490,12 +490,18 @@ export function FilterBar({
     milestone: summary(
       (value.milestoneIds ?? []).map((id) => milestones?.find((m) => m.id === id)?.name),
     ),
-    client: summary([
-      ...(value.clientRoles ?? []).map((r) => t(`clients.roles.${r}`)),
-      ...(value.clientIds ?? []).map((id) =>
-        id === "none" ? t("clients.field.none") : clients.find((c) => c.id === id)?.name,
-      ),
-    ]),
+    // Ruoli e aziende sono due criteri in AND (review della #221, D9): due parti, non un elenco.
+    client:
+      [
+        summary((value.clientRoles ?? []).map((r) => t(`clients.roles.${r}`))),
+        summary(
+          (value.clientIds ?? []).map((id) =>
+            id === "none" ? t("clients.field.none") : clients.find((c) => c.id === id)?.name,
+          ),
+        ),
+      ]
+        .filter(Boolean)
+        .join(" · ") || null,
     type: summary([
       ...(value.types ?? []).map((x) => t(`taskDetail.types.${x}`)),
       ...(value.taskTypeIds ?? []).map((id) => {

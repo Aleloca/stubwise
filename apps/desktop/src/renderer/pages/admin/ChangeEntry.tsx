@@ -350,6 +350,15 @@ function useFieldsLine() {
   };
 }
 
+/** I ruoli di un'azienda nel registro (testo separato da virgole) in parole; un ruolo ignoto resta com'è. */
+function rolesWords(t: (key: string, opts?: Record<string, unknown>) => string, csv: string): string {
+  return csv
+    .split(",")
+    .filter(Boolean)
+    .map((r) => t(`clients.roles.${r}`, { defaultValue: r }))
+    .join(" · ");
+}
+
 /** La seconda riga, in parole: «Developer → Release manager», «+ a, + b · − c». */
 function useDiffLine() {
   const { t } = useTranslation();
@@ -494,7 +503,12 @@ export function ChangeEntry({
   const [open, setOpen] = useState(false);
   const detailsId = useId();
   const values = valuesOf(entry);
-  const line = entry.diff ? diffLine(entry.diff, entry.params) : null;
+  // I ruoli di un'azienda (Wilco 3, review della #221, D7): «Client → Client · Supplier», coi ruoli tradotti.
+  const rolesLine =
+    entry.params.rolesBefore !== undefined && entry.params.rolesAfter !== undefined
+      ? `${rolesWords(t, entry.params.rolesBefore)} → ${rolesWords(t, entry.params.rolesAfter)}`
+      : null;
+  const line = [entry.diff ? diffLine(entry.diff, entry.params) : null, rolesLine].filter(Boolean).join(" · ") || null;
   const details =
     entry.diff?.kind === "permissions" && entry.diff.before && entry.diff.after
       ? { before: entry.diff.before, after: entry.diff.after }

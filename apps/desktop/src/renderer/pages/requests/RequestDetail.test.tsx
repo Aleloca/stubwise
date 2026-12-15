@@ -152,7 +152,7 @@ describe("il cliente di progetto sulla richiesta (4 dic 2026)", () => {
     await userEvent.click(await within(dialog).findByRole("button", { name: /^Company: No company\. Change$/ }));
     const menu = await screen.findByRole("menu", { name: `Company of ${r.code}` });
     expect(within(menu).queryByRole("menuitemradio", { name: /Borsa/ })).toBeNull();
-    await userEvent.click(within(menu).getByRole("menuitemradio", { name: "Acme Srl" }));
+    await userEvent.click(within(menu).getByRole("menuitemradio", { name: /^Acme Srl/ }));
     await waitFor(() => expect(state.requests.find((x) => x.id === r.id)!.clientId).toBe("pcl-aud-acme"));
     expect(await within(dialog).findByRole("button", { name: /^Company: Acme Srl\. Change$/ })).toBeInTheDocument();
   });

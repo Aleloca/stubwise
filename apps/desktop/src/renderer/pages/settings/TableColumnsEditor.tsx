@@ -151,19 +151,23 @@ export function TableColumnsEditor({
               </select>
             )}
             {c.type === "company" && (
-              <select
-                aria-label={t("customFields.fieldDialog.columnRole", { label: name })}
-                value={c.role}
-                onChange={(e) => update(i, { role: e.target.value as ProjectCompanyRole | "" })}
-                className={`${inputClass} self-start`}
-              >
-                <option value="">{t("customFields.fieldDialog.anyCompany")}</option>
-                {PROJECT_COMPANY_ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {t(`clients.roles.${r}`)}
-                  </option>
-                ))}
-              </select>
+              // Un'etichetta visibile (review della #221, D13); il nome accessibile dice anche la colonna.
+              <label className="flex flex-col gap-1 self-start text-xs text-ink-muted">
+                <span aria-hidden="true">{t("customFields.fieldDialog.role")}</span>
+                <select
+                  aria-label={t("customFields.fieldDialog.columnRole", { label: name })}
+                  value={c.role}
+                  onChange={(e) => update(i, { role: e.target.value as ProjectCompanyRole | "" })}
+                  className={inputClass}
+                >
+                  <option value="">{t("customFields.fieldDialog.anyCompany")}</option>
+                  {PROJECT_COMPANY_ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {t(`clients.roles.${r}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
             {(c.type === "choice" || c.type === "multi_choice") && (
               <textarea

@@ -157,8 +157,8 @@ describe("TaskList: il cliente in blocco (4 dic 2026)", () => {
     await user.click(openButton(second!));
     await user.keyboard("{/Meta}");
     const bar = await screen.findByRole("region", { name: "Change the selected tasks" });
-    await user.click(await within(bar).findByRole("button", { name: /Client/ }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "Acme Srl" }));
+    await user.click(await within(bar).findByRole("button", { name: /Company/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /^Acme Srl/ }));
     for (const code of [first!, second!].map((r) => r.dataset.taskRow!)) {
       await waitFor(async () => expect((await getTaskByCode(code))?.clientId).toBe("pcl-aud-acme"));
     }
