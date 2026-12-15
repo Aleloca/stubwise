@@ -9877,3 +9877,57 @@ deploy o di un rollback che la tocca.
   poi il CHECK di prima:
   `alter table custom_fields drop constraint custom_fields_type_chk, add constraint custom_fields_type_chk check (type in ('text','long_text','number','currency','date','boolean','choice','multi_choice','link'));`
   Senza campi di quei tipi la discesa è sicura anche col CHECK nuovo.
+- **«Wilco, fetta 2: la data di inizio e il blocco vero» (15 dic 2026)**:
+  ramo `feat/wilco-2-inizio-blocco`, PR #220. Design di
+  `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-15-wilco-2-inizio-blocco-plan.md`, regole
+  `docs/invariants/task-blocks.md`. Le task hanno una data di inizio
+  (`start_date`, mai dopo la scadenza: 400 `start_after_due`) e il blocco
+  diventa vero: una task con un bloccante aperto (diretto o via padre) non
+  si chiude né si avvia, 409 `blocked_by_open`; un legame che chiuderebbe
+  un ciclo è 400 `link_cycle`, un secondo padre 409 `second_parent`. La
+  vista porta `startDate` e `blockedBy`. Un lavoro che diventa bloccato
+  resta `held` col motivo `blocked` e riparte da solo alla chiusura (anche
+  «scartata») del bloccante. Il controllo si spegne (GUC
+  `stubwise.block_check`, solo per la transazione) unicamente per le porte
+  dell'elenco chiuso dell'invariante: webhook delle PR, worker a lavoro
+  avviato, rimappatura alla cancellazione di uno stato verso la stessa
+  famiglia, «Riapri» di una chiusura.
+
+  **Migrazione 0270**: colonna `tickets.start_date` col CHECK
+  `tickets_start_before_due_chk`, indice unico parziale
+  `ticket_links_one_parent`, `ADD VALUE 'blocked'` a `held_reason` (statement
+  a sé, non usato nel batch), funzione `stubwise_open_blocker_of`, trigger
+  AFTER UPDATE `tickets_open_blocker` (alza `SW409`), `tickets_data_event`
+  con `startDate`. Prima del deploy, in produzione `ticket_links` era vuota
+  (verificato il 15 dic): l'indice unico non può fallire. Nessuna env,
+  nessun changeset (l'MCP passa dal catalogo).
+
+  **Ordine**: backup del DB; controllo che non ci siano fix in corso (job
+  `running` e generazioni Docs vive: vedi «Worker fail-on-restart»), poi
+  **`server`** (healthy e 0270 applicata: il trigger esiste), poi **SUBITO
+  `worker`**, poi **`caddy`**. Il worker vecchio non spegne il controllo a
+  lavoro avviato: se una task diventa bloccata mentre lavora, il suo
+  passaggio a `in_progress`/`in_review` alza `SW409` e fa fallire la chiusura
+  del fix con la PR già aperta. La finestra fra server e worker va tenuta
+  corta e senza lavoro dell'agente in volo. Il Mac non ha bisogno del
+  pacchetto nuovo per funzionare (un 409 gli arriva come errore generico),
+  ma data di inizio e «Blocked by» li mostra solo quello nuovo.
+
+  **Rollback**: discesa d'immagine di server, worker e caddy (`pre-220`),
+  in quest'ordine di preparazione:
+  1. si contano i lavori fermi per il blocco (il server e il worker vecchi
+     non conoscono il motivo `blocked`):
+     `select count(*) from ai_jobs where status='held' and held_reason='blocked';`
+     se non è zero si chiudono:
+     `update ai_jobs set status='skipped', held_reason=null where status='held' and held_reason='blocked';`
+  2. si toglie il trigger, altrimenti il server vecchio risponde 500 dove
+     il nuovo dava 409:
+     `drop trigger tickets_open_blocker on tickets;`
+  3. si scende col worker, poi server e caddy insieme.
+  Colonna, CHECK, indice, funzione e valore dell'enum possono restare: il
+  codice vecchio non li nomina. Le date di inizio restano nel DB, invisibili,
+  e tornano con la risalita (che ricrea il trigger solo rilanciando la
+  0270 a mano: `create trigger tickets_open_blocker after update on tickets
+  for each row execute function tickets_open_blocker();`, lo stesso
+  della 0270).
