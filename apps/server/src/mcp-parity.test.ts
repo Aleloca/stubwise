@@ -577,13 +577,14 @@ describe("parità MCP: ogni rotta dichiara config.mcp", () => {
      * client legge un valore, non un segreto. Solo sulle rotte dei campi, così
      * un `key` altrove resta controllato. Wilco 1c: anche la chiave nei valori
      * di una task (`customFields[].key` nella vista, `values[].key` e
-     * `drafts[].key` sulle rotte dei valori), per PERCORSO.
+     * `drafts[].key` sulle rotte dei valori), per PERCORSO. Wilco 1d: lo
+     * stesso sulle rotte dei valori di un traguardo.
      */
     const customFieldKey = (r: Collected, name: string, at = "") =>
       name === "key" &&
       (/^\/api\/projects\/:projectId\/fields(\/|$)/.test(r.url) ||
         /(^|\.)customFields\.\[\]\.key$/.test(at) ||
-        (/^\/api\/tasks\/:ticketId\/fields(\/|$)/.test(r.url) && /^(values|drafts)\.\[\]\.key$/.test(at)));
+        (/^\/api\/(tasks\/:ticketId|milestones\/:id)\/fields(\/|$)/.test(r.url) && /^(values|drafts)\.\[\]\.key$/.test(at)));
 
     type Op = { requestBody?: { content?: Record<string, { schema?: unknown }> }; responses?: Record<string, { content?: Record<string, { schema?: unknown }> }> };
     async function specAndRedacted() {

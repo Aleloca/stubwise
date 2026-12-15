@@ -1,7 +1,8 @@
 import type { SessionUser } from "../auth/session.js";
 import { backfillEvidence } from "./closures.js";
 import { hiddenFor } from "./people-known.js";
-import { closures, comments, customFields, decisionRequests, departments, milestones, projectStatuses, releases, ticketEvents, tickets, users, type Db } from "@stubwise/db";
+import { customFieldChangeReader, eventValue } from "./custom-field-history.js";
+import { closures, comments, decisionRequests, departments, milestones, projectStatuses, releases, ticketEvents, tickets, users, type Db } from "@stubwise/db";
 import { sizeFromEffort, type TaskActivityEntryView } from "@stubwise/shared";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
@@ -27,13 +28,6 @@ const EVENT_FIELD: Record<string, string> = {
   custom_field_changed: "customField",
 };
 
-function eventValue(value: unknown): string | null {
-  if (value === null || value === undefined) return null;
-  if (typeof value === "string") return value;
-  if (Array.isArray(value)) return value.map((v) => (typeof v === "string" ? v : JSON.stringify(v))).join(", ");
-  if (typeof value === "number" || typeof value === "boolean") return String(value);
-  return JSON.stringify(value);
-}
 
 /**
  * Il registro di una task (`GET /api/tasks/:ticketId/activity`): commenti,
@@ -82,7 +76,7 @@ export async function taskActivity(
     if (kind === "effort_changed") return typeof raw === "number" ? sizeFromEffort(raw) : null;
     // Wilco 1c (D8): le opzioni per etichetta, A LETTURA dalla config di oggi (gli id
     // non si riusano e le opzioni non si eliminano); il resto com'è.
-    if (kind === "custom_field_changed") return customValue(payload, raw);
+    if (kind === "custom_field_changed") return customField.value(payload, side);
     // Il tipo di task del progetto (Wilco 1a, D4): il suo NOME, scritto nell'evento, al posto del tipo neutro.
     if (kind === "type_changed") {
       const name = payload[side === "from" ? "fromTaskType" : "toTaskType"];
@@ -129,25 +123,10 @@ export async function taskActivity(
       : [],
   ]);
   // I campi personalizzati nominati dagli eventi (Wilco 1c): UNA query, per le etichette delle opzioni.
-  const customFieldIds = [
-    ...new Set(
-      eventRows
-        .filter((e) => e.kind === "custom_field_changed")
-        .map((e) => ((e.payload ?? {}) as Record<string, unknown>).fieldId)
-        .filter((id): id is string => typeof id === "string" && z.uuid().safeParse(id).success),
-    ),
-  ];
-  const optionLabel = new Map<string, string>();
-  if (customFieldIds.length) {
-    for (const f of await db.select({ config: customFields.config }).from(customFields).where(inArray(customFields.id, customFieldIds))) {
-      for (const o of ((f.config as { options?: { id: string; label: string }[] }).options ?? [])) optionLabel.set(o.id, o.label);
-    }
-  }
-  const customValue = (payload: Record<string, unknown>, raw: unknown): string | null => {
-    if (payload.type === "choice" && typeof raw === "string") return optionLabel.get(raw) ?? raw;
-    if (payload.type === "multi_choice" && Array.isArray(raw)) return raw.map((id) => (typeof id === "string" ? (optionLabel.get(id) ?? id) : String(id))).join(", ");
-    return eventValue(raw);
-  };
+  const customField = await customFieldChangeReader(
+    db,
+    eventRows.filter((e) => e.kind === "custom_field_changed").map((e) => (e.payload ?? {}) as Record<string, unknown>),
+  );
   const userName = new Map(userRows.map((u) => [u.id, personName(u)]));
   const hidden = viewer && assigneeIds.some((id) => id !== viewer.id) ? await hiddenFor(db, viewer, assigneeIds) : null;
   // «via Claude» (chat, fetta 3): derivato dalle colonne, UNA query per registro.
@@ -225,13 +204,7 @@ export async function taskActivity(
         ...via(e.viaClaudeActionId),
         viaClaudeCode: e.actorId !== null && e.viaClient === "claude_code",
         ...closureOf(e.kind, payload),
-        ...(e.kind === "custom_field_changed"
-          ? {
-              ...(typeof payload.label === "string" ? { fieldLabel: payload.label } : {}),
-              ...(typeof payload.type === "string" ? { fieldType: payload.type } : {}),
-              ...(payload.confirmedDraft === true ? { confirmedDraft: true } : {}),
-            }
-          : {}),
+        ...(e.kind === "custom_field_changed" ? customField.extras(payload) : {}),
         sortAt: e.createdAt.getTime(),
       };
     }),

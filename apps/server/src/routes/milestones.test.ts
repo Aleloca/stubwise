@@ -135,6 +135,8 @@ describe("POST /api/milestones", () => {
       createdAt: expect.any(String),
       // Area 7: creato a mano, quindi nessuna riga d'origine da chiedere.
       automationCreated: false,
+      // Wilco 1d (D7): appena nato, nessun valore dei campi.
+      customFields: [],
     });
   });
 
