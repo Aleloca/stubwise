@@ -1849,6 +1849,13 @@
       "when": 1807660800000,
       "tag": "0269_custom_field_person_table",
       "breakpoints": true
+    },
+    {
+      "idx": 270,
+      "version": "7",
+      "when": 1807747200000,
+      "tag": "0270_task_start_and_blocks",
+      "breakpoints": true
     }
   ]
 }

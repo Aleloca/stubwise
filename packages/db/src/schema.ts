@@ -1116,6 +1116,8 @@ export const tickets = pgTable(
       .$defaultFn(() => sql`default`),
     // Scadenza (0111): una DATA (YYYY-MM-DD), non un istante.
     dueDate: date("due_date", { mode: "string" }),
+    // Data di inizio (Wilco 2, 0270): una DATA, mai dopo la scadenza (CHECK).
+    startDate: date("start_date", { mode: "string" }),
     // Settimana pianificata (0113): il LUNEDÌ, scelto da una persona. Lo
     // slittamento è DERIVATO a lettura (`stubwise_effective_week`,
     // `stubwise_slip_weeks`), mai scritto da un job; `slipCount` tiene gli
@@ -1221,6 +1223,8 @@ export const tickets = pgTable(
     // Fetta 2 (0113): la settimana pianificata è un lunedì, lo slittamento non negativo.
     check("tickets_planned_week_monday_chk", sql`planned_week IS NULL OR extract(isodow from planned_week) = 1`),
     check("tickets_slip_count_chk", sql`slip_count >= 0`),
+    // Wilco 2 (0270): l'inizio non viene dopo la scadenza.
+    check("tickets_start_before_due_chk", sql`start_date IS NULL OR due_date IS NULL OR start_date <= due_date`),
     // Le task di una persona in una settimana (0113, su tutte le task dalla 0120).
     index("tickets_assignee_planned_week_idx").on(table.assigneeId, table.plannedWeek),
   ],
@@ -1594,6 +1598,8 @@ export const ticketLinks = pgTable(
       table.targetTicketId,
       table.kind,
     ),
+    // Wilco 2 (0270, D6): un solo padre per task.
+    uniqueIndex("ticket_links_one_parent").on(table.targetTicketId).where(sql`kind = 'parent'`),
     index("ticket_links_source_idx").on(table.sourceTicketId),
     index("ticket_links_target_idx").on(table.targetTicketId),
   ],

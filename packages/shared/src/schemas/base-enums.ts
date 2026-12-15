@@ -18,6 +18,9 @@ import { z } from "zod";
 export const gitProviderKindSchema = z.enum(["bitbucket", "github"]);
 export type GitProviderKind = z.infer<typeof gitProviderKindSchema>;
 
-/** Motivo per cui un job è in `held`: solo `limit` è auto-ripristinabile. */
-export const heldReasonSchema = z.enum(["limit", "budget", "other"]);
+/**
+ * Motivo per cui un job è in `held`: `limit` è auto-ripristinabile; `blocked`
+ * (Wilco 2, D5) riparte da solo quando la task non ha più bloccanti aperti.
+ */
+export const heldReasonSchema = z.enum(["limit", "budget", "other", "blocked"]);
 export type HeldReason = z.infer<typeof heldReasonSchema>;
