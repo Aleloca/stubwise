@@ -1,4 +1,5 @@
 import { matches } from "../domain/filters";
+import { describeCustomFieldValue } from "./projectSettings/customFieldValues";
 import { DEFAULT_CORRECTION_CAP } from "../domain/releases/prState";
 import { itemClosureFor } from "./closures/item";
 import type { Stall } from "../domain/stalled";
@@ -422,6 +423,12 @@ export async function listActivity(taskId: string): Promise<ActivityEntry[]> {
       if (a.field === "assignee") {
         out.from = maskedName(a.from, mask);
         out.to = maskedName(a.to, mask);
+      }
+      // Wilco 1c (review della #217, K6): un campo personalizzato si rende a lettura dai valori grezzi.
+      if (a.customValue) {
+        out.from = describeCustomFieldValue(a.customValue.fieldId, a.customValue.from);
+        out.to = describeCustomFieldValue(a.customValue.fieldId, a.customValue.to);
+        delete out.customValue;
       }
       // I follower sono id separati da virgole.
       if (a.field === "followerIds") {

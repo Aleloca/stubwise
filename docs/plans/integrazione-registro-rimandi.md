@@ -2362,18 +2362,39 @@ sono fatte: il design è chiuso. Da qui:
 
 ## Wilco 1b — definizioni dei campi personalizzati (14 dic 2026, `docs/plans/2026-12-14-wilco-1b-campi-plan.md`)
 
-- **«Obbligatorio» fatto rispettare** *(S)*: oggi è solo un dato. Quando
-  vale (alla conferma della bozza, alla chiusura della task) lo decide la 1c.
+- **«Obbligatorio» fatto rispettare** *(S)*: oggi è solo un dato. La 1c
+  l'ha lasciato un'indicazione (D7, asterisco nella UI): farlo rispettare
+  alla chiusura è una regola di stato, col blocco vero (fetta 2) o con la 4b.
 - **Eventi webhook delle definizioni** *(S)*: gruppi e campi creati,
   modificati o archiviati non escono come eventi (come i tipi di task).
 - **`list_task_fields` coi gruppi** *(S)*: l'MCP elenca i gruppi di un tipo
-  quando ci saranno valori da scrivere (1c); oggi bastano le azioni generiche.
+  quando ci saranno valori da scrivere; anche dopo la 1c bastano le azioni
+  generiche (`fields.list`, `tasks.fields.*`).
 - **Spostare un campo fra gruppi** *(O)*: non in v1; si archivia e si ricrea
   (la chiave si libera).
 - **Riattivare** gruppi, campi e opzioni *(O)*: come i tipi e i clienti, non
   in v1.
 - **Tipi `person`, `table`, `company`** *(S)*: `person` e `table` con la 1e,
   `company` con la fetta G (il CHECK del tipo si allarga).
+
+## Wilco 1c — valori dei campi sulle task (14 dic 2026, `docs/plans/2026-12-14-wilco-1c-valori-plan.md`)
+
+- **Chi scrive le bozze** *(S)*: nella 1c solo la funzione del servizio
+  (`writeCustomFieldDrafts`), senza rotta; la chiama il lavoro di Claude della
+  4b, che porterà anche il suo registro del lavoro (scrivere o scartare una
+  bozza non entra nella storia della task, D8).
+- **Valori alla creazione della task** *(S)*: `createTicket` non li prende
+  (D12). Arrivano con `createTask` ricco della fetta E, nello scrittore unico
+  (un evento solo, come il tipo nella 1a).
+- **Valori sui traguardi** *(S)*: la 1d, con la superficie del traguardo nel
+  desktop.
+- **Campi nei filtri, nelle automazioni e nella ricerca** *(S)*: filtri e
+  automazioni con la fetta E; un cambio di valore non è un evento di
+  automazione (oggi non c'è un «task aggiornata»); niente ricerca sui valori
+  in v1 (decisione del design).
+- **Spostare una task di progetto** *(S)*: nessun percorso oggi. Chi lo
+  aggiunge cancella i valori della task nello stesso UPDATE (FK composte della
+  0267), come cliente e tipo.
 
 ## Trasversali
 

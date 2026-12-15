@@ -18,6 +18,7 @@ export * from "./schemas/project-clients.js";
 export * from "./schemas/task-type-ref.js";
 export * from "./schemas/project-task-types.js";
 export * from "./schemas/custom-fields.js";
+export * from "./schemas/custom-field-values.js";
 export * from "./schemas/api-keys.js";
 export * from "./schemas/api-key-webhooks.js";
 export * from "./data-events.js";

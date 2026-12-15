@@ -178,6 +178,9 @@ export const ticketEventKind = pgEnum("ticket_event_kind", [
   "planned_week_changed",
   "department_changed",
   "effort_changed",
+  // Wilco 1c (0267, DA SOLO): il cambio di un valore CONFERMATO di un campo
+  // personalizzato (`{ fieldId, key, label, type, from, to, confirmedDraft? }`).
+  "custom_field_changed",
 ]);
 // Tipi di relazione tra ticket: "blocks" (il source blocca il target),
 // "relates_to" (relazione generica), "parent" (il source è genitore del target).
@@ -1191,6 +1194,8 @@ export const tickets = pgTable(
   },
   (table) => [
     uniqueIndex("tickets_project_id_number_unique").on(table.projectId, table.number),
+    // Wilco 1c (0267): per la FK composta dei valori dei campi personalizzati.
+    unique("tickets_id_project_unique").on(table.id, table.projectId),
     foreignKey({ name: "tickets_client_fk", columns: [table.clientId, table.projectId], foreignColumns: [projectClients.id, projectClients.projectId] }),
     index("tickets_client_idx").on(table.clientId).where(sql`${table.clientId} IS NOT NULL`),
     foreignKey({ name: "tickets_task_type_fk", columns: [table.taskTypeId, table.projectId], foreignColumns: [projectTaskTypes.id, projectTaskTypes.projectId] }),
@@ -7681,11 +7686,49 @@ export const customFields = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    // Wilco 1c (0267): per la FK composta dei valori.
+    unique("custom_fields_id_project_unique").on(table.id, table.projectId),
     foreignKey({ name: "custom_fields_group_fk", columns: [table.groupId, table.projectId], foreignColumns: [customFieldGroups.id, customFieldGroups.projectId] }),
     index("custom_fields_group_idx").on(table.groupId),
     check("custom_fields_key_chk", sql`${table.key} ~ '^[a-z][a-z0-9_]{0,62}$'`),
     check("custom_fields_label_chk", sql`btrim(${table.label}) <> '' AND char_length(${table.label}) <= 80`),
     check("custom_fields_type_chk", sql`${table.type} IN ('text', 'long_text', 'number', 'currency', 'date', 'boolean', 'choice', 'multi_choice', 'link')`),
+  ],
+);
+
+/**
+ * I valori dei campi personalizzati sulle task (0267, Wilco 1c). Una riga per
+ * (task, campo) con DUE posti: il valore CONFERMATO (`value`) e la BOZZA
+ * (`draft_*`), che non lo sostituisce finché qualcuno non la conferma. Il
+ * valore lo valida il servizio (`checkCustomFieldValue`). FK composte sul
+ * progetto: chi sposta una task di progetto cancella i suoi valori.
+ */
+export const customFieldValues = pgTable(
+  "custom_field_values",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id").notNull(),
+    ticketId: uuid("ticket_id").notNull(),
+    fieldId: uuid("field_id").notNull(),
+    value: jsonb("value").$type<unknown>(),
+    updatedByUserId: uuid("updated_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }),
+    draftValue: jsonb("draft_value").$type<unknown>(),
+    draftMeta: jsonb("draft_meta").$type<Record<string, unknown>>(),
+    draftByUserId: uuid("draft_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    draftAt: timestamp("draft_at", { withTimezone: true }),
+  },
+  (table) => [
+    unique("custom_field_values_ticket_field_unique").on(table.ticketId, table.fieldId),
+    foreignKey({ name: "custom_field_values_ticket_fk", columns: [table.ticketId, table.projectId], foreignColumns: [tickets.id, tickets.projectId] }).onDelete("cascade"),
+    foreignKey({ name: "custom_field_values_field_fk", columns: [table.fieldId, table.projectId], foreignColumns: [customFields.id, customFields.projectId] }).onDelete("cascade"),
+    index("custom_field_values_field_idx").on(table.fieldId),
+    check("custom_field_values_not_empty_chk", sql`${table.value} IS NOT NULL OR ${table.draftValue} IS NOT NULL`),
+    check("custom_field_values_value_chk", sql`(${table.value} IS NULL) = (${table.updatedAt} IS NULL)`),
+    check(
+      "custom_field_values_draft_chk",
+      sql`(${table.draftValue} IS NULL) = (${table.draftMeta} IS NULL) AND (${table.draftValue} IS NULL) = (${table.draftAt} IS NULL)`,
+    ),
   ],
 );
 

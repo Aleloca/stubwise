@@ -1,5 +1,5 @@
 import { seedInstanceState } from "../instance/seed";
-import type { CustomFieldGroupRecord, CustomFieldRecord, EnvFile, ProjectClientRecord, ProjectTaskTypeRecord } from "../model";
+import type { CustomFieldGroupRecord, CustomFieldRecord, CustomFieldValueRecord, EnvFile, ProjectClientRecord, ProjectTaskTypeRecord } from "../model";
 import { PROJECT_PLUGINS } from "../seed/commands";
 import { daysFromToday } from "../seed/dates";
 import { PROJECTS } from "../seed/projects";
@@ -236,4 +236,27 @@ export const CUSTOM_FIELDS: CustomFieldRecord[] = [
     createdById: "p-giulia",
   },
   { id: "cf-mkx-notes", projectId: "prj-mkx", groupId: "cfg-mkx-brief", key: "notes", label: "Notes", type: "long_text", required: false, config: {}, position: 4, archivedAt: "2026-11-20T09:00:00Z", createdAt: "2026-10-02T09:07:00Z", createdById: "p-giulia" },
+];
+
+/**
+ * I valori del seme (Wilco 1c, 14 dic 2026): MKX-1 («Spring campaign brief»,
+ * tipo Brief) ha budget e canale confermati, e una BOZZA di Claude sul
+ * pubblico con le sue fonti, da confermare o scartare.
+ */
+export const CUSTOM_FIELD_VALUES: CustomFieldValueRecord[] = [
+  { taskId: "t-mkx-1", fieldId: "cf-mkx-budget", value: 12000, updatedAt: "2026-10-05T10:00:00Z", updatedById: "p-giulia", draft: null },
+  { taskId: "t-mkx-1", fieldId: "cf-mkx-channel", value: "cfo-mkx-social", updatedAt: "2026-10-05T10:01:00Z", updatedById: "p-giulia", draft: null },
+  {
+    taskId: "t-mkx-1",
+    fieldId: "cf-mkx-audience",
+    value: null,
+    updatedAt: null,
+    updatedById: null,
+    draft: {
+      value: "Families renovating a kitchen, 35–55, in northern Italy.",
+      meta: { sources: [{ url: "https://example.com/kitchen-market-report", title: "Kitchen market report" }], estimate: true, note: "From two market reports; the age range is an estimate." },
+      byId: "p-claude",
+      at: "2026-10-04T09:00:00Z",
+    },
+  },
 ];

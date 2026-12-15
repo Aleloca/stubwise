@@ -62,6 +62,7 @@ import { projectArchiveRoutes } from "./routes/project-archive.js";
 import { projectClientRoutes } from "./routes/project-clients.js";
 import { projectTaskTypeRoutes } from "./routes/project-task-types.js";
 import { customFieldRoutes } from "./routes/custom-fields.js";
+import { customFieldValueRoutes } from "./routes/custom-field-values.js";
 import { apiKeyRoutes } from "./routes/api-keys.js";
 import { apiKeyWebhookRoutes } from "./routes/api-key-webhooks.js";
 import { apiInternal, markMcpClientRoutes } from "./api/public-surface.js";
@@ -884,6 +885,8 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   void app.register(peopleRoutes, { prefix: "/api/people" });
   void app.register(projectStatusRoutes, { prefix: "/api/projects" });
   void app.register(taskRoutes, { prefix: "/api/tasks" });
+  // I valori dei campi personalizzati di una task (Wilco 1c).
+  void app.register(customFieldValueRoutes, { prefix: "/api/tasks" });
   // Area 8, F4b, S6: la correzione di una task di server.
   void app.register(serverFixRoutes, { prefix: "/api/tasks" });
   // Fetta 2: le sistemazioni per giorno (`/api/me/day-arrangements`, `/api/tasks/:id/day`).

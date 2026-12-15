@@ -6,6 +6,7 @@ import { UI_TASK_TYPES } from "../tasks/types.js";
 import { isIsoWeek } from "../tasks/weeks.js";
 import { viaClaudeShape } from "./actor.js";
 import { clientRefSchema } from "./client-ref.js";
+import { customFieldValueViewSchema } from "./custom-field-values.js";
 import { taskTypeRefSchema } from "./task-type-ref.js";
 import { itemClosureSchema } from "./closures.js";
 import { productOriginSchema } from "./product-docs.js";
@@ -221,6 +222,13 @@ export const taskViewSchema = z.object({
   client: clientRefSchema.nullable().default(null),
   /** Il tipo di task del progetto (Wilco 1a), solo su un'attività. Additivo. */
   taskType: taskTypeRefSchema.nullable().default(null),
+  /**
+   * I valori dei campi personalizzati (Wilco 1c): i campi VIVI dei gruppi VIVI
+   * del tipo della task che hanno un valore confermato o una bozza. Solo il
+   * confermato e il SEGNALE della bozza; il contenuto della bozza sta in
+   * `…/fields/drafts`. Additivo.
+   */
+  customFields: z.array(customFieldValueViewSchema).default([]),
 });
 export type TaskViewData = z.infer<typeof taskViewSchema>;
 
@@ -293,6 +301,12 @@ export const taskActivityEntryViewSchema = z.object({
   deletedAt: z.string().optional(),
   deletedById: z.string().optional(),
   field: z.string().optional(),
+  /** Wilco 1c: con `field = customField`, l'etichetta del campo al momento del cambio. Additivo. */
+  fieldLabel: z.string().optional(),
+  /** Wilco 1c (review della #217, K7): con `field = customField`, il tipo del campo (per dire sì/no solo sui `boolean`). Additivo. */
+  fieldType: z.string().optional(),
+  /** Wilco 1c: il cambio è la conferma di una bozza. Additivo. */
+  confirmedDraft: z.boolean().optional(),
   from: z.string().nullable().optional(),
   to: z.string().nullable().optional(),
   decisionRequestId: z.string().optional(),

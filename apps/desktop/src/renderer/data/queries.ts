@@ -1139,6 +1139,9 @@ export const TASK_AREAS = [
   "tasks",
   "task",
   "activity",
+  // Wilco 1c (review della #217, K1): col tipo cambiano i campi della task e i loro valori.
+  "taskFields",
+  "taskFieldDrafts",
   "stalled",
   "pulse",
   "timeline",

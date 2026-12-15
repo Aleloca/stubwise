@@ -13,6 +13,7 @@ import { BackToEvent } from "../calendar/meetingParts";
 import { Conversation } from "../claude/conversation/Conversation";
 import { ActivityFeed } from "./ActivityFeed";
 import { ClaudeSection, ClaudeWaitingNotice, scrollPanelTo } from "./ClaudeSection";
+import { CustomFieldsSection } from "./CustomFieldsSection";
 import { DecisionSection } from "./DecisionSection";
 import { DescriptionSection } from "./DescriptionSection";
 import { LinksSection } from "./LinksSection";
@@ -299,6 +300,8 @@ function TaskSections({
         original={designPlan.data?.design?.trim() ? (designPlan.data.original ?? task.description) : null}
       />
       <TaskDesignPlanSections task={task} saved={designPlan.data} canEdit={canEdit} />
+      {/* Wilco 1c: i campi del tipo di progetto, coi valori confermati e le bozze di Claude. */}
+      <CustomFieldsSection task={task} canEdit={canEdit} />
       <TechnicalSection task={task} />
       <ClaudeSection task={task} canEdit={canEdit} onFollow={onFollow} />
       <LinksSection task={task} canEdit={canEdit} />

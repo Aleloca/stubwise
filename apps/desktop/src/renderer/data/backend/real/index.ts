@@ -7,6 +7,7 @@
 import { liveProjectClients } from "./projectClients";
 import { liveProjectTaskTypes } from "./projectTaskTypes";
 import { liveCustomFields } from "./customFields";
+import { liveCustomFieldValues } from "./customFieldValues";
 import { liveProjectApiKeys } from "./apiKeys";
 import type * as Fake from "../../api";
 import { liveAlerts } from "./alerts";
@@ -91,6 +92,8 @@ export const projectSettings: typeof Fake.projectSettings = partialNamespace<
   ...liveProjectTaskTypes,
   // Campi personalizzati (Wilco 1b, 14 dic 2026).
   ...liveCustomFields,
+  // Valori dei campi sulle task (Wilco 1c).
+  ...liveCustomFieldValues,
   // API pubbliche, fetta 1: le chiavi API del progetto.
   ...liveProjectApiKeys,
 });

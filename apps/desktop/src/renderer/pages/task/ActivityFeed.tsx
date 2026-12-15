@@ -211,9 +211,19 @@ function FieldChangeRow({ entry, person }: { entry: ActivityEntry; person: Perso
     t,
   );
   const field = entry.field ?? "";
+  // Wilco 1c: un campo personalizzato si chiama con la sua etichetta; sì/no tradotti solo su un
+  // campo sì/no (review della #217, K7: «true» scritto in un campo di testo resta com'è).
+  const custom = field === "customField";
+  const fieldLabel = (f: string) => (custom ? (entry.fieldLabel ?? t("taskDetail.activity.fields.customField")) : fieldName(f, t));
   // La settimana si legge corta, con la convenzione dell'app (rifinitura 7).
   const value = (v: string) =>
-    field === "week" ? shortWeekIn(t, v) : isGoneRef(field, v) ? t(`taskDetail.activity.gone.${field}`) : v;
+    custom && entry.fieldType === "boolean" && (v === "true" || v === "false")
+      ? t(v === "true" ? "taskDetail.customFields.yes" : "taskDetail.customFields.no")
+      : field === "week"
+        ? shortWeekIn(t, v)
+        : isGoneRef(field, v)
+          ? t(`taskDetail.activity.gone.${field}`)
+          : v;
   let what: string;
   if (field === "description") what = t("taskDetail.activity.editedDescription");
   else if (field === "followerIds") what = t("taskDetail.activity.followers");
@@ -222,12 +232,13 @@ function FieldChangeRow({ entry, person }: { entry: ActivityEntry; person: Perso
       ? t("taskDetail.activity.markedStalled", { reason: entry.to })
       : t("taskDetail.activity.unmarkedStalled");
   } else if (entry.from && entry.to) {
-    what = `${fieldName(field, t)}: ${value(entry.from)} → ${value(entry.to)}`;
+    what = `${fieldLabel(field)}: ${value(entry.from)} → ${value(entry.to)}`;
   } else if (entry.to) {
-    what = t("taskDetail.activity.set", { field: fieldName(field, t), value: value(entry.to) });
+    what = t("taskDetail.activity.set", { field: fieldLabel(field), value: value(entry.to) });
   } else {
-    what = t("taskDetail.activity.cleared", { field: fieldName(field, t) });
+    what = t("taskDetail.activity.cleared", { field: fieldLabel(field) });
   }
+  if (entry.confirmedDraft) what = `${what} · ${t("taskDetail.activity.confirmedDraft")}`;
   // Chiusure automatiche (design §5): il cambio di stato di una chiusura dice
   // perché («chiusa da sola: una mail del thread dice che è fatta»), quello di
   // «Riapri» lo dice; una chiusura automatica non ha autore, è Stubwise.

@@ -77,6 +77,8 @@ const ROUTES = [
   "/p/STW/support",
   "/p/STW/settings/general",
   "/p/MKX/tasks?task=MKX-2",
+  // Wilco 1c: una task coi campi del suo tipo e una bozza di Claude.
+  "/p/MKX/tasks?task=MKX-1",
   // Tappa 2: il lavoro di ogni giorno.
   "/p/STW/tasks?view=board",
   "/p/AUD/requests?request=req-aud-2",

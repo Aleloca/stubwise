@@ -541,6 +541,7 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «Il sito comodo dal telefono, tappa 5: configurazione, Cassaforte e ingresso» (14 dic 2026; solo caddy, nessuna migrazione né env; rollback d'immagine sicuro)
   - «Wilco, fetta 1a: i tipi di task del progetto» (14 dic 2026; migrazione 0265 additiva con un trigger, backup, server poi caddy, worker invariato, changeset dell'MCP; rollback del server sicuro dopo aver riportato a `none` i filtri salvati con `group_by = 'taskType'`, caddy insieme)
   - «Wilco, fetta 1b: le definizioni dei campi personalizzati» (14 dic 2026; migrazione 0266 additiva, backup, server poi caddy, worker invariato, nessun changeset; rollback d'immagine sicuro, server e caddy insieme)
+  - «Wilco, fetta 1c: i valori dei campi personalizzati sulle task» (15 dic 2026; migrazione 0267: tabella e trigger per istruzione additivi, un `ADD VALUE` a `ticket_event_kind`, `tickets_data_event` riscritta; backup, server poi caddy, worker invariato, nessun changeset; rollback d'immagine sicuro, server e caddy insieme, la storia del server vecchio mostra il kind grezzo)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.
@@ -640,6 +641,11 @@ una voce ti riguarda.
   - Tipo fisso; si archivia, non si elimina, e gli id di campi e opzioni non si riusano.
   - Lo spazio per la 1c (valori, bozza e confermato).
   - Leggere, scrivere, MCP.
+  - I valori (1c): una task ha i campi vivi dei gruppi vivi del suo tipo, e cambiare tipo o archiviare non cancella un valore.
+  - Il confermato e la bozza: due posti; una bozza non sovrascrive mai il confermato, e scrivere un campo scarta la sua bozza.
+  - Il contenuto della bozza è non fidato e si legge solo da `…/fields/drafts`; nella vista solo il segnale.
+  - Ordine dei lock T → G → A → F, e fra più righe F sempre per id.
+  - Storia e webhook solo sul confermato: un evento per task e transazione.
 - **Chiavi API → `docs/invariants/api-keys.md`** (7 dic 2026):
   - Una chiave è un utente di servizio (`is_api_key`), mai una persona, e il test di registro lo tiene.
   - Il perimetro è una fonte della vista `project_access`; chi legge persone usa `projectAccessRowCounts`.

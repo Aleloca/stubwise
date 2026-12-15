@@ -161,6 +161,7 @@ import type {
   ProjectTaskTypeRecord,
   CustomFieldGroupRecord,
   CustomFieldRecord,
+  CustomFieldValueRecord,
   FolderLink,
   GoogleAccount,
   GoogleDriveFile,
@@ -230,7 +231,7 @@ import { emptyInstanceState, seedInstanceState } from "./instance/seed";
 import type { InstanceState } from "./instance/state";
 // Area 9c: solo stato e seme, mai `projectSettings/index.ts` né un modulo
 // che importa il caveau dei segreti (ruling del controller (pre-flight), P6).
-import { CUSTOM_FIELDS, CUSTOM_FIELD_GROUPS, PROJECT_CLIENTS, PROJECT_TASK_TYPES, seedEnvFiles, seedProjectSettings } from "./projectSettings/seed";
+import { CUSTOM_FIELDS, CUSTOM_FIELD_GROUPS, CUSTOM_FIELD_VALUES, PROJECT_CLIENTS, PROJECT_TASK_TYPES, seedEnvFiles, seedProjectSettings } from "./projectSettings/seed";
 import {
   emptyRepositoryChecks,
   type DeletedProject,
@@ -1002,6 +1003,12 @@ export type ApiFnName =
   | "projectSettings.updateCustomField"
   | "projectSettings.archiveCustomField"
   | "projectSettings.reorderCustomFields"
+  // Wilco 1c: i valori dei campi sulle task.
+  | "projectSettings.listTaskFieldValues"
+  | "projectSettings.listTaskFieldDrafts"
+  | "projectSettings.setTaskFieldValues"
+  | "projectSettings.confirmTaskFieldDrafts"
+  | "projectSettings.discardTaskFieldDrafts"
   | "projectSettings.getProjectSettings"
   | "projectSettings.getProjectSwitches"
   | "projectSettings.updateProjectGeneral"
@@ -1326,6 +1333,8 @@ interface State {
   /** I campi personalizzati: gruppi e campi (Wilco 1b, 14 dic 2026). */
   customFieldGroups: CustomFieldGroupRecord[];
   customFields: CustomFieldRecord[];
+  /** Wilco 1c: i valori dei campi sulle task (confermato e bozza). */
+  customFieldValues: CustomFieldValueRecord[];
   /** Le aperture contate, in ordine di tempo. */
   driveOpens: DriveOpen[];
   /** Gli account Google personali; senza riga = non collegato. */
@@ -1622,6 +1631,7 @@ function freshState(): State {
     projectTaskTypes: PROJECT_TASK_TYPES.map(copy),
     customFieldGroups: CUSTOM_FIELD_GROUPS.map(copy),
     customFields: CUSTOM_FIELDS.map(copy),
+    customFieldValues: CUSTOM_FIELD_VALUES.map(copy),
     driveOpens: DRIVE_OPENS.map(copy),
     googleAccounts: GOOGLE_ACCOUNTS.map(copy),
     folderLinks: FOLDER_LINKS.map(copy),

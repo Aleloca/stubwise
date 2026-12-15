@@ -1376,7 +1376,8 @@
         "priority": "priorità",
         "labels": "etichette",
         "links": "task collegate",
-        "attachments": "allegati"
+        "attachments": "allegati",
+        "customField": "campo"
       },
       "closure": {
         "auto": "chiusa da sola",
@@ -1392,7 +1393,8 @@
         "confirmedBackfill": "chiusa perché il controllo delle voci aperte l'ha trovata fatta: {{evidence}}",
         "confirmedBackfillNoEvidence": "chiusa perché il controllo delle voci aperte l'ha trovata fatta",
         "reopened": "riaperta: la chiusura è stata annullata"
-      }
+      },
+      "confirmedDraft": "ha confermato la bozza di Claude"
     },
     "more": "Altre azioni per {{code}}",
     "source": {
@@ -1578,6 +1580,40 @@
       },
       "stop": "Ferma la correzione",
       "stopFailed": "Non è stato possibile fermare la correzione. Riprova."
+    },
+    "customFields": {
+      "edit": "Modifica",
+      "editLabel": "Modifica {{field}}",
+      "valueOf": "Valore di {{field}}",
+      "save": "Salva",
+      "cancel": "Annulla",
+      "required": "obbligatorio",
+      "yes": "Sì",
+      "no": "No",
+      "archivedOption": "{{label}} (archiviata)",
+      "draft": "Bozza di Claude:",
+      "estimate": "stima",
+      "sources": "Fonti",
+      "confirm": "Conferma",
+      "confirmLabel": "Conferma la bozza di Claude per {{field}}",
+      "discard": "Scarta",
+      "discardLabel": "Scarta la bozza di Claude per {{field}}",
+      "confirmAll": "Conferma tutte le bozze",
+      "errors": {
+        "invalid": "Questo valore non va bene per il campo.",
+        "invalid_value": "Questo valore non va bene per il campo.",
+        "unknown_option": "Scegli un'opzione attiva.",
+        "unknown_field": "Questo campo non è più sulla task. Ricarica la pagina.",
+        "field_archived": "Questo campo è stato archiviato.",
+        "no_draft": "Questa bozza è già stata decisa.",
+        "forbidden": "Non puoi cambiare i campi di questa task.",
+        "network": "Non è stato possibile salvare. Riprova."
+      },
+      "title": "Campi",
+      "loading": "Carico i campi…",
+      "loadError": "Non è stato possibile caricare i campi.",
+      "retry": "Riprova",
+      "draftLoadError": "Impossibile caricare la bozza."
     }
   },
   "newTask": {

@@ -681,3 +681,39 @@ export function useProjectApiKeys(projectId: string, { includeRevoked = false }:
     enabled: !!projectId,
   });
 }
+
+// --- Valori dei campi sulle task (Wilco 1c, 14 dic 2026) ---
+
+/** Le aree che un valore scritto cambia: i valori, le bozze, la task (la vista) e la sua storia. */
+const TASK_FIELD_WRITE_AREAS: readonly string[] = ["taskFields", "taskFieldDrafts", "task", "tasks", "activity"];
+
+/** Il confermato e il segnale delle bozze di una task. */
+export function useTaskFieldValues(taskId: string, enabled = true) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: ["as", me, "taskFields", taskId] as const,
+    queryFn: () => api.projectSettings.listTaskFieldValues(taskId),
+    // Solo una task con un tipo di progetto ha campi (review della #217, K10).
+    enabled,
+  });
+}
+
+/** Il contenuto delle bozze: si chiede solo quando la task ne ha. */
+export function useTaskFieldDrafts(taskId: string, enabled: boolean) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: ["as", me, "taskFieldDrafts", taskId] as const,
+    queryFn: () => api.projectSettings.listTaskFieldDrafts(taskId),
+    enabled,
+  });
+}
+
+/** Scrivere, confermare e scartare (stessi argomenti del livello dati). */
+export function useTaskFieldWrites() {
+  const area = TASK_FIELD_WRITE_AREAS;
+  return {
+    set: useWrite((v: { taskId: string; values: Parameters<typeof api.projectSettings.setTaskFieldValues>[1] }) => api.projectSettings.setTaskFieldValues(v.taskId, v.values), area),
+    confirm: useWrite((v: { taskId: string; keys?: string[] }) => api.projectSettings.confirmTaskFieldDrafts(v.taskId, v.keys), area),
+    discard: useWrite((v: { taskId: string; keys?: string[] }) => api.projectSettings.discardTaskFieldDrafts(v.taskId, v.keys), area),
+  };
+}

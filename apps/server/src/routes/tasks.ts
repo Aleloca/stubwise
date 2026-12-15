@@ -105,7 +105,7 @@ function writeError(reply: FastifyReply, error: TaskWriteError, status: 400 | 40
 const bulkForbiddenSchema = z.object({ code: z.string(), message: z.string(), codes: z.array(z.string()) });
 
 /** Registro, A11 r.1414: le chiavi delle risposte delle task che portano una persona. */
-export const TASK_PERSON_KEYS: ReadonlySet<string> = new Set(["assigneeId", "createdById", "followerIds", "askedById", "askedOfId", "authorId", "ownerId", "byId", "decidedById", "deletedById", "viaClaudeRequesterId", "personId"]);
+export const TASK_PERSON_KEYS: ReadonlySet<string> = new Set(["assigneeId", "createdById", "followerIds", "askedById", "askedOfId", "authorId", "ownerId", "byId", "decidedById", "deletedById", "viaClaudeRequesterId", "personId", "updatedById"]);
 
 /** Un segnaposto nei criteri senza il filtro salvato che lo risolve (scelta A di 46 sui filtri salvati). */
 const PLACEHOLDER_QUERY = "assigneeIds: a placeholder needs the savedFilterId it comes from";

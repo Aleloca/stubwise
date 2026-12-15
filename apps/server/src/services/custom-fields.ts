@@ -254,6 +254,15 @@ export async function archiveCustomFieldGroup(db: Db, actor: Actor, projectId: s
     if (!locked) throw notFound();
     if (locked.archivedAt) throw groupArchived();
     await lockTarget(tx, projectId, targetOf(locked));
+    // Le righe dei campi in ordine di id PRIMA dell'UPDATE (review della #217, B1): l'ordine
+    // canonico fra le righe F, lo stesso dei valori e del riordino. Senza, l'UPDATE le prende
+    // nell'ordine di scansione e va in deadlock contro chi ne tiene un'altra.
+    await tx
+      .select({ id: customFields.id })
+      .from(customFields)
+      .where(and(eq(customFields.groupId, groupId), isNull(customFields.archivedAt)))
+      .orderBy(asc(customFields.id))
+      .for("update");
     const at = new Date();
     const [updated] = (await tx.update(customFieldGroups).set({ archivedAt: at, updatedAt: at }).where(eq(customFieldGroups.id, groupId)).returning()) as [GroupRow];
     const archivedFields = await tx
@@ -401,12 +410,16 @@ export async function archiveCustomField(db: Db, actor: Actor, projectId: string
 export async function reorderCustomFields(db: Db, actor: Actor, projectId: string, body: ReorderCustomFieldsInput): Promise<CustomFieldGroup> {
   const group = await groupOfProject(db, projectId, body.groupId);
   await db.transaction(async (tx) => {
-    const live = await tx
-      .select({ id: customFields.id })
-      .from(customFields)
-      .where(and(eq(customFields.groupId, group.id), isNull(customFields.archivedAt)))
-      .orderBy(asc(customFields.position), asc(customFields.id))
-      .for("update");
+    // Bloccate in ordine di id (l'ordine canonico fra le righe F, review della #217, B1), poi
+    // messe nell'ordine di adesso per il confronto.
+    const live = (
+      await tx
+        .select({ id: customFields.id, position: customFields.position })
+        .from(customFields)
+        .where(and(eq(customFields.groupId, group.id), isNull(customFields.archivedAt)))
+        .orderBy(asc(customFields.id))
+        .for("update")
+    ).sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
     if (!sameSet(live.map((l) => l.id), body.ids)) throw invalidOrder();
     if (live.every((l, i) => l.id === body.ids[i])) return;
     for (const [i, id] of body.ids.entries()) await tx.update(customFields).set({ position: i + 1, updatedAt: new Date() }).where(eq(customFields.id, id));

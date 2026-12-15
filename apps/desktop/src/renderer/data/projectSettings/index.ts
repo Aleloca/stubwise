@@ -134,3 +134,11 @@ export {
   updateCustomField,
   updateCustomFieldGroup,
 } from "./customFields";
+// Wilco 1c: i valori dei campi sulle task.
+export {
+  confirmTaskFieldDrafts,
+  discardTaskFieldDrafts,
+  listTaskFieldDrafts,
+  listTaskFieldValues,
+  setTaskFieldValues,
+} from "./customFieldValues";
