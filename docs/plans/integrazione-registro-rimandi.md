@@ -2413,6 +2413,25 @@ sono fatte: il design è chiuso. Da qui:
 - **Modificare nome, data e stato dalla pagina** *(S)*: oggi da «Manage
   milestones», che la pagina apre (D9).
 
+## Wilco 1e — campi persona e tabella (15 dic 2026, `docs/plans/2026-12-15-wilco-1e-tabella-persona-plan.md`)
+
+- **Rotte per riga di una tabella** *(M, decisione di 46: con la fetta E se
+  Wilco le chiede)*: oggi una tabella si scrive intera con `PATCH …/fields`
+  (`rows`) e vince l'ultima scrittura. Rotte per aggiungere, modificare,
+  spostare e togliere una riga, con `ifMatch` sulla riga o sulla tabella,
+  chiuderebbero le sovrascritture fra due persone.
+- **Ricerca sui valori** *(S, D12)*: i valori dei campi (testo, celle) non
+  entrano nella ricerca; resta la «scelta di Claude» del design per una fetta
+  a sé.
+- **Le opzioni delle colonne di scelta si scrivono una per riga** *(S,
+  desktop)*: nell'editor delle colonne un'etichetta che c'era tiene il suo
+  id, ma rinominare un'opzione la archivia e ne crea una nuova (i valori che
+  avevano la vecchia la tengono, archiviata). Il server accetta già gli id:
+  manca solo l'editor per opzione, come quello dei campi.
+- **`fillField` e i campi personalizzati** *(S)*: oggi `fillField` scrive solo
+  la descrizione e le note di rilascio; le bozze dei campi le scriverà la 4b
+  con `writeFieldDrafts`, che prende già `rows`.
+
 ## Trasversali
 
 - **La pagina a sé della cassaforte su un'ORIGINE separata** *(S, seconda

@@ -279,6 +279,77 @@ regole dei valori sulle task valgono uguali; qui solo ciò che cambia.
   sarà un `milestone.updated` con `changes = ["customFields"]`, con lo stesso
   trigger per istruzione.
 
+## Persona e tabella (1e)
+
+Wilco 1e (15 dic 2026, piano `docs/plans/2026-12-15-wilco-1e-tabella-persona-plan.md`,
+decisioni D1–D12 approvate da 46, D4 nella scelta B). Due tipi nuovi, su
+task e traguardi, con le regole sopra; la migrazione 0269 tocca solo il CHECK
+dei tipi.
+
+### Chi sta in un campo persona
+
+- Una persona ATTIVA con accesso al progetto del bersaglio (`project_access`,
+  le righe `api_key` no) o un full admin; MAI Claude né l'utente di servizio
+  di una chiave. Si verifica alla scrittura e alla conferma di una bozza, in
+  UNA query (`verifyPeople`), con `person_not_allowed` (400). Vale anche per
+  le celle persona di una tabella.
+- Il valore che il campo ha già resta valido (come un'opzione archiviata): si
+  rimanda uguale anche se la persona è uscita o è disattivata; si toglie con
+  `null`. Il controllo puro (`checkCustomFieldValue`) dice le persone NUOVE
+  (`personIds`), il server (e il finto) le verifica.
+
+### Il segnaposto: in lettura sì, in scrittura mai
+
+- Le viste (valore, bozza) mascherano chi guarda non conosce con
+  `hidden-<n>` nella VISTA, col `HiddenIds` della richiesta: la numerazione è
+  la stessa delle chiavi mascherate dal hook nella stessa risposta
+  (`updatedById` e il valore della stessa persona sono lo stesso
+  `hidden-2`). Le funzioni di lettura vogliono chi guarda nel tipo
+  (`ValueViewer`): rotte, MCP dal catalogo e `data` dei webhook (che passa dal
+  server come la chiave) sono coperti per costruzione.
+- La storia rende una persona col suo id, mascherato allo stesso modo; la
+  pagina la nomina («Someone» per un segnaposto).
+- Un `hidden-…` in una scrittura è SEMPRE `invalid_value` (400), anche in una
+  cella: nessuna eccezione nuova alla regola dei segnaposto. Il desktop non
+  offre di riscrivere una tabella che nomina qualcuno di nascosto, e un
+  salvataggio senza modifiche non scrive niente.
+
+### La tabella
+
+- Le colonne stanno in `config.columns` e seguono le regole delle opzioni: le
+  esistenti si scrivono col loro id, un'omessa si ARCHIVIA, un'archiviata non
+  torna; tipo e chiave di una colonna non cambiano; la chiave non si riusa
+  nemmeno dopo l'archivio. Tipi: tutti tranne `table`. Almeno una viva, al più
+  20 vive e 50 in tutto.
+- Le righe: un array nell'ordine, `{ id, cells }`; l'id lo dà il server a una
+  riga nuova, una riga mandata col suo id lo tiene, un id che il valore non
+  ha (o ripetuto) è `invalid_value`. Al più 500 righe e 256 KB. Una tabella
+  senza righe è tolta.
+- Le celle di una colonna ARCHIVIATA restano salvate, escono dalla vista,
+  non si scrivono, e una riscrittura della riga le conserva per id.
+- **Sul filo le righe stanno in `rows`, mai in `value`** (scelta B di 46):
+  allargare l'unione di `value` rompeva il contratto pubblico. Vista: `value`
+  null e `rows` per una tabella; bozza: `rows`, con `value` `[]` (era già
+  obbligatorio). Scrittura: ogni voce ha ESATTAMENTE uno fra `value` e
+  `rows` (`customFieldValueEntrySchema`), `rows` solo su una tabella
+  (`entryContent`). Il DB salva le righe nel jsonb `value` come prima.
+- **Vince l'ultima scrittura**: la tabella si scrive intera
+  (`PATCH …/fields`), senza `ifMatch`. Due persone sulla stessa tabella: la
+  seconda sovrascrive la prima. Le rotte per riga sono nel registro dei
+  rimandi.
+- La bozza di una tabella si controlla sul confermato; alla conferma le sue
+  righe nuove tengono i loro id (`draftBase`) e le persone si riverificano
+  rispetto al confermato.
+- Storia: il payload porta `fromRows`/`toRows`, non le righe
+  (`customFieldChangeValues`); la voce dice «3 righe → 4 righe».
+
+### Rollback
+
+Il server della 1d non conosce `person` né `table`: le sue risposte delle
+definizioni falliscono sull'intero progetto. Rollback d'immagine NON sicuro
+finché esistono campi di quei tipi; la pulizia (perde i loro valori, in
+cascata) è nella voce del deploy-log.
+
 ## Le definizioni e i valori
 
 - Le definizioni non descrivono lo stato di un valore: confermato e bozza
