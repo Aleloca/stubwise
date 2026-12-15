@@ -189,6 +189,8 @@ export const ticketLinkKind = pgEnum("ticket_link_kind", ["blocks", "relates_to"
 // Stato di una milestone: "open" (attiva, raccoglie i ticket pianificati) o
 // "closed" (chiusa/archiviata). Lista letterale locale al DB.
 export const milestoneStatus = pgEnum("milestone_status", ["open", "closed"]);
+/** Wilco 1d (0268): la storia di un traguardo; per ora solo i campi personalizzati (D5). */
+export const milestoneEventKind = pgEnum("milestone_event_kind", ["custom_field_changed"]);
 // Stato del job AI: i valori derivano da `aiJobStatusSchema` (shared = unica
 // fonte di verità), dove vive anche il commento su ciascuno stato. Sta in
 // shared perché è la forma pubblica dei job, letta anche dai client.
@@ -1066,6 +1068,8 @@ export const milestones = pgTable(
     index("milestones_project_id_idx").on(table.projectId),
     // Nome univoco per progetto.
     uniqueIndex("milestones_project_id_name_unique").on(table.projectId, table.name),
+    // Wilco 1d (0268): la FK composta dei valori dei campi e della storia.
+    unique("milestones_id_project_unique").on(table.id, table.projectId),
   ],
 );
 
@@ -7708,7 +7712,9 @@ export const customFieldValues = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     projectId: uuid("project_id").notNull(),
-    ticketId: uuid("ticket_id").notNull(),
+    /** La task, oppure (`milestone_id`, 0268) il traguardo: uno e uno solo (CHECK). */
+    ticketId: uuid("ticket_id"),
+    milestoneId: uuid("milestone_id"),
     fieldId: uuid("field_id").notNull(),
     value: jsonb("value").$type<unknown>(),
     updatedByUserId: uuid("updated_by_user_id").references(() => users.id, { onDelete: "set null" }),
@@ -7720,6 +7726,9 @@ export const customFieldValues = pgTable(
   },
   (table) => [
     unique("custom_field_values_ticket_field_unique").on(table.ticketId, table.fieldId),
+    unique("custom_field_values_milestone_field_unique").on(table.milestoneId, table.fieldId),
+    check("custom_field_values_one_target_chk", sql`num_nonnulls(${table.ticketId}, ${table.milestoneId}) = 1`),
+    foreignKey({ name: "custom_field_values_milestone_fk", columns: [table.milestoneId, table.projectId], foreignColumns: [milestones.id, milestones.projectId] }).onDelete("cascade"),
     foreignKey({ name: "custom_field_values_ticket_fk", columns: [table.ticketId, table.projectId], foreignColumns: [tickets.id, tickets.projectId] }).onDelete("cascade"),
     foreignKey({ name: "custom_field_values_field_fk", columns: [table.fieldId, table.projectId], foreignColumns: [customFields.id, customFields.projectId] }).onDelete("cascade"),
     index("custom_field_values_field_idx").on(table.fieldId),
@@ -7729,6 +7738,33 @@ export const customFieldValues = pgTable(
       "custom_field_values_draft_chk",
       sql`(${table.draftValue} IS NULL) = (${table.draftMeta} IS NULL) AND (${table.draftValue} IS NULL) = (${table.draftAt} IS NULL)`,
     ),
+  ],
+);
+
+/**
+ * La storia di un traguardo (Wilco 1d, 0268, D5 decisa da 46): per ora solo i
+ * cambi del CONFERMATO dei campi personalizzati, scritti dal servizio dei
+ * valori nella stessa transazione e resi A LETTURA come quelli delle task.
+ * Nome, data e stato si aggiungeranno qui (registro dei rimandi).
+ */
+export const milestoneEvents = pgTable(
+  "milestone_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    milestoneId: uuid("milestone_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    // Null = sistema; nullato se la persona viene eliminata.
+    actorId: uuid("actor_id").references(() => users.id, { onDelete: "set null" }),
+    kind: milestoneEventKind("kind").notNull(),
+    payload: jsonb("payload"),
+    /** «via Claude Code», come `ticket_events.via_client` (0237). */
+    viaClient: text("via_client").$type<ViaClient>().default(VIA_CLIENT_DEFAULT),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    foreignKey({ name: "milestone_events_milestone_fk", columns: [table.milestoneId, table.projectId], foreignColumns: [milestones.id, milestones.projectId] }).onDelete("cascade"),
+    index("milestone_events_milestone_id_created_at_idx").on(table.milestoneId, table.createdAt),
+    check("milestone_events_via_client_chk", sql`${table.viaClient} IS NULL OR ${table.viaClient} = 'claude_code'`),
   ],
 );
 

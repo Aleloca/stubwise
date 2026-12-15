@@ -13,8 +13,8 @@ parte come non fidato, scrittura per chiave tutto o niente. I valori si
 leggono col traguardo (elenco e dettaglio), si scrivono da API e MCP e, nel
 desktop, da una **pagina del traguardo** nuova, sul finto e sul vero.
 
-**Fuori dalla 1d:** la storia e i webhook dei traguardi (D5, D6: oggi non
-esistono affatto), l'inizio «traguardo creato» con i valori (E), la cartella
+**Fuori dalla 1d:** i webhook dei traguardi (D6: oggi non esistono), la
+storia di nome, data e stato (D5), l'inizio «traguardo creato» con i valori (E), la cartella
 Google del traguardo (F), i tipi «tabella» e «persona» (1e), chi SCRIVE le
 bozze (4b).
 
@@ -64,8 +64,13 @@ project_id)` ON DELETE CASCADE, con la nuova `UNIQUE (id, project_id)` sui
 traguardi. Una regola, un validatore, una forma della bozza, una lettura in
 blocco per progetto quando servirà (§I). Alternativa: una tabella gemella
 `milestone_custom_field_values` (nessun NOT NULL tolto, ma ogni regola e ogni
-trigger in due copie). Rollback: il server della 1c legge per `ticket_id` e
-non vede le righe dei traguardi; sicuro.
+trigger in due copie). **Rollback (nota di 46):** sul server della 1c la tabella con righe di
+traguardi resta innocua: ogni sua lettura filtra per `ticket_id` (`= ` o
+`IN`), quindi una riga con `ticket_id` null non esce mai; i trigger della 1c
+non la pubblicano (la task non c'è); la cascata di una task non la tocca.
+Nel codice nuovo, i lettori della 1c che ricevono `ticketId` dai tipi di
+Drizzle (ora `string | null`) vanno verificati uno per uno (`grep` su
+`customFieldValues`), senza cast.
 
 **D2 · Quali campi ha un traguardo.** *Proposta:* i campi vivi dei gruppi
 vivi con `applies_to = 'milestone'` del progetto del traguardo, nell'ordine
@@ -94,15 +99,21 @@ campi `FOR SHARE` in ordine di id, come B1. Mai G né A. La PATCH e la DELETE
 del traguardo prendono la riga come oggi (UPDATE/DELETE): la scrittura dei
 valori aspetta, e su un traguardo eliminato risponde 404.
 
-**D5 · Storia.** *Proposta: nessuna storia nella 1d.* Oggi il traguardo non
-ne ha per niente (nome, data, stato, chiusura): una storia fatta solo dei
-campi sarebbe la metà meno importante di una storia che manca, e la
-pagina del traguardo non avrebbe dove mostrarla accanto al resto. Va nel
-registro dei rimandi come «storia del traguardo» (tabella degli eventi del
-traguardo, nome/data/stato/campi insieme), da fare con §I o quando Wilco la
-chiede. Chi ha cambiato un valore e quando resta leggibile sul valore stesso
-(`updatedById`, `updatedAt`), come nella 1c. Alternativa: una
-`milestone_events` con il solo `custom_field_changed` adesso.
+**D5 · Storia — decisa da 46 (15 dic 2026), diversa dalla proposta.** La
+storia dei CAMPI del traguardo nasce nella 1d (design §B: «modifiche nella
+storia della task/traguardo»; con D9 la pagina c'è):
+- tabella `milestone_events` (id, `milestone_id`, `project_id`,
+  `actor_user_id`, `kind`, `payload`, `created_at`), FK composta
+  `(milestone_id, project_id) → milestones` ON DELETE CASCADE;
+- un enum suo, `milestone_event_kind`, con il solo `custom_field_changed`
+  (nato con la tabella: nessun ADD VALUE nel batch);
+- scritta dal servizio dei valori nella stessa transazione, con
+  `confirmedDraft` come la 1c; resa A LETTURA come la 1c (`fieldLabel`,
+  `fieldType`, opzioni per etichetta, persone dalla maschera);
+- `GET /api/milestones/:id/activity` (`milestones.activity`, `member`) e un
+  blocco «Storia» sulla pagina del traguardo;
+- registro dei rimandi: «la storia del traguardo copre solo i campi; nome,
+  data e stato si aggiungono con la stessa tabella».
 
 **D6 · Webhook.** *Proposta: nessun evento nella 1d.* `milestone.*` non
 esiste; aggiungere solo un `milestone.updated` per i campi lascerebbe fuori
@@ -122,7 +133,9 @@ in `milestoneWithCountsSchema` (elenco, dettaglio, PATCH) e in
 nella 1c (D5 corretta). Una query in più per pagina dell'elenco, non una per
 traguardo. Il contenuto della bozza solo da `GET /api/milestones/:id/fields/drafts`
 (azione `milestones.fields.drafts`, schema in `UNTRUSTED_SCHEMAS`). Campo
-nuovo `.default([])`: un client nuovo contro un server vecchio non si rompe.
+nuovo `.default([])` (lo leggono già MCP e mobile): un client nuovo contro un
+server vecchio non si rompe, con un test che parsa un traguardo senza il
+campo.
 
 **D8 · Scrittura e permessi.** *Proposta:* come le task, con il permesso di
 scrittura dei traguardi di oggi:
