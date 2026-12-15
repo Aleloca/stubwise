@@ -54,6 +54,10 @@ describe("il blocco vero nel finto", () => {
     const run = (fn: string, args: Record<string, unknown>) => applyActions(LEAD, [{ fn, args, summary: "x" } as never]);
     expect(run("updateTask", { id: id(14), patch: { statusId: statusOf("active") } })).toMatchObject({ ok: false, code: "conflict" });
     expect(run("updateTask", { id: id(14), patch: { startDate: "2099-01-01" } })).toMatchObject({ ok: false, code: "invalid" });
+    // Verifica della #220, 3: anche un ciclo e un secondo padre sono «invalid».
+    const linksOf = (n: number) => state.tasksById.get(id(n))!.links;
+    expect(run("updateTask", { id: id(14), patch: { links: [...linksOf(14), { kind: "blocks", taskId: id(13) }] } })).toMatchObject({ ok: false, code: "invalid" });
+    expect(run("updateTask", { id: id(15), patch: { links: [...linksOf(15), { kind: "parent", taskId: id(16) }] } })).toMatchObject({ ok: false, code: "invalid" });
   });
 
   it("review della #220, D7/B2: in massa, bloccante e bloccata insieme — «Done» passa (prima il bloccante), in qualunque ordine", async () => {
@@ -63,6 +67,18 @@ describe("il blocco vero nel finto", () => {
 
   it("D7/B2: il padre e la sua figlia insieme al bloccante, in ordine qualunque: «Done» passa", async () => {
     await expect(bulkUpdateTasks([id(16), id(14), id(13)], { statusId: statusOf("closed") })).resolves.toHaveLength(3);
+  });
+
+  it("verifica della #220, 1: il bloccante del padre (fuori dalla selezione) e la figlia insieme passano, con l'id del bloccante prima e dopo", async () => {
+    // MKX-13 (id «t-mkx-13», prima di «t-mkx-16») e MKX-9 («t-mkx-9», dopo) bloccano a turno il padre MKX-14.
+    for (const blocker of [13, 9]) {
+      resetApi();
+      for (const t of state.tasks) t.links = t.links.filter((l) => !(l.kind === "blocks" && l.taskId === id(14)));
+      const b = state.tasksById.get(id(blocker))!;
+      expect(state.statusById.get(b.statusId)?.family).not.toBe("closed");
+      b.links.push({ kind: "blocks", taskId: id(14) });
+      await expect(bulkUpdateTasks([id(16), id(blocker)], { statusId: statusOf("closed") }), `MKX-${blocker}`).resolves.toHaveLength(2);
+    }
   });
 
   it("D7/B2: «In progress» su bloccante e bloccata resta rifiutato, e non cambia niente (tutto o niente)", async () => {

@@ -344,8 +344,9 @@ describe("classi B e C: la scheda", () => {
     state.instance.queuePauses.push({ projectId: MKX, byId: ROBERTA, at: now() });
     as(GIULIA);
     const cid = (await createConversation()).id;
+    // MKX-4: aperta e non bloccata (MKX-7 la blocca MKX-6 dalla Wilco 2, e un avvio bloccato è rifiutato).
     await propose(cid, GIULIA, [
-      { fn: "startRun", args: { taskId: "t-mkx-7" }, summary: "Start Claude on MKX-7" },
+      { fn: "startRun", args: { taskId: "t-mkx-4" }, summary: "Start Claude on MKX-4" },
     ]);
     const outcome = await confirmProposal(cid, "prop-test");
     expect(outcome).toMatchObject({ status: "confirmed" });
@@ -353,7 +354,7 @@ describe("classi B e C: la scheda", () => {
     const run = state.conversations.find((c) => c.id === runId)!;
     expect(run.waiting).not.toBeNull();
     expect(run.waiting).toBeDefined();
-    await sendMessage(cid, { text: "Explain MKX-7" });
+    await sendMessage(cid, { text: "Explain MKX-4" });
     const last = eventsOf(cid).at(-1);
     expect(eventsOf(cid).filter((e) => e.type === "assistant").length).toBeGreaterThan(0);
     expect(last).toBeDefined();

@@ -1,4 +1,4 @@
-import { entersGuardedFamily, linksHaveCycle, openBlockerOf } from "../domain/blocks";
+import { entersGuardedFamily, linksHaveCycle, openBlockerOf, selfAndAncestors } from "../domain/blocks";
 import { isHiddenId, personMasker } from "./access/hidden";
 import { clientName, isLiveClientOf } from "./projectSettings/clientRefs";
 import { isLiveTaskTypeOf, taskTypeName } from "./projectSettings/taskTypeRefs";
@@ -852,8 +852,14 @@ export async function bulkUpdateTasks(ids: string[], patch: TaskPatch): Promise<
 
 /** L'ordine di una massa (Kahn sui legami interni `blocks`/`parent`, poi per id), come il server. */
 function blockOrder(tasks: Task[]): Task[] {
-  const ids = new Set(tasks.map((t) => t.id));
-  const edges = tasks.flatMap((t) => t.links.filter((l) => (l.kind === "blocks" || l.kind === "parent") && ids.has(l.taskId)).map((l) => ({ from: t.id, to: l.taskId })));
+  // X→Y: X è il padre di Y, o X blocca Y o un suo ANTENATO, anche fuori dalla selezione
+  // (verifica della #220, 1): il blocco si eredita, come `blockOrder` del server.
+  const edges = tasks.flatMap((y) => {
+    const chain = new Set(selfAndAncestors(y.id, state.tasks));
+    return tasks
+      .filter((x) => x.id !== y.id && x.links.some((l) => (l.kind === "blocks" && chain.has(l.taskId)) || (l.kind === "parent" && l.taskId === y.id)))
+      .map((x) => ({ from: x.id, to: y.id }));
+  });
   const incoming = new Map(tasks.map((t) => [t.id, 0]));
   for (const e of edges) incoming.set(e.to, (incoming.get(e.to) ?? 0) + 1);
   const byId = new Map(tasks.map((t) => [t.id, t]));
