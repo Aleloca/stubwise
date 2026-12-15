@@ -28,7 +28,7 @@ export function eventValue(value: unknown): string | null {
 type Payload = Record<string, unknown>;
 
 /** Il lettore dei cambi dei campi di UNA storia: UNA query per le etichette delle opzioni. */
-export async function customFieldChangeReader(db: Db, payloads: readonly Payload[], viewer?: Pick<SessionUser, "id" | "instancePermissions">) {
+export async function customFieldChangeReader(db: Db, payloads: readonly Payload[], viewer: Pick<SessionUser, "id" | "instancePermissions">) {
   const ids = [
     ...new Set(payloads.map((p) => p.fieldId).filter((id): id is string => typeof id === "string" && z.uuid().safeParse(id).success)),
   ];
@@ -39,7 +39,8 @@ export async function customFieldChangeReader(db: Db, payloads: readonly Payload
     }
   }
   const people = payloads.filter((p) => p.type === "person").flatMap((p) => [p.from, p.to]).filter((v): v is string => typeof v === "string");
-  const hidden = viewer && people.length ? await hiddenFor(db, viewer, people) : null;
+  // Chi guarda è obbligatorio (review della #219, S6): nessun lettore esce senza maschera.
+  const hidden = people.length ? await hiddenFor(db, viewer, people) : null;
   return {
     value(payload: Payload, side: "from" | "to"): string | null {
       if (payload.type === "table") {

@@ -190,6 +190,28 @@ describe("i valori: tabella", () => {
     expect(visibleCustomFieldValue(f, current)).toEqual([{ id: A, cells: { nome: "Alfa" } }]);
   });
 
+  it("review della #219, S1: con `archivedFrom: null` (una bozza) le celle archiviate non si copiano", () => {
+    const before = tableConfig();
+    const [nome] = before.columns!;
+    const after = checkCustomFieldConfig("table", { columns: [{ id: nome!.id, label: "Nome", type: "text" }] }, before, newId);
+    const f = { type: "table" as const, config: (after as { config: CustomFieldConfig }).config };
+    const current = [{ id: A, cells: { nome: "Alfa", prezzo: 3 } }];
+    expect(checkCustomFieldValue(f, [{ id: A, cells: { nome: "Alfa 2" } }], current, { archivedFrom: null })).toEqual({ ok: true, value: [{ id: A, cells: { nome: "Alfa 2" } }], personIds: [] });
+    // Alla conferma si riprendono da un altro valore (il confermato), per id di riga.
+    expect(checkCustomFieldValue(f, [{ id: A, cells: { nome: "Alfa 2" } }], [{ id: A, cells: {} }], { archivedFrom: current })).toEqual({
+      ok: true,
+      value: [{ id: A, cells: { nome: "Alfa 2", prezzo: 3 } }],
+      personIds: [],
+    });
+  });
+
+  it("review della #219, S5: i 256 KB si contano in byte UTF-8, non in caratteri", () => {
+    const f = field();
+    // 500 × 300 «é» = 150 000 caratteri ma 300 000 byte.
+    const rows = Array.from({ length: MAX_CUSTOM_TABLE_ROWS }, () => ({ cells: { nome: "é".repeat(300) } }));
+    expect(checkCustomFieldValue(f, rows, null, { newId })).toEqual({ ok: false, reason: "invalid_value" });
+  });
+
   it("500 righe e 256 KB al più", () => {
     const f = field();
     const rows = (k: number, text = "x") => Array.from({ length: k }, () => ({ cells: { nome: text } }));

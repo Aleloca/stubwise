@@ -226,3 +226,18 @@ describe("persona e tabella (Wilco 1e)", () => {
     expect(entry.to).toBe("hidden-1");
   });
 });
+
+// Review della #219 (S1–S3), come il server.
+describe("persona e tabella: la conferma (review della #219)", () => {
+  it("S1: con una colonna archiviata dopo la bozza, la bozza si conferma e la cella archiviata viene dal confermato", async () => {
+    const field = state.customFields.find((f) => f.id === "cf-mkx-competitors")!;
+    field.config.columns = field.config.columns!.map((c) => (c.key === "price" ? { ...c, archived: true } : c));
+    ok(await projectSettings.confirmTaskFieldDrafts(BRIEF_TASK, ["competitors"]));
+    const rows = state.customFieldValues.find((r) => r.taskId === BRIEF_TASK && r.fieldId === "cf-mkx-competitors")!.value as { id: string; cells: Record<string, unknown> }[];
+    expect(rows.map((r) => [r.id, r.cells.price ?? null])).toEqual([
+      ["cfr-mkx-1", 8900],
+      ["cfr-mkx-2", 7600],
+      ["cfr-mkx-3", null],
+    ]);
+  });
+});

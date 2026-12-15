@@ -243,8 +243,8 @@ function contentOf(field: FieldRow, entry: ValueEntry): unknown {
   return r.content;
 }
 
-const check = (field: FieldRow, value: unknown, current: unknown, key: string): Checked => {
-  const r = checkCustomFieldValue({ type: field.type, config: field.config as CustomFieldConfig }, value, current);
+const check = (field: FieldRow, value: unknown, current: unknown, key: string, opts: { archivedFrom?: unknown } = {}): Checked => {
+  const r = checkCustomFieldValue({ type: field.type, config: field.config as CustomFieldConfig }, value, current, opts);
   if (!r.ok) throw new CustomFieldValueError(r.reason, key);
   return { key, value: r.value, personIds: r.personIds };
 };
@@ -320,7 +320,8 @@ export async function writeFieldDrafts(
     const rows = await rowsOf(tx, target, fields.map((f) => f.id));
     const checked = drafts.map((d, i) => {
       // Una bozza di tabella si controlla sul CONFERMATO (gli id delle righe sono i suoi).
-      const c = check(fields[i]!, contentOf(fields[i]!, d), rows.get(fields[i]!.id)?.value ?? null, d.key);
+      // Le celle delle colonne archiviate non entrano nella bozza (review della #219, S1): le riprende la conferma.
+      const c = check(fields[i]!, contentOf(fields[i]!, d), rows.get(fields[i]!.id)?.value ?? null, d.key, { archivedFrom: null });
       if (c.value === null) throw new CustomFieldValueError("invalid_value", d.key);
       const meta = customFieldDraftMetaInputSchema.safeParse(d.meta ?? {});
       if (!meta.success) throw new CustomFieldValueError("invalid_value", d.key);
@@ -366,13 +367,16 @@ async function liveFieldsOf(tx: Tx, locked: Locked): Promise<Map<string, string>
 /**
  * Il «valore di prima» per controllare una bozza alla conferma: per una
  * tabella, le righe del confermato più quelle nuove della bozza (i loro id li
- * ha dati il server alla bozza, 1e, D5); per gli altri tipi il confermato.
+ * ha dati il server alla bozza, 1e, D5) con le celle VUOTE (review della
+ * #219, S2): una riga che il confermato non ha non ha un «prima», e la
+ * conferma la rivalida tutta (un'opzione archiviata nel frattempo non passa).
+ * Per gli altri tipi il confermato.
  */
 function draftBase(field: FieldRow, row: ValueRow): unknown {
   if (field.type !== "table" || !Array.isArray(row.draftValue)) return row.value;
   const confirmed = Array.isArray(row.value) ? (row.value as { id: string }[]) : [];
   const known = new Set(confirmed.map((r) => r.id));
-  return [...confirmed, ...(row.draftValue as { id: string }[]).filter((r) => !known.has(r.id))];
+  return [...confirmed, ...(row.draftValue as { id: string }[]).filter((r) => !known.has(r.id)).map((r) => ({ id: r.id, cells: {} }))];
 }
 
 /**
@@ -386,12 +390,13 @@ export async function confirmFieldDrafts(db: Db, actorId: string, target: Custom
     const { fields, rows } = await draftsFor(tx, locked, keys);
     const checked = fields.map((f) => {
       const row = rows.get(f.id)!;
-      const c = check(f, row.draftValue, draftBase(f, row), f.key);
+      // Le celle archiviate si riprendono dal CONFERMATO per id di riga (S1); le persone già
+      // presenti sono quelle che il confermato ha nella stessa colonna (S3): `draftBase` dà vuote le righe nuove.
+      // Una bozza scritta prima che una colonna si archiviasse ne porta ancora le celle: si tolgono qui.
+      const draft = visibleCustomFieldValue({ type: f.type, config: f.config as CustomFieldConfig }, row.draftValue);
+      const c = check(f, draft, draftBase(f, row), f.key, { archivedFrom: row.value });
       if (c.value === null) throw new CustomFieldValueError("invalid_value", f.key);
-      // Le persone da verificare sono quelle che il CONFERMATO non ha (le celle della bozza no).
-      const field = { type: f.type, config: f.config as CustomFieldConfig };
-      const had = new Set(personIdsOfValue(field, row.value));
-      return { ...c, personIds: [...new Set(personIdsOfValue(field, c.value))].filter((id) => !had.has(id)) };
+      return c;
     });
     // Le persone della bozza si riverificano ADESSO (D1, D5).
     await verifyPeople(tx, locked.projectId, checked);

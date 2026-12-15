@@ -7,6 +7,8 @@ import { customFieldDraftsViewSchema, milestoneWithCountsSchema, taskActivityEnt
 import { buildApp } from "../app.js";
 import { agentUserId } from "../services/claude-assign.js";
 import { writeCustomFieldDrafts } from "../services/custom-field-values.js";
+import { customFieldChangeReader } from "../services/custom-field-history.js";
+import { taskActivity } from "../services/task-activity.js";
 import { addMember, createApiKey, createUserWithSession, seedUsers } from "../test/fixtures.js";
 
 // Wilco 1e (15 dic 2026, piano `docs/plans/2026-12-15-wilco-1e-tabella-persona-plan.md`):
@@ -41,10 +43,23 @@ const as = (u: U, method: Method, url: string, payload?: unknown) =>
 const NAME = randomUUID();
 const PRICE = randomUUID();
 const WHO = randomUUID();
+const REVIEWER = randomUUID();
+const FORMAT = randomUUID();
+const BIG = randomUUID();
+const SMALL = randomUUID();
 const columns = [
   { id: NAME, key: "nome", label: "Nome", type: "text", config: {}, archived: false },
   { id: PRICE, key: "prezzo", label: "Prezzo", type: "currency", config: { currency: "EUR" }, archived: false },
   { id: WHO, key: "chi", label: "Chi", type: "person", config: {}, archived: false },
+  { id: REVIEWER, key: "revisore", label: "Revisore", type: "person", config: {}, archived: false },
+  {
+    id: FORMAT,
+    key: "formato",
+    label: "Formato",
+    type: "choice",
+    config: { options: [{ id: BIG, label: "Grande", archived: false }, { id: SMALL, label: "Piccolo", archived: false }] },
+    archived: false,
+  },
 ];
 
 type Setup = { projectId: string; typeId: string; tableId: string };
@@ -116,9 +131,9 @@ describe("D1: chi può stare in un campo persona", () => {
     expect((await as(lead, "PATCH", url(tk.id), { values: [{ key: "owner", value: leaving.id }] })).statusCode).toBe(200);
     await t.db.delete(projectMembers).where(eq(projectMembers.userId, leaving.id));
     expect((await as(lead, "PATCH", url(tk.id), { values: [{ key: "owner", value: leaving.id }] })).statusCode).toBe(200);
-    // Una tabella con la stessa persona in una riga nuova di quella colonna: già nel valore, non si riverifica.
-    const first = await as(lead, "PATCH", url(tk.id), { values: [{ key: "concorrenti", rows: [{ cells: { nome: "Alfa", chi: member.id } }] }] });
-    expect(first.statusCode, first.body).toBe(200);
+    // Review della #219, S4: anche DISATTIVATA, chi il campo ha già si rimanda.
+    await t.db.update(users).set({ deactivatedAt: new Date() }).where(eq(users.id, leaving.id));
+    expect((await as(lead, "PATCH", url(tk.id), { values: [{ key: "owner", value: leaving.id }] })).statusCode).toBe(200);
     expect((await as(lead, "PATCH", url(tk.id), { values: [{ key: "owner", value: null }] })).statusCode).toBe(200);
     expect(valueOf(await view(lead, tk.code), "owner")).toBeNull();
   });
@@ -181,6 +196,89 @@ describe("D4: la tabella", () => {
     const activity = await as(lead, "GET", `/api/tasks/${tk.id}/activity`);
     const entry = taskActivityEntryViewSchema.array().parse(activity.json()).find((e) => e.fieldType === "table");
     expect([entry!.from, entry!.to]).toEqual(["0", "2"]);
+  });
+});
+
+describe("review della #219: le persone già presenti (S3), con una disattivata", () => {
+  async function withGone() {
+    const s = await setup();
+    const tk = await task(s);
+    const gone = await createUserWithSession(app, `gone3-cpt-${randomUUID().slice(0, 6)}@example.com`);
+    await addMember(app, s.projectId, gone.id, "developer");
+    const first = await as(lead, "PATCH", url(tk.id), { values: [{ key: "concorrenti", rows: [{ cells: { nome: "Alfa", chi: gone.id } }] }] });
+    expect(first.statusCode, first.body).toBe(200);
+    await t.db.update(users).set({ deactivatedAt: new Date() }).where(eq(users.id, gone.id));
+    const [r1] = rowsOf(taskViewSchema.parse(first.json()), "concorrenti")!;
+    return { tk, gone: gone.id, r1: r1! };
+  }
+
+  it("scrittura: nella STESSA colonna, anche in un'altra riga, vale senza riverifica; in un'altra colonna no", async () => {
+    const { tk, gone, r1 } = await withGone();
+    const same = await as(lead, "PATCH", url(tk.id), { values: [{ key: "concorrenti", rows: [r1, { cells: { nome: "Beta", chi: gone } }] }] });
+    expect(same.statusCode, same.body).toBe(200);
+    const rows = rowsOf(taskViewSchema.parse(same.json()), "concorrenti")!;
+    expect(code400(await as(lead, "PATCH", url(tk.id), { values: [{ key: "concorrenti", rows: [...rows, { cells: { nome: "Gamma", revisore: gone } }] }] }))).toBe("person_not_allowed");
+  });
+
+  it("conferma: la stessa regola, ristretta a ciò che il CONFERMATO ha già", async () => {
+    const { tk, gone, r1 } = await withGone();
+    await writeCustomFieldDrafts(t.db, null, tk.id, [{ key: "concorrenti", rows: [r1, { cells: { nome: "Beta", chi: gone } }] }]);
+    const ok = await as(lead, "POST", url(tk.id, "/confirm"), { keys: ["concorrenti"] });
+    expect(ok.statusCode, ok.body).toBe(200);
+    // Nella colonna «revisore» il confermato non l'ha: la bozza (scritta quando era attiva) non si conferma.
+    await t.db.update(users).set({ deactivatedAt: null }).where(eq(users.id, gone));
+    const rows = rowsOf(await view(lead, tk.code), "concorrenti")!;
+    await writeCustomFieldDrafts(t.db, null, tk.id, [{ key: "concorrenti", rows: [...rows, { cells: { nome: "Gamma", revisore: gone } }] }]);
+    await t.db.update(users).set({ deactivatedAt: new Date() }).where(eq(users.id, gone));
+    expect(code400(await as(lead, "POST", url(tk.id, "/confirm"), { keys: ["concorrenti"] }))).toBe("person_not_allowed");
+  });
+});
+
+describe("review della #219: bozze e colonne", () => {
+  it("S1: una bozza che riscrive una riga con una cella archiviata si conferma, e la cella resta", async () => {
+    const s = await setup();
+    const tk = await task(s);
+    const first = await as(lead, "PATCH", url(tk.id), { values: [{ key: "concorrenti", rows: [{ cells: { nome: "Alfa", prezzo: 3 } }] }] });
+    const [r1] = rowsOf(taskViewSchema.parse(first.json()), "concorrenti")!;
+    await t.db.update(customFields).set({ config: { columns: columns.map((c) => (c.key === "prezzo" ? { ...c, archived: true } : c)) } }).where(eq(customFields.id, s.tableId));
+    await writeCustomFieldDrafts(t.db, null, tk.id, [{ key: "concorrenti", rows: [{ id: r1!.id, cells: { nome: "Alfa 2" } }] }]);
+    const ok = await as(lead, "POST", url(tk.id, "/confirm"), { keys: ["concorrenti"] });
+    expect(ok.statusCode, ok.body).toBe(200);
+    const [stored] = await t.db.select().from(customFieldValues).where(eq(customFieldValues.ticketId, tk.id));
+    expect(stored!.value).toEqual([{ id: r1!.id, cells: { nome: "Alfa 2", prezzo: 3 } }]);
+  });
+
+  it("S1, l'altro ordine: una bozza scritta PRIMA che la colonna si archivi si conferma, la cella archiviata dal confermato", async () => {
+    const s = await setup();
+    const tk = await task(s);
+    const first = await as(lead, "PATCH", url(tk.id), { values: [{ key: "concorrenti", rows: [{ cells: { nome: "Alfa", prezzo: 3 } }] }] });
+    const [r1] = rowsOf(taskViewSchema.parse(first.json()), "concorrenti")!;
+    await writeCustomFieldDrafts(t.db, null, tk.id, [{ key: "concorrenti", rows: [{ id: r1!.id, cells: { nome: "Alfa 2", prezzo: 9 } }] }]);
+    await t.db.update(customFields).set({ config: { columns: columns.map((c) => (c.key === "prezzo" ? { ...c, archived: true } : c)) } }).where(eq(customFields.id, s.tableId));
+    const ok = await as(lead, "POST", url(tk.id, "/confirm"), { keys: ["concorrenti"] });
+    expect(ok.statusCode, ok.body).toBe(200);
+    const [stored] = await t.db.select().from(customFieldValues).where(eq(customFieldValues.ticketId, tk.id));
+    expect(stored!.value).toEqual([{ id: r1!.id, cells: { nome: "Alfa 2", prezzo: 3 } }]);
+  });
+
+  it("S2: un'opzione archiviata in una riga NUOVA della bozza non passa la conferma", async () => {
+    const s = await setup();
+    const tk = await task(s);
+    await writeCustomFieldDrafts(t.db, null, tk.id, [{ key: "concorrenti", rows: [{ cells: { nome: "Alfa", formato: SMALL } }] }]);
+    const archived = columns.map((c) => (c.key === "formato" ? { ...c, config: { options: [{ id: BIG, label: "Grande", archived: false }, { id: SMALL, label: "Piccolo", archived: true }] } } : c));
+    await t.db.update(customFields).set({ config: { columns: archived } }).where(eq(customFields.id, s.tableId));
+    expect(code400(await as(lead, "POST", url(tk.id, "/confirm"), { keys: ["concorrenti"] }))).toBe("unknown_option");
+  });
+});
+
+describe("review della #219, S6: chi guarda è obbligatorio nel tipo", () => {
+  it("la storia (lettore dei campi e registro della task) non si legge senza chi guarda", () => {
+    // Le due chiamate sotto NON devono compilare: è il typecheck a provarlo (un `@ts-expect-error` inutile è un errore).
+    // @ts-expect-error -- senza chi guarda
+    const reader = () => customFieldChangeReader(t.db, []);
+    // @ts-expect-error -- senza chi guarda
+    const activity = () => taskActivity(t.db, randomUUID());
+    expect([typeof reader, typeof activity]).toEqual(["function", "function"]);
   });
 });
 

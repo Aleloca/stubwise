@@ -3,7 +3,6 @@ import {
   customFieldChangeValues,
   entryContent,
   mapPersonIdsOfValue,
-  personIdsOfValue,
   visibleCustomFieldValue,
   wireOf,
   type CustomFieldValueEntry,
@@ -190,11 +189,10 @@ function setConfirmed(me: string, target: Target, field: CustomFieldRecord, valu
 const allowedPerson = (id: string, projectId: string) =>
   id !== CLAUDE_ID && PEOPLE.some((p) => p.id === id) && isActivePerson(id) && (isMember(id, projectId) || isFullAdmin(id));
 
-function checked(field: CustomFieldRecord, value: unknown, current: unknown, projectId: string, people?: (value: unknown) => string[]): { value: StoredCustomFieldValue | null } | ProjectRefusal {
-  const r = checkCustomFieldValue({ type: field.type, config: field.config }, value, current, { newId: () => newId("cfr"), isPersonId: (id) => PEOPLE.some((p) => p.id === id) });
+function checked(field: CustomFieldRecord, value: unknown, current: unknown, projectId: string, opts: { archivedFrom?: unknown } = {}): { value: StoredCustomFieldValue | null } | ProjectRefusal {
+  const r = checkCustomFieldValue({ type: field.type, config: field.config }, value, current, { newId: () => newId("cfr"), isPersonId: (id) => PEOPLE.some((p) => p.id === id), ...opts });
   if (!r.ok) return refuse.invalid(r.reason);
-  const fresh = people ? people(r.value) : r.personIds;
-  if (fresh.some((id) => !allowedPerson(id, projectId))) return refuse.invalid("person_not_allowed");
+  if (r.personIds.some((id) => !allowedPerson(id, projectId))) return refuse.invalid("person_not_allowed");
   return { value: r.value };
 }
 const isRefusal = (x: object): x is ProjectRefusal => "ok" in x && (x as { ok: boolean }).ok === false;
@@ -249,7 +247,7 @@ function draftBase(field: CustomFieldRecord, row: CustomFieldValueRecord): unkno
   if (field.type !== "table" || !Array.isArray(row.draft?.value)) return row.value;
   const confirmed = Array.isArray(row.value) ? (row.value as { id: string }[]) : [];
   const known = new Set(confirmed.map((r) => r.id));
-  return [...confirmed, ...(row.draft.value as { id: string }[]).filter((r) => !known.has(r.id))];
+  return [...confirmed, ...(row.draft.value as { id: string }[]).filter((r) => !known.has(r.id)).map((r) => ({ id: r.id, cells: {} }))];
 }
 
 /** Conferma le bozze, rivalidate adesso (un'opzione archiviata nel frattempo è `unknown_option`). */
@@ -258,10 +256,10 @@ function confirmDrafts(me: string, target: Target, keys: string[] | undefined): 
   if (isRefusal(rows)) return rows;
   const plan: { field: CustomFieldRecord; value: StoredCustomFieldValue | null }[] = [];
   for (const { field, row } of rows) {
-    const f = { type: field.type, config: field.config };
-    const had = new Set(personIdsOfValue(f, row.value));
-    // Come il server: le righe nuove della bozza tengono i loro id; le persone si riverificano rispetto al confermato.
-    const c = checked(field, row.draft!.value, draftBase(field, row), projectOf(target), (v) => personIdsOfValue(f, v).filter((id) => !had.has(id)));
+    // Come il server (review della #219, S1–S3): le celle archiviate fuori dalla bozza e riprese dal
+    // confermato; le righe nuove senza un «prima»; le persone già presenti sono quelle del confermato.
+    const draft = visibleCustomFieldValue({ type: field.type, config: field.config }, row.draft!.value);
+    const c = checked(field, draft, draftBase(field, row), projectOf(target), { archivedFrom: row.value });
     if (isRefusal(c)) return c;
     plan.push({ field, value: c.value });
   }

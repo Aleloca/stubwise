@@ -235,16 +235,30 @@ export function checkCustomFieldValue(
   field: { type: CustomFieldType; config: CustomFieldConfig },
   value: unknown,
   current: unknown,
-  opts: { newId?: () => string; isPersonId?: (id: string) => boolean } = {},
+  opts: {
+    newId?: () => string;
+    isPersonId?: (id: string) => boolean;
+    /**
+     * Da quale valore riprendere, per id di riga, le celle delle colonne
+     * ARCHIVIATE di una tabella (review della #219, S1): di default `current`
+     * (una scrittura); `null` per una bozza (non le porta: le riprende la
+     * conferma dal confermato).
+     */
+    archivedFrom?: unknown;
+  } = {},
 ): ValueCheck {
   // Un id di persona: un uuid (un segnaposto `hidden-…` no, D3); il finto del desktop passa i suoi id.
-  const r = checkScalarOrTable(field, value, current, { newId: opts.newId ?? randomId, isPersonId: opts.isPersonId ?? ((id) => UUID_RE.test(id)) });
+  const r = checkScalarOrTable(field, value, current, {
+    newId: opts.newId ?? randomId,
+    isPersonId: opts.isPersonId ?? ((id) => UUID_RE.test(id)),
+    archivedFrom: "archivedFrom" in opts ? opts.archivedFrom : current,
+  });
   return r.ok ? { ...r, personIds: r.personIds ?? [] } : r;
 }
 
 type Inner = { ok: true; value: StoredCustomFieldValue | null; personIds?: string[] } | { ok: false; reason: "invalid_value" | "unknown_option" };
 
-type Ctx = { newId: () => string; isPersonId: (id: string) => boolean };
+type Ctx = { newId: () => string; isPersonId: (id: string) => boolean; archivedFrom: unknown };
 
 function checkScalarOrTable(field: { type: CustomFieldType; config: CustomFieldConfig }, value: unknown, current: unknown, ctx: Ctx): Inner {
   const bad: Inner = { ok: false, reason: "invalid_value" };
@@ -320,7 +334,8 @@ function checkTable(columns: CustomFieldColumn[], value: unknown, current: unkno
   const live = new Map(columns.filter((c) => !c.archived).map((c) => [c.key, c]));
   const archivedKeys = new Set(columns.filter((c) => c.archived).map((c) => c.key));
   const before = new Map(rowsOf(current).map((r) => [r.id, r]));
-  // Le persone già nella colonna (in qualunque riga) non si riverificano (D1).
+  const archivedOf = new Map(rowsOf(ctx.archivedFrom).map((r) => [r.id, r.cells]));
+  // Le persone già nella colonna (in qualunque riga) non si riverificano (D1, S3 della review della #219).
   const hadPeople = new Map<string, Set<string>>();
   for (const r of before.values()) for (const [k, v] of Object.entries(r.cells)) if (typeof v === "string") hadPeople.set(k, (hadPeople.get(k) ?? new Set()).add(v));
   const seen = new Set<string>();
@@ -348,10 +363,12 @@ function checkTable(columns: CustomFieldColumn[], value: unknown, current: unkno
       out[k] = r.value as CustomFieldCellValue;
       if (col.type === "person" && !hadPeople.get(k)?.has(r.value as string)) people.add(r.value as string);
     }
-    for (const k of archivedKeys) if (prev[k] !== undefined && prev[k] !== null) out[k] = prev[k] as CustomFieldCellValue;
+    const kept = archivedOf.get(rowId) ?? {};
+    for (const k of archivedKeys) if (kept[k] !== undefined && kept[k] !== null) out[k] = kept[k] as CustomFieldCellValue;
     rows.push({ id: rowId, cells: out });
   }
-  if (JSON.stringify(rows).length > MAX_CUSTOM_TABLE_BYTES) return bad;
+  // In byte UTF-8, non in caratteri (review della #219, S5); `TextEncoder` c'è nel server e nel browser.
+  if (new TextEncoder().encode(JSON.stringify(rows)).length > MAX_CUSTOM_TABLE_BYTES) return bad;
   return { ok: true, value: rows, personIds: [...people] };
 }
 
