@@ -53,7 +53,8 @@ describe("OverviewPage — Stalled", () => {
       "MKX-7",
       "MKX-8",
       "MKX-3",
-      "MKX-9",
+      // Wilco 2: le fasi bloccate dall'approvazione MKX-13 sono ferme (le prime 5 righe).
+      "MKX-14",
     ]);
     const row = (code: string) => rows.find((r) => r.getAttribute("data-task-row") === code)!;
     // Manuale: il motivo di chi l'ha segnata, con la nota.
@@ -63,6 +64,7 @@ describe("OverviewPage — Stalled", () => {
     expect(row("MKX-7")).toHaveTextContent("Blocked by MKX-6");
     expect(row("MKX-8")).toHaveTextContent("Nobody assigned");
     expect(row("MKX-3")).toHaveTextContent("Waiting for Giulia's decision");
+    expect(row("MKX-14")).toHaveTextContent("Blocked by MKX-13");
     // La sezione sta prima di «Where it stands».
     const stalled = screen.getByRole("heading", { level: 2, name: "Stalled" });
     const where = screen.getByRole("heading", { level: 2, name: "Where it stands" });
@@ -99,7 +101,7 @@ describe("OverviewPage — ogni numero apre le Tasks filtrate", () => {
   it("«N stalled» nella riga di polso apre le Tasks sulle ferme", async () => {
     const router = await overview("MKX", "p-giulia");
     const pulse = document.querySelector<HTMLElement>("[data-pulse-line]")!;
-    await userEvent.click(within(pulse).getByRole("link", { name: "5 stalled" }));
+    await userEvent.click(within(pulse).getByRole("link", { name: "8 stalled" }));
     await waitFor(() => expect(path(router)).toBe("/p/MKX/tasks"));
     expect(search(router).filters).toEqual({ stalled: true });
   });

@@ -1,3 +1,4 @@
+import { entersGuardedFamily, linksHaveCycle, openBlockerOf } from "../domain/blocks";
 import { isHiddenId, personMasker } from "./access/hidden";
 import { clientName, isLiveClientOf } from "./projectSettings/clientRefs";
 import { isLiveTaskTypeOf, taskTypeName } from "./projectSettings/taskTypeRefs";
@@ -192,6 +193,8 @@ import { can, canInDepartment, viewerFor, type Permission } from "./viewer";
 
 const forbidden = () => new Error("forbidden");
 const notFound = () => new Error("not_found");
+/** Un rifiuto col codice del server (Wilco 2): le pagine leggono `code` come da un `ApiError`. */
+const refusal = (code: string, extra: Record<string, unknown> = {}) => Object.assign(new Error(code), { code, ...extra });
 const invalid = (what: string) => new Error(`invalid: ${what}`);
 
 function need(me: string, perm: Permission, projectId?: string): void {
@@ -513,6 +516,7 @@ const FIELD_LABEL: Partial<Record<keyof TaskPatch, string>> = {
   departmentId: "department",
   assigneeId: "assignee",
   dueDate: "due",
+  startDate: "start",
   plannedWeek: "week",
   milestoneId: "milestone",
   clientId: "client",
@@ -617,6 +621,26 @@ function prepareTaskPatch(me: string, task: Task, patch: TaskPatch): Diff[] {
   if (statusDiff) {
     const status = state.statusById.get(statusDiff.to as string);
     if (!status || status.projectId !== task.projectId) throw invalid("status");
+    // Wilco 2 (D1–D3): una task con un bloccante aperto (suo o di un antenato) non entra in active né closed.
+    const familyOf = (id: string) => state.statusById.get(id)?.family;
+    if (entersGuardedFamily(familyOf(task.statusId), status.family)) {
+      const blocker = openBlockerOf(task.id, state.tasks, (t) => familyOf(t.statusId));
+      if (blocker) throw refusal("blocked_by_open", { blockerId: blocker.blockerId });
+    }
+  }
+  // Wilco 2 (D9): l'inizio non viene dopo la scadenza, con la patch applicata.
+  const start = "startDate" in patch && patch.startDate !== undefined ? patch.startDate : (task.startDate ?? null);
+  const due = "dueDate" in patch && patch.dueDate !== undefined ? patch.dueDate : task.dueDate;
+  if (start && due && start > due) throw refusal("start_after_due");
+  // Wilco 2 (D6): un solo padre, e niente cicli fra i legami del progetto.
+  if (linksDiff) {
+    const rows = linksDiff.to as Task["links"];
+    const added = rows.filter((l) => !(linksDiff.from as Task["links"]).some((o) => o.kind === l.kind && o.taskId === l.taskId));
+    for (const l of added.filter((x) => x.kind === "parent")) {
+      if (state.tasks.some((t) => t.id !== task.id && t.links.some((o) => o.kind === "parent" && o.taskId === l.taskId))) throw refusal("second_parent");
+    }
+    const project = state.tasks.filter((t) => t.projectId === task.projectId).map((t) => (t.id === task.id ? { ...t, links: rows } : t));
+    if (added.some((l) => l.kind !== "relates") && linksHaveCycle(project)) throw refusal("link_cycle");
   }
   return diffs;
 }

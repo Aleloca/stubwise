@@ -1,6 +1,7 @@
 import { TODAY } from "@backend/clock";
 import { stallOf as sharedStallOf, type Stall } from "@stubwise/shared";
 import type { DecisionRequest, Project, StallReason, StatusFamily, Task } from "../data/model";
+import { openBlockerOf } from "./blocks";
 import { blockerIdsOf } from "./links";
 
 // Il tipo sta in `data/model.ts` (area 10b, P5): lo legge anche la risposta di Claude.
@@ -35,6 +36,13 @@ export function stallOf(task: Task, ctx: StallContext): Stall | null {
     const blocker = ctx.tasksById.get(id)!;
     return { id, family: ctx.familyOf(blocker), since: blocker.lastActivityAt };
   });
+  // Wilco 2 (D2/D8): dopo i diretti, il bloccante aperto ereditato da un antenato (come il server).
+  const all = [...ctx.tasksById.values()];
+  const inherited = openBlockerOf(task.id, all, (t) => ctx.familyOf(t));
+  if (inherited && !blockers.some((b) => b.id === inherited.blockerId)) {
+    const blocker = ctx.tasksById.get(inherited.blockerId)!;
+    blockers.push({ id: inherited.blockerId, family: ctx.familyOf(blocker), since: blocker.lastActivityAt });
+  }
   return sharedStallOf(
     {
       id: task.id,

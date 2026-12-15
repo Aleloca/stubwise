@@ -1,3 +1,4 @@
+import { openBlockerOf } from "../domain/blocks";
 import { matches } from "../domain/filters";
 import { describeCustomFieldValue } from "./projectSettings/customFieldValues";
 import { DEFAULT_CORRECTION_CAP } from "../domain/releases/prState";
@@ -358,7 +359,13 @@ export function tasksTruncated(criteria?: FilterCriteria): boolean {
  * persone che non conosce (assegnatario, chi l'ha creata, chi la segue, chi
  * l'ha fermata a mano) sono segnaposti del `mask` della risposta.
  */
-const taskView = maskedTask;
+const taskView = (t: Task, mask: ReturnType<typeof personMasker>): Task => ({ ...maskedTask(t, mask), blockedBy: blockedByOf(t) });
+
+/** Il blocco vero della task (Wilco 2, D8), dalla stessa regola delle scritture (`domain/blocks.ts`). */
+function blockedByOf(task: Task): Task["blockedBy"] {
+  const blocker = openBlockerOf(task.id, state.tasks, (t) => state.statusById.get(t.statusId)?.family);
+  return blocker ? { taskId: blocker.blockerId, viaParentId: blocker.viaId } : null;
+}
 
 /** Le task visibili, filtrate con i criteri (la visibilità viene prima di tutto). */
 export async function listTasks(criteria?: FilterCriteria): Promise<Task[]> {

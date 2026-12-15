@@ -969,7 +969,8 @@
       "failed_other": "Impossibile modificare {{count}} task. Sono tornate com'erano.",
       "claudeForbidden_one": "Non puoi dare {{count}} task a Claude: può farlo solo chi nel suo progetto avvia il lavoro di Claude. È tornata com'era.",
       "claudeForbidden_other": "Non puoi dare queste {{count}} task a Claude: può farlo solo chi nel loro progetto avvia il lavoro di Claude. Sono tornate com'erano.",
-      "taskType": "Tipo"
+      "taskType": "Tipo",
+      "blocked": "Nessun cambio: almeno una delle {{count}} task è bloccata da una task ancora aperta."
     },
     "board": {
       "label": "Board",
@@ -1001,7 +1002,19 @@
       "pointDue": "{{code}} {{title}}, scade il {{date}}",
       "pointWeek": "{{code}} {{title}}, pianificata per {{week}}",
       "before": "Comincia prima di questo intervallo",
-      "after": "Finisce dopo questo intervallo"
+      "after": "Finisce dopo questo intervallo",
+      "pointStart": "{{code}} {{title}}, inizia il {{date}}"
+    },
+    "blocked": {
+      "by": "Bloccata da {{code}}, ancora aperta",
+      "viaParent": "Bloccata da {{code}}, tramite il padre {{parent}}",
+      "hidden": "Bloccata da una task che non vedi",
+      "refused": "{{code}} è bloccata: si avvia o si chiude solo dopo che la task che la blocca è chiusa."
+    },
+    "startAfterDue": "La data di inizio non può venire dopo la scadenza.",
+    "links": {
+      "secondParent": "Questa task ha già un padre.",
+      "cycle": "Con questo collegamento le task si aspetterebbero a vicenda in un ciclo."
     }
   },
   "taskDetail": {
@@ -1045,7 +1058,11 @@
       "noLabels": "Nessuna etichetta",
       "addLabel": "Etichetta",
       "newLabel": "Nuova etichetta",
-      "removeLabel": "Togli l'etichetta {{label}}"
+      "removeLabel": "Togli l'etichetta {{label}}",
+      "start": "Inizio",
+      "noStart": "Nessuna data di inizio",
+      "clearStart": "Togli la data di inizio",
+      "blocked": "Bloccata"
     },
     "types": {
       "feature": "Funzionalità",
@@ -1377,7 +1394,8 @@
         "labels": "etichette",
         "links": "task collegate",
         "attachments": "allegati",
-        "customField": "campo"
+        "customField": "campo",
+        "start": "data di inizio"
       },
       "closure": {
         "auto": "chiusa da sola",

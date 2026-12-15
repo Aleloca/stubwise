@@ -264,7 +264,7 @@ describe("seed: stati e task", () => {
     }
   });
 
-  it("8–15 task nei progetti di riferimento, 6 nell'archiviato RNC, 5 negli altri (più quelle create dalle automazioni e dai server)", () => {
+  it("8–16 task nei progetti di riferimento, 6 nell'archiviato RNC, 5 negli altri (più quelle create dalle automazioni e dai server)", () => {
     // Le task del 10b (i quattro inattivi, la task convertita di ACQ) hanno il loro conteggio sotto.
     const byAutomation = new Set(
       [...AUTOMATION_TASKS, ...SERVER_TASKS, ...TASKS_10B, ...TASKS_11B].map((t) => t.id),
@@ -274,7 +274,8 @@ describe("seed: stati e task", () => {
       const n = TASKS.filter((t) => t.projectId === p.id && !byAutomation.has(t.id)).length;
       if (["AUD", "STW", "MKX"].includes(p.code)) {
         expect(n).toBeGreaterThanOrEqual(8);
-        expect(n).toBeLessThanOrEqual(15);
+        // 16: MKX ha le quattro del blocco vero (Wilco 2: l'approvazione, due fasi, una sotto-task).
+        expect(n).toBeLessThanOrEqual(16);
       } else expect(n, p.code).toBe(p.code === "RNC" ? 6 : 5);
     }
   });

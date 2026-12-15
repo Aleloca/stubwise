@@ -81,6 +81,9 @@ const ROUTES = [
   "/p/MKX/tasks?task=MKX-1",
   // Wilco 1d: la pagina di un traguardo coi campi, una bozza di Claude, le task e la storia.
   "/p/MKX/milestones/ms-mkx-1",
+  // Wilco 2: una task bloccata (il motivo, la data di inizio) e la Timeline con le barre dall'inizio.
+  "/p/MKX/tasks?task=MKX-14",
+  "/p/MKX/tasks?view=timeline",
   // Tappa 2: il lavoro di ogni giorno.
   "/p/STW/tasks?view=board",
   "/p/AUD/requests?request=req-aud-2",
