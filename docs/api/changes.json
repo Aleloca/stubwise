@@ -1149,5 +1149,319 @@
     ],
     "date": "2026-12-15",
     "note": "Tasks get a start date and a real block. `startDate` (a date, never after `dueDate`: 400 `start_after_due`, also when only the due date moves) is read on every task view and written with `PATCH /api/tasks/{id}`; webhooks list it in `changes`. A task with an OPEN blocker (a `blocks` link whose source is not closed), its own or one of its ancestors' through `parent` links, cannot ENTER a status of family active or closed from another family: `PATCH /api/tasks/{id}`, `PATCH /api/tasks/bulk` (all or nothing), `PATCH /api/tickets/{id}` and `POST /api/tickets/{id}/run-ai` answer 409 `blocked_by_open`, naming the blocker only to who can see it. Moving to a to-do status or between two statuses of the same family stays free, and any closing of the blocker unblocks. Task views carry `blockedBy` (`taskId` of the first open blocker, or null if you can't see it; `viaParentId`, the ancestor it is inherited from). A task has at most one parent (409 `second_parent`) and links never make tasks wait for each other in a loop (400 `link_cycle`). A held AI job can have `heldReason: \"blocked\"`: it restarts by itself when the task is unblocked."
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "where": "DELETE /api/tasks/{}/manual-stall 200:client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/clients 200:items[].roles"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/fields 200:groups[].fields[].config.columns[].config.role"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/fields 200:groups[].fields[].config.columns[].type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/fields 200:groups[].fields[].config.role"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/fields 200:groups[].fields[].type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/requests 200:[].client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/requests/by-code/{} 200:client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/requests/jobs/{} 200:request.client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/requests/{} 200:client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks 200:items[].client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks param:query:clientRoles"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/by-code/{} 200:client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/stalled 200:[].task.client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/stalled param:query:clientRoles"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/filters/{} request:criteria.clientRoles"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/clients/{} 200:roles"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/clients/{} request:roles"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/groups/{} 200:fields[].config.columns[].config.role"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/groups/{} 200:fields[].config.columns[].type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/groups/{} 200:fields[].config.role"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/groups/{} 200:fields[].type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/{} 200:config.columns[].config.role"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/{} 200:config.columns[].type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/{} 200:config.role"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/{} 200:type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/{} request:config.columns[].config.role"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/{} request:config.columns[].type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/{} request:config.role"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/requests/{} 200:client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/bulk 200:[].client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/{} 200:client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/{}/fields 200:client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/filters request:criteria.clientRoles"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/clients 201:roles"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/clients request:roles"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/clients/{}/archive 200:roles"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/clients/{}/contacts 201:roles"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields 201:config.columns[].config.role"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields 201:config.columns[].type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields 201:config.role"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields 201:type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields request:config.columns[].config.role"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields request:config.columns[].type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields request:config.role"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields request:type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/groups 201:fields[].config.columns[].config.role"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/groups 201:fields[].config.columns[].type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/groups 201:fields[].config.role"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/groups 201:fields[].type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/groups/{}/archive 200:fields[].config.columns[].config.role"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/groups/{}/archive 200:fields[].config.columns[].type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/groups/{}/archive 200:fields[].config.role"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/groups/{}/archive 200:fields[].type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/{}/archive 200:config.columns[].config.role"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/{}/archive 200:config.columns[].type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/{}/archive 200:config.role"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/{}/archive 200:type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/requests/{}/archive 200:client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/requests/{}/merge 200:client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/requests/{}/reopen 200:client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/requests/{}/restore 200:client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/requests/{}/suggestions/accept 200:client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/requests/{}/suggestions/dismiss 200:client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks 201:client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks/{}/fields/confirm 200:client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks/{}/fields/discard 200:client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks/{}/plan 200:client.roles"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/fields/groups/order 200:groups[].fields[].config.columns[].config.role"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/fields/groups/order 200:groups[].fields[].config.columns[].type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/fields/groups/order 200:groups[].fields[].config.role"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/fields/groups/order 200:groups[].fields[].type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/fields/order 200:fields[].config.columns[].config.role"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/fields/order 200:fields[].config.columns[].type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/fields/order 200:fields[].config.role"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/fields/order 200:fields[].type=enum:\"company\""
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/tasks/{}/manual-stall 200:client.roles"
+      }
+    ],
+    "date": "2026-12-15",
+    "note": "Project clients become the project's companies, with roles. Every company has `roles` (`client`, `supplier`, `partner`; at least one, returned in that order; a company created before carries `[\"client\"]`). `POST` and `PATCH /api/projects/{id}/clients` take `roles` (optional on create, default `[\"client\"]`; on update the whole set, never empty; a repeated role is 400 `invalid_roles`). A new company's Drive folder is created under the root folder of its first role (\"Clienti\", \"Fornitori\", \"Partner\"); changing the roles later doesn't move it. The `client` reference on tasks and requests carries `roles`, and `GET /api/tasks` (and saved filters) filter by `clientRoles` (tasks whose company has at least one of them). New custom field type `company` (also as a table column): the value is a company id, and `config.role` limits it to the companies with that role (`null` removes the limit). A company newly written into a field or a cell must be live, of the same project and have the field's or column's role, or the write is 400 `invalid_value`; a company already in the value is not checked again. Paths and names stay `clients`/`clientId`."
   }
 ]

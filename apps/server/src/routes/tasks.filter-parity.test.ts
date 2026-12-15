@@ -177,6 +177,53 @@ describe("parità del filtro per cliente", () => {
   });
 });
 
+// Il ruolo dell'azienda (Wilco 3, D6): `clientRoles` dà le task la cui azienda
+// ha ALMENO uno dei ruoli, come la regola sulle viste (`client.roles`); in un
+// filtro salvato entra anche un fornitore aggiunto DOPO il salvataggio.
+describe("parità del filtro per ruolo dell'azienda", () => {
+  it("`clientRoles` ↔ la regola sulle viste; un fornitore nuovo entra nel filtro salvato", async () => {
+    const mk = async (name: string, roles: ("client" | "supplier" | "partner")[], archived = false) => {
+      const [folder] = await testDb.db.insert(driveFolders).values({ projectId, name: `${name} ${Math.random()}` }).returning();
+      const [c] = await testDb.db
+        .insert(projectClients)
+        .values({ projectId, name: `${name} ${Math.random()}`, roles, rootFolderId: folder!.id, ...(archived ? { archivedAt: new Date() } : {}) })
+        .returning();
+      return c!.id;
+    };
+    const client = await mk("Cliente", ["client"]);
+    const supplier = await mk("Fornitore", ["supplier"]);
+    const both = await mk("Entrambi", ["client", "partner"]);
+    const oldSupplier = await mk("Fornitore archiviato", ["supplier"], true);
+    const all0 = await listIds("");
+    const pick = [client, supplier, both, oldSupplier, null];
+    for (const [i, t] of all0.entries()) await testDb.db.update(tickets).set({ clientId: pick[i % pick.length] }).where(eq(tickets.id, t.id));
+    const all = await listIds("");
+    const rule = (roles: string[]) => (t: (typeof all)[number]) => (t.client?.roles ?? []).some((r) => roles.includes(r));
+    for (const roles of [["client"], ["supplier"], ["partner"], ["supplier", "partner"]]) {
+      const fromServer = (await listIds(`&clientRoles=${roles.join(",")}`)).map((t) => t.id).sort();
+      expect(fromServer.length, roles.join(",")).toBeGreaterThan(0);
+      expect(fromServer, roles.join(",")).toEqual(all.filter(rule(roles)).map((t) => t.id).sort());
+    }
+    // In AND con `clientIds`.
+    expect((await listIds(`&clientRoles=supplier&clientIds=${client}`)).length).toBe(0);
+
+    const saved = await app.inject({
+      method: "POST",
+      url: "/api/filters",
+      headers: { cookie: users.adminCookie },
+      payload: { name: "Fornitori", visibility: "private", criteria: { projectIds: [projectId], clientRoles: ["supplier"] }, view: "list", groupBy: "none" },
+    });
+    expect(saved.statusCode, saved.body).toBe(201);
+    const filter = saved.json() as { id: string; criteria: { clientRoles?: string[] } };
+    expect(filter.criteria.clientRoles).toEqual(["supplier"]);
+    // Un fornitore aggiunto DOPO: le sue task entrano.
+    const later = await mk("Fornitore nuovo", ["supplier"]);
+    await testDb.db.update(tickets).set({ clientId: later }).where(eq(tickets.id, all0[0]!.id));
+    const withSaved = (await listIds(`&clientRoles=supplier&savedFilterId=${filter.id}`)).map((t) => t.id);
+    expect(withSaved).toContain(all0[0]!.id);
+  });
+});
+
 // Il tipo base e il tipo di task del progetto (Wilco 1a, review della #215):
 // lo stesso chip, in OR. La query dà le stesse task della regola di `matches`
 // del finto (`types` sul tipo mostrato, OPPURE `taskTypeIds` sul tipo di

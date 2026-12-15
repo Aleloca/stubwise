@@ -186,6 +186,12 @@ export function taskFilterConditions(q: TaskListQuery, today: string, viewerId: 
     if (q.clientIds.includes("none")) parts.push(isNull(tickets.clientId));
     c.push(or(...parts)!);
   }
+  // Il ruolo dell'azienda (Wilco 3, D6): le task la cui azienda ha ALMENO uno dei ruoli
+  // (in AND con `clientIds`). Un'azienda archiviata conta: il ruolo è suo, non della scelta.
+  if (q.clientRoles?.length) {
+    const roles = sql.join(q.clientRoles.map((r) => sql`${r}`), sql`, `);
+    c.push(sql`${tickets.clientId} in (select ${projectClients.id} from ${projectClients} where ${projectClients.roles} && array[${roles}]::text[])`);
+  }
   // Il tipo base e il tipo di task del progetto (Wilco 1a): lo stesso chip
   // «Type», in OR (decisione di 46, review della #215). `none` = un'ATTIVITÀ
   // senza tipo di progetto (`type = 'task'` e nessun tipo), non anche bug e

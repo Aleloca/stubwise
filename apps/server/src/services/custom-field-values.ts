@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
-import { customFieldGroups, customFields, customFieldValues, milestoneEvents, milestones, projectAccess, ticketEvents, tickets, users, type Db } from "@stubwise/db";
+import { customFieldGroups, customFields, customFieldValues, milestoneEvents, milestones, projectAccess, projectClients, ticketEvents, tickets, users, type Db } from "@stubwise/db";
 import { userIdsWithPermission } from "@stubwise/notifications";
 import {
   checkCustomFieldValue,
@@ -11,6 +11,7 @@ import {
   personIdsOfValue,
   visibleCustomFieldValue,
   wireOf,
+  type CompanyToCheck,
   type CustomFieldConfig,
   type CustomFieldType,
   type CustomFieldDraftMeta,
@@ -231,7 +232,7 @@ async function recordEvents(tx: Tx, locked: Locked, actorId: string, events: (Re
   else await tx.insert(milestoneEvents).values(real.map((e, i) => ({ ...e, milestoneId: target.id, projectId: locked.projectId, actorId, createdAt: at(i) })));
 }
 
-type Checked = { key: string; value: StoredCustomFieldValue | null; personIds: string[] };
+type Checked = { key: string; value: StoredCustomFieldValue | null; personIds: string[]; companies: CompanyToCheck[] };
 
 /** Una voce di scrittura: `value` per i tipi semplici, `rows` per una tabella (1e, D4 scelta B di 46). */
 export type ValueEntry = { key: string; value?: CustomFieldValue | null; rows?: readonly { id?: string; cells?: Record<string, unknown> }[] | null };
@@ -246,8 +247,29 @@ function contentOf(field: FieldRow, entry: ValueEntry): unknown {
 const check = (field: FieldRow, value: unknown, current: unknown, key: string, opts: { archivedFrom?: unknown } = {}): Checked => {
   const r = checkCustomFieldValue({ type: field.type, config: field.config as CustomFieldConfig }, value, current, opts);
   if (!r.ok) throw new CustomFieldValueError(r.reason, key);
-  return { key, value: r.value, personIds: r.personIds };
+  return { key, value: r.value, personIds: r.personIds, companies: r.companies };
 };
+
+/**
+ * Le aziende NUOVE dei valori (Wilco 3, D8), in UNA query: vive, dello STESSO
+ * progetto della task o del traguardo, col ruolo del campo o della colonna
+ * (cella per cella). Lette `FOR SHARE`: un'archiviazione o un cambio di ruoli
+ * concorrente aspetta la fine di questa scrittura (come i tipi di task, review
+ * della #215). La prima che non passa: `invalid_value` sulla sua chiave. Le
+ * aziende che il valore aveva già non arrivano qui (non si riverificano).
+ */
+async function verifyCompanies(tx: Tx, projectId: string, checked: readonly Checked[]): Promise<void> {
+  const ids = [...new Set(checked.flatMap((c) => c.companies.map((x) => x.id)))];
+  if (ids.length === 0) return;
+  const rows = await tx
+    .select({ id: projectClients.id, roles: projectClients.roles })
+    .from(projectClients)
+    .where(and(inArray(projectClients.id, ids), eq(projectClients.projectId, projectId), isNull(projectClients.archivedAt)))
+    .for("share");
+  const roles = new Map(rows.map((r) => [r.id, r.roles as readonly string[]]));
+  const bad = checked.find((c) => c.companies.some((x) => !roles.has(x.id) || (x.role !== null && !roles.get(x.id)!.includes(x.role))));
+  if (bad) throw new CustomFieldValueError("invalid_value", bad.key);
+}
 
 /**
  * Le persone NUOVE dei valori (1e, D1), in UNA query: attive, non Claude né
@@ -296,6 +318,7 @@ export async function writeFieldValues(
     const rows = await rowsOf(tx, target, fields.map((f) => f.id));
     const checked = values.map((v, i) => check(fields[i]!, contentOf(fields[i]!, v), rows.get(fields[i]!.id)?.value ?? null, v.key));
     await verifyPeople(tx, locked.projectId, checked);
+    await verifyCompanies(tx, locked.projectId, checked);
     const events = [];
     for (const [i, field] of fields.entries()) events.push(await setConfirmed(tx, locked, field, rows.get(field.id), checked[i]!.value, actorId));
     await recordEvents(tx, locked, actorId, events);
@@ -328,6 +351,7 @@ export async function writeFieldDrafts(
       return { ...c, meta: meta.data };
     });
     await verifyPeople(tx, locked.projectId, checked);
+    await verifyCompanies(tx, locked.projectId, checked);
     const now = new Date();
     for (const [i, field] of fields.entries()) {
       const draft = { draftValue: checked[i]!.value, draftMeta: checked[i]!.meta, draftByUserId: actorId, draftAt: now };
@@ -400,6 +424,7 @@ export async function confirmFieldDrafts(db: Db, actorId: string, target: Custom
     });
     // Le persone della bozza si riverificano ADESSO (D1, D5).
     await verifyPeople(tx, locked.projectId, checked);
+    await verifyCompanies(tx, locked.projectId, checked);
     const events = [];
     for (const [i, field] of fields.entries()) events.push(await setConfirmed(tx, locked, field, rows.get(field.id), checked[i]!.value, actorId, true));
     await recordEvents(tx, locked, actorId, events);
