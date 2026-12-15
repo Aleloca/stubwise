@@ -5,13 +5,16 @@ import { seg, toQuery } from "../query.js";
 
 /**
  * I clienti di un progetto (fetta 2 di clienti e cartelle del Drive, 4 dic
- * 2026). L'elenco lo legge ogni membro (i contatti solo chi ha
+ * 2026), dalla Wilco 3 le AZIENDE coi ruoli (`roles`: client, supplier,
+ * partner). L'elenco lo legge ogni membro (i contatti solo chi ha
  * `project.settings.manage`: per gli altri `contacts` è null); scrivere vuole
- * `project.settings.manage`. Creare un cliente crea anche la sua cartella nel
- * Drive, sotto «Clienti». Errori: 404 `not_found` (progetto o cliente che non
- * si vede, o di un altro progetto), 403 `forbidden`, 409 `name_taken` /
- * `contact_exists`, 400 `responsible_not_member` / `invalid_contact` /
- * `public_domain` / `client_archived`.
+ * `project.settings.manage`. Creare un'azienda crea anche la sua cartella nel
+ * Drive, sotto la radice del suo PRIMO ruolo: «Clienti», «Fornitori» o
+ * «Partner» (cambiare i ruoli dopo non la sposta). Errori: 404 `not_found`
+ * (progetto o azienda che non si vede, o di un altro progetto), 403
+ * `forbidden`, 409 `name_taken` / `contact_exists`, 400
+ * `responsible_not_member` / `invalid_contact` / `public_domain` /
+ * `client_archived` / `invalid_roles` (ruoli vuoti, ignoti o ripetuti).
  */
 export function createProjectClientsEndpoints(request: ApiRequest) {
   const base = (projectId: string) => `/api/projects/${seg(projectId)}/clients`;

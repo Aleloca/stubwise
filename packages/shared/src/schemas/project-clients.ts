@@ -40,9 +40,12 @@ export const projectClientSchema = z.object({
   rootFolderId: z.uuid(),
   /**
    * I ruoli (Wilco 3), in ordine canonico. Additivo: un server di prima ha solo
-   * clienti, quindi il default dice il vero.
+   * clienti, quindi il default dice il vero. Stringhe, non l'enum (review della
+   * #221, D12): un client più vecchio deve poter tenere un ruolo che non conosce
+   * e rimandarlo intatto (`readerSchema` lo trasformerebbe in `__unknown__`).
+   * I ruoli noti sono `PROJECT_COMPANY_ROLES`.
    */
-  roles: z.array(projectCompanyRoleSchema).default(["client"]),
+  roles: z.array(z.string()).default(["client"]),
   archivedAt: z.iso.datetime().nullable().default(null),
   createdAt: z.iso.datetime(),
   /** Null a chi non ha `project.settings.manage`. */

@@ -58952,11 +58952,6 @@
                               "client"
                             ],
                             "items": {
-                              "enum": [
-                                "client",
-                                "supplier",
-                                "partner"
-                              ],
                               "type": "string"
                             },
                             "type": "array"
@@ -59275,11 +59270,6 @@
                         "client"
                       ],
                       "items": {
-                        "enum": [
-                          "client",
-                          "supplier",
-                          "partner"
-                        ],
                         "type": "string"
                       },
                       "type": "array"
@@ -59575,11 +59565,6 @@
                         "client"
                       ],
                       "items": {
-                        "enum": [
-                          "client",
-                          "supplier",
-                          "partner"
-                        ],
                         "type": "string"
                       },
                       "type": "array"
@@ -59840,11 +59825,6 @@
                         "client"
                       ],
                       "items": {
-                        "enum": [
-                          "client",
-                          "supplier",
-                          "partner"
-                        ],
                         "type": "string"
                       },
                       "type": "array"
@@ -60132,11 +60112,6 @@
                         "client"
                       ],
                       "items": {
-                        "enum": [
-                          "client",
-                          "supplier",
-                          "partner"
-                        ],
                         "type": "string"
                       },
                       "type": "array"
