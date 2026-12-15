@@ -655,9 +655,10 @@ export async function bulkUpdateTasks(
 }
 
 /**
- * L'ordine di applicazione di una massa (review della #220, B2): Kahn sui
- * legami `blocks` (bloccante prima) e `parent` (padre prima) fra le task
- * dell'insieme; a parità, per id. Un ciclo (non dovrebbe esistere, la rotta
+ * L'ordine di applicazione di una massa (review della #220, B2): Kahn sugli
+ * archi X→Y fra le task dell'insieme, dove X è il padre di Y oppure X blocca Y
+ * o un suo ANTENATO (risalendo i padri anche fuori dalla selezione: il blocco
+ * si eredita); a parità, per id. Un ciclo (non dovrebbe esistere, la rotta
  * dei legami lo rifiuta) lascia le restanti in fondo, per id.
  */
 async function blockOrder<R extends { t: Ticket }>(tx: Tx, rows: readonly R[]): Promise<R[]> {

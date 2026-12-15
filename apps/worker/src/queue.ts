@@ -165,8 +165,10 @@ export async function resumeUnblockedJobs(db: Db): Promise<string[]> {
     .from(aiJobs)
     .where(and(eq(aiJobs.status, "held"), eq(aiJobs.heldReason, "blocked"), isNotNull(aiJobs.correctionId), closedTask));
   for (const job of corrections) {
-    const closed = await db.transaction(async (tx) => {
+    const closure = await db.transaction(async (tx): Promise<"closed" | "cancelled" | "untouched"> => {
       await tx.select({ id: prCorrections.id }).from(prCorrections).where(eq(prCorrections.id, job.correctionId!)).for("update");
+      // Verifica della #220: la task si ricontrolla qui, sotto il lock: riaperta dopo la select,
+      // né il job né la correzione si toccano (il giro dopo la riaccoda, se non è più bloccata).
       const done = await tx
         .update(aiJobs)
         .set({
@@ -175,17 +177,21 @@ export async function resumeUnblockedJobs(db: Db): Promise<string[]> {
           lastActivityAt: sql`now()`,
           log: sql`${aiJobs.log} || ${"[stubwise] la task si è chiusa mentre era bloccata: la correzione non riparte\n"}`,
         })
-        .where(and(eq(aiJobs.id, job.id), eq(aiJobs.status, "held"), eq(aiJobs.heldReason, "blocked")))
+        .where(and(eq(aiJobs.id, job.id), eq(aiJobs.status, "held"), eq(aiJobs.heldReason, "blocked"), closedTask))
         .returning({ id: aiJobs.id });
-      if (done.length === 0) return false;
-      await completeCorrection(tx, job.correctionId!, "stopped");
-      return true;
+      if (done.length === 0) return "untouched";
+      // Come «cancelled» della pipeline: la correzione non era più `queued` (PR chiusa), il job
+      // resta `skipped` e non si promuove niente.
+      return (await completeCorrection(tx, job.correctionId!, "stopped")) ? "closed" : "cancelled";
     });
-    if (closed && job.ticketId) {
+    if (closure === "cancelled") {
+      await appendLog(db, job.id, "[correction] la correzione non era più in coda (annullata: PR chiusa): niente promozione");
+    } else if (closure === "closed" && job.ticketId) {
       try {
-        await promotePendingForTicket(db, job.ticketId);
+        const promoted = await promotePendingForTicket(db, job.ticketId);
+        for (const id of promoted) await appendLog(db, job.id, `[correction] richiesta di correzione in attesa avviata (${id})`);
       } catch (err) {
-        console.error(`[queue] promozione dopo la correzione ${job.correctionId} chiusa per blocco fallita:`, err);
+        await appendLog(db, job.id, `[correction] promozione delle richieste in attesa fallita: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
   }

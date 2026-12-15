@@ -850,7 +850,11 @@ export async function bulkUpdateTasks(ids: string[], patch: TaskPatch): Promise<
   return tasks.map(copy);
 }
 
-/** L'ordine di una massa (Kahn sui legami interni `blocks`/`parent`, poi per id), come il server. */
+/**
+ * L'ordine di una massa, come il server: Kahn sugli archi X→Y fra le task
+ * dell'insieme (X padre di Y, o X blocca Y o un suo ANTENATO, anche fuori
+ * dalla selezione), poi per id.
+ */
 function blockOrder(tasks: Task[]): Task[] {
   // X→Y: X è il padre di Y, o X blocca Y o un suo ANTENATO, anche fuori dalla selezione
   // (verifica della #220, 1): il blocco si eredita, come `blockOrder` del server.

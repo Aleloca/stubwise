@@ -19,7 +19,6 @@ export interface OpenBlocker {
 
 const MAX_DEPTH = 50;
 
-/** Il padre di `taskId` (al più uno), o null. */
 /** La task stessa e i suoi antenati (catena dei `parent`), dal più vicino. */
 export function selfAndAncestors(taskId: string, all: readonly Task[]): string[] {
   const out = [taskId];
@@ -27,6 +26,7 @@ export function selfAndAncestors(taskId: string, all: readonly Task[]): string[]
   return out;
 }
 
+/** Il padre di `taskId` (al più uno), o null. */
 function parentOf(taskId: string, all: readonly Task[]): string | null {
   return all.find((t) => t.links.some((l) => l.kind === "parent" && l.taskId === taskId))?.id ?? null;
 }
