@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CUSTOM_FIELD_TYPES, customFieldKeyFrom } from "@stubwise/shared";
+import { CUSTOM_FIELD_TYPES, customFieldKeyFrom, type CustomFieldColumnInput } from "@stubwise/shared";
 import { useCustomFields, useCustomFieldWrites, useProjectSettingsAccess, useProjectTaskTypes } from "../../data/queries/projectSettings";
 import type { CustomField, CustomFieldGroup, CustomFieldTarget, CustomFieldType, Project } from "../../data/types";
 import { Dialog, DialogField, inputClass } from "../../tasks-ui/Dialog";
@@ -9,6 +9,7 @@ import { useToast } from "../../tasks-ui/Toast";
 import { Switch } from "../preferences/SubscriptionRow";
 import { dangerSolidButton, primaryButton, quietButton, secondaryButton } from "../tasks/controls";
 import { SettingsFrame } from "./SettingsFrame";
+import { TableColumnsEditor, columnDraftsOf, columnInputsOf, type ColumnDraft } from "./TableColumnsEditor";
 import { ViewOnlyLine } from "./ViewOnly";
 
 // Progetto → Settings → Fields (Wilco 1b, 14 dic 2026; piano
@@ -212,6 +213,12 @@ export function CustomFieldsSettings({ project }: { project: Project }) {
                                   </span>
                                   <span className="text-sm text-ink-muted [overflow-wrap:anywhere]">
                                     <span className="font-mono">{f.key}</span> · {t(`customFields.types.${f.type}`)}
+                                    {f.config.columns && f.config.columns.some((c) => !c.archived)
+                                      ? ` · ${f.config.columns
+                                          .filter((c) => !c.archived)
+                                          .map((c) => c.label)
+                                          .join(", ")}`
+                                      : ""}
                                     {f.config.options && f.config.options.some((o) => !o.archived)
                                       ? ` · ${f.config.options
                                           .filter((o) => !o.archived)
@@ -388,7 +395,7 @@ type FieldInput = {
   label: string;
   type: CustomFieldType;
   required: boolean;
-  config?: { options?: { id?: string; label: string }[]; decimals?: number };
+  config?: { options?: { id?: string; label: string }[]; decimals?: number; columns?: CustomFieldColumnInput[] };
 };
 
 /**
@@ -421,6 +428,8 @@ export function FieldDialog({
   const [options, setOptions] = useState<{ local: string; id?: string; label: string }[]>(
     (field?.config.options ?? []).filter((o) => !o.archived).map((o) => ({ local: o.id, id: o.id, label: o.label })),
   );
+  // Le colonne di una tabella (Wilco 1e, D4): come le opzioni, le esistenti col loro id.
+  const [columns, setColumns] = useState<ColumnDraft[]>(() => columnDraftsOf(field));
   const moveOption = (i: number, delta: -1 | 1) =>
     setOptions((all) => {
       const j = i + delta;
@@ -442,8 +451,12 @@ export function FieldDialog({
       ? { options: options.map((o) => ({ ...(o.id ? { id: o.id } : {}), label: o.label.trim() })) }
       : type === "number"
         ? { decimals }
-        : undefined;
+        : type === "table"
+          ? { columns: columnInputsOf(columns) }
+          : undefined;
     if (choice && options.some((o) => !o.label.trim())) return setError(errorText({ ok: false, error: "invalid", reason: "invalid_config" }));
+    // Una tabella vuole almeno una colonna, ognuna con un'etichetta.
+    if (type === "table" && (columns.length === 0 || columns.some((c) => !c.label.trim()))) return setError(errorText({ ok: false, error: "invalid", reason: "invalid_config" }));
     setPending(true);
     setError(null);
     try {
@@ -577,6 +590,7 @@ export function FieldDialog({
             </button>
           </fieldset>
         )}
+        {type === "table" && <TableColumnsEditor columns={columns} setColumns={setColumns} />}
         {error && (
           <p role="alert" className="text-sm text-critical">
             {error}

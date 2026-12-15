@@ -34,10 +34,13 @@ describe("Settings → Fields", () => {
   it("i gruppi per bersaglio: Milestones, poi un blocco per tipo; i campi con chiave e tipo; l'archiviato sotto l'interruttore", async () => {
     const milestones = await open(LEAD);
     const campaign = within(milestones).getByRole("group", { name: "Campaign" });
-    expect(labels(campaign)).toEqual(["Owner", "Launch date"]);
+    expect(labels(campaign)).toEqual(["Owner", "Launch date", "Approver"]);
     expect(within(campaign).getByRole("listitem", { name: "Owner" })).toHaveTextContent("owner · Text");
+    // Wilco 1e: una persona, e una tabella con le sue colonne.
+    expect(within(campaign).getByRole("listitem", { name: "Approver" })).toHaveTextContent("approver · Person");
     const brief = within(screen.getByRole("region", { name: "Brief" })).getByRole("group", { name: "Brief" });
     expect(within(brief).getByRole("listitem", { name: "Main channel" })).toHaveTextContent("Social, Print");
+    expect(within(brief).getByRole("listitem", { name: "Competitors" })).toHaveTextContent("competitors · Table · Name, Price, Link, Rating");
     expect(within(brief).queryByRole("listitem", { name: "Notes" })).toBeNull();
     await userEvent.click(screen.getByRole("switch", { name: "Show archived" }));
     // Con gli archiviati la lettura è un'altra: il gruppo si ridisegna, si rilegge.
@@ -99,6 +102,46 @@ describe("Settings → Fields", () => {
         ["Social", false],
         ["Print", true],
         ["TV", true],
+      ]),
+    );
+  });
+
+  it("Wilco 1e: una tabella nuova con le sue colonne; poi una colonna si archivia, tipo e chiave restano", async () => {
+    const user = userEvent.setup();
+    await open(LEAD);
+    const brief = within(screen.getByRole("region", { name: "Brief" })).getByRole("group", { name: "Brief" });
+    await user.click(within(brief).getByRole("button", { name: "New field in Brief" }));
+    let dialog = await screen.findByRole("dialog", { name: "New field" });
+    await user.type(within(dialog).getByLabelText("Label"), "Suppliers");
+    await user.selectOptions(within(dialog).getByLabelText("Type"), "table");
+    // Senza colonne non si crea.
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    expect(within(dialog).getByRole("alert")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Add column" }));
+    await user.type(within(dialog).getByLabelText("Column 1"), "Supplier");
+    await user.click(within(dialog).getByRole("button", { name: "Add column" }));
+    await user.type(within(dialog).getByLabelText("Column 2"), "Size");
+    await user.selectOptions(within(dialog).getByLabelText("Type of column 2"), "choice");
+    await user.type(within(dialog).getByLabelText("Options of Size, one per line"), "Big{Enter}Small");
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(state.customFields.find((f) => f.key === "suppliers")).toBeDefined());
+    const field = state.customFields.find((f) => f.key === "suppliers")!;
+    expect(field.config.columns!.map((c) => [c.key, c.type, c.archived])).toEqual([
+      ["supplier", "text", false],
+      ["size", "choice", false],
+    ]);
+    expect(field.config.columns![1]!.config.options!.map((o) => o.label)).toEqual(["Big", "Small"]);
+
+    await user.click(within(brief).getByRole("button", { name: "Edit Suppliers" }));
+    dialog = await screen.findByRole("dialog", { name: "Edit Suppliers" });
+    expect(within(dialog).getByLabelText("Type of column 1")).toBeDisabled();
+    expect(within(dialog).getByText(/its cells stay saved/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Archive Size" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(state.customFields.find((f) => f.key === "suppliers")!.config.columns!.map((c) => [c.key, c.archived])).toEqual([
+        ["supplier", false],
+        ["size", true],
       ]),
     );
   });
