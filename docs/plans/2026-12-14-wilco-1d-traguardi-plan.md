@@ -150,8 +150,9 @@ bozze: `member`. Pubbliche (non `api.internal`), con la nota in
 
 **D9 · La pagina del traguardo nel desktop.** *Proposta:* una pagina nuova
 `/p/$code/milestones/$milestone` (come i rilasci), raggiungibile dal nome
-del traguardo in «Manage milestones», dal blocco della Home, dalla Timeline
-e dall'intestazione della task. Contiene: intestazione (nome, data, stato,
+del traguardo in «Manage milestones» e dal blocco della Home (nell'esecuzione:
+Timeline, intestazione della task e nome nella panoramica restano come sono,
+nel registro dei rimandi). Contiene: intestazione (nome, data, stato,
 descrizione, «creato da un'automazione»), i **campi** (la sezione della 1c,
 generalizzata sul bersaglio: editor per tipo, bozze con Conferma/Scarta,
 stati di caricamento ed errore) e l'elenco delle **task del traguardo** coi

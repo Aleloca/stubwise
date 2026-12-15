@@ -202,6 +202,71 @@ la 1d.
   valori iniziali arrivano con `createTask` ricco (fetta E), nello scrittore
   unico.
 
+## I valori sui traguardi (1d)
+
+Piano `docs/plans/2026-12-14-wilco-1d-traguardi-plan.md` (15 dic 2026). Le
+regole dei valori sulle task valgono uguali; qui solo ciò che cambia.
+
+### Una tabella, un bersaglio per riga
+
+- `custom_field_values` porta la task OPPURE il traguardo (`milestone_id`,
+  0268): `CHECK num_nonnulls(ticket_id, milestone_id) = 1`, una riga per
+  (traguardo, campo), FK composta `(milestone_id, project_id) → milestones`
+  in cascata (D1). Un traguardo eliminato porta via valori e storia.
+- Il servizio lavora su un BERSAGLIO (`CustomFieldTarget`, D3): validare,
+  scartare la bozza scrivendo a mano, confermare rivalidando restano UNA
+  regola per task e traguardi. Chi aggiunge un terzo bersaglio lo aggiunge
+  lì (`lockTarget`, `ownerColumn`, `recordEvents`, `liveValueRows`).
+- I lettori prendono l'id del bersaglio dalla JOIN, mai da
+  `custom_field_values.ticket_id` (ora nullable).
+- **Rollback**: il server della 1c legge la tabella solo per `ticket_id`, e i
+  suoi trigger non pubblicano una riga senza task: le righe dei traguardi
+  restano innocue.
+
+### Un traguardo ha i campi dei traguardi
+
+- I campi vivi dei gruppi vivi `applies_to = 'milestone'` del suo progetto
+  (D2). Una chiave di un gruppo di un tipo di task, scritta su un traguardo, è
+  `unknown_field` (e viceversa): il bersaglio lo decide il gruppo, che non lo
+  cambia. Archiviare nasconde, non cancella.
+- Li legge ogni membro del progetto (decisione del maintainer); li scrive,
+  conferma e scarta chi ha `tickets.edit` nel progetto, come chi modifica il
+  traguardo (D8).
+- `customFields` sta nelle risposte dei traguardi (elenco in UNA query,
+  dettaglio, creazione — sempre `[]` —, PATCH), col segnale della bozza; il
+  contenuto della bozza solo da `GET /api/milestones/:id/fields/drafts`
+  (`milestones.fields.drafts`, non fidato). Il polso dei progetti
+  (`nextMilestone`) NON porta i valori: lo schema li omette.
+
+### Ordine dei lock: M → F
+
+- La riga del traguardo `FOR NO KEY UPDATE` (M), poi le righe dei campi `FOR
+  SHARE` in ordine di id (D4). Non `FOR UPDATE`: la FK di
+  `tickets.milestone_id` prende `FOR KEY SHARE`, e con `FOR UPDATE` creare o
+  spostare una task sul traguardo aspetterebbe la scrittura dei valori. Test:
+  la task si crea mentre i valori sono fermi su un campo; rosso con `FOR
+  UPDATE`. Mai G né A, come le task.
+- Un traguardo eliminato fra il controllo d'accesso e la transazione è 404
+  `milestone_not_found` (`MilestoneGoneError`).
+
+### Storia sì, webhook no
+
+- **Storia** (D5, decisa da 46): `milestone_events` (enum
+  `milestone_event_kind`, per ora solo `custom_field_changed`), scritta dal
+  servizio nella stessa transazione, solo sui cambi del CONFERMATO, con
+  `confirmedDraft`. La rende A LETTURA `customFieldChangeReader`, lo stesso
+  della storia della task (etichetta e tipo dal payload, opzioni per
+  etichetta di oggi). `GET /api/milestones/:id/activity`
+  (`milestones.activity`, ogni membro). Le voci di una patch sono in ordine
+  di chiave (`clock_timestamp()` per riga). Nome, data e stato NON ci sono
+  ancora (registro dei rimandi).
+- **Webhook**: nessuno (D6). `milestone.*` non esiste; i trigger di
+  `custom_field_values` pubblicano solo righe con `ticket_id` (0268), e un
+  test prova che i valori di un traguardo non fanno nascere `data_events`.
+  Quando nasceranno gli eventi dei traguardi (§I), il cambio del confermato
+  sarà un `milestone.updated` con `changes = ["customFields"]`, con lo stesso
+  trigger per istruzione.
+
 ## Le definizioni e i valori
 
 - Le definizioni non descrivono lo stato di un valore: confermato e bozza
