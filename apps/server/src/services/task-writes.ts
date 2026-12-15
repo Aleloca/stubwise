@@ -10,7 +10,6 @@ import {
   projects,
   ticketEvents,
   ticketFollowers,
-  ticketLinks,
   tickets,
   users,
   type Db, ticketColumns } from "@stubwise/db";
@@ -663,12 +662,27 @@ export async function bulkUpdateTasks(
  */
 async function blockOrder<R extends { t: Ticket }>(tx: Tx, rows: readonly R[]): Promise<R[]> {
   const ids = rows.map((r) => r.t.id);
+  // Gli archi X→Y fra task della selezione: X è il padre di Y, oppure X blocca Y o un suo
+  // ANTENATO (verifica della #220, 1), risalendo i padri anche fuori dalla selezione: il blocco
+  // si eredita, quindi chi blocca il padre va chiuso prima della figlia.
+  const set = sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `);
   const edges =
     ids.length > 1
-      ? await tx
-          .select({ from: ticketLinks.sourceTicketId, to: ticketLinks.targetTicketId })
-          .from(ticketLinks)
-          .where(and(inArray(ticketLinks.sourceTicketId, ids), inArray(ticketLinks.targetTicketId, ids), inArray(ticketLinks.kind, ["blocks", "parent"])))
+      ? await tx.execute<{ from: string; to: string }>(sql`
+          WITH RECURSIVE chain(member, anc, depth) AS (
+            SELECT id, id, 0 FROM unnest(ARRAY[${set}]) AS id
+            UNION ALL
+            SELECT c.member, l.source_ticket_id, c.depth + 1
+            FROM chain c JOIN ticket_links l ON l.kind = 'parent' AND l.target_ticket_id = c.anc
+            WHERE c.depth < 50
+          )
+          SELECT DISTINCT l.source_ticket_id AS "from", c.member AS "to"
+          FROM chain c JOIN ticket_links l ON l.kind = 'blocks' AND l.target_ticket_id = c.anc
+          WHERE l.source_ticket_id IN (${set}) AND l.source_ticket_id <> c.member
+          UNION
+          SELECT source_ticket_id, target_ticket_id FROM ticket_links
+          WHERE kind = 'parent' AND source_ticket_id IN (${set}) AND target_ticket_id IN (${set})
+        `)
       : [];
   const incoming = new Map(ids.map((id) => [id, 0]));
   for (const e of edges) incoming.set(e.to, (incoming.get(e.to) ?? 0) + 1);

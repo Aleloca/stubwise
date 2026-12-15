@@ -2445,7 +2445,8 @@ sono fatte: il design è chiuso. Da qui:
   `createTask` ricco.
 - **Un ciclo creato da un legame scritto fuori dalla rotta** *(S)*: oggi i
   legami si scrivono solo da `POST /api/tickets/:id/links`; chi aggiunge un
-  altro scrittore chiama `lockProjectLinks` e `projectLinksHaveCycle`.
+  altro scrittore chiama `lockProjectLinks` e `linkWouldCycle` (sul legame nuovo,
+  prima di scriverlo).
 
 ## Trasversali
 

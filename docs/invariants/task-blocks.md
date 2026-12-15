@@ -69,7 +69,9 @@ Il trigger si spegne per UNA transazione con `allowBlockedTransitions(tx)`
 - **Lavoro di Claude**: `startRun` rifiuta (409, anche dall'inbox); il worker
   al CLAIM mette il job `held` con `held_reason = 'blocked'` e lo riaccoda da
   solo quando la task non è più bloccata (`resumeUnblockedJobs`, a ogni tick);
-  se nel frattempo la task si è chiusa, il job va `skipped` (B6).
+  se nel frattempo la task si è chiusa, il job va `skipped` (B6); il job di una
+  correzione si chiude INSIEME alla correzione (`completeCorrection`, stessa
+  transazione), poi si promuovono le richieste in attesa del ticket.
 - **Triage e intake** guardano il blocco PRIMA: con un bloccante aperto non
   scrivono né il commento («duplicato di», «spostato nel backlog») né il
   legame d'origine, e lo dice il log del job (B5).
@@ -81,9 +83,12 @@ Il trigger si spegne per UNA transazione con `allowBlockedTransitions(tx)`
 
 ## La massa (review della #220, B2, decisione di 46)
 
-`PATCH /api/tasks/bulk` applica le righe in ordine TOPOLOGICO sui legami
-`blocks`/`parent` interni all'insieme (bloccanti e padri prima), poi per id,
-e valuta ogni task sullo stato già aggiornato delle precedenti: «Done» su un
+`PATCH /api/tasks/bulk` applica le righe in ordine TOPOLOGICO (bloccanti e
+padri prima), poi per id. Un arco X→Y fra due task dell'insieme c'è quando X
+è il padre di Y, oppure quando X blocca Y o un suo ANTENATO, risalendo i padri
+anche fuori dalla selezione (verifica della #220): il blocco si eredita, quindi
+chi blocca il padre si chiude prima della figlia anche se il padre non è
+nell'insieme. Ogni riga si valuta sullo stato già aggiornato delle precedenti: «Done» su un
 bloccante e la sua bloccata passa sempre; «In progress» su tutte e due resta
 409 (il bloccante non si chiude). Tutto o niente. Il finto fa lo stesso.
 

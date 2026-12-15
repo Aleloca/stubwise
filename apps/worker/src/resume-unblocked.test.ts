@@ -1,6 +1,6 @@
 import { asc, eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { aiJobs, projectStatuses, ticketLinks, tickets } from "@stubwise/db";
+import { aiJobs, prCorrections, projectStatuses, ticketLinks, tickets } from "@stubwise/db";
 import { seedTicket, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { resumeUnblockedJobs } from "./queue.js";
 
@@ -8,11 +8,12 @@ import { resumeUnblockedJobs } from "./queue.js";
 // quando la sua task non ha più bloccanti aperti, diretti o ereditati.
 let t: TestDb;
 let projectId: string;
+let repositoryId: string;
 let closed: string;
 let n = 50_000;
 beforeAll(async () => {
   t = await startTestDb();
-  ({ projectId } = await seedTicket(t.db));
+  ({ projectId, repositoryId } = await seedTicket(t.db));
   closed = (await t.db.select().from(projectStatuses).where(eq(projectStatuses.projectId, projectId)).orderBy(asc(projectStatuses.position))).find((s) => s.family === "closed")!.id;
 }, 400_000);
 afterAll(async () => {
@@ -53,5 +54,23 @@ describe("resumeUnblockedJobs", () => {
     });
     expect(await resumeUnblockedJobs(t.db)).not.toContain(job);
     expect((await statusOf(job)).status).toBe("skipped");
+  });
+
+  it("verifica della #220, 2: una correzione ferma per blocco su una task chiusa: job e correzione si chiudono INSIEME", async () => {
+    const [blocker, done] = [await task(), await task()];
+    await t.db.insert(ticketLinks).values({ sourceTicketId: blocker, targetTicketId: done, kind: "blocks" });
+    const [correction] = await t.db
+      .insert(prCorrections)
+      .values({ ticketId: done, repositoryId, prNumber: 9, trigger: "provider", status: "queued" })
+      .returning();
+    const job = (await t.db.insert(aiJobs).values({ ticketId: done, status: "held", heldReason: "blocked", correctionId: correction!.id }).returning())[0]!.id;
+    await t.db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('stubwise.block_check', 'off', true)`);
+      await tx.update(tickets).set({ statusId: closed }).where(eq(tickets.id, done));
+    });
+    expect(await resumeUnblockedJobs(t.db)).not.toContain(job);
+    expect((await statusOf(job)).status).toBe("skipped");
+    const [row] = await t.db.select().from(prCorrections).where(eq(prCorrections.id, correction!.id));
+    expect(row).toMatchObject({ status: "done", outcome: "stopped" });
   });
 });

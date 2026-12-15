@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, sql } from "drizzle-orm";
 import { projects, projectStatuses, ticketLinks, tickets, revalidateTarget } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { taskViewSchema } from "@stubwise/shared";
@@ -130,6 +130,22 @@ describe("il 409 dalle porte delle persone", () => {
     expect(res.statusCode, res.body).toBe(200);
   });
 
+  it("review della #220 (verifica, 1): B blocca il padre P fuori dalla selezione; B e la figlia C insieme in massa passano, con gli id nei due ordini", async () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 30 && seen.size < 2; i++) {
+      const [blocker, parent, child] = [await task(), await task(), await task()];
+      const order = blocker.id < child.id ? "blocker-lower-id" : "blocker-higher-id";
+      if (seen.has(order)) continue;
+      seen.add(order);
+      await link(blocker.id, parent.id, "blocks");
+      await link(parent.id, child.id, "parent");
+      const res = await as(lead, "PATCH", "/api/tasks/bulk", { ids: [child.id, blocker.id], patch: { statusId: closed } });
+      expect(res.statusCode, `${order}: ${res.body}`).toBe(200);
+      expect([await statusOf(blocker.id), await statusOf(child.id)]).toEqual([closed, closed]);
+    }
+    expect(seen.size).toBe(2);
+  });
+
   it("PATCH /api/tickets (un ruolo) e run-ai: 409", async () => {
     const [a, b] = [await task(), await task()];
     await link(a.id, b.id, "blocks");
@@ -233,5 +249,47 @@ describe("la data di inizio (D9)", () => {
     expect(err(await as(lead, "PATCH", `/api/tasks/${tk.id}`, { startDate: "2027-01-21" }), 400).code).toBe("start_after_due");
     expect(err(await as(lead, "PATCH", `/api/tasks/${tk.id}`, { dueDate: "2027-01-05" }), 400).code).toBe("start_after_due");
     expect((await as(lead, "PATCH", `/api/tasks/${tk.id}`, { startDate: null })).statusCode).toBe(200);
+  });
+});
+
+// Verifica della #220, 3: le CORSE dopo il controllo preventivo. Un trigger di prova scrive la
+// riga «concorrente» fra il controllo del servizio (passato) e la scrittura: decide il vincolo
+// del DB, e la rotta deve tradurlo nel codice giusto, non in un 500.
+describe("verifica della #220, 3: le corse sui vincoli del DB", () => {
+  it("B8: la scadenza anticipata da un'altra scrittura dopo il controllo → 400 start_after_due (dal CHECK)", async () => {
+    const tk = await task();
+    await t.db.update(tickets).set({ dueDate: "2027-02-20" }).where(eq(tickets.id, tk.id));
+    await t.db.execute(sql.raw(`
+      CREATE FUNCTION test_race_due() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NEW.id = '${tk.id}' AND NEW.start_date IS DISTINCT FROM OLD.start_date THEN NEW.due_date := '2027-02-01'; END IF;
+        RETURN NEW;
+      END $$;
+      CREATE TRIGGER test_race_due BEFORE UPDATE ON tickets FOR EACH ROW EXECUTE FUNCTION test_race_due();`));
+    try {
+      expect(err(await as(lead, "PATCH", `/api/tasks/${tk.id}`, { startDate: "2027-02-10" }), 400).code).toBe("start_after_due");
+    } finally {
+      await t.db.execute(sql.raw(`DROP TRIGGER test_race_due ON tickets; DROP FUNCTION test_race_due();`));
+    }
+    expect((await t.db.select({ s: tickets.startDate }).from(tickets).where(eq(tickets.id, tk.id)))[0]!.s).toBeNull();
+  });
+
+  it("B9: un altro padre scritto dopo il controllo → 409 second_parent (dall'indice unico)", async () => {
+    const [parent, other, child] = [await task(), await task(), await task()];
+    await t.db.execute(sql.raw(`
+      CREATE FUNCTION test_race_parent() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF pg_trigger_depth() = 1 AND NEW.kind = 'parent' AND NEW.target_ticket_id = '${child.id}' THEN
+          INSERT INTO ticket_links (source_ticket_id, target_ticket_id, kind) VALUES ('${other.id}', '${child.id}', 'parent');
+        END IF;
+        RETURN NEW;
+      END $$;
+      CREATE TRIGGER test_race_parent BEFORE INSERT ON ticket_links FOR EACH ROW EXECUTE FUNCTION test_race_parent();`));
+    try {
+      const res = await as(lead, "POST", `/api/tickets/${parent.id}/links`, { targetTicketId: child.id, kind: "parent" });
+      expect(err(res, 409).code).toBe("second_parent");
+    } finally {
+      await t.db.execute(sql.raw(`DROP TRIGGER test_race_parent ON ticket_links; DROP FUNCTION test_race_parent();`));
+    }
   });
 });

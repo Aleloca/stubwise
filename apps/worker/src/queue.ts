@@ -1,11 +1,12 @@
-import { agentRuns, aiJobs, CANCEL_REQUEST_CLEARED, projectQueueRunnable, type Db } from "@stubwise/db";
+import { agentRuns, aiJobs, CANCEL_REQUEST_CLEARED, prCorrections, projectQueueRunnable, type Db } from "@stubwise/db";
 import {
   completeCorrection,
+  promotePendingForTicket,
   promoteStalePendings as promoteStalePendingsImpl,
   reconcileOrphanCorrections as reconcileOrphanCorrectionsImpl,
 } from "@stubwise/notifications";
 import type { HeldReason } from "@stubwise/shared";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { AgentRunUsage, UsageTag } from "./agent/runner.js";
 import { cancelRequestedThisAttempt } from "./pipeline/cancel.js";
 import {
@@ -154,6 +155,40 @@ export async function claimNextJob(
 export async function resumeUnblockedJobs(db: Db): Promise<string[]> {
   // Review della #220, B6: la task nel frattempo è chiusa (un merge, una chiusura): il lavoro non
   // serve più, il job si chiude `skipped` invece di ripartire.
+  const closedTask = sql`exists (select 1 from tickets t join project_statuses s on s.id = t.status_id where t.id = ${aiJobs.ticketId} and s.family = 'closed')`;
+  // Verifica della #220, 2: il job di una CORREZIONE si chiude insieme alla correzione, nella
+  // stessa transazione (l'invariante «Job e correzione si chiudono INSIEME», come
+  // `closeJobAndCorrection` della pipeline): la correzione letta FOR UPDATE, poi il job e
+  // `completeCorrection`; dopo, le richieste in attesa del ticket.
+  const corrections = await db
+    .select({ id: aiJobs.id, ticketId: aiJobs.ticketId, correctionId: aiJobs.correctionId })
+    .from(aiJobs)
+    .where(and(eq(aiJobs.status, "held"), eq(aiJobs.heldReason, "blocked"), isNotNull(aiJobs.correctionId), closedTask));
+  for (const job of corrections) {
+    const closed = await db.transaction(async (tx) => {
+      await tx.select({ id: prCorrections.id }).from(prCorrections).where(eq(prCorrections.id, job.correctionId!)).for("update");
+      const done = await tx
+        .update(aiJobs)
+        .set({
+          status: "skipped",
+          finishedAt: sql`now()`,
+          lastActivityAt: sql`now()`,
+          log: sql`${aiJobs.log} || ${"[stubwise] la task si è chiusa mentre era bloccata: la correzione non riparte\n"}`,
+        })
+        .where(and(eq(aiJobs.id, job.id), eq(aiJobs.status, "held"), eq(aiJobs.heldReason, "blocked")))
+        .returning({ id: aiJobs.id });
+      if (done.length === 0) return false;
+      await completeCorrection(tx, job.correctionId!, "stopped");
+      return true;
+    });
+    if (closed && job.ticketId) {
+      try {
+        await promotePendingForTicket(db, job.ticketId);
+      } catch (err) {
+        console.error(`[queue] promozione dopo la correzione ${job.correctionId} chiusa per blocco fallita:`, err);
+      }
+    }
+  }
   await db
     .update(aiJobs)
     .set({
@@ -166,7 +201,8 @@ export async function resumeUnblockedJobs(db: Db): Promise<string[]> {
       and(
         eq(aiJobs.status, "held"),
         eq(aiJobs.heldReason, "blocked"),
-        sql`exists (select 1 from tickets t join project_statuses s on s.id = t.status_id where t.id = ${aiJobs.ticketId} and s.family = 'closed')`,
+        isNull(aiJobs.correctionId),
+        closedTask,
       ),
     );
   const rows = await db
