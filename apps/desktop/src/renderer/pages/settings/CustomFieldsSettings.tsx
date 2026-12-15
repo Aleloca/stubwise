@@ -9,7 +9,7 @@ import { useToast } from "../../tasks-ui/Toast";
 import { Switch } from "../preferences/SubscriptionRow";
 import { dangerSolidButton, primaryButton, quietButton, secondaryButton } from "../tasks/controls";
 import { SettingsFrame } from "./SettingsFrame";
-import { TableColumnsEditor, columnDraftsOf, columnInputsOf, type ColumnDraft } from "./TableColumnsEditor";
+import { TableColumnsEditor, columnDraftsOf, columnInputsOf, columnProblems, type ColumnDraft, type ColumnProblem } from "./TableColumnsEditor";
 import { ViewOnlyLine } from "./ViewOnly";
 
 // Progetto → Settings → Fields (Wilco 1b, 14 dic 2026; piano
@@ -430,6 +430,7 @@ export function FieldDialog({
   );
   // Le colonne di una tabella (Wilco 1e, D4): come le opzioni, le esistenti col loro id.
   const [columns, setColumns] = useState<ColumnDraft[]>(() => columnDraftsOf(field));
+  const [problems, setProblems] = useState<Map<string, ColumnProblem>>(new Map());
   const moveOption = (i: number, delta: -1 | 1) =>
     setOptions((all) => {
       const j = i + delta;
@@ -457,6 +458,10 @@ export function FieldDialog({
     if (choice && options.some((o) => !o.label.trim())) return setError(errorText({ ok: false, error: "invalid", reason: "invalid_config" }));
     // Una tabella vuole almeno una colonna, ognuna con un'etichetta.
     if (type === "table" && (columns.length === 0 || columns.some((c) => !c.label.trim()))) return setError(errorText({ ok: false, error: "invalid", reason: "invalid_config" }));
+    // Etichette doppie e scelte senza opzioni: sulla colonna sbagliata, prima di salvare (review della #219, F6).
+    const found = type === "table" ? columnProblems(columns) : new Map<string, ColumnProblem>();
+    setProblems(found);
+    if (found.size > 0) return;
     setPending(true);
     setError(null);
     try {
@@ -590,7 +595,7 @@ export function FieldDialog({
             </button>
           </fieldset>
         )}
-        {type === "table" && <TableColumnsEditor columns={columns} setColumns={setColumns} />}
+        {type === "table" && <TableColumnsEditor columns={columns} setColumns={setColumns} problems={problems} />}
         {error && (
           <p role="alert" className="text-sm text-critical">
             {error}

@@ -55,7 +55,33 @@ export function columnInputsOf(columns: ColumnDraft[]): CustomFieldColumnInput[]
   });
 }
 
-export function TableColumnsEditor({ columns, setColumns }: { columns: ColumnDraft[]; setColumns: Dispatch<SetStateAction<ColumnDraft[]>> }) {
+/**
+ * I problemi delle colonne che si vedono prima di salvare (review della #219,
+ * F6), per colonna: un'etichetta già usata da un'altra (senza maiuscole né
+ * spazi in fondo), una scelta senza opzioni. Le stesse regole del server.
+ */
+export type ColumnProblem = "duplicate" | "noOptions";
+export function columnProblems(columns: ColumnDraft[]): Map<string, ColumnProblem> {
+  const out = new Map<string, ColumnProblem>();
+  const seen = new Set<string>();
+  for (const c of columns) {
+    const label = c.label.trim().toLowerCase();
+    if (label && seen.has(label)) out.set(c.local, "duplicate");
+    else if ((c.type === "choice" || c.type === "multi_choice") && !c.options.split("\n").some((l) => l.trim())) out.set(c.local, "noOptions");
+    if (label) seen.add(label);
+  }
+  return out;
+}
+
+export function TableColumnsEditor({
+  columns,
+  setColumns,
+  problems = new Map(),
+}: {
+  columns: ColumnDraft[];
+  setColumns: Dispatch<SetStateAction<ColumnDraft[]>>;
+  problems?: Map<string, ColumnProblem>;
+}) {
   const { t } = useTranslation();
   const id = useId();
   const next = useRef(0);
@@ -121,6 +147,11 @@ export function TableColumnsEditor({ columns, setColumns }: { columns: ColumnDra
                 onChange={(e) => update(i, { options: e.target.value })}
                 className={inputClass}
               />
+            )}
+            {problems.has(c.local) && (
+              <p role="alert" className="text-sm text-critical">
+                {t(`customFields.fieldDialog.columnProblem.${problems.get(c.local)}`)}
+              </p>
             )}
             <div className="flex flex-wrap justify-end gap-1">
               <button type="button" className={ACTION} aria-label={t("customFields.fieldDialog.moveColumnUp", { label: name })} disabled={i === 0} onClick={() => move(i, -1)}>

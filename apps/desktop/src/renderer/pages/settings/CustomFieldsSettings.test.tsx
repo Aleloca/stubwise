@@ -146,6 +146,28 @@ describe("Settings → Fields", () => {
     );
   });
 
+  it("review della #219, F6: etichette doppie e una scelta senza opzioni si dicono sulla colonna, prima di salvare", async () => {
+    const user = userEvent.setup();
+    await open(LEAD);
+    const brief = within(screen.getByRole("region", { name: "Brief" })).getByRole("group", { name: "Brief" });
+    await user.click(within(brief).getByRole("button", { name: "New field in Brief" }));
+    const dialog = await screen.findByRole("dialog", { name: "New field" });
+    await user.type(within(dialog).getByLabelText("Label"), "Lines");
+    await user.selectOptions(within(dialog).getByLabelText("Type"), "table");
+    for (const [n, label] of [[1, "Name"], [2, "name "], [3, "Kind"]] as const) {
+      await user.click(within(dialog).getByRole("button", { name: "Add column" }));
+      await user.type(within(dialog).getByLabelText(`Column ${n}`), label);
+    }
+    await user.selectOptions(within(dialog).getByLabelText("Type of column 3"), "choice");
+    const fields = state.customFields.length;
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    const column = (n: number) => within(dialog).getByLabelText(`Column ${n}`).closest("[data-column]") as HTMLElement;
+    expect(within(column(2)).getByRole("alert")).toHaveTextContent("Another column already has this name.");
+    expect(within(column(3)).getByRole("alert")).toHaveTextContent("A choice column needs at least one option.");
+    expect(within(column(1)).queryByRole("alert")).toBeNull();
+    expect(state.customFields.length).toBe(fields);
+  });
+
   it("un Developer li legge senza poterli cambiare", async () => {
     const milestones = await open(DEV);
     expect(within(milestones).getByRole("group", { name: "Campaign" })).toBeInTheDocument();

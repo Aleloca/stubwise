@@ -14830,7 +14830,11 @@
       "archiveColumn": "Archive {{label}}",
       "removeColumn": "Remove {{label}}",
       "archiveColumnHint": "A column that already exists is archived: its cells stay saved, out of sight. Type and key of a column don't change.",
-      "columnOptions": "Options of {{label}}, one per line"
+      "columnOptions": "Options of {{label}}, one per line",
+      "columnProblem": {
+        "duplicate": "Another column already has this name.",
+        "noOptions": "A choice column needs at least one option."
+      }
     },
     "cancel": "Cancel",
     "create": "Create",

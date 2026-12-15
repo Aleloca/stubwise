@@ -5,7 +5,9 @@ import { resetApi, setLatency } from "../../data/api";
 import { state } from "../../data/store";
 import { grantProjectRole, resetViewerGrants } from "../../data/viewer";
 import { renderRoute } from "../../test/renderRoute";
+import { renderWithData } from "../../test/renderWithData";
 import { strangersTo } from "../../test/strangers";
+import { usePersonLabel } from "./CustomFieldsSection";
 
 // I campi «tabella» e «persona» nella task e nel traguardo (Wilco 1e, 15 dic
 // 2026): la tabella si legge e si riscrive intera (righe nuove, spostate,
@@ -74,9 +76,83 @@ describe("Task → campo tabella", () => {
     (stored().value as { cells: Record<string, unknown> }[])[0]!.cells.who = ghost;
     const list = await openTask();
     const competitors = row(list, "Competitors");
-    expect(within(within(competitors).getByRole("table", { name: "Competitors" })).getByRole("row", { name: "Row 1" })).toHaveTextContent("Someone");
+    const row1 = within(within(competitors).getByRole("table", { name: "Competitors" })).getByRole("row", { name: "Row 1" });
+    expect(row1).toHaveTextContent("Someone");
+    // Review della #219, F7: l'id vero non esce, e le righe che la pagina riceve hanno il segnaposto.
+    expect(row1.textContent).not.toContain(ghost!);
+    expect(document.body.innerHTML).not.toContain(ghost!);
+    const { projectSettings } = await import("../../data/api");
+    const view = await projectSettings.listTaskFieldValues("t-mkx-1");
+    const rows = view.ok ? view.values.find((v) => v.key === "competitors")!.rows! : [];
+    expect(rows[0]!.cells.who).toMatch(/^hidden-\d+$/);
     expect(within(competitors).queryByRole("button", { name: "Edit Competitors" })).toBeNull();
     expect(competitors).toHaveTextContent("names someone you can't see");
+  });
+});
+
+describe("Task → campo tabella: review della #219", () => {
+  it("F1: salvare senza modifiche non scrive niente, e la bozza di Claude resta", async () => {
+    const user = userEvent.setup();
+    const list = await openTask();
+    await within(row(list, "Competitors")).findByRole("table", { name: "Claude's draft for Competitors" });
+    const before = JSON.stringify(stored());
+    await user.click(within(row(list, "Competitors")).getByRole("button", { name: "Edit Competitors" }));
+    await user.click(within(row(list, "Competitors")).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(within(row(list, "Competitors")).queryByRole("list", { name: "Rows of Competitors" })).toBeNull());
+    expect(JSON.stringify(stored())).toBe(before);
+    expect(stored().draft).not.toBeNull();
+  });
+
+  it("F2: una data scritta a metà in una cella (badInput) ferma il salvataggio con un errore", async () => {
+    const user = userEvent.setup();
+    const field = state.customFields.find((f) => f.id === "cf-mkx-competitors")!;
+    field.config.columns!.push({ id: "cfc-mkx-since", key: "since", label: "Since", type: "date", config: {}, archived: false });
+    (stored().value as unknown as { cells: Record<string, unknown> }[])[0]!.cells.since = "2026-01-10";
+    const list = await openTask();
+    await user.click(within(row(list, "Competitors")).getByRole("button", { name: "Edit Competitors" }));
+    const input = within(row(list, "Competitors")).getByLabelText("Since, row 1") as HTMLInputElement;
+    await user.clear(input);
+    Object.defineProperty(input, "validity", { value: { ...input.validity, badInput: true } });
+    const before = JSON.stringify(stored().value);
+    await user.click(within(row(list, "Competitors")).getByRole("button", { name: "Save" }));
+    expect(await within(row(list, "Competitors")).findByRole("alert")).toHaveTextContent("doesn't fit");
+    expect(JSON.stringify(stored().value)).toBe(before);
+  });
+
+  it("F4: una cella a scelta multipla è un fieldset con la sua legenda, mai dentro un'etichetta", async () => {
+    const user = userEvent.setup();
+    const field = state.customFields.find((f) => f.id === "cf-mkx-competitors")!;
+    field.config.columns!.push({ id: "cfc-mkx-tags", key: "tags", label: "Tags", type: "multi_choice", config: { options: [{ id: "cfo-t1", label: "Eco", archived: false }] }, archived: false });
+    const list = await openTask();
+    await user.click(within(row(list, "Competitors")).getByRole("button", { name: "Edit Competitors" }));
+    const set = within(row(list, "Competitors")).getByRole("group", { name: "Tags, row 1" });
+    expect(set.tagName).toBe("FIELDSET");
+    expect(set.querySelector("legend")).toHaveTextContent("Tags");
+    expect(row(list, "Competitors").querySelectorAll("label fieldset, label label")).toHaveLength(0);
+  });
+
+  it("F5 e F3: ruoli espliciti, l'etichetta della colonna come testo in ogni cella; dal telefono il campo va in colonna", async () => {
+    const list = await openTask();
+    const competitors = row(list, "Competitors");
+    const table = within(competitors).getByRole("table", { name: "Competitors" });
+    expect(table).toHaveAttribute("role", "table");
+    const r1 = within(table).getByRole("row", { name: "Row 1" });
+    expect(r1).toHaveAttribute("role", "row");
+    const cells = within(r1).getAllByRole("cell");
+    expect(cells.map((c) => c.getAttribute("role"))).toEqual(["cell", "cell", "cell", "cell"]);
+    expect(cells.map((c) => c.querySelector("[data-cell-label]")?.textContent)).toEqual(["Name", "Price", "Link", "Rating"]);
+    // F3: la riga del campo tabella va in colonna dal telefono (etichetta sopra, tabella a tutta larghezza).
+    expect(competitors.querySelector("[data-field-head]")!.className).toContain("compact:flex-col");
+  });
+
+  it("F8: mentre le persone caricano, un campo persona non dice «Someone»", async () => {
+    setLatency(400);
+    function Probe() {
+      return <span data-testid="who">{usePersonLabel()("p-elena")}</span>;
+    }
+    renderWithData(<Probe />, { personId: LEAD });
+    expect(screen.getByTestId("who").textContent).toBe("");
+    await waitFor(() => expect(screen.getByTestId("who")).toHaveTextContent("Elena"), { timeout: 3000 });
   });
 });
 

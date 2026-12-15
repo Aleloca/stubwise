@@ -267,6 +267,8 @@ export function usePersonLabel(): (personId: string) => string {
   const people = usePeople().data;
   return (personId) => {
     if (isHiddenId(personId)) return t("taskDetail.customFields.someone");
+    // Mentre le persone caricano, niente nome (review della #219, F8): mai «Someone» per chi non è nascosto.
+    if (!people) return "";
     const p = people?.find((x) => x.id === personId);
     return p ? personName(t, p) : t("taskDetail.customFields.someone");
   };
@@ -359,8 +361,9 @@ function FieldRow({
   const locked = table && hasHiddenPerson(field, rows);
   return (
     <li aria-label={field.label} data-field={field.key} className="flex flex-col gap-1">
-      <div className="flex min-h-7 items-baseline gap-2">
-        <span className="w-32 shrink-0 truncate text-sm text-ink-muted" title={field.label}>
+      {/* Dal telefono un campo tabella va in colonna: l'etichetta sopra, la tabella a tutta larghezza (F3). */}
+      <div data-field-head className={`flex min-h-7 items-baseline gap-2 ${table ? "compact:flex-col compact:items-stretch" : ""}`}>
+        <span className={`w-32 shrink-0 truncate text-sm text-ink-muted ${table ? "compact:w-auto" : ""}`} title={field.label}>
           {field.label}
           {field.required && (
             <>

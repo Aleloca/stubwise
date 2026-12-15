@@ -35,21 +35,23 @@ export function TableView({ field, rows, show, caption }: { field: CustomField; 
   if (!rows || rows.length === 0) return <span className="min-w-0 flex-1 text-sm text-ink">—</span>;
   return (
     <div className="min-w-0 flex-1 overflow-x-auto compact:overflow-visible">
-      <table data-table={field.key} className="w-full border-collapse text-sm compact:block">
+      {/* Ruoli espliciti (review della #219, F5): dal telefono le righe diventano schede (`display: block`). */}
+      <table role="table" data-table={field.key} className="w-full border-collapse text-sm compact:block">
         <caption className="sr-only">{caption}</caption>
-        <thead className="compact:hidden">
-          <tr>
+        <thead role="rowgroup" className="compact:hidden">
+          <tr role="row">
             {columns.map((c) => (
-              <th key={c.id} scope="col" className="border-b border-rule px-2 py-1 text-left font-medium text-ink-muted">
+              <th key={c.id} role="columnheader" scope="col" className="border-b border-rule px-2 py-1 text-left font-medium text-ink-muted">
                 {c.label}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="compact:flex compact:flex-col compact:gap-2">
+        <tbody role="rowgroup" className="compact:flex compact:flex-col compact:gap-2">
           {rows.map((r, i) => (
             <tr
               key={r.id}
+              role="row"
               data-row={r.id}
               aria-label={t("taskDetail.customFields.table.row", { n: i + 1 })}
               className="compact:flex compact:flex-col compact:rounded-md compact:border compact:border-rule compact:p-2"
@@ -57,10 +59,14 @@ export function TableView({ field, rows, show, caption }: { field: CustomField; 
               {columns.map((c) => (
                 <td
                   key={c.id}
-                  data-label={c.label}
-                  className="border-b border-rule px-2 py-1 align-top text-ink [overflow-wrap:anywhere] compact:flex compact:min-h-11 compact:items-baseline compact:gap-2 compact:border-0 compact:px-0 compact:before:w-28 compact:before:shrink-0 compact:before:text-ink-muted compact:before:content-[attr(data-label)]"
+                  role="cell"
+                  className="border-b border-rule px-2 py-1 align-top text-ink [overflow-wrap:anywhere] compact:flex compact:flex-col compact:gap-0.5 compact:border-0 compact:px-0 compact:py-1"
                 >
-                  {show({ type: c.type, config: c.config }, (r.cells[c.key] ?? null) as CustomFieldValue | null)}
+                  {/* L'etichetta della colonna come testo vero, sopra il valore, solo dal telefono (F3, F5). */}
+                  <span data-cell-label className="hidden text-xs text-ink-muted compact:block">
+                    {c.label}
+                  </span>
+                  <span>{show({ type: c.type, config: c.config }, (r.cells[c.key] ?? null) as CustomFieldValue | null)}</span>
                 </td>
               ))}
             </tr>
@@ -109,6 +115,14 @@ export function TableEditor({
     (rows ?? []).map((r) => ({ local: r.id, id: r.id, cells: Object.fromEntries(columns.map((c) => [c.key, toCell(r.cells[c.key])])) })),
   );
   const [error, setError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  // Le righe di partenza nella forma di quelle da mandare: salvare senza modifiche non scrive (F1).
+  const initial = JSON.stringify(
+    (rows ?? []).map((r) => ({
+      id: r.id,
+      cells: Object.fromEntries(columns.filter((c) => r.cells[c.key] !== null && r.cells[c.key] !== undefined).map((c) => [c.key, r.cells[c.key]])),
+    })),
+  );
   const setCell = (i: number, key: string, v: string | string[]) => setDraft((all) => all.map((r, j) => (j === i ? { ...r, cells: { ...r.cells, [key]: v } } : r)));
   const move = (i: number, delta: -1 | 1) =>
     setDraft((all) => {
@@ -121,6 +135,9 @@ export function TableEditor({
   const save = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    // Una data scritta a metà (il browser non la legge): non diventa una cella vuota (F2, come K2 della #217).
+    const dates = [...(formRef.current?.querySelectorAll<HTMLInputElement>('input[type="date"]') ?? [])];
+    if (dates.some((d) => d.validity.badInput)) return setError(t("taskDetail.customFields.errors.invalid_value"));
     const out: { id?: string; cells: Record<string, CustomFieldValue> }[] = [];
     for (const r of draft) {
       const cells: Record<string, CustomFieldValue> = {};
@@ -131,6 +148,8 @@ export function TableEditor({
       }
       out.push({ ...(r.id ? { id: r.id } : {}), cells });
     }
+    // Niente di cambiato (id, ordine, celle): niente da scrivere, e la bozza di Claude resta (F1).
+    if (JSON.stringify(out) === initial) return onCancel();
     const failed = await onSave(out);
     if (failed) setError(failed);
   };
@@ -171,8 +190,10 @@ export function TableEditor({
         );
       case "multi_choice": {
         const picked = Array.isArray(value) ? value : [];
+        // Un fieldset con la sua legenda, mai dentro un'etichetta (F4).
         return (
-          <fieldset aria-label={label} className="flex flex-col gap-1">
+          <fieldset aria-label={label} className="flex min-w-0 flex-col gap-1">
+            <legend className="text-xs text-ink-muted">{c.label}</legend>
             {(c.config.options ?? [])
               .filter((o) => !o.archived || picked.includes(o.id))
               .map((o) => (
@@ -202,17 +223,23 @@ export function TableEditor({
     }
   };
   return (
-    <form onSubmit={(e) => void save(e)} className="flex flex-col gap-2 rounded-md bg-ink/4 p-2">
+    <form ref={formRef} onSubmit={(e) => void save(e)} className="flex flex-col gap-2 rounded-md bg-ink/4 p-2">
       <ol aria-label={t("taskDetail.customFields.table.rows", { field: field.label })} className="flex flex-col gap-2">
         {draft.map((r, i) => (
           <li key={r.local} aria-label={t("taskDetail.customFields.table.row", { n: i + 1 })} className="flex flex-col gap-2 rounded-md border border-rule p-2">
             <div className="grid grid-cols-2 gap-2 compact:grid-cols-1">
-              {columns.map((c) => (
-                <label key={c.id} className="flex min-w-0 flex-col gap-1 text-xs text-ink-muted">
-                  <span aria-hidden="true">{c.label}</span>
-                  {control(c, i, r.cells[c.key] ?? "")}
-                </label>
-              ))}
+              {columns.map((c) =>
+                c.type === "multi_choice" ? (
+                  <div key={c.id} className="min-w-0">
+                    {control(c, i, r.cells[c.key] ?? "")}
+                  </div>
+                ) : (
+                  <label key={c.id} className="flex min-w-0 flex-col gap-1 text-xs text-ink-muted">
+                    <span aria-hidden="true">{c.label}</span>
+                    {control(c, i, r.cells[c.key] ?? "")}
+                  </label>
+                ),
+              )}
             </div>
             <div className="flex flex-wrap justify-end gap-1">
               <button type="button" className={`${ghostButton} compact:min-h-11`} aria-label={t("taskDetail.customFields.table.moveUp", { n: i + 1 })} disabled={i === 0} onClick={() => move(i, -1)}>

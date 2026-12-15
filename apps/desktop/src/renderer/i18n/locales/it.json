@@ -14830,7 +14830,11 @@
       "archiveColumn": "Archivia {{label}}",
       "removeColumn": "Togli {{label}}",
       "archiveColumnHint": "Una colonna che esiste già si archivia: le sue celle restano salvate, fuori dalla vista. Tipo e chiave di una colonna non cambiano.",
-      "columnOptions": "Opzioni di {{label}}, una per riga"
+      "columnOptions": "Opzioni di {{label}}, una per riga",
+      "columnProblem": {
+        "duplicate": "Un'altra colonna ha già questo nome.",
+        "noOptions": "Una colonna a scelta vuole almeno un'opzione."
+      }
     },
     "cancel": "Annulla",
     "create": "Crea",
