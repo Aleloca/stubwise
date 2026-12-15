@@ -76,8 +76,9 @@ ANTENATO (catena dei `parent`) ha un bloccante aperto. Una sola funzione SQL,
 catena dei padri. Restituisce il primo bloccante aperto, nell'ordine «prima i
 diretti, poi l'antenato più vicino».
 
-**D3 · Dove sta la regola.** *Proposta:* un trigger nel DB,
-`tickets_open_blocker` (BEFORE UPDATE OF `status_id`), come AUTORITÀ: con un
+**D3 · Dove sta la regola.** *Proposta (corretta da C1):* un trigger nel DB,
+`tickets_open_blocker` (AFTER UPDATE FOR EACH ROW, senza lista di colonne),
+come AUTORITÀ: con un
 bloccante aperto alza un SQLSTATE nostro (`SW409`, nome `blocked_by_open`).
 In più, una verifica preventiva con la stessa funzione nei due scrittori
 delle persone (`applyTaskPatch`, `patchTicket`) e in `startRun`, per un 409
@@ -202,6 +203,41 @@ Rollback d'immagine: il server di prima non conosce il 409 né `startDate`,
 ma il trigger resta e un suo PATCH bloccato diventerebbe un 500. È sicuro
 solo togliendo prima il trigger (`DROP TRIGGER tickets_open_blocker`); la
 colonna e l'indice possono restare. Lo scrivo per la tua voce.
+
+## Correzioni di 46 all'approvazione (15 dic 2026)
+
+D1–D12 approvate, con queste correzioni:
+
+- **C1 (D3), il trigger è AFTER UPDATE FOR EACH ROW, senza lista di
+  colonne.** Confronta la famiglia di OLD.status_id e di NEW.status_id
+  FINALI, dopo tutti i trigger BEFORE, e alza `SW409`.
+  - Nota: l'enum `status` e `tickets_status_sync` non ci sono più (la 0245 li
+    ha tolti). Resta però uno scrittore che non nomina `status_id` nel SET: il
+    cambio di progetto, dove `tickets_state` rimappa lo stato per ruolo. Il
+    test usa quello (un `UPDATE … SET project_id` che porta la task in una
+    famiglia diversa), più un trigger BEFORE di prova che riscrive
+    `status_id`.
+- **C2 (D4), le altre porte.**
+  - Automazioni: oggi nessun effetto (`effects.ts`) cambia lo stato. La
+    regola per il futuro va nell'invariante, con un test sul sorgente:
+    `SW409` da un effetto diventa un fallimento del passo con la ragione
+    leggibile (`blocked_by_open`), senza ritentativi.
+  - Trasloco di progetto: nessuna rotta oggi; il trigger `tickets_state`
+    rimappa per ruolo. Con l'AFTER trigger, una rimappatura nella stessa
+    famiglia non è una transizione; in un'altra famiglia è soggetta alla
+    regola.
+  - «Già fatta»: crea task NATE chiuse (INSERT, nessun legame), non chiude
+    voci esistenti. Se un giorno chiuderà una voce esistente, sarà soggetta
+    alla regola come `applyClosure` (invariante).
+- **C3 (D5), `held_reason = 'blocked'`.** È un valore nuovo dell'enum
+  `held_reason` (`ADD VALUE` in uno statement a sé) e di `heldReasonSchema`.
+  Rollback: prima della discesa si contano e si chiudono i job `held`
+  `blocked` (query nella voce del deploy-log).
+- **C4 (D6).** Le query dei duplicati di `parent` e dei cicli esistenti sono
+  andate a 46, che le lancia in produzione prima del merge.
+- **C5 (D4).** `reopenClosure` è esente perché è l'ANNULLAMENTO di una
+  chiusura: rimette lo stato di prima, che la task aveva già. Va scritto
+  nell'invariante.
 
 ## Struttura dei file (indicativa)
 
