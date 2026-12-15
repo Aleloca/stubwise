@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { personRefSchema } from "./person-ref.js";
-import { customFieldKeySchema, type CustomFieldConfig, type CustomFieldType } from "./custom-fields.js";
+import { customFieldKeySchema, type CustomFieldColumn, type CustomFieldConfig, type CustomFieldType } from "./custom-fields.js";
 
 /**
  * I valori dei campi personalizzati sulle task (Wilco 1c, 14 dic 2026; piano
@@ -21,10 +21,33 @@ export const MAX_CUSTOM_NUMBER = 1e15;
 export const MAX_CUSTOM_MULTI = 200;
 /** Le voci di una patch, al più. */
 export const MAX_CUSTOM_VALUES_PATCH = 100;
+/** Le righe di una tabella e la sua misura in JSON, al più (1e, D4). */
+export const MAX_CUSTOM_TABLE_ROWS = 500;
+export const MAX_CUSTOM_TABLE_BYTES = 256 * 1024;
 
-/** Un valore sul filo: testo, numero, sì/no, elenco di id (scelta multipla). */
-export const customFieldValueSchema = z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]);
+/** Il valore di una cella: quelli dei tipi semplici (una persona è il suo id, o un segnaposto in lettura). */
+export const customFieldCellValueSchema = z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]);
+export type CustomFieldCellValue = z.infer<typeof customFieldCellValueSchema>;
+/** Una riga di una tabella (1e, D4): l'id lo dà il server; le celle per chiave di colonna. */
+export const customFieldTableRowSchema = z.object({ id: z.string(), cells: z.record(z.string(), customFieldCellValueSchema.nullable()) });
+export type CustomFieldTableRow = z.infer<typeof customFieldTableRowSchema>;
+
+/**
+ * Un valore sul filo: testo, numero, sì/no, elenco di id (scelta multipla), le
+ * righe di una tabella (1e). ⚠️ La riga di tabella non è additiva per un
+ * client che parsa con l'unione di prima (D4, decisione di 46).
+ */
+export const customFieldValueSchema = z.union([z.string(), z.number(), z.boolean(), z.array(z.string()), z.array(customFieldTableRowSchema)]);
 export type CustomFieldValue = z.infer<typeof customFieldValueSchema>;
+/** Lo stesso in INGRESSO: le righe nuove di una tabella senza `id`. */
+export const customFieldValueInputSchema = z.union([
+  z.string(),
+  z.number(),
+  z.boolean(),
+  z.array(z.string()),
+  z.array(z.object({ id: z.string().optional(), cells: z.record(z.string(), customFieldCellValueSchema.nullable()) })),
+]);
+export type CustomFieldValueInput = z.infer<typeof customFieldValueInputSchema>;
 
 const httpUrl = (max: number) =>
   z
@@ -83,7 +106,7 @@ const distinctKeys = (keys: string[]) => new Set(keys).size === keys.length;
 /** `PATCH /api/tasks/:ticketId/fields` (D3): per chiave, solo le mandate; `null` toglie. Tutto o niente. */
 export const setCustomFieldValuesBodySchema = z.object({
   values: z
-    .array(z.object({ key: customFieldKeySchema, value: customFieldValueSchema.nullable() }))
+    .array(z.object({ key: customFieldKeySchema, value: customFieldValueInputSchema.nullable() }))
     .min(1)
     .max(MAX_CUSTOM_VALUES_PATCH)
     .refine((v) => distinctKeys(v.map((e) => e.key)), { message: "keys must be distinct" }),
@@ -176,7 +199,15 @@ function isIsoDate(v: string): boolean {
   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
 }
 
-export type ValueCheck = { ok: true; value: CustomFieldValue | null } | { ok: false; reason: "invalid_value" | "unknown_option" };
+/**
+ * L'esito del controllo: il valore normalizzato e le persone NUOVE (non già
+ * nel valore di prima) che chi scrive deve far verificare (1e, D1: la regola
+ * vuole il database, sta nel server e nel finto).
+ */
+export type ValueCheck = { ok: true; value: CustomFieldValue | null; personIds: string[] } | { ok: false; reason: "invalid_value" | "unknown_option" };
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const randomId = () => globalThis.crypto.randomUUID();
 
 /**
  * Un valore per un campo (D2), dalla scrittura (`value`) e da quello che c'era
@@ -188,8 +219,16 @@ export function checkCustomFieldValue(
   field: { type: CustomFieldType; config: CustomFieldConfig },
   value: unknown,
   current: unknown,
+  opts: { newId?: () => string } = {},
 ): ValueCheck {
-  const bad: ValueCheck = { ok: false, reason: "invalid_value" };
+  const r = checkScalarOrTable(field, value, current, opts.newId ?? randomId);
+  return r.ok ? { ...r, personIds: r.personIds ?? [] } : r;
+}
+
+type Inner = { ok: true; value: CustomFieldValue | null; personIds?: string[] } | { ok: false; reason: "invalid_value" | "unknown_option" };
+
+function checkScalarOrTable(field: { type: CustomFieldType; config: CustomFieldConfig }, value: unknown, current: unknown, newId: () => string): Inner {
+  const bad: Inner = { ok: false, reason: "invalid_value" };
   if (value === null) return { ok: true, value: null };
   const optionOk = (id: string, had: readonly unknown[]) => {
     const o = (field.config.options ?? []).find((x) => x.id === id);
@@ -226,5 +265,112 @@ export function checkCustomFieldValue(
       const had = Array.isArray(current) ? current : [];
       return ids.every((id) => optionOk(id, had)) ? { ok: true, value: ids } : { ok: false, reason: "unknown_option" };
     }
+    case "person":
+      // Un uuid; un segnaposto `hidden-…` non lo è (D3). Il valore di prima non si riverifica (D1).
+      if (typeof value !== "string" || !UUID_RE.test(value)) return bad;
+      return { ok: true, value, personIds: value === current ? [] : [value] };
+    case "table":
+      return checkTable(field.config.columns ?? [], value, current, newId);
   }
+}
+
+const cellsOf = (row: unknown): Record<string, unknown> =>
+  row && typeof row === "object" && (row as { cells?: unknown }).cells && typeof (row as { cells: unknown }).cells === "object"
+    ? ((row as { cells: Record<string, unknown> }).cells)
+    : {};
+
+/** Le righe di un valore salvato (una tabella), o nessuna. */
+function rowsOf(v: unknown): { id: string; cells: Record<string, unknown> }[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((r): r is { id: string; cells: Record<string, unknown> } => !!r && typeof r === "object" && typeof (r as { id?: unknown }).id === "string").map((r) => ({ id: r.id, cells: cellsOf(r) }));
+}
+
+/**
+ * Una tabella (1e, D4): righe nell'ordine mandato; una riga col suo `id` lo
+ * tiene (un id che il valore non ha, o ripetuto, è `invalid_value`), una senza
+ * ne prende uno nuovo. Ogni cella passa il controllo del tipo della colonna
+ * VIVA, con la cella di prima della stessa riga come `current`; una chiave di
+ * colonna archiviata o sconosciuta è `invalid_value`, e le celle delle
+ * archiviate restano dal valore di prima. Nessuna riga = togliere.
+ */
+function checkTable(columns: CustomFieldColumn[], value: unknown, current: unknown, newId: () => string): Inner {
+  const bad: Inner = { ok: false, reason: "invalid_value" };
+  if (!Array.isArray(value)) return bad;
+  if (value.length === 0) return { ok: true, value: null };
+  if (value.length > MAX_CUSTOM_TABLE_ROWS) return bad;
+  const live = new Map(columns.filter((c) => !c.archived).map((c) => [c.key, c]));
+  const archivedKeys = new Set(columns.filter((c) => c.archived).map((c) => c.key));
+  const before = new Map(rowsOf(current).map((r) => [r.id, r]));
+  // Le persone già nella colonna (in qualunque riga) non si riverificano (D1).
+  const hadPeople = new Map<string, Set<string>>();
+  for (const r of before.values()) for (const [k, v] of Object.entries(r.cells)) if (typeof v === "string") hadPeople.set(k, (hadPeople.get(k) ?? new Set()).add(v));
+  const seen = new Set<string>();
+  const people = new Set<string>();
+  const rows: CustomFieldTableRow[] = [];
+  for (const raw of value) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return bad;
+    const { id, cells } = raw as { id?: unknown; cells?: unknown };
+    if (cells !== undefined && (cells === null || typeof cells !== "object" || Array.isArray(cells))) return bad;
+    let rowId: string;
+    if (id === undefined) rowId = newId();
+    else {
+      if (typeof id !== "string" || !before.has(id) || seen.has(id)) return bad;
+      rowId = id;
+    }
+    seen.add(rowId);
+    const prev = before.get(rowId)?.cells ?? {};
+    const out: Record<string, CustomFieldCellValue | null> = {};
+    for (const [k, v] of Object.entries((cells ?? {}) as Record<string, unknown>)) {
+      const col = live.get(k);
+      if (!col) return bad;
+      const r = checkScalarOrTable({ type: col.type, config: col.config }, v === undefined ? null : v, prev[k] ?? null, newId);
+      if (!r.ok) return r;
+      if (r.value === null) continue;
+      out[k] = r.value as CustomFieldCellValue;
+      if (col.type === "person" && !hadPeople.get(k)?.has(r.value as string)) people.add(r.value as string);
+    }
+    for (const k of archivedKeys) if (prev[k] !== undefined && prev[k] !== null) out[k] = prev[k] as CustomFieldCellValue;
+    rows.push({ id: rowId, cells: out });
+  }
+  if (JSON.stringify(rows).length > MAX_CUSTOM_TABLE_BYTES) return bad;
+  return { ok: true, value: rows, personIds: [...people] };
+}
+
+/**
+ * Il valore come lo vede chi legge (1e, D4): di una tabella, senza le celle
+ * delle colonne archiviate (restano salvate). Gli altri tipi così come sono.
+ */
+export function visibleCustomFieldValue(field: { type: CustomFieldType; config: CustomFieldConfig }, value: unknown): unknown {
+  if (field.type !== "table" || !Array.isArray(value)) return value;
+  const live = new Set((field.config.columns ?? []).filter((c) => !c.archived).map((c) => c.key));
+  return rowsOf(value).map((r) => ({ id: r.id, cells: Object.fromEntries(Object.entries(r.cells).filter(([k]) => live.has(k))) }));
+}
+
+/** Gli id di persona di un valore (un campo persona, le celle persona di una tabella): quelli da mascherare. */
+export function personIdsOfValue(field: { type: CustomFieldType; config: CustomFieldConfig }, value: unknown): string[] {
+  if (field.type === "person") return typeof value === "string" ? [value] : [];
+  if (field.type !== "table") return [];
+  const keys = new Set((field.config.columns ?? []).filter((c) => c.type === "person").map((c) => c.key));
+  return rowsOf(value).flatMap((r) => Object.entries(r.cells).filter(([k, v]) => keys.has(k) && typeof v === "string").map(([, v]) => v as string));
+}
+
+/** Lo stesso valore con gli id di persona passati da `map` (il segnaposto di chi guarda, D2). */
+export function mapPersonIdsOfValue<T>(field: { type: CustomFieldType; config: CustomFieldConfig }, value: T, map: (id: string) => string): T {
+  if (field.type === "person") return (typeof value === "string" ? map(value) : value) as T;
+  if (field.type !== "table" || !Array.isArray(value)) return value;
+  const keys = new Set((field.config.columns ?? []).filter((c) => c.type === "person").map((c) => c.key));
+  return rowsOf(value).map((r) => ({
+    id: r.id,
+    cells: Object.fromEntries(Object.entries(r.cells).map(([k, v]) => [k, keys.has(k) && typeof v === "string" ? map(v) : v])),
+  })) as T;
+}
+
+/**
+ * Cosa scrive la storia di un cambio (1e, D6): di una tabella i conteggi
+ * delle righe (i valori pesano fino a 256 KB per lato), degli altri tipi i
+ * valori.
+ */
+export function customFieldChangeValues(type: CustomFieldType, from: unknown, to: unknown): { from: unknown; to: unknown } | { fromRows: number; toRows: number } {
+  if (type === "table") return { fromRows: rowsOf(from).length, toRows: rowsOf(to).length };
+  return { from: from ?? null, to: to ?? null };
 }

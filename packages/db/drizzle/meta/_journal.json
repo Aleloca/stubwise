@@ -1842,6 +1842,13 @@
       "when": 1807574400000,
       "tag": "0268_custom_field_values_milestones",
       "breakpoints": true
+    },
+    {
+      "idx": 269,
+      "version": "7",
+      "when": 1807660800000,
+      "tag": "0269_custom_field_person_table",
+      "breakpoints": true
     }
   ]
 }

@@ -47,7 +47,7 @@ describe("schemi dei campi personalizzati", () => {
 
   it("il campo: tipi della 1b soli, chiave nel formato; la PATCH non porta tipo né chiave", () => {
     expect(createCustomFieldBodySchema.safeParse({ groupId: G, label: "Prezzo", type: "currency" }).success).toBe(true);
-    expect(createCustomFieldBodySchema.safeParse({ groupId: G, label: "Tabella", type: "table" }).success).toBe(false);
+    expect(createCustomFieldBodySchema.safeParse({ groupId: G, label: "Azienda", type: "company" }).success).toBe(false);
     expect(createCustomFieldBodySchema.safeParse({ groupId: G, label: "X", type: "text", key: "Prezzo" }).success).toBe(false);
     expect(updateCustomFieldBodySchema.parse({ type: "number", key: "x" } as never)).toEqual({});
   });
