@@ -32,7 +32,7 @@
  */
 
 import { eq } from "drizzle-orm";
-import { milestones, ticketEvents, tickets, users, ticketColumns, roleUpdate, type Db, type Ticket } from "@stubwise/db";
+import { blockerOfTransition, milestones, roleUpdate, statusIdForRole, ticketColumns, ticketEvents, tickets, users, type Db, type Ticket } from "@stubwise/db";
 import { addTaskTypeChange, taskTypeWrite } from "./task-types.js";
 
 /** `Db` o una transazione drizzle già aperta dal chiamante. */
@@ -49,11 +49,18 @@ export type TicketPatch = Partial<
   >
 >;
 
-export type PatchTicketError = "assignee_not_found" | "user_deactivated" | "ticket_not_found" | "milestone_cross_project" | "invalid_task_type";
+export type PatchTicketError =
+  | "assignee_not_found"
+  | "user_deactivated"
+  | "ticket_not_found"
+  | "milestone_cross_project"
+  | "invalid_task_type"
+  /** Un bloccante aperto: il ruolo porterebbe la task in active o closed (Wilco 2, D1–D3). */
+  | "blocked_by_open";
 
 export type PatchTicketResult =
   | { ok: true; ticket: Ticket; events: PendingEvent[] }
-  | { ok: false; error: PatchTicketError };
+  | { ok: false; error: PatchTicketError; blockerId?: string };
 
 export interface PatchTicketInput {
   ticketId: string;
@@ -211,6 +218,16 @@ export async function patchTicket(
   Object.assign(updates, taskType.set);
 
   if (Object.keys(updates).length === 0 && patch.status === undefined) return { ok: true, ticket: current, events: [] };
+
+  // Wilco 2 (D3): la verifica preventiva del blocco sullo stato che il ruolo raggiungerebbe; l'autorità resta il trigger.
+  if (patch.status !== undefined) {
+    const [target] = await tx
+      .select({ id: statusIdForRole(patch.status) })
+      .from(tickets)
+      .where(eq(tickets.id, ticketId));
+    const blockerId = target ? await blockerOfTransition(tx, ticketId, current.statusId, target.id) : null;
+    if (blockerId) return { ok: false, error: "blocked_by_open", blockerId };
+  }
 
   const events = diffTicketEvents(current, updates);
 

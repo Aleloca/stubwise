@@ -71,6 +71,20 @@ describe("TaskTimeline", () => {
     expect(dot).toHaveAttribute("data-shape", "point");
   });
 
+  it("Wilco 2 (D10): con la data di inizio la barra va dall'inizio alla scadenza; col solo inizio è un punto «starts»", async () => {
+    const tasks = [
+      // La settimana pianificata non conta più quando c'è l'inizio.
+      makeTask({ ...base, id: "s", code: "MKX-911", title: "Started", plannedWeek: "2026-W44", startDate: "2026-10-28", dueDate: "2026-11-03" }),
+      makeTask({ ...base, id: "o", code: "MKX-912", title: "Start only", startDate: "2026-10-30" }),
+    ];
+    renderWithData(<Harness tasks={tasks} />, { personId: "p-giulia" });
+    const bar = await screen.findByRole("button", { name: /^MKX-911 Started, from/ });
+    expect(bar).toHaveAttribute("data-shape", "bar");
+    // mer 28 ott → mar 3 nov: 7 giorni.
+    expect(bar.dataset.days).toBe("7");
+    expect(screen.getByRole("button", { name: /^MKX-912 Start only, starts/ })).toHaveAttribute("data-shape", "point");
+  });
+
   it("una task con la sola settimana è un punto; senza date finisce in «No dates»", async () => {
     const onOpen = vi.fn();
     const tasks = [

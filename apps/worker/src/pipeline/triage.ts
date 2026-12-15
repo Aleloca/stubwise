@@ -5,7 +5,7 @@ import {
   projects,
   recordTicketStatusChange,
   tickets,
-  type Db, ticketStatusSql, roleUpdate } from "@stubwise/db";
+  type Db, ticketStatusSql, roleUpdate, openBlockerOf } from "@stubwise/db";
 import { t } from "@stubwise/i18n";
 import type { AgentSegmentLabel, TicketType } from "@stubwise/shared";
 import { and, desc, eq, ne } from "drizzle-orm";
@@ -570,13 +570,13 @@ export async function runTriage(deps: TriageDeps, job: AiJob): Promise<TriageOut
       // duplicateOf è sempre valorizzato qui (validato nel loop sopra).
       const target = duplicateOf as Ticket;
       // Commento + chiusura del ticket nella stessa transazione: o il
-      // ticket risulta chiuso CON la spiegazione, o niente.
-      await db.transaction(async (tx) => {
-        await tx.insert(comments).values({
-          ticketId: ticket.id,
-          authorType: "ai",
-          body: t(lang, "comment.triageDuplicate", { number: target.number, title: target.title }),
-        });
+      // ticket risulta chiuso CON la spiegazione, o niente. Wilco 2 (review
+      // della #220, B5): PRIMA si guarda il blocco vero; con un bloccante
+      // aperto il duplicato resta aperto, senza il commento «duplicato di»,
+      // e lo dice il log del job col motivo.
+      const blocked = await db.transaction(async (tx) => {
+        const blocker = await openBlockerOf(tx, ticket.id);
+        if (blocker) return blocker;
         const [before] = await tx
           .select({ status: ticketStatusSql })
           .from(tickets)
@@ -594,10 +594,18 @@ export async function runTriage(deps: TriageDeps, job: AiJob): Promise<TriageOut
             actorId: null,
           });
         }
+        await tx.insert(comments).values({
+          ticketId: ticket.id,
+          authorType: "ai",
+          body: t(lang, "comment.triageDuplicate", { number: target.number, title: target.title }),
+        });
+        return null;
       });
       const closed = await completeJob(db, job.id, {
         status: "skipped",
-        log: `[triage] decisione: duplicato di #${target.number}, ticket chiuso`,
+        log: blocked
+          ? `[triage] decisione: duplicato di #${target.number}, ma il ticket ha un bloccante aperto (${blocked.blockerId}) e resta aperto`
+          : `[triage] decisione: duplicato di #${target.number}, ticket chiuso`,
       });
       if (!closed) {
         await appendLog(db, job.id, "[triage] ownership persa dopo la chiusura del duplicato");

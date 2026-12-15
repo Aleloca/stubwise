@@ -254,19 +254,28 @@ export function RadioItem({
   checked,
   onSelect,
   children,
+  disabled = false,
+  reason,
 }: {
   checked: boolean;
   onSelect: () => void;
   children: ReactNode;
+  /** Spenta (Wilco 2: uno stato che il blocco vero non lascia raggiungere), col motivo. */
+  disabled?: boolean;
+  reason?: string;
 }) {
   return (
     <button
       type="button"
       role="menuitemradio"
       aria-checked={checked}
+      // Spenta con `aria-disabled`, non col `disabled` nativo (review della #220, D4): le frecce la
+      // attraversano e il motivo resta leggibile; il click non fa niente.
+      aria-disabled={disabled || undefined}
+      title={disabled ? reason : undefined}
       tabIndex={-1}
-      onClick={onSelect}
-      className={itemClass}
+      onClick={disabled ? undefined : onSelect}
+      className={`${itemClass} aria-disabled:cursor-not-allowed aria-disabled:text-ink-faint aria-disabled:hover:bg-transparent`}
     >
       <RadioDot checked={checked} />
       {children}

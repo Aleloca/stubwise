@@ -165,7 +165,7 @@ function LinkedTasks({ task, canEdit }: { task: Task; canEdit: boolean }) {
                 <button
                   type="button"
                   onClick={() => open(other.code)}
-                  className="-mx-1.5 flex min-h-7 min-w-0 flex-1 items-baseline gap-2 rounded-md px-1.5 text-left hover:bg-ink/6"
+                  className="-mx-1.5 flex min-h-7 min-w-0 flex-1 items-baseline gap-2 rounded-md px-1.5 text-left hover:bg-ink/6 compact:min-h-11 compact:items-center"
                 >
                   <span className="num shrink-0 text-xs font-semibold text-ink-muted">
                     {other.code}

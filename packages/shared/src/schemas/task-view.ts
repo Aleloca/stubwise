@@ -168,6 +168,15 @@ export const taskViewSchema = z.object({
   followerIds: z.array(personRefSchema).default([]),
   size: taskSizeSchema.nullable(),
   dueDate: z.string().nullable().default(null),
+  /** La data di inizio (Wilco 2, D9): mai dopo la scadenza. Additivo. */
+  startDate: z.string().nullable().default(null),
+  /**
+   * Il blocco vero (Wilco 2, D8): il primo bloccante APERTO, suo o di un
+   * antenato. `taskId` null se chi guarda non vede il bloccante; `viaParentId`
+   * l'antenato da cui eredita (null se diretto, o se chi guarda non lo vede).
+   * Con un blocco la task non entra in uno stato active né closed. Additivo.
+   */
+  blockedBy: z.object({ taskId: z.string().uuid().nullable(), viaParentId: z.string().uuid().nullable() }).nullable().default(null),
   /** Fetta 2. */
   plannedWeek: z.string().nullable().default(null),
   /** Fetta 2. */
@@ -544,6 +553,8 @@ export const taskPatchSchema = z
     assigneeId: z.string().uuid().nullable(),
     size: taskSizeSchema.nullable(),
     dueDate: z.string().date().nullable(),
+    /** La data di inizio (Wilco 2): mai dopo la scadenza (400 `start_after_due`). */
+    startDate: z.string().date().nullable(),
     milestoneId: z.string().uuid().nullable(),
     /** Fetta 2: la settimana pianificata (il server la salva come lunedì). */
     plannedWeek: isoWeekSchema.nullable(),

@@ -94,12 +94,15 @@ const WRITE_ERRORS: Record<TaskWriteError, string> = {
   claude_assign_forbidden: "Assigning Claude starts the work: it needs permission to start runs in this project",
   invalid_client: "Choose an active client of this project",
   invalid_task_type: "Choose an active task type of this project, on an activity",
+  start_after_due: "The start date can't come after the due date",
+  blocked_by_open: "Blocked by a task that is still open",
 };
 
 /** Un errore di scrittura: 403 per «assegnare Claude» senza `runs.start`, altrimenti lo status dato. */
-function writeError(reply: FastifyReply, error: TaskWriteError, status: 400 | 409): FastifyReply {
-  const code = error === "claude_assign_forbidden" ? 403 : error === "user_deactivated" ? 422 : status;
-  return apiError(reply, code, error, WRITE_ERRORS[error]);
+function writeError(reply: FastifyReply, error: TaskWriteError, status: 400 | 409, message?: string): FastifyReply {
+  // Il blocco vero è sempre un 409 (Wilco 2, D3), col messaggio che nomina il bloccante solo a chi lo vede.
+  const code = error === "claude_assign_forbidden" ? 403 : error === "user_deactivated" ? 422 : error === "blocked_by_open" ? 409 : status;
+  return apiError(reply, code, error, message ?? WRITE_ERRORS[error]);
 }
 
 const bulkForbiddenSchema = z.object({ code: z.string(), message: z.string(), codes: z.array(z.string()) });
@@ -239,6 +242,8 @@ export async function taskRoutes(instance: FastifyInstance): Promise<void> {
           200: z.array(taskViewSchema),
           400: errorSchema,
           404: errorSchema,
+          // Wilco 2 (D3): una task bloccata ferma la patch di massa intera.
+          409: errorSchema,
           401: errorSchema,
           403: bulkForbiddenSchema,
         },
@@ -261,7 +266,7 @@ export async function taskRoutes(instance: FastifyInstance): Promise<void> {
           if (result.error === "claude_assign_forbidden") {
             return reply.code(403).send({ code: result.error, message: WRITE_ERRORS[result.error], codes: [] });
           }
-          return writeError(reply, result.error, 400);
+          return writeError(reply, result.error, 400, "message" in result ? result.message : undefined);
       }
     },
   );
@@ -352,12 +357,13 @@ export async function taskRoutes(instance: FastifyInstance): Promise<void> {
       schema: {
         params: ticketParamsSchema,
         body: taskPatchSchema,
-        response: { 200: taskViewSchema, 400: errorSchema, 404: errorSchema, ...authErrorResponses },
+        // 409 `blocked_by_open` (Wilco 2, D3): un bloccante aperto, la task non entra in active né closed.
+        response: { 200: taskViewSchema, 400: errorSchema, 404: errorSchema, 409: errorSchema, ...authErrorResponses },
       },
     },
     async (request, reply) => {
       const result = await updateTask(app.db, request.user!, request.params.ticketId, request.body, claudeStart(app, request));
-      if (!result.ok) return writeError(reply, result.error, 400);
+      if (!result.ok) return writeError(reply, result.error, 400, result.message);
       return result.task;
     },
   );

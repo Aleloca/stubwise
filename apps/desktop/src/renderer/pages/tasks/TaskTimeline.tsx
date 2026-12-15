@@ -32,16 +32,21 @@ const addDays = (date: string, n: number) =>
 
 type Shape =
   | { kind: "bar"; start: string; endExclusive: string }
-  | { kind: "point"; at: string; by: "due" | "week" };
+  | { kind: "point"; at: string; by: "due" | "week" | "start" };
 
 /**
- * La forma di una task sull'asse: barra dal lunedì della settimana
- * pianificata alla scadenza compresa (lunghezza = durata esatta, in giorni),
- * punto se ha una data sola, niente se non ne ha. Una scadenza prima della
- * settimana non capovolge la barra: va dalla prima data all'ultima.
+ * La forma di una task sull'asse. Con la data di inizio (Wilco 2, D10): la
+ * barra dall'inizio alla scadenza compresa, o un punto «inizia» se c'è solo
+ * l'inizio. Senza: barra dal lunedì della settimana pianificata alla scadenza
+ * compresa (lunghezza = durata esatta, in giorni), punto se ha una data sola,
+ * niente se non ne ha. Una scadenza prima della settimana non capovolge la
+ * barra: va dalla prima data all'ultima.
  */
 function shapeOf(task: Task): Shape | null {
   const { plannedWeek: week, dueDate: due } = task;
+  const start = task.startDate ?? null;
+  if (start && due) return { kind: "bar", start, endExclusive: addDays(due, 1) };
+  if (start) return { kind: "point", at: start, by: "start" };
   if (week && due) {
     const monday = mondayOf(week);
     const start = due < monday ? due : monday;
@@ -120,7 +125,9 @@ function TimelineItem({
     name =
       shape.by === "due"
         ? t("tasks.timeline.pointDue", { code: task.code, title: task.title, date: date(shape.at) })
-        : t("tasks.timeline.pointWeek", {
+        : shape.by === "start"
+          ? t("tasks.timeline.pointStart", { code: task.code, title: task.title, date: date(shape.at) })
+          : t("tasks.timeline.pointWeek", {
             code: task.code,
             title: task.title,
             week: shortWeek(task.plannedWeek!),
@@ -135,7 +142,7 @@ function TimelineItem({
       data-timeline-row={task.code}
       data-current={current ? "" : undefined}
       title={deptLabel}
-      className={`group/row relative h-9 border-b border-rule/60 ${current ? "bg-ink/6" : "hover:bg-ink/4"}`}
+      className={`group/row relative h-9 border-b border-rule/60 compact:h-12 ${current ? "bg-ink/6" : "hover:bg-ink/4"}`}
     >
       <span className="sticky left-0 z-[1] block h-full w-1">
         <DeptStrip departmentId={task.departmentId} />
@@ -150,7 +157,7 @@ function TimelineItem({
         title={outside ? `${task.title} · ${outside}` : task.title}
         onClick={() => onOpen(task)}
         style={{ left, width: inside ? width : undefined, minWidth: width }}
-        className={`absolute top-1.5 z-[3] flex h-6 items-center gap-2 text-left outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${tone}`}
+        className={`absolute top-1.5 z-[3] flex h-6 items-center gap-2 text-left outline-none compact:top-0.5 compact:h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${tone}`}
       >
         {shape.kind === "bar" ? (
           <span

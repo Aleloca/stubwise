@@ -1,3 +1,4 @@
+import { useBlockedReason } from "../../tasks-ui/blocked";
 import { Link } from "@tanstack/react-router";
 import { featureIntegrated } from "../../data/integration";
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -236,8 +237,12 @@ function LabelsField({ task, canEdit }: { task: Task; canEdit: boolean }) {
   );
 }
 
-/** La scadenza: il calendario del sistema, con il tema dell'app (`color-scheme`). */
-function DueField({ task, canEdit }: { task: Task; canEdit: boolean }) {
+/**
+ * La scadenza, o la data di inizio (Wilco 2, D9: mai dopo la scadenza; il
+ * rifiuto lo dice l'avviso): il calendario del sistema, con il tema dell'app
+ * (`color-scheme`). Solo la scadenza può essere «in ritardo».
+ */
+function DueField({ task, canEdit, kind = "due" }: { task: Task; canEdit: boolean; kind?: "due" | "start" }) {
   // «Oggi» avanza nella build app: a mezzanotte si ridisegna.
   useToday();
   const { t, i18n } = useTranslation();
@@ -245,20 +250,23 @@ function DueField({ task, canEdit }: { task: Task; canEdit: boolean }) {
   const change = useInlineUpdate();
   const statuses = useProjectStatuses(task.projectId).data;
   const closed = statuses?.find((s) => s.id === task.statusId)?.family === "closed";
-  const overdue = !!task.dueDate && task.dueDate < TODAY && !closed;
-  const label = t("taskDetail.fields.due");
+  const date = kind === "due" ? task.dueDate : (task.startDate ?? null);
+  const key = kind === "due" ? "dueDate" : "startDate";
+  const none = t(kind === "due" ? "taskDetail.fields.noDue" : "taskDetail.fields.noStart");
+  const overdue = kind === "due" && !!date && date < TODAY && !closed;
+  const label = t(kind === "due" ? "taskDetail.fields.due" : "taskDetail.fields.start");
   if (!canEdit) {
     return (
       <Field label={label}>
-        {task.dueDate ? (
-          <DueDate date={task.dueDate} overdue={overdue} />
+        {date ? (
+          <DueDate date={date} overdue={overdue} />
         ) : (
-          <Static>{muted(t("taskDetail.fields.noDue"))}</Static>
+          <Static>{muted(none)}</Static>
         )}
       </Field>
     );
   }
-  const value = task.dueDate ? formatDue(task.dueDate, i18n.language) : null;
+  const value = date ? formatDue(date, i18n.language) : null;
   // Il valore si mostra come nelle righe («Oct 24», nella lingua dell'app);
   // il calendario è quello del sistema, aperto dal bottone.
   const openPicker = () => {
@@ -278,7 +286,7 @@ function DueField({ task, canEdit }: { task: Task; canEdit: boolean }) {
           onClick={openPicker}
           aria-label={t("taskDetail.fields.change", {
             field: label,
-            value: value ?? t("taskDetail.fields.noDue"),
+            value: value ?? none,
           })}
           className={`${fieldButton} group/field`}
         >
@@ -290,17 +298,17 @@ function DueField({ task, canEdit }: { task: Task; canEdit: boolean }) {
               {overdue && <span className="text-xs">· {t("taskDetail.fields.overdue")}</span>}
             </span>
           ) : (
-            muted(t("taskDetail.fields.noDue"))
+            muted(none)
           )}
           {hoverChevron}
         </button>
-        {task.dueDate && (
+        {date && (
           <button
             type="button"
-            aria-label={t("taskDetail.fields.clearDue")}
-            title={t("taskDetail.fields.clearDue")}
-            onClick={() => change(task, { dueDate: null })}
-            className="ml-1.5 grid size-6 place-items-center rounded-md text-ink-faint hover:bg-ink/6 hover:text-ink"
+            aria-label={t(kind === "due" ? "taskDetail.fields.clearDue" : "taskDetail.fields.clearStart")}
+            title={t(kind === "due" ? "taskDetail.fields.clearDue" : "taskDetail.fields.clearStart")}
+            onClick={() => change(task, { [key]: null })}
+            className="ml-1.5 grid size-6 place-items-center rounded-md text-ink-faint hover:bg-ink/6 hover:text-ink compact:size-11"
           >
             <CloseIcon size={12} />
           </button>
@@ -310,8 +318,12 @@ function DueField({ task, canEdit }: { task: Task; canEdit: boolean }) {
           type="date"
           tabIndex={-1}
           aria-hidden="true"
-          value={task.dueDate ?? ""}
-          onChange={(e) => change(task, { dueDate: e.target.value || null })}
+          value={date ?? ""}
+          // Review della #220, D10: il calendario non offre un inizio dopo la scadenza, né il contrario.
+          data-date-input={kind}
+          {...(kind === "start" && task.dueDate ? { max: task.dueDate } : {})}
+          {...(kind === "due" && task.startDate ? { min: task.startDate } : {})}
+          onChange={(e) => change(task, { [key]: e.target.value || null })}
           className="pointer-events-none absolute bottom-0 left-0 h-0 w-0 opacity-0"
         />
       </span>
@@ -349,6 +361,8 @@ export function TaskHeader({
   const milestones = useMilestones(task.projectId).data;
   const project = useProjects().data?.find((p) => p.id === task.projectId);
   const status = statuses?.find((s) => s.id === task.statusId);
+  // Il blocco vero (Wilco 2, D11): da chi è bloccata, e gli stati che non raggiunge.
+  const blocked = useBlockedReason(task);
   const department = departments?.find((d) => d.id === task.departmentId);
   const milestone = milestones?.find((m) => m.id === task.milestoneId);
   // Il cliente di progetto (4 dic 2026): anche gli archiviati, per il nome di uno che c'era.
@@ -454,6 +468,7 @@ export function TaskHeader({
               <StatusOptions
                 statuses={statuses ?? []}
                 current={task.statusId}
+                blockedReason={blocked}
                 onPick={(statusId) => {
                   close();
                   if (statusId !== task.statusId) change(task, { statusId });
@@ -462,6 +477,16 @@ export function TaskHeader({
             </MenuGroup>
           )}
         </MenuField>
+
+        {blocked && (
+          <Field label={t("taskDetail.fields.blocked")}>
+            <Static>
+              <span data-blocked className="text-sm text-ink [overflow-wrap:anywhere]">
+                {blocked}
+              </span>
+            </Static>
+          </Field>
+        )}
 
         <MenuField
           label={t("taskDetail.fields.assignee")}
@@ -551,6 +576,7 @@ export function TaskHeader({
           )}
         </MenuField>
 
+        <DueField task={task} canEdit={canEdit} kind="start" />
         <DueField task={task} canEdit={canEdit} />
 
         {/* La settimana arriva con la fetta 2: nella build app non c'è. */}

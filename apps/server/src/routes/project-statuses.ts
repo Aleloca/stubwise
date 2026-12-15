@@ -1,3 +1,5 @@
+import { allowBlockedTransitions, requireBlockChecks } from "@stubwise/db";
+import { asBlocked, blockedMessage, visibleBlockerCode } from "../services/task-blocks.js";
 import { changedFields, recordChange } from "../services/change-log.js";
 import { projectObject } from "../services/project-settings-log.js";
 import { projectStatuses, projects, ticketEvents, tickets, type Db, ticketStatusSql } from "@stubwise/db";
@@ -100,6 +102,8 @@ export async function projectStatusRoutes(instance: FastifyInstance): Promise<vo
           200: z.array(projectStatusViewSchema),
           400: errorSchema,
           404: errorSchema,
+          // Wilco 2 (B4): una task bloccata spostata in un'altra famiglia.
+          409: errorSchema,
           ...authErrorResponses,
         },
       },
@@ -175,6 +179,13 @@ export async function projectStatusRoutes(instance: FastifyInstance): Promise<vo
         // `status_changed` di oggi, senza attore.
         for (const statusId of new Set(moving.map((m) => m.statusId))) {
           const target = reassign[statusId]!;
+          // Wilco 2 (D4; review della #220, B4): una rimappatura nella STESSA famiglia definisce il
+          // flusso, non il progresso, e il blocco vero non la ferma; verso un'altra famiglia decide
+          // il trigger (una task bloccata → 409 `blocked_by_open`). Il cambio di famiglia di uno
+          // stato non tocca `status_id`: esente (docs/invariants/task-blocks.md).
+          const sameFamily = currentById.get(statusId)?.family === statuses.find((st) => st.id === target)?.family;
+          if (sameFamily) await allowBlockedTransitions(tx);
+          else await requireBlockChecks(tx);
           const moved = (await tx.execute(sql`
             update "tickets" set "status_id" = ${target}
             where "status_id" = ${statusId}
@@ -232,7 +243,15 @@ export async function projectStatusRoutes(instance: FastifyInstance): Promise<vo
           await recordChange(tx, { type: "project.statuses_changed", actor: request.user!, projectId, data: { object: projectObject(project!), ...diff } });
         }
         return { error: null };
+      }).catch((error: unknown) => {
+        // Wilco 2 (B4): una task bloccata spostata in un'altra famiglia: decide il trigger.
+        const blocked = asBlocked(error);
+        if (blocked) return { error: "blocked_by_open" as const, blockerId: blocked.blockerId };
+        throw error;
       });
+      if (outcome.error === "blocked_by_open") {
+        return apiError(reply, 409, "blocked_by_open", blockedMessage(await visibleBlockerCode(app.db, request.user!, outcome.blockerId)));
+      }
       if (outcome.error === "status_not_found") {
         return apiError(reply, 400, "status_not_found", "A status does not belong to this project");
       }

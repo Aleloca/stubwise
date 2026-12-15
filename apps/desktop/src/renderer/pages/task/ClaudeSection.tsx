@@ -825,6 +825,11 @@ function WithRun({
       <p data-claude-started aria-live="polite" className="sr-only">
         {started ? t("instanceEffects.started", { code: task.code }) : ""}
       </p>
+      {run.heldReason === "blocked" && status.kind !== "ended" && (
+        <p data-held-blocked className="text-sm text-ink-muted">
+          {t(`${K}.heldBlocked`)}
+        </p>
+      )}
       {status.kind === "ended" && status.outcome !== "stopped" && run.failureSummary && (
         <FailureBlock summary={run.failureSummary} phase={status.phase} events={events} />
       )}

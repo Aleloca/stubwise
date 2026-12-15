@@ -68,7 +68,10 @@ export function BulkBar({ tasks, onClear }: { tasks: Task[]; onClear: () => void
           toast.error(
             planRefusalOf(error) === "claude_assign_forbidden"
               ? t("tasks.bulk.claudeForbidden", { count })
-              : t("tasks.bulk.failed", { count }),
+              : // Wilco 2 (D3): una task bloccata ferma tutte (tutto o niente).
+                (error as { code?: unknown } | null)?.code === "blocked_by_open"
+                ? t("tasks.bulk.blocked", { count })
+                : t("tasks.bulk.failed", { count }),
           ),
       },
     );

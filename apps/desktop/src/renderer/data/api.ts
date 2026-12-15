@@ -1,3 +1,4 @@
+import { openBlockerOf } from "../domain/blocks";
 import { matches } from "../domain/filters";
 import { describeCustomFieldValue } from "./projectSettings/customFieldValues";
 import { DEFAULT_CORRECTION_CAP } from "../domain/releases/prState";
@@ -358,17 +359,30 @@ export function tasksTruncated(criteria?: FilterCriteria): boolean {
  * persone che non conosce (assegnatario, chi l'ha creata, chi la segue, chi
  * l'ha fermata a mano) sono segnaposti del `mask` della risposta.
  */
-const taskView = maskedTask;
+const taskView = (t: Task, mask: ReturnType<typeof personMasker>, me: string): Task => ({ ...maskedTask(t, mask), blockedBy: blockedByOf(t, me) });
+
+/**
+ * Il blocco vero della task (Wilco 2, D8), dalla stessa regola delle scritture
+ * (`domain/blocks.ts`). Come il server (review della #220, D8): un bloccante o
+ * un antenato di un progetto che chi guarda non vede esce null; il blocco resta.
+ */
+function blockedByOf(task: Task, me: string): Task["blockedBy"] {
+  const blocker = openBlockerOf(task.id, state.tasks, (t) => state.statusById.get(t.statusId)?.family);
+  if (!blocker) return null;
+  const visible = visibleProjectIds(me);
+  const seen = (id: string | null) => (id && visible.has(state.tasksById.get(id)?.projectId ?? "") ? id : null);
+  return { taskId: seen(blocker.blockerId), viaParentId: seen(blocker.viaId) };
+}
 
 /** Le task visibili, filtrate con i criteri (la visibilità viene prima di tutto). */
 export async function listTasks(criteria?: FilterCriteria): Promise<Task[]> {
   const me = await gate("listTasks");
   const tasks = visibleTasks(me);
   const mask = personMasker(me);
-  if (!criteria) return tasks.map((t) => taskView(t, mask));
+  if (!criteria) return tasks.map((t) => taskView(t, mask, me));
   const ctx = filterContext(me);
   const real = realCriteria(me, criteria);
-  return tasks.filter((t) => matches(t, real, ctx)).map((t) => taskView(t, mask));
+  return tasks.filter((t) => matches(t, real, ctx)).map((t) => taskView(t, mask, me));
 }
 
 /**
@@ -390,7 +404,7 @@ export async function getTaskByCode(code: string): Promise<Task | null> {
   // Chiusure automatiche: «Riapri» sulla task, finché resta chiusa da una chiusura.
   const closure = familyOf(task) === "closed" ? itemClosureFor(me, "task", task.id) : undefined;
   return {
-    ...taskView(task, personMasker(me)),
+    ...taskView(task, personMasker(me), me),
     assigneeStatus: assigneeStatusOf(task.assigneeId),
     supportConversationCode: conversation?.code ?? null,
     ...(closure ? { closure } : {}),
@@ -1309,6 +1323,9 @@ export async function getTaskWork(taskId: string): Promise<TaskWork | null> {
       provider: c.provider ? copy(c.provider) : null,
       failureSummary:
         c.state === "finished" && c.outcome !== "ok" ? (c.failureSummary ?? null) : null,
+      // Wilco 2 (review della #220, D9): un lavoro non finito di una task bloccata aspetta il
+      // bloccante, come il worker al claim (`held_reason = 'blocked'`).
+      heldReason: c.state !== "finished" && openBlockerOf(task.id, state.tasks, (t) => state.statusById.get(t.statusId)?.family) ? "blocked" : null,
       model: c.model ?? null,
       waiting: c.waiting ? copy(c.waiting) : null,
       queued: c.queued ? copy(c.queued) : null,

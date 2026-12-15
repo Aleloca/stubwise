@@ -1,3 +1,5 @@
+import { entersGuardedFamily } from "../../domain/blocks";
+import { blockRefusalText, useBlockedReason } from "../../tasks-ui/blocked";
 import { isAssignableIn } from "../../data/assignable";
 import { planRefusalOf } from "../planning/planRefusal";
 import { useTranslation } from "react-i18next";
@@ -57,15 +59,28 @@ export function StatusOptions({
   statuses,
   current,
   onPick,
+  blockedReason,
 }: {
   statuses: ProjectStatus[];
   current?: string;
   onPick: (statusId: string) => void;
+  /**
+   * Wilco 2 (D11): la task è bloccata. Gli stati che la farebbero ENTRARE in
+   * active o closed da un'altra famiglia sono spenti, con questo motivo.
+   */
+  blockedReason?: string | null;
 }) {
+  const from = statuses.find((s) => s.id === current)?.family;
   return (
     <>
       {statuses.map((s) => (
-        <RadioItem key={s.id} checked={s.id === current} onSelect={() => onPick(s.id)}>
+        <RadioItem
+          key={s.id}
+          checked={s.id === current}
+          onSelect={() => onPick(s.id)}
+          disabled={!!blockedReason && entersGuardedFamily(from, s.family)}
+          reason={blockedReason ?? undefined}
+        >
           <FamilySign family={s.family} />
           <span className="min-w-0 truncate" title={s.name}>
             {s.name}
@@ -231,7 +246,8 @@ export function useInlineUpdate() {
           toast.error(
             planRefusalOf(error) === "claude_assign_forbidden"
               ? t("planning.refused.claude_assign_forbidden", { code: task.code })
-              : t("tasks.list.changeFailed", { code: task.code }),
+              : // Wilco 2: il blocco vero e la data di inizio dicono il loro perché.
+                (blockRefusalText(t, error, task.code) ?? t("tasks.list.changeFailed", { code: task.code })),
           ),
       },
     );
@@ -251,9 +267,15 @@ export function useInlineWrite() {
       { id: task.id, write: w, preview },
       {
         onError: (error) =>
-          onError ? onError(error) : toast.error(t("tasks.list.changeFailed", { code: task.code })),
+          onError ? onError(error) : toast.error(blockRefusalText(t, error, task.code) ?? t("tasks.list.changeFailed", { code: task.code })),
       },
     );
+}
+
+/** Le voci dello stato di una task bloccata, spente col motivo (Wilco 2, D11). */
+function BlockedStatusOptions({ task, statuses, onPick }: { task: Task; statuses: ProjectStatus[]; onPick: (statusId: string) => void }) {
+  const blocked = useBlockedReason(task);
+  return <StatusOptions statuses={statuses} current={task.statusId} blockedReason={blocked} onPick={onPick} />;
 }
 
 /** Lo stato di una task nell'elenco, modificabile: il segno, il nome e il menu degli stati. */
@@ -279,14 +301,26 @@ export function InlineStatus({ task }: { task: Task }) {
     >
       {(close) => (
         <MenuGroup>
-          <StatusOptions
-            statuses={statuses}
-            current={task.statusId}
-            onPick={(statusId) => {
-              close();
-              if (statusId !== task.statusId) change(task, { statusId });
-            }}
-          />
+          {/* L'hook del motivo solo per una task bloccata (review della #220, D5): una riga non bloccata non legge la lista. */}
+          {task.blockedBy ? (
+            <BlockedStatusOptions
+              task={task}
+              statuses={statuses}
+              onPick={(statusId) => {
+                close();
+                if (statusId !== task.statusId) change(task, { statusId });
+              }}
+            />
+          ) : (
+            <StatusOptions
+              statuses={statuses}
+              current={task.statusId}
+              onPick={(statusId) => {
+                close();
+                if (statusId !== task.statusId) change(task, { statusId });
+              }}
+            />
+          )}
         </MenuGroup>
       )}
     </MenuButton>

@@ -15,6 +15,7 @@ import {
   projects,
   roles,
   ticketEvents,
+  ticketLinks,
   tickets,
   users,
   type Db,
@@ -239,6 +240,26 @@ describe("runIntake — nuova voce", () => {
       .where(eq(backlogItemTickets.ticketId, ticket.id));
     expect(link!.role).toBe("origin");
     expect(link!.itemId).toBe(item!.id);
+  });
+
+  it("Wilco 2 (review della #220, B5): un ticket d'origine con un bloccante aperto resta aperto, senza commento né legame d'origine, e il log del job lo dice", async () => {
+    const db = testDb.db;
+    const projectId = await createProject(db);
+    const ticket = await createTicket(db, projectId, { title: "Titolo", body: "Corpo del feedback" });
+    const blocker = await createTicket(db, projectId, { title: "Bloccante", body: "x", number: 2 });
+    await db.insert(ticketLinks).values({ sourceTicketId: blocker.id, targetTicketId: ticket.id, kind: "blocks" });
+    const warn = vi.fn();
+    const deps = makeDeps(db, {
+      embeddingClient: embeddingClient({ "Titolo\n\nCorpo del feedback": vecOrtho }),
+      runner: fakeRunner(INTAKE_JSON),
+      logger: { warn, error: () => {} },
+    });
+    await runIntake(deps, fakeJob(projectId), { ticketId: ticket.id });
+    const [still] = await db.select({ status: ticketStatusSql }).from(tickets).where(eq(tickets.id, ticket.id));
+    expect(still!.status).toBe("open");
+    expect(await db.select().from(comments).where(eq(comments.ticketId, ticket.id))).toEqual([]);
+    expect(await db.select().from(backlogItemTickets).where(eq(backlogItemTickets.ticketId, ticket.id))).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ ticketId: ticket.id, blockerId: blocker.id }), expect.stringContaining("bloccante aperto"));
   });
 
   it("area 8, F3, S6: una voce nata dal ticket di un widget si lega alla sua conversazione di Support", async () => {

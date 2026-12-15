@@ -884,7 +884,8 @@
       "budget_exhausted": "{{code}} is assigned to Claude, but the work didn't start: the monthly AI budget is used up.",
       "other": "{{code}} is assigned to Claude, but the work didn't start. Start it from the task's Claude section.",
       "bulk_one": "{{count}} task is assigned to Claude, but its work didn't start. Start it from the task's Claude section.",
-      "bulk_other": "{{count}} tasks are assigned to Claude, but their work didn't start. Start it from each task's Claude section."
+      "bulk_other": "{{count}} tasks are assigned to Claude, but their work didn't start. Start it from each task's Claude section.",
+      "blocked_by_open": "{{code}} is assigned to Claude, but the work didn't start: it's blocked by a task that's still open."
     },
     "count_one": "{{count}} task",
     "count_other": "{{count}} tasks",
@@ -969,7 +970,9 @@
       "failed_other": "Couldn't change {{count}} tasks. They're back as they were.",
       "claudeForbidden_one": "You can't give {{count}} task to Claude: only someone who can start Claude's work in its project can. It's back as it was.",
       "claudeForbidden_other": "You can't give these {{count}} tasks to Claude: only someone who can start Claude's work in their project can. They're back as they were.",
-      "taskType": "Type"
+      "taskType": "Type",
+      "blocked_one": "Nothing changed: the task is blocked by a task still open.",
+      "blocked_other": "Nothing changed: at least one of the {{count}} tasks is blocked by a task still open."
     },
     "board": {
       "label": "Board",
@@ -1001,7 +1004,20 @@
       "pointDue": "{{code}} {{title}}, due {{date}}",
       "pointWeek": "{{code}} {{title}}, planned for {{week}}",
       "before": "Starts before this range",
-      "after": "Ends after this range"
+      "after": "Ends after this range",
+      "pointStart": "{{code}} {{title}}, starts {{date}}"
+    },
+    "blocked": {
+      "by": "Blocked by {{code}}, still open",
+      "viaParent": "Blocked by {{code}}, through its parent {{parent}}",
+      "hidden": "Blocked by a task you can't see",
+      "refused": "{{code}} is blocked: it can start or close only after the blocking task is closed.",
+      "pending": "Blocked"
+    },
+    "startAfterDue": "The start date can't come after the due date.",
+    "links": {
+      "secondParent": "This task already has a parent.",
+      "cycle": "This link would make tasks wait for each other in a loop."
     }
   },
   "taskDetail": {
@@ -1045,7 +1061,11 @@
       "noLabels": "No labels",
       "addLabel": "Label",
       "newLabel": "New label",
-      "removeLabel": "Remove the label {{label}}"
+      "removeLabel": "Remove the label {{label}}",
+      "start": "Start",
+      "noStart": "No start date",
+      "clearStart": "Remove the start date",
+      "blocked": "Blocked"
     },
     "types": {
       "feature": "Feature",
@@ -1296,8 +1316,10 @@
         "question_not_pending": "This question was already answered or has changed.",
         "forbidden": "You don't have permission to do this.",
         "not_found": "This task or session is no longer available.",
-        "pr_not_open": "There's no open pull request to correct."
-      }
+        "pr_not_open": "There's no open pull request to correct.",
+        "blocked_by_open": "This task is blocked by a task that's still open: Claude can start once it's closed."
+      },
+      "heldBlocked": "Waiting for the blocking task to close."
     },
     "links": {
       "origin": "Origin request",
@@ -1377,7 +1399,8 @@
         "labels": "labels",
         "links": "linked tasks",
         "attachments": "attachments",
-        "customField": "field"
+        "customField": "field",
+        "start": "start date"
       },
       "closure": {
         "auto": "closed on its own",

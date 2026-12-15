@@ -333,6 +333,31 @@ describe("il lavoro di una task dal server", () => {
     expect(work.runs[0]!.waiting).toEqual({ reason: "queue_paused", byId: "hidden-1", byName: "", since: "2026-11-23T08:00:00.000Z" });
   });
 
+  it("Wilco 2 (review della #220, D9): `heldReason` del run arriva alla sezione (blocked = aspetta il bloccante)", async () => {
+    installFakeServer({
+      [`GET /api/tasks/${TICKET_ID}/work`]: {
+        body: {
+          claude: "running",
+          webHref: "/tickets/x",
+          runs: [run({ state: "idle", outcome: null, heldReason: "blocked" })],
+          prEvents: [],
+          prFacts: [],
+          planDecisions: [],
+          software: true,
+          openPr: false,
+          waitsOnViewer: false,
+          actions: { start: "unavailable", relaunch: "unavailable", resume: "unavailable", requestChanges: "unavailable" },
+          correctionCap: 2,
+        },
+      },
+      [`GET /api/agent-sessions/${SESSION_ID}`]: {
+        body: { ...serverSession({ state: "idle", outcome: null }), questions: [], inputs: [] },
+      },
+      [`GET /api/agent-sessions/${SESSION_ID}/events`]: { body: { events: [], before: null } },
+    });
+    expect((await getTaskWork(TICKET_ID))!.runs[0]!.heldReason).toBe("blocked");
+  });
+
   it("sessioni con i loro eventi (dalla sessione, non da /work), PR, decisioni e azioni del server", async () => {
     installFakeServer({
       [`GET /api/tasks/${TICKET_ID}/work`]: {

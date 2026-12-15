@@ -753,6 +753,8 @@ export const getTaskWork: typeof Fake.getTaskWork = async (taskId) => {
         events,
         provider: run.provider && known(run.provider.kind) ? { kind: run.provider.kind, name: run.provider.name } : null,
         failureSummary: run.failureSummary,
+        // Wilco 2 (review della #220, D9): perché il lavoro è fermo (`blocked`: aspetta il bloccante).
+        heldReason: run.heldReason ?? null,
         ...(run.cancelRequested ? { cancelRequested: true } : {}),
         model: null,
         // Lotto 4, §7.3: l'attesa di QUESTO run in coda (oggi la coda in pausa).

@@ -1,3 +1,4 @@
+import { entersGuardedFamily, linksHaveCycle, openBlockerOf, selfAndAncestors } from "../domain/blocks";
 import { isHiddenId, personMasker } from "./access/hidden";
 import { clientName, isLiveClientOf } from "./projectSettings/clientRefs";
 import { isLiveTaskTypeOf, taskTypeName } from "./projectSettings/taskTypeRefs";
@@ -192,6 +193,8 @@ import { can, canInDepartment, viewerFor, type Permission } from "./viewer";
 
 const forbidden = () => new Error("forbidden");
 const notFound = () => new Error("not_found");
+/** Un rifiuto col codice del server (Wilco 2): le pagine leggono `code` come da un `ApiError`. */
+const refusal = (code: string, extra: Record<string, unknown> = {}) => Object.assign(new Error(code), { code, ...extra });
 const invalid = (what: string) => new Error(`invalid: ${what}`);
 
 function need(me: string, perm: Permission, projectId?: string): void {
@@ -513,6 +516,7 @@ const FIELD_LABEL: Partial<Record<keyof TaskPatch, string>> = {
   departmentId: "department",
   assigneeId: "assignee",
   dueDate: "due",
+  startDate: "start",
   plannedWeek: "week",
   milestoneId: "milestone",
   clientId: "client",
@@ -617,6 +621,26 @@ function prepareTaskPatch(me: string, task: Task, patch: TaskPatch): Diff[] {
   if (statusDiff) {
     const status = state.statusById.get(statusDiff.to as string);
     if (!status || status.projectId !== task.projectId) throw invalid("status");
+    // Wilco 2 (D1–D3): una task con un bloccante aperto (suo o di un antenato) non entra in active né closed.
+    const familyOf = (id: string) => state.statusById.get(id)?.family;
+    if (entersGuardedFamily(familyOf(task.statusId), status.family)) {
+      const blocker = openBlockerOf(task.id, state.tasks, (t) => familyOf(t.statusId));
+      if (blocker) throw refusal("blocked_by_open", { blockerId: blocker.blockerId });
+    }
+  }
+  // Wilco 2 (D9): l'inizio non viene dopo la scadenza, con la patch applicata.
+  const start = "startDate" in patch && patch.startDate !== undefined ? patch.startDate : (task.startDate ?? null);
+  const due = "dueDate" in patch && patch.dueDate !== undefined ? patch.dueDate : task.dueDate;
+  if (start && due && start > due) throw refusal("start_after_due");
+  // Wilco 2 (D6): un solo padre, e niente cicli fra i legami del progetto.
+  if (linksDiff) {
+    const rows = linksDiff.to as Task["links"];
+    const added = rows.filter((l) => !(linksDiff.from as Task["links"]).some((o) => o.kind === l.kind && o.taskId === l.taskId));
+    for (const l of added.filter((x) => x.kind === "parent")) {
+      if (state.tasks.some((t) => t.id !== task.id && t.links.some((o) => o.kind === "parent" && o.taskId === l.taskId))) throw refusal("second_parent");
+    }
+    const project = state.tasks.filter((t) => t.projectId === task.projectId).map((t) => (t.id === task.id ? { ...t, links: rows } : t));
+    if (added.some((l) => l.kind !== "relates") && linksHaveCycle(project)) throw refusal("link_cycle");
   }
   return diffs;
 }
@@ -803,9 +827,56 @@ export async function removeLink(id: string, link: { kind: StoredLinkKind; taskI
 export async function bulkUpdateTasks(ids: string[], patch: TaskPatch): Promise<Task[]> {
   const me = await gate("bulkUpdateTasks");
   const tasks = [...new Set(ids)].map((id) => taskFor(me, id));
-  const prepared = tasks.map((task) => ({ task, diffs: prepareTaskPatch(me, task, patch) }));
+  // Wilco 2 (review della #220, D7/B2): in ordine topologico sui legami `blocks`/`parent` interni
+  // all'insieme (bloccanti e padri prima), poi per id; ogni task si valuta sullo stato già
+  // aggiornato delle precedenti. Lo stato si mette provvisoriamente e si rimette prima di
+  // scrivere: tutto o niente.
+  const ordered = blockOrder(tasks);
+  const provisional: { task: Task; statusId: string }[] = [];
+  let prepared: { task: Task; diffs: Diff[] }[];
+  try {
+    prepared = ordered.map((task) => {
+      const diffs = prepareTaskPatch(me, task, patch);
+      if (patch.statusId !== undefined && patch.statusId !== task.statusId) {
+        provisional.push({ task, statusId: task.statusId });
+        task.statusId = patch.statusId;
+      }
+      return { task, diffs };
+    });
+  } finally {
+    for (const { task, statusId } of provisional) task.statusId = statusId;
+  }
   for (const { task, diffs } of prepared) commitTaskPatch(me, task, diffs);
   return tasks.map(copy);
+}
+
+/**
+ * L'ordine di una massa, come il server: Kahn sugli archi X→Y fra le task
+ * dell'insieme (X padre di Y, o X blocca Y o un suo ANTENATO, anche fuori
+ * dalla selezione), poi per id.
+ */
+function blockOrder(tasks: Task[]): Task[] {
+  // X→Y: X è il padre di Y, o X blocca Y o un suo ANTENATO, anche fuori dalla selezione
+  // (verifica della #220, 1): il blocco si eredita, come `blockOrder` del server.
+  const edges = tasks.flatMap((y) => {
+    const chain = new Set(selfAndAncestors(y.id, state.tasks));
+    return tasks
+      .filter((x) => x.id !== y.id && x.links.some((l) => (l.kind === "blocks" && chain.has(l.taskId)) || (l.kind === "parent" && l.taskId === y.id)))
+      .map((x) => ({ from: x.id, to: y.id }));
+  });
+  const incoming = new Map(tasks.map((t) => [t.id, 0]));
+  for (const e of edges) incoming.set(e.to, (incoming.get(e.to) ?? 0) + 1);
+  const byId = new Map(tasks.map((t) => [t.id, t]));
+  const out: Task[] = [];
+  const ready = () => [...incoming].filter(([, n]) => n === 0).map(([id]) => id).sort();
+  for (let next = ready(); next.length > 0; next = ready()) {
+    const id = next[0]!;
+    incoming.delete(id);
+    out.push(byId.get(id)!);
+    for (const e of edges) if (e.from === id && incoming.has(e.to)) incoming.set(e.to, incoming.get(e.to)! - 1);
+  }
+  for (const id of [...incoming.keys()].sort()) out.push(byId.get(id)!);
+  return out;
 }
 
 /**
@@ -3892,6 +3963,9 @@ function busyReasonsOf(error: unknown): (BusyReason | TaskBusyReason)[] | null {
 
 function failureCode(error: unknown): FailureCode {
   const message = error instanceof Error ? error.message : "";
+  // Wilco 2 (review della #220, D6): come il catalogo del server.
+  if (message === "blocked_by_open") return "conflict";
+  if (message === "start_after_due" || message === "link_cycle" || message === "second_parent") return "invalid";
   // Un nome di traguardo già usato: il catalogo del server lo rifiuta come `conflict`.
   if (message === "milestone_exists") return "conflict";
   if (
@@ -4129,6 +4203,8 @@ export function prepareRunAs(me: string, taskId: string): Task {
 function prepareRun(me: string, task: Task, pending: Task[] = []): void {
   need(me, "runs.start", task.projectId);
   if (familyOf(task) === "closed") throw invalid("status");
+  // Wilco 2 (review della #220, D2): niente lavoro su una task bloccata, come `startRun` del server.
+  if (openBlockerOf(task.id, state.tasks, (t) => familyOf(t))) throw refusal("blocked_by_open");
   const live = latestRunOf(task.id);
   if ((live && live.state !== "finished") || pending.some((t) => t.id === task.id)) {
     throw conflict();

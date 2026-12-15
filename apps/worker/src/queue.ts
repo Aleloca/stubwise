@@ -1,11 +1,12 @@
-import { agentRuns, aiJobs, CANCEL_REQUEST_CLEARED, projectQueueRunnable, type Db } from "@stubwise/db";
+import { agentRuns, aiJobs, CANCEL_REQUEST_CLEARED, prCorrections, projectQueueRunnable, type Db } from "@stubwise/db";
 import {
   completeCorrection,
+  promotePendingForTicket,
   promoteStalePendings as promoteStalePendingsImpl,
   reconcileOrphanCorrections as reconcileOrphanCorrectionsImpl,
 } from "@stubwise/notifications";
 import type { HeldReason } from "@stubwise/shared";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { AgentRunUsage, UsageTag } from "./agent/runner.js";
 import { cancelRequestedThisAttempt } from "./pipeline/cancel.js";
 import {
@@ -143,6 +144,92 @@ export async function claimNextJob(
     .where(eq(aiJobs.id, subquery))
     .returning();
   return job ?? null;
+}
+
+/**
+ * Riaccoda i job fermi per BLOCCO (Wilco 2, D5: `held` con `held_reason =
+ * 'blocked'`) la cui task non ha più bloccanti aperti (`stubwise_open_blocker_of`,
+ * diretti o ereditati). Guardato su stato e ragione, come la ripresa dei limiti:
+ * un job già riaccodato da una persona non si tocca. Restituisce gli id.
+ */
+export async function resumeUnblockedJobs(db: Db): Promise<string[]> {
+  // Review della #220, B6: la task nel frattempo è chiusa (un merge, una chiusura): il lavoro non
+  // serve più, il job si chiude `skipped` invece di ripartire.
+  const closedTask = sql`exists (select 1 from tickets t join project_statuses s on s.id = t.status_id where t.id = ${aiJobs.ticketId} and s.family = 'closed')`;
+  // Verifica della #220, 2: il job di una CORREZIONE si chiude insieme alla correzione, nella
+  // stessa transazione (l'invariante «Job e correzione si chiudono INSIEME», come
+  // `closeJobAndCorrection` della pipeline): la correzione letta FOR UPDATE, poi il job e
+  // `completeCorrection`; dopo, le richieste in attesa del ticket.
+  const corrections = await db
+    .select({ id: aiJobs.id, ticketId: aiJobs.ticketId, correctionId: aiJobs.correctionId })
+    .from(aiJobs)
+    .where(and(eq(aiJobs.status, "held"), eq(aiJobs.heldReason, "blocked"), isNotNull(aiJobs.correctionId), closedTask));
+  for (const job of corrections) {
+    const closure = await db.transaction(async (tx): Promise<"closed" | "cancelled" | "untouched"> => {
+      await tx.select({ id: prCorrections.id }).from(prCorrections).where(eq(prCorrections.id, job.correctionId!)).for("update");
+      // Verifica della #220: la task si ricontrolla qui, sotto il lock: riaperta dopo la select,
+      // né il job né la correzione si toccano (il giro dopo la riaccoda, se non è più bloccata).
+      const done = await tx
+        .update(aiJobs)
+        .set({
+          status: "skipped",
+          finishedAt: sql`now()`,
+          lastActivityAt: sql`now()`,
+          log: sql`${aiJobs.log} || ${"[stubwise] la task si è chiusa mentre era bloccata: la correzione non riparte\n"}`,
+        })
+        .where(and(eq(aiJobs.id, job.id), eq(aiJobs.status, "held"), eq(aiJobs.heldReason, "blocked"), closedTask))
+        .returning({ id: aiJobs.id });
+      if (done.length === 0) return "untouched";
+      // Come «cancelled» della pipeline: la correzione non era più `queued` (PR chiusa), il job
+      // resta `skipped` e non si promuove niente.
+      return (await completeCorrection(tx, job.correctionId!, "stopped")) ? "closed" : "cancelled";
+    });
+    if (closure === "cancelled") {
+      await appendLog(db, job.id, "[correction] la correzione non era più in coda (annullata: PR chiusa): niente promozione");
+    } else if (closure === "closed" && job.ticketId) {
+      try {
+        const promoted = await promotePendingForTicket(db, job.ticketId);
+        for (const id of promoted) await appendLog(db, job.id, `[correction] richiesta di correzione in attesa avviata (${id})`);
+      } catch (err) {
+        await appendLog(db, job.id, `[correction] promozione delle richieste in attesa fallita: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
+  await db
+    .update(aiJobs)
+    .set({
+      status: "skipped",
+      finishedAt: sql`now()`,
+      lastActivityAt: sql`now()`,
+      log: sql`${aiJobs.log} || ${"[stubwise] la task si è chiusa mentre era bloccata: il lavoro non riparte\n"}`,
+    })
+    .where(
+      and(
+        eq(aiJobs.status, "held"),
+        eq(aiJobs.heldReason, "blocked"),
+        isNull(aiJobs.correctionId),
+        closedTask,
+      ),
+    );
+  const rows = await db
+    .update(aiJobs)
+    .set({
+      status: "queued",
+      startedAt: null,
+      finishedAt: null,
+      ...CANCEL_REQUEST_CLEARED,
+      lastActivityAt: sql`now()`,
+      log: sql`${aiJobs.log} || ${"[stubwise] la task non è più bloccata: il lavoro riparte\n"}`,
+    })
+    .where(
+      and(
+        eq(aiJobs.status, "held"),
+        eq(aiJobs.heldReason, "blocked"),
+        sql`not exists (select 1 from stubwise_open_blocker_of(${aiJobs.ticketId}))`,
+      ),
+    )
+    .returning({ id: aiJobs.id });
+  return rows.map((r) => r.id);
 }
 
 /**
@@ -737,6 +824,12 @@ export async function runWorker(options: RunWorkerOptions): Promise<void> {
             console.error(
               `[stubwise-worker] correction: riconciliazione delle correzioni orfane fallita (${err instanceof Error ? err.message : String(err)})`,
             );
+          }
+          // Wilco 2 (D5): i job fermi per blocco la cui task non è più bloccata ripartono.
+          try {
+            for (const id of await resumeUnblockedJobs(db)) console.error(`[stubwise-worker] blocco: job ${id} riaccodato, la task non è più bloccata`);
+          } catch (err) {
+            console.error(`[stubwise-worker] blocco: ripresa dei job sbloccati fallita (${err instanceof Error ? err.message : String(err)})`);
           }
           // 2. POI le `pending` su un ticket dove nessun job blocca più (A7).
           //    Una riga per ciascuna, che NON afferma una causa: può essere un

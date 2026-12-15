@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { allowBlockedTransitions, openBlockerOf } from "./ticket-blocks.js";
 import { PROPOSAL_ACTION_DETAIL_MAX, PROPOSAL_CLOSURE_TITLE_MAX, truncateText } from "@stubwise/shared";
 import { and, asc, eq, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import type { Db } from "./client.js";
@@ -116,6 +117,8 @@ export type ClosureRejectReason =
   | "reopened_before"
   /** La mail fonte è CONTESTO del thread (`admitted = false`): non diventa mai una card né una chiusura. */
   | "source_not_admitted"
+  /** Wilco 2 (D4): la task ha un bloccante aperto, suo o di un antenato (il blocco vero). */
+  | "blocked"
   /** Chiusura per azione (0263): un'azione indicata non esiste o è già chiusa da sola. */
   | "action_closed"
   /**
@@ -137,7 +140,7 @@ export type ClosureRejectReason =
  * questi, niente chiusura automatica: diventa una card»). Gli altri motivi
  * (voce sparita, già chiusa, fuori dal thread…) non fanno nemmeno la card.
  */
-export const CLOSURE_BUSY_REASONS: readonly ClosureRejectReason[] = ["not_same_mailbox_thread", "decision_open", "question_open", "plan_awaiting", "job_alive", "pr_open", "refine_alive", "backlog_job_alive", "suggest_only", "reopened_before"];
+export const CLOSURE_BUSY_REASONS: readonly ClosureRejectReason[] = ["not_same_mailbox_thread", "decision_open", "question_open", "plan_awaiting", "job_alive", "pr_open", "refine_alive", "backlog_job_alive", "suggest_only", "reopened_before", "blocked"];
 
 export type RevalidateResult = { ok: true } | { ok: false; reason: ClosureRejectReason };
 
@@ -726,6 +729,10 @@ async function revalidateState(
       .where(and(eq(ticketRepositories.ticketId, target.id), eq(ticketRepositories.prState, "open"), sql`${ticketRepositories.prUrl} is not null`))
       .limit(1);
     if (pr) return no("pr_open");
+    // Wilco 2 (D4, C2): il blocco vero vale anche qui. Una task con un bloccante aperto (suo o
+    // di un antenato) non si chiude: la chiusura automatica diventa una card o niente, la
+    // conferma un 409 `changed` con questa ragione.
+    if (await openBlockerOf(db, target.id)) return no("blocked");
     if (opts.auto && source?.kind === "email") {
       // Aspetta una decisione di una persona: una mail non la chiude da sola,
       // la decide una persona (card). Una task in lavorazione (famiglia
@@ -1508,6 +1515,9 @@ export async function reopenClosure(tx: DbOrTx, params: { closureId: string; act
       .from(projectStatuses)
       .where(and(eq(projectStatuses.id, previous.statusId), eq(projectStatuses.projectId, now.projectId)));
     if (!status) return changed;
+    // Wilco 2 (D4, C5): «Riapri» ANNULLA una chiusura e rimette lo stato che la task aveva già:
+    // il blocco vero non lo ferma (docs/invariants/task-blocks.md).
+    await allowBlockedTransitions(tx);
     const [after] = await tx
       .update(tickets)
       .set({ statusId: previous.statusId, triagedAt: previous.triagedAt ? new Date(previous.triagedAt) : null, updatedAt: sql`now()` })

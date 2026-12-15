@@ -443,6 +443,14 @@ export interface Task {
   size: TaskSize | null;
   /** ISO (YYYY-MM-DD). */
   dueDate: string | null;
+  /** La data di inizio (Wilco 2): ISO (YYYY-MM-DD), mai dopo la scadenza. Assente = nessuna. */
+  startDate?: string | null;
+  /**
+   * Il blocco vero (Wilco 2, D8), DERIVATO a lettura: il primo bloccante
+   * aperto, suo o di un antenato (`viaParentId`). `taskId` null se chi guarda
+   * non lo vede. Con un blocco la task non entra in active né closed.
+   */
+  blockedBy?: { taskId: string | null; viaParentId: string | null } | null;
   /** Settimana ISO, es. "2026-W43". */
   plannedWeek: string | null;
   slipCount: number;
@@ -1062,6 +1070,7 @@ export type TaskPatch = Partial<
     | "assigneeId"
     | "size"
     | "dueDate"
+    | "startDate"
     | "plannedWeek"
     | "milestoneId"
     | "labels"
@@ -1413,6 +1422,11 @@ export interface Conversation {
   usage?: ModelUsage[];
   /** Solo sessione di lavoro fallita: il riassunto del fallimento, in una riga. */
   failureSummary?: string | null;
+  /**
+   * Solo sessione di lavoro ferma (`ai_jobs.held_reason`): `blocked` (Wilco 2,
+   * D5) = in attesa che si chiuda la task che la blocca. Assente/null altrove.
+   */
+  heldReason?: string | null;
   /**
    * Solo libera: l'oggetto di contesto con cui è nata («Chiedi a Claude di
    * spiegarlo» su un rilascio, area 8a). Resta di chi la apre (privacy area 3).

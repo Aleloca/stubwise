@@ -66,6 +66,9 @@ export function toTask(view: TaskViewData): Task {
     followerIds: view.followerIds,
     size: view.size,
     dueDate: view.dueDate,
+    // Wilco 2: la data di inizio e il blocco vero (un server di prima non li manda: null).
+    startDate: view.startDate ?? null,
+    blockedBy: view.blockedBy ?? null,
     plannedWeek: view.plannedWeek,
     slipCount: view.slipCount,
     // Il cliente di progetto (4 dic 2026): un server di prima non lo manda.
@@ -188,6 +191,8 @@ const PATCHABLE = [
   "assigneeId",
   "size",
   "dueDate",
+  // Wilco 2: mai dopo la scadenza (400 `start_after_due`).
+  "startDate",
   "milestoneId",
   "plannedWeek",
   "labels",

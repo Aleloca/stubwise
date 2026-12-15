@@ -11,7 +11,7 @@ import {
   ticketCostUsd,
   ticketRepositories,
   tickets,
-  type Db, ticketStatusSql, roleUpdate } from "@stubwise/db";
+  type Db, ticketStatusSql, roleUpdate, allowBlockedTransitions } from "@stubwise/db";
 import { getProvider, parsePrNumberFromUrl, type GitProvider } from "@stubwise/git";
 import { t, type Language } from "@stubwise/i18n";
 import { prHasOpenCorrection, promotePendingForTicket } from "@stubwise/notifications";
@@ -1758,6 +1758,8 @@ export async function runFix(deps: FixDeps, job: AiJob): Promise<FixOutcome> {
         .select({ status: ticketStatusSql })
         .from(tickets)
         .where(eq(tickets.id, ticket.id));
+      // Wilco 2 (D4): il lavoro è già partito (il claim ha guardato il blocco): il suo passo è un FATTO.
+      await allowBlockedTransitions(tx);
       const [reached] = await tx
         .update(tickets)
         .set(roleUpdate("in_progress"))
@@ -1969,6 +1971,8 @@ export async function runFix(deps: FixDeps, job: AiJob): Promise<FixOutcome> {
       .select({ status: ticketStatusSql })
       .from(tickets)
       .where(eq(tickets.id, ticket.id));
+    // Wilco 2 (D4): il lavoro è già partito (il claim ha guardato il blocco): il suo passo è un FATTO.
+    await allowBlockedTransitions(tx);
     const [reached] = await tx
       .update(tickets)
       .set(roleUpdate("in_review"))

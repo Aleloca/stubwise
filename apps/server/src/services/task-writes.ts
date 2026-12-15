@@ -35,6 +35,7 @@ import { closeRefineSessionForItem } from "./backlog-refine.js";
 import { createTicket, type Ticket } from "../db/tickets.js";
 import { assigneeState, descriptionUpdate, diffTicketEvents } from "./tickets.js";
 import { loadTaskViews, visibleTasksCondition, type TaskViewer } from "./task-view.js";
+import { asBlocked, assertNotBlocked, blockedMessage, visibleBlockerCode } from "./task-blocks.js";
 import { personName } from "./people.js";
 import { notifyTaskActivity, notifyTaskPeople } from "./task-notify.js";
 import { agentUserId, claudeAssignGuard, startClaudeRuns, type ClaudeStartOptions } from "./claude-assign.js";
@@ -73,9 +74,40 @@ export type TaskWriteError =
   /** Il cliente di progetto non è un cliente VIVO dello stesso progetto (4 dic 2026). */
   | "invalid_client"
   /** Il tipo di task non è un tipo VIVO dello stesso progetto, o la task non è un'attività (Wilco 1a). */
-  | "invalid_task_type";
+  | "invalid_task_type"
+  /** La data di inizio viene dopo la scadenza (Wilco 2, D9). */
+  | "start_after_due"
+  /** La task ha un bloccante aperto e non entra in active o closed (Wilco 2, D1–D3): 409. */
+  | "blocked_by_open";
 
-export type TaskWriteResult = { ok: true; task: TaskViewData } | { ok: false; error: TaskWriteError };
+export type TaskWriteResult = { ok: true; task: TaskViewData } | { ok: false; error: TaskWriteError; message?: string };
+
+/** Il nome del CHECK violato (23514), risalendo la catena dei `cause` (Drizzle incapsula il driver). */
+function checkViolationConstraint(error: unknown): string | undefined {
+  let current: unknown = error;
+  while (current instanceof Error) {
+    const err = current as Error & { code?: unknown; constraint_name?: unknown };
+    if (err.code === "23514" && typeof err.constraint_name === "string") return err.constraint_name;
+    current = current.cause;
+  }
+  return undefined;
+}
+
+/** La data di inizio viene dopo la scadenza, con la patch applicata (D9). */
+class StartAfterDueError extends Error {}
+
+/**
+ * Un errore della transazione di una patch come risultato (Wilco 2): inizio
+ * dopo la scadenza, o un bloccante aperto (col codice del bloccante solo se
+ * chi agisce lo vede, D8). Altrimenti null.
+ */
+async function patchRefusal(db: Db, viewer: TaskViewer, error: unknown): Promise<{ ok: false; error: TaskWriteError; message?: string } | null> {
+  // Il CHECK del DB per nome (review della #220, B8): una corsa dopo la verifica di `applyTaskPatch`.
+  if (error instanceof StartAfterDueError || checkViolationConstraint(error) === "tickets_start_before_due_chk") return { ok: false, error: "start_after_due" };
+  const blocked = asBlocked(error);
+  if (blocked) return { ok: false, error: "blocked_by_open", message: blockedMessage(await visibleBlockerCode(db, viewer, blocked.blockerId)) };
+  return null;
+}
 
 async function viewOf(db: Db, viewer: TaskViewer, ticketId: string): Promise<TaskViewData> {
   const [loaded] = await loadTaskViews(db, viewer, [eq(tickets.id, ticketId)], 1);
@@ -319,6 +351,7 @@ function updatesFor(current: Ticket, patch: TaskPatch): Partial<Ticket> {
   if (patch.assigneeId !== undefined && patch.assigneeId !== current.assigneeId) updates.assigneeId = patch.assigneeId;
   if (patch.size !== undefined) updates.effort = effortFromSize(patch.size);
   if (patch.dueDate !== undefined) updates.dueDate = patch.dueDate;
+  if (patch.startDate !== undefined && patch.startDate !== current.startDate) updates.startDate = patch.startDate;
   // Il lunedì nel DB; il consolidamento dello slittamento lo fa il trigger.
   if (patch.plannedWeek !== undefined) {
     const monday = patch.plannedWeek === null ? null : isoWeekToMonday(patch.plannedWeek);
@@ -381,6 +414,12 @@ export async function applyTaskPatch(
 ): Promise<Ticket> {
   const updates = updatesFor(current, patch);
   if (Object.keys(updates).length === 0) return current;
+  // Wilco 2 (D9): l'inizio non viene dopo la scadenza, con la patch applicata (prima del CHECK).
+  const start = updates.startDate !== undefined ? updates.startDate : current.startDate;
+  const due = updates.dueDate !== undefined ? updates.dueDate : current.dueDate;
+  if (start && due && start > due) throw new StartAfterDueError();
+  // Wilco 2 (D3): la verifica preventiva del blocco; l'autorità resta il trigger.
+  if (updates.statusId !== undefined) await assertNotBlocked(tx, current.id, current.statusId, updates.statusId);
   const fromWeek = updates.plannedWeek !== undefined ? await effectiveWeekOf(tx, current.id) : null;
   const [updated] = await tx.update(tickets).set(updates).where(eq(tickets.id, current.id)).returning(ticketColumns);
   const events: { kind: (typeof ticketEvents.$inferInsert)["kind"]; payload: Record<string, unknown> }[] =
@@ -510,6 +549,8 @@ export async function updateTask(
     });
   } catch (error) {
     if (error instanceof TaskTypeGoneError) return { ok: false, error: "invalid_task_type" };
+    const refusal = await patchRefusal(db, viewer, error);
+    if (refusal) return refusal;
     throw error;
   }
   const agent = await agentUserId(db);
@@ -530,7 +571,7 @@ export type BulkResult =
   | { ok: false; error: "not_found" }
   | { ok: false; error: "forbidden"; codes: string[] }
   | { ok: false; error: "status_cross_project" }
-  | { ok: false; error: TaskWriteError };
+  | { ok: false; error: TaskWriteError; message?: string };
 
 /**
  * Azioni in blocco: `tickets.edit` verificato PER TASK, tutto o niente. Una
@@ -586,10 +627,16 @@ export async function bulkUpdateTasks(
           if (!(await taskTypeWrite(tx, t.projectId, t, { taskTypeId: patch.taskTypeId })).ok) throw new TaskTypeGoneError();
         }
       }
-      for (const { t } of rows) await applyTaskPatch(tx, viewer.id, t, patch);
+      // Review della #220, B2 (decisione di 46): le righe in ordine TOPOLOGICO sui legami
+      // `blocks`/`parent` interni all'insieme (bloccanti e padri prima), poi per id. Ogni task si
+      // valuta sullo stato già aggiornato delle precedenti: «Done» su bloccante e bloccata passa.
+      for (const { t } of await blockOrder(tx, rows)) await applyTaskPatch(tx, viewer.id, t, patch);
     });
   } catch (error) {
     if (error instanceof TaskTypeGoneError) return { ok: false, error: "invalid_task_type" };
+    // Tutto o niente: una task bloccata ferma la patch di massa intera (D3).
+    const refusal = await patchRefusal(db, viewer, error);
+    if (refusal) return refusal;
     throw error;
   }
   const agent = await agentUserId(db);
@@ -605,6 +652,52 @@ export async function bulkUpdateTasks(
   const views = await loadTaskViews(db, viewer, [inArray(tickets.id, unique)]);
   const byId = new Map(views.map((v) => [v.view.id, v.view]));
   return { ok: true, tasks: unique.map((id) => ({ ...byId.get(id)!, claudeRun: runs.get(id) ?? null })) };
+}
+
+/**
+ * L'ordine di applicazione di una massa (review della #220, B2): Kahn sugli
+ * archi X→Y fra le task dell'insieme, dove X è il padre di Y oppure X blocca Y
+ * o un suo ANTENATO (risalendo i padri anche fuori dalla selezione: il blocco
+ * si eredita); a parità, per id. Un ciclo (non dovrebbe esistere, la rotta
+ * dei legami lo rifiuta) lascia le restanti in fondo, per id.
+ */
+async function blockOrder<R extends { t: Ticket }>(tx: Tx, rows: readonly R[]): Promise<R[]> {
+  const ids = rows.map((r) => r.t.id);
+  // Gli archi X→Y fra task della selezione: X è il padre di Y, oppure X blocca Y o un suo
+  // ANTENATO (verifica della #220, 1), risalendo i padri anche fuori dalla selezione: il blocco
+  // si eredita, quindi chi blocca il padre va chiuso prima della figlia.
+  const set = sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `);
+  const edges =
+    ids.length > 1
+      ? await tx.execute<{ from: string; to: string }>(sql`
+          WITH RECURSIVE chain(member, anc, depth) AS (
+            SELECT id, id, 0 FROM unnest(ARRAY[${set}]) AS id
+            UNION ALL
+            SELECT c.member, l.source_ticket_id, c.depth + 1
+            FROM chain c JOIN ticket_links l ON l.kind = 'parent' AND l.target_ticket_id = c.anc
+            WHERE c.depth < 50
+          )
+          SELECT DISTINCT l.source_ticket_id AS "from", c.member AS "to"
+          FROM chain c JOIN ticket_links l ON l.kind = 'blocks' AND l.target_ticket_id = c.anc
+          WHERE l.source_ticket_id IN (${set}) AND l.source_ticket_id <> c.member
+          UNION
+          SELECT source_ticket_id, target_ticket_id FROM ticket_links
+          WHERE kind = 'parent' AND source_ticket_id IN (${set}) AND target_ticket_id IN (${set})
+        `)
+      : [];
+  const incoming = new Map(ids.map((id) => [id, 0]));
+  for (const e of edges) incoming.set(e.to, (incoming.get(e.to) ?? 0) + 1);
+  const byId = new Map(rows.map((r) => [r.t.id, r]));
+  const out: R[] = [];
+  const ready = () => [...incoming].filter(([, n]) => n === 0).map(([id]) => id).sort();
+  for (let next = ready(); next.length > 0; next = ready()) {
+    const id = next[0]!;
+    incoming.delete(id);
+    out.push(byId.get(id)!);
+    for (const e of edges) if (e.from === id && incoming.has(e.to)) incoming.set(e.to, incoming.get(e.to)! - 1);
+  }
+  for (const id of [...incoming.keys()].sort()) out.push(byId.get(id)!);
+  return out;
 }
 
 export async function setManualStall(

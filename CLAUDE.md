@@ -544,6 +544,7 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «Wilco, fetta 1c: i valori dei campi personalizzati sulle task» (15 dic 2026; migrazione 0267: tabella e trigger per istruzione additivi, un `ADD VALUE` a `ticket_event_kind`, `tickets_data_event` riscritta; backup, server poi caddy, worker invariato, nessun changeset; rollback d'immagine sicuro, server e caddy insieme, la storia del server vecchio mostra il kind grezzo)
   - «Wilco, fetta 1d: i valori dei campi personalizzati sui traguardi» (15 dic 2026; migrazione 0268: `milestone_id` e `ticket_id` nullable con un CHECK, UNIQUE su `milestones`, tabella `milestone_events`, trigger della 0267 ridefiniti solo per le task; backup, server poi caddy, worker invariato, nessun changeset; rollback d'immagine sicuro, server e caddy insieme)
   - «Wilco, fetta 1e: i campi persona e tabella» (15 dic 2026; migrazione 0269, solo il CHECK dei tipi; backup, server poi caddy, worker invariato, nessun changeset; rollback d'immagine NON sicuro finché esistono campi `person`/`table`: prima la pulizia della voce, che li perde)
+  - «Wilco, fetta 2: la data di inizio e il blocco vero» (15 dic 2026; migrazione 0270 col trigger `tickets_open_blocker`; backup, nessun fix in corso, server poi SUBITO il worker poi caddy; rollback: prima i job `held` `blocked` chiusi e il `DROP TRIGGER`, poi worker, server e caddy)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.
@@ -637,6 +638,12 @@ una voce ti riguarda.
   - Si archivia, non si elimina e non si riattiva.
   - Nei filtri salvati il tipo è una restrizione.
   - Storia e webhook: `type_changed` col nome, `taskType` nei campi pubblici di `tickets_data_event`.
+- **Il blocco vero e la data di inizio → `docs/invariants/task-blocks.md`** (15 dic 2026, Wilco 2):
+  - Una task con un bloccante aperto (diretto o di un antenato) non si chiude né si avvia; l'autorità è il trigger AFTER UPDATE `tickets_open_blocker` (`SW409` → 409 `blocked_by_open`), i servizi controllano prima con la stessa funzione.
+  - La GUC `stubwise.block_check='off'` (solo per la transazione) la usano solo le porte dell'elenco chiuso: webhook delle PR, worker a lavoro avviato, rimappatura di uno stato verso la stessa famiglia, «Riapri»; il test sul sorgente lo tiene.
+  - Un solo padre, niente cicli (si controlla solo il legame nuovo); la massa si applica in ordine topologico, ogni task sullo stato già aggiornato delle precedenti.
+  - Un lavoro che diventa bloccato resta `held` `blocked` e riparte alla chiusura del bloccante (anche «scartata»); se la sua task si è chiusa va `skipped`.
+  - La data di inizio non supera la scadenza (CHECK, 400 `start_after_due`).
 - **Campi personalizzati: le definizioni → `docs/invariants/custom-fields.md`** (14 dic 2026, Wilco 1b):
   - Un gruppo ha un bersaglio (i traguardi o un tipo di task), e non lo cambia.
   - La chiave di un campo: unica fra i vivi dello stesso bersaglio, e il lock (`pg_advisory_xact_lock`) È il vincolo: nessun indice la tiene.

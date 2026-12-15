@@ -15,6 +15,18 @@ beforeEach(() => {
 
 const as = (person: string) => setSessionPersonId(person);
 
+describe("Wilco 2 (review della #220, D3): il blocco vero nelle chiusure", () => {
+  it("confermare la chiusura di una task bloccata dice «changed», come il server, e la task resta aperta", async () => {
+    as("p-giulia");
+    const closure = state.closures.find((c) => c.id === "clo-olv-1")!;
+    const target = state.tasksById.get(closure.target.id)!;
+    const blocker = state.tasks.find((t) => t.projectId === target.projectId && t.id !== target.id && familyOf(t) !== "closed")!;
+    blocker.links.push({ kind: "blocks", taskId: target.id });
+    expect(await api.closures.confirmClosure("clo-olv-1")).toEqual({ ok: false, reason: "changed" });
+    expect(familyOf(target)).not.toBe("closed");
+  });
+});
+
 describe("il seme delle chiusure", () => {
   it("Giulia vede le card di OLV-1 e OLV-R1, Laura quella di STW-5 dal rilascio, Sara nessuna", async () => {
     as("p-giulia");
