@@ -248,17 +248,24 @@ export async function updateProjectClient(
   clientId: string,
   body: UpdateProjectClientInput,
 ): Promise<ProjectClient> {
-  const current = await clientOfProject(db, projectId, clientId);
-  // Solo se CAMBIA (review della #193): un responsabile che ha lasciato il progetto, rimandato uguale, non blocca la rinomina.
-  if (body.responsibleUserId !== undefined && body.responsibleUserId !== current.responsibleUserId) {
-    await assertResponsible(db, projectId, body.responsibleUserId);
-  }
   const name = body.name?.trim();
   const roles = body.roles !== undefined ? rolesOf(body.roles) : undefined;
-  const rolesChange = roles !== undefined && roles.join(",") !== current.roles.join(",");
   const row = await db.transaction(async (tx) => {
-    // Il lock del Drive: la cartella del cliente può cambiare nome (sotto, nella stessa transazione).
-    if (name !== undefined && name !== current.name) await lockDrive(tx, projectId);
+    // Prima il lock del Drive (la cartella può cambiare nome, sotto), poi la riga: lo stesso
+    // ordine della creazione. La riga si rilegge QUI, `FOR NO KEY UPDATE` (review della #221, B1):
+    // due PATCH concorrenti non calcolano il cambio (ruoli, nome) su una fotografia vecchia.
+    if (name !== undefined) await lockDrive(tx, projectId);
+    const [current] = await tx
+      .select()
+      .from(projectClients)
+      .where(and(eq(projectClients.id, clientId), eq(projectClients.projectId, projectId)))
+      .for("no key update");
+    if (!current) throw notFound();
+    // Solo se CAMBIA (review della #193): un responsabile che ha lasciato il progetto, rimandato uguale, non blocca la rinomina.
+    if (body.responsibleUserId !== undefined && body.responsibleUserId !== current.responsibleUserId) {
+      await assertResponsible(tx, projectId, body.responsibleUserId);
+    }
+    const rolesChange = roles !== undefined && roles.join(",") !== current.roles.join(",");
     if (name !== undefined && current.archivedAt === null && (await nameInUse(tx, projectId, name, clientId))) throw nameTaken();
     const updates: Partial<ClientRow> = {};
     if (name !== undefined && name !== current.name) updates.name = name;

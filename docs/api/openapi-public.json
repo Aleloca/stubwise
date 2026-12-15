@@ -59168,15 +59168,8 @@
                   },
                   "roles": {
                     "items": {
-                      "enum": [
-                        "client",
-                        "supplier",
-                        "partner"
-                      ],
                       "type": "string"
                     },
-                    "maxItems": 3,
-                    "minItems": 1,
                     "type": "array"
                   }
                 },
@@ -59478,15 +59471,8 @@
                   },
                   "roles": {
                     "items": {
-                      "enum": [
-                        "client",
-                        "supplier",
-                        "partner"
-                      ],
                       "type": "string"
                     },
-                    "maxItems": 3,
-                    "minItems": 1,
                     "type": "array"
                   }
                 },

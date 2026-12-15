@@ -307,13 +307,13 @@ describe("Wilco 3: le aziende con i ruoli", () => {
     expect(roots.map((r) => r.name).sort()).toEqual(["Fornitori", "Partner"]);
   });
 
-  it("ruoli vuoti o ignoti: 400 dalla validazione; ripetuti: 400 `invalid_roles`; nulla scritto", async () => {
+  it("ruoli vuoti, ignoti, ripetuti o più di tre: 400 `invalid_roles` (review della #221, D2); nulla scritto", async () => {
     const name = unique("Ruoli sbagliati");
-    expect((await as(lead, "POST", base(), { name, roles: [] })).statusCode).toBe(400);
-    expect((await as(lead, "POST", base(), { name, roles: ["vendor"] })).statusCode).toBe(400);
-    const dup = await as(lead, "POST", base(), { name, roles: ["supplier", "supplier"] });
-    expect(dup.statusCode).toBe(400);
-    expect((dup.json() as { code: string }).code).toBe("invalid_roles");
+    for (const roles of [[], ["vendor"], ["supplier", "supplier"], ["client", "supplier", "partner", "client"]]) {
+      const res = await as(lead, "POST", base(), { name, roles });
+      expect(res.statusCode, JSON.stringify(roles)).toBe(400);
+      expect((res.json() as { code: string }).code, JSON.stringify(roles)).toBe("invalid_roles");
+    }
     expect((await list(lead)).some((c) => c.name === name)).toBe(false);
   });
 
@@ -329,7 +329,25 @@ describe("Wilco 3: le aziende con i ruoli", () => {
     // Gli stessi ruoli in un altro ordine: nessun cambio, nessuna voce.
     expect((await as(lead, "PATCH", `${base()}/${c.id}`, { roles: ["supplier", "client"] })).statusCode).toBe(200);
     expect((await logOf(c.id)).filter((e) => e.type === "project.client_updated")).toHaveLength(updated.length);
-    expect((await as(lead, "PATCH", `${base()}/${c.id}`, { roles: [] })).statusCode).toBe(400);
+    const empty = await as(lead, "PATCH", `${base()}/${c.id}`, { roles: [] });
+    expect(empty.statusCode).toBe(400);
+    expect((empty.json() as { code: string }).code).toBe("invalid_roles");
+  });
+
+  it("review della #221, B1: due PATCH dei ruoli insieme si mettono in fila: il registro fa una catena, e l'ultima vince", async () => {
+    for (let round = 0; round < 5; round++) {
+      const c = await create(lead, { name: unique("Corsa") });
+      const res = await Promise.all([
+        as(lead, "PATCH", `${base()}/${c.id}`, { roles: ["supplier"] }),
+        as(lead, "PATCH", `${base()}/${c.id}`, { roles: ["partner"] }),
+      ]);
+      expect(res.map((r) => r.statusCode)).toEqual([200, 200]);
+      const updates = (await logOf(c.id)).filter((e) => e.type === "project.client_updated").map((e) => e.data.params as { rolesBefore: string; rolesAfter: string });
+      expect(updates).toHaveLength(2);
+      expect(updates[0]!.rolesBefore).toBe("client");
+      expect(updates[1]!.rolesBefore, `giro ${round}`).toBe(updates[0]!.rolesAfter);
+      expect((await list(lead)).find((x) => x.id === c.id)!.roles.join(",")).toBe(updates[1]!.rolesAfter);
+    }
   });
 
   it("un Developer non cambia i ruoli: 403, e restano", async () => {

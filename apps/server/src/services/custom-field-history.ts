@@ -1,4 +1,4 @@
-import { customFields, type Db } from "@stubwise/db";
+import { customFields, projectClients, type Db } from "@stubwise/db";
 import { inArray } from "drizzle-orm";
 import { z } from "zod";
 import type { SessionUser } from "../auth/session.js";
@@ -14,6 +14,10 @@ import { hiddenFor } from "./people-known.js";
  * Wilco 1e (D6): una persona è il suo id, col segnaposto di chi guarda se non
  * la conosce (la pagina la risolve coi nomi che ha); una tabella è il numero
  * delle righe (`fromRows`/`toRows`: il payload non porta le righe).
+ *
+ * Wilco 3 (review della #221, B3): un'azienda col suo NOME, letto a lettura in
+ * UNA query come le opzioni (D9: le aziende non si mascherano; un'azienda
+ * archiviata ha il suo nome di oggi, una che non c'è più resta il suo id).
  */
 
 /** Un valore di un evento della storia come testo (null = vuoto). */
@@ -38,6 +42,19 @@ export async function customFieldChangeReader(db: Db, payloads: readonly Payload
       for (const o of (f.config as { options?: { id: string; label: string }[] }).options ?? []) optionLabel.set(o.id, o.label);
     }
   }
+  const companyIds = [
+    ...new Set(
+      payloads
+        .filter((p) => p.type === "company")
+        .flatMap((p) => [p.from, p.to])
+        .filter((v): v is string => typeof v === "string" && z.uuid().safeParse(v).success),
+    ),
+  ];
+  const companyName = new Map(
+    companyIds.length
+      ? (await db.select({ id: projectClients.id, name: projectClients.name }).from(projectClients).where(inArray(projectClients.id, companyIds))).map((r) => [r.id, r.name] as const)
+      : [],
+  );
   const people = payloads.filter((p) => p.type === "person").flatMap((p) => [p.from, p.to]).filter((v): v is string => typeof v === "string");
   // Chi guarda è obbligatorio (review della #219, S6): nessun lettore esce senza maschera.
   const hidden = people.length ? await hiddenFor(db, viewer, people) : null;
@@ -50,6 +67,7 @@ export async function customFieldChangeReader(db: Db, payloads: readonly Payload
       const raw = payload[side];
       if (payload.type === "person" && typeof raw === "string") return hidden ? hidden.person(raw) : raw;
       if (payload.type === "choice" && typeof raw === "string") return optionLabel.get(raw) ?? raw;
+      if (payload.type === "company" && typeof raw === "string") return companyName.get(raw) ?? raw;
       if (payload.type === "multi_choice" && Array.isArray(raw)) return raw.map((id) => (typeof id === "string" ? (optionLabel.get(id) ?? id) : String(id))).join(", ");
       return eventValue(raw);
     },

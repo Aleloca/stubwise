@@ -143,7 +143,7 @@ describe("il cliente di progetto", () => {
     const client = makeClient();
     const res = await tool("list_tasks").handler({ project: "acq", clients: "Zeta" }, ctxOf(client));
     expect(res.isError).toBe(true);
-    expect(text(res)).toContain("aziende sconosciute: Zeta");
+    expect(text(res)).toContain("aziende sconosciute: Zeta (valide: ");
     expect(client.listTasks).not.toHaveBeenCalled();
   });
 });

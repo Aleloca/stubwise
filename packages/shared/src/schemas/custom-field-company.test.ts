@@ -30,10 +30,10 @@ describe("i ruoli delle aziende", () => {
     expect(c.roles).toEqual(["client"]);
   });
 
-  it("creazione e PATCH: `roles` facoltativo, non vuoto, solo ruoli noti", () => {
+  it("creazione e PATCH: `roles` facoltativo; vuoti o ignoti passano lo schema (li rifiuta il server con `invalid_roles`)", () => {
     expect(createProjectClientBodySchema.parse({ name: "Acme" }).roles).toBeUndefined();
-    expect(createProjectClientBodySchema.safeParse({ name: "Acme", roles: [] }).success).toBe(false);
-    expect(createProjectClientBodySchema.safeParse({ name: "Acme", roles: ["vendor"] }).success).toBe(false);
+    expect(createProjectClientBodySchema.safeParse({ name: "Acme", roles: [] }).success).toBe(true);
+    expect(createProjectClientBodySchema.safeParse({ name: "Acme", roles: ["vendor"] }).success).toBe(true);
     expect(updateProjectClientBodySchema.parse({ roles: ["supplier", "partner"] }).roles).toEqual(["supplier", "partner"]);
   });
 });

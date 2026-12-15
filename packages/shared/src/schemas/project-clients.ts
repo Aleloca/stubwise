@@ -15,8 +15,13 @@ export const clientContactKindSchema = z.enum(CLIENT_CONTACT_KINDS);
 
 /** Il ruolo di un'azienda del progetto (Wilco 3, D1). */
 export const projectCompanyRoleSchema = z.enum(PROJECT_COMPANY_ROLES);
-/** L'insieme dei ruoli in scrittura: almeno uno; il server lo rimette in ordine canonico e rifiuta i doppioni (`invalid_roles`). */
-export const projectCompanyRolesInputSchema = z.array(projectCompanyRoleSchema).min(1).max(PROJECT_COMPANY_ROLES.length);
+/**
+ * L'insieme dei ruoli in scrittura: un elenco qualunque. La regola (almeno uno,
+ * solo ruoli noti, senza doppioni) la applica il server con `canonicalCompanyRoles`
+ * e risponde 400 `invalid_roles` (review della #221, D2: un errore solo, non
+ * anche quello di validazione); il server lo rimette in ordine canonico.
+ */
+export const projectCompanyRolesInputSchema = z.array(z.string());
 
 export const projectClientContactSchema = z.object({
   id: z.uuid(),

@@ -7588,10 +7588,6 @@ export const driveFolders = pgTable(
  * L'unicità `(id, project_id)` serve alla FK COMPOSTA di `tickets` e
  * `backlog_items`: un cliente di un altro progetto non entra.
  */
-/** I ruoli di un'azienda del progetto (0271, Wilco 3), nell'ordine canonico. */
-export const PROJECT_COMPANY_ROLES = ["client", "supplier", "partner"] as const;
-export type ProjectCompanyRole = (typeof PROJECT_COMPANY_ROLES)[number];
-
 export const projectClients = pgTable(
   "project_clients",
   {
@@ -7610,7 +7606,7 @@ export const projectClients = pgTable(
      * almeno uno, senza doppioni (`stubwise_company_roles_valid`), in ordine
      * canonico (lo scrive il server). Le righe di prima sono `{client}`.
      */
-    roles: text("roles").array().$type<ProjectCompanyRole[]>().notNull().default(sql`'{client}'::text[]`),
+    roles: text("roles").array().$type<("client" | "supplier" | "partner")[]>().notNull().default(sql`'{client}'::text[]`),
     createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

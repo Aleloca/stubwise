@@ -1,9 +1,9 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
-import { customFieldGroups, customFields, driveFolders, milestones, projects, projectClients, projectTaskTypes, tickets, type ProjectCompanyRole } from "@stubwise/db";
+import { customFieldGroups, customFields, driveFolders, milestones, projects, projectClients, projectTaskTypes, tickets } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
-import { milestoneWithCountsSchema, taskViewSchema, type TaskViewData } from "@stubwise/shared";
+import { milestoneWithCountsSchema, taskViewSchema, type ProjectCompanyRole, type TaskViewData } from "@stubwise/shared";
 import { buildApp } from "../app.js";
 import { writeCustomFieldDrafts } from "../services/custom-field-values.js";
 import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
@@ -139,6 +139,30 @@ describe("D8: chi può stare in un campo «azienda»", () => {
     expect(milestoneWithCountsSchema.parse(res.json()).customFields[0]!.value).toBe(supplier);
     const client = await company(s.projectId, ["client"]);
     expect(code400(await as(lead, "PATCH", `/api/milestones/${m!.id}/fields`, { values: [{ key: "fornitore", value: client }] }))).toBe("invalid_value");
+  });
+});
+
+describe("review della #221, B3: la storia dice il nome dell'azienda", () => {
+  it("sul traguardo, da → a coi nomi (non gli id), anche di un'azienda poi archiviata", async () => {
+    const s = await setup();
+    const [m] = await t.db.insert(milestones).values({ projectId: s.projectId, name: `M ${randomUUID().slice(0, 4)}` }).returning();
+    const first = await company(s.projectId, ["supplier"]);
+    const second = await company(s.projectId, ["supplier"]);
+    const names = new Map((await t.db.select({ id: projectClients.id, name: projectClients.name }).from(projectClients)).map((r) => [r.id, r.name]));
+    for (const value of [first, second]) {
+      expect((await as(lead, "PATCH", `/api/milestones/${m!.id}/fields`, { values: [{ key: "fornitore", value }] })).statusCode).toBe(200);
+    }
+    await t.db.update(projectClients).set({ archivedAt: new Date() }).where(eq(projectClients.id, first));
+    const res = await as(lead, "GET", `/api/milestones/${m!.id}/activity`);
+    expect(res.statusCode, res.body).toBe(200);
+    const entries = (res.json() as { entries: { from: string | null; to: string | null }[] }).entries;
+    expect(entries.map((e) => [e.from, e.to])).toEqual(
+      expect.arrayContaining([
+        [null, names.get(first)],
+        [names.get(first), names.get(second)],
+      ]),
+    );
+    expect(JSON.stringify(entries)).not.toContain(first);
   });
 });
 

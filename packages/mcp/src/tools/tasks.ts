@@ -169,7 +169,7 @@ const listTasks: ToolDef = {
         badFamilies.length > 0 ? `famiglie sconosciute: ${badFamilies.join(", ")} (valide: ${FAMILIES.join(", ")})` : null,
         badSizes.length > 0 ? `taglie sconosciute: ${badSizes.join(", ")} (valide: ${SIZES.join(", ")}, none)` : null,
         roles === null ? `ruoli sconosciuti: ${names(args.companyRoles).join(", ")} (validi: cliente, fornitore, partner)` : null,
-        cl.unknown.length > 0 ? `aziende sconosciute: ${cl.unknown.join(", ")} (validi: ${clients.map((c) => c.name).join(", ") || "nessuno"}, none)` : null,
+        cl.unknown.length > 0 ? `aziende sconosciute: ${cl.unknown.join(", ")} (valide: ${clients.map((c) => c.name).join(", ") || "nessuna"}, none)` : null,
         tt.unknown.length > 0 ? `tipi di task sconosciuti: ${tt.unknown.join(", ")} (validi: ${taskTypes.map((c) => c.name).join(", ") || "nessuno"}, none)` : null,
       ].filter((p): p is string => p !== null);
       if (problems.length > 0) return errorResult(`Filtri non validi per '${resolved.project.slug}': ${problems.join("; ")}.`);
