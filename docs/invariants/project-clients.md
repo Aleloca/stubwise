@@ -8,6 +8,42 @@ Migrazione `packages/db/drizzle/0258_project_clients.sql`, servizio
 `apps/server/src/routes/project-clients.ts`, test
 `apps/server/src/routes/project-clients.test.ts`.
 
+## Le aziende del progetto: i clienti coi ruoli (Wilco 3, 15 dic 2026)
+
+Piano `docs/plans/2026-12-15-wilco-3-aziende-plan.md` (D1–D13, approvate da 46),
+migrazione `packages/db/drizzle/0271_project_company_roles.sql`. Tutto quello
+che segue sui «clienti» vale per le AZIENDE: la tabella, le rotte
+(`/clients`), le azioni MCP (`clients.*`), `clientId` e `clientIds` restano coi
+nomi di prima (l'API pubblica non si rinomina); nella UI si dice «Aziende».
+
+- **I ruoli**: `project_clients.roles`, `client` | `supplier` | `partner`,
+  almeno uno, senza doppioni (CHECK con `stubwise_company_roles_valid`),
+  salvati in ORDINE CANONICO (cliente, fornitore, partner:
+  `canonicalCompanyRoles`, `@stubwise/shared`). Le righe di prima sono
+  `{client}` dal default. Creazione: `roles` facoltativo (`["client"]`);
+  PATCH: l'insieme intero, non vuoto; un doppione è 400 `invalid_roles`.
+  Nel registro (`project.client_created`/`_updated`) i ruoli vanno come
+  elenco separato da virgole (`roles`, `rolesBefore`, `rolesAfter`), uguale
+  nel finto.
+- **La cartella nasce sotto la radice del PRIMO ruolo** in ordine canonico
+  («Clienti», «Fornitori», «Partner»: `COMPANY_ROLE_FOLDER_NAMES`), cercata
+  senza maiuscole e creata se manca, sotto il lock del Drive. **Cambiare i
+  ruoli dopo NON la sposta**: chi lavora nel Drive può averla già
+  organizzata. Il rinomina dell'azienda continua a rinominarla.
+- **Su task e richieste** ci va un'azienda viva dello stesso progetto, di
+  QUALUNQUE ruolo. Il riferimento (`clientRefSchema`) porta `roles`
+  (`.default(["client"])`: un server di prima ha solo clienti).
+- **Il filtro per ruolo**: `clientRoles` (le task la cui azienda ha almeno uno
+  dei ruoli, anche se archiviata), in AND con `clientIds`, su `GET /api/tasks`,
+  `GET /api/tasks/stalled` e nei filtri salvati, dove NON è una restrizione:
+  un fornitore aggiunto dopo entra. La stessa regola nel finto
+  (`matches`, `clientRolesOf` del contesto).
+- **Togliere un ruolo non tocca i valori** che lo usano (i campi «azienda»
+  limitati a quel ruolo: `docs/invariants/custom-fields.md`, «Azienda»).
+- **L'azienda entra nell'INSERT di `createTicket`** (`insertTicketRow`,
+  campo `clientId`), come il tipo: `task.created` la porta già, senza un
+  `task.updated` subito dopo.
+
 ## Un cliente di progetto non è il committente
 
 - `project_clients` sono le aziende per cui il team lavora DENTRO un

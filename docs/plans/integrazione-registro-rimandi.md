@@ -2351,14 +2351,16 @@ sono fatte: il design è chiuso. Da qui:
 - **Colonna «Type» solo se serve** *(O)*: la lista mostra la colonna solo se
   almeno una task dell'elenco ha un tipo, per non togliere spazio ai progetti
   che non li usano; la board non raggruppa per tipo.
-- **Clienti: gli stessi due difetti corretti sui tipi** *(S, review della
+- ~~**Clienti: gli stessi due difetti corretti sui tipi** *(S, review della
   #215, 14 dic 2026)*: `ClientsSettings` resta bloccato su un 5xx o con la
   rete giù (nessun `finally`, nessun messaggio), e un cliente scritto alla
   creazione di una task entra con un UPDATE dopo `createTicket`, quindi i
   webhook ricevono `task.created` senza cliente e poi `task.updated`. Sui
   tipi è corretto (dialogo con `try/finally`, `taskTypeId` nell'INSERT): da
   fare uguale per `clientId` prima che le automazioni (fetta 4) filtrino sul
-  cliente al `task.created`.
+  cliente al `task.created`.~~ Chiusa dalla Wilco 3 (D12): il dialogo
+  dell'azienda col `try/catch/finally`, `clientId` nell'INSERT
+  (`insertTicketRow`).
 
 ## Wilco 1b — definizioni dei campi personalizzati (14 dic 2026, `docs/plans/2026-12-14-wilco-1b-campi-plan.md`)
 
@@ -2374,8 +2376,9 @@ sono fatte: il design è chiuso. Da qui:
   (la chiave si libera).
 - **Riattivare** gruppi, campi e opzioni *(O)*: come i tipi e i clienti, non
   in v1.
-- **Tipi `person`, `table`, `company`** *(S)*: `person` e `table` con la 1e,
-  `company` con la fetta G (il CHECK del tipo si allarga).
+- ~~**Tipi `person`, `table`, `company`** *(S)*: `person` e `table` con la 1e,
+  `company` con la fetta G (il CHECK del tipo si allarga).~~ Chiusa dalla
+  Wilco 3 (0271, `docs/invariants/custom-fields.md`, «Azienda»).
 
 ## Wilco 1c — valori dei campi sulle task (14 dic 2026, `docs/plans/2026-12-14-wilco-1c-valori-plan.md`)
 
@@ -2447,6 +2450,28 @@ sono fatte: il design è chiuso. Da qui:
   legami si scrivono solo da `POST /api/tickets/:id/links`; chi aggiunge un
   altro scrittore chiama `lockProjectLinks` e `linkWouldCycle` (sul legame nuovo,
   prima di scriverlo).
+
+## Wilco 3 — aziende con ruoli e campo azienda (15 dic 2026, `docs/plans/2026-12-15-wilco-3-aziende-plan.md`)
+
+- **Le aziende nelle automazioni** *(M, fetta E)*: i filtri per azienda e per
+  ruolo, `createTask` con l'azienda e i valori dei campi «azienda».
+- **Il filtro per ruolo su più progetti, nella barra** *(S)*: il criterio
+  `clientRoles` vale anche fra progetti (il server lo applica a qualunque
+  insieme), ma il chip «Azienda» della barra dei filtri resta solo con un
+  progetto, come prima della Wilco 3.
+- **Spostare la cartella di un'azienda sotto la radice del ruolo** *(S)*:
+  cambiare i ruoli non la sposta (D3, scelta): se servirà, un gesto
+  esplicito, mai automatico.
+- **Eventi webhook delle aziende** *(S)*: un'azienda creata, coi ruoli
+  cambiati o archiviata non esce come evento; esce solo il cambio
+  dell'azienda su una task (`client` in `task.updated`).
+- **Le azioni di Claude sulle aziende e sui campi «azienda»** *(S)*: come per
+  i tipi e gli altri campi, Claude legge dalla vista della task, il catalogo
+  non li scrive.
+- **L'azienda e i ruoli nell'app mobile** *(O)*: verrà con l'app rifatta.
+- Restano aperte, dalla fetta 2 di clienti e cartelle: le maiuscole fuori
+  dall'ASCII nei nomi, la validazione dell'azienda di task e richieste fuori
+  dalla transazione, «riattiva» un'azienda archiviata.
 
 ## Trasversali
 

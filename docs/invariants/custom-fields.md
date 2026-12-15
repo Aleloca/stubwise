@@ -350,6 +350,44 @@ definizioni falliscono sull'intero progetto. Rollback d'immagine NON sicuro
 finché esistono campi di quei tipi; la pulizia (perde i loro valori, in
 cascata) è nella voce del deploy-log.
 
+## Azienda (Wilco 3)
+
+Piano `docs/plans/2026-12-15-wilco-3-aziende-plan.md` (D7–D9, D13), regole
+delle aziende in `docs/invariants/project-clients.md`.
+
+- `company` è un tipo di campo e di colonna di una tabella. Il valore (o la
+  cella) è l'id di un'azienda del progetto (`project_clients`).
+- `config.role` facoltativo (`client` | `supplier` | `partner`): il campo o la
+  colonna accetta solo le aziende con quel ruolo; senza, tutte. Il ruolo si
+  cambia (`null` lo toglie, assente lo lascia); il tipo no.
+- **Chi può stare in un valore** (D8): `checkCustomFieldValue` restituisce le
+  aziende NUOVE rispetto al valore di prima (`companies`, ognuna col ruolo
+  del campo o della SUA colonna, cella per cella); il server le verifica in
+  UNA query (`verifyCompanies`, `services/custom-field-values.ts`): vive,
+  dello STESSO progetto della task o del traguardo, col ruolo. La prima che
+  non passa è 400 `invalid_value` sulla sua chiave, e nulla è scritto. Le
+  righe delle aziende si leggono `FOR SHARE`: un'archiviazione o un cambio di
+  ruoli concorrente aspetta la scrittura. Il finto fa lo stesso
+  (`allowedCompany` in `customFieldValues.ts`).
+- **Un'azienda già nel valore non si riverifica**, come le persone della 1e:
+  né nel campo né in un'altra cella della stessa colonna. Un'azienda che
+  perde il ruolo o si archivia resta nei valori che la hanno.
+- Le celle di una colonna `company` ARCHIVIATA restano e non si riverificano
+  (la regola della 1e: non passano dal controllo, si riprendono dal valore di
+  prima).
+- **Nessuna maschera** (D9): l'elenco delle aziende (senza contatti) lo legge
+  ogni membro, e i valori li legge chi vede la task o il traguardo. La vista e
+  il webhook portano l'id; il nome lo risolve chi legge (il desktop dall'elenco
+  del progetto, anche nella storia).
+
+### Rollback
+
+Il server di prima non conosce `company`: rollback d'immagine NON sicuro
+finché esistono campi `company` o colonne `company` di una tabella. Prima di
+scendere si tolgono (coi loro valori), poi i CHECK tornano come nella 0269
+(`custom_fields_type_chk` senza `company`) e `project_clients_roles_chk` va
+via con la colonna `roles`. Le query sono nella voce del deploy-log.
+
 ## Le definizioni e i valori
 
 - Le definizioni non descrivono lo stato di un valore: confermato e bozza
