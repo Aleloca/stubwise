@@ -83,9 +83,10 @@ export function MilestonePage({ projectCode, milestoneId }: { projectCode: strin
             <Link
               to="/p/$code/$section"
               params={{ code: projectCode, section: "overview" }}
-              className="rounded-sm underline-offset-4 compact:inline-flex compact:min-h-11 compact:items-center hover:text-ink hover:underline"
+              className="min-w-0 max-w-full truncate rounded-sm underline-offset-4 compact:inline-flex compact:min-h-11 compact:items-center hover:text-ink hover:underline"
             >
-              {project.data.name}
+              {/* Il testo in uno span: in un link flex un nodo di testo anonimo non prende l'ellissi (R2). */}
+              <span className="min-w-0 truncate">{project.data.name}</span>
             </Link>
             {canEdit && (
               <button type="button" className={`ml-auto ${ghostButton}`} onClick={() => setManaging(true)}>

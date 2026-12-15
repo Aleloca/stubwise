@@ -5,7 +5,7 @@ import { customFieldGroups, customFields, customFieldValues, dataEvents, milesto
 import { seedKeyWebhook, seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { customFieldDraftsViewSchema, milestoneActivityViewSchema, milestoneWithCountsSchema, type MilestoneWithCounts } from "@stubwise/shared";
 import { buildApp } from "../app.js";
-import { writeFieldDrafts } from "../services/custom-field-values.js";
+import { writeFieldDrafts, writeFieldValues } from "../services/custom-field-values.js";
 import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
 
 // I valori dei campi personalizzati sui traguardi (Wilco 1d, 15 dic 2026;
@@ -220,6 +220,26 @@ describe("storia e webhook", () => {
     expect(stored.map((e) => e.key)).toEqual(["owner", "channel", "budget"]);
     expect(new Set(stored.map((e) => e.at.getTime())).size).toBe(3);
     expect((await activity(lead, s.milestoneId)).map((e) => e.fieldLabel)).toEqual(["OWNER", "CHANNEL", "BUDGET"]);
+  });
+
+  it("R1 (review della #218): l'istante della storia è DOPO il lock — una transazione aperta prima ma arrivata dopo ha le voci dopo", async () => {
+    const s = await setup();
+    const target = { kind: "milestone" as const, id: s.milestoneId };
+    // T2 apre la transazione e fissa il suo `now()` PRIMA che T1 scriva; poi aspetta.
+    await t.db.transaction(async (tx2) => {
+      await tx2.execute(sql`select now()`);
+      await new Promise((r) => setTimeout(r, 20));
+      // T1 prende il lock, scrive e chiude tutta prima di T2.
+      await writeFieldValues(t.db, lead.id, target, [{ key: "owner", value: "Anna" }, { key: "budget", value: 1 }]);
+      // T2 arriva al lock dopo (un savepoint dentro la sua transazione).
+      await writeFieldValues(tx2 as unknown as typeof t.db, lead.id, target, [{ key: "owner", value: "Bruno" }, { key: "budget", value: 2 }]);
+    });
+    const stored = await t.db
+      .select({ to: sql<string>`${milestoneEvents.payload} ->> 'to'` })
+      .from(milestoneEvents)
+      .where(eq(milestoneEvents.milestoneId, s.milestoneId))
+      .orderBy(milestoneEvents.createdAt, milestoneEvents.id);
+    expect(stored.map((e) => e.to)).toEqual(["Anna", "1", "Bruno", "2"]);
   });
 
   it("D5: la storia segue il traguardo eliminato; una task non scrive nella storia dei traguardi", async () => {

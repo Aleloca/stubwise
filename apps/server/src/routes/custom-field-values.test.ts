@@ -5,7 +5,7 @@ import { customFieldGroups, customFields, customFieldValues, dataEvents, project
 import { seedKeyWebhook, seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { customFieldDraftsViewSchema, taskActivityEntryViewSchema, taskViewSchema, type TaskViewData } from "@stubwise/shared";
 import { buildApp } from "../app.js";
-import { writeCustomFieldDrafts } from "../services/custom-field-values.js";
+import { writeCustomFieldDrafts, writeCustomFieldValues } from "../services/custom-field-values.js";
 import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
 
 // I valori dei campi personalizzati sulle task (Wilco 1c, 14 dic 2026; piano
@@ -265,6 +265,25 @@ describe("ordine della storia (review della #218, B2)", () => {
       .orderBy(ticketEvents.createdAt);
     expect(stored.map((e) => e.key)).toEqual(["launch", "channel", "budget"]);
     expect(new Set(stored.map((e) => e.at.getTime())).size).toBe(3);
+  });
+});
+
+describe("istante della storia (review della #218, R1)", () => {
+  it("una transazione aperta prima ma arrivata al lock dopo ha le voci dopo", async () => {
+    const s = await setup();
+    const tk = await task(s);
+    await t.db.transaction(async (tx2) => {
+      await tx2.execute(sql`select now()`);
+      await new Promise((r) => setTimeout(r, 20));
+      await writeCustomFieldValues(t.db, lead.id, tk.id, [{ key: "launch", value: "2027-01-01" }, { key: "budget", value: 1 }]);
+      await writeCustomFieldValues(tx2 as unknown as typeof t.db, lead.id, tk.id, [{ key: "launch", value: "2027-02-02" }, { key: "budget", value: 2 }]);
+    });
+    const stored = await t.db
+      .select({ to: sql<string>`${ticketEvents.payload} ->> 'to'` })
+      .from(ticketEvents)
+      .where(and(eq(ticketEvents.ticketId, tk.id), eq(ticketEvents.kind, "custom_field_changed")))
+      .orderBy(ticketEvents.createdAt, ticketEvents.id);
+    expect(stored.map((e) => e.to)).toEqual(["2027-01-01", "1", "2027-02-02", "2"]);
   });
 });
 

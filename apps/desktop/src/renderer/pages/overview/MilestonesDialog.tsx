@@ -142,9 +142,10 @@ export function MilestonesDialog({
                 to="/p/$code/milestones/$milestone"
                 params={{ code: projectCode, milestone: m.id }}
                 onClick={onClose}
-                className={`truncate text-md underline-offset-4 compact:inline-flex compact:min-h-11 compact:items-center hover:underline ${m.closed ? "text-ink-muted" : "text-ink"}`}
+                className={`block min-w-0 text-md underline-offset-4 compact:flex compact:min-h-11 compact:items-center hover:underline ${m.closed ? "text-ink-muted" : "text-ink"}`}
               >
-                {m.name}
+                {/* Il testo in uno span: in un link flex un nodo di testo anonimo non prende l'ellissi (R2). */}
+                <span className="block min-w-0 truncate">{m.name}</span>
               </Link>
             ) : (
               <span className={`truncate text-md ${m.closed ? "text-ink-muted" : "text-ink"}`}>

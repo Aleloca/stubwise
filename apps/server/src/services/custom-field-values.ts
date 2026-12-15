@@ -78,7 +78,17 @@ export const valueErrorMessage = (e: CustomFieldValueError) => `${MESSAGES[e.cod
  * Il bersaglio bloccato: progetto e la condizione sui GRUPPI che dice quali
  * campi ha (null = nessuno: una task senza tipo di progetto).
  */
-type Locked = { target: CustomFieldTarget; projectId: string; groups: SQL | null };
+type Locked = { target: CustomFieldTarget; projectId: string; groups: SQL | null; lockedAt: string };
+
+/**
+ * L'istante DOPO il lock (review della #218, R1): `clock_timestamp()`, non `now()` (l'inizio
+ * della transazione, prima dell'attesa). Due scritture concorrenti sullo stesso bersaglio hanno
+ * così le voci della storia nell'ordine in cui hanno preso il lock. In testo, coi microsecondi.
+ */
+async function lockedAt(tx: Tx): Promise<string> {
+  const [row] = await tx.execute<{ at: string }>(sql`select clock_timestamp()::text as at`);
+  return row!.at;
+}
 
 /**
  * T (la task `FOR UPDATE`: il tipo che decide i campi non cambia finché la
@@ -88,7 +98,7 @@ async function lockTarget(tx: Tx, target: CustomFieldTarget): Promise<Locked> {
   if (target.kind === "milestone") {
     const [m] = await tx.select({ projectId: milestones.projectId }).from(milestones).where(eq(milestones.id, target.id)).for("no key update");
     if (!m) throw new MilestoneGoneError(target.id);
-    return { target, projectId: m.projectId, groups: eq(customFieldGroups.appliesTo, "milestone") };
+    return { target, projectId: m.projectId, groups: eq(customFieldGroups.appliesTo, "milestone"), lockedAt: await lockedAt(tx) };
   }
   const [t] = await tx
     .select({ projectId: tickets.projectId, type: tickets.type, taskTypeId: tickets.taskTypeId })
@@ -97,7 +107,7 @@ async function lockTarget(tx: Tx, target: CustomFieldTarget): Promise<Locked> {
     .for("update");
   if (!t) throw new TaskGoneError(target.id);
   const groups = t.type === "task" && t.taskTypeId ? and(eq(customFieldGroups.appliesTo, "task_type"), eq(customFieldGroups.taskTypeId, t.taskTypeId))! : null;
-  return { target, projectId: t.projectId, groups };
+  return { target, projectId: t.projectId, groups, lockedAt: await lockedAt(tx) };
 }
 
 /** La colonna della tabella dei valori che nomina il bersaglio. */
@@ -194,10 +204,10 @@ async function recordEvents(tx: Tx, locked: Locked, actorId: string, events: (Re
   const real = events.filter((e): e is ReturnType<typeof changeEvent> => e !== null);
   if (real.length === 0) return;
   const { target } = locked;
-  // Un ORDINALE esplicito (review della #218, B2): `now()` è uguale per tutta la transazione, e
-  // lo spareggio delle storie è l'uuid (casuale). La voce i-esima nasce i millisecondi dopo —
-  // millisecondi, non microsecondi: le storie si ordinano a lettura su `Date`, che ha i ms.
-  const at = (i: number) => sql`now() + ${i} * interval '1 millisecond'`;
+  // Un ORDINALE esplicito (review della #218, B2): lo spareggio delle storie è l'uuid (casuale).
+  // La voce i-esima nasce i millisecondi dopo l'istante preso DOPO il lock (R1) — millisecondi,
+  // non microsecondi: le storie si ordinano a lettura su `Date`, che ha i ms.
+  const at = (i: number) => sql`${locked.lockedAt}::timestamptz + ${i} * interval '1 millisecond'`;
   if (target.kind === "task") await tx.insert(ticketEvents).values(real.map((e, i) => ({ ...e, ticketId: target.id, actorId, createdAt: at(i) })));
   else await tx.insert(milestoneEvents).values(real.map((e, i) => ({ ...e, milestoneId: target.id, projectId: locked.projectId, actorId, createdAt: at(i) })));
 }
