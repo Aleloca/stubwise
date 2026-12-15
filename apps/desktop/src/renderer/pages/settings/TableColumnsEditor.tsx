@@ -57,8 +57,11 @@ export function columnInputsOf(columns: ColumnDraft[]): CustomFieldColumnInput[]
 
 /**
  * I problemi delle colonne che si vedono prima di salvare (review della #219,
- * F6), per colonna: un'etichetta già usata da un'altra (senza maiuscole né
- * spazi in fondo), una scelta senza opzioni. Le stesse regole del server.
+ * F6 e R2), per colonna: un'etichetta già usata da un'altra (senza maiuscole
+ * né spazi in fondo); una colonna a scelta NUOVA senza opzioni. Il secondo è
+ * più severo del server, che la accetta: qui serve a non creare una scelta
+ * che non si può scegliere. Una colonna esistente senza opzioni vive (tutte
+ * archiviate) si salva.
  */
 export type ColumnProblem = "duplicate" | "noOptions";
 export function columnProblems(columns: ColumnDraft[]): Map<string, ColumnProblem> {
@@ -67,7 +70,7 @@ export function columnProblems(columns: ColumnDraft[]): Map<string, ColumnProble
   for (const c of columns) {
     const label = c.label.trim().toLowerCase();
     if (label && seen.has(label)) out.set(c.local, "duplicate");
-    else if ((c.type === "choice" || c.type === "multi_choice") && !c.options.split("\n").some((l) => l.trim())) out.set(c.local, "noOptions");
+    else if (!c.id && (c.type === "choice" || c.type === "multi_choice") && !c.options.split("\n").some((l) => l.trim())) out.set(c.local, "noOptions");
     if (label) seen.add(label);
   }
   return out;

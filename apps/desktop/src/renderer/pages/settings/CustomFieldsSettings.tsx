@@ -430,7 +430,10 @@ export function FieldDialog({
   );
   // Le colonne di una tabella (Wilco 1e, D4): come le opzioni, le esistenti col loro id.
   const [columns, setColumns] = useState<ColumnDraft[]>(() => columnDraftsOf(field));
-  const [problems, setProblems] = useState<Map<string, ColumnProblem>>(new Map());
+  // Gli avvisi delle colonne dal primo salvataggio in poi, ricalcolati a ogni modifica: una
+  // colonna sistemata perde il suo subito (review della #219, R2).
+  const [checkedColumns, setCheckedColumns] = useState(false);
+  const problems: Map<string, ColumnProblem> = checkedColumns && type === "table" ? columnProblems(columns) : new Map();
   const moveOption = (i: number, delta: -1 | 1) =>
     setOptions((all) => {
       const j = i + delta;
@@ -459,9 +462,8 @@ export function FieldDialog({
     // Una tabella vuole almeno una colonna, ognuna con un'etichetta.
     if (type === "table" && (columns.length === 0 || columns.some((c) => !c.label.trim()))) return setError(errorText({ ok: false, error: "invalid", reason: "invalid_config" }));
     // Etichette doppie e scelte senza opzioni: sulla colonna sbagliata, prima di salvare (review della #219, F6).
-    const found = type === "table" ? columnProblems(columns) : new Map<string, ColumnProblem>();
-    setProblems(found);
-    if (found.size > 0) return;
+    setCheckedColumns(true);
+    if (type === "table" && columnProblems(columns).size > 0) return;
     setPending(true);
     setError(null);
     try {

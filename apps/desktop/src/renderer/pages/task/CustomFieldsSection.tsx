@@ -264,11 +264,13 @@ type T = (key: string, opts?: Record<string, unknown>) => string;
  */
 export function usePersonLabel(): (personId: string) => string {
   const { t } = useTranslation();
-  const people = usePeople().data;
+  const query = usePeople();
+  const people = query.data;
   return (personId) => {
     if (isHiddenId(personId)) return t("taskDetail.customFields.someone");
-    // Mentre le persone caricano, niente nome (review della #219, F8): mai «Someone» per chi non è nascosto.
-    if (!people) return "";
+    // Mentre le persone caricano, niente nome (review della #219, F8); se la lettura è
+    // fallita, «Someone» (R3): mai un vuoto per sempre.
+    if (!people) return query.isPending ? "" : t("taskDetail.customFields.someone");
     const p = people?.find((x) => x.id === personId);
     return p ? personName(t, p) : t("taskDetail.customFields.someone");
   };

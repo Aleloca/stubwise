@@ -166,6 +166,27 @@ describe("Settings → Fields", () => {
     expect(within(column(3)).getByRole("alert")).toHaveTextContent("A choice column needs at least one option.");
     expect(within(column(1)).queryByRole("alert")).toBeNull();
     expect(state.customFields.length).toBe(fields);
+    // R2: l'avviso se ne va appena la colonna è sistemata, prima di salvare di nuovo.
+    await user.clear(within(dialog).getByLabelText("Column 2"));
+    await user.type(within(dialog).getByLabelText("Column 2"), "Code");
+    expect(within(column(2)).queryByRole("alert")).toBeNull();
+    await user.type(within(dialog).getByLabelText("Options of Kind, one per line"), "A");
+    expect(within(column(3)).queryByRole("alert")).toBeNull();
+  });
+
+  it("review della #219, R2: una colonna ESISTENTE senza opzioni vive si salva (il server la accetta)", async () => {
+    const user = userEvent.setup();
+    const competitors = state.customFields.find((f) => f.id === "cf-mkx-competitors")!;
+    competitors.config.columns!.push({ id: "cfc-mkx-kind", key: "kind", label: "Kind", type: "choice", config: { options: [{ id: "cfo-k1", label: "Old", archived: true }] }, archived: false });
+    await open(LEAD);
+    const brief = within(screen.getByRole("region", { name: "Brief" })).getByRole("group", { name: "Brief" });
+    await user.click(within(brief).getByRole("button", { name: "Edit Competitors" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit Competitors" });
+    await user.clear(within(dialog).getByLabelText("Column 1"));
+    await user.type(within(dialog).getByLabelText("Column 1"), "Brand");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(state.customFields.find((f) => f.id === "cf-mkx-competitors")!.config.columns![0]!.label).toBe("Brand"));
+    expect(within(dialog).queryByRole("alert")).toBeNull();
   });
 
   it("un Developer li legge senza poterli cambiare", async () => {

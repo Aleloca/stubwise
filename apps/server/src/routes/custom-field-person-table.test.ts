@@ -248,6 +248,19 @@ describe("review della #219: bozze e colonne", () => {
     expect(stored!.value).toEqual([{ id: r1!.id, cells: { nome: "Alfa 2", prezzo: 3 } }]);
   });
 
+  it("review della #219, R1: la bozza scritta su una riga con una cella archiviata NON porta quella cella (draft_value)", async () => {
+    const s = await setup();
+    const tk = await task(s);
+    const first = await as(lead, "PATCH", url(tk.id), { values: [{ key: "concorrenti", rows: [{ cells: { nome: "Alfa", prezzo: 3 } }] }] });
+    const [r1] = rowsOf(taskViewSchema.parse(first.json()), "concorrenti")!;
+    await t.db.update(customFields).set({ config: { columns: columns.map((c) => (c.key === "prezzo" ? { ...c, archived: true } : c)) } }).where(eq(customFields.id, s.tableId));
+    await writeCustomFieldDrafts(t.db, null, tk.id, [{ key: "concorrenti", rows: [{ id: r1!.id, cells: { nome: "Alfa 2" } }] }]);
+    const [stored] = await t.db.select().from(customFieldValues).where(eq(customFieldValues.ticketId, tk.id));
+    expect(stored!.draftValue).toEqual([{ id: r1!.id, cells: { nome: "Alfa 2" } }]);
+    // Il confermato la tiene.
+    expect(stored!.value).toEqual([{ id: r1!.id, cells: { nome: "Alfa", prezzo: 3 } }]);
+  });
+
   it("S1, l'altro ordine: una bozza scritta PRIMA che la colonna si archivi si conferma, la cella archiviata dal confermato", async () => {
     const s = await setup();
     const tk = await task(s);
