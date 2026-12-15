@@ -1,3 +1,4 @@
+import { PROJECT_COMPANY_ROLES } from "@stubwise/shared";
 import { featureIntegrated } from "../data/integration";
 import { useProjectClients, useProjectTaskTypes } from "../data/queries/projectSettings";
 import { isHiddenId } from "../data/access/hiddenId";
@@ -76,7 +77,8 @@ const KEYS: Record<Criterion, (keyof FilterCriteria)[]> = {
   department: ["departmentIds"],
   size: ["sizes"],
   milestone: ["milestoneIds"],
-  client: ["clientIds"],
+  // Le aziende e il loro ruolo (Wilco 3, D6) stanno nello stesso chip.
+  client: ["clientIds", "clientRoles"],
   // Il tipo neutro e il tipo di task del progetto (Wilco 1a, D7) stanno nello stesso chip.
   type: ["types", "taskTypeIds"],
   priority: ["priorities"],
@@ -444,7 +446,7 @@ export function FilterBar({
   const available = ALL.filter(
     (c) =>
       !(c === "project" && lockedProjectId) &&
-      !(c === "client" && !singleProjectId && !value.clientIds?.length),
+      !(c === "client" && !singleProjectId && !value.clientIds?.length && !value.clientRoles?.length),
   );
   const shown = available.filter((c) => ALWAYS.includes(c) || isSet(c, value) || added.includes(c));
   const hidden = available.filter((c) => !shown.includes(c));
@@ -488,11 +490,12 @@ export function FilterBar({
     milestone: summary(
       (value.milestoneIds ?? []).map((id) => milestones?.find((m) => m.id === id)?.name),
     ),
-    client: summary(
-      (value.clientIds ?? []).map((id) =>
+    client: summary([
+      ...(value.clientRoles ?? []).map((r) => t(`clients.roles.${r}`)),
+      ...(value.clientIds ?? []).map((id) =>
         id === "none" ? t("clients.field.none") : clients.find((c) => c.id === id)?.name,
       ),
-    ),
+    ]),
     type: summary([
       ...(value.types ?? []).map((x) => t(`taskDetail.types.${x}`)),
       ...(value.taskTypeIds ?? []).map((id) => {
@@ -584,27 +587,43 @@ export function FilterBar({
       </MenuGroup>
     ),
     client: () => (
-      <MenuGroup>
-        <CheckItem
-          checked={value.clientIds?.includes("none") ?? false}
-          onToggle={() => update({ clientIds: toggle(value.clientIds, "none") })}
-        >
-          {t("clients.field.none")}
-        </CheckItem>
-        {clients
-          .filter((c) => !c.archivedAt || value.clientIds?.includes(c.id))
-          .map((c) => (
+      <>
+        {/* Il ruolo (Wilco 3, D6): le task la cui azienda ne ha almeno uno; vale anche per un'azienda aggiunta dopo. */}
+        <MenuGroup label={t("clients.field.rolesLabel")}>
+          {PROJECT_COMPANY_ROLES.map((r) => (
             <CheckItem
-              key={c.id}
-              checked={value.clientIds?.includes(c.id) ?? false}
-              onToggle={() => update({ clientIds: toggle(value.clientIds, c.id) })}
+              key={r}
+              checked={value.clientRoles?.includes(r) ?? false}
+              onToggle={() => update({ clientRoles: toggle(value.clientRoles, r) })}
             >
-              <span className="truncate">
-                {c.archivedAt ? t("clients.field.archivedMark", { name: c.name }) : c.name}
-              </span>
+              {t(`clients.roles.${r}`)}
             </CheckItem>
           ))}
-      </MenuGroup>
+        </MenuGroup>
+        {(singleProjectId || (value.clientIds?.length ?? 0) > 0) && (
+          <MenuGroup label={t("clients.field.label")}>
+            <CheckItem
+              checked={value.clientIds?.includes("none") ?? false}
+              onToggle={() => update({ clientIds: toggle(value.clientIds, "none") })}
+            >
+              {t("clients.field.none")}
+            </CheckItem>
+            {clients
+              .filter((c) => !c.archivedAt || value.clientIds?.includes(c.id))
+              .map((c) => (
+                <CheckItem
+                  key={c.id}
+                  checked={value.clientIds?.includes(c.id) ?? false}
+                  onToggle={() => update({ clientIds: toggle(value.clientIds, c.id) })}
+                >
+                  <span className="truncate">
+                    {c.archivedAt ? t("clients.field.archivedMark", { name: c.name }) : c.name}
+                  </span>
+                </CheckItem>
+              ))}
+          </MenuGroup>
+        )}
+      </>
     ),
     milestone: () => (
       <MenuGroup>

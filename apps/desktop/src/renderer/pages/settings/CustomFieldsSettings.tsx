@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CUSTOM_FIELD_TYPES, customFieldKeyFrom, type CustomFieldColumnInput } from "@stubwise/shared";
+import { CUSTOM_FIELD_TYPES, PROJECT_COMPANY_ROLES, customFieldKeyFrom, type CustomFieldColumnInput, type ProjectCompanyRole } from "@stubwise/shared";
 import { useCustomFields, useCustomFieldWrites, useProjectSettingsAccess, useProjectTaskTypes } from "../../data/queries/projectSettings";
 import type { CustomField, CustomFieldGroup, CustomFieldTarget, CustomFieldType, Project } from "../../data/types";
 import { Dialog, DialogField, inputClass } from "../../tasks-ui/Dialog";
@@ -395,7 +395,7 @@ type FieldInput = {
   label: string;
   type: CustomFieldType;
   required: boolean;
-  config?: { options?: { id?: string; label: string }[]; decimals?: number; columns?: CustomFieldColumnInput[] };
+  config?: { options?: { id?: string; label: string }[]; decimals?: number; columns?: CustomFieldColumnInput[]; role?: ProjectCompanyRole | null };
 };
 
 /**
@@ -423,6 +423,8 @@ export function FieldDialog({
   const [type, setType] = useState<CustomFieldType>(field?.type ?? "text");
   const [required, setRequired] = useState(field?.required ?? false);
   const [decimals, setDecimals] = useState(field?.config.decimals ?? 0);
+  // Un campo «azienda» (Wilco 3, D7): il ruolo delle aziende ammesse, "" per tutte.
+  const [role, setRole] = useState<ProjectCompanyRole | "">(field?.config.role ?? "");
   // `local` è la chiave React stabile di una riga (review della #216): l'id per le esistenti, un contatore per le nuove. Non va al server.
   const nextLocal = useRef(0);
   const [options, setOptions] = useState<{ local: string; id?: string; label: string }[]>(
@@ -457,7 +459,9 @@ export function FieldDialog({
         ? { decimals }
         : type === "table"
           ? { columns: columnInputsOf(columns) }
-          : undefined;
+          : type === "company"
+            ? { role: role || null }
+            : undefined;
     if (choice && options.some((o) => !o.label.trim())) return setError(errorText({ ok: false, error: "invalid", reason: "invalid_config" }));
     // Una tabella vuole almeno una colonna, ognuna con un'etichetta.
     if (type === "table" && (columns.length === 0 || columns.some((c) => !c.label.trim()))) return setError(errorText({ ok: false, error: "invalid", reason: "invalid_config" }));
@@ -548,6 +552,19 @@ export function FieldDialog({
                 </option>
               ))}
             </select>
+          </DialogField>
+        )}
+        {type === "company" && (
+          <DialogField label={t("customFields.fieldDialog.role")} htmlFor={`${id}-role`}>
+            <select id={`${id}-role`} value={role} onChange={(e) => setRole(e.target.value as ProjectCompanyRole | "")} className={inputClass}>
+              <option value="">{t("customFields.fieldDialog.anyCompany")}</option>
+              {PROJECT_COMPANY_ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {t(`clients.roles.${r}`)}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-xs text-ink-muted">{t("customFields.fieldDialog.roleHint")}</p>
           </DialogField>
         )}
         {choice && (

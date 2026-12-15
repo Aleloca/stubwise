@@ -1,3 +1,4 @@
+import { useCompanies } from "../task/companyField";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -120,7 +121,7 @@ export function MilestonePage({ projectCode, milestoneId }: { projectCode: strin
 
         <MilestoneFieldsSection milestone={milestone} canEdit={canEdit} />
         <MilestoneTasks projectCode={projectCode} projectId={milestone.projectId} milestoneId={milestone.id} />
-        <MilestoneHistory milestoneId={milestone.id} />
+        <MilestoneHistory milestoneId={milestone.id} projectId={milestone.projectId} />
       </div>
       {managing && (
         <MilestonesDialog
@@ -188,17 +189,19 @@ function MilestoneTasks({ projectCode, projectId, milestoneId }: { projectCode: 
  * cosa a cosa, quando; chi l'ha fatto e l'ora come nella storia della task
  * (`authorLabel`, `When`: «System», «… via Claude Code», K7).
  */
-function MilestoneHistory({ milestoneId }: { milestoneId: string }) {
+function MilestoneHistory({ milestoneId, projectId }: { milestoneId: string; projectId: string }) {
   const { t } = useTranslation();
   const activity = useMilestoneActivity(milestoneId);
   const people = usePeople().data;
   const nameOf = usePersonLabel();
+  // Wilco 3 (D9): un campo «azienda» si legge col nome dell'azienda.
+  const companies = useCompanies(projectId);
   const failed = activity.isError || (activity.data !== undefined && !activity.data.ok);
   const entries: MilestoneActivityEntryView[] = activity.data?.ok ? activity.data.entries : [];
   const value = (entry: MilestoneActivityEntryView, v: string | null) => {
     if (v === null) return "—";
     // Sì/no, una persona per nome, una tabella col numero delle righe (Wilco 1e, D6).
-    return customChangeText(t, entry.fieldType, v, nameOf);
+    return customChangeText(t, entry.fieldType, v, nameOf, companies.label);
   };
   return (
     <Section title={t("overview.milestones.page.history")} level={2}>

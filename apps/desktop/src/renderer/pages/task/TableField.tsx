@@ -1,3 +1,4 @@
+import type { useCompanies } from "./companyField";
 import { parseDecimalInput } from "@stubwise/shared";
 import { useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -96,6 +97,7 @@ export function TableEditor({
   rows,
   members,
   nameOf,
+  companies,
   saving,
   onSave,
   onCancel,
@@ -104,6 +106,8 @@ export function TableEditor({
   rows: readonly CustomFieldTableRow[] | null;
   members: Person[];
   nameOf: (personId: string) => string;
+  /** Le aziende di una colonna «azienda» (Wilco 3): il nome e le scelte, col ruolo della colonna. */
+  companies: Pick<ReturnType<typeof useCompanies>, "label" | "choices">;
   saving: boolean;
   onSave: (rows: { id?: string; cells: Record<string, CustomFieldValue> }[]) => Promise<string | null>;
   onCancel: () => void;
@@ -205,6 +209,18 @@ export function TableEditor({
           </fieldset>
         );
       }
+      case "company":
+        // Wilco 3 (D7, D8): le aziende vive col ruolo della SUA colonna, più quella che la cella ha già.
+        return (
+          <select aria-label={label} value={text} onChange={(e) => set(e.target.value)} className={inputClass}>
+            <option value="">—</option>
+            {companies.choices(c.config.role, text).map((x) => (
+              <option key={x.id} value={x.id}>
+                {companies.label(x.id)}
+              </option>
+            ))}
+          </select>
+        );
       case "person":
         return (
           <select aria-label={label} value={text} onChange={(e) => set(e.target.value)} className={inputClass}>

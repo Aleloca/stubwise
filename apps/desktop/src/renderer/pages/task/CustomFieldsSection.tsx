@@ -26,6 +26,7 @@ import { personName } from "../../tasks-ui/PersonChip";
 import { useProjectMembers } from "../tasks/pickers";
 import { Section, ghostButton, smallPrimary, smallSecondary } from "./parts";
 import { TableEditor, TableView, hasHiddenPerson, rowsText } from "./TableField";
+import { useCompanies } from "./companyField";
 
 /** Di chi sono i campi (Wilco 1d): una task o un traguardo, nel suo progetto (1e: le persone da scegliere). */
 type FieldTarget = { kind: "task" | "milestone"; id: string; projectId: string };
@@ -280,9 +281,17 @@ export function usePersonLabel(): (personId: string) => string {
  * Un valore di un campo personalizzato nella storia (task e traguardo): sì/no
  * tradotti, una persona col suo nome, una tabella col numero delle righe (1e, D6).
  */
-export function customChangeText(t: T, fieldType: string | undefined, v: string, nameOf: (personId: string) => string): string {
+export function customChangeText(
+  t: T,
+  fieldType: string | undefined,
+  v: string,
+  nameOf: (personId: string) => string,
+  companyName: (companyId: string) => string = (id) => id,
+): string {
   if (fieldType === "boolean" && (v === "true" || v === "false")) return t(v === "true" ? "taskDetail.customFields.yes" : "taskDetail.customFields.no");
   if (fieldType === "person") return nameOf(v);
+  // Wilco 3 (D9): un'azienda col suo nome.
+  if (fieldType === "company") return companyName(v);
   if (fieldType === "table") return rowsText(t, v);
   return v;
 }
@@ -297,7 +306,14 @@ function errorText(t: T, r: Result | null): string {
 }
 
 /** Il valore come si legge: valuta e date nella lingua di chi guarda, le opzioni per etichetta, una persona per nome. */
-function display(t: T, lang: string, field: Pick<CustomField, "type" | "config">, value: CustomFieldValue | null, nameOf: (personId: string) => string): string {
+function display(
+  t: T,
+  lang: string,
+  field: Pick<CustomField, "type" | "config">,
+  value: CustomFieldValue | null,
+  nameOf: (personId: string) => string,
+  companyName: (companyId: string) => string,
+): string {
   if (value === null) return "—";
   const option = (id: string) => {
     const o = field.config.options?.find((x) => x.id === id);
@@ -327,6 +343,8 @@ function display(t: T, lang: string, field: Pick<CustomField, "type" | "config">
       return (value as string[]).map(option).join(", ");
     case "person":
       return nameOf(value as string);
+    case "company":
+      return companyName(value as string);
     default:
       return String(value);
   }
@@ -353,9 +371,10 @@ function FieldRow({
 }) {
   const { t, i18n } = useTranslation();
   const nameOf = usePersonLabel();
+  const companies = useCompanies(target.projectId);
   const [editing, setEditing] = useState(false);
   const current = value?.value ?? null;
-  const show = (f: Pick<CustomField, "type" | "config">, v: CustomFieldValue | null) => display(t, i18n.language, f, v, nameOf);
+  const show = (f: Pick<CustomField, "type" | "config">, v: CustomFieldValue | null) => display(t, i18n.language, f, v, nameOf, companies.label);
   const shown = show(field, current);
   const table = field.type === "table";
   const rows = value?.rows ?? null;
@@ -409,7 +428,7 @@ function FieldRow({
       {editing && !table && (
         <FieldEditor target={target} field={field} current={current} onDone={() => setEditing(false)} />
       )}
-      {draft && <DraftNote field={field} draft={draft} canEdit={canEdit} writes={writes} />}
+      {draft && <DraftNote field={field} draft={draft} canEdit={canEdit} writes={writes} companyName={companies.label} />}
       {/* La vista dice che c'è una bozza ma la sua lettura è fallita (review della #217, K3). */}
       {!draft && value?.draft && draftsFailed && (
         <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-critical">
@@ -429,12 +448,14 @@ function TableFieldEditor({ target, field, rows, onDone }: { target: FieldTarget
   const writes = useTargetWrites(target);
   const members = (useProjectMembers(target.projectId) ?? []).filter((p) => !p.isClaude);
   const nameOf = usePersonLabel();
+  const companies = useCompanies(target.projectId);
   return (
     <TableEditor
       field={field}
       rows={rows}
       members={members}
       nameOf={nameOf}
+      companies={companies}
       saving={writes.set.isPending}
       onCancel={onDone}
       onSave={async (next) => {
@@ -482,6 +503,7 @@ function FieldEditor({
   const id = useId();
   const writes = useTargetWrites(target);
   const nameOf = usePersonLabel();
+  const companies = useCompanies(target.projectId);
   // Le persone del progetto (D1): niente Claude, niente disattivati.
   const members = (useProjectMembers(target.projectId) ?? []).filter((p) => !p.isClaude);
   const [text, setText] = useState(toText(current));
@@ -607,6 +629,18 @@ function FieldEditor({
             ))}
           </select>
         );
+      case "company":
+        // Wilco 3 (D7): le aziende vive col ruolo del campo, più quella che il valore ha già.
+        return (
+          <select id={id} aria-label={label} value={text} onChange={(e) => setText(e.target.value)} className={inputClass}>
+            <option value="">—</option>
+            {companies.choices(field.config.role, text).map((c) => (
+              <option key={c.id} value={c.id}>
+                {companies.label(c.id)}
+              </option>
+            ))}
+          </select>
+        );
       case "multi_choice":
         return (
           <fieldset aria-label={label} className="flex flex-col gap-1">
@@ -667,15 +701,17 @@ function DraftNote({
   draft,
   canEdit,
   writes,
+  companyName,
 }: {
   field: CustomField;
   draft: CustomFieldDraftView;
   canEdit: boolean;
   writes: Writes;
+  companyName: (companyId: string) => string;
 }) {
   const { t, i18n } = useTranslation();
   const nameOf = usePersonLabel();
-  const show = (f: Pick<CustomField, "type" | "config">, v: CustomFieldValue | null) => display(t, i18n.language, f, v, nameOf);
+  const show = (f: Pick<CustomField, "type" | "config">, v: CustomFieldValue | null) => display(t, i18n.language, f, v, nameOf, companyName);
   const [error, setError] = useState<string | null>(null);
   const run = async (which: "confirm" | "discard") => {
     setError(null);

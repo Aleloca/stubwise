@@ -15,6 +15,7 @@ import type { Milestone, Person, ProjectStatus, Task, TaskPatch, TaskSize } from
 import { addWeeks, currentWeek, shortWeekIn, weekLabel } from "../../domain/weeks";
 import i18n from "../../i18n";
 import { MenuGroup, RadioItem } from "../../tasks-ui/Menu";
+import { PROJECT_COMPANY_ROLES, type ProjectCompanyRole } from "@stubwise/shared";
 import { Avatar, PersonChip, personName } from "../../tasks-ui/PersonChip";
 import { FamilySign, StatusLabel } from "../../tasks-ui/StatusLabel";
 import { useToast } from "../../tasks-ui/Toast";
@@ -145,29 +146,47 @@ export function WeekOptions({
   );
 }
 
-/** I clienti di progetto VIVI fra cui scegliere (4 dic 2026); «No client» lo toglie. */
+/**
+ * Le aziende VIVE del progetto fra cui scegliere (4 dic 2026; Wilco 3: coi
+ * ruoli). «Nessuna azienda» la toglie. Con i ruoli, raggruppate per il PRIMO
+ * ruolo (l'ordine canonico), e i ruoli accanto al nome.
+ */
 export function ClientOptions({
   clients,
   current,
   onPick,
 }: {
-  clients: { id: string; name: string }[];
+  clients: { id: string; name: string; roles?: readonly ProjectCompanyRole[] }[];
   current?: string | null;
   onPick: (clientId: string | null) => void;
 }) {
   const { t } = useTranslation();
+  const item = (c: (typeof clients)[number]) => (
+    <RadioItem key={c.id} checked={c.id === current} onSelect={() => onPick(c.id)}>
+      <span className="min-w-0 truncate" title={c.name}>
+        {c.name}
+      </span>
+      {c.roles && c.roles.length > 1 && (
+        <span className="ml-auto shrink-0 pl-2 text-xs text-ink-muted">{c.roles.map((r) => t(`clients.roles.${r}`)).join(" · ")}</span>
+      )}
+    </RadioItem>
+  );
+  const groups = PROJECT_COMPANY_ROLES.map((role) => ({ role, items: clients.filter((c) => (c.roles?.[0] ?? "client") === role) })).filter(
+    (g) => g.items.length > 0,
+  );
   return (
     <>
       <RadioItem checked={!current} onSelect={() => onPick(null)}>
         <span className="text-ink-muted">{t("clients.field.none")}</span>
       </RadioItem>
-      {clients.map((c) => (
-        <RadioItem key={c.id} checked={c.id === current} onSelect={() => onPick(c.id)}>
-          <span className="min-w-0 truncate" title={c.name}>
-            {c.name}
-          </span>
-        </RadioItem>
-      ))}
+      {/* Un solo ruolo fra tutte: niente intestazioni, come prima della Wilco 3. */}
+      {groups.length <= 1
+        ? clients.map(item)
+        : groups.map((g) => (
+            <MenuGroup key={g.role} label={t(`clients.roles.${g.role}`)}>
+              {g.items.map(item)}
+            </MenuGroup>
+          ))}
     </>
   );
 }

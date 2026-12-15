@@ -34,7 +34,7 @@ describe("Settings → Fields", () => {
   it("i gruppi per bersaglio: Milestones, poi un blocco per tipo; i campi con chiave e tipo; l'archiviato sotto l'interruttore", async () => {
     const milestones = await open(LEAD);
     const campaign = within(milestones).getByRole("group", { name: "Campaign" });
-    expect(labels(campaign)).toEqual(["Owner", "Launch date", "Approver"]);
+    expect(labels(campaign)).toEqual(["Owner", "Launch date", "Approver", "Print supplier"]);
     expect(within(campaign).getByRole("listitem", { name: "Owner" })).toHaveTextContent("owner · Text");
     // Wilco 1e: una persona, e una tabella con le sue colonne.
     expect(within(campaign).getByRole("listitem", { name: "Approver" })).toHaveTextContent("approver · Person");
@@ -81,6 +81,25 @@ describe("Settings → Fields", () => {
     const confirm = await screen.findByRole("dialog", { name: "Archive Format?" });
     await user.click(within(confirm).getByRole("button", { name: "Archive" }));
     await waitFor(() => expect(labels(assets)).toEqual(["Hero photo (link)"]));
+  });
+
+  it("Wilco 3: un campo «azienda» limitato ai partner; il ruolo si cambia dopo", async () => {
+    const user = userEvent.setup();
+    await open(LEAD);
+    const brief = within(screen.getByRole("region", { name: "Brief" })).getByRole("group", { name: "Brief" });
+    await user.click(within(brief).getByRole("button", { name: "New field in Brief" }));
+    let dialog = await screen.findByRole("dialog", { name: "New field" });
+    await user.type(within(dialog).getByLabelText("Label"), "Agency");
+    await user.selectOptions(within(dialog).getByLabelText("Type"), "company");
+    await user.selectOptions(within(dialog).getByLabelText("Companies allowed"), "partner");
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(state.customFields.find((f) => f.key === "agency")).toMatchObject({ type: "company", config: { role: "partner" } }));
+    await user.click(within(brief).getByRole("button", { name: "Edit Agency" }));
+    dialog = await screen.findByRole("dialog", { name: "Edit Agency" });
+    expect(within(dialog).getByLabelText("Companies allowed")).toHaveValue("partner");
+    await user.selectOptions(within(dialog).getByLabelText("Companies allowed"), "");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(state.customFields.find((f) => f.key === "agency")!.config).toEqual({}));
   });
 
   it("modificando un campo la chiave e il tipo non si cambiano; un'opzione tolta si archivia", async () => {

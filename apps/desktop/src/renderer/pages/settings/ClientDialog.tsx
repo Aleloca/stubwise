@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { PROJECT_COMPANY_ROLES, type ProjectCompanyRole } from "@stubwise/shared";
 import type { Person, ProjectClient } from "../../data/types";
 import { Dialog, DialogField, inputClass } from "../../tasks-ui/Dialog";
 import { primaryButton, quietButton, secondaryButton } from "../tasks/controls";
@@ -9,6 +10,9 @@ import { primaryButton, quietButton, secondaryButton } from "../tasks/controls";
 // (email o dominio). Creando, i contatti partono col cliente; modificando,
 // ogni contatto si aggiunge o si toglie subito (le rotte del server sono una
 // per contatto). Gli errori del server nelle parole della pagina.
+// Wilco 3: le AZIENDE, coi ruoli (almeno uno); un errore di rete o un 5xx
+// non lascia il dialogo bloccato (rimando della 1a): il bottone torna, e la
+// pagina lo dice.
 
 type Kind = "email" | "domain";
 type Refusal = { ok: false; error: string; reason?: string };
@@ -35,6 +39,8 @@ export function useClientErrorText() {
         return t("clients.errors.clientArchived");
       case "responsible_not_member":
         return t("clients.errors.responsibleNotMember");
+      case "invalid_roles":
+        return t("clients.errors.invalidRoles");
       default:
         return t("clients.errors.failed");
     }
@@ -56,8 +62,8 @@ export function ClientDialog({
   members: Person[];
   /** Il nome di una persona (anche non più membro): per il responsabile di prima. */
   personName: (id: string) => string;
-  onCreate: (input: { name: string; responsibleUserId: string | null; contacts: { kind: Kind; value: string }[] }) => Promise<Result>;
-  onUpdate: (patch: { name?: string; responsibleUserId?: string | null }) => Promise<Result>;
+  onCreate: (input: { name: string; roles: ProjectCompanyRole[]; responsibleUserId: string | null; contacts: { kind: Kind; value: string }[] }) => Promise<Result>;
+  onUpdate: (patch: { name?: string; roles?: ProjectCompanyRole[]; responsibleUserId?: string | null }) => Promise<Result>;
   onAddContact: (contact: { kind: Kind; value: string }) => Promise<Result & { client?: ProjectClient }>;
   onRemoveContact: (contactId: string) => Promise<Result & { client?: ProjectClient }>;
   onClose: () => void;
@@ -67,6 +73,7 @@ export function ClientDialog({
   const id = useId();
   const [name, setName] = useState(client?.name ?? "");
   const [responsible, setResponsible] = useState<string>(client?.responsibleUserId ?? "");
+  const [roles, setRoles] = useState<ProjectCompanyRole[]>(client?.roles ?? ["client"]);
   // Creando: i contatti scritti qui, che partono col cliente. Modificando: quelli del server.
   const [draft, setDraft] = useState<{ kind: Kind; value: string }[]>([]);
   const [saved, setSaved] = useState(client?.contacts ?? []);
@@ -99,18 +106,29 @@ export function ClientDialog({
   }
 
   async function submit() {
+    if (roles.length === 0) return setError(t("clients.errors.invalidRoles"));
     setPending(true);
     setError(null);
     // Il responsabile si manda solo se cambia (review della #193): uno che ha
-    // lasciato il progetto resta com'era quando si cambia solo il nome.
+    // lasciato il progetto resta com'era quando si cambia solo il nome. I
+    // ruoli in ordine canonico; si mandano solo se cambiano.
     const nextResponsible = responsible || null;
-    const r = client
-      ? await onUpdate({
-          name: name.trim(),
-          ...(nextResponsible !== client.responsibleUserId ? { responsibleUserId: nextResponsible } : {}),
-        })
-      : await onCreate({ name: name.trim(), responsibleUserId: responsible || null, contacts: draft });
-    setPending(false);
+    const nextRoles = PROJECT_COMPANY_ROLES.filter((r) => roles.includes(r));
+    let r: Result;
+    try {
+      r = client
+        ? await onUpdate({
+            name: name.trim(),
+            ...(nextRoles.join(",") !== client.roles.join(",") ? { roles: nextRoles } : {}),
+            ...(nextResponsible !== client.responsibleUserId ? { responsibleUserId: nextResponsible } : {}),
+          })
+        : await onCreate({ name: name.trim(), roles: nextRoles, responsibleUserId: responsible || null, contacts: draft });
+    } catch {
+      // La rete giù o un 5xx (rimando della 1a): il dialogo resta usabile e lo dice.
+      return setError(t("clients.errors.failed"));
+    } finally {
+      setPending(false);
+    }
     if (!r.ok) return setError(errorText(r, name.trim()));
     onClose();
   }
@@ -154,6 +172,22 @@ export function ClientDialog({
             className={inputClass}
           />
         </DialogField>
+        <fieldset className="flex flex-col gap-1">
+          <legend className="mb-1 text-sm font-medium text-ink">{t("clients.dialog.roles")}</legend>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {PROJECT_COMPANY_ROLES.map((role) => (
+              <label key={role} className="flex min-h-[44px] items-center gap-2 text-sm text-ink md:min-h-0">
+                <input
+                  type="checkbox"
+                  checked={roles.includes(role)}
+                  onChange={(e) => setRoles((rs) => (e.target.checked ? [...rs, role] : rs.filter((x) => x !== role)))}
+                />
+                {t(`clients.roles.${role}`)}
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-ink-muted">{t("clients.dialog.rolesHint")}</p>
+        </fieldset>
         <DialogField label={t("clients.dialog.responsible")} htmlFor={`${id}-resp`}>
           <select
             id={`${id}-resp`}

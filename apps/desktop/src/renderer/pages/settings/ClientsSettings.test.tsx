@@ -17,7 +17,7 @@ const DEV = "p-marco";
 
 async function open(personId: string) {
   renderRoute("/p/AUD/settings/clients", personId);
-  return screen.findByRole("heading", { level: 1, name: "Clients" });
+  return screen.findByRole("heading", { level: 1, name: "Companies" });
 }
 
 beforeEach(() => {
@@ -31,7 +31,7 @@ afterEach(() => resetViewerGrants());
 describe("Settings → Clients", () => {
   it("un Project Lead vede i clienti coi contatti e la cartella; gli archiviati sotto l'interruttore", async () => {
     await open(LEAD);
-    const list = await screen.findByRole("list", { name: "Clients" });
+    const list = await screen.findByRole("list", { name: "Companies" });
     const acme = within(list).getByRole("listitem", { name: /Acme Srl/ });
     expect(acme).toHaveTextContent("acme.example");
     expect(acme).toHaveTextContent("mario.rossi@acme.example");
@@ -44,15 +44,15 @@ describe("Settings → Clients", () => {
   it("crea Acme con un dominio e lo vede in elenco; la cartella nasce sotto «Clienti»", async () => {
     const user = userEvent.setup();
     await open(LEAD);
-    await user.click(await screen.findByRole("button", { name: "New client" }));
-    const dialog = await screen.findByRole("dialog", { name: "New client" });
+    await user.click(await screen.findByRole("button", { name: "New company" }));
+    const dialog = await screen.findByRole("dialog", { name: "New company" });
     await user.type(within(dialog).getByLabelText("Name"), "Ciano Spa");
     await user.selectOptions(within(dialog).getByLabelText("Contact type"), "domain");
     await user.type(within(dialog).getByLabelText("Contact"), "ciano.it");
     await user.click(within(dialog).getByRole("button", { name: "Add contact" }));
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "New client" })).toBeNull());
-    const list = await screen.findByRole("list", { name: "Clients" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "New company" })).toBeNull());
+    const list = await screen.findByRole("list", { name: "Companies" });
     expect(await within(list).findByRole("listitem", { name: /Ciano Spa/ })).toHaveTextContent("ciano.it");
     const client = state.projectClients.find((c) => c.name === "Ciano Spa")!;
     expect(state.driveFolders.find((f) => f.id === client.rootFolderId)?.clientId).toBe(client.id);
@@ -61,8 +61,8 @@ describe("Settings → Clients", () => {
   it("gmail.com come dominio spiega perché no", async () => {
     const user = userEvent.setup();
     await open(LEAD);
-    await user.click(await screen.findByRole("button", { name: "New client" }));
-    const dialog = await screen.findByRole("dialog", { name: "New client" });
+    await user.click(await screen.findByRole("button", { name: "New company" }));
+    const dialog = await screen.findByRole("dialog", { name: "New company" });
     await user.type(within(dialog).getByLabelText("Name"), "Gmail Spa");
     await user.selectOptions(within(dialog).getByLabelText("Contact type"), "domain");
     await user.type(within(dialog).getByLabelText("Contact"), "gmail.com");
@@ -70,7 +70,7 @@ describe("Settings → Clients", () => {
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
     expect(
       await within(dialog).findByText(
-        "A public email domain doesn't identify a company: it would give this client everyone's mail.",
+        "A public email domain doesn't identify a company: it would give this company everyone's mail.",
       ),
     ).toBeInTheDocument();
     expect(state.projectClients.some((c) => c.name === "Gmail Spa")).toBe(false);
@@ -78,10 +78,10 @@ describe("Settings → Clients", () => {
 
   it("un Developer vede la sezione in sola lettura, senza email né domini", async () => {
     await open(DEV);
-    const list = await screen.findByRole("list", { name: "Clients" });
+    const list = await screen.findByRole("list", { name: "Companies" });
     const acme = within(list).getByRole("listitem", { name: /Acme Srl/ });
     expect(acme).not.toHaveTextContent("acme.example");
-    expect(screen.queryByRole("button", { name: "New client" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "New company" })).toBeNull();
     expect(within(acme).queryByRole("button", { name: /Edit/ })).toBeNull();
     expect(screen.getAllByText(/View only|You can read these settings/).length).toBeGreaterThan(0);
   });
@@ -89,13 +89,13 @@ describe("Settings → Clients", () => {
   it("archiviare un cliente lo toglie dall'elenco dei vivi", async () => {
     const user = userEvent.setup();
     await open(LEAD);
-    const list = await screen.findByRole("list", { name: "Clients" });
+    const list = await screen.findByRole("list", { name: "Companies" });
     const acme = within(list).getByRole("listitem", { name: /Acme Srl/ });
     await user.click(within(acme).getByRole("button", { name: "Archive Acme Srl" }));
     const confirm = await screen.findByRole("dialog", { name: "Archive Acme Srl?" });
     await user.click(within(confirm).getByRole("button", { name: "Archive" }));
     // Acme era l'unico vivo: l'elenco lascia il posto alla frase.
-    expect(await screen.findByText("No clients yet.")).toBeInTheDocument();
+    expect(await screen.findByText("No companies yet.")).toBeInTheDocument();
     expect(screen.queryByRole("listitem", { name: /Acme Srl/ })).toBeNull();
     expect(state.projectClients.find((c) => c.id === "pcl-aud-acme")!.archivedAt).not.toBeNull();
   });
@@ -123,8 +123,8 @@ describe("Settings → Clients", () => {
     expect(state.projectsById.get("prj-aud")!.memberIds).not.toContain("p-roberta");
     const user = userEvent.setup();
     await open(LEAD);
-    await user.click(await screen.findByRole("button", { name: "New client" }));
-    const dialog = await screen.findByRole("dialog", { name: "New client" });
+    await user.click(await screen.findByRole("button", { name: "New company" }));
+    const dialog = await screen.findByRole("dialog", { name: "New company" });
     const options = [...(within(dialog).getByLabelText("Responsible") as HTMLSelectElement).options].map((o) => o.value);
     expect(options).toContain("p-roberta");
   });
@@ -161,3 +161,55 @@ describe("Settings → Clients", () => {
     await waitFor(() => expect(onUpdate).toHaveBeenCalledWith({ name: "Acme Srl X" }));
   });
 });
+
+// Wilco 3 (15 dic 2026): le aziende coi ruoli, e un dialogo che non resta bloccato.
+describe("Settings → Companies: i ruoli (Wilco 3)", () => {
+  it("crea un fornitore e partner: i ruoli nell'elenco, la cartella sotto «Fornitori»", async () => {
+    const user = userEvent.setup();
+    await open(LEAD);
+    await user.click(await screen.findByRole("button", { name: "New company" }));
+    const dialog = await screen.findByRole("dialog", { name: "New company" });
+    await user.type(within(dialog).getByLabelText("Name"), "Vetro Spa");
+    // Di partenza è cliente: si toglie, e si scelgono fornitore e partner.
+    await user.click(within(dialog).getByRole("checkbox", { name: "Client" }));
+    await user.click(within(dialog).getByRole("checkbox", { name: "Partner" }));
+    await user.click(within(dialog).getByRole("checkbox", { name: "Supplier" }));
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "New company" })).toBeNull());
+    const list = await screen.findByRole("list", { name: "Companies" });
+    expect(await within(list).findByRole("listitem", { name: /Vetro Spa/ })).toHaveTextContent("Supplier · Partner");
+    const company = state.projectClients.find((c) => c.name === "Vetro Spa")!;
+    const folder = state.driveFolders.find((f) => f.id === company.rootFolderId)!;
+    expect(state.driveFolders.find((f) => f.id === folder.parentId)!.name).toBe("Fornitori");
+  });
+
+  it("senza ruoli non si crea: lo dice, e nulla è scritto", async () => {
+    const user = userEvent.setup();
+    await open(LEAD);
+    await user.click(await screen.findByRole("button", { name: "New company" }));
+    const dialog = await screen.findByRole("dialog", { name: "New company" });
+    await user.type(within(dialog).getByLabelText("Name"), "Nessun ruolo");
+    await user.click(within(dialog).getByRole("checkbox", { name: "Client" }));
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Pick at least one role.");
+    expect(state.projectClients.some((c) => c.name === "Nessun ruolo")).toBe(false);
+  });
+
+  it("rimando della 1a: con la rete giù il dialogo non resta bloccato, lo dice e si può riprovare", async () => {
+    const onCreate = vi.fn().mockRejectedValueOnce(new Error("network")).mockResolvedValueOnce({ ok: true });
+    const onClose = vi.fn();
+    renderWithData(
+      <ClientDialog members={[]} personName={() => ""} onCreate={onCreate} onUpdate={vi.fn()} onAddContact={vi.fn()} onRemoveContact={vi.fn()} onClose={onClose} />,
+    );
+    const user = userEvent.setup();
+    const dialog = await screen.findByRole("dialog", { name: "New company" });
+    await user.type(within(dialog).getByLabelText("Name"), "Rete");
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Couldn't do that. Try again.");
+    expect(within(dialog).getByRole("button", { name: "Create" })).toBeEnabled();
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(onCreate).toHaveBeenLastCalledWith(expect.objectContaining({ name: "Rete", roles: ["client"] }));
+  });
+});
+

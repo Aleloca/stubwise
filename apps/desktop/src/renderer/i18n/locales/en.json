@@ -763,7 +763,7 @@
         "department": "Department",
         "size": "Size",
         "milestone": "Milestone",
-        "client": "Client",
+        "client": "Company",
         "stalled": "Stalled",
         "period": "Period",
         "type": "Type",
@@ -1654,7 +1654,8 @@
         "count_other": "{{count}} rows",
         "draftCaption": "Claude's draft for {{field}}",
         "hiddenPerson": "This table names someone you can't see, so it can't be edited from here."
-      }
+      },
+      "someCompany": "A company"
     }
   },
   "newTask": {
@@ -3154,7 +3155,7 @@
       "label": "Settings of {{code}}",
       "statuses": "Statuses",
       "members": "Members",
-      "clients": "Clients",
+      "clients": "Companies",
       "repositories": "Repositories",
       "changelog": "Change log",
       "general": "General",
@@ -13095,9 +13096,9 @@
         "deleted_hidden_zero": "<actor>{{actor}}</actor> deleted a project you couldn't see.",
         "deleted_hidden_one": "<actor>{{actor}}</actor> deleted a project you couldn't see. <repos>{{count}} repository is now in no project</repos>.",
         "deleted_hidden_other": "<actor>{{actor}}</actor> deleted a project you couldn't see. <repos>{{count}} repositories are now in no project</repos>.",
-        "client_created": "<actor>{{actor}}</actor> added the client <object>{{object}}</object>.",
-        "client_updated": "<actor>{{actor}}</actor> changed the client <object>{{object}}</object>.",
-        "client_archived": "<actor>{{actor}}</actor> archived the client <object>{{object}}</object>.",
+        "client_created": "<actor>{{actor}}</actor> added the company <object>{{object}}</object>.",
+        "client_updated": "<actor>{{actor}}</actor> changed the company <object>{{object}}</object>.",
+        "client_archived": "<actor>{{actor}}</actor> archived the company <object>{{object}}</object>.",
         "client_contact_added": "<actor>{{actor}}</actor> added a contact to <object>{{object}}</object>.",
         "client_contact_added_email": "<actor>{{actor}}</actor> added an email contact to <object>{{object}}</object>.",
         "client_contact_added_domain": "<actor>{{actor}}</actor> added a domain contact to <object>{{object}}</object>.",
@@ -14676,11 +14677,11 @@
     "descriptionLocked": "Remove the design to edit the description."
   },
   "clients": {
-    "intro": "The clients of {{project}}: each has its folder in the Drive, under «Clienti», and can be set on tasks and requests. Only the team sees them.",
-    "new": "New client",
+    "intro": "The companies of {{project}}: clients, suppliers and partners. Each has its folder in the Drive, under the folder of its first role («Clienti», «Fornitori», «Partner»), and can be set on tasks and requests. Only the team sees them.",
+    "new": "New company",
     "showArchived": "Show archived",
     "archived": "Archived",
-    "empty": "No clients yet.",
+    "empty": "No companies yet.",
     "responsible": "Responsible: {{name}}",
     "noResponsible": "No one responsible",
     "openFolder": "Open folder",
@@ -14689,20 +14690,20 @@
     "archive": "Archive",
     "archiveLabel": "Archive {{name}}",
     "archiveTitle": "Archive {{name}}?",
-    "archiveBody": "It won't be offered on tasks and requests any more. Its folder, its contacts and the items that already have it stay.",
+    "archiveBody": "It won't be offered on tasks, requests and fields any more. Its folder, its contacts and the items that already have it stay.",
     "archivedToast": "{{name}} archived",
     "kinds": {
       "email": "Email",
       "domain": "Domain"
     },
     "dialog": {
-      "newTitle": "New client",
+      "newTitle": "New company",
       "editTitle": "Edit {{name}}",
       "name": "Name",
       "responsible": "Responsible",
       "nobody": "No one",
       "contacts": "Contacts",
-      "contactsHint": "Emails and domains of this client. Only who manages the project's settings sees them.",
+      "contactsHint": "Emails and domains of this company. Only who manages the project's settings sees them.",
       "contactType": "Contact type",
       "contact": "Contact",
       "addContact": "Add contact",
@@ -14711,31 +14712,40 @@
       "create": "Create",
       "save": "Save",
       "cancel": "Cancel",
-      "notMember": "{{name}} (not a member)"
+      "notMember": "{{name}} (not a member)",
+      "roles": "Roles",
+      "rolesHint": "At least one. A new company's folder goes under the folder of its first role; changing the roles later doesn't move it."
     },
     "errors": {
-      "nameTaken": "There's already a client called “{{name}}” in this project.",
-      "name": "Give the client a name, up to 120 characters.",
-      "publicDomain": "A public email domain doesn't identify a company: it would give this client everyone's mail.",
+      "nameTaken": "There's already a company called “{{name}}” in this project.",
+      "name": "Give the company a name, up to 120 characters.",
+      "publicDomain": "A public email domain doesn't identify a company: it would give this company everyone's mail.",
       "invalidContact": "That isn't a valid email address or domain (like acme.com).",
-      "contactExists": "This client already has this contact.",
-      "clientArchived": "This client is archived.",
+      "contactExists": "This company already has this contact.",
+      "clientArchived": "This company is archived.",
       "responsibleNotMember": "The person responsible must be a member of the project.",
-      "invalidClient": "Choose an active client of this project.",
-      "forbidden": "You can't change this project's clients.",
-      "notFound": "This client isn't here any more.",
+      "invalidClient": "Choose an active company of this project.",
+      "forbidden": "You can't change this project's companies.",
+      "notFound": "This company isn't here any more.",
       "failed": "Couldn't do that. Try again.",
-      "load": "Couldn't load the clients."
+      "load": "Couldn't load the companies.",
+      "invalidRoles": "Pick at least one role."
     },
     "field": {
-      "label": "Client",
-      "none": "No client",
-      "choose": "Choose a client",
+      "label": "Company",
+      "none": "No company",
+      "choose": "Choose a company",
       "archivedMark": "{{name}} (archived)",
-      "menu": "Client of {{code}}"
+      "menu": "Company of {{code}}",
+      "rolesLabel": "Company role"
     },
-    "folder": "Client",
-    "folderArchived": "Archived client"
+    "folder": "Company",
+    "folderArchived": "Archived company",
+    "roles": {
+      "client": "Client",
+      "supplier": "Supplier",
+      "partner": "Partner"
+    }
   },
   "taskTypes": {
     "intro": "The kinds of work in {{project}}, on top of bug, feature and activity. A task type is a kind of activity: choosing one makes the task an activity.",
@@ -14817,7 +14827,8 @@
       "multi_choice": "Multiple choice",
       "link": "Link",
       "person": "Person",
-      "table": "Table"
+      "table": "Table",
+      "company": "Company"
     },
     "groupDialog": {
       "newTitle": "New group of fields",
@@ -14857,7 +14868,11 @@
       "columnProblem": {
         "duplicate": "Another column already has this name.",
         "noOptions": "A choice column needs at least one option."
-      }
+      },
+      "role": "Companies allowed",
+      "roleHint": "Only the project's companies with this role can be chosen. Changing it later keeps the values already there.",
+      "anyCompany": "Any company",
+      "columnRole": "Companies allowed in {{label}}"
     },
     "cancel": "Cancel",
     "create": "Create",

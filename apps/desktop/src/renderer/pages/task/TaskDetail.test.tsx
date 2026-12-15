@@ -122,8 +122,8 @@ describe("pannello della task", () => {
     const task = await calmTask("prj-aud", "p-laura");
     renderAt(`/p/AUD/tasks?task=${task.code}`, "p-laura");
     const panel = await panelOf(task.code);
-    await userEvent.click(await within(panel).findByRole("button", { name: /^Client: No client\. Change$/ }));
-    const menu = await within(panel).findByRole("menu", { name: `Client of ${task.code}` });
+    await userEvent.click(await within(panel).findByRole("button", { name: /^Company: No company\. Change$/ }));
+    const menu = await within(panel).findByRole("menu", { name: `Company of ${task.code}` });
     // L'archiviato non si offre.
     expect(within(menu).queryByRole("menuitemradio", { name: /Borsa/ })).toBeNull();
     await userEvent.click(within(menu).getByRole("menuitemradio", { name: "Acme Srl" }));

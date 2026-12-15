@@ -149,11 +149,11 @@ describe("il cliente di progetto sulla richiesta (4 dic 2026)", () => {
     const r = state.requests.find((x) => x.projectId === "prj-aud" && x.status !== "converted" && x.status !== "archived")!;
     renderRoute(`/p/AUD/requests?request=${r.id}`, "p-laura");
     const dialog = await panel();
-    await userEvent.click(await within(dialog).findByRole("button", { name: /^Client: No client\. Change$/ }));
-    const menu = await screen.findByRole("menu", { name: `Client of ${r.code}` });
+    await userEvent.click(await within(dialog).findByRole("button", { name: /^Company: No company\. Change$/ }));
+    const menu = await screen.findByRole("menu", { name: `Company of ${r.code}` });
     expect(within(menu).queryByRole("menuitemradio", { name: /Borsa/ })).toBeNull();
     await userEvent.click(within(menu).getByRole("menuitemradio", { name: "Acme Srl" }));
     await waitFor(() => expect(state.requests.find((x) => x.id === r.id)!.clientId).toBe("pcl-aud-acme"));
-    expect(await within(dialog).findByRole("button", { name: /^Client: Acme Srl\. Change$/ })).toBeInTheDocument();
+    expect(await within(dialog).findByRole("button", { name: /^Company: Acme Srl\. Change$/ })).toBeInTheDocument();
   });
 });

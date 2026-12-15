@@ -459,11 +459,11 @@ describe("Requests: il cliente di progetto (4 dic 2026)", () => {
     });
     await waitFor(() => expect(within(row).getByText("Acme Srl")).toBeInTheDocument());
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: /^Client:/ }));
-    await user.click(await screen.findByRole("menuitemradio", { name: "No client" }));
+    await user.click(screen.getByRole("button", { name: /^Company:/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "No company" }));
     await waitFor(() => expect(document.querySelector(`[data-request-row="${withClient!.id}"]`)).toBeNull());
     expect(document.querySelector(`[data-request-row="${without!.id}"]`)).not.toBeNull();
-    await user.click(screen.getByRole("button", { name: /^Client:/ }));
+    await user.click(screen.getByRole("button", { name: /^Company:/ }));
     await user.click(await screen.findByRole("menuitemradio", { name: "Acme Srl" }));
     await waitFor(() => expect(document.querySelector(`[data-request-row="${without!.id}"]`)).toBeNull());
     expect(document.querySelector(`[data-request-row="${withClient!.id}"]`)).not.toBeNull();

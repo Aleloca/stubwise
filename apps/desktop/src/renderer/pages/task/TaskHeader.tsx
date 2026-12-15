@@ -650,8 +650,14 @@ export function TaskHeader({
             name={clientName ?? t("clients.field.none")}
             value={
               clientName ? (
-                <span className="truncate" title={clientName}>
-                  {clientName}
+                <span className="flex min-w-0 items-baseline gap-2">
+                  <span className="truncate" title={clientName}>
+                    {clientName}
+                  </span>
+                  {/* Wilco 3: il ruolo accanto al nome. */}
+                  <span data-company-roles className="shrink-0 text-xs text-ink-muted">
+                    {client!.roles.map((r) => t(`clients.roles.${r}`)).join(" · ")}
+                  </span>
                 </span>
               ) : (
                 none("clients.field.none")
