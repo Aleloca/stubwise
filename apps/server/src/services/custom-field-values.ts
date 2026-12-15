@@ -1,15 +1,26 @@
-import { and, asc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
-import { customFieldGroups, customFields, customFieldValues, milestoneEvents, milestones, ticketEvents, tickets, type Db } from "@stubwise/db";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql, type SQL } from "drizzle-orm";
+import { customFieldGroups, customFields, customFieldValues, milestoneEvents, milestones, projectAccess, ticketEvents, tickets, users, type Db } from "@stubwise/db";
+import { userIdsWithPermission } from "@stubwise/notifications";
 import {
   checkCustomFieldValue,
+  customFieldChangeValues,
   customFieldDraftMetaInputSchema,
   customFieldDraftMetaSchema,
+  entryContent,
+  mapPersonIdsOfValue,
+  personIdsOfValue,
+  visibleCustomFieldValue,
+  wireOf,
   type CustomFieldConfig,
+  type CustomFieldType,
   type CustomFieldDraftMeta,
   type CustomFieldDraftView,
   type CustomFieldValue,
   type CustomFieldValueView,
+  type StoredCustomFieldValue,
 } from "@stubwise/shared";
+import type { SessionUser } from "../auth/session.js";
+import { hiddenFor } from "./people-known.js";
 
 /**
  * I valori dei campi personalizzati sulle task (Wilco 1c, 14 dic 2026; piano
@@ -39,6 +50,13 @@ import {
  * di una task che lo nomina (`FOR KEY SHARE`), poi F per id. La storia va in
  * `milestone_events` (D5); nessun webhook (D6, i trigger della 0268 guardano
  * solo le task).
+ *
+ * **Persona e tabella (Wilco 1e, 15 dic 2026, piano
+ * `docs/plans/2026-12-14-wilco-1e-tabella-persona-plan.md`).** Una persona in
+ * un campo (o in una cella) è una persona ATTIVA con accesso al progetto, mai
+ * Claude né una chiave (D1); quella che il valore ha già resta valida. Le viste
+ * mascherano gli id col segnaposto di chi guarda (D2), e la storia di una
+ * tabella porta i conteggi delle righe, non le righe (D6).
  */
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -48,7 +66,7 @@ type ValueRow = typeof customFieldValues.$inferSelect;
 /** Di chi sono i valori: una task o un traguardo (Wilco 1d, D3). */
 export type CustomFieldTarget = { kind: "task"; id: string } | { kind: "milestone"; id: string };
 
-export type ValueErrorCode = "unknown_field" | "field_archived" | "invalid_value" | "unknown_option" | "no_draft";
+export type ValueErrorCode = "unknown_field" | "field_archived" | "invalid_value" | "unknown_option" | "no_draft" | "person_not_allowed";
 
 export class CustomFieldValueError extends Error {
   constructor(
@@ -70,6 +88,7 @@ const MESSAGES: Record<ValueErrorCode, string> = {
   invalid_value: "This value doesn't fit the field",
   unknown_option: "Choose an active option of this field",
   no_draft: "This field has no draft to confirm",
+  person_not_allowed: "Choose an active person of this project",
 };
 /** Il messaggio dell'errore, con la chiave (lo schema degli errori ha solo `code` e `message`). */
 export const valueErrorMessage = (e: CustomFieldValueError) => `${MESSAGES[e.code]}: ${e.key}`;
@@ -164,8 +183,8 @@ const changeEvent = (field: FieldRow, from: unknown, to: unknown, confirmedDraft
     key: field.key,
     label: field.label,
     type: field.type,
-    from: from ?? null,
-    to: to ?? null,
+    // Una tabella: i conteggi delle righe, non le righe (1e, D6).
+    ...customFieldChangeValues(field.type, from, to),
     ...(confirmedDraft ? { confirmedDraft: true } : {}),
   },
 });
@@ -181,7 +200,7 @@ async function setConfirmed(
   locked: Locked,
   field: FieldRow,
   row: ValueRow | undefined,
-  value: CustomFieldValue | null,
+  value: StoredCustomFieldValue | null,
   actorId: string,
   confirmedDraft = false,
 ) {
@@ -212,11 +231,53 @@ async function recordEvents(tx: Tx, locked: Locked, actorId: string, events: (Re
   else await tx.insert(milestoneEvents).values(real.map((e, i) => ({ ...e, milestoneId: target.id, projectId: locked.projectId, actorId, createdAt: at(i) })));
 }
 
-const check = (field: FieldRow, value: unknown, current: unknown, key: string): CustomFieldValue | null => {
-  const r = checkCustomFieldValue({ type: field.type, config: field.config as CustomFieldConfig }, value, current);
+type Checked = { key: string; value: StoredCustomFieldValue | null; personIds: string[] };
+
+/** Una voce di scrittura: `value` per i tipi semplici, `rows` per una tabella (1e, D4 scelta B di 46). */
+export type ValueEntry = { key: string; value?: CustomFieldValue | null; rows?: readonly { id?: string; cells?: Record<string, unknown> }[] | null };
+
+/** Il contenuto della voce per il suo campo: quello sbagliato (righe su un testo, un valore su una tabella) è `invalid_value`. */
+function contentOf(field: FieldRow, entry: ValueEntry): unknown {
+  const r = entryContent(field.type, entry);
+  if (!r.ok) throw new CustomFieldValueError("invalid_value", entry.key);
+  return r.content;
+}
+
+const check = (field: FieldRow, value: unknown, current: unknown, key: string, opts: { archivedFrom?: unknown } = {}): Checked => {
+  const r = checkCustomFieldValue({ type: field.type, config: field.config as CustomFieldConfig }, value, current, opts);
   if (!r.ok) throw new CustomFieldValueError(r.reason, key);
-  return r.value;
+  return { key, value: r.value, personIds: r.personIds };
 };
+
+/**
+ * Le persone NUOVE dei valori (1e, D1), in UNA query: attive, non Claude né
+ * una chiave (`is_agent`, `is_api_key`), con accesso al progetto (le righe
+ * `api_key` della vista non contano) o full admin (membri impliciti di ogni
+ * progetto). La prima che non lo è: `person_not_allowed` sulla sua chiave.
+ */
+async function verifyPeople(tx: Tx, projectId: string, checked: readonly Checked[]): Promise<void> {
+  const ids = [...new Set(checked.flatMap((c) => c.personIds))];
+  if (ids.length === 0) return;
+  const admins = (await userIdsWithPermission(tx, null, null)).filter((id) => ids.includes(id));
+  const rows = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(
+        inArray(users.id, ids),
+        eq(users.isAgent, false),
+        eq(users.isApiKey, false),
+        isNull(users.deactivatedAt),
+        or(
+          admins.length ? inArray(users.id, admins) : sql`false`,
+          sql`exists (select 1 from ${projectAccess} pa where pa.user_id = ${users.id} and pa.project_id = ${projectId} and pa.source <> 'api_key')`,
+        ),
+      ),
+    );
+  const ok = new Set(rows.map((r) => r.id));
+  const bad = checked.find((c) => c.personIds.some((id) => !ok.has(id)));
+  if (bad) throw new CustomFieldValueError("person_not_allowed", bad.key);
+}
 
 /**
  * `PATCH …/fields` (D3 della 1c): per chiave, tutto o niente. Un campo
@@ -226,16 +287,17 @@ export async function writeFieldValues(
   db: Db,
   actorId: string,
   target: CustomFieldTarget,
-  values: readonly { key: string; value: CustomFieldValue | null }[],
+  values: readonly ValueEntry[],
 ): Promise<void> {
   await db.transaction(async (tx) => {
     const locked = await lockTarget(tx, target);
     const byKey = await fieldsForKeys(tx, locked, values.map((v) => v.key));
     const fields = values.map((v) => fieldFor(byKey, v.key));
     const rows = await rowsOf(tx, target, fields.map((f) => f.id));
-    const checked = values.map((v, i) => check(fields[i]!, v.value, rows.get(fields[i]!.id)?.value ?? null, v.key));
+    const checked = values.map((v, i) => check(fields[i]!, contentOf(fields[i]!, v), rows.get(fields[i]!.id)?.value ?? null, v.key));
+    await verifyPeople(tx, locked.projectId, checked);
     const events = [];
-    for (const [i, field] of fields.entries()) events.push(await setConfirmed(tx, locked, field, rows.get(field.id), checked[i]!, actorId));
+    for (const [i, field] of fields.entries()) events.push(await setConfirmed(tx, locked, field, rows.get(field.id), checked[i]!.value, actorId));
     await recordEvents(tx, locked, actorId, events);
   });
 }
@@ -249,7 +311,7 @@ export async function writeFieldDrafts(
   db: Db,
   actorId: string | null,
   target: CustomFieldTarget,
-  drafts: readonly { key: string; value: CustomFieldValue; meta?: Partial<CustomFieldDraftMeta> }[],
+  drafts: readonly (ValueEntry & { meta?: Partial<CustomFieldDraftMeta> })[],
 ): Promise<void> {
   await db.transaction(async (tx) => {
     const locked = await lockTarget(tx, target);
@@ -257,12 +319,15 @@ export async function writeFieldDrafts(
     const fields = drafts.map((d) => fieldFor(byKey, d.key));
     const rows = await rowsOf(tx, target, fields.map((f) => f.id));
     const checked = drafts.map((d, i) => {
-      const v = check(fields[i]!, d.value, rows.get(fields[i]!.id)?.value ?? null, d.key);
-      if (v === null) throw new CustomFieldValueError("invalid_value", d.key);
+      // Una bozza di tabella si controlla sul CONFERMATO (gli id delle righe sono i suoi).
+      // Le celle delle colonne archiviate non entrano nella bozza (review della #219, S1): le riprende la conferma.
+      const c = check(fields[i]!, contentOf(fields[i]!, d), rows.get(fields[i]!.id)?.value ?? null, d.key, { archivedFrom: null });
+      if (c.value === null) throw new CustomFieldValueError("invalid_value", d.key);
       const meta = customFieldDraftMetaInputSchema.safeParse(d.meta ?? {});
       if (!meta.success) throw new CustomFieldValueError("invalid_value", d.key);
-      return { value: v, meta: meta.data };
+      return { ...c, meta: meta.data };
     });
+    await verifyPeople(tx, locked.projectId, checked);
     const now = new Date();
     for (const [i, field] of fields.entries()) {
       const draft = { draftValue: checked[i]!.value, draftMeta: checked[i]!.meta, draftByUserId: actorId, draftAt: now };
@@ -300,6 +365,21 @@ async function liveFieldsOf(tx: Tx, locked: Locked): Promise<Map<string, string>
 }
 
 /**
+ * Il «valore di prima» per controllare una bozza alla conferma: per una
+ * tabella, le righe del confermato più quelle nuove della bozza (i loro id li
+ * ha dati il server alla bozza, 1e, D5) con le celle VUOTE (review della
+ * #219, S2): una riga che il confermato non ha non ha un «prima», e la
+ * conferma la rivalida tutta (un'opzione archiviata nel frattempo non passa).
+ * Per gli altri tipi il confermato.
+ */
+function draftBase(field: FieldRow, row: ValueRow): unknown {
+  if (field.type !== "table" || !Array.isArray(row.draftValue)) return row.value;
+  const confirmed = Array.isArray(row.value) ? (row.value as { id: string }[]) : [];
+  const known = new Set(confirmed.map((r) => r.id));
+  return [...confirmed, ...(row.draftValue as { id: string }[]).filter((r) => !known.has(r.id)).map((r) => ({ id: r.id, cells: {} }))];
+}
+
+/**
  * Conferma le bozze (D6 della 1c): ognuna diventa il confermato, RIVALIDATA
  * adesso (un'opzione archiviata nel frattempo è `unknown_option`), tutto o
  * niente. Senza chiavi, tutte le bozze dei campi vivi del bersaglio.
@@ -310,12 +390,18 @@ export async function confirmFieldDrafts(db: Db, actorId: string, target: Custom
     const { fields, rows } = await draftsFor(tx, locked, keys);
     const checked = fields.map((f) => {
       const row = rows.get(f.id)!;
-      const v = check(f, row.draftValue, row.value, f.key);
-      if (v === null) throw new CustomFieldValueError("invalid_value", f.key);
-      return v;
+      // Le celle archiviate si riprendono dal CONFERMATO per id di riga (S1); le persone già
+      // presenti sono quelle che il confermato ha nella stessa colonna (S3): `draftBase` dà vuote le righe nuove.
+      // Una bozza scritta prima che una colonna si archiviasse ne porta ancora le celle: si tolgono qui.
+      const draft = visibleCustomFieldValue({ type: f.type, config: f.config as CustomFieldConfig }, row.draftValue);
+      const c = check(f, draft, draftBase(f, row), f.key, { archivedFrom: row.value });
+      if (c.value === null) throw new CustomFieldValueError("invalid_value", f.key);
+      return c;
     });
+    // Le persone della bozza si riverificano ADESSO (D1, D5).
+    await verifyPeople(tx, locked.projectId, checked);
     const events = [];
-    for (const [i, field] of fields.entries()) events.push(await setConfirmed(tx, locked, field, rows.get(field.id), checked[i]!, actorId, true));
+    for (const [i, field] of fields.entries()) events.push(await setConfirmed(tx, locked, field, rows.get(field.id), checked[i]!.value, actorId, true));
     await recordEvents(tx, locked, actorId, events);
   });
 }
@@ -356,14 +442,14 @@ function batches<T>(items: readonly T[], size = 1000): T[][] {
  * con l'id del bersaglio letto dalla JOIN (mai nullo). UNA query per lotto.
  */
 async function liveValueRows(db: Db, kind: CustomFieldTarget["kind"], ids: readonly string[], onlyDrafts: boolean) {
-  const out: { v: ValueRow; key: string; ownerId: string }[] = [];
+  const out: { v: ValueRow; key: string; type: CustomFieldType; config: unknown; ownerId: string }[] = [];
   const drafts = onlyDrafts ? [isNotNull(customFieldValues.draftValue)] : [];
   const live = [isNull(customFields.archivedAt), isNull(customFieldGroups.archivedAt)];
   for (const chunk of batches(ids)) {
     if (kind === "task") {
       out.push(
         ...(await db
-          .select({ v: customFieldValues, key: customFields.key, ownerId: tickets.id })
+          .select({ v: customFieldValues, key: customFields.key, type: customFields.type, config: customFields.config, ownerId: tickets.id })
           .from(customFieldValues)
           .innerJoin(tickets, eq(tickets.id, customFieldValues.ticketId))
           .innerJoin(customFields, eq(customFields.id, customFieldValues.fieldId))
@@ -383,7 +469,7 @@ async function liveValueRows(db: Db, kind: CustomFieldTarget["kind"], ids: reado
     } else {
       out.push(
         ...(await db
-          .select({ v: customFieldValues, key: customFields.key, ownerId: milestones.id })
+          .select({ v: customFieldValues, key: customFields.key, type: customFields.type, config: customFields.config, ownerId: milestones.id })
           .from(customFieldValues)
           .innerJoin(milestones, eq(milestones.id, customFieldValues.milestoneId))
           .innerJoin(customFields, eq(customFields.id, customFieldValues.fieldId))
@@ -396,14 +482,35 @@ async function liveValueRows(db: Db, kind: CustomFieldTarget["kind"], ids: reado
   return out;
 }
 
-async function valueViews(db: Db, kind: CustomFieldTarget["kind"], ids: readonly string[]): Promise<Map<string, CustomFieldValueView[]>> {
+/** Chi guarda: i segnaposto delle persone che non conosce (1e, D2). */
+export type ValueViewer = Pick<SessionUser, "id" | "instancePermissions">;
+
+/**
+ * Il valore come lo vede chi guarda (1e, D2, D4): di una tabella senza le
+ * colonne archiviate, e ogni persona (campo o cella) che non conosce col suo
+ * segnaposto, dal `HiddenIds` della richiesta (la stessa numerazione delle
+ * chiavi mascherate dal hook nella stessa risposta).
+ */
+async function maskedValues<T extends { type: CustomFieldType; config: unknown }>(db: Db, viewer: ValueViewer, items: readonly T[], valueOf: (item: T) => unknown) {
+  const fieldOf = (item: T) => ({ type: item.type, config: (item.config ?? {}) as CustomFieldConfig });
+  const visible = items.map((item) => visibleCustomFieldValue(fieldOf(item), valueOf(item)));
+  const ids = items.flatMap((item, i) => personIdsOfValue(fieldOf(item), visible[i]));
+  if (ids.length === 0) return visible;
+  const hidden = await hiddenFor(db, viewer, ids);
+  return items.map((item, i) => mapPersonIdsOfValue(fieldOf(item), visible[i], (id) => hidden.person(id)));
+}
+
+async function valueViews(db: Db, viewer: ValueViewer, kind: CustomFieldTarget["kind"], ids: readonly string[]): Promise<Map<string, CustomFieldValueView[]>> {
   const result = new Map<string, CustomFieldValueView[]>();
   if (ids.length === 0) return result;
-  for (const { v, key, ownerId } of await liveValueRows(db, kind, ids, false)) {
+  const rows = await liveValueRows(db, kind, ids, false);
+  const values = await maskedValues(db, viewer, rows, (r) => r.v.value ?? null);
+  for (const [i, { v, key, ownerId }] of rows.entries()) {
     const view: CustomFieldValueView = {
       fieldId: v.fieldId,
       key,
-      value: (v.value ?? null) as CustomFieldValue | null,
+      // Una tabella in `rows`, il resto in `value` (1e, D4 scelta B).
+      ...wireOf(rows[i]!.type, values[i] ?? null),
       updatedAt: v.updatedAt?.toISOString() ?? null,
       updatedById: v.value === null ? null : v.updatedByUserId,
       draft: v.draftAt ? { byId: v.draftByUserId, at: v.draftAt.toISOString() } : null,
@@ -414,19 +521,22 @@ async function valueViews(db: Db, kind: CustomFieldTarget["kind"], ids: readonly
 }
 
 /** I valori della vista per una pagina di task (D5 della 1c): il confermato e il segnale della bozza. */
-export const customFieldValuesFor = (db: Db, ticketIds: readonly string[]) => valueViews(db, "task", ticketIds);
+export const customFieldValuesFor = (db: Db, viewer: ValueViewer, ticketIds: readonly string[]) => valueViews(db, viewer, "task", ticketIds);
 /** Gli stessi per i traguardi (1d, D7): una query per lotto, non una per traguardo. */
-export const customFieldValuesForMilestones = (db: Db, milestoneIds: readonly string[]) => valueViews(db, "milestone", milestoneIds);
+export const customFieldValuesForMilestones = (db: Db, viewer: ValueViewer, milestoneIds: readonly string[]) => valueViews(db, viewer, "milestone", milestoneIds);
 
 /** Il contenuto delle bozze di un bersaglio (`…/fields/drafts`): contenuto NON fidato. */
-export async function fieldDraftsOf(db: Db, target: CustomFieldTarget): Promise<CustomFieldDraftView[]> {
-  return (await liveValueRows(db, target.kind, [target.id], true)).map(({ v, key }) => ({
+export async function fieldDraftsOf(db: Db, viewer: ValueViewer, target: CustomFieldTarget): Promise<CustomFieldDraftView[]> {
+  const rows = await liveValueRows(db, target.kind, [target.id], true);
+  const values = await maskedValues(db, viewer, rows, (r) => r.v.draftValue);
+  return rows.map(({ v, key, type }, i) => ({
     fieldId: v.fieldId,
     key,
-    value: v.draftValue as CustomFieldValue,
+    // Una bozza di tabella: `value` resta `[]` (il campo è obbligatorio da prima), le righe in `rows`.
+    ...(type === "table" ? { value: [], rows: wireOf(type, values[i]).rows } : { value: values[i] as CustomFieldValue, rows: null }),
     meta: customFieldDraftMetaSchema.parse(v.draftMeta ?? {}),
     byId: v.draftByUserId,
     at: v.draftAt!.toISOString(),
   }));
 }
-export const customFieldDraftsOf = (db: Db, ticketId: string) => fieldDraftsOf(db, task(ticketId));
+export const customFieldDraftsOf = (db: Db, viewer: ValueViewer, ticketId: string) => fieldDraftsOf(db, viewer, task(ticketId));

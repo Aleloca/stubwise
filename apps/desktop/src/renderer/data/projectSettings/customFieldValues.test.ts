@@ -3,6 +3,8 @@ import { deleteMilestone, listActivity, projectSettings, resetApi, setLatency } 
 import { setSessionPersonId } from "../session";
 import { state } from "../store";
 import { grantProjectRole } from "../viewer";
+import { strangersTo } from "../../test/strangers";
+import { CLAUDE_ID, PEOPLE } from "../seed/people";
 import type { ProjectResult } from "./types";
 
 // I valori dei campi sulle task nel finto (Wilco 1c, 14 dic 2026): gli stessi
@@ -45,9 +47,15 @@ describe("valori dei campi: leggere", () => {
       ["audience", null, true],
       ["budget", 12000, false],
       ["channel", SOCIAL, false],
+      // Una tabella (Wilco 1e): `value` null, le righe in `rows`.
+      ["competitors", null, true],
     ]);
+    expect(list.find((v) => v.key === "competitors")!.rows!.map((r) => r.id)).toEqual(["cfr-mkx-1", "cfr-mkx-2"]);
     const drafts = ok(await projectSettings.listTaskFieldDrafts(BRIEF_TASK)).drafts;
-    expect(drafts.map((d) => [d.key, d.meta.estimate, d.meta.sources.length])).toEqual([["audience", true, 1]]);
+    expect(drafts.map((d) => [d.key, d.meta.estimate, d.meta.sources.length])).toEqual([
+      ["audience", true, 1],
+      ["competitors", false, 1],
+    ]);
   });
 
   it("D4: un altro tipo nasconde i valori, tornare al tipo li rimette", async () => {
@@ -90,7 +98,7 @@ describe("valori dei campi: scrivere", () => {
 
   it("D3: scrivere a mano un campo scarta la sua bozza", async () => {
     ok(await projectSettings.setTaskFieldValues(BRIEF_TASK, [{ key: "audience", value: "Architects" }]));
-    expect(ok(await projectSettings.listTaskFieldDrafts(BRIEF_TASK)).drafts).toEqual([]);
+    expect(ok(await projectSettings.listTaskFieldDrafts(BRIEF_TASK)).drafts.map((d) => d.key)).toEqual(["competitors"]);
     expect(await values()).toMatchObject({ audience: "Architects" });
   });
 });
@@ -98,7 +106,7 @@ describe("valori dei campi: scrivere", () => {
 describe("bozze", () => {
   it("conferma: la bozza diventa il valore, segnata nella storia; una chiave senza bozza è no_draft", async () => {
     await refused(projectSettings.confirmTaskFieldDrafts(BRIEF_TASK, ["budget"]), "invalid", "no_draft");
-    ok(await projectSettings.confirmTaskFieldDrafts(BRIEF_TASK));
+    ok(await projectSettings.confirmTaskFieldDrafts(BRIEF_TASK, ["audience"]));
     expect(await values()).toMatchObject({ audience: "Families renovating a kitchen, 35–55, in northern Italy." });
     const last = (await listActivity(BRIEF_TASK)).filter((e) => e.field === "customField").at(-1)!;
     expect(last).toMatchObject({ fieldLabel: "Target audience", confirmedDraft: true, from: null });
@@ -107,7 +115,7 @@ describe("bozze", () => {
   it("scarto: il confermato resta, la bozza se ne va senza storia", async () => {
     const before = state.activity.length;
     ok(await projectSettings.discardTaskFieldDrafts(BRIEF_TASK, ["audience"]));
-    expect(ok(await projectSettings.listTaskFieldDrafts(BRIEF_TASK)).drafts).toEqual([]);
+    expect(ok(await projectSettings.listTaskFieldDrafts(BRIEF_TASK)).drafts.map((d) => d.key)).toEqual(["competitors"]);
     expect(await values()).not.toHaveProperty("audience");
     expect(state.activity.length).toBe(before);
   });
@@ -125,6 +133,7 @@ describe("valori dei campi sui traguardi", () => {
     expect(list.map((v) => [v.key, v.value, v.draft !== null])).toEqual([
       ["owner", "Giulia", false],
       ["launch_date", null, true],
+      ["approver", "p-elena", false],
     ]);
     expect(ok(await projectSettings.listMilestoneFieldDrafts(SPRING)).drafts.map((d) => [d.key, d.value])).toEqual([["launch_date", "2027-03-15"]]);
   });
@@ -164,5 +173,71 @@ describe("valori dei campi sui traguardi", () => {
   it("un traguardo di un progetto che non si vede è not_found", async () => {
     as("p-nobody");
     expect(await projectSettings.listMilestoneFieldValues(SPRING)).toMatchObject({ ok: false, error: "not_found" });
+  });
+});
+
+// Wilco 1e (15 dic 2026): persona e tabella, gli stessi casi del server
+// (`apps/server/src/routes/custom-field-person-table.test.ts`).
+describe("persona e tabella (Wilco 1e)", () => {
+  const SPRING = "ms-mkx-1";
+  type Row = { id: string; cells: Record<string, unknown> };
+  const rowsOf = async () => ok(await projectSettings.listTaskFieldValues(BRIEF_TASK)).values.find((v) => v.key === "competitors")!.rows as Row[];
+
+  it("D1: un membro sì; chi non è nel progetto, Claude e un segnaposto no", async () => {
+    ok(await projectSettings.setMilestoneFieldValues(SPRING, [{ key: "approver", value: "p-paolo" }]));
+    await refused(projectSettings.setMilestoneFieldValues(SPRING, [{ key: "approver", value: "p-sara" }]), "invalid", "person_not_allowed");
+    await refused(projectSettings.setMilestoneFieldValues(SPRING, [{ key: "approver", value: CLAUDE_ID }]), "invalid", "person_not_allowed");
+    await refused(projectSettings.setMilestoneFieldValues(SPRING, [{ key: "approver", value: "hidden-1" }]), "invalid", "invalid_value");
+  });
+
+  it("D4: le righe in `rows`; una riga nuova prende un id, le altre tengono il loro; value su una tabella no", async () => {
+    ok(await projectSettings.setTaskFieldValues(BRIEF_TASK, [{ key: "competitors", rows: [{ id: "cfr-mkx-2", cells: { name: "Casa Legno" } }, { cells: { name: "Nuova", price: 10 } }] }]));
+    const rows = await rowsOf();
+    expect(rows.map((r) => r.cells.name)).toEqual(["Casa Legno", "Nuova"]);
+    expect(rows[0]!.id).toBe("cfr-mkx-2");
+    expect(rows[1]!.id).not.toBe("cfr-mkx-1");
+    await refused(projectSettings.setTaskFieldValues(BRIEF_TASK, [{ key: "competitors", value: null }]), "invalid", "invalid_value");
+    await refused(projectSettings.setTaskFieldValues(BRIEF_TASK, [{ key: "competitors", rows: [{ id: "cfr-nope", cells: {} }] }]), "invalid", "invalid_value");
+    // D6: la storia dice i conteggi.
+    const last = (await listActivity(BRIEF_TASK)).filter((e) => e.field === "customField").at(-1)!;
+    expect([last.fieldType, last.from, last.to]).toEqual(["table", "2", "2"]);
+  });
+
+  it("D5: la bozza di Claude aggiunge una riga; confermata, la riga tiene l'id della bozza", async () => {
+    const draft = ok(await projectSettings.listTaskFieldDrafts(BRIEF_TASK)).drafts.find((d) => d.key === "competitors")!;
+    expect(draft.value).toEqual([]);
+    expect(draft.rows!.map((r) => r.id)).toEqual(["cfr-mkx-1", "cfr-mkx-2", "cfr-mkx-3"]);
+    ok(await projectSettings.confirmTaskFieldDrafts(BRIEF_TASK, ["competitors"]));
+    expect((await rowsOf()).map((r) => r.id)).toEqual(["cfr-mkx-1", "cfr-mkx-2", "cfr-mkx-3"]);
+  });
+
+  it("D2: chi guarda e non conosce la persona riceve il segnaposto, nel valore e nella storia", async () => {
+    // Uno sconosciuto vero per chi guarda (`strangersTo`, come gli altri test r.1414).
+    const reader = LEAD;
+    const [ghostId] = strangersTo(reader);
+    const ghost = PEOPLE.find((p) => p.id === ghostId);
+    expect(ghost).toBeDefined();
+    state.customFieldValues.find((r) => r.milestoneId === SPRING && r.fieldId === "cf-mkx-approver")!.value = ghost!.id;
+    state.milestoneActivity.push({ id: "mact-ghost", milestoneId: SPRING, actorId: "p-giulia", at: "2026-12-15T09:00:00Z", fieldId: "cf-mkx-approver", fieldLabel: "Approver", fieldType: "person", confirmedDraft: false, from: null, to: ghost!.id });
+    as(reader);
+    const approver = ok(await projectSettings.listMilestoneFieldValues(SPRING)).values.find((v) => v.key === "approver")!;
+    expect(approver.value).toBe("hidden-1");
+    const entry = ok(await projectSettings.listMilestoneActivity(SPRING)).entries.find((e) => e.id === "mact-ghost")!;
+    expect(entry.to).toBe("hidden-1");
+  });
+});
+
+// Review della #219 (S1–S3), come il server.
+describe("persona e tabella: la conferma (review della #219)", () => {
+  it("S1: con una colonna archiviata dopo la bozza, la bozza si conferma e la cella archiviata viene dal confermato", async () => {
+    const field = state.customFields.find((f) => f.id === "cf-mkx-competitors")!;
+    field.config.columns = field.config.columns!.map((c) => (c.key === "price" ? { ...c, archived: true } : c));
+    ok(await projectSettings.confirmTaskFieldDrafts(BRIEF_TASK, ["competitors"]));
+    const rows = state.customFieldValues.find((r) => r.taskId === BRIEF_TASK && r.fieldId === "cf-mkx-competitors")!.value as { id: string; cells: Record<string, unknown> }[];
+    expect(rows.map((r) => [r.id, r.cells.price ?? null])).toEqual([
+      ["cfr-mkx-1", 8900],
+      ["cfr-mkx-2", 7600],
+      ["cfr-mkx-3", null],
+    ]);
   });
 });

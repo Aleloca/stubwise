@@ -34,10 +34,13 @@ describe("Settings → Fields", () => {
   it("i gruppi per bersaglio: Milestones, poi un blocco per tipo; i campi con chiave e tipo; l'archiviato sotto l'interruttore", async () => {
     const milestones = await open(LEAD);
     const campaign = within(milestones).getByRole("group", { name: "Campaign" });
-    expect(labels(campaign)).toEqual(["Owner", "Launch date"]);
+    expect(labels(campaign)).toEqual(["Owner", "Launch date", "Approver"]);
     expect(within(campaign).getByRole("listitem", { name: "Owner" })).toHaveTextContent("owner · Text");
+    // Wilco 1e: una persona, e una tabella con le sue colonne.
+    expect(within(campaign).getByRole("listitem", { name: "Approver" })).toHaveTextContent("approver · Person");
     const brief = within(screen.getByRole("region", { name: "Brief" })).getByRole("group", { name: "Brief" });
     expect(within(brief).getByRole("listitem", { name: "Main channel" })).toHaveTextContent("Social, Print");
+    expect(within(brief).getByRole("listitem", { name: "Competitors" })).toHaveTextContent("competitors · Table · Name, Price, Link, Rating");
     expect(within(brief).queryByRole("listitem", { name: "Notes" })).toBeNull();
     await userEvent.click(screen.getByRole("switch", { name: "Show archived" }));
     // Con gli archiviati la lettura è un'altra: il gruppo si ridisegna, si rilegge.
@@ -101,6 +104,89 @@ describe("Settings → Fields", () => {
         ["TV", true],
       ]),
     );
+  });
+
+  it("Wilco 1e: una tabella nuova con le sue colonne; poi una colonna si archivia, tipo e chiave restano", async () => {
+    const user = userEvent.setup();
+    await open(LEAD);
+    const brief = within(screen.getByRole("region", { name: "Brief" })).getByRole("group", { name: "Brief" });
+    await user.click(within(brief).getByRole("button", { name: "New field in Brief" }));
+    let dialog = await screen.findByRole("dialog", { name: "New field" });
+    await user.type(within(dialog).getByLabelText("Label"), "Suppliers");
+    await user.selectOptions(within(dialog).getByLabelText("Type"), "table");
+    // Senza colonne non si crea.
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    expect(within(dialog).getByRole("alert")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Add column" }));
+    await user.type(within(dialog).getByLabelText("Column 1"), "Supplier");
+    await user.click(within(dialog).getByRole("button", { name: "Add column" }));
+    await user.type(within(dialog).getByLabelText("Column 2"), "Size");
+    await user.selectOptions(within(dialog).getByLabelText("Type of column 2"), "choice");
+    await user.type(within(dialog).getByLabelText("Options of Size, one per line"), "Big{Enter}Small");
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(state.customFields.find((f) => f.key === "suppliers")).toBeDefined());
+    const field = state.customFields.find((f) => f.key === "suppliers")!;
+    expect(field.config.columns!.map((c) => [c.key, c.type, c.archived])).toEqual([
+      ["supplier", "text", false],
+      ["size", "choice", false],
+    ]);
+    expect(field.config.columns![1]!.config.options!.map((o) => o.label)).toEqual(["Big", "Small"]);
+
+    await user.click(within(brief).getByRole("button", { name: "Edit Suppliers" }));
+    dialog = await screen.findByRole("dialog", { name: "Edit Suppliers" });
+    expect(within(dialog).getByLabelText("Type of column 1")).toBeDisabled();
+    expect(within(dialog).getByText(/its cells stay saved/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Archive Size" }));
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(state.customFields.find((f) => f.key === "suppliers")!.config.columns!.map((c) => [c.key, c.archived])).toEqual([
+        ["supplier", false],
+        ["size", true],
+      ]),
+    );
+  });
+
+  it("review della #219, F6: etichette doppie e una scelta senza opzioni si dicono sulla colonna, prima di salvare", async () => {
+    const user = userEvent.setup();
+    await open(LEAD);
+    const brief = within(screen.getByRole("region", { name: "Brief" })).getByRole("group", { name: "Brief" });
+    await user.click(within(brief).getByRole("button", { name: "New field in Brief" }));
+    const dialog = await screen.findByRole("dialog", { name: "New field" });
+    await user.type(within(dialog).getByLabelText("Label"), "Lines");
+    await user.selectOptions(within(dialog).getByLabelText("Type"), "table");
+    for (const [n, label] of [[1, "Name"], [2, "name "], [3, "Kind"]] as const) {
+      await user.click(within(dialog).getByRole("button", { name: "Add column" }));
+      await user.type(within(dialog).getByLabelText(`Column ${n}`), label);
+    }
+    await user.selectOptions(within(dialog).getByLabelText("Type of column 3"), "choice");
+    const fields = state.customFields.length;
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    const column = (n: number) => within(dialog).getByLabelText(`Column ${n}`).closest("[data-column]") as HTMLElement;
+    expect(within(column(2)).getByRole("alert")).toHaveTextContent("Another column already has this name.");
+    expect(within(column(3)).getByRole("alert")).toHaveTextContent("A choice column needs at least one option.");
+    expect(within(column(1)).queryByRole("alert")).toBeNull();
+    expect(state.customFields.length).toBe(fields);
+    // R2: l'avviso se ne va appena la colonna è sistemata, prima di salvare di nuovo.
+    await user.clear(within(dialog).getByLabelText("Column 2"));
+    await user.type(within(dialog).getByLabelText("Column 2"), "Code");
+    expect(within(column(2)).queryByRole("alert")).toBeNull();
+    await user.type(within(dialog).getByLabelText("Options of Kind, one per line"), "A");
+    expect(within(column(3)).queryByRole("alert")).toBeNull();
+  });
+
+  it("review della #219, R2: una colonna ESISTENTE senza opzioni vive si salva (il server la accetta)", async () => {
+    const user = userEvent.setup();
+    const competitors = state.customFields.find((f) => f.id === "cf-mkx-competitors")!;
+    competitors.config.columns!.push({ id: "cfc-mkx-kind", key: "kind", label: "Kind", type: "choice", config: { options: [{ id: "cfo-k1", label: "Old", archived: true }] }, archived: false });
+    await open(LEAD);
+    const brief = within(screen.getByRole("region", { name: "Brief" })).getByRole("group", { name: "Brief" });
+    await user.click(within(brief).getByRole("button", { name: "Edit Competitors" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit Competitors" });
+    await user.clear(within(dialog).getByLabelText("Column 1"));
+    await user.type(within(dialog).getByLabelText("Column 1"), "Brand");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(state.customFields.find((f) => f.id === "cf-mkx-competitors")!.config.columns![0]!.label).toBe("Brand"));
+    expect(within(dialog).queryByRole("alert")).toBeNull();
   });
 
   it("un Developer li legge senza poterli cambiare", async () => {

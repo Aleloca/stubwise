@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
+import { customChangeText, usePersonLabel } from "./CustomFieldsSection";
 import { isHiddenId } from "../../data/access/hiddenId";
 import { useTranslation } from "react-i18next";
 import {
@@ -201,6 +202,7 @@ function fieldName(field: string, t: (key: string, opts?: Record<string, unknown
  */
 function FieldChangeRow({ entry, person }: { entry: ActivityEntry; person: PersonOf }) {
   const { t } = useTranslation();
+  const nameOf = usePersonLabel();
   const who = authorLabel(
     entry,
     person(entry.authorId)?.name ?? t("taskDetail.activity.system"),
@@ -213,8 +215,8 @@ function FieldChangeRow({ entry, person }: { entry: ActivityEntry; person: Perso
   const fieldLabel = (f: string) => (custom ? (entry.fieldLabel ?? t("taskDetail.activity.fields.customField")) : fieldName(f, t));
   // La settimana si legge corta, con la convenzione dell'app (rifinitura 7).
   const value = (v: string) =>
-    custom && entry.fieldType === "boolean" && (v === "true" || v === "false")
-      ? t(v === "true" ? "taskDetail.customFields.yes" : "taskDetail.customFields.no")
+    custom
+      ? customChangeText(t, entry.fieldType, v, nameOf)
       : field === "week"
         ? shortWeekIn(t, v)
         : isGoneRef(field, v)

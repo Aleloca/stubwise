@@ -472,7 +472,7 @@ export async function loadTaskViews(
   const clientOf = await clientRefsOf(db, rows.map((r) => r.t.clientId));
   const taskTypeOf = await taskTypeRefsOf(db, rows.map((r) => r.t.taskTypeId));
   // I valori dei campi personalizzati (Wilco 1c, D5): UNA query per pagina.
-  const customFieldsOf = await customFieldValuesFor(db, ids);
+  const customFieldsOf = await customFieldValuesFor(db, viewer, ids);
   const linksOf = new Map<string, typeof links>();
   for (const l of links) linksOf.set(l.sourceTicketId, [...(linksOf.get(l.sourceTicketId) ?? []), l]);
   const filesOf = group(files);

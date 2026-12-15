@@ -793,5 +793,235 @@
     ],
     "date": "2026-12-15",
     "note": "Custom field values on milestones: every milestone (list, detail, create, update) carries `customFields`, the confirmed values of the project's milestone fields (by `key`) and whether a field has a draft waiting. `PATCH /api/milestones/{id}/fields` writes values by key, all or nothing (`null` clears one); `POST …/fields/confirm` and `POST …/fields/discard` decide the drafts; `GET …/fields/drafts` reads their content (value, sources, estimate), which is untrusted until confirmed. `GET /api/milestones/{id}/activity` is the milestone's history: for now, the changes of its confirmed field values. Milestones send no webhook yet."
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "where": "DELETE /api/tasks/{}/manual-stall 200:customFields[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/milestones 200:[].customFields[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/milestones/{} 200:customFields[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/milestones/{}/fields/drafts 200:drafts[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/fields 200:groups[].fields[].config.columns"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/fields 200:groups[].fields[].type=enum:\"person\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/fields 200:groups[].fields[].type=enum:\"table\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks 200:items[].customFields[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/by-code/{} 200:customFields[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/stalled 200:[].task.customFields[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/{}/fields/drafts 200:drafts[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/milestones/{} 200:customFields[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/milestones/{}/fields 200:customFields[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/milestones/{}/fields request:values[].rows"
+      },
+      {
+        "kind": "no_longer_required",
+        "where": "PATCH /api/milestones/{}/fields request:values[].value"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/groups/{} 200:fields[].config.columns"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/groups/{} 200:fields[].type=enum:\"person\""
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/groups/{} 200:fields[].type=enum:\"table\""
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/{} 200:config.columns"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/{} 200:type=enum:\"person\""
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/{} 200:type=enum:\"table\""
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/fields/{} request:config.columns"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/bulk 200:[].customFields[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/{} 200:customFields[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/{}/fields 200:customFields[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/tasks/{}/fields request:values[].rows"
+      },
+      {
+        "kind": "no_longer_required",
+        "where": "PATCH /api/tasks/{}/fields request:values[].value"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/milestones 201:customFields[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/milestones/{}/fields/confirm 200:customFields[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/milestones/{}/fields/discard 200:customFields[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields 201:config.columns"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields 201:type=enum:\"person\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields 201:type=enum:\"table\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields request:config.columns"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields request:type=enum:\"person\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields request:type=enum:\"table\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/groups 201:fields[].config.columns"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/groups 201:fields[].type=enum:\"person\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/groups 201:fields[].type=enum:\"table\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/groups/{}/archive 200:fields[].config.columns"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/groups/{}/archive 200:fields[].type=enum:\"person\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/groups/{}/archive 200:fields[].type=enum:\"table\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/{}/archive 200:config.columns"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/{}/archive 200:type=enum:\"person\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/fields/{}/archive 200:type=enum:\"table\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks 201:customFields[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks/{}/fields/confirm 200:customFields[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks/{}/fields/discard 200:customFields[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks/{}/plan 200:customFields[].rows"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/fields/groups/order 200:groups[].fields[].config.columns"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/fields/groups/order 200:groups[].fields[].type=enum:\"person\""
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/fields/groups/order 200:groups[].fields[].type=enum:\"table\""
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/fields/order 200:fields[].config.columns"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/fields/order 200:fields[].type=enum:\"person\""
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/fields/order 200:fields[].type=enum:\"table\""
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/tasks/{}/manual-stall 200:customFields[].rows"
+      }
+    ],
+    "date": "2026-12-15",
+    "note": "Two new custom field types. `person`: the value is a person's id; only an active person with access to the project can be written (400 `person_not_allowed`), and a person the reader doesn't know reads as a `hidden-<n>` placeholder, which is never accepted back. `table`: the field's `config.columns` defines typed columns (any type but `table`; columns are archived, not deleted, and their keys are never reused); the rows live in the new `rows` property of a field value and of a draft (for a table, `value` is null in a value and `[]` in a draft). Write a table with `{ \"key\": \u2026, \"rows\": [{ \"id\"?: \u2026, \"cells\": { <column key>: value } }] }`: exactly one of `value` and `rows` per entry, `rows` only for tables; rows sent without an `id` get one, rows keep their order, an empty list clears the table. The task history records a table change as the number of rows before and after."
   }
 ]

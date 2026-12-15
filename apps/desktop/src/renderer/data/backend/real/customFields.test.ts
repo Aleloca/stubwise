@@ -31,14 +31,22 @@ describe("campi personalizzati nella build app", () => {
       [`GET ${base}`]: {
         body: {
           groups: [
-            serverGroup({ fields: [serverField(), serverField({ id: "99999999-9999-4999-8999-999999999999", key: "righe", type: "table", config: {} })] }),
+            serverGroup({
+              fields: [
+                serverField(),
+                serverField({ id: "99999999-9999-4999-8999-999999999999", key: "azienda", type: "company", config: {} }),
+                // Wilco 1e: una tabella si legge; una con una colonna di un tipo che non conosce si salta.
+                serverField({ id: "99999999-9999-4999-8999-999999999998", key: "righe", type: "table", config: { columns: [{ id: "99999999-9999-4999-8999-999999999997", key: "nome", label: "Nome", type: "text" }] } }),
+                serverField({ id: "99999999-9999-4999-8999-999999999996", key: "altre", type: "table", config: { columns: [{ id: "99999999-9999-4999-8999-999999999995", key: "az", label: "Az", type: "company" }] } }),
+              ],
+            }),
             serverGroup({ id: "66666666-6666-4666-8666-666666666666", name: "Futuro", appliesTo: "company" }),
           ],
         },
       },
     });
     const res = await liveCustomFields.listCustomFields(PROJECT_ID, { includeArchived: true });
-    expect(res.ok && res.groups.map((g) => [g.name, g.taskTypeId, g.fields.map((f) => f.key)])).toEqual([["Budget", null, ["prezzo"]]]);
+    expect(res.ok && res.groups.map((g) => [g.name, g.taskTypeId, g.fields.map((f) => f.key)])).toEqual([["Budget", null, ["prezzo", "righe"]]]);
     expect(seen[0]!.path).toBe(`${base}?archived=include`);
   });
 

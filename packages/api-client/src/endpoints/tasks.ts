@@ -11,7 +11,7 @@ import {
 } from "@stubwise/shared";
 import type {
   CustomFieldDraftsView,
-  CustomFieldValue,
+  CustomFieldValueEntry,
   DayArrangement,
   DecisionRequestView,
   NewTaskBody,
@@ -154,7 +154,7 @@ export function createTasksEndpoints(request: ApiRequest) {
      * `null` toglie. 403 senza `tickets.edit`; 400 `unknown_field` /
      * `field_archived` / `invalid_value` / `unknown_option` (il messaggio dice la chiave).
      */
-    setFields(ticketId: string, values: { key: string; value: CustomFieldValue | null }[]): Promise<Reader<TaskViewData>> {
+    setFields(ticketId: string, values: CustomFieldValueEntry[]): Promise<Reader<TaskViewData>> {
       return request("PATCH", `/api/tasks/${seg(ticketId)}/fields`, { values }, taskViewSchema);
     },
     /** Il contenuto delle bozze (valore, fonti, stima): non fidato finché nessuno lo conferma. */

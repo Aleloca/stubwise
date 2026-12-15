@@ -1607,13 +1607,31 @@
         "field_archived": "This field has been archived.",
         "no_draft": "This draft has already been decided.",
         "forbidden": "You can't change the fields of this task.",
-        "network": "Couldn't save. Try again."
+        "network": "Couldn't save. Try again.",
+        "person_not_allowed": "Choose an active person of this project."
       },
       "title": "Fields",
       "loading": "Loading the fields…",
       "loadError": "Couldn't load the fields.",
       "retry": "Retry",
-      "draftLoadError": "Couldn't load the draft."
+      "draftLoadError": "Couldn't load the draft.",
+      "someone": "Someone",
+      "table": {
+        "row": "Row {{n}}",
+        "rows": "Rows of {{field}}",
+        "cell": "{{column}}, row {{n}}",
+        "add": "Add row",
+        "up": "Up",
+        "down": "Down",
+        "moveUp": "Move row {{n}} up",
+        "moveDown": "Move row {{n}} down",
+        "removeShort": "Remove",
+        "remove": "Remove row {{n}}",
+        "count_one": "{{count}} row",
+        "count_other": "{{count}} rows",
+        "draftCaption": "Claude's draft for {{field}}",
+        "hiddenPerson": "This table names someone you can't see, so it can't be edited from here."
+      }
     }
   },
   "newTask": {
@@ -14774,7 +14792,9 @@
       "boolean": "Yes / no",
       "choice": "Choice",
       "multi_choice": "Multiple choice",
-      "link": "Link"
+      "link": "Link",
+      "person": "Person",
+      "table": "Table"
     },
     "groupDialog": {
       "newTitle": "New group of fields",
@@ -14799,7 +14819,22 @@
       "moveOptionDown": "Move {{label}} down",
       "archiveOption": "Archive {{label}}",
       "remove": "Remove",
-      "archiveOptionHint": "Archiving an option takes it out of the choices; it stays on the values that already have it."
+      "archiveOptionHint": "Archiving an option takes it out of the choices; it stays on the values that already have it.",
+      "columns": "Columns",
+      "column": "Column {{n}}",
+      "columnType": "Type of column {{n}}",
+      "columnDecimals": "Decimals of column {{n}}",
+      "addColumn": "Add column",
+      "moveColumnUp": "Move {{label}} up",
+      "moveColumnDown": "Move {{label}} down",
+      "archiveColumn": "Archive {{label}}",
+      "removeColumn": "Remove {{label}}",
+      "archiveColumnHint": "A column that already exists is archived: its cells stay saved, out of sight. Type and key of a column don't change.",
+      "columnOptions": "Options of {{label}}, one per line",
+      "columnProblem": {
+        "duplicate": "Another column already has this name.",
+        "noOptions": "A choice column needs at least one option."
+      }
     },
     "cancel": "Cancel",
     "create": "Create",

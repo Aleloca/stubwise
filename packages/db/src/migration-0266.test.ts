@@ -75,7 +75,8 @@ describe("migrazione 0266", () => {
     for (const key of ["Prezzo", "1prezzo", "prezzo-vendita", "", "a".repeat(64)]) {
       expect(await pgCode(field(g!.id, { key })), key).toBe("23514");
     }
-    expect(await pgCode(field(g!.id, { type: "table" as "text" }))).toBe("23514");
+    // Un tipo che non esiste (`table` e `person` esistono dalla 0269, `company` arriva con la fetta G).
+    expect(await pgCode(field(g!.id, { type: "nessuno" as "text" }))).toBe("23514");
     expect(await pgCode(field(g!.id, { label: " " }))).toBe("23514");
   });
 

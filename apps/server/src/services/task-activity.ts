@@ -37,7 +37,7 @@ const EVENT_FIELD: Record<string, string> = {
 export async function taskActivity(
   db: Db,
   ticketId: string,
-  viewer?: Pick<SessionUser, "id" | "instancePermissions">,
+  viewer: Pick<SessionUser, "id" | "instancePermissions">,
 ): Promise<TaskActivityEntryView[]> {
   // I nomi degli stati del progetto: un cambio di stato si legge col nome.
   const statusRows = await db
@@ -126,6 +126,7 @@ export async function taskActivity(
   const customField = await customFieldChangeReader(
     db,
     eventRows.filter((e) => e.kind === "custom_field_changed").map((e) => (e.payload ?? {}) as Record<string, unknown>),
+    viewer,
   );
   const userName = new Map(userRows.map((u) => [u.id, personName(u)]));
   const hidden = viewer && assigneeIds.some((id) => id !== viewer.id) ? await hiddenFor(db, viewer, assigneeIds) : null;

@@ -13,7 +13,7 @@ import { AutomationOriginLine } from "../automations/AutomationOrigin";
 import { MilestonesDialog } from "../overview/MilestonesDialog";
 import { TasksLink } from "../overview/links";
 import { authorLabel, When } from "../task/ActivityFeed";
-import { MilestoneFieldsSection } from "../task/CustomFieldsSection";
+import { MilestoneFieldsSection, customChangeText, usePersonLabel } from "../task/CustomFieldsSection";
 import { Section, ghostButton, smallSecondary } from "../task/parts";
 
 /**
@@ -192,12 +192,13 @@ function MilestoneHistory({ milestoneId }: { milestoneId: string }) {
   const { t } = useTranslation();
   const activity = useMilestoneActivity(milestoneId);
   const people = usePeople().data;
+  const nameOf = usePersonLabel();
   const failed = activity.isError || (activity.data !== undefined && !activity.data.ok);
   const entries: MilestoneActivityEntryView[] = activity.data?.ok ? activity.data.entries : [];
   const value = (entry: MilestoneActivityEntryView, v: string | null) => {
     if (v === null) return "—";
-    if (entry.fieldType === "boolean") return t(v === "true" ? "taskDetail.customFields.yes" : "taskDetail.customFields.no");
-    return v;
+    // Sì/no, una persona per nome, una tabella col numero delle righe (Wilco 1e, D6).
+    return customChangeText(t, entry.fieldType, v, nameOf);
   };
   return (
     <Section title={t("overview.milestones.page.history")} level={2}>

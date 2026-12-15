@@ -1,13 +1,16 @@
 import { decimalsOf, isHttpUrl, parseDecimalInput } from "@stubwise/shared";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { isHiddenId } from "../../data/access/hiddenId";
 import type {
   CustomField,
   CustomFieldDraftView,
   CustomFieldGroup,
   CustomFieldValue,
+  CustomFieldValueEntry,
   CustomFieldValueView,
 } from "../../data/model";
+import { usePeople } from "../../data/queries";
 import {
   useCustomFields,
   useMilestoneFieldDrafts,
@@ -19,15 +22,18 @@ import {
 } from "../../data/queries/projectSettings";
 import type { Milestone, Task } from "../../data/types";
 import { inputClass } from "../../tasks-ui/Dialog";
+import { personName } from "../../tasks-ui/PersonChip";
+import { useProjectMembers } from "../tasks/pickers";
 import { Section, ghostButton, smallPrimary, smallSecondary } from "./parts";
+import { TableEditor, TableView, hasHiddenPerson, rowsText } from "./TableField";
 
-/** Di chi sono i campi (Wilco 1d): una task o un traguardo. */
-type FieldTarget = { kind: "task" | "milestone"; id: string };
+/** Di chi sono i campi (Wilco 1d): una task o un traguardo, nel suo progetto (1e: le persone da scegliere). */
+type FieldTarget = { kind: "task" | "milestone"; id: string; projectId: string };
 
 type Result = { ok: false; error: string; reason?: string } | { ok: true };
 type Write<A> = { isPending: boolean; run: (arg: A) => Promise<Result> };
 type Writes = {
-  set: Write<{ key: string; value: CustomFieldValue | null }[]>;
+  set: Write<CustomFieldValueEntry[]>;
   confirm: Write<string[]>;
   discard: Write<string[]>;
 };
@@ -72,7 +78,7 @@ export function CustomFieldsSection({ task, canEdit }: { task: Task; canEdit: bo
   if (!typed) return null;
   return (
     <FieldsBody
-      target={{ kind: "task", id: task.id }}
+      target={{ kind: "task", id: task.id, projectId: task.projectId }}
       defs={defs}
       appliesTo={(g) => g.appliesTo === "task_type" && g.taskTypeId === task.taskTypeId}
       values={values}
@@ -98,7 +104,7 @@ export function MilestoneFieldsSection({ milestone, canEdit }: { milestone: Pick
   );
   return (
     <FieldsBody
-      target={{ kind: "milestone", id: milestone.id }}
+      target={{ kind: "milestone", id: milestone.id, projectId: milestone.projectId }}
       defs={defs}
       appliesTo={(g) => g.appliesTo === "milestone"}
       values={values}
@@ -252,6 +258,35 @@ function GroupBlock({
 
 type T = (key: string, opts?: Record<string, unknown>) => string;
 
+/**
+ * Il nome di una persona di un campo (Wilco 1e): «Someone» per un segnaposto
+ * (chi guarda non la conosce, D2), «(deactivated)» accanto a una disattivata.
+ */
+export function usePersonLabel(): (personId: string) => string {
+  const { t } = useTranslation();
+  const query = usePeople();
+  const people = query.data;
+  return (personId) => {
+    if (isHiddenId(personId)) return t("taskDetail.customFields.someone");
+    // Mentre le persone caricano, niente nome (review della #219, F8); se la lettura è
+    // fallita, «Someone» (R3): mai un vuoto per sempre.
+    if (!people) return query.isPending ? "" : t("taskDetail.customFields.someone");
+    const p = people?.find((x) => x.id === personId);
+    return p ? personName(t, p) : t("taskDetail.customFields.someone");
+  };
+}
+
+/**
+ * Un valore di un campo personalizzato nella storia (task e traguardo): sì/no
+ * tradotti, una persona col suo nome, una tabella col numero delle righe (1e, D6).
+ */
+export function customChangeText(t: T, fieldType: string | undefined, v: string, nameOf: (personId: string) => string): string {
+  if (fieldType === "boolean" && (v === "true" || v === "false")) return t(v === "true" ? "taskDetail.customFields.yes" : "taskDetail.customFields.no");
+  if (fieldType === "person") return nameOf(v);
+  if (fieldType === "table") return rowsText(t, v);
+  return v;
+}
+
 function errorText(t: T, r: Result | null): string {
   if (!r) return t("taskDetail.customFields.errors.network");
   if (r.ok) return "";
@@ -261,8 +296,8 @@ function errorText(t: T, r: Result | null): string {
   });
 }
 
-/** Il valore come si legge: valuta e date nella lingua di chi guarda, le opzioni per etichetta. */
-function display(t: T, lang: string, field: CustomField, value: CustomFieldValue | null): string {
+/** Il valore come si legge: valuta e date nella lingua di chi guarda, le opzioni per etichetta, una persona per nome. */
+function display(t: T, lang: string, field: Pick<CustomField, "type" | "config">, value: CustomFieldValue | null, nameOf: (personId: string) => string): string {
   if (value === null) return "—";
   const option = (id: string) => {
     const o = field.config.options?.find((x) => x.id === id);
@@ -290,6 +325,8 @@ function display(t: T, lang: string, field: CustomField, value: CustomFieldValue
       return option(value as string);
     case "multi_choice":
       return (value as string[]).map(option).join(", ");
+    case "person":
+      return nameOf(value as string);
     default:
       return String(value);
   }
@@ -315,13 +352,20 @@ function FieldRow({
   retryDrafts: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const nameOf = usePersonLabel();
   const [editing, setEditing] = useState(false);
   const current = value?.value ?? null;
-  const shown = display(t, i18n.language, field, current);
+  const show = (f: Pick<CustomField, "type" | "config">, v: CustomFieldValue | null) => display(t, i18n.language, f, v, nameOf);
+  const shown = show(field, current);
+  const table = field.type === "table";
+  const rows = value?.rows ?? null;
+  // Una cella con una persona che chi guarda non conosce: la tabella non si riscrive (D3).
+  const locked = table && hasHiddenPerson(field, rows);
   return (
     <li aria-label={field.label} data-field={field.key} className="flex flex-col gap-1">
-      <div className="flex min-h-7 items-baseline gap-2">
-        <span className="w-32 shrink-0 truncate text-sm text-ink-muted" title={field.label}>
+      {/* Dal telefono un campo tabella va in colonna: l'etichetta sopra, la tabella a tutta larghezza (F3). */}
+      <div data-field-head className={`flex min-h-7 items-baseline gap-2 ${table ? "compact:flex-col compact:items-stretch" : ""}`}>
+        <span className={`w-32 shrink-0 truncate text-sm text-ink-muted ${table ? "compact:w-auto" : ""}`} title={field.label}>
           {field.label}
           {field.required && (
             <>
@@ -331,7 +375,9 @@ function FieldRow({
           )}
         </span>
         {!editing &&
-          (field.type === "link" && typeof current === "string" && isHttpUrl(current) ? (
+          (table ? (
+            <TableView field={field} rows={rows} show={show} caption={field.label} />
+          ) : field.type === "link" && typeof current === "string" && isHttpUrl(current) ? (
             <a
               href={current}
               target="_blank"
@@ -347,7 +393,7 @@ function FieldRow({
               {shown}
             </span>
           ))}
-        {canEdit && !editing && (
+        {canEdit && !editing && !locked && (
           <button
             type="button"
             className={ghostButton}
@@ -358,7 +404,9 @@ function FieldRow({
           </button>
         )}
       </div>
-      {editing && (
+      {canEdit && locked && <p className="text-xs text-ink-muted">{t("taskDetail.customFields.table.hiddenPerson")}</p>}
+      {editing && table && <TableFieldEditor target={target} field={field} rows={rows} onDone={() => setEditing(false)} />}
+      {editing && !table && (
         <FieldEditor target={target} field={field} current={current} onDone={() => setEditing(false)} />
       )}
       {draft && <DraftNote field={field} draft={draft} canEdit={canEdit} writes={writes} />}
@@ -372,6 +420,32 @@ function FieldRow({
         </p>
       )}
     </li>
+  );
+}
+
+/** L'editor di una tabella: si salva tutta, con `rows` (D4, scelta B; D7). */
+function TableFieldEditor({ target, field, rows, onDone }: { target: FieldTarget; field: CustomField; rows: CustomFieldValueView["rows"]; onDone: () => void }) {
+  const { t } = useTranslation();
+  const writes = useTargetWrites(target);
+  const members = (useProjectMembers(target.projectId) ?? []).filter((p) => !p.isClaude);
+  const nameOf = usePersonLabel();
+  return (
+    <TableEditor
+      field={field}
+      rows={rows}
+      members={members}
+      nameOf={nameOf}
+      saving={writes.set.isPending}
+      onCancel={onDone}
+      onSave={async (next) => {
+        const r = await writes.set.run([{ key: field.key, rows: next }]).catch(() => null);
+        if (r?.ok) {
+          onDone();
+          return null;
+        }
+        return errorText(t, r);
+      }}
+    />
   );
 }
 
@@ -407,6 +481,9 @@ function FieldEditor({
   const { t } = useTranslation();
   const id = useId();
   const writes = useTargetWrites(target);
+  const nameOf = usePersonLabel();
+  // Le persone del progetto (D1): niente Claude, niente disattivati.
+  const members = (useProjectMembers(target.projectId) ?? []).filter((p) => !p.isClaude);
   const [text, setText] = useState(toText(current));
   const [picked, setPicked] = useState<string[]>(Array.isArray(current) ? current : []);
   const [error, setError] = useState<string | null>(null);
@@ -427,6 +504,8 @@ function FieldEditor({
       setError(t("taskDetail.customFields.errors.invalid_value"));
       return;
     }
+    // Niente di cambiato: niente da scrivere (e un segnaposto non torna al server, D3).
+    if (JSON.stringify(value) === JSON.stringify(current)) return onDone();
     const r = await writes.set.run([{ key: field.key, value }]).catch(() => null);
     if (r?.ok) onDone();
     else setError(errorText(t, r));
@@ -515,6 +594,19 @@ function FieldEditor({
             ))}
           </select>
         );
+      case "person":
+        return (
+          <select id={id} aria-label={label} value={text} onChange={(e) => setText(e.target.value)} className={inputClass}>
+            <option value="">—</option>
+            {/* Chi il campo ha già resta fra le scelte (D1); un segnaposto si sceglie solo per tenerlo, e si cambia. */}
+            {text && !members.some((m) => m.id === text) && <option value={text}>{nameOf(text)}</option>}
+            {members.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+        );
       case "multi_choice":
         return (
           <fieldset aria-label={label} className="flex flex-col gap-1">
@@ -582,6 +674,8 @@ function DraftNote({
   writes: Writes;
 }) {
   const { t, i18n } = useTranslation();
+  const nameOf = usePersonLabel();
+  const show = (f: Pick<CustomField, "type" | "config">, v: CustomFieldValue | null) => display(t, i18n.language, f, v, nameOf);
   const [error, setError] = useState<string | null>(null);
   const run = async (which: "confirm" | "discard") => {
     setError(null);
@@ -595,13 +689,14 @@ function DraftNote({
     >
       <p className="text-sm text-ink">
         <span className="font-medium">{t("taskDetail.customFields.draft")}</span>{" "}
-        {display(t, i18n.language, field, draft.value)}
+        {field.type === "table" ? t("taskDetail.customFields.table.count", { count: draft.rows?.length ?? 0 }) : show(field, draft.value)}
         {draft.meta.estimate && (
           <span className="ml-2 rounded bg-ink/6 px-1.5 text-xs text-ink-muted">
             {t("taskDetail.customFields.estimate")}
           </span>
         )}
       </p>
+      {field.type === "table" && <TableView field={field} rows={draft.rows} show={show} caption={t("taskDetail.customFields.table.draftCaption", { field: field.label })} />}
       {draft.meta.note && (
         <p className="text-sm text-ink-muted [overflow-wrap:anywhere]">{draft.meta.note}</p>
       )}

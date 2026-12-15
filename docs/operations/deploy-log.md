@@ -9843,3 +9843,37 @@ deploy o di un rollback che la tocca.
   della 0268 è innocua anche per lui. Limite: sul server della 1c l'«Annulla»
   di un traguardo creato da Claude non guarda i valori, e la cascata li
   cancella.
+
+- **«Wilco, fetta 1e: i campi persona e tabella» (15 dic 2026)**:
+  ramo `feat/wilco-1e-tabella-persona`, PR #219. Design §B di
+  `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-15-wilco-1e-tabella-persona-plan.md`, regole
+  `docs/invariants/custom-fields.md` (sezione 1e). Due tipi nuovi, su task e
+  traguardi: `person` (una persona attiva con accesso al progetto, niente
+  Claude né chiavi API, 400 `person_not_allowed`; mascherata a chi guarda
+  coi segnaposto `hidden-<n>`) e `table` (colonne in `config.columns`, le
+  righe sul filo nella proprietà NUOVA `rows` accanto a `value`, così il
+  contratto pubblico resta additivo). Scrittura con la PATCH `…/fields` che
+  c'è già, tabella intera: vince l'ultima. Webhook invariato.
+
+  **Migrazione 0269**: solo il CHECK dei tipi su `custom_fields` (drop e
+  add con `person` e `table`). Nessuna DML, nessuna env, nessun changeset
+  (l'MCP passa dal catalogo). Lock breve su `custom_fields`, piccola.
+
+  **Ordine**: backup del DB, poi **`server`** (healthy e 0269 applicata: il
+  CHECK nomina `person`), poi **`caddy`**. Il worker non cambia. Il Mac non
+  ha bisogno del pacchetto nuovo per leggere (il server vecchio e i client
+  vecchi vedono `value: null` per una tabella), ma i tipi nuovi li mostra
+  solo il pacchetto nuovo.
+
+  **Rollback**: discesa d'immagine di server e caddy, insieme, alla 1d
+  (`pre-219`). ⚠️ **NON sicura finché esiste un campo `person` o `table`**:
+  lo schema stretto delle definizioni del server della 1d fallisce sui campi
+  di tutto il progetto. Prima si contano:
+  `select type, count(*) from custom_fields where type in ('person','table') group by type;`
+  Se non è vuota, la pulizia (perde quei campi e i loro valori, in
+  cascata; backup prima) è:
+  `delete from custom_fields where type in ('person','table');`
+  poi il CHECK di prima:
+  `alter table custom_fields drop constraint custom_fields_type_chk, add constraint custom_fields_type_chk check (type in ('text','long_text','number','currency','date','boolean','choice','multi_choice','link'));`
+  Senza campi di quei tipi la discesa è sicura anche col CHECK nuovo.

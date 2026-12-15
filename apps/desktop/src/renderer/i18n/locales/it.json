@@ -1607,13 +1607,31 @@
         "field_archived": "Questo campo è stato archiviato.",
         "no_draft": "Questa bozza è già stata decisa.",
         "forbidden": "Non puoi cambiare i campi di questa task.",
-        "network": "Non è stato possibile salvare. Riprova."
+        "network": "Non è stato possibile salvare. Riprova.",
+        "person_not_allowed": "Scegli una persona attiva di questo progetto."
       },
       "title": "Campi",
       "loading": "Carico i campi…",
       "loadError": "Non è stato possibile caricare i campi.",
       "retry": "Riprova",
-      "draftLoadError": "Impossibile caricare la bozza."
+      "draftLoadError": "Impossibile caricare la bozza.",
+      "someone": "Qualcuno",
+      "table": {
+        "row": "Riga {{n}}",
+        "rows": "Righe di {{field}}",
+        "cell": "{{column}}, riga {{n}}",
+        "add": "Aggiungi riga",
+        "up": "Su",
+        "down": "Giù",
+        "moveUp": "Sposta su la riga {{n}}",
+        "moveDown": "Sposta giù la riga {{n}}",
+        "removeShort": "Togli",
+        "remove": "Togli la riga {{n}}",
+        "count_one": "{{count}} riga",
+        "count_other": "{{count}} righe",
+        "draftCaption": "Bozza di Claude per {{field}}",
+        "hiddenPerson": "Questa tabella nomina qualcuno che non puoi vedere: da qui non si modifica."
+      }
     }
   },
   "newTask": {
@@ -14774,7 +14792,9 @@
       "boolean": "Sì / no",
       "choice": "Scelta",
       "multi_choice": "Scelta multipla",
-      "link": "Link"
+      "link": "Link",
+      "person": "Persona",
+      "table": "Tabella"
     },
     "groupDialog": {
       "newTitle": "Nuovo gruppo di campi",
@@ -14799,7 +14819,22 @@
       "moveOptionDown": "Sposta giù {{label}}",
       "archiveOption": "Archivia {{label}}",
       "remove": "Togli",
-      "archiveOptionHint": "Archiviare un'opzione la toglie dalle scelte; resta sui valori che già la hanno."
+      "archiveOptionHint": "Archiviare un'opzione la toglie dalle scelte; resta sui valori che già la hanno.",
+      "columns": "Colonne",
+      "column": "Colonna {{n}}",
+      "columnType": "Tipo della colonna {{n}}",
+      "columnDecimals": "Decimali della colonna {{n}}",
+      "addColumn": "Aggiungi colonna",
+      "moveColumnUp": "Sposta su {{label}}",
+      "moveColumnDown": "Sposta giù {{label}}",
+      "archiveColumn": "Archivia {{label}}",
+      "removeColumn": "Togli {{label}}",
+      "archiveColumnHint": "Una colonna che esiste già si archivia: le sue celle restano salvate, fuori dalla vista. Tipo e chiave di una colonna non cambiano.",
+      "columnOptions": "Opzioni di {{label}}, una per riga",
+      "columnProblem": {
+        "duplicate": "Un'altra colonna ha già questo nome.",
+        "noOptions": "Una colonna a scelta vuole almeno un'opzione."
+      }
     },
     "cancel": "Annulla",
     "create": "Crea",

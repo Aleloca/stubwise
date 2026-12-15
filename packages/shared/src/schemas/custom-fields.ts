@@ -16,10 +16,14 @@ import { z } from "zod";
  *   si riusano (i valori della 1c li citeranno).
  */
 
-/** I tipi che si definiscono nella 1b (D1). `person` e `table` con la 1e, `company` con la fetta G. */
-export const CUSTOM_FIELD_TYPES = ["text", "long_text", "number", "currency", "date", "boolean", "choice", "multi_choice", "link"] as const;
+/** I tipi della 1b (D1), più `person` e `table` della 1e; `company` con la fetta G. */
+export const CUSTOM_FIELD_TYPES = ["text", "long_text", "number", "currency", "date", "boolean", "choice", "multi_choice", "link", "person", "table"] as const;
 export const customFieldTypeSchema = z.enum(CUSTOM_FIELD_TYPES);
 export type CustomFieldType = z.infer<typeof customFieldTypeSchema>;
+/** I tipi di una colonna di tabella (1e, D4): gli stessi tranne `table`. */
+export const CUSTOM_COLUMN_TYPES = ["text", "long_text", "number", "currency", "date", "boolean", "choice", "multi_choice", "link", "person"] as const;
+export const customColumnTypeSchema = z.enum(CUSTOM_COLUMN_TYPES);
+export type CustomColumnType = z.infer<typeof customColumnTypeSchema>;
 
 export const customFieldTargetSchema = z.enum(["milestone", "task_type"]);
 export type CustomFieldTarget = z.infer<typeof customFieldTargetSchema>;
@@ -31,6 +35,9 @@ export const MAX_CUSTOM_FIELD_OPTIONS = 200;
 /** Le opzioni in tutto, archiviate comprese: gli id non si riusano, il tetto ferma la crescita. */
 export const MAX_CUSTOM_FIELD_OPTIONS_TOTAL = 1000;
 export const MAX_CUSTOM_FIELD_DECIMALS = 4;
+/** Le colonne VIVE di una tabella, al più, e quelle in tutto (archiviate comprese: gli id e le chiavi non si riusano). */
+export const MAX_CUSTOM_TABLE_COLUMNS = 20;
+export const MAX_CUSTOM_TABLE_COLUMNS_TOTAL = 50;
 
 /** La chiave di un campo: minuscole, cifre e `_`, a partire da una lettera. */
 export const customFieldKeySchema = z.string().regex(/^[a-z][a-z0-9_]{0,62}$/);
@@ -50,10 +57,34 @@ export type CustomFieldOption = z.infer<typeof customFieldOptionSchema>;
  * `currency` per le valute). Una chiave nuova (le colonne della tabella, 1e)
  * è un'aggiunta.
  */
-export const customFieldConfigSchema = z.object({
+const baseConfigShape = {
   options: z.array(customFieldOptionSchema).optional(),
   decimals: z.number().int().min(0).max(MAX_CUSTOM_FIELD_DECIMALS).optional(),
   currency: z.enum(CUSTOM_FIELD_CURRENCIES).optional(),
+};
+/** La configurazione di una colonna: le chiavi del suo tipo (niente colonne dentro una colonna). */
+export const customColumnConfigSchema = z.object(baseConfigShape);
+export type CustomColumnConfig = z.infer<typeof customColumnConfigSchema>;
+
+/**
+ * Una colonna di una tabella (1e, D4): come un'opzione, l'id è stabile e
+ * un'archiviata resta (le sue celle restano nei valori salvati); tipo e
+ * chiave non cambiano, e la chiave non si riusa nemmeno dopo l'archivio.
+ */
+export const customFieldColumnSchema = z.object({
+  id: z.uuid(),
+  key: z.string(),
+  label: z.string(),
+  type: customColumnTypeSchema,
+  config: customColumnConfigSchema.default({}),
+  archived: z.boolean().default(false),
+});
+export type CustomFieldColumn = z.infer<typeof customFieldColumnSchema>;
+
+export const customFieldConfigSchema = z.object({
+  ...baseConfigShape,
+  /** Le colonne di una tabella (1e), nell'ordine; le archiviate in fondo. */
+  columns: z.array(customFieldColumnSchema).optional(),
 });
 export type CustomFieldConfig = z.infer<typeof customFieldConfigSchema>;
 
@@ -126,10 +157,27 @@ export type ReorderCustomFieldGroupsInput = z.input<typeof reorderCustomFieldGro
  * non si perde; un id sconosciuto è 400.
  */
 export const customFieldOptionInputSchema = z.object({ id: z.uuid().optional(), label: labelSchema });
-export const customFieldConfigInputSchema = z.object({
+const baseConfigInputShape = {
   options: z.array(customFieldOptionInputSchema).max(MAX_CUSTOM_FIELD_OPTIONS).optional(),
   decimals: z.number().int().min(0).max(MAX_CUSTOM_FIELD_DECIMALS).optional(),
   currency: z.enum(CUSTOM_FIELD_CURRENCIES).optional(),
+};
+/**
+ * Le colonne scritte (1e, D4), come le opzioni: le esistenti col loro `id`
+ * (tipo uguale, chiave uguale o assente), le nuove senza (la chiave, se
+ * manca, dall'etichetta). Un'esistente omessa si ARCHIVIA.
+ */
+export const customFieldColumnInputSchema = z.object({
+  id: z.uuid().optional(),
+  key: customFieldKeySchema.optional(),
+  label: labelSchema,
+  type: customColumnTypeSchema,
+  config: z.object(baseConfigInputShape).optional(),
+});
+export type CustomFieldColumnInput = z.input<typeof customFieldColumnInputSchema>;
+export const customFieldConfigInputSchema = z.object({
+  ...baseConfigInputShape,
+  columns: z.array(customFieldColumnInputSchema).max(MAX_CUSTOM_TABLE_COLUMNS_TOTAL).optional(),
 });
 export type CustomFieldConfigInput = z.input<typeof customFieldConfigInputSchema>;
 
@@ -204,8 +252,11 @@ export function checkCustomFieldConfig(
     currency: ["currency"],
     choice: ["options"],
     multi_choice: ["options"],
+    person: [],
+    table: ["columns"],
   };
   if (keys.some((k) => !allowed[type].includes(k))) return { ok: false, reason: "invalid_config" };
+  if (type === "table") return checkColumns(given.columns, current?.columns ?? [], newId);
   if (type === "number") return { ok: true, config: { decimals: given.decimals ?? current?.decimals ?? 0 } };
   if (type === "currency") return { ok: true, config: { currency: given.currency ?? current?.currency ?? "EUR" } };
   if (type !== "choice" && type !== "multi_choice") return { ok: true, config: {} };
@@ -233,4 +284,48 @@ export function checkCustomFieldConfig(
   // Al più 200 vive e 1000 in tutto, archiviate comprese (review della #216).
   if (live.length > MAX_CUSTOM_FIELD_OPTIONS || live.length + archived.length > MAX_CUSTOM_FIELD_OPTIONS_TOTAL) return { ok: false, reason: "invalid_config" };
   return { ok: true, config: { options: [...live, ...archived] } };
+}
+
+/**
+ * Le colonne di una tabella (1e, D4), con le regole delle opzioni: le
+ * esistenti tengono id, tipo e chiave; un'omessa si archivia (in fondo);
+ * un'archiviata non torna (`unknown_option`); la config di ognuna passa da
+ * `checkCustomFieldConfig` del suo tipo. Almeno una viva, al più 20 vive e 50
+ * in tutto; etichette vive distinte; chiavi distinte fra TUTTE.
+ */
+function checkColumns(input: CustomFieldColumnInput[] | undefined, before: CustomFieldColumn[], newId: () => string): ConfigCheck {
+  if (input === undefined) return before.some((c) => !c.archived) ? { ok: true, config: { columns: before } } : { ok: false, reason: "invalid_config" };
+  const bad: ConfigCheck = { ok: false, reason: "invalid_config" };
+  const seen = new Set<string>();
+  const taken = new Set(before.map((c) => c.key));
+  const live: CustomFieldColumn[] = [];
+  for (const c of input) {
+    if ((c.type as string) === "table") return bad;
+    const was = c.id !== undefined ? before.find((b) => b.id === c.id) : undefined;
+    if (c.id !== undefined) {
+      if (!was || was.archived || seen.has(c.id)) return { ok: false, reason: "unknown_option" };
+      if (was.type !== c.type || (c.key !== undefined && c.key !== was.key)) return bad;
+      seen.add(c.id);
+    }
+    const cfg = checkCustomFieldConfig(c.type, c.config, was?.config ?? null, newId);
+    if (!cfg.ok) return cfg;
+    let key = was?.key;
+    if (!key) {
+      if (c.key !== undefined) {
+        if (taken.has(c.key)) return bad;
+        key = c.key;
+      } else {
+        const base = customFieldKeyFrom(c.label);
+        key = base;
+        for (let i = 2; taken.has(key); i++) key = `${base.slice(0, 60)}_${i}`;
+      }
+      taken.add(key);
+    }
+    live.push({ id: was?.id ?? newId(), key, label: c.label.trim(), type: c.type, config: cfg.config, archived: false });
+  }
+  const labels = live.map((c) => c.label.toLowerCase());
+  if (live.length === 0 || new Set(labels).size !== labels.length) return bad;
+  const archived = before.filter((b) => !seen.has(b.id)).map((b) => ({ ...b, archived: true }));
+  if (live.length > MAX_CUSTOM_TABLE_COLUMNS || live.length + archived.length > MAX_CUSTOM_TABLE_COLUMNS_TOTAL) return bad;
+  return { ok: true, config: { columns: [...live, ...archived] } };
 }

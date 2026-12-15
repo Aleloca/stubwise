@@ -22,6 +22,6 @@ describe("traguardo: campi personalizzati", () => {
 
   it("con i valori, il segnale della bozza e i suoi default", () => {
     const parsed = milestoneSchema.parse({ ...old, customFields: [{ fieldId: old.id, key: "budget", value: 12000 }] });
-    expect(parsed.customFields).toEqual([{ fieldId: old.id, key: "budget", value: 12000, updatedAt: null, updatedById: null, draft: null }]);
+    expect(parsed.customFields).toEqual([{ fieldId: old.id, key: "budget", value: 12000, rows: null, updatedAt: null, updatedById: null, draft: null }]);
   });
 });

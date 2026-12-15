@@ -1,4 +1,5 @@
 import { milestoneEvents, type Db } from "@stubwise/db";
+import type { SessionUser } from "../auth/session.js";
 import type { MilestoneActivityEntryView } from "@stubwise/shared";
 import { asc, eq } from "drizzle-orm";
 import { customFieldChangeReader } from "./custom-field-history.js";
@@ -6,16 +7,17 @@ import { customFieldChangeReader } from "./custom-field-history.js";
 /**
  * La storia di un traguardo (Wilco 1d, D5 decisa da 46): oggi solo i cambi
  * del CONFERMATO dei campi personalizzati, resi A LETTURA come quelli della
- * task (`customFieldChangeReader`). Le persone le maschera la rotta.
+ * task (`customFieldChangeReader`). L'autore lo maschera la rotta, una persona
+ * di un campo il lettore (1e, D6).
  */
-export async function milestoneActivity(db: Db, milestoneId: string): Promise<MilestoneActivityEntryView[]> {
+export async function milestoneActivity(db: Db, milestoneId: string, viewer: Pick<SessionUser, "id" | "instancePermissions">): Promise<MilestoneActivityEntryView[]> {
   const rows = await db
     .select()
     .from(milestoneEvents)
     .where(eq(milestoneEvents.milestoneId, milestoneId))
     .orderBy(asc(milestoneEvents.createdAt), asc(milestoneEvents.id));
   const payloadOf = (r: (typeof rows)[number]) => (r.payload ?? {}) as Record<string, unknown>;
-  const field = await customFieldChangeReader(db, rows.map(payloadOf));
+  const field = await customFieldChangeReader(db, rows.map(payloadOf), viewer);
   return rows.map((r) => {
     const payload = payloadOf(r);
     return {

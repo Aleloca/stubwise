@@ -56,7 +56,7 @@ describe("taskViewSchema", () => {
     expect(taskViewSchema.parse(VIEW).customFields).toEqual([]);
     const F = "4f5a6b7c-1111-4222-8333-444455556666";
     const parsed = taskViewSchema.parse({ ...VIEW, customFields: [{ fieldId: F, key: "budget", value: 1200 }] });
-    expect(parsed.customFields).toEqual([{ fieldId: F, key: "budget", value: 1200, updatedAt: null, updatedById: null, draft: null }]);
+    expect(parsed.customFields).toEqual([{ fieldId: F, key: "budget", value: 1200, rows: null, updatedAt: null, updatedById: null, draft: null }]);
   });
 });
 

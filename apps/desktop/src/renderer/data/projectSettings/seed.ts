@@ -236,6 +236,29 @@ export const CUSTOM_FIELDS: CustomFieldRecord[] = [
     createdById: "p-giulia",
   },
   { id: "cf-mkx-notes", projectId: "prj-mkx", groupId: "cfg-mkx-brief", key: "notes", label: "Notes", type: "long_text", required: false, config: {}, position: 4, archivedAt: "2026-11-20T09:00:00Z", createdAt: "2026-10-02T09:07:00Z", createdById: "p-giulia" },
+  // Wilco 1e: una persona sul traguardo e una tabella sul Brief (colonne tipizzate).
+  { id: "cf-mkx-approver", projectId: "prj-mkx", groupId: "cfg-mkx-campaign", key: "approver", label: "Approver", type: "person", required: false, config: {}, position: 3, archivedAt: null, createdAt: "2026-12-15T09:00:00Z", createdById: "p-giulia" },
+  {
+    id: "cf-mkx-competitors",
+    projectId: "prj-mkx",
+    groupId: "cfg-mkx-brief",
+    key: "competitors",
+    label: "Competitors",
+    type: "table",
+    required: false,
+    config: {
+      columns: [
+        { id: "cfc-mkx-name", key: "name", label: "Name", type: "text", config: {}, archived: false },
+        { id: "cfc-mkx-price", key: "price", label: "Price", type: "currency", config: { currency: "EUR" }, archived: false },
+        { id: "cfc-mkx-link", key: "link", label: "Link", type: "link", config: {}, archived: false },
+        { id: "cfc-mkx-rating", key: "rating", label: "Rating", type: "number", config: { decimals: 1 }, archived: false },
+      ],
+    },
+    position: 5,
+    archivedAt: null,
+    createdAt: "2026-12-15T09:01:00Z",
+    createdById: "p-giulia",
+  },
 ];
 
 /**
@@ -260,8 +283,31 @@ export const CUSTOM_FIELD_VALUES: CustomFieldValueRecord[] = [
       at: "2026-10-04T09:00:00Z",
     },
   },
+  // Wilco 1e: due concorrenti confermati, e una bozza di Claude che ne aggiunge un terzo.
+  {
+    taskId: "t-mkx-1",
+    fieldId: "cf-mkx-competitors",
+    value: [
+      { id: "cfr-mkx-1", cells: { name: "Cucine Nord", price: 8900, link: "https://example.com/cucine-nord", rating: 4.2 } },
+      { id: "cfr-mkx-2", cells: { name: "Casa Legno", price: 7600, rating: 3.8 } },
+    ],
+    updatedAt: "2026-10-06T10:00:00Z",
+    updatedById: "p-giulia",
+    draft: {
+      value: [
+        { id: "cfr-mkx-1", cells: { name: "Cucine Nord", price: 8900, link: "https://example.com/cucine-nord", rating: 4.2 } },
+        { id: "cfr-mkx-2", cells: { name: "Casa Legno", price: 7600, rating: 3.8 } },
+        { id: "cfr-mkx-3", cells: { name: "Linea Sud", price: 9400, link: "https://example.com/linea-sud", rating: 4.5 } },
+      ],
+      meta: { sources: [{ url: "https://example.com/linea-sud", title: "Linea Sud catalogue" }], estimate: false, note: "A third competitor from the 2026 catalogue." },
+      byId: "p-claude",
+      at: "2026-10-07T09:00:00Z",
+    },
+  },
   // Wilco 1d: il traguardo «Spring campaign» ha l'owner confermato e una bozza di Claude sulla data di lancio.
   { milestoneId: "ms-mkx-1", fieldId: "cf-mkx-owner", value: "Giulia", updatedAt: "2026-10-05T11:00:00Z", updatedById: "p-giulia", draft: null },
+  // Wilco 1e: chi approva il traguardo, una persona del progetto.
+  { milestoneId: "ms-mkx-1", fieldId: "cf-mkx-approver", value: "p-elena", updatedAt: "2026-10-05T11:05:00Z", updatedById: "p-giulia", draft: null },
   {
     milestoneId: "ms-mkx-1",
     fieldId: "cf-mkx-launch",

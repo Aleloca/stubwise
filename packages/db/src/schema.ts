@@ -7680,7 +7680,7 @@ export const customFields = pgTable(
     groupId: uuid("group_id").notNull(),
     key: text("key").notNull(),
     label: text("label").notNull(),
-    type: text("type", { enum: ["text", "long_text", "number", "currency", "date", "boolean", "choice", "multi_choice", "link"] }).notNull(),
+    type: text("type", { enum: ["text", "long_text", "number", "currency", "date", "boolean", "choice", "multi_choice", "link", "person", "table"] }).notNull(),
     required: boolean("required").notNull().default(false),
     config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
     position: integer("position").notNull(),
@@ -7696,7 +7696,7 @@ export const customFields = pgTable(
     index("custom_fields_group_idx").on(table.groupId),
     check("custom_fields_key_chk", sql`${table.key} ~ '^[a-z][a-z0-9_]{0,62}$'`),
     check("custom_fields_label_chk", sql`btrim(${table.label}) <> '' AND char_length(${table.label}) <= 80`),
-    check("custom_fields_type_chk", sql`${table.type} IN ('text', 'long_text', 'number', 'currency', 'date', 'boolean', 'choice', 'multi_choice', 'link')`),
+    check("custom_fields_type_chk", sql`${table.type} IN ('text', 'long_text', 'number', 'currency', 'date', 'boolean', 'choice', 'multi_choice', 'link', 'person', 'table')`),
   ],
 );
 
