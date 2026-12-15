@@ -239,6 +239,17 @@ D1–D12 approvate, con queste correzioni:
   chiusura: rimette lo stato di prima, che la task aveva già. Va scritto
   nell'invariante.
 
+## Scostamenti in esecuzione (decisi da me, segnalati a 46)
+
+- **Storia della data di inizio:** il server non scrive voci per la scadenza,
+  e quindi nemmeno per l'inizio (servirebbe un valore nuovo di
+  `ticket_event_kind`); il prototipo le mostra tutte e due. Voce nel registro.
+- **`POST /api/tasks`:** non prende la scadenza, e quindi nemmeno l'inizio.
+  Voce nel registro.
+- **Chiusure:** `blocked` sta fra le `CLOSURE_BUSY_REASONS`, quindi una
+  chiusura automatica di una task bloccata diventa una CARD (che una persona
+  conferma quando il bloccante si chiude), come `job_alive` e `pr_open`.
+
 ## Struttura dei file (indicativa)
 
 - **DB:** `packages/db/drizzle/0270_*.sql`, `schema.ts`, `migration-0270.test.ts`

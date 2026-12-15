@@ -2432,6 +2432,21 @@ sono fatte: il design è chiuso. Da qui:
   la descrizione e le note di rilascio; le bozze dei campi le scriverà la 4b
   con `writeFieldDrafts`, che prende già `rows`.
 
+## Wilco 2 — data di inizio e blocco vero (15 dic 2026, `docs/plans/2026-12-15-wilco-2-inizio-blocco-plan.md`)
+
+- **La data di inizio nella storia della task** *(S)*: come la scadenza, il
+  server non scrive voci per i suoi cambi (servirebbe un valore nuovo di
+  `ticket_event_kind`); il prototipo le mostra. Va deciso insieme per tutte e due.
+- **La data di inizio alla creazione e nel tool `update_task`** *(S)*:
+  `POST /api/tasks` non prende né scadenza né inizio; il tool dedicato
+  `update_task` dell'MCP non la conosce (l'azione `tasks.update` del catalogo
+  sì). Il tool vuole un changeset.
+- **Le date relative e i «bloccata da» creati dalle automazioni** *(M, fetta E)*:
+  `createTask` ricco.
+- **Un ciclo creato da un legame scritto fuori dalla rotta** *(S)*: oggi i
+  legami si scrivono solo da `POST /api/tickets/:id/links`; chi aggiunge un
+  altro scrittore chiama `lockProjectLinks` e `projectLinksHaveCycle`.
+
 ## Trasversali
 
 - **La pagina a sé della cassaforte su un'ORIGINE separata** *(S, seconda
