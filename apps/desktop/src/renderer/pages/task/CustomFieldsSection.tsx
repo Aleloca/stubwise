@@ -88,6 +88,7 @@ export function CustomFieldsSection({ task, canEdit }: { task: Task; canEdit: bo
  * compare.
  */
 export function MilestoneFieldsSection({ milestone, canEdit }: { milestone: Pick<Milestone, "id" | "projectId">; canEdit: boolean }) {
+  // Sotto l'h1 della pagina del traguardo i titoli dei gruppi sono h2 (review della #218, K8).
   const defs = useCustomFields(milestone.projectId);
   const values = useMilestoneFieldValues(milestone.id);
   const list = values.data?.ok ? values.data.values : [];
@@ -103,6 +104,7 @@ export function MilestoneFieldsSection({ milestone, canEdit }: { milestone: Pick
       values={values}
       drafts={drafts}
       canEdit={canEdit}
+      level={2}
     />
   );
 }
@@ -114,8 +116,10 @@ function FieldsBody({
   values,
   drafts,
   canEdit,
+  level = 3,
 }: {
   target: FieldTarget;
+  level?: 2 | 3;
   defs: ReturnType<typeof useCustomFields>;
   appliesTo: (g: CustomFieldGroup) => boolean;
   values: ValuesQuery;
@@ -131,7 +135,7 @@ function FieldsBody({
   const failed = groups === null || values.isError || (values.data !== undefined && !values.data.ok);
   if (failed || values.isPending) {
     return (
-      <Section title={t("taskDetail.customFields.title")}>
+      <Section title={t("taskDetail.customFields.title")} level={level}>
         {failed ? (
           <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-critical">
             {t("taskDetail.customFields.loadError")}
@@ -167,6 +171,7 @@ function FieldsBody({
           canEdit={canEdit}
           draftsFailed={drafts.isError || (drafts.data !== undefined && !drafts.data.ok)}
           retryDrafts={() => void drafts.refetch()}
+          level={level}
         />
       ))}
     </>
@@ -181,8 +186,10 @@ function GroupBlock({
   canEdit,
   draftsFailed,
   retryDrafts,
+  level,
 }: {
   target: FieldTarget;
+  level: 2 | 3;
   group: CustomFieldGroup;
   valueOf: Map<string, CustomFieldValueView>;
   draftOf: Map<string, CustomFieldDraftView>;
@@ -205,6 +212,7 @@ function GroupBlock({
   return (
     <Section
       title={group.name}
+      level={level}
       action={
         canEdit && keysWithDraft.length > 1 ? (
           <button

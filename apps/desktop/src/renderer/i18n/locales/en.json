@@ -2441,15 +2441,15 @@
         "allTasks": "See them in Tasks",
         "history": "History",
         "noHistory": "No changes to its fields yet.",
-        "changed": "{{who}} changed {{field}}",
-        "confirmedDraft": "{{who}} confirmed Claude's draft for {{field}}",
-        "someone": "Someone",
-        "viaClaudeCode": "via Claude Code",
         "notFound": "This milestone doesn't exist, or you can't see it.",
         "error": "Couldn't load the milestone.",
         "historyError": "Couldn't load the history.",
         "retry": "Retry",
-        "open_link": "Open {{name}}"
+        "backToOverview": "Back to the project overview",
+        "tasksError": "Couldn't load the tasks.",
+        "loading": "Loading…",
+        "changed": "{{who}} changed {{field}}",
+        "confirmedDraft": "{{who}} confirmed Claude's draft for {{field}}"
       }
     },
     "brief": {

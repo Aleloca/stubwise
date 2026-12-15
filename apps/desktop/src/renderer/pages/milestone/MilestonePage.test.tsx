@@ -32,12 +32,15 @@ describe("Traguardo → pagina", () => {
   it("nome, campi con la bozza di Claude, le sue task", async () => {
     const list = await open(LEAD);
     expect(screen.getByRole("heading", { level: 1, name: "Spring campaign" })).toBeInTheDocument();
+    // K8: sotto l'h1 le sezioni sono h2.
+    expect(screen.getByRole("heading", { level: 2, name: "Campaign" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "History" })).toBeInTheDocument();
     expect(row(list, "Owner")).toHaveTextContent("Giulia");
     const launch = row(list, "Launch date");
     await waitFor(() => expect(within(launch).getByText(/Claude's draft/)).toBeInTheDocument());
     expect(within(launch).getByRole("link", { name: "Trade fair calendar" })).toHaveAttribute("href", "https://example.com/trade-fair-calendar");
     const own = state.tasks.filter((x) => x.milestoneId === SPRING);
-    const tasks = screen.getByRole("list", { name: "Tasks" });
+    const tasks = await screen.findByRole("list", { name: "Tasks" });
     expect(within(tasks).getAllByRole("listitem")).toHaveLength(own.length);
   });
 
@@ -70,8 +73,32 @@ describe("Traguardo → pagina", () => {
     expect(screen.queryByRole("button", { name: "Manage milestones" })).toBeNull();
   });
 
-  it("un traguardo che non c'è lo dice", async () => {
+  it("un traguardo che non c'è lo dice, con la strada per tornare (K5)", async () => {
     renderRoute("/p/MKX/milestones/ms-nope", LEAD);
     expect(await screen.findByText("This milestone doesn't exist, or you can't see it.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to the project overview" })).toHaveAttribute("href", expect.stringContaining("/p/MKX/overview"));
+  });
+
+  it("K5: eliminare il traguardo da «Manage milestones» aperto dalla pagina porta alla panoramica", async () => {
+    const user = userEvent.setup();
+    const router = renderRoute(`/p/MKX/milestones/${SPRING}`, LEAD);
+    await screen.findByRole("heading", { level: 1, name: "Spring campaign" });
+    await user.click(screen.getByRole("button", { name: "Manage milestones" }));
+    const dialog = await screen.findByRole("dialog");
+    const item = dialog.querySelector(`[data-manage-milestone="${SPRING}"]`) as HTMLElement;
+    await user.click(within(item).getByRole("button", { name: /More|Actions/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Delete" }));
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(router.state.location.pathname).toBe("/p/MKX/overview"));
+    expect(state.milestones.some((m) => m.id === SPRING)).toBe(false);
+  });
+
+  it("K7: la storia dice chi come nella task («Stubwise» senza persona, come «System» della task) e l'ora", async () => {
+    state.milestoneActivity.push({ id: "mact-x", milestoneId: SPRING, actorId: null, at: "2026-12-14T09:00:00Z", fieldId: "cf-mkx-owner", fieldLabel: "Owner", fieldType: "text", confirmedDraft: false, from: "Giulia", to: "Anna" });
+    await open(LEAD);
+    const history = await screen.findByRole("list", { name: "History" });
+    const [entry] = within(history).getAllByRole("listitem");
+    expect(entry).toHaveTextContent(/^Stubwise changed Owner/);
+    expect(within(entry!).getByRole("time")).toHaveAttribute("datetime", "2026-12-14T09:00:00Z");
   });
 });

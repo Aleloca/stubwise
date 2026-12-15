@@ -1019,6 +1019,17 @@ describe("aree non integrate nella build app", () => {
     expect(outside()).toEqual([]);
   });
 
+  // Wilco 1d (review della #218, K1): la pagina del traguardo nella build app
+  // si apre e legge solo chiamate integrate.
+  it("la pagina di un traguardo (/p/X/milestones/<id>) si apre senza «Coming soon»", async () => {
+    signedInAs("p-giulia");
+    renderRoute("/p/MKX/milestones/ms-mkx-1");
+    expect(await screen.findByRole("heading", { level: 1, name: "Spring campaign" })).toBeInTheDocument();
+    await settle();
+    expect(screen.queryByText("Coming soon")).toBeNull();
+    expect(outside()).toEqual([]);
+  });
+
   // Area 11, F1 (R11-1): lo spazio Product c'è; con F2–F6 accesi le sue
   // letture sono tutte integrate.
   it("lo spazio Product (/p/X/docs/product) e una sua pagina si aprono e leggono solo le chiamate di F1–F6", async () => {

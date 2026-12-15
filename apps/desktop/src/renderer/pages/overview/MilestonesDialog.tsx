@@ -40,8 +40,11 @@ export function MilestonesDialog({
   projectCode,
   startWithNew,
   onClose,
+  onDeleted,
 }: {
   projectId: string;
+  /** Wilco 1d (review della #218, K5): un traguardo eliminato; la sua pagina se ne va. */
+  onDeleted?: (id: string) => void;
   /** Wilco 1d: col codice, il nome di un traguardo apre la sua pagina. */
   projectCode?: string;
   startWithNew: boolean;
@@ -114,7 +117,15 @@ export function MilestonesDialog({
               confirm={t("overview.milestones.delete")}
               cancelLabel={t("overview.cancel")}
               onCancel={() => setEditing(null)}
-              onConfirm={() => remove.mutate(m.id, { onSuccess: done, onError: failed })}
+              onConfirm={() =>
+                remove.mutate(m.id, {
+                  onSuccess: () => {
+                    done();
+                    onDeleted?.(m.id);
+                  },
+                  onError: failed,
+                })
+              }
             />
           </li>
         );
@@ -131,7 +142,7 @@ export function MilestonesDialog({
                 to="/p/$code/milestones/$milestone"
                 params={{ code: projectCode, milestone: m.id }}
                 onClick={onClose}
-                className={`truncate text-md underline-offset-4 hover:underline ${m.closed ? "text-ink-muted" : "text-ink"}`}
+                className={`truncate text-md underline-offset-4 compact:inline-flex compact:min-h-11 compact:items-center hover:underline ${m.closed ? "text-ink-muted" : "text-ink"}`}
               >
                 {m.name}
               </Link>

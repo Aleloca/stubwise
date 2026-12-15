@@ -2441,15 +2441,15 @@
         "allTasks": "Vedile in Task",
         "history": "Storia",
         "noHistory": "Ancora nessun cambio ai suoi campi.",
-        "changed": "{{who}} ha cambiato {{field}}",
-        "confirmedDraft": "{{who}} ha confermato la bozza di Claude per {{field}}",
-        "someone": "Qualcuno",
-        "viaClaudeCode": "via Claude Code",
         "notFound": "Questo traguardo non esiste, o non puoi vederlo.",
         "error": "Impossibile caricare il traguardo.",
         "historyError": "Impossibile caricare la storia.",
         "retry": "Riprova",
-        "open_link": "Apri {{name}}"
+        "backToOverview": "Torna alla panoramica del progetto",
+        "tasksError": "Impossibile caricare le task.",
+        "loading": "Caricamento…",
+        "changed": "{{who}} ha cambiato {{field}}",
+        "confirmedDraft": "{{who}} ha confermato la bozza di Claude per {{field}}"
       }
     },
     "brief": {

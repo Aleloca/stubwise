@@ -2025,6 +2025,9 @@ export function deleteMilestoneAs(me: string, id: string): void {
   for (const task of state.tasks) {
     if (task.milestoneId === id) task.milestoneId = null;
   }
+  // Wilco 1d (review della #218, K6): valori e storia se ne vanno col traguardo, come la cascata del server.
+  state.customFieldValues = state.customFieldValues.filter((r) => r.milestoneId !== id);
+  state.milestoneActivity = state.milestoneActivity.filter((a) => a.milestoneId !== id);
 }
 
 // --- conversazioni con Claude -------------------------------------------------

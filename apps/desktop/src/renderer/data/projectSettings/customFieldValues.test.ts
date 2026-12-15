@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { listActivity, projectSettings, resetApi, setLatency } from "../api";
+import { deleteMilestone, listActivity, projectSettings, resetApi, setLatency } from "../api";
 import { setSessionPersonId } from "../session";
 import { state } from "../store";
 import { grantProjectRole } from "../viewer";
@@ -150,6 +150,15 @@ describe("valori dei campi sui traguardi", () => {
       ["Launch date", null, "2027-03-15", true],
     ]);
     expect(state.activity.length).toBe(before);
+  });
+
+  it("K6 (review della #218): eliminare il traguardo porta via i suoi valori e la sua storia, come la cascata del server", async () => {
+    ok(await projectSettings.setMilestoneFieldValues(SPRING, [{ key: "owner", value: "Anna" }]));
+    await deleteMilestone(SPRING);
+    expect(state.customFieldValues.filter((r) => r.milestoneId === SPRING)).toEqual([]);
+    expect(state.milestoneActivity.filter((a) => a.milestoneId === SPRING)).toEqual([]);
+    // I valori delle task restano.
+    expect(state.customFieldValues.some((r) => r.taskId === BRIEF_TASK)).toBe(true);
   });
 
   it("un traguardo di un progetto che non si vede è not_found", async () => {

@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToday } from "../../data/clock";
@@ -7,12 +7,12 @@ import { useMilestones, usePeople, useProject, useTasks } from "../../data/queri
 import { useMilestoneActivity } from "../../data/queries/projectSettings";
 import type { MilestoneActivityEntryView } from "../../data/model";
 import { can, useViewer } from "../../data/viewing";
-import { formatDate } from "../../notifications/time";
 import { PageError } from "../../tasks-ui/PageStates";
 import { DueDate } from "../../tasks-ui/TaskRow";
 import { AutomationOriginLine } from "../automations/AutomationOrigin";
 import { MilestonesDialog } from "../overview/MilestonesDialog";
 import { TasksLink } from "../overview/links";
+import { authorLabel, When } from "../task/ActivityFeed";
 import { MilestoneFieldsSection } from "../task/CustomFieldsSection";
 import { Section, ghostButton, smallSecondary } from "../task/parts";
 
@@ -29,12 +29,14 @@ export function MilestonePage({ projectCode, milestoneId }: { projectCode: strin
   useToday();
   const { t } = useTranslation();
   const { viewer } = useViewer();
+  const navigate = useNavigate();
   const project = useProject(projectCode);
   const projectId = project.data?.id;
-  const milestones = useMilestones(projectId);
-  const tasks = useTasks(projectId ? { projectIds: [projectId] } : undefined);
+  // Senza l'id del progetto si aspetta: `undefined` leggerebbe tutta l'istanza (review della #218, K3).
+  const milestones = useMilestones(projectId, { enabled: !!projectId });
   const [managing, setManaging] = useState(false);
-  if (project.isError || milestones.isError) {
+  // L'errore a tutta pagina solo se non c'è niente da mostrare (K5): un aggiornamento fallito tiene la pagina.
+  if (project.isError || (milestones.isError && !milestones.data)) {
     return (
       <section className="p-8 compact:p-4">
         <PageError
@@ -44,7 +46,7 @@ export function MilestonePage({ projectCode, milestoneId }: { projectCode: strin
       </section>
     );
   }
-  if (project.isPending || (projectId && milestones.isPending)) {
+  if (project.isPending || (projectId && !milestones.data)) {
     return (
       <section aria-busy="true" className="flex max-w-[960px] flex-col gap-4 p-8 compact:p-4 skeleton-breathe">
         <span role="status" className="sr-only">
@@ -59,13 +61,17 @@ export function MilestonePage({ projectCode, milestoneId }: { projectCode: strin
   const milestone = (milestones.data ?? []).find((m) => m.id === milestoneId);
   if (!project.data || !milestone) {
     return (
-      <section className="p-8 compact:p-4">
+      <section className="flex flex-col items-start gap-3 p-8 compact:p-4">
         <p className="text-md text-ink-muted">{t("overview.milestones.page.notFound")}</p>
+        {project.data && (
+          <Link to="/p/$code/$section" params={{ code: projectCode, section: "overview" }} className={smallSecondary}>
+            {t("overview.milestones.page.backToOverview")}
+          </Link>
+        )}
       </section>
     );
   }
   const canEdit = can(viewer, "tickets.edit", milestone.projectId);
-  const own = (tasks.data ?? []).filter((x) => x.milestoneId === milestone.id);
   const overdue = !milestone.closed && !!milestone.dueDate && milestone.dueDate < TODAY;
   return (
     <section className="@container flex min-h-full flex-col pb-16 pl-8 compact:pl-4">
@@ -77,7 +83,7 @@ export function MilestonePage({ projectCode, milestoneId }: { projectCode: strin
             <Link
               to="/p/$code/$section"
               params={{ code: projectCode, section: "overview" }}
-              className="rounded-sm underline-offset-4 compact:min-h-11 compact:inline-flex compact:items-center hover:text-ink hover:underline"
+              className="rounded-sm underline-offset-4 compact:inline-flex compact:min-h-11 compact:items-center hover:text-ink hover:underline"
             >
               {project.data.name}
             </Link>
@@ -112,46 +118,79 @@ export function MilestonePage({ projectCode, milestoneId }: { projectCode: strin
         </header>
 
         <MilestoneFieldsSection milestone={milestone} canEdit={canEdit} />
-
-        <Section title={t("overview.milestones.page.tasks")}>
-          {own.length === 0 ? (
-            <p className="text-sm text-ink-muted">{t("overview.milestones.page.noTasks")}</p>
-          ) : (
-            <ul aria-label={t("overview.milestones.page.tasks")} className="flex flex-col">
-              {own.map((task) => (
-                <li key={task.id} className="flex min-h-9 items-baseline gap-3 border-b border-rule py-1.5 compact:min-h-11">
-                  <span className="num w-20 shrink-0 text-xs font-semibold text-ink-muted">{task.code}</span>
-                  <Link
-                    to="."
-                    search={((prev: Record<string, unknown>) => ({ ...prev, task: task.code })) as never}
-                    className="min-w-0 flex-1 truncate text-md text-ink underline-offset-4 hover:underline"
-                  >
-                    {task.title}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div>
-            <TasksLink projectCode={projectCode} criteria={{ milestoneIds: [milestone.id] }} className={smallSecondary}>
-              {t("overview.milestones.page.allTasks")}
-            </TasksLink>
-          </div>
-        </Section>
-
+        <MilestoneTasks projectCode={projectCode} projectId={milestone.projectId} milestoneId={milestone.id} />
         <MilestoneHistory milestoneId={milestone.id} />
       </div>
-      {managing && <MilestonesDialog projectId={milestone.projectId} startWithNew={false} onClose={() => setManaging(false)} />}
+      {managing && (
+        <MilestonesDialog
+          projectId={milestone.projectId}
+          startWithNew={false}
+          onClose={() => setManaging(false)}
+          // Il traguardo di questa pagina eliminato: si torna alla panoramica del progetto (K5).
+          onDeleted={(id) => {
+            if (id !== milestoneId) return;
+            setManaging(false);
+            void navigate({ to: "/p/$code/$section", params: { code: projectCode, section: "overview" } });
+          }}
+        />
+      )}
     </section>
   );
 }
 
-/** La storia del traguardo (D5, decisa da 46): chi ha cambiato quale campo, da cosa a cosa, quando. */
+/** Le task del traguardo, filtrate per progetto e traguardo nella lettura stessa (K3), con caricamento ed errore (K4). */
+function MilestoneTasks({ projectCode, projectId, milestoneId }: { projectCode: string; projectId: string; milestoneId: string }) {
+  const { t } = useTranslation();
+  const tasks = useTasks({ projectIds: [projectId], milestoneIds: [milestoneId] });
+  const own = (tasks.data ?? []).filter((x) => x.milestoneId === milestoneId);
+  return (
+    <Section title={t("overview.milestones.page.tasks")} level={2}>
+      {tasks.isError && !tasks.data ? (
+        <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-critical">
+          {t("overview.milestones.page.tasksError")}
+          <button type="button" className={ghostButton} onClick={() => void tasks.refetch()}>
+            {t("overview.milestones.page.retry")}
+          </button>
+        </p>
+      ) : tasks.isPending ? (
+        <p className="text-sm text-ink-faint">{t("overview.milestones.page.loading")}</p>
+      ) : own.length === 0 ? (
+        <p className="text-sm text-ink-muted">{t("overview.milestones.page.noTasks")}</p>
+      ) : (
+        <ul aria-label={t("overview.milestones.page.tasks")} className="flex flex-col">
+          {own.map((task) => (
+            <li key={task.id} className="relative flex min-h-9 items-baseline gap-3 border-b border-rule py-1.5 compact:min-h-11 compact:items-center">
+              <span className="num w-20 shrink-0 text-xs font-semibold text-ink-muted">{task.code}</span>
+              {/* Il link copre la riga intera (come nel blocco della Home): un bersaglio comodo dal telefono (K2). */}
+              <Link
+                to="."
+                search={((prev: Record<string, unknown>) => ({ ...prev, task: task.code })) as never}
+                className="min-w-0 flex-1 truncate text-md text-ink underline-offset-4 outline-none after:absolute after:inset-0 hover:underline focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-focus"
+              >
+                {task.title}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div>
+        <TasksLink projectCode={projectCode} criteria={{ milestoneIds: [milestoneId] }} className={smallSecondary}>
+          {t("overview.milestones.page.allTasks")}
+        </TasksLink>
+      </div>
+    </Section>
+  );
+}
+
+/**
+ * La storia del traguardo (D5, decisa da 46): chi ha cambiato quale campo, da
+ * cosa a cosa, quando; chi l'ha fatto e l'ora come nella storia della task
+ * (`authorLabel`, `When`: «System», «… via Claude Code», K7).
+ */
 function MilestoneHistory({ milestoneId }: { milestoneId: string }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const activity = useMilestoneActivity(milestoneId);
   const people = usePeople().data;
-  const nameOf = (id: string | null) => (id ? (people?.find((p) => p.id === id)?.name ?? null) : null);
   const failed = activity.isError || (activity.data !== undefined && !activity.data.ok);
   const entries: MilestoneActivityEntryView[] = activity.data?.ok ? activity.data.entries : [];
   const value = (entry: MilestoneActivityEntryView, v: string | null) => {
@@ -160,7 +199,7 @@ function MilestoneHistory({ milestoneId }: { milestoneId: string }) {
     return v;
   };
   return (
-    <Section title={t("overview.milestones.page.history")}>
+    <Section title={t("overview.milestones.page.history")} level={2}>
       {failed ? (
         <p role="alert" className="flex flex-wrap items-center gap-2 text-sm text-critical">
           {t("overview.milestones.page.historyError")}
@@ -168,21 +207,26 @@ function MilestoneHistory({ milestoneId }: { milestoneId: string }) {
             {t("overview.milestones.page.retry")}
           </button>
         </p>
-      ) : activity.isPending ? null : entries.length === 0 ? (
+      ) : activity.isPending ? (
+        <p className="text-sm text-ink-faint">{t("overview.milestones.page.loading")}</p>
+      ) : entries.length === 0 ? (
         <p className="text-sm text-ink-muted">{t("overview.milestones.page.noHistory")}</p>
       ) : (
         <ol aria-label={t("overview.milestones.page.history")} className="flex flex-col gap-2">
           {[...entries].reverse().map((e) => {
-            const who = nameOf(e.authorId) ?? t("overview.milestones.page.someone");
+            const name = (e.authorId ? people?.find((p) => p.id === e.authorId)?.name : undefined) ?? t("taskDetail.activity.system");
+            const who = authorLabel(e, name, t);
             const field = e.fieldLabel ?? e.field;
             return (
               <li key={e.id} data-history-entry={e.id} className="flex flex-col gap-0.5 text-sm">
-                <span className="text-ink">
-                  {t(e.confirmedDraft ? "overview.milestones.page.confirmedDraft" : "overview.milestones.page.changed", { who, field })}
-                  {e.viaClaudeCode && <span className="text-ink-muted"> · {t("overview.milestones.page.viaClaudeCode")}</span>}
+                <span className="flex flex-wrap items-baseline gap-2">
+                  <span className="text-ink">
+                    {t(e.confirmedDraft ? "overview.milestones.page.confirmedDraft" : "overview.milestones.page.changed", { who, field })}
+                  </span>
+                  <When at={e.at} />
                 </span>
                 <span className="text-ink-muted [overflow-wrap:anywhere]">
-                  {value(e, e.from)} → {value(e, e.to)} · {formatDate(e.at, i18n.language)}
+                  {value(e, e.from)} → {value(e, e.to)}
                 </span>
               </li>
             );

@@ -58,6 +58,8 @@ const ALL: IntegrationTarget[] = [
       // Area 11, F6: i gesti di Claude sulla doc.
       "product-claude-actions",
       "task-delete",
+      // Wilco 1d: la pagina del traguardo.
+      "milestone-page",
       "chat",
       ...CHAT_LATER_FEATURES,
       "docs",
@@ -304,6 +306,8 @@ describe("isIntegrated", () => {
         "feature:product-claude-actions",
         // Fetta 3.0 della chat: «Elimina task».
         "feature:task-delete",
+        // Wilco 1d: la pagina del traguardo.
+        "feature:milestone-page",
         // Area 4, fetta 1: la Chat fra persone (le fette dopo restano spente).
         "destination:chat",
         "projectSection:chat",
@@ -346,6 +350,13 @@ describe("isIntegrated", () => {
         "feature:mail-claude-draft",
       ].sort(),
     );
+  });
+
+  it("Wilco 1d: la pagina di un traguardo ha la sua funzione, accesa nella build app (review della #218, K1)", () => {
+    vi.stubEnv("VITE_STUBWISE_BUILD", "app");
+    const of = integrationTargetOf("/p/MKX/milestones/ms-mkx-1");
+    expect(of).toEqual({ target: { kind: "feature", name: "milestone-page" }, titleKey: "overview.milestones.page.kicker" });
+    expect(isIntegrated(of!.target)).toBe(true);
   });
 
   it("/home?view=week è La mia settimana, /home la Home", () => {
