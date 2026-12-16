@@ -10007,3 +10007,145 @@ deploy o di un rollback che la tocca.
     (`parseCriteria` lo scarta) e si allarga: avvisare chi ne ha salvati.
     Si contano con
     `select count(*) from task_filters where criteria ? 'clientRoles';`.
+- **«Wilco, fetta 4.1: «traguardo creato» e il «crea task» ricco» (16 dic 2026)**:
+  ramo `feat/wilco-4-automazioni`, PR #222. Design §E di
+  `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-16-wilco-4-automazioni-plan.md` (parte 4.1; la 4.2,
+  decisioni e «aggiorna task», è una PR a sé), regole
+  `docs/invariants/automations.md`, `custom-fields.md`, `api-webhooks.md`.
+  Cosa cambia:
+  - Inizio nuovo **«traguardo creato»** (`milestone_created`), coi dati del
+    traguardo e i valori dei suoi campi.
+  - **«Crea task» ricco**, tutto in UNA transazione:
+    - tipo, padre e bloccanti (con lo scrittore unico `insertTicketLink`),
+      traguardo dell'evento, azienda;
+    - inizio e scadenza relativi a una data, in giorni di calendario, sul
+      giorno a Roma;
+    - valori iniziali dei campi;
+    - un nome (`as`) con cui i passi dopo citano la task creata.
+    Il proprietario deve avere `tickets.edit` quando ci sono valori o legami.
+    Un dato tinto che sceglie padre, bloccanti, traguardo, azienda o persone
+    chiede l'approvazione.
+  - **`POST /api/milestones` accetta `customFields`**, nella stessa
+    transazione della creazione (decisione del maintainer).
+  - I dati dell'inizio portano tipo, traguardo, azienda coi ruoli, date e
+    campi confermati, senza le celle delle colonne archiviate.
+  - **Due comportamenti nuovi da sapere:**
+    - creare un traguardo APERTO, da qualunque porta (app, API, MCP, «Già
+      fatta»), ora pubblica l'evento `milestone_created`; uno nato chiuso no;
+    - una task creata coi valori nella stessa transazione dà un solo
+      webhook `task.created`, senza un `task.updated` in più. Un webhook
+      iscritto solo a `task.updated` non riceve i valori iniziali.
+  - Il golden `chat-s1-automation` è passato 3/3 sul ramo, col CLI 2.1.322.
+
+  **Migrazione 0272** (additiva):
+  - `ADD VALUE 'milestone_created'` ad `automation_event_kind`, in uno
+    statement a sé;
+  - trigger AFTER INSERT `milestones_automation_created`, con `WHEN status
+    <> 'closed'`;
+  - `custom_field_values_publish` ridefinita: tace se nella stessa
+    transazione c'è già un `task.created` della task.
+
+  ⚠️ Una migrazione futura che inserisce traguardi aperti nello stesso batch
+  della 0272 fallirebbe: va in un rilascio successivo, oppure apre con la
+  GUC `stubwise.automation_events` spenta.
+
+  Nessuna env e nessun changeset: l'MCP passa dal catalogo.
+
+  **Ordine**:
+  1. backup del DB;
+  2. **`server`**, healthy e con la 0272 applicata. Il controllo:
+     `select count(*) from pg_trigger where tgname='milestones_automation_created';`
+     deve dare 1;
+  3. **SUBITO il `worker`**. Un worker vecchio darebbe `not_available` sul
+     nuovo inizio e ignorerebbe i campi nuovi di «crea task». Prima del
+     riavvio, il controllo d'inattività della voce «Worker fail-on-restart»;
+  4. **`caddy`**.
+
+  Nessuno pubblica automazioni coi pezzi nuovi prima che il worker sia nuovo.
+
+  **Rollback**: worker, server e caddy insieme, alle immagini `pre-222`.
+
+  Sul server di prima le letture reggono: flow, registro, evento e variabili
+  sono opachi negli schemi di risposta. Fa eccezione la pagina della prova
+  (`GET /api/automations/{code}/examples`), che va in 500 per le automazioni
+  con «traguardo creato».
+
+  ⚠️ **Il pericolo vero è il worker di prima.** Eseguirebbe «crea task»
+  ignorando tipo, padre, bloccanti, date relative, valori e `as`: creerebbe
+  task incomplete e lascerebbe vuoti i dati che i passi dopo citano. Quindi
+  PRIMA di scendere, col worker nuovo ancora su:
+  1. contare (a);
+  2. mettere in pausa (b): meglio dall'app, altrimenti con l'SQL;
+  3. annullare le loro esecuzioni aperte: meglio «Annulla» dall'app, che
+     scrive il registro;
+  4. aspettare che (c) vada a 0, oppure scartare gli eventi.
+
+  Il valore dell'enum resta. La funzione dei webhook ridefinita è
+  compatibile col server vecchio.
+
+  Il server di prima lascerebbe pubblicare una bozza col «crea task» ricco,
+  perché ne ignora i campi: si ferma solo su «traguardo creato». Chi
+  gestisce le automazioni della query (a) non le pubblica né le riaccende
+  finché non si risale.
+
+
+  Il criterio dei «pezzi nuovi» (`v` è una riga di `automation_versions`): l'inizio `milestone_created`, oppure un `createTask`, a qualunque profondità (rami, giri), con uno dei campi nuovi valorizzato. Campi `null` o elenchi vuoti non contano, e l'`as` di un «per ogni» nemmeno.
+
+  (a) Le automazioni la cui versione pubblicata attiva usa i pezzi nuovi, con codice e stato:
+
+  ```sql
+  select a.code, a.status
+  from automations a
+  join automation_versions v on v.automation_id = a.id
+  where v.published_at is not null
+    and v.n = (select max(v2.n) from automation_versions v2 where v2.automation_id = a.id and v2.published_at is not null)
+    and (v.flow->'trigger'->>'event' = 'milestone_created'
+       or jsonb_path_exists(v.flow, 'lax $.** ? (@.kind == "createTask" && (@.as != null || @.taskTypeId != null || @.fields.size() > 0 || @.startDate != null || @.dueDate != null || @.blockedByKeys.size() > 0 || @.parentKey != null || @.milestoneKey != null || @.clientId != null || @.clientKey != null))'))
+  order by a.code;
+  ```
+
+  Le loro esecuzioni aperte (anche di versioni precedenti):
+
+  ```sql
+  select a.code, r.n, r.status
+  from automation_runs r
+  join automations a on a.id = r.automation_id
+  join automation_versions v on v.automation_id = r.automation_id and v.n = r.version
+  where r.status in ('running', 'waiting_approval', 'waiting_event', 'waiting_project', 'suspended')
+    and (v.flow->'trigger'->>'event' = 'milestone_created'
+       or jsonb_path_exists(v.flow, 'lax $.** ? (@.kind == "createTask" && (@.as != null || @.taskTypeId != null || @.fields.size() > 0 || @.startDate != null || @.dueDate != null || @.blockedByKeys.size() > 0 || @.parentKey != null || @.milestoneKey != null || @.clientId != null || @.clientKey != null))'))
+  order by a.code, r.n;
+  ```
+
+  (b) La pausa (`paused_reason = 'manual'`, come una pausa a mano), poi l'annullamento delle esecuzioni aperte. Meglio da «Annulla» nell'app, che scrive la riga del registro; questo è il fallback SQL:
+
+  ```sql
+  update automations a
+  set status = 'paused', paused_reason = 'manual', paused_at = now(), paused_by = null, active_since = null
+  where a.status = 'active'
+    and exists (
+      select 1 from automation_versions v
+      where v.automation_id = a.id and v.published_at is not null
+        and v.n = (select max(v2.n) from automation_versions v2 where v2.automation_id = a.id and v2.published_at is not null)
+        and (v.flow->'trigger'->>'event' = 'milestone_created'
+       or jsonb_path_exists(v.flow, 'lax $.** ? (@.kind == "createTask" && (@.as != null || @.taskTypeId != null || @.fields.size() > 0 || @.startDate != null || @.dueDate != null || @.blockedByKeys.size() > 0 || @.parentKey != null || @.milestoneKey != null || @.clientId != null || @.clientKey != null))')))
+  returning a.code;
+
+  update automation_runs r
+  set status = 'cancelled', error = 'rollback', ended_at = now(), pending = null, due_at = null
+  from automation_versions v
+  where v.automation_id = r.automation_id and v.n = r.version
+    and r.status in ('running', 'waiting_approval', 'waiting_event', 'waiting_project', 'suspended')
+    and (v.flow->'trigger'->>'event' = 'milestone_created'
+       or jsonb_path_exists(v.flow, 'lax $.** ? (@.kind == "createTask" && (@.as != null || @.taskTypeId != null || @.fields.size() > 0 || @.startDate != null || @.dueDate != null || @.blockedByKeys.size() > 0 || @.parentKey != null || @.milestoneKey != null || @.clientId != null || @.clientKey != null))'))
+  returning r.id;
+  ```
+
+  (c) Gli eventi `milestone_created` ancora da consumare. Col worker NUOVO ancora su e le automazioni in pausa, il consumatore li consuma da solo senza far partire niente: si aspetta che il conteggio vada a 0. Altrimenti si scartano a mano:
+
+  ```sql
+  select count(*) from automation_events where kind = 'milestone_created' and consumed_at is null;
+
+  update automation_events set consumed_at = now() where kind = 'milestone_created' and consumed_at is null;
+  ```
