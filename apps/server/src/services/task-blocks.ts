@@ -1,4 +1,7 @@
-import { blockerOfTransition, isBlockedByOpen, projects, tickets, type Db } from "@stubwise/db";
+import { isBlockedByOpen, projects, tickets, type Db } from "@stubwise/db";
+import { BlockedByOpenError } from "@stubwise/notifications";
+// La verifica preventiva e il suo errore stanno nel package (fetta 4.2 dello sviluppo prodotti): li usa anche il worker.
+export { assertNotBlocked, BlockedByOpenError } from "@stubwise/notifications";
 import { and, eq, sql } from "drizzle-orm";
 import { visibleTasksCondition, type TaskViewer } from "./task-view.js";
 
@@ -12,22 +15,6 @@ import { visibleTasksCondition, type TaskViewer } from "./task-view.js";
  */
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
-
-/** Una transizione verso active/closed di una task con un bloccante aperto (D1). */
-export class BlockedByOpenError extends Error {
-  constructor(
-    readonly ticketId: string,
-    readonly blockerId: string | null,
-  ) {
-    super(`blocked_by_open: ${ticketId}`);
-  }
-}
-
-/** Lancia `BlockedByOpenError` se il cambio di stato è bloccato (la stessa regola del trigger). */
-export async function assertNotBlocked(db: Db | Tx, ticketId: string, fromStatusId: string, toStatusId: string): Promise<void> {
-  const blockerId = await blockerOfTransition(db, ticketId, fromStatusId, toStatusId);
-  if (blockerId) throw new BlockedByOpenError(ticketId, blockerId);
-}
 
 /** Un errore del blocco: quello tipato della verifica, o quello del trigger (SW409). */
 export function asBlocked(error: unknown, ticketId: string | null = null): BlockedByOpenError | null {

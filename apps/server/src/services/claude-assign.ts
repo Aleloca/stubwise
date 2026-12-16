@@ -18,11 +18,8 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
  * `claude_assign_forbidden` e niente si scrive.
  */
 
-/** L'utente di sistema «Claude» (migrazione 0125), o null su un DB senza. Uno per istanza. */
-export async function agentUserId(db: Db | Tx): Promise<string | null> {
-  const [row] = await db.select({ id: users.id }).from(users).where(eq(users.isAgent, true)).limit(1);
-  return row?.id ?? null;
-}
+export { agentUserId } from "@stubwise/notifications";
+import { agentUserId } from "@stubwise/notifications";
 
 /**
  * Assegnare Claude chiede `runs.start` nel progetto (decisione del

@@ -370,3 +370,18 @@ export { backlogItemAppUrl, linkContextsFor, projectAppUrl, projectCodeOf, repos
 export * from "./net/public-address.js";
 export * from "./net/public-https.js";
 export { publishWebhookDisabled } from "./api-key-webhook-notice.js";
+export {
+  agentUserId,
+  applyTaskPatch,
+  assertNotBlocked,
+  BlockedByOpenError,
+  canUserSeeTicket,
+  effectiveWeekOf,
+  excerpt,
+  follow,
+  notifyTaskActivity,
+  notifyTaskPeople,
+  personName,
+  StartAfterDueError,
+  updatesFor,
+} from "./task-patch.js";
