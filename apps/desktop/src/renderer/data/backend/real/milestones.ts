@@ -34,6 +34,8 @@ export const createMilestone: typeof Fake.createMilestone = async (projectId, in
       name: input.name.trim(),
       description: descriptionOf(input.description),
       dueDate: dueOf(input.dueDate),
+      // Wilco 4.1 (P1): i valori nascono col traguardo, nella stessa transazione.
+      ...(input.customFields?.length ? { customFields: input.customFields } : {}),
     })),
   );
 

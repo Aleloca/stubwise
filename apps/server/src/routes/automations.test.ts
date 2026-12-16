@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { automationRunInputs, automationRunLog, automationRuns, automations, automationVersions, emailMessages, googleAccounts, googleWorkspaces, milestones, projectMembers as projectMembersTable, projects, tickets, type Db } from "@stubwise/db";
+import { automationRunInputs, automationRunLog, automationRuns, automations, automationVersions, customFieldGroups, customFields, emailMessages, projectTaskTypes, googleAccounts, googleWorkspaces, milestones, projectMembers as projectMembersTable, projects, tickets, type Db } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import { addDepartmentMember, seedDepartment, startTestDb } from "@stubwise/db/testing";
 import { GMAIL_MODIFY_SCOPE } from "@stubwise/google";
@@ -153,6 +153,46 @@ describe("pubblicare e accendere", () => {
     // /check dice lo stesso su un flusso non salvato.
     const check = await call(lead.headers, "POST", `/automations/${a.code}/check`, { flow: flowOf([email]) });
     expect((check.json() as { issues: { code: string }[] }).issues.map((i) => i.code)).toContain("not_available");
+  });
+
+  it("Wilco 4.1: «traguardo creato» si pubblica, e un filtro su un campo personalizzato del progetto è un dato vero", async () => {
+    const { p, lead } = await setup();
+    const [g] = await db.insert(customFieldGroups).values({ projectId: p.id, name: "Prodotto", appliesTo: "milestone", position: 1 }).returning();
+    await db.insert(customFields).values({ projectId: p.id, groupId: g!.id, key: "budget", label: "Budget", type: "number", position: 1 });
+    const flow = (key: string): AutomationFlow => ({
+      trigger: { kind: "stubwise", event: "milestone_created", filter: { left: { ref: key }, op: "gt", right: { value: 100 } } },
+      steps: [createTask({ as: "fase1", milestoneKey: "traguardo.id", dueDate: { from: "traguardo.data", days: 7 } })],
+      titleTemplate: "{{traguardo.nome}}",
+    });
+    const codes = async (f: AutomationFlow, code: string) =>
+      ((await call(lead.headers, "POST", `/automations/${code}/check`, { flow: f })).json() as { issues: { code: string }[] }).issues.map((i) => i.code);
+    const a = await created(lead, p.id, flow("traguardo.campi.budget"));
+    expect(await codes(flow("traguardo.campi.budget"), a.code)).toEqual([]);
+    expect(await codes(flow("traguardo.campi.altro"), a.code)).toContain("unknown_ref");
+    expect((await call(lead.headers, "POST", `/automations/${a.code}/publish`, {})).statusCode).toBe(200);
+  });
+
+  it("review D4: un tipo di task archiviato o un campo che il tipo non ha più sono errori del flusso", async () => {
+    const { p, lead } = await setup();
+    const [live] = await db.insert(projectTaskTypes).values({ projectId: p.id, name: "Budget", position: 1 }).returning();
+    const [gone] = await db.insert(projectTaskTypes).values({ projectId: p.id, name: "Vecchio", position: 2, archivedAt: new Date() }).returning();
+    const [g] = await db.insert(customFieldGroups).values({ projectId: p.id, name: "Budget", appliesTo: "task_type", taskTypeId: live!.id, position: 1 }).returning();
+    await db.insert(customFields).values({ projectId: p.id, groupId: g!.id, key: "importo", label: "Importo", type: "number", position: 1 });
+    const a = await created(lead, p.id);
+    const codes = async (step: Step) =>
+      ((await call(lead.headers, "POST", `/automations/${a.code}/check`, { flow: flowOf([step]) })).json() as { issues: { code: string }[] }).issues.map((i) => i.code);
+    expect(await codes(createTask({ taskTypeId: live!.id, fields: [{ key: "importo", value: "1" }] }))).toEqual([]);
+    expect(await codes(createTask({ taskTypeId: gone!.id }))).toEqual(["unknown_ref"]);
+    expect(await codes(createTask({ taskTypeId: live!.id, fields: [{ key: "sparito", value: "1" }] }))).toEqual(["unknown_ref"]);
+  });
+
+  it("review B9: gli esempi di «traguardo creato» escludono i traguardi nati chiusi", async () => {
+    const { p, lead } = await setup();
+    await db.insert(milestones).values({ projectId: p.id, name: "Aperto" });
+    await db.insert(milestones).values({ projectId: p.id, name: "Nato chiuso", status: "closed", closedAt: new Date() });
+    const a = await created(lead, p.id, { trigger: { kind: "stubwise", event: "milestone_created" }, steps: [createTask()], titleTemplate: "x" });
+    const view = (await call(lead.headers, "GET", `/automations/${a.code}/examples?version=draft`)).json() as { items: { label: string }[] };
+    expect(view.items.map((i) => i.label)).toEqual(["Aperto"]);
   });
 
   it("review F1, M5: un salvataggio concorrente non fa pubblicare un flusso non validato (la pubblicazione rilegge la bozza sotto il lock)", async () => {

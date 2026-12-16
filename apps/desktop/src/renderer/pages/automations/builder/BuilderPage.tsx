@@ -28,6 +28,7 @@ import { DeleteDraftDialog, DiscardDialog, LeaveDialog, RenameDialog } from "./H
 import { StartPanel } from "./StartPanel";
 import { StepPanel } from "./StepPanel";
 import { laneDepth, pathsById, stepNumbers } from "./tree";
+import { useAutomationProjectData } from "./projectData";
 import { useAutosave } from "./useAutosave";
 import { useBuilderActions } from "./useBuilderActions";
 
@@ -210,7 +211,8 @@ function Builder({
 
   const paths = useMemo(() => pathsById(flow.steps), [flow.steps]);
   const numbers = useMemo(() => stepNumbers(flow.steps), [flow.steps]);
-  const labels = useMemo(() => fieldLabels(flow, sources, t), [flow, sources, t]);
+  const project = useAutomationProjectData(a.projectId);
+  const labels = useMemo(() => fieldLabels(flow, sources, t, project.customFields), [flow, sources, t, project.customFields]);
 
   const [selected, setSelected] = useState<string | null>(() => {
     if (initialStep === "trigger" || flow.steps.length === 0) return "trigger";
@@ -326,6 +328,8 @@ function Builder({
     readOnly,
     names,
     sources,
+    customFields: project.customFields,
+    projectRefs: project.projectRefs,
     otherAutomations: others,
     labels,
     numbers,

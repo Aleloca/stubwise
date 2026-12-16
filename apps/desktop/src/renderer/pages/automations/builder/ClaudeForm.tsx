@@ -40,7 +40,7 @@ export function ClaudeForm({
   const instruction = useFieldProblem(problems, "instruction");
   const answer = useFieldProblem(problems, "answer");
   const outcomesP = useFieldProblem(problems, "outcomes");
-  const readable = availableFields(b.flow, path, b.sources);
+  const readable = availableFields(b.flow, path, b.sources, b.customFields);
   const inputs = [...new Set([...readable.map((f) => f.key), ...step.inputs])];
 
   // Il nome che si sta scrivendo, per indice: diventa il nome dell'uscita (e

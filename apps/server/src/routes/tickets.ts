@@ -50,7 +50,7 @@ import {
   ticketRepositories,
   repositories,
   tickets,
-  users, ticketStatusSql, ticketRoleIn, ticketColumns, lockProjectLinks, linkWouldCycle } from "@stubwise/db";
+  users, ticketStatusSql, ticketRoleIn, ticketColumns, insertTicketLink, type LinkRefusal } from "@stubwise/db";
 import { maybeEnqueueBacklogIntake } from "../backlog/enqueue.js";
 import { publicUrlOrUndefined, ticketUrl } from "../ingest/shared.js";
 import { createTicket, ProjectNotFoundError, type Ticket } from "../db/tickets.js";
@@ -918,6 +918,13 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
   // duplicato; in transazione inserisce il link + DUE eventi (uno per ciascun
   // ticket, con direzione e numero dell'altro nel payload).
   /** Un legame rifiutato dentro la transazione (Wilco 2, D6): un secondo padre, un ciclo. */
+  const LINK_REFUSALS: Record<LinkRefusal, { status: 400 | 409; message: string }> = {
+    self_link: { status: 400, message: "Cannot link a ticket to itself" },
+    cross_project_link: { status: 400, message: "Tickets must be in the same project" },
+    link_exists: { status: 409, message: "Link already exists" },
+    second_parent: { status: 409, message: "This task already has a parent" },
+    link_cycle: { status: 400, message: "This link would make tasks wait for each other in a loop" },
+  };
   class LinkRefused extends Error {
     constructor(
       readonly status: 400 | 409,
@@ -987,49 +994,10 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
       const actorId = request.user!.id;
       try {
         const link = await app.db.transaction(async (tx) => {
-          // Wilco 2 (D6): i legami di un progetto in fila, così il controllo dei cicli li vede tutti.
-          await lockProjectLinks(tx, source.projectId);
-          if (kind === "parent") {
-            const [parent] = await tx
-              .select({ id: ticketLinks.id })
-              .from(ticketLinks)
-              .where(and(eq(ticketLinks.targetTicketId, targetTicketId), eq(ticketLinks.kind, "parent")));
-            if (parent) throw new LinkRefused(409, "second_parent", "This task already has a parent");
-          }
-          // Un ciclo (nei padri, o nel grafo «aspetta» del blocco ereditato): si guarda solo il
-          // legame nuovo, PRIMA di scriverlo (review della #220, B1).
-          if (kind !== "relates_to" && (await linkWouldCycle(tx, id, targetTicketId, kind))) {
-            throw new LinkRefused(400, "link_cycle", "This link would make tasks wait for each other in a loop");
-          }
-          const [created] = await tx
-            .insert(ticketLinks)
-            .values({ sourceTicketId: id, targetTicketId, kind })
-            .returning();
-          await tx.insert(ticketEvents).values([
-            {
-              ticketId: id,
-              actorId,
-              kind: "relation_added",
-              payload: {
-                kind,
-                direction: "outgoing",
-                otherTicketId: targetTicketId,
-                otherNumber: target.number,
-              },
-            },
-            {
-              ticketId: targetTicketId,
-              actorId,
-              kind: "relation_added",
-              payload: {
-                kind,
-                direction: "incoming",
-                otherTicketId: id,
-                otherNumber: source.number,
-              },
-            },
-          ]);
-          return created!;
+          // Lo scrittore unico dei legami (Wilco 4.1, D6): lock del progetto, padre unico, cicli, storia.
+          const r = await insertTicketLink(tx, { source, target, kind, actorId });
+          if (!r.ok) throw new LinkRefused(LINK_REFUSALS[r.error].status, r.error, LINK_REFUSALS[r.error].message);
+          return r.link;
         });
         return await reply.code(201).send({
           id: link.id,

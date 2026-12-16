@@ -101,7 +101,9 @@ il modello vero.
   Supporto, «spenta, la accendi tu». **Terzo giro, 20 nov 2026, nella forma
   VERA della risposta** (review di F2, I3: «<domanda>» → <scelta>, con la
   domanda fatta da Claude al turno 1 e la sua risposta vera nella
-  trascrizione; 3 corse autorizzate): 3/3 verdi.
+  trascrizione; 3 corse autorizzate): 3/3 verdi. **Quarto giro, 16 dic 2026** (Wilco 4.1,
+  guida dei flussi con «traguardo creato» e il «crea task» ricco; CLI 2.1.322,
+  3 corse autorizzate): 3/3 verdi.
   Dalla F3 dell'area 10 (S2, S3) anche `chat-s2-stalled` (le task ferme con
   le soglie dei progetti, la più vecchia citata), `chat-s3-usage` (la spesa
   del mese con `usage.view`) e `chat-s3-usage-denied` (403: nomina chi può

@@ -107,6 +107,16 @@ function stubwiseSignals(me: string, flow: AutomationFlow) {
           code: null,
           at: m.dueDate,
         }));
+    case "milestone_created":
+      // Wilco 4.1 (D4): i traguardi aperti (uno nato chiuso non è un evento).
+      return state.milestones
+        .filter((m) => !m.closed)
+        .map((m) => ({
+          signal: { kind: "milestone_created", milestoneId: m.id } as AutomationSignal,
+          label: m.name,
+          code: null,
+          at: m.dueDate,
+        }));
     case "mail_received":
       // La posta arrivata, non quella che ho mandato; le caselle le filtra `fromSignals`.
       return state.mailMessages

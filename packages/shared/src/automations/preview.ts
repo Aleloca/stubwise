@@ -1,5 +1,6 @@
-import type { Approval, PersonTarget, ProjectTarget, Step } from "./types.js";
+import type { Approval, DateRule, PersonTarget, ProjectTarget, Step } from "./types.js";
 import { lookup } from "./conditions.js";
+import { ruleDate } from "./dateRules.js";
 import type { EngineState, ResolvedTarget } from "./engine.js";
 
 // I dati e i testi del motore: come si legge una chiave in un punto
@@ -58,6 +59,12 @@ export const projectOf = (step: Step): ProjectTarget | null =>
     ? step.project
     : null;
 
+/** Una persona di un valore iniziale nell'anteprima: l'id, o il ruolo che la sceglierà. */
+const personShown = (who: unknown): string => {
+  const w = (who ?? {}) as { personId?: string; projectRole?: string };
+  return w.personId ?? (w.projectRole ? `ruolo:${w.projectRole}` : "");
+};
+
 /** L'anteprima (cosa vede chi approva, l'input della riga) e gli argomenti dell'effetto. */
 export function describe(
   st: EngineState,
@@ -72,14 +79,51 @@ export function describe(
       const titolo = pick("titolo", render(st, step.title));
       const descrizione = pick("descrizione", render(st, step.description));
       const ms = step.milestoneRef ? (st.created[step.milestoneRef]?.at(-1) ?? null) : null;
+      // Wilco 4.1 (D2, D5, D6): i dati citati per chiave si leggono UNA volta, qui.
+      const idOf = (key: string | null | undefined) => (key ? show(resolve(st, key)).trim() || null : null);
+      const anchor = (rule: DateRule | null | undefined) =>
+        rule ? { anchor: rule.from === "now" ? st.now : (resolve(st, rule.from) ?? null), days: rule.days } : null;
+      const start = anchor(step.startDate);
+      const due = anchor(step.dueDate);
+      const fields = (step.fields ?? []).map((f) =>
+        "person" in f ? { key: f.key, person: resolvePerson(st, f.person) } : { key: f.key, value: render(st, f.value) },
+      );
+      const parentId = step.parentKey ? (idOf(step.parentKey) ?? "") : null;
+      const blockedByIds = (step.blockedByKeys ?? []).map((k) => idOf(k) ?? "");
+      const clientId = step.clientId ?? (step.clientKey ? (idOf(step.clientKey) ?? "") : null);
+      // Review B2: chi approva vede anche tipo, padre, bloccanti, azienda, date e valori (per id: li nomina l'interfaccia).
+      const rich = {
+        ...(step.taskTypeId ? { tipo: step.taskTypeId } : {}),
+        ...(parentId !== null ? { padre: parentId } : {}),
+        ...(blockedByIds.length > 0 ? { bloccanti: blockedByIds } : {}),
+        ...(clientId !== null ? { azienda: clientId } : {}),
+        ...(start ? { inizio: ruleDate(start.anchor, start.days) ?? "" } : {}),
+        // Con una regola sull'inizio e «giorni dopo», la scadenza conta dallo stesso orologio (review B3): si vede anche lei.
+        ...(due
+          ? { scadenza: ruleDate(due.anchor, due.days) ?? "" }
+          : start && step.dueInDays !== null
+            ? { scadenza: ruleDate(st.now, step.dueInDays) ?? "" }
+            : {}),
+        ...(fields.length > 0
+          ? { valori: Object.fromEntries(fields.map((f) => [f.key, "person" in f ? personShown(f.person) : f.value])) }
+          : {}),
+      };
       return {
-        preview: { titolo, descrizione, ...progetto },
+        preview: { titolo, descrizione, ...progetto, ...rich },
         args: {
           title: titolo,
           description: descrizione,
           assignee: resolvePerson(st, step.assignee),
           dueInDays: step.dueInDays,
           milestoneCode: ms,
+          taskTypeId: step.taskTypeId ?? null,
+          parentId,
+          milestoneId: step.milestoneKey ? (idOf(step.milestoneKey) ?? "") : null,
+          blockedByIds,
+          clientId,
+          startDate: start,
+          dueDate: due,
+          fields,
         },
       };
     }

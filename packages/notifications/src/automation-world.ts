@@ -1,6 +1,6 @@
-import { departmentMembers, milestones, projectAccess, projectAccessRowCounts, projects, roles, users, type Db } from "@stubwise/db";
-import type { ApprovalWho, PlanPerson, PlanWorld } from "@stubwise/shared";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { customFieldGroups, customFields, departmentMembers, milestones, projectAccess, projectAccessRowCounts, projectClients, projects, projectTaskTypes, roles, tickets, users, type Db } from "@stubwise/db";
+import type { ApprovalWho, AutomationCustomFields, PlanPerson, PlanWorld } from "@stubwise/shared";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { projectPermissionsByProject, userIsFullAdmin } from "./project-access.js";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -136,6 +136,8 @@ export async function loadPlanWorld(db: Db | Tx, scope: WorldScope): Promise<Pla
       need(owner, input.projectId, "tickets.create");
       notBlank("titolo", input.title);
     },
+    // Wilco 4.1 (review B1): valori e legami di una task, come dalle rotte.
+    checkEditTasks: (owner, projectId) => need(owner, projectId, "tickets.edit"),
     checkNewMilestone: (owner, projectId, input) => {
       need(owner, projectId, "tickets.edit");
       notBlank("nome", input.name);
@@ -175,4 +177,106 @@ export async function approversFor(
   else if ("personId" in who) ids = personIds;
   else ids = projectId ? world.holdersOfRole(projectId, who.projectRole) : [];
   return ids.filter((id) => !world.isDeactivated(id) && (projectId === null || world.canSeeProject(id, projectId)));
+}
+
+/**
+ * I riferimenti di un «crea task» ricco (Wilco 4.1, D6), come li vede il
+ * PROPRIETARIO, per il piano condiviso (`planTask`): tipo vivo, task del
+ * progetto che vede (la regola di `tickets.view_all`: col permesso tutte,
+ * senza solo quelle che ha chiesto), traguardo del progetto, azienda viva, i
+ * campi vivi del tipo. Un'istantanea, come `loadPlanWorld`.
+ */
+export async function loadTaskRefs(
+  db: Db | Tx,
+  scope: { ownerId: string; projectId: string; taskTypeId: string | null; taskIds: readonly string[]; milestoneId: string | null; clientId: string | null },
+): Promise<Required<Pick<PlanWorld, "taskTypeLive" | "taskVisible" | "milestoneInProject" | "companyLive" | "taskFieldType" | "taskInOtherProject">>> {
+  // Review B8: un uuid vero (Postgres rifiuterebbe il resto con un errore, non con «non c'è»).
+  const uuid = (v: string | null | undefined): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+  const { projectId } = scope;
+  const [type] = uuid(scope.taskTypeId)
+    ? await db.select({ id: projectTaskTypes.id }).from(projectTaskTypes).where(and(eq(projectTaskTypes.id, scope.taskTypeId), eq(projectTaskTypes.projectId, projectId), isNull(projectTaskTypes.archivedAt)))
+    : [];
+  const ids = scope.taskIds.filter(uuid);
+  const perms = (await projectPermissionsByProject(db, scope.ownerId, [projectId])).get(projectId);
+  const taskRows =
+    ids.length === 0 ? [] : await db.select({ id: tickets.id, projectId: tickets.projectId, requestedBy: tickets.requestedByUserId }).from(tickets).where(inArray(tickets.id, ids));
+  const own = taskRows.filter((r) => r.projectId === projectId);
+  const elsewhere = new Set(taskRows.filter((r) => r.projectId !== projectId).map((r) => r.id));
+  const visible = new Set(own.filter((r) => perms?.has("tickets.view_all") || r.requestedBy === scope.ownerId).map((r) => r.id));
+  const [milestone] = uuid(scope.milestoneId)
+    ? await db.select({ id: milestones.id }).from(milestones).where(and(eq(milestones.id, scope.milestoneId), eq(milestones.projectId, projectId)))
+    : [];
+  const [company] = uuid(scope.clientId)
+    ? await db.select({ id: projectClients.id }).from(projectClients).where(and(eq(projectClients.id, scope.clientId), eq(projectClients.projectId, projectId), isNull(projectClients.archivedAt)))
+    : [];
+  const fieldRows = type
+    ? await db
+        .select({ key: customFields.key, type: customFields.type })
+        .from(customFields)
+        .innerJoin(customFieldGroups, eq(customFieldGroups.id, customFields.groupId))
+        .where(
+          and(
+            eq(customFields.projectId, projectId),
+            eq(customFieldGroups.appliesTo, "task_type"),
+            eq(customFieldGroups.taskTypeId, type.id),
+            isNull(customFields.archivedAt),
+            isNull(customFieldGroups.archivedAt),
+          ),
+        )
+    : [];
+  const fieldTypes = new Map(fieldRows.map((f) => [f.key, f.type as string]));
+  return {
+    taskTypeLive: (p, id) => p === projectId && type?.id === id,
+    taskVisible: (owner, p, id) => owner === scope.ownerId && p === projectId && visible.has(id),
+    milestoneInProject: (p, id) => p === projectId && milestone?.id === id,
+    companyLive: (p, id) => p === projectId && company?.id === id,
+    taskFieldType: (p, t, key) => (p === projectId && t === type?.id ? (fieldTypes.get(key) ?? null) : null),
+    taskInOtherProject: (p, id) => p === projectId && elsewhere.has(id),
+  };
+}
+
+/**
+ * I campi personalizzati del progetto come li vedono le automazioni (Wilco
+ * 4.1, D3): i campi vivi dei gruppi vivi, per bersaglio (i tipi di task e i
+ * traguardi), con le colonne di una tabella. Servono a validare i dati
+ * dell'inizio (`task.campi.*`, `traguardo.campi.*`) come il costruttore.
+ */
+export async function automationCustomFieldsOf(db: Db | Tx, projectId: string | null): Promise<AutomationCustomFields> {
+  if (!projectId) return { task: [], milestone: [] };
+  const rows = await db
+    .select({ key: customFields.key, label: customFields.label, type: customFields.type, config: customFields.config, appliesTo: customFieldGroups.appliesTo })
+    .from(customFields)
+    .innerJoin(customFieldGroups, eq(customFieldGroups.id, customFields.groupId))
+    .where(and(eq(customFields.projectId, projectId), isNull(customFields.archivedAt), isNull(customFieldGroups.archivedAt)))
+    .orderBy(asc(customFieldGroups.position), asc(customFields.position));
+  const out: AutomationCustomFields = { task: [], milestone: [] };
+  for (const r of rows) {
+    const columns = ((r.config as { columns?: { key: string; label: string; type: string; archived?: boolean }[] } | null)?.columns ?? [])
+      .filter((c) => !c.archived)
+      .map((c) => ({ key: c.key, label: c.label, type: c.type }));
+    (r.appliesTo === "milestone" ? out.milestone : out.task).push({ key: r.key, label: r.label, type: r.type, ...(r.type === "table" ? { columns } : {}) });
+  }
+  return out;
+}
+
+/**
+ * I tipi di task VIVI del progetto con le chiavi dei loro campi vivi (Wilco
+ * 4.1, review D4): la validazione segnala un tipo archiviato o un campo che il
+ * tipo non ha più (`ValidateContext.taskTypeFields`).
+ */
+export async function liveTaskTypeFieldsOf(db: Db | Tx, projectId: string | null): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (!projectId) return out;
+  const types = await db
+    .select({ id: projectTaskTypes.id })
+    .from(projectTaskTypes)
+    .where(and(eq(projectTaskTypes.projectId, projectId), isNull(projectTaskTypes.archivedAt)));
+  for (const t of types) out.set(t.id, []);
+  const rows = await db
+    .select({ key: customFields.key, taskTypeId: customFieldGroups.taskTypeId })
+    .from(customFields)
+    .innerJoin(customFieldGroups, eq(customFieldGroups.id, customFields.groupId))
+    .where(and(eq(customFields.projectId, projectId), eq(customFieldGroups.appliesTo, "task_type"), isNull(customFields.archivedAt), isNull(customFieldGroups.archivedAt)));
+  for (const r of rows) if (r.taskTypeId && out.has(r.taskTypeId)) out.get(r.taskTypeId)!.push(r.key);
+  return out;
 }

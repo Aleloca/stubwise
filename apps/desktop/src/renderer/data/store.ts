@@ -1860,6 +1860,8 @@ export type AutomationSignal =
   /** Q5 = a: una richiesta convertita, con la task nata (che segnala anche `task_created`). */
   | { kind: "request_converted"; requestId: string; taskId: string }
   | { kind: "milestone_reached"; milestoneId: string }
+  /** Wilco 4.1 (D4): un traguardo nuovo, non nato chiuso. */
+  | { kind: "milestone_created"; milestoneId: string }
   | { kind: "mail_received"; messageIds: string[] };
 
 const automationListeners = new Set<(signal: AutomationSignal) => void>();

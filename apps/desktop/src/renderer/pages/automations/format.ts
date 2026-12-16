@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { availableFields, stepAt, visitSteps, SCHEDULE_DEFAULT_HOUR } from "@stubwise/shared";
+import { availableFields, stepAt, visitSteps, SCHEDULE_DEFAULT_HOUR, type AutomationCustomFields } from "@stubwise/shared";
 import type {
   AutomationFlow,
   AutomationRunRow,
@@ -195,6 +195,19 @@ const LOCAL_FIELD_LABELS: Record<string, string> = {
   "richiesta.richiedente": "automations.fieldLabels.requester",
   "richiesta.urgenza": "automations.fieldLabels.urgency",
   "richiesta.dal_supporto": "automations.fieldLabels.fromSupport",
+  // Wilco 4.1 (review D14): i dati nuovi dell'inizio.
+  "task.id": "automations.fieldLabels.taskId",
+  "task.tipo.id": "automations.fieldLabels.taskType",
+  "task.tipo.nome": "automations.fieldLabels.taskTypeName",
+  "task.traguardo.id": "automations.fieldLabels.taskMilestone",
+  "task.traguardo.nome": "automations.fieldLabels.taskMilestoneName",
+  "task.azienda.id": "automations.fieldLabels.taskCompany",
+  "task.azienda.nome": "automations.fieldLabels.taskCompanyName",
+  "task.azienda.ruoli": "automations.fieldLabels.taskCompanyRoles",
+  "task.inizio": "automations.fieldLabels.taskStart",
+  "task.scadenza": "automations.fieldLabels.taskDue",
+  "traguardo.id": "automations.fieldLabels.milestoneId",
+  "traguardo.data": "automations.fieldLabels.milestoneDate",
 };
 
 /** Gli stessi dati dentro una frase, con l'articolo dove la lingua lo vuole (area 10b). */
@@ -213,14 +226,15 @@ export function fieldLabels(
   flow: AutomationFlow,
   sources: AutomationSourceView[],
   t: TFunction,
+  custom?: AutomationCustomFields,
 ): Map<string, DataField> {
   const out = new Map<string, DataField>();
   const add = (fs: DataField[]) => {
     for (const f of fs) if (!out.has(f.key)) out.set(f.key, { ...f, label: localFieldLabel(f, t) });
   };
-  add(availableFields(flow, "", sources));
+  add(availableFields(flow, "", sources, custom));
   visitSteps(flow.steps, (step, path) => {
-    add(availableFields(flow, path, sources));
+    add(availableFields(flow, path, sources, custom));
     if (step.kind === "claude") add(step.fields);
   });
   return out;

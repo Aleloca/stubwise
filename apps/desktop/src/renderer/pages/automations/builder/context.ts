@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import { stepAt } from "@stubwise/shared";
-import type { FlowIssue } from "@stubwise/shared";
+import type { AutomationCustomFields, FlowIssue } from "@stubwise/shared";
 import type {
   AutomationFlow,
   AutomationRow,
@@ -22,6 +22,20 @@ export interface BuilderState {
   readOnly: boolean;
   names: Names;
   sources: AutomationSourceView[];
+  /** Wilco 4.1 (D3): i campi personalizzati del progetto (vuoti per una generale). */
+  customFields: AutomationCustomFields;
+  /** I tipi di task e le aziende vivi del progetto, per i selettori di «crea task» (Wilco 4.1). */
+  projectRefs: {
+    taskTypes: { id: string; name: string }[];
+    companies: { id: string; name: string; roles: string[] }[];
+    /** I campi vivi di ogni tipo di task (per i valori iniziali), con le opzioni vive di una scelta. */
+    fieldsByType: Record<string, { key: string; label: string; type: string; options: { id: string; label: string }[]; role: string | null }[]>;
+    /**
+     * Review D6/D10: per chiave di dato (`task.campi.x`, `traguardo.campi.x`), le
+     * opzioni vive di un campo a scelta e il ruolo di un campo azienda (`company`).
+     */
+    dataFields: Record<string, { type: string; options: { id: string; label: string }[]; role: string | null }>;
+  };
   /** Le automazioni che chi costruisce vede (per «Start another automation» e i loro codici). */
   otherAutomations: AutomationRow[];
   /** Le etichette di tutti i dati del flusso, per chiave. */

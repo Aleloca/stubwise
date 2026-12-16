@@ -9,12 +9,15 @@ import {
   clientProjectLinks,
   createMilestone,
   createRequestItem,
+  insertTicketLink,
   mailOutgoing,
   milestones,
   projects,
+  tickets,
   type Db,
+  type LinkRefusal,
 } from "@stubwise/db";
-import { automationMailboxOf, automationOwnerInScope, createTicket, loadPlanWorld, milestoneNameTaken, projectPermissionsOfUser, publishNotification } from "@stubwise/notifications";
+import { automationMailboxOf, automationOwnerInScope, createTicket, CustomFieldValueError, loadPlanWorld, loadTaskRefs, milestoneNameTaken, projectPermissionsOfUser, publishNotification, writeFieldValuesTx } from "@stubwise/notifications";
 import {
   clientKeyOf,
   eventIsUntrusted,
@@ -35,6 +38,7 @@ import {
   sameConversation,
   type ActionEffect,
   type Automation,
+  type CustomFieldValue,
   type EffectOutcome,
   type EffectRequest,
 } from "@stubwise/shared";
@@ -249,6 +253,40 @@ async function executeStart(eff: ActionEffect, env: EffectEnv): Promise<EffectOu
   });
 }
 
+/**
+ * Un rifiuto dentro la transazione di un effetto (Wilco 4.1, D6): lanciato,
+ * annulla tutto (anche la task appena creata); `executeEffect` lo rende come
+ * l'esito del passo.
+ */
+class Refused extends Error {
+  constructor(readonly outcome: EffectOutcome) {
+    super("refused");
+  }
+}
+
+/** Il rifiuto di un legame, nelle parole del registro. */
+function linkRefusal(error: LinkRefusal): EffectOutcome {
+  if (error === "link_cycle") return failed("link_cycle", { code: "linkCycle" }, "Il legame farebbe aspettare le task l'una dall'altra in un giro.");
+  if (error === "second_parent") return failed("invalid_input", { code: "secondParent" }, "La task ha già un padre.");
+  return failed("invalid_input", { code: "invalidInput", params: { message: error } }, `Dati non validi per il passo (${error}).`);
+}
+
+/** Aggiunge all'esito i dati in uscita del passo (D2). */
+function withFields(outcome: EffectOutcome, fields: Record<string, unknown>): EffectOutcome {
+  return outcome.input.kind === "effect_result" ? { ...outcome, input: { ...outcome.input, fields } } : outcome;
+}
+
+/** I dati di una task creata, come li scrive un «crea task» con un nome (`TASK_OUTPUT_FIELDS`). */
+async function taskOutputs(tx: Tx, ticketId: string): Promise<Record<string, unknown>> {
+  const [t] = await tx
+    .select({ number: tickets.number, title: tickets.title, startDate: tickets.startDate, dueDate: tickets.dueDate, milestoneId: tickets.milestoneId, code: projects.code })
+    .from(tickets)
+    .innerJoin(projects, eq(projects.id, tickets.projectId))
+    .where(eq(tickets.id, ticketId));
+  if (!t) return {};
+  return { id: ticketId, codice: `${t.code}-${t.number}`, titolo: t.title, inizio: t.startDate ?? "", scadenza: t.dueDate ?? "", "traguardo.id": t.milestoneId ?? "" };
+}
+
 /** Esegue un effetto a nome del proprietario e restituisce l'input da rimettere nel motore. */
 export async function executeEffect(eff: EffectRequest, env: EffectEnv): Promise<EffectOutcome | EffectPending> {
   if (eff.kind === "claude") return notAvailable();
@@ -260,11 +298,26 @@ export async function executeEffect(eff: EffectRequest, env: EffectEnv): Promise
   const owner = env.automation.ownerId;
   if (!owner) return noOwner();
   const key = effectKey(env.runId, eff.path);
+  try {
+    return await actionInTx(eff, env, owner, key);
+  } catch (error) {
+    // Un rifiuto a metà (un legame, un valore): la transazione è annullata, task compresa (D6).
+    if (error instanceof Refused) return error.outcome;
+    throw error;
+  }
+}
+
+/** Gli effetti che scrivono nel progetto, in UNA transazione con la loro chiave. */
+async function actionInTx(eff: ActionEffect, env: EffectEnv, owner: string, key: string): Promise<EffectOutcome> {
   return env.db.transaction(async (tx) => {
     await tx.execute(sql`select set_config('stubwise.automation_run_id', ${env.runId}, true)`);
     // Fatto già (un passo rifatto): la stessa risposta della prima volta.
     const [prev] = await tx.select().from(automationEffects).where(eq(automationEffects.idempotencyKey, key));
-    if (prev) return { input: { kind: "effect_result" as const, ok: true, codes: await codesOf(tx, prev.kind, prev.objectId) } };
+    if (prev) {
+      // Un passo rifatto ridà gli stessi dati in uscita (D2), letti dalla task creata.
+      const replay: EffectOutcome = { input: { kind: "effect_result" as const, ok: true, codes: await codesOf(tx, prev.kind, prev.objectId) } };
+      return prev.kind === "task" && prev.objectId ? withFields(replay, await taskOutputs(tx, prev.objectId)) : replay;
+    }
     const projectIds = [env.automation.projectId, eff.projectTarget?.mode === "fixed" ? eff.projectTarget.projectId : null].filter((p): p is string => !!p);
     const world = await loadPlanWorld(tx, { ownerId: owner, projectIds, ...namedIn(eff) });
     const automation = env.automation as Automation;
@@ -273,12 +326,24 @@ export async function executeEffect(eff: EffectRequest, env: EffectEnv): Promise
 
     switch (eff.kind) {
       case "createTask": {
-        const p = planTask(world, eff, automation, owner, env.now);
+        // Wilco 4.1 (D6): i riferimenti del «crea task» ricco, come li vede il proprietario.
+        const rich = eff.args as { taskTypeId?: string | null; parentId?: string | null; blockedByIds?: string[]; milestoneId?: string | null; clientId?: string | null };
+        const taskProject = projectIds.at(-1) ?? env.automation.projectId ?? "";
+        const refs = await loadTaskRefs(tx, {
+          ownerId: owner,
+          projectId: taskProject,
+          taskTypeId: rich.taskTypeId ?? null,
+          taskIds: [...(rich.parentId ? [rich.parentId] : []), ...(rich.blockedByIds ?? [])],
+          milestoneId: rich.milestoneId ?? null,
+          clientId: rich.clientId ?? null,
+        });
+        const p = planTask({ ...world, ...refs }, eff, automation, owner, env.now);
         if (!p.ok) return p.outcome;
         const { plan } = p;
-        // Un traguardo creato da un passo precedente, solo se è di questo progetto.
-        const [milestone] = plan.milestoneCode
-          ? await tx.select({ id: milestones.id }).from(milestones).where(and(eq(milestones.id, plan.milestoneCode), eq(milestones.projectId, plan.projectId)))
+        // Un traguardo da un dato (D2), o creato da un passo precedente, solo se è di questo progetto.
+        const milestoneRef = plan.milestoneId ?? plan.milestoneCode;
+        const [milestone] = milestoneRef
+          ? await tx.select({ id: milestones.id }).from(milestones).where(and(eq(milestones.id, milestoneRef), eq(milestones.projectId, plan.projectId)))
           : [];
         const ticket = await createTicket(tx, {
           projectId: plan.projectId,
@@ -296,10 +361,35 @@ export async function executeEffect(eff: EffectRequest, env: EffectEnv): Promise
           ...(plan.assignee.assigneeId ? { assigneeId: plan.assignee.assigneeId } : {}),
           ...(plan.departmentId ? { departmentId: plan.departmentId } : {}),
           ...(plan.dueDate ? { dueDate: plan.dueDate } : {}),
+          ...(plan.startDate ? { startDate: plan.startDate } : {}),
           ...(milestone ? { milestoneId: milestone.id } : {}),
+          ...(plan.taskTypeId ? { taskTypeId: plan.taskTypeId } : {}),
+          ...(plan.clientId ? { clientId: plan.clientId } : {}),
         });
+        // D6: legami e valori nella STESSA transazione; un rifiuto annulla anche la task.
+        const end = { id: ticket.id, number: ticket.number, projectId: plan.projectId };
+        const links = [
+          ...(plan.parentId ? [{ from: plan.parentId, kind: "parent" as const }] : []),
+          ...plan.blockedByIds.map((id) => ({ from: id, kind: "blocks" as const })),
+        ];
+        for (const l of links) {
+          const [other] = await tx.select({ id: tickets.id, number: tickets.number, projectId: tickets.projectId }).from(tickets).where(eq(tickets.id, l.from));
+          if (!other) throw new Refused(failed("task_not_found", { code: "taskNotFound" }, "Una task indicata dal passo (padre o bloccante) non c'è più."));
+          const r = await insertTicketLink(tx, { source: other, target: end, kind: l.kind, actorId: owner });
+          if (!r.ok) throw new Refused(linkRefusal(r.error));
+        }
+        if (plan.fields.length > 0) {
+          try {
+            await writeFieldValuesTx(tx, owner, { kind: "task", id: ticket.id }, plan.fields.map((f) => ({ key: f.key, value: f.value as CustomFieldValue })));
+          } catch (error) {
+            if (error instanceof CustomFieldValueError) {
+              throw new Refused(failed("invalid_input", { code: "badFieldValue", params: { key: error.key } }, `Il valore per «${error.key}» non va bene per il campo (${error.code}).`));
+            }
+            throw error;
+          }
+        }
         await record("task", ticket.id);
-        return done([`${await projectCode(tx, plan.projectId)}-${ticket.number}`], plan.projectId, plan.assignee.reason);
+        return withFields(done([`${await projectCode(tx, plan.projectId)}-${ticket.number}`], plan.projectId, plan.assignee.reason), await taskOutputs(tx, ticket.id));
       }
       case "createMilestone": {
         const p = planMilestone(world, eff, automation, owner, env.now);

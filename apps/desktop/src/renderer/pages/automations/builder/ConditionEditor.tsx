@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { availableFields } from "@stubwise/shared";
 import type { Condition, DataField, Operand } from "../../../data/types";
 import { useBuilder } from "./context";
+import { valueChoices } from "./valueChoices";
 import { tokenLabel } from "./DataText";
 import { selectClass, smallInput } from "./controls";
 import { REQUEST_LEVELS } from "../../../data/types";
@@ -54,7 +55,7 @@ export function ConditionEditor({
   const { t } = useTranslation();
   const b = useBuilder();
   const id = useId();
-  const fields = availableFields(b.flow, path, b.sources);
+  const fields = availableFields(b.flow, path, b.sources, b.customFields);
   const { mode, rows } = asGroup(value);
   const write = (m: "all" | "any", next: Condition[]) =>
     onChange(m === "all" ? { all: next } : { any: next });
@@ -146,6 +147,7 @@ function Row({
     );
 
   const setRight = (r: Operand | undefined) => onChange({ ...row, right: r });
+  const choices = valueChoices(b, leftKey);
   return (
     <div
       role="group"
@@ -243,6 +245,27 @@ function Row({
                   {URGENCIES.map((u) => (
                     <option key={u} value={u}>
                       {t(`automations.builder.condition.urgency.${u}`)}
+                    </option>
+                  ))}
+                </select>
+              ) : rightRef === null && choices ? (
+                // Review D6: un id si sceglie per nome; un valore che non c'è più resta, si toglie.
+                <select
+                  id={id}
+                  aria-label={t("automations.builder.condition.value")}
+                  className={`${selectClass} w-40`}
+                  value={right && "value" in right ? String(right.value ?? "") : ""}
+                  onChange={(e) => setRight({ value: e.target.value })}
+                >
+                  <option value="" disabled>
+                    {t("automations.builder.condition.chooseValue")}
+                  </option>
+                  {right && "value" in right && right.value !== "" && right.value !== null && !choices.some((c) => c.id === String(right.value)) && (
+                    <option value={String(right.value)}>{t("automations.builder.panel.rich.gone")}</option>
+                  )}
+                  {choices.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
                     </option>
                   ))}
                 </select>

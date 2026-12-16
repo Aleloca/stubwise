@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import i18n from "../../i18n";
 import en from "../../i18n/locales/en.json";
 import it_ from "../../i18n/locales/it.json";
+import { flowIssueSchema } from "@stubwise/shared";
 import { reasonWords } from "./format";
 
 // B1: le motivazioni si mostrano dal codice, nella lingua di chi guarda —
@@ -106,5 +107,19 @@ describe("una persona che chi guarda non conosce, nei motivi", () => {
     expect(
       reasonWords({ code: "cantManage", params: { owner: "Ada", name: "" } }, i18n.t),
     ).not.toContain("Someone");
+  });
+});
+
+// Review della #222: ogni codice dei problemi del flusso (`validateFlow`) ha la
+// sua frase (`automations.issue.<code>`, letta dal dettaglio e da Claude), o
+// esce la chiave grezza.
+describe("i problemi del flusso", () => {
+  it("ogni codice di `flowIssueSchema` ha la sua frase in inglese e in italiano", () => {
+    const enIssues = en.automations.issue as Record<string, string>;
+    const itIssues = it_.automations.issue as Record<string, string>;
+    for (const code of flowIssueSchema.shape.code.options) {
+      expect(enIssues[code], code).toBeTypeOf("string");
+      expect(itIssues[code], code).toBeTypeOf("string");
+    }
   });
 });

@@ -7641,6 +7641,7 @@
         "request_created": "When a request arrives",
         "request_converted": "When a request is converted",
         "milestone_reached": "When a milestone is reached",
+        "milestone_created": "When a milestone is created",
         "mail_received": "When an email arrives in the owner's mailbox"
       },
       "daily": "Every day at {{time}}",
@@ -7783,7 +7784,9 @@
       "limit": "It goes over one of the safety limits",
       "department_cant_see": "Nobody in the department it notifies can see the project",
       "not_available": "This isn't available in this app yet",
-      "untrusted_target": "Claude picks who this goes to from something that came from outside: it must ask for approval"
+      "untrusted_target": "Claude picks who this goes to from something that came from outside: it must ask for approval",
+      "project_only": "Task type, a fixed company and field values work only in this automation's own project",
+      "bad_name": "The name for later steps can't be used"
     },
     "detail": {
       "more": "More",
@@ -8076,7 +8079,19 @@
       "projectUnavailable": "The project isn't available anymore.",
       "projectUnavailable_would": "The project isn't available anymore: the step would fail.",
       "noDepartmentRecipient": "Nobody in the department sees the project: there's nobody to notify.",
-      "queuePaused": "Waiting: the project's queue is paused. It starts again on its own when the queue is resumed."
+      "queuePaused": "Waiting: the project's queue is paused. It starts again on its own when the queue is resumed.",
+      "badFieldValue": "The value for “{{key}}” doesn't fit the field.",
+      "taskNotFound": "A task the step names (parent or blocker) isn't there or isn't in this project.",
+      "taskOtherProject": "A task the step names is in another project.",
+      "milestoneNotFound": "The milestone isn't there or isn't in this project.",
+      "badStartDate": "The date the start counts from isn't a date.",
+      "badDueDate": "The date the due date counts from isn't a date.",
+      "startAfterDue": "The start comes after the due date.",
+      "taskTypeGone": "The step's task type is no longer available.",
+      "companyGone": "The company isn't there or is no longer active in the project.",
+      "unknownTaskField": "The task type has no field “{{key}}”.",
+      "linkCycle": "The link would make tasks wait for each other in a loop.",
+      "secondParent": "The task already has a parent."
     },
     "created": {
       "task_one": "{{count}} task",
@@ -8423,6 +8438,7 @@
         "request_created": "by a new request",
         "request_converted": "by a converted request",
         "milestone_reached": "by a milestone reached",
+        "milestone_created": "from a milestone created",
         "mail_received": "by an email in the owner's mailbox"
       },
       "schedule": "on schedule",
@@ -8630,7 +8646,8 @@
         "fromLoop": "For each {{as}}",
         "fromStep": {
           "claude": "Step {{n}} · Claude",
-          "wait": "Step {{n}} · Wait for a reply"
+          "wait": "Step {{n}} · Wait for a reply",
+          "createTask": "Step {{n}} · Create a task"
         },
         "other": "Other data",
         "tokenTitle": "{{type}}",
@@ -8700,7 +8717,15 @@
         "noSteps": "Add at least one step",
         "tooDeep": "Branches can go 5 levels deep: move it higher or remove a level.",
         "departmentCantSee": "Nobody in {{name}} sees {{code}}",
-        "departmentCantSeeHint": "Choose another department, or add someone from {{name}} to {{code}}."
+        "departmentCantSeeHint": "Choose another department, or add someone from {{name}} to {{code}}.",
+        "projectOnly": "Task type, a fixed company and field values work only in this automation's own project.",
+        "badName": {
+          "format": "Use letters, digits and “_”, not starting with a digit.",
+          "start": "“{{name}}” is already data of the start: pick another name.",
+          "loop": "“{{name}}” is the item of a “For each”: pick another name.",
+          "claude": "“{{name}}” is already a field of a Claude step: pick another name.",
+          "taken": "Another step already uses the name “{{name}}”."
+        }
       },
       "panel": {
         "inside": "Inside: {{trail}}",
@@ -8768,7 +8793,36 @@
         "repeatNote": "If the condition is already true, the steps inside are skipped.",
         "fromData": "From the data",
         "people": "People",
-        "notifyRoleNote": "The first person with this role in the step's project, in alphabetical order. If nobody has it, the step fails and the run log says so."
+        "notifyRoleNote": "The first person with this role in the step's project, in alphabetical order. If nobody has it, the step fails and the run log says so.",
+        "rich": {
+          "title": "Task details",
+          "name": "Name for later steps",
+          "nameNote": "Later steps can use this task's id, code and dates (for example as a parent, a blocker or a start date).",
+          "namePlaceholder": "e.g. budget",
+          "taskType": "Task type",
+          "noTaskType": "No task type",
+          "company": "Company",
+          "noCompany": "No company",
+          "companies": "Companies",
+          "milestoneFromData": "Milestone from data",
+          "none": "None",
+          "parent": "Parent task",
+          "noParent": "No parent",
+          "blockedBy": "Blocked by",
+          "start": "Start date",
+          "due": "Due date",
+          "noDate": "No date",
+          "fromNow": "The day it runs",
+          "days": "Days after for {{what}}",
+          "daysUnit_one": "day after",
+          "daysUnit_other": "days after",
+          "calendarDays": "Dates count calendar days; a time counts as its day in Rome.",
+          "values": "Field values",
+          "noValue": "No value",
+          "gone": "No longer available",
+          "goneField": "A value for “{{key}}”, a field the type no longer has",
+          "remove": "Remove"
+        }
       },
       "where": {
         "title": "Where",
@@ -8858,7 +8912,8 @@
           "low": "low",
           "medium": "medium",
           "high": "high"
-        }
+        },
+        "chooseValue": "Choose…"
       },
       "start": {
         "title": "When this starts",
@@ -8885,6 +8940,7 @@
           "request_created": "A request is created",
           "request_converted": "A request is converted",
           "milestone_reached": "A milestone is reached",
+          "milestone_created": "A milestone is created",
           "mail_received": "An email arrives in your mailbox"
         },
         "schedule": "On a date or a schedule",
@@ -9301,7 +9357,19 @@
       "inSentence": {
         "urgency": "urgency",
         "fromSupport": "from support"
-      }
+      },
+      "taskId": "Task id",
+      "taskType": "Task type",
+      "taskTypeName": "Task type name",
+      "taskMilestone": "Task milestone",
+      "taskMilestoneName": "Task milestone name",
+      "taskCompany": "Task company",
+      "taskCompanyName": "Task company name",
+      "taskCompanyRoles": "Task company roles",
+      "taskStart": "Task start",
+      "taskDue": "Task due date",
+      "milestoneId": "Milestone id",
+      "milestoneDate": "Milestone date"
     },
     "createdByClaude": "Created by Claude on behalf of {{name}}"
   },

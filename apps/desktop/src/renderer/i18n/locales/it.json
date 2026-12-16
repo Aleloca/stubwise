@@ -7641,6 +7641,7 @@
         "request_created": "Quando arriva una richiesta",
         "request_converted": "Quando una richiesta diventa una task",
         "milestone_reached": "Quando si raggiunge un traguardo",
+        "milestone_created": "Quando si crea un traguardo",
         "mail_received": "Quando arriva un'email nella casella del proprietario"
       },
       "daily": "Ogni giorno alle {{time}}",
@@ -7783,7 +7784,9 @@
       "limit": "Supera uno dei limiti di sicurezza",
       "department_cant_see": "Nessuno del reparto che avvisa vede il progetto",
       "not_available": "Non è ancora disponibile in questa app",
-      "untrusted_target": "Claude sceglie a chi va con un dato arrivato da fuori: deve chiedere l'approvazione"
+      "untrusted_target": "Claude sceglie a chi va con un dato arrivato da fuori: deve chiedere l'approvazione",
+      "project_only": "Tipo, azienda fissa e valori dei campi valgono solo nel progetto dell'automazione",
+      "bad_name": "Il nome per i passi dopo non si può usare"
     },
     "detail": {
       "more": "Altro",
@@ -8076,7 +8079,19 @@
       "projectUnavailable": "Il progetto non è più disponibile.",
       "projectUnavailable_would": "Il progetto non è più disponibile: il passo fallirebbe.",
       "noDepartmentRecipient": "Nessuno del reparto vede il progetto: non c'è nessuno da avvisare.",
-      "queuePaused": "In attesa: la coda del progetto è in pausa. Riparte da sola alla ripresa."
+      "queuePaused": "In attesa: la coda del progetto è in pausa. Riparte da sola alla ripresa.",
+      "badFieldValue": "Il valore per «{{key}}» non va bene per il campo.",
+      "taskNotFound": "Una task indicata dal passo (padre o bloccante) non c'è o non è di questo progetto.",
+      "taskOtherProject": "Una task indicata dal passo è di un altro progetto.",
+      "milestoneNotFound": "Il traguardo non c'è o non è di questo progetto.",
+      "badStartDate": "La data da cui conta l'inizio non è una data.",
+      "badDueDate": "La data da cui conta la scadenza non è una data.",
+      "startAfterDue": "L'inizio viene dopo la scadenza.",
+      "taskTypeGone": "Il tipo di task del passo non è più disponibile.",
+      "companyGone": "L'azienda non c'è o non è più attiva nel progetto.",
+      "unknownTaskField": "Il tipo di task non ha il campo «{{key}}».",
+      "linkCycle": "Il legame farebbe aspettare le task l'una dall'altra in un giro.",
+      "secondParent": "La task ha già un padre."
     },
     "created": {
       "task_one": "{{count}} task",
@@ -8423,6 +8438,7 @@
         "request_created": "da una richiesta nuova",
         "request_converted": "da una richiesta convertita",
         "milestone_reached": "da un traguardo raggiunto",
+        "milestone_created": "da un traguardo creato",
         "mail_received": "da un'email nella casella del proprietario"
       },
       "schedule": "a calendario",
@@ -8630,7 +8646,8 @@
         "fromLoop": "Per ogni {{as}}",
         "fromStep": {
           "claude": "Passo {{n}} · Claude",
-          "wait": "Passo {{n}} · Attesa della risposta"
+          "wait": "Passo {{n}} · Attesa della risposta",
+          "createTask": "Passo {{n}} · Crea task"
         },
         "other": "Altri dati",
         "tokenTitle": "{{type}}",
@@ -8700,7 +8717,15 @@
         "noSteps": "Aggiungi almeno un passo",
         "tooDeep": "I rami arrivano al massimo a 5 livelli: spostalo più in alto o togli un livello.",
         "departmentCantSee": "Nessuno di {{name}} vede {{code}}",
-        "departmentCantSeeHint": "Scegli un altro reparto, o aggiungi qualcuno di {{name}} in {{code}}."
+        "departmentCantSeeHint": "Scegli un altro reparto, o aggiungi qualcuno di {{name}} in {{code}}.",
+        "projectOnly": "Tipo, azienda fissa e valori dei campi valgono solo nel progetto dell'automazione.",
+        "badName": {
+          "format": "Usa lettere, cifre e «_», senza cominciare con una cifra.",
+          "start": "«{{name}}» è già un dato dell'inizio: scegli un altro nome.",
+          "loop": "«{{name}}» è l'elemento di un «Per ogni»: scegli un altro nome.",
+          "claude": "«{{name}}» è già un campo di un passo di Claude: scegli un altro nome.",
+          "taken": "Un altro passo usa già il nome «{{name}}»."
+        }
       },
       "panel": {
         "inside": "Dentro: {{trail}}",
@@ -8768,7 +8793,36 @@
         "repeatNote": "Se la condizione è già vera, i passi dentro si saltano.",
         "fromData": "Dai dati",
         "people": "Persone",
-        "notifyRoleNote": "La prima persona con questo ruolo nel progetto del passo, in ordine alfabetico. Se nessuno ce l'ha, il passo fallisce e il registro lo dice."
+        "notifyRoleNote": "La prima persona con questo ruolo nel progetto del passo, in ordine alfabetico. Se nessuno ce l'ha, il passo fallisce e il registro lo dice.",
+        "rich": {
+          "title": "Dettagli della task",
+          "name": "Nome per i passi dopo",
+          "nameNote": "I passi dopo possono usare l'id, il codice e le date di questa task (per esempio come padre, bloccante o data d'inizio).",
+          "namePlaceholder": "es. budget",
+          "taskType": "Tipo di task",
+          "noTaskType": "Nessun tipo",
+          "company": "Azienda",
+          "noCompany": "Nessuna azienda",
+          "companies": "Aziende",
+          "milestoneFromData": "Traguardo da un dato",
+          "none": "Nessuno",
+          "parent": "Task padre",
+          "noParent": "Nessun padre",
+          "blockedBy": "Bloccata da",
+          "start": "Data di inizio",
+          "due": "Data di scadenza",
+          "noDate": "Nessuna data",
+          "fromNow": "Il giorno in cui parte",
+          "days": "Giorni dopo per {{what}}",
+          "daysUnit_one": "giorno dopo",
+          "daysUnit_other": "giorni dopo",
+          "calendarDays": "Le date contano giorni di calendario; un orario vale il suo giorno a Roma.",
+          "values": "Valori dei campi",
+          "noValue": "Nessun valore",
+          "gone": "Non più disponibile",
+          "goneField": "Un valore per «{{key}}», un campo che il tipo non ha più",
+          "remove": "Togli"
+        }
       },
       "where": {
         "title": "Dove",
@@ -8858,7 +8912,8 @@
           "low": "bassa",
           "medium": "media",
           "high": "alta"
-        }
+        },
+        "chooseValue": "Scegli…"
       },
       "start": {
         "title": "Quando parte",
@@ -8885,6 +8940,7 @@
           "request_created": "Si crea una richiesta",
           "request_converted": "Una richiesta diventa una task",
           "milestone_reached": "Si raggiunge un traguardo",
+          "milestone_created": "Si crea un traguardo",
           "mail_received": "Arriva un'email nella tua casella"
         },
         "schedule": "In una data o a calendario",
@@ -9301,7 +9357,19 @@
       "inSentence": {
         "urgency": "l'urgenza",
         "fromSupport": "dal supporto"
-      }
+      },
+      "taskId": "Id della task",
+      "taskType": "Tipo di task",
+      "taskTypeName": "Nome del tipo",
+      "taskMilestone": "Traguardo della task",
+      "taskMilestoneName": "Nome del traguardo della task",
+      "taskCompany": "Azienda della task",
+      "taskCompanyName": "Nome dell'azienda",
+      "taskCompanyRoles": "Ruoli dell'azienda",
+      "taskStart": "Inizio della task",
+      "taskDue": "Scadenza della task",
+      "milestoneId": "Id del traguardo",
+      "milestoneDate": "Data del traguardo"
     },
     "createdByClaude": "Creata da Claude per conto di {{name}}"
   },

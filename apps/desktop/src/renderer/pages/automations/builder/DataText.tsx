@@ -95,8 +95,8 @@ export function DataText({
   const [picking, setPicking] = useState(false);
   const available = useMemo(
     () =>
-      new Set(availableFields(b.flow, path === "trigger" ? "" : path, b.sources).map((f) => f.key)),
-    [b.flow, b.sources, path],
+      new Set(availableFields(b.flow, path === "trigger" ? "" : path, b.sources, b.customFields).map((f) => f.key)),
+    [b.flow, b.sources, b.customFields, path],
   );
 
   // Il DOM si riscrive solo quando il valore arriva da fuori: mentre si
@@ -272,9 +272,9 @@ export function useFieldGroups(path: string): Group[] {
   const b = useBuilder();
   return useMemo(() => {
     const p = path === "trigger" ? "" : path;
-    const fields = availableFields(b.flow, p, b.sources);
-    const start = new Set(triggerFields(b.flow, b.sources).map((f) => f.key));
-    const scope = scopeAt(b.flow, p, b.sources);
+    const fields = availableFields(b.flow, p, b.sources, b.customFields);
+    const start = new Set(triggerFields(b.flow, b.sources, b.customFields).map((f) => f.key));
+    const scope = scopeAt(b.flow, p, b.sources, b.customFields);
     const around = [...ancestorsAt(b.flow.steps, p), ...scope.preceding];
     const groups = new Map<string, Group>();
     const add = (key: string, title: string, f: DataField) => {
@@ -297,6 +297,8 @@ export function useFieldGroups(path: string): Group[] {
           .find(
             (s) =>
               (s.kind === "claude" && s.fields.some((x) => x.key === f.key)) ||
+              // Wilco 4.1: i dati di un «crea task» con un nome.
+              (s.kind === "createTask" && !!s.as && f.key.startsWith(`${s.as}.`)) ||
               (s.kind === "wait" && "replyTo" in s.for && reply.has(f.key)),
           );
       if (!owner) {
@@ -311,7 +313,7 @@ export function useFieldGroups(path: string): Group[] {
       add(owner.id, title, f);
     }
     return [...groups.values()];
-  }, [b.flow, b.sources, b.numbers, b.paths, path, t]);
+  }, [b.flow, b.sources, b.customFields, b.numbers, b.paths, path, t]);
 }
 
 /** Un valore d'esempio dall'ultimo evento della sorgente («Rossi Srl»). */

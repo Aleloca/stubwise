@@ -3,6 +3,7 @@ import {
   AUTOMATION_F2_AVAILABILITY,
   AUTOMATION_F3_AVAILABILITY,
   AUTOMATION_F4_AVAILABILITY,
+  AUTOMATION_W41_AVAILABILITY,
   type AutomationAvailability,
 } from "@stubwise/shared";
 import { isAppBuild } from "./build";
@@ -147,6 +148,9 @@ const INTEGRATED: Record<IntegrationTarget["kind"], ReadonlySet<string>> = {
     // → progetto e il tetto del webhook, «avvia un'altra» (via di 46 dopo la
     // review del renderer della F4, 13 nov 2026).
     "automations-f4",
+    // Wilco 4.1: l'inizio «traguardo creato» e il «crea task» ricco (tipo,
+    // padre, bloccanti, date relative, azienda, valori dei campi).
+    "automations-w41",
     // Area 8, fetta 1 (R-1 = a): le PR aperte, la coda, il merge in due passi,
     // «Chiedi modifiche», «Solo analisi» e le note della PR. I rilasci
     // (`releases`), gli ambienti (`environments`) e le impostazioni del
@@ -505,6 +509,15 @@ export function generalsAvailable(): boolean {
 }
 
 /**
+ * Wilco 4.1 (review D11): i dettagli del «crea task» ricco nel costruttore
+ * (nome dei dati, tipo, padre, bloccanti, date relative, valori): nel
+ * prototipo sempre, nella build app con `automations-w41`.
+ */
+export function richTaskAvailable(isOn: (feature: string) => boolean = featureIntegrated): boolean {
+  return !isAppBuild() || isOn("automations-w41");
+}
+
+/**
  * I passi e gli inizi delle Automations che questa build offre (area 7, per
  * fette): nella build app quelli della fetta 4 (funzione `automations-f4`;
  * senza, la 3 con `automations-f3`, la 2 con `automations-f2`, o la 1), nel
@@ -513,6 +526,7 @@ export function generalsAvailable(): boolean {
  */
 export function automationAvailability(): AutomationAvailability | undefined {
   if (!isAppBuild()) return undefined;
+  if (featureIntegrated("automations-w41")) return AUTOMATION_W41_AVAILABILITY;
   if (featureIntegrated("automations-f4")) return AUTOMATION_F4_AVAILABILITY;
   if (featureIntegrated("automations-f3")) return AUTOMATION_F3_AVAILABILITY;
   return featureIntegrated("automations-f2") ? AUTOMATION_F2_AVAILABILITY : AUTOMATION_F1_AVAILABILITY;

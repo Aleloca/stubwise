@@ -1463,5 +1463,39 @@
     ],
     "date": "2026-12-16",
     "note": "Project clients become the project's companies, with roles. Every company has `roles` (`client`, `supplier`, `partner`; at least one, returned in that order, as strings so a client can keep a role it doesn't know yet; a company created before carries `[\"client\"]`). `POST` and `PATCH /api/projects/{id}/clients` take `roles` (optional on create, default `[\"client\"]`; on update the whole set, never empty; an empty set, an unknown role, a repeated role or more than three roles are 400 `invalid_roles`). A new company's Drive folder is created under the root folder of its first role (\"Clienti\", \"Fornitori\", \"Partner\"); changing the roles later doesn't move it. The `client` reference on tasks and requests carries `roles`, and `GET /api/tasks` (and saved filters) filter by `clientRoles` (tasks whose company has at least one of them). New custom field type `company` (also as a table column): the value is a company id, and `config.role` limits it to the companies with that role (`null` removes the limit). A company newly written into a field or a cell must be live, of the same project and have the field's or column's role, or the write is 400 `invalid_value`; a company already in the value is not checked again. Paths and names stay `clients`/`clientId`."
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "where": "GET /api/automations/{} 200:configErrors[].code=enum:\"project_only\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/automations/{} 200:liveErrors[].code=enum:\"project_only\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/automations/{}/check 200:issues[].code=enum:\"project_only\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/milestones request:customFields"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/automations/{} 200:configErrors[].code=enum:\"bad_name\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/automations/{} 200:liveErrors[].code=enum:\"bad_name\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/automations/{}/check 200:issues[].code=enum:\"bad_name\""
+      }
+    ],
+    "date": "2026-12-16",
+    "note": "Automations can start when a milestone is created (`milestone_created`; a milestone created already closed doesn't start them). `POST /api/milestones` takes optional `customFields` (`[{ key, value }]` or `rows` for a table, like `PATCH /api/milestones/{id}/fields`), written in the same transaction as the milestone: a value that doesn't fit is 400 with the field codes (`invalid_value`, `unknown_field`…) and no milestone is created. A step in an automation flow can name the data it writes (`as`) and create a task with a project task type, a parent, blockers, a milestone, a company, start and due dates relative to a date and initial custom field values; task type, a fixed company and field values are allowed only in a project automation acting on its own project, otherwise the flow has the new configuration issue `project_only`. A step's data name that is badly formed, is already a start field (`task`, `traguardo`…), a \"for each\" item or a Claude field, or is used by another step that can run in the same run, is the new configuration issue `bad_name`."
   }
 ]

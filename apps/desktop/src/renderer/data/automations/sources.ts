@@ -51,8 +51,13 @@ const projectCode = (id: string) => state.projectsById.get(id)?.code ?? "";
  */
 export function taskHappening(
   event: "task_created" | "task_closed",
-  t: Pick<Task, "code" | "title" | "projectId" | "assigneeId" | "statusId">,
+  t: Pick<Task, "code" | "title" | "projectId" | "assigneeId" | "statusId"> &
+    Partial<Pick<Task, "id" | "type" | "taskTypeId" | "milestoneId" | "clientId" | "startDate" | "dueDate">>,
 ): Happening {
+  // Wilco 4.1 (D3): per id, col nome accanto; i valori confermati dei campi del tipo di adesso.
+  const type = t.taskTypeId ? state.projectTaskTypes.find((x) => x.id === t.taskTypeId) : undefined;
+  const milestone = t.milestoneId ? state.milestones.find((m) => m.id === t.milestoneId) : undefined;
+  const company = t.clientId ? state.projectClients.find((c) => c.id === t.clientId) : undefined;
   return {
     event,
     projectId: t.projectId,
@@ -63,9 +68,41 @@ export function taskHappening(
         progetto: projectCode(t.projectId),
         incaricato: t.assigneeId ?? "",
         stato: state.statusById.get(t.statusId)?.name ?? "",
+        id: t.id ?? "",
+        tipo: { id: type?.id ?? "", nome: type?.name ?? "" },
+        traguardo: { id: milestone?.id ?? "", nome: milestone?.name ?? "" },
+        azienda: { id: company?.id ?? "", nome: company?.name ?? "", ruoli: company ? [...company.roles] : [] },
+        inizio: t.startDate ?? "",
+        scadenza: t.dueDate ?? "",
+        campi: t.id && t.type === "activity" && t.taskTypeId ? confirmedValues("task", t.id, t.projectId, t.taskTypeId) : {},
       },
     },
   };
+}
+
+/**
+ * I valori CONFERMATI dei campi vivi dei gruppi vivi di una task (del suo tipo)
+ * o di un traguardo, per chiave (come `automationEventFields` del server): una
+ * tabella è l'elenco delle celle delle righe; mai le bozze.
+ */
+function confirmedValues(kind: "task" | "milestone", id: string, projectId: string, taskTypeId: string | null): Record<string, unknown> {
+  const groups = new Set(
+    state.customFieldGroups
+      .filter((g) => g.projectId === projectId && g.archivedAt === null && (kind === "milestone" ? g.appliesTo === "milestone" : g.appliesTo === "task_type" && g.taskTypeId === taskTypeId))
+      .map((g) => g.id),
+  );
+  const out: Record<string, unknown> = {};
+  for (const f of state.customFields.filter((x) => groups.has(x.groupId) && x.archivedAt === null)) {
+    const row = state.customFieldValues.find((r) => r.fieldId === f.id && (kind === "task" ? r.taskId === id : r.milestoneId === id));
+    if (!row || row.value === null) continue;
+    out[f.key] = f.type === "table" && Array.isArray(row.value) ? (row.value as { cells?: Record<string, unknown> }[]).map((r) => ({ ...(r.cells ?? {}) })) : structuredClone(row.value);
+  }
+  return out;
+}
+
+/** I dati di un traguardo che ne leggono le automazioni (raggiunto o creato, Wilco 4.1). */
+function milestonePayload(m: { id: string; name: string; projectId: string; dueDate: string | null }): Record<string, unknown> {
+  return { traguardo: { nome: m.name, progetto: projectCode(m.projectId), id: m.id, data: m.dueDate ?? "", campi: confirmedValues("milestone", m.id, m.projectId, null) } };
 }
 
 /** I dati di una richiesta che ne leggono le automazioni (creata o convertita). */
@@ -111,16 +148,11 @@ export function happenings(signal: AutomationSignal): Happening[] {
         },
       ];
     }
-    case "milestone_reached": {
+    case "milestone_reached":
+    case "milestone_created": {
       const m = state.milestones.find((x) => x.id === signal.milestoneId);
       if (!m) return [];
-      return [
-        {
-          event: "milestone_reached",
-          projectId: m.projectId,
-          payload: { traguardo: { nome: m.name, progetto: projectCode(m.projectId) } },
-        },
-      ];
+      return [{ event: signal.kind, projectId: m.projectId, payload: milestonePayload(m) }];
     }
     case "mail_received":
       return signal.messageIds.flatMap((id) => {

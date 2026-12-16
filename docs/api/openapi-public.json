@@ -11357,7 +11357,9 @@
                               "source_disconnected",
                               "limit",
                               "not_available",
-                              "untrusted_target"
+                              "untrusted_target",
+                              "project_only",
+                              "bad_name"
                             ],
                             "type": "string"
                           },
@@ -11391,7 +11393,9 @@
                               "source_disconnected",
                               "limit",
                               "not_available",
-                              "untrusted_target"
+                              "untrusted_target",
+                              "project_only",
+                              "bad_name"
                             ],
                             "type": "string"
                           },
@@ -12859,7 +12863,9 @@
                               "source_disconnected",
                               "limit",
                               "not_available",
-                              "untrusted_target"
+                              "untrusted_target",
+                              "project_only",
+                              "bad_name"
                             ],
                             "type": "string"
                           },
@@ -36029,6 +36035,99 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "customFields": {
+                    "items": {
+                      "properties": {
+                        "key": {
+                          "pattern": "^[a-z][a-z0-9_]{0,62}$",
+                          "type": "string"
+                        },
+                        "rows": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "properties": {
+                                  "cells": {
+                                    "additionalProperties": {
+                                      "anyOf": [
+                                        {
+                                          "anyOf": [
+                                            {
+                                              "type": "string"
+                                            },
+                                            {
+                                              "type": "number"
+                                            },
+                                            {
+                                              "type": "boolean"
+                                            },
+                                            {
+                                              "items": {
+                                                "type": "string"
+                                              },
+                                              "type": "array"
+                                            }
+                                          ]
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ]
+                                    },
+                                    "default": {},
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "type": "object"
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "value": {
+                          "anyOf": [
+                            {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "boolean"
+                                },
+                                {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "key"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "type": "array"
+                  },
                   "description": {
                     "anyOf": [
                       {

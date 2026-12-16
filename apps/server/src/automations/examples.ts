@@ -18,7 +18,7 @@ import {
   type SimulationExamplesView,
   type SimulationPerson,
 } from "@stubwise/shared";
-import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { AutomationError, automationOf, configErrorsOf, mailboxAddresses, managedAutomation, namedBy, seen, sees, seesAutomation, sourcesFor, versionsOf, type Viewer } from "./model.js";
 
 /**
@@ -100,6 +100,21 @@ async function candidateEvents(db: Db, scope: ExampleScope, flow: AutomationFlow
         .orderBy(desc(milestones.closedAt))
         .limit(LIMIT);
       return rows.map((r) => ({ ref: { kind: "milestone_reached" as const, projectId: r.projectId, objectId: r.id, payload: {} }, label: r.name, code: null, at: r.closedAt }));
+    }
+    case "milestone_created": {
+      // Wilco 4.1 (D4): i traguardi nati aperti più recenti (uno nato chiuso non è un evento).
+      const rows = await db
+        .select({ id: milestones.id, projectId: milestones.projectId, name: milestones.name, createdAt: milestones.createdAt })
+        .from(milestones)
+        // Review B9: uno nato chiuso (chiuso già alla nascita) non è un evento; uno chiuso dopo sì.
+        // LIMITE dichiarato: la riga non dice come è nata (il trigger guarda lo stato all'INSERT e
+        // non lascia traccia), quindi si confrontano `closed_at` (scritto dal processo che crea) e
+        // `created_at` (del DB): un traguardo chiuso entro un secondo dalla nascita vale come nato
+        // chiuso, e due orologi molto sfasati possono sbagliare. Sono solo gli esempi della prova.
+        .where(and(scopeWhere(milestones.projectId, scope), sql`(${milestones.closedAt} is null or ${milestones.closedAt} > ${milestones.createdAt} + interval '1 second')`))
+        .orderBy(desc(milestones.createdAt))
+        .limit(LIMIT);
+      return rows.map((r) => ({ ref: { kind: "milestone_created" as const, projectId: r.projectId, objectId: r.id, payload: {} }, label: r.name, code: null, at: r.createdAt }));
     }
     case "mail_received":
       return [];

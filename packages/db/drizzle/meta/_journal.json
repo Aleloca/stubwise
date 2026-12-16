@@ -1863,6 +1863,13 @@
       "when": 1807833600000,
       "tag": "0271_project_company_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 272,
+      "version": "7",
+      "when": 1807920000000,
+      "tag": "0272_automation_milestone_created",
+      "breakpoints": true
     }
   ]
 }
