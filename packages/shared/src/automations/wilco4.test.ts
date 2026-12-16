@@ -86,6 +86,31 @@ describe("i dati in uscita di «crea task» (D2)", () => {
     expect(second.log.find((r) => r.stepId === "a")?.output).toMatchObject({ "fase1.id": "t1" });
   });
 
+  it("review B2: chi approva vede tipo, padre, bloccanti, azienda, date e valori", () => {
+    const s0 = initialState(
+      flow([
+        task("a", { as: "fase1" }),
+        task("b", {
+          taskTypeId: "tt",
+          clientId: "c1",
+          parentKey: "fase1.id",
+          blockedByKeys: ["fase1.id"],
+          startDate: { from: "fase1.scadenza", days: 1 },
+          dueDate: { from: "fase1.scadenza", days: 3 },
+          fields: [{ key: "importo", value: "12" }],
+          approval: { mode: "ask", who: { owner: true } },
+        }),
+      ]),
+      "2027-01-01T08:00:00Z",
+    );
+    const first = advance(s0, { kind: "start", event: {} });
+    const second = advance(first.state, { kind: "effect_result", ok: true, codes: ["W-1"], fields: { id: "t1", scadenza: "2027-01-08" } });
+    expect(second.state.awaiting).toMatchObject({
+      kind: "approval",
+      preview: { tipo: "tt", azienda: "c1", padre: "t1", bloccanti: ["t1"], inizio: "2027-01-09", scadenza: "2027-01-11", valori: { importo: "12" } },
+    });
+  });
+
   it("un passo senza nome non scrive niente", () => {
     const s0 = initialState(flow([task("a")]), "2027-01-01T08:00:00Z");
     const first = advance(s0, { kind: "start", event: {} });
@@ -133,9 +158,43 @@ describe("validazione del «crea task» ricco (D2, D6, D8)", () => {
     expect(codes([task("a", { as: "fase1" }), task("b", { parentKey: "fase1.id", dueDate: { from: "fase1.scadenza", days: 3 } })])).toEqual([]);
   });
 
-  it("due passi con lo stesso nome, o un nome con un punto", () => {
-    expect(codes([task("a", { as: "fase" }), task("b", { as: "fase" })])).toContain("incomplete");
-    expect(codes([task("a", { as: "fa.se" })])).toContain("incomplete");
+  it("review B7: il nome dei dati ha un codice suo; niente doppioni, radici dell'inizio, «per ogni» o campi di Claude", () => {
+    // Il problema sta su tutti e due i passi.
+    expect(codes([task("a", { as: "fase" }), task("b", { as: "fase" })])).toEqual(["bad_name", "bad_name"]);
+    expect(codes([task("a", { as: "fa.se" })])).toEqual(["bad_name"]);
+    for (const root of ["task", "traguardo", "richiesta", "email", "risposta", "avvio"]) expect(codes([task("a", { as: root })]), root).toEqual(["bad_name"]);
+    const loop: Step = { id: "l", kind: "forEach", list: "x", as: "riga", steps: [] };
+    expect(validateFlow(flow([loop, task("a", { as: "riga" })]), ctx()).map((i) => i.code)).toContain("bad_name");
+    const claude: Step = { id: "c", kind: "claude", instruction: "x", inputs: [], outcomes: [], fields: [{ key: "esito.nota", label: "Nota", type: "text" }], branches: {} };
+    expect(validateFlow(flow([claude, task("a", { as: "esito" })]), ctx()).map((i) => i.code)).toContain("bad_name");
+  });
+
+  it("review B7: lo stesso nome nei due rami di una condizione va bene, in fila no", () => {
+    const when = { left: { ref: "traguardo.nome" }, op: "is" as const, right: { value: "x" } };
+    const branches: Step = { id: "k", kind: "condition", when, then: [task("a", { as: "fase" })], else: [task("b", { as: "fase" })] };
+    expect(codes([branches])).toEqual([]);
+    const inside: Step = { id: "k", kind: "condition", when, then: [task("a", { as: "fase" })], else: [] };
+    expect(codes([task("z", { as: "fase" }), inside])).toEqual(["bad_name", "bad_name"]);
+  });
+
+  it("review D4: un tipo archiviato o un campo che il tipo non ha più si dicono", () => {
+    const c = { ...ctx(), taskTypeFields: (id: string) => (id === "tt" ? ["importo"] : null) };
+    expect(codes([task("a", { taskTypeId: "vecchio" })], c)).toEqual(["unknown_ref"]);
+    expect(codes([task("a", { taskTypeId: "tt", fields: [{ key: "sparito", value: "1" }] })], c)).toEqual(["unknown_ref"]);
+    expect(codes([task("a", { taskTypeId: "tt", fields: [{ key: "importo", value: "1" }] })], c)).toEqual([]);
+  });
+
+  it("review B2: un dato tinto come padre, bloccante, traguardo, azienda o persona di un valore chiede l'approvazione", () => {
+    const mail = (step: Step): AutomationFlow => ({ trigger: { kind: "stubwise", event: "mail_received" }, steps: [step], titleTemplate: "x" });
+    const claude: Step = { id: "c", kind: "claude", instruction: "x", inputs: ["email.testo"], outcomes: [], fields: [{ key: "scelta", label: "Scelta", type: "text" }, { key: "chi", label: "Chi", type: "person" }], branches: {} };
+    for (const over of [{ parentKey: "scelta" }, { blockedByKeys: ["scelta"] }, { milestoneKey: "scelta" }, { clientKey: "scelta" }]) {
+      const f = mail(claude);
+      f.steps.push(task("a", over));
+      expect(validateFlow(f, ctx()).map((i) => i.code), JSON.stringify(over)).toContain("untrusted_target");
+    }
+    const f = mail(claude);
+    f.steps.push(task("a", { taskTypeId: "tt", fields: [{ key: "owner", person: { personRef: "chi" } }] }));
+    expect(validateFlow(f, ctx()).map((i) => i.code)).toContain("untrusted_target");
   });
 
   it("tipo, azienda fissa e valori: solo nel progetto dell'automazione", () => {
@@ -203,6 +262,34 @@ describe("il piano del «crea task» ricco (D5, D6)", () => {
     ]);
     expect(errorOf(planTask(w, eff({ taskTypeId: "tt", fields: [{ key: "altro", value: "x" }] }), automation, "olga", now))).toBe("invalid_input");
     expect(errorOf(planTask(w, eff({ taskTypeId: "tt", fields: [{ key: "importo", value: "tanti" }] }), automation, "olga", now))).toBe("invalid_input");
+  });
+
+  it("review B1: valori o legami vogliono `tickets.edit` del proprietario (permission_lost)", () => {
+    const now = "2027-01-01T00:00:00Z";
+    const noEdit = world({
+      checkEditTasks: () => {
+        throw new Error("forbidden");
+      },
+    });
+    expect(errorOf(planTask(noEdit, eff({ parentId: "t1" }), automation, "olga", now))).toBe("permission_lost");
+    expect(errorOf(planTask(noEdit, eff({ blockedByIds: ["t1"] }), automation, "olga", now))).toBe("permission_lost");
+    expect(errorOf(planTask(noEdit, eff({ taskTypeId: "tt", fields: [{ key: "x", value: "1" }] }), automation, "olga", now))).toBe("permission_lost");
+    expect(planTask(noEdit, eff({}), automation, "olga", now).ok).toBe(true);
+  });
+
+  it("review B3: alle 23:30 UTC, con una regola sul passo anche `dueInDays` conta il giorno a Roma; senza, com'era", () => {
+    const now = "2027-03-31T23:30:00Z";
+    const withRule = planTask(world(), eff({ dueInDays: 0, startDate: { anchor: now, days: 0 } }), automation, "olga", now);
+    expect(withRule.ok && [withRule.plan.startDate, withRule.plan.dueDate]).toEqual(["2027-04-01", "2027-04-01"]);
+    const legacy = planTask(world(), eff({ dueInDays: 0 }), automation, "olga", now);
+    expect(legacy.ok && legacy.plan.dueDate).toBe("2027-03-31");
+  });
+
+  it("review B6: bloccanti senza doppioni e senza il padre; B8: una task d'altro progetto è task_other_project", () => {
+    const now = "2027-01-01T00:00:00Z";
+    const r = planTask(world(), eff({ parentId: "p", blockedByIds: ["b", "b", "p"] }), automation, "olga", now);
+    expect(r.ok && [r.plan.parentId, r.plan.blockedByIds]).toEqual(["p", ["b"]]);
+    expect(errorOf(planTask(world({ taskInOtherProject: () => true }), eff({ parentId: "p" }), automation, "olga", now))).toBe("task_other_project");
   });
 
   it("fieldInitValue: una tabella non si scrive da un modello", () => {

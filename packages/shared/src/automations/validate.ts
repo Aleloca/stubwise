@@ -19,7 +19,7 @@ import {
   visitSteps,
   type Scope,
 } from "./fields.js";
-import type { AutomationCustomFields } from "./triggerFields.js";
+import { START_FIELDS, STUBWISE_TRIGGER_FIELDS, WAIT_REPLY_FIELDS, type AutomationCustomFields } from "./triggerFields.js";
 
 // La validazione di un flusso: pura, la usano il costruttore (errori sul
 // passo), la pubblicazione (un flusso con errori non si accende) e la prova.
@@ -39,7 +39,9 @@ export type FlowIssueCode =
   /** Sceglie a chi o dove con un campo tinto senza chiedere l'approvazione (F3-1 = a). */
   | "untrusted_target"
   /** Wilco 4.1 (D8): un id di UN progetto (tipo, campi, azienda) in una generale o fuori dal progetto `own`. */
-  | "project_only";
+  | "project_only"
+  /** Wilco 4.1 (review B7): il nome dei dati di un passo (`as`) non va: forma, riservato, già usato. */
+  | "bad_name";
 
 export interface FlowIssue {
   path: string;
@@ -70,6 +72,12 @@ export interface ValidateContext {
   available?: AutomationAvailability;
   /** Wilco 4.1 (D3): i campi personalizzati del progetto, per i dati dell'inizio. Assenti = nessuno. */
   customFields?: AutomationCustomFields;
+  /**
+   * Wilco 4.1 (review D4): le chiavi dei campi vivi di un tipo di task VIVO del
+   * progetto; `null` = il tipo non c'è più (archiviato o di un altro progetto).
+   * Assente = non controllare.
+   */
+  taskTypeFields?(taskTypeId: string): string[] | null;
 }
 
 const REF = /\{\{\s*([^{}]+?)\s*\}\}/g;
@@ -134,21 +142,28 @@ export function validateFlow(flow: AutomationFlow, ctx: ValidateContext): FlowIs
   // --- i passi ----------------------------------------------------------------
   const ids = new Set<string>();
   const asNames: string[] = [];
-  visitSteps(flow.steps, (step) => {
-    if (step.kind === "forEach" && !blank(step.as)) asNames.push(step.as);
-    if (step.kind === "createTask" && step.as && !blank(step.as)) asNames.push(step.as);
+  const loopNames: string[] = [];
+  const taskNames: { name: string; path: string }[] = [];
+  const claudeKeys: string[] = [];
+  visitSteps(flow.steps, (step, path) => {
+    if (step.kind === "forEach" && !blank(step.as)) {
+      asNames.push(step.as);
+      loopNames.push(step.as);
+    }
+    if (step.kind === "createTask" && step.as && !blank(step.as)) {
+      asNames.push(step.as);
+      taskNames.push({ name: step.as.trim(), path });
+    }
+    if (step.kind === "claude") claudeKeys.push(...step.fields.map((f) => f.key));
   });
-  const taskNames = new Set<string>();
+  const startRoots = startRootsOf(flow, ctx.sources);
   visitSteps(flow.steps, (step, path) => {
     if (step.kind === "claude") checkClaudeKeys(step, path, flow, asNames, add);
     if (blank(step.id) || ids.has(step.id)) {
       add(path, "incomplete", "Il passo non ha un identificativo unico.");
     }
     ids.add(step.id);
-    if (step.kind === "createTask" && step.as && !blank(step.as)) {
-      if (taskNames.has(step.as)) add(path, "incomplete", `Il nome «${step.as}» è già di un altro passo.`);
-      taskNames.add(step.as);
-    }
+    if (step.kind === "createTask" && step.as && !blank(step.as)) checkStepName(step.as.trim(), path, { startRoots, loopNames, claudeKeys, taskNames }, add);
     checkStep(step, path, scopeAt(flow, path, ctx.sources, ctx.customFields), ctx, add);
     // Al massimo 5 livelli di rami (shape builder [A 7]): un passo più in
     // fondo, o un blocco al quinto livello che apre altri rami.
@@ -443,6 +458,48 @@ function checkStep(step: Step, path: string, scope: Scope, ctx: ValidateContext,
 /** Il nome dei dati di un passo (`as`): come la variabile di un «per ogni», niente «.» o «/». */
 const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
+/** Le radici dei dati che portano gli inizi e le attese (`task`, `traguardo`, `richiesta`, `email`…): un nome non le copre. */
+function startRootsOf(flow: AutomationFlow, sources: AutomationSource[]): Set<string> {
+  const keys = [
+    ...Object.values(STUBWISE_TRIGGER_FIELDS).flat(),
+    ...START_FIELDS,
+    ...WAIT_REPLY_FIELDS,
+    ...triggerFields(flow, sources),
+  ].map((f) => f.key.split(".")[0]!);
+  return new Set([...keys, ...RESERVED, "decisione"]);
+}
+
+/**
+ * Due passi si escludono se stanno nei due rami di una stessa condizione (o in
+ * due uscite diverse di uno stesso passo di Claude): non girano mai insieme, e
+ * possono dare lo stesso nome ai loro dati (review B7).
+ */
+function exclusive(a: string, b: string): boolean {
+  const x = a.split("/");
+  const y = b.split("/");
+  let i = 0;
+  while (i < x.length && i < y.length && x[i] === y[i]) i++;
+  if (i === 0 || i >= x.length || i >= y.length) return false;
+  const branch = (seg: string) => !/^\d+$/.test(seg) && !/^(forEach|repeat)\[\d+\]$/.test(seg) && seg !== "onLimit";
+  return branch(x[i]!) && branch(y[i]!);
+}
+
+/** Il nome dei dati di un passo (review B7): forma, non una radice dell'inizio, non un «per ogni», non di Claude, unico. */
+function checkStepName(
+  name: string,
+  path: string,
+  seen: { startRoots: Set<string>; loopNames: string[]; claudeKeys: string[]; taskNames: { name: string; path: string }[] },
+  add: Add,
+): void {
+  if (!NAME_RE.test(name)) return add(path, "bad_name", "Il nome può avere solo lettere, cifre e «_», e non comincia con una cifra.");
+  if (seen.startRoots.has(name)) return add(path, "bad_name", `«${name}» è già un dato dell'inizio: scegli un altro nome.`);
+  if (seen.loopNames.includes(name)) return add(path, "bad_name", `«${name}» è l'elemento di un «Per ogni»: scegli un altro nome.`);
+  if (seen.claudeKeys.some((k) => k === name || k.startsWith(`${name}.`)))
+    return add(path, "bad_name", `«${name}» è già un campo di un passo di Claude: scegli un altro nome.`);
+  if (seen.taskNames.some((t) => t.name === name && t.path !== path && !exclusive(t.path, path)))
+    add(path, "bad_name", `Un altro passo usa già il nome «${name}».`);
+}
+
 /** Una chiave che deve esserci in questo punto, del tipo giusto. */
 function checkKey(key: string, scope: Scope, path: string, add: Add, type?: FieldType): void {
   const f = scope.fields.get(key);
@@ -452,9 +509,14 @@ function checkKey(key: string, scope: Scope, path: string, add: Add, type?: Fiel
 
 /** Wilco 4.1 (D2, D5, D6, D8): i campi del «crea task» ricco. */
 function checkRichTask(step: Extract<Step, { kind: "createTask" }>, scope: Scope, path: string, ctx: ValidateContext, add: Add): void {
-  if (step.as && !blank(step.as) && !NAME_RE.test(step.as.trim()))
-    add(path, "incomplete", "Il nome dei dati del passo può avere solo lettere, cifre e «_».");
-  if (step.as && RESERVED.some((r) => step.as === r)) add(path, "incomplete", `Il nome «${step.as}» è riservato.`);
+  // D4: un tipo o un campo non più vivi si dicono (il costruttore li mostra «non più disponibili»).
+  if (step.taskTypeId && ctx.taskTypeFields) {
+    const live = ctx.taskTypeFields(step.taskTypeId);
+    if (live === null) add(path, "unknown_ref", "Il tipo di task del passo non c'è più.");
+    else
+      for (const f of step.fields ?? [])
+        if (!blank(f.key) && !live.includes(f.key)) add(path, "unknown_ref", `Il campo «${f.key}» non c'è più nel tipo di task.`);
+  }
   for (const key of [step.parentKey, step.milestoneKey, step.clientKey, ...(step.blockedByKeys ?? [])]) {
     if (key !== null && key !== undefined) {
       if (blank(key)) add(path, "incomplete", "Manca il dato di un riferimento.");

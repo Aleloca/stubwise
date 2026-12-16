@@ -63,6 +63,13 @@ export interface PlanWorld {
   companyLive?(projectId: string, companyId: string): boolean;
   /** Il tipo (`CustomFieldType`) del campo vivo `key` del tipo di task; null = non c'è. */
   taskFieldType?(projectId: string, taskTypeId: string | null, key: string): string | null;
+  /** La task esiste, ma in un altro progetto (review B8): `task_other_project`. */
+  taskInOtherProject?(projectId: string, taskId: string): boolean;
+  /**
+   * Review B1: scrivere valori e legami di una task vuole `tickets.edit` nel
+   * progetto, come dalle rotte. Lancia `forbidden` (→ `permission_lost`).
+   */
+  checkEditTasks?(owner: string, projectId: string): void;
 }
 
 export const personName = (w: PlanWorld, id: string | null) =>
@@ -287,12 +294,27 @@ export function planTask(
   }
   const assignee = resolveAssignee(w, args.assignee, projectId);
   const rich = eff.args as RichTaskArgs;
+  // Review B1: valori e legami si scrivono con `tickets.edit`, come dalle rotte (niente scalata).
+  if ((rich.fields?.length ?? 0) > 0 || rich.parentId || (rich.blockedByIds?.length ?? 0) > 0) {
+    try {
+      w.checkEditTasks?.(owner, projectId);
+    } catch (error) {
+      return refuse(asFailure(w, error, owner));
+    }
+  }
   const refs = planTaskRefs(w, rich, owner, projectId);
   if (!refs.ok) return refs;
   // D5: le date relative (giorni di calendario); `dueDate` vince su `dueInDays`.
   const startDate = rich.startDate ? ruleDate(rich.startDate.anchor, rich.startDate.days) : null;
   if (rich.startDate && startDate === null) return refuse(badDate("l'inizio"));
-  const dueDate = rich.dueDate ? ruleDate(rich.dueDate.anchor, rich.dueDate.days) : dateIn(now, args.dueInDays);
+  // Review B3 (decisione di 46): senza regole `dueInDays` resta com'era (i flussi pubblicati non
+  // cambiano); con una regola sul passo anche `dueInDays` conta i giorni a Roma, lo stesso orologio.
+  const hasRule = !!(rich.startDate || rich.dueDate);
+  const dueDate = rich.dueDate
+    ? ruleDate(rich.dueDate.anchor, rich.dueDate.days)
+    : hasRule && args.dueInDays !== null
+      ? ruleDate(now, args.dueInDays)
+      : dateIn(now, args.dueInDays);
   if (rich.dueDate && dueDate === null) return refuse(badDate("la scadenza"));
   if (startDate && dueDate && startDate > dueDate) {
     return refuse(failed("start_after_due", { code: "startAfterDue" }, "L'inizio viene dopo la scadenza."));
@@ -324,8 +346,14 @@ function planTaskRefs(w: PlanWorld, rich: RichTaskArgs, owner: string, projectId
   if (taskTypeId && w.taskTypeLive && !w.taskTypeLive(projectId, taskTypeId)) {
     return refuse(failed("invalid_input", { code: "taskTypeGone" }, "Il tipo di task del passo non c'è più."));
   }
-  const tasks = [...(rich.parentId !== null && rich.parentId !== undefined ? [rich.parentId] : []), ...(rich.blockedByIds ?? [])];
+  // Review B6: i bloccanti senza doppioni e senza il padre (il blocco del padre si eredita già).
+  const parentId = rich.parentId ?? null;
+  const blockedByIds = [...new Set(rich.blockedByIds ?? [])].filter((id) => id !== parentId);
+  const tasks = [...(parentId !== null ? [parentId] : []), ...blockedByIds];
   for (const id of tasks) {
+    if (id !== "" && w.taskInOtherProject?.(projectId, id)) {
+      return refuse(failed("task_other_project", { code: "taskOtherProject" }, "Una task indicata dal passo è di un altro progetto."));
+    }
     if (id === "" || (w.taskVisible && !w.taskVisible(owner, projectId, id))) {
       return refuse(failed("task_not_found", { code: "taskNotFound" }, "Una task indicata dal passo (padre o bloccante) non c'è o non è di questo progetto."));
     }
@@ -340,7 +368,7 @@ function planTaskRefs(w: PlanWorld, rich: RichTaskArgs, owner: string, projectId
   }
   return {
     ok: true,
-    plan: { taskTypeId, parentId: rich.parentId ?? null, milestoneId, blockedByIds: rich.blockedByIds ?? [], clientId },
+    plan: { taskTypeId, parentId, milestoneId, blockedByIds, clientId },
   };
 }
 
