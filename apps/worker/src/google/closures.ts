@@ -90,7 +90,7 @@ export type Resolution = { target: string; confidence: "high" | "low" };
 /**
  * Le regole della confidenza in più, uguali nei tre prompt che la chiedono
  * (classificazione, rilettura, backfill; 10 dic 2026, misurato su Stucchi e
- * su WIL2 «Organizzato per mercoledì alle 10»: senza un perché la confidenza
+ * su BRV2 «Organizzato per mercoledì alle 10»: senza un perché la confidenza
  * oscillava del 25-30% anche su casi chiari). `reason` viene PRIMA di
  * `confidence` nella forma della risposta, così il modello ragiona prima di
  * scegliere; gli schemi Zod non lo dichiarano, quindi lo scartano: non si

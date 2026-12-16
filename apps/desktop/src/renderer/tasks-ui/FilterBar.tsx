@@ -77,9 +77,9 @@ const KEYS: Record<Criterion, (keyof FilterCriteria)[]> = {
   department: ["departmentIds"],
   size: ["sizes"],
   milestone: ["milestoneIds"],
-  // Le aziende e il loro ruolo (Wilco 3, D6) stanno nello stesso chip.
+  // Le aziende e il loro ruolo (Sviluppo prodotti, fetta 3, D6) stanno nello stesso chip.
   client: ["clientIds", "clientRoles"],
-  // Il tipo neutro e il tipo di task del progetto (Wilco 1a, D7) stanno nello stesso chip.
+  // Il tipo neutro e il tipo di task del progetto (Sviluppo prodotti, fetta 1a, D7) stanno nello stesso chip.
   type: ["types", "taskTypeIds"],
   priority: ["priorities"],
   stalled: ["stalled"],
@@ -415,7 +415,7 @@ export function FilterBar({
   // I clienti di progetto (4 dic 2026): sono di UN progetto, il criterio c'è solo con un progetto.
   const clientsResult = useProjectClients(singleProjectId ?? "", { includeArchived: true }).data;
   const clients = clientsResult && clientsResult.ok ? clientsResult.items : [];
-  // I tipi di task del progetto (Wilco 1a, D7): come i clienti, solo dentro un progetto; gli archiviati con l'etichetta.
+  // I tipi di task del progetto (Sviluppo prodotti, fetta 1a, D7): come i clienti, solo dentro un progetto; gli archiviati con l'etichetta.
   const taskTypesResult = useProjectTaskTypes(singleProjectId ?? "", { includeArchived: true }).data;
   const taskTypes = taskTypesResult && taskTypesResult.ok ? taskTypesResult.items : [];
   const taskTypeLabel = (x: { name: string; archivedAt: string | null }) =>
@@ -594,7 +594,7 @@ export function FilterBar({
     ),
     client: () => (
       <>
-        {/* Il ruolo (Wilco 3, D6): le task la cui azienda ne ha almeno uno; vale anche per un'azienda aggiunta dopo. */}
+        {/* Il ruolo (Sviluppo prodotti, fetta 3, D6): le task la cui azienda ne ha almeno uno; vale anche per un'azienda aggiunta dopo. */}
         <MenuGroup label={t("clients.field.rolesLabel")}>
           {PROJECT_COMPANY_ROLES.map((r) => (
             <CheckItem

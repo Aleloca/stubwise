@@ -4,7 +4,7 @@ import { liveCustomFieldValues } from "./customFieldValues";
 import { installFakeServer, serverTask, TICKET_ID } from "./fakeServer";
 import { toTask } from "./tasks";
 
-// I valori dei campi sulle task contro il server (Wilco 1c): le rotte, i
+// I valori dei campi sulle task contro il server (Sviluppo prodotti, fetta 1c): le rotte, i
 // rifiuti nella forma del prototipo, e una vista di un server di prima (senza
 // `customFields`) che li legge vuoti.
 
@@ -62,7 +62,7 @@ describe("valori dei campi nella build app", () => {
     expect(await liveCustomFieldValues.confirmTaskFieldDrafts(TICKET_ID)).toEqual({ ok: false, error: "forbidden" });
   });
 
-  it("Wilco 1d, traguardi: i valori dal traguardo (un server di prima li dà vuoti), le rotte dei campi e la storia", async () => {
+  it("Sviluppo prodotti, fetta 1d, traguardi: i valori dal traguardo (un server di prima li dà vuoti), le rotte dei campi e la storia", async () => {
     const M = "99999999-9999-4999-8999-999999999999";
     const mb = `/api/milestones/${M}`;
     const milestone = (customFields?: unknown[]) => ({

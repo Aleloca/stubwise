@@ -88,11 +88,11 @@ export const projectSettings: typeof Fake.projectSettings = partialNamespace<
   ...liveProjectRepositories,
   // Clienti di progetto (fetta 2 di clienti e cartelle del Drive, 4 dic 2026).
   ...liveProjectClients,
-  // Tipi di task del progetto (Wilco 1a, 14 dic 2026).
+  // Tipi di task del progetto (Sviluppo prodotti, fetta 1a, 14 dic 2026).
   ...liveProjectTaskTypes,
-  // Campi personalizzati (Wilco 1b, 14 dic 2026).
+  // Campi personalizzati (Sviluppo prodotti, fetta 1b, 14 dic 2026).
   ...liveCustomFields,
-  // Valori dei campi sulle task (Wilco 1c).
+  // Valori dei campi sulle task (Sviluppo prodotti, fetta 1c).
   ...liveCustomFieldValues,
   // API pubbliche, fetta 1: le chiavi API del progetto.
   ...liveProjectApiKeys,

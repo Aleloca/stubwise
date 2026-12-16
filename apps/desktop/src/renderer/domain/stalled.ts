@@ -36,7 +36,7 @@ export function stallOf(task: Task, ctx: StallContext): Stall | null {
     const blocker = ctx.tasksById.get(id)!;
     return { id, family: ctx.familyOf(blocker), since: blocker.lastActivityAt };
   });
-  // Wilco 2 (D2/D8): dopo i diretti, il bloccante aperto ereditato da un antenato (come il server).
+  // Sviluppo prodotti, fetta 2 (D2/D8): dopo i diretti, il bloccante aperto ereditato da un antenato (come il server).
   const all = [...ctx.tasksById.values()];
   const inherited = openBlockerOf(task.id, all, (t) => ctx.familyOf(t));
   if (inherited && !blockers.some((b) => b.id === inherited.blockerId)) {

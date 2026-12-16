@@ -20,7 +20,7 @@ import { recordChange, type ChangeInput } from "./change-log.js";
 import { projectObject } from "./project-settings-log.js";
 
 /**
- * Le definizioni dei campi personalizzati di un progetto (Wilco 1b, 14 dic
+ * Le definizioni dei campi personalizzati di un progetto (Sviluppo prodotti, fetta 1b, 14 dic
  * 2026; invariante `docs/invariants/custom-fields.md`).
  * - Leggere: ogni membro. Scrivere: `project.settings.manage` (lo controlla la
  *   rotta). Un gruppo o un campo di un altro progetto nell'URL è 404.

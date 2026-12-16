@@ -122,9 +122,9 @@ export interface TaskListParams {
   assigneeIds?: string[];
   /** Il cliente di progetto (4 dic 2026); `none` = senza cliente. */
   clientIds?: string[];
-  /** Il ruolo dell'azienda della task (Wilco 3): almeno uno di questi. */
+  /** Il ruolo dell'azienda della task (Sviluppo prodotti, fetta 3): almeno uno di questi. */
   clientRoles?: ("client" | "supplier" | "partner")[];
-  /** Il tipo di task del progetto (Wilco 1a); `none` = senza tipo di progetto. */
+  /** Il tipo di task del progetto (Sviluppo prodotti, fetta 1a); `none` = senza tipo di progetto. */
   taskTypeIds?: string[];
   text?: string;
   stalled?: boolean;
@@ -135,7 +135,7 @@ export interface ProjectClientItem {
   id: string;
   name: string;
   archivedAt: string | null;
-  /** I ruoli (Wilco 3); assenti da un server di prima, che ha solo clienti. */
+  /** I ruoli (Sviluppo prodotti, fetta 3); assenti da un server di prima, che ha solo clienti. */
   roles?: string[];
 }
 
@@ -164,7 +164,7 @@ export interface TaskItem {
   requestId?: string | null;
   /** Il cliente di progetto (4 dic 2026); assente da un server di prima. */
   client?: { id: string; name: string; archived?: boolean; roles?: string[] } | null;
-  /** Il tipo di task del progetto (Wilco 1a); assente da un server di prima. */
+  /** Il tipo di task del progetto (Sviluppo prodotti, fetta 1a); assente da un server di prima. */
   taskType?: { id: string; name: string; archived?: boolean } | null;
 }
 
@@ -187,7 +187,7 @@ export interface TaskPatchBody {
   plannedWeek?: string | null;
   /** Il cliente di progetto (4 dic 2026): uno vivo dello stesso progetto, o null per toglierlo. */
   clientId?: string | null;
-  /** Il tipo di task del progetto (Wilco 1a): uno vivo dello stesso progetto (porta la task ad attività), o null. */
+  /** Il tipo di task del progetto (Sviluppo prodotti, fetta 1a): uno vivo dello stesso progetto (porta la task ad attività), o null. */
   taskTypeId?: string | null;
 }
 
@@ -497,7 +497,7 @@ export interface CreateTicketParams {
   priority?: TicketPriority;
   assigneeId?: string;
   labels?: string[];
-  /** Il tipo di task del progetto (Wilco 1a), solo con `type: task`. */
+  /** Il tipo di task del progetto (Sviluppo prodotti, fetta 1a), solo con `type: task`. */
   taskTypeId?: string;
 }
 
@@ -1166,7 +1166,7 @@ export class StubwiseClient {
     return page.items;
   }
 
-  /** I tipi di task di un progetto, archiviati compresi (Wilco 1a): i tool li risolvono per nome. */
+  /** I tipi di task di un progetto, archiviati compresi (Sviluppo prodotti, fetta 1a): i tool li risolvono per nome. */
   async listProjectTaskTypes(projectId: string): Promise<ProjectTaskTypeItem[]> {
     const page = await this.request<{ items: ProjectTaskTypeItem[] }>(`/api/projects/${projectId}/task-types`, { query: { archived: "include" } });
     return page.items;

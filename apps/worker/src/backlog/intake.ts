@@ -388,7 +388,7 @@ async function closeOriginTicket(
   lang: Language,
   onBlocked: (blockerId: string) => void,
 ): Promise<void> {
-  // Wilco 2 (D4, C2; review della #220, B5): PRIMA si guarda se la chiusura può avvenire. Con un
+  // Sviluppo prodotti, fetta 2 (D4, C2; review della #220, B5): PRIMA si guarda se la chiusura può avvenire. Con un
   // bloccante aperto il ticket d'origine resta aperto, e niente commento «spostato nel backlog» né
   // legame d'origine: lo dice il log del job.
   const blocker = await openBlockerOf(tx, ticket.id);

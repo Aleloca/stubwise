@@ -235,7 +235,7 @@ export async function runMailProposalActions(tx: DbOrTx, input: MailProposalActi
           const patch = validTicketPatch(a.patch);
           if (!patch) throw new MailActionFailed("invalid_action");
           const r = await patchTicket(tx, { ticketId, actorId: input.actorId, patch });
-          // Wilco 2 (D4): con un bloccante aperto lo stato non cambia; l'azione fallisce come le altre rifiutate.
+          // Sviluppo prodotti, fetta 2 (D4): con un bloccante aperto lo stato non cambia; l'azione fallisce come le altre rifiutate.
           if (!r.ok) throw new MailActionFailed(r.error === "blocked_by_open" ? "blocked_by_open" : "target_gone");
         } else {
           await addSystemComment(tx, {

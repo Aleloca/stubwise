@@ -4,8 +4,8 @@ import { customFieldGroups, customFields, driveFolders, projectClients } from ".
 import { seedTicket, startTestDb, type TestDb } from "./testing.js";
 
 /**
- * Migrazione 0271 (Wilco 3, 15 dic 2026, piano
- * `docs/plans/2026-12-15-wilco-3-aziende-plan.md`): i RUOLI delle aziende del
+ * Migrazione 0271 (Sviluppo prodotti, fetta 3, 15 dic 2026, piano
+ * `docs/plans/2026-12-15-sviluppo-prodotti-3-aziende-plan.md`): i RUOLI delle aziende del
  * progetto (D1, D2) e il tipo di campo `company` (D7).
  */
 let t: TestDb;

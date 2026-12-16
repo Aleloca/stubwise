@@ -134,7 +134,7 @@ export async function confirmClosure(id: string): Promise<ClosureWriteResult> {
   if (task) {
     const to = doneStatusId(task.projectId);
     if (!to || familyOf(task) === "closed") return { ok: false, reason: "changed" };
-    // Wilco 2 (review della #220, D3): una task bloccata non si chiude, come `revalidateTarget` del server.
+    // Sviluppo prodotti, fetta 2 (review della #220, D3): una task bloccata non si chiude, come `revalidateTarget` del server.
     if (openBlockerOf(task.id, state.tasks, familyOf)) return { ok: false, reason: "changed" };
     const from = task.statusId;
     c.previous = { statusId: from };

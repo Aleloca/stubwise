@@ -5,7 +5,7 @@ import { dataEvents, projects, projectTaskTypes, taskFilters, tickets } from "./
 import { seedKeyWebhook, startTestDb, type TestDb } from "./testing.js";
 
 /**
- * Migrazione 0265 (tipi di task per progetto, Wilco 1a, 14 dic 2026):
+ * Migrazione 0265 (tipi di task per progetto, sviluppo prodotti, fetta 1a, 14 dic 2026):
  * `project_task_types`, `tickets.task_type_id` con la FK COMPOSTA sul
  * progetto, il trigger che azzera il tipo quando `type` non è `task`, e
  * `taskType` fra i campi pubblici del trigger dei webhook.

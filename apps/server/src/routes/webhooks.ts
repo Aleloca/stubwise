@@ -645,7 +645,7 @@ export async function webhookRoutes(instance: FastifyInstance): Promise<void> {
               // transazione, ma solo quella il cui UPDATE tocca davvero la riga
               // (ticket non ancora done/closed) inserisce il commento di
               // sistema — mai duplicati.
-              // Wilco 2 (D4): il merge o la chiusura della PR sono FATTI già avvenuti su GitHub: il
+              // Sviluppo prodotti, fetta 2 (D4): il merge o la chiusura della PR sono FATTI già avvenuti su GitHub: il
               // blocco vero non li ferma (lo stato non deve mentire).
               await allowBlockedTransitions(tx);
               const updated = await tx
@@ -882,7 +882,7 @@ export async function webhookRoutes(instance: FastifyInstance): Promise<void> {
             .select({ status: ticketStatusSql })
             .from(tickets)
             .where(eq(tickets.id, ticket.id));
-          // Wilco 2 (D4): tutte le PR mergiate è un FATTO già avvenuto: il blocco vero non lo ferma.
+          // Sviluppo prodotti, fetta 2 (D4): tutte le PR mergiate è un FATTO già avvenuto: il blocco vero non lo ferma.
           await allowBlockedTransitions(tx);
           const [reached] = await tx
             .update(tickets)

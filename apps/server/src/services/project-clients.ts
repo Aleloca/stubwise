@@ -31,7 +31,7 @@ import { recordChange, type ChangeInput } from "./change-log.js";
  * - Creare un cliente crea la sua cartella sotto «Clienti» nella STESSA
  *   transazione, sotto il lock del Drive del progetto: due clienti creati
  *   insieme non fanno due «Clienti».
- * - Wilco 3 (15 dic 2026): sono le AZIENDE del progetto, con i RUOLI
+ * - sviluppo prodotti, fetta 3 (15 dic 2026): sono le AZIENDE del progetto, con i RUOLI
  *   (cliente, fornitore, partner; almeno uno, in ordine canonico). La
  *   cartella nasce sotto la radice del PRIMO ruolo («Clienti», «Fornitori»,
  *   «Partner»); cambiare i ruoli dopo non la sposta (D3).

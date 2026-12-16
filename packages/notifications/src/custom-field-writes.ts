@@ -15,8 +15,8 @@ import {
 import { userIdsWithPermission } from "./project-access.js";
 
 /**
- * I valori dei campi personalizzati sulle task (Wilco 1c, 14 dic 2026; piano
- * `docs/plans/2026-12-14-wilco-1c-valori-plan.md`, invariante
+ * I valori dei campi personalizzati sulle task (Sviluppo prodotti, fetta 1c, 14 dic 2026; piano
+ * `docs/plans/2026-12-14-sviluppo-prodotti-1c-valori-plan.md`, invariante
  * `docs/invariants/custom-fields.md`).
  *
  * - Una task ha i campi VIVI dei gruppi del suo tipo di progetto (D4). Un
@@ -34,8 +34,8 @@ import { userIdsWithPermission } from "./project-access.js";
  *   (`custom_field_changed`); il webhook esce dal trigger della 0267, anche
  *   lui solo sul confermato (D11).
  *
- * **Traguardi (Wilco 1d, 15 dic 2026, piano
- * `docs/plans/2026-12-14-wilco-1d-traguardi-plan.md`).** Le stesse regole su un
+ * **Traguardi (Sviluppo prodotti, fetta 1d, 15 dic 2026, piano
+ * `docs/plans/2026-12-14-sviluppo-prodotti-1d-traguardi-plan.md`).** Le stesse regole su un
  * BERSAGLIO (`CustomFieldTarget`): un traguardo ha i campi vivi dei gruppi
  * vivi `applies_to = 'milestone'` del suo progetto (D2). Ordine dei lock
  * M → F (D4): la riga del traguardo `FOR NO KEY UPDATE`, che non ferma la FK
@@ -43,14 +43,14 @@ import { userIdsWithPermission } from "./project-access.js";
  * `milestone_events` (D5); nessun webhook (D6, i trigger della 0268 guardano
  * solo le task).
  *
- * **Persona e tabella (Wilco 1e, 15 dic 2026, piano
- * `docs/plans/2026-12-14-wilco-1e-tabella-persona-plan.md`).** Una persona in
+ * **Persona e tabella (Sviluppo prodotti, fetta 1e, 15 dic 2026, piano
+ * `docs/plans/2026-12-15-sviluppo-prodotti-1e-tabella-persona-plan.md`).** Una persona in
  * un campo (o in una cella) è una persona ATTIVA con accesso al progetto, mai
  * Claude né una chiave (D1); quella che il valore ha già resta valida. Le viste
  * mascherano gli id col segnaposto di chi guarda (D2), e la storia di una
  * tabella porta i conteggi delle righe, non le righe (D6).
  *
- * **Spostato qui dal server (Wilco 4.1, D7, 16 dic 2026):** lo scrittore lo
+ * **Spostato qui dal server (Sviluppo prodotti, fetta 4.1, D7, 16 dic 2026):** lo scrittore lo
  * usano anche le automazioni del worker (`createTask` ricco) e lo userà il
  * lavoro di Claude della 4b. Il server lo ri-esporta
  * (`apps/server/src/services/custom-field-values.ts`): nessuna rotta cambia.
@@ -60,7 +60,7 @@ export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type FieldRow = typeof customFields.$inferSelect;
 type ValueRow = typeof customFieldValues.$inferSelect;
 
-/** Di chi sono i valori: una task o un traguardo (Wilco 1d, D3). */
+/** Di chi sono i valori: una task o un traguardo (Sviluppo prodotti, fetta 1d, D3). */
 export type CustomFieldTarget = { kind: "task"; id: string } | { kind: "milestone"; id: string };
 
 export type ValueErrorCode = "unknown_field" | "field_archived" | "invalid_value" | "unknown_option" | "no_draft" | "person_not_allowed";
@@ -247,7 +247,7 @@ const check = (field: FieldRow, value: unknown, current: unknown, key: string, o
 };
 
 /**
- * Le aziende NUOVE dei valori (Wilco 3, D8), in UNA query: vive, dello STESSO
+ * Le aziende NUOVE dei valori (Sviluppo prodotti, fetta 3, D8), in UNA query: vive, dello STESSO
  * progetto della task o del traguardo, col ruolo del campo o della colonna
  * (cella per cella). Lette `FOR SHARE`: un'archiviazione o un cambio di ruoli
  * concorrente aspetta la fine di questa scrittura (come i tipi di task, review
@@ -311,7 +311,7 @@ export async function writeFieldValues(
 }
 
 /**
- * La stessa scrittura dentro la transazione del chiamante (Wilco 4.1, D6 e
+ * La stessa scrittura dentro la transazione del chiamante (Sviluppo prodotti, fetta 4.1, D6 e
  * P1): la task o il traguardo creati nella stessa transazione nascono coi
  * loro valori (un evento solo dei webhook, il `task.created`).
  */

@@ -165,7 +165,7 @@ describe("TaskList: il cliente in blocco (4 dic 2026)", () => {
   });
 });
 
-describe("TaskList: il tipo di task del progetto (Wilco 1a)", () => {
+describe("TaskList: il tipo di task del progetto (Sviluppo prodotti, fetta 1a)", () => {
   it("la colonna «Type» c'è se una task ha un tipo, col nome (anche archiviato); in blocco si mette il tipo", async () => {
     renderWithData(<Harness projectId="prj-mkx" onOpen={vi.fn()} />, { personId: "p-giulia" });
     await waitFor(() => expect(rows().length).toBeGreaterThan(2));

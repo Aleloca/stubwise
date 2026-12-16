@@ -7,7 +7,7 @@ import type { BuilderState } from "./context";
 const NONE: AutomationCustomFields = { task: [], milestone: [] };
 
 /**
- * I dati del progetto che il costruttore usa (Wilco 4.1): i campi
+ * I dati del progetto che il costruttore usa (Sviluppo prodotti, fetta 4.1): i campi
  * personalizzati come dati dell'inizio (D3), i tipi di task e le aziende vivi
  * per i selettori di «crea task» (D6). Una generale non ne ha (D8). Letture
  * accessorie: finché caricano, o se non rispondono, sono vuote.

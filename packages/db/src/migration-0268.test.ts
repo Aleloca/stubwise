@@ -5,7 +5,7 @@ import { customFieldGroups, customFields, customFieldValues, dataEvents, milesto
 import { seedKeyWebhook, startTestDb, type TestDb } from "./testing.js";
 
 /**
- * Migrazione 0268 (valori dei campi sui traguardi, Wilco 1d, 15 dic 2026):
+ * Migrazione 0268 (valori dei campi sui traguardi, sviluppo prodotti, fetta 1d, 15 dic 2026):
  * la stessa tabella della 1c con `milestone_id` (uno e un solo bersaglio), la
  * FK composta sul progetto in cascata, la storia `milestone_events` (D5) e
  * nessun webhook per i traguardi (D6).

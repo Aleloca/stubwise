@@ -22,7 +22,7 @@ export const DRIVE_FILES: DriveFile[] = [
   ...VRD_FILES,
 ];
 
-/** Le cartelle native del Drive (4 dic 2026): AUD, e da Wilco 3 i fornitori di MKX. */
+/** Le cartelle native del Drive (4 dic 2026): AUD, e da sviluppo prodotti, fetta 3 i fornitori di MKX. */
 export const DRIVE_FOLDERS: DriveFolder[] = [...AUD_FOLDERS, ...MKX_FOLDERS];
 
 /** In ordine di tempo. */

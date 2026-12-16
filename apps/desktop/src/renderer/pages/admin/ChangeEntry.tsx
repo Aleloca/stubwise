@@ -503,7 +503,7 @@ export function ChangeEntry({
   const [open, setOpen] = useState(false);
   const detailsId = useId();
   const values = valuesOf(entry);
-  // I ruoli di un'azienda (Wilco 3, review della #221, D7): «Client → Client · Supplier», coi ruoli tradotti.
+  // I ruoli di un'azienda (Sviluppo prodotti, fetta 3, review della #221, D7): «Client → Client · Supplier», coi ruoli tradotti.
   const rolesLine =
     entry.params.rolesBefore !== undefined && entry.params.rolesAfter !== undefined
       ? `${rolesWords(t, entry.params.rolesBefore)} → ${rolesWords(t, entry.params.rolesAfter)}`

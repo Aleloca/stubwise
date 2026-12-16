@@ -3,7 +3,7 @@ import { setAppClientForTests } from "./client";
 import { liveCustomFields } from "./customFields";
 import { installFakeServer, PROJECT_ID } from "./fakeServer";
 
-// I campi personalizzati contro il server (Wilco 1b, Task 5): le rotte del
+// I campi personalizzati contro il server (Sviluppo prodotti, fetta 1b, Task 5): le rotte del
 // contratto, i rifiuti nella forma della pagina, e ciò che questa versione non
 // conosce (un tipo di campo o un bersaglio di un server più nuovo) saltato.
 
@@ -35,9 +35,9 @@ describe("campi personalizzati nella build app", () => {
               fields: [
                 serverField(),
                 serverField({ id: "99999999-9999-4999-8999-999999999999", key: "futuro", type: "vendor", config: {} }),
-                // Wilco 3: un campo «azienda» col suo ruolo si legge.
+                // Sviluppo prodotti, fetta 3: un campo «azienda» col suo ruolo si legge.
                 serverField({ id: "99999999-9999-4999-8999-999999999994", key: "fornitore", type: "company", config: { role: "supplier" } }),
-                // Wilco 1e: una tabella si legge; una con una colonna di un tipo che non conosce si salta.
+                // Sviluppo prodotti, fetta 1e: una tabella si legge; una con una colonna di un tipo che non conosce si salta.
                 serverField({ id: "99999999-9999-4999-8999-999999999998", key: "righe", type: "table", config: { columns: [{ id: "99999999-9999-4999-8999-999999999997", key: "nome", label: "Nome", type: "text" }] } }),
                 serverField({ id: "99999999-9999-4999-8999-999999999996", key: "altre", type: "table", config: { columns: [{ id: "99999999-9999-4999-8999-999999999995", key: "fv", label: "Fv", type: "vendor" }] } }),
               ],

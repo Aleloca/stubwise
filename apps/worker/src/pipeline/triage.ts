@@ -570,7 +570,7 @@ export async function runTriage(deps: TriageDeps, job: AiJob): Promise<TriageOut
       // duplicateOf è sempre valorizzato qui (validato nel loop sopra).
       const target = duplicateOf as Ticket;
       // Commento + chiusura del ticket nella stessa transazione: o il
-      // ticket risulta chiuso CON la spiegazione, o niente. Wilco 2 (review
+      // ticket risulta chiuso CON la spiegazione, o niente. Sviluppo prodotti, fetta 2 (review
       // della #220, B5): PRIMA si guarda il blocco vero; con un bloccante
       // aperto il duplicato resta aperto, senza il commento «duplicato di»,
       // e lo dice il log del job col motivo.

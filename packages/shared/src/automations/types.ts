@@ -67,7 +67,7 @@ export type AutomationTrigger =
         /** Q5 = a *(M)*: una richiesta diventata task (la task vale anche come «creata»). */
         | "request_converted"
         | "milestone_reached"
-        /** Wilco 4.1 (D4): un traguardo nuovo, non nato chiuso. */
+        /** Sviluppo prodotti, fetta 4.1 (D4): un traguardo nuovo, non nato chiuso. */
         | "milestone_created"
         | "mail_received";
       filter?: Condition;
@@ -117,7 +117,7 @@ export type ProjectTarget =
 export type PersonTarget = { personId: string } | { personRef: string } | { projectRole: string };
 
 /**
- * Una data relativa (Wilco 4.1, D5): la data del dato `from` (una chiave di
+ * Una data relativa (Sviluppo prodotti, fetta 4.1, D5): la data del dato `from` (una chiave di
  * tipo data; un istante vale il suo giorno a Europe/Rome) o `"now"` (il
  * giorno dell'esecuzione), più `days` giorni di CALENDARIO (P2).
  */
@@ -127,7 +127,7 @@ export interface DateRule {
 }
 
 /**
- * Il valore iniziale di un campo personalizzato (Wilco 4.1, D6): un modello
+ * Il valore iniziale di un campo personalizzato (Sviluppo prodotti, fetta 4.1, D6): un modello
  * (`value`, con `{{…}}`; testo, numero, data, l'id di un'opzione o di
  * un'azienda, convertito secondo il tipo del campo; vuoto = nessun valore)
  * o una persona.
@@ -148,7 +148,7 @@ export type Step =
       milestoneRef: string | null;
       approval: Approval;
       /**
-       * Wilco 4.1 (D2): il nome dei dati che il passo scrive per chi viene
+       * Sviluppo prodotti, fetta 4.1 (D2): il nome dei dati che il passo scrive per chi viene
        * dopo (`<as>.id`, `<as>.codice`, `<as>.inizio`… `TASK_OUTPUT_FIELDS`).
        * Assente o vuoto: nessun dato.
        */

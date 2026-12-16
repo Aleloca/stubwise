@@ -13,7 +13,7 @@ import { PROJECT_COMPANY_ROLES } from "../company-roles.js";
 
 export const clientContactKindSchema = z.enum(CLIENT_CONTACT_KINDS);
 
-/** Il ruolo di un'azienda del progetto (Wilco 3, D1). */
+/** Il ruolo di un'azienda del progetto (Sviluppo prodotti, fetta 3, D1). */
 export const projectCompanyRoleSchema = z.enum(PROJECT_COMPANY_ROLES);
 /**
  * L'insieme dei ruoli in scrittura: un elenco qualunque. La regola (almeno uno,
@@ -39,7 +39,7 @@ export const projectClientSchema = z.object({
   /** La cartella dell'azienda nel Drive, sotto la radice del suo primo ruolo («Clienti», «Fornitori», «Partner»). */
   rootFolderId: z.uuid(),
   /**
-   * I ruoli (Wilco 3), in ordine canonico. Additivo: un server di prima ha solo
+   * I ruoli (Sviluppo prodotti, fetta 3), in ordine canonico. Additivo: un server di prima ha solo
    * clienti, quindi il default dice il vero. Stringhe, non l'enum (review della
    * #221, D12): un client più vecchio deve poter tenere un ruolo che non conosce
    * e rimandarlo intatto (`readerSchema` lo trasformerebbe in `__unknown__`).
@@ -71,7 +71,7 @@ export type AddProjectClientContactInput = z.input<typeof addProjectClientContac
 export const createProjectClientBodySchema = z.object({
   name: projectClientNameSchema,
   responsibleUserId: z.uuid().nullable().optional(),
-  /** Assente = `["client"]`, come prima della Wilco 3. */
+  /** Assente = `["client"]`, come prima della fetta 3 dello sviluppo prodotti. */
   roles: projectCompanyRolesInputSchema.optional(),
   contacts: z.array(addProjectClientContactBodySchema).max(50).optional(),
 });
@@ -80,7 +80,7 @@ export type CreateProjectClientInput = z.input<typeof createProjectClientBodySch
 export const updateProjectClientBodySchema = z.object({
   name: projectClientNameSchema.optional(),
   responsibleUserId: z.uuid().nullable().optional(),
-  /** L'insieme intero, non vuoto (Wilco 3, D4). Cambiarlo non sposta la cartella. */
+  /** L'insieme intero, non vuoto (Sviluppo prodotti, fetta 3, D4). Cambiarlo non sposta la cartella. */
   roles: projectCompanyRolesInputSchema.optional(),
 });
 export type UpdateProjectClientInput = z.input<typeof updateProjectClientBodySchema>;

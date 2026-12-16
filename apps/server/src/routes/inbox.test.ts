@@ -833,7 +833,7 @@ describe("POST /api/inbox/:id/actions/:action", () => {
     expect((await readJob(jobId))?.status).toBe("queued");
   });
 
-  it("Wilco 2 (review della #220, B7): relaunch su una task bloccata: 409 blocked_by_open, la card resta", async () => {
+  it("Sviluppo prodotti, fetta 2 (review della #220, B7): relaunch su una task bloccata: 409 blocked_by_open, la card resta", async () => {
     const ticketId = await seedTicket();
     const blockerId = await seedTicket();
     await db.insert(ticketLinks).values({ sourceTicketId: blockerId, targetTicketId: ticketId, kind: "blocks" });

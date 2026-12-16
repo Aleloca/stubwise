@@ -1,4 +1,4 @@
-# Wilco 3 · Aziende del progetto con ruoli e campo «azienda» — piano
+# Sviluppo prodotti, fetta 3 · Aziende del progetto con ruoli e campo «azienda» — piano
 
 > **Per chi esegue:** si lavora task per task. Ogni correzione parte da un
 > test rosso o da una mutazione rossa. I test si lanciano per file, a pochi
@@ -29,12 +29,12 @@
 - l'accesso delle aziende a Stubwise (anti-obiettivo, registro «Portale
   clienti»).
 
-**Design:** `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, §G,
+**Design:** `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, §G,
 decisione 11 del maintainer, «Domande chiuse» («Aziende» nella UI, l'API
 pubblica resta `client`/`clientId») e «Correzioni dalla revisione». Regole di
 partenza: `docs/invariants/project-clients.md` e
 `docs/invariants/custom-fields.md`. Dal registro dei rimandi entrano qui due
-voci della Wilco 1a e una della 1b (vedi D12).
+voci della fetta 1a dello sviluppo prodotti e una della 1b (vedi D12).
 
 ## Cosa c'è oggi, letto nel codice
 
@@ -125,7 +125,7 @@ in `GET /api/tasks`, nei filtri salvati e nella barra dei filtri del desktop.
 
 **D7 · Il tipo di campo «azienda».** *Proposta:*
 - `company` entra in `CUSTOM_FIELD_TYPES` e in `CUSTOM_COLUMN_TYPES` (anche
-  colonna di tabella: il foglio del budget di Wilco ha un fornitore per riga);
+  colonna di tabella: il foglio del budget di un prodotto ha un fornitore per riga);
   il CHECK `custom_fields_type_chk` si allarga nella stessa 0271;
 - `config.role` facoltativo (`client` | `supplier` | `partner`): il campo
   accetta solo le aziende con quel ruolo; senza, tutte;

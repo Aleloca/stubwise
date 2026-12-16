@@ -371,7 +371,7 @@ async function processJobRegistered(
   notifyOpts: { publicUrl?: string; projectName: string; publish?: PublishFn },
   cancel: { signal: AbortSignal } | undefined,
 ): Promise<void> {
-  // Wilco 2 (D5): una task con un bloccante aperto (suo o di un antenato) non si lavora. Il job va
+  // Sviluppo prodotti, fetta 2 (D5): una task con un bloccante aperto (suo o di un antenato) non si lavora. Il job va
   // `held` con la ragione `blocked`; lo riaccoda il tick del worker quando il bloccante si chiude.
   if (await openBlockerOf(deps.db, ticketId)) {
     await holdJobWithReason(deps, job, "[stubwise] la task ha un bloccante aperto → job in pausa, riparte quando si chiude", "blocked");

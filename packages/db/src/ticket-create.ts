@@ -68,19 +68,19 @@ export interface TicketRowInput {
   effort?: number | null;
   milestoneId?: string | null;
   dueDate?: string | null;
-  /** Wilco 4.1 (D5): la data di inizio, nell'INSERT (il CHECK vuole inizio ≤ scadenza). */
+  /** Sviluppo prodotti, fetta 4.1 (D5): la data di inizio, nell'INSERT (il CHECK vuole inizio ≤ scadenza). */
   startDate?: string | null;
   /** Fetta 2: il lunedì della settimana pianificata. */
   plannedWeek?: string | null;
   /** Area 7: l'esecuzione che la crea (l'origine si DERIVA a lettura da qui). */
   automationRunId?: string | null;
   /**
-   * Il tipo di task del progetto (Wilco 1a), già validato da chi chiama: nella
+   * Il tipo di task del progetto (Sviluppo prodotti, fetta 1a), già validato da chi chiama: nella
    * riga dell'INSERT, così `task.created` lo porta già (review della #215).
    */
   taskTypeId?: string | null;
   /**
-   * L'azienda del progetto (Wilco 3, D12), già validata da chi chiama: nella
+   * L'azienda del progetto (Sviluppo prodotti, fetta 3, D12), già validata da chi chiama: nella
    * riga dell'INSERT, così `task.created` la porta già (come il tipo).
    */
   clientId?: string | null;

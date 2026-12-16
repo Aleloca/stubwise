@@ -23,7 +23,7 @@ Fetta 3 di «API pubbliche» (design
   un'istanza senza webhook non accumula righe, e un webhook acceso dopo non
   riceve il passato.
 
-- **Una task nata coi suoi valori fa UN evento, `task.created`** (Wilco 4.1,
+- **Una task nata coi suoi valori fa UN evento, `task.created`** (Sviluppo prodotti, fetta 4.1,
   0272): i valori dei campi scritti nella transazione che crea la task (il
   «crea task» delle automazioni) non fanno un `task.updated` in più, perché il
   `data` del `task.created` si costruisce all'invio e li porta già. Quindi

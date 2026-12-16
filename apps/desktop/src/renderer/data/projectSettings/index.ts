@@ -114,7 +114,7 @@ export {
 } from "./clients";
 // Chiavi API del progetto (API pubbliche, fetta 1).
 export { listProjectApiKeys } from "./apiKeys";
-// Tipi di task del progetto (Wilco 1a, 14 dic 2026).
+// Tipi di task del progetto (Sviluppo prodotti, fetta 1a, 14 dic 2026).
 export {
   archiveProjectTaskType,
   createProjectTaskType,
@@ -122,7 +122,7 @@ export {
   reorderProjectTaskTypes,
   updateProjectTaskType,
 } from "./taskTypes";
-// Campi personalizzati (Wilco 1b, 14 dic 2026).
+// Campi personalizzati (Sviluppo prodotti, fetta 1b, 14 dic 2026).
 export {
   archiveCustomField,
   archiveCustomFieldGroup,
@@ -134,7 +134,7 @@ export {
   updateCustomField,
   updateCustomFieldGroup,
 } from "./customFields";
-// Wilco 1c: i valori dei campi sulle task.
+// Sviluppo prodotti, fetta 1c: i valori dei campi sulle task.
 export {
   confirmTaskFieldDrafts,
   discardTaskFieldDrafts,

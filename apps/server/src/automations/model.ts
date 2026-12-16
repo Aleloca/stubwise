@@ -97,8 +97,8 @@ export async function canManage(db: Db | Tx, viewer: Viewer, projectId: string |
 }
 
 /**
- * Il codice di un'automazione col prefisso di progetto attuale: dopo WIL2 →
- * NEW, «WIL2-A3» è «NEW-A3» (il cambio riscrive i codici, gli alias tengono
+ * Il codice di un'automazione col prefisso di progetto attuale: dopo BRV2 →
+ * NEW, «BRV2-A3» è «NEW-A3» (il cambio riscrive i codici, gli alias tengono
  * vivi i link, 10 dic 2026). Le generali (`AUT-<n>`) non hanno progetto.
  */
 export async function currentAutomationCode(db: Db | Tx, code: string): Promise<string> {
@@ -300,7 +300,7 @@ export async function configErrorsOf(db: Db | Tx, a: Pick<AutomationRecord, "pro
     },
     departmentSees: (departmentId, projectId) => world.departmentRecipients(departmentId, projectId).length > 0,
     available: AUTOMATION_W41_AVAILABILITY,
-    // Wilco 4.1 (D3): i campi personalizzati del progetto sono dati dell'inizio.
+    // Sviluppo prodotti, fetta 4.1 (D3): i campi personalizzati del progetto sono dati dell'inizio.
     customFields: await automationCustomFieldsOf(db, a.projectId),
     // Review D4: un tipo archiviato o un campo che il tipo non ha più si dicono.
     taskTypeFields: (id) => typeFields.get(id) ?? null,

@@ -194,7 +194,7 @@ describe("create_ticket", () => {
     expect(client.createTicket).not.toHaveBeenCalled();
   });
 
-  it("Wilco 1a: un tipo di task ATTIVO per nome va col ticket; su un bug, archiviato o sconosciuto è un errore, nessun ticket", async () => {
+  it("Sviluppo prodotti, fetta 1a: un tipo di task ATTIVO per nome va col ticket; su un bug, archiviato o sconosciuto è un errore, nessun ticket", async () => {
     const client = makeClient();
     client.getProjectBySlug.mockResolvedValue(fakeProject({ slug: "acme" }));
     client.listProjectTaskTypes.mockResolvedValue([

@@ -1,4 +1,4 @@
-# Wilco 1c · Valori dei campi personalizzati sulle task — piano
+# Sviluppo prodotti, fetta 1c · Valori dei campi personalizzati sulle task — piano
 
 > **Per chi esegue:** si lavora task per task. Ogni correzione parte da un
 > test rosso o da una mutazione rossa. I test si lanciano per file, a pochi
@@ -18,7 +18,7 @@ girano sul finto e sul vero.
 (E), chi SCRIVE le bozze (Claude su task senza codice, 4b), la ricerca sui
 valori (decisione del design: niente in v1).
 
-**Design:** `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, §B,
+**Design:** `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, §B,
 §J («Valori dei campi con uno stato… va previsto già nello schema della
 1c»), «Domande chiuse», «Correzioni dalla revisione». **Definizioni:**
 `docs/invariants/custom-fields.md` (1b).
@@ -83,7 +83,7 @@ ritoccata durante l'implementazione (sotto, approvata da 46). In più:
   - Consiglio: `PATCH /api/tasks/:ticketId/fields` con
     `{ values: [{ key, value }] }` (1–100 voci, chiavi distinte); solo le
     chiavi mandate cambiano. La chiave è stabile e unica fra i campi vivi
-    del bersaglio (1b), ed è come l'app Wilco li legge. Tutto o niente: una
+    del bersaglio (1b), ed è come l'app esterna li legge. Tutto o niente: una
     voce non valida è 400 con la chiave (`invalid_value`,
     `unknown_option`, `unknown_field`, `field_archived`).
   - Permesso: `tickets.edit` sulla task, come la PATCH (`onTicket`).
@@ -113,7 +113,7 @@ ritoccata durante l'implementazione (sotto, approvata da 46). In più:
     schema è «contenuto non fidato»: dentro la vista, la regola di
     `mcp-parity.test.ts` avrebbe marcato non fidata ogni azione delle task.
   - Anche nell'elenco `GET /api/tasks`: UNA query per pagina (come i
-    clienti). È la lettura «in blocco» che serve all'app Wilco.
+    clienti). È la lettura «in blocco» che serve all'app esterna.
 - **D6 · Bozze: scriverle, confermarle, scartarle.**
   - Consiglio:
     - **scrivere una bozza** è una funzione del servizio,

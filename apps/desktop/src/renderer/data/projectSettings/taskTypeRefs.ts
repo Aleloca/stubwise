@@ -1,6 +1,6 @@
 import { state } from "../store";
 
-// I tipi di task del progetto letti dalle scritture delle task (Wilco 1a,
+// I tipi di task del progetto letti dalle scritture delle task (Sviluppo prodotti, fetta 1a,
 // 14 dic 2026). Sta a parte da `taskTypes.ts` perché quello importa
 // `common.ts` (la riconferma e il caveau): le mutazioni delle task leggono
 // solo lo stato. Come `clientRefs.ts`.

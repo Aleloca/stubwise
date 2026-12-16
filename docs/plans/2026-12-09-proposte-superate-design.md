@@ -26,7 +26,7 @@ Delle 12 proposte aperte (`email_proposals.status = 'proposed'`):
    «fatto» era stata classificata quando la proposta non esisteva ancora, e
    non ha trovato niente da chiudere. Nessuna mail successiva arriverà.
    Casi:
-   - follow-up Wilco (`26085c7b`): mail delle 13:22 classificata alle 17:31;
+   - follow-up Brevia (`26085c7b`): mail delle 13:22 classificata alle 17:31;
      la risposta del titolare delle 13:37 era stata letta alle 16:20;
    - Accessi trion (`628bdb35`), riclassificata il 7 dic dopo la scelta del
      progetto: la risposta del 4 dic sera era già stata letta;

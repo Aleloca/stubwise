@@ -1141,7 +1141,7 @@ export const TASK_AREAS = [
   "tasks",
   "task",
   "activity",
-  // Wilco 1c (review della #217, K1): col tipo cambiano i campi della task e i loro valori.
+  // Sviluppo prodotti, fetta 1c (review della #217, K1): col tipo cambiano i campi della task e i loro valori.
   "taskFields",
   "taskFieldDrafts",
   "stalled",
@@ -1282,7 +1282,7 @@ export function useOptimistic<TVars, TData>(
 
 /**
  * Una patch che tocca il tipo (di progetto o neutro, che lo toglie) cambia il
- * conteggio delle task di un tipo (Wilco 1a, review della #215): si rilegge.
+ * conteggio delle task di un tipo (Sviluppo prodotti, fetta 1a, review della #215): si rilegge.
  */
 const taskTypesTouched = (patch: TaskPatch): readonly string[] =>
   patch.taskTypeId !== undefined || patch.type !== undefined ? ["projectTaskTypes"] : [];
@@ -1312,7 +1312,7 @@ export function useTaskCount(criteria: FilterCriteria, enabled = true) {
 }
 
 export function useCreateTask() {
-  // Una task nata con un tipo cambia il conteggio del tipo (Wilco 1a, review della #215).
+  // Una task nata con un tipo cambia il conteggio del tipo (Sviluppo prodotti, fetta 1a, review della #215).
   return useWrite(api.createTask, [...TASK_AREAS, "projectTaskTypes"]);
 }
 

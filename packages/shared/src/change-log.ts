@@ -139,12 +139,12 @@ export const CHANGE_LOG_TYPES = [
   settings9c("project.client_archived"),
   settings9c("project.client_contact_added"),
   settings9c("project.client_contact_removed"),
-  // Tipi di task del progetto (Wilco 1a, 14 dic 2026): la sezione «Task types».
+  // Tipi di task del progetto (Sviluppo prodotti, fetta 1a, 14 dic 2026): la sezione «Task types».
   settings9c("project.task_type_created"),
   settings9c("project.task_type_updated"),
   settings9c("project.task_type_archived"),
   settings9c("project.task_types_reordered"),
-  // Campi personalizzati (Wilco 1b, 14 dic 2026): la sezione «Fields».
+  // Campi personalizzati (Sviluppo prodotti, fetta 1b, 14 dic 2026): la sezione «Fields».
   settings9c("project.field_group_created"),
   settings9c("project.field_group_updated"),
   settings9c("project.field_group_archived"),

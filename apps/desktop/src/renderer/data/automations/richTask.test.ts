@@ -7,7 +7,7 @@ import { state } from "../store";
 import type { AutomationFlow, Step } from "../types";
 
 /**
- * Wilco 4.1 nel prototipo (la specifica): l'inizio «traguardo creato» (D4), i
+ * Sviluppo prodotti, fetta 4.1 nel prototipo (la specifica): l'inizio «traguardo creato» (D4), i
  * dati nuovi dell'inizio (D3), i dati in uscita (D2) e il «crea task» ricco
  * (D5, D6), come il worker (`executor-w4.test.ts`, `consumer-w4.test.ts`).
  */
@@ -47,7 +47,7 @@ afterEach(async () => {
   resetViewerGrants();
 });
 
-describe("Wilco 4.1 nel prototipo", () => {
+describe("Sviluppo prodotti, fetta 4.1 nel prototipo", () => {
   it("il flusso 1 in piccolo: dal traguardo creato, fasi in catena, tipo, azienda, valori, blocco e padre", async () => {
     const id = await make({
       trigger: { kind: "stubwise", event: "milestone_created" },
@@ -70,10 +70,10 @@ describe("Wilco 4.1 nel prototipo", () => {
         task("c", { title: "Sotto-attività", parentKey: "fase2.id" }),
       ],
     });
-    const m = await createMilestone(MKX, { name: "VIT14", dueDate: "2027-04-01" });
+    const m = await createMilestone(MKX, { name: "PRD14", dueDate: "2027-04-01" });
     await idle();
     const [run] = runsOf(id);
-    expect(run).toMatchObject({ status: "done", title: "VIT14" });
+    expect(run).toMatchObject({ status: "done", title: "PRD14" });
     const [f1, f2, sub] = tasksOfRun(run!.id);
     expect(f1).toMatchObject({ startDate: "2027-04-01", dueDate: "2027-04-08", milestoneId: m.id });
     expect(f2).toMatchObject({ startDate: "2027-04-08", dueDate: "2027-04-29", taskTypeId: "ptt-mkx-brief", clientId: "pcl-mkx-vetreria", milestoneId: m.id });
@@ -133,7 +133,7 @@ describe("Wilco 4.1 nel prototipo", () => {
       }),
     );
     const id = await make({ trigger: { kind: "stubwise", event: "milestone_created" }, titleTemplate: "{{traguardo.nome}}", steps });
-    await createMilestone(MKX, { name: "VIT15", dueDate: "2027-01-01" });
+    await createMilestone(MKX, { name: "PRD15", dueDate: "2027-01-01" });
     await idle();
     const [run] = runsOf(id);
     expect(run!.status).toBe("done");

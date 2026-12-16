@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createStubwiseClient } from "../index.js";
 
-// I valori dei campi personalizzati di un traguardo e la sua storia (Wilco 1d, 15 dic 2026).
+// I valori dei campi personalizzati di un traguardo e la sua storia (Sviluppo prodotti, fetta 1d, 15 dic 2026).
 
 const M = "7f1c2a1e-0000-4000-8000-0000000000d1";
 const F = "7f1c2a1e-0000-4000-8000-0000000000c2";

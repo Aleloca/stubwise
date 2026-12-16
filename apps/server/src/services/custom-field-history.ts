@@ -5,17 +5,17 @@ import type { SessionUser } from "../auth/session.js";
 import { hiddenFor } from "./people-known.js";
 
 /**
- * La resa A LETTURA di un `custom_field_changed` (Wilco 1c, D8), condivisa
+ * La resa A LETTURA di un `custom_field_changed` (Sviluppo prodotti, fetta 1c, D8), condivisa
  * dalla storia della task e da quella del traguardo (1d, D5): le opzioni per
  * etichetta dalla config di oggi (gli id non si riusano e le opzioni non si
  * eliminano), il resto com'è; etichetta, tipo e conferma della bozza dal
  * payload, cioè come erano al momento del cambio.
  *
- * Wilco 1e (D6): una persona è il suo id, col segnaposto di chi guarda se non
+ * Sviluppo prodotti, fetta 1e (D6): una persona è il suo id, col segnaposto di chi guarda se non
  * la conosce (la pagina la risolve coi nomi che ha); una tabella è il numero
  * delle righe (`fromRows`/`toRows`: il payload non porta le righe).
  *
- * Wilco 3 (review della #221, B3): un'azienda col suo NOME, letto a lettura in
+ * Sviluppo prodotti, fetta 3 (review della #221, B3): un'azienda col suo NOME, letto a lettura in
  * UNA query come le opzioni (D9: le aziende non si mascherano; un'azienda
  * archiviata ha il suo nome di oggi, una che non c'è più resta il suo id).
  */

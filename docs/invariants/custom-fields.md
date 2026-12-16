@@ -1,7 +1,7 @@
 # Campi personalizzati: definizioni e valori (14 dic 2026)
 
-Wilco, fetta 1b (design `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`
-§B, piano `docs/plans/2026-12-14-wilco-1b-campi-plan.md`). Migrazione
+Sviluppo prodotti, fetta 1b (design `docs/plans/2026-12-14-sviluppo-prodotti-design.md`
+§B, piano `docs/plans/2026-12-14-sviluppo-prodotti-1b-campi-plan.md`). Migrazione
 `packages/db/drizzle/0266_custom_fields.sql`, schemi e regole condivise
 `packages/shared/src/schemas/custom-fields.ts`, servizio
 `apps/server/src/services/custom-fields.ts`, rotte
@@ -10,7 +10,7 @@ Wilco, fetta 1b (design `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md
 `packages/db/src/migration-0266.test.ts`.
 
 I VALORI sulle task sono della fetta 1c (piano
-`docs/plans/2026-12-14-wilco-1c-valori-plan.md`): migrazione
+`docs/plans/2026-12-14-sviluppo-prodotti-1c-valori-plan.md`): migrazione
 `packages/db/drizzle/0267_custom_field_values.sql`, regola condivisa
 `packages/shared/src/schemas/custom-field-values.ts`, servizio
 `apps/server/src/services/custom-field-values.ts`, rotte
@@ -204,7 +204,7 @@ la 1d.
 
 ## I valori sui traguardi (1d)
 
-Piano `docs/plans/2026-12-14-wilco-1d-traguardi-plan.md` (15 dic 2026). Le
+Piano `docs/plans/2026-12-14-sviluppo-prodotti-1d-traguardi-plan.md` (15 dic 2026). Le
 regole dei valori sulle task valgono uguali; qui solo ciò che cambia.
 
 ### Una tabella, un bersaglio per riga
@@ -281,7 +281,7 @@ regole dei valori sulle task valgono uguali; qui solo ciò che cambia.
 
 ## Persona e tabella (1e)
 
-Wilco 1e (15 dic 2026, piano `docs/plans/2026-12-15-wilco-1e-tabella-persona-plan.md`,
+Sviluppo prodotti, fetta 1e (15 dic 2026, piano `docs/plans/2026-12-15-sviluppo-prodotti-1e-tabella-persona-plan.md`,
 decisioni D1–D12 approvate da 46, D4 nella scelta B). Due tipi nuovi, su
 task e traguardi, con le regole sopra; la migrazione 0269 tocca solo il CHECK
 dei tipi.
@@ -350,9 +350,9 @@ definizioni falliscono sull'intero progetto. Rollback d'immagine NON sicuro
 finché esistono campi di quei tipi; la pulizia (perde i loro valori, in
 cascata) è nella voce del deploy-log.
 
-## Azienda (Wilco 3)
+## Azienda (Sviluppo prodotti, fetta 3)
 
-Piano `docs/plans/2026-12-15-wilco-3-aziende-plan.md` (D7–D9, D13), regole
+Piano `docs/plans/2026-12-15-sviluppo-prodotti-3-aziende-plan.md` (D7–D9, D13), regole
 delle aziende in `docs/invariants/project-clients.md`.
 
 - `company` è un tipo di campo e di colonna di una tabella. Il valore (o la
@@ -388,7 +388,7 @@ scendere si tolgono (coi loro valori), poi i CHECK tornano come nella 0269
 (`custom_fields_type_chk` senza `company`) e `project_clients_roles_chk` va
 via con la colonna `roles`. Le query sono nella voce del deploy-log.
 
-## I valori alla creazione (Wilco 4.1, 16 dic 2026)
+## I valori alla creazione (Sviluppo prodotti, fetta 4.1, 16 dic 2026)
 
 - **Lo scrittore sta in `@stubwise/notifications`** (`custom-field-writes.ts`):
   `writeFieldValues` e la variante dentro la transazione del chiamante,

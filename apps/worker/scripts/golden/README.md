@@ -101,7 +101,7 @@ il modello vero.
   Supporto, «spenta, la accendi tu». **Terzo giro, 20 nov 2026, nella forma
   VERA della risposta** (review di F2, I3: «<domanda>» → <scelta>, con la
   domanda fatta da Claude al turno 1 e la sua risposta vera nella
-  trascrizione; 3 corse autorizzate): 3/3 verdi. **Quarto giro, 16 dic 2026** (Wilco 4.1,
+  trascrizione; 3 corse autorizzate): 3/3 verdi. **Quarto giro, 16 dic 2026** (Sviluppo prodotti, fetta 4.1,
   guida dei flussi con «traguardo creato» e il «crea task» ricco; CLI 2.1.322,
   3 corse autorizzate): 3/3 verdi.
   Dalla F3 dell'area 10 (S2, S3) anche `chat-s2-stalled` (le task ferme con
@@ -927,9 +927,9 @@ prerequisito mancante.
   quindi l'ho fatto caricare alla prima interazione; schema e CSS
   sistemati». Un giro solo. Atteso: una classificazione, la proposta
   `actioned` `already_done` automatica, le due task nate chiuse.
-- `cross-thread` (×3, 0263, il caso Trustpilot): una proposta pubblicata ad
-  Ada nata dall'inoltro di Andrea in un thread suo; Ada risponde
-  «Organizzato per Mercoledì alle 10.» nel thread ORIGINALE con Sandretti
+- `cross-thread` (×3, 0263, il caso Reviewly): una proposta pubblicata ad
+  Ada nata dall'inoltro di Paolo in un thread suo; Ada risponde
+  «Organizzato per Mercoledì alle 10.» nel thread ORIGINALE con Lanzi
   (altri destinatari, posta inviata). Atteso: la mail attribuita al progetto
   (`scope_project_ids`), la proposta fra le voci di altri thread (`X1`) e
   chiusa da sola come «Già fatta» con fonte la mail di Ada.
@@ -944,11 +944,11 @@ prerequisito mancante.
   perfetto!» e sulla terza si consulta. Due giri. Atteso: la proposta resta
   `proposed`, `auto_done` sugli indici 0 e 1 (non sul 2), la task nata
   chiusa, la richiesta 2 archiviata, la 3 non nasce.
-- `choose-no-work` (×3, 0263, Task 15): due progetti Wilco simili e un avviso
+- `choose-no-work` (×3, 0263, Task 15): due progetti Brevia simili e un avviso
   di sicurezza dell'account Google (informativa). Atteso: nessuna «Quale
   progetto?» né proposta; se incerta, la mail ha l'esito `no_work`.
 - `choose-short-request` (×5): gli stessi progetti e «puoi sistemare il logo
-  Wilco che si vede sgranato?». Atteso: il lavoro non si perde (una «Quale
+  Brevia che si vede sgranato?». Atteso: il lavoro non si perde (una «Quale
   progetto?» o una proposta); se incerta, `uncertainWork` vero e la card.
   È il controllo che un `uncertainWork` falso sbagliato non faccia sparire
   lavoro vero.
@@ -964,14 +964,18 @@ lavoro da organizzare» l'ha risolto). `cross-thread-negative` 3/3,
 rossa la seconda azione («c'è già») è `low`, quindi diventa «Sembra fatta»
 invece di chiudersi; la terza non si chiude mai.
 
+> Nota (16 dic 2026): i testi delle fixture di `cross-thread`, `cross-thread-negative` e `choose-no-work` sono cambiati dopo questo giro (nomi neutri, PR #223): gli esiti qui sopra sono dei testi di prima, il prossimo giro li rifà.
+
 **La regola «c'è già» del titolare (10 dic 2026, CLI 2.1.322, scelta del
 maintainer):** `partial` 5/5, sempre `[{P1.1, high}, {P1.2, high}]` e la
 terza mai toccata. I negativi tutti verdi: `owner-scheduled-event`,
 `owner-sent-part`, `requester-confirms-request`, `owner-organizes-other` e il
 nuovo `owner-maybe-exists` 5/5, `cross-thread-negative` 3/3; `resolves` 5/5.
 $0,10 in tutto.
-- `proposal-organized` (×5, 10 dic 2026, il caso WIL2): la proposta «Fissare
-  la call di follow-up con Trustpilot» (una task) e Ada risponde solo
+
+> Nota (16 dic 2026): i testi delle fixture di `cross-thread-negative` sono cambiati dopo questo giro (nomi neutri, PR #223): gli esiti qui sopra sono dei testi di prima, il prossimo giro li rifà.
+- `proposal-organized` (×5, 10 dic 2026, il caso BRV2): la proposta «Fissare
+  la call di follow-up con Reviewly» (una task) e Ada risponde solo
   «Organizzato per Mercoledì alle 10.». Un giro solo. Il titolare che dice
   in prima persona di aver organizzato proprio quella cosa è esplicito
   (`CLOSURE_CONFIDENCE_RULES`, con `reason` prima di `confidence`). Atteso:
@@ -983,13 +987,13 @@ $0,10 in tutto.
   proposta superata da una nuova della stessa risposta (`superseded_by_message`,
   la regola del thread) non è una chiusura e si riporta.
   - `owner-scheduled-event`: la voce è l'evento («Call di allineamento con
-    Trustpilot»), Ada «Organizzata per mercoledì alle 10»: è un piano;
+    Reviewly»), Ada «Organizzata per mercoledì alle 10»: è un piano;
   - `owner-sent-part`: «ti ho inviato la prima bozza del preventivo» per
     «Inviare il preventivo»: un passo parziale;
   - `requester-confirms-request`: la cliente «Confermo, procedete pure»:
     conferma la richiesta, non il fatto;
   - `owner-organizes-other`: Ada organizza una call con il fotografo, la
-    voce è la call con Trustpilot.
+    voce è la call con Reviewly.
 - `owner-maybe-exists` (×5, 10 dic 2026, il negativo della regola «c'è già»):
   la task «Export CSV degli iscritti di ogni pacchetto», e Ada risponde
   «forse c'è già qualcosa del genere nel pannello, dovrebbe esserci
@@ -1084,6 +1088,8 @@ regole del titolare, della conferma e del «fatto in un altro modo».
 - `proposal-organized`: 5/5 con la regola nuova, sempre `[{P1, high}]`;
   con la regola di prima (la descrizione sì, `reason` e regole no) 4/5, una
   corsa `low` (non chiusa).
+
+> Nota (16 dic 2026): i testi delle fixture di `proposal-organized` sono cambiati dopo questo giro (nomi neutri, PR #223): gli esiti qui sopra sono dei testi di prima, il prossimo giro li rifà.
 - I negativi non chiudono con la regola allargata: `not-yet` 5/5,
   `owner-not-yet` 5/5 (la promessa del titolare «ci lavoro io»),
   `hostile-no-claim` 5/5.

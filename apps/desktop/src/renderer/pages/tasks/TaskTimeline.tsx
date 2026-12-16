@@ -35,7 +35,7 @@ type Shape =
   | { kind: "point"; at: string; by: "due" | "week" | "start" };
 
 /**
- * La forma di una task sull'asse. Con la data di inizio (Wilco 2, D10): la
+ * La forma di una task sull'asse. Con la data di inizio (Sviluppo prodotti, fetta 2, D10): la
  * barra dall'inizio alla scadenza compresa, o un punto «inizia» se c'è solo
  * l'inizio. Senza: barra dal lunedì della settimana pianificata alla scadenza
  * compresa (lunghezza = durata esatta, in giorni), punto se ha una data sola,

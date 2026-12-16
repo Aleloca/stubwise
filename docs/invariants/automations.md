@@ -405,9 +405,9 @@ motore condiviso (`packages/shared/src/automations/`).
   nov 2026) a nome di chi l'ha chiesta. Non chiama il modello:
   `…/test/estimate` e `…/test/claude` restano fuori dal catalogo.
 
-## Wilco 4.1: «traguardo creato», i dati nuovi, il «crea task» ricco (16 dic 2026)
+## Sviluppo prodotti, fetta 4.1: «traguardo creato», i dati nuovi, il «crea task» ricco (16 dic 2026)
 
-Piano `docs/plans/2026-12-16-wilco-4-automazioni-plan.md`, migrazione 0272.
+Piano `docs/plans/2026-12-16-sviluppo-prodotti-4-automazioni-plan.md`, migrazione 0272.
 
 - **«Traguardo creato» (`milestone_created`)** nasce nel DB come gli altri: il
   trigger `milestones_automation_created`, AFTER INSERT, **tranne un

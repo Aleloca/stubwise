@@ -59,7 +59,7 @@ const ALL: IntegrationTarget[] = [
       // Area 11, F6: i gesti di Claude sulla doc.
       "product-claude-actions",
       "task-delete",
-      // Wilco 1d: la pagina del traguardo.
+      // Sviluppo prodotti, fetta 1d: la pagina del traguardo.
       "milestone-page",
       "chat",
       ...CHAT_LATER_FEATURES,
@@ -144,7 +144,7 @@ describe("isIntegrated", () => {
         "feature:automations-f3",
         // Area 7, fetta 4: generali, sorgenti webhook, «avvia un'altra».
         "feature:automations-f4",
-        // Wilco 4.1: «traguardo creato» e «crea task» ricco.
+        // Sviluppo prodotti, fetta 4.1: «traguardo creato» e «crea task» ricco.
         "feature:automations-w41",
         // Area 8, fetta 1: le PR aperte (la sezione Releases, senza rilasci né ambienti).
         "projectSection:releases",
@@ -198,9 +198,9 @@ describe("isIntegrated", () => {
         "projectSettings:members",
         // Clienti di progetto (fetta 2 di clienti e cartelle del Drive, 4 dic 2026).
         "projectSettings:clients",
-        // Wilco 1a: i tipi di task del progetto.
+        // Sviluppo prodotti, fetta 1a: i tipi di task del progetto.
         "projectSettings:task-types",
-        // Wilco 1b: i campi personalizzati.
+        // Sviluppo prodotti, fetta 1b: i campi personalizzati.
         "projectSettings:fields",
         // API pubbliche, fetta 1: le chiavi API (progetto e Amministrazione).
         "projectSettings:api-keys",
@@ -310,7 +310,7 @@ describe("isIntegrated", () => {
         "feature:product-claude-actions",
         // Fetta 3.0 della chat: «Elimina task».
         "feature:task-delete",
-        // Wilco 1d: la pagina del traguardo.
+        // Sviluppo prodotti, fetta 1d: la pagina del traguardo.
         "feature:milestone-page",
         // Area 4, fetta 1: la Chat fra persone (le fette dopo restano spente).
         "destination:chat",
@@ -356,7 +356,7 @@ describe("isIntegrated", () => {
     );
   });
 
-  it("Wilco 1d: la pagina di un traguardo ha la sua funzione, accesa nella build app (review della #218, K1)", () => {
+  it("Sviluppo prodotti, fetta 1d: la pagina di un traguardo ha la sua funzione, accesa nella build app (review della #218, K1)", () => {
     vi.stubEnv("VITE_STUBWISE_BUILD", "app");
     const of = integrationTargetOf("/p/MKX/milestones/ms-mkx-1");
     expect(of).toEqual({ target: { kind: "feature", name: "milestone-page" }, titleKey: "overview.milestones.page.kicker" });
@@ -381,7 +381,7 @@ describe("isIntegrated", () => {
     expect(landingSearch()).toEqual({});
   });
 
-  it("le Automations della build app hanno il perimetro della Wilco 4.1 (`automations-w41` accesa, sopra la F4)", () => {
+  it("le Automations della build app hanno il perimetro della fetta 4.1 dello sviluppo prodotti (`automations-w41` accesa, sopra la F4)", () => {
     expect(automationAvailability()).toBeUndefined();
     vi.stubEnv("VITE_STUBWISE_BUILD", "app");
     expect(isIntegrated({ kind: "feature", name: "automations-f2" })).toBe(true);

@@ -263,9 +263,9 @@ describe("modificare, archiviare, contatti", () => {
   });
 });
 
-// Wilco 3 (15 dic 2026, piano `docs/plans/2026-12-15-wilco-3-aziende-plan.md`):
+// Sviluppo prodotti, fetta 3 (15 dic 2026, piano `docs/plans/2026-12-15-sviluppo-prodotti-3-aziende-plan.md`):
 // le AZIENDE del progetto con i ruoli (D1–D5).
-describe("Wilco 3: le aziende con i ruoli", () => {
+describe("Sviluppo prodotti, fetta 3: le aziende con i ruoli", () => {
   const rootOf = async (folderId: string) => {
     const [folder] = await t.db.select().from(driveFolders).where(eq(driveFolders.id, folderId));
     const [parent] = await t.db.select().from(driveFolders).where(eq(driveFolders.id, folder!.parentId!));

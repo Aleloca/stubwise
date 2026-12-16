@@ -6,7 +6,7 @@ import { buildApp } from "../app.js";
 import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
 
 /**
- * Wilco 1d (review della #218, B3, decisione di 46): l'«Annulla» di un
+ * Sviluppo prodotti, fetta 1d (review della #218, B3, decisione di 46): l'«Annulla» di un
  * traguardo creato da Claude è `deleteMilestone`, che porterebbe via in
  * cascata i valori dei campi e la storia scritti DOPO dalle persone. Se il
  * traguardo ha valori confermati o voci di storia, l'inverso si rifiuta come

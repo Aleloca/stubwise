@@ -72,7 +72,7 @@ export type EngineInput =
       /** La motivazione per l'interfaccia (B1). */
       why?: ReasonCode;
       /**
-       * Wilco 4.1 (D2): i dati di ciò che il passo ha fatto, relativi al suo
+       * Sviluppo prodotti, fetta 4.1 (D2): i dati di ciò che il passo ha fatto, relativi al suo
        * nome (`as`): il motore li scrive come `<as>.<chiave>`. Un passo senza
        * nome li ignora.
        */

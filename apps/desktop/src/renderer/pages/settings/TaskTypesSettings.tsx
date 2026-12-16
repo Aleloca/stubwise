@@ -17,8 +17,8 @@ import { dangerSolidButton, primaryButton, quietButton, secondaryButton } from "
 import { SettingsFrame } from "./SettingsFrame";
 import { ViewOnlyLine } from "./ViewOnly";
 
-// Progetto → Settings → Task types (Wilco 1a, 14 dic 2026; piano
-// `docs/plans/2026-12-14-wilco-1a-tipi-task-plan.md`, Task 8): i tipi di task
+// Progetto → Settings → Task types (Sviluppo prodotti, fetta 1a, 14 dic 2026; piano
+// `docs/plans/2026-12-14-sviluppo-prodotti-1a-tipi-task-plan.md`, Task 8): i tipi di task
 // del progetto, sottotipi dell'«attività». Ogni membro li legge; chi gestisce
 // le impostazioni li aggiunge, li rinomina, li riordina e li archivia. Niente
 // elimina e niente riattiva (decisioni di 46, D2 e D3).

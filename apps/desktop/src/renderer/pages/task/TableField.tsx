@@ -8,8 +8,8 @@ import type { Person } from "../../data/types";
 import { inputClass } from "../../tasks-ui/Dialog";
 import { ghostButton, smallPrimary, smallSecondary } from "./parts";
 
-// I campi «tabella» (Wilco 1e, 15 dic 2026; piano
-// `docs/plans/2026-12-15-wilco-1e-tabella-persona-plan.md`, D4 e D10): le
+// I campi «tabella» (Sviluppo prodotti, fetta 1e, 15 dic 2026; piano
+// `docs/plans/2026-12-15-sviluppo-prodotti-1e-tabella-persona-plan.md`, D4 e D10): le
 // colonne VIVE del campo, le righe nell'ordine. Si legge come una tabella; dal
 // telefono (`compact`) ogni riga è una scheda, con l'etichetta della colonna
 // accanto a ogni cella. Si scrive tutta insieme (D7: vince l'ultima scrittura);
@@ -106,7 +106,7 @@ export function TableEditor({
   rows: readonly CustomFieldTableRow[] | null;
   members: Person[];
   nameOf: (personId: string) => string;
-  /** Le aziende di una colonna «azienda» (Wilco 3): il nome e le scelte, col ruolo della colonna. */
+  /** Le aziende di una colonna «azienda» (Sviluppo prodotti, fetta 3): il nome e le scelte, col ruolo della colonna. */
   companies: Pick<ReturnType<typeof useCompanies>, "label" | "choices">;
   saving: boolean;
   onSave: (rows: { id?: string; cells: Record<string, CustomFieldValue> }[]) => Promise<string | null>;
@@ -216,7 +216,7 @@ export function TableEditor({
         );
       }
       case "company":
-        // Wilco 3 (D7, D8): le aziende vive col ruolo della SUA colonna, più quella che la cella ha già.
+        // Sviluppo prodotti, fetta 3 (D7, D8): le aziende vive col ruolo della SUA colonna, più quella che la cella ha già.
         return (
           <select aria-label={label} value={text} onChange={(e) => set(e.target.value)} className={inputClass}>
             <option value="">—</option>

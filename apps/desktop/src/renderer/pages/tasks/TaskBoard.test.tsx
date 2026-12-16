@@ -71,7 +71,7 @@ async function firstTodoCard(): Promise<HTMLElement> {
 }
 
 describe("TaskBoard", () => {
-  it("Wilco 2 (review della #220, D1): spostare da tastiera una task bloccata in una colonna active dice perché, e lo stato resta", async () => {
+  it("Sviluppo prodotti, fetta 2 (review della #220, D1): spostare da tastiera una task bloccata in una colonna active dice perché, e lo stato resta", async () => {
     renderWithData(<Harness projectId="prj-mkx" />, { personId: "p-giulia" });
     await waitFor(() => expect(document.querySelector('[data-card="MKX-14"]')).not.toBeNull());
     const statuses = await listProjectStatuses("prj-mkx");

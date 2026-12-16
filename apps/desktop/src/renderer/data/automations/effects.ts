@@ -110,7 +110,7 @@ function createTask(eff: ActionEffect, env: EffectEnv, owner: string) {
   const p = planTask(eff, a, owner, env.now);
   if (!p.ok) return p.outcome;
   const { plan } = p;
-  // Un traguardo da un dato (Wilco 4.1, D2), o creato da un passo precedente; solo di questo progetto.
+  // Un traguardo da un dato (Sviluppo prodotti, fetta 4.1, D2), o creato da un passo precedente; solo di questo progetto.
   const milestoneRef = plan.milestoneId ?? plan.milestoneCode;
   const milestone = state.milestones.find((m) => m.id === milestoneRef && m.projectId === plan.projectId);
   // D6: valori e legami si controllano PRIMA di creare (il server lo fa in UNA transazione): un rifiuto non lascia niente.
@@ -162,7 +162,7 @@ function createTask(eff: ActionEffect, env: EffectEnv, owner: string) {
   }
 }
 
-/** Aggiunge all'esito i dati in uscita del passo (Wilco 4.1, D2). */
+/** Aggiunge all'esito i dati in uscita del passo (Sviluppo prodotti, fetta 4.1, D2). */
 function withFields(outcome: EffectOutcome, fields: Record<string, unknown>): EffectOutcome {
   return outcome.input.kind === "effect_result" ? { ...outcome, input: { ...outcome.input, fields } } : outcome;
 }

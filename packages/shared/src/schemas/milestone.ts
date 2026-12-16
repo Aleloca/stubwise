@@ -42,7 +42,7 @@ export const milestoneSchema = z.object({
    */
   automationCreated: z.boolean().optional(),
   /**
-   * Wilco 1d (D7): i valori dei campi personalizzati del traguardo (i campi
+   * Sviluppo prodotti, fetta 1d (D7): i valori dei campi personalizzati del traguardo (i campi
    * vivi dei gruppi `milestone`), col confermato e il SEGNALE della bozza; il
    * contenuto della bozza si legge solo da `…/fields/drafts`. Additivo con
    * default: MCP e mobile leggono già i traguardi, e un server di prima non
@@ -107,7 +107,7 @@ export const milestonePatchSchema = z.object({
 export type MilestonePatch = z.infer<typeof milestonePatchSchema>;
 
 /**
- * Una voce della storia di un traguardo (Wilco 1d, D5 decisa da 46,
+ * Una voce della storia di un traguardo (Sviluppo prodotti, fetta 1d, D5 decisa da 46,
  * `GET /api/milestones/:id/activity`). Per ora solo i cambi del CONFERMATO dei
  * campi personalizzati (`field = customField`), resi a lettura come quelli
  * della task: le opzioni per etichetta, le persone dalla maschera.

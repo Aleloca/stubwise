@@ -50,7 +50,7 @@ export interface PlanWorld {
    */
   milestoneNameTaken?(projectId: string, name: string): boolean;
   /**
-   * Wilco 4.1 (D6): i riferimenti di un «crea task» ricco, come li vede il
+   * Sviluppo prodotti, fetta 4.1 (D6): i riferimenti di un «crea task» ricco, come li vede il
    * proprietario. Assenti = non controllare (il chiamante controlla da sé).
    */
   /** Un tipo di task VIVO del progetto. */
@@ -209,7 +209,7 @@ export interface TaskPlan {
   dueDate: string | null;
   /** Il codice del traguardo creato da un passo precedente (`milestoneRef`). */
   milestoneCode: string | null;
-  /** Wilco 4.1 (D6): il «crea task» ricco. */
+  /** Sviluppo prodotti, fetta 4.1 (D6): il «crea task» ricco. */
   taskTypeId: string | null;
   parentId: string | null;
   /** Un traguardo da un dato (`milestoneKey`); vince su `milestoneCode`. */
@@ -221,7 +221,7 @@ export interface TaskPlan {
   fields: { key: string; value: unknown }[];
 }
 
-/** Gli argomenti del «crea task» ricco, come li scrive `describe` (Wilco 4.1). */
+/** Gli argomenti del «crea task» ricco, come li scrive `describe` (Sviluppo prodotti, fetta 4.1). */
 interface RichTaskArgs {
   taskTypeId?: string | null;
   parentId?: string | null;
@@ -241,7 +241,7 @@ const badDate = (which: "start" | "due") =>
   );
 
 /**
- * Il valore di un campo da un modello già compilato (Wilco 4.1, D6): vuoto =
+ * Il valore di un campo da un modello già compilato (Sviluppo prodotti, fetta 4.1, D6): vuoto =
  * nessun valore; un numero, una data o il resto come testo (scelta e azienda
  * sono l'id). `undefined` = non convertibile.
  */

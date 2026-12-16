@@ -24,7 +24,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { consumeAutomationEvents } from "./consumer.js";
 
 /**
- * Wilco 4.1 (D3, D4): i dati nuovi dell'inizio — tipo, traguardo, azienda,
+ * Sviluppo prodotti, fetta 4.1 (D3, D4): i dati nuovi dell'inizio — tipo, traguardo, azienda,
  * date, campi personalizzati CONFERMATI — composti dalle righe vere, e
  * l'inizio «traguardo creato». Anche nei filtri.
  */
@@ -74,13 +74,13 @@ async function field(appliesTo: "milestone" | "task_type", key: string, type: "t
   )[0]!;
 }
 
-describe("Wilco 4.1: i dati nuovi dell'inizio", () => {
+describe("Sviluppo prodotti, fetta 4.1: i dati nuovi dell'inizio", () => {
   it("«traguardo creato» parte col traguardo, la sua data e i campi confermati scritti nella stessa transazione", async () => {
     const a = await automation(flowOn("milestone_created"));
     const owner = await field("milestone", "owner", "text");
     const budget = await field("milestone", "budget", "number");
     await t.db.transaction(async (tx) => {
-      const [m] = await tx.insert(milestones).values({ projectId, name: "VIT14", dueDate: new Date("2027-03-31T23:30:00Z") }).returning();
+      const [m] = await tx.insert(milestones).values({ projectId, name: "PRD14", dueDate: new Date("2027-03-31T23:30:00Z") }).returning();
       await tx.insert(customFieldValues).values([
         { projectId, milestoneId: m!.id, fieldId: owner.id, value: "Olga", updatedAt: new Date() },
         // Una bozza non è un dato dell'inizio.
@@ -90,7 +90,7 @@ describe("Wilco 4.1: i dati nuovi dell'inizio", () => {
     await consumeAutomationEvents({ db: t.db });
     const [run] = await runsOf(a.id);
     const ev = run!.event as { traguardo: Record<string, unknown> };
-    expect(ev.traguardo).toMatchObject({ nome: "VIT14", data: "2027-03-31T23:30:00.000Z", campi: { owner: "Olga" } });
+    expect(ev.traguardo).toMatchObject({ nome: "PRD14", data: "2027-03-31T23:30:00.000Z", campi: { owner: "Olga" } });
     expect(ev.traguardo.id).toMatch(/^[0-9a-f-]{36}$/);
     expect(ev.traguardo.campi).not.toHaveProperty("budget");
   });
@@ -98,7 +98,7 @@ describe("Wilco 4.1: i dati nuovi dell'inizio", () => {
   it("una task chiusa porta tipo, traguardo, azienda coi ruoli, date e campi (una tabella come elenco di celle)", async () => {
     const [type] = await t.db.insert(projectTaskTypes).values({ projectId, name: "Fase · Budget", position: 1 }).returning();
     const fornitori = await field("task_type", "fornitori", "table", type!.id);
-    const [m] = await t.db.insert(milestones).values({ projectId, name: "VIT14" }).returning();
+    const [m] = await t.db.insert(milestones).values({ projectId, name: "PRD14" }).returning();
     const [folder] = await t.db.insert(driveFolders).values({ projectId, name: `F${n++}` }).returning();
     const [company] = await t.db.insert(projectClients).values({ projectId, name: "Vetreria", rootFolderId: folder!.id, roles: ["supplier"] }).returning();
     const a = await automation(flowOn("task_created"));
@@ -112,7 +112,7 @@ describe("Wilco 4.1: i dati nuovi dell'inizio", () => {
     expect(ev.task).toMatchObject({
       id: task!.id,
       tipo: { id: type!.id, nome: "Fase · Budget" },
-      traguardo: { id: m!.id, nome: "VIT14" },
+      traguardo: { id: m!.id, nome: "PRD14" },
       azienda: { id: company!.id, nome: "Vetreria", ruoli: ["supplier"] },
       inizio: "2027-01-08",
       scadenza: "2027-01-29",

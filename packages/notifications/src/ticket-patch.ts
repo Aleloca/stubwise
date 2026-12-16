@@ -55,7 +55,7 @@ export type PatchTicketError =
   | "ticket_not_found"
   | "milestone_cross_project"
   | "invalid_task_type"
-  /** Un bloccante aperto: il ruolo porterebbe la task in active o closed (Wilco 2, D1–D3). */
+  /** Un bloccante aperto: il ruolo porterebbe la task in active o closed (Sviluppo prodotti, fetta 2, D1–D3). */
   | "blocked_by_open";
 
 export type PatchTicketResult =
@@ -212,14 +212,14 @@ export async function patchTicket(
     }
   }
 
-  // Il tipo di task del progetto (Wilco 1a): la regola di `taskTypeWrite`, come su `/api/tasks`.
+  // Il tipo di task del progetto (Sviluppo prodotti, fetta 1a): la regola di `taskTypeWrite`, come su `/api/tasks`.
   const taskType = await taskTypeWrite(tx, current.projectId, current, { taskTypeId: patch.taskTypeId, type: patch.type });
   if (!taskType.ok) return { ok: false, error: taskType.error };
   Object.assign(updates, taskType.set);
 
   if (Object.keys(updates).length === 0 && patch.status === undefined) return { ok: true, ticket: current, events: [] };
 
-  // Wilco 2 (D3): la verifica preventiva del blocco sullo stato che il ruolo raggiungerebbe; l'autorità resta il trigger.
+  // Sviluppo prodotti, fetta 2 (D3): la verifica preventiva del blocco sullo stato che il ruolo raggiungerebbe; l'autorità resta il trigger.
   if (patch.status !== undefined) {
     const [target] = await tx
       .select({ id: statusIdForRole(patch.status) })

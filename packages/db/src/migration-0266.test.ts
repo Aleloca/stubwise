@@ -5,7 +5,7 @@ import { customFieldGroups, customFields, projects, projectTaskTypes } from "./s
 import { startTestDb, type TestDb } from "./testing.js";
 
 /**
- * Migrazione 0266 (definizioni dei campi personalizzati, Wilco 1b, 14 dic
+ * Migrazione 0266 (definizioni dei campi personalizzati, sviluppo prodotti, fetta 1b, 14 dic
  * 2026): `custom_field_groups` (traguardi o un tipo di task del progetto, FK
  * composta) e `custom_fields` (FK composta sul gruppo, chiave e tipo coi loro
  * CHECK). L'unicità della chiave per bersaglio NON è del DB: la tiene il

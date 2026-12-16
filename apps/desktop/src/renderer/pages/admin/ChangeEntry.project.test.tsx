@@ -94,7 +94,7 @@ describe("una voce per gruppo, in inglese e in italiano", () => {
     await waitFor(() => expect(lines()).toEqual(expected.it));
   });
 
-  it("Wilco 3 (review della #221, D7): il cambio dei ruoli di un'azienda, coi ruoli tradotti", async () => {
+  it("Sviluppo prodotti, fetta 3 (review della #221, D7): il cambio dei ruoli di un'azienda, coi ruoli tradotti", async () => {
     as(ROBERTA);
     expect((await projectSettings.updateProjectClient("prj-mkx", "pcl-mkx-vetreria", { roles: ["client", "supplier"] })).ok).toBe(true);
     await openAdminLog(ROBERTA);

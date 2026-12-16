@@ -1,6 +1,6 @@
--- I codici vecchi di un progetto (10 dic 2026): cambiare il codice (WIL2 →
--- NEW) lascia WIL2 come ALIAS, così i link e i riferimenti già scritti
--- (/tasks/WIL2-12, «WIL2-12» in chat e nei doc, le notifiche) continuano ad
+-- I codici vecchi di un progetto (10 dic 2026): cambiare il codice (BRV2 →
+-- NEW) lascia BRV2 come ALIAS, così i link e i riferimenti già scritti
+-- (/tasks/BRV2-12, «BRV2-12» in chat e nei doc, le notifiche) continuano ad
 -- aprire il progetto. Solo additiva: una tabella nuova, i trigger
 -- dell'unicità, la funzione che sceglie un codice libero che salta anche gli
 -- alias, e i trigger che fanno nascere i codici col prefisso attuale.
@@ -99,8 +99,8 @@ BEGIN
 END;
 $$;
 --> statement-breakpoint
--- I codici scritti col prefisso del progetto (rilasci `WIL2-V13`, automazioni
--- `WIL2-A3`, il codice del rilascio nel motivo di una chiusura) nascono col
+-- I codici scritti col prefisso del progetto (rilasci `BRV2-V13`, automazioni
+-- `BRV2-A3`, il codice del rilascio nel motivo di una chiusura) nascono col
 -- prefisso ATTUALE anche se chi li scrive ha letto il codice prima di un
 -- cambio (il push del worker, il giro notturno dopo minuti di run). Un
 -- prefisso che è un alias del progetto stesso diventa il codice attuale.

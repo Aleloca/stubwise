@@ -203,7 +203,7 @@ function sendActionError(
       // bersaglio a mancare, non la proposta a essere già presa.
       return apiError(reply, 409, "target_gone", "The target of this action no longer exists");
     case "blocked_by_open":
-      // Wilco 2 (B7): la task del lavoro ha un bloccante aperto.
+      // Sviluppo prodotti, fetta 2 (B7): la task del lavoro ha un bloccante aperto.
       return apiError(reply, 409, "blocked_by_open", "Blocked by a task that is still open");
     case "action_failed":
       // 409: la proposta era valida e il claim è riuscito, ma l'esecuzione è

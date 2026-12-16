@@ -26,7 +26,7 @@ import { authErrorResponses, errorSchema } from "./shared.js";
 
 /**
  * I clienti di un progetto (fetta 2 di clienti e cartelle del Drive, 4 dic
- * 2026), dalla Wilco 3 le AZIENDE con i loro ruoli, sotto `/api/projects`. Leggere: ogni membro (i contatti solo chi
+ * 2026), dalla fetta 3 dello sviluppo prodotti le AZIENDE con i loro ruoli, sotto `/api/projects`. Leggere: ogni membro (i contatti solo chi
  * gestisce, lo decide il servizio coi permessi della rotta). Scrivere:
  * `project.settings.manage`. Un cliente di un altro progetto nell'URL: 404.
  */

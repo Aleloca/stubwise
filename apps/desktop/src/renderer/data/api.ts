@@ -362,7 +362,7 @@ export function tasksTruncated(criteria?: FilterCriteria): boolean {
 const taskView = (t: Task, mask: ReturnType<typeof personMasker>, me: string): Task => ({ ...maskedTask(t, mask), blockedBy: blockedByOf(t, me) });
 
 /**
- * Il blocco vero della task (Wilco 2, D8), dalla stessa regola delle scritture
+ * Il blocco vero della task (Sviluppo prodotti, fetta 2, D8), dalla stessa regola delle scritture
  * (`domain/blocks.ts`). Come il server (review della #220, D8): un bloccante o
  * un antenato di un progetto che chi guarda non vede esce null; il blocco resta.
  */
@@ -438,11 +438,11 @@ export async function listActivity(taskId: string): Promise<ActivityEntry[]> {
         out.from = maskedName(a.from, mask);
         out.to = maskedName(a.to, mask);
       }
-      // Wilco 1c (review della #217, K6): un campo personalizzato si rende a lettura dai valori grezzi.
+      // Sviluppo prodotti, fetta 1c (review della #217, K6): un campo personalizzato si rende a lettura dai valori grezzi.
       if (a.customValue) {
         out.from = describeCustomFieldValue(a.customValue.fieldId, a.customValue.from);
         out.to = describeCustomFieldValue(a.customValue.fieldId, a.customValue.to);
-        // Una persona di un campo (Wilco 1e): il segnaposto se chi guarda non la conosce.
+        // Una persona di un campo (Sviluppo prodotti, fetta 1e): il segnaposto se chi guarda non la conosce.
         if (a.fieldType === "person") {
           out.from = mask(out.from);
           out.to = mask(out.to);
@@ -1323,7 +1323,7 @@ export async function getTaskWork(taskId: string): Promise<TaskWork | null> {
       provider: c.provider ? copy(c.provider) : null,
       failureSummary:
         c.state === "finished" && c.outcome !== "ok" ? (c.failureSummary ?? null) : null,
-      // Wilco 2 (review della #220, D9): un lavoro non finito di una task bloccata aspetta il
+      // Sviluppo prodotti, fetta 2 (review della #220, D9): un lavoro non finito di una task bloccata aspetta il
       // bloccante, come il worker al claim (`held_reason = 'blocked'`).
       heldReason: c.state !== "finished" && openBlockerOf(task.id, state.tasks, (t) => state.statusById.get(t.statusId)?.family) ? "blocked" : null,
       model: c.model ?? null,

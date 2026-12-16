@@ -148,8 +148,8 @@ describe("il cliente di progetto", () => {
   });
 });
 
-// Wilco 3: le aziende coi ruoli.
-describe("le aziende coi ruoli (Wilco 3)", () => {
+// Sviluppo prodotti, fetta 3: le aziende coi ruoli.
+describe("le aziende coi ruoli (Sviluppo prodotti, fetta 3)", () => {
   it("la riga e list_task_fields dicono i ruoli; un server di prima (senza `roles`) vuol dire cliente", async () => {
     const client = makeClient();
     client.listProjectClients.mockResolvedValue([{ id: CL_ACME, name: "Acme", archivedAt: null, roles: ["supplier", "partner"] }]);
@@ -190,7 +190,7 @@ describe("il cliente di progetto: review della #193", () => {
   });
 });
 
-// Wilco 1a: i tipi di task del progetto.
+// Sviluppo prodotti, fetta 1a: i tipi di task del progetto.
 describe("i tipi di task del progetto", () => {
   it("list_task_fields elenca i tipi ATTIVI con l'id; un server senza la rotta li dice «non disponibili»", async () => {
     const client = makeClient();

@@ -194,9 +194,9 @@ export function createEndpoints(request: ApiRequest) {
     requests: createRequestsEndpoints(request),
     // I clienti di un progetto (4 dic 2026).
     projectClients: createProjectClientsEndpoints(request),
-    // I tipi di task di un progetto (Wilco 1a, 14 dic 2026).
+    // I tipi di task di un progetto (Sviluppo prodotti, fetta 1a, 14 dic 2026).
     projectTaskTypes: createProjectTaskTypesEndpoints(request),
-    // I campi personalizzati di un progetto (Wilco 1b, 14 dic 2026).
+    // I campi personalizzati di un progetto (Sviluppo prodotti, fetta 1b, 14 dic 2026).
     customFields: createCustomFieldsEndpoints(request),
     apiKeys: createApiKeysEndpoints(request),
     apiKeyWebhooks: createApiKeyWebhooksEndpoints(request),

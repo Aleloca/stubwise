@@ -30,7 +30,7 @@ const isoOf = (d: Date | string | null | undefined): string => (d instanceof Dat
 
 /**
  * I valori CONFERMATI dei campi vivi di una task o di un traguardo, per
- * chiave (Wilco 4.1, D3): mai le bozze. Una tabella è l'elenco delle celle
+ * chiave (Sviluppo prodotti, fetta 4.1, D3): mai le bozze. Una tabella è l'elenco delle celle
  * delle righe (si usa in un «per ogni»); il resto com'è salvato (scelta e
  * azienda sono l'id).
  */
@@ -100,7 +100,7 @@ async function taskFields(tx: Tx, ticketId: string, code: string, snapshot: Reco
     progetto: code,
     incaricato: t?.assigneeId ?? (snapshot.assigneeId as string | null | undefined) ?? "",
     stato: t?.status ?? "",
-    // Wilco 4.1 (D3): per id, col nome accanto; i valori confermati dei campi.
+    // Sviluppo prodotti, fetta 4.1 (D3): per id, col nome accanto; i valori confermati dei campi.
     id: t ? ticketId : "",
     tipo: { id: t?.taskTypeId ?? "", nome: t?.taskTypeName ?? "" },
     traguardo: { id: t?.milestoneId ?? "", nome: t?.milestoneName ?? "" },
@@ -116,7 +116,7 @@ async function milestoneFields(tx: Tx, milestoneId: string, code: string, snapsh
   return {
     nome: m?.name ?? (snapshot.name as string | undefined) ?? "",
     progetto: code,
-    // Wilco 4.1 (D3, D4).
+    // Sviluppo prodotti, fetta 4.1 (D3, D4).
     id: m ? milestoneId : "",
     data: isoOf(m?.dueDate ?? (snapshot.dueDate as string | null | undefined)),
     campi: m ? await customValues(tx, { milestoneId }) : {},

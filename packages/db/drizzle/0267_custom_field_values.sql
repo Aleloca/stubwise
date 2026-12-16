@@ -1,5 +1,5 @@
--- Valori dei campi personalizzati sulle task (Wilco, fetta 1c, 14 dic 2026;
--- piano `docs/plans/2026-12-14-wilco-1c-valori-plan.md`). Solo additiva: una
+-- Valori dei campi personalizzati sulle task (Sviluppo prodotti, fetta 1c, 14 dic 2026;
+-- piano `docs/plans/2026-12-14-sviluppo-prodotti-1c-valori-plan.md`). Solo additiva: una
 -- tabella nuova, due UNIQUE (id, project_id) per le FK composte, un valore
 -- nuovo dell'enum della storia (statement a sé, mai usato nel batch) e il
 -- trigger dei webhook.
@@ -160,7 +160,7 @@ BEGIN
 	IF NEW."effort" IS DISTINCT FROM OLD."effort" THEN v_changes := v_changes || 'size'::text; END IF;
 	IF NEW."client_id" IS DISTINCT FROM OLD."client_id" THEN v_changes := v_changes || 'client'::text; END IF;
 	IF NEW."task_type_id" IS DISTINCT FROM OLD."task_type_id" THEN v_changes := v_changes || 'taskType'::text; END IF;
-	-- Wilco 1c (review della #217, B3, decisione di 46): col tipo cambiano i valori VISIBILI dei
+	-- sviluppo prodotti, fetta 1c (review della #217, B3, decisione di 46): col tipo cambiano i valori VISIBILI dei
 	-- campi (D4), se la task ne ha. L'archivio di campi e gruppi non fa evento (limite nell'invariante).
 	IF NEW."task_type_id" IS DISTINCT FROM OLD."task_type_id"
 		AND EXISTS (SELECT 1 FROM "custom_field_values" v WHERE v."ticket_id" = NEW."id" AND v."value" IS NOT NULL) THEN

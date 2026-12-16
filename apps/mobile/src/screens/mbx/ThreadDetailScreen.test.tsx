@@ -207,7 +207,7 @@ describe("ThreadDetailScreen", () => {
             proposalOutcomes: [
               // Il testo arriva GIÀ localizzato dal server: qui si verifica
               // che venga mostrato, non che venga tradotto.
-              { id: "p1", projectName: "Wilco", failed: false, label: "spostata su Carelli" },
+              { id: "p1", projectName: "Brevia", failed: false, label: "spostata su Carelli" },
               { id: "p2", projectName: "Carelli", failed: true, label: "riattribuzione non riuscita" },
             ],
           },
@@ -217,7 +217,7 @@ describe("ThreadDetailScreen", () => {
     await renderScreen(makeClient(thread));
     await waitFor(() => expect(screen.getByTestId(`thread-message-${AMMESSO}`)).toBeTruthy());
 
-    expect(screen.getByTestId("thread-outcome-p1")).toHaveTextContent("Wilco · spostata su Carelli");
+    expect(screen.getByTestId("thread-outcome-p1")).toHaveTextContent("Brevia · spostata su Carelli");
     const guasto = screen.getByTestId("thread-outcome-p2");
     expect(guasto).toHaveTextContent("Carelli · riattribuzione non riuscita");
     // ⚠️ Il guasto si distingue A VISTA, non solo a parole: chi lo legge come
@@ -247,7 +247,7 @@ describe("ThreadDetailScreen", () => {
             kind: "email" as const,
             meeting: null,
             classification: { state: "off", projectIds: [], importance: null, dueDate: null, uncertainProjectIds: [] },
-            proposalOutcomes: [{ id: "p9", projectName: "Wilco", failed: false, label: null }],
+            proposalOutcomes: [{ id: "p9", projectName: "Brevia", failed: false, label: null }],
           },
         ],
       } as Partial<Reader<MailThreadDetail>>),

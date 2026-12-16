@@ -15,7 +15,7 @@ import type { ApiRequest } from "../client.js";
 import { seg, toQuery } from "../query.js";
 
 /**
- * Le definizioni dei campi personalizzati di un progetto (Wilco 1b, 14 dic
+ * Le definizioni dei campi personalizzati di un progetto (Sviluppo prodotti, fetta 1b, 14 dic
  * 2026): gruppi (dei traguardi o di un tipo di task) e campi. L'elenco lo
  * legge ogni membro; scrivere vuole `project.settings.manage`. Si archiviano,
  * non si eliminano. Errori: 404 `not_found`, 403 `forbidden`, 409

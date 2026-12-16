@@ -9,7 +9,7 @@ import { renderWithData } from "../../test/renderWithData";
 import { strangersTo } from "../../test/strangers";
 import { usePersonLabel } from "./CustomFieldsSection";
 
-// I campi «tabella» e «persona» nella task e nel traguardo (Wilco 1e, 15 dic
+// I campi «tabella» e «persona» nella task e nel traguardo (Sviluppo prodotti, fetta 1e, 15 dic
 // 2026): la tabella si legge e si riscrive intera (righe nuove, spostate,
 // tolte), la bozza di Claude con le sue righe; una persona si sceglie fra
 // quelle del progetto; chi la pagina non conosce è «Someone», e una tabella che

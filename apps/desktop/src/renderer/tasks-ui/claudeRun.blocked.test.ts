@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import i18n from "../i18n";
 import { claudeRunText } from "./claudeRun";
 
-// Wilco 2 (review della #220, D2): nella build app, una task assegnata a Claude
+// Sviluppo prodotti, fetta 2 (review della #220, D2): nella build app, una task assegnata a Claude
 // ma bloccata torna con `claudeRun: "refused:blocked_by_open"`, e la frase lo dice.
 describe("claudeRunText: il blocco vero", () => {
   it("una task bloccata assegnata a Claude dice perché il lavoro non è partito", () => {

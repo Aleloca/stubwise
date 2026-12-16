@@ -10,7 +10,7 @@ import { TaskTypeDialog } from "./TaskTypesSettings";
 import { useBulkUpdateTasks, useCreateTask, useUpdateTask } from "../../data/queries";
 import { useProjectTaskTypes } from "../../data/queries/projectSettings";
 
-// La sezione «Task types» delle impostazioni di progetto (Wilco 1a, Task 8):
+// La sezione «Task types» delle impostazioni di progetto (Sviluppo prodotti, fetta 1a, Task 8):
 // elenco nell'ordine col conteggio, aggiungi, rinomina, riordina, archivia;
 // in sola lettura per chi non gestisce le impostazioni.
 

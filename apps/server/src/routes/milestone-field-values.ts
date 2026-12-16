@@ -28,8 +28,8 @@ import { authErrorResponses, errorSchema } from "./shared.js";
 import { countedTickets, loadMilestoneWithCounts, MILESTONE_PERSON_KEYS } from "./milestones.js";
 
 /**
- * I valori dei campi personalizzati di un traguardo e la sua storia (Wilco
- * 1d, 15 dic 2026), sotto `/api/milestones`. Leggere (bozze e storia): ogni
+ * I valori dei campi personalizzati di un traguardo e la sua storia (sviluppo prodotti,
+ * fetta 1d, 15 dic 2026), sotto `/api/milestones`. Leggere (bozze e storia): ogni
  * membro del progetto, come il traguardo. Scrivere, confermare, scartare:
  * `tickets.edit`, come modificare il traguardo (D8). Le scritture restituiscono
  * il traguardo (col confermato); il CONTENUTO delle bozze si legge solo da

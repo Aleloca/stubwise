@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * Il tipo di task del progetto su una task (Wilco 1a, 14 dic 2026): un
+ * Il tipo di task del progetto su una task (Sviluppo prodotti, fetta 1a, 14 dic 2026): un
  * sottotipo dell'«attività», solo con `type = 'task'`. Foglia: nessun import
  * da altri schemi (`load-isolated.test.ts`), come `client-ref.ts`.
  */

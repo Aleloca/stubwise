@@ -1,7 +1,7 @@
 # Tipi di task del progetto (14 dic 2026)
 
-Wilco, fetta 1a (design `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`
-§A, piano `docs/plans/2026-12-14-wilco-1a-tipi-task-plan.md`). Migrazione
+Sviluppo prodotti, fetta 1a (design `docs/plans/2026-12-14-sviluppo-prodotti-design.md`
+§A, piano `docs/plans/2026-12-14-sviluppo-prodotti-1a-tipi-task-plan.md`). Migrazione
 `packages/db/drizzle/0265_project_task_types.sql`, regola delle scritture
 `packages/notifications/src/task-types.ts`, servizio
 `apps/server/src/services/project-task-types.ts`, rotte

@@ -4,7 +4,7 @@ import type { ApiRequest } from "../client.js";
 import { seg, toQuery } from "../query.js";
 
 /**
- * I tipi di task di un progetto (Wilco 1a, 14 dic 2026): sottotipi
+ * I tipi di task di un progetto (Sviluppo prodotti, fetta 1a, 14 dic 2026): sottotipi
  * dell'«attività». L'elenco lo legge ogni membro; scrivere vuole
  * `project.settings.manage`. Si archiviano, non si eliminano. Errori: 404
  * `not_found` (progetto o tipo che non si vede, o di un altro progetto), 403

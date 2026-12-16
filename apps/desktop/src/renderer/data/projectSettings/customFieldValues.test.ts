@@ -7,7 +7,7 @@ import { strangersTo } from "../../test/strangers";
 import { CLAUDE_ID, PEOPLE } from "../seed/people";
 import type { ProjectResult } from "./types";
 
-// I valori dei campi sulle task nel finto (Wilco 1c, 14 dic 2026): gli stessi
+// I valori dei campi sulle task nel finto (Sviluppo prodotti, fetta 1c, 14 dic 2026): gli stessi
 // casi del server (`apps/server/src/routes/custom-field-values.test.ts`).
 
 const MKX = "prj-mkx";
@@ -47,7 +47,7 @@ describe("valori dei campi: leggere", () => {
       ["audience", null, true],
       ["budget", 12000, false],
       ["channel", SOCIAL, false],
-      // Una tabella (Wilco 1e): `value` null, le righe in `rows`.
+      // Una tabella (Sviluppo prodotti, fetta 1e): `value` null, le righe in `rows`.
       ["competitors", null, true],
     ]);
     expect(list.find((v) => v.key === "competitors")!.rows!.map((r) => r.id)).toEqual(["cfr-mkx-1", "cfr-mkx-2"]);
@@ -121,7 +121,7 @@ describe("bozze", () => {
   });
 });
 
-// Wilco 1d (15 dic 2026): le stesse regole sui traguardi, gli stessi casi di
+// Sviluppo prodotti, fetta 1d (15 dic 2026): le stesse regole sui traguardi, gli stessi casi di
 // `apps/server/src/routes/milestone-field-values.test.ts`.
 describe("valori dei campi sui traguardi", () => {
   const SPRING = "ms-mkx-1";
@@ -176,9 +176,9 @@ describe("valori dei campi sui traguardi", () => {
   });
 });
 
-// Wilco 1e (15 dic 2026): persona e tabella, gli stessi casi del server
+// Sviluppo prodotti, fetta 1e (15 dic 2026): persona e tabella, gli stessi casi del server
 // (`apps/server/src/routes/custom-field-person-table.test.ts`).
-describe("persona e tabella (Wilco 1e)", () => {
+describe("persona e tabella (Sviluppo prodotti, fetta 1e)", () => {
   const SPRING = "ms-mkx-1";
   type Row = { id: string; cells: Record<string, unknown> };
   const rowsOf = async () => ok(await projectSettings.listTaskFieldValues(BRIEF_TASK)).values.find((v) => v.key === "competitors")!.rows as Row[];

@@ -15,8 +15,8 @@ import { managedProject, projectObject, refuse } from "./common";
 import { openProject } from "./reads";
 import type { ProjectRefusal, ProjectResult } from "./types";
 
-// I campi personalizzati nel finto (Wilco 1b, 14 dic 2026; piano
-// `docs/plans/2026-12-14-wilco-1b-campi-plan.md`). Le regole del server
+// I campi personalizzati nel finto (Sviluppo prodotti, fetta 1b, 14 dic 2026; piano
+// `docs/plans/2026-12-14-sviluppo-prodotti-1b-campi-plan.md`). Le regole del server
 // (`apps/server/src/services/custom-fields.ts`), con le stesse funzioni di
 // `@stubwise/shared` per la chiave proposta e la configurazione:
 // - leggere: ogni membro; scrivere: `project.settings.manage`;

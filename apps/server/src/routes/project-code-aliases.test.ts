@@ -91,7 +91,7 @@ describe("cambiare il codice: il vecchio resta come alias", () => {
   });
 
   it("un alias di un progetto invisibile risponde 404, come il suo codice attuale", async () => {
-    // Un progetto di cui il member non fa parte, con WIL2 → nuovo codice.
+    // Un progetto di cui il member non fa parte, con BRV2 → nuovo codice.
     const { projectId, repositoryId } = await seedRepository(testDb.db);
     const old = freshCode();
     await testDb.db.update(projects).set({ code: old }).where(eq(projects.id, projectId));
@@ -190,7 +190,7 @@ describe("cambiare il codice: il vecchio resta come alias", () => {
     expect(byOld.json()).toMatchObject({ code: `${next}-V12` });
   });
 
-  it("«WIL2-12» scritto nel testo prima del cambio cita ancora la task", async () => {
+  it("«BRV2-12» scritto nel testo prima del cambio cita ancora la task", async () => {
     const p = await leadProject();
     const { ticketId } = await seedTicket(testDb.db, { projectId: p.projectId, repositoryId: p.repositoryId, number: 7 });
     expect((await patchCode(p.projectId, freshCode())).statusCode).toBe(200);

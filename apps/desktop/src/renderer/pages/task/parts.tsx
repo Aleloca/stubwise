@@ -34,7 +34,7 @@ export function Section({
   children,
 }: {
   title: string;
-  /** Il livello del titolo: 3 nel dettaglio della task, 2 sotto l'h1 di una pagina (Wilco 1d, review della #218, K8). */
+  /** Il livello del titolo: 3 nel dettaglio della task, 2 sotto l'h1 di una pagina (Sviluppo prodotti, fetta 1d, review della #218, K8). */
   level?: 2 | 3;
   count?: number;
   action?: ReactNode;

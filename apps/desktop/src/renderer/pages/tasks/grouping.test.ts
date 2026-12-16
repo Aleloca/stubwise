@@ -39,7 +39,7 @@ const ctx: GroupContext = {
 };
 
 describe("groupTasks", () => {
-  it("per tipo di task (Wilco 1a, D6): nell'ordine del progetto, «No task type» in fondo; su più progetti «Nome · CODICE»", () => {
+  it("per tipo di task (Sviluppo prodotti, fetta 1a, D6): nell'ordine del progetto, «No task type» in fondo; su più progetti «Nome · CODICE»", () => {
     const withTypes: GroupContext = {
       ...ctx,
       projects: [

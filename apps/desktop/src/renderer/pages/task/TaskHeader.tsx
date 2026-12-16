@@ -238,7 +238,7 @@ function LabelsField({ task, canEdit }: { task: Task; canEdit: boolean }) {
 }
 
 /**
- * La scadenza, o la data di inizio (Wilco 2, D9: mai dopo la scadenza; il
+ * La scadenza, o la data di inizio (Sviluppo prodotti, fetta 2, D9: mai dopo la scadenza; il
  * rifiuto lo dice l'avviso): il calendario del sistema, con il tema dell'app
  * (`color-scheme`). Solo la scadenza può essere «in ritardo».
  */
@@ -361,7 +361,7 @@ export function TaskHeader({
   const milestones = useMilestones(task.projectId).data;
   const project = useProjects().data?.find((p) => p.id === task.projectId);
   const status = statuses?.find((s) => s.id === task.statusId);
-  // Il blocco vero (Wilco 2, D11): da chi è bloccata, e gli stati che non raggiunge.
+  // Il blocco vero (Sviluppo prodotti, fetta 2, D11): da chi è bloccata, e gli stati che non raggiunge.
   const blocked = useBlockedReason(task);
   const department = departments?.find((d) => d.id === task.departmentId);
   const milestone = milestones?.find((m) => m.id === task.milestoneId);
@@ -374,7 +374,7 @@ export function TaskHeader({
       ? t("clients.field.archivedMark", { name: client.name })
       : client.name
     : null;
-  // Il tipo di task del progetto (Wilco 1a): anche gli archiviati, per il nome di uno che c'era.
+  // Il tipo di task del progetto (Sviluppo prodotti, fetta 1a): anche gli archiviati, per il nome di uno che c'era.
   const taskTypesResult = useProjectTaskTypes(task.projectId, { includeArchived: true }).data;
   const taskTypes = taskTypesResult && taskTypesResult.ok ? taskTypesResult.items : [];
   const taskType = taskTypes.find((x) => x.id === task.taskTypeId);
@@ -654,7 +654,7 @@ export function TaskHeader({
                   <span className="truncate" title={clientName}>
                     {clientName}
                   </span>
-                  {/* Wilco 3: il ruolo accanto al nome. */}
+                  {/* Sviluppo prodotti, fetta 3: il ruolo accanto al nome. */}
                   {client!.roles.length > 0 && (
                     <span data-company-roles className="shrink-0 text-xs text-ink-muted">
                       {client!.roles.map((r) => t(`clients.roles.${r}`)).join(" · ")}
@@ -707,7 +707,7 @@ export function TaskHeader({
                   </RadioItem>
                 ))}
               </MenuGroup>
-              {/* I tipi di task del progetto (Wilco 1a): sottotipi dell'attività, solo i vivi. */}
+              {/* I tipi di task del progetto (Sviluppo prodotti, fetta 1a): sottotipi dell'attività, solo i vivi. */}
               {taskTypes.some((x) => !x.archivedAt) && (
                 <MenuGroup label={t("taskTypes.group")}>
                   {taskTypes

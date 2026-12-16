@@ -5,7 +5,7 @@ import { asc, eq } from "drizzle-orm";
 import { customFieldChangeReader } from "./custom-field-history.js";
 
 /**
- * La storia di un traguardo (Wilco 1d, D5 decisa da 46): oggi solo i cambi
+ * La storia di un traguardo (Sviluppo prodotti, fetta 1d, D5 decisa da 46): oggi solo i cambi
  * del CONFERMATO dei campi personalizzati, resi A LETTURA come quelli della
  * task (`customFieldChangeReader`). L'autore lo maschera la rotta, una persona
  * di un campo il lettore (1e, D6).

@@ -5,7 +5,7 @@ import { state } from "../store";
 import { grantProjectRole } from "../viewer";
 import type { ProjectResult } from "./types";
 
-// I tipi di task del progetto nel finto (Wilco 1a, 14 dic 2026): gli stessi
+// I tipi di task del progetto nel finto (Sviluppo prodotti, fetta 1a, 14 dic 2026): gli stessi
 // casi del server (`project-task-types.test.ts`, `tasks.task-type.test.ts`).
 
 const MKX = "prj-mkx";

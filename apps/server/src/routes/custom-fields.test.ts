@@ -6,8 +6,8 @@ import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { buildApp } from "../app.js";
 import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
 
-// Le definizioni dei campi personalizzati (Wilco 1b, 14 dic 2026; piano
-// `docs/plans/2026-12-14-wilco-1b-campi-plan.md`, Task 3). Leggere: ogni
+// Le definizioni dei campi personalizzati (Sviluppo prodotti, fetta 1b, 14 dic 2026; piano
+// `docs/plans/2026-12-14-sviluppo-prodotti-1b-campi-plan.md`, Task 3). Leggere: ogni
 // membro; scrivere: `project.settings.manage`; bersaglio, tipo e chiave fissi;
 // chiave unica per bersaglio sotto un lock; niente DELETE né riattiva.
 
@@ -52,7 +52,7 @@ type Group = { id: string; name: string; appliesTo: string; taskTypeId: string |
 let seq = 0;
 const unique = (s: string) => `${s} ${++seq}`;
 async function freshProject(): Promise<string> {
-  const [p] = await t.db.insert(projects).values({ name: "Wilco", slug: `wilco-${randomUUID().slice(0, 6)}`, ingestionKey: randomUUID() }).returning();
+  const [p] = await t.db.insert(projects).values({ name: "Brevia", slug: `brevia-${randomUUID().slice(0, 6)}`, ingestionKey: randomUUID() }).returning();
   await addMember(app, p!.id, lead.id, "project_lead");
   await addMember(app, p!.id, dev.id, "developer");
   return p!.id;

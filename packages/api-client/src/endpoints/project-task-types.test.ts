@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createStubwiseClient } from "../client.js";
 
-// I tipi di task del progetto (Wilco 1a, 14 dic 2026): le cinque rotte della
+// I tipi di task del progetto (Sviluppo prodotti, fetta 1a, 14 dic 2026): le cinque rotte della
 // sezione «Task types», e il filtro per tipo delle task.
 
 const P = "7f1c2a1e-0000-4000-8000-0000000000b1";

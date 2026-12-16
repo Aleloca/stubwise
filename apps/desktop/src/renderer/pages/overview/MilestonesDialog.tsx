@@ -43,9 +43,9 @@ export function MilestonesDialog({
   onDeleted,
 }: {
   projectId: string;
-  /** Wilco 1d (review della #218, K5): un traguardo eliminato; la sua pagina se ne va. */
+  /** Sviluppo prodotti, fetta 1d (review della #218, K5): un traguardo eliminato; la sua pagina se ne va. */
   onDeleted?: (id: string) => void;
-  /** Wilco 1d: col codice, il nome di un traguardo apre la sua pagina. */
+  /** Sviluppo prodotti, fetta 1d: col codice, il nome di un traguardo apre la sua pagina. */
   projectCode?: string;
   startWithNew: boolean;
   onClose: () => void;

@@ -6,7 +6,7 @@ import { state } from "../../data/store";
 import { grantProjectRole, resetViewerGrants } from "../../data/viewer";
 import { renderRoute } from "../../test/renderRoute";
 
-// Il campo «azienda» (Wilco 3, 15 dic 2026): sul traguardo «Print supplier»,
+// Il campo «azienda» (Sviluppo prodotti, fetta 3, 15 dic 2026): sul traguardo «Print supplier»,
 // limitato ai fornitori. Si sceglie fra le aziende VIVE col ruolo del campo;
 // un cliente, un'archiviata e quelle di altri progetti non si offrono; la
 // storia dice il nome dell'azienda, non il suo id.

@@ -21,7 +21,7 @@ export type InsertLinkResult =
   | { ok: false; error: LinkRefusal };
 
 /**
- * L'UNICO SCRITTORE dei legami fra task (Wilco 4.1, D6; rimando della Wilco 2
+ * L'UNICO SCRITTORE dei legami fra task (Sviluppo prodotti, fetta 4.1, D6; rimando della fetta 2 dello sviluppo prodotti
  * «un ciclo creato da un legame scritto fuori dalla rotta»). Lo usano la rotta
  * `POST /api/tickets/:id/links` e il `createTask` delle automazioni. Dentro la
  * transazione del chiamante:

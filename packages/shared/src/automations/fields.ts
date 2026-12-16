@@ -140,7 +140,7 @@ export function triggerFields(
     case "source":
       return sources.find((s) => s.id === t.sourceId)?.fields ?? [];
     case "stubwise":
-      // Wilco 4.1 (D3): i campi personalizzati del progetto, se chi chiama li conosce.
+      // Sviluppo prodotti, fetta 4.1 (D3): i campi personalizzati del progetto, se chi chiama li conosce.
       return [...STUBWISE_TRIGGER_FIELDS[t.event], ...customTriggerFields(t.event, custom)];
     case "schedule":
     case "manual":
@@ -151,7 +151,7 @@ export function triggerFields(
 /** I dati che un passo scrive per chi viene dopo: i campi di Claude, la risposta attesa. */
 function outputsOf(step: Step): DataField[] {
   if (step.kind === "claude") return step.fields;
-  // Wilco 4.1 (D2): un «crea task» con un nome scrive i dati della task creata.
+  // Sviluppo prodotti, fetta 4.1 (D2): un «crea task» con un nome scrive i dati della task creata.
   if (step.kind === "createTask" && step.as && step.as.trim() !== "")
     return TASK_OUTPUT_FIELDS.map((f) => ({ ...f, key: `${step.as}.${f.key}`, label: `${f.label} · ${step.as}` }));
   if (step.kind === "wait" && "replyTo" in step.for) return WAIT_REPLY_FIELDS;

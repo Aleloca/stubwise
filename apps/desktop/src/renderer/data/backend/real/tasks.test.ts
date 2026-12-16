@@ -104,7 +104,7 @@ describe("il cliente di progetto (4 dic 2026)", () => {
   });
 });
 
-describe("il tipo di task del progetto (Wilco 1a)", () => {
+describe("il tipo di task del progetto (Sviluppo prodotti, fetta 1a)", () => {
   const TYPE = "66666666-6666-4666-8666-666666666666";
   it("la vista senza `taskType` (server di prima) dà null; con, l'id; la patch lo manda", async () => {
     const { seen } = installFakeServer({

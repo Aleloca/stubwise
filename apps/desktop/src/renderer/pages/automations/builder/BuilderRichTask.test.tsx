@@ -10,7 +10,7 @@ import { clearToasts } from "../../../tasks-ui/Toast";
 import { renderRoute } from "../../../test/renderRoute";
 import { setMatchMedia } from "../../../test/setup";
 
-// Wilco 4.1 nel costruttore: l'inizio «traguardo creato» e i dettagli di
+// Sviluppo prodotti, fetta 4.1 nel costruttore: l'inizio «traguardo creato» e i dettagli di
 // «Crea task» (nome dei dati, tipo, date relative, valori dei campi).
 
 const GIULIA = "p-giulia";
@@ -38,7 +38,7 @@ const step: Step = {
   approval: { mode: "auto" },
 };
 
-describe("Wilco 4.1 nel costruttore", () => {
+describe("Sviluppo prodotti, fetta 4.1 nel costruttore", () => {
   it("«Crea task» da un traguardo creato: tipo, scadenza dalla data del traguardo, un valore del campo; la bozza li salva", async () => {
     setSessionPersonId(GIULIA);
     const a = await automationsApi.createAutomation({

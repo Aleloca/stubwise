@@ -28,8 +28,8 @@ import { managedProject, refuse } from "./common";
 import { openProject } from "./reads";
 import type { ProjectRefusal, ProjectResult } from "./types";
 
-// I valori dei campi personalizzati sulle task nel finto (Wilco 1c, 14 dic
-// 2026; piano `docs/plans/2026-12-14-wilco-1c-valori-plan.md`). Le regole del
+// I valori dei campi personalizzati sulle task nel finto (Sviluppo prodotti, fetta 1c, 14 dic
+// 2026; piano `docs/plans/2026-12-14-sviluppo-prodotti-1c-valori-plan.md`). Le regole del
 // server (`apps/server/src/services/custom-field-values.ts`), con la stessa
 // `checkCustomFieldValue` di `@stubwise/shared`:
 // - una task ha i campi VIVI dei gruppi VIVI del suo tipo; un valore di un
@@ -41,11 +41,11 @@ import type { ProjectRefusal, ProjectResult } from "./types";
 // - la storia registra solo i cambi del confermato (D8).
 // Le bozze le scrive Claude (4b): nel finto c'è solo quella del seme.
 //
-// Wilco 1d (15 dic 2026): le stesse regole su un traguardo, coi campi dei
+// Sviluppo prodotti, fetta 1d (15 dic 2026): le stesse regole su un traguardo, coi campi dei
 // gruppi `milestone` del suo progetto; la storia del traguardo sta in
 // `state.milestoneActivity` (D5), coi valori grezzi resi a lettura.
 //
-// Wilco 1e (15 dic 2026): persona e tabella. Una persona in un campo o in una
+// Sviluppo prodotti, fetta 1e (15 dic 2026): persona e tabella. Una persona in un campo o in una
 // cella è attiva, membro del progetto (o full admin), mai Claude (D1); quella
 // che il valore ha già resta valida. Le viste mascherano chi guarda non
 // conosce (D2); le righe di una tabella viaggiano in `rows` (D4, scelta B); la
@@ -53,7 +53,7 @@ import type { ProjectRefusal, ProjectResult } from "./types";
 
 type Values = { values: CustomFieldValueView[] };
 
-/** Di chi sono i valori: una task o un traguardo (Wilco 1d, D3). */
+/** Di chi sono i valori: una task o un traguardo (Sviluppo prodotti, fetta 1d, D3). */
 type Target = { kind: "task"; task: Task } | { kind: "milestone"; milestone: Milestone };
 const projectOf = (t: Target) => (t.kind === "task" ? t.task.projectId : t.milestone.projectId);
 
@@ -138,7 +138,7 @@ function describe(field: CustomFieldRecord, value: unknown): string | null {
   if (field.type === "table") return typeof value === "number" ? String(value) : null;
   const label = (id: string) => field.config.options?.find((o) => o.id === id)?.label ?? id;
   if (field.type === "choice" && typeof value === "string") return label(value);
-  // Un'azienda col suo nome di oggi, come il server (Wilco 3, review della #221, B3); una che non c'è più resta l'id.
+  // Un'azienda col suo nome di oggi, come il server (Sviluppo prodotti, fetta 3, review della #221, B3); una che non c'è più resta l'id.
   if (field.type === "company" && typeof value === "string") return state.projectClients.find((c) => c.id === value)?.name ?? value;
   if (Array.isArray(value)) return value.map(label).join(", ");
   return String(value);
@@ -193,7 +193,7 @@ const allowedPerson = (id: string, projectId: string) =>
   id !== CLAUDE_ID && PEOPLE.some((p) => p.id === id) && isActivePerson(id) && (isMember(id, projectId) || isFullAdmin(id));
 
 /**
- * Wilco 3 (D8): un'azienda NUOVA in un valore (o in una cella) è viva, dello
+ * Sviluppo prodotti, fetta 3 (D8): un'azienda NUOVA in un valore (o in una cella) è viva, dello
  * stesso progetto e col ruolo del campo o della colonna (`null` = qualunque).
  * La stessa regola di `verifyCompanies` del server; quelle che il valore aveva
  * già non arrivano qui.
@@ -260,7 +260,7 @@ function writeValues(me: string, target: Target, values: CustomFieldValueEntry[]
 }
 
 /**
- * Wilco 4.1 (D6): i valori iniziali di una task che un'automazione sta per
+ * Sviluppo prodotti, fetta 4.1 (D6): i valori iniziali di una task che un'automazione sta per
  * creare, controllati PRIMA di crearla (le regole di `writeValues`: campo vivo
  * del tipo, valore, persone, aziende), così un rifiuto non lascia una task a
  * metà — come la transazione unica del server (`writeFieldValuesTx`).
@@ -295,7 +295,7 @@ export function planNewTaskValues(
 }
 
 /**
- * Wilco 4.1 (P1, review D12): i valori di un traguardo che sta per nascere,
+ * Sviluppo prodotti, fetta 4.1 (P1, review D12): i valori di un traguardo che sta per nascere,
  * controllati PRIMA di crearlo (le regole di `writeValues`), come
  * `POST /api/milestones` con `customFields` (una transazione sul server).
  */

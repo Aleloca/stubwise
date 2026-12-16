@@ -300,7 +300,7 @@ function TaskSections({
         original={designPlan.data?.design?.trim() ? (designPlan.data.original ?? task.description) : null}
       />
       <TaskDesignPlanSections task={task} saved={designPlan.data} canEdit={canEdit} />
-      {/* Wilco 1c: i campi del tipo di progetto, coi valori confermati e le bozze di Claude. */}
+      {/* Sviluppo prodotti, fetta 1c: i campi del tipo di progetto, coi valori confermati e le bozze di Claude. */}
       <CustomFieldsSection task={task} canEdit={canEdit} />
       <TechnicalSection task={task} />
       <ClaudeSection task={task} canEdit={canEdit} onFollow={onFollow} />
