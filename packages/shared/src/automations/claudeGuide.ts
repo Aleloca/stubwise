@@ -1,4 +1,4 @@
-import { AUTOMATION_F4_AVAILABILITY } from "./availability.js";
+import { AUTOMATION_W41_AVAILABILITY } from "./availability.js";
 import { STUBWISE_TRIGGER_FIELDS } from "./triggerFields.js";
 import type { AutomationFlow } from "./types.js";
 
@@ -39,7 +39,7 @@ export const CLAUDE_AUTOMATION_EXAMPLE: AutomationFlow = {
 
 /** Gli eventi di Stubwise che la build offre, coi loro campi (`chiave (tipo)`). */
 function eventLines(): string[] {
-  const offered = new Set(AUTOMATION_F4_AVAILABILITY.triggers);
+  const offered = new Set(AUTOMATION_W41_AVAILABILITY.triggers);
   return Object.entries(STUBWISE_TRIGGER_FIELDS)
     .filter(([event]) => offered.has(`stubwise:${event}` as never))
     .map(([event, fields]) => `  - ${event}: ${fields.map((f) => `${f.key} (${f.type})`).join(", ")}`);
@@ -56,6 +56,7 @@ export function claudeAutomationGuide(): string {
     "- steps, each with a unique id and approval: { mode: \"auto\" }:",
     '  - notify: { kind: "notify", who: { departmentId } | { personId } | { projectRole }, text }. The department id comes from list_departments, the person id from list_people.',
     '  - createTask: { kind: "createTask", title, description, assignee: null | { personId } | { departmentId } | { projectRole }, dueInDays: null | number, project: { mode: "own" }, milestoneRef: null }',
+    '    Optional on createTask (Wilco): as (a name; later steps read <as>.id, <as>.codice, <as>.inizio, <as>.scadenza), taskTypeId, parentKey and blockedByKeys (fields holding a task id, like task.id or <as>.id), milestoneKey (like traguardo.id), clientId or clientKey, startDate and dueDate as { from: "<date field>" | "now", days } in calendar days, fields: [{ key, value }] for the task type\'s custom fields. Task type, a fixed company and field values only in a project automation on its own project.',
     '  - createRequest: { kind: "createRequest", title, description, project: { mode: "own" } }',
     '  - createMilestone: { kind: "createMilestone", name, dueInDays: null | number, project: { mode: "own" } }',
     '  - condition: { kind: "condition", when, then: [steps], else: [steps] }',

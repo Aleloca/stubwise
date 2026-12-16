@@ -404,3 +404,48 @@ motore condiviso (`packages/shared/src/automations/`).
   (`POST …/tested`, come la prova a mano: decisione dell'orchestratrice, 19
   nov 2026) a nome di chi l'ha chiesta. Non chiama il modello:
   `…/test/estimate` e `…/test/claude` restano fuori dal catalogo.
+
+## Wilco 4.1: «traguardo creato», i dati nuovi, il «crea task» ricco (16 dic 2026)
+
+Piano `docs/plans/2026-12-16-wilco-4-automazioni-plan.md`, migrazione 0272.
+
+- **«Traguardo creato» (`milestone_created`)** nasce nel DB come gli altri: il
+  trigger `milestones_automation_created`, AFTER INSERT, **tranne un
+  traguardo nato chiuso** (la regola della 0256). La GUC
+  `stubwise.automation_events` lo spegne come gli altri. Il prototipo
+  segnala allo stesso modo (`createMilestoneAs`, mai per un nato chiuso).
+- **I dati dell'inizio si confrontano per id**: `task.id`, `task.tipo.id`,
+  `task.traguardo.id`, `task.azienda.id` (con `nome` accanto e
+  `task.azienda.ruoli`), `task.inizio`, `task.scadenza`, `traguardo.id`,
+  `traguardo.data`, e i campi personalizzati confermati del bersaglio
+  (`task.campi.<chiave>`, `traguardo.campi.<chiave>`; una tabella è un elenco
+  di celle). Li compone il consumatore dalle righe vere
+  (`automationEventFields`), il prototipo con la stessa regola
+  (`taskHappening`). Sono fidati come titolo e stato: non entrano nella tinta.
+  La validazione li conosce dai campi del progetto
+  (`automationCustomFieldsOf` sul server, `automationCustomFieldsFrom` nel
+  desktop): un `task.campi.<chiave>` che il progetto non ha è `unknown_ref`.
+- **I dati in uscita di un passo** (`as`, solo «crea task» in 4.1): il motore
+  scrive `<as>.id`, `<as>.codice`, `<as>.titolo`, `<as>.inizio`,
+  `<as>.scadenza`, `<as>.traguardo.id` dall'esito dell'effetto
+  (`effect_result.fields`). I passi dopo citano una task, un traguardo o
+  un'ancora di data per CHIAVE di dato, mai per id di passo (`milestoneRef`
+  resta per i flussi di prima). **Un passo rifatto ridà gli stessi dati**:
+  l'esecutore li rilegge dalla task creata (`taskOutputs`), non li ricorda.
+- **Il «crea task» ricco è UNA transazione** (worker): la task col tipo,
+  l'azienda e le date nell'INSERT, i legami con lo scrittore unico
+  `insertTicketLink` di `@stubwise/db` (lock dei legami del progetto, un
+  padre solo, nessun ciclo; lo usa anche la rotta dei legami), i valori con
+  `writeFieldValuesTx`. Un rifiuto dopo la task (un valore, un legame) la
+  annulla con tutto il resto (`Refused` in `effects.ts`). Il prototipo
+  controlla i valori PRIMA di creare (`planNewTaskValues`) e trattiene i
+  segnali finché legami e valori non ci sono.
+- **Le date relative contano giorni di CALENDARIO** (P2): un giorno vale com'è,
+  un istante (la data di un traguardo) il suo giorno a Europe/Rome
+  (`dateRules.ts`, lo stesso fuso della settimana). Un'ancora vuota è
+  `bad_date`, l'inizio dopo la scadenza `start_after_due`.
+- **Tipo, azienda fissa e valori sono id di UN progetto** (D8): validi solo in
+  un'automazione di progetto e col progetto `own` (`project_only`
+  altrimenti). Padre, bloccanti e traguardo devono essere del progetto della
+  task e visibili al proprietario (`task_not_found`, `milestone_not_found`).
+

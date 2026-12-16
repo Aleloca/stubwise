@@ -388,6 +388,29 @@ scendere si tolgono (coi loro valori), poi i CHECK tornano come nella 0269
 (`custom_fields_type_chk` senza `company`) e `project_clients_roles_chk` va
 via con la colonna `roles`. Le query sono nella voce del deploy-log.
 
+## I valori alla creazione (Wilco 4.1, 16 dic 2026)
+
+- **Lo scrittore sta in `@stubwise/notifications`** (`custom-field-writes.ts`):
+  `writeFieldValues` e la variante dentro la transazione del chiamante,
+  `writeFieldValuesTx`, più bozze, conferma e scarto. Il server lo
+  ri-esporta da `services/custom-field-values.ts`; il worker lo usa per le
+  automazioni (e la 4b per le bozze di Claude). Uno scrittore solo: lock,
+  verifiche di persone e aziende, storia.
+- **Una task creata da un'automazione nasce coi suoi valori** («crea task»
+  ricco): task, legami e valori in UNA transazione; un valore che non va
+  annulla anche la task. I webhook vedono UN evento, il `task.created` (il
+  `data` si costruisce all'invio, quindi porta i valori): dalla 0272
+  `custom_field_values_publish` tace dopo un `task.created` della stessa
+  transazione.
+- **`POST /api/milestones` accetta `customFields`** (P1 del maintainer): i
+  valori del traguardo nella stessa transazione della creazione, con le
+  regole di `PATCH …/fields`; un valore che non va → 400 coi codici dei
+  campi, e il traguardo non nasce. Così l'inizio «traguardo creato» delle
+  automazioni li legge sempre (`docs/invariants/automations.md`).
+- Nelle automazioni i valori **confermati** dei campi vivi (del tipo di
+  adesso, per una task) sono dati dell'inizio: `task.campi.<chiave>` e
+  `traguardo.campi.<chiave>`. Le bozze no, mai.
+
 ## Le definizioni e i valori
 
 - Le definizioni non descrivono lo stato di un valore: confermato e bozza
