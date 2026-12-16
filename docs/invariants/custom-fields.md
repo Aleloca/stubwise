@@ -401,7 +401,8 @@ via con la colonna `roles`. Le query sono nella voce del deploy-log.
   annulla anche la task. I webhook vedono UN evento, il `task.created` (il
   `data` si costruisce all'invio, quindi porta i valori): dalla 0272
   `custom_field_values_publish` tace dopo un `task.created` della stessa
-  transazione.
+  transazione. Un webhook iscritto solo a `task.updated` quindi NON riceve i valori
+  iniziali (voluto, `docs/invariants/api-webhooks.md`).
 - **`POST /api/milestones` accetta `customFields`** (P1 del maintainer): i
   valori del traguardo nella stessa transazione della creazione, con le
   regole di `PATCH …/fields`; un valore che non va → 400 coi codici dei

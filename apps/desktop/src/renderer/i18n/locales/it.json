@@ -8077,7 +8077,19 @@
       "projectUnavailable": "Il progetto non è più disponibile.",
       "projectUnavailable_would": "Il progetto non è più disponibile: il passo fallirebbe.",
       "noDepartmentRecipient": "Nessuno del reparto vede il progetto: non c'è nessuno da avvisare.",
-      "queuePaused": "In attesa: la coda del progetto è in pausa. Riparte da sola alla ripresa."
+      "queuePaused": "In attesa: la coda del progetto è in pausa. Riparte da sola alla ripresa.",
+      "badFieldValue": "Il valore per «{{key}}» non va bene per il campo.",
+      "taskNotFound": "Una task indicata dal passo (padre o bloccante) non c'è o non è di questo progetto.",
+      "taskOtherProject": "Una task indicata dal passo è di un altro progetto.",
+      "milestoneNotFound": "Il traguardo non c'è o non è di questo progetto.",
+      "badStartDate": "La data da cui conta l'inizio non è una data.",
+      "badDueDate": "La data da cui conta la scadenza non è una data.",
+      "startAfterDue": "L'inizio viene dopo la scadenza.",
+      "taskTypeGone": "Il tipo di task del passo non è più disponibile.",
+      "companyGone": "L'azienda non c'è o non è più attiva nel progetto.",
+      "unknownTaskField": "Il tipo di task non ha il campo «{{key}}».",
+      "linkCycle": "Il legame farebbe aspettare le task l'una dall'altra in un giro.",
+      "secondParent": "La task ha già un padre."
     },
     "created": {
       "task_one": "{{count}} task",

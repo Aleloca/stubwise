@@ -690,7 +690,7 @@ describe("«Già fatta» — automazioni, Chat e doc di prodotto", () => {
       expect(res.statusCode, res.body).toBe(200);
       results = (res.json() as { results: { kind: string; id: string }[] }).results;
     });
-    const byKind = (a: { kind: string }, b: { kind: string }) => a.kind.localeCompare(b.kind);
+    const byKind = (a: Record<string, string | null>, b: Record<string, string | null>) => String(a.kind).localeCompare(String(b.kind));
     expect([...born.automation].sort(byKind)).toEqual(
       [
         { kind: "milestone_created", objectId: results.find((r) => r.kind === "milestone")!.id },

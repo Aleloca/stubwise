@@ -1,5 +1,6 @@
 import { backlogItemRequesters, backlogItems, backlogItemTickets, customFieldGroups, customFields, customFieldValues, milestones, projectClients, projects, projectStatuses, projectTaskTypes, tickets, type Db } from "@stubwise/db";
 import { and, asc, eq, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
+import { visibleCustomFieldValue, type CustomFieldConfig } from "@stubwise/shared";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -40,7 +41,7 @@ async function customValues(tx: Tx, target: { ticketId: string } | { milestoneId
   const rows =
     "ticketId" in target
       ? await tx
-          .select({ key: customFields.key, type: customFields.type, value: customFieldValues.value })
+          .select({ key: customFields.key, type: customFields.type, config: customFields.config, value: customFieldValues.value })
           .from(customFieldValues)
           .innerJoin(tickets, eq(tickets.id, customFieldValues.ticketId))
           .innerJoin(customFields, eq(customFields.id, customFieldValues.fieldId))
@@ -55,13 +56,17 @@ async function customValues(tx: Tx, target: { ticketId: string } | { milestoneId
             ),
           )
       : await tx
-          .select({ key: customFields.key, type: customFields.type, value: customFieldValues.value })
+          .select({ key: customFields.key, type: customFields.type, config: customFields.config, value: customFieldValues.value })
           .from(customFieldValues)
           .innerJoin(customFields, eq(customFields.id, customFieldValues.fieldId))
           .innerJoin(customFieldGroups, eq(customFieldGroups.id, customFields.groupId))
           .where(and(eq(customFieldValues.milestoneId, target.milestoneId), ...live, eq(customFieldGroups.appliesTo, "milestone")));
   return Object.fromEntries(
-    rows.map((r) => [r.key, r.type === "table" && Array.isArray(r.value) ? (r.value as { cells?: Record<string, unknown> }[]).map((row) => ({ ...(row.cells ?? {}) })) : r.value]),
+    rows.map((r) => {
+      // Review B4: le celle delle colonne archiviate non escono (come le letture, `visibleCustomFieldValue`).
+      const value = visibleCustomFieldValue({ type: r.type, config: r.config as CustomFieldConfig }, r.value);
+      return [r.key, r.type === "table" && Array.isArray(value) ? (value as { cells?: Record<string, unknown> }[]).map((row) => ({ ...(row.cells ?? {}) })) : value];
+    }),
   );
 }
 

@@ -233,8 +233,12 @@ interface RichTaskArgs {
   fields?: ({ key: string; value: string } | { key: string; person: { personId: string } | { projectRole: string } })[];
 }
 
-const badDate = (what: string) =>
-  failed("bad_date", { code: "badDate", params: { what } }, `La data di partenza per ${what} non è una data.`);
+const badDate = (which: "start" | "due") =>
+  failed(
+    "bad_date",
+    { code: which === "start" ? "badStartDate" : "badDueDate" },
+    `La data di partenza per ${which === "start" ? "l'inizio" : "la scadenza"} non è una data.`,
+  );
 
 /**
  * Il valore di un campo da un modello già compilato (Wilco 4.1, D6): vuoto =
@@ -306,7 +310,7 @@ export function planTask(
   if (!refs.ok) return refs;
   // D5: le date relative (giorni di calendario); `dueDate` vince su `dueInDays`.
   const startDate = rich.startDate ? ruleDate(rich.startDate.anchor, rich.startDate.days) : null;
-  if (rich.startDate && startDate === null) return refuse(badDate("l'inizio"));
+  if (rich.startDate && startDate === null) return refuse(badDate("start"));
   // Review B3 (decisione di 46): senza regole `dueInDays` resta com'era (i flussi pubblicati non
   // cambiano); con una regola sul passo anche `dueInDays` conta i giorni a Roma, lo stesso orologio.
   const hasRule = !!(rich.startDate || rich.dueDate);
@@ -315,7 +319,7 @@ export function planTask(
     : hasRule && args.dueInDays !== null
       ? ruleDate(now, args.dueInDays)
       : dateIn(now, args.dueInDays);
-  if (rich.dueDate && dueDate === null) return refuse(badDate("la scadenza"));
+  if (rich.dueDate && dueDate === null) return refuse(badDate("due"));
   if (startDate && dueDate && startDate > dueDate) {
     return refuse(failed("start_after_due", { code: "startAfterDue" }, "L'inizio viene dopo la scadenza."));
   }

@@ -8077,7 +8077,19 @@
       "projectUnavailable": "The project isn't available anymore.",
       "projectUnavailable_would": "The project isn't available anymore: the step would fail.",
       "noDepartmentRecipient": "Nobody in the department sees the project: there's nobody to notify.",
-      "queuePaused": "Waiting: the project's queue is paused. It starts again on its own when the queue is resumed."
+      "queuePaused": "Waiting: the project's queue is paused. It starts again on its own when the queue is resumed.",
+      "badFieldValue": "The value for “{{key}}” doesn't fit the field.",
+      "taskNotFound": "A task the step names (parent or blocker) isn't there or isn't in this project.",
+      "taskOtherProject": "A task the step names is in another project.",
+      "milestoneNotFound": "The milestone isn't there or isn't in this project.",
+      "badStartDate": "The date the start counts from isn't a date.",
+      "badDueDate": "The date the due date counts from isn't a date.",
+      "startAfterDue": "The start comes after the due date.",
+      "taskTypeGone": "The step's task type is no longer available.",
+      "companyGone": "The company isn't there or is no longer active in the project.",
+      "unknownTaskField": "The task type has no field “{{key}}”.",
+      "linkCycle": "The link would make tasks wait for each other in a loop.",
+      "secondParent": "The task already has a parent."
     },
     "created": {
       "task_one": "{{count}} task",

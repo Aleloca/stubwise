@@ -18,7 +18,7 @@ import {
   type SimulationExamplesView,
   type SimulationPerson,
 } from "@stubwise/shared";
-import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { AutomationError, automationOf, configErrorsOf, mailboxAddresses, managedAutomation, namedBy, seen, sees, seesAutomation, sourcesFor, versionsOf, type Viewer } from "./model.js";
 
 /**
@@ -106,7 +106,8 @@ async function candidateEvents(db: Db, scope: ExampleScope, flow: AutomationFlow
       const rows = await db
         .select({ id: milestones.id, projectId: milestones.projectId, name: milestones.name, createdAt: milestones.createdAt })
         .from(milestones)
-        .where(scopeWhere(milestones.projectId, scope))
+        // Review B9: uno nato chiuso (chiuso già alla nascita) non è un evento; uno chiuso dopo sì.
+        .where(and(scopeWhere(milestones.projectId, scope), sql`(${milestones.closedAt} is null or ${milestones.closedAt} > ${milestones.createdAt} + interval '1 second')`))
         .orderBy(desc(milestones.createdAt))
         .limit(LIMIT);
       return rows.map((r) => ({ ref: { kind: "milestone_created" as const, projectId: r.projectId, objectId: r.id, payload: {} }, label: r.name, code: null, at: r.createdAt }));

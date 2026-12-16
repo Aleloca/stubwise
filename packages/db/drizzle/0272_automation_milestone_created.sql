@@ -4,7 +4,12 @@
 --
 -- Il valore nuovo dell'enum va in uno statement a sé e non si usa in questo
 -- batch (CLAUDE.md, «Migrazioni Drizzle»): la funzione lo nomina, ma gira solo
--- dopo il commit, a un INSERT vero.
+-- dopo il commit, a un INSERT vero. ⚠️ Il trigger USA il valore nuovo: una
+-- migrazione futura che inserisce traguardi aperti nello stesso batch della
+-- 0272 (su una base che non l'ha ancora) fallirebbe. Chi inserisce traguardi in
+-- una migrazione la mette in un rilascio successivo, o apre con
+-- `set_config('stubwise.automation_events', 'off', true)`, che salta il trigger
+-- prima di toccare l'enum.
 ALTER TYPE "automation_event_kind" ADD VALUE IF NOT EXISTS 'milestone_created';
 --> statement-breakpoint
 -- Un traguardo NUOVO. Uno nato già chiuso non è un evento (la regola della

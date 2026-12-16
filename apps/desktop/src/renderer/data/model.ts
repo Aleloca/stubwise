@@ -1063,7 +1063,7 @@ export interface NewTaskInput {
   taskTypeId?: string | null;
   /**
    * La data di inizio: la scrive solo il «crea task» delle automazioni (Wilco
-   * 4.1, D5), come `insertTicketRow` del server; `POST /api/tasks` non la prende.
+   * 4.1, D5), come lo scrittore delle task del server; `POST /api/tasks` non la prende.
    */
   startDate?: string | null;
 }

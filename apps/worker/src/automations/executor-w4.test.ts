@@ -148,6 +148,33 @@ describe("Wilco 4.1: «crea task» ricco", () => {
     expect(await ticketsOfRun(run.id)).toEqual([]);
   });
 
+  it("review B1: un proprietario che crea ma non modifica (Contributor) non scrive valori né legami: permission_lost, e niente task", async () => {
+    const { budgetType } = await fixtures();
+    const [contributor] = await t.db.select({ id: roles.id }).from(roles).where(eq(roles.presetKey, "contributor"));
+    await t.db.update(projectMembers).set({ roleId: contributor!.id }).where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.userId, ownerId)));
+    const [parent] = await t.db.insert(tickets).values({ projectId, number: 9000 + seq++, title: "Padre", type: "task", priority: "medium", source: "manual", requestedByUserId: ownerId }).returning();
+    const withValues = await runOf([task("a", { taskTypeId: budgetType.id, fields: [{ key: "importo", value: "3" }] })], {});
+    const withParent = await runOf([task("a", { parentKey: "padre.id" })], { padre: { id: parent!.id } });
+    const plain = await runOf([task("a")], {});
+    await executeDueRuns({ db: t.db });
+    expect(await reload(withValues.run.id)).toMatchObject({ status: "failed", error: "permission_lost" });
+    expect(await reload(withParent.run.id)).toMatchObject({ status: "failed", error: "permission_lost" });
+    expect(await ticketsOfRun(withValues.run.id)).toEqual([]);
+    expect(await ticketsOfRun(withParent.run.id)).toEqual([]);
+    // Senza valori né legami basta `tickets.create`, come prima.
+    expect(await reload(plain.run.id)).toMatchObject({ status: "done" });
+  });
+
+  it("review B8: un padre di un altro progetto è task_other_project; un id che non è un uuid è task_not_found", async () => {
+    const { projectId: other } = await seedRepository(t.db);
+    const [foreign] = await t.db.insert(tickets).values({ projectId: other, number: 1, title: "Altrove", type: "task", priority: "medium", source: "manual" }).returning();
+    const a = await runOf([task("a", { parentKey: "padre.id" })], { padre: { id: foreign!.id } });
+    const b = await runOf([task("a", { parentKey: "padre.id" })], { padre: { id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaaa" } });
+    await executeDueRuns({ db: t.db });
+    expect(await reload(a.run.id)).toMatchObject({ status: "failed", error: "task_other_project" });
+    expect(await reload(b.run.id)).toMatchObject({ status: "failed", error: "task_not_found" });
+  });
+
   it("un passo rifatto ridà gli stessi dati in uscita, senza una seconda task", async () => {
     const { automation, run } = await runOf([task("a")], {});
     const eff = {

@@ -10,7 +10,7 @@ import {
   type Db,
   withCurrentProjectCode,
 } from "@stubwise/db";
-import { automationCustomFieldsOf, loadPlanWorld } from "@stubwise/notifications";
+import { automationCustomFieldsOf, liveTaskTypeFieldsOf, loadPlanWorld } from "@stubwise/notifications";
 import {
   AUTOMATION_W41_AVAILABILITY,
   effectiveInstancePermissions,
@@ -288,6 +288,7 @@ function approversIn(world: PlanWorld, ownerId: string, who: ApprovalWho, projec
 export async function configErrorsOf(db: Db | Tx, a: Pick<AutomationRecord, "projectId"> & { id?: string }, flow: AutomationFlow, ownerId: string): Promise<FlowIssue[]> {
   const scope = namedBy(flow, a.projectId);
   const world = await loadPlanWorld(db, { ownerId, ...scope, personIds: [ownerId, ...scope.personIds] });
+  const typeFields = await liveTaskTypeFieldsOf(db, a.projectId);
   const issues = validateFlow(flow, {
     sources: await sourcesFor(db, flow),
     projectId: a.projectId,
@@ -301,6 +302,8 @@ export async function configErrorsOf(db: Db | Tx, a: Pick<AutomationRecord, "pro
     available: AUTOMATION_W41_AVAILABILITY,
     // Wilco 4.1 (D3): i campi personalizzati del progetto sono dati dell'inizio.
     customFields: await automationCustomFieldsOf(db, a.projectId),
+    // Review D4: un tipo archiviato o un campo che il tipo non ha più si dicono.
+    taskTypeFields: (id) => typeFields.get(id) ?? null,
   });
   await startAutomationIssues(db, a, flow, ownerId, issues);
   visitSteps(flow.steps, (step, path) => {

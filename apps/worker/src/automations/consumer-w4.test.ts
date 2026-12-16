@@ -157,6 +157,30 @@ describe("Wilco 4.1: i dati nuovi dell'inizio", () => {
     expect(ev.task.campi).toEqual({ importo: 10 });
   });
 
+  it("review B4: le celle delle colonne archiviate di una tabella non sono dati dell'inizio", async () => {
+    const [g] = await t.db.insert(customFieldGroups).values({ projectId, name: `G ${n++}`, appliesTo: "milestone", position: n }).returning();
+    const [f] = await t.db
+      .insert(customFields)
+      .values({
+        projectId,
+        groupId: g!.id,
+        key: "fornitori",
+        label: "Fornitori",
+        type: "table",
+        position: 1,
+        config: { columns: [{ id: randomUUID(), key: "nome", label: "Nome", type: "text", config: {}, archived: false }, { id: randomUUID(), key: "vecchia", label: "Vecchia", type: "text", config: {}, archived: true }] },
+      })
+      .returning();
+    const a = await automation(flowOn("milestone_created"));
+    await t.db.transaction(async (tx) => {
+      const [m] = await tx.insert(milestones).values({ projectId, name: `T ${n++}` }).returning();
+      await tx.insert(customFieldValues).values({ projectId, milestoneId: m!.id, fieldId: f!.id, value: [{ id: "r1", cells: { nome: "Lumen", vecchia: "segreto" } }], updatedAt: new Date() });
+    });
+    await consumeAutomationEvents({ db: t.db });
+    const ev = (await runsOf(a.id))[0]!.event as { traguardo: { campi: Record<string, unknown> } };
+    expect(ev.traguardo.campi).toEqual({ fornitori: [{ nome: "Lumen" }] });
+  });
+
   it("un traguardo nato chiuso non fa partire «traguardo creato»", async () => {
     const a = await automation(flowOn("milestone_created"));
     await t.db.insert(milestones).values({ projectId, name: "Già fatto", status: "closed" });
