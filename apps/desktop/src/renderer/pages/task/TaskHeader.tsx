@@ -655,9 +655,11 @@ export function TaskHeader({
                     {clientName}
                   </span>
                   {/* Wilco 3: il ruolo accanto al nome. */}
-                  <span data-company-roles className="shrink-0 text-xs text-ink-muted">
-                    {client!.roles.map((r) => t(`clients.roles.${r}`)).join(" · ")}
-                  </span>
+                  {client!.roles.length > 0 && (
+                    <span data-company-roles className="shrink-0 text-xs text-ink-muted">
+                      {client!.roles.map((r) => t(`clients.roles.${r}`)).join(" · ")}
+                    </span>
+                  )}
                 </span>
               ) : (
                 none("clients.field.none")

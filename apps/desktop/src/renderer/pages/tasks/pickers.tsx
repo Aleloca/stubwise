@@ -168,14 +168,19 @@ export function ClientOptions({
       <span className="min-w-0 truncate" title={c.name}>
         {c.name}
       </span>
-      <span data-company-roles className="ml-auto shrink-0 pl-2 text-xs text-ink-muted">
-        {(c.roles ?? ["client"]).map((r) => t(`clients.roles.${r}`)).join(" · ")}
-      </span>
+      {(c.roles ?? ["client"]).length > 0 && (
+        <span data-company-roles className="ml-auto shrink-0 pl-2 text-xs text-ink-muted">
+          {(c.roles ?? ["client"]).map((r) => t(`clients.roles.${r}`)).join(" · ")}
+        </span>
+      )}
     </RadioItem>
   );
-  const groups = PROJECT_COMPANY_ROLES.map((role) => ({ role, items: clients.filter((c) => (c.roles?.[0] ?? "client") === role) })).filter(
-    (g) => g.items.length > 0,
-  );
+  // Il primo ruolo NOTO; un'azienda coi soli ruoli che l'app non conosce va in un gruppo a parte, senza intestazione.
+  const first = (c: (typeof clients)[number]) => (c.roles === undefined ? "client" : c.roles[0]);
+  const groups: { role: ProjectCompanyRole | null; items: typeof clients }[] = [
+    ...PROJECT_COMPANY_ROLES.map((role) => ({ role, items: clients.filter((c) => first(c) === role) })),
+    { role: null, items: clients.filter((c) => first(c) === undefined) },
+  ].filter((g) => g.items.length > 0);
   const none = (
     <RadioItem checked={!current} onSelect={() => onPick(null)}>
       <span className="text-ink-muted">{t("clients.field.none")}</span>
@@ -193,7 +198,7 @@ export function ClientOptions({
     <>
       <MenuGroup>{none}</MenuGroup>
       {groups.map((g) => (
-        <MenuGroup key={g.role} label={t(`clients.roles.${g.role}`)}>
+        <MenuGroup key={g.role ?? "other"} label={g.role ? t(`clients.roles.${g.role}`) : undefined}>
           {g.items.map(item)}
         </MenuGroup>
       ))}

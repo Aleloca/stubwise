@@ -45,6 +45,7 @@ import {
   ticketSourceSchema,
   ticketStatusSchema,
   ticketTypeSchema,
+  type ProjectCompanyRole,
 } from "@stubwise/shared";
 import { type SQL, sql } from "drizzle-orm";
 import {
@@ -7606,7 +7607,7 @@ export const projectClients = pgTable(
      * almeno uno, senza doppioni (`stubwise_company_roles_valid`), in ordine
      * canonico (lo scrive il server). Le righe di prima sono `{client}`.
      */
-    roles: text("roles").array().$type<("client" | "supplier" | "partner")[]>().notNull().default(sql`'{client}'::text[]`),
+    roles: text("roles").array().$type<ProjectCompanyRole[]>().notNull().default(sql`'{client}'::text[]`),
     createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
