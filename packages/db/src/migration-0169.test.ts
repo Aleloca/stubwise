@@ -129,7 +129,9 @@ describe("migrazione 0169: i trigger degli eventi", () => {
     const [m] = await t.db.insert(milestones).values({ projectId, name: "v1" }).returning();
     await t.db.update(milestones).set({ status: "closed" }).where(eq(milestones.id, m!.id));
     await t.db.update(milestones).set({ name: "v1.0" }).where(eq(milestones.id, m!.id));
-    expect((await eventsOf(m!.id)).map((e) => [e.kind, (e.payload as { name: string }).name])).toEqual([["milestone_reached", "v1"]]);
+    // Dalla 0272 la creazione pubblica anche `milestone_created`: qui conta solo il raggiungimento.
+    const reached = (await eventsOf(m!.id)).filter((e) => e.kind === "milestone_reached");
+    expect(reached.map((e) => [e.kind, (e.payload as { name: string }).name])).toEqual([["milestone_reached", "v1"]]);
   });
 
   it("l'origine: con `stubwise.automation_run_id` impostata (dal motore) l'evento porta l'esecuzione; solo in quella transazione", async () => {
