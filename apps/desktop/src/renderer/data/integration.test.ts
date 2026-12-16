@@ -396,6 +396,8 @@ describe("isIntegrated", () => {
     vi.stubEnv("VITE_STUBWISE_BUILD", "app");
     expect(isIntegrated({ kind: "feature", name: "automations-w41" })).toBe(true);
     expect(richTaskAvailable()).toBe(true);
+    // Spenta (una build app senza la funzione): la sezione non c'è.
+    expect(richTaskAvailable((f) => f !== "automations-w41")).toBe(false);
   });
 
   it("le generali e le sorgenti: nel prototipo e nella build app (`automations-f4` accesa)", () => {

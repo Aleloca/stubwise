@@ -513,8 +513,8 @@ export function generalsAvailable(): boolean {
  * (nome dei dati, tipo, padre, bloccanti, date relative, valori): nel
  * prototipo sempre, nella build app con `automations-w41`.
  */
-export function richTaskAvailable(): boolean {
-  return !isAppBuild() || featureIntegrated("automations-w41");
+export function richTaskAvailable(isOn: (feature: string) => boolean = featureIntegrated): boolean {
+  return !isAppBuild() || isOn("automations-w41");
 }
 
 /**

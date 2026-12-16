@@ -107,6 +107,10 @@ async function candidateEvents(db: Db, scope: ExampleScope, flow: AutomationFlow
         .select({ id: milestones.id, projectId: milestones.projectId, name: milestones.name, createdAt: milestones.createdAt })
         .from(milestones)
         // Review B9: uno nato chiuso (chiuso già alla nascita) non è un evento; uno chiuso dopo sì.
+        // LIMITE dichiarato: la riga non dice come è nata (il trigger guarda lo stato all'INSERT e
+        // non lascia traccia), quindi si confrontano `closed_at` (scritto dal processo che crea) e
+        // `created_at` (del DB): un traguardo chiuso entro un secondo dalla nascita vale come nato
+        // chiuso, e due orologi molto sfasati possono sbagliare. Sono solo gli esempi della prova.
         .where(and(scopeWhere(milestones.projectId, scope), sql`(${milestones.closedAt} is null or ${milestones.closedAt} > ${milestones.createdAt} + interval '1 second')`))
         .orderBy(desc(milestones.createdAt))
         .limit(LIMIT);

@@ -104,6 +104,8 @@ describe("Wilco 4.1 nel prototipo", () => {
     await automations.startManual(id);
     await idle();
     expect(runsOf(id)[0]).toMatchObject({ status: "failed", error: "invalid_input" });
+    // Review D7: il registro nomina la chiave che non va.
+    expect(runsOf(id)[0]!.log.find((e) => e.outcome === "failed")!.why).toMatchObject({ code: "badFieldValue", params: { key: "channel" } });
     expect(state.tasks.length).toBe(before);
   });
 

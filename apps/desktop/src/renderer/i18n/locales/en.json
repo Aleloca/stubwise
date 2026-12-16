@@ -7784,7 +7784,9 @@
       "limit": "It goes over one of the safety limits",
       "department_cant_see": "Nobody in the department it notifies can see the project",
       "not_available": "This isn't available in this app yet",
-      "untrusted_target": "Claude picks who this goes to from something that came from outside: it must ask for approval"
+      "untrusted_target": "Claude picks who this goes to from something that came from outside: it must ask for approval",
+      "project_only": "Task type, a fixed company and field values work only in this automation's own project",
+      "bad_name": "The name for later steps can't be used"
     },
     "detail": {
       "more": "More",
@@ -8807,8 +8809,8 @@
           "parent": "Parent task",
           "noParent": "No parent",
           "blockedBy": "Blocked by",
-          "start": "Start",
-          "due": "Due",
+          "start": "Start date",
+          "due": "Due date",
           "noDate": "No date",
           "fromNow": "The day it runs",
           "days": "Days after for {{what}}",

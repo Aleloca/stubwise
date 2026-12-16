@@ -165,7 +165,9 @@ export function TaskForm({ step, path, set, problems }: KindProps<"createTask">)
           {who.error}
         </Field>
         {/* Review D8: con una scadenza da una regola, «giorni dopo» non vale. */}
-      {!step.dueDate && <DueField value={step.dueInDays} onChange={(dueInDays) => set({ dueInDays })} />}
+        {!step.dueDate && (
+          <DueField value={step.dueInDays} onChange={(dueInDays) => set({ dueInDays })} />
+        )}
         <Field label={t("automations.builder.panel.milestone")}>
           <select
             aria-label={t("automations.builder.panel.milestone")}

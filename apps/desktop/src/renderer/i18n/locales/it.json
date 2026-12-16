@@ -7784,7 +7784,9 @@
       "limit": "Supera uno dei limiti di sicurezza",
       "department_cant_see": "Nessuno del reparto che avvisa vede il progetto",
       "not_available": "Non è ancora disponibile in questa app",
-      "untrusted_target": "Claude sceglie a chi va con un dato arrivato da fuori: deve chiedere l'approvazione"
+      "untrusted_target": "Claude sceglie a chi va con un dato arrivato da fuori: deve chiedere l'approvazione",
+      "project_only": "Tipo, azienda fissa e valori dei campi valgono solo nel progetto dell'automazione",
+      "bad_name": "Il nome per i passi dopo non si può usare"
     },
     "detail": {
       "more": "Altro",
@@ -8807,8 +8809,8 @@
           "parent": "Task padre",
           "noParent": "Nessun padre",
           "blockedBy": "Bloccata da",
-          "start": "Inizio",
-          "due": "Scadenza",
+          "start": "Data di inizio",
+          "due": "Data di scadenza",
           "noDate": "Nessuna data",
           "fromNow": "Il giorno in cui parte",
           "days": "Giorni dopo per {{what}}",

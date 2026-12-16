@@ -42,6 +42,8 @@ export function WhereSection({ step, path, set, problems }: FormProps) {
           : m === "fixed"
             ? { mode: "fixed", projectId: "" }
             : { mode: "from_client", clientRef: "" },
+      // Review della #222 (D3): tipo, valori e azienda fissa sono id del progetto dell'automazione: fuori da lì si tolgono.
+      ...(m !== "own" && step.kind === "createTask" ? { taskTypeId: null, fields: [], clientId: null } : {}),
     } as Partial<Step>);
   // Tre righe come «Before it runs»: ognuna dice cosa succede, e la scelta che serve sta dentro.
   return (

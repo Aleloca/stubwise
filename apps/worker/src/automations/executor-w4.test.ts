@@ -169,7 +169,7 @@ describe("Wilco 4.1: «crea task» ricco", () => {
     const { projectId: other } = await seedRepository(t.db);
     const [foreign] = await t.db.insert(tickets).values({ projectId: other, number: 1, title: "Altrove", type: "task", priority: "medium", source: "manual" }).returning();
     const a = await runOf([task("a", { parentKey: "padre.id" })], { padre: { id: foreign!.id } });
-    const b = await runOf([task("a", { parentKey: "padre.id" })], { padre: { id: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaaa" } });
+    const b = await runOf([task("a", { parentKey: "padre.id" })], { padre: { id: "------------------------------------" } });
     await executeDueRuns({ db: t.db });
     expect(await reload(a.run.id)).toMatchObject({ status: "failed", error: "task_other_project" });
     expect(await reload(b.run.id)).toMatchObject({ status: "failed", error: "task_not_found" });

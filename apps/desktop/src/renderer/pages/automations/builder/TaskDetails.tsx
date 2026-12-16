@@ -269,9 +269,8 @@ function DateRuleField({ label, value, dateKeys, onChange }: { label: string; va
                 const n = Number(v);
                 if (v !== "" && v !== "-" && Number.isInteger(n)) onChange({ ...value, days: n });
               }}
-              onBlur={() => {
-                if (days === "" || days === "-") setDays(String(value.days));
-              }}
+              // All'uscita il campo mostra il valore salvato («3-», «» o «-» tornano al numero vero).
+              onBlur={() => setDays(String(value.days))}
             />
             {t("automations.builder.panel.rich.daysUnit", { count: value.days })}
           </span>

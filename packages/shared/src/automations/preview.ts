@@ -98,7 +98,12 @@ export function describe(
         ...(blockedByIds.length > 0 ? { bloccanti: blockedByIds } : {}),
         ...(clientId !== null ? { azienda: clientId } : {}),
         ...(start ? { inizio: ruleDate(start.anchor, start.days) ?? "" } : {}),
-        ...(due ? { scadenza: ruleDate(due.anchor, due.days) ?? "" } : {}),
+        // Con una regola sull'inizio e «giorni dopo», la scadenza conta dallo stesso orologio (review B3): si vede anche lei.
+        ...(due
+          ? { scadenza: ruleDate(due.anchor, due.days) ?? "" }
+          : start && step.dueInDays !== null
+            ? { scadenza: ruleDate(st.now, step.dueInDays) ?? "" }
+            : {}),
         ...(fields.length > 0
           ? { valori: Object.fromEntries(fields.map((f) => [f.key, "person" in f ? personShown(f.person) : f.value])) }
           : {}),

@@ -111,6 +111,12 @@ describe("i dati in uscita di «crea task» (D2)", () => {
     });
   });
 
+  it("review: con «giorni dopo» e una regola sull'inizio, l'anteprima mostra anche la scadenza", () => {
+    const s0 = initialState(flow([task("a", { dueInDays: 2, startDate: { from: "now", days: 0 }, approval: { mode: "ask", who: { owner: true } } })]), "2027-03-31T23:30:00Z");
+    const first = advance(s0, { kind: "start", event: {} });
+    expect(first.state.awaiting).toMatchObject({ preview: { inizio: "2027-04-01", scadenza: "2027-04-03" } });
+  });
+
   it("un passo senza nome non scrive niente", () => {
     const s0 = initialState(flow([task("a")]), "2027-01-01T08:00:00Z");
     const first = advance(s0, { kind: "start", event: {} });
