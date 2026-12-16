@@ -68,6 +68,8 @@ export interface TicketRowInput {
   effort?: number | null;
   milestoneId?: string | null;
   dueDate?: string | null;
+  /** Wilco 4.1 (D5): la data di inizio, nell'INSERT (il CHECK vuole inizio ≤ scadenza). */
+  startDate?: string | null;
   /** Fetta 2: il lunedì della settimana pianificata. */
   plannedWeek?: string | null;
   /** Area 7: l'esecuzione che la crea (l'origine si DERIVA a lettura da qui). */
@@ -137,6 +139,7 @@ export async function insertTicketRow(db: Db | Parameters<Parameters<Db["transac
         ...(input.effort !== undefined ? { effort: input.effort } : {}),
         ...(input.milestoneId !== undefined ? { milestoneId: input.milestoneId } : {}),
         ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
+        ...(input.startDate ? { startDate: input.startDate } : {}),
         ...(input.plannedWeek !== undefined ? { plannedWeek: input.plannedWeek } : {}),
         ...(input.automationRunId ? { automationRunId: input.automationRunId } : {}),
         ...(input.taskTypeId ? { taskTypeId: input.taskTypeId } : {}),

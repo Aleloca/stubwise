@@ -1,6 +1,6 @@
-import { departmentMembers, milestones, projectAccess, projectAccessRowCounts, projects, roles, users, type Db } from "@stubwise/db";
+import { customFieldGroups, customFields, departmentMembers, milestones, projectAccess, projectAccessRowCounts, projectClients, projects, projectTaskTypes, roles, tickets, users, type Db } from "@stubwise/db";
 import type { ApprovalWho, PlanPerson, PlanWorld } from "@stubwise/shared";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { projectPermissionsByProject, userIsFullAdmin } from "./project-access.js";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -175,4 +175,58 @@ export async function approversFor(
   else if ("personId" in who) ids = personIds;
   else ids = projectId ? world.holdersOfRole(projectId, who.projectRole) : [];
   return ids.filter((id) => !world.isDeactivated(id) && (projectId === null || world.canSeeProject(id, projectId)));
+}
+
+/**
+ * I riferimenti di un «crea task» ricco (Wilco 4.1, D6), come li vede il
+ * PROPRIETARIO, per il piano condiviso (`planTask`): tipo vivo, task del
+ * progetto che vede (la regola di `tickets.view_all`: col permesso tutte,
+ * senza solo quelle che ha chiesto), traguardo del progetto, azienda viva, i
+ * campi vivi del tipo. Un'istantanea, come `loadPlanWorld`.
+ */
+export async function loadTaskRefs(
+  db: Db | Tx,
+  scope: { ownerId: string; projectId: string; taskTypeId: string | null; taskIds: readonly string[]; milestoneId: string | null; clientId: string | null },
+): Promise<Required<Pick<PlanWorld, "taskTypeLive" | "taskVisible" | "milestoneInProject" | "companyLive" | "taskFieldType">>> {
+  const uuid = (v: string | null | undefined): v is string => typeof v === "string" && /^[0-9a-f-]{36}$/i.test(v);
+  const { projectId } = scope;
+  const [type] = uuid(scope.taskTypeId)
+    ? await db.select({ id: projectTaskTypes.id }).from(projectTaskTypes).where(and(eq(projectTaskTypes.id, scope.taskTypeId), eq(projectTaskTypes.projectId, projectId), isNull(projectTaskTypes.archivedAt)))
+    : [];
+  const ids = scope.taskIds.filter(uuid);
+  const perms = (await projectPermissionsByProject(db, scope.ownerId, [projectId])).get(projectId);
+  const taskRows =
+    ids.length === 0
+      ? []
+      : await db.select({ id: tickets.id, requestedBy: tickets.requestedByUserId }).from(tickets).where(and(inArray(tickets.id, ids), eq(tickets.projectId, projectId)));
+  const visible = new Set(taskRows.filter((r) => perms?.has("tickets.view_all") || r.requestedBy === scope.ownerId).map((r) => r.id));
+  const [milestone] = uuid(scope.milestoneId)
+    ? await db.select({ id: milestones.id }).from(milestones).where(and(eq(milestones.id, scope.milestoneId), eq(milestones.projectId, projectId)))
+    : [];
+  const [company] = uuid(scope.clientId)
+    ? await db.select({ id: projectClients.id }).from(projectClients).where(and(eq(projectClients.id, scope.clientId), eq(projectClients.projectId, projectId), isNull(projectClients.archivedAt)))
+    : [];
+  const fieldRows = type
+    ? await db
+        .select({ key: customFields.key, type: customFields.type })
+        .from(customFields)
+        .innerJoin(customFieldGroups, eq(customFieldGroups.id, customFields.groupId))
+        .where(
+          and(
+            eq(customFields.projectId, projectId),
+            eq(customFieldGroups.appliesTo, "task_type"),
+            eq(customFieldGroups.taskTypeId, type.id),
+            isNull(customFields.archivedAt),
+            isNull(customFieldGroups.archivedAt),
+          ),
+        )
+    : [];
+  const fieldTypes = new Map(fieldRows.map((f) => [f.key, f.type as string]));
+  return {
+    taskTypeLive: (p, id) => p === projectId && type?.id === id,
+    taskVisible: (owner, p, id) => owner === scope.ownerId && p === projectId && visible.has(id),
+    milestoneInProject: (p, id) => p === projectId && milestone?.id === id,
+    companyLive: (p, id) => p === projectId && company?.id === id,
+    taskFieldType: (p, t, key) => (p === projectId && t === type?.id ? (fieldTypes.get(key) ?? null) : null),
+  };
 }
