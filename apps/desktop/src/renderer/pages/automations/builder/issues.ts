@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { availableFields, childLists, scopeAt, stepAt } from "@stubwise/shared";
+import { availableFields, childLists, scopeAt, stepAt, visitSteps } from "@stubwise/shared";
 import { MAX_NESTING, type AutomationCustomFields, type FlowIssue } from "@stubwise/shared";
 import type {
   AutomationFlow,
@@ -248,6 +248,10 @@ export function stepProblems(
     if (refs.length === 0 && !stepRef && step.kind !== "startAutomation")
       out.push({ field: "data", text: t("automations.issue.unknown_ref") });
   }
+  // Wilco 4.1 (review D3, B7): il progetto del passo e il nome dei dati.
+  if (codes.has("project_only")) out.push({ field: "project", text: t("automations.builder.problem.projectOnly") });
+  if (codes.has("bad_name") && step.kind === "createTask")
+    out.push({ field: "as", text: t(`automations.builder.problem.badName.${badNameReason(flow, path, step.as ?? "", ctx.sources, ctx.customFields)}`, { name: step.as ?? "" }) });
   if (codes.has("type_mismatch")) {
     if (step.kind === "forEach") {
       const f = availableFields(flow, path, ctx.sources, ctx.customFields).find((x) => x.key === step.list);
@@ -347,4 +351,38 @@ export function startProblems(
     if (i.code === "unknown_ref") return t("automations.builder.problem.titleData");
     return t(`automations.issue.${i.code}`);
   });
+}
+
+/**
+ * Perché il nome dei dati di un «crea task» non va (review B7): la stessa
+ * regola di `validateFlow` (`checkStepName`), detta nelle parole di chi guarda.
+ */
+export function badNameReason(
+  flow: AutomationFlow,
+  path: string,
+  name: string,
+  sources: AutomationSource[],
+  custom?: AutomationCustomFields,
+): "format" | "start" | "loop" | "claude" | "taken" {
+  const n = name.trim();
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(n)) return "format";
+  const roots = new Set([
+    ...availableFields(flow, "", sources, custom).map((f) => f.key.split(".")[0]!),
+    "task",
+    "traguardo",
+    "richiesta",
+    "email",
+    "risposta",
+    "avvio",
+    "decisione",
+  ]);
+  if (roots.has(n)) return "start";
+  let loop = false;
+  let claude = false;
+  visitSteps(flow.steps, (s, p) => {
+    if (p === path) return;
+    if (s.kind === "forEach" && s.as === n) loop = true;
+    if (s.kind === "claude" && s.fields.some((f) => f.key === n || f.key.startsWith(`${n}.`))) claude = true;
+  });
+  return loop ? "loop" : claude ? "claude" : "taken";
 }

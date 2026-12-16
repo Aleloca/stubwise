@@ -96,7 +96,7 @@ export function DataText({
   const available = useMemo(
     () =>
       new Set(availableFields(b.flow, path === "trigger" ? "" : path, b.sources, b.customFields).map((f) => f.key)),
-    [b.flow, b.sources, path],
+    [b.flow, b.sources, b.customFields, path],
   );
 
   // Il DOM si riscrive solo quando il valore arriva da fuori: mentre si
@@ -297,6 +297,8 @@ export function useFieldGroups(path: string): Group[] {
           .find(
             (s) =>
               (s.kind === "claude" && s.fields.some((x) => x.key === f.key)) ||
+              // Wilco 4.1: i dati di un «crea task» con un nome.
+              (s.kind === "createTask" && !!s.as && f.key.startsWith(`${s.as}.`)) ||
               (s.kind === "wait" && "replyTo" in s.for && reply.has(f.key)),
           );
       if (!owner) {
@@ -311,7 +313,7 @@ export function useFieldGroups(path: string): Group[] {
       add(owner.id, title, f);
     }
     return [...groups.values()];
-  }, [b.flow, b.sources, b.numbers, b.paths, path, t]);
+  }, [b.flow, b.sources, b.customFields, b.numbers, b.paths, path, t]);
 }
 
 /** Un valore d'esempio dall'ultimo evento della sorgente («Rossi Srl»). */

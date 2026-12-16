@@ -34,6 +34,17 @@ export function useAutomationProjectData(projectId: string | null): Pick<Builder
         });
       }
     }
-    return { customFields: projectId ? automationCustomFieldsFrom(groups) : NONE, projectRefs: { taskTypes, companies, fieldsByType } };
+    const dataFields: BuilderState["projectRefs"]["dataFields"] = {};
+    for (const g of groups.filter((x) => x.archivedAt === null)) {
+      const prefix = g.appliesTo === "milestone" ? "traguardo" : "task";
+      for (const f of g.fields.filter((x) => x.archivedAt === null)) {
+        dataFields[`${prefix}.campi.${f.key}`] = {
+          type: f.type,
+          options: (f.config.options ?? []).filter((o) => !o.archived).map((o) => ({ id: o.id, label: o.label })),
+          role: f.config.role ?? null,
+        };
+      }
+    }
+    return { customFields: projectId ? automationCustomFieldsFrom(groups) : NONE, projectRefs: { taskTypes, companies, fieldsByType, dataFields } };
   }, [projectId, fields.data, types.data, clients.data]);
 }

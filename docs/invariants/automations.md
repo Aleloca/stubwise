@@ -448,4 +448,30 @@ Piano `docs/plans/2026-12-16-wilco-4-automazioni-plan.md`, migrazione 0272.
   un'automazione di progetto e col progetto `own` (`project_only`
   altrimenti). Padre, bloccanti e traguardo devono essere del progetto della
   task e visibili al proprietario (`task_not_found`, `milestone_not_found`).
+- **Review della #222 (16 dic 2026):**
+  - **Valori e legami vogliono `tickets.edit`** del proprietario nel progetto,
+    come dalle rotte (`checkEditTasks` nel mondo dei piani): un «crea task»
+    con valori, padre o bloccanti e un proprietario che crea soltanto è
+    `permission_lost`, e la task non nasce. Nessuna scalata.
+  - **La tinta copre padre, bloccanti, traguardo, azienda e le persone dei
+    valori**: un dato di fuori lì chiede sempre l'approvazione
+    (`untrusted_target`), e l'anteprima di chi approva mostra tipo, padre,
+    bloccanti, azienda, inizio, scadenza e valori.
+  - **Un orologio solo per le date di un passo**: senza regole `dueInDays`
+    resta com'era (i flussi pubblicati non cambiano); con una regola sul passo
+    anche `dueInDays` conta il giorno a Roma.
+  - **Bloccanti senza doppioni e senza il padre**; una task di un altro
+    progetto è `task_other_project`.
+  - **Il nome dei dati (`as`) ha il suo problema, `bad_name`**: lettere,
+    cifre e «_»; mai una radice dell'inizio (`task`, `traguardo`,
+    `richiesta`, `email`, `risposta`, `avvio`, `decisione`), l'elemento di un
+    «per ogni» o un campo di Claude; unico, salvo due passi nei rami
+    alternativi di una condizione (o in uscite diverse di Claude).
+  - **Un tipo archiviato o un campo che il tipo non ha più** sono
+    `unknown_ref` (`ValidateContext.taskTypeFields`); il costruttore li
+    mostra «non più disponibili» e li fa togliere.
+  - Nel prototipo legami e valori si controllano PRIMA di creare la task
+    (`automationLinksRefusal`, `planNewTaskValues`) e si scrivono senza il
+    permesso della task padre o bloccante: vale quello del progetto, come nel
+    worker.
 

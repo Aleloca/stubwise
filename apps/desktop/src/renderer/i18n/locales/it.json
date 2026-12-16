@@ -8644,7 +8644,8 @@
         "fromLoop": "Per ogni {{as}}",
         "fromStep": {
           "claude": "Passo {{n}} · Claude",
-          "wait": "Passo {{n}} · Attesa della risposta"
+          "wait": "Passo {{n}} · Attesa della risposta",
+          "createTask": "Passo {{n}} · Crea task"
         },
         "other": "Altri dati",
         "tokenTitle": "{{type}}",
@@ -8714,7 +8715,15 @@
         "noSteps": "Aggiungi almeno un passo",
         "tooDeep": "I rami arrivano al massimo a 5 livelli: spostalo più in alto o togli un livello.",
         "departmentCantSee": "Nessuno di {{name}} vede {{code}}",
-        "departmentCantSeeHint": "Scegli un altro reparto, o aggiungi qualcuno di {{name}} in {{code}}."
+        "departmentCantSeeHint": "Scegli un altro reparto, o aggiungi qualcuno di {{name}} in {{code}}.",
+        "projectOnly": "Tipo, azienda fissa e valori dei campi valgono solo nel progetto dell'automazione.",
+        "badName": {
+          "format": "Usa lettere, cifre e «_», senza cominciare con una cifra.",
+          "start": "«{{name}}» è già un dato dell'inizio: scegli un altro nome.",
+          "loop": "«{{name}}» è l'elemento di un «Per ogni»: scegli un altro nome.",
+          "claude": "«{{name}}» è già un campo di un passo di Claude: scegli un altro nome.",
+          "taken": "Un altro passo usa già il nome «{{name}}»."
+        }
       },
       "panel": {
         "inside": "Dentro: {{trail}}",
@@ -8807,7 +8816,10 @@
           "daysUnit_other": "giorni dopo",
           "calendarDays": "Le date contano giorni di calendario; un orario vale il suo giorno a Roma.",
           "values": "Valori dei campi",
-          "noValue": "Nessun valore"
+          "noValue": "Nessun valore",
+          "gone": "Non più disponibile",
+          "goneField": "Un valore per «{{key}}», un campo che il tipo non ha più",
+          "remove": "Togli"
         }
       },
       "where": {
@@ -8898,7 +8910,8 @@
           "low": "bassa",
           "medium": "media",
           "high": "alta"
-        }
+        },
+        "chooseValue": "Scegli…"
       },
       "start": {
         "title": "Quando parte",
@@ -9342,7 +9355,19 @@
       "inSentence": {
         "urgency": "l'urgenza",
         "fromSupport": "dal supporto"
-      }
+      },
+      "taskId": "Id della task",
+      "taskType": "Tipo di task",
+      "taskTypeName": "Nome del tipo",
+      "taskMilestone": "Traguardo della task",
+      "taskMilestoneName": "Nome del traguardo della task",
+      "taskCompany": "Azienda della task",
+      "taskCompanyName": "Nome dell'azienda",
+      "taskCompanyRoles": "Ruoli dell'azienda",
+      "taskStart": "Inizio della task",
+      "taskDue": "Scadenza della task",
+      "milestoneId": "Id del traguardo",
+      "milestoneDate": "Data del traguardo"
     },
     "createdByClaude": "Creata da Claude per conto di {{name}}"
   },

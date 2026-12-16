@@ -24,7 +24,12 @@ export function createMilestonesEndpoints(request: ApiRequest) {
     get(id: string): Promise<Reader<MilestoneWithCounts>> {
       return request("GET", `/api/milestones/${seg(id)}`, undefined, milestoneWithCountsSchema);
     },
-    create(body: MilestoneDraft): Promise<Reader<Milestone>> {
+    /**
+     * Wilco 4.1 (P1): `customFields` facoltativo, scritti nella stessa
+     * transazione della creazione (un valore che non va: 400 e niente
+     * traguardo); così «traguardo creato» delle automazioni li vede.
+     */
+    create(body: MilestoneDraft & { customFields?: CustomFieldValueEntry[] }): Promise<Reader<Milestone>> {
       return request("POST", "/api/milestones", body, milestoneSchema);
     },
     /** Una patch: gli assenti restano invariati; `status` chiude e riapre. */

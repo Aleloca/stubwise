@@ -88,6 +88,15 @@ function storeCustomFields(projectId: string | null): AutomationCustomFields {
   return automationCustomFieldsFrom(groups as unknown as CustomFieldGroup[]);
 }
 
+/** Le chiavi dei campi vivi di un tipo VIVO del progetto; null se il tipo non c'è più. */
+function storeTaskTypeFields(projectId: string | null, taskTypeId: string): string[] | null {
+  if (!projectId || !state.projectTaskTypes.some((x) => x.id === taskTypeId && x.projectId === projectId && x.archivedAt === null)) return null;
+  const groups = new Set(
+    state.customFieldGroups.filter((g) => g.projectId === projectId && g.appliesTo === "task_type" && g.taskTypeId === taskTypeId && g.archivedAt === null).map((g) => g.id),
+  );
+  return state.customFields.filter((f) => groups.has(f.groupId) && f.archivedAt === null).map((f) => f.key);
+}
+
 export function configErrorsOf(a: Automation, flow: AutomationFlow, ownerId: string): FlowIssue[] {
   const asOwner: Automation = { ...a, ownerId };
   const issues = validateFlow(flow, {
@@ -104,6 +113,8 @@ export function configErrorsOf(a: Automation, flow: AutomationFlow, ownerId: str
     available: automationAvailability(),
     // Wilco 4.1 (D3): i campi personalizzati del progetto sono dati dell'inizio.
     customFields: storeCustomFields(a.projectId),
+    // Review D4: un tipo archiviato o un campo che il tipo non ha più si dicono.
+    taskTypeFields: (id) => storeTaskTypeFields(a.projectId, id),
   });
   for (const { path, automationId } of startsOf(flow)) {
     if (!automationId) continue;

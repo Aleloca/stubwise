@@ -11358,7 +11358,8 @@
                               "limit",
                               "not_available",
                               "untrusted_target",
-                              "project_only"
+                              "project_only",
+                              "bad_name"
                             ],
                             "type": "string"
                           },
@@ -11393,7 +11394,8 @@
                               "limit",
                               "not_available",
                               "untrusted_target",
-                              "project_only"
+                              "project_only",
+                              "bad_name"
                             ],
                             "type": "string"
                           },
@@ -12862,7 +12864,8 @@
                               "limit",
                               "not_available",
                               "untrusted_target",
-                              "project_only"
+                              "project_only",
+                              "bad_name"
                             ],
                             "type": "string"
                           },

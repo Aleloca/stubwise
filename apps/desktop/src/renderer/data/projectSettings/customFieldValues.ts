@@ -269,24 +269,57 @@ function writeValues(me: string, target: Target, values: CustomFieldValueEntry[]
 export function planNewTaskValues(
   draft: Pick<Task, "projectId" | "type" | "taskTypeId">,
   values: CustomFieldValueEntry[],
-): { ok: true; commit(me: string, task: Task): void } | ProjectRefusal {
+): { ok: true; commit(me: string, task: Task): void } | (ProjectRefusal & { key?: string }) {
   const pending: Target = { kind: "task", task: { ...draft, id: "__pending__" } as Task };
-  const plan: { field: CustomFieldRecord; value: StoredCustomFieldValue | null; c: Checked }[] = [];
+  const plan: { field: CustomFieldRecord; value: StoredCustomFieldValue | null; c: Checked; key: string }[] = [];
   for (const v of values) {
     const field = fieldForKey(pending, v.key);
-    if (isRefusal(field)) return field;
+    if (isRefusal(field)) return { ...field, key: v.key };
     const content = entryContent(field.type, v);
-    if (!content.ok) return refuse.invalid("invalid_value");
+    if (!content.ok) return { ...refuse.invalid("invalid_value"), key: v.key };
     const c = checked(field, content.content, null);
-    if (isRefusal(c)) return c;
-    plan.push({ field, value: c.value, c });
+    if (isRefusal(c)) return { ...c, key: v.key };
+    plan.push({ field, value: c.value, c, key: v.key });
   }
-  const refused = verified(plan.map((p) => p.c), draft.projectId);
-  if (refused) return refused;
+  // Review D7: la chiave che non passa la verifica di persone o aziende.
+  for (const p of plan) {
+    const refused = verified([p.c], draft.projectId);
+    if (refused) return { ...refused, key: p.key };
+  }
   return {
     ok: true,
     commit: (me, task) => {
       for (const p of plan) setConfirmed(me, { kind: "task", task }, p.field, p.value);
+    },
+  };
+}
+
+/**
+ * Wilco 4.1 (P1, review D12): i valori di un traguardo che sta per nascere,
+ * controllati PRIMA di crearlo (le regole di `writeValues`), come
+ * `POST /api/milestones` con `customFields` (una transazione sul server).
+ */
+export function planNewMilestoneValues(
+  projectId: string,
+  values: CustomFieldValueEntry[],
+): { ok: true; commit(me: string, milestone: Milestone): void } | (ProjectRefusal & { key?: string }) {
+  const pending: Target = { kind: "milestone", milestone: { id: "__pending__", projectId } as Milestone };
+  const plan: { field: CustomFieldRecord; value: StoredCustomFieldValue | null; c: Checked }[] = [];
+  for (const v of values) {
+    const field = fieldForKey(pending, v.key);
+    if (isRefusal(field)) return { ...field, key: v.key };
+    const content = entryContent(field.type, v);
+    if (!content.ok) return { ...refuse.invalid("invalid_value"), key: v.key };
+    const c = checked(field, content.content, null);
+    if (isRefusal(c)) return { ...c, key: v.key };
+    plan.push({ field, value: c.value, c });
+  }
+  const refused = verified(plan.map((p) => p.c), projectId);
+  if (refused) return refused;
+  return {
+    ok: true,
+    commit: (me, milestone) => {
+      for (const p of plan) setConfirmed(me, { kind: "milestone", milestone }, p.field, p.value);
     },
   };
 }

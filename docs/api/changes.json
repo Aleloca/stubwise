@@ -1481,9 +1481,21 @@
       {
         "kind": "added",
         "where": "POST /api/milestones request:customFields"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/automations/{} 200:configErrors[].code=enum:\"bad_name\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/automations/{} 200:liveErrors[].code=enum:\"bad_name\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/automations/{}/check 200:issues[].code=enum:\"bad_name\""
       }
     ],
     "date": "2026-12-16",
-    "note": "Automations can start when a milestone is created (`milestone_created`; a milestone created already closed doesn't start them). `POST /api/milestones` takes optional `customFields` (`[{ key, value }]` or `rows` for a table, like `PATCH /api/milestones/{id}/fields`), written in the same transaction as the milestone: a value that doesn't fit is 400 with the field codes (`invalid_value`, `unknown_field`…) and no milestone is created. A step in an automation flow can name the data it writes (`as`) and create a task with a project task type, a parent, blockers, a milestone, a company, start and due dates relative to a date and initial custom field values; task type, a fixed company and field values are allowed only in a project automation acting on its own project, otherwise the flow has the new configuration issue `project_only`."
+    "note": "Automations can start when a milestone is created (`milestone_created`; a milestone created already closed doesn't start them). `POST /api/milestones` takes optional `customFields` (`[{ key, value }]` or `rows` for a table, like `PATCH /api/milestones/{id}/fields`), written in the same transaction as the milestone: a value that doesn't fit is 400 with the field codes (`invalid_value`, `unknown_field`…) and no milestone is created. A step in an automation flow can name the data it writes (`as`) and create a task with a project task type, a parent, blockers, a milestone, a company, start and due dates relative to a date and initial custom field values; task type, a fixed company and field values are allowed only in a project automation acting on its own project, otherwise the flow has the new configuration issue `project_only`. A step's data name that is badly formed, is already a start field (`task`, `traguardo`…), a \"for each\" item or a Claude field, or is used by another step that can run in the same run, is the new configuration issue `bad_name`."
   }
 ]

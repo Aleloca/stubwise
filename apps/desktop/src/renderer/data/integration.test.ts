@@ -5,6 +5,7 @@ import {
   CHAT_LATER_FEATURES,
   automationAvailability,
   generalsAvailable,
+  richTaskAvailable,
   integrationTargetOf,
   isIntegrated,
   landingSearch,
@@ -388,6 +389,13 @@ describe("isIntegrated", () => {
     expect(isIntegrated({ kind: "feature", name: "automations-f4" })).toBe(true);
     expect(isIntegrated({ kind: "feature", name: "automations-w41" })).toBe(true);
     expect(automationAvailability()).toBe(AUTOMATION_W41_AVAILABILITY);
+  });
+
+  it("review D11: i dettagli del «crea task» ricco nel prototipo e nella build app con `automations-w41`", () => {
+    expect(richTaskAvailable()).toBe(true);
+    vi.stubEnv("VITE_STUBWISE_BUILD", "app");
+    expect(isIntegrated({ kind: "feature", name: "automations-w41" })).toBe(true);
+    expect(richTaskAvailable()).toBe(true);
   });
 
   it("le generali e le sorgenti: nel prototipo e nella build app (`automations-f4` accesa)", () => {

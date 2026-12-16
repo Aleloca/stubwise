@@ -138,7 +138,7 @@ export function StepRow({
   const issues = b.issues.byStep.get(step.id) ?? [];
   const available = useMemo(
     () => new Set(availableFields(b.flow, path, b.sources, b.customFields).map((f) => f.key)),
-    [b.flow, b.sources, path],
+    [b.flow, b.sources, b.customFields, path],
   );
   const sentence = stepSentence(step, b.flow, b.names, b.labels, t, (id) => automationCode(b, id));
   const asks = "approval" in step ? asksWords(step.approval, b, t) : null;

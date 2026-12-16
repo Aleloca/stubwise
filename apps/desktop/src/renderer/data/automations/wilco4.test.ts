@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { automations, createMilestone, resetApi, setLatency } from "../api";
+import { createMilestoneAs } from "../api-mutations";
+import { grantProjectRole, resetViewerGrants } from "../viewer";
 import { setSessionPersonId } from "../session";
 import { state } from "../store";
 import type { AutomationFlow, Step } from "../types";
@@ -42,6 +44,7 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await idle();
+  resetViewerGrants();
 });
 
 describe("Wilco 4.1 nel prototipo", () => {
@@ -114,5 +117,88 @@ describe("Wilco 4.1 nel prototipo", () => {
     await automations.startManual(runner);
     await idle();
     expect(runsOf(id).map((r) => r.title)).toEqual(["Brief"]);
+  });
+
+  it("review D13: il flusso 1 intero — 9 fasi in catena 7/21/14/7/28/45/14/10 dal traguardo, 5–9 bloccate dalla 4", async () => {
+    const days = [0, 7, 21, 14, 7, 28, 45, 14, 10];
+    const steps: Step[] = days.map((d, i) =>
+      task(`f${i + 1}`, {
+        as: `fase${i + 1}`,
+        milestoneKey: "traguardo.id",
+        startDate: { from: i === 0 ? "traguardo.data" : `fase${i}.scadenza`, days: 0 },
+        dueDate: { from: i === 0 ? "traguardo.data" : `fase${i}.scadenza`, days: d },
+        ...(i >= 4 ? { blockedByKeys: ["fase4.id"] } : {}),
+      }),
+    );
+    const id = await make({ trigger: { kind: "stubwise", event: "milestone_created" }, titleTemplate: "{{traguardo.nome}}", steps });
+    await createMilestone(MKX, { name: "VIT15", dueDate: "2027-01-01" });
+    await idle();
+    const [run] = runsOf(id);
+    expect(run!.status).toBe("done");
+    const phases = tasksOfRun(run!.id);
+    expect(phases.map((t) => [t.startDate, t.dueDate])).toEqual([
+      ["2027-01-01", "2027-01-01"],
+      ["2027-01-01", "2027-01-08"],
+      ["2027-01-08", "2027-01-29"],
+      ["2027-01-29", "2027-02-12"],
+      ["2027-02-12", "2027-02-19"],
+      ["2027-02-19", "2027-03-19"],
+      ["2027-03-19", "2027-05-03"],
+      ["2027-05-03", "2027-05-17"],
+      ["2027-05-17", "2027-05-27"],
+    ]);
+    const approval = state.tasksById.get(phases[3]!.id)!;
+    expect(approval.links.filter((l) => l.kind === "blocks").map((l) => l.taskId)).toEqual(phases.slice(4).map((t) => t.id));
+  });
+
+  it("review D13: un traguardo nato chiuso fa zero esecuzioni", async () => {
+    const id = await make({ trigger: { kind: "stubwise", event: "milestone_created" }, titleTemplate: "x", steps: [task("a")] });
+    createMilestoneAs("p-giulia", MKX, { name: "Già chiuso" }, { closed: true });
+    await idle();
+    expect(runsOf(id)).toHaveLength(0);
+  });
+
+  it("review D1: un bloccante d'altro progetto ferma il passo PRIMA della task: niente task a metà, niente legami", async () => {
+    grantProjectRole("p-giulia", "prj-aud", "project_lead");
+    const id = await make({
+      trigger: { kind: "manual" },
+      titleTemplate: "x",
+      steps: [task("x", { as: "altra", project: { mode: "fixed", projectId: "prj-aud" } }), task("a", { blockedByKeys: ["altra.id"] })],
+    });
+    const before = state.tasks.length;
+    await automations.startManual(id);
+    await idle();
+    expect(runsOf(id)[0]).toMatchObject({ status: "failed", error: "task_other_project" });
+    // Solo la task del primo passo; quella del secondo non è nata, e l'altra non ha legami nuovi.
+    expect(state.tasks.length).toBe(before + 1);
+    expect(state.tasks.at(-1)!.links).toEqual([]);
+  });
+
+  it("review B1 nel finto: chi crea ma non modifica (Contributor) non scrive legami: permission_lost e niente task", async () => {
+    const id = await make({ trigger: { kind: "manual" }, titleTemplate: "x", steps: [task("p", { as: "padre" }), task("a", { parentKey: "padre.id" })] });
+    grantProjectRole("p-giulia", MKX, "contributor");
+    setSessionPersonId("p-roberta");
+    const before = state.tasks.length;
+    await automations.startManual(id);
+    await idle();
+    expect(runsOf(id)[0]).toMatchObject({ status: "failed", error: "permission_lost" });
+    // Il padre sì (`tickets.create`), la figlia no.
+    expect(state.tasks.length).toBe(before + 1);
+  });
+
+  it("review D12: il traguardo nasce coi valori (l'inizio li vede); un valore che non va non crea niente", async () => {
+    const id = await make({ trigger: { kind: "stubwise", event: "milestone_created" }, titleTemplate: "x", steps: [task("a")] });
+    await createMilestone(MKX, { name: "Coi valori", customFields: [{ key: "owner", value: "Olga" }] });
+    await idle();
+    expect(runsOf(id)[0]!.event).toMatchObject({ traguardo: { campi: { owner: "Olga" } } });
+    const count = state.milestones.length;
+    await expect(createMilestone(MKX, { name: "Sbagliato", customFields: [{ key: "nessuno", value: "x" }] })).rejects.toThrow();
+    expect(state.milestones.length).toBe(count);
+  });
+
+  it("review D4: il finto segnala un tipo archiviato e un campo che il tipo non ha più", async () => {
+    const id = await make({ trigger: { kind: "manual" }, titleTemplate: "x", steps: [task("a", { taskTypeId: "ptt-mkx-brief", fields: [{ key: "budget", value: "1" }] })] });
+    expect(await automations.checkDraft(id, { trigger: { kind: "manual" }, titleTemplate: "x", steps: [task("a", { taskTypeId: "ptt-mkx-print" })] })).toMatchObject([{ code: "unknown_ref" }]);
+    expect(await automations.checkDraft(id, { trigger: { kind: "manual" }, titleTemplate: "x", steps: [task("a", { taskTypeId: "ptt-mkx-brief", fields: [{ key: "notes", value: "x" }] })] })).toMatchObject([{ code: "unknown_ref" }]);
   });
 });

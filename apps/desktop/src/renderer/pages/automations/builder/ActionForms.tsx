@@ -6,6 +6,7 @@ import { useBuilder } from "./context";
 import { Field, Note, Section, Segmented, selectClass } from "./controls";
 import { tokenLabel } from "./DataText";
 import { TaskDetails } from "./TaskDetails";
+import { richTaskAvailable } from "../../../data/integration";
 import {
   DueField,
   PersonPicker,
@@ -163,7 +164,8 @@ export function TaskForm({ step, path, set, problems }: KindProps<"createTask">)
           )}
           {who.error}
         </Field>
-        <DueField value={step.dueInDays} onChange={(dueInDays) => set({ dueInDays })} />
+        {/* Review D8: con una scadenza da una regola, «giorni dopo» non vale. */}
+      {!step.dueDate && <DueField value={step.dueInDays} onChange={(dueInDays) => set({ dueInDays })} />}
         <Field label={t("automations.builder.panel.milestone")}>
           <select
             aria-label={t("automations.builder.panel.milestone")}
@@ -187,7 +189,8 @@ export function TaskForm({ step, path, set, problems }: KindProps<"createTask">)
           </select>
         </Field>
       </Section>
-      <TaskDetails step={step} path={path} set={set} />
+      {/* Review D11: solo dove la build offre il «crea task» ricco. */}
+      {richTaskAvailable() && <TaskDetails step={step} path={path} set={set} problems={problems} />}
     </>
   );
 }

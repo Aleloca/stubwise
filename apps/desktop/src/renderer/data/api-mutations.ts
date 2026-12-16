@@ -2,6 +2,7 @@ import { entersGuardedFamily, linksHaveCycle, openBlockerOf, selfAndAncestors } 
 import { isHiddenId, personMasker } from "./access/hidden";
 import { clientName, isLiveClientOf } from "./projectSettings/clientRefs";
 import { isLiveTaskTypeOf, taskTypeName } from "./projectSettings/taskTypeRefs";
+import { planNewMilestoneValues } from "./projectSettings/customFieldValues";
 import { MAX_CONVERSATION_CONTEXTS, sameContext, withContext } from "../domain/claude/contexts";
 import { wouldCycle } from "../domain/decisionLog";
 import { assignedRecipientOf as sharedAssignedRecipientOf, claudePageOutcomeMoveAllowed, planRecipientsOf as sharedPlanRecipientsOf } from "@stubwise/shared";
@@ -736,6 +737,40 @@ function setClosedAt(task: Task, oldFamily: StatusFamily, at: string): void {
  */
 export function reassignTask(me: string, task: Task, assigneeId: string | null): void {
   commitTaskPatch(me, task, [{ key: "assigneeId", from: task.assigneeId, to: assigneeId }]);
+}
+
+/**
+ * Wilco 4.1 (review B1): valori e legami di una task vogliono `tickets.edit`
+ * nel progetto, come dalle rotte. Lo usa il piano del «crea task» delle
+ * automazioni (`storeWorld.checkEditTasks`), come `loadPlanWorld` del server.
+ */
+export function checkEditTasks(me: string, projectId: string): void {
+  need(me, "tickets.edit", projectId);
+}
+
+/**
+ * Wilco 4.1 (review D1): i legami di un «crea task» delle automazioni verso la
+ * task appena creata, controllati PRIMA di crearla (`automationLinksRefusal`)
+ * e scritti poi senza il `need` della task padre o bloccante: il permesso è
+ * quello del progetto (`checkEditTasks`, nel piano), come il worker. Una task
+ * nuova non ha legami suoi, quindi né un secondo padre né un ciclo sono
+ * possibili: il controllo resta sulle task citate.
+ */
+export function automationLinksRefusal(projectId: string, links: readonly { from: string }[]): "task_not_found" | "task_other_project" | null {
+  for (const l of links) {
+    const other = state.tasksById.get(l.from);
+    if (!other) return "task_not_found";
+    if (other.projectId !== projectId) return "task_other_project";
+  }
+  return null;
+}
+
+export function commitAutomationLinks(me: string, task: Task, links: readonly { from: string; kind: "parent" | "blocks" }[]): void {
+  for (const l of links) {
+    const other = state.tasksById.get(l.from)!;
+    if (other.links.some((x) => x.kind === l.kind && x.taskId === task.id)) continue;
+    commitTaskPatch(me, other, [{ key: "links", from: other.links, to: [...other.links, { kind: l.kind, taskId: task.id }] }]);
+  }
 }
 
 /** La forma sincrona di `updateTask` (anche il catalogo di Claude, area 10a). */
@@ -2040,6 +2075,9 @@ export function createMilestoneAs(
   if (state.milestones.some((m) => m.projectId === projectId && m.name === name)) {
     throw milestoneExists();
   }
+  // Wilco 4.1 (P1, review D12): i valori si controllano PRIMA, tutto o niente.
+  const values = input.customFields?.length ? planNewMilestoneValues(projectId, input.customFields) : null;
+  if (values && !values.ok) throw invalid(values.error);
   const milestone: Milestone = {
     id: newId("ms"),
     projectId,
@@ -2049,7 +2087,8 @@ export function createMilestoneAs(
     closed,
   };
   state.milestones.push(milestone);
-  // Wilco 4.1 (D4, 0272): un traguardo nuovo è un evento; uno nato chiuso no.
+  values?.commit(me, milestone);
+  // Wilco 4.1 (D4, 0272): un traguardo nuovo è un evento (coi valori già scritti); uno nato chiuso no.
   if (!closed) signalAutomations({ kind: "milestone_created", milestoneId: milestone.id });
   return milestone;
 }

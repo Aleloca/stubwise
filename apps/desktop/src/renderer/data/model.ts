@@ -1263,6 +1263,8 @@ export interface MilestoneInput {
   name: string;
   description?: string;
   dueDate?: string | null;
+  /** Wilco 4.1 (P1): i valori dei campi del traguardo, nati con lui (tutto o niente). */
+  customFields?: import("@stubwise/shared").CustomFieldValueEntry[];
 }
 
 export type MilestonePatch = Partial<

@@ -8644,7 +8644,8 @@
         "fromLoop": "For each {{as}}",
         "fromStep": {
           "claude": "Step {{n}} · Claude",
-          "wait": "Step {{n}} · Wait for a reply"
+          "wait": "Step {{n}} · Wait for a reply",
+          "createTask": "Step {{n}} · Create a task"
         },
         "other": "Other data",
         "tokenTitle": "{{type}}",
@@ -8714,7 +8715,15 @@
         "noSteps": "Add at least one step",
         "tooDeep": "Branches can go 5 levels deep: move it higher or remove a level.",
         "departmentCantSee": "Nobody in {{name}} sees {{code}}",
-        "departmentCantSeeHint": "Choose another department, or add someone from {{name}} to {{code}}."
+        "departmentCantSeeHint": "Choose another department, or add someone from {{name}} to {{code}}.",
+        "projectOnly": "Task type, a fixed company and field values work only in this automation's own project.",
+        "badName": {
+          "format": "Use letters, digits and “_”, not starting with a digit.",
+          "start": "“{{name}}” is already data of the start: pick another name.",
+          "loop": "“{{name}}” is the item of a “For each”: pick another name.",
+          "claude": "“{{name}}” is already a field of a Claude step: pick another name.",
+          "taken": "Another step already uses the name “{{name}}”."
+        }
       },
       "panel": {
         "inside": "Inside: {{trail}}",
@@ -8807,7 +8816,10 @@
           "daysUnit_other": "days after",
           "calendarDays": "Dates count calendar days; a time counts as its day in Rome.",
           "values": "Field values",
-          "noValue": "No value"
+          "noValue": "No value",
+          "gone": "No longer available",
+          "goneField": "A value for “{{key}}”, a field the type no longer has",
+          "remove": "Remove"
         }
       },
       "where": {
@@ -8898,7 +8910,8 @@
           "low": "low",
           "medium": "medium",
           "high": "high"
-        }
+        },
+        "chooseValue": "Choose…"
       },
       "start": {
         "title": "When this starts",
@@ -9342,7 +9355,19 @@
       "inSentence": {
         "urgency": "urgency",
         "fromSupport": "from support"
-      }
+      },
+      "taskId": "Task id",
+      "taskType": "Task type",
+      "taskTypeName": "Task type name",
+      "taskMilestone": "Task milestone",
+      "taskMilestoneName": "Task milestone name",
+      "taskCompany": "Task company",
+      "taskCompanyName": "Task company name",
+      "taskCompanyRoles": "Task company roles",
+      "taskStart": "Task start",
+      "taskDue": "Task due date",
+      "milestoneId": "Milestone id",
+      "milestoneDate": "Milestone date"
     },
     "createdByClaude": "Created by Claude on behalf of {{name}}"
   },

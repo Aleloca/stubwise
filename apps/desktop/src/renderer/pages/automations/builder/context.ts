@@ -30,6 +30,11 @@ export interface BuilderState {
     companies: { id: string; name: string; roles: string[] }[];
     /** I campi vivi di ogni tipo di task (per i valori iniziali), con le opzioni vive di una scelta. */
     fieldsByType: Record<string, { key: string; label: string; type: string; options: { id: string; label: string }[]; role: string | null }[]>;
+    /**
+     * Review D6/D10: per chiave di dato (`task.campi.x`, `traguardo.campi.x`), le
+     * opzioni vive di un campo a scelta e il ruolo di un campo azienda (`company`).
+     */
+    dataFields: Record<string, { type: string; options: { id: string; label: string }[]; role: string | null }>;
   };
   /** Le automazioni che chi costruisce vede (per «Start another automation» e i loro codici). */
   otherAutomations: AutomationRow[];

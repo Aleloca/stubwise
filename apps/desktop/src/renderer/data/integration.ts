@@ -509,6 +509,15 @@ export function generalsAvailable(): boolean {
 }
 
 /**
+ * Wilco 4.1 (review D11): i dettagli del «crea task» ricco nel costruttore
+ * (nome dei dati, tipo, padre, bloccanti, date relative, valori): nel
+ * prototipo sempre, nella build app con `automations-w41`.
+ */
+export function richTaskAvailable(): boolean {
+  return !isAppBuild() || featureIntegrated("automations-w41");
+}
+
+/**
  * I passi e gli inizi delle Automations che questa build offre (area 7, per
  * fette): nella build app quelli della fetta 4 (funzione `automations-f4`;
  * senza, la 3 con `automations-f3`, la 2 con `automations-f2`, o la 1), nel

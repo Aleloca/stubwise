@@ -1,5 +1,5 @@
 import type { CustomFieldValue, EffectRequest } from "@stubwise/shared";
-import { createMilestoneAs, createRequestAs, createTaskAs, updateTaskAs } from "../api-mutations";
+import { automationLinksRefusal, commitAutomationLinks, createMilestoneAs, createRequestAs, createTaskAs } from "../api-mutations";
 import { planNewTaskValues } from "../projectSettings/customFieldValues";
 import { lower } from "../mail/compose";
 import { canSeeMessage } from "../mail/visibility";
@@ -113,15 +113,24 @@ function createTask(eff: ActionEffect, env: EffectEnv, owner: string) {
   // Un traguardo da un dato (Wilco 4.1, D2), o creato da un passo precedente; solo di questo progetto.
   const milestoneRef = plan.milestoneId ?? plan.milestoneCode;
   const milestone = state.milestones.find((m) => m.id === milestoneRef && m.projectId === plan.projectId);
-  // D6: i valori si controllano PRIMA di creare (il server lo fa in UNA transazione): un rifiuto non lascia niente.
+  // D6: valori e legami si controllano PRIMA di creare (il server lo fa in UNA transazione): un rifiuto non lascia niente.
   const values = planNewTaskValues(
     { projectId: plan.projectId, type: "activity", taskTypeId: plan.taskTypeId },
     plan.fields.map((f) => ({ key: f.key, value: f.value as CustomFieldValue })),
   );
   if (!values.ok) {
-    const key = plan.fields[0]?.key ?? "";
-    return failed("invalid_input", { code: "badFieldValue", params: { key } }, `Un valore iniziale non va bene per il campo (${values.error}).`);
+    // Review D7: il registro nomina la chiave che ha fallito.
+    const key = values.key ?? "";
+    return failed("invalid_input", { code: "badFieldValue", params: { key } }, `Il valore per «${key}» non va bene per il campo (${values.error}).`);
   }
+  const links = [
+    ...(plan.parentId ? [{ from: plan.parentId, kind: "parent" as const }] : []),
+    ...plan.blockedByIds.map((id) => ({ from: id, kind: "blocks" as const })),
+  ];
+  const linkRefusal = automationLinksRefusal(plan.projectId, links);
+  if (linkRefusal === "task_other_project")
+    return failed("task_other_project", { code: "taskOtherProject" }, "Una task indicata dal passo è di un altro progetto.");
+  if (linkRefusal) return failed("task_not_found", { code: "taskNotFound" }, "Una task indicata dal passo (padre o bloccante) non c'è.");
   // I segnali delle automazioni partono dopo i legami e i valori: l'evento della task li vede (come il consumatore).
   const held = holdAutomationSignals();
   try {
@@ -143,15 +152,7 @@ function createTask(eff: ActionEffect, env: EffectEnv, owner: string) {
       },
       { source: "automation", automationRef: { automationId: a.id, runId: run.id } },
     );
-    // I legami: il padre e i bloccanti puntano alla task nuova (nessun ciclo possibile: non ha legami suoi).
-    const links = [
-      ...(plan.parentId ? [{ from: plan.parentId, kind: "parent" as const }] : []),
-      ...plan.blockedByIds.map((id) => ({ from: id, kind: "blocks" as const })),
-    ];
-    for (const l of links) {
-      const other = state.tasksById.get(l.from)!;
-      updateTaskAs(owner, other.id, { links: [...other.links, { kind: l.kind, taskId: task.id }] });
-    }
+    commitAutomationLinks(owner, task, links);
     values.commit(owner, task);
     held.release();
     return withFields(done([task.code], plan.projectId, plan.assignee.reason), taskOutputs(task.id));

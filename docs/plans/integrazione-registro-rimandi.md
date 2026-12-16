@@ -2482,9 +2482,13 @@ sono fatte: il design è chiuso. Da qui:
 
 ## Wilco 4.1 — automazioni: «traguardo creato» e «crea task» ricco (16 dic 2026, `docs/plans/2026-12-16-wilco-4-automazioni-plan.md`)
 
-- **I valori dei filtri per id si scrivono a mano** *(S)*: un filtro su
+- ~~**I valori dei filtri per id si scrivono a mano** *(S)*: un filtro su
   `task.tipo.id`, su un'opzione o su un'azienda vuole l'id; il costruttore non
-  offre ancora i selettori (tipo, opzioni, aziende) nel confronto.
+  offre ancora i selettori (tipo, opzioni, aziende) nel confronto.~~ Chiusa
+  nella review della #222 (D6): selettori per nome che scrivono l'id.
+- **Rinominare il nome dei dati di un passo non aggiorna chi lo cita** *(S)*:
+  cambiare `as` lascia i riferimenti dei passi dopo sul nome vecchio (si vedono
+  «non più disponibili» e si risistemano a mano).
 - **Le etichette dei campi personalizzati fuori dal costruttore** *(S)*: la
   pagina dell'automazione e il registro di un'esecuzione non caricano i campi
   del progetto, e un `task.campi.<chiave>` si legge con la chiave.

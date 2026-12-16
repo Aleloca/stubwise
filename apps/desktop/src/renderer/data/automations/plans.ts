@@ -5,6 +5,7 @@ import { show } from "@stubwise/shared";
 import * as core from "../../domain/automations/planCore";
 import type { PlanWorld } from "../../domain/automations/planCore";
 import {
+  checkEditTasks,
   checkNewMilestone,
   checkNewRequest,
   checkNewTask,
@@ -66,6 +67,12 @@ export const storeWorld: PlanWorld = {
     state.milestones.some((m) => m.id === milestoneId && m.projectId === projectId),
   companyLive: (projectId, companyId) =>
     state.projectClients.some((c) => c.id === companyId && c.projectId === projectId && !c.archivedAt),
+  // Review B1 e B8, come `loadPlanWorld`/`loadTaskRefs` del server.
+  checkEditTasks: (owner, projectId) => checkEditTasks(owner, projectId),
+  taskInOtherProject: (projectId, taskId) => {
+    const t = state.tasksById.get(taskId);
+    return !!t && t.projectId !== projectId;
+  },
   taskFieldType: (projectId, taskTypeId, key) => {
     const groups = new Set(
       state.customFieldGroups
