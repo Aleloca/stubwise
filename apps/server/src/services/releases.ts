@@ -481,7 +481,7 @@ export async function releaseStatusById(db: Db, releaseId: string, now = new Dat
 }
 
 async function visibleRelease(db: Db, viewer: Viewer, code: string): Promise<ReleaseRecord> {
-  // Prima il codice esatto; poi, dopo WIL2 → NEW, il link a «WIL2-V12» trova «NEW-V12» (alias, 10 dic 2026).
+  // Prima il codice esatto; poi, dopo BRV2 → NEW, il link a «BRV2-V12» trova «NEW-V12» (alias, 10 dic 2026).
   const upper = code.trim().toUpperCase();
   let [r] = await db.select().from(releases).where(eq(releases.code, upper));
   if (!r) {

@@ -73,8 +73,8 @@ describe("i dati in uscita di «crea task» (D2)", () => {
     expect(first.effects).toHaveLength(1);
     expect(first.effects[0]!.kind).toBe("createTask");
     expect((first.effects[0] as unknown as { args: { dueDate: unknown } }).args.dueDate).toEqual({ anchor: "2027-01-01T08:00:00Z", days: 7 });
-    const second = advance(first.state, { kind: "effect_result", ok: true, codes: ["WIL-1"], fields: { id: "t1", codice: "WIL-1", scadenza: "2027-01-08" } });
-    expect(second.state.vars).toMatchObject({ "fase1.id": "t1", "fase1.codice": "WIL-1", "fase1.scadenza": "2027-01-08" });
+    const second = advance(first.state, { kind: "effect_result", ok: true, codes: ["BRV-1"], fields: { id: "t1", codice: "BRV-1", scadenza: "2027-01-08" } });
+    expect(second.state.vars).toMatchObject({ "fase1.id": "t1", "fase1.codice": "BRV-1", "fase1.scadenza": "2027-01-08" });
     const args = (second.effects[0] as { args: Record<string, unknown> }).args;
     expect(args).toMatchObject({
       parentId: "t1",
@@ -120,7 +120,7 @@ describe("i dati in uscita di «crea task» (D2)", () => {
   it("un passo senza nome non scrive niente", () => {
     const s0 = initialState(flow([task("a")]), "2027-01-01T08:00:00Z");
     const first = advance(s0, { kind: "start", event: {} });
-    const done = advance(first.state, { kind: "effect_result", ok: true, codes: ["WIL-1"], fields: { id: "t1" } });
+    const done = advance(first.state, { kind: "effect_result", ok: true, codes: ["BRV-1"], fields: { id: "t1" } });
     expect(done.state.vars).toEqual({});
   });
 
@@ -225,7 +225,7 @@ describe("il piano del «crea task» ricco (D5, D6)", () => {
     defaultDepartmentOf: () => null,
     ...over,
   });
-  const automation = { id: "a", code: "WIL-A1", name: "Prodotto", projectId: "p1", ownerId: "olga" } as Automation;
+  const automation = { id: "a", code: "BRV-A1", name: "Prodotto", projectId: "p1", ownerId: "olga" } as Automation;
   const eff = (args: Record<string, unknown>) =>
     ({ kind: "createTask", stepId: "s", path: "0", args: { title: "T", description: "", assignee: null, dueInDays: null, milestoneCode: null, ...args }, projectTarget: { mode: "own" } }) as Parameters<typeof planTask>[1];
   const errorOf = (r: ReturnType<typeof planTask>) => (r.ok ? null : (r.outcome.input as { error?: string }).error);

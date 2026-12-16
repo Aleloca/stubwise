@@ -74,7 +74,7 @@ voce «Chiusure automatiche» di `docs/operations/deploy-log.md`.
   togliere proprio l'alternativa ammessa, se sta in fondo a una descrizione
   lunga.
 - **La confidenza con un perché, e le regole in più** (10 dic 2026, misurato
-  su Stucchi e su WIL2): i tre prompt che chiedono `high`/`low`
+  su Stucchi e su BRV2): i tre prompt che chiedono `high`/`low`
   (classificazione, rilettura, backfill) vogliono un `reason` PRIMA di
   `confidence`, una frase che cita la prova. `reason` non si salva, non si
   mostra e non va nei log (cita le mail): gli schemi non lo dichiarano e lo

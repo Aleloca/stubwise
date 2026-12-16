@@ -75,7 +75,7 @@
  *   Un solo giro. Con la descrizione nel titolo della proposta
  *   (`proposalClosureTitle`) la chiude da sola; col solo titolo il modello
  *   lo leggeva come un lavoro diverso.
- * - `proposal-organized` (×5, 10 dic 2026, il caso WIL2): la proposta «Fissare la
+ * - `proposal-organized` (×5, 10 dic 2026, il caso BRV2): la proposta «Fissare la
  *   call di follow-up con Reviewly», e Ada risponde solo «Organizzato per
  *   Mercoledì alle 10.». Un solo giro: il titolare che dice in prima persona di
  *   aver organizzato proprio quella cosa è esplicito (`CLOSURE_CONFIDENCE_RULES`).
@@ -287,7 +287,7 @@ const STUCCHI_CLIENT_CONFIRMS = "Perfetto Ada, ho controllato e ora è tutto a p
 /** `proposal-done-differently`: la descrizione vera della task, e la risposta di Ada che l'ha fatto «alla prima interazione». */
 const STUCCHI_RECAPTCHA_DESCRIPTION =
   "Oggi reCAPTCHA si carica su tutte le pagine e rallenta il sito. Caricarlo solo sulle pagine che hanno un form (oppure alla prima interazione con il form).";
-/** `proposal-organized` (il caso WIL2): la mail del partner, la proposta, la risposta di Ada. */
+/** `proposal-organized` (il caso BRV2): la mail del partner, la proposta, la risposta di Ada. */
 const BREVIA_PARTNER_MAIL =
   "Ciao Ada,\ncome d'accordo ci risentiamo per il follow-up sull'integrazione delle recensioni Reviewly sul vostro sito. Mi dici tu quando siete liberi la prossima settimana?\nLuca";
 const BREVIA_SUMMARY = "Luca Bianchi di Reviewly propone una call di follow-up sull'integrazione delle recensioni e chiede la disponibilità per la prossima settimana.";
@@ -300,7 +300,7 @@ const REVIEWLY_FORWARD =
   "Ada, ti inoltro: da fissare l'incontro di follow-up con Reviewly dopo il meeting del 3 dicembre.\n---------- Forwarded message ---------\nOggetto: Follow-Up Meeting 3 dicembre BREVIA - Reviewly\nPaolo";
 const REVIEWLY_THREAD = "Ciao Ada,\ngrazie per il meeting del 3 dicembre. Quando riusciamo a fissare il follow-up BREVIA - Reviewly?\nGiorgio Lanzi";
 const REVIEWLY_DONE = "Organizzato per Mercoledì alle 10.";
-const REVIEWLY_OTHER = "Ciao Marco,\nti mando in allegato il preventivo aggiornato per l'evento di gennaio.\nAda";
+const REVIEWLY_OTHER = "Ciao Giorgio,\nti mando in allegato il preventivo aggiornato per l'evento di gennaio.\nAda";
 const REVIEWLY_TITLE = "Fissare incontro di follow-up con Reviewly";
 /** `partial` (il caso Meeting Hub, 0263): tre azioni, la risposta di Ada, la risposta di Elena. */
 const MEE_ORIGIN =
@@ -429,7 +429,7 @@ async function main(): Promise<void> {
         return { output: JSON.stringify({ resolutions: [{ target: "P1", by: "E1", confidence: "high" }] }), exitCode: 0, usage: { totalCostUsd: 0, models: [] } };
       }
       if (current === "cross-thread" || current === "cross-thread-task" || current === "cross-thread-negative" || current === "partial") {
-        const projectId = /^- id: (\S+) \| (?:WIL|MEE) /m.exec(opts.prompt)?.[1] ?? "";
+        const projectId = /^- id: (\S+) \| (?:BRV|MEE) /m.exec(opts.prompt)?.[1] ?? "";
         const resolutions =
           current === "partial"
             ? [{ target: "P1.1", confidence: "high" }, { target: "P1.2", confidence: "high" }, { target: "P1.3", confidence: "low" }]
@@ -1597,7 +1597,7 @@ async function main(): Promise<void> {
    * nello stesso thread Ada manda un preventivo, un'altra cosa del progetto.
    */
   async function crossThreadRun(scenario: "cross-thread" | "cross-thread-task" | "cross-thread-negative", checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
-    const projectId = await project("WIL", "Brevia", "Brevia: eventi e incontri con i partner (Reviewly, sponsor), preventivi degli eventi, sito.");
+    const projectId = await project("BRV", "Brevia", "Brevia: eventi e incontri con i partner (Reviewly, sponsor), preventivi degli eventi, sito.");
     const accountId = await adaMailbox();
     const LANZI = "giorgio.lanzi@example.org";
     let proposalId: string | null = null;
@@ -1715,8 +1715,8 @@ async function main(): Promise<void> {
    * uno dei due progetti.
    */
   async function chooseRun(scenario: "choose-no-work" | "choose-short-request", checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
-    await project("WIS", "Sito Brevia", "Il sito web di Brevia: pagine, logo, immagini, account e accessi.");
-    await project("WIA", "App Brevia", "L'app mobile di Brevia: schermate, logo, immagini, account e accessi.");
+    await project("BRS", "Sito Brevia", "Il sito web di Brevia: pagine, logo, immagini, account e accessi.");
+    await project("BRA", "App Brevia", "L'app mobile di Brevia: schermate, logo, immagini, account e accessi.");
     const accountId = await adaMailbox();
     const m = await insertMail(accountId, `th-${randomUUID()}`, {
       from: scenario === "choose-no-work" ? "no-reply@accounts.google.com" : "paolo.ferri@example.com",

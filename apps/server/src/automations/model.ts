@@ -97,8 +97,8 @@ export async function canManage(db: Db | Tx, viewer: Viewer, projectId: string |
 }
 
 /**
- * Il codice di un'automazione col prefisso di progetto attuale: dopo WIL2 →
- * NEW, «WIL2-A3» è «NEW-A3» (il cambio riscrive i codici, gli alias tengono
+ * Il codice di un'automazione col prefisso di progetto attuale: dopo BRV2 →
+ * NEW, «BRV2-A3» è «NEW-A3» (il cambio riscrive i codici, gli alias tengono
  * vivi i link, 10 dic 2026). Le generali (`AUT-<n>`) non hanno progetto.
  */
 export async function currentAutomationCode(db: Db | Tx, code: string): Promise<string> {

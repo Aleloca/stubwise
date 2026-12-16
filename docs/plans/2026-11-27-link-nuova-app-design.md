@@ -143,13 +143,13 @@ Il server dà già, a lettura, `taskCode`, `serverCode` e `objectGone`. Con ques
   - Le 53 copie di `[A-Z]{2,4}` nel renderer (rotte, `TASK_CODE_RE`,
     `appLinkFor`, i parser di Claude, Drive, Posta, automazioni, rilasci,
     membri) seguono quella regola. Prima la nuova app non apriva le task di
-    progetti come `TRI2` o `WIL2`.
+    progetti come `TRI2` o `BRV2`.
   - `CODE_TOKEN_RE` della doc di prodotto pure.
   - Resta stretta, apposta, solo la PROPOSTA dei codici nuovi
     (`PROJECT_CODE_RE` in `shared/tasks/project-code.ts`).
   - Un test nel renderer vieta `[A-Z]{2,4}` (`appLinks.parity.test.ts`). La
     parità copre tutti i bersagli dell'helper, coi codici `ACQ`, `TRI2`,
-    `STU2` e `WILLY2`.
+    `STU2` e `BRVLY2`.
 - **I2:** `appPath` è anche sullo schema base della voce di backlog, e le
   scritture di design e piano lo danno.
 - **I3, il test di registro.** Riconosce il prefisso dei percorsi vecchi in

@@ -302,7 +302,7 @@ export async function citeablesFromCodes(db: Db, viewer: ChatViewer, text: strin
 export async function citeablesByCode(db: Db, viewer: ChatViewer, text: string): Promise<Map<string, Citeable>> {
   const written = codesIn(text);
   if (written.length === 0) return new Map();
-  // «WIL2-12» scritto prima di WIL2 → NEW cita ancora NEW-12 (alias, 10 dic
+  // «BRV2-12» scritto prima di BRV2 → NEW cita ancora NEW-12 (alias, 10 dic
   // 2026): si cerca col codice attuale, e la mappa resta per il codice scritto.
   const current = await currentProjectCodes(db, written.map((c) => c.projectCode));
   const codes = written.map((c) => ({ ...c, projectCode: current.get(c.projectCode) ?? c.projectCode }));

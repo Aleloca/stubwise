@@ -44,7 +44,7 @@ import { userIdsWithPermission } from "./project-access.js";
  * solo le task).
  *
  * **Persona e tabella (Sviluppo prodotti, fetta 1e, 15 dic 2026, piano
- * `docs/plans/2026-12-14-sviluppo-prodotti-1e-tabella-persona-plan.md`).** Una persona in
+ * `docs/plans/2026-12-15-sviluppo-prodotti-1e-tabella-persona-plan.md`).** Una persona in
  * un campo (o in una cella) è una persona ATTIVA con accesso al progetto, mai
  * Claude né una chiave (D1); quella che il valore ha già resta valida. Le viste
  * mascherano gli id col segnaposto di chi guarda (D2), e la storia di una

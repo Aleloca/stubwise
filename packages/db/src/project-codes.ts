@@ -5,7 +5,7 @@ import { projectCodeAliases, projects } from "./schema.js";
 /**
  * Cercare un progetto per codice (10 dic 2026): il codice attuale OPPURE uno
  * dei suoi codici vecchi (`project_code_aliases`). Chi cerca per codice passa
- * da qui, così /tasks/WIL2-12 apre ancora la task dopo WIL2 → NEW. La
+ * da qui, così /tasks/BRV2-12 apre ancora la task dopo BRV2 → NEW. La
  * visibilità resta di chi chiama: un alias di un progetto invisibile non
  * rivela nulla più del suo codice attuale.
  */
@@ -40,8 +40,8 @@ export async function currentProjectCodes(db: Pick<Db, "select">, codes: Iterabl
 }
 
 /**
- * Un codice col prefisso di progetto attuale: «WIL2-12» → «NEW-12», «WIL2-V3»
- * → «NEW-V3», «WIL2» → «NEW». Per i codici salvati col prefisso (rilasci,
+ * Un codice col prefisso di progetto attuale: «BRV2-12» → «NEW-12», «BRV2-V3»
+ * → «NEW-V3», «BRV2» → «NEW». Per i codici salvati col prefisso (rilasci,
  * automazioni), che il cambio di codice riscrive. Maiuscolo; un prefisso che
  * non è un alias lascia il codice com'è.
  */

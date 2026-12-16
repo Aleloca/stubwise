@@ -9410,7 +9410,7 @@ deploy o di un rollback che la tocca.
   ribuildato.
 
   **Dopo il deploy**: il backfill in prova sui progetti con voci rimaste
-  aperte (WIL2 e MEE al momento del rilascio):
+  aperte (BRV2 e MEE al momento del rilascio):
   ```sh
   docker compose exec worker node dist/closures/backfill.js --dry --project <CODICE>
   ```
@@ -9531,7 +9531,7 @@ deploy o di un rollback che la tocca.
   `feat/codice-progetto`. Nelle impostazioni del progetto del desktop il
   campo «Code» è modificabile da chi ha `project.settings.manage`. I
   codici vecchi restano come alias:
-  - i link con il codice vecchio (`/projects/WIL2/…`, `WIL2-12` nel testo,
+  - i link con il codice vecchio (`/projects/BRV2/…`, `BRV2-12` nel testo,
     URL nelle notifiche già inviate) aprono il progetto, e il desktop
     porta l'indirizzo su quello nuovo;
   - un alias non si può riusare per un altro progetto (409 `code_taken`,

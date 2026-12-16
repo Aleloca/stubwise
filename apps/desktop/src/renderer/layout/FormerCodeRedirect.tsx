@@ -3,8 +3,8 @@ import { useEffect } from "react";
 import { useProject } from "../data/queries";
 
 /**
- * Un indirizzo col codice vecchio di un progetto (10 dic 2026): dopo WIL2 →
- * NEW, `#/p/WIL2/overview?task=WIL2-12` apre il progetto (la lettura lo trova
+ * Un indirizzo col codice vecchio di un progetto (10 dic 2026): dopo BRV2 →
+ * NEW, `#/p/BRV2/overview?task=BRV2-12` apre il progetto (la lettura lo trova
  * fra i codici vecchi) e l'indirizzo si sostituisce con quello nuovo, senza
  * una voce in più nella cronologia. Vale anche per la pagina aperta mentre si
  * cambia il codice dalle impostazioni.
@@ -32,7 +32,7 @@ function Redirect({ code }: { code: string }) {
  * ovunque nell'indirizzo (anche `?task=OLD-12`), in maiuscolo o minuscolo.
  */
 export function withCurrentCode(href: string, old: string, current: string): string {
-  // Senza badare a maiuscole e minuscole: `#/p/wil2/…` apre come `#/p/WIL2/…`.
+  // Senza badare a maiuscole e minuscole: `#/p/brv2/…` apre come `#/p/BRV2/…`.
   return href
     .replace(new RegExp(`^/p/${old}(?=[/?#]|$)`, "i"), `/p/${current}`)
     .replace(new RegExp(`(?<![A-Za-z0-9])${old}-(?=[A-Za-z]?\\d)`, "gi"), `${current}-`);
