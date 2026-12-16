@@ -681,7 +681,7 @@ describe("«Già fatta» — automazioni, Chat e doc di prodotto", () => {
     expect(born.jobs).toHaveLength(3);
   });
 
-  it("la conferma normale resta com'era: `task_created` per la task, il traguardo aperto zitto, la richiesta all'intake, nessun lavoro della doc", async () => {
+  it("la conferma normale resta com'era: `task_created` per la task, `milestone_created` per il traguardo aperto (Wilco 4.1, 0272), la richiesta all'intake, nessun lavoro della doc", async () => {
     const { ada, proposal } = await seedMail();
     await watchProject(projectId);
     let results: { kind: string; id: string }[] = [];
@@ -690,7 +690,13 @@ describe("«Già fatta» — automazioni, Chat e doc di prodotto", () => {
       expect(res.statusCode, res.body).toBe(200);
       results = (res.json() as { results: { kind: string; id: string }[] }).results;
     });
-    expect(born.automation).toEqual([{ kind: "task_created", objectId: results.find((r) => r.kind === "task")!.id }]);
+    const byKind = (a: { kind: string }, b: { kind: string }) => a.kind.localeCompare(b.kind);
+    expect([...born.automation].sort(byKind)).toEqual(
+      [
+        { kind: "milestone_created", objectId: results.find((r) => r.kind === "milestone")!.id },
+        { kind: "task_created", objectId: results.find((r) => r.kind === "task")!.id },
+      ].sort(byKind),
+    );
     expect(born.chat).toEqual([]);
     expect(born.jobs).toEqual([]);
     expect((await jobsOfProject()).map((j) => j.kind)).toEqual(["intake"]);
