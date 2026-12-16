@@ -22,7 +22,7 @@ import { createMilestone, deleteMilestone } from "../services/milestones.js";
 import { customFieldValuesForMilestones, CustomFieldValueError, valueErrorMessage, writeFieldValuesTx, type ValueViewer } from "../services/custom-field-values.js";
 import { registerPersonMask } from "../services/people-known.js";
 
-/** Le persone nelle risposte dei traguardi (Wilco 1d): chi ha scritto un valore o una bozza, l'autore di una voce della storia. */
+/** Le persone nelle risposte dei traguardi (Sviluppo prodotti, fetta 1d): chi ha scritto un valore o una bozza, l'autore di una voce della storia. */
 export const MILESTONE_PERSON_KEYS: ReadonlySet<string> = new Set(["updatedById", "byId", "authorId"]);
 
 /**
@@ -40,7 +40,7 @@ const COMPLETED_STATUS = "done" satisfies z.infer<typeof ticketStatusSchema>;
  * che nulla se ne accorgesse.
  */
 /**
- * Wilco 4.1 (P1, decisione del maintainer): `customFields` facoltativo, i
+ * Sviluppo prodotti, fetta 4.1 (P1, decisione del maintainer): `customFields` facoltativo, i
  * valori dei campi del traguardo scritti nella STESSA transazione della
  * creazione (come `PATCH …/fields`: lock, persone e aziende, storia), così
  * l'inizio «traguardo creato» delle automazioni li vede sempre. Additivo.
@@ -92,7 +92,7 @@ function toPublicMilestoneWithCounts(
   return { ...toPublicMilestone(row), customFields, counts };
 }
 
-/** I valori dei campi di UN traguardo (Wilco 1d, D7). */
+/** I valori dei campi di UN traguardo (Sviluppo prodotti, fetta 1d, D7). */
 async function fieldsOf(db: Db, viewer: ValueViewer, id: string) {
   return (await customFieldValuesForMilestones(db, viewer, [id])).get(id) ?? [];
 }

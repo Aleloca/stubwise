@@ -5,8 +5,8 @@ import type { CustomField } from "../../data/types";
 import { inputClass } from "../../tasks-ui/Dialog";
 import { quietButton, secondaryButton } from "../tasks/controls";
 
-// Le colonne di un campo «tabella» nelle impostazioni (Wilco 1e, 15 dic 2026;
-// piano `docs/plans/2026-12-15-wilco-1e-tabella-persona-plan.md`, D4 e D10).
+// Le colonne di un campo «tabella» nelle impostazioni (Sviluppo prodotti, fetta 1e, 15 dic 2026;
+// piano `docs/plans/2026-12-15-sviluppo-prodotti-1e-tabella-persona-plan.md`, D4 e D10).
 // Le regole sono quelle delle opzioni: le esistenti si mandano col loro id (e
 // non cambiano tipo né chiave), le nuove senza; una esistente tolta si
 // ARCHIVIA, e le sue celle restano salvate. Le opzioni di una colonna di
@@ -20,7 +20,7 @@ export type ColumnDraft = {
   label: string;
   type: CustomColumnType;
   decimals: number;
-  /** Una colonna «azienda» (Wilco 3): il ruolo delle aziende ammesse, o "" per tutte. */
+  /** Una colonna «azienda» (Sviluppo prodotti, fetta 3): il ruolo delle aziende ammesse, o "" per tutte. */
   role: ProjectCompanyRole | "";
   /** Le opzioni di una scelta, una per riga. */
   options: string;

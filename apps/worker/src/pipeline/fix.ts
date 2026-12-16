@@ -1758,7 +1758,7 @@ export async function runFix(deps: FixDeps, job: AiJob): Promise<FixOutcome> {
         .select({ status: ticketStatusSql })
         .from(tickets)
         .where(eq(tickets.id, ticket.id));
-      // Wilco 2 (D4): il lavoro è già partito (il claim ha guardato il blocco): il suo passo è un FATTO.
+      // Sviluppo prodotti, fetta 2 (D4): il lavoro è già partito (il claim ha guardato il blocco): il suo passo è un FATTO.
       await allowBlockedTransitions(tx);
       const [reached] = await tx
         .update(tickets)
@@ -1971,7 +1971,7 @@ export async function runFix(deps: FixDeps, job: AiJob): Promise<FixOutcome> {
       .select({ status: ticketStatusSql })
       .from(tickets)
       .where(eq(tickets.id, ticket.id));
-    // Wilco 2 (D4): il lavoro è già partito (il claim ha guardato il blocco): il suo passo è un FATTO.
+    // Sviluppo prodotti, fetta 2 (D4): il lavoro è già partito (il claim ha guardato il blocco): il suo passo è un FATTO.
     await allowBlockedTransitions(tx);
     const [reached] = await tx
       .update(tickets)

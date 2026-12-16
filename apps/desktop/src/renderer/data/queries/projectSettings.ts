@@ -154,7 +154,7 @@ export function useRemoveProjectClientContact() {
   );
 }
 
-// --- Tipi di task del progetto (Wilco 1a, 14 dic 2026) ---
+// --- Tipi di task del progetto (Sviluppo prodotti, fetta 1a, 14 dic 2026) ---
 
 /** Un tipo scritto si vede nella sezione, nelle task (nome, filtri, gruppi) e nel registro. */
 const TASK_TYPE_WRITE_AREAS: readonly string[] = [...SETTINGS_AREAS, "projectTaskTypes", "tasks", "task"];
@@ -219,7 +219,7 @@ export function useReorderProjectTaskTypes() {
   );
 }
 
-// --- Campi personalizzati (Wilco 1b, 14 dic 2026) ---
+// --- Campi personalizzati (Sviluppo prodotti, fetta 1b, 14 dic 2026) ---
 
 /** Un campo o un gruppo scritto si vede nella sezione e nel registro. */
 const CUSTOM_FIELD_WRITE_AREAS: readonly string[] = [...SETTINGS_AREAS, "customFields"];
@@ -682,7 +682,7 @@ export function useProjectApiKeys(projectId: string, { includeRevoked = false }:
   });
 }
 
-// --- Valori dei campi sulle task (Wilco 1c, 14 dic 2026) ---
+// --- Valori dei campi sulle task (Sviluppo prodotti, fetta 1c, 14 dic 2026) ---
 
 /** Le aree che un valore scritto cambia: i valori, le bozze, la task (la vista) e la sua storia. */
 const TASK_FIELD_WRITE_AREAS: readonly string[] = ["taskFields", "taskFieldDrafts", "task", "tasks", "activity"];
@@ -718,7 +718,7 @@ export function useTaskFieldWrites() {
   };
 }
 
-// --- Valori dei campi sui traguardi (Wilco 1d, 15 dic 2026) ---
+// --- Valori dei campi sui traguardi (Sviluppo prodotti, fetta 1d, 15 dic 2026) ---
 
 /** Le aree che un valore scritto su un traguardo cambia: i valori, le bozze, la storia del traguardo e i traguardi. */
 const MILESTONE_FIELD_WRITE_AREAS: readonly string[] = ["milestoneFields", "milestoneFieldDrafts", "milestoneActivity", "milestones"];

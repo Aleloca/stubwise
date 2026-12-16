@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createStubwiseClient } from "../index.js";
 
-// I valori dei campi personalizzati di una task (Wilco 1c, 14 dic 2026).
+// I valori dei campi personalizzati di una task (Sviluppo prodotti, fetta 1c, 14 dic 2026).
 
 const T = "7f1c2a1e-0000-4000-8000-0000000000a1";
 const F = "7f1c2a1e-0000-4000-8000-0000000000c2";

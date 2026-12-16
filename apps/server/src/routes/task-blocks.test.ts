@@ -8,7 +8,7 @@ import { buildApp } from "../app.js";
 import { visibleBlockerCode } from "../services/task-blocks.js";
 import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
 
-// Wilco 2 (15 dic 2026, piano `docs/plans/2026-12-15-wilco-2-inizio-blocco-plan.md`):
+// Sviluppo prodotti, fetta 2 (15 dic 2026, piano `docs/plans/2026-12-15-sviluppo-prodotti-2-inizio-blocco-plan.md`):
 // il BLOCCO VERO dalle porte delle persone (PATCH task singola e di massa, PATCH
 // ticket, run-ai) col 409 `blocked_by_open`; il blocco ereditato dal padre; la
 // vista (`blockedBy`, la «ferma» ereditata); i legami (un padre, niente cicli);

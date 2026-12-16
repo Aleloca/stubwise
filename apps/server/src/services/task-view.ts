@@ -186,13 +186,13 @@ export function taskFilterConditions(q: TaskListQuery, today: string, viewerId: 
     if (q.clientIds.includes("none")) parts.push(isNull(tickets.clientId));
     c.push(or(...parts)!);
   }
-  // Il ruolo dell'azienda (Wilco 3, D6): le task la cui azienda ha ALMENO uno dei ruoli
+  // Il ruolo dell'azienda (Sviluppo prodotti, fetta 3, D6): le task la cui azienda ha ALMENO uno dei ruoli
   // (in AND con `clientIds`). Un'azienda archiviata conta: il ruolo è suo, non della scelta.
   if (q.clientRoles?.length) {
     const roles = sql.join(q.clientRoles.map((r) => sql`${r}`), sql`, `);
     c.push(sql`${tickets.clientId} in (select ${projectClients.id} from ${projectClients} where ${projectClients.roles} && array[${roles}]::text[])`);
   }
-  // Il tipo base e il tipo di task del progetto (Wilco 1a): lo stesso chip
+  // Il tipo base e il tipo di task del progetto (Sviluppo prodotti, fetta 1a): lo stesso chip
   // «Type», in OR (decisione di 46, review della #215). `none` = un'ATTIVITÀ
   // senza tipo di progetto (`type = 'task'` e nessun tipo), non anche bug e
   // feature. La stessa regola di `matches` del finto (`domain/filters.ts`).
@@ -363,7 +363,7 @@ async function visibleLinksOf(db: Db, ids: string[], visible: SQL | undefined) {
 }
 
 /**
- * Il blocco vero di una pagina di task (Wilco 2, D8), in UNA query per lotto:
+ * Il blocco vero di una pagina di task (Sviluppo prodotti, fetta 2, D8), in UNA query per lotto:
  * il primo bloccante aperto (`stubwise_open_blocker_of`, diretto o di un
  * antenato) e l'antenato da cui eredita. Un id che chi guarda non vede esce
  * null: il blocco resta, il riferimento no.
@@ -447,11 +447,11 @@ export async function clientRefsOf(db: Db, ids: readonly (string | null)[]): Pro
     .select({ id: projectClients.id, name: projectClients.name, archivedAt: projectClients.archivedAt, roles: projectClients.roles })
     .from(projectClients)
     .where(inArray(projectClients.id, unique));
-  // I ruoli (Wilco 3, D5): il riferimento dice anche se è un cliente, un fornitore o un partner.
+  // I ruoli (Sviluppo prodotti, fetta 3, D5): il riferimento dice anche se è un cliente, un fornitore o un partner.
   return new Map(rows.map((r) => [r.id, { id: r.id, name: r.name, archived: r.archivedAt !== null, roles: r.roles }]));
 }
 
-/** I tipi di task delle task (Wilco 1a), con il segno «archiviato»: UNA query per pagina. */
+/** I tipi di task delle task (Sviluppo prodotti, fetta 1a), con il segno «archiviato»: UNA query per pagina. */
 export async function taskTypeRefsOf(db: Db, ids: readonly (string | null)[]): Promise<Map<string, TaskTypeRef>> {
   const unique = [...new Set(ids.filter((id): id is string => id !== null))];
   if (unique.length === 0) return new Map();
@@ -505,9 +505,9 @@ export async function loadTaskViews(
   // Il cliente di progetto (4 dic 2026): UNA query per pagina.
   const clientOf = await clientRefsOf(db, rows.map((r) => r.t.clientId));
   const taskTypeOf = await taskTypeRefsOf(db, rows.map((r) => r.t.taskTypeId));
-  // I valori dei campi personalizzati (Wilco 1c, D5): UNA query per pagina.
+  // I valori dei campi personalizzati (Sviluppo prodotti, fetta 1c, D5): UNA query per pagina.
   const customFieldsOf = await customFieldValuesFor(db, viewer, ids);
-  // Il blocco vero (Wilco 2, D8): UNA query per lotto.
+  // Il blocco vero (Sviluppo prodotti, fetta 2, D8): UNA query per lotto.
   const blockedOf = await blockedByOf(db, ids, visible);
   const linksOf = new Map<string, typeof links>();
   for (const l of links) linksOf.set(l.sourceTicketId, [...(linksOf.get(l.sourceTicketId) ?? []), l]);
@@ -662,7 +662,7 @@ export async function stallsOf(
   const decisionsOf = group(decisions, (d) => d.ticketId);
   const questionOf = new Map(questions.map((q) => [q.ticketId, q.since] as const));
   const blockersOf = group(blockers, (b) => b.targetId);
-  // Il blocco EREDITATO (Wilco 2, D2/D8): dopo i diretti, il bloccante aperto di un antenato, se chi guarda lo vede.
+  // Il blocco EREDITATO (Sviluppo prodotti, fetta 2, D2/D8): dopo i diretti, il bloccante aperto di un antenato, se chi guarda lo vede.
   const inherited = await blockedByOf(db, ids, visible);
   for (const [id, b] of inherited) {
     if (b.taskId && !(blockersOf.get(id) ?? []).some((x) => x.id === b.taskId)) blockersOf.set(id, [...(blockersOf.get(id) ?? []), { targetId: id, id: b.taskId, family: "todo", since: new Date(0) }]);

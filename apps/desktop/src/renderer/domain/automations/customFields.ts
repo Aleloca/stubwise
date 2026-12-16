@@ -1,8 +1,8 @@
 import type { AutomationCustomFields, CustomFieldGroup } from "@stubwise/shared";
 
 /**
- * I campi personalizzati di un progetto come li vedono le automazioni (Wilco
- * 4.1, D3), dai gruppi del filo (`listCustomFields`): i campi vivi dei gruppi
+ * I campi personalizzati di un progetto come li vedono le automazioni (sviluppo prodotti,
+ * fetta 4.1, D3), dai gruppi del filo (`listCustomFields`): i campi vivi dei gruppi
  * vivi, per bersaglio, con le colonne vive di una tabella. La stessa regola di
  * `automationCustomFieldsOf` del server; la usano il costruttore (i dati
  * dell'inizio) e la validazione del prototipo.

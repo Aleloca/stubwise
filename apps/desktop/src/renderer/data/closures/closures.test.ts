@@ -15,7 +15,7 @@ beforeEach(() => {
 
 const as = (person: string) => setSessionPersonId(person);
 
-describe("Wilco 2 (review della #220, D3): il blocco vero nelle chiusure", () => {
+describe("Sviluppo prodotti, fetta 2 (review della #220, D3): il blocco vero nelle chiusure", () => {
   it("confermare la chiusura di una task bloccata dice «changed», come il server, e la task resta aperta", async () => {
     as("p-giulia");
     const closure = state.closures.find((c) => c.id === "clo-olv-1")!;

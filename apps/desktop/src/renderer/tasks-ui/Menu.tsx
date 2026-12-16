@@ -260,7 +260,7 @@ export function RadioItem({
   checked: boolean;
   onSelect: () => void;
   children: ReactNode;
-  /** Spenta (Wilco 2: uno stato che il blocco vero non lascia raggiungere), col motivo. */
+  /** Spenta (Sviluppo prodotti, fetta 2: uno stato che il blocco vero non lascia raggiungere), col motivo. */
   disabled?: boolean;
   reason?: string;
 }) {

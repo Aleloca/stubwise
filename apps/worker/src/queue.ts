@@ -147,7 +147,7 @@ export async function claimNextJob(
 }
 
 /**
- * Riaccoda i job fermi per BLOCCO (Wilco 2, D5: `held` con `held_reason =
+ * Riaccoda i job fermi per BLOCCO (Sviluppo prodotti, fetta 2, D5: `held` con `held_reason =
  * 'blocked'`) la cui task non ha più bloccanti aperti (`stubwise_open_blocker_of`,
  * diretti o ereditati). Guardato su stato e ragione, come la ripresa dei limiti:
  * un job già riaccodato da una persona non si tocca. Restituisce gli id.
@@ -825,7 +825,7 @@ export async function runWorker(options: RunWorkerOptions): Promise<void> {
               `[stubwise-worker] correction: riconciliazione delle correzioni orfane fallita (${err instanceof Error ? err.message : String(err)})`,
             );
           }
-          // Wilco 2 (D5): i job fermi per blocco la cui task non è più bloccata ripartono.
+          // Sviluppo prodotti, fetta 2 (D5): i job fermi per blocco la cui task non è più bloccata ripartono.
           try {
             for (const id of await resumeUnblockedJobs(db)) console.error(`[stubwise-worker] blocco: job ${id} riaccodato, la task non è più bloccata`);
           } catch (err) {

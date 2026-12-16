@@ -22,14 +22,14 @@ export interface GroupContext {
   milestones: Milestone[];
   /** I progetti delle task (per il raggruppamento per progetto, fuori da un progetto). */
   projects?: Pick<Project, "id" | "code" | "name">[];
-  /** I tipi di task dei progetti delle task, archiviati compresi (Wilco 1a): raggruppamento e ordinamento per tipo. */
+  /** I tipi di task dei progetti delle task, archiviati compresi (Sviluppo prodotti, fetta 1a): raggruppamento e ordinamento per tipo. */
   taskTypes?: (Pick<ProjectTaskType, "id" | "projectId" | "name" | "position"> & { archivedAt?: string | null })[];
   labels: {
     all: string;
     noAssignee: string;
     noMilestone: string;
     noWeek: string;
-    /** Il gruppo delle task senza tipo di progetto (Wilco 1a). */
+    /** Il gruppo delle task senza tipo di progetto (Sviluppo prodotti, fetta 1a). */
     noTaskType?: string;
     /** Il nome di un tipo archiviato: «Print (archived)» (review della #215). */
     archivedTaskType?(name: string): string;

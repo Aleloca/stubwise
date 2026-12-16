@@ -12,8 +12,8 @@ import { SettingsFrame } from "./SettingsFrame";
 import { TableColumnsEditor, columnDraftsOf, columnInputsOf, columnProblems, type ColumnDraft, type ColumnProblem } from "./TableColumnsEditor";
 import { ViewOnlyLine } from "./ViewOnly";
 
-// Progetto → Settings → Fields (Wilco 1b, 14 dic 2026; piano
-// `docs/plans/2026-12-14-wilco-1b-campi-plan.md`, Task 6): i gruppi di campi
+// Progetto → Settings → Fields (Sviluppo prodotti, fetta 1b, 14 dic 2026; piano
+// `docs/plans/2026-12-14-sviluppo-prodotti-1b-campi-plan.md`, Task 6): i gruppi di campi
 // personalizzati, divisi per bersaglio (prima i traguardi, poi un blocco per
 // tipo di task), coi loro campi. Ogni membro li legge; chi gestisce le
 // impostazioni li aggiunge, li modifica, li riordina e li archivia. Bersaglio,
@@ -423,14 +423,14 @@ export function FieldDialog({
   const [type, setType] = useState<CustomFieldType>(field?.type ?? "text");
   const [required, setRequired] = useState(field?.required ?? false);
   const [decimals, setDecimals] = useState(field?.config.decimals ?? 0);
-  // Un campo «azienda» (Wilco 3, D7): il ruolo delle aziende ammesse, "" per tutte.
+  // Un campo «azienda» (Sviluppo prodotti, fetta 3, D7): il ruolo delle aziende ammesse, "" per tutte.
   const [role, setRole] = useState<ProjectCompanyRole | "">(field?.config.role ?? "");
   // `local` è la chiave React stabile di una riga (review della #216): l'id per le esistenti, un contatore per le nuove. Non va al server.
   const nextLocal = useRef(0);
   const [options, setOptions] = useState<{ local: string; id?: string; label: string }[]>(
     (field?.config.options ?? []).filter((o) => !o.archived).map((o) => ({ local: o.id, id: o.id, label: o.label })),
   );
-  // Le colonne di una tabella (Wilco 1e, D4): come le opzioni, le esistenti col loro id.
+  // Le colonne di una tabella (Sviluppo prodotti, fetta 1e, D4): come le opzioni, le esistenti col loro id.
   const [columns, setColumns] = useState<ColumnDraft[]>(() => columnDraftsOf(field));
   // Gli avvisi delle colonne dal primo salvataggio in poi, ricalcolati a ogni modifica: una
   // colonna sistemata perde il suo subito (review della #219, R2).

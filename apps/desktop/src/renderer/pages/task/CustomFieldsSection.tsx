@@ -28,7 +28,7 @@ import { Section, ghostButton, smallPrimary, smallSecondary } from "./parts";
 import { TableEditor, TableView, hasHiddenPerson, rowsText } from "./TableField";
 import { useCompanies } from "./companyField";
 
-/** Di chi sono i campi (Wilco 1d): una task o un traguardo, nel suo progetto (1e: le persone da scegliere). */
+/** Di chi sono i campi (Sviluppo prodotti, fetta 1d): una task o un traguardo, nel suo progetto (1e: le persone da scegliere). */
 type FieldTarget = { kind: "task" | "milestone"; id: string; projectId: string };
 
 type Result = { ok: false; error: string; reason?: string } | { ok: true };
@@ -61,7 +61,7 @@ type ValuesQuery = ReturnType<typeof useTaskFieldValues>;
 type DraftsQuery = ReturnType<typeof useTaskFieldDrafts>;
 
 /**
- * I campi personalizzati della task (Wilco 1c, 14 dic 2026): un blocco per
+ * I campi personalizzati della task (Sviluppo prodotti, fetta 1c, 14 dic 2026): un blocco per
  * gruppo del suo tipo di progetto, coi valori CONFERMATI. Chi ha
  * `tickets.edit` li modifica uno per volta; una bozza di Claude sta accanto al
  * valore, con le fonti, finché qualcuno non la conferma o la scarta. Le regole
@@ -90,7 +90,7 @@ export function CustomFieldsSection({ task, canEdit }: { task: Task; canEdit: bo
 }
 
 /**
- * I campi personalizzati del traguardo (Wilco 1d, 15 dic 2026): i gruppi dei
+ * I campi personalizzati del traguardo (Sviluppo prodotti, fetta 1d, 15 dic 2026): i gruppi dei
  * traguardi del progetto, con le stesse regole della task. Senza gruppi non
  * compare.
  */
@@ -260,7 +260,7 @@ function GroupBlock({
 type T = (key: string, opts?: Record<string, unknown>) => string;
 
 /**
- * Il nome di una persona di un campo (Wilco 1e): «Someone» per un segnaposto
+ * Il nome di una persona di un campo (Sviluppo prodotti, fetta 1e): «Someone» per un segnaposto
  * (chi guarda non la conosce, D2), «(deactivated)» accanto a una disattivata.
  */
 export function usePersonLabel(): (personId: string) => string {
@@ -284,7 +284,7 @@ export function usePersonLabel(): (personId: string) => string {
 export function customChangeText(t: T, fieldType: string | undefined, v: string, nameOf: (personId: string) => string): string {
   if (fieldType === "boolean" && (v === "true" || v === "false")) return t(v === "true" ? "taskDetail.customFields.yes" : "taskDetail.customFields.no");
   if (fieldType === "person") return nameOf(v);
-  // Un'azienda (Wilco 3) arriva già col suo nome: la risolve chi scrive la storia (server e finto, B3).
+  // Un'azienda (Sviluppo prodotti, fetta 3) arriva già col suo nome: la risolve chi scrive la storia (server e finto, B3).
   if (fieldType === "table") return rowsText(t, v);
   return v;
 }
@@ -623,7 +623,7 @@ function FieldEditor({
           </select>
         );
       case "company":
-        // Wilco 3 (D7): le aziende vive col ruolo del campo, più quella che il valore ha già.
+        // Sviluppo prodotti, fetta 3 (D7): le aziende vive col ruolo del campo, più quella che il valore ha già.
         return (
           <select id={id} aria-label={label} value={text} onChange={(e) => setText(e.target.value)} className={inputClass}>
             <option value="">—</option>

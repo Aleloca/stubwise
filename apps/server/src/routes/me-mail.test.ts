@@ -1619,11 +1619,11 @@ describe("GET /api/me/mail/threads/:threadId", () => {
     // «Ignorata» copriva «non c'era niente da proporre» e «l'hai spostata tu»
     // allo stesso modo.
     const { accountId } = await seedAccount(memberId);
-    const wilco = await seedProject("Wilco");
+    const brevia = await seedProject("Brevia");
     const carelli = await seedProject("Carelli");
     const threadId = `t-${randomUUID()}`;
     const messaggio = await seedEmail(accountId, { threadId });
-    const spostata = await seedProposal(messaggio, wilco, {
+    const spostata = await seedProposal(messaggio, brevia, {
       status: "ignored",
       outcome: { type: "reassigned_to", projectId: carelli },
     });
@@ -1634,7 +1634,7 @@ describe("GET /api/me/mail/threads/:threadId", () => {
     expect(outcomes).toHaveLength(1);
     expect(outcomes[0].id).toBe(spostata);
     // Il progetto DI QUESTA proposta, per distinguerla dalle sorelle…
-    expect(outcomes[0].projectName).toBe("Wilco");
+    expect(outcomes[0].projectName).toBe("Brevia");
     // …e il progetto di DESTINAZIONE risolto dal server, dentro la frase.
     // ⚠️ Mai l'id: il client non ha l'elenco progetti e mostrerebbe un UUID.
     expect(outcomes[0].label).toContain("Carelli");
@@ -1704,11 +1704,11 @@ describe("GET /api/me/mail/threads/:threadId", () => {
     // Il caso che in un test con dati finti non emerge mai: l'esito porta un
     // `projectId` che non si risolve più.
     const { accountId } = await seedAccount(memberId);
-    const wilco = await seedProject("Wilco");
+    const brevia = await seedProject("Brevia");
     const threadId = `t-${randomUUID()}`;
     const messaggio = await seedEmail(accountId, { threadId });
     const fantasma = randomUUID();
-    await seedProposal(messaggio, wilco, {
+    await seedProposal(messaggio, brevia, {
       status: "ignored",
       outcome: { type: "reassigned_to", projectId: fantasma },
     });

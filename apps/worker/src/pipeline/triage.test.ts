@@ -900,7 +900,7 @@ describe("runTriage", () => {
     expect(after.log).toContain(`#${original.number}`);
   });
 
-  it("Wilco 2 (review della #220, B5): un duplicato con un bloccante aperto resta aperto, senza commento, e il log del job dice perché", async () => {
+  it("Sviluppo prodotti, fetta 2 (review della #220, B5): un duplicato con un bloccante aperto resta aperto, senza commento, e il log del job dice perché", async () => {
     const { db } = testDb;
     const original = await createTicket(db, { title: "Crash originale al checkout" });
     const ticket = await createTicket(db, { title: "Crash al checkout (di nuovo)" });

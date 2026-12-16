@@ -7,7 +7,7 @@ import { renderRoute } from "../../test/renderRoute";
 import { renderWithData } from "../../test/renderWithData";
 import { useBlockedReason } from "../../tasks-ui/blocked";
 
-// Wilco 2 (D11): il blocco vero e la data di inizio nel dettaglio della task,
+// Sviluppo prodotti, fetta 2 (D11): il blocco vero e la data di inizio nel dettaglio della task,
 // sul seme MKX (MKX-13 blocca MKX-14; MKX-16 è figlia di MKX-14).
 
 const LEAD = "p-giulia";

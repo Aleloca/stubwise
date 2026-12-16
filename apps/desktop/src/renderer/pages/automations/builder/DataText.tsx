@@ -297,7 +297,7 @@ export function useFieldGroups(path: string): Group[] {
           .find(
             (s) =>
               (s.kind === "claude" && s.fields.some((x) => x.key === f.key)) ||
-              // Wilco 4.1: i dati di un «crea task» con un nome.
+              // Sviluppo prodotti, fetta 4.1: i dati di un «crea task» con un nome.
               (s.kind === "createTask" && !!s.as && f.key.startsWith(`${s.as}.`)) ||
               (s.kind === "wait" && "replyTo" in s.for && reply.has(f.key)),
           );

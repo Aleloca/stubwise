@@ -444,10 +444,10 @@ export interface Task {
   size: TaskSize | null;
   /** ISO (YYYY-MM-DD). */
   dueDate: string | null;
-  /** La data di inizio (Wilco 2): ISO (YYYY-MM-DD), mai dopo la scadenza. Assente = nessuna. */
+  /** La data di inizio (Sviluppo prodotti, fetta 2): ISO (YYYY-MM-DD), mai dopo la scadenza. Assente = nessuna. */
   startDate?: string | null;
   /**
-   * Il blocco vero (Wilco 2, D8), DERIVATO a lettura: il primo bloccante
+   * Il blocco vero (Sviluppo prodotti, fetta 2, D8), DERIVATO a lettura: il primo bloccante
    * aperto, suo o di un antenato (`viaParentId`). `taskId` null se chi guarda
    * non lo vede. Con un blocco la task non entra in active né closed.
    */
@@ -461,7 +461,7 @@ export interface Task {
    */
   clientId?: string | null;
   /**
-   * Il tipo di task del progetto (Wilco 1a, 14 dic 2026): un sottotipo
+   * Il tipo di task del progetto (Sviluppo prodotti, fetta 1a, 14 dic 2026): un sottotipo
    * dell'«attività», solo con `type: "activity"`. Assente = nessuno.
    */
   taskTypeId?: string | null;
@@ -728,18 +728,18 @@ export interface ActivityEntry {
   deletedAt?: string;
   deletedById?: string;
   field?: string;
-  /** Wilco 1c: con `field = customField`, l'etichetta del campo al momento del cambio. */
+  /** Sviluppo prodotti, fetta 1c: con `field = customField`, l'etichetta del campo al momento del cambio. */
   fieldLabel?: string;
-  /** Wilco 1c: il cambio è la conferma di una bozza di Claude. */
+  /** Sviluppo prodotti, fetta 1c: il cambio è la conferma di una bozza di Claude. */
   confirmedDraft?: boolean;
-  /** Wilco 1c (review della #217, K7): il tipo del campo, per dire sì/no solo sui `boolean`. */
+  /** Sviluppo prodotti, fetta 1c (review della #217, K7): il tipo del campo, per dire sì/no solo sui `boolean`. */
   fieldType?: string;
   /**
    * Solo nello stato del finto (review della #217, K6): i valori GREZZI del
    * cambio di un campo, che `listActivity` rende a lettura come il server
    * (le opzioni per etichetta di adesso). Non esce mai dalla lettura.
    */
-  /** I valori grezzi (per una tabella i conteggi delle righe, Wilco 1e). */
+  /** I valori grezzi (per una tabella i conteggi delle righe, sviluppo prodotti, fetta 1e). */
   customValue?: { fieldId: string; from: CustomFieldValue | number | null; to: CustomFieldValue | number | null };
   from?: string | null;
   to?: string | null;
@@ -948,9 +948,9 @@ export interface FilterCriteria {
   milestoneIds?: string[];
   /** I clienti di progetto (4 dic 2026); `none` = senza cliente. */
   clientIds?: (string | "none")[];
-  /** Il ruolo dell'azienda della task (Wilco 3): almeno uno di questi. Non è una restrizione dei filtri salvati. */
+  /** Il ruolo dell'azienda della task (Sviluppo prodotti, fetta 3): almeno uno di questi. Non è una restrizione dei filtri salvati. */
   clientRoles?: ProjectCompanyRole[];
-  /** I tipi di task del progetto (Wilco 1a); `none` = un'attività senza tipo di progetto. In OR con `types`. */
+  /** I tipi di task del progetto (Sviluppo prodotti, fetta 1a); `none` = un'attività senza tipo di progetto. In OR con `types`. */
   taskTypeIds?: (string | "none")[];
   types?: TaskType[];
   priorities?: TaskPriority[];
@@ -971,7 +971,7 @@ export type GroupBy =
   | "milestone"
   | "week"
   | "project"
-  // Il tipo di task del progetto (Wilco 1a).
+  // Il tipo di task del progetto (Sviluppo prodotti, fetta 1a).
   | "taskType";
 
 export interface SavedFilter {
@@ -1062,8 +1062,8 @@ export interface NewTaskInput {
   /** Il tipo di task del progetto: vivo e dello stesso progetto, solo su un'attività (`invalid_task_type`). */
   taskTypeId?: string | null;
   /**
-   * La data di inizio: la scrive solo il «crea task» delle automazioni (Wilco
-   * 4.1, D5), come lo scrittore delle task del server; `POST /api/tasks` non la prende.
+   * La data di inizio: la scrive solo il «crea task» delle automazioni (sviluppo prodotti,
+   * fetta 4.1, D5), come lo scrittore delle task del server; `POST /api/tasks` non la prende.
    */
   startDate?: string | null;
 }
@@ -1119,11 +1119,11 @@ export interface ProjectClientContact {
   value: string;
 }
 
-/** Il ruolo di un'azienda del progetto (Wilco 3): cliente, fornitore, partner. */
+/** Il ruolo di un'azienda del progetto (Sviluppo prodotti, fetta 3): cliente, fornitore, partner. */
 export type { ProjectCompanyRole };
 
 /**
- * Un'azienda del progetto (non il committente `clientName`; Wilco 3: i
+ * Un'azienda del progetto (non il committente `clientName`; sviluppo prodotti, fetta 3: i
  * clienti di prima, con i RUOLI): nome, ruoli (almeno uno, in ordine
  * canonico), responsabile, la sua cartella del Drive (sotto la radice del
  * primo ruolo: «Clienti», «Fornitori», «Partner») e i contatti.
@@ -1154,7 +1154,7 @@ export interface ProjectClientRecord extends Omit<ProjectClient, "contacts"> {
   createdById: string | null;
 }
 
-// --- Tipi di task del progetto (Wilco 1a, 14 dic 2026) ---
+// --- Tipi di task del progetto (Sviluppo prodotti, fetta 1a, 14 dic 2026) ---
 
 /**
  * Un tipo di task del progetto: un sottotipo dell'«attività» (es. «Fase ·
@@ -1177,7 +1177,7 @@ export interface ProjectTaskTypeRecord extends Omit<ProjectTaskType, "taskCount"
   createdById: string | null;
 }
 
-// --- Campi personalizzati (Wilco 1b, 14 dic 2026) ---
+// --- Campi personalizzati (Sviluppo prodotti, fetta 1b, 14 dic 2026) ---
 
 // Le forme del filo sono quelle di `@stubwise/shared` (una fonte per server e finto).
 export type { CustomField, CustomFieldConfig, CustomFieldGroup, CustomFieldOption, CustomFieldTarget, CustomFieldType } from "@stubwise/shared";
@@ -1193,7 +1193,7 @@ export interface CustomFieldRecord extends CustomField {
   createdById: string | null;
 }
 
-// --- Valori dei campi sulle task (Wilco 1c, 14 dic 2026) ---
+// --- Valori dei campi sulle task (Sviluppo prodotti, fetta 1c, 14 dic 2026) ---
 
 export type { CustomFieldDraftMeta, CustomFieldDraftView, CustomFieldTableRow, CustomFieldValue, CustomFieldValueEntry, CustomFieldValueView, MilestoneActivityEntryView, StoredCustomFieldValue } from "@stubwise/shared";
 
@@ -1202,11 +1202,11 @@ export type { CustomFieldDraftMeta, CustomFieldDraftView, CustomFieldTableRow, C
  * CONFERMATO e la BOZZA accanto (D1), come `custom_field_values` sul server.
  */
 export interface CustomFieldValueRecord {
-  /** La task, oppure (Wilco 1d) il traguardo: uno dei due. */
+  /** La task, oppure (Sviluppo prodotti, fetta 1d) il traguardo: uno dei due. */
   taskId?: string;
   milestoneId?: string;
   fieldId: string;
-  /** Il valore salvato: per una tabella le sue righe (Wilco 1e). */
+  /** Il valore salvato: per una tabella le sue righe (Sviluppo prodotti, fetta 1e). */
   value: StoredCustomFieldValue | null;
   updatedAt: string | null;
   updatedById: string | null;
@@ -1214,7 +1214,7 @@ export interface CustomFieldValueRecord {
 }
 
 /**
- * Una voce della storia di un traguardo nel finto (Wilco 1d, D5): un cambio
+ * Una voce della storia di un traguardo nel finto (Sviluppo prodotti, fetta 1d, D5): un cambio
  * del confermato di un campo, coi valori GREZZI (resi a lettura come sul server).
  */
 export interface MilestoneActivityRecord {
@@ -1226,7 +1226,7 @@ export interface MilestoneActivityRecord {
   fieldLabel: string;
   fieldType: string;
   confirmedDraft: boolean;
-  /** I valori grezzi; per una tabella i conteggi delle righe (Wilco 1e, D6). */
+  /** I valori grezzi; per una tabella i conteggi delle righe (Sviluppo prodotti, fetta 1e, D6). */
   from: CustomFieldValue | number | null;
   to: CustomFieldValue | number | null;
 }
@@ -1236,7 +1236,7 @@ export interface ClientRef {
   id: string;
   name: string;
   archived: boolean;
-  /** I ruoli dell'azienda (Wilco 3). */
+  /** I ruoli dell'azienda (Sviluppo prodotti, fetta 3). */
   roles: ProjectCompanyRole[];
 }
 
@@ -1263,7 +1263,7 @@ export interface MilestoneInput {
   name: string;
   description?: string;
   dueDate?: string | null;
-  /** Wilco 4.1 (P1): i valori dei campi del traguardo, nati con lui (tutto o niente). */
+  /** Sviluppo prodotti, fetta 4.1 (P1): i valori dei campi del traguardo, nati con lui (tutto o niente). */
   customFields?: import("@stubwise/shared").CustomFieldValueEntry[];
 }
 
@@ -1447,7 +1447,7 @@ export interface Conversation {
   /** Solo sessione di lavoro fallita: il riassunto del fallimento, in una riga. */
   failureSummary?: string | null;
   /**
-   * Solo sessione di lavoro ferma (`ai_jobs.held_reason`): `blocked` (Wilco 2,
+   * Solo sessione di lavoro ferma (`ai_jobs.held_reason`): `blocked` (Sviluppo prodotti, fetta 2,
    * D5) = in attesa che si chiuda la task che la blocca. Assente/null altrove.
    */
   heldReason?: string | null;

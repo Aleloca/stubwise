@@ -31,7 +31,7 @@ import {
 import { authErrorResponses, errorSchema } from "./shared.js";
 
 /**
- * Le definizioni dei campi personalizzati di un progetto (Wilco 1b, 14 dic
+ * Le definizioni dei campi personalizzati di un progetto (Sviluppo prodotti, fetta 1b, 14 dic
  * 2026), sotto `/api/projects`. Leggere: ogni membro. Scrivere:
  * `project.settings.manage`. Un gruppo o un campo di un altro progetto
  * nell'URL: 404. Nessun DELETE: si archivia.

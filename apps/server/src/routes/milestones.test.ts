@@ -135,7 +135,7 @@ describe("POST /api/milestones", () => {
       createdAt: expect.any(String),
       // Area 7: creato a mano, quindi nessuna riga d'origine da chiedere.
       automationCreated: false,
-      // Wilco 1d (D7): appena nato, nessun valore dei campi.
+      // Sviluppo prodotti, fetta 1d (D7): appena nato, nessun valore dei campi.
       customFields: [],
     });
   });
@@ -342,7 +342,7 @@ describe("PATCH /api/milestones/:id", () => {
     const ms = (await createMilestone({ projectId, name: "segnale-ms" })).json() as MilestoneBody;
     const all = async () =>
       (await testDb.db.select({ kind: automationEvents.kind }).from(automationEvents).where(eq(automationEvents.objectId, ms.id))).map((r) => r.kind);
-    // Dalla Wilco 4.1 (0272) la creazione è un evento a sé, `milestone_created`.
+    // Dalla sviluppo prodotti, fetta 4.1 (0272) la creazione è un evento a sé, `milestone_created`.
     expect(await all()).toEqual(["milestone_created"]);
     const signals = async () => (await all()).filter((k) => k === "milestone_reached");
     expect(await signals()).toEqual([]);

@@ -54,7 +54,7 @@ export function taskHappening(
   t: Pick<Task, "code" | "title" | "projectId" | "assigneeId" | "statusId"> &
     Partial<Pick<Task, "id" | "type" | "taskTypeId" | "milestoneId" | "clientId" | "startDate" | "dueDate">>,
 ): Happening {
-  // Wilco 4.1 (D3): per id, col nome accanto; i valori confermati dei campi del tipo di adesso.
+  // Sviluppo prodotti, fetta 4.1 (D3): per id, col nome accanto; i valori confermati dei campi del tipo di adesso.
   const type = t.taskTypeId ? state.projectTaskTypes.find((x) => x.id === t.taskTypeId) : undefined;
   const milestone = t.milestoneId ? state.milestones.find((m) => m.id === t.milestoneId) : undefined;
   const company = t.clientId ? state.projectClients.find((c) => c.id === t.clientId) : undefined;
@@ -100,7 +100,7 @@ function confirmedValues(kind: "task" | "milestone", id: string, projectId: stri
   return out;
 }
 
-/** I dati di un traguardo che ne leggono le automazioni (raggiunto o creato, Wilco 4.1). */
+/** I dati di un traguardo che ne leggono le automazioni (raggiunto o creato, sviluppo prodotti, fetta 4.1). */
 function milestonePayload(m: { id: string; name: string; projectId: string; dueDate: string | null }): Record<string, unknown> {
   return { traguardo: { nome: m.name, progetto: projectCode(m.projectId), id: m.id, data: m.dueDate ?? "", campi: confirmedValues("milestone", m.id, m.projectId, null) } };
 }

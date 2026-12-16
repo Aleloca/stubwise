@@ -153,7 +153,7 @@ describe("pannello della task", () => {
     await waitFor(() => expect(within(row).getByText("Acme Srl")).toBeInTheDocument());
   });
 
-  it("tipo di task del progetto (Wilco 1a): il menu «Type» offre i tipi vivi; sceglierne uno, poi «Bug» lo toglie", async () => {
+  it("tipo di task del progetto (Sviluppo prodotti, fetta 1a): il menu «Type» offre i tipi vivi; sceglierne uno, poi «Bug» lo toglie", async () => {
     const task = await calmTask("prj-mkx", "p-giulia");
     renderAt(`/p/MKX/tasks?task=${task.code}`, "p-giulia");
     const panel = await panelOf(task.code);

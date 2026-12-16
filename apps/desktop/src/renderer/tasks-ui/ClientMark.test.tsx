@@ -5,7 +5,7 @@ import { state } from "../data/store";
 import { renderWithData } from "../test/renderWithData";
 import { ClientMark } from "./ClientMark";
 
-// Il segno dell'azienda su una riga di lista e board (Wilco 3, review della
+// Il segno dell'azienda su una riga di lista e board (Sviluppo prodotti, fetta 3, review della
 // #221, D1): il nome col ruolo accanto, anche nel titolo e nel nome accessibile.
 
 beforeEach(() => {

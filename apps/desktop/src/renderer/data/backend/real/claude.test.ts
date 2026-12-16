@@ -333,7 +333,7 @@ describe("il lavoro di una task dal server", () => {
     expect(work.runs[0]!.waiting).toEqual({ reason: "queue_paused", byId: "hidden-1", byName: "", since: "2026-11-23T08:00:00.000Z" });
   });
 
-  it("Wilco 2 (review della #220, D9): `heldReason` del run arriva alla sezione (blocked = aspetta il bloccante)", async () => {
+  it("Sviluppo prodotti, fetta 2 (review della #220, D9): `heldReason` del run arriva alla sezione (blocked = aspetta il bloccante)", async () => {
     installFakeServer({
       [`GET /api/tasks/${TICKET_ID}/work`]: {
         body: {

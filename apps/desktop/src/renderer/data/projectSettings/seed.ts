@@ -188,7 +188,7 @@ export const PROJECT_CLIENTS: ProjectClientRecord[] = [
     createdById: "p-laura",
     contacts: [{ id: "pcc-borsa-1", kind: "domain", value: "borsa.example" }],
   },
-  // Wilco 3: i fornitori di MKX (uno anche partner), sotto «Fornitori».
+  // Sviluppo prodotti, fetta 3: i fornitori di MKX (uno anche partner), sotto «Fornitori».
   {
     id: "pcl-mkx-vetreria",
     projectId: "prj-mkx",
@@ -216,7 +216,7 @@ export const PROJECT_CLIENTS: ProjectClientRecord[] = [
 ];
 
 /**
- * I tipi di task del seme (Wilco 1a, 14 dic 2026): in MKX tre fasi di una
+ * I tipi di task del seme (Sviluppo prodotti, fetta 1a, 14 dic 2026): in MKX tre fasi di una
  * campagna e «Print», archiviato (lo porta ancora «Old autumn creatives»).
  * Le task che li portano sono nel seme delle task (`taskType`).
  */
@@ -228,7 +228,7 @@ export const PROJECT_TASK_TYPES: ProjectTaskTypeRecord[] = [
 ];
 
 /**
- * I campi personalizzati del seme (Wilco 1b, 14 dic 2026): in MKX un gruppo
+ * I campi personalizzati del seme (Sviluppo prodotti, fetta 1b, 14 dic 2026): in MKX un gruppo
  * «Brief» sul tipo Brief e uno «Campaign» sui traguardi; un campo archiviato
  * e un'opzione archiviata, per vedere com'è.
  */
@@ -263,9 +263,9 @@ export const CUSTOM_FIELDS: CustomFieldRecord[] = [
     createdById: "p-giulia",
   },
   { id: "cf-mkx-notes", projectId: "prj-mkx", groupId: "cfg-mkx-brief", key: "notes", label: "Notes", type: "long_text", required: false, config: {}, position: 4, archivedAt: "2026-11-20T09:00:00Z", createdAt: "2026-10-02T09:07:00Z", createdById: "p-giulia" },
-  // Wilco 3: il fornitore della campagna (un'azienda, solo fornitori) sul traguardo.
+  // Sviluppo prodotti, fetta 3: il fornitore della campagna (un'azienda, solo fornitori) sul traguardo.
   { id: "cf-mkx-supplier", projectId: "prj-mkx", groupId: "cfg-mkx-campaign", key: "print_supplier", label: "Print supplier", type: "company", required: false, config: { role: "supplier" }, position: 4, archivedAt: null, createdAt: "2026-12-15T10:00:00Z", createdById: "p-giulia" },
-  // Wilco 1e: una persona sul traguardo e una tabella sul Brief (colonne tipizzate).
+  // Sviluppo prodotti, fetta 1e: una persona sul traguardo e una tabella sul Brief (colonne tipizzate).
   { id: "cf-mkx-approver", projectId: "prj-mkx", groupId: "cfg-mkx-campaign", key: "approver", label: "Approver", type: "person", required: false, config: {}, position: 3, archivedAt: null, createdAt: "2026-12-15T09:00:00Z", createdById: "p-giulia" },
   {
     id: "cf-mkx-competitors",
@@ -291,9 +291,9 @@ export const CUSTOM_FIELDS: CustomFieldRecord[] = [
 ];
 
 /**
- * I valori del seme (Wilco 1c, 14 dic 2026): MKX-1 («Spring campaign brief»,
+ * I valori del seme (Sviluppo prodotti, fetta 1c, 14 dic 2026): MKX-1 («Spring campaign brief»,
  * tipo Brief) ha budget e canale confermati, e una BOZZA di Claude sul
- * pubblico con le sue fonti, da confermare o scartare. Wilco 1d: il traguardo
+ * pubblico con le sue fonti, da confermare o scartare. Sviluppo prodotti, fetta 1d: il traguardo
  * «Spring campaign» (`ms-mkx-1`) ha i suoi.
  */
 export const CUSTOM_FIELD_VALUES: CustomFieldValueRecord[] = [
@@ -312,7 +312,7 @@ export const CUSTOM_FIELD_VALUES: CustomFieldValueRecord[] = [
       at: "2026-10-04T09:00:00Z",
     },
   },
-  // Wilco 1e: due concorrenti confermati, e una bozza di Claude che ne aggiunge un terzo.
+  // Sviluppo prodotti, fetta 1e: due concorrenti confermati, e una bozza di Claude che ne aggiunge un terzo.
   {
     taskId: "t-mkx-1",
     fieldId: "cf-mkx-competitors",
@@ -333,9 +333,9 @@ export const CUSTOM_FIELD_VALUES: CustomFieldValueRecord[] = [
       at: "2026-10-07T09:00:00Z",
     },
   },
-  // Wilco 1d: il traguardo «Spring campaign» ha l'owner confermato e una bozza di Claude sulla data di lancio.
+  // Sviluppo prodotti, fetta 1d: il traguardo «Spring campaign» ha l'owner confermato e una bozza di Claude sulla data di lancio.
   { milestoneId: "ms-mkx-1", fieldId: "cf-mkx-owner", value: "Giulia", updatedAt: "2026-10-05T11:00:00Z", updatedById: "p-giulia", draft: null },
-  // Wilco 1e: chi approva il traguardo, una persona del progetto.
+  // Sviluppo prodotti, fetta 1e: chi approva il traguardo, una persona del progetto.
   { milestoneId: "ms-mkx-1", fieldId: "cf-mkx-approver", value: "p-elena", updatedAt: "2026-10-05T11:05:00Z", updatedById: "p-giulia", draft: null },
   {
     milestoneId: "ms-mkx-1",

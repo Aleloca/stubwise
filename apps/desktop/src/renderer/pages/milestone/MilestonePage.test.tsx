@@ -6,7 +6,7 @@ import { state } from "../../data/store";
 import { grantProjectRole, resetViewerGrants } from "../../data/viewer";
 import { renderRoute } from "../../test/renderRoute";
 
-// La pagina del traguardo (Wilco 1d, 15 dic 2026, D9): i campi dei gruppi dei
+// La pagina del traguardo (Sviluppo prodotti, fetta 1d, 15 dic 2026, D9): i campi dei gruppi dei
 // traguardi con la bozza di Claude, le task del traguardo, la storia (D5);
 // sola lettura per chi non ha `tickets.edit`.
 

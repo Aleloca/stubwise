@@ -17,7 +17,7 @@ import { MilestoneFieldsSection, customChangeText, usePersonLabel } from "../tas
 import { Section, ghostButton, smallSecondary } from "../task/parts";
 
 /**
- * La pagina di un traguardo (`#/p/MKX/milestones/<id>`, Wilco 1d, D9): nome,
+ * La pagina di un traguardo (`#/p/MKX/milestones/<id>`, sviluppo prodotti, fetta 1d, D9): nome,
  * scadenza, stato, descrizione; i CAMPI dei gruppi dei traguardi (la sezione
  * della task, sul traguardo); le sue task; la sua storia (D5: per ora i cambi
  * dei campi). Nome, data e stato si modificano da «Manage milestones», che la
@@ -197,7 +197,7 @@ function MilestoneHistory({ milestoneId }: { milestoneId: string }) {
   const entries: MilestoneActivityEntryView[] = activity.data?.ok ? activity.data.entries : [];
   const value = (entry: MilestoneActivityEntryView, v: string | null) => {
     if (v === null) return "—";
-    // Sì/no, una persona per nome, una tabella col numero delle righe (Wilco 1e, D6).
+    // Sì/no, una persona per nome, una tabella col numero delle righe (Sviluppo prodotti, fetta 1e, D6).
     return customChangeText(t, entry.fieldType, v, nameOf);
   };
   return (

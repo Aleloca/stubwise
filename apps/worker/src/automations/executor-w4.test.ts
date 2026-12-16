@@ -26,8 +26,8 @@ import { executeEffect } from "./effects.js";
 import { executeDueRuns } from "./executor.js";
 
 /**
- * Wilco 4.1 (D2, D5, D6): il «crea task» ricco nell'esecutore vero. Il flusso
- * 1 Wilco in piccolo: dal traguardo, le fasi col tipo, le date in catena, il
+ * Sviluppo prodotti, fetta 4.1 (D2, D5, D6): il «crea task» ricco nell'esecutore vero. Il flusso
+ * 1 dello sviluppo prodotti in piccolo: dal traguardo, le fasi col tipo, le date in catena, il
  * padre, i blocchi, l'azienda e i valori dei campi; tutto in UNA transazione
  * per passo, e un passo rifatto ridà gli stessi dati.
  */
@@ -85,13 +85,13 @@ async function fixtures() {
   const [budgetType] = await t.db.insert(projectTaskTypes).values({ projectId, name: "Fase · Budget", position: 1 }).returning();
   const [g] = await t.db.insert(customFieldGroups).values({ projectId, name: "Budget", appliesTo: "task_type", taskTypeId: budgetType!.id, position: 1 }).returning();
   await t.db.insert(customFields).values({ projectId, groupId: g!.id, key: "importo", label: "Importo", type: "number", position: 1 });
-  const [m] = await t.db.insert(milestones).values({ projectId, name: "VIT14", dueDate: new Date("2027-03-31T23:30:00Z") }).returning();
+  const [m] = await t.db.insert(milestones).values({ projectId, name: "PRD14", dueDate: new Date("2027-03-31T23:30:00Z") }).returning();
   const [folder] = await t.db.insert(driveFolders).values({ projectId, name: `F${seq++}` }).returning();
   const [company] = await t.db.insert(projectClients).values({ projectId, name: `Vetreria ${seq++}`, rootFolderId: folder!.id, roles: ["supplier"] }).returning();
   return { budgetType: budgetType!, milestone: m!, company: company! };
 }
 
-describe("Wilco 4.1: «crea task» ricco", () => {
+describe("Sviluppo prodotti, fetta 4.1: «crea task» ricco", () => {
   it("il flusso 1 in piccolo: fasi in catena dal giorno del traguardo (a Roma), padre, blocchi, tipo, azienda, valori", async () => {
     const { budgetType, milestone, company } = await fixtures();
     const { run } = await runOf(
@@ -109,7 +109,7 @@ describe("Wilco 4.1: «crea task» ricco", () => {
         }),
         task("c", { title: "Sotto-attività", parentKey: "fase2.id" }),
       ],
-      { traguardo: { id: milestone.id, data: "2027-03-31T23:30:00.000Z", nome: "VIT14" } },
+      { traguardo: { id: milestone.id, data: "2027-03-31T23:30:00.000Z", nome: "PRD14" } },
     );
     await executeDueRuns({ db: t.db });
     expect((await reload(run.id)).status).toBe("done");

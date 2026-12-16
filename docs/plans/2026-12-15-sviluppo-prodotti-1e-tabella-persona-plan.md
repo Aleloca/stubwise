@@ -1,4 +1,4 @@
-# Wilco 1e · Campi «tabella» e «persona» — piano
+# Sviluppo prodotti, fetta 1e · Campi «tabella» e «persona» — piano
 
 > **Per chi esegue:** si lavora task per task. Ogni correzione parte da un
 > test rosso o da una mutazione rossa. I test si lanciano per file, a pochi
@@ -25,7 +25,7 @@ rotte che ci sono già.
 (fetta E), chi scrive le bozze (4b), le formule e i totali (non obiettivo: li
 fa chi legge), le rotte per riga di una tabella (D7).
 
-**Design:** `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, §B
+**Design:** `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, §B
 («tabella (colonne tipizzate con gli stessi tipi tranne tabella; righe
 ordinate)», «persona», «API … anche in blocco per una tabella»), «Fetta 1,
 divisa» (1e «con i segnaposto `hidden-<n>`»). **Regole già prese:**
@@ -144,7 +144,7 @@ bozza tabella da D4; la conferma rivalida tutto adesso.
 Nessuna rotta per riga nella v1: due persone sulla stessa tabella → vince
 l'ultima, come per ogni campo (limite dichiarato). *Alternativa:* rotte per
 riga (aggiungi, modifica, sposta, togli) con `ifMatch`: più superficie
-pubblica, la rimando alla fetta E se Wilco la chiede.
+pubblica, la rimando alla fetta E se l'app esterna la chiede.
 
 **D8 · Webhook.** Invariato: `task.updated` con `changes = ["customFields"]`;
 `data` passa dalla vista, quindi è mascherato per la chiave come per tutti

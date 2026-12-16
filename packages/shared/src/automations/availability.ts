@@ -70,7 +70,7 @@ export const AUTOMATION_F4_AVAILABILITY: AutomationAvailability = {
 };
 
 /**
- * Wilco 4.1: in più l'inizio «traguardo creato» (D4). Il «crea task» ricco non
+ * Sviluppo prodotti, fetta 4.1: in più l'inizio «traguardo creato» (D4). Il «crea task» ricco non
  * è un passo nuovo: i suoi campi valgono dove vale il passo.
  */
 export const AUTOMATION_W41_AVAILABILITY: AutomationAvailability = {

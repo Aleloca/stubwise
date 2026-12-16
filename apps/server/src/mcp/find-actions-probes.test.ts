@@ -24,7 +24,7 @@ const PROBES: readonly [phrase: string, action: string][] = [
   ["eventi del calendario", "calendar.range"],
   ["crea una cartella nel drive", "drive.createFolder"],
   ["aggiungi un cliente al progetto", "clients.create"],
-  // Wilco 3: le aziende con i ruoli.
+  // Sviluppo prodotti, fetta 3: le aziende con i ruoli.
   ["aggiungi un fornitore al progetto", "clients.create"],
   ["cambia i ruoli di un'azienda del progetto", "clients.update"],
   ["aggiungi un tipo di task al progetto", "taskTypes.create"],

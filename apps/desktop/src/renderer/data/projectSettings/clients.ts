@@ -22,7 +22,7 @@ import type { ProjectRefusal, ProjectResult } from "./types";
 //   manca), col nome del cliente («(2)» se occupato) e il segno `clientId`;
 // - archiviare: sparisce dalle scelte, cartella e contatti restano; due
 //   volte è `client_archived`. Niente «riattiva» (rimandi).
-// - Wilco 3: le AZIENDE con i ruoli (cliente, fornitore, partner; almeno
+// - sviluppo prodotti, fetta 3: le AZIENDE con i ruoli (cliente, fornitore, partner; almeno
 //   uno, in ordine canonico; `invalid_roles` altrimenti). La cartella nasce
 //   sotto la radice del PRIMO ruolo; cambiare i ruoli non la sposta.
 // Il registro dice il cliente e, per un contatto, il TIPO, mai il valore.
@@ -232,7 +232,7 @@ export async function updateProjectClient(
   const rolesBefore = client.roles;
   const rolesChanged = roles !== undefined && roles.join(",") !== client.roles.join(",");
   if (!renamed && !responsibleChanged && !rolesChanged) return { ok: true, client: viewOf(me, client) };
-  // I ruoli (Wilco 3, D4): la cartella NON si sposta, i valori che li usano restano.
+  // I ruoli (Sviluppo prodotti, fetta 3, D4): la cartella NON si sposta, i valori che li usano restano.
   if (rolesChanged) client.roles = roles!;
   if (renamed) {
     client.name = name!;

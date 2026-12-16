@@ -135,7 +135,7 @@ describe("executeDueRuns", () => {
     const env = { db: t.db, runId: run.id, runNumber: 1, automation: { id: automation.id, code: automation.code, name: automation.name, projectId, ownerId }, now: new Date().toISOString() };
     const first = (await executeEffect(eff, env)) as { input: { codes: string[] } };
     const second = (await executeEffect(eff, env)) as { input: unknown };
-    // Wilco 4.1 (D2): anche i dati in uscita, letti dalla task creata.
+    // Sviluppo prodotti, fetta 4.1 (D2): anche i dati in uscita, letti dalla task creata.
     expect(second.input).toEqual(first.input);
     expect(second.input).toMatchObject({ kind: "effect_result", ok: true, codes: first.input.codes });
     expect(await ticketsOfRun(run.id)).toHaveLength(1);

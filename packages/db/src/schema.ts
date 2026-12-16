@@ -179,7 +179,7 @@ export const ticketEventKind = pgEnum("ticket_event_kind", [
   "planned_week_changed",
   "department_changed",
   "effort_changed",
-  // Wilco 1c (0267, DA SOLO): il cambio di un valore CONFERMATO di un campo
+  // Sviluppo prodotti, fetta 1c (0267, DA SOLO): il cambio di un valore CONFERMATO di un campo
   // personalizzato (`{ fieldId, key, label, type, from, to, confirmedDraft? }`).
   "custom_field_changed",
 ]);
@@ -190,7 +190,7 @@ export const ticketLinkKind = pgEnum("ticket_link_kind", ["blocks", "relates_to"
 // Stato di una milestone: "open" (attiva, raccoglie i ticket pianificati) o
 // "closed" (chiusa/archiviata). Lista letterale locale al DB.
 export const milestoneStatus = pgEnum("milestone_status", ["open", "closed"]);
-/** Wilco 1d (0268): la storia di un traguardo; per ora solo i campi personalizzati (D5). */
+/** Sviluppo prodotti, fetta 1d (0268): la storia di un traguardo; per ora solo i campi personalizzati (D5). */
 export const milestoneEventKind = pgEnum("milestone_event_kind", ["custom_field_changed"]);
 // Stato del job AI: i valori derivano da `aiJobStatusSchema` (shared = unica
 // fonte di verità), dove vive anche il commento su ciascuno stato. Sta in
@@ -1069,7 +1069,7 @@ export const milestones = pgTable(
     index("milestones_project_id_idx").on(table.projectId),
     // Nome univoco per progetto.
     uniqueIndex("milestones_project_id_name_unique").on(table.projectId, table.name),
-    // Wilco 1d (0268): la FK composta dei valori dei campi e della storia.
+    // Sviluppo prodotti, fetta 1d (0268): la FK composta dei valori dei campi e della storia.
     unique("milestones_id_project_unique").on(table.id, table.projectId),
   ],
 );
@@ -1117,7 +1117,7 @@ export const tickets = pgTable(
       .$defaultFn(() => sql`default`),
     // Scadenza (0111): una DATA (YYYY-MM-DD), non un istante.
     dueDate: date("due_date", { mode: "string" }),
-    // Data di inizio (Wilco 2, 0270): una DATA, mai dopo la scadenza (CHECK).
+    // Data di inizio (Sviluppo prodotti, fetta 2, 0270): una DATA, mai dopo la scadenza (CHECK).
     startDate: date("start_date", { mode: "string" }),
     // Settimana pianificata (0113): il LUNEDÌ, scelto da una persona. Lo
     // slittamento è DERIVATO a lettura (`stubwise_effective_week`,
@@ -1192,7 +1192,7 @@ export const tickets = pgTable(
      */
     clientId: uuid("client_id"),
     /**
-     * Il tipo di task del progetto (0265, Wilco 1a), solo con `type = 'task'`:
+     * Il tipo di task del progetto (0265, sviluppo prodotti, fetta 1a), solo con `type = 'task'`:
      * il trigger `tickets_task_type` lo AZZERA quando `type` è un altro (non un
      * CHECK: triage e PATCH riscrivono `type`). FK COMPOSTA `(task_type_id,
      * project_id)` con `ON DELETE SET NULL (task_type_id)`, come `client_id`.
@@ -1201,7 +1201,7 @@ export const tickets = pgTable(
   },
   (table) => [
     uniqueIndex("tickets_project_id_number_unique").on(table.projectId, table.number),
-    // Wilco 1c (0267): per la FK composta dei valori dei campi personalizzati.
+    // Sviluppo prodotti, fetta 1c (0267): per la FK composta dei valori dei campi personalizzati.
     unique("tickets_id_project_unique").on(table.id, table.projectId),
     foreignKey({ name: "tickets_client_fk", columns: [table.clientId, table.projectId], foreignColumns: [projectClients.id, projectClients.projectId] }),
     index("tickets_client_idx").on(table.clientId).where(sql`${table.clientId} IS NOT NULL`),
@@ -1224,7 +1224,7 @@ export const tickets = pgTable(
     // Fetta 2 (0113): la settimana pianificata è un lunedì, lo slittamento non negativo.
     check("tickets_planned_week_monday_chk", sql`planned_week IS NULL OR extract(isodow from planned_week) = 1`),
     check("tickets_slip_count_chk", sql`slip_count >= 0`),
-    // Wilco 2 (0270): l'inizio non viene dopo la scadenza.
+    // Sviluppo prodotti, fetta 2 (0270): l'inizio non viene dopo la scadenza.
     check("tickets_start_before_due_chk", sql`start_date IS NULL OR due_date IS NULL OR start_date <= due_date`),
     // Le task di una persona in una settimana (0113, su tutte le task dalla 0120).
     index("tickets_assignee_planned_week_idx").on(table.assigneeId, table.plannedWeek),
@@ -1599,7 +1599,7 @@ export const ticketLinks = pgTable(
       table.targetTicketId,
       table.kind,
     ),
-    // Wilco 2 (0270, D6): un solo padre per task.
+    // Sviluppo prodotti, fetta 2 (0270, D6): un solo padre per task.
     uniqueIndex("ticket_links_one_parent").on(table.targetTicketId).where(sql`kind = 'parent'`),
     index("ticket_links_source_idx").on(table.sourceTicketId),
     index("ticket_links_target_idx").on(table.targetTicketId),
@@ -7603,7 +7603,7 @@ export const projectClients = pgTable(
       .references(() => driveFolders.id),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     /**
-     * I ruoli dell'azienda (0271, Wilco 3): `client` | `supplier` | `partner`,
+     * I ruoli dell'azienda (0271, sviluppo prodotti, fetta 3): `client` | `supplier` | `partner`,
      * almeno uno, senza doppioni (`stubwise_company_roles_valid`), in ordine
      * canonico (lo scrive il server). Le righe di prima sono `{client}`.
      */
@@ -7620,7 +7620,7 @@ export const projectClients = pgTable(
 );
 
 /**
- * I tipi di task di un progetto (0265, Wilco 1a): un sottotipo dell'«attività»
+ * I tipi di task di un progetto (0265, sviluppo prodotti, fetta 1a): un sottotipo dell'«attività»
  * (`tickets.type = 'task'`). Si archiviano, non si eliminano; il nome è unico
  * fra i vivi del progetto senza distinguere le maiuscole.
  */
@@ -7646,7 +7646,7 @@ export const projectTaskTypes = pgTable(
 );
 
 /**
- * I gruppi di campi personalizzati di un progetto (0266, Wilco 1b): si
+ * I gruppi di campi personalizzati di un progetto (0266, sviluppo prodotti, fetta 1b): si
  * attaccano ai traguardi (`milestone`) o a un tipo di task (`task_type`, FK
  * composta). Il bersaglio non cambia; si archiviano, non si eliminano.
  */
@@ -7679,7 +7679,7 @@ export const customFieldGroups = pgTable(
 );
 
 /**
- * I campi personalizzati (0266, Wilco 1b). `key` è unica fra i campi VIVI
+ * I campi personalizzati (0266, sviluppo prodotti, fetta 1b). `key` è unica fra i campi VIVI
  * dello stesso bersaglio del gruppo: la tiene il servizio sotto un lock per
  * bersaglio (non c'è un indice). Tipo e chiave non cambiano; le opzioni delle
  * scelte stanno in `config` con id stabili. I valori arrivano con la 1c.
@@ -7704,7 +7704,7 @@ export const customFields = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    // Wilco 1c (0267): per la FK composta dei valori.
+    // Sviluppo prodotti, fetta 1c (0267): per la FK composta dei valori.
     unique("custom_fields_id_project_unique").on(table.id, table.projectId),
     foreignKey({ name: "custom_fields_group_fk", columns: [table.groupId, table.projectId], foreignColumns: [customFieldGroups.id, customFieldGroups.projectId] }),
     index("custom_fields_group_idx").on(table.groupId),
@@ -7715,7 +7715,7 @@ export const customFields = pgTable(
 );
 
 /**
- * I valori dei campi personalizzati sulle task (0267, Wilco 1c). Una riga per
+ * I valori dei campi personalizzati sulle task (0267, sviluppo prodotti, fetta 1c). Una riga per
  * (task, campo) con DUE posti: il valore CONFERMATO (`value`) e la BOZZA
  * (`draft_*`), che non lo sostituisce finché qualcuno non la conferma. Il
  * valore lo valida il servizio (`checkCustomFieldValue`). FK composte sul
@@ -7756,7 +7756,7 @@ export const customFieldValues = pgTable(
 );
 
 /**
- * La storia di un traguardo (Wilco 1d, 0268, D5 decisa da 46): per ora solo i
+ * La storia di un traguardo (Sviluppo prodotti, fetta 1d, 0268, D5 decisa da 46): per ora solo i
  * cambi del CONFERMATO dei campi personalizzati, scritti dal servizio dei
  * valori nella stessa transazione e resi A LETTURA come quelli delle task.
  * Nome, data e stato si aggiungeranno qui (registro dei rimandi).

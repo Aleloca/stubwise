@@ -4,8 +4,8 @@ import { customFieldKeySchema, type CustomFieldColumn, type CustomFieldConfig, t
 import type { ProjectCompanyRole } from "../company-roles.js";
 
 /**
- * I valori dei campi personalizzati sulle task (Wilco 1c, 14 dic 2026; piano
- * `docs/plans/2026-12-14-wilco-1c-valori-plan.md`, invariante
+ * I valori dei campi personalizzati sulle task (Sviluppo prodotti, fetta 1c, 14 dic 2026; piano
+ * `docs/plans/2026-12-14-sviluppo-prodotti-1c-valori-plan.md`, invariante
  * `docs/invariants/custom-fields.md`). Una task ha i campi VIVI dei gruppi VIVI
  * del suo tipo di progetto; ogni campo ha un valore CONFERMATO e, accanto, una
  * BOZZA che non lo sostituisce finché qualcuno non la conferma (D1).
@@ -226,7 +226,7 @@ export type ValueCheck =
   | { ok: false; reason: "invalid_value" | "unknown_option" };
 
 /**
- * Un'azienda NUOVA in un valore (Wilco 3, D8), da far verificare a chi scrive:
+ * Un'azienda NUOVA in un valore (Sviluppo prodotti, fetta 3, D8), da far verificare a chi scrive:
  * viva, dello stesso progetto della task o del traguardo, e col `role` del
  * campo o della colonna (null = qualunque). Come le persone, quella che il
  * valore aveva già non si riverifica; le celle delle colonne archiviate
@@ -250,7 +250,7 @@ export function checkCustomFieldValue(
   opts: {
     newId?: () => string;
     isPersonId?: (id: string) => boolean;
-    /** La forma di un id di azienda (Wilco 3): un uuid; il finto del desktop passa la sua. */
+    /** La forma di un id di azienda (Sviluppo prodotti, fetta 3): un uuid; il finto del desktop passa la sua. */
     isCompanyId?: (id: string) => boolean;
     /**
      * Da quale valore riprendere, per id di riga, le celle delle colonne
@@ -320,7 +320,7 @@ function checkScalarOrTable(field: { type: CustomFieldType; config: CustomFieldC
       if (typeof value !== "string" || value.startsWith("hidden-") || !ctx.isPersonId(value)) return bad;
       return { ok: true, value, personIds: value === current ? [] : [value] };
     case "company":
-      // L'id dell'azienda (Wilco 3, D7); quella che c'era non si riverifica (D8).
+      // L'id dell'azienda (Sviluppo prodotti, fetta 3, D7); quella che c'era non si riverifica (D8).
       if (typeof value !== "string" || !ctx.isCompanyId(value)) return bad;
       return { ok: true, value, companies: value === current ? [] : [{ id: value, role: field.config.role ?? null }] };
     case "table":
@@ -361,7 +361,7 @@ function checkTable(columns: CustomFieldColumn[], value: unknown, current: unkno
   for (const r of before.values()) for (const [k, v] of Object.entries(r.cells)) if (typeof v === "string") hadPeople.set(k, (hadPeople.get(k) ?? new Set()).add(v));
   const seen = new Set<string>();
   const people = new Set<string>();
-  // Le aziende NUOVE cella per cella (Wilco 3, D8): ognuna col ruolo della sua colonna; una già nella colonna no.
+  // Le aziende NUOVE cella per cella (Sviluppo prodotti, fetta 3, D8): ognuna col ruolo della sua colonna; una già nella colonna no.
   const companies = new Map<string, CompanyToCheck>();
   const rows: CustomFieldTableRow[] = [];
   for (const raw of value) {

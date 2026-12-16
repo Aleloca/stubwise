@@ -96,7 +96,7 @@ progetto una card c'è già, ed è un'informazione utile, non un guasto.
 ## Task 5 — I test, e cosa devono asserire
 
 Il caso centrale, sui dati veri del 17 settembre: la mail «CARELLI — quattro
-punti prima del passaggio» attribuita a Wilco, spostata su Carelli.
+punti prima del passaggio» attribuita a Brevia, spostata su Carelli.
 
 1. **Le SORELLE non si toccano**: due proposte sullo stesso messaggio, si
    riattribuisce la prima, la seconda resta identica (status, classification,

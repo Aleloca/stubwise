@@ -1,4 +1,4 @@
-// Le date relative di «crea task» e «aggiorna task» (Wilco 4.1, D5): un'ancora
+// Le date relative di «crea task» e «aggiorna task» (Sviluppo prodotti, fetta 4.1, D5): un'ancora
 // più giorni di CALENDARIO (P2, decisione del maintainer). Le date delle task
 // sono giorni (`date`), quella di un traguardo è un istante (`timestamp`): un
 // istante vale il suo giorno a Europe/Rome, la stessa regola della settimana

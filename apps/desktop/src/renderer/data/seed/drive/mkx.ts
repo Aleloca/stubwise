@@ -128,7 +128,7 @@ export const MKX_OPENS: DriveOpen[] = [
   ...spread("drv-mkx-28", ["p-giulia", "p-matteo", "p-tommaso"], 4, 7, 1, "preview"),
 ];
 
-// Le aziende di MKX (Wilco 3, 15 dic 2026): due fornitori (uno anche
+// Le aziende di MKX (Sviluppo prodotti, fetta 3, 15 dic 2026): due fornitori (uno anche
 // partner), con le cartelle sotto «Fornitori», la radice del loro primo ruolo.
 export const MKX_FOLDER_FORNITORI = "dfo-mkx-fornitori";
 export const MKX_COMPANY_VETRERIA = "pcl-mkx-vetreria";

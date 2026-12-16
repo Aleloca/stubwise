@@ -3,7 +3,7 @@ import type { StatusFamily, Task } from "../data/model";
 import { entersGuardedFamily, linksHaveCycle, openBlockerOf } from "./blocks";
 import { makeTask } from "./fixtures";
 
-// Wilco 2 (D1, D2, D6): la regola del blocco vero nel prototipo, la stessa del
+// Sviluppo prodotti, fetta 2 (D1, D2, D6): la regola del blocco vero nel prototipo, la stessa del
 // trigger del server.
 
 const family: Record<string, StatusFamily> = { todo: "todo", doing: "active", done: "closed" };

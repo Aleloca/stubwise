@@ -1,7 +1,7 @@
 import type { StatusFamily, Task } from "../data/model";
 
-// Il BLOCCO VERO nel prototipo (Wilco 2, 15 dic 2026; piano
-// `docs/plans/2026-12-15-wilco-2-inizio-blocco-plan.md`), la stessa regola del
+// Il BLOCCO VERO nel prototipo (Sviluppo prodotti, fetta 2, 15 dic 2026; piano
+// `docs/plans/2026-12-15-sviluppo-prodotti-2-inizio-blocco-plan.md`), la stessa regola del
 // trigger `tickets_open_blocker` del server:
 // - un bloccante è aperto se la sua famiglia non è `closed`;
 // - una task è bloccata se lei o un suo ANTENATO (righe `parent`) ha un

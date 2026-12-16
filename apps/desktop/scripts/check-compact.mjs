@@ -77,11 +77,11 @@ const ROUTES = [
   "/p/STW/support",
   "/p/STW/settings/general",
   "/p/MKX/tasks?task=MKX-2",
-  // Wilco 1c: una task coi campi del suo tipo e una bozza di Claude.
+  // Sviluppo prodotti, fetta 1c: una task coi campi del suo tipo e una bozza di Claude.
   "/p/MKX/tasks?task=MKX-1",
-  // Wilco 1d: la pagina di un traguardo coi campi, una bozza di Claude, le task e la storia.
+  // Sviluppo prodotti, fetta 1d: la pagina di un traguardo coi campi, una bozza di Claude, le task e la storia.
   "/p/MKX/milestones/ms-mkx-1",
-  // Wilco 2: una task bloccata (il motivo, la data di inizio) e la Timeline con le barre dall'inizio.
+  // Sviluppo prodotti, fetta 2: una task bloccata (il motivo, la data di inizio) e la Timeline con le barre dall'inizio.
   "/p/MKX/tasks?task=MKX-14",
   "/p/MKX/tasks?view=timeline",
   // Tappa 2: il lavoro di ogni giorno.

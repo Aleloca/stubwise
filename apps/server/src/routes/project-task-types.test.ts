@@ -6,8 +6,8 @@ import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { buildApp } from "../app.js";
 import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
 
-// I tipi di task del progetto (Wilco 1a, 14 dic 2026; piano
-// `docs/plans/2026-12-14-wilco-1a-tipi-task-plan.md`, Task 3): la sezione
+// I tipi di task del progetto (Sviluppo prodotti, fetta 1a, 14 dic 2026; piano
+// `docs/plans/2026-12-14-sviluppo-prodotti-1a-tipi-task-plan.md`, Task 3): la sezione
 // «Task types» delle impostazioni. Leggere: ogni membro; scrivere:
 // `project.settings.manage`; nessun DELETE, nessun «riattiva».
 

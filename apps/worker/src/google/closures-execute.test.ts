@@ -564,18 +564,18 @@ describe("chiusura per azione (0263, design chiusure fra thread parte B)", () =>
 
 describe("la classificazione di una inviata chiude anche fra thread e per azione (0263, Task 5)", () => {
   /**
-   * Il caso Trustpilot: una proposta pubblicata (Ada destinataria) nata da un
+   * Il caso Reviewly: una proposta pubblicata (Ada destinataria) nata da un
    * inoltro in un suo thread, più eventualmente una task del progetto; Ada
    * scrive in un ALTRO thread, con altri destinatari, «Organizzato per
    * mercoledì alle 10.». La mail da classificare è sua (`SENT`).
    */
   async function crossScenario(opts: { actions?: { type: string; args: Record<string, unknown> }[]; sent?: boolean } = {}) {
-    const s = await scenario(() => opts.actions ?? [{ type: "create_task", args: { title: "Fissare incontro di follow-up con Trustpilot" } }]);
+    const s = await scenario(() => opts.actions ?? [{ type: "create_task", args: { title: "Fissare incontro di follow-up con Reviewly" } }]);
     await db.insert(emailProposalRecipients).values({ proposalId: s.proposalId, userId: s.ada });
     // La risposta dello scenario sta nel thread della proposta: la si sposta in un altro thread, inviata da Ada.
     await db
       .update(emailMessages)
-      .set({ threadId: `t-${randomUUID()}`, labels: opts.sent === false ? ["INBOX"] : ["SENT"], fromAddress: s.account.email, toAddresses: ["sandretti@cliente.com"], textExcerpt: "Organizzato per mercoledì alle 10." })
+      .set({ threadId: `t-${randomUUID()}`, labels: opts.sent === false ? ["INBOX"] : ["SENT"], fromAddress: s.account.email, toAddresses: ["lanzi@cliente.com"], textExcerpt: "Organizzato per mercoledì alle 10." })
       .where(eq(emailMessages.id, s.reply.id));
     return s;
   }
@@ -588,7 +588,7 @@ describe("la classificazione di una inviata chiude anche fra thread e per azione
     await classifyNewMessagesV2(deps(runner), s.account.id);
     const prompt = runner.prompts[0]!;
     expect(prompt).toContain("Open items of other conversations");
-    expect(prompt).toContain("- X1 | open proposal | task: Fissare incontro di follow-up con Trustpilot");
+    expect(prompt).toContain("- X1 | open proposal | task: Fissare incontro di follow-up con Reviewly");
     const p = await proposalRow(s.proposalId);
     expect(p).toMatchObject({ status: "actioned", outcome: { type: "already_done", auto: true, byEmailMessageId: s.reply.id } });
   });

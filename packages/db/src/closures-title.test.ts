@@ -45,8 +45,8 @@ describe("proposalClosureTitle", () => {
 
   it("senza azioni (una «Quale progetto?») solo il riassunto; la forma di prima (`proposals[].consequence`) vale come azione", () => {
     expect(proposalClosureTitle({ summary: STUCCHI_SUMMARY, actions: [], choose: { projectIds: ["x"] } })).toBe(STUCCHI_SUMMARY);
-    expect(proposalClosureTitle({ summary: "La mail", proposals: [{ consequence: "Crea la task «Fissare la call con Trustpilot»" }] })).toBe(
-      "action: Crea la task «Fissare la call con Trustpilot» — context: La mail",
+    expect(proposalClosureTitle({ summary: "La mail", proposals: [{ consequence: "Crea la task «Fissare la call con Reviewly»" }] })).toBe(
+      "action: Crea la task «Fissare la call con Reviewly» — context: La mail",
     );
     expect(proposalClosureTitle({})).toBe("");
   });
@@ -54,9 +54,9 @@ describe("proposalClosureTitle", () => {
   it("i titoli mancanti o vuoti si saltano, un tipo sconosciuto pure; gli spazi si comprimono", () => {
     const title = proposalClosureTitle({
       summary: "  Organizzato   per mercoledì alle 10  ",
-      actions: [{ type: "create_task", args: { title: "   " } }, { type: "create_task" }, { type: "magic", args: { title: "X" } }, { type: "create_task", args: { title: "Fissare la call\ncon Trustpilot" } }, null],
+      actions: [{ type: "create_task", args: { title: "   " } }, { type: "create_task" }, { type: "magic", args: { title: "X" } }, { type: "create_task", args: { title: "Fissare la call\ncon Reviewly" } }, null],
     });
-    expect(title).toBe("task: Fissare la call con Trustpilot — context: Organizzato per mercoledì alle 10");
+    expect(title).toBe("task: Fissare la call con Reviewly — context: Organizzato per mercoledì alle 10");
   });
 
   it("la descrizione di una task o di una richiesta e il testo di una decisione entrano fra parentesi (il caso Stucchi); senza descrizione solo il titolo", () => {

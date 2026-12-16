@@ -159,7 +159,7 @@ export type ExecuteActionError =
   // proposta aperta per questo messaggio. Non è un guasto — la card che si
   // voleva creare esiste già — ed è un'informazione da MOSTRARE.
   | "already_proposed"
-  // Wilco 2 (review della #220, B7): la task ha un bloccante aperto, il lavoro non riparte.
+  // Sviluppo prodotti, fetta 2 (review della #220, B7): la task ha un bloccante aperto, il lavoro non riparte.
   | "blocked_by_open";
 
 /**
@@ -756,7 +756,7 @@ async function runDecision(
     if (result.error === "adopted_branch_protected") return { ok: false, error: "forbidden" };
     if (result.error === "colleague_analysis_only") return { ok: false, error: "forbidden" };
     if (result.error === "budget_exhausted") return { ok: false, error: "budget_exhausted" };
-    // Wilco 2 (D5; review della #220, B7): una task bloccata non riparte finché il bloccante è
+    // Sviluppo prodotti, fetta 2 (D5; review della #220, B7): una task bloccata non riparte finché il bloccante è
     // aperto: un 409 col suo codice, non un permesso che manca.
     if (result.error === "blocked_by_open") return { ok: false, error: "blocked_by_open" };
     return result.error === "ticket_not_found"

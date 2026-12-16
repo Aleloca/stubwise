@@ -4,7 +4,7 @@ import { customFieldGroups, customFields, projects } from "./schema.js";
 import { startTestDb, type TestDb } from "./testing.js";
 
 /**
- * Migrazione 0269 (Wilco 1e, 15 dic 2026): i tipi «persona» e «tabella» nel
+ * Migrazione 0269 (Sviluppo prodotti, fetta 1e, 15 dic 2026): i tipi «persona» e «tabella» nel
  * CHECK dei campi; un tipo che non c'è resta fuori.
  */
 let t: TestDb;

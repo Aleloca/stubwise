@@ -8,8 +8,8 @@ import { buildApp } from "../app.js";
 import { writeCustomFieldDrafts, writeCustomFieldValues } from "../services/custom-field-values.js";
 import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
 
-// I valori dei campi personalizzati sulle task (Wilco 1c, 14 dic 2026; piano
-// `docs/plans/2026-12-14-wilco-1c-valori-plan.md`, Task 3). Scrivere per
+// I valori dei campi personalizzati sulle task (Sviluppo prodotti, fetta 1c, 14 dic 2026; piano
+// `docs/plans/2026-12-14-sviluppo-prodotti-1c-valori-plan.md`, Task 3). Scrivere per
 // chiave, tutto o niente (D3); i campi del tipo della task (D4); la vista col
 // confermato e il segnale della bozza (D5); bozze confermate e scartate (D6);
 // la storia (D8); i lock T → F (D10); il webhook solo sul confermato (D11).

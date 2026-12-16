@@ -108,7 +108,7 @@ function stubwiseSignals(me: string, flow: AutomationFlow) {
           at: m.dueDate,
         }));
     case "milestone_created":
-      // Wilco 4.1 (D4): i traguardi aperti (uno nato chiuso non è un evento).
+      // Sviluppo prodotti, fetta 4.1 (D4): i traguardi aperti (uno nato chiuso non è un evento).
       return state.milestones
         .filter((m) => !m.closed)
         .map((m) => ({

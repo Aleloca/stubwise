@@ -6,8 +6,8 @@ import { grantProjectRole } from "../viewer";
 import type { CustomFieldRecord } from "../model";
 import type { ProjectResult } from "./types";
 
-// Le aziende del progetto con i ruoli nel finto (Wilco 3, 15 dic 2026; piano
-// `docs/plans/2026-12-15-wilco-3-aziende-plan.md`): gli stessi casi del server
+// Le aziende del progetto con i ruoli nel finto (Sviluppo prodotti, fetta 3, 15 dic 2026; piano
+// `docs/plans/2026-12-15-sviluppo-prodotti-3-aziende-plan.md`): gli stessi casi del server
 // (`project-clients.test.ts`, `custom-field-company.test.ts`,
 // `tasks.filter-parity.test.ts`).
 

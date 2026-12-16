@@ -5,7 +5,7 @@ import { state } from "../store";
 import { grantProjectRole } from "../viewer";
 import type { ProjectResult } from "./types";
 
-// I campi personalizzati nel finto (Wilco 1b, 14 dic 2026): gli stessi casi
+// I campi personalizzati nel finto (Sviluppo prodotti, fetta 1b, 14 dic 2026): gli stessi casi
 // del server (`apps/server/src/routes/custom-fields.test.ts`).
 
 const MKX = "prj-mkx";

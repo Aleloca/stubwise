@@ -5,7 +5,7 @@ import type { CustomField, CustomFieldGroup } from "../../model";
 import type { ProjectRefusal } from "../../projectSettings/types";
 import { appClient } from "./client";
 
-// I campi personalizzati contro il server (Wilco 1b, 14 dic 2026): il gruppo
+// I campi personalizzati contro il server (Sviluppo prodotti, fetta 1b, 14 dic 2026): il gruppo
 // `customFields` dell'api-client, nella forma delle impostazioni di progetto
 // (`ProjectResult`). I rifiuti del server diventano `invalid` col codice come
 // motivo (`name_taken`, `key_taken`, `invalid_config`, `unknown_option`…),
@@ -42,7 +42,7 @@ type ServerField = ServerGroup["fields"][number];
 function fieldOf(f: ServerField): CustomField | null {
   const config = f.config ?? {};
   if (f.type === "__unknown__" || config.currency === "__unknown__") return null;
-  // Una tabella con una colonna di un tipo che non conosce (Wilco 1e): non saprebbe né mostrarla né riscriverla.
+  // Una tabella con una colonna di un tipo che non conosce (Sviluppo prodotti, fetta 1e): non saprebbe né mostrarla né riscriverla.
   const columns = config.columns;
   if (columns?.some((c) => c.type === "__unknown__" || c.config?.currency === "__unknown__")) return null;
   const { currency, ...rest } = config;

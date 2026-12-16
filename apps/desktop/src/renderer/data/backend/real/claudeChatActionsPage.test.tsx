@@ -122,7 +122,7 @@ const ALLOWED = [
   // Clienti di progetto (fetta 2, 4 dic 2026): «New task» (anche l'«Edit» di una
   // proposta) legge i clienti vivi del progetto per il campo «Client». Una lettura.
   /^GET \/api\/projects\/[^/]+\/clients(\?|$)/,
-  // I tipi di task del progetto (Wilco 1a): il dialogo di una task nuova li legge.
+  // I tipi di task del progetto (Sviluppo prodotti, fetta 1a): il dialogo di una task nuova li legge.
   /^GET \/api\/projects\/[^/]+\/task-types(\?|$)/,
   /^GET \/api\/milestones/,
   /^GET \/api\/agent-sessions(\?|$)/,

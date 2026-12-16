@@ -9,7 +9,7 @@ deep-pass) di `docs/plans/2026-06-22-stubwise-docs-confluence-design.md`. Il *la
 ## Problema
 
 Il motore attuale è **piatto e meccanico**: documenta le cartelle top-level (una pagina
-ciascuna) e fa una passata funzionale al primo livello. Conseguenze osservate (Wilco):
+ciascuna) e fa una passata funzionale al primo livello. Conseguenze osservate (su un repository reale):
 - documenta cartelle che non sono architettura ma **contesto** (`plans`, `guides`, `docs`,
   `manual` — artefatti delle sessioni Claude);
 - tratta `app` (il cuore della webapp, tutte le route) come una cartella qualsiasi: una sola

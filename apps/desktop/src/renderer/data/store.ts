@@ -1004,7 +1004,7 @@ export type ApiFnName =
   | "projectSettings.updateCustomField"
   | "projectSettings.archiveCustomField"
   | "projectSettings.reorderCustomFields"
-  // Wilco 1c: i valori dei campi sulle task.
+  // Sviluppo prodotti, fetta 1c: i valori dei campi sulle task.
   | "projectSettings.listTaskFieldValues"
   | "projectSettings.listTaskFieldDrafts"
   | "projectSettings.setTaskFieldValues"
@@ -1335,14 +1335,14 @@ interface State {
   driveFolders: DriveFolder[];
   /** I clienti di progetto (4 dic 2026), coi contatti e chi li ha creati. */
   projectClients: ProjectClientRecord[];
-  /** I tipi di task dei progetti (Wilco 1a, 14 dic 2026). */
+  /** I tipi di task dei progetti (Sviluppo prodotti, fetta 1a, 14 dic 2026). */
   projectTaskTypes: ProjectTaskTypeRecord[];
-  /** I campi personalizzati: gruppi e campi (Wilco 1b, 14 dic 2026). */
+  /** I campi personalizzati: gruppi e campi (Sviluppo prodotti, fetta 1b, 14 dic 2026). */
   customFieldGroups: CustomFieldGroupRecord[];
   customFields: CustomFieldRecord[];
-  /** Wilco 1c: i valori dei campi sulle task (confermato e bozza). */
+  /** Sviluppo prodotti, fetta 1c: i valori dei campi sulle task (confermato e bozza). */
   customFieldValues: CustomFieldValueRecord[];
-  /** Wilco 1d: la storia dei traguardi (i cambi dei campi). */
+  /** Sviluppo prodotti, fetta 1d: la storia dei traguardi (i cambi dei campi). */
   milestoneActivity: MilestoneActivityRecord[];
   /** Le aperture contate, in ordine di tempo. */
   driveOpens: DriveOpen[];
@@ -1860,7 +1860,7 @@ export type AutomationSignal =
   /** Q5 = a: una richiesta convertita, con la task nata (che segnala anche `task_created`). */
   | { kind: "request_converted"; requestId: string; taskId: string }
   | { kind: "milestone_reached"; milestoneId: string }
-  /** Wilco 4.1 (D4): un traguardo nuovo, non nato chiuso. */
+  /** Sviluppo prodotti, fetta 4.1 (D4): un traguardo nuovo, non nato chiuso. */
   | { kind: "milestone_created"; milestoneId: string }
   | { kind: "mail_received"; messageIds: string[] };
 

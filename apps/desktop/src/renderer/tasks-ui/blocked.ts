@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useTasks } from "../data/queries";
 import type { Task } from "../data/types";
 
-// Il blocco vero nelle pagine (Wilco 2, D8 e D11): la frase che dice da chi
+// Il blocco vero nelle pagine (Sviluppo prodotti, fetta 2, D8 e D11): la frase che dice da chi
 // è bloccata una task (o «da una task che non vedi»), e il messaggio di un
 // cambio di stato rifiutato dal livello dati (`blocked_by_open`, anche dal 409
 // del server) o di un inizio dopo la scadenza (`start_after_due`).

@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useProjectTaskTypes } from "../data/queries/projectSettings";
 
-// Il tipo di task del progetto su una riga (Wilco 1a, 14 dic 2026): il nome,
+// Il tipo di task del progetto su una riga (Sviluppo prodotti, fetta 1a, 14 dic 2026): il nome,
 // «(archived)» se il tipo è archiviato. Legge l'elenco del progetto (anche gli
 // archiviati), che la cache tiene uno per progetto: le righe non moltiplicano
 // le letture. Come `ClientMark`.

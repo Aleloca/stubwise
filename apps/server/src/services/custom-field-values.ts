@@ -17,9 +17,9 @@ import type { SessionUser } from "../auth/session.js";
 import { hiddenFor } from "./people-known.js";
 
 /**
- * I valori dei campi personalizzati (Wilco 1c–1e; invariante
+ * I valori dei campi personalizzati (Sviluppo prodotti, fetta 1c–1e; invariante
  * `docs/invariants/custom-fields.md`). Le SCRITTURE stanno in
- * `@stubwise/notifications` (`custom-field-writes.ts`, Wilco 4.1, D7: le usano
+ * `@stubwise/notifications` (`custom-field-writes.ts`, sviluppo prodotti, fetta 4.1, D7: le usano
  * anche le automazioni del worker) e si ri-esportano qui coi nomi di sempre;
  * qui restano le LETTURE, con le maschere di chi guarda.
  */

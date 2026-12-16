@@ -1,4 +1,4 @@
-# Wilco 1d · Valori dei campi personalizzati sui traguardi — piano
+# Sviluppo prodotti, fetta 1d · Valori dei campi personalizzati sui traguardi — piano
 
 > **Per chi esegue:** si lavora task per task. Ogni correzione parte da un
 > test rosso o da una mutazione rossa. I test si lanciano per file, a pochi
@@ -18,13 +18,13 @@ storia di nome, data e stato (D5), l'inizio «traguardo creato» con i valori (E
 Google del traguardo (F), i tipi «tabella» e «persona» (1e), chi SCRIVE le
 bozze (4b).
 
-**Design:** `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, §B,
+**Design:** `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, §B,
 «Domande chiuse» («I campi di un traguardo li legge chi vede il traguardo»),
 «Correzioni dalla revisione» («Traguardi: nessuna storia, nessun evento
 webhook… nessuna pagina nel desktop»), «Fetta 1, divisa» (1d «con la
 superficie nuova del traguardo nel desktop»). **Regole già prese:**
 `docs/invariants/custom-fields.md` (1b e 1c), piano
-`docs/plans/2026-12-14-wilco-1c-valori-plan.md`.
+`docs/plans/2026-12-14-sviluppo-prodotti-1c-valori-plan.md`.
 
 ## Cosa c'è oggi, letto nel codice
 

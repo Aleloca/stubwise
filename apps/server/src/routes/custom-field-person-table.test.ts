@@ -11,7 +11,7 @@ import { customFieldChangeReader } from "../services/custom-field-history.js";
 import { taskActivity } from "../services/task-activity.js";
 import { addMember, createApiKey, createUserWithSession, seedUsers } from "../test/fixtures.js";
 
-// Wilco 1e (15 dic 2026, piano `docs/plans/2026-12-15-wilco-1e-tabella-persona-plan.md`):
+// Sviluppo prodotti, fetta 1e (15 dic 2026, piano `docs/plans/2026-12-15-sviluppo-prodotti-1e-tabella-persona-plan.md`):
 // i campi «persona» e «tabella» su task e traguardi. Chi può stare in un campo
 // persona (D1); un segnaposto non si scrive (D3); le righe di una tabella (D4);
 // le bozze rivalidate alla conferma (D5); la storia con le persone mascherate e i

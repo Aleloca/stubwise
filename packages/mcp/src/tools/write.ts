@@ -79,7 +79,7 @@ const createTicket: ToolDef = {
       }
       const labels = Array.isArray(args.labels) ? (args.labels as string[]) : undefined;
       const type = (args.type as TicketType | undefined) ?? "task";
-      // Il tipo di task del progetto (Wilco 1a): uno ATTIVO, per nome o id; vale solo su un 'task'.
+      // Il tipo di task del progetto (Sviluppo prodotti, fetta 1a): uno ATTIVO, per nome o id; vale solo su un 'task'.
       let taskTypeId: string | undefined;
       let taskTypeName: string | undefined;
       if (typeof args.taskType === "string") {

@@ -1,4 +1,4 @@
-# Wilco 1b · Definizioni dei campi personalizzati — piano
+# Sviluppo prodotti, fetta 1b · Definizioni dei campi personalizzati — piano
 
 > **Per chi esegue:** si lavora task per task. Ogni correzione parte da un
 > test rosso o da una mutazione rossa. I test si lanciano per file, a pochi
@@ -17,11 +17,11 @@ in `createTask` (fetta E), le «istruzioni per Claude» (stanno sul tipo di
 task, 4b). La 1b non crea la tabella dei valori. Lascia però lo spazio per lo
 stato bozza/confermato della 1c (vedi «Lo spazio per la 1c»).
 
-**Design:** `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, §B,
+**Design:** `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, §B,
 «Domande chiuse», «Correzioni dalla revisione contro il codice», «Fetta 1,
 divisa», §J (per lo stato dei valori).
 
-**Modello del codice:** la 1a (`docs/plans/2026-12-14-wilco-1a-tipi-task-plan.md`,
+**Modello del codice:** la 1a (`docs/plans/2026-12-14-sviluppo-prodotti-1a-tipi-task-plan.md`,
 PR #215), cioè:
 - sezione delle impostazioni;
 - rotte `config.mcp`, quindi API pubblica e MCP da sole;
@@ -64,7 +64,7 @@ Decise da 46: tutte come raccomandato. In più:
   - Consiglio:
     - `key` = `^[a-z][a-z0-9_]{0,62}$`;
     - proposta dall'etichetta alla creazione (minuscole, `_`), modificabile
-      solo lì e **immutabile dopo**: è il nome con cui l'app Wilco legge i
+      solo lì e **immutabile dopo**: è il nome con cui l'app esterna legge i
       valori;
     - unica fra i campi VIVI dello **stesso bersaglio** (tutti i gruppi di
       quel tipo di task, o dei traguardi). Così su una task le chiavi non si
@@ -170,7 +170,7 @@ Decise da 46: tutte come raccomandato. In più:
   - `project.field_created`, `_updated`, `_archived`, `_reordered`.
 - **Lettura:** `GET /api/projects/:id/fields`
   (`?archived=include`) dà i gruppi coi loro campi nell'ordine, in una sola
-  lettura. È quella che userà l'app Wilco.
+  lettura. È quella che userà l'app esterna.
 
 ## File
 

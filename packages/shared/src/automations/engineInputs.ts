@@ -204,7 +204,7 @@ export function handle(c: Ctx, input: EngineInput) {
       }
       const codes = input.codes ?? [];
       st.created[step.id] = codes;
-      // Wilco 4.1 (D2): i dati in uscita, col nome del passo.
+      // Sviluppo prodotti, fetta 4.1 (D2): i dati in uscita, col nome del passo.
       const as = "as" in step && typeof step.as === "string" ? step.as.trim() : "";
       const out = as && input.fields ? Object.fromEntries(Object.entries(input.fields).map(([k, v]) => [`${as}.${k}`, v])) : {};
       Object.assign(st.vars, out);

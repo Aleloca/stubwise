@@ -3,7 +3,7 @@ import { setAppClientForTests } from "./client";
 import { installFakeServer, PROJECT_ID } from "./fakeServer";
 import { liveProjectTaskTypes } from "./projectTaskTypes";
 
-// I tipi di task del progetto contro il server (Wilco 1a, Task 7 del piano):
+// I tipi di task del progetto contro il server (Sviluppo prodotti, fetta 1a, Task 7 del piano):
 // le rotte del contratto e i rifiuti nella forma della pagina (`ProjectResult`).
 
 const TYPE_ID = "77777777-7777-4777-8777-777777777777";

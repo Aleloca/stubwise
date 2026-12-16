@@ -1,5 +1,5 @@
--- Tipi di task per progetto (Wilco, fetta 1a, 14 dic 2026; piano
--- `docs/plans/2026-12-14-wilco-1a-tipi-task-plan.md`). Solo additiva: una
+-- Tipi di task per progetto (Sviluppo prodotti, fetta 1a, 14 dic 2026; piano
+-- `docs/plans/2026-12-14-sviluppo-prodotti-1a-tipi-task-plan.md`). Solo additiva: una
 -- tabella nuova, una colonna nullable su `tickets`, un trigger, e la funzione
 -- dei webhook che lista anche il campo nuovo.
 --

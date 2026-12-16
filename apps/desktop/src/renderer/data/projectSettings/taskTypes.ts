@@ -6,8 +6,8 @@ import { canI, managedProject, projectObject, refuse } from "./common";
 import { openProject } from "./reads";
 import type { ProjectRefusal, ProjectResult } from "./types";
 
-// I tipi di task del progetto nel finto (Wilco 1a, 14 dic 2026; piano
-// `docs/plans/2026-12-14-wilco-1a-tipi-task-plan.md`). Le regole del server
+// I tipi di task del progetto nel finto (Sviluppo prodotti, fetta 1a, 14 dic 2026; piano
+// `docs/plans/2026-12-14-sviluppo-prodotti-1a-tipi-task-plan.md`). Le regole del server
 // (`apps/server/src/services/project-task-types.ts`):
 // - leggere l'elenco: ogni membro; scrivere: `project.settings.manage`;
 // - nome 1–80 caratteri, unico fra i tipi VIVI senza maiuscole (`name_taken`);

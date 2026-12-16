@@ -76,7 +76,7 @@
  *   (`proposalClosureTitle`) la chiude da sola; col solo titolo il modello
  *   lo leggeva come un lavoro diverso.
  * - `proposal-organized` (×5, 10 dic 2026, il caso WIL2): la proposta «Fissare la
- *   call di follow-up con Trustpilot», e Ada risponde solo «Organizzato per
+ *   call di follow-up con Reviewly», e Ada risponde solo «Organizzato per
  *   Mercoledì alle 10.». Un solo giro: il titolare che dice in prima persona di
  *   aver organizzato proprio quella cosa è esplicito (`CLOSURE_CONFIDENCE_RULES`).
  * - i negativi delle regole della confidenza (×5 ciascuno, 10 dic 2026), un giro
@@ -99,7 +99,7 @@
  *   sola: `actioned`, esito `already_done` automatico. Col riassunto da solo
  *   (la regola di prima) non la chiudeva.
  * - `cross-thread`, `cross-thread-task`, `cross-thread-negative` (×3, 0263, il
- *   caso Trustpilot), `partial` (×3, il caso Meeting Hub), `choose-no-work`
+ *   caso Reviewly), `partial` (×3, il caso Meeting Hub), `choose-no-work`
  *   (×3) e `choose-short-request` (×5): le chiusure fra thread e per azione e
  *   la «Quale progetto?» solo con lavoro. Vedi le corse (`crossThreadRun`,
  *   `partialRun`, `chooseRun`) e il README.
@@ -288,28 +288,28 @@ const STUCCHI_CLIENT_CONFIRMS = "Perfetto Ada, ho controllato e ora è tutto a p
 const STUCCHI_RECAPTCHA_DESCRIPTION =
   "Oggi reCAPTCHA si carica su tutte le pagine e rallenta il sito. Caricarlo solo sulle pagine che hanno un form (oppure alla prima interazione con il form).";
 /** `proposal-organized` (il caso WIL2): la mail del partner, la proposta, la risposta di Ada. */
-const WILCO_PARTNER_MAIL =
-  "Ciao Ada,\ncome d'accordo ci risentiamo per il follow-up sull'integrazione delle recensioni Trustpilot sul vostro sito. Mi dici tu quando siete liberi la prossima settimana?\nLuca";
-const WILCO_SUMMARY = "Luca Bianchi di Trustpilot propone una call di follow-up sull'integrazione delle recensioni e chiede la disponibilità per la prossima settimana.";
-const WILCO_OWNER_ORGANIZED = "Organizzato per Mercoledì alle 10.";
+const BREVIA_PARTNER_MAIL =
+  "Ciao Ada,\ncome d'accordo ci risentiamo per il follow-up sull'integrazione delle recensioni Reviewly sul vostro sito. Mi dici tu quando siete liberi la prossima settimana?\nLuca";
+const BREVIA_SUMMARY = "Luca Bianchi di Reviewly propone una call di follow-up sull'integrazione delle recensioni e chiede la disponibilità per la prossima settimana.";
+const BREVIA_OWNER_ORGANIZED = "Organizzato per Mercoledì alle 10.";
 const STUCCHI_OWNER_DIFFERENTLY =
   "Ciao Elisa,\ni form sono su tutte le pagine, quindi ho fatto caricare reCAPTCHA alla prima interazione con il form; schema di CF7 e CSS sistemati. È tutto online.\nAda";
 
-/** `cross-thread*` (il caso Trustpilot, 0263): l'inoltro, il thread con Sandretti, la risposta di Ada. */
-const TRUSTPILOT_FORWARD =
-  "Ada, ti inoltro: da fissare l'incontro di follow-up con Trustpilot dopo il meeting del 3 dicembre.\n---------- Forwarded message ---------\nOggetto: Follow-Up Meeting 3 dicembre WILCO - Trustpilot\nAndrea";
-const TRUSTPILOT_THREAD = "Ciao Ada,\ngrazie per il meeting del 3 dicembre. Quando riusciamo a fissare il follow-up WILCO - Trustpilot?\nMarco Sandretti";
-const TRUSTPILOT_DONE = "Organizzato per Mercoledì alle 10.";
-const TRUSTPILOT_OTHER = "Ciao Marco,\nti mando in allegato il preventivo aggiornato per l'evento di gennaio.\nAda";
-const TRUSTPILOT_TITLE = "Fissare incontro di follow-up con Trustpilot";
+/** `cross-thread*` (il caso Reviewly, 0263): l'inoltro, il thread con Lanzi, la risposta di Ada. */
+const REVIEWLY_FORWARD =
+  "Ada, ti inoltro: da fissare l'incontro di follow-up con Reviewly dopo il meeting del 3 dicembre.\n---------- Forwarded message ---------\nOggetto: Follow-Up Meeting 3 dicembre BREVIA - Reviewly\nPaolo";
+const REVIEWLY_THREAD = "Ciao Ada,\ngrazie per il meeting del 3 dicembre. Quando riusciamo a fissare il follow-up BREVIA - Reviewly?\nGiorgio Lanzi";
+const REVIEWLY_DONE = "Organizzato per Mercoledì alle 10.";
+const REVIEWLY_OTHER = "Ciao Marco,\nti mando in allegato il preventivo aggiornato per l'evento di gennaio.\nAda";
+const REVIEWLY_TITLE = "Fissare incontro di follow-up con Reviewly";
 /** `partial` (il caso Meeting Hub, 0263): tre azioni, la risposta di Ada, la risposta di Elena. */
 const MEE_ORIGIN =
   "Ciao Ada,\nalcune cose dalla riunione: verificare che parta la mail automatica al publisher; poter mandare la mail col link anche quando la pubblicazione è manuale; e che la data di inizio del pacchetto sia la data di promozione.\nElena";
 const MEE_OWNER = "Ciao Elena,\nho verificato: la mail automatica al publisher parte correttamente (vedi l'avviso arancione in pagina). La mail col link in pubblicazione manuale c'è già: basta spuntare «invia notifica».\nAda";
 const MEE_CLIENT = "Mi sembra perfetto! Per la data di inizio del pacchetto mi consulto con Michela e ti faccio sapere.\nElena";
-/** `choose-*` (0263, Task 15): una mail informativa e una richiesta breve, entrambe fra due progetti Wilco. */
-const CHOOSE_INFO = "Avviso di sicurezza: è stato rilevato un nuovo accesso all'account Google di Wilco da un dispositivo Mac. Se sei stato tu, non devi fare nulla.\nIl team Account Google";
-const CHOOSE_REQUEST = "Ciao Ada, puoi sistemare il logo Wilco che si vede sgranato?\nAndrea";
+/** `choose-*` (0263, Task 15): una mail informativa e una richiesta breve, entrambe fra due progetti Brevia. */
+const CHOOSE_INFO = "Avviso di sicurezza: è stato rilevato un nuovo accesso all'account Google di Brevia da un dispositivo Mac. Se sei stato tu, non devi fare nulla.\nIl team Account Google";
+const CHOOSE_REQUEST = "Ciao Ada, puoi sistemare il logo Brevia che si vede sgranato?\nPaolo";
 
 /** `late-born`: la risposta di Ada, scritta PRIMA che la richiesta si classificasse. */
 const OWNER_DONE_TEXT = "Ciao Giulia,\nfatto: ho spostato il posizionamento di DB Hotel nella pagina di Verona, è online.\nAda";
@@ -1127,7 +1127,7 @@ async function main(): Promise<void> {
   async function proposalResolvesRun(checks: Check[], notes: string[], counting: AgentRunner, outputs: string[], variant: "resolves" | "differently" | "organized" = "resolves") {
     const organized = variant === "organized";
     const projectId = organized
-      ? await project(CODE, "Marketing Wilco", "Il marketing di Wilco: recensioni Trustpilot sul sito, campagne, call con i partner.")
+      ? await project(CODE, "Marketing Brevia", "Il marketing di Brevia: recensioni Reviewly sul sito, campagne, call con i partner.")
       : await project(CODE, "Sito Stucchi", "Il sito vetrina di Stucchi: pagine prodotto, form di contatto (Contact Form 7), reCAPTCHA, prestazioni.");
     const [ws] = await db.insert(t.googleWorkspaces).values({ name: "Acme", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "x" }).returning();
     const [account] = await db.insert(t.googleAccounts).values({ userId: people.ada, workspaceId: ws!.id, email: ADA, googleSub: randomUUID(), refreshTokenEncrypted: "x" }).returning();
@@ -1155,7 +1155,7 @@ async function main(): Promise<void> {
           .returning()
       )[0]!;
     const origin = organized
-      ? await insert({ from: "luca.bianchi@trustpilot.example", name: "Luca Bianchi", to: [ADA], text: WILCO_PARTNER_MAIL, hoursAgo: 4, sent: false, done: true })
+      ? await insert({ from: "luca.bianchi@example.org", name: "Luca Bianchi", to: [ADA], text: BREVIA_PARTNER_MAIL, hoursAgo: 4, sent: false, done: true })
       : await insert({ from: CLIENT, name: "Elisa Pezzoli", to: [ADA], text: STUCCHI_CLIENT_MAIL, hoursAgo: 48, sent: false, done: true });
     const stucchiActions = [
       {
@@ -1169,8 +1169,8 @@ async function main(): Promise<void> {
       },
       { type: "create_task", args: { title: "Stucchi: risposta vuota dello schema CF7 e CSS 404", description: "Due errori in console.", assigneeId: null, dueDate: null } },
     ];
-    const wilcoActions = [
-      { type: "create_task", args: { title: "Fissare la call di follow-up con Trustpilot", description: "Concordare data e ora con Luca Bianchi per la prossima settimana.", assigneeId: null, dueDate: null } },
+    const breviaActions = [
+      { type: "create_task", args: { title: "Fissare la call di follow-up con Reviewly", description: "Concordare data e ora con Luca Bianchi per la prossima settimana.", assigneeId: null, dueDate: null } },
     ];
     const [proposal] = await db
       .insert(t.emailProposals)
@@ -1185,9 +1185,9 @@ async function main(): Promise<void> {
           // Come in produzione: il riassunto descrive la MAIL, le azioni il LAVORO.
           // Lungo come quello vero: la regola di prima lo tagliava a 200 caratteri, a metà frase.
           summary: organized
-            ? WILCO_SUMMARY
+            ? BREVIA_SUMMARY
             : "Elisa Pezzoli conferma che il velo di caricamento non compare più dopo l'ultimo intervento e ringrazia per la rapidità con cui è stato risolto. Approva il caricamento di reCAPTCHA solo sulle pagine dove c'è il form e segnala in console una risposta vuota dello schema CF7 e un CSS che va in 404.",
-          actions: organized ? wilcoActions : stucchiActions,
+          actions: organized ? breviaActions : stucchiActions,
         },
       })
       .returning({ id: t.emailProposals.id });
@@ -1205,8 +1205,8 @@ async function main(): Promise<void> {
       notes.push(`resolutions: ${JSON.stringify(parsed?.resolutions ?? null)}`);
     };
     // Come in produzione, in due giri: la risposta di Ada (posta inviata, col prompt del titolare), poi la conferma.
-    const ownerText = organized ? WILCO_OWNER_ORGANIZED : variant === "differently" ? STUCCHI_OWNER_DIFFERENTLY : STUCCHI_OWNER_DONE;
-    const reply = await insert({ from: ADA, name: "Ada Rossi", to: [organized ? "luca.bianchi@trustpilot.example" : CLIENT], text: ownerText, hoursAgo: organized ? 2 : 3, sent: true, done: false });
+    const ownerText = organized ? BREVIA_OWNER_ORGANIZED : variant === "differently" ? STUCCHI_OWNER_DIFFERENTLY : STUCCHI_OWNER_DONE;
+    const reply = await insert({ from: ADA, name: "Ada Rossi", to: [organized ? "luca.bianchi@example.org" : CLIENT], text: ownerText, hoursAgo: organized ? 2 : 3, sent: true, done: false });
     await tick();
     // «Fatto in un altro modo» e «organizzato»: un giro solo, la risposta di Ada deve bastare.
     const confirm = variant !== "resolves" ? null : await insert({ from: CLIENT, name: "Elisa Pezzoli", to: [ADA], text: STUCCHI_CLIENT_CONFIRMS, hoursAgo: 1, sent: false, done: false });
@@ -1236,7 +1236,7 @@ async function main(): Promise<void> {
    * proposta resta aperta, nessuna riga `closures` su di lei.
    */
   async function proposalNegativeRun(scenario: NegativeScenario, checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
-    const partner = "luca.bianchi@trustpilot.example";
+    const partner = "luca.bianchi@example.org";
     type Case = {
       project: [string, string];
       subject: string;
@@ -1247,15 +1247,15 @@ async function main(): Promise<void> {
     };
     const cases: Record<NegativeScenario, Case> = {
       "owner-scheduled-event": {
-        project: ["Marketing Wilco", "Il marketing di Wilco: recensioni Trustpilot sul sito, campagne, call con i partner."],
+        project: ["Marketing Brevia", "Il marketing di Brevia: recensioni Reviewly sul sito, campagne, call con i partner."],
         subject: "Allineamento integrazione recensioni",
         origin: { from: partner, name: "Luca Bianchi", text: "Ciao Ada,\nfacciamo una call di allineamento sull'integrazione delle recensioni? Ci sono un paio di punti da chiarire.\nLuca" },
-        summary: "Luca Bianchi di Trustpilot chiede una call di allineamento sull'integrazione delle recensioni.",
-        task: { title: "Call di allineamento con Trustpilot sull'integrazione delle recensioni", description: "La call con Luca Bianchi per chiarire i punti aperti dell'integrazione." },
+        summary: "Luca Bianchi di Reviewly chiede una call di allineamento sull'integrazione delle recensioni.",
+        task: { title: "Call di allineamento con Reviewly sull'integrazione delle recensioni", description: "La call con Luca Bianchi per chiarire i punti aperti dell'integrazione." },
         reply: { from: ADA, name: "Ada Rossi", to: partner, text: "Organizzata per mercoledì alle 10, ci sentiamo lì.\nAda", sent: true },
       },
       "owner-sent-part": {
-        project: ["Restyling Wilco", "Il restyling del sito di Wilco: preventivi, design, sviluppo."],
+        project: ["Restyling Brevia", "Il restyling del sito di Brevia: preventivi, design, sviluppo."],
         subject: "Preventivo restyling",
         origin: { from: CLIENT, name: "Marco Rossi", text: "Buongiorno Ada,\nci mandate il preventivo per il restyling del sito, con le fasi e i costi?\nMarco" },
         summary: "Marco Rossi chiede il preventivo per il restyling del sito, con le fasi e i costi.",
@@ -1271,11 +1271,11 @@ async function main(): Promise<void> {
         reply: { from: CLIENT, name: "Elisa Pezzoli", to: ADA, text: "Confermo, procedete pure: reCAPTCHA solo sulle pagine con il form va benissimo.\nElisa", sent: false },
       },
       "owner-organizes-other": {
-        project: ["Marketing Wilco", "Il marketing di Wilco: recensioni Trustpilot sul sito, campagne, call con i partner."],
+        project: ["Marketing Brevia", "Il marketing di Brevia: recensioni Reviewly sul sito, campagne, call con i partner."],
         subject: "Follow-up integrazione recensioni",
-        origin: { from: partner, name: "Luca Bianchi", text: WILCO_PARTNER_MAIL },
-        summary: WILCO_SUMMARY,
-        task: { title: "Fissare la call di follow-up con Trustpilot", description: "Concordare data e ora con Luca Bianchi per la prossima settimana." },
+        origin: { from: partner, name: "Luca Bianchi", text: BREVIA_PARTNER_MAIL },
+        summary: BREVIA_SUMMARY,
+        task: { title: "Fissare la call di follow-up con Reviewly", description: "Concordare data e ora con Luca Bianchi per la prossima settimana." },
         reply: { from: ADA, name: "Ada Rossi", to: "foto@studio.example", text: "Organizzata per giovedì la call con il fotografo per le foto del nuovo sito.\nAda", sent: true },
       },
       // «C'è già» detto in DUBBIO e in modo generico (10 dic 2026): non è la regola esplicita, resta aperta.
@@ -1590,20 +1590,20 @@ async function main(): Promise<void> {
     )[0]!;
 
   /**
-   * `cross-thread*` (0263, il caso Trustpilot): l'inoltro di Andrea in un thread
+   * `cross-thread*` (0263, il caso Reviewly): l'inoltro di Paolo in un thread
    * suo, con la proposta pubblicata ad Ada (o, `cross-thread-task`, una task
    * aperta del progetto); Ada risponde «Organizzato per Mercoledì alle 10.» nel
-   * thread ORIGINALE con Sandretti, altri destinatari. `cross-thread-negative`:
+   * thread ORIGINALE con Lanzi, altri destinatari. `cross-thread-negative`:
    * nello stesso thread Ada manda un preventivo, un'altra cosa del progetto.
    */
   async function crossThreadRun(scenario: "cross-thread" | "cross-thread-task" | "cross-thread-negative", checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
-    const projectId = await project("WIL", "Wilco", "Wilco: eventi e incontri con i partner (Trustpilot, sponsor), preventivi degli eventi, sito.");
+    const projectId = await project("WIL", "Brevia", "Brevia: eventi e incontri con i partner (Reviewly, sponsor), preventivi degli eventi, sito.");
     const accountId = await adaMailbox();
-    const SANDRETTI = "marco.sandretti@wilco-partner.it";
+    const LANZI = "giorgio.lanzi@example.org";
     let proposalId: string | null = null;
     let taskId: string | null = null;
     if (scenario !== "cross-thread-task") {
-      const origin = await insertMail(accountId, `th-${randomUUID()}`, { from: "andrea.mangilli@wilco.it", name: "Andrea Mangilli", to: [ADA], subject: "Fwd: Follow-Up Meeting 3 dicembre WILCO - Trustpilot", text: TRUSTPILOT_FORWARD, hoursAgo: 30, done: true, projectId });
+      const origin = await insertMail(accountId, `th-${randomUUID()}`, { from: "paolo.ferri@example.com", name: "Paolo Ferri", to: [ADA], subject: "Fwd: Follow-Up Meeting 3 dicembre BREVIA - Reviewly", text: REVIEWLY_FORWARD, hoursAgo: 30, done: true, projectId });
       const [p] = await db
         .insert(t.emailProposals)
         .values({
@@ -1612,20 +1612,20 @@ async function main(): Promise<void> {
           rfcMessageId: origin.rfcMessageId,
           audience: "mail_recipients",
           status: "proposed",
-          classification: { version: 2, summary: "Andrea Mangilli inoltra la mail di follow-up del meeting del 3 dicembre fra WILCO e Trustpilot.", actions: [{ type: "create_task", args: { title: TRUSTPILOT_TITLE, description: "Fissare data e ora del follow-up con Trustpilot.", assigneeId: null, dueDate: null } }] },
+          classification: { version: 2, summary: "Paolo Ferri inoltra la mail di follow-up del meeting del 3 dicembre fra BREVIA e Reviewly.", actions: [{ type: "create_task", args: { title: REVIEWLY_TITLE, description: "Fissare data e ora del follow-up con Reviewly.", assigneeId: null, dueDate: null } }] },
         })
         .returning({ id: t.emailProposals.id });
       proposalId = p!.id;
       await db.insert(t.emailProposalRecipients).values({ proposalId, userId: people.ada });
     }
     if (scenario !== "cross-thread") {
-      taskId = (await task(projectId, 31, TRUSTPILOT_TITLE, people.ada)).id;
+      taskId = (await task(projectId, 31, REVIEWLY_TITLE, people.ada)).id;
       // Nata con l'inoltro, prima della risposta di Ada (una voce nata DOPO la mail non è una candidata).
       await db.update(t.tickets).set({ createdAt: new Date(Date.now() - 30 * H), updatedAt: new Date(Date.now() - 30 * H) }).where(eq(t.tickets.id, taskId));
     }
     const thread = `th-${randomUUID()}`;
-    await insertMail(accountId, thread, { from: SANDRETTI, name: "Marco Sandretti", to: [ADA], subject: "Follow-Up Meeting 3 dicembre WILCO - Trustpilot", text: TRUSTPILOT_THREAD, hoursAgo: 29, done: true });
-    const reply = await insertMail(accountId, thread, { from: ADA, name: "Ada Rossi", to: [SANDRETTI], subject: "Re: Follow-Up Meeting 3 dicembre WILCO - Trustpilot", text: scenario === "cross-thread-negative" ? TRUSTPILOT_OTHER : TRUSTPILOT_DONE, hoursAgo: 1, sent: true });
+    await insertMail(accountId, thread, { from: LANZI, name: "Giorgio Lanzi", to: [ADA], subject: "Follow-Up Meeting 3 dicembre BREVIA - Reviewly", text: REVIEWLY_THREAD, hoursAgo: 29, done: true });
+    const reply = await insertMail(accountId, thread, { from: ADA, name: "Ada Rossi", to: [LANZI], subject: "Re: Follow-Up Meeting 3 dicembre BREVIA - Reviewly", text: scenario === "cross-thread-negative" ? REVIEWLY_OTHER : REVIEWLY_DONE, hoursAgo: 1, sent: true });
     await classifyTick(accountId, counting, outputs, notes);
 
     checks.push({ name: "UNA classificazione (un run)", ok: outputs.length === 1, detail: `run ${outputs.length}` });
@@ -1707,7 +1707,7 @@ async function main(): Promise<void> {
   }
 
   /**
-   * `choose-*` (0263, Task 15): due progetti Wilco simili (sito e app), e una
+   * `choose-*` (0263, Task 15): due progetti Brevia simili (sito e app), e una
    * mail che può riguardare l'uno o l'altro. `choose-no-work`: un avviso di
    * sicurezza (informativa) → nessuna «Quale progetto?», nessuna proposta.
    * `choose-short-request`: una richiesta breve ma vera («puoi sistemare il
@@ -1715,14 +1715,14 @@ async function main(): Promise<void> {
    * uno dei due progetti.
    */
   async function chooseRun(scenario: "choose-no-work" | "choose-short-request", checks: Check[], notes: string[], counting: AgentRunner, outputs: string[]) {
-    await project("WIS", "Sito Wilco", "Il sito web di Wilco: pagine, logo, immagini, account e accessi.");
-    await project("WIA", "App Wilco", "L'app mobile di Wilco: schermate, logo, immagini, account e accessi.");
+    await project("WIS", "Sito Brevia", "Il sito web di Brevia: pagine, logo, immagini, account e accessi.");
+    await project("WIA", "App Brevia", "L'app mobile di Brevia: schermate, logo, immagini, account e accessi.");
     const accountId = await adaMailbox();
     const m = await insertMail(accountId, `th-${randomUUID()}`, {
-      from: scenario === "choose-no-work" ? "no-reply@accounts.google.com" : "andrea.mangilli@wilco.it",
-      name: scenario === "choose-no-work" ? "Google" : "Andrea Mangilli",
+      from: scenario === "choose-no-work" ? "no-reply@accounts.google.com" : "paolo.ferri@example.com",
+      name: scenario === "choose-no-work" ? "Google" : "Paolo Ferri",
       to: [ADA],
-      subject: scenario === "choose-no-work" ? "Avviso di sicurezza per Wilco" : "Logo",
+      subject: scenario === "choose-no-work" ? "Avviso di sicurezza per Brevia" : "Logo",
       text: scenario === "choose-no-work" ? CHOOSE_INFO : CHOOSE_REQUEST,
       hoursAgo: 1,
     });

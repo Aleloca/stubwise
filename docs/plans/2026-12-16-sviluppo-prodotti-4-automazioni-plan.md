@@ -1,4 +1,4 @@
-# Wilco 4 · Automazioni: traguardo creato, `createTask` ricco, decisioni, «aggiorna task» — piano
+# Sviluppo prodotti, fetta 4 · Automazioni: traguardo creato, `createTask` ricco, decisioni, «aggiorna task» — piano
 
 > **Per chi esegue:** si lavora task per task. Ogni correzione parte da un
 > test rosso o da una mutazione rossa. I test si lanciano per file, a pochi
@@ -9,8 +9,8 @@
 > piano condiviso (`plans.ts`), così la prova e l'esecuzione vera falliscono
 > allo stesso passo.
 
-**Obiettivo.** Le automazioni sanno fare i due flussi Wilco del design (§E)
-senza codice Wilco:
+**Obiettivo.** Le automazioni sanno fare i due flussi dello sviluppo prodotti del design (§E)
+senza codice dedicato:
 
 1. *traguardo creato* → le 9 task fase col loro tipo, le date in catena
    (7/21/14/7/28/45/14/10 giorni), i blocchi (5–9 bloccate dalla 4) e le
@@ -30,11 +30,11 @@ decisione»**, **«registra decisione»**, **«aggiorna task»**.
 - la cartella Google del traguardo (fetta 5, §F);
 - l'assegnazione a Claude da «aggiorna task» e il lavoro senza codice (4b, §J):
   qui «aggiorna task» assegna solo persone;
-- le rotte per riga delle tabelle (rimando della 1e, Wilco non le ha chieste);
+- le rotte per riga delle tabelle (rimando della 1e, l'app esterna non le ha chieste);
 - un inizio «task aggiornata» o «campo cambiato» (non c'è oggi, non lo chiede
   il design).
 
-**Design:** `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, §E,
+**Design:** `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, §E,
 decisioni 8 e 9 del maintainer, «Fette», «Correzioni dalla revisione contro il
 codice» (le richieste di decisione esistono già; nessun passo cambia lo stato;
 i filtri non hanno tipo né traguardo; `wait` aspetta solo task della stessa
@@ -44,8 +44,8 @@ traguardo sono `timestamp`, quelle delle task `date`). Regole di partenza:
 `project-clients.md`, e in CLAUDE.md «il registro decisioni non è MAI scritto
 dall'AI». Dal registro dei rimandi entrano qui: 1a «Tipi nelle automazioni»;
 1c «Valori alla creazione della task» e «Campi nei filtri, nelle automazioni»;
-Wilco 2 «Le date relative e i bloccata da creati dalle automazioni» e «Un
-ciclo creato da un legame scritto fuori dalla rotta»; Wilco 3 «Le aziende
+Sviluppo prodotti, fetta 2 «Le date relative e i bloccata da creati dalle automazioni» e «Un
+ciclo creato da un legame scritto fuori dalla rotta»; sviluppo prodotti, fetta 3 «Le aziende
 nelle automazioni».
 
 ## Cosa c'è oggi, letto nel codice
@@ -192,7 +192,7 @@ Il testo sotto è quello della proposta, corretto dove le risposte lo cambiano.
     nell'INSERT), i legami con un **nuovo scrittore unico**
     `insertTicketLink(tx, …)` in `@stubwise/db` (lock del progetto, un solo
     padre, `linkWouldCycle`, l'INSERT) usato anche dalla rotta (chiude il
-    rimando della Wilco 2), i valori con lo scrittore spostato (D7). Un
+    rimando della fetta 2 dello sviluppo prodotti), i valori con lo scrittore spostato (D7). Un
     errore qualunque annulla tutto: niente task a metà.
   - Webhook: **un evento solo** alla creazione (rimando della 1c).
     `custom_field_values_publish` tace se la task ha già un `task.created` in
@@ -311,7 +311,7 @@ Il testo sotto è quello della proposta, corretto dove le risposte lo cambiano.
   - Chiudere una task da qui fa nascere `task_closed`: la catena (`origin_run_id`)
     vale come per «crea task».
 
-- **D13 · Le aziende nelle automazioni** (rimando della Wilco 3).
+- **D13 · Le aziende nelle automazioni** (rimando della fetta 3 dello sviluppo prodotti).
   - Filtri: `task.azienda.id` e `task.azienda.ruoli` (con `contains`); «crea
     task» con l'azienda (D6); i valori dei campi «azienda» con la verifica di
     oggi (viva, stesso progetto, ruolo della colonna).
@@ -330,7 +330,7 @@ Il testo sotto è quello della proposta, corretto dove le risposte lo cambiano.
     catalogo). Nel giro dei test anche `claude-actions-effects.test.ts`.
 
 - **D16 · Limiti.**
-  - Restano quelli di oggi: 200 effetti per esecuzione (il flusso Wilco ne usa
+  - Restano quelli di oggi: 200 effetti per esecuzione (il flusso dello sviluppo prodotti ne usa
     ~20), 50 giri per «per ogni». Nessun limite nuovo.
 
 ## Struttura dei file
@@ -413,7 +413,7 @@ Il testo sotto è quello della proposta, corretto dove le risposte lo cambiano.
    «bloccata da», il tipo, l'azienda, i valori; un errore a metà non lascia
    niente; un passo rifatto non duplica e ridà gli stessi dati; permessi persi
    → `permission_lost`.
-6. **Prototipo e builder.** Il flusso 1 Wilco come test del prototipo (dalla
+6. **Prototipo e builder.** Il flusso 1 dello sviluppo prodotti come test del prototipo (dalla
    creazione del traguardo alle 9 task con date e blocchi); il builder: inizio
    nuovo, filtri coi selettori, sezioni di «crea task». Giro filtrato del
    desktop con seed, architecture, i18n, ComingSoon, integration.
@@ -434,7 +434,7 @@ Il testo sotto è quello della proposta, corretto dove le risposte lo cambiano.
    `blocked_by_open` su una chiusura bloccata; idempotenza di ognuno.
 5. **Letture**: origine derivata su card, decisione, registro; test che una
    card vecchia senza campi la riceve lo stesso.
-6. **Prototipo e builder**: il flusso 2 Wilco (Approvato e Non approvato) come
+6. **Prototipo e builder**: il flusso 2 dello sviluppo prodotti (Approvato e Non approvato) come
    test del prototipo; le quattro form; il registro dell'esecuzione.
 7. **Docs e regole**: invariante, `decisions-never-ai.test.ts`, guida di
    Claude (D15), rimandi.

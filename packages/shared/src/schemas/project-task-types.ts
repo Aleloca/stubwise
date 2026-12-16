@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 /**
- * I tipi di task di un progetto (Wilco 1a, 14 dic 2026; piano
- * `docs/plans/2026-12-14-wilco-1a-tipi-task-plan.md`). Un tipo è un sottotipo
+ * I tipi di task di un progetto (Sviluppo prodotti, fetta 1a, 14 dic 2026; piano
+ * `docs/plans/2026-12-14-sviluppo-prodotti-1a-tipi-task-plan.md`). Un tipo è un sottotipo
  * dell'«attività» (`type = 'task'`). L'elenco lo legge ogni membro; si
  * gestiscono con `project.settings.manage`. Si archiviano, non si eliminano,
  * e (come i clienti) non si riattivano.

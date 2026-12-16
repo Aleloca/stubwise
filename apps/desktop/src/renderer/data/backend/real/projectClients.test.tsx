@@ -50,7 +50,7 @@ describe("clienti di progetto nella build app", () => {
     expect(seen.map((r) => r.path)).toEqual([base, `${base}?archived=include`]);
   });
 
-  it("Wilco 3: i ruoli dal server; un server di prima (senza `roles`) vuol dire cliente", async () => {
+  it("Sviluppo prodotti, fetta 3: i ruoli dal server; un server di prima (senza `roles`) vuol dire cliente", async () => {
     installFakeServer({
       [`GET ${base}`]: { body: { items: [serverClient({ roles: ["supplier", "partner"] }), serverClient({ id: FOLDER_ID, name: "Vecchio" })] } },
     });

@@ -22,9 +22,9 @@ export interface BuilderState {
   readOnly: boolean;
   names: Names;
   sources: AutomationSourceView[];
-  /** Wilco 4.1 (D3): i campi personalizzati del progetto (vuoti per una generale). */
+  /** Sviluppo prodotti, fetta 4.1 (D3): i campi personalizzati del progetto (vuoti per una generale). */
   customFields: AutomationCustomFields;
-  /** I tipi di task e le aziende vivi del progetto, per i selettori di «crea task» (Wilco 4.1). */
+  /** I tipi di task e le aziende vivi del progetto, per i selettori di «crea task» (Sviluppo prodotti, fetta 4.1). */
   projectRefs: {
     taskTypes: { id: string; name: string }[];
     companies: { id: string; name: string; roles: string[] }[];

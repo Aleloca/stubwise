@@ -344,7 +344,7 @@ describe("classi B e C: la scheda", () => {
     state.instance.queuePauses.push({ projectId: MKX, byId: ROBERTA, at: now() });
     as(GIULIA);
     const cid = (await createConversation()).id;
-    // MKX-4: aperta e non bloccata (MKX-7 la blocca MKX-6 dalla Wilco 2, e un avvio bloccato è rifiutato).
+    // MKX-4: aperta e non bloccata (MKX-7 la blocca MKX-6 dalla fetta 2 dello sviluppo prodotti, e un avvio bloccato è rifiutato).
     await propose(cid, GIULIA, [
       { fn: "startRun", args: { taskId: "t-mkx-4" }, summary: "Start Claude on MKX-4" },
     ]);

@@ -1,4 +1,4 @@
-# Wilco 2 · Data di inizio e blocco vero — piano
+# Sviluppo prodotti, fetta 2 · Data di inizio e blocco vero — piano
 
 > **Per chi esegue:** si lavora task per task. Ogni correzione parte da un
 > test rosso o da una mutazione rossa. I test si lanciano per file, a pochi
@@ -23,7 +23,7 @@
 - la data di inizio nei filtri;
 - la mobile.
 
-**Design:** `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, §C, §D,
+**Design:** `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, §C, §D,
 «Domande chiuse» (il blocco si eredita; ogni chiusura sblocca, anche
 «scartata»; il legame lo toglie chi modifica la task) e «Correzioni dalla
 revisione» («Blocco vero, porte»; «API»). Nel registro dei rimandi non ci sono

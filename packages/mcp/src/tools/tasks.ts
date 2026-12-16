@@ -44,7 +44,7 @@ function resolveLabelled(
   wanted: string[],
   all: readonly { id: string; name: string; archivedAt: string | null }[],
   plural: string,
-  /** Il genere delle parole della nota: «aziende» è femminile (Wilco 3). */
+  /** Il genere delle parole della nota: «aziende» è femminile (Sviluppo prodotti, fetta 3). */
   feminine = false,
 ): { ids: string[]; unknown: string[]; notes: string[] } {
   const ids: string[] = [];
@@ -68,7 +68,7 @@ function resolveLabelled(
   return { ids, unknown, notes };
 }
 
-/** I ruoli di un'azienda in parole (Wilco 3); un server di prima non li manda: solo clienti. */
+/** I ruoli di un'azienda in parole (Sviluppo prodotti, fetta 3); un server di prima non li manda: solo clienti. */
 const ROLE_WORDS: Record<string, string> = { client: "cliente", supplier: "fornitore", partner: "partner" };
 const rolesText = (roles: readonly string[] | undefined) => (roles ?? ["client"]).map((r) => ROLE_WORDS[r] ?? r).join(", ");
 /** I ruoli scritti da chi chiama, in italiano o coi codici; null se uno non esiste. */
@@ -108,7 +108,7 @@ const listTaskFields: ToolDef = {
         // Un server senza la rotta dei clienti (npm esce prima del deploy, o un
         // self-hosted vecchio) non fa fallire il tool: la sezione dice che non c'è (review della #193).
         ctx.client.listProjectClients(resolved.project.id).catch(() => null),
-        // Lo stesso per i tipi di task (Wilco 1a).
+        // Lo stesso per i tipi di task (Sviluppo prodotti, fetta 1a).
         ctx.client.listProjectTaskTypes(resolved.project.id).catch(() => null),
       ]);
       const st = [...statuses].sort((a, b) => a.position - b.position).map((s) => `- ${s.name} (${s.family})`);

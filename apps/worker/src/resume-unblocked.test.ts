@@ -4,7 +4,7 @@ import { aiJobs, prCorrections, projectStatuses, ticketLinks, tickets } from "@s
 import { seedTicket, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { resumeUnblockedJobs } from "./queue.js";
 
-// Wilco 2 (D5): un job fermo per blocco (`held`, `blocked`) riparte da solo
+// Sviluppo prodotti, fetta 2 (D5): un job fermo per blocco (`held`, `blocked`) riparte da solo
 // quando la sua task non ha più bloccanti aperti, diretti o ereditati.
 let t: TestDb;
 let projectId: string;

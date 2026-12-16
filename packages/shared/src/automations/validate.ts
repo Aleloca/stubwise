@@ -38,9 +38,9 @@ export type FlowIssueCode =
   | "not_available"
   /** Sceglie a chi o dove con un campo tinto senza chiedere l'approvazione (F3-1 = a). */
   | "untrusted_target"
-  /** Wilco 4.1 (D8): un id di UN progetto (tipo, campi, azienda) in una generale o fuori dal progetto `own`. */
+  /** Sviluppo prodotti, fetta 4.1 (D8): un id di UN progetto (tipo, campi, azienda) in una generale o fuori dal progetto `own`. */
   | "project_only"
-  /** Wilco 4.1 (review B7): il nome dei dati di un passo (`as`) non va: forma, riservato, già usato. */
+  /** Sviluppo prodotti, fetta 4.1 (review B7): il nome dei dati di un passo (`as`) non va: forma, riservato, già usato. */
   | "bad_name";
 
 export interface FlowIssue {
@@ -70,10 +70,10 @@ export interface ValidateContext {
    * fuori elenco è `not_available`. Assente = tutti (il prototipo).
    */
   available?: AutomationAvailability;
-  /** Wilco 4.1 (D3): i campi personalizzati del progetto, per i dati dell'inizio. Assenti = nessuno. */
+  /** Sviluppo prodotti, fetta 4.1 (D3): i campi personalizzati del progetto, per i dati dell'inizio. Assenti = nessuno. */
   customFields?: AutomationCustomFields;
   /**
-   * Wilco 4.1 (review D4): le chiavi dei campi vivi di un tipo di task VIVO del
+   * Sviluppo prodotti, fetta 4.1 (review D4): le chiavi dei campi vivi di un tipo di task VIVO del
    * progetto; `null` = il tipo non c'è più (archiviato o di un altro progetto).
    * Assente = non controllare.
    */
@@ -507,7 +507,7 @@ function checkKey(key: string, scope: Scope, path: string, add: Add, type?: Fiel
   else if (type && f.type !== type) add(path, "type_mismatch", `«${f.label}» non è ${type === "date" ? "una data" : "del tipo giusto"}.`);
 }
 
-/** Wilco 4.1 (D2, D5, D6, D8): i campi del «crea task» ricco. */
+/** Sviluppo prodotti, fetta 4.1 (D2, D5, D6, D8): i campi del «crea task» ricco. */
 function checkRichTask(step: Extract<Step, { kind: "createTask" }>, scope: Scope, path: string, ctx: ValidateContext, add: Add): void {
   // D4: un tipo o un campo non più vivi si dicono (il costruttore li mostra «non più disponibili»).
   if (step.taskTypeId && ctx.taskTypeFields) {

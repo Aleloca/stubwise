@@ -66,14 +66,14 @@ export function toTask(view: TaskViewData): Task {
     followerIds: view.followerIds,
     size: view.size,
     dueDate: view.dueDate,
-    // Wilco 2: la data di inizio e il blocco vero (un server di prima non li manda: null).
+    // Sviluppo prodotti, fetta 2: la data di inizio e il blocco vero (un server di prima non li manda: null).
     startDate: view.startDate ?? null,
     blockedBy: view.blockedBy ?? null,
     plannedWeek: view.plannedWeek,
     slipCount: view.slipCount,
     // Il cliente di progetto (4 dic 2026): un server di prima non lo manda.
     clientId: (view as { client?: { id: string } | null }).client?.id ?? null,
-    // Il tipo di task del progetto (Wilco 1a): un server di prima non lo manda.
+    // Il tipo di task del progetto (Sviluppo prodotti, fetta 1a): un server di prima non lo manda.
     taskTypeId: (view as { taskType?: { id: string } | null }).taskType?.id ?? null,
     milestoneId: view.milestoneId,
     labels: view.labels,
@@ -191,7 +191,7 @@ const PATCHABLE = [
   "assigneeId",
   "size",
   "dueDate",
-  // Wilco 2: mai dopo la scadenza (400 `start_after_due`).
+  // Sviluppo prodotti, fetta 2: mai dopo la scadenza (400 `start_after_due`).
   "startDate",
   "milestoneId",
   "plannedWeek",
@@ -200,7 +200,7 @@ const PATCHABLE = [
   "priority",
   // Il cliente di progetto (4 dic 2026): vivo e dello stesso progetto, o 400 `invalid_client`.
   "clientId",
-  // Il tipo di task del progetto (Wilco 1a): vivo e dello stesso progetto, solo su un'attività (`invalid_task_type`).
+  // Il tipo di task del progetto (Sviluppo prodotti, fetta 1a): vivo e dello stesso progetto, solo su un'attività (`invalid_task_type`).
   "taskTypeId",
 ] as const;
 

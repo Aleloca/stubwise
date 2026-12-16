@@ -174,9 +174,9 @@ export const PROJECT_SETTINGS_SECTIONS = [
   { id: "members" },
   // Clienti di progetto (fetta 2 di clienti e cartelle del Drive, 4 dic 2026).
   { id: "clients" },
-  // Tipi di task del progetto (Wilco 1a, 14 dic 2026).
+  // Tipi di task del progetto (Sviluppo prodotti, fetta 1a, 14 dic 2026).
   { id: "task-types" },
-  // Campi personalizzati (Wilco 1b, 14 dic 2026).
+  // Campi personalizzati (Sviluppo prodotti, fetta 1b, 14 dic 2026).
   { id: "fields" },
   { id: "ai" },
   { id: "automations" },
@@ -526,7 +526,7 @@ export const GROUP_BYS = [
   "week",
   // Solo fuori da un progetto (filtri salvati su più progetti).
   "project",
-  // Il tipo di task del progetto (Wilco 1a).
+  // Il tipo di task del progetto (Sviluppo prodotti, fetta 1a).
   "taskType",
 ] as const satisfies readonly GroupBy[];
 

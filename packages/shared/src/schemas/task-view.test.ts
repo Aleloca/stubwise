@@ -52,7 +52,7 @@ describe("taskViewSchema", () => {
     expect(() => taskViewSchema.parse(minimal)).not.toThrow();
   });
 
-  it("Wilco 1c: una taskView senza customFields (un server di prima) parsa con []; il segnale della bozza senza `draft` è null", () => {
+  it("Sviluppo prodotti, fetta 1c: una taskView senza customFields (un server di prima) parsa con []; il segnale della bozza senza `draft` è null", () => {
     expect(taskViewSchema.parse(VIEW).customFields).toEqual([]);
     const F = "4f5a6b7c-1111-4222-8333-444455556666";
     const parsed = taskViewSchema.parse({ ...VIEW, customFields: [{ fieldId: F, key: "budget", value: 1200 }] });

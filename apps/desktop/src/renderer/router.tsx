@@ -822,7 +822,7 @@ function ReleaseRoutePage() {
 }
 
 /**
- * La pagina di un traguardo (`#/p/MKX/milestones/<id>`, Wilco 1d): i campi
+ * La pagina di un traguardo (`#/p/MKX/milestones/<id>`, sviluppo prodotti, fetta 1d): i campi
  * personalizzati, le task e la storia. Un traguardo che non c'è o di un
  * progetto che non si vede risponde uguale. Cambiare persona rimonta la pagina.
  */

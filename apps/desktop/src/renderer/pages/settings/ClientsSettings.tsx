@@ -21,7 +21,7 @@ import { ClientDialog, useClientErrorText } from "./ClientDialog";
 import { SettingsFrame } from "./SettingsFrame";
 import { ViewOnlyLine } from "./ViewOnly";
 
-// Progetto → Settings → Companies (Wilco 3: le aziende coi ruoli; prima
+// Progetto → Settings → Companies (Sviluppo prodotti, fetta 3: le aziende coi ruoli; prima
 // «Clients», fetta 2 di clienti e cartelle del Drive,
 // Task 7; shape `apps/desktop/.impeccable/shape/project-clients.md`): i
 // clienti del progetto, non il committente. Ogni membro li legge (senza

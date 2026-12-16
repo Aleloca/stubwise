@@ -2334,7 +2334,7 @@ sono fatte: il design è chiuso. Da qui:
 - **`check:compact` in CI** *(O)*: oggi a mano prima della PR (la CI non ha
   il prototipo acceso); da valutare in una tappa successiva.
 
-## Wilco 1a — tipi di task del progetto (14 dic 2026, `docs/plans/2026-12-14-wilco-1a-tipi-task-plan.md`)
+## Sviluppo prodotti, fetta 1a — tipi di task del progetto (14 dic 2026, `docs/plans/2026-12-14-sviluppo-prodotti-1a-tipi-task-plan.md`)
 
 - **Riattivare o eliminare un tipo** *(S)*: oggi si archivia soltanto, come i
   clienti (decisioni di 46, D2 e D3). Se servirà, per entrambi insieme.
@@ -2345,7 +2345,7 @@ sono fatte: il design è chiuso. Da qui:
   della task, ma il catalogo delle azioni non lo scrive (come i campi custom,
   «Domande chiuse» del design).
 - ~~**Tipi nelle automazioni** *(S)*: filtri e `createTask` col tipo arrivano
-  con la fetta E.~~ Chiusa dalla Wilco 4.1 (`task.tipo.id` nei filtri,
+  con la fetta E.~~ Chiusa dalla fetta 4.1 dello sviluppo prodotti (`task.tipo.id` nei filtri,
   `taskTypeId` in «crea task»).
 - **Il tipo nell'app mobile** *(O)*: l'app vecchia non lo legge; verrà con
   l'app rifatta.
@@ -2359,11 +2359,11 @@ sono fatte: il design è chiuso. Da qui:
   webhook ricevono `task.created` senza cliente e poi `task.updated`. Sui
   tipi è corretto (dialogo con `try/finally`, `taskTypeId` nell'INSERT): da
   fare uguale per `clientId` prima che le automazioni (fetta 4) filtrino sul
-  cliente al `task.created`.~~ Chiusa dalla Wilco 3 (D12): il dialogo
+  cliente al `task.created`.~~ Chiusa dalla fetta 3 dello sviluppo prodotti (D12): il dialogo
   dell'azienda col `try/catch/finally`, `clientId` nell'INSERT
   (`insertTicketRow`).
 
-## Wilco 1b — definizioni dei campi personalizzati (14 dic 2026, `docs/plans/2026-12-14-wilco-1b-campi-plan.md`)
+## Sviluppo prodotti, fetta 1b — definizioni dei campi personalizzati (14 dic 2026, `docs/plans/2026-12-14-sviluppo-prodotti-1b-campi-plan.md`)
 
 - **«Obbligatorio» fatto rispettare** *(S)*: oggi è solo un dato. La 1c
   l'ha lasciato un'indicazione (D7, asterisco nella UI): farlo rispettare
@@ -2379,9 +2379,9 @@ sono fatte: il design è chiuso. Da qui:
   in v1.
 - ~~**Tipi `person`, `table`, `company`** *(S)*: `person` e `table` con la 1e,
   `company` con la fetta G (il CHECK del tipo si allarga).~~ Chiusa dalla
-  Wilco 3 (0271, `docs/invariants/custom-fields.md`, «Azienda»).
+  Sviluppo prodotti, fetta 3 (0271, `docs/invariants/custom-fields.md`, «Azienda»).
 
-## Wilco 1c — valori dei campi sulle task (14 dic 2026, `docs/plans/2026-12-14-wilco-1c-valori-plan.md`)
+## Sviluppo prodotti, fetta 1c — valori dei campi sulle task (14 dic 2026, `docs/plans/2026-12-14-sviluppo-prodotti-1c-valori-plan.md`)
 
 - **Chi scrive le bozze** *(S)*: nella 1c solo la funzione del servizio
   (`writeCustomFieldDrafts`), senza rotta; la chiama il lavoro di Claude della
@@ -2389,12 +2389,12 @@ sono fatte: il design è chiuso. Da qui:
   bozza non entra nella storia della task, D8).
 - ~~**Valori alla creazione della task** *(S)*: `createTicket` non li prende
   (D12). Arrivano con `createTask` ricco della fetta E, nello scrittore unico
-  (un evento solo, come il tipo nella 1a).~~ Chiusa dalla Wilco 4.1: «crea
+  (un evento solo, come il tipo nella 1a).~~ Chiusa dalla fetta 4.1 dello sviluppo prodotti: «crea
   task» ricco in una transazione con `writeFieldValuesTx`, e la 0272 fa un
   evento solo (`task.created`).
 - **Valori sui traguardi** *(S)*: fatti nella 1d (sotto).
 - **Campi nei filtri, nelle automazioni e nella ricerca** *(S)*: le
-  automazioni fatte dalla Wilco 4.1 (`task.campi.<chiave>` nei filtri e nei
+  automazioni fatte dalla fetta 4.1 dello sviluppo prodotti (`task.campi.<chiave>` nei filtri e nei
   passi, valori in «crea task»); restano i filtri della lista delle task; un cambio di valore non è un evento di
   automazione (oggi non c'è un «task aggiornata»); niente ricerca sui valori
   in v1 (decisione del design).
@@ -2402,7 +2402,7 @@ sono fatte: il design è chiuso. Da qui:
   aggiunge cancella i valori della task nello stesso UPDATE (FK composte della
   0267), come cliente e tipo.
 
-## Wilco 1d — valori dei campi sui traguardi (15 dic 2026, `docs/plans/2026-12-14-wilco-1d-traguardi-plan.md`)
+## Sviluppo prodotti, fetta 1d — valori dei campi sui traguardi (15 dic 2026, `docs/plans/2026-12-14-sviluppo-prodotti-1d-traguardi-plan.md`)
 
 - **La storia del traguardo copre solo i campi** *(S, decisione di 46)*: nome,
   data e stato si aggiungono con la stessa tabella (`milestone_events`, un
@@ -2420,10 +2420,10 @@ sono fatte: il design è chiuso. Da qui:
 - **Modificare nome, data e stato dalla pagina** *(S)*: oggi da «Manage
   milestones», che la pagina apre (D9).
 
-## Wilco 1e — campi persona e tabella (15 dic 2026, `docs/plans/2026-12-15-wilco-1e-tabella-persona-plan.md`)
+## Sviluppo prodotti, fetta 1e — campi persona e tabella (15 dic 2026, `docs/plans/2026-12-15-sviluppo-prodotti-1e-tabella-persona-plan.md`)
 
 - **Rotte per riga di una tabella** *(M, decisione di 46: con la fetta E se
-  Wilco le chiede)*: oggi una tabella si scrive intera con `PATCH …/fields`
+  se l'app esterna le chiede)*: oggi una tabella si scrive intera con `PATCH …/fields`
   (`rows`) e vince l'ultima scrittura. Rotte per aggiungere, modificare,
   spostare e togliere una riga, con `ifMatch` sulla riga o sulla tabella,
   chiuderebbero le sovrascritture fra due persone.
@@ -2439,7 +2439,7 @@ sono fatte: il design è chiuso. Da qui:
   la descrizione e le note di rilascio; le bozze dei campi le scriverà la 4b
   con `writeFieldDrafts`, che prende già `rows`.
 
-## Wilco 2 — data di inizio e blocco vero (15 dic 2026, `docs/plans/2026-12-15-wilco-2-inizio-blocco-plan.md`)
+## Sviluppo prodotti, fetta 2 — data di inizio e blocco vero (15 dic 2026, `docs/plans/2026-12-15-sviluppo-prodotti-2-inizio-blocco-plan.md`)
 
 - **La data di inizio nella storia della task** *(S)*: come la scadenza, il
   server non scrive voci per i suoi cambi (servirebbe un valore nuovo di
@@ -2449,23 +2449,23 @@ sono fatte: il design è chiuso. Da qui:
   `update_task` dell'MCP non la conosce (l'azione `tasks.update` del catalogo
   sì). Il tool vuole un changeset.
 - ~~**Le date relative e i «bloccata da» creati dalle automazioni** *(M, fetta E)*:
-  `createTask` ricco.~~ Chiusa dalla Wilco 4.1 (D5, D6).
+  `createTask` ricco.~~ Chiusa dalla fetta 4.1 dello sviluppo prodotti (D5, D6).
 - ~~**Un ciclo creato da un legame scritto fuori dalla rotta** *(S)*: oggi i
   legami si scrivono solo da `POST /api/tickets/:id/links`; chi aggiunge un
   altro scrittore chiama `lockProjectLinks` e `linkWouldCycle` (sul legame nuovo,
-  prima di scriverlo).~~ Chiusa dalla Wilco 4.1: lo scrittore unico
+  prima di scriverlo).~~ Chiusa dalla fetta 4.1 dello sviluppo prodotti: lo scrittore unico
   `insertTicketLink` di `@stubwise/db`, usato dalla rotta e dalle automazioni.
 
-## Wilco 3 — aziende con ruoli e campo azienda (15 dic 2026, `docs/plans/2026-12-15-wilco-3-aziende-plan.md`)
+## Sviluppo prodotti, fetta 3 — aziende con ruoli e campo azienda (15 dic 2026, `docs/plans/2026-12-15-sviluppo-prodotti-3-aziende-plan.md`)
 
 - ~~**Le aziende nelle automazioni** *(M, fetta E)*: i filtri per azienda e per
   ruolo, `createTask` con l'azienda e i valori dei campi «azienda».~~ Chiusa
-  dalla Wilco 4.1 (`task.azienda.id`, `task.azienda.ruoli`, `clientId` o
+  dalla fetta 4.1 dello sviluppo prodotti (`task.azienda.id`, `task.azienda.ruoli`, `clientId` o
   `clientKey` in «crea task», i valori «azienda» con la verifica di oggi).
 - **Il filtro per ruolo su più progetti, nella barra** *(S)*: il criterio
   `clientRoles` vale anche fra progetti (il server lo applica a qualunque
   insieme), ma il chip «Azienda» della barra dei filtri resta solo con un
-  progetto, come prima della Wilco 3.
+  progetto, come prima della fetta 3 dello sviluppo prodotti.
 - **Spostare la cartella di un'azienda sotto la radice del ruolo** *(S)*:
   cambiare i ruoli non la sposta (D3, scelta): se servirà, un gesto
   esplicito, mai automatico.
@@ -2480,7 +2480,7 @@ sono fatte: il design è chiuso. Da qui:
   dall'ASCII nei nomi, la validazione dell'azienda di task e richieste fuori
   dalla transazione, «riattiva» un'azienda archiviata.
 
-## Wilco 4.1 — automazioni: «traguardo creato» e «crea task» ricco (16 dic 2026, `docs/plans/2026-12-16-wilco-4-automazioni-plan.md`)
+## Sviluppo prodotti, fetta 4.1 — automazioni: «traguardo creato» e «crea task» ricco (16 dic 2026, `docs/plans/2026-12-16-sviluppo-prodotti-4-automazioni-plan.md`)
 
 - ~~**I valori dei filtri per id si scrivono a mano** *(S)*: un filtro su
   `task.tipo.id`, su un'opzione o su un'azienda vuole l'id; il costruttore non

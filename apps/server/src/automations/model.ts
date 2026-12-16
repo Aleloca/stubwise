@@ -300,7 +300,7 @@ export async function configErrorsOf(db: Db | Tx, a: Pick<AutomationRecord, "pro
     },
     departmentSees: (departmentId, projectId) => world.departmentRecipients(departmentId, projectId).length > 0,
     available: AUTOMATION_W41_AVAILABILITY,
-    // Wilco 4.1 (D3): i campi personalizzati del progetto sono dati dell'inizio.
+    // Sviluppo prodotti, fetta 4.1 (D3): i campi personalizzati del progetto sono dati dell'inizio.
     customFields: await automationCustomFieldsOf(db, a.projectId),
     // Review D4: un tipo archiviato o un campo che il tipo non ha più si dicono.
     taskTypeFields: (id) => typeFields.get(id) ?? null,

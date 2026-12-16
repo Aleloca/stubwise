@@ -47,7 +47,7 @@ export function BulkBar({ tasks, onClear }: { tasks: Task[]; onClear: () => void
   // Il cliente di progetto (4 dic 2026): solo con le task di un progetto, solo i vivi.
   const clientsResult = useProjectClients(projectId ?? "").data;
   const clients = clientsResult && clientsResult.ok ? clientsResult.items : [];
-  // Il tipo di task del progetto (Wilco 1a): solo con le task di un progetto, solo i vivi.
+  // Il tipo di task del progetto (Sviluppo prodotti, fetta 1a): solo con le task di un progetto, solo i vivi.
   const taskTypesResult = useProjectTaskTypes(projectId ?? "").data;
   const taskTypes = taskTypesResult && taskTypesResult.ok ? taskTypesResult.items : [];
   const members = useProjectMembers(projectId);
@@ -68,7 +68,7 @@ export function BulkBar({ tasks, onClear }: { tasks: Task[]; onClear: () => void
           toast.error(
             planRefusalOf(error) === "claude_assign_forbidden"
               ? t("tasks.bulk.claudeForbidden", { count })
-              : // Wilco 2 (D3): una task bloccata ferma tutte (tutto o niente).
+              : // Sviluppo prodotti, fetta 2 (D3): una task bloccata ferma tutte (tutto o niente).
                 (error as { code?: unknown } | null)?.code === "blocked_by_open"
                 ? t("tasks.bulk.blocked", { count })
                 : t("tasks.bulk.failed", { count }),

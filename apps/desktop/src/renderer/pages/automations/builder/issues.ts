@@ -219,7 +219,7 @@ export function stepProblems(
     projectCode: string | null;
     sources: AutomationSource[];
     labels: Map<string, DataField>;
-    /** Wilco 4.1 (D3): i campi personalizzati del progetto, dati dell'inizio. */
+    /** Sviluppo prodotti, fetta 4.1 (D3): i campi personalizzati del progetto, dati dell'inizio. */
     customFields?: AutomationCustomFields;
   },
   t: TFunction,
@@ -248,7 +248,7 @@ export function stepProblems(
     if (refs.length === 0 && !stepRef && step.kind !== "startAutomation")
       out.push({ field: "data", text: t("automations.issue.unknown_ref") });
   }
-  // Wilco 4.1 (review D3, B7): il progetto del passo e il nome dei dati.
+  // Sviluppo prodotti, fetta 4.1 (review D3, B7): il progetto del passo e il nome dei dati.
   if (codes.has("project_only")) out.push({ field: "project", text: t("automations.builder.problem.projectOnly") });
   if (codes.has("bad_name") && step.kind === "createTask")
     out.push({ field: "as", text: t(`automations.builder.problem.badName.${badNameReason(flow, path, step.as ?? "", ctx.sources, ctx.customFields)}`, { name: step.as ?? "" }) });

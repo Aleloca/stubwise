@@ -1,4 +1,4 @@
--- Wilco 1e (15 dic 2026, piano docs/plans/2026-12-15-wilco-1e-tabella-persona-plan.md):
+-- sviluppo prodotti, fetta 1e (15 dic 2026, piano docs/plans/2026-12-15-sviluppo-prodotti-1e-tabella-persona-plan.md):
 -- i tipi di campo «persona» e «tabella». Solo il CHECK: i valori sono jsonb
 -- (una persona è il suo id, una tabella le sue righe) e le colonne stanno in
 -- `config`. Rollback (D9): il server della 1d non legge questi tipi; prima di

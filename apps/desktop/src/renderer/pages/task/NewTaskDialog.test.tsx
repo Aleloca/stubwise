@@ -135,7 +135,7 @@ describe("il cliente di progetto nella task nuova (4 dic 2026)", () => {
   });
 
   it("in un progetto senza clienti il campo non c'è", async () => {
-    // Dalla Wilco 3 il seme ha due fornitori in MKX: qui il progetto è senza aziende.
+    // Dalla sviluppo prodotti, fetta 3 il seme ha due fornitori in MKX: qui il progetto è senza aziende.
     state.projectClients = state.projectClients.filter((c) => c.projectId !== "prj-mkx");
     renderAt("/p/MKX/tasks?newTask=1&project=MKX", "p-giulia");
     const dialog = await screen.findByRole("dialog", { name: "New task" });
@@ -185,7 +185,7 @@ describe("il cliente nella trasformazione di una richiesta (5 dic 2026)", () => 
   });
 });
 
-describe("il tipo di task del progetto nella task nuova (Wilco 1a, D5)", () => {
+describe("il tipo di task del progetto nella task nuova (Sviluppo prodotti, fetta 1a, D5)", () => {
   it("in un progetto coi tipi il campo offre «Activity» e i tipi vivi; la task nasce con il tipo", async () => {
     renderAt("/p/MKX/tasks?newTask=1&project=MKX", "p-giulia");
     const dialog = await screen.findByRole("dialog", { name: "New task" });

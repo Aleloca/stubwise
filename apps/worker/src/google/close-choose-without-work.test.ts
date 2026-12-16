@@ -33,12 +33,12 @@ afterAll(async () => {
 
 async function scenario(classification: Record<string, unknown>) {
   const [u] = await db.insert(users).values({ email: `ada-${randomUUID()}@acme.com`, passwordHash: "x", role: "member" } as typeof users.$inferInsert).returning();
-  const [project] = await db.insert(projects).values({ name: "Wilco", slug: `wilco-${randomUUID().slice(0, 8)}`, ingestionKey: randomUUID() }).returning({ id: projects.id });
+  const [project] = await db.insert(projects).values({ name: "Brevia", slug: `brevia-${randomUUID().slice(0, 8)}`, ingestionKey: randomUUID() }).returning({ id: projects.id });
   const [ws] = await db.insert(googleWorkspaces).values({ name: "A", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "s" }).returning();
   const [account] = await db.insert(googleAccounts).values({ userId: u!.id, workspaceId: ws!.id, email: `box-${randomUUID()}@acme.com`, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
   const [message] = await db
     .insert(emailMessages)
-    .values({ accountId: account!.id, gmailMessageId: `g-${randomUUID()}`, threadId: `t-${randomUUID()}`, fromAddress: "it@wilco.com", toAddresses: [], receivedAt: new Date(), status: "classified", classificationState: "done" })
+    .values({ accountId: account!.id, gmailMessageId: `g-${randomUUID()}`, threadId: `t-${randomUUID()}`, fromAddress: "it@example.com", toAddresses: [], receivedAt: new Date(), status: "classified", classificationState: "done" })
     .returning();
   const [p] = await db
     .insert(emailProposals)

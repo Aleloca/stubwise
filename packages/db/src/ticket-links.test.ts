@@ -6,7 +6,7 @@ import { startTestDb, type TestDb } from "./testing.js";
 import { insertTicketLink, type LinkEnd, type LinkKind } from "./ticket-links.js";
 
 /**
- * Lo scrittore unico dei legami (Wilco 4.1, D6): le regole che erano nella
+ * Lo scrittore unico dei legami (Sviluppo prodotti, fetta 4.1, D6): le regole che erano nella
  * rotta (`POST /api/tickets/:id/links`), ora anche per le automazioni.
  */
 let t: TestDb;

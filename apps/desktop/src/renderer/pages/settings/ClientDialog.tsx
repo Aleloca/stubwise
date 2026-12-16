@@ -10,7 +10,7 @@ import { primaryButton, quietButton, secondaryButton } from "../tasks/controls";
 // (email o dominio). Creando, i contatti partono col cliente; modificando,
 // ogni contatto si aggiunge o si toglie subito (le rotte del server sono una
 // per contatto). Gli errori del server nelle parole della pagina.
-// Wilco 3: le AZIENDE, coi ruoli (almeno uno); un errore di rete o un 5xx
+// Sviluppo prodotti, fetta 3: le AZIENDE, coi ruoli (almeno uno); un errore di rete o un 5xx
 // non lascia il dialogo bloccato (rimando della 1a): il bottone torna, e la
 // pagina lo dice.
 

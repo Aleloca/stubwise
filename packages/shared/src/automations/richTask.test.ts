@@ -8,7 +8,7 @@ import type { Automation, AutomationFlow, Step } from "./types.js";
 import { validateFlow, type ValidateContext } from "./validate.js";
 
 /**
- * Wilco 4.1 (piano `docs/plans/2026-12-16-wilco-4-automazioni-plan.md`): le
+ * Sviluppo prodotti, fetta 4.1 (piano `docs/plans/2026-12-16-sviluppo-prodotti-4-automazioni-plan.md`): le
  * date relative (D5), i dati in uscita di «crea task» (D2), i dati nuovi
  * dell'inizio (D3) e il «crea task» ricco (D6, D8) nel motore condiviso.
  */
@@ -48,7 +48,7 @@ describe("date relative (D5, giorni di calendario)", () => {
     expect(dayOf(null)).toBeNull();
   });
 
-  it("la catena delle durate Wilco: 7, 21, 14 giorni di calendario", () => {
+  it("la catena delle durate dello sviluppo prodotti: 7, 21, 14 giorni di calendario", () => {
     const fase1 = ruleDate("2027-01-01", 7);
     const fase2 = ruleDate(fase1, 21);
     const fase3 = ruleDate(fase2, 14);
@@ -65,7 +65,7 @@ describe("i dati in uscita di «crea task» (D2)", () => {
   ];
   const start = (): { state: EngineState; effects: EffectRequest[] } => {
     const s0 = initialState(flow(steps), "2027-01-01T08:00:00Z");
-    return advance(s0, { kind: "start", event: { traguardo: { id: "m1", data: "2027-01-01T08:00:00Z", nome: "VIT14" } } });
+    return advance(s0, { kind: "start", event: { traguardo: { id: "m1", data: "2027-01-01T08:00:00Z", nome: "PRD14" } } });
   };
 
   it("il passo dopo vede i dati del primo, e il motore li scrive col nome", () => {

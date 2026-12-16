@@ -1,4 +1,4 @@
--- Wilco 4.1 (16 dic 2026, piano `docs/plans/2026-12-16-wilco-4-automazioni-plan.md`):
+-- sviluppo prodotti, fetta 4.1 (16 dic 2026, piano `docs/plans/2026-12-16-sviluppo-prodotti-4-automazioni-plan.md`):
 -- l'inizio «traguardo creato» delle automazioni (D4) e un evento solo dei
 -- webhook per una task creata coi suoi valori (D6).
 --
@@ -32,7 +32,7 @@ CREATE TRIGGER "milestones_automation_created" AFTER INSERT ON "milestones"
 -- I valori scritti nella transazione che CREA la task (un'automazione con
 -- `createTask` ricco, D6) non fanno un `task.updated` in più: il `task.created`
 -- della stessa transazione porta già i valori, perché il `data` si costruisce
--- all'invio (rimando della Wilco 1c, «un evento solo»). Il resto come la 0267.
+-- all'invio (rimando della fetta 1c dello sviluppo prodotti, «un evento solo»). Il resto come la 0267.
 CREATE OR REPLACE FUNCTION "custom_field_values_publish"(p_ticket uuid, p_project uuid) RETURNS void
 LANGUAGE plpgsql AS $$
 DECLARE

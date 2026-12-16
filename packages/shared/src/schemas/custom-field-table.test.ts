@@ -11,7 +11,7 @@ import {
   MAX_CUSTOM_TABLE_ROWS,
 } from "./custom-field-values.js";
 
-// Wilco 1e (15 dic 2026, piano `docs/plans/2026-12-15-wilco-1e-tabella-persona-plan.md`):
+// Sviluppo prodotti, fetta 1e (15 dic 2026, piano `docs/plans/2026-12-15-sviluppo-prodotti-1e-tabella-persona-plan.md`):
 // i tipi «persona» e «tabella». Persona: un uuid (mai un segnaposto `hidden-…`, D3),
 // le persone NUOVE da verificare (D1) le dice il controllo. Tabella (D4): colonne
 // come le opzioni, righe con un id dato dal server, celle col controllo del loro tipo.

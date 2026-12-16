@@ -8,7 +8,7 @@ import { projectObject } from "./project-settings-log.js";
 import { visibleTasksCondition } from "./task-view.js";
 
 /**
- * I tipi di task di un progetto (Wilco 1a, 14 dic 2026; invariante
+ * I tipi di task di un progetto (Sviluppo prodotti, fetta 1a, 14 dic 2026; invariante
  * `docs/invariants/task-types.md`).
  * - Un tipo è un sottotipo dell'«attività»: vale solo su una task con
  *   `type = 'task'` (lo tiene il trigger `tickets_task_type`).

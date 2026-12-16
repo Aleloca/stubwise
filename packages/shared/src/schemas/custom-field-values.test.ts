@@ -10,7 +10,7 @@ import {
 } from "./custom-field-values.js";
 import type { CustomFieldConfig, CustomFieldType } from "./custom-fields.js";
 
-// I valori dei campi personalizzati (Wilco 1c, 14 dic 2026): la regola UNICA
+// I valori dei campi personalizzati (Sviluppo prodotti, fetta 1c, 14 dic 2026): la regola UNICA
 // per server e finto (D2) e gli schemi sul filo.
 
 const LIVE = "7f1c2a1e-0000-4000-8000-0000000000d1";

@@ -306,7 +306,7 @@ export async function citeablesByCode(db: Db, viewer: ChatViewer, text: string):
   // 2026): si cerca col codice attuale, e la mappa resta per il codice scritto.
   const current = await currentProjectCodes(db, written.map((c) => c.projectCode));
   const codes = written.map((c) => ({ ...c, projectCode: current.get(c.projectCode) ?? c.projectCode }));
-  // Tutti i codici scritti per lo stesso oggetto: «WIL2-7» e «WILCO-7» nello stesso testo citano la stessa task due volte.
+  // Tutti i codici scritti per lo stesso oggetto: «ACM2-7» e «ACME-7» nello stesso testo citano la stessa task due volte.
   const codesOf = (projectCode: string, kind: CodeKind, number: number) => codes.filter((c) => c.projectCode === projectCode && c.kind === kind && c.number === number).map((c) => c.code);
   const byCode = (kind: "task" | "request") =>
     codes.filter((c) => c.kind === kind).map((c) => and(eq(projects.code, c.projectCode), eq(kind === "task" ? tickets.number : backlogItems.number, c.number))!);

@@ -194,7 +194,7 @@ import { can, canInDepartment, viewerFor, type Permission } from "./viewer";
 
 const forbidden = () => new Error("forbidden");
 const notFound = () => new Error("not_found");
-/** Un rifiuto col codice del server (Wilco 2): le pagine leggono `code` come da un `ApiError`. */
+/** Un rifiuto col codice del server (Sviluppo prodotti, fetta 2): le pagine leggono `code` come da un `ApiError`. */
 const refusal = (code: string, extra: Record<string, unknown> = {}) => Object.assign(new Error(code), { code, ...extra });
 const invalid = (what: string) => new Error(`invalid: ${what}`);
 
@@ -389,7 +389,7 @@ function buildTask(me: string, input: NewTaskInput): Task {
   if (input.assigneeId && isDeactivated(input.assigneeId)) throw invalid("assignee");
   // Il cliente di progetto (4 dic 2026): vivo e dello stesso progetto, come sul server.
   if (input.clientId && !isLiveClientOf(project.id, input.clientId)) throw invalid("client");
-  // Il tipo di task del progetto (Wilco 1a): vivo e dello stesso progetto, solo su un'attività.
+  // Il tipo di task del progetto (Sviluppo prodotti, fetta 1a): vivo e dello stesso progetto, solo su un'attività.
   if (input.taskTypeId && ((input.type ?? "activity") !== "activity" || !isLiveTaskTypeOf(project.id, input.taskTypeId)))
     throw invalid("task_type");
   // Una task nata da una richiesta (decisione del maintainer, 5 dic 2026, come
@@ -522,7 +522,7 @@ const FIELD_LABEL: Partial<Record<keyof TaskPatch, string>> = {
   plannedWeek: "week",
   milestoneId: "milestone",
   clientId: "client",
-  // Il tipo di task del progetto (Wilco 1a) è il campo «tipo», come sul server (D4).
+  // Il tipo di task del progetto (Sviluppo prodotti, fetta 1a) è il campo «tipo», come sul server (D4).
   taskTypeId: "type",
 };
 
@@ -623,18 +623,18 @@ function prepareTaskPatch(me: string, task: Task, patch: TaskPatch): Diff[] {
   if (statusDiff) {
     const status = state.statusById.get(statusDiff.to as string);
     if (!status || status.projectId !== task.projectId) throw invalid("status");
-    // Wilco 2 (D1–D3): una task con un bloccante aperto (suo o di un antenato) non entra in active né closed.
+    // Sviluppo prodotti, fetta 2 (D1–D3): una task con un bloccante aperto (suo o di un antenato) non entra in active né closed.
     const familyOf = (id: string) => state.statusById.get(id)?.family;
     if (entersGuardedFamily(familyOf(task.statusId), status.family)) {
       const blocker = openBlockerOf(task.id, state.tasks, (t) => familyOf(t.statusId));
       if (blocker) throw refusal("blocked_by_open", { blockerId: blocker.blockerId });
     }
   }
-  // Wilco 2 (D9): l'inizio non viene dopo la scadenza, con la patch applicata.
+  // Sviluppo prodotti, fetta 2 (D9): l'inizio non viene dopo la scadenza, con la patch applicata.
   const start = "startDate" in patch && patch.startDate !== undefined ? patch.startDate : (task.startDate ?? null);
   const due = "dueDate" in patch && patch.dueDate !== undefined ? patch.dueDate : task.dueDate;
   if (start && due && start > due) throw refusal("start_after_due");
-  // Wilco 2 (D6): un solo padre, e niente cicli fra i legami del progetto.
+  // Sviluppo prodotti, fetta 2 (D6): un solo padre, e niente cicli fra i legami del progetto.
   if (linksDiff) {
     const rows = linksDiff.to as Task["links"];
     const added = rows.filter((l) => !(linksDiff.from as Task["links"]).some((o) => o.kind === l.kind && o.taskId === l.taskId));
@@ -648,7 +648,7 @@ function prepareTaskPatch(me: string, task: Task, patch: TaskPatch): Diff[] {
 }
 
 /**
- * Il tipo di task del progetto (Wilco 1a), con la regola del server
+ * Il tipo di task del progetto (Sviluppo prodotti, fetta 1a), con la regola del server
  * (`taskTypeWrite` di `@stubwise/notifications` e il trigger del DB): un tipo
  * vale solo su un'attività ed è VIVO dello stesso progetto; scelto su un bug o
  * una funzionalità porta la task ad attività (D1); un tipo neutro diverso
@@ -740,7 +740,7 @@ export function reassignTask(me: string, task: Task, assigneeId: string | null):
 }
 
 /**
- * Wilco 4.1 (review B1): valori e legami di una task vogliono `tickets.edit`
+ * Sviluppo prodotti, fetta 4.1 (review B1): valori e legami di una task vogliono `tickets.edit`
  * nel progetto, come dalle rotte. Lo usa il piano del «crea task» delle
  * automazioni (`storeWorld.checkEditTasks`), come `loadPlanWorld` del server.
  */
@@ -749,7 +749,7 @@ export function checkEditTasks(me: string, projectId: string): void {
 }
 
 /**
- * Wilco 4.1 (review D1): i legami di un «crea task» delle automazioni verso la
+ * Sviluppo prodotti, fetta 4.1 (review D1): i legami di un «crea task» delle automazioni verso la
  * task appena creata, controllati PRIMA di crearla (`automationLinksRefusal`)
  * e scritti poi senza il `need` della task padre o bloccante: il permesso è
  * quello del progetto (`checkEditTasks`, nel piano), come il worker. Una task
@@ -863,7 +863,7 @@ export async function removeLink(id: string, link: { kind: StoredLinkKind; taskI
 export async function bulkUpdateTasks(ids: string[], patch: TaskPatch): Promise<Task[]> {
   const me = await gate("bulkUpdateTasks");
   const tasks = [...new Set(ids)].map((id) => taskFor(me, id));
-  // Wilco 2 (review della #220, D7/B2): in ordine topologico sui legami `blocks`/`parent` interni
+  // Sviluppo prodotti, fetta 2 (review della #220, D7/B2): in ordine topologico sui legami `blocks`/`parent` interni
   // all'insieme (bloccanti e padri prima), poi per id; ogni task si valuta sullo stato già
   // aggiornato delle precedenti. Lo stato si mette provvisoriamente e si rimette prima di
   // scrivere: tutto o niente.
@@ -2075,7 +2075,7 @@ export function createMilestoneAs(
   if (state.milestones.some((m) => m.projectId === projectId && m.name === name)) {
     throw milestoneExists();
   }
-  // Wilco 4.1 (P1, review D12): i valori si controllano PRIMA, tutto o niente.
+  // Sviluppo prodotti, fetta 4.1 (P1, review D12): i valori si controllano PRIMA, tutto o niente.
   const values = input.customFields?.length ? planNewMilestoneValues(projectId, input.customFields) : null;
   if (values && !values.ok) throw invalid(values.error);
   const milestone: Milestone = {
@@ -2088,7 +2088,7 @@ export function createMilestoneAs(
   };
   state.milestones.push(milestone);
   values?.commit(me, milestone);
-  // Wilco 4.1 (D4, 0272): un traguardo nuovo è un evento (coi valori già scritti); uno nato chiuso no.
+  // Sviluppo prodotti, fetta 4.1 (D4, 0272): un traguardo nuovo è un evento (coi valori già scritti); uno nato chiuso no.
   if (!closed) signalAutomations({ kind: "milestone_created", milestoneId: milestone.id });
   return milestone;
 }
@@ -2138,7 +2138,7 @@ export function deleteMilestoneAs(me: string, id: string): void {
   for (const task of state.tasks) {
     if (task.milestoneId === id) task.milestoneId = null;
   }
-  // Wilco 1d (review della #218, K6): valori e storia se ne vanno col traguardo, come la cascata del server.
+  // Sviluppo prodotti, fetta 1d (review della #218, K6): valori e storia se ne vanno col traguardo, come la cascata del server.
   state.customFieldValues = state.customFieldValues.filter((r) => r.milestoneId !== id);
   state.milestoneActivity = state.milestoneActivity.filter((a) => a.milestoneId !== id);
 }
@@ -4005,7 +4005,7 @@ function busyReasonsOf(error: unknown): (BusyReason | TaskBusyReason)[] | null {
 
 function failureCode(error: unknown): FailureCode {
   const message = error instanceof Error ? error.message : "";
-  // Wilco 2 (review della #220, D6): come il catalogo del server.
+  // Sviluppo prodotti, fetta 2 (review della #220, D6): come il catalogo del server.
   if (message === "blocked_by_open") return "conflict";
   if (message === "start_after_due" || message === "link_cycle" || message === "second_parent") return "invalid";
   // Un nome di traguardo già usato: il catalogo del server lo rifiuta come `conflict`.
@@ -4245,7 +4245,7 @@ export function prepareRunAs(me: string, taskId: string): Task {
 function prepareRun(me: string, task: Task, pending: Task[] = []): void {
   need(me, "runs.start", task.projectId);
   if (familyOf(task) === "closed") throw invalid("status");
-  // Wilco 2 (review della #220, D2): niente lavoro su una task bloccata, come `startRun` del server.
+  // Sviluppo prodotti, fetta 2 (review della #220, D2): niente lavoro su una task bloccata, come `startRun` del server.
   if (openBlockerOf(task.id, state.tasks, (t) => familyOf(t))) throw refusal("blocked_by_open");
   const live = latestRunOf(task.id);
   if ((live && live.state !== "finished") || pending.some((t) => t.id === task.id)) {

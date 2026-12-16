@@ -74,7 +74,7 @@ class FakeRunner implements AgentRunner {
   }
 }
 
-const ORIGIN_TEXT = "Ciao, potete aggiungere il follow-up Wilco al calendario di giovedì?";
+const ORIGIN_TEXT = "Ciao, potete aggiungere il follow-up Brevia al calendario di giovedì?";
 const REPLY_TEXT = "Fatto, il follow-up è in calendario.";
 
 async function seedUser(email: string): Promise<string> {
@@ -90,13 +90,13 @@ async function scenario(opts: { replyState?: "done" | null; replyAdmitted?: bool
   const tag = randomUUID().slice(0, 8);
   const adaEmail = `ada-${tag}@acme.com`;
   const ada = await seedUser(adaEmail);
-  const [project] = await db.insert(projects).values({ name: "Wilco", slug: `wilco-${tag}`, ingestionKey: randomUUID() }).returning({ id: projects.id });
+  const [project] = await db.insert(projects).values({ name: "Brevia", slug: `brevia-${tag}`, ingestionKey: randomUUID() }).returning({ id: projects.id });
   await db.insert(projectMembers).values({ projectId: project!.id, userId: ada, roleId: developerRole });
   const [ws] = await db.insert(googleWorkspaces).values({ name: "A", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "s" }).returning();
   const [account] = await db.insert(googleAccounts).values({ userId: ada, workspaceId: ws!.id, email: adaEmail, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
   const threadId = `t-${randomUUID()}`;
   const origin = await mail(account!.id, threadId, {
-    fromAddress: "cliente@wilco.com",
+    fromAddress: "cliente@example.com",
     toAddresses: [adaEmail],
     textExcerpt: ORIGIN_TEXT,
     receivedAt: new Date(Date.now() - 3_600_000),
@@ -105,7 +105,7 @@ async function scenario(opts: { replyState?: "done" | null; replyAdmitted?: bool
   });
   const reply = await mail(account!.id, threadId, {
     fromAddress: adaEmail,
-    toAddresses: ["cliente@wilco.com"],
+    toAddresses: ["cliente@example.com"],
     labels: ["SENT"],
     textExcerpt: REPLY_TEXT,
     receivedAt: new Date(Date.now() - 1_800_000),
@@ -125,10 +125,10 @@ async function mail(accountId: string, threadId: string, overrides: Partial<type
         accountId,
         gmailMessageId: `g-${randomUUID()}`,
         threadId,
-        rfcMessageId: `<${randomUUID()}@wilco.com>`,
-        fromAddress: "cliente@wilco.com",
+        rfcMessageId: `<${randomUUID()}@example.com>`,
+        fromAddress: "cliente@example.com",
         toAddresses: [],
-        subject: "Follow-up Wilco",
+        subject: "Follow-up Brevia",
         receivedAt: new Date(),
         admitted: true,
         ...overrides,
@@ -146,7 +146,7 @@ async function proposal(emailMessageId: string, projectId: string, rfc: string |
       rfcMessageId: rfc,
       audience: "mail_recipients",
       status,
-      classification: { version: 2, summary: "Follow-up Wilco in calendario", actions: [{ type: "create_task", args: { title: "Follow-up Wilco", description: "Giovedì" } }], ...extra },
+      classification: { version: 2, summary: "Follow-up Brevia in calendario", actions: [{ type: "create_task", args: { title: "Follow-up Brevia", description: "Giovedì" } }], ...extra },
     })
     .returning({ id: emailProposals.id });
   return p!.id;
@@ -192,7 +192,7 @@ describe("rereadLaterReplies", () => {
     // Le azioni della proposta, col riassunto della mail come contesto (`proposalClosureTitle`), e l'avviso che il contesto non è lavoro.
     expect(prompt.slice(0, start)).toContain('what follows "context:" describes the email, not work to check');
     expect(inside).toContain("Open proposals (id | item | proposed work (then the email's context) | status):");
-    expect(inside).toContain("- P1 | open proposal | task: Follow-up Wilco (Giovedì) — context: Follow-up Wilco in calendario | status: proposed");
+    expect(inside).toContain("- P1 | open proposal | task: Follow-up Brevia (Giovedì) — context: Follow-up Brevia in calendario | status: proposed");
     expect(inside).toContain(`- E1 | ${s.adaEmail} (the mailbox owner): ${REPLY_TEXT}`);
     expect(prompt.slice(0, start)).not.toContain(REPLY_TEXT);
     expect(prompt).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/);
@@ -277,7 +277,7 @@ describe("rereadLaterReplies", () => {
     const tag = randomUUID().slice(0, 8);
     const [ws] = await db.insert(googleWorkspaces).values({ name: "B", domains: ["acme.com"], clientId: "c", clientSecretEncrypted: "s" }).returning();
     const [other] = await db.insert(googleAccounts).values({ userId: s.ada, workspaceId: ws!.id, email: `box-${tag}@acme.com`, googleSub: randomUUID(), refreshTokenEncrypted: "r" }).returning();
-    const otherCopy = await mail(other!.id, `t-${randomUUID()}`, { rfcMessageId: `<x-${tag}@wilco.com>`, receivedAt: new Date(Date.now() - 7_200_000), classificationState: "done" });
+    const otherCopy = await mail(other!.id, `t-${randomUUID()}`, { rfcMessageId: `<x-${tag}@example.com>`, receivedAt: new Date(Date.now() - 7_200_000), classificationState: "done" });
     const foreign = await proposal(otherCopy.id, s.projectId, otherCopy.rfcMessageId, "proposed");
     await db.update(emailMessages).set({ rfcMessageId: otherCopy.rfcMessageId }).where(eq(emailMessages.id, s.origin.id));
     expect(await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [foreign] })).toEqual({ ran: false, closed: 0 });
@@ -308,8 +308,8 @@ describe("rereadLaterReplies", () => {
     await rereadLaterReplies(deps(runner), { emailMessageId: s.origin.id, proposalIds: [s.proposalId] });
     const prompt = runner.calls[0]!.prompt;
     expect(prompt).not.toContain("RISPOSTA 1");
-    expect(prompt).toContain(`- E1 | cliente@wilco.com: RISPOSTA 2`);
-    expect(prompt).toContain(`- E5 | cliente@wilco.com: ${REPLY_TEXT}`);
+    expect(prompt).toContain(`- E1 | cliente@example.com: RISPOSTA 2`);
+    expect(prompt).toContain(`- E5 | cliente@example.com: ${REPLY_TEXT}`);
     const [row] = (await db.select().from(closures)).filter((r) => r.targetKind === "email_proposal");
     expect(row).toMatchObject({ state: "applied", sourceRef: last.id });
   });
@@ -350,7 +350,7 @@ describe("la rilettura guarda anche le inviate di altri thread e chiude per azio
     await db.insert(emailProposalRecipients).values({ proposalId: s.proposalId, userId: s.ada });
     return mail(s.account.id, `t-${randomUUID()}`, {
       fromAddress: s.adaEmail,
-      toAddresses: ["sandretti@cliente.com"],
+      toAddresses: ["lanzi@cliente.com"],
       labels: ["SENT"],
       textExcerpt: "Organizzato per mercoledì alle 10.",
       receivedAt: new Date(Date.now() - 1_200_000),
@@ -393,7 +393,7 @@ describe("la rilettura guarda anche le inviate di altri thread e chiude per azio
     const s = await scenario();
     await db
       .update(emailProposals)
-      .set({ classification: { version: 2, summary: "Wilco", actions: [{ type: "create_task", args: { title: "Follow-up Wilco" } }, { type: "create_task", args: { title: "Mandare il preventivo" } }] } })
+      .set({ classification: { version: 2, summary: "Brevia", actions: [{ type: "create_task", args: { title: "Follow-up Brevia" } }, { type: "create_task", args: { title: "Mandare il preventivo" } }] } })
       .where(eq(emailProposals.id, s.proposalId));
     const runner = new FakeRunner([out([{ target: "P1.1", by: "E1", confidence: "high" }])]);
 

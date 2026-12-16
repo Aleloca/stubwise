@@ -1,4 +1,4 @@
--- Wilco 2 (15 dic 2026, piano docs/plans/2026-12-15-wilco-2-inizio-blocco-plan.md):
+-- sviluppo prodotti, fetta 2 (15 dic 2026, piano docs/plans/2026-12-15-sviluppo-prodotti-2-inizio-blocco-plan.md):
 -- la data di inizio delle task (D9) e il BLOCCO VERO (D1–D6, C1).
 --
 -- La data di inizio: una DATA come la scadenza, mai dopo di lei.
@@ -95,7 +95,7 @@ BEGIN
 	IF NEW."effort" IS DISTINCT FROM OLD."effort" THEN v_changes := v_changes || 'size'::text; END IF;
 	IF NEW."client_id" IS DISTINCT FROM OLD."client_id" THEN v_changes := v_changes || 'client'::text; END IF;
 	IF NEW."task_type_id" IS DISTINCT FROM OLD."task_type_id" THEN v_changes := v_changes || 'taskType'::text; END IF;
-	-- Wilco 1c (review della #217, B3, decisione di 46): col tipo cambiano i valori VISIBILI dei
+	-- sviluppo prodotti, fetta 1c (review della #217, B3, decisione di 46): col tipo cambiano i valori VISIBILI dei
 	-- campi (D4), se la task ne ha. L'archivio di campi e gruppi non fa evento (limite nell'invariante).
 	IF NEW."task_type_id" IS DISTINCT FROM OLD."task_type_id"
 		AND EXISTS (SELECT 1 FROM "custom_field_values" v WHERE v."ticket_id" = NEW."id" AND v."value" IS NOT NULL) THEN

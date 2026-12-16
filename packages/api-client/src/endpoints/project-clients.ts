@@ -5,7 +5,7 @@ import { seg, toQuery } from "../query.js";
 
 /**
  * I clienti di un progetto (fetta 2 di clienti e cartelle del Drive, 4 dic
- * 2026), dalla Wilco 3 le AZIENDE coi ruoli (`roles`: client, supplier,
+ * 2026), dalla fetta 3 dello sviluppo prodotti le AZIENDE coi ruoli (`roles`: client, supplier,
  * partner). L'elenco lo legge ogni membro (i contatti solo chi ha
  * `project.settings.manage`: per gli altri `contacts` è null); scrivere vuole
  * `project.settings.manage`. Creare un'azienda crea anche la sua cartella nel

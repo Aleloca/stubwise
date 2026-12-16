@@ -1,5 +1,5 @@
--- Definizioni dei campi personalizzati (Wilco 1b, 14 dic 2026; piano
--- `docs/plans/2026-12-14-wilco-1b-campi-plan.md`). Solo additiva: due tabelle.
+-- Definizioni dei campi personalizzati (Sviluppo prodotti, fetta 1b, 14 dic 2026; piano
+-- `docs/plans/2026-12-14-sviluppo-prodotti-1b-campi-plan.md`). Solo additiva: due tabelle.
 -- I VALORI non ci sono (1c): i campi hanno un id stabile a cui punteranno, e
 -- non si eliminano mai (si archiviano), come le opzioni delle scelte dentro
 -- `config` (gli id non si riusano).

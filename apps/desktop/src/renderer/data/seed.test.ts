@@ -274,7 +274,7 @@ describe("seed: stati e task", () => {
       const n = TASKS.filter((t) => t.projectId === p.id && !byAutomation.has(t.id)).length;
       if (["AUD", "STW", "MKX"].includes(p.code)) {
         expect(n).toBeGreaterThanOrEqual(8);
-        // 16: MKX ha le quattro del blocco vero (Wilco 2: l'approvazione, due fasi, una sotto-task).
+        // 16: MKX ha le quattro del blocco vero (Sviluppo prodotti, fetta 2: l'approvazione, due fasi, una sotto-task).
         expect(n).toBeLessThanOrEqual(16);
       } else expect(n, p.code).toBe(p.code === "RNC" ? 6 : 5);
     }

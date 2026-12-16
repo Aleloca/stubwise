@@ -71,7 +71,7 @@ describe("TaskTimeline", () => {
     expect(dot).toHaveAttribute("data-shape", "point");
   });
 
-  it("Wilco 2 (D10): con la data di inizio la barra va dall'inizio alla scadenza; col solo inizio è un punto «starts»", async () => {
+  it("Sviluppo prodotti, fetta 2 (D10): con la data di inizio la barra va dall'inizio alla scadenza; col solo inizio è un punto «starts»", async () => {
     const tasks = [
       // La settimana pianificata non conta più quando c'è l'inizio.
       makeTask({ ...base, id: "s", code: "MKX-911", title: "Started", plannedWeek: "2026-W44", startDate: "2026-10-28", dueDate: "2026-11-03" }),

@@ -162,8 +162,8 @@ describe("Settings → Clients", () => {
   });
 });
 
-// Wilco 3 (15 dic 2026): le aziende coi ruoli, e un dialogo che non resta bloccato.
-describe("Settings → Companies: i ruoli (Wilco 3)", () => {
+// Sviluppo prodotti, fetta 3 (15 dic 2026): le aziende coi ruoli, e un dialogo che non resta bloccato.
+describe("Settings → Companies: i ruoli (Sviluppo prodotti, fetta 3)", () => {
   it("crea un fornitore e partner: i ruoli nell'elenco, la cartella sotto «Fornitori»", async () => {
     const user = userEvent.setup();
     await open(LEAD);

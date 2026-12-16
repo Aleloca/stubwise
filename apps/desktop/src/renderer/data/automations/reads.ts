@@ -79,7 +79,7 @@ function reaches(toId: string, fromId: string, seen = new Set<string>()): boolea
  * automazione» verso una che non esiste o che il proprietario non vede, o
  * che riavvia la stessa (A → … → A).
  */
-/** I campi personalizzati del progetto dallo stato, come `listCustomFields` (Wilco 4.1). */
+/** I campi personalizzati del progetto dallo stato, come `listCustomFields` (Sviluppo prodotti, fetta 4.1). */
 function storeCustomFields(projectId: string | null): AutomationCustomFields {
   if (!projectId) return { task: [], milestone: [] };
   const groups = state.customFieldGroups
@@ -111,7 +111,7 @@ export function configErrorsOf(a: Automation, flow: AutomationFlow, ownerId: str
       departmentRecipients(departmentId, projectId).length > 0,
     // Nella build app solo la fetta 1 (area 7): il resto è `not_available`.
     available: automationAvailability(),
-    // Wilco 4.1 (D3): i campi personalizzati del progetto sono dati dell'inizio.
+    // Sviluppo prodotti, fetta 4.1 (D3): i campi personalizzati del progetto sono dati dell'inizio.
     customFields: storeCustomFields(a.projectId),
     // Review D4: un tipo archiviato o un campo che il tipo non ha più si dicono.
     taskTypeFields: (id) => storeTaskTypeFields(a.projectId, id),

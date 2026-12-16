@@ -53,7 +53,7 @@ describe("OverviewPage — Stalled", () => {
       "MKX-7",
       "MKX-8",
       "MKX-3",
-      // Wilco 2: le fasi bloccate dall'approvazione MKX-13 sono ferme (le prime 5 righe).
+      // Sviluppo prodotti, fetta 2: le fasi bloccate dall'approvazione MKX-13 sono ferme (le prime 5 righe).
       "MKX-14",
     ]);
     const row = (code: string) => rows.find((r) => r.getAttribute("data-task-row") === code)!;
