@@ -106,6 +106,21 @@ describe("scrivere per chiave", () => {
     expect(res.json()).toMatchObject({ customFields: [] });
   });
 
+  it("Wilco 4.1 (P1): la creazione coi valori li scrive nella stessa transazione, con la storia; un valore che non va: niente traguardo", async () => {
+    const s = await setup();
+    const res = await as(lead, "POST", "/api/milestones", { projectId: s.projectId, name: "Con valori", customFields: [{ key: "owner", value: "Olga" }, { key: "budget", value: 300 }] });
+    expect(res.statusCode, res.body).toBe(201);
+    const created = milestoneWithCountsSchema.omit({ counts: true }).parse(res.json());
+    expect(Object.fromEntries(created.customFields.map((f) => [f.key, f.value]))).toEqual({ budget: 300, owner: "Olga" });
+    expect((await activity(lead, created.id)).length).toBeGreaterThan(0);
+    const bad = await as(lead, "POST", "/api/milestones", { projectId: s.projectId, name: "Sbagliato", customFields: [{ key: "budget", value: 1.234 }] });
+    expect(bad.statusCode, bad.body).toBe(400);
+    expect(bad.json()).toMatchObject({ code: "invalid_value" });
+    expect(await t.db.select().from(milestones).where(eq(milestones.name, "Sbagliato"))).toEqual([]);
+    // Una chiave dei tipi di task non è di un traguardo.
+    expect((await as(lead, "POST", "/api/milestones", { projectId: s.projectId, name: "Altro", customFields: [{ key: "giorni", value: 3 }] })).json()).toMatchObject({ code: "unknown_field" });
+  });
+
   it("tutto o niente; D2: la chiave di un gruppo di un tipo di task è unknown_field; un campo archiviato è field_archived", async () => {
     const s = await setup();
     for (const [entry, code] of [

@@ -69,6 +69,15 @@ export const AUTOMATION_F4_AVAILABILITY: AutomationAvailability = {
   triggers: [...AUTOMATION_F3_AVAILABILITY.triggers, "source"],
 };
 
+/**
+ * Wilco 4.1: in più l'inizio «traguardo creato» (D4). Il «crea task» ricco non
+ * è un passo nuovo: i suoi campi valgono dove vale il passo.
+ */
+export const AUTOMATION_W41_AVAILABILITY: AutomationAvailability = {
+  ...AUTOMATION_F4_AVAILABILITY,
+  triggers: [...AUTOMATION_F4_AVAILABILITY.triggers, "stubwise:milestone_created"],
+};
+
 /** La chiave di disponibilità di un inizio. */
 export const triggerKey = (t: AutomationTrigger): TriggerKey =>
   t.kind === "stubwise" ? `stubwise:${t.event}` : t.kind;

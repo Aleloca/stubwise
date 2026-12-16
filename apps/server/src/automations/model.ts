@@ -10,9 +10,9 @@ import {
   type Db,
   withCurrentProjectCode,
 } from "@stubwise/db";
-import { loadPlanWorld } from "@stubwise/notifications";
+import { automationCustomFieldsOf, loadPlanWorld } from "@stubwise/notifications";
 import {
-  AUTOMATION_F4_AVAILABILITY,
+  AUTOMATION_W41_AVAILABILITY,
   effectiveInstancePermissions,
   projectOf,
   validateFlow,
@@ -298,7 +298,9 @@ export async function configErrorsOf(db: Db | Tx, a: Pick<AutomationRecord, "pro
       return approversIn(world, ownerId, who, p).length > 0;
     },
     departmentSees: (departmentId, projectId) => world.departmentRecipients(departmentId, projectId).length > 0,
-    available: AUTOMATION_F4_AVAILABILITY,
+    available: AUTOMATION_W41_AVAILABILITY,
+    // Wilco 4.1 (D3): i campi personalizzati del progetto sono dati dell'inizio.
+    customFields: await automationCustomFieldsOf(db, a.projectId),
   });
   await startAutomationIssues(db, a, flow, ownerId, issues);
   visitSteps(flow.steps, (step, path) => {

@@ -1,5 +1,5 @@
 import { customFieldGroups, customFields, departmentMembers, milestones, projectAccess, projectAccessRowCounts, projectClients, projects, projectTaskTypes, roles, tickets, users, type Db } from "@stubwise/db";
-import type { ApprovalWho, PlanPerson, PlanWorld } from "@stubwise/shared";
+import type { ApprovalWho, AutomationCustomFields, PlanPerson, PlanWorld } from "@stubwise/shared";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { projectPermissionsByProject, userIsFullAdmin } from "./project-access.js";
 
@@ -229,4 +229,28 @@ export async function loadTaskRefs(
     companyLive: (p, id) => p === projectId && company?.id === id,
     taskFieldType: (p, t, key) => (p === projectId && t === type?.id ? (fieldTypes.get(key) ?? null) : null),
   };
+}
+
+/**
+ * I campi personalizzati del progetto come li vedono le automazioni (Wilco
+ * 4.1, D3): i campi vivi dei gruppi vivi, per bersaglio (i tipi di task e i
+ * traguardi), con le colonne di una tabella. Servono a validare i dati
+ * dell'inizio (`task.campi.*`, `traguardo.campi.*`) come il costruttore.
+ */
+export async function automationCustomFieldsOf(db: Db | Tx, projectId: string | null): Promise<AutomationCustomFields> {
+  if (!projectId) return { task: [], milestone: [] };
+  const rows = await db
+    .select({ key: customFields.key, label: customFields.label, type: customFields.type, config: customFields.config, appliesTo: customFieldGroups.appliesTo })
+    .from(customFields)
+    .innerJoin(customFieldGroups, eq(customFieldGroups.id, customFields.groupId))
+    .where(and(eq(customFields.projectId, projectId), isNull(customFields.archivedAt), isNull(customFieldGroups.archivedAt)))
+    .orderBy(asc(customFieldGroups.position), asc(customFields.position));
+  const out: AutomationCustomFields = { task: [], milestone: [] };
+  for (const r of rows) {
+    const columns = ((r.config as { columns?: { key: string; label: string; type: string; archived?: boolean }[] } | null)?.columns ?? [])
+      .filter((c) => !c.archived)
+      .map((c) => ({ key: c.key, label: c.label, type: c.type }));
+    (r.appliesTo === "milestone" ? out.milestone : out.task).push({ key: r.key, label: r.label, type: r.type, ...(r.type === "table" ? { columns } : {}) });
+  }
+  return out;
 }

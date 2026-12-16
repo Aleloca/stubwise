@@ -340,8 +340,11 @@ describe("GET /api/milestones/:id", () => {
 describe("PATCH /api/milestones/:id", () => {
   it("lotto 7, A7: chiudere un traguardo DALLA ROTTA dà il segnale `milestone_reached` alle automazioni, una volta per chiusura", async () => {
     const ms = (await createMilestone({ projectId, name: "segnale-ms" })).json() as MilestoneBody;
-    const signals = async () =>
+    const all = async () =>
       (await testDb.db.select({ kind: automationEvents.kind }).from(automationEvents).where(eq(automationEvents.objectId, ms.id))).map((r) => r.kind);
+    // Dalla Wilco 4.1 (0272) la creazione è un evento a sé, `milestone_created`.
+    expect(await all()).toEqual(["milestone_created"]);
+    const signals = async () => (await all()).filter((k) => k === "milestone_reached");
     expect(await signals()).toEqual([]);
     expect((await patchMilestone(ms.id, { status: "closed" })).statusCode).toBe(200);
     expect(await signals()).toEqual(["milestone_reached"]);

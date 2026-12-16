@@ -1,4 +1,6 @@
 import {
+  customFieldValueEntrySchema,
+  MAX_CUSTOM_VALUES_PATCH,
   milestoneCountsSchema,
   milestoneDraftSchema,
   milestonePatchSchema,
@@ -17,7 +19,7 @@ import { milestones, tickets, ticketStatusSql } from "@stubwise/db";
 import { apiError } from "../errors.js";
 import { authErrorResponses, errorSchema, isUniqueViolation } from "./shared.js";
 import { createMilestone, deleteMilestone } from "../services/milestones.js";
-import { customFieldValuesForMilestones, type ValueViewer } from "../services/custom-field-values.js";
+import { customFieldValuesForMilestones, CustomFieldValueError, valueErrorMessage, writeFieldValuesTx, type ValueViewer } from "../services/custom-field-values.js";
 import { registerPersonMask } from "../services/people-known.js";
 
 /** Le persone nelle risposte dei traguardi (Wilco 1d): chi ha scritto un valore o una bozza, l'autore di una voce della storia. */
@@ -37,7 +39,19 @@ const COMPLETED_STATUS = "done" satisfies z.infer<typeof ticketStatusSchema>;
  * creazione dalla UI aveva potuto divergere dal body atteso dal server senza
  * che nulla se ne accorgesse.
  */
-const createMilestoneBodySchema = milestoneDraftSchema;
+/**
+ * Wilco 4.1 (P1, decisione del maintainer): `customFields` facoltativo, i
+ * valori dei campi del traguardo scritti nella STESSA transazione della
+ * creazione (come `PATCH …/fields`: lock, persone e aziende, storia), così
+ * l'inizio «traguardo creato» delle automazioni li vede sempre. Additivo.
+ */
+const createMilestoneBodySchema = milestoneDraftSchema.extend({
+  customFields: z
+    .array(customFieldValueEntrySchema)
+    .max(MAX_CUSTOM_VALUES_PATCH)
+    .refine((v) => new Set(v.map((e) => e.key)).size === v.length, { message: "keys must be distinct" })
+    .optional(),
+});
 const updateMilestoneBodySchema = milestonePatchSchema;
 
 const listMilestonesQuerySchema = z.object({ projectId: z.uuid() });
@@ -163,7 +177,21 @@ export async function milestoneRoutes(instance: FastifyInstance): Promise<void> 
     async (request, reply) => {
       // La mutazione vive in `services/milestones.ts`: qui resta solo la
       // traduzione degli errori tipizzati in risposte HTTP.
-      const result = await createMilestone(app.db, request.body);
+      const { customFields, ...draft } = request.body;
+      let result: Awaited<ReturnType<typeof createMilestone>>;
+      try {
+        result = await app.db.transaction(async (tx) => {
+          const r = await createMilestone(tx, draft);
+          if (r.ok && customFields && customFields.length > 0) {
+            await writeFieldValuesTx(tx, request.user!.id, { kind: "milestone", id: r.milestone.id }, customFields);
+          }
+          return r;
+        });
+      } catch (error) {
+        // Un valore che non va: niente traguardo (tutto o niente, come la PATCH dei campi).
+        if (error instanceof CustomFieldValueError) return apiError(reply, 400, error.code, valueErrorMessage(error));
+        throw error;
+      }
       if (!result.ok) {
         if (result.error === "project_not_found") {
           return apiError(reply, 404, "project_not_found", "Project not found");
@@ -183,8 +211,9 @@ export async function milestoneRoutes(instance: FastifyInstance): Promise<void> 
           "A milestone with this name already exists in the project",
         );
       }
-      // Un traguardo appena nato non ha valori (D7).
-      return await reply.code(201).send({ ...toPublicMilestone(result.milestone), customFields: [] });
+      // Un traguardo appena nato ha i valori scritti con lui (P1), o nessuno.
+      const fields = customFields && customFields.length > 0 ? await fieldsOf(app.db, request.user!, result.milestone.id) : [];
+      return await reply.code(201).send({ ...toPublicMilestone(result.milestone), customFields: fields });
     },
   );
 
