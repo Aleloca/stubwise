@@ -371,7 +371,6 @@ export * from "./net/public-address.js";
 export * from "./net/public-https.js";
 export { publishWebhookDisabled } from "./api-key-webhook-notice.js";
 export {
-  agentUserId,
   applyTaskPatch,
   assertNotBlocked,
   BlockedByOpenError,

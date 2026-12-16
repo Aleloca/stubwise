@@ -14,8 +14,6 @@ import { visibleTasksCondition, type TaskViewer } from "./task-view.js";
  * nomina il bloccante solo a chi lo vede (D8).
  */
 
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
-
 /** Un errore del blocco: quello tipato della verifica, o quello del trigger (SW409). */
 export function asBlocked(error: unknown, ticketId: string | null = null): BlockedByOpenError | null {
   if (error instanceof BlockedByOpenError) return error;

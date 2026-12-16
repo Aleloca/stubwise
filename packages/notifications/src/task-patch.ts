@@ -4,6 +4,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DbOrTx } from "./dispatch.js";
 import type { TicketActivityChange } from "./format.js";
 import { projectPermissionsOfUser } from "./project-access.js";
+import { agentUserId } from "./product-docs-write.js";
 import { publishNotification } from "./publish.js";
 import { addTaskTypeChange, taskTypeColumns } from "./task-types.js";
 import { publishTaskAssigned } from "./ticket-create.js";
@@ -18,12 +19,6 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
  * usa anche il worker, per il passo «aggiorna task» delle automazioni. Il
  * server la ri-esporta: nessuna rotta cambia, uno scrittore solo.
  */
-
-/** L'utente di sistema «Claude» (migrazione 0125), o null su un DB senza. Uno per istanza. */
-export async function agentUserId(db: Db | Tx): Promise<string | null> {
-  const [row] = await db.select({ id: users.id }).from(users).where(eq(users.isAgent, true)).limit(1);
-  return row?.id ?? null;
-}
 
 /** `display_name` se c'è, altrimenti la parte locale dell'email. */
 export function personName(row: { email: string; displayName: string | null }): string {

@@ -1,6 +1,5 @@
-import { users, type Db } from "@stubwise/db";
+import type { Db } from "@stubwise/db";
 import type { FastifyBaseLogger, FastifyInstance } from "fastify";
-import { eq } from "drizzle-orm";
 import { projectPermissionsFor } from "../auth/access.js";
 import { publicUrlOrUndefined } from "../ingest/shared.js";
 import { startRun } from "./jobs.js";

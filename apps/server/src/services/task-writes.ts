@@ -8,21 +8,16 @@ import {
   projectClients,
   projectStatuses,
   projects,
-  ticketEvents,
   ticketFollowers,
   tickets,
-  users,
   type Db, ticketColumns } from "@stubwise/db";
 import {
   effortFromSize,
   compareWeeks,
   currentIsoWeek,
   isoWeekToMonday,
-  mondayToIsoWeek,
   planBlock,
-  planRecipientsOf,
   ticketTypeFor,
-  uiTypeOf,
   type NewTaskBody,
   type TaskPatch,
   type TaskViewData,
@@ -31,15 +26,13 @@ import { and, asc, eq, inArray, notInArray, sql, isNull } from "drizzle-orm";
 import { applyTaskPatch, canUserSeeTicket, effectiveWeekOf, follow, projectViewerIds, StartAfterDueError, TaskTypeGoneError, taskTypeWrite } from "@stubwise/notifications";
 // La modifica di una task sta in `@stubwise/notifications` (fetta 4.2 dello sviluppo prodotti, D7): la usa anche il worker.
 export { applyTaskPatch };
-import { projectIdsWithPermission, projectPermissionsFor, projectPermissionsOfUser } from "../auth/access.js";
+import { projectIdsWithPermission, projectPermissionsFor } from "../auth/access.js";
 import { backlogVisibleSql } from "./backlog-visibility.js";
 import { closeRefineSessionForItem } from "./backlog-refine.js";
 import { createTicket, type Ticket } from "../db/tickets.js";
-import { assigneeState, descriptionUpdate, diffTicketEvents } from "./tickets.js";
+import { assigneeState } from "./tickets.js";
 import { loadTaskViews, visibleTasksCondition, type TaskViewer } from "./task-view.js";
-import { asBlocked, assertNotBlocked, blockedMessage, visibleBlockerCode } from "./task-blocks.js";
-import { personName } from "./people.js";
-import { notifyTaskActivity, notifyTaskPeople } from "./task-notify.js";
+import { asBlocked, blockedMessage, visibleBlockerCode } from "./task-blocks.js";
 import { agentUserId, claudeAssignGuard, startClaudeRuns, type ClaudeStartOptions } from "./claude-assign.js";
 import { linkMessage, messageLinkable } from "../chat/links.js";
 import { inheritedClientOfRequest } from "./project-client-refs.js";
