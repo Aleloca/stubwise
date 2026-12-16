@@ -17,7 +17,7 @@ let n = 1;
 
 beforeAll(async () => {
   t = await startTestDb();
-  [{ id: projectId }] = (await t.db.insert(projects).values({ name: "W4", slug: `w4-${randomUUID().slice(0, 6)}`, ingestionKey: randomUUID() }).returning()) as [{ id: string }];
+  projectId = (await t.db.insert(projects).values({ name: "W4", slug: `w4-${randomUUID().slice(0, 6)}`, ingestionKey: randomUUID() }).returning())[0]!.id;
   const [g] = await t.db.insert(customFieldGroups).values({ projectId, name: "G", appliesTo: "milestone", position: 1 }).returning();
   fieldId = (await t.db.insert(customFields).values({ projectId, groupId: g!.id, key: "k", label: "Campo", type: "text", position: 1 }).returning())[0]!.id;
 }, 400_000);

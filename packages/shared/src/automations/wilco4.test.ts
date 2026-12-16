@@ -72,7 +72,7 @@ describe("i dati in uscita di «crea task» (D2)", () => {
     const first = start();
     expect(first.effects).toHaveLength(1);
     expect(first.effects[0]!.kind).toBe("createTask");
-    expect((first.effects[0] as { args: { dueDate: unknown } }).args.dueDate).toEqual({ anchor: "2027-01-01T08:00:00Z", days: 7 });
+    expect((first.effects[0] as unknown as { args: { dueDate: unknown } }).args.dueDate).toEqual({ anchor: "2027-01-01T08:00:00Z", days: 7 });
     const second = advance(first.state, { kind: "effect_result", ok: true, codes: ["WIL-1"], fields: { id: "t1", codice: "WIL-1", scadenza: "2027-01-08" } });
     expect(second.state.vars).toMatchObject({ "fase1.id": "t1", "fase1.codice": "WIL-1", "fase1.scadenza": "2027-01-08" });
     const args = (second.effects[0] as { args: Record<string, unknown> }).args;
