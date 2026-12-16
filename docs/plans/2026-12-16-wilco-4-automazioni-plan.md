@@ -96,10 +96,22 @@ nelle automazioni».
 - **La disponibilità** dei passi per build: `AUTOMATION_F4_AVAILABILITY` nel
   server, `featureIntegrated("automations-f4")` nel desktop.
 
-## Scelte da decidere (D1…D16), con la mia raccomandazione
+## Scelte (D1…D16) — decise il 16 dic 2026
 
-Le scelte **di prodotto** che il design non decide sono marcate **[P]**: vanno
-al maintainer. Le altre sono tecniche.
+46 ha approvato D1–D16 come proposte. Le quattro scelte di prodotto **[P]**
+le ha decise il maintainer:
+
+- **P1 (D4): sì.** `POST /api/milestones` accetta `customFields` (additivo),
+  scritti nella STESSA transazione della creazione, con le regole di scrittura
+  dei campi (lock, verifica di persone e aziende, storia).
+- **P2 (D5): giorni di calendario.**
+- **P3 (D10): SENZA scadenza.** «Chiedi una decisione» non ha `maxDays`:
+  l'esecuzione aspetta finché qualcuno risponde, la decisione è ritirata o
+  l'esecuzione è fermata. `decisione.arrivata = false` solo se ritirata.
+- **P4 (D11): «ha deciso» = la persona che ha risposto**, con l'indicazione
+  che la voce l'ha scritta l'automazione.
+
+Il testo sotto è quello della proposta, corretto dove le risposte lo cambiano.
 
 - **D1 · Due PR, non una.**
   - Consiglio: **4.1** = dati dell'inizio e filtri, «traguardo creato»,
@@ -152,13 +164,12 @@ al maintainer. Le altre sono tecniche.
     usato nello stesso batch), trigger `milestones` AFTER INSERT, **tranne un
     traguardo nato chiuso** (la regola della 0256). Payload: nome, data. I
     campi si compongono al consumo, come gli altri.
-  - **[P] I valori dei campi alla creazione.** Il consumatore legge i valori
-    che ci sono quando consuma: se l'app Wilco crea il traguardo e poi scrive
-    i campi in due chiamate, l'inizio può vederli o no. Consiglio: `POST
-    /api/milestones` accetta `customFields` (additivo, nella stessa
-    transazione della creazione), così l'inizio li vede sempre; documentato
-    nell'invariante. Alternativa: nessun cambio, e i flussi Wilco non filtrano
-    sui campi del prodotto alla creazione.
+  - **I valori dei campi alla creazione (P1, deciso: sì).** `POST
+    /api/milestones` accetta `customFields` (additivo), scritti nella stessa
+    transazione della creazione con lo scrittore dei campi (lock M → F,
+    verifica di persone e aziende, storia in `milestone_events`): l'inizio li
+    vede sempre. Un valore non valido fa fallire la creazione intera (400
+    coi codici di oggi). Documentato nell'invariante.
 
 - **D5 · Date relative.**
   - Consiglio: `startDate` e `dueDate` di «crea task» e «aggiorna task»
@@ -167,9 +178,8 @@ al maintainer. Le altre sono tecniche.
     Europe/Rome (la stessa regola della settimana). `dueInDays` resta (vuol
     dire `{ from: "now", days }`). Inizio dopo la scadenza → il passo fallisce
     `start_after_due`, come la rotta. Un'ancora vuota → `bad_date`.
-  - **[P] Giorni di calendario o lavorativi.** Consiglio: di calendario (le
-    durate del prototipo Wilco sono settimane intere); i lavorativi semmai
-    dopo, come opzione del passo.
+  - **Giorni di calendario (P2, deciso).** I lavorativi, se serviranno, come
+    opzione del passo in un'altra fetta.
 
 - **D6 · `createTask` ricco, in UNA transazione e UNO scrittore.**
   - Campi nuovi del passo: `as`, `taskTypeId` (un tipo del progetto),
@@ -225,7 +235,7 @@ al maintainer. Le altre sono tecniche.
 - **D10 · «Chiedi una decisione» (`askDecision`).**
   - Passo: task (chiave), a chi (`PersonTarget`, mai Claude, deve vedere la
     task: si risolve ORA come chi approva), domanda e opzioni (modelli),
-    `maxDays`, approvazione facoltativa come ogni azione.
+    approvazione facoltativa come ogni azione. **Nessuna scadenza** (P3).
   - Effetto: una riga `decision_requests` con `asked_by` = il proprietario e
     la colonna nuova `automation_run_id` (`ON DELETE SET NULL`); gli avvisi di
     oggi (`decision.requested`, follower). Lo scrittore di `askDecision` va
@@ -238,16 +248,33 @@ al maintainer. Le altre sono tecniche.
     API, MCP) senza che il server tocchi il motore.
   - Dati scritti a ogni attesa (come R-J2): `decisione.arrivata` (booleano),
     `decisione.risposta` (il testo dell'opzione o il testo libero),
-    `decisione.da` (persona). Scaduta o ritirata: `false` e vuoti.
+    `decisione.da` (persona). Ritirata: `false` e vuoti (l'unico caso).
+  - **L'attesa senza scadenza (P3), controllata contro tetti e pulizie:**
+    - `due_at` dell'esecuzione va a **NULL** (non resta il valore di prima):
+      `claimRuns` prende le `waiting_event` con `due_at < adesso`, quindi un
+      `due_at` vecchio la farebbe riprendere a ogni giro, in un ciclo senza
+      fine. Con NULL la muovono solo gli input (la risposta, il ritiro, i
+      controlli). Nel motore l'attesa non ha `until`: l'input `time` la ignora.
+    - Il tetto di 100 esecuzioni aperte per automazione (`MAX_ACTIVE_RUNS`,
+      consumatore e «avvia un'altra») conta `running`, `waiting_approval`,
+      `waiting_project`, `suspended`: **non** `waiting_event`. Un'attesa
+      infinita non lo consuma (come oggi un `wait`). Nessun cambio.
+    - Le potature non la toccano: `pruneFinishedRuns` solo le finite da 90
+      giorni, `pruneConsumedInputs` solo gli input consumati, gli eventi
+      consumati dopo 7 giorni. La lease (5′) vale solo mentre si muove.
+    - **Un buco da chiudere**: `decision_requests.ticket_id` è `ON DELETE
+      CASCADE`. Eliminare la task cancella la decisione senza
+      `withdrawn_at`, e l'esecuzione aspetterebbe per sempre. Il trigger della
+      sveglia scatta anche AFTER DELETE di una riga aperta con
+      `automation_run_id`, e vale come ritiro (`arrivata = false`).
+    - Chi deve decidere viene disattivato o lascia il progetto: la decisione
+      resta aperta, come oggi per una fatta da una persona. Il proprietario la
+      ritira o ferma l'esecuzione; la pagina dell'esecuzione dice chi aspetta.
   - Un'esecuzione annullata, fallita o finita con una decisione aperta la
     **ritira** (stessa transazione del cambio di stato nell'esecutore).
   - La card d'inbox e la decisione nella task dicono «chiesta
     dall'automazione `<codice> #n`»: si **deriva a lettura** da
     `automation_run_id` (la regola delle card), mai scritto nell'evento.
-  - **[P] `maxDays`.** Consiglio: obbligatorio, da 1 a 90 giorni, come
-    l'attesa (un'esecuzione non resta aperta per sempre, e il tetto di 100
-    esecuzioni aperte per automazione conta). Alternativa: facoltativo, senza
-    scadenza.
 
 - **D11 · «Registra decisione» (`recordDecision`).**
   - Passo: titolo, decisione, contesto, conseguenze (modelli con `{{…}}`),
@@ -265,9 +292,9 @@ al maintainer. Le altre sono tecniche.
     test sul sorgente che il passo non importi esecutori.
   - Nel registro si legge «registrata dall'automazione `<codice> #n`» (derivato
     da `source_ref`).
-  - **[P] Chi «ha deciso».** Consiglio: la persona che ha risposto (l'autore
-    vero della scelta), con l'automazione come origine. Alternativa: nessuno
-    (`decided_by` null), come le chiusure automatiche.
+  - **Chi «ha deciso» (P4, deciso):** la persona che ha risposto
+    (`decided_by_user_id`), con l'indicazione che la voce l'ha scritta
+    l'automazione (derivata da `source = 'automation'` e `source_ref`).
 
 - **D12 · «Aggiorna task» (`updateTask`).**
   - Passo: task (chiave), e uno o più fra stato (uno stato del progetto, per
@@ -329,7 +356,7 @@ al maintainer. Le altre sono tecniche.
 - `apps/worker/src/automations/effects.ts` (`createTask` ricco), `consumer.ts`.
 - `apps/server`: `custom-field-values.ts` ri-esporta; `automations/model.ts`
   (disponibilità), `examples.ts` (esempi di `milestone_created`); `POST
-  /api/milestones` con `customFields` (se [P] di D4 dice sì) e
+  /api/milestones` con `customFields` (P1) e
   `docs/api/changes.json`.
 - `apps/desktop`: `data/automations/` (prototipo: effetti, piani, esempi,
   eventi del traguardo creato), `pages/automations/builder/` (inizio, campi
@@ -395,8 +422,10 @@ al maintainer. Le altre sono tecniche.
 
 ### 4.2
 
-1. **Migrazione 0273.** Test: la sveglia sull'answer e sul withdraw, e niente
-   per una decisione senza esecuzione; il CHECK con `automation`.
+1. **Migrazione 0273.** Test: la sveglia sulla risposta, sul ritiro e sulla
+   cancellazione della task (cascata), e niente per una decisione senza
+   esecuzione; il CHECK con `automation`; lo schema di prima che rifiuta una
+   voce `automation` (la prova del rollback).
 2. **Spostamenti** di `askDecision` e `applyTaskPatch`: i test del server
    verdi senza modifiche.
 3. **Motore**: l'attesa della decisione, i dati `decisione.*` a ogni attesa,
@@ -427,14 +456,58 @@ funzione dei webhook ridefinita è compatibile col server vecchio.
 
 **4.2** — migrazione 0273 (due colonne, un trigger, un CHECK allargato).
 Backup, nessuna esecuzione dei passi nuovi in corso, **server → worker →
-caddy**. Rollback: **non sicuro finché esistono** righe di
-`project_decisions` con `source = 'automation'` (lo schema di lettura del
-server vecchio va verificato nel Task 4.2-5: se è un `z.enum` chiuso, il
-registro va in 500) e esecuzioni in attesa di una decisione. Prima: pausa
-delle automazioni coi passi nuovi, ritiro delle decisioni aperte delle
-esecuzioni, la query delle voci `automation` (da decidere con 46 se tenerle
-come `manual` o accettare il 500 per il tempo del rollback). Le voci del
-deploy-log le scrive 46; io gli passo le query.
+caddy**.
+
+Rollback: **NON sicuro finché esistono voci `source = 'automation'`**.
+Verificato nel codice di oggi (16 dic 2026), cioè quello del server a cui si
+tornerebbe:
+
+- `GET /api/projects/:projectId/decisions` (`apps/server/src/routes/projects.ts`)
+  risponde con `z.array(projectDecisionSchema)`, e `source` è
+  `decisionSourceSchema`, uno `z.enum` CHIUSO
+  (`packages/shared/src/schemas/project.ts`), senza `readerSchema`.
+- In produzione il serializzatore è `serializerCompiler` di
+  `fastify-type-provider-zod` 6.1.0: fa `safeParse` della risposta e, se
+  fallisce, lancia `ResponseSerializationError`. L'error handler la risponde
+  500 generico.
+- Quindi **basta UNA voce `automation` in un progetto perché tutto il registro
+  di quel progetto vada in 500** sul server vecchio: pagina del registro,
+  MCP (`list_decisions`, azione `decisions.log`), e ogni lettura che passa da
+  quella rotta. Il filtro `?source=automation` sarebbe un 400, il meno.
+- Il Task 4.2-1 lo fissa con un test: una riga `automation` parsata con lo
+  schema di prima fallisce, con quello nuovo passa.
+
+La query di conteggio, prima di scendere:
+
+```sql
+select p.code, count(*) as voci
+from project_decisions d join projects p on p.id = d.project_id
+where d.source = 'automation'
+group by p.code order by p.code;
+```
+
+Se il conteggio non è zero, le strade sono due (sceglie 46 nella voce del
+deploy-log): tenere il 500 sul registro di quei progetti per la durata del
+rollback, oppure riscrivere quelle voci come `manual` (il testo resta,
+`source_ref` conserva l'origine) e rimetterle `automation` dopo la risalita:
+
+```sql
+update project_decisions set source = 'manual'
+where source = 'automation';  -- source_ref.automationRunId resta: la risalita le ritrova
+```
+
+Inoltre, prima di scendere: pausa delle automazioni coi passi nuovi; le
+esecuzioni in attesa di una decisione si annullano (le decisioni aperte si
+ritirano con loro). Conteggio:
+
+```sql
+select count(*) from automation_runs where waiting_decision_id is not null
+  and status in ('waiting_event', 'suspended');
+```
+
+Un worker vecchio con un'esecuzione ferma su un passo nuovo risponde
+`not_available` e la fa fallire: non scrive niente. Le voci del deploy-log le
+scrive 46; queste sono le query.
 
 ## Review focus
 
