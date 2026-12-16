@@ -1870,6 +1870,13 @@
       "when": 1807920000000,
       "tag": "0272_automation_milestone_created",
       "breakpoints": true
+    },
+    {
+      "idx": 273,
+      "version": "7",
+      "when": 1808006400000,
+      "tag": "0273_automation_decisions",
+      "breakpoints": true
     }
   ]
 }
