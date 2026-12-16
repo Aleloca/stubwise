@@ -15,6 +15,7 @@ import type { Milestone, Person, ProjectStatus, Task, TaskPatch, TaskSize } from
 import { addWeeks, currentWeek, shortWeekIn, weekLabel } from "../../domain/weeks";
 import i18n from "../../i18n";
 import { MenuGroup, RadioItem } from "../../tasks-ui/Menu";
+import { PROJECT_COMPANY_ROLES, type ProjectCompanyRole } from "@stubwise/shared";
 import { Avatar, PersonChip, personName } from "../../tasks-ui/PersonChip";
 import { FamilySign, StatusLabel } from "../../tasks-ui/StatusLabel";
 import { useToast } from "../../tasks-ui/Toast";
@@ -145,28 +146,61 @@ export function WeekOptions({
   );
 }
 
-/** I clienti di progetto VIVI fra cui scegliere (4 dic 2026); «No client» lo toglie. */
+/**
+ * Le aziende VIVE del progetto fra cui scegliere (4 dic 2026; Wilco 3: coi
+ * ruoli). «Nessuna azienda» la toglie. Il ruolo si vede sempre accanto al nome
+ * (review della #221, D5); con più ruoli fra le aziende, raggruppate per il
+ * PRIMO (l'ordine canonico). Dà da sé i suoi gruppi, al primo livello del menu:
+ * chi la usa non la avvolge in un altro `MenuGroup` (niente gruppi annidati).
+ */
 export function ClientOptions({
   clients,
   current,
   onPick,
 }: {
-  clients: { id: string; name: string }[];
+  clients: { id: string; name: string; roles?: readonly ProjectCompanyRole[] }[];
   current?: string | null;
   onPick: (clientId: string | null) => void;
 }) {
   const { t } = useTranslation();
+  const item = (c: (typeof clients)[number]) => (
+    <RadioItem key={c.id} checked={c.id === current} onSelect={() => onPick(c.id)}>
+      <span className="min-w-0 truncate" title={c.name}>
+        {c.name}
+      </span>
+      {(c.roles ?? ["client"]).length > 0 && (
+        <span data-company-roles className="ml-auto shrink-0 pl-2 text-xs text-ink-muted">
+          {(c.roles ?? ["client"]).map((r) => t(`clients.roles.${r}`)).join(" · ")}
+        </span>
+      )}
+    </RadioItem>
+  );
+  // Il primo ruolo NOTO; un'azienda coi soli ruoli che l'app non conosce va in un gruppo a parte, senza intestazione.
+  const first = (c: (typeof clients)[number]) => (c.roles === undefined ? "client" : c.roles[0]);
+  const groups: { role: ProjectCompanyRole | null; items: typeof clients }[] = [
+    ...PROJECT_COMPANY_ROLES.map((role) => ({ role, items: clients.filter((c) => first(c) === role) })),
+    { role: null, items: clients.filter((c) => first(c) === undefined) },
+  ].filter((g) => g.items.length > 0);
+  const none = (
+    <RadioItem checked={!current} onSelect={() => onPick(null)}>
+      <span className="text-ink-muted">{t("clients.field.none")}</span>
+    </RadioItem>
+  );
+  // Un solo ruolo fra tutte: un gruppo solo, senza intestazione.
+  if (groups.length <= 1)
+    return (
+      <MenuGroup>
+        {none}
+        {clients.map(item)}
+      </MenuGroup>
+    );
   return (
     <>
-      <RadioItem checked={!current} onSelect={() => onPick(null)}>
-        <span className="text-ink-muted">{t("clients.field.none")}</span>
-      </RadioItem>
-      {clients.map((c) => (
-        <RadioItem key={c.id} checked={c.id === current} onSelect={() => onPick(c.id)}>
-          <span className="min-w-0 truncate" title={c.name}>
-            {c.name}
-          </span>
-        </RadioItem>
+      <MenuGroup>{none}</MenuGroup>
+      {groups.map((g) => (
+        <MenuGroup key={g.role ?? "other"} label={g.role ? t(`clients.roles.${g.role}`) : undefined}>
+          {g.items.map(item)}
+        </MenuGroup>
       ))}
     </>
   );

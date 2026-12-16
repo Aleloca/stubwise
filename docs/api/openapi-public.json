@@ -31883,6 +31883,18 @@
                         "maxItems": 200,
                         "type": "array"
                       },
+                      "clientRoles": {
+                        "items": {
+                          "enum": [
+                            "client",
+                            "supplier",
+                            "partner"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 200,
+                        "type": "array"
+                      },
                       "departmentIds": {
                         "items": {
                           "maxLength": 100,
@@ -32593,6 +32605,18 @@
                         "items": {
                           "maxLength": 100,
                           "minLength": 1,
+                          "type": "string"
+                        },
+                        "maxItems": 200,
+                        "type": "array"
+                      },
+                      "clientRoles": {
+                        "items": {
+                          "enum": [
+                            "client",
+                            "supplier",
+                            "partner"
+                          ],
                           "type": "string"
                         },
                         "maxItems": 200,
@@ -58923,6 +58947,15 @@
                             ],
                             "default": null
                           },
+                          "roles": {
+                            "default": [
+                              "client"
+                            ],
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
                           "rootFolderId": {
                             "format": "uuid",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -58935,6 +58968,7 @@
                           "name",
                           "responsibleUserId",
                           "rootFolderId",
+                          "roles",
                           "archivedAt",
                           "createdAt",
                           "contacts"
@@ -59126,6 +59160,12 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "roles": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
                   }
                 },
                 "required": [
@@ -59225,6 +59265,15 @@
                       ],
                       "default": null
                     },
+                    "roles": {
+                      "default": [
+                        "client"
+                      ],
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
                     "rootFolderId": {
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -59237,6 +59286,7 @@
                     "name",
                     "responsibleUserId",
                     "rootFolderId",
+                    "roles",
                     "archivedAt",
                     "createdAt",
                     "contacts"
@@ -59408,6 +59458,12 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "roles": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
                   }
                 },
                 "type": "object"
@@ -59504,6 +59560,15 @@
                       ],
                       "default": null
                     },
+                    "roles": {
+                      "default": [
+                        "client"
+                      ],
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
                     "rootFolderId": {
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -59516,6 +59581,7 @@
                     "name",
                     "responsibleUserId",
                     "rootFolderId",
+                    "roles",
                     "archivedAt",
                     "createdAt",
                     "contacts"
@@ -59754,6 +59820,15 @@
                       ],
                       "default": null
                     },
+                    "roles": {
+                      "default": [
+                        "client"
+                      ],
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
                     "rootFolderId": {
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -59766,6 +59841,7 @@
                     "name",
                     "responsibleUserId",
                     "rootFolderId",
+                    "roles",
                     "archivedAt",
                     "createdAt",
                     "contacts"
@@ -60031,6 +60107,15 @@
                       ],
                       "default": null
                     },
+                    "roles": {
+                      "default": [
+                        "client"
+                      ],
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
                     "rootFolderId": {
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -60043,6 +60128,7 @@
                     "name",
                     "responsibleUserId",
                     "rootFolderId",
+                    "roles",
                     "archivedAt",
                     "createdAt",
                     "contacts"
@@ -67793,6 +67879,14 @@
                                                   "type": "object"
                                                 },
                                                 "type": "array"
+                                              },
+                                              "role": {
+                                                "enum": [
+                                                  "client",
+                                                  "supplier",
+                                                  "partner"
+                                                ],
+                                                "type": "string"
                                               }
                                             },
                                             "type": "object"
@@ -67819,7 +67913,8 @@
                                               "choice",
                                               "multi_choice",
                                               "link",
-                                              "person"
+                                              "person",
+                                              "company"
                                             ],
                                             "type": "string"
                                           }
@@ -67872,6 +67967,14 @@
                                         "type": "object"
                                       },
                                       "type": "array"
+                                    },
+                                    "role": {
+                                      "enum": [
+                                        "client",
+                                        "supplier",
+                                        "partner"
+                                      ],
+                                      "type": "string"
                                     }
                                   },
                                   "type": "object"
@@ -67918,7 +68021,8 @@
                                     "multi_choice",
                                     "link",
                                     "person",
-                                    "table"
+                                    "table",
+                                    "company"
                                   ],
                                   "type": "string"
                                 }
@@ -68168,6 +68272,21 @@
                                   },
                                   "maxItems": 200,
                                   "type": "array"
+                                },
+                                "role": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "client",
+                                        "supplier",
+                                        "partner"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "type": "object"
@@ -68197,7 +68316,8 @@
                                 "choice",
                                 "multi_choice",
                                 "link",
-                                "person"
+                                "person",
+                                "company"
                               ],
                               "type": "string"
                             }
@@ -68243,6 +68363,21 @@
                         },
                         "maxItems": 200,
                         "type": "array"
+                      },
+                      "role": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "client",
+                              "supplier",
+                              "partner"
+                            ],
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "type": "object"
@@ -68276,7 +68411,8 @@
                       "multi_choice",
                       "link",
                       "person",
-                      "table"
+                      "table",
+                      "company"
                     ],
                     "type": "string"
                   }
@@ -68364,6 +68500,14 @@
                                       "type": "object"
                                     },
                                     "type": "array"
+                                  },
+                                  "role": {
+                                    "enum": [
+                                      "client",
+                                      "supplier",
+                                      "partner"
+                                    ],
+                                    "type": "string"
                                   }
                                 },
                                 "type": "object"
@@ -68390,7 +68534,8 @@
                                   "choice",
                                   "multi_choice",
                                   "link",
-                                  "person"
+                                  "person",
+                                  "company"
                                 ],
                                 "type": "string"
                               }
@@ -68443,6 +68588,14 @@
                             "type": "object"
                           },
                           "type": "array"
+                        },
+                        "role": {
+                          "enum": [
+                            "client",
+                            "supplier",
+                            "partner"
+                          ],
+                          "type": "string"
                         }
                       },
                       "type": "object"
@@ -68489,7 +68642,8 @@
                         "multi_choice",
                         "link",
                         "person",
-                        "table"
+                        "table",
+                        "company"
                       ],
                       "type": "string"
                     }
@@ -68777,6 +68931,14 @@
                                             "type": "object"
                                           },
                                           "type": "array"
+                                        },
+                                        "role": {
+                                          "enum": [
+                                            "client",
+                                            "supplier",
+                                            "partner"
+                                          ],
+                                          "type": "string"
                                         }
                                       },
                                       "type": "object"
@@ -68803,7 +68965,8 @@
                                         "choice",
                                         "multi_choice",
                                         "link",
-                                        "person"
+                                        "person",
+                                        "company"
                                       ],
                                       "type": "string"
                                     }
@@ -68856,6 +69019,14 @@
                                   "type": "object"
                                 },
                                 "type": "array"
+                              },
+                              "role": {
+                                "enum": [
+                                  "client",
+                                  "supplier",
+                                  "partner"
+                                ],
+                                "type": "string"
                               }
                             },
                             "type": "object"
@@ -68902,7 +69073,8 @@
                               "multi_choice",
                               "link",
                               "person",
-                              "table"
+                              "table",
+                              "company"
                             ],
                             "type": "string"
                           }
@@ -69246,6 +69418,14 @@
                                                   "type": "object"
                                                 },
                                                 "type": "array"
+                                              },
+                                              "role": {
+                                                "enum": [
+                                                  "client",
+                                                  "supplier",
+                                                  "partner"
+                                                ],
+                                                "type": "string"
                                               }
                                             },
                                             "type": "object"
@@ -69272,7 +69452,8 @@
                                               "choice",
                                               "multi_choice",
                                               "link",
-                                              "person"
+                                              "person",
+                                              "company"
                                             ],
                                             "type": "string"
                                           }
@@ -69325,6 +69506,14 @@
                                         "type": "object"
                                       },
                                       "type": "array"
+                                    },
+                                    "role": {
+                                      "enum": [
+                                        "client",
+                                        "supplier",
+                                        "partner"
+                                      ],
+                                      "type": "string"
                                     }
                                   },
                                   "type": "object"
@@ -69371,7 +69560,8 @@
                                     "multi_choice",
                                     "link",
                                     "person",
-                                    "table"
+                                    "table",
+                                    "company"
                                   ],
                                   "type": "string"
                                 }
@@ -69708,6 +69898,14 @@
                                             "type": "object"
                                           },
                                           "type": "array"
+                                        },
+                                        "role": {
+                                          "enum": [
+                                            "client",
+                                            "supplier",
+                                            "partner"
+                                          ],
+                                          "type": "string"
                                         }
                                       },
                                       "type": "object"
@@ -69734,7 +69932,8 @@
                                         "choice",
                                         "multi_choice",
                                         "link",
-                                        "person"
+                                        "person",
+                                        "company"
                                       ],
                                       "type": "string"
                                     }
@@ -69787,6 +69986,14 @@
                                   "type": "object"
                                 },
                                 "type": "array"
+                              },
+                              "role": {
+                                "enum": [
+                                  "client",
+                                  "supplier",
+                                  "partner"
+                                ],
+                                "type": "string"
                               }
                             },
                             "type": "object"
@@ -69833,7 +70040,8 @@
                               "multi_choice",
                               "link",
                               "person",
-                              "table"
+                              "table",
+                              "company"
                             ],
                             "type": "string"
                           }
@@ -70145,6 +70353,14 @@
                                             "type": "object"
                                           },
                                           "type": "array"
+                                        },
+                                        "role": {
+                                          "enum": [
+                                            "client",
+                                            "supplier",
+                                            "partner"
+                                          ],
+                                          "type": "string"
                                         }
                                       },
                                       "type": "object"
@@ -70171,7 +70387,8 @@
                                         "choice",
                                         "multi_choice",
                                         "link",
-                                        "person"
+                                        "person",
+                                        "company"
                                       ],
                                       "type": "string"
                                     }
@@ -70224,6 +70441,14 @@
                                   "type": "object"
                                 },
                                 "type": "array"
+                              },
+                              "role": {
+                                "enum": [
+                                  "client",
+                                  "supplier",
+                                  "partner"
+                                ],
+                                "type": "string"
                               }
                             },
                             "type": "object"
@@ -70270,7 +70495,8 @@
                               "multi_choice",
                               "link",
                               "person",
-                              "table"
+                              "table",
+                              "company"
                             ],
                             "type": "string"
                           }
@@ -70602,6 +70828,14 @@
                                             "type": "object"
                                           },
                                           "type": "array"
+                                        },
+                                        "role": {
+                                          "enum": [
+                                            "client",
+                                            "supplier",
+                                            "partner"
+                                          ],
+                                          "type": "string"
                                         }
                                       },
                                       "type": "object"
@@ -70628,7 +70862,8 @@
                                         "choice",
                                         "multi_choice",
                                         "link",
-                                        "person"
+                                        "person",
+                                        "company"
                                       ],
                                       "type": "string"
                                     }
@@ -70681,6 +70916,14 @@
                                   "type": "object"
                                 },
                                 "type": "array"
+                              },
+                              "role": {
+                                "enum": [
+                                  "client",
+                                  "supplier",
+                                  "partner"
+                                ],
+                                "type": "string"
                               }
                             },
                             "type": "object"
@@ -70727,7 +70970,8 @@
                               "multi_choice",
                               "link",
                               "person",
-                              "table"
+                              "table",
+                              "company"
                             ],
                             "type": "string"
                           }
@@ -70981,6 +71225,21 @@
                                   },
                                   "maxItems": 200,
                                   "type": "array"
+                                },
+                                "role": {
+                                  "anyOf": [
+                                    {
+                                      "enum": [
+                                        "client",
+                                        "supplier",
+                                        "partner"
+                                      ],
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "type": "object"
@@ -71010,7 +71269,8 @@
                                 "choice",
                                 "multi_choice",
                                 "link",
-                                "person"
+                                "person",
+                                "company"
                               ],
                               "type": "string"
                             }
@@ -71056,6 +71316,21 @@
                         },
                         "maxItems": 200,
                         "type": "array"
+                      },
+                      "role": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "client",
+                              "supplier",
+                              "partner"
+                            ],
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
                       }
                     },
                     "type": "object"
@@ -71147,6 +71422,14 @@
                                       "type": "object"
                                     },
                                     "type": "array"
+                                  },
+                                  "role": {
+                                    "enum": [
+                                      "client",
+                                      "supplier",
+                                      "partner"
+                                    ],
+                                    "type": "string"
                                   }
                                 },
                                 "type": "object"
@@ -71173,7 +71456,8 @@
                                   "choice",
                                   "multi_choice",
                                   "link",
-                                  "person"
+                                  "person",
+                                  "company"
                                 ],
                                 "type": "string"
                               }
@@ -71226,6 +71510,14 @@
                             "type": "object"
                           },
                           "type": "array"
+                        },
+                        "role": {
+                          "enum": [
+                            "client",
+                            "supplier",
+                            "partner"
+                          ],
+                          "type": "string"
                         }
                       },
                       "type": "object"
@@ -71272,7 +71564,8 @@
                         "multi_choice",
                         "link",
                         "person",
-                        "table"
+                        "table",
+                        "company"
                       ],
                       "type": "string"
                     }
@@ -71507,6 +71800,14 @@
                                       "type": "object"
                                     },
                                     "type": "array"
+                                  },
+                                  "role": {
+                                    "enum": [
+                                      "client",
+                                      "supplier",
+                                      "partner"
+                                    ],
+                                    "type": "string"
                                   }
                                 },
                                 "type": "object"
@@ -71533,7 +71834,8 @@
                                   "choice",
                                   "multi_choice",
                                   "link",
-                                  "person"
+                                  "person",
+                                  "company"
                                 ],
                                 "type": "string"
                               }
@@ -71586,6 +71888,14 @@
                             "type": "object"
                           },
                           "type": "array"
+                        },
+                        "role": {
+                          "enum": [
+                            "client",
+                            "supplier",
+                            "partner"
+                          ],
+                          "type": "string"
                         }
                       },
                       "type": "object"
@@ -71632,7 +71942,8 @@
                         "multi_choice",
                         "link",
                         "person",
-                        "table"
+                        "table",
+                        "company"
                       ],
                       "type": "string"
                     }
@@ -90066,12 +90377,22 @@
                               },
                               "name": {
                                 "type": "string"
+                              },
+                              "roles": {
+                                "default": [
+                                  "client"
+                                ],
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
                               "id",
                               "name",
-                              "archived"
+                              "archived",
+                              "roles"
                             ],
                             "type": "object"
                           },
@@ -90828,12 +91149,22 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "roles": {
+                              "default": [
+                                "client"
+                              ],
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "archived"
+                            "archived",
+                            "roles"
                           ],
                           "type": "object"
                         },
@@ -91370,12 +91701,22 @@
                                     },
                                     "name": {
                                       "type": "string"
+                                    },
+                                    "roles": {
+                                      "default": [
+                                        "client"
+                                      ],
+                                      "items": {
+                                        "type": "string"
+                                      },
+                                      "type": "array"
                                     }
                                   },
                                   "required": [
                                     "id",
                                     "name",
-                                    "archived"
+                                    "archived",
+                                    "roles"
                                   ],
                                   "type": "object"
                                 },
@@ -92056,12 +92397,22 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "roles": {
+                              "default": [
+                                "client"
+                              ],
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "archived"
+                            "archived",
+                            "roles"
                           ],
                           "type": "object"
                         },
@@ -92661,12 +93012,22 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "roles": {
+                              "default": [
+                                "client"
+                              ],
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "archived"
+                            "archived",
+                            "roles"
                           ],
                           "type": "object"
                         },
@@ -93228,12 +93589,22 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "roles": {
+                              "default": [
+                                "client"
+                              ],
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "archived"
+                            "archived",
+                            "roles"
                           ],
                           "type": "object"
                         },
@@ -93793,12 +94164,22 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "roles": {
+                              "default": [
+                                "client"
+                              ],
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "archived"
+                            "archived",
+                            "roles"
                           ],
                           "type": "object"
                         },
@@ -94404,12 +94785,22 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "roles": {
+                              "default": [
+                                "client"
+                              ],
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "archived"
+                            "archived",
+                            "roles"
                           ],
                           "type": "object"
                         },
@@ -94976,12 +95367,22 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "roles": {
+                              "default": [
+                                "client"
+                              ],
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "archived"
+                            "archived",
+                            "roles"
                           ],
                           "type": "object"
                         },
@@ -95521,12 +95922,22 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "roles": {
+                              "default": [
+                                "client"
+                              ],
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "archived"
+                            "archived",
+                            "roles"
                           ],
                           "type": "object"
                         },
@@ -96066,12 +96477,22 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "roles": {
+                              "default": [
+                                "client"
+                              ],
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "archived"
+                            "archived",
+                            "roles"
                           ],
                           "type": "object"
                         },
@@ -110315,6 +110736,14 @@
           },
           {
             "in": "query",
+            "name": "clientRoles",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "taskTypeIds",
             "required": false,
             "schema": {
@@ -110542,12 +110971,22 @@
                                   },
                                   "name": {
                                     "type": "string"
+                                  },
+                                  "roles": {
+                                    "default": [
+                                      "client"
+                                    ],
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
                                   }
                                 },
                                 "required": [
                                   "id",
                                   "name",
-                                  "archived"
+                                  "archived",
+                                  "roles"
                                 ],
                                 "type": "object"
                               },
@@ -111546,12 +111985,22 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "roles": {
+                              "default": [
+                                "client"
+                              ],
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "archived"
+                            "archived",
+                            "roles"
                           ],
                           "type": "object"
                         },
@@ -112557,12 +113006,22 @@
                               },
                               "name": {
                                 "type": "string"
+                              },
+                              "roles": {
+                                "default": [
+                                  "client"
+                                ],
+                                "items": {
+                                  "type": "string"
+                                },
+                                "type": "array"
                               }
                             },
                             "required": [
                               "id",
                               "name",
-                              "archived"
+                              "archived",
+                              "roles"
                             ],
                             "type": "object"
                           },
@@ -113473,12 +113932,22 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "roles": {
+                              "default": [
+                                "client"
+                              ],
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "archived"
+                            "archived",
+                            "roles"
                           ],
                           "type": "object"
                         },
@@ -114271,6 +114740,14 @@
           },
           {
             "in": "query",
+            "name": "clientRoles",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "taskTypeIds",
             "required": false,
             "schema": {
@@ -114549,12 +115026,22 @@
                                   },
                                   "name": {
                                     "type": "string"
+                                  },
+                                  "roles": {
+                                    "default": [
+                                      "client"
+                                    ],
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "type": "array"
                                   }
                                 },
                                 "required": [
                                   "id",
                                   "name",
-                                  "archived"
+                                  "archived",
+                                  "roles"
                                 ],
                                 "type": "object"
                               },
@@ -115749,12 +116236,22 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "roles": {
+                              "default": [
+                                "client"
+                              ],
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "archived"
+                            "archived",
+                            "roles"
                           ],
                           "type": "object"
                         },
@@ -119338,12 +119835,22 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "roles": {
+                              "default": [
+                                "client"
+                              ],
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "archived"
+                            "archived",
+                            "roles"
                           ],
                           "type": "object"
                         },
@@ -120243,12 +120750,22 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "roles": {
+                              "default": [
+                                "client"
+                              ],
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "archived"
+                            "archived",
+                            "roles"
                           ],
                           "type": "object"
                         },
@@ -121148,12 +121665,22 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "roles": {
+                              "default": [
+                                "client"
+                              ],
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "archived"
+                            "archived",
+                            "roles"
                           ],
                           "type": "object"
                         },
@@ -122321,12 +122848,22 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "roles": {
+                              "default": [
+                                "client"
+                              ],
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "archived"
+                            "archived",
+                            "roles"
                           ],
                           "type": "object"
                         },
@@ -123205,12 +123742,22 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "roles": {
+                              "default": [
+                                "client"
+                              ],
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "archived"
+                            "archived",
+                            "roles"
                           ],
                           "type": "object"
                         },
@@ -124105,12 +124652,22 @@
                             },
                             "name": {
                               "type": "string"
+                            },
+                            "roles": {
+                              "default": [
+                                "client"
+                              ],
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "archived"
+                            "archived",
+                            "roles"
                           ],
                           "type": "object"
                         },

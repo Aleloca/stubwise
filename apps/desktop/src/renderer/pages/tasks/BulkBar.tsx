@@ -193,20 +193,18 @@ export function BulkBar({ tasks, onClear }: { tasks: Task[]; onClear: () => void
           label={label("client")}
         >
           {(close) => (
-            <MenuGroup>
-              {projectId ? (
-                <ClientOptions
-                  clients={clients}
-                  current={common(tasks, (task) => task.clientId ?? null)}
-                  onPick={(clientId) => {
-                    close();
-                    apply({ clientId });
-                  }}
-                />
-              ) : (
-                oneProjectNote
-              )}
-            </MenuGroup>
+            projectId ? (
+              <ClientOptions
+                clients={clients}
+                current={common(tasks, (task) => task.clientId ?? null)}
+                onPick={(clientId) => {
+                  close();
+                  apply({ clientId });
+                }}
+              />
+            ) : (
+              <MenuGroup>{oneProjectNote}</MenuGroup>
+            )
           )}
         </MenuButton>
       )}

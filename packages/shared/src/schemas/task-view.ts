@@ -6,6 +6,7 @@ import { UI_TASK_TYPES } from "../tasks/types.js";
 import { isIsoWeek } from "../tasks/weeks.js";
 import { viaClaudeShape } from "./actor.js";
 import { clientRefSchema } from "./client-ref.js";
+import { PROJECT_COMPANY_ROLES } from "../company-roles.js";
 import { customFieldValueViewSchema } from "./custom-field-values.js";
 import { taskTypeRefSchema } from "./task-type-ref.js";
 import { itemClosureSchema } from "./closures.js";
@@ -629,6 +630,8 @@ export const taskListQuerySchema = z.object({
   priorities: csv(ticketPrioritySchema).optional(),
   /** Il cliente di progetto (4 dic 2026); `none` = senza cliente. */
   clientIds: csv(z.union([z.string().uuid(), z.literal("none")])).optional(),
+  /** Il ruolo dell'azienda della task (Wilco 3, D6): almeno uno dei ruoli; in AND con `clientIds`. */
+  clientRoles: csv(z.enum(PROJECT_COMPANY_ROLES)).optional(),
   /** Il tipo di task del progetto (Wilco 1a); `none` = un'attività senza tipo di progetto. In OR con `types`. */
   taskTypeIds: csv(z.union([z.string().uuid(), z.literal("none")])).optional(),
   stalled: z.enum(["true", "false"]).transform((v) => v === "true").optional(),

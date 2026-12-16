@@ -186,6 +186,12 @@ export function taskFilterConditions(q: TaskListQuery, today: string, viewerId: 
     if (q.clientIds.includes("none")) parts.push(isNull(tickets.clientId));
     c.push(or(...parts)!);
   }
+  // Il ruolo dell'azienda (Wilco 3, D6): le task la cui azienda ha ALMENO uno dei ruoli
+  // (in AND con `clientIds`). Un'azienda archiviata conta: il ruolo è suo, non della scelta.
+  if (q.clientRoles?.length) {
+    const roles = sql.join(q.clientRoles.map((r) => sql`${r}`), sql`, `);
+    c.push(sql`${tickets.clientId} in (select ${projectClients.id} from ${projectClients} where ${projectClients.roles} && array[${roles}]::text[])`);
+  }
   // Il tipo base e il tipo di task del progetto (Wilco 1a): lo stesso chip
   // «Type», in OR (decisione di 46, review della #215). `none` = un'ATTIVITÀ
   // senza tipo di progetto (`type = 'task'` e nessun tipo), non anche bug e
@@ -438,10 +444,11 @@ export async function clientRefsOf(db: Db, ids: readonly (string | null)[]): Pro
   const unique = [...new Set(ids.filter((id): id is string => id !== null))];
   if (unique.length === 0) return new Map();
   const rows = await db
-    .select({ id: projectClients.id, name: projectClients.name, archivedAt: projectClients.archivedAt })
+    .select({ id: projectClients.id, name: projectClients.name, archivedAt: projectClients.archivedAt, roles: projectClients.roles })
     .from(projectClients)
     .where(inArray(projectClients.id, unique));
-  return new Map(rows.map((r) => [r.id, { id: r.id, name: r.name, archived: r.archivedAt !== null }]));
+  // I ruoli (Wilco 3, D5): il riferimento dice anche se è un cliente, un fornitore o un partner.
+  return new Map(rows.map((r) => [r.id, { id: r.id, name: r.name, archived: r.archivedAt !== null, roles: r.roles }]));
 }
 
 /** I tipi di task delle task (Wilco 1a), con il segno «archiviato»: UNA query per pagina. */

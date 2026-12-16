@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { personRefSchema } from "./person-ref.js";
 import { customFieldKeySchema, type CustomFieldColumn, type CustomFieldConfig, type CustomFieldType } from "./custom-fields.js";
+import type { ProjectCompanyRole } from "../company-roles.js";
 
 /**
  * I valori dei campi personalizzati sulle task (Wilco 1c, 14 dic 2026; piano
@@ -220,7 +221,18 @@ function isIsoDate(v: string): boolean {
  * nel valore di prima) che chi scrive deve far verificare (1e, D1: la regola
  * vuole il database, sta nel server e nel finto).
  */
-export type ValueCheck = { ok: true; value: StoredCustomFieldValue | null; personIds: string[] } | { ok: false; reason: "invalid_value" | "unknown_option" };
+export type ValueCheck =
+  | { ok: true; value: StoredCustomFieldValue | null; personIds: string[]; companies: CompanyToCheck[] }
+  | { ok: false; reason: "invalid_value" | "unknown_option" };
+
+/**
+ * Un'azienda NUOVA in un valore (Wilco 3, D8), da far verificare a chi scrive:
+ * viva, dello stesso progetto della task o del traguardo, e col `role` del
+ * campo o della colonna (null = qualunque). Come le persone, quella che il
+ * valore aveva già non si riverifica; le celle delle colonne archiviate
+ * restano e non passano di qui.
+ */
+export type CompanyToCheck = { id: string; role: ProjectCompanyRole | null };
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const randomId = () => globalThis.crypto.randomUUID();
@@ -238,6 +250,8 @@ export function checkCustomFieldValue(
   opts: {
     newId?: () => string;
     isPersonId?: (id: string) => boolean;
+    /** La forma di un id di azienda (Wilco 3): un uuid; il finto del desktop passa la sua. */
+    isCompanyId?: (id: string) => boolean;
     /**
      * Da quale valore riprendere, per id di riga, le celle delle colonne
      * ARCHIVIATE di una tabella (review della #219, S1): di default `current`
@@ -251,14 +265,17 @@ export function checkCustomFieldValue(
   const r = checkScalarOrTable(field, value, current, {
     newId: opts.newId ?? randomId,
     isPersonId: opts.isPersonId ?? ((id) => UUID_RE.test(id)),
+    isCompanyId: opts.isCompanyId ?? ((id) => UUID_RE.test(id)),
     archivedFrom: "archivedFrom" in opts ? opts.archivedFrom : current,
   });
-  return r.ok ? { ...r, personIds: r.personIds ?? [] } : r;
+  return r.ok ? { ...r, personIds: r.personIds ?? [], companies: r.companies ?? [] } : r;
 }
 
-type Inner = { ok: true; value: StoredCustomFieldValue | null; personIds?: string[] } | { ok: false; reason: "invalid_value" | "unknown_option" };
+type Inner =
+  | { ok: true; value: StoredCustomFieldValue | null; personIds?: string[]; companies?: CompanyToCheck[] }
+  | { ok: false; reason: "invalid_value" | "unknown_option" };
 
-type Ctx = { newId: () => string; isPersonId: (id: string) => boolean; archivedFrom: unknown };
+type Ctx = { newId: () => string; isPersonId: (id: string) => boolean; isCompanyId: (id: string) => boolean; archivedFrom: unknown };
 
 function checkScalarOrTable(field: { type: CustomFieldType; config: CustomFieldConfig }, value: unknown, current: unknown, ctx: Ctx): Inner {
   const bad: Inner = { ok: false, reason: "invalid_value" };
@@ -302,6 +319,10 @@ function checkScalarOrTable(field: { type: CustomFieldType; config: CustomFieldC
       // Un uuid; un segnaposto `hidden-…` non lo è (D3). Il valore di prima non si riverifica (D1).
       if (typeof value !== "string" || value.startsWith("hidden-") || !ctx.isPersonId(value)) return bad;
       return { ok: true, value, personIds: value === current ? [] : [value] };
+    case "company":
+      // L'id dell'azienda (Wilco 3, D7); quella che c'era non si riverifica (D8).
+      if (typeof value !== "string" || !ctx.isCompanyId(value)) return bad;
+      return { ok: true, value, companies: value === current ? [] : [{ id: value, role: field.config.role ?? null }] };
     case "table":
       return checkTable(field.config.columns ?? [], value, current, ctx);
   }
@@ -340,6 +361,8 @@ function checkTable(columns: CustomFieldColumn[], value: unknown, current: unkno
   for (const r of before.values()) for (const [k, v] of Object.entries(r.cells)) if (typeof v === "string") hadPeople.set(k, (hadPeople.get(k) ?? new Set()).add(v));
   const seen = new Set<string>();
   const people = new Set<string>();
+  // Le aziende NUOVE cella per cella (Wilco 3, D8): ognuna col ruolo della sua colonna; una già nella colonna no.
+  const companies = new Map<string, CompanyToCheck>();
   const rows: CustomFieldTableRow[] = [];
   for (const raw of value) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return bad;
@@ -362,6 +385,10 @@ function checkTable(columns: CustomFieldColumn[], value: unknown, current: unkno
       if (r.value === null) continue;
       out[k] = r.value as CustomFieldCellValue;
       if (col.type === "person" && !hadPeople.get(k)?.has(r.value as string)) people.add(r.value as string);
+      if (col.type === "company" && !hadPeople.get(k)?.has(r.value as string)) {
+        const role = col.config.role ?? null;
+        companies.set(`${r.value as string}|${role ?? ""}`, { id: r.value as string, role });
+      }
     }
     const kept = archivedOf.get(rowId) ?? {};
     for (const k of archivedKeys) if (kept[k] !== undefined && kept[k] !== null) out[k] = kept[k] as CustomFieldCellValue;
@@ -369,7 +396,7 @@ function checkTable(columns: CustomFieldColumn[], value: unknown, current: unkno
   }
   // In byte UTF-8, non in caratteri (review della #219, S5); `TextEncoder` c'è nel server e nel browser.
   if (new TextEncoder().encode(JSON.stringify(rows)).length > MAX_CUSTOM_TABLE_BYTES) return bad;
-  return { ok: true, value: rows, personIds: [...people] };
+  return { ok: true, value: rows, personIds: [...people], companies: [...companies.values()] };
 }
 
 /**

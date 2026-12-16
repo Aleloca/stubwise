@@ -122,6 +122,8 @@ export interface TaskListParams {
   assigneeIds?: string[];
   /** Il cliente di progetto (4 dic 2026); `none` = senza cliente. */
   clientIds?: string[];
+  /** Il ruolo dell'azienda della task (Wilco 3): almeno uno di questi. */
+  clientRoles?: ("client" | "supplier" | "partner")[];
   /** Il tipo di task del progetto (Wilco 1a); `none` = senza tipo di progetto. */
   taskTypeIds?: string[];
   text?: string;
@@ -133,6 +135,8 @@ export interface ProjectClientItem {
   id: string;
   name: string;
   archivedAt: string | null;
+  /** I ruoli (Wilco 3); assenti da un server di prima, che ha solo clienti. */
+  roles?: string[];
 }
 
 /** Un tipo di task del progetto (`GET /api/projects/:id/task-types`, i campi che usano i tool). */
@@ -159,7 +163,7 @@ export interface TaskItem {
   dueDate?: string | null;
   requestId?: string | null;
   /** Il cliente di progetto (4 dic 2026); assente da un server di prima. */
-  client?: { id: string; name: string; archived?: boolean } | null;
+  client?: { id: string; name: string; archived?: boolean; roles?: string[] } | null;
   /** Il tipo di task del progetto (Wilco 1a); assente da un server di prima. */
   taskType?: { id: string; name: string; archived?: boolean } | null;
 }
@@ -1143,6 +1147,7 @@ export class StubwiseClient {
         sizes: csv(query.sizes),
         assigneeIds: csv(query.assigneeIds),
         clientIds: csv(query.clientIds),
+        clientRoles: csv(query.clientRoles),
         taskTypeIds: csv(query.taskTypeIds),
         text: query.text,
         stalled: query.stalled === undefined ? undefined : String(query.stalled),

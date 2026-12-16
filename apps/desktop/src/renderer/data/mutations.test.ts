@@ -993,6 +993,7 @@ describe("il cliente di progetto su task e richieste (4 dic 2026)", () => {
       name: "Mix",
       responsibleUserId: null,
       rootFolderId: "dfo-x",
+      roles: ["client"],
       archivedAt: null,
       createdAt: "2026-12-01T09:00:00Z",
       createdById: null,

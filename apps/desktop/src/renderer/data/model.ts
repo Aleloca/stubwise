@@ -6,6 +6,7 @@ import type {
   CustomField,
   CustomFieldGroup,
   MandatoryReason as SharedMandatoryReason,
+  ProjectCompanyRole,
   ProductPageRef as SharedProductPageRef,
   ProductTreeNode as SharedProductTreeNode,
   ServerPlan,
@@ -947,6 +948,8 @@ export interface FilterCriteria {
   milestoneIds?: string[];
   /** I clienti di progetto (4 dic 2026); `none` = senza cliente. */
   clientIds?: (string | "none")[];
+  /** Il ruolo dell'azienda della task (Wilco 3): almeno uno di questi. Non è una restrizione dei filtri salvati. */
+  clientRoles?: ProjectCompanyRole[];
   /** I tipi di task del progetto (Wilco 1a); `none` = un'attività senza tipo di progetto. In OR con `types`. */
   taskTypeIds?: (string | "none")[];
   types?: TaskType[];
@@ -1111,9 +1114,14 @@ export interface ProjectClientContact {
   value: string;
 }
 
+/** Il ruolo di un'azienda del progetto (Wilco 3): cliente, fornitore, partner. */
+export type { ProjectCompanyRole };
+
 /**
- * Un cliente del progetto (non il committente `clientName`): nome,
- * responsabile, la sua cartella del Drive (sotto «Clienti») e i contatti.
+ * Un'azienda del progetto (non il committente `clientName`; Wilco 3: i
+ * clienti di prima, con i RUOLI): nome, ruoli (almeno uno, in ordine
+ * canonico), responsabile, la sua cartella del Drive (sotto la radice del
+ * primo ruolo: «Clienti», «Fornitori», «Partner») e i contatti.
  * I contatti li legge solo chi ha `project.settings.manage`: per gli altri
  * `contacts` è `null`.
  */
@@ -1123,6 +1131,13 @@ export interface ProjectClient {
   name: string;
   responsibleUserId: string | null;
   rootFolderId: string;
+  roles: ProjectCompanyRole[];
+  /**
+   * Solo nella build app (review della #221, D12): i ruoli di un server più
+   * giovane che questa versione non conosce. Non si mostrano, ma tornano
+   * intatti nella PATCH dei ruoli dal dialogo.
+   */
+  otherRoles?: string[];
   archivedAt: string | null;
   createdAt: string;
   contacts: ProjectClientContact[] | null;
@@ -1216,6 +1231,8 @@ export interface ClientRef {
   id: string;
   name: string;
   archived: boolean;
+  /** I ruoli dell'azienda (Wilco 3). */
+  roles: ProjectCompanyRole[];
 }
 
 export interface NewProjectInput {

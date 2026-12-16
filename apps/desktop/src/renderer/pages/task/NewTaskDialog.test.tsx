@@ -126,19 +126,21 @@ describe("il cliente di progetto nella task nuova (4 dic 2026)", () => {
     renderAt("/p/AUD/tasks?newTask=1&project=AUD", "p-laura");
     const dialog = await screen.findByRole("dialog", { name: "New task" });
     await userEvent.type(within(dialog).getByRole("textbox", { name: "Title" }), "Per Acme");
-    await userEvent.click(await within(dialog).findByRole("button", { name: /^Client/ }));
+    await userEvent.click(await within(dialog).findByRole("button", { name: /^Company/ }));
     const menu = await screen.findByRole("menu");
     expect(within(menu).queryByRole("menuitemradio", { name: /Borsa/ })).toBeNull();
-    await userEvent.click(within(menu).getByRole("menuitemradio", { name: "Acme Srl" }));
+    await userEvent.click(within(menu).getByRole("menuitemradio", { name: /^Acme Srl/ }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Create task" }));
     await waitFor(() => expect(state.tasks.find((t) => t.title === "Per Acme")?.clientId).toBe("pcl-aud-acme"));
   });
 
   it("in un progetto senza clienti il campo non c'è", async () => {
+    // Dalla Wilco 3 il seme ha due fornitori in MKX: qui il progetto è senza aziende.
+    state.projectClients = state.projectClients.filter((c) => c.projectId !== "prj-mkx");
     renderAt("/p/MKX/tasks?newTask=1&project=MKX", "p-giulia");
     const dialog = await screen.findByRole("dialog", { name: "New task" });
     await within(dialog).findByRole("button", { name: /^Project/ });
-    expect(within(dialog).queryByRole("button", { name: /^Client/ })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: /^Company/ })).toBeNull();
   });
 });
 
@@ -153,7 +155,7 @@ describe("il cliente nella trasformazione di una richiesta (5 dic 2026)", () => 
     renderWithData(<NewTaskDialog fromRequestId={request.id} onClose={vi.fn()} onCreated={vi.fn()} />, { personId: "p-laura" });
     const dialog = await screen.findByRole("dialog");
     await waitFor(() => expect(within(dialog).getByRole("textbox", { name: "Title" })).toHaveValue("Per un cliente"));
-    return { dialog, field: await within(dialog).findByRole("button", { name: /^Client/ }) };
+    return { dialog, field: await within(dialog).findByRole("button", { name: /^Company/ }) };
   }
   const created = () => state.tasks.find((t) => t.title === "Per un cliente");
 
@@ -176,7 +178,7 @@ describe("il cliente nella trasformazione di una richiesta (5 dic 2026)", () => 
     const { dialog, field } = await convertDialog("pcl-aud-acme");
     await userEvent.click(field);
     const menu = await screen.findByRole("menu");
-    await userEvent.click(within(menu).getByRole("menuitemradio", { name: "No client" }));
+    await userEvent.click(within(menu).getByRole("menuitemradio", { name: "No company" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Create task" }));
     await waitFor(() => expect(created()).toBeDefined());
     expect(created()!.clientId ?? null).toBeNull();

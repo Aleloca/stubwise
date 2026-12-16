@@ -167,6 +167,7 @@ export const PROJECT_CLIENTS: ProjectClientRecord[] = [
     name: "Acme Srl",
     responsibleUserId: "p-giulia",
     rootFolderId: "dfo-aud-cl-acme",
+    roles: ["client"],
     archivedAt: null,
     createdAt: "2026-11-16T10:00:00Z",
     createdById: "p-laura",
@@ -181,10 +182,36 @@ export const PROJECT_CLIENTS: ProjectClientRecord[] = [
     name: "Borsa Spa",
     responsibleUserId: null,
     rootFolderId: "dfo-aud-cl-borsa",
+    roles: ["client"],
     archivedAt: "2026-11-25T09:00:00Z",
     createdAt: "2026-11-17T11:00:00Z",
     createdById: "p-laura",
     contacts: [{ id: "pcc-borsa-1", kind: "domain", value: "borsa.example" }],
+  },
+  // Wilco 3: i fornitori di MKX (uno anche partner), sotto «Fornitori».
+  {
+    id: "pcl-mkx-vetreria",
+    projectId: "prj-mkx",
+    name: "Vetreria Nord",
+    responsibleUserId: "p-giulia",
+    rootFolderId: "dfo-mkx-co-vetreria",
+    roles: ["supplier"],
+    archivedAt: null,
+    createdAt: "2026-12-09T09:00:00Z",
+    createdById: "p-giulia",
+    contacts: [{ id: "pcc-vetreria-1", kind: "domain", value: "vetrerianord.example" }],
+  },
+  {
+    id: "pcl-mkx-lumen",
+    projectId: "prj-mkx",
+    name: "Studio Lumen",
+    responsibleUserId: null,
+    rootFolderId: "dfo-mkx-co-lumen",
+    roles: ["supplier", "partner"],
+    archivedAt: null,
+    createdAt: "2026-12-10T10:00:00Z",
+    createdById: "p-giulia",
+    contacts: [],
   },
 ];
 
@@ -236,6 +263,8 @@ export const CUSTOM_FIELDS: CustomFieldRecord[] = [
     createdById: "p-giulia",
   },
   { id: "cf-mkx-notes", projectId: "prj-mkx", groupId: "cfg-mkx-brief", key: "notes", label: "Notes", type: "long_text", required: false, config: {}, position: 4, archivedAt: "2026-11-20T09:00:00Z", createdAt: "2026-10-02T09:07:00Z", createdById: "p-giulia" },
+  // Wilco 3: il fornitore della campagna (un'azienda, solo fornitori) sul traguardo.
+  { id: "cf-mkx-supplier", projectId: "prj-mkx", groupId: "cfg-mkx-campaign", key: "print_supplier", label: "Print supplier", type: "company", required: false, config: { role: "supplier" }, position: 4, archivedAt: null, createdAt: "2026-12-15T10:00:00Z", createdById: "p-giulia" },
   // Wilco 1e: una persona sul traguardo e una tabella sul Brief (colonne tipizzate).
   { id: "cf-mkx-approver", projectId: "prj-mkx", groupId: "cfg-mkx-campaign", key: "approver", label: "Approver", type: "person", required: false, config: {}, position: 3, archivedAt: null, createdAt: "2026-12-15T09:00:00Z", createdById: "p-giulia" },
   {

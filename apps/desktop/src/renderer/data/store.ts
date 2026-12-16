@@ -2617,6 +2617,7 @@ export function filterContext(personId: string): FilterContext {
     familyOf,
     isStalled: (task) => stallOfTask(task) !== null,
     projectName: (id) => state.projectsById.get(id)?.name ?? "",
+    clientRolesOf: (task) => (task.clientId ? (state.projectClients.find((c) => c.id === task.clientId)?.roles ?? []) : []),
   };
 }
 

@@ -44,6 +44,8 @@ function resolveLabelled(
   wanted: string[],
   all: readonly { id: string; name: string; archivedAt: string | null }[],
   plural: string,
+  /** Il genere delle parole della nota: «aziende» è femminile (Wilco 3). */
+  feminine = false,
 ): { ids: string[]; unknown: string[]; notes: string[] } {
   const ids: string[] = [];
   const unknown: string[] = [];
@@ -59,10 +61,21 @@ function resolveLabelled(
     for (const h of hits) if (!ids.includes(h.id)) ids.push(h.id);
     if (hits.length > 1) {
       const archived = hits.filter((h) => h.archivedAt !== null).length;
-      notes.push(`«${w}» corrisponde a ${hits.length} ${plural}${archived > 0 ? `, di cui ${archived} archiviat${archived === 1 ? "o" : "i"}` : ""}: li prendo tutti.`);
+      const [one, many, all3] = feminine ? ["a", "e", "le prendo tutte"] : ["o", "i", "li prendo tutti"];
+      notes.push(`«${w}» corrisponde a ${hits.length} ${plural}${archived > 0 ? `, di cui ${archived} archiviat${archived === 1 ? one : many}` : ""}: ${all3}.`);
     }
   }
   return { ids, unknown, notes };
+}
+
+/** I ruoli di un'azienda in parole (Wilco 3); un server di prima non li manda: solo clienti. */
+const ROLE_WORDS: Record<string, string> = { client: "cliente", supplier: "fornitore", partner: "partner" };
+const rolesText = (roles: readonly string[] | undefined) => (roles ?? ["client"]).map((r) => ROLE_WORDS[r] ?? r).join(", ");
+/** I ruoli scritti da chi chiama, in italiano o coi codici; null se uno non esiste. */
+function roleCodes(words: readonly string[]): ("client" | "supplier" | "partner")[] | null {
+  const byWord: Record<string, "client" | "supplier" | "partner"> = { cliente: "client", client: "client", fornitore: "supplier", supplier: "supplier", partner: "partner" };
+  const out = words.map((w) => byWord[norm(w)]);
+  return out.every((r) => r !== undefined) ? [...new Set(out as ("client" | "supplier" | "partner")[])] : null;
 }
 
 function taskLine(t: TaskItem, statuses: Map<string, ProjectStatusItem>, departments: Map<string, DepartmentItem>): string {
@@ -72,7 +85,7 @@ function taskLine(t: TaskItem, statuses: Map<string, ProjectStatusItem>, departm
     `reparto: ${departments.get(t.departmentId)?.name ?? "?"}`,
     `taglia: ${t.size ?? "—"}`,
     `priorità: ${t.priority}`,
-    ...(t.client ? [`cliente: ${t.client.name}${t.client.archived ? " (archiviato)" : ""}`] : []),
+    ...(t.client ? [`azienda: ${t.client.name} (${rolesText(t.client.roles)})${t.client.archived ? " (archiviata)" : ""}`] : []),
     ...(t.taskType ? [`tipo: ${t.taskType.name}${t.taskType.archived ? " (archiviato)" : ""}`] : []),
   ];
   return `- ${t.code} ${t.title} [${parts.join(", ")}] (id: ${t.id})`;
@@ -83,7 +96,7 @@ function taskLine(t: TaskItem, statuses: Map<string, ProjectStatusItem>, departm
 const listTaskFields: ToolDef = {
   name: "list_task_fields",
   description:
-    "Il vocabolario delle task di un progetto: gli stati (nome e famiglia todo/active/closed, nell'ordine del progetto), i reparti, le taglie, i clienti e i tipi di task del progetto (quelli attivi). Serve per filtrare con list_tasks e cambiare con update_task usando i nomi giusti.",
+    "Il vocabolario delle task di un progetto: gli stati (nome e famiglia todo/active/closed, nell'ordine del progetto), i reparti, le taglie, le aziende (clienti, fornitori, partner) e i tipi di task del progetto (quelli attivi). Serve per filtrare con list_tasks e cambiare con update_task usando i nomi giusti.",
   inputSchema: { project: z.string().optional().describe("Slug del progetto. Se omesso, usa il progetto collegato al repo corrente.") },
   handler: (args, ctx): Promise<ToolResult> =>
     runTool(async () => {
@@ -100,10 +113,10 @@ const listTaskFields: ToolDef = {
       ]);
       const st = [...statuses].sort((a, b) => a.position - b.position).map((s) => `- ${s.name} (${s.family})`);
       const dep = departments.map((d) => `- ${d.name}${d.isDefault ? " (predefinito)" : ""}`);
-      const cl = clients === null ? null : clients.filter((c) => c.archivedAt === null).map((c) => `- ${c.name} (id: ${c.id})`);
+      const cl = clients === null ? null : clients.filter((c) => c.archivedAt === null).map((c) => `- ${c.name} (${rolesText(c.roles)}; id: ${c.id})`);
       const tt = taskTypes === null ? null : taskTypes.filter((x) => x.archivedAt === null).map((x) => `- ${x.name} (id: ${x.id})`);
       return textResult(
-        `Stati di '${resolved.project.slug}':\n${st.join("\n") || "- nessuno"}\n\nReparti:\n${dep.join("\n") || "- nessuno"}\n\nTaglie: ${SIZES.join(", ")} (o «none» per le task senza taglia).\n\n${cl === null ? "Clienti: non disponibili su questo server." : `Clienti:\n${cl.join("\n") || "- nessuno"}`}\n\n${tt === null ? "Tipi di task: non disponibili su questo server." : `Tipi di task (sottotipi dell'attività; «none» per le attività senza tipo):\n${tt.join("\n") || "- nessuno"}`}`,
+        `Stati di '${resolved.project.slug}':\n${st.join("\n") || "- nessuno"}\n\nReparti:\n${dep.join("\n") || "- nessuno"}\n\nTaglie: ${SIZES.join(", ")} (o «none» per le task senza taglia).\n\n${cl === null ? "Aziende: non disponibili su questo server." : `Aziende (cliente, fornitore, partner):\n${cl.join("\n") || "- nessuna"}`}\n\n${tt === null ? "Tipi di task: non disponibili su questo server." : `Tipi di task (sottotipi dell'attività; «none» per le attività senza tipo):\n${tt.join("\n") || "- nessuno"}`}`,
       );
     }),
 };
@@ -113,14 +126,15 @@ const listTaskFields: ToolDef = {
 const listTasks: ToolDef = {
   name: "list_tasks",
   description:
-    "Elenca le task di un progetto con codice (es. ACQ-12), stato del progetto, reparto, taglia, cliente e tipo di task. Filtri opzionali: stati per NOME (quelli del progetto, vedi list_task_fields), famiglie (todo, active, closed), reparti per nome, taglie (XS, S, M, L, XL, none), clienti per nome o id ('none' = senza cliente), tipi di task per nome o id ('none' = attività senza tipo; insieme a un filtro per tipo base vale in OR), assegnatario ('me' o 'none'), testo, ferme. Oltre 2000 task la lista è troncata e lo dice.",
+    "Elenca le task di un progetto con codice (es. ACQ-12), stato del progetto, reparto, taglia, azienda (coi ruoli) e tipo di task. Filtri opzionali: stati per NOME (quelli del progetto, vedi list_task_fields), famiglie (todo, active, closed), reparti per nome, taglie (XS, S, M, L, XL, none), aziende per nome o id ('none' = senza azienda), ruoli dell'azienda (cliente, fornitore, partner), tipi di task per nome o id ('none' = attività senza tipo; insieme a un filtro per tipo base vale in OR), assegnatario ('me' o 'none'), testo, ferme. Oltre 2000 task la lista è troncata e lo dice.",
   inputSchema: {
     project: z.string().optional().describe("Slug del progetto. Se omesso, usa il progetto collegato al repo corrente."),
     statuses: list.describe("Stati del progetto per nome (array o CSV), es. «In review»."),
     families: list.describe("Famiglie di stato: todo, active, closed."),
     departments: list.describe("Reparti per nome (array o CSV)."),
     sizes: list.describe("Taglie: XS, S, M, L, XL, none."),
-    clients: list.describe("Clienti del progetto per nome o id (array o CSV); 'none' per le task senza cliente."),
+    clients: list.describe("Aziende del progetto per nome o id (array o CSV); 'none' per le task senza azienda."),
+    companyRoles: list.describe("Ruoli dell'azienda della task: cliente, fornitore, partner (array o CSV); basta uno."),
     taskTypes: list.describe("Tipi di task del progetto per nome o id (array o CSV); 'none' per le attività senza tipo di progetto (non i bug né le feature)."),
     assignee: z.enum(["me", "none"]).optional().describe("'me' per le proprie, 'none' per quelle senza assegnatario."),
     text: z.string().max(500).optional().describe("Ricerca nel titolo e nella descrizione."),
@@ -138,13 +152,14 @@ const listTasks: ToolDef = {
         wantedClients.length > 0 ? ctx.client.listProjectClients(resolved.project.id) : Promise.resolve([]),
         wantedTypes.length > 0 ? ctx.client.listProjectTaskTypes(resolved.project.id) : Promise.resolve([]),
       ]);
-      const cl = resolveLabelled(wantedClients, clients, "clienti");
+      const cl = resolveLabelled(wantedClients, clients, "aziende", true);
       const clientIds = cl.ids;
       const tt = resolveLabelled(wantedTypes, taskTypes, "tipi di task");
       const clientNotes = [...cl.notes, ...tt.notes];
       const st = resolveNames(names(args.statuses), statuses);
       const dep = resolveNames(names(args.departments), departments);
       const families = names(args.families).map(norm);
+      const roles = roleCodes(names(args.companyRoles));
       const sizes = names(args.sizes).map((s) => (norm(s) === "none" ? "none" : s.trim().toUpperCase()));
       const badFamilies = families.filter((f) => !(FAMILIES as readonly string[]).includes(f));
       const badSizes = sizes.filter((s) => s !== "none" && !(SIZES as readonly string[]).includes(s));
@@ -153,7 +168,8 @@ const listTasks: ToolDef = {
         dep.unknown.length > 0 ? `reparti sconosciuti: ${dep.unknown.join(", ")} (validi: ${departments.map((d) => d.name).join(", ")})` : null,
         badFamilies.length > 0 ? `famiglie sconosciute: ${badFamilies.join(", ")} (valide: ${FAMILIES.join(", ")})` : null,
         badSizes.length > 0 ? `taglie sconosciute: ${badSizes.join(", ")} (valide: ${SIZES.join(", ")}, none)` : null,
-        cl.unknown.length > 0 ? `clienti sconosciuti: ${cl.unknown.join(", ")} (validi: ${clients.map((c) => c.name).join(", ") || "nessuno"}, none)` : null,
+        roles === null ? `ruoli sconosciuti: ${names(args.companyRoles).join(", ")} (validi: cliente, fornitore, partner)` : null,
+        cl.unknown.length > 0 ? `aziende sconosciute: ${cl.unknown.join(", ")} (valide: ${clients.map((c) => c.name).join(", ") || "nessuna"}, none)` : null,
         tt.unknown.length > 0 ? `tipi di task sconosciuti: ${tt.unknown.join(", ")} (validi: ${taskTypes.map((c) => c.name).join(", ") || "nessuno"}, none)` : null,
       ].filter((p): p is string => p !== null);
       if (problems.length > 0) return errorResult(`Filtri non validi per '${resolved.project.slug}': ${problems.join("; ")}.`);
@@ -165,6 +181,7 @@ const listTasks: ToolDef = {
         ...(dep.ids.length > 0 ? { departmentIds: dep.ids } : {}),
         ...(sizes.length > 0 ? { sizes } : {}),
         ...(clientIds.length > 0 ? { clientIds } : {}),
+        ...(roles && roles.length > 0 ? { clientRoles: roles } : {}),
         ...(tt.ids.length > 0 ? { taskTypeIds: tt.ids } : {}),
         ...(args.assignee ? { assigneeIds: [args.assignee as string] } : {}),
         ...(typeof args.text === "string" && args.text.length > 0 ? { text: args.text } : {}),

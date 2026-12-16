@@ -532,16 +532,14 @@ export function NewTaskDialog({
               placeholder={t("clients.field.none")}
             >
               {(close) => (
-                <MenuGroup>
-                  <ClientOptions
-                    clients={clients}
-                    current={clientId}
-                    onPick={(id) => {
-                      close();
-                      setClient(id);
-                    }}
-                  />
-                </MenuGroup>
+                <ClientOptions
+                  clients={clients}
+                  current={clientId}
+                  onPick={(id) => {
+                    close();
+                    setClient(id);
+                  }}
+                />
               )}
             </SelectField>
           )}

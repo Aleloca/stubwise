@@ -763,7 +763,7 @@
         "department": "Reparto",
         "size": "Taglia",
         "milestone": "Traguardo",
-        "client": "Cliente",
+        "client": "Azienda",
         "stalled": "Ferme",
         "period": "Periodo",
         "type": "Tipo",
@@ -957,7 +957,7 @@
       "assignee": "Assegnatario",
       "week": "Settimana",
       "milestone": "Traguardo",
-      "client": "Cliente",
+      "client": "Azienda",
       "size": "Taglia",
       "clear": "Deseleziona",
       "clearLabel": "Togli la selezione",
@@ -1654,7 +1654,8 @@
         "count_other": "{{count}} righe",
         "draftCaption": "Bozza di Claude per {{field}}",
         "hiddenPerson": "Questa tabella nomina qualcuno che non puoi vedere: da qui non si modifica."
-      }
+      },
+      "someCompany": "Un'azienda"
     }
   },
   "newTask": {
@@ -3154,7 +3155,7 @@
       "label": "Impostazioni di {{code}}",
       "statuses": "Stati",
       "members": "Membri",
-      "clients": "Clienti",
+      "clients": "Aziende",
       "repositories": "Repository",
       "changelog": "Registro delle modifiche",
       "general": "Generali",
@@ -13095,9 +13096,9 @@
         "deleted_hidden_zero": "<actor>{{actor}}</actor> ha eliminato un progetto che non vedevi.",
         "deleted_hidden_one": "<actor>{{actor}}</actor> ha eliminato un progetto che non vedevi. <repos>{{count}} repository ora non è in nessun progetto</repos>.",
         "deleted_hidden_other": "<actor>{{actor}}</actor> ha eliminato un progetto che non vedevi. <repos>{{count}} repository ora non sono in nessun progetto</repos>.",
-        "client_created": "<actor>{{actor}}</actor> ha aggiunto il cliente <object>{{object}}</object>.",
-        "client_updated": "<actor>{{actor}}</actor> ha modificato il cliente <object>{{object}}</object>.",
-        "client_archived": "<actor>{{actor}}</actor> ha archiviato il cliente <object>{{object}}</object>.",
+        "client_created": "<actor>{{actor}}</actor> ha aggiunto l'azienda <object>{{object}}</object>.",
+        "client_updated": "<actor>{{actor}}</actor> ha modificato l'azienda <object>{{object}}</object>.",
+        "client_archived": "<actor>{{actor}}</actor> ha archiviato l'azienda <object>{{object}}</object>.",
         "client_contact_added": "<actor>{{actor}}</actor> ha aggiunto un contatto a <object>{{object}}</object>.",
         "client_contact_added_email": "<actor>{{actor}}</actor> ha aggiunto un contatto email a <object>{{object}}</object>.",
         "client_contact_added_domain": "<actor>{{actor}}</actor> ha aggiunto un contatto per dominio a <object>{{object}}</object>.",
@@ -14676,11 +14677,11 @@
     "descriptionLocked": "Togli il design per modificare la descrizione."
   },
   "clients": {
-    "intro": "I clienti di {{project}}: ognuno ha la sua cartella nel Drive, sotto «Clienti», e si può indicare su task e richieste. Li vede solo il team.",
-    "new": "Nuovo cliente",
-    "showArchived": "Mostra archiviati",
-    "archived": "Archiviato",
-    "empty": "Ancora nessun cliente.",
+    "intro": "Le aziende di {{project}}: clienti, fornitori e partner. Ognuna ha la sua cartella nel Drive, sotto quella del suo primo ruolo («Clienti», «Fornitori», «Partner»), e si può indicare su task e richieste. Le vede solo il team.",
+    "new": "Nuova azienda",
+    "showArchived": "Mostra archiviate",
+    "archived": "Archiviata",
+    "empty": "Ancora nessuna azienda.",
     "responsible": "Responsabile: {{name}}",
     "noResponsible": "Nessun responsabile",
     "openFolder": "Apri la cartella",
@@ -14689,20 +14690,20 @@
     "archive": "Archivia",
     "archiveLabel": "Archivia {{name}}",
     "archiveTitle": "Archiviare {{name}}?",
-    "archiveBody": "Non verrà più proposto su task e richieste. La cartella, i contatti e le voci che lo hanno già restano.",
-    "archivedToast": "{{name}} archiviato",
+    "archiveBody": "Non verrà più proposta su task, richieste e campi. La cartella, i contatti e le voci che la hanno già restano.",
+    "archivedToast": "{{name}} archiviata",
     "kinds": {
       "email": "Email",
       "domain": "Dominio"
     },
     "dialog": {
-      "newTitle": "Nuovo cliente",
+      "newTitle": "Nuova azienda",
       "editTitle": "Modifica {{name}}",
       "name": "Nome",
       "responsible": "Responsabile",
       "nobody": "Nessuno",
       "contacts": "Contatti",
-      "contactsHint": "Email e domini di questo cliente. Li vede solo chi gestisce le impostazioni del progetto.",
+      "contactsHint": "Email e domini di questa azienda. Li vede solo chi gestisce le impostazioni del progetto.",
       "contactType": "Tipo di contatto",
       "contact": "Contatto",
       "addContact": "Aggiungi contatto",
@@ -14711,31 +14712,40 @@
       "create": "Crea",
       "save": "Salva",
       "cancel": "Annulla",
-      "notMember": "{{name}} (non più membro)"
+      "notMember": "{{name}} (non più membro)",
+      "roles": "Ruoli",
+      "rolesHint": "Almeno uno. La cartella di un'azienda nuova nasce sotto quella del suo primo ruolo; cambiare i ruoli dopo non la sposta."
     },
     "errors": {
-      "nameTaken": "In questo progetto c'è già un cliente che si chiama «{{name}}».",
-      "name": "Dai un nome al cliente, al massimo 120 caratteri.",
-      "publicDomain": "Un dominio di posta pubblico non identifica un'azienda: attribuirebbe a questo cliente la posta di chiunque.",
+      "nameTaken": "In questo progetto c'è già un'azienda che si chiama «{{name}}».",
+      "name": "Dai un nome all'azienda, al massimo 120 caratteri.",
+      "publicDomain": "Un dominio di posta pubblico non identifica un'azienda: le attribuirebbe la posta di chiunque.",
       "invalidContact": "Non è un indirizzo email o un dominio valido (come acme.com).",
-      "contactExists": "Questo cliente ha già questo contatto.",
-      "clientArchived": "Questo cliente è archiviato.",
+      "contactExists": "Questa azienda ha già questo contatto.",
+      "clientArchived": "Questa azienda è archiviata.",
       "responsibleNotMember": "Il responsabile deve essere un membro del progetto.",
-      "invalidClient": "Scegli un cliente attivo di questo progetto.",
-      "forbidden": "Non puoi modificare i clienti di questo progetto.",
-      "notFound": "Questo cliente non c'è più.",
+      "invalidClient": "Scegli un'azienda attiva di questo progetto.",
+      "forbidden": "Non puoi modificare le aziende di questo progetto.",
+      "notFound": "Questa azienda non c'è più.",
       "failed": "Non è stato possibile farlo. Riprova.",
-      "load": "Non è stato possibile caricare i clienti."
+      "load": "Non è stato possibile caricare le aziende.",
+      "invalidRoles": "Scegli almeno un ruolo."
     },
     "field": {
-      "label": "Cliente",
-      "none": "Nessun cliente",
-      "choose": "Scegli un cliente",
-      "archivedMark": "{{name}} (archiviato)",
-      "menu": "Cliente di {{code}}"
+      "label": "Azienda",
+      "none": "Nessuna azienda",
+      "choose": "Scegli un'azienda",
+      "archivedMark": "{{name}} (archiviata)",
+      "menu": "Azienda di {{code}}",
+      "rolesLabel": "Ruolo dell'azienda"
     },
-    "folder": "Cliente",
-    "folderArchived": "Cliente archiviato"
+    "folder": "Azienda",
+    "folderArchived": "Azienda archiviata",
+    "roles": {
+      "client": "Cliente",
+      "supplier": "Fornitore",
+      "partner": "Partner"
+    }
   },
   "taskTypes": {
     "intro": "I tipi di lavoro di {{project}}, oltre a bug, funzionalità e attività. Un tipo di task è un'attività di un certo tipo: sceglierlo rende la task un'attività.",
@@ -14817,7 +14827,8 @@
       "multi_choice": "Scelta multipla",
       "link": "Link",
       "person": "Persona",
-      "table": "Tabella"
+      "table": "Tabella",
+      "company": "Azienda"
     },
     "groupDialog": {
       "newTitle": "Nuovo gruppo di campi",
@@ -14857,7 +14868,11 @@
       "columnProblem": {
         "duplicate": "Un'altra colonna ha già questo nome.",
         "noOptions": "Una colonna a scelta vuole almeno un'opzione."
-      }
+      },
+      "role": "Aziende ammesse",
+      "roleHint": "Si possono scegliere solo le aziende del progetto con questo ruolo. Cambiarlo dopo tiene i valori che ci sono già.",
+      "anyCompany": "Qualunque azienda",
+      "columnRole": "Aziende ammesse in {{label}}"
     },
     "cancel": "Annulla",
     "create": "Crea",

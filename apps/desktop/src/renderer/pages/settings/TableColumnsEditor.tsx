@@ -1,4 +1,4 @@
-import { CUSTOM_COLUMN_TYPES, type CustomColumnType, type CustomFieldColumnInput } from "@stubwise/shared";
+import { CUSTOM_COLUMN_TYPES, PROJECT_COMPANY_ROLES, type CustomColumnType, type CustomFieldColumnInput, type ProjectCompanyRole } from "@stubwise/shared";
 import { useId, useRef, type Dispatch, type SetStateAction } from "react";
 import { useTranslation } from "react-i18next";
 import type { CustomField } from "../../data/types";
@@ -20,6 +20,8 @@ export type ColumnDraft = {
   label: string;
   type: CustomColumnType;
   decimals: number;
+  /** Una colonna «azienda» (Wilco 3): il ruolo delle aziende ammesse, o "" per tutte. */
+  role: ProjectCompanyRole | "";
   /** Le opzioni di una scelta, una per riga. */
   options: string;
   /** Le opzioni di prima (per tenere gli id per etichetta). */
@@ -36,6 +38,7 @@ export function columnDraftsOf(field: CustomField | undefined): ColumnDraft[] {
       label: c.label,
       type: c.type,
       decimals: c.config.decimals ?? 0,
+      role: c.config.role ?? "",
       options: (c.config.options ?? []).filter((o) => !o.archived).map((o) => o.label).join("\n"),
       known: c.config.options ?? [],
     }));
@@ -50,7 +53,13 @@ export function columnInputsOf(columns: ColumnDraft[]): CustomFieldColumnInput[]
       const was = c.known.find((o) => !o.archived && o.label === label);
       return was ? { id: was.id, label } : { label };
     });
-    const config = choice ? { options } : c.type === "number" ? { decimals: c.decimals } : undefined;
+    const config = choice
+      ? { options }
+      : c.type === "number"
+        ? { decimals: c.decimals }
+        : c.type === "company"
+          ? { role: c.role || null }
+          : undefined;
     return { ...(c.id ? { id: c.id } : {}), label: c.label.trim(), type: c.type, ...(config ? { config } : {}) };
   });
 }
@@ -141,6 +150,25 @@ export function TableColumnsEditor({
                 ))}
               </select>
             )}
+            {c.type === "company" && (
+              // Un'etichetta visibile (review della #221, D13); il nome accessibile dice anche la colonna.
+              <label className="flex flex-col gap-1 self-start text-xs text-ink-muted">
+                <span aria-hidden="true">{t("customFields.fieldDialog.role")}</span>
+                <select
+                  aria-label={t("customFields.fieldDialog.columnRole", { label: name })}
+                  value={c.role}
+                  onChange={(e) => update(i, { role: e.target.value as ProjectCompanyRole | "" })}
+                  className={inputClass}
+                >
+                  <option value="">{t("customFields.fieldDialog.anyCompany")}</option>
+                  {PROJECT_COMPANY_ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {t(`clients.roles.${r}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {(c.type === "choice" || c.type === "multi_choice") && (
               <textarea
                 id={`${id}-options-${i}`}
@@ -179,7 +207,7 @@ export function TableColumnsEditor({
       <button
         type="button"
         className={`${secondaryButton} self-start compact:min-h-11`}
-        onClick={() => setColumns((all) => [...all, { local: `new-${next.current++}`, label: "", type: "text", decimals: 0, options: "", known: [] }])}
+        onClick={() => setColumns((all) => [...all, { local: `new-${next.current++}`, label: "", type: "text", decimals: 0, role: "", options: "", known: [] }])}
       >
         {t("customFields.fieldDialog.addColumn")}
       </button>

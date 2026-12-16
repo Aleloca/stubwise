@@ -17,6 +17,8 @@ export interface FilterContext {
   familyOf(task: Task): StatusFamily;
   isStalled(task: Task): boolean;
   projectName(id: string): string;
+  /** I ruoli dell'azienda della task (Wilco 3), vuoti se non ne ha. Facoltativo: chi non filtra per ruolo non lo passa. */
+  clientRolesOf?(task: Task): readonly string[];
 }
 
 /** Intervallo (estremi inclusi, ISO) di un periodo, rispetto a `today`. */
@@ -35,6 +37,8 @@ export function matches(task: Task, c: FilterCriteria, ctx: FilterContext): bool
   if (c.priorities?.length && !c.priorities.includes(task.priority)) return false;
   // Il cliente di progetto (4 dic 2026): `none` = senza cliente, come sul server.
   if (c.clientIds?.length && !c.clientIds.includes(task.clientId ?? "none")) return false;
+  // Il ruolo dell'azienda (Wilco 3, D6): almeno uno dei ruoli, anche di un'azienda archiviata. Come sul server.
+  if (c.clientRoles?.length && !(ctx.clientRolesOf?.(task) ?? []).some((r) => (c.clientRoles as readonly string[]).includes(r))) return false;
   // Il tipo base e il tipo di task del progetto (Wilco 1a) stanno nello stesso
   // chip «Type» e valgono in OR (decisione di 46, review della #215): passa la
   // task col tipo base fra `types` OPPURE col tipo di progetto fra `taskTypeIds`.

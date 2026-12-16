@@ -650,8 +650,16 @@ export function TaskHeader({
             name={clientName ?? t("clients.field.none")}
             value={
               clientName ? (
-                <span className="truncate" title={clientName}>
-                  {clientName}
+                <span className="flex min-w-0 items-baseline gap-2">
+                  <span className="truncate" title={clientName}>
+                    {clientName}
+                  </span>
+                  {/* Wilco 3: il ruolo accanto al nome. */}
+                  {client!.roles.length > 0 && (
+                    <span data-company-roles className="shrink-0 text-xs text-ink-muted">
+                      {client!.roles.map((r) => t(`clients.roles.${r}`)).join(" · ")}
+                    </span>
+                  )}
                 </span>
               ) : (
                 none("clients.field.none")
@@ -661,16 +669,14 @@ export function TaskHeader({
             menuLabel={t("clients.field.menu", { code: task.code })}
           >
             {(close) => (
-              <MenuGroup>
-                <ClientOptions
-                  clients={clients.filter((c) => !c.archivedAt)}
-                  current={task.clientId ?? null}
-                  onPick={(clientId) => {
-                    close();
-                    if (clientId !== (task.clientId ?? null)) change(task, { clientId });
-                  }}
-                />
-              </MenuGroup>
+              <ClientOptions
+                clients={clients.filter((c) => !c.archivedAt)}
+                current={task.clientId ?? null}
+                onPick={(clientId) => {
+                  close();
+                  if (clientId !== (task.clientId ?? null)) change(task, { clientId });
+                }}
+              />
             )}
           </MenuField>
         )}

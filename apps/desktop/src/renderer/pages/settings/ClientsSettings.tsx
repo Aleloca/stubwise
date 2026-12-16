@@ -21,7 +21,8 @@ import { ClientDialog, useClientErrorText } from "./ClientDialog";
 import { SettingsFrame } from "./SettingsFrame";
 import { ViewOnlyLine } from "./ViewOnly";
 
-// Progetto → Settings → Clients (fetta 2 di clienti e cartelle del Drive,
+// Progetto → Settings → Companies (Wilco 3: le aziende coi ruoli; prima
+// «Clients», fetta 2 di clienti e cartelle del Drive,
 // Task 7; shape `apps/desktop/.impeccable/shape/project-clients.md`): i
 // clienti del progetto, non il committente. Ogni membro li legge (senza
 // contatti); chi gestisce le impostazioni li crea, li modifica, ne cura i
@@ -89,6 +90,9 @@ export function ClientsSettings({ project }: { project: Project }) {
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="flex items-baseline gap-2">
                     <span className="truncate text-md font-semibold text-ink">{c.name}</span>
+                    <span data-company-roles className="shrink-0 text-xs text-ink-muted">
+                      {c.roles.map((r) => t(`clients.roles.${r}`)).join(" · ")}
+                    </span>
                     {c.archivedAt && <span className="text-xs text-ink-faint">{t("clients.archived")}</span>}
                   </span>
                   <span className="text-sm text-ink-muted">

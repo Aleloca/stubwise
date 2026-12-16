@@ -49,6 +49,8 @@ export interface TaskListFilters {
   priorities?: TicketPriority[];
   /** Il cliente di progetto (4 dic 2026); `none` = senza cliente. */
   clientIds?: (string | "none")[];
+  /** Il ruolo dell'azienda della task (Wilco 3): almeno uno di questi. */
+  clientRoles?: ("client" | "supplier" | "partner")[];
   /** Il tipo di task del progetto (Wilco 1a); `none` = senza tipo di progetto. */
   taskTypeIds?: (string | "none")[];
   stalled?: boolean;
@@ -84,6 +86,7 @@ export function taskListQuery(f: TaskListFilters = {}): string {
     types: csv(f.types),
     priorities: csv(f.priorities),
     clientIds: csv(f.clientIds),
+    clientRoles: csv(f.clientRoles),
     taskTypeIds: csv(f.taskTypeIds),
     stalled: f.stalled === undefined ? undefined : String(f.stalled),
     text: f.text,

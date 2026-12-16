@@ -35,6 +35,6 @@ describe("migrazione 0269", () => {
     await expect(
       t.db.insert(customFields).values({ projectId, groupId, key: "fogli", label: "Fogli", type: "table", position: 2, config: { columns: [] } }).returning(),
     ).resolves.toHaveLength(1);
-    expect(await code(t.db.insert(customFields).values({ projectId, groupId, key: "az", label: "Az", type: "company" as never, position: 3 }))).toBe("23514");
+    expect(await code(t.db.insert(customFields).values({ projectId, groupId, key: "az", label: "Az", type: "vendor" as never, position: 3 }))).toBe("23514");
   });
 });

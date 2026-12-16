@@ -50,7 +50,7 @@ describe("campi personalizzati: leggere", () => {
     as(DEV);
     const groups = ok(await projectSettings.listCustomFields(MKX)).groups;
     expect(groups.map((g) => [g.name, g.appliesTo, g.fields.map((f) => f.key)])).toEqual([
-      ["Campaign", "milestone", ["owner", "launch_date", "approver"]],
+      ["Campaign", "milestone", ["owner", "launch_date", "approver", "print_supplier"]],
       ["Brief", "task_type", ["audience", "budget", "channel", "competitors"]],
     ]);
     const all = ok(await projectSettings.listCustomFields(MKX, { includeArchived: true })).groups;
@@ -136,8 +136,8 @@ describe("campi personalizzati: campi", () => {
     await refused(projectSettings.archiveCustomField(MKX, "cf-mkx-launch"), "invalid", "field_archived");
     await refused(projectSettings.updateCustomField(MKX, "cf-mkx-launch", { label: "X" }), "invalid", "field_archived");
     const extra = ok(await projectSettings.createCustomField(MKX, { groupId: CAMPAIGN, label: "Priority", type: "choice", config: { options: [{ label: "High" }] } })).field;
-    const group = ok(await projectSettings.reorderCustomFields(MKX, { groupId: CAMPAIGN, ids: [extra.id, "cf-mkx-approver", "cf-mkx-owner"] })).group;
-    expect(group.fields.map((f) => f.key)).toEqual(["priority", "approver", "owner"]);
+    const group = ok(await projectSettings.reorderCustomFields(MKX, { groupId: CAMPAIGN, ids: [extra.id, "cf-mkx-approver", "cf-mkx-owner", "cf-mkx-supplier"] })).group;
+    expect(group.fields.map((f) => f.key)).toEqual(["priority", "approver", "owner", "print_supplier"]);
     await refused(projectSettings.reorderCustomFields(MKX, { groupId: CAMPAIGN, ids: [extra.id] }), "invalid", "invalid_order");
   });
 });

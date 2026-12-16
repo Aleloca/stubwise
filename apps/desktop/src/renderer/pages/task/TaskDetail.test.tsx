@@ -118,15 +118,32 @@ describe("pannello della task", () => {
     expect(task.statusId).toBeDefined();
   });
 
+  it("review della #221: nel selettore un'azienda coi soli ruoli ignoti sta in un gruppo senza intestazione, senza un ruolo vuoto", async () => {
+    state.projectClients.push({ id: "pcl-aud-nuova", projectId: "prj-aud", name: "Nuova Spa", responsibleUserId: null, rootFolderId: "dfo-x", roles: [], archivedAt: null, createdAt: "2026-12-01T09:00:00Z", createdById: null, contacts: [] });
+    const task = await calmTask("prj-aud", "p-laura");
+    renderAt(`/p/AUD/tasks?task=${task.code}`, "p-laura");
+    const panel = await panelOf(task.code);
+    await userEvent.click(await within(panel).findByRole("button", { name: /^Company: No company\. Change$/ }));
+    const menu = await within(panel).findByRole("menu", { name: `Company of ${task.code}` });
+    const clients = within(menu).getByRole("group", { name: "Client" });
+    expect(within(clients).getByRole("menuitemradio", { name: /^Acme Srl/ })).toBeInTheDocument();
+    expect(within(clients).queryByRole("menuitemradio", { name: /Nuova/ })).toBeNull();
+    const nuova = within(menu).getByRole("menuitemradio", { name: /^Nuova Spa/ });
+    expect(nuova.querySelector("[data-company-roles]")).toBeNull();
+  });
+
   it("cliente di progetto (4 dic 2026): sceglierlo nell'intestazione lo mostra sulla riga", async () => {
     const task = await calmTask("prj-aud", "p-laura");
     renderAt(`/p/AUD/tasks?task=${task.code}`, "p-laura");
     const panel = await panelOf(task.code);
-    await userEvent.click(await within(panel).findByRole("button", { name: /^Client: No client\. Change$/ }));
-    const menu = await within(panel).findByRole("menu", { name: `Client of ${task.code}` });
+    await userEvent.click(await within(panel).findByRole("button", { name: /^Company: No company\. Change$/ }));
+    const menu = await within(panel).findByRole("menu", { name: `Company of ${task.code}` });
     // L'archiviato non si offre.
     expect(within(menu).queryByRole("menuitemradio", { name: /Borsa/ })).toBeNull();
-    await userEvent.click(within(menu).getByRole("menuitemradio", { name: "Acme Srl" }));
+    // Review della #221, D5: con un solo ruolo fra le aziende il ruolo si vede comunque accanto al nome.
+    const acme = within(menu).getByRole("menuitemradio", { name: /^Acme Srl/ });
+    expect(acme).toHaveTextContent("Acme SrlClient");
+    await userEvent.click(acme);
     await waitFor(() => expect(state.tasks.find((t) => t.id === task.id)!.clientId).toBe("pcl-aud-acme"));
     const row = await waitFor(() => {
       const el = document.querySelector<HTMLElement>(`[data-task-row="${task.code}"]`);

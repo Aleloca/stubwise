@@ -359,7 +359,7 @@ describe("la navigazione di Settings", () => {
       "General",
       "Statuses",
       "Members",
-      "Clients",
+      "Companies",
       "Task types",
       "Fields",
       "AI",

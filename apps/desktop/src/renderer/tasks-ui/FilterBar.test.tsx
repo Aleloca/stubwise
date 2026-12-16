@@ -146,18 +146,33 @@ describe("FilterBar: cliente di progetto (4 dic 2026)", () => {
     const onChange = vi.fn();
     renderWithData(<Harness initial={{}} lockedProjectId="prj-aud" onChange={onChange} />);
     await userEvent.click(await screen.findByRole("button", { name: "Add a filter" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Client" }));
-    const menu = await screen.findByRole("menu", { name: /Client/ });
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Company" }));
+    const menu = await screen.findByRole("menu", { name: /Company/ });
     expect(await within(menu).findByRole("menuitemcheckbox", { name: "Acme Srl" })).toBeInTheDocument();
     expect(within(menu).queryByRole("menuitemcheckbox", { name: /Borsa/ })).toBeNull();
-    await userEvent.click(within(menu).getByRole("menuitemcheckbox", { name: "No client" }));
+    await userEvent.click(within(menu).getByRole("menuitemcheckbox", { name: "No company" }));
     expect(onChange).toHaveBeenLastCalledWith({ clientIds: ["none"] });
+  });
+
+  it("Wilco 3: nello stesso chip il ruolo dell'azienda; scegliere «Supplier» scrive `clientRoles`", async () => {
+    const onChange = vi.fn();
+    renderWithData(<Harness initial={{}} lockedProjectId="prj-mkx" onChange={onChange} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Add a filter" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Company" }));
+    const menu = await screen.findByRole("menu", { name: /Company/ });
+    await userEvent.click(within(menu).getByRole("menuitemcheckbox", { name: "Supplier" }));
+    expect(onChange).toHaveBeenLastCalledWith({ clientRoles: ["supplier"] });
+  });
+
+  it("review della #221, D9: il riepilogo separa ruoli e aziende («Supplier · Vetreria Nord»)", async () => {
+    renderWithData(<Harness initial={{ clientRoles: ["supplier"], clientIds: ["pcl-mkx-vetreria"] }} lockedProjectId="prj-mkx" />);
+    expect(await screen.findByRole("button", { name: /Supplier · Vetreria Nord/ })).toBeInTheDocument();
   });
 
   it("con più progetti il criterio non c'è (i clienti sono di un progetto)", async () => {
     renderWithData(<Harness initial={{ projectIds: ["prj-aud", "prj-mkx"] }} />);
     await userEvent.click(await screen.findByRole("button", { name: "Add a filter" }));
-    expect(screen.queryByRole("menuitem", { name: "Client" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Company" })).toBeNull();
   });
 });
 

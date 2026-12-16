@@ -9931,3 +9931,79 @@ deploy o di un rollback che la tocca.
   0270 a mano: `create trigger tickets_open_blocker after update on tickets
   for each row execute function tickets_open_blocker();`, lo stesso
   della 0270).
+- **«Wilco, fetta 3: le aziende del progetto coi ruoli e il campo azienda» (16 dic 2026)**:
+  ramo `feat/wilco-3-aziende`, PR #221. Design §G di
+  `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-15-wilco-3-aziende-plan.md`, regole
+  `docs/invariants/project-clients.md` e `docs/invariants/custom-fields.md`
+  (sezioni «Wilco 3» e «Azienda»). I clienti di progetto diventano le
+  **aziende** del progetto, con i ruoli `client`, `supplier`, `partner`
+  (almeno uno, senza doppioni, in ordine canonico; PATCH con l'insieme
+  intero, 400 `invalid_roles`). La cartella nel Drive nasce sotto la radice
+  del primo ruolo («Clienti», «Fornitori», «Partner») e non si sposta se i
+  ruoli cambiano. Le task accettano un'azienda con qualunque ruolo (nomi di
+  rotte e campi invariati: `clients`, `clientId`). Arrivano il filtro
+  `clientRoles` su `GET /api/tasks`, `/stalled` e nei filtri salvati (non
+  come restrizione) e il tipo di campo `company`, anche come colonna di
+  tabella, con `config.role` facoltativo. Le aziende nuove di un valore si
+  verificano cella per cella (400 `invalid_value`). La storia dei campi
+  mostra il nome dell'azienda. Changeset dell'MCP e del plugin:
+  `list_task_fields` e `list_tasks` con i ruoli e il filtro `companyRoles`.
+  Dopo il merge, quando Release ha finito, controllare che
+  `npm view @stubwise/mcp version` dia la versione nuova.
+
+  **Migrazione 0271** (additiva):
+  - funzione IMMUTABLE `stubwise_company_roles_valid(text[])`;
+  - colonna `project_clients.roles text[] NOT NULL DEFAULT '{client}'`: le
+    righe di oggi diventano «cliente» dal default, senza UPDATE;
+  - CHECK `project_clients_roles_chk`;
+  - CHECK `custom_fields_type_chk` con `company`.
+  Nessuna env. Lock brevi su `project_clients` e `custom_fields`, tabelle
+  piccole.
+
+  **Ordine**: backup del DB, poi **`server`** (healthy, con la 0271
+  applicata: `select count(*) from information_schema.columns where
+  table_name='project_clients' and column_name='roles';` deve dare 1), poi
+  **`caddy`**. Il worker non cambia: non legge aziende né campi
+  personalizzati.
+
+  **Rollback**: discesa d'immagine di server e caddy insieme, alle immagini
+  `pre-221`. ⚠️ **Non è sicura finché esiste un campo `company` o una
+  colonna `company` di una tabella**: il server di prima non conosce il tipo
+  e la lettura dei campi fallisce. Prima si contano:
+  ```sql
+  select count(*) as company_fields from custom_fields where type = 'company';
+  select count(*) as tables_with_company_columns from custom_fields
+   where type = 'table' and exists (select 1 from jsonb_array_elements(config->'columns') c where c->>'type' = 'company');
+  ```
+  Se non sono a zero, si fa la pulizia. Perde quei campi e quelle colonne
+  coi loro valori, quindi serve un backup prima:
+  ```sql
+  delete from custom_fields where type = 'company';
+  delete from custom_fields where type = 'table'
+     and jsonb_array_length(config->'columns') > 0
+     and not exists (select 1 from jsonb_array_elements(config->'columns') c where c->>'type' <> 'company');
+  update custom_fields set config = jsonb_set(config, '{columns}',
+         (select jsonb_agg(c) from jsonb_array_elements(config->'columns') c where c->>'type' <> 'company'))
+   where type = 'table' and exists (select 1 from jsonb_array_elements(config->'columns') c where c->>'type' = 'company');
+  ```
+  Solo DOPO la pulizia si rimettono i CHECK della 0269:
+  ```sql
+  alter table custom_fields drop constraint custom_fields_type_chk;
+  alter table custom_fields add constraint custom_fields_type_chk
+    check (type in ('text','long_text','number','currency','date','boolean','choice','multi_choice','link','person','table'));
+  ```
+  La colonna `roles` e il suo CHECK possono restare, perché il server di
+  prima li ignora (inserisce col default `{client}`). Toglierli perde
+  fornitori e partner. Se si toglie la colonna, vanno tolti anche
+  `project_clients_roles_chk`, la funzione `stubwise_company_roles_valid`
+  e la riga della 0271 in `__drizzle_migrations`, così la risalita la
+  riapplica.
+
+  Cosa si vede sul server di prima:
+  - fornitori e partner compaiono come clienti, sotto la loro cartella che
+    resta dov'è;
+  - un filtro salvato con `clientRoles` perde quel criterio in silenzio
+    (`parseCriteria` lo scarta) e si allarga: avvisare chi ne ha salvati.
+    Si contano con
+    `select count(*) from task_filters where criteria ? 'clientRoles';`.

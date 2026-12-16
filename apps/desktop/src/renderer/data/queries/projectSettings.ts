@@ -124,7 +124,7 @@ export function useCreateProjectClient() {
 
 export function useUpdateProjectClient() {
   return useWrite(
-    ({ projectId, clientId, patch }: { projectId: string; clientId: string; patch: { name?: string; responsibleUserId?: string | null } }) =>
+    ({ projectId, clientId, patch }: { projectId: string; clientId: string; patch: Parameters<typeof api.projectSettings.updateProjectClient>[2] }) =>
       api.projectSettings.updateProjectClient(projectId, clientId, patch),
     CLIENT_WRITE_AREAS,
   );

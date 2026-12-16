@@ -545,6 +545,7 @@ Host: SSH `stubwise-vps`, checkout in `/opt/stubwise`. Deploy = `git pull` +
   - «Wilco, fetta 1d: i valori dei campi personalizzati sui traguardi» (15 dic 2026; migrazione 0268: `milestone_id` e `ticket_id` nullable con un CHECK, UNIQUE su `milestones`, tabella `milestone_events`, trigger della 0267 ridefiniti solo per le task; backup, server poi caddy, worker invariato, nessun changeset; rollback d'immagine sicuro, server e caddy insieme)
   - «Wilco, fetta 1e: i campi persona e tabella» (15 dic 2026; migrazione 0269, solo il CHECK dei tipi; backup, server poi caddy, worker invariato, nessun changeset; rollback d'immagine NON sicuro finché esistono campi `person`/`table`: prima la pulizia della voce, che li perde)
   - «Wilco, fetta 2: la data di inizio e il blocco vero» (15 dic 2026; migrazione 0270 col trigger `tickets_open_blocker`; backup, nessun fix in corso, server poi SUBITO il worker poi caddy; rollback: prima i job `held` `blocked` chiusi e il `DROP TRIGGER`, poi worker, server e caddy)
+  - «Wilco, fetta 3: le aziende del progetto coi ruoli e il campo azienda» (16 dic 2026; migrazione 0271 additiva, `roles` col default `{client}` e il tipo `company`; backup, server poi caddy, worker invariato, changeset dell'MCP; rollback NON sicuro finché esistono campi o colonne `company`: prima la pulizia della voce, che li perde, poi i CHECK della 0269)
 - Verifica il bundle servito cercando una stringa nuova:
   `docker exec stubwise-caddy-1 sh -c 'grep -rl "<stringa>" /srv/app'`.
 - Backup del DB prima di operazioni rischiose.
@@ -632,6 +633,7 @@ una voce ti riguarda.
   - I contatti li vede solo chi gestisce il progetto, e non entrano nel registro.
   - La cartella del cliente nasce col cliente, e lo segue.
   - Il cliente su task e richieste: solo dello stesso progetto (chi aggiunge lo spostamento di progetto azzera `client_id`).
+  - Le aziende coi ruoli (Wilco 3, 16 dic 2026): `roles` client/supplier/partner, almeno uno, in ordine canonico, 400 `invalid_roles` dal servizio (mai dalla validazione); la cartella nasce sotto la radice del PRIMO ruolo e non si sposta; `clientId` accetta ogni ruolo; `clientRoles` è un criterio vero, non una restrizione nei filtri salvati; un ruolo ignoto da un server più nuovo si conserva.
 - **Tipi di task del progetto → `docs/invariants/task-types.md`** (14 dic 2026, Wilco 1a):
   - Un tipo di progetto è un sottotipo dell'attività, e lo tiene un trigger che AZZERA (non un CHECK); una regola sola per le scritture, `taskTypeWrite`.
   - FK composta sul progetto, come il cliente (chi aggiunge lo spostamento di progetto azzera `task_type_id`).
@@ -657,6 +659,7 @@ una voce ti riguarda.
   - Storia e webhook solo sul confermato: un evento per task e transazione.
   - I traguardi (1d): stessa tabella con un bersaglio solo (CHECK), lock M (FOR NO KEY UPDATE) → F; storia dei soli campi in `milestone_events`, nessun webhook; l'«Annulla» di Claude rifiuta un traguardo toccato.
   - Persona e tabella (1e): una persona solo se attiva e col progetto (mai Claude né chiavi), mascherata a chi guarda, un segnaposto in scrittura è 400; la tabella sul filo in `rows` accanto a `value` (contratto additivo), si scrive intera e vince l'ultima; le celle delle colonne archiviate restano e non escono.
+  - Azienda (Wilco 3): campo e colonna `company` con `config.role` facoltativo; un'azienda NUOVA nel valore si verifica cella per cella (viva, stesso progetto, ruolo della sua colonna, `FOR SHARE`, 400 `invalid_value`), una già presente o in una colonna archiviata no; nessuna maschera; la storia ha il nome dal server.
 - **Chiavi API → `docs/invariants/api-keys.md`** (7 dic 2026):
   - Una chiave è un utente di servizio (`is_api_key`), mai una persona, e il test di registro lo tiene.
   - Il perimetro è una fonte della vista `project_access`; chi legge persone usa `projectAccessRowCounts`.

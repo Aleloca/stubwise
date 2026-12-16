@@ -2,7 +2,10 @@ import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { driveFolders, projectClientContacts, projectClients, type Db } from "@stubwise/db";
 import { projectPermissionsOfUser } from "@stubwise/notifications";
 import {
+  canonicalCompanyRoles,
+  COMPANY_ROLE_FOLDER_NAMES,
   normalizeClientContact,
+  type ProjectCompanyRole,
   type AddProjectClientContactInput,
   type ClientContactKind,
   type CreateProjectClientInput,
@@ -28,6 +31,10 @@ import { recordChange, type ChangeInput } from "./change-log.js";
  * - Creare un cliente crea la sua cartella sotto «Clienti» nella STESSA
  *   transazione, sotto il lock del Drive del progetto: due clienti creati
  *   insieme non fanno due «Clienti».
+ * - Wilco 3 (15 dic 2026): sono le AZIENDE del progetto, con i RUOLI
+ *   (cliente, fornitore, partner; almeno uno, in ordine canonico). La
+ *   cartella nasce sotto la radice del PRIMO ruolo («Clienti», «Fornitori»,
+ *   «Partner»); cambiare i ruoli dopo non la sposta (D3).
  */
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -44,10 +51,14 @@ export class ProjectClientError extends Error {
   }
 }
 const notFound = () => new ProjectClientError(404, "not_found", "Not found");
-const nameTaken = () => new ProjectClientError(409, "name_taken", "A client with this name already exists in this project");
+const nameTaken = () => new ProjectClientError(409, "name_taken", "A company with this name already exists in this project");
 
-/** Il nome fisso della cartella radice dei clienti (decisione del maintainer). */
-export const CLIENTS_FOLDER_NAME = "Clienti";
+/** I ruoli in ordine canonico, o 400 `invalid_roles` (vuoti, ignoti o ripetuti). */
+function rolesOf(input: readonly string[]): ProjectCompanyRole[] {
+  const roles = canonicalCompanyRoles(input);
+  if (!roles || roles.length !== input.length) throw new ProjectClientError(400, "invalid_roles", "Pick at least one role, each once: client, supplier or partner");
+  return roles;
+}
 
 const clientObject = (c: Pick<ClientRow, "id" | "name">) => ({ type: "project_client", id: c.id, label: c.name });
 
@@ -108,6 +119,7 @@ async function views(db: Db | Tx, rows: ClientRow[], withContacts: boolean): Pro
     name: r.name,
     responsibleUserId: r.responsibleUserId,
     rootFolderId: r.rootFolderId,
+    roles: r.roles,
     archivedAt: r.archivedAt?.toISOString() ?? null,
     createdAt: r.createdAt.toISOString(),
     contacts: withContacts ? contacts.filter((c) => c.clientId === r.id).map((c) => ({ id: c.id, kind: c.kind, value: c.value })) : null,
@@ -130,8 +142,12 @@ export async function listProjectClients(
   return { items: await views(db, rows, canManage(permissions)) };
 }
 
-/** La cartella «Clienti» viva alla radice (senza maiuscole), creata se non c'è. Sotto il lock del Drive. */
-async function clientsRootFolder(tx: Tx, projectId: string, actorId: string): Promise<string> {
+/**
+ * La cartella radice del ruolo («Clienti», «Fornitori», «Partner») viva alla
+ * radice del Drive (senza maiuscole), creata se non c'è. Sotto il lock del Drive.
+ */
+async function roleRootFolder(tx: Tx, projectId: string, role: ProjectCompanyRole, actorId: string): Promise<string> {
+  const rootName = COMPANY_ROLE_FOLDER_NAMES[role];
   const [found] = await tx
     .select({ id: driveFolders.id })
     .from(driveFolders)
@@ -140,12 +156,12 @@ async function clientsRootFolder(tx: Tx, projectId: string, actorId: string): Pr
         eq(driveFolders.projectId, projectId),
         isNull(driveFolders.parentId),
         isNull(driveFolders.deletedAt),
-        sql`lower(${driveFolders.name}) = lower(${CLIENTS_FOLDER_NAME})`,
+        sql`lower(${driveFolders.name}) = lower(${rootName})`,
       ),
     )
     .limit(1);
   if (found) return found.id;
-  return insertDriveFolderTx(tx, projectId, { parentId: null, name: CLIENTS_FOLDER_NAME, createdBy: actorId });
+  return insertDriveFolderTx(tx, projectId, { parentId: null, name: rootName, createdBy: actorId });
 }
 
 /** Il primo nome libero fra le sorelle vive: «Acme», «Acme (2)»… (l'unico caso in cui una cartella sceglie il nome da sola). */
@@ -185,13 +201,15 @@ async function renameClientFolder(tx: Tx, projectId: string, folderId: string, n
 
 export async function createProjectClient(db: Db, actor: Actor, projectId: string, body: CreateProjectClientInput): Promise<ProjectClient> {
   const name = body.name.trim();
+  const roles = rolesOf(body.roles ?? ["client"]);
   const contacts = (body.contacts ?? []).map(contactValue);
   await assertResponsible(db, projectId, body.responsibleUserId);
   const row = await db.transaction(async (tx) => {
-    // Il lock del Drive PRIMA di cercare «Clienti»: due creazioni insieme ne fanno una sola.
+    // Il lock del Drive PRIMA di cercare la radice: due creazioni insieme ne fanno una sola.
     await lockDrive(tx, projectId);
     if (await nameInUse(tx, projectId, name)) throw nameTaken();
-    const parentId = await clientsRootFolder(tx, projectId, actor.id);
+    // Sotto la radice del PRIMO ruolo, in ordine canonico (D3).
+    const parentId = await roleRootFolder(tx, projectId, roles[0]!, actor.id);
     // Il nome della cartella passa dalla regola di una cartella fatta a mano (niente «/»): review della #193.
     const folderName = await freeFolderName(tx, projectId, parentId, driveFolderName(name));
     // La cartella prima (il cliente la vuole NOT NULL), poi il cliente, poi il segno «cliente» sulla cartella.
@@ -200,7 +218,7 @@ export async function createProjectClient(db: Db, actor: Actor, projectId: strin
     try {
       [created] = (await tx
         .insert(projectClients)
-        .values({ projectId, name, responsibleUserId: body.responsibleUserId ?? null, rootFolderId: folderId, createdByUserId: actor.id })
+        .values({ projectId, name, roles, responsibleUserId: body.responsibleUserId ?? null, rootFolderId: folderId, createdByUserId: actor.id })
         .returning()) as [ClientRow];
     } catch (error) {
       if (isUniqueViolation(error)) throw nameTaken();
@@ -215,7 +233,7 @@ export async function createProjectClient(db: Db, actor: Actor, projectId: strin
         throw error;
       }
     }
-    await recordChange(tx, { type: "project.client_created", actor: actorOf(actor), projectId, data: { object: clientObject(created) } });
+    await recordChange(tx, { type: "project.client_created", actor: actorOf(actor), projectId, data: { object: clientObject(created), params: { roles: roles.join(",") } } });
     return created;
   });
   return (await views(db, [row], true))[0]!;
@@ -230,19 +248,30 @@ export async function updateProjectClient(
   clientId: string,
   body: UpdateProjectClientInput,
 ): Promise<ProjectClient> {
-  const current = await clientOfProject(db, projectId, clientId);
-  // Solo se CAMBIA (review della #193): un responsabile che ha lasciato il progetto, rimandato uguale, non blocca la rinomina.
-  if (body.responsibleUserId !== undefined && body.responsibleUserId !== current.responsibleUserId) {
-    await assertResponsible(db, projectId, body.responsibleUserId);
-  }
   const name = body.name?.trim();
+  const roles = body.roles !== undefined ? rolesOf(body.roles) : undefined;
   const row = await db.transaction(async (tx) => {
-    // Il lock del Drive: la cartella del cliente può cambiare nome (sotto, nella stessa transazione).
-    if (name !== undefined && name !== current.name) await lockDrive(tx, projectId);
+    // Prima il lock del Drive (la cartella può cambiare nome, sotto), poi la riga: lo stesso
+    // ordine della creazione. La riga si rilegge QUI, `FOR NO KEY UPDATE` (review della #221, B1):
+    // due PATCH concorrenti non calcolano il cambio (ruoli, nome) su una fotografia vecchia.
+    if (name !== undefined) await lockDrive(tx, projectId);
+    const [current] = await tx
+      .select()
+      .from(projectClients)
+      .where(and(eq(projectClients.id, clientId), eq(projectClients.projectId, projectId)))
+      .for("no key update");
+    if (!current) throw notFound();
+    // Solo se CAMBIA (review della #193): un responsabile che ha lasciato il progetto, rimandato uguale, non blocca la rinomina.
+    if (body.responsibleUserId !== undefined && body.responsibleUserId !== current.responsibleUserId) {
+      await assertResponsible(tx, projectId, body.responsibleUserId);
+    }
+    const rolesChange = roles !== undefined && roles.join(",") !== current.roles.join(",");
     if (name !== undefined && current.archivedAt === null && (await nameInUse(tx, projectId, name, clientId))) throw nameTaken();
     const updates: Partial<ClientRow> = {};
     if (name !== undefined && name !== current.name) updates.name = name;
     if (body.responsibleUserId !== undefined && body.responsibleUserId !== current.responsibleUserId) updates.responsibleUserId = body.responsibleUserId;
+    // I ruoli (D4): l'insieme intero; la cartella NON si sposta (D3), e i valori che li usano restano.
+    if (rolesChange) updates.roles = roles;
     if (Object.keys(updates).length === 0) return current;
     let updated: ClientRow;
     try {
@@ -267,7 +296,11 @@ export async function updateProjectClient(
         object: clientObject(updated),
         before: updates.name !== undefined ? current.name : null,
         after: updates.name !== undefined ? updated.name : null,
-        params: updates.responsibleUserId !== undefined ? { field: "responsible" } : {},
+        params: {
+          ...(updates.responsibleUserId !== undefined ? { field: "responsible" } : {}),
+          // I ruoli come elenco separato da virgole, come nel finto (`params` di testo).
+          ...(updates.roles !== undefined ? { rolesBefore: current.roles.join(","), rolesAfter: updates.roles.join(",") } : {}),
+        },
       },
     });
     return updated;
