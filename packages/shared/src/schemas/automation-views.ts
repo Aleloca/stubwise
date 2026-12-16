@@ -42,6 +42,8 @@ export const flowIssueSchema = z.object({
     "limit",
     "not_available",
     "untrusted_target",
+    // Wilco 4.1 (D8): un id di un progetto solo (tipo, azienda, campi) fuori dal progetto dell'automazione.
+    "project_only",
   ]),
   message: z.string(),
 });

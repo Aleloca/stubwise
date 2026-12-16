@@ -67,6 +67,8 @@ export type AutomationTrigger =
         /** Q5 = a *(M)*: una richiesta diventata task (la task vale anche come «creata»). */
         | "request_converted"
         | "milestone_reached"
+        /** Wilco 4.1 (D4): un traguardo nuovo, non nato chiuso. */
+        | "milestone_created"
         | "mail_received";
       filter?: Condition;
     }
@@ -114,6 +116,24 @@ export type ProjectTarget =
  */
 export type PersonTarget = { personId: string } | { personRef: string } | { projectRole: string };
 
+/**
+ * Una data relativa (Wilco 4.1, D5): la data del dato `from` (una chiave di
+ * tipo data; un istante vale il suo giorno a Europe/Rome) o `"now"` (il
+ * giorno dell'esecuzione), più `days` giorni di CALENDARIO (P2).
+ */
+export interface DateRule {
+  from: string;
+  days: number;
+}
+
+/**
+ * Il valore iniziale di un campo personalizzato (Wilco 4.1, D6): un modello
+ * (`value`, con `{{…}}`; testo, numero, data, l'id di un'opzione o di
+ * un'azienda, convertito secondo il tipo del campo; vuoto = nessun valore)
+ * o una persona.
+ */
+export type FieldInit = { key: string; value: string } | { key: string; person: PersonTarget };
+
 export type Step =
   | {
       id: string;
@@ -127,6 +147,30 @@ export type Step =
       /** L'id di un passo `createMilestone` precedente. */
       milestoneRef: string | null;
       approval: Approval;
+      /**
+       * Wilco 4.1 (D2): il nome dei dati che il passo scrive per chi viene
+       * dopo (`<as>.id`, `<as>.codice`, `<as>.inizio`… `TASK_OUTPUT_FIELDS`).
+       * Assente o vuoto: nessun dato.
+       */
+      as?: string | null;
+      /** Un tipo di task del progetto (D6; solo nelle automazioni di progetto, col progetto `own`). */
+      taskTypeId?: string | null;
+      /** La chiave di un dato che porta l'id della task padre (es. `fase.id`, `task.id`). */
+      parentKey?: string | null;
+      /** La chiave di un dato che porta l'id di un traguardo (es. `traguardo.id`); vince su `milestoneRef`. */
+      milestoneKey?: string | null;
+      /** Le chiavi dei dati con l'id delle task che bloccano questa. */
+      blockedByKeys?: string[];
+      /** Un'azienda del progetto, fissa (solo di progetto, `own`)… */
+      clientId?: string | null;
+      /** …o dalla chiave di un dato che ne porta l'id (es. `task.azienda.id`). */
+      clientKey?: string | null;
+      /** L'inizio relativo a una data (D5); assente: nessun inizio. */
+      startDate?: DateRule | null;
+      /** La scadenza relativa a una data (D5); vince su `dueInDays`. */
+      dueDate?: DateRule | null;
+      /** I valori iniziali dei campi personalizzati del tipo (D6; non le tabelle). */
+      fields?: FieldInit[];
     }
   | {
       id: string;

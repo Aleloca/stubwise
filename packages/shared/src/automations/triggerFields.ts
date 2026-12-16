@@ -1,4 +1,4 @@
-import type { AutomationTrigger, DataField } from "./types.js";
+import type { AutomationTrigger, DataField, FieldType } from "./types.js";
 
 // I dati che portano gli inizi interni (eventi di Stubwise, data, a mano) e
 // quelli che un'attesa di risposta scrive: li usa `availableFields` (Task 2).
@@ -12,6 +12,25 @@ const TASK_FIELDS: DataField[] = [
   { key: "task.progetto", label: "Progetto", type: "text" },
   { key: "task.incaricato", label: "Incaricato", type: "person" },
   { key: "task.stato", label: "Stato", type: "text" },
+  // Wilco 4.1 (D3): per id (un nome cambiato non rompe un filtro), col nome accanto.
+  { key: "task.id", label: "Id della task", type: "text" },
+  { key: "task.tipo.id", label: "Tipo di task", type: "text" },
+  { key: "task.tipo.nome", label: "Nome del tipo", type: "text" },
+  { key: "task.traguardo.id", label: "Traguardo", type: "text" },
+  { key: "task.traguardo.nome", label: "Nome del traguardo", type: "text" },
+  { key: "task.azienda.id", label: "Azienda", type: "text" },
+  { key: "task.azienda.nome", label: "Nome dell'azienda", type: "text" },
+  { key: "task.azienda.ruoli", label: "Ruoli dell'azienda", type: "list" },
+  { key: "task.inizio", label: "Inizio", type: "date" },
+  { key: "task.scadenza", label: "Scadenza", type: "date" },
+];
+
+const MILESTONE_FIELDS: DataField[] = [
+  { key: "traguardo.nome", label: "Traguardo", type: "text" },
+  { key: "traguardo.progetto", label: "Progetto", type: "text" },
+  // Wilco 4.1 (D3).
+  { key: "traguardo.id", label: "Id del traguardo", type: "text" },
+  { key: "traguardo.data", label: "Data del traguardo", type: "date" },
 ];
 
 const REQUEST_FIELDS: DataField[] = [
@@ -32,10 +51,8 @@ export const STUBWISE_TRIGGER_FIELDS: Record<StubwiseEvent, DataField[]> = {
   request_created: REQUEST_FIELDS,
   // Q5 = a: la richiesta convertita e la task nata dalla conversione.
   request_converted: [...REQUEST_FIELDS, ...TASK_FIELDS],
-  milestone_reached: [
-    { key: "traguardo.nome", label: "Traguardo", type: "text" },
-    { key: "traguardo.progetto", label: "Progetto", type: "text" },
-  ],
+  milestone_reached: MILESTONE_FIELDS,
+  milestone_created: MILESTONE_FIELDS,
   mail_received: [
     { key: "email.mittente", label: "Mittente", type: "email" },
     { key: "email.oggetto", label: "Oggetto", type: "text" },
@@ -60,3 +77,57 @@ export const WAIT_REPLY_FIELDS: DataField[] = [
   { key: "risposta.arrivata", label: "Risposta arrivata", type: "boolean" },
   { key: "risposta.testo", label: "Testo della risposta", type: "text" },
 ];
+
+/**
+ * I dati che scrive un «crea task» con un nome (`as`, Wilco 4.1, D2), relativi
+ * al nome: `<as>.id`, `<as>.codice`… Un passo rifatto li riscrive uguali.
+ */
+export const TASK_OUTPUT_FIELDS: DataField[] = [
+  { key: "id", label: "Id della task", type: "text" },
+  { key: "codice", label: "Codice della task", type: "text" },
+  { key: "titolo", label: "Titolo della task", type: "text" },
+  { key: "inizio", label: "Inizio", type: "date" },
+  { key: "scadenza", label: "Scadenza", type: "date" },
+  { key: "traguardo.id", label: "Traguardo", type: "text" },
+];
+
+/** Un campo personalizzato come lo vedono le automazioni (Wilco 4.1, D3). */
+export interface AutomationCustomField {
+  key: string;
+  label: string;
+  /** Il tipo del campo (`CustomFieldType`): decide il tipo del dato. */
+  type: string;
+  /** Per una tabella: le colonne. */
+  columns?: { key: string; label: string; type: string }[];
+}
+
+/** I campi personalizzati del progetto, per bersaglio: i gruppi dei tipi di task e quello dei traguardi. */
+export interface AutomationCustomFields {
+  task: AutomationCustomField[];
+  milestone: AutomationCustomField[];
+}
+
+const DATA_TYPE: Record<string, FieldType> = { number: "number", date: "date", person: "person", table: "list" };
+
+/** Il dato di un campo personalizzato: scelta e azienda sono l'id (text), una tabella un elenco con le colonne. */
+export function customFieldData(prefix: string, f: AutomationCustomField): DataField {
+  const type = DATA_TYPE[f.type] ?? "text";
+  return {
+    key: `${prefix}.campi.${f.key}`,
+    label: f.label,
+    type,
+    ...(type === "list" ? { of: (f.columns ?? []).map((c) => ({ key: c.key, label: c.label, type: DATA_TYPE[c.type] ?? "text" })) } : {}),
+  };
+}
+
+/** I campi personalizzati che porta l'inizio di un evento di Stubwise (task o traguardo). */
+export function customTriggerFields(event: StubwiseEvent, custom: AutomationCustomFields | undefined): DataField[] {
+  if (!custom) return [];
+  const prefix = event.startsWith("milestone_") ? "traguardo" : TASK_EVENTS.has(event) ? "task" : null;
+  if (!prefix) return [];
+  const list = prefix === "task" ? custom.task : custom.milestone;
+  const seen = new Set<string>();
+  return list.filter((f) => !seen.has(f.key) && seen.add(f.key)).map((f) => customFieldData(prefix, f));
+}
+
+const TASK_EVENTS = new Set<StubwiseEvent>(["task_created", "task_closed", "request_converted"]);

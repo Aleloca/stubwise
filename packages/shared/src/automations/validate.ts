@@ -19,6 +19,7 @@ import {
   visitSteps,
   type Scope,
 } from "./fields.js";
+import type { AutomationCustomFields } from "./triggerFields.js";
 
 // La validazione di un flusso: pura, la usano il costruttore (errori sul
 // passo), la pubblicazione (un flusso con errori non si accende) e la prova.
@@ -36,7 +37,9 @@ export type FlowIssueCode =
   /** Un passo o un inizio che questa build non offre ancora (area 7, per fette). */
   | "not_available"
   /** Sceglie a chi o dove con un campo tinto senza chiedere l'approvazione (F3-1 = a). */
-  | "untrusted_target";
+  | "untrusted_target"
+  /** Wilco 4.1 (D8): un id di UN progetto (tipo, campi, azienda) in una generale o fuori dal progetto `own`. */
+  | "project_only";
 
 export interface FlowIssue {
   path: string;
@@ -65,6 +68,8 @@ export interface ValidateContext {
    * fuori elenco è `not_available`. Assente = tutti (il prototipo).
    */
   available?: AutomationAvailability;
+  /** Wilco 4.1 (D3): i campi personalizzati del progetto, per i dati dell'inizio. Assenti = nessuno. */
+  customFields?: AutomationCustomFields;
 }
 
 const REF = /\{\{\s*([^{}]+?)\s*\}\}/g;
@@ -109,7 +114,7 @@ export function validateFlow(flow: AutomationFlow, ctx: ValidateContext): FlowIs
   // --- l'inizio e il titolo ---------------------------------------------------
   const t = flow.trigger;
   const startScope: Scope = {
-    fields: new Map(triggerFields(flow, ctx.sources).map((f) => [f.key, f])),
+    fields: new Map(triggerFields(flow, ctx.sources, ctx.customFields).map((f) => [f.key, f])),
     preceding: [],
   };
   if (t.kind === "source") {
@@ -131,14 +136,20 @@ export function validateFlow(flow: AutomationFlow, ctx: ValidateContext): FlowIs
   const asNames: string[] = [];
   visitSteps(flow.steps, (step) => {
     if (step.kind === "forEach" && !blank(step.as)) asNames.push(step.as);
+    if (step.kind === "createTask" && step.as && !blank(step.as)) asNames.push(step.as);
   });
+  const taskNames = new Set<string>();
   visitSteps(flow.steps, (step, path) => {
     if (step.kind === "claude") checkClaudeKeys(step, path, flow, asNames, add);
     if (blank(step.id) || ids.has(step.id)) {
       add(path, "incomplete", "Il passo non ha un identificativo unico.");
     }
     ids.add(step.id);
-    checkStep(step, path, scopeAt(flow, path, ctx.sources), ctx, add);
+    if (step.kind === "createTask" && step.as && !blank(step.as)) {
+      if (taskNames.has(step.as)) add(path, "incomplete", `Il nome «${step.as}» è già di un altro passo.`);
+      taskNames.add(step.as);
+    }
+    checkStep(step, path, scopeAt(flow, path, ctx.sources, ctx.customFields), ctx, add);
     // Al massimo 5 livelli di rami (shape builder [A 7]): un passo più in
     // fondo, o un blocco al quinto livello che apre altri rami.
     const depth = path.split("/").filter((s) => !/^\d+$/.test(s)).length;
@@ -285,6 +296,7 @@ function checkStep(step: Step, path: string, scope: Scope, ctx: ValidateContext,
       }
       checkTarget(step.project, scope, path, ctx, add);
       checkApproval(step.approval, step.project, path, ctx, add);
+      checkRichTask(step, scope, path, ctx, add);
       return;
     }
     case "createMilestone":
@@ -426,6 +438,44 @@ function checkStep(step: Step, path: string, scope: Scope, ctx: ValidateContext,
       checkCondition(step.until, scope, path, add);
       return;
   }
+}
+
+/** Il nome dei dati di un passo (`as`): come la variabile di un «per ogni», niente «.» o «/». */
+const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** Una chiave che deve esserci in questo punto, del tipo giusto. */
+function checkKey(key: string, scope: Scope, path: string, add: Add, type?: FieldType): void {
+  const f = scope.fields.get(key);
+  if (!f) add(path, "unknown_ref", `Il dato «${key}» non è disponibile in questo punto.`);
+  else if (type && f.type !== type) add(path, "type_mismatch", `«${f.label}» non è ${type === "date" ? "una data" : "del tipo giusto"}.`);
+}
+
+/** Wilco 4.1 (D2, D5, D6, D8): i campi del «crea task» ricco. */
+function checkRichTask(step: Extract<Step, { kind: "createTask" }>, scope: Scope, path: string, ctx: ValidateContext, add: Add): void {
+  if (step.as && !blank(step.as) && !NAME_RE.test(step.as.trim()))
+    add(path, "incomplete", "Il nome dei dati del passo può avere solo lettere, cifre e «_».");
+  if (step.as && RESERVED.some((r) => step.as === r)) add(path, "incomplete", `Il nome «${step.as}» è riservato.`);
+  for (const key of [step.parentKey, step.milestoneKey, step.clientKey, ...(step.blockedByKeys ?? [])]) {
+    if (key !== null && key !== undefined) {
+      if (blank(key)) add(path, "incomplete", "Manca il dato di un riferimento.");
+      else checkKey(key, scope, path, add);
+    }
+  }
+  for (const rule of [step.startDate, step.dueDate]) {
+    if (!rule) continue;
+    if (!Number.isInteger(rule.days)) add(path, "incomplete", "I giorni di una data devono essere un numero intero.");
+    if (rule.from !== "now") checkKey(rule.from, scope, path, add, "date");
+  }
+  for (const f of step.fields ?? []) {
+    if (blank(f.key)) add(path, "incomplete", "Un valore iniziale non ha il campo.");
+    if ("value" in f) checkRefs(f.value, scope, path, add);
+    else if ("personRef" in f.person) checkPersonRef(f.person.personRef, scope, path, add);
+  }
+  const projectBound = !blank(step.taskTypeId ?? "") || !blank(step.clientId ?? "") || (step.fields?.length ?? 0) > 0;
+  if (projectBound && (ctx.projectId === null || step.project.mode !== "own"))
+    add(path, "project_only", "Tipo, azienda fissa e valori dei campi valgono solo nel progetto dell'automazione.");
+  if ((step.fields?.length ?? 0) > 0 && blank(step.taskTypeId ?? ""))
+    add(path, "incomplete", "I valori dei campi vogliono un tipo di task.");
 }
 
 const ORDERED: FieldType[] = ["number", "date"];

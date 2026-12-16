@@ -71,6 +71,12 @@ export type EngineInput =
       reason?: string;
       /** La motivazione per l'interfaccia (B1). */
       why?: ReasonCode;
+      /**
+       * Wilco 4.1 (D2): i dati di ciò che il passo ha fatto, relativi al suo
+       * nome (`as`): il motore li scrive come `<as>.<chiave>`. Un passo senza
+       * nome li ignora.
+       */
+      fields?: Record<string, unknown>;
     }
   | { kind: "claude_result"; outcome?: string; fields?: Record<string, unknown>; reason: string };
 

@@ -1,5 +1,12 @@
 import type { AutomationFlow, AutomationSource, DataField, Step } from "./types.js";
-import { START_FIELDS, STUBWISE_TRIGGER_FIELDS, WAIT_REPLY_FIELDS } from "./triggerFields.js";
+import {
+  START_FIELDS,
+  STUBWISE_TRIGGER_FIELDS,
+  TASK_OUTPUT_FIELDS,
+  WAIT_REPLY_FIELDS,
+  customTriggerFields,
+  type AutomationCustomFields,
+} from "./triggerFields.js";
 
 // I percorsi (grammatica R-J5 in `model.ts`) e i dati visibili in un punto
 // del flusso: li usano la validazione, il costruttore e il motore.
@@ -123,13 +130,18 @@ export function visitSteps(
 }
 
 /** I dati che porta l'inizio. */
-export function triggerFields(flow: AutomationFlow, sources: AutomationSource[]): DataField[] {
+export function triggerFields(
+  flow: AutomationFlow,
+  sources: AutomationSource[],
+  custom?: AutomationCustomFields,
+): DataField[] {
   const t = flow.trigger;
   switch (t.kind) {
     case "source":
       return sources.find((s) => s.id === t.sourceId)?.fields ?? [];
     case "stubwise":
-      return STUBWISE_TRIGGER_FIELDS[t.event];
+      // Wilco 4.1 (D3): i campi personalizzati del progetto, se chi chiama li conosce.
+      return [...STUBWISE_TRIGGER_FIELDS[t.event], ...customTriggerFields(t.event, custom)];
     case "schedule":
     case "manual":
       return START_FIELDS;
@@ -139,6 +151,9 @@ export function triggerFields(flow: AutomationFlow, sources: AutomationSource[])
 /** I dati che un passo scrive per chi viene dopo: i campi di Claude, la risposta attesa. */
 function outputsOf(step: Step): DataField[] {
   if (step.kind === "claude") return step.fields;
+  // Wilco 4.1 (D2): un «crea task» con un nome scrive i dati della task creata.
+  if (step.kind === "createTask" && step.as && step.as.trim() !== "")
+    return TASK_OUTPUT_FIELDS.map((f) => ({ ...f, key: `${step.as}.${f.key}` }));
   if (step.kind === "wait" && "replyTo" in step.for) return WAIT_REPLY_FIELDS;
   return [];
 }
@@ -170,6 +185,7 @@ export function scopeAt(
   flow: AutomationFlow,
   path: string,
   sources: AutomationSource[] = [],
+  custom?: AutomationCustomFields,
 ): Scope {
   const fields = new Map<string, DataField>();
   const add = (fs: DataField[]) => {
@@ -178,7 +194,7 @@ export function scopeAt(
       fields.set(f.key, f);
     }
   };
-  add(triggerFields(flow, sources));
+  add(triggerFields(flow, sources, custom));
   const preceding: Step[] = [];
   let list: Step[] | null = flow.steps;
   let step: Step | null = null;
@@ -207,6 +223,7 @@ export function availableFields(
   flow: AutomationFlow,
   stepPath: string,
   sources: AutomationSource[] = [],
+  custom?: AutomationCustomFields,
 ): DataField[] {
-  return [...scopeAt(flow, stepPath, sources).fields.values()];
+  return [...scopeAt(flow, stepPath, sources, custom).fields.values()];
 }

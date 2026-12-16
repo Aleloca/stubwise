@@ -1,4 +1,4 @@
-import type { Approval, PersonTarget, ProjectTarget, Step } from "./types.js";
+import type { Approval, DateRule, PersonTarget, ProjectTarget, Step } from "./types.js";
 import { lookup } from "./conditions.js";
 import type { EngineState, ResolvedTarget } from "./engine.js";
 
@@ -72,6 +72,10 @@ export function describe(
       const titolo = pick("titolo", render(st, step.title));
       const descrizione = pick("descrizione", render(st, step.description));
       const ms = step.milestoneRef ? (st.created[step.milestoneRef]?.at(-1) ?? null) : null;
+      // Wilco 4.1 (D2, D5, D6): i dati citati per chiave si leggono UNA volta, qui.
+      const idOf = (key: string | null | undefined) => (key ? show(resolve(st, key)).trim() || null : null);
+      const anchor = (rule: DateRule | null | undefined) =>
+        rule ? { anchor: rule.from === "now" ? st.now : (resolve(st, rule.from) ?? null), days: rule.days } : null;
       return {
         preview: { titolo, descrizione, ...progetto },
         args: {
@@ -80,6 +84,16 @@ export function describe(
           assignee: resolvePerson(st, step.assignee),
           dueInDays: step.dueInDays,
           milestoneCode: ms,
+          taskTypeId: step.taskTypeId ?? null,
+          parentId: step.parentKey ? (idOf(step.parentKey) ?? "") : null,
+          milestoneId: step.milestoneKey ? (idOf(step.milestoneKey) ?? "") : null,
+          blockedByIds: (step.blockedByKeys ?? []).map((k) => idOf(k) ?? ""),
+          clientId: step.clientId ?? (step.clientKey ? (idOf(step.clientKey) ?? "") : null),
+          startDate: anchor(step.startDate),
+          dueDate: anchor(step.dueDate),
+          fields: (step.fields ?? []).map((f) =>
+            "person" in f ? { key: f.key, person: resolvePerson(st, f.person) } : { key: f.key, value: render(st, f.value) },
+          ),
         },
       };
     }

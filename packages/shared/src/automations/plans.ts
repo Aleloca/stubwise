@@ -1,6 +1,7 @@
 import type { EffectRequest, EngineInput } from "./engine.js";
 import type { Automation, ReasonCode, Step } from "./types.js";
 import { CHAIN_MAX } from "./availability.js";
+import { dayOf, ruleDate } from "./dateRules.js";
 
 // I PIANI delle azioni della fetta 1 (area 7, R3): cosa farebbe un'azione,
 // coi controlli dell'esecuzione vera, senza scrivere e senza leggere uno
@@ -48,6 +49,20 @@ export interface PlanWorld {
    * `milestoneNameTaken` dell'esecutore). Assente = nessun nome noto.
    */
   milestoneNameTaken?(projectId: string, name: string): boolean;
+  /**
+   * Wilco 4.1 (D6): i riferimenti di un «crea task» ricco, come li vede il
+   * proprietario. Assenti = non controllare (il chiamante controlla da sé).
+   */
+  /** Un tipo di task VIVO del progetto. */
+  taskTypeLive?(projectId: string, taskTypeId: string): boolean;
+  /** Una task del progetto che il proprietario vede. */
+  taskVisible?(owner: string, projectId: string, taskId: string): boolean;
+  /** Un traguardo del progetto. */
+  milestoneInProject?(projectId: string, milestoneId: string): boolean;
+  /** Un'azienda VIVA del progetto. */
+  companyLive?(projectId: string, companyId: string): boolean;
+  /** Il tipo (`CustomFieldType`) del campo vivo `key` del tipo di task; null = non c'è. */
+  taskFieldType?(projectId: string, taskTypeId: string | null, key: string): string | null;
 }
 
 export const personName = (w: PlanWorld, id: string | null) =>
@@ -187,6 +202,48 @@ export interface TaskPlan {
   dueDate: string | null;
   /** Il codice del traguardo creato da un passo precedente (`milestoneRef`). */
   milestoneCode: string | null;
+  /** Wilco 4.1 (D6): il «crea task» ricco. */
+  taskTypeId: string | null;
+  parentId: string | null;
+  /** Un traguardo da un dato (`milestoneKey`); vince su `milestoneCode`. */
+  milestoneId: string | null;
+  blockedByIds: string[];
+  clientId: string | null;
+  startDate: string | null;
+  /** I valori iniziali, già convertiti secondo il tipo del campo (le persone come id). */
+  fields: { key: string; value: unknown }[];
+}
+
+/** Gli argomenti del «crea task» ricco, come li scrive `describe` (Wilco 4.1). */
+interface RichTaskArgs {
+  taskTypeId?: string | null;
+  parentId?: string | null;
+  milestoneId?: string | null;
+  blockedByIds?: string[];
+  clientId?: string | null;
+  startDate?: { anchor: unknown; days: number } | null;
+  dueDate?: { anchor: unknown; days: number } | null;
+  fields?: ({ key: string; value: string } | { key: string; person: { personId: string } | { projectRole: string } })[];
+}
+
+const badDate = (what: string) =>
+  failed("bad_date", { code: "badDate", params: { what } }, `La data di partenza per ${what} non è una data.`);
+
+/**
+ * Il valore di un campo da un modello già compilato (Wilco 4.1, D6): vuoto =
+ * nessun valore; un numero, una data o il resto come testo (scelta e azienda
+ * sono l'id). `undefined` = non convertibile.
+ */
+export function fieldInitValue(type: string, raw: string): unknown {
+  const v = raw.trim();
+  if (v === "") return null;
+  if (type === "number") {
+    const n = Number(v.replace(",", "."));
+    return Number.isFinite(n) ? n : undefined;
+  }
+  if (type === "date") return dayOf(v) ?? undefined;
+  if (type === "table") return undefined;
+  return v;
 }
 
 export function planTask(
@@ -227,6 +284,19 @@ export function planTask(
     );
   }
   const assignee = resolveAssignee(w, args.assignee, projectId);
+  const rich = eff.args as RichTaskArgs;
+  const refs = planTaskRefs(w, rich, owner, projectId);
+  if (!refs.ok) return refs;
+  // D5: le date relative (giorni di calendario); `dueDate` vince su `dueInDays`.
+  const startDate = rich.startDate ? ruleDate(rich.startDate.anchor, rich.startDate.days) : null;
+  if (rich.startDate && startDate === null) return refuse(badDate("l'inizio"));
+  const dueDate = rich.dueDate ? ruleDate(rich.dueDate.anchor, rich.dueDate.days) : dateIn(now, args.dueInDays);
+  if (rich.dueDate && dueDate === null) return refuse(badDate("la scadenza"));
+  if (startDate && dueDate && startDate > dueDate) {
+    return refuse(failed("start_after_due", { code: "startAfterDue" }, "L'inizio viene dopo la scadenza."));
+  }
+  const fields = planFieldInits(w, rich, projectId);
+  if (!fields.ok) return fields;
   return {
     ok: true,
     plan: {
@@ -235,10 +305,64 @@ export function planTask(
       description: args.description,
       assignee,
       departmentId: assignee.departmentId ?? w.defaultDepartmentOf(owner),
-      dueDate: dateIn(now, args.dueInDays),
+      dueDate,
       milestoneCode: args.milestoneCode,
+      ...refs.plan,
+      startDate,
+      fields: fields.plan,
     },
   };
+}
+
+type TaskRefs = Pick<TaskPlan, "taskTypeId" | "parentId" | "milestoneId" | "blockedByIds" | "clientId">;
+
+/** I riferimenti per id (D6): un dato vuoto o un oggetto che non c'è fermano il passo. */
+function planTaskRefs(w: PlanWorld, rich: RichTaskArgs, owner: string, projectId: string): Planned<TaskRefs> {
+  const taskTypeId = rich.taskTypeId ?? null;
+  if (taskTypeId && w.taskTypeLive && !w.taskTypeLive(projectId, taskTypeId)) {
+    return refuse(failed("invalid_input", { code: "taskTypeGone" }, "Il tipo di task del passo non c'è più."));
+  }
+  const tasks = [...(rich.parentId !== null && rich.parentId !== undefined ? [rich.parentId] : []), ...(rich.blockedByIds ?? [])];
+  for (const id of tasks) {
+    if (id === "" || (w.taskVisible && !w.taskVisible(owner, projectId, id))) {
+      return refuse(failed("task_not_found", { code: "taskNotFound" }, "Una task indicata dal passo (padre o bloccante) non c'è o non è di questo progetto."));
+    }
+  }
+  const milestoneId = rich.milestoneId ?? null;
+  if (milestoneId !== null && (milestoneId === "" || (w.milestoneInProject && !w.milestoneInProject(projectId, milestoneId)))) {
+    return refuse(failed("milestone_not_found", { code: "milestoneNotFound" }, "Il traguardo indicato non c'è o non è di questo progetto."));
+  }
+  const clientId = rich.clientId ?? null;
+  if (clientId !== null && (clientId === "" || (w.companyLive && !w.companyLive(projectId, clientId)))) {
+    return refuse(failed("invalid_input", { code: "companyGone" }, "L'azienda indicata non c'è o non è più attiva nel progetto."));
+  }
+  return {
+    ok: true,
+    plan: { taskTypeId, parentId: rich.parentId ?? null, milestoneId, blockedByIds: rich.blockedByIds ?? [], clientId },
+  };
+}
+
+/** I valori iniziali (D6), convertiti secondo il tipo del campo; un campo che il tipo non ha ferma il passo. */
+function planFieldInits(w: PlanWorld, rich: RichTaskArgs, projectId: string): Planned<{ key: string; value: unknown }[]> {
+  const out: { key: string; value: unknown }[] = [];
+  for (const f of rich.fields ?? []) {
+    const type = w.taskFieldType ? w.taskFieldType(projectId, rich.taskTypeId ?? null, f.key) : "text";
+    if (type === null) {
+      return refuse(failed("invalid_input", { code: "unknownTaskField", params: { key: f.key } }, `Il tipo di task non ha il campo «${f.key}».`));
+    }
+    if ("person" in f) {
+      const who = f.person;
+      const id = "personId" in who ? who.personId : (w.holdersOfRole(projectId, who.projectRole)[0] ?? "");
+      if (id) out.push({ key: f.key, value: id });
+      continue;
+    }
+    const value = fieldInitValue(type, f.value);
+    if (value === undefined) {
+      return refuse(failed("invalid_input", { code: "badFieldValue", params: { key: f.key } }, `Il valore per «${f.key}» non va bene per il campo.`));
+    }
+    if (value !== null) out.push({ key: f.key, value });
+  }
+  return { ok: true, plan: out };
 }
 
 export interface MilestonePlan {

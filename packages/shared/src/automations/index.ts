@@ -8,6 +8,7 @@ export * from "./engineLoop.js";
 export * from "./validate.js";
 export * from "./fields.js";
 export * from "./triggerFields.js";
+export * from "./dateRules.js";
 export * from "./restore.js";
 export * from "./preview.js";
 export * from "./claudeStep.js";
