@@ -117,7 +117,7 @@ export type ClosureRejectReason =
   | "reopened_before"
   /** La mail fonte è CONTESTO del thread (`admitted = false`): non diventa mai una card né una chiusura. */
   | "source_not_admitted"
-  /** Wilco 2 (D4): la task ha un bloccante aperto, suo o di un antenato (il blocco vero). */
+  /** Sviluppo prodotti, fetta 2 (D4): la task ha un bloccante aperto, suo o di un antenato (il blocco vero). */
   | "blocked"
   /** Chiusura per azione (0263): un'azione indicata non esiste o è già chiusa da sola. */
   | "action_closed"
@@ -729,7 +729,7 @@ async function revalidateState(
       .where(and(eq(ticketRepositories.ticketId, target.id), eq(ticketRepositories.prState, "open"), sql`${ticketRepositories.prUrl} is not null`))
       .limit(1);
     if (pr) return no("pr_open");
-    // Wilco 2 (D4, C2): il blocco vero vale anche qui. Una task con un bloccante aperto (suo o
+    // Sviluppo prodotti, fetta 2 (D4, C2): il blocco vero vale anche qui. Una task con un bloccante aperto (suo o
     // di un antenato) non si chiude: la chiusura automatica diventa una card o niente, la
     // conferma un 409 `changed` con questa ragione.
     if (await openBlockerOf(db, target.id)) return no("blocked");
@@ -1515,7 +1515,7 @@ export async function reopenClosure(tx: DbOrTx, params: { closureId: string; act
       .from(projectStatuses)
       .where(and(eq(projectStatuses.id, previous.statusId), eq(projectStatuses.projectId, now.projectId)));
     if (!status) return changed;
-    // Wilco 2 (D4, C5): «Riapri» ANNULLA una chiusura e rimette lo stato che la task aveva già:
+    // Sviluppo prodotti, fetta 2 (D4, C5): «Riapri» ANNULLA una chiusura e rimette lo stato che la task aveva già:
     // il blocco vero non lo ferma (docs/invariants/task-blocks.md).
     await allowBlockedTransitions(tx);
     const [after] = await tx

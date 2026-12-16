@@ -5,7 +5,7 @@ import { state } from "../../data/store";
 import { renderWithData } from "../../test/renderWithData";
 import { useCompanies } from "./companyField";
 
-// Le scelte di un campo «azienda» (Wilco 3, review della #221, D4): le aziende
+// Le scelte di un campo «azienda» (Sviluppo prodotti, fetta 3, review della #221, D4): le aziende
 // vive col ruolo, più il valore SALVATO; un id che l'elenco non ha (carica, o
 // la lettura è fallita, o l'azienda non c'è più) resta come opzione di riserva.
 

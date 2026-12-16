@@ -500,7 +500,7 @@ order by p.code, r.name;
 - **Q3**: raffiche al giorno con pausa di 60 minuti — Stubwise ~2,2, Trion
   Webapp ~1,8, Audin ~1,7, gli altri sotto 1,3.
 - **Q4**: rilasci già nella coda solo su Stubwise (38), Meeting Hub Admin AI
-  (3) e Wilco Hydrogen (4); tutti gli altri 0. Il primo rilascio da push di
+  (3) e Brevia Hydrogen (4); tutti gli altri 0. Il primo rilascio da push di
   un repository senza rilasci parte dal `before_sha` del suo primo push
   (§3.2): niente ricostruzione all'indietro.
 

@@ -12,7 +12,7 @@ const TASK_FIELDS: DataField[] = [
   { key: "task.progetto", label: "Progetto", type: "text" },
   { key: "task.incaricato", label: "Incaricato", type: "person" },
   { key: "task.stato", label: "Stato", type: "text" },
-  // Wilco 4.1 (D3): per id (un nome cambiato non rompe un filtro), col nome accanto.
+  // Sviluppo prodotti, fetta 4.1 (D3): per id (un nome cambiato non rompe un filtro), col nome accanto.
   { key: "task.id", label: "Id della task", type: "text" },
   { key: "task.tipo.id", label: "Tipo di task", type: "text" },
   { key: "task.tipo.nome", label: "Nome del tipo", type: "text" },
@@ -28,7 +28,7 @@ const TASK_FIELDS: DataField[] = [
 const MILESTONE_FIELDS: DataField[] = [
   { key: "traguardo.nome", label: "Traguardo", type: "text" },
   { key: "traguardo.progetto", label: "Progetto", type: "text" },
-  // Wilco 4.1 (D3).
+  // Sviluppo prodotti, fetta 4.1 (D3).
   { key: "traguardo.id", label: "Id del traguardo", type: "text" },
   { key: "traguardo.data", label: "Data del traguardo", type: "date" },
 ];
@@ -79,7 +79,7 @@ export const WAIT_REPLY_FIELDS: DataField[] = [
 ];
 
 /**
- * I dati che scrive un «crea task» con un nome (`as`, Wilco 4.1, D2), relativi
+ * I dati che scrive un «crea task» con un nome (`as`, sviluppo prodotti, fetta 4.1, D2), relativi
  * al nome: `<as>.id`, `<as>.codice`… Un passo rifatto li riscrive uguali.
  */
 export const TASK_OUTPUT_FIELDS: DataField[] = [
@@ -91,7 +91,7 @@ export const TASK_OUTPUT_FIELDS: DataField[] = [
   { key: "traguardo.id", label: "Traguardo", type: "text" },
 ];
 
-/** Un campo personalizzato come lo vedono le automazioni (Wilco 4.1, D3). */
+/** Un campo personalizzato come lo vedono le automazioni (Sviluppo prodotti, fetta 4.1, D3). */
 export interface AutomationCustomField {
   key: string;
   label: string;

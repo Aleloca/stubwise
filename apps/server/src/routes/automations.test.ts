@@ -155,7 +155,7 @@ describe("pubblicare e accendere", () => {
     expect((check.json() as { issues: { code: string }[] }).issues.map((i) => i.code)).toContain("not_available");
   });
 
-  it("Wilco 4.1: «traguardo creato» si pubblica, e un filtro su un campo personalizzato del progetto è un dato vero", async () => {
+  it("Sviluppo prodotti, fetta 4.1: «traguardo creato» si pubblica, e un filtro su un campo personalizzato del progetto è un dato vero", async () => {
     const { p, lead } = await setup();
     const [g] = await db.insert(customFieldGroups).values({ projectId: p.id, name: "Prodotto", appliesTo: "milestone", position: 1 }).returning();
     await db.insert(customFields).values({ projectId: p.id, groupId: g!.id, key: "budget", label: "Budget", type: "number", position: 1 });

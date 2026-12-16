@@ -176,7 +176,7 @@ function taskRefusal(error: string): { ok: false; refusal: CatalogRefusal } {
     case "not_found":
       return refused("not_found", error);
     case "request_not_convertible":
-    // Wilco 2 (D3): un bloccante aperto, anche per l'inverso di un «Annulla» che rimetterebbe active.
+    // Sviluppo prodotti, fetta 2 (D3): un bloccante aperto, anche per l'inverso di un «Annulla» che rimetterebbe active.
     case "blocked_by_open":
       return refused("conflict", error);
     default:

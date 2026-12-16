@@ -1,5 +1,5 @@
--- Valori dei campi personalizzati sui TRAGUARDI (Wilco, fetta 1d, 15 dic 2026;
--- piano `docs/plans/2026-12-14-wilco-1d-traguardi-plan.md`). Solo additiva.
+-- Valori dei campi personalizzati sui TRAGUARDI (Sviluppo prodotti, fetta 1d, 15 dic 2026;
+-- piano `docs/plans/2026-12-14-sviluppo-prodotti-1d-traguardi-plan.md`). Solo additiva.
 --
 -- D1: la stessa tabella della 1c. Una riga è di UNA task O di UN traguardo
 -- (CHECK uno e uno solo), con le stesse regole di confermato e bozza. FK

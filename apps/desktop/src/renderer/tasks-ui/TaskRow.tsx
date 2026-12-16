@@ -113,7 +113,7 @@ export function TaskRow({
   onModifiedClick?: (task: Task, mods: { range: boolean; toggle: boolean }) => void;
   statusCell?: ReactNode;
   assigneeCell?: ReactNode;
-  /** La colonna del tipo di task del progetto (Wilco 1a): solo dove l'elenco ha l'intestazione «Type». */
+  /** La colonna del tipo di task del progetto (Sviluppo prodotti, fetta 1a): solo dove l'elenco ha l'intestazione «Type». */
   typeColumn?: boolean;
 }) {
   // «Oggi» avanza nella build app: a mezzanotte si ridisegna.

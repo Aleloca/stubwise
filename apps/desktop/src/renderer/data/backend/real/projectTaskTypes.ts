@@ -4,7 +4,7 @@ import type { ProjectTaskType } from "../../model";
 import type { ProjectRefusal } from "../../projectSettings/types";
 import { appClient } from "./client";
 
-// I tipi di task del progetto contro il server (Wilco 1a, 14 dic 2026): il
+// I tipi di task del progetto contro il server (Sviluppo prodotti, fetta 1a, 14 dic 2026): il
 // gruppo `projectTaskTypes` dell'api-client, nella forma delle impostazioni di
 // progetto (`ProjectResult`). I rifiuti del server diventano `invalid` col
 // codice come motivo (`name_taken`, `task_type_archived`, `invalid_order`),

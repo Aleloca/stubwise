@@ -254,7 +254,7 @@ async function executeStart(eff: ActionEffect, env: EffectEnv): Promise<EffectOu
 }
 
 /**
- * Un rifiuto dentro la transazione di un effetto (Wilco 4.1, D6): lanciato,
+ * Un rifiuto dentro la transazione di un effetto (Sviluppo prodotti, fetta 4.1, D6): lanciato,
  * annulla tutto (anche la task appena creata); `executeEffect` lo rende come
  * l'esito del passo.
  */
@@ -326,7 +326,7 @@ async function actionInTx(eff: ActionEffect, env: EffectEnv, owner: string, key:
 
     switch (eff.kind) {
       case "createTask": {
-        // Wilco 4.1 (D6): i riferimenti del «crea task» ricco, come li vede il proprietario.
+        // Sviluppo prodotti, fetta 4.1 (D6): i riferimenti del «crea task» ricco, come li vede il proprietario.
         const rich = eff.args as { taskTypeId?: string | null; parentId?: string | null; blockedByIds?: string[]; milestoneId?: string | null; clientId?: string | null };
         const taskProject = projectIds.at(-1) ?? env.automation.projectId ?? "";
         const refs = await loadTaskRefs(tx, {

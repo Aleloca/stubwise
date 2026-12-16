@@ -23,7 +23,7 @@ import {
 import { authErrorResponses, errorSchema } from "./shared.js";
 
 /**
- * I tipi di task di un progetto (Wilco 1a, 14 dic 2026), sotto
+ * I tipi di task di un progetto (Sviluppo prodotti, fetta 1a, 14 dic 2026), sotto
  * `/api/projects`. Leggere: ogni membro. Scrivere: `project.settings.manage`.
  * Un tipo di un altro progetto nell'URL: 404. Nessun DELETE: si archivia.
  */

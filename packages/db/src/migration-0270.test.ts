@@ -4,8 +4,8 @@ import { dataEvents, projectStatuses, ticketLinks, tickets } from "./schema.js";
 import { seedKeyWebhook, seedTicket, startTestDb, type TestDb } from "./testing.js";
 
 /**
- * Migrazione 0270 (Wilco 2, 15 dic 2026, piano
- * `docs/plans/2026-12-15-wilco-2-inizio-blocco-plan.md`): la data di inizio
+ * Migrazione 0270 (Sviluppo prodotti, fetta 2, 15 dic 2026, piano
+ * `docs/plans/2026-12-15-sviluppo-prodotti-2-inizio-blocco-plan.md`): la data di inizio
  * (CHECK sulla scadenza, webhook) e il BLOCCO VERO: il trigger AFTER UPDATE
  * `tickets_open_blocker` (C1) col bloccante diretto ed ereditato, la GUC
  * `stubwise.block_check`, il padre unico.

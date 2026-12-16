@@ -32,7 +32,7 @@ const STUBWISE: Stubwise[] = [
   // Q5 = a *(M)*: la richiesta diventata task (la task vale anche come «creata»).
   "request_converted",
   "milestone_reached",
-  // Wilco 4.1 (D4).
+  // Sviluppo prodotti, fetta 4.1 (D4).
   "milestone_created",
   "mail_received",
 ];

@@ -93,7 +93,7 @@ const createTicketBodySchema = z.object({
   priority: ticketPrioritySchema.default("medium"),
   assigneeId: z.uuid().optional(),
   labels: labelsSchema.optional(),
-  /** Il tipo di task del progetto (Wilco 1a): uno vivo del progetto, solo con `type: task`. */
+  /** Il tipo di task del progetto (Sviluppo prodotti, fetta 1a): uno vivo del progetto, solo con `type: task`. */
   taskTypeId: z.uuid().nullable().optional(),
 });
 
@@ -109,7 +109,7 @@ const updateTicketBodySchema = z.object({
   milestoneId: z.uuid().nullable().optional(),
   labels: labelsSchema.optional(),
   /**
-   * Il tipo di task del progetto (Wilco 1a): uno vivo del progetto, o null per
+   * Il tipo di task del progetto (Sviluppo prodotti, fetta 1a): uno vivo del progetto, o null per
    * toglierlo. Porta il ticket a `task`; con un altro `type` è 400. Un `type`
    * diverso da `task` senza `taskTypeId` toglie il tipo (lo fa il DB).
    */
@@ -478,7 +478,7 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
     },
     async (request, reply) => {
       const { projectId, title, body, type, priority, assigneeId, labels, taskTypeId } = request.body;
-      // Il tipo di task del progetto (Wilco 1a): la stessa regola di `/api/tasks`.
+      // Il tipo di task del progetto (Sviluppo prodotti, fetta 1a): la stessa regola di `/api/tasks`.
       const taskType = await taskTypeWrite(app.db, projectId, null, { taskTypeId, type });
       if (!taskType.ok) return apiError(reply, 400, "invalid_task_type", "Choose an active task type of this project, on a task");
       if (assigneeId !== undefined) {
@@ -917,7 +917,7 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
   // Crea una relazione source(:id) → target. Valida self-link, cross-project e
   // duplicato; in transazione inserisce il link + DUE eventi (uno per ciascun
   // ticket, con direzione e numero dell'altro nel payload).
-  /** Un legame rifiutato dentro la transazione (Wilco 2, D6): un secondo padre, un ciclo. */
+  /** Un legame rifiutato dentro la transazione (Sviluppo prodotti, fetta 2, D6): un secondo padre, un ciclo. */
   const LINK_REFUSALS: Record<LinkRefusal, { status: 400 | 409; message: string }> = {
     self_link: { status: 400, message: "Cannot link a ticket to itself" },
     cross_project_link: { status: 400, message: "Tickets must be in the same project" },
@@ -994,7 +994,7 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
       const actorId = request.user!.id;
       try {
         const link = await app.db.transaction(async (tx) => {
-          // Lo scrittore unico dei legami (Wilco 4.1, D6): lock del progetto, padre unico, cicli, storia.
+          // Lo scrittore unico dei legami (Sviluppo prodotti, fetta 4.1, D6): lock del progetto, padre unico, cicli, storia.
           const r = await insertTicketLink(tx, { source, target, kind, actorId });
           if (!r.ok) throw new LinkRefused(LINK_REFUSALS[r.error].status, r.error, LINK_REFUSALS[r.error].message);
           return r.link;
@@ -1098,7 +1098,7 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
       schema: {
         params: idParamsSchema,
         body: updateTicketBodySchema,
-        // 409 `blocked_by_open` (Wilco 2, D3): lo stato porterebbe in active o closed una task con un bloccante aperto.
+        // 409 `blocked_by_open` (Sviluppo prodotti, fetta 2, D3): lo stato porterebbe in active o closed una task con un bloccante aperto.
         response: { 200: ticketSchema, 400: errorSchema, 404: errorSchema, 409: errorSchema, ...authErrorResponses },
       },
     },
@@ -1161,7 +1161,7 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
         // dell'update; la FK su assignee_id lo segnala a posteriori. Va
         // catturato QUI, fuori dalla transazione: l'errore Postgres l'ha già
         // abortita, quindi il servizio non poteva farci niente.
-        // Il trigger del blocco (Wilco 2): una corsa dopo la verifica preventiva.
+        // Il trigger del blocco (Sviluppo prodotti, fetta 2): una corsa dopo la verifica preventiva.
         const blocked = asBlocked(error, id);
         if (blocked) return apiError(reply, 409, "blocked_by_open", blockedMessage(await visibleBlockerCode(app.db, request.user!, blocked.blockerId)));
         if (isForeignKeyViolation(error)) {
@@ -1365,7 +1365,7 @@ export async function ticketRoutes(instance: FastifyInstance): Promise<void> {
           202: runAiResultSchema,
           // 403 `needs_maintainer` (in authErrorResponses)
           404: errorSchema,
-          // 409 `job_in_flight` | `correction_not_held` | `review_ticket_not_runnable` | `adopted_branch_protected` | `blocked_by_open` (Wilco 2)
+          // 409 `job_in_flight` | `correction_not_held` | `review_ticket_not_runnable` | `adopted_branch_protected` | `blocked_by_open` (Sviluppo prodotti, fetta 2)
           409: errorSchema,
           ...authErrorResponses,
         },

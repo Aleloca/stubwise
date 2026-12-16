@@ -1,6 +1,6 @@
 /**
- * I ruoli di un'azienda del progetto (Wilco 3, 15 dic 2026; piano
- * `docs/plans/2026-12-15-wilco-3-aziende-plan.md`, D1): cliente, fornitore,
+ * I ruoli di un'azienda del progetto (Sviluppo prodotti, fetta 3, 15 dic 2026; piano
+ * `docs/plans/2026-12-15-sviluppo-prodotti-3-aziende-plan.md`, D1): cliente, fornitore,
  * partner. Un'azienda ne ha almeno uno, senza doppioni, salvati in ORDINE
  * CANONICO (questo): due scritture con lo stesso insieme danno la stessa riga,
  * e il «primo ruolo» che decide la cartella nel Drive è il primo di

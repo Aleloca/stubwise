@@ -681,7 +681,7 @@ describe("«Già fatta» — automazioni, Chat e doc di prodotto", () => {
     expect(born.jobs).toHaveLength(3);
   });
 
-  it("la conferma normale resta com'era: `task_created` per la task, `milestone_created` per il traguardo aperto (Wilco 4.1, 0272), la richiesta all'intake, nessun lavoro della doc", async () => {
+  it("la conferma normale resta com'era: `task_created` per la task, `milestone_created` per il traguardo aperto (Sviluppo prodotti, fetta 4.1, 0272), la richiesta all'intake, nessun lavoro della doc", async () => {
     const { ada, proposal } = await seedMail();
     await watchProject(projectId);
     let results: { kind: string; id: string }[] = [];

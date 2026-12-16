@@ -58,9 +58,9 @@ describe("le sezioni di Progetto → Settings, per persona", () => {
       "statuses",
       "members",
       "clients",
-      // Wilco 1a: i tipi di task del progetto.
+      // Sviluppo prodotti, fetta 1a: i tipi di task del progetto.
       "task-types",
-      // Wilco 1b: i campi personalizzati.
+      // Sviluppo prodotti, fetta 1b: i campi personalizzati.
       "fields",
       "ai",
       "automations",

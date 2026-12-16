@@ -6,7 +6,7 @@ import { visibleProjectIds } from "./store";
 import { applyActions } from "./api-mutations";
 import { state } from "./store";
 
-// Wilco 2 nel finto (piano `docs/plans/2026-12-15-wilco-2-inizio-blocco-plan.md`):
+// Sviluppo prodotti, fetta 2 nel finto (piano `docs/plans/2026-12-15-sviluppo-prodotti-2-inizio-blocco-plan.md`):
 // gli stessi casi del server (`apps/server/src/routes/task-blocks.test.ts`) sul
 // seme MKX: l'approvazione MKX-13 blocca MKX-14 e MKX-15; MKX-16 è figlia di MKX-14.
 

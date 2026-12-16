@@ -134,7 +134,7 @@ function picksWithTainted(step: Step, keys: ReadonlySet<string>): boolean {
       return (
         ref(refOf(step.assignee)) ||
         (step.project.mode === "from_client" && ref(step.project.clientRef)) ||
-        // Wilco 4.1 (review B2): padre, bloccanti, traguardo, azienda e le persone dei valori scelgono DOVE e A CHI.
+        // Sviluppo prodotti, fetta 4.1 (review B2): padre, bloccanti, traguardo, azienda e le persone dei valori scelgono DOVE e A CHI.
         [step.parentKey, step.milestoneKey, step.clientKey, ...(step.blockedByKeys ?? [])].some((k) => ref(k ?? null)) ||
         (step.fields ?? []).some((f) => "person" in f && ref(refOf(f.person)))
       );

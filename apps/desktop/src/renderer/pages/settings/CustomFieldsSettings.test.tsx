@@ -8,7 +8,7 @@ import { renderRoute } from "../../test/renderRoute";
 import { renderWithData } from "../../test/renderWithData";
 import { FieldDialog, GroupDialog } from "./CustomFieldsSettings";
 
-// La sezione «Fields» delle impostazioni di progetto (Wilco 1b, Task 6):
+// La sezione «Fields» delle impostazioni di progetto (Sviluppo prodotti, fetta 1b, Task 6):
 // gruppi per bersaglio coi loro campi; aggiungi, modifica, riordina,
 // archivia; in sola lettura per chi non gestisce le impostazioni.
 
@@ -36,7 +36,7 @@ describe("Settings → Fields", () => {
     const campaign = within(milestones).getByRole("group", { name: "Campaign" });
     expect(labels(campaign)).toEqual(["Owner", "Launch date", "Approver", "Print supplier"]);
     expect(within(campaign).getByRole("listitem", { name: "Owner" })).toHaveTextContent("owner · Text");
-    // Wilco 1e: una persona, e una tabella con le sue colonne.
+    // Sviluppo prodotti, fetta 1e: una persona, e una tabella con le sue colonne.
     expect(within(campaign).getByRole("listitem", { name: "Approver" })).toHaveTextContent("approver · Person");
     const brief = within(screen.getByRole("region", { name: "Brief" })).getByRole("group", { name: "Brief" });
     expect(within(brief).getByRole("listitem", { name: "Main channel" })).toHaveTextContent("Social, Print");
@@ -83,7 +83,7 @@ describe("Settings → Fields", () => {
     await waitFor(() => expect(labels(assets)).toEqual(["Hero photo (link)"]));
   });
 
-  it("Wilco 3: un campo «azienda» limitato ai partner; il ruolo si cambia dopo", async () => {
+  it("Sviluppo prodotti, fetta 3: un campo «azienda» limitato ai partner; il ruolo si cambia dopo", async () => {
     const user = userEvent.setup();
     await open(LEAD);
     const brief = within(screen.getByRole("region", { name: "Brief" })).getByRole("group", { name: "Brief" });
@@ -125,7 +125,7 @@ describe("Settings → Fields", () => {
     );
   });
 
-  it("Wilco 1e: una tabella nuova con le sue colonne; poi una colonna si archivia, tipo e chiave restano", async () => {
+  it("Sviluppo prodotti, fetta 1e: una tabella nuova con le sue colonne; poi una colonna si archivia, tipo e chiave restano", async () => {
     const user = userEvent.setup();
     await open(LEAD);
     const brief = within(screen.getByRole("region", { name: "Brief" })).getByRole("group", { name: "Brief" });

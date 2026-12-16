@@ -3,8 +3,8 @@ import type { Db } from "./client.js";
 import { projectStatuses } from "./schema.js";
 
 /**
- * Il BLOCCO VERO delle task (Wilco 2, 15 dic 2026, piano
- * `docs/plans/2026-12-15-wilco-2-inizio-blocco-plan.md`, invariante
+ * Il BLOCCO VERO delle task (Sviluppo prodotti, fetta 2, 15 dic 2026, piano
+ * `docs/plans/2026-12-15-sviluppo-prodotti-2-inizio-blocco-plan.md`, invariante
  * `docs/invariants/task-blocks.md`). L'autorità è il trigger
  * `tickets_open_blocker` (0270): una task con un bloccante aperto, suo o di un
  * antenato, non entra in una famiglia `active` o `closed` da un'altra famiglia;

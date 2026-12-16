@@ -6,13 +6,13 @@ import type { ProjectRefusal } from "../../projectSettings/types";
 import { appClient } from "./client";
 import { knownTaskCode, toTask } from "./tasks";
 
-// I valori dei campi sulle task contro il server (Wilco 1c, 14 dic 2026):
+// I valori dei campi sulle task contro il server (Sviluppo prodotti, fetta 1c, 14 dic 2026):
 // `customFields` della vista della task, e le rotte `/api/tasks/:id/fields`
 // dell'api-client. I rifiuti del server diventano `invalid` col codice come
 // motivo (`unknown_field`, `field_archived`, `invalid_value`,
 // `unknown_option`, `no_draft`), come li dice il prototipo.
 //
-// Wilco 1d (15 dic 2026): gli stessi sui traguardi, da `customFields` del
+// Sviluppo prodotti, fetta 1d (15 dic 2026): gli stessi sui traguardi, da `customFields` del
 // traguardo e dalle rotte `/api/milestones/:id/fields`; la storia da
 // `/api/milestones/:id/activity`.
 

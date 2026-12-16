@@ -5,7 +5,7 @@ import { customFieldGroups, customFields, customFieldValues, dataEvents, project
 import { seedKeyWebhook, startTestDb, type TestDb } from "./testing.js";
 
 /**
- * Migrazione 0267 (valori dei campi personalizzati, Wilco 1c, 14 dic 2026):
+ * Migrazione 0267 (valori dei campi personalizzati, sviluppo prodotti, fetta 1c, 14 dic 2026):
  * `custom_field_values` con il valore confermato e la bozza, le FK composte
  * sul progetto, e il trigger dei webhook che esce SOLO quando cambia il
  * valore confermato (D11, decisa da 46).

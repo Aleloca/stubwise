@@ -57,7 +57,7 @@ export function useGroupContextState(
   const departments = departmentsQuery.data;
   const milestones = milestonesQuery.data;
   const projects = projectsQuery.data;
-  // I tipi di task (Wilco 1a): lettura accessoria, non trattiene la pagina.
+  // I tipi di task (Sviluppo prodotti, fetta 1a): lettura accessoria, non trattiene la pagina.
   const taskTypes = useTaskTypesOf(projectIds);
 
   const ctx = useMemo((): GroupContext | undefined => {

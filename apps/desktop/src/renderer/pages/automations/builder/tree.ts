@@ -364,7 +364,7 @@ export function refsOf(step: Step): string[] {
       text(step.title, step.description);
       if (step.assignee && "personRef" in step.assignee && step.assignee.personRef)
         out.push(step.assignee.personRef);
-      // Wilco 4.1 (D2, D5, D6): i dati citati per chiave.
+      // Sviluppo prodotti, fetta 4.1 (D2, D5, D6): i dati citati per chiave.
       for (const k of [step.parentKey, step.milestoneKey, step.clientKey, ...(step.blockedByKeys ?? [])]) if (k) out.push(k);
       for (const r of [step.startDate, step.dueDate]) if (r && r.from !== "now") out.push(r.from);
       for (const f of step.fields ?? []) {

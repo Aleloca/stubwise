@@ -233,12 +233,12 @@ describe("le card fra thread di una task in Decide", () => {
     const edo = await person(s.projectId, "Edo");
     const [ticket] = await db
       .insert(tickets)
-      .values({ projectId: s.projectId, number: ++ticketSeq, title: "Organizzare il follow-up Trustpilot", type: "task", priority: "medium", source: "manual", assigneeId: edo.id, ...roleInsert(s.projectId, "open") })
+      .values({ projectId: s.projectId, number: ++ticketSeq, title: "Organizzare il follow-up Reviewly", type: "task", priority: "medium", source: "manual", assigneeId: edo.id, ...roleInsert(s.projectId, "open") })
       .returning();
     // La mail inviata dal titolare in un ALTRO thread, che nessuna proposta lega alla task.
     const [sent] = await db
       .insert(emailMessages)
-      .values({ accountId: s.box.id, gmailMessageId: randomUUID(), threadId: "altro-thread", fromAddress: s.box.email, toAddresses: ["sandretti@cliente.it"], subject: "Re: incontro", labels: ["SENT"], receivedAt: new Date(), textExcerpt: "Organizzato per mercoledì alle 10.", rfcMessageId: `<${randomUUID()}@x>` })
+      .values({ accountId: s.box.id, gmailMessageId: randomUUID(), threadId: "altro-thread", fromAddress: s.box.email, toAddresses: ["lanzi@cliente.it"], subject: "Re: incontro", labels: ["SENT"], receivedAt: new Date(), textExcerpt: "Organizzato per mercoledì alle 10.", rfcMessageId: `<${randomUUID()}@x>` })
       .returning();
     await db.insert(closures).values({ projectId: s.projectId, targetKind: "task", targetId: ticket!.id, source: "email", sourceRef: sent!.id, state: "suggested" });
     const sees = async (who: { headers: { cookie: string } }) => {

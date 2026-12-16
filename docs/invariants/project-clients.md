@@ -8,9 +8,9 @@ Migrazione `packages/db/drizzle/0258_project_clients.sql`, servizio
 `apps/server/src/routes/project-clients.ts`, test
 `apps/server/src/routes/project-clients.test.ts`.
 
-## Le aziende del progetto: i clienti coi ruoli (Wilco 3, 15 dic 2026)
+## Le aziende del progetto: i clienti coi ruoli (Sviluppo prodotti, fetta 3, 15 dic 2026)
 
-Piano `docs/plans/2026-12-15-wilco-3-aziende-plan.md` (D1–D13, approvate da 46),
+Piano `docs/plans/2026-12-15-sviluppo-prodotti-3-aziende-plan.md` (D1–D13, approvate da 46),
 migrazione `packages/db/drizzle/0271_project_company_roles.sql`. Tutto quello
 che segue sui «clienti» vale per le AZIENDE: la tabella, le rotte
 (`/clients`), le azioni MCP (`clients.*`), `clientId` e `clientIds` restano coi

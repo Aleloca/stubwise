@@ -20,7 +20,7 @@ export type GitProviderKind = z.infer<typeof gitProviderKindSchema>;
 
 /**
  * Motivo per cui un job è in `held`: `limit` è auto-ripristinabile; `blocked`
- * (Wilco 2, D5) riparte da solo quando la task non ha più bloccanti aperti.
+ * (Sviluppo prodotti, fetta 2, D5) riparte da solo quando la task non ha più bloccanti aperti.
  */
 export const heldReasonSchema = z.enum(["limit", "budget", "other", "blocked"]);
 export type HeldReason = z.infer<typeof heldReasonSchema>;

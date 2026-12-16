@@ -242,7 +242,7 @@ describe("runIntake — nuova voce", () => {
     expect(link!.itemId).toBe(item!.id);
   });
 
-  it("Wilco 2 (review della #220, B5): un ticket d'origine con un bloccante aperto resta aperto, senza commento né legame d'origine, e il log del job lo dice", async () => {
+  it("Sviluppo prodotti, fetta 2 (review della #220, B5): un ticket d'origine con un bloccante aperto resta aperto, senza commento né legame d'origine, e il log del job lo dice", async () => {
     const db = testDb.db;
     const projectId = await createProject(db);
     const ticket = await createTicket(db, projectId, { title: "Titolo", body: "Corpo del feedback" });

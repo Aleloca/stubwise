@@ -294,14 +294,14 @@ const INTEGRATED_CALLS = new Set([
   "projectSettings.archiveProjectClient",
   "projectSettings.addProjectClientContact",
   "projectSettings.removeProjectClientContact",
-  // Tipi di task del progetto (Wilco 1a, 14 dic 2026): integrati sul server
+  // Tipi di task del progetto (Sviluppo prodotti, fetta 1a, 14 dic 2026): integrati sul server
   // (`/api/projects/:id/task-types`); le task, il dettaglio e i filtri li leggono.
   "projectSettings.listProjectTaskTypes",
   "projectSettings.createProjectTaskType",
   "projectSettings.updateProjectTaskType",
   "projectSettings.archiveProjectTaskType",
   "projectSettings.reorderProjectTaskTypes",
-  // Campi personalizzati (Wilco 1b, 14 dic 2026): integrati sul server (`/api/projects/:id/fields`).
+  // Campi personalizzati (Sviluppo prodotti, fetta 1b, 14 dic 2026): integrati sul server (`/api/projects/:id/fields`).
   "projectSettings.listCustomFields",
   "projectSettings.createCustomFieldGroup",
   "projectSettings.updateCustomFieldGroup",
@@ -311,13 +311,13 @@ const INTEGRATED_CALLS = new Set([
   "projectSettings.updateCustomField",
   "projectSettings.archiveCustomField",
   "projectSettings.reorderCustomFields",
-  // Valori dei campi sulle task (Wilco 1c): integrati sul server (`/api/tasks/:id/fields`).
+  // Valori dei campi sulle task (Sviluppo prodotti, fetta 1c): integrati sul server (`/api/tasks/:id/fields`).
   "projectSettings.listTaskFieldValues",
   "projectSettings.listTaskFieldDrafts",
   "projectSettings.setTaskFieldValues",
   "projectSettings.confirmTaskFieldDrafts",
   "projectSettings.discardTaskFieldDrafts",
-  // Valori dei campi e storia dei traguardi (Wilco 1d): integrati sul server (`/api/milestones/:id/fields`).
+  // Valori dei campi e storia dei traguardi (Sviluppo prodotti, fetta 1d): integrati sul server (`/api/milestones/:id/fields`).
   "projectSettings.listMilestoneFieldValues",
   "projectSettings.listMilestoneFieldDrafts",
   "projectSettings.setMilestoneFieldValues",
@@ -1019,7 +1019,7 @@ describe("aree non integrate nella build app", () => {
     expect(outside()).toEqual([]);
   });
 
-  // Wilco 1d (review della #218, K1): la pagina del traguardo nella build app
+  // Sviluppo prodotti, fetta 1d (review della #218, K1): la pagina del traguardo nella build app
   // si apre e legge solo chiamate integrate.
   it("la pagina di un traguardo (/p/X/milestones/<id>) si apre senza «Coming soon»", async () => {
     signedInAs("p-giulia");

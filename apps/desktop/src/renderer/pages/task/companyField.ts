@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useProjectClients } from "../../data/queries/projectSettings";
 
 /**
- * Le aziende di un campo «azienda» (Wilco 3, D7–D9): il nome per la lettura
+ * Le aziende di un campo «azienda» (Sviluppo prodotti, fetta 3, D7–D9): il nome per la lettura
  * (anche di un'azienda archiviata, marcata) e le scelte per la scrittura, le
  * aziende VIVE col ruolo del campo o della colonna, più quella che il valore
  * ha già (si tiene anche se nel frattempo ha perso il ruolo o è archiviata,

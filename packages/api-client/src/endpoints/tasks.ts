@@ -49,9 +49,9 @@ export interface TaskListFilters {
   priorities?: TicketPriority[];
   /** Il cliente di progetto (4 dic 2026); `none` = senza cliente. */
   clientIds?: (string | "none")[];
-  /** Il ruolo dell'azienda della task (Wilco 3): almeno uno di questi. */
+  /** Il ruolo dell'azienda della task (Sviluppo prodotti, fetta 3): almeno uno di questi. */
   clientRoles?: ("client" | "supplier" | "partner")[];
-  /** Il tipo di task del progetto (Wilco 1a); `none` = senza tipo di progetto. */
+  /** Il tipo di task del progetto (Sviluppo prodotti, fetta 1a); `none` = senza tipo di progetto. */
   taskTypeIds?: (string | "none")[];
   stalled?: boolean;
   text?: string;
@@ -153,7 +153,7 @@ export function createTasksEndpoints(request: ApiRequest) {
       return request("DELETE", `/api/tasks/${seg(ticketId)}/manual-stall`, undefined, taskViewSchema);
     },
     /**
-     * I valori dei campi personalizzati (Wilco 1c): per chiave, tutto o niente;
+     * I valori dei campi personalizzati (Sviluppo prodotti, fetta 1c): per chiave, tutto o niente;
      * `null` toglie. 403 senza `tickets.edit`; 400 `unknown_field` /
      * `field_archived` / `invalid_value` / `unknown_option` (il messaggio dice la chiave).
      */

@@ -111,9 +111,9 @@ interface Spec {
   manual?: Omit<ManualStall, "since"> & { sinceDays: number };
   /** Numero della task (nello stesso progetto) che la blocca. */
   blockedBy?: number;
-  /** Numero della task padre (Wilco 2: il blocco si eredita dal padre). */
+  /** Numero della task padre (Sviluppo prodotti, fetta 2: il blocco si eredita dal padre). */
   parent?: number;
-  /** La data di inizio, in giorni da oggi (Wilco 2). */
+  /** La data di inizio, in giorni da oggi (Sviluppo prodotti, fetta 2). */
   start?: number;
   requestId?: string;
   labels?: string[];
@@ -128,7 +128,7 @@ interface Spec {
   source?: TaskSource;
   occurrences?: number;
   technical?: Record<string, string>;
-  /** Il tipo di task del progetto (Wilco 1a), solo su un'attività. */
+  /** Il tipo di task del progetto (Sviluppo prodotti, fetta 1a), solo su un'attività. */
   taskType?: string;
 }
 
@@ -177,7 +177,7 @@ const REFERENCE: Record<string, Spec[]> = {
     { title: "Leads report for the dealers", dept: S, family: "closed", assignee: "p-francesca", size: "S", week: "2026-W42", lastDays: 4, createdDays: 14, type: "activity" },
     { title: "Banner sizes for the trade press", dept: M, family: "todo", assignee: "p-tommaso", size: "XS", week: "2026-W44", lastDays: 1, createdDays: 3, type: "activity", claude: "working" },
     { title: "Old autumn creatives", dept: M, family: "closed", nth: 1, assignee: "p-paolo", size: null, week: "2026-W41", lastDays: 13, createdDays: 35, type: "activity", taskType: "ptt-mkx-print" },
-    // Wilco 2: un'approvazione aperta che blocca due fasi (MKX-14 e MKX-15); la sotto-task MKX-16 eredita il blocco da MKX-14.
+    // Sviluppo prodotti, fetta 2: un'approvazione aperta che blocca due fasi (MKX-14 e MKX-15); la sotto-task MKX-16 eredita il blocco da MKX-14.
     { title: "Approve the dealers' catalogue budget", dept: M, family: "todo", assignee: "p-giulia", size: "S", week: "2026-W44", ms: 2, start: 1, due: 3, lastDays: 1, createdDays: 4, type: "activity" },
     { title: "Print the dealers' catalogue", dept: M, family: "todo", assignee: "p-paolo", size: "M", week: "2026-W45", ms: 2, blockedBy: 13, start: 4, due: 12, lastDays: 1, createdDays: 4, type: "activity" },
     { title: "Book the trade press ads", dept: M, family: "todo", assignee: "p-tommaso", size: "S", week: "2026-W45", ms: 2, blockedBy: 13, start: 4, due: 9, lastDays: 1, createdDays: 4, type: "activity" },
@@ -237,7 +237,7 @@ function referenceTasks(project: Project, specs: Spec[]): Task[] {
     // Una riga sola, sulla bloccante (`blockedBy` della task bloccata): «bloccata da» si ricava.
     specs.forEach((other, j) => {
       if (other.blockedBy === n) links.push({ kind: "blocks", taskId: idOf(j + 1) });
-      // Wilco 2: la riga «parent» sta sul padre.
+      // Sviluppo prodotti, fetta 2: la riga «parent» sta sul padre.
       if (other.parent === n) links.push({ kind: "parent", taskId: idOf(j + 1) });
     });
     const createdById =

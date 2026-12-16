@@ -24,7 +24,7 @@ const EVENT_FIELD: Record<string, string> = {
   planned_week_changed: "week",
   department_changed: "department",
   effort_changed: "size",
-  // Wilco 1c (D8): un campo personalizzato; il suo nome sta in `fieldLabel`.
+  // Sviluppo prodotti, fetta 1c (D8): un campo personalizzato; il suo nome sta in `fieldLabel`.
   custom_field_changed: "customField",
 };
 
@@ -74,10 +74,10 @@ export async function taskActivity(
     if (kind === "assignee_changed") return typeof raw === "string" ? (hidden && !hidden.knows(raw) ? hidden.person(raw) : (userName.get(raw) ?? raw)) : null;
     if (kind === "milestone_changed") return typeof raw === "string" ? (milestoneName.get(raw) ?? raw) : null;
     if (kind === "effort_changed") return typeof raw === "number" ? sizeFromEffort(raw) : null;
-    // Wilco 1c (D8): le opzioni per etichetta, A LETTURA dalla config di oggi (gli id
+    // Sviluppo prodotti, fetta 1c (D8): le opzioni per etichetta, A LETTURA dalla config di oggi (gli id
     // non si riusano e le opzioni non si eliminano); il resto com'è.
     if (kind === "custom_field_changed") return customField.value(payload, side);
-    // Il tipo di task del progetto (Wilco 1a, D4): il suo NOME, scritto nell'evento, al posto del tipo neutro.
+    // Il tipo di task del progetto (Sviluppo prodotti, fetta 1a, D4): il suo NOME, scritto nell'evento, al posto del tipo neutro.
     if (kind === "type_changed") {
       const name = payload[side === "from" ? "fromTaskType" : "toTaskType"];
       if (typeof name === "string") return name;
@@ -122,7 +122,7 @@ export async function taskActivity(
           .where(inArray(milestones.id, milestoneIds))
       : [],
   ]);
-  // I campi personalizzati nominati dagli eventi (Wilco 1c): UNA query, per le etichette delle opzioni.
+  // I campi personalizzati nominati dagli eventi (Sviluppo prodotti, fetta 1c): UNA query, per le etichette delle opzioni.
   const customField = await customFieldChangeReader(
     db,
     eventRows.filter((e) => e.kind === "custom_field_changed").map((e) => (e.payload ?? {}) as Record<string, unknown>),

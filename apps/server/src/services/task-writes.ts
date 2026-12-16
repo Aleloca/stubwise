@@ -75,11 +75,11 @@ export type TaskWriteError =
   | "claude_assign_forbidden"
   /** Il cliente di progetto non è un cliente VIVO dello stesso progetto (4 dic 2026). */
   | "invalid_client"
-  /** Il tipo di task non è un tipo VIVO dello stesso progetto, o la task non è un'attività (Wilco 1a). */
+  /** Il tipo di task non è un tipo VIVO dello stesso progetto, o la task non è un'attività (Sviluppo prodotti, fetta 1a). */
   | "invalid_task_type"
-  /** La data di inizio viene dopo la scadenza (Wilco 2, D9). */
+  /** La data di inizio viene dopo la scadenza (Sviluppo prodotti, fetta 2, D9). */
   | "start_after_due"
-  /** La task ha un bloccante aperto e non entra in active o closed (Wilco 2, D1–D3): 409. */
+  /** La task ha un bloccante aperto e non entra in active o closed (Sviluppo prodotti, fetta 2, D1–D3): 409. */
   | "blocked_by_open";
 
 export type TaskWriteResult = { ok: true; task: TaskViewData } | { ok: false; error: TaskWriteError; message?: string };
@@ -96,7 +96,7 @@ function checkViolationConstraint(error: unknown): string | undefined {
 }
 
 /**
- * Un errore della transazione di una patch come risultato (Wilco 2): inizio
+ * Un errore della transazione di una patch come risultato (Sviluppo prodotti, fetta 2): inizio
  * dopo la scadenza, o un bloccante aperto (col codice del bloccante solo se
  * chi agisce lo vede, D8). Altrimenti null.
  */
@@ -180,7 +180,7 @@ export async function createTask(
 ): Promise<TaskWriteResult> {
   const invalid = (await validateRefs(db, body.projectId, body)) ?? (await claudeAssignGuard(db, viewer, body.projectId, body.assigneeId));
   if (invalid) return { ok: false, error: invalid };
-  // Il tipo di task del progetto (Wilco 1a): solo su un'attività.
+  // Il tipo di task del progetto (Sviluppo prodotti, fetta 1a): solo su un'attività.
   const taskType = await taskTypeWrite(db, body.projectId, null, { taskTypeId: body.taskTypeId, type: ticketTypeFor(body.type) });
   if (!taskType.ok) return { ok: false, error: taskType.error };
   if (await isPastWeek(db, null, body.plannedWeek)) return { ok: false, error: "past_week" };
@@ -249,7 +249,7 @@ export async function createTask(
     // Il cliente di progetto (4 dic 2026), già validato. Senza clientId nel
     // body, una task nata da una richiesta eredita il cliente della richiesta
     // se è ancora vivo (decisione del 5 dic 2026); un clientId esplicito, anche
-    // `null`, vince. Nell'INSERT (Wilco 3, D12): `task.created` lo porta già.
+    // `null`, vince. Nell'INSERT (Sviluppo prodotti, fetta 3, D12): `task.created` lo porta già.
     const clientId =
       body.clientId !== undefined ? body.clientId : body.requestId ? await inheritedClientOfRequest(tx, body.requestId) : null;
     // `createTicket` apre una transazione sua: dentro `tx` diventa un savepoint.

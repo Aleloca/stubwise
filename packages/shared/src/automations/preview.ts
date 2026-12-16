@@ -79,7 +79,7 @@ export function describe(
       const titolo = pick("titolo", render(st, step.title));
       const descrizione = pick("descrizione", render(st, step.description));
       const ms = step.milestoneRef ? (st.created[step.milestoneRef]?.at(-1) ?? null) : null;
-      // Wilco 4.1 (D2, D5, D6): i dati citati per chiave si leggono UNA volta, qui.
+      // Sviluppo prodotti, fetta 4.1 (D2, D5, D6): i dati citati per chiave si leggono UNA volta, qui.
       const idOf = (key: string | null | undefined) => (key ? show(resolve(st, key)).trim() || null : null);
       const anchor = (rule: DateRule | null | undefined) =>
         rule ? { anchor: rule.from === "now" ? st.now : (resolve(st, rule.from) ?? null), days: rule.days } : null;

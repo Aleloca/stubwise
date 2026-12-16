@@ -146,7 +146,7 @@ export interface HiddenScope {
   milestoneIds: string[];
   /** I clienti di progetto (4 dic 2026): di un progetto che chi guarda non vede, come i traguardi. */
   clientIds: string[];
-  /** I tipi di task (Wilco 1a): di un progetto che chi guarda non vede, come i clienti. */
+  /** I tipi di task (Sviluppo prodotti, fetta 1a): di un progetto che chi guarda non vede, come i clienti. */
   taskTypeIds: string[];
 }
 type ScopeCriteria = { projectIds?: string[]; statusIds?: string[]; milestoneIds?: string[]; clientIds?: string[]; taskTypeIds?: string[] };

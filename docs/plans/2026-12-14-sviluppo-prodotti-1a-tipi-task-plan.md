@@ -1,4 +1,4 @@
-# Wilco 1a · Tipi di task per progetto — piano
+# Sviluppo prodotti, fetta 1a · Tipi di task per progetto — piano
 
 > **Per chi esegue:** si lavora task per task. Ogni correzione nasce da un
 > test rosso o da una mutazione rossa. Dopo ogni modifica si lancia il file di
@@ -26,7 +26,7 @@ La gestione dei tipi è una sezione «Task types» nelle impostazioni del
 progetto, con `project.settings.manage`. Sono rotte con `config.mcp`, quindi
 diventano azioni MCP e parte dell'API pubblica da sole.
 
-**Design:** `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`. Valgono
+**Design:** `docs/plans/2026-12-14-sviluppo-prodotti-design.md`. Valgono
 §A, «Domande chiuse», «Correzioni dalla revisione contro il codice» e «Fetta
 1, divisa».
 
@@ -199,7 +199,7 @@ l'etichetta; D3 solo archiviare; D4 sì; D5, D6, D7 come proposto.
   - `packages/mcp/src/client.ts`;
   - `tools/tasks.ts` (`list_task_fields`, `list_tasks`, `update_task`);
   - `tools/write.ts` (`create_ticket`);
-  - `.changeset/wilco-1a-tipi-task.md` (`@stubwise/mcp` e
+  - `.changeset/sviluppo-prodotti-1a-tipi-task.md` (`@stubwise/mcp` e
     `@stubwise/claude-plugin`).
 - **Desktop, modello e finto:**
   - `data/model.ts` (`ProjectTaskType`, `Task.taskTypeId`, `NewTaskInput`,

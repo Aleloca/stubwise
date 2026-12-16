@@ -24,14 +24,14 @@ describe("General", () => {
   // 10 dic 2026: il codice si cambia con la stessa PATCH.
   it("il codice va al server in maiuscolo; uno preso (409 code_taken) è un rifiuto sul campo", async () => {
     const api = fakeApi();
-    expect(await createRealProjectGeneral(api).updateProjectGeneral(PRJ, { code: " wil3 " })).toEqual({ ok: true });
-    expect(api.patch).toHaveBeenCalledWith(PRJ, { code: "WIL3" });
+    expect(await createRealProjectGeneral(api).updateProjectGeneral(PRJ, { code: " brv3 " })).toEqual({ ok: true });
+    expect(api.patch).toHaveBeenCalledWith(PRJ, { code: "BRV3" });
     const taken = fakeApi({
       patch: vi.fn(async () => {
         throw new ApiError(409, "Another project already uses this code", "code_taken");
       }),
     });
-    expect(await createRealProjectGeneral(taken).updateProjectGeneral(PRJ, { code: "WIL2" })).toMatchObject({
+    expect(await createRealProjectGeneral(taken).updateProjectGeneral(PRJ, { code: "BRV2" })).toMatchObject({
       ok: false,
       error: "invalid",
       reason: "code_taken",

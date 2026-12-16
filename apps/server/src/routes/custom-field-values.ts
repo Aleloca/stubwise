@@ -22,7 +22,7 @@ import { authErrorResponses, errorSchema } from "./shared.js";
 import { TASK_PERSON_KEYS } from "./tasks.js";
 
 /**
- * I valori dei campi personalizzati di una task (Wilco 1c, 14 dic 2026), sotto
+ * I valori dei campi personalizzati di una task (Sviluppo prodotti, fetta 1c, 14 dic 2026), sotto
  * `/api/tasks`. Leggere le bozze: chi vede la task. Scrivere, confermare,
  * scartare: `tickets.edit` sulla task. Una task invisibile è 404. Le scritture
  * restituiscono la vista della task (col confermato); il CONTENUTO delle bozze

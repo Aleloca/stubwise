@@ -328,7 +328,7 @@ describe("il cliente sulla task", () => {
     expect(taskViewSchema.parse(set.json()).client).toMatchObject({ id: acme });
   });
 
-  it("Wilco 3 (D12, rimando della 1a): creare con un'azienda fa UN solo evento, `task.created`, e la vista porta i ruoli", async () => {
+  it("Sviluppo prodotti, fetta 3 (D12, rimando della 1a): creare con un'azienda fa UN solo evento, `task.created`, e la vista porta i ruoli", async () => {
     await seedKeyWebhook(testDb.db, { events: ["task.created", "task.updated"] });
     const acme = await seedClient(projectId, "Evento");
     await testDb.db.update(projectClients).set({ roles: ["client", "supplier"] }).where(eq(projectClients.id, acme));

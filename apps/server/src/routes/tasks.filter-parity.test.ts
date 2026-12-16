@@ -177,7 +177,7 @@ describe("parità del filtro per cliente", () => {
   });
 });
 
-// Il ruolo dell'azienda (Wilco 3, D6): `clientRoles` dà le task la cui azienda
+// Il ruolo dell'azienda (Sviluppo prodotti, fetta 3, D6): `clientRoles` dà le task la cui azienda
 // ha ALMENO uno dei ruoli, come la regola sulle viste (`client.roles`); in un
 // filtro salvato entra anche un fornitore aggiunto DOPO il salvataggio.
 describe("parità del filtro per ruolo dell'azienda", () => {
@@ -224,11 +224,11 @@ describe("parità del filtro per ruolo dell'azienda", () => {
   });
 });
 
-// Il tipo base e il tipo di task del progetto (Wilco 1a, review della #215):
+// Il tipo base e il tipo di task del progetto (Sviluppo prodotti, fetta 1a, review della #215):
 // lo stesso chip, in OR. La query dà le stesse task della regola di `matches`
 // del finto (`types` sul tipo mostrato, OPPURE `taskTypeIds` sul tipo di
 // progetto, `none` = senza), anche da un filtro salvato.
-describe("parità del filtro per tipo (Wilco 1a)", () => {
+describe("parità del filtro per tipo (Sviluppo prodotti, fetta 1a)", () => {
   it("`types` e `taskTypeIds` insieme valgono in OR ↔ la regola sulle viste, e col filtro salvato", async () => {
     const [budget] = await testDb.db.insert(projectTaskTypes).values({ projectId, name: "Budget", position: 1 }).returning();
     const all0 = await listIds("");

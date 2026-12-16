@@ -16,7 +16,7 @@ describe("la guida ai flussi per Claude (area 10, F2)", () => {
     expect(guide).toContain("list_departments");
   });
 
-  it("Wilco 4.1: «traguardo creato» coi suoi campi e i campi facoltativi di createTask", () => {
+  it("Sviluppo prodotti, fetta 4.1: «traguardo creato» coi suoi campi e i campi facoltativi di createTask", () => {
     const guide = claudeAutomationGuide();
     expect(guide).toContain("milestone_created: traguardo.nome");
     expect(guide).toContain("traguardo.data (date)");

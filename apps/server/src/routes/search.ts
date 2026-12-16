@@ -452,7 +452,7 @@ export async function searchRoutes(instance: FastifyInstance): Promise<void> {
               or(
                 ilike(automations.name, likePattern),
                 ilike(automations.code, likePattern),
-                // Anche col codice vecchio del progetto (alias, 10 dic 2026): «WIL2-A3» trova «NEW-A3».
+                // Anche col codice vecchio del progetto (alias, 10 dic 2026): «BRV2-A3» trova «NEW-A3».
                 sql`exists (select 1 from ${projectCodeAliases} where ${projectCodeAliases.projectId} = ${automations.projectId} and (${projectCodeAliases.code} || substr(${automations.code}, position('-' in ${automations.code}))) ilike ${likePattern})`,
               ),
             ),

@@ -9,8 +9,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
 import { addMember, seedUsers, type SeededUsers } from "../test/fixtures.js";
 
-// Il tipo di task del progetto sulle task (Wilco 1a, 14 dic 2026; piano
-// `docs/plans/2026-12-14-wilco-1a-tipi-task-plan.md`, Task 4): la regola delle
+// Il tipo di task del progetto sulle task (Sviluppo prodotti, fetta 1a, 14 dic 2026; piano
+// `docs/plans/2026-12-14-sviluppo-prodotti-1a-tipi-task-plan.md`, Task 4): la regola delle
 // scritture su `/api/tasks` (singola e di massa) e `/api/tickets`, il filtro,
 // la vista e la storia. Decisioni di 46: D1 (un tipo porta la task ad
 // attività), D4 (il cambio nella storia, col nome).

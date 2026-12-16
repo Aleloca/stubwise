@@ -6,7 +6,7 @@ import { createProjectClientBodySchema, projectClientSchema, updateProjectClient
 import { filterCriteriaSchema, parseCriteria } from "./task-filter.js";
 import { taskListQuerySchema } from "./task-view.js";
 
-// Wilco 3 (15 dic 2026, piano `docs/plans/2026-12-15-wilco-3-aziende-plan.md`):
+// Sviluppo prodotti, fetta 3 (15 dic 2026, piano `docs/plans/2026-12-15-sviluppo-prodotti-3-aziende-plan.md`):
 // i ruoli delle aziende (D1, D4), il filtro per ruolo (D6), il tipo di campo
 // `company` (D7) e le aziende NUOVE da verificare (D8), anche cella per cella.
 

@@ -173,7 +173,7 @@ describe("i filtri pubblici senza i progetti che chi guarda non vede (revisione 
     expect((withSaved.json() as { items: unknown[] }).items.length).toBe((without.json() as { items: unknown[] }).items.length);
   });
 
-  it("il tipo di task di un progetto che chi legge non vede (Wilco 1a): non esce in lettura, e torna in esecuzione", async () => {
+  it("il tipo di task di un progetto che chi legge non vede (Sviluppo prodotti, fetta 1a): non esce in lettura, e torna in esecuzione", async () => {
     const s = await scope();
     const [tt] = await t.db.insert(projectTaskTypes).values({ projectId: s.p2, name: "Fase · Budget", position: 1 }).returning({ id: projectTaskTypes.id });
     await t.db.update(taskFilters).set({ criteria: { taskTypeIds: [tt!.id, "none"] } } as never).where(eq(taskFilters.id, s.publicId));

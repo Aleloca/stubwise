@@ -25,7 +25,7 @@ export function createMilestonesEndpoints(request: ApiRequest) {
       return request("GET", `/api/milestones/${seg(id)}`, undefined, milestoneWithCountsSchema);
     },
     /**
-     * Wilco 4.1 (P1): `customFields` facoltativo, scritti nella stessa
+     * Sviluppo prodotti, fetta 4.1 (P1): `customFields` facoltativo, scritti nella stessa
      * transazione della creazione (un valore che non va: 400 e niente
      * traguardo); così «traguardo creato» delle automazioni li vede.
      */
@@ -40,7 +40,7 @@ export function createMilestonesEndpoints(request: ApiRequest) {
     remove(id: string): Promise<void> {
       return request("DELETE", `/api/milestones/${seg(id)}`);
     },
-    /** Wilco 1d: scrive i valori dei campi per chiave, tutto o niente (null toglie). */
+    /** Sviluppo prodotti, fetta 1d: scrive i valori dei campi per chiave, tutto o niente (null toglie). */
     setFields(id: string, values: CustomFieldValueEntry[]): Promise<Reader<MilestoneWithCounts>> {
       return request("PATCH", `/api/milestones/${seg(id)}/fields`, { values }, milestoneWithCountsSchema);
     },

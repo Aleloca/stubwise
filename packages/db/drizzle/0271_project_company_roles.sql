@@ -1,4 +1,4 @@
--- Wilco 3 (15 dic 2026, piano docs/plans/2026-12-15-wilco-3-aziende-plan.md):
+-- sviluppo prodotti, fetta 3 (15 dic 2026, piano docs/plans/2026-12-15-sviluppo-prodotti-3-aziende-plan.md):
 -- i clienti di progetto diventano AZIENDE del progetto con i RUOLI (cliente,
 -- fornitore, partner; almeno uno, senza doppioni), e il tipo di campo
 -- personalizzato «azienda» (`company`). Le righe di oggi diventano «cliente»

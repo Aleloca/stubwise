@@ -2,8 +2,8 @@ import { z } from "zod";
 import { PROJECT_COMPANY_ROLES } from "../company-roles.js";
 
 /**
- * Le definizioni dei campi personalizzati di un progetto (Wilco 1b, 14 dic
- * 2026; piano `docs/plans/2026-12-14-wilco-1b-campi-plan.md`, invariante
+ * Le definizioni dei campi personalizzati di un progetto (Sviluppo prodotti, fetta 1b, 14 dic
+ * 2026; piano `docs/plans/2026-12-14-sviluppo-prodotti-1b-campi-plan.md`, invariante
  * `docs/invariants/custom-fields.md`). Un GRUPPO di campi si attacca ai
  * traguardi del progetto o a un tipo di task; i CAMPI stanno in un gruppo. I
  * valori arrivano con la 1c: qui solo le definizioni. L'elenco lo legge ogni
@@ -17,7 +17,7 @@ import { PROJECT_COMPANY_ROLES } from "../company-roles.js";
  *   si riusano (i valori della 1c li citeranno).
  */
 
-/** I tipi della 1b (D1), più `person` e `table` della 1e e `company` della Wilco 3. */
+/** I tipi della 1b (D1), più `person` e `table` della 1e e `company` della fetta 3 dello sviluppo prodotti. */
 export const CUSTOM_FIELD_TYPES = ["text", "long_text", "number", "currency", "date", "boolean", "choice", "multi_choice", "link", "person", "table", "company"] as const;
 export const customFieldTypeSchema = z.enum(CUSTOM_FIELD_TYPES);
 export type CustomFieldType = z.infer<typeof customFieldTypeSchema>;
@@ -62,7 +62,7 @@ const baseConfigShape = {
   options: z.array(customFieldOptionSchema).optional(),
   decimals: z.number().int().min(0).max(MAX_CUSTOM_FIELD_DECIMALS).optional(),
   currency: z.enum(CUSTOM_FIELD_CURRENCIES).optional(),
-  /** `company` (Wilco 3, D7): solo le aziende con questo ruolo; assente = tutte. Si cambia; i valori che c'erano restano. */
+  /** `company` (Sviluppo prodotti, fetta 3, D7): solo le aziende con questo ruolo; assente = tutte. Si cambia; i valori che c'erano restano. */
   role: z.enum(PROJECT_COMPANY_ROLES).optional(),
 };
 /** La configurazione di una colonna: le chiavi del suo tipo (niente colonne dentro una colonna). */

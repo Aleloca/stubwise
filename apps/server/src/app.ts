@@ -880,7 +880,7 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   void app.register(projectDocsRoutes, { prefix: "/api" });
   // Milestone di progetto: pianificazione e avanzamento, per ogni utente.
   void app.register(milestoneRoutes, { prefix: "/api/milestones" });
-  // Wilco 1d: i valori dei campi e la storia dei traguardi.
+  // Sviluppo prodotti, fetta 1d: i valori dei campi e la storia dei traguardi.
   void app.register(milestoneFieldValueRoutes, { prefix: "/api/milestones" });
   // Integrazione area 2, fetta 1: reparti, persone, stati e soglie del progetto.
   void app.register(departmentRoutes, { prefix: "/api/departments" });
@@ -888,7 +888,7 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   void app.register(peopleRoutes, { prefix: "/api/people" });
   void app.register(projectStatusRoutes, { prefix: "/api/projects" });
   void app.register(taskRoutes, { prefix: "/api/tasks" });
-  // I valori dei campi personalizzati di una task (Wilco 1c).
+  // I valori dei campi personalizzati di una task (Sviluppo prodotti, fetta 1c).
   void app.register(customFieldValueRoutes, { prefix: "/api/tasks" });
   // Area 8, F4b, S6: la correzione di una task di server.
   void app.register(serverFixRoutes, { prefix: "/api/tasks" });

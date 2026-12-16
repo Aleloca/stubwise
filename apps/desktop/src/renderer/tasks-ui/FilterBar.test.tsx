@@ -154,7 +154,7 @@ describe("FilterBar: cliente di progetto (4 dic 2026)", () => {
     expect(onChange).toHaveBeenLastCalledWith({ clientIds: ["none"] });
   });
 
-  it("Wilco 3: nello stesso chip il ruolo dell'azienda; scegliere «Supplier» scrive `clientRoles`", async () => {
+  it("Sviluppo prodotti, fetta 3: nello stesso chip il ruolo dell'azienda; scegliere «Supplier» scrive `clientRoles`", async () => {
     const onChange = vi.fn();
     renderWithData(<Harness initial={{}} lockedProjectId="prj-mkx" onChange={onChange} />);
     await userEvent.click(await screen.findByRole("button", { name: "Add a filter" }));
@@ -176,7 +176,7 @@ describe("FilterBar: cliente di progetto (4 dic 2026)", () => {
   });
 });
 
-describe("FilterBar: tipo di task del progetto (Wilco 1a, D7)", () => {
+describe("FilterBar: tipo di task del progetto (Sviluppo prodotti, fetta 1a, D7)", () => {
   it("con un progetto: «Type» offre anche «No task type» e i tipi, l'archiviato con l'etichetta", async () => {
     const onChange = vi.fn();
     renderWithData(<Harness initial={{}} lockedProjectId="prj-mkx" onChange={onChange} />);

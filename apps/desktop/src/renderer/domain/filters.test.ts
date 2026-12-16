@@ -81,7 +81,7 @@ describe("matches", () => {
     expect(ok(makeTask({ clientId: "c1" }), { clientIds: [] })).toBe(true);
   });
 
-  it("tipo di task del progetto (Wilco 1a): un id, più id, e «none» = senza tipo", () => {
+  it("tipo di task del progetto (Sviluppo prodotti, fetta 1a): un id, più id, e «none» = senza tipo", () => {
     expect(ok(makeTask({ taskTypeId: "tt1" }), { taskTypeIds: ["tt1"] })).toBe(true);
     expect(ok(makeTask({ taskTypeId: "tt2" }), { taskTypeIds: ["tt1"] })).toBe(false);
     // `none` = un'attività senza tipo di progetto: non i bug né le feature (review della #215).

@@ -8,7 +8,7 @@ import { buildApp } from "../app.js";
 import { writeCustomFieldDrafts } from "../services/custom-field-values.js";
 import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
 
-// Wilco 3 (15 dic 2026, piano `docs/plans/2026-12-15-wilco-3-aziende-plan.md`):
+// Sviluppo prodotti, fetta 3 (15 dic 2026, piano `docs/plans/2026-12-15-sviluppo-prodotti-3-aziende-plan.md`):
 // il campo «azienda» (`company`) su task e traguardi, e come colonna di una
 // tabella. Un'azienda NUOVA nel valore è viva, dello stesso progetto e col
 // ruolo del campo o della colonna, cella per cella (D8); quella che il valore

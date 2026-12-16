@@ -86,7 +86,7 @@ chi altro c'è; poi l'estratto.
 
 ```
 ┌──────────────────────────────────────┐
-│ #27              ● in review · Wilco │
+│ #27              ● in review · Brevia│
 │ Error: write EPIPE                   │
 │ «…durante l'export del CSV corriere» │
 └──────────────────────────────────────┘

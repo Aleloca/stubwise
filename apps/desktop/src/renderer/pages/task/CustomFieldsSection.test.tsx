@@ -6,7 +6,7 @@ import { state } from "../../data/store";
 import { grantProjectRole, resetViewerGrants } from "../../data/viewer";
 import { renderRoute } from "../../test/renderRoute";
 
-// I campi personalizzati nel dettaglio della task (Wilco 1c, 14 dic 2026):
+// I campi personalizzati nel dettaglio della task (Sviluppo prodotti, fetta 1c, 14 dic 2026):
 // un blocco per gruppo del tipo, i valori confermati, la modifica di un campo,
 // la bozza di Claude con fonti e stima, Conferma e Scarta; sola lettura per
 // chi non ha `tickets.edit`.

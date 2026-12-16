@@ -169,10 +169,10 @@ export const taskViewSchema = z.object({
   followerIds: z.array(personRefSchema).default([]),
   size: taskSizeSchema.nullable(),
   dueDate: z.string().nullable().default(null),
-  /** La data di inizio (Wilco 2, D9): mai dopo la scadenza. Additivo. */
+  /** La data di inizio (Sviluppo prodotti, fetta 2, D9): mai dopo la scadenza. Additivo. */
   startDate: z.string().nullable().default(null),
   /**
-   * Il blocco vero (Wilco 2, D8): il primo bloccante APERTO, suo o di un
+   * Il blocco vero (Sviluppo prodotti, fetta 2, D8): il primo bloccante APERTO, suo o di un
    * antenato. `taskId` null se chi guarda non vede il bloccante; `viaParentId`
    * l'antenato da cui eredita (null se diretto, o se chi guarda non lo vede).
    * Con un blocco la task non entra in uno stato active né closed. Additivo.
@@ -230,10 +230,10 @@ export const taskViewSchema = z.object({
   closure: itemClosureSchema.optional(),
   /** Il cliente di progetto per cui è la task (4 dic 2026), solo interno. Additivo. */
   client: clientRefSchema.nullable().default(null),
-  /** Il tipo di task del progetto (Wilco 1a), solo su un'attività. Additivo. */
+  /** Il tipo di task del progetto (Sviluppo prodotti, fetta 1a), solo su un'attività. Additivo. */
   taskType: taskTypeRefSchema.nullable().default(null),
   /**
-   * I valori dei campi personalizzati (Wilco 1c): i campi VIVI dei gruppi VIVI
+   * I valori dei campi personalizzati (Sviluppo prodotti, fetta 1c): i campi VIVI dei gruppi VIVI
    * del tipo della task che hanno un valore confermato o una bozza. Solo il
    * confermato e il SEGNALE della bozza; il contenuto della bozza sta in
    * `…/fields/drafts`. Additivo.
@@ -311,11 +311,11 @@ export const taskActivityEntryViewSchema = z.object({
   deletedAt: z.string().optional(),
   deletedById: z.string().optional(),
   field: z.string().optional(),
-  /** Wilco 1c: con `field = customField`, l'etichetta del campo al momento del cambio. Additivo. */
+  /** Sviluppo prodotti, fetta 1c: con `field = customField`, l'etichetta del campo al momento del cambio. Additivo. */
   fieldLabel: z.string().optional(),
-  /** Wilco 1c (review della #217, K7): con `field = customField`, il tipo del campo (per dire sì/no solo sui `boolean`). Additivo. */
+  /** Sviluppo prodotti, fetta 1c (review della #217, K7): con `field = customField`, il tipo del campo (per dire sì/no solo sui `boolean`). Additivo. */
   fieldType: z.string().optional(),
-  /** Wilco 1c: il cambio è la conferma di una bozza. Additivo. */
+  /** Sviluppo prodotti, fetta 1c: il cambio è la conferma di una bozza. Additivo. */
   confirmedDraft: z.boolean().optional(),
   from: z.string().nullable().optional(),
   to: z.string().nullable().optional(),
@@ -554,7 +554,7 @@ export const taskPatchSchema = z
     assigneeId: z.string().uuid().nullable(),
     size: taskSizeSchema.nullable(),
     dueDate: z.string().date().nullable(),
-    /** La data di inizio (Wilco 2): mai dopo la scadenza (400 `start_after_due`). */
+    /** La data di inizio (Sviluppo prodotti, fetta 2): mai dopo la scadenza (400 `start_after_due`). */
     startDate: z.string().date().nullable(),
     milestoneId: z.string().uuid().nullable(),
     /** Fetta 2: la settimana pianificata (il server la salva come lunedì). */
@@ -565,7 +565,7 @@ export const taskPatchSchema = z
     /** Il cliente di progetto (4 dic 2026): uno vivo dello stesso progetto, o null per toglierlo. Vale anche per la PATCH di massa. */
     clientId: z.string().uuid().nullable(),
     /**
-     * Il tipo di task del progetto (Wilco 1a): uno vivo dello stesso progetto, o
+     * Il tipo di task del progetto (Sviluppo prodotti, fetta 1a): uno vivo dello stesso progetto, o
      * null per toglierlo. Un tipo porta la task ad «attività» (`type` assente o
      * `activity`; con un altro `type` è 400). Vale anche per la PATCH di massa.
      */
@@ -594,7 +594,7 @@ export const newTaskBodySchema = z.object({
   chatMessageId: z.string().uuid().optional(),
   /** Il cliente di progetto (4 dic 2026): uno vivo dello stesso progetto. */
   clientId: z.string().uuid().nullable().optional(),
-  /** Il tipo di task del progetto (Wilco 1a): uno vivo dello stesso progetto, solo con `type: activity`. */
+  /** Il tipo di task del progetto (Sviluppo prodotti, fetta 1a): uno vivo dello stesso progetto, solo con `type: activity`. */
   taskTypeId: z.string().uuid().nullable().optional(),
 });
 export type NewTaskBody = z.infer<typeof newTaskBodySchema>;
@@ -630,9 +630,9 @@ export const taskListQuerySchema = z.object({
   priorities: csv(ticketPrioritySchema).optional(),
   /** Il cliente di progetto (4 dic 2026); `none` = senza cliente. */
   clientIds: csv(z.union([z.string().uuid(), z.literal("none")])).optional(),
-  /** Il ruolo dell'azienda della task (Wilco 3, D6): almeno uno dei ruoli; in AND con `clientIds`. */
+  /** Il ruolo dell'azienda della task (Sviluppo prodotti, fetta 3, D6): almeno uno dei ruoli; in AND con `clientIds`. */
   clientRoles: csv(z.enum(PROJECT_COMPANY_ROLES)).optional(),
-  /** Il tipo di task del progetto (Wilco 1a); `none` = un'attività senza tipo di progetto. In OR con `types`. */
+  /** Il tipo di task del progetto (Sviluppo prodotti, fetta 1a); `none` = un'attività senza tipo di progetto. In OR con `types`. */
   taskTypeIds: csv(z.union([z.string().uuid(), z.literal("none")])).optional(),
   stalled: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
   text: z.string().max(500).optional(),

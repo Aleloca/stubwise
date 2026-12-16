@@ -8,8 +8,8 @@ import { buildApp } from "../app.js";
 import { writeFieldDrafts, writeFieldValues } from "../services/custom-field-values.js";
 import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
 
-// I valori dei campi personalizzati sui traguardi (Wilco 1d, 15 dic 2026;
-// piano `docs/plans/2026-12-14-wilco-1d-traguardi-plan.md`). Le regole della
+// I valori dei campi personalizzati sui traguardi (Sviluppo prodotti, fetta 1d, 15 dic 2026;
+// piano `docs/plans/2026-12-14-sviluppo-prodotti-1d-traguardi-plan.md`). Le regole della
 // 1c su un altro bersaglio: i campi dei gruppi `milestone` (D2), lock M → F
 // (D4), storia propria (D5), nessun webhook (D6), lettura col traguardo (D7),
 // permessi del traguardo (D8).
@@ -106,7 +106,7 @@ describe("scrivere per chiave", () => {
     expect(res.json()).toMatchObject({ customFields: [] });
   });
 
-  it("Wilco 4.1 (P1): la creazione coi valori li scrive nella stessa transazione, con la storia; un valore che non va: niente traguardo", async () => {
+  it("Sviluppo prodotti, fetta 4.1 (P1): la creazione coi valori li scrive nella stessa transazione, con la storia; un valore che non va: niente traguardo", async () => {
     const s = await setup();
     const res = await as(lead, "POST", "/api/milestones", { projectId: s.projectId, name: "Con valori", customFields: [{ key: "owner", value: "Olga" }, { key: "budget", value: 300 }] });
     expect(res.statusCode, res.body).toBe(201);

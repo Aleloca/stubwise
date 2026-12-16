@@ -43,9 +43,9 @@ const criteriaShape = {
   priorities: list(ticketPrioritySchema).optional(),
   /** Il cliente di progetto (4 dic 2026); `none` = senza cliente. */
   clientIds: list(idSchema).optional(),
-  /** Il ruolo dell'azienda della task (Wilco 3, D6): almeno uno dei ruoli. Non è una restrizione nei filtri salvati. */
+  /** Il ruolo dell'azienda della task (Sviluppo prodotti, fetta 3, D6): almeno uno dei ruoli. Non è una restrizione nei filtri salvati. */
   clientRoles: list(companyRoleSchema).optional(),
-  /** Il tipo di task del progetto (Wilco 1a); `none` = un'attività senza tipo di progetto. In OR con `types`. */
+  /** Il tipo di task del progetto (Sviluppo prodotti, fetta 1a); `none` = un'attività senza tipo di progetto. In OR con `types`. */
   taskTypeIds: list(idSchema).optional(),
   stalled: z.boolean().optional(),
   text: z.string().max(500).optional(),

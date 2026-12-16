@@ -10,10 +10,10 @@ import { isAppRoute } from "./routes";
  * qui, questo test dice quale link del server smette di aprirsi. Ogni
  * bersaglio dell'helper ha almeno un caso (`AppTarget["to"]`, controllato in
  * fondo), e i codici di progetto sono anche quelli con cifre e lunghi (TRI2,
- * STU2, WILLY2): il DB li ammette (`projectCodeSchema`).
+ * STU2, BRVLY2): il DB li ammette (`projectCodeSchema`).
  */
 const UUID = "7b2c9d1e-4444-4555-8666-777788889999";
-const CODES = ["ACQ", "TRI2", "STU2", "WILLY2"] as const;
+const CODES = ["ACQ", "TRI2", "STU2", "BRVLY2"] as const;
 const perCode = (code: string): AppTarget[] => [
   { to: "task", projectCode: code, taskCode: `${code}-12` },
   { to: "requests", projectCode: code },
@@ -108,7 +108,7 @@ function sources(dir: string): string[] {
 
 describe("il codice di un progetto ha UNA regola (projectCodeSchema)", () => {
   it("il pattern condiviso è quello di projectCodeSchema, e ammette i codici con cifre e lunghi", () => {
-    for (const code of ["ACQ", "TRI2", "WIL2", "STU2", "WILLY2"]) {
+    for (const code of ["ACQ", "TRI2", "BRV2", "STU2", "BRVLY2"]) {
       expect(projectCodeSchema.safeParse(code).success).toBe(true);
       expect(new RegExp(`^${PROJECT_CODE_PATTERN}$`).test(code)).toBe(true);
     }

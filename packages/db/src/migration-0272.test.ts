@@ -5,8 +5,8 @@ import { automationEvents, customFieldGroups, customFields, customFieldValues, d
 import { seedKeyWebhook, startTestDb, type TestDb } from "./testing.js";
 
 /**
- * Migrazione 0272 (Wilco 4.1, 16 dic 2026, piano
- * `docs/plans/2026-12-16-wilco-4-automazioni-plan.md`): l'inizio «traguardo
+ * Migrazione 0272 (Sviluppo prodotti, fetta 4.1, 16 dic 2026, piano
+ * `docs/plans/2026-12-16-sviluppo-prodotti-4-automazioni-plan.md`): l'inizio «traguardo
  * creato» (D4) e un evento solo dei webhook per una task creata coi suoi
  * valori (D6).
  */

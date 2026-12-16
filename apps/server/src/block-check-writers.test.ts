@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 /**
- * ⚠️ INVARIANTE DEL BLOCCO VERO, VERIFICATA SUL SORGENTE (Wilco 2, D4,
+ * ⚠️ INVARIANTE DEL BLOCCO VERO, VERIFICATA SUL SORGENTE (Sviluppo prodotti, fetta 2, D4,
  * `docs/invariants/task-blocks.md`): il trigger `tickets_open_blocker` si
  * spegne per una transazione SOLO dagli scrittori di FATTI dell'elenco
  * chiuso, ognuno col suo motivo. Chi aggiunge una chiamata a

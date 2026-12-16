@@ -23,8 +23,8 @@ describe("resolveHostname", () => {
   it("legge l'hostname reale dell'host da /root/etc/hostname (non namespaced)", async () => {
     await mkdir(join(hostRoot, "root", "etc"), { recursive: true });
     // /etc/hostname ha tipicamente un newline finale: va trimmato.
-    await writeFile(join(hostRoot, "root", "etc", "hostname"), "wilco-dashboard\n");
-    expect(await resolveHostname(hostRoot)).toBe("wilco-dashboard");
+    await writeFile(join(hostRoot, "root", "etc", "hostname"), "acme-dashboard\n");
+    expect(await resolveHostname(hostRoot)).toBe("acme-dashboard");
   });
 
   it("torna a os.hostname() se /root/etc/hostname è assente o vuoto", async () => {

@@ -10,7 +10,7 @@ import { filterCriteriaSchema, parseCriteria, savedFilterViewSchema, taskGroupBy
 import { taskTypeRefSchema } from "./task-type-ref.js";
 import { newTaskBodySchema, taskListQuerySchema, taskPatchSchema, taskViewSchema } from "./task-view.js";
 
-// I tipi di task del progetto (Wilco 1a, 14 dic 2026): gli schemi nuovi e i
+// I tipi di task del progetto (Sviluppo prodotti, fetta 1a, 14 dic 2026): gli schemi nuovi e i
 // campi additivi su task, criteri e filtri salvati.
 
 const P = "7f1c2a1e-0000-4000-8000-0000000000b1";
@@ -23,7 +23,7 @@ const task = {
   id: ID,
   ticketId: ID,
   number: 1,
-  code: "WIL-1",
+  code: "BRV-1",
   projectId: P,
   title: "T",
   description: "",

@@ -19,11 +19,11 @@ export type PatchProjectResult =
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
 /**
- * Dopo WIL2 → NEW (10 dic 2026): WIL2 resta come alias, così i link e i
+ * Dopo BRV2 → NEW (10 dic 2026): BRV2 resta come alias, così i link e i
  * riferimenti già scritti aprono ancora il progetto e nessun altro progetto
  * può riprenderlo (le sue sequenze di automazioni e rilasci ripartirebbero da
  * 1 e collidrebbero coi codici vecchi). I codici salvati col prefisso
- * (automazioni `WIL2-A3`, rilasci `WIL2-V12`, il codice del rilascio nel
+ * (automazioni `BRV2-A3`, rilasci `BRV2-V12`, il codice del rilascio nel
  * motivo di una chiusura) passano al codice nuovo; quelli di task, richieste,
  * pagine e file si derivano già a lettura.
  */

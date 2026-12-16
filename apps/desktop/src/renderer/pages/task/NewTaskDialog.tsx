@@ -173,7 +173,7 @@ export function NewTaskDialog({
    */
   const [requestRefusal, setRequestRefusal] = useState<"gone" | "notConvertible" | null>(null);
   const [clientId, setClient] = useState<string | null>(null);
-  // Il tipo di task del progetto (Wilco 1a, D5): null = un'attività senza tipo.
+  // Il tipo di task del progetto (Sviluppo prodotti, fetta 1a, D5): null = un'attività senza tipo.
   const [taskTypeId, setTaskType] = useState<string | null>(null);
   // La richiesta arriva dopo il primo disegno: i campi si riempiono una volta.
   const [seeded, setSeeded] = useState(false);

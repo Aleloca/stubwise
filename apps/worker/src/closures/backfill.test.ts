@@ -783,7 +783,7 @@ describe("le proposte nate tardi e la posta inviata prima della #188 («Proposte
   const at = (iso: string) => new Date(iso);
 
   /** Una proposta APERTA la cui riga nasce `createdAt`, sulla mail d'origine ricevuta `receivedAt`. */
-  async function openProposal(accountId: string, projectId: string, receivedAt: Date, createdAt: Date, summary = "Follow-up Wilco in calendario") {
+  async function openProposal(accountId: string, projectId: string, receivedAt: Date, createdAt: Date, summary = "Follow-up Brevia in calendario") {
     const threadId = `t-${randomUUID()}`;
     const origin = await mail(accountId, threadId, receivedAt, { text: "Potete mettere il follow-up in calendario?" });
     const [row] = await db
@@ -795,7 +795,7 @@ describe("le proposte nate tardi e la posta inviata prima della #188 («Proposte
         audience: "mail_recipients",
         status: "proposed",
         createdAt,
-        classification: { version: 2, summary, actions: [{ type: "create_task", args: { title: "Follow-up Wilco", description: "Giovedì" } }] },
+        classification: { version: 2, summary, actions: [{ type: "create_task", args: { title: "Follow-up Brevia", description: "Giovedì" } }] },
       })
       .returning({ id: emailProposals.id });
     return { threadId, origin, proposalId: row!.id };
@@ -803,7 +803,7 @@ describe("le proposte nate tardi e la posta inviata prima della #188 («Proposte
 
   const resolveBy = (marker: string) => (prompt: string) => {
     const line = prompt.split("\n").find((l) => /^- E\d+ \|/.test(l) && l.includes(marker));
-    return { resolutions: line ? [{ target: itemId(prompt, "Follow-up Wilco in calendario"), confidence: "high", evidence: [/^- (E\d+) \|/.exec(line)![1]!] }] : [] };
+    return { resolutions: line ? [{ target: itemId(prompt, "Follow-up Brevia in calendario"), confidence: "high", evidence: [/^- (E\d+) \|/.exec(line)![1]!] }] : [] };
   };
 
   it("la nascita di una proposta è la sua mail d'origine: la risposta «fatto» arrivata PRIMA della riga è una prova, e con --dry compare fra quelle che chiuderebbe", async () => {
@@ -988,7 +988,7 @@ describe("fra thread e per azione (0263, Task 7)", () => {
   async function sentElsewhere(accountId: string, scope: string[], text: string, receivedAt = ago(1)) {
     const [m] = await db
       .insert(emailMessages)
-      .values({ accountId, gmailMessageId: `g-${randomUUID()}`, threadId: `t-${randomUUID()}`, rfcMessageId: `<${randomUUID()}@acme.com>`, fromAddress: "titolare@acme.com", toAddresses: ["sandretti@cliente.com"], subject: "Re: follow-up", receivedAt, textExcerpt: text, labels: ["SENT"], scopeProjectIds: scope, classificationState: "done", status: "ignored" })
+      .values({ accountId, gmailMessageId: `g-${randomUUID()}`, threadId: `t-${randomUUID()}`, rfcMessageId: `<${randomUUID()}@acme.com>`, fromAddress: "titolare@acme.com", toAddresses: ["lanzi@cliente.com"], subject: "Re: follow-up", receivedAt, textExcerpt: text, labels: ["SENT"], scopeProjectIds: scope, classificationState: "done", status: "ignored" })
       .returning();
     return m!;
   }
@@ -999,16 +999,16 @@ describe("fra thread e per azione (0263, Task 7)", () => {
     return { proposalId: p!.id, origin };
   }
 
-  it("il caso Trustpilot: l'inviata di un altro thread è una prova «(another conversation)» e chiude da sola la proposta, fonte quella mail", async () => {
+  it("il caso Reviewly: l'inviata di un altro thread è una prova «(another conversation)» e chiude da sola la proposta, fonte quella mail", async () => {
     const p = await project();
     const owner = await ownerOf(p.projectId);
-    const { proposalId } = await openProposal(owner.account, p.projectId, "Inoltro Trustpilot", [{ type: "create_task", args: { title: "Fissare incontro di follow-up con Trustpilot" } }], owner.userId);
+    const { proposalId } = await openProposal(owner.account, p.projectId, "Inoltro Reviewly", [{ type: "create_task", args: { title: "Fissare incontro di follow-up con Reviewly" } }], owner.userId);
     const reply = await sentElsewhere(owner.account, [p.projectId], "Organizzato per Mercoledì alle 10.");
     await sentElsewhere(owner.account, [randomUUID()], "ALTRO PROGETTO");
     let seen = "";
     const runner = new FakeRunner((prompt) => {
       seen = prompt;
-      return { resolutions: [{ target: itemId(prompt, "Inoltro Trustpilot"), confidence: "high", evidence: [evidenceId(prompt, "Organizzato")] }] };
+      return { resolutions: [{ target: itemId(prompt, "Inoltro Reviewly"), confidence: "high", evidence: [evidenceId(prompt, "Organizzato")] }] };
     });
 
     const report = await runBackfill(deps(runner, []), options());
@@ -1107,12 +1107,12 @@ describe("fra thread e per azione (0263, Task 7)", () => {
     expect((await db.select().from(emailProposals).where(eq(emailProposals.id, prop!.id)))[0]!.status).toBe("proposed");
   });
 
-  it("il caso Trustpilot con `low`: l'inviata di un altro thread fa «Sembra fatta · mail» con `cross_thread`, niente chiusura", async () => {
+  it("il caso Reviewly con `low`: l'inviata di un altro thread fa «Sembra fatta · mail» con `cross_thread`, niente chiusura", async () => {
     const p = await project();
     const owner = await ownerOf(p.projectId);
-    const { proposalId } = await openProposal(owner.account, p.projectId, "Inoltro Trustpilot", [{ type: "create_task", args: { title: "Fissare incontro di follow-up con Trustpilot" } }], owner.userId);
+    const { proposalId } = await openProposal(owner.account, p.projectId, "Inoltro Reviewly", [{ type: "create_task", args: { title: "Fissare incontro di follow-up con Reviewly" } }], owner.userId);
     const reply = await sentElsewhere(owner.account, [p.projectId], "Organizzato per Mercoledì alle 10.");
-    const runner = new FakeRunner((prompt) => ({ resolutions: [{ target: itemId(prompt, "Inoltro Trustpilot"), confidence: "low", evidence: [evidenceId(prompt, "Organizzato")] }] }));
+    const runner = new FakeRunner((prompt) => ({ resolutions: [{ target: itemId(prompt, "Inoltro Reviewly"), confidence: "low", evidence: [evidenceId(prompt, "Organizzato")] }] }));
 
     await runBackfill(deps(runner, []), options());
 

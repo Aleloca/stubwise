@@ -6,7 +6,7 @@ import { Field, Note, Section, selectClass, smallInput } from "./controls";
 import { tokenLabel } from "./DataText";
 import { PersonPicker, useFieldProblem, type KindProps } from "./stepFields";
 
-// Wilco 4.1 (D2, D5, D6, D8): i dettagli di «Crea task» — il nome dei dati
+// Sviluppo prodotti, fetta 4.1 (D2, D5, D6, D8): i dettagli di «Crea task» — il nome dei dati
 // che il passo scrive, il tipo, l'azienda, il traguardo e il padre da un
 // dato, i bloccanti, le date relative e i valori iniziali dei campi. Tipo,
 // azienda fissa e valori solo in un'automazione di progetto e col progetto

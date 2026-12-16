@@ -20,7 +20,7 @@ richiesta — il tipo non c'è.
 ricerca (`GlobalSearchSheet.tsx`, `TicketRow`), rifatta il 16 settembre:
 
 ```
-#27   in review · Wilco
+#27   in review · Brevia
 Error: write EPIPE
 …estratto con l'evidenziazione…
 ```

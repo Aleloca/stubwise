@@ -136,7 +136,7 @@ export async function loadPlanWorld(db: Db | Tx, scope: WorldScope): Promise<Pla
       need(owner, input.projectId, "tickets.create");
       notBlank("titolo", input.title);
     },
-    // Wilco 4.1 (review B1): valori e legami di una task, come dalle rotte.
+    // Sviluppo prodotti, fetta 4.1 (review B1): valori e legami di una task, come dalle rotte.
     checkEditTasks: (owner, projectId) => need(owner, projectId, "tickets.edit"),
     checkNewMilestone: (owner, projectId, input) => {
       need(owner, projectId, "tickets.edit");
@@ -180,7 +180,7 @@ export async function approversFor(
 }
 
 /**
- * I riferimenti di un «crea task» ricco (Wilco 4.1, D6), come li vede il
+ * I riferimenti di un «crea task» ricco (Sviluppo prodotti, fetta 4.1, D6), come li vede il
  * PROPRIETARIO, per il piano condiviso (`planTask`): tipo vivo, task del
  * progetto che vede (la regola di `tickets.view_all`: col permesso tutte,
  * senza solo quelle che ha chiesto), traguardo del progetto, azienda viva, i
@@ -236,8 +236,8 @@ export async function loadTaskRefs(
 }
 
 /**
- * I campi personalizzati del progetto come li vedono le automazioni (Wilco
- * 4.1, D3): i campi vivi dei gruppi vivi, per bersaglio (i tipi di task e i
+ * I campi personalizzati del progetto come li vedono le automazioni (sviluppo prodotti,
+ * fetta 4.1, D3): i campi vivi dei gruppi vivi, per bersaglio (i tipi di task e i
  * traguardi), con le colonne di una tabella. Servono a validare i dati
  * dell'inizio (`task.campi.*`, `traguardo.campi.*`) come il costruttore.
  */
@@ -260,8 +260,8 @@ export async function automationCustomFieldsOf(db: Db | Tx, projectId: string | 
 }
 
 /**
- * I tipi di task VIVI del progetto con le chiavi dei loro campi vivi (Wilco
- * 4.1, review D4): la validazione segnala un tipo archiviato o un campo che il
+ * I tipi di task VIVI del progetto con le chiavi dei loro campi vivi (sviluppo prodotti,
+ * fetta 4.1, review D4): la validazione segnala un tipo archiviato o un campo che il
  * tipo non ha più (`ValidateContext.taskTypeFields`).
  */
 export async function liveTaskTypeFieldsOf(db: Db | Tx, projectId: string | null): Promise<Map<string, string[]>> {

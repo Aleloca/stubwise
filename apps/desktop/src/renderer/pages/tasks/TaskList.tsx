@@ -201,7 +201,7 @@ export function TaskList({
             <SortHeader column="code" sort={sort} onSort={onSort} className="w-16" />
             <SortHeader column="title" sort={sort} onSort={onSort} className="min-w-0" />
           </span>
-          {/* Il tipo di task del progetto (Wilco 1a, D6): la colonna c'è solo se una task dell'elenco ne ha uno. */}
+          {/* Il tipo di task del progetto (Sviluppo prodotti, fetta 1a, D6): la colonna c'è solo se una task dell'elenco ne ha uno. */}
           {typeColumn && (
             <SortHeader column="taskType" sort={sort} onSort={onSort} className="w-[120px] @max-[760px]:hidden" />
           )}

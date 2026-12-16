@@ -9410,7 +9410,7 @@ deploy o di un rollback che la tocca.
   ribuildato.
 
   **Dopo il deploy**: il backfill in prova sui progetti con voci rimaste
-  aperte (WIL2 e MEE al momento del rilascio):
+  aperte (BRV2 e MEE al momento del rilascio):
   ```sh
   docker compose exec worker node dist/closures/backfill.js --dry --project <CODICE>
   ```
@@ -9531,7 +9531,7 @@ deploy o di un rollback che la tocca.
   `feat/codice-progetto`. Nelle impostazioni del progetto del desktop il
   campo «Code» è modificabile da chi ha `project.settings.manage`. I
   codici vecchi restano come alias:
-  - i link con il codice vecchio (`/projects/WIL2/…`, `WIL2-12` nel testo,
+  - i link con il codice vecchio (`/projects/BRV2/…`, `BRV2-12` nel testo,
     URL nelle notifiche già inviate) aprono il progetto, e il desktop
     porta l'indirizzo su quello nuovo;
   - un alias non si può riusare per un altro progetto (409 `code_taken`,
@@ -9730,10 +9730,10 @@ deploy o di un rollback che la tocca.
   apre in due tocchi), `data-touch-exempt`, il ▾ di Drive, Automazioni e
   Docs.
 
-- **«Wilco, fetta 1a: i tipi di task del progetto» (14 dic 2026)**:
-  ramo `feat/wilco-1a-tipi-task`, PR #215. Design §A di
-  `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, piano
-  `docs/plans/2026-12-14-wilco-1a-tipi-task-plan.md`, regole
+- **«Sviluppo prodotti, fetta 1a: i tipi di task del progetto» (14 dic 2026)**:
+  PR #215. Design §A di
+  `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-14-sviluppo-prodotti-1a-tipi-task-plan.md`, regole
   `docs/invariants/task-types.md`. Tabella `project_task_types`,
   `tickets.task_type_id` con FK composta sul progetto e trigger
   `tickets_task_type` che azzera il tipo quando `type <> 'task'`; rotte
@@ -9758,10 +9758,10 @@ deploy o di un rollback che la tocca.
   Caddy scende **insieme** al server. Tabella, colonna e trigger restano,
   inerti: non si toglie la migrazione.
 
-- **«Wilco, fetta 1b: le definizioni dei campi personalizzati» (14 dic 2026)**:
-  ramo `feat/wilco-1b-campi`, PR #216. Design §B di
-  `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, piano
-  `docs/plans/2026-12-14-wilco-1b-campi-plan.md`, regole
+- **«Sviluppo prodotti, fetta 1b: le definizioni dei campi personalizzati» (14 dic 2026)**:
+  PR #216. Design §B di
+  `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-14-sviluppo-prodotti-1b-campi-plan.md`, regole
   `docs/invariants/custom-fields.md`. Tabelle `custom_field_groups`
   (bersaglio: i traguardi o un tipo di task) e `custom_fields`; lettura
   `GET /api/projects/:id/fields`, scritture con `project.settings.manage`;
@@ -9777,10 +9777,10 @@ deploy o di un rollback che la tocca.
   **Rollback**: discesa d'immagine di server e caddy sicura, insieme; le due
   tabelle restano, inerti.
 
-- **«Wilco, fetta 1c: i valori dei campi personalizzati sulle task» (15 dic 2026)**:
-  ramo `feat/wilco-1c-valori`, PR #217. Design §B di
-  `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, piano
-  `docs/plans/2026-12-14-wilco-1c-valori-plan.md`, regole
+- **«Sviluppo prodotti, fetta 1c: i valori dei campi personalizzati sulle task» (15 dic 2026)**:
+  PR #217. Design §B di
+  `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-14-sviluppo-prodotti-1c-valori-plan.md`, regole
   `docs/invariants/custom-fields.md` (sezione «I valori sulle task (1c)»).
   Tabella `custom_field_values` (una riga per task e campo, il confermato e
   la bozza accanto); `PATCH /api/tasks/:ticketId/fields`, `POST …/fields/confirm`
@@ -9810,10 +9810,10 @@ deploy o di un rollback che la tocca.
   (aggiunge `customFields` ai `changes` solo per le task con valori, che il
   server vecchio non crea).
 
-- **«Wilco, fetta 1d: i valori dei campi personalizzati sui traguardi» (15 dic 2026)**:
-  ramo `feat/wilco-1d-traguardi`, PR #218. Design §B di
-  `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, piano
-  `docs/plans/2026-12-14-wilco-1d-traguardi-plan.md`, regole
+- **«Sviluppo prodotti, fetta 1d: i valori dei campi personalizzati sui traguardi» (15 dic 2026)**:
+  PR #218. Design §B di
+  `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-14-sviluppo-prodotti-1d-traguardi-plan.md`, regole
   `docs/invariants/custom-fields.md`. I valori dei gruppi «traguardi» nella
   stessa `custom_field_values` (un bersaglio: task o traguardo); rotte
   `…/api/milestones/:id/fields` (scrittura con `tickets.edit`),
@@ -9844,10 +9844,10 @@ deploy o di un rollback che la tocca.
   di un traguardo creato da Claude non guarda i valori, e la cascata li
   cancella.
 
-- **«Wilco, fetta 1e: i campi persona e tabella» (15 dic 2026)**:
-  ramo `feat/wilco-1e-tabella-persona`, PR #219. Design §B di
-  `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, piano
-  `docs/plans/2026-12-15-wilco-1e-tabella-persona-plan.md`, regole
+- **«Sviluppo prodotti, fetta 1e: i campi persona e tabella» (15 dic 2026)**:
+  PR #219. Design §B di
+  `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-15-sviluppo-prodotti-1e-tabella-persona-plan.md`, regole
   `docs/invariants/custom-fields.md` (sezione 1e). Due tipi nuovi, su task e
   traguardi: `person` (una persona attiva con accesso al progetto, niente
   Claude né chiavi API, 400 `person_not_allowed`; mascherata a chi guarda
@@ -9877,10 +9877,10 @@ deploy o di un rollback che la tocca.
   poi il CHECK di prima:
   `alter table custom_fields drop constraint custom_fields_type_chk, add constraint custom_fields_type_chk check (type in ('text','long_text','number','currency','date','boolean','choice','multi_choice','link'));`
   Senza campi di quei tipi la discesa è sicura anche col CHECK nuovo.
-- **«Wilco, fetta 2: la data di inizio e il blocco vero» (15 dic 2026)**:
-  ramo `feat/wilco-2-inizio-blocco`, PR #220. Design di
-  `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, piano
-  `docs/plans/2026-12-15-wilco-2-inizio-blocco-plan.md`, regole
+- **«Sviluppo prodotti, fetta 2: la data di inizio e il blocco vero» (15 dic 2026)**:
+  PR #220. Design di
+  `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-15-sviluppo-prodotti-2-inizio-blocco-plan.md`, regole
   `docs/invariants/task-blocks.md`. Le task hanno una data di inizio
   (`start_date`, mai dopo la scadenza: 400 `start_after_due`) e il blocco
   diventa vero: una task con un bloccante aperto (diretto o via padre) non
@@ -9931,12 +9931,12 @@ deploy o di un rollback che la tocca.
   0270 a mano: `create trigger tickets_open_blocker after update on tickets
   for each row execute function tickets_open_blocker();`, lo stesso
   della 0270).
-- **«Wilco, fetta 3: le aziende del progetto coi ruoli e il campo azienda» (16 dic 2026)**:
-  ramo `feat/wilco-3-aziende`, PR #221. Design §G di
-  `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, piano
-  `docs/plans/2026-12-15-wilco-3-aziende-plan.md`, regole
+- **«Sviluppo prodotti, fetta 3: le aziende del progetto coi ruoli e il campo azienda» (16 dic 2026)**:
+  PR #221. Design §G di
+  `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-15-sviluppo-prodotti-3-aziende-plan.md`, regole
   `docs/invariants/project-clients.md` e `docs/invariants/custom-fields.md`
-  (sezioni «Wilco 3» e «Azienda»). I clienti di progetto diventano le
+  (sezioni «Sviluppo prodotti, fetta 3» e «Azienda»). I clienti di progetto diventano le
   **aziende** del progetto, con i ruoli `client`, `supplier`, `partner`
   (almeno uno, senza doppioni, in ordine canonico; PATCH con l'insieme
   intero, 400 `invalid_roles`). La cartella nel Drive nasce sotto la radice
@@ -10007,10 +10007,10 @@ deploy o di un rollback che la tocca.
     (`parseCriteria` lo scarta) e si allarga: avvisare chi ne ha salvati.
     Si contano con
     `select count(*) from task_filters where criteria ? 'clientRoles';`.
-- **«Wilco, fetta 4.1: «traguardo creato» e il «crea task» ricco» (16 dic 2026)**:
-  ramo `feat/wilco-4-automazioni`, PR #222. Design §E di
-  `docs/plans/2026-12-14-wilco-sviluppo-prodotti-design.md`, piano
-  `docs/plans/2026-12-16-wilco-4-automazioni-plan.md` (parte 4.1; la 4.2,
+- **«Sviluppo prodotti, fetta 4.1: «traguardo creato» e il «crea task» ricco» (16 dic 2026)**:
+  PR #222. Design §E di
+  `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-16-sviluppo-prodotti-4-automazioni-plan.md` (parte 4.1; la 4.2,
   decisioni e «aggiorna task», è una PR a sé), regole
   `docs/invariants/automations.md`, `custom-fields.md`, `api-webhooks.md`.
   Cosa cambia:

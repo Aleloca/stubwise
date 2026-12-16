@@ -17,10 +17,10 @@ afterEach(() => {
 
 describe("i progetti dal server", () => {
   it("un codice vecchio (formerCodes, 10 dic 2026) trova il progetto, col codice attuale", async () => {
-    installFakeServer({ "GET /api/projects": { body: [serverProject({ memberIds: [ME_ID], code: "WIL3", formerCodes: ["WIL2"] })] } });
-    expect(await getProjectByCode("wil2")).toMatchObject({ code: "WIL3", formerCodes: ["WIL2"] });
-    expect(await getProjectByCode("WIL3")).toMatchObject({ code: "WIL3" });
-    expect(await getProjectByCode("WIL9")).toBeNull();
+    installFakeServer({ "GET /api/projects": { body: [serverProject({ memberIds: [ME_ID], code: "BRV3", formerCodes: ["BRV2"] })] } });
+    expect(await getProjectByCode("brv2")).toMatchObject({ code: "BRV3", formerCodes: ["BRV2"] });
+    expect(await getProjectByCode("BRV3")).toMatchObject({ code: "BRV3" });
+    expect(await getProjectByCode("BRV9")).toBeNull();
   });
 
   it("modello, moduli e cliente come li dice il server; il tipo dal server", async () => {

@@ -202,9 +202,9 @@ export function projectSettingsAccess(
     members: writable(member, has("project.members.manage"), "manageMembers"),
     // I clienti li legge ogni membro (senza contatti); li scrive chi gestisce le impostazioni.
     clients: writable(member, settings, "manageProjectSettings"),
-    // I tipi di task li legge ogni membro; li scrive chi gestisce le impostazioni (Wilco 1a).
+    // I tipi di task li legge ogni membro; li scrive chi gestisce le impostazioni (Sviluppo prodotti, fetta 1a).
     "task-types": writable(member, settings, "manageProjectSettings"),
-    // I campi personalizzati: come i tipi di task (Wilco 1b).
+    // I campi personalizzati: come i tipi di task (Sviluppo prodotti, fetta 1b).
     fields: writable(member, settings, "manageProjectSettings"),
     ai: writable(member, settings, "manageProjectSettings"),
     automations: writable(member, settings, "manageProjectSettings"),

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createStubwiseClient } from "../client.js";
 
-// I campi personalizzati (Wilco 1b, 14 dic 2026): le rotte di gruppi e campi.
+// I campi personalizzati (Sviluppo prodotti, fetta 1b, 14 dic 2026): le rotte di gruppi e campi.
 
 const P = "7f1c2a1e-0000-4000-8000-0000000000b1";
 const G = "7f1c2a1e-0000-4000-8000-0000000000c1";

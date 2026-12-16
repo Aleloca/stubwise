@@ -100,7 +100,7 @@ const WRITE_ERRORS: Record<TaskWriteError, string> = {
 
 /** Un errore di scrittura: 403 per «assegnare Claude» senza `runs.start`, altrimenti lo status dato. */
 function writeError(reply: FastifyReply, error: TaskWriteError, status: 400 | 409, message?: string): FastifyReply {
-  // Il blocco vero è sempre un 409 (Wilco 2, D3), col messaggio che nomina il bloccante solo a chi lo vede.
+  // Il blocco vero è sempre un 409 (Sviluppo prodotti, fetta 2, D3), col messaggio che nomina il bloccante solo a chi lo vede.
   const code = error === "claude_assign_forbidden" ? 403 : error === "user_deactivated" ? 422 : error === "blocked_by_open" ? 409 : status;
   return apiError(reply, code, error, message ?? WRITE_ERRORS[error]);
 }
@@ -233,7 +233,7 @@ export async function taskRoutes(instance: FastifyInstance): Promise<void> {
               plannedWeek: isoWeekSchema.nullable(),
               // Il cliente di progetto (4 dic 2026): uno vivo del progetto delle task.
               clientId: z.uuid().nullable(),
-              // Il tipo di task del progetto (Wilco 1a): uno vivo del progetto di OGNI task; porta le task ad attività.
+              // Il tipo di task del progetto (Sviluppo prodotti, fetta 1a): uno vivo del progetto di OGNI task; porta le task ad attività.
               taskTypeId: z.uuid().nullable(),
             })
             .partial(),
@@ -242,7 +242,7 @@ export async function taskRoutes(instance: FastifyInstance): Promise<void> {
           200: z.array(taskViewSchema),
           400: errorSchema,
           404: errorSchema,
-          // Wilco 2 (D3): una task bloccata ferma la patch di massa intera.
+          // Sviluppo prodotti, fetta 2 (D3): una task bloccata ferma la patch di massa intera.
           409: errorSchema,
           401: errorSchema,
           403: bulkForbiddenSchema,
@@ -357,7 +357,7 @@ export async function taskRoutes(instance: FastifyInstance): Promise<void> {
       schema: {
         params: ticketParamsSchema,
         body: taskPatchSchema,
-        // 409 `blocked_by_open` (Wilco 2, D3): un bloccante aperto, la task non entra in active né closed.
+        // 409 `blocked_by_open` (Sviluppo prodotti, fetta 2, D3): un bloccante aperto, la task non entra in active né closed.
         response: { 200: taskViewSchema, 400: errorSchema, 404: errorSchema, 409: errorSchema, ...authErrorResponses },
       },
     },

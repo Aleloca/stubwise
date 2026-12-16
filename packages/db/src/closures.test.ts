@@ -934,7 +934,7 @@ describe("le candidate fra thread (0263, design parte A §2): chiuse, ordinate, 
         projectId: pid,
         status: "proposed",
         audience: "mail_recipients",
-        classification: { summary: "Inoltro Trustpilot", actions: opts.actions ?? [{ type: "create_task", args: { title: "Fissare il follow-up" } }], ...(opts.choose ? { choose: { projectIds: [pid] } } : {}) },
+        classification: { summary: "Inoltro Reviewly", actions: opts.actions ?? [{ type: "create_task", args: { title: "Fissare il follow-up" } }], ...(opts.choose ? { choose: { projectIds: [pid] } } : {}) },
       })
       .returning({ id: emailProposals.id });
     if (opts.recipient !== false) await card(p!.id);
@@ -954,7 +954,7 @@ describe("le candidate fra thread (0263, design parte A §2): chiuse, ordinate, 
     await proposalBornAt(pid, hoursAgo(2), { threadId: thread });
     const out = await load([pid], { threadId: thread });
     expect(out.map((t) => t.id)).toEqual([ok]);
-    expect(out[0]).toMatchObject({ kind: "email_proposal", crossThread: true, sameMailboxThread: false, open: true, context: "Inoltro Trustpilot", actionLabels: ["task: Fissare il follow-up"] });
+    expect(out[0]).toMatchObject({ kind: "email_proposal", crossThread: true, sameMailboxThread: false, open: true, context: "Inoltro Reviewly", actionLabels: ["task: Fissare il follow-up"] });
   });
 
   it("le proposte: al più 10, dalla più recente", async () => {

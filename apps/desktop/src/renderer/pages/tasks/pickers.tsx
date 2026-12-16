@@ -66,7 +66,7 @@ export function StatusOptions({
   current?: string;
   onPick: (statusId: string) => void;
   /**
-   * Wilco 2 (D11): la task è bloccata. Gli stati che la farebbero ENTRARE in
+   * Sviluppo prodotti, fetta 2 (D11): la task è bloccata. Gli stati che la farebbero ENTRARE in
    * active o closed da un'altra famiglia sono spenti, con questo motivo.
    */
   blockedReason?: string | null;
@@ -147,7 +147,7 @@ export function WeekOptions({
 }
 
 /**
- * Le aziende VIVE del progetto fra cui scegliere (4 dic 2026; Wilco 3: coi
+ * Le aziende VIVE del progetto fra cui scegliere (4 dic 2026; sviluppo prodotti, fetta 3: coi
  * ruoli). «Nessuna azienda» la toglie. Il ruolo si vede sempre accanto al nome
  * (review della #221, D5); con più ruoli fra le aziende, raggruppate per il
  * PRIMO (l'ordine canonico). Dà da sé i suoi gruppi, al primo livello del menu:
@@ -280,7 +280,7 @@ export function useInlineUpdate() {
           toast.error(
             planRefusalOf(error) === "claude_assign_forbidden"
               ? t("planning.refused.claude_assign_forbidden", { code: task.code })
-              : // Wilco 2: il blocco vero e la data di inizio dicono il loro perché.
+              : // Sviluppo prodotti, fetta 2: il blocco vero e la data di inizio dicono il loro perché.
                 (blockRefusalText(t, error, task.code) ?? t("tasks.list.changeFailed", { code: task.code })),
           ),
       },
@@ -306,7 +306,7 @@ export function useInlineWrite() {
     );
 }
 
-/** Le voci dello stato di una task bloccata, spente col motivo (Wilco 2, D11). */
+/** Le voci dello stato di una task bloccata, spente col motivo (Sviluppo prodotti, fetta 2, D11). */
 function BlockedStatusOptions({ task, statuses, onPick }: { task: Task; statuses: ProjectStatus[]; onPick: (statusId: string) => void }) {
   const blocked = useBlockedReason(task);
   return <StatusOptions statuses={statuses} current={task.statusId} blockedReason={blocked} onPick={onPick} />;

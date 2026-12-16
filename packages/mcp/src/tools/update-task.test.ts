@@ -240,7 +240,7 @@ describe("update_task: il cliente di progetto (4 dic 2026)", () => {
   });
 });
 
-describe("update_task: il tipo di task del progetto (Wilco 1a)", () => {
+describe("update_task: il tipo di task del progetto (Sviluppo prodotti, fetta 1a)", () => {
   it("per nome o id manda `taskTypeId`; `none` lo toglie", async () => {
     const client = makeClient();
     const r = await tool.handler({ task: "ACQ-12", taskType: "fase · budget" }, ctxOf(client));

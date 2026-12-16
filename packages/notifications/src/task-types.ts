@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
 import { projectTaskTypes, type Db, type ticketEvents } from "@stubwise/db";
 
 /**
- * Il tipo di task del progetto su una task (Wilco 1a, 14 dic 2026;
+ * Il tipo di task del progetto su una task (Sviluppo prodotti, fetta 1a, 14 dic 2026;
  * invariante `docs/invariants/task-types.md`). La regola delle SCRITTURE, in
  * UN posto per tutte le porte (`/api/tasks` singola e di massa,
  * `/api/tickets`), e il nome del tipo nella storia della task.

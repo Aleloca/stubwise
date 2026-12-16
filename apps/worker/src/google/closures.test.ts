@@ -287,7 +287,7 @@ describe("id per azione e prefisso fra thread (0263)", () => {
   });
 
   it("le voci di altri thread: prefisso X per ogni tipo, numerazione unica", () => {
-    const task = { kind: "task" as const, id: "uuid-t", projectId: "p", code: "WIL-3", title: "Follow-up", status: "open", open: true, proposalId: null, sameMailboxThread: false, crossThread: true };
+    const task = { kind: "task" as const, id: "uuid-t", projectId: "p", code: "BRV-3", title: "Follow-up", status: "open", open: true, proposalId: null, sameMailboxThread: false, crossThread: true };
     const shown = shortIdsFor([{ ...mee, crossThread: true, sameMailboxThread: false }, task], { prefix: "X" });
     expect(shown.map((s) => s.shortId)).toEqual(["X1.2", "X1.3", "X2"]);
   });

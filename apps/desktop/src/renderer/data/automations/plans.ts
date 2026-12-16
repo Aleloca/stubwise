@@ -57,7 +57,7 @@ export const storeWorld: PlanWorld = {
   // Il nome di un traguardo è unico per progetto (come l'esecutore: confronto esatto).
   milestoneNameTaken: (projectId, name) =>
     state.milestones.some((m) => m.projectId === projectId && m.name === name),
-  // Wilco 4.1 (D6): i riferimenti del «crea task» ricco (`loadTaskRefs` del server).
+  // Sviluppo prodotti, fetta 4.1 (D6): i riferimenti del «crea task» ricco (`loadTaskRefs` del server).
   taskTypeLive: (projectId, taskTypeId) => isLiveTaskTypeOf(projectId, taskTypeId),
   taskVisible: (owner, projectId, taskId) => {
     const t = state.tasksById.get(taskId);

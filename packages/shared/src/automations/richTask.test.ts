@@ -8,7 +8,7 @@ import type { Automation, AutomationFlow, Step } from "./types.js";
 import { validateFlow, type ValidateContext } from "./validate.js";
 
 /**
- * Wilco 4.1 (piano `docs/plans/2026-12-16-wilco-4-automazioni-plan.md`): le
+ * Sviluppo prodotti, fetta 4.1 (piano `docs/plans/2026-12-16-sviluppo-prodotti-4-automazioni-plan.md`): le
  * date relative (D5), i dati in uscita di «crea task» (D2), i dati nuovi
  * dell'inizio (D3) e il «crea task» ricco (D6, D8) nel motore condiviso.
  */
@@ -48,7 +48,7 @@ describe("date relative (D5, giorni di calendario)", () => {
     expect(dayOf(null)).toBeNull();
   });
 
-  it("la catena delle durate Wilco: 7, 21, 14 giorni di calendario", () => {
+  it("la catena delle durate dello sviluppo prodotti: 7, 21, 14 giorni di calendario", () => {
     const fase1 = ruleDate("2027-01-01", 7);
     const fase2 = ruleDate(fase1, 21);
     const fase3 = ruleDate(fase2, 14);
@@ -65,7 +65,7 @@ describe("i dati in uscita di «crea task» (D2)", () => {
   ];
   const start = (): { state: EngineState; effects: EffectRequest[] } => {
     const s0 = initialState(flow(steps), "2027-01-01T08:00:00Z");
-    return advance(s0, { kind: "start", event: { traguardo: { id: "m1", data: "2027-01-01T08:00:00Z", nome: "VIT14" } } });
+    return advance(s0, { kind: "start", event: { traguardo: { id: "m1", data: "2027-01-01T08:00:00Z", nome: "PRD14" } } });
   };
 
   it("il passo dopo vede i dati del primo, e il motore li scrive col nome", () => {
@@ -73,8 +73,8 @@ describe("i dati in uscita di «crea task» (D2)", () => {
     expect(first.effects).toHaveLength(1);
     expect(first.effects[0]!.kind).toBe("createTask");
     expect((first.effects[0] as unknown as { args: { dueDate: unknown } }).args.dueDate).toEqual({ anchor: "2027-01-01T08:00:00Z", days: 7 });
-    const second = advance(first.state, { kind: "effect_result", ok: true, codes: ["WIL-1"], fields: { id: "t1", codice: "WIL-1", scadenza: "2027-01-08" } });
-    expect(second.state.vars).toMatchObject({ "fase1.id": "t1", "fase1.codice": "WIL-1", "fase1.scadenza": "2027-01-08" });
+    const second = advance(first.state, { kind: "effect_result", ok: true, codes: ["BRV-1"], fields: { id: "t1", codice: "BRV-1", scadenza: "2027-01-08" } });
+    expect(second.state.vars).toMatchObject({ "fase1.id": "t1", "fase1.codice": "BRV-1", "fase1.scadenza": "2027-01-08" });
     const args = (second.effects[0] as { args: Record<string, unknown> }).args;
     expect(args).toMatchObject({
       parentId: "t1",
@@ -120,7 +120,7 @@ describe("i dati in uscita di «crea task» (D2)", () => {
   it("un passo senza nome non scrive niente", () => {
     const s0 = initialState(flow([task("a")]), "2027-01-01T08:00:00Z");
     const first = advance(s0, { kind: "start", event: {} });
-    const done = advance(first.state, { kind: "effect_result", ok: true, codes: ["WIL-1"], fields: { id: "t1" } });
+    const done = advance(first.state, { kind: "effect_result", ok: true, codes: ["BRV-1"], fields: { id: "t1" } });
     expect(done.state.vars).toEqual({});
   });
 
@@ -225,7 +225,7 @@ describe("il piano del «crea task» ricco (D5, D6)", () => {
     defaultDepartmentOf: () => null,
     ...over,
   });
-  const automation = { id: "a", code: "WIL-A1", name: "Prodotto", projectId: "p1", ownerId: "olga" } as Automation;
+  const automation = { id: "a", code: "BRV-A1", name: "Prodotto", projectId: "p1", ownerId: "olga" } as Automation;
   const eff = (args: Record<string, unknown>) =>
     ({ kind: "createTask", stepId: "s", path: "0", args: { title: "T", description: "", assignee: null, dueInDays: null, milestoneCode: null, ...args }, projectTarget: { mode: "own" } }) as Parameters<typeof planTask>[1];
   const errorOf = (r: ReturnType<typeof planTask>) => (r.ok ? null : (r.outcome.input as { error?: string }).error);

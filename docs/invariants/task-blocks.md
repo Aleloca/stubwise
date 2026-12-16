@@ -1,6 +1,6 @@
 # Task: il blocco vero e la data di inizio (15 dic 2026)
 
-Wilco 2, piano `docs/plans/2026-12-15-wilco-2-inizio-blocco-plan.md` (decisioni
+Sviluppo prodotti, fetta 2, piano `docs/plans/2026-12-15-sviluppo-prodotti-2-inizio-blocco-plan.md` (decisioni
 D1–D12 approvate da 46, con le correzioni C1–C5).
 
 ## La regola

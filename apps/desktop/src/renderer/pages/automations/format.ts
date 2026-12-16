@@ -195,7 +195,7 @@ const LOCAL_FIELD_LABELS: Record<string, string> = {
   "richiesta.richiedente": "automations.fieldLabels.requester",
   "richiesta.urgenza": "automations.fieldLabels.urgency",
   "richiesta.dal_supporto": "automations.fieldLabels.fromSupport",
-  // Wilco 4.1 (review D14): i dati nuovi dell'inizio.
+  // Sviluppo prodotti, fetta 4.1 (review D14): i dati nuovi dell'inizio.
   "task.id": "automations.fieldLabels.taskId",
   "task.tipo.id": "automations.fieldLabels.taskType",
   "task.tipo.nome": "automations.fieldLabels.taskTypeName",

@@ -6,8 +6,8 @@ import { and, eq, sql } from "drizzle-orm";
 import { visibleTasksCondition, type TaskViewer } from "./task-view.js";
 
 /**
- * Il blocco vero sul server (Wilco 2, piano
- * `docs/plans/2026-12-15-wilco-2-inizio-blocco-plan.md`, invariante
+ * Il blocco vero sul server (Sviluppo prodotti, fetta 2, piano
+ * `docs/plans/2026-12-15-sviluppo-prodotti-2-inizio-blocco-plan.md`, invariante
  * `docs/invariants/task-blocks.md`). L'AUTORITÀ è il trigger
  * `tickets_open_blocker` (0270); qui la verifica PREVENTIVA degli scrittori
  * delle persone, per un 409 `blocked_by_open` pulito, e il messaggio, che

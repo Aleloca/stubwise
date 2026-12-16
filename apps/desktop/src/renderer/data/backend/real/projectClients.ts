@@ -27,7 +27,7 @@ function refusalOf(error: unknown): ProjectRefusal {
 
 /**
  * I ruoli che l'app conosce, in ordine canonico. Senza `roles` (un server di
- * prima della Wilco 3) è un cliente; un ruolo ignoto NON diventa cliente
+ * prima della fetta 3 dello sviluppo prodotti) è un cliente; un ruolo ignoto NON diventa cliente
  * (review della #221, D12): resta in `unknownRoles`.
  */
 export function knownRoles(roles: readonly string[] | undefined): ProjectCompanyRole[] {
@@ -50,7 +50,7 @@ function clientOf(c: ServerClient): ProjectClient {
     name: c.name,
     responsibleUserId: c.responsibleUserId ?? null,
     rootFolderId: c.rootFolderId,
-    // Wilco 3: i ruoli noti; quelli di un server più giovane si tengono a parte e tornano intatti (D12).
+    // Sviluppo prodotti, fetta 3: i ruoli noti; quelli di un server più giovane si tengono a parte e tornano intatti (D12).
     roles: knownRoles(c.roles),
     ...(unknownRoles(c.roles).length ? { otherRoles: unknownRoles(c.roles) } : {}),
     archivedAt: c.archivedAt ?? null,

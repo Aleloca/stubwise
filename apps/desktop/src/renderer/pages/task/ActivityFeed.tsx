@@ -25,7 +25,7 @@ import { InlineConfirm, Section, ghostButton, smallPrimary, smallSecondary } fro
 
 type PersonOf = (id: string | null | undefined) => Person | undefined;
 
-/** Chi ha fatto una voce: «Claude on behalf of …», «… via Claude Code» o il nome. La usa anche la storia del traguardo (Wilco 1d). */
+/** Chi ha fatto una voce: «Claude on behalf of …», «… via Claude Code» o il nome. La usa anche la storia del traguardo (Sviluppo prodotti, fetta 1d). */
 export function authorLabel(
   entry: Pick<ActivityEntry, "via" | "viaClaudeCode">,
   name: string,
@@ -209,7 +209,7 @@ function FieldChangeRow({ entry, person }: { entry: ActivityEntry; person: Perso
     t,
   );
   const field = entry.field ?? "";
-  // Wilco 1c: un campo personalizzato si chiama con la sua etichetta; sì/no tradotti solo su un
+  // Sviluppo prodotti, fetta 1c: un campo personalizzato si chiama con la sua etichetta; sì/no tradotti solo su un
   // campo sì/no (review della #217, K7: «true» scritto in un campo di testo resta com'è).
   const custom = field === "customField";
   const fieldLabel = (f: string) => (custom ? (entry.fieldLabel ?? t("taskDetail.activity.fields.customField")) : fieldName(f, t));

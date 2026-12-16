@@ -134,7 +134,7 @@ async function laterChangeOf(
       .limit(1);
     if (later) return { byUserId: later.by };
   }
-  // Wilco 1d (review della #218, B3, decisione di 46): un traguardo con valori CONFERMATI dei
+  // Sviluppo prodotti, fetta 1d (review della #218, B3, decisione di 46): un traguardo con valori CONFERMATI dei
   // campi o con una storia è stato toccato dopo da qualcuno; eliminarlo («Annulla» di
   // `createMilestone`) li porterebbe via in cascata. Claude non scrive valori: ogni riga è d'altri.
   const milestoneIds = objects.filter((o) => o.kind === "milestone").map((o) => o.id);
@@ -327,7 +327,7 @@ export async function undoGroup(
       // Area 10, F2 (review I1): una bozza di automazione si blocca come una
       // task, PRIMA di guardare `changed_after`: una pubblicazione concorrente
       // (che prende lo stesso lock) aspetta, o è già passata e lo stamp lo dice.
-      // Wilco 1d (B3): il traguardo `FOR NO KEY UPDATE`, lo stesso lock della scrittura dei suoi
+      // Sviluppo prodotti, fetta 1d (B3): il traguardo `FOR NO KEY UPDATE`, lo stesso lock della scrittura dei suoi
       // valori: una scrittura in corso finisce prima (e si vede), una che arriva dopo aspetta.
       const milestoneIds = all.filter((o) => o.kind === "milestone").map((o) => o.id);
       if (milestoneIds.length > 0) {

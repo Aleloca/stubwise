@@ -64,9 +64,9 @@ const INTEGRATED: Record<IntegrationTarget["kind"], ReadonlySet<string>> = {
   projectSettings: new Set([
     // Clienti di progetto (fetta 2, 4 dic 2026): `GET/POST /api/projects/:id/clients`.
     "clients",
-    // Tipi di task del progetto (Wilco 1a): `GET/POST /api/projects/:id/task-types`.
+    // Tipi di task del progetto (Sviluppo prodotti, fetta 1a): `GET/POST /api/projects/:id/task-types`.
     "task-types",
-    // Campi personalizzati (Wilco 1b): `GET/POST /api/projects/:id/fields`.
+    // Campi personalizzati (Sviluppo prodotti, fetta 1b): `GET/POST /api/projects/:id/fields`.
     "fields",
     // API pubbliche, fetta 1: le chiavi API del progetto (`GET /api/projects/:id/api-keys`).
     "api-keys",
@@ -148,7 +148,7 @@ const INTEGRATED: Record<IntegrationTarget["kind"], ReadonlySet<string>> = {
     // → progetto e il tetto del webhook, «avvia un'altra» (via di 46 dopo la
     // review del renderer della F4, 13 nov 2026).
     "automations-f4",
-    // Wilco 4.1: l'inizio «traguardo creato» e il «crea task» ricco (tipo,
+    // Sviluppo prodotti, fetta 4.1: l'inizio «traguardo creato» e il «crea task» ricco (tipo,
     // padre, bloccanti, date relative, azienda, valori dei campi).
     "automations-w41",
     // Area 8, fetta 1 (R-1 = a): le PR aperte, la coda, il merge in due passi,
@@ -295,7 +295,7 @@ const INTEGRATED: Record<IntegrationTarget["kind"], ReadonlySet<string>> = {
     "product-claude-actions",
     // Fetta 3.0 della chat: «Elimina task», a mano dal menu «⋯» della task.
     "task-delete",
-    // Wilco 1d: la pagina del traguardo (campi, task, storia) sulle rotte `/api/milestones/:id/…`.
+    // Sviluppo prodotti, fetta 1d: la pagina del traguardo (campi, task, storia) sulle rotte `/api/milestones/:id/…`.
     "milestone-page",
     // Fetta 2 della chat, il riquadro (⌘J, ⌘K «Ask Claude…») col chip del contesto.
     "claude-panel",
@@ -469,7 +469,7 @@ export function integrationTargetOf(
     // con la sua funzione (`product-space`, accesa con F1).
     if (third === "docs" && parts[3] === "product")
       return { target: { kind: "feature", name: "product-space" }, titleKey: "productDocs.space.title" };
-    // Wilco 1d: la pagina di un traguardo non è una sezione del progetto, ha la sua funzione.
+    // Sviluppo prodotti, fetta 1d: la pagina di un traguardo non è una sezione del progetto, ha la sua funzione.
     if (third === "milestones" && parts[3])
       return { target: { kind: "feature", name: "milestone-page" }, titleKey: "overview.milestones.page.kicker" };
     return { target: { kind: "projectSection", name: third }, titleKey: `project.sections.${third}` };
@@ -509,7 +509,7 @@ export function generalsAvailable(): boolean {
 }
 
 /**
- * Wilco 4.1 (review D11): i dettagli del «crea task» ricco nel costruttore
+ * Sviluppo prodotti, fetta 4.1 (review D11): i dettagli del «crea task» ricco nel costruttore
  * (nome dei dati, tipo, padre, bloccanti, date relative, valori): nel
  * prototipo sempre, nella build app con `automations-w41`.
  */

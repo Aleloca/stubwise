@@ -1,34 +1,31 @@
-# Wilco · Sviluppo prodotti su Stubwise — design
+# Sviluppo prodotti su Stubwise — design
 
 14 dicembre 2026. Brainstorming con il maintainer in conversazione. Le scelte
 marcate *(maintainer)* le ha prese lui; quelle marcate *(scelta di Claude)*
 sono proposte confermabili.
 
-Fonte funzionale: i prototipi HTML che il team Wilco (persone non tecniche)
-ha fatto per descrivere come vorrebbe lavorare, in
-`~/git/wilco/wilco-sviluppo-prodotti/` — la specifica è **`FINAL.html`**
-(«struttura a 9 fasi»); `Tavolo operativo*.html` sono le versioni precedenti
-e non si importano *(maintainer)*.
+Fonte funzionale: i prototipi HTML con cui un team non tecnico ha descritto
+come vorrebbe lavorare (una struttura a 9 fasi). Le versioni precedenti del
+loro strumento non si importano *(maintainer)*.
 
 ## Perché
 
-Wilco vuole un planner per lo sviluppo dei suoi prodotti (integratori,
-cosmetici, merchandising). Sarebbe l'ennesimo planner: invece di rifarlo, il
-**motore è Stubwise** (persone, permessi, task, traguardi, ritardi, decisioni,
-Drive, automazioni, notifiche) e il planner Wilco diventa una **app esterna
-piccola** che usa le API di Stubwise e aggiunge solo le viste e i calcoli del
+Serve un planner per lo sviluppo di prodotti fisici. Sarebbe l'ennesimo
+planner: invece di rifarlo, il **motore è Stubwise** (persone, permessi, task,
+traguardi, ritardi, decisioni, Drive, automazioni, notifiche) e il planner
+diventa **un'app esterna di gestione dei progetti di sviluppo prodotto**,
+piccola, che usa le API di Stubwise e aggiunge solo le viste e i calcoli del
 suo dominio *(maintainer)*.
 
 Quasi tutto ciò che manca a Stubwise per farlo è **generico**: campi custom,
 tipi di task, blocchi veri, data di inizio, automazioni più ricche, cartelle
 Google per traguardo, aziende con ruoli, login per app esterne. Servono a
-qualunque progetto non software, non solo a Wilco.
+qualunque progetto non software.
 
-## Cosa vuole Wilco (dal prototipo)
+## Requisiti dell'app esterna (dal prototipo)
 
-- Un **prodotto** (es. «VIT14 Omega 3 – barattolo in alluminio (SPLP)») ha
-  owner, priorità, data d'inizio e di chiusura, cartella Google Drive, fase in
-  corso.
+- Un **prodotto** ha owner, priorità, data d'inizio e di chiusura, cartella
+  Google Drive, fase in corso.
 - **9 fasi** in ordine, ognuna con date (dal/al) e una scheda:
   1. Scheda iniziale — descrizione, area, note.
   2. Analisi di mercato — tabelle: parole chiave (dove, ricerche/mese,
@@ -48,8 +45,8 @@ qualunque progetto non software, non solo a Wilco.
   6. Ordine al fornitore — date (inviato, in produzione, spedizione, arrivo),
      numero, quantità, importo, tempi, acconto e saldo.
   7. Data entry — lista di informazioni da compilare (codice, EAN, nome,
-     descrizioni, prezzo, foto, schede su gestionale/Shopify/Amazon), con
-     owner e «fatto».
+     descrizioni, prezzo, foto, schede sui canali di vendita), con owner e
+     «fatto».
   8. Consegna — arrivo previsto/effettivo, quantità, controllo merce,
      magazzino.
   9. Go — data ed esito (in vendita / rinviato / annullato).
@@ -61,12 +58,12 @@ qualunque progetto non software, non solo a Wilco.
 
 ## Decisioni del maintainer (14 dic 2026)
 
-1. **Un solo progetto** Stubwise «Wilco - Sviluppo Prodotti».
+1. **Un solo progetto** Stubwise per lo sviluppo prodotti.
 2. **Prodotto = traguardo** (milestone). **Fase = task padre** (con un tipo,
    vedi sotto), **attività = sotto-task** della fase.
 3. **App esterna sulle API** di Stubwise: le viste (Riepilogo, Budget, Vista
    temporale, schede delle fasi) e i calcoli (totali, margini, ritardi) li fa
-   l'app Wilco; a Stubwise si chiede che **ogni dato sia leggibile e
+   l'app esterna; a Stubwise si chiede che **ogni dato sia leggibile e
    scrivibile via API** (e notificato via webhook).
 4. **Campi custom** definiti a livello di progetto, raggruppati in **gruppi di
    campi** che si attaccano ai **traguardi** o a un **tipo di task**; fra i
@@ -90,14 +87,14 @@ qualunque progetto non software, non solo a Wilco.
 11. **Clienti e fornitori in UNA tabella**: i clienti di progetto diventano
     **aziende del progetto** con **ruoli fissi** (cliente, fornitore,
     partner), anche più di uno per azienda.
-12. **Login della persona**: l'app Wilco agisce **come la persona** che la usa
-    (storia, notifiche, decisioni e permessi giusti) tramite un **«Accedi con
-    Stubwise»** per app esterne.
-13. **Nessun import** del vecchio Tavolo operativo: si parte da zero.
+12. **Login della persona**: l'app esterna agisce **come la persona** che la
+    usa (storia, notifiche, decisioni e permessi giusti) tramite un **«Accedi
+    con Stubwise»** per app esterne.
+13. **Nessun import** dello strumento di prima: si parte da zero.
 
 ## Come si mappa
 
-| Wilco | Stubwise |
+| App esterna | Stubwise |
 |---|---|
 | Prodotto | Traguardo del progetto, con il gruppo di campi «Prodotto» (owner, priorità, chiusura, fornitore scelto…) e la sua cartella Google |
 | Fase N | Task padre del tipo «Fase · <nome>», data di inizio e scadenza, collegata al traguardo; il suo gruppo di campi (es. «Budget») |
@@ -189,8 +186,8 @@ validare nei piani contro il codice.
 - **Passo «aggiorna task»** *(scelta di Claude, serve all'approvazione)*:
   cambia stato (es. chiude la «4. Approvazione») e campi custom (es. importo
   approvato).
-- Il flusso Wilco (esempio, configurato dal team, non codice):
-  1. *traguardo creato* nel progetto Wilco → crea le 9 task fase con tipo,
+- Il flusso dello sviluppo prodotti (esempio, configurato dal team, non codice):
+  1. *traguardo creato* nel progetto dello sviluppo prodotti → crea le 9 task fase con tipo,
      date in catena e blocchi (5–9 bloccate dalla 4) e le sotto-task standard
      (es. le 10 voci del data entry); crea la cartella Google (F).
   2. *task chiusa* di tipo «Fase · Budget» → chiedi decisione all'approvatore
@@ -241,7 +238,7 @@ validare nei piani contro il codice.
 - Il login passa dalle stesse porte del web, **secondo fattore compreso**
   (`docs/invariants/second-factor.md`).
 - La storia scrive la persona e «via <app>» (come «via Claude Code»).
-- In alternativa, per partire, un PAT per persona incollato nell'app Wilco
+- In alternativa, per partire, un PAT per persona incollato nell'app esterna
   *(scelta di Claude: solo come ponte, non come soluzione)*.
 
 ### I. API e webhook
@@ -249,13 +246,13 @@ validare nei piani contro il codice.
 Tutto quanto sopra esposto dall'API pubblica, con la sua regola di
 compatibilità, e dai webhook delle chiavi/app: traguardi (con campi custom e
 cartella), task con tipo, padre, inizio, blocchi e campi custom, richieste di
-decisione, registro decisioni, aziende con ruoli. L'app Wilco legge in pochi
+decisione, registro decisioni, aziende con ruoli. L'app esterna legge in pochi
 giri il progetto intero (traguardi + task + campi): serve una lettura «in
 blocco» per progetto *(scelta di Claude)*.
 
 ### J. Claude che lavora su una task senza codice *(maintainer, 14 dic 2026)*
 
-Requisito Wilco: le **analisi di mercato le fa Claude**, assegnato alla task
+Requisito dell'app esterna: le **analisi di mercato le fa Claude**, assegnato alla task
 «Fase · Analisi di mercato». Generico: vale per ogni task di analisi.
 
 Oggi assegnare Claude a una task avvia la pipeline di fix
@@ -275,8 +272,8 @@ Decisioni del maintainer:
 2. **Fonti: solo web pubblico** per ora. Prezzi, formati, recensioni e voti
    sono dati reali con link; ricerche al mese e vendite dei concorrenti sono
    **stime**, marcate «stima» con il ragionamento. Il lavoro va fatto in modo
-   da collegare più avanti uno strumento a pagamento (Helium 10 / Semrush,
-   chiave nella cassaforte) senza rifare niente.
+   da collegare più avanti uno strumento di ricerca di mercato a pagamento
+   (chiave nella cassaforte) senza rifare niente.
 3. **Avvio automatico e manuale.** Chiusa la «Fase · Scheda iniziale»,
    un'automazione assegna la «Fase · Analisi di mercato» a Claude e il lavoro
    parte; si può anche assegnare a mano, o rilanciare dopo aver cambiato la
@@ -304,7 +301,7 @@ scrive solo bozze nei campi del gruppo, nessun'altra azione, e una persona
 conferma. Va scritto come invariante, sul modello della «tinta» dei dati
 esterni delle automazioni.
 
-## L'app Wilco (fuori da questo repo)
+## L'app esterna di gestione dei progetti di sviluppo prodotto (fuori da questo repo)
 
 - Repo/progetto suo. Un backend piccolo (la chiave o il token non stanno mai
   nel browser), login con «Accedi con Stubwise».
@@ -318,22 +315,22 @@ esterni delle automazioni.
 
 ## Non obiettivi
 
-- Le viste Wilco dentro Stubwise.
+- Le viste dell'app esterna dentro Stubwise.
 - Formule o campi calcolati lato server.
-- Importare il vecchio Tavolo operativo.
+- Importare lo strumento di prima.
 - Accesso dei fornitori/clienti a Stubwise.
 - Scrittura su Google oltre alla creazione di cartelle (niente spostamenti,
   rinomine, caricamenti verso Google).
 
 ## Anti-obiettivi
 
-- Una regola Wilco cablata in Stubwise (nomi delle fasi, durate, approvatore):
+- Una regola dello sviluppo prodotti cablata in Stubwise (nomi delle fasi, durate, approvatore):
   sono dati del progetto e dell'automazione.
 - Un campo custom che una persona legge o scrive senza i permessi della task
   o del traguardo che lo porta.
 - Un blocco aggirabile da una porta (pipeline, MCP, automazione, API).
 - Il registro decisioni scritto da un passo Claude.
-- Un token dell'app Wilco che può più della persona che l'ha autorizzato.
+- Un token dell'app esterna che può più della persona che l'ha autorizzato.
 
 ## Fette *(scelta di Claude)*
 
@@ -347,9 +344,9 @@ esterni delle automazioni.
 4b. **Claude su task senza codice** (J): dipende dalle fette 1c/1e
     (valori, con lo stato bozza) e 4 (automazioni).
 7. **API/webhook in blocco** (I) — in realtà cresce con ogni fetta; qui solo
-   la lettura in blocco e la verifica finale per l'app Wilco.
+   la lettura in blocco e la verifica finale per l'app esterna.
 
-Poi, fuori da questo repo, l'app Wilco.
+Poi, fuori da questo repo, l'app esterna.
 
 ## Domande chiuse (14 dic 2026)
 
@@ -359,7 +356,7 @@ Decise dal maintainer:
   bloccata *(maintainer)*. Prerequisito: una task ha al massimo un padre, e i
   legami padre/figlia e «bloccata da» non formano cicli.
 - **Ogni chiusura sblocca**, anche «scartata» *(maintainer)*. Il «Non
-  approvato» di Wilco si esprime lasciando aperta l'Approvazione.
+  approvato» si esprime lasciando aperta l'Approvazione.
 - **Il legame «bloccata da» lo toglie chi modifica la task, come oggi**
   *(maintainer)*: il blocco si può aggirare togliendo il legame, e resta
   traccia nella storia. L'anti-obiettivo «un blocco aggirabile da una porta»
@@ -374,8 +371,8 @@ Decise da Claude (orchestratore), confermabili:
   della task, la scrittura da Claude arriva in una fetta successiva col
   catalogo delle azioni e i suoi test.
 - Copia dei gruppi fra progetti: più avanti, come «copia da progetto»; mai un
-  modello «wilco» nel codice (anti-obiettivo).
-- PAT come ponte per l'app Wilco: sì, senza «via Wilco».
+  modello di un cliente nel codice (anti-obiettivo).
+- PAT come ponte per l'app esterna: sì, senza «via <app>».
 - «Aziende» nella UI, l'API pubblica resta `client`/`clientId`.
 
 ## Correzioni dalla revisione contro il codice (14 dic 2026)
@@ -399,7 +396,7 @@ Il design va letto con queste correzioni; i piani partono da qui.
   «registra decisione».
 - **Automazioni**: oggi nessun passo cambia lo stato di una task; i campi
   della task nei filtri non hanno tipo né traguardo; `wait` aspetta solo task
-  della stessa esecuzione. Il flusso 2 di Wilco richiede anche un passo
+  della stessa esecuzione. Il flusso 2 dello sviluppo prodotti richiede anche un passo
   «trova la task del traguardo con tipo X».
 - **Traguardi**: nessuna storia, nessun evento webhook (`milestone.*` non
   esiste), nessuna pagina nel desktop (solo selettori, Timeline e blocco
