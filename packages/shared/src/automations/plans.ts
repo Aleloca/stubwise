@@ -237,11 +237,13 @@ const badDate = (what: string) =>
 export function fieldInitValue(type: string, raw: string): unknown {
   const v = raw.trim();
   if (v === "") return null;
-  if (type === "number") {
+  if (type === "number" || type === "currency") {
     const n = Number(v.replace(",", "."));
     return Number.isFinite(n) ? n : undefined;
   }
   if (type === "date") return dayOf(v) ?? undefined;
+  if (type === "boolean") return v === "true" ? true : v === "false" ? false : undefined;
+  if (type === "multi_choice") return v.split(",").map((x) => x.trim()).filter((x) => x !== "");
   if (type === "table") return undefined;
   return v;
 }

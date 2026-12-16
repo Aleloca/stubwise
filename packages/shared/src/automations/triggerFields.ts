@@ -107,7 +107,15 @@ export interface AutomationCustomFields {
   milestone: AutomationCustomField[];
 }
 
-const DATA_TYPE: Record<string, FieldType> = { number: "number", date: "date", person: "person", table: "list" };
+const DATA_TYPE: Record<string, FieldType> = {
+  number: "number",
+  currency: "number",
+  date: "date",
+  boolean: "boolean",
+  person: "person",
+  multi_choice: "list",
+  table: "list",
+};
 
 /** Il dato di un campo personalizzato: scelta e azienda sono l'id (text), una tabella un elenco con le colonne. */
 export function customFieldData(prefix: string, f: AutomationCustomField): DataField {
