@@ -54,7 +54,7 @@ export function ConditionEditor({
   const { t } = useTranslation();
   const b = useBuilder();
   const id = useId();
-  const fields = availableFields(b.flow, path, b.sources);
+  const fields = availableFields(b.flow, path, b.sources, b.customFields);
   const { mode, rows } = asGroup(value);
   const write = (m: "all" | "any", next: Condition[]) =>
     onChange(m === "all" ? { all: next } : { any: next });

@@ -1,15 +1,11 @@
 import { useTranslation } from "react-i18next";
-import {
-  AUTOMATION_LIMITS,
-  ancestorsAt,
-  availableFields,
-  scopeAt,
-} from "@stubwise/shared";
+import { AUTOMATION_LIMITS, ancestorsAt, availableFields, scopeAt } from "@stubwise/shared";
 import { WarningGlyph } from "../glyphs";
 import { useDepartments } from "../../../data/queries";
 import { useBuilder } from "./context";
 import { Field, Note, Section, Segmented, selectClass } from "./controls";
 import { tokenLabel } from "./DataText";
+import { TaskDetails } from "./TaskDetails";
 import {
   DueField,
   PersonPicker,
@@ -76,120 +72,123 @@ export function TaskForm({ step, path, set, problems }: KindProps<"createTask">)
       : "departmentId" in a
         ? "department"
         : "role";
-  const milestones = scopeAt(b.flow, path, b.sources).preceding.filter(
+  const milestones = scopeAt(b.flow, path, b.sources, b.customFields).preceding.filter(
     (s) => s.kind === "createMilestone",
   );
   return (
-    <Section title={t("automations.builder.panel.what")}>
-      <TextField
-        label={t("automations.builder.panel.title")}
-        field="title"
-        required
-        value={step.title}
-        onChange={(title) => set({ title })}
-        path={path}
-        problems={problems}
-      />
-      <TextField
-        label={t("automations.builder.panel.description")}
-        field="description"
-        multiline
-        rows={3}
-        value={step.description}
-        onChange={(description) => set({ description })}
-        path={path}
-        problems={problems}
-      />
-      <Field label={t("automations.builder.panel.whoDoesIt")} required>
-        <Segmented
-          label={t("automations.builder.panel.whoDoesIt")}
-          value={mode}
-          options={[
-            { value: "person", label: t("automations.builder.panel.aPerson") },
-            { value: "department", label: t("automations.builder.panel.aDepartment") },
-            { value: "role", label: t("automations.builder.panel.aRole") },
-          ]}
-          onChange={(m) =>
-            set({
-              assignee:
-                m === "person"
-                  ? { personId: "" }
-                  : m === "department"
-                    ? { departmentId: "" }
-                    : { projectRole: "project_lead" },
-            })
-          }
+    <>
+      <Section title={t("automations.builder.panel.what")}>
+        <TextField
+          label={t("automations.builder.panel.title")}
+          field="title"
+          required
+          value={step.title}
+          onChange={(title) => set({ title })}
+          path={path}
+          problems={problems}
         />
-        {mode === "person" && (
-          <PersonPicker
-            label={t("automations.builder.panel.aPerson")}
-            describedBy={who.describedBy}
-            invalid={who.invalid}
-            path={path}
-            value={a && ("personId" in a || "personRef" in a) ? a : { personId: "" }}
-            onChange={(assignee) => set({ assignee })}
+        <TextField
+          label={t("automations.builder.panel.description")}
+          field="description"
+          multiline
+          rows={3}
+          value={step.description}
+          onChange={(description) => set({ description })}
+          path={path}
+          problems={problems}
+        />
+        <Field label={t("automations.builder.panel.whoDoesIt")} required>
+          <Segmented
+            label={t("automations.builder.panel.whoDoesIt")}
+            value={mode}
+            options={[
+              { value: "person", label: t("automations.builder.panel.aPerson") },
+              { value: "department", label: t("automations.builder.panel.aDepartment") },
+              { value: "role", label: t("automations.builder.panel.aRole") },
+            ]}
+            onChange={(m) =>
+              set({
+                assignee:
+                  m === "person"
+                    ? { personId: "" }
+                    : m === "department"
+                      ? { departmentId: "" }
+                      : { projectRole: "project_lead" },
+              })
+            }
           />
-        )}
-        {mode === "department" && (
-          <>
-            <DepartmentPicker
+          {mode === "person" && (
+            <PersonPicker
+              label={t("automations.builder.panel.aPerson")}
               describedBy={who.describedBy}
-              value={a !== null && "departmentId" in a ? a.departmentId : ""}
-              onChange={(departmentId) => set({ assignee: { departmentId } })}
+              invalid={who.invalid}
+              path={path}
+              value={a && ("personId" in a || "personRef" in a) ? a : { personId: "" }}
+              onChange={(assignee) => set({ assignee })}
             />
-            <Note>
-              {t("automations.builder.panel.departmentNote", {
-                name:
-                  a && "departmentId" in a && a.departmentId
-                    ? b.names.department(a.departmentId)
-                    : "…",
-              })}
-            </Note>
-          </>
-        )}
-        {mode === "role" && (
-          <>
-            <select
-              aria-label={t("automations.builder.panel.aRole")}
-              className={selectClass}
-              value={a && "projectRole" in a ? a.projectRole : ""}
-              onChange={(e) => set({ assignee: { projectRole: e.target.value } })}
-            >
-              {ROLES.map((r) => (
-                <option key={r} value={r}>
-                  {t(`automations.roles.${r}`)}
-                </option>
-              ))}
-            </select>
-            <Note>{t("automations.builder.panel.roleNote")}</Note>
-          </>
-        )}
-        {who.error}
-      </Field>
-      <DueField value={step.dueInDays} onChange={(dueInDays) => set({ dueInDays })} />
-      <Field label={t("automations.builder.panel.milestone")}>
-        <select
-          aria-label={t("automations.builder.panel.milestone")}
-          className={selectClass}
-          value={step.milestoneRef ?? ""}
-          onChange={(e) => set({ milestoneRef: e.target.value || null })}
-        >
-          <option value="">{t("automations.builder.panel.noMilestone")}</option>
-          {step.milestoneRef && !milestones.some((m) => m.id === step.milestoneRef) && (
-            <option value={step.milestoneRef}>
-              {t("automations.builder.panel.milestoneGone")}
-            </option>
           )}
-          {milestones.map((m) => (
-            <option key={m.id} value={m.id}>
-              {t("automations.builder.panel.milestoneFrom", {
-                n: b.numbers.get(b.paths.get(m.id) ?? ""),
-              })}
-            </option>
-          ))}
-        </select>
-      </Field>
-    </Section>
+          {mode === "department" && (
+            <>
+              <DepartmentPicker
+                describedBy={who.describedBy}
+                value={a !== null && "departmentId" in a ? a.departmentId : ""}
+                onChange={(departmentId) => set({ assignee: { departmentId } })}
+              />
+              <Note>
+                {t("automations.builder.panel.departmentNote", {
+                  name:
+                    a && "departmentId" in a && a.departmentId
+                      ? b.names.department(a.departmentId)
+                      : "…",
+                })}
+              </Note>
+            </>
+          )}
+          {mode === "role" && (
+            <>
+              <select
+                aria-label={t("automations.builder.panel.aRole")}
+                className={selectClass}
+                value={a && "projectRole" in a ? a.projectRole : ""}
+                onChange={(e) => set({ assignee: { projectRole: e.target.value } })}
+              >
+                {ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {t(`automations.roles.${r}`)}
+                  </option>
+                ))}
+              </select>
+              <Note>{t("automations.builder.panel.roleNote")}</Note>
+            </>
+          )}
+          {who.error}
+        </Field>
+        <DueField value={step.dueInDays} onChange={(dueInDays) => set({ dueInDays })} />
+        <Field label={t("automations.builder.panel.milestone")}>
+          <select
+            aria-label={t("automations.builder.panel.milestone")}
+            className={selectClass}
+            value={step.milestoneRef ?? ""}
+            onChange={(e) => set({ milestoneRef: e.target.value || null })}
+          >
+            <option value="">{t("automations.builder.panel.noMilestone")}</option>
+            {step.milestoneRef && !milestones.some((m) => m.id === step.milestoneRef) && (
+              <option value={step.milestoneRef}>
+                {t("automations.builder.panel.milestoneGone")}
+              </option>
+            )}
+            {milestones.map((m) => (
+              <option key={m.id} value={m.id}>
+                {t("automations.builder.panel.milestoneFrom", {
+                  n: b.numbers.get(b.paths.get(m.id) ?? ""),
+                })}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </Section>
+      <TaskDetails step={step} path={path} set={set} />
+    </>
   );
 }
 
@@ -241,7 +240,9 @@ export function RequestForm({ step, path, set, problems }: KindProps<"createRequ
 export function EmailForm({ step, path, set, problems }: KindProps<"sendEmail">) {
   const { t } = useTranslation();
   const b = useBuilder();
-  const files = availableFields(b.flow, path, b.sources).filter((f) => f.type === "file");
+  const files = availableFields(b.flow, path, b.sources, b.customFields).filter(
+    (f) => f.type === "file",
+  );
   // [A 21]: dentro un «Per ogni» le email possono superare il tetto: un avviso, non un errore.
   const inLoop = ancestorsAt(b.flow.steps, path).some((s) => s.kind === "forEach");
   return (

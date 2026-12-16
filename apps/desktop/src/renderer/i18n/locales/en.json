@@ -7641,6 +7641,7 @@
         "request_created": "When a request arrives",
         "request_converted": "When a request is converted",
         "milestone_reached": "When a milestone is reached",
+        "milestone_created": "When a milestone is created",
         "mail_received": "When an email arrives in the owner's mailbox"
       },
       "daily": "Every day at {{time}}",
@@ -8423,6 +8424,7 @@
         "request_created": "by a new request",
         "request_converted": "by a converted request",
         "milestone_reached": "by a milestone reached",
+        "milestone_created": "from a milestone created",
         "mail_received": "by an email in the owner's mailbox"
       },
       "schedule": "on schedule",
@@ -8768,7 +8770,33 @@
         "repeatNote": "If the condition is already true, the steps inside are skipped.",
         "fromData": "From the data",
         "people": "People",
-        "notifyRoleNote": "The first person with this role in the step's project, in alphabetical order. If nobody has it, the step fails and the run log says so."
+        "notifyRoleNote": "The first person with this role in the step's project, in alphabetical order. If nobody has it, the step fails and the run log says so.",
+        "rich": {
+          "title": "Task details",
+          "name": "Name for later steps",
+          "nameNote": "Later steps can use this task's id, code and dates (for example as a parent, a blocker or a start date).",
+          "namePlaceholder": "e.g. budget",
+          "taskType": "Task type",
+          "noTaskType": "No task type",
+          "company": "Company",
+          "noCompany": "No company",
+          "companies": "Companies",
+          "milestoneFromData": "Milestone from data",
+          "none": "None",
+          "parent": "Parent task",
+          "noParent": "No parent",
+          "blockedBy": "Blocked by",
+          "start": "Start",
+          "due": "Due",
+          "noDate": "No date",
+          "fromNow": "The day it runs",
+          "days": "Days after for {{what}}",
+          "daysUnit_one": "day after",
+          "daysUnit_other": "days after",
+          "calendarDays": "Dates count calendar days; a time counts as its day in Rome.",
+          "values": "Field values",
+          "noValue": "No value"
+        }
       },
       "where": {
         "title": "Where",
@@ -8885,6 +8913,7 @@
           "request_created": "A request is created",
           "request_converted": "A request is converted",
           "milestone_reached": "A milestone is reached",
+          "milestone_created": "A milestone is created",
           "mail_received": "An email arrives in your mailbox"
         },
         "schedule": "On a date or a schedule",

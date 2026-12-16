@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ADMIN_SECTIONS, APP_ROUTES, PROJECT_SECTIONS, PROJECT_SETTINGS_SECTIONS } from "./routes";
-import { AUTOMATION_F4_AVAILABILITY } from "@stubwise/shared";
+import { AUTOMATION_W41_AVAILABILITY } from "@stubwise/shared";
 import {
   CHAT_LATER_FEATURES,
   automationAvailability,
@@ -82,6 +82,7 @@ const ALL: IntegrationTarget[] = [
       "automations-f2",
       "automations-f3",
       "automations-f4",
+      "automations-w41",
       "releases-prs",
       "releases",
       "releases-repo-settings",
@@ -142,6 +143,8 @@ describe("isIntegrated", () => {
         "feature:automations-f3",
         // Area 7, fetta 4: generali, sorgenti webhook, «avvia un'altra».
         "feature:automations-f4",
+        // Wilco 4.1: «traguardo creato» e «crea task» ricco.
+        "feature:automations-w41",
         // Area 8, fetta 1: le PR aperte (la sezione Releases, senza rilasci né ambienti).
         "projectSection:releases",
         "feature:releases-prs",
@@ -377,13 +380,14 @@ describe("isIntegrated", () => {
     expect(landingSearch()).toEqual({});
   });
 
-  it("le Automations della build app hanno il perimetro della F4 (`automations-f4` accesa)", () => {
+  it("le Automations della build app hanno il perimetro della Wilco 4.1 (`automations-w41` accesa, sopra la F4)", () => {
     expect(automationAvailability()).toBeUndefined();
     vi.stubEnv("VITE_STUBWISE_BUILD", "app");
     expect(isIntegrated({ kind: "feature", name: "automations-f2" })).toBe(true);
     expect(isIntegrated({ kind: "feature", name: "automations-f3" })).toBe(true);
     expect(isIntegrated({ kind: "feature", name: "automations-f4" })).toBe(true);
-    expect(automationAvailability()).toBe(AUTOMATION_F4_AVAILABILITY);
+    expect(isIntegrated({ kind: "feature", name: "automations-w41" })).toBe(true);
+    expect(automationAvailability()).toBe(AUTOMATION_W41_AVAILABILITY);
   });
 
   it("le generali e le sorgenti: nel prototipo e nella build app (`automations-f4` accesa)", () => {

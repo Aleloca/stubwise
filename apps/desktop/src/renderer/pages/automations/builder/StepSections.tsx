@@ -27,7 +27,7 @@ export function WhereSection({ step, path, set, problems }: FormProps) {
   const client = useFieldProblem(problems, "client");
   const fixed = useFieldProblem(problems, "project");
   const where = useFieldProblem(problems, "where");
-  const keys = availableFields(b.flow, path, b.sources).filter(
+  const keys = availableFields(b.flow, path, b.sources, b.customFields).filter(
     (f) => f.type === "text" || f.type === "email",
   );
   const allowed = projects

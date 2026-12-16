@@ -54,7 +54,7 @@ export function StartRow({ ctx }: { ctx: RowCtx }) {
   const b = useBuilder();
   const tr = b.flow.trigger;
   const chosen = !(tr.kind === "source" && tr.sourceId === "");
-  const count = triggerFields(b.flow, b.sources).length;
+  const count = triggerFields(b.flow, b.sources, b.customFields).length;
   const problems = startProblems(b.issues.start, b.flow, b.names, t);
   const selected = b.selected === "trigger" || b.selected === null;
   return (
@@ -137,7 +137,7 @@ export function StepRow({
   const open = block && !b.collapsed.has(step.id);
   const issues = b.issues.byStep.get(step.id) ?? [];
   const available = useMemo(
-    () => new Set(availableFields(b.flow, path, b.sources).map((f) => f.key)),
+    () => new Set(availableFields(b.flow, path, b.sources, b.customFields).map((f) => f.key)),
     [b.flow, b.sources, path],
   );
   const sentence = stepSentence(step, b.flow, b.names, b.labels, t, (id) => automationCode(b, id));

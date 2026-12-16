@@ -427,6 +427,7 @@ function buildTask(me: string, input: NewTaskInput): Task {
     requestId: input.requestId ?? null,
     ...(clientId ? { clientId } : {}),
     ...(input.taskTypeId ? { taskTypeId: input.taskTypeId } : {}),
+    ...(input.startDate ? { startDate: input.startDate } : {}),
     links: [],
     attachments: [],
     manualStall: null,
@@ -2048,6 +2049,8 @@ export function createMilestoneAs(
     closed,
   };
   state.milestones.push(milestone);
+  // Wilco 4.1 (D4, 0272): un traguardo nuovo è un evento; uno nato chiuso no.
+  if (!closed) signalAutomations({ kind: "milestone_created", milestoneId: milestone.id });
   return milestone;
 }
 

@@ -153,7 +153,7 @@ function outputsOf(step: Step): DataField[] {
   if (step.kind === "claude") return step.fields;
   // Wilco 4.1 (D2): un «crea task» con un nome scrive i dati della task creata.
   if (step.kind === "createTask" && step.as && step.as.trim() !== "")
-    return TASK_OUTPUT_FIELDS.map((f) => ({ ...f, key: `${step.as}.${f.key}` }));
+    return TASK_OUTPUT_FIELDS.map((f) => ({ ...f, key: `${step.as}.${f.key}`, label: `${f.label} · ${step.as}` }));
   if (step.kind === "wait" && "replyTo" in step.for) return WAIT_REPLY_FIELDS;
   return [];
 }

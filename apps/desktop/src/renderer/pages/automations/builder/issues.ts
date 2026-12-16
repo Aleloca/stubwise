@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import { availableFields, childLists, scopeAt, stepAt } from "@stubwise/shared";
-import { MAX_NESTING, type FlowIssue } from "@stubwise/shared";
+import { MAX_NESTING, type AutomationCustomFields, type FlowIssue } from "@stubwise/shared";
 import type {
   AutomationFlow,
   AutomationSource,
@@ -114,8 +114,9 @@ export function unavailableRefs(
   path: string,
   step: Step,
   sources: AutomationSource[],
+  custom?: AutomationCustomFields,
 ): string[] {
-  const here = new Set(availableFields(flow, path, sources).map((f) => f.key));
+  const here = new Set(availableFields(flow, path, sources, custom).map((f) => f.key));
   return refsOf(step).filter((k) => !here.has(k));
 }
 
@@ -218,6 +219,8 @@ export function stepProblems(
     projectCode: string | null;
     sources: AutomationSource[];
     labels: Map<string, DataField>;
+    /** Wilco 4.1 (D3): i campi personalizzati del progetto, dati dell'inizio. */
+    customFields?: AutomationCustomFields;
   },
   t: TFunction,
 ): FieldProblem[] {
@@ -229,7 +232,7 @@ export function stepProblems(
     if (out.length === 0) out.push({ field: "step", text: t("automations.issue.incomplete") });
   }
   if (codes.has("unknown_ref")) {
-    const refs = unavailableRefs(flow, path, step, ctx.sources);
+    const refs = unavailableRefs(flow, path, step, ctx.sources, ctx.customFields);
     for (const key of refs)
       out.push({
         field: "data",
@@ -247,7 +250,7 @@ export function stepProblems(
   }
   if (codes.has("type_mismatch")) {
     if (step.kind === "forEach") {
-      const f = availableFields(flow, path, ctx.sources).find((x) => x.key === step.list);
+      const f = availableFields(flow, path, ctx.sources, ctx.customFields).find((x) => x.key === step.list);
       out.push({
         field: "list",
         text: f

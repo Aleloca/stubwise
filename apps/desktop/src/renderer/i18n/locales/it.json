@@ -7641,6 +7641,7 @@
         "request_created": "Quando arriva una richiesta",
         "request_converted": "Quando una richiesta diventa una task",
         "milestone_reached": "Quando si raggiunge un traguardo",
+        "milestone_created": "Quando si crea un traguardo",
         "mail_received": "Quando arriva un'email nella casella del proprietario"
       },
       "daily": "Ogni giorno alle {{time}}",
@@ -8423,6 +8424,7 @@
         "request_created": "da una richiesta nuova",
         "request_converted": "da una richiesta convertita",
         "milestone_reached": "da un traguardo raggiunto",
+        "milestone_created": "da un traguardo creato",
         "mail_received": "da un'email nella casella del proprietario"
       },
       "schedule": "a calendario",
@@ -8768,7 +8770,33 @@
         "repeatNote": "Se la condizione è già vera, i passi dentro si saltano.",
         "fromData": "Dai dati",
         "people": "Persone",
-        "notifyRoleNote": "La prima persona con questo ruolo nel progetto del passo, in ordine alfabetico. Se nessuno ce l'ha, il passo fallisce e il registro lo dice."
+        "notifyRoleNote": "La prima persona con questo ruolo nel progetto del passo, in ordine alfabetico. Se nessuno ce l'ha, il passo fallisce e il registro lo dice.",
+        "rich": {
+          "title": "Dettagli della task",
+          "name": "Nome per i passi dopo",
+          "nameNote": "I passi dopo possono usare l'id, il codice e le date di questa task (per esempio come padre, bloccante o data d'inizio).",
+          "namePlaceholder": "es. budget",
+          "taskType": "Tipo di task",
+          "noTaskType": "Nessun tipo",
+          "company": "Azienda",
+          "noCompany": "Nessuna azienda",
+          "companies": "Aziende",
+          "milestoneFromData": "Traguardo da un dato",
+          "none": "Nessuno",
+          "parent": "Task padre",
+          "noParent": "Nessun padre",
+          "blockedBy": "Bloccata da",
+          "start": "Inizio",
+          "due": "Scadenza",
+          "noDate": "Nessuna data",
+          "fromNow": "Il giorno in cui parte",
+          "days": "Giorni dopo per {{what}}",
+          "daysUnit_one": "giorno dopo",
+          "daysUnit_other": "giorni dopo",
+          "calendarDays": "Le date contano giorni di calendario; un orario vale il suo giorno a Roma.",
+          "values": "Valori dei campi",
+          "noValue": "Nessun valore"
+        }
       },
       "where": {
         "title": "Dove",
@@ -8885,6 +8913,7 @@
           "request_created": "Si crea una richiesta",
           "request_converted": "Una richiesta diventa una task",
           "milestone_reached": "Si raggiunge un traguardo",
+          "milestone_created": "Si crea un traguardo",
           "mail_received": "Arriva un'email nella tua casella"
         },
         "schedule": "In una data o a calendario",

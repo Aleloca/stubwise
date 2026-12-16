@@ -46,6 +46,7 @@ export function StepPanel({ step, path }: { step: Step; path: string }) {
       projectCode: b.names.project(b.automation.projectId)?.code ?? null,
       sources: b.sources,
       labels: b.labels,
+      customFields: b.customFields,
     },
     t,
   );

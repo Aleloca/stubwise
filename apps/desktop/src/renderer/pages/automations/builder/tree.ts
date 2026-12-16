@@ -5,7 +5,7 @@ import {
   stepAt,
   visitSteps,
 } from "@stubwise/shared";
-import { MAX_NESTING, templateRefs } from "@stubwise/shared";
+import { MAX_NESTING, templateRefs, type AutomationCustomFields } from "@stubwise/shared";
 import type { AutomationFlow, AutomationSource, Condition, Step } from "../../../data/types";
 
 // Le operazioni del costruttore sull'albero dei passi (shape builder §4–§6):
@@ -364,6 +364,13 @@ export function refsOf(step: Step): string[] {
       text(step.title, step.description);
       if (step.assignee && "personRef" in step.assignee && step.assignee.personRef)
         out.push(step.assignee.personRef);
+      // Wilco 4.1 (D2, D5, D6): i dati citati per chiave.
+      for (const k of [step.parentKey, step.milestoneKey, step.clientKey, ...(step.blockedByKeys ?? [])]) if (k) out.push(k);
+      for (const r of [step.startDate, step.dueDate]) if (r && r.from !== "now") out.push(r.from);
+      for (const f of step.fields ?? []) {
+        if ("value" in f) text(f.value);
+        else if ("personRef" in f.person) out.push(f.person.personRef);
+      }
       break;
     case "createMilestone":
       text(step.name);
@@ -415,6 +422,7 @@ export function brokenBy(
   before: AutomationFlow,
   after: AutomationFlow,
   sources: AutomationSource[] = [],
+  custom?: AutomationCustomFields,
 ): string[] {
   const beforePaths = pathsById(before.steps);
   const afterIds = new Set(pathsById(after.steps).keys());
@@ -422,8 +430,8 @@ export function brokenBy(
   visitSteps(after.steps, (step, path) => {
     const old = beforePaths.get(step.id);
     if (old === undefined) return;
-    const was = new Set(availableFields(before, old, sources).map((f) => f.key));
-    const now = new Set(availableFields(after, path, sources).map((f) => f.key));
+    const was = new Set(availableFields(before, old, sources, custom).map((f) => f.key));
+    const now = new Set(availableFields(after, path, sources, custom).map((f) => f.key));
     const lost = refsOf(step).some((k) => was.has(k) && !now.has(k));
     const gone = stepRefsOf(step).some((id) => beforePaths.has(id) && !afterIds.has(id));
     if (lost || gone) out.push(step.id);

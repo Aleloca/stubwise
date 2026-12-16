@@ -1,7 +1,8 @@
 import { automationAvailability } from "../integration";
 import { AUTOMATION_RUN_DETAILS_DAYS, visitSteps } from "@stubwise/shared";
 import { projectOf } from "@stubwise/shared";
-import { validateFlow, type FlowIssue } from "@stubwise/shared";
+import { validateFlow, type AutomationCustomFields, type CustomFieldGroup, type FlowIssue } from "@stubwise/shared";
+import { automationCustomFieldsFrom } from "../../domain/automations/customFields";
 import { fold } from "../../domain/textSearch";
 import { automationHref, runHref } from "../routes";
 import { copy, gate, now, state, visibleProjectIds } from "../store";
@@ -78,6 +79,15 @@ function reaches(toId: string, fromId: string, seen = new Set<string>()): boolea
  * automazione» verso una che non esiste o che il proprietario non vede, o
  * che riavvia la stessa (A → … → A).
  */
+/** I campi personalizzati del progetto dallo stato, come `listCustomFields` (Wilco 4.1). */
+function storeCustomFields(projectId: string | null): AutomationCustomFields {
+  if (!projectId) return { task: [], milestone: [] };
+  const groups = state.customFieldGroups
+    .filter((g) => g.projectId === projectId)
+    .map((g) => ({ ...g, fields: state.customFields.filter((f) => f.groupId === g.id) }));
+  return automationCustomFieldsFrom(groups as unknown as CustomFieldGroup[]);
+}
+
 export function configErrorsOf(a: Automation, flow: AutomationFlow, ownerId: string): FlowIssue[] {
   const asOwner: Automation = { ...a, ownerId };
   const issues = validateFlow(flow, {
@@ -92,6 +102,8 @@ export function configErrorsOf(a: Automation, flow: AutomationFlow, ownerId: str
       departmentRecipients(departmentId, projectId).length > 0,
     // Nella build app solo la fetta 1 (area 7): il resto è `not_available`.
     available: automationAvailability(),
+    // Wilco 4.1 (D3): i campi personalizzati del progetto sono dati dell'inizio.
+    customFields: storeCustomFields(a.projectId),
   });
   for (const { path, automationId } of startsOf(flow)) {
     if (!automationId) continue;

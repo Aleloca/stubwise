@@ -259,6 +259,38 @@ function writeValues(me: string, target: Target, values: CustomFieldValueEntry[]
   return { ok: true, values: valuesOf(me, target) };
 }
 
+/**
+ * Wilco 4.1 (D6): i valori iniziali di una task che un'automazione sta per
+ * creare, controllati PRIMA di crearla (le regole di `writeValues`: campo vivo
+ * del tipo, valore, persone, aziende), così un rifiuto non lascia una task a
+ * metà — come la transazione unica del server (`writeFieldValuesTx`).
+ * `commit` li scrive sulla task creata, a nome di `me`.
+ */
+export function planNewTaskValues(
+  draft: Pick<Task, "projectId" | "type" | "taskTypeId">,
+  values: CustomFieldValueEntry[],
+): { ok: true; commit(me: string, task: Task): void } | ProjectRefusal {
+  const pending: Target = { kind: "task", task: { ...draft, id: "__pending__" } as Task };
+  const plan: { field: CustomFieldRecord; value: StoredCustomFieldValue | null; c: Checked }[] = [];
+  for (const v of values) {
+    const field = fieldForKey(pending, v.key);
+    if (isRefusal(field)) return field;
+    const content = entryContent(field.type, v);
+    if (!content.ok) return refuse.invalid("invalid_value");
+    const c = checked(field, content.content, null);
+    if (isRefusal(c)) return c;
+    plan.push({ field, value: c.value, c });
+  }
+  const refused = verified(plan.map((p) => p.c), draft.projectId);
+  if (refused) return refused;
+  return {
+    ok: true,
+    commit: (me, task) => {
+      for (const p of plan) setConfirmed(me, { kind: "task", task }, p.field, p.value);
+    },
+  };
+}
+
 /** Le righe con una bozza delle chiavi date (tutte senza); una chiave senza bozza è `no_draft`. */
 function draftRows(target: Target, keys: string[] | undefined): { field: CustomFieldRecord; row: CustomFieldValueRecord }[] | ProjectRefusal {
   const fields: CustomFieldRecord[] = [];

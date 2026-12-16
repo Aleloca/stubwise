@@ -32,6 +32,8 @@ const STUBWISE: Stubwise[] = [
   // Q5 = a *(M)*: la richiesta diventata task (la task vale anche come «creata»).
   "request_converted",
   "milestone_reached",
+  // Wilco 4.1 (D4).
+  "milestone_created",
   "mail_received",
 ];
 
@@ -49,12 +51,12 @@ export function StartPanel({ dataRef }: { dataRef: React.RefObject<HTMLElement |
   );
   const tr = b.flow.trigger;
   const problems = startProblems(b.issues.start, b.flow, b.names, t);
-  const fields = triggerFields(b.flow, b.sources);
+  const fields = triggerFields(b.flow, b.sources, b.customFields);
 
   const choose = (next: AutomationTrigger) => {
     if (same(tr, next)) return;
     const after = { ...b.flow, trigger: next };
-    const broken = brokenBy(b.flow, after, b.sources).length;
+    const broken = brokenBy(b.flow, after, b.sources, b.customFields).length;
     if (broken > 0) setConfirm({ trigger: next, count: broken });
     else b.update((f) => ({ ...f, trigger: next }));
   };

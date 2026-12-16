@@ -15,7 +15,7 @@ export function WaitForm({ step, path, set, problems }: KindProps<"wait">) {
   const b = useBuilder();
   const w = step.for;
   const mode = "days" in w ? "days" : "replyTo" in w ? "reply" : "task";
-  const before = scopeAt(b.flow, path, b.sources).preceding;
+  const before = scopeAt(b.flow, path, b.sources, b.customFields).preceding;
   const emails = before.filter((s) => s.kind === "sendEmail");
   const tasks = before.filter((s) => s.kind === "createTask");
   const ref = useFieldProblem(problems, mode === "reply" ? "replyTo" : "taskClosed");
@@ -156,7 +156,7 @@ export function ForEachForm({ step, path, set, problems }: KindProps<"forEach">)
   const b = useBuilder();
   const listP = useFieldProblem(problems, "list");
   const asP = useFieldProblem(problems, "as");
-  const lists = availableFields(b.flow, path, b.sources).filter((f) => f.type === "list");
+  const lists = availableFields(b.flow, path, b.sources, b.customFields).filter((f) => f.type === "list");
   const asId = useId();
   return (
     <Section title={t("automations.builder.panel.what")}>

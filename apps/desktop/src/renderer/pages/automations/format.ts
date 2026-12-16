@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { availableFields, stepAt, visitSteps, SCHEDULE_DEFAULT_HOUR } from "@stubwise/shared";
+import { availableFields, stepAt, visitSteps, SCHEDULE_DEFAULT_HOUR, type AutomationCustomFields } from "@stubwise/shared";
 import type {
   AutomationFlow,
   AutomationRunRow,
@@ -213,14 +213,15 @@ export function fieldLabels(
   flow: AutomationFlow,
   sources: AutomationSourceView[],
   t: TFunction,
+  custom?: AutomationCustomFields,
 ): Map<string, DataField> {
   const out = new Map<string, DataField>();
   const add = (fs: DataField[]) => {
     for (const f of fs) if (!out.has(f.key)) out.set(f.key, { ...f, label: localFieldLabel(f, t) });
   };
-  add(availableFields(flow, "", sources));
+  add(availableFields(flow, "", sources, custom));
   visitSteps(flow.steps, (step, path) => {
-    add(availableFields(flow, path, sources));
+    add(availableFields(flow, path, sources, custom));
     if (step.kind === "claude") add(step.fields);
   });
   return out;

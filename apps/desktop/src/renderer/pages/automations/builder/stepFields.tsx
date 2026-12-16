@@ -155,7 +155,7 @@ export function PersonPicker({
   const { t } = useTranslation();
   const b = useBuilder();
   const people = usePeople().data ?? [];
-  const data = availableFields(b.flow, path, b.sources).filter((f) => f.type === "person");
+  const data = availableFields(b.flow, path, b.sources, b.customFields).filter((f) => f.type === "person");
   const ref = "personRef" in value ? value.personRef : null;
   const current =
     ref !== null

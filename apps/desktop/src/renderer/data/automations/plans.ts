@@ -13,6 +13,7 @@ import {
 import type { MailDraftInput } from "../mail/compose";
 import { checkSendNow } from "../mail/send";
 import { PEOPLE } from "../seed/people";
+import { isLiveTaskTypeOf } from "../projectSettings/taskTypeRefs";
 import { state, visibleProjectIds } from "../store";
 import type { Automation } from "../types";
 import {
@@ -55,6 +56,24 @@ export const storeWorld: PlanWorld = {
   // Il nome di un traguardo è unico per progetto (come l'esecutore: confronto esatto).
   milestoneNameTaken: (projectId, name) =>
     state.milestones.some((m) => m.projectId === projectId && m.name === name),
+  // Wilco 4.1 (D6): i riferimenti del «crea task» ricco (`loadTaskRefs` del server).
+  taskTypeLive: (projectId, taskTypeId) => isLiveTaskTypeOf(projectId, taskTypeId),
+  taskVisible: (owner, projectId, taskId) => {
+    const t = state.tasksById.get(taskId);
+    return !!t && t.projectId === projectId && visibleProjectIds(owner).has(projectId);
+  },
+  milestoneInProject: (projectId, milestoneId) =>
+    state.milestones.some((m) => m.id === milestoneId && m.projectId === projectId),
+  companyLive: (projectId, companyId) =>
+    state.projectClients.some((c) => c.id === companyId && c.projectId === projectId && !c.archivedAt),
+  taskFieldType: (projectId, taskTypeId, key) => {
+    const groups = new Set(
+      state.customFieldGroups
+        .filter((g) => g.projectId === projectId && g.appliesTo === "task_type" && g.taskTypeId === taskTypeId && g.archivedAt === null)
+        .map((g) => g.id),
+    );
+    return state.customFields.find((f) => groups.has(f.groupId) && f.archivedAt === null && f.key === key)?.type ?? null;
+  },
 };
 
 export type {

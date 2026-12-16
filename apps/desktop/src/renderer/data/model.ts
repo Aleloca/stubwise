@@ -1061,6 +1061,11 @@ export interface NewTaskInput {
   clientId?: string | null;
   /** Il tipo di task del progetto: vivo e dello stesso progetto, solo su un'attività (`invalid_task_type`). */
   taskTypeId?: string | null;
+  /**
+   * La data di inizio: la scrive solo il «crea task» delle automazioni (Wilco
+   * 4.1, D5), come `insertTicketRow` del server; `POST /api/tasks` non la prende.
+   */
+  startDate?: string | null;
 }
 
 export type TaskPatch = Partial<

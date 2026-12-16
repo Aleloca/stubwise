@@ -95,7 +95,7 @@ export function DataText({
   const [picking, setPicking] = useState(false);
   const available = useMemo(
     () =>
-      new Set(availableFields(b.flow, path === "trigger" ? "" : path, b.sources).map((f) => f.key)),
+      new Set(availableFields(b.flow, path === "trigger" ? "" : path, b.sources, b.customFields).map((f) => f.key)),
     [b.flow, b.sources, path],
   );
 
@@ -272,9 +272,9 @@ export function useFieldGroups(path: string): Group[] {
   const b = useBuilder();
   return useMemo(() => {
     const p = path === "trigger" ? "" : path;
-    const fields = availableFields(b.flow, p, b.sources);
-    const start = new Set(triggerFields(b.flow, b.sources).map((f) => f.key));
-    const scope = scopeAt(b.flow, p, b.sources);
+    const fields = availableFields(b.flow, p, b.sources, b.customFields);
+    const start = new Set(triggerFields(b.flow, b.sources, b.customFields).map((f) => f.key));
+    const scope = scopeAt(b.flow, p, b.sources, b.customFields);
     const around = [...ancestorsAt(b.flow.steps, p), ...scope.preceding];
     const groups = new Map<string, Group>();
     const add = (key: string, title: string, f: DataField) => {
