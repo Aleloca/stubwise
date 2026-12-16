@@ -84,6 +84,24 @@ export { approversFor, loadPlanWorld, milestoneNameTaken, type WorldScope } from
 export { aiBudgetState, monthlyBudgetLimitUsd, type AiBudgetState } from "./ai-budget.js";
 export { automationMailboxOf, MAIL_SEND_SCOPE, type AutomationMailbox } from "./automation-mailbox.js";
 export { automationEventFields, type AutomationEventRef } from "./automation-event-fields.js";
+export {
+  CustomFieldValueError,
+  MilestoneGoneError,
+  TaskGoneError,
+  confirmCustomFieldDrafts,
+  confirmFieldDrafts,
+  discardCustomFieldDrafts,
+  discardFieldDrafts,
+  valueErrorMessage,
+  writeCustomFieldDrafts,
+  writeCustomFieldValues,
+  writeFieldDrafts,
+  writeFieldValues,
+  writeFieldValuesTx,
+  type CustomFieldTarget,
+  type ValueEntry,
+  type ValueErrorCode,
+} from "./custom-field-writes.js";
 export { DRIVE_READONLY_SCOPE, folderLinkExpiredSql } from "./drive-folder-link.js";
 
 // --- segnali di progetto condivisi (Fase 4) ---

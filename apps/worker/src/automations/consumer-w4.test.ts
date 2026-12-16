@@ -139,6 +139,24 @@ describe("Wilco 4.1: i dati nuovi dell'inizio", () => {
     expect(await runsOf(bigOnly.id)).toHaveLength(1);
   });
 
+  it("solo i campi del tipo di adesso: un valore rimasto da un altro tipo non c'è", async () => {
+    const [budget] = await t.db.insert(projectTaskTypes).values({ projectId, name: "Fase · Budget", position: 1 }).returning();
+    const [other] = await t.db.insert(projectTaskTypes).values({ projectId, name: "Fase · Ordine", position: 2 }).returning();
+    const importo = await field("task_type", "importo", "number", budget!.id);
+    const numero = await field("task_type", "numero", "text", other!.id);
+    const a = await automation(flowOn("task_created"));
+    await t.db.transaction(async (tx) => {
+      const [row] = await tx.insert(tickets).values({ projectId, number: 900 + n++, title: "T", type: "task", priority: "medium", source: "manual", taskTypeId: budget!.id }).returning();
+      await tx.insert(customFieldValues).values([
+        { projectId, ticketId: row!.id, fieldId: importo.id, value: 10, updatedAt: new Date() },
+        { projectId, ticketId: row!.id, fieldId: numero.id, value: "ORD-1", updatedAt: new Date() },
+      ]);
+    });
+    await consumeAutomationEvents({ db: t.db });
+    const ev = (await runsOf(a.id))[0]!.event as { task: { campi: Record<string, unknown> } };
+    expect(ev.task.campi).toEqual({ importo: 10 });
+  });
+
   it("un traguardo nato chiuso non fa partire «traguardo creato»", async () => {
     const a = await automation(flowOn("milestone_created"));
     await t.db.insert(milestones).values({ projectId, name: "Già fatto", status: "closed" });

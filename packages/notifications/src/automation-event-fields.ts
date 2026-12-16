@@ -1,5 +1,5 @@
-import { backlogItemRequesters, backlogItems, backlogItemTickets, customFields, customFieldValues, milestones, projectClients, projects, projectStatuses, projectTaskTypes, tickets, type Db } from "@stubwise/db";
-import { and, asc, eq, isNotNull, isNull, notInArray } from "drizzle-orm";
+import { backlogItemRequesters, backlogItems, backlogItemTickets, customFieldGroups, customFields, customFieldValues, milestones, projectClients, projects, projectStatuses, projectTaskTypes, tickets, type Db } from "@stubwise/db";
+import { and, asc, eq, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -34,12 +34,32 @@ const isoOf = (d: Date | string | null | undefined): string => (d instanceof Dat
  * azienda sono l'id).
  */
 async function customValues(tx: Tx, target: { ticketId: string } | { milestoneId: string }): Promise<Record<string, unknown>> {
-  const owner = "ticketId" in target ? eq(customFieldValues.ticketId, target.ticketId) : eq(customFieldValues.milestoneId, target.milestoneId);
-  const rows = await tx
-    .select({ key: customFields.key, type: customFields.type, value: customFieldValues.value })
-    .from(customFieldValues)
-    .innerJoin(customFields, eq(customFields.id, customFieldValues.fieldId))
-    .where(and(owner, isNotNull(customFieldValues.value), isNull(customFields.archivedAt)));
+  // I campi VIVI dei gruppi vivi del bersaglio, come le letture (`liveValueRows` del server):
+  // per una task, solo il gruppo del suo tipo di adesso.
+  const live = [isNotNull(customFieldValues.value), isNull(customFields.archivedAt), isNull(customFieldGroups.archivedAt)];
+  const rows =
+    "ticketId" in target
+      ? await tx
+          .select({ key: customFields.key, type: customFields.type, value: customFieldValues.value })
+          .from(customFieldValues)
+          .innerJoin(tickets, eq(tickets.id, customFieldValues.ticketId))
+          .innerJoin(customFields, eq(customFields.id, customFieldValues.fieldId))
+          .innerJoin(customFieldGroups, eq(customFieldGroups.id, customFields.groupId))
+          .where(
+            and(
+              eq(customFieldValues.ticketId, target.ticketId),
+              ...live,
+              eq(customFieldGroups.appliesTo, "task_type"),
+              eq(tickets.type, "task"),
+              sql`${customFieldGroups.taskTypeId} = ${tickets.taskTypeId}`,
+            ),
+          )
+      : await tx
+          .select({ key: customFields.key, type: customFields.type, value: customFieldValues.value })
+          .from(customFieldValues)
+          .innerJoin(customFields, eq(customFields.id, customFieldValues.fieldId))
+          .innerJoin(customFieldGroups, eq(customFieldGroups.id, customFields.groupId))
+          .where(and(eq(customFieldValues.milestoneId, target.milestoneId), ...live, eq(customFieldGroups.appliesTo, "milestone")));
   return Object.fromEntries(
     rows.map((r) => [r.key, r.type === "table" && Array.isArray(r.value) ? (r.value as { cells?: Record<string, unknown> }[]).map((row) => ({ ...(row.cells ?? {}) })) : r.value]),
   );

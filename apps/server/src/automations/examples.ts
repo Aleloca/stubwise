@@ -101,6 +101,16 @@ async function candidateEvents(db: Db, scope: ExampleScope, flow: AutomationFlow
         .limit(LIMIT);
       return rows.map((r) => ({ ref: { kind: "milestone_reached" as const, projectId: r.projectId, objectId: r.id, payload: {} }, label: r.name, code: null, at: r.closedAt }));
     }
+    case "milestone_created": {
+      // Wilco 4.1 (D4): i traguardi nati aperti più recenti (uno nato chiuso non è un evento).
+      const rows = await db
+        .select({ id: milestones.id, projectId: milestones.projectId, name: milestones.name, createdAt: milestones.createdAt })
+        .from(milestones)
+        .where(scopeWhere(milestones.projectId, scope))
+        .orderBy(desc(milestones.createdAt))
+        .limit(LIMIT);
+      return rows.map((r) => ({ ref: { kind: "milestone_created" as const, projectId: r.projectId, objectId: r.id, payload: {} }, label: r.name, code: null, at: r.createdAt }));
+    }
     case "mail_received":
       return [];
   }
