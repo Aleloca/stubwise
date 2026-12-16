@@ -1,5 +1,11 @@
 # @stubwise/mcp
 
+## 0.14.7
+
+### Patch Changes
+
+- 5eaeceb: Le aziende del progetto con i ruoli (cliente, fornitore, partner): `list_task_fields` elenca le aziende coi loro ruoli, `list_tasks` mostra l'azienda e i suoi ruoli sulla riga e filtra per ruolo (`companyRoles`: cliente, fornitore, partner).
+
 ## 0.14.6
 
 ### Patch Changes
