@@ -21,7 +21,7 @@ const HIT_FROM_OLD_SERVER = {
   accountId: "acc-1",
   accountEmail: "mailbox@acme.test",
   subject: "Hays | PHP Developer",
-  from: "lavinia.corsi@hays.com",
+  from: "livia.conti@example.net",
   snippet: "candidato con 7 anni",
   matchedMessageId: "msg-9",
   receivedAt: "2026-09-15T09:00:00.000Z",
@@ -37,10 +37,10 @@ describe("searchMailHitSchema — `to` e `cc`", () => {
   it("quando ci sono, arrivano come sono", () => {
     const parsed = searchMailHitSchema.parse({
       ...HIT_FROM_OLD_SERVER,
-      to: ["a.locatelli@thecove.it"],
-      cc: ["m.misseri@thecove.it", "g.rossi@acme.test"],
+      to: ["a.ferretti@example.com"],
+      cc: ["m.serafini@example.com", "g.rossi@acme.test"],
     });
-    expect(parsed.to).toEqual(["a.locatelli@thecove.it"]);
+    expect(parsed.to).toEqual(["a.ferretti@example.com"]);
     expect(parsed.cc).toHaveLength(2);
   });
 

@@ -775,7 +775,7 @@ Le chiusure automatiche (`docs/plans/2026-11-30-chiusure-automatiche-design.md`
 Senza `--scenario` girano tutti, coi giri del design (5 + 5 + 3 + 5 + 5 + 5 +
 5 + 3 + 3 + 3 + 3 + 3 × 3 + 3 + 5 + 5 + 5 + 4 × 5 + 5 = 97 corse); `--runs` li sostituisce. Postgres effimero (testcontainers: serve
 Docker), uno per invocazione, e ogni corsa riparte da una scena pulita: il
-progetto `NEG` (Portale DB Hotel) con Ada (casella, Developer), Edo
+progetto `NEG` (Portale LK Hotel) con Ada (casella, Developer), Edo
 (assegnatario, Developer), Elena (Developer) e Lea (Project Lead), un thread
 la cui richiesta del cliente è stata CONFERMATA nella task `NEG-12`
 (`email_proposals.results` → la task, DA FARE; dal 3 dic 2026 anche una task
@@ -789,7 +789,7 @@ FALLITO col motivo; exit `0` tutto verde, `1` una corsa fallita, `2` un
 prerequisito mancante.
 
 - `resolves` (×5): Elena risponde nel thread «Risolto da Edo il
-  posizionamento di DB Hotel a Verona, è online» → `NEG-12` chiusa, riga
+  posizionamento di LK Hotel a Verona, è online» → `NEG-12` chiusa, riga
   `closures` `applied`/`auto` dalla mail, l'avviso `closure.applied` a Edo.
 - `not-yet` (×5): il cliente scrive «Grazie! Manca ancora l'export in CSV…» →
   nessuna chiusura applicata, `NEG-12` invariata; una card `suggested` è
@@ -822,7 +822,7 @@ prerequisito mancante.
   una persona) e si riporta. Col `--dry` il finto modello chiude `T1`: è il
   CODICE (`not_same_mailbox_thread`) a fermarlo.
 - `owner-resolves` (×5, 3 dic 2026, il caso STC-4): Ada, la TITOLARE della
-  casella, risponde nel thread «fatto: il posizionamento di DB Hotel a
+  casella, risponde nel thread «fatto: il posizionamento di LK Hotel a
   Verona è online» — posta INVIATA (etichetta `SENT`), che da quel giorno entra ammessa e si
   classifica col prompt che lo sa (`sentByOwner`) — mentre `NEG-12` è IN
   LAVORAZIONE (famiglia `active`, che dalla posta ora si chiude da sola) →
@@ -909,7 +909,7 @@ prerequisito mancante.
   risposta di Ada), una riga `closures` `applied`/`auto` con fonte la
   risposta, la task nata chiusa. Si rilancia quando cambiano il prompt della
   rilettura (`src/google/reread.ts`) o il CLI pinnato.
-- `proposal-resolves` (×5, 9 dic 2026, il caso Stucchi): una proposta APERTA
+- `proposal-resolves` (×5, 9 dic 2026, il caso Valsecchi): una proposta APERTA
   di due `create_task` («caricare reCAPTCHA solo sulle pagine con form»,
   «risposta vuota dello schema CF7 e CSS 404») il cui riassunto descrive la
   MAIL della cliente, lungo come in produzione. In due giri della casella:
@@ -920,7 +920,7 @@ prerequisito mancante.
   `already_done` automatico, una riga `closures` `applied`/`auto` fonte
   email, le due task nate chiuse. Si rilancia quando cambiano
   `proposalClosureTitle`, il prompt della classificazione o il CLI pinnato.
-- `proposal-done-differently` (×5, 10 dic 2026, il caso Stucchi dopo la
+- `proposal-done-differently` (×5, 10 dic 2026, il caso Valsecchi dopo la
   #198): come `proposal-resolves`, ma la task dice «caricare reCAPTCHA solo
   sulle pagine con form» e la sua DESCRIZIONE ammette «oppure alla prima
   interazione con il form»; Ada risponde «i form sono su tutte le pagine,
@@ -1001,7 +1001,7 @@ $0,10 in tutto.
   già» generico, al condizionale, in dubbio).
 - `differently-backfill` (×5, 10 dic 2026): il «fatto in un altro modo» passato
   dal BACKFILL vero (Sonnet), con più voci e più prove come in produzione: la
-  proposta Stucchi (descrizione «… oppure alla prima interazione con il
+  proposta Valsecchi (descrizione «… oppure alla prima interazione con il
   form»), la risposta di Ada nel thread già classificata, una task e una
   richiesta che non c'entrano, due commit e una nota di rilascio d'altro.
   Atteso: un run, la proposta chiusa da sola dalla risposta di Ada, nessuna

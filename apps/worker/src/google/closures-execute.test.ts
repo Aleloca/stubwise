@@ -126,7 +126,7 @@ async function scenario(actionsOf: (existingTaskId: string) => { type: string; a
       rfcMessageId: first.rfcMessageId,
       audience: "mail_recipients",
       status: "proposed",
-      classification: { version: 2, summary: "Spostare DB Hotel", actions: actionsOf(existing!.id), ...(opts.choose ? { choose: { projectIds: [projectId] } } : {}) },
+      classification: { version: 2, summary: "Spostare LK Hotel", actions: actionsOf(existing!.id), ...(opts.choose ? { choose: { projectIds: [projectId] } } : {}) },
     })
     .returning({ id: emailProposals.id });
   const reply = await mail(account!.id, threadId, { rfcMessageId: `<reply-${randomUUID()}@cliente.com>` });
@@ -144,7 +144,7 @@ async function mail(accountId: string, threadId: string, overrides: Partial<type
         rfcMessageId: `<${randomUUID()}@cliente.com>`,
         fromAddress: "cliente@cliente.com",
         toAddresses: [],
-        subject: "Re: DB Hotel Verona",
+        subject: "Re: LK Hotel Verona",
         receivedAt: new Date(),
         textExcerpt: "Fatto, è online.",
         ...overrides,
@@ -176,7 +176,7 @@ async function family(ticketId: string): Promise<string> {
 describe("una proposta chiusa da una mail esegue le sue azioni come «Già fatta»", () => {
   it("task nata chiusa, commento, decisione da template: senza persona, esito «già fatta» automatico, riga di chiusura per la task, nessun avviso", async () => {
     const s = await scenario((existing) => [
-      { type: "create_task", args: { title: "Spostare DB Hotel a Verona", description: "Da fare" } },
+      { type: "create_task", args: { title: "Spostare LK Hotel a Verona", description: "Da fare" } },
       { type: "comment_ticket", args: { ticketId: existing, body: "Il cliente conferma" } },
       { type: "record_decision", args: { title: "TITOLO DEL MODELLO", decision: "TESTO DEL MODELLO" } },
     ]);
@@ -241,7 +241,7 @@ describe("una proposta chiusa da una mail esegue le sue azioni come «Già fatta
   });
 
   it("«Riapri» sulla task nata chiusa la rimette nello stato aperto del progetto (To do); la proposta resta confermata", async () => {
-    const s = await scenario(() => [{ type: "create_task", args: { title: "Spostare DB Hotel" } }]);
+    const s = await scenario(() => [{ type: "create_task", args: { title: "Spostare LK Hotel" } }]);
     await classifyDone(s.account.id);
     const taskId = (await proposalRow(s.proposalId)).results![0]!.id;
     const [row] = await db.select().from(closures).where(and(eq(closures.targetKind, "task"), eq(closures.targetId, taskId)));

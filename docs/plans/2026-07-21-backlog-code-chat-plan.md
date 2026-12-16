@@ -156,7 +156,7 @@ codeSession/pendingTurn; unique parziale (closed+active ok, doppia active no).
 ## Verifica finale e merge
 
 1. `pnpm typecheck` + `pnpm lint` + `pnpm test` (radice) + `pnpm build` verdi.
-2. Verifica runtime reale in prod dopo deploy (sessione su un item Golli,
+2. Verifica runtime reale in prod dopo deploy (sessione su un item Sarti,
    domanda che richiede il codice, risposta fondata; read-only: nessun file
    modificato nel worktree).
 3. Merge --no-ff su main; deploy: migrazione 0055, rebuild

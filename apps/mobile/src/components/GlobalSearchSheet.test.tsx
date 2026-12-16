@@ -133,14 +133,14 @@ describe("GlobalSearchSheet — le righe per tipologia", () => {
             {
               threadId: "thread-1",
               accountId: "acc-1",
-              accountEmail: "a.locatelli@thecove.it",
+              accountEmail: "a.ferretti@example.com",
               subject: "Hays | PHP Developer",
-              from: "lavinia.corsi@hays.com",
+              from: "livia.conti@example.net",
               snippet: "candidato con 7 anni di esperienza",
               matchedMessageId: "msg-9",
               receivedAt: new Date("2026-09-10T17:45:00").toISOString(),
-              to: ["a.locatelli@thecove.it"],
-              cc: ["m.misseri@thecove.it", "g.rossi@acme.test", "terzo@acme.test"],
+              to: ["a.ferretti@example.com"],
+              cc: ["m.serafini@example.com", "g.rossi@acme.test", "terzo@acme.test"],
             },
           ],
           hasMore: false,
@@ -151,7 +151,7 @@ describe("GlobalSearchSheet — le righe per tipologia", () => {
     fireEvent.changeText(view.getByTestId("global-search-input"), "hays");
     await view.findByTestId("global-search-mail-thread-1");
 
-    expect(view.getByText("lavinia.corsi@hays.com")).toBeTruthy();
+    expect(view.getByText("livia.conti@example.net")).toBeTruthy();
     expect(view.getByText("10/09 17:45")).toBeTruthy();
     expect(view.getByText("Hays | PHP Developer")).toBeTruthy();
     expect(view.getByText("candidato con 7 anni di esperienza")).toBeTruthy();
@@ -165,15 +165,15 @@ describe("GlobalSearchSheet — le righe per tipologia", () => {
             {
               threadId: "thread-1",
               accountId: "acc-1",
-              accountEmail: "a.locatelli@thecove.it",
+              accountEmail: "a.ferretti@example.com",
               subject: "Oggetto",
               from: "cliente@acme.test",
               snippet: "",
               matchedMessageId: "msg-9",
               receivedAt: new Date("2026-09-10T17:45:00").toISOString(),
               // La casella di chi cerca è fra i destinatari: deve sparire.
-              to: ["a.locatelli@thecove.it"],
-              cc: ["m.misseri@thecove.it", "g.rossi@acme.test", "terzo@acme.test"],
+              to: ["a.ferretti@example.com"],
+              cc: ["m.serafini@example.com", "g.rossi@acme.test", "terzo@acme.test"],
             },
           ],
           hasMore: false,
@@ -186,7 +186,7 @@ describe("GlobalSearchSheet — le righe per tipologia", () => {
     const people = await view.findByTestId("global-search-mail-people-thread-1");
     // Nessun «a:», perché dopo il filtro non resta nessun destinatario; il
     // `cc` mostra la sola parte locale del primo più quanti altri.
-    expect(people.props.children).toBe("cc: m.misseri +2");
+    expect(people.props.children).toBe("cc: m.serafini +2");
   });
 
   it("⚠️ se non resta nessuno, la riga dei destinatari NON compare affatto", async () => {
@@ -198,13 +198,13 @@ describe("GlobalSearchSheet — le righe per tipologia", () => {
             {
               threadId: "thread-1",
               accountId: "acc-1",
-              accountEmail: "a.locatelli@thecove.it",
+              accountEmail: "a.ferretti@example.com",
               subject: "Solo a me",
               from: "cliente@acme.test",
               snippet: "",
               matchedMessageId: "msg-9",
               receivedAt: new Date("2026-09-10T17:45:00").toISOString(),
-              to: ["a.locatelli@thecove.it"],
+              to: ["a.ferretti@example.com"],
               cc: [],
             },
           ],
@@ -391,7 +391,7 @@ it("⚠️ i marcatori `<b>` di ts_headline NON finiscono a schermo", async () =
               status: "open",
               snippet: "durante l'<b>export</b> del CSV corriere",
               projectId: "p1",
-              projectName: "Trion Labs",
+              projectName: "Novex Labs",
             },
           ],
           hasMore: false,

@@ -1671,8 +1671,8 @@ describe("chiusure automatiche: closure.applied (design §5)", () => {
   const applied = sampleEvents("https://app.example.com").find((e) => e.kind === "closure.applied")!;
 
   it("la frase dice cosa si è chiuso e perché, nelle due lingue, da template", () => {
-    expect(formatNotificationText(applied, "it")).toContain("Chiusa da sola: NEG-57 Spostare il posizionamento di DB Hotel a Verona, una mail del thread dice che è fatta");
-    expect(formatNotificationText(applied, "en")).toContain("Closed automatically: NEG-57 Spostare il posizionamento di DB Hotel a Verona, an email in the thread says it's done");
+    expect(formatNotificationText(applied, "it")).toContain("Chiusa da sola: NEG-57 Spostare il posizionamento di LK Hotel a Verona, una mail del thread dice che è fatta");
+    expect(formatNotificationText(applied, "en")).toContain("Closed automatically: NEG-57 Spostare il posizionamento di LK Hotel a Verona, an email in the thread says it's done");
   });
 
   it("da un rilascio la frase nomina il rilascio", () => {

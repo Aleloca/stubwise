@@ -54,7 +54,7 @@ beforeEach(() => {
     snippet: "",
     historyId: null,
     internalDate: null,
-    headers: { cc: "m.misseri@thecove.it, g.rossi@acme.test" },
+    headers: { cc: "m.serafini@example.com, g.rossi@acme.test" },
   });
 });
 
@@ -162,7 +162,7 @@ describe("backfillEmailCc", () => {
     const result = await run();
 
     expect(result.updated).toBeGreaterThanOrEqual(1);
-    expect((await reload(id)).ccAddresses).toEqual(["m.misseri@thecove.it", "g.rossi@acme.test"]);
+    expect((await reload(id)).ccAddresses).toEqual(["m.serafini@example.com", "g.rossi@acme.test"]);
   });
 
   it("`--dry-run` non scrive e non chiama Google nemmeno una volta", async () => {
@@ -248,7 +248,7 @@ describe("backfillEmailCc", () => {
         snippet: "",
         historyId: null,
         internalDate: null,
-        headers: { cc: "m.misseri@thecove.it" },
+        headers: { cc: "m.serafini@example.com" },
       };
     });
 
@@ -256,7 +256,7 @@ describe("backfillEmailCc", () => {
 
     expect(result.skipped).toBe(1);
     expect((await reload(gone)).ccAddresses).toBeNull();
-    expect((await reload(ok)).ccAddresses).toEqual(["m.misseri@thecove.it"]);
+    expect((await reload(ok)).ccAddresses).toEqual(["m.serafini@example.com"]);
   });
 
   it("⚠️ PALETTO 1 — tocca SOLO `cc_addresses`: una proposta aperta non se ne accorge", async () => {

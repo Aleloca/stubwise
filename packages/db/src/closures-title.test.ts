@@ -4,22 +4,22 @@ import { PROPOSAL_CLOSURE_TITLE_MAX, proposalClosureTitle } from "./closures.js"
 
 /**
  * Come una proposta della posta si mostra al modello che decide se è fatta
- * (9 dic 2026, il caso Stucchi): le AZIONI, poi il riassunto della mail come
+ * (9 dic 2026, il caso Valsecchi): le AZIONI, poi il riassunto della mail come
  * contesto. Il riassunto descrive la mail, le azioni il lavoro.
  */
-const STUCCHI_SUMMARY = "Elisa Pezzoli conferma che il velo di caricamento non compare più e approva il caricamento di reCAPTCHA solo dove serve.";
+const VALSECCHI_SUMMARY = "Elisa Pezzoli conferma che il velo di caricamento non compare più e approva il caricamento di reCAPTCHA solo dove serve.";
 
 describe("proposalClosureTitle", () => {
   it("le azioni prima, ognuna col suo tipo, poi il riassunto come contesto", () => {
     const title = proposalClosureTitle({
       version: 2,
-      summary: STUCCHI_SUMMARY,
+      summary: VALSECCHI_SUMMARY,
       actions: [
-        { type: "create_task", args: { title: "Stucchi: caricare reCAPTCHA solo sulle pagine con form", description: "…", assigneeId: null, dueDate: null } },
+        { type: "create_task", args: { title: "Valsecchi: caricare reCAPTCHA solo sulle pagine con form", description: "…", assigneeId: null, dueDate: null } },
         { type: "create_task", args: { title: "Risposta vuota dello schema CF7 e CSS 404", description: "…" } },
       ],
     });
-    expect(title).toBe(`task: Stucchi: caricare reCAPTCHA solo sulle pagine con form (…) · task: Risposta vuota dello schema CF7 e CSS 404 (…) — context: ${STUCCHI_SUMMARY}`);
+    expect(title).toBe(`task: Valsecchi: caricare reCAPTCHA solo sulle pagine con form (…) · task: Risposta vuota dello schema CF7 e CSS 404 (…) — context: ${VALSECCHI_SUMMARY}`);
   });
 
   it("ogni tipo d'azione ha la sua etichetta; nessun uuid (ticketId, assigneeId) entra", () => {
@@ -44,7 +44,7 @@ describe("proposalClosureTitle", () => {
   });
 
   it("senza azioni (una «Quale progetto?») solo il riassunto; la forma di prima (`proposals[].consequence`) vale come azione", () => {
-    expect(proposalClosureTitle({ summary: STUCCHI_SUMMARY, actions: [], choose: { projectIds: ["x"] } })).toBe(STUCCHI_SUMMARY);
+    expect(proposalClosureTitle({ summary: VALSECCHI_SUMMARY, actions: [], choose: { projectIds: ["x"] } })).toBe(VALSECCHI_SUMMARY);
     expect(proposalClosureTitle({ summary: "La mail", proposals: [{ consequence: "Crea la task «Fissare la call con Reviewly»" }] })).toBe(
       "action: Crea la task «Fissare la call con Reviewly» — context: La mail",
     );
@@ -59,9 +59,9 @@ describe("proposalClosureTitle", () => {
     expect(title).toBe("task: Fissare la call con Reviewly — context: Organizzato per mercoledì alle 10");
   });
 
-  it("la descrizione di una task o di una richiesta e il testo di una decisione entrano fra parentesi (il caso Stucchi); senza descrizione solo il titolo", () => {
+  it("la descrizione di una task o di una richiesta e il testo di una decisione entrano fra parentesi (il caso Valsecchi); senza descrizione solo il titolo", () => {
     const title = proposalClosureTitle({
-      summary: STUCCHI_SUMMARY,
+      summary: VALSECCHI_SUMMARY,
       actions: [
         { type: "create_task", args: { title: "Caricare reCAPTCHA solo sulle pagine con form", description: "Caricarlo solo dove c'è un form, oppure alla prima interazione con il form.", assigneeId: null } },
         { type: "create_backlog_item", args: { title: "Esportazione CSV", description: "" } },
@@ -69,7 +69,7 @@ describe("proposalClosureTitle", () => {
       ],
     });
     expect(title).toBe(
-      `task: Caricare reCAPTCHA solo sulle pagine con form (Caricarlo solo dove c'è un form, oppure alla prima interazione con il form.) · request: Esportazione CSV · decision: reCAPTCHA (Si carica solo quando serve.) — context: ${STUCCHI_SUMMARY}`,
+      `task: Caricare reCAPTCHA solo sulle pagine con form (Caricarlo solo dove c'è un form, oppure alla prima interazione con il form.) · request: Esportazione CSV · decision: reCAPTCHA (Si carica solo quando serve.) — context: ${VALSECCHI_SUMMARY}`,
     );
   });
 
@@ -90,14 +90,14 @@ describe("proposalClosureTitle", () => {
     expect(PROPOSAL_CLOSURE_TITLE_MAX).toBe(900);
     // Tre azioni con la descrizione piena e il contesto ci stanno.
     const three = proposalClosureTitle({
-      summary: STUCCHI_SUMMARY,
+      summary: VALSECCHI_SUMMARY,
       actions: [1, 2, 3].map((n) => ({ type: "create_task", args: { title: `Task ${n}`, description: "x".repeat(150) } })),
     });
     expect(three).toContain("context:");
     expect(three.length).toBeLessThanOrEqual(PROPOSAL_CLOSURE_TITLE_MAX);
     const long = "a".repeat(PROPOSAL_CLOSURE_TITLE_MAX - 20);
-    expect(proposalClosureTitle({ summary: STUCCHI_SUMMARY, actions: [{ type: "create_task", args: { title: long } }] })).toBe(`task: ${long}`);
-    const huge = proposalClosureTitle({ summary: STUCCHI_SUMMARY, actions: [{ type: "create_task", args: { title: "b".repeat(1500) } }] });
+    expect(proposalClosureTitle({ summary: VALSECCHI_SUMMARY, actions: [{ type: "create_task", args: { title: long } }] })).toBe(`task: ${long}`);
+    const huge = proposalClosureTitle({ summary: VALSECCHI_SUMMARY, actions: [{ type: "create_task", args: { title: "b".repeat(1500) } }] });
     expect(huge).toHaveLength(PROPOSAL_CLOSURE_TITLE_MAX);
     expect(huge.endsWith("…")).toBe(true);
     expect(huge).not.toContain("context");

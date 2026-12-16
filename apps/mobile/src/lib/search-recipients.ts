@@ -11,7 +11,7 @@
  * Gli indirizzi da MOSTRARE, tolto quello della casella che ha ricevuto.
  *
  * ⚠️ **Togliere `accountEmail` è il punto, non un dettaglio estetico** (regola
- * 1): «a: a.locatelli» quando a.locatelli è chi sta cercando non è
+ * 1): «a: a.ferretti» quando a.ferretti è chi sta cercando non è
  * informazione. La domanda a cui la riga risponde è *chi ALTRO vede questa
  * mail*. Confronto case-insensitive e tollerante agli spazi, come
  * `attendeeResponseOf` per il calendario: gli indirizzi sono già normalizzati
@@ -30,7 +30,7 @@ export function othersThan(addresses: readonly string[], mailboxEmail: string): 
  * Quanto ci sta su una riga stretta: la PARTE LOCALE del primo indirizzo, più
  * `+N` per gli altri (regola 2).
  *
- * `m.misseri +2` dice quanto basta per riconoscere di chi si tratta;
+ * `m.serafini +2` dice quanto basta per riconoscere di chi si tratta;
  * l'indirizzo intero è nella conversazione aperta, a un tap. Tre indirizzi
  * completi su una riga da telefono si troncherebbero a metà del primo, che è
  * l'unico esito peggiore di non mostrarli.

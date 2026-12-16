@@ -1886,7 +1886,7 @@ deploy o di un rollback che la tocca.
   il migratore ignora la 0087 già applicata.
 - **«Daily report su Haiku» (15 ott 2026)**: solo `worker` (nessuna
   migrazione, nessun cambio di server o caddy). Il daily report lancia UN run
-  `claude` per commit più i riassunti: il 14/10 Audin AI (142 commit) e Trion
+  `claude` per commit più i riassunti: il 14/10 Audin AI (142 commit) e Novex
   Labs (69) hanno fatto 213 run Sonnet, ~15 $ equivalenti. Il modello ora è
   `DAILY_REPORT_MODEL`, default `haiku`, e non segue più `PR_REVIEW_MODEL`.
   Env nuova (con default, in compose): `DAILY_REPORT_MODEL`. Rebuild del

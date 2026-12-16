@@ -558,7 +558,7 @@ describe("runReleaseItem: le card di chiusura dai rilasci", () => {
         projectId,
         status: o.status ?? "proposed",
         audience: o.audience ?? "mail_recipients",
-        classification: { summary: o.summary ?? "Spostare DB Hotel a Verona", actions: o.actions ?? [] },
+        classification: { summary: o.summary ?? "Spostare LK Hotel a Verona", actions: o.actions ?? [] },
         ...(o.createdAt ? { createdAt: o.createdAt } : {}),
       })
       .returning({ id: emailProposals.id });

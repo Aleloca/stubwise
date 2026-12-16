@@ -22,8 +22,8 @@ function message(headers: Record<string, string> = {}): GmailMessage {
     historyId: "100",
     internalDate: new Date("2026-09-15T09:00:00.000Z"),
     headers: {
-      from: "Lavinia Corsi <lavinia.corsi@hays.com>",
-      to: "a.locatelli@thecove.it",
+      from: "Livia Conti <livia.conti@example.net>",
+      to: "a.ferretti@example.com",
       subject: "Hays | PHP Developer",
       ...headers,
     },
@@ -44,13 +44,13 @@ function build(msg: GmailMessage) {
 
 describe("buildEmailMessageInsert — chi è in copia", () => {
   it("l'header `Cc` finisce in colonna, con più indirizzi", () => {
-    const row = build(message({ cc: "m.misseri@thecove.it, g.rossi@acme.test" }));
-    expect(row.ccAddresses).toEqual(["m.misseri@thecove.it", "g.rossi@acme.test"]);
+    const row = build(message({ cc: "m.serafini@example.com, g.rossi@acme.test" }));
+    expect(row.ccAddresses).toEqual(["m.serafini@example.com", "g.rossi@acme.test"]);
   });
 
   it("normalizza come `to`: nomi visualizzati tolti, minuscolo", () => {
-    const row = build(message({ cc: "Marco Misseri <M.Misseri@THECOVE.it>" }));
-    expect(row.ccAddresses).toEqual(["m.misseri@thecove.it"]);
+    const row = build(message({ cc: "Marco Serafini <M.Serafini@Example.com>" }));
+    expect(row.ccAddresses).toEqual(["m.serafini@example.com"]);
   });
 
   it("⚠️ senza header `Cc` dà `[]`, MAI `null`", () => {
@@ -75,9 +75,9 @@ describe("buildEmailMessageInsert — chi è in copia", () => {
   });
 
   it("il resto della riga non cambia", () => {
-    const row = build(message({ cc: "m.misseri@thecove.it" }));
-    expect(row.toAddresses).toEqual(["a.locatelli@thecove.it"]);
-    expect(row.fromAddress).toBe("lavinia.corsi@hays.com");
+    const row = build(message({ cc: "m.serafini@example.com" }));
+    expect(row.toAddresses).toEqual(["a.ferretti@example.com"]);
+    expect(row.fromAddress).toBe("livia.conti@example.net");
     expect(row.subject).toBe("Hays | PHP Developer");
     expect(row.admitted).toBe(true);
   });

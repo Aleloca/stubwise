@@ -84,9 +84,9 @@ class FakeRunner implements AgentRunner {
   }
 }
 
-const MAIL_TEXT = "Risolto da Edo il posizionamento di DB Hotel a Verona, è online.";
-const MAIL_SUBJECT = "Re: DB Hotel Verona";
-const TASK_TITLE = "Spostare DB Hotel a Verona";
+const MAIL_TEXT = "Risolto da Edo il posizionamento di LK Hotel a Verona, è online.";
+const MAIL_SUBJECT = "Re: LK Hotel Verona";
+const TASK_TITLE = "Spostare LK Hotel a Verona";
 
 async function seedUser(name: string): Promise<string> {
   return (await db.insert(users).values({ email: `${name}-${randomUUID()}@acme.com`, passwordHash: "x", role: "member" } as typeof users.$inferInsert).returning())[0]!.id;
@@ -162,7 +162,7 @@ async function proposal(
 ): Promise<string> {
   const [p] = await db
     .insert(emailProposals)
-    .values({ emailMessageId, projectId, rfcMessageId: rfc, audience: "mail_recipients", status, classification: { version: 2, summary: "Spostare DB Hotel", actions: [] }, results })
+    .values({ emailMessageId, projectId, rfcMessageId: rfc, audience: "mail_recipients", status, classification: { version: 2, summary: "Spostare LK Hotel", actions: [] }, results })
     .returning({ id: emailProposals.id });
   return p!.id;
 }

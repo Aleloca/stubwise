@@ -13,7 +13,7 @@ describe("splitQuotedReply", () => {
       "Da: Ufficio IT <it@example.com>",
       "Inviato: martedì 28 luglio 2026 12:11",
       "A: Cliente <cliente@example.com>",
-      "Oggetto: Re: APP 4.0 gestione trattamenti",
+      "Oggetto: Re: APP 2.0 gestione prenotazioni",
       "",
       "Il testo della mail precedente",
     ].join("\n");

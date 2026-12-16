@@ -337,9 +337,9 @@ describe("la Posta nella build app", () => {
       "GET /api/projects": {
         body: [
           serverProject({ memberIds: [ME_ID] }),
-          serverProject({ id: STC, name: "Stucchi", slug: "stucchi", code: "STC", memberIds: [ME_ID] }),
+          serverProject({ id: STC, name: "Studio Valsecchi", slug: "studio-valsecchi", code: "STC", memberIds: [ME_ID] }),
           serverProject({ id: STW, name: "Stubwise", slug: "stubwise", code: "STW", memberIds: [ME_ID] }),
-          serverProject({ id: PAY, name: "Payphone", slug: "payphone", code: "PAY", memberIds: [ME_ID] }),
+          serverProject({ id: PAY, name: "Paylink", slug: "paylink", code: "PAY", memberIds: [ME_ID] }),
         ],
       },
     }).seen;
@@ -356,8 +356,8 @@ describe("la Posta nella build app", () => {
     expect(screen.getByRole("menu", { name: "Another project…" })).toBeInTheDocument();
     expect(chosen()).toBeUndefined();
     fireEvent.keyDown(search, { key: "Enter" });
-    await waitFor(() => expect(chosen()?.body).toEqual({ projectId: first === "STCStucchi" ? STC : STW }));
-    expect(first).toBe("STCStucchi");
+    await waitFor(() => expect(chosen()?.body).toEqual({ projectId: first === "STCStudio Valsecchi" ? STC : STW }));
+    expect(first).toBe("STCStudio Valsecchi");
   });
 
   it("4 dic 2026: «Another project…» manda al server un progetto fuori dai candidati; un server di prima (invalid_target) lo dice sulla scheda", async () => {
@@ -376,7 +376,7 @@ describe("la Posta nella build app", () => {
       "GET /api/projects": {
         body: [
           serverProject({ memberIds: [ME_ID] }),
-          serverProject({ id: OTHER, name: "Stucchi", slug: "stucchi", code: "STC", memberIds: [ME_ID] }),
+          serverProject({ id: OTHER, name: "Valsecchi", slug: "valsecchi", code: "STC", memberIds: [ME_ID] }),
         ],
       },
       [`POST /api/me/mail/proposals/${P1}/choose-project`]: { status: 400, body: { code: "invalid_target", message: "x" } },
@@ -387,7 +387,7 @@ describe("la Posta nella build app", () => {
     const menu = await screen.findByRole("menu", { name: "Another project…" });
     // I candidati stanno già sopra: il menu offre solo gli altri.
     expect(within(menu).queryByRole("menuitem", { name: /Audin AI/ })).toBeNull();
-    fireEvent.click(within(menu).getByRole("menuitem", { name: /Stucchi/ }));
+    fireEvent.click(within(menu).getByRole("menuitem", { name: /Valsecchi/ }));
     await waitFor(() =>
       expect(seen.find((r) => r.method === "POST" && r.path === `/api/me/mail/proposals/${P1}/choose-project`)?.body).toEqual({
         projectId: OTHER,
@@ -414,7 +414,7 @@ describe("la Posta nella build app", () => {
       "GET /api/projects": {
         body: [
           serverProject({ memberIds: [ME_ID] }),
-          serverProject({ id: OTHER, name: "Stucchi", slug: "stucchi", code: "STC", memberIds: [ME_ID] }),
+          serverProject({ id: OTHER, name: "Valsecchi", slug: "valsecchi", code: "STC", memberIds: [ME_ID] }),
         ],
       },
       [`POST /api/me/mail/proposals/${P1}/choose-project`]: { status: 400, body: { code: "already_in_project", message: "x" } },
@@ -422,7 +422,7 @@ describe("la Posta nella build app", () => {
     renderRoute(`/mail/${KEY}`);
     fireEvent.click(await screen.findByRole("button", { name: "Another project…" }));
     const menu = await screen.findByRole("menu", { name: "Another project…" });
-    fireEvent.click(within(menu).getByRole("menuitem", { name: /Stucchi/ }));
+    fireEvent.click(within(menu).getByRole("menuitem", { name: /Valsecchi/ }));
     expect(await screen.findByText("This email already has a proposal for that project.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Audin AI/ })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Another project…" })).toBeEnabled();

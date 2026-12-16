@@ -37,7 +37,7 @@ nessuno li applica:
 - **La review si accende solo a livello d'istanza**
   (`instance_settings.pr_review_enabled`), non per progetto.
 
-Caso che l'ha fatto emergere: trion-webapp, PR #10. La review ha segnalato
+Caso che l'ha fatto emergere: novex-webapp, PR #10. La review ha segnalato
 problemi giusti, il maintainer ha commentato sul ticket e poi messo "Request
 changes" su Bitbucket; non è successo nulla, in entrambi i casi.
 
@@ -308,7 +308,7 @@ Rebuild **server + worker + caddy insieme**; l'app si aggiorna dagli store.
   prima `--dry-run`) che rilancia `ensureWebhook` su ogni repository, perché i
   webhook esistenti non conoscono i due eventi nuovi. Idempotente.
 - **Account revisore:** facoltativo. Chi lo vuole crea l'account sulla
-  piattaforma (es. `pr-review@thecove.it`), gli dà accesso in scrittura alle
+  piattaforma (es. `pr-review@example.com`), gli dà accesso in scrittura alle
   repository, lo registra fra gli account git e lo sceglie nel form della
   repository.
 - **Rollback:** nessun kind di notifica nuovo e nessun valore aggiunto a un

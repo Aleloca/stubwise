@@ -81,7 +81,7 @@ progetto.
 **Files:**
 - Modify: `packages/notifications/src/email-routing.ts` (`admit` riceve il dominio della casella ricevente; nuovo criterio come sopra, con il ragionamento a commento e l'esempio del perché `To` da solo non basta)
 - Modify: `apps/worker/src/google/poller.ts` (passa il dominio della casella; è già disponibile da `account.email`)
-- Test: `email-routing.test.ts` (tabella dei tre casi del maintainer: cliente → solo `it@farmakom.it` = **non ammessa**; cliente → `it@farmakom.it` con `a.locatelli@thecove.it` in copia = **ammessa**; cliente → entrambi fra i destinatari = **ammessa**; più: due indirizzi **dello stesso** dominio della casella ricevente = non ammessa; mittente di un dominio di lavoro = ammessa comunque), `poller.test.ts`
+- Test: `email-routing.test.ts` (tabella dei tre casi del maintainer: cliente → solo `it@example.org` = **non ammessa**; cliente → `it@example.org` con `a.ferretti@example.com` in copia = **ammessa**; cliente → entrambi fra i destinatari = **ammessa**; più: due indirizzi **dello stesso** dominio della casella ricevente = non ammessa; mittente di un dominio di lavoro = ammessa comunque), `poller.test.ts`
 
 **Step 1–4**: rosso → fix → verde.
 **Step 5: Commit** `feat(routing): un secondo dominio di lavoro fra i destinatari ammette, ovunque sia`.

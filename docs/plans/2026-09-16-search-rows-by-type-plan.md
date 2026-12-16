@@ -99,7 +99,7 @@ Le tre regole di resa del §3.1, ognuna con il suo test:
 1. **`accountEmail` esce dagli elenchi `a:`/`cc:`.** Se dopo il filtro non
    resta nessuno, la riga di destinatari **non compare** — non una riga vuota,
    non un `a: —`. Funzione pura, testabile da sola.
-2. **Parte locale più `+N`**: `m.misseri +2`, non tre indirizzi interi.
+2. **Parte locale più `+N`**: `m.serafini +2`, non tre indirizzi interi.
 3. **Data relativa vicino, assoluta lontano** (`17:45` oggi, `10/09 17:45`
    oltre): **funzione NUOVA** in `apps/mobile/src/lib/format.ts`, accanto alle
    altre e non dentro il componente. ⚠️ Una stesura precedente di questo passo

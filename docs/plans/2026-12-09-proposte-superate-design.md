@@ -9,7 +9,7 @@ risolte. Regole di partenza: `docs/invariants/closures.md`,
 
 Delle 12 proposte aperte (`email_proposals.status = 'proposed'`):
 
-1. **Risposte mandate prima della #188.** Stucchi (`c5532ddc`) e le due
+1. **Risposte mandate prima della #188.** Valsecchi (`c5532ddc`) e le due
    Meeting Hub (`e1778c8a`, `6d371972`): le risposte del titolare sono del
    3 dic, prima che la #188 (deploy del 4 dic 2026, ore 12:47) ammettesse la
    posta inviata. Sono ancora `admitted = false` e `classification_state`
@@ -28,7 +28,7 @@ Delle 12 proposte aperte (`email_proposals.status = 'proposed'`):
    Casi:
    - follow-up Brevia (`26085c7b`): mail delle 13:22 classificata alle 17:31;
      la risposta del titolare delle 13:37 era stata letta alle 16:20;
-   - Accessi trion (`628bdb35`), riclassificata il 7 dic dopo la scelta del
+   - Accessi novex (`628bdb35`), riclassificata il 7 dic dopo la scelta del
      progetto: la risposta del 4 dic sera era già stata letta;
    - `6d371972`, anche nel caso 1.
 
@@ -262,7 +262,7 @@ dell'approvazione.
 5. **C.1: stesso limite delle task.** Le proposte entrano nella nota solo dove
    ci entrano già le voci: progetto con codice, Docs notturni accesi,
    materiale non di rumore. Oggi lo sono 16 progetti su 18 (non lo sono
-   Calvizie.net e Stucchi). Le proposte «Quale progetto?» (con
+   Ricrescita.net e Valsecchi). Le proposte «Quale progetto?» (con
    `uncertain_project_ids` non vuoto) sono escluse.
 6. **C.3: ogni uscita della proposta dallo stato aperto chiude la sua riga
    `suggested`.** Si chiude con una funzione sola dello scrittore,

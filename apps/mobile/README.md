@@ -180,7 +180,7 @@ ha runtime e device diversi.
 ### Firma (iOS)
 
 `project.pbxproj` contiene `DEVELOPMENT_TEAM = 6ZQUNJK5N4` (Alessandro
-Locatelli) e `CODE_SIGN_STYLE = Automatic` su Debug e Release. Senza, un build
+Ferretti) e `CODE_SIGN_STYLE = Automatic` su Debug e Release. Senza, un build
 su device fisico fallisce con «Signing for "StubwiseMobile" requires a
 development team».
 

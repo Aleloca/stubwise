@@ -102,7 +102,7 @@ Una card per PR (esempio vero, ticket #1 di Stubwise Test):
 │  ● APPROVATA DALLA REVIEW           │
 │  pronta per il merge                │
 │  Modifiche richieste da Alessandro  │
-│  Locatelli su Bitbucket · 2 h fa    │
+│  Ferretti su Bitbucket · 2 h fa    │
 │  [        Chiedi modifiche        ] │
 └─────────────────────────────────────┘
 ```
