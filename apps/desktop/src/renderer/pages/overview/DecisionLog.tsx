@@ -207,7 +207,9 @@ function DecisionRow({
         <span>
           {entry.viaClaudeCode
             ? t("overview.decisions.viaClaudeCode", { name: who ?? t("overview.decisions.someone") })
-            : (who ?? t("overview.decisions.someone"))}
+            : entry.viaApp
+              ? t("overview.decisions.viaApp", { name: who ?? t("overview.decisions.someone"), app: entry.viaApp.name })
+              : (who ?? t("overview.decisions.someone"))}
         </span>
         <span aria-hidden="true">·</span>
         <span className="num">{formatDate(entry.decidedAt, i18n.language)}</span>

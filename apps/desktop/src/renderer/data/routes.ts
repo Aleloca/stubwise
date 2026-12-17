@@ -45,6 +45,8 @@ export const PREFERENCE_SECTIONS = [
   "account",
   "security",
   "tokens",
+  // «Accedi con Stubwise» (fetta 6): le app esterne collegate al mio account.
+  "connected-apps",
   "claude-code",
   "look",
 ] as const;
@@ -76,6 +78,8 @@ export const ADMIN_SECTIONS = [
   { id: "webhooks", group: "instance" },
   // API pubbliche, fetta 1: le chiavi API (tutte, con `api_keys.manage`).
   { id: "api-keys", group: "instance" },
+  // «Accedi con Stubwise» (sviluppo prodotti, fetta 6): le app esterne OAuth.
+  { id: "oauth-apps", group: "instance" },
   { id: "servers", group: "estate" },
   { id: "repositories", group: "estate" },
   { id: "status", group: "estate" },

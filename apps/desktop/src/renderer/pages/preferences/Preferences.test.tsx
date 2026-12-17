@@ -41,7 +41,7 @@ async function ready() {
 }
 
 describe("cornice", () => {
-  it("/preferences porta a Notifiche; la colonna ha le sei sezioni", async () => {
+  it("/preferences porta a Notifiche; la colonna ha le sette sezioni", async () => {
     const router = renderRoute("/preferences", LAURA);
     expect(await screen.findByRole("heading", { level: 1, name: "Notifications" })).toBeVisible();
     expect(router.state.location.pathname).toBe(PAGE);
@@ -52,6 +52,8 @@ describe("cornice", () => {
       "Account",
       "Security",
       "Tokens",
+      // «Accedi con Stubwise» (sviluppo prodotti, fetta 6).
+      "Connected apps",
       "Claude Code",
       "Language & theme",
     ]);

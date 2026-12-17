@@ -11,6 +11,7 @@ import { useViewer } from "../../data/viewing";
 import { ONE_LINE, columnItemClass } from "../../layout/ProjectColumn";
 import { AccountSection } from "./AccountSection";
 import { ClaudeCodeSection } from "./ClaudeCodeSection";
+import { ConnectedAppsSection } from "./ConnectedAppsSection";
 import { LookSection } from "./LookSection";
 import { NotificationsSection } from "./NotificationsSection";
 import { SecuritySection } from "./SecuritySection";
@@ -101,6 +102,8 @@ export function PreferencesPage({
       return <SecuritySection key={key} />;
     case "tokens":
       return <TokensSection key={key} />;
+    case "connected-apps":
+      return <ConnectedAppsSection key={key} />;
     case "claude-code":
       return <ClaudeCodeSection key={key} />;
     case "look":

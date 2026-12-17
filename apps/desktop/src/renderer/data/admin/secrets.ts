@@ -48,7 +48,9 @@ type GeneratedSecretKind =
   // API pubbliche, fetta 1: il segreto di una chiave API (`stw_key_…`).
   | "api_key"
   // Fetta 3: il segreto della firma di un webhook di una chiave (`whsec_…`).
-  | "api_key_webhook";
+  | "api_key_webhook"
+  // «Accedi con Stubwise» (sviluppo prodotti, fetta 6): il segreto di un'app OAuth (`stw_ocs_…`).
+  | "oauth_app";
 
 /**
  * I segreti scritti da chi amministra (area 9b). Un tipo a parte: `valueOf`
@@ -142,6 +144,8 @@ function valueOf(kind: GeneratedSecretKind, ownerId: string, n: number): string 
     case "outgoing_webhook_secret":
       return `whsec_${chars(seed, BASE64URL, 43)}`;
     // Come sul server (`generateApiKeyToken`): il prefisso e 24 byte in esadecimale.
+    case "oauth_app":
+      return `stw_ocs_${chars(seed, HEX, 48)}`;
     case "api_key":
       return `stw_key_${chars(seed, HEX, 48)}`;
     // Come sul server: `whsec_` e 32 byte casuali in base64url.

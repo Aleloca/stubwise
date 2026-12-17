@@ -20,6 +20,8 @@ export type {
   ApiKeyInput,
   ApiKeyPatch,
   ApiKeyView,
+  OAuthAppInput,
+  OAuthAppView,
   AutomationRule,
   AutomationSettings,
   BudgetSaveEffect,
@@ -738,6 +740,44 @@ export function useUpdateApiKey() {
 /** Revoca una chiave: smette alla richiesta dopo. */
 export function useRevokeApiKey() {
   return useWrite((id: string) => api.instance.revokeApiKey(id), API_KEY_WRITE_AREAS);
+}
+
+// --- «Accedi con Stubwise» (sviluppo prodotti, fetta 6): le app esterne OAuth ---
+
+const OAUTH_APP_WRITE_AREAS = ["oauthApps", "changelog"] as const;
+
+/** Le app esterne (con `oauth_apps.manage`): mai il segreto. */
+export function useOAuthApps() {
+  const me = useSessionPersonId();
+  return useQuery({ queryKey: ["as", me, "oauthApps"] as const, queryFn: () => api.instance.listOAuthApps() });
+}
+
+/** Un'app nuova, con la riconferma: il risultato porta il segreto, una volta. */
+export function useCreateOAuthApp() {
+  return useWrite((input: api.instance.OAuthAppInput) => api.instance.createOAuthApp(input), OAUTH_APP_WRITE_AREAS, { secret: true });
+}
+
+/** Cambia nome, URL di ritorno, progetti o tetto, con la riconferma. */
+export function useUpdateOAuthApp() {
+  return useWrite(
+    ([id, patch]: [string, Partial<api.instance.OAuthAppInput>]) => api.instance.updateOAuthApp(id, patch),
+    OAUTH_APP_WRITE_AREAS,
+  );
+}
+
+/** Un segreto nuovo, con la riconferma: il vecchio smette subito. */
+export function useRegenerateOAuthAppSecret() {
+  return useWrite((id: string) => api.instance.regenerateOAuthAppSecret(id), OAUTH_APP_WRITE_AREAS, { secret: true });
+}
+
+/** Disattiva o riattiva un'app. */
+export function useSetOAuthAppDisabled() {
+  return useWrite(([id, disabled]: [string, boolean]) => api.instance.setOAuthAppDisabled(id, disabled), OAUTH_APP_WRITE_AREAS);
+}
+
+/** «Revoca per tutti», con la riconferma. */
+export function useRevokeOAuthAppForAll() {
+  return useWrite((id: string) => api.instance.revokeOAuthAppForAll(id), OAUTH_APP_WRITE_AREAS);
 }
 
 // --- Webhook delle chiavi API (API pubbliche, fetta 3) -------------------------

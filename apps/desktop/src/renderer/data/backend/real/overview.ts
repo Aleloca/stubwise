@@ -55,6 +55,8 @@ function toEntry(d: ProjectDecision): DecisionLogEntry {
     supersededById: d.supersededById,
     // «via Claude Code» (D4 della parità MCP): solo se vero.
     ...(d.viaClaudeCode ? { viaClaudeCode: true } : {}),
+    // «via <app>» (fetta 6): solo se c'è.
+    ...(d.viaApp ? { viaApp: d.viaApp } : {}),
   };
 }
 

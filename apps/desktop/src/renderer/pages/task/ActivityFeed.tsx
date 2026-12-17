@@ -27,13 +27,15 @@ type PersonOf = (id: string | null | undefined) => Person | undefined;
 
 /** Chi ha fatto una voce: «Claude on behalf of …», «… via Claude Code» o il nome. La usa anche la storia del traguardo (Sviluppo prodotti, fetta 1d). */
 export function authorLabel(
-  entry: Pick<ActivityEntry, "via" | "viaClaudeCode">,
+  entry: Pick<ActivityEntry, "via" | "viaClaudeCode"> & { viaApp?: { name: string } | null },
   name: string,
   t: (key: string, opts?: Record<string, unknown>) => string,
 ): string {
   if (entry.via === "claude") return t("activity.onBehalf", { name });
   // D4 della parità MCP: fatta dalla persona, da Claude Code col suo token.
-  return entry.viaClaudeCode ? t("activity.viaClaudeCode", { name }) : name;
+  if (entry.viaClaudeCode) return t("activity.viaClaudeCode", { name });
+  // «Accedi con Stubwise» (fetta 6): fatta dalla persona, da un'app esterna.
+  return entry.viaApp ? t("activity.viaApp", { name, app: entry.viaApp.name }) : name;
 }
 
 /**

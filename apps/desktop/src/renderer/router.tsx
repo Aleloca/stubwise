@@ -18,6 +18,7 @@ import { ProjectNotFound } from "./pages/ProjectNotFound";
 import { useTranslation } from "react-i18next";
 import { useApiKey, useChatChannels, useEntryGate, useProject, useProjects } from "./data/queries";
 import { DesktopLoginPage, type DesktopLoginParams } from "./pages/entry/DesktopLoginPage";
+import { OAuthAuthorizePage, type OAuthAuthorizeSearch } from "./pages/entry/OAuthAuthorizePage";
 import { DesktopGooglePage, type DesktopGoogleParams } from "./pages/entry/DesktopGooglePage";
 import { LoginPage } from "./pages/entry/LoginPage";
 import { RegisterPage } from "./pages/entry/RegisterPage";
@@ -423,7 +424,7 @@ const ASK_MAX = 2000;
 
 /** Le rotte d'ingresso: fuori dall'intelaiatura (niente binario né colonna). */
 const ENTRY_PATH =
-  /^\/(login|setup|desktop-login|desktop-google|register\/[^/]+|reset-password\/[^/]+|email-change\/[^/]+)\/?$/;
+  /^\/(login|setup|desktop-login|desktop-google|oauth\/authorize|register\/[^/]+|reset-password\/[^/]+|email-change\/[^/]+)\/?$/;
 
 /**
  * Il cancello dell'ingresso (area 9a, shape `entry.md`). Con l'istanza vuota
@@ -485,6 +486,32 @@ const desktopLoginRoute = createRoute({
   path: "/desktop-login",
   validateSearch: validateDesktopLoginSearch,
   component: DesktopLoginRoutePage,
+});
+
+/** I parametri OAuth così come arrivano: solo testo, la pagina li valida. */
+function validateOAuthAuthorizeSearch(search: Record<string, unknown>): OAuthAuthorizeSearch {
+  const out: OAuthAuthorizeSearch = {};
+  for (const key of ["client_id", "redirect_uri", "response_type", "code_challenge", "code_challenge_method", "state"] as const) {
+    if (typeof search[key] === "string") out[key] = search[key] as string;
+  }
+  return out;
+}
+
+function OAuthAuthorizeRoutePage() {
+  const params = oauthAuthorizeRoute.useSearch();
+  return <OAuthAuthorizePage {...params} />;
+}
+
+/**
+ * `/oauth/authorize` («Accedi con Stubwise», sviluppo prodotti, fetta 6): il
+ * consenso di una persona a un'app esterna. Una pagina dell'ingresso, fuori
+ * dall'intelaiatura, come `/desktop-login`.
+ */
+const oauthAuthorizeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/oauth/authorize",
+  validateSearch: validateOAuthAuthorizeSearch,
+  component: OAuthAuthorizeRoutePage,
 });
 
 function DesktopGoogleRoutePage() {
@@ -1702,6 +1729,7 @@ const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
   desktopLoginRoute,
+  oauthAuthorizeRoute,
   desktopGoogleRoute,
   registerRoute,
   resetPasswordRoute,

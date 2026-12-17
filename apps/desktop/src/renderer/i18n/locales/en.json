@@ -374,7 +374,8 @@
       "security": "Security",
       "tokens": "Tokens",
       "claude-code": "Claude Code",
-      "look": "Language & theme"
+      "look": "Language & theme",
+      "connected-apps": "Connected apps"
     },
     "securityOff": "Off",
     "securityOffLabel": "Two-step verification is off",
@@ -704,6 +705,21 @@
       "addPasskey": "add a passkey",
       "removePasskey": "remove the passkey “{{name}}”",
       "backupCodes": "make new backup codes"
+    },
+    "connectedApps": {
+      "intro": "External apps you let sign in with your Stubwise account. They act as you, only in the projects listed.",
+      "loadError": "The connected apps didn't load.",
+      "empty": "No app is connected to your account.",
+      "projects": "Acts as you in: {{projects}}",
+      "noProjects": "No project you can see",
+      "since": "Connected {{date}}",
+      "lastUsed": "last used {{when}}",
+      "neverUsed": "never used",
+      "disconnect": "Disconnect",
+      "disconnectSure": "Disconnect now",
+      "disconnectFor": "Disconnect {{name}}",
+      "disconnected": "{{name}} can't act for you anymore.",
+      "disconnectFailed": "The app wasn't disconnected."
     }
   },
   "common": {
@@ -2616,7 +2632,8 @@
       "supersededByGroup": "Superseded by",
       "supersededNone": "None, still valid",
       "supersededSaved": "Decision log updated.",
-      "supersededFailed": "Couldn't change it. The decision log is as it was."
+      "supersededFailed": "Couldn't change it. The decision log is as it was.",
+      "viaApp": "{{name}} via {{app}}"
     }
   },
   "projects": {
@@ -11191,6 +11208,44 @@
       "confirmBody": "Your sign-in email will become {{email}}.",
       "confirm": "Confirm email change",
       "confirmingButton": "Confirming…"
+    },
+    "oauth": {
+      "invalid": {
+        "title": "This sign-in link isn't valid",
+        "lead": "Go back to the app and start again."
+      },
+      "signInFirst": "Sign in to Stubwise to continue to the app.",
+      "reauthAction": "let {{app}} act as you",
+      "leaving": {
+        "title": "Going back to the app…",
+        "lead": "If nothing happens, go back to the app and try again."
+      },
+      "failed": {
+        "title": "Stubwise didn't answer",
+        "lead": "Go back to the app and try again."
+      },
+      "rejected": {
+        "title": "You can't sign in to this app",
+        "invalid_client": "Stubwise doesn't know this app.",
+        "invalid_redirect_uri": "This app isn't registered to go back to that address.",
+        "app_disabled": "An admin has disabled this app."
+      },
+      "consent": {
+        "title": "{{app}} wants to act as you",
+        "lead": "It will sign in with your Stubwise account.",
+        "projects": "In these projects:",
+        "newProjects": "It now also asks for:",
+        "noProjects": "No project you can see.",
+        "new": "new",
+        "can": "There it can do what you can do; what it does shows your name and the app's.",
+        "cannot": "It can't open the Vault, change instance settings or make tokens.",
+        "returnsTo": "You'll go back to {{host}}.",
+        "failed": "Stubwise didn't allow it. Try again.",
+        "nothingChanged": "Nothing changed.",
+        "cancel": "Cancel",
+        "allow": "Allow",
+        "allowing": "Allowing…"
+      }
     }
   },
   "admin": {
@@ -11216,7 +11271,8 @@
       "servers": "Servers",
       "repositories": "Repositories",
       "status": "Instance status",
-      "api-keys": "API keys"
+      "api-keys": "API keys",
+      "oauth-apps": "OAuth apps"
     },
     "people": {
       "intro": "Everyone on this instance: where they work and what they can do.",
@@ -13489,7 +13545,8 @@
       "undid": "Undid: {{sentence}}",
       "filtersCleared": "Filters cleared to show the change.",
       "undoneGone": "That change isn't in the log anymore.",
-      "undoneFailed": "Older changes couldn't be loaded. Try again later."
+      "undoneFailed": "Older changes couldn't be loaded. Try again later.",
+      "app": "{{name}} via {{app}}"
     }
   },
   "usage": {
@@ -13666,7 +13723,8 @@
     "onBehalf": "Claude on behalf of {{name}}",
     "viaClaudeCode": "{{name}} via Claude Code",
     "deletedTask": "{{name}} deleted <code>{{code}}</code> “{{title}}”",
-    "deletedTaskConcealed": "A task was deleted"
+    "deletedTaskConcealed": "A task was deleted",
+    "viaApp": "{{name}} via {{app}}"
   },
   "productDocs": {
     "source": {
@@ -15171,5 +15229,61 @@
     "rowActions": "Actions for {{name}}",
     "moveTo": "Move to",
     "moveToDay": "Move to"
+  },
+  "oauthApps": {
+    "title": "OAuth apps",
+    "intro": "External apps people sign in to with their Stubwise account. An app acts as the person, only in the projects chosen here and that the person allowed; it never gets instance permissions.",
+    "new": "New app",
+    "loadError": "The apps didn't load.",
+    "empty": "No app yet.",
+    "disabled": "Disabled",
+    "connected_one": "{{count}} person connected",
+    "connected_other": "{{count}} people connected",
+    "rate_one": "{{count}} request a minute",
+    "rate_other": "{{count}} requests a minute",
+    "createdBy": "Created by {{name}} on {{date}}",
+    "edit": "Edit",
+    "editLabel": "Edit {{name}}",
+    "regenerate": "New secret",
+    "secretLabel": "New secret for {{name}}",
+    "enable": "Enable",
+    "disable": "Disable",
+    "enabledToast": "{{name}} is enabled.",
+    "disabledToast": "{{name}} is disabled: its tokens stop working.",
+    "signOut": "Sign everyone out",
+    "signOutLabel": "Sign everyone out of {{name}}",
+    "signOutTitle": "Sign everyone out of {{name}}?",
+    "signOutBody": "Every connected person is signed out and has to allow the app again.",
+    "signOutAction": "sign everyone out of {{name}}",
+    "signedOutToast": "Everyone is signed out of {{name}}.",
+    "regenerateTitle": "New secret for {{name}}?",
+    "regenerateBody": "The current secret stops working right away: the app needs the new one.",
+    "regenerateAction": "make a new secret for {{name}}",
+    "editAction": "change {{name}}",
+    "createAction": "register an OAuth app",
+    "dialog": {
+      "newTitle": "New OAuth app",
+      "editTitle": "Edit {{name}}",
+      "name": "Name",
+      "redirectUris": "Return addresses",
+      "redirectHint": "One per line, exactly as the app sends it. https, or http only on localhost.",
+      "projects": "Projects the app can act in",
+      "cancel": "Cancel",
+      "save": "Save",
+      "create": "Create"
+    },
+    "secret": {
+      "title": "Client secret",
+      "usage": "Give it to the app together with its client ID {{clientId}}. You'll see it only now."
+    },
+    "errors": {
+      "forbidden": "You can't manage OAuth apps.",
+      "notFound": "The app doesn't exist anymore, or a project isn't there.",
+      "name": "Give the app a name (up to 80 characters).",
+      "nameTaken": "An active app already has this name.",
+      "redirectUri": "Each return address must be https (or http on localhost), without a fragment.",
+      "projects": "Choose at least one project.",
+      "failed": "Something went wrong. Try again."
+    }
   }
 }
