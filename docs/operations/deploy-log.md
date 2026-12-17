@@ -10323,15 +10323,17 @@ deploy o di un rollback che la tocca.
   'oauth_tokens';` deve dare 1), poi **`worker`** (rende le push dei due
   avvisi nuovi, `oauth_app_connected` e `oauth_refresh_reuse`), poi
   **`caddy`** (la pagina del consenso, le app collegate, l'amministrazione, la
-  guida). Il token endpoint e il consenso stanno sotto `/api` e `/#/`: Caddy
-  non cambia configurazione.
+  guida, e il `Caddyfile`, che dentro l'immagine aggiunge `/oauth/authorize`
+  a `@backend`). Il token endpoint sta sotto `/api`, il consenso sotto `/#/`.
+  Verifica dopo il deploy: `curl -s -o /dev/null -w '%{http_code}'
+  "$PUBLIC_URL/oauth/authorize?client_id=x"` deve dare 302.
 
   **Dopo**: l'admin registra l'app esterna e consegna `client_id` e segreto a
   chi la gestisce; per il ponte, il PAT incollato resta possibile (senza
   «via <app>»).
 
   **Rollback**: discesa d'immagine di **server e caddy insieme**, alle immagini
-  `pre-sp6`; il worker può restare. Le app esterne smettono di entrare (un
+  `pre-226`; il worker può restare. Le app esterne smettono di entrare (un
   `Bearer stw_oat_…` è 401 sul server di prima), le colonne
   `via_oauth_app_id` e le tabelle nuove il server di prima le ignora, le voci
   `oauth_app.*` del registro le filtra (legge solo i tipi che conosce), un
