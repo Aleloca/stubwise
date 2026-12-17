@@ -319,6 +319,15 @@ export const VIA_CLIENT_SETTING = "stubwise.via_client";
 const VIA_CLIENT_DEFAULT = sql`nullif(current_setting('stubwise.via_client', true), '')`;
 export type ViaClient = "claude_code";
 /**
+ * «Accedi con Stubwise» (0274, sviluppo prodotti, fetta 6): la scrittura in
+ * corso l'ha fatta una persona DA un'app esterna, col token OAuth. La imposta
+ * il server a inizio di ogni transazione di una richiesta con quel token
+ * (`apps/server/src/mcp/via-client.ts`); DEFAULT di `via_oauth_app_id` sulle
+ * stesse sei tabelle di `via_client`. L'autore resta la persona.
+ */
+export const VIA_OAUTH_APP_SETTING = "stubwise.via_oauth_app_id";
+const VIA_OAUTH_APP_DEFAULT = sql`nullif(current_setting('stubwise.via_oauth_app_id', true), '')::uuid`;
+/**
  * Area 9, F7 (0195): l'azione di Claude che la scrittura in corso ANNULLA (un
  * inverso di «Annulla»). La imposta solo l'esecutore; DEFAULT di
  * `change_log.undo_of_action_id`.
@@ -598,6 +607,8 @@ export const changeLog = pgTable(
     undoOfActionId: uuid("undo_of_action_id").default(UNDO_OF_CLAUDE_DEFAULT),
     // D4 della parità MCP (0237): «via Claude Code».
     viaClient: text("via_client").$type<ViaClient>().default(VIA_CLIENT_DEFAULT),
+    // «Accedi con Stubwise» (0274, D1): «via <app>», il nome si deriva a lettura.
+    viaOAuthAppId: uuid("via_oauth_app_id").default(VIA_OAUTH_APP_DEFAULT),
   },
   (table) => [
     index("change_log_via_claude_idx").on(table.viaClaudeActionId).where(sql`${table.viaClaudeActionId} is not null`),
@@ -1281,6 +1292,8 @@ export const decisionRequests = pgTable(
     }),
     // D4 della parità MCP (0237): la DOMANDA fatta da Claude Code (la risposta no: è un UPDATE).
     viaClient: text("via_client").$type<ViaClient>().default(VIA_CLIENT_DEFAULT),
+    // «Accedi con Stubwise» (0274, D1): «via <app>», il nome si deriva a lettura.
+    viaOAuthAppId: uuid("via_oauth_app_id").default(VIA_OAUTH_APP_DEFAULT),
   },
   (table) => [
     check("decision_requests_via_client_chk", sql`${table.viaClient} IS NULL OR ${table.viaClient} = 'claude_code'`),
@@ -1463,6 +1476,8 @@ export const comments = pgTable(
       .default(VIA_CLAUDE_DEFAULT),
     /** D4 della parità MCP (0237): il commento l'ha scritto l'autore da Claude Code. */
     viaClient: text("via_client").$type<ViaClient>().default(VIA_CLIENT_DEFAULT),
+    // «Accedi con Stubwise» (0274, D1): «via <app>», il nome si deriva a lettura.
+    viaOAuthAppId: uuid("via_oauth_app_id").default(VIA_OAUTH_APP_DEFAULT),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     // Il commento a cui questo risponde (0083). Self-reference: la FK esiste in
     // migrazione (ON DELETE SET NULL: cancellare l'originale lascia la
@@ -1520,6 +1535,8 @@ export const ticketEvents = pgTable(
       .default(VIA_CLAUDE_DEFAULT),
     /** D4 della parità MCP (0237): la modifica l'ha fatta l'attore da Claude Code. */
     viaClient: text("via_client").$type<ViaClient>().default(VIA_CLIENT_DEFAULT),
+    // «Accedi con Stubwise» (0274, D1): «via <app>», il nome si deriva a lettura.
+    viaOAuthAppId: uuid("via_oauth_app_id").default(VIA_OAUTH_APP_DEFAULT),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   // La timeline si carica sempre per ticket, ordinata cronologicamente.
@@ -5469,6 +5486,8 @@ export const projectDecisions = pgTable(
     // Claude Code, col suo PAT. Una scrittura dell'utente, non dell'AI: il
     // registro resta MAI scritto da un run del modello (decisions-never-ai).
     viaClient: text("via_client").$type<ViaClient>().default(VIA_CLIENT_DEFAULT),
+    // «Accedi con Stubwise» (0274, D1): «via <app>», il nome si deriva a lettura.
+    viaOAuthAppId: uuid("via_oauth_app_id").default(VIA_OAUTH_APP_DEFAULT),
   },
   (table) => [
     check("project_decisions_via_client_chk", sql`${table.viaClient} IS NULL OR ${table.viaClient} = 'claude_code'`),
@@ -7773,6 +7792,8 @@ export const milestoneEvents = pgTable(
     payload: jsonb("payload"),
     /** «via Claude Code», come `ticket_events.via_client` (0237). */
     viaClient: text("via_client").$type<ViaClient>().default(VIA_CLIENT_DEFAULT),
+    // «Accedi con Stubwise» (0274, D1): «via <app>», il nome si deriva a lettura.
+    viaOAuthAppId: uuid("via_oauth_app_id").default(VIA_OAUTH_APP_DEFAULT),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -8946,3 +8967,136 @@ export const closures = pgTable(
   ],
 );
 export type ClosureRow = typeof closures.$inferSelect;
+
+/**
+ * «Accedi con Stubwise» (0274, sviluppo prodotti, fetta 6): le app esterne
+ * registrate dall'admin d'istanza (`oauth_apps.manage`). Solo client
+ * confidenziali: `client_id` pubblico, del segreto solo l'hash. Non si
+ * eliminano: si disattivano (la storia ne dice il nome).
+ */
+export const oauthApps = pgTable(
+  "oauth_apps",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    clientId: text("client_id").notNull().unique(),
+    secretHash: text("secret_hash").notNull().unique(),
+    redirectUris: text("redirect_uris").array().notNull(),
+    rateLimitPerMinute: integer("rate_limit_per_minute").notNull().default(600),
+    disabledAt: timestamp("disabled_at", { withTimezone: true }),
+    secretRotatedAt: timestamp("secret_rotated_at", { withTimezone: true }),
+    createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    check("oauth_apps_name_chk", sql`length(btrim(${table.name})) between 1 and 80`),
+    check("oauth_apps_redirect_uris_chk", sql`cardinality(${table.redirectUris}) between 1 and 5`),
+    check("oauth_apps_rate_limit_chk", sql`${table.rateLimitPerMinute} between 1 and 6000`),
+    uniqueIndex("oauth_apps_active_name_idx").on(sql`lower(btrim(${table.name}))`).where(sql`${table.disabledAt} is null`),
+  ],
+);
+
+/** I progetti ammessi di un'app (0274, D2): almeno uno, lo controlla il servizio. */
+export const oauthAppProjects = pgTable(
+  "oauth_app_projects",
+  {
+    appId: uuid("app_id")
+      .notNull()
+      .references(() => oauthApps.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ name: "oauth_app_projects_pk", columns: [table.appId, table.projectId] }),
+    index("oauth_app_projects_project_idx").on(table.projectId),
+  ],
+);
+
+/**
+ * Il consenso di una persona a un'app (0274), una volta sola: `project_ids`
+ * sono i progetti consentiti. Lo scope di una richiesta è
+ * `progetti dell'app ∩ project_ids`.
+ */
+export const oauthGrants = pgTable(
+  "oauth_grants",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    appId: uuid("app_id")
+      .notNull()
+      .references(() => oauthApps.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    projectIds: uuid("project_ids").array().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("oauth_grants_live_idx").on(table.appId, table.userId).where(sql`${table.revokedAt} is null`),
+    index("oauth_grants_user_idx").on(table.userId),
+  ],
+);
+
+/** Il codice monouso dell'autorizzazione (0274): solo l'hash, 2 minuti, legato a challenge, URI e app. */
+export const oauthCodes = pgTable(
+  "oauth_codes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    appId: uuid("app_id")
+      .notNull()
+      .references(() => oauthApps.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    grantId: uuid("grant_id")
+      .notNull()
+      .references(() => oauthGrants.id, { onDelete: "cascade" }),
+    codeHash: text("code_hash").notNull().unique(),
+    codeChallenge: text("code_challenge").notNull(),
+    redirectUri: text("redirect_uri").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("oauth_codes_user_idx").on(table.userId)],
+);
+
+export type OAuthTokenKind = "access" | "refresh";
+
+/**
+ * I token di un consenso (0274): accesso (1 ora) e refresh (a rotazione, 30
+ * giorni senza uso). Solo l'hash. Una famiglia nasce a ogni scambio di un
+ * codice; il riuso di un refresh già usato la revoca intera (D6).
+ */
+export const oauthTokens = pgTable(
+  "oauth_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    grantId: uuid("grant_id")
+      .notNull()
+      .references(() => oauthGrants.id, { onDelete: "cascade" }),
+    familyId: uuid("family_id").notNull(),
+    kind: text("kind").$type<OAuthTokenKind>().notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("oauth_tokens_kind_chk", sql`${table.kind} in ('access', 'refresh')`),
+    check("oauth_tokens_used_chk", sql`${table.usedAt} is null or ${table.kind} = 'refresh'`),
+    index("oauth_tokens_grant_idx").on(table.grantId),
+    index("oauth_tokens_family_idx").on(table.familyId),
+  ],
+);
