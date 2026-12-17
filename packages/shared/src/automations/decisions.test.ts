@@ -285,6 +285,34 @@ describe("validazione dei passi nuovi", () => {
         const loop: Step = { id: "fe", kind: "forEach", list: "punti", as: "p", steps: [cite, fromClaude] };
         expect(codes([claude([loop])])).toContain("claude_in_decision");
       });
+
+      // Verifica avversaria della #227: un passo `claude` annidato in un ramo o
+      // in un giro prima del passo conta come quelli in vista.
+      const when = { left: { ref: "task.titolo" }, op: "is", right: { value: "X" } } as const;
+      const optC = { ...ask, id: "dC", options: ["{{sintesi}}", "No"] } as Step;
+      const repeat = (body: Step[]): Step => ({ id: "rp", kind: "repeatUntil", max: 3, until: when, steps: body, onLimit: [] }) as Step;
+
+      it("B1: un Claude e un «chiedi» con la sua opzione dentro un ramo", () => {
+        const branch: Step = { id: "co", kind: "condition", when, then: [claude([]), optC], else: [] };
+        expect(codes([fixed, branch, cite])).toContain("claude_in_decision");
+      });
+
+      it("B3: un Claude e un «chiedi» dentro un giro prima del passo", () => {
+        expect(codes([fixed, repeat([claude([]), optC]), cite])).toContain("claude_in_decision");
+      });
+
+      it("B4: il passo nel giro, prima del Claude e del «chiedi» (il giro prima)", () => {
+        expect(codes([fixed, repeat([cite, claude([]), optC])])).toContain("claude_in_decision");
+      });
+
+      it("D1: una task scritta con un testo di Claude e poi ritrovata da «trova task»", () => {
+        const noName = mk({ as: undefined, title: "{{sintesi}}" });
+        expect(codes([claude([]), noName, find, rec({ decision: "{{fase.titolo}}" })])).toContain("claude_in_decision");
+        const upd = { id: "u0", kind: "updateTask", taskKey: "task.id", fields: [{ key: "budget", value: "{{sintesi}}" }], approval: auto } as Step;
+        expect(codes([claude([]), upd, find, rec({ decision: "{{fase.titolo}}" })])).toContain("claude_in_decision");
+        // senza testi di Claude, la task trovata resta dei dati del database
+        expect(codes([claude([]), mk({ as: undefined, title: "{{task.titolo}}" }), find, rec({ decision: "{{fase.titolo}}" })])).not.toContain("claude_in_decision");
+      });
     });
 
     // Ritocco dopo la #225: una SCELTA di Claude non scrive dati di Claude, li
@@ -340,6 +368,16 @@ describe("validazione dei passi nuovi", () => {
         const steps = [picks, ask, rec({ decision: "{{decisione.risposta}}" }), later];
         expect(flagged(steps)).toEqual([]);
         expect(codes(steps)).not.toContain("claude_in_decision");
+      });
+
+      it("P1 e P2: chi decide di Claude in un «chiedi» dentro un ramo o un giro", () => {
+        const when = { left: { ref: "task.titolo" }, op: "is", right: { value: "X" } } as const;
+        const byClaude = { ...ask, id: "dC", who: { personRef: "chi" } } as Step;
+        const cite = rec({ decision: "{{decisione.risposta}}" });
+        const branch: Step = { id: "co", kind: "condition", when, then: [picks, byClaude], else: [] };
+        expect(flagged([ask, branch, cite])).toEqual(["2"]);
+        const loop = { id: "rp", kind: "repeatUntil", max: 3, until: when, steps: [cite, picks, byClaude], onLimit: [] } as Step;
+        expect(flagged([ask, loop])).toEqual(["1/repeat[0]/0"]);
       });
 
       it("chi decide dal flusso e testi fissi: niente da approvare", () => {

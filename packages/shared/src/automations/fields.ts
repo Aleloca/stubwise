@@ -1,4 +1,4 @@
-import type { AutomationFlow, AutomationSource, DataField, Step } from "./types.js";
+import type { AutomationFlow, AutomationSource, DataField, FieldInit, Step } from "./types.js";
 import {
   DECISION_FIELDS,
   FIND_OUTPUT_FIELDS,
@@ -207,27 +207,25 @@ export function passThrough(step: Step): { root: string; texts: string[]; picks:
 }
 
 /**
- * I passi che girano PRIMA di quello al percorso `path` (review della #227):
- * a ogni livello i fratelli precedenti e il passo che contiene, come
- * `scopeAt`, più i «chiedi una decisione» annidati in quei passi.
- * - `steps`: TUTTI, ogni «chiedi» compreso. Servono a seguire i dati di Claude
- *   attraverso i passi: una task creata dalla risposta di un «chiedi» con una
- *   domanda di Claude resta di Claude anche se dopo c'è un altro «chiedi».
+ * I passi che girano PRIMA di quello al percorso `path` (review della #227).
+ * - `steps`: TUTTO ciò che può girare prima, senza inseguire la precisione:
+ *   l'intero sottoalbero di ogni fratello precedente (un ramo può essere
+ *   stato preso), a ogni livello, i passi che contengono e, per un giro fra
+ *   loro, l'INTERO corpo (gira già nel giro prima). Servono a seguire i dati
+ *   di Claude: una task creata dalla risposta di un «chiedi» con una domanda
+ *   di Claude resta di Claude anche se dopo c'è un altro «chiedi».
  * - `lastAsks`: i «chiedi» che possono aver scritto per ULTIMI `decisione`
- *   (tutti scrivono la stessa radice): l'ultimo fratello precedente, più
- *   quelli annidati dopo di lui (un ramo può essere stato preso) e, in un giro,
- *   tutti quelli del corpo (il giro prima). Servono SOLO a `decisione.*`
- *   citata direttamente dal passo.
+ *   (tutti scrivono la stessa radice): l'ultimo fratello che è un «chiedi», più
+ *   tutti quelli dei sottoalberi dei fratelli dopo di lui e, in un giro, tutti
+ *   quelli del corpo. Servono SOLO a `decisione.*` citata direttamente.
  */
 export function reachingSteps(steps: Step[], path: string): { steps: Step[]; lastAsks: Step[] } {
   const out: Step[] = [];
   let lastAsks: Step[] = [];
-  const nestedAsks = (s: Step) =>
+  const subtree = (s: Step) =>
     visitSteps([s], (x) => {
-      if (x.kind === "askDecision") {
-        lastAsks.push(x);
-        if (x !== s) out.push(x);
-      }
+      out.push(x);
+      if (x.kind === "askDecision" && x !== s) lastAsks.push(x);
     });
   let list: Step[] | null = steps;
   let step: Step | null = null;
@@ -235,21 +233,36 @@ export function reachingSteps(steps: Step[], path: string): { steps: Step[]; las
     if (list) {
       const i = Number(seg);
       for (const s of list.slice(0, i)) {
-        out.push(s);
         if (s.kind === "askDecision") lastAsks = [s];
-        else nestedAsks(s);
+        subtree(s);
       }
       step = list[i] ?? null;
       if (!step) break;
       list = null;
     } else {
-      out.push(step!);
-      if (step!.kind === "forEach" || step!.kind === "repeatUntil") nestedAsks(step!);
+      if (step!.kind === "forEach" || step!.kind === "repeatUntil") subtree(step!);
+      else out.push(step!);
       list = childList(step!, seg);
       if (!list) break;
     }
   }
   return { steps: out, lastAsks };
+}
+
+/**
+ * I testi che un passo SCRIVE in una task (review della #227, D1): titolo,
+ * descrizione, date e valori di «crea task» (anche senza nome), date e valori
+ * di «aggiorna task». Una task scritta con un testo di Claude e poi ritrovata
+ * da «trova task» porta quel testo: le uscite del «trova task» sono di Claude.
+ */
+export function taskTexts(step: Step): string[] {
+  const tpl = (t: string | null | undefined) => (t ? [...t.matchAll(/\{\{\s*([^}]+?)\s*\}\}/g)].map((m) => m[1]!) : []);
+  const keys = (...ks: (string | null | undefined)[]) => ks.filter((k): k is string => !!k && k.trim() !== "");
+  const values = (fields: FieldInit[] | undefined) => (fields ?? []).flatMap((f) => ("person" in f ? [] : tpl(f.value)));
+  if (step.kind === "createTask")
+    return [...tpl(step.title), ...tpl(step.description), ...keys(step.startDate?.from, step.dueDate?.from), ...values(step.fields)];
+  if (step.kind === "updateTask") return [...keys(step.startDate?.from, step.dueDate?.from), ...values(step.fields)];
+  return [];
 }
 
 /** I campi dell'elemento di un `forEach`, col prefisso `as` (R-J3). */

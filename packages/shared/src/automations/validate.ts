@@ -16,6 +16,7 @@ import {
   childLists,
   passThrough,
   reachingSteps,
+  taskTexts,
   scopeAt,
   triggerFields,
   visitSteps,
@@ -564,6 +565,10 @@ function checkNoClaude(step: Extract<Step, { kind: "recordDecision" }>, path: st
     for (const s of context) {
       let root: string | null = null;
       if (s.kind === "forEach" && !blank(s.as) && isClaude(s.list)) root = s.as;
+      // Review della #227, D1: una task scritta prima con un testo di Claude
+      // può essere quella che «trova task» ritrova nel database. Conservativo:
+      // allora le uscite del «trova task» sono di Claude.
+      else if (s.kind === "findTask" && !blank(s.as) && context.some((w) => taskTexts(w).some(isClaude))) root = s.as.trim();
       else {
         const p = passThrough(s);
         if (p && p.texts.some(isClaude)) root = p.root;

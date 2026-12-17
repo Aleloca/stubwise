@@ -524,13 +524,22 @@ della v1), migrazione 0273.
   l'approvazione (sotto). La divisione sta in `passThrough` (`texts` e
   `picks`); le scelte di Claude da dati fidati stanno in un insieme a sé della
   tinta, non in `taintedKeys`: non vengono da fuori e non nascondono niente a
-  chi guarda una run. Contano solo i passi che girano PRIMA (`reachingSteps`,
-  review della #227), tutti: una task creata dalla risposta di un «chiedi» di
-  Claude resta di Claude anche se dopo c'è un altro «chiedi». Solo
-  `decisione.*` citata DIRETTAMENTE dal passo vale la risposta dell'ultimo
-  «chiedi» prima (`lastAsks`: l'ultimo, più quelli annidati dopo di lui, ché un
-  ramo può essere stato preso, e in un giro tutti quelli del corpo, il giro
-  prima). Conservativo e accettato (review della #227): un valore di un campo
+  chi guarda una run. Contano i passi che POSSONO girare prima
+  (`reachingSteps`, review della #227), senza inseguire la precisione: l'intero
+  sottoalbero di ogni fratello precedente a ogni livello (un ramo può essere
+  stato preso), i passi che contengono e, per un giro, l'intero corpo (gira
+  già nel giro prima). Una task creata dalla risposta di un «chiedi» di Claude
+  resta di Claude anche se dopo c'è un altro «chiedi». Solo `decisione.*`
+  citata DIRETTAMENTE dal passo vale la risposta dell'ultimo «chiedi» prima
+  (`lastAsks`: l'ultimo, più quelli nei sottoalberi dei fratelli dopo di lui e,
+  in un giro, tutti quelli del corpo). Accettato, conservativo: una radice
+  ricavata da `decisione` resta di Claude anche quando, all'esecuzione, la
+  risposta che legge è quella di un «chiedi» fisso venuto dopo quello di
+  Claude. **Il passaggio dal database** (review della #227, D1): se prima di
+  un «trova task» può girare un «crea task» (anche senza nome) o un «aggiorna
+  task» che scrive un TESTO di Claude (titolo, descrizione, date, valori), la
+  task trovata può essere quella: le uscite del «trova task» sono di Claude
+  (`taskTexts`). Conservativo e accettato (review della #227): un valore di un campo
   personalizzato di «crea task» è un TESTO anche quando il campo è
   un'azienda, quindi un'azienda scelta da Claude lì dà `claude_in_decision`,
   non l'approvazione.
