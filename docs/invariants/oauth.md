@@ -1,0 +1,116 @@
+# «Accedi con Stubwise»: le app esterne OAuth (17 dic 2026)
+
+Sviluppo prodotti, fetta 6 (design §H di
+`docs/plans/2026-12-14-sviluppo-prodotti-design.md`, piano
+`docs/plans/2026-12-17-sviluppo-prodotti-6-accedi-plan.md`). Migrazione
+`packages/db/drizzle/0274_oauth_apps.sql`, scope `packages/db/src/oauth-scope.ts`
+e `member-permissions.ts`, autenticazione `findOAuthUser` in
+`apps/server/src/auth/session.ts`, fail-closed e superficie in
+`apps/server/src/auth/access.ts`, flusso `apps/server/src/services/oauth.ts` e
+`apps/server/src/routes/oauth.ts`, guida `apps/docs/src/content/docs/api/sign-in.md`.
+
+Il modello: un'app esterna CONFIDENZIALE (segreto + PKCE S256), registrata da
+chi ha `oauth_apps.manage`, fa entrare una persona e chiama l'API COME LEI. Il
+token d'accesso (`stw_oat_…`, 1 ora) e il refresh (`stw_ort_…`, a rotazione, 30
+giorni senza uso) nascono da un codice monouso (`stw_occ_…`, 2 minuti) che si
+emette solo da una sessione completa del browser.
+
+## Il token non può più della persona, e solo nei progetti dello scope
+
+- **Lo scope è `progetti dell'app ∩ progetti consentiti`**, calcolato a OGNI
+  richiesta in `findOAuthUser`: togliere un progetto all'app vale subito,
+  aggiungerne uno chiede un nuovo consenso (la pagina lo mostra evidenziato).
+- **Si applica alla FONTE**, nei quattro helper di
+  `packages/db/src/member-permissions.ts` (`projectAccessSql`,
+  `projectAccessPermissionsSql`, `projectAccessRowCounts`, `userIsFullAdmin`),
+  più `inOAuthScopeSql` per chi legge a mano le righe di chi guarda. Restringe
+  SOLO le righe della persona che agisce: destinatari, assegnabili, chi vede un
+  progetto restano quelli di sempre.
+- **Lo scope si legge pigramente** (un `SQLWrapper`: `getSQL()` gira quando
+  Drizzle costruisce la query), quindi vale anche per un pezzo di SQL scritto
+  fuori dalla richiesta, come la costante `projectAccessRowCounts`. Nessuna
+  query preparata (`.prepare()`) usa gli helper.
+- **Lo store si apre con `run`, mai con `enterWith`** (hook `onRequest`,
+  `auth/oauth-scope-store.ts`); `requireAuth` lo RIEMPIE. Un test sul
+  sorgente vieta `enterWith` nel server e in `packages/db`; un test prova lo
+  scope dopo più `await`, in un `setImmediate`, dentro `db.transaction`, in una
+  risposta in streaming e con richieste concorrenti di app diverse.
+- **Fail-closed in UN punto**: `assertOAuthScope` (access.ts). Un `SessionUser`
+  con `oauthAppId` senza il SUO scope nel contesto lancia
+  `OAuthScopeLostError` (500 `oauth_scope_missing`), mai i permessi pieni della
+  persona. La chiamano l'hook d'accesso e `projectPermissionsFor`,
+  `visibleProjectIds`, `projectIdsWithPermission`, `projectPermissionsMap`.
+- **Nessun permesso d'istanza**, nemmeno per un full admin: `instancePermissions`
+  è vuoto e `role` è `member` (un `role === "admin"` vecchio non apre nulla). Il
+  full admin è membro implicito con tutti i permessi di progetto SOLO dentro lo
+  scope; fuori, `userIsFullAdmin(sé)` è falso.
+- **Superficie pubblica**: il token chiama solo `isPublicRoute` (come una
+  chiave), altrimenti 403 `oauth_not_allowed`, prima della riconferma. Non ha
+  `sessionId` né `patId`: la riconferma non è mai soddisfatta,
+  `requireBrowserOrConfirmedDesktop` dà `session_required`, la cassaforte resta
+  chiusa, nessun token conia altri token.
+- **Il worker non apre mai lo scope**, ed è voluto (lavora per persone e
+  automazioni): un test sul sorgente lo tiene.
+- **Due reti**: il registro delle rotte pubbliche
+  (`auth/oauth-scope-registry.test.ts`: token ammesso solo su A, B invisibile in
+  ogni rotta `project`, `instance` e `user`, elenchi, conteggi e persone
+  comprese, per un membro e per un full admin; col PAT la stessa persona vede
+  B) e l'elenco chiuso di chi legge `project_access` direttamente
+  (`auth/project-access-readers.test.ts`, ognuno col motivo). Chi aggiunge una
+  rotta pubblica la vede entrare da sola nel registro; chi legge la vista a
+  mano finisce nell'elenco, e se legge le righe di chi guarda usa
+  `inOAuthScopeSql`.
+
+## Il consenso, i codici e i token
+
+- **Il codice nasce solo da una sessione COMPLETA del browser** (né un PAT, né
+  una chiave, né il token di un'app, né una sessione parziale), al clic su
+  «Allow»; il PRIMO consenso, o uno con progetti nuovi, chiede la riconferma
+  (`partialReauth`). Un consenso già dato salta la schermata e la riconferma
+  (decisione del maintainer). La pagina mostra SOLO i progetti che la persona
+  vede; non c'è una scelta per progetto (v1).
+- **Nessun rimando a un indirizzo non registrato**: `client_id` ignoto,
+  `redirect_uri` diverso (confronto ESATTO) o app disattivata → l'errore sulla
+  pagina. «Annulla» torna con `access_denied` e lo `state`.
+- **Il codice si brucia PRIMA dei controlli** (client, URI, verifier), con un
+  UPDATE guardato: un tentativo sbagliato non se ne concede un secondo.
+- **Rotazione del refresh**: ogni uso emette accesso e refresh nuovi e spegne
+  l'accesso vecchio della famiglia. Il **riuso** di un refresh già usato (o due
+  rinnovi in parallelo: uno solo vince l'UPDATE guardato) revoca la FAMIGLIA,
+  scrive `oauth_refresh_reuse` nel registro di sicurezza e avvisa la persona
+  (`security.alert`).
+- **Solo hash nel DB** (`hashServerKey`) di segreto, codici e token; il segreto
+  esce una volta (creazione, rigenerazione, con la riconferma). Prefissi
+  distinti: `requireAuth` sceglie la via dal prefisso, e ogni `Bearer stw_o…`
+  che non è un accesso valido è 401, MAI il cookie.
+- **Revoche**: la persona scollega (Preferenze → Connected apps); l'admin
+  disattiva (i token sono rifiutati finché è disattivata), rigenera il segreto
+  (il vecchio smette subito) o fa uscire tutti (consensi e token). Cambio e
+  reset della password, azzeramento del secondo fattore e disattivazione
+  revocano i token e cancellano i codici aperti (`revokeUserOAuthTokens`, da
+  `revokeMobilePats`, `resetSecondFactor`, `deactivateUser`); il CONSENSO resta.
+- **Le app non si eliminano**: la storia deve poterne dire il nome.
+- **L'endpoint dei token è una PORTA** (`credentialDoor`, elenco chiuso di
+  `route-access.test.ts`), con un bucket per IP SUO (120 al minuto,
+  `oauthTokenRateLimit`): il backend di un'app rinnova i token di molte persone
+  dallo stesso IP. Il tetto delle richieste API è per app (default 600 al
+  minuto, in memoria per processo, come le chiavi).
+- **Gli errori dell'endpoint dei token** portano la coppia RFC
+  (`error`, `error_description`) e quella di Stubwise (`code`, `message`), con
+  `Cache-Control: no-store`.
+
+## «via <app>»
+
+- Una colonna NUOVA, `via_oauth_app_id`, sulle sei tabelle di `via_client`
+  (`comments`, `ticket_events`, `decision_requests`, `project_decisions`,
+  `change_log`, `milestone_events`), di DEFAULT dalla variabile di transazione
+  `stubwise.via_oauth_app_id` che imposta SOLO il server
+  (`withViaClientTransactions`), più `recordChange` e la correzione di una
+  decisione esplicite. `via_client` resta `claude_code`: un valore nuovo lì
+  manderebbe in 500 un server vecchio sulla storia, e il registro è
+  append-only.
+- Il nome si DERIVA a lettura (`viaApp: { id, name } | null`, una sottoquery
+  correlata in `services/via-oauth-app.ts`): una rinomina vale anche per le
+  righe vecchie. Solo sulle righe di una PERSONA.
+- Limite noto (lo stesso di `via_client`): una scrittura su quelle tabelle
+  fuori da una transazione, e non dal registro, non porta il segno.

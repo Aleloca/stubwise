@@ -531,3 +531,32 @@ dei tipi del registro di sicurezza (`oauth_consent`, `oauth_revoked`,
 - Nessun segreto, codice o token in log, registro, risposte di elenco,
   notifiche (`PATH_TOKEN_PREFIXES` se un token finisse in un percorso: qui
   no, viaggiano nei corpi).
+
+## Note di esecuzione (17 dic 2026)
+
+Dove il codice si è scostato dal testo sopra, e perché:
+
+- **Le azioni MCP sono in camelCase** (`oauthApps.list`, `oauthGrants.revoke`…):
+  il test di parità vuole `^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$`.
+- **`POST /api/oauth/token` non dichiara `config.mcp`**: una porta
+  (`credentialDoor`) è fuori dal registro dell'MCP da sola.
+- **Le tabelle di «via <app>» sono SEI**: anche `milestone_events` (0268) ha
+  `via_client`.
+- **`inOAuthScopeSql`**, un quinto pezzo pigro accanto ai quattro helper, per
+  chi legge a mano le righe di CHI GUARDA (`people-known.ts`, `routes/users.ts`,
+  `mail-recipients.ts`, il Project Lead di `services/closures.ts`): il test di
+  registro, con una persona che sta solo in B fra le tracce, ha trovato
+  `GET /api/users` che la mostrava.
+- **`role` del token è `member`**: `users.role` (derivato) diceva `admin` per un
+  full admin, e un lettore vecchio di `role === "admin"` avrebbe aperto porte.
+- **Nessun preset cambia**: il preset Admin È il full admin, che ha ogni
+  permesso d'istanza in modo implicito (come `api_keys.manage`).
+- **L'endpoint dei token ha un bucket per IP suo** (120 al minuto): quello di
+  `/login` (10 al minuto) fermerebbe il backend di un'app che rinnova i token
+  di molte persone.
+- **La pagina del consenso** è `/#/oauth/authorize` (instradamento con
+  l'hash): la guida lo dice.
+- **Rollback**: il registro delle modifiche del server di prima filtra i tipi
+  ignoti; il registro di sicurezza no, quindi la voce del deploy-log toglie le
+  righe dei tre tipi nuovi prima della discesa.
+
