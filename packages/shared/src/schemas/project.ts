@@ -871,6 +871,10 @@ export const decisionSourceSchema = z.enum([
   // «Sembra fatta: chiudere?». Testo da template (`decision.closure.*`); una
   // chiusura AUTOMATICA non entra mai nel registro, perché nessuno l'ha decisa.
   "closure",
+  // Sviluppo prodotti, fetta 4.2 (D11): il passo «registra decisione» di
+  // un'automazione. Testi dai modelli scritti da una persona, mai da un passo
+  // di Claude (`claude_in_decision`); «ha deciso» è chi ha risposto (P4).
+  "automation",
 ]);
 export type DecisionSource = z.infer<typeof decisionSourceSchema>;
 
