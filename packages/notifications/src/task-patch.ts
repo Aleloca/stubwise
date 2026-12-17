@@ -138,7 +138,11 @@ export async function applyTaskPatch(
   actorId: string,
   current: Ticket,
   patch: TaskPatch,
-  opts: { notifyPlanning?: boolean } = {},
+  opts: {
+    notifyPlanning?: boolean;
+    /** Sviluppo prodotti, fetta 4.2 (D12): la modifica la fa un'automazione; la storia lo dice («via automazione»). */
+    automationRunId?: string;
+  } = {},
 ): Promise<Ticket> {
   const updates = updatesFor(current, patch);
   if (Object.keys(updates).length === 0) return current;
@@ -176,7 +180,8 @@ export async function applyTaskPatch(
   // Il tipo di task del progetto nella storia (D4): sul `type_changed`, anche quando lo azzera il trigger.
   await addTaskTypeChange(tx, current, updated!, events);
   if (events.length > 0) {
-    await tx.insert(ticketEvents).values(events.map((e) => ({ ...e, ticketId: current.id, actorId })));
+    const via = opts.automationRunId ? { automationRunId: opts.automationRunId } : {};
+    await tx.insert(ticketEvents).values(events.map((e) => ({ ...e, payload: { ...e.payload, ...via }, ticketId: current.id, actorId })));
   }
   // Assegnare resta permesso anche a chi non vede la task (lo dice
   // `assigneeWithoutAccess`), ma un follower riceve solo ciò che vede.

@@ -7,6 +7,7 @@ import {
   automations,
   automationSources,
   automationVersions,
+  decisionRequests,
   googleAccounts,
   mailOutgoing,
   type Db,
@@ -469,6 +470,7 @@ async function control(turn: Turn, input: ControlInput): Promise<void> {
         ? { outcome: "cancelled", byId: input.byId, reason: "Progetto archiviato.", why: { code: "projectArchived" } }
         : { outcome: "cancelled", byId: input.byId, reason: "Esecuzione annullata.", why: { code: "cancelledBy" } });
       await setRun(turn, { status: "cancelled", error: archived ? "project_archived" : "cancelled", pending: null, endedAt: new Date(), cursor: { ...cursorOf(turn.run), inFlight: null } });
+      await withdrawOpenDecisions(turn.deps.db, turn.run.id);
       // Un'email ancora in coda non parte più (una già in invio non si ferma: è nelle mani di Gmail).
       await turn.deps.db.update(mailOutgoing).set({ state: "cancelled" }).where(and(eq(mailOutgoing.automationRunId, turn.run.id), eq(mailOutgoing.state, "queued")));
       return;
@@ -705,8 +707,12 @@ async function commitIn(turn: Turn, r: EngineStep): Promise<void> {
   const waitStep = st.status === "waiting_event" && aw?.kind === "wait" ? stepAt(turn.flow.steps, aw.path) : null;
   const waiting =
     waitStep?.kind === "wait" && aw?.kind === "wait"
-      ? { ...(await waitingTargets(db, turn.run.id, waitStep)), dueAt: new Date(aw.until) }
-      : { waitingThread: null, waitingTicketId: null };
+      ? { ...(await waitingTargets(db, turn.run.id, waitStep)), waitingDecisionId: null, dueAt: new Date(aw.until) }
+      : st.status === "waiting_event" && aw?.kind === "decision"
+        ? // Sviluppo prodotti, fetta 4.2 (P3): nessuna scadenza. `due_at` a NULL, o un valore vecchio la
+          // farebbe riprendere a ogni giro (`claimRuns`); la muove solo la sveglia della decisione.
+          { waitingThread: null, waitingTicketId: null, waitingDecisionId: aw.decisionId || null, dueAt: null }
+        : { waitingThread: null, waitingTicketId: null, waitingDecisionId: null };
   const [updated] = await db
     .update(automationRuns)
     .set({
@@ -722,6 +728,8 @@ async function commitIn(turn: Turn, r: EngineStep): Promise<void> {
     .where(eq(automationRuns.id, turn.run.id))
     .returning();
   turn.run = updated!;
+  // Sviluppo prodotti, fetta 4.2 (D10): finita, fallita o annullata con una decisione aperta, la ritira.
+  if (terminal) await withdrawOpenDecisions(db, turn.run.id);
   if (st.status === "waiting_approval" && pending) {
     // R-J11: nessuno può approvare → fallisce, e il proprietario lo sa.
     if (pending.approverIds.length === 0) return failWith(turn, "no_approver", NO_APPROVER_REASON, NO_APPROVER_WHY);
@@ -735,6 +743,18 @@ async function commitIn(turn: Turn, r: EngineStep): Promise<void> {
     // F2-4 = a: la casella del proprietario non è più utilizzabile → in pausa, come D5.
     if (st.error && MAILBOX_LOST.has(st.error)) await pauseForLostPermission(turn, "mailbox_lost");
   }
+}
+
+/**
+ * Ritira le richieste di decisione ancora aperte di un'esecuzione finita (D10),
+ * DOPO averne scritto lo stato: la sveglia del DB (0273) tace su un'esecuzione
+ * finita, quindi il ritiro non rimette niente in coda.
+ */
+export async function withdrawOpenDecisions(db: Db, runId: string): Promise<void> {
+  await db
+    .update(decisionRequests)
+    .set({ withdrawnAt: new Date() })
+    .where(and(eq(decisionRequests.automationRunId, runId), isNull(decisionRequests.answeredAt), isNull(decisionRequests.withdrawnAt)));
 }
 
 async function pauseForLostPermission(turn: Turn, reason: "owner_lost_permission" | "mailbox_lost" = "owner_lost_permission"): Promise<void> {
@@ -822,6 +842,7 @@ async function failWith(turn: Turn, error: string, reason: string, why: ReasonCo
     .where(eq(automationRuns.id, turn.run.id))
     .returning();
   turn.run = updated!;
+  await withdrawOpenDecisions(turn.deps.db, turn.run.id);
   await notifyOwner(turn, "automation.failed");
 }
 

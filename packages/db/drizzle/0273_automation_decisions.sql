@@ -31,7 +31,8 @@ ALTER TABLE "project_decisions" ADD CONSTRAINT "project_decisions_source_chk" CH
 -- la risposta, viene ritirata o sparisce (la task eliminata la porta via in
 -- cascata) mette l'input `event` della decisione nella coda dell'esecuzione.
 -- Vale per ogni porta (app, API, MCP) senza che il server tocchi il motore.
--- Se l'esecuzione non c'è più (la stessa cascata) non scrive niente.
+-- Se l'esecuzione non c'è più (la stessa cascata), o è già finita (l'esecutore
+-- ritira la decisione aperta DOPO averla chiusa), non scrive niente.
 CREATE FUNCTION "decision_requests_wake_run"() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
 	r record;
@@ -47,7 +48,10 @@ BEGIN
 		r := NEW;
 		answered := NEW."answered_at" IS NOT NULL;
 	END IF;
-	IF NOT EXISTS (SELECT 1 FROM "automation_runs" WHERE "id" = r."automation_run_id") THEN
+	IF NOT EXISTS (
+		SELECT 1 FROM "automation_runs"
+		WHERE "id" = r."automation_run_id" AND "status" NOT IN ('done', 'failed', 'cancelled')
+	) THEN
 		RETURN NULL;
 	END IF;
 	INSERT INTO "automation_run_inputs" ("run_id", "input", "by_id")

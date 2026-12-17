@@ -98,6 +98,14 @@ describe("migrazione 0273: la sveglia della decisione", () => {
     expect((await t.db.select().from(automationRunInputs)).length).toBe(before);
   });
 
+  it("niente per un'esecuzione già finita (la decisione si ritira dopo la fine)", async () => {
+    const run = await newRun();
+    const id = await askFor(run);
+    await t.db.update(automationRuns).set({ status: "cancelled" }).where(eq(automationRuns.id, run));
+    await t.db.update(decisionRequests).set({ withdrawnAt: new Date() }).where(eq(decisionRequests.id, id));
+    expect(await inputsOf(run)).toEqual([]);
+  });
+
   it("`waiting_decision_id` torna NULL se la decisione sparisce", async () => {
     const run = await newRun();
     const id = await askFor(run);
