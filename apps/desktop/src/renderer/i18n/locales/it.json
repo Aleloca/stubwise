@@ -11228,7 +11228,8 @@
         "title": "Non puoi entrare in questa app",
         "invalid_client": "Stubwise non conosce quest'app.",
         "invalid_redirect_uri": "Quest'app non è registrata per tornare a quell'indirizzo.",
-        "app_disabled": "Un admin ha disattivato quest'app."
+        "app_disabled": "Un admin ha disattivato quest'app.",
+        "reauth_required": "Conferma che sei tu per far entrare l'app, poi riprova."
       },
       "consent": {
         "title": "{{app}} vuole agire come te",
@@ -15270,7 +15271,8 @@
       "projects": "Progetti in cui l'app può agire",
       "cancel": "Annulla",
       "save": "Salva",
-      "create": "Crea"
+      "create": "Crea",
+      "rate": "Richieste al minuto"
     },
     "secret": {
       "title": "Segreto del client",
@@ -15283,7 +15285,8 @@
       "nameTaken": "Un'app attiva ha già questo nome.",
       "redirectUri": "Ogni indirizzo di ritorno dev'essere https (o http su localhost), senza frammento.",
       "projects": "Scegli almeno un progetto.",
-      "failed": "Qualcosa è andato storto. Riprova."
+      "failed": "Qualcosa è andato storto. Riprova.",
+      "rateLimit": "Il tetto va da 1 a 6000 richieste al minuto."
     }
   }
 }

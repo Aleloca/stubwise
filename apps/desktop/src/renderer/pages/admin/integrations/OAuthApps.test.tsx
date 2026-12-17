@@ -1,5 +1,6 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createMemoryHistory } from "@tanstack/react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { canSeeAdminSection } from "../../../data/adminSections";
 import { resetApi, setLatency } from "../../../data/api";
@@ -29,6 +30,7 @@ afterEach(() => {
   cleanup();
   resetApi();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 async function confirmItsYou(user: ReturnType<typeof userEvent.setup>) {
@@ -194,3 +196,81 @@ describe("la pagina del consenso", () => {
     expect(state.instance.oauthGrants).toHaveLength(0);
   });
 });
+
+describe("la pagina del consenso: review della #226 (rilievi 6, 7, 9, 10, 11, 12)", () => {
+  const raw = (state: string) =>
+    `/oauth/authorize?client_id=stw_oci_prova&redirect_uri=${encodeURIComponent(REDIRECT)}&response_type=code&code_challenge=${"a".repeat(43)}&code_challenge_method=S256&state=${encodeURIComponent(state)}`;
+  const consented = () =>
+    state.instance.oauthGrants.push({ appId: "oauth-app-prova", personId: LAURA, projectIds: [AUD], createdAt: "2026-12-17T10:00:00.000Z", revokedAt: null, lastUsedAt: null });
+
+  for (const value of ["1734451200", '"abc"', "true", "null"]) {
+    it(`lo state ${value} torna all'app così com'è, e una volta sola`, async () => {
+      const assign = vi.fn();
+      vi.stubGlobal("location", { ...window.location, assign });
+      seedApp();
+      consented();
+      renderRoute(raw(value), LAURA);
+      await waitFor(() => expect(assign).toHaveBeenCalled());
+      await new Promise((r) => setTimeout(r, 50));
+      expect(assign).toHaveBeenCalledTimes(1);
+      expect(new URL(assign.mock.calls[0]![0] as string).searchParams.get("state")).toBe(value);
+    });
+  }
+
+  it("la query prima del frammento (`/?…#/oauth/authorize`) vale come quella della rotta", async () => {
+    const assign = vi.fn();
+    const query = raw("prima-del-frammento").split("?")[1]!;
+    vi.stubGlobal("location", { ...window.location, search: `?${query}`, assign });
+    seedApp();
+    consented();
+    renderRoute("/oauth/authorize", LAURA);
+    await waitFor(() => expect(assign).toHaveBeenCalledTimes(1));
+    expect(new URL(assign.mock.calls[0]![0] as string).searchParams.get("state")).toBe("prima-del-frammento");
+  });
+
+  it("un rimando che il browser rifiuta mostra un errore, non «Going back to the app…»", async () => {
+    const assign = vi.fn(() => {
+      throw new Error("bloccato");
+    });
+    vi.stubGlobal("location", { ...window.location, assign });
+    seedApp();
+    consented();
+    renderRoute(raw("s"), LAURA);
+    expect(await screen.findByRole("heading", { name: "Stubwise didn't answer" })).toBeInTheDocument();
+  });
+
+  it("nel desktop impacchettato la rotta del consenso non c'è; nel browser e nel prototipo sì", async () => {
+    const hasConsent = async () => {
+      vi.resetModules();
+      const { createAppRouter } = await import("../../../router");
+      const router = createAppRouter(createMemoryHistory({ initialEntries: ["/"] }));
+      return Object.values(router.routesById).some((r) => (r as { fullPath?: string }).fullPath === "/oauth/authorize");
+    };
+    try {
+      vi.stubEnv("VITE_STUBWISE_BUILD", "app");
+      vi.stubEnv("VITE_STUBWISE_TARGET", "electron");
+      expect(await hasConsent()).toBe(false);
+      vi.stubEnv("VITE_STUBWISE_TARGET", "web");
+      expect(await hasConsent()).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
+  it("il dialogo dell'admin modifica il tetto delle richieste", async () => {
+    seedApp();
+    const user = userEvent.setup();
+    renderRoute("/admin/oauth-apps", ROBERTA);
+    const row = within(await screen.findByRole("list", { name: "OAuth apps" })).getByRole("listitem", { name: "App di esempio" });
+    await user.click(within(row).getByRole("button", { name: "Edit App di esempio" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit App di esempio" });
+    const rate = within(dialog).getByLabelText("Requests a minute");
+    await user.clear(rate);
+    await user.type(rate, "120");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await confirmItsYou(user);
+    await waitFor(() => expect(state.instance.oauthApps[0]!.rateLimitPerMinute).toBe(120));
+  });
+});
+

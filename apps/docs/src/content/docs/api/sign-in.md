@@ -17,6 +17,11 @@ An app token is never more than the person:
   management), even for a full admin;
 - it calls only the **public API** (the same routes as an [API key](/docs/api/keys/)):
   anything else answers `403 oauth_not_allowed`;
+- it never reaches the person's **personal content** — mail, calendar, Google
+  Drive and its links, saved filters, sessions outside a project: `403
+  oauth_personal_content` (in search, the mail part is simply left out);
+- it **reads automations but never changes or runs them**: `403
+  oauth_automation_not_allowed`;
 - it never opens the Vault, never satisfies a "confirm it's you" and never
   creates other tokens.
 
@@ -47,17 +52,22 @@ until it is enabled again), make a **new secret** (the old one stops at once) or
 
 Create a random `code_verifier` (43–128 characters of `A–Z a–z 0–9 - . _ ~`) and
 its challenge, `BASE64URL(SHA-256(code_verifier))` without padding, plus a
-random `state`. Then open:
+random `state` (**required**). Then send the browser to the authorization
+endpoint, `https://<instance>/oauth/authorize`, with the parameters in the
+query, each one URL-encoded (`redirect_uri` especially):
 
 ```
-https://<instance>/#/oauth/authorize
+https://<instance>/oauth/authorize
   ?client_id=stw_oci_…
-  &redirect_uri=https://app.example.com/callback
+  &redirect_uri=https%3A%2F%2Fapp.example.com%2Fcallback
   &response_type=code
   &code_challenge=<challenge>
   &code_challenge_method=S256
   &state=<state>
 ```
+
+Stubwise forwards the query, untouched, to its consent page
+(`/#/oauth/authorize?…`); `state` comes back to you exactly as you sent it.
 
 The person signs in to Stubwise if needed (with their second factor), then sees
 the app name, the projects it asks for (only the ones they can see) and where

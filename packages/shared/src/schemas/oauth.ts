@@ -99,11 +99,18 @@ export const oauthAppViewSchema = z.object({
 });
 export type OAuthAppView = z.infer<typeof oauthAppViewSchema>;
 
+/**
+ * Il corpo di creazione e modifica: lo schema lascia passare, le REGOLE le
+ * controlla il servizio coi loro codici (`invalid_name`,
+ * `invalid_redirect_uri`, `empty_projects`, `invalid_rate_limit`), così la UI
+ * li dice uno per uno invece di un `FST_ERR_VALIDATION` generico (review della
+ * #226, rilievo 8). Restano solo i tetti di forma.
+ */
 export const oauthAppCreateSchema = z.object({
-  name: z.string().trim().min(1).max(80),
-  redirectUris: z.array(oauthRedirectUriSchema).min(1).max(OAUTH_REDIRECT_URIS_MAX),
-  projectIds: z.array(z.uuid()).min(1).max(500),
-  rateLimitPerMinute: z.number().int().min(1).max(OAUTH_RATE_LIMIT_MAX).optional(),
+  name: z.string().max(500),
+  redirectUris: z.array(z.string().max(2000)).max(50),
+  projectIds: z.array(z.uuid()).max(500),
+  rateLimitPerMinute: z.number().int().optional(),
 });
 export type OAuthAppCreateInput = z.input<typeof oauthAppCreateSchema>;
 export const oauthAppUpdateSchema = oauthAppCreateSchema.partial();

@@ -66,7 +66,7 @@ import { customFieldRoutes } from "./routes/custom-fields.js";
 import { customFieldValueRoutes } from "./routes/custom-field-values.js";
 import { apiKeyRoutes } from "./routes/api-keys.js";
 import { apiKeyWebhookRoutes } from "./routes/api-key-webhooks.js";
-import { oauthAppRoutes, oauthGrantRoutes, oauthRoutes } from "./routes/oauth.js";
+import { oauthAppRoutes, oauthAuthorizeRedirectRoutes, oauthGrantRoutes, oauthRoutes } from "./routes/oauth.js";
 import { apiInternal, markMcpClientRoutes } from "./api/public-surface.js";
 import { defaultPublicHttpsDeps, type PublicHttpsDeps } from "@stubwise/notifications";
 import { deprecationHeaders } from "./api/deprecation.js";
@@ -1059,6 +1059,7 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   void app.register(oauthRoutes, { prefix: "/api/oauth", rateLimit: opts.oauthTokenRateLimit ?? { max: 120, timeWindow: "1 minute" } });
   void app.register(apiInternal("credentials", oauthAppRoutes), { prefix: "/api" });
   void app.register(apiInternal("person", oauthGrantRoutes), { prefix: "/api" });
+  void app.register(oauthAuthorizeRedirectRoutes);
   // Area 9, F5: le rigenerazioni.
   void app.register(projectSecretRoutes, { prefix: "/api" });
   // Area 9, F3: i webhook in uscita.

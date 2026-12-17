@@ -1,3 +1,4 @@
+import { OAUTH_RATE_LIMIT_DEFAULT, OAUTH_RATE_LIMIT_MAX } from "@stubwise/shared";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -36,8 +37,10 @@ function useErrorText() {
     if (r.error === "forbidden") return t("oauthApps.errors.forbidden");
     if (r.error === "not_found") return t("oauthApps.errors.notFound");
     switch (r.reason) {
-      case "name":
+      case "invalid_name":
         return t("oauthApps.errors.name");
+      case "invalid_rate_limit":
+        return t("oauthApps.errors.rateLimit");
       case "name_taken":
         return t("oauthApps.errors.nameTaken");
       case "invalid_redirect_uri":
@@ -152,6 +155,7 @@ function AppDialog({ app, onClose }: { app: OAuthAppView | null; onClose: () => 
   const [name, setName] = useState(app?.name ?? "");
   const [uris, setUris] = useState(app?.redirectUris.join("\n") ?? "");
   const [projectIds, setProjectIds] = useState<string[]>(app?.projects.map((p) => p.id) ?? []);
+  const [rate, setRate] = useState(String(app?.rateLimitPerMinute ?? OAUTH_RATE_LIMIT_DEFAULT));
   const [secret, setSecret] = useState<{ clientId: string; value: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -160,7 +164,13 @@ function AppDialog({ app, onClose }: { app: OAuthAppView | null; onClose: () => 
   async function submit() {
     setError(null);
     setPending(true);
-    const input = { name: name.trim(), redirectUris: uris.split("\n").map((u) => u.trim()).filter(Boolean), projectIds };
+    const input = {
+      name: name.trim(),
+      redirectUris: uris.split("\n").map((u) => u.trim()).filter(Boolean),
+      projectIds,
+      // Un valore che non è un intero lo rifiuta il servizio (`invalid_rate_limit`), con la sua frase.
+      rateLimitPerMinute: Number.isInteger(Number(rate)) ? Number(rate) : -1,
+    };
     const failed = () => ({ ok: false as const, error: "failed" });
     if (app) {
       const r = await reauth(() => update.mutateAsync([app.id, input]), { action: t("oauthApps.editAction", { name: app.name }) }).catch(failed);
@@ -213,6 +223,17 @@ function AppDialog({ app, onClose }: { app: OAuthAppView | null; onClose: () => 
             <textarea id={`${id}-uris`} rows={3} value={uris} onChange={(e) => setUris(e.target.value)} className={inputClass} />
           </DialogField>
           <p className="-mt-2 text-xs text-ink-muted">{t("oauthApps.dialog.redirectHint")}</p>
+          <DialogField label={t("oauthApps.dialog.rate")} htmlFor={`${id}-rate`}>
+            <input
+              id={`${id}-rate`}
+              type="number"
+              min={1}
+              max={OAUTH_RATE_LIMIT_MAX}
+              value={rate}
+              onChange={(e) => setRate(e.target.value)}
+              className={inputClass}
+            />
+          </DialogField>
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-sm font-medium text-ink">{t("oauthApps.dialog.projects")}</legend>
             <ul aria-label={t("oauthApps.dialog.projects")} className="flex max-h-48 flex-col gap-1 overflow-y-auto">

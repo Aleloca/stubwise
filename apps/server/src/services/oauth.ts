@@ -14,6 +14,8 @@ import {
   OAUTH_ACCESS_TTL_SECONDS,
   OAUTH_CODE_TTL_SECONDS,
   OAUTH_RATE_LIMIT_DEFAULT,
+  OAUTH_RATE_LIMIT_MAX,
+  OAUTH_REDIRECT_URIS_MAX,
   OAUTH_REFRESH_IDLE_DAYS,
   type OAuthAppView,
   type OAuthAuthorizeInfo,
@@ -486,9 +488,23 @@ export async function getApp(db: Db | Tx, id: string): Promise<OAuthAppView | nu
 }
 
 function assertRedirectUris(uris: readonly string[]): string[] {
-  const unique = [...new Set(uris)];
-  if (unique.some((u) => !isAllowedRedirectUri(u))) throw new RoleRuleError(400, "invalid_redirect_uri", "A redirect URI is not allowed");
+  const unique = [...new Set(uris.map((u) => u.trim()).filter(Boolean))];
+  if (unique.length === 0 || unique.length > OAUTH_REDIRECT_URIS_MAX || unique.some((u) => !isAllowedRedirectUri(u))) {
+    throw new RoleRuleError(400, "invalid_redirect_uri", "Give 1 to 5 return addresses: https, or http only on localhost, without a fragment");
+  }
   return unique;
+}
+
+/** Le regole che lo schema lascia al servizio (rilievo 8): nome, progetti, tetto. */
+function assertAppFields(input: { name?: string; projectIds?: readonly string[]; rateLimitPerMinute?: number }): void {
+  if (input.name !== undefined) {
+    const name = input.name.trim();
+    if (name.length < 1 || name.length > 80) throw new RoleRuleError(400, "invalid_name", "The name must be 1 to 80 characters");
+  }
+  if (input.projectIds !== undefined && input.projectIds.length === 0) throw new RoleRuleError(400, "empty_projects", "Choose at least one project");
+  if (input.rateLimitPerMinute !== undefined && (input.rateLimitPerMinute < 1 || input.rateLimitPerMinute > OAUTH_RATE_LIMIT_MAX)) {
+    throw new RoleRuleError(400, "invalid_rate_limit", `The limit must be 1 to ${OAUTH_RATE_LIMIT_MAX} requests a minute`);
+  }
 }
 
 /** I progetti di un'app: esistenti e aperti (404 `not_found` altrimenti). */
@@ -511,6 +527,7 @@ export async function createApp(
   actor: Actor,
   input: { name: string; redirectUris: string[]; projectIds: string[]; rateLimitPerMinute?: number },
 ): Promise<{ app: OAuthAppView; clientSecret: string }> {
+  assertAppFields(input);
   const redirectUris = assertRedirectUris(input.redirectUris);
   const clientSecret = generateOAuthValue(OAUTH_CLIENT_SECRET_PREFIX);
   try {
@@ -548,6 +565,7 @@ export async function updateApp(
   id: string,
   patch: { name?: string; redirectUris?: string[]; projectIds?: string[]; rateLimitPerMinute?: number },
 ): Promise<OAuthAppView | null> {
+  assertAppFields(patch);
   const redirectUris = patch.redirectUris ? assertRedirectUris(patch.redirectUris) : undefined;
   try {
     return await db.transaction(async (tx) => {

@@ -11228,7 +11228,8 @@
         "title": "You can't sign in to this app",
         "invalid_client": "Stubwise doesn't know this app.",
         "invalid_redirect_uri": "This app isn't registered to go back to that address.",
-        "app_disabled": "An admin has disabled this app."
+        "app_disabled": "An admin has disabled this app.",
+        "reauth_required": "Confirm it's you to let the app in, then try again."
       },
       "consent": {
         "title": "{{app}} wants to act as you",
@@ -15270,7 +15271,8 @@
       "projects": "Projects the app can act in",
       "cancel": "Cancel",
       "save": "Save",
-      "create": "Create"
+      "create": "Create",
+      "rate": "Requests a minute"
     },
     "secret": {
       "title": "Client secret",
@@ -15283,7 +15285,8 @@
       "nameTaken": "An active app already has this name.",
       "redirectUri": "Each return address must be https (or http on localhost), without a fragment.",
       "projects": "Choose at least one project.",
-      "failed": "Something went wrong. Try again."
+      "failed": "Something went wrong. Try again.",
+      "rateLimit": "The limit must be 1 to 6000 requests a minute."
     }
   }
 }

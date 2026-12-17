@@ -22,18 +22,31 @@ import { BusyLabel, EntryColumn, EntryHeading, ErrorLine } from "./parts";
  *   la persona vede; i nuovi evidenziati), cosa potrà e cosa no, dove si torna.
  *   «Allow» chiede la riconferma; «Cancel» torna all'app con `access_denied`.
  */
-export type OAuthAuthorizeSearch = Partial<Record<keyof OAuthAuthorizeParams, string>>;
+const KEYS = ["client_id", "redirect_uri", "response_type", "code_challenge", "code_challenge_method", "state"] as const;
 
-function parsed(search: OAuthAuthorizeSearch): OAuthAuthorizeParams | null {
-  const r = oauthAuthorizeParamsSchema.safeParse(search);
+/**
+ * I parametri dalla query GREZZA (review della #226, rilievo 6): mai dal
+ * `parseSearch` del router, che trasforma `state=1734451200` in un numero e
+ * `state="abc"` in una stringa senza virgolette. Si legge la query della rotta
+ * (`/#/oauth/authorize?…`) e, se è vuota, quella prima del frammento
+ * (`/?…#/oauth/authorize`, come la scrivono certe librerie OAuth, rilievo 7).
+ */
+export function oauthParamsFromRaw(raw: string): OAuthAuthorizeParams | null {
+  const query = new URLSearchParams(raw.startsWith("?") ? raw.slice(1) : raw);
+  const picked: Record<string, string> = {};
+  for (const key of KEYS) {
+    const value = query.get(key);
+    if (value !== null) picked[key] = value;
+  }
+  const r = oauthAuthorizeParamsSchema.safeParse(picked);
   return r.success ? r.data : null;
 }
 
-export function OAuthAuthorizePage(search: OAuthAuthorizeSearch) {
+export function OAuthAuthorizePage({ rawSearch }: { rawSearch: string }) {
   const { t } = useTranslation();
   const { stage } = useEntryGate();
   const [finishing, setFinishing] = useState(false);
-  const params = parsed(search);
+  const params = oauthParamsFromRaw(rawSearch);
   return (
     <EntryColumn>
       {!params ? (
@@ -57,32 +70,44 @@ function Consent({ params }: { params: OAuthAuthorizeParams }) {
   const decide = useDecideOAuthAuthorize();
   const run = useReauth();
   const [outcome, setOutcome] = useState<"idle" | "leaving" | "failed" | "nothing_changed">("idle");
-  const auto = useRef(false);
+  // Una decisione per pagina (review #226, rilievo 9): il rimando automatico e
+  // il clic non partono due volte, nemmeno se una lettura si rifà.
+  const sent = useRef(false);
 
   async function go(decision: "allow" | "deny") {
-    if (decide.isPending) return;
+    if (sent.current) return;
+    sent.current = true;
     setOutcome("idle");
-    const r = await run(() => decide.mutateAsync({ ...params, decision }), {
-      action: t("entry.oauth.reauthAction", { app: info.data?.ok ? info.data.info.app.name : "" }),
-    });
-    if (r.ok) {
-      setOutcome("leaving");
-      window.location.assign(r.redirectTo);
-      return;
+    try {
+      const r = await run(() => decide.mutateAsync({ ...params, decision }), {
+        action: t("entry.oauth.reauthAction", { app: info.data?.ok ? info.data.info.app.name : "" }),
+      });
+      if (r.ok) {
+        setOutcome("leaving");
+        window.location.assign(r.redirectTo);
+        return;
+      }
+      sent.current = false;
+      setOutcome(r.error === "reauth_cancelled" ? "nothing_changed" : "failed");
+    } catch {
+      // Un errore inatteso (rete, un rimando che il browser rifiuta): lo si
+      // dice, invece di restare su «Going back to the app…» (rilievo 10).
+      sent.current = false;
+      setOutcome("failed");
     }
-    setOutcome(r.error === "reauth_cancelled" ? "nothing_changed" : "failed");
   }
 
   // Il consenso già dato: si torna all'app subito, una volta.
   const consented = info.data?.ok === true && info.data.info.consented;
   useEffect(() => {
-    if (consented && !auto.current) {
-      auto.current = true;
-      void go("allow");
-    }
+    if (consented && !sent.current) void go("allow");
   });
 
-  if (info.isPending || consented || outcome === "leaving") {
+  // Il rimando automatico fallito: lo si dice (sulla domanda, invece, l'errore sta sotto i bottoni).
+  if (outcome === "failed" && consented) {
+    return <EntryHeading title={t("entry.oauth.failed.title")} lead={t("entry.oauth.failed.lead")} />;
+  }
+  if (info.isPending || (consented && outcome !== "nothing_changed" && outcome !== "failed") || outcome === "leaving") {
     return <EntryHeading title={t("entry.oauth.leaving.title")} lead={t("entry.oauth.leaving.lead")} />;
   }
   if (info.isError || !info.data) {

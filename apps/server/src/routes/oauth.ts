@@ -320,3 +320,24 @@ export async function oauthGrantRoutes(instance: FastifyInstance): Promise<void>
     },
   );
 }
+
+/**
+ * `GET /oauth/authorize` (review della #226, rilievo 7): l'endpoint
+ * d'autorizzazione VERO per le librerie OAuth, che mettono la query sul
+ * percorso (`/oauth/authorize?client_id=…`). Rimanda (302) alla pagina del
+ * consenso dell'app, `/#/oauth/authorize?<la stessa query>`, senza toccarla:
+ * niente parse, niente ricodifica, così `redirect_uri` e `state` arrivano alla
+ * pagina byte per byte. Caddy inoltra il percorso al server (`@backend`).
+ */
+export async function oauthAuthorizeRedirectRoutes(instance: FastifyInstance): Promise<void> {
+  instance.get(
+    "/oauth/authorize",
+    { config: { access: { kind: "public" }, mcp: { exclude: "infra" } } },
+    async (request, reply) => {
+      const raw = request.raw.url ?? "";
+      const at = raw.indexOf("?");
+      const query = at >= 0 ? raw.slice(at + 1) : "";
+      return reply.redirect(query ? `/#/oauth/authorize?${query}` : "/#/oauth/authorize", 302);
+    },
+  );
+}

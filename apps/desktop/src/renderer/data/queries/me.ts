@@ -224,7 +224,9 @@ export function useOAuthAuthorizeInfo(params: api.me.OAuthAuthorizeParams | null
 
 /** «Consenti» o «Annulla»: l'indirizzo dove mandare il browser. Mai al caricamento. */
 export function useDecideOAuthAuthorize() {
-  return useMeWrite((body: api.me.OAuthAuthorizeParams & { decision: "allow" | "deny" }) => api.me.decideOAuthAuthorize(body), ME_AREAS, { secret: true });
+  // Nessuna invalidazione (review #226, rilievo 9): rileggere «me» rifarebbe la
+  // pagina e, col consenso già dato, un secondo POST. Il codice non resta in cache.
+  return useMutation({ mutationFn: (body: api.me.OAuthAuthorizeParams & { decision: "allow" | "deny" }) => api.me.decideOAuthAuthorize(body), gcTime: 0 });
 }
 
 /** «Scollega»: l'app non può più agire per me. */

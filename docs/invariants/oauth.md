@@ -61,8 +61,45 @@ emette solo da una sessione completa del browser.
   mano finisce nell'elenco, e se legge le righe di chi guarda usa
   `inOAuthScopeSql`.
 
+## D10 e D11: niente contenuto personale, le automazioni solo in lettura
+
+Decisioni dell'orchestratrice (review di sicurezza della #226):
+
+- **D10. Il token non raggiunge MAI il contenuto personale della persona**:
+  posta, calendario, Google (casella, Drive personale, i suoi collegamenti),
+  sessioni degli agenti senza progetto, conversazioni private, filtri salvati.
+  «Solo nei progetti ammessi» vuol dire anche questo: ciò che non sta in un
+  progetto è fuori.
+- **D11. Col token le automazioni si leggono**, ma non si creano, modificano,
+  pubblicano, accendono né eseguono a mano (403
+  `oauth_automation_not_allowed`): il worker le esegue coi permessi pieni del
+  proprietario e oltre la revoca, quindi sarebbero un'uscita dallo scope.
+- **Fail-closed per costruzione** (`apps/server/src/auth/oauth-routes.ts`):
+  le rotte `project` passano (decide lo scope), le `instance` passano al gate
+  (il token non ha permessi d'istanza), e delle `user` solo quelle
+  nell'elenco CHIUSO `OAUTH_USER_ROUTES` con `allow: true`. Una rotta `user`
+  pubblica nuova è negata finché non la si classifica col motivo, e
+  `oauth-routes.test.ts` fallisce finché non è nell'elenco. Codici:
+  `oauth_not_allowed`, `oauth_personal_content`,
+  `oauth_automation_not_allowed`.
+- **Le rotte miste tolgono la parte personale, dal CONTESTO** (`currentOAuthScope()`,
+  non un campo dell'attore, che i servizi a volte ricostruiscono ridotto): la
+  ricerca senza la posta, le sessioni degli agenti senza quelle senza
+  progetto, le esecuzioni delle automazioni (nel dettaglio di
+  un'automazione) senza la posta, nemmeno per il proprietario.
+- Il test di registro semina il contenuto personale (posta, sessione senza
+  progetto, cartella Google collegata in B, filtro salvato su B, server
+  condiviso fra A e B), esercita ogni rotta `user` permessa con input VALIDI
+  (un 400 di validazione fa fallire) e chiama ogni negata, che non deve mai
+  rispondere né lasciar uscire tracce.
+
 ## Il consenso, i codici e i token
 
+- **L'endpoint d'autorizzazione è `GET /oauth/authorize`** (Caddy lo inoltra
+  al server, `@backend`): un 302 a `/#/oauth/authorize?<la stessa query>`, byte
+  per byte. La pagina legge la query GREZZA (la `history` del router, o quella
+  prima del frammento), mai il `parseSearch` che altera `state`. La rotta del
+  consenso c'è solo nel browser e nel prototipo, mai nel desktop impacchettato.
 - **Il codice nasce solo da una sessione COMPLETA del browser** (né un PAT, né
   una chiave, né il token di un'app, né una sessione parziale), al clic su
   «Allow»; il PRIMO consenso, o uno con progetti nuovi, chiede la riconferma
@@ -74,6 +111,10 @@ emette solo da una sessione completa del browser.
   pagina. «Annulla» torna con `access_denied` e lo `state`.
 - **Il codice si brucia PRIMA dei controlli** (client, URI, verifier), con un
   UPDATE guardato: un tentativo sbagliato non se ne concede un secondo.
+- **Rotazione e revoca SERIALIZZATE sul consenso**: rinnovo e revoche
+  bloccano prima il consenso (`FOR UPDATE`), poi i token; il rinnovo
+  ricontrolla il consenso prima di emettere. Una revoca a metà non lascia un
+  token nuovo vivo.
 - **Rotazione del refresh**: ogni uso emette accesso e refresh nuovi e spegne
   l'accesso vecchio della famiglia. Il **riuso** di un refresh già usato (o due
   rinnovi in parallelo: uno solo vince l'UPDATE guardato) revoca la FAMIGLIA,

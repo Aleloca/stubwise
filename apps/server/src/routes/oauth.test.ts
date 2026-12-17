@@ -319,6 +319,22 @@ describe("le app collegate della persona e l'amministrazione", () => {
     expect(JSON.stringify(await t.db.select().from(changeLog))).not.toContain(fresh);
   });
 
+  it("le regole danno il loro codice, non `FST_ERR_VALIDATION` (review #226, rilievo 8)", async () => {
+    const cookie = await fullSessionCookie(app, seeded.adminId);
+    const create = (payload: Record<string, unknown>) => app.inject({ method: "POST", url: "/api/oauth-apps", headers: { cookie }, payload: { name: "Regole", redirectUris: [REDIRECT], projectIds: [a], ...payload } });
+    for (const [payload, code] of [
+      [{ name: "   " }, "invalid_name"],
+      [{ projectIds: [] }, "empty_projects"],
+      [{ redirectUris: ["http://app.example.com/cb"] }, "invalid_redirect_uri"],
+      [{ redirectUris: [] }, "invalid_redirect_uri"],
+      [{ rateLimitPerMinute: 0 }, "invalid_rate_limit"],
+    ] as const) {
+      const res = await create(payload);
+      expect(res.statusCode, JSON.stringify(payload)).toBe(400);
+      expect(res.json(), JSON.stringify(payload)).toMatchObject({ code });
+    }
+  });
+
   it("un membro senza `oauth_apps.manage` non gestisce le app (403)", async () => {
     const res = await app.inject({ method: "GET", url: "/api/oauth-apps", headers: { cookie: seeded.memberCookie } });
     expect(res.statusCode).toBe(403);
@@ -381,5 +397,16 @@ describe("le revoche dalla sicurezza (task 11)", () => {
     await deactivateUser(t.db, { id: admin!.id, email: admin!.email }, p.user.id);
     await t.db.update(users).set({ deactivatedAt: null }).where(eq(users.id, p.user.id));
     await expectSignedOut(p);
+  });
+});
+
+describe("GET /oauth/authorize (review #226, rilievo 7)", () => {
+  it("rimanda alla pagina del consenso con la query intatta, byte per byte", async () => {
+    const query = "client_id=stw_oci_x&redirect_uri=https%3A%2F%2Fapp.example.com%2Fcb%3Fa%3D1&response_type=code&code_challenge=abc&code_challenge_method=S256&state=%221734451200%22";
+    const res = await app.inject({ method: "GET", url: `/oauth/authorize?${query}` });
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toBe(`/#/oauth/authorize?${query}`);
+    const bare = await app.inject({ method: "GET", url: "/oauth/authorize" });
+    expect(bare.headers.location).toBe("/#/oauth/authorize");
   });
 });

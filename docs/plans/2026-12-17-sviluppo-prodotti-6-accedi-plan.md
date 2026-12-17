@@ -560,3 +560,31 @@ Dove il codice si è scostato dal testo sopra, e perché:
   ignoti; il registro di sicurezza no, quindi la voce del deploy-log toglie le
   righe dei tre tipi nuovi prima della discesa.
 
+## Review della #226 (17 dic 2026): decisioni e correzioni
+
+- **D10** (orchestratrice): il token non raggiunge mai il contenuto personale
+  (posta, calendario, Google, sessioni senza progetto, conversazioni private);
+  ciò che non sta in un progetto è fuori.
+- **D11** (orchestratrice): col token le automazioni si leggono, non si
+  creano, modificano, pubblicano, accendono né eseguono (403
+  `oauth_automation_not_allowed`).
+- **Fail-closed**: elenco chiuso `OAUTH_USER_ROUTES` delle rotte `user`
+  (`auth/oauth-routes.ts`), col test che fallisce su una rotta non
+  classificata; le miste (ricerca, sessioni, esecuzioni) tolgono la parte
+  personale col token. I filtri salvati e tutto Google sono negati
+  (`myLinks` compreso: più stretto del filtro per scope).
+- **Registro** che non passa a vuoto: input validi, 400 di validazione =
+  fallimento, seme del contenuto personale, rotte negate chiamate anch'esse;
+  mutazioni (posta nella ricerca, classificazione aggirata, sessioni senza
+  progetto) prese.
+- **Rotazione e revoca** serializzate sul consenso (`FOR UPDATE`).
+- **Endpoint d'autorizzazione**: una ROTTA DEL SERVER, `GET /oauth/authorize`
+  (302 a `/#/oauth/authorize?<query intatta>`), inoltrata da Caddy
+  (`@backend`); la pagina legge la query grezza e, se manca, quella prima del
+  frammento.
+- **Regole delle app al servizio**: lo schema lascia passare, il servizio
+  risponde `invalid_name`, `invalid_redirect_uri`, `empty_projects`,
+  `invalid_rate_limit`, `name_taken`; il tetto si modifica dal dialogo.
+- **Pagina del consenso**: una decisione per pagina (niente secondo POST),
+  l'errore del rimando mostrato, la rotta solo nel browser.
+

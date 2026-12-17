@@ -112,6 +112,8 @@ function implied(r: Collected) {
 /** Le rotte pubbliche d'infrastruttura: elenco chiuso. */
 const INFRA = new Set([
   "GET /health",
+  // «Accedi con Stubwise» (fetta 6): l'endpoint d'autorizzazione, un rimando alla pagina del consenso.
+  "GET /oauth/authorize",
   "GET /api/openapi.json",
   // I rimandi del web vecchio (`routes/go.ts`, ritiro del web vecchio): 302 per i
   // browser che seguono un link già spedito; per Claude Code non servono.

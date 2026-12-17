@@ -107,7 +107,7 @@ const record = (me: string, verb: string, a: OAuthAppRecord, params: Record<stri
 function invalidOf(input: Partial<OAuthAppInput>, selfId?: string): string | null {
   if (input.name !== undefined) {
     const name = input.name.trim();
-    if (!name || name.length > NAME_MAX) return "name";
+    if (!name || name.length > NAME_MAX) return "invalid_name";
     if (apps().some((a) => a.id !== selfId && a.disabledAt === null && a.name.trim().toLowerCase() === name.toLowerCase())) return "name_taken";
   }
   if (input.redirectUris !== undefined) {
@@ -118,7 +118,7 @@ function invalidOf(input: Partial<OAuthAppInput>, selfId?: string): string | nul
     if (input.projectIds.length === 0) return "empty_projects";
     if (input.projectIds.some((id) => !state.projects.some((p) => p.id === id))) return "not_found";
   }
-  if (input.rateLimitPerMinute !== undefined && (input.rateLimitPerMinute < 1 || input.rateLimitPerMinute > OAUTH_RATE_LIMIT_MAX)) return "rate_limit";
+  if (input.rateLimitPerMinute !== undefined && (input.rateLimitPerMinute < 1 || input.rateLimitPerMinute > OAUTH_RATE_LIMIT_MAX)) return "invalid_rate_limit";
   return null;
 }
 
