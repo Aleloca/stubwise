@@ -225,3 +225,98 @@ export async function openDriveFileStream(
   if (!response.body) throw new GoogleApiError({ api, status: response.status, code: "invalid_response", reason: "nessun corpo" });
   return { body: response.body, mime: exportMime ?? input.mimeType };
 }
+
+// --- Sviluppo prodotti, fetta 5: le cartelle dei traguardi -----------------
+//
+// Gli UNICI scrittori verso il Drive. Li usa solo il service account
+// dell'istanza (`service-account.ts`), mai la casella di una persona.
+
+const creationFolderSchema = z.object({
+  id: z.string(),
+  name: z.string().optional(),
+  mimeType: z.string().optional(),
+  trashed: z.boolean().optional(),
+  driveId: z.string().optional(),
+  capabilities: z.object({ canAddChildren: z.boolean().optional() }).optional(),
+});
+
+/** Una cartella vista per crearci dentro: in un Drive condiviso (`driveId`)? Ci si possono aggiungere figli? */
+export interface DriveFolderForCreation {
+  id: string;
+  name: string;
+  isFolder: boolean;
+  trashed: boolean;
+  /** Il Drive condiviso che la contiene; null in un «Il mio Drive». */
+  driveId: string | null;
+  canAddChildren: boolean;
+}
+
+/** La madre del progetto, vista dal service account (404 → `file_not_found`). */
+export async function getFolderForCreation(input: { accessToken: string; folderId: string }, options: GoogleClientOptions = {}): Promise<DriveFolderForCreation> {
+  const api = "drive.files.get";
+  const payload = await requestGoogle(
+    {
+      api,
+      url: buildUrl(`${DRIVE_API_BASE}/${encodeURIComponent(input.folderId)}`, { fields: "id,name,mimeType,trashed,driveId,capabilities(canAddChildren)", supportsAllDrives: "true" }),
+      accessToken: input.accessToken,
+      statusCodes: NOT_FOUND,
+    },
+    options,
+  );
+  const raw = parseGoogleJson(api, creationFolderSchema, payload);
+  return {
+    id: raw.id,
+    name: raw.name ?? "",
+    isFolder: raw.mimeType === DRIVE_FOLDER_MIME,
+    trashed: raw.trashed === true,
+    driveId: raw.driveId ?? null,
+    canAddChildren: raw.capabilities?.canAddChildren === true,
+  };
+}
+
+/** Crea una cartella dentro `parentId` (in un Drive condiviso), con le sue `appProperties`. */
+export async function createDriveFolder(
+  input: { accessToken: string; name: string; parentId: string; appProperties?: Record<string, string> },
+  options: GoogleClientOptions = {},
+): Promise<{ id: string; name: string }> {
+  const api = "drive.files.create";
+  const payload = await requestGoogle(
+    {
+      api,
+      url: buildUrl(DRIVE_API_BASE, { fields: "id,name", supportsAllDrives: "true" }),
+      method: "POST",
+      accessToken: input.accessToken,
+      json: { name: input.name, mimeType: DRIVE_FOLDER_MIME, parents: [input.parentId], ...(input.appProperties ? { appProperties: input.appProperties } : {}) },
+      statusCodes: NOT_FOUND,
+    },
+    options,
+  );
+  const raw = parseGoogleJson(api, z.object({ id: z.string(), name: z.string().optional() }), payload);
+  return { id: raw.id, name: raw.name ?? input.name };
+}
+
+/**
+ * Le cartelle (non cestinate) figlie di `parentId` con una `appProperties`
+ * data: è così che un tentativo rifatto ritrova la cartella che ha già creato
+ * (D11) invece di crearne una seconda.
+ */
+export async function findFoldersByAppProperty(
+  input: { accessToken: string; parentId: string; key: string; value: string },
+  options: GoogleClientOptions = {},
+): Promise<{ id: string; name: string }[]> {
+  const q = [
+    `trashed = false`,
+    `mimeType = '${DRIVE_FOLDER_MIME}'`,
+    `${quoted(input.parentId)} in parents`,
+    `appProperties has { key=${quoted(input.key)} and value=${quoted(input.value)} }`,
+  ].join(" and ");
+  const page = await listPage({ accessToken: input.accessToken, q, corpora: "allDrives", pageSize: 10 }, options);
+  return page.files.map((f) => ({ id: f.id, name: f.name }));
+}
+
+/** Le sottocartelle (non cestinate) di `parentId`, per nome: le sottocartelle del modello già create. */
+export async function listSubfolders(input: { accessToken: string; parentId: string }, options: GoogleClientOptions = {}): Promise<{ id: string; name: string }[]> {
+  const q = [`trashed = false`, `mimeType = '${DRIVE_FOLDER_MIME}'`, `${quoted(input.parentId)} in parents`].join(" and ");
+  const page = await listPage({ accessToken: input.accessToken, q, corpora: "allDrives", pageSize: 100 }, options);
+  return page.files.map((f) => ({ id: f.id, name: f.name }));
+}

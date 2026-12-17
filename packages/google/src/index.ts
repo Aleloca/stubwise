@@ -140,4 +140,18 @@ export {
   openDriveFileStream,
   type DriveFileMeta,
   type DriveListedFile,
+  createDriveFolder,
+  findFoldersByAppProperty,
+  getFolderForCreation,
+  listSubfolders,
+  type DriveFolderForCreation,
 } from "./drive.js";
+
+export {
+  parseServiceAccountKey,
+  serviceAccountAssertion,
+  serviceAccountToken,
+  SERVICE_ACCOUNT_DRIVE_SCOPE,
+  type ServiceAccountKey,
+  type ServiceAccountKeyError,
+} from "./service-account.js";
