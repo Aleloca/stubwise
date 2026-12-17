@@ -396,7 +396,15 @@ export {
 
 export {
   checkParentFolder,
+  createMilestoneFolder,
+  CREATION_PROPERTY,
+  MILESTONE_PROPERTY,
+  folderOfMilestone,
   serviceAccountTokenFor,
+  type DriveCreateError,
+  type DriveCreationVia,
+  type MilestoneFolder,
+  type RecordFolderCreated,
   type DriveCreateDeps,
   type DriveParentError,
 } from "./drive-folder-create.js";

@@ -33,6 +33,7 @@ const PARENT_MESSAGES: Record<DriveParentError, string> = {
   parent_not_folder: "The link is not a folder.",
   parent_not_shared_drive: "The parent folder must be in a shared drive.",
   parent_unreachable: "The service account cannot add folders there: add it to the shared drive as Content manager.",
+  parent_not_set: "The project has no Drive parent folder: set it in the project settings.",
 };
 export const parentError = (error: DriveParentError) => new DriveError(parentErrorStatus(error), error, PARENT_MESSAGES[error]);
 
