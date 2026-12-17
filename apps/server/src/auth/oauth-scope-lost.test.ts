@@ -3,6 +3,7 @@ import { runOutsideOAuthScope, runWithOAuthScope } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
+import { OAUTH_USER_ROUTES } from "./oauth-routes.js";
 import { addMember, createOAuthToken, seedUsers, type SeededUsers } from "../test/fixtures.js";
 import {
   assertOAuthScope,
@@ -33,6 +34,8 @@ beforeAll(async () => {
   // scope della richiesta (il contesto «perso»), oppure dentro.
   for (const fn of FNS) {
     for (const lost of [true, false]) {
+      // Una rotta `user` di prova: la classificazione fail-closed la negherebbe (`oauth-routes.ts`).
+      OAUTH_USER_ROUTES[`GET /api/test-oauth-lost/${fn}/${lost ? "lost" : "kept"}`] = { allow: true, why: "rotta di prova" };
       app.get(`/api/test-oauth-lost/${fn}/${lost ? "lost" : "kept"}`, {
           // Pubblica (un'azione MCP senza `api.internal`), o il token si fermerebbe prima, con 403.
           config: { access: { kind: "user" }, mcp: { action: `test.oauth_lost_${fn}`, summary: "Prova.", effect: "read" } },

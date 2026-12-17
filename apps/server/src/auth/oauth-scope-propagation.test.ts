@@ -8,6 +8,7 @@ import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
+import { OAUTH_USER_ROUTES } from "./oauth-routes.js";
 import { addMember, createOAuthToken, seedUsers, type SeededUsers } from "../test/fixtures.js";
 
 // «Accedi con Stubwise» (fetta 6, task 6, condizione 1 di 46): lo scope si apre
@@ -23,6 +24,8 @@ let seeded: SeededUsers;
 let a: string;
 let b: string;
 
+// Le rotte `user` di prova: la classificazione fail-closed le negherebbe (`oauth-routes.ts`).
+for (const name of ["awaits", "stream", "slow"]) OAUTH_USER_ROUTES[`GET /api/test-oauth-propagation/${name}`] = { allow: true, why: "rotta di prova" };
 const PUBLIC = (name: string) => ({ access: { kind: "user" as const }, mcp: { action: `test.oauth_propagation_${name}`, summary: "Prova.", effect: "read" as const } });
 
 /** La persona dello scope, vista dal DB adesso: vede B? */
