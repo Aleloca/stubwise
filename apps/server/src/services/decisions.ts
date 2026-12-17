@@ -1,8 +1,8 @@
 import { decisionRequests, projects, tickets, type Db } from "@stubwise/db";
-import { publishNotification } from "@stubwise/notifications";
+import { askDecision as askDecisionWrite, publishNotification } from "@stubwise/notifications";
 import type { DecisionRequestView } from "@stubwise/shared";
 import { and, desc, eq, isNull, type SQL } from "drizzle-orm";
-import { projectPermissionsFor, projectPermissionsOfUser } from "../auth/access.js";
+import { projectPermissionsFor } from "../auth/access.js";
 import { canSeeTicket } from "../auth/project-resolvers.js";
 import { notifyTaskActivity } from "./task-notify.js";
 import { visibleTasksCondition, type TaskViewer } from "./task-view.js";
@@ -53,55 +53,16 @@ export type AskResult =
   | { ok: true; decision: DecisionRequestView }
   | { ok: false; error: "decision_target_cannot_see" };
 
+/** Lo scrittore sta in `@stubwise/notifications` (fetta 4.2, D10): lo usa anche il worker. */
 export async function askDecision(
   db: Db,
   viewer: TaskViewer,
   ticketId: string,
   input: { askedOfId: string; question: string; options: string[] },
 ): Promise<AskResult> {
-  const ref = await ticketRef(db, ticketId);
-  // Chi deve decidere deve poter vedere la task (stessa regola dell'elenco).
-  const permissions = await projectPermissionsOfUser(db, input.askedOfId, ref.projectId);
-  if (!permissions || !(await canSeeTicket(db, { id: input.askedOfId }, permissions, ticketId))) {
-    return { ok: false, error: "decision_target_cannot_see" };
-  }
-  const decision = await db.transaction(async (tx) => {
-    const [row] = await tx
-      .insert(decisionRequests)
-      .values({
-        ticketId,
-        askedByUserId: viewer.id,
-        askedOfUserId: input.askedOfId,
-        question: input.question,
-        options: input.options,
-      })
-      .returning();
-    await publishNotification(
-      tx,
-      {
-        kind: "decision.requested",
-        ticketId,
-        ticketNumber: ref.number,
-        projectId: ref.projectId,
-        projectCode: ref.code,
-        decisionId: row!.id,
-        question: row!.question,
-        askedByUserId: viewer.id,
-      },
-      { projectId: ref.projectId, ticketId },
-    );
-    // Chi segue la task lo sa (design: i follower ricevono anche le
-    // decisioni), tranne chi deve decidere: ha già `decision.requested`.
-    await notifyTaskActivity(tx, {
-      ticketId,
-      actorUserId: viewer.id,
-      change: "decision",
-      summary: "requested",
-      excludeUserIds: [input.askedOfId],
-    });
-    return row!;
-  });
-  return { ok: true, decision: toDecisionView(decision, ref.projectId) };
+  const result = await askDecisionWrite(db, { ticketId, askedById: viewer.id, ...input });
+  if (!result.ok) return result;
+  return { ok: true, decision: toDecisionView(result.row, result.projectId) };
 }
 
 /** La decisione, se chi guarda ne vede la task; altrimenti `null` (→ 404). */

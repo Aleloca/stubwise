@@ -384,3 +384,4 @@ export {
   StartAfterDueError,
   updatesFor,
 } from "./task-patch.js";
+export { askDecision, canDecideOn, insertDecisionRequest, type AskDecisionResult, type DecisionRequestInput, type DecisionRequestRow } from "./decision-requests.js";
