@@ -80,7 +80,7 @@ export {
   userIsFullAdmin,
   type CardAnchor,
 } from "./project-access.js";
-export { approversFor, automationCustomFieldsOf, liveTaskTypeFieldsOf, loadPlanWorld, loadTaskRefs, milestoneNameTaken, type WorldScope } from "./automation-world.js";
+export { approversFor, automationCustomFieldsOf, liveTaskTypeFieldsOf, loadPlanWorld, loadTaskRefs, loadTaskSubject, milestoneNameTaken, type WorldScope } from "./automation-world.js";
 export { aiBudgetState, monthlyBudgetLimitUsd, type AiBudgetState } from "./ai-budget.js";
 export { automationMailboxOf, MAIL_SEND_SCOPE, type AutomationMailbox } from "./automation-mailbox.js";
 export { automationEventFields, type AutomationEventRef } from "./automation-event-fields.js";
@@ -370,3 +370,18 @@ export { backlogItemAppUrl, linkContextsFor, projectAppUrl, projectCodeOf, repos
 export * from "./net/public-address.js";
 export * from "./net/public-https.js";
 export { publishWebhookDisabled } from "./api-key-webhook-notice.js";
+export {
+  applyTaskPatch,
+  assertNotBlocked,
+  BlockedByOpenError,
+  canUserSeeTicket,
+  effectiveWeekOf,
+  excerpt,
+  follow,
+  notifyTaskActivity,
+  notifyTaskPeople,
+  personName,
+  StartAfterDueError,
+  updatesFor,
+} from "./task-patch.js";
+export { askDecision, canDecideOn, insertDecisionRequest, type AskDecisionResult, type DecisionRequestInput, type DecisionRequestRow } from "./decision-requests.js";

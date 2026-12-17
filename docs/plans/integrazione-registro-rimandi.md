@@ -2501,6 +2501,23 @@ sono fatte: il design è chiuso. Da qui:
   dati in uscita (`as`) li scrive solo «crea task»; «trova task» arriva con la
   4.2.
 
+## Sviluppo prodotti, fetta 4.2 — automazioni: «trova task», decisioni, «aggiorna task» (17 dic 2026, `docs/plans/2026-12-16-sviluppo-prodotti-4-automazioni-plan.md`)
+
+- **Svuotare un campo da «aggiorna task»** *(S, scelta della v1)*: un campo
+  assente o null resta com'è; togliere una data o l'incaricato vuole un valore
+  esplicito «togli».
+- **Assegnare a Claude da «aggiorna task»** *(M)*: arriva con la 4b.
+- **Chi deve decidere disattivato o uscito dal progetto** *(S)*: la decisione
+  resta aperta (come per una persona); il proprietario la ritira o ferma
+  l'esecuzione. Un avviso al proprietario quando succede non c'è.
+- **Il ritiro alla fine non è nella stessa transazione** per «Annulla» e il
+  fallimento interno *(S)*: viene subito dopo la fine; un crash in mezzo lascia
+  una richiesta aperta di un'esecuzione finita (la sveglia tace, la si ritira a mano).
+- **«Trova task» col filtro di più campi** *(O)*: oggi traguardo, tipo e «solo
+  aperte»; un filtro su un campo o sull'assegnatario semmai dopo.
+- **Le conseguenze di una voce del registro nel prototipo** *(S)*: la voce di
+  un'automazione le porta, quelle scritte a mano no (il modulo non le chiede).
+
 ## Trasversali
 
 - **La pagina a sé della cassaforte su un'ORIGINE separata** *(S, seconda

@@ -125,6 +125,8 @@ const toDecision = (v: DecisionRequestView): DecisionRequest => ({
   createdAt: v.createdAt,
   withdrawnAt: v.withdrawnAt,
   answer: v.answer,
+  // Sviluppo prodotti, fetta 4.2 (D10): un server più vecchio non la manda.
+  automation: v.automation ? { code: v.automation.code, runNumber: v.automation.runNumber } : null,
 });
 
 export const listDecisionRequests: typeof Fake.listDecisionRequests = async (filter) =>

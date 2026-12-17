@@ -37,7 +37,7 @@ import { listStalled, listTasks, tasksTruncated } from "./tasks";
 /** Il progetto di ogni voce letta: «superata da» si scrive sotto il progetto. */
 const projectOfDecision = new Map<string, string>();
 
-const SOURCES: readonly DecisionSource[] = ["ask_user", "plan_review", "pulse", "manual", "email"];
+const SOURCES: readonly DecisionSource[] = ["ask_user", "plan_review", "pulse", "manual", "email", "automation"];
 
 function toEntry(d: ProjectDecision): DecisionLogEntry {
   projectOfDecision.set(d.id, d.projectId);
@@ -55,6 +55,9 @@ function toEntry(d: ProjectDecision): DecisionLogEntry {
     supersededById: d.supersededById,
     // «via Claude Code» (D4 della parità MCP): solo se vero.
     ...(d.viaClaudeCode ? { viaClaudeCode: true } : {}),
+    // Sviluppo prodotti, fetta 4.2 (D11): «registrata dall'automazione …».
+    automation: d.automation ? { code: d.automation.code, runNumber: d.automation.runNumber } : null,
+    ...(d.consequences ? { consequences: d.consequences } : {}),
   };
 }
 

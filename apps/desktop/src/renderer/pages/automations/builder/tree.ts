@@ -322,6 +322,15 @@ export function newStep(kind: Step["kind"], id: string, general: boolean): Step 
       return { id, kind, list: "", as: "", steps: [] };
     case "repeatUntil":
       return { id, kind, until: emptyCondition(), max: 3, steps: [], onLimit: [] };
+    // Sviluppo prodotti, fetta 4.2: la task da una chiave dell'evento (di solito `task.id`), da scegliere.
+    case "findTask":
+      return { id, kind, milestoneKey: null, taskTypeId: null, openOnly: true, as: "", approval: auto };
+    case "askDecision":
+      return { id, kind, taskKey: "", who: { personId: "" }, question: "", options: [], approval: auto };
+    case "recordDecision":
+      return { id, kind, title: "", decision: "", context: "", consequences: "", taskKey: null, decidedBy: null, approval: auto };
+    case "updateTask":
+      return { id, kind, taskKey: "", approval: auto };
   }
 }
 
@@ -398,6 +407,29 @@ export function refsOf(step: Step): string[] {
       break;
     case "repeatUntil":
       conditionRefs(step.until, out);
+      break;
+    // Sviluppo prodotti, fetta 4.2 (review 10): le chiavi, le persone dai dati, i modelli, le date e i campi.
+    case "findTask":
+      if (step.milestoneKey) out.push(step.milestoneKey);
+      break;
+    case "askDecision":
+      if (step.taskKey) out.push(step.taskKey);
+      if ("personRef" in step.who && step.who.personRef) out.push(step.who.personRef);
+      text(step.question, ...step.options);
+      break;
+    case "recordDecision":
+      text(step.title, step.decision, step.context, step.consequences);
+      if (step.taskKey) out.push(step.taskKey);
+      if (step.decidedBy && "personRef" in step.decidedBy && step.decidedBy.personRef) out.push(step.decidedBy.personRef);
+      break;
+    case "updateTask":
+      if (step.taskKey) out.push(step.taskKey);
+      if (step.assignee && "personRef" in step.assignee && step.assignee.personRef) out.push(step.assignee.personRef);
+      for (const r of [step.startDate, step.dueDate]) if (r && r.from !== "now") out.push(r.from);
+      for (const f of step.fields ?? []) {
+        if ("value" in f) text(f.value);
+        else if ("personRef" in f.person) out.push(f.person.personRef);
+      }
       break;
   }
   if ("project" in step && step.project.mode === "from_client" && step.project.clientRef)

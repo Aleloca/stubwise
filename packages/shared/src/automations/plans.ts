@@ -70,6 +70,20 @@ export interface PlanWorld {
    * progetto, come dalle rotte. Lancia `forbidden` (→ `permission_lost`).
    */
   checkEditTasks?(owner: string, projectId: string): void;
+  /**
+   * Sviluppo prodotti, fetta 4.2: la task su cui agisce un passo, se il proprietario la
+   * vede (la regola di `tickets.view_all`), col suo tipo; null = non c'è o
+   * non la vede. Assente = non controllare.
+   */
+  taskOf?(owner: string, taskId: string): { projectId: string; taskTypeId: string | null } | null;
+  /** Chi deve decidere vede la task (la regola di `canDecideOn`). */
+  canDecideOn?(personId: string, taskId: string): boolean;
+  /** Chiedere una decisione vuole `tickets.comment` nel progetto, come la rotta. */
+  checkAskDecision?(owner: string, projectId: string): void;
+  /** Registrare una decisione vuole `decisions.record` nel progetto, come la rotta. */
+  checkRecordDecision?(owner: string, projectId: string): void;
+  /** Uno stato del progetto. */
+  statusInProject?(projectId: string, statusId: string): boolean;
 }
 
 export const personName = (w: PlanWorld, id: string | null) =>
@@ -622,3 +636,233 @@ const lost = (w: PlanWorld, owner: string) =>
     { code: "permissionLost", params: { owner: personName(w, owner) } },
     `Permesso perso: il proprietario (${personName(w, owner)}) non vede più il progetto del passo.`,
   );
+
+// --- Sviluppo prodotti, fetta 4.2: trova task, chiedi e registra una decisione, aggiorna task ---
+
+const taskNotFound = () =>
+  failed("task_not_found", { code: "stepTaskNotFound" }, "La task indicata dal passo non c'è, o il proprietario non la vede.");
+const taskOtherProject = () =>
+  failed("task_other_project", { code: "taskOtherProject" }, "La task indicata dal passo è di un altro progetto.");
+
+/**
+ * La task di un passo (D8, D9): un dato vuoto o una task che il proprietario
+ * non vede è `task_not_found`; in un'automazione di progetto, una task di un
+ * altro progetto è `task_other_project`; poi il progetto deve esserci ancora.
+ */
+function planSubject(w: PlanWorld, taskId: string, a: Automation, owner: string): Planned<{ projectId: string; taskTypeId: string | null }> {
+  if (taskId.trim() === "") return refuse(taskNotFound());
+  const task = w.taskOf ? w.taskOf(owner, taskId) : { projectId: a.projectId ?? "", taskTypeId: null };
+  if (!task) return refuse(taskNotFound());
+  if (a.projectId && task.projectId !== a.projectId) return refuse(taskOtherProject());
+  const refused = projectRefusal(w, task.projectId, owner);
+  if (refused) return refused;
+  return { ok: true, plan: task };
+}
+
+/** Una persona di un passo nuovo, già letta dal motore: l'id, o il primo col ruolo nel progetto. */
+const personOf = (w: PlanWorld, who: { personId: string } | { projectRole: string }, projectId: string): string =>
+  "personId" in who ? who.personId : (w.holdersOfRole(projectId, who.projectRole)[0] ?? "");
+
+export interface FindPlan {
+  projectId: string;
+  milestoneId: string | null;
+  taskTypeId: string | null;
+  openOnly: boolean;
+}
+
+/** «Trova task» (D9): nel progetto dell'automazione, che il proprietario vede ancora. */
+export function planFindTask(w: PlanWorld, eff: ActionEffect, a: Automation, owner: string): Planned<FindPlan> {
+  const projectId = a.projectId;
+  const refused = projectRefusal(w, projectId, owner);
+  if (refused || !projectId) return refused ?? refuse(unavailable());
+  const args = eff.args as { milestoneId: string | null; taskTypeId: string | null; openOnly: boolean };
+  if (args.milestoneId !== null && (args.milestoneId === "" || (w.milestoneInProject && !w.milestoneInProject(projectId, args.milestoneId)))) {
+    return refuse(failed("milestone_not_found", { code: "milestoneNotFound" }, "Il traguardo indicato non c'è o non è di questo progetto."));
+  }
+  return { ok: true, plan: { projectId, milestoneId: args.milestoneId, taskTypeId: args.taskTypeId, openOnly: args.openOnly } };
+}
+
+/** Una task trovata, coi dati di `TASK_OUTPUT_FIELDS`. */
+export type FoundTask = { id: string; codice: string; titolo: string; inizio: string; scadenza: string; "traguardo.id": string };
+
+/**
+ * L'esito di «trova task» (D9) dalle task trovate in ordine di numero: la
+ * prima; più di una → una riga d'avviso; nessuna → `trovata = false` e i dati
+ * vuoti, il flusso prosegue.
+ */
+export function findOutcome(found: readonly FoundTask[], projectId: string, count: number = found.length): EffectOutcome {
+  const first = found[0];
+  const fields = first
+    ? { trovata: true, ...first }
+    : { trovata: false, id: "", codice: "", titolo: "", inizio: "", scadenza: "", "traguardo.id": "" };
+  const reason =
+    count > 1
+      ? `Trovate ${count} task: si usa la prima, ${first!.codice}.`
+      : first === undefined
+        ? "Nessuna task trovata."
+        : undefined;
+  return {
+    input: { kind: "effect_result", ok: true, codes: first ? [first.codice] : [], fields, ...(reason ? { reason } : {}) },
+    projectId,
+  };
+}
+
+export interface AskDecisionPlan {
+  projectId: string;
+  taskId: string;
+  askedOfId: string;
+  question: string;
+  options: string[];
+}
+
+/** «Chiedi una decisione» (D10): la task che il proprietario vede, a una persona vera che la vede. */
+export function planAskDecision(w: PlanWorld, eff: ActionEffect, a: Automation, owner: string): Planned<AskDecisionPlan> {
+  const args = eff.args as { taskId: string; who: { personId: string } | { projectRole: string }; question: string; options: string[] };
+  const subject = planSubject(w, args.taskId, a, owner);
+  if (!subject.ok) return subject;
+  const { projectId } = subject.plan;
+  try {
+    w.checkAskDecision?.(owner, projectId);
+  } catch (error) {
+    return refuse(asFailure(w, error, owner));
+  }
+  const personId = personOf(w, args.who, projectId);
+  const person = personId ? notClaude(w, personId) : undefined;
+  if (!person || w.isDeactivated(person.id)) {
+    return refuse(
+      "projectRole" in args.who
+        ? failed("no_recipient", { code: "noRoleDecider", params: { role: args.who.projectRole } }, `Nessuno ha il ruolo «${args.who.projectRole}» nel progetto: non c'è chi decide.`)
+        : failed("no_recipient", { code: "noDecider" }, "Non c'è chi deve decidere: il dato della persona è vuoto, o non è una persona."),
+    );
+  }
+  if (w.canDecideOn && !w.canDecideOn(person.id, args.taskId)) {
+    return refuse(failed("decision_target_cannot_see", { code: "deciderCantSee", params: { name: person.name } }, `${person.name} non vede la task: la decisione non parte.`));
+  }
+  if (args.question.trim() === "") return refuse(failed("invalid_input", { code: "invalidInput", params: { message: "domanda vuota" } }, "La domanda è vuota."));
+  return { ok: true, plan: { projectId, taskId: args.taskId, askedOfId: person.id, question: args.question.trim(), options: args.options.map((o) => o.trim()).filter((o) => o !== "") } };
+}
+
+export interface RecordDecisionPlan {
+  projectId: string;
+  taskId: string | null;
+  title: string;
+  decision: string;
+  context: string | null;
+  consequences: string | null;
+  /** P4: chi ha risposto; null = nessuno (una decisione ritirata, o non indicato). */
+  decidedById: string | null;
+}
+
+/** «Registra decisione» (D11): nel progetto della task, o in quello dell'automazione; `decisions.record` del proprietario. */
+export function planRecordDecision(w: PlanWorld, eff: ActionEffect, a: Automation, owner: string): Planned<RecordDecisionPlan> {
+  const args = eff.args as {
+    title: string;
+    decision: string;
+    context: string;
+    consequences: string;
+    taskId: string | null;
+    decidedBy: { personId: string } | { projectRole: string } | null;
+  };
+  let projectId = a.projectId;
+  if (args.taskId !== null) {
+    const subject = planSubject(w, args.taskId, a, owner);
+    if (!subject.ok) return subject;
+    projectId = subject.plan.projectId;
+  } else {
+    const refused = projectRefusal(w, projectId, owner);
+    if (refused || !projectId) return refused ?? refuse(unavailable());
+  }
+  try {
+    w.checkRecordDecision?.(owner, projectId!);
+  } catch (error) {
+    return refuse(asFailure(w, error, owner));
+  }
+  if (args.title.trim() === "" || args.decision.trim() === "") {
+    return refuse(failed("invalid_input", { code: "invalidInput", params: { message: "titolo o decisione vuoti" } }, "Il titolo o la decisione sono vuoti."));
+  }
+  const id = args.decidedBy ? personOf(w, args.decidedBy, projectId!) : "";
+  const decidedById = id && notClaude(w, id) ? id : null;
+  const blankToNull = (v: string) => (v.trim() === "" ? null : v.trim());
+  return {
+    ok: true,
+    plan: {
+      projectId: projectId!,
+      taskId: args.taskId,
+      title: args.title.trim(),
+      decision: args.decision.trim(),
+      context: blankToNull(args.context),
+      consequences: blankToNull(args.consequences),
+      decidedById,
+    },
+  };
+}
+
+export interface UpdateTaskPlan {
+  projectId: string;
+  taskId: string;
+  statusId: string | null;
+  /** L'incaricato nuovo; `undefined` = non cambia. */
+  assigneeId?: string;
+  startDate: string | null;
+  dueDate: string | null;
+  fields: { key: string; value: unknown }[];
+  /** Una riga d'avviso (nessuno col ruolo: l'incaricato non cambia). */
+  reason?: string;
+}
+
+/** «Aggiorna task» (D12): `tickets.edit` del proprietario; mai Claude come incaricato (arriva con la 4b). */
+export function planUpdateTask(w: PlanWorld, eff: ActionEffect, a: Automation, owner: string): Planned<UpdateTaskPlan> {
+  const args = eff.args as {
+    taskId: string;
+    statusId: string | null;
+    assignee: { personId: string } | { projectRole: string } | null;
+    startDate: { anchor: unknown; days: number } | null;
+    dueDate: { anchor: unknown; days: number } | null;
+    fields: RichTaskArgs["fields"];
+  };
+  const subject = planSubject(w, args.taskId, a, owner);
+  if (!subject.ok) return subject;
+  const { projectId, taskTypeId } = subject.plan;
+  try {
+    w.checkEditTasks?.(owner, projectId);
+  } catch (error) {
+    return refuse(asFailure(w, error, owner));
+  }
+  if (args.statusId && w.statusInProject && !w.statusInProject(projectId, args.statusId)) {
+    return refuse(failed("invalid_input", { code: "statusGone" }, "Lo stato indicato non c'è più nel progetto."));
+  }
+  let assigneeId: string | undefined;
+  let reason: string | undefined;
+  if (args.assignee) {
+    const id = personOf(w, args.assignee, projectId);
+    const p = id ? w.person(id) : undefined;
+    if (p?.isClaude) return refuse(failed("invalid_input", { code: "claudeNotHere" }, "Assegnare a Claude da un'automazione non è ancora possibile."));
+    if (p && w.isDeactivated(p.id)) {
+      return refuse(failed("assignee_deactivated", { code: "assigneeDeactivated", params: { name: p.name } }, `${p.name} è una persona disattivata: la task non le si può assegnare.`));
+    }
+    if (p) assigneeId = p.id;
+    else reason = "projectRole" in args.assignee ? `Nessuno ha il ruolo «${args.assignee.projectRole}» nel progetto: l'incaricato non cambia.` : "Il dato della persona è vuoto: l'incaricato non cambia.";
+  }
+  const startDate = args.startDate ? ruleDate(args.startDate.anchor, args.startDate.days) : null;
+  if (args.startDate && startDate === null) return refuse(badDate("start"));
+  const dueDate = args.dueDate ? ruleDate(args.dueDate.anchor, args.dueDate.days) : null;
+  if (args.dueDate && dueDate === null) return refuse(badDate("due"));
+  if (startDate && dueDate && startDate > dueDate) {
+    return refuse(failed("start_after_due", { code: "startAfterDue" }, "L'inizio viene dopo la scadenza."));
+  }
+  const fields = planFieldInits(w, { taskTypeId, fields: args.fields ?? [] }, projectId);
+  if (!fields.ok) return fields;
+  return {
+    ok: true,
+    plan: {
+      projectId,
+      taskId: args.taskId,
+      statusId: args.statusId,
+      ...(assigneeId ? { assigneeId } : {}),
+      startDate,
+      dueDate,
+      fields: fields.plan,
+      ...(reason ? { reason } : {}),
+    },
+  };
+}

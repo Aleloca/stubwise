@@ -35,7 +35,6 @@ const ALLOWED_AGENT: Readonly<Record<string, string>> = {
   "apps/server/src/services/custom-fields.ts": "l'attore del registro: \`recordChange\` ricava \`api_key\` dall'utente",
   // Trovano Claude, non escludono persone.
   "apps/server/src/services/people-known.ts": "Claude lo conoscono tutti (un'inclusione, non un'esclusione)",
-  "apps/server/src/services/claude-assign.ts": "trova l'utente di Claude",
   "packages/notifications/src/product-docs-write.ts": "trova l'utente di Claude",
   "packages/notifications/src/ticket-create.ts": "riconosce Claude come assegnatario (lancia il lavoro); una chiave non si assegna (\`assigneeState\`)",
   "packages/notifications/src/automation-world.ts": "le persone vengono già da \`projectAccessRowCounts\`; il flag dice chi è Claude",

@@ -13,8 +13,8 @@ import type {
   SimulationContext,
   SimulationExample,
   SimulationExamplesView,
-  SimulationView,
 } from "@stubwise/shared";
+import type { SimulationView } from "../../types";
 import type { ClaudeResult } from "@stubwise/shared";
 import {
   createSimulator,

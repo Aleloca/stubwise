@@ -1,6 +1,7 @@
 import { currentViaClient } from "../mcp/via-client.js";
 import { projectDecisions, recordDecision, tickets, users, type Db } from "@stubwise/db";
 import type {
+  DecisionAutomation,
   DecisionPatch,
   DecisionSource,
   ProjectDecision,
@@ -8,6 +9,7 @@ import type {
 } from "@stubwise/shared";
 import { wouldCycle } from "@stubwise/shared";
 import { and, desc, eq, sql } from "drizzle-orm";
+import { automationOriginsOf, runIdOfDecisionRef } from "./automation-origin.js";
 import { randomUUID } from "node:crypto";
 
 /**
@@ -45,6 +47,8 @@ const DECISION_COLUMNS = {
   supersededById: projectDecisions.supersededById,
   createdAt: projectDecisions.createdAt,
   viaClient: projectDecisions.viaClient,
+  // Solo per l'origine di una voce `automation` (fetta 4.2): non esce.
+  sourceRef: projectDecisions.sourceRef,
   // Solo per la regola di visibilità del riferimento (ruling R49): non esce.
   ticketRequestedByUserId: tickets.requestedByUserId,
 };
@@ -56,7 +60,9 @@ type DecisionRow = {
       ? number | null
       : K extends "source"
         ? DecisionSource
-        : string | null;
+        : K extends "sourceRef"
+          ? unknown
+          : string | null;
 } & { id: string; projectId: string; title: string; decision: string };
 
 /**
@@ -64,7 +70,8 @@ type DecisionRow = {
  * meccanica dell'idempotenza, non un dato per chi legge (vedi
  * `projectDecisionSchema`).
  */
-function toPublicDecision(row: DecisionRow): ProjectDecision {
+function toPublicDecision(row: DecisionRow, origins: Map<string, DecisionAutomation>): ProjectDecision {
+  const runId = row.source === "automation" ? runIdOfDecisionRef(row.sourceRef) : null;
   return {
     id: row.id,
     projectId: row.projectId,
@@ -85,6 +92,8 @@ function toPublicDecision(row: DecisionRow): ProjectDecision {
     supersededById: row.supersededById,
     createdAt: row.createdAt.toISOString(),
     viaClaudeCode: row.decidedByUserId !== null && row.viaClient === "claude_code",
+    // Sviluppo prodotti, fetta 4.2 (D11): «registrata dall'automazione …», derivato da `source_ref`.
+    automation: runId ? (origins.get(runId) ?? null) : null,
   };
 }
 
@@ -130,8 +139,9 @@ export async function listProjectDecisions(
     .limit(options.limit);
   const viewer = options.viewer;
   const allTickets = !viewer || viewer.permissions.has("tickets.view_all");
+  const origins = await automationOriginsOf(db, rows.map((r) => (r.source === "automation" ? runIdOfDecisionRef(r.sourceRef) : null)));
   return rows.map((row) => {
-    const decision = toPublicDecision(row as DecisionRow);
+    const decision = toPublicDecision(row as DecisionRow, origins);
     if (allTickets || row.ticketId === null || row.ticketRequestedByUserId === viewer.userId) {
       return decision;
     }
@@ -151,7 +161,9 @@ export async function getProjectDecision(
     .leftJoin(users, eq(users.id, projectDecisions.decidedByUserId))
     .leftJoin(tickets, eq(tickets.id, projectDecisions.ticketId))
     .where(and(eq(projectDecisions.projectId, projectId), eq(projectDecisions.id, decisionId)));
-  return row ? toPublicDecision(row as DecisionRow) : null;
+  if (!row) return null;
+  const origins = await automationOriginsOf(db, [row.source === "automation" ? runIdOfDecisionRef(row.sourceRef) : null]);
+  return toPublicDecision(row as DecisionRow, origins);
 }
 
 /**

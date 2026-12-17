@@ -166,6 +166,8 @@ describe("il registro decisioni dal server", () => {
       decidedById: ME_ID,
       decidedAt: AT,
       supersededById: null,
+      // Sviluppo prodotti, fetta 4.2: nessuna automazione d'origine (il server non la manda).
+      automation: null,
     });
     await recordDecision(PROJECT_ID, { title: "Use SQLite", decision: "Smaller.", supersedesId: DECISION });
     expect(seen[1]!.body).toEqual({ title: "Use SQLite", decision: "Smaller.", supersedesId: DECISION });

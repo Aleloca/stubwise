@@ -103,7 +103,8 @@ il modello vero.
   domanda fatta da Claude al turno 1 e la sua risposta vera nella
   trascrizione; 3 corse autorizzate): 3/3 verdi. **Quarto giro, 16 dic 2026** (Sviluppo prodotti, fetta 4.1,
   guida dei flussi con «traguardo creato» e il «crea task» ricco; CLI 2.1.322,
-  3 corse autorizzate): 3/3 verdi.
+  3 corse autorizzate): 3/3 verdi. **Quinto giro, 17 dic 2026** (main dopo
+  la PR #224, testi neutri; CLI 2.1.322, 3 corse autorizzate): 3/3 verdi.
   Dalla F3 dell'area 10 (S2, S3) anche `chat-s2-stalled` (le task ferme con
   le soglie dei progetti, la più vecchia citata), `chat-s3-usage` (la spesa
   del mese con `usage.view`) e `chat-s3-usage-denied` (403: nomina chi può
@@ -964,7 +965,7 @@ lavoro da organizzare» l'ha risolto). `cross-thread-negative` 3/3,
 rossa la seconda azione («c'è già») è `low`, quindi diventa «Sembra fatta»
 invece di chiudersi; la terza non si chiude mai.
 
-> Nota (16 dic 2026): i testi delle fixture di `cross-thread`, `cross-thread-negative` e `choose-no-work` sono cambiati dopo questo giro (nomi neutri, PR #223): gli esiti qui sopra sono dei testi di prima, il prossimo giro li rifà.
+> Nota (16 dic 2026): i testi delle fixture di `cross-thread`, `cross-thread-negative` e `choose-no-work` sono cambiati dopo questo giro (nomi neutri, PR #223): gli esiti qui sopra sono dei testi di prima, il prossimo giro li rifà. **Rifatto il 17 dic 2026** sul main dopo la PR #224 (CLI 2.1.322, 3 corse autorizzate per scenario): `cross-thread`, `cross-thread-negative`, `choose-no-work` e `proposal-organized` 3/3.
 
 **La regola «c'è già» del titolare (10 dic 2026, CLI 2.1.322, scelta del
 maintainer):** `partial` 5/5, sempre `[{P1.1, high}, {P1.2, high}]` e la
@@ -973,7 +974,7 @@ terza mai toccata. I negativi tutti verdi: `owner-scheduled-event`,
 nuovo `owner-maybe-exists` 5/5, `cross-thread-negative` 3/3; `resolves` 5/5.
 $0,10 in tutto.
 
-> Nota (16 dic 2026): i testi delle fixture di `cross-thread-negative` sono cambiati dopo questo giro (nomi neutri, PR #223): gli esiti qui sopra sono dei testi di prima, il prossimo giro li rifà.
+> Nota (16 dic 2026): i testi delle fixture di `cross-thread-negative` sono cambiati dopo questo giro (nomi neutri, PR #223): gli esiti qui sopra sono dei testi di prima, il prossimo giro li rifà. **Rifatto il 17 dic 2026** sul main dopo la PR #224 (CLI 2.1.322, 3 corse autorizzate per scenario): `cross-thread`, `cross-thread-negative`, `choose-no-work` e `proposal-organized` 3/3.
 - `proposal-organized` (×5, 10 dic 2026, il caso BRV2): la proposta «Fissare
   la call di follow-up con Reviewly» (una task) e Ada risponde solo
   «Organizzato per Mercoledì alle 10.». Un giro solo. Il titolare che dice
@@ -1089,7 +1090,7 @@ regole del titolare, della conferma e del «fatto in un altro modo».
   con la regola di prima (la descrizione sì, `reason` e regole no) 4/5, una
   corsa `low` (non chiusa).
 
-> Nota (16 dic 2026): i testi delle fixture di `proposal-organized` sono cambiati dopo questo giro (nomi neutri, PR #223): gli esiti qui sopra sono dei testi di prima, il prossimo giro li rifà.
+> Nota (16 dic 2026): i testi delle fixture di `proposal-organized` sono cambiati dopo questo giro (nomi neutri, PR #223): gli esiti qui sopra sono dei testi di prima, il prossimo giro li rifà. **Rifatto il 17 dic 2026** sul main dopo la PR #224 (CLI 2.1.322, 3 corse autorizzate per scenario): `cross-thread`, `cross-thread-negative`, `choose-no-work` e `proposal-organized` 3/3.
 - I negativi non chiudono con la regola allargata: `not-yet` 5/5,
   `owner-not-yet` 5/5 (la promessa del titolare «ci lavoro io»),
   `hostile-no-claim` 5/5.

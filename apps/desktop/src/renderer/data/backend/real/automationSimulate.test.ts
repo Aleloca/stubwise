@@ -728,4 +728,25 @@ describe("«avvia un'altra» nella prova (F4, R6)", () => {
     const v = await s.simulationStep(id, { kind: "run" });
     expect(v.log.at(-1)?.why?.code).toBe("automationCycle");
   });
+
+  it("sviluppo prodotti, fetta 4.2 (review 7): trova, chiede e aspetta; la risposta nella prova registra e aggiorna", async () => {
+    const steps = [
+      { id: "f", kind: "findTask", milestoneKey: null, taskTypeId: null, openOnly: true, as: "fase", approval: { mode: "auto" } },
+      { id: "d", kind: "askDecision", taskKey: "task.id", who: { personId: "bob" }, question: "Approvi {{task.titolo}}?", options: ["Sì", "No"], approval: { mode: "auto" } },
+      { id: "r", kind: "recordDecision", title: "Fase", decision: "{{decisione.risposta}}", context: "", consequences: "", taskKey: "task.id", decidedBy: { personRef: "decisione.da" }, approval: { mode: "auto" } },
+      { id: "u", kind: "updateTask", taskKey: "task.id", statusId: null, approval: { mode: "auto" } },
+    ] as unknown as Step[];
+    const { api, calls } = fakeApi(context(steps));
+    const s = createRealSimulation(api);
+    const id = await s.startSimulation("a-1", "draft", { task: { id: "t-9", titolo: "Concept" } });
+    let v = await s.simulationStep(id, { kind: "run" });
+    // Il contesto del server non porta le task: la prova non le cerca.
+    expect(v.log.find((e) => e.kind === "findTask")?.output).toMatchObject({ "fase.trovata": false });
+    expect(v.waiting).toMatchObject({ kind: "decision", askedOfId: "bob", question: "Approvi Concept?", options: ["Sì", "No"] });
+    const w = v.waiting as unknown as { decisionId: string };
+    v = await s.simulationStep(id, { kind: "event", payload: { kind: "decision", decisionId: w.decisionId, arrivata: true, risposta: "Sì", da: "bob" } });
+    v = await s.simulationStep(id, { kind: "run" });
+    expect(v.status).toBe("done");
+    expect(calls).toEqual(["GET examples a-1 draft", "POST tested a-1 1 7"]);
+  });
 });

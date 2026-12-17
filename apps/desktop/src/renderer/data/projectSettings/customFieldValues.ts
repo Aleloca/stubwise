@@ -269,15 +269,21 @@ function writeValues(me: string, target: Target, values: CustomFieldValueEntry[]
 export function planNewTaskValues(
   draft: Pick<Task, "projectId" | "type" | "taskTypeId">,
   values: CustomFieldValueEntry[],
+  /**
+   * Sviluppo prodotti, fetta 4.2 (review 13): la task che c'è già («aggiorna task»): i
+   * valori si controllano contro quelli di adesso, così un'azienda (o una
+   * persona) già presente non si riverifica, come in `writeValues`.
+   */
+  existing?: Task,
 ): { ok: true; commit(me: string, task: Task): void } | (ProjectRefusal & { key?: string }) {
-  const pending: Target = { kind: "task", task: { ...draft, id: "__pending__" } as Task };
+  const pending: Target = { kind: "task", task: existing ?? ({ ...draft, id: "__pending__" } as Task) };
   const plan: { field: CustomFieldRecord; value: StoredCustomFieldValue | null; c: Checked; key: string }[] = [];
   for (const v of values) {
     const field = fieldForKey(pending, v.key);
     if (isRefusal(field)) return { ...field, key: v.key };
     const content = entryContent(field.type, v);
     if (!content.ok) return { ...refuse.invalid("invalid_value"), key: v.key };
-    const c = checked(field, content.content, null);
+    const c = checked(field, content.content, existing ? (rowOf(pending, field.id)?.value ?? null) : null);
     if (isRefusal(c)) return { ...c, key: v.key };
     plan.push({ field, value: c.value, c, key: v.key });
   }

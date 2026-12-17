@@ -168,6 +168,21 @@ const STEP_MARKS: Record<Step["kind"] | "trigger", ReactNode> = {
     <path d="M12.5 6A4.75 4.75 0 0 0 3.5 6.5M3.5 10A4.75 4.75 0 0 0 12.5 9.5M3 3.5v3h3M13 12.5v-3h-3" />
   ),
   repeatUntil: <path d="M4 5.5h7.5L9.5 3.5M12 10.5H4.5l2 2" />,
+  // Sviluppo prodotti, fetta 4.2.
+  findTask: (
+    <>
+      <circle cx="7" cy="7" r="4" />
+      <path d="m10 10 3.25 3.25" />
+    </>
+  ),
+  askDecision: <path d="M3 4.5h10v6H8.5L6 13v-2.5H3zM8 6.25v1.5M8 9.25h.01" />,
+  recordDecision: <path d="M4 2.75h6.5l2 2v8.5H4zM6 7h4.5M6 9.5h3M6.25 4.75h2" />,
+  updateTask: (
+    <>
+      <rect x="2.75" y="2.75" width="10.5" height="10.5" rx="2" />
+      <path d="M5.5 10.5 9.75 6.25l1 1L6.5 11.5H5.5z" />
+    </>
+  ),
 };
 
 /** Il tipo di un passo (o l'inizio): un glifo lineare, mai un colore. */

@@ -1,3 +1,4 @@
+import { validateFlow } from "@stubwise/shared";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -531,6 +532,13 @@ describe("il registro decisioni non è mai scritto dall'AI — sul sorgente", ()
     "./product-first-version.ts",
     "./product-wireframes.ts",
     "../../../../packages/notifications/src/product-first-version.ts",
+    // Sviluppo prodotti, fetta 4.2 (D11): «registra decisione» delle automazioni. I testi sono
+    // i modelli di chi costruisce coi dati del flusso; un dato di Claude è un errore
+    // di configurazione (`claude_in_decision`). Il piano, l'effetto e lo scrittore
+    // delle richieste non nominano esecutori.
+    "../../../../packages/shared/src/automations/plans.ts",
+    "../../../../packages/notifications/src/decision-requests.ts",
+    "../../../worker/src/automations/effects.ts",
   ];
 
   it.each(MODULES)("%s non nomina nessun esecutore di agenti", async (relative) => {
@@ -538,5 +546,29 @@ describe("il registro decisioni non è mai scritto dall'AI — sul sorgente", ()
     for (const marker of AGENT_MARKERS) {
       expect(source).not.toContain(marker);
     }
+  });
+});
+
+describe("il registro decisioni non è mai scritto dall'AI — «registra decisione» delle automazioni (sviluppo prodotti, fetta 4.2, D11)", () => {
+  it("l'effetto delle automazioni non chiama il passo di Claude: il suo esecutore sta altrove", async () => {
+    const source = await readFile(fileURLToPath(new URL("../../../worker/src/automations/effects.ts", import.meta.url)), "utf8");
+    for (const marker of ["callClaudeModel", "claude-step", "claudeStep(", "fakeClaude"]) expect(source).not.toContain(marker);
+    // Uno scrittore solo, col source `automation` e la chiave di passo e giro.
+    expect(source).toContain('source: "automation"');
+  });
+
+  it("un flusso che manda un campo di Claude nel registro non si pubblica (`claude_in_decision`)", () => {
+    const issues = validateFlow(
+      {
+        trigger: { kind: "manual" },
+        titleTemplate: "T",
+        steps: [
+          { id: "cl", kind: "claude", instruction: "Riassumi", inputs: [], outcomes: [], fields: [{ key: "sintesi", label: "Sintesi", type: "text" }], branches: {} },
+          { id: "r", kind: "recordDecision", title: "T", decision: "{{sintesi}}", context: "", consequences: "", taskKey: null, decidedBy: null, approval: { mode: "auto" } },
+        ],
+      },
+      { sources: [], canApprove: () => true, projectId: "p" },
+    );
+    expect(issues.map((i) => i.code)).toContain("claude_in_decision");
   });
 });

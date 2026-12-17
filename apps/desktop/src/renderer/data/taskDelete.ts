@@ -11,6 +11,7 @@ import {
   objectCodeOf,
   openPrLinesOf,
   reindex,
+  signalAutomations,
   state,
   visibleProjectIds,
 } from "./store";
@@ -140,7 +141,10 @@ function removeTask(me: string, task: Task): void {
     if (t.links.some((l) => l.taskId === id)) t.links = t.links.filter((l) => l.taskId !== id);
   state.activity = state.activity.filter((a) => a.taskId !== id);
   state.arrangements = state.arrangements.filter((a) => a.taskId !== id);
+  // Sviluppo prodotti, fetta 4.2: una richiesta aperta di un'automazione che se ne va con la task la sveglia (vale come ritiro).
+  const gone = state.decisions.filter((d) => d.taskId === id && d.automationRef && d.answer === null && d.withdrawnAt === null);
   state.decisions = state.decisions.filter((d) => d.taskId !== id);
+  for (const d of gone) signalAutomations({ kind: "decision_closed", decisionId: d.id, request: null });
   reindex();
   recordChange({
     kind: "task.deleted",

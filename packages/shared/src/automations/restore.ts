@@ -20,7 +20,22 @@ const ACTION_KINDS = new Set<Step["kind"]>([
   "sendEmail",
   "notify",
   "startAutomation",
+  "findTask",
+  "askDecision",
+  "recordDecision",
+  "updateTask",
 ]);
+
+/**
+ * Una riga che conta come effetto emesso (R-J9). «Chiedi una decisione» ne
+ * scrive due — `waiting` con la richiesta aperta, `ok` all'arrivo — e conta
+ * una volta sola: la prima (o `failed`).
+ */
+const countsAsEffect = (e: SavedRun["log"][number]): boolean => {
+  if (e.kind === "askDecision")
+    return e.outcome === "failed" || (e.outcome === "waiting" && typeof e.output.richiesta === "string");
+  return (e.outcome === "ok" || e.outcome === "failed") && (ACTION_KINDS.has(e.kind as Step["kind"]) || e.kind === "claude");
+};
 
 /**
  * Lo stato di un'esecuzione salvata, ricostruito dal cursore (R-J5): le
@@ -42,9 +57,8 @@ export function restoreState(flow: AutomationFlow, run: SavedRun, now: string): 
   st.loops = structuredClone(run.loops ?? {});
   st.projects = structuredClone(run.projects ?? {});
   for (const e of run.log) {
-    const done = e.outcome === "ok" || e.outcome === "failed";
     if (e.kind === "sendEmail" && e.outcome === "ok") st.emailsSent++;
-    if (done && (ACTION_KINDS.has(e.kind as Step["kind"]) || e.kind === "claude")) st.effectsSent++;
+    if (countsAsEffect(e)) st.effectsSent++;
     if (e.effects.length > 0) st.created[e.stepId] = e.effects.map((x) => x.code);
   }
   if (run.status === "done" || run.status === "cancelled" || run.cursor === null) {
@@ -52,7 +66,8 @@ export function restoreState(flow: AutomationFlow, run: SavedRun, now: string): 
     st.cursor = run.cursor;
     return st;
   }
-  if (run.status === "waiting_event" && run.waitingUntil === null) {
+  // Senza scadenza aspetta solo una decisione (sviluppo prodotti, fetta 4.2, P3).
+  if (run.status === "waiting_event" && run.waitingUntil === null && stepAt(flow.steps, run.cursor)?.kind !== "askDecision") {
     throw new Error("Un'esecuzione in attesa di un evento senza scadenza");
   }
   const waiting = run.status.startsWith("waiting_");
@@ -99,6 +114,13 @@ export function restoreState(flow: AutomationFlow, run: SavedRun, now: string): 
   if (run.status === "waiting_event" && step!.kind === "wait") {
     st.waitingUntil = run.waitingUntil;
     st.awaiting = { kind: "wait", path, until: run.waitingUntil! };
+  } else if (run.status === "waiting_event" && step!.kind === "askDecision") {
+    // La richiesta aperta è nella riga `waiting` del passo (l'ultima di quel percorso).
+    const asked = [...run.log]
+      .reverse()
+      .find((e) => e.path === path && e.kind === "askDecision" && e.outcome === "waiting" && typeof e.output.richiesta === "string");
+    if (!asked) throw new Error(`Nessuna richiesta di decisione aperta al passo ${path}`);
+    st.awaiting = { kind: "decision", path, decisionId: asked.output.richiesta as string };
   } else if (
     run.status === "waiting_approval" &&
     "approval" in step! &&

@@ -91,6 +91,24 @@ export const TASK_OUTPUT_FIELDS: DataField[] = [
   { key: "traguardo.id", label: "Traguardo", type: "text" },
 ];
 
+/** Cosa scrive un «trova task» (sviluppo prodotti, fetta 4.2, D9), relativo al nome: anche `trovata`. */
+export const FIND_OUTPUT_FIELDS: DataField[] = [
+  { key: "trovata", label: "Task trovata", type: "boolean" },
+  ...TASK_OUTPUT_FIELDS,
+];
+
+/**
+ * Cosa scrive un «chiedi una decisione» (sviluppo prodotti, fetta 4.2, D10) a
+ * ogni attesa: con la risposta `decisione.arrivata = true`, il testo
+ * dell'opzione (o quello libero) e chi ha risposto; ritirata (o la task
+ * eliminata) `false` e i dati vuoti. Mai la decisione di prima.
+ */
+export const DECISION_FIELDS: DataField[] = [
+  { key: "decisione.arrivata", label: "Decisione arrivata", type: "boolean" },
+  { key: "decisione.risposta", label: "Risposta della decisione", type: "text" },
+  { key: "decisione.da", label: "Chi ha deciso", type: "person" },
+];
+
 /** Un campo personalizzato come lo vedono le automazioni (Sviluppo prodotti, fetta 4.1, D3). */
 export interface AutomationCustomField {
   key: string;

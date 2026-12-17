@@ -331,6 +331,12 @@ function assigneeWords(
 }
 
 /** Un ruolo nel progetto, in parole: «Project Lead of AUD», o «the project's Project Lead». */
+/** Chi deve decidere (`chi` dell'anteprima di «chiedi una decisione»): la persona, o il ruolo nel progetto. */
+export function decidedByWords(chi: unknown, projectId: string | null, names: Names, t: (k: string, o?: Record<string, unknown>) => string): string {
+  if (typeof chi !== "string" || chi === "") return "";
+  return chi.startsWith("ruolo:") ? roleWords(chi.slice("ruolo:".length), projectId, names, t) : names.person(chi);
+}
+
 export function roleWords(
   role: string,
   projectId: string | null,
@@ -446,6 +452,22 @@ export function stepSentence(
         }),
         details,
       };
+    // Sviluppo prodotti, fetta 4.2: le chiavi come gettoni (`{{chiave}}`), come gli altri riferimenti.
+    case "findTask":
+      if (step.milestoneKey) details.push(t("automations.steps.inMilestone", { milestone: `{{${step.milestoneKey}}}` }));
+      if (step.openOnly) details.push(t("automations.steps.openOnly"));
+      return { text: t("automations.steps.findTask", { as: step.as }), details };
+    case "askDecision":
+      details.push(t("automations.steps.noDeadline"));
+      return { text: t("automations.steps.askDecision", { who: personWords(step.who, names, t), question: step.question }), details };
+    case "recordDecision":
+      if (step.decidedBy) details.push(t("automations.steps.decidedBy", { name: personWords(step.decidedBy, names, t) }));
+      return { text: t("automations.steps.recordDecision", { title: step.title }), details };
+    case "updateTask": {
+      const count = [step.statusId, step.assignee, step.startDate, step.dueDate].filter(Boolean).length + (step.fields?.length ?? 0);
+      details.push(t("automations.steps.changes", { count }));
+      return { text: t("automations.steps.updateTask", { task: step.taskKey ? `{{${step.taskKey}}}` : "" }), details };
+    }
   }
 }
 
@@ -594,6 +616,11 @@ export function nowPhrase(run: AutomationRunRow, names: Names, t: TFunction, now
     case "waiting_event": {
       const since = step?.at ?? run.startedAt;
       const days = daysBetween(since, now);
+      // Sviluppo prodotti, fetta 4.2 (D10, review 11): chi deve decidere.
+      if (kind === "askDecision") {
+        const who = decidedByWords(step?.input.chi, run.automationProjectId, names, t);
+        return who ? t("automations.now.mustDecide", { who, count: days }) : t("automations.now.waitingDecision", { count: days });
+      }
       const wait = step?.input as { replyTo?: string; days?: number; taskClosed?: string };
       if (wait?.replyTo) {
         const client = clientOf(run.event);

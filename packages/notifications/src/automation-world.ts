@@ -1,6 +1,7 @@
-import { customFieldGroups, customFields, departmentMembers, milestones, projectAccess, projectAccessRowCounts, projectClients, projects, projectTaskTypes, roles, tickets, users, type Db } from "@stubwise/db";
+import { customFieldGroups, customFields, departmentMembers, milestones, projectAccess, projectAccessRowCounts, projectClients, projects, projectStatuses, projectTaskTypes, roles, tickets, users, type Db } from "@stubwise/db";
 import type { ApprovalWho, AutomationCustomFields, PlanPerson, PlanWorld } from "@stubwise/shared";
 import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { canDecideOn } from "./decision-requests.js";
 import { projectPermissionsByProject, userIsFullAdmin } from "./project-access.js";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -86,6 +87,7 @@ export async function loadPlanWorld(db: Db | Tx, scope: WorldScope): Promise<Pla
             name: sql<string>`coalesce(nullif(${users.displayName}, ''), ${users.email})`,
             isAgent: users.isAgent,
             fullAdmin: sql<boolean>`${userIsFullAdmin(users.id)}`,
+            deactivated: sql<boolean>`${users.deactivatedAt} is not null`,
           })
           .from(users)
           .where(inArray(users.id, personIds));
@@ -99,9 +101,9 @@ export async function loadPlanWorld(db: Db | Tx, scope: WorldScope): Promise<Pla
           .orderBy(asc(departmentMembers.position));
   const departmentsOf = new Map<string, string[]>();
   for (const r of homeRows) departmentsOf.set(r.userId, [...(departmentsOf.get(r.userId) ?? []), r.departmentId]);
-  const people = new Map<string, PlanPerson & { fullAdmin: boolean }>();
+  const people = new Map<string, PlanPerson & { fullAdmin: boolean; deactivated: boolean }>();
   for (const p of peopleRows) {
-    people.set(p.id, { id: p.id, name: p.name, departmentIds: departmentsOf.get(p.id) ?? [], isClaude: p.isAgent, fullAdmin: p.fullAdmin === true });
+    people.set(p.id, { id: p.id, name: p.name, departmentIds: departmentsOf.get(p.id) ?? [], isClaude: p.isAgent, fullAdmin: p.fullAdmin === true, deactivated: p.deactivated === true });
   }
 
   const ownerPerms = await projectPermissionsByProject(db, scope.ownerId, [...existing]);
@@ -119,10 +121,12 @@ export async function loadPlanWorld(db: Db | Tx, scope: WorldScope): Promise<Pla
 
   return {
     person: (id) => people.get(id),
-    isDeactivated: () => false,
+    // Review PR #225, I4: `users.deactivated_at`, come le rotte; una persona
+    // disattivata non è incaricata, non decide e non ha un ruolo che conti.
+    isDeactivated: (id) => people.get(id)?.deactivated === true,
     holdersOfRole: (projectId, role) =>
       [...(membersOf.get(projectId) ?? new Map<string, Set<string>>()).entries()]
-        .filter(([id, keys]) => keys.has(role) && !people.get(id)?.isClaude)
+        .filter(([id, keys]) => keys.has(role) && !people.get(id)?.isClaude && !people.get(id)?.deactivated)
         .map(([id]) => id)
         .sort(byName),
     departmentRecipients: (departmentId, projectId) =>
@@ -138,6 +142,9 @@ export async function loadPlanWorld(db: Db | Tx, scope: WorldScope): Promise<Pla
     },
     // Sviluppo prodotti, fetta 4.1 (review B1): valori e legami di una task, come dalle rotte.
     checkEditTasks: (owner, projectId) => need(owner, projectId, "tickets.edit"),
+    // Sviluppo prodotti, fetta 4.2: le stesse richieste delle rotte.
+    checkAskDecision: (owner, projectId) => need(owner, projectId, "tickets.comment"),
+    checkRecordDecision: (owner, projectId) => need(owner, projectId, "decisions.record"),
     checkNewMilestone: (owner, projectId, input) => {
       need(owner, projectId, "tickets.edit");
       notBlank("nome", input.name);
@@ -232,6 +239,39 @@ export async function loadTaskRefs(
     companyLive: (p, id) => p === projectId && company?.id === id,
     taskFieldType: (p, t, key) => (p === projectId && t === type?.id ? (fieldTypes.get(key) ?? null) : null),
     taskInOtherProject: (p, id) => p === projectId && elsewhere.has(id),
+  };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * La task di un passo della fetta 4.2 dello sviluppo prodotti (trova, decisione, aggiornamento),
+ * come la vede il PROPRIETARIO (la regola di `tickets.view_all`), chi fra
+ * `personIds` la vede per decidere, e se lo stato indicato è del progetto. Un
+ * id che non è un uuid vale come «non c'è». Un'istantanea, come `loadPlanWorld`.
+ */
+export async function loadTaskSubject(
+  db: Db | Tx,
+  scope: { ownerId: string; taskId: string; personIds?: readonly string[]; statusId?: string | null },
+): Promise<Required<Pick<PlanWorld, "taskOf" | "canDecideOn" | "statusInProject">>> {
+  const [task] = UUID.test(scope.taskId)
+    ? await db
+        .select({ projectId: tickets.projectId, requestedBy: tickets.requestedByUserId, taskTypeId: tickets.taskTypeId })
+        .from(tickets)
+        .where(eq(tickets.id, scope.taskId))
+    : [];
+  const perms = task ? (await projectPermissionsByProject(db, scope.ownerId, [task.projectId])).get(task.projectId) : undefined;
+  const visible = !!task && (perms?.has("tickets.view_all") === true || task.requestedBy === scope.ownerId);
+  const deciders = new Set<string>();
+  if (task) for (const id of new Set(scope.personIds ?? [])) if (UUID.test(id) && (await canDecideOn(db, id, scope.taskId))) deciders.add(id);
+  const [status] =
+    task && scope.statusId && UUID.test(scope.statusId)
+      ? await db.select({ id: projectStatuses.id }).from(projectStatuses).where(and(eq(projectStatuses.id, scope.statusId), eq(projectStatuses.projectId, task.projectId)))
+      : [];
+  return {
+    taskOf: (owner, id) => (owner === scope.ownerId && id === scope.taskId && visible ? { projectId: task!.projectId, taskTypeId: task!.taskTypeId } : null),
+    canDecideOn: (personId, id) => id === scope.taskId && deciders.has(personId),
+    statusInProject: (projectId, id) => !!status && status.id === id && task?.projectId === projectId,
   };
 }
 

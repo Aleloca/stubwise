@@ -9,12 +9,13 @@ import {
 } from "../store";
 import type {
   Automation,
+  AutomationRun,
   AutomationTrigger,
   ProjectRequest,
   Task,
 } from "../types";
 import { ancestorsOf, currentOrigin } from "./effects";
-import { enqueue, publishedVersion, startRun } from "./runner";
+import { awaitedDecisionOf, decisionInput, enqueue, publishedVersion, startRun } from "./runner";
 import { runById, stepOfRun } from "./visibility";
 
 // Da dove partono le esecuzioni (area 7): gli eventi di Stubwise, che le
@@ -167,6 +168,9 @@ export function happenings(signal: AutomationSignal): Happening[] {
           },
         ];
       });
+    // Sviluppo prodotti, fetta 4.2: la sveglia di una decisione non è un inizio.
+    case "decision_closed":
+      return [];
   }
 }
 
@@ -209,6 +213,11 @@ function wakeWaits(signal: AutomationSignal): void {
   for (const run of state.automationRuns) {
     if (run.status !== "waiting_event") continue;
     const step = stepOfRun(run);
+    // Sviluppo prodotti, fetta 4.2 (D10): la sveglia della decisione (come il trigger della 0273).
+    if (signal.kind === "decision_closed" && step?.kind === "askDecision") {
+      wakeDecision(run, signal);
+      continue;
+    }
     if (step?.kind !== "wait") continue;
     const w = step.for;
     const made = (stepId: string, kind: string) =>
@@ -247,6 +256,16 @@ function wakeWaits(signal: AutomationSignal): void {
       }
     }
   }
+}
+
+/**
+ * L'esecuzione che aspetta QUESTA richiesta (l'ultima riga `waiting` del passo)
+ * riceve l'input con i tre dati; risposta, ritiro o task sparita. Mentre è
+ * sospesa l'input resta in coda e vale alla ripresa (come il server).
+ */
+function wakeDecision(run: AutomationRun, signal: Extract<AutomationSignal, { kind: "decision_closed" }>): void {
+  if (awaitedDecisionOf(run) !== signal.decisionId) return;
+  void enqueue(run.id, decisionInput(signal.decisionId, signal.request));
 }
 
 /** Gli inizi `stubwise` e le attese, agganciati alle scritture di oggi. */

@@ -1105,7 +1105,8 @@
       "withdrawFailed": "Non è stato possibile ritirare la domanda. Riprova.",
       "chose": "{{name}} ha scelto «{{answer}}»",
       "answered": "{{name}} ha risposto: {{answer}}",
-      "withdrawnBy": "Ritirata da {{name}}"
+      "withdrawnBy": "Ritirata da {{name}}",
+      "viaAutomation": "chiesta dall'automazione {{code}}"
     },
     "ask": {
       "title": "Chiedi una decisione",
@@ -1837,7 +1838,8 @@
         },
         "startedNoCode": "Avviata: Claude sta scrivendo il piano.",
         "startedApprovalNoCode": "Avviata: il piano aspetta l'approvazione."
-      }
+      },
+      "viaAutomation": "tramite l'automazione {{code}}"
     },
     "myTasks": {
       "tabs": "Quali task",
@@ -2589,7 +2591,8 @@
         "ask_user": "Risposta a una domanda di Claude",
         "plan_review": "Revisione del piano",
         "pulse": "Proposta accettata",
-        "email": "Confermata dalla posta"
+        "email": "Confermata dalla posta",
+        "automation": "Registrata da un'automazione"
       },
       "recordTitle": "Registra una decisione",
       "recordDescription": "Un fatto che il team potrà citare: cosa si è deciso e perché. Resta registrato col tuo nome.",
@@ -2613,7 +2616,8 @@
       "supersededByGroup": "Superata da",
       "supersededNone": "Nessuna, è ancora valida",
       "supersededSaved": "Registro decisioni aggiornato.",
-      "supersededFailed": "Non è stato possibile cambiarla. Il registro è com'era."
+      "supersededFailed": "Non è stato possibile cambiarla. Il registro è com'era.",
+      "byAutomation": "Registrata dall'automazione {{code}}"
     }
   },
   "projects": {
@@ -7678,7 +7682,11 @@
       "claude": "Chiedi a Claude",
       "condition": "Condizione",
       "forEach": "Per ogni",
-      "repeatUntil": "Ripeti finché"
+      "repeatUntil": "Ripeti finché",
+      "findTask": "Trova task",
+      "askDecision": "Chiedi una decisione",
+      "recordDecision": "Registra decisione",
+      "updateTask": "Aggiorna task"
     },
     "steps": {
       "createTask": "Crea una task «{{title}}»",
@@ -7709,7 +7717,17 @@
       "inProject": "in {{code}}",
       "inHiddenProject": "in un progetto che non vedi",
       "theRole": "il {{role}} del progetto",
-      "notifyDepartment": "Avvisa {{name}} · reparto: «{{text}}»"
+      "notifyDepartment": "Avvisa {{name}} · reparto: «{{text}}»",
+      "findTask": "Trova una task come «{{as}}»",
+      "askDecision": "Chiedi a {{who}}: «{{question}}»",
+      "recordDecision": "Registra la decisione «{{title}}»",
+      "updateTask": "Aggiorna la task {{task}}",
+      "inMilestone": "nel traguardo {{milestone}}",
+      "openOnly": "solo task aperte",
+      "noDeadline": "aspetta la risposta, senza scadenza",
+      "decidedBy": "ha deciso {{name}}",
+      "changes_one": "{{count}} modifica",
+      "changes_other": "{{count}} modifiche"
     },
     "roles": {
       "project_lead": "Project Lead",
@@ -7730,7 +7748,11 @@
       "createRequest": "una richiesta",
       "notify": "un avviso",
       "startAutomation": "l'avvio di un'altra automazione",
-      "other": "un passo"
+      "other": "un passo",
+      "findTask": "la ricerca di una task",
+      "askDecision": "una richiesta di decisione",
+      "recordDecision": "una voce del registro decisioni",
+      "updateTask": "l'aggiornamento di una task"
     },
     "branch": {
       "yes": "Se sì",
@@ -7786,7 +7808,8 @@
       "not_available": "Non è ancora disponibile in questa app",
       "untrusted_target": "Claude sceglie a chi va con un dato arrivato da fuori: deve chiedere l'approvazione",
       "project_only": "Tipo, azienda fissa e valori dei campi valgono solo nel progetto dell'automazione",
-      "bad_name": "Il nome per i passi dopo non si può usare"
+      "bad_name": "Il nome per i passi dopo non si può usare",
+      "claude_in_decision": "Il registro decisioni non accetta dati scritti da Claude"
     },
     "detail": {
       "more": "Altro",
@@ -8091,7 +8114,16 @@
       "companyGone": "L'azienda non c'è o non è più attiva nel progetto.",
       "unknownTaskField": "Il tipo di task non ha il campo «{{key}}».",
       "linkCycle": "Il legame farebbe aspettare le task l'una dall'altra in un giro.",
-      "secondParent": "La task ha già un padre."
+      "secondParent": "La task ha già un padre.",
+      "stepTaskNotFound": "La task indicata dal passo non c'è, o il proprietario non la vede.",
+      "noRoleDecider": "Nessuno ha il ruolo {{role}} nel progetto: non c'è chi decide.",
+      "noDecider": "Non c'è chi deve decidere: il dato della persona è vuoto, o non è una persona.",
+      "deciderCantSee": "{{name}} non vede la task: la decisione non parte.",
+      "statusGone": "Lo stato non c'è più nel progetto.",
+      "claudeNotHere": "Assegnare a Claude da un'automazione non è ancora possibile.",
+      "blockedByOpen": "La task è bloccata da {{task}}, ancora aperta.",
+      "blockedByHidden": "La task è bloccata da una task ancora aperta.",
+      "decisionWithdrawn": "La decisione è stata ritirata."
     },
     "created": {
       "task_one": "{{count}} task",
@@ -8154,7 +8186,11 @@
         "cancelledBy": "Annullata da {{who}} il {{date}}",
         "stays": "Quello che era già stato creato resta."
       },
-      "remember": "Ricorda per {{client}}"
+      "remember": "Ricorda per {{client}}",
+      "mustDecide_one": "{{who}} deve decidere · {{count}} giorno",
+      "mustDecide_other": "{{who}} deve decidere · {{count}} giorni",
+      "waitingDecision_one": "In attesa di una decisione · {{count}} giorno",
+      "waitingDecision_other": "In attesa di una decisione · {{count}} giorni"
     },
     "preview": {
       "from": "Da",
@@ -8291,7 +8327,15 @@
       "replyReceivedOn": "Risposta ricevuta il {{date}}",
       "replyInMailbox": "La risposta è nella casella di {{owner}}",
       "reasonHidden": "La motivazione di Claude cita un'email che non vedi: resta al proprietario della casella.",
-      "hiddenRun": "Ha avviato un'automazione che non vedi"
+      "hiddenRun": "Ha avviato un'automazione che non vedi",
+      "waitingDecision": "In attesa che {{who}} decida",
+      "waitingDecisionAny": "In attesa di una decisione",
+      "found": "Trovata",
+      "foundNone": "Nessuna task trovata",
+      "decided": "{{who}} ha deciso «{{answer}}»",
+      "decisionWithdrawn": "La decisione è stata ritirata",
+      "recordedDecision": "Registrata la decisione «{{title}}»",
+      "updatedTask": "Aggiornata la task"
     },
     "notVisible": {
       "automation": "Questa automazione non esiste o non puoi vederla.",
@@ -8594,7 +8638,11 @@
         "claude": "Claude legge e decide",
         "condition": "Se… altrimenti",
         "forEach": "Per ogni",
-        "repeatUntil": "Ripeti finché"
+        "repeatUntil": "Ripeti finché",
+        "findTask": "Trova una task",
+        "askDecision": "Chiedi una decisione",
+        "recordDecision": "Registra una decisione",
+        "updateTask": "Aggiorna una task"
       },
       "kindBody": {
         "createTask": "Una task per una persona, un reparto o un ruolo",
@@ -8607,7 +8655,11 @@
         "claude": "Legge i dati e sceglie una delle uscite che scrivi tu",
         "condition": "Dividi: passi diversi secondo i dati",
         "forEach": "Gli stessi passi per ogni elemento di un elenco",
-        "repeatUntil": "Ripeti dei passi finché qualcosa è vero, con un limite"
+        "repeatUntil": "Ripeti dei passi finché qualcosa è vero, con un limite",
+        "findTask": "La prima task di un traguardo, di un tipo",
+        "askDecision": "Qualcuno decide; l'esecuzione aspetta la risposta",
+        "recordDecision": "Una voce nel registro decisioni del progetto",
+        "updateTask": "Stato, incaricato, date o campi di una task"
       },
       "lane": {
         "if": "Se {{when}}",
@@ -8683,7 +8735,13 @@
         "source": "Scegli come parte: da quale sistema arriva la trattativa",
         "schedule": "Scegli quando parte",
         "titleTemplate": "Scrivi il titolo di ogni esecuzione",
-        "whoRole": "Un'automazione generale non ha un progetto: avvisa una persona"
+        "whoRole": "Un'automazione generale non ha un progetto: avvisa una persona",
+        "taskKey": "Incompleto: scegli la task",
+        "question": "Incompleto: scrivi la domanda",
+        "decision": "Incompleto: scrivi la decisione",
+        "changes": "Incompleto: scegli almeno una cosa da cambiare",
+        "whoDecides": "Incompleto: scegli chi decide",
+        "whoRoleDecides": "Un'automazione generale non ha un progetto: scegli una persona che decide"
       },
       "short": {
         "incomplete": "Incompleto",
@@ -8698,7 +8756,10 @@
         "department_cant_see": "Nessuno del reparto vede il progetto",
         "departmentCantSee": "Nessuno di {{name}} vede {{code}}",
         "not_available": "In arrivo",
-        "untrusted_target": "Chiede prima: sceglie Claude a chi"
+        "untrusted_target": "Chiede prima: sceglie Claude a chi",
+        "project_only": "Solo in un progetto",
+        "claude_in_decision": "Dati scritti da Claude",
+        "bad_name": "Nome non valido"
       },
       "problem": {
         "unavailable": "{{label}} non è disponibile qui",
@@ -8725,7 +8786,8 @@
           "loop": "«{{name}}» è l'elemento di un «Per ogni»: scegli un altro nome.",
           "claude": "«{{name}}» è già un campo di un passo di Claude: scegli un altro nome.",
           "taken": "Un altro passo usa già il nome «{{name}}»."
-        }
+        },
+        "projectOnlyStep": "Questo passo vale solo in un'automazione di un progetto."
       },
       "panel": {
         "inside": "Dentro: {{trail}}",
@@ -8822,6 +8884,36 @@
           "gone": "Non più disponibile",
           "goneField": "Un valore per «{{key}}», un campo che il tipo non ha più",
           "remove": "Togli"
+        },
+        "decision": {
+          "chooseTask": "Scegli la task…",
+          "whoKind": "{{what}}: una persona o un ruolo",
+          "findNameNote": "I passi dopo usano la task trovata come «nome.id», «nome.codice»…; «nome.trovata» dice se c'è.",
+          "anyType": "Qualunque tipo",
+          "openOnly": "Solo task aperte",
+          "findNote": "La task col numero più basso fra quelle che il proprietario vede. Se non ne trova nessuna l'esecuzione prosegue: controlla «trovata» con una condizione.",
+          "task": "Task",
+          "who": "Chi decide",
+          "whoNote": "Una persona che vede la task; mai Claude.",
+          "question": "Domanda",
+          "options": "Opzioni",
+          "option": "Opzione {{n}}",
+          "addOption": "Aggiungi un'opzione",
+          "waitNote": "L'esecuzione aspetta la risposta senza scadenza. Ritirata, o la task eliminata: «decisione arrivata» è falso.",
+          "decision": "Decisione",
+          "context": "Contesto",
+          "consequences": "Conseguenze",
+          "noTask": "Nessuna task",
+          "decidedBy": "Ha deciso",
+          "decidedByKind": "Chi ha deciso",
+          "nobody": "Nessuno",
+          "decidedByNote": "Di solito chi ha risposto («Chi ha deciso» di «Chiedi una decisione»).",
+          "neverClaude": "Il registro decisioni non è mai scritto dall'AI: i testi vengono dai tuoi modelli e dai dati dell'esecuzione, mai da un passo di Claude.",
+          "status": "Stato",
+          "unchanged": "Invariato",
+          "assigneeKind": "Incaricato: invariato o uno nuovo",
+          "change": "Cambia",
+          "updateNote": "I campi vuoti restano come sono. Una task bloccata da una aperta non si chiude."
         }
       },
       "where": {
@@ -9100,7 +9192,12 @@
         "start_row": "Quando",
         "notifyDepartment": "avviserebbe le persone di {{name}}",
         "notifyPeople_one": "avviserebbe {{count}} persona",
-        "notifyPeople_other": "avviserebbe {{count}} persone"
+        "notifyPeople_other": "avviserebbe {{count}} persone",
+        "found": "troverebbe una task",
+        "notFound": "non troverebbe nessuna task",
+        "decisionAsked": "chiederebbe, poi aspetterebbe",
+        "decisionRecorded": "registrerebbe la decisione",
+        "taskUpdated": "aggiornerebbe la task"
       },
       "rounds": {
         "of": "Giro {{n}} di {{total}}",
@@ -9131,7 +9228,8 @@
           "pending": "Non ancora raggiunto",
           "notTaken": "Ramo non preso",
           "skipped": "Saltato",
-          "filteredOut": "Non partirebbe"
+          "filteredOut": "Non partirebbe",
+          "waitingDecision": "In attesa di una decisione"
         },
         "data": "I dati dell'esempio",
         "empty": "(vuoto)",
@@ -9247,7 +9345,12 @@
         },
         "noProjects": "Non vedi nessun progetto che il proprietario potrebbe scegliere, quindi la prova non può andare avanti da qui. Un'esecuzione vera aspetterebbe che il proprietario ne scelga uno.",
         "connectMailbox": "Collega una casella prima di accenderla",
-        "seeWhereItStops": "Vedi dove si ferma"
+        "seeWhereItStops": "Vedi dove si ferma",
+        "decision": "Un'esecuzione vera si fermerebbe qui finché {{name}} non decide: «{{question}}». Aspetta senza scadenza.",
+        "answerAs": "Rispondi «{{option}}» nella prova",
+        "answerText": "Risposta",
+        "useAnswer": "Usa questa risposta nella prova",
+        "withdraw": "Ritirala nella prova"
       },
       "summary": {
         "label": "Cosa farebbe",
@@ -9335,7 +9438,11 @@
         "createRequest": "Aprire questa richiesta in {{project}}?",
         "notify": "Avvisare {{name}}?",
         "startAutomation": "Avviare un'altra automazione?",
-        "other": "Approvare questo passo?"
+        "other": "Approvare questo passo?",
+        "findTask": "Cercare una task?",
+        "askDecision": "Chiedere una decisione a {{name}}?",
+        "recordDecision": "Registrare questa decisione?",
+        "updateTask": "Aggiornare questa task?"
       },
       "project": "Progetto",
       "whichProjectNoClient": "In quale progetto deve lavorare questa esecuzione?",

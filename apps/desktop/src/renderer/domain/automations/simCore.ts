@@ -10,6 +10,7 @@ import {
   type EngineInput,
   type EngineState,
   type EngineStep,
+  type FindPlan,
   type FlowIssue,
   type ResolvedTarget,
 } from "@stubwise/shared";
@@ -27,11 +28,17 @@ import type {
   SimulationWaiting,
 } from "../../data/types";
 import {
+  findOutcome,
+  planAskDecision,
+  planFindTask,
   planMilestone,
   planNotify,
+  planRecordDecision,
   planRequest,
   planTask,
+  planUpdateTask,
   type ActionEffect,
+  type FoundTask,
   type EffectOutcome,
   type PlanWorld,
 } from "./planCore";
@@ -97,6 +104,8 @@ export interface Sim {
   filterChecks?: SimulationView["filterChecks"];
   /** Area 10b (D2): l'esempio l'ha scelto o scritto Claude (`trialAs`). */
   claudeExample?: SimulationView["claudeExample"];
+  /** Sviluppo prodotti, fetta 4.2: le decisioni che la prova chiederebbe (mai scritte), per percorso. */
+  decisions?: Record<string, { decisionId: string; taskId: string; askedOfId: string; question: string; options: string[] }>;
 }
 
 /** Un input della prova: «Passo successivo», «Vai alla prossima fermata», o un input del motore. */
@@ -124,6 +133,12 @@ export interface SimWorld extends PlanWorld {
   visibleProjectIds(personId: string): ReadonlySet<string>;
   canSeeAutomation(personId: string, automationId: string): boolean;
   configErrors(a: Automation, flow: AutomationVersion["flow"], ownerId: string): FlowIssue[];
+  /**
+   * Sviluppo prodotti, fetta 4.2: le task che «trova task» troverebbe, in
+   * ordine di numero (solo lettura). Assente (la build app: il contesto del
+   * server non porta le task): la prova non le cerca e dice «nessuna».
+   */
+  findTasks?(owner: string, plan: FindPlan): FoundTask[];
   /** Solo il prototipo: i passi fuori dalla fetta 1. */
   /** Ognuno c'è dove la build offre il suo passo (nella build app, dalla F2, l'email). */
   outside?: {
@@ -136,6 +151,8 @@ export interface SimWorld extends PlanWorld {
 }
 
 const copy = <T>(x: T): T => structuredClone(x);
+/** Sviluppo prodotti, fetta 4.2: i passi senza un'anteprima a sé (`plan42`). */
+const FOUR_TWO = new Set(["findTask", "askDecision", "recordDecision", "updateTask"]);
 const invalid = (what: string) => new Error(`invalid: ${what}`);
 
 export function createSimulator(w: SimWorld) {
@@ -243,6 +260,56 @@ export function createSimulator(w: SimWorld) {
     throw invalid("step");
   }
 
+  /**
+   * Sviluppo prodotti, fetta 4.2: i quattro passi nella prova, coi piani
+   * dell'esecutore vero e senza scrivere. Nessuna anteprima a sé: le righe
+   * del registro della prova li dicono (`words.ts`). `ask` registra la
+   * richiesta finta (solo l'esecuzione, non l'anteprima al cursore).
+   */
+  function plan42(sim: Sim, a: Automation, eff: ActionEffect, ask: boolean): { ok: true; input: EngineInput } | { ok: false; input: EngineInput } {
+    const owner = sim.ownerId;
+    const ok = (reason?: string, fields?: Record<string, unknown>): { ok: true; input: EngineInput } => ({
+      ok: true,
+      input: { kind: "effect_result", ok: true, codes: [], ...(reason ? { reason } : {}), ...(fields ? { fields } : {}) },
+    });
+    switch (eff.kind) {
+      case "findTask": {
+        const p = planFindTask(w, eff, a, owner);
+        if (!p.ok) return { ok: false, input: p.outcome.input };
+        const found = findOutcome(w.findTasks?.(owner, p.plan) ?? [], p.plan.projectId).input;
+        // Nella prova non nasce niente: nessun codice (come le altre anteprime).
+        return { ok: true, input: { ...found, codes: [] } as EngineInput };
+      }
+      case "askDecision": {
+        const p = planAskDecision(w, eff, a, owner);
+        if (!p.ok) return { ok: false, input: p.outcome.input };
+        const decisionId = `${sim.id}:${eff.path}`;
+        if (ask) {
+          sim.decisions = {
+            ...sim.decisions,
+            [eff.path]: {
+              decisionId,
+              taskId: p.plan.taskId,
+              askedOfId: p.plan.askedOfId,
+              question: p.plan.question,
+              options: p.plan.options,
+            },
+          };
+        }
+        return ok(undefined, { decisionId });
+      }
+      case "recordDecision": {
+        const p = planRecordDecision(w, eff, a, owner);
+        return p.ok ? ok() : { ok: false, input: p.outcome.input };
+      }
+      case "updateTask": {
+        const p = planUpdateTask(w, eff, a, owner);
+        return p.ok ? ok(p.plan.reason) : { ok: false, input: p.outcome.input };
+      }
+    }
+    throw invalid("step");
+  }
+
   /** Un passo fuori dalla fetta 1: c'è solo dove il mondo lo offre (il prototipo). */
   function outsideOf<K extends keyof NonNullable<SimWorld["outside"]>>(
     hook: K,
@@ -268,6 +335,7 @@ export function createSimulator(w: SimWorld) {
       return r;
     }
     if (eff.kind === "resolve_project") return outsideOf("resolveProject", "resolve_project")(eff, sim.ownerId).input;
+    if (FOUR_TWO.has(eff.kind)) return plan42(sim, a, eff as ActionEffect, true).input;
     const r = previewOf(sim, a, eff, sim.engine.now);
     if (!r.ok) return r.outcome.input;
     // Il motore lega i traguardi alle task per «codice»: nella prova un riferimento interno.
@@ -507,6 +575,12 @@ export function createSimulator(w: SimWorld) {
       };
     } else if (aw.kind !== "claude") return null;
     if (!eff) return { ...at, preview: null, failure: null };
+    if (FOUR_TWO.has(eff.kind)) {
+      const r = plan42(sim, a, eff, false);
+      if (r.ok) return { ...at, preview: null, failure: null };
+      const out = r.input as Extract<EngineInput, { kind: "effect_result" }>;
+      return { ...at, preview: null, failure: { error: out.error ?? "", reason: out.reason ?? null, why: out.why ?? null } };
+    }
     const r = previewOf(sim, a, eff, st.now);
     if (r.ok) return { ...at, preview: r.preview, failure: null };
     const out = r.outcome.input as Extract<EngineInput, { kind: "effect_result" }>;
@@ -566,6 +640,18 @@ export function createSimulator(w: SimWorld) {
         wait: copy(wait),
         email: email ? copy(email) : null,
         task: task ? copy(task) : null,
+      };
+    }
+    if (st.status === "waiting_event" && aw.kind === "decision") {
+      const d = sim.decisions?.[aw.path];
+      return {
+        ...at,
+        kind: "decision",
+        decisionId: aw.decisionId,
+        taskId: d?.taskId ?? "",
+        askedOfId: d?.askedOfId ?? "",
+        question: d?.question ?? "",
+        options: d ? [...d.options] : [],
       };
     }
     if (st.status === "waiting_project" && aw.kind === "project") {

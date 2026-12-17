@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   automationEffects,
+  automationRunInputs,
   automationRuns,
   automations,
   automationVersions,
@@ -9,15 +10,37 @@ import {
   clientProjectLinks,
   createMilestone,
   createRequestItem,
+  decisionRequests,
   insertTicketLink,
+  isBlockedByOpen,
   mailOutgoing,
+  projectStatuses,
+  recordDecision,
+  ticketColumns,
   milestones,
   projects,
   tickets,
   type Db,
   type LinkRefusal,
 } from "@stubwise/db";
-import { automationMailboxOf, automationOwnerInScope, createTicket, CustomFieldValueError, loadPlanWorld, loadTaskRefs, milestoneNameTaken, projectPermissionsOfUser, publishNotification, writeFieldValuesTx } from "@stubwise/notifications";
+import {
+  applyTaskPatch,
+  automationMailboxOf,
+  automationOwnerInScope,
+  BlockedByOpenError,
+  canUserSeeTicket,
+  createTicket,
+  CustomFieldValueError,
+  insertDecisionRequest,
+  loadPlanWorld,
+  loadTaskRefs,
+  loadTaskSubject,
+  milestoneNameTaken,
+  projectPermissionsOfUser,
+  publishNotification,
+  StartAfterDueError,
+  writeFieldValuesTx,
+} from "@stubwise/notifications";
 import {
   clientKeyOf,
   eventIsUntrusted,
@@ -35,6 +58,12 @@ import {
   planNotify,
   planRequest,
   planTask,
+  findOutcome,
+  planAskDecision,
+  planFindTask,
+  planRecordDecision,
+  planUpdateTask,
+  type FoundTask,
   sameConversation,
   type ActionEffect,
   type Automation,
@@ -42,7 +71,7 @@ import {
   type EffectOutcome,
   type EffectRequest,
 } from "@stubwise/shared";
-import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { ancestorsOf, MAX_ACTIVE_RUNS } from "./consumer.js";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -115,7 +144,8 @@ const generalLost = (): EffectOutcome =>
 function namedIn(eff: ActionEffect): { personIds: string[]; departmentIds: string[] } {
   const personIds: string[] = [];
   const departmentIds: string[] = [];
-  for (const who of [(eff.args as { assignee?: unknown }).assignee, (eff.args as { who?: unknown }).who]) {
+  const args = eff.args as { assignee?: unknown; who?: unknown; decidedBy?: unknown };
+  for (const who of [args.assignee, args.who, args.decidedBy]) {
     if (!who || typeof who !== "object") continue;
     if ("personId" in who && typeof who.personId === "string") personIds.push(who.personId);
     if ("departmentId" in who && typeof who.departmentId === "string") departmentIds.push(who.departmentId);
@@ -303,8 +333,28 @@ export async function executeEffect(eff: EffectRequest, env: EffectEnv): Promise
   } catch (error) {
     // Un rifiuto a metà (un legame, un valore): la transazione è annullata, task compresa (D6).
     if (error instanceof Refused) return error.outcome;
+    // Sviluppo prodotti, fetta 4.2 (D12): una chiusura su una task bloccata (la verifica o il SW409 del trigger).
+    if (error instanceof BlockedByOpenError || isBlockedByOpen(error)) return blockedOutcome(env.db, owner, error);
     throw error;
   }
+}
+
+/** Il blocco nelle parole del registro: il bloccante si nomina solo se il proprietario lo vede (D8 della fetta 2). */
+async function blockedOutcome(db: Db, owner: string, error: unknown): Promise<EffectOutcome> {
+  const e = error as { blockerId?: string | null; detail?: string; cause?: { detail?: string } };
+  const detail = e.cause?.detail ?? e.detail ?? null;
+  const blockerId = error instanceof BlockedByOpenError ? error.blockerId : detail && /^[0-9a-f-]{36}$/i.test(detail) ? detail : null;
+  const [row] =
+    blockerId && (await canUserSeeTicket(db, owner, blockerId))
+      ? await db
+          .select({ code: sql<string>`${projects.code} || '-' || ${tickets.number}` })
+          .from(tickets)
+          .innerJoin(projects, eq(projects.id, tickets.projectId))
+          .where(eq(tickets.id, blockerId))
+      : [];
+  return row
+    ? failed("blocked_by_open", { code: "blockedByOpen", params: { task: row.code } }, `La task è bloccata da ${row.code}, ancora aperta.`)
+    : failed("blocked_by_open", { code: "blockedByHidden" }, "La task è bloccata da una task ancora aperta.");
 }
 
 /** Gli effetti che scrivono nel progetto, in UNA transazione con la loro chiave. */
@@ -312,16 +362,38 @@ async function actionInTx(eff: ActionEffect, env: EffectEnv, owner: string, key:
   return env.db.transaction(async (tx) => {
     await tx.execute(sql`select set_config('stubwise.automation_run_id', ${env.runId}, true)`);
     // Fatto già (un passo rifatto): la stessa risposta della prima volta.
-    const [prev] = await tx.select().from(automationEffects).where(eq(automationEffects.idempotencyKey, key));
+    let [prev] = await tx.select().from(automationEffects).where(eq(automationEffects.idempotencyKey, key));
+    // Sviluppo prodotti, fetta 4.2: «Riprova» su un'attesa di decisione già chiusa mentre l'esecuzione era ferma.
+    if (prev?.kind === "decision") prev = (await reopenDecision(tx, env.runId, prev)) ? prev : undefined;
     if (prev) {
       // Un passo rifatto ridà gli stessi dati in uscita (D2), letti dalla task creata.
       const replay: EffectOutcome = { input: { kind: "effect_result" as const, ok: true, codes: await codesOf(tx, prev.kind, prev.objectId) } };
-      return prev.kind === "task" && prev.objectId ? withFields(replay, await taskOutputs(tx, prev.objectId)) : replay;
+      if (prev.kind === "task" && prev.objectId) return withFields(replay, await taskOutputs(tx, prev.objectId));
+      // Sviluppo prodotti, fetta 4.2: gli stessi dati della prima volta (la task trovata, la richiesta aperta).
+      if (prev.kind === "find") return findOutcome(prev.objectId ? [(await taskOutputs(tx, prev.objectId)) as FoundTask] : [], env.automation.projectId ?? "");
+      if (prev.kind === "decision") return withFields(replay, { decisionId: prev.objectId ?? "" });
+      return replay;
     }
-    const projectIds = [env.automation.projectId, eff.projectTarget?.mode === "fixed" ? eff.projectTarget.projectId : null].filter((p): p is string => !!p);
-    const world = await loadPlanWorld(tx, { ownerId: owner, projectIds, ...namedIn(eff) });
+    // Sviluppo prodotti, fetta 4.2: la task su cui agisce il passo porta il suo progetto (anche in una generale).
+    const subjectId = typeof (eff.args as { taskId?: unknown }).taskId === "string" ? ((eff.args as { taskId: string }).taskId) : null;
+    const subject = subjectId
+      ? await loadTaskSubject(tx, {
+          ownerId: owner,
+          taskId: subjectId,
+          personIds: namedIn(eff).personIds,
+          statusId: (eff.args as { statusId?: string | null }).statusId ?? null,
+        })
+      : null;
+    const subjectProject = subjectId ? (subject!.taskOf(owner, subjectId)?.projectId ?? null) : null;
+    const projectIds = [env.automation.projectId, eff.projectTarget?.mode === "fixed" ? eff.projectTarget.projectId : null, subjectProject].filter((p): p is string => !!p);
+    const base = await loadPlanWorld(tx, { ownerId: owner, projectIds, ...namedIn(eff) });
+    // Chi decide da un ruolo: la persona si sa solo ora, e il controllo «vede la task» va fatto su di lei.
+    const role = (eff.args as { who?: { projectRole?: string } }).who?.projectRole;
+    const holder = role && subjectProject ? base.holdersOfRole(subjectProject, role)[0] : undefined;
+    const subjectFor = holder && subjectId ? await loadTaskSubject(tx, { ownerId: owner, taskId: subjectId, personIds: [holder] }) : subject;
+    const world = { ...base, ...(subjectFor ?? {}) };
     const automation = env.automation as Automation;
-    const record = async (kind: "task" | "milestone" | "request" | "notification", objectId: string | null) =>
+    const record = async (kind: "task" | "milestone" | "request" | "notification" | "find" | "decision" | "decision_record" | "task_update", objectId: string | null) =>
       tx.insert(automationEffects).values({ runId: env.runId, path: eff.path, round: ROUND, idempotencyKey: key, kind, objectId });
 
     switch (eff.kind) {
@@ -437,10 +509,152 @@ async function actionInTx(eff: ActionEffect, env: EffectEnv, owner: string, key:
         await record("notification", ids[0] ?? null);
         return done(ids, p.plan.projectId ?? undefined);
       }
+      // --- Sviluppo prodotti, fetta 4.2 (D9–D12) ---------------------------------------------
+      case "findTask": {
+        const p = planFindTask({ ...world, ...(await loadTaskRefs(tx, { ownerId: owner, projectId: env.automation.projectId ?? "", taskTypeId: null, taskIds: [], milestoneId: (eff.args as { milestoneId: string | null }).milestoneId, clientId: null })) }, eff, automation, owner);
+        if (!p.ok) return p.outcome;
+        const found = await findTasks(tx, owner, p.plan);
+        await record("find", found.first?.id ?? null);
+        return findOutcome(found.first ? [found.first] : [], p.plan.projectId, found.count);
+      }
+      case "askDecision": {
+        const p = planAskDecision(world, eff, automation, owner);
+        if (!p.ok) return p.outcome;
+        const row = await insertDecisionRequest(tx, {
+          ticketId: p.plan.taskId,
+          askedById: owner,
+          askedOfId: p.plan.askedOfId,
+          question: p.plan.question,
+          options: p.plan.options,
+          automationRunId: env.runId,
+        });
+        await record("decision", row.id);
+        return withFields(done([], p.plan.projectId), { decisionId: row.id });
+      }
+      case "recordDecision": {
+        const p = planRecordDecision(world, eff, automation, owner);
+        if (!p.ok) return p.outcome;
+        // Il registro non è mai scritto dall'AI (D11): i testi sono i modelli di chi costruisce, coi dati del flusso.
+        const row = await recordDecision(tx, {
+          projectId: p.plan.projectId,
+          source: "automation",
+          sourceKey: `automation:${key}`,
+          sourceRef: { automationRunId: env.runId, automationId: env.automation.id, path: eff.path },
+          ticketId: p.plan.taskId,
+          title: p.plan.title,
+          decision: p.plan.decision,
+          context: p.plan.context,
+          consequences: p.plan.consequences,
+          decidedByUserId: p.plan.decidedById,
+        });
+        await record("decision_record", row?.id ?? null);
+        return done([], p.plan.projectId);
+      }
+      case "updateTask": {
+        const p = planUpdateTask({ ...world, ...(await taskTypeRefs(tx, owner, world, subjectId ?? "")) }, eff, automation, owner);
+        if (!p.ok) return p.outcome;
+        const [current] = await tx.select(ticketColumns).from(tickets).where(eq(tickets.id, p.plan.taskId)).for("update");
+        if (!current) return failed("task_not_found", { code: "stepTaskNotFound" }, "La task indicata dal passo non c'è più.");
+        try {
+          await applyTaskPatch(
+            tx,
+            owner,
+            current,
+            {
+              ...(p.plan.statusId ? { statusId: p.plan.statusId } : {}),
+              ...(p.plan.assigneeId ? { assigneeId: p.plan.assigneeId } : {}),
+              ...(p.plan.startDate ? { startDate: p.plan.startDate } : {}),
+              ...(p.plan.dueDate ? { dueDate: p.plan.dueDate } : {}),
+            },
+            { automationRunId: env.runId },
+          );
+        } catch (error) {
+          if (error instanceof StartAfterDueError) throw new Refused(failed("start_after_due", { code: "startAfterDue" }, "L'inizio viene dopo la scadenza."));
+          throw error;
+        }
+        if (p.plan.fields.length > 0) {
+          try {
+            await writeFieldValuesTx(tx, owner, { kind: "task", id: p.plan.taskId }, p.plan.fields.map((f) => ({ key: f.key, value: f.value as CustomFieldValue })));
+          } catch (error) {
+            if (error instanceof CustomFieldValueError) {
+              throw new Refused(failed("invalid_input", { code: "badFieldValue", params: { key: error.key } }, `Il valore per «${error.key}» non va bene per il campo (${error.code}).`));
+            }
+            throw error;
+          }
+        }
+        await record("task_update", p.plan.taskId);
+        return done(await codesOf(tx, "task", p.plan.taskId), p.plan.projectId, p.plan.reason);
+      }
       default:
         return notAvailable();
     }
   });
+}
+
+/**
+ * La richiesta di un passo rifatto (D10): aperta, si riaspetta; RISPOSTA mentre
+ * l'esecuzione era finita (la sveglia tace), la risposta si rimette in coda;
+ * RITIRATA o sparita (il ritiro alla fine dell'esecuzione), si chiede di nuovo:
+ * `false` toglie l'effetto e il passo apre una richiesta nuova.
+ */
+async function reopenDecision(tx: Tx, runId: string, prev: typeof automationEffects.$inferSelect): Promise<boolean> {
+  const [d] = prev.objectId ? await tx.select().from(decisionRequests).where(eq(decisionRequests.id, prev.objectId)) : [];
+  if (d && !d.answeredAt && !d.withdrawnAt) return true;
+  if (d?.answeredAt) {
+    const risposta = d.answerOptionIndex !== null ? (d.options[d.answerOptionIndex] ?? "") : (d.answerText ?? "");
+    await tx.insert(automationRunInputs).values({
+      runId,
+      input: { kind: "event", payload: { kind: "decision", decisionId: d.id, arrivata: true, risposta, da: d.answeredByUserId ?? "" } },
+      byId: d.answeredByUserId,
+    });
+    return true;
+  }
+  await tx.delete(automationEffects).where(eq(automationEffects.id, prev.id));
+  return false;
+}
+
+/**
+ * «Trova task» (D9): le task del progetto che il proprietario vede (la regola
+ * di `tickets.view_all`), nel traguardo e del tipo, aperte se richiesto, in
+ * ordine di numero.
+ */
+async function findTasks(
+  tx: Tx,
+  owner: string,
+  plan: { projectId: string; milestoneId: string | null; taskTypeId: string | null; openOnly: boolean },
+): Promise<{ first: FoundTask | null; count: number }> {
+  const perms = await projectPermissionsOfUser(tx as unknown as Db, owner, plan.projectId);
+  if (!perms) return { first: null, count: 0 };
+  const where = and(
+    eq(tickets.projectId, plan.projectId),
+    ...(plan.milestoneId ? [eq(tickets.milestoneId, plan.milestoneId)] : []),
+    ...(plan.taskTypeId ? [eq(tickets.taskTypeId, plan.taskTypeId)] : []),
+    ...(plan.openOnly ? [ne(projectStatuses.family, "closed")] : []),
+    ...(perms.has("tickets.view_all") ? [] : [eq(tickets.requestedByUserId, owner)]),
+  );
+  // Review PR #225, I5: la prima (per numero) coi suoi dati, e il conteggio per l'avviso; niente query per task.
+  const [first] = await tx
+    .select({ id: tickets.id })
+    .from(tickets)
+    .innerJoin(projectStatuses, eq(projectStatuses.id, tickets.statusId))
+    .where(where)
+    .orderBy(asc(tickets.number))
+    .limit(1);
+  if (!first) return { first: null, count: 0 };
+  const [{ n }] = (await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(tickets)
+    .innerJoin(projectStatuses, eq(projectStatuses.id, tickets.statusId))
+    .where(where)) as [{ n: number }];
+  return { first: (await taskOutputs(tx, first.id)) as FoundTask, count: n };
+}
+
+/** I campi del tipo della task da aggiornare, per i valori di «aggiorna task». */
+async function taskTypeRefs(tx: Tx, owner: string, world: { taskOf?: (o: string, id: string) => { projectId: string; taskTypeId: string | null } | null }, taskId: string) {
+  const task = world.taskOf?.(owner, taskId);
+  if (!task) return {};
+  const refs = await loadTaskRefs(tx, { ownerId: owner, projectId: task.projectId, taskTypeId: task.taskTypeId, taskIds: [], milestoneId: null, clientId: null });
+  return { taskFieldType: refs.taskFieldType };
 }
 
 /** Il codice di ciò che un effetto ha creato, come lo scrive il registro. */
@@ -564,7 +778,9 @@ async function codesOf(tx: Tx, kind: string, objectId: string | null): Promise<s
       .where(eq(backlogItems.id, objectId));
     return r ? [`${r.code}-R${r.number}`] : [];
   }
-  if (kind === "task") {
+  // Sviluppo prodotti, fetta 4.2: una decisione e una voce del registro non hanno codice; un aggiornamento ha quello della task.
+  if (kind === "decision" || kind === "decision_record") return [];
+  if (kind === "task" || kind === "task_update") {
     const rows = await tx.execute<{ code: string }>(sql`select p.code || '-' || t.number as code from tickets t join projects p on p.id = t.project_id where t.id = ${objectId}`);
     return [...rows].map((r) => r.code);
   }

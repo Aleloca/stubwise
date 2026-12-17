@@ -262,6 +262,8 @@ function DecisionItem({
         <Avatar person={asker} />
         <span className="min-w-0 truncate">
           {t("home.decide.asks", { name: asker?.name ?? t("taskUi.stall.someone") })}
+          {/* Sviluppo prodotti, fetta 4.2 (D10): chiesta da un'automazione del proprietario. */}
+          {decision.automation && ` ${t("home.decide.viaAutomation", { code: `${decision.automation.code} #${decision.automation.runNumber}` })}`}
         </span>
         <span aria-hidden="true" className="text-ink-faint">
           ·

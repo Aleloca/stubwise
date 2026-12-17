@@ -3,6 +3,7 @@ import { stepAt, visitSteps } from "@stubwise/shared";
 import type { AutomationFlow, Step } from "../../../data/types";
 import {
   brokenBy,
+  refsOf,
   duplicateAt,
   fits,
   freshId,
@@ -257,5 +258,30 @@ describe("dati persi", () => {
     expect(brokenBy(flow, moved)).toEqual(["uses"]);
     const removed = { ...flow, steps: flow.steps.filter((s) => s.id !== "mail") };
     expect(brokenBy(flow, removed)).toEqual(["w"]);
+  });
+});
+
+describe("refsOf dei passi della 4.2 (review 10)", () => {
+  const auto = { mode: "auto" } as const;
+  it("chiavi, persone dai dati, modelli di testo, date e campi", () => {
+    expect(refsOf({ id: "f", kind: "findTask", milestoneKey: "task.traguardo.id", taskTypeId: null, openOnly: true, as: "fase", approval: auto })).toEqual(["task.traguardo.id"]);
+    expect(
+      refsOf({ id: "d", kind: "askDecision", taskKey: "fase.id", who: { personRef: "task.incaricato" }, question: "Ok {{task.titolo}}?", options: ["Sì {{fase.codice}}"], approval: auto }),
+    ).toEqual(["fase.id", "task.incaricato", "task.titolo", "fase.codice"]);
+    expect(
+      refsOf({ id: "r", kind: "recordDecision", title: "{{task.titolo}}", decision: "{{decisione.risposta}}", context: "", consequences: "{{fase.titolo}}", taskKey: "task.id", decidedBy: { personRef: "decisione.da" }, approval: auto }),
+    ).toEqual(["task.titolo", "decisione.risposta", "fase.titolo", "task.id", "decisione.da"]);
+    expect(
+      refsOf({
+        id: "u",
+        kind: "updateTask",
+        taskKey: "fase.id",
+        assignee: { personRef: "decisione.da" },
+        startDate: { from: "task.scadenza", days: 1 },
+        dueDate: { from: "now", days: 3 },
+        fields: [{ key: "budget", value: "{{task.titolo}}" }, { key: "approver", person: { personRef: "task.incaricato" } }],
+        approval: auto,
+      }),
+    ).toEqual(["fase.id", "decisione.da", "task.scadenza", "task.titolo", "task.incaricato"]);
   });
 });
