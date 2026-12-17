@@ -628,7 +628,10 @@
           "reauth_desktop": "Confirmed it's you in the desktop app",
           "vault_seal_added": "Vault seal added for a passkey",
           "vault_reveal_burst": "Many passwords opened in a short time",
-          "other": "Other security event"
+          "other": "Other security event",
+          "oauth_consent": "External app connected",
+          "oauth_revoked": "External app disconnected",
+          "oauth_refresh_reuse": "External app signed out (sign-in used twice)"
         }
       }
     },
@@ -10835,7 +10838,8 @@
       "managePlugins": "manage plugins",
       "viewInstanceStatus": "see the instance status",
       "deleteProjects": "delete projects",
-      "manageApiKeys": "manage API keys on all projects"
+      "manageApiKeys": "manage API keys on all projects",
+      "manageOAuthApps": "manage OAuth apps"
     },
     "groups": {
       "administration": "Administration",
@@ -13020,6 +13024,12 @@
         "label": "manage API keys",
         "hint": "Create, change and revoke API keys on every project or with instance permissions."
       }
+    },
+    "oauth_apps": {
+      "manage": {
+        "label": "manage OAuth apps",
+        "hint": "Register the external apps people can sign in to with Stubwise, and disable them or sign everyone out."
+      }
     }
   },
   "changelog": {
@@ -13242,6 +13252,14 @@
         "webhook_updated": "<actor>{{actor}}</actor> changed the webhook <object>{{object}}</object> of an API key.",
         "webhook_deleted": "<actor>{{actor}}</actor> deleted the webhook <object>{{object}}</object> of an API key.",
         "webhook_secret_rotated": "<actor>{{actor}}</actor> regenerated the secret of the webhook <object>{{object}}</object> of an API key."
+      },
+      "oauth_app": {
+        "created": "<actor>{{actor}}</actor> registered the OAuth app <object>{{object}}</object>.",
+        "updated": "<actor>{{actor}}</actor> changed the OAuth app <object>{{object}}</object>.",
+        "secret_regenerated": "<actor>{{actor}}</actor> regenerated the secret of the OAuth app <object>{{object}}</object>.",
+        "disabled": "<actor>{{actor}}</actor> disabled the OAuth app <object>{{object}}</object>.",
+        "enabled": "<actor>{{actor}}</actor> enabled the OAuth app <object>{{object}}</object>.",
+        "tokens_revoked": "<actor>{{actor}}</actor> signed everyone out of the OAuth app <object>{{object}}</object>."
       }
     },
     "groups": {

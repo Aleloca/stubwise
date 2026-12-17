@@ -176,6 +176,11 @@ export const securityEventKindSchema = z.enum([
   "vault_seal_added",
   // Indurimento (C2): una raffica di letture della cassaforte (REVEAL_BURST).
   "vault_reveal_burst",
+  // «Accedi con Stubwise» (fetta 6): il consenso a un'app esterna, la sua
+  // revoca (persona, admin, sicurezza) e il riuso di un refresh già usato.
+  "oauth_consent",
+  "oauth_revoked",
+  "oauth_refresh_reuse",
 ]);
 export type SecurityEventKind = z.infer<typeof securityEventKindSchema>;
 

@@ -845,7 +845,11 @@ export type SecurityAlertSubject =
   | "vault_seal_added"
   | "vault_seal_replaced"
   // Indurimento (C2): una raffica di letture della cassaforte della stessa persona.
-  | "vault_reveal_burst";
+  | "vault_reveal_burst"
+  // «Accedi con Stubwise» (fetta 6, D7): un'app esterna collegata (primo
+  // consenso), e un refresh riusato (la famiglia di token è stata revocata).
+  | "oauth_app_connected"
+  | "oauth_refresh_reuse";
 
 /**
  * AVVISO DI SICUREZZA all'interessato (secondo fattore, 23 ott 2026): sul suo
@@ -1614,6 +1618,15 @@ const SECURITY_ALERT_KEY: Record<SecurityAlertSubject, { withActor: string; with
   vault_reveal_burst: {
     withActor: "notify.securityAlert.vault_reveal_burst.actor",
     withoutActor: "notify.securityAlert.vault_reveal_burst",
+  },
+  // Li fa sempre la persona stessa (o nessuno): una frase sola.
+  oauth_app_connected: {
+    withActor: "notify.securityAlert.oauth_app_connected",
+    withoutActor: "notify.securityAlert.oauth_app_connected",
+  },
+  oauth_refresh_reuse: {
+    withActor: "notify.securityAlert.oauth_refresh_reuse",
+    withoutActor: "notify.securityAlert.oauth_refresh_reuse",
   },
   vault_seal_added: {
     withActor: "notify.securityAlert.vault_seal_added.actor",
