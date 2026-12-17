@@ -134,13 +134,15 @@ Il nome dell'app si **deriva a lettura** (`viaApp: { id, name } | null`
 accanto a `viaClient`), così una rinomina vale anche per le righe vecchie.
 Il design diceva «va allargato»: questa è la forma che non rompe il rollback.
 
-**D2 — Il perimetro: lista esplicita, niente «tutti i progetti».**
+**D2 — Il perimetro: lista esplicita, niente «tutti i progetti».** *(approvata)*
 *Raccomando:* `oauth_app_projects` (almeno uno). Il consenso ricorda i
 progetti consentiti (`oauth_grants.project_ids uuid[]`); lo **scope
 effettivo** di una richiesta è `progetti dell'app ∩ progetti consentiti`, letto
 a OGNI richiesta: togliere un progetto all'app vale subito; aggiungerne uno
 non vale finché la persona non riconsente (alla prossima autorizzazione la
-schermata ricompare, con il progetto nuovo evidenziato). Un progetto
+schermata ricompare, con il progetto nuovo evidenziato). Nessuna scelta per
+progetto in v1: la persona acconsente all'elenco intero, e vede solo i
+progetti che vede davvero (46, 17 dic 2026). Un progetto
 archiviato esce da solo (gli helper lo escludono già).
 
 **D3 — Il formato dei segreti.** *Raccomando:* `client_id` =
@@ -236,9 +238,9 @@ MCP), quindi niente copia congelata.
 ## Modello dei dati (migrazione 0274)
 
 `packages/db/drizzle/0274_oauth_apps.sql` (+ `schema.ts`), `when` nel journal
-**maggiore di quello della 0273** della 4.2 (lo si fissa al merge con la 4.2,
-non prima: se la 4.2 non è ancora su main, `when` = quello della 0273 + 1
-giorno, e lo si ricontrolla dopo il merge).
+**maggiore di quello della 0273** della 4.2 (`1808006400000` su
+`feat/sviluppo-prodotti-4-2-decisioni`): la 0274 usa `1808092800000`, e al
+merge di main lo si ricontrolla.
 
 - `oauth_apps`: `id`, `name` (1–80, unico fra le attive), `client_id`
   (unico), `secret_hash`, `redirect_uris text[]` (1–5), `rate_limit_per_minute`
@@ -277,7 +279,7 @@ Tutte sotto `/api` (Caddy invariato). Dove non detto, `config.api =
 
 | Rotta | Accesso | `config.mcp` | Note |
 |---|---|---|---|
-| `GET /api/oauth/authorize/info` | `user`, solo sessione del browser | `{ exclude: "session_only" }` | `client_id`, `redirect_uri`, `code_challenge`, `state`: valida app e URI, dice nome, progetti (solo quelli che la persona vede; gli altri «un progetto che non vedi», D2) e se il consenso c'è già. Un PAT → 403 `session_required`. |
+| `GET /api/oauth/authorize/info` | `user`, solo sessione del browser | `{ exclude: "session_only" }` | `client_id`, `redirect_uri`, `code_challenge`, `state`: valida app e URI, dice nome, progetti (SOLO quelli che la persona vede davvero; nessuna scelta per progetto: si acconsente a tutti, D2) e se il consenso c'è già. Un PAT → 403 `session_required`. |
 | `POST /api/oauth/authorize` | `user`, solo sessione, `partialReauth: true` | `{ exclude: "session_only" }` | Emette il codice. Riconferma SOLO se non c'è un consenso valido (primo consenso o progetti nuovi). Risposta `{ redirectTo }`. Mai al caricamento della pagina: solo dal clic su «Consenti». |
 | `POST /api/oauth/token` | `public`, `credentialDoor: true`, `credentialsRateLimit` | `{ exclude: "inbound" }` | `application/x-www-form-urlencoded` (parser nel solo plugin). `authorization_code` e `refresh_token`. Autenticazione del client obbligatoria. |
 | `POST /api/oauth/revoke` | `public`, `credentialsRateLimit` | `{ exclude: "inbound" }` | RFC 7009: revoca un accesso o un refresh (il refresh revoca la famiglia). 200 anche per un token ignoto. Non è una porta. |
@@ -457,7 +459,6 @@ Desktop (`apps/desktop/src/renderer/i18n/locales/{en,it}/…`):
 
 - `oauth.consent.title` — «{{app}} wants to act as you» / «{{app}} vuole agire come te»
 - `oauth.consent.projects` — «In these projects:» / «In questi progetti:»
-- `oauth.consent.hiddenProject` — «a project you can't see» / «un progetto che non vedi»
 - `oauth.consent.can` — «It can do what you can do there, with your name.» / «Potrà fare lì ciò che puoi fare tu, a tuo nome.»
 - `oauth.consent.cannot` — «It can't open the Vault or change the instance settings.» / «Non potrà aprire la Cassaforte né cambiare le impostazioni dell'istanza.»
 - `oauth.consent.returnsTo` — «You'll go back to {{host}}» / «Tornerai su {{host}}»
