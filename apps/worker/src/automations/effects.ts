@@ -554,7 +554,7 @@ async function actionInTx(eff: ActionEffect, env: EffectEnv, owner: string, key:
         const p = planUpdateTask({ ...world, ...(await taskTypeRefs(tx, owner, world, subjectId ?? "")) }, eff, automation, owner);
         if (!p.ok) return p.outcome;
         const [current] = await tx.select(ticketColumns).from(tickets).where(eq(tickets.id, p.plan.taskId)).for("update");
-        if (!current) return failed("task_not_found", { code: "taskNotFound" }, "La task indicata dal passo non c'è più.");
+        if (!current) return failed("task_not_found", { code: "stepTaskNotFound" }, "La task indicata dal passo non c'è più.");
         try {
           await applyTaskPatch(
             tx,

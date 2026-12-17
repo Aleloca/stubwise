@@ -21,6 +21,11 @@ const GROUPS: { key: string; kinds: Step["kind"][] }[] = [
       "sendEmail",
       "notify",
       "startAutomation",
+      // Sviluppo prodotti, fetta 4.2.
+      "findTask",
+      "updateTask",
+      "askDecision",
+      "recordDecision",
     ],
   },
   { key: "wait", kinds: ["wait"] },

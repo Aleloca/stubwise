@@ -446,6 +446,22 @@ export function stepSentence(
         }),
         details,
       };
+    // Sviluppo prodotti, fetta 4.2: le chiavi come gettoni (`{{chiave}}`), come gli altri riferimenti.
+    case "findTask":
+      if (step.milestoneKey) details.push(t("automations.steps.inMilestone", { milestone: `{{${step.milestoneKey}}}` }));
+      if (step.openOnly) details.push(t("automations.steps.openOnly"));
+      return { text: t("automations.steps.findTask", { as: step.as }), details };
+    case "askDecision":
+      details.push(t("automations.steps.noDeadline"));
+      return { text: t("automations.steps.askDecision", { who: personWords(step.who, names, t), question: step.question }), details };
+    case "recordDecision":
+      if (step.decidedBy) details.push(t("automations.steps.decidedBy", { name: personWords(step.decidedBy, names, t) }));
+      return { text: t("automations.steps.recordDecision", { title: step.title }), details };
+    case "updateTask": {
+      const count = [step.statusId, step.assignee, step.startDate, step.dueDate].filter(Boolean).length + (step.fields?.length ?? 0);
+      details.push(t("automations.steps.changes", { count }));
+      return { text: t("automations.steps.updateTask", { task: step.taskKey ? `{{${step.taskKey}}}` : "" }), details };
+    }
   }
 }
 

@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { AskDecisionForm, FindTaskForm, RecordDecisionForm, UpdateTaskForm } from "./DecisionForms";
 import { ancestorsAt } from "@stubwise/shared";
 import { templateRefs } from "@stubwise/shared";
 import type { Step } from "../../../data/types";
@@ -176,5 +177,14 @@ function Form(props: FormProps) {
       return <ForEachForm {...props} step={step} />;
     case "repeatUntil":
       return <RepeatForm {...props} step={step} />;
+    // Sviluppo prodotti, fetta 4.2.
+    case "findTask":
+      return <FindTaskForm {...props} step={step} />;
+    case "askDecision":
+      return <AskDecisionForm {...props} step={step} />;
+    case "recordDecision":
+      return <RecordDecisionForm {...props} step={step} />;
+    case "updateTask":
+      return <UpdateTaskForm {...props} step={step} />;
   }
 }

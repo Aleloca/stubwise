@@ -1076,6 +1076,30 @@ export async function askDecision(input: {
   options: string[];
 }): Promise<DecisionRequest> {
   const me = await gate("askDecision");
+  return copy(askDecisionAs(me, input));
+}
+
+/** Chiedere una decisione vuole `tickets.comment` nel progetto (sviluppo prodotti, fetta 4.2: il piano delle automazioni). */
+export function checkAskDecision(me: string, projectId: string): void {
+  need(me, "tickets.comment", projectId);
+}
+
+/** Registrare una decisione vuole `decisions.record` nel progetto (sviluppo prodotti, fetta 4.2). */
+export function checkRecordDecision(me: string, projectId: string): void {
+  need(me, "decisions.record", projectId);
+}
+
+/**
+ * La richiesta a nome di `me`, sincrona: la rotta e il passo «chiedi una
+ * decisione» delle automazioni (sviluppo prodotti, fetta 4.2, D10, con `automationRef`).
+ * Il doppione (la stessa persona sulla stessa task) lo rifiuta solo la rotta:
+ * un'automazione chiede quando il flusso lo dice, come il server.
+ */
+export function askDecisionAs(
+  me: string,
+  input: { taskId: string; askedOfId: string; question: string; options: string[] },
+  automationRef?: { automationId: string; runId: string },
+): DecisionRequest {
   const task = taskFor(me, input.taskId);
   need(me, "tickets.comment", task.projectId);
   if (!input.question.trim()) throw invalid("question");
@@ -1083,6 +1107,7 @@ export async function askDecision(input: {
     throw invalid("askedOfId");
   }
   if (
+    !automationRef &&
     state.decisions.some(
       (d) =>
         d.taskId === task.id &&
@@ -1104,10 +1129,11 @@ export async function askDecision(input: {
     createdAt: at,
     withdrawnAt: null,
     answer: null,
+    ...(automationRef ? { automationRef } : {}),
   };
   state.decisions.push(request);
   task.lastActivityAt = at;
-  return copy(request);
+  return request;
 }
 
 function decisionFor(me: string, id: string): { request: DecisionRequest; task: Task } {
@@ -1158,6 +1184,8 @@ export async function answerDecision(
       `${task.code} · ${task.title}: ${personName(me)} answered your question.`,
     );
   }
+  // Sviluppo prodotti, fetta 4.2 (D10): l'esecuzione che la aspetta si sveglia.
+  signalAutomations({ kind: "decision_closed", decisionId: request.id, request: copy(request) });
   return copy(request);
 }
 
@@ -1167,6 +1195,7 @@ export async function withdrawDecision(id: string): Promise<DecisionRequest> {
   if (request.askedById !== me) throw forbidden();
   if (request.answer !== null || request.withdrawnAt !== null) throw invalid("closed");
   request.withdrawnAt = now();
+  signalAutomations({ kind: "decision_closed", decisionId: request.id, request: copy(request) });
   return copy(request);
 }
 
@@ -1962,11 +1991,13 @@ export async function recordDecision(
  * `recordDecision`: `manual` (il testo di chi la scrive) o `email` (la
  * proposta della posta: il testo è un template, vedi `applyActions`).
  */
-function recordDecisionAs(
+export function recordDecisionAs(
   me: string,
   projectId: string,
   draft: DecisionDraft,
-  source: "manual" | "email",
+  source: "manual" | "email" | "automation",
+  /** Sviluppo prodotti, fetta 4.2 (D11, P4): chi ha risposto (o nessuno) e l'esecuzione che la scrive. */
+  automation?: { decidedById: string | null; consequences: string | null; automationRef: { automationId: string; runId: string } },
 ): DecisionLogEntry {
   projectFor(me, projectId);
   need(me, "decisions.record", projectId);
@@ -1988,9 +2019,10 @@ function recordDecisionAs(
     title: draft.title.trim(),
     context: draft.context?.trim() ? draft.context.trim() : null,
     decision: draft.decision.trim(),
-    decidedById: me,
+    decidedById: automation ? automation.decidedById : me,
     decidedAt: now(),
     supersededById: null,
+    ...(automation ? { automationRef: automation.automationRef, consequences: automation.consequences } : {}),
   };
   state.decisionLog.push(entry);
   if (superseded) superseded.supersededById = entry.id;

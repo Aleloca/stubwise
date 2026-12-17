@@ -640,7 +640,7 @@ const lost = (w: PlanWorld, owner: string) =>
 // --- Sviluppo prodotti, fetta 4.2: trova task, chiedi e registra una decisione, aggiorna task ---
 
 const taskNotFound = () =>
-  failed("task_not_found", { code: "taskNotFound" }, "La task indicata dal passo non c'è, o il proprietario non la vede.");
+  failed("task_not_found", { code: "stepTaskNotFound" }, "La task indicata dal passo non c'è, o il proprietario non la vede.");
 const taskOtherProject = () =>
   failed("task_other_project", { code: "taskOtherProject" }, "La task indicata dal passo è di un altro progetto.");
 
@@ -731,7 +731,7 @@ export function planAskDecision(w: PlanWorld, eff: ActionEffect, a: Automation, 
   if (!person || w.isDeactivated(person.id)) {
     return refuse(
       "projectRole" in args.who
-        ? failed("no_recipient", { code: "noRoleHolder", params: { role: args.who.projectRole } }, `Nessuno ha il ruolo «${args.who.projectRole}» nel progetto: non c'è chi decide.`)
+        ? failed("no_recipient", { code: "noRoleDecider", params: { role: args.who.projectRole } }, `Nessuno ha il ruolo «${args.who.projectRole}» nel progetto: non c'è chi decide.`)
         : failed("no_recipient", { code: "noDecider" }, "Non c'è chi deve decidere: il dato della persona è vuoto, o non è una persona."),
     );
   }

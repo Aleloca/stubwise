@@ -83,6 +83,25 @@ export function missingOf(step: Step, general: boolean): string[] {
     case "repeatUntil":
       if (conditionIncomplete(step.until)) out.push("until");
       break;
+    // Sviluppo prodotti, fetta 4.2.
+    case "findTask":
+      if (blank(step.as)) out.push("as");
+      break;
+    case "askDecision":
+      if (blank(step.taskKey)) out.push("taskKey");
+      if (blank(Object.values(step.who)[0] ?? "")) out.push("who");
+      else if ("projectRole" in step.who && general) out.push("whoRole");
+      if (blank(step.question)) out.push("question");
+      break;
+    case "recordDecision":
+      if (blank(step.title)) out.push("title");
+      if (blank(step.decision)) out.push("decision");
+      if (step.taskKey === null && general) out.push("taskKey");
+      break;
+    case "updateTask":
+      if (blank(step.taskKey)) out.push("taskKey");
+      if (!step.statusId && !step.assignee && !step.startDate && !step.dueDate && (step.fields?.length ?? 0) === 0) out.push("changes");
+      break;
   }
   if (target?.mode === "own" && general) out.push("where");
   if (target?.mode === "fixed" && blank(target.projectId)) out.push("project");
@@ -250,8 +269,10 @@ export function stepProblems(
   }
   // Sviluppo prodotti, fetta 4.1 (review D3, B7): il progetto del passo e il nome dei dati.
   if (codes.has("project_only")) out.push({ field: "project", text: t("automations.builder.problem.projectOnly") });
-  if (codes.has("bad_name") && step.kind === "createTask")
+  if (codes.has("bad_name") && (step.kind === "createTask" || step.kind === "findTask"))
     out.push({ field: "as", text: t(`automations.builder.problem.badName.${badNameReason(flow, path, step.as ?? "", ctx.sources, ctx.customFields)}`, { name: step.as ?? "" }) });
+  // Sviluppo prodotti, fetta 4.2 (D11): il registro non prende dati di Claude.
+  if (codes.has("claude_in_decision")) out.push({ field: "claude", text: t("automations.issue.claude_in_decision") });
   if (codes.has("type_mismatch")) {
     if (step.kind === "forEach") {
       const f = availableFields(flow, path, ctx.sources, ctx.customFields).find((x) => x.key === step.list);

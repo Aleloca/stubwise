@@ -16,8 +16,14 @@ export {
   projectGone,
   unavailable,
   projectRefusal,
+  planFindTask,
+  planAskDecision,
+  planRecordDecision,
+  planUpdateTask,
+  findOutcome,
 } from "@stubwise/shared";
 export type {
+  FoundTask,
   PlanPerson,
   PlanWorld,
   EffectOutcome,

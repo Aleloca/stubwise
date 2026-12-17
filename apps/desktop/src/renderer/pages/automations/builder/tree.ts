@@ -322,6 +322,15 @@ export function newStep(kind: Step["kind"], id: string, general: boolean): Step 
       return { id, kind, list: "", as: "", steps: [] };
     case "repeatUntil":
       return { id, kind, until: emptyCondition(), max: 3, steps: [], onLimit: [] };
+    // Sviluppo prodotti, fetta 4.2: la task da una chiave dell'evento (di solito `task.id`), da scegliere.
+    case "findTask":
+      return { id, kind, milestoneKey: null, taskTypeId: null, openOnly: true, as: "", approval: auto };
+    case "askDecision":
+      return { id, kind, taskKey: "", who: { personId: "" }, question: "", options: [], approval: auto };
+    case "recordDecision":
+      return { id, kind, title: "", decision: "", context: "", consequences: "", taskKey: null, decidedBy: null, approval: auto };
+    case "updateTask":
+      return { id, kind, taskKey: "", approval: auto };
   }
 }
 

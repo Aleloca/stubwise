@@ -139,6 +139,15 @@ export function rowOutcome(
         return t("automations.test.row.limit", { count: n });
       return t("automations.test.row.rounds", { count: n });
     }
+    // Sviluppo prodotti, fetta 4.2.
+    case "findTask":
+      return t(Object.values(last?.output ?? {}).includes(true) ? "automations.test.row.found" : "automations.test.row.notFound") + tail;
+    case "askDecision":
+      return t("automations.test.row.decisionAsked") + tail;
+    case "recordDecision":
+      return t("automations.test.row.decisionRecorded") + tail;
+    case "updateTask":
+      return t("automations.test.row.taskUpdated") + tail;
     case "wait": {
       const out = last?.output ?? {};
       if (out["risposta.arrivata"] === true) return t("automations.test.row.reply");

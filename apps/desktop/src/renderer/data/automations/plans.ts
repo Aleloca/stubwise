@@ -5,6 +5,8 @@ import { show } from "@stubwise/shared";
 import * as core from "../../domain/automations/planCore";
 import type { PlanWorld } from "../../domain/automations/planCore";
 import {
+  checkAskDecision,
+  checkRecordDecision,
   checkEditTasks,
   checkNewMilestone,
   checkNewRequest,
@@ -73,6 +75,18 @@ export const storeWorld: PlanWorld = {
     const t = state.tasksById.get(taskId);
     return !!t && t.projectId !== projectId;
   },
+  // Sviluppo prodotti, fetta 4.2: la task di un passo, chi decide, i permessi delle rotte (`loadTaskSubject` del server).
+  taskOf: (owner, taskId) => {
+    const t = state.tasksById.get(taskId);
+    return t && visibleProjectIds(owner).has(t.projectId) ? { projectId: t.projectId, taskTypeId: t.taskTypeId ?? null } : null;
+  },
+  canDecideOn: (personId, taskId) => {
+    const t = state.tasksById.get(taskId);
+    return !!t && state.projectsById.get(t.projectId)?.memberIds.includes(personId) === true && visibleProjectIds(personId).has(t.projectId);
+  },
+  checkAskDecision: (owner, projectId) => checkAskDecision(owner, projectId),
+  checkRecordDecision: (owner, projectId) => checkRecordDecision(owner, projectId),
+  statusInProject: (projectId, statusId) => state.statusById.get(statusId)?.projectId === projectId,
   taskFieldType: (projectId, taskTypeId, key) => {
     const groups = new Set(
       state.customFieldGroups
@@ -117,6 +131,12 @@ export const planRequest = (eff: ActionEffect, a: Automation, owner: string) =>
   core.planRequest(storeWorld, eff, a, owner);
 export const planNotify = (eff: ActionEffect, a: Automation, owner: string) =>
   core.planNotify(storeWorld, eff, a, owner);
+// Sviluppo prodotti, fetta 4.2: i piani condivisi coi permessi e le task dello store.
+export const planFindTask = (eff: ActionEffect, a: Automation, owner: string) => core.planFindTask(storeWorld, eff, a, owner);
+export const planAskDecision = (eff: ActionEffect, a: Automation, owner: string) => core.planAskDecision(storeWorld, eff, a, owner);
+export const planRecordDecision = (eff: ActionEffect, a: Automation, owner: string) => core.planRecordDecision(storeWorld, eff, a, owner);
+export const planUpdateTask = (eff: ActionEffect, a: Automation, owner: string) => core.planUpdateTask(storeWorld, eff, a, owner);
+export const findOutcome = core.findOutcome;
 
 /** La profondità massima di una catena di avvii: del motore condiviso (area 7, F1). */
 export { CHAIN_MAX };
