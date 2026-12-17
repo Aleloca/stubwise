@@ -10150,6 +10150,151 @@ deploy o di un rollback che la tocca.
   update automation_events set consumed_at = now() where kind = 'milestone_created' and consumed_at is null;
   ```
 
+- **«Sviluppo prodotti, fetta 4.2: trova task, decisioni e aggiorna task nelle automazioni» (17 dic 2026)**:
+  PR #225. Design §E di
+  `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-16-sviluppo-prodotti-4-automazioni-plan.md` (parte 4.2,
+  scelte D9–D15), regole `docs/invariants/automations.md` (sezione 4.2).
+  Cosa cambia:
+  - Quattro passi nuovi nelle automazioni DI PROGETTO (`project_only`):
+    - **«trova task»**: la prima task che risponde ai criteri, più il conteggio;
+    - **«chiedi una decisione»**: una richiesta di decisione su una task, a una
+      persona. L'esecuzione aspetta la risposta SENZA scadenza; il ritiro o la
+      task eliminata la svegliano come «non arrivata»;
+    - **«registra decisione»**: una voce del registro decisioni con
+      `source = 'automation'`, da un modello scritto da chi pubblica. Un dato
+      di Claude non ci entra mai (`claude_in_decision`), un dato non fidato
+      chiede l'approvazione;
+    - **«aggiorna task»**: stato, incaricato, date e campi personalizzati. Un
+      campo assente resta com'è.
+  - L'origine («chiesta / registrata dall'automazione CODE #n») si deriva a
+    lettura su card, richiesta e registro, anche per le righe di prima.
+  - A fine esecuzione (fine, «Annulla», fallimento) le decisioni aperte
+    dell'esecuzione si ritirano.
+  - Il testo FISSO di «registra decisione» scritto da Claude in una bozza è
+    ammesso, perché lo pubblica una persona (decisione del maintainer del 17
+    dic 2026).
+  - Golden `chat-s1-automation` 3/3 sul main del 17 dic (CLI 2.1.322).
+
+  **Migrazione 0273** (`0273_automation_decisions`, `when` 1808006400000):
+  - quattro `ADD VALUE` ad `automation_effect_kind` (`find`, `decision`,
+    `decision_record`, `task_update`), ognuno in uno statement a sé;
+  - `decision_requests.automation_run_id` e
+    `automation_runs.waiting_decision_id`, nullable, `ON DELETE SET NULL`, più
+    un indice parziale;
+  - il CHECK `project_decisions_source_chk` allargato ad `automation`;
+  - la funzione `decision_requests_wake_run` coi trigger
+    `decision_requests_wake_run_upd` (risposta o ritiro) e `_del` (task
+    eliminata). Mettono l'input `event` nella coda dell'esecuzione, solo se
+    l'esecuzione esiste ed è viva.
+
+  Nessuna env e nessun changeset: l'MCP passa dal catalogo.
+
+  **Ordine**:
+  1. backup del DB;
+  2. **`server`**, healthy e con la 0273 applicata. Controllo:
+     `select count(*) from pg_trigger where tgname like 'decision_requests_wake_run_%';`
+     deve dare 2;
+  3. **SUBITO il `worker`**, dopo il controllo d'inattività della voce «Worker
+     fail-on-restart». Un worker vecchio rifiuta i passi nuovi con
+     `not_available`, senza scrivere niente;
+  4. **`caddy`**.
+
+  Nessuno pubblica automazioni coi passi nuovi prima che il worker sia nuovo.
+
+  **Rollback**: worker, server e caddy insieme, alle immagini `pre-225`, e
+  SOLO dopo la pulizia qui sotto, fatta col worker NUOVO ancora su.
+
+  ⚠️ **Il registro decisioni del server vecchio.** Ha `source` in uno `z.enum`
+  CHIUSO nello schema di risposta: basta UNA voce `automation` in un progetto
+  perché tutto il registro di quel progetto vada in 500 (pagina, MCP
+  `list_decisions`, azione `decisions.log`).
+
+  ⚠️ **Le esecuzioni ferme su una decisione col worker vecchio.** Un worker
+  vecchio che riprende un'esecuzione in `waiting_event` senza scadenza lancia
+  in `restoreState` e la fa fallire `internal_error`.
+
+  Il criterio dei «passi nuovi»: un passo `findTask`, `askDecision`,
+  `recordDecision` o `updateTask` a qualunque profondità del `flow`.
+
+  (a) Le automazioni attive coi passi nuovi e le loro esecuzioni aperte:
+
+  ```sql
+  select a.code, a.status
+  from automations a
+  join automation_versions v on v.automation_id = a.id
+  where v.published_at is not null
+    and v.n = (select max(v2.n) from automation_versions v2 where v2.automation_id = a.id and v2.published_at is not null)
+    and jsonb_path_exists(v.flow, 'lax $.** ? (@.kind == "findTask" || @.kind == "askDecision" || @.kind == "recordDecision" || @.kind == "updateTask")')
+  order by a.code;
+
+  select a.code, r.n, r.status, r.waiting_decision_id is not null as aspetta_decisione
+  from automation_runs r
+  join automations a on a.id = r.automation_id
+  join automation_versions v on v.automation_id = r.automation_id and v.n = r.version
+  where r.status in ('running', 'waiting_approval', 'waiting_event', 'waiting_project', 'suspended')
+    and jsonb_path_exists(v.flow, 'lax $.** ? (@.kind == "findTask" || @.kind == "askDecision" || @.kind == "recordDecision" || @.kind == "updateTask")')
+  order by a.code, r.n;
+  ```
+
+  (b) Pausa delle automazioni e annullamento delle esecuzioni aperte. Meglio
+  dall'app («Metti in pausa» e «Annulla»): l'esecutore nuovo ritira da sé le
+  decisioni aperte e scrive il registro. Il fallback SQL ritira a mano le
+  decisioni PRIMA di annullare: la sveglia tace su un'esecuzione già finita,
+  quindi l'ordine non lascia input in coda.
+
+  ```sql
+  update automations a
+  set status = 'paused', paused_reason = 'manual', paused_at = now(), paused_by = null, active_since = null
+  where a.status = 'active'
+    and exists (
+      select 1 from automation_versions v
+      where v.automation_id = a.id and v.published_at is not null
+        and v.n = (select max(v2.n) from automation_versions v2 where v2.automation_id = a.id and v2.published_at is not null)
+        and jsonb_path_exists(v.flow, 'lax $.** ? (@.kind == "findTask" || @.kind == "askDecision" || @.kind == "recordDecision" || @.kind == "updateTask")'))
+  returning a.code;
+
+  update decision_requests set withdrawn_at = now()
+  where automation_run_id is not null and answered_at is null and withdrawn_at is null
+  returning id;
+
+  update automation_runs r
+  set status = 'cancelled', error = 'rollback', ended_at = now(), pending = null, due_at = null
+  from automation_versions v
+  where v.automation_id = r.automation_id and v.n = r.version
+    and r.status in ('running', 'waiting_approval', 'waiting_event', 'waiting_project', 'suspended')
+    and jsonb_path_exists(v.flow, 'lax $.** ? (@.kind == "findTask" || @.kind == "askDecision" || @.kind == "recordDecision" || @.kind == "updateTask")')
+  returning r.id;
+  ```
+
+  (c) Le voci `automation` del registro. Si riscrivono come `manual` per la
+  durata del rollback: il testo resta, e `source_ref.automationRunId` le
+  ritrova alla risalita.
+
+  ```sql
+  select p.code, count(*) as voci
+  from project_decisions d join projects p on p.id = d.project_id
+  where d.source = 'automation'
+  group by p.code order by p.code;
+
+  update project_decisions set source = 'manual'
+  where source = 'automation' returning id;
+  ```
+
+  Gli input svegliati dalla sveglia e rimasti in coda si consumano da soli:
+  l'esecutore li scarta su un'esecuzione finita.
+
+  **Alla risalita**, dopo il deploy del server nuovo:
+
+  ```sql
+  update project_decisions set source = 'automation'
+  where source = 'manual' and source_ref ? 'automationRunId' returning id;
+  ```
+
+  Le colonne nuove e i valori dell'enum restano: il server e il worker di
+  prima li ignorano. I trigger della sveglia restano e, senza righe con
+  `automation_run_id`, non scattano.
+
 - **«Sviluppo prodotti, fetta 6: Accedi con Stubwise» (17 dic 2026)**:
   design §H di `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, piano
   `docs/plans/2026-12-17-sviluppo-prodotti-6-accedi-plan.md`, regole

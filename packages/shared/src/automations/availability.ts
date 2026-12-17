@@ -78,6 +78,16 @@ export const AUTOMATION_W41_AVAILABILITY: AutomationAvailability = {
   triggers: [...AUTOMATION_F4_AVAILABILITY.triggers, "stubwise:milestone_created"],
 };
 
+/**
+ * Sviluppo prodotti, fetta 4.2: in più «trova task», «chiedi una decisione», «registra
+ * decisione» e «aggiorna task» (D9–D12). Un worker vecchio li rifiuta
+ * `not_available` senza scrivere niente.
+ */
+export const AUTOMATION_W42_AVAILABILITY: AutomationAvailability = {
+  ...AUTOMATION_W41_AVAILABILITY,
+  steps: [...AUTOMATION_W41_AVAILABILITY.steps, "findTask", "askDecision", "recordDecision", "updateTask"],
+};
+
 /** La chiave di disponibilità di un inizio. */
 export const triggerKey = (t: AutomationTrigger): TriggerKey =>
   t.kind === "stubwise" ? `stubwise:${t.event}` : t.kind;

@@ -53,7 +53,13 @@ export type ActionKind = ActionStep["kind"];
 /** Cosa può arrivare a un'attesa: la risposta a un'email (per id del passo), una task chiusa. */
 export type EnginePayload =
   | { kind: "reply"; to: string; text: string }
-  | { kind: "task_closed"; taskStepId: string };
+  | { kind: "task_closed"; taskStepId: string }
+  /**
+   * Sviluppo prodotti, fetta 4.2 (D10): la sveglia della richiesta di decisione, scritta
+   * dal trigger della 0273 (risposta, ritiro, task eliminata). `da` è l'id di
+   * chi ha risposto, vuoto se non è arrivata.
+   */
+  | { kind: "decision"; decisionId: string; arrivata: boolean; risposta: string; da: string };
 
 export type EngineInput =
   | { kind: "start"; event: Record<string, unknown> }
@@ -124,7 +130,9 @@ export type Awaiting =
     }
   | { kind: "effect"; path: string; preview: Record<string, unknown> }
   | { kind: "claude"; path: string; input: Record<string, unknown> }
-  | { kind: "wait"; path: string; until: string };
+  | { kind: "wait"; path: string; until: string }
+  /** Sviluppo prodotti, fetta 4.2 (D10, P3): una decisione, SENZA scadenza (`waitingUntil` null). */
+  | { kind: "decision"; path: string; decisionId: string };
 
 export interface EngineState {
   flow: AutomationFlow;

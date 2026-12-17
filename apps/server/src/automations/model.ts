@@ -12,7 +12,7 @@ import {
 } from "@stubwise/db";
 import { automationCustomFieldsOf, liveTaskTypeFieldsOf, loadPlanWorld } from "@stubwise/notifications";
 import {
-  AUTOMATION_W41_AVAILABILITY,
+  AUTOMATION_W42_AVAILABILITY,
   effectiveInstancePermissions,
   projectOf,
   validateFlow,
@@ -270,6 +270,10 @@ export function namedBy(flow: AutomationFlow, projectId: string | null) {
     if ("approval" in s && s.approval.mode === "ask") people(s.approval.who);
     if (s.kind === "createTask") people(s.assignee);
     if (s.kind === "notify") people(s.who);
+    // Sviluppo prodotti, fetta 4.2: chi decide, chi ha deciso, l'incaricato di un aggiornamento.
+    if (s.kind === "askDecision") people(s.who);
+    if (s.kind === "recordDecision") people(s.decidedBy);
+    if (s.kind === "updateTask") people(s.assignee);
   });
   return { projectIds: [...projectIds], personIds: [...personIds], departmentIds: [...departmentIds] };
 }
@@ -299,7 +303,7 @@ export async function configErrorsOf(db: Db | Tx, a: Pick<AutomationRecord, "pro
       return approversIn(world, ownerId, who, p).length > 0;
     },
     departmentSees: (departmentId, projectId) => world.departmentRecipients(departmentId, projectId).length > 0,
-    available: AUTOMATION_W41_AVAILABILITY,
+    available: AUTOMATION_W42_AVAILABILITY,
     // Sviluppo prodotti, fetta 4.1 (D3): i campi personalizzati del progetto sono dati dell'inizio.
     customFields: await automationCustomFieldsOf(db, a.projectId),
     // Review D4: un tipo archiviato o un campo che il tipo non ha più si dicono.

@@ -1502,6 +1502,68 @@
     "changes": [
       {
         "kind": "added",
+        "where": "GET /api/automations/{} 200:configErrors[].code=enum:\"claude_in_decision\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/automations/{} 200:liveErrors[].code=enum:\"claude_in_decision\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/decisions 200:[].automation"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/decisions 200:[].automation"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/decisions 200:[].source=enum:\"automation\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/decisions param:query:source:$=enum:\"automation\""
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/decisions/{} 200:automation"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/decisions/{} 200:source=enum:\"automation\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/automations/{}/check 200:issues[].code=enum:\"claude_in_decision\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/decisions/{}/answer 200:automation"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/decisions/{}/withdraw 200:automation"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/decisions 201:automation"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/decisions 201:source=enum:\"automation\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks/{}/decisions 201:automation"
+      }
+    ],
+    "date": "2026-12-17",
+    "note": "Automation flows can find a task (`findTask`), ask a decision and wait for the answer without a deadline (`askDecision`), record a decision in the project's decision log (`recordDecision`) and update a task (`updateTask`). A decision log entry written by an automation has `source: \"automation\"`; it and a decision request opened by an automation carry `automation` (`{ automationId, code, runNumber }`, derived when read; `null` when the run is gone, absent from an older server). A \"record a decision\" step whose texts or decider come from a Claude step is the new configuration issue `claude_in_decision`."
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
         "where": "GET /api/access/who-can param:query:permission:$=enum:\"oauth_apps.manage\""
       },
       {

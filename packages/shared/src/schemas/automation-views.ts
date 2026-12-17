@@ -46,6 +46,8 @@ export const flowIssueSchema = z.object({
     "project_only",
     // Sviluppo prodotti, fetta 4.1 (review B7): il nome dei dati di un passo non va.
     "bad_name",
+    // Sviluppo prodotti, fetta 4.2 (D11): «registra decisione» cita un dato di Claude.
+    "claude_in_decision",
   ]),
   message: z.string(),
 });

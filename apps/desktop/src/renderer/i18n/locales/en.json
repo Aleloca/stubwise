@@ -1124,7 +1124,8 @@
       "withdrawFailed": "Couldn't withdraw the question. Try again.",
       "chose": "{{name}} chose «{{answer}}»",
       "answered": "{{name}} answered: {{answer}}",
-      "withdrawnBy": "Withdrawn by {{name}}"
+      "withdrawnBy": "Withdrawn by {{name}}",
+      "viaAutomation": "asked by the automation {{code}}"
     },
     "ask": {
       "title": "Ask for a decision",
@@ -1856,7 +1857,8 @@
         },
         "startedNoCode": "Started: Claude is writing the plan.",
         "startedApprovalNoCode": "Started: the plan is waiting for approval."
-      }
+      },
+      "viaAutomation": "via the automation {{code}}"
     },
     "myTasks": {
       "tabs": "Which tasks",
@@ -2608,7 +2610,8 @@
         "ask_user": "Answer to Claude's question",
         "plan_review": "Plan review",
         "pulse": "Proposal accepted",
-        "email": "Confirmed from email"
+        "email": "Confirmed from email",
+        "automation": "Recorded by an automation"
       },
       "recordTitle": "Record a decision",
       "recordDescription": "A fact the team can quote later: what was decided and why. It is recorded with your name.",
@@ -2633,6 +2636,7 @@
       "supersededNone": "None, still valid",
       "supersededSaved": "Decision log updated.",
       "supersededFailed": "Couldn't change it. The decision log is as it was.",
+      "byAutomation": "Recorded by the automation {{code}}",
       "viaApp": "{{name}} via {{app}}"
     }
   },
@@ -7698,7 +7702,11 @@
       "claude": "Ask Claude",
       "condition": "Condition",
       "forEach": "For each",
-      "repeatUntil": "Repeat until"
+      "repeatUntil": "Repeat until",
+      "findTask": "Find task",
+      "askDecision": "Ask a decision",
+      "recordDecision": "Record a decision",
+      "updateTask": "Update task"
     },
     "steps": {
       "createTask": "Create a task “{{title}}”",
@@ -7729,7 +7737,17 @@
       "inProject": "in {{code}}",
       "inHiddenProject": "in a project you can't see",
       "theRole": "the project's {{role}}",
-      "notifyDepartment": "Notify {{name}} · department: “{{text}}”"
+      "notifyDepartment": "Notify {{name}} · department: “{{text}}”",
+      "findTask": "Find a task as “{{as}}”",
+      "askDecision": "Ask {{who}}: “{{question}}”",
+      "recordDecision": "Record the decision “{{title}}”",
+      "updateTask": "Update the task {{task}}",
+      "inMilestone": "in the milestone {{milestone}}",
+      "openOnly": "only open tasks",
+      "noDeadline": "waits for the answer, with no deadline",
+      "decidedBy": "decided by {{name}}",
+      "changes_one": "{{count}} change",
+      "changes_other": "{{count}} changes"
     },
     "roles": {
       "project_lead": "Project Lead",
@@ -7750,7 +7768,11 @@
       "createRequest": "a request",
       "notify": "a notification",
       "startAutomation": "starting another automation",
-      "other": "a step"
+      "other": "a step",
+      "findTask": "finding a task",
+      "askDecision": "a decision request",
+      "recordDecision": "a decision log entry",
+      "updateTask": "a task update"
     },
     "branch": {
       "yes": "If yes",
@@ -7806,7 +7828,8 @@
       "not_available": "This isn't available in this app yet",
       "untrusted_target": "Claude picks who this goes to from something that came from outside: it must ask for approval",
       "project_only": "Task type, a fixed company and field values work only in this automation's own project",
-      "bad_name": "The name for later steps can't be used"
+      "bad_name": "The name for later steps can't be used",
+      "claude_in_decision": "The decision log doesn't take data written by Claude"
     },
     "detail": {
       "more": "More",
@@ -8111,7 +8134,16 @@
       "companyGone": "The company isn't there or is no longer active in the project.",
       "unknownTaskField": "The task type has no field “{{key}}”.",
       "linkCycle": "The link would make tasks wait for each other in a loop.",
-      "secondParent": "The task already has a parent."
+      "secondParent": "The task already has a parent.",
+      "stepTaskNotFound": "The task the step names isn't there, or the owner can't see it.",
+      "noRoleDecider": "Nobody is {{role}} in the project: there is nobody to decide.",
+      "noDecider": "There's nobody to decide: the person's data is empty, or isn't a person.",
+      "deciderCantSee": "{{name}} can't see the task: the decision isn't asked.",
+      "statusGone": "The status isn't in the project anymore.",
+      "claudeNotHere": "Assigning to Claude from an automation isn't possible yet.",
+      "blockedByOpen": "The task is blocked by {{task}}, which is still open.",
+      "blockedByHidden": "The task is blocked by a task that is still open.",
+      "decisionWithdrawn": "The decision was withdrawn."
     },
     "created": {
       "task_one": "{{count}} task",
@@ -8174,7 +8206,11 @@
         "cancelledBy": "Cancelled by {{who}} on {{date}}",
         "stays": "What was already created stays."
       },
-      "remember": "Remember for {{client}}"
+      "remember": "Remember for {{client}}",
+      "mustDecide_one": "{{who}} must decide · {{count}} day",
+      "mustDecide_other": "{{who}} must decide · {{count}} days",
+      "waitingDecision_one": "Waiting for a decision · {{count}} day",
+      "waitingDecision_other": "Waiting for a decision · {{count}} days"
     },
     "preview": {
       "from": "From",
@@ -8311,7 +8347,15 @@
       "replyReceivedOn": "Reply received on {{date}}",
       "replyInMailbox": "The reply is in {{owner}}'s mailbox",
       "reasonHidden": "Claude's reasoning quotes an email you can't see: it stays with the mailbox owner.",
-      "hiddenRun": "Started an automation you can't see"
+      "hiddenRun": "Started an automation you can't see",
+      "waitingDecision": "Waiting for {{who}} to decide",
+      "waitingDecisionAny": "Waiting for a decision",
+      "found": "Found",
+      "foundNone": "Found no task",
+      "decided": "{{who}} decided “{{answer}}”",
+      "decisionWithdrawn": "The decision was withdrawn",
+      "recordedDecision": "Recorded the decision “{{title}}”",
+      "updatedTask": "Updated task"
     },
     "notVisible": {
       "automation": "This automation doesn't exist or you can't see it.",
@@ -8614,7 +8658,11 @@
         "claude": "Claude reads and decides",
         "condition": "If… otherwise",
         "forEach": "For each",
-        "repeatUntil": "Repeat until"
+        "repeatUntil": "Repeat until",
+        "findTask": "Find a task",
+        "askDecision": "Ask for a decision",
+        "recordDecision": "Record a decision",
+        "updateTask": "Update a task"
       },
       "kindBody": {
         "createTask": "A task for a person, a department or a role",
@@ -8627,7 +8675,11 @@
         "claude": "Reads the data and picks one of the outcomes you write",
         "condition": "Branch: different steps depending on the data",
         "forEach": "The same steps for every item of a list",
-        "repeatUntil": "Repeat steps until something is true, with a limit"
+        "repeatUntil": "Repeat steps until something is true, with a limit",
+        "findTask": "The first task in a milestone, of a type",
+        "askDecision": "Someone decides; the run waits for the answer",
+        "recordDecision": "An entry in the project decision log",
+        "updateTask": "Status, assignee, dates or fields of a task"
       },
       "lane": {
         "if": "If {{when}}",
@@ -8703,7 +8755,13 @@
         "source": "Choose how this starts: which system the deal comes from",
         "schedule": "Choose when it runs",
         "titleTemplate": "Write the title of each run",
-        "whoRole": "A general automation has no project: notify a person"
+        "whoRole": "A general automation has no project: notify a person",
+        "taskKey": "Incomplete: choose the task",
+        "question": "Incomplete: write the question",
+        "decision": "Incomplete: write the decision",
+        "changes": "Incomplete: choose at least one thing to change",
+        "whoDecides": "Incomplete: choose who decides",
+        "whoRoleDecides": "A general automation has no project: choose a person to decide"
       },
       "short": {
         "incomplete": "Incomplete",
@@ -8718,7 +8776,10 @@
         "department_cant_see": "Nobody in the department sees the project",
         "departmentCantSee": "Nobody in {{name}} sees {{code}}",
         "not_available": "Coming soon",
-        "untrusted_target": "Asks first: Claude picks who"
+        "untrusted_target": "Asks first: Claude picks who",
+        "project_only": "Only in a project",
+        "claude_in_decision": "Data written by Claude",
+        "bad_name": "Name not valid"
       },
       "problem": {
         "unavailable": "{{label}} isn't available here",
@@ -8745,7 +8806,8 @@
           "loop": "“{{name}}” is the item of a “For each”: pick another name.",
           "claude": "“{{name}}” is already a field of a Claude step: pick another name.",
           "taken": "Another step already uses the name “{{name}}”."
-        }
+        },
+        "projectOnlyStep": "This step works only in an automation of a project."
       },
       "panel": {
         "inside": "Inside: {{trail}}",
@@ -8842,6 +8904,36 @@
           "gone": "No longer available",
           "goneField": "A value for “{{key}}”, a field the type no longer has",
           "remove": "Remove"
+        },
+        "decision": {
+          "chooseTask": "Choose the task…",
+          "whoKind": "{{what}}: a person or a role",
+          "findNameNote": "Later steps use the task found as “name.id”, “name.codice”…; “name.trovata” says whether one was found.",
+          "anyType": "Any type",
+          "openOnly": "Only open tasks",
+          "findNote": "The task with the lowest number among those the owner sees. If none is found the run goes on: check “found” with a condition.",
+          "task": "Task",
+          "who": "Who decides",
+          "whoNote": "A person who can see the task; never Claude.",
+          "question": "Question",
+          "options": "Options",
+          "option": "Option {{n}}",
+          "addOption": "Add an option",
+          "waitNote": "The run waits for the answer with no deadline. Withdrawn, or the task deleted: “decision arrived” is false.",
+          "decision": "Decision",
+          "context": "Context",
+          "consequences": "Consequences",
+          "noTask": "No task",
+          "decidedBy": "Decided by",
+          "decidedByKind": "Who decided",
+          "nobody": "Nobody",
+          "decidedByNote": "Usually the person who answered (“Who decided” from “Ask a decision”).",
+          "neverClaude": "The decision log is never written by AI: the texts come from your templates and the run's data, never from a Claude step.",
+          "status": "Status",
+          "unchanged": "Unchanged",
+          "assigneeKind": "Assignee: unchanged or a new one",
+          "change": "Change",
+          "updateNote": "Empty fields stay as they are. A task blocked by an open one can't be closed."
         }
       },
       "where": {
@@ -9120,7 +9212,12 @@
         "start_row": "When",
         "notifyDepartment": "would notify the people in {{name}}",
         "notifyPeople_one": "would notify {{count}} person",
-        "notifyPeople_other": "would notify {{count}} people"
+        "notifyPeople_other": "would notify {{count}} people",
+        "found": "would find a task",
+        "notFound": "would find no task",
+        "decisionAsked": "would ask, then wait",
+        "decisionRecorded": "would record the decision",
+        "taskUpdated": "would update the task"
       },
       "rounds": {
         "of": "Round {{n}} of {{total}}",
@@ -9151,7 +9248,8 @@
           "pending": "Not reached yet",
           "notTaken": "Branch not taken",
           "skipped": "Skipped",
-          "filteredOut": "Wouldn't start"
+          "filteredOut": "Wouldn't start",
+          "waitingDecision": "Waiting for a decision"
         },
         "data": "The example's data",
         "empty": "(empty)",
@@ -9267,7 +9365,12 @@
         },
         "noProjects": "You can't see any project the owner could choose, so the test can't go on from here. A real run would wait for the owner to choose one.",
         "connectMailbox": "Connect a mailbox before you turn it on",
-        "seeWhereItStops": "See where it stops"
+        "seeWhereItStops": "See where it stops",
+        "decision": "A real run would stop here until {{name}} decides: «{{question}}». It waits with no deadline.",
+        "answerAs": "Answer «{{option}}» in the test",
+        "answerText": "Answer",
+        "useAnswer": "Use this answer in the test",
+        "withdraw": "Withdraw it in the test"
       },
       "summary": {
         "label": "What it would do",
@@ -9355,7 +9458,11 @@
         "createRequest": "Open this request in {{project}}?",
         "notify": "Notify {{name}}?",
         "startAutomation": "Start another automation?",
-        "other": "Approve this step?"
+        "other": "Approve this step?",
+        "findTask": "Find a task?",
+        "askDecision": "Ask {{name}} for a decision?",
+        "recordDecision": "Record this decision?",
+        "updateTask": "Update this task?"
       },
       "project": "Project",
       "whichProjectNoClient": "Which project should this run work in?",

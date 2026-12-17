@@ -111,6 +111,7 @@ const READERS: Record<string, Mark> = {
   "apps/server/src/routes/filters.ts": { kind: "fuori", why: "i filtri salvati: rotte negate al token (D10)" },
   "apps/server/src/routes/project-statuses.ts": { kind: "progetto", why: "riscrive i filtri salvati che citano uno stato del progetto: " + WRITES },
   "apps/server/src/services/alert-subscriptions.ts": { kind: "fuori", why: "`/api/me/alert-subscriptions` e `/api/inbox/…`: interne" },
+  "apps/server/src/services/automation-origin.ts": { kind: "progetto", why: "l'origine di una decisione (fetta 4.2): solo il codice dell'automazione e il numero dell'esecuzione, mai il titolo né l'evento" },
   "apps/server/src/services/claude-citations.ts": { kind: "fuori", why: INTERNAL_CLAUDE },
   "apps/server/src/services/claude-contexts-view.ts": { kind: "fuori", why: INTERNAL_CLAUDE },
   "apps/server/src/services/claude-conversation-questions.ts": { kind: "fuori", why: INTERNAL_CLAUDE },

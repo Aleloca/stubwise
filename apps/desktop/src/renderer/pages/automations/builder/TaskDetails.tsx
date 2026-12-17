@@ -21,10 +21,10 @@ type CreateTask = Extract<Step, { kind: "createTask" }>;
  * della task dell'inizio e di quei passi; l'azienda della task dell'inizio e i
  * campi «azienda».
  */
-function keysByOrigin(b: BuilderState, available: DataField[]) {
+export function keysByOrigin(b: BuilderState, available: DataField[]) {
   const names: string[] = [];
   visitSteps(b.flow.steps, (s) => {
-    if (s.kind === "createTask" && s.as) names.push(s.as.trim());
+    if ((s.kind === "createTask" || s.kind === "findTask") && s.as) names.push(s.as.trim());
   });
   const here = new Set(available.map((f) => f.key));
   const keep = (keys: string[]) => available.filter((f) => keys.includes(f.key) && here.has(f.key));
@@ -227,7 +227,7 @@ const withInit = (step: CreateTask, key: string, next: FieldInit | null): FieldI
   ...(next ? [next] : []),
 ];
 
-function DateRuleField({ label, value, dateKeys, onChange }: { label: string; value: DateRule | null; dateKeys: DataField[]; onChange: (v: DateRule | null) => void }) {
+export function DateRuleField({ label, value, dateKeys, onChange }: { label: string; value: DateRule | null; dateKeys: DataField[]; onChange: (v: DateRule | null) => void }) {
   const { t } = useTranslation();
   const b = useBuilder();
   // Review D9: i giorni come testo locale, così si scrivono anche vuoti e negativi.
@@ -280,7 +280,7 @@ function DateRuleField({ label, value, dateKeys, onChange }: { label: string; va
   );
 }
 
-function FieldInitRow({
+export function FieldInitRow({
   field,
   path,
   value,

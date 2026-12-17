@@ -19,6 +19,11 @@ export const EFFECT_KIND: Record<ActionStep["kind"], string> = {
   sendEmail: "email",
   notify: "notification",
   startAutomation: "run",
+  // Sviluppo prodotti, fetta 4.2 (0273).
+  findTask: "find",
+  askDecision: "decision",
+  recordDecision: "decision_record",
+  updateTask: "task_update",
 };
 
 export interface Ctx {

@@ -1,8 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { decisionRequests, notifications, projects, ticketFollowers, tickets, roleUpdate } from "@stubwise/db";
+import { automationRuns, automations, decisionRequests, notifications, projectDecisions, projects, ticketFollowers, tickets, roleUpdate } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import { seedRepository, startTestDb } from "@stubwise/db/testing";
-import { decisionRequestViewSchema } from "@stubwise/shared";
+import { decisionRequestViewSchema, projectDecisionSchema } from "@stubwise/shared";
 import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -295,7 +295,7 @@ describe("la card decision.requested porta la richiesta, derivata a lettura (rev
       expect(res.statusCode, res.body).toBe(200);
       return (res.json() as { items: Array<{ decisionRequest?: unknown }> }).items.find((i) => (i.decisionRequest as { decisionId?: string } | null)?.decisionId === decisionId);
     };
-    expect((await card())?.decisionRequest).toEqual({ decisionId, question: "Quale colore?", options: ["Rosso", "Blu"], open: true });
+    expect((await card())?.decisionRequest).toEqual({ decisionId, question: "Quale colore?", options: ["Rosso", "Blu"], open: true, automation: null });
     const answered = await post(`/api/decisions/${decisionId}/answer`, { optionIndex: 1 }, target.headers.cookie);
     expect(answered.statusCode, answered.body).toBe(200);
     // La card può essere gestita dalla risposta: si legge anche fra le gestite.
@@ -303,5 +303,52 @@ describe("la card decision.requested porta la richiesta, derivata a lettura (rev
     const open = await app.inject({ method: "GET", url: "/api/inbox?kind=decision.requested", headers: target.headers });
     const items = [...(all.json() as { items: Array<{ decisionRequest?: { decisionId: string; open: boolean } | null }> }).items, ...(open.json() as { items: Array<{ decisionRequest?: { decisionId: string; open: boolean } | null }> }).items];
     expect(items.find((i) => i.decisionRequest?.decisionId === decisionId)?.decisionRequest?.open).toBe(false);
+  });
+});
+
+describe("sviluppo prodotti, fetta 4.2: l'automazione che ha chiesto o registrato, derivata a lettura (D10, D11)", () => {
+  async function aRun() {
+    const [p] = await testDb.db.select({ code: projects.code }).from(projects).where(eq(projects.id, projectId));
+    const seq = 100 + n++;
+    const [a] = await testDb.db.insert(automations).values({ code: `${p!.code}-A${seq}`, seq, name: "Fasi", projectId, ownerId: users.memberId }).returning();
+    const [run] = await testDb.db.insert(automationRuns).values({ automationId: a!.id, n: 3, version: 1, title: "R", origin: "stubwise" }).returning();
+    return { automation: a!, run: run! };
+  }
+
+  it("la richiesta, la sua card (anche una card di prima, senza campi nuovi) e l'elenco dicono quale automazione", async () => {
+    const ticketId = await task();
+    const decision = await ask(ticketId);
+    const { automation, run } = await aRun();
+    // La card è stata pubblicata PRIMA che la riga dicesse l'esecuzione: l'origine arriva lo stesso, dalla riga.
+    await testDb.db.update(decisionRequests).set({ automationRunId: run.id }).where(eq(decisionRequests.id, decision.id));
+    const origin = { automationId: automation.id, code: automation.code, runNumber: 3 };
+    const res = await app.inject({ method: "GET", url: "/api/inbox?kind=decision.requested", headers: target.headers });
+    const card = (res.json() as { items: Array<{ decisionRequest?: { decisionId: string; automation?: unknown } | null }> }).items.find((i) => i.decisionRequest?.decisionId === decision.id);
+    expect(card?.decisionRequest?.automation).toEqual(origin);
+    const list = await app.inject({ method: "GET", url: `/api/decisions?taskId=${ticketId}`, headers: { cookie: users.memberCookie } });
+    expect(decisionRequestViewSchema.array().parse(list.json())[0]!.automation).toEqual(origin);
+    // Un'esecuzione che non c'è più: null, la richiesta resta.
+    await testDb.db.delete(automationRuns).where(eq(automationRuns.id, run.id));
+    const after = await app.inject({ method: "GET", url: `/api/decisions?taskId=${ticketId}`, headers: { cookie: users.memberCookie } });
+    expect(decisionRequestViewSchema.array().parse(after.json())[0]!.automation).toBeNull();
+  });
+
+  it("una voce `automation` del registro dice l'automazione; una a mano no", async () => {
+    const { automation, run } = await aRun();
+    await testDb.db.insert(projectDecisions).values({
+      projectId,
+      source: "automation",
+      sourceKey: `automation:${run.id}:0:0`,
+      sourceRef: { automationRunId: run.id, automationId: automation.id, path: "0" },
+      title: "Fase approvata",
+      decision: "Approvato",
+      decidedByUserId: target.id,
+    });
+    const res = await app.inject({ method: "GET", url: `/api/projects/${projectId}/decisions`, headers: { cookie: users.memberCookie } });
+    expect(res.statusCode, res.body).toBe(200);
+    const entries = projectDecisionSchema.array().parse(res.json());
+    const auto = entries.find((e) => e.source === "automation");
+    expect(auto).toMatchObject({ decision: "Approvato", decidedBy: { id: target.id }, automation: { automationId: automation.id, code: automation.code, runNumber: 3 } });
+    expect(entries.filter((e) => e.source !== "automation").every((e) => e.automation === null)).toBe(true);
   });
 });

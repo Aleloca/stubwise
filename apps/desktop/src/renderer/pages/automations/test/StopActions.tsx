@@ -339,6 +339,76 @@ export function EventStop({ waiting }: { waiting: Extract<SimulationWaiting, { k
   );
 }
 
+/**
+ * Sviluppo prodotti, fetta 4.2 (review 7): «chiedi una decisione» nella
+ * prova. Chi prova risponde a nome di chi deciderebbe (la risposta finta
+ * porta lui come «da»), o la ritira; la vera aspetta senza scadenza.
+ */
+export function DecisionStop({ waiting }: { waiting: Extract<SimulationWaiting, { kind: "decision" }> }) {
+  const { t } = useTranslation();
+  const ctx = useTest();
+  const [text, setText] = useState("");
+  const textId = useId();
+  const answer = (risposta: string) =>
+    void ctx.send({
+      kind: "event",
+      payload: { kind: "decision", decisionId: waiting.decisionId, arrivata: true, risposta, da: waiting.askedOfId },
+    });
+  const withdraw = () =>
+    void ctx.send({
+      kind: "event",
+      payload: { kind: "decision", decisionId: waiting.decisionId, arrivata: false, risposta: "", da: "" },
+    });
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="max-w-[68ch] text-md text-ink">
+        {t("automations.test.stop.decision", { name: ctx.names.person(waiting.askedOfId), question: waiting.question })}
+      </p>
+      {waiting.options.length === 0 && (
+        <label htmlFor={textId} className="flex flex-col gap-1 text-sm text-ink-muted">
+          {t("automations.test.stop.answerText")}
+          <textarea
+            id={textId}
+            onKeyDown={keepEsc}
+            className={`${inputClass} min-h-20`}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </label>
+      )}
+      <div data-stop-actions className="flex flex-wrap items-center gap-2 border-t border-rule pt-3">
+        {waiting.options.length > 0 ? (
+          waiting.options.map((option, i) => (
+            <button
+              key={option}
+              type="button"
+              {...(i === 0 ? { "data-stop-primary": true } : {})}
+              className={i === 0 ? primaryButton : secondaryButton}
+              disabled={ctx.busy}
+              onClick={() => answer(option)}
+            >
+              {t("automations.test.stop.answerAs", { option })}
+            </button>
+          ))
+        ) : (
+          <button
+            type="button"
+            data-stop-primary
+            className={primaryButton}
+            disabled={ctx.busy || text.trim() === ""}
+            onClick={() => answer(text.trim())}
+          >
+            {t("automations.test.stop.useAnswer")}
+          </button>
+        )}
+        <button type="button" className={secondaryButton} disabled={ctx.busy} onClick={withdraw}>
+          {t("automations.test.stop.withdraw")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Il cliente non è in tabella: un progetto per la prova, fra quelli del proprietario. La tabella non cambia. */
 export function ProjectStop({
   waiting,

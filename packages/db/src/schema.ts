@@ -1292,6 +1292,8 @@ export const decisionRequests = pgTable(
     }),
     // D4 della parità MCP (0237): la DOMANDA fatta da Claude Code (la risposta no: è un UPDATE).
     viaClient: text("via_client").$type<ViaClient>().default(VIA_CLIENT_DEFAULT),
+    /** Sviluppo prodotti, fetta 4.2 (0273): l'esecuzione che l'ha aperta; l'origine si deriva a lettura. */
+    automationRunId: uuid("automation_run_id").references((): AnyPgColumn => automationRuns.id, { onDelete: "set null" }),
     // «Accedi con Stubwise» (0274, D1): «via <app>», il nome si deriva a lettura.
     viaOAuthAppId: uuid("via_oauth_app_id").default(VIA_OAUTH_APP_DEFAULT),
   },
@@ -5458,7 +5460,7 @@ export const projectDecisions = pgTable(
     // calendario: anch'essa scritta da TEMPLATE i18n, come le altre automatiche.
     // `closure` (0252): la conferma umana di una card «Sembra fatta».
     source: text("source")
-      .$type<"ask_user" | "plan_review" | "pulse" | "manual" | "email" | "closure">()
+      .$type<"ask_user" | "plan_review" | "pulse" | "manual" | "email" | "closure" | "automation">()
       .notNull(),
     sourceKey: text("source_key").notNull(),
     // Gli id d'origine in forma strutturata (questionId, jobId, notificationId…),
@@ -5499,7 +5501,7 @@ export const projectDecisions = pgTable(
     index("project_decisions_project_decided_idx").on(table.projectId, table.decidedAt.desc()),
     check(
       "project_decisions_source_chk",
-      sql`source in ('ask_user', 'plan_review', 'pulse', 'manual', 'email', 'closure')`,
+      sql`source in ('ask_user', 'plan_review', 'pulse', 'manual', 'email', 'closure', 'automation')`,
     ),
   ],
 );
@@ -8125,7 +8127,7 @@ export const automationRunOrigin = pgEnum("automation_run_origin", ["manual", "s
 /** `mail_received` (0170, F2): lo scrive il poller Google, non un trigger (C-F2-0). */
 export const automationEventKind = pgEnum("automation_event_kind", ["task_created", "task_closed", "request_created", "request_converted", "milestone_reached", "mail_received", "source_event", "milestone_created"]);
 /** `email` (0170, F2): `object_id` è la riga `mail_outgoing`. `run` (0174, F4): l'esecuzione figlia di «avvia un'altra». */
-export const automationEffectKind = pgEnum("automation_effect_kind", ["task", "milestone", "request", "notification", "email", "run"]);
+export const automationEffectKind = pgEnum("automation_effect_kind", ["task", "milestone", "request", "notification", "email", "run", "find", "decision", "decision_record", "task_update"]);
 
 /**
  * Un'automazione: di progetto (codice `<PRJ>-A<seq>`) o GENERALE (`project_id`
@@ -8242,6 +8244,8 @@ export const automationRuns = pgTable(
     waitingThread: text("waiting_thread"),
     /** Un `wait` della task chiusa: la task del flusso (0170, C-F2-4). */
     waitingTicketId: uuid("waiting_ticket_id").references(() => tickets.id, { onDelete: "set null" }),
+    /** Sviluppo prodotti, fetta 4.2 (0273): la decisione che aspetta, senza scadenza. */
+    waitingDecisionId: uuid("waiting_decision_id").references((): AnyPgColumn => decisionRequests.id, { onDelete: "set null" }),
     /**
      * La casella di QUESTA esecuzione (0172, review F2 C1): da quella manda, su
      * quella si sveglia, e solo il proprietario di quella casella ne legge la
@@ -8272,6 +8276,7 @@ export const automationRuns = pgTable(
     index("automation_runs_due_idx").on(table.dueAt),
     index("automation_runs_waiting_thread_idx").on(table.waitingThread).where(sql`${table.waitingThread} IS NOT NULL`),
     index("automation_runs_waiting_ticket_idx").on(table.waitingTicketId).where(sql`${table.waitingTicketId} IS NOT NULL`),
+    index("automation_runs_waiting_decision_idx").on(table.waitingDecisionId).where(sql`${table.waitingDecisionId} IS NOT NULL`),
     index("automation_runs_parent_idx").on(table.parentRunId).where(sql`${table.parentRunId} IS NOT NULL`),
   ],
 );

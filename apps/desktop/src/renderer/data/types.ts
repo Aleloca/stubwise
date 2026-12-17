@@ -980,10 +980,32 @@ export type {
   SimulationClaudePreview,
   SimulationExample,
   SimulationEffectPreview,
-  SimulationWaiting,
   FilterCheck,
-  SimulationView,
 } from "@stubwise/shared";
+import type {
+  SimulationView as SharedSimulationView,
+  SimulationWaiting as SharedSimulationWaiting,
+} from "@stubwise/shared";
+
+/**
+ * Sviluppo prodotti, fetta 4.2 (review 7): la prova ferma su «chiedi una
+ * decisione». La prova gira solo nel client (in entrambe le build), quindi
+ * la fermata nuova sta qui accanto a quelle di `@stubwise/shared`.
+ */
+export interface SimulationDecisionWaiting {
+  kind: "decision";
+  stepId: string;
+  path: string;
+  /** L'id finto della richiesta nella prova: la risposta lo riporta. */
+  decisionId: string;
+  taskId: string;
+  /** Chi deciderebbe davvero. */
+  askedOfId: string;
+  question: string;
+  options: string[];
+}
+export type SimulationWaiting = SharedSimulationWaiting | SimulationDecisionWaiting;
+export type SimulationView = Omit<SharedSimulationView, "waiting"> & { waiting: SimulationWaiting | null };
 
 /** «Replace example» di un webhook, prima di confermare (area 7). */
 export interface WebhookExamplePreview {

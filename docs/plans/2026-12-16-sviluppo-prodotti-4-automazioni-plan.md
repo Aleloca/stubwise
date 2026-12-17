@@ -311,6 +311,33 @@ Il testo sotto è quello della proposta, corretto dove le risposte lo cambiano.
   - Chiudere una task da qui fa nascere `task_closed`: la catena (`origin_run_id`)
     vale come per «crea task».
 
+- **D12 · Scelte della v1 (4.2, approvate da 46 il 17 dic 2026).**
+  - «Aggiorna task»: un campo assente o null **resta com'è**; nella v1 non si
+    svuota una data né l'incaricato.
+  - Tutti e quattro i passi nuovi hanno l'**approvazione facoltativa**, anche
+    «trova task» (che non scrive), per uniformità con le altre azioni.
+  - La sveglia della 0273 tace anche su un'esecuzione già finita; l'esecutore
+    ritira la decisione aperta DOPO aver scritto la fine (nella transazione per
+    la fine dal motore, subito dopo per «Annulla» e il fallimento interno).
+  - «Riprova» su un'attesa la cui decisione si è chiusa a esecuzione ferma: una
+    risposta si rimette in coda, un ritiro (o una decisione sparita) apre una
+    richiesta nuova.
+  - «Registra decisione» in una generale vuole la task (il progetto della voce).
+  - Nel registro dell'esecuzione «chiedi una decisione» scrive una riga
+    `waiting` (con la richiesta) e una `ok` all'arrivo; per il tetto dei 200
+    effetti conta una volta.
+  - I valori dei campi di «aggiorna task» (review 12): se il tipo della task è
+    noto al costruttore (la task dell'evento col filtro dell'inizio su
+    `task.tipo.id`, o quella di un «crea task»/«trova task» col nome e col
+    tipo), il modulo offre solo i campi di quel tipo. Se non è noto, offre i
+    campi di tutti i tipi del progetto (una volta per chiave), e all'esecuzione
+    un campo che il tipo della task non ha fa fallire il passo con
+    `unknownTaskField` (nessun valore scritto a metà).
+  - La prova (review 7): i quattro passi girano coi piani dell'esecutore e non
+    scrivono; «chiedi una decisione» si ferma e chi prova risponde (a nome di
+    chi deciderebbe) o la ritira. Nella build app il contesto della prova non
+    porta le task: «trova task» non cerca e dice «nessuna task trovata».
+
 - **D13 · Le aziende nelle automazioni** (rimando della fetta 3 dello sviluppo prodotti).
   - Filtri: `task.azienda.id` e `task.azienda.ruoli` (con `contains`); «crea
     task» con l'azienda (D6); i valori dei campi «azienda» con la verifica di

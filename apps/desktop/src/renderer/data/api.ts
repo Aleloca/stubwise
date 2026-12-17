@@ -532,6 +532,8 @@ export async function listDecisionRequests(filter: {
     .map((d) => {
       // R.1414 (lotto 3): chi ha chiesto, a chi, chi ha risposto.
       const out = copy(d);
+      // Sviluppo prodotti, fetta 4.2 (D10): «chiesta dall'automazione …», derivato a lettura.
+      out.automation = automationOriginOf(d.automationRef);
       out.askedById = mask(d.askedById);
       out.askedOfId = mask(d.askedOfId);
       if (out.answer) out.answer = { ...out.answer, byId: mask(out.answer.byId) };
@@ -882,7 +884,15 @@ export async function listDecisionLog(projectId: string): Promise<DecisionLogEnt
   return state.decisionLog
     .filter((d) => d.projectId === projectId)
     .sort((a, b) => b.decidedAt.localeCompare(a.decidedAt) || b.id.localeCompare(a.id))
-    .map(copy);
+    .map((d) => ({ ...copy(d), automation: automationOriginOf(d.automationRef) }));
+}
+
+/** L'automazione e il numero dell'esecuzione (sviluppo prodotti, fetta 4.2), come `automationOriginsOf` del server. */
+function automationOriginOf(ref: { automationId: string; runId: string } | null | undefined): { code: string; runNumber: number } | null {
+  if (!ref) return null;
+  const a = state.automations.find((x) => x.id === ref.automationId);
+  const run = state.automationRuns.find((r) => r.id === ref.runId);
+  return a && run ? { code: a.code, runNumber: run.n } : null;
 }
 
 /** Se il registro letto è arrivato al tetto del server (build app); nel prototipo mai. */

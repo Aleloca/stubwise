@@ -101,7 +101,36 @@ export function handle(c: Ctx, input: EngineInput) {
       return;
     }
     case "event": {
-      if (st.status !== "waiting_event" || aw?.kind !== "wait") return;
+      if (st.status !== "waiting_event") return;
+      if (aw?.kind === "decision") {
+        const p = input.payload;
+        if (p.kind !== "decision" || p.decisionId !== aw.decisionId) return;
+        const step = currentStep(st)!;
+        // A ogni attesa i tre dati, mai quelli di una decisione di prima (come R-J2).
+        const output = {
+          "decisione.arrivata": p.arrivata,
+          "decisione.risposta": p.arrivata ? p.risposta : "",
+          "decisione.da": p.arrivata ? p.da : "",
+        };
+        Object.assign(st.vars, output);
+        c.log.push(
+          row({
+            stepId: step.id,
+            path: aw.path,
+            kind: step.kind,
+            outcome: "ok",
+            input: { richiesta: aw.decisionId },
+            output,
+            reason: p.arrivata ? null : "La decisione è stata ritirata.",
+            why: p.arrivata ? null : { code: "decisionWithdrawn" },
+          }),
+        );
+        st.status = "running";
+        st.awaiting = null;
+        st.waitingUntil = null;
+        return;
+      }
+      if (aw?.kind !== "wait") return;
       const step = currentStep(st) as WaitStep;
       const w = step.for;
       const p = input.payload;
@@ -204,6 +233,26 @@ export function handle(c: Ctx, input: EngineInput) {
       }
       const codes = input.codes ?? [];
       st.created[step.id] = codes;
+      // Sviluppo prodotti, fetta 4.2 (D10): la richiesta è aperta, l'esecuzione la aspetta
+      // senza scadenza (P3): la muove solo la sveglia del DB.
+      if (step.kind === "askDecision") {
+        const decisionId = typeof input.fields?.decisionId === "string" ? input.fields.decisionId : "";
+        c.log.push(
+          row({
+            stepId: step.id,
+            path: aw.path,
+            kind: step.kind,
+            outcome: "waiting",
+            input: structuredClone(aw.preview),
+            output: { richiesta: decisionId },
+            reason: input.reason ?? null,
+          }),
+        );
+        st.status = "waiting_event";
+        st.awaiting = { kind: "decision", path: aw.path, decisionId };
+        st.waitingUntil = null;
+        return;
+      }
       // Sviluppo prodotti, fetta 4.1 (D2): i dati in uscita, col nome del passo.
       const as = "as" in step && typeof step.as === "string" ? step.as.trim() : "";
       const out = as && input.fields ? Object.fromEntries(Object.entries(input.fields).map(([k, v]) => [`${as}.${k}`, v])) : {};

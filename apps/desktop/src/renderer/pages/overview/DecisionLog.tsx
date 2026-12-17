@@ -203,6 +203,7 @@ function DecisionRow({
         {entry.decision}
       </p>
       {entry.context && <p className="max-w-[72ch] text-sm text-ink-muted">{entry.context}</p>}
+      {entry.consequences && <p className="max-w-[72ch] text-sm text-ink-muted">{entry.consequences}</p>}
       <p className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-ink-muted">
         <span>
           {entry.viaClaudeCode
@@ -214,7 +215,12 @@ function DecisionRow({
         <span aria-hidden="true">·</span>
         <span className="num">{formatDate(entry.decidedAt, i18n.language)}</span>
         <span aria-hidden="true">·</span>
-        <span>{t(`overview.decisions.sources.${entry.source}`)}</span>
+        <span>
+          {/* Sviluppo prodotti, fetta 4.2 (D11, P4): chi ha deciso è chi ha risposto; la voce l'ha scritta l'automazione. */}
+          {entry.source === "automation" && entry.automation
+            ? t("overview.decisions.byAutomation", { code: `${entry.automation.code} #${entry.automation.runNumber}` })
+            : t(`overview.decisions.sources.${entry.source}`)}
+        </span>
         {task && (
           <>
             <span aria-hidden="true">·</span>

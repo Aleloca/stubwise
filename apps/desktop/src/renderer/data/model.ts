@@ -571,7 +571,7 @@ export interface WeeklyBrief {
  * e non deve esistere — una sorgente «ai»: il registro dice ciò che hanno
  * deciso delle PERSONE; le voci automatiche hanno il testo di un template.
  */
-export type DecisionSource = "ask_user" | "plan_review" | "pulse" | "manual" | "email";
+export type DecisionSource = "ask_user" | "plan_review" | "pulse" | "manual" | "email" | "automation";
 
 /** Una voce del registro decisioni del progetto (`projectDecisionSchema`): un fatto. */
 export interface DecisionLogEntry {
@@ -601,6 +601,12 @@ export interface DecisionLogEntry {
    * server più vecchio.
    */
   viaClaudeCode?: boolean;
+  /** Sviluppo prodotti, fetta 4.2 (D11): la voce l'ha registrata un'automazione («registrata dall'automazione …»). */
+  automationRef?: { automationId: string; runId: string } | null;
+  /** Come la legge chi guarda: «registrata dall'automazione `code` #runNumber» (derivata; null se l'esecuzione non c'è più). */
+  automation?: { code: string; runNumber: number } | null;
+  /** Cosa comporta (la voce di un'automazione lo può dire). */
+  consequences?: string | null;
   /** «Accedi con Stubwise» (fetta 6): l'app esterna da cui l'ha fatto la persona («via <app>»). Assente altrove. */
   viaApp?: { id: string; name: string };
 }
@@ -790,6 +796,13 @@ export interface DecisionRequest {
   createdAt: string;
   withdrawnAt: string | null;
   answer: { optionIndex: number | null; text: string | null; at: string; byId: string | null } | null;
+  /**
+   * Sviluppo prodotti, fetta 4.2 (D10): l'esecuzione che l'ha chiesta («chiesta
+   * dall'automazione …», `automation` di `decisionRequestViewSchema`). Assente = una persona.
+   */
+  automationRef?: { automationId: string; runId: string } | null;
+  /** Come la legge chi guarda: «chiesta dall'automazione `code` #runNumber» (derivata; null = una persona). */
+  automation?: { code: string; runNumber: number } | null;
 }
 
 export type RequestStatus = "new" | "refining" | "ready" | "converted" | "archived";

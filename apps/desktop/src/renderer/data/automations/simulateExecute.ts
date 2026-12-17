@@ -19,6 +19,7 @@ import {
 } from "./plans";
 import { configErrorsOf } from "./reads";
 import { canStartRun } from "./runner";
+import { foundTasksFor } from "./effects";
 import { automationById, canSeeAutomation } from "./visibility";
 
 // La prova nel prototipo (area 7, R3): il nucleo puro
@@ -95,6 +96,8 @@ export const storeSimWorld: SimWorld = {
     return !!target && canSeeAutomation(personId, target);
   },
   configErrors: (a, flow, ownerId) => configErrorsOf(a, flow, ownerId),
+  // Sviluppo prodotti, fetta 4.2: le task vere che troverebbe (solo lettura).
+  findTasks: (owner, plan) => foundTasksFor(owner, plan),
   outside: {
     claude: (step, vars, ownerId) => fakeClaude(step, vars, ownerId),
     resolveProject: (eff, ownerId) => resolveProject(eff, ownerId),

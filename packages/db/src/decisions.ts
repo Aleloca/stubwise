@@ -12,7 +12,7 @@ type DbOrTx = Db | Parameters<Parameters<Db["transaction"]>[0]>[0];
  * `closure` (0252) è la conferma umana di una card «Sembra fatta: chiudere?»:
  * una chiusura AUTOMATICA non entra mai qui.
  */
-export type DecisionSource = "ask_user" | "plan_review" | "pulse" | "manual" | "email" | "closure";
+export type DecisionSource = "ask_user" | "plan_review" | "pulse" | "manual" | "email" | "closure" | "automation";
 
 export interface RecordDecisionParams {
   projectId: string;

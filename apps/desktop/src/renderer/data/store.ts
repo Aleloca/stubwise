@@ -1873,7 +1873,12 @@ export type AutomationSignal =
   | { kind: "milestone_reached"; milestoneId: string }
   /** Sviluppo prodotti, fetta 4.1 (D4): un traguardo nuovo, non nato chiuso. */
   | { kind: "milestone_created"; milestoneId: string }
-  | { kind: "mail_received"; messageIds: string[] };
+  | { kind: "mail_received"; messageIds: string[] }
+  /**
+   * Sviluppo prodotti, fetta 4.2 (D10): una richiesta di decisione risposta, ritirata o
+   * sparita con la sua task (la sveglia della 0273 nel server).
+   */
+  | { kind: "decision_closed"; decisionId: string; request: DecisionRequest | null };
 
 const automationListeners = new Set<(signal: AutomationSignal) => void>();
 

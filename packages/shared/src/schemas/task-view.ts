@@ -1,3 +1,4 @@
+import { decisionAutomationSchema } from "./decision-automation.js";
 import { personPlaceholderSchema, personRefSchema } from "./person-ref.js";
 import { z } from "zod";
 import { STATUS_FAMILIES } from "../tasks/stall.js";
@@ -296,6 +297,8 @@ export const decisionRequestViewSchema = z.object({
       byId: personRefSchema.nullable(),
     })
     .nullable(),
+  /** Sviluppo prodotti, fetta 4.2 (D10): chiesta da un'automazione, derivato a lettura. Additivo. */
+  automation: decisionAutomationSchema.nullable().optional(),
 });
 export type DecisionRequestView = z.infer<typeof decisionRequestViewSchema>;
 

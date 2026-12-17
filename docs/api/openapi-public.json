@@ -11360,7 +11360,8 @@
                               "not_available",
                               "untrusted_target",
                               "project_only",
-                              "bad_name"
+                              "bad_name",
+                              "claude_in_decision"
                             ],
                             "type": "string"
                           },
@@ -11396,7 +11397,8 @@
                               "not_available",
                               "untrusted_target",
                               "project_only",
-                              "bad_name"
+                              "bad_name",
+                              "claude_in_decision"
                             ],
                             "type": "string"
                           },
@@ -12866,7 +12868,8 @@
                               "not_available",
                               "untrusted_target",
                               "project_only",
-                              "bad_name"
+                              "bad_name",
+                              "claude_in_decision"
                             ],
                             "type": "string"
                           },
@@ -24066,6 +24069,37 @@
                         "minLength": 1,
                         "type": "string"
                       },
+                      "automation": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "automationId": {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              "code": {
+                                "type": "string"
+                              },
+                              "runNumber": {
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "automationId",
+                              "code",
+                              "runNumber"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "createdAt": {
                         "type": "string"
                       },
@@ -24303,6 +24337,37 @@
                     "askedOfId": {
                       "minLength": 1,
                       "type": "string"
+                    },
+                    "automation": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "automationId": {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            "code": {
+                              "type": "string"
+                            },
+                            "runNumber": {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "automationId",
+                            "code",
+                            "runNumber"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "createdAt": {
                       "type": "string"
@@ -24568,6 +24633,37 @@
                     "askedOfId": {
                       "minLength": 1,
                       "type": "string"
+                    },
+                    "automation": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "automationId": {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            "code": {
+                              "type": "string"
+                            },
+                            "runNumber": {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "automationId",
+                            "code",
+                            "runNumber"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "createdAt": {
                       "type": "string"
@@ -60704,7 +60800,8 @@
                 "pulse",
                 "manual",
                 "email",
-                "closure"
+                "closure",
+                "automation"
               ],
               "type": "string"
             }
@@ -60728,6 +60825,37 @@
                   "items": {
                     "additionalProperties": false,
                     "properties": {
+                      "automation": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "automationId": {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              "code": {
+                                "type": "string"
+                              },
+                              "runNumber": {
+                                "maximum": 9007199254740991,
+                                "minimum": -9007199254740991,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "automationId",
+                              "code",
+                              "runNumber"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "consequences": {
                         "anyOf": [
                           {
@@ -60803,7 +60931,8 @@
                           "pulse",
                           "manual",
                           "email",
-                          "closure"
+                          "closure",
+                          "automation"
                         ],
                         "type": "string"
                       },
@@ -61042,6 +61171,37 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "automation": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "automationId": {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            "code": {
+                              "type": "string"
+                            },
+                            "runNumber": {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "automationId",
+                            "code",
+                            "runNumber"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "consequences": {
                       "anyOf": [
                         {
@@ -61117,7 +61277,8 @@
                         "pulse",
                         "manual",
                         "email",
-                        "closure"
+                        "closure",
+                        "automation"
                       ],
                       "type": "string"
                     },
@@ -61417,6 +61578,37 @@
                 "schema": {
                   "additionalProperties": false,
                   "properties": {
+                    "automation": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "automationId": {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            "code": {
+                              "type": "string"
+                            },
+                            "runNumber": {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "automationId",
+                            "code",
+                            "runNumber"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
                     "consequences": {
                       "anyOf": [
                         {
@@ -61492,7 +61684,8 @@
                         "pulse",
                         "manual",
                         "email",
-                        "closure"
+                        "closure",
+                        "automation"
                       ],
                       "type": "string"
                     },
@@ -119577,6 +119770,37 @@
                     "askedOfId": {
                       "minLength": 1,
                       "type": "string"
+                    },
+                    "automation": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "automationId": {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            "code": {
+                              "type": "string"
+                            },
+                            "runNumber": {
+                              "maximum": 9007199254740991,
+                              "minimum": -9007199254740991,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "automationId",
+                            "code",
+                            "runNumber"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "createdAt": {
                       "type": "string"

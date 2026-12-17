@@ -20,6 +20,7 @@
  * dei suoi consumatori (rotte, test) restano validi.
  */
 import { hiddenFor } from "./people-known.js";
+import { automationOriginsOf } from "./automation-origin.js";
 import type { SessionUser } from "../auth/session.js";
 import { chatMentionsFor } from "../chat/service.js";
 import {
@@ -88,6 +89,7 @@ import {
   type InboxGoogle,
   type InboxGoogleDecision,
   type InboxPulse,
+  type DecisionAutomation,
   type InboxQuestion,
   type InboxReviewOutcome,
   type ProjectPermission,
@@ -2016,8 +2018,8 @@ async function handedFactsOf(db: Db, proposalIds: readonly string[]): Promise<Ma
 async function decisionRequestsOfCards(
   db: Db,
   rows: readonly { id: string; event: unknown }[],
-): Promise<Map<string, { decisionId: string; question: string; options: string[]; open: boolean }>> {
-  const out = new Map<string, { decisionId: string; question: string; options: string[]; open: boolean }>();
+): Promise<Map<string, { decisionId: string; question: string; options: string[]; open: boolean; automation: DecisionAutomation | null }>> {
+  const out = new Map<string, { decisionId: string; question: string; options: string[]; open: boolean; automation: DecisionAutomation | null }>();
   const byDecision = new Map<string, string[]>();
   for (const r of rows) {
     const id = (r.event as { decisionId?: unknown }).decisionId;
@@ -2025,12 +2027,20 @@ async function decisionRequestsOfCards(
   }
   if (byDecision.size === 0) return out;
   const found = await db
-    .select({ id: decisionRequests.id, question: decisionRequests.question, options: decisionRequests.options, answeredAt: decisionRequests.answeredAt, withdrawnAt: decisionRequests.withdrawnAt })
+    .select({ id: decisionRequests.id, question: decisionRequests.question, options: decisionRequests.options, answeredAt: decisionRequests.answeredAt, withdrawnAt: decisionRequests.withdrawnAt, automationRunId: decisionRequests.automationRunId })
     .from(decisionRequests)
     .where(inArray(decisionRequests.id, [...byDecision.keys()]));
+  // Sviluppo prodotti, fetta 4.2 (D10): «chiesta dall'automazione …», a lettura (anche le card di prima).
+  const origins = await automationOriginsOf(db, found.map((d) => d.automationRunId));
   for (const d of found) {
     for (const cardId of byDecision.get(d.id) ?? []) {
-      out.set(cardId, { decisionId: d.id, question: d.question, options: d.options, open: d.answeredAt === null && d.withdrawnAt === null });
+      out.set(cardId, {
+        decisionId: d.id,
+        question: d.question,
+        options: d.options,
+        open: d.answeredAt === null && d.withdrawnAt === null,
+        automation: d.automationRunId ? (origins.get(d.automationRunId) ?? null) : null,
+      });
     }
   }
   return out;

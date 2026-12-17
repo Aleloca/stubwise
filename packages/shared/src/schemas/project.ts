@@ -1,3 +1,4 @@
+import { decisionAutomationSchema } from "./decision-automation.js";
 import { PROJECT_CODE_PATTERN } from "../app-links.js";
 import { z } from "zod";
 import { handledBySchema } from "./notification.js";
@@ -871,6 +872,10 @@ export const decisionSourceSchema = z.enum([
   // «Sembra fatta: chiudere?». Testo da template (`decision.closure.*`); una
   // chiusura AUTOMATICA non entra mai nel registro, perché nessuno l'ha decisa.
   "closure",
+  // Sviluppo prodotti, fetta 4.2 (D11): il passo «registra decisione» di
+  // un'automazione. Testi dai modelli scritti da una persona, mai da un passo
+  // di Claude (`claude_in_decision`); «ha deciso» è chi ha risposto (P4).
+  "automation",
 ]);
 export type DecisionSource = z.infer<typeof decisionSourceSchema>;
 
@@ -912,6 +917,12 @@ export const projectDecisionSchema = z.object({
    * dell'AI. Additivo: false per le voci di prima e da un server più vecchio.
    */
   viaClaudeCode: z.boolean().default(false),
+  /**
+   * Sviluppo prodotti, fetta 4.2 (D11, P4): una voce `automation` dice quale automazione l'ha
+   * registrata, derivato da `source_ref` a lettura; null se l'esecuzione non c'è
+   * più (la voce resta «via automazione»). Additivo.
+   */
+  automation: decisionAutomationSchema.nullable().optional(),
   /** «via <app>» (sviluppo prodotti, fetta 6): l'app esterna da cui l'ha fatto la persona; il nome derivato a lettura. */
   viaApp: z.object({ id: z.uuid(), name: z.string() }).nullable().default(null),
 });

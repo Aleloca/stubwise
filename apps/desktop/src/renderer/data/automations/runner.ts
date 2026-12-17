@@ -19,6 +19,7 @@ import type {
   Automation,
   AutomationFlow,
   AutomationRun,
+  DecisionRequest,
   ReasonCode,
   RunLogEntry,
   RunStatus,
@@ -120,6 +121,33 @@ function inTurn(runId: string, work: () => Promise<void>): Promise<void> {
 type Prepare = (st: EngineState) => void;
 
 /** Mette in coda un input per un'esecuzione. */
+/** La richiesta di decisione che l'esecuzione aspetta al cursore (l'ultima riga `waiting` del passo). */
+export function awaitedDecisionOf(run: AutomationRun): string | null {
+  if (stepOfRun(run)?.kind !== "askDecision") return null;
+  const asked = [...run.log]
+    .reverse()
+    .find((e) => e.path === run.cursor && e.kind === "askDecision" && e.outcome === "waiting" && typeof e.output.richiesta === "string");
+  return (asked?.output.richiesta as string | undefined) ?? null;
+}
+
+/**
+ * L'input della sveglia di una decisione chiusa (sviluppo prodotti, fetta 4.2, D10; come
+ * il trigger della 0273): risposta coi tre dati; ritirata o sparita, `false`.
+ */
+export function decisionInput(decisionId: string, r: DecisionRequest | null): EngineInput {
+  const arrivata = !!r?.answer;
+  const risposta = !r?.answer ? "" : r.answer.optionIndex !== null ? (r.options[r.answer.optionIndex] ?? "") : (r.answer.text ?? "");
+  return { kind: "event", payload: { kind: "decision", decisionId, arrivata, risposta, da: arrivata ? (r!.answer!.byId ?? "") : "" } };
+}
+
+/** Ritira le richieste di decisione ancora aperte di un'esecuzione finita (D10). */
+export function withdrawRunDecisions(run: AutomationRun): void {
+  const at = runNow(run);
+  for (const d of state.decisions) {
+    if (d.automationRef?.runId === run.id && d.answer === null && d.withdrawnAt === null) d.withdrawnAt = at;
+  }
+}
+
 export function enqueue(runId: string, input: EngineInput, prepare?: Prepare): Promise<void> {
   const gen = storeGeneration();
   return inTurn(runId, () => drive(runId, input, gen, prepare));
@@ -148,6 +176,7 @@ export function closeAsCancelled(
   run.pending = null;
   run.waitingUntil = null;
   delete run.suspendedFrom;
+  withdrawRunDecisions(run);
   // Ferma per un blocco d'istanza (area 9b, I2): esce dalla fila, non riparte più.
   dropHeld(run.id);
 }
@@ -210,6 +239,7 @@ function commit(run: AutomationRun, a: Automation, r: EngineStep): void {
   if (TERMINAL.has(run.status)) {
     run.endedAt = at;
     run.pending = null;
+    withdrawRunDecisions(run);
   }
   failIfNoApprover(run);
 }
@@ -222,6 +252,7 @@ function failWith(run: AutomationRun, error: string, reason: string, why: Reason
   run.endedAt = runNow(run);
   run.pending = null;
   run.waitingUntil = null;
+  withdrawRunDecisions(run);
   const a = automationById(run.automationId);
   if (!a?.ownerId) return;
   const code = runCode(run);
@@ -297,6 +328,10 @@ export function resume(run: AutomationRun, byId: string): void {
     reason: `Ripresa: ${personName(byId)} ha riacceso l'automazione.`,
   });
   void enqueue(run.id, { kind: "time", now: runNow(run) });
+  // Una decisione chiusa mentre era sospesa vale adesso (la coda degli input del server).
+  const awaited = awaitedDecisionOf(run);
+  const request = awaited ? (state.decisions.find((d) => d.id === awaited) ?? null) : null;
+  if (awaited && (!request || request.answer !== null || request.withdrawnAt !== null)) void enqueue(run.id, decisionInput(awaited, request));
 }
 
 /** Il passo al cursore fallisce senza essere eseguito (il ritardo simulato è fallito). */

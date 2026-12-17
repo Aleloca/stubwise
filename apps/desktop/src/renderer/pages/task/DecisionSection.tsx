@@ -123,6 +123,7 @@ function OpenDecision({
               name: by?.name ?? t("taskUi.stall.someone"),
               when: relativeTime(request.createdAt, t, i18n.language),
             })}
+            {request.automation && ` · ${t("taskDetail.decisions.viaAutomation", { code: `${request.automation.code} #${request.automation.runNumber}` })}`}
           </p>
         </div>
       </div>

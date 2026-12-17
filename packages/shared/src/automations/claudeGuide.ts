@@ -1,4 +1,4 @@
-import { AUTOMATION_W41_AVAILABILITY } from "./availability.js";
+import { AUTOMATION_W42_AVAILABILITY } from "./availability.js";
 import { STUBWISE_TRIGGER_FIELDS } from "./triggerFields.js";
 import type { AutomationFlow } from "./types.js";
 
@@ -39,7 +39,7 @@ export const CLAUDE_AUTOMATION_EXAMPLE: AutomationFlow = {
 
 /** Gli eventi di Stubwise che la build offre, coi loro campi (`chiave (tipo)`). */
 function eventLines(): string[] {
-  const offered = new Set(AUTOMATION_W41_AVAILABILITY.triggers);
+  const offered = new Set(AUTOMATION_W42_AVAILABILITY.triggers);
   return Object.entries(STUBWISE_TRIGGER_FIELDS)
     .filter(([event]) => offered.has(`stubwise:${event}` as never))
     .map(([event, fields]) => `  - ${event}: ${fields.map((f) => `${f.key} (${f.type})`).join(", ")}`);
@@ -59,6 +59,10 @@ export function claudeAutomationGuide(): string {
     '    Optional on createTask: as (a name; later steps read <as>.id, <as>.codice, <as>.inizio, <as>.scadenza), taskTypeId, parentKey and blockedByKeys (fields holding a task id, like task.id or <as>.id), milestoneKey (like traguardo.id), clientId or clientKey, startDate and dueDate as { from: "<date field>" | "now", days } in calendar days, fields: [{ key, value }] for the task type\'s custom fields. Task type, a fixed company and field values only in a project automation on its own project.',
     '  - createRequest: { kind: "createRequest", title, description, project: { mode: "own" } }',
     '  - createMilestone: { kind: "createMilestone", name, dueInDays: null | number, project: { mode: "own" } }',
+    '  - findTask: { kind: "findTask", milestoneKey: null | "<field with a milestone id>", taskTypeId: null | id, openOnly: true, as } finds the lowest-numbered task; later steps read <as>.trovata (boolean), <as>.id, <as>.codice. Project automations only.',
+    '  - askDecision: { kind: "askDecision", taskKey: "<field with a task id>", who: { personId } | { personRef } | { projectRole }, question, options: [texts] } asks a person (never Claude) and the run waits, with no deadline; later steps read decisione.arrivata (false if withdrawn), decisione.risposta, decisione.da.',
+    '  - recordDecision: { kind: "recordDecision", title, decision, context, consequences, taskKey: null | "<field>", decidedBy: null | { personRef: "decisione.da" } } writes the project decision log. Its texts never use fields written by a claude step: the log is never written by AI.',
+    '  - updateTask: { kind: "updateTask", taskKey, statusId?, assignee?, startDate?, dueDate?, fields? }; what is left out stays as it is. Project automations only.',
     '  - condition: { kind: "condition", when, then: [steps], else: [steps] }',
     "- Texts may use {{field}} of the trigger. Stubwise checks the flow before the card: if it answers with errors, fix the flow, do not guess.",
     `- Example, notify a department of urgent requests from support (put the real department id instead of ${CLAUDE_GUIDE_DEPARTMENT_PLACEHOLDER}):`,
