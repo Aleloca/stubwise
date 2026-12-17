@@ -18,7 +18,7 @@ import { CHAT_TOOL_READ_ROUTES, CHAT_TOOL_WRITE_ROUTES, isPrivateChatToolRead, i
 import { and, eq, inArray, isNotNull, isNull, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Db } from "@stubwise/db";
-import { projectAccessPermissionsSql, projectAccessSql, projects } from "@stubwise/db";
+import { currentOAuthScope, projectAccessPermissionsSql, projectAccessSql, projects } from "@stubwise/db";
 import {
   API_KEY_RATE_LIMIT_DEFAULT,
   WEBHOOK_RENDER_ROUTES,
@@ -190,6 +190,32 @@ declare module "fastify" {
 }
 
 /**
+ * «Accedi con Stubwise» (fetta 6): lo scope della richiesta si è perso. Non è
+ * un errore dell'utente: il contesto asincrono non è arrivato fin qui, e senza
+ * scope gli helper non saprebbero di dover restringere.
+ */
+export class OAuthScopeLostError extends Error {
+  readonly statusCode = 500;
+  readonly code = "oauth_scope_missing";
+  constructor() {
+    super("OAuth scope missing from the request context");
+  }
+}
+
+/**
+ * FAIL-CLOSED (fetta 6, condizione 2 di 46): un `SessionUser` col token di
+ * un'app ma SENZA il suo scope nel contesto non ricade mai sui permessi pieni
+ * della persona: lancia {@link OAuthScopeLostError} (500). UNA funzione,
+ * chiamata dall'hook d'accesso e dalle quattro funzioni che calcolano
+ * visibilità e permessi qui sotto. Senza `oauthAppId` non fa niente.
+ */
+export function assertOAuthScope(user: { id: string; oauthAppId?: string }): void {
+  if (user.oauthAppId === undefined) return;
+  const scope = currentOAuthScope();
+  if (!scope || scope.actorId !== user.id || scope.appId !== user.oauthAppId) throw new OAuthScopeLostError();
+}
+
+/**
  * Permessi effettivi di `user` sul progetto, in UNA query (progetto +
  * appartenenza + ruolo). `null` = invisibile: progetto inesistente,
  * ARCHIVIATO (area 9, F6, D-8: come uno che non c'è), oppure utente non
@@ -204,6 +230,7 @@ export async function projectPermissionsFor(
   projectId: string,
   opts: { includeArchived?: boolean } = {},
 ): Promise<ReadonlySet<ProjectPermission> | null> {
+  assertOAuthScope(user);
   const [row] = await db
     // Workspace (0239): l'unione delle fonti di `project_access`, la regola in UN posto.
     .select({ memberRolePermissions: projectAccessPermissionsSql(projects.id, sql`${user.id}::uuid`) })
@@ -331,6 +358,7 @@ export async function projectIdsWithPermission(
   user: Pick<SessionUser, "id" | "instancePermissions">,
   permission: ProjectPermission,
 ): Promise<ProjectScope> {
+  assertOAuthScope(user);
   // Un permesso di un modulo spento non vale in quel progetto (registro, area 11): anche il full admin riceve l'elenco esplicito.
   const module = moduleOfPermission(permission);
   const moduleOn = module ? sql`${module} = any(${projects.modules})` : undefined;
@@ -402,6 +430,7 @@ export async function visibleProjectIds(
   db: Db,
   user: Pick<SessionUser, "id" | "instancePermissions">,
 ): Promise<ProjectScope> {
+  assertOAuthScope(user);
   if (user.instancePermissions.has("instance.full_admin")) return allOpenProjects(db);
   const rows = await db
     .select({ projectId: projects.id })
@@ -421,6 +450,7 @@ export async function projectPermissionsMap(
   user: Pick<SessionUser, "id" | "instancePermissions">,
   opts: { includeArchived?: boolean } = {},
 ): Promise<Record<string, ProjectPermission[]>> {
+  assertOAuthScope(user);
   const instance = new Set(user.instancePermissions);
   // Mai un archiviato (F6): `/api/auth/me` non lo nomina. `includeArchived`
   // solo per chi lo legge di proposito (il registro delle modifiche).
@@ -532,6 +562,29 @@ export async function accessPreHandler(
     // non sono interne. Prima della riconferma, che una chiave non soddisfa mai.
     if (!isPublicRoute(request.routeOptions.config)) {
       await apiError(reply, 403, "api_key_not_allowed", "This route is not available to API keys");
+      return;
+    }
+  }
+  // «Accedi con Stubwise» (fetta 6): lo scope DEVE esserci (fail-closed), poi
+  // il tetto per app e la superficie pubblica, come una chiave (prima della
+  // riconferma, che il token non soddisfa mai).
+  if (user.oauthAppId !== undefined) {
+    try {
+      assertOAuthScope(user);
+    } catch (error) {
+      if (!(error instanceof OAuthScopeLostError)) throw error;
+      request.log.error({ appId: user.oauthAppId }, "scope OAuth assente nel contesto: richiesta rifiutata");
+      await apiError(reply, 500, "oauth_scope_missing", "Internal error");
+      return;
+    }
+    const taken = takeApiKeyRequest(`oauth:${user.oauthAppId}`, user.oauthRateLimitPerMinute ?? API_KEY_RATE_LIMIT_DEFAULT);
+    if (!taken.ok) {
+      void reply.header("Retry-After", String(taken.retryAfterSeconds));
+      await apiError(reply, 429, "rate_limited", "Too many requests for this app");
+      return;
+    }
+    if (!isPublicRoute(request.routeOptions.config)) {
+      await apiError(reply, 403, "oauth_not_allowed", "This route is not available to external apps");
       return;
     }
   }
