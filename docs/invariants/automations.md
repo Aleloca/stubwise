@@ -475,3 +475,68 @@ Piano `docs/plans/2026-12-16-sviluppo-prodotti-4-automazioni-plan.md`, migrazion
     permesso della task padre o bloccante: vale quello del progetto, come nel
     worker.
 
+
+## Sviluppo prodotti, fetta 4.2: «trova task», le decisioni, «aggiorna task» (17 dic 2026)
+
+Piano `docs/plans/2026-12-16-sviluppo-prodotti-4-automazioni-plan.md` (D9–D12 e le scelte
+della v1), migrazione 0273.
+
+- **La sveglia di una decisione nasce nel DB** (D10): il trigger
+  `decision_requests_wake_run` mette in `automation_run_inputs` l'input
+  `{ kind: "event", payload: { kind: "decision", decisionId, arrivata,
+  risposta, da } }` quando una richiesta con `automation_run_id` riceve la
+  risposta, viene ritirata, o sparisce aperta con la sua task (la cascata vale
+  come ritiro). Vale per ogni porta (app, API, MCP) senza che il server tocchi
+  il motore. **Tace su un'esecuzione che non c'è più o già finita.** Il
+  prototipo fa lo stesso col segnale `decision_closed` (`answerDecision`,
+  `withdrawDecision`, `taskDelete`).
+- **L'attesa di una decisione non ha scadenza** (P3): il motore la aspetta con
+  `awaiting.kind = "decision"` e `waitingUntil` null; il tempo non la muove.
+  L'esecutore scrive `waiting_decision_id` e **`due_at` a NULL** (con un valore
+  vecchio `claimRuns` la riprenderebbe a ogni giro). Le attese senza scadenza
+  non contano nel tetto delle esecuzioni aperte, come un `wait`.
+- **I dati `decisione.*` si riscrivono a ogni attesa** (come R-J2): con la
+  risposta `arrivata = true`, il testo dell'opzione (o quello libero) e chi ha
+  risposto; ritirata o sparita `false` e i dati vuoti. Mai la decisione di
+  prima.
+- **La fine ritira**: un'esecuzione finita, fallita o annullata con una
+  decisione aperta la ritira, DOPO aver scritto la fine (la sveglia tace, niente
+  in coda). «Riprova» su un'attesa la cui decisione si è chiusa a esecuzione
+  ferma: una risposta si rimette in coda, un ritiro apre una richiesta nuova.
+  Una risposta arrivata mentre l'esecuzione è sospesa resta in coda e vale alla
+  ripresa.
+- **Chi decide**: una persona vera (mai Claude) che vede la task
+  (`canDecideOn`, la regola di `canSeeTicket`); chiedere vuole `tickets.comment`
+  del proprietario, come la rotta. Lo scrittore è uno,
+  `insertDecisionRequest` di `@stubwise/notifications` (il server lo
+  ri-esporta).
+- **«Registra decisione» e il registro mai scritto dall'AI** (D11): i testi
+  sono i modelli di chi costruisce coi dati del flusso; un campo di Claude (anche
+  dentro i suoi rami e negli elementi di un «per ogni» su un suo elenco), nei
+  testi o in «ha deciso», è `claude_in_decision` e il flusso non si pubblica.
+  `source = 'automation'`, `source_key = automation:<run>:<path>:<round>`
+  (idempotente), `source_ref` con l'esecuzione. «Ha deciso» è chi ha risposto
+  (P4); vuole `decisions.record` del proprietario. Lo verifica
+  `decisions-never-ai.test.ts`.
+- **L'origine si deriva a lettura**: «chiesta dall'automazione `CODE #n`» su
+  richiesta, card `decision.requested` e decisione nella task, «registrata
+  dall'automazione…» nel registro, da `automation_run_id` e da `source_ref`
+  (`automationOriginsOf`). Mai scritta nell'evento: vale anche per le card di
+  prima.
+- **«Aggiorna task»** (D12) scrive con `applyTaskPatch` (spostata in
+  `@stubwise/notifications`) e `writeFieldValuesTx`, in UNA transazione,
+  attore il proprietario, con `tickets.edit`; la storia porta
+  `automationRunId`. **Il blocco vale** (nessuna GUC): una chiusura su una task
+  bloccata è `blocked_by_open`, e il motivo nomina il bloccante solo se il
+  proprietario lo vede. Un campo assente o null resta com'è (v1). Mai Claude
+  come incaricato (arriva con la 4b).
+- **«Trova task»** (D9) non scrive: la task col numero più basso fra quelle che
+  il proprietario vede, nel traguardo e del tipo; più di una → la prima e una
+  riga d'avviso; nessuna → `<as>.trovata = false` e il flusso prosegue. Un
+  passo rifatto ridà la stessa task (l'effetto la ricorda).
+- **Solo nelle automazioni di progetto** «trova task» e «aggiorna task»
+  (`project_only`); una task di un altro progetto è `task_other_project`. Una
+  chiave che sceglie la task o la persona da un dato di fuori chiede
+  l'approvazione (tinta).
+- Un worker vecchio risponde `not_available` sui quattro passi: non scrive
+  niente.
