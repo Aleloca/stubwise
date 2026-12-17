@@ -14,6 +14,7 @@ import {
   AUTOMATION_LIMITS,
   ancestorsAt,
   childLists,
+  passThrough,
   scopeAt,
   triggerFields,
   visitSteps,
@@ -542,12 +543,32 @@ function checkStep(step: Step, path: string, scope: Scope, ctx: ValidateContext,
  */
 function checkNoClaude(step: Extract<Step, { kind: "recordDecision" }>, path: string, flow: AutomationFlow, add: Add): void {
   const fromClaude: string[] = [];
-  for (const s of [...ancestorsAt(flow.steps, path), ...scopeAt(flow, path).preceding]) {
+  const context = [...ancestorsAt(flow.steps, path), ...scopeAt(flow, path).preceding];
+  for (const s of context) {
     if (s.kind === "claude") fromClaude.push(...s.fields.map((f) => f.key).filter((k) => !blank(k)));
   }
-  // Gli elementi dei «per ogni» che girano su un elenco di Claude: un ciclo nel ciclo segue la catena.
-  for (const s of ancestorsAt(flow.steps, path)) {
-    if (s.kind === "forEach" && !blank(s.as) && fromClaude.some((k) => under(s.list, k))) fromClaude.push(s.as);
+  const isClaude = (r: string) => fromClaude.some((k) => under(r, k));
+  // Fino al punto fisso (review PR #225, I2): gli elementi dei «per ogni» su un
+  // elenco di Claude (un ciclo nel ciclo segue la catena), e i dati di un passo
+  // che ne legge uno — «crea task» con un titolo di Claude, una domanda con
+  // un'opzione di Claude: per essere conservativi, TUTTI i suoi dati sono di
+  // Claude. «Trova task» no: i dati della task trovata vengono dal database,
+  // scritti da persone; se il traguardo viene da un dato non fidato sono non
+  // fidati, e il testo che li cita chiede l'approvazione (la tinta).
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const s of context) {
+      let root: string | null = null;
+      if (s.kind === "forEach" && !blank(s.as) && isClaude(s.list)) root = s.as;
+      else if (s.kind !== "findTask") {
+        const p = passThrough(s);
+        if (p && p.refs.some(isClaude)) root = p.root;
+      }
+      if (root !== null && !fromClaude.includes(root)) {
+        fromClaude.push(root);
+        changed = true;
+      }
+    }
   }
   const refs = [step.title, step.decision, step.context, step.consequences].flatMap(templateRefs);
   if (step.decidedBy && "personRef" in step.decidedBy) refs.push(step.decidedBy.personRef);

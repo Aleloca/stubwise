@@ -87,6 +87,7 @@ export async function loadPlanWorld(db: Db | Tx, scope: WorldScope): Promise<Pla
             name: sql<string>`coalesce(nullif(${users.displayName}, ''), ${users.email})`,
             isAgent: users.isAgent,
             fullAdmin: sql<boolean>`${userIsFullAdmin(users.id)}`,
+            deactivated: sql<boolean>`${users.deactivatedAt} is not null`,
           })
           .from(users)
           .where(inArray(users.id, personIds));
@@ -100,9 +101,9 @@ export async function loadPlanWorld(db: Db | Tx, scope: WorldScope): Promise<Pla
           .orderBy(asc(departmentMembers.position));
   const departmentsOf = new Map<string, string[]>();
   for (const r of homeRows) departmentsOf.set(r.userId, [...(departmentsOf.get(r.userId) ?? []), r.departmentId]);
-  const people = new Map<string, PlanPerson & { fullAdmin: boolean }>();
+  const people = new Map<string, PlanPerson & { fullAdmin: boolean; deactivated: boolean }>();
   for (const p of peopleRows) {
-    people.set(p.id, { id: p.id, name: p.name, departmentIds: departmentsOf.get(p.id) ?? [], isClaude: p.isAgent, fullAdmin: p.fullAdmin === true });
+    people.set(p.id, { id: p.id, name: p.name, departmentIds: departmentsOf.get(p.id) ?? [], isClaude: p.isAgent, fullAdmin: p.fullAdmin === true, deactivated: p.deactivated === true });
   }
 
   const ownerPerms = await projectPermissionsByProject(db, scope.ownerId, [...existing]);
@@ -120,10 +121,12 @@ export async function loadPlanWorld(db: Db | Tx, scope: WorldScope): Promise<Pla
 
   return {
     person: (id) => people.get(id),
-    isDeactivated: () => false,
+    // Review PR #225, I4: `users.deactivated_at`, come le rotte; una persona
+    // disattivata non è incaricata, non decide e non ha un ruolo che conti.
+    isDeactivated: (id) => people.get(id)?.deactivated === true,
     holdersOfRole: (projectId, role) =>
       [...(membersOf.get(projectId) ?? new Map<string, Set<string>>()).entries()]
-        .filter(([id, keys]) => keys.has(role) && !people.get(id)?.isClaude)
+        .filter(([id, keys]) => keys.has(role) && !people.get(id)?.isClaude && !people.get(id)?.deactivated)
         .map(([id]) => id)
         .sort(byName),
     departmentRecipients: (departmentId, projectId) =>

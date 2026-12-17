@@ -1,4 +1,4 @@
-import { triggerFields, visitSteps } from "./fields.js";
+import { passThrough, triggerFields, visitSteps } from "./fields.js";
 import { STUBWISE_TRIGGER_FIELDS, WAIT_REPLY_FIELDS } from "./triggerFields.js";
 import type { AutomationFlow, AutomationSource, Condition, Step } from "./types.js";
 
@@ -109,6 +109,22 @@ function taint(flow: AutomationFlow, sources: AutomationSource[], opts: TaintOpt
         keys.add(step.as);
         changed = true;
       }
+      // Review PR #225, I1–I2: i dati di un passo che ne legge uno non fidato
+      // (una task creata con un titolo dall'email, la risposta a una domanda con
+      // un'opzione non fidata, la task trovata in un traguardo non fidato) sono
+      // non fidati: un testo del registro che li cita chiede l'approvazione.
+      // La task trovata in un traguardo scelto da Claude è scelta da Claude
+      // (F3-1): aggiornarla chiede l'approvazione.
+      const through = passThrough(step);
+      if (through && through.refs.some((k) => isTainted(keys, k)) && !keys.has(through.root)) {
+        keys.add(through.root);
+        changed = true;
+      }
+      if (step.kind === "findTask" && through && isTainted(derived, step.milestoneKey ?? "") && !derived.has(through.root)) {
+        derived.add(through.root);
+        keys.add(through.root);
+        changed = true;
+      }
     });
   }
   return { all: keys, derived };
@@ -122,8 +138,14 @@ const refOf = (target: unknown): string | null =>
     ? String((target as { personRef: unknown }).personRef)
     : null;
 
-/** Il passo sceglie a chi o dove va l'effetto con un campo tinto? */
-function picksWithTainted(step: Step, keys: ReadonlySet<string>): boolean {
+/**
+ * Il passo sceglie a chi o dove va l'effetto con un campo tinto? `keys` sono i
+ * campi che ricava Claude (F3-1); `untrusted` tutti i campi non fidati, anche
+ * grezzi: servono ai TESTI che finiscono nel registro decisioni o in una
+ * domanda a una persona (review PR #225, I1, decisione del maintainer del 17
+ * dic 2026: un dato non fidato ci entra solo con l'approvazione).
+ */
+function picksWithTainted(step: Step, keys: ReadonlySet<string>, untrusted: ReadonlySet<string>): boolean {
   const ref = (key: string | null) => key !== null && isTainted(keys, key);
   switch (step.kind) {
     case "sendEmail":
@@ -145,9 +167,13 @@ function picksWithTainted(step: Step, keys: ReadonlySet<string>): boolean {
     case "findTask":
       return ref(step.milestoneKey);
     case "askDecision":
-      return ref(step.taskKey) || ref(refOf(step.who));
+      return ref(step.taskKey) || ref(refOf(step.who)) || [step.question, ...step.options].some((t) => templateUses(untrusted, t));
     case "recordDecision":
-      return ref(step.taskKey) || ref(refOf(step.decidedBy));
+      return (
+        ref(step.taskKey) ||
+        ref(refOf(step.decidedBy)) ||
+        [step.title, step.decision, step.context, step.consequences].some((t) => templateUses(untrusted, t))
+      );
     case "updateTask":
       return ref(step.taskKey) || ref(refOf(step.assignee)) || (step.fields ?? []).some((f) => "person" in f && ref(refOf(f.person)));
     default:
@@ -161,10 +187,10 @@ export function untrustedTargets(
   sources: AutomationSource[],
   opts: TaintOptions = {},
 ): { stepId: string; path: string; approved: boolean }[] {
-  const keys = taint(flow, sources, opts).derived;
+  const { derived: keys, all } = taint(flow, sources, opts);
   const out: { stepId: string; path: string; approved: boolean }[] = [];
   visitSteps(flow.steps, (step, path) => {
-    if (picksWithTainted(step, keys))
+    if (picksWithTainted(step, keys, all))
       out.push({
         stepId: step.id,
         path,

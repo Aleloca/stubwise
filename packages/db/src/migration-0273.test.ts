@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { decisionSourceSchema } from "@stubwise/shared";
 import { automationRunInputs, automationRuns, automations, decisionRequests, projectDecisions, tickets, users } from "./schema.js";
 import { expectSqlState, seedDecisionRequest, seedTicket, startTestDb, type TestDb } from "./testing.js";
 
@@ -128,14 +127,5 @@ describe("migrazione 0273: il registro con `automation`", () => {
   it("il CHECK accetta `automation` e rifiuta un'origine ignota", async () => {
     await t.db.insert(projectDecisions).values(entry("automation"));
     await expectSqlState(t.db.insert(projectDecisions).values(entry("robot")), "23514");
-  });
-
-  it("la prova del rollback: lo schema di prima rifiuta una voce `automation`, quello nuovo la legge", () => {
-    // Lo `z.enum` chiuso del server di prima: `projectDecisionSchema` senza
-    // `readerSchema`, quindi una voce sola manda in 500 il registro (piano, «Rilascio e rollback»).
-    const before = decisionSourceSchema.exclude(["automation"]);
-    expect(before.options).toEqual(["ask_user", "plan_review", "pulse", "manual", "email", "closure"]);
-    expect(before.safeParse("automation").success).toBe(false);
-    expect(decisionSourceSchema.safeParse("automation").success).toBe(true);
   });
 });

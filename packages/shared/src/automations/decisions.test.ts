@@ -235,6 +235,43 @@ describe("validazione dei passi nuovi", () => {
       expect(codes([withPerson, rec({ decidedBy: { personRef: "chi" } })])).toContain("claude_in_decision");
     });
 
+    // Review PR #225, I2: il dato di Claude segue anche quando passa da un altro passo.
+    const mk = (over: Record<string, unknown>): Step =>
+      ({ id: "ct", kind: "createTask", title: "Fase", description: "", assignee: null, dueInDays: null, project: { mode: "own" }, milestoneRef: null, approval: auto, as: "x", ...over }) as Step;
+
+    it("passato da «crea task»: il titolo da Claude rende di Claude i dati della task creata", () => {
+      expect(codes([claude([]), mk({ title: "{{sintesi}}" }), rec({ decision: "{{x.titolo}}" })])).toContain("claude_in_decision");
+      expect(codes([claude([]), mk({ description: "{{punti}}" }), rec({ title: "{{x.codice}}" })])).toContain("claude_in_decision");
+    });
+
+    it("passato da «crea task» dentro il ramo di Claude, e a catena da due passi", () => {
+      const second = mk({ id: "ct2", as: "y", parentKey: "x.id" });
+      expect(codes([claude([mk({ title: "{{sintesi}}" }), second, rec({ context: "{{y.titolo}}" })])])).toContain("claude_in_decision");
+    });
+
+    it("passato da «chiedi una decisione»: una domanda o un'opzione di Claude rende di Claude la risposta", () => {
+      expect(codes([claude([]), { ...ask, question: "{{sintesi}}" } as Step, rec({ decision: "{{decisione.risposta}}", decidedBy: null })])).toContain("claude_in_decision");
+      expect(codes([claude([]), { ...ask, options: ["{{sintesi}}", "No"] } as Step, rec({ decision: "{{decisione.risposta}}", decidedBy: null })])).toContain("claude_in_decision");
+    });
+
+    it("«crea task» coi dati del flusso resta pulito, anche accanto a Claude", () => {
+      expect(codes([claude([]), mk({ title: "{{task.titolo}}" }), rec({ decision: "{{x.titolo}}" })])).not.toContain("claude_in_decision");
+    });
+
+    it("«trova task» su un traguardo scelto da Claude: i dati della task trovata vengono dal database, non sono di Claude", () => {
+      const c = claude([]) as Extract<Step, { kind: "claude" }>;
+      const withM = { ...c, fields: [...c.fields, { key: "trag", label: "Traguardo", type: "text" as const }] };
+      expect(codes([withM, { ...find, milestoneKey: "trag" } as Step, rec({ decision: "{{fase.titolo}}" })])).not.toContain("claude_in_decision");
+      // …ma se il traguardo viene da un dato non fidato (Claude che legge un'email),
+      // la task trovata non è fidata: un testo che la cita chiede l'approvazione.
+      const fromMail = { ...withM, inputs: ["email.testo"] };
+      const f: AutomationFlow = { trigger: { kind: "stubwise", event: "mail_received" }, titleTemplate: "Mail", steps: [fromMail, { ...find, milestoneKey: "trag" } as Step, rec({ decision: "{{fase.titolo}}" })] };
+      expect(untrustedTargets(f, []).map((t) => t.stepId)).toEqual(["f", "r"]);
+      // E la task trovata in un traguardo scelto da Claude è scelta da Claude: aggiornarla chiede l'approvazione.
+      const upd: AutomationFlow = { ...f, steps: [fromMail, { ...find, milestoneKey: "trag" } as Step, update] };
+      expect(untrustedTargets(upd, []).map((t) => t.stepId)).toEqual(["f", "u"]);
+    });
+
     it("i dati del flusso vanno bene, anche accanto a un passo di Claude", () => {
       expect(codes([claude([]), rec({ title: "{{task.titolo}}" })])).not.toContain("claude_in_decision");
     });
@@ -257,5 +294,37 @@ describe("i dati tinti scelgono la task o la persona: approvazione (F3-1)", () =
       ["d", false],
       ["u", false],
     ]);
+  });
+
+  // Review PR #225, I1: un testo del registro o della domanda che cita un dato
+  // non fidato (l'email, una sorgente, un webhook) chiede l'approvazione, anche
+  // senza passare da Claude.
+  describe("un testo che cita un dato non fidato chiede l'approvazione", () => {
+    const mail = (step: Step): AutomationFlow => ({ trigger: { kind: "stubwise", event: "mail_received" }, titleTemplate: "Mail", steps: [step] });
+    const rec = (over: Partial<Extract<Step, { kind: "recordDecision" }>>): Step => ({ ...(record as Extract<Step, { kind: "recordDecision" }>), title: "Fase", decision: "Sì", decidedBy: null, ...over });
+    const targets = (step: Step) => untrustedTargets(mail(step), []).map((t) => [t.stepId, t.approved]);
+
+    it.each([
+      ["title", { title: "Da {{email.mittente}}" }],
+      ["decision", { decision: "{{email.testo}}" }],
+      ["context", { context: "Vedi {{email.oggetto}}" }],
+      ["consequences", { consequences: "{{email.testo}}" }],
+    ] as const)("«registra decisione»: %s", (_, over) => {
+      expect(targets(rec(over))).toEqual([["r", false]]);
+    });
+
+    it("«chiedi una decisione»: la domanda", () => {
+      expect(targets({ ...ask, question: "{{email.oggetto}}?" } as Step)).toEqual([["d", false]]);
+    });
+
+    it("«chiedi una decisione»: un'opzione", () => {
+      expect(targets({ ...ask, options: ["Sì", "{{email.testo}}"] } as Step)).toEqual([["d", false]]);
+    });
+
+    it("con l'approvazione è a posto; i testi fissi o coi dati del flusso non chiedono niente", () => {
+      expect(targets(rec({ decision: "{{email.testo}}", approval: { mode: "ask", who: { owner: true } } }))).toEqual([["r", true]]);
+      const fromTask: AutomationFlow = { ...flow2, steps: [rec({ title: "Fase {{task.titolo}}" }), ask] };
+      expect(untrustedTargets(fromTask, [])).toEqual([]);
+    });
   });
 });

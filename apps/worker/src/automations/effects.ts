@@ -514,8 +514,8 @@ async function actionInTx(eff: ActionEffect, env: EffectEnv, owner: string, key:
         const p = planFindTask({ ...world, ...(await loadTaskRefs(tx, { ownerId: owner, projectId: env.automation.projectId ?? "", taskTypeId: null, taskIds: [], milestoneId: (eff.args as { milestoneId: string | null }).milestoneId, clientId: null })) }, eff, automation, owner);
         if (!p.ok) return p.outcome;
         const found = await findTasks(tx, owner, p.plan);
-        await record("find", found[0]?.id ?? null);
-        return findOutcome(found, p.plan.projectId);
+        await record("find", found.first?.id ?? null);
+        return findOutcome(found.first ? [found.first] : [], p.plan.projectId, found.count);
       }
       case "askDecision": {
         const p = planAskDecision(world, eff, automation, owner);
@@ -618,26 +618,35 @@ async function reopenDecision(tx: Tx, runId: string, prev: typeof automationEffe
  * di `tickets.view_all`), nel traguardo e del tipo, aperte se richiesto, in
  * ordine di numero.
  */
-async function findTasks(tx: Tx, owner: string, plan: { projectId: string; milestoneId: string | null; taskTypeId: string | null; openOnly: boolean }): Promise<FoundTask[]> {
+async function findTasks(
+  tx: Tx,
+  owner: string,
+  plan: { projectId: string; milestoneId: string | null; taskTypeId: string | null; openOnly: boolean },
+): Promise<{ first: FoundTask | null; count: number }> {
   const perms = await projectPermissionsOfUser(tx as unknown as Db, owner, plan.projectId);
-  if (!perms) return [];
-  const rows = await tx
+  if (!perms) return { first: null, count: 0 };
+  const where = and(
+    eq(tickets.projectId, plan.projectId),
+    ...(plan.milestoneId ? [eq(tickets.milestoneId, plan.milestoneId)] : []),
+    ...(plan.taskTypeId ? [eq(tickets.taskTypeId, plan.taskTypeId)] : []),
+    ...(plan.openOnly ? [ne(projectStatuses.family, "closed")] : []),
+    ...(perms.has("tickets.view_all") ? [] : [eq(tickets.requestedByUserId, owner)]),
+  );
+  // Review PR #225, I5: la prima (per numero) coi suoi dati, e il conteggio per l'avviso; niente query per task.
+  const [first] = await tx
     .select({ id: tickets.id })
     .from(tickets)
     .innerJoin(projectStatuses, eq(projectStatuses.id, tickets.statusId))
-    .where(
-      and(
-        eq(tickets.projectId, plan.projectId),
-        ...(plan.milestoneId ? [eq(tickets.milestoneId, plan.milestoneId)] : []),
-        ...(plan.taskTypeId ? [eq(tickets.taskTypeId, plan.taskTypeId)] : []),
-        ...(plan.openOnly ? [ne(projectStatuses.family, "closed")] : []),
-        ...(perms.has("tickets.view_all") ? [] : [eq(tickets.requestedByUserId, owner)]),
-      ),
-    )
-    .orderBy(asc(tickets.number));
-  const out: FoundTask[] = [];
-  for (const r of rows) out.push((await taskOutputs(tx, r.id)) as FoundTask);
-  return out;
+    .where(where)
+    .orderBy(asc(tickets.number))
+    .limit(1);
+  if (!first) return { first: null, count: 0 };
+  const [{ n }] = (await tx
+    .select({ n: sql<number>`count(*)::int` })
+    .from(tickets)
+    .innerJoin(projectStatuses, eq(projectStatuses.id, tickets.statusId))
+    .where(where)) as [{ n: number }];
+  return { first: (await taskOutputs(tx, first.id)) as FoundTask, count: n };
 }
 
 /** I campi del tipo della task da aggiornare, per i valori di «aggiorna task». */

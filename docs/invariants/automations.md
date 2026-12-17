@@ -514,6 +514,20 @@ della v1), migrazione 0273.
   sono i modelli di chi costruisce coi dati del flusso; un campo di Claude (anche
   dentro i suoi rami e negli elementi di un «per ogni» su un suo elenco), nei
   testi o in «ha deciso», è `claude_in_decision` e il flusso non si pubblica.
+  Il dato si segue anche attraverso un altro passo (review PR #225): i dati di
+  un «crea task» o di un «chiedi una decisione» che legge un dato di Claude
+  sono TUTTI di Claude (conservativo). «Trova task» no: i dati della task
+  trovata vengono dal database, scritti da persone; se il traguardo viene da
+  un dato non fidato sono non fidati (sotto).
+  **Decisione del maintainer (17 dic 2026): un testo FISSO scritto da Claude
+  in una bozza di automazione va bene** — la bozza la pubblica una persona, e
+  il testo conta come suo. Restano vietati due casi: i dati che Claude produce
+  IN ESECUZIONE (`claude_in_decision`, il flusso non si pubblica) e i dati non
+  fidati senza approvazione: un testo di «registra decisione» (titolo,
+  decisione, contesto, conseguenze) o la domanda e le opzioni di «chiedi una
+  decisione» che citano un dato non fidato (email, webhook, sorgente, una
+  richiesta dal supporto, o un dato ricavato da loro attraverso un passo)
+  chiedono l'approvazione (`untrusted_target`, forzata dal costruttore).
   `source = 'automation'`, `source_key = automation:<run>:<path>:<round>`
   (idempotente), `source_ref` con l'esecuzione. «Ha deciso» è chi ha risposto
   (P4); vuole `decisions.record` del proprietario. Lo verifica
@@ -537,6 +551,10 @@ della v1), migrazione 0273.
 - **Solo nelle automazioni di progetto** «trova task» e «aggiorna task»
   (`project_only`); una task di un altro progetto è `task_other_project`. Una
   chiave che sceglie la task o la persona da un dato di fuori chiede
-  l'approvazione (tinta).
+  l'approvazione (tinta); la task trovata in un traguardo scelto da Claude è
+  scelta da Claude, e aggiornarla chiede l'approvazione.
+- **Una persona disattivata** (`users.deactivated_at`) non è incaricata né
+  decide, e non conta fra chi ha un ruolo: «crea task» e «aggiorna task»
+  falliscono `assignee_deactivated` (review PR #225).
 - Un worker vecchio risponde `not_available` sui quattro passi: non scrive
   niente.

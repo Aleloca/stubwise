@@ -164,6 +164,36 @@ function outputsOf(step: Step): DataField[] {
   return [];
 }
 
+/**
+ * Review PR #225, I2: il nome dei dati che un passo scrive (`<as>` di «crea
+ * task» e «trova task», `decisione` di «chiedi una decisione») e i dati che
+ * legge per farlo — i riferimenti dei suoi modelli e delle sue chiavi. Serve a
+ * seguire un dato attraverso il passo (`claude_in_decision`, la tinta): chi ne
+ * legge uno «di Claude» o non fidato scrive dati dello stesso genere.
+ * `null` per i passi senza dati col nome.
+ */
+export function passThrough(step: Step): { root: string; refs: string[] } | null {
+  const tpl = (t: string | null | undefined) => (t ? [...t.matchAll(/\{\{\s*([^}]+?)\s*\}\}/g)].map((m) => m[1]!) : []);
+  const person = (p: unknown) => (p && typeof p === "object" && "personRef" in p ? [String((p as { personRef: unknown }).personRef)] : []);
+  const keys = (...ks: (string | null | undefined)[]) => ks.filter((k): k is string => !!k && k.trim() !== "");
+  if (step.kind === "createTask" && step.as && step.as.trim() !== "")
+    return {
+      root: step.as.trim(),
+      refs: [
+        ...tpl(step.title),
+        ...tpl(step.description),
+        ...person(step.assignee),
+        ...(step.project.mode === "from_client" ? [step.project.clientRef] : []),
+        ...keys(step.parentKey, step.milestoneKey, step.clientKey, step.startDate?.from, step.dueDate?.from, ...(step.blockedByKeys ?? [])),
+        ...(step.fields ?? []).flatMap((f) => ("person" in f ? person(f.person) : tpl(f.value))),
+      ],
+    };
+  if (step.kind === "findTask" && step.as.trim() !== "") return { root: step.as.trim(), refs: keys(step.milestoneKey) };
+  if (step.kind === "askDecision")
+    return { root: "decisione", refs: [...keys(step.taskKey), ...person(step.who), ...tpl(step.question), ...step.options.flatMap(tpl)] };
+  return null;
+}
+
 /** I campi dell'elemento di un `forEach`, col prefisso `as` (R-J3). */
 function itemFields(
   step: Extract<Step, { kind: "forEach" }>,

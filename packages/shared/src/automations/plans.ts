@@ -690,15 +690,15 @@ export type FoundTask = { id: string; codice: string; titolo: string; inizio: st
  * prima; più di una → una riga d'avviso; nessuna → `trovata = false` e i dati
  * vuoti, il flusso prosegue.
  */
-export function findOutcome(found: readonly FoundTask[], projectId: string): EffectOutcome {
+export function findOutcome(found: readonly FoundTask[], projectId: string, count: number = found.length): EffectOutcome {
   const first = found[0];
   const fields = first
     ? { trovata: true, ...first }
     : { trovata: false, id: "", codice: "", titolo: "", inizio: "", scadenza: "", "traguardo.id": "" };
   const reason =
-    found.length > 1
-      ? `Trovate ${found.length} task: si usa la prima, ${first!.codice}.`
-      : found.length === 0
+    count > 1
+      ? `Trovate ${count} task: si usa la prima, ${first!.codice}.`
+      : first === undefined
         ? "Nessuna task trovata."
         : undefined;
   return {

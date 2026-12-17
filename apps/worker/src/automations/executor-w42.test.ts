@@ -168,7 +168,14 @@ describe("Sviluppo prodotti, fetta 4.2: il flusso 2 nell'esecutore", () => {
     expect((await reload(run.id)).status).toBe("cancelled");
     const d = await decisionOf(run.id);
     expect(d!.withdrawnAt).not.toBeNull();
+    // Una risposta che arriva dopo (la pagina rimasta aperta): la richiesta
+    // ritirata non si chiude una seconda volta (CHECK `closed_once`), quindi
+    // nessuna sveglia e nessuna voce; il giro dopo non muove niente.
+    await expect(answer(d!.id, 0)).rejects.toThrow();
+    await executeDueRuns({ db: t.db });
     expect(await t.db.select().from(automationRunInputs).where(and(eq(automationRunInputs.runId, run.id), isNull(automationRunInputs.consumedAt)))).toEqual([]);
+    expect((await reload(run.id)).status).toBe("cancelled");
+    expect(await t.db.select().from(projectDecisions).where(eq(projectDecisions.projectId, projectId))).toEqual([]);
   });
 
   it("la risposta arrivata mentre l'esecuzione è sospesa resta in coda e vale alla ripresa (review focus 3)", async () => {
@@ -265,6 +272,22 @@ describe("Sviluppo prodotti, fetta 4.2: gli effetti uno per uno", () => {
     expect(out).toMatchObject({ input: { ok: false, error: "blocked_by_open", why: { code: "blockedByOpen", params: { task: `${code}-${f.later.number}` } } } });
     expect((await t.db.select().from(tickets).where(eq(tickets.id, f.next.id)))[0]!.statusId).not.toBe(closed);
     expect(await t.db.select().from(automationEffects).where(eq(automationEffects.runId, e.runId))).toEqual([]);
+  });
+
+  // Review PR #225, I4: il mondo dell'esecutore sa chi è disattivato.
+  it("una persona disattivata non diventa incaricata: «aggiorna task» e «crea task» falliscono `assignee_deactivated`", async () => {
+    const f = await fixtures();
+    await t.db.update(users).set({ deactivatedAt: new Date() }).where(eq(users.id, leadId));
+    const e = await env();
+    const upd = await executeEffect({ kind: "updateTask", stepId: "u", path: "0", args: { taskId: f.next.id, statusId: null, assignee: { personId: leadId }, startDate: null, dueDate: null, fields: [] } }, e);
+    expect(upd).toMatchObject({ input: { ok: false, error: "assignee_deactivated" } });
+    expect((await t.db.select().from(tickets).where(eq(tickets.id, f.next.id)))[0]!.assigneeId).toBeNull();
+    const created = await executeEffect(
+      { kind: "createTask", stepId: "c", path: "1", args: { title: "Nuova", description: "", assignee: { personId: leadId }, dueInDays: null, milestoneCode: null }, projectTarget: { mode: "own" } },
+      e,
+    );
+    expect(created).toMatchObject({ input: { ok: false, error: "assignee_deactivated" } });
+    expect(await t.db.select().from(tickets).where(and(eq(tickets.projectId, projectId), eq(tickets.title, "Nuova")))).toEqual([]);
   });
 
   it("«aggiorna task»: l'inizio dopo la scadenza (con la data che la task ha già) fallisce senza scrivere", async () => {
