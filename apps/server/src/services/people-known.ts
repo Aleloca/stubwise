@@ -1,4 +1,4 @@
-import { changeLog, chatChannelMembers, chatChannels, chatMessages, projectAccess, users, workspaceMembers, type Db } from "@stubwise/db";
+import { changeLog, chatChannelMembers, chatChannels, chatMessages, inOAuthScopeSql, projectAccess, users, workspaceMembers, type Db } from "@stubwise/db";
 import { userIdsWithPermission } from "@stubwise/notifications";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import type { SessionUser } from "../auth/session.js";
@@ -42,7 +42,8 @@ export async function peopleKnownTo(
   // I progetti che chi guarda legge, ARCHIVIATI compresi (decisione di 46, 23
   // nov 2026: un archiviato si legge ancora, e chi c'era resta conosciuto).
   // Membro esplicito o di workspace (0239, `project_access`).
-  const mine = sql`(select me.project_id from ${projectAccess} me where me.user_id = ${viewer.id})`;
+  // «Accedi con Stubwise» (fetta 6): col token di un'app, solo i progetti dello scope.
+  const mine = sql`(select me.project_id from ${projectAccess} me where me.user_id = ${viewer.id} and ${inOAuthScopeSql(sql`me.project_id`, sql`me.user_id`)})`;
   const rows = await db
     .select({ id: users.id })
     .from(users)

@@ -10,6 +10,7 @@ import {
   repositories,
   runWithOAuthScope,
   tickets,
+  users,
 } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { asc, eq, inArray } from "drizzle-orm";
@@ -56,7 +57,9 @@ const collector = createRouteCollector();
 
 const MARK = "SEGRETO-BETA";
 const A = { id: "", code: "ALFA", repoId: "", ticketId: "" };
-const B = { id: "", code: "BETA", repoId: "", repoSlug: "", ticketId: "", ticketCode: "", milestoneId: "", requestId: "", decisionRequestId: "", decisionId: "", commentId: "" };
+const B = { id: "", code: "BETA", repoId: "", repoSlug: "", ticketId: "", ticketCode: "", milestoneId: "", requestId: "", decisionRequestId: "", decisionId: "", commentId: "", onlyBUserId: "" };
+/** Una persona che sta SOLO in B: col token non si conosce (la persona la incontra solo lì). */
+const ONLY_B_EMAIL = "solo-beta-segreto@example.com";
 
 interface Route {
   method: string;
@@ -91,6 +94,9 @@ beforeAll(async () => {
   B.requestId = (await t.db.insert(backlogItems).values({ projectId: B.id, title: `Richiesta ${MARK}`, source: "manual", status: "new" }).returning())[0]!.id;
   B.decisionRequestId = (await t.db.insert(decisionRequests).values({ ticketId: B.ticketId, askedOfUserId: seeded.memberId, askedByUserId: seeded.adminId, question: `Domanda ${MARK}?`, options: [] }).returning())[0]!.id;
   B.decisionId = (await t.db.insert(projectDecisions).values({ projectId: B.id, source: "manual", sourceKey: `manual:${randomUUID()}`, title: `Decisione ${MARK}`, decision: MARK }).returning())[0]!.id;
+  const [onlyB] = await t.db.insert(users).values({ email: ONLY_B_EMAIL, passwordHash: "x", role: "member", displayName: `Persona ${MARK}` }).returning();
+  B.onlyBUserId = onlyB!.id;
+  await addMember(app, B.id, onlyB!.id, "developer");
   B.commentId = (await t.db.insert(comments).values({ ticketId: B.ticketId, authorType: "user", authorId: seeded.adminId, body: `Commento ${MARK}` }).returning())[0]!.id;
 }, 400_000);
 afterAll(async () => {
@@ -99,7 +105,7 @@ afterAll(async () => {
 });
 
 /** Le tracce di B: chi le trova in una risposta, ha visto B. */
-const bTraces = () => [MARK, B.id, B.ticketId, B.milestoneId, B.requestId, B.decisionRequestId, B.decisionId, B.commentId, B.repoId, `"${B.code}"`, `${B.code}-`];
+const bTraces = () => [MARK, ONLY_B_EMAIL, B.onlyBUserId, B.id, B.ticketId, B.milestoneId, B.requestId, B.decisionRequestId, B.decisionId, B.commentId, B.repoId, `"${B.code}"`, `${B.code}-`];
 const leaks = (body: string) => bTraces().filter((trace) => body.includes(trace));
 
 /** I parametri di una rotta, presi dagli oggetti di B (un uuid casuale dove B non ha l'oggetto). */

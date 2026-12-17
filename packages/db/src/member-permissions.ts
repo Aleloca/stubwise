@@ -19,6 +19,15 @@ const actorIsFullAdmin = (scope: OAuthScope, userId: SQL) =>
 /** `userId` è la persona dello scope e `projectId` è FUORI dallo scope. */
 const actorOutOfScope = (scope: OAuthScope, projectId: SQL, userId: SQL) =>
   sql`(${userId} = ${scope.actorId}::uuid and not ${inScopeProjects(projectId, scope)})`;
+/**
+ * Fetta 6: per chi legge DIRETTAMENTE le righe della vista di una persona (i
+ * «miei progetti» di chi guarda): la riga `(projectId, userId)` resta solo se
+ * non è della persona dello scope fuori dallo scope. Senza scope è `true`.
+ */
+export function inOAuthScopeSql(projectId: AnyColumn | SQL, userId: AnyColumn | SQL): SQL<boolean> {
+  return sql<boolean>`${lazySql((scope) => (scope ? sql`not ${actorOutOfScope(scope, sql`${projectId}`, sql`${userId}`)}` : sql`true`))}`;
+}
+
 const ALL_PROJECT_PERMISSIONS = sql`array[${sql.join(
   PROJECT_PERMISSIONS.map((p) => sql`${p}`),
   sql`, `,
