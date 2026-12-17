@@ -1,4 +1,4 @@
-import { milestones, projectClients, projectStatuses, projectTaskTypes, taskFilters, type Db } from "@stubwise/db";
+import { milestones, projectClients, projectStatuses, projectTaskTypes, taskFilters, type Db, currentOAuthScope } from "@stubwise/db";
 import { isPersonPlaceholder, parseCriteria, type NewFilterBody, type TaskListQuery } from "@stubwise/shared";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import { isAllProjects, visibleProjectIds } from "../auth/access.js";
@@ -102,6 +102,8 @@ function withReal(asked: readonly string[], unknown: readonly string[]): string[
 }
 
 export async function resolveSavedFilterPlaceholders(db: Db, viewer: Viewer, query0: TaskListQuery): Promise<TaskListQuery | "invalid"> {
+  // «Accedi con Stubwise» (D10): i filtri salvati sono della persona; col token di un'app non si applicano.
+  if (query0.savedFilterId && currentOAuthScope() !== null) return "invalid";
   const filter = query0.savedFilterId ? await visibleFilter(db, viewer, query0.savedFilterId) : null;
   // M-1: le restrizioni del filtro su ciò che chi guarda non vede tornano (le
   // ha lette senza): un filtro solo su un progetto invisibile non trova niente.

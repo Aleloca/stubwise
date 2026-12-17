@@ -121,6 +121,14 @@ Decisioni dell'orchestratrice (review di sicurezza della #226):
   titoli), `progetto` (contenuto del progetto, col perché) o `fuori` (non
   raggiungibile dal token, col perché). Un modulo nuovo fa fallire il test
   finché non lo si classifica.
+  L'elenco delle tabelle comprende anche esecuzioni ed eventi delle
+  automazioni, eventi e input delle sessioni, conversazioni, proposte e
+  citazioni di Claude, la Chat, le card dell'inbox, i filtri salvati e la
+  cronologia della ricerca, e la scansione copre anche `packages/db/src`.
+  Col token un filtro salvato non si applica (`savedFilterId` →
+  `invalid`), e «chi si conosce» non passa dai canali della Chat.
+  `latestAppliedClosures` (raggiungibile) restituisce solo id, fonte, auto e
+  data: `closures-latest.test.ts` ne fissa le chiavi.
 - **Le rotte miste tolgono la parte personale, dal CONTESTO** (`currentOAuthScope()`,
   non un campo dell'attore, che i servizi a volte ricostruiscono ridotto): la
   ricerca senza la posta, le sessioni degli agenti senza quelle senza

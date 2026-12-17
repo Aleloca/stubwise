@@ -1,4 +1,4 @@
-import { changeLog, chatChannelMembers, chatChannels, chatMessages, inOAuthScopeSql, projectAccess, users, workspaceMembers, type Db } from "@stubwise/db";
+import { changeLog, chatChannelMembers, chatChannels, chatMessages, currentOAuthScope, inOAuthScopeSql, projectAccess, users, workspaceMembers, type Db } from "@stubwise/db";
 import { userIdsWithPermission } from "@stubwise/notifications";
 import { and, eq, inArray, or, sql } from "drizzle-orm";
 import type { SessionUser } from "../auth/session.js";
@@ -39,6 +39,7 @@ export async function peopleKnownTo(
   if (ids.length === 0) return known;
   for (const id of await userIdsWithPermission(db, null, null)) if (ids.includes(id)) known.add(id);
   const readable = await channelReadableSql(db, viewer);
+  const viaApp = currentOAuthScope() !== null;
   // I progetti che chi guarda legge, ARCHIVIATI compresi (decisione di 46, 23
   // nov 2026: un archiviato si legge ancora, e chi c'era resta conosciuto).
   // Membro esplicito o di workspace (0239, `project_access`).
@@ -60,8 +61,9 @@ export async function peopleKnownTo(
           // Gli ex membri: ogni uscita lascia una voce nel registro, sul membro.
           sql`exists (select 1 from ${changeLog} cl where cl.type = 'member.removed' and cl.subject_id = ${users.id}::text and cl.project_id in ${mine})`,
           // I membri e gli autori dei canali che chi guarda legge (la regola di `channelReadableSql`).
-          sql`exists (select 1 from ${chatChannelMembers} join ${chatChannels} on ${chatChannels.id} = ${chatChannelMembers.channelId} where ${chatChannelMembers.userId} = ${users.id} and ${readable})`,
-          sql`exists (select 1 from ${chatMessages} join ${chatChannels} on ${chatChannels.id} = ${chatMessages.channelId} where ${chatMessages.authorId} = ${users.id} and ${readable})`,
+          // «Accedi con Stubwise» (D10): col token di un'app no, i canali (DM compresi) sono personali.
+          viaApp ? sql`false` : sql`exists (select 1 from ${chatChannelMembers} join ${chatChannels} on ${chatChannels.id} = ${chatChannelMembers.channelId} where ${chatChannelMembers.userId} = ${users.id} and ${readable})`,
+          viaApp ? sql`false` : sql`exists (select 1 from ${chatMessages} join ${chatChannels} on ${chatChannels.id} = ${chatMessages.channelId} where ${chatMessages.authorId} = ${users.id} and ${readable})`,
         ),
       ),
     );
