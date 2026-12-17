@@ -47,6 +47,11 @@ ALTER TABLE "drive_folder_links" ADD COLUMN "via_service_account" boolean DEFAUL
 --> statement-breakpoint
 ALTER TABLE "drive_folder_links" ADD CONSTRAINT "drive_folder_links_service_account_chk" CHECK ("via_service_account" = false OR "account_id" IS NULL);
 --> statement-breakpoint
+-- I file delle sottocartelle dirette di una cartella del service account
+-- (S7): la sincronizzazione scende di un livello, e la vista mostra
+-- «Analisi / nome file». Null per un file in cima alla cartella.
+ALTER TABLE "drive_files" ADD COLUMN "google_subfolder_name" text;
+--> statement-breakpoint
 -- La creazione idempotente (D11): la riga «in corso» si scrive PRIMA di
 -- chiamare Google, e il suo id va nelle `appProperties` della cartella; una
 -- sola in corso per traguardo.

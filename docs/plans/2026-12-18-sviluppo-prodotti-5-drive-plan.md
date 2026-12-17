@@ -108,15 +108,23 @@ Mie, da confermare (ognuna col costo se sbagliata):
   a `NULL` (FK) e la cartella resta collegata al progetto.
 - **S5. Il passo d'automazione `createDriveFolder`** prende la chiave di un
   traguardo (`traguardo.id` dell'evento, o il traguardo di un «crea
-  traguardo» con nome) e NON scrive dati per i passi dopo (YAGNI: il link
-  nelle email si aggiunge quando qualcuno lo chiede). Un traguardo che ha già
-  una cartella: il passo riesce senza crearne un'altra (riga nel log).
-  La regola F3-1 resta: un traguardo scelto da un dato di fuori (Claude che
-  legge un'email) chiede l'approvazione come ogni scelta tinta. «Senza
-  approvazione» vale per il passo in sé.
+  traguardo» con nome) e scrive `cartella.url` e `cartella.nome` per i passi
+  dopo (deciso dall'orchestratrice: un'email successiva può mandare il link;
+  come `decisione`, la radice è fissa e vale l'ultimo passo). Un traguardo che
+  ha già una cartella: il passo riesce senza crearne un'altra ed espone
+  quella. La regola F3-1 resta: un traguardo scelto da un dato di fuori
+  (Claude che legge un'email) chiede l'approvazione come ogni scelta tinta.
+  «Senza approvazione» vale per il passo in sé.
 - **S6. I file delle cartelle del service account** hanno
   `drive_files.google_account_id = NULL` e si leggono col service account;
   il legame è `drive_folder_links.via_service_account = true`.
+- **S7. La sincronizzazione delle cartelle del service account scende di UN
+  livello** (deciso con l'orchestratrice): le sottocartelle del modello
+  tengono i file. Stesso tetto di 500 file per cartella, contati su tutti i
+  livelli insieme; un file in una sotto-sottocartella non entra; la
+  sottocartella sta in `drive_files.google_subfolder_name` e la vista mostra
+  «Analisi / nome file». Le cartelle collegate a mano restano come oggi
+  (scendere vorrebbe dire leggere più file con la casella di una persona).
 
 ## Struttura dei file
 
@@ -139,6 +147,7 @@ Mie, da confermare (ognuna col costo se sbagliata):
   (`pending`, `done`, `failed`, CHECK), `google_folder_id`, `folder_link_id`
   (SET NULL), `error`, `created_at`, `finished_at`; indice unico parziale su
   `milestone_id` dove `status = 'pending'`.
+- `drive_files.google_subfolder_name text` (S7).
 - `ALTER TYPE automation_effect_kind ADD VALUE IF NOT EXISTS
   'drive_folder_create'` in uno statement a sé, mai usato nel batch.
 

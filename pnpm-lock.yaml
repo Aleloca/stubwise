@@ -724,6 +724,9 @@ importers:
       '@stubwise/db':
         specifier: workspace:*
         version: link:../db
+      '@stubwise/google':
+        specifier: workspace:*
+        version: link:../google
       '@stubwise/i18n':
         specifier: workspace:*
         version: link:../i18n

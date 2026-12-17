@@ -7914,6 +7914,12 @@ export const driveFiles = pgTable(
     /** L'indirizzo di quella casella (0168, trigger): come `drive_folder_links.account_email`. */
     googleAccountEmail: text("google_account_email"),
     folderLinkId: uuid("folder_link_id").references(() => driveFolderLinks.id, { onDelete: "set null" }),
+    /**
+     * La sottocartella diretta che contiene il file, in una cartella del service
+     * account (0275, sviluppo prodotti, fetta 5, S7: la sincronizzazione scende di
+     * un livello); null in cima alla cartella e per le cartelle collegate a mano.
+     */
+    googleSubfolderName: text("google_subfolder_name"),
     /** La cartella nativa (0257); null = la radice. Solo un caricato ne ha una (CHECK). Nessun ON DELETE: le cartelle hanno la lapide. */
     folderId: uuid("folder_id").references(() => driveFolders.id),
     /** Un file di cartella nascosto (`drive.manage`): la sincronizzazione non lo rimette. */

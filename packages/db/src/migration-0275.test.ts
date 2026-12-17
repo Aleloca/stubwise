@@ -103,6 +103,12 @@ describe("migrazione 0275: la creazione idempotente", () => {
     expect(await t.db.select().from(driveFolderCreations).where(eq(driveFolderCreations.milestoneId, m))).toEqual([]);
   });
 
+  it("i file hanno la sottocartella, null di default", async () => {
+    const r = await t.db.execute(sql`select column_name, is_nullable from information_schema.columns where table_name = 'drive_files' and column_name = 'google_subfolder_name'`);
+    const rows = ((r as unknown as { rows?: unknown[] }).rows ?? (r as unknown as unknown[])) as { is_nullable: string }[];
+    expect(rows).toEqual([{ column_name: "google_subfolder_name", is_nullable: "YES" }]);
+  });
+
   it("l'effetto `drive_folder_create` esiste", async () => {
     const r = await t.db.execute(sql`select 'drive_folder_create'::automation_effect_kind as k`);
     expect((r as unknown as { rows: { k: string }[] }).rows?.[0]?.k ?? (r as unknown as { k: string }[])[0]?.k).toBe("drive_folder_create");
