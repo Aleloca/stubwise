@@ -276,7 +276,13 @@ export function UpdateTaskForm({ step, path, set, problems }: KindProps<"updateT
     (f, i, all) => f.type !== "table" && all.findIndex((x) => x.key === f.key) === i,
   );
   const withInit = (key: string, next: FieldInit | null): FieldInit[] => [...(step.fields ?? []).filter((x) => x.key !== key), ...(next ? [next] : [])];
-  const stray = (step.fields ?? []).filter((x) => !fields.some((f) => f.key === x.key));
+  // Review della #227: «non di questo tipo» solo col tipo NOTO e i campi caricati, e solo per
+  // la chiave di un campo vivo di un ALTRO tipo: un campo archiviato (in nessun elenco) o una
+  // tabella (nell'elenco di questo tipo) non si segnano da togliere.
+  const byType = b.projectRefs.fieldsByType;
+  const thisType = new Set((type ? (byType[type] ?? []) : []).map((f) => f.key));
+  const otherTypes = new Set(Object.entries(byType).flatMap(([id, fs]) => (id === type ? [] : fs.map((f) => f.key))));
+  const stray = type && Object.keys(byType).length > 0 ? (step.fields ?? []).filter((x) => !thisType.has(x.key) && otherTypes.has(x.key)) : [];
   return (
     <Section title={t("automations.builder.panel.what")}>
       <Field label={t("automations.builder.panel.decision.task")} required>

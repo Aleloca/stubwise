@@ -15,6 +15,7 @@ import {
   ancestorsAt,
   childLists,
   passThrough,
+  reachingSteps,
   scopeAt,
   triggerFields,
   visitSteps,
@@ -120,7 +121,7 @@ export function validateFlow(flow: AutomationFlow, ctx: ValidateContext): FlowIs
   // --- i campi tinti usati come destinazione (F3-1 = a) -----------------------
   for (const t of untrustedTargets(flow, ctx.sources))
     if (!t.approved)
-      add(t.path, "untrusted_target", "Sceglie a chi va con un dato che arriva da fuori: deve chiedere l'approvazione.");
+      add(t.path, "untrusted_target", "Usa un dato arrivato da fuori o scelto da Claude (per scegliere a chi o dove va, o in un testo del registro o di una domanda): deve chiedere l'approvazione.");
 
   // --- l'inizio e il titolo ---------------------------------------------------
   const t = flow.trigger;
@@ -543,7 +544,8 @@ function checkStep(step: Step, path: string, scope: Scope, ctx: ValidateContext,
  */
 function checkNoClaude(step: Extract<Step, { kind: "recordDecision" }>, path: string, flow: AutomationFlow, add: Add): void {
   const fromClaude: string[] = [];
-  const context = [...ancestorsAt(flow.steps, path), ...scopeAt(flow, path).preceding];
+  // Review della #227: solo i passi che girano prima, e per `decisione` l'ultimo «chiedi».
+  const context = reachingSteps(flow.steps, path);
   for (const s of context) {
     if (s.kind === "claude") fromClaude.push(...s.fields.map((f) => f.key).filter((k) => !blank(k)));
   }

@@ -150,6 +150,27 @@ describe("Sviluppo prodotti, fetta 4.2 nel costruttore", () => {
     expect(within(panel).queryByText(/copy_words/)).toBeNull();
   });
 
+  it("col tipo della task sconosciuto, o per un campo che non è di nessun altro tipo, non segna niente (review della #227, 6)", async () => {
+    await open(
+      [{ id: "u", kind: "updateTask", taskKey: "task.id", statusId: null, fields: [{ key: "budget", value: "3" }, { key: "archiviato", value: "x" }], approval: AUTO }],
+      "u",
+    );
+    const panel = await screen.findByRole("region", { name: "What it does" });
+    expect(within(panel).queryByText(/a field this task's type doesn't have/)).toBeNull();
+  });
+
+  it("col tipo noto, un campo archiviato (di nessun tipo vivo) non si segna da togliere", async () => {
+    await open(
+      [
+        { id: "f", kind: "findTask", milestoneKey: null, taskTypeId: "ptt-mkx-brief", openOnly: true, as: "fase", approval: AUTO },
+        { id: "u", kind: "updateTask", taskKey: "fase.id", statusId: null, fields: [{ key: "archiviato", value: "x" }], approval: AUTO },
+      ],
+      "u",
+    );
+    const panel = await screen.findByRole("region", { name: "What it does" });
+    expect(within(panel).queryByText(/a field this task's type doesn't have/)).toBeNull();
+  });
+
   it("«Registra decisione» con un campo di Claude: `claude_in_decision` fra i problemi", async () => {
     const claude: Step = {
       id: "cl",

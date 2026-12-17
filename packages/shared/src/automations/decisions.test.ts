@@ -249,6 +249,39 @@ describe("validazione dei passi nuovi", () => {
       expect(codes([claude([mk({ title: "{{sintesi}}" }), second, rec({ context: "{{y.titolo}}" })])])).toContain("claude_in_decision");
     });
 
+    it("passato da «crea task»: un valore di un campo o una data da Claude rendono di Claude i dati (review della #227, 3)", () => {
+      const c = claude([]) as Extract<Step, { kind: "claude" }>;
+      const withDate = { ...c, fields: [...c.fields, { key: "quando", label: "Quando", type: "date" as const }] };
+      expect(codes([withDate, mk({ fields: [{ key: "budget", value: "{{sintesi}}" }] }), rec({ decision: "{{x.titolo}}" })])).toContain("claude_in_decision");
+      expect(codes([withDate, mk({ startDate: { from: "quando", days: 0 } }), rec({ decision: "{{x.titolo}}" })])).toContain("claude_in_decision");
+      expect(codes([withDate, mk({ dueDate: { from: "quando", days: 2 } }), rec({ decision: "{{x.titolo}}" })])).toContain("claude_in_decision");
+    });
+
+    // Review della #227, 1: tutti i «chiedi» scrivono `decisione`; conta l'ultimo prima del passo.
+    describe("`decisione` è quella dell'ultimo «chiedi» prima del passo", () => {
+      const fromClaude = { ...ask, id: "dA", question: "{{sintesi}}" } as Step;
+      const fixed = { ...ask, id: "dB" } as Step;
+      const cite = rec({ decision: "{{decisione.risposta}}" });
+
+      it("un «chiedi» fisso dopo quello di Claude: il registro è pulito", () => {
+        expect(codes([claude([]), fromClaude, fixed, cite])).not.toContain("claude_in_decision");
+      });
+
+      it("l'ordine inverso resta `claude_in_decision`", () => {
+        expect(codes([claude([]), fixed, fromClaude, cite])).toContain("claude_in_decision");
+      });
+
+      it("un «chiedi» di Claude in un ramo dopo quello fisso: può essere stato preso, conta", () => {
+        const branch: Step = { id: "co", kind: "condition", when: { left: { ref: "task.titolo" }, op: "is", right: { value: "X" } }, then: [fromClaude], else: [] };
+        expect(codes([claude([]), fixed, branch, cite])).toContain("claude_in_decision");
+      });
+
+      it("in un giro, un «chiedi» di Claude DOPO il passo conta (il giro prima)", () => {
+        const loop: Step = { id: "fe", kind: "forEach", list: "punti", as: "p", steps: [cite, fromClaude] };
+        expect(codes([claude([loop])])).toContain("claude_in_decision");
+      });
+    });
+
     // Ritocco dopo la #225: una SCELTA di Claude non scrive dati di Claude, li
     // rende non fidati: il testo del registro che li cita chiede l'approvazione.
     describe("una scelta di Claude rende i dati non fidati, non di Claude", () => {
@@ -287,6 +320,13 @@ describe("validazione dei passi nuovi", () => {
 
       it("i dati scelti da Claude non sono «da fuori»: non li nasconde a chi guarda la run", () => {
         expect(taintedKeys({ ...flow2, steps: [picks, { ...ask, who: { personRef: "chi" } } as Step] }, [])).not.toContain("decisione");
+      });
+
+      it("solo le scelte PRIMA del passo contano (review della #227, 2)", () => {
+        const later = { ...ask, id: "dC", who: { personRef: "chi" } } as Step;
+        const steps = [picks, ask, rec({ decision: "{{decisione.risposta}}" }), later];
+        expect(flagged(steps)).toEqual([]);
+        expect(codes(steps)).not.toContain("claude_in_decision");
       });
 
       it("chi decide dal flusso e testi fissi: niente da approvare", () => {

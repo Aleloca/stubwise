@@ -206,6 +206,46 @@ export function passThrough(step: Step): { root: string; texts: string[]; picks:
   return null;
 }
 
+/**
+ * I passi che girano PRIMA di quello al percorso `path` e i cui dati gli
+ * arrivano (review della #227): a ogni livello i fratelli precedenti e il
+ * passo che contiene, come `scopeAt`. Tutti i «chiedi una decisione» scrivono
+ * la stessa radice `decisione`, che vale l'ULTIMA risposta: dei «chiedi»
+ * restano solo quelli che possono averla scritta per ultimi — l'ultimo
+ * fratello precedente, più quelli annidati dopo di lui (un ramo può essere
+ * stato preso) e, in un giro, tutti quelli del corpo (il giro prima).
+ */
+export function reachingSteps(steps: Step[], path: string): Step[] {
+  const out: Step[] = [];
+  let asks: Step[] = [];
+  const nestedAsks = (s: Step) => visitSteps([s], (x) => {
+    if (x.kind === "askDecision") asks.push(x);
+  });
+  let list: Step[] | null = steps;
+  let step: Step | null = null;
+  for (const seg of path === "" ? [] : path.split("/")) {
+    if (list) {
+      const i = Number(seg);
+      for (const s of list.slice(0, i)) {
+        if (s.kind === "askDecision") asks = [s];
+        else {
+          out.push(s);
+          nestedAsks(s);
+        }
+      }
+      step = list[i] ?? null;
+      if (!step) break;
+      list = null;
+    } else {
+      out.push(step!);
+      if (step!.kind === "forEach" || step!.kind === "repeatUntil") nestedAsks(step!);
+      list = childList(step!, seg);
+      if (!list) break;
+    }
+  }
+  return [...out, ...asks];
+}
+
 /** I campi dell'elemento di un `forEach`, col prefisso `as` (R-J3). */
 function itemFields(
   step: Extract<Step, { kind: "forEach" }>,

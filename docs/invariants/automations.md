@@ -524,7 +524,14 @@ della v1), migrazione 0273.
   l'approvazione (sotto). La divisione sta in `passThrough` (`texts` e
   `picks`); le scelte di Claude da dati fidati stanno in un insieme a sé della
   tinta, non in `taintedKeys`: non vengono da fuori e non nascondono niente a
-  chi guarda una run.
+  chi guarda una run. Contano solo i passi che girano PRIMA (`reachingSteps`,
+  review della #227): tutti i «chiedi una decisione» scrivono `decisione`, e
+  vale quella dell'ultimo prima del passo, più quelli annidati dopo di lui (un
+  ramo può essere stato preso) e, in un giro, tutti quelli del corpo (il giro
+  prima). Conservativo e accettato (review della #227): un valore di un campo
+  personalizzato di «crea task» è un TESTO anche quando il campo è
+  un'azienda, quindi un'azienda scelta da Claude lì dà `claude_in_decision`,
+  non l'approvazione.
   **Decisione del maintainer (17 dic 2026): un testo FISSO scritto da Claude
   in una bozza di automazione va bene** — la bozza la pubblica una persona, e
   il testo conta come suo. Restano vietati due casi: i dati che Claude produce
