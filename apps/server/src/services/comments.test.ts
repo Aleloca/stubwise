@@ -50,6 +50,7 @@ function row(over: Partial<CommentRow>): CommentRow {
     body: "testo",
     viaClaudeActionId: null,
     viaClient: null,
+    viaOAuthAppId: null,
     createdAt: new Date("2026-10-05T09:00:00Z"),
     replyToCommentId: null,
     editedAt: null,

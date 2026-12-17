@@ -1,8 +1,12 @@
 import { eq } from "drizzle-orm";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { generateSecret } from "otplib";
 import {
   encrypt,
+  oauthAppProjects,
+  oauthApps,
+  oauthGrants,
+  oauthTokens,
   personalAccessTokens,
   projectMembers,
   roles,
@@ -19,7 +23,7 @@ import { BitbucketProvider, GitHubProvider } from "@stubwise/git";
 import type { FastifyInstance } from "fastify";
 import { vi } from "vitest";
 import type { GraphMcpClient, QueryGraphParams } from "../graph-chat/client.js";
-import { generatePat, hashServerKey } from "../routes/shared.js";
+import { generateOAuthValue, generatePat, hashServerKey, OAUTH_ACCESS_PREFIX, OAUTH_CLIENT_ID_PREFIX, OAUTH_CLIENT_SECRET_PREFIX, OAUTH_REFRESH_PREFIX } from "../routes/shared.js";
 import { insertApiKeyRows } from "../services/api-keys.js";
 import {
   createSession,
@@ -233,6 +237,79 @@ export async function createApiKey(
       createdBy: opts.createdBy,
     }),
   );
+}
+
+/**
+ * «Accedi con Stubwise» (fetta 6): un'app OAuth, il consenso di `userId` e un
+ * token d'accesso (più il refresh), scritti direttamente nel DB senza il
+ * flusso. `projectIds` sono i progetti ammessi dall'app; `consentedProjectIds`
+ * (default: gli stessi) quelli consentiti dalla persona. Restituisce anche
+ * l'header `authorization` del token d'accesso.
+ */
+export async function createOAuthToken(
+  app: FastifyInstance,
+  opts: {
+    userId: string;
+    projectIds: string[];
+    consentedProjectIds?: string[];
+    appName?: string;
+    redirectUris?: string[];
+    rateLimitPerMinute?: number;
+    accessExpiresAt?: Date;
+  },
+): Promise<{
+  appId: string;
+  clientId: string;
+  clientSecret: string;
+  grantId: string;
+  familyId: string;
+  accessTokenId: string;
+  access: string;
+  refresh: string;
+  headers: { authorization: string };
+}> {
+  const clientId = generateOAuthValue(OAUTH_CLIENT_ID_PREFIX);
+  const clientSecret = generateOAuthValue(OAUTH_CLIENT_SECRET_PREFIX);
+  const access = generateOAuthValue(OAUTH_ACCESS_PREFIX);
+  const refresh = generateOAuthValue(OAUTH_REFRESH_PREFIX);
+  const familyId = randomUUID();
+  return app.db.transaction(async (tx) => {
+    const [oauthApp] = await tx
+      .insert(oauthApps)
+      .values({
+        name: opts.appName ?? `App di test ${randomBytes(3).toString("hex")}`,
+        clientId,
+        secretHash: hashServerKey(clientSecret),
+        redirectUris: opts.redirectUris ?? ["https://app.example.com/callback"],
+        rateLimitPerMinute: opts.rateLimitPerMinute ?? 600,
+      })
+      .returning({ id: oauthApps.id });
+    if (opts.projectIds.length > 0) {
+      await tx.insert(oauthAppProjects).values(opts.projectIds.map((projectId) => ({ appId: oauthApp!.id, projectId })));
+    }
+    const [grant] = await tx
+      .insert(oauthGrants)
+      .values({ appId: oauthApp!.id, userId: opts.userId, projectIds: opts.consentedProjectIds ?? opts.projectIds })
+      .returning({ id: oauthGrants.id });
+    const [token] = await tx
+      .insert(oauthTokens)
+      .values([
+        { grantId: grant!.id, familyId, kind: "access", tokenHash: hashServerKey(access), expiresAt: opts.accessExpiresAt ?? new Date(Date.now() + 3_600_000) },
+        { grantId: grant!.id, familyId, kind: "refresh", tokenHash: hashServerKey(refresh), expiresAt: new Date(Date.now() + 30 * 86_400_000) },
+      ])
+      .returning({ id: oauthTokens.id });
+    return {
+      appId: oauthApp!.id,
+      clientId,
+      clientSecret,
+      grantId: grant!.id,
+      familyId,
+      accessTokenId: token!.id,
+      access,
+      refresh,
+      headers: { authorization: `Bearer ${access}` },
+    };
+  });
 }
 
 /**

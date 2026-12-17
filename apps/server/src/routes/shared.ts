@@ -43,6 +43,23 @@ export function generateApiKeyToken(): string {
 }
 
 /**
+ * «Accedi con Stubwise» (fetta 6, D3): prefissi distinti perché
+ * `requireAuth` decide la via d'autenticazione dal prefisso, e un refresh
+ * (o un segreto, o un codice) non deve MAI valere come Bearer. In DB solo
+ * `hashServerKey(…)`; il `client_id` è pubblico.
+ */
+export const OAUTH_CLIENT_ID_PREFIX = "stw_oci_";
+export const OAUTH_CLIENT_SECRET_PREFIX = "stw_ocs_";
+export const OAUTH_ACCESS_PREFIX = "stw_oat_";
+export const OAUTH_REFRESH_PREFIX = "stw_ort_";
+export const OAUTH_CODE_PREFIX = "stw_occ_";
+
+/** Un valore OAuth col suo prefisso: 24 byte esadecimali (il `client_id`: 16). */
+export function generateOAuthValue(prefix: string): string {
+  return `${prefix}${randomBytes(prefix === OAUTH_CLIENT_ID_PREFIX ? 16 : 24).toString("hex")}`;
+}
+
+/**
  * Hash sha256 (hex) di un segreto ad alta entropia: è ciò che si persiste al
  * posto del segreto in chiaro — usato per le server key (`servers.key_hash`) e
  * per i personal access token (`personal_access_tokens.token_hash`). All'ingest

@@ -54,6 +54,7 @@ import { accessRoutes } from "./routes/access.js";
 import { mcpRoutes } from "./routes/mcp.js";
 import { createRouteCollector } from "./mcp/catalog.js";
 import { outsideRequest, registerViaClientStore, withViaClientTransactions } from "./mcp/via-client.js";
+import { registerOAuthScopeStore } from "./auth/oauth-scope-store.js";
 import { adminViewRoutes } from "./routes/admin-views.js";
 import { changeLogRoutes } from "./routes/change-log.js";
 import { outgoingWebhookRoutes } from "./routes/outgoing-webhooks.js";
@@ -509,6 +510,8 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   app.addHook("onRoute", mcpRouteCollector.hook);
   // Lo store di «via Claude Code», aperto per ogni richiesta (`mcp/via-client.ts`).
   registerViaClientStore(app);
+  // Lo store dello scope OAuth (fetta 6, `auth/oauth-scope-store.ts`), aperto con `run`.
+  registerOAuthScopeStore(app);
 
   // Accesso dichiarato per rotta (`config.access`), applicato da UN hook
   // globale: le rotte che non lo dichiarano ancora non sono toccate e usano i
