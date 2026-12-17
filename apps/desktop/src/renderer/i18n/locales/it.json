@@ -13299,7 +13299,8 @@
         "field_created": "<actor>{{actor}}</actor> ha aggiunto il campo <object>{{object}}</object>.",
         "field_updated": "<actor>{{actor}}</actor> ha modificato il campo <object>{{object}}</object>.",
         "field_archived": "<actor>{{actor}}</actor> ha archiviato il campo <object>{{object}}</object>.",
-        "fields_reordered": "<actor>{{actor}}</actor> ha riordinato i campi di <object>{{object}}</object>."
+        "fields_reordered": "<actor>{{actor}}</actor> ha riordinato i campi di <object>{{object}}</object>.",
+        "drive_settings_changed": "<actor>{{actor}}</actor> ha cambiato la cartella madre o le sottocartelle del Drive di <object>{{object}}</object>."
       },
       "repository": {
         "created": "<actor>{{actor}}</actor> ha aggiunto il repository <object>{{object}}</object> a {{project}}.",
@@ -13349,6 +13350,15 @@
         "webhook_updated": "<actor>{{actor}}</actor> ha cambiato il webhook <object>{{object}}</object> di una chiave API.",
         "webhook_deleted": "<actor>{{actor}}</actor> ha eliminato il webhook <object>{{object}}</object> di una chiave API.",
         "webhook_secret_rotated": "<actor>{{actor}}</actor> ha rigenerato il segreto del webhook <object>{{object}}</object> di una chiave API."
+      },
+      "google_service_account": {
+        "configured": "<actor>{{actor}}</actor> ha impostato il service account Google <object>{{object}}</object>.",
+        "removed": "<actor>{{actor}}</actor> ha tolto il service account Google <object>{{object}}</object>."
+      },
+      "drive": {
+        "folder_created": "<actor>{{actor}}</actor> ha creato la cartella Google <object>{{object}}</object> per il traguardo {{milestone}} ($t(changelog.params.driveVia.{{via}})).",
+        "folder_milestone_set": "<actor>{{actor}}</actor> ha legato la cartella Google <object>{{object}}</object> al traguardo {{milestone}}.",
+        "folder_milestone_unset": "<actor>{{actor}}</actor> ha slegato la cartella Google <object>{{object}}</object> dal traguardo {{milestone}}."
       }
     },
     "groups": {
@@ -13464,6 +13474,11 @@
         "backlogDiscovery": "la discovery del backlog",
         "pulse": "il pulse",
         "weeklyBrief": "il brief settimanale"
+      },
+      "driveVia": {
+        "button": "dal traguardo",
+        "automation": "da un'automazione",
+        "api": "dall'API"
       }
     },
     "values": {

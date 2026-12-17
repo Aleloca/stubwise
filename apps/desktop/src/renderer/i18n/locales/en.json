@@ -13299,7 +13299,8 @@
         "field_created": "<actor>{{actor}}</actor> added the field <object>{{object}}</object>.",
         "field_updated": "<actor>{{actor}}</actor> changed the field <object>{{object}}</object>.",
         "field_archived": "<actor>{{actor}}</actor> archived the field <object>{{object}}</object>.",
-        "fields_reordered": "<actor>{{actor}}</actor> reordered the fields of <object>{{object}}</object>."
+        "fields_reordered": "<actor>{{actor}}</actor> reordered the fields of <object>{{object}}</object>.",
+        "drive_settings_changed": "<actor>{{actor}}</actor> changed the Drive parent folder or subfolders of <object>{{object}}</object>."
       },
       "repository": {
         "created": "<actor>{{actor}}</actor> added the repository <object>{{object}}</object> to {{project}}.",
@@ -13349,6 +13350,15 @@
         "webhook_updated": "<actor>{{actor}}</actor> changed the webhook <object>{{object}}</object> of an API key.",
         "webhook_deleted": "<actor>{{actor}}</actor> deleted the webhook <object>{{object}}</object> of an API key.",
         "webhook_secret_rotated": "<actor>{{actor}}</actor> regenerated the secret of the webhook <object>{{object}}</object> of an API key."
+      },
+      "google_service_account": {
+        "configured": "<actor>{{actor}}</actor> set the Google service account <object>{{object}}</object>.",
+        "removed": "<actor>{{actor}}</actor> removed the Google service account <object>{{object}}</object>."
+      },
+      "drive": {
+        "folder_created": "<actor>{{actor}}</actor> created the Google folder <object>{{object}}</object> for the milestone {{milestone}} ($t(changelog.params.driveVia.{{via}})).",
+        "folder_milestone_set": "<actor>{{actor}}</actor> linked the Google folder <object>{{object}}</object> to the milestone {{milestone}}.",
+        "folder_milestone_unset": "<actor>{{actor}}</actor> unlinked the Google folder <object>{{object}}</object> from the milestone {{milestone}}."
       }
     },
     "groups": {
@@ -13464,6 +13474,11 @@
         "backlogDiscovery": "backlog discovery",
         "pulse": "the pulse",
         "weeklyBrief": "the weekly brief"
+      },
+      "driveVia": {
+        "button": "from the milestone",
+        "automation": "from an automation",
+        "api": "from the API"
       }
     },
     "values": {

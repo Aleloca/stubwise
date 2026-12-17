@@ -107,6 +107,9 @@ export const CHANGE_LOG_TYPES = [
   instance("google_app.updated", "integrations.manage", "integrations"),
   instance("google_app.secret_replaced", "integrations.manage", "integrations"),
   instance("google_app.deleted", "integrations.manage", "integrations"),
+  // Sviluppo prodotti, fetta 5 (D5): il service account Google dell'istanza.
+  instance("google_service_account.configured", "integrations.manage", "integrations"),
+  instance("google_service_account.removed", "integrations.manage", "integrations"),
   instance("storage.changed", "settings.manage", "integrations"),
   instance("storage.secret_replaced", "settings.manage", "integrations"),
   // H-3 = a: una voce per azione su UN webhook (il prototipo ne aveva una sola).
@@ -120,6 +123,11 @@ export const CHANGE_LOG_TYPES = [
   queue("job.retried"),
   // Area 9, F5: la 9c (archivio ed eliminazione in F6, task.deleted nell'area 10a).
   settings9c("project.renamed"),
+  // Sviluppo prodotti, fetta 5 (D2, D7, D12): la madre e il modello del Drive, la cartella dei traguardi.
+  settings9c("project.drive_settings_changed"),
+  project("drive.folder_created", "project", "drive.manage"),
+  project("drive.folder_milestone_set", "project", "drive.manage"),
+  project("drive.folder_milestone_unset", "project", "drive.manage"),
   settings9c("project.description_changed"),
   settings9c("project.docs_toggled"),
   settings9c("project.ai_account_changed"),
@@ -297,6 +305,12 @@ export const CHANGE_DATA_SCHEMAS: Record<ChangeLogKind, z.ZodType<ChangeData>> =
   "google_app.updated": changeDataSchema,
   "google_app.secret_replaced": changeDataSchema,
   "google_app.deleted": changeDataSchema,
+  "google_service_account.configured": changeDataSchema,
+  "google_service_account.removed": changeDataSchema,
+  "project.drive_settings_changed": changeDataSchema,
+  "drive.folder_created": withParams("via", "milestone"),
+  "drive.folder_milestone_set": withParams("milestone"),
+  "drive.folder_milestone_unset": withParams("milestone"),
   "storage.changed": changeDataSchema,
   "storage.secret_replaced": changeDataSchema,
   "webhook.created": changeDataSchema,

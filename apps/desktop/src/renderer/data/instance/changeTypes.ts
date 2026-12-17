@@ -71,6 +71,8 @@ export const INSTANCE_CHANGE_TYPES: readonly ChangeType[] = [
   google("google_app.updated"),
   google("google_app.secret_replaced"),
   google("google_app.deleted"),
+  google("google_service_account.configured"),
+  google("google_service_account.removed"),
   settings("storage.changed"),
   settings("storage.secret_replaced"),
   // Integrazione area 9, F3 (H-3): una voce per azione su UN webhook, con

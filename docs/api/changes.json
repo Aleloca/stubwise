@@ -1559,5 +1559,159 @@
     ],
     "date": "2026-12-17",
     "note": "Automation flows can find a task (`findTask`), ask a decision and wait for the answer without a deadline (`askDecision`), record a decision in the project's decision log (`recordDecision`) and update a task (`updateTask`). A decision log entry written by an automation has `source: \"automation\"`; it and a decision request opened by an automation carry `automation` (`{ automationId, code, runNumber }`, derived when read; `null` when the run is gone, absent from an older server). A \"record a decision\" step whose texts or decider come from a Claude step is the new configuration issue `claude_in_decision`."
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"drive.folder_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"drive.folder_milestone_set\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"drive.folder_milestone_unset\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"google_service_account.configured\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"google_service_account.removed\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"project.drive_settings_changed\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"drive.folder_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"drive.folder_milestone_set\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"drive.folder_milestone_unset\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"google_service_account.configured\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"google_service_account.removed\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"project.drive_settings_changed\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"drive.folder_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"drive.folder_milestone_set\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"drive.folder_milestone_unset\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"google_service_account.configured\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"google_service_account.removed\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"project.drive_settings_changed\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"drive.folder_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"drive.folder_milestone_set\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"drive.folder_milestone_unset\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"google_service_account.configured\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"google_service_account.removed\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"project.drive_settings_changed\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"drive.folder_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"drive.folder_milestone_set\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"drive.folder_milestone_unset\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"google_service_account.configured\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"google_service_account.removed\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"project.drive_settings_changed\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"drive.folder_created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"drive.folder_milestone_set\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"drive.folder_milestone_unset\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"google_service_account.configured\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"google_service_account.removed\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"project.drive_settings_changed\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/settings/google-service-account"
+      }
+    ],
+    "date": "2026-12-17",
+    "note": ""
   }
 ]

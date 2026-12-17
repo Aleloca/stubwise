@@ -44,6 +44,7 @@ import { docsRoutes } from "./routes/docs.js";
 import { gitAccountRoutes } from "./routes/git-accounts.js";
 import { gitIdentityRoutes } from "./routes/git-identity-routes.js";
 import { googleWorkspaceRoutes } from "./routes/google-workspaces.js";
+import { googleServiceAccountRoutes } from "./routes/google-service-account.js";
 import { meGoogleRoutes } from "./routes/me-google.js";
 import { meCalendarRoutes } from "./routes/me-calendar.js";
 import { meMeetingsRoutes } from "./routes/me-meetings.js";
@@ -941,6 +942,8 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   // ma plugin a sé: `settingsRoutes` è il singleton d'istanza, questo è un CRUD
   // di N righe.
   void app.register(googleWorkspaceRoutes, { prefix: "/api/settings/google-workspaces" });
+  // Sviluppo prodotti, fetta 5 (D5): il service account Google dell'istanza.
+  void app.register(googleServiceAccountRoutes, { prefix: "/api/settings/google-service-account", ...(opts.googleFetch ? { fetchImpl: opts.googleFetch } : {}) });
   // Provider AI (credenziali del worker, secret cifrata write-only): solo admin.
   void app.register(aiProviderRoutes, { prefix: "/api/ai-providers" });
   // Registro plugin d'istanza (fase 3): metadati e job: i file stanno sul volume

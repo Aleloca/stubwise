@@ -20350,6 +20350,8 @@
                 "google_app.updated",
                 "google_app.secret_replaced",
                 "google_app.deleted",
+                "google_service_account.configured",
+                "google_service_account.removed",
                 "storage.changed",
                 "storage.secret_replaced",
                 "webhook.created",
@@ -20360,6 +20362,10 @@
                 "queue.resumed",
                 "job.retried",
                 "project.renamed",
+                "project.drive_settings_changed",
+                "drive.folder_created",
+                "drive.folder_milestone_set",
+                "drive.folder_milestone_unset",
                 "project.description_changed",
                 "project.docs_toggled",
                 "project.ai_account_changed",
@@ -20753,6 +20759,8 @@
                               "google_app.updated",
                               "google_app.secret_replaced",
                               "google_app.deleted",
+                              "google_service_account.configured",
+                              "google_service_account.removed",
                               "storage.changed",
                               "storage.secret_replaced",
                               "webhook.created",
@@ -20763,6 +20771,10 @@
                               "queue.resumed",
                               "job.retried",
                               "project.renamed",
+                              "project.drive_settings_changed",
+                              "drive.folder_created",
+                              "drive.folder_milestone_set",
+                              "drive.folder_milestone_unset",
                               "project.description_changed",
                               "project.docs_toggled",
                               "project.ai_account_changed",
@@ -21082,6 +21094,8 @@
                                       "google_app.updated",
                                       "google_app.secret_replaced",
                                       "google_app.deleted",
+                                      "google_service_account.configured",
+                                      "google_service_account.removed",
                                       "storage.changed",
                                       "storage.secret_replaced",
                                       "webhook.created",
@@ -21092,6 +21106,10 @@
                                       "queue.resumed",
                                       "job.retried",
                                       "project.renamed",
+                                      "project.drive_settings_changed",
+                                      "drive.folder_created",
+                                      "drive.folder_milestone_set",
+                                      "drive.folder_milestone_unset",
                                       "project.description_changed",
                                       "project.docs_toggled",
                                       "project.ai_account_changed",
@@ -57769,6 +57787,8 @@
                 "google_app.updated",
                 "google_app.secret_replaced",
                 "google_app.deleted",
+                "google_service_account.configured",
+                "google_service_account.removed",
                 "storage.changed",
                 "storage.secret_replaced",
                 "webhook.created",
@@ -57779,6 +57799,10 @@
                 "queue.resumed",
                 "job.retried",
                 "project.renamed",
+                "project.drive_settings_changed",
+                "drive.folder_created",
+                "drive.folder_milestone_set",
+                "drive.folder_milestone_unset",
                 "project.description_changed",
                 "project.docs_toggled",
                 "project.ai_account_changed",
@@ -58162,6 +58186,8 @@
                               "google_app.updated",
                               "google_app.secret_replaced",
                               "google_app.deleted",
+                              "google_service_account.configured",
+                              "google_service_account.removed",
                               "storage.changed",
                               "storage.secret_replaced",
                               "webhook.created",
@@ -58172,6 +58198,10 @@
                               "queue.resumed",
                               "job.retried",
                               "project.renamed",
+                              "project.drive_settings_changed",
+                              "drive.folder_created",
+                              "drive.folder_milestone_set",
+                              "drive.folder_milestone_unset",
                               "project.description_changed",
                               "project.docs_toggled",
                               "project.ai_account_changed",
@@ -58491,6 +58521,8 @@
                                       "google_app.updated",
                                       "google_app.secret_replaced",
                                       "google_app.deleted",
+                                      "google_service_account.configured",
+                                      "google_service_account.removed",
                                       "storage.changed",
                                       "storage.secret_replaced",
                                       "webhook.created",
@@ -58501,6 +58533,10 @@
                                       "queue.resumed",
                                       "job.retried",
                                       "project.renamed",
+                                      "project.drive_settings_changed",
+                                      "drive.folder_created",
+                                      "drive.folder_milestone_set",
+                                      "drive.folder_milestone_unset",
                                       "project.description_changed",
                                       "project.docs_toggled",
                                       "project.ai_account_changed",
@@ -105069,6 +105105,127 @@
                   },
                   "required": [
                     "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/settings/google-service-account": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "configuredAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "configuredBy": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "email": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "email"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "email": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    }
+                  },
+                  "required": [
+                    "configured",
+                    "email",
+                    "configuredAt",
+                    "configuredBy"
                   ],
                   "type": "object"
                 }

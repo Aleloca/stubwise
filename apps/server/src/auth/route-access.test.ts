@@ -202,6 +202,8 @@ describe("rotte con riconferma recente", () => {
       "DELETE /api/repositories/:id/env-files/:fileId",
       "DELETE /api/repositories/:id/env-files/:fileId/vars/:key",
       "DELETE /api/roles/:id",
+      // Sviluppo prodotti, fetta 5 (D5): il service account Google dell'istanza.
+      "DELETE /api/settings/google-service-account",
       "DELETE /api/settings/google-workspaces/:id",
       "DELETE /api/settings/webhooks/:id",
       "DELETE /api/users/:id/git-identities/:email",
@@ -263,6 +265,7 @@ describe("rotte con riconferma recente", () => {
       "POST /api/vault/recovery/pending",
       "PUT /api/projects/:projectId/members/:userId",
       "PUT /api/repositories/:id/env-files/:fileId/vars/:key",
+      "PUT /api/settings/google-service-account",
       "PUT /api/users/:id/bitbucket",
       // Workspace, lotto 3 (D11): fanno arrivare permessi a qualcuno.
       "PUT /api/workspaces/:id/members/:userId",
