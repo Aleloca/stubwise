@@ -1009,3 +1009,29 @@ describe("area 10b: la prova col filtro dell'inizio (D3)", () => {
     expect(source).toMatch(/filterChecks/);
   });
 });
+
+describe("Sviluppo prodotti, fetta 4.2 nella prova (review 7)", () => {
+  it("«chiedi una decisione» si ferma, dice chi deciderebbe, e la risposta data nella prova la sblocca", async () => {
+    setSessionPersonId(GIULIA);
+    const decider = state.projectsById.get("prj-mkx")!.memberIds.find((p) => p !== GIULIA && p.startsWith("p-") && p !== "p-claude")!;
+    const a = await automationsApi.createAutomation({
+      name: "Decidi",
+      projectId: "prj-mkx",
+      flow: {
+        trigger: { kind: "stubwise", event: "task_closed" },
+        titleTemplate: "x",
+        steps: [{ id: "d", kind: "askDecision", taskKey: "task.id", who: { personId: decider }, question: "Approvare?", options: ["Sì", "No"], approval: AUTO }],
+      },
+    });
+    const before = bare();
+    await open(`/automations/${a.code}/test`, GIULIA);
+    await startWith(0);
+    await userEvent.click(next());
+    const answer = await within(panel()).findByRole("button", { name: "Answer «Sì» in the test" });
+    expect(panel()).toHaveTextContent(/A real run would stop here until .+ decides: «Approvare\?»/);
+    expect(within(panel()).getByRole("button", { name: "Withdraw it in the test" })).toBeInTheDocument();
+    await userEvent.click(answer);
+    await waitFor(() => expect(rowMark("0")).toBe("done"));
+    expect(bare()).toEqual(before);
+  });
+});

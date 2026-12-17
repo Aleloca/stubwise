@@ -9,6 +9,7 @@ import {
   clientOf,
   conditionWords,
   daysBetween,
+  decidedByWords,
   reasonWords,
   shortDate,
   startedByWords,
@@ -229,6 +230,11 @@ export function EntrySentence({
         </>
       );
     }
+    // Sviluppo prodotti, fetta 4.2 (review 11): la richiesta aspetta chi decide, non un'approvazione.
+    if (entry.kind === "askDecision") {
+      const decider = decidedByWords(input.chi, ctx.run.automationProjectId, ctx.names, t);
+      return <>{decider ? t("automations.log.waitingDecision", { who: decider }) : t("automations.log.waitingDecisionAny")}</>;
+    }
     if (typeof input.clientName === "string") {
       return <>{t("automations.log.askedProject", { client: input.clientName })}</>;
     }
@@ -378,6 +384,39 @@ export function EntrySentence({
       return <>{t("automations.log.repeatDone", { count: Number(entry.output.giri ?? 0) })}</>;
     case "claude":
       return <>{t("automations.log.claudeAnswered")}</>;
+    // Sviluppo prodotti, fetta 4.2 (review 11): le righe `ok` dei passi nuovi, col link alla task.
+    case "findTask": {
+      const found = entry.effects[0];
+      const titolo = Object.entries(entry.output).find(([k]) => k.endsWith(".titolo"))?.[1];
+      if (!found) return <>{t("automations.log.foundNone")}</>;
+      return (
+        <>
+          {t("automations.log.found")} {link({ kind: "task", code: found.code })}
+          {typeof titolo === "string" && titolo ? ` “${titolo}”` : null}
+        </>
+      );
+    }
+    case "askDecision":
+      if (entry.output["decisione.arrivata"] === true)
+        return (
+          <>
+            {t("automations.log.decided", {
+              who: ctx.names.person(str(entry.output["decisione.da"])),
+              answer: str(entry.output["decisione.risposta"]),
+            })}
+          </>
+        );
+      return <>{t("automations.log.decisionWithdrawn")}</>;
+    case "recordDecision":
+      return <>{t("automations.log.recordedDecision", { title: str(input.titolo) })}</>;
+    case "updateTask": {
+      const task = entry.effects[0];
+      return (
+        <>
+          {t("automations.log.updatedTask")} {task ? link({ kind: "task", code: task.code }) : null}
+        </>
+      );
+    }
   }
   return null;
 }

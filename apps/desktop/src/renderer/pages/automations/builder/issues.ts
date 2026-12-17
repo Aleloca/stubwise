@@ -246,8 +246,11 @@ export function stepProblems(
   const out: FieldProblem[] = [];
   const codes = new Set(issues.map((i) => i.code));
   if (codes.has("incomplete")) {
-    for (const field of missingOf(step, ctx.general))
-      out.push({ field, text: t(`automations.builder.missing.${field}`) });
+    for (const field of missingOf(step, ctx.general)) {
+      // Sviluppo prodotti, fetta 4.2 (review 8): in «chiedi una decisione» la persona è chi decide.
+      const words = step.kind === "askDecision" && (field === "who" || field === "whoRole") ? `${field}Decides` : field;
+      out.push({ field, text: t(`automations.builder.missing.${words}`) });
+    }
     if (out.length === 0) out.push({ field: "step", text: t("automations.issue.incomplete") });
   }
   if (codes.has("unknown_ref")) {
@@ -268,7 +271,12 @@ export function stepProblems(
       out.push({ field: "data", text: t("automations.issue.unknown_ref") });
   }
   // Sviluppo prodotti, fetta 4.1 (review D3, B7): il progetto del passo e il nome dei dati.
-  if (codes.has("project_only")) out.push({ field: "project", text: t("automations.builder.problem.projectOnly") });
+  // Review 8 della 4.2: «trova task» e «aggiorna task» valgono interi solo in un progetto.
+  if (codes.has("project_only"))
+    out.push({
+      field: "project",
+      text: t(step.kind === "findTask" || step.kind === "updateTask" ? "automations.builder.problem.projectOnlyStep" : "automations.builder.problem.projectOnly"),
+    });
   if (codes.has("bad_name") && (step.kind === "createTask" || step.kind === "findTask"))
     out.push({ field: "as", text: t(`automations.builder.problem.badName.${badNameReason(flow, path, step.as ?? "", ctx.sources, ctx.customFields)}`, { name: step.as ?? "" }) });
   // Sviluppo prodotti, fetta 4.2 (D11): il registro non prende dati di Claude.

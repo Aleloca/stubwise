@@ -331,6 +331,12 @@ function assigneeWords(
 }
 
 /** Un ruolo nel progetto, in parole: «Project Lead of AUD», o «the project's Project Lead». */
+/** Chi deve decidere (`chi` dell'anteprima di «chiedi una decisione»): la persona, o il ruolo nel progetto. */
+export function decidedByWords(chi: unknown, projectId: string | null, names: Names, t: (k: string, o?: Record<string, unknown>) => string): string {
+  if (typeof chi !== "string" || chi === "") return "";
+  return chi.startsWith("ruolo:") ? roleWords(chi.slice("ruolo:".length), projectId, names, t) : names.person(chi);
+}
+
 export function roleWords(
   role: string,
   projectId: string | null,
@@ -610,6 +616,11 @@ export function nowPhrase(run: AutomationRunRow, names: Names, t: TFunction, now
     case "waiting_event": {
       const since = step?.at ?? run.startedAt;
       const days = daysBetween(since, now);
+      // Sviluppo prodotti, fetta 4.2 (D10, review 11): chi deve decidere.
+      if (kind === "askDecision") {
+        const who = decidedByWords(step?.input.chi, run.automationProjectId, names, t);
+        return who ? t("automations.now.mustDecide", { who, count: days }) : t("automations.now.waitingDecision", { count: days });
+      }
       const wait = step?.input as { replyTo?: string; days?: number; taskClosed?: string };
       if (wait?.replyTo) {
         const client = clientOf(run.event);

@@ -326,6 +326,17 @@ Il testo sotto è quello della proposta, corretto dove le risposte lo cambiano.
   - Nel registro dell'esecuzione «chiedi una decisione» scrive una riga
     `waiting` (con la richiesta) e una `ok` all'arrivo; per il tetto dei 200
     effetti conta una volta.
+  - I valori dei campi di «aggiorna task» (review 12): se il tipo della task è
+    noto al costruttore (la task dell'evento col filtro dell'inizio su
+    `task.tipo.id`, o quella di un «crea task»/«trova task» col nome e col
+    tipo), il modulo offre solo i campi di quel tipo. Se non è noto, offre i
+    campi di tutti i tipi del progetto (una volta per chiave), e all'esecuzione
+    un campo che il tipo della task non ha fa fallire il passo con
+    `unknownTaskField` (nessun valore scritto a metà).
+  - La prova (review 7): i quattro passi girano coi piani dell'esecutore e non
+    scrivono; «chiedi una decisione» si ferma e chi prova risponde (a nome di
+    chi deciderebbe) o la ritira. Nella build app il contesto della prova non
+    porta le task: «trova task» non cerca e dice «nessuna task trovata».
 
 - **D13 · Le aziende nelle automazioni** (rimando della fetta 3 dello sviluppo prodotti).
   - Filtri: `task.azienda.id` e `task.azienda.ruoli` (con `contains`); «crea

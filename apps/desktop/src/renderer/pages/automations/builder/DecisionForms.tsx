@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
-import { availableFields, type DataField, type FieldInit, type PersonTarget } from "@stubwise/shared";
+import { availableFields, scopeAt, type AutomationFlow, type Condition, type DataField, type FieldInit, type PersonTarget } from "@stubwise/shared";
 import { useProjectStatuses } from "../../../data/queries";
 import { useBuilder } from "./context";
 import { Field, Note, Section, selectClass, smallInput } from "./controls";
@@ -77,11 +77,36 @@ function PersonOrRole({ label, path, value, onChange }: { label: string; path: s
   );
 }
 
+/**
+ * Il tipo della task di un passo, quando il costruttore lo sa (review 12):
+ * la task dell'evento se il filtro dell'inizio fissa `task.tipo.id`, o la
+ * task di un «crea task»/«trova task» col nome e col tipo. Null: non noto.
+ */
+export function knownTaskType(flow: AutomationFlow, path: string, taskKey: string): string | null {
+  if (taskKey === "task.id") {
+    const t = flow.trigger;
+    if (t.kind !== "stubwise" || !t.filter) return null;
+    const leaves: Condition[] = t.filter.all ?? (t.filter.any ? [] : [t.filter]);
+    for (const c of leaves) {
+      if (c.left && "ref" in c.left && c.left.ref === "task.tipo.id" && c.op === "is" && c.right && "value" in c.right && typeof c.right.value === "string" && c.right.value !== "")
+        return c.right.value;
+    }
+    return null;
+  }
+  const name = taskKey.endsWith(".id") ? taskKey.slice(0, -3) : "";
+  if (!name) return null;
+  const producer = scopeAt(flow, path)
+    .preceding.filter((s) => (s.kind === "createTask" || s.kind === "findTask") && s.as?.trim() === name)
+    .at(-1);
+  return producer && (producer.kind === "createTask" || producer.kind === "findTask") ? (producer.taskTypeId ?? null) : null;
+}
+
 export function FindTaskForm({ step, path, set, problems }: KindProps<"findTask">) {
   const { t } = useTranslation();
   const b = useBuilder();
   const nameId = useId();
   const name = useFieldProblem(problems, "as");
+  const project = useFieldProblem(problems, "project");
   const keys = keysByOrigin(b, availableFields(b.flow, path, b.sources, b.customFields));
   return (
     <Section title={t("automations.builder.panel.what")}>
@@ -128,6 +153,7 @@ export function FindTaskForm({ step, path, set, problems }: KindProps<"findTask"
         <input type="checkbox" checked={step.openOnly} onChange={(e) => set({ openOnly: e.target.checked })} />
         {t("automations.builder.panel.decision.openOnly")}
       </label>
+      {project.error}
       <Note>{t("automations.builder.panel.decision.findNote")}</Note>
     </Section>
   );
@@ -137,6 +163,11 @@ export function AskDecisionForm({ step, path, set, problems }: KindProps<"askDec
   const { t } = useTranslation();
   const b = useBuilder();
   const task = useFieldProblem(problems, "taskKey");
+  // «whoRole» (un ruolo in una generale) sta sotto lo stesso campo, come in «Avvisa».
+  const who = useFieldProblem(
+    problems.map((p) => (p.field === "whoRole" ? { ...p, field: "who" } : p)),
+    "who",
+  );
   const keys = keysByOrigin(b, availableFields(b.flow, path, b.sources, b.customFields));
   const setOption = (i: number, v: string) => set({ options: step.options.map((o, j) => (j === i ? v : o)) });
   return (
@@ -146,7 +177,8 @@ export function AskDecisionForm({ step, path, set, problems }: KindProps<"askDec
         {task.error}
       </Field>
       <Field label={t("automations.builder.panel.decision.who")} required>
-        <PersonOrRole label={t("automations.builder.panel.decision.who")} path={path} value={step.who} onChange={(who) => set({ who })} />
+        <PersonOrRole label={t("automations.builder.panel.decision.who")} path={path} value={step.who} onChange={(next) => set({ who: next })} />
+        {who.error}
         <Note>{t("automations.builder.panel.decision.whoNote")}</Note>
       </Field>
       <TextField
@@ -192,6 +224,7 @@ export function RecordDecisionForm({ step, path, set, problems }: KindProps<"rec
   const b = useBuilder();
   const keys = keysByOrigin(b, availableFields(b.flow, path, b.sources, b.customFields));
   const claude = useFieldProblem(problems, "claude");
+  const task = useFieldProblem(problems, "taskKey");
   const decided = step.decidedBy;
   return (
     <Section title={t("automations.builder.panel.what")}>
@@ -207,6 +240,7 @@ export function RecordDecisionForm({ step, path, set, problems }: KindProps<"rec
           none={t("automations.builder.panel.decision.noTask")}
           onChange={(taskKey) => set({ taskKey })}
         />
+        {task.error}
       </Field>
       <Field label={t("automations.builder.panel.decision.decidedBy")}>
         <select
@@ -231,11 +265,16 @@ export function UpdateTaskForm({ step, path, set, problems }: KindProps<"updateT
   const { t } = useTranslation();
   const b = useBuilder();
   const task = useFieldProblem(problems, "taskKey");
+  const changes = useFieldProblem(problems, "changes");
+  const project = useFieldProblem(problems, "project");
   const keys = keysByOrigin(b, availableFields(b.flow, path, b.sources, b.customFields));
   const statuses = useProjectStatuses(b.automation.projectId ?? "").data ?? [];
-  const fields = Object.values(b.projectRefs.fieldsByType)
-    .flat()
-    .filter((f, i, all) => f.type !== "table" && all.findIndex((x) => x.key === f.key) === i);
+  // Review 12: i campi del tipo della task se è noto; se no quelli di tutti i tipi (per chiave),
+  // e all'esecuzione un campo che il tipo della task non ha fa fallire il passo (`unknownTaskField`).
+  const type = step.taskKey ? knownTaskType(b.flow, path, step.taskKey) : null;
+  const fields = (type ? (b.projectRefs.fieldsByType[type] ?? []) : Object.values(b.projectRefs.fieldsByType).flat()).filter(
+    (f, i, all) => f.type !== "table" && all.findIndex((x) => x.key === f.key) === i,
+  );
   const withInit = (key: string, next: FieldInit | null): FieldInit[] => [...(step.fields ?? []).filter((x) => x.key !== key), ...(next ? [next] : [])];
   return (
     <Section title={t("automations.builder.panel.what")}>
@@ -284,6 +323,8 @@ export function UpdateTaskForm({ step, path, set, problems }: KindProps<"updateT
           </div>
         </Field>
       )}
+      {changes.error}
+      {project.error}
       <Note>{t("automations.builder.panel.decision.updateNote")}</Note>
     </Section>
   );

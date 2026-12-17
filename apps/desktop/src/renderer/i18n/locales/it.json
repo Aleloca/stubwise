@@ -8186,7 +8186,11 @@
         "cancelledBy": "Annullata da {{who}} il {{date}}",
         "stays": "Quello che era già stato creato resta."
       },
-      "remember": "Ricorda per {{client}}"
+      "remember": "Ricorda per {{client}}",
+      "mustDecide_one": "{{who}} deve decidere · {{count}} giorno",
+      "mustDecide_other": "{{who}} deve decidere · {{count}} giorni",
+      "waitingDecision_one": "In attesa di una decisione · {{count}} giorno",
+      "waitingDecision_other": "In attesa di una decisione · {{count}} giorni"
     },
     "preview": {
       "from": "Da",
@@ -8323,7 +8327,15 @@
       "replyReceivedOn": "Risposta ricevuta il {{date}}",
       "replyInMailbox": "La risposta è nella casella di {{owner}}",
       "reasonHidden": "La motivazione di Claude cita un'email che non vedi: resta al proprietario della casella.",
-      "hiddenRun": "Ha avviato un'automazione che non vedi"
+      "hiddenRun": "Ha avviato un'automazione che non vedi",
+      "waitingDecision": "In attesa che {{who}} decida",
+      "waitingDecisionAny": "In attesa di una decisione",
+      "found": "Trovata",
+      "foundNone": "Nessuna task trovata",
+      "decided": "{{who}} ha deciso «{{answer}}»",
+      "decisionWithdrawn": "La decisione è stata ritirata",
+      "recordedDecision": "Registrata la decisione «{{title}}»",
+      "updatedTask": "Aggiornata la task"
     },
     "notVisible": {
       "automation": "Questa automazione non esiste o non puoi vederla.",
@@ -8727,7 +8739,9 @@
         "taskKey": "Incompleto: scegli la task",
         "question": "Incompleto: scrivi la domanda",
         "decision": "Incompleto: scrivi la decisione",
-        "changes": "Incompleto: scegli almeno una cosa da cambiare"
+        "changes": "Incompleto: scegli almeno una cosa da cambiare",
+        "whoDecides": "Incompleto: scegli chi decide",
+        "whoRoleDecides": "Un'automazione generale non ha un progetto: scegli una persona che decide"
       },
       "short": {
         "incomplete": "Incompleto",
@@ -8742,7 +8756,10 @@
         "department_cant_see": "Nessuno del reparto vede il progetto",
         "departmentCantSee": "Nessuno di {{name}} vede {{code}}",
         "not_available": "In arrivo",
-        "untrusted_target": "Chiede prima: sceglie Claude a chi"
+        "untrusted_target": "Chiede prima: sceglie Claude a chi",
+        "project_only": "Solo in un progetto",
+        "claude_in_decision": "Dati scritti da Claude",
+        "bad_name": "Nome non valido"
       },
       "problem": {
         "unavailable": "{{label}} non è disponibile qui",
@@ -8769,7 +8786,8 @@
           "loop": "«{{name}}» è l'elemento di un «Per ogni»: scegli un altro nome.",
           "claude": "«{{name}}» è già un campo di un passo di Claude: scegli un altro nome.",
           "taken": "Un altro passo usa già il nome «{{name}}»."
-        }
+        },
+        "projectOnlyStep": "Questo passo vale solo in un'automazione di un progetto."
       },
       "panel": {
         "inside": "Dentro: {{trail}}",
@@ -9210,7 +9228,8 @@
           "pending": "Non ancora raggiunto",
           "notTaken": "Ramo non preso",
           "skipped": "Saltato",
-          "filteredOut": "Non partirebbe"
+          "filteredOut": "Non partirebbe",
+          "waitingDecision": "In attesa di una decisione"
         },
         "data": "I dati dell'esempio",
         "empty": "(vuoto)",
@@ -9326,7 +9345,12 @@
         },
         "noProjects": "Non vedi nessun progetto che il proprietario potrebbe scegliere, quindi la prova non può andare avanti da qui. Un'esecuzione vera aspetterebbe che il proprietario ne scelga uno.",
         "connectMailbox": "Collega una casella prima di accenderla",
-        "seeWhereItStops": "Vedi dove si ferma"
+        "seeWhereItStops": "Vedi dove si ferma",
+        "decision": "Un'esecuzione vera si fermerebbe qui finché {{name}} non decide: «{{question}}». Aspetta senza scadenza.",
+        "answerAs": "Rispondi «{{option}}» nella prova",
+        "answerText": "Risposta",
+        "useAnswer": "Usa questa risposta nella prova",
+        "withdraw": "Ritirala nella prova"
       },
       "summary": {
         "label": "Cosa farebbe",

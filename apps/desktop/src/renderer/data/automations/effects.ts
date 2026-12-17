@@ -1,4 +1,4 @@
-import type { CustomFieldValue, EffectRequest } from "@stubwise/shared";
+import type { CustomFieldValue, EffectRequest, FindPlan, FoundTask } from "@stubwise/shared";
 import {
   askDecisionAs,
   automationLinksRefusal,
@@ -293,25 +293,27 @@ function startAutomation(eff: ActionEffect, env: EffectEnv, owner: string) {
 
 // --- Sviluppo prodotti, fetta 4.2: trova, chiedi e registra una decisione, aggiorna (D9–D12) ---
 
-/** «Trova task» (D9): le task del progetto che il proprietario vede, nel traguardo e del tipo, in ordine di numero. */
+/** Le task che «trova task» trova (D9): del progetto che il proprietario vede, nel traguardo e del tipo, in ordine di numero. Anche la prova. */
+export function foundTasksFor(owner: string, plan: FindPlan): FoundTask[] {
+  if (!visibleProjectIds(owner).has(plan.projectId)) return [];
+  return state.tasks
+    .filter(
+      (t) =>
+        t.projectId === plan.projectId &&
+        (!plan.milestoneId || t.milestoneId === plan.milestoneId) &&
+        (!plan.taskTypeId || t.taskTypeId === plan.taskTypeId) &&
+        (!plan.openOnly || familyOf(t) !== "closed"),
+    )
+    // In ordine di numero: il numero è la coda del codice (`ACQ-12`).
+    .sort((a, b) => Number(a.code.split("-").at(-1)) - Number(b.code.split("-").at(-1)))
+    .map((t) => taskOutputs(t.id) as FoundTask);
+}
+
+/** «Trova task» (D9). */
 function findTask(eff: ActionEffect, env: EffectEnv, owner: string) {
   const p = planFindTask(eff, env.automation, owner);
   if (!p.ok) return p.outcome;
-  const { plan } = p;
-  const found = visibleProjectIds(owner).has(plan.projectId)
-    ? state.tasks
-        .filter(
-          (t) =>
-            t.projectId === plan.projectId &&
-            (!plan.milestoneId || t.milestoneId === plan.milestoneId) &&
-            (!plan.taskTypeId || t.taskTypeId === plan.taskTypeId) &&
-            (!plan.openOnly || familyOf(t) !== "closed"),
-        )
-        // In ordine di numero: il numero è la coda del codice (`ACQ-12`).
-        .sort((a, b) => Number(a.code.split("-").at(-1)) - Number(b.code.split("-").at(-1)))
-        .map((t) => taskOutputs(t.id) as ReturnType<typeof taskOutputs> & { id: string; codice: string; titolo: string; inizio: string; scadenza: string; "traguardo.id": string })
-    : [];
-  return findOutcome(found, plan.projectId);
+  return findOutcome(foundTasksFor(owner, p.plan), p.plan.projectId);
 }
 
 /** «Chiedi una decisione» (D10): la richiesta porta l'esecuzione; il motore poi la aspetta. */
@@ -350,11 +352,15 @@ function updateTask(eff: ActionEffect, env: EffectEnv, owner: string) {
   const values = planNewTaskValues(
     { projectId: task.projectId, type: task.type, taskTypeId: task.taskTypeId ?? null },
     plan.fields.map((f) => ({ key: f.key, value: f.value as CustomFieldValue })),
+    task,
   );
   if (!values.ok) {
     const key = values.key ?? "";
     return failed("invalid_input", { code: "badFieldValue", params: { key } }, `Il valore per «${key}» non va bene per il campo (${values.error}).`);
   }
+  // Review 13: come «crea task», i segnali delle automazioni partono dopo i valori
+  // (il server scrive task e valori in una transazione, e l'evento li vede insieme).
+  const held = holdAutomationSignals();
   try {
     updateTaskAs(owner, plan.taskId, {
       ...(plan.statusId ? { statusId: plan.statusId } : {}),
@@ -363,6 +369,7 @@ function updateTask(eff: ActionEffect, env: EffectEnv, owner: string) {
       ...(plan.dueDate ? { dueDate: plan.dueDate } : {}),
     });
   } catch (error) {
+    held.discard();
     const e = error as { code?: string; blockerId?: string };
     if (e.code === "blocked_by_open") {
       // Il bloccante si nomina solo se il proprietario lo vede (D8 della fetta 2).
@@ -375,6 +382,7 @@ function updateTask(eff: ActionEffect, env: EffectEnv, owner: string) {
     throw error;
   }
   values.commit(owner, task);
+  held.release();
   return done([task.code], plan.projectId, plan.reason);
 }
 

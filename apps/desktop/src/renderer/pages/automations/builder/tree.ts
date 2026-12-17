@@ -408,6 +408,29 @@ export function refsOf(step: Step): string[] {
     case "repeatUntil":
       conditionRefs(step.until, out);
       break;
+    // Sviluppo prodotti, fetta 4.2 (review 10): le chiavi, le persone dai dati, i modelli, le date e i campi.
+    case "findTask":
+      if (step.milestoneKey) out.push(step.milestoneKey);
+      break;
+    case "askDecision":
+      if (step.taskKey) out.push(step.taskKey);
+      if ("personRef" in step.who && step.who.personRef) out.push(step.who.personRef);
+      text(step.question, ...step.options);
+      break;
+    case "recordDecision":
+      text(step.title, step.decision, step.context, step.consequences);
+      if (step.taskKey) out.push(step.taskKey);
+      if (step.decidedBy && "personRef" in step.decidedBy && step.decidedBy.personRef) out.push(step.decidedBy.personRef);
+      break;
+    case "updateTask":
+      if (step.taskKey) out.push(step.taskKey);
+      if (step.assignee && "personRef" in step.assignee && step.assignee.personRef) out.push(step.assignee.personRef);
+      for (const r of [step.startDate, step.dueDate]) if (r && r.from !== "now") out.push(r.from);
+      for (const f of step.fields ?? []) {
+        if ("value" in f) text(f.value);
+        else if ("personRef" in f.person) out.push(f.person.personRef);
+      }
+      break;
   }
   if ("project" in step && step.project.mode === "from_client" && step.project.clientRef)
     out.push(step.project.clientRef);

@@ -17,7 +17,7 @@ import type { MailDraftInput } from "../mail/compose";
 import { checkSendNow } from "../mail/send";
 import { PEOPLE } from "../seed/people";
 import { isLiveTaskTypeOf } from "../projectSettings/taskTypeRefs";
-import { state, visibleProjectIds } from "../store";
+import { isFullAdmin, state, visibleProjectIds } from "../store";
 import type { Automation } from "../types";
 import {
   canManageAutomation,
@@ -82,7 +82,9 @@ export const storeWorld: PlanWorld = {
   },
   canDecideOn: (personId, taskId) => {
     const t = state.tasksById.get(taskId);
-    return !!t && state.projectsById.get(t.projectId)?.memberIds.includes(personId) === true && visibleProjectIds(personId).has(t.projectId);
+    // Review 14: il full admin è membro implicito di ogni progetto, come nel worker (`canDecideOn`).
+    const member = state.projectsById.get(t?.projectId ?? "")?.memberIds.includes(personId) === true || isFullAdmin(personId);
+    return !!t && member && visibleProjectIds(personId).has(t.projectId);
   },
   checkAskDecision: (owner, projectId) => checkAskDecision(owner, projectId),
   checkRecordDecision: (owner, projectId) => checkRecordDecision(owner, projectId),

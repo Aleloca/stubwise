@@ -14,7 +14,7 @@ import {
   FailurePreview,
   TaskPreview,
 } from "../previews/Previews";
-import { ApprovalStop, EventStop, ProjectStop } from "./StopActions";
+import { ApprovalStop, DecisionStop, EventStop, ProjectStop } from "./StopActions";
 import { EndSummary } from "./Summary";
 
 // Il pannello dell'anteprima (shape automation-test §3 e §5): al posto del
@@ -95,7 +95,9 @@ function stateWords(mark: Mark, sim: SimulationView, t: (k: string) => string) {
     return t(
       k === "approval"
         ? "automations.test.panel.state.waitingApproval"
-        : k === "project"
+        : k === "decision"
+          ? "automations.test.panel.state.waitingDecision"
+          : k === "project"
           ? "automations.test.panel.state.project"
           : "automations.test.panel.state.waiting",
     );
@@ -173,6 +175,7 @@ function StepBody({ step, path, mark }: { step: Step; path: string; mark: Mark }
         />
       );
     if (w?.kind === "project" && w.path === path) return <ProjectStop waiting={w} />;
+    if (w?.kind === "decision" && w.path === path) return <DecisionStop key={path} waiting={w} />;
     if (w?.kind === "event" && w.path === path) {
       const wf = w.wait;
       const days = "days" in wf ? wf.days : wf.maxDays;

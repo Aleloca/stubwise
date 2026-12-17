@@ -1103,7 +1103,8 @@ export function askDecisionAs(
   const task = taskFor(me, input.taskId);
   need(me, "tickets.comment", task.projectId);
   if (!input.question.trim()) throw invalid("question");
-  if (!state.projectsById.get(task.projectId)!.memberIds.includes(input.askedOfId)) {
+  // Il full admin è membro implicito di ogni progetto (review 14 della 4.2).
+  if (!state.projectsById.get(task.projectId)!.memberIds.includes(input.askedOfId) && !isFullAdmin(input.askedOfId)) {
     throw invalid("askedOfId");
   }
   if (
