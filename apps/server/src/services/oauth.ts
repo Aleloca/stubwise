@@ -362,17 +362,7 @@ export async function revokeToken(db: Db, creds: ClientCredentials | null, token
 /* Revoche dalla sicurezza e dalla persona                             */
 /* ------------------------------------------------------------------ */
 
-/**
- * Reset e cambio della password, azzeramento del secondo fattore: i token OAuth
- * della persona cadono e i codici aperti spariscono (un codice emesso con la
- * password di prima non diventa un token dopo). Il CONSENSO resta: rientrando
- * nell'app non si rivede la schermata.
- */
-export async function revokeUserOAuthTokens(tx: Db | Tx, userId: string): Promise<void> {
-  const grants = tx.select({ id: oauthGrants.id }).from(oauthGrants).where(eq(oauthGrants.userId, userId));
-  await tx.update(oauthTokens).set({ revokedAt: new Date() }).where(and(inArray(oauthTokens.grantId, grants), isNull(oauthTokens.revokedAt)));
-  await tx.delete(oauthCodes).where(eq(oauthCodes.userId, userId));
-}
+export { revokeUserOAuthTokens } from "./oauth-revoke.js";
 
 async function revokeGrantRows(tx: Tx, grantIds: readonly string[]): Promise<void> {
   if (grantIds.length === 0) return;

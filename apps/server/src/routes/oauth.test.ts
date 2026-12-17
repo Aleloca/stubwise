@@ -6,6 +6,9 @@ import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { buildApp } from "../app.js";
 import { addMember, createUserWithPat, createUserWithSession, fullSessionCookie, partialSessionCookie, seedUsers, type SeededUsers } from "../test/fixtures.js";
 import { resetApiKeyRateLimits } from "../auth/api-key-rate-limit.js";
+import { resetSecondFactor } from "../auth/second-factor/reset.js";
+import { deactivateUser } from "../services/user-deactivation.js";
+import { revokeMobilePats } from "./pat.js";
 
 // «Accedi con Stubwise» (fetta 6, task 10): il flusso OAuth da cima a fondo —
 // registrazione dell'app, consenso (riconferma solo al primo), codice monouso,
@@ -323,5 +326,45 @@ describe("le app collegate della persona e l'amministrazione", () => {
     const reg = await registerApp([a]);
     await authorizeCode(cookie, reg.clientId, pkce().challenge);
     expect(await t.db.select().from(oauthCodes).where(eq(oauthCodes.userId, u!.id))).toHaveLength(1);
+  });
+});
+
+describe("le revoche dalla sicurezza (task 11)", () => {
+  async function connectedPerson() {
+    const [u] = await t.db.insert(users).values({ email: `r-${randomBytes(3).toString("hex")}@example.com`, passwordHash: "x", role: "member" }).returning();
+    await addMember(app, a, u!.id, "developer");
+    const cookie = await fullSessionCookie(app, u!.id);
+    const { reg, tokens } = await connect(cookie, [a]);
+    // Un codice ancora aperto, emesso «con la password di prima».
+    await authorizeCode(cookie, reg.clientId, pkce().challenge);
+    return { user: u!, reg, tokens };
+  }
+  async function expectSignedOut(p: Awaited<ReturnType<typeof connectedPerson>>) {
+    expect((await projectsWith(p.tokens.access_token)).status).toBe(401);
+    expect((await token({ grant_type: "refresh_token", refresh_token: p.tokens.refresh_token }, basic(p.reg.clientId, p.reg.clientSecret))).statusCode).toBe(400);
+    expect(await t.db.select().from(oauthCodes).where(eq(oauthCodes.userId, p.user.id))).toHaveLength(0);
+  }
+  const grantLive = async (p: Awaited<ReturnType<typeof connectedPerson>>) =>
+    (await t.db.select().from(oauthGrants).where(and(eq(oauthGrants.userId, p.user.id), eq(oauthGrants.appId, p.reg.id))))[0]!.revokedAt === null;
+
+  it("reset e cambio della password (revokeMobilePats): token e codici cadono, il consenso resta", async () => {
+    const p = await connectedPerson();
+    await revokeMobilePats(t.db, p.user.id);
+    await expectSignedOut(p);
+    expect(await grantLive(p)).toBe(true);
+  });
+
+  it("azzeramento del secondo fattore: token e codici cadono", async () => {
+    const p = await connectedPerson();
+    await resetSecondFactor(t.db, { id: p.user.id, email: p.user.email }, { id: seeded.adminId, email: "admin@example.com" });
+    await expectSignedOut(p);
+  });
+
+  it("disattivazione: token e codici cadono, e una riattivazione non li fa rivivere", async () => {
+    const p = await connectedPerson();
+    const [admin] = await t.db.select().from(users).where(eq(users.id, seeded.adminId));
+    await deactivateUser(t.db, { id: admin!.id, email: admin!.email }, p.user.id);
+    await t.db.update(users).set({ deactivatedAt: null }).where(eq(users.id, p.user.id));
+    await expectSignedOut(p);
   });
 });
