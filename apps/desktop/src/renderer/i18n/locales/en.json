@@ -8913,7 +8913,8 @@
           "unchanged": "Unchanged",
           "assigneeKind": "Assignee: unchanged or a new one",
           "change": "Change",
-          "updateNote": "Empty fields stay as they are. A task blocked by an open one can't be closed."
+          "updateNote": "Empty fields stay as they are. A task blocked by an open one can't be closed.",
+          "otherTypeField": "A value for “{{key}}”, a field this task's type doesn't have"
         }
       },
       "where": {

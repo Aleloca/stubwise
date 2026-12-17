@@ -130,6 +130,26 @@ describe("Sviluppo prodotti, fetta 4.2 nel costruttore", () => {
     expect(within(panel).queryByLabelText("Copy words")).toBeNull();
   });
 
+  it("«Aggiorna task»: un valore di un campo di un altro tipo si vede e si toglie (ritocco dopo la #225)", async () => {
+    const brief = state.customFieldGroups.find((g) => g.id === "cfg-mkx-brief")!;
+    state.customFieldGroups.push({ ...brief, id: "cfg-mkx-creative", name: "Creative", taskTypeId: "ptt-mkx-creative" });
+    const budget = state.customFields.find((f) => f.id === "cf-mkx-budget")!;
+    state.customFields.push({ ...budget, id: "cf-mkx-copy", groupId: "cfg-mkx-creative", key: "copy_words", label: "Copy words", type: "text", config: {} });
+    const a = await open(
+      [
+        { id: "f", kind: "findTask", milestoneKey: null, taskTypeId: "ptt-mkx-brief", openOnly: true, as: "fase", approval: AUTO },
+        { id: "u", kind: "updateTask", taskKey: "fase.id", statusId: null, fields: [{ key: "copy_words", value: "300" }], approval: AUTO },
+      ],
+      "u",
+    );
+    const panel = await screen.findByRole("region", { name: "What it does" });
+    const row = within(panel).getByText(/A value for “copy_words”, a field this task's type doesn't have/).parentElement!;
+    fireEvent.click(within(row).getByRole("button", { name: "Remove" }));
+    await settle();
+    expect(savedStep(a.id, 1)).toMatchObject({ fields: [] });
+    expect(within(panel).queryByText(/copy_words/)).toBeNull();
+  });
+
   it("«Registra decisione» con un campo di Claude: `claude_in_decision` fra i problemi", async () => {
     const claude: Step = {
       id: "cl",

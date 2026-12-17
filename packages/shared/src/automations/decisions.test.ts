@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { advance, initialState, type EngineState, type EngineStep, type LogRow } from "./engine.js";
 import { availableFields } from "./fields.js";
 import { restoreState } from "./restore.js";
-import { untrustedTargets } from "./taint.js";
+import { taintedKeys, untrustedTargets } from "./taint.js";
 import type { AutomationFlow, Step } from "./types.js";
 import { validateFlow, type ValidateContext } from "./validate.js";
 
@@ -245,8 +245,53 @@ describe("validazione dei passi nuovi", () => {
     });
 
     it("passato da «crea task» dentro il ramo di Claude, e a catena da due passi", () => {
-      const second = mk({ id: "ct2", as: "y", parentKey: "x.id" });
+      const second = mk({ id: "ct2", as: "y", title: "Segue {{x.titolo}}" });
       expect(codes([claude([mk({ title: "{{sintesi}}" }), second, rec({ context: "{{y.titolo}}" })])])).toContain("claude_in_decision");
+    });
+
+    // Ritocco dopo la #225: una SCELTA di Claude non scrive dati di Claude, li
+    // rende non fidati: il testo del registro che li cita chiede l'approvazione.
+    describe("una scelta di Claude rende i dati non fidati, non di Claude", () => {
+      const c = claude([]) as Extract<Step, { kind: "claude" }>;
+      const picks = {
+        ...c,
+        fields: [...c.fields, { key: "chi", label: "Chi", type: "person" as const }, { key: "quale", label: "Quale", type: "text" as const }],
+      };
+      const all = (steps: Step[]) => validateFlow({ ...flow2, steps }, ctx);
+      const flagged = (steps: Step[]) => all(steps).filter((i) => i.code === "untrusted_target").map((i) => i.path);
+
+      it.each([
+        ["chi decide", { ...ask, who: { personRef: "chi" } }],
+        ["la task", { ...ask, taskKey: "quale" }],
+      ] as const)("«chiedi una decisione»: %s", (_, step) => {
+        const steps = [picks, step as Step, rec({ decision: "{{decisione.risposta}}" })];
+        expect(codes(steps)).not.toContain("claude_in_decision");
+        expect(flagged(steps)).toEqual(["2"]);
+        const approved = rec({ decision: "{{decisione.risposta}}", approval: { mode: "ask", who: { owner: true } } });
+        expect(codes([picks, step as Step, approved])).not.toContain("untrusted_target");
+      });
+
+      it("«crea task»: l'incaricato e il padre, anche a catena", () => {
+        const byAssignee = [picks, mk({ assignee: { personRef: "chi" } }), rec({ decision: "{{x.titolo}}" })];
+        expect(codes(byAssignee)).not.toContain("claude_in_decision");
+        expect(flagged(byAssignee)).toEqual(["2"]);
+        const chain = [picks, mk({ parentKey: "quale" }), mk({ id: "ct2", as: "y", parentKey: "x.id" }), rec({ context: "{{y.titolo}}" })];
+        expect(codes(chain)).not.toContain("claude_in_decision");
+        expect(flagged(chain)).toEqual(["3"]);
+      });
+
+      it("«trova task» in un traguardo scelto da Claude", () => {
+        const steps = [picks, { ...find, milestoneKey: "quale" } as Step, rec({ decision: "{{fase.titolo}}" })];
+        expect(flagged(steps)).toEqual(["2"]);
+      });
+
+      it("i dati scelti da Claude non sono «da fuori»: non li nasconde a chi guarda la run", () => {
+        expect(taintedKeys({ ...flow2, steps: [picks, { ...ask, who: { personRef: "chi" } } as Step] }, [])).not.toContain("decisione");
+      });
+
+      it("chi decide dal flusso e testi fissi: niente da approvare", () => {
+        expect(flagged([picks, ask, rec({ decision: "{{decisione.risposta}}" })])).toEqual([]);
+      });
     });
 
     it("passato da «chiedi una decisione»: una domanda o un'opzione di Claude rende di Claude la risposta", () => {

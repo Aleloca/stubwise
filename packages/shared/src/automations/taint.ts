@@ -86,6 +86,8 @@ export function taintedKeys(flow: AutomationFlow, sources: AutomationSource[], o
 function taint(flow: AutomationFlow, sources: AutomationSource[], opts: TaintOptions = {}) {
   const keys = untrustedBase(flow, sources, opts);
   const derived = new Set<string>();
+  const claude = new Set<string>();
+  const picked = new Set<string>();
   // Fino al punto fisso: un passo di Claude può leggere ciò che un altro ricava.
   for (let changed = true; changed; ) {
     changed = false;
@@ -125,9 +127,32 @@ function taint(flow: AutomationFlow, sources: AutomationSource[], opts: TaintOpt
         keys.add(through.root);
         changed = true;
       }
+      // Ritocco dopo la #225: una SCELTA di Claude (chi decide, la task,
+      // l'incaricato, il padre, il traguardo di «trova task»), anche da dati
+      // fidati, non scrive dati di Claude (`claude_in_decision` guarda solo i
+      // testi) ma li rende non fidati per i testi del registro e delle domande:
+      // citarli chiede l'approvazione. Un insieme a sé (`picked`), non in `all`:
+      // non viene da fuori, e non nasconde niente a chi guarda una run.
+      if (step.kind === "claude") for (const k of keysOf(step.fields)) claude.add(k);
+      if (step.kind === "forEach" && isTainted(claude, step.list) && !claude.has(step.as)) {
+        claude.add(step.as);
+        changed = true;
+      }
+      if (through && !claude.has(through.root) && through.texts.some((k) => isTainted(claude, k))) {
+        claude.add(through.root);
+        changed = true;
+      }
+      if (
+        through &&
+        !picked.has(through.root) &&
+        (through.picks.some((k) => isTainted(claude, k)) || through.refs.some((k) => isTainted(picked, k)))
+      ) {
+        picked.add(through.root);
+        changed = true;
+      }
     });
   }
-  return { all: keys, derived };
+  return { all: keys, derived, picked };
 }
 
 const TOKEN = /\{\{\s*([^}]+?)\s*\}\}/g;
@@ -187,10 +212,11 @@ export function untrustedTargets(
   sources: AutomationSource[],
   opts: TaintOptions = {},
 ): { stepId: string; path: string; approved: boolean }[] {
-  const { derived: keys, all } = taint(flow, sources, opts);
+  const { derived: keys, all, picked } = taint(flow, sources, opts);
+  const forTexts = new Set([...all, ...picked]);
   const out: { stepId: string; path: string; approved: boolean }[] = [];
   visitSteps(flow.steps, (step, path) => {
-    if (picksWithTainted(step, keys, all))
+    if (picksWithTainted(step, keys, forTexts))
       out.push({
         stepId: step.id,
         path,

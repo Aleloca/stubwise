@@ -8913,7 +8913,8 @@
           "unchanged": "Invariato",
           "assigneeKind": "Incaricato: invariato o uno nuovo",
           "change": "Cambia",
-          "updateNote": "I campi vuoti restano come sono. Una task bloccata da una aperta non si chiude."
+          "updateNote": "I campi vuoti restano come sono. Una task bloccata da una aperta non si chiude.",
+          "otherTypeField": "Un valore per «{{key}}», un campo non di questo tipo"
         }
       },
       "where": {

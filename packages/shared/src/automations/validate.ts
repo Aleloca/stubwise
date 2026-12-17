@@ -550,19 +550,20 @@ function checkNoClaude(step: Extract<Step, { kind: "recordDecision" }>, path: st
   const isClaude = (r: string) => fromClaude.some((k) => under(r, k));
   // Fino al punto fisso (review PR #225, I2): gli elementi dei «per ogni» su un
   // elenco di Claude (un ciclo nel ciclo segue la catena), e i dati di un passo
-  // che ne legge uno — «crea task» con un titolo di Claude, una domanda con
-  // un'opzione di Claude: per essere conservativi, TUTTI i suoi dati sono di
-  // Claude. «Trova task» no: i dati della task trovata vengono dal database,
-  // scritti da persone; se il traguardo viene da un dato non fidato sono non
-  // fidati, e il testo che li cita chiede l'approvazione (la tinta).
+  // che ci SCRIVE un testo di Claude — «crea task» con un titolo di Claude, una
+  // domanda con un'opzione di Claude: per essere conservativi, TUTTI i suoi
+  // dati sono di Claude. Una SCELTA di Claude (chi decide, la task, l'incaricato,
+  // il padre, il traguardo di «trova task») no: i dati restano scritti da
+  // persone o dal database, ma non fidati, e il testo che li cita chiede
+  // l'approvazione (la tinta, `untrusted_target`).
   for (let changed = true; changed; ) {
     changed = false;
     for (const s of context) {
       let root: string | null = null;
       if (s.kind === "forEach" && !blank(s.as) && isClaude(s.list)) root = s.as;
-      else if (s.kind !== "findTask") {
+      else {
         const p = passThrough(s);
-        if (p && p.refs.some(isClaude)) root = p.root;
+        if (p && p.texts.some(isClaude)) root = p.root;
       }
       if (root !== null && !fromClaude.includes(root)) {
         fromClaude.push(root);
