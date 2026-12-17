@@ -1,6 +1,6 @@
 import { hiddenFor } from "../services/people-known.js";
 import { queuePauseOf } from "../services/instance-status.js";
-import { automationRunInputs, automationRunLog, automationRuns, automations, automationVersions, googleAccounts, projects, type Db } from "@stubwise/db";
+import { automationRunInputs, automationRunLog, automationRuns, automations, automationVersions, currentOAuthScope, googleAccounts, projects, type Db } from "@stubwise/db";
 import { approversFor, loadPlanWorld } from "@stubwise/notifications";
 import {
   approvalProjectOf,
@@ -167,7 +167,9 @@ export async function runRowOf(db: Db, viewer: Viewer, r: RunRecord, a: Automati
   const mailBox = r.mailOriginAccountId ?? r.mailboxAccountId;
   const [box] = mailBox ? await db.select({ userId: googleAccounts.userId }).from(googleAccounts).where(eq(googleAccounts.id, mailBox)) : [];
   const mailOwner = mailBox ? (box?.userId ?? null) : a.ownerId;
-  if (viewer.id !== mailOwner) hideReplies(run, opts.decider !== true);
+  // «Accedi con Stubwise» (D10): col token di un'app nemmeno il proprietario legge la posta.
+  const readsMail = viewer.id === mailOwner && currentOAuthScope() === null;
+  if (!readsMail) hideReplies(run, opts.decider !== true);
   // R-J13 (area 7, F2, la regola di `viewRun` del prototipo): di un'esecuzione
   // partita da un'email solo il proprietario vede mittente, oggetto e testo.
   // Gli altri leggono l'evento vuoto con `mailHidden`, il titolo col solo nome
@@ -179,7 +181,7 @@ export async function runRowOf(db: Db, viewer: Viewer, r: RunRecord, a: Automati
   // motivazione e i campi della riga di Claude, le stesse chiavi in `vars`, ogni
   // eco dei loro valori nelle righe dopo, nel titolo e nell'anteprima, e
   // l'uscita rifiutata di un `unknown_outcome`.
-  if (viewer.id !== mailOwner && run.log.some((e) => e.kind === "claude")) {
+  if (!readsMail && run.log.some((e) => e.kind === "claude")) {
     const flow = await flowOfRun(db, r);
     if (flow) {
       // F4: i campi di una sorgente (il webhook in arrivo) sono tinti come gli altri dati di fuori.
@@ -234,7 +236,7 @@ export async function runRowOf(db: Db, viewer: Viewer, r: RunRecord, a: Automati
       }
     }
   }
-  if (viewer.id !== mailOwner && run.event && typeof run.event === "object" && "email" in run.event) {
+  if (!readsMail && run.event && typeof run.event === "object" && "email" in run.event) {
     const hidden = { email: { mittente: "", oggetto: "", testo: "" } };
     run.event = hidden;
     run.title = a.name;

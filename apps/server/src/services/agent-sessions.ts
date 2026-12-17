@@ -23,8 +23,7 @@ import {
   repositories,
   tickets,
   users,
-  type Db,
-} from "@stubwise/db";
+  type Db, currentOAuthScope } from "@stubwise/db";
 import { t } from "@stubwise/i18n";
 import { actorAllows, aiBudgetState, stateAllows } from "@stubwise/notifications";
 import {
@@ -100,6 +99,10 @@ async function sessionPermissions(
 ): Promise<ReadonlySet<ProjectPermission> | null> {
   const projectId = await agentSessionProjectId(db, id);
   if (projectId === null) {
+    // «Accedi con Stubwise» (D10): una sessione senza progetto (la posta) non
+    // esiste per il token di un'app. Dal contesto, non dall'attore, che i
+    // chiamanti a volte ricostruiscono ridotto.
+    if (currentOAuthScope() !== null) return null;
     return viewer.instancePermissions.has("instance.full_admin")
       ? ALL_PROJECT_PERMISSIONS
       : NO_PROJECT_PERMISSIONS;
@@ -767,7 +770,8 @@ export async function listAgentSessions(
     const open = inProjects(sessionProjectSql, readable);
     if (open) conditions.push(open);
   } else {
-    const allowed: SQL[] = [isNull(sessionProjectSql)];
+    // «Accedi con Stubwise» (D10): col token di un'app, niente sessioni senza progetto.
+    const allowed: SQL[] = currentOAuthScope() !== null ? [sql`false`] : [isNull(sessionProjectSql)];
     if (readable.length > 0) allowed.push(inArray(sessionProjectSql, [...readable]));
     if (isAllProjects(refineReadable)) {
       allowed.push(and(eq(agentSessions.kind, "backlog_refine"), inProjects(sessionProjectSql, refineReadable))!);

@@ -37,6 +37,7 @@ import { hasConfirmedTotp } from "./second-factor/totp.js";
 import { requireAuth, type SessionStage, type SessionUser } from "./session.js";
 import { takeApiKeyRequest } from "./api-key-rate-limit.js";
 import { isPublicRoute } from "../api/public-surface.js";
+import { oauthRouteRefusal } from "./oauth-routes.js";
 
 /**
  * Risolve il progetto a cui appartiene la risorsa di una richiesta (dai
@@ -583,8 +584,11 @@ export async function accessPreHandler(
       await apiError(reply, 429, "rate_limited", "Too many requests for this app");
       return;
     }
-    if (!isPublicRoute(request.routeOptions.config)) {
-      await apiError(reply, 403, "oauth_not_allowed", "This route is not available to external apps");
+    // Fail-closed (D10, D11): la superficie pubblica, e delle rotte `user` solo
+    // quelle classificate come permesse (`oauth-routes.ts`).
+    const refusal = oauthRouteRefusal(request.method, request.routeOptions.url ?? "", request.routeOptions.config);
+    if (refusal) {
+      await apiError(reply, 403, refusal.code, refusal.message);
       return;
     }
   }

@@ -1,7 +1,14 @@
 import { randomUUID } from "node:crypto";
 import {
+  agentSessionEvents,
+  agentSessions,
   backlogItems,
   comments,
+  driveFolderLinks,
+  environmentServers,
+  projectEnvironments,
+  servers,
+  taskFilters,
   personalAccessTokens,
   decisionRequests,
   milestones,
@@ -12,7 +19,7 @@ import {
   tickets,
   users,
 } from "@stubwise/db";
-import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
+import { seedEmailMessage, seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { asc, eq, inArray } from "drizzle-orm";
 import type { FastifyRequest, RouteOptions } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -24,6 +31,7 @@ import { addMember, createOAuthToken, seedUsers, type SeededUsers } from "../tes
 import { evaluateProjectAccess, projectHasModule, moduleOfPermission, type RouteAccess } from "./access.js";
 import { resetApiKeyRateLimits } from "./api-key-rate-limit.js";
 import { findOAuthUser, type SessionUser } from "./session.js";
+import { OAUTH_USER_ROUTES } from "./oauth-routes.js";
 
 /**
  * «Accedi con Stubwise» (fetta 6, task 8, condizione 3 di 46): il REGISTRO delle
@@ -57,7 +65,9 @@ const collector = createRouteCollector();
 
 const MARK = "SEGRETO-BETA";
 const A = { id: "", code: "ALFA", repoId: "", ticketId: "" };
-const B = { id: "", code: "BETA", repoId: "", repoSlug: "", ticketId: "", ticketCode: "", milestoneId: "", requestId: "", decisionRequestId: "", decisionId: "", commentId: "", onlyBUserId: "" };
+const B = { id: "", code: "BETA", repoId: "", repoSlug: "", ticketId: "", ticketCode: "", milestoneId: "", requestId: "", decisionRequestId: "", decisionId: "", commentId: "", onlyBUserId: "", serverId: "", folderLinkId: "" };
+/** Il contenuto PERSONALE (D10) di chi agisce, per persona: posta, sessione senza progetto, filtro salvato. */
+const PERSONAL = new Map<string, { sessionId: string; filterId: string }>();
 /** Una persona che sta SOLO in B: col token non si conosce (la persona la incontra solo lì). */
 const ONLY_B_EMAIL = "solo-beta-segreto@example.com";
 
@@ -98,6 +108,28 @@ beforeAll(async () => {
   B.onlyBUserId = onlyB!.id;
   await addMember(app, B.id, onlyB!.id, "developer");
   B.commentId = (await t.db.insert(comments).values({ ticketId: B.ticketId, authorType: "user", authorId: seeded.adminId, body: `Commento ${MARK}` }).returning())[0]!.id;
+  // Il rilievo 1 della review: il contenuto personale (D10) di ognuna delle due persone…
+  for (const personId of [seeded.memberId, seeded.adminId]) {
+    const mail = await seedEmailMessage(t.db, { userId: personId, subject: `Posta ${MARK}` });
+    const [session] = await t.db
+      .insert(agentSessions)
+      .values({ ownerKey: `email:${randomUUID()}`, kind: "email_message", title: `Sessione ${MARK}`, mailboxOwnerUserId: personId, emailMessageId: mail.messageId })
+      .returning({ id: agentSessions.id });
+    const [filter] = await t.db
+      .insert(taskFilters)
+      .values({ ownerId: personId, name: `Filtro ${MARK}`, visibility: "private", criteria: { projectIds: [B.id] }, view: "list", groupBy: "none" })
+      .returning({ id: taskFilters.id });
+    PERSONAL.set(personId, { sessionId: session!.id, filterId: filter!.id });
+    // …una cartella di Google collegata in B, dalla sua casella.
+    await t.db.insert(driveFolderLinks).values({ projectId: B.id, googleFolderId: `g-${randomUUID()}`, name: `Cartella ${MARK}`, linkedBy: personId, accountId: mail.accountId });
+  }
+  // …e un server condiviso fra A e B (`environment_servers`): visibile da A, ma B non deve uscire.
+  const [server] = await t.db.insert(servers).values({ name: "Server condiviso", keyHash: randomUUID() }).returning({ id: servers.id });
+  B.serverId = server!.id;
+  for (const [p, name] of [[A, "Produzione alfa"], [B, `Ambiente ${MARK}`]] as const) {
+    const [env] = await t.db.insert(projectEnvironments).values({ projectId: p.id, name, kind: "production", serverId: server!.id }).returning({ id: projectEnvironments.id });
+    await t.db.insert(environmentServers).values({ environmentId: env!.id, repositoryId: p.repoId, serverId: server!.id });
+  }
 }, 400_000);
 afterAll(async () => {
   await app?.close();
@@ -105,7 +137,7 @@ afterAll(async () => {
 });
 
 /** Le tracce di B: chi le trova in una risposta, ha visto B. */
-const bTraces = () => [MARK, ONLY_B_EMAIL, B.onlyBUserId, B.id, B.ticketId, B.milestoneId, B.requestId, B.decisionRequestId, B.decisionId, B.commentId, B.repoId, `"${B.code}"`, `${B.code}-`];
+const bTraces = () => [MARK, ONLY_B_EMAIL, ...[...PERSONAL.values()].flatMap((x) => [x.sessionId, x.filterId]), B.onlyBUserId, B.id, B.ticketId, B.milestoneId, B.requestId, B.decisionRequestId, B.decisionId, B.commentId, B.repoId, `"${B.code}"`, `${B.code}-`];
 const leaks = (body: string) => bTraces().filter((trace) => body.includes(trace));
 
 /** I parametri di una rotta, presi dagli oggetti di B (un uuid casuale dove B non ha l'oggetto). */
@@ -137,6 +169,8 @@ function paramValue(url: string, name: string): string | null {
       return "1";
     case "userId":
       return seeded.adminId;
+    case "departmentId":
+      return randomUUID();
     case "key":
       return "chiave";
     case "code":
@@ -150,6 +184,10 @@ function paramValue(url: string, name: string): string | null {
       if (url.startsWith("/api/tickets/") || url.startsWith("/api/tasks/")) return B.ticketId;
       if (url.startsWith("/api/projects/")) return B.id;
       if (url.startsWith("/api/repositories/")) return B.repoId;
+      if (url.startsWith("/api/servers/")) return B.serverId;
+      // La sessione SENZA progetto della persona (D10): col token è come se non ci fosse.
+      if (url.startsWith("/api/agent-sessions/")) return [...PERSONAL.values()][0]!.sessionId;
+      if (url.startsWith("/api/filters/")) return [...PERSONAL.values()][0]!.filterId;
       return randomUUID();
     default:
       return randomUUID();
@@ -160,12 +198,36 @@ const fill = (url: string, params: Record<string, string>) => url.replace(/:(\w+
 /** Le rotte che il mappatore non sa riempire, ognuna col motivo. Vuoto: un'aggiunta è una scelta. */
 const UNMAPPED = new Map<string, string>([]);
 
-/** I corpi validi delle scritture `user` che puntano a B dal corpo (non dai parametri). */
+/**
+ * Gli input VALIDI delle rotte `user` permesse (review della #226, rilievo 3):
+ * un 400 di validazione vorrebbe dire una rotta mai esercitata, e fa fallire
+ * il test. La query di ogni GET porta anche `projectId`/`projectIds` di B.
+ */
+const QUERIES: Record<string, () => Record<string, string>> = {
+  "GET /api/automation-origin": () => ({ task: B.ticketCode }),
+  "GET /api/servers/:id/metrics": () => ({ from: new Date(Date.now() - 86_400_000).toISOString(), to: new Date().toISOString() }),
+  // Una parola che sta nel titolo di ogni oggetto di B E nell'oggetto della posta della persona.
+  "GET /api/search/": () => ({ q: "SEGRETO" }),
+  "GET /api/activity/": () => ({ date: new Date().toISOString().slice(0, 10) }),
+  "GET /api/access/who-can": () => ({ permission: "tickets.edit", projectId: B.id }),
+  "GET /api/access/what-can": () => ({ userId: seeded.adminId, projectId: B.id }),
+};
 const BODIES: Record<string, () => unknown> = {
   "PATCH /api/tasks/bulk": () => ({ ids: [B.ticketId], patch: { size: "S" } }),
   "POST /api/decisions/:id/answer": () => ({ text: "sì" }),
   "POST /api/decisions/:id/withdraw": () => ({}),
+  "PUT /api/repositories/:repositoryId/pulls/:prNumber/release-notes": () => ({ body: "nota" }),
+  "POST /api/agent-sessions/:id/messages": () => ({ text: "ciao" }),
+  "PUT /api/drive/files/:id/hidden": () => ({ hidden: true }),
+  "POST /api/projects/:projectId/drive/folders": () => ({ parentId: randomUUID(), name: "Cartella" }),
+  "PATCH /api/drive/folders/:id": () => ({ name: "Cartella" }),
+  "PATCH /api/drive/files/:id": () => ({ folderId: randomUUID() }),
+  "POST /api/support/conversations/by-code/:code/replies": () => ({ body: "risposta" }),
+  "POST /api/support/conversations/by-code/:code/request": () => ({ title: "richiesta" }),
 };
+/** Le rotte `user` che il token raggiunge (le altre le copre la classificazione, `oauth-routes.test.ts`). */
+const allowedUser = (r: Route) => r.config.access?.kind === "user" && OAUTH_USER_ROUTES[`${r.method} ${r.url}`]?.allow === true;
+const isValidationError = (status: number, body: string) => status === 400 && body.includes("FST_ERR_VALIDATION");
 
 /** Lo stato di B in colonna: deve restare identico dopo ogni scrittura col token. */
 async function bState(): Promise<string> {
@@ -178,6 +240,9 @@ async function bState(): Promise<string> {
     t.db.select().from(projectDecisions).where(eq(projectDecisions.projectId, B.id)).orderBy(asc(projectDecisions.id)),
     t.db.select().from(comments).where(eq(comments.ticketId, B.ticketId)).orderBy(asc(comments.id)),
     t.db.select().from(repositories).where(eq(repositories.projectId, B.id)).orderBy(asc(repositories.id)),
+    t.db.select().from(driveFolderLinks).where(eq(driveFolderLinks.projectId, B.id)).orderBy(asc(driveFolderLinks.id)),
+    t.db.select().from(taskFilters).orderBy(asc(taskFilters.id)),
+    t.db.select().from(agentSessionEvents).orderBy(asc(agentSessionEvents.id)),
   ]);
   return JSON.stringify(rows);
 }
@@ -230,7 +295,8 @@ for (const who of ["member", "fullAdmin"] as const) {
     it("livello 3 — ogni rotta `user` in lettura: nessuna traccia di B, elenchi e conteggi compresi", async () => {
       const found: string[] = [];
       const unmapped: string[] = [];
-      for (const r of routes.filter((x) => x.config.access?.kind === "user" && x.method === "GET")) {
+      const unexercised: string[] = [];
+      for (const r of routes.filter((x) => allowedUser(x) && x.method === "GET")) {
         const key = `${r.method} ${r.url}`;
         if (UNMAPPED.has(key)) continue;
         const params = paramsFor(r.url);
@@ -239,26 +305,40 @@ for (const who of ["member", "fullAdmin"] as const) {
           continue;
         }
         // Anche coi filtri su B in query: un elenco filtrato per B resta senza B.
-        const res = await app.inject({ method: "GET", url: fill(r.url, params), query: { projectId: B.id, projectIds: B.id }, headers: { authorization: `Bearer ${token.access}` } });
+        const res = await app.inject({ method: "GET", url: fill(r.url, params), query: { projectId: B.id, projectIds: B.id, ...(QUERIES[key]?.() ?? {}) }, headers: { authorization: `Bearer ${token.access}` } });
+        if (isValidationError(res.statusCode, res.body)) unexercised.push(`${key}: ${res.body.slice(0, 120)}`);
         const bad = leaks(res.body);
         if (bad.length > 0) found.push(`${key} (${res.statusCode}): ${bad.join(", ")}`);
       }
+      // Le rotte `user` NEGATE (D10, D11): mai una risposta riuscita, mai una traccia
+      // (il contenuto personale della persona porta il marcatore di B).
+      for (const r of routes.filter((x) => x.config.access?.kind === "user" && !allowedUser(x))) {
+        const key = `${r.method} ${r.url}`;
+        const params = paramsFor(r.url)!;
+        const res = await app.inject({ method: r.method as "GET", url: fill(r.url, params), headers: { authorization: `Bearer ${token.access}` }, ...(r.method === "GET" || r.method === "DELETE" ? {} : { payload: {} }) });
+        if (res.statusCode < 300) found.push(`${key} (${res.statusCode}): una rotta negata ha risposto`);
+        if (leaks(res.body).length > 0) found.push(`${key} (${res.statusCode}): ${leaks(res.body).join(", ")}`);
+      }
       expect(unmapped).toEqual([]);
+      expect(unexercised).toEqual([]);
       expect(found).toEqual([]);
     });
 
     it("livello 4 — ogni rotta `user` di scrittura: niente cambia su B", async () => {
       const before = await bState();
       const changed: string[] = [];
-      for (const r of routes.filter((x) => x.config.access?.kind === "user" && x.method !== "GET")) {
+      const unexercised: string[] = [];
+      for (const r of routes.filter((x) => allowedUser(x) && x.method !== "GET")) {
         const key = `${r.method} ${r.url}`;
         if (UNMAPPED.has(key)) continue;
         const params = paramsFor(r.url)!;
         const payload = BODIES[key]?.() ?? {};
         const res = await app.inject({ method: r.method as "POST", url: fill(r.url, params), headers: { authorization: `Bearer ${token.access}` }, ...(r.method === "DELETE" ? {} : { payload }) });
+        if (isValidationError(res.statusCode, res.body)) unexercised.push(`${key}: ${res.body.slice(0, 120)}`);
         if (leaks(res.body).length > 0) changed.push(`${key}: la risposta parla di B`);
         if ((await bState()) !== before) changed.push(`${key} (${res.statusCode}): lo stato di B è cambiato`);
       }
+      expect(unexercised).toEqual([]);
       expect(changed).toEqual([]);
     });
 

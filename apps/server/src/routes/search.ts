@@ -353,6 +353,8 @@ export async function searchRoutes(instance: FastifyInstance): Promise<void> {
           .where(
             and(
               eq(googleAccounts.userId, request.user!.id),
+              // «Accedi con Stubwise» (D10): col token di un'app la posta non c'è.
+              request.user!.oauthAppId !== undefined ? sql`false` : undefined,
               // Full-text OPPURE ILIKE su oggetto e mittente, e la seconda
               // metà non è ridondante: Postgres tokenizza un indirizzo come
               // UNA parola sola (`mario@acme.test`), quindi cercare «mario»
