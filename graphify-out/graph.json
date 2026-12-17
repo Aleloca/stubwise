@@ -64727,17 +64727,6 @@
       "norm_label": "reload()"
     },
     {
-      "label": "seedFarmakomAndTheCove()",
-      "file_type": "code",
-      "source_file": "apps/worker/src/google/poller.test.ts",
-      "source_location": "L916",
-      "_origin": "ast",
-      "id": "apps_worker_src_google_poller_test_seedfarmakomandthecove",
-      "community": 480,
-      "community_name": "google/poller.test.ts",
-      "norm_label": "seedfarmakomandthecove()"
-    },
-    {
       "label": "seedOldMessage()",
       "file_type": "code",
       "source_file": "apps/worker/src/google/poller.test.ts",
@@ -279162,17 +279151,6 @@
       "_origin": "ast",
       "source": "apps_worker_src_google_poller_test",
       "target": "apps_worker_src_google_poller_test_seedclassified",
-      "confidence_score": 1.0
-    },
-    {
-      "relation": "contains",
-      "confidence": "EXTRACTED",
-      "source_file": "apps/worker/src/google/poller.test.ts",
-      "source_location": "L916",
-      "weight": 1.0,
-      "_origin": "ast",
-      "source": "apps_worker_src_google_poller_test",
-      "target": "apps_worker_src_google_poller_test_seedfarmakomandthecove",
       "confidence_score": 1.0
     },
     {
