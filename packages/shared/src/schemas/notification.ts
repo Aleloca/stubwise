@@ -1,3 +1,4 @@
+import { decisionAutomationSchema } from "./decision-automation.js";
 import { personRefSchema } from "./person-ref.js";
 import { z } from "zod";
 // Vive in `actor.ts` (per evitare un import circolare con `ticket.ts`, che ne
@@ -832,7 +833,14 @@ export const inboxItemSchema = z.object({
    * Additivo: assente sugli altri kind e da un server più vecchio.
    */
   decisionRequest: z
-    .object({ decisionId: z.uuid(), question: z.string(), options: z.array(z.string()), open: z.boolean() })
+    .object({
+      decisionId: z.uuid(),
+      question: z.string(),
+      options: z.array(z.string()),
+      open: z.boolean(),
+      /** Sviluppo prodotti, fetta 4.2 (D10): «chiesta dall'automazione …», derivato a lettura. Additivo. */
+      automation: decisionAutomationSchema.nullable().optional(),
+    })
     .nullable()
     .optional(),
   /**

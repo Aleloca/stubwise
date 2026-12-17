@@ -1,9 +1,10 @@
 import { decisionRequests, projects, tickets, type Db } from "@stubwise/db";
 import { askDecision as askDecisionWrite, publishNotification } from "@stubwise/notifications";
-import type { DecisionRequestView } from "@stubwise/shared";
+import type { DecisionAutomation, DecisionRequestView } from "@stubwise/shared";
 import { and, desc, eq, isNull, type SQL } from "drizzle-orm";
 import { projectPermissionsFor } from "../auth/access.js";
 import { canSeeTicket } from "../auth/project-resolvers.js";
+import { automationOriginsOf } from "./automation-origin.js";
 import { notifyTaskActivity } from "./task-notify.js";
 import { visibleTasksCondition, type TaskViewer } from "./task-view.js";
 
@@ -17,8 +18,10 @@ import { visibleTasksCondition, type TaskViewer } from "./task-view.js";
 
 type DecisionRow = typeof decisionRequests.$inferSelect;
 
-export function toDecisionView(row: DecisionRow, projectId?: string, taskCode?: string): DecisionRequestView {
+export function toDecisionView(row: DecisionRow, projectId?: string, taskCode?: string, origins?: Map<string, DecisionAutomation>): DecisionRequestView {
   return {
+    // Sviluppo prodotti, fetta 4.2 (D10): chiesta da un'automazione, derivato a lettura.
+    ...(origins ? { automation: row.automationRunId ? (origins.get(row.automationRunId) ?? null) : null } : {}),
     id: row.id,
     taskId: row.ticketId,
     ...(projectId ? { projectId } : {}),
@@ -62,7 +65,7 @@ export async function askDecision(
 ): Promise<AskResult> {
   const result = await askDecisionWrite(db, { ticketId, askedById: viewer.id, ...input });
   if (!result.ok) return result;
-  return { ok: true, decision: toDecisionView(result.row, result.projectId) };
+  return { ok: true, decision: toDecisionView(result.row, result.projectId, undefined, await automationOriginsOf(db, [result.row.automationRunId])) };
 }
 
 /** La decisione, se chi guarda ne vede la task; altrimenti `null` (→ 404). */
@@ -127,7 +130,7 @@ export async function answerDecision(
     return updated;
   });
   if (!result) return { ok: false, error: "decision_closed" };
-  return { ok: true, decision: toDecisionView(result, (await ticketRef(db, result.ticketId)).projectId) };
+  return { ok: true, decision: toDecisionView(result, (await ticketRef(db, result.ticketId)).projectId, undefined, await automationOriginsOf(db, [result.automationRunId])) };
 }
 
 export async function withdrawDecision(db: Db, viewer: TaskViewer, id: string): Promise<CloseResult> {
@@ -140,7 +143,7 @@ export async function withdrawDecision(db: Db, viewer: TaskViewer, id: string): 
     .where(and(eq(decisionRequests.id, id), isNull(decisionRequests.answeredAt), isNull(decisionRequests.withdrawnAt)))
     .returning();
   if (!updated) return { ok: false, error: "decision_closed" };
-  return { ok: true, decision: toDecisionView(updated, (await ticketRef(db, updated.ticketId)).projectId) };
+  return { ok: true, decision: toDecisionView(updated, (await ticketRef(db, updated.ticketId)).projectId, undefined, await automationOriginsOf(db, [updated.automationRunId])) };
 }
 
 /** Le decisioni delle task che chi guarda vede, filtrate nella WHERE. */
@@ -166,5 +169,6 @@ export async function listDecisions(
     // Le più recenti per prime, PRIMA del tetto: a tagliare sono le vecchie.
     .orderBy(desc(decisionRequests.createdAt), desc(decisionRequests.id))
     .limit(500);
-  return rows.map((r) => toDecisionView(r.d, r.projectId, `${r.code}-${r.number}`));
+  const origins = await automationOriginsOf(db, rows.map((r) => r.d.automationRunId));
+  return rows.map((r) => toDecisionView(r.d, r.projectId, `${r.code}-${r.number}`, origins));
 }

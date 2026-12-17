@@ -1,3 +1,4 @@
+import { decisionAutomationSchema } from "./decision-automation.js";
 import { PROJECT_CODE_PATTERN } from "../app-links.js";
 import { z } from "zod";
 import { handledBySchema } from "./notification.js";
@@ -916,6 +917,12 @@ export const projectDecisionSchema = z.object({
    * dell'AI. Additivo: false per le voci di prima e da un server più vecchio.
    */
   viaClaudeCode: z.boolean().default(false),
+  /**
+   * Sviluppo prodotti, fetta 4.2 (D11, P4): una voce `automation` dice quale automazione l'ha
+   * registrata, derivato da `source_ref` a lettura; null se l'esecuzione non c'è
+   * più (la voce resta «via automazione»). Additivo.
+   */
+  automation: decisionAutomationSchema.nullable().optional(),
 });
 export type ProjectDecision = z.infer<typeof projectDecisionSchema>;
 

@@ -2,6 +2,7 @@ export * from "./schemas/ticket.js";
 export * from "./schemas/ai-job.js";
 export * from "./schemas/backlog.js";
 export * from "./schemas/backlog-refine.js";
+export * from "./schemas/decision-automation.js";
 export * from "./schemas/project.js";
 export * from "./schemas/ingest.js";
 export * from "./schemas/widget.js";

@@ -1497,5 +1497,67 @@
     ],
     "date": "2026-12-16",
     "note": "Automations can start when a milestone is created (`milestone_created`; a milestone created already closed doesn't start them). `POST /api/milestones` takes optional `customFields` (`[{ key, value }]` or `rows` for a table, like `PATCH /api/milestones/{id}/fields`), written in the same transaction as the milestone: a value that doesn't fit is 400 with the field codes (`invalid_value`, `unknown_field`…) and no milestone is created. A step in an automation flow can name the data it writes (`as`) and create a task with a project task type, a parent, blockers, a milestone, a company, start and due dates relative to a date and initial custom field values; task type, a fixed company and field values are allowed only in a project automation acting on its own project, otherwise the flow has the new configuration issue `project_only`. A step's data name that is badly formed, is already a start field (`task`, `traguardo`…), a \"for each\" item or a Claude field, or is used by another step that can run in the same run, is the new configuration issue `bad_name`."
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "where": "GET /api/automations/{} 200:configErrors[].code=enum:\"claude_in_decision\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/automations/{} 200:liveErrors[].code=enum:\"claude_in_decision\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/decisions 200:[].automation"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/decisions 200:[].automation"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/decisions 200:[].source=enum:\"automation\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/decisions param:query:source:$=enum:\"automation\""
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/decisions/{} 200:automation"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/decisions/{} 200:source=enum:\"automation\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/automations/{}/check 200:issues[].code=enum:\"claude_in_decision\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/decisions/{}/answer 200:automation"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/decisions/{}/withdraw 200:automation"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/decisions 201:automation"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/decisions 201:source=enum:\"automation\""
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks/{}/decisions 201:automation"
+      }
+    ],
+    "date": "2026-12-17",
+    "note": "Automation flows can find a task (`findTask`), ask a decision and wait for the answer without a deadline (`askDecision`), record a decision in the project's decision log (`recordDecision`) and update a task (`updateTask`). A decision log entry written by an automation has `source: \"automation\"`; it and a decision request opened by an automation carry `automation` (`{ automationId, code, runNumber }`, derived when read; `null` when the run is gone, absent from an older server). A \"record a decision\" step whose texts or decider come from a Claude step is the new configuration issue `claude_in_decision`."
   }
 ]
