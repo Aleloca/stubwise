@@ -141,6 +141,15 @@ function picksWithTainted(step: Step, keys: ReadonlySet<string>): boolean {
     case "createMilestone":
     case "createRequest":
       return step.project.mode === "from_client" && ref(step.project.clientRef);
+    // Sviluppo prodotti, fetta 4.2: la task su cui si agisce, chi decide, chi ha deciso, l'incaricato.
+    case "findTask":
+      return ref(step.milestoneKey);
+    case "askDecision":
+      return ref(step.taskKey) || ref(refOf(step.who));
+    case "recordDecision":
+      return ref(step.taskKey) || ref(refOf(step.decidedBy));
+    case "updateTask":
+      return ref(step.taskKey) || ref(refOf(step.assignee)) || (step.fields ?? []).some((f) => "person" in f && ref(refOf(f.person)));
     default:
       return false;
   }

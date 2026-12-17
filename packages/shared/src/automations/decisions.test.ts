@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { advance, initialState, type EngineState, type EngineStep, type LogRow } from "./engine.js";
 import { availableFields } from "./fields.js";
 import { restoreState } from "./restore.js";
+import { untrustedTargets } from "./taint.js";
 import type { AutomationFlow, Step } from "./types.js";
 import { validateFlow, type ValidateContext } from "./validate.js";
 
@@ -237,5 +238,24 @@ describe("validazione dei passi nuovi", () => {
     it("i dati del flusso vanno bene, anche accanto a un passo di Claude", () => {
       expect(codes([claude([]), rec({ title: "{{task.titolo}}" })])).not.toContain("claude_in_decision");
     });
+  });
+});
+
+describe("i dati tinti scelgono la task o la persona: approvazione (F3-1)", () => {
+  it("un passo di Claude che legge un'email sceglie chi decide e quale task aggiornare", () => {
+    const f: AutomationFlow = {
+      trigger: { kind: "stubwise", event: "mail_received" },
+      titleTemplate: "Mail",
+      steps: [
+        { id: "cl", kind: "claude", instruction: "Chi?", inputs: ["email.testo"], outcomes: [], fields: [{ key: "chi", label: "Chi", type: "person" }, { key: "quale", label: "Quale", type: "text" }], branches: {} },
+        { ...ask, taskKey: "quale", who: { personRef: "chi" } } as Step,
+        { id: "u", kind: "updateTask", taskKey: "quale", statusId: "s", approval: auto },
+        { ...ask, id: "d2", taskKey: "task.id", who: { personId: "u" } } as Step,
+      ],
+    };
+    expect(untrustedTargets(f, []).map((t) => [t.stepId, t.approved])).toEqual([
+      ["d", false],
+      ["u", false],
+    ]);
   });
 });
