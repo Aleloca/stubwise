@@ -10,6 +10,10 @@ import { and, eq, inArray, isNull } from "drizzle-orm";
  * chiamano `revokeMobilePats`, `resetSecondFactor` e la disattivazione.
  */
 export async function revokeUserOAuthTokens(db: Pick<Db, "select" | "update" | "delete">, userId: string): Promise<void> {
+  // Prima i consensi (`FOR UPDATE`), poi i token: lo stesso ordine della rotazione
+  // del refresh, così un rinnovo in corso non emette un token dopo la revoca. Fuori
+  // da una transazione il blocco dura la sola SELECT: i chiamanti passano un `tx`.
+  await db.select({ id: oauthGrants.id }).from(oauthGrants).where(eq(oauthGrants.userId, userId)).for("update");
   const grants = db.select({ id: oauthGrants.id }).from(oauthGrants).where(eq(oauthGrants.userId, userId));
   await db.update(oauthTokens).set({ revokedAt: new Date() }).where(and(inArray(oauthTokens.grantId, grants), isNull(oauthTokens.revokedAt)));
   await db.delete(oauthCodes).where(eq(oauthCodes.userId, userId));

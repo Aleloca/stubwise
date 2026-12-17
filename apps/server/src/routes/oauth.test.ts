@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { changeLog, notifications, oauthCodes, oauthGrants, oauthTokens, securityEvents, sessions, users } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
@@ -249,6 +249,21 @@ describe("l'endpoint dei token", () => {
     expect((await projectsWith(next.access_token)).status).toBe(401);
     expect((await token({ grant_type: "refresh_token", refresh_token: next.refresh_token }, auth)).statusCode).toBe(400);
     expect(await t.db.select().from(securityEvents).where(and(eq(securityEvents.userId, seeded.memberId), eq(securityEvents.kind, "oauth_refresh_reuse")))).not.toHaveLength(0);
+  });
+
+  it("rinnovo e scollegamento in parallelo: mai un token vivo su un consenso revocato (review #226, rilievo 4)", async () => {
+    for (let i = 0; i < 5; i++) {
+      const { reg, tokens } = await connect();
+      const [refresh] = await Promise.all([
+        token({ grant_type: "refresh_token", refresh_token: tokens.refresh_token }, basic(reg.clientId, reg.clientSecret)),
+        app.inject({ method: "DELETE", url: `/api/me/oauth-grants/${reg.id}`, headers: { cookie: seeded.memberCookie } }),
+      ]);
+      const [grant] = await t.db.select().from(oauthGrants).where(and(eq(oauthGrants.appId, reg.id), eq(oauthGrants.userId, seeded.memberId)));
+      expect(grant!.revokedAt).not.toBeNull();
+      const live = await t.db.select().from(oauthTokens).where(and(eq(oauthTokens.grantId, grant!.id), isNull(oauthTokens.revokedAt)));
+      expect(live, `giro ${i}: rinnovo ${refresh.statusCode}`).toEqual([]);
+      if (refresh.statusCode === 200) expect((await projectsWith((refresh.json() as { access_token: string }).access_token)).status).toBe(401);
+    }
   });
 
   it("un refresh scaduto (30 giorni senza uso) è `invalid_grant`; il consenso resta", async () => {

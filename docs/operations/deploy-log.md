@@ -10203,5 +10203,11 @@ deploy o di un rollback che la tocca.
   per i due avvisi nuovi (`select count(*) from notifications where kind =
   'security.alert' and event->>'subject' in ('oauth_app_connected',
   'oauth_refresh_reuse') and created_at > now() - interval '10 minutes';`).
-  Risalendo, i consensi già dati restano validi; i token d'accesso scaduti si
-  rinnovano col refresh, se non sono passati 30 giorni.
+  ⚠️ **PRIMA della risalita sull'immagine nuova**: sul server di prima le
+  revoche (cambio e reset della password, azzeramento del secondo fattore,
+  disattivazione) non toccano i token OAuth, quindi si revocano tutti:
+  ```sql
+  update oauth_tokens set revoked_at = now() where revoked_at is null;
+  ```
+  Le persone rientrano nelle app senza rivedere il consenso, che resta (review
+  della #226, rilievo 5).

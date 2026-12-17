@@ -329,33 +329,45 @@ export async function refreshTokens(db: Db, creds: ClientCredentials | null, ref
   };
   if (row.usedAt) throw await reuse();
   if (row.expiresAt.getTime() <= Date.now()) throw invalid();
-  if (!(await grantUsable(db, row.grantId, app.id))) throw invalid();
-  // UPDATE guardato: due rinnovi in parallelo con lo stesso refresh, uno solo passa;
-  // l'altro è un riuso.
-  const [used] = await db
-    .update(oauthTokens)
-    .set({ usedAt: new Date() })
-    .where(and(eq(oauthTokens.id, row.id), isNull(oauthTokens.usedAt), isNull(oauthTokens.revokedAt)))
-    .returning({ id: oauthTokens.id });
-  if (!used) throw await reuse();
-  return db.transaction(async (tx) => {
+  // Rotazione e revoca SERIALIZZATE sul consenso (review della #226, rilievo 4):
+  // il consenso si blocca `FOR UPDATE` (le revoche lo bloccano anch'esse, prima
+  // dei token), poi l'UPDATE guardato consuma il refresh, poi si ricontrolla
+  // tutto prima di emettere. Una revoca a metà non lascia un token nuovo vivo.
+  const outcome = await db.transaction(async (tx) => {
+    const [grant] = await tx.select({ revokedAt: oauthGrants.revokedAt }).from(oauthGrants).where(eq(oauthGrants.id, row.grantId)).for("update");
+    if (!grant || grant.revokedAt) return "invalid" as const;
+    // Due rinnovi in parallelo con lo stesso refresh: uno solo passa, l'altro è un riuso.
+    const [used] = await tx
+      .update(oauthTokens)
+      .set({ usedAt: new Date() })
+      .where(and(eq(oauthTokens.id, row.id), isNull(oauthTokens.usedAt), isNull(oauthTokens.revokedAt)))
+      .returning({ id: oauthTokens.id });
+    if (!used) return "reuse" as const;
+    if (!(await grantUsable(tx, row.grantId, app.id))) return "invalid" as const;
     // L'accesso vecchio della famiglia smette: ne vale uno per volta.
     await tx.update(oauthTokens).set({ revokedAt: new Date() }).where(and(eq(oauthTokens.familyId, row.familyId), eq(oauthTokens.kind, "access"), isNull(oauthTokens.revokedAt)));
     return issuePair(tx, row.grantId, row.familyId);
   });
+  if (outcome === "invalid") throw invalid();
+  if (outcome === "reuse") throw await reuse();
+  return outcome;
 }
 
 /** RFC 7009: revoca un accesso (solo lui) o un refresh (la famiglia). Un token ignoto non è un errore. */
 export async function revokeToken(db: Db, creds: ClientCredentials | null, token: string): Promise<void> {
   const app = await authenticateClient(db, creds);
   const [row] = await db
-    .select({ id: oauthTokens.id, kind: oauthTokens.kind, familyId: oauthTokens.familyId, appId: oauthGrants.appId })
+    .select({ id: oauthTokens.id, kind: oauthTokens.kind, familyId: oauthTokens.familyId, grantId: oauthTokens.grantId, appId: oauthGrants.appId })
     .from(oauthTokens)
     .innerJoin(oauthGrants, eq(oauthGrants.id, oauthTokens.grantId))
     .where(eq(oauthTokens.tokenHash, hashServerKey(token)));
   if (!row || row.appId !== app.id) return;
   const target = row.kind === "refresh" ? eq(oauthTokens.familyId, row.familyId) : eq(oauthTokens.id, row.id);
-  await db.update(oauthTokens).set({ revokedAt: new Date() }).where(and(target, isNull(oauthTokens.revokedAt)));
+  await db.transaction(async (tx) => {
+    // Lo stesso ordine della rotazione: prima il consenso, poi i token.
+    await tx.select({ id: oauthGrants.id }).from(oauthGrants).where(eq(oauthGrants.id, row.grantId)).for("update");
+    await tx.update(oauthTokens).set({ revokedAt: new Date() }).where(and(target, isNull(oauthTokens.revokedAt)));
+  });
 }
 
 /* ------------------------------------------------------------------ */
@@ -366,6 +378,8 @@ export { revokeUserOAuthTokens } from "./oauth-revoke.js";
 
 async function revokeGrantRows(tx: Tx, grantIds: readonly string[]): Promise<void> {
   if (grantIds.length === 0) return;
+  // Prima il consenso (`FOR UPDATE`), poi i token: lo stesso ordine della rotazione.
+  await tx.select({ id: oauthGrants.id }).from(oauthGrants).where(inArray(oauthGrants.id, [...grantIds])).for("update");
   await tx.update(oauthGrants).set({ revokedAt: new Date() }).where(and(inArray(oauthGrants.id, [...grantIds]), isNull(oauthGrants.revokedAt)));
   await tx.update(oauthTokens).set({ revokedAt: new Date() }).where(and(inArray(oauthTokens.grantId, [...grantIds]), isNull(oauthTokens.revokedAt)));
   await tx.delete(oauthCodes).where(inArray(oauthCodes.grantId, [...grantIds]));
