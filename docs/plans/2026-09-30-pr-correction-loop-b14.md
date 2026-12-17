@@ -7,7 +7,7 @@ fondo, poi passa al successivo.
 
 Regole che valgono per tutto il documento:
 
-- **Solo repository e PR di prova.** Mai trion-webapp, mai una repository di un
+- **Solo repository e PR di prova.** Mai novex-webapp, mai una repository di un
   cliente. Ogni comando usa solo le variabili definite qui sotto: se una è
   vuota, fermati.
 - **I token non si incollano in chat**, né in un documento, né in un issue.

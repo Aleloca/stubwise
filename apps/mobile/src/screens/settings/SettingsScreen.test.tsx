@@ -24,14 +24,14 @@ const mockDeleteToken = deleteToken as jest.Mock;
 
 const USER: Reader<SessionUser> = {
   id: "u1",
-  email: "giulia@farmakom.it",
+  email: "giulia@example.org",
   role: "member",
   language: "it",
   avatarUrl: null,
 };
 
 
-const PROJECT_A = { id: "p1", name: "Farmakom" };
+const PROJECT_A = { id: "p1", name: "Pharmavia" };
 const PROJECT_B = { id: "p2", name: "Audin" };
 
 interface ClientOverrides {
@@ -106,7 +106,7 @@ async function renderSheet(
 beforeEach(() => {
   jest.clearAllMocks();
   mockLoadSession.mockResolvedValue({
-    baseUrl: "https://stubwise.farmakom.it",
+    baseUrl: "https://stubwise.example.com",
     token: "stw_pat_x",
     patId: "pat-1",
     user: USER,

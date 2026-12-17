@@ -8,17 +8,17 @@ import { othersThan, summarizeAddresses } from "./search-recipients";
  * occupa spazio per dire niente.
  */
 
-const MAILBOX = "a.locatelli@thecove.it";
+const MAILBOX = "a.ferretti@example.com";
 
 describe("othersThan — l'indirizzo della casella esce", () => {
   it("toglie la casella che ha ricevuto", () => {
-    expect(othersThan(["a.locatelli@thecove.it", "m.misseri@thecove.it"], MAILBOX)).toEqual([
-      "m.misseri@thecove.it",
+    expect(othersThan(["a.ferretti@example.com", "m.serafini@example.com"], MAILBOX)).toEqual([
+      "m.serafini@example.com",
     ]);
   });
 
   it("confronto case-insensitive e tollerante agli spazi", () => {
-    expect(othersThan([" A.Locatelli@TheCove.it "], MAILBOX)).toEqual([]);
+    expect(othersThan([" A.Ferretti@Example.com "], MAILBOX)).toEqual([]);
   });
 
   it("⚠️ se resta solo la tua casella, non resta NIENTE", () => {
@@ -27,7 +27,7 @@ describe("othersThan — l'indirizzo della casella esce", () => {
   });
 
   it("scarta le stringhe vuote invece di contarle come destinatari", () => {
-    expect(othersThan(["", "   ", "m.misseri@thecove.it"], MAILBOX)).toEqual(["m.misseri@thecove.it"]);
+    expect(othersThan(["", "   ", "m.serafini@example.com"], MAILBOX)).toEqual(["m.serafini@example.com"]);
   });
 
   it("un elenco senza la tua casella resta intero", () => {
@@ -38,11 +38,11 @@ describe("othersThan — l'indirizzo della casella esce", () => {
 
 describe("summarizeAddresses — la parte locale più `+N`", () => {
   it("uno solo: la sola parte locale", () => {
-    expect(summarizeAddresses(["m.misseri@thecove.it"])).toBe("m.misseri");
+    expect(summarizeAddresses(["m.serafini@example.com"])).toBe("m.serafini");
   });
 
   it("più d'uno: il primo più quanti altri", () => {
-    expect(summarizeAddresses(["m.misseri@thecove.it", "a@b.test", "c@d.test"])).toBe("m.misseri +2");
+    expect(summarizeAddresses(["m.serafini@example.com", "a@b.test", "c@d.test"])).toBe("m.serafini +2");
   });
 
   it("nessuno: `null`, il segnale per non disegnare la riga", () => {

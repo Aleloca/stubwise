@@ -12,7 +12,7 @@ Conteggio sulle **37 proposte aperte** in produzione, per dominio del mittente:
 |---|---|
 | github.com | 11 |
 | thecove.atlassian.net + po.atlassian.net | 7 |
-| calvizie.net (commerciale) | 3 |
+| ricrescita.example.net (commerciale) | 3 |
 | vercel.com | 2 |
 | tutto il resto | 14 |
 
@@ -136,7 +136,7 @@ un'inbox. Decisione del maintainer, 17 settembre:
   chiuse, non un `ignored` generico: restano leggibili fra le gestite, nessuna
   riga viene cancellata (stessa forma di `superseded_in_thread` e
   `declined`);
-- **le 3 commerciali di `calvizie.net` NO.** Le ha scritte una persona, non
+- **le 3 commerciali di `ricrescita.example.net` NO.** Le ha scritte una persona, non
   una macchina: chiuderle d'ufficio è una decisione sul contenuto, e quella la
   prende chi legge. Restano aperte.
 

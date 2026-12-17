@@ -9,11 +9,11 @@ import { isAppRoute } from "./routes";
  * `app-links.ts`) stanno nella grammatica di questo router. Se una rotta cambia
  * qui, questo test dice quale link del server smette di aprirsi. Ogni
  * bersaglio dell'helper ha almeno un caso (`AppTarget["to"]`, controllato in
- * fondo), e i codici di progetto sono anche quelli con cifre e lunghi (TRI2,
- * STU2, BRVLY2): il DB li ammette (`projectCodeSchema`).
+ * fondo), e i codici di progetto sono anche quelli con cifre e lunghi (NOV2,
+ * VAL2, BRVLY2): il DB li ammette (`projectCodeSchema`).
  */
 const UUID = "7b2c9d1e-4444-4555-8666-777788889999";
-const CODES = ["ACQ", "TRI2", "STU2", "BRVLY2"] as const;
+const CODES = ["ACQ", "NOV2", "VAL2", "BRVLY2"] as const;
 const perCode = (code: string): AppTarget[] => [
   { to: "task", projectCode: code, taskCode: `${code}-12` },
   { to: "requests", projectCode: code },
@@ -54,7 +54,7 @@ const TARGETS: AppTarget[] = [
  * - `?google=` sulle Preferenze, solo informativo (la pagina rilegge da sé).
  */
 const OUTSIDE: { target: AppTarget; routerPath: string }[] = [
-  { target: { to: "pullRequest", projectCode: "TRI2", repositoryId: UUID, prNumber: 88 }, routerPath: "/p/$code/releases" },
+  { target: { to: "pullRequest", projectCode: "NOV2", repositoryId: UUID, prNumber: 88 }, routerPath: "/p/$code/releases" },
   ...CODES.flatMap((code) => [
     { target: { to: "docs", projectCode: code, repositorySlug: "web" } as AppTarget, routerPath: "/p/$code/docs/$repo" },
     { target: { to: "docs", projectCode: code, repositorySlug: "web", pageSlug: "checkout" } as AppTarget, routerPath: "$slug" },
@@ -108,7 +108,7 @@ function sources(dir: string): string[] {
 
 describe("il codice di un progetto ha UNA regola (projectCodeSchema)", () => {
   it("il pattern condiviso è quello di projectCodeSchema, e ammette i codici con cifre e lunghi", () => {
-    for (const code of ["ACQ", "TRI2", "BRV2", "STU2", "BRVLY2"]) {
+    for (const code of ["ACQ", "NOV2", "BRV2", "VAL2", "BRVLY2"]) {
       expect(projectCodeSchema.safeParse(code).success).toBe(true);
       expect(new RegExp(`^${PROJECT_CODE_PATTERN}$`).test(code)).toBe(true);
     }

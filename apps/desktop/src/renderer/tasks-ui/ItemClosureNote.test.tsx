@@ -98,8 +98,8 @@ describe("ItemClosureNote", () => {
   });
 
   it("una proposta della posta risolta da una mail: il suo perché, e «Riapri» per chi può", () => {
-    renderWithData(<ItemClosureNote closure={{ id: "c2", canReopen: true, source: "email", auto: true, closedAt: null }} code="Spostare DB Hotel" kind="email_proposal" inset={false} />, { personId: ME });
+    renderWithData(<ItemClosureNote closure={{ id: "c2", canReopen: true, source: "email", auto: true, closedAt: null }} code="Spostare LK Hotel" kind="email_proposal" inset={false} />, { personId: ME });
     expect(screen.getByRole("note").textContent).toContain("Resolved by an email in the thread: nothing left to decide.");
-    expect(screen.getByRole("button", { name: "Reopen Spostare DB Hotel" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Reopen Spostare LK Hotel" })).toBeEnabled();
   });
 });

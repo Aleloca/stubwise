@@ -132,7 +132,7 @@ describe("migrazione 0081: correzioni post-PR", () => {
     rowIds.github = await seedTicketRepo(1, "https://github.com/acme/r/pull/10");
     rowIds.bitbucket = await seedTicketRepo(
       2,
-      "https://bitbucket.org/thecove/trion-webapp/pull-requests/7",
+      "https://bitbucket.org/thecove/novex-webapp/pull-requests/7",
     );
     rowIds.senzaPr = await seedTicketRepo(3, null);
     rowIds.sconosciuto = await seedTicketRepo(4, "https://example.com/qualcosa/42");
@@ -142,7 +142,7 @@ describe("migrazione 0081: correzioni post-PR", () => {
     );
     rowIds.bitbucketQuery = await seedTicketRepo(
       6,
-      "https://bitbucket.org/thecove/trion-webapp/pull-requests/7?at=x",
+      "https://bitbucket.org/thecove/novex-webapp/pull-requests/7?at=x",
     );
     rowIds.nonNumerico = await seedTicketRepo(7, "https://github.com/acme/r/pull/abc");
 

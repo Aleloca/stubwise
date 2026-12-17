@@ -35,8 +35,8 @@ const DEPARTMENTS = [
   { id: "d-des", name: "Design", isDefault: false },
 ];
 const PEOPLE = [
-  { id: "u-laura", name: "Laura Bianchi", email: "laura@acq.it", isClaude: false, deactivated: false },
-  { id: "u-marco", name: "Marco Rossi", email: "marco@acq.it", isClaude: false, deactivated: false },
+  { id: "u-laura", name: "Laura Bianchi", email: "laura@acq.example.com", isClaude: false, deactivated: false },
+  { id: "u-marco", name: "Marco Rossi", email: "marco@acq.example.com", isClaude: false, deactivated: false },
   { id: "u-claude", name: "Claude", email: "claude@stubwise.local", isClaude: true, deactivated: false },
 ];
 
@@ -57,7 +57,7 @@ function makeClient(over: Partial<Record<keyof StubwiseClient, unknown>> = {}) {
     listProjectStatuses: vi.fn().mockResolvedValue(STATUSES),
     listDepartments: vi.fn().mockResolvedValue(DEPARTMENTS),
     listPeople: vi.fn().mockResolvedValue(PEOPLE),
-    getMe: vi.fn().mockResolvedValue({ id: "u-laura", email: "laura@acq.it", role: "member" }),
+    getMe: vi.fn().mockResolvedValue({ id: "u-laura", email: "laura@acq.example.com", role: "member" }),
     patchTask: vi.fn().mockImplementation(async (_id: string, patch: Record<string, unknown>) => ({ ...TASK, ...patch })),
     listProjectClients: vi.fn().mockResolvedValue(CLIENTS),
     listProjectTaskTypes: vi.fn().mockResolvedValue(TASK_TYPES),
@@ -93,7 +93,7 @@ describe("update_task", () => {
 
   it("i campi in parole: stato e reparto per nome, assegnatario per email, priorità e taglia", async () => {
     const client = makeClient();
-    const r = await tool.handler({ task: "ACQ-12", status: "in review", assignee: "MARCO@acq.it", department: "design", priority: "high", size: "l" }, ctxOf(client));
+    const r = await tool.handler({ task: "ACQ-12", status: "in review", assignee: "MARCO@acq.example.com", department: "design", priority: "high", size: "l" }, ctxOf(client));
     expect(r.isError).toBeUndefined();
     expect(client.patchTask).toHaveBeenCalledWith(TASK.id, { statusId: "s-review", assigneeId: "u-marco", departmentId: "d-des", priority: "high", size: "L" });
     expect(client.setTaskDay).not.toHaveBeenCalled();
@@ -128,7 +128,7 @@ describe("update_task", () => {
   });
 
   it("nomi sconosciuti o ambigui: l'errore elenca i validi, e non scrive nulla", async () => {
-    const client = makeClient({ listPeople: vi.fn().mockResolvedValue([...PEOPLE, { id: "u-m2", name: "Marco Verdi", email: "mv@acq.it", isClaude: false, deactivated: false }]) });
+    const client = makeClient({ listPeople: vi.fn().mockResolvedValue([...PEOPLE, { id: "u-m2", name: "Marco Verdi", email: "mv@acq.example.com", isClaude: false, deactivated: false }]) });
     const r = await tool.handler({ task: "ACQ-12", status: "Fatto", assignee: "marco" }, ctxOf(client));
     expect(r.isError).toBe(true);
     expect(text(r)).toContain("stato sconosciuto: Fatto (validi: Da fare, In review)");
@@ -157,12 +157,12 @@ describe("update_task", () => {
 
   it("revisione I3: il giorno di una task che resta o finisce a un altro si rifiuta PRIMA di scrivere", async () => {
     const toMarco = makeClient();
-    const r = await tool.handler({ task: "ACQ-12", assignee: "marco@acq.it", day: "giovedì" }, ctxOf(toMarco));
+    const r = await tool.handler({ task: "ACQ-12", assignee: "marco@acq.example.com", day: "giovedì" }, ctxOf(toMarco));
     expect(r.isError).toBe(true);
     expect(text(r)).toContain("il giorno lo sistema solo chi ha la task in carico");
     expect(toMarco.patchTask).not.toHaveBeenCalled();
     expect(toMarco.setTaskDay).not.toHaveBeenCalled();
-    const notMine = makeClient({ getMe: vi.fn().mockResolvedValue({ id: "u-marco", email: "marco@acq.it", role: "member" }) });
+    const notMine = makeClient({ getMe: vi.fn().mockResolvedValue({ id: "u-marco", email: "marco@acq.example.com", role: "member" }) });
     expect((await tool.handler({ task: "ACQ-12", day: "giovedì" }, ctxOf(notMine))).isError).toBe(true);
     expect(notMine.setTaskDay).not.toHaveBeenCalled();
   });

@@ -731,7 +731,7 @@ export async function classifyNewMessagesV2(deps: ClassifyV2Deps, accountId: str
  * - **un'inviata copia solo da un'inviata**. Se invece trova già classificata
  *   una RICEVUTA (la casella del collega è passata prima che la copia del
  *   titolare entrasse), non copia: fa SOLO le risoluzioni, sul thread della
- *   SUA casella e col prompt del titolare (il caso STC-4). La classificazione
+ *   SUA casella e col prompt del titolare (il caso VLS-4). La classificazione
  *   gira intera (un prompt solo, lo stesso di sempre), ma le sue proposte e i
  *   suoi `supersedes` si scartano e i campi della classificazione si copiano
  *   dalla ricevuta: la mail resta con UNA lettura. Se il thread non ha voci

@@ -185,14 +185,14 @@ export { PROPOSAL_CLOSURE_TITLE_MAX };
 
 /**
  * Come una PROPOSTA della posta si mostra al modello che decide se è FATTA
- * (9 dic 2026, il caso Stucchi): le sue AZIONI, cioè il lavoro proposto, e
+ * (9 dic 2026, il caso Valsecchi): le sue AZIONI, cioè il lavoro proposto, e
  * il riassunto della mail solo come contesto. Col riassunto da solo il
  * modello vedeva la mail («la cliente conferma che…»), non il lavoro («task:
  * caricare reCAPTCHA solo sulle pagine con form»), e una risposta «ho fatto
  * i tre punti» non trovava niente da chiudere.
  *
  * Di ogni azione anche il SUO dettaglio, fra parentesi e tagliato a
- * `PROPOSAL_ACTION_DETAIL_MAX` (10 dic 2026, misurato su Stucchi dopo la
+ * `PROPOSAL_ACTION_DETAIL_MAX` (10 dic 2026, misurato su Valsecchi dopo la
  * #198): la descrizione di una task o di una richiesta, il testo di una
  * decisione; il corpo di un commento è già il testo dell'azione, tagliato
  * allo stesso modo. Il titolo della task diceva «reCAPTCHA solo sulle pagine

@@ -825,7 +825,7 @@ export const en: Catalog = {
 
   // --- closedReason.* — PERCHÉ una card chiusa è finita lì (21 set 2026).
   // Si affiancano all'etichetta di STATO, mai la sostituiscono: «Ignorata ·
-  // spostata su Carelli» dice due cose vere, «Spostata» da sola perderebbe
+  // spostata su Morandi» dice due cose vere, «Spostata» da sola perderebbe
   // che la riga è chiusa. Le chiavi le sceglie `closedReason()` in
   // `@stubwise/shared`, che per un esito sconosciuto torna `null` — quindi
   // qui NON serve una voce "generica": non averla è ciò che fa mostrare lo

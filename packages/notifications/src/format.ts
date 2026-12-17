@@ -2700,7 +2700,7 @@ export function sampleEvents(baseUrl: string): NotificationEvent[] {
       targetKind: "task",
       targetId: "7c1d2e3f-aaaa-4bbb-8ccc-ddddeeeeffff",
       targetCode: "NEG-57",
-      targetTitle: "Spostare il posizionamento di DB Hotel a Verona",
+      targetTitle: "Spostare il posizionamento di LK Hotel a Padova",
       source: "email",
       releaseCode: null,
     },
