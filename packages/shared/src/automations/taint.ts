@@ -141,7 +141,7 @@ function taint(flow: AutomationFlow, sources: AutomationSource[], opts: TaintOpt
  * per `decisione` l'ultimo «chiedi»).
  */
 function pickedBefore(flow: AutomationFlow, path: string): Set<string> {
-  const context = reachingSteps(flow.steps, path);
+  const { steps: context, lastAsks } = reachingSteps(flow.steps, path);
   const claude = new Set<string>();
   const picked = new Set<string>();
   for (const s of context) if (s.kind === "claude") for (const k of keysOf(s.fields)) claude.add(k);
@@ -164,6 +164,14 @@ function pickedBefore(flow: AutomationFlow, path: string): Set<string> {
       }
     }
   }
+  // `decisione.*` citata dal passo vale la risposta dell'ultimo «chiedi»
+  // (review della #227): è scelta da Claude solo se lo è in uno di quelli.
+  const lastPicked = lastAsks.some((a) => {
+    const t = passThrough(a);
+    return !!t && (t.picks.some((k) => isTainted(claude, k)) || t.refs.some((k) => isTainted(picked, k)));
+  });
+  picked.delete("decisione");
+  if (lastPicked) picked.add("decisione");
   return picked;
 }
 

@@ -267,6 +267,11 @@ describe("validazione dei passi nuovi", () => {
         expect(codes([claude([]), fromClaude, fixed, cite])).not.toContain("claude_in_decision");
       });
 
+      it("una task creata dalla risposta di Claude resta di Claude anche con un «chiedi» fisso dopo", () => {
+        const mkFromAnswer = mk({ title: "{{decisione.risposta}}" });
+        expect(codes([claude([]), fromClaude, mkFromAnswer, fixed, rec({ decision: "{{x.titolo}}" })])).toContain("claude_in_decision");
+      });
+
       it("l'ordine inverso resta `claude_in_decision`", () => {
         expect(codes([claude([]), fixed, fromClaude, cite])).toContain("claude_in_decision");
       });
@@ -320,6 +325,14 @@ describe("validazione dei passi nuovi", () => {
 
       it("i dati scelti da Claude non sono «da fuori»: non li nasconde a chi guarda la run", () => {
         expect(taintedKeys({ ...flow2, steps: [picks, { ...ask, who: { personRef: "chi" } } as Step] }, [])).not.toContain("decisione");
+      });
+
+      it("una task creata dalla risposta di un «chiedi» con chi decide di Claude chiede l'approvazione, anche con un «chiedi» fisso dopo", () => {
+        const byClaude = { ...ask, id: "dA", who: { personRef: "chi" } } as Step;
+        const steps = [picks, byClaude, mk({ title: "{{decisione.risposta}}" }), { ...ask, id: "dB" } as Step, rec({ decision: "{{x.titolo}}" })];
+        expect(flagged(steps)).toEqual(["4"]);
+        // …mentre `decisione` citata direttamente è quella del «chiedi» fisso.
+        expect(flagged([picks, byClaude, { ...ask, id: "dB" } as Step, rec({ decision: "{{decisione.risposta}}" })])).toEqual([]);
       });
 
       it("solo le scelte PRIMA del passo contano (review della #227, 2)", () => {

@@ -544,8 +544,9 @@ function checkStep(step: Step, path: string, scope: Scope, ctx: ValidateContext,
  */
 function checkNoClaude(step: Extract<Step, { kind: "recordDecision" }>, path: string, flow: AutomationFlow, add: Add): void {
   const fromClaude: string[] = [];
-  // Review della #227: solo i passi che girano prima, e per `decisione` l'ultimo «chiedi».
-  const context = reachingSteps(flow.steps, path);
+  // Review della #227: solo i passi che girano prima; per `decisione` citata
+  // direttamente conta l'ultimo «chiedi» (`lastAsks`), sotto.
+  const { steps: context, lastAsks } = reachingSteps(flow.steps, path);
   for (const s of context) {
     if (s.kind === "claude") fromClaude.push(...s.fields.map((f) => f.key).filter((k) => !blank(k)));
   }
@@ -575,7 +576,13 @@ function checkNoClaude(step: Extract<Step, { kind: "recordDecision" }>, path: st
   }
   const refs = [step.title, step.decision, step.context, step.consequences].flatMap(templateRefs);
   if (step.decidedBy && "personRef" in step.decidedBy) refs.push(step.decidedBy.personRef);
-  if (refs.some((r) => fromClaude.some((k) => under(r, k))))
+  // `decisione.*` vale la risposta dell'ultimo «chiedi»: è di Claude solo se lo
+  // è un testo di quelli; le altre radici (anche quelle ricavate da una
+  // risposta di prima) restano quelle del punto fisso.
+  const lastIsClaude = lastAsks.some((a) => passThrough(a)?.texts.some(isClaude));
+  const citesClaude = (r: string) =>
+    under(r, "decisione") ? lastIsClaude : fromClaude.some((k) => k !== "decisione" && under(r, k));
+  if (refs.some(citesClaude))
     add(path, "claude_in_decision", "Il registro decisioni non riporta dati scritti da Claude: usa i dati del flusso.");
 }
 

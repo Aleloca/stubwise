@@ -207,31 +207,37 @@ export function passThrough(step: Step): { root: string; texts: string[]; picks:
 }
 
 /**
- * I passi che girano PRIMA di quello al percorso `path` e i cui dati gli
- * arrivano (review della #227): a ogni livello i fratelli precedenti e il
- * passo che contiene, come `scopeAt`. Tutti i «chiedi una decisione» scrivono
- * la stessa radice `decisione`, che vale l'ULTIMA risposta: dei «chiedi»
- * restano solo quelli che possono averla scritta per ultimi — l'ultimo
- * fratello precedente, più quelli annidati dopo di lui (un ramo può essere
- * stato preso) e, in un giro, tutti quelli del corpo (il giro prima).
+ * I passi che girano PRIMA di quello al percorso `path` (review della #227):
+ * a ogni livello i fratelli precedenti e il passo che contiene, come
+ * `scopeAt`, più i «chiedi una decisione» annidati in quei passi.
+ * - `steps`: TUTTI, ogni «chiedi» compreso. Servono a seguire i dati di Claude
+ *   attraverso i passi: una task creata dalla risposta di un «chiedi» con una
+ *   domanda di Claude resta di Claude anche se dopo c'è un altro «chiedi».
+ * - `lastAsks`: i «chiedi» che possono aver scritto per ULTIMI `decisione`
+ *   (tutti scrivono la stessa radice): l'ultimo fratello precedente, più
+ *   quelli annidati dopo di lui (un ramo può essere stato preso) e, in un giro,
+ *   tutti quelli del corpo (il giro prima). Servono SOLO a `decisione.*`
+ *   citata direttamente dal passo.
  */
-export function reachingSteps(steps: Step[], path: string): Step[] {
+export function reachingSteps(steps: Step[], path: string): { steps: Step[]; lastAsks: Step[] } {
   const out: Step[] = [];
-  let asks: Step[] = [];
-  const nestedAsks = (s: Step) => visitSteps([s], (x) => {
-    if (x.kind === "askDecision") asks.push(x);
-  });
+  let lastAsks: Step[] = [];
+  const nestedAsks = (s: Step) =>
+    visitSteps([s], (x) => {
+      if (x.kind === "askDecision") {
+        lastAsks.push(x);
+        if (x !== s) out.push(x);
+      }
+    });
   let list: Step[] | null = steps;
   let step: Step | null = null;
   for (const seg of path === "" ? [] : path.split("/")) {
     if (list) {
       const i = Number(seg);
       for (const s of list.slice(0, i)) {
-        if (s.kind === "askDecision") asks = [s];
-        else {
-          out.push(s);
-          nestedAsks(s);
-        }
+        out.push(s);
+        if (s.kind === "askDecision") lastAsks = [s];
+        else nestedAsks(s);
       }
       step = list[i] ?? null;
       if (!step) break;
@@ -243,7 +249,7 @@ export function reachingSteps(steps: Step[], path: string): Step[] {
       if (!list) break;
     }
   }
-  return [...out, ...asks];
+  return { steps: out, lastAsks };
 }
 
 /** I campi dell'elemento di un `forEach`, col prefisso `as` (R-J3). */
