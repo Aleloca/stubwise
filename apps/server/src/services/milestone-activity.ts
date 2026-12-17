@@ -1,8 +1,9 @@
 import { milestoneEvents, type Db } from "@stubwise/db";
 import type { SessionUser } from "../auth/session.js";
 import type { MilestoneActivityEntryView } from "@stubwise/shared";
-import { asc, eq } from "drizzle-orm";
+import { asc, eq, getTableColumns } from "drizzle-orm";
 import { customFieldChangeReader } from "./custom-field-history.js";
+import { viaAppNameSql, viaAppOf } from "./via-oauth-app.js";
 
 /**
  * La storia di un traguardo (Sviluppo prodotti, fetta 1d, D5 decisa da 46): oggi solo i cambi
@@ -12,7 +13,7 @@ import { customFieldChangeReader } from "./custom-field-history.js";
  */
 export async function milestoneActivity(db: Db, milestoneId: string, viewer: Pick<SessionUser, "id" | "instancePermissions">): Promise<MilestoneActivityEntryView[]> {
   const rows = await db
-    .select()
+    .select({ ...getTableColumns(milestoneEvents), viaAppName: viaAppNameSql(milestoneEvents.viaOAuthAppId) })
     .from(milestoneEvents)
     .where(eq(milestoneEvents.milestoneId, milestoneId))
     .orderBy(asc(milestoneEvents.createdAt), asc(milestoneEvents.id));
@@ -31,6 +32,7 @@ export async function milestoneActivity(db: Db, milestoneId: string, viewer: Pic
       from: field.value(payload, "from"),
       to: field.value(payload, "to"),
       viaClaudeCode: r.actorId !== null && r.viaClient === "claude_code",
+      viaApp: viaAppOf(r.viaOAuthAppId, r.viaAppName, r.actorId !== null),
     };
   });
 }

@@ -1,4 +1,5 @@
 import { scrubForRead } from "./change-log.js";
+import { viaAppNameSql, viaAppOf } from "./via-oauth-app.js";
 import { changeLog, deletedProjectMembers, deletedProjects, departments, projects, roles, users, type Db } from "@stubwise/db";
 import {
   CHANGE_LOG_TYPES,
@@ -149,6 +150,8 @@ const ENTRY_COLUMNS = {
   viaClaudeActionId: changeLog.viaClaudeActionId,
   undoOfActionId: changeLog.undoOfActionId,
   viaClient: changeLog.viaClient,
+  viaOAuthAppId: changeLog.viaOAuthAppId,
+  viaAppName: viaAppNameSql(changeLog.viaOAuthAppId),
 };
 
 export async function listChanges(db: Db, viewer: Viewer, filter: ChangeLogFilter): Promise<ChangeLogPage> {
@@ -228,6 +231,8 @@ export async function listChanges(db: Db, viewer: Viewer, filter: ChangeLogFilte
       // D4 della parità MCP (0237): «via Claude Code».
       // Solo la voce di una persona (una di sistema nella stessa transazione no).
       viaClaudeCode: r.actorKind === "user" && r.viaClient === "claude_code",
+      // «via <app>» (fetta 6), il nome a lettura.
+      viaApp: viaAppOf(r.viaOAuthAppId, r.viaAppName, r.actorKind === "user"),
       undoOf: undone.get(r.id)?.id ?? null,
     };
   };

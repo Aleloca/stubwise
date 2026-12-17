@@ -4,10 +4,11 @@ import { hiddenFor } from "./people-known.js";
 import { customFieldChangeReader, eventValue } from "./custom-field-history.js";
 import { closures, comments, decisionRequests, departments, milestones, projectStatuses, releases, ticketEvents, tickets, users, type Db } from "@stubwise/db";
 import { sizeFromEffort, type TaskActivityEntryView } from "@stubwise/shared";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { personName } from "./people.js";
 import { loadViaClaude, NOT_VIA_CLAUDE } from "./via-claude.js";
+import { viaAppNameSql, viaAppOf } from "./via-oauth-app.js";
 
 const EVENT_FIELD: Record<string, string> = {
   status_changed: "status",
@@ -88,10 +89,17 @@ export async function taskActivity(
     (await db.select({ id: departments.id, name: departments.name }).from(departments)).map((d) => [d.id, d.name]),
   );
   const [commentRows, eventRows, decisionRows] = await Promise.all([
-    db.select().from(comments).where(eq(comments.ticketId, ticketId)),
-    db.select().from(ticketEvents).where(eq(ticketEvents.ticketId, ticketId)),
+    db.select({ ...getTableColumns(comments), viaAppName: viaAppNameSql(comments.viaOAuthAppId) }).from(comments).where(eq(comments.ticketId, ticketId)),
+    db.select({ ...getTableColumns(ticketEvents), viaAppName: viaAppNameSql(ticketEvents.viaOAuthAppId) }).from(ticketEvents).where(eq(ticketEvents.ticketId, ticketId)),
     db
-      .select({ id: decisionRequests.id, by: decisionRequests.askedByUserId, at: decisionRequests.createdAt, viaClient: decisionRequests.viaClient })
+      .select({
+        id: decisionRequests.id,
+        by: decisionRequests.askedByUserId,
+        at: decisionRequests.createdAt,
+        viaClient: decisionRequests.viaClient,
+        viaOAuthAppId: decisionRequests.viaOAuthAppId,
+        viaAppName: viaAppNameSql(decisionRequests.viaOAuthAppId),
+      })
       .from(decisionRequests)
       .where(eq(decisionRequests.ticketId, ticketId)),
   ]);
@@ -189,6 +197,7 @@ export async function taskActivity(
       ...via(c.viaClaudeActionId),
       // Solo il commento di una PERSONA: uno di sistema scritto nella stessa transazione no (revisione D4, M3).
       viaClaudeCode: c.authorType === "user" && c.viaClient === "claude_code",
+      viaApp: viaAppOf(c.viaOAuthAppId, c.viaAppName, c.authorType === "user"),
       sortAt: c.createdAt.getTime(),
     })),
     ...eventRows.map((e) => {
@@ -204,6 +213,7 @@ export async function taskActivity(
         to: valueOf(e.kind, payload, "to"),
         ...via(e.viaClaudeActionId),
         viaClaudeCode: e.actorId !== null && e.viaClient === "claude_code",
+        viaApp: viaAppOf(e.viaOAuthAppId, e.viaAppName, e.actorId !== null),
         ...closureOf(e.kind, payload),
         ...(e.kind === "custom_field_changed" ? customField.extras(payload) : {}),
         sortAt: e.createdAt.getTime(),
@@ -218,6 +228,7 @@ export async function taskActivity(
       decisionRequestId: d.id,
       ...NOT_VIA_CLAUDE,
       viaClaudeCode: d.by !== null && d.viaClient === "claude_code",
+      viaApp: viaAppOf(d.viaOAuthAppId, d.viaAppName, d.by !== null),
       sortAt: d.at.getTime(),
     })),
   ];

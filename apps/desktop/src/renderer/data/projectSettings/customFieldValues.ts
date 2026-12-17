@@ -491,6 +491,7 @@ export async function listMilestoneActivity(milestoneId: string): Promise<Projec
       from: said(a, a.from),
       to: said(a, a.to),
       viaClaudeCode: false,
+      viaApp: null,
     }));
   return { ok: true, entries };
 }

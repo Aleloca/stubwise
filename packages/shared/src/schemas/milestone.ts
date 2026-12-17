@@ -129,6 +129,8 @@ export const milestoneActivityEntryViewSchema = z.object({
   to: z.string().nullable(),
   /** «via Claude Code» (0237). */
   viaClaudeCode: z.boolean().default(false),
+  /** «via <app>» (sviluppo prodotti, fetta 6): l'app esterna da cui l'ha fatto la persona; il nome derivato a lettura. */
+  viaApp: z.object({ id: z.uuid(), name: z.string() }).nullable().default(null),
 });
 export type MilestoneActivityEntryView = z.infer<typeof milestoneActivityEntryViewSchema>;
 

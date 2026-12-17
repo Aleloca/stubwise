@@ -328,6 +328,8 @@ export const taskActivityEntryViewSchema = z.object({
    * server più vecchio.
    */
   viaClaudeCode: z.boolean().default(false),
+  /** «via <app>» (sviluppo prodotti, fetta 6): l'app esterna da cui l'ha fatto la persona; il nome derivato a lettura. */
+  viaApp: z.object({ id: z.uuid(), name: z.string() }).nullable().default(null),
   /**
    * Chiusure automatiche (design §5): un cambio di stato scritto da una
    * chiusura (`closureId` nel payload dell'evento) o da «Riapri»

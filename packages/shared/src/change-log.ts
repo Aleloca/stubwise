@@ -439,6 +439,8 @@ const changeEntryBaseSchema = z.object({
    * vecchio, danno false.
    */
   viaClaudeCode: z.boolean().default(false),
+  /** «via <app>» (sviluppo prodotti, fetta 6): l'app esterna da cui l'ha fatto la persona; il nome derivato a lettura. */
+  viaApp: z.object({ id: z.uuid(), name: z.string() }).nullable().default(null),
   /**
    * Area 9, F7: la voce viene da un «Annulla», e questa è la voce che annulla
    * (stessa azione di Claude, stesso oggetto) — SOLO se chi guarda la legge;

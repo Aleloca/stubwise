@@ -912,6 +912,8 @@ export const projectDecisionSchema = z.object({
    * dell'AI. Additivo: false per le voci di prima e da un server più vecchio.
    */
   viaClaudeCode: z.boolean().default(false),
+  /** «via <app>» (sviluppo prodotti, fetta 6): l'app esterna da cui l'ha fatto la persona; il nome derivato a lettura. */
+  viaApp: z.object({ id: z.uuid(), name: z.string() }).nullable().default(null),
 });
 export type ProjectDecision = z.infer<typeof projectDecisionSchema>;
 
