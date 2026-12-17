@@ -2,6 +2,10 @@ import { randomUUID } from "node:crypto";
 import {
   agentSessionEvents,
   agentSessions,
+  automationRuns,
+  automations,
+  closures,
+  emailMessages,
   backlogItems,
   comments,
   driveFolderLinks,
@@ -68,6 +72,9 @@ const A = { id: "", code: "ALFA", repoId: "", ticketId: "" };
 const B = { id: "", code: "BETA", repoId: "", repoSlug: "", ticketId: "", ticketCode: "", milestoneId: "", requestId: "", decisionRequestId: "", decisionId: "", commentId: "", onlyBUserId: "", serverId: "", folderLinkId: "" };
 /** Il contenuto PERSONALE (D10) di chi agisce, per persona: posta, sessione senza progetto, filtro salvato. */
 const PERSONAL = new Map<string, { sessionId: string; filterId: string }>();
+let MEMBER_MAIL: { accountId: string; messageId: string } | null = null;
+/** La posta che esce da A (review #226, seconda verifica): una chiusura da mail e un'esecuzione partita da una mail. */
+const A_MAIL = { closureId: "", automationCode: "", runId: "" };
 /** Una persona che sta SOLO in B: col token non si conosce (la persona la incontra solo lì). */
 const ONLY_B_EMAIL = "solo-beta-segreto@example.com";
 
@@ -120,9 +127,18 @@ beforeAll(async () => {
       .values({ ownerId: personId, name: `Filtro ${MARK}`, visibility: "private", criteria: { projectIds: [B.id] }, view: "list", groupBy: "none" })
       .returning({ id: taskFilters.id });
     PERSONAL.set(personId, { sessionId: session!.id, filterId: filter!.id });
+    if (personId === seeded.memberId) MEMBER_MAIL = mail;
     // …una cartella di Google collegata in B, dalla sua casella.
     await t.db.insert(driveFolderLinks).values({ projectId: B.id, googleFolderId: `g-${randomUUID()}`, name: `Cartella ${MARK}`, linkedBy: personId, accountId: mail.accountId });
   }
+  // La seconda verifica della review: la posta può uscire anche da A, che il token vede.
+  // Una chiusura nata da una mail della casella del membro, su una task di A…
+  await t.db.update(emailMessages).set({ fromName: `Mittente ${MARK}`, textExcerpt: `Testo ${MARK}` }).where(eq(emailMessages.id, MEMBER_MAIL!.messageId));
+  A_MAIL.closureId = (await t.db.insert(closures).values({ projectId: A.id, targetKind: "task", targetId: A.ticketId, source: "email", sourceRef: MEMBER_MAIL!.messageId, state: "suggested" }).returning({ id: closures.id }))[0]!.id;
+  // …e un'esecuzione partita da una mail della stessa casella, col titolo che ne ripete l'oggetto.
+  const [auto] = await t.db.insert(automations).values({ code: "ALFA-A1", seq: 1, name: "Automazione alfa", projectId: A.id, ownerId: seeded.memberId, status: "active", activeSince: new Date(), mailboxAccountId: MEMBER_MAIL!.accountId }).returning();
+  A_MAIL.automationCode = auto!.code;
+  A_MAIL.runId = (await t.db.insert(automationRuns).values({ automationId: auto!.id, n: 1, version: 1, title: `Esecuzione ${MARK}`, origin: "source", event: { email: { oggetto: MARK } }, projectIds: [A.id], status: "running", mailboxAccountId: MEMBER_MAIL!.accountId }).returning({ id: automationRuns.id }))[0]!.id;
   // …e un server condiviso fra A e B (`environment_servers`): visibile da A, ma B non deve uscire.
   const [server] = await t.db.insert(servers).values({ name: "Server condiviso", keyHash: randomUUID() }).returning({ id: servers.id });
   B.serverId = server!.id;
@@ -340,6 +356,39 @@ for (const who of ["member", "fullAdmin"] as const) {
       }
       expect(unexercised).toEqual([]);
       expect(changed).toEqual([]);
+    });
+
+    it("la posta non esce nemmeno da A: chiusure, ricerca delle esecuzioni, esecuzioni aperte del progetto", async () => {
+      const bad: string[] = [];
+      const check = async (label: string, res: { statusCode: number; body: string }) => {
+        if (res.body.includes(MARK)) bad.push(`${label} (${res.statusCode})`);
+      };
+      const auth = { authorization: `Bearer ${token.access}` };
+      await check("closures", await app.inject({ method: "GET", url: "/api/closures/", headers: auth }));
+      await check("closures applied", await app.inject({ method: "GET", url: "/api/closures/", query: { state: "applied" }, headers: auth }));
+      await check("search", await app.inject({ method: "GET", url: "/api/search/", query: { q: "SEGRETO" }, headers: auth }));
+      await check("search per oggetto", await app.inject({ method: "GET", url: "/api/search/", query: { q: "Esecuzione" }, headers: auth }));
+      await check("automazioni di A", await app.inject({ method: "GET", url: `/api/projects/${A.id}/automations`, headers: auth }));
+      await check("automazione di A", await app.inject({ method: "GET", url: `/api/automations/${A_MAIL.automationCode}`, headers: auth }));
+      for (const action of ["confirm", "dismiss", "reopen"]) {
+        const res = await app.inject({ method: "POST", url: `/api/closures/${A_MAIL.closureId}/${action}`, headers: auth, payload: {} });
+        if (res.statusCode < 400) bad.push(`closures ${action} (${res.statusCode})`);
+      }
+      expect(bad).toEqual([]);
+      // Il controllo che discrimina: col cookie il PROPRIETARIO della casella lo legge.
+      if (who === "member") {
+        const own = await app.inject({ method: "GET", url: `/api/projects/${A.id}/automations`, headers: { cookie: seeded.memberCookie } });
+        expect(own.body).toContain(MARK);
+      }
+    });
+
+    it("col cookie, chi non possiede la casella non legge né cerca il titolo dell'esecuzione (c'era già prima della PR)", async () => {
+      const cookie = { cookie: seeded.adminCookie };
+      const search = await app.inject({ method: "GET", url: "/api/search/", query: { q: "Esecuzione" }, headers: cookie });
+      expect(search.body).not.toContain(MARK);
+      const list = await app.inject({ method: "GET", url: `/api/projects/${A.id}/automations`, headers: cookie });
+      expect(list.statusCode).toBe(200);
+      expect(list.body).not.toContain(MARK);
     });
 
     it("il controllo che discrimina: col PAT la STESSA persona vede B (le tracce si trovano)", async () => {

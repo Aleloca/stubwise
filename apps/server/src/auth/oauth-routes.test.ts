@@ -73,6 +73,10 @@ describe("la classificazione chiusa delle rotte per il token di un'app", () => {
     expect(code("POST /api/projects/:projectId/drive/google/files")).toBe("oauth_personal_content");
     expect(code("GET /api/filters")).toBe("oauth_personal_content");
     expect(code("GET /api/automation-runs")).toBe("oauth_personal_content");
+    // Seconda verifica della review: le chiusure portano la mail fonte e agiscono sulle proposte della casella.
+    for (const key of ["GET /api/closures/", "POST /api/closures/:id/confirm", "POST /api/closures/:id/dismiss", "POST /api/closures/:id/reopen"]) {
+      expect(code(key), key).toBe("oauth_personal_content");
+    }
     for (const key of [
       "POST /api/automations",
       "PATCH /api/automations/:code",

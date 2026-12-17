@@ -82,6 +82,28 @@ Decisioni dell'orchestratrice (review di sicurezza della #226):
   `oauth-routes.test.ts` fallisce finché non è nell'elenco. Codici:
   `oauth_not_allowed`, `oauth_personal_content`,
   `oauth_automation_not_allowed`.
+- **Le chiusure sono contenuto personale** (seconda verifica della review):
+  portano mittente, oggetto e testo della mail fonte e agiscono sulle proposte
+  della casella, quindi lettura e scrittura sono `oauth_personal_content`.
+- **Il titolo di un'esecuzione** può ripetere l'oggetto di una mail
+  (`{{email.oggetto}}`): ovunque esca fuori da `runRowOf` — la ricerca, le
+  esecuzioni aperte in `GET /api/projects/:projectId/automations` — si
+  applica la stessa maschera (`runTitleReadableSql`, `runTitlesFor` in
+  `automations/runs.ts`): lo legge solo il proprietario della casella, mai
+  col token; gli altri leggono il nome dell'automazione. E sul titolo grezzo
+  si CERCA solo dove lo si legge, o l'oggetto si indovinerebbe per tentativi.
+  Vale anche col cookie (il buco c'era già prima di questa fetta).
+- **I riferimenti a Google Drive già nel Drive di un progetto sono contenuto
+  del PROGETTO** (decisione dell'orchestratrice): toglierli o nasconderli
+  (`DELETE /api/drive/files/:id`, `PUT /api/drive/files/:id/hidden`) resta
+  permesso. «I collegamenti» di D10 sono quelli PERSONALI: `myLinks`
+  (`/api/drive/google/links`), `outside`, `addFile` da un Drive personale e
+  ogni rotta `/drive/google`.
+- **Rischio accettato, legato a D11** (decisione dell'orchestratrice):
+  creando o modificando task e traguardi il token può far scattare
+  automazioni GIÀ accese da una persona, che il worker esegue coi permessi
+  del proprietario. È lo stesso effetto di una modifica fatta dalla persona;
+  l'app non può crearle né accenderle.
 - **Le rotte miste tolgono la parte personale, dal CONTESTO** (`currentOAuthScope()`,
   non un campo dell'attore, che i servizi a volte ricostruiscono ridotto): la
   ricerca senza la posta, le sessioni degli agenti senza quelle senza

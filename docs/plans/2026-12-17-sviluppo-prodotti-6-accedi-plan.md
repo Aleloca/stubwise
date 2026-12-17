@@ -567,7 +567,17 @@ Dove il codice si è scostato dal testo sopra, e perché:
   ciò che non sta in un progetto è fuori.
 - **D11** (orchestratrice): col token le automazioni si leggono, non si
   creano, modificano, pubblicano, accendono né eseguono (403
-  `oauth_automation_not_allowed`).
+  `oauth_automation_not_allowed`). **Rischio accettato**: creando o
+  modificando task e traguardi il token può far scattare automazioni GIÀ
+  accese da una persona, che il worker esegue coi permessi del proprietario;
+  è come una modifica fatta dalla persona, e l'app non può crearle né
+  accenderle.
+- **Seconda verifica**: le chiusure sono `oauth_personal_content`; il titolo
+  di un'esecuzione ha la maschera di `runRowOf` anche nella ricerca (dove non
+  si cerca più sul titolo grezzo mascherato) e nelle esecuzioni aperte del
+  progetto, per tutti; la posta della ricerca si decide da
+  `currentOAuthScope()`. I riferimenti a Google Drive già nel Drive di un
+  progetto sono del progetto: toglierli o nasconderli resta permesso.
 - **Fail-closed**: elenco chiuso `OAUTH_USER_ROUTES` delle rotte `user`
   (`auth/oauth-routes.ts`), col test che fallisce su una rotta non
   classificata; le miste (ricerca, sessioni, esecuzioni) tolgono la parte
