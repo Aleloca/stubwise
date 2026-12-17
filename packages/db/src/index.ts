@@ -10,6 +10,14 @@ export { ensureDocPageCodes } from "./doc-page-codes.js";
 export { liveSectionHolds, releaseSections, takeSection, type TakeSectionResult } from "./product-holds.js";
 // Area 9, F1: ruolo ∪ permessi personali di un membro, come SQL (una regola).
 export { memberPermissionsSql, projectAccessPermissionsSql, projectAccessRowCounts, projectAccessSql, userIsFullAdmin } from "./member-permissions.js";
+export {
+  currentOAuthScope,
+  runOutsideOAuthScope,
+  runWithOAuthScope,
+  runWithOAuthScopeStore,
+  setOAuthScope,
+  type OAuthScope,
+} from "./oauth-scope.js";
 export { projectNotArchived, projectQueueRunnable, repositoryQueueRunnable } from "./queue-pause.js";
 export { isAttachedRepository } from "./repository-attached.js";
 export { currentProjectCodes, holdProjectCodes, lockProjectCodes, projectHasCode, withCurrentProjectCode } from "./project-codes.js";
