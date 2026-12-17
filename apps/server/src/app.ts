@@ -66,6 +66,7 @@ import { customFieldRoutes } from "./routes/custom-fields.js";
 import { customFieldValueRoutes } from "./routes/custom-field-values.js";
 import { apiKeyRoutes } from "./routes/api-keys.js";
 import { apiKeyWebhookRoutes } from "./routes/api-key-webhooks.js";
+import { oauthAppRoutes, oauthGrantRoutes, oauthRoutes } from "./routes/oauth.js";
 import { apiInternal, markMcpClientRoutes } from "./api/public-surface.js";
 import { defaultPublicHttpsDeps, type PublicHttpsDeps } from "@stubwise/notifications";
 import { deprecationHeaders } from "./api/deprecation.js";
@@ -353,6 +354,12 @@ export interface BuildAppOptions {
    * Override pensato per i test; default 10 richieste al minuto.
    */
   authRateLimit?: RateLimitConfig;
+  /**
+   * Il bucket per IP dell'endpoint dei token OAuth (fetta 6): suo, non quello
+   * del login, perché il backend di un'app rinnova i token di molte persone
+   * dallo stesso IP. Default 120 richieste al minuto.
+   */
+  oauthTokenRateLimit?: RateLimitConfig;
   /**
    * `fetch` usato per parlare con Google (token endpoint, userinfo, revoca) nel
    * flusso OAuth delle caselle. Default: il fetch globale. Override pensato per
@@ -1047,6 +1054,11 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   void app.register(apiInternal("credentials", apiKeyRoutes), { prefix: "/api" });
   // Fetta 3 di «API pubbliche»: i webhook delle chiavi (gestione delle chiavi: interna).
   void app.register(apiInternal("credentials", apiKeyWebhookRoutes), { prefix: "/api" });
+  // «Accedi con Stubwise» (sviluppo prodotti, fetta 6): il flusso OAuth (consenso,
+  // token, revoca), le app dell'amministrazione e le app collegate della persona.
+  void app.register(oauthRoutes, { prefix: "/api/oauth", rateLimit: opts.oauthTokenRateLimit ?? { max: 120, timeWindow: "1 minute" } });
+  void app.register(apiInternal("credentials", oauthAppRoutes), { prefix: "/api" });
+  void app.register(apiInternal("person", oauthGrantRoutes), { prefix: "/api" });
   // Area 9, F5: le rigenerazioni.
   void app.register(projectSecretRoutes, { prefix: "/api" });
   // Area 9, F3: i webhook in uscita.

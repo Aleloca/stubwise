@@ -133,7 +133,14 @@ const DESKTOP_LINK = new Set(["POST /api/auth/desktop-reauth"]);
  * riconferma dell'identità stessa (lotto 6). Elenco chiuso, contato sul
  * sorgente (`return sessionRequired(reply)` di `me-security.ts`).
  */
-const SESSION_ONLY = new Set(["POST /api/me/security/reauth", "POST /api/me/security/reauth/passkey/options", "POST /api/me/security/reauth/passkey/verify"]);
+const SESSION_ONLY = new Set([
+  "POST /api/me/security/reauth",
+  "POST /api/me/security/reauth/passkey/options",
+  "POST /api/me/security/reauth/passkey/verify",
+  // «Accedi con Stubwise» (fetta 6): la pagina del consenso, solo dal browser.
+  "GET /api/oauth/authorize/info",
+  "POST /api/oauth/authorize",
+]);
 /**
  * Le rotte il cui scopo è restituire un segreto in chiaro (la chiave di un
  * agente di monitoraggio): si fanno solo dall'app (decisione del maintainer,
@@ -527,8 +534,8 @@ describe("parità MCP: ogni rotta dichiara config.mcp", () => {
   });
 
   it("le rotte di session_only sono quelle che rifiutano il PAT nell'handler (contate sul sorgente)", () => {
-    const text = readFileSync(join(here, "routes", "me-security.ts"), "utf8");
-    expect(text.match(/return sessionRequired\(reply\)/g)?.length ?? 0).toBe(SESSION_ONLY.size);
+    const count = (file: string) => readFileSync(join(here, "routes", file), "utf8").match(/return sessionRequired\(reply\)/g)?.length ?? 0;
+    expect(count("me-security.ts") + count("oauth.ts")).toBe(SESSION_ONLY.size);
   });
 
   describe("nessun segreto in chiaro passa dal modello (revisioni del lotto 6)", () => {

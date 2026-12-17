@@ -177,6 +177,8 @@ describe("porte che danno una sessione o un token", () => {
     expect(doors.sort()).toEqual([
       "POST /api/auth/desktop-exchange",
       "POST /api/auth/login",
+      // «Accedi con Stubwise» (fetta 6): il codice nasce solo da una sessione completa.
+      "POST /api/oauth/token",
     ]);
   });
 });
@@ -210,6 +212,8 @@ describe("rotte con riconferma recente", () => {
       // m-2: la riconferma normale (non usa la chiave, procedura d'incidente).
       "DELETE /api/vault/device-seals/:id",
       "DELETE /api/vault/users/:userId/device-seals/:id",
+      // «Accedi con Stubwise» (fetta 6): gli URL di ritorno decidono dove vanno i codici.
+      "PATCH /api/oauth-apps/:id",
       "PATCH /api/roles/:id",
       "PATCH /api/users/:id/email",
       "PATCH /api/users/:id/instance-role",
@@ -232,6 +236,10 @@ describe("rotte con riconferma recente", () => {
       "POST /api/me/security/passkeys/options",
       "POST /api/me/security/totp/setup (setup_allowed)",
       "POST /api/me/security/totp/setup/confirm (setup_allowed)",
+      // Fetta 6: registrare un'app OAuth, rigenerarne il segreto, revocarla per tutti.
+      "POST /api/oauth-apps",
+      "POST /api/oauth-apps/:id/revoke-all",
+      "POST /api/oauth-apps/:id/secret",
       "POST /api/pats",
       // Area 8, «L'API per i siti»: il segreto d'identità del widget è una credenziale.
       "POST /api/plugins",
@@ -287,6 +295,8 @@ describe("rotte con riconferma recente", () => {
       "PATCH /api/settings/google-workspaces/:id",
       "PATCH /api/settings/webhooks/:id",
       "POST /api/claude/proposals/:id/confirm",
+      // «Accedi con Stubwise» (fetta 6): la riconferma solo al PRIMO consenso.
+      "POST /api/oauth/authorize",
       // Revisione del lotto 6 della parità MCP (I1): un DSN nuovo di un controllo postgres/mysql.
       "POST /api/servers/:id/checks",
       "PUT /api/servers/:id/checks/:checkId",
