@@ -355,8 +355,8 @@ function MailRow({
   onPress: () => void;
 }) {
   const { t } = useTranslation();
-  // ⚠️ La casella di chi cerca esce dagli elenchi: «a: a.locatelli» quando
-  // a.locatelli è chi sta cercando non è informazione. Se non resta nessuno,
+  // ⚠️ La casella di chi cerca esce dagli elenchi: «a: a.ferretti» quando
+  // a.ferretti è chi sta cercando non è informazione. Se non resta nessuno,
   // la riga dei destinatari non compare affatto — mai un «a: —».
   const to = summarizeAddresses(othersThan(hit.to ?? [], hit.accountEmail));
   const cc = summarizeAddresses(othersThan(hit.cc ?? [], hit.accountEmail));

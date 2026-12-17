@@ -84,9 +84,9 @@ class FakeRunner implements AgentRunner {
   }
 }
 
-const MAIL_TEXT = "Risolto da Edo il posizionamento di DB Hotel a Verona, è online.";
-const MAIL_SUBJECT = "Re: DB Hotel Verona";
-const TASK_TITLE = "Spostare DB Hotel a Verona";
+const MAIL_TEXT = "Risolto da Edo il posizionamento di LK Hotel a Padova, è online.";
+const MAIL_SUBJECT = "Re: LK Hotel Padova";
+const TASK_TITLE = "Spostare LK Hotel a Padova";
 
 async function seedUser(name: string): Promise<string> {
   return (await db.insert(users).values({ email: `${name}-${randomUUID()}@acme.com`, passwordHash: "x", role: "member" } as typeof users.$inferInsert).returning())[0]!.id;
@@ -162,7 +162,7 @@ async function proposal(
 ): Promise<string> {
   const [p] = await db
     .insert(emailProposals)
-    .values({ emailMessageId, projectId, rfcMessageId: rfc, audience: "mail_recipients", status, classification: { version: 2, summary: "Spostare DB Hotel", actions: [] }, results })
+    .values({ emailMessageId, projectId, rfcMessageId: rfc, audience: "mail_recipients", status, classification: { version: 2, summary: "Spostare LK Hotel", actions: [] }, results })
     .returning({ id: emailProposals.id });
   return p!.id;
 }
@@ -305,7 +305,7 @@ describe("una proposta si mostra con le sue AZIONI (proposalClosureTitle, 9 dic 
       status: "proposed",
       classification: {
         version: 2,
-        summary: "Elisa Pezzoli conferma che il velo di caricamento non compare più",
+        summary: "Elisa Fontana conferma che il banner dei cookie non compare più",
         actions: [{ type: "create_task", args: { title: "Caricare reCAPTCHA solo sulle pagine con form", description: "Oppure alla prima interazione con il form.", assigneeId: null, dueDate: null } }],
       },
     });
@@ -313,7 +313,7 @@ describe("una proposta si mostra con le sue AZIONI (proposalClosureTitle, 9 dic 
     await classifyNewMessagesV2(deps(runner), s.account.id);
     const prompt = runner.calls[0]!.prompt;
     const inside = prompt.slice(prompt.indexOf(EMAIL_DELIMITER_START), prompt.indexOf(EMAIL_DELIMITER_END));
-    expect(inside).toContain("| open proposal | task: Caricare reCAPTCHA solo sulle pagine con form (Oppure alla prima interazione con il form.) — context: Elisa Pezzoli conferma che il velo di caricamento non compare più | status: proposed");
+    expect(inside).toContain("| open proposal | task: Caricare reCAPTCHA solo sulle pagine con form (Oppure alla prima interazione con il form.) — context: Elisa Fontana conferma che il banner dei cookie non compare più | status: proposed");
     expect(prompt).toContain('what follows "context:" describes the email, not work to check');
   });
 });
@@ -540,7 +540,7 @@ describe("le risoluzioni dopo la classificazione", () => {
     expect(rows.map((r) => [r.targetId, r.state, r.auto]).sort()).toEqual([[t1, "applied", true], [t2, "suggested", false]].sort());
   });
 
-  it("il caso STC-4 (3 dic 2026): il titolare della casella risponde «fatto» nel thread (etichetta SENT), e la task in lavorazione si chiude da sola", async () => {
+  it("il caso VLS-4 (3 dic 2026): il titolare della casella risponde «fatto» nel thread (etichetta SENT), e la task in lavorazione si chiude da sola", async () => {
     const s = await scenario();
     const [t1] = s.taskIds as [string];
     const [active] = await db.select({ id: projectStatuses.id }).from(projectStatuses).where(and(eq(projectStatuses.projectId, s.projectId), eq(projectStatuses.family, "active"))).limit(1);

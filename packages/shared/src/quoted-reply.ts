@@ -8,10 +8,10 @@
  * citazione con un blocco d'intestazione —
  *
  *     ________________________________
- *     Da: Ufficio IT <it@farmakom.it>
+ *     Da: Ufficio IT <it@example.org>
  *     Inviato: martedì 28 luglio 2026 12:11
- *     A: RD Panestetic <RD@panestetic.it>
- *     Oggetto: Re: APP 4.0 gestione trattamenti
+ *     A: RD Lumiderm <RD@example.org>
+ *     Oggetto: Re: APP 2.0 gestione prenotazioni
  *
  * — e da lì in giù arriva tutta la conversazione precedente, che nella vista
  * per conversazione è già sotto, messaggio per messaggio. In produzione, al
@@ -20,9 +20,9 @@
  * Esiste una SECONDA forma, da una webmail che mette l'intestazione in una
  * tabella: le celle arrivano come righe SENZA i due punti —
  *
- *     Da "Leonardo Locatelli" l.locatelli@farmakom.it
- *     A s.trimboli@rotopubblicita.com
- *     Cc it@farmakom.it
+ *     Da "Leonardo Ferretti" l.ferretti@example.org
+ *     A s.rinaldi@example.net
+ *     Cc it@example.org
  *     Data Tue, 29 Sep 2026 12:21:16 +0200
  *     Oggetto Re: Integrazione software
  *

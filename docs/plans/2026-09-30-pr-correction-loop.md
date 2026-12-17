@@ -1107,7 +1107,7 @@ describe("migrazione 0081: correzioni post-PR", () => {
     rowIds.github = await seedTicketRepo(1, "https://github.com/acme/r/pull/10");
     rowIds.bitbucket = await seedTicketRepo(
       2,
-      "https://bitbucket.org/thecove/trion-webapp/pull-requests/7",
+      "https://bitbucket.org/thecove/novex-webapp/pull-requests/7",
     );
     rowIds.senzaPr = await seedTicketRepo(3, null);
     rowIds.sconosciuto = await seedTicketRepo(4, "https://example.com/qualcosa/42");
@@ -6768,7 +6768,7 @@ piano): §1–§6 per lettura dei commenti, status di commit e webhook, §7–§
 il verdetto di B8/B9, §9 per chi ha il permesso di chiedere modifiche
 (emendamento E3). Si
 verificano UNA volta, a mano, su una repository e una PR **di prova** (mai
-trion-webapp né un'altra repo di un cliente), prima del merge; l'esito si
+novex-webapp né un'altra repo di un cliente), prima del merge; l'esito si
 annota nel PR. Variabili: `BB_EMAIL`, `BB_TOKEN` (account principale),
 `BB_REV_EMAIL`, `BB_REV_TOKEN` (account revisore), `BB_TOKEN_NOUSER` (API
 token SENZA `read:user:bitbucket`), `WS`, `REPO`, `PR`, `SHA`
@@ -23979,7 +23979,7 @@ del merge). Sostituisci `<data>` con la data del merge.
   principale come prima e lo stato vero della PR (approvata / modifiche
   richieste) non si scrive: GitHub vieta all'autore `APPROVE`/`REQUEST_CHANGES`
   sulla propria PR. Chi lo vuole crea l'account sulla piattaforma (es.
-  `pr-review@thecove.it`), gli dà accesso in scrittura alle repository, lo
+  `pr-review@example.com`), gli dà accesso in scrittura alle repository, lo
   registra fra gli account git (stesso provider e, su Bitbucket, stesso
   workspace del principale) e lo sceglie nel form della repository; il
   salvataggio ne registra l'identità (`provider_user_id`).
@@ -25202,7 +25202,7 @@ si annotano nella descrizione della PR.
    `correction` il feedback applicato senza riprogettare).
 
 4. **Chiamate vere ai provider (B14)** su una repository e una PR **di prova**
-   (mai trion-webapp né la repo di un cliente): i cinque punti di B14, uno alla
+   (mai novex-webapp né la repo di un cliente): i cinque punti di B14, uno alla
    volta, annotando i codici di risposta. Un 403 su `GET /user` di Bitbucket
    vuol dire token da rigenerare con `read:user:bitbucket` — è un passo di deploy.
 

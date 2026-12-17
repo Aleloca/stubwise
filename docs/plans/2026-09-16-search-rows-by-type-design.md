@@ -75,9 +75,9 @@ chi altro c'è; poi l'estratto.
 
 ```
 ┌──────────────────────────────────────┐
-│ lavinia.corsi@hays.com    10/09 17:45│
-│ Hays | PHP Developer                 │
-│ a: a.locatelli  cc: m.misseri +2     │
+│ livia.conti@example.net    10/09 17:45│
+│ Recruit | PHP Developer              │
+│ a: a.ferretti  cc: m.serafini +2     │
 │ «Candidato con 7 anni di esperienza…»│
 └──────────────────────────────────────┘
 ```
@@ -109,12 +109,12 @@ smettono di condividere il componente con gli altri tre.
 ### §3.1 — Tre regole di resa, e il perché
 
 1. **Dagli elenchi `a:`/`cc:` si toglie l'indirizzo della casella che ha
-   ricevuto** (`accountEmail`, che il server già manda). «a: a.locatelli»
-   quando a.locatelli è chi sta cercando non è informazione: la domanda a cui
+   ricevuto** (`accountEmail`, che il server già manda). «a: a.ferretti»
+   quando a.ferretti è chi sta cercando non è informazione: la domanda a cui
    la riga risponde è *chi altro vede questa mail*. Se dopo il filtro non
    resta nessuno, la riga non compare affatto — meglio assente che vuota.
 2. **Si mostra la parte locale, non l'indirizzo intero**, più `+N` per il
-   resto. Su una riga stretta `m.misseri +2` dice quanto basta; l'indirizzo
+   resto. Su una riga stretta `m.serafini +2` dice quanto basta; l'indirizzo
    completo è nella conversazione aperta, a un tap.
 3. **La data è relativa vicino e assoluta lontano**: `17:45` per oggi,
    `10/09 17:45` oltre. ⚠️ **Non esiste già** — la prima stesura di questo

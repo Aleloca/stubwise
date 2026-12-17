@@ -456,13 +456,13 @@ describe("GET /api/search — la posta", () => {
     const token = `Copiaxxx${randomUUID().slice(0, 6)}`;
     await seedMessage(accountId, {
       subject: `${token} da vedere`,
-      toAddresses: ["a.locatelli@thecove.it"],
-      ccAddresses: ["m.misseri@thecove.it", "g.rossi@acme.test"],
+      toAddresses: ["a.ferretti@example.com"],
+      ccAddresses: ["m.serafini@example.com", "g.rossi@acme.test"],
     });
 
     const [hit] = (await search(token)).mail.items;
-    expect(hit!.to).toEqual(["a.locatelli@thecove.it"]);
-    expect(hit!.cc).toEqual(["m.misseri@thecove.it", "g.rossi@acme.test"]);
+    expect(hit!.to).toEqual(["a.ferretti@example.com"]);
+    expect(hit!.cc).toEqual(["m.serafini@example.com", "g.rossi@acme.test"]);
   });
 
   it("⚠️ una riga scritta PRIMA della colonna (`null`) torna `[]`, non `null`", async () => {

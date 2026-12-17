@@ -5,7 +5,7 @@ la proposta suggerisce correttamente più azioni ma ne fa scegliere una sola.
 Invece ognuna dovrebbe poter diventare, per esempio, una voce di backlog, e
 anche su progetti diversi.
 
-**Il caso reale**: la mail di Calvizie del 21 set, «Audin e l'assistente AI —
+**Il caso reale**: la mail di Ricrescita del 21 set, «Audin e l'assistente AI —
 cosa vede oggi e cosa mi manca». Propone tre voci di backlog, tutte giuste e
 tutte diverse: uno strumento MCP per le telefonate, la ricerca delle
 trattative estesa e il filtro sullo stato. Le mostra però come ALTERNATIVE:
@@ -69,7 +69,7 @@ possono divergere.
 dall'incidente del 17 set): `readGoogle` (`apps/server/src/services/inbox.ts`)
 aggiunge a `InboxGoogle` il campo `multiSelectIndices: number[]`,
 `.default([])` nello schema, calcolato da `actions[]`. Vale subito anche per le
-card già in inbox, compresa quella di Calvizie. I client leggono il campo e
+card già in inbox, compresa quella di Ricrescita. I client leggono il campo e
 non ricalcolano la regola. Il web lo legge con `?? []`, perché fa un cast e
 non un parse.
 

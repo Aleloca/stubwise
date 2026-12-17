@@ -18,7 +18,7 @@ const session = {
   patId: "pat-1",
   user: {
     id: "user-1",
-    email: "giulia@farmakom.it",
+    email: "giulia@example.org",
     role: "member" as const,
     language: "it" as const,
     avatarUrl: null,

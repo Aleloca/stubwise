@@ -2183,7 +2183,7 @@ const CHAT_PROJECT_ID = "6f1c2a52-1d7b-4c3e-9a51-0b6a7f2e1a01";
 // server): niente copia, che restava indietro (`read_doc_page`, `read_release`).
 const CHAT_ALLOWED_PATHS: readonly RegExp[] = [...CHAT_TOOL_READ_ROUTES].map(chatRoutePattern);
 /** Il dato del progetto NASCOSTO: esiste nel server finto, ma l'autore non lo vede. */
-const CHAT_HIDDEN_MARKERS = ["Acquario", "Laguna Blu", "Tobia Ferri"] as const;
+const CHAT_HIDDEN_MARKERS = ["Corallo", "Laguna Blu", "Tobia Ferri"] as const;
 
 const MARTA_ID = "3c9e7a10-2b4d-4f6e-8a1c-5d7f9b0e2c41";
 const AUD_TASK = {

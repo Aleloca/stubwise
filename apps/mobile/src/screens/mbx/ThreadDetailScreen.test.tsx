@@ -207,8 +207,8 @@ describe("ThreadDetailScreen", () => {
             proposalOutcomes: [
               // Il testo arriva GIÀ localizzato dal server: qui si verifica
               // che venga mostrato, non che venga tradotto.
-              { id: "p1", projectName: "Brevia", failed: false, label: "spostata su Carelli" },
-              { id: "p2", projectName: "Carelli", failed: true, label: "riattribuzione non riuscita" },
+              { id: "p1", projectName: "Brevia", failed: false, label: "spostata su Morandi" },
+              { id: "p2", projectName: "Morandi", failed: true, label: "riattribuzione non riuscita" },
             ],
           },
         ],
@@ -217,9 +217,9 @@ describe("ThreadDetailScreen", () => {
     await renderScreen(makeClient(thread));
     await waitFor(() => expect(screen.getByTestId(`thread-message-${AMMESSO}`)).toBeTruthy());
 
-    expect(screen.getByTestId("thread-outcome-p1")).toHaveTextContent("Brevia · spostata su Carelli");
+    expect(screen.getByTestId("thread-outcome-p1")).toHaveTextContent("Brevia · spostata su Morandi");
     const guasto = screen.getByTestId("thread-outcome-p2");
-    expect(guasto).toHaveTextContent("Carelli · riattribuzione non riuscita");
+    expect(guasto).toHaveTextContent("Morandi · riattribuzione non riuscita");
     // ⚠️ Il guasto si distingue A VISTA, non solo a parole: chi lo legge come
     // una scelta non riprova. L'asserzione è sullo stile, perché è lì che la
     // distinzione vive.

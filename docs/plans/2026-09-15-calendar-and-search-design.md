@@ -10,7 +10,7 @@ Tre cose emerse usando il prodotto, non leggendo il codice.
 
 1. Un appuntamento **rifiutato** è indistinguibile da uno a cui si va. Il dato
    c'è (`attendees[].responseStatus` dalla fase 9, e sui dati veri
-   `a.locatelli@thecove.it → declined`), ed è pure mostrato accanto a ogni
+   `a.ferretti@example.com → declined`), ed è pure mostrato accanto a ogni
    partecipante — ma niente dice «questa è la TUA risposta», e **nessuna
    condizione nel codice lo consulta**: cercato in tutto `apps/worker`,
    `responseStatus` non entra in nessuna decisione.

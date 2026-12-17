@@ -102,7 +102,7 @@ async function proposal(
       status: opts.status ?? "proposed",
       audience: opts.audience ?? "mail_recipients",
       rfcMessageId: opts.rfc ?? null,
-      classification: { summary: "Spostare DB Hotel a Verona", actions: [] },
+      classification: { summary: "Spostare LK Hotel a Padova", actions: [] },
       results: opts.results ?? null,
     })
     .returning({ id: emailProposals.id });
@@ -160,7 +160,7 @@ describe("closureTargetsOfThread", () => {
     ]);
     expect(out[1]).toMatchObject({ code: `${projectCode}-${th.t1.number}`, status: "open", open: true, proposalId: th.confirmed });
     expect(out[2]).toMatchObject({ code: `${projectCode}-R${th.r1.number}`, status: "new", open: true, proposalId: th.confirmed });
-    expect(out[0]).toMatchObject({ code: null, title: "Spostare DB Hotel a Verona", open: true, proposalId: th.open });
+    expect(out[0]).toMatchObject({ code: null, title: "Spostare LK Hotel a Padova", open: true, proposalId: th.open });
   });
 
   it("fuori: un altro thread, un altro progetto, le proposte `mailbox_owner`, quelle già chiuse e la mail in esame", async () => {

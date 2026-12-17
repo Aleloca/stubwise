@@ -7,7 +7,7 @@
  * confondono. Lo stato dice **cosa si può ancora fare** con la riga (qui
  * sempre la stessa cosa: riproporre), l'esito dice **perché ci è arrivata**:
  * questa funzione traduce il secondo in un'etichetta, da mettere ACCANTO al
- * primo e mai al suo posto («Ignorata · spostata su Carelli» dice due cose
+ * primo e mai al suo posto («Ignorata · spostata su Morandi» dice due cose
  * vere, «Spostata» da sola perderebbe che la riga è chiusa).
  *
  * Sta in `@stubwise/shared` e non in una delle due UI perché la leggono

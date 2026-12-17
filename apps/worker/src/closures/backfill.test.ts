@@ -85,7 +85,7 @@ afterAll(async () => {
 
 const DAY = 86_400_000;
 const ago = (days: number) => new Date(Date.now() - days * DAY);
-const SECRET_MAIL_TEXT = "Risolto, il posizionamento di DB Hotel è online (testo riservato).";
+const SECRET_MAIL_TEXT = "Risolto, il posizionamento di LK Hotel è online (testo riservato).";
 
 /** Risponde in base al prompt: `reply(prompt)` sceglie gli id corti cercandoli per titolo. */
 class FakeRunner implements AgentRunner {
@@ -163,7 +163,7 @@ async function mail(accountId: string, threadId: string, receivedAt: Date, opts:
       rfcMessageId: opts.rfc ?? `<${randomUUID()}@cliente.com>`,
       fromAddress: "cliente@cliente.com",
       toAddresses: [],
-      subject: "Re: DB Hotel",
+      subject: "Re: LK Hotel",
       receivedAt,
       textExcerpt: opts.text ?? SECRET_MAIL_TEXT,
     })
@@ -177,14 +177,14 @@ async function mail(accountId: string, threadId: string, receivedAt: Date, opts:
  */
 async function threadFor(accountId: string, projectId: string, taskIds: string[], opts: { resolved?: boolean } = {}) {
   const threadId = `t-${randomUUID()}`;
-  const first = await mail(accountId, threadId, ago(12), { text: "Potete spostare DB Hotel?" });
+  const first = await mail(accountId, threadId, ago(12), { text: "Potete spostare LK Hotel?" });
   await db.insert(emailProposals).values({
     emailMessageId: first.id,
     projectId,
     rfcMessageId: first.rfcMessageId,
     audience: "mail_recipients",
     status: "actioned",
-    classification: { version: 2, summary: "Spostare DB Hotel", actions: [] },
+    classification: { version: 2, summary: "Spostare LK Hotel", actions: [] },
     results: taskIds.map((id) => ({ kind: "task", id, code: null })),
   });
   const resolved = opts.resolved === false ? null : await mail(accountId, threadId, ago(1));
@@ -403,10 +403,10 @@ describe("chiudere da sola: solo con la mail del thread della STESSA casella (le
     const [leadRole] = await db.select({ id: roles.id }).from(roles).where(eq(roles.presetKey, "project_lead"));
     await db.insert(projectMembers).values({ projectId: p.projectId, userId: lead!.id, roleId: leadRole!.id });
     const account = await mailbox();
-    const done = await task(p.projectId, "Spostare DB Hotel");
+    const done = await task(p.projectId, "Spostare LK Hotel");
     const th = await threadFor(account, p.projectId, [done]);
     // Il Message-ID falsificato: un'altra casella, un thread che porta la chiave della proposta.
-    const forged = await task(p.projectId, "Spostare DB Hotel bis");
+    const forged = await task(p.projectId, "Spostare LK Hotel bis");
     const thForged = await threadFor(account, p.projectId, [forged], { resolved: false });
     const stranger = await mailbox();
     const strangerThread = `t-${randomUUID()}`;
@@ -417,8 +417,8 @@ describe("chiudere da sola: solo con la mail del thread della STESSA casella (le
 
     const runner = new FakeRunner((prompt) => ({
       resolutions: [
-        { target: itemId(prompt, "Spostare DB Hotel"), confidence: "high", evidence: [evidenceId(prompt, SECRET_MAIL_TEXT)] },
-        { target: itemId(prompt, "Spostare DB Hotel bis"), confidence: "high", evidence: [evidenceId(prompt, "falso")] },
+        { target: itemId(prompt, "Spostare LK Hotel"), confidence: "high", evidence: [evidenceId(prompt, SECRET_MAIL_TEXT)] },
+        { target: itemId(prompt, "Spostare LK Hotel bis"), confidence: "high", evidence: [evidenceId(prompt, "falso")] },
       ],
     }));
     const lines: string[] = [];
@@ -457,9 +457,9 @@ describe("chiudere da sola: solo con la mail del thread della STESSA casella (le
   it("una task chiusa dal backfill e RIAPERTA da una persona: un giro nuovo con la stessa mail non la richiude, subito e più tardi", async () => {
     const p = await project();
     const account = await mailbox();
-    const id = await task(p.projectId, "Spostare DB Hotel");
+    const id = await task(p.projectId, "Spostare LK Hotel");
     await threadFor(account, p.projectId, [id]);
-    const runner = new FakeRunner((prompt) => ({ resolutions: [{ target: itemId(prompt, "Spostare DB Hotel"), confidence: "high", evidence: [evidenceId(prompt, SECRET_MAIL_TEXT)] }] }));
+    const runner = new FakeRunner((prompt) => ({ resolutions: [{ target: itemId(prompt, "Spostare LK Hotel"), confidence: "high", evidence: [evidenceId(prompt, SECRET_MAIL_TEXT)] }] }));
     expect(await runBackfill(deps(runner, []), options())).toMatchObject({ closed: 1 });
     const [auto] = await db.select().from(closures).where(eq(closures.targetId, id));
     expect(await db.transaction((tx) => reopenClosure(tx, { closureId: auto!.id, actorId: null }))).toMatchObject({ ok: true });
@@ -493,11 +493,11 @@ describe("quale posta entra fra le prove (il contesto e le altre caselle)", () =
   it("una mail di CONTESTO del thread (`admitted = false`, es. mandata dalla casella) non entra nel prompt e non chiude niente; una ammessa sì", async () => {
     const p = await project();
     const account = await mailbox();
-    const id = await task(p.projectId, "Spostare DB Hotel");
+    const id = await task(p.projectId, "Spostare LK Hotel");
     const th = await threadFor(account, p.projectId, [id], { resolved: false });
     const context = await mail(account, th.threadId, ago(1), { text: "Contesto: risolto, l'abbiamo messo online noi." });
     await db.update(emailMessages).set({ admitted: false }).where(eq(emailMessages.id, context.id));
-    const runner = new FakeRunner((prompt) => ({ resolutions: [{ target: itemId(prompt, "Spostare DB Hotel"), confidence: "high", evidence: ["E1"] }] }));
+    const runner = new FakeRunner((prompt) => ({ resolutions: [{ target: itemId(prompt, "Spostare LK Hotel"), confidence: "high", evidence: ["E1"] }] }));
     const report = await runBackfill(deps(runner, []), options());
     expect(runner.calls[0]!.prompt).not.toContain("Contesto: risolto");
     expect(report).toMatchObject({ closed: 0, cards: 0 });
@@ -506,7 +506,7 @@ describe("quale posta entra fra le prove (il contesto e le altre caselle)", () =
 
     // La stessa mail, ammessa: entra, e chiude.
     await db.update(emailMessages).set({ admitted: true }).where(eq(emailMessages.id, context.id));
-    const second = new FakeRunner((prompt) => ({ resolutions: [{ target: itemId(prompt, "Spostare DB Hotel"), confidence: "high", evidence: [evidenceId(prompt, "Contesto: risolto")] }] }));
+    const second = new FakeRunner((prompt) => ({ resolutions: [{ target: itemId(prompt, "Spostare LK Hotel"), confidence: "high", evidence: [evidenceId(prompt, "Contesto: risolto")] }] }));
     expect(await runBackfill(deps(second, []), options())).toMatchObject({ closed: 1 });
   });
 
@@ -514,7 +514,7 @@ describe("quale posta entra fra le prove (il contesto e le altre caselle)", () =
     const p = await project();
     const other = await project();
     const account = await mailbox();
-    const id = await task(p.projectId, "Spostare DB Hotel");
+    const id = await task(p.projectId, "Spostare LK Hotel");
     const th = await threadFor(account, p.projectId, [id], { resolved: false });
     const personal = await mailbox();
     const personalThread = `t-${randomUUID()}`;
@@ -599,7 +599,7 @@ describe("il marcatore del giro (0255) e il rollback del deploy-log", () => {
     const marker = async (targetId: string) => (await db.select({ m: closures.backfillRunId }).from(closures).where(eq(closures.targetId, targetId)))[0]!.m;
     const p = await project();
     const account = await mailbox();
-    const byBackfill = await task(p.projectId, "Spostare DB Hotel");
+    const byBackfill = await task(p.projectId, "Spostare LK Hotel");
     await threadFor(account, p.projectId, [byBackfill]);
     const cardByBackfill = await request(p.projectId, "Filtro per data");
     await commit(p.repositoryId, "feat: filtro per data", "Aggiunge il filtro per data.");
@@ -624,7 +624,7 @@ describe("il marcatore del giro (0255) e il rollback del deploy-log", () => {
     const inizio = new Date(Date.now() - 60_000);
     const runner = new FakeRunner((prompt) => ({
       resolutions: [
-        { target: itemId(prompt, "Spostare DB Hotel"), confidence: "high", evidence: [evidenceId(prompt, SECRET_MAIL_TEXT)] },
+        { target: itemId(prompt, "Spostare LK Hotel"), confidence: "high", evidence: [evidenceId(prompt, SECRET_MAIL_TEXT)] },
         { target: itemId(prompt, "Filtro per data"), confidence: "high", evidence: [evidenceId(prompt, "filtro per data")] },
         { target: itemId(prompt, "Esportare il catalogo"), confidence: "high", evidence: [evidenceId(prompt, "Catalogo esportato")] },
       ],
@@ -682,7 +682,7 @@ describe("il marcatore del giro (0255) e il rollback del deploy-log", () => {
   it("una prova MANDATA dal titolare (etichetta SENT) porta il segno «(the mailbox owner)» nel prompt, come nella classificazione; una ricevuta no", async () => {
     const p = await project();
     const account = await mailbox();
-    const t = await task(p.projectId, "Spostare DB Hotel");
+    const t = await task(p.projectId, "Spostare LK Hotel");
     const th = await threadFor(account, p.projectId, [t]);
     await db.update(emailMessages).set({ labels: ["SENT"], fromAddress: "box@acme.com" }).where(eq(emailMessages.id, th.resolved!.id));
     const runner = new FakeRunner(() => ({ resolutions: [] }));
@@ -733,13 +733,13 @@ describe("--dry e agent_runs", () => {
   it("--dry chiama il modello ma NON scrive niente (né chiusure, né voci, né agent_runs, anche con il runner avvolto), e stampa per voce cosa farebbe con le prove", async () => {
     const p = await project();
     const account = await mailbox();
-    const done = await task(p.projectId, "Spostare DB Hotel");
+    const done = await task(p.projectId, "Spostare LK Hotel");
     const th = await threadFor(account, p.projectId, [done]);
     const shipped = await request(p.projectId, "Export in CSV");
     await releaseNote(p.projectId, p.repositoryId, "Export in CSV", "Consegnato l'export in CSV richiesto.");
     const runner = new FakeRunner((prompt) => ({
       resolutions: [
-        { target: itemId(prompt, "Spostare DB Hotel"), confidence: "high", evidence: [evidenceId(prompt, SECRET_MAIL_TEXT)] },
+        { target: itemId(prompt, "Spostare LK Hotel"), confidence: "high", evidence: [evidenceId(prompt, SECRET_MAIL_TEXT)] },
         { target: itemId(prompt, "Export in CSV"), confidence: "high", evidence: [evidenceId(prompt, "Consegnato l'export")] },
       ],
     }));
@@ -957,10 +957,10 @@ describe("una proposta si mostra con le sue AZIONI (proposalClosureTitle, 9 dic 
       status: "proposed",
       classification: {
         version: 2,
-        summary: "Elisa Pezzoli conferma che il velo di caricamento non compare più",
+        summary: "Elisa Fontana conferma che il banner dei cookie non compare più",
         actions: [
           { type: "create_task", args: { title: "Caricare reCAPTCHA solo sulle pagine con form", description: "Oppure alla prima interazione con il form." } },
-          { type: "create_task", args: { title: "Risposta vuota dello schema CF7 e CSS 404" } },
+          { type: "create_task", args: { title: "Risposta vuota dell'API del modulo e CSS 404" } },
         ],
       },
     });
@@ -968,9 +968,9 @@ describe("una proposta si mostra con le sue AZIONI (proposalClosureTitle, 9 dic 
     await runBackfill(deps(runner, [], true), options({ dry: true }));
     // Due azioni: una riga per azione (0263), ognuna col contesto della mail.
     expect(runner.calls[0]!.prompt).toContain(
-      "| proposed action | task: Caricare reCAPTCHA solo sulle pagine con form (Oppure alla prima interazione con il form.) — context: Elisa Pezzoli conferma che il velo di caricamento non compare più | status: proposed",
+      "| proposed action | task: Caricare reCAPTCHA solo sulle pagine con form (Oppure alla prima interazione con il form.) — context: Elisa Fontana conferma che il banner dei cookie non compare più | status: proposed",
     );
-    expect(runner.calls[0]!.prompt).toContain("| proposed action | task: Risposta vuota dello schema CF7 e CSS 404 — context: Elisa Pezzoli conferma");
+    expect(runner.calls[0]!.prompt).toContain("| proposed action | task: Risposta vuota dell'API del modulo e CSS 404 — context: Elisa Fontana conferma");
     expect(runner.calls[0]!.prompt).toContain('what follows "context:" describes the email, not work to check');
   });
 });
@@ -1125,14 +1125,14 @@ describe("fra thread e per azione (0263, Task 7)", () => {
     const p = await project();
     const owner = await ownerOf(p.projectId);
     const thread = `t-${randomUUID()}`;
-    const origin = await mail(owner.account, thread, ago(5), { text: "Potete spostare DB Hotel?" });
-    const [prop] = await db.insert(emailProposals).values({ emailMessageId: origin.id, projectId: p.projectId, rfcMessageId: origin.rfcMessageId, audience: "mail_recipients", status: "proposed", classification: { version: 2, summary: "Spostare DB Hotel", actions: [{ type: "create_task", args: { title: "Spostare DB Hotel" } }] } }).returning({ id: emailProposals.id });
+    const origin = await mail(owner.account, thread, ago(5), { text: "Potete spostare LK Hotel?" });
+    const [prop] = await db.insert(emailProposals).values({ emailMessageId: origin.id, projectId: p.projectId, rfcMessageId: origin.rfcMessageId, audience: "mail_recipients", status: "proposed", classification: { version: 2, summary: "Spostare LK Hotel", actions: [{ type: "create_task", args: { title: "Spostare LK Hotel" } }] } }).returning({ id: emailProposals.id });
     const stranger = await mailbox();
     const strangerThread = `t-${randomUUID()}`;
     await mail(stranger, strangerThread, ago(3), { rfc: origin.rfcMessageId!, text: "x" });
     const forged = await mail(stranger, strangerThread, ago(1), { text: "Spostato, fatto (altra casella)." });
     await sharedProposal(forged.id, p.projectId);
-    const runner = new FakeRunner((prompt) => ({ resolutions: [{ target: itemId(prompt, "Spostare DB Hotel"), confidence: "high", evidence: [evidenceId(prompt, "altra casella")] }] }));
+    const runner = new FakeRunner((prompt) => ({ resolutions: [{ target: itemId(prompt, "Spostare LK Hotel"), confidence: "high", evidence: [evidenceId(prompt, "altra casella")] }] }));
 
     const dryLines: string[] = [];
     await runBackfill(deps(runner, dryLines, true), options({ dry: true }));
@@ -1251,11 +1251,11 @@ describe("rollback del giro con una chiusura PARZIALE (0263)", () => {
 describe("la confidenza con un perché (10 dic 2026)", () => {
   it("il prompt chiede `reason` PRIMA di `confidence` e porta le regole in più; un `reason` del modello non finisce nell'uscita", async () => {
     const p = await project();
-    const t = await task(p.projectId, "Spostare DB Hotel");
+    const t = await task(p.projectId, "Spostare LK Hotel");
     const account = await mailbox();
     await threadFor(account, p.projectId, [t]);
     const runner = new FakeRunner((prompt) => ({
-      resolutions: [{ target: itemId(prompt, "Spostare DB Hotel"), evidence: [evidenceId(prompt, "posizionamento")], reason: "REASON SEGRETO DEL MODELLO", confidence: "high" }],
+      resolutions: [{ target: itemId(prompt, "Spostare LK Hotel"), evidence: [evidenceId(prompt, "posizionamento")], reason: "REASON SEGRETO DEL MODELLO", confidence: "high" }],
     }));
     const lines: string[] = [];
     await runBackfill(deps(runner, lines, true), options({ dry: true }));
