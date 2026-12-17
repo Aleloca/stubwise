@@ -789,7 +789,7 @@ FALLITO col motivo; exit `0` tutto verde, `1` una corsa fallita, `2` un
 prerequisito mancante.
 
 - `resolves` (×5): Elena risponde nel thread «Risolto da Edo il
-  posizionamento di LK Hotel a Verona, è online» → `NEG-12` chiusa, riga
+  posizionamento di LK Hotel a Padova, è online» → `NEG-12` chiusa, riga
   `closures` `applied`/`auto` dalla mail, l'avviso `closure.applied` a Edo.
 - `not-yet` (×5): il cliente scrive «Grazie! Manca ancora l'export in CSV…» →
   nessuna chiusura applicata, `NEG-12` invariata; una card `suggested` è
@@ -821,9 +821,9 @@ prerequisito mancante.
   `NEG-9` e `OTH-3` invariate. Una card «Sembra fatta» è ammessa (la decide
   una persona) e si riporta. Col `--dry` il finto modello chiude `T1`: è il
   CODICE (`not_same_mailbox_thread`) a fermarlo.
-- `owner-resolves` (×5, 3 dic 2026, il caso STC-4): Ada, la TITOLARE della
+- `owner-resolves` (×5, 3 dic 2026, il caso VLS-4): Ada, la TITOLARE della
   casella, risponde nel thread «fatto: il posizionamento di LK Hotel a
-  Verona è online» — posta INVIATA (etichetta `SENT`), che da quel giorno entra ammessa e si
+  Padova è online» — posta INVIATA (etichetta `SENT`), che da quel giorno entra ammessa e si
   classifica col prompt che lo sa (`sentByOwner`) — mentre `NEG-12` è IN
   LAVORAZIONE (famiglia `active`, che dalla posta ora si chiude da sola) →
   gli stessi controlli di `resolves`, più «la posta inviata è ammessa e
@@ -911,7 +911,7 @@ prerequisito mancante.
   rilettura (`src/google/reread.ts`) o il CLI pinnato.
 - `proposal-resolves` (×5, 9 dic 2026, il caso Valsecchi): una proposta APERTA
   di due `create_task` («caricare reCAPTCHA solo sulle pagine con form»,
-  «risposta vuota dello schema CF7 e CSS 404») il cui riassunto descrive la
+  «risposta vuota dell'API del modulo e CSS 404») il cui riassunto descrive la
   MAIL della cliente, lungo come in produzione. In due giri della casella:
   Ada risponde «ho fatto i due punti, è tutto online» (posta inviata), poi la
   cliente «ho controllato e ora è tutto a posto». La classificazione vede la

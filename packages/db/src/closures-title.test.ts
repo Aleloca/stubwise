@@ -7,7 +7,7 @@ import { PROPOSAL_CLOSURE_TITLE_MAX, proposalClosureTitle } from "./closures.js"
  * (9 dic 2026, il caso Valsecchi): le AZIONI, poi il riassunto della mail come
  * contesto. Il riassunto descrive la mail, le azioni il lavoro.
  */
-const VALSECCHI_SUMMARY = "Elisa Pezzoli conferma che il velo di caricamento non compare più e approva il caricamento di reCAPTCHA solo dove serve.";
+const VALSECCHI_SUMMARY = "Elisa Fontana conferma che il banner dei cookie non compare più e approva il caricamento di reCAPTCHA solo dove serve.";
 
 describe("proposalClosureTitle", () => {
   it("le azioni prima, ognuna col suo tipo, poi il riassunto come contesto", () => {
@@ -16,10 +16,10 @@ describe("proposalClosureTitle", () => {
       summary: VALSECCHI_SUMMARY,
       actions: [
         { type: "create_task", args: { title: "Valsecchi: caricare reCAPTCHA solo sulle pagine con form", description: "…", assigneeId: null, dueDate: null } },
-        { type: "create_task", args: { title: "Risposta vuota dello schema CF7 e CSS 404", description: "…" } },
+        { type: "create_task", args: { title: "Risposta vuota dell'API del modulo e CSS 404", description: "…" } },
       ],
     });
-    expect(title).toBe(`task: Valsecchi: caricare reCAPTCHA solo sulle pagine con form (…) · task: Risposta vuota dello schema CF7 e CSS 404 (…) — context: ${VALSECCHI_SUMMARY}`);
+    expect(title).toBe(`task: Valsecchi: caricare reCAPTCHA solo sulle pagine con form (…) · task: Risposta vuota dell'API del modulo e CSS 404 (…) — context: ${VALSECCHI_SUMMARY}`);
   });
 
   it("ogni tipo d'azione ha la sua etichetta; nessun uuid (ticketId, assigneeId) entra", () => {

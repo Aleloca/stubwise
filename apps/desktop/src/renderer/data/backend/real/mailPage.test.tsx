@@ -320,7 +320,7 @@ describe("la Posta nella build app", () => {
   });
 
   it("5 dic 2026: nella ricerca di «Another project…» Invio sceglie il PRIMO filtrato (quale progetto lo dice il server), mai durante una composizione IME", async () => {
-    const STC = "33333333-3333-4333-8333-333333333333";
+    const VLS = "33333333-3333-4333-8333-333333333333";
     const STW = "44444444-4444-4444-8444-444444444444";
     const PAY = "55555555-5555-4555-8555-555555555555";
     proposals = [
@@ -337,7 +337,7 @@ describe("la Posta nella build app", () => {
       "GET /api/projects": {
         body: [
           serverProject({ memberIds: [ME_ID] }),
-          serverProject({ id: STC, name: "Studio Valsecchi", slug: "studio-valsecchi", code: "STC", memberIds: [ME_ID] }),
+          serverProject({ id: VLS, name: "Studio Valsecchi", slug: "studio-valsecchi", code: "VLS", memberIds: [ME_ID] }),
           serverProject({ id: STW, name: "Stubwise", slug: "stubwise", code: "STW", memberIds: [ME_ID] }),
           serverProject({ id: PAY, name: "Paylink", slug: "paylink", code: "PAY", memberIds: [ME_ID] }),
         ],
@@ -356,8 +356,8 @@ describe("la Posta nella build app", () => {
     expect(screen.getByRole("menu", { name: "Another project…" })).toBeInTheDocument();
     expect(chosen()).toBeUndefined();
     fireEvent.keyDown(search, { key: "Enter" });
-    await waitFor(() => expect(chosen()?.body).toEqual({ projectId: first === "STCStudio Valsecchi" ? STC : STW }));
-    expect(first).toBe("STCStudio Valsecchi");
+    await waitFor(() => expect(chosen()?.body).toEqual({ projectId: first === "VLSStudio Valsecchi" ? VLS : STW }));
+    expect(first).toBe("VLSStudio Valsecchi");
   });
 
   it("4 dic 2026: «Another project…» manda al server un progetto fuori dai candidati; un server di prima (invalid_target) lo dice sulla scheda", async () => {
@@ -376,7 +376,7 @@ describe("la Posta nella build app", () => {
       "GET /api/projects": {
         body: [
           serverProject({ memberIds: [ME_ID] }),
-          serverProject({ id: OTHER, name: "Valsecchi", slug: "valsecchi", code: "STC", memberIds: [ME_ID] }),
+          serverProject({ id: OTHER, name: "Studio Valsecchi", slug: "studio-valsecchi", code: "VLS", memberIds: [ME_ID] }),
         ],
       },
       [`POST /api/me/mail/proposals/${P1}/choose-project`]: { status: 400, body: { code: "invalid_target", message: "x" } },
@@ -414,7 +414,7 @@ describe("la Posta nella build app", () => {
       "GET /api/projects": {
         body: [
           serverProject({ memberIds: [ME_ID] }),
-          serverProject({ id: OTHER, name: "Valsecchi", slug: "valsecchi", code: "STC", memberIds: [ME_ID] }),
+          serverProject({ id: OTHER, name: "Studio Valsecchi", slug: "studio-valsecchi", code: "VLS", memberIds: [ME_ID] }),
         ],
       },
       [`POST /api/me/mail/proposals/${P1}/choose-project`]: { status: 400, body: { code: "already_in_project", message: "x" } },

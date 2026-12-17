@@ -264,11 +264,11 @@ describe("PrCycleSection — la card della PR (pagina del ticket a tab)", () => 
     const at = new Date(Date.now() - 2 * 60 * 60_000).toISOString();
     await renderSection(client, [
       repo({
-        cycle: cycle({ state: "approved", lastRequest: { via: "provider", platform: "bitbucket", name: "Alessandro Ferretti", at } }),
+        cycle: cycle({ state: "approved", lastRequest: { via: "provider", platform: "bitbucket", name: "Andrea Ferretti", at } }),
       }),
     ]);
     expect(screen.getByTestId(`pr-cycle-asked-${REPO_ID}`)).toHaveTextContent(
-      "Modifiche richieste da Alessandro Ferretti su Bitbucket · 2 h fa",
+      "Modifiche richieste da Andrea Ferretti su Bitbucket · 2 h fa",
     );
     expect(styleOf(`pr-cycle-asked-${REPO_ID}`).color).toBe(colors.faint);
   });

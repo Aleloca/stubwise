@@ -38,7 +38,7 @@ describe("splitQuotedReply", () => {
 
   it("forma a TABELLA (etichette senza due punti, righe vuote in mezzo)", () => {
     const text = [
-      "Buongiorno Alessandro,",
+      "Buongiorno Andrea,",
       "sì, ho appena mandato l'invito.",
       "Simona.",
       "\u200b",
@@ -57,7 +57,7 @@ describe("splitQuotedReply", () => {
     ].join("\n");
 
     const split = splitQuotedReply(text);
-    expect(split.body).toBe("Buongiorno Alessandro,\nsì, ho appena mandato l'invito.\nSimona.");
+    expect(split.body).toBe("Buongiorno Andrea,\nsì, ho appena mandato l'invito.\nSimona.");
     expect(split.quoted).toMatch(/^Da "Leonardo Rossi"/);
   });
 

@@ -249,7 +249,7 @@ describe("il filtro della pagina sotto", () => {
     const missing = await respond("show ZZZ tasks assigned to Marco", as(GIULIA));
     expect(pageEvents(hidden)).toEqual([]);
     expect(said(hidden)).toBe(said(missing).replace("ZZZ", "ACQ"));
-    expect(said(hidden).toLowerCase()).not.toContain("corallo");
+    expect(said(hidden).toLowerCase()).not.toContain("acquedotto");
   });
 });
 

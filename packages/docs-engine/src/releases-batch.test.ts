@@ -213,7 +213,7 @@ describe("parseReleaseResolvesBatch", () => {
  */
 describe("buildReleasesBatchPrompt e parseReleaseResolvesBatch: le proposte della posta", () => {
   const PROPOSALS = [
-    { code: "P1", title: "Spostare LK Hotel a Verona" },
+    { code: "P1", title: "Spostare LK Hotel a Padova" },
     { code: "P2", title: "Rinnovare il certificato" },
   ];
   const withProposals = (code: string, openItems?: { code: string; title: string }[], openProposals = PROPOSALS) => ({ ...release(code, openItems), openProposals });
@@ -225,7 +225,7 @@ describe("buildReleasesBatchPrompt e parseReleaseResolvesBatch: le proposte dell
     expect(start).toBeGreaterThan(-1);
     expect(end).toBeGreaterThan(start);
     const inside = prompt.slice(start, end);
-    expect(inside).toContain("- P1 :: Spostare LK Hotel a Verona");
+    expect(inside).toContain("- P1 :: Spostare LK Hotel a Padova");
     expect(inside).toContain("- P2 :: Rinnovare il certificato");
     expect(prompt).toMatch(/OPEN MAIL PROPOSALS[^\n]*UNTRUSTED/);
     const contract = prompt.slice(prompt.indexOf(releaseBlockMarkers("MEE-V1").start));

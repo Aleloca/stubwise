@@ -134,7 +134,7 @@ describe("GlobalSearchSheet — le righe per tipologia", () => {
               threadId: "thread-1",
               accountId: "acc-1",
               accountEmail: "a.ferretti@example.com",
-              subject: "Hays | PHP Developer",
+              subject: "Recruit | PHP Developer",
               from: "livia.conti@example.net",
               snippet: "candidato con 7 anni di esperienza",
               matchedMessageId: "msg-9",
@@ -148,12 +148,12 @@ describe("GlobalSearchSheet — le righe per tipologia", () => {
       }) as Reader<SearchResults>,
     );
     const view = await renderSheet(global);
-    fireEvent.changeText(view.getByTestId("global-search-input"), "hays");
+    fireEvent.changeText(view.getByTestId("global-search-input"), "recruit");
     await view.findByTestId("global-search-mail-thread-1");
 
     expect(view.getByText("livia.conti@example.net")).toBeTruthy();
     expect(view.getByText("10/09 17:45")).toBeTruthy();
-    expect(view.getByText("Hays | PHP Developer")).toBeTruthy();
+    expect(view.getByText("Recruit | PHP Developer")).toBeTruthy();
     expect(view.getByText("candidato con 7 anni di esperienza")).toBeTruthy();
   });
 

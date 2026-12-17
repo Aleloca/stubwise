@@ -8882,10 +8882,10 @@ deploy o di un rollback che la tocca.
   ⚠️ **Costo**: ogni risposta mandata dalla casella in un thread noto ora è
   una classificazione in più (Haiku), con gli stessi freni della ricevuta
   (tetto giornaliero, budget mensile, cooldown del thread).
-  **Dopo il deploy, la mail del caso STC-4** (`63b18ffc-144a-4090-a575-a2490508f313`,
+  **Dopo il deploy, la mail del caso VLS-4** (`63b18ffc-144a-4090-a575-a2490508f313`,
   la risposta «fatto» del maintainer, entrata come contesto). Prima il
   controllo: se la stessa mail (stesso Message-ID) è già classificata in
-  un'altra casella, la copia NON rifà le chiusure (`copyFromTwin`) e STC-4
+  un'altra casella, la copia NON rifà le chiusure (`copyFromTwin`) e VLS-4
   non si chiuderebbe da qui.
   ```sql
   select m.id, m.account_id, m.admitted, m.status, m.classification_state, 'SENT' = any(m.labels) as sent
@@ -8913,7 +8913,7 @@ deploy o di un rollback che la tocca.
   select c.target_kind, c.state, c.auto from closures c
    where c.source = 'email' and c.source_ref = '63b18ffc-144a-4090-a575-a2490508f313';
   ```
-  Ci si aspetta una riga `task`/`applied`/automatica su STC-4
+  Ci si aspetta una riga `task`/`applied`/automatica su VLS-4
   (`32044369-cf30-4801-b259-fd2ab1ad4f10`). Se il modello dice `low`, è
   una card «Sembra fatta».
   **Rollback**: prima il `worker`, poi il `server`, senza pulizie: le righe

@@ -262,7 +262,7 @@ dell'approvazione.
 5. **C.1: stesso limite delle task.** Le proposte entrano nella nota solo dove
    ci entrano già le voci: progetto con codice, Docs notturni accesi,
    materiale non di rumore. Oggi lo sono 16 progetti su 18 (non lo sono
-   Ricrescita.net e Valsecchi). Le proposte «Quale progetto?» (con
+   ricrescita.example.net e Valsecchi). Le proposte «Quale progetto?» (con
    `uncertain_project_ids` non vuoto) sono escluse.
 6. **C.3: ogni uscita della proposta dallo stato aperto chiude la sua riga
    `suggested`.** Si chiude con una funzione sola dello scrittore,

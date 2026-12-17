@@ -17,7 +17,7 @@ o una richiesta, anche quando un rilascio le ha risolte.
 - **L'esempio di Meeting Hub è storia.** Le 26 proposte MEE erano della
   classificazione di prima (`mailbox_owner`): la 0249 le ha chiuse scadute il
   29 nov, e oggi sono tutte `ignored`. Il caso di Elena («risolto da Edo il
-  posizionamento di LK Hotel a Verona», 19 nov) resta il caso tipo, ma la
+  posizionamento di LK Hotel a Padova», 19 nov) resta il caso tipo, ma la
   funzione lavora sulle proposte CONDIVISE (`mail_recipients`) e sulle task e
   richieste nate da quelle, da qui in avanti.
 - **Il thread lo sa già, a metà.** `classify-v2.ts` mostra al modello le

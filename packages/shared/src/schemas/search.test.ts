@@ -20,7 +20,7 @@ const HIT_FROM_OLD_SERVER = {
   threadId: "thread-1",
   accountId: "acc-1",
   accountEmail: "mailbox@acme.test",
-  subject: "Hays | PHP Developer",
+  subject: "Recruit | PHP Developer",
   from: "livia.conti@example.net",
   snippet: "candidato con 7 anni",
   matchedMessageId: "msg-9",

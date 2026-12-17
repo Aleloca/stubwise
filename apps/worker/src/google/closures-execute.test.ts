@@ -144,7 +144,7 @@ async function mail(accountId: string, threadId: string, overrides: Partial<type
         rfcMessageId: `<${randomUUID()}@cliente.com>`,
         fromAddress: "cliente@cliente.com",
         toAddresses: [],
-        subject: "Re: LK Hotel Verona",
+        subject: "Re: LK Hotel Padova",
         receivedAt: new Date(),
         textExcerpt: "Fatto, è online.",
         ...overrides,
@@ -176,7 +176,7 @@ async function family(ticketId: string): Promise<string> {
 describe("una proposta chiusa da una mail esegue le sue azioni come «Già fatta»", () => {
   it("task nata chiusa, commento, decisione da template: senza persona, esito «già fatta» automatico, riga di chiusura per la task, nessun avviso", async () => {
     const s = await scenario((existing) => [
-      { type: "create_task", args: { title: "Spostare LK Hotel a Verona", description: "Da fare" } },
+      { type: "create_task", args: { title: "Spostare LK Hotel a Padova", description: "Da fare" } },
       { type: "comment_ticket", args: { ticketId: existing, body: "Il cliente conferma" } },
       { type: "record_decision", args: { title: "TITOLO DEL MODELLO", decision: "TESTO DEL MODELLO" } },
     ]);

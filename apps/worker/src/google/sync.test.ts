@@ -24,7 +24,7 @@ function message(headers: Record<string, string> = {}): GmailMessage {
     headers: {
       from: "Livia Conti <livia.conti@example.net>",
       to: "a.ferretti@example.com",
-      subject: "Hays | PHP Developer",
+      subject: "Recruit | PHP Developer",
       ...headers,
     },
   };
@@ -49,7 +49,7 @@ describe("buildEmailMessageInsert — chi è in copia", () => {
   });
 
   it("normalizza come `to`: nomi visualizzati tolti, minuscolo", () => {
-    const row = build(message({ cc: "Marco Serafini <M.Serafini@Example.com>" }));
+    const row = build(message({ cc: "Marco Serafini <M.Serafini@EXAMPLE.com>" }));
     expect(row.ccAddresses).toEqual(["m.serafini@example.com"]);
   });
 
@@ -78,7 +78,7 @@ describe("buildEmailMessageInsert — chi è in copia", () => {
     const row = build(message({ cc: "m.serafini@example.com" }));
     expect(row.toAddresses).toEqual(["a.ferretti@example.com"]);
     expect(row.fromAddress).toBe("livia.conti@example.net");
-    expect(row.subject).toBe("Hays | PHP Developer");
+    expect(row.subject).toBe("Recruit | PHP Developer");
     expect(row.admitted).toBe(true);
   });
 });

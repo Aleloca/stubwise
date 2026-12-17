@@ -76,7 +76,7 @@ chi altro c'è; poi l'estratto.
 ```
 ┌──────────────────────────────────────┐
 │ livia.conti@example.net    10/09 17:45│
-│ Hays | PHP Developer                 │
+│ Recruit | PHP Developer              │
 │ a: a.ferretti  cc: m.serafini +2     │
 │ «Candidato con 7 anni di esperienza…»│
 └──────────────────────────────────────┘
