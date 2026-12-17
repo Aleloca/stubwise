@@ -3,6 +3,7 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import {
   oauthAppCreatedSchema,
+  oauthAppListSchema,
   oauthAppCreateSchema,
   oauthAppSecretSchema,
   oauthAppUpdateSchema,
@@ -11,7 +12,7 @@ import {
   oauthAuthorizeInfoSchema,
   oauthAuthorizeParamsSchema,
   oauthAuthorizeResponseSchema,
-  oauthGrantViewSchema,
+  oauthGrantListSchema,
   oauthTokenErrorSchema,
   oauthTokenResponseSchema,
 } from "@stubwise/shared";
@@ -222,7 +223,7 @@ export async function oauthAppRoutes(instance: FastifyInstance): Promise<void> {
     "/oauth-apps",
     {
       config: { access: MANAGE, mcp: { action: "oauthApps.list", summary: "Elenca le app esterne OAuth registrate (URL di ritorno, progetti ammessi, persone collegate); mai il segreto.", effect: "read" } },
-      schema: { response: { 200: z.object({ items: z.array(oauthAppViewSchema) }), ...errors } },
+      schema: { response: { 200: oauthAppListSchema, ...errors } },
     },
     async () => ({ items: await listApps(app.db) }),
   );
@@ -302,7 +303,7 @@ export async function oauthGrantRoutes(instance: FastifyInstance): Promise<void>
     "/me/oauth-grants",
     {
       config: { access: { kind: "user" }, mcp: { action: "oauthGrants.list", summary: "Le app esterne collegate al tuo account, coi progetti in cui possono agire per te.", effect: "read" } },
-      schema: { response: { 200: z.object({ items: z.array(oauthGrantViewSchema) }), ...authErrorResponses } },
+      schema: { response: { 200: oauthGrantListSchema, ...authErrorResponses } },
     },
     async (request) => ({ items: await listGrants(app.db, request.user!) }),
   );

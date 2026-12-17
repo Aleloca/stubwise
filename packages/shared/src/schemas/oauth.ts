@@ -63,7 +63,9 @@ export type OAuthAuthorizeInfo = z.infer<typeof oauthAuthorizeInfoSchema>;
 export const oauthAuthorizeBodySchema = oauthAuthorizeParamsSchema.extend({
   decision: z.enum(["allow", "deny"]),
 });
+export type OAuthAuthorizeBody = z.infer<typeof oauthAuthorizeBodySchema>;
 export const oauthAuthorizeResponseSchema = z.object({ redirectTo: z.string() });
+export type OAuthAuthorizeResponse = z.infer<typeof oauthAuthorizeResponseSchema>;
 
 /** La risposta dell'endpoint dei token (RFC 6749 §5.1). */
 export const oauthTokenResponseSchema = z.object({
@@ -103,10 +105,16 @@ export const oauthAppCreateSchema = z.object({
   projectIds: z.array(z.uuid()).min(1).max(500),
   rateLimitPerMinute: z.number().int().min(1).max(OAUTH_RATE_LIMIT_MAX).optional(),
 });
+export type OAuthAppCreateInput = z.input<typeof oauthAppCreateSchema>;
 export const oauthAppUpdateSchema = oauthAppCreateSchema.partial();
+export type OAuthAppUpdateInput = z.input<typeof oauthAppUpdateSchema>;
+export const oauthAppListSchema = z.object({ items: z.array(oauthAppViewSchema) });
+export type OAuthAppList = z.infer<typeof oauthAppListSchema>;
 /** Il segreto, UNA volta: alla creazione e alla rigenerazione. */
 export const oauthAppCreatedSchema = z.object({ app: oauthAppViewSchema, clientSecret: z.string() });
+export type OAuthAppCreated = z.infer<typeof oauthAppCreatedSchema>;
 export const oauthAppSecretSchema = z.object({ clientSecret: z.string() });
+export type OAuthAppSecret = z.infer<typeof oauthAppSecretSchema>;
 
 /** Un'app collegata della persona (Preferenze → App collegate). */
 export const oauthGrantViewSchema = z.object({
@@ -116,3 +124,5 @@ export const oauthGrantViewSchema = z.object({
   lastUsedAt: z.iso.datetime().nullable().default(null),
 });
 export type OAuthGrantView = z.infer<typeof oauthGrantViewSchema>;
+export const oauthGrantListSchema = z.object({ items: z.array(oauthGrantViewSchema) });
+export type OAuthGrantList = z.infer<typeof oauthGrantListSchema>;
