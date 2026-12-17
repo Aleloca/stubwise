@@ -393,3 +393,10 @@ export {
   type ServiceAccountState,
   type ServiceAccountTokenResult,
 } from "./google-service-account.js";
+
+export {
+  checkParentFolder,
+  serviceAccountTokenFor,
+  type DriveCreateDeps,
+  type DriveParentError,
+} from "./drive-folder-create.js";

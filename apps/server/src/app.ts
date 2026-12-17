@@ -45,6 +45,7 @@ import { gitAccountRoutes } from "./routes/git-accounts.js";
 import { gitIdentityRoutes } from "./routes/git-identity-routes.js";
 import { googleWorkspaceRoutes } from "./routes/google-workspaces.js";
 import { googleServiceAccountRoutes } from "./routes/google-service-account.js";
+import { driveMilestoneRoutes } from "./routes/drive-milestones.js";
 import { meGoogleRoutes } from "./routes/me-google.js";
 import { meCalendarRoutes } from "./routes/me-calendar.js";
 import { meMeetingsRoutes } from "./routes/me-meetings.js";
@@ -831,6 +832,8 @@ export function buildApp(opts: BuildAppOptions = {}): FastifyInstance {
   void app.register(apiInternal("conversation", chatRoutes), { prefix: "/api/chat" });
   // Area 6, F5b: Google Drive nel Drive dei progetti (le parti letterali prima di `/drive/files/:id`).
   void app.register(driveGoogleRoutes, { prefix: "/api", ...(opts.driveGoogleClient ? { client: opts.driveGoogleClient } : {}) });
+  // Sviluppo prodotti, fetta 5: la madre, il modello e le cartelle dei traguardi (service account).
+  void app.register(driveMilestoneRoutes, { prefix: "/api", ...(opts.googleFetch ? { fetchImpl: opts.googleFetch } : {}) });
   void app.register(driveRoutes, { prefix: "/api" });
   void app.register(driveFolderRoutes, { prefix: "/api" });
   // Area 7: le Automations di progetto.

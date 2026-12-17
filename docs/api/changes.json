@@ -1713,5 +1713,19 @@
     ],
     "date": "2026-12-17",
     "note": ""
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/drive/settings"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/drive/settings"
+      }
+    ],
+    "date": "2026-12-17",
+    "note": ""
   }
 ]
