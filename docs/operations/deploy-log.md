@@ -1886,7 +1886,7 @@ deploy o di un rollback che la tocca.
   il migratore ignora la 0087 già applicata.
 - **«Daily report su Haiku» (15 ott 2026)**: solo `worker` (nessuna
   migrazione, nessun cambio di server o caddy). Il daily report lancia UN run
-  `claude` per commit più i riassunti: il 14/10 Audin AI (142 commit) e Trion
+  `claude` per commit più i riassunti: il 14/10 Audin AI (142 commit) e Novex
   Labs (69) hanno fatto 213 run Sonnet, ~15 $ equivalenti. Il modello ora è
   `DAILY_REPORT_MODEL`, default `haiku`, e non segue più `PR_REVIEW_MODEL`.
   Env nuova (con default, in compose): `DAILY_REPORT_MODEL`. Rebuild del
@@ -8882,10 +8882,10 @@ deploy o di un rollback che la tocca.
   ⚠️ **Costo**: ogni risposta mandata dalla casella in un thread noto ora è
   una classificazione in più (Haiku), con gli stessi freni della ricevuta
   (tetto giornaliero, budget mensile, cooldown del thread).
-  **Dopo il deploy, la mail del caso STC-4** (`63b18ffc-144a-4090-a575-a2490508f313`,
+  **Dopo il deploy, la mail del caso VLS-4** (`63b18ffc-144a-4090-a575-a2490508f313`,
   la risposta «fatto» del maintainer, entrata come contesto). Prima il
   controllo: se la stessa mail (stesso Message-ID) è già classificata in
-  un'altra casella, la copia NON rifà le chiusure (`copyFromTwin`) e STC-4
+  un'altra casella, la copia NON rifà le chiusure (`copyFromTwin`) e VLS-4
   non si chiuderebbe da qui.
   ```sql
   select m.id, m.account_id, m.admitted, m.status, m.classification_state, 'SENT' = any(m.labels) as sent
@@ -8913,7 +8913,7 @@ deploy o di un rollback che la tocca.
   select c.target_kind, c.state, c.auto from closures c
    where c.source = 'email' and c.source_ref = '63b18ffc-144a-4090-a575-a2490508f313';
   ```
-  Ci si aspetta una riga `task`/`applied`/automatica su STC-4
+  Ci si aspetta una riga `task`/`applied`/automatica su VLS-4
   (`32044369-cf30-4801-b259-fd2ab1ad4f10`). Se il modello dice `low`, è
   una card «Sembra fatta».
   **Rollback**: prima il `worker`, poi il `server`, senza pulizie: le righe

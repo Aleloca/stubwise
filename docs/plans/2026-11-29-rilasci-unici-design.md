@@ -489,15 +489,15 @@ order by p.code, r.name;
 
 ### I numeri (29 nov 2026, lanciati da 46 in produzione)
 
-- **Q1**: **719 note su 16 repository** — Audin 277, Stubwise 116, Golli 94,
-  Trion Webapp 86, Trion Mobile API 39, Carelli 26, Hurbanfeed 21 + 23,
-  Panestetic 3 + 9 + 5, Packstation 4 + 3, Farmakom 3, Payphone 1. Tutte
+- **Q1**: **719 note su 16 repository** — Audin 277, Stubwise 116, Sarti 94,
+  Novex Webapp 86, Novex Mobile API 39, Morandi 26, Feedora 21 + 23,
+  Lumiderm 3 + 9 + 5, Parcelbox 4 + 3, Pharmavia 3, Paylink 1. Tutte
   diventano storico della sezione Rilasci del loro progetto.
 - **Q2**: solo **126** hanno l'intervallo nella coda (`nightly_items`); le
   altre 593 arrivano nello storico con `from_sha`/`to_sha`/`commits` null.
   Non è un problema: lo storico si legge per data, e gli `affectedSlugs` del
   giro leggono solo note nuove.
-- **Q3**: raffiche al giorno con pausa di 60 minuti — Stubwise ~2,2, Trion
+- **Q3**: raffiche al giorno con pausa di 60 minuti — Stubwise ~2,2, Novex
   Webapp ~1,8, Audin ~1,7, gli altri sotto 1,3.
 - **Q4**: rilasci già nella coda solo su Stubwise (38), Meeting Hub Admin AI
   (3) e Brevia Hydrogen (4); tutti gli altri 0. Il primo rilascio da push di

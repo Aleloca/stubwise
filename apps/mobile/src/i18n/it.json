@@ -5,7 +5,7 @@
       "tagline": "issue tracking · ai pipeline — self-hosted",
       "login": {
         "urlLabel": "URL dell'istanza",
-        "urlPlaceholder": "stubwise.farmakom.it",
+        "urlPlaceholder": "stubwise.example.com",
         "emailLabel": "Email",
         "passwordLabel": "Password",
         "submit": "Accedi",

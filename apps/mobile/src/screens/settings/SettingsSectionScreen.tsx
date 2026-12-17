@@ -24,7 +24,7 @@ export interface SettingsSectionScreenProps {
   testID?: string;
 }
 
-/** Host della baseUrl salvata (`stubwise.farmakom.it`, senza protocollo, canvas `3i`) — o la stringa grezza se non è un URL valido. */
+/** Host della baseUrl salvata (`stubwise.example.com`, senza protocollo, canvas `3i`) — o la stringa grezza se non è un URL valido. */
 function hostFromBaseUrl(baseUrl: string): string {
   try {
     return new URL(baseUrl).host;

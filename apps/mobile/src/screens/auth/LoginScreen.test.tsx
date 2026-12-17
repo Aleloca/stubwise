@@ -29,7 +29,7 @@ const successUser = {
   // invalid_response, mascherato dietro il ramo generico "unexpected" del
   // catch (nessun testo mostrato). Trovato rompendo un test apposta.
   id: "33333333-3333-4333-8333-333333333333",
-  email: "giulia@farmakom.it",
+  email: "giulia@example.org",
   role: "member",
   language: "it",
   avatarUrl: null,
@@ -66,7 +66,7 @@ describe("LoginScreen", () => {
     await waitFor(() => expect(screen.getByTestId("login-url")).toBeTruthy());
 
     await fireEvent.changeText(screen.getByTestId("login-url"), "stubwise.example");
-    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@farmakom.it");
+    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@example.org");
     await fireEvent.changeText(screen.getByTestId("login-password"), "hunter2");
     await fireEvent.press(screen.getByTestId("login-submit"));
 
@@ -75,7 +75,7 @@ describe("LoginScreen", () => {
     const [requestUrl, init] = fetchSpy.mock.calls[0] as [string, RequestInit];
     expect(requestUrl).toBe("https://stubwise.example/api/auth/mobile-login");
     const body = JSON.parse(init.body as string) as { email: string; password: string; deviceName: string };
-    expect(body).toEqual({ email: "giulia@farmakom.it", password: "hunter2", deviceName: "unknown" });
+    expect(body).toEqual({ email: "giulia@example.org", password: "hunter2", deviceName: "unknown" });
 
     expect(Keychain.setGenericPassword).toHaveBeenCalledTimes(1);
     const [, savedPassword] = (Keychain.setGenericPassword as jest.Mock).mock.calls[0];
@@ -110,7 +110,7 @@ describe("LoginScreen", () => {
     await waitFor(() => expect(screen.getByTestId("login-url")).toBeTruthy());
 
     await fireEvent.changeText(screen.getByTestId("login-url"), "stubwise.example");
-    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@farmakom.it");
+    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@example.org");
     await fireEvent.changeText(screen.getByTestId("login-password"), "wrong");
     await fireEvent.press(screen.getByTestId("login-submit"));
 
@@ -125,7 +125,7 @@ describe("LoginScreen", () => {
     await waitFor(() => expect(screen.getByTestId("login-url")).toBeTruthy());
 
     await fireEvent.changeText(screen.getByTestId("login-url"), "stubwise.example");
-    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@farmakom.it");
+    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@example.org");
     await fireEvent.changeText(screen.getByTestId("login-password"), "hunter2");
     await fireEvent.press(screen.getByTestId("login-submit"));
 
@@ -154,7 +154,7 @@ describe("LoginScreen", () => {
     await waitFor(() => expect(screen.getByTestId("login-url")).toBeTruthy());
 
     await fireEvent.changeText(screen.getByTestId("login-url"), "stubwise.example");
-    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@farmakom.it");
+    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@example.org");
     await fireEvent.changeText(screen.getByTestId("login-password"), "hunter2");
     await fireEvent.press(screen.getByTestId("login-submit"));
 
@@ -172,7 +172,7 @@ describe("LoginScreen", () => {
     await waitFor(() => expect(screen.getByTestId("login-url")).toBeTruthy());
 
     await fireEvent.changeText(screen.getByTestId("login-url"), "stubwise.example");
-    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@farmakom.it");
+    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@example.org");
     await fireEvent.changeText(screen.getByTestId("login-password"), "hunter2");
     await fireEvent.press(screen.getByTestId("login-submit"));
     await waitFor(() => expect(screen.getByText("Riprova")).toBeTruthy());
@@ -201,7 +201,7 @@ describe("LoginScreen", () => {
     await waitFor(() => expect(screen.getByTestId("login-url")).toBeTruthy());
 
     await fireEvent.changeText(screen.getByTestId("login-url"), "stubwise.example");
-    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@farmakom.it");
+    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@example.org");
     await fireEvent.changeText(screen.getByTestId("login-password"), "hunter2");
     await fireEvent.press(screen.getByTestId("login-submit"));
 
@@ -217,7 +217,7 @@ describe("LoginScreen", () => {
       await renderLogin();
       await waitFor(() => expect(screen.getByTestId("login-url")).toBeTruthy());
       await fireEvent.changeText(screen.getByTestId("login-url"), "stubwise.example");
-      await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@farmakom.it");
+      await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@example.org");
       await fireEvent.changeText(screen.getByTestId("login-password"), "hunter2");
       await fireEvent.press(screen.getByTestId("login-submit"));
     }
@@ -234,7 +234,7 @@ describe("LoginScreen", () => {
       await waitFor(() => expect(screen.getByTestId("login-code")).toBeTruthy());
       expect(screen.getByText("Codice (app o di riserva)")).toBeTruthy();
       expect(screen.queryByText("Credenziali non valide")).toBeNull();
-      expect(screen.getByTestId("login-email").props.value).toBe("giulia@farmakom.it");
+      expect(screen.getByTestId("login-email").props.value).toBe("giulia@example.org");
       expect(screen.getByTestId("login-password").props.value).toBe("hunter2");
       expect(navigate).not.toHaveBeenCalled();
 
@@ -243,7 +243,7 @@ describe("LoginScreen", () => {
       await waitFor(() => expect(navigate).toHaveBeenCalledWith("Onboarding"));
       const [, init] = fetchSpy.mock.calls[1] as [string, RequestInit];
       expect(JSON.parse(init.body as string)).toMatchObject({
-        email: "giulia@farmakom.it",
+        email: "giulia@example.org",
         password: "hunter2",
         code: "123456",
       });

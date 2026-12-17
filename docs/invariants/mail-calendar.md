@@ -701,7 +701,7 @@
     `supersedes`) ha UNA lettura, ed è quella del titolare. Se una ricevuta
     ha già classificato prima che la copia mandata entrasse, la mandata fa
     SOLO le risoluzioni, nel thread della SUA casella e col prompt del
-    titolare (il caso STC-4): la classificazione gira intera, ma proposte e
+    titolare (il caso VLS-4): la classificazione gira intera, ma proposte e
     `supersedes` si scartano e i campi si copiano dalla ricevuta; senza voci
     da chiudere nel thread, nessun run. E in quella modalità le mail
     precedenti del thread non si chiudono come superate (`closeOlder`): la

@@ -11,7 +11,7 @@ import { UNKNOWN } from "./reader.js";
  * senza che nessuno se ne accorga.
  */
 
-const ME = "a.locatelli@thecove.it";
+const ME = "a.ferretti@example.com";
 
 describe("attendeeResponseOf", () => {
   it("legge le quattro risposte di Google", () => {
@@ -23,7 +23,7 @@ describe("attendeeResponseOf", () => {
   it("la tua casella NON fra i partecipanti non è un rifiuto: è `null`", () => {
     const attendees = [
       { email: "cliente@acme.test", responseStatus: "declined" },
-      { email: "collega@thecove.it", responseStatus: "accepted" },
+      { email: "collega@example.com", responseStatus: "accepted" },
     ];
     expect(attendeeResponseOf(attendees, ME)).toBeNull();
     expect(hasDeclinedInvitation(attendees, ME)).toBe(false);
@@ -35,10 +35,10 @@ describe("attendeeResponseOf", () => {
   });
 
   it("confronto case-insensitive e tollerante agli spazi", () => {
-    expect(attendeeResponseOf([{ email: "A.Locatelli@TheCove.it", responseStatus: "declined" }], ME)).toBe(
+    expect(attendeeResponseOf([{ email: "A.Ferretti@Example.com", responseStatus: "declined" }], ME)).toBe(
       "declined",
     );
-    expect(attendeeResponseOf([{ email: ME, responseStatus: "declined" }], " A.LOCATELLI@thecove.it ")).toBe(
+    expect(attendeeResponseOf([{ email: ME, responseStatus: "declined" }], " A.FERRETTI@example.com ")).toBe(
       "declined",
     );
   });

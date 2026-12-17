@@ -26,7 +26,7 @@ guardare quando arriverà il primo caso vero è se questa forma lo copre.
 ## §1 — Cosa serve
 
 Da una proposta di posta in inbox, chi ha ricevuto la mail deve poter dire
-«questa non è di Brevia, è di Carelli» e ottenere **una proposta nuova sul
+«questa non è di Brevia, è di Morandi» e ottenere **una proposta nuova sul
 progetto giusto, coi suggerimenti rifatti col contesto di quel progetto** —
 non la stessa proposta con un'etichetta diversa.
 
@@ -200,7 +200,7 @@ richieste sono già righe in `email_proposals` e seguono il loro corso.
 
 ## §6 — Cosa NON fa
 
-- **Non impara.** Spostare dieci mail dello stesso mittente da Brevia a Carelli
+- **Non impara.** Spostare dieci mail dello stesso mittente da Brevia a Morandi
   non crea una regola di routing: le regole si toccano solo dal web, a mano, ed
   è giusto così finché una regola dedotta non è una decisione che qualcuno
   approva. (Candidato per un design futuro, non per questo.)

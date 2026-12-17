@@ -2496,7 +2496,7 @@ describe("google.proposal — la fonte, derivata a lettura", () => {
   /**
    * «Una mail, più azioni e più progetti» (26 set 2026): quali opzioni si
    * sommano è DERIVATO A LETTURA dalle `actions`, mai scritto nell'evento —
-   * così vale anche per le card già in inbox, come quella di Calvizie del 21
+   * così vale anche per le card già in inbox, come quella di Ricrescita del 21
    * set con tre voci di backlog.
    */
   const MULTI = {

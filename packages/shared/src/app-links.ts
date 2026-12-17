@@ -20,7 +20,7 @@
  */
 
 /**
- * Il codice di un progetto (`ACQ`, `TRI2`, `BRV2`): una lettera e poi da 1 a 5
+ * Il codice di un progetto (`ACQ`, `NOV2`, `BRV2`): una lettera e poi da 1 a 5
  * lettere o cifre. È LA regola: `projectCodeSchema` la usa, e il renderer la
  * scrive nelle sue espressioni (un test di registro lì vieta la vecchia
  * `[A-Z]{2,4}`, che lasciava fuori i codici con cifre o più lunghi).

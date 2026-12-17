@@ -1620,12 +1620,12 @@ describe("GET /api/me/mail/threads/:threadId", () => {
     // allo stesso modo.
     const { accountId } = await seedAccount(memberId);
     const brevia = await seedProject("Brevia");
-    const carelli = await seedProject("Carelli");
+    const morandi = await seedProject("Morandi");
     const threadId = `t-${randomUUID()}`;
     const messaggio = await seedEmail(accountId, { threadId });
     const spostata = await seedProposal(messaggio, brevia, {
       status: "ignored",
-      outcome: { type: "reassigned_to", projectId: carelli },
+      outcome: { type: "reassigned_to", projectId: morandi },
     });
 
     const body = (await getThread(memberCookie, threadId)).json();
@@ -1637,8 +1637,8 @@ describe("GET /api/me/mail/threads/:threadId", () => {
     expect(outcomes[0].projectName).toBe("Brevia");
     // …e il progetto di DESTINAZIONE risolto dal server, dentro la frase.
     // ⚠️ Mai l'id: il client non ha l'elenco progetti e mostrerebbe un UUID.
-    expect(outcomes[0].label).toContain("Carelli");
-    expect(outcomes[0].label).not.toContain(carelli);
+    expect(outcomes[0].label).toContain("Morandi");
+    expect(outcomes[0].label).not.toContain(morandi);
     expect(outcomes[0].failed).toBe(false);
   });
 

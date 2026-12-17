@@ -14,7 +14,7 @@ import { WISEY_TAB_ICON } from "./wisey-tab-icon";
 
 const successUser = {
   id: "44444444-4444-4444-8444-444444444444",
-  email: "giulia@farmakom.it",
+  email: "giulia@example.org",
   role: "member",
   language: "it",
   avatarUrl: null,
@@ -253,7 +253,7 @@ const AGENT_SESSION_SUMMARY = {
   kind: "ai_job",
   title: "Export CSV degli ordini",
   projectId: HUB_PROJECT_ID,
-  projectName: "Farmakom",
+  projectName: "Pharmavia",
   ticketId: PLAN_TICKET_ID,
   ticketNumber: 27,
   startedAt: "2026-10-09T08:00:00.000Z",
@@ -491,7 +491,7 @@ describe("deep link", () => {
     expect(screen.queryByTestId("inbox-card-screen")).toBeNull();
 
     await fireEvent.changeText(screen.getByTestId("login-url"), "stubwise.example");
-    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@farmakom.it");
+    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@example.org");
     await fireEvent.changeText(screen.getByTestId("login-password"), "hunter2");
     await fireEvent.press(screen.getByTestId("login-submit"));
 
@@ -518,7 +518,7 @@ describe("deep link", () => {
 
     await waitFor(() => expect(screen.getByTestId("login-url")).toBeTruthy());
     await fireEvent.changeText(screen.getByTestId("login-url"), "stubwise.example");
-    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@farmakom.it");
+    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@example.org");
     await fireEvent.changeText(screen.getByTestId("login-password"), "hunter2");
     await fireEvent.press(screen.getByTestId("login-submit"));
     await waitFor(() => expect(screen.getByTestId("onboarding-later")).toBeTruthy());
@@ -674,7 +674,7 @@ describe("deep link", () => {
     await waitFor(() => expect(screen.getByTestId("login-url")).toBeTruthy());
 
     await fireEvent.changeText(screen.getByTestId("login-url"), "stubwise.example");
-    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@farmakom.it");
+    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@example.org");
     await fireEvent.changeText(screen.getByTestId("login-password"), "hunter2");
     await fireEvent.press(screen.getByTestId("login-submit"));
     await waitFor(() => expect(screen.getByTestId("onboarding-later")).toBeTruthy());
@@ -764,7 +764,7 @@ describe("posta e calendario fuori dalla barra", () => {
 
     await waitFor(() => expect(screen.getByTestId("login-url")).toBeTruthy());
     await fireEvent.changeText(screen.getByTestId("login-url"), "stubwise.example");
-    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@farmakom.it");
+    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@example.org");
     await fireEvent.changeText(screen.getByTestId("login-password"), "hunter2");
     await fireEvent.press(screen.getByTestId("login-submit"));
     await waitFor(() => expect(screen.getByTestId("onboarding-later")).toBeTruthy());
@@ -782,7 +782,7 @@ describe("posta e calendario fuori dalla barra", () => {
 
     await waitFor(() => expect(screen.getByTestId("login-url")).toBeTruthy());
     await fireEvent.changeText(screen.getByTestId("login-url"), "stubwise.example");
-    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@farmakom.it");
+    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@example.org");
     await fireEvent.changeText(screen.getByTestId("login-password"), "hunter2");
     await fireEvent.press(screen.getByTestId("login-submit"));
     await waitFor(() => expect(screen.getByTestId("onboarding-later")).toBeTruthy());
@@ -875,7 +875,7 @@ describe("posta e calendario fuori dalla barra", () => {
 
     await waitFor(() => expect(screen.getByTestId("login-url")).toBeTruthy());
     await fireEvent.changeText(screen.getByTestId("login-url"), "stubwise.example");
-    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@farmakom.it");
+    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@example.org");
     await fireEvent.changeText(screen.getByTestId("login-password"), "hunter2");
     await fireEvent.press(screen.getByTestId("login-submit"));
     await waitFor(() => expect(screen.getByTestId("onboarding-later")).toBeTruthy());
@@ -1585,7 +1585,7 @@ describe("la sessione di un agente", () => {
 
     await waitFor(() => expect(screen.getByTestId("login-url")).toBeTruthy());
     await fireEvent.changeText(screen.getByTestId("login-url"), "stubwise.example");
-    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@farmakom.it");
+    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@example.org");
     await fireEvent.changeText(screen.getByTestId("login-password"), "hunter2");
     await fireEvent.press(screen.getByTestId("login-submit"));
     await waitFor(() => expect(screen.getByTestId("onboarding-later")).toBeTruthy());
@@ -1638,7 +1638,7 @@ describe("la sessione di un agente", () => {
 
     await waitFor(() => expect(screen.getByTestId("login-url")).toBeTruthy());
     await fireEvent.changeText(screen.getByTestId("login-url"), "stubwise.example");
-    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@farmakom.it");
+    await fireEvent.changeText(screen.getByTestId("login-email"), "giulia@example.org");
     await fireEvent.changeText(screen.getByTestId("login-password"), "hunter2");
     await fireEvent.press(screen.getByTestId("login-submit"));
     await waitFor(() => expect(screen.getByTestId("onboarding-later")).toBeTruthy());
@@ -1825,7 +1825,7 @@ describe("la sessione di un agente", () => {
     await act(async () => {
       navigationRef.navigate("Main", {
         screen: "Projects",
-        params: { screen: "ProjectInbox", params: { projectId: HUB_PROJECT_ID, projectName: "Farmakom" } },
+        params: { screen: "ProjectInbox", params: { projectId: HUB_PROJECT_ID, projectName: "Pharmavia" } },
       });
     });
 

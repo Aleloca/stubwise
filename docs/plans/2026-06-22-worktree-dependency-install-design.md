@@ -14,10 +14,10 @@ eslint…) il comando di test fallisce con **exit 127** (`sh: 1: vitest: not fou
 indipendentemente dalla qualità del fix. Dopo `SELF_REPAIR_MAX_ATTEMPTS` tentativi il
 job va `failed` senza aprire PR.
 
-Osservato in produzione sul ticket #9 (progetto *Trion Gestionale*, `trion-webapp`):
+Osservato in produzione sul ticket #9 (progetto *Novex Gestionale*, `novex-webapp`):
 
 ```
-> trion-webapp@0.1.0 test
+> novex-webapp@0.1.0 test
 > vitest
 sh: 1: vitest: not found
 [fix] self-repair tentativo 0/1/2: test rossi (exit 127)

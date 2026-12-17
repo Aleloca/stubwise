@@ -22,15 +22,15 @@ const mockGetToken = getToken as jest.Mock;
 
 const USER: Reader<SessionUser> = {
   id: "u1",
-  email: "giulia@farmakom.it",
+  email: "giulia@example.org",
   role: "member",
   language: "it",
   avatarUrl: null,
 };
 
-const ADMIN_USER: Reader<SessionUser> = { ...USER, id: "u2", email: "admin@farmakom.it", role: "admin" };
+const ADMIN_USER: Reader<SessionUser> = { ...USER, id: "u2", email: "admin@example.org", role: "admin" };
 
-const PROJECT_A = { id: "p1", name: "Farmakom" };
+const PROJECT_A = { id: "p1", name: "Pharmavia" };
 const PROJECT_B = { id: "p2", name: "Audin" };
 
 interface ClientOverrides {
@@ -88,7 +88,7 @@ async function renderSheet(
 beforeEach(() => {
   jest.clearAllMocks();
   mockLoadSession.mockResolvedValue({
-    baseUrl: "https://stubwise.farmakom.it",
+    baseUrl: "https://stubwise.example.com",
     token: "stw_pat_x",
     patId: "pat-1",
     user: USER,
@@ -104,7 +104,7 @@ afterEach(async () => {
 describe("SettingsSectionScreen — profilo", () => {
   test("mostra l'email e il ruolo (Operatore per member)", async () => {
     await renderSheet(makeClient(), { section: "profile" });
-    expect(screen.getByText("giulia@farmakom.it")).toBeTruthy();
+    expect(screen.getByText("giulia@example.org")).toBeTruthy();
     expect(screen.getByText("Operatore")).toBeTruthy();
   });
 
@@ -181,7 +181,7 @@ describe("SettingsSectionScreen — notifiche push", () => {
 describe("SettingsSectionScreen — progetti seguiti", () => {
   test("mostra ogni progetto con lo stato di follow corrente", async () => {
     await renderSheet(makeClient());
-    await waitFor(() => expect(screen.getByLabelText("Farmakom").props.value).toBe(true));
+    await waitFor(() => expect(screen.getByLabelText("Pharmavia").props.value).toBe(true));
     expect(screen.getByLabelText("Audin").props.value).toBe(false);
   });
 
@@ -196,8 +196,8 @@ describe("SettingsSectionScreen — progetti seguiti", () => {
   test("disattivare il follow di un progetto lo toglie dall'insieme mandato", async () => {
     const setFollows = jest.fn().mockResolvedValue(undefined);
     await renderSheet(makeClient({ setFollows }));
-    await waitFor(() => expect(screen.getByLabelText("Farmakom")).toBeTruthy());
-    await fireEvent(screen.getByLabelText("Farmakom"), "valueChange", false);
+    await waitFor(() => expect(screen.getByLabelText("Pharmavia")).toBeTruthy());
+    await fireEvent(screen.getByLabelText("Pharmavia"), "valueChange", false);
     await waitFor(() => expect(setFollows).toHaveBeenCalledWith([]));
   });
 
@@ -208,11 +208,11 @@ describe("SettingsSectionScreen — progetti seguiti", () => {
     await renderSheet(makeClient({ projectsList }));
 
     await waitFor(() => expect(screen.getByTestId("settings-projects-error")).toBeTruthy());
-    expect(screen.queryByLabelText("Farmakom")).toBeNull();
+    expect(screen.queryByLabelText("Pharmavia")).toBeNull();
 
     projectsList.mockResolvedValue([PROJECT_A, PROJECT_B]);
     await fireEvent.press(screen.getByTestId("settings-projects-retry"));
-    await waitFor(() => expect(screen.getByLabelText("Farmakom")).toBeTruthy());
+    await waitFor(() => expect(screen.getByLabelText("Pharmavia")).toBeTruthy());
   });
 
   // Mutazione fallita: stesso principio del push — il toggle torna da solo
@@ -234,7 +234,7 @@ describe("SettingsSectionScreen — progetti seguiti", () => {
 describe("SettingsSectionScreen — istanza (server + lingua)", () => {
   test("mostra l'host del server, sola lettura", async () => {
     await renderSheet(makeClient(), { section: "instance" });
-    await waitFor(() => expect(screen.getByText("stubwise.farmakom.it")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("stubwise.example.com")).toBeTruthy());
   });
 
   test("scegliere 'English' persiste la lingua sul server E la applica subito in locale", async () => {

@@ -496,7 +496,7 @@ describe("extractText", () => {
       "Da: Ufficio IT <it@acme.test>",
       "Inviato: martedì 28 luglio 2026 12:11",
       "A: Bob <bob@acme.test>",
-      "Oggetto: Re: APP 4.0",
+      "Oggetto: Re: APP 2.0",
       "",
       "La mail precedente",
     ].join("\n");

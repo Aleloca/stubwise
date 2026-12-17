@@ -101,8 +101,8 @@ Una card per PR (esempio vero, ticket #1 di Stubwise Test):
 ┌─ stubwise-test · PR #4 ↗ ───────────┐
 │  ● APPROVATA DALLA REVIEW           │
 │  pronta per il merge                │
-│  Modifiche richieste da Alessandro  │
-│  Locatelli su Bitbucket · 2 h fa    │
+│  Modifiche richieste da Andrea      │
+│  Ferretti su Bitbucket · 2 h fa    │
 │  [        Chiedi modifiche        ] │
 └─────────────────────────────────────┘
 ```
