@@ -380,6 +380,33 @@ describe("validazione dei passi nuovi", () => {
         expect(flagged([ask, loop])).toEqual(["1/repeat[0]/0"]);
       });
 
+      // Verifica della #227 (decisione dell'orchestratrice): le uscite di «trova
+      // task» sono SEMPRE non fidate — la task trovata può portare un testo
+      // scritto da fuori o da Claude in un'altra esecuzione o automazione.
+      describe("le uscite di «trova task» sono sempre non fidate", () => {
+        const email = { id: "e0", kind: "sendEmail", to: "{{task.assegnatario.email}}", subject: "x", body: "y", attachRefs: [], approval: auto } as Step;
+        const wait = { id: "w", kind: "wait", for: { replyTo: "e0", maxDays: 3 } } as Step;
+        const fromReply = mk({ as: undefined, title: "{{risposta.testo}}" });
+
+        it("un «trova task» semplice citato nel registro chiede l'approvazione", () => {
+          expect(flagged([find, rec({ decision: "{{fase.titolo}}" })])).toEqual(["1"]);
+          expect(codes([find, rec({ decision: "{{fase.titolo}}", approval: { mode: "ask", who: { owner: true } } })])).not.toContain("untrusted_target");
+        });
+
+        it("T1: una task creata dalla risposta a un'email e poi ritrovata, nel registro", () => {
+          expect(flagged([email, wait, fromReply, find, rec({ decision: "{{fase.titolo}}" })])).toEqual(["4"]);
+        });
+
+        it("T2: la stessa, nella domanda di un «chiedi»", () => {
+          expect(flagged([email, wait, fromReply, find, { ...ask, question: "Va bene {{fase.titolo}}?" } as Step])).toEqual(["4"]);
+        });
+
+        it("D3: la task col titolo di Claude creata DOPO (dall'esecuzione precedente)", () => {
+          const steps = [find, rec({ decision: "{{fase.titolo}}" }), claude([]), mk({ as: undefined, title: "{{sintesi}}" })];
+          expect(flagged(steps)).toEqual(["1"]);
+        });
+      });
+
       it("chi decide dal flusso e testi fissi: niente da approvare", () => {
         expect(flagged([picks, ask, rec({ decision: "{{decisione.risposta}}" })])).toEqual([]);
       });

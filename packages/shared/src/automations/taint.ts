@@ -145,6 +145,12 @@ function pickedBefore(flow: AutomationFlow, path: string): Set<string> {
   const claude = new Set<string>();
   const picked = new Set<string>();
   for (const s of context) if (s.kind === "claude") for (const k of keysOf(s.fields)) claude.add(k);
+  // Verifica della #227 (decisione dell'orchestratrice): le uscite di «trova
+  // task» sono SEMPRE non fidate. La task trovata può portare un testo scritto
+  // da Claude o da fuori in un'esecuzione precedente, o da un'altra
+  // automazione: un'analisi del flusso non lo vede, l'approvazione di una
+  // persona sì.
+  for (const s of context) if (s.kind === "findTask" && s.as.trim() !== "") picked.add(s.as.trim());
   for (let changed = true; changed; ) {
     changed = false;
     for (const s of context) {

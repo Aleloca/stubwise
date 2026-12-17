@@ -539,7 +539,16 @@ della v1), migrazione 0273.
   un «trova task» può girare un «crea task» (anche senza nome) o un «aggiorna
   task» che scrive un TESTO di Claude (titolo, descrizione, date, valori), la
   task trovata può essere quella: le uscite del «trova task» sono di Claude
-  (`taskTexts`). Conservativo e accettato (review della #227): un valore di un campo
+  (`taskTexts`). **E le uscite di «trova task» sono SEMPRE non fidate**
+  (verifica della #227, decisione dell'orchestratrice): la task trovata può
+  portare un testo scritto da fuori o da Claude in un'esecuzione precedente o
+  da un'altra automazione, che nessuna analisi del flusso vede. Un testo del
+  registro o di una domanda che le cita chiede l'approvazione
+  (`untrusted_target`), qualunque cosa ci sia prima. Per ogni testo letto dal
+  database la difesa è l'approvazione di una persona, come per una bozza
+  pubblicata. Limite dichiarato: i dati dell'evento (`task.*`, `traguardo.*`)
+  sono il contenuto dell'oggetto così com'è nel progetto, e restano fidati
+  come prima. Conservativo e accettato (review della #227): un valore di un campo
   personalizzato di «crea task» è un TESTO anche quando il campo è
   un'azienda, quindi un'azienda scelta da Claude lì dà `claude_in_decision`,
   non l'approvazione.
