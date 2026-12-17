@@ -6,6 +6,7 @@ import {
   automations,
   closures,
   emailMessages,
+  emailProposals,
   backlogItems,
   comments,
   driveFolderLinks,
@@ -36,6 +37,7 @@ import { evaluateProjectAccess, projectHasModule, moduleOfPermission, type Route
 import { resetApiKeyRateLimits } from "./api-key-rate-limit.js";
 import { findOAuthUser, type SessionUser } from "./session.js";
 import { OAUTH_USER_ROUTES } from "./oauth-routes.js";
+import { productSourceViews } from "../services/product-claude.js";
 
 /**
  * «Accedi con Stubwise» (fetta 6, task 8, condizione 3 di 46): il REGISTRO delle
@@ -135,6 +137,9 @@ beforeAll(async () => {
   // Una chiusura nata da una mail della casella del membro, su una task di A…
   await t.db.update(emailMessages).set({ fromName: `Mittente ${MARK}`, textExcerpt: `Testo ${MARK}` }).where(eq(emailMessages.id, MEMBER_MAIL!.messageId));
   A_MAIL.closureId = (await t.db.insert(closures).values({ projectId: A.id, targetKind: "task", targetId: A.ticketId, source: "email", sourceRef: MEMBER_MAIL!.messageId, state: "suggested" }).returning({ id: closures.id }))[0]!.id;
+  // …la stessa mail ammessa e proposta per A: fonte possibile di una prima versione e delle pagine di prodotto…
+  await t.db.update(emailMessages).set({ admitted: true }).where(eq(emailMessages.id, MEMBER_MAIL!.messageId));
+  await t.db.insert(emailProposals).values({ emailMessageId: MEMBER_MAIL!.messageId, projectId: A.id, status: "proposed", classification: { summary: `Riassunto ${MARK}`, proposals: [] } });
   // …e un'esecuzione partita da una mail della stessa casella, col titolo che ne ripete l'oggetto.
   const [auto] = await t.db.insert(automations).values({ code: "ALFA-A1", seq: 1, name: "Automazione alfa", projectId: A.id, ownerId: seeded.memberId, status: "active", activeSince: new Date(), mailboxAccountId: MEMBER_MAIL!.accountId }).returning();
   A_MAIL.automationCode = auto!.code;
@@ -380,6 +385,40 @@ for (const who of ["member", "fullAdmin"] as const) {
         const own = await app.inject({ method: "GET", url: `/api/projects/${A.id}/automations`, headers: { cookie: seeded.memberCookie } });
         expect(own.body).toContain(MARK);
       }
+    });
+
+    it("la doc di prodotto: la mail della persona non è una fonte col token (prima versione, pagine)", async () => {
+      const auth = { authorization: `Bearer ${token.access}` };
+      const sources = await app.inject({ method: "GET", url: `/api/projects/${A.id}/product/first-version/sources`, headers: auth });
+      expect(sources.statusCode, sources.body).toBe(200);
+      expect(sources.body).not.toContain(MARK);
+      const start = await app.inject({ method: "POST", url: `/api/projects/${A.id}/product/first-version`, headers: auth, payload: { sources: [{ kind: "email", id: MEMBER_MAIL!.messageId }] } });
+      expect(start.statusCode, start.body).toBe(422);
+      expect(start.json()).toMatchObject({ code: "invalid_source" });
+      // La funzione da cui passano marks, revisioni, card e domande delle pagine.
+      const view = await runWithOAuthScope({ actorId: user.id, appId: user.oauthAppId!, projectIds: [A.id] }, async () =>
+        (await productSourceViews(t.db, user, [{ kind: "email", id: MEMBER_MAIL!.messageId }])).get(`email:${MEMBER_MAIL!.messageId}`),
+      );
+      expect(view).toMatchObject({ canOpen: false, title: null, id: null });
+      // Il controllo che discrimina: il proprietario della casella, col cookie, la vede e la apre.
+      if (who === "member") {
+        const own = await app.inject({ method: "GET", url: `/api/projects/${A.id}/product/first-version/sources`, headers: { cookie: seeded.memberCookie } });
+        expect(own.body).toContain(MARK);
+        const ownView = (await productSourceViews(t.db, { id: seeded.memberId, instancePermissions: new Set() }, [{ kind: "email", id: MEMBER_MAIL!.messageId }])).get(`email:${MEMBER_MAIL!.messageId}`);
+        expect(ownView).toMatchObject({ canOpen: true });
+      }
+    });
+
+    it("cercando una parola del SOLO titolo grezzo, l'esecuzione non compare (col token e col cookie di chi non ha la casella)", async () => {
+      for (const headers of [{ authorization: `Bearer ${token.access}` }, { cookie: seeded.adminCookie }]) {
+        const res = await app.inject({ method: "GET", url: "/api/search/", query: { q: "Esecuzione" }, headers });
+        expect(res.statusCode).toBe(200);
+        expect(res.body).not.toContain(A_MAIL.runId);
+        expect(res.body).not.toContain(`${A_MAIL.automationCode} #1`);
+      }
+      // Il controllo che discrimina: il proprietario della casella, col cookie, la trova.
+      const own = await app.inject({ method: "GET", url: "/api/search/", query: { q: "Esecuzione" }, headers: { cookie: seeded.memberCookie } });
+      expect(own.body).toContain(A_MAIL.runId);
     });
 
     it("col cookie, chi non possiede la casella non legge né cerca il titolo dell'esecuzione (c'era già prima della PR)", async () => {

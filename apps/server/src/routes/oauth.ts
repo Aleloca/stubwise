@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import {
+  appPath,
   oauthAppCreatedSchema,
   oauthAppListSchema,
   oauthAppCreateSchema,
@@ -337,7 +338,7 @@ export async function oauthAuthorizeRedirectRoutes(instance: FastifyInstance): P
       const raw = request.raw.url ?? "";
       const at = raw.indexOf("?");
       const query = at >= 0 ? raw.slice(at + 1) : "";
-      return reply.redirect(query ? `/#/oauth/authorize?${query}` : "/#/oauth/authorize", 302);
+      return reply.redirect(appPath({ to: "oauthAuthorize", rawQuery: query }), 302);
     },
   );
 }

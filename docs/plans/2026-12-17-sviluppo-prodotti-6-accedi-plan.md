@@ -598,3 +598,21 @@ Dove il codice si è scostato dal testo sopra, e perché:
 - **Pagina del consenso**: una decisione per pagina (niente secondo POST),
   l'errore del rimando mostrato, la rotta solo nel browser.
 
+## Review della #226, terza verifica (17 dic 2026)
+
+- **La prima versione e le fonti delle pagine di prodotto**: col token
+  `ownEmails` e `ownMeetings` sono vuote (le fonti `email` e `meeting` danno
+  422 `invalid_source`), e `productSourceViews` non apre né titola una fonte
+  della posta o una riunione (marks, revisioni, card, domande).
+- **Lo Stato dell'istanza** maschera i titoli delle esecuzioni (`runTitlesFor`).
+- **Difesa strutturale**: `auth/personal-readers.test.ts`, l'elenco chiuso
+  dei lettori delle tabelle personali, ognuno `scope`, `progetto` o `fuori`.
+- **La posta che una persona ha già messo nel progetto** (registro decisioni,
+  task e richieste nate da proposte o automazioni) non è coperta da D10.
+- **Il link del consenso** si costruisce col builder di `app-links.ts`
+  (`{ to: "oauthAuthorize", rawQuery }`, query byte per byte).
+- **Le quattro funzioni del prototipo con la riconferma**
+  (`instance.createOAuthApp`, `updateOAuthApp`, `regenerateOAuthAppSecret`,
+  `revokeOAuthAppForAll`) sono volute: le stesse quattro rotte del server con
+  `config.reauth`. L'elenco atteso di `reauth.test.ts` le ha.
+

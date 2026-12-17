@@ -11,8 +11,7 @@ import {
   productPages,
   projects,
   users,
-  type Db,
-} from "@stubwise/db";
+  type Db, currentOAuthScope } from "@stubwise/db";
 import { aiBudgetState } from "@stubwise/notifications";
 import type { FirstVersionSource, ProductFirstVersionSources, ProductFirstVersionUndo, ProductFirstVersionView, ProductSourceView } from "@stubwise/shared";
 import { and, asc, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
@@ -68,6 +67,9 @@ async function permsOf(db: Db, viewer: Viewer, projectId: string): Promise<Reado
 
 /** Le email del progetto della casella di chi guarda: ammesse, con una proposta per il progetto non scartata. */
 async function ownEmails(db: Db, viewer: Viewer, projectId: string) {
+  // «Accedi con Stubwise» (D10, review #226): col token di un'app la posta della persona non c'è,
+  // né nell'elenco delle fonti né come fonte di un lavoro (422 `invalid_source`).
+  if (currentOAuthScope() !== null) return [];
   return db
     .selectDistinct({ id: emailMessages.id, fromName: emailMessages.fromName, fromAddress: emailMessages.fromAddress, subject: emailMessages.subject, at: emailMessages.receivedAt })
     .from(emailMessages)
@@ -79,6 +81,8 @@ async function ownEmails(db: Db, viewer: Viewer, projectId: string) {
 
 /** Le riunioni del progetto della casella di chi guarda (l'id è il messaggio della riunione). */
 async function ownMeetings(db: Db, viewer: Viewer, projectId: string) {
+  // D10: le riunioni della casella, come la posta.
+  if (currentOAuthScope() !== null) return [];
   return db
     .select({ id: meetingNotes.sourceMessageId, title: meetingNotes.docTitle, event: meetingNotes.eventTitle, at: meetingNotes.eventStartsAt, received: emailMessages.receivedAt, status: meetingNotes.docStatus })
     .from(meetingNotes)

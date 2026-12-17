@@ -104,6 +104,23 @@ Decisioni dell'orchestratrice (review di sicurezza della #226):
   automazioni GIÀ accese da una persona, che il worker esegue coi permessi
   del proprietario. È lo stesso effetto di una modifica fatta dalla persona;
   l'app non può crearle né accenderle.
+- **La posta che una PERSONA ha già messo nel progetto non è coperta da D10**
+  (decisione dell'orchestratrice, terza verifica): è contenuto del progetto,
+  che i membri vedono col cookie. Rientrano le voci del registro decisioni
+  nate da una mail e le task e richieste create da proposte o automazioni.
+  Resta personale, e fuori dal token, la casella stessa: le fonti `email` e
+  `meeting` della doc di prodotto (prima versione, aggiornamenti, marks,
+  revisioni: `productSourceViews` non le apre col token, 422 `invalid_source`
+  a chi prova a usarle), la posta e le riunioni della persona.
+- **La difesa strutturale: l'elenco CHIUSO dei lettori delle tabelle
+  personali** (`apps/server/src/auth/personal-readers.test.ts`). Ogni modulo
+  del server e di `@stubwise/notifications` che legge posta, caselle Google,
+  calendario, riunioni, bozze e invii, collegamenti a Google Drive, sessioni
+  degli agenti o esecuzioni delle automazioni sta lì, marcato `scope`
+  (raggiungibile dal token, e il sorgente controlla lo scope o la maschera dei
+  titoli), `progetto` (contenuto del progetto, col perché) o `fuori` (non
+  raggiungibile dal token, col perché). Un modulo nuovo fa fallire il test
+  finché non lo si classifica.
 - **Le rotte miste tolgono la parte personale, dal CONTESTO** (`currentOAuthScope()`,
   non un campo dell'attore, che i servizi a volte ricostruiscono ridotto): la
   ricerca senza la posta, le sessioni degli agenti senza quelle senza
