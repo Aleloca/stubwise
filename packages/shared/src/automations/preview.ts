@@ -1,4 +1,4 @@
-import type { Approval, DateRule, PersonTarget, ProjectTarget, Step } from "./types.js";
+import type { Approval, DateRule, FieldInit, PersonTarget, ProjectTarget, Step } from "./types.js";
 import { lookup } from "./conditions.js";
 import { ruleDate } from "./dateRules.js";
 import type { EngineState, ResolvedTarget } from "./engine.js";
@@ -74,20 +74,26 @@ export function describe(
 ): { preview: Record<string, unknown>; args: Record<string, unknown> } {
   const progetto = target?.mode === "fixed" ? { progetto: target.projectId } : {};
   const pick = (key: string, value: string) => edited[key] ?? value;
+  // Sviluppo prodotti, fetta 4.1 (D2, D5, D6): i dati citati per chiave si leggono UNA volta, qui.
+  const idOf = (key: string | null | undefined) => (key ? show(resolve(st, key)).trim() || null : null);
+  const anchor = (rule: DateRule | null | undefined) =>
+    rule ? { anchor: rule.from === "now" ? st.now : (resolve(st, rule.from) ?? null), days: rule.days } : null;
+  const fieldsOf = (inits: FieldInit[] | undefined) =>
+    (inits ?? []).map((f) =>
+      "person" in f ? { key: f.key, person: resolvePerson(st, f.person) } : { key: f.key, value: render(st, f.value) },
+    );
+  const valori = (fields: ReturnType<typeof fieldsOf>) =>
+    fields.length > 0
+      ? { valori: Object.fromEntries(fields.map((f) => [f.key, "person" in f ? personShown(f.person) : f.value])) }
+      : {};
   switch (step.kind) {
     case "createTask": {
       const titolo = pick("titolo", render(st, step.title));
       const descrizione = pick("descrizione", render(st, step.description));
       const ms = step.milestoneRef ? (st.created[step.milestoneRef]?.at(-1) ?? null) : null;
-      // Sviluppo prodotti, fetta 4.1 (D2, D5, D6): i dati citati per chiave si leggono UNA volta, qui.
-      const idOf = (key: string | null | undefined) => (key ? show(resolve(st, key)).trim() || null : null);
-      const anchor = (rule: DateRule | null | undefined) =>
-        rule ? { anchor: rule.from === "now" ? st.now : (resolve(st, rule.from) ?? null), days: rule.days } : null;
       const start = anchor(step.startDate);
       const due = anchor(step.dueDate);
-      const fields = (step.fields ?? []).map((f) =>
-        "person" in f ? { key: f.key, person: resolvePerson(st, f.person) } : { key: f.key, value: render(st, f.value) },
-      );
+      const fields = fieldsOf(step.fields);
       const parentId = step.parentKey ? (idOf(step.parentKey) ?? "") : null;
       const blockedByIds = (step.blockedByKeys ?? []).map((k) => idOf(k) ?? "");
       const clientId = step.clientId ?? (step.clientKey ? (idOf(step.clientKey) ?? "") : null);
@@ -104,9 +110,7 @@ export function describe(
           : start && step.dueInDays !== null
             ? { scadenza: ruleDate(st.now, step.dueInDays) ?? "" }
             : {}),
-        ...(fields.length > 0
-          ? { valori: Object.fromEntries(fields.map((f) => [f.key, "person" in f ? personShown(f.person) : f.value])) }
-          : {}),
+        ...valori(fields),
       };
       return {
         preview: { titolo, descrizione, ...progetto, ...rich },
@@ -171,6 +175,65 @@ export function describe(
         preview: { automazione: step.automationId },
         args: { automationId: step.automationId },
       };
+    // Sviluppo prodotti, fetta 4.2: una chiave vuota resta "" e il passo fallisce `task_not_found` (D9).
+    case "findTask": {
+      const milestoneId = step.milestoneKey ? (idOf(step.milestoneKey) ?? "") : null;
+      return {
+        preview: {
+          ...(milestoneId !== null ? { traguardo: milestoneId } : {}),
+          ...(step.taskTypeId ? { tipo: step.taskTypeId } : {}),
+          soloAperte: step.openOnly,
+        },
+        args: { milestoneId, taskTypeId: step.taskTypeId, openOnly: step.openOnly },
+      };
+    }
+    case "askDecision": {
+      const taskId = idOf(step.taskKey) ?? "";
+      const who = resolvePerson(st, step.who);
+      const domanda = pick("domanda", render(st, step.question));
+      const opzioni = step.options.map((o) => render(st, o));
+      return {
+        preview: { task: taskId, chi: personShown(who), domanda, ...(opzioni.length > 0 ? { opzioni } : {}) },
+        args: { taskId, who, question: domanda, options: opzioni },
+      };
+    }
+    case "recordDecision": {
+      const titolo = pick("titolo", render(st, step.title));
+      const decisione = pick("decisione", render(st, step.decision));
+      const contesto = pick("contesto", render(st, step.context));
+      const conseguenze = pick("conseguenze", render(st, step.consequences));
+      const taskId = step.taskKey ? (idOf(step.taskKey) ?? "") : null;
+      const decidedBy = step.decidedBy ? resolvePerson(st, step.decidedBy) : null;
+      return {
+        preview: {
+          titolo,
+          decisione,
+          ...(contesto ? { contesto } : {}),
+          ...(conseguenze ? { conseguenze } : {}),
+          ...(taskId !== null ? { task: taskId } : {}),
+          ...(decidedBy ? { haDeciso: personShown(decidedBy) } : {}),
+        },
+        args: { title: titolo, decision: decisione, context: contesto, consequences: conseguenze, taskId, decidedBy },
+      };
+    }
+    case "updateTask": {
+      const taskId = idOf(step.taskKey) ?? "";
+      const assignee = step.assignee ? resolvePerson(st, step.assignee) : null;
+      const start = anchor(step.startDate);
+      const due = anchor(step.dueDate);
+      const fields = fieldsOf(step.fields);
+      return {
+        preview: {
+          task: taskId,
+          ...(step.statusId ? { stato: step.statusId } : {}),
+          ...(assignee ? { incaricato: personShown(assignee) } : {}),
+          ...(start ? { inizio: ruleDate(start.anchor, start.days) ?? "" } : {}),
+          ...(due ? { scadenza: ruleDate(due.anchor, due.days) ?? "" } : {}),
+          ...valori(fields),
+        },
+        args: { taskId, statusId: step.statusId ?? null, assignee, startDate: start, dueDate: due, fields },
+      };
+    }
   }
 }
 

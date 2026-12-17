@@ -1,5 +1,7 @@
 import type { AutomationFlow, AutomationSource, DataField, Step } from "./types.js";
 import {
+  DECISION_FIELDS,
+  FIND_OUTPUT_FIELDS,
   START_FIELDS,
   STUBWISE_TRIGGER_FIELDS,
   TASK_OUTPUT_FIELDS,
@@ -154,6 +156,10 @@ function outputsOf(step: Step): DataField[] {
   // Sviluppo prodotti, fetta 4.1 (D2): un «crea task» con un nome scrive i dati della task creata.
   if (step.kind === "createTask" && step.as && step.as.trim() !== "")
     return TASK_OUTPUT_FIELDS.map((f) => ({ ...f, key: `${step.as}.${f.key}`, label: `${f.label} · ${step.as}` }));
+  // Sviluppo prodotti, fetta 4.2 (D9, D10).
+  if (step.kind === "findTask" && step.as.trim() !== "")
+    return FIND_OUTPUT_FIELDS.map((f) => ({ ...f, key: `${step.as}.${f.key}`, label: `${f.label} · ${step.as}` }));
+  if (step.kind === "askDecision") return DECISION_FIELDS;
   if (step.kind === "wait" && "replyTo" in step.for) return WAIT_REPLY_FIELDS;
   return [];
 }

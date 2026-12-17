@@ -41,7 +41,9 @@ export type FlowIssueCode =
   /** Sviluppo prodotti, fetta 4.1 (D8): un id di UN progetto (tipo, campi, azienda) in una generale o fuori dal progetto `own`. */
   | "project_only"
   /** Sviluppo prodotti, fetta 4.1 (review B7): il nome dei dati di un passo (`as`) non va: forma, riservato, già usato. */
-  | "bad_name";
+  | "bad_name"
+  /** Sviluppo prodotti, fetta 4.2 (D11): «registra decisione» cita un dato di Claude; il registro non è mai scritto dall'AI. */
+  | "claude_in_decision";
 
 export interface FlowIssue {
   path: string;
@@ -150,7 +152,7 @@ export function validateFlow(flow: AutomationFlow, ctx: ValidateContext): FlowIs
       asNames.push(step.as);
       loopNames.push(step.as);
     }
-    if (step.kind === "createTask" && step.as && !blank(step.as)) {
+    if ((step.kind === "createTask" || step.kind === "findTask") && step.as && !blank(step.as)) {
       asNames.push(step.as);
       taskNames.push({ name: step.as.trim(), path });
     }
@@ -163,7 +165,9 @@ export function validateFlow(flow: AutomationFlow, ctx: ValidateContext): FlowIs
       add(path, "incomplete", "Il passo non ha un identificativo unico.");
     }
     ids.add(step.id);
-    if (step.kind === "createTask" && step.as && !blank(step.as)) checkStepName(step.as.trim(), path, { startRoots, loopNames, claudeKeys, taskNames }, add);
+    if ((step.kind === "createTask" || step.kind === "findTask") && step.as && !blank(step.as))
+      checkStepName(step.as.trim(), path, { startRoots, loopNames, claudeKeys, taskNames }, add);
+    if (step.kind === "recordDecision") checkNoClaude(step, path, flow, add);
     checkStep(step, path, scopeAt(flow, path, ctx.sources, ctx.customFields), ctx, add);
     // Al massimo 5 livelli di rami (shape builder [A 7]): un passo più in
     // fondo, o un blocco al quinto livello che apre altri rami.
@@ -378,6 +382,81 @@ function checkStep(step: Step, path: string, scope: Scope, ctx: ValidateContext,
       requireText([["l'automazione da avviare", step.automationId]], path, add);
       checkApproval(step.approval, null, path, ctx, add);
       return;
+    // Sviluppo prodotti, fetta 4.2 (D8–D12).
+    case "findTask":
+      if (requireText([["il nome dei dati", step.as]], path, add) && ctx.projectId === null)
+        add(path, "project_only", "«Trova task» vale solo nel progetto dell'automazione.");
+      if (step.milestoneKey !== null) {
+        if (blank(step.milestoneKey)) add(path, "incomplete", "Manca il traguardo.");
+        else checkKey(step.milestoneKey, scope, path, add);
+      }
+      if (step.taskTypeId && ctx.taskTypeFields?.(step.taskTypeId) === null)
+        add(path, "unknown_ref", "Il tipo di task del passo non c'è più.");
+      checkApproval(step.approval, null, path, ctx, add);
+      return;
+    case "askDecision": {
+      const who = Object.values(step.who)[0] ?? "";
+      requireText(
+        [
+          ["la task", step.taskKey],
+          ["chi deve decidere", who],
+          ["la domanda", step.question],
+        ],
+        path,
+        add,
+      );
+      if (!blank(step.taskKey)) checkKey(step.taskKey, scope, path, add);
+      if ("personRef" in step.who && !blank(step.who.personRef)) checkPersonRef(step.who.personRef, scope, path, add);
+      if ("projectRole" in step.who && ctx.projectId === null)
+        add(path, "incomplete", "Un'automazione generale non ha un progetto: chiedi a una persona.");
+      for (const text of [step.question, ...step.options]) checkRefs(text, scope, path, add);
+      if (step.options.some(blank)) add(path, "incomplete", "Un'opzione è vuota.");
+      if (step.options.length > 8) add(path, "limit", "Al massimo 8 opzioni.");
+      checkApproval(step.approval, null, path, ctx, add);
+      return;
+    }
+    case "recordDecision": {
+      requireText(
+        [
+          ["il titolo", step.title],
+          ["la decisione", step.decision],
+        ],
+        path,
+        add,
+      );
+      for (const text of [step.title, step.decision, step.context, step.consequences]) checkRefs(text, scope, path, add);
+      if (step.taskKey !== null) {
+        if (blank(step.taskKey)) add(path, "incomplete", "Manca la task.");
+        else checkKey(step.taskKey, scope, path, add);
+      } else if (ctx.projectId === null)
+        add(path, "incomplete", "Un'automazione generale scrive la decisione nel progetto di una task: indica la task.");
+      const d = step.decidedBy;
+      if (d && Object.values(d).some((v) => blank(v))) add(path, "incomplete", "Manca chi ha deciso.");
+      else if (d && "personRef" in d) checkPersonRef(d.personRef, scope, path, add);
+      checkApproval(step.approval, null, path, ctx, add);
+      return;
+    }
+    case "updateTask": {
+      if (requireText([["la task", step.taskKey]], path, add)) checkKey(step.taskKey, scope, path, add);
+      if (ctx.projectId === null) add(path, "project_only", "«Aggiorna task» vale solo nel progetto dell'automazione.");
+      const a = step.assignee;
+      if (a && Object.values(a).some((v) => blank(v))) add(path, "incomplete", "Manca l'incaricato.");
+      else if (a && "personRef" in a) checkPersonRef(a.personRef, scope, path, add);
+      for (const rule of [step.startDate, step.dueDate]) {
+        if (!rule) continue;
+        if (!Number.isInteger(rule.days)) add(path, "incomplete", "I giorni di una data devono essere un numero intero.");
+        if (rule.from !== "now") checkKey(rule.from, scope, path, add, "date");
+      }
+      for (const f of step.fields ?? []) {
+        if (blank(f.key)) add(path, "incomplete", "Un valore non ha il campo.");
+        if ("value" in f) checkRefs(f.value, scope, path, add);
+        else if ("personRef" in f.person) checkPersonRef(f.person.personRef, scope, path, add);
+      }
+      if (!step.statusId && !a && !step.startDate && !step.dueDate && (step.fields?.length ?? 0) === 0)
+        add(path, "incomplete", "Indica almeno cosa cambiare.");
+      checkApproval(step.approval, null, path, ctx, add);
+      return;
+    }
     case "wait": {
       const w = step.for;
       if ("days" in w) {
@@ -453,6 +532,27 @@ function checkStep(step: Step, path: string, scope: Scope, ctx: ValidateContext,
       checkCondition(step.until, scope, path, add);
       return;
   }
+}
+
+/**
+ * Sviluppo prodotti, fetta 4.2 (D11): «registra decisione» non cita mai un dato
+ * di Claude — un suo campo, o l'elemento di un «per ogni» su un suo elenco
+ * (anche più in fondo). Vale per i testi e per chi ha deciso: il registro
+ * resta scritto da persone (`decisions-never-ai.test.ts`).
+ */
+function checkNoClaude(step: Extract<Step, { kind: "recordDecision" }>, path: string, flow: AutomationFlow, add: Add): void {
+  const fromClaude: string[] = [];
+  for (const s of [...ancestorsAt(flow.steps, path), ...scopeAt(flow, path).preceding]) {
+    if (s.kind === "claude") fromClaude.push(...s.fields.map((f) => f.key).filter((k) => !blank(k)));
+  }
+  // Gli elementi dei «per ogni» che girano su un elenco di Claude: un ciclo nel ciclo segue la catena.
+  for (const s of ancestorsAt(flow.steps, path)) {
+    if (s.kind === "forEach" && !blank(s.as) && fromClaude.some((k) => under(s.list, k))) fromClaude.push(s.as);
+  }
+  const refs = [step.title, step.decision, step.context, step.consequences].flatMap(templateRefs);
+  if (step.decidedBy && "personRef" in step.decidedBy) refs.push(step.decidedBy.personRef);
+  if (refs.some((r) => fromClaude.some((k) => under(r, k))))
+    add(path, "claude_in_decision", "Il registro decisioni non riporta dati scritti da Claude: usa i dati del flusso.");
 }
 
 /** Il nome dei dati di un passo (`as`): come la variabile di un «per ogni», niente «.» o «/». */

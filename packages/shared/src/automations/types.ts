@@ -210,6 +210,76 @@ export type Step =
       approval: Approval;
     }
   | { id: string; kind: "startAutomation"; automationId: string; approval: Approval }
+  /**
+   * Sviluppo prodotti, fetta 4.2 (D9): la task col numero più basso fra quelle che il
+   * proprietario vede, nel traguardo e del tipo dati. Non scrive niente:
+   * scrive i dati `<as>.trovata`, `<as>.id`… (`FIND_OUTPUT_FIELDS`). Nessuna
+   * trovata: `<as>.trovata = false`, il flusso prosegue.
+   */
+  | {
+      id: string;
+      kind: "findTask";
+      /** La chiave di un dato con l'id del traguardo (es. `task.traguardo.id`). */
+      milestoneKey: string | null;
+      taskTypeId: string | null;
+      /** Solo le task aperte (sì di default). */
+      openOnly: boolean;
+      as: string;
+      approval: Approval;
+    }
+  /**
+   * Sviluppo prodotti, fetta 4.2 (D10): una richiesta di decisione sulla task
+   * della chiave, a una persona (mai Claude) che la vede. L'esecuzione la
+   * aspetta SENZA scadenza (P3) e scrive `decisione.arrivata`,
+   * `decisione.risposta`, `decisione.da` (`DECISION_FIELDS`).
+   */
+  | {
+      id: string;
+      kind: "askDecision";
+      /** La chiave di un dato con l'id della task (es. `task.id`, `fase.id`). */
+      taskKey: string;
+      who: PersonTarget;
+      question: string;
+      /** Le opzioni (modelli); nessuna: risposta libera. */
+      options: string[];
+      approval: Approval;
+    }
+  /**
+   * Sviluppo prodotti, fetta 4.2 (D11): una voce del registro decisioni, coi
+   * testi dei modelli scritti da chi costruisce (mai da Claude:
+   * `claude_in_decision`).
+   */
+  | {
+      id: string;
+      kind: "recordDecision";
+      title: string;
+      decision: string;
+      context: string;
+      consequences: string;
+      /** La task della voce (una chiave), facoltativa. */
+      taskKey: string | null;
+      /** Chi ha deciso (P4: di solito `{ personRef: "decisione.da" }`), o nessuno. */
+      decidedBy: PersonTarget | null;
+      approval: Approval;
+    }
+  /**
+   * Sviluppo prodotti, fetta 4.2 (D12): modifica la task della chiave con lo
+   * scrittore delle task (storia, avvisi, blocco). Un campo assente o null
+   * resta com'è.
+   */
+  | {
+      id: string;
+      kind: "updateTask";
+      taskKey: string;
+      /** Uno stato del progetto, per id. */
+      statusId?: string | null;
+      /** Una persona o un ruolo (non Claude: arriva con la 4b). */
+      assignee?: PersonTarget | null;
+      startDate?: DateRule | null;
+      dueDate?: DateRule | null;
+      fields?: FieldInit[];
+      approval: Approval;
+    }
   | {
       id: string;
       kind: "wait";
