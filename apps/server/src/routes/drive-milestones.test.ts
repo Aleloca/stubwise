@@ -1,5 +1,5 @@
 import { generateKeyPairSync, randomUUID } from "node:crypto";
-import { changeLog, encrypt, instanceSettings, projects, type Db } from "@stubwise/db";
+import { changeLog, driveFolderLinks, encrypt, instanceSettings, milestones, projects, type Db } from "@stubwise/db";
 import { startTestDb, type TestDb } from "@stubwise/db/testing";
 import type { FetchImpl } from "@stubwise/google";
 import { resetServiceAccountTokenCache } from "@stubwise/notifications";
@@ -7,6 +7,7 @@ import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
+import { viaOf } from "../drive/milestone-folders.js";
 import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
 
 /**
@@ -27,11 +28,18 @@ let adminCookie: string;
 /** Google finto: il token, e i metadati delle cartelle (`folders`), per id. */
 type FolderMeta = { name?: string; mimeType?: string; trashed?: boolean; driveId?: string; capabilities?: { canAddChildren?: boolean } };
 let folders: Record<string, FolderMeta | number> = {};
-const google: FetchImpl = async (input) => {
+let created: { name: string; parent: string }[] = [];
+const google: FetchImpl = async (input, init) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   if (url.hostname === "oauth2.googleapis.com") return json({ access_token: "at-sa", expires_in: 3600 });
+  if (init?.method === "POST") {
+    const body = JSON.parse(String(init.body)) as { name: string; parents: string[] };
+    created.push({ name: body.name, parent: body.parents[0]! });
+    return json({ id: `g-${created.length}-${randomUUID().slice(0, 4)}`, name: body.name });
+  }
   const id = decodeURIComponent(url.pathname.split("/").pop()!);
+  if (id === "files") return json({ files: [] });
   const f = folders[id];
   if (f === undefined) return json({ error: { code: 404, message: "File not found" } }, 404);
   if (typeof f === "number") return json({ error: { code: f, message: "no" } }, f);
@@ -50,6 +58,7 @@ afterAll(async () => {
 });
 beforeEach(async () => {
   folders = { [PARENT]: {} };
+  created = [];
   resetServiceAccountTokenCache();
   await configureServiceAccount(true);
 });
@@ -142,3 +151,99 @@ describe("le impostazioni Drive del progetto (task 5)", () => {
     expect((await call(outsider.headers.cookie, "GET", `/projects/${p.id}/drive/settings`)).statusCode).toBe(404);
   });
 });
+
+describe("la cartella del traguardo (task 7)", () => {
+  async function withParent() {
+    const p = await project();
+    await db.update(projects).set({ driveParentFolderId: PARENT, driveParentFolderName: "Prodotti", driveSubfolderTemplate: ["Analisi", "Offerte"] }).where(eq(projects.id, p.id));
+    return p;
+  }
+  const milestone = async (projectId: string, name = `Lancio ${randomUUID().slice(0, 4)}`) => (await db.insert(milestones).values({ projectId, name }).returning())[0]!;
+  const manualLink = async (projectId: string, name = "A mano") =>
+    (await db.insert(driveFolderLinks).values({ projectId, googleFolderId: `m-${randomUUID()}`, name }).returning())[0]!;
+
+  it("il bottone crea la cartella col service account, il traguardo la porta, il registro dice «dal traguardo»; rifarlo la restituisce", async () => {
+    const p = await withParent();
+    const m = await milestone(p.id, "Lancio primavera");
+    const res = await call(adminCookie, "POST", `/projects/${p.id}/milestones/${m.id}/drive-folder`);
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({ existing: false, folder: { name: "Lancio primavera", viaServiceAccount: true } });
+    expect(created.map((c) => c.name)).toEqual(["Lancio primavera", "Analisi", "Offerte"]);
+    const detail = await call(adminCookie, "GET", `/milestones/${m.id}`);
+    expect(detail.json()).toMatchObject({ driveFolder: { name: "Lancio primavera", viaServiceAccount: true } });
+    const list = await call(adminCookie, "GET", `/milestones?projectId=${p.id}`);
+    expect((list.json() as { id: string; driveFolder: unknown }[]).find((x) => x.id === m.id)!.driveFolder).toMatchObject({ name: "Lancio primavera" });
+    const [entry] = await db.select().from(changeLog).where(and(eq(changeLog.projectId, p.id), eq(changeLog.type, "drive.folder_created")));
+    expect(entry!.data).toMatchObject({ params: { via: "button", milestone: "Lancio primavera" } });
+    const again = await call(adminCookie, "POST", `/projects/${p.id}/milestones/${m.id}/drive-folder`);
+    expect(again.statusCode).toBe(200);
+    expect(again.json()).toMatchObject({ existing: true });
+    expect(created).toHaveLength(3);
+  });
+
+  it("un traguardo senza cartella ha `driveFolder: null`", async () => {
+    const p = await withParent();
+    const m = await milestone(p.id);
+    expect((await call(adminCookie, "GET", `/milestones/${m.id}`)).json()).toMatchObject({ driveFolder: null });
+  });
+
+  it("`via`: una chiave API o un PAT a mano sono l'API; la sessione e le app il bottone (D12)", () => {
+    expect(viaOf({ apiKeyId: "k" })).toBe("api");
+    expect(viaOf({ patKind: "manual" })).toBe("api");
+    expect(viaOf({ patKind: "desktop" })).toBe("button");
+    expect(viaOf({ patKind: "mobile" })).toBe("button");
+    expect(viaOf({})).toBe("button");
+  });
+
+  it("senza madre: 409 `parent_not_set`, niente su Google", async () => {
+    const p = await project();
+    const m = await milestone(p.id);
+    const res = await call(adminCookie, "POST", `/projects/${p.id}/milestones/${m.id}/drive-folder`);
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ code: "parent_not_set" });
+    expect(created).toEqual([]);
+  });
+
+  it("permessi (D7): `drive.manage` nel progetto; un traguardo di un altro progetto è 404", async () => {
+    const p = await withParent();
+    const m = await milestone(p.id);
+    const dev = await personIn(p.id, "developer");
+    expect((await call(dev.headers.cookie, "POST", `/projects/${p.id}/milestones/${m.id}/drive-folder`)).statusCode).toBe(403);
+    const lead = await personIn(p.id, "project_lead");
+    const other = await withParent();
+    const foreign = await milestone(other.id);
+    expect((await call(lead.headers.cookie, "POST", `/projects/${p.id}/milestones/${foreign.id}/drive-folder`)).statusCode).toBe(404);
+    expect((await call(lead.headers.cookie, "POST", `/projects/${p.id}/milestones/${m.id}/drive-folder`)).statusCode).toBe(201);
+    expect(created.length).toBeGreaterThan(0);
+  });
+
+  it("legare, spostare, slegare una cartella collegata a mano (D10); una per traguardo", async () => {
+    const p = await withParent();
+    const [m1, m2] = [await milestone(p.id, "Uno"), await milestone(p.id, "Due")];
+    const l1 = await manualLink(p.id, "Brief");
+    const l2 = await manualLink(p.id, "Altro");
+    const set = await call(adminCookie, "PUT", `/projects/${p.id}/milestones/${m1.id}/drive-folder`, { folderLinkId: l1.id });
+    expect(set.json()).toMatchObject({ linkId: l1.id, name: "Brief", viaServiceAccount: false });
+    // Spostarla su un altro traguardo la toglie dal primo.
+    expect((await call(adminCookie, "PUT", `/projects/${p.id}/milestones/${m2.id}/drive-folder`, { folderLinkId: l1.id })).statusCode).toBe(200);
+    expect((await call(adminCookie, "GET", `/milestones/${m1.id}`)).json()).toMatchObject({ driveFolder: null });
+    // Il secondo ne ha già una.
+    const taken = await call(adminCookie, "PUT", `/projects/${p.id}/milestones/${m2.id}/drive-folder`, { folderLinkId: l2.id });
+    expect(taken.statusCode).toBe(409);
+    expect(taken.json()).toMatchObject({ code: "milestone_has_folder" });
+    // Slegarla: resta collegata al progetto.
+    expect((await call(adminCookie, "DELETE", `/projects/${p.id}/milestones/${m2.id}/drive-folder`)).statusCode).toBe(204);
+    expect((await db.select().from(driveFolderLinks).where(eq(driveFolderLinks.id, l1.id)))[0]).toMatchObject({ projectId: p.id, milestoneId: null });
+    const kinds = (await db.select({ type: changeLog.type }).from(changeLog).where(eq(changeLog.projectId, p.id))).map((x) => x.type);
+    expect(kinds.filter((k) => k.startsWith("drive.folder_milestone")).sort()).toEqual(["drive.folder_milestone_set", "drive.folder_milestone_set", "drive.folder_milestone_unset"]);
+  });
+
+  it("una cartella di un altro progetto non si lega: 404", async () => {
+    const p = await withParent();
+    const other = await withParent();
+    const m = await milestone(p.id);
+    const foreign = await manualLink(other.id);
+    expect((await call(adminCookie, "PUT", `/projects/${p.id}/milestones/${m.id}/drive-folder`, { folderLinkId: foreign.id })).statusCode).toBe(404);
+  });
+});
+

@@ -1,8 +1,17 @@
-import { instanceSettings, projects, type Db } from "@stubwise/db";
+import { randomUUID } from "node:crypto";
+import { driveFolderLinks, instanceSettings, milestones, projects, type Db } from "@stubwise/db";
 import type { FetchImpl } from "@stubwise/google";
-import { checkParentFolder, serviceAccountTokenFor, type DriveParentError } from "@stubwise/notifications";
-import { checkSubfolderTemplate, driveFolderUrl, parseDriveFolderLink, type ProjectDriveSettings } from "@stubwise/shared";
-import { eq } from "drizzle-orm";
+import {
+  checkParentFolder,
+  createMilestoneFolder,
+  serviceAccountTokenFor,
+  type DriveCreateError,
+  type DriveCreationVia,
+  type DriveParentError,
+  type RecordFolderCreated,
+} from "@stubwise/notifications";
+import { checkSubfolderTemplate, driveFolderUrl, parseDriveFolderLink, type MilestoneDriveFolder, type ProjectDriveSettings } from "@stubwise/shared";
+import { and, eq, inArray } from "drizzle-orm";
 import { recordChange, type ChangeInput } from "../services/change-log.js";
 import { projectObject } from "../services/project-settings-log.js";
 import { DriveError } from "./service.js";
@@ -89,3 +98,109 @@ export async function updateDriveSettings(
   }
   return getDriveSettings(deps.db, projectId);
 }
+
+// --- Le cartelle dei traguardi (task 7) -----------------------------------
+
+/** Le cartelle dei traguardi, per id del traguardo, in una query (derivate a lettura). */
+export async function driveFoldersOfMilestones(db: Db, milestoneIds: string[]): Promise<Map<string, MilestoneDriveFolder>> {
+  const out = new Map<string, MilestoneDriveFolder>();
+  if (milestoneIds.length === 0) return out;
+  const rows = await db
+    .select({ milestoneId: driveFolderLinks.milestoneId, id: driveFolderLinks.id, name: driveFolderLinks.name, googleFolderId: driveFolderLinks.googleFolderId, via: driveFolderLinks.viaServiceAccount })
+    .from(driveFolderLinks)
+    .where(inArray(driveFolderLinks.milestoneId, milestoneIds));
+  for (const r of rows) if (r.milestoneId) out.set(r.milestoneId, { linkId: r.id, name: r.name, url: driveFolderUrl(r.googleFolderId), viaServiceAccount: r.via });
+  return out;
+}
+
+/**
+ * Da dove arriva la richiesta (D12): una chiave API o un PAT a mano (l'MCP)
+ * sono l'API; la sessione e le app (desktop, mobile) sono il bottone.
+ */
+export function viaOf(user: { apiKeyId?: string; patKind?: string }): DriveCreationVia {
+  return user.apiKeyId !== undefined || user.patKind === "manual" ? "api" : "button";
+}
+
+const CREATE_STATUS: Record<DriveCreateError, number> = {
+  service_account_missing: 409,
+  token_failed: 502,
+  parent_missing: 409,
+  parent_not_folder: 409,
+  parent_not_shared_drive: 409,
+  parent_unreachable: 409,
+  parent_not_set: 409,
+  milestone_not_found: 404,
+  milestone_has_folder: 409,
+  creation_in_progress: 409,
+  google_failed: 502,
+};
+const CREATE_MESSAGES: Partial<Record<DriveCreateError, string>> = {
+  milestone_not_found: "Milestone not found",
+  milestone_has_folder: "The milestone already has a folder.",
+  creation_in_progress: "The folder of this milestone is being created.",
+  google_failed: "Google did not create the folder: try again.",
+};
+
+/** Il registro della creazione (D12), dal server. */
+export const recordFolderCreatedBy =
+  (actor: Actor): RecordFolderCreated =>
+  async (tx, e) => {
+    await recordChange(tx, {
+      type: "drive.folder_created",
+      actor,
+      projectId: e.projectId,
+      data: { object: { type: "drive_folder", id: e.folder.linkId, label: e.folder.name }, params: { via: e.via, milestone: e.milestone.name } },
+    });
+  };
+
+/** Crea la cartella del traguardo col service account (D3): il bottone e l'API. */
+export async function createFolderForMilestone(
+  deps: MilestoneFolderDeps,
+  actor: Exclude<Actor, "system">,
+  via: DriveCreationVia,
+  projectId: string,
+  milestoneId: string,
+): Promise<{ folder: MilestoneDriveFolder; existing: boolean }> {
+  const r = await createMilestoneFolder(deps, { projectId, milestoneId, requestedBy: actor.id, via, idempotencyKey: `${via}:${milestoneId}:${randomUUID()}`, record: recordFolderCreatedBy(actor) });
+  if (!r.ok) {
+    if (r.error in PARENT_MESSAGES) throw parentError(r.error as DriveParentError);
+    throw new DriveError(CREATE_STATUS[r.error], r.error, CREATE_MESSAGES[r.error] ?? r.error);
+  }
+  return { folder: { linkId: r.folder.linkId, name: r.folder.name, url: r.folder.url, viaServiceAccount: true }, existing: r.existing };
+}
+
+/**
+ * Lega una cartella già collegata al progetto a un traguardo (D10), anche
+ * spostandola da un altro: una cartella per traguardo. Una cartella collegata
+ * a mano resta letta con la casella di chi l'ha collegata (B3/B4).
+ */
+export async function setMilestoneFolder(db: Db, actor: Actor, projectId: string, milestoneId: string, folderLinkId: string): Promise<MilestoneDriveFolder> {
+  return db.transaction(async (tx) => {
+    const [m] = await tx.select({ id: milestones.id, name: milestones.name }).from(milestones).where(and(eq(milestones.id, milestoneId), eq(milestones.projectId, projectId)));
+    if (!m) throw new DriveError(404, "milestone_not_found", "Milestone not found");
+    const [link] = await tx
+      .select()
+      .from(driveFolderLinks)
+      .where(and(eq(driveFolderLinks.id, folderLinkId), eq(driveFolderLinks.projectId, projectId)))
+      .for("update");
+    if (!link) throw new DriveError(404, "not_found", "Not found");
+    if (link.milestoneId === m.id) return toView(link);
+    const [taken] = await tx.select({ id: driveFolderLinks.id }).from(driveFolderLinks).where(eq(driveFolderLinks.milestoneId, m.id));
+    if (taken) throw new DriveError(409, "milestone_has_folder", "The milestone already has a folder.");
+    const [after] = await tx.update(driveFolderLinks).set({ milestoneId: m.id }).where(eq(driveFolderLinks.id, link.id)).returning();
+    await recordChange(tx, { type: "drive.folder_milestone_set", actor, projectId, data: { object: { type: "drive_folder", id: link.id, label: link.name }, params: { milestone: m.name } } });
+    return toView(after!);
+  });
+}
+
+/** Slega la cartella dal traguardo (D10): resta collegata al progetto, e su Google non cambia niente. */
+export async function unsetMilestoneFolder(db: Db, actor: Actor, projectId: string, milestoneId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [m] = await tx.select({ id: milestones.id, name: milestones.name }).from(milestones).where(and(eq(milestones.id, milestoneId), eq(milestones.projectId, projectId)));
+    if (!m) throw new DriveError(404, "milestone_not_found", "Milestone not found");
+    const [link] = await tx.update(driveFolderLinks).set({ milestoneId: null }).where(eq(driveFolderLinks.milestoneId, m.id)).returning();
+    if (link) await recordChange(tx, { type: "drive.folder_milestone_unset", actor, projectId, data: { object: { type: "drive_folder", id: link.id, label: link.name }, params: { milestone: m.name } } });
+  });
+}
+
+const toView = (l: typeof driveFolderLinks.$inferSelect): MilestoneDriveFolder => ({ linkId: l.id, name: l.name, url: driveFolderUrl(l.googleFolderId), viaServiceAccount: l.viaServiceAccount });

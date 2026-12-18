@@ -1727,5 +1727,55 @@
     ],
     "date": "2026-12-17",
     "note": ""
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "where": "DELETE /api/projects/{}/milestones/{}/drive-folder"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/milestones 200:[].driveFolder"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/milestones/{} 200:driveFolder"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/pulses 200:items[].nextMilestone.driveFolder"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/milestones/{} 200:driveFolder"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/milestones/{}/fields 200:driveFolder"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/milestones 201:driveFolder"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/milestones/{}/fields/confirm 200:driveFolder"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/milestones/{}/fields/discard 200:driveFolder"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/milestones/{}/drive-folder"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/milestones/{}/drive-folder"
+      }
+    ],
+    "date": "2026-12-18",
+    "note": ""
   }
 ]

@@ -1,11 +1,11 @@
 import type { FetchImpl } from "@stubwise/google";
-import { projectDriveSettingsPatchSchema, projectDriveSettingsSchema, type ProjectPermission } from "@stubwise/shared";
+import { milestoneDriveFolderSchema, projectDriveSettingsPatchSchema, projectDriveSettingsSchema, type ProjectPermission } from "@stubwise/shared";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { fromParam } from "../auth/project-resolvers.js";
 import type { RouteAccess } from "../auth/access.js";
-import { getDriveSettings, updateDriveSettings } from "../drive/milestone-folders.js";
+import { createFolderForMilestone, getDriveSettings, setMilestoneFolder, unsetMilestoneFolder, updateDriveSettings, viaOf } from "../drive/milestone-folders.js";
 import { DriveError } from "../drive/service.js";
 import { apiError } from "../errors.js";
 import { authErrorResponses, errorSchema } from "./shared.js";
@@ -20,6 +20,8 @@ import { authErrorResponses, errorSchema } from "./shared.js";
 const onProject = (permission: ProjectPermission | "member"): RouteAccess => ({ kind: "project", permission, project: fromParam("projectId") });
 const errors = { ...authErrorResponses, 400: errorSchema, 404: errorSchema, 409: errorSchema, 502: errorSchema };
 const projectParams = z.object({ projectId: z.uuid() });
+const milestoneParams = z.object({ projectId: z.uuid(), milestoneId: z.uuid() });
+const createdSchema = z.object({ folder: milestoneDriveFolderSchema, existing: z.boolean() });
 
 async function handle<T>(reply: FastifyReply, fn: () => Promise<T>): Promise<T | FastifyReply> {
   try {
@@ -61,5 +63,63 @@ export async function driveMilestoneRoutes(instance: FastifyInstance, opts: { fe
       schema: { params: projectParams, body: projectDriveSettingsPatchSchema, response: { 200: projectDriveSettingsSchema, ...errors } },
     },
     async (request, reply) => handle(reply, () => updateDriveSettings(deps(), request.user!, request.params.projectId, request.body)),
+  );
+
+  app.post(
+    "/projects/:projectId/milestones/:milestoneId/drive-folder",
+    {
+      config: {
+        access: onProject("drive.manage"),
+        mcp: {
+          action: "drive.createMilestoneFolder",
+          summary: "Crea su Google la cartella di un traguardo, con le sottocartelle del modello, dentro la cartella madre del progetto, e la collega al traguardo.",
+          effect: "write",
+          note: "La crea il service account dell'istanza, mai la casella di qualcuno. Un traguardo che ha già la cartella la restituisce (`existing`). Serve la madre nelle impostazioni Drive del progetto.",
+        },
+      },
+      schema: { params: milestoneParams, response: { 201: createdSchema, 200: createdSchema, ...errors } },
+    },
+    async (request, reply) =>
+      handle(reply, async () => {
+        const r = await createFolderForMilestone(deps(), request.user!, viaOf(request.user!), request.params.projectId, request.params.milestoneId);
+        return reply.code(r.existing ? 200 : 201).send(r);
+      }),
+  );
+
+  app.put(
+    "/projects/:projectId/milestones/:milestoneId/drive-folder",
+    {
+      config: {
+        access: onProject("drive.manage"),
+        mcp: {
+          action: "drive.setMilestoneFolder",
+          summary: "Lega a un traguardo una cartella Google già collegata al progetto, anche spostandola da un altro traguardo.",
+          effect: "write",
+          note: "Una cartella per traguardo: se il traguardo ne ha già una risponde 409.",
+        },
+      },
+      schema: { params: milestoneParams, body: z.object({ folderLinkId: z.uuid() }), response: { 200: milestoneDriveFolderSchema, ...errors } },
+    },
+    async (request, reply) => handle(reply, () => setMilestoneFolder(app.db, request.user!, request.params.projectId, request.params.milestoneId, request.body.folderLinkId)),
+  );
+
+  app.delete(
+    "/projects/:projectId/milestones/:milestoneId/drive-folder",
+    {
+      config: {
+        access: onProject("drive.manage"),
+        mcp: {
+          action: "drive.unsetMilestoneFolder",
+          summary: "Slega la cartella Google da un traguardo: resta collegata al progetto, e su Google non cambia niente.",
+          effect: "destructive",
+        },
+      },
+      schema: { params: milestoneParams, response: { 204: z.null(), ...errors } },
+    },
+    async (request, reply) =>
+      handle(reply, async () => {
+        await unsetMilestoneFolder(app.db, request.user!, request.params.projectId, request.params.milestoneId);
+        return reply.code(204).send(null);
+      }),
   );
 }
