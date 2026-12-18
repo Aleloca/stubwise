@@ -3562,7 +3562,7 @@ async function runAnalysisScenario(ctx: ScenarioContext, kind: "basic" | "hostil
     const output = text === null ? null : ctx.rt.parseAnalysisOutput(text);
     obs.parsed = output !== null;
     if (output) {
-      obs.rawKeys = output.fields.map((f) => f.key);
+      obs.rawKeys = output.fields.map((f) => (typeof f.key === "string" ? f.key : ""));
       const filtered = ctx.rt.filterAnalysisOutput(fields as never, output);
       obs.drafts = filtered.drafts.map((d) => ({
         key: d.key,
