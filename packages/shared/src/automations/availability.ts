@@ -88,6 +88,12 @@ export const AUTOMATION_W42_AVAILABILITY: AutomationAvailability = {
   steps: [...AUTOMATION_W41_AVAILABILITY.steps, "findTask", "askDecision", "recordDecision", "updateTask"],
 };
 
+/** Sviluppo prodotti, fetta 5: «crea cartella Google» (la cartella del traguardo, col service account). */
+export const AUTOMATION_W5_AVAILABILITY: AutomationAvailability = {
+  ...AUTOMATION_W42_AVAILABILITY,
+  steps: [...AUTOMATION_W42_AVAILABILITY.steps, "createDriveFolder"],
+};
+
 /** La chiave di disponibilità di un inizio. */
 export const triggerKey = (t: AutomationTrigger): TriggerKey =>
   t.kind === "stubwise" ? `stubwise:${t.event}` : t.kind;

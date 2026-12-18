@@ -24,6 +24,7 @@ const ACTION_KINDS = new Set<Step["kind"]>([
   "askDecision",
   "recordDecision",
   "updateTask",
+  "createDriveFolder",
 ]);
 
 /**

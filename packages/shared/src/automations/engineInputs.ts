@@ -254,7 +254,8 @@ export function handle(c: Ctx, input: EngineInput) {
         return;
       }
       // Sviluppo prodotti, fetta 4.1 (D2): i dati in uscita, col nome del passo.
-      const as = "as" in step && typeof step.as === "string" ? step.as.trim() : "";
+      // Sviluppo prodotti, fetta 5 (S5): «crea cartella Google» scrive sotto la radice fissa `cartella`.
+      const as = step.kind === "createDriveFolder" ? "cartella" : "as" in step && typeof step.as === "string" ? step.as.trim() : "";
       const out = as && input.fields ? Object.fromEntries(Object.entries(input.fields).map(([k, v]) => [`${as}.${k}`, v])) : {};
       Object.assign(st.vars, out);
       c.log.push(

@@ -187,6 +187,11 @@ export function describe(
         args: { milestoneId, taskTypeId: step.taskTypeId, openOnly: step.openOnly },
       };
     }
+    // Sviluppo prodotti, fetta 5 (D3).
+    case "createDriveFolder": {
+      const milestoneId = idOf(step.milestoneKey) ?? "";
+      return { preview: { traguardo: milestoneId }, args: { milestoneId } };
+    }
     case "askDecision": {
       const taskId = idOf(step.taskKey) ?? "";
       const who = resolvePerson(st, step.who);

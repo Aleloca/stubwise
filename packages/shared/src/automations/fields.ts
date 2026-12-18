@@ -1,6 +1,7 @@
 import type { AutomationFlow, AutomationSource, DataField, Step } from "./types.js";
 import {
   DECISION_FIELDS,
+  DRIVE_FOLDER_FIELDS,
   FIND_OUTPUT_FIELDS,
   START_FIELDS,
   STUBWISE_TRIGGER_FIELDS,
@@ -160,6 +161,7 @@ function outputsOf(step: Step): DataField[] {
   if (step.kind === "findTask" && step.as.trim() !== "")
     return FIND_OUTPUT_FIELDS.map((f) => ({ ...f, key: `${step.as}.${f.key}`, label: `${f.label} · ${step.as}` }));
   if (step.kind === "askDecision") return DECISION_FIELDS;
+  if (step.kind === "createDriveFolder") return DRIVE_FOLDER_FIELDS;
   if (step.kind === "wait" && "replyTo" in step.for) return WAIT_REPLY_FIELDS;
   return [];
 }
@@ -189,6 +191,8 @@ export function passThrough(step: Step): { root: string; refs: string[] } | null
       ],
     };
   if (step.kind === "findTask" && step.as.trim() !== "") return { root: step.as.trim(), refs: keys(step.milestoneKey) };
+  // Sviluppo prodotti, fetta 5: il traguardo della cartella è una scelta.
+  if (step.kind === "createDriveFolder") return { root: "cartella", refs: keys(step.milestoneKey) };
   if (step.kind === "askDecision")
     return { root: "decisione", refs: [...keys(step.taskKey), ...person(step.who), ...tpl(step.question), ...step.options.flatMap(tpl)] };
   return null;
