@@ -78,6 +78,7 @@ export const OAUTH_USER_ROUTES: Record<string, Entry> = {
   "POST /api/closures/:id/dismiss": { allow: false, code: "oauth_personal_content", why: "D10: le chiusure portano mittente, oggetto e testo della mail fonte, e agiscono sulle proposte della casella" },
   "POST /api/closures/:id/reopen": { allow: false, code: "oauth_personal_content", why: "D10: le chiusure portano mittente, oggetto e testo della mail fonte, e agiscono sulle proposte della casella" },
   "GET /api/decisions/": { allow: true, why: "contenuto dei progetti, filtrato dagli helper con lo scope" },
+  "GET /api/decisions/:id": { allow: true, why: "contenuto dei progetti, filtrato dagli helper con lo scope (la resa dei webhook `decision_request.*`)" },
   "POST /api/decisions/:id/answer": { allow: true, why: "contenuto dei progetti, filtrato dagli helper con lo scope" },
   "POST /api/decisions/:id/withdraw": { allow: true, why: "contenuto dei progetti, filtrato dagli helper con lo scope" },
   "GET /api/departments/": { allow: true, why: "contenuto dei progetti, filtrato dagli helper con lo scope" },

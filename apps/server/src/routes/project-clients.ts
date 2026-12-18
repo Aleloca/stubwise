@@ -16,6 +16,7 @@ import {
   addProjectClientContact,
   archiveProjectClient,
   createProjectClient,
+  getProjectClient,
   listProjectClients,
   ProjectClientError,
   removeProjectClientContact,
@@ -57,6 +58,17 @@ export async function projectClientRoutes(instance: FastifyInstance): Promise<vo
       schema: { params: projectParams, querystring: projectClientListQuerySchema, response: { 200: projectClientListSchema, ...errors } },
     },
     async (request) => listProjectClients(app.db, routePermissions(request), request.params.projectId, { includeArchived: request.query.archived === "include" }),
+  );
+
+  // Sviluppo prodotti, fetta 7: un'azienda per id, archiviata compresa (la resa dei webhook `company.*`).
+  app.get(
+    "/:projectId/clients/:clientId",
+    {
+      config: { access: MEMBER, mcp: { action: "clients.get", summary: "Un'azienda del progetto per id (anche archiviata), coi ruoli; i contatti solo a chi gestisce il progetto.", effect: "read" } },
+      schema: { params: clientParams, response: { 200: projectClientSchema, ...errors } },
+    },
+    async (request, reply) =>
+      (await getProjectClient(app.db, routePermissions(request), request.params.projectId, request.params.clientId)) ?? apiError(reply, 404, "not_found", "Not found"),
   );
 
   app.post(

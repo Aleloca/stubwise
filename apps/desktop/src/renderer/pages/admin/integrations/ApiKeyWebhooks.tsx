@@ -20,7 +20,7 @@ import { WebhookLink, type KeyBase } from "./apiKeyLinks";
 type Refusal = { ok: false; error: string; reason?: string };
 
 /** I gruppi degli eventi, nell'ordine del catalogo (il ping non si sceglie). */
-export const EVENT_GROUPS = ["tasks", "requests", "comments", "docs", "releases"] as const;
+export const EVENT_GROUPS = ["tasks", "requests", "comments", "docs", "releases", "milestones", "decisions", "companies"] as const;
 const eventsOf = (group: string) =>
   STORED_DATA_EVENT_TYPES.filter((t) => DATA_EVENT_CATALOG[t].group === group);
 

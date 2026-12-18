@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { automationRuns, automations, decisionRequests, notifications, projectDecisions, projects, ticketFollowers, tickets, roleUpdate } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import { seedRepository, startTestDb } from "@stubwise/db/testing";
@@ -7,7 +7,7 @@ import { and, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../app.js";
-import { addMember, createUserWithSession, seedUsers, type SeededUsers } from "../test/fixtures.js";
+import { addMember, createOAuthToken, createUserWithSession, seedUsers, type SeededUsers } from "../test/fixtures.js";
 
 const SESSION_SECRET = "segreto-di-test-lungo-almeno-32-caratteri!!";
 
@@ -350,5 +350,47 @@ describe("sviluppo prodotti, fetta 4.2: l'automazione che ha chiesto o registrat
     const auto = entries.find((e) => e.source === "automation");
     expect(auto).toMatchObject({ decision: "Approvato", decidedBy: { id: target.id }, automation: { automationId: automation.id, code: automation.code, runNumber: 3 } });
     expect(entries.filter((e) => e.source !== "automation").every((e) => e.automation === null)).toBe(true);
+  });
+});
+
+// Sviluppo prodotti, fetta 7: la resa dei webhook `decision_request.*` e il filtro per progetto.
+describe("una richiesta per id, e le richieste di un progetto", () => {
+  it("`GET /api/decisions/:id`: chi vede la task la legge; chi non la vede, o un id che non c'è, 404", async () => {
+    const decision = await ask(await task());
+    const res = await app.inject({ method: "GET", url: `/api/decisions/${decision.id}`, headers: { cookie: users.memberCookie } });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(decisionRequestViewSchema.parse(res.json())).toMatchObject({ id: decision.id, question: "30 o 90 giorni?" });
+    expect((await app.inject({ method: "GET", url: `/api/decisions/${decision.id}`, headers: outsider.headers })).statusCode).toBe(404);
+    const missing = await app.inject({ method: "GET", url: `/api/decisions/${randomUUID()}`, headers: { cookie: users.memberCookie } });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json()).toMatchObject({ code: "not_found" });
+  });
+
+  it("`?projectId=` filtra le richieste delle task di quel progetto", async () => {
+    const { projectId: other } = await seedRepository(testDb.db);
+    await addMember(app, other, users.memberId, "project_lead");
+    await addMember(app, other, target.id, "project_lead");
+    const [row] = await testDb.db.insert(tickets).values({ projectId: other, number: 1, title: "Altrove", type: "bug", priority: "medium", source: "manual" }).returning({ id: tickets.id });
+    const there = await ask(row!.id);
+    const here = await ask(await task());
+    const of = async (pid: string) =>
+      ((await app.inject({ method: "GET", url: `/api/decisions?projectId=${pid}`, headers: { cookie: users.memberCookie } })).json() as { id: string; projectId?: string }[]);
+    const inOther = await of(other);
+    expect(inOther.map((d) => d.id)).toEqual([there.id]);
+    const inHere = await of(projectId);
+    expect(inHere.map((d) => d.id)).toContain(here.id);
+    expect(inHere.every((d) => d.projectId === projectId)).toBe(true);
+  });
+
+  it("col token di un'app: la richiesta di un progetto dello scope sì, fuori scope 404", async () => {
+    const { projectId: other } = await seedRepository(testDb.db);
+    await addMember(app, other, users.memberId, "project_lead");
+    await addMember(app, other, target.id, "project_lead");
+    const [row] = await testDb.db.insert(tickets).values({ projectId: other, number: 1, title: "Fuori", type: "bug", priority: "medium", source: "manual" }).returning({ id: tickets.id });
+    const outside = await ask(row!.id);
+    const inside = await ask(await task());
+    const tok = await createOAuthToken(app, { userId: users.memberId, projectIds: [projectId] });
+    expect((await app.inject({ method: "GET", url: `/api/decisions/${inside.id}`, headers: tok.headers })).statusCode).toBe(200);
+    expect((await app.inject({ method: "GET", url: `/api/decisions/${outside.id}`, headers: tok.headers })).statusCode).toBe(404);
   });
 });

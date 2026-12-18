@@ -9,7 +9,7 @@ import type {
   ProjectPermission,
 } from "@stubwise/shared";
 import { wouldCycle } from "@stubwise/shared";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 import { automationOriginsOf, runIdOfDecisionRef } from "./automation-origin.js";
 import { randomUUID } from "node:crypto";
 
@@ -122,35 +122,51 @@ export async function listProjectDecisions(
      * come non lo vedrebbe dall'elenco ticket. Assente = nessun filtro.
      */
     viewer?: { userId: string; permissions: ReadonlySet<string> };
+    /**
+     * Sviluppo prodotti, fetta 7: le voci DOPO questa (l'id dell'ultima della
+     * pagina prima), nell'ordine dell'elenco. Le voci non si cancellano, quindi
+     * l'id è stabile; uno che non c'è o è di un altro progetto è `invalid_cursor`.
+     */
+    before?: string;
   },
-): Promise<ProjectDecision[]> {
+): Promise<ProjectDecision[] | "invalid_cursor"> {
+  const conditions: SQL[] = [eq(projectDecisions.projectId, projectId)];
+  if (options.source) conditions.push(eq(projectDecisions.source, options.source));
+  if (options.before) {
+    const [anchor] = await db
+      .select({ id: projectDecisions.id })
+      .from(projectDecisions)
+      .where(and(eq(projectDecisions.projectId, projectId), eq(projectDecisions.id, options.before)));
+    if (!anchor) return "invalid_cursor";
+    // Il keyset nell'ordine dell'elenco, con la data riletta dal DB (nessun arrotondamento del JS).
+    conditions.push(
+      sql`(${projectDecisions.decidedAt}, ${projectDecisions.id}) < (select a.decided_at, a.id from project_decisions a where a.id = ${anchor.id})`,
+    );
+  }
   const rows = await db
     .select(DECISION_COLUMNS)
     .from(projectDecisions)
     .leftJoin(users, eq(users.id, projectDecisions.decidedByUserId))
     .leftJoin(tickets, eq(tickets.id, projectDecisions.ticketId))
-    .where(
-      options.source
-        ? and(
-            eq(projectDecisions.projectId, projectId),
-            eq(projectDecisions.source, options.source),
-          )
-        : eq(projectDecisions.projectId, projectId),
-    )
+    .where(and(...conditions))
     // `id` come spareggio: due decisioni possono avere lo stesso `decided_at`
     // (una data inserita a mano, o due writer nello stesso istante).
     .orderBy(desc(projectDecisions.decidedAt), desc(projectDecisions.id))
     .limit(options.limit);
-  const viewer = options.viewer;
-  const allTickets = !viewer || viewer.permissions.has("tickets.view_all");
   const origins = await automationOriginsOf(db, rows.map((r) => (r.source === "automation" ? runIdOfDecisionRef(r.sourceRef) : null)));
-  return rows.map((row) => {
-    const decision = toPublicDecision(row as DecisionRow, origins);
-    if (allTickets || row.ticketId === null || row.ticketRequestedByUserId === viewer.userId) {
-      return decision;
-    }
-    return { ...decision, ticketId: null, ticketNumber: null };
-  });
+  return rows.map((row) => forViewer(toPublicDecision(row as DecisionRow, origins), row, options.viewer));
+}
+
+/** R49: senza `tickets.view_all` il riferimento a un ticket altrui si toglie dalla voce. */
+function forViewer(
+  decision: ProjectDecision,
+  row: { ticketId: string | null; ticketRequestedByUserId: string | null },
+  viewer: { userId: string; permissions: ReadonlySet<string> } | undefined,
+): ProjectDecision {
+  if (!viewer || viewer.permissions.has("tickets.view_all") || row.ticketId === null || row.ticketRequestedByUserId === viewer.userId) {
+    return decision;
+  }
+  return { ...decision, ticketId: null, ticketNumber: null };
 }
 
 /** Una decisione per id dentro un progetto, o `null`. */
@@ -158,6 +174,8 @@ export async function getProjectDecision(
   db: Db,
   projectId: string,
   decisionId: string,
+  /** Chi legge (R49, come l'elenco); assente = nessun filtro. */
+  viewer?: { userId: string; permissions: ReadonlySet<string> },
 ): Promise<ProjectDecision | null> {
   const [row] = await db
     .select(DECISION_COLUMNS)
@@ -167,7 +185,7 @@ export async function getProjectDecision(
     .where(and(eq(projectDecisions.projectId, projectId), eq(projectDecisions.id, decisionId)));
   if (!row) return null;
   const origins = await automationOriginsOf(db, [row.source === "automation" ? runIdOfDecisionRef(row.sourceRef) : null]);
-  return toPublicDecision(row as DecisionRow, origins);
+  return forViewer(toPublicDecision(row as DecisionRow, origins), row, viewer);
 }
 
 /**

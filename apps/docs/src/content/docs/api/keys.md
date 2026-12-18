@@ -29,6 +29,12 @@ creating a key.
 A key is not a member: it is not assignable, it does not follow tasks, it does
 not receive notifications, and it cannot log in to the app.
 
+**A key for an app that signs people in.** An app that acts as people uses
+[Sign in with Stubwise](/docs/api/sign-in/) for that, and a key only to receive
+[webhooks](/docs/api/webhooks/): give it just the app's project and the
+**Viewer** role, so it can read what the webhooks deliver and nothing else.
+See [Reading a whole project](/docs/api/bulk/#a-key-and-a-sign-in-why-an-app-needs-both).
+
 ## The secret
 
 The secret is shown **once**, when you create or regenerate the key: copy it

@@ -61,7 +61,7 @@ export function legacyStatusesFor(families: readonly StatusFamily[]): LegacyStat
   });
 }
 
-async function listStatuses(db: Pick<Db, "select">, projectId: string): Promise<ProjectStatusView[]> {
+export async function listStatuses(db: Pick<Db, "select">, projectId: string): Promise<ProjectStatusView[]> {
   const rows = await db
     .select({
       id: projectStatuses.id,

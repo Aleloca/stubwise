@@ -67,6 +67,7 @@ import { deleteStoredObjects, storageKeysOfProject } from "../chat/attachments.j
 import { listProjectBriefs } from "../services/project-briefs.js";
 import {
   createManualDecision,
+  getProjectDecision,
   listProjectDecisions,
   patchDecision,
 } from "../services/project-decisions.js";
@@ -181,6 +182,26 @@ async function pauserNames(db: Db, rows: ProjectRow[]): Promise<Map<string, stri
   if (ids.length === 0) return new Map();
   const found = await db.select({ id: users.id, name: users.displayName, email: users.email }).from(users).where(inArray(users.id, ids));
   return new Map(found.map((u) => [u.id, u.name ?? u.email]));
+}
+
+/**
+ * Il dettaglio di un progetto come `GET /api/projects/:projectId` (anche per la
+ * lettura in blocco, Sviluppo prodotti, fetta 7); `null` se non esiste.
+ */
+export async function loadProjectDetail(db: Db, projectId: string, permissions: ReadonlySet<string>): Promise<z.infer<typeof projectDetailSchema> | null> {
+  const [row] = await db.select().from(projects).where(eq(projects.id, projectId));
+  if (!row) return null;
+  const repos = await db
+    .select({ id: repositories.id, name: repositories.name, slug: repositories.slug, provider: repositories.provider })
+    .from(repositories)
+    .where(eq(repositories.projectId, row.id))
+    .orderBy(repositories.createdAt);
+  return {
+    ...toPublicProject(row, await pauserNames(db, [row])),
+    repositories: repos,
+    myPermissions: [...permissions],
+    memberIds: (await effectiveMemberIds(db, [row.id])).get(row.id) ?? [],
+  };
 }
 
 function toPublicProject(row: ProjectRow, pausers: Map<string, string> = new Map()): z.infer<typeof projectSchema> {
@@ -567,22 +588,47 @@ export async function projectRoutes(instance: FastifyInstance): Promise<void> {
         querystring: z.object({
           limit: z.coerce.number().int().min(1).max(200).optional(),
           source: decisionSourceSchema.optional(),
+          /**
+           * Sviluppo prodotti, fetta 7: le voci dopo questa (l'id dell'ultima della pagina
+           * prima), nello stesso ordine. Un id che non c'è o di un altro progetto è
+           * 400 `invalid_cursor`. Additivo.
+           */
+          before: z.uuid().optional(),
         }),
         response: {
           200: z.array(projectDecisionSchema),
+          400: errorSchema,
           404: errorSchema,
           ...authErrorResponses,
         },
       },
     },
-    async (request) => {
-      return listProjectDecisions(app.db, request.params.projectId, {
+    async (request, reply) => {
+      const result = await listProjectDecisions(app.db, request.params.projectId, {
         limit: request.query.limit ?? 50,
         ...(request.query.source ? { source: request.query.source } : {}),
+        ...(request.query.before ? { before: request.query.before } : {}),
         // Il riferimento a un ticket che chi legge non vede si toglie (R49).
         viewer: { userId: request.user!.id, permissions: routePermissions(request) },
       });
+      if (result === "invalid_cursor") return apiError(reply, 400, "invalid_cursor", "No such decision in this project");
+      return result;
     },
+  );
+
+  // Sviluppo prodotti, fetta 7: una voce del registro per id (la resa dei webhook `decision.*`), col filtro R49.
+  app.get(
+    "/:projectId/decisions/:decisionId",
+    {
+      config: { access: onProject("member"), mcp: { action: "decisions.logEntry", summary: "Una voce del registro decisioni di un progetto, per id.", effect: "read" } },
+      schema: {
+        params: z.object({ projectId: z.uuid(), decisionId: z.uuid() }),
+        response: { 200: projectDecisionSchema, 404: errorSchema, ...authErrorResponses },
+      },
+    },
+    async (request, reply) =>
+      (await getProjectDecision(app.db, request.params.projectId, request.params.decisionId, { userId: request.user!.id, permissions: routePermissions(request) })) ??
+      apiError(reply, 404, "not_found", "Not found"),
   );
 
   /**
@@ -711,29 +757,9 @@ export async function projectRoutes(instance: FastifyInstance): Promise<void> {
         response: { 200: projectDetailSchema, 404: errorSchema, ...authErrorResponses },
       },
     },
-    async (request, reply) => {
-      const [row] = await app.db
-        .select()
-        .from(projects)
-        .where(eq(projects.id, request.params.projectId));
-      if (!row) return apiError(reply, 404, "project_not_found", "Project not found");
-      const repos = await app.db
-        .select({
-          id: repositories.id,
-          name: repositories.name,
-          slug: repositories.slug,
-          provider: repositories.provider,
-        })
-        .from(repositories)
-        .where(eq(repositories.projectId, row.id))
-        .orderBy(repositories.createdAt);
-      return {
-        ...toPublicProject(row, await pauserNames(app.db, [row])),
-        repositories: repos,
-        myPermissions: [...routePermissions(request)],
-        memberIds: (await effectiveMemberIds(app.db, [row.id])).get(row.id) ?? [],
-      };
-    },
+    async (request, reply) =>
+      (await loadProjectDetail(app.db, request.params.projectId, routePermissions(request))) ??
+      apiError(reply, 404, "project_not_found", "Project not found"),
   );
 
   app.patch(

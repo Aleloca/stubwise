@@ -29,6 +29,19 @@ export const DATA_EVENT_TYPES = [
   "product_page.deleted",
   "release.created",
   "release.note_published",
+  // Sviluppo prodotti, fetta 7 (0278): l'app esterna. `company.*` sono le aziende di
+  // `clients`/`clientId` dell'API.
+  "milestone.created",
+  "milestone.updated",
+  "milestone.deleted",
+  "decision_request.created",
+  "decision_request.answered",
+  "decision_request.withdrawn",
+  "decision.recorded",
+  "decision.updated",
+  "company.created",
+  "company.updated",
+  "company.archived",
   "webhook.ping",
 ] as const;
 export type DataEventType = (typeof DATA_EVENT_TYPES)[number];
@@ -38,7 +51,7 @@ export const dataEventTypeSchema = z.enum(DATA_EVENT_TYPES);
 export const STORED_DATA_EVENT_TYPES = DATA_EVENT_TYPES.filter((t) => t !== "webhook.ping");
 
 export interface DataEventEntry {
-  group: "tasks" | "requests" | "comments" | "docs" | "releases" | "ping";
+  group: "tasks" | "requests" | "comments" | "docs" | "releases" | "milestones" | "decisions" | "companies" | "ping";
   /** La fotografia è il `data`: all'invio la riga non c'è più. */
   deletion: boolean;
   /** Il permesso che la chiave deve avere nel progetto (`null` = basta vederlo). La rotta resta l'autorità. */
@@ -54,6 +67,10 @@ const DOC_PAGE = "/api/repositories/:repositoryId/docs/pages/:slug";
 const PRODUCT_PAGE = "/api/product-pages/by-code/:code";
 const RELEASE = "/api/releases/:code";
 const RELEASE_NOTE = "/api/release-notes/:id";
+const MILESTONE = "/api/milestones/:id";
+const DECISION_REQUEST = "/api/decisions/:id";
+const DECISION = "/api/projects/:projectId/decisions/:decisionId";
+const COMPANY = "/api/projects/:projectId/clients/:clientId";
 
 export const DATA_EVENT_CATALOG: Readonly<Record<DataEventType, DataEventEntry>> = {
   "task.created": { group: "tasks", deletion: false, readPermission: null, render: TASK },
@@ -72,11 +89,22 @@ export const DATA_EVENT_CATALOG: Readonly<Record<DataEventType, DataEventEntry>>
   "product_page.deleted": { group: "docs", deletion: true, readPermission: "docs.view", render: null },
   "release.created": { group: "releases", deletion: false, readPermission: null, render: RELEASE },
   "release.note_published": { group: "releases", deletion: false, readPermission: null, render: RELEASE_NOTE },
+  "milestone.created": { group: "milestones", deletion: false, readPermission: null, render: MILESTONE },
+  "milestone.updated": { group: "milestones", deletion: false, readPermission: null, render: MILESTONE },
+  "milestone.deleted": { group: "milestones", deletion: true, readPermission: null, render: null },
+  "decision_request.created": { group: "decisions", deletion: false, readPermission: null, render: DECISION_REQUEST },
+  "decision_request.answered": { group: "decisions", deletion: false, readPermission: null, render: DECISION_REQUEST },
+  "decision_request.withdrawn": { group: "decisions", deletion: false, readPermission: null, render: DECISION_REQUEST },
+  "decision.recorded": { group: "decisions", deletion: false, readPermission: null, render: DECISION },
+  "decision.updated": { group: "decisions", deletion: false, readPermission: null, render: DECISION },
+  "company.created": { group: "companies", deletion: false, readPermission: null, render: COMPANY },
+  "company.updated": { group: "companies", deletion: false, readPermission: null, render: COMPANY },
+  "company.archived": { group: "companies", deletion: false, readPermission: null, render: COMPANY },
   "webhook.ping": { group: "ping", deletion: false, readPermission: null, render: null },
 };
 
 /** L'allowlist del token di resa: le sole rotte che il worker chiede al server come la chiave. */
-export const WEBHOOK_RENDER_ROUTES: ReadonlySet<string> = new Set([TASK, REQUEST, COMMENT, DOC_PAGE, PRODUCT_PAGE, RELEASE, RELEASE_NOTE]);
+export const WEBHOOK_RENDER_ROUTES: ReadonlySet<string> = new Set([TASK, REQUEST, COMMENT, DOC_PAGE, PRODUCT_PAGE, RELEASE, RELEASE_NOTE, MILESTONE, DECISION_REQUEST, DECISION, COMPANY]);
 
 export const WEBHOOK_LIMIT_PER_KEY = 10;
 /** 1 tentativo subito, poi questi 7 (≈ 23 h 36′); dopo, `failed`. */

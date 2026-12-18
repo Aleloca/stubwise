@@ -4927,6 +4927,8 @@ export const dataEvents = pgTable(
   (table) => [
     index("data_events_pending_idx").on(table.occurredAt).where(sql`${table.dispatchedAt} is null`),
     index("data_events_dispatched_idx").on(table.dispatchedAt).where(sql`${table.dispatchedAt} is not null`),
+    // 0278 (sviluppo prodotti, fetta 7): la coalescenza per oggetto e transazione.
+    index("data_events_pending_object_idx").on(table.objectId, table.txid).where(sql`${table.dispatchedAt} is null`),
   ],
 );
 
