@@ -34,20 +34,32 @@ o di un tipo «codice», fa quello di sempre (la pipeline di fix).
   `isBlockedAddress` di `@stubwise/notifications/net` (la regola dei webhook).
   Ogni dubbio NEGA: un input che non si legge, un errore DNS, nessun indirizzo,
   uno strumento che non è WebFetch.
-- **Il resolver è quello di SISTEMA del container** (`lookup` di `node:dns`),
-  lo stesso che usa il fetch del CLI; mai un resolver esplicito o fisso nel
-  codice di produzione (il test sul sorgente lo tiene). Con due resolver
-  diversi un nome potrebbe essere pubblico per la guardia e interno per il
-  fetch: sarebbe un altro rebinding, gratis.
+- **Chiusa anche come processo** (review della 4b, A3): la risoluzione ha un
+  tetto di 5 s (al timeout nega), l'hook ha un `timeout` di 10 s nel file di
+  settings, l'entry avvolge tutto in un `try/catch` ed esce 2 (per il CLI un
+  errore bloccante: la chiamata non parte). Senza l'entry compilato della
+  guardia l'analisi NON parte (`analysis_guard_missing`), e il worker lo dice
+  all'avvio.
+- **La guardia risolve col resolver di SISTEMA del container** (`lookup` di
+  `node:dns`), mai con un resolver esplicito o fisso nel codice di produzione
+  (il test sul sorgente lo tiene). Il CLI è un binario Bun e il suo fetch
+  risolve col DNS di Bun, che ha una sua cache: la risposta che legge la
+  guardia e quella che usa il fetch possono divergere. È il rischio di
+  rebinding dichiarato qui sotto, non una garanzia.
 - Un redirect verso un ALTRO host il CLI non lo segue: il modello deve
   chiederlo con un'altra chiamata, che ripassa dalla guardia (CLI 2.1.322; si
   riverifica col golden `analysis-hostile` a ogni aggiornamento del CLI).
 - **Rischio residuo, dichiarato.** Fra la risoluzione della guardia e la
   connessione del CLI passa un attimo: un nome che cambia risposta in
   quell'attimo (rebinding) può portare il fetch su un indirizzo interno. Lo
-  stesso vale per un redirect verso lo STESSO nome, che il CLI segue da solo.
-  Il CLI non espone un modo di fissare l'indirizzo risolto né di passare da un
-  proxy nostro: voce nel registro dei rimandi.
+  stesso vale per un redirect verso lo STESSO nome, che il CLI segue da solo,
+  e per un redirect fra `evil.example` e `www.evil.example`, che il CLI
+  potrebbe seguire da solo senza ripassare dalla guardia (review della 4b,
+  A4; il golden `analysis-hostile` ne ha il caso). Mitigazione: WebFetch passa
+  da `http` a `https`, e un indirizzo interno dovrebbe presentare un
+  certificato TLS valido per quel nome. Il CLI non espone un modo di fissare
+  l'indirizzo risolto né di passare da un proxy nostro: voce nel registro dei
+  rimandi.
 
 ## 3. Il modello non scrive niente
 
@@ -63,12 +75,24 @@ o di un tipo «codice», fa quello di sempre (la pipeline di fix).
   di nuovo Claude), il commento di Claude, il job `completed`. Mai il
   confermato, mai un'altra task. Se il job non è più del worker (annullato) la
   transazione si annulla e non resta niente.
+- **La persona ha l'ultima parola** (review A5): la fine rilegge stato e
+  assegnatario sotto lock; se nel frattempo la task è stata chiusa o assegnata
+  a qualcun altro, scrive solo le bozze e il commento, senza toccare stato e
+  assegnatario.
+- Nel log del job chiavi e testi venuti dal modello stanno su una riga
+  (`oneLine`: niente a capo né caratteri di controllo).
 - Zero dati validi, o un'uscita che non si legge: job `failed`
   (`analysis_no_data`, `analysis_unreadable`), un commento che lo dice, niente
   scritto nei campi; la task resta in lavorazione e assegnata a Claude, come un
   fix fallito.
 
 ## 4. Ogni valore ha una fonte, o è una stima con la nota; il resto è non fidato
+
+- Per una tabella la conferma sostituisce la tabella intera: il prompt chiede
+  la tabella COMPLETA (le righe confermate che Claude tiene più le nuove).
+- Solo «strumento non disponibile o non concesso» al primo WebSearch ferma il
+  lavoro (`web_search_unavailable`); un errore transitorio lascia proseguire il
+  modello.
 
 - Fonti (URL e titoli), note e sintesi vengono dal web e dal modello: sono
   contenuto non fidato. Si leggono solo da `GET …/fields/drafts`
@@ -113,7 +137,9 @@ turno non ha strumenti per leggerli.
   rotta lo controlla, nessuna porta di stato è toccata.
 - Avviare un'analisi non passa dal gate del piano (P3): non c'è un piano.
   Restano `runs.start`, il budget mensile, il blocco vero e il lock del ticket
-  (`startRun`). Il tipo si rilegge al claim: se non è più un'analisi il job
+  (`startRun`). Un lavoro non avviato a mano (un'automazione) ricontrolla il
+  budget mensile all'AVVIO, come fix e correzione: a budget finito va `held`
+  per budget (review A2). Il tipo si rilegge al claim: se non è più un'analisi il job
   finisce `skipped` (`type_changed`).
 
 ## 8. Chi rivede si risolve in UN posto
@@ -144,6 +170,13 @@ NELLA transazione dell'effetto (`enqueueAnalysisRun`, la strada `analysis` di
 né su una task bloccata, né a budget finito): un rifiuto non fa fallire il
 passo, l'assegnazione resta e il registro dell'esecuzione dice perché il lavoro
 non è partito. Un'automazione non avvia mai la pipeline di codice.
+
+**La catena** (review A1): il job porta l'esecuzione che l'ha accodato
+(`ai_jobs.automation_run_id`); avvio e fine dell'analisi la rimettono in
+`stubwise.automation_run_id` nella loro transazione, così gli eventi che
+scrivono portano quell'origine e `chainAllows` ferma un ciclo («task cambiata
+→ Claude incaricato») invece di lasciarlo girare fino al budget. Un avvio da
+una persona azzera l'origine.
 
 ## Lo stato `completed`
 

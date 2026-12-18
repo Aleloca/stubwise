@@ -23,6 +23,11 @@ ALTER TABLE "ai_jobs" ADD COLUMN "work_kind" text DEFAULT 'code' NOT NULL;
 --> statement-breakpoint
 ALTER TABLE "ai_jobs" ADD CONSTRAINT "ai_jobs_work_kind_chk" CHECK ("work_kind" in ('code', 'analysis'));
 --> statement-breakpoint
+-- L'esecuzione d'automazione che ha accodato il lavoro (review della 4b, A1): avvio e
+-- fine dell'analisi la rimettono in `stubwise.automation_run_id`, così gli eventi che
+-- scrivono portano l'origine e la catena delle automazioni (`chainAllows`) si ferma.
+ALTER TABLE "ai_jobs" ADD COLUMN "automation_run_id" uuid REFERENCES "automation_runs"("id") ON DELETE SET NULL;
+--> statement-breakpoint
 -- L'operazione AI `task_analysis`: il suo modello si sceglie come gli altri, e i consumi la nominano.
 ALTER TABLE "agent_runs" DROP CONSTRAINT "agent_runs_operation_chk";
 --> statement-breakpoint

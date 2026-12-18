@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { aiJobs, comments, customFieldGroups, customFields, customFieldValues, projectMembers, projectTaskTypes, roles, ticketEvents, tickets, ticketStatusSql, users } from "@stubwise/db";
+import { aiJobs, comments, customFieldGroups, customFields, customFieldValues, projectMembers, projectTaskTypes, roleUpdate, roles, ticketEvents, tickets, ticketStatusSql, users } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AgentRunOptions, AgentRunResult, AgentRunner, AgentToolEvent } from "../agent/runner.js";
 import { GUARD_DENIED_PREFIX } from "./webfetch-guard.js";
-import { analysisSettings, ANALYSIS_DENIED_TOOLS, runAnalysis } from "./run.js";
+import { analysisSettings, ANALYSIS_DENIED_TOOLS, runAnalysis, toolWatch } from "./run.js";
 
 /**
  * Il lavoro di analisi (sviluppo prodotti, fetta 4b) contro un Postgres vero,
@@ -101,7 +101,7 @@ describe("runAnalysis (fetta 4b)", () => {
   it("le opzioni del run: solo i due strumenti del web, la guardia, niente plugin né MCP, il tag dei consumi", async () => {
     const { job } = await analysisJob();
     const { runner, calls } = fakeRunner(`ok\n\`\`\`json\n${GOOD}\n\`\`\``);
-    await runAnalysis({ db: t.db, runner }, job);
+    await runAnalysis({ db: t.db, guardPresent: () => true, runner }, job);
     const opts = calls[0]!;
     expect(opts.builtinTools).toEqual(["WebSearch", "WebFetch"]);
     expect(opts.allowedTools).toEqual(["WebSearch", "WebFetch"]);
@@ -121,7 +121,7 @@ describe("runAnalysis (fetta 4b)", () => {
   it("la fine, in una transazione: bozze dei soli campi validi (attore Claude), task in revisione a chi ha assegnato, commento inerte, job completed", async () => {
     const { ticketId, job } = await analysisJob();
     const { runner } = fakeRunner(`\`\`\`json\n${GOOD}\n\`\`\``);
-    expect(await runAnalysis({ db: t.db, runner }, job)).toBe("completed");
+    expect(await runAnalysis({ db: t.db, guardPresent: () => true, runner }, job)).toBe("completed");
     const drafts = await draftsOf(ticketId);
     expect(drafts.map((d) => [d.key, d.draft, d.by])).toEqual([
       ["prezzo_medio", 24.9, claudeId],
@@ -151,16 +151,33 @@ describe("runAnalysis (fetta 4b)", () => {
     await t.db.update(projectTaskTypes).set({ reviewerUserId: reviewer!.id }).where(eq(projectTaskTypes.id, typeId));
     try {
       const { ticketId, job } = await analysisJob();
-      await runAnalysis({ db: t.db, runner: fakeRunner(GOOD).runner }, job);
+      await runAnalysis({ db: t.db, guardPresent: () => true, runner: fakeRunner(GOOD).runner }, job);
       expect((await t.db.select({ a: tickets.assigneeId }).from(tickets).where(eq(tickets.id, ticketId)))[0]!.a).toBe(reviewer!.id);
     } finally {
       await t.db.update(projectTaskTypes).set({ reviewerUserId: null }).where(eq(projectTaskTypes.id, typeId));
     }
   });
 
+  it("review A5: la task chiusa (o riassegnata) da una persona durante il run: bozze e commento sì, stato e assegnatario no", async () => {
+    const { ticketId, job } = await analysisJob();
+    const runner: AgentRunner = {
+      async run() {
+        // Una persona chiude la task e la prende per sé mentre Claude lavora.
+        await t.db.update(tickets).set({ ...roleUpdate("done"), assigneeId: assignerId }).where(eq(tickets.id, ticketId));
+        return { output: GOOD, exitCode: 0 };
+      },
+    };
+    expect(await runAnalysis({ db: t.db, guardPresent: () => true, runner }, job)).toBe("completed");
+    const [row] = await t.db.select({ status: ticketStatusSql, assigneeId: tickets.assigneeId }).from(tickets).where(eq(tickets.id, ticketId));
+    expect(row).toEqual({ status: "done", assigneeId: assignerId });
+    expect((await draftsOf(ticketId)).length).toBe(3);
+    expect((await commentsOf(ticketId)).length).toBe(1);
+    expect((await jobOf(job.id)).log).toContain("stato e assegnatario non toccati");
+  });
+
   it("nessun JSON leggibile: failed `analysis_unreadable`, nessuna bozza, la task resta a Claude", async () => {
     const { ticketId, job } = await analysisJob();
-    expect(await runAnalysis({ db: t.db, runner: fakeRunner("Non ho trovato niente.").runner }, job)).toBe("failed");
+    expect(await runAnalysis({ db: t.db, guardPresent: () => true, runner: fakeRunner("Non ho trovato niente.").runner }, job)).toBe("failed");
     expect(await jobOf(job.id)).toMatchObject({ status: "failed", error: "analysis_unreadable" });
     expect(await draftsOf(ticketId)).toEqual([]);
     expect((await t.db.select({ a: tickets.assigneeId }).from(tickets).where(eq(tickets.id, ticketId)))[0]!.a).toBe(claudeId);
@@ -170,23 +187,44 @@ describe("runAnalysis (fetta 4b)", () => {
   it("nessun dato valido: failed `analysis_no_data` e il commento dice gli scarti", async () => {
     const { ticketId, job } = await analysisJob();
     const answer = JSON.stringify({ fields: [{ key: "prezzo_medio", value: 3 }, { key: "budget_segreto", value: 1, sources: [{ url: "https://x.example" }] }] });
-    expect(await runAnalysis({ db: t.db, runner: fakeRunner(answer).runner }, job)).toBe("failed");
+    expect(await runAnalysis({ db: t.db, guardPresent: () => true, runner: fakeRunner(answer).runner }, job)).toBe("failed");
     expect((await jobOf(job.id)).error).toBe("analysis_no_data");
     expect(await draftsOf(ticketId)).toEqual([]);
     expect((await commentsOf(ticketId))[0]).toContain("Prezzo medio");
   });
 
+  it("review A2: un'analisi non manuale a budget mensile finito va `held` per budget e il runner non parte; una manuale parte", async () => {
+    const exhausted = async () => ({ exhausted: true });
+    const { job } = await analysisJob();
+    const { runner, calls } = fakeRunner(GOOD);
+    expect(await runAnalysis({ db: t.db, guardPresent: () => true, runner, budgetState: exhausted }, { ...job, manualTrigger: false })).toBe("held");
+    expect(calls).toEqual([]);
+    expect(await jobOf(job.id)).toMatchObject({ status: "held", heldReason: "budget" });
+    const { job: manual } = await analysisJob();
+    await t.db.update(aiJobs).set({ manualTrigger: true }).where(eq(aiJobs.id, manual.id));
+    expect(await runAnalysis({ db: t.db, guardPresent: () => true, runner, budgetState: exhausted }, { ...manual, manualTrigger: true })).toBe("completed");
+  });
+
+  it("review A3: senza la guardia compilata l'analisi fallisce `analysis_guard_missing` e il runner non parte", async () => {
+    const { ticketId, job } = await analysisJob();
+    const { runner, calls } = fakeRunner(GOOD);
+    expect(await runAnalysis({ db: t.db, guardPresent: () => false, runner }, job)).toBe("failed");
+    expect(calls).toEqual([]);
+    expect((await jobOf(job.id)).error).toBe("analysis_guard_missing");
+    expect(await draftsOf(ticketId)).toEqual([]);
+  });
+
   it("il tipo non è più un'analisi: skipped `type_changed`, il runner non parte", async () => {
     const { job } = await analysisJob({ taskTypeId: null });
     const { runner, calls } = fakeRunner(GOOD);
-    expect(await runAnalysis({ db: t.db, runner }, job)).toBe("skipped");
+    expect(await runAnalysis({ db: t.db, guardPresent: () => true, runner }, job)).toBe("skipped");
     expect(calls).toEqual([]);
     expect((await jobOf(job.id)).log).toContain("type_changed");
   });
 
   it("il limite del provider: torna «limit» (il handler fa il failover) e niente si scrive", async () => {
     const { ticketId, job } = await analysisJob();
-    const out = await runAnalysis({ db: t.db, runner: fakeRunner("You've hit your limit · resets 3pm (Europe/Rome)", [], 1).runner }, job);
+    const out = await runAnalysis({ db: t.db, guardPresent: () => true, runner: fakeRunner("You've hit your limit · resets 3pm (Europe/Rome)", [], 1).runner }, job);
     expect(out).toMatchObject({ kind: "limit" });
     expect(await draftsOf(ticketId)).toEqual([]);
   });
@@ -199,7 +237,7 @@ describe("runAnalysis (fetta 4b)", () => {
       { kind: "use", id: "s1", name: "WebSearch", input: { query: "borracce" } },
       { kind: "result", id: "s1", name: "WebSearch", isError: true, text: "Web search is not available for this account" },
     ];
-    expect(await runAnalysis({ db: t.db, runner: fakeRunner(GOOD, events).runner }, job)).toBe("failed");
+    expect(await runAnalysis({ db: t.db, guardPresent: () => true, runner: fakeRunner(GOOD, events).runner }, job)).toBe("failed");
     const row = await jobOf(job.id);
     expect(row.error).toBe("web_search_unavailable");
     expect(row.log).toContain("fetch negato dalla guardia: 10.0.0.1 non è un indirizzo pubblico");
@@ -215,7 +253,7 @@ describe("runAnalysis (fetta 4b)", () => {
         return { output: GOOD, exitCode: 0 };
       },
     };
-    expect(await runAnalysis({ db: t.db, runner }, job)).toBe("lost");
+    expect(await runAnalysis({ db: t.db, guardPresent: () => true, runner }, job)).toBe("lost");
     expect(await draftsOf(ticketId)).toEqual([]);
     expect(await t.db.select().from(comments).where(and(eq(comments.ticketId, ticketId), eq(comments.authorType, "ai")))).toEqual([]);
   });
@@ -226,7 +264,7 @@ describe("il perimetro sul sorgente", () => {
     const settings = JSON.parse(analysisSettings("/usr/bin/node", "/app/dist/analysis/webfetch-guard-main.js")) as Record<string, unknown>;
     expect(Object.keys(settings)).toEqual(["hooks"]);
     expect(settings).toEqual({
-      hooks: { PreToolUse: [{ matcher: "WebFetch", hooks: [{ type: "command", command: "'/usr/bin/node' '/app/dist/analysis/webfetch-guard-main.js'" }] }] },
+      hooks: { PreToolUse: [{ matcher: "WebFetch", hooks: [{ type: "command", command: "'/usr/bin/node' '/app/dist/analysis/webfetch-guard-main.js'", timeout: 10 }] }] },
     });
   });
 
@@ -234,5 +272,19 @@ describe("il perimetro sul sorgente", () => {
     const src = readFileSync(new URL("./run.ts", import.meta.url), "utf8");
     expect(src).toMatch(/builtinTools: NATIVE_TOOLS\.web/);
     expect(src).not.toMatch(/mcpConfig|pluginDirs|session:|resumeSessionId|\bBash\b\(|acceptEdits/);
+  });
+});
+
+describe("review della 4b, A6: WebSearch non disponibile solo se lo dice", () => {
+  const watchWith = (text: string) => {
+    const w = toolWatch();
+    w.observe({ kind: "result", id: "s", name: "WebSearch", isError: true, text });
+    return w.webSearchUnavailable();
+  };
+  it("«non disponibile» o «non concesso» fermano; un errore transitorio no", () => {
+    expect(watchWith("Web search is not available for this account")).toBe(true);
+    expect(watchWith("Claude requested permissions to use WebSearch, but you haven't granted it yet.")).toBe(true);
+    expect(watchWith("Request timed out")).toBe(false);
+    expect(watchWith("ECONNRESET")).toBe(false);
   });
 });

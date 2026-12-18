@@ -22,7 +22,7 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
  */
 export type EnqueueAnalysisResult = { ok: true; jobId: string } | { ok: false; error: "job_in_flight" | "blocked_by_open" | "budget_exhausted" | "correction_held" };
 
-export async function enqueueAnalysisRun(tx: Tx, input: { ticketId: string; requestedByUserId: string }): Promise<EnqueueAnalysisResult> {
+export async function enqueueAnalysisRun(tx: Tx, input: { ticketId: string; requestedByUserId: string; automationRunId: string }): Promise<EnqueueAnalysisResult> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.ticketId}))`);
   if (await openBlockerOf(tx as unknown as Db, input.ticketId)) return { ok: false, error: "blocked_by_open" };
   if ((await aiBudgetState(tx)).exhausted) return { ok: false, error: "budget_exhausted" };
@@ -43,6 +43,8 @@ export async function enqueueAnalysisRun(tx: Tx, input: { ticketId: string; requ
     requestedByUserId: input.requestedByUserId,
     planApprovalRequired: false,
     workKind: "analysis" as const,
+    // A1: l'origine, perché avvio e fine scrivano eventi che la catena conta.
+    automationRunId: input.automationRunId,
   };
   if (latest && latest.correctionId === null) {
     const [updated] = await tx

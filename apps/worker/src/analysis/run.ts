@@ -1,11 +1,12 @@
+import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { aiProviders, type Db } from "@stubwise/db";
 import { t } from "@stubwise/i18n";
-import { agentUserId } from "@stubwise/notifications";
-import { filterAnalysisOutput, parseAnalysisOutput, type AnalysisFilterResult } from "@stubwise/shared";
+import { agentUserId, aiBudgetState } from "@stubwise/notifications";
+import { filterAnalysisOutput, oneLine, parseAnalysisOutput, type AnalysisFilterResult } from "@stubwise/shared";
 import { eq } from "drizzle-orm";
 import { NATIVE_TOOLS } from "../agent/native-tools.js";
 import { AgentRunCancelledError, type AgentRunner, type AgentRunResult, type AgentToolEvent } from "../agent/runner.js";
@@ -16,13 +17,13 @@ import { recordRunCancelledSafely } from "../pipeline/job-outcomes.js";
 import { truncateForLog } from "../pipeline/repo-steps.js";
 import type { ResolvedProvider } from "../providers/chain.js";
 import { isLimitError } from "../providers/limit.js";
-import { appendLog, completeJob, failJob, markFixing, type AiJob } from "../queue.js";
+import { appendLog, completeJob, failJob, holdJob, markFixing, type AiJob } from "../queue.js";
 import { getContentLanguage } from "../settings.js";
 import { analysisComment, analysisNoDataComment } from "./comment.js";
 import { buildAnalysisContext, type AnalysisContext } from "./context.js";
 import { AnalysisJobLostError, finishAnalysis, startAnalysis } from "./finish.js";
 import { buildAnalysisPrompt } from "./prompt.js";
-import { GUARD_DENIED_PREFIX } from "./webfetch-guard.js";
+import { GUARD_DENIED_PREFIX, GUARD_HOOK_TIMEOUT_S } from "./webfetch-guard.js";
 import { comments } from "@stubwise/db";
 
 /**
@@ -58,11 +59,16 @@ export const ANALYSIS_RUN = {
 /** L'entry compilato della guardia (`node dist/analysis/webfetch-guard-main.js`). */
 export const GUARD_ENTRY = fileURLToPath(new URL("./webfetch-guard-main.js", import.meta.url));
 
-/** Il file di settings del run: SOLO l'hook della guardia su WebFetch. */
+/** L'entry compilato della guardia esiste (A3): il worker lo verifica all'avvio e a ogni analisi. */
+export function guardEntryPresent(): boolean {
+  return existsSync(GUARD_ENTRY);
+}
+
+/** Il file di settings del run: SOLO l'hook della guardia su WebFetch, col suo timeout. */
 export function analysisSettings(nodePath: string = process.execPath, guardEntry: string = GUARD_ENTRY): string {
   const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
   return JSON.stringify({
-    hooks: { PreToolUse: [{ matcher: "WebFetch", hooks: [{ type: "command", command: `${quote(nodePath)} ${quote(guardEntry)}` }] }] },
+    hooks: { PreToolUse: [{ matcher: "WebFetch", hooks: [{ type: "command", command: `${quote(nodePath)} ${quote(guardEntry)}`, timeout: GUARD_HOOK_TIMEOUT_S }] }] },
   });
 }
 
@@ -70,15 +76,26 @@ export interface AnalysisDeps {
   db: Db;
   runner: AgentRunner;
   provider?: ResolvedProvider;
+  /** La guardia compilata c'è (A3); iniettabile nei test, che girano dai sorgenti. */
+  guardPresent?: () => boolean;
+  /** Il budget mensile (`aiBudgetState`, la regola di `startRun`); iniettabile nei test. */
+  budgetState?: (db: Db) => Promise<{ exhausted: boolean }>;
 }
 
-export type AnalysisOutcome = "completed" | "failed" | "skipped" | "lost" | { kind: "limit"; text: string };
+export type AnalysisOutcome = "completed" | "failed" | "skipped" | "held" | "lost" | { kind: "limit"; text: string };
 
 export async function runAnalysis(deps: AnalysisDeps, job: AiJob): Promise<AnalysisOutcome> {
   const { db } = deps;
   if (!(await markFixing(db, job.id))) {
     await appendLog(db, job.id, "[analysis] ownership persa, mi fermo");
     return "lost";
+  }
+  // Review della 4b (A2): un lavoro non avviato a mano (un'automazione) rispetta il
+  // budget mensile ANCHE all'avvio, come fix e correzione: accodati insieme prima
+  // che il budget finisse, non partono tutti.
+  if (!job.manualTrigger && (await (deps.budgetState ?? aiBudgetState)(db)).exhausted) {
+    await holdJob(db, job.id, { log: "[analysis] budget mensile finito → job in pausa (held), avvio manuale per forzare", heldReason: "budget" });
+    return "held";
   }
   const lang = await getContentLanguage(db);
   const ctx = await buildAnalysisContext(db, job.ticketId);
@@ -87,9 +104,13 @@ export async function runAnalysis(deps: AnalysisDeps, job: AiJob): Promise<Analy
     await completeJob(db, job.id, { status: "skipped", log: "[analysis] type_changed: la task non è più di un tipo «analisi», lavoro saltato" });
     return "skipped";
   }
+  // Review della 4b (A3): senza la guardia compilata l'analisi NON parte.
+  if (!(deps.guardPresent ?? guardEntryPresent)()) {
+    return fail(db, job, "analysis_guard_missing", `[analysis] analysis_guard_missing: manca la guardia di WebFetch (${GUARD_ENTRY}); l'analisi non parte senza`);
+  }
   const claudeId = await agentUserId(db);
   if (!claudeId) return fail(db, job, "analysis_no_agent", "[analysis] l'utente di sistema Claude non c'è");
-  await startAnalysis(db, job.ticketId, claudeId);
+  await startAnalysis(db, job.ticketId, claudeId, job.automationRunId);
   await appendLog(db, job.id, `[analysis] lavoro di analisi su ${ctx.code}: ${ctx.fields.length} campi del tipo «${ctx.typeName}»`);
 
   const watch = toolWatch();
@@ -167,7 +188,7 @@ async function finishWithRetry(
       return "skipped";
     }
     const filtered: AnalysisFilterResult = filterAnalysisOutput(ctx.fields, output);
-    for (const d of filtered.dropped) await appendLog(db, job.id, `[analysis] scartato «${d.key.slice(0, 80)}»: ${d.reason}`);
+    for (const d of filtered.dropped) await appendLog(db, job.id, `[analysis] scartato «${oneLine(d.key, 80)}»: ${d.reason}`);
     if (filtered.drafts.length === 0) {
       await comment(db, job.ticketId, analysisNoDataComment(lang, labels, filtered));
       return fail(db, job, "analysis_no_data", "[analysis] analysis_no_data: nessun dato utilizzabile, niente scritto");
@@ -180,7 +201,9 @@ async function finishWithRetry(
         claudeId,
         drafts: filtered.drafts,
         comment: analysisComment(lang, labels, filtered.drafts, filtered),
-        log: (reviewerId) => `[analysis] ${filtered.drafts.length} bozze scritte, ${filtered.dropped.length} scartate; task in revisione${reviewerId ? "" : ", senza assegnatario"}`,
+        log: ({ reviewerId, touched }) =>
+          `[analysis] ${filtered.drafts.length} bozze scritte, ${filtered.dropped.length} scartate; ` +
+          (touched ? `task in revisione${reviewerId ? "" : ", senza assegnatario"}` : "la task era già chiusa o di un'altra persona: stato e assegnatario non toccati"),
       });
       return "completed";
     } catch (error) {
@@ -213,6 +236,9 @@ async function providerLabel(db: Db, provider: ResolvedProvider | undefined): Pr
  * negato (solo il motivo, mai l'URL) e se il PRIMO WebSearch è tornato in
  * errore senza un limite (lo strumento non c'è per quell'account).
  */
+/** I testi di un WebSearch che non c'è o non è concesso per l'account (il resto è transitorio). */
+export const WEB_SEARCH_UNAVAILABLE = /not (available|enabled|supported|allowed)|unavailable|disabled|permission|not granted|non (è )?disponibile|non concess/i;
+
 export function toolWatch() {
   const denied: string[] = [];
   let firstSearch: { isError: boolean; text: string } | null = null;
@@ -221,11 +247,13 @@ export function toolWatch() {
       if (event.kind !== "result") return;
       if (event.name === "WebFetch" && event.isError && event.text.includes(GUARD_DENIED_PREFIX)) {
         const reason = event.text.slice(event.text.indexOf(GUARD_DENIED_PREFIX) + GUARD_DENIED_PREFIX.length).split("\n")[0]!.trim();
-        denied.push(`[analysis] fetch negato dalla guardia: ${reason.slice(0, 200)}`);
+        denied.push(`[analysis] fetch negato dalla guardia: ${oneLine(reason)}`);
       }
       if (event.name === "WebSearch" && firstSearch === null) firstSearch = { isError: event.isError, text: event.text };
     },
     deniedLines: (): readonly string[] => denied,
-    webSearchUnavailable: (): boolean => firstSearch !== null && firstSearch.isError && !isLimitError(new Error(firstSearch.text)) && !/permission/i.test(firstSearch.text),
+    // Review A6: solo «strumento non disponibile o non concesso» ferma il lavoro; un errore
+    // transitorio del primo WebSearch (rete, timeout) lascia proseguire il modello.
+    webSearchUnavailable: (): boolean => firstSearch !== null && firstSearch.isError && WEB_SEARCH_UNAVAILABLE.test(firstSearch.text),
   };
 }

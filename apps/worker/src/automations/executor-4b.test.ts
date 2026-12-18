@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { aiJobs, automationRunLog, automationRuns, automations, automationVersions, milestones, projectMembers, projects, projectTaskTypes, roles, tickets, users } from "@stubwise/db";
+import { aiJobs, automationEvents, automationRunLog, automationRuns, automations, automationVersions, milestones, projectMembers, projects, projectTaskTypes, roles, tickets, users } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import type { AutomationFlow, Step } from "@stubwise/shared";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
+import type { AgentRunner } from "../agent/runner.js";
+import { runAnalysis } from "../analysis/run.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { executeDueRuns } from "./executor.js";
 
@@ -124,5 +126,44 @@ describe("Claude incaricato da un'automazione (fetta 4b)", () => {
     const taskId = (r.vars as Record<string, string>)["analisi.id"]!;
     expect(await assigneeOf(taskId)).toBe(claudeId);
     expect(await jobsOf(taskId)).toEqual([{ status: "queued", kind: "analysis", by: ownerId, gate: false }]);
+  });
+});
+
+describe("review della 4b, A1: gli eventi dell'analisi portano l'esecuzione d'origine", () => {
+  it("avvio e fine di un'analisi accodata da un'automazione scrivono eventi con quell'origine (la catena li conta); un avvio a mano no", async () => {
+    // Un trigger di prova: ogni cambio di stato di una task pubblica un evento, come un trigger vero.
+    await t.db.execute(sql`create or replace function test_4b_publish() returns trigger language plpgsql as $$
+      begin
+        if new.status_id is distinct from old.status_id then
+          perform automation_publish_event('source_event', new.project_id, new.id, '{}'::jsonb);
+        end if;
+        return new;
+      end $$`);
+    await t.db.execute(sql`drop trigger if exists test_4b_publish on tickets`);
+    await t.db.execute(sql`create trigger test_4b_publish after update on tickets for each row execute function test_4b_publish()`);
+    try {
+      const { analysis } = await types();
+      const target = await ticket({ taskTypeId: analysis.id });
+      const run = await runOf([updateToClaude()], { task: { id: target.id } });
+      await executeDueRuns({ db: t.db });
+      const [job] = await t.db.select().from(aiJobs).where(eq(aiJobs.ticketId, target.id));
+      expect(job!.automationRunId).toBe(run.id);
+      await t.db.update(aiJobs).set({ status: "triaging" }).where(eq(aiJobs.id, job!.id));
+      const runner: AgentRunner = { async run() { return { output: '{"fields":[],"summary":""}', exitCode: 0 }; } };
+      await runAnalysis({ db: t.db, guardPresent: () => true, runner }, { ...job!, status: "triaging" });
+      const events = await t.db.select({ origin: automationEvents.originRunId }).from(automationEvents).where(and(eq(automationEvents.objectId, target.id), eq(automationEvents.kind, "source_event")));
+      expect(events.length).toBeGreaterThan(0);
+      expect(events.every((e) => e.origin === run.id)).toBe(true);
+
+      // Il controllo: un'analisi avviata da una persona (nessuna origine) scrive eventi senza origine.
+      const manual = await ticket({ taskTypeId: analysis.id });
+      const [mjob] = await t.db.insert(aiJobs).values({ ticketId: manual.id, workKind: "analysis", status: "triaging", requestedByUserId: ownerId }).returning();
+      await runAnalysis({ db: t.db, guardPresent: () => true, runner }, mjob!);
+      const mevents = await t.db.select({ origin: automationEvents.originRunId }).from(automationEvents).where(and(eq(automationEvents.objectId, manual.id), eq(automationEvents.kind, "source_event")));
+      expect(mevents.length).toBeGreaterThan(0);
+      expect(mevents.every((e) => e.origin === null)).toBe(true);
+    } finally {
+      await t.db.execute(sql`drop trigger if exists test_4b_publish on tickets`);
+    }
   });
 });

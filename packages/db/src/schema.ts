@@ -1670,6 +1670,8 @@ export const aiJobs = pgTable(
     resumeMode: resumeMode("resume_mode"),
     /** Sviluppo prodotti, fetta 4b (0279): la strada del lavoro, decisa da `startRun` dal tipo della task. */
     workKind: text("work_kind").$type<"code" | "analysis">().notNull().default("code"),
+    /** Review della 4b (A1, 0279): l'esecuzione d'automazione che l'ha accodato; null = una persona. */
+    automationRunId: uuid("automation_run_id").references((): AnyPgColumn => automationRuns.id, { onDelete: "set null" }),
     // Piano prodotto dalla fase di pianificazione, persistito tra il parcheggio
     // in awaiting_plan_approval e la ripresa in esecuzione (resume_mode="execute").
     planText: text("plan_text"),

@@ -16,12 +16,57 @@ import { isBlockedAddress } from "@stubwise/notifications/net";
  * dubbio NEGA (fail-closed): un input inatteso, un errore DNS, nessun
  * indirizzo, uno strumento che non è WebFetch.
  *
- * Il resolver è quello di SISTEMA (`lookup` di `node:dns`, lo stesso del fetch
- * del CLI): l'entry non ne passa mai un altro, e la funzione lo riceve solo
- * perché i test lo iniettano. Un resolver diverso da quello del fetch sarebbe
- * un altro rebinding.
+ * Il resolver è quello di SISTEMA (`lookup` di `node:dns`): l'entry non ne passa
+ * mai un altro, e la funzione lo riceve solo perché i test lo iniettano. Il CLI
+ * (un binario Bun) risolve col SUO DNS, con una sua cache: fra la risposta che
+ * legge la guardia e quella che usa il fetch possono esserci differenze, ed è
+ * il rischio di rebinding dichiarato nell'invariante (review della 4b, A4).
  */
 export type LookupAll = (host: string) => Promise<readonly { address: string }[]>;
+
+/** Il tetto della risoluzione (review della 4b, A3): oltre, la guardia NEGA. Sotto il timeout dell'hook. */
+export const LOOKUP_TIMEOUT_MS = 5_000;
+/** Il timeout dell'hook nel file di settings del run, in secondi (il CLI lo applica). */
+export const GUARD_HOOK_TIMEOUT_S = 10;
+
+/** Un `lookup` col tetto: allo scadere lancia `ETIMEOUT`, cioè un diniego. */
+export function withTimeout(lookup: LookupAll, ms: number = LOOKUP_TIMEOUT_MS): LookupAll {
+  return (host) =>
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(Object.assign(new Error("timeout"), { code: "ETIMEOUT" })), ms);
+      lookup(host).then(
+        (v) => {
+          clearTimeout(timer);
+          resolve(v);
+        },
+        (e: unknown) => {
+          clearTimeout(timer);
+          reject(e);
+        },
+      );
+    });
+}
+
+/**
+ * L'hook intero, senza processo (review della 4b, A3): legge l'evento, decide e
+ * dice cosa scrivere e con quale codice uscire. Qualunque errore, anche fuori
+ * dalla decisione, è un diniego con uscita 2 (per il CLI un errore bloccante:
+ * la chiamata non parte). `decideWebFetch` di suo non lancia.
+ */
+export async function guardMain(raw: string, lookup: LookupAll, timeoutMs: number = LOOKUP_TIMEOUT_MS): Promise<{ stdout: string; stderr: string; code: 0 | 2 }> {
+  try {
+    let input: unknown = null;
+    try {
+      input = JSON.parse(raw);
+    } catch {
+      input = null;
+    }
+    const decision = await decideWebFetch(input, withTimeout(lookup, timeoutMs));
+    return { stdout: hookOutput(decision), stderr: "", code: 0 };
+  } catch {
+    return { stdout: "", stderr: `${GUARD_DENIED_PREFIX} errore della guardia`, code: 2 };
+  }
+}
 
 export type GuardDecision = { allow: true; host: string } | { allow: false; reason: string };
 

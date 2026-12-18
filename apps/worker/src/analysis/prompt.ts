@@ -27,6 +27,8 @@ export function buildAnalysisPrompt(ctx: AnalysisContext, lang: "it" | "en", non
     if (f.type === "table") {
       const columns = (f.config.columns ?? []).filter((c) => !c.archived && c.type !== "person" && c.type !== "company");
       parts.push(`  columns: ${columns.map((c) => `${c.key} (${c.label}, ${c.type})`).join("; ")}`);
+      // Review A6: confermare una bozza di tabella sostituisce la tabella intera.
+      parts.push("  rows: give the COMPLETE table — the confirmed rows you keep plus the new ones — because confirming your draft replaces the whole table");
     }
     if (f.confirmed !== null) parts.push(`  confirmed value (already decided by a person, do not repeat unless you have better data): ${f.confirmed}`);
     return parts.join("\n");

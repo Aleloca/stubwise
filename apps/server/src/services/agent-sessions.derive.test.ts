@@ -64,6 +64,8 @@ describe("deriveAgentSessionOutcome", () => {
   });
   it("dalla riga proprietaria", () => {
     expect(outcome({ aiJobStatus: "pr_merged" })).toBe("completed");
+    // Review della 4b (A6): un'analisi finita senza PR.
+    expect(outcome({ aiJobStatus: "completed" })).toBe("completed");
     expect(outcome({ aiJobStatus: "failed" })).toBe("failed");
     expect(outcome({ aiJobStatus: "skipped" })).toBe("skipped");
     expect(outcome({ prReviewStatus: "failed" })).toBe("failed");

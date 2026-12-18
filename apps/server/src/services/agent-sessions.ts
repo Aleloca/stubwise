@@ -425,7 +425,9 @@ export function deriveAgentSessionOutcome(
     if (
       i.aiJobStatus === "pr_opened" ||
       i.aiJobStatus === "pr_merged" ||
-      i.aiJobStatus === "pr_closed"
+      i.aiJobStatus === "pr_closed" ||
+      // Review della 4b (A6): un'analisi finita senza PR.
+      i.aiJobStatus === "completed"
     ) {
       return "completed";
     }

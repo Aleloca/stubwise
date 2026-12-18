@@ -42,7 +42,8 @@ export const analysisOutputSchema = z.object({
   fields: z
     .array(
       z.object({
-        key: z.string(),
+        // Tollerante (review A6): una chiave che non è una stringa scarta QUELLA voce, non l'uscita intera.
+        key: z.unknown(),
         value: z.unknown().optional(),
         rows: z.unknown().optional(),
         sources: z.array(z.object({ url: z.unknown().optional(), title: z.unknown().optional() }).passthrough()).optional(),
@@ -160,6 +161,10 @@ export function filterAnalysisOutput(defs: readonly AnalysisFieldDef[], output: 
   const drafts: AnalysisDraft[] = [];
   const dropped: AnalysisFilterResult["dropped"] = [];
   for (const entry of output.fields.slice(0, ANALYSIS_LIMITS.fields)) {
+    if (typeof entry.key !== "string") {
+      dropped.push({ key: "(chiave non valida)", reason: "unknown_key" });
+      continue;
+    }
     const key = entry.key;
     const def = byKey.get(key);
     if (!def) {
@@ -214,7 +219,7 @@ export function filterAnalysisOutput(defs: readonly AnalysisFieldDef[], output: 
       drafts.push({ key, value: checked.value as CustomFieldValue, meta });
     }
   }
-  for (const entry of output.fields.slice(ANALYSIS_LIMITS.fields)) dropped.push({ key: entry.key, reason: "unknown_key" });
+  for (const entry of output.fields.slice(ANALYSIS_LIMITS.fields)) dropped.push({ key: typeof entry.key === "string" ? entry.key : "(chiave non valida)", reason: "unknown_key" });
   return { drafts, dropped, summary: clip(output.summary, ANALYSIS_LIMITS.summary) ?? "" };
 }
 
@@ -235,6 +240,19 @@ export function plainUntrusted(text: string, max: number = ANALYSIS_LIMITS.summa
     .replace(/[\\`*_[\]()#>!|~<{}+-]/g, (c) => `\\${c}`)
     .replace(/\b([a-z][a-z0-9+.-]*):\/\//gi, "$1[:]//")
     .replace(/\bwww\./gi, "www[.]");
+}
+
+/** Un testo su una riga sola per il log del job (review A6): niente a capo né caratteri di controllo, tagliato. */
+export function oneLine(text: string, max = 200): string {
+  const clean = Array.from(text)
+    .map((c) => {
+      const code = c.codePointAt(0)!;
+      return code < 0x20 || code === 0x7f || (code >= 0x80 && code <= 0x9f) || (code >= 0x2028 && code <= 0x2029) ? " " : c;
+    })
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
+  return clean.length > max ? `${clean.slice(0, max)}…` : clean;
 }
 
 /** I domini delle fonti (senza «www.»), deduplicati nell'ordine: nel commento solo questi, mai un link. */

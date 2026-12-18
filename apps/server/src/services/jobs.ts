@@ -305,6 +305,8 @@ export async function startRun(db: Db, input: StartRunInput): Promise<StartRunRe
     // dovrà fermarsi di nuovo sul gate.
     planApprovalRequired: needsApproval,
     workKind: analysis ? "analysis" : "code",
+    // Review della 4b (A1): un avvio da una persona non ha un'esecuzione d'origine.
+    automationRunId: null,
   } as const;
 
   const result = await db.transaction(async (tx): Promise<StartRunResult> => {

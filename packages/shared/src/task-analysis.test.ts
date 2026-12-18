@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { projectTaskTypeSchema, updateProjectTaskTypeBodySchema } from "./schemas/project-task-types.js";
 import { customFieldDraftMetaSchema } from "./schemas/custom-field-values.js";
-import { ANALYSIS_LIMITS, filterAnalysisOutput, parseAnalysisOutput, plainUntrusted, sourceDomains, type AnalysisFieldDef } from "./task-analysis.js";
+import { ANALYSIS_LIMITS, filterAnalysisOutput, oneLine, parseAnalysisOutput, plainUntrusted, sourceDomains, type AnalysisFieldDef } from "./task-analysis.js";
 
 const OPT_A = "11111111-1111-4111-8111-111111111111";
 const OPT_B = "22222222-2222-4222-8222-222222222222";
@@ -159,5 +159,20 @@ describe("schemi additivi (fetta 4b)", () => {
 
   it("il meta di una bozza di prima, senza fornitore, si legge con null", () => {
     expect(customFieldDraftMetaSchema.parse({ sources: [], estimate: false, note: null }).provider).toBeNull();
+  });
+});
+
+describe("review della 4b, A6", () => {
+  it("una voce con una chiave che non è una stringa si scarta da sola; le altre restano", () => {
+    const out = parseAnalysisOutput(JSON.stringify({ fields: [{ key: 42, value: 1 }, { key: "prezzo_medio", value: 9.9, sources: SRC }] }));
+    expect(out).not.toBeNull();
+    const r = filterAnalysisOutput(DEFS, out!);
+    expect(r.drafts.map((d) => d.key)).toEqual(["prezzo_medio"]);
+    expect(r.dropped).toEqual([{ key: "(chiave non valida)", reason: "unknown_key" }]);
+  });
+
+  it("oneLine: niente a capo né caratteri di controllo nel log", () => {
+    expect(oneLine("chiave\nfinta\r\u0007[stubwise] ok\u2028x")).toBe("chiave finta [stubwise] ok x");
+    expect(oneLine("a".repeat(300), 10)).toBe(`${"a".repeat(10)}…`);
   });
 });

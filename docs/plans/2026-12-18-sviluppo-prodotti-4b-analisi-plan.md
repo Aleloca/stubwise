@@ -199,8 +199,8 @@ La regola si scrive in `docs/invariants/task-analysis.md`.
   - solo `http:`/`https:`, nessuna credenziale nell'URL, porta assente, 80 o
     443;
   - host letterale o risolto con `lookup(host, { all: true, verbatim: true })`
-    di `node:dns`, cioè il resolver di SISTEMA del container, lo stesso che usa
-    il fetch del CLI: MAI un resolver esplicito o fisso nel codice di
+    di `node:dns`, cioè il resolver di SISTEMA del container (il CLI, Bun, ne usa
+    uno suo: è il rischio di rebinding, review A4): MAI un resolver esplicito o fisso nel codice di
     produzione (un resolver diverso da quello del fetch sarebbe un altro
     rebinding: un nome pubblico per l'hook e interno per il fetch). Nei test il
     `lookup` si inietta (finto, o un resolver pubblico). TUTTI gli indirizzi (v4
@@ -471,9 +471,9 @@ Testo (da scrivere al passo 12, qui la sostanza):
    CLI non lo segue: il modello deve chiederlo con un'altra chiamata, che
    ripassa dall'hook (CLI 2.1.322, da riverificare a ogni aggiornamento col
    golden `analysis-hostile`). L'hook risolve col resolver di SISTEMA del
-   container (`lookup` di `node:dns`), lo stesso del fetch del CLI, mai con un
-   resolver esplicito: con due resolver diversi un nome potrebbe essere
-   pubblico per l'hook e interno per il fetch. **Rischio residuo dichiarato**: fra la
+   container (`lookup` di `node:dns`), mai con un resolver esplicito; il CLI
+   (Bun) risolve col suo DNS e la sua cache, ed è il rischio di rebinding
+   (review della 4b, A4). **Rischio residuo dichiarato**: fra la
    risoluzione dell'hook e la connessione del CLI passa un attimo, e un nome
    che cambia risposta in quell'attimo (rebinding) può portare il fetch su un
    indirizzo interno; lo stesso vale per un redirect verso lo stesso nome. Il

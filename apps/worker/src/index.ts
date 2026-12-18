@@ -67,6 +67,7 @@ import { startNightlyScheduler } from "./nightly/orchestrator.js";
 import { DEFAULT_FIX_PLAN_TIMEOUT_MS, DEFAULT_FIX_TIMEOUT_MS } from "./pipeline/fix.js";
 import { DEFAULT_TRIAGE_TIMEOUT_MS } from "./pipeline/triage.js";
 import { runWorker } from "./queue.js";
+import { GUARD_ENTRY, guardEntryPresent } from "./analysis/run.js";
 import { resetLiveSegmentsAtStartup, SessionInputRelay } from "./sessions/relay.js";
 
 /**
@@ -196,6 +197,9 @@ function loadConfigOrExit(): WorkerConfig {
 const config = loadConfigOrExit();
 // Avvisi non bloccanti (es. un nome di variabile vecchio letto come ripiego).
 for (const warning of config.configWarnings) console.warn(`[stubwise-worker] config: ${warning}`);
+// Sviluppo prodotti, fetta 4b (review A3): il lavoro di analisi non parte senza la guardia
+// di WebFetch compilata; lo si dice subito, non al primo job.
+if (!guardEntryPresent()) console.error(`[stubwise-worker] manca la guardia di WebFetch (${GUARD_ENTRY}): le analisi di Claude falliranno (analysis_guard_missing)`);
 try {
   assertStaleInvariant(
     config.staleAfterMinutes,

@@ -472,7 +472,7 @@ async function actionInTx(eff: ActionEffect, env: EffectEnv, owner: string, key:
         }
         await record("task", ticket.id);
         // Fetta 4b: Claude incaricato fa partire l'analisi, nella stessa transazione.
-        const claudeReason = plan.assignee.by === "claude" ? await startClaudeAnalysis(tx, ticket.id, owner) : undefined;
+        const claudeReason = plan.assignee.by === "claude" ? await startClaudeAnalysis(tx, ticket.id, owner, env.runId) : undefined;
         return withFields(done([`${await projectCode(tx, plan.projectId)}-${ticket.number}`], plan.projectId, plan.assignee.reason ?? claudeReason), await taskOutputs(tx, ticket.id));
       }
       case "createMilestone": {
@@ -596,7 +596,7 @@ async function actionInTx(eff: ActionEffect, env: EffectEnv, owner: string, key:
         }
         await record("task_update", p.plan.taskId);
         // Fetta 4b: Claude incaricato fa partire l'analisi, nella stessa transazione.
-        const claudeReason = p.plan.startClaude ? await startClaudeAnalysis(tx, p.plan.taskId, owner) : undefined;
+        const claudeReason = p.plan.startClaude ? await startClaudeAnalysis(tx, p.plan.taskId, owner, env.runId) : undefined;
         return done(await codesOf(tx, "task", p.plan.taskId), p.plan.projectId, p.plan.reason ?? claudeReason);
       }
       default:
@@ -841,8 +841,8 @@ async function executeDriveFolder(eff: { path: string; args: Record<string, unkn
  * rifiuto non fa fallire il passo: l'assegnazione resta e il registro
  * dell'esecuzione dice perché il lavoro non è partito.
  */
-async function startClaudeAnalysis(tx: Tx, ticketId: string, owner: string): Promise<string | undefined> {
-  const r = await enqueueAnalysisRun(tx, { ticketId, requestedByUserId: owner });
+async function startClaudeAnalysis(tx: Tx, ticketId: string, owner: string, runId: string): Promise<string | undefined> {
+  const r = await enqueueAnalysisRun(tx, { ticketId, requestedByUserId: owner, automationRunId: runId });
   if (r.ok) return undefined;
   const why: Record<typeof r.error, string> = {
     job_in_flight: "c'è già un lavoro di Claude sulla task",

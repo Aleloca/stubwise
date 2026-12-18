@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { decideWebFetch, GUARD_DENIED_PREFIX, hookOutput, type LookupAll } from "./webfetch-guard.js";
+import { decideWebFetch, GUARD_DENIED_PREFIX, guardMain, hookOutput, withTimeout, type LookupAll } from "./webfetch-guard.js";
 
 /**
  * La guardia di WebFetch (sviluppo prodotti, fetta 4b): i casi della prova T1
@@ -85,5 +85,33 @@ describe("decideWebFetch", () => {
     for (const src of [main, guard]) {
       expect(src).not.toMatch(/\bResolver\b|setServers|resolve4|resolve6|1\.1\.1\.1|8\.8\.8\.8/);
     }
+  });
+});
+
+describe("review della 4b, A3: la guardia fallisce chiusa anche come processo", () => {
+  const event = JSON.stringify({ tool_name: "WebFetch", tool_input: { url: "https://example.com/" } });
+
+  it("un lookup lento oltre il tetto è un diniego", async () => {
+    const slow: LookupAll = () => new Promise((resolve) => setTimeout(() => resolve([{ address: "93.184.215.14" }]), 200));
+    expect(await decideWebFetch(JSON.parse(event), withTimeout(slow, 20))).toEqual({ allow: false, reason: "non decidibile (ETIMEOUT)" });
+    const out = await guardMain(event, slow, 20);
+    expect(out.code).toBe(0);
+    expect(out.stdout).toContain('"permissionDecision":"deny"');
+  });
+
+  it("un errore fuori dalla decisione (un lookup che non è nemmeno una funzione) è un diniego con uscita 2", async () => {
+    const broken = 42 as unknown as LookupAll;
+    const out = await guardMain(event, broken);
+    expect(out.stdout === "" ? out.code : JSON.parse(out.stdout).hookSpecificOutput.permissionDecision).toSatisfy((v: unknown) => v === 2 || v === "deny");
+  });
+
+  it("un sì veloce resta un sì, senza output", async () => {
+    const out = await guardMain(event, async () => [{ address: "93.184.215.14" }]);
+    expect(out).toEqual({ stdout: "", stderr: "", code: 0 });
+  });
+
+  it("l'entry avvolge tutto in un try/catch e esce 2 in caso d'errore", () => {
+    const main = readFileSync(new URL("./webfetch-guard-main.ts", import.meta.url), "utf8");
+    expect(main).toMatch(/try \{[\s\S]*\} catch \{[\s\S]*process\.exit\(2\)/);
   });
 });
