@@ -335,5 +335,27 @@ describe("sviluppo prodotti, fetta 5: il Drive di un altro progetto non si colle
     expect(res.json()).toMatchObject({ code: "folder_in_use" });
     expect((await call(lead.headers, "POST", `/projects/${a.id}/drive/google/folders`, { googleFolderId: sub })).statusCode).toBe(201);
   });
+
+  it("una cartella NON registrata dentro una cartella SA di un altro progetto, o dentro una madre: 409 `folder_in_use` (i genitori da Google)", async () => {
+    const [a, b] = [await project(), await project()];
+    const saFolder = `sa-${randomUUID()}`;
+    const parent = `madre-${randomUUID()}`;
+    await db.insert(driveFolderLinks).values({ projectId: a.id, googleFolderId: saFolder, name: "Lancio", viaServiceAccount: true });
+    await db.update(projects).set({ driveParentFolderId: parent }).where(eq(projects.id, a.id));
+    const handMade = `hand-${randomUUID()}`;
+    const underParent = `under-${randomUUID()}`;
+    const elsewhere = `free-${randomUUID()}`;
+    metas[handMade] = { ...folderMeta, name: "Fatta a mano", parents: [saFolder] };
+    metas[underParent] = { ...folderMeta, name: "Nella madre", parents: [parent] };
+    metas[elsewhere] = { ...folderMeta, name: "Libera", parents: ["root-x"] };
+    const lead = await person();
+    await addMember(app, b.id, lead.id, "project_lead");
+    for (const id of [handMade, underParent]) {
+      const res = await call(lead.headers, "POST", `/projects/${b.id}/drive/google/folders`, { googleFolderId: id });
+      expect(res.statusCode, id).toBe(409);
+      expect(res.json()).toMatchObject({ code: "folder_in_use" });
+    }
+    expect((await call(lead.headers, "POST", `/projects/${b.id}/drive/google/folders`, { googleFolderId: elsewhere })).statusCode).toBe(201);
+  });
 });
 

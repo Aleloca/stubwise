@@ -275,7 +275,20 @@ export async function linkGoogleFolder(deps: DriveGoogleDeps, viewer: Viewer, pr
     .from(driveFolderCreations)
     .where(and(ne(driveFolderCreations.projectId, projectId), eq(driveFolderCreations.status, "done"), sql`${meta.id} = any(${driveFolderCreations.googleSubfolderIds})`))
     .limit(1);
-  if (parentOf || saLink || subOf) throw new DriveError(409, "folder_in_use", "This folder belongs to another project's Drive: link a different folder.");
+  // …né una cartella DENTRO una cartella del service account di un altro progetto, o dentro la madre
+  // di un qualunque progetto (un livello, come la sincronizzazione): i genitori li dice Google, letti
+  // con la casella di chi collega (ultima verifica della #228).
+  const parents = meta.parents ?? [];
+  const [insideOther] = parents.length
+    ? await deps.db
+        .select({ id: driveFolderLinks.id })
+        .from(driveFolderLinks)
+        .where(and(inArray(driveFolderLinks.googleFolderId, parents), eq(driveFolderLinks.viaServiceAccount, true), ne(driveFolderLinks.projectId, projectId)))
+        .limit(1)
+    : [];
+  const [insideParent] = parents.length ? await deps.db.select({ id: projects.id }).from(projects).where(inArray(projects.driveParentFolderId, parents)).limit(1) : [];
+  if (parentOf || saLink || subOf || insideOther || insideParent)
+    throw new DriveError(409, "folder_in_use", "This folder belongs to another project's Drive: link a different folder.");
   let id: string;
   try {
     const [row] = await deps.db

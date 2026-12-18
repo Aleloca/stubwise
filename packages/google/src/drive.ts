@@ -26,6 +26,7 @@ const fileSchema = z.object({
   trashed: z.boolean().optional(),
   createdTime: z.string().optional(),
   owners: z.array(z.object({ emailAddress: z.string().optional() })).optional(),
+  parents: z.array(z.string()).optional(),
 });
 
 export interface DriveFileMeta {
@@ -37,6 +38,8 @@ export interface DriveFileMeta {
   createdTime: Date | null;
   /** Gli indirizzi dei proprietari, in minuscolo. */
   owners: string[];
+  /** Le cartelle che la contengono (sviluppo prodotti, fetta 5: chi collega a mano non prende una sottocartella di un altro progetto). */
+  parents?: string[];
 }
 
 export async function getDriveFile(input: { accessToken: string; fileId: string }, options: GoogleClientOptions = {}): Promise<DriveFileMeta> {
@@ -44,7 +47,7 @@ export async function getDriveFile(input: { accessToken: string; fileId: string 
   const payload = await requestGoogle(
     {
       api,
-      url: buildUrl(`${DRIVE_API_BASE}/${encodeURIComponent(input.fileId)}`, { fields: "id,name,mimeType,trashed,createdTime,owners(emailAddress)", supportsAllDrives: "true" }),
+      url: buildUrl(`${DRIVE_API_BASE}/${encodeURIComponent(input.fileId)}`, { fields: "id,name,mimeType,trashed,createdTime,owners(emailAddress),parents", supportsAllDrives: "true" }),
       accessToken: input.accessToken,
       statusCodes: NOT_FOUND,
     },
@@ -59,6 +62,7 @@ export async function getDriveFile(input: { accessToken: string; fileId: string 
     trashed: raw.trashed === true,
     createdTime: created && !Number.isNaN(created.getTime()) ? created : null,
     owners: (raw.owners ?? []).flatMap((o) => (o.emailAddress ? [o.emailAddress.toLowerCase()] : [])),
+    parents: raw.parents ?? [],
   };
 }
 

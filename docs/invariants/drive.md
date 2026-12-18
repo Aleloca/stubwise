@@ -277,7 +277,10 @@ S1–S7, decisioni del maintainer e dell'orchestratrice). Migrazione 0275.
   qualunque progetto, o una cartella del service account di un altro
   progetto, o una sua sottocartella del modello (gli id stanno su
   `drive_folder_creations.google_subfolder_ids`, anche quelli ritrovati alla
-  ripresa), è 409 `folder_in_use`. Per il resto il confine è l'appartenenza
+  ripresa), o una cartella che Google dice DENTRO una cartella del service
+  account di un altro progetto o dentro la madre di un qualunque progetto
+  (i `parents`, letti con la casella di chi collega: un livello, come la
+  sincronizzazione), è 409 `folder_in_use`. Per il resto il confine è l'appartenenza
   del service account ai Drive condivisi: chi lo configura sceglie dove può
   scrivere.
 - **Una creazione sola per traguardo, idempotente** (D11,

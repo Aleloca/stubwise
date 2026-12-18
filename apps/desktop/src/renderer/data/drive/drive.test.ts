@@ -416,6 +416,15 @@ describe("Drive: nascondere e cartelle (Review Focus 4)", () => {
     expect(await drive.listFolderLinks(AUD)).toEqual([]);
   });
 
+  it("una sottocartella del modello del service account di un altro progetto non si collega a mano: `folder_in_use` (fetta 5)", async () => {
+    await drive.unlinkFolder("fl-aud-cliente");
+    await drive.connectGoogle();
+    state.folderLinks.push({ id: "fl-other-sa", projectId: "prj-other", name: "Lancio", googleFolderId: "gfolder-sa-lancio", linkedById: "p-laura", linkedAt: "2026-12-18T09:00:00Z", status: "ok", expiredAt: null, lastSyncedAt: null, milestoneId: null, viaServiceAccount: true });
+    state.serviceAccountFolders.push({ googleFolderId: "gfolder-aud-cliente", name: "Documenti", sharedDrive: true, parentId: "gfolder-sa-lancio" });
+    await rejects(drive.linkFolder(AUD, "gfolder-aud-cliente"), "folder_in_use");
+    expect(await drive.listFolderLinks(AUD)).toEqual([]);
+  });
+
   it("la madre di un progetto non si collega a mano: `folder_in_use`, come il server (fetta 5)", async () => {
     await drive.unlinkFolder("fl-aud-cliente");
     await drive.connectGoogle();
