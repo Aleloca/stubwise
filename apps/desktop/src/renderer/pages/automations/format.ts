@@ -333,13 +333,13 @@ function assigneeWords(
   });
 }
 
-/** Un ruolo nel progetto, in parole: «Project Lead of AUD», o «the project's Project Lead». */
 /** Chi deve decidere (`chi` dell'anteprima di «chiedi una decisione»): la persona, o il ruolo nel progetto. */
 export function decidedByWords(chi: unknown, projectId: string | null, names: Names, t: (k: string, o?: Record<string, unknown>) => string): string {
   if (typeof chi !== "string" || chi === "") return "";
   return chi.startsWith("ruolo:") ? roleWords(chi.slice("ruolo:".length), projectId, names, t) : names.person(chi);
 }
 
+/** Un ruolo nel progetto, in parole: «Project Lead of AUD», o «the project's Project Lead». */
 export function roleWords(
   role: string,
   projectId: string | null,

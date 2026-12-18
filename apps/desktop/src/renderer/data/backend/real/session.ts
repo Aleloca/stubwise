@@ -28,6 +28,7 @@ import * as web from "./webLogin";
 import { liveMeAccount } from "./meAccount";
 import { liveMeSecurity } from "./meSecurity";
 import { liveMeTokens } from "./meTokens";
+import { liveOAuthMe } from "./oauth";
 import { liveEntry } from "./entry";
 import { liveMeMailboxes } from "./meMailboxes";
 
@@ -395,4 +396,6 @@ export const me: Me = partialNamespace<Me>("me", {
   createToken: liveMeTokens.createToken,
   revokeToken: liveMeTokens.revokeToken,
   createClaudeCodeCommand: liveMeTokens.createClaudeCodeCommand,
+  // «Accedi con Stubwise» (fetta 6): le app collegate e la pagina del consenso.
+  ...liveOAuthMe,
 });

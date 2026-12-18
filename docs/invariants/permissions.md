@@ -268,7 +268,16 @@ non è dato a nessun ruolo esistente salvo che la sua migrazione lo dica.
   non ricontrolla il permesso all'avvio di un turno già accettato (ruling
   R41): conta il controllo del server all'invio. La cronologia di ricerca
   nasconde allo stesso modo le voci di entità cancellate o non più visibili.
-- **I full admin sono membri IMPLICITI di ogni progetto.** Non compaiono in
+- **Col token di un'app esterna, la persona vede solo lo SCOPE (17 dic 2026,
+  sviluppo prodotti, fetta 6; `docs/invariants/oauth.md`).** «I permessi
+  effettivi in un progetto sono UNA funzione» guadagna un'intersezione: con
+  il token d'accesso di un'app OAuth, i quattro helper di
+  `member-permissions.ts` tengono le righe della persona che agisce solo nei
+  progetti `dell'app ∩ consentiti`, e il token non ha permessi d'istanza.
+  Fail-closed in `assertOAuthScope`. Chi legge `project_access` direttamente
+  sta nell'elenco chiuso di `auth/project-access-readers.test.ts`.
+- **I full admin sono membri IMPLICITI di ogni progetto** (col token di
+  un'app esterna, solo dei progetti dello scope). Non compaiono in
   `project_members` (la sezione Membri lo dice), ma ovunque si chieda «chi
   vede questo progetto» ci sono: assegnatari e menzioni, notifiche rivolte ai
   membri, utenti visibili a chi condivide un progetto (`projectViewerIds`,

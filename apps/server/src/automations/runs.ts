@@ -1,6 +1,6 @@
 import { hiddenFor } from "../services/people-known.js";
 import { queuePauseOf } from "../services/instance-status.js";
-import { automationRunInputs, automationRunLog, automationRuns, automations, automationVersions, googleAccounts, projects, type Db } from "@stubwise/db";
+import { automationRunInputs, automationRunLog, automationRuns, automations, automationVersions, currentOAuthScope, googleAccounts, projects, type Db } from "@stubwise/db";
 import { approversFor, loadPlanWorld } from "@stubwise/notifications";
 import {
   approvalProjectOf,
@@ -30,7 +30,7 @@ import {
   type RunLogEntry,
   type RunStatus,
 } from "@stubwise/shared";
-import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, lt, or, sql, type SQL } from "drizzle-orm";
 import { canManageIntegrations, writeClientLink } from "./sources.js";
 import { AutomationError, automationByCode, currentAutomationCode, sourcesFor, canManage, flowFor, forbidden, GENERAL_PERMISSION, managesGeneral, notFound, seen, sees, seesAutomation, visibleAutomation, type AutomationRecord, type Viewer } from "./model.js";
 
@@ -115,6 +115,50 @@ async function logFor(db: Db, runId: string, visible: ReadonlySet<string>): Prom
  * registro di ogni riga pesa, e lo legge il dettaglio. `log` resta (vuoto) per
  * non togliere un campo a un client che lo legge.
  */
+/**
+ * La maschera del TITOLO di un'esecuzione, fuori da `runRowOf` (review della
+ * #226): un titolo può contenere l'oggetto di una mail (`{{email.oggetto}}`),
+ * e lo legge solo il proprietario della casella della run (quella d'origine
+ * lungo la catena, o quella della run; senza casella il proprietario
+ * dell'automazione), mai col token di un'app esterna. Gli altri leggono il nome
+ * dell'automazione. Stessa regola del blocco `mailHidden` di `runRowOf`; in più
+ * vale per ogni run con una casella d'origine (una figlia di «avvia
+ * un'altra»), il cui titolo può ripetere la mail del padre.
+ */
+const runCarriesMail = sql<boolean>`((${automationRuns.event} -> 'email') is not null or ${automationRuns.mailOriginAccountId} is not null)`;
+
+/** SQL: chi guarda legge il titolo grezzo di questa run (per CERCARE sul titolo, e per mostrarlo). */
+export function runTitleReadableSql(viewerId: string): SQL<boolean> {
+  if (currentOAuthScope() !== null) return sql<boolean>`not ${runCarriesMail}`;
+  const box = sql`coalesce(${automationRuns.mailOriginAccountId}, ${automationRuns.mailboxAccountId})`;
+  return sql<boolean>`(not ${runCarriesMail} or coalesce(
+    (select ga_t.user_id from ${googleAccounts} ga_t where ga_t.id = ${box}),
+    case when ${box} is null then ${automations.ownerId} end
+  ) = ${viewerId}::uuid)`;
+}
+
+/** JS: il titolo da mostrare di ogni run (id → titolo), con la stessa maschera. */
+export async function runTitlesFor(
+  db: Db,
+  viewer: { id: string },
+  rows: readonly { run: RunRecord; automation: { name: string; ownerId: string | null } }[],
+): Promise<Map<string, string>> {
+  const oauth = currentOAuthScope() !== null;
+  const boxes = [...new Set(rows.map(({ run }) => run.mailOriginAccountId ?? run.mailboxAccountId).filter((x): x is string => x !== null))];
+  const ownerOf = new Map(
+    boxes.length ? (await db.select({ id: googleAccounts.id, userId: googleAccounts.userId }).from(googleAccounts).where(inArray(googleAccounts.id, boxes))).map((b) => [b.id, b.userId]) : [],
+  );
+  const out = new Map<string, string>();
+  for (const { run, automation: a } of rows) {
+    const event = (run.event ?? {}) as Record<string, unknown>;
+    const carries = (typeof event === "object" && event !== null && "email" in event) || run.mailOriginAccountId !== null;
+    const box = run.mailOriginAccountId ?? run.mailboxAccountId;
+    const mailOwner = box ? (ownerOf.get(box) ?? null) : a.ownerId;
+    out.set(run.id, carries && (oauth || viewer.id !== mailOwner) ? a.name : run.title);
+  }
+  return out;
+}
+
 /** L'attesa del passo di Claude come la legge il client (`aiWaiting`, `aiWaitingCode`). */
 async function aiWaitingOf(db: Db, w: { reason: string } | null, projectId: string | null): Promise<Pick<AutomationRunRow, "aiWaiting" | "aiWaitingCode">> {
   if (!w) return { aiWaiting: null };
@@ -167,7 +211,9 @@ export async function runRowOf(db: Db, viewer: Viewer, r: RunRecord, a: Automati
   const mailBox = r.mailOriginAccountId ?? r.mailboxAccountId;
   const [box] = mailBox ? await db.select({ userId: googleAccounts.userId }).from(googleAccounts).where(eq(googleAccounts.id, mailBox)) : [];
   const mailOwner = mailBox ? (box?.userId ?? null) : a.ownerId;
-  if (viewer.id !== mailOwner) hideReplies(run, opts.decider !== true);
+  // «Accedi con Stubwise» (D10): col token di un'app nemmeno il proprietario legge la posta.
+  const readsMail = viewer.id === mailOwner && currentOAuthScope() === null;
+  if (!readsMail) hideReplies(run, opts.decider !== true);
   // R-J13 (area 7, F2, la regola di `viewRun` del prototipo): di un'esecuzione
   // partita da un'email solo il proprietario vede mittente, oggetto e testo.
   // Gli altri leggono l'evento vuoto con `mailHidden`, il titolo col solo nome
@@ -179,7 +225,7 @@ export async function runRowOf(db: Db, viewer: Viewer, r: RunRecord, a: Automati
   // motivazione e i campi della riga di Claude, le stesse chiavi in `vars`, ogni
   // eco dei loro valori nelle righe dopo, nel titolo e nell'anteprima, e
   // l'uscita rifiutata di un `unknown_outcome`.
-  if (viewer.id !== mailOwner && run.log.some((e) => e.kind === "claude")) {
+  if (!readsMail && run.log.some((e) => e.kind === "claude")) {
     const flow = await flowOfRun(db, r);
     if (flow) {
       // F4: i campi di una sorgente (il webhook in arrivo) sono tinti come gli altri dati di fuori.
@@ -234,7 +280,7 @@ export async function runRowOf(db: Db, viewer: Viewer, r: RunRecord, a: Automati
       }
     }
   }
-  if (viewer.id !== mailOwner && run.event && typeof run.event === "object" && "email" in run.event) {
+  if (!readsMail && run.event && typeof run.event === "object" && "email" in run.event) {
     const hidden = { email: { mittente: "", oggetto: "", testo: "" } };
     run.event = hidden;
     run.title = a.name;

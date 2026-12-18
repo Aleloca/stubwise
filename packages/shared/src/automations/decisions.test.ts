@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { advance, initialState, type EngineState, type EngineStep, type LogRow } from "./engine.js";
 import { availableFields } from "./fields.js";
 import { restoreState } from "./restore.js";
-import { untrustedTargets } from "./taint.js";
+import { taintedKeys, untrustedTargets } from "./taint.js";
 import type { AutomationFlow, Step } from "./types.js";
 import { validateFlow, type ValidateContext } from "./validate.js";
 
@@ -245,8 +245,171 @@ describe("validazione dei passi nuovi", () => {
     });
 
     it("passato da «crea task» dentro il ramo di Claude, e a catena da due passi", () => {
-      const second = mk({ id: "ct2", as: "y", parentKey: "x.id" });
+      const second = mk({ id: "ct2", as: "y", title: "Segue {{x.titolo}}" });
       expect(codes([claude([mk({ title: "{{sintesi}}" }), second, rec({ context: "{{y.titolo}}" })])])).toContain("claude_in_decision");
+    });
+
+    it("passato da «crea task»: un valore di un campo o una data da Claude rendono di Claude i dati (review della #227, 3)", () => {
+      const c = claude([]) as Extract<Step, { kind: "claude" }>;
+      const withDate = { ...c, fields: [...c.fields, { key: "quando", label: "Quando", type: "date" as const }] };
+      expect(codes([withDate, mk({ fields: [{ key: "budget", value: "{{sintesi}}" }] }), rec({ decision: "{{x.titolo}}" })])).toContain("claude_in_decision");
+      expect(codes([withDate, mk({ startDate: { from: "quando", days: 0 } }), rec({ decision: "{{x.titolo}}" })])).toContain("claude_in_decision");
+      expect(codes([withDate, mk({ dueDate: { from: "quando", days: 2 } }), rec({ decision: "{{x.titolo}}" })])).toContain("claude_in_decision");
+    });
+
+    // Review della #227, 1: tutti i «chiedi» scrivono `decisione`; conta l'ultimo prima del passo.
+    describe("`decisione` è quella dell'ultimo «chiedi» prima del passo", () => {
+      const fromClaude = { ...ask, id: "dA", question: "{{sintesi}}" } as Step;
+      const fixed = { ...ask, id: "dB" } as Step;
+      const cite = rec({ decision: "{{decisione.risposta}}" });
+
+      it("un «chiedi» fisso dopo quello di Claude: il registro è pulito", () => {
+        expect(codes([claude([]), fromClaude, fixed, cite])).not.toContain("claude_in_decision");
+      });
+
+      it("una task creata dalla risposta di Claude resta di Claude anche con un «chiedi» fisso dopo", () => {
+        const mkFromAnswer = mk({ title: "{{decisione.risposta}}" });
+        expect(codes([claude([]), fromClaude, mkFromAnswer, fixed, rec({ decision: "{{x.titolo}}" })])).toContain("claude_in_decision");
+      });
+
+      it("l'ordine inverso resta `claude_in_decision`", () => {
+        expect(codes([claude([]), fixed, fromClaude, cite])).toContain("claude_in_decision");
+      });
+
+      it("un «chiedi» di Claude in un ramo dopo quello fisso: può essere stato preso, conta", () => {
+        const branch: Step = { id: "co", kind: "condition", when: { left: { ref: "task.titolo" }, op: "is", right: { value: "X" } }, then: [fromClaude], else: [] };
+        expect(codes([claude([]), fixed, branch, cite])).toContain("claude_in_decision");
+      });
+
+      it("in un giro, un «chiedi» di Claude DOPO il passo conta (il giro prima)", () => {
+        const loop: Step = { id: "fe", kind: "forEach", list: "punti", as: "p", steps: [cite, fromClaude] };
+        expect(codes([claude([loop])])).toContain("claude_in_decision");
+      });
+
+      // Verifica avversaria della #227: un passo `claude` annidato in un ramo o
+      // in un giro prima del passo conta come quelli in vista.
+      const when = { left: { ref: "task.titolo" }, op: "is", right: { value: "X" } } as const;
+      const optC = { ...ask, id: "dC", options: ["{{sintesi}}", "No"] } as Step;
+      const repeat = (body: Step[]): Step => ({ id: "rp", kind: "repeatUntil", max: 3, until: when, steps: body, onLimit: [] }) as Step;
+
+      it("B1: un Claude e un «chiedi» con la sua opzione dentro un ramo", () => {
+        const branch: Step = { id: "co", kind: "condition", when, then: [claude([]), optC], else: [] };
+        expect(codes([fixed, branch, cite])).toContain("claude_in_decision");
+      });
+
+      it("B3: un Claude e un «chiedi» dentro un giro prima del passo", () => {
+        expect(codes([fixed, repeat([claude([]), optC]), cite])).toContain("claude_in_decision");
+      });
+
+      it("B4: il passo nel giro, prima del Claude e del «chiedi» (il giro prima)", () => {
+        expect(codes([fixed, repeat([cite, claude([]), optC])])).toContain("claude_in_decision");
+      });
+
+      it("D1: una task scritta con un testo di Claude e poi ritrovata da «trova task»", () => {
+        const noName = mk({ as: undefined, title: "{{sintesi}}" });
+        expect(codes([claude([]), noName, find, rec({ decision: "{{fase.titolo}}" })])).toContain("claude_in_decision");
+        const upd = { id: "u0", kind: "updateTask", taskKey: "task.id", fields: [{ key: "budget", value: "{{sintesi}}" }], approval: auto } as Step;
+        expect(codes([claude([]), upd, find, rec({ decision: "{{fase.titolo}}" })])).toContain("claude_in_decision");
+        // senza testi di Claude, la task trovata resta dei dati del database
+        expect(codes([claude([]), mk({ as: undefined, title: "{{task.titolo}}" }), find, rec({ decision: "{{fase.titolo}}" })])).not.toContain("claude_in_decision");
+      });
+    });
+
+    // Ritocco dopo la #225: una SCELTA di Claude non scrive dati di Claude, li
+    // rende non fidati: il testo del registro che li cita chiede l'approvazione.
+    describe("una scelta di Claude rende i dati non fidati, non di Claude", () => {
+      const c = claude([]) as Extract<Step, { kind: "claude" }>;
+      const picks = {
+        ...c,
+        fields: [...c.fields, { key: "chi", label: "Chi", type: "person" as const }, { key: "quale", label: "Quale", type: "text" as const }],
+      };
+      const all = (steps: Step[]) => validateFlow({ ...flow2, steps }, ctx);
+      const flagged = (steps: Step[]) => all(steps).filter((i) => i.code === "untrusted_target").map((i) => i.path);
+
+      it.each([
+        ["chi decide", { ...ask, who: { personRef: "chi" } }],
+        ["la task", { ...ask, taskKey: "quale" }],
+      ] as const)("«chiedi una decisione»: %s", (_, step) => {
+        const steps = [picks, step as Step, rec({ decision: "{{decisione.risposta}}" })];
+        expect(codes(steps)).not.toContain("claude_in_decision");
+        expect(flagged(steps)).toEqual(["2"]);
+        const approved = rec({ decision: "{{decisione.risposta}}", approval: { mode: "ask", who: { owner: true } } });
+        expect(codes([picks, step as Step, approved])).not.toContain("untrusted_target");
+      });
+
+      it("«crea task»: l'incaricato e il padre, anche a catena", () => {
+        const byAssignee = [picks, mk({ assignee: { personRef: "chi" } }), rec({ decision: "{{x.titolo}}" })];
+        expect(codes(byAssignee)).not.toContain("claude_in_decision");
+        expect(flagged(byAssignee)).toEqual(["2"]);
+        const chain = [picks, mk({ parentKey: "quale" }), mk({ id: "ct2", as: "y", parentKey: "x.id" }), rec({ context: "{{y.titolo}}" })];
+        expect(codes(chain)).not.toContain("claude_in_decision");
+        expect(flagged(chain)).toEqual(["3"]);
+      });
+
+      it("«trova task» in un traguardo scelto da Claude", () => {
+        const steps = [picks, { ...find, milestoneKey: "quale" } as Step, rec({ decision: "{{fase.titolo}}" })];
+        expect(flagged(steps)).toEqual(["2"]);
+      });
+
+      it("i dati scelti da Claude non sono «da fuori»: non li nasconde a chi guarda la run", () => {
+        expect(taintedKeys({ ...flow2, steps: [picks, { ...ask, who: { personRef: "chi" } } as Step] }, [])).not.toContain("decisione");
+      });
+
+      it("una task creata dalla risposta di un «chiedi» con chi decide di Claude chiede l'approvazione, anche con un «chiedi» fisso dopo", () => {
+        const byClaude = { ...ask, id: "dA", who: { personRef: "chi" } } as Step;
+        const steps = [picks, byClaude, mk({ title: "{{decisione.risposta}}" }), { ...ask, id: "dB" } as Step, rec({ decision: "{{x.titolo}}" })];
+        expect(flagged(steps)).toEqual(["4"]);
+        // …mentre `decisione` citata direttamente è quella del «chiedi» fisso.
+        expect(flagged([picks, byClaude, { ...ask, id: "dB" } as Step, rec({ decision: "{{decisione.risposta}}" })])).toEqual([]);
+      });
+
+      it("solo le scelte PRIMA del passo contano (review della #227, 2)", () => {
+        const later = { ...ask, id: "dC", who: { personRef: "chi" } } as Step;
+        const steps = [picks, ask, rec({ decision: "{{decisione.risposta}}" }), later];
+        expect(flagged(steps)).toEqual([]);
+        expect(codes(steps)).not.toContain("claude_in_decision");
+      });
+
+      it("P1 e P2: chi decide di Claude in un «chiedi» dentro un ramo o un giro", () => {
+        const when = { left: { ref: "task.titolo" }, op: "is", right: { value: "X" } } as const;
+        const byClaude = { ...ask, id: "dC", who: { personRef: "chi" } } as Step;
+        const cite = rec({ decision: "{{decisione.risposta}}" });
+        const branch: Step = { id: "co", kind: "condition", when, then: [picks, byClaude], else: [] };
+        expect(flagged([ask, branch, cite])).toEqual(["2"]);
+        const loop = { id: "rp", kind: "repeatUntil", max: 3, until: when, steps: [cite, picks, byClaude], onLimit: [] } as Step;
+        expect(flagged([ask, loop])).toEqual(["1/repeat[0]/0"]);
+      });
+
+      // Verifica della #227 (decisione dell'orchestratrice): le uscite di «trova
+      // task» sono SEMPRE non fidate — la task trovata può portare un testo
+      // scritto da fuori o da Claude in un'altra esecuzione o automazione.
+      describe("le uscite di «trova task» sono sempre non fidate", () => {
+        const email = { id: "e0", kind: "sendEmail", to: "{{task.assegnatario.email}}", subject: "x", body: "y", attachRefs: [], approval: auto } as Step;
+        const wait = { id: "w", kind: "wait", for: { replyTo: "e0", maxDays: 3 } } as Step;
+        const fromReply = mk({ as: undefined, title: "{{risposta.testo}}" });
+
+        it("un «trova task» semplice citato nel registro chiede l'approvazione", () => {
+          expect(flagged([find, rec({ decision: "{{fase.titolo}}" })])).toEqual(["1"]);
+          expect(codes([find, rec({ decision: "{{fase.titolo}}", approval: { mode: "ask", who: { owner: true } } })])).not.toContain("untrusted_target");
+        });
+
+        it("T1: una task creata dalla risposta a un'email e poi ritrovata, nel registro", () => {
+          expect(flagged([email, wait, fromReply, find, rec({ decision: "{{fase.titolo}}" })])).toEqual(["4"]);
+        });
+
+        it("T2: la stessa, nella domanda di un «chiedi»", () => {
+          expect(flagged([email, wait, fromReply, find, { ...ask, question: "Va bene {{fase.titolo}}?" } as Step])).toEqual(["4"]);
+        });
+
+        it("D3: la task col titolo di Claude creata DOPO (dall'esecuzione precedente)", () => {
+          const steps = [find, rec({ decision: "{{fase.titolo}}" }), claude([]), mk({ as: undefined, title: "{{sintesi}}" })];
+          expect(flagged(steps)).toEqual(["1"]);
+        });
+      });
+
+      it("chi decide dal flusso e testi fissi: niente da approvare", () => {
+        expect(flagged([picks, ask, rec({ decision: "{{decisione.risposta}}" })])).toEqual([]);
+      });
     });
 
     it("passato da «chiedi una decisione»: una domanda o un'opzione di Claude rende di Claude la risposta", () => {

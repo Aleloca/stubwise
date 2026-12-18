@@ -61,6 +61,13 @@ export const CHANGE_LOG_TYPES = [
   instance("api_key.webhook_updated", "api_keys.manage", "security"),
   instance("api_key.webhook_deleted", "api_keys.manage", "security"),
   instance("api_key.webhook_secret_rotated", "api_keys.manage", "security"),
+  // «Accedi con Stubwise» (fetta 6): le app OAuth. Mai il segreto né l'hash.
+  instance("oauth_app.created", "oauth_apps.manage", "security"),
+  instance("oauth_app.updated", "oauth_apps.manage", "security"),
+  instance("oauth_app.secret_regenerated", "oauth_apps.manage", "security"),
+  instance("oauth_app.disabled", "oauth_apps.manage", "security"),
+  instance("oauth_app.enabled", "oauth_apps.manage", "security"),
+  instance("oauth_app.tokens_revoked", "oauth_apps.manage", "security"),
   instance("department.created", "departments.manage", "departments"),
   instance("department.updated", "departments.manage", "departments"),
   instance("department.members_changed", "departments.manage", "departments"),
@@ -262,6 +269,14 @@ export const CHANGE_DATA_SCHEMAS: Record<ChangeLogKind, z.ZodType<ChangeData>> =
   "api_key.webhook_updated": withParams("key", "host"),
   "api_key.webhook_deleted": withParams("key", "host"),
   "api_key.webhook_secret_rotated": withParams("key", "host"),
+  // App OAuth (fetta 6): `object` è l'app (label = nome); i params dicono URL di
+  // ritorno e progetti, mai il segreto né l'hash.
+  "oauth_app.created": withParams("redirectUris", "projects"),
+  "oauth_app.updated": changeDataSchema,
+  "oauth_app.secret_regenerated": changeDataSchema,
+  "oauth_app.disabled": changeDataSchema,
+  "oauth_app.enabled": changeDataSchema,
+  "oauth_app.tokens_revoked": changeDataSchema,
   "department.created": changeDataSchema,
   "department.updated": changeDataSchema,
   "department.members_changed": withParams("added", "removed"),
@@ -438,6 +453,8 @@ const changeEntryBaseSchema = z.object({
    * vecchio, danno false.
    */
   viaClaudeCode: z.boolean().default(false),
+  /** «via <app>» (sviluppo prodotti, fetta 6): l'app esterna da cui l'ha fatto la persona; il nome derivato a lettura. */
+  viaApp: z.object({ id: z.uuid(), name: z.string() }).nullable().default(null),
   /**
    * Area 9, F7: la voce viene da un «Annulla», e questa è la voce che annulla
    * (stessa azione di Claude, stesso oggetto) — SOLO se chi guarda la legge;

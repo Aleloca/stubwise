@@ -114,3 +114,13 @@ Fetta 1 di «API pubbliche» (design
 - Tetto per chiave (`rate_limit_per_minute`, default 600): finestra fissa
   di 60 secondi, 429 `rate_limited` con `Retry-After`. **Limite accettato**:
   il conteggio è in memoria, per processo (registro dei rimandi).
+
+## Il token delle app esterne usa la stessa superficie (17 dic 2026)
+
+- Il token d'accesso di un'app OAuth («Accedi con Stubwise», sviluppo
+  prodotti, fetta 6; `docs/invariants/oauth.md`) chiama la stessa superficie
+  pubblica di una chiave (`isPublicRoute`), con il suo codice: 403
+  `oauth_not_allowed`. Il tetto per app riusa `api-key-rate-limit.ts`, con la
+  stessa chiave di finestra prefissata (`oauth:<app>`) e lo stesso limite
+  accettato (in memoria, per processo). Le rotte delle app (`/api/oauth-apps`)
+  sono interne `credentials`, come quelle delle chiavi.

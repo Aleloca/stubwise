@@ -1,4 +1,6 @@
 import { appRoute } from "@stubwise/shared";
+import { currentOAuthScope } from "@stubwise/db";
+import { runTitleReadableSql } from "../automations/runs.js";
 import {
   recordSearchHistoryBodySchema,
   searchHistoryItemSchema,
@@ -353,6 +355,8 @@ export async function searchRoutes(instance: FastifyInstance): Promise<void> {
           .where(
             and(
               eq(googleAccounts.userId, request.user!.id),
+              // «Accedi con Stubwise» (D10): col token di un'app la posta non c'è.
+              currentOAuthScope() !== null ? sql`false` : undefined,
               // Full-text OPPURE ILIKE su oggetto e mittente, e la seconda
               // metà non è ridondante: Postgres tokenizza un indirizzo come
               // UNA parola sola (`mario@acme.test`), quindi cercare «mario»
@@ -442,6 +446,7 @@ export async function searchRoutes(instance: FastifyInstance): Promise<void> {
         : request.user!.instancePermissions.has("automations.general.manage")
             ? or(projectAutomationScope, isNull(automations.projectId))
             : projectAutomationScope;
+      const titleReadable = runTitleReadableSql(request.user!.id);
       const [automationRows, runRows] = await Promise.all([
         app.db
           .select({ id: automations.id, code: automations.code, name: automations.name, status: automations.status })
@@ -460,10 +465,18 @@ export async function searchRoutes(instance: FastifyInstance): Promise<void> {
           .orderBy(sql`lower(${automations.name})`)
           .limit(PER_GROUP + 1),
         app.db
-          .select({ id: automationRuns.id, n: automationRuns.n, title: automationRuns.title, status: automationRuns.status, code: automations.code })
+          .select({
+            id: automationRuns.id,
+            n: automationRuns.n,
+            // La maschera di `runRowOf` (review #226): il titolo può portare l'oggetto di una mail.
+            title: sql<string>`case when ${titleReadable} then ${automationRuns.title} else ${automations.name} end`,
+            status: automationRuns.status,
+            code: automations.code,
+          })
           .from(automationRuns)
           .innerJoin(automations, eq(automations.id, automationRuns.automationId))
-          .where(and(automationScope, or(ilike(automationRuns.title, likePattern), ilike(sql`${automations.code} || ' #' || ${automationRuns.n}`, likePattern))))
+          // Sul titolo grezzo si cerca SOLO dove lo si legge: altrimenti l'oggetto di una mail si indovina per tentativi.
+          .where(and(automationScope, or(and(titleReadable, ilike(automationRuns.title, likePattern)), ilike(sql`${automations.code} || ' #' || ${automationRuns.n}`, likePattern))))
           .orderBy(desc(automationRuns.startedAt))
           .limit(PER_GROUP + 1),
       ]);

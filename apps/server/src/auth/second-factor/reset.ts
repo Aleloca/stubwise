@@ -3,6 +3,7 @@ import { personalAccessTokens, sessions, userBackupCodes, userPasskeys, users, u
 import { publishSecurityAlert } from "./alerts.js";
 import { recordSecurityEvent } from "./security-events.js";
 import { personObject, recordChange } from "../../services/change-log.js";
+import { revokeUserOAuthTokens } from "../../services/oauth-revoke.js";
 
 /**
  * Azzera il secondo fattore di `target` per conto di `actor`: app, passkey,
@@ -38,6 +39,8 @@ export async function resetSecondFactor(
     await tx.delete(userPasskeys).where(eq(userPasskeys.userId, target.id));
     await tx.delete(userBackupCodes).where(eq(userBackupCodes.userId, target.id));
     await tx.delete(sessions).where(eq(sessions.userId, target.id));
+    // «Accedi con Stubwise» (fetta 6): i token delle app esterne cadono (il consenso resta).
+    await revokeUserOAuthTokens(tx, target.id);
     // La riconferma dal desktop non sopravvive all'azzeramento (i token restano).
     await tx
       .update(personalAccessTokens)

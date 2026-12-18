@@ -570,6 +570,7 @@
                 "chat.general.manage",
                 "automations.general.manage",
                 "api_keys.manage",
+                "oauth_apps.manage",
                 "project.settings.manage",
                 "project.members.manage",
                 "tickets.view_all",
@@ -20308,6 +20309,12 @@
                 "api_key.webhook_updated",
                 "api_key.webhook_deleted",
                 "api_key.webhook_secret_rotated",
+                "oauth_app.created",
+                "oauth_app.updated",
+                "oauth_app.secret_regenerated",
+                "oauth_app.disabled",
+                "oauth_app.enabled",
+                "oauth_app.tokens_revoked",
                 "department.created",
                 "department.updated",
                 "department.members_changed",
@@ -20717,6 +20724,12 @@
                               "api_key.webhook_updated",
                               "api_key.webhook_deleted",
                               "api_key.webhook_secret_rotated",
+                              "oauth_app.created",
+                              "oauth_app.updated",
+                              "oauth_app.secret_regenerated",
+                              "oauth_app.disabled",
+                              "oauth_app.enabled",
+                              "oauth_app.tokens_revoked",
                               "department.created",
                               "department.updated",
                               "department.members_changed",
@@ -21052,6 +21065,12 @@
                                       "api_key.webhook_updated",
                                       "api_key.webhook_deleted",
                                       "api_key.webhook_secret_rotated",
+                                      "oauth_app.created",
+                                      "oauth_app.updated",
+                                      "oauth_app.secret_regenerated",
+                                      "oauth_app.disabled",
+                                      "oauth_app.enabled",
+                                      "oauth_app.tokens_revoked",
                                       "department.created",
                                       "department.updated",
                                       "department.members_changed",
@@ -21197,6 +21216,32 @@
                                     ],
                                     "default": null
                                   },
+                                  "viaApp": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "id": {
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                            "type": "string"
+                                          },
+                                          "name": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "default": null
+                                  },
                                   "viaClaudeCode": {
                                     "default": false,
                                     "type": "boolean"
@@ -21217,6 +21262,7 @@
                                   "projectArchived",
                                   "via",
                                   "viaClaudeCode",
+                                  "viaApp",
                                   "undoOf"
                                 ],
                                 "type": "object"
@@ -21234,6 +21280,32 @@
                                   "claude"
                                 ],
                                 "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          },
+                          "viaApp": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "id": {
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "type": "object"
                               },
                               {
                                 "type": "null"
@@ -21261,6 +21333,7 @@
                           "projectArchived",
                           "via",
                           "viaClaudeCode",
+                          "viaApp",
                           "undoOf",
                           "undoneEntry"
                         ],
@@ -37958,6 +38031,32 @@
                               }
                             ]
                           },
+                          "viaApp": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "id": {
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          },
                           "viaClaudeCode": {
                             "default": false,
                             "type": "boolean"
@@ -37972,7 +38071,8 @@
                           "field",
                           "from",
                           "to",
-                          "viaClaudeCode"
+                          "viaClaudeCode",
+                          "viaApp"
                         ],
                         "type": "object"
                       },
@@ -58139,6 +58239,12 @@
                 "api_key.webhook_updated",
                 "api_key.webhook_deleted",
                 "api_key.webhook_secret_rotated",
+                "oauth_app.created",
+                "oauth_app.updated",
+                "oauth_app.secret_regenerated",
+                "oauth_app.disabled",
+                "oauth_app.enabled",
+                "oauth_app.tokens_revoked",
                 "department.created",
                 "department.updated",
                 "department.members_changed",
@@ -58538,6 +58644,12 @@
                               "api_key.webhook_updated",
                               "api_key.webhook_deleted",
                               "api_key.webhook_secret_rotated",
+                              "oauth_app.created",
+                              "oauth_app.updated",
+                              "oauth_app.secret_regenerated",
+                              "oauth_app.disabled",
+                              "oauth_app.enabled",
+                              "oauth_app.tokens_revoked",
                               "department.created",
                               "department.updated",
                               "department.members_changed",
@@ -58873,6 +58985,12 @@
                                       "api_key.webhook_updated",
                                       "api_key.webhook_deleted",
                                       "api_key.webhook_secret_rotated",
+                                      "oauth_app.created",
+                                      "oauth_app.updated",
+                                      "oauth_app.secret_regenerated",
+                                      "oauth_app.disabled",
+                                      "oauth_app.enabled",
+                                      "oauth_app.tokens_revoked",
                                       "department.created",
                                       "department.updated",
                                       "department.members_changed",
@@ -59018,6 +59136,32 @@
                                     ],
                                     "default": null
                                   },
+                                  "viaApp": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "id": {
+                                            "format": "uuid",
+                                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                            "type": "string"
+                                          },
+                                          "name": {
+                                            "type": "string"
+                                          }
+                                        },
+                                        "required": [
+                                          "id",
+                                          "name"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "default": null
+                                  },
                                   "viaClaudeCode": {
                                     "default": false,
                                     "type": "boolean"
@@ -59038,6 +59182,7 @@
                                   "projectArchived",
                                   "via",
                                   "viaClaudeCode",
+                                  "viaApp",
                                   "undoOf"
                                 ],
                                 "type": "object"
@@ -59055,6 +59200,32 @@
                                   "claude"
                                 ],
                                 "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          },
+                          "viaApp": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "id": {
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "name"
+                                ],
+                                "type": "object"
                               },
                               {
                                 "type": "null"
@@ -59082,6 +59253,7 @@
                           "projectArchived",
                           "via",
                           "viaClaudeCode",
+                          "viaApp",
                           "undoOf",
                           "undoneEntry"
                         ],
@@ -61233,6 +61405,32 @@
                       "title": {
                         "type": "string"
                       },
+                      "viaApp": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
                       "viaClaudeCode": {
                         "default": false,
                         "type": "boolean"
@@ -61252,7 +61450,8 @@
                       "decidedAt",
                       "supersededById",
                       "createdAt",
-                      "viaClaudeCode"
+                      "viaClaudeCode",
+                      "viaApp"
                     ],
                     "type": "object"
                   },
@@ -61552,6 +61751,32 @@
                     "title": {
                       "type": "string"
                     },
+                    "viaApp": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "id": {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
                     "viaClaudeCode": {
                       "default": false,
                       "type": "boolean"
@@ -61571,7 +61796,8 @@
                     "decidedAt",
                     "supersededById",
                     "createdAt",
-                    "viaClaudeCode"
+                    "viaClaudeCode",
+                    "viaApp"
                   ],
                   "type": "object"
                 }
@@ -61932,6 +62158,32 @@
                     "title": {
                       "type": "string"
                     },
+                    "viaApp": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "id": {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
                     "viaClaudeCode": {
                       "default": false,
                       "type": "boolean"
@@ -61951,7 +62203,8 @@
                     "decidedAt",
                     "supersededById",
                     "createdAt",
-                    "viaClaudeCode"
+                    "viaClaudeCode",
+                    "viaApp"
                   ],
                   "type": "object"
                 }
@@ -119258,6 +119511,32 @@
                           }
                         ]
                       },
+                      "viaApp": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
                       "viaClaude": {
                         "default": false,
                         "type": "boolean"
@@ -119301,7 +119580,8 @@
                       "viaClaude",
                       "viaClaudeActionId",
                       "viaClaudeRequesterId",
-                      "viaClaudeCode"
+                      "viaClaudeCode",
+                      "viaApp"
                     ],
                     "type": "object"
                   },

@@ -66,6 +66,8 @@ describe("parità delle chiavi en/it", () => {
         // API pubbliche, fetta 1: «Chiave <nome>».
         "people",
         "apiKeys",
+        // «Accedi con Stubwise» (sviluppo prodotti, fetta 6): le app OAuth.
+        "oauthApps",
         "releases",
         "servers",
         "support",

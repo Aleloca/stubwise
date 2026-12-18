@@ -624,6 +624,8 @@ export interface DecisionLogEntry {
   automation?: { code: string; runNumber: number } | null;
   /** Cosa comporta (la voce di un'automazione lo può dire). */
   consequences?: string | null;
+  /** «Accedi con Stubwise» (fetta 6): l'app esterna da cui l'ha fatto la persona («via <app>»). Assente altrove. */
+  viaApp?: { id: string; name: string };
 }
 
 /** Il report giornaliero di un progetto: narrativa generata, come il brief. */
@@ -773,6 +775,8 @@ export interface ActivityEntry {
    * server più vecchio.
    */
   viaClaudeCode?: boolean;
+  /** «Accedi con Stubwise» (fetta 6): l'app esterna da cui l'ha fatto la persona («via <app>»). Assente altrove. */
+  viaApp?: { id: string; name: string };
   /**
    * Chiusure automatiche (design §5): un cambio di stato scritto da una
    * chiusura (`closed`) o da «Riapri» (`reopened`), col motivo — la fonte,

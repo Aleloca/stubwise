@@ -121,6 +121,11 @@ export const REAUTH_REQUIRED: ReadonlySet<ApiFnName> = new Set<ApiFnName>([
   "instance.deleteWebhook",
   // API pubbliche, fetta 1: creare e rigenerare una chiave consegnano il segreto.
   "instance.createApiKey",
+  // «Accedi con Stubwise» (fetta 6). Il consenso (`me.decideOAuthAuthorize`) la chiede solo la prima volta: lo decide la funzione.
+  "instance.createOAuthApp",
+  "instance.updateOAuthApp",
+  "instance.regenerateOAuthAppSecret",
+  "instance.revokeOAuthAppForAll",
   "instance.regenerateApiKey",
   // Fetta 3: crea e rigenera consegnano il segreto; cambiare l'URL di un webhook (solo quello).
   "instance.createKeyWebhook",

@@ -12,7 +12,7 @@ import {
   recordSecurityEvent,
   toSecurityEventView,
 } from "../auth/second-factor/security-events.js";
-import { gitIdentities, projectAccess, users } from "@stubwise/db";
+import { gitIdentities, inOAuthScopeSql, projectAccess, users } from "@stubwise/db";
 import { apiError } from "../errors.js";
 import { publicUrlOrUndefined } from "../ingest/shared.js";
 import { securityEventsResponseSchema, updateInstanceRoleSchema } from "@stubwise/shared";
@@ -88,6 +88,8 @@ export async function userRoutes(instance: FastifyInstance): Promise<void> {
               inner join ${projectAccess} mine on mine.project_id = theirs.project_id
               -- Le righe delle chiavi API (0259) non sono persone.
               where theirs.user_id = ${users.id} and mine.user_id = ${me.id} and theirs.source <> 'api_key'
+              -- «Accedi con Stubwise» (fetta 6): col token di un'app, solo i progetti dello scope.
+              and ${inOAuthScopeSql(sql`mine.project_id`, sql`mine.user_id`)}
             )
           )`;
       const rows = await app.db

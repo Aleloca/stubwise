@@ -1564,6 +1564,200 @@
     "changes": [
       {
         "kind": "added",
+        "where": "GET /api/access/who-can param:query:permission:$=enum:\"oauth_apps.manage\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"oauth_app.created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"oauth_app.disabled\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"oauth_app.enabled\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"oauth_app.secret_regenerated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"oauth_app.tokens_revoked\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].type=enum:\"oauth_app.updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"oauth_app.created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"oauth_app.disabled\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"oauth_app.enabled\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"oauth_app.secret_regenerated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"oauth_app.tokens_revoked\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.type=enum:\"oauth_app.updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].undoneEntry.viaApp"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log 200:entries[].viaApp"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"oauth_app.created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"oauth_app.disabled\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"oauth_app.enabled\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"oauth_app.secret_regenerated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"oauth_app.tokens_revoked\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/change-log param:query:type:$=enum:\"oauth_app.updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/milestones/{}/activity 200:entries[].viaApp"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"oauth_app.created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"oauth_app.disabled\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"oauth_app.enabled\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"oauth_app.secret_regenerated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"oauth_app.tokens_revoked\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].type=enum:\"oauth_app.updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"oauth_app.created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"oauth_app.disabled\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"oauth_app.enabled\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"oauth_app.secret_regenerated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"oauth_app.tokens_revoked\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.type=enum:\"oauth_app.updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].undoneEntry.viaApp"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log 200:entries[].viaApp"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"oauth_app.created\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"oauth_app.disabled\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"oauth_app.enabled\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"oauth_app.secret_regenerated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"oauth_app.tokens_revoked\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/change-log param:query:type:$=enum:\"oauth_app.updated\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/decisions 200:[].viaApp"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/{}/activity 200:[].viaApp"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/projects/{}/decisions/{} 200:viaApp"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/decisions 201:viaApp"
+      }
+    ],
+    "date": "2026-12-17",
+    "note": "Sign in with Stubwise: external apps registered by an instance admin act as a person through OAuth 2.0 (authorization code with PKCE, confidential clients only), only in the projects the app is allowed and the person consented to, without instance permissions. Entries written through such an app carry the new optional `viaApp` (`{ id, name }`, null otherwise) next to `viaClaudeCode` in task activity, decisions and the change log. New change log types `oauth_app.*` and the instance permission `oauth_apps.manage`. An app token gets 403 `oauth_not_allowed` on routes outside the public API."
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "where": "DELETE /api/projects/{}/milestones/{}/drive-folder"
+      },
+      {
+        "kind": "added",
         "where": "GET /api/change-log 200:entries[].type=enum:\"drive.folder_created\""
       },
       {
@@ -1633,6 +1827,38 @@
       {
         "kind": "added",
         "where": "GET /api/change-log param:query:type:$=enum:\"project.drive_settings_changed\""
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/drive/files 200:items[].folder.subfolder"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/drive/files/{} 200:folder.subfolder"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/drive/google/links 200:items[].milestoneId"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/drive/google/links 200:items[].milestoneName"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/drive/google/links 200:items[].viaServiceAccount"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/milestones 200:[].driveFolder"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/milestones/{} 200:driveFolder"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/pulses 200:items[].nextMilestone.driveFolder"
       },
       {
         "kind": "added",
@@ -1708,131 +1934,11 @@
       },
       {
         "kind": "added",
-        "where": "GET /api/settings/google-service-account"
-      }
-    ],
-    "date": "2026-12-17",
-    "note": ""
-  },
-  {
-    "changes": [
-      {
-        "kind": "added",
-        "where": "GET /api/projects/{}/drive/settings"
-      },
-      {
-        "kind": "added",
-        "where": "PUT /api/projects/{}/drive/settings"
-      }
-    ],
-    "date": "2026-12-17",
-    "note": ""
-  },
-  {
-    "changes": [
-      {
-        "kind": "added",
-        "where": "DELETE /api/projects/{}/milestones/{}/drive-folder"
-      },
-      {
-        "kind": "added",
-        "where": "GET /api/milestones 200:[].driveFolder"
-      },
-      {
-        "kind": "added",
-        "where": "GET /api/milestones/{} 200:driveFolder"
-      },
-      {
-        "kind": "added",
-        "where": "GET /api/projects/pulses 200:items[].nextMilestone.driveFolder"
-      },
-      {
-        "kind": "added",
-        "where": "PATCH /api/milestones/{} 200:driveFolder"
-      },
-      {
-        "kind": "added",
-        "where": "PATCH /api/milestones/{}/fields 200:driveFolder"
-      },
-      {
-        "kind": "added",
-        "where": "POST /api/milestones 201:driveFolder"
-      },
-      {
-        "kind": "added",
-        "where": "POST /api/milestones/{}/fields/confirm 200:driveFolder"
-      },
-      {
-        "kind": "added",
-        "where": "POST /api/milestones/{}/fields/discard 200:driveFolder"
-      },
-      {
-        "kind": "added",
-        "where": "POST /api/projects/{}/milestones/{}/drive-folder"
-      },
-      {
-        "kind": "added",
-        "where": "PUT /api/projects/{}/milestones/{}/drive-folder"
-      }
-    ],
-    "date": "2026-12-18",
-    "note": ""
-  },
-  {
-    "changes": [
-      {
-        "kind": "added",
-        "where": "GET /api/drive/files 200:items[].folder.subfolder"
-      },
-      {
-        "kind": "added",
-        "where": "GET /api/drive/files/{} 200:folder.subfolder"
-      },
-      {
-        "kind": "added",
         "where": "GET /api/projects/{}/drive/files 200:items[].folder.subfolder"
       },
       {
         "kind": "added",
         "where": "GET /api/projects/{}/drive/folders/contents 200:files[].folder.subfolder"
-      },
-      {
-        "kind": "added",
-        "where": "PATCH /api/drive/files/{} 200:file.folder.subfolder"
-      },
-      {
-        "kind": "added",
-        "where": "POST /api/drive/files/{}/retry 200:folder.subfolder"
-      },
-      {
-        "kind": "added",
-        "where": "POST /api/projects/{}/drive/files 201:file.folder.subfolder"
-      },
-      {
-        "kind": "added",
-        "where": "POST /api/projects/{}/drive/google/files 201:folder.subfolder"
-      },
-      {
-        "kind": "added",
-        "where": "PUT /api/drive/files/{}/hidden 200:folder.subfolder"
-      }
-    ],
-    "date": "2026-12-18",
-    "note": ""
-  },
-  {
-    "changes": [
-      {
-        "kind": "added",
-        "where": "GET /api/drive/google/links 200:items[].milestoneId"
-      },
-      {
-        "kind": "added",
-        "where": "GET /api/drive/google/links 200:items[].milestoneName"
-      },
-      {
-        "kind": "added",
-        "where": "GET /api/drive/google/links 200:items[].viaServiceAccount"
       },
       {
         "kind": "added",
@@ -1848,6 +1954,30 @@
       },
       {
         "kind": "added",
+        "where": "GET /api/projects/{}/drive/settings"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/settings/google-service-account"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/drive/files/{} 200:file.folder.subfolder"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/milestones/{} 200:driveFolder"
+      },
+      {
+        "kind": "added",
+        "where": "PATCH /api/milestones/{}/fields 200:driveFolder"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/drive/files/{}/retry 200:folder.subfolder"
+      },
+      {
+        "kind": "added",
         "where": "POST /api/drive/google/folders/{}/sync 200:milestoneId"
       },
       {
@@ -1860,6 +1990,26 @@
       },
       {
         "kind": "added",
+        "where": "POST /api/milestones 201:driveFolder"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/milestones/{}/fields/confirm 200:driveFolder"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/milestones/{}/fields/discard 200:driveFolder"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/drive/files 201:file.folder.subfolder"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/drive/google/files 201:folder.subfolder"
+      },
+      {
+        "kind": "added",
         "where": "POST /api/projects/{}/drive/google/folders 201:milestoneId"
       },
       {
@@ -1869,6 +2019,22 @@
       {
         "kind": "added",
         "where": "POST /api/projects/{}/drive/google/folders 201:viaServiceAccount"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/milestones/{}/drive-folder"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/drive/files/{}/hidden 200:folder.subfolder"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/drive/settings"
+      },
+      {
+        "kind": "added",
+        "where": "PUT /api/projects/{}/milestones/{}/drive-folder"
       }
     ],
     "date": "2026-12-18",

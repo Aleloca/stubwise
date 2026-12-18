@@ -52,6 +52,13 @@ export const ADMIN_CHANGE_TYPES: readonly ChangeType[] = [
   instance("api_key.webhook_updated", "api_keys.manage", "security"),
   instance("api_key.webhook_deleted", "api_keys.manage", "security"),
   instance("api_key.webhook_secret_rotated", "api_keys.manage", "security"),
+  // «Accedi con Stubwise» (fetta 6): le app OAuth.
+  instance("oauth_app.created", "oauth_apps.manage", "security"),
+  instance("oauth_app.updated", "oauth_apps.manage", "security"),
+  instance("oauth_app.secret_regenerated", "oauth_apps.manage", "security"),
+  instance("oauth_app.disabled", "oauth_apps.manage", "security"),
+  instance("oauth_app.enabled", "oauth_apps.manage", "security"),
+  instance("oauth_app.tokens_revoked", "oauth_apps.manage", "security"),
   instance("department.created", "departments.manage", "departments"),
   instance("department.updated", "departments.manage", "departments"),
   instance("department.members_changed", "departments.manage", "departments"),

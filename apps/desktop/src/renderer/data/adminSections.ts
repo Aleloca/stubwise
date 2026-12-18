@@ -48,6 +48,8 @@ const INSTANCE_WRITES = [
   "monitor.manage",
   // API pubbliche, fetta 1.
   "api_keys.manage",
+  // «Accedi con Stubwise» (fetta 6).
+  "oauth_apps.manage",
 ] as const;
 
 function sees(viewer: Viewer, section: AdminSection): boolean {
@@ -76,6 +78,9 @@ function sees(viewer: Viewer, section: AdminSection): boolean {
     case "api-keys":
       // API pubbliche, fetta 1: tutte le chiavi; quelle di un progetto stanno in Progetto → Settings.
       return can(viewer, "api_keys.manage");
+    case "oauth-apps":
+      // «Accedi con Stubwise» (fetta 6): le app esterne, solo con `oauth_apps.manage`.
+      return can(viewer, "oauth_apps.manage");
     case "servers":
       return can(viewer, "monitor.manage");
     case "repositories":

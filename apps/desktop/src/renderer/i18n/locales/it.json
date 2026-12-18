@@ -374,7 +374,8 @@
       "security": "Sicurezza",
       "tokens": "Token",
       "claude-code": "Claude Code",
-      "look": "Lingua e tema"
+      "look": "Lingua e tema",
+      "connected-apps": "App collegate"
     },
     "securityOff": "Spenta",
     "securityOffLabel": "La verifica in due passaggi è spenta",
@@ -628,7 +629,10 @@
           "reauth_desktop": "Identità confermata nell'app desktop",
           "vault_seal_added": "Sigillo della cassaforte aggiunto per una passkey",
           "vault_reveal_burst": "Molte password aperte in poco tempo",
-          "other": "Altro evento di sicurezza"
+          "other": "Altro evento di sicurezza",
+          "oauth_consent": "App esterna collegata",
+          "oauth_revoked": "App esterna scollegata",
+          "oauth_refresh_reuse": "App esterna disconnessa (accesso usato due volte)"
         }
       }
     },
@@ -701,6 +705,21 @@
       "addPasskey": "aggiungere una passkey",
       "removePasskey": "togliere la passkey «{{name}}»",
       "backupCodes": "generare codici di backup nuovi"
+    },
+    "connectedApps": {
+      "intro": "Le app esterne in cui entri col tuo account Stubwise. Agiscono come te, solo nei progetti indicati.",
+      "loadError": "Le app collegate non si sono caricate.",
+      "empty": "Nessuna app è collegata al tuo account.",
+      "projects": "Agisce come te in: {{projects}}",
+      "noProjects": "Nessun progetto che vedi",
+      "since": "Collegata il {{date}}",
+      "lastUsed": "ultimo uso {{when}}",
+      "neverUsed": "mai usata",
+      "disconnect": "Scollega",
+      "disconnectSure": "Scollega ora",
+      "disconnectFor": "Scollega {{name}}",
+      "disconnected": "{{name}} non può più agire per te.",
+      "disconnectFailed": "L'app non è stata scollegata."
     }
   },
   "common": {
@@ -2662,7 +2681,8 @@
       "supersededNone": "Nessuna, è ancora valida",
       "supersededSaved": "Registro decisioni aggiornato.",
       "supersededFailed": "Non è stato possibile cambiarla. Il registro è com'era.",
-      "byAutomation": "Registrata dall'automazione {{code}}"
+      "byAutomation": "Registrata dall'automazione {{code}}",
+      "viaApp": "{{name}} via {{app}}"
     }
   },
   "projects": {
@@ -7912,7 +7932,7 @@
       "limit": "Supera uno dei limiti di sicurezza",
       "department_cant_see": "Nessuno del reparto che avvisa vede il progetto",
       "not_available": "Non è ancora disponibile in questa app",
-      "untrusted_target": "Claude sceglie a chi va con un dato arrivato da fuori: deve chiedere l'approvazione",
+      "untrusted_target": "Usa un dato arrivato da fuori o scelto da Claude (per scegliere a chi o dove va, o in un testo del registro o di una domanda): deve chiedere l'approvazione",
       "project_only": "Tipo, azienda fissa e valori dei campi valgono solo nel progetto dell'automazione",
       "bad_name": "Il nome per i passi dopo non si può usare",
       "claude_in_decision": "Il registro decisioni non accetta dati scritti da Claude"
@@ -8872,7 +8892,7 @@
         "department_cant_see": "Nessuno del reparto vede il progetto",
         "departmentCantSee": "Nessuno di {{name}} vede {{code}}",
         "not_available": "In arrivo",
-        "untrusted_target": "Chiede prima: sceglie Claude a chi",
+        "untrusted_target": "Chiede prima: un dato da fuori o scelto da Claude",
         "project_only": "Solo in un progetto",
         "claude_in_decision": "Dati scritti da Claude",
         "bad_name": "Nome non valido"
@@ -9029,7 +9049,8 @@
           "unchanged": "Invariato",
           "assigneeKind": "Incaricato: invariato o uno nuovo",
           "change": "Cambia",
-          "updateNote": "I campi vuoti restano come sono. Una task bloccata da una aperta non si chiude."
+          "updateNote": "I campi vuoti restano come sono. Una task bloccata da una aperta non si chiude.",
+          "otherTypeField": "Un valore per «{{key}}», un campo non di questo tipo"
         },
         "driveFolder": {
           "milestone": "Traguardo",
@@ -9063,7 +9084,7 @@
         "role": "Un ruolo nel progetto",
         "owner": "Il proprietario (chi l'ha accesa)",
         "clientCheck": "Per il progetto del cliente, se lo vede si controlla quando l'esecuzione arriva qui.",
-        "untrusted": "Claude sceglie a chi va con un dato arrivato da fuori: per questo qualcuno lo approva prima."
+        "untrusted": "Il passo usa un dato arrivato da fuori o scelto da Claude: per questo qualcuno lo approva prima."
       },
       "claude": {
         "rule": "Claude sceglie solo una di queste uscite e compila questi campi. Non agisce mai da solo: le azioni sono i passi che aggiungi tu.",
@@ -11082,7 +11103,8 @@
       "managePlugins": "gestire i plugin",
       "viewInstanceStatus": "vedere lo stato dell'istanza",
       "deleteProjects": "eliminare progetti",
-      "manageApiKeys": "gestire le chiavi API su tutti i progetti"
+      "manageApiKeys": "gestire le chiavi API su tutti i progetti",
+      "manageOAuthApps": "gestire le app OAuth"
     },
     "groups": {
       "administration": "Amministrazione",
@@ -11434,6 +11456,45 @@
       "confirmBody": "La tua email di accesso diventerà {{email}}.",
       "confirm": "Conferma il cambio dell'email",
       "confirmingButton": "Conferma…"
+    },
+    "oauth": {
+      "invalid": {
+        "title": "Questo link d'accesso non è valido",
+        "lead": "Torna all'app e ricomincia."
+      },
+      "signInFirst": "Entra in Stubwise per continuare verso l'app.",
+      "reauthAction": "lasciare che {{app}} agisca come te",
+      "leaving": {
+        "title": "Si torna all'app…",
+        "lead": "Se non succede niente, torna all'app e riprova."
+      },
+      "failed": {
+        "title": "Stubwise non ha risposto",
+        "lead": "Torna all'app e riprova."
+      },
+      "rejected": {
+        "title": "Non puoi entrare in questa app",
+        "invalid_client": "Stubwise non conosce quest'app.",
+        "invalid_redirect_uri": "Quest'app non è registrata per tornare a quell'indirizzo.",
+        "app_disabled": "Un admin ha disattivato quest'app.",
+        "reauth_required": "Conferma che sei tu per far entrare l'app, poi riprova."
+      },
+      "consent": {
+        "title": "{{app}} vuole agire come te",
+        "lead": "Entrerà col tuo account Stubwise.",
+        "projects": "In questi progetti:",
+        "newProjects": "Ora chiede anche:",
+        "noProjects": "Nessun progetto che vedi.",
+        "new": "nuovo",
+        "can": "Lì potrà fare ciò che puoi fare tu; ciò che fa porterà il tuo nome e quello dell'app.",
+        "cannot": "Non potrà aprire la Cassaforte, cambiare le impostazioni dell'istanza né creare token.",
+        "returnsTo": "Tornerai su {{host}}.",
+        "failed": "Stubwise non l'ha consentito. Riprova.",
+        "nothingChanged": "Non è cambiato niente.",
+        "cancel": "Annulla",
+        "allow": "Consenti",
+        "allowing": "Consento…"
+      }
     }
   },
   "admin": {
@@ -11459,7 +11520,8 @@
       "servers": "Server",
       "repositories": "Repository",
       "status": "Stato dell'istanza",
-      "api-keys": "Chiavi API"
+      "api-keys": "Chiavi API",
+      "oauth-apps": "App OAuth"
     },
     "people": {
       "intro": "Tutte le persone di questa istanza: dove lavorano e cosa possono fare.",
@@ -13300,6 +13362,12 @@
         "label": "gestire le chiavi API",
         "hint": "Crea, modifica e revoca le chiavi API su tutti i progetti o con permessi d'istanza."
       }
+    },
+    "oauth_apps": {
+      "manage": {
+        "label": "gestire le app OAuth",
+        "hint": "Registrare le app esterne in cui si entra con Stubwise, e disattivarle o farne uscire tutti."
+      }
     }
   },
   "changelog": {
@@ -13532,6 +13600,14 @@
         "folder_created": "<actor>{{actor}}</actor> ha creato la cartella Google <object>{{object}}</object> per il traguardo {{milestone}} ($t(changelog.params.driveVia.{{via}})).",
         "folder_milestone_set": "<actor>{{actor}}</actor> ha legato la cartella Google <object>{{object}}</object> al traguardo {{milestone}}.",
         "folder_milestone_unset": "<actor>{{actor}}</actor> ha slegato la cartella Google <object>{{object}}</object> dal traguardo {{milestone}}."
+      },
+      "oauth_app": {
+        "created": "<actor>{{actor}}</actor> ha registrato l'app OAuth <object>{{object}}</object>.",
+        "updated": "<actor>{{actor}}</actor> ha modificato l'app OAuth <object>{{object}}</object>.",
+        "secret_regenerated": "<actor>{{actor}}</actor> ha rigenerato il segreto dell'app OAuth <object>{{object}}</object>.",
+        "disabled": "<actor>{{actor}}</actor> ha disattivato l'app OAuth <object>{{object}}</object>.",
+        "enabled": "<actor>{{actor}}</actor> ha riattivato l'app OAuth <object>{{object}}</object>.",
+        "tokens_revoked": "<actor>{{actor}}</actor> ha fatto uscire tutti dall'app OAuth <object>{{object}}</object>."
       }
     },
     "groups": {
@@ -13766,7 +13842,8 @@
       "undid": "Ha annullato: {{sentence}}",
       "filtersCleared": "Filtri tolti per mostrare la modifica.",
       "undoneGone": "Quella modifica non è più nel registro.",
-      "undoneFailed": "Non è stato possibile leggere le modifiche più vecchie. Riprova più tardi."
+      "undoneFailed": "Non è stato possibile leggere le modifiche più vecchie. Riprova più tardi.",
+      "app": "{{name}} via {{app}}"
     }
   },
   "usage": {
@@ -13943,7 +14020,8 @@
     "onBehalf": "Claude per conto di {{name}}",
     "viaClaudeCode": "{{name}} via Claude Code",
     "deletedTask": "{{name}} ha eliminato <code>{{code}}</code> «{{title}}»",
-    "deletedTaskConcealed": "Una task è stata eliminata"
+    "deletedTaskConcealed": "Una task è stata eliminata",
+    "viaApp": "{{name}} via {{app}}"
   },
   "productDocs": {
     "source": {
@@ -15448,5 +15526,63 @@
     "rowActions": "Azioni per {{name}}",
     "moveTo": "Sposta in",
     "moveToDay": "Sposta a"
+  },
+  "oauthApps": {
+    "title": "App OAuth",
+    "intro": "Le app esterne in cui le persone entrano col loro account Stubwise. Un'app agisce come la persona, solo nei progetti scelti qui e che la persona ha consentito; non riceve mai permessi d'istanza.",
+    "new": "Nuova app",
+    "loadError": "Le app non si sono caricate.",
+    "empty": "Ancora nessuna app.",
+    "disabled": "Disattivata",
+    "connected_one": "{{count}} persona collegata",
+    "connected_other": "{{count}} persone collegate",
+    "rate_one": "{{count}} richiesta al minuto",
+    "rate_other": "{{count}} richieste al minuto",
+    "createdBy": "Creata da {{name}} il {{date}}",
+    "edit": "Modifica",
+    "editLabel": "Modifica {{name}}",
+    "regenerate": "Nuovo segreto",
+    "secretLabel": "Nuovo segreto per {{name}}",
+    "enable": "Riattiva",
+    "disable": "Disattiva",
+    "enabledToast": "{{name}} è riattivata.",
+    "disabledToast": "{{name}} è disattivata: i suoi token smettono di funzionare.",
+    "signOut": "Fai uscire tutti",
+    "signOutLabel": "Fai uscire tutti da {{name}}",
+    "signOutTitle": "Far uscire tutti da {{name}}?",
+    "signOutBody": "Ogni persona collegata esce e deve consentire di nuovo l'app.",
+    "signOutAction": "far uscire tutti da {{name}}",
+    "signedOutToast": "Tutti sono usciti da {{name}}.",
+    "regenerateTitle": "Nuovo segreto per {{name}}?",
+    "regenerateBody": "Il segreto attuale smette subito di funzionare: all'app serve quello nuovo.",
+    "regenerateAction": "creare un nuovo segreto per {{name}}",
+    "editAction": "modificare {{name}}",
+    "createAction": "registrare un'app OAuth",
+    "dialog": {
+      "newTitle": "Nuova app OAuth",
+      "editTitle": "Modifica {{name}}",
+      "name": "Nome",
+      "redirectUris": "Indirizzi di ritorno",
+      "redirectHint": "Uno per riga, esattamente come li manda l'app. https, o http solo su localhost.",
+      "projects": "Progetti in cui l'app può agire",
+      "cancel": "Annulla",
+      "save": "Salva",
+      "create": "Crea",
+      "rate": "Richieste al minuto"
+    },
+    "secret": {
+      "title": "Segreto del client",
+      "usage": "Dallo all'app insieme al suo client ID {{clientId}}. Lo vedi solo ora."
+    },
+    "errors": {
+      "forbidden": "Non puoi gestire le app OAuth.",
+      "notFound": "L'app non c'è più, o un progetto non c'è.",
+      "name": "Dai un nome all'app (al massimo 80 caratteri).",
+      "nameTaken": "Un'app attiva ha già questo nome.",
+      "redirectUri": "Ogni indirizzo di ritorno dev'essere https (o http su localhost), senza frammento.",
+      "projects": "Scegli almeno un progetto.",
+      "failed": "Qualcosa è andato storto. Riprova.",
+      "rateLimit": "Il tetto va da 1 a 6000 richieste al minuto."
+    }
   }
 }

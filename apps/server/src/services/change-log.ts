@@ -1,6 +1,6 @@
 import { currentViaClient } from "../mcp/via-client.js";
 import { maskedUrl } from "./url-credentials.js";
-import { changeLog, users, type Db } from "@stubwise/db";
+import { changeLog, currentOAuthScope, users, type Db } from "@stubwise/db";
 import { sql } from "drizzle-orm";
 import { CHANGE_DATA_SCHEMAS, CHANGE_LOG_ALLOWED_KEY_NAMES, changeLogTypeOf, HIDDEN_IN_LOG, scrubChangeLogData, type ChangeData, type ChangeLogKind } from "@stubwise/shared";
 
@@ -64,6 +64,8 @@ export async function recordChange(tx: Tx | Db, entry: ChangeInput): Promise<str
     data,
     // D4 della parità MCP: «via Claude Code» anche fuori da una transazione (altrimenti lo dà il DEFAULT).
     ...(currentViaClient() ? { viaClient: currentViaClient() } : {}),
+    // «via <app>» (fetta 6): lo stesso, per il token di un'app esterna.
+    ...(currentOAuthScope() ? { viaOAuthAppId: currentOAuthScope()!.appId } : {}),
   }).returning({ id: changeLog.id });
   return row!.id;
 }

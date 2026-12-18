@@ -86,6 +86,8 @@ describe("intelaiatura: ogni voce col suo permesso", () => {
       "Storage",
       "Outgoing webhooks",
       "API keys",
+      // «Accedi con Stubwise» (sviluppo prodotti, fetta 6).
+      "OAuth apps",
       "Servers",
       "Repositories",
       "Instance status",

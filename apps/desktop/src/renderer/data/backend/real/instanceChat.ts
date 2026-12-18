@@ -14,6 +14,7 @@ import { liveAutomation } from "./automation";
 import { liveBudget } from "./budget";
 import { liveWebhooks } from "./webhooks";
 import { liveApiKeys } from "./apiKeys";
+import { liveOAuthApps } from "./oauth";
 import { liveApiKeyWebhooks } from "./apiKeyWebhooks";
 import { liveInstanceRepositories } from "./instanceRepositories";
 import { liveServerAnalysis } from "./serverAnalysis";
@@ -57,6 +58,8 @@ export const instance: typeof Fake.instance = partialNamespace<typeof Fake.insta
   ...liveServerAnalysis,
   // API pubbliche, fetta 1: le chiavi API.
   ...liveApiKeys,
+  // «Accedi con Stubwise» (fetta 6): le app esterne OAuth.
+  ...liveOAuthApps,
   // Fetta 3: i webhook delle chiavi.
   ...liveApiKeyWebhooks,
 });

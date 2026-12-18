@@ -75,6 +75,8 @@ export interface ChangeEntry {
    * server più vecchio.
    */
   viaClaudeCode?: boolean;
+  /** «Accedi con Stubwise» (fetta 6): l'app esterna da cui l'ha fatto la persona («via <app>»). Assente altrove. */
+  viaApp?: { id: string; name: string };
   /** Area 10a: l'azione di Claude che l'ha scritta (resta nel livello dati). */
   claudeActionId?: string;
   /** Area 10a: dentro un «Annulla», la voce dell'azione annullata sullo stesso oggetto. */

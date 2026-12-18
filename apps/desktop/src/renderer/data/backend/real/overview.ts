@@ -58,6 +58,8 @@ function toEntry(d: ProjectDecision): DecisionLogEntry {
     // Sviluppo prodotti, fetta 4.2 (D11): «registrata dall'automazione …».
     automation: d.automation ? { code: d.automation.code, runNumber: d.automation.runNumber } : null,
     ...(d.consequences ? { consequences: d.consequences } : {}),
+    // «via <app>» (fetta 6): solo se c'è.
+    ...(d.viaApp ? { viaApp: d.viaApp } : {}),
   };
 }
 

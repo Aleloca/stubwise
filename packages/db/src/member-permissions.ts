@@ -1,5 +1,37 @@
+import { PROJECT_PERMISSIONS } from "@stubwise/shared";
 import { sql, type AnyColumn, type SQL } from "drizzle-orm";
+import { inScopeProjects, lazySql, type OAuthScope } from "./oauth-scope.js";
 import { departmentMembers, departmentProjectPermissions, projectAccess, projectMemberPermissions, roles, users } from "./schema.js";
+
+/**
+ * «Accedi con Stubwise» (fetta 6, `oauth-scope.ts`): con il token di un'app la
+ * persona che agisce vede SOLO i progetti dello scope, e il full admin (che
+ * col token perde `instance.full_admin`) vi è membro implicito con tutti i
+ * permessi di progetto, lì e solo lì. Le righe di ogni ALTRA persona restano
+ * quelle di sempre. I pezzi sono pigri: si decidono quando la query si
+ * costruisce, cioè dentro la richiesta.
+ */
+const actorIsFullAdmin = (scope: OAuthScope, userId: SQL) =>
+  sql`(${userId} = ${scope.actorId}::uuid and exists (
+    select 1 from ${users} sa_u join ${roles} sa_r on sa_r.id = sa_u.instance_role_id
+    where sa_u.id = ${userId} and sa_r.permissions @> array['instance.full_admin']::text[]
+  ))`;
+/** `userId` è la persona dello scope e `projectId` è FUORI dallo scope. */
+const actorOutOfScope = (scope: OAuthScope, projectId: SQL, userId: SQL) =>
+  sql`(${userId} = ${scope.actorId}::uuid and not ${inScopeProjects(projectId, scope)})`;
+/**
+ * Fetta 6: per chi legge DIRETTAMENTE le righe della vista di una persona (i
+ * «miei progetti» di chi guarda): la riga `(projectId, userId)` resta solo se
+ * non è della persona dello scope fuori dallo scope. Senza scope è `true`.
+ */
+export function inOAuthScopeSql(projectId: AnyColumn | SQL, userId: AnyColumn | SQL): SQL<boolean> {
+  return sql<boolean>`${lazySql((scope) => (scope ? sql`not ${actorOutOfScope(scope, sql`${projectId}`, sql`${userId}`)}` : sql`true`))}`;
+}
+
+const ALL_PROJECT_PERMISSIONS = sql`array[${sql.join(
+  PROJECT_PERMISSIONS.map((p) => sql`${p}`),
+  sql`, `,
+)}]::text[]`;
 
 /**
  * Area 9, F1: i permessi di un membro nel SUO progetto come espressione SQL,
@@ -50,7 +82,16 @@ export function projectAccessPermissionsSql(projectId: AnyColumn | SQL, userId: 
   // select su una tabella sola Drizzle scrive le colonne senza qualificarle
   // (`"id"`), e dentro le sottoquery sotto un `"id"` nudo finirebbe su
   // un'altra tabella. Da `k` in giù si usano solo `k.pid` e `k.uid`.
-  return sql<string[] | null>`(select case when not exists (
+  const pid = sql`k.pid`;
+  const uid = sql`k.uid`;
+  // Fetta 6: fuori dallo scope null (come un non membro); il full admin dello
+  // scope ha tutti i permessi di progetto dentro.
+  const scoped = lazySql((scope) =>
+    scope
+      ? sql`case when ${actorOutOfScope(scope, pid, uid)} then 'out' when ${actorIsFullAdmin(scope, uid)} then 'admin' else 'base' end`
+      : sql`'base'`,
+  );
+  return sql<string[] | null>`(select case when ${scoped} = 'out' then null when ${scoped} = 'admin' then ${ALL_PROJECT_PERMISSIONS} when not exists (
     select 1 from ${projectAccess} pa_x join ${users} u_x on u_x.id = pa_x.user_id
     where pa_x.project_id = k.pid and pa_x.user_id = k.uid and (pa_x.source = 'member' or not u_x.is_agent)
   ) then null else coalesce((
@@ -70,6 +111,13 @@ export function projectAccessPermissionsSql(projectId: AnyColumn | SQL, userId: 
   ), '{}'::text[]) end from (select (${projectId})::uuid as pid, (${userId})::uuid as uid) k)`;
 }
 
+// La riga di `project_access` che conta per `k` (vedi {@link projectAccessSql}).
+const projectAccessRow = sql`exists (
+    select 1 from ${projectAccess} pa_e
+    join ${users} u_e on u_e.id = pa_e.user_id
+    where pa_e.project_id = k.pid and pa_e.user_id = k.uid and (pa_e.source = 'member' or not u_e.is_agent)
+  )`;
+
 /**
  * `userId` accede a `projectId` (è membro per una delle due vie della vista,
  * senza contare il full admin implicito). Per le WHERE di visibilità.
@@ -78,11 +126,16 @@ export function projectAccessPermissionsSql(projectId: AnyColumn | SQL, userId: 
  */
 export function projectAccessSql(projectId: AnyColumn | SQL, userId: AnyColumn | SQL): SQL<boolean> {
   // Gli stessi `k.pid`/`k.uid` di {@link projectAccessPermissionsSql}, per la stessa ragione.
+  // Fetta 6: fuori dallo scope no; dentro, il full admin dello scope sì anche
+  // senza una riga (la scorciatoia JS del full admin, col token, non scatta).
+  const scoped = lazySql((scope) =>
+    scope
+      ? sql`not ${actorOutOfScope(scope, sql`k.pid`, sql`k.uid`)} and (${projectAccessRow} or ${actorIsFullAdmin(scope, sql`k.uid`)})`
+      : projectAccessRow,
+  );
   return sql<boolean>`exists (
     select 1 from (select (${projectId})::uuid as pid, (${userId})::uuid as uid) k
-    join ${projectAccess} pa_e on pa_e.project_id = k.pid and pa_e.user_id = k.uid
-    join ${users} u_e on u_e.id = pa_e.user_id
-    where pa_e.source = 'member' or not u_e.is_agent
+    where ${scoped}
   )`;
 }
 
@@ -94,7 +147,7 @@ export function projectAccessSql(projectId: AnyColumn | SQL, userId: AnyColumn |
  */
 export const projectAccessRowCounts: SQL<boolean> = sql<boolean>`(${projectAccess.source} <> 'api_key' and (${projectAccess.source} = 'member' or not exists (
   select 1 from ${users} u_r where u_r.id = ${projectAccess.userId} and u_r.is_agent
-)))`;
+)) and ${lazySql((scope) => (scope ? sql`not ${actorOutOfScope(scope, sql`${projectAccess.projectId}`, sql`${projectAccess.userId}`)}` : sql`true`))})`;
 
 /**
  * Condizione SQL: l'utente `userId` (una colonna o un'espressione) ha
@@ -111,5 +164,6 @@ export function userIsFullAdmin(userId: AnyColumn | SQL): SQL {
     inner join ${roles} fa_r on fa_r.id = fa_u.instance_role_id
     where fa_u.id = ${userId}
       and fa_r.permissions @> array['instance.full_admin']::text[]
+      and ${lazySql((scope) => (scope ? sql`fa_u.id <> ${scope.actorId}::uuid` : sql`true`))}
   )`;
 }

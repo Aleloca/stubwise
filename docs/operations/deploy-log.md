@@ -10294,6 +10294,101 @@ deploy o di un rollback che la tocca.
   Le colonne nuove e i valori dell'enum restano: il server e il worker di
   prima li ignorano. I trigger della sveglia restano e, senza righe con
   `automation_run_id`, non scattano.
+
+- **«Sviluppo prodotti, fetta 6: Accedi con Stubwise» (17 dic 2026)**:
+  design §H di `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-17-sviluppo-prodotti-6-accedi-plan.md`, regole
+  `docs/invariants/oauth.md` (e le righe nuove di `second-factor.md`,
+  `api-keys.md`, `permissions.md`). OAuth 2.0 authorization code + PKCE per le
+  app esterne CONFIDENZIALI: un admin con `oauth_apps.manage` registra l'app
+  (Amministrazione → OAuth apps), la persona acconsente una volta
+  (`/#/oauth/authorize`), il token agisce come lei solo nei progetti dell'app che
+  ha consentito, senza permessi d'istanza. «via <app>» nella storia, nel
+  registro delle modifiche e nel registro decisioni. Preferenze → Connected
+  apps. Guida «Sign in with Stubwise» in `/guide`.
+
+  **Migrazione 0274** (additiva): tabelle `oauth_apps`, `oauth_app_projects`,
+  `oauth_grants`, `oauth_codes`, `oauth_tokens`; colonna
+  `via_oauth_app_id uuid` (DEFAULT dalla variabile di transazione, nessuna FK)
+  su `comments`, `ticket_events`, `decision_requests`, `project_decisions`,
+  `change_log`, `milestone_events`; `change_log_append_only` ridefinita con la
+  colonna nella tupla. Il `when` della 0274 è maggiore di quello della 0273
+  della fetta 4.2: se la 4.2 entra dopo, ricontrollarlo al merge. Nessuna env
+  (il bucket per IP dell'endpoint dei token, 120 al minuto, è un default di
+  codice). Nessun preset cambia: `oauth_apps.manage` l'ha il full admin, in
+  modo implicito.
+
+  **Ordine**: backup del DB, poi **`server`** (healthy, con la 0274 applicata:
+  `select count(*) from information_schema.tables where table_name =
+  'oauth_tokens';` deve dare 1), poi **`worker`** (rende le push dei due
+  avvisi nuovi, `oauth_app_connected` e `oauth_refresh_reuse`), poi
+  **`caddy`** (la pagina del consenso, le app collegate, l'amministrazione, la
+  guida, e il `Caddyfile`, che dentro l'immagine aggiunge `/oauth/authorize`
+  a `@backend`). Il token endpoint sta sotto `/api`, il consenso sotto `/#/`.
+  Verifica dopo il deploy: `curl -s -o /dev/null -w '%{http_code}'
+  "$PUBLIC_URL/oauth/authorize?client_id=x"` deve dare 302.
+
+  **Dopo**: l'admin registra l'app esterna e consegna `client_id` e segreto a
+  chi la gestisce; per il ponte, il PAT incollato resta possibile (senza
+  «via <app>»).
+
+  **Rollback**: discesa d'immagine di **server e caddy insieme**, alle immagini
+  `pre-226`; il worker può restare. Le app esterne smettono di entrare (un
+  `Bearer stw_oat_…` è 401 sul server di prima), le colonne
+  `via_oauth_app_id` e le tabelle nuove il server di prima le ignora, le voci
+  `oauth_app.*` del registro le filtra (legge solo i tipi che conosce), un
+  `security.alert` con un soggetto ignoto degrada al suo tipo. ⚠️ **Prima della
+  discesa, il registro di sicurezza**: il server di prima legge
+  `security_events.kind` con un enum chiuso, e i tipi nuovi mandano in 500
+  Preferenze → Security e la scheda di sicurezza di una persona. Si contano e
+  si tolgono (è un registro di sicurezza: annotarlo qui con la data):
+  ```sql
+  select kind, count(*) from security_events where kind in ('oauth_consent','oauth_revoked','oauth_refresh_reuse') group by kind;
+  delete from security_events where kind in ('oauth_consent','oauth_revoked','oauth_refresh_reuse');
+  ```
+  Se scende anche il worker, prima si aspetta che non ci siano push in coda
+  per i due avvisi nuovi (`select count(*) from notifications where kind =
+  'security.alert' and event->>'subject' in ('oauth_app_connected',
+  'oauth_refresh_reuse') and created_at > now() - interval '10 minutes';`).
+  ⚠️ **PRIMA della risalita sull'immagine nuova**: sul server di prima le
+  revoche (cambio e reset della password, azzeramento del secondo fattore,
+  disattivazione) non toccano i token OAuth, quindi si revocano tutti:
+  ```sql
+  update oauth_tokens set revoked_at = now() where revoked_at is null;
+  ```
+  Le persone rientrano nelle app senza rivedere il consenso, che resta (review
+  della #226, rilievo 5).
+
+- **«Sviluppo prodotti, fetta 4.2: i ritocchi della review» (18 dic 2026)**:
+  PR #227, regole `docs/invariants/automations.md` (sezione 4.2). Cosa
+  cambia, tutto nella validazione delle automazioni (`packages/shared`), che
+  il server applica alla pubblicazione e il costruttore mostra:
+  - «di Claude» (`claude_in_decision`, il flusso non si pubblica) sono solo i
+    TESTI che Claude scrive: titolo, descrizione, date e valori di «crea
+    task», domanda e opzioni di «chiedi una decisione». Una sua SCELTA (chi
+    decide, task, incaricato, padre, bloccanti, traguardo, azienda) rende i
+    dati non fidati: chi li cita nel registro o in una domanda chiede
+    l'approvazione (`untrusted_target`);
+  - il controllo guarda tutto ciò che può girare prima del passo (rami e
+    corpi dei giri interi), e per `decisione.*` citata direttamente l'ultimo
+    «chiedi»;
+  - le uscite di «trova task» sono SEMPRE non fidate: un testo letto dal
+    database (anche scritto da un'altra esecuzione o automazione) entra nel
+    registro o in una domanda solo con l'approvazione;
+  - «aggiorna task» mostra e fa togliere i valori dei campi che il tipo
+    della task non ha.
+
+  Nessuna migrazione, nessuna env, nessun changeset. Le automazioni GIÀ
+  pubblicate non si rivalidano: le regole nuove valgono alla prossima
+  pubblicazione.
+
+  **Ordine**: `server`, poi `caddy`. Il worker non cambia comportamento
+  (esegue il flusso pubblicato; l'approvazione è un'impostazione del passo),
+  ma si ribuilda alla prima occasione per tenere allineato `@stubwise/shared`.
+
+  **Rollback**: server e caddy alle immagini `pre-227`, insieme; nessuna
+  pulizia.
+
 - **«Sviluppo prodotti, fetta 5: Drive per traguardo e cartelle del service account» (18 dic 2026)**:
   Design §F di `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, piano
   `docs/plans/2026-12-18-sviluppo-prodotti-5-drive-plan.md`, regole

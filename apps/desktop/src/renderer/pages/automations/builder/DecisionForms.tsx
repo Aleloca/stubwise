@@ -276,6 +276,13 @@ export function UpdateTaskForm({ step, path, set, problems }: KindProps<"updateT
     (f, i, all) => f.type !== "table" && all.findIndex((x) => x.key === f.key) === i,
   );
   const withInit = (key: string, next: FieldInit | null): FieldInit[] => [...(step.fields ?? []).filter((x) => x.key !== key), ...(next ? [next] : [])];
+  // Review della #227: «non di questo tipo» solo col tipo NOTO e i campi caricati, e solo per
+  // la chiave di un campo vivo di un ALTRO tipo: un campo archiviato (in nessun elenco) o una
+  // tabella (nell'elenco di questo tipo) non si segnano da togliere.
+  const byType = b.projectRefs.fieldsByType;
+  const thisType = new Set((type ? (byType[type] ?? []) : []).map((f) => f.key));
+  const otherTypes = new Set(Object.entries(byType).flatMap(([id, fs]) => (id === type ? [] : fs.map((f) => f.key))));
+  const stray = type && Object.keys(byType).length > 0 ? (step.fields ?? []).filter((x) => !thisType.has(x.key) && otherTypes.has(x.key)) : [];
   return (
     <Section title={t("automations.builder.panel.what")}>
       <Field label={t("automations.builder.panel.decision.task")} required>
@@ -314,11 +321,21 @@ export function UpdateTaskForm({ step, path, set, problems }: KindProps<"updateT
       </Field>
       <DateRuleField label={t("automations.builder.panel.rich.start")} value={step.startDate ?? null} dateKeys={keys.dates} onChange={(startDate) => set({ startDate })} />
       <DateRuleField label={t("automations.builder.panel.rich.due")} value={step.dueDate ?? null} dateKeys={keys.dates} onChange={(dueDate) => set({ dueDate })} />
-      {fields.length > 0 && (
+      {(fields.length > 0 || stray.length > 0) && (
         <Field label={t("automations.builder.panel.rich.values")}>
           <div className="flex flex-col gap-2">
             {fields.map((f) => (
               <FieldInitRow key={f.key} field={f} path={path} value={(step.fields ?? []).find((x) => x.key === f.key) ?? null} onChange={(next) => set({ fields: withInit(f.key, next) })} />
+            ))}
+            {/* Ritocco dopo la #225: un valore di un campo che il tipo della task non ha
+                (scelto prima di cambiare task, o archiviato) si vede e si toglie. */}
+            {stray.map((x) => (
+              <div key={x.key} className="flex items-center justify-between gap-2 text-sm text-ink-muted">
+                <span>{t("automations.builder.panel.decision.otherTypeField", { key: x.key })}</span>
+                <button type="button" className="text-ink underline" onClick={() => set({ fields: withInit(x.key, null) })}>
+                  {t("automations.builder.panel.rich.remove")}
+                </button>
+              </div>
             ))}
           </div>
         </Field>

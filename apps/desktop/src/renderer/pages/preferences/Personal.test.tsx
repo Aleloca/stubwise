@@ -48,7 +48,7 @@ async function confirmItsYou(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe("cornice", () => {
-  it("la colonna ha le sei sezioni, senza segnaposto; «Off» accanto a Security solo per Sara", async () => {
+  it("la colonna ha le sette sezioni, senza segnaposto; «Off» accanto a Security solo per Sara", async () => {
     renderRoute("/preferences/account", GIULIA);
     expect(await heading("Account")).toBeVisible();
     expect(
@@ -60,6 +60,7 @@ describe("cornice", () => {
       "Account",
       "Security",
       "Tokens",
+      "Connected apps",
       "Claude Code",
       "Language & theme",
     ]);

@@ -923,6 +923,8 @@ export const projectDecisionSchema = z.object({
    * più (la voce resta «via automazione»). Additivo.
    */
   automation: decisionAutomationSchema.nullable().optional(),
+  /** «via <app>» (sviluppo prodotti, fetta 6): l'app esterna da cui l'ha fatto la persona; il nome derivato a lettura. */
+  viaApp: z.object({ id: z.uuid(), name: z.string() }).nullable().default(null),
 });
 export type ProjectDecision = z.infer<typeof projectDecisionSchema>;
 
