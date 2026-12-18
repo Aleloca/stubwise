@@ -1,6 +1,6 @@
 import { and, asc, count, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import type { InstancePermission } from "@stubwise/shared";
-import { projectAccess, projectAccessRowCounts, projects, projectTaskTypes, roles, tickets, userIsFullAdmin, users, type Db } from "@stubwise/db";
+import { projects, projectTaskTypes, roles, tickets, users, type Db } from "@stubwise/db";
 import type { CreateProjectTaskTypeInput, ProjectTaskType, TaskTypeReviewer, UpdateProjectTaskTypeInput } from "@stubwise/shared";
 import { isUniqueViolation } from "../routes/shared.js";
 import { projectPermissionsOfUser } from "@stubwise/notifications";
@@ -57,18 +57,8 @@ async function checkReviewer(db: Db | Tx, projectId: string, reviewer: TaskTypeR
       .from(users)
       .where(and(eq(users.id, reviewer.personId), isNull(users.deactivatedAt), eq(users.isAgent, false), eq(users.isApiKey, false)));
     if (!person) throw invalidReviewer();
-    // L'accesso: una riga che conta della vista, o un full admin (membro implicito di ogni progetto).
-    const [access] = await db
-      .select({ ok: sql<boolean>`true` })
-      .from(users)
-      .where(
-        and(
-          eq(users.id, reviewer.personId),
-          sql`(exists (select 1 from ${projectAccess} where ${projectAccess.projectId} = ${projectId} and ${projectAccess.userId} = ${reviewer.personId} and ${projectAccessRowCounts}) or ${userIsFullAdmin(users.id)})`,
-        ),
-      );
-    if (!access) throw invalidReviewer();
-    // Review della 4b (B1): chi rivede deve poter confermare le bozze.
+    // Review della 4b (B1): chi rivede deve poter CONFERMARE le bozze. I permessi effettivi
+    // (ruolo ∪ personali ∪ reparto; full admin compresi) dicono anche se vede il progetto.
     if ((await projectPermissionsOfUser(db, person.id, projectId))?.has("tickets.edit") !== true) throw invalidReviewer();
     return { reviewerUserId: person.id, reviewerRole: null };
   }

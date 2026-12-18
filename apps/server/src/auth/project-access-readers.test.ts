@@ -49,6 +49,8 @@ const READERS: Record<string, Mark> = {
   "packages/notifications/src/drive-folder-link.ts": { kind: "altre persone", why: "chi ha collegato una cartella di Google" },
   "packages/notifications/src/custom-field-writes.ts": { kind: "altre persone", why: "una persona scelta in un campo «persona» è del progetto" },
   "packages/notifications/src/inbox-visibility.ts": { kind: "fuori dal token", why: "la visibilità delle card dell'inbox, interna" },
+  // Sviluppo prodotti, fetta 4b: chi rivede un'analisi (worker; a ogni candidato i permessi effettivi).
+  "packages/notifications/src/analysis-reviewer.ts": { kind: "fuori dal token", why: "chi rivede un'analisi di Claude: lo risolve il worker, che non apre mai lo scope" },
   "packages/notifications/src/project-access.ts": { kind: "altre persone", why: "chi ha un permesso in un progetto (destinatari), con projectAccessRowCounts" },
   "packages/db/src/closures.ts": { kind: "altre persone", why: "il proprietario di una chiusura o di un'automazione, nel worker" },
 };
