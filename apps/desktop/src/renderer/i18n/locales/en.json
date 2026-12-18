@@ -15244,6 +15244,7 @@
       "reviewer": "Who reviews",
       "reviewerHint": "Who gets the task after the analysis. With a role: the first person with it, by name.",
       "reviewerAssigner": "Whoever assigned Claude",
+      "reviewerStale": "No longer valid: cannot confirm",
       "reviewerRoles": "A project role",
       "reviewerPeople": "A person",
       "rowAnalysis": "Claude: web analysis",

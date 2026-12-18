@@ -15244,6 +15244,7 @@
       "reviewer": "Chi rivede",
       "reviewerHint": "A chi va la task dopo l'analisi. Con un ruolo: la prima persona del ruolo, in ordine di nome.",
       "reviewerAssigner": "Chi ha assegnato Claude",
+      "reviewerStale": "Non più valido: non può confermare",
       "reviewerRoles": "Un ruolo del progetto",
       "reviewerPeople": "Una persona",
       "rowAnalysis": "Claude: analisi dal web",

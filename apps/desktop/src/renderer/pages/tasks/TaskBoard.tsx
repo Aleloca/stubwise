@@ -25,6 +25,7 @@ import {
   type MutableRefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { useCloseGuard } from "./closeGuard";
 import { TODAY } from "../../data/dates";
 import { useUpdateTask } from "../../data/queries";
 import type { StatusFamily, Task, TaskPatch } from "../../data/types";
@@ -321,6 +322,8 @@ export function TaskBoard({
   const { viewer } = useViewer();
   const toast = useToast();
   const update = useUpdateTask();
+  // Fetta 4b (review C3): chiudere con bozze di Claude da confermare chiede conferma anche qui.
+  const closeGuard = useCloseGuard();
   const columns = useColumns(ctx, projectId);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -413,10 +416,13 @@ export function TaskBoard({
         ? t("tasks.board.dropped", { code: task.code, column: columnName })
         : t("tasks.board.droppedLane", { code: task.code, column: columnName, lane: laneName }),
     );
-    update.mutate(
-      { id: task.id, patch },
-      // Sviluppo prodotti, fetta 2 (review della #220, D1): il blocco vero e gli altri rifiuti dicono il loro perché.
-      { onError: (error) => toast.error(blockRefusalText(t, error, task.code) ?? t("tasks.board.moveFailed", { code: task.code })) },
+    const target = patch.statusId ? ctx.statuses.find((s) => s.id === patch.statusId) : undefined;
+    closeGuard.guard([task], target, () =>
+      update.mutate(
+        { id: task.id, patch },
+        // Sviluppo prodotti, fetta 2 (review della #220, D1): il blocco vero e gli altri rifiuti dicono il loro perché.
+        { onError: (error) => toast.error(blockRefusalText(t, error, task.code) ?? t("tasks.board.moveFailed", { code: task.code })) },
+      ),
     );
   }
 
@@ -498,6 +504,8 @@ export function TaskBoard({
   const pickedTask = picked ? tasks.find((x) => x.id === picked.taskId) : undefined;
 
   return (
+    <>
+    {closeGuard.dialog}
     <DndContext
       sensors={sensors}
       collisionDetection={collision}
@@ -633,5 +641,6 @@ export function TaskBoard({
         )}
       </DragOverlay>
     </DndContext>
+    </>
   );
 }

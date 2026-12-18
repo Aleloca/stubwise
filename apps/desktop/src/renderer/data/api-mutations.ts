@@ -1,4 +1,6 @@
 import { entersGuardedFamily, linksHaveCycle, openBlockerOf, selfAndAncestors } from "../domain/blocks";
+import { simulateAnalysis } from "./projectSettings/analysisSim";
+import { CLAUDE_ID } from "./ids";
 import { isHiddenId, personMasker } from "./access/hidden";
 import { clientName, isLiveClientOf } from "./projectSettings/clientRefs";
 import { isLiveTaskTypeOf, taskTypeName } from "./projectSettings/taskTypeRefs";
@@ -776,7 +778,10 @@ export function commitAutomationLinks(me: string, task: Task, links: readonly { 
 /** La forma sincrona di `updateTask` (anche il catalogo di Claude, area 10a). */
 export function updateTaskAs(me: string, id: string, patch: TaskPatch): Task {
   const task = taskFor(me, id);
+  const before = task.assigneeId;
   commitTaskPatch(me, task, prepareTaskPatch(me, task, patch));
+  // Sviluppo prodotti, fetta 4b (review C4): Claude appena assegnato a una task «analisi» fa il suo lavoro.
+  if (patch.assigneeId === CLAUDE_ID && before !== CLAUDE_ID) simulateAnalysis(id, me, (who, taskId, p) => void updateTaskAs(who, taskId, p));
   return task;
 }
 

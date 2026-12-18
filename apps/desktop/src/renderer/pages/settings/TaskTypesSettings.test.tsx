@@ -95,6 +95,25 @@ describe("Settings → Task types", () => {
     expect(await within(list).findByRole("listitem", { name: "Brief" })).toHaveTextContent("Claude: web analysis");
   });
 
+  it("review C2: un revisore non più valido compare disattivato e non blocca il salvataggio; le scelte sono solo chi può confermare", async () => {
+    const user = userEvent.setup();
+    grantProjectRole("p-sara", "prj-mkx", "viewer");
+    const brief = state.projectTaskTypes.find((x) => x.id === "ptt-mkx-brief")!;
+    Object.assign(brief, { claudeWork: "analysis", reviewer: { personId: "p-sara" } });
+    const list = await open(LEAD);
+    await user.click(within(list).getByRole("button", { name: "Claude on Brief" }));
+    const dialog = await screen.findByRole("dialog", { name: "Claude on “Brief”" });
+    const select = within(dialog).getByLabelText("Who reviews") as HTMLSelectElement;
+    const stale = within(select).getByRole("option", { name: "No longer valid: cannot confirm" }) as HTMLOptionElement;
+    expect(stale.disabled).toBe(true);
+    expect(within(select).queryByRole("option", { name: /Sara/ })).toBeNull();
+    expect(within(select).queryByRole("option", { name: "Viewer" })).toBeNull();
+    await user.type(within(dialog).getByLabelText("Instructions for Claude"), "Prezzi medi.");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(brief).toMatchObject({ claudeInstructions: "Prezzi medi.", reviewer: { personId: "p-sara" } });
+  });
+
   it("un Developer li legge senza poterli cambiare", async () => {
     const list = await open(DEV);
     expect(names(list)).toEqual(["Brief", "Creative", "Media plan"]);
