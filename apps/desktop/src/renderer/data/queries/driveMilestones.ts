@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 import * as api from "@backend/api";
 // L'import circolare con `../queries` è innocuo: gli helper si usano solo
 // dentro le funzioni, mai al caricamento del modulo.
@@ -24,9 +25,28 @@ export function useGoogleServiceAccount() {
   });
 }
 
-/** Imposta la chiave (+R): la chiave sta negli argomenti, la cache delle mutazioni non la tiene. */
+/**
+ * Imposta la chiave (+R). La chiave sta negli argomenti: `secret` toglie la
+ * mutazione quando il dialogo si chiude, ma finché resta aperto (un rifiuto,
+ * la riconferma) la cache la terrebbe. Finita ogni chiamata, la mutazione
+ * con quella chiave esce subito dalla cache, riuscita o no.
+ */
 export function useSetGoogleServiceAccount() {
-  return useWrite((key: string) => api.instance.setGoogleServiceAccount(key), SERVICE_ACCOUNT_AREAS, { secret: true });
+  const client = useQueryClient();
+  const write = useWrite((key: string) => api.instance.setGoogleServiceAccount(key), SERVICE_ACCOUNT_AREAS, { secret: true });
+  const run = write.mutateAsync;
+  const mutateAsync = useCallback(
+    async (key: string) => {
+      try {
+        return await run(key);
+      } finally {
+        const cache = client.getMutationCache();
+        for (const m of cache.getAll()) if (m.state.variables === key) cache.remove(m);
+      }
+    },
+    [client, run],
+  );
+  return { ...write, mutateAsync };
 }
 
 /** Toglie la chiave (+R). */

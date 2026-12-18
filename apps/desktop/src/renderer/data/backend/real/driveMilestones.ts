@@ -28,6 +28,7 @@ type Any = any;
 const SETTINGS_CODES = new Set<DriveSettingsError>([
   "invalid_folder_link",
   "invalid_subfolders",
+  "parent_in_use",
   "service_account_missing",
   "token_failed",
   "parent_missing",

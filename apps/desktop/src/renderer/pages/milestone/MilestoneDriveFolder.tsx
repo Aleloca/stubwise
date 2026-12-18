@@ -48,13 +48,13 @@ export function MilestoneDriveFolderSection({
     t(`overview.milestones.page.folder.errors.${code}`, { defaultValue: t("overview.milestones.page.folder.errors.failed") });
 
   /** Una scrittura: il rifiuto in parole sotto la scheda, il successo con un avviso. */
-  async function run(call: () => Promise<{ ok: true } | { ok: false; error: MilestoneFolderError }>, done: string) {
+  async function run(call: () => Promise<{ ok: true; done?: string } | { ok: false; error: MilestoneFolderError }>, done: string) {
     setError(null);
     const r = await call().catch(() => null);
     if (!r) return setError(errorText("failed"));
     if (!r.ok) return setError(errorText(r.error));
     setMode("idle");
-    toast.show(done);
+    toast.show(r.done ?? done);
   }
 
   const projectId = milestone.projectId;
@@ -107,7 +107,14 @@ export function MilestoneDriveFolderSection({
               onClick={() =>
                 void run(async () => {
                   const r = await create.mutateAsync({ projectId, milestoneId: milestone.id });
-                  return r.ok ? { ok: true as const } : r;
+                  if (!r.ok) return r;
+                  // Il server risponde con la cartella che c'era già (`existing`): non è nata adesso.
+                  return {
+                    ok: true as const,
+                    done: r.existing
+                      ? t("overview.milestones.page.folder.alreadyThere", { name: r.folder.name })
+                      : t("overview.milestones.page.folder.created", { name: r.folder.name }),
+                  };
                 }, t("overview.milestones.page.folder.created", { name: milestone.name }))
               }
             >
@@ -122,6 +129,7 @@ export function MilestoneDriveFolderSection({
         {mode === "link" && (
           <LinkPicker
             projectId={projectId}
+            milestoneId={milestone.id}
             busy={busy}
             onCancel={() => setMode("idle")}
             onPick={(linkId, name) =>
@@ -152,14 +160,21 @@ export function MilestoneDriveFolderSection({
   );
 }
 
-/** «Link a project folder…»: una delle cartelle Google già collegate al progetto. */
+/**
+ * «Link a project folder…»: una delle cartelle Google già collegate al
+ * progetto. Una cartella già legata a un altro traguardo si vede col suo nome
+ * («Spring campaign»), e sceglierla chiede conferma: legarla qui la toglie a
+ * quel traguardo (una cartella per traguardo, D10).
+ */
 function LinkPicker({
   projectId,
+  milestoneId,
   busy,
   onPick,
   onCancel,
 }: {
   projectId: string;
+  milestoneId: string;
   busy: boolean;
   onPick: (linkId: string, name: string) => void;
   onCancel: () => void;
@@ -168,8 +183,11 @@ function LinkPicker({
   const id = useId();
   const links = useFolderLinks(projectId);
   const [choice, setChoice] = useState("");
+  const [confirming, setConfirming] = useState(false);
   const items = links.data ?? [];
   const picked = items.find((l) => l.id === choice);
+  // Il traguardo che la perderebbe (un altro di questo progetto), dalla lettura del server.
+  const takenFrom = picked?.milestoneId && picked.milestoneId !== milestoneId ? (picked.milestoneName ?? "") : null;
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-sm font-medium text-ink">
@@ -180,18 +198,47 @@ function LinkPicker({
       ) : items.length === 0 ? (
         <p className="text-sm text-ink-muted">{t("overview.milestones.page.folder.noProjectFolders")}</p>
       ) : (
-        <select id={id} value={choice} onChange={(e) => setChoice(e.target.value)} className={`${inputClass} max-w-[420px]`}>
+        <select
+          id={id}
+          value={choice}
+          onChange={(e) => {
+            setChoice(e.target.value);
+            setConfirming(false);
+          }}
+          className={`${inputClass} max-w-[420px]`}
+        >
           <option value="">{t("overview.milestones.page.folder.choose")}</option>
-          {items.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
+          {items
+            .filter((l) => l.milestoneId !== milestoneId)
+            .map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.milestoneId
+                  ? t("overview.milestones.page.folder.linkedTo", { name: l.name, milestone: l.milestoneName ?? "" })
+                  : l.name}
+              </option>
+            ))}
         </select>
       )}
+      {confirming && takenFrom !== null && picked && (
+        <p data-take-away role="alert" className="text-sm text-pretty text-ink">
+          {t("overview.milestones.page.folder.takeAway", { name: picked.name, milestone: takenFrom })}
+        </p>
+      )}
       <div className="flex gap-2">
-        <button type="button" className={smallPrimary} disabled={!picked || busy} onClick={() => picked && onPick(picked.id, picked.name)}>
-          {t("overview.milestones.page.folder.linkSubmit")}
+        <button
+          type="button"
+          className={smallPrimary}
+          disabled={!picked || busy}
+          onClick={() => {
+            if (!picked) return;
+            // Una cartella di un altro traguardo: prima la conferma, poi la si lega qui.
+            if (takenFrom !== null && !confirming) return setConfirming(true);
+            onPick(picked.id, picked.name);
+          }}
+        >
+          {confirming && takenFrom !== null
+            ? t("overview.milestones.page.folder.linkAnyway")
+            : t("overview.milestones.page.folder.linkSubmit")}
         </button>
         <button type="button" className={smallSecondary} onClick={onCancel}>
           {t("overview.milestones.page.folder.cancel")}

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setAppClientForTests } from "./client";
 import { liveDriveMilestones, liveServiceAccount } from "./driveMilestones";
 import { installFakeServer, PROJECT_ID } from "./fakeServer";
+import { folderLinkOf } from "./driveGoogle";
 import { toMilestone } from "./statuses";
 
 // Sviluppo prodotti, fetta 5 nella build app: il service account, la madre e il
@@ -85,6 +86,26 @@ describe("la cartella del traguardo nella build app", () => {
   ])("un %i `%s` resta il suo codice", async (status, code) => {
     installFakeServer({ [`POST ${folderPath}`]: { status, body: { code, message: "x" } } });
     expect(await liveDriveMilestones.createMilestoneFolder!(PROJECT_ID, MILESTONE_ID)).toEqual({ ok: false, error: code });
+  });
+
+  it("una cartella collegata dice il traguardo legato (nome compreso); un server di prima non lo dice", () => {
+    const base = { id: LINK_ID, projectId: PROJECT_ID, name: "Spring", googleFolderId: "abc", linkedAt: "2026-12-18T10:00:00.000Z" };
+    expect(folderLinkOf({ ...base, milestoneId: MILESTONE_ID, milestoneName: "Spring campaign", viaServiceAccount: true })).toMatchObject({
+      milestoneId: MILESTONE_ID,
+      milestoneName: "Spring campaign",
+      viaServiceAccount: true,
+    });
+    expect(folderLinkOf(base)).toMatchObject({ milestoneId: null, milestoneName: null, viaServiceAccount: false });
+  });
+
+  it("un `parent_in_use` del PUT delle impostazioni resta il suo codice", async () => {
+    installFakeServer({ [`PUT ${settingsPath}`]: { status: 409, body: { code: "parent_in_use", message: "x" } } });
+    expect(await liveDriveMilestones.updateProjectDriveSettings!(PROJECT_ID, { parentFolder: "x" })).toEqual({ ok: false, error: "parent_in_use" });
+  });
+
+  it("una creazione con la cartella già presente (200, `existing`)", async () => {
+    installFakeServer({ [`POST ${folderPath}`]: { status: 200, body: { folder: { ...folder, viaServiceAccount: false }, existing: true } } });
+    expect(await liveDriveMilestones.createMilestoneFolder!(PROJECT_ID, MILESTONE_ID)).toEqual({ ok: true, folder: { ...folder, viaServiceAccount: false }, existing: true });
   });
 
   it("il traguardo letto porta la cartella; uno di un server di prima no", () => {

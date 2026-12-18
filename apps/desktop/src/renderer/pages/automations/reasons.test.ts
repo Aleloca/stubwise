@@ -139,6 +139,8 @@ describe("la cartella Google del traguardo", () => {
     "creation_in_progress",
     "google_failed",
     "milestone_not_found",
+    "milestone_has_folder",
+    "parent_in_use",
   ];
 
   it("ogni codice delle rotte ha le sue parole, in inglese e in italiano", () => {

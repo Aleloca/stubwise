@@ -5,7 +5,7 @@ import { resetApi, setLatency } from "../../../data/api";
 import { state } from "../../../data/store";
 import { resetReauthForTest } from "../../../layout/useReauth";
 import { clearToasts } from "../../../tasks-ui/Toast";
-import { renderRoute } from "../../../test/renderRoute";
+import { lastQueryClient, renderRoute } from "../../../test/renderRoute";
 
 // Amministrazione → Google Workspace → Service account (sviluppo prodotti,
 // fetta 5, D5/D6): lo stato (email, quando, chi), «Set key…» con la chiave
@@ -41,6 +41,15 @@ async function confirmItsYou(user: ReturnType<typeof userEvent.setup>) {
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Confirm it's you" })).toBeNull());
 }
 
+/** Le variabili e i risultati di tutte le mutazioni della pagina, in testo. */
+const mutationsText = () =>
+  JSON.stringify(
+    lastQueryClient()
+      .getMutationCache()
+      .getAll()
+      .map((m) => [m.state.variables, m.state.data]),
+  );
+
 describe("Google Workspace → Service account", () => {
   it("impostato: email, il giorno e chi; come aggiungerlo al Drive condiviso, senza delega di dominio", async () => {
     renderRoute("/admin/google", ROBERTA);
@@ -67,6 +76,8 @@ describe("Google Workspace → Service account", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save key" }));
     expect(await within(dialog).findByText("This isn't the JSON key of a Google service account.")).toBeVisible();
     expect(screen.queryByRole("dialog", { name: "Confirm it's you" })).toBeNull();
+    // Col dialogo ancora aperto, la chiave rifiutata non resta nella cache delle mutazioni.
+    expect(mutationsText()).not.toContain("authorized_user");
     await user.clear(within(dialog).getByLabelText("JSON key"));
     await user.click(within(dialog).getByLabelText("JSON key"));
     await user.paste(KEY);
@@ -76,6 +87,7 @@ describe("Google Workspace → Service account", () => {
     expect(await within(s).findByText("drive-bot@acme-prod.iam.gserviceaccount.com")).toBeVisible();
     expect(state.serviceAccount as unknown).toMatchObject({ email: "drive-bot@acme-prod.iam.gserviceaccount.com" });
     expect(document.body.innerHTML).not.toContain("MIIBsecretbody");
+    expect(mutationsText()).not.toContain("MIIBsecretbody");
   });
 
   it("«Remove…»: la conferma dice cosa succede, poi la riconferma; la riga torna vuota", async () => {

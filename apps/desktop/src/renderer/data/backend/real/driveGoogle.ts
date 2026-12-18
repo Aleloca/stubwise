@@ -42,6 +42,10 @@ export function folderLinkOf(raw: unknown): FolderLinkView {
     lastSyncedAt: l.lastSyncedAt ?? null,
     fileCount: l.fileCount ?? 0,
     accessLost: l.accessLost === true,
+    // Sviluppo prodotti, fetta 5: il traguardo legato e chi l'ha creata (un server di prima non li dà).
+    milestoneId: l.milestoneId ?? null,
+    milestoneName: l.milestoneName ?? null,
+    viaServiceAccount: l.viaServiceAccount === true,
   };
   return { ...view, syncing: stillSyncing(view) };
 }

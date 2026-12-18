@@ -173,9 +173,10 @@ function ParentFolder({ project, settings, canEdit }: { project: Project; settin
             )}
           </div>
           <span className="text-xs text-ink-muted">{t("settings.drive.parent.linkHint")}</span>
-          {error && <ErrorLine>{error}</ErrorLine>}
         </form>
       )}
+      {/* Fuori dal campo: anche il rifiuto di «Remove» (senza il campo aperto) si vede. */}
+      {error && <ErrorLine>{error}</ErrorLine>}
     </section>
   );
 }

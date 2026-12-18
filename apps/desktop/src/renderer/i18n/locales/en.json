@@ -2533,7 +2533,11 @@
             "parent_not_folder": "The project's parent folder isn't a folder.",
             "parent_not_shared_drive": "The project's parent folder isn't in a shared drive.",
             "parent_unreachable": "The service account can't reach the project's parent folder any more."
-          }
+          },
+          "alreadyThere": "The milestone already had the folder “{{name}}”: nothing new was created.",
+          "linkedTo": "{{name}} (linked to {{milestone}})",
+          "takeAway": "“{{name}}” is linked to {{milestone}}: linking it here takes it away from {{milestone}}.",
+          "linkAnyway": "Link it here anyway"
         }
       }
     },
@@ -3925,7 +3929,8 @@
         "parent_missing": "That folder doesn't exist any more on Google.",
         "parent_not_folder": "That link isn't a folder.",
         "parent_not_shared_drive": "The parent folder must be in a shared drive, not in someone’s My Drive.",
-        "parent_unreachable": "The service account can’t reach that folder: add it to the shared drive as “Content manager”."
+        "parent_unreachable": "The service account can’t reach that folder: add it to the shared drive as “Content manager”.",
+        "parent_in_use": "That folder is already linked to a project, or is the parent folder of another project: choose a folder of its own."
       }
     }
   },
@@ -9610,7 +9615,9 @@
       "creation_in_progress": "the folder was already being created.",
       "google_failed": "Google didn't create it.",
       "milestone_not_found": "the milestone doesn't exist, or isn't in this project.",
-      "other": "something went wrong."
+      "other": "something went wrong.",
+      "milestone_has_folder": "the milestone already has a folder.",
+      "parent_in_use": "the project's parent folder is already used by a project."
     }
   },
   "alerts": {

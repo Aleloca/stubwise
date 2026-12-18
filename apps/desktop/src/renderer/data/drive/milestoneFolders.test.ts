@@ -110,6 +110,25 @@ describe("la madre e il modello del progetto", () => {
     expect(entries()).toHaveLength(0);
   });
 
+  it("una patch identica non riverifica la madre e non scrive il registro; la stessa madre non si riverifica nemmeno cambiando le sottocartelle", async () => {
+    // Senza service account una verifica fallirebbe: se passa, non è stata fatta.
+    state.serviceAccount = null;
+    expect(await drive.updateProjectDriveSettings(MKX, { parentFolder: "0AMkxSharedProjects2026", subfolders: ["Analysis", "Briefs", "Deliverables"] })).toMatchObject({ ok: true });
+    expect(entries()).toHaveLength(0);
+    expect(await drive.updateProjectDriveSettings(MKX, { parentFolder: "https://drive.google.com/drive/folders/0AMkxSharedProjects2026", subfolders: ["Analysis"] })).toMatchObject({
+      ok: true,
+      settings: { subfolders: ["Analysis"] },
+    });
+    expect(entries("project.drive_settings_changed")).toHaveLength(1);
+  });
+
+  it("`parent_in_use`: una cartella collegata a un progetto (qualunque) o la madre di un altro progetto", async () => {
+    expect(await drive.updateProjectDriveSettings(MKX, { parentFolder: "gfolder-aud-cliente" })).toEqual({ ok: false, error: "parent_in_use" });
+    state.projectDriveSettings.push({ projectId: AUD, parentFolderId: "0AStwSharedDeliveries01", parentFolderName: "STW – Deliveries", subfolders: [] });
+    expect(await drive.updateProjectDriveSettings(MKX, { parentFolder: "0AStwSharedDeliveries01" })).toEqual({ ok: false, error: "parent_in_use" });
+    expect(entries()).toHaveLength(0);
+  });
+
   it("senza service account la madre non si verifica: service_account_missing", async () => {
     state.serviceAccount = null;
     expect(await drive.updateProjectDriveSettings(MKX, { parentFolder: SHARED_LINK })).toEqual({ ok: false, error: "service_account_missing" });
@@ -149,8 +168,23 @@ describe("la cartella del traguardo", () => {
     expect(created.parentId).toBe("0AMkxSharedProjects2026");
     expect(state.serviceAccountFolders.filter((f) => f.parentId === link.googleFolderId).map((f) => f.name)).toEqual(["Analysis", "Briefs", "Deliverables"]);
     expect(entries("drive.folder_created")).toEqual([expect.objectContaining({ params: { via: "button", milestone: "Showroom event" } })]);
-    // Una per traguardo.
-    expect(await drive.createMilestoneFolder(MKX, SHOWROOM)).toEqual({ ok: false, error: "milestone_has_folder" });
+    // Una per traguardo: rifatta, risponde con quella che c'è (come il 200 del server), senza crearne un'altra.
+    const links = state.folderLinks.length;
+    expect(await drive.createMilestoneFolder(MKX, SHOWROOM)).toMatchObject({ ok: true, existing: true, folder: { linkId: link.id, viaServiceAccount: true } });
+    expect(state.folderLinks.length).toBe(links);
+    expect(entries("drive.folder_created")).toHaveLength(1);
+  });
+
+  it("su un traguardo con una cartella collegata a mano: `existing` con la sua `viaServiceAccount` vera (false)", async () => {
+    expect(await drive.createMilestoneFolder(MKX, SPRING)).toMatchObject({ ok: true, existing: true, folder: { linkId: "fl-mkx-primavera", viaServiceAccount: false } });
+    expect(entries("drive.folder_created")).toHaveLength(0);
+  });
+
+  it("le cartelle collegate dicono il traguardo a cui sono legate, col nome", async () => {
+    const links = await drive.listFolderLinks(MKX);
+    expect(links.find((l) => l.id === "fl-mkx-primavera")).toMatchObject({ milestoneId: SPRING, milestoneName: "Spring campaign", viaServiceAccount: false });
+    await drive.unsetMilestoneFolder(MKX, SPRING);
+    expect((await drive.listFolderLinks(MKX)).find((l) => l.id === "fl-mkx-primavera")).toMatchObject({ milestoneId: null, milestoneName: null });
   });
 
   it("senza madre `parent_not_set`; senza `drive.manage` forbidden; un traguardo d'altri not_found — e niente nasce", async () => {

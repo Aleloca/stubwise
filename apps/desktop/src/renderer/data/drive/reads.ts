@@ -12,6 +12,7 @@ import type {
   DriveSearchHit,
   DriveSearchResult,
   DriveSearchScope,
+  FolderLink,
   FolderLinkView,
   GoogleAccount,
   GoogleWorkspaceChoice,
@@ -147,6 +148,15 @@ export async function getDriveFile(ref: string): Promise<DriveFileDetail | null>
   };
 }
 
+/**
+ * Sviluppo prodotti, fetta 5: il traguardo a cui è legata una cartella, col
+ * nome (come il server); senza traguardo `null`.
+ */
+export function milestoneOfLink(l: FolderLink): { milestoneId: string | null; milestoneName: string | null; viaServiceAccount: boolean } {
+  const milestone = l.milestoneId ? state.milestones.find((m) => m.id === l.milestoneId) : undefined;
+  return { milestoneId: milestone?.id ?? null, milestoneName: milestone?.name ?? null, viaServiceAccount: l.viaServiceAccount === true };
+}
+
 /** Le cartelle collegate a un progetto, coi file (non nascosti) che portano. */
 export async function listFolderLinks(projectId: string): Promise<FolderLinkView[]> {
   const me = await gate("drive.listFolderLinks");
@@ -159,6 +169,7 @@ export async function listFolderLinks(projectId: string): Promise<FolderLinkView
       accessLost: state.driveFiles.some(
         (f) => f.folderLinkId === l.id && f.unavailable === "access_lost",
       ),
+      ...milestoneOfLink(l),
     }));
 }
 
@@ -176,6 +187,7 @@ export async function listMyFolderLinks(): Promise<FolderLinkView[]> {
       accessLost: state.driveFiles.some(
         (f) => f.folderLinkId === l.id && f.unavailable === "access_lost",
       ),
+      ...milestoneOfLink(l),
     }));
 }
 

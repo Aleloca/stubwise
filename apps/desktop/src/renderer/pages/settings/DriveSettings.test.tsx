@@ -60,6 +60,26 @@ describe("Progetto → Settings → Drive", () => {
     expect(settingsOf()?.parentFolderId).toBeNull();
   });
 
+  it("un rifiuto di «Remove» (col campo chiuso) si vede", async () => {
+    const user = userEvent.setup();
+    await open(LEAD);
+    await screen.findByText("MKX – Projects");
+    failNext("drive.updateProjectDriveSettings");
+    await user.click(screen.getByRole("button", { name: "Remove" }));
+    expect(await screen.findByText("Couldn't save. Try again.")).toBeVisible();
+    expect(settingsOf()?.parentFolderId).toBe("0AMkxSharedProjects2026");
+  });
+
+  it("una madre già collegata a un progetto: `parent_in_use` in parole", async () => {
+    const user = userEvent.setup();
+    await open(LEAD);
+    await user.click(await screen.findByRole("button", { name: "Change" }));
+    await user.type(screen.getByLabelText("Link of the parent folder"), "https://drive.google.com/drive/folders/gfolder-aud-cliente");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/That folder is already linked to a project/)).toBeVisible();
+    expect(settingsOf()?.parentFolderId).toBe("0AMkxSharedProjects2026");
+  });
+
   it("il modello: un doppione si ferma sul client sotto la sua riga; poi si salva", async () => {
     const user = userEvent.setup();
     await open(LEAD);

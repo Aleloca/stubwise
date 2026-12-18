@@ -73,14 +73,47 @@ describe("Traguardo → Cartella Google", () => {
     expect(linkOf(SHOWROOM)).toBeUndefined();
   });
 
-  it("«Link a project folder…»: una delle cartelle già collegate al progetto", async () => {
+  it("«Link a project folder…»: una cartella legata a un altro traguardo dice quale, chiede conferma, e quel traguardo la PERDE", async () => {
     const user = userEvent.setup();
+    const c = await card(SHOWROOM, LEAD);
+    await user.click(within(c).getByRole("button", { name: "Link a project folder…" }));
+    const select = await within(c).findByLabelText("A Google folder already linked to the project");
+    await user.selectOptions(select, "MKX – Campagna primavera (linked to Spring campaign)");
+    await user.click(within(c).getByRole("button", { name: "Link" }));
+    // Prima la conferma: niente è cambiato.
+    expect(within(c).getByRole("alert")).toHaveTextContent(
+      "“MKX – Campagna primavera” is linked to Spring campaign: linking it here takes it away from Spring campaign.",
+    );
+    expect(linkOf(SPRING)?.id).toBe("fl-mkx-primavera");
+    expect(linkOf(SHOWROOM)).toBeUndefined();
+    await user.click(within(c).getByRole("button", { name: "Link it here anyway" }));
+    await waitFor(() => expect(linkOf(SHOWROOM)?.id).toBe("fl-mkx-primavera"));
+    // L'altro traguardo l'ha persa.
+    expect(linkOf(SPRING)).toBeUndefined();
+    expect(await within(c).findByText("MKX – Campagna primavera")).toBeVisible();
+  });
+
+  it("«Link a project folder…»: una cartella senza traguardo si lega subito, senza conferma", async () => {
+    const user = userEvent.setup();
+    state.folderLinks.find((l) => l.id === "fl-mkx-primavera")!.milestoneId = null;
     const c = await card(SHOWROOM, LEAD);
     await user.click(within(c).getByRole("button", { name: "Link a project folder…" }));
     await user.selectOptions(await within(c).findByLabelText("A Google folder already linked to the project"), "MKX – Campagna primavera");
     await user.click(within(c).getByRole("button", { name: "Link" }));
     await waitFor(() => expect(linkOf(SHOWROOM)?.id).toBe("fl-mkx-primavera"));
-    expect(await within(c).findByText("MKX – Campagna primavera")).toBeVisible();
+    expect(within(c).queryByRole("alert")).toBeNull();
+  });
+
+  it("«Create Google folder» su un traguardo che nel frattempo ha avuto la cartella: lo dice, non «creata»", async () => {
+    const user = userEvent.setup();
+    const c = await card(SHOWROOM, LEAD);
+    const links = state.folderLinks.length;
+    // Qualcuno l'ha legata dopo che la pagina l'aveva letta.
+    state.folderLinks.find((l) => l.id === "fl-mkx-primavera")!.milestoneId = SHOWROOM;
+    await user.click(within(c).getByRole("button", { name: "Create Google folder" }));
+    expect(await screen.findByText("The milestone already had the folder “MKX – Campagna primavera”: nothing new was created.")).toBeInTheDocument();
+    expect(screen.queryByText(/Google folder “.*” created\./)).toBeNull();
+    expect(state.folderLinks.length).toBe(links);
   });
 
   it("«Move…»: la cartella va a un altro traguardo del progetto", async () => {

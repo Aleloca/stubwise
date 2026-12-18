@@ -17,7 +17,7 @@ import type {
 import { can, viewerFor, type Permission } from "../viewer";
 import { driveTypeOf, isOpenCounted, uniqueNameIn, UPLOAD_LIMIT_BYTES } from "./content";
 import { driveFolderById } from "./folderTree";
-import { driveRow } from "./reads";
+import { driveRow, milestoneOfLink } from "./reads";
 import {
   canSeeDriveProject,
   driveFileFor,
@@ -320,6 +320,7 @@ const linkView = (link: FolderLink): FolderLinkView => ({
   accessLost: state.driveFiles.some(
     (f) => f.folderLinkId === link.id && f.unavailable === "access_lost",
   ),
+  ...milestoneOfLink(link),
 });
 
 /**

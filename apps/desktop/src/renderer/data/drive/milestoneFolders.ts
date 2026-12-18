@@ -38,7 +38,15 @@ export type DriveParentErrorCode =
   | "parent_not_shared_drive"
   | "parent_unreachable";
 
-export type DriveSettingsError = "forbidden" | "not_found" | "invalid_folder_link" | "invalid_subfolders" | "failed" | DriveParentErrorCode;
+export type DriveSettingsError =
+  | "forbidden"
+  | "not_found"
+  | "invalid_folder_link"
+  | "invalid_subfolders"
+  /** La madre è una cartella già collegata a un progetto (qualunque), o la madre di un altro progetto. */
+  | "parent_in_use"
+  | "failed"
+  | DriveParentErrorCode;
 
 export type DriveSettingsResult =
   | { ok: true; settings: ProjectDriveSettingsView }
@@ -129,10 +137,19 @@ export async function updateProjectDriveSettings(
   } else if (patch.parentFolder !== undefined) {
     const id = parseDriveFolderLink(patch.parentFolder);
     if (!id) return { ok: false, error: "invalid_folder_link" };
-    const parent = checkParent(id);
-    if (!parent.ok) return { ok: false, error: parent.error };
-    next.parentFolderId = id;
-    next.parentFolderName = parent.folder.name;
+    // La stessa madre di prima non si riverifica (come il server): cambiare le
+    // sottocartelle non dipende da Google.
+    if (id !== current.parentFolderId) {
+      // Una cartella collegata a un progetto, o la madre di un altro, non fa da madre.
+      const inUse =
+        state.folderLinks.some((l) => l.googleFolderId === id) ||
+        state.projectDriveSettings.some((s) => s.projectId !== projectId && s.parentFolderId === id);
+      if (inUse) return { ok: false, error: "parent_in_use" };
+      const parent = checkParent(id);
+      if (!parent.ok) return { ok: false, error: parent.error };
+      next.parentFolderId = id;
+      next.parentFolderName = parent.folder.name;
+    }
   }
   const changed =
     next.parentFolderId !== current.parentFolderId ||
@@ -178,6 +195,12 @@ export function createMilestoneFolderAs(
   milestoneId: string,
   via: DriveCreationVia,
 ): MilestoneFolderResult<{ folder: MilestoneDriveFolder; existing: boolean }> {
+  // Come il server: un traguardo che ha già la cartella risponde con quella
+  // (`existing: true`, la sua `viaServiceAccount` vera), senza crearne un'altra.
+  const found = milestoneFor(me, projectId, milestoneId);
+  if ("refusal" in found) return found.refusal as MilestoneFolderResult<never>;
+  const existing = milestoneDriveFolderOf(found.milestone.id);
+  if (existing) return { ok: true, folder: existing, existing: true };
   const planned = planMilestoneFolderAs(me, projectId, milestoneId);
   if (!planned.ok) return planned;
   const { milestone, settings } = planned;

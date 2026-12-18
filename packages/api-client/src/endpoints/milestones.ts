@@ -68,10 +68,12 @@ export function createMilestonesEndpoints(request: ApiRequest) {
     },
     /**
      * Sviluppo prodotti, fetta 5: crea la cartella Google del traguardo col
-     * service account dell'istanza (`drive.manage`). `existing: true` = la
-     * cartella c'era già (una creazione rifatta). 409 `parent_not_set`,
-     * `milestone_has_folder`, `creation_in_progress` e quelli della madre;
-     * 502 `google_failed`, `token_failed`.
+     * service account dell'istanza (`drive.manage`). 201 con `existing:
+     * false` = creata adesso; 200 con `existing: true` = il traguardo aveva
+     * già una cartella (anche collegata a mano: `folder.viaServiceAccount` è
+     * quello vero) e non se ne crea un'altra. 409 `parent_not_set`,
+     * `creation_in_progress` e quelli della madre; 502 `google_failed`,
+     * `token_failed`.
      */
     createDriveFolder(projectId: string, milestoneId: string): Promise<Reader<{ folder: MilestoneDriveFolder; existing: boolean }>> {
       return request("POST", `/api/projects/${seg(projectId)}/milestones/${seg(milestoneId)}/drive-folder`, undefined, createdDriveFolderSchema);

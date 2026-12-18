@@ -2716,6 +2716,12 @@ export interface FolderLinkView extends FolderLink {
    * l'ha collegata è stato scollegato (non solo scaduto il collegamento).
    */
   accessLost: boolean;
+  /**
+   * Sviluppo prodotti, fetta 5: il nome del traguardo a cui è legata (con
+   * `milestoneId`); null o assente = nessuno. «Collega una cartella del
+   * progetto» lo dice prima di toglierla a quel traguardo.
+   */
+  milestoneName?: string | null;
 }
 
 /** Una cartella nel selettore di «Collega una cartella». */

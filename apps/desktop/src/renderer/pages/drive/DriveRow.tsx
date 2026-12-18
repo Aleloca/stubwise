@@ -48,7 +48,6 @@ export interface RowActions {
   onMove?: (row: DriveFileRow) => void;
 }
 
-/** La seconda linea: riassunto o stato del contenuto, in parole (mai solo colore). */
 /**
  * Sviluppo prodotti, fetta 5 (S7): un file di una sottocartella del modello di
  * una cartella creata dal service account si legge «Analysis / nome file».
@@ -63,6 +62,7 @@ function SubfolderPrefix({ row }: { row: DriveFileRow }) {
   );
 }
 
+/** La seconda linea: riassunto o stato del contenuto, in parole (mai solo colore). */
 function SecondLine({
   row,
   showFolder,
