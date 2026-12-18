@@ -1016,6 +1016,7 @@ export type ApiFnName =
   | "projectSettings.addProjectClientContact"
   | "projectSettings.removeProjectClientContact"
   | "projectSettings.listProjectTaskTypes"
+  | "projectSettings.listTaskTypeReviewerChoices"
   | "projectSettings.createProjectTaskType"
   | "projectSettings.updateProjectTaskType"
   | "projectSettings.archiveProjectTaskType"

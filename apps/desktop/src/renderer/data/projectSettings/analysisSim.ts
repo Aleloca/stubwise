@@ -15,13 +15,16 @@ import { newId, now, state } from "../store";
  * `reviewerFor`: una persona o un ruolo che può confermare, altrimenti chi ha
  * assegnato Claude).
  *
- * `update` è la scrittura della task del finto (`updateTaskAs`), passata da chi
- * chiama per non importare `api-mutations` (che importa questo modulo).
+ * `writeAsClaude` è la scrittura della task COME CLAUDE (stato e assegnatario,
+ * con la loro cronologia), passata da chi chiama per non importare
+ * `api-mutations` (che importa questo modulo). Come la fine del worker
+ * (`finishAnalysis`), l'attore del cambio di stato è Claude, non chi l'ha
+ * assegnato (verifica della review, C4).
  */
 export function simulateAnalysis(
   taskId: string,
   assignerId: string,
-  update: (me: string, id: string, patch: { statusId?: string; assigneeId?: string | null }) => void,
+  writeAsClaude: (id: string, patch: { statusId?: string; assigneeId?: string | null }) => void,
 ): boolean {
   const task = state.tasksById.get(taskId);
   if (!task || task.assigneeId !== CLAUDE_ID || !task.taskTypeId) return false;
@@ -55,7 +58,7 @@ export function simulateAnalysis(
 
   const actives = state.statuses.filter((s) => s.projectId === task.projectId && s.family === "active").sort((a, b) => a.order - b.order);
   const review = actives.find((s) => /review/i.test(s.name)) ?? actives.at(-1);
-  update(assignerId, taskId, { ...(review ? { statusId: review.id } : {}), assigneeId: reviewerFor(task.projectId, type.reviewer ?? null, assignerId) });
+  writeAsClaude(taskId, { ...(review ? { statusId: review.id } : {}), assigneeId: reviewerFor(task.projectId, type.reviewer ?? null, assignerId) });
   return true;
 }
 

@@ -190,6 +190,16 @@ function combineTaskTypes(results: { data?: Awaited<ReturnType<typeof api.projec
   return results.flatMap((r) => (r.data && r.data.ok ? r.data.items : []));
 }
 
+/** Chi può rivedere un'analisi di Claude (fetta 4b, C2): lo decide il server, la finestra lo legge. */
+export function useTaskTypeReviewerChoices(projectId: string) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: ["as", me, "projectTaskTypes", projectId, "reviewerChoices"] as const,
+    queryFn: () => api.projectSettings.listTaskTypeReviewerChoices(projectId),
+    enabled: projectId !== "",
+  });
+}
+
 export function useCreateProjectTaskType() {
   return useWrite(
     ({ projectId, name }: { projectId: string; name: string }) => api.projectSettings.createProjectTaskType(projectId, { name }),

@@ -565,6 +565,20 @@ interface Diff {
 
 const STORED_LINK_KINDS: StoredLinkKind[] = ["blocks", "relates", "parent"];
 
+/**
+ * La fine del lavoro di analisi nel finto (fetta 4b, verifica della review C4):
+ * stato e assegnatario scritti COME CLAUDE, con la loro cronologia, senza i
+ * permessi di una persona — come `finishAnalysis` del worker.
+ */
+function commitAsClaude(id: string, patch: { statusId?: string; assigneeId?: string | null }): void {
+  const task = state.tasksById.get(id);
+  if (!task) return;
+  const diffs: Diff[] = (["statusId", "assigneeId"] as const)
+    .filter((key) => patch[key] !== undefined && task[key] !== patch[key])
+    .map((key) => ({ key, from: task[key], to: patch[key] }));
+  commitTaskPatch(CLAUDE_ID, task, diffs);
+}
+
 /** Controlla chi può cambiare cosa e ricava i campi che cambiano davvero; non scrive. */
 function prepareTaskPatch(me: string, task: Task, patch: TaskPatch): Diff[] {
   const keys = (Object.keys(patch) as (keyof TaskPatch)[]).filter((k) => patch[k] !== undefined);
@@ -781,7 +795,7 @@ export function updateTaskAs(me: string, id: string, patch: TaskPatch): Task {
   const before = task.assigneeId;
   commitTaskPatch(me, task, prepareTaskPatch(me, task, patch));
   // Sviluppo prodotti, fetta 4b (review C4): Claude appena assegnato a una task «analisi» fa il suo lavoro.
-  if (patch.assigneeId === CLAUDE_ID && before !== CLAUDE_ID) simulateAnalysis(id, me, (who, taskId, p) => void updateTaskAs(who, taskId, p));
+  if (patch.assigneeId === CLAUDE_ID && before !== CLAUDE_ID) simulateAnalysis(id, me, commitAsClaude);
   return task;
 }
 

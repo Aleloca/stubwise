@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, asc, eq } from "drizzle-orm";
-import { changeLog, projects, projectTaskTypes, tickets, users } from "@stubwise/db";
+import { changeLog, projectMemberPermissions, projectMembers, projects, projectTaskTypes, roles, tickets, users } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { buildApp } from "../app.js";
 import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
@@ -227,6 +227,58 @@ describe("le impostazioni di Claude del tipo (fetta 4b)", () => {
       [{ setting: "reviewer", reviewerRole: "project_lead" }, null, null],
     ]);
     expect(JSON.stringify(log)).not.toContain("Prezzi");
+  });
+
+  it("verifica della review, C2: le scelte di «chi rivede» le decide il server coi permessi EFFETTIVI", async () => {
+    const [custom] = await t.db
+      .insert(roles)
+      .values({ name: `Confermano ${randomUUID().slice(0, 6)}`, scope: "project", permissions: ["project.view", "tickets.edit"] })
+      .returning({ id: roles.id, name: roles.name });
+    const [readOnly] = await t.db
+      .insert(roles)
+      .values({ name: `Leggono ${randomUUID().slice(0, 6)}`, scope: "project", permissions: ["project.view"] })
+      .returning({ id: roles.id });
+    // Chi ha il ruolo personalizzato, chi ha `tickets.edit` solo come permesso personale, chi solo legge.
+    const byRole = await createUserWithSession(app, `ruolo-${randomUUID().slice(0, 6)}@example.com`);
+    const granted = await createUserWithSession(app, `extra-${randomUUID().slice(0, 6)}@example.com`);
+    const reader = await createUserWithSession(app, `legge-${randomUUID().slice(0, 6)}@example.com`);
+    await t.db.insert(projectMembers).values([
+      { projectId, userId: byRole.id, roleId: custom!.id },
+      { projectId, userId: granted.id, roleId: readOnly!.id },
+      { projectId, userId: reader.id, roleId: readOnly!.id },
+    ]);
+    await t.db.insert(projectMemberPermissions).values({ projectId, userId: granted.id, permission: "tickets.edit" });
+
+    const res = await as(lead, "GET", `${base()}/reviewer-choices`);
+    expect(res.statusCode, res.body).toBe(200);
+    const choices = res.json() as { people: { id: string }[]; roles: { role: string; presetKey: string | null; name: string }[] };
+    const people = choices.people.map((p) => p.id);
+    // Il full admin, il ruolo personalizzato, il permesso personale: sì. Chi solo legge, Claude, chi è fuori: no.
+    for (const id of [adminId, byRole.id, granted.id, lead.id]) expect(people, id).toContain(id);
+    for (const id of [reader.id, (await agentUserId(t.db))!, outsider.id]) expect(people, id).not.toContain(id);
+    expect(choices.roles).toContainEqual({ role: custom!.id, presetKey: null, name: custom!.name });
+    expect(choices.roles.some((r) => r.role === readOnly!.id)).toBe(false);
+    expect(choices.roles.find((r) => r.presetKey === "project_lead")?.role).toBe("project_lead");
+    // Il server accetta ogni scelta che offre (la stessa regola).
+    const tt = (await create(lead, unique("Scelte"))) as WithClaude;
+    for (const reviewer of [{ personId: granted.id }, { personId: byRole.id }, { personId: adminId }, { role: custom!.id }]) {
+      expect((await patch(lead, tt.id, { reviewer })).statusCode, JSON.stringify(reviewer)).toBe(200);
+    }
+    // Leggerle è di chi gestisce il progetto.
+    expect((await as(dev, "GET", `${base()}/reviewer-choices`)).statusCode).toBe(403);
+  });
+
+  it("verifica della review, B2: un ruolo personalizzato entra nel registro col suo NOME, mai con l'id", async () => {
+    const [custom] = await t.db
+      .insert(roles)
+      .values({ name: `Revisori ${randomUUID().slice(0, 6)}`, scope: "project", permissions: ["project.view", "tickets.edit"] })
+      .returning({ id: roles.id, name: roles.name });
+    const tt = (await create(lead, unique("Ruolo"))) as WithClaude;
+    const res = await patch(lead, tt.id, { claudeWork: "analysis", reviewer: { role: custom!.id } });
+    expect(res.statusCode, res.body).toBe(200);
+    const log = (await logOf(tt.id)).filter((e) => e.type === "project.task_type_updated" && (e.data.params as { setting?: string }).setting === "reviewer");
+    expect(log.map((e) => e.data.params)).toEqual([{ setting: "reviewer", reviewerName: custom!.name }]);
+    expect(JSON.stringify(log)).not.toContain(custom!.id);
   });
 
   it("chi rivede: un full admin va bene; Claude, un disattivato, chi non vede il progetto, un ruolo che non c'è sono 400 `invalid_reviewer`", async () => {

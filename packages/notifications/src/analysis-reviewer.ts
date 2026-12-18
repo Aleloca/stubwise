@@ -1,6 +1,6 @@
-import { and, asc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { projectAccess, projectAccessRowCounts, projectTaskTypes, roles, userIsFullAdmin, users, type Db } from "@stubwise/db";
-import { projectPermissionsOfUser } from "./project-access.js";
+import { projectPermissionsOfUser, userIdsWithPermission } from "./project-access.js";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -75,4 +75,27 @@ async function firstHolderOfRole(db: Db | Tx, projectId: string, role: string): 
   // Il primo che può ancora confermare (un permesso tolto a lui personalmente lo salta).
   for (const r of rows) if (await eligible(db, projectId, r.id)) return r.id;
   return null;
+}
+
+/**
+ * Le scelte di «chi rivede» per un progetto (verifica della review della 4b, C2):
+ * la stessa regola di `checkReviewer` e di `reviewerFor`, in un posto. Le
+ * persone vere e attive con `tickets.edit` nei permessi EFFETTIVI del progetto
+ * (`userIdsWithPermission`: i full admin, chi lo ha dal ruolo, dai permessi
+ * personali o dal reparto), per nome; i ruoli di PROGETTO che contengono
+ * `tickets.edit`, preset e personalizzati, per nome.
+ */
+export async function reviewerChoices(
+  db: Db | Tx,
+  projectId: string,
+): Promise<{ people: { id: string; name: string }[]; roles: { role: string; presetKey: string | null; name: string }[] }> {
+  const ids = await userIdsWithPermission(db, "tickets.edit", projectId);
+  const name = sql<string>`coalesce(nullif(${users.displayName}, ''), ${users.email})`;
+  const people = ids.length === 0 ? [] : await db.select({ id: users.id, name }).from(users).where(and(inArray(users.id, ids), personOk)).orderBy(asc(name), asc(users.id));
+  const roleRows = await db
+    .select({ id: roles.id, presetKey: roles.presetKey, name: roles.name })
+    .from(roles)
+    .where(and(eq(roles.scope, "project"), sql`${roles.permissions} @> array['tickets.edit']::text[]`))
+    .orderBy(asc(roles.name), asc(roles.id));
+  return { people, roles: roleRows.map((r) => ({ role: r.presetKey ?? r.id, presetKey: r.presetKey, name: r.name })) };
 }

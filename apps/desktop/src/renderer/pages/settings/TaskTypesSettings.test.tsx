@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetApi, setLatency } from "../../data/api";
 import { state } from "../../data/store";
-import { grantProjectRole, resetViewerGrants } from "../../data/viewer";
+import { writeAccess } from "../../data/access/state";
+import { grantProjectPermission, grantProjectRole, resetViewerGrants } from "../../data/viewer";
 import { renderRoute } from "../../test/renderRoute";
 import { renderWithData } from "../../test/renderWithData";
 import { TaskTypeDialog } from "./TaskTypesSettings";
@@ -112,6 +113,28 @@ describe("Settings → Task types", () => {
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(brief).toMatchObject({ claudeInstructions: "Prezzi medi.", reviewer: { personId: "p-sara" } });
+  });
+
+  it("verifica della review, C2: un revisore VALIDO per permesso in più non è «non più valido», e un ruolo fatto a mano con `tickets.edit` è fra le scelte", async () => {
+    const user = userEvent.setup();
+    grantProjectRole("p-sara", "prj-mkx", "viewer");
+    grantProjectPermission("p-sara", "prj-mkx", "tickets.edit");
+    writeAccess((s) => {
+      s.roles.push({ id: "role-rev", key: "rm-rev", scope: "project", name: "Market reviewers", preset: false, permissions: ["tickets.view_all", "tickets.edit"] });
+    });
+    const brief = state.projectTaskTypes.find((x) => x.id === "ptt-mkx-brief")!;
+    Object.assign(brief, { claudeWork: "analysis", reviewer: { personId: "p-sara" } });
+    const list = await open(LEAD);
+    await user.click(within(list).getByRole("button", { name: "Claude on Brief" }));
+    const dialog = await screen.findByRole("dialog", { name: "Claude on “Brief”" });
+    const select = within(dialog).getByLabelText("Who reviews") as HTMLSelectElement;
+    expect(await within(select).findByRole("option", { name: "Market reviewers" })).toBeInTheDocument();
+    expect(within(select).queryByRole("option", { name: "No longer valid: cannot confirm" })).toBeNull();
+    expect(select.value).toBe("person:p-sara");
+    await user.selectOptions(select, "Market reviewers");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(brief.reviewer).toEqual({ role: "rm-rev" });
   });
 
   it("un Developer li legge senza poterli cambiare", async () => {

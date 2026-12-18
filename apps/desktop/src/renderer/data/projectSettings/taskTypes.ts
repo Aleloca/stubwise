@@ -1,4 +1,4 @@
-import { PRESET_ROLES } from "@stubwise/shared";
+import { accessState } from "../access/state";
 import { assigneeStatusOf } from "../admin/people";
 import { recordChange } from "../changelog/index";
 import { PEOPLE } from "../seed/people";
@@ -42,22 +42,37 @@ function viewOf(me: string, t: ProjectTaskTypeRecord): ProjectTaskType {
 // --- le impostazioni di Claude (sviluppo prodotti, fetta 4b) ---------------------
 
 const INSTRUCTIONS_MAX = 4000;
+/** Le scelte di «chi rivede» (la forma di `taskTypeReviewerChoicesSchema` del server). */
+export type ReviewerChoices = { people: { id: string; name: string }[]; roles: { role: string; presetKey: string | null; name: string }[] };
+
 /**
- * I ruoli di progetto che il prototipo offre come «chi rivede»: quelli che possono
- * CONFERMARE le bozze (`tickets.edit`, review della 4b, B1). Il server accetta
- * anche gli id dei ruoli personalizzati con lo stesso permesso.
+ * Chi può rivedere un'analisi nel progetto (verifica della review della 4b, C2),
+ * la regola di `reviewerChoices` del server: le persone vere e attive che vedono
+ * il progetto e hanno `tickets.edit` nei permessi effettivi (`canI`: ruolo,
+ * permessi in più, full admin), per nome; i ruoli di PROGETTO con
+ * `tickets.edit`, preset e fatti a mano, per nome. La stessa funzione valida
+ * la scrittura, così l'elenco e il rifiuto non divergono.
  */
-export const REVIEWER_ROLES = PRESET_ROLES.filter((r) => r.scope === "project" && (r.permissions as readonly string[]).includes("tickets.edit")).map((r) => r.key);
+export function reviewerChoicesFor(projectId: string): ReviewerChoices {
+  const people = PEOPLE.filter(
+    (p) => !p.isClaude && !p.isApiKey && assigneeStatusOf(p.id) === "active" && openProject(p.id, projectId) !== null && canI(p.id, "tickets.edit", projectId),
+  )
+    .map((p) => ({ id: p.id, name: p.name }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  const roles = accessState()
+    .roles.filter((r) => r.scope === "project" && r.permissions.includes("tickets.edit"))
+    .map((r) => ({ role: r.key, presetKey: r.preset ? r.key : null, name: r.name }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.role.localeCompare(b.role));
+  return { people, roles };
+}
 
 type ClaudePatch = { claudeWork?: "code" | "analysis"; claudeInstructions?: string | null; reviewer?: ProjectTaskType["reviewer"] };
 
-/** Le regole del server (`checkReviewer`): una persona attiva, vera, che vede il progetto; o un ruolo che c'è. */
+/** Le regole del server (`checkReviewer`): una delle scelte di `reviewerChoicesFor`. */
 function reviewerOk(projectId: string, reviewer: NonNullable<ProjectTaskType["reviewer"]>): boolean {
-  if ("role" in reviewer) return REVIEWER_ROLES.includes(reviewer.role);
-  const person = PEOPLE.find((p) => p.id === reviewer.personId);
-  if (!person || person.isClaude || person.isApiKey) return false;
-  // B1: deve poter confermare le bozze.
-  return assigneeStatusOf(person.id) === "active" && openProject(person.id, projectId) !== null && canI(person.id, "tickets.edit", projectId);
+  const choices = reviewerChoicesFor(projectId);
+  if ("role" in reviewer) return choices.roles.some((r) => r.role === reviewer.role);
+  return choices.people.some((p) => p.id === reviewer.personId);
 }
 
 /** Le impostazioni di Claude della richiesta, o il rifiuto; gli assenti restano. */
@@ -122,6 +137,14 @@ export async function listProjectTaskTypes(
   return { ok: true, items };
 }
 
+/** Chi può rivedere un'analisi (fetta 4b, C2): lo legge chi gestisce il progetto. */
+export async function listTaskTypeReviewerChoices(projectId: string): Promise<ProjectResult<ReviewerChoices>> {
+  const me = await gate("projectSettings.listTaskTypeReviewerChoices");
+  const managed = managedProject(me, projectId);
+  if ("refusal" in managed) return managed.refusal;
+  return { ok: true, ...reviewerChoicesFor(projectId) };
+}
+
 // --- scrivere ------------------------------------------------------------------
 
 /** Aggiunge un tipo, in fondo. */
@@ -171,7 +194,17 @@ export async function updateProjectTaskType(
   if (before.instructions !== (taskType.claudeInstructions ?? null)) changes.push({ setting: "claudeInstructions" });
   if (before.reviewer !== reviewerText(taskType.reviewer)) {
     const r = taskType.reviewer;
-    changes.push(!r ? { setting: "reviewer" } : "role" in r ? { setting: "reviewer", reviewerRole: r.role } : { setting: "reviewer", reviewerName: PEOPLE.find((p) => p.id === r.personId)?.name ?? "" });
+    // Verifica della review, B2: un ruolo fatto a mano col suo nome, mai con la chiave o l'id.
+    const role = r && "role" in r ? accessState().roles.find((x) => x.key === r.role) : undefined;
+    changes.push(
+      !r
+        ? { setting: "reviewer" }
+        : "role" in r
+          ? role && !role.preset
+            ? { setting: "reviewer", reviewerName: role.name }
+            : { setting: "reviewer", reviewerRole: r.role }
+          : { setting: "reviewer", reviewerName: PEOPLE.find((p) => p.id === r.personId)?.name ?? "" },
+    );
   }
   for (const params of changes) recordChange({ kind: "project.task_type_updated", actorId: me, projectId, object: typeObject(taskType), params });
   return { ok: true, taskType: viewOf(me, taskType) };

@@ -60,6 +60,12 @@ export const liveProjectTaskTypes = {
     result(async () => ({ taskType: taskTypeOf(await appClient().projectTaskTypes.update(projectId, taskTypeId, patch)) }))) as Settings["updateProjectTaskType"],
   archiveProjectTaskType: ((projectId, taskTypeId) =>
     result(async () => ({ taskType: taskTypeOf(await appClient().projectTaskTypes.archive(projectId, taskTypeId)) }))) as Settings["archiveProjectTaskType"],
+  // Fetta 4b (C2): le scelte di «chi rivede» le decide il server.
+  listTaskTypeReviewerChoices: ((projectId) =>
+    result(async () => {
+      const c = await appClient().projectTaskTypes.reviewerChoices(projectId);
+      return { people: (c.people ?? []).map((p) => ({ id: p.id, name: p.name })), roles: (c.roles ?? []).map((r) => ({ role: r.role, presetKey: r.presetKey ?? null, name: r.name })) };
+    })) as Settings["listTaskTypeReviewerChoices"],
   reorderProjectTaskTypes: ((projectId, ids) =>
     result(async () => ({ items: ((await appClient().projectTaskTypes.reorder(projectId, ids)).items ?? []).map(taskTypeOf) }))) as Settings["reorderProjectTaskTypes"],
 };

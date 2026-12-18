@@ -411,19 +411,21 @@ export function TaskBoard({
       setAnnouncement(t("tasks.board.unchanged", { code: task.code, column: columnName }));
       return;
     }
-    setAnnouncement(
-      lanes === "none"
-        ? t("tasks.board.dropped", { code: task.code, column: columnName })
-        : t("tasks.board.droppedLane", { code: task.code, column: columnName, lane: laneName }),
-    );
     const target = patch.statusId ? ctx.statuses.find((s) => s.id === patch.statusId) : undefined;
-    closeGuard.guard([task], target, () =>
+    // Fetta 4b (verifica della review, C3): «spostata» si annuncia solo quando lo spostamento parte,
+    // cioè dopo la conferma della chiusura con bozze (o subito, se non serve chiederla).
+    closeGuard.guard([task], target, () => {
+      setAnnouncement(
+        lanes === "none"
+          ? t("tasks.board.dropped", { code: task.code, column: columnName })
+          : t("tasks.board.droppedLane", { code: task.code, column: columnName, lane: laneName }),
+      );
       update.mutate(
         { id: task.id, patch },
         // Sviluppo prodotti, fetta 2 (review della #220, D1): il blocco vero e gli altri rifiuti dicono il loro perché.
         { onError: (error) => toast.error(blockRefusalText(t, error, task.code) ?? t("tasks.board.moveFailed", { code: task.code })) },
-      ),
-    );
+      );
+    });
   }
 
   const indexOfColumn = (task: Task) =>

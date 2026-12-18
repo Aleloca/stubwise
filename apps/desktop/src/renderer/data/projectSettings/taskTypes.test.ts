@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { bulkUpdateTasks, createTask, projectSettings, resetApi, setLatency, updateTask } from "../api";
 import { setSessionPersonId } from "../session";
 import { state } from "../store";
-import { grantProjectRole } from "../viewer";
+import { writeAccess } from "../access/state";
+import { grantProjectPermission, grantProjectRole } from "../viewer";
 import type { ProjectResult } from "./types";
 
 // I tipi di task del progetto nel finto (Sviluppo prodotti, fetta 1a, 14 dic 2026): gli stessi
@@ -196,6 +197,27 @@ describe("tipi di task: le impostazioni di Claude (fetta 4b)", () => {
     await refused(projectSettings.updateProjectTaskType(MKX, CREATIVE, { reviewer: { personId: "p-sara" } }), "invalid", "invalid_reviewer");
     await refused(projectSettings.updateProjectTaskType(MKX, CREATIVE, { reviewer: { role: "viewer" } }), "invalid", "invalid_reviewer");
     expect(ok(await projectSettings.updateProjectTaskType(MKX, CREATIVE, { reviewer: { role: "developer" } })).taskType.reviewer).toEqual({ role: "developer" });
+  });
+
+  it("verifica della review, C2 e B2: le scelte coi permessi effettivi; un ruolo fatto a mano si accetta e va nel registro col suo nome", async () => {
+    as(LEAD);
+    grantProjectRole("p-sara", MKX, "viewer");
+    writeAccess((s) => {
+      s.roles.push({ id: "role-rev", key: "rm-rev", scope: "project", name: "Market reviewers", preset: false, permissions: ["tickets.edit"] });
+    });
+    let choices = ok(await projectSettings.listTaskTypeReviewerChoices(MKX));
+    expect(choices.people.some((p) => p.id === "p-sara")).toBe(false);
+    expect(choices.roles).toContainEqual({ role: "rm-rev", presetKey: null, name: "Market reviewers" });
+    expect(choices.roles.some((r) => r.role === "viewer")).toBe(false);
+    grantProjectPermission("p-sara", MKX, "tickets.edit");
+    choices = ok(await projectSettings.listTaskTypeReviewerChoices(MKX));
+    expect(choices.people.some((p) => p.id === "p-sara")).toBe(true);
+    ok(await projectSettings.updateProjectTaskType(MKX, CREATIVE, { reviewer: { personId: "p-sara" } }));
+    ok(await projectSettings.updateProjectTaskType(MKX, CREATIVE, { reviewer: { role: "rm-rev" } }));
+    expect(entries("project.task_type_updated").at(-1)!.params).toEqual({ setting: "reviewer", reviewerName: "Market reviewers" });
+    // Leggerle è di chi gestisce il progetto.
+    as(DEV);
+    await refused(projectSettings.listTaskTypeReviewerChoices(MKX), "forbidden");
   });
 
   it("chi non gestisce il progetto non cambia le impostazioni di Claude", async () => {

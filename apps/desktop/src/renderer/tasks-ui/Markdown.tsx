@@ -173,11 +173,14 @@ const PATH = /^[\w.@-]+(\/[\w.@-]+)+\/?$/;
  * Il testo non fidato del commento di Claude (`plainUntrusted`) arriva così. Il
  * carattere si protegge (un segnaposto che le espressioni non riconoscono)
  * prima di cercare la sintassi, e torna carattere quando si scrive il testo.
+ * DENTRO il codice in linea gli escape non valgono (CommonMark): lì il
+ * segnaposto torna `\` più il carattere, com'era scritto (verifica della review, C1).
  */
 const ESCAPED = /\\([!-/:-@[-`{-~])/g;
 const PROTECTED = /\uE000([0-9a-f]+)\uE001/g;
 const protect = (text: string) => text.replace(ESCAPED, (_, c: string) => `\uE000${c.charCodeAt(0).toString(16)}\uE001`);
 const restore = (text: string) => text.replace(PROTECTED, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+const restoreRaw = (text: string) => text.replace(PROTECTED, (_, h: string) => `\\${String.fromCharCode(parseInt(h, 16))}`);
 
 function inline(
   text: string,
@@ -197,7 +200,7 @@ function inline(
       );
     }
     if (/^`.+`$/.test(part)) {
-      const body = restore(part.slice(1, -1));
+      const body = restoreRaw(part.slice(1, -1));
       // Un percorso nel flusso: monospace di sistema, a capo dopo ogni «/».
       if (decorate && PATH.test(body)) {
         return (

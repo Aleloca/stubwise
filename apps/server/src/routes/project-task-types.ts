@@ -7,8 +7,10 @@ import {
   projectTaskTypeListSchema,
   projectTaskTypeSchema,
   reorderProjectTaskTypesBodySchema,
+  taskTypeReviewerChoicesSchema,
   updateProjectTaskTypeBodySchema,
 } from "@stubwise/shared";
+import { reviewerChoices } from "@stubwise/notifications";
 import type { RouteAccess } from "../auth/access.js";
 import { fromParam } from "../auth/project-resolvers.js";
 import { apiError } from "../errors.js";
@@ -62,6 +64,26 @@ export async function projectTaskTypeRoutes(instance: FastifyInstance): Promise<
       schema: { params: projectParams, body: createProjectTaskTypeBodySchema, response: { 201: projectTaskTypeSchema, ...errors } },
     },
     async (request, reply) => handle(reply, async () => reply.code(201).send(await createProjectTaskType(app.db, request.user!, request.params.projectId, request.body))),
+  );
+
+  // Sviluppo prodotti, fetta 4b (verifica della review, C2): chi può rivedere un'analisi lo
+  // decide il SERVER coi permessi effettivi; la finestra delle impostazioni lo legge e basta.
+  // Letterale, quindi prima delle rotte con `:taskTypeId`.
+  app.get(
+    "/:projectId/task-types/reviewer-choices",
+    {
+      config: {
+        access: MANAGE,
+        mcp: {
+          action: "taskTypes.reviewerChoices",
+          summary: "Chi può rivedere un'analisi di Claude nel progetto: le persone e i ruoli di progetto che possono confermare le bozze (`tickets.edit`).",
+          effect: "read",
+          note: "Il valore da mandare come `reviewer` di `taskTypes.update`: `{ personId }` per una persona, `{ role }` col campo `role` di un ruolo.",
+        },
+      },
+      schema: { params: projectParams, response: { 200: taskTypeReviewerChoicesSchema, ...errors } },
+    },
+    async (request) => reviewerChoices(app.db, request.params.projectId),
   );
 
   // La rotta letterale prima di quella con `:taskTypeId` (la regola di CLAUDE.md sulle rotte di Fastify).

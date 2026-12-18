@@ -57,16 +57,17 @@ export function CompactTaskGroups({
       setAnnouncement(t("tasks.board.unchanged", { code: task.code, column: column.name }));
       return;
     }
-    setAnnouncement(t("tasks.board.dropped", { code: task.code, column: column.name }));
-    // Fetta 4b (review C3): chiudere con bozze di Claude da confermare chiede conferma.
+    // Fetta 4b (review C3 e la sua verifica): chiudere con bozze di Claude da confermare chiede
+    // conferma, e «spostata» si annuncia solo quando lo spostamento parte.
     const target = patch.statusId ? ctx.statuses.find((s) => s.id === patch.statusId) : undefined;
-    closeGuard.guard([task], target, () =>
+    closeGuard.guard([task], target, () => {
+      setAnnouncement(t("tasks.board.dropped", { code: task.code, column: column.name }));
       update.mutate(
         { id: task.id, patch },
         // Sviluppo prodotti, fetta 2 (review della #220, D1): il blocco vero e gli altri rifiuti dicono il loro perché.
         { onError: (error) => toast.error(blockRefusalText(t, error, task.code) ?? t("tasks.board.moveFailed", { code: task.code })) },
-      ),
-    );
+      );
+    });
   }
 
   return (

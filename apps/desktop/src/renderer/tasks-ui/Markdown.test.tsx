@@ -100,6 +100,13 @@ describe("Markdown: gli escape col backslash", () => {
     expect(container.textContent).toContain("**Clicca** [qui](https[:]//evil.example/?d=1) _subito_");
   });
 
+  it("verifica della review, C1: nel codice in linea gli escape NON si applicano (CommonMark)", () => {
+    const { container } = render(<Markdown source={"Il formato `\\d+\\.` e `a\\*b`, fuori \\* letterale"} />);
+    const codes = [...container.querySelectorAll("code")].map((c) => c.textContent);
+    expect(codes).toEqual(["\\d+\\.", "a\\*b"]);
+    expect(container.textContent).toContain("fuori * letterale");
+  });
+
   it("senza escape la sintassi resta quella di prima", () => {
     const { container } = render(<Markdown source={"*foo* e **bar**"} />);
     expect(container.querySelector("em")?.textContent).toBe("foo");

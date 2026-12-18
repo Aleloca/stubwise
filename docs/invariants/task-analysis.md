@@ -170,6 +170,16 @@ assegnato Claude (`ai_jobs.requested_by_user_id`; per un'automazione il suo
 proprietario), con gli stessi controlli; altrimenti nessuno. Alla scrittura del
 tipo la stessa regola dà 400 `invalid_reviewer`.
 
+Le SCELTE della finestra delle impostazioni le decide il server con la stessa
+regola (`reviewerChoices`, accanto a `reviewerFor`; `GET
+/api/projects/:projectId/task-types/reviewer-choices`, chi gestisce il
+progetto): le persone vere e attive con `tickets.edit` nei permessi EFFETTIVI
+(`userIdsWithPermission`: ruolo, permessi personali, reparto, full admin) e i
+ruoli di progetto, preset e personalizzati, che lo contengono. Il client le
+legge e non le deduce (`permissions.md`): un revisore fuori da quelle scelte è
+«non più valido» e non blocca il resto. Nel registro delle modifiche un ruolo
+personalizzato si scrive col suo NOME, mai con l'id.
+
 ## 9. Il fornitore delle fonti
 
 In v1 le fonti vengono dal web pubblico (`meta.provider = "web"`). Un fornitore

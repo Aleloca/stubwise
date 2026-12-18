@@ -98,17 +98,26 @@ async function claudeSettingsOf(
 /**
  * Una voce del registro per ogni impostazione di Claude cambiata (review della
  * 4b, B2): `params.setting` e i soli valori leggibili, mai prima/dopo grezzi.
- * La strada (`work`), chi rivede (`reviewerRole` o `reviewerName`, il nome di
- * allora), e per le istruzioni NIENTE testo: la frase dice solo che sono
- * cambiate.
+ * La strada (`work`), chi rivede (`reviewerRole`, la chiave di un preset che il
+ * client traduce, o `reviewerName`, il nome di allora di una persona o di un
+ * ruolo personalizzato: mai un id), e per le istruzioni NIENTE testo: la frase
+ * dice solo che sono cambiate.
  */
 async function claudeSettingChanges(db: Db | Tx, before: TypeRow, after: TypeRow): Promise<Record<string, string>[]> {
   const out: Record<string, string>[] = [];
   if (before.claudeWork !== after.claudeWork) out.push({ setting: "claudeWork", work: after.claudeWork });
   if (before.claudeInstructions !== after.claudeInstructions) out.push({ setting: "claudeInstructions" });
   if (reviewerText(reviewerOf(before)) !== reviewerText(reviewerOf(after))) {
-    if (after.reviewerRole) out.push({ setting: "reviewer", reviewerRole: after.reviewerRole });
-    else if (after.reviewerUserId) {
+    if (after.reviewerRole) {
+      // Verifica della review, B2: un ruolo personalizzato si scrive col suo nome, non con l'id.
+      const [role] = await db
+        .select({ presetKey: roles.presetKey, name: roles.name })
+        .from(roles)
+        .where(sql`(${roles.presetKey} = ${after.reviewerRole} or ${roles.id}::text = ${after.reviewerRole})`)
+        .limit(1);
+      if (role?.presetKey) out.push({ setting: "reviewer", reviewerRole: role.presetKey });
+      else out.push({ setting: "reviewer", reviewerName: role?.name ?? "" });
+    } else if (after.reviewerUserId) {
       const [p] = await db.select({ name: sql<string>`coalesce(nullif(${users.displayName}, ''), ${users.email})` }).from(users).where(eq(users.id, after.reviewerUserId));
       out.push({ setting: "reviewer", reviewerName: p?.name ?? "" });
     } else out.push({ setting: "reviewer" });

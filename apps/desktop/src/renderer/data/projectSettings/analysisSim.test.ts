@@ -42,6 +42,12 @@ describe("il lavoro di analisi nel prototipo", () => {
     const after = state.tasksById.get(task.id)!;
     expect(after.assigneeId).toBe(LEAD);
     expect(state.statuses.find((s) => s.id === after.statusId)?.family).toBe("active");
+    // Verifica della review, C4: il cambio di stato e di assegnatario della fine l'ha fatto CLAUDE, non chi l'ha assegnato.
+    const changes = state.activity.filter((a) => a.taskId === task.id && a.kind === "field_change" && (a as { field?: string }).field !== "assignee");
+    const lastStatus = changes.filter((a) => (a as { field?: string }).field === "status").at(-1);
+    expect(lastStatus?.authorId).toBe(CLAUDE_ID);
+    const toReviewer = state.activity.filter((a) => a.taskId === task.id && (a as { field?: string }).field === "assignee").at(-1);
+    expect(toReviewer?.authorId).toBe(CLAUDE_ID);
     const comment = state.activity.find((a) => a.taskId === task.id && a.kind === "comment" && a.authorId === CLAUDE_ID);
     expect(comment?.body).toContain("3 fields as drafts");
     expect(comment?.body).not.toMatch(/https?:\/\//);
