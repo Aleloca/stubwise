@@ -84,3 +84,36 @@ describe("il token di resa", () => {
     expect((await get(`/api/tasks/by-code/${task.code}`, key.token)).statusCode).toBe(200);
   });
 });
+
+// Sviluppo prodotti, fetta 7: le rotte di resa dei tipi nuovi danno, col token di resa, lo stesso JSON della chiave.
+describe("il token di resa sulle rotte della fetta 7", () => {
+  it("traguardo, richiesta di decisione, voce del registro, azienda: come la chiave; fuori perimetro 404", async () => {
+    const key = await createApiKey(app, { createdBy: seeded.adminId, projectIds: [a] });
+    const render = issueWebhookRenderToken(ENCRYPTION_KEY, key.id);
+    const cookie = { cookie: seeded.memberCookie };
+    const post = async (url: string, payload: object) => {
+      const res = await app.inject({ method: "POST", url, headers: cookie, payload });
+      expect(res.statusCode, `${url}: ${res.body}`).toBeLessThan(300);
+      return res.json() as { id: string };
+    };
+    const milestone = await post("/api/milestones", { projectId: a, name: "Traguardo da rendere" });
+    const task = await newTask(a);
+    const request = await post(`/api/tasks/${task.id}/decisions`, { askedOfId: seeded.adminId, question: "Sì o no?", options: ["Sì", "No"] });
+    const decision = await post(`/api/projects/${a}/decisions`, { title: "Scelta", decision: "Facciamo così" });
+    const company = await post(`/api/projects/${a}/clients`, { name: "Fornitrice da rendere", roles: ["supplier"] });
+    for (const url of [
+      `/api/milestones/${milestone.id}`,
+      `/api/decisions/${request.id}`,
+      `/api/projects/${a}/decisions/${decision.id}`,
+      `/api/projects/${a}/clients/${company.id}`,
+    ]) {
+      const asKey = await get(url, key.token);
+      const asRender = await get(url, render);
+      expect(asKey.statusCode, `${url}: ${asKey.body}`).toBe(200);
+      expect(asRender.statusCode, `${url}: ${asRender.body}`).toBe(200);
+      expect(asRender.json(), url).toEqual(asKey.json());
+    }
+    const elsewhere = await post("/api/milestones", { projectId: b, name: "Fuori" });
+    expect((await get(`/api/milestones/${elsewhere.id}`, render)).statusCode).toBe(404);
+  });
+});
