@@ -11,6 +11,10 @@
     "./pure": {
       "types": "./dist/pure.d.ts",
       "default": "./dist/pure.js"
+    },
+    "./net": {
+      "types": "./dist/net/public-address.d.ts",
+      "default": "./dist/net/public-address.js"
     }
   },
   "scripts": {
