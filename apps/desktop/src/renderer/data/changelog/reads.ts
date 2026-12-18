@@ -456,6 +456,7 @@ function view(
     after: hiddenPerson ? null : entry.after,
     ...(entry.via ? { via: entry.via } : {}),
     ...(entry.viaClaudeCode ? { viaClaudeCode: true } : {}),
+    ...(entry.viaApp ? { viaApp: entry.viaApp } : {}),
     undoOf,
     ...(undone ? { undoneEntry: view(me, undone, people, visible, known, mask, true) } : {}),
     object: hiddenPerson ? { ...entry.object, id: mask(entry.object.id), label: "" } : { ...entry.object },

@@ -34,6 +34,7 @@ import { createProjectClientsEndpoints } from "./endpoints/project-clients.js";
 import { createProjectTaskTypesEndpoints } from "./endpoints/project-task-types.js";
 import { createCustomFieldsEndpoints } from "./endpoints/custom-fields.js";
 import { createApiKeysEndpoints } from "./endpoints/api-keys.js";
+import { createOAuthAppsEndpoints, createOAuthAuthorizeEndpoints, createOAuthGrantsEndpoints } from "./endpoints/oauth.js";
 import { createApiKeyWebhooksEndpoints } from "./endpoints/api-key-webhooks.js";
 import { createMeEndpoints } from "./endpoints/me.js";
 import { createChatEndpoints } from "./endpoints/chat.js";
@@ -200,6 +201,10 @@ export function createEndpoints(request: ApiRequest) {
     customFields: createCustomFieldsEndpoints(request),
     apiKeys: createApiKeysEndpoints(request),
     apiKeyWebhooks: createApiKeyWebhooksEndpoints(request),
+    // «Accedi con Stubwise» (sviluppo prodotti, fetta 6): app esterne, app collegate, consenso.
+    oauthApps: createOAuthAppsEndpoints(request),
+    oauthGrants: createOAuthGrantsEndpoints(request),
+    oauthAuthorize: createOAuthAuthorizeEndpoints(request),
     // Fetta 4: i traguardi (scritture; l'elenco è projects.milestones).
     milestones: createMilestonesEndpoints(request),
     // Area 4: la Chat fra persone.

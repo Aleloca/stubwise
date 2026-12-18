@@ -431,7 +431,9 @@ function useSentenceValues() {
           ? t("changelog.via.actor", { name: actor ?? t("changelog.someone") })
           : entry.viaClaudeCode
             ? t("changelog.via.claudeCode", { name: actor ?? t("changelog.someone") })
-            : (actor ?? t("changelog.someone")),
+            : entry.viaApp
+              ? t("changelog.via.app", { name: actor ?? t("changelog.someone"), app: entry.viaApp.name })
+              : (actor ?? t("changelog.someone")),
       // Il nome di un oggetto che è una parola di Stubwise (l'operazione di
       // `model.changed`) si traduce; un nome dato da una persona resta com'è.
       object: entry.objectLabelKey ? t(entry.objectLabelKey) : entry.object.label,

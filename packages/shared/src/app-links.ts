@@ -79,6 +79,13 @@ export type AppTarget =
   | { to: "desktopGoogle"; search: Record<string, string> }
   /** La conferma nel browser del login del Mac (PKCE): `#/desktop-login?challenge&state&device`. */
   | { to: "desktopLogin"; search: Record<string, string> }
+  /**
+   * La pagina del consenso di «Accedi con Stubwise» (sviluppo prodotti, fetta
+   * 6): `#/oauth/authorize?<rawQuery>`. La query passa COSÌ COM'È, byte per
+   * byte (niente parse né ricodifica): `redirect_uri` e `state` devono arrivare
+   * alla pagina identici a come li ha scritti l'app esterna.
+   */
+  | { to: "oauthAuthorize"; rawQuery: string }
   /** Una persona nell'Amministrazione: `#/admin/people/<id>`. */
   | { to: "adminPerson"; personId: string }
   /**
@@ -169,6 +176,8 @@ export function appRoute(target: AppTarget): string {
       return `/desktop-google${query(target.search)}`;
     case "desktopLogin":
       return `/desktop-login${query(target.search)}`;
+    case "oauthAuthorize":
+      return `/oauth/authorize${target.rawQuery ? `?${target.rawQuery}` : ""}`;
     case "adminPerson":
       return `/admin/people/${seg(target.personId)}`;
     case "route":

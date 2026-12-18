@@ -30,6 +30,18 @@ export {
   type ConfirmTotpResult,
 } from "./security";
 export { createToken, listTokens, revokeToken } from "./tokens";
+// «Accedi con Stubwise» (sviluppo prodotti, fetta 6): le mie app collegate e la pagina del consenso.
+export {
+  decideOAuthAuthorize,
+  getOAuthAuthorizeInfo,
+  listOAuthGrants,
+  revokeOAuthGrant,
+  type OAuthAuthorizeInfo,
+  type OAuthAuthorizeParams,
+  type OAuthAuthorizeRejection,
+  type OAuthAuthorizeResult,
+  type OAuthGrantView,
+} from "../instance/oauthApps";
 export {
   cancelEmailChange,
   confirmEmailChange,

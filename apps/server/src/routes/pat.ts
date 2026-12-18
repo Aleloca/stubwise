@@ -8,6 +8,7 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { apiError } from "../errors.js";
 import { authErrorResponses, errorSchema, generatePat, hashServerKey } from "./shared.js";
+import { revokeUserOAuthTokens } from "../services/oauth-revoke.js";
 
 type PatRow = typeof personalAccessTokens.$inferSelect;
 
@@ -91,6 +92,9 @@ export async function revokeMobilePats(
   await db
     .delete(desktopHandoffs)
     .where(and(eq(desktopHandoffs.userId, userId), isNull(desktopHandoffs.usedAt)));
+  // «Accedi con Stubwise» (fetta 6): anche i token delle app esterne nascono da
+  // password e secondo fattore (il consenso nel browser), e cadono insieme.
+  await revokeUserOAuthTokens(db, userId);
   const mobile = await db
     .select({ id: personalAccessTokens.id })
     .from(personalAccessTokens)

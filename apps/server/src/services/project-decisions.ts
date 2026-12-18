@@ -1,5 +1,6 @@
 import { currentViaClient } from "../mcp/via-client.js";
-import { projectDecisions, recordDecision, tickets, users, type Db } from "@stubwise/db";
+import { viaAppNameSql, viaAppOf } from "./via-oauth-app.js";
+import { currentOAuthScope, projectDecisions, recordDecision, tickets, users, type Db } from "@stubwise/db";
 import type {
   DecisionAutomation,
   DecisionPatch,
@@ -49,6 +50,8 @@ const DECISION_COLUMNS = {
   viaClient: projectDecisions.viaClient,
   // Solo per l'origine di una voce `automation` (fetta 4.2): non esce.
   sourceRef: projectDecisions.sourceRef,
+  viaOAuthAppId: projectDecisions.viaOAuthAppId,
+  viaAppName: viaAppNameSql(projectDecisions.viaOAuthAppId),
   // Solo per la regola di visibilità del riferimento (ruling R49): non esce.
   ticketRequestedByUserId: tickets.requestedByUserId,
 };
@@ -94,6 +97,7 @@ function toPublicDecision(row: DecisionRow, origins: Map<string, DecisionAutomat
     viaClaudeCode: row.decidedByUserId !== null && row.viaClient === "claude_code",
     // Sviluppo prodotti, fetta 4.2 (D11): «registrata dall'automazione …», derivato da `source_ref`.
     automation: runId ? (origins.get(runId) ?? null) : null,
+    viaApp: viaAppOf(row.viaOAuthAppId, row.viaAppName, row.decidedByUserId !== null),
   };
 }
 
@@ -372,6 +376,8 @@ export async function patchDecision(
         // ma SOLO se chi la fa è l'autore: «via Claude Code» sta accanto al suo nome, e
         // la modifica di un altro non deve leggersi come sua (revisione del lotto 1, I4).
         ...(currentViaClient() && current.decidedBy?.id === input.actor.id ? { viaClient: currentViaClient() } : {}),
+        // «via <app>» (fetta 6): la stessa regola, per il token di un'app esterna.
+        ...(currentOAuthScope() && current.decidedBy?.id === input.actor.id ? { viaOAuthAppId: currentOAuthScope()!.appId } : {}),
       })
       .where(eq(projectDecisions.id, input.decisionId));
     return null;

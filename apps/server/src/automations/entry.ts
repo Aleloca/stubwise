@@ -2,7 +2,7 @@ import { automationRunLog, automationRuns, automations, milestones, projectCodeA
 import type { AutomationOrigin, ProjectAutomationsView } from "@stubwise/shared";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { automationRows, canManage, managesGeneral, notFound, seen, sees, seesAutomation, type Viewer } from "./model.js";
-import { runCode } from "./runs.js";
+import { runCode, runTitlesFor } from "./runs.js";
 
 /**
  * I PUNTI D'INGRESSO delle Automations nelle altre superfici (area 7, fetta 1;
@@ -46,11 +46,13 @@ export async function projectAutomations(db: Db, viewer: Viewer, projectId: stri
     .limit(500);
   const seesGeneral = managesGeneral(viewer);
   const canCreate = await canManage(db, viewer, projectId);
+  // La maschera di `runRowOf` sul titolo (review #226): può portare l'oggetto di una mail.
+  const titles = await runTitlesFor(db, viewer, [...runs, ...acted]);
   const ownRuns = runs.map(({ run, automation: a }) => ({
     id: run.id,
     n: run.n,
     code: runCode(a, run.n),
-    title: run.title,
+    title: titles.get(run.id) ?? a.name,
     status: run.status,
     startedAt: run.startedAt.toISOString(),
     automationCode: a.code,
@@ -63,7 +65,7 @@ export async function projectAutomations(db: Db, viewer: Viewer, projectId: stri
       id: run.id,
       n: run.n,
       code: runCode(a, run.n),
-      title: seesGeneral ? run.title : "",
+      title: seesGeneral ? (titles.get(run.id) ?? a.name) : "",
       status: run.status,
       startedAt: run.startedAt.toISOString(),
       automationCode: a.code,

@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { VIA_CLIENT_SETTING, type Db, type ViaClient } from "@stubwise/db";
+import { currentOAuthScope, runOutsideOAuthScope, VIA_CLIENT_SETTING, VIA_OAUTH_APP_SETTING, type Db, type ViaClient } from "@stubwise/db";
 import { sql } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { SessionUser } from "../auth/session.js";
@@ -45,7 +45,9 @@ const storage = new AsyncLocalStorage<ViaClientStore>();
  * da qui.
  */
 export function outsideRequest<T>(fn: () => T): T {
-  return storage.exit(fn);
+  // Anche fuori dallo scope OAuth (fetta 6): un singleton nato dentro una
+  // richiesta col token di un'app restringerebbe ogni sua query futura.
+  return storage.exit(() => runOutsideOAuthScope(fn));
 }
 
 /** `fn` dentro uno store con questo segno: per i test, e per chi lavora fuori da Fastify. */
@@ -91,6 +93,10 @@ export function withViaClientTransactions(db: Db): Db {
     db.transaction(async (tx) => {
       const via = currentViaClient();
       if (via) await tx.execute(sql`select set_config(${VIA_CLIENT_SETTING}, ${via}, true)`);
+      // «via <app>» (fetta 6): una richiesta col token di un'app esterna segna le
+      // stesse sei tabelle (`via_oauth_app_id`, DEFAULT dalla variabile).
+      const oauthApp = currentOAuthScope()?.appId;
+      if (oauthApp) await tx.execute(sql`select set_config(${VIA_OAUTH_APP_SETTING}, ${oauthApp}, true)`);
       return fn(tx);
     }, config);
   return new Proxy(db, {

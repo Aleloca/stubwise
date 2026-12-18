@@ -23,7 +23,7 @@ obbligatorio per tutti e non si disattiva; le passkey sono un di più.
   `second_factor_done`. `route-access.test.ts` elenca le rotte raggiungibili
   da una sessione parziale: aggiungerne una è una decisione visibile nel diff.
 - **Ogni porta che dà una sessione o un token passa dal secondo fattore:
-  `/login`, `/desktop-exchange` (`/mobile-login` è andata via con R2); una porta nuova va
+  `/login`, `/desktop-exchange`, `/api/oauth/token` (`/mobile-login` è andata via con R2); una porta nuova va
   aggiunta qui e al test.** La porta si DICHIARA (`config.credentialDoor`)
   e `route-access.test.ts` ne fissa l'elenco chiuso. `/desktop-reauth` (10
   nov 2026) NON è una porta: verifica un codice e non dà né sessione né token
@@ -79,6 +79,18 @@ obbligatorio per tutti e non si disattiva; le passkey sono un di più.
   brucia — e rilascia un PAT `kind = 'desktop'` («Desktop · <nome>»). Nel
   registro di sicurezza scrive `login`, come `/login`; nessun
   `security.alert` (non ne esiste uno per il primo login di un dispositivo).
+- **«Accedi con Stubwise»: il codice di un'app esterna nasce da una sessione
+  completa (17 dic 2026, sviluppo prodotti, fetta 6; `docs/invariants/oauth.md`).**
+  `POST /api/oauth/authorize` vuole una sessione COMPLETA del browser (un PAT,
+  una chiave o il token di un'app: 403 `session_required`; una sessione
+  parziale: 401 `second_factor_required`) e, al PRIMO consenso o quando l'app
+  chiede progetti nuovi, la riconferma (`partialReauth`): dà un accesso lungo a
+  un terzo. `POST /api/oauth/token` è la porta: non chiede un codice (il
+  fattore c'è già stato nel browser), brucia il codice prima di guardare
+  client, indirizzo e verifier, e dà accesso e refresh. Il token di un'app non
+  soddisfa MAI la riconferma (nessuna `sessionId`, nessun `patId`), e cambio e
+  reset della password e azzeramento del secondo fattore lo revocano
+  (`revokeUserOAuthTokens`), lasciando il consenso.
 - **Limite accettato dello schema `stubwise://` (RFC 8252).** Uno schema
   custom non è legato all'app che lo registra: chi costruisce un link
   `/#/desktop-login` (o `/app/#/…`, che Caddy porta alla radice) con un
@@ -92,7 +104,9 @@ obbligatorio per tutti e non si disattiva; le passkey sono un di più.
   emette mai il codice al caricamento della pagina, e non si toglie la
   domanda «per comodità».
 - **Reset e cambio della password revocano i token `mobile` e `desktop`**
-  (`revokeMobilePats`): entrambi nascono da password e secondo fattore. I PAT
+  (`revokeMobilePats`): entrambi nascono da password e secondo fattore. Dalla
+  fetta 6 dello sviluppo prodotti anche i token delle app esterne OAuth e i
+  loro codici aperti (il consenso resta). I PAT
   `manual` (MCP, Claude Code, script) restano E cancellano i codici
   di `desktop_handoffs` ancora aperti: un codice emesso con la password di
   prima non diventa un token dopo.

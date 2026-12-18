@@ -30,7 +30,7 @@ function viaOf(v: { viaClaude?: boolean; viaClaudeActionId?: string | null }): P
 
 function toEntry(v: TaskActivityEntryView): ActivityEntry {
   if (v.kind === "comment") ticketOfComment.set(v.id, v.taskId);
-  const { viaClaude: _v, viaClaudeActionId: _a, viaClaudeRequesterId: _r, viaClaudeCode, closure, ...rest } = v;
+  const { viaClaude: _v, viaClaudeActionId: _a, viaClaudeRequesterId: _r, viaClaudeCode, viaApp, closure, ...rest } = v;
   void _v;
   void _a;
   void _r;
@@ -39,6 +39,8 @@ function toEntry(v: TaskActivityEntryView): ActivityEntry {
     ...rest,
     ...viaOf(v),
     ...(viaClaudeCode ? { viaClaudeCode: true } : {}),
+    // «via <app>» (fetta 6): solo se c'è.
+    ...(viaApp ? { viaApp } : {}),
     ...closureOf(closure),
   } as ActivityEntry;
 }

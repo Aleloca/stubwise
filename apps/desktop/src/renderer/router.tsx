@@ -6,18 +6,21 @@ import {
   Navigate,
   Outlet,
   redirect,
+  useRouter,
   useRouterState,
   useSearch,
   type RouterHistory,
 } from "@tanstack/react-router";
 import { AppLayout } from "./layout/AppLayout";
 import { ComingSoon, Placeholder } from "./pages/Placeholder";
+import { buildTarget, isAppBuild } from "./data/build";
 import { isIntegrated, landingSearch } from "./data/integration";
 import { NotFound } from "./pages/NotFound";
 import { ProjectNotFound } from "./pages/ProjectNotFound";
 import { useTranslation } from "react-i18next";
 import { useApiKey, useChatChannels, useEntryGate, useProject, useProjects } from "./data/queries";
 import { DesktopLoginPage, type DesktopLoginParams } from "./pages/entry/DesktopLoginPage";
+import { OAuthAuthorizePage } from "./pages/entry/OAuthAuthorizePage";
 import { DesktopGooglePage, type DesktopGoogleParams } from "./pages/entry/DesktopGooglePage";
 import { LoginPage } from "./pages/entry/LoginPage";
 import { RegisterPage } from "./pages/entry/RegisterPage";
@@ -423,7 +426,7 @@ const ASK_MAX = 2000;
 
 /** Le rotte d'ingresso: fuori dall'intelaiatura (niente binario né colonna). */
 const ENTRY_PATH =
-  /^\/(login|setup|desktop-login|desktop-google|register\/[^/]+|reset-password\/[^/]+|email-change\/[^/]+)\/?$/;
+  /^\/(login|setup|desktop-login|desktop-google|oauth\/authorize|register\/[^/]+|reset-password\/[^/]+|email-change\/[^/]+)\/?$/;
 
 /**
  * Il cancello dell'ingresso (area 9a, shape `entry.md`). Con l'istanza vuota
@@ -485,6 +488,32 @@ const desktopLoginRoute = createRoute({
   path: "/desktop-login",
   validateSearch: validateDesktopLoginSearch,
   component: DesktopLoginRoutePage,
+});
+
+/**
+ * I parametri OAuth dalla query GREZZA della rotta (review della #226,
+ * rilievo 6: il `parseSearch` del router altera uno `state` numerico o fra
+ * virgolette); se è vuota, quella prima del frammento (`/?…#/oauth/authorize`).
+ */
+function OAuthAuthorizeRoutePage() {
+  // La `history` del router tiene la query come è arrivata; `location.searchStr`
+  // è già passata da `parseSearch`/`stringifySearch`, che tolgono le virgolette.
+  const history = useRouter().history;
+  useRouterState({ select: (s) => s.location.href });
+  const historySearch = history.location.search;
+  const raw = historySearch && historySearch !== "?" ? historySearch : typeof window !== "undefined" ? window.location.search : "";
+  return <OAuthAuthorizePage rawSearch={raw} />;
+}
+
+/**
+ * `/oauth/authorize` («Accedi con Stubwise», sviluppo prodotti, fetta 6): il
+ * consenso di una persona a un'app esterna. Una pagina dell'ingresso, fuori
+ * dall'intelaiatura, come `/desktop-login`.
+ */
+const oauthAuthorizeRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/oauth/authorize",
+  component: OAuthAuthorizeRoutePage,
 });
 
 function DesktopGoogleRoutePage() {
@@ -1702,6 +1731,8 @@ const routeTree = rootRoute.addChildren([
   indexRoute,
   loginRoute,
   desktopLoginRoute,
+  // Solo nel browser (e nel prototipo): nel desktop impacchettato il consenso non c'è (rilievo 11).
+  ...(isAppBuild() && buildTarget() === "electron" ? [] : [oauthAuthorizeRoute]),
   desktopGoogleRoute,
   registerRoute,
   resetPasswordRoute,

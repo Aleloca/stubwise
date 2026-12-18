@@ -21,6 +21,8 @@ export function expectedInternal(method: string, url: string, owner: string | un
   if (/^\/api\/me\/(mail|calendar|meetings|google)(\/|$|-)/.test(url)) return "mail_calendar";
   if (/^\/api\/chat(\/|$|s)/.test(url) || /^\/api\/claude\//.test(url)) return "conversation";
   if (/^\/api\/pats(\/|$)/.test(url) || /^\/api\/api-keys(\/|$)/.test(url) || url === "/api/projects/:projectId/api-keys") return "credentials";
+  // «Accedi con Stubwise» (fetta 6): le app OAuth sono credenziali d'istanza.
+  if (/^\/api\/oauth-apps(\/|$)/.test(url)) return "credentials";
   // Review della #195: la cassaforte (le sue rotte, le voci, quelle di un progetto) e il registro di sicurezza di una persona.
   if (/^\/api\/(vault|credentials)(\/|$)/.test(url) || /^\/api\/projects\/:projectId\/credentials(\/|$)/.test(url)) return "vault";
   if (url === "/api/users/:id/security-events") return "person";

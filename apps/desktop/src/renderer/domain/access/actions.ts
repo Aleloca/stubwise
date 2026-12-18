@@ -25,6 +25,8 @@ export const INSTANCE_GROUPS: readonly PermissionGroup[] = [
       "instance.status.view",
       // API pubbliche, fetta 1 (7 dic 2026): le chiavi su «tutti i progetti» o con ruolo d'istanza.
       "api_keys.manage",
+      // «Accedi con Stubwise» (sviluppo prodotti, fetta 6): le app esterne OAuth.
+      "oauth_apps.manage",
     ],
   },
   {
@@ -227,6 +229,8 @@ export const ACTIONS: readonly AccessAction[] = [
   instance("readChangeLog", "changelog.view"),
   // API pubbliche, fetta 1: le chiavi API su «tutti i progetti» o con un ruolo d'istanza.
   instance("manageApiKeys", "api_keys.manage"),
+  // «Accedi con Stubwise» (fetta 6): le app esterne OAuth.
+  instance("manageOAuthApps", "oauth_apps.manage"),
   // istanza, area 9b: i «Who?» delle voci d'istanza
   instance("manageAiProviders", "ai_providers.manage"),
   instance("manageGitAccounts", "git_accounts.manage"),
