@@ -31,6 +31,35 @@ Fetta 3 di «API pubbliche» (design
   chi li vuole si iscrive anche a `task.created`. È voluto (un evento per
   fatto, D6 del piano), non un buco.
 
+- **Sviluppo prodotti, fetta 7 (0278): traguardi, legami, decisioni, aziende.**
+  Trigger su `milestones` (`milestone.*`, la fotografia `{ id, projectId,
+  name }` alla cancellazione), sul ramo dei traguardi dei valori dei campi e su
+  `drive_folder_links.milestone_id` (`milestone.updated` con `customFields` e
+  `driveFolder`), su `ticket_links` (`task.updated` `["links"]` a OGNUNA delle
+  due task, col progetto della task), su `decision_requests`
+  (`decision_request.created/answered/withdrawn`, col progetto della task),
+  `project_decisions` (`decision.recorded/updated`) e `project_clients`
+  (`company.created/updated/archived`; `company.*` = `clients`/`clientId`
+  dell'API). Le liste dei campi pubblici stanno nelle funzioni della 0278.
+  **Nessun evento** per i contatti delle aziende (li vede solo chi gestisce:
+  D-T8), per il `blockedBy` derivato (si ricalcola da `links` e stati: D-T4),
+  per le righe figlie di un traguardo eliminato (basta `milestone.deleted`) e
+  per una task che non c'è più (cascata).
+- **Un evento per oggetto e transazione** (`data_publish_coalesced`): un
+  `X.updated` nella transazione di un `X.created` dello stesso oggetto non si
+  scrive, due `X.updated` uniscono i `changes`. I legami usano trigger PER
+  ISTRUZIONE: N legami su K task distinte in una transazione fanno al più K
+  eventi (500 legami su 50 task: 50; il «crea task» delle automazioni con 9
+  fasi e 5 blocchi: solo i 9 `task.created`). Fra transazioni diverse unisce
+  lo smistamento, come prima.
+- **Una rotta di resa per tipo, pubblica e con lo schema**: `GET
+  /api/milestones/:id`, `GET /api/decisions/:id` (filtrata come l'elenco: una
+  richiesta di una task che la chiave non vede è `skipped` `not_visible`),
+  `GET /api/projects/:projectId/decisions/:decisionId`, `GET
+  /api/projects/:projectId/clients/:clientId` (i contatti solo a chi gestisce).
+  Le app OAuth non hanno webhook: l'app esterna ne riceve con una chiave di
+  sola lettura (P1, maintainer, 18 dic 2026).
+
 ## La GUC `stubwise.data_events` la usano solo migrazioni e backfill
 
 - `stubwise.data_events = 'off'` spegne la pubblicazione. Uno scrittore di

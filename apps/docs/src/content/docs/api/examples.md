@@ -59,6 +59,52 @@ Every field of the body is optional: what you leave out stays as it is. The
 response is the updated task, in the same shape as an item of the list.
 `plannedWeek` is an ISO week (`2026-W51`), or `null` to unplan.
 
+## Milestones, phases and decisions
+
+A milestone with its custom fields, then a phase task with a project task
+type, dates and a "blocked by" link:
+
+```sh
+curl -s -X POST "$STUBWISE/api/milestones" -H "Authorization: Bearer $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "projectId": "<projectId>", "name": "Spring launch" }'
+
+curl -s -X PATCH "$STUBWISE/api/milestones/<milestoneId>/fields" -H "Authorization: Bearer $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "values": [{ "key": "priority", "value": "high" }] }'
+
+curl -s -X POST "$STUBWISE/api/tasks" -H "Authorization: Bearer $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "projectId": "<projectId>", "title": "Artwork", "type": "activity", "taskTypeId": "<taskTypeId>", "milestoneId": "<milestoneId>" }'
+
+curl -s -X PATCH "$STUBWISE/api/tasks/<ticketId>" -H "Authorization: Bearer $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "startDate": "2027-01-25", "dueDate": "2027-02-05" }'
+
+curl -s -X POST "$STUBWISE/api/tickets/<blockerId>/links" -H "Authorization: Bearer $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "targetTicketId": "<ticketId>", "kind": "blocks" }'
+```
+
+While the blocking task is open, moving the blocked one (or one of its
+subtasks) to a started or closed status answers `409 blocked_by_open`.
+
+Ask someone for a decision on a task, and record the outcome in the project's
+decision log:
+
+```sh
+curl -s -X POST "$STUBWISE/api/tasks/<ticketId>/decisions" -H "Authorization: Bearer $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "askedOfId": "<userId>", "question": "Approve the budget?", "options": ["Approved", "Not approved"] }'
+
+curl -s -X POST "$STUBWISE/api/projects/<projectId>/decisions" -H "Authorization: Bearer $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{ "title": "Budget approved", "decision": "We go ahead with the chosen supplier" }'
+```
+
+To read all of it back in a few calls, see
+[Reading a whole project](/docs/api/bulk/).
+
 ## Documentation
 
 The documentation spaces of a project (one per repository):

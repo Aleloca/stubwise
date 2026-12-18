@@ -388,3 +388,34 @@ Un legame fra progetti diversi oggi non si crea, ma se esistesse ognuna delle du
 - [ ] **Passo 2:** ricontrollare che la migrazione di questa fetta abbia un idx libero e un `when` MAGGIORE di ogni voce del journal di main. Se no, rinumerarla (file, journal, test della migrazione, riferimenti nel piano, nel deploy-log e negli invarianti) e rigenerare `pnpm api:snapshot` se `changes.json` è in conflitto (la copia di main, poi lo script).
 - [ ] **Passo 3:** se la 4b ha aggiunto campi al tipo di task, la lettura in blocco li riprende dagli schemi condivisi, perché `taskTypes` usa lo schema della rotta. Si rilanciano `project-bulk.test.ts` e `external-app-journey.test.ts` con lo schema rigoroso.
 - [ ] **Passo 4:** lint, typecheck e i test toccati dai Task 1–6, con i dist ribuildati. Commit del merge e push, poi lo sha a 46.
+
+## Scelte prese in esecuzione (18 dic 2026)
+
+- **Task 1:** i test dei trigger nuovi stanno in un file a sé,
+  `packages/db/src/data-events-fetta7.test.ts`, col webhook iscritto ai soli tipi che
+  servono. Il test di parità fra il CHECK della 0278 e `STORED_DATA_EVENT_TYPES` sta in
+  `migration-0278.test.ts`. Il legame «correlato» nel DB è `relates_to`.
+- **Task 3:** il cursore del registro segue l'ordine dell'elenco, (`decided_at`, `id`),
+  non `created_at` (vedi la riga del Task 3). La data dell'àncora si rilegge in SQL,
+  perché il JS arrotonda i microsecondi. L'azione MCP della voce singola è
+  `decisions.logEntry`: gli id delle azioni sono in camelCase.
+- **Task 4:** il worker non dipende dal server, quindi la verifica (b) è in due metà.
+  - Nel worker, `chain-fetta7.test.ts` va dal trigger alla busta, con la rotta di resa
+    giusta per tipo, `not_visible` e `gone`. Il server di resa è finto.
+  - Nel server, `auth/webhook-render.test.ts` prova che le quattro rotte di resa danno,
+    col token di resa, lo stesso JSON della chiave.
+  - L'ordine delle buste non è garantito, quindi il test le ordina per tipo.
+- **Task 5:**
+  - La lettura in blocco sta in `routes/project-bulk.ts`, perché riusa `loadProjectDetail`
+    (estratto da `routes/projects.ts`), `listMilestonesWithCounts` (da `routes/milestones.ts`)
+    e `listStatuses` (esportata da `routes/project-statuses.ts`).
+  - La maschera delle persone si applica sezione per sezione, con le chiavi della rotta
+    d'origine (task, traguardi, decisioni). Una maschera unica sulla risposta prenderebbe
+    `project.queuePause.byId`, che la rotta del progetto non maschera e il cui
+    `byName` non accetta null.
+- **Task 6:**
+  - Il padre è la SORGENTE del legame `parent`.
+  - I `links` di una task sono i legami che partono da lei: quelli in arrivo stanno nei
+    `links` delle altre task. La guida lo dice.
+  - `POST /api/tasks` non accetta le date: servono una PATCH dopo e una voce nel registro
+    dei rimandi.
