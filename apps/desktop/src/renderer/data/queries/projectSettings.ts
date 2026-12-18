@@ -199,8 +199,8 @@ export function useCreateProjectTaskType() {
 
 export function useUpdateProjectTaskType() {
   return useWrite(
-    ({ projectId, taskTypeId, name }: { projectId: string; taskTypeId: string; name: string }) =>
-      api.projectSettings.updateProjectTaskType(projectId, taskTypeId, { name }),
+    ({ projectId, taskTypeId, ...patch }: { projectId: string; taskTypeId: string } & Parameters<typeof api.projectSettings.updateProjectTaskType>[2]) =>
+      api.projectSettings.updateProjectTaskType(projectId, taskTypeId, patch),
     TASK_TYPE_WRITE_AREAS,
   );
 }

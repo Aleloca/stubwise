@@ -34,6 +34,10 @@ function taskTypeOf(t: ServerTaskType): ProjectTaskType {
     archivedAt: t.archivedAt ?? null,
     taskCount: t.taskCount ?? 0,
     createdAt: t.createdAt,
+    // Fetta 4b; un server di prima non li ha: codice, nessuna istruzione, nessuno.
+    claudeWork: t.claudeWork === "analysis" ? "analysis" : "code",
+    claudeInstructions: t.claudeInstructions ?? null,
+    reviewer: t.reviewer && ("personId" in t.reviewer || "role" in t.reviewer) ? t.reviewer : null,
   };
 }
 

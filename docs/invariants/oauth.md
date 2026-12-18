@@ -140,6 +140,15 @@ Decisioni dell'orchestratrice (review di sicurezza della #226):
   (un 400 di validazione fa fallire) e chiama ogni negata, che non deve mai
   rispondere né lasciar uscire tracce.
 
+## Il lavoro di Claude dal token (sviluppo prodotti, fetta 4b)
+
+Nessuna porta nuova. Il token assegna Claude a una task (anche di un tipo
+«analisi») e rilancia il lavoro coi `runs.start` della persona, dalle stesse
+rotte di prima; scrivere le impostazioni di Claude di un tipo (strada,
+istruzioni, chi rivede) chiede `project.settings.manage`, come oggi il tipo.
+Le istruzioni del tipo entrano nel prompt come DATI delimitati, mai come
+regole (`docs/invariants/task-analysis.md`).
+
 ## Il consenso, i codici e i token
 
 - **L'endpoint d'autorizzazione è `GET /oauth/authorize`** (Caddy lo inoltra

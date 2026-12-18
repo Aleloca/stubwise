@@ -1,4 +1,7 @@
+import { PRESET_ROLES } from "@stubwise/shared";
+import { assigneeStatusOf } from "../admin/people";
 import { recordChange } from "../changelog/index";
+import { PEOPLE } from "../seed/people";
 import type { ProjectTaskType, ProjectTaskTypeRecord } from "../model";
 import { copy, gate, newId, now, state, visibleTasks } from "../store";
 import { writer } from "../writer";
@@ -23,12 +26,55 @@ const typeObject = (t: { id: string; name: string }) => ({ type: "project_task_t
 
 /** Il conteggio conta solo le task che chi guarda vede, come il server (review della #215). */
 function viewOf(me: string, t: ProjectTaskTypeRecord): ProjectTaskType {
-  const { createdById: _by, ...rest } = copy(t);
+  const { createdById: _by, claudeWork, claudeInstructions, reviewer, ...rest } = copy(t);
   void _by;
   const sees = (x: { projectId: string; createdById: string | null }) =>
     canI(me, "tickets.view_all", x.projectId) || x.createdById === me;
-  return { ...rest, taskCount: visibleTasks(me).filter((x) => x.taskTypeId === t.id && sees(x)).length };
+  return {
+    ...rest,
+    taskCount: visibleTasks(me).filter((x) => x.taskTypeId === t.id && sees(x)).length,
+    claudeWork: claudeWork ?? "code",
+    claudeInstructions: claudeInstructions ?? null,
+    reviewer: reviewer ?? null,
+  };
 }
+
+// --- le impostazioni di Claude (sviluppo prodotti, fetta 4b) ---------------------
+
+const INSTRUCTIONS_MAX = 4000;
+/** I ruoli di progetto che il prototipo offre come «chi rivede» (il server accetta anche gli id dei ruoli). */
+export const REVIEWER_ROLES = PRESET_ROLES.filter((r) => r.scope === "project").map((r) => r.key);
+
+type ClaudePatch = { claudeWork?: "code" | "analysis"; claudeInstructions?: string | null; reviewer?: ProjectTaskType["reviewer"] };
+
+/** Le regole del server (`checkReviewer`): una persona attiva, vera, che vede il progetto; o un ruolo che c'è. */
+function reviewerOk(projectId: string, reviewer: NonNullable<ProjectTaskType["reviewer"]>): boolean {
+  if ("role" in reviewer) return REVIEWER_ROLES.includes(reviewer.role);
+  const person = PEOPLE.find((p) => p.id === reviewer.personId);
+  if (!person || person.isClaude || person.isApiKey) return false;
+  return assigneeStatusOf(person.id) === "active" && openProject(person.id, projectId) !== null;
+}
+
+/** Le impostazioni di Claude della richiesta, o il rifiuto; gli assenti restano. */
+function claudePatchOf(projectId: string, patch: ClaudePatch): { set: Partial<ProjectTaskTypeRecord> } | { refusal: ProjectRefusal } {
+  const set: Partial<ProjectTaskTypeRecord> = {};
+  if (patch.claudeWork !== undefined) {
+    if (patch.claudeWork !== "code" && patch.claudeWork !== "analysis") return { refusal: refuse.invalid("claude_work") };
+    set.claudeWork = patch.claudeWork;
+  }
+  if (patch.claudeInstructions !== undefined) {
+    const text = patch.claudeInstructions?.trim() ?? "";
+    if (text.length > INSTRUCTIONS_MAX) return { refusal: refuse.invalid("claude_instructions") };
+    set.claudeInstructions = text === "" ? null : text;
+  }
+  if (patch.reviewer !== undefined) {
+    if (patch.reviewer !== null && !reviewerOk(projectId, patch.reviewer)) return { refusal: refuse.invalid("invalid_reviewer") };
+    set.reviewer = patch.reviewer;
+  }
+  return { set };
+}
+
+const reviewerText = (r: ProjectTaskType["reviewer"] | undefined) => (!r ? null : "personId" in r ? `person:${r.personId}` : `role:${r.role}`);
 
 function cleanName(raw: string): string | null {
   const name = raw.trim();
@@ -76,7 +122,7 @@ export async function listProjectTaskTypes(
 /** Aggiunge un tipo, in fondo. */
 export async function createProjectTaskType(
   projectId: string,
-  input: { name: string },
+  input: { name: string } & ClaudePatch,
 ): Promise<ProjectResult<{ taskType: ProjectTaskType }>> {
   const me = await writer("projectSettings.createProjectTaskType");
   const managed = managedProject(me, projectId);
@@ -84,18 +130,20 @@ export async function createProjectTaskType(
   const name = cleanName(input.name);
   if (!name) return refuse.invalid("name");
   if (nameInUse(projectId, name)) return refuse.invalid("name_taken");
+  const claude = claudePatchOf(projectId, input);
+  if ("refusal" in claude) return claude.refusal;
   const last = Math.max(0, ...state.projectTaskTypes.filter((t) => t.projectId === projectId).map((t) => t.position));
-  const taskType: ProjectTaskTypeRecord = { id: newId("ptt"), projectId, name, position: last + 1, archivedAt: null, createdAt: now(), createdById: me };
+  const taskType: ProjectTaskTypeRecord = { id: newId("ptt"), projectId, name, position: last + 1, archivedAt: null, createdAt: now(), createdById: me, ...claude.set };
   state.projectTaskTypes.push(taskType);
   recordChange({ kind: "project.task_type_created", actorId: me, projectId, object: typeObject(taskType) });
   return { ok: true, taskType: viewOf(me, taskType) };
 }
 
-/** Rinomina (oggi l'unico campo). Lo stesso nome non è un cambio. */
+/** Rinomina e, dalla fetta 4b, le impostazioni di Claude. Lo stesso valore non è un cambio; ogni cambio ha la sua voce. */
 export async function updateProjectTaskType(
   projectId: string,
   taskTypeId: string,
-  patch: { name?: string },
+  patch: { name?: string } & ClaudePatch,
 ): Promise<ProjectResult<{ taskType: ProjectTaskType }>> {
   const me = await writer("projectSettings.updateProjectTaskType");
   const got = managedType(me, projectId, taskTypeId);
@@ -104,11 +152,22 @@ export async function updateProjectTaskType(
   if (taskType.archivedAt !== null) return refuse.invalid("task_type_archived");
   const name = patch.name === undefined ? undefined : cleanName(patch.name);
   if (name === null) return refuse.invalid("name");
-  if (name === undefined || name === taskType.name) return { ok: true, taskType: viewOf(me, taskType) };
-  if (nameInUse(projectId, name, taskType.id)) return refuse.invalid("name_taken");
-  const before = taskType.name;
-  taskType.name = name;
-  recordChange({ kind: "project.task_type_updated", actorId: me, projectId, object: typeObject(taskType), before, after: name });
+  const renamed = name !== undefined && name !== taskType.name;
+  if (renamed && nameInUse(projectId, name, taskType.id)) return refuse.invalid("name_taken");
+  const claude = claudePatchOf(projectId, patch);
+  if ("refusal" in claude) return claude.refusal;
+  const before = { name: taskType.name, work: taskType.claudeWork ?? "code", instructions: taskType.claudeInstructions ?? null, reviewer: reviewerText(taskType.reviewer) };
+  if (renamed) taskType.name = name;
+  Object.assign(taskType, claude.set);
+  if (renamed) recordChange({ kind: "project.task_type_updated", actorId: me, projectId, object: typeObject(taskType), before: before.name, after: name });
+  const changes: [string, string | null, string | null][] = [
+    ["claudeWork", before.work, taskType.claudeWork ?? "code"],
+    ["claudeInstructions", before.instructions, taskType.claudeInstructions ?? null],
+    ["reviewer", before.reviewer, reviewerText(taskType.reviewer)],
+  ];
+  for (const [setting, from, to] of changes) {
+    if (from !== to) recordChange({ kind: "project.task_type_updated", actorId: me, projectId, object: typeObject(taskType), before: from, after: to, params: { setting } });
+  }
   return { ok: true, taskType: viewOf(me, taskType) };
 }
 

@@ -72,7 +72,9 @@ export function TaskForm({ step, path, set, problems }: KindProps<"createTask">)
       ? "person"
       : "departmentId" in a
         ? "department"
-        : "role";
+        : "claude" in a
+          ? "claude"
+          : "role";
   const milestones = scopeAt(b.flow, path, b.sources, b.customFields).preceding.filter(
     (s) => s.kind === "createMilestone",
   );
@@ -106,6 +108,8 @@ export function TaskForm({ step, path, set, problems }: KindProps<"createTask">)
               { value: "person", label: t("automations.builder.panel.aPerson") },
               { value: "department", label: t("automations.builder.panel.aDepartment") },
               { value: "role", label: t("automations.builder.panel.aRole") },
+              // Fetta 4b: Claude, solo con un tipo «analisi» (lo dice la validazione e l'esecuzione).
+              { value: "claude", label: t("automations.builder.panel.claude") },
             ]}
             onChange={(m) =>
               set({
@@ -114,10 +118,13 @@ export function TaskForm({ step, path, set, problems }: KindProps<"createTask">)
                     ? { personId: "" }
                     : m === "department"
                       ? { departmentId: "" }
-                      : { projectRole: "project_lead" },
+                      : m === "claude"
+                        ? { claude: true }
+                        : { projectRole: "project_lead" },
               })
             }
           />
+          {mode === "claude" && <Note>{t("automations.builder.panel.claudeNote")}</Note>}
           {mode === "person" && (
             <PersonPicker
               label={t("automations.builder.panel.aPerson")}

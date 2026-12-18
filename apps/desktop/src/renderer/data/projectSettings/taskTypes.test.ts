@@ -162,3 +162,35 @@ describe("tipi di task: sulle task", () => {
     expect(done!.taskTypeId).toBe(BRIEF);
   });
 });
+
+// Sviluppo prodotti, fetta 4b: le impostazioni di Claude del tipo, gli stessi casi del server
+// (`project-task-types.test.ts`, «le impostazioni di Claude del tipo»).
+describe("tipi di task: le impostazioni di Claude (fetta 4b)", () => {
+  it("un tipo nasce sulla strada del codice; si cambia in analisi, con istruzioni e chi rivede, una voce per impostazione", async () => {
+    const before = ok(await projectSettings.listProjectTaskTypes(MKX)).items.find((t) => t.id === BRIEF)!;
+    expect(before).toMatchObject({ claudeWork: "code", claudeInstructions: null, reviewer: null });
+    const after = ok(await projectSettings.updateProjectTaskType(MKX, BRIEF, { claudeWork: "analysis", claudeInstructions: "  Tre concorrenti.  ", reviewer: { role: "project_lead" } })).taskType;
+    expect(after).toMatchObject({ claudeWork: "analysis", claudeInstructions: "Tre concorrenti.", reviewer: { role: "project_lead" }, name: "Brief" });
+    expect(entries("project.task_type_updated").map((e) => [(e as { params?: { setting?: string } }).params?.setting, e.before, e.after])).toEqual([
+      ["claudeWork", "code", "analysis"],
+      ["claudeInstructions", null, "Tre concorrenti."],
+      ["reviewer", null, "role:project_lead"],
+    ]);
+    // Lo stesso valore non è un cambio; istruzioni vuote = nessuna.
+    ok(await projectSettings.updateProjectTaskType(MKX, BRIEF, { claudeWork: "analysis" }));
+    expect(entries("project.task_type_updated")).toHaveLength(3);
+    expect(ok(await projectSettings.updateProjectTaskType(MKX, BRIEF, { claudeInstructions: "   " })).taskType.claudeInstructions).toBeNull();
+  });
+
+  it("chi rivede: una persona attiva che vede il progetto va bene; Claude, un disattivato, un ruolo che non c'è sono `invalid_reviewer`", async () => {
+    expect(ok(await projectSettings.updateProjectTaskType(MKX, CREATIVE, { reviewer: { personId: DEV } })).taskType.reviewer).toEqual({ personId: DEV });
+    await refused(projectSettings.updateProjectTaskType(MKX, CREATIVE, { reviewer: { personId: "p-claude" } }), "invalid", "invalid_reviewer");
+    await refused(projectSettings.updateProjectTaskType(MKX, CREATIVE, { reviewer: { personId: "p-simone" } }), "invalid", "invalid_reviewer");
+    await refused(projectSettings.updateProjectTaskType(MKX, CREATIVE, { reviewer: { role: "ruolo_che_non_esiste" } }), "invalid", "invalid_reviewer");
+  });
+
+  it("chi non gestisce il progetto non cambia le impostazioni di Claude", async () => {
+    as(DEV);
+    await refused(projectSettings.updateProjectTaskType(MKX, MEDIA, { claudeWork: "analysis" }), "forbidden");
+  });
+});

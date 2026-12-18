@@ -190,6 +190,10 @@ export function contextWorld(
       notBlank("titolo", input.title);
     },
     defaultDepartmentOf: (id) => people.get(id)?.defaultDepartmentId ?? null,
+    // Fetta 4b: Claude incaricato, coi fatti che il server ha risolto (assenti da un server più vecchio).
+    taskTypeIsAnalysis: (projectId, taskTypeId) => projects.get(projectId)?.analysisTaskTypeIds?.includes(taskTypeId) ?? false,
+    claudeId: () => ctx.claudeId ?? null,
+    checkStartRuns: (owner, projectId) => check(owner, projectId, "startRuns"),
     // I nomi che il progetto ha già (`milestoneNames`, assente da un server più vecchio).
     milestoneNameTaken: (projectId, name) =>
       projects.get(projectId)?.milestoneNames?.includes(name) ?? false,

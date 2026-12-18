@@ -17938,6 +17938,12 @@
                         {
                           "additionalProperties": false,
                           "properties": {
+                            "analysisTaskTypeIds": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
                             "code": {
                               "type": "string"
                             },
@@ -17978,6 +17984,9 @@
                                   "type": "boolean"
                                 },
                                 "createTask": {
+                                  "type": "boolean"
+                                },
+                                "startRuns": {
                                   "type": "boolean"
                                 }
                               },

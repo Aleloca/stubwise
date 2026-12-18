@@ -39,10 +39,13 @@ describe("Task → campi personalizzati", () => {
       expect(within(audience).getByText(/Families renovating a kitchen/)).toBeInTheDocument(),
     );
     expect(audience).toHaveTextContent("estimate");
-    expect(within(audience).getByRole("link", { name: "Kitchen market report" })).toHaveAttribute(
+    // Fetta 4b: il testo del link è il dominio vero dell'URL; il titolo (da fuori) resta accanto, come testo.
+    expect(within(audience).getByRole("link", { name: "example.com" })).toHaveAttribute(
       "href",
       "https://example.com/kitchen-market-report",
     );
+    expect(within(audience).queryByRole("link", { name: "Kitchen market report" })).toBeNull();
+    expect(audience).toHaveTextContent("Kitchen market report");
     // Il campo archiviato non c'è.
     expect(within(list).queryByRole("listitem", { name: "Notes" })).toBeNull();
   });

@@ -898,6 +898,13 @@
     }
   },
   "tasks": {
+    "closeDrafts": {
+      "title": "Chiudere con bozze da confermare?",
+      "body_one": "C'è {{count}} bozza di Claude non confermata nei campi. Chiudendo resta una bozza: i valori non diventano definitivi.",
+      "body_other": "Ci sono {{count}} bozze di Claude non confermate nei campi. Chiudendo restano bozze: i valori non diventano definitivi.",
+      "cancel": "Non chiudere",
+      "confirm": "Chiudi lo stesso"
+    },
     "claudeRun": {
       "job_in_flight": "{{code}} è assegnata a Claude, ma non è partito un lavoro nuovo: Claude ci sta già lavorando.",
       "budget_exhausted": "{{code}} è assegnata a Claude, ma il lavoro non è partito: il budget AI del mese è esaurito.",
@@ -8939,6 +8946,8 @@
         "aPerson": "Una persona",
         "aDepartment": "Un reparto",
         "aRole": "Un ruolo nel progetto",
+        "claude": "Claude",
+        "claudeNote": "Solo su una task di un tipo «analisi»: Claude cerca sul web e compila i campi come bozza, poi la task va a chi rivede. Serve che il proprietario possa avviare il lavoro di Claude, e conta nel budget del mese.",
         "choosePerson": "Scegli una persona",
         "departmentNote": "La task non ha incaricato: chiunque in {{name}} può prenderla.",
         "roleNote": "La prima persona con questo ruolo nel progetto, in ordine alfabetico. Se nessuno ce l'ha, la task nasce senza incaricato e il registro lo dice.",
@@ -15212,6 +15221,30 @@
     "archiveBody": "Sparisce dalle scelte. Le task che lo hanno lo tengono, segnato come archiviato. Non si può ripristinare.",
     "archivedToast": "{{name}} archiviato",
     "archivedMark": "{{name}} (archiviato)",
+    "claude": {
+      "open": "Claude",
+      "openLabel": "Claude su {{name}}",
+      "title": "Claude su «{{name}}»",
+      "description": "Cosa fa Claude quando gli si assegna una task di questo tipo.",
+      "work": "Lavoro di Claude",
+      "workCode": "Codice: pianifica ed esegue un fix sul repository",
+      "workAnalysis": "Analisi: cerca sul web e compila i campi come bozza",
+      "workHint": {
+        "code": "La pipeline di sempre: piano, esecuzione, pull request.",
+        "analysis": "Niente repository. Claude cerca sul web pubblico, compila i campi del tipo come bozza con le fonti (o «stima» con il ragionamento), poi passa la task in revisione. Una persona conferma."
+      },
+      "instructions": "Istruzioni per Claude",
+      "instructionsHint": "Cosa cercare, quanti concorrenti, a cosa fare attenzione. Al più 4000 caratteri.",
+      "reviewer": "Chi rivede",
+      "reviewerHint": "A chi va la task dopo l'analisi. Con un ruolo: la prima persona del ruolo, in ordine di nome.",
+      "reviewerAssigner": "Chi ha assegnato Claude",
+      "reviewerRoles": "Un ruolo del progetto",
+      "reviewerPeople": "Una persona",
+      "rowAnalysis": "Claude: analisi dal web",
+      "errors": {
+        "reviewer": "Chi rivede deve essere una persona attiva che vede il progetto, o un ruolo del progetto."
+      }
+    },
     "dialog": {
       "newTitle": "Nuovo tipo di task",
       "renameTitle": "Rinomina {{name}}",

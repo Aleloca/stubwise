@@ -3,6 +3,7 @@ import { blockRefusalText, useBlockedReason } from "../../tasks-ui/blocked";
 import { isAssignableIn } from "../../data/assignable";
 import { planRefusalOf } from "../planning/planRefusal";
 import { useTranslation } from "react-i18next";
+import { useCloseGuard } from "./closeGuard";
 import {
   usePeople,
   useProjects,
@@ -318,8 +319,15 @@ export function InlineStatus({ task }: { task: Task }) {
   const statuses = useProjectStatuses(task.projectId).data;
   const status = statuses?.find((s) => s.id === task.statusId);
   const change = useInlineUpdate();
+  // Fetta 4b (P2): chiudere con bozze di Claude da confermare chiede conferma.
+  const closeGuard = useCloseGuard();
+  const pick = (statusId: string) => {
+    if (statusId !== task.statusId) closeGuard.guard([task], statuses?.find((s) => s.id === statusId), () => change(task, { statusId }));
+  };
   if (!statuses || !status) return null;
   return (
+    <>
+    {closeGuard.dialog}
     <MenuButton
       menuLabel={t("tasks.list.statusMenu", { code: task.code })}
       ariaLabel={t("tasks.list.changeStatus", { code: task.code, name: status.name })}
@@ -342,7 +350,7 @@ export function InlineStatus({ task }: { task: Task }) {
               statuses={statuses}
               onPick={(statusId) => {
                 close();
-                if (statusId !== task.statusId) change(task, { statusId });
+                pick(statusId);
               }}
             />
           ) : (
@@ -351,13 +359,14 @@ export function InlineStatus({ task }: { task: Task }) {
               current={task.statusId}
               onPick={(statusId) => {
                 close();
-                if (statusId !== task.statusId) change(task, { statusId });
+                pick(statusId);
               }}
             />
           )}
         </MenuGroup>
       )}
     </MenuButton>
+    </>
   );
 }
 

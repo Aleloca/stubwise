@@ -1204,11 +1204,20 @@ export interface ProjectTaskType {
   /** Quante task lo portano (anche chiuse). */
   taskCount: number;
   createdAt: string;
+  /** Sviluppo prodotti, fetta 4b: la strada del lavoro di Claude su una task di questo tipo. */
+  claudeWork: "code" | "analysis";
+  /** Le istruzioni per Claude (cosa cercare, quanti concorrenti, quali campi); null = nessuna. */
+  claudeInstructions: string | null;
+  /** Chi rivede dopo un'analisi: una persona o un ruolo del progetto; null = chi ha assegnato Claude. */
+  reviewer: { personId: string } | { role: string } | null;
 }
 
-/** Un tipo nello stato del prototipo: senza il conteggio (si deriva), con chi l'ha creato. */
-export interface ProjectTaskTypeRecord extends Omit<ProjectTaskType, "taskCount"> {
+/** Un tipo nello stato del prototipo: senza il conteggio (si deriva), con chi l'ha creato; le impostazioni di Claude facoltative (default: codice). */
+export interface ProjectTaskTypeRecord extends Omit<ProjectTaskType, "taskCount" | "claudeWork" | "claudeInstructions" | "reviewer"> {
   createdById: string | null;
+  claudeWork?: "code" | "analysis";
+  claudeInstructions?: string | null;
+  reviewer?: { personId: string } | { role: string } | null;
 }
 
 // --- Campi personalizzati (Sviluppo prodotti, fetta 1b, 14 dic 2026) ---

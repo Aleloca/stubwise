@@ -10462,3 +10462,71 @@ deploy o di un rollback che la tocca.
     senza perdere righe; `milestone_id`, le colonne nuove e la chiave cifrata
     restano e sono ignorate;
   - le cartelle create su Google restano: Stubwise non cancella mai su Google.
+
+- **«Sviluppo prodotti, fetta 4b: Claude su task senza codice» (18 dic 2026)**:
+  Design §J di `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-18-sviluppo-prodotti-4b-analisi-plan.md`, regole
+  `docs/invariants/task-analysis.md` (nuovo), `automations.md`,
+  `custom-fields.md`, `oauth.md`.
+  Cosa cambia:
+  - Un **tipo di task** ha la strada del lavoro di Claude (`claudeWork`:
+    codice, il default, o analisi), le istruzioni per Claude e chi rivede
+    (una persona o un ruolo). Assegnare Claude a una task di un tipo
+    «analisi» fa partire un lavoro SENZA repository: Claude cerca sul web
+    pubblico (WebSearch e WebFetch, una guardia che nega ogni indirizzo non
+    pubblico), il worker scrive come BOZZE i campi del tipo con la fonte o la
+    stima, porta la task in revisione e la assegna a chi rivede. Una persona
+    conferma. Nessun gate del piano; restano `runs.start`, budget e blocco.
+  - Un job finito senza PR è `completed` (stato nuovo, terminale e riuscito).
+  - Le automazioni: «crea task» e «aggiorna task» possono avere Claude come
+    incaricato, solo su un tipo «analisi», col `runs.start` del proprietario.
+  - Il desktop: Claude sul tipo (Impostazioni → Tipi di task), il dominio come
+    testo del link di una fonte, l'avviso alla chiusura con bozze da
+    confermare, Claude fra gli incaricati del costruttore.
+  - Operazione AI nuova `task_analysis` (modello di default `sonnet`, pagina
+    Modelli), fase `analysis` dei consumi.
+  - API: campi additivi del tipo di task (`claudeWork`, `claudeInstructions`,
+    `reviewer`), `workKind` dei run della task, `meta.provider` delle bozze,
+    lo stato `completed` dei job (`docs/api/changes.json`). Nessun changeset:
+    l'MCP passa dal catalogo.
+
+  **Migrazioni 0276 e 0277** (additive): colonne `claude_work`,
+  `claude_instructions`, `reviewer_user_id`, `reviewer_role` di
+  `project_task_types` coi loro CHECK; `ai_jobs.work_kind` col CHECK; i CHECK
+  delle operazioni di `agent_runs` e `ai_model_settings` con
+  `task_analysis`; poi, a sé, `ADD VALUE 'analysis'` ad `agent_run_phase` e
+  `ADD VALUE 'completed'` ad `ai_job_status` (nessun default né seed li usa
+  nel batch). ⚠️ Al merge si rinumerano dopo la 0278 della fetta 7 (0279 e
+  0280, idx uguali al numero, `when` maggiori): il passo 15 del piano.
+
+  **Ordine**: backup del DB; **server** (healthy, migrazioni applicate) →
+  **SUBITO il worker** (un worker vecchio prenderebbe un job `analysis` come
+  un fix: senza repository fallirebbe) → **caddy** (il desktop nuovo).
+  Nessuna env nuova. Prima di accendere un tipo «analisi» su un progetto,
+  il golden `task-analysis` sul CLI pinnato (anche `analysis-tools` con la
+  chiave API del worker).
+
+  **Rollback**:
+  - prima di scendere col **worker**, nessun job di analisi vivo:
+    ```sql
+    update ai_jobs set status = 'skipped', error = 'rollback 4b'
+     where work_kind = 'analysis' and status in ('queued','held','triaging','fixing');
+    ```
+  - prima di scendere col **server**, niente job `completed` (il server vecchio
+    non conosce lo stato; la vista del lavoro andrebbe in errore):
+    ```sql
+    select count(*) from ai_jobs where status = 'completed';
+    update ai_jobs set status = 'skipped' where status = 'completed';
+    ```
+    e le righe dei consumi con la fase nuova si leggono come sconosciute
+    (`select count(*) from agent_runs where phase = 'analysis';`, nessuna
+    azione); la pagina Modelli vecchia ignora `task_analysis`.
+  - le automazioni con Claude incaricato (`{ claude: true }`) su un worker
+    vecchio falliscono il passo («Claude non ancora possibile»): metterle in
+    pausa prima della discesa:
+    ```sql
+    select a.code from automations a join automation_versions v on v.automation_id = a.id
+     where v.flow::text like '%"claude":true%' and a.status = 'active';
+    ```
+  - caddy scende col server. Le bozze scritte da Claude restano bozze (il
+    server vecchio le mostra; `provider` è ignorato).

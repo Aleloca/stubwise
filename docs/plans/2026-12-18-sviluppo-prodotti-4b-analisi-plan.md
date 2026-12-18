@@ -613,3 +613,39 @@ fetta 4b»:
 - **«Obbligatorio» sui campi** resta un'indicazione anche per Claude (D7 della
   1c): una bozza che non riempie un obbligatorio non è un errore.
 - Si chiude la voce della 4.2 «Assegnare a Claude da ‹aggiorna task›».
+
+## Durante l'esecuzione (18 dic 2026): le deviazioni
+
+- **Lo stato `completed`** (decisione di 46, A): `ai_job_status` non aveva uno
+  stato «riuscito senza PR»; il piano diceva «job → done». `completed` è
+  terminale e riuscito; nella 0277 (statement a sé, nessun default né seed);
+  le liste terminali in SQL e TS controllate a una a una (nessuna lista per
+  esclusione lo rende vivo); rollback con la query `completed → skipped`.
+- **La fine sta nel worker** (approvata da 46): `apps/worker/src/analysis/finish.ts`
+  (avvio e fine), accanto a `pipeline/fix.ts`, con la voce nell'elenco chiuso
+  di `allowBlockedTransitions`; in `@stubwise/notifications` restano
+  `reviewerFor`, `writeFieldDraftsTx` e `enqueueAnalysisRun`.
+- **La scelta dell'account** è quella del fix (`processJob` →
+  `runWithProviders` con la classe «interactive»), non «background»: l'analisi
+  eredita così failover, hold, blocco al claim e «Annulla il lavoro» senza un
+  secondo percorso.
+- **Le automazioni accodano l'analisi nella transazione dell'effetto**
+  (`enqueueAnalysisRun`), non dopo il commit: un crash fra commit e avvio
+  lascerebbe Claude incaricato senza lavoro, e l'effetto (idempotente per passo
+  e giro) non lo rifarebbe. Un rifiuto non fa fallire il passo: diventa la riga
+  del registro.
+- **Il runner** guadagna due opzioni: `settingsFile` (`--settings`, per la
+  guardia) e `onToolEvent` (le chiamate e i risultati degli strumenti dallo
+  stream: i dinieghi della guardia nel log, `web_search_unavailable`).
+- **Un'analisi fallita** lascia la task in lavorazione e assegnata a Claude,
+  come un fix fallito (la task passa a `in_progress` all'avvio); il commento
+  dice perché.
+- **Il commento**: i domini con i punti sostituiti (U+2024), così che nessun
+  renderer ne faccia un link; nella pagina della task il testo del link di una
+  fonte è il dominio vero dell'URL.
+- **Il desktop**: «chi rivede» offre i ruoli preset di progetto e le persone
+  (il server accetta anche l'id di un ruolo personalizzato); l'avviso alla
+  chiusura legge le bozze al momento della scelta (l'elenco non le porta).
+- **La prova delle automazioni nella build vera**: il contesto del server
+  porta, facoltativi, i tipi «analisi» del progetto, `ownerCan.startRuns` e
+  l'utente Claude.

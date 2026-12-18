@@ -898,6 +898,13 @@
     }
   },
   "tasks": {
+    "closeDrafts": {
+      "title": "Close with drafts to confirm?",
+      "body_one": "There is {{count}} unconfirmed draft from Claude in the fields. Closing keeps it a draft: the values don't become final.",
+      "body_other": "There are {{count}} unconfirmed drafts from Claude in the fields. Closing keeps them drafts: the values don't become final.",
+      "cancel": "Don't close",
+      "confirm": "Close anyway"
+    },
     "claudeRun": {
       "job_in_flight": "{{code}} is assigned to Claude, but no new work started: Claude is already working on it.",
       "budget_exhausted": "{{code}} is assigned to Claude, but the work didn't start: the monthly AI budget is used up.",
@@ -8939,6 +8946,8 @@
         "aPerson": "A person",
         "aDepartment": "A department",
         "aRole": "A role in the project",
+        "claude": "Claude",
+        "claudeNote": "Only on a task of an analysis task type: Claude searches the web and fills the fields as drafts, then the task goes to the reviewer. The owner must be able to start Claude's work, and it counts in the month's budget.",
         "choosePerson": "Choose a person",
         "departmentNote": "The task has no assignee: anyone in {{name}} can pick it up.",
         "roleNote": "The first person with this role in the project, in alphabetical order. If nobody has it, the task starts without an assignee and the run log says so.",
@@ -15212,6 +15221,30 @@
     "archiveBody": "It disappears from the choices. Tasks that have it keep it, marked as archived. It can't be restored.",
     "archivedToast": "{{name}} archived",
     "archivedMark": "{{name}} (archived)",
+    "claude": {
+      "open": "Claude",
+      "openLabel": "Claude on {{name}}",
+      "title": "Claude on “{{name}}”",
+      "description": "What Claude does when a task of this type is assigned to it.",
+      "work": "Claude's work",
+      "workCode": "Code: plans and runs a fix on the repository",
+      "workAnalysis": "Analysis: searches the web and fills the fields as drafts",
+      "workHint": {
+        "code": "The usual pipeline: plan, run, pull request.",
+        "analysis": "No repository. Claude searches the public web, fills the type's fields as drafts with their sources (or “estimate” with the reasoning), then moves the task to review. A person confirms."
+      },
+      "instructions": "Instructions for Claude",
+      "instructionsHint": "What to look for, how many competitors, what to watch out for. Up to 4000 characters.",
+      "reviewer": "Who reviews",
+      "reviewerHint": "Who gets the task after the analysis. With a role: the first person with it, by name.",
+      "reviewerAssigner": "Whoever assigned Claude",
+      "reviewerRoles": "A project role",
+      "reviewerPeople": "A person",
+      "rowAnalysis": "Claude: web analysis",
+      "errors": {
+        "reviewer": "The reviewer must be an active person who sees the project, or a project role."
+      }
+    },
     "dialog": {
       "newTitle": "New task type",
       "renameTitle": "Rename {{name}}",

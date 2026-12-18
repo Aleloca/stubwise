@@ -508,8 +508,10 @@ export interface SimulationContextProject {
   gone: boolean;
   /** Chi lo vede, fra le persone del contesto (chi prova e il proprietario compresi). */
   seenBy: string[];
-  /** I permessi del proprietario nel progetto, calcolati dal server. */
-  ownerCan: { createTask: boolean; createMilestone: boolean; createRequest: boolean };
+  /** I permessi del proprietario nel progetto, calcolati dal server (`startRuns`, fetta 4b: assente da un server più vecchio). */
+  ownerCan: { createTask: boolean; createMilestone: boolean; createRequest: boolean; startRuns?: boolean };
+  /** Fetta 4b: i tipi di task «analisi» vivi del progetto (Claude incaricato). Assente da un server più vecchio. */
+  analysisTaskTypeIds?: string[];
   /** Chi ha il ruolo (per nome), in ordine alfabetico: le stesse regole degli approvatori veri. */
   roleHolders: Record<string, string[]>;
   /** I membri di ogni reparto che vedono il progetto. */
@@ -555,6 +557,8 @@ export interface SimulationContext {
    * nome solo se chi prova la vede (R-G5). Assente da un server più vecchio.
    */
   automations?: SimulationStartTarget[];
+  /** Fetta 4b: l'utente di sistema Claude (Claude incaricato). Assente da un server più vecchio. */
+  claudeId?: string | null;
 }
 
 /** Un'automazione nominata da «avvia un'altra», nel contesto della prova (F4). */

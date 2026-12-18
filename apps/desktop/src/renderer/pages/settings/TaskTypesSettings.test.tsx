@@ -76,6 +76,25 @@ describe("Settings → Task types", () => {
     expect(state.projectTaskTypes.find((x) => x.id === "ptt-mkx-creative")!.archivedAt).not.toBeNull();
   });
 
+  it("fetta 4b: Claude su un tipo — analisi, istruzioni e chi rivede; la riga lo dice", async () => {
+    const user = userEvent.setup();
+    const list = await open(LEAD);
+    await user.click(within(list).getByRole("button", { name: "Claude on Brief" }));
+    const dialog = await screen.findByRole("dialog", { name: "Claude on “Brief”" });
+    expect(within(dialog).queryByLabelText("Instructions for Claude")).toBeNull();
+    await user.selectOptions(within(dialog).getByLabelText("Claude's work"), "analysis");
+    await user.type(within(dialog).getByLabelText("Instructions for Claude"), "Tre concorrenti, prezzi e recensioni.");
+    await user.selectOptions(within(dialog).getByLabelText("Who reviews"), "role:project_lead");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(state.projectTaskTypes.find((x) => x.id === "ptt-mkx-brief")).toMatchObject({
+      claudeWork: "analysis",
+      claudeInstructions: "Tre concorrenti, prezzi e recensioni.",
+      reviewer: { role: "project_lead" },
+    });
+    expect(await within(list).findByRole("listitem", { name: "Brief" })).toHaveTextContent("Claude: web analysis");
+  });
+
   it("un Developer li legge senza poterli cambiare", async () => {
     const list = await open(DEV);
     expect(names(list)).toEqual(["Brief", "Creative", "Media plan"]);

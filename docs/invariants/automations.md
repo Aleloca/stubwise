@@ -576,7 +576,12 @@ della v1), migrazione 0273.
   `automationRunId`. **Il blocco vale** (nessuna GUC): una chiusura su una task
   bloccata è `blocked_by_open`, e il motivo nomina il bloccante solo se il
   proprietario lo vede. Un campo assente o null resta com'è (v1). Mai Claude
-  come incaricato (arriva con la 4b).
+  come incaricato (arriva con la 4b) — **dalla 4b (18 dic 2026) Claude sì**,
+  solo su una task di un tipo «analisi», col `runs.start` del proprietario,
+  e il lavoro di analisi si accoda nella transazione dell'effetto
+  (`enqueueAnalysisRun`); un rifiuto lascia l'assegnazione e lo dice nel
+  registro. Anche «crea task» (`{ claude: true }`, con un tipo «analisi»).
+  Regole in `docs/invariants/task-analysis.md`.
 - **«Trova task»** (D9) non scrive: la task col numero più basso fra quelle che
   il proprietario vede, nel traguardo e del tipo; più di una → la prima e una
   riga d'avviso; nessuna → `<as>.trovata = false` e il flusso prosegue. Un
