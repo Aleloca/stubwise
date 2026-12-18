@@ -50,7 +50,8 @@ send nothing.
 `company.*` events are about the project's companies (clients, suppliers,
 partners), which the API calls `clients` and `clientId`. A change to a
 company's **contacts** sends no event: contacts are visible only to people who
-manage the project. Read them from the company when you need them.
+manage the project. A read-only key (the Viewer role) gets `contacts: null`;
+they can be read only with the token of a person who manages the project.
 
 Adding or removing a link between two tasks (parent, "blocked by", related)
 sends a `task.updated` with `changes: ["links"]` to **both** tasks (a task's
@@ -88,9 +89,18 @@ Stubwise sends a `POST` with `content-type: application/json` and this body:
   touches the same object several times (a task and its links created
   together, several custom fields saved at once), you get one event, with the
   `changes` merged; an object created in that operation gets only its
-  `*.created`.
+  `*.created` (`decision.recorded` for the decision log). This holds also for a
+  webhook subscribed **only** to `*.updated`: it does not get the changes made
+  in the operation that created the object. If you want every change,
+  subscribe to the creations too.
 - The order of events is **not guaranteed**.
 - New event types and new fields may appear: ignore what you don't know.
+- People you can't see appear as placeholders (`hidden-1`, `hidden-2`…)
+  instead of their id, with no name. A placeholder is **not an identity**: it
+  holds only inside one response, and every webhook delivery (and every page
+  of the [bulk read](/docs/api/bulk/)) starts again from `hidden-1`. Don't
+  store it and don't compare it across responses: show it as "someone you
+  can't see".
 
 Headers:
 

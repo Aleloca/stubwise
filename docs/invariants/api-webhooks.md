@@ -46,8 +46,13 @@ Fetta 3 di «API pubbliche» (design
   per le righe figlie di un traguardo eliminato (basta `milestone.deleted`) e
   per una task che non c'è più (cascata).
 - **Un evento per oggetto e transazione** (`data_publish_coalesced`): un
-  `X.updated` nella transazione di un `X.created` dello stesso oggetto non si
-  scrive, due `X.updated` uniscono i `changes`. I legami usano trigger PER
+  `X.updated` nella transazione della creazione dello stesso oggetto non si
+  scrive (la creazione è `X.created`, per il registro `decision.recorded`), due
+  `X.updated` uniscono i `changes`. **Vale fra tipi diversi**, come per i
+  `customFields` delle task dalla 0272: un webhook iscritto SOLO agli
+  `*.updated` non riceve le modifiche fatte nella transazione che crea
+  l'oggetto. Chi vuole le modifiche si iscrive anche alle creazioni (la guida
+  lo dice). I legami usano trigger PER
   ISTRUZIONE: N legami su K task distinte in una transazione fanno al più K
   eventi (500 legami su 50 task: 50; il «crea task» delle automazioni con 9
   fasi e 5 blocchi: solo i 9 `task.created`). Fra transazioni diverse unisce
@@ -59,6 +64,13 @@ Fetta 3 di «API pubbliche» (design
   /api/projects/:projectId/clients/:clientId` (i contatti solo a chi gestisce).
   Le app OAuth non hanno webhook: l'app esterna ne riceve con una chiave di
   sola lettura (P1, maintainer, 18 dic 2026).
+- **I segnaposto delle persone (`hidden-N`) valgono dentro UNA risposta**: ogni
+  resa di un webhook e ogni pagina della lettura in blocco ricominciano da
+  `hidden-1`. Non sono un'identità; la guida dice di non salvarli né
+  confrontarli. Segnaposto stabili: rimando.
+- **Limite noto**: le richieste di decisione cancellate in cascata dalla
+  cancellazione VERA di un utente (a cui erano rivolte) non fanno evento. Gli
+  utenti si disattivano, non si cancellano.
 
 ## La GUC `stubwise.data_events` la usano solo migrazioni e backfill
 

@@ -45,8 +45,19 @@ Every section has the same shape as its own route:
 | `fieldGroups` | `GET /api/projects/:projectId/fields?archived=include` |
 | `companies` | `GET /api/projects/:projectId/clients?archived=include` (contacts only if you manage the project) |
 | `milestones` | `GET /api/milestones?projectId=…` (with custom fields and Google folder) |
-| `decisionRequests` | `GET /api/decisions?projectId=…`, newest first, up to 2000 (`truncated` says if there are more) |
+| `decisionRequests` | `GET /api/decisions?projectId=…`, newest first, but up to **2000** here (`truncated: true` says there are more) |
 | `tasks` | `GET /api/tasks`, with type, parent and links, start and due dates, `blockedBy` and custom fields |
+
+`GET /api/decisions?projectId=…` gives at most **500** requests, the bulk read
+2000 with `truncated`. There is no way yet to page further back than that: a
+project with more decision requests sees only the newest ones. Requests that
+change later still arrive through the `decision_request.*` webhooks.
+
+People you can't see appear as placeholders (`hidden-1`, `hidden-2`…)
+instead of their id, with no name. A placeholder is **not an identity**: it
+holds only inside one response, and every page of the bulk read and every
+webhook delivery starts again from `hidden-1`. Don't store it and don't compare
+it across responses: show it as "someone you can't see".
 
 Custom field values carry the **confirmed** value and only the **signal** that
 a draft exists (for example one written by Claude). The draft itself is read
@@ -80,6 +91,9 @@ This is safe because a webhook's `data` is the object **as it is when the
 event is delivered**: applying an event twice, or late, gives the same result.
 A task changed after you read its page arrives as a `task.updated`; a task
 created meanwhile is either on a later page or arrives as a `task.created`.
+The same goes for the decision log you page with `before`: an entry recorded
+meanwhile with a decision date in the past can land behind your cursor, and
+reaches you as a `decision.recorded`.
 
 A task's `links` are the links it **starts**: a parent lists its subtasks
 (`parent`), a blocking task lists the tasks it blocks (`blocks`). The links
