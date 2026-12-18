@@ -20357,6 +20357,8 @@
                 "google_app.updated",
                 "google_app.secret_replaced",
                 "google_app.deleted",
+                "google_service_account.configured",
+                "google_service_account.removed",
                 "storage.changed",
                 "storage.secret_replaced",
                 "webhook.created",
@@ -20367,6 +20369,10 @@
                 "queue.resumed",
                 "job.retried",
                 "project.renamed",
+                "project.drive_settings_changed",
+                "drive.folder_created",
+                "drive.folder_milestone_set",
+                "drive.folder_milestone_unset",
                 "project.description_changed",
                 "project.docs_toggled",
                 "project.ai_account_changed",
@@ -20766,6 +20772,8 @@
                               "google_app.updated",
                               "google_app.secret_replaced",
                               "google_app.deleted",
+                              "google_service_account.configured",
+                              "google_service_account.removed",
                               "storage.changed",
                               "storage.secret_replaced",
                               "webhook.created",
@@ -20776,6 +20784,10 @@
                               "queue.resumed",
                               "job.retried",
                               "project.renamed",
+                              "project.drive_settings_changed",
+                              "drive.folder_created",
+                              "drive.folder_milestone_set",
+                              "drive.folder_milestone_unset",
                               "project.description_changed",
                               "project.docs_toggled",
                               "project.ai_account_changed",
@@ -21101,6 +21113,8 @@
                                       "google_app.updated",
                                       "google_app.secret_replaced",
                                       "google_app.deleted",
+                                      "google_service_account.configured",
+                                      "google_service_account.removed",
                                       "storage.changed",
                                       "storage.secret_replaced",
                                       "webhook.created",
@@ -21111,6 +21125,10 @@
                                       "queue.resumed",
                                       "job.retried",
                                       "project.renamed",
+                                      "project.drive_settings_changed",
+                                      "drive.folder_created",
+                                      "drive.folder_milestone_set",
+                                      "drive.folder_milestone_unset",
                                       "project.description_changed",
                                       "project.docs_toggled",
                                       "project.ai_account_changed",
@@ -27074,12 +27092,24 @@
                                       "expired"
                                     ],
                                     "type": "string"
+                                  },
+                                  "subfolder": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "default": null
                                   }
                                 },
                                 "required": [
                                   "id",
                                   "name",
-                                  "status"
+                                  "status",
+                                  "subfolder"
                                 ],
                                 "type": "object"
                               },
@@ -27994,12 +28024,24 @@
                                 "expired"
                               ],
                               "type": "string"
+                            },
+                            "subfolder": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "status"
+                            "status",
+                            "subfolder"
                           ],
                           "type": "object"
                         },
@@ -28613,12 +28655,24 @@
                                     "expired"
                                   ],
                                   "type": "string"
+                                },
+                                "subfolder": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "default": null
                                 }
                               },
                               "required": [
                                 "id",
                                 "name",
-                                "status"
+                                "status",
+                                "subfolder"
                               ],
                               "type": "object"
                             },
@@ -29308,12 +29362,24 @@
                                 "expired"
                               ],
                               "type": "string"
+                            },
+                            "subfolder": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "status"
+                            "status",
+                            "subfolder"
                           ],
                           "type": "object"
                         },
@@ -30164,12 +30230,24 @@
                                 "expired"
                               ],
                               "type": "string"
+                            },
+                            "subfolder": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "status"
+                            "status",
+                            "subfolder"
                           ],
                           "type": "object"
                         },
@@ -31200,6 +31278,30 @@
                       ],
                       "default": null
                     },
+                    "milestoneId": {
+                      "anyOf": [
+                        {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "milestoneName": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
                     "name": {
                       "type": "string"
                     },
@@ -31215,6 +31317,10 @@
                         "expired"
                       ],
                       "type": "string"
+                    },
+                    "viaServiceAccount": {
+                      "default": false,
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -31228,7 +31334,10 @@
                     "expiredAt",
                     "lastSyncedAt",
                     "fileCount",
-                    "accessLost"
+                    "accessLost",
+                    "milestoneId",
+                    "milestoneName",
+                    "viaServiceAccount"
                   ],
                   "type": "object"
                 }
@@ -31455,6 +31564,30 @@
                             ],
                             "default": null
                           },
+                          "milestoneId": {
+                            "anyOf": [
+                              {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          },
+                          "milestoneName": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          },
                           "name": {
                             "type": "string"
                           },
@@ -31470,6 +31603,10 @@
                               "expired"
                             ],
                             "type": "string"
+                          },
+                          "viaServiceAccount": {
+                            "default": false,
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -31483,7 +31620,10 @@
                           "expiredAt",
                           "lastSyncedAt",
                           "fileCount",
-                          "accessLost"
+                          "accessLost",
+                          "milestoneId",
+                          "milestoneName",
+                          "viaServiceAccount"
                         ],
                         "type": "object"
                       },
@@ -36074,6 +36214,39 @@
                           }
                         ]
                       },
+                      "driveFolder": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "linkId": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "url": {
+                                "type": "string"
+                              },
+                              "viaServiceAccount": {
+                                "default": false,
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "linkId",
+                              "name",
+                              "url",
+                              "viaServiceAccount"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
                       "dueDate": {
                         "anyOf": [
                           {
@@ -36117,6 +36290,7 @@
                       "closedAt",
                       "createdAt",
                       "customFields",
+                      "driveFolder",
                       "counts"
                     ],
                     "type": "object"
@@ -36559,6 +36733,39 @@
                         }
                       ]
                     },
+                    "driveFolder": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "linkId": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "url": {
+                              "type": "string"
+                            },
+                            "viaServiceAccount": {
+                              "default": false,
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "linkId",
+                            "name",
+                            "url",
+                            "viaServiceAccount"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
                     "dueDate": {
                       "anyOf": [
                         {
@@ -36601,7 +36808,8 @@
                     "status",
                     "closedAt",
                     "createdAt",
-                    "customFields"
+                    "customFields",
+                    "driveFolder"
                   ],
                   "type": "object"
                 }
@@ -37073,6 +37281,39 @@
                         }
                       ]
                     },
+                    "driveFolder": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "linkId": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "url": {
+                              "type": "string"
+                            },
+                            "viaServiceAccount": {
+                              "default": false,
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "linkId",
+                            "name",
+                            "url",
+                            "viaServiceAccount"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
                     "dueDate": {
                       "anyOf": [
                         {
@@ -37116,6 +37357,7 @@
                     "closedAt",
                     "createdAt",
                     "customFields",
+                    "driveFolder",
                     "counts"
                   ],
                   "type": "object"
@@ -37501,6 +37743,39 @@
                         }
                       ]
                     },
+                    "driveFolder": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "linkId": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "url": {
+                              "type": "string"
+                            },
+                            "viaServiceAccount": {
+                              "default": false,
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "linkId",
+                            "name",
+                            "url",
+                            "viaServiceAccount"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
                     "dueDate": {
                       "anyOf": [
                         {
@@ -37544,6 +37819,7 @@
                     "closedAt",
                     "createdAt",
                     "customFields",
+                    "driveFolder",
                     "counts"
                   ],
                   "type": "object"
@@ -38275,6 +38551,39 @@
                         }
                       ]
                     },
+                    "driveFolder": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "linkId": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "url": {
+                              "type": "string"
+                            },
+                            "viaServiceAccount": {
+                              "default": false,
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "linkId",
+                            "name",
+                            "url",
+                            "viaServiceAccount"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
                     "dueDate": {
                       "anyOf": [
                         {
@@ -38318,6 +38627,7 @@
                     "closedAt",
                     "createdAt",
                     "customFields",
+                    "driveFolder",
                     "counts"
                   ],
                   "type": "object"
@@ -38701,6 +39011,39 @@
                         }
                       ]
                     },
+                    "driveFolder": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "linkId": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "url": {
+                              "type": "string"
+                            },
+                            "viaServiceAccount": {
+                              "default": false,
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "linkId",
+                            "name",
+                            "url",
+                            "viaServiceAccount"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
                     "dueDate": {
                       "anyOf": [
                         {
@@ -38744,6 +39087,7 @@
                     "closedAt",
                     "createdAt",
                     "customFields",
+                    "driveFolder",
                     "counts"
                   ],
                   "type": "object"
@@ -39127,6 +39471,39 @@
                         }
                       ]
                     },
+                    "driveFolder": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "linkId": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "url": {
+                              "type": "string"
+                            },
+                            "viaServiceAccount": {
+                              "default": false,
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "linkId",
+                            "name",
+                            "url",
+                            "viaServiceAccount"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
                     "dueDate": {
                       "anyOf": [
                         {
@@ -39170,6 +39547,7 @@
                     "closedAt",
                     "createdAt",
                     "customFields",
+                    "driveFolder",
                     "counts"
                   ],
                   "type": "object"
@@ -55352,6 +55730,39 @@
                                       }
                                     ]
                                   },
+                                  "driveFolder": {
+                                    "anyOf": [
+                                      {
+                                        "additionalProperties": false,
+                                        "properties": {
+                                          "linkId": {
+                                            "type": "string"
+                                          },
+                                          "name": {
+                                            "type": "string"
+                                          },
+                                          "url": {
+                                            "type": "string"
+                                          },
+                                          "viaServiceAccount": {
+                                            "default": false,
+                                            "type": "boolean"
+                                          }
+                                        },
+                                        "required": [
+                                          "linkId",
+                                          "name",
+                                          "url",
+                                          "viaServiceAccount"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "default": null
+                                  },
                                   "dueDate": {
                                     "anyOf": [
                                       {
@@ -55393,7 +55804,8 @@
                                   "dueDate",
                                   "status",
                                   "closedAt",
-                                  "createdAt"
+                                  "createdAt",
+                                  "driveFolder"
                                 ],
                                 "type": "object"
                               },
@@ -57875,6 +58287,8 @@
                 "google_app.updated",
                 "google_app.secret_replaced",
                 "google_app.deleted",
+                "google_service_account.configured",
+                "google_service_account.removed",
                 "storage.changed",
                 "storage.secret_replaced",
                 "webhook.created",
@@ -57885,6 +58299,10 @@
                 "queue.resumed",
                 "job.retried",
                 "project.renamed",
+                "project.drive_settings_changed",
+                "drive.folder_created",
+                "drive.folder_milestone_set",
+                "drive.folder_milestone_unset",
                 "project.description_changed",
                 "project.docs_toggled",
                 "project.ai_account_changed",
@@ -58274,6 +58692,8 @@
                               "google_app.updated",
                               "google_app.secret_replaced",
                               "google_app.deleted",
+                              "google_service_account.configured",
+                              "google_service_account.removed",
                               "storage.changed",
                               "storage.secret_replaced",
                               "webhook.created",
@@ -58284,6 +58704,10 @@
                               "queue.resumed",
                               "job.retried",
                               "project.renamed",
+                              "project.drive_settings_changed",
+                              "drive.folder_created",
+                              "drive.folder_milestone_set",
+                              "drive.folder_milestone_unset",
                               "project.description_changed",
                               "project.docs_toggled",
                               "project.ai_account_changed",
@@ -58609,6 +59033,8 @@
                                       "google_app.updated",
                                       "google_app.secret_replaced",
                                       "google_app.deleted",
+                                      "google_service_account.configured",
+                                      "google_service_account.removed",
                                       "storage.changed",
                                       "storage.secret_replaced",
                                       "webhook.created",
@@ -58619,6 +59045,10 @@
                                       "queue.resumed",
                                       "job.retried",
                                       "project.renamed",
+                                      "project.drive_settings_changed",
+                                      "drive.folder_created",
+                                      "drive.folder_milestone_set",
+                                      "drive.folder_milestone_unset",
                                       "project.description_changed",
                                       "project.docs_toggled",
                                       "project.ai_account_changed",
@@ -62970,12 +63400,24 @@
                                       "expired"
                                     ],
                                     "type": "string"
+                                  },
+                                  "subfolder": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "default": null
                                   }
                                 },
                                 "required": [
                                   "id",
                                   "name",
-                                  "status"
+                                  "status",
+                                  "subfolder"
                                 ],
                                 "type": "object"
                               },
@@ -63521,12 +63963,24 @@
                                     "expired"
                                   ],
                                   "type": "string"
+                                },
+                                "subfolder": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ],
+                                  "default": null
                                 }
                               },
                               "required": [
                                 "id",
                                 "name",
-                                "status"
+                                "status",
+                                "subfolder"
                               ],
                               "type": "object"
                             },
@@ -64621,12 +65075,24 @@
                                       "expired"
                                     ],
                                     "type": "string"
+                                  },
+                                  "subfolder": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ],
+                                    "default": null
                                   }
                                 },
                                 "required": [
                                   "id",
                                   "name",
-                                  "status"
+                                  "status",
+                                  "subfolder"
                                 ],
                                 "type": "object"
                               },
@@ -65667,12 +66133,24 @@
                                 "expired"
                               ],
                               "type": "string"
+                            },
+                            "subfolder": {
+                              "anyOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "default": null
                             }
                           },
                           "required": [
                             "id",
                             "name",
-                            "status"
+                            "status",
+                            "subfolder"
                           ],
                           "type": "object"
                         },
@@ -66421,6 +66899,30 @@
                       ],
                       "default": null
                     },
+                    "milestoneId": {
+                      "anyOf": [
+                        {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "milestoneName": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
                     "name": {
                       "type": "string"
                     },
@@ -66436,6 +66938,10 @@
                         "expired"
                       ],
                       "type": "string"
+                    },
+                    "viaServiceAccount": {
+                      "default": false,
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -66449,7 +66955,10 @@
                     "expiredAt",
                     "lastSyncedAt",
                     "fileCount",
-                    "accessLost"
+                    "accessLost",
+                    "milestoneId",
+                    "milestoneName",
+                    "viaServiceAccount"
                   ],
                   "type": "object"
                 }
@@ -66688,6 +67197,30 @@
                             ],
                             "default": null
                           },
+                          "milestoneId": {
+                            "anyOf": [
+                              {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          },
+                          "milestoneName": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          },
                           "name": {
                             "type": "string"
                           },
@@ -66703,6 +67236,10 @@
                               "expired"
                             ],
                             "type": "string"
+                          },
+                          "viaServiceAccount": {
+                            "default": false,
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -66716,7 +67253,10 @@
                           "expiredAt",
                           "lastSyncedAt",
                           "fileCount",
-                          "accessLost"
+                          "accessLost",
+                          "milestoneId",
+                          "milestoneName",
+                          "viaServiceAccount"
                         ],
                         "type": "object"
                       },
@@ -66873,6 +67413,491 @@
         },
         "tags": [
           "driveGoogle"
+        ]
+      }
+    },
+    "/api/projects/{projectId}/drive/settings": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "parentFolder": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "url": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "url"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "serviceAccount": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "configured": {
+                          "type": "boolean"
+                        },
+                        "email": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        }
+                      },
+                      "required": [
+                        "configured",
+                        "email"
+                      ],
+                      "type": "object"
+                    },
+                    "subfolders": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "parentFolder",
+                    "subfolders",
+                    "serviceAccount"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "drive"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "parentFolder": {
+                    "anyOf": [
+                      {
+                        "maxLength": 2000,
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "subfolders": {
+                    "items": {
+                      "maxLength": 500,
+                      "type": "string"
+                    },
+                    "maxItems": 100,
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "parentFolder": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "url": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "url"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "serviceAccount": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "configured": {
+                          "type": "boolean"
+                        },
+                        "email": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        }
+                      },
+                      "required": [
+                        "configured",
+                        "email"
+                      ],
+                      "type": "object"
+                    },
+                    "subfolders": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "parentFolder",
+                    "subfolders",
+                    "serviceAccount"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "drive"
         ]
       }
     },
@@ -74289,6 +75314,636 @@
         },
         "tags": [
           "projects"
+        ]
+      }
+    },
+    "/api/projects/{projectId}/milestones/{milestoneId}/drive-folder": {
+      "delete": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "milestoneId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Default Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "drive"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "milestoneId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "existing": {
+                      "type": "boolean"
+                    },
+                    "folder": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "linkId": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "viaServiceAccount": {
+                          "default": false,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "linkId",
+                        "name",
+                        "url",
+                        "viaServiceAccount"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "folder",
+                    "existing"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "existing": {
+                      "type": "boolean"
+                    },
+                    "folder": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "linkId": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "url": {
+                          "type": "string"
+                        },
+                        "viaServiceAccount": {
+                          "default": false,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "linkId",
+                        "name",
+                        "url",
+                        "viaServiceAccount"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "folder",
+                    "existing"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "drive"
+        ]
+      },
+      "put": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "projectId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "milestoneId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "folderLinkId": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "folderLinkId"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "linkId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "viaServiceAccount": {
+                      "default": false,
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "linkId",
+                    "name",
+                    "url",
+                    "viaServiceAccount"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "drive"
         ]
       }
     },
@@ -105322,6 +106977,127 @@
                   },
                   "required": [
                     "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/settings/google-service-account": {
+      "get": {
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "configured": {
+                      "type": "boolean"
+                    },
+                    "configuredAt": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "configuredBy": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "email": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "email"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "email": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    }
+                  },
+                  "required": [
+                    "configured",
+                    "email",
+                    "configuredAt",
+                    "configuredBy"
                   ],
                   "type": "object"
                 }

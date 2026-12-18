@@ -283,6 +283,10 @@ const INTEGRATED_CALLS = new Set([
   "instance.updateGoogleApp",
   "instance.replaceGoogleSecret",
   "instance.deleteGoogleApp",
+  // Sviluppo prodotti, fetta 5: il service account Google dell'istanza (`/api/settings/google-service-account`).
+  "instance.getGoogleServiceAccount",
+  "instance.setGoogleServiceAccount",
+  "instance.removeGoogleServiceAccount",
   // Area 9, F4: la pausa della coda fuori dallo Stato.
   "instance.getQueuePause",
   // Area 9, F5: Integration (lettura e le due rigenerazioni).
@@ -636,6 +640,12 @@ const INTEGRATED_CALLS = new Set([
   "drive.listGoogleWorkspaces",
   "drive.connectGoogle",
   "drive.disconnectGoogle",
+  // Sviluppo prodotti, fetta 5: madre e modello del progetto, la cartella del traguardo.
+  "drive.getProjectDriveSettings",
+  "drive.updateProjectDriveSettings",
+  "drive.createMilestoneFolder",
+  "drive.setMilestoneFolder",
+  "drive.unsetMilestoneFolder",
   // Area 6, fetta 1: la Posta in lettura, le proposte della casella, «Aggiorna ora»,
   // letto / non letto (`data/backend/real/{mail,mailProposals}.ts`).
   "mail.listMailboxes",
@@ -1025,6 +1035,17 @@ describe("aree non integrate nella build app", () => {
     signedInAs("p-giulia");
     renderRoute("/p/MKX/milestones/ms-mkx-1");
     expect(await screen.findByRole("heading", { level: 1, name: "Spring campaign" })).toBeInTheDocument();
+    await settle();
+    expect(screen.queryByText("Coming soon")).toBeNull();
+    expect(outside()).toEqual([]);
+  });
+
+  // Sviluppo prodotti, fetta 5: Progetto → Settings → Drive nella build app, sulle rotte del server.
+  it("Progetto → Settings → Drive si apre e legge solo chiamate integrate", async () => {
+    signedInAs("p-giulia");
+    renderRoute("/p/MKX/settings/drive");
+    expect(await screen.findByRole("heading", { level: 1, name: "Drive" })).toBeInTheDocument();
+    await waitFor(() => expect(calls).toContain("drive.getProjectDriveSettings"));
     await settle();
     expect(screen.queryByText("Coming soon")).toBeNull();
     expect(outside()).toEqual([]);

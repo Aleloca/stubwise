@@ -1,8 +1,8 @@
 import { DriveFolderLinkGone, driveContentJobs, driveFileChunks, driveFiles, driveFolderLinks, insertDriveReference, type Db } from "@stubwise/db";
-import { GOOGLE_EXPORT_MIME, listFolderFiles, refreshAccessToken, type DriveListedFile } from "@stubwise/google";
+import { GOOGLE_EXPORT_MIME, listFolderFiles, listSubfolders, refreshAccessToken, type DriveListedFile } from "@stubwise/google";
 import { loadGoogleAccountCredentials } from "@stubwise/google/credentials";
 import { driveContentKindOf, driveFileTypeOf } from "@stubwise/shared";
-import { folderLinkExpiredSql } from "@stubwise/notifications";
+import { folderLinkExpiredSql, serviceAccountAccessToken } from "@stubwise/notifications";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 
 /**
@@ -43,8 +43,45 @@ export const FOLDER_SYNC_ERROR_BACKOFF_MS = 3600_000;
 export interface FolderSyncClient {
   refreshAccessToken: typeof refreshAccessToken;
   listFolderFiles: typeof listFolderFiles;
+  listSubfolders: typeof listSubfolders;
+  /** Il token del service account dell'istanza (sviluppo prodotti, fetta 5, S6). */
+  serviceAccountToken: (db: Db, encryptionKey: Buffer) => Promise<string | null>;
 }
-export const realFolderSyncClient: FolderSyncClient = { refreshAccessToken, listFolderFiles };
+export const realFolderSyncClient: FolderSyncClient = {
+  refreshAccessToken,
+  listFolderFiles,
+  listSubfolders,
+  serviceAccountToken: async (db, key) => {
+    const t = await serviceAccountAccessToken(db, key);
+    return t.ok ? t.accessToken : null;
+  },
+};
+
+/** Un file visto, con la sottocartella diretta che lo contiene (S7; null in cima). */
+type SeenFile = DriveListedFile & { subfolder: string | null };
+
+/** Al più tante sottocartelle per cartella; oltre, la lista è tagliata (review della #228, 5). */
+export const FOLDER_SYNC_MAX_SUBFOLDERS = 50;
+
+/**
+ * I file di una cartella: in cima e, per una cartella del service account,
+ * anche nelle sottocartelle DIRETTE (S7: le sottocartelle del modello tengono
+ * i file). Un livello solo: una sotto-sottocartella non entra. Il tetto conta
+ * i file di tutti i livelli insieme; uno in più del tetto dice che la lista è
+ * tagliata. Più di {@link FOLDER_SYNC_MAX_SUBFOLDERS} sottocartelle rendono
+ * la lista incompleta: allora niente sparisce.
+ */
+async function listFilesOf(client: FolderSyncClient, link: Link, accessToken: string, cap: number): Promise<{ files: SeenFile[]; subfoldersComplete: boolean }> {
+  const out: SeenFile[] = (await client.listFolderFiles({ accessToken, folderId: link.googleFolderId, max: cap })).map((f) => ({ ...f, subfolder: null }));
+  if (!link.viaServiceAccount) return { files: out, subfoldersComplete: true };
+  const subs = await client.listSubfolders({ accessToken, parentId: link.googleFolderId, max: FOLDER_SYNC_MAX_SUBFOLDERS + 1 });
+  for (const sub of subs.slice(0, FOLDER_SYNC_MAX_SUBFOLDERS)) {
+    if (out.length >= cap) break;
+    const files = await client.listFolderFiles({ accessToken, folderId: sub.id, max: cap - out.length });
+    out.push(...files.map((f) => ({ ...f, subfolder: sub.name })));
+  }
+  return { files: out.slice(0, cap), subfoldersComplete: subs.length <= FOLDER_SYNC_MAX_SUBFOLDERS };
+}
 
 export interface FolderSyncDeps {
   db: Db;
@@ -82,21 +119,29 @@ async function claimLinks(deps: FolderSyncDeps, now: Date): Promise<Link[]> {
 /** Una cartella, con la casella di chi l'ha collegata. Ritorna i file nuovi, cambiati e spariti. */
 async function syncOne(deps: FolderSyncDeps, link: Link, now: Date): Promise<{ added: number; changed: number; deleted: number } | "expired"> {
   const client = deps.client ?? realFolderSyncClient;
-  if (!link.accountId) return "expired";
+  if (!link.accountId && !link.viaServiceAccount) return "expired";
   // Di nuovo qui: fra il claim e la lettura la casella o il permesso possono essere cambiati.
   const [state] = await deps.db.select({ expired: folderLinkExpiredSql(driveFolderLinks) }).from(driveFolderLinks).where(eq(driveFolderLinks.id, link.id));
   if (!state || state.expired) return "expired";
-  const credentials = await loadGoogleAccountCredentials(deps.db, deps.encryptionKey, link.accountId);
-  if (!credentials) return "expired";
-  const tokens = await client.refreshAccessToken({ clientId: credentials.clientId, clientSecret: credentials.clientSecret, refreshToken: credentials.refreshToken });
+  let accessToken: string;
+  if (link.viaServiceAccount) {
+    // Sviluppo prodotti, fetta 5 (S6): la cartella del service account si legge con l'account dell'istanza.
+    const token = await client.serviceAccountToken(deps.db, deps.encryptionKey);
+    if (!token) return "expired";
+    accessToken = token;
+  } else {
+    const credentials = await loadGoogleAccountCredentials(deps.db, deps.encryptionKey, link.accountId!);
+    if (!credentials) return "expired";
+    accessToken = (await client.refreshAccessToken({ clientId: credentials.clientId, clientSecret: credentials.clientSecret, refreshToken: credentials.refreshToken })).accessToken;
+  }
   const max = deps.maxFiles ?? FOLDER_SYNC_MAX_FILES;
   // Uno in più del tetto: dice se la lista è stata tagliata (allora niente sparisce).
-  const listed = await client.listFolderFiles({ accessToken: tokens.accessToken, folderId: link.googleFolderId, max: max + 1 });
-  const complete = listed.length <= max;
+  const { files: listed, subfoldersComplete } = await listFilesOf(client, link, accessToken, max + 1);
+  const complete = listed.length <= max && subfoldersComplete;
   const seen = listed.slice(0, max);
 
   const existing = await deps.db
-    .select({ id: driveFiles.id, googleFileId: driveFiles.googleFileId, folderLinkId: driveFiles.folderLinkId, modifiedAt: driveFiles.modifiedAt, unavailable: driveFiles.unavailable, mime: driveFiles.mime })
+    .select({ id: driveFiles.id, googleFileId: driveFiles.googleFileId, folderLinkId: driveFiles.folderLinkId, modifiedAt: driveFiles.modifiedAt, unavailable: driveFiles.unavailable, mime: driveFiles.mime, subfolder: driveFiles.googleSubfolderName })
     .from(driveFiles)
     .where(and(eq(driveFiles.projectId, link.projectId), eq(driveFiles.source, "google"), isNull(driveFiles.deletedAt)));
   const byGoogleId = new Map(existing.map((f) => [f.googleFileId!, f]));
@@ -110,6 +155,7 @@ async function syncOne(deps: FolderSyncDeps, link: Link, now: Date): Promise<{ a
         addedBy: link.linkedBy,
         googleAccountId: link.accountId,
         folderLinkId: link.id,
+        googleSubfolderName: file.subfolder,
         file,
         type: driveFileTypeOf(file.mimeType),
         extractable: extractable(file),
@@ -123,7 +169,7 @@ async function syncOne(deps: FolderSyncDeps, link: Link, now: Date): Promise<{ a
       await deps.db.transaction(async (tx) => {
         await tx
           .update(driveFiles)
-          .set({ folderLinkId: link.id, googleAccountId: link.accountId, name: file.name, modifiedAt: file.modifiedAt, unavailable: null, contentStatus: extractable(file) ? "pending" : "unsupported", contentReason: null })
+          .set({ folderLinkId: link.id, googleAccountId: link.accountId, googleSubfolderName: file.subfolder, name: file.name, modifiedAt: file.modifiedAt, unavailable: null, contentStatus: extractable(file) ? "pending" : "unsupported", contentReason: null })
           .where(eq(driveFiles.id, ref.id));
         if (extractable(file)) await tx.insert(driveContentJobs).values({ fileId: ref.id }).onConflictDoNothing();
       });
@@ -133,11 +179,16 @@ async function syncOne(deps: FolderSyncDeps, link: Link, now: Date): Promise<{ a
     // Aggiunto a mano, o da un'altra cartella: resta com'è.
     if (ref.folderLinkId !== link.id) continue;
     const moved = file.modifiedAt !== null && (ref.modifiedAt === null || file.modifiedAt.getTime() !== ref.modifiedAt.getTime());
-    if (!moved && ref.unavailable === null) continue;
+    const resorted = ref.subfolder !== file.subfolder;
+    if (!moved && ref.unavailable === null) {
+      // Spostato fra le sottocartelle della stessa cartella, senza modifiche: cambia solo dove sta.
+      if (resorted) await deps.db.update(driveFiles).set({ googleSubfolderName: file.subfolder }).where(eq(driveFiles.id, ref.id));
+      continue;
+    }
     await deps.db.transaction(async (tx) => {
       await tx
         .update(driveFiles)
-        .set({ name: file.name, modifiedAt: file.modifiedAt, unavailable: null, ...(extractable(file) ? { contentStatus: "pending" as const, contentReason: null } : {}) })
+        .set({ name: file.name, modifiedAt: file.modifiedAt, unavailable: null, googleSubfolderName: file.subfolder, ...(extractable(file) ? { contentStatus: "pending" as const, contentReason: null } : {}) })
         .where(eq(driveFiles.id, ref.id));
       if (extractable(file)) await tx.insert(driveContentJobs).values({ fileId: ref.id }).onConflictDoNothing();
     });

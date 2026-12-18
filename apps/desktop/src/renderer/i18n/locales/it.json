@@ -2512,7 +2512,52 @@
         "tasksError": "Impossibile caricare le task.",
         "loading": "Caricamento…",
         "changed": "{{who}} ha cambiato {{field}}",
-        "confirmedDraft": "{{who}} ha confermato la bozza di Claude per {{field}}"
+        "confirmedDraft": "{{who}} ha confermato la bozza di Claude per {{field}}",
+        "folder": {
+          "title": "Cartella Google",
+          "open": "Apri su Google",
+          "move": "Sposta…",
+          "unlink": "Slega",
+          "unlinked": "«{{name}}» slegata: resta collegata al progetto.",
+          "none": "Ancora nessuna cartella Google.",
+          "viaServiceAccount": "Creata dal service account dell'istanza nella cartella madre del progetto.",
+          "create": "Crea cartella Google",
+          "creating": "Creazione…",
+          "created": "Cartella Google «{{name}}» creata.",
+          "createHint": "La crea il service account dell'istanza nella cartella madre del progetto, con le sottocartelle del progetto.",
+          "link": "Collega una cartella del progetto…",
+          "linked": "«{{name}}» legata a questo traguardo.",
+          "moved": "«{{name}}» spostata su {{milestone}}.",
+          "linkLabel": "Una cartella Google già collegata al progetto",
+          "noProjectFolders": "Nessuna cartella Google è ancora collegata al progetto: collegane una dal Drive.",
+          "choose": "Scegli una cartella",
+          "linkSubmit": "Lega",
+          "cancel": "Annulla",
+          "moveLabel": "Sposta la cartella su un altro traguardo",
+          "noOtherMilestones": "Il progetto non ha altri traguardi.",
+          "chooseMilestone": "Scegli un traguardo",
+          "hasFolder": "{{name}} (ha già una cartella)",
+          "moveSubmit": "Sposta",
+          "errors": {
+            "failed": "Non è andata. Riprova.",
+            "forbidden": "Non puoi più gestire il Drive di questo progetto.",
+            "not_found": "Questo traguardo o questa cartella non sono più disponibili.",
+            "parent_not_set": "Il progetto non ha una cartella madre: impostala nelle impostazioni del progetto, in Drive.",
+            "milestone_has_folder": "Il traguardo ha già una cartella.",
+            "creation_in_progress": "La cartella si sta già creando: aspetta un momento.",
+            "google_failed": "Google non ha creato la cartella. Riprova.",
+            "service_account_missing": "L'istanza non ha un service account Google: chiedi a chi gestisce le integrazioni.",
+            "token_failed": "Google non ha accettato il service account dell'istanza: chiedi a chi gestisce le integrazioni.",
+            "parent_missing": "La cartella madre del progetto non esiste più su Google.",
+            "parent_not_folder": "La cartella madre del progetto non è una cartella.",
+            "parent_not_shared_drive": "La cartella madre del progetto non sta in un Drive condiviso.",
+            "parent_unreachable": "Il service account non arriva più alla cartella madre del progetto."
+          },
+          "alreadyThere": "Il traguardo aveva già la cartella «{{name}}»: non ne è nata un’altra.",
+          "linkedTo": "{{name}} (legata a {{milestone}})",
+          "takeAway": "«{{name}}» è legata a {{milestone}}: legarla qui la toglie a {{milestone}}.",
+          "linkAnyway": "Legala qui comunque"
+        }
       }
     },
     "brief": {
@@ -3191,7 +3236,8 @@
       "archive": "Archivia",
       "api-keys": "Chiavi API",
       "task-types": "Tipi di task",
-      "fields": "Campi"
+      "fields": "Campi",
+      "drive": "Drive"
     },
     "members": {
       "intro": "Chi lavora su {{code}}, con quale ruolo, e cosa può fare ognuno oltre al ruolo.",
@@ -3851,6 +3897,61 @@
       "done": "{{code}} è archiviato. I suoi membri lo trovano in Archiviati.",
       "openArchived": "Apri Archiviati",
       "already": "Qualcuno ha già archiviato {{code}}."
+    },
+    "drive": {
+      "intro": "Dove il service account dell'istanza crea le cartelle dei traguardi di {{project}}, e quali sottocartelle riceve ognuna.",
+      "cancel": "Annulla",
+      "noServiceAccount": {
+        "title": "Nessun service account Google.",
+        "body": "Le cartelle dei traguardi non si possono creare finché chi gestisce le integrazioni non lo imposta in Amministrazione → Google Workspace."
+      },
+      "parent": {
+        "title": "Cartella madre",
+        "intro": "Una cartella in un Drive condiviso dove il service account è «Gestore contenuti». La cartella di ogni traguardo nasce lì dentro.",
+        "none": "Nessuna cartella madre.",
+        "open": "Apri su Google",
+        "change": "Cambia",
+        "remove": "Togli",
+        "linkLabel": "Link della cartella madre",
+        "linkHint": "Copialo dalla barra degli indirizzi della cartella in Google Drive.",
+        "save": "Salva",
+        "saved": "Cartella madre salvata.",
+        "removed": "Cartella madre tolta."
+      },
+      "subfolders": {
+        "title": "Sottocartelle",
+        "intro": "Si creano dentro la cartella di ogni traguardo, un livello solo, al più {{max}}.",
+        "none": "Nessuna sottocartella.",
+        "nameLabel": "Sottocartella {{n}}",
+        "removeLabel": "Togli {{name}}",
+        "remove": "Togli",
+        "add": "Aggiungi sottocartella",
+        "save": "Salva le sottocartelle",
+        "saved": "Sottocartelle salvate.",
+        "atMax": "È il massimo: {{max}} sottocartelle.",
+        "errors": {
+          "too_many": "Al più {{max}} sottocartelle.",
+          "empty_name": "Scrivi un nome, o togli questa sottocartella.",
+          "name_too_long": "Al più 100 caratteri.",
+          "slash_in_name": "Un nome non può contenere «/».",
+          "duplicate_name": "Un’altra sottocartella ha già questo nome."
+        }
+      },
+      "errors": {
+        "load": "Non è stato possibile leggere le impostazioni del Drive.",
+        "failed": "Non è stato possibile salvare. Riprova.",
+        "forbidden": "Non puoi più cambiare queste impostazioni.",
+        "not_found": "Questo progetto non è più disponibile.",
+        "invalid_folder_link": "Incolla il link di una cartella di Google Drive.",
+        "invalid_subfolders": "Controlla le sottocartelle.",
+        "service_account_missing": "L'istanza non ha un service account Google: chiedi a chi gestisce le integrazioni.",
+        "token_failed": "Google non ha accettato il service account dell'istanza: chiedi a chi gestisce le integrazioni.",
+        "parent_missing": "Quella cartella non esiste più su Google.",
+        "parent_not_folder": "Quel link non è una cartella.",
+        "parent_not_shared_drive": "La cartella madre deve stare in un Drive condiviso, non nel «Il mio Drive» di qualcuno.",
+        "parent_unreachable": "Il service account non arriva a quella cartella: aggiungilo al Drive condiviso come «Gestore contenuti».",
+        "parent_in_use": "Quella cartella è già collegata a un progetto, o è la cartella madre di un altro progetto: scegline una tutta sua."
+      }
     }
   },
   "export": {
@@ -6571,7 +6672,8 @@
       "cancel": "Annulla",
       "confirm": "Collega la cartella",
       "linked_one": "{{name}} collegata · Lettura di {{count}} file…",
-      "linked_other": "{{name}} collegata · Lettura di {{count}} file…"
+      "linked_other": "{{name}} collegata · Lettura di {{count}} file…",
+      "inUse": "Questa cartella è del Drive di un altro progetto (è una cartella madre o la cartella di un traguardo): collegane un'altra."
     },
     "add": {
       "title": "Aggiungi da Google Drive a {{code}}",
@@ -7706,7 +7808,8 @@
       "findTask": "Trova task",
       "askDecision": "Chiedi una decisione",
       "recordDecision": "Registra decisione",
-      "updateTask": "Aggiorna task"
+      "updateTask": "Aggiorna task",
+      "createDriveFolder": "Crea cartella Google"
     },
     "steps": {
       "createTask": "Crea una task «{{title}}»",
@@ -7747,7 +7850,9 @@
       "noDeadline": "aspetta la risposta, senza scadenza",
       "decidedBy": "ha deciso {{name}}",
       "changes_one": "{{count}} modifica",
-      "changes_other": "{{count}} modifiche"
+      "changes_other": "{{count}} modifiche",
+      "createDriveFolder": "Crea la cartella Google di {{milestone}}",
+      "byServiceAccount": "dal service account dell'istanza"
     },
     "roles": {
       "project_lead": "Project Lead",
@@ -7772,7 +7877,8 @@
       "findTask": "la ricerca di una task",
       "askDecision": "una richiesta di decisione",
       "recordDecision": "una voce del registro decisioni",
-      "updateTask": "l'aggiornamento di una task"
+      "updateTask": "l'aggiornamento di una task",
+      "createDriveFolder": "una cartella Google"
     },
     "branch": {
       "yes": "Se sì",
@@ -8143,7 +8249,11 @@
       "claudeNotHere": "Assegnare a Claude da un'automazione non è ancora possibile.",
       "blockedByOpen": "La task è bloccata da {{task}}, ancora aperta.",
       "blockedByHidden": "La task è bloccata da una task ancora aperta.",
-      "decisionWithdrawn": "La decisione è stata ritirata."
+      "decisionWithdrawn": "La decisione è stata ritirata.",
+      "driveFolder": "La cartella Google del traguardo non è stata creata: {{error}}",
+      "driveFolder_would": "La cartella Google del traguardo non verrebbe creata: {{error}}",
+      "driveManageLost": "Permesso perso: il proprietario non gestisce più il Drive del progetto.",
+      "driveManageLost_would": "Il proprietario non gestisce il Drive del progetto: il passo fallirebbe."
     },
     "created": {
       "task_one": "{{count}} task",
@@ -8355,7 +8465,9 @@
       "decided": "{{who}} ha deciso «{{answer}}»",
       "decisionWithdrawn": "La decisione è stata ritirata",
       "recordedDecision": "Registrata la decisione «{{title}}»",
-      "updatedTask": "Aggiornata la task"
+      "updatedTask": "Aggiornata la task",
+      "driveFolder": "Cartella Google «{{name}}»",
+      "openOnGoogle": "Apri su Google"
     },
     "notVisible": {
       "automation": "Questa automazione non esiste o non puoi vederla.",
@@ -8662,7 +8774,8 @@
         "findTask": "Trova una task",
         "askDecision": "Chiedi una decisione",
         "recordDecision": "Registra una decisione",
-        "updateTask": "Aggiorna una task"
+        "updateTask": "Aggiorna una task",
+        "createDriveFolder": "Crea una cartella Google"
       },
       "kindBody": {
         "createTask": "Una task per una persona, un reparto o un ruolo",
@@ -8679,7 +8792,8 @@
         "findTask": "La prima task di un traguardo, di un tipo",
         "askDecision": "Qualcuno decide; l'esecuzione aspetta la risposta",
         "recordDecision": "Una voce nel registro decisioni del progetto",
-        "updateTask": "Stato, incaricato, date o campi di una task"
+        "updateTask": "Stato, incaricato, date o campi di una task",
+        "createDriveFolder": "La cartella del traguardo, con le sottocartelle del progetto"
       },
       "lane": {
         "if": "Se {{when}}",
@@ -8719,7 +8833,8 @@
         "fromStep": {
           "claude": "Passo {{n}} · Claude",
           "wait": "Passo {{n}} · Attesa della risposta",
-          "createTask": "Passo {{n}} · Crea task"
+          "createTask": "Passo {{n}} · Crea task",
+          "createDriveFolder": "Passo {{n}} · Cartella Google"
         },
         "other": "Altri dati",
         "tokenTitle": "{{type}}",
@@ -8761,7 +8876,8 @@
         "decision": "Incompleto: scrivi la decisione",
         "changes": "Incompleto: scegli almeno una cosa da cambiare",
         "whoDecides": "Incompleto: scegli chi decide",
-        "whoRoleDecides": "Un'automazione generale non ha un progetto: scegli una persona che decide"
+        "whoRoleDecides": "Un'automazione generale non ha un progetto: scegli una persona che decide",
+        "milestoneKey": "Incompleto: scegli il traguardo"
       },
       "short": {
         "incomplete": "Incompleto",
@@ -8935,6 +9051,12 @@
           "change": "Cambia",
           "updateNote": "I campi vuoti restano come sono. Una task bloccata da una aperta non si chiude.",
           "otherTypeField": "Un valore per «{{key}}», un campo non di questo tipo"
+        },
+        "driveFolder": {
+          "milestone": "Traguardo",
+          "chooseMilestone": "Scegli il traguardo",
+          "note": "La crea il service account dell'istanza nella cartella madre del progetto (Impostazioni → Drive), col nome del traguardo e le sottocartelle del progetto. Se il traguardo ha già una cartella, il passo usa quella.",
+          "outputs": "I passi dopo possono usare il link e il nome della cartella."
         }
       },
       "where": {
@@ -9218,7 +9340,8 @@
         "notFound": "non troverebbe nessuna task",
         "decisionAsked": "chiederebbe, poi aspetterebbe",
         "decisionRecorded": "registrerebbe la decisione",
-        "taskUpdated": "aggiornerebbe la task"
+        "taskUpdated": "aggiornerebbe la task",
+        "driveFolder": "Creerebbe la cartella «{{name}}»"
       },
       "rounds": {
         "of": "Giro {{n}} di {{total}}",
@@ -9463,7 +9586,8 @@
         "findTask": "Cercare una task?",
         "askDecision": "Chiedere una decisione a {{name}}?",
         "recordDecision": "Registrare questa decisione?",
-        "updateTask": "Aggiornare questa task?"
+        "updateTask": "Aggiornare questa task?",
+        "createDriveFolder": "Creare questa cartella Google?"
       },
       "project": "Progetto",
       "whichProjectNoClient": "In quale progetto deve lavorare questa esecuzione?",
@@ -9497,9 +9621,25 @@
       "taskStart": "Inizio della task",
       "taskDue": "Scadenza della task",
       "milestoneId": "Id del traguardo",
-      "milestoneDate": "Data del traguardo"
+      "milestoneDate": "Data del traguardo",
+      "folderUrl": "Link della cartella",
+      "folderName": "Nome della cartella"
     },
-    "createdByClaude": "Creata da Claude per conto di {{name}}"
+    "createdByClaude": "Creata da Claude per conto di {{name}}",
+    "driveErrors": {
+      "service_account_missing": "l'istanza non ha un service account Google.",
+      "token_failed": "Google non ha accettato il service account dell'istanza.",
+      "parent_not_set": "il progetto non ha una cartella madre (Impostazioni → Drive).",
+      "parent_missing": "la cartella madre del progetto non esiste più.",
+      "parent_not_folder": "la cartella madre del progetto non è una cartella.",
+      "parent_not_shared_drive": "la cartella madre del progetto non sta in un Drive condiviso.",
+      "parent_unreachable": "il service account non arriva alla cartella madre del progetto.",
+      "creation_in_progress": "la cartella si stava già creando.",
+      "google_failed": "Google non l'ha creata.",
+      "milestone_not_found": "il traguardo non esiste, o non è di questo progetto.",
+      "other": "qualcosa è andato storto.",
+      "milestone_has_folder": "il traguardo ha già una cartella."
+    }
   },
   "alerts": {
     "title": "Notifiche",
@@ -12412,6 +12552,39 @@
         "done": "{{name}} eliminata.",
         "inUseTitle_one": "{{name}} ha ancora {{count}} casella collegata",
         "inUseTitle_other": "{{name}} ha ancora {{count}} caselle collegate"
+      },
+      "serviceAccount": {
+        "title": "Service account",
+        "intro": "Stubwise usa il service account Google dell'istanza per creare la cartella di ogni traguardo in un Drive condiviso, con le sottocartelle che il progetto chiede. Non serve la casella di nessuno.",
+        "set": "Imposta la chiave…",
+        "replace": "Sostituisci la chiave…",
+        "remove": "Togli…",
+        "loadError": "Non è stato possibile leggere il service account.",
+        "empty": "Nessun service account: le cartelle dei traguardi non si possono creare.",
+        "configuredOn": "Impostato il {{date}}",
+        "configuredBy": "da {{name}}",
+        "howCreate": "Crea un service account in Google Cloud, generane una chiave JSON e incollala qui.",
+        "howShare": "In Google Drive, aggiungi la sua email al Drive condiviso come «Gestore contenuti».",
+        "howParent": "Nelle impostazioni di ogni progetto, in Drive, incolla il link della cartella madre in quel Drive condiviso.",
+        "noDelegation": "Nessuna delega a livello di dominio: il service account vede solo i Drive condivisi di cui è membro.",
+        "errors": {
+          "empty": "Incolla la chiave JSON.",
+          "invalid_key": "Questa non è la chiave JSON di un service account Google.",
+          "token_failed": "Google non ha accettato questa chiave: controlla che sia ancora attiva."
+        },
+        "setAction": "impostare il service account Google",
+        "removeAction": "togliere il service account Google",
+        "saved": "Service account {{email}} impostato.",
+        "removed": "Service account tolto.",
+        "setTitle": "Imposta la chiave del service account",
+        "replaceTitle": "Sostituisci la chiave del service account",
+        "save": "Salva la chiave",
+        "keyLabel": "Chiave JSON",
+        "keyPlaceholder": "{ \"type\": \"service_account\", … }",
+        "keyHint": "Stubwise la tiene cifrata e non la mostra più: resta visibile solo l'email dell'account.",
+        "removeTitle": "Togliere il service account?",
+        "removeSubmit": "Togli",
+        "removeBody": "Senza {{email}}, Stubwise non può creare le cartelle dei traguardi né leggere quelle che ha creato. Le cartelle restano su Google."
       }
     },
     "storage": {
@@ -13367,7 +13540,8 @@
         "field_created": "<actor>{{actor}}</actor> ha aggiunto il campo <object>{{object}}</object>.",
         "field_updated": "<actor>{{actor}}</actor> ha modificato il campo <object>{{object}}</object>.",
         "field_archived": "<actor>{{actor}}</actor> ha archiviato il campo <object>{{object}}</object>.",
-        "fields_reordered": "<actor>{{actor}}</actor> ha riordinato i campi di <object>{{object}}</object>."
+        "fields_reordered": "<actor>{{actor}}</actor> ha riordinato i campi di <object>{{object}}</object>.",
+        "drive_settings_changed": "<actor>{{actor}}</actor> ha cambiato la cartella madre o le sottocartelle del Drive di <object>{{object}}</object>."
       },
       "repository": {
         "created": "<actor>{{actor}}</actor> ha aggiunto il repository <object>{{object}}</object> a {{project}}.",
@@ -13417,6 +13591,15 @@
         "webhook_updated": "<actor>{{actor}}</actor> ha cambiato il webhook <object>{{object}}</object> di una chiave API.",
         "webhook_deleted": "<actor>{{actor}}</actor> ha eliminato il webhook <object>{{object}}</object> di una chiave API.",
         "webhook_secret_rotated": "<actor>{{actor}}</actor> ha rigenerato il segreto del webhook <object>{{object}}</object> di una chiave API."
+      },
+      "google_service_account": {
+        "configured": "<actor>{{actor}}</actor> ha impostato il service account Google <object>{{object}}</object>.",
+        "removed": "<actor>{{actor}}</actor> ha tolto il service account Google <object>{{object}}</object>."
+      },
+      "drive": {
+        "folder_created": "<actor>{{actor}}</actor> ha creato la cartella Google <object>{{object}}</object> per il traguardo {{milestone}} ($t(changelog.params.driveVia.{{via}})).",
+        "folder_milestone_set": "<actor>{{actor}}</actor> ha legato la cartella Google <object>{{object}}</object> al traguardo {{milestone}}.",
+        "folder_milestone_unset": "<actor>{{actor}}</actor> ha slegato la cartella Google <object>{{object}}</object> dal traguardo {{milestone}}."
       },
       "oauth_app": {
         "created": "<actor>{{actor}}</actor> ha registrato l'app OAuth <object>{{object}}</object>.",
@@ -13540,6 +13723,11 @@
         "backlogDiscovery": "la discovery del backlog",
         "pulse": "il pulse",
         "weeklyBrief": "il brief settimanale"
+      },
+      "driveVia": {
+        "button": "dal traguardo",
+        "automation": "da un'automazione",
+        "api": "dall'API"
       }
     },
     "values": {

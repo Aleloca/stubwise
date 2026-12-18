@@ -62,6 +62,8 @@ describe("le sezioni di Progetto → Settings, per persona", () => {
       "task-types",
       // Sviluppo prodotti, fetta 1b: i campi personalizzati.
       "fields",
+      // Sviluppo prodotti, fetta 5: la cartella madre del Drive e il modello delle sottocartelle.
+      "drive",
       "ai",
       "automations",
       "repositories",

@@ -267,6 +267,20 @@ export type Step =
    * scrittore delle task (storia, avvisi, blocco). Un campo assente o null
    * resta com'è.
    */
+  /**
+   * Sviluppo prodotti, fetta 5 (D3, S5): la cartella Google del traguardo della
+   * chiave, creata dal service account dell'istanza nella madre del progetto,
+   * con le sottocartelle del modello. Scrive `cartella.url` e `cartella.nome`
+   * (come `decisione`, una radice fissa: vale l'ultimo passo). Un traguardo che
+   * ha già la cartella: il passo riesce ed espone quella.
+   */
+  | {
+      id: string;
+      kind: "createDriveFolder";
+      /** La chiave di un dato con l'id del traguardo (es. `traguardo.id`). */
+      milestoneKey: string;
+      approval: Approval;
+    }
   | {
       id: string;
       kind: "updateTask";

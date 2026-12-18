@@ -11,6 +11,7 @@ import { PageError } from "../../tasks-ui/PageStates";
 import { DueDate } from "../../tasks-ui/TaskRow";
 import { AutomationOriginLine } from "../automations/AutomationOrigin";
 import { MilestonesDialog } from "../overview/MilestonesDialog";
+import { MilestoneDriveFolderSection } from "./MilestoneDriveFolder";
 import { TasksLink } from "../overview/links";
 import { authorLabel, When } from "../task/ActivityFeed";
 import { MilestoneFieldsSection, customChangeText, usePersonLabel } from "../task/CustomFieldsSection";
@@ -119,6 +120,12 @@ export function MilestonePage({ projectCode, milestoneId }: { projectCode: strin
         </header>
 
         <MilestoneFieldsSection milestone={milestone} canEdit={canEdit} />
+        {/* Sviluppo prodotti, fetta 5: la cartella Google del traguardo (`drive.manage` per crearla, legarla, spostarla). */}
+        <MilestoneDriveFolderSection
+          milestone={milestone}
+          milestones={milestones.data ?? []}
+          canManage={can(viewer, "drive.manage", milestone.projectId)}
+        />
         <MilestoneTasks projectCode={projectCode} projectId={milestone.projectId} milestoneId={milestone.id} />
         <MilestoneHistory milestoneId={milestone.id} />
       </div>

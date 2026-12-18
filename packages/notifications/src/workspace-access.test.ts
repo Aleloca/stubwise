@@ -103,7 +103,7 @@ describe("folderLinkExpiredSql", () => {
       )[0]!.id;
     const expired = async (accountId: string, linkedBy: string, projectId: string) => {
       const [row] = await db.execute<{ e: boolean }>(
-        sql`select ${folderLinkExpiredSql({ accountId: sql`${accountId}::uuid`, linkedBy: sql`${linkedBy}::uuid`, projectId: sql`${projectId}::uuid` })} as e`,
+        sql`select ${folderLinkExpiredSql({ accountId: sql`${accountId}::uuid`, linkedBy: sql`${linkedBy}::uuid`, projectId: sql`${projectId}::uuid`, viaServiceAccount: sql`false` })} as e`,
       );
       return row!.e;
     };

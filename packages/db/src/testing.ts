@@ -108,14 +108,12 @@ export async function seedRepository(
 ): Promise<{ projectId: string; repositoryId: string }> {
   const gitAccountId = await seedGitAccount(db, { provider: opts.provider });
   const slug = `repo-${randomUUID()}`;
-  const [project] = await db
-    .insert(projects)
-    .values({
-      name: "Progetto di test",
-      slug: `progetto-${randomUUID()}`,
-      ingestionKey: randomUUID(),
-    })
-    .returning();
+  // SQL a mano con le sole colonne di base (sviluppo prodotti, fetta 5): Drizzle mette nell'INSERT
+  // TUTTE le colonne dello schema di oggi (`default` per quelle senza valore), e i test che applicano
+  // solo le migrazioni fino a un punto (migration-0108, -0251…) non le hanno ancora.
+  const [project] = await db.execute<{ id: string }>(
+    sql`insert into "projects" ("name", "slug", "ingestion_key") values (${"Progetto di test"}, ${`progetto-${randomUUID()}`}, ${randomUUID()}) returning "id"`,
+  );
   if (!project) throw new Error("insert del progetto di test non ha restituito la riga");
   const [repository] = await db
     .insert(repositories)

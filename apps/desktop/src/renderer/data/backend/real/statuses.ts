@@ -59,6 +59,8 @@ export function toMilestone(m: {
   status: string;
   /** Area 7, F1: creato da un'automazione (facoltativo: assente = no). */
   automationCreated?: boolean;
+  /** Sviluppo prodotti, fetta 5: la cartella Google del traguardo (un server di prima non la dà). */
+  driveFolder?: { linkId: string; name: string; url: string; viaServiceAccount?: boolean } | null;
 }): Milestone {
   return {
     id: m.id,
@@ -67,6 +69,16 @@ export function toMilestone(m: {
     description: m.description ?? "",
     dueDate: m.dueDate ? m.dueDate.slice(0, 10) : null,
     closed: m.status === "closed",
+    ...(m.driveFolder
+      ? {
+          driveFolder: {
+            linkId: m.driveFolder.linkId,
+            name: m.driveFolder.name,
+            url: m.driveFolder.url,
+            viaServiceAccount: m.driveFolder.viaServiceAccount === true,
+          },
+        }
+      : {}),
     // La riga «Created by automation …» la risolve il server; qui solo il
     // segno, e solo a destinazione accesa (come per le task).
     ...(m.automationCreated === true && isIntegrated({ kind: "destination", name: "automations" })

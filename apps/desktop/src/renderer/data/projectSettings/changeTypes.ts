@@ -43,6 +43,7 @@ const projects = (kind: string): ChangeType => ({
 });
 
 const settings = project("project", "project.settings.manage");
+const drive = project("project", "drive.manage");
 // Area 10a: chi gestisce il progetto la legge già; in più chi modera le task lì.
 const tasks = project("tasks", "tickets.moderate");
 const repos = project("repositories", "repos.manage");
@@ -51,6 +52,11 @@ const widget = project("repositories", "widget.manage");
 
 export const PROJECT_CHANGE_TYPES: readonly ChangeType[] = [
   settings("project.renamed"),
+  // Sviluppo prodotti, fetta 5: la madre e il modello del Drive, la cartella dei traguardi.
+  settings("project.drive_settings_changed"),
+  drive("drive.folder_created"),
+  drive("drive.folder_milestone_set"),
+  drive("drive.folder_milestone_unset"),
   settings("project.description_changed"),
   // Area 11a, Q4: il modulo Docs acceso o spento da General.
   settings("project.docs_toggled"),
@@ -178,6 +184,7 @@ export const SECTION_OF_KIND: Readonly<Record<string, ProjectSettingsSection>> =
   "project.client_archived": "clients",
   "project.client_contact_added": "clients",
   "project.client_contact_removed": "clients",
+  "project.drive_settings_changed": "drive",
   "project.task_type_created": "task-types",
   "project.task_type_updated": "task-types",
   "project.task_type_archived": "task-types",

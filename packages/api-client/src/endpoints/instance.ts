@@ -5,6 +5,7 @@ import {
   defaultReviewerResponseSchema,
   gitAccountSchema,
   gitValidateResponseSchema,
+  googleServiceAccountSchema,
   googleWorkspaceSchema,
   instanceSettingsViewSchema,
   instanceStatusSchema,
@@ -21,6 +22,7 @@ import type {
   CreatePluginInput,
   DefaultReviewerResponse,
   GitAccount,
+  GoogleServiceAccount,
   GoogleWorkspace,
   GoogleWorkspaceDraft,
   GoogleWorkspacePatch,
@@ -173,6 +175,29 @@ export function createGoogleAppEndpoints(request: ApiRequest) {
     /** 409 `workspace_in_use` con caselle collegate. */
     remove(id: string): Promise<void> {
       return request("DELETE", `/api/settings/google-workspaces/${seg(id)}`);
+    },
+  };
+}
+
+/**
+ * Il service account Google dell'istanza (`/api/settings/google-service-account`,
+ * `integrations.manage`; sviluppo prodotti, fetta 5). La chiave entra, non esce
+ * mai: la lettura dice solo se c'è, l'email, quando e da chi. Impostarla e
+ * toglierla chiedono la riconferma (403 `reauth_required`); una chiave che non
+ * è di un service account è 400 `invalid_key`, una che Google rifiuta 400
+ * `token_failed`.
+ */
+export function createGoogleServiceAccountEndpoints(request: ApiRequest) {
+  return {
+    get(): Promise<Reader<GoogleServiceAccount>> {
+      return request("GET", "/api/settings/google-service-account", undefined, googleServiceAccountSchema);
+    },
+    /** `key`: il JSON della chiave, così come lo dà Google. */
+    set(key: string): Promise<Reader<GoogleServiceAccount>> {
+      return request("PUT", "/api/settings/google-service-account", { key }, googleServiceAccountSchema);
+    },
+    remove(): Promise<void> {
+      return request("DELETE", "/api/settings/google-service-account");
     },
   };
 }

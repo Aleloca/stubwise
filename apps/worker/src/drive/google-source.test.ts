@@ -1,5 +1,6 @@
-import { randomUUID } from "node:crypto";
-import { driveFolderLinks, encrypt, googleAccounts, googleWorkspaces, projectMembers, roles, users } from "@stubwise/db";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { driveFolderLinks, encrypt, googleAccounts, googleWorkspaces, instanceSettings, projectMembers, roles, users } from "@stubwise/db";
+import { resetServiceAccountTokenCache } from "@stubwise/notifications";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -78,3 +79,37 @@ describe("createGoogleDriveSource", () => {
     expect("stream" in (await source(file))).toBe(true);
   });
 });
+
+describe("i file di una cartella del service account (sviluppo prodotti, fetta 5, S6)", () => {
+  const PEM = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+  const SA = JSON.stringify({ type: "service_account", client_email: "sa@p.iam.gserviceaccount.com", private_key: PEM });
+  const auth: string[] = [];
+  const fetchImpl = async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+    if (url.includes("oauth2")) {
+      const body = new URLSearchParams(String(init?.body));
+      return new Response(JSON.stringify({ access_token: body.get("grant_type")?.includes("jwt-bearer") ? "at-sa" : "at-box", expires_in: 3600 }), { status: 200 });
+    }
+    auth.push(new Headers(init?.headers).get("authorization") ?? "");
+    return new Response("testo", { status: 200 });
+  };
+  const configure = async (on: boolean) => {
+    const values = on ? { googleSaKeyEncrypted: encrypt(SA, KEY), googleSaEmail: "sa@p.iam.gserviceaccount.com", googleSaConfiguredAt: new Date() } : { googleSaKeyEncrypted: null, googleSaEmail: null, googleSaConfiguredAt: null };
+    await t.db.insert(instanceSettings).values({ id: 1, ...values }).onConflictDoUpdate({ target: instanceSettings.id, set: values });
+    resetServiceAccountTokenCache();
+  };
+
+  it("si leggono col token del service account, senza casella; tolto il service account sono `access_lost`", async () => {
+    await configure(true);
+    const [link] = await t.db.insert(driveFolderLinks).values({ projectId, googleFolderId: `sa-${randomUUID()}`, name: "Lancio", viaServiceAccount: true }).returning();
+    const source = createGoogleDriveSource({ db: t.db, encryptionKey: KEY, fetchImpl });
+    const file = { googleFileId: "g1", mime: "application/pdf", googleAccountId: null, folderLinkId: link!.id };
+    const out = await source(file);
+    expect("stream" in out).toBe(true);
+    if ("stream" in out) for await (const _ of out.stream) void _;
+    expect(auth).toEqual(["Bearer at-sa"]);
+    await configure(false);
+    expect(await source(file)).toEqual({ gone: "access_lost" });
+  });
+});
+

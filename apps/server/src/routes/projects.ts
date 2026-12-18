@@ -36,6 +36,7 @@ import {
   inProjectsStrict,
 } from "../auth/access.js";
 import { fromParam } from "../auth/project-resolvers.js";
+import { driveFoldersOfMilestones } from "../drive/milestone-folders.js";
 import type { ProjectPermission } from "@stubwise/shared";
 import {
   aiProviders,
@@ -461,7 +462,14 @@ export async function projectRoutes(instance: FastifyInstance): Promise<void> {
     },
     async (request) => {
       const rows = await projectPulses(app.db, request.user!, request.query.projectIds);
-      return { items: rows.map((r) => ({ ...r, nextMilestone: r.nextMilestone ? toPublicMilestone(r.nextMilestone) : null })) };
+      // Sviluppo prodotti, fetta 5 (review della #228, 6): la cartella del prossimo traguardo, derivata in una query.
+      const folders = await driveFoldersOfMilestones(app.db, rows.flatMap((r) => (r.nextMilestone ? [r.nextMilestone.id] : [])));
+      return {
+        items: rows.map((r) => ({
+          ...r,
+          nextMilestone: r.nextMilestone ? { ...toPublicMilestone(r.nextMilestone), driveFolder: folders.get(r.nextMilestone.id) ?? null } : null,
+        })),
+      };
     },
   );
 

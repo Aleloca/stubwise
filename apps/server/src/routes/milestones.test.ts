@@ -137,6 +137,8 @@ describe("POST /api/milestones", () => {
       automationCreated: false,
       // Sviluppo prodotti, fetta 1d (D7): appena nato, nessun valore dei campi.
       customFields: [],
+      // Sviluppo prodotti, fetta 5: appena nato, nessuna cartella Google.
+      driveFolder: null,
     });
   });
 

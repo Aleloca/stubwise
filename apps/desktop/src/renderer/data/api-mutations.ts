@@ -2174,6 +2174,8 @@ export function deleteMilestoneAs(me: string, id: string): void {
   // Sviluppo prodotti, fetta 1d (review della #218, K6): valori e storia se ne vanno col traguardo, come la cascata del server.
   state.customFieldValues = state.customFieldValues.filter((r) => r.milestoneId !== id);
   state.milestoneActivity = state.milestoneActivity.filter((a) => a.milestoneId !== id);
+  // Sviluppo prodotti, fetta 5 (S4): la cartella resta collegata al progetto, senza traguardo; Google non si tocca.
+  for (const link of state.folderLinks) if (link.milestoneId === id) link.milestoneId = null;
 }
 
 // --- conversazioni con Claude -------------------------------------------------

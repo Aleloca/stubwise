@@ -1,8 +1,8 @@
-import { driveFiles, driveFolderLinks, googleAccounts, insertDriveReference, tombstoneDriveFiles, type Db } from "@stubwise/db";
+import { driveFiles, driveFolderCreations, driveFolderLinks, googleAccounts, insertDriveReference, milestones, projects, tombstoneDriveFiles, type Db } from "@stubwise/db";
 import { DRIVE_FOLDER_MIME, getDriveFile as getGoogleFile, GOOGLE_EXPORT_MIME, GoogleApiError, listDriveFiles as listGoogleFiles, listDriveFolders, missingGoogleScopes, refreshAccessToken, type DriveListedFile } from "@stubwise/google";
 import { loadGoogleAccountCredentials } from "@stubwise/google/credentials";
 import { driveContentKindOf, driveFileTypeOf, googleOpenUrl, type DriveFileRow, type DriveFolderLink, type GoogleFileChoice, type GoogleFolderChoice } from "@stubwise/shared";
-import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { inProjects, projectPermissionsFor, visibleProjectIds, scopeIncludes } from "../auth/access.js";
 import type { SessionUser } from "../auth/session.js";
 import { DRIVE_READONLY_SCOPE, DriveError, driveRowOf, drivePermsLookup, linkExpiredSql, openDriveFile, visibleDriveFile } from "./service.js";
@@ -206,10 +206,12 @@ async function folderViews(db: Db, where: ReturnType<typeof and>): Promise<Drive
       link: driveFolderLinks,
       disabledAt: googleAccounts.disabledAt,
       expired: linkExpiredSql,
+      milestoneName: milestones.name,
       fileCount: sql<number>`(select count(*)::int from ${driveFiles} f where f.folder_link_id = ${driveFolderLinks.id} and f.deleted_at is null and not f.hidden)`,
     })
     .from(driveFolderLinks)
     .leftJoin(googleAccounts, eq(googleAccounts.id, driveFolderLinks.accountId))
+    .leftJoin(milestones, eq(milestones.id, driveFolderLinks.milestoneId))
     .where(where)
     .orderBy(asc(driveFolderLinks.name));
   return rows.map((r) => {
@@ -226,6 +228,9 @@ async function folderViews(db: Db, where: ReturnType<typeof and>): Promise<Drive
       lastSyncedAt: r.link.syncedAt?.toISOString() ?? null,
       fileCount: r.fileCount,
       accessLost: expired && r.fileCount > 0,
+      milestoneId: r.link.milestoneId,
+      milestoneName: r.link.milestoneId ? r.milestoneName : null,
+      viaServiceAccount: r.link.viaServiceAccount,
     };
   });
 }
@@ -256,6 +261,34 @@ export async function linkGoogleFolder(deps: DriveGoogleDeps, viewer: Viewer, pr
   await need(deps.db, viewer, projectId, "drive.manage");
   const { meta, accountId } = await withGoogle(deps, viewer, async (accessToken, id) => ({ meta: await deps.client.getDriveFile({ accessToken, fileId: googleFolderId }), accountId: id }));
   if (meta.trashed || meta.mimeType !== DRIVE_FOLDER_MIME) throw notFound();
+  // Sviluppo prodotti, fetta 5 (review della #228): la madre di un QUALUNQUE progetto, o una cartella
+  // del service account di un altro progetto, non si collega a mano: i suoi file finirebbero qui.
+  const [parentOf] = await deps.db.select({ id: projects.id }).from(projects).where(eq(projects.driveParentFolderId, meta.id)).limit(1);
+  const [saLink] = await deps.db
+    .select({ id: driveFolderLinks.id })
+    .from(driveFolderLinks)
+    .where(and(eq(driveFolderLinks.googleFolderId, meta.id), eq(driveFolderLinks.viaServiceAccount, true), ne(driveFolderLinks.projectId, projectId)))
+    .limit(1);
+  // …né una sottocartella del modello creata dal service account per un altro progetto.
+  const [subOf] = await deps.db
+    .select({ id: driveFolderCreations.id })
+    .from(driveFolderCreations)
+    .where(and(ne(driveFolderCreations.projectId, projectId), eq(driveFolderCreations.status, "done"), sql`${meta.id} = any(${driveFolderCreations.googleSubfolderIds})`))
+    .limit(1);
+  // …né una cartella DENTRO una cartella del service account di un altro progetto, o dentro la madre
+  // di un qualunque progetto (un livello, come la sincronizzazione): i genitori li dice Google, letti
+  // con la casella di chi collega (ultima verifica della #228).
+  const parents = meta.parents ?? [];
+  const [insideOther] = parents.length
+    ? await deps.db
+        .select({ id: driveFolderLinks.id })
+        .from(driveFolderLinks)
+        .where(and(inArray(driveFolderLinks.googleFolderId, parents), eq(driveFolderLinks.viaServiceAccount, true), ne(driveFolderLinks.projectId, projectId)))
+        .limit(1)
+    : [];
+  const [insideParent] = parents.length ? await deps.db.select({ id: projects.id }).from(projects).where(inArray(projects.driveParentFolderId, parents)).limit(1) : [];
+  if (parentOf || saLink || subOf || insideOther || insideParent)
+    throw new DriveError(409, "folder_in_use", "This folder belongs to another project's Drive: link a different folder.");
   let id: string;
   try {
     const [row] = await deps.db

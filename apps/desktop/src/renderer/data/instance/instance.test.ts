@@ -149,8 +149,8 @@ describe("il registro delle modifiche del 9b", () => {
       ]),
     );
     expect(INSTANCE_CHANGE_TYPES.map((t) => t.kind)).not.toContain("webhook.changed");
-    // ai 10 (R0-C: i tetti dell'analisi dei server), integrations 19, servers 7, queue 3.
-    expect(INSTANCE_CHANGE_TYPES).toHaveLength(39);
+    // ai 10 (R0-C: i tetti dell'analisi dei server), integrations 21 (sviluppo prodotti, fetta 5: il service account Google), servers 7, queue 3.
+    expect(INSTANCE_CHANGE_TYPES).toHaveLength(41);
   });
 
   /** Una voce per tipo, scritta come la scriveranno i Task 3–7. */

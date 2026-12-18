@@ -6,15 +6,12 @@
  * mostrano mascherate a chi legge.
  */
 
+import { MASKED_PASSWORD, maskUrlCredentials } from "@stubwise/shared";
+
+// La maschera sta in `@stubwise/shared` (`change-log-scrub.ts`, fetta 5): la usa anche il worker.
+export { MASKED_PASSWORD, maskUrlCredentials };
+
 const CREDENTIALS = /\b([a-z][a-z0-9+.-]*:\/\/)([^\s/@:]*):([^\s/@]+)@/gi;
-
-/** La maschera della password. Un target che la contiene è una lettura rimandata indietro, mai una password vera. */
-export const MASKED_PASSWORD = "***";
-
-/** `https://user:pass@host/…` → `https://user:***@host/…`; il resto invariato. */
-export function maskUrlCredentials(text: string): string {
-  return text.replace(CREDENTIALS, (_m, scheme: string, user: string) => `${scheme}${user}:${MASKED_PASSWORD}@`);
-}
 
 /** Se il testo contiene un URL con una password. */
 export function hasUrlCredentials(text: string): boolean {

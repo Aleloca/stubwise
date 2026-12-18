@@ -21,6 +21,7 @@ import { authErrorResponses, errorSchema, isUniqueViolation } from "./shared.js"
 import { createMilestone, deleteMilestone } from "../services/milestones.js";
 import { customFieldValuesForMilestones, CustomFieldValueError, valueErrorMessage, writeFieldValuesTx, type ValueViewer } from "../services/custom-field-values.js";
 import { registerPersonMask } from "../services/people-known.js";
+import { driveFoldersOfMilestones } from "../drive/milestone-folders.js";
 
 /** Le persone nelle risposte dei traguardi (Sviluppo prodotti, fetta 1d): chi ha scritto un valore o una bozza, l'autore di una voce della storia. */
 export const MILESTONE_PERSON_KEYS: ReadonlySet<string> = new Set(["updatedById", "byId", "authorId"]);
@@ -80,6 +81,9 @@ export function toPublicMilestone(row: MilestoneRow): Omit<z.infer<typeof milest
     closedAt: row.closedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     automationCreated: row.automationRunId !== null,
+    // Sviluppo prodotti, fetta 5: null qui; OGNI rotta che restituisce un traguardo esistente la deriva
+    // con `driveFoldersOfMilestones` (dettaglio, elenco, modifica, il prossimo del polso). Un traguardo appena creato non ne ha.
+    driveFolder: null,
   };
 }
 
@@ -88,8 +92,9 @@ function toPublicMilestoneWithCounts(
   row: MilestoneRow,
   counts: Counts,
   customFields: z.infer<typeof milestoneWithCountsSchema>["customFields"],
+  driveFolder: z.infer<typeof milestoneWithCountsSchema>["driveFolder"] = null,
 ): z.infer<typeof milestoneWithCountsSchema> {
-  return { ...toPublicMilestone(row), customFields, counts };
+  return { ...toPublicMilestone(row), customFields, counts, driveFolder };
 }
 
 /** I valori dei campi di UN traguardo (Sviluppo prodotti, fetta 1d, D7). */
@@ -145,7 +150,7 @@ export async function loadMilestoneWithCounts(
   const [row] = await db.select().from(milestones).where(eq(milestones.id, id));
   if (!row) return null;
   const counts = await countsForMilestone(db, id, counted);
-  return toPublicMilestoneWithCounts(row, counts, await fieldsOf(db, viewer, id));
+  return toPublicMilestoneWithCounts(row, counts, await fieldsOf(db, viewer, id), (await driveFoldersOfMilestones(db, [id])).get(id) ?? null);
 }
 
 /**
@@ -274,8 +279,10 @@ export async function milestoneRoutes(instance: FastifyInstance): Promise<void> 
 
       // I valori dei campi di TUTTI i traguardi in una query (D7), non una per traguardo.
       const fields = await customFieldValuesForMilestones(app.db, request.user!, rows.map((r) => r.id));
+      // Sviluppo prodotti, fetta 5: le cartelle Google dei traguardi, in una query.
+      const folders = await driveFoldersOfMilestones(app.db, rows.map((r) => r.id));
       return rows.map((row) =>
-        toPublicMilestoneWithCounts(row, countsByMilestone.get(row.id) ?? emptyCounts(), fields.get(row.id) ?? []),
+        toPublicMilestoneWithCounts(row, countsByMilestone.get(row.id) ?? emptyCounts(), fields.get(row.id) ?? [], folders.get(row.id) ?? null),
       );
     },
   );
@@ -344,7 +351,7 @@ export async function milestoneRoutes(instance: FastifyInstance): Promise<void> 
           return apiError(reply, 404, "milestone_not_found", "Milestone not found");
         }
         const counts = await countsForMilestone(app.db, id, countedTickets(request));
-        return toPublicMilestoneWithCounts(updated[0]!, counts, await fieldsOf(app.db, request.user!, id));
+        return toPublicMilestoneWithCounts(updated[0]!, counts, await fieldsOf(app.db, request.user!, id), (await driveFoldersOfMilestones(app.db, [id])).get(id) ?? null);
       } catch (error) {
         if (isUniqueViolation(error)) {
           return apiError(reply, 409, "milestone_exists", "A milestone with this name already exists in the project");

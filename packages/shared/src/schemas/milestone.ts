@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { milestoneDriveFolderSchema } from "../drive-milestone.js";
 import { customFieldValueViewSchema } from "./custom-field-values.js";
 import { personRefSchema } from "./person-ref.js";
 import { ticketStatusSchema } from "./ticket.js";
@@ -49,6 +50,12 @@ export const milestoneSchema = z.object({
    * lo manda.
    */
   customFields: z.array(customFieldValueViewSchema).default([]),
+  /**
+   * Sviluppo prodotti, fetta 5 (D10): la cartella Google del traguardo, creata
+   * dal service account o collegata a mano; DERIVATA a lettura. Additivo col
+   * default: un server di prima non la manda.
+   */
+  driveFolder: milestoneDriveFolderSchema.nullable().default(null),
 });
 export type Milestone = z.infer<typeof milestoneSchema>;
 

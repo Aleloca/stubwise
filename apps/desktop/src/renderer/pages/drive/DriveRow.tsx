@@ -48,6 +48,20 @@ export interface RowActions {
   onMove?: (row: DriveFileRow) => void;
 }
 
+/**
+ * Sviluppo prodotti, fetta 5 (S7): un file di una sottocartella del modello di
+ * una cartella creata dal service account si legge «Analysis / nome file».
+ */
+function SubfolderPrefix({ row }: { row: DriveFileRow }) {
+  const subfolder = row.folder?.subfolder;
+  if (!subfolder) return null;
+  return (
+    <span data-drive-subfolder className="mr-1 shrink-0 text-ink-muted">
+      {subfolder} /
+    </span>
+  );
+}
+
 /** La seconda linea: riassunto o stato del contenuto, in parole (mai solo colore). */
 function SecondLine({
   row,
@@ -243,6 +257,7 @@ export const DriveRow = memo(function DriveRow({
               <TypeGlyph type={row.type} />
             </span>
             <span data-drive-name className="line-clamp-2 min-w-0 text-md break-words">
+              <SubfolderPrefix row={row} />
               {row.name}
             </span>
             {row.source === "google" && (
@@ -315,6 +330,7 @@ export const DriveRow = memo(function DriveRow({
             <TypeGlyph type={row.type} />
           </span>
           <span title={row.name} className="flex min-w-0 text-md">
+            <SubfolderPrefix row={row} />
             <span className="truncate">{head}</span>
             {tail && <span className="shrink-0">{tail}</span>}
           </span>

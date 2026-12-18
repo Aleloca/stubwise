@@ -385,3 +385,27 @@ export {
   updatesFor,
 } from "./task-patch.js";
 export { askDecision, canDecideOn, insertDecisionRequest, type AskDecisionResult, type DecisionRequestInput, type DecisionRequestRow } from "./decision-requests.js";
+
+export {
+  loadServiceAccount,
+  resetServiceAccountTokenCache,
+  serviceAccountAccessToken,
+  type ServiceAccountState,
+  type ServiceAccountTokenResult,
+} from "./google-service-account.js";
+
+export {
+  checkParentFolder,
+  createMilestoneFolder,
+  CREATION_PROPERTY,
+  MILESTONE_PROPERTY,
+  folderOfMilestone,
+  recordFolderCreatedByAutomation,
+  serviceAccountTokenFor,
+  type DriveCreateError,
+  type DriveCreationVia,
+  type MilestoneFolder,
+  type RecordFolderCreated,
+  type DriveCreateDeps,
+  type DriveParentError,
+} from "./drive-folder-create.js";

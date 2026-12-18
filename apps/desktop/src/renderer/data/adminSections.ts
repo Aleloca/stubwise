@@ -211,6 +211,8 @@ export function projectSettingsAccess(
     "task-types": writable(member, settings, "manageProjectSettings"),
     // I campi personalizzati: come i tipi di task (Sviluppo prodotti, fetta 1b).
     fields: writable(member, settings, "manageProjectSettings"),
+    // La madre e il modello del Drive: li legge ogni membro, li scrive chi gestisce le impostazioni (fetta 5, D7).
+    drive: writable(member, settings, "manageProjectSettings"),
     ai: writable(member, settings, "manageProjectSettings"),
     automations: writable(member, settings, "manageProjectSettings"),
     repositories: writable(has("repos.view"), has("repos.manage"), "manageRepos"),

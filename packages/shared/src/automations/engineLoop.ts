@@ -24,6 +24,8 @@ export const EFFECT_KIND: Record<ActionStep["kind"], string> = {
   askDecision: "decision",
   recordDecision: "decision_record",
   updateTask: "task_update",
+  // Sviluppo prodotti, fetta 5 (0275).
+  createDriveFolder: "drive_folder_create",
 };
 
 export interface Ctx {

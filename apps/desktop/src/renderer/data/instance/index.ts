@@ -80,9 +80,13 @@ export {
   deleteGoogleApp,
   listGoogleApps,
   getGoogleRedirectUri,
+  getGoogleServiceAccount,
+  removeGoogleServiceAccount,
   replaceGoogleSecret,
+  setGoogleServiceAccount,
   updateGoogleApp,
   type GoogleAppView,
+  type GoogleServiceAccountView,
 } from "./google";
 export {
   getStorage,

@@ -331,6 +331,9 @@ export function newStep(kind: Step["kind"], id: string, general: boolean): Step 
       return { id, kind, title: "", decision: "", context: "", consequences: "", taskKey: null, decidedBy: null, approval: auto };
     case "updateTask":
       return { id, kind, taskKey: "", approval: auto };
+    // Sviluppo prodotti, fetta 5: il traguardo da una chiave dell'evento (di solito `traguardo.id`), da scegliere.
+    case "createDriveFolder":
+      return { id, kind, milestoneKey: "", approval: auto };
   }
 }
 
@@ -410,6 +413,10 @@ export function refsOf(step: Step): string[] {
       break;
     // Sviluppo prodotti, fetta 4.2 (review 10): le chiavi, le persone dai dati, i modelli, le date e i campi.
     case "findTask":
+      if (step.milestoneKey) out.push(step.milestoneKey);
+      break;
+    // Sviluppo prodotti, fetta 5: il traguardo della cartella.
+    case "createDriveFolder":
       if (step.milestoneKey) out.push(step.milestoneKey);
       break;
     case "askDecision":

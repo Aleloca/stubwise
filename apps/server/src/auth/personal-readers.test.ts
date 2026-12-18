@@ -133,6 +133,11 @@ const READERS: Record<string, Mark> = {
   "packages/notifications/src/project-pulse-summary.ts": { kind: "progetto", why: "il polso del progetto: i lavori che aspettano chi guarda" },
   "packages/notifications/src/publish.ts": { kind: "progetto", why: "pubblica le card degli eventi del progetto: " + WRITES },
   "packages/notifications/src/unread.ts": { kind: "fuori", why: "il conto delle card non lette: inbox interna" },
+  // Sviluppo prodotti, fetta 5: la cartella Google dei traguardi e il service account d'istanza.
+  "apps/server/src/drive/milestone-folders.ts": { kind: "progetto", why: "la cartella dei traguardi di un progetto (rotte `onProject`): un collegamento già nel Drive del progetto, o creato dal service account d'istanza (decisione 5)" },
+  "apps/server/src/routes/google-service-account.ts": { kind: "fuori", why: "Admin → Google: d'istanza (`integrations.manage`, che il token non ha); scrivere e togliere vogliono la riconferma, mai del token; la chiave non esce mai" },
+  "packages/notifications/src/drive-folder-create.ts": { kind: "progetto", why: "crea o ritrova la cartella di un traguardo del progetto col service account d'istanza; restituisce solo nome e link della cartella, mai la chiave" },
+  "packages/notifications/src/google-service-account.ts": { kind: "fuori", why: "`loadServiceAccount` decifra la chiave d'istanza solo per chiedere il token a Google: non la restituisce a nessuna rotta" },
 };
 
 const TABLES = [
@@ -142,6 +147,8 @@ const TABLES = [
   // Terza verifica della review: l'elenco allargato.
   "automationRunLog", "automationRunInputs", "automationEvents", "agentSessionEvents", "agentSessionInputs", "claudeConversations",
   "claudeProposals", "claudeTurnCitations", "chatMessages", "chatChannels", "taskFilters", "pinnedTaskFilters", "searchHistory",
+  // Sviluppo prodotti, fetta 5: le creazioni delle cartelle dei traguardi e la chiave del service account d'istanza.
+  "driveFolderCreations", "googleSaKeyEncrypted",
 ];
 const snake = (name: string) => name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 /**

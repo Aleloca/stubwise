@@ -8,7 +8,12 @@
   e non si modifica né si cancella mai.** `recordChange(tx, …)`, un trigger
   che rifiuta UPDATE e DELETE, nessuna potatura (D-4: per sempre). Un tipo è
   una lista DICHIARATA (`CHANGE_LOG_TYPES`) con il suo schema e il suo
-  template: il server manda `type` e `data`, mai prosa.
+  template: il server manda `type` e `data`, mai prosa. **Un'eccezione sola
+  allo scrittore del server** (sviluppo prodotti, fetta 5): la cartella di un
+  traguardo creata da un passo d'automazione la scrive il worker con
+  `recordFolderCreatedByAutomation` (`@stubwise/notifications`), solo
+  `drive.folder_created`, validato con lo stesso schema, nella transazione che
+  collega la cartella, col proprietario dell'automazione come autore.
 - **Un segreto non entra mai nel registro**: solo «sostituito». Un test di
   sorgente lo verifica sugli scrittori.
 - **La lettura è filtrata nella WHERE**, prima della paginazione

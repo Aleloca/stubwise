@@ -182,6 +182,8 @@ export const PROJECT_SETTINGS_SECTIONS = [
   { id: "task-types" },
   // Campi personalizzati (Sviluppo prodotti, fetta 1b, 14 dic 2026).
   { id: "fields" },
+  // La cartella madre del Drive e il modello delle sottocartelle (Sviluppo prodotti, fetta 5, 18 dic 2026).
+  { id: "drive" },
   { id: "ai" },
   { id: "automations" },
   { id: "repositories" },

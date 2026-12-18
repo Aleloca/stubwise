@@ -29,6 +29,7 @@ import { DECISION_REQUESTS } from "./seed/decisions";
 import { INITIAL_PINNED_FILTERS, SAVED_FILTERS } from "./seed/filters";
 import { DAY_ARRANGEMENTS, DEPARTMENT_HOMES, PERSONAL_HOMES } from "./seed/homes";
 import { MILESTONES } from "./seed/milestones";
+import { PROJECT_DRIVE_SETTINGS, SERVICE_ACCOUNT, SERVICE_ACCOUNT_FOLDERS } from "./seed/drive/serviceAccount";
 import { NOTIFICATIONS, SEED_SECURITY_CODES } from "./seed/notifications";
 import {
   CLAUDE_ID,
@@ -164,6 +165,9 @@ import type {
   CustomFieldValueRecord,
   MilestoneActivityRecord,
   FolderLink,
+  ProjectDriveSettingsRecord,
+  ServiceAccountFolder,
+  ServiceAccountRecord,
   GoogleAccount,
   GoogleDriveFile,
   GoogleFolder,
@@ -528,6 +532,12 @@ export type ApiFnName =
   | "drive.createDriveFolder"
   | "drive.updateDriveFolder"
   | "drive.deleteDriveFolder"
+  // Sviluppo prodotti, fetta 5: la madre e il modello del progetto, la cartella del traguardo.
+  | "drive.getProjectDriveSettings"
+  | "drive.updateProjectDriveSettings"
+  | "drive.createMilestoneFolder"
+  | "drive.setMilestoneFolder"
+  | "drive.unsetMilestoneFolder"
   | "drive.moveDriveFile"
   | "drive.deleteDriveFile"
   | "drive.removeGoogleFile"
@@ -937,6 +947,10 @@ export type ApiFnName =
   | "instance.updateGoogleApp"
   | "instance.replaceGoogleSecret"
   | "instance.deleteGoogleApp"
+  // Sviluppo prodotti, fetta 5: il service account Google dell'istanza.
+  | "instance.getGoogleServiceAccount"
+  | "instance.setGoogleServiceAccount"
+  | "instance.removeGoogleServiceAccount"
   | "instance.getStorage"
   | "instance.saveStorage"
   | "instance.setAttachments"
@@ -1360,6 +1374,12 @@ interface State {
   /** Gli account Google personali; senza riga = non collegato. */
   googleAccounts: GoogleAccount[];
   folderLinks: FolderLink[];
+  /** Sviluppo prodotti, fetta 5: il service account Google dell'istanza (null = non impostato). */
+  serviceAccount: ServiceAccountRecord | null;
+  /** Sviluppo prodotti, fetta 5: le cartelle che il service account raggiunge (lato Google, simulato). */
+  serviceAccountFolders: ServiceAccountFolder[];
+  /** Sviluppo prodotti, fetta 5: madre e modello delle sottocartelle, per progetto. */
+  projectDriveSettings: ProjectDriveSettingsRecord[];
   /** I file Google in nessun progetto (simulati: li vede chi ha l'account). */
   googleOutside: GoogleOutsideFile[];
   /** L'ultimo numero di codice `<PRJ>-F<n>` dato, per progetto: un codice non si riusa. */
@@ -1656,6 +1676,9 @@ function freshState(): State {
     driveOpens: DRIVE_OPENS.map(copy),
     googleAccounts: GOOGLE_ACCOUNTS.map(copy),
     folderLinks: FOLDER_LINKS.map(copy),
+    serviceAccount: copy(SERVICE_ACCOUNT),
+    serviceAccountFolders: SERVICE_ACCOUNT_FOLDERS.map(copy),
+    projectDriveSettings: PROJECT_DRIVE_SETTINGS.map(copy),
     googleOutside: GOOGLE_OUTSIDE_FILES.map(copy),
     driveCodeSeq: initialDriveCodeSeq(),
     driveHidden: new Map(DRIVE_HIDDEN.map((h) => [h.fileId, { personId: h.personId, at: h.at }])),

@@ -132,8 +132,8 @@ export function buildAuthorizeUrl(input: AuthorizeUrlInput): string {
   });
 }
 
-/** Normalizza la risposta del token endpoint. */
-function toTokens(api: string, payload: unknown): GoogleTokens {
+/** Normalizza la risposta dell'endpoint dei token (anche il grant `jwt-bearer` del service account). */
+export function toTokens(api: string, payload: unknown): GoogleTokens {
   const raw = parseGoogleJson(api, tokenResponseSchema, payload);
   return {
     accessToken: raw.access_token,

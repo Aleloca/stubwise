@@ -754,6 +754,13 @@ export const projects = pgTable(
     // false = disattivo (i push non innescano nulla). Toggle per-progetto, vale
     // per tutti i repository del progetto.
     docAutoUpdate: boolean("doc_auto_update").notNull().default(false),
+    // Sviluppo prodotti, fetta 5 (0275, D2/D8): la cartella madre nel Drive
+    // condiviso in cui il service account crea le cartelle dei traguardi, e il
+    // modello delle sottocartelle (un livello, al più 20 nomi: CHECK sul numero,
+    // la forma dei nomi la valida il servizio).
+    driveParentFolderId: text("drive_parent_folder_id"),
+    driveParentFolderName: text("drive_parent_folder_name"),
+    driveSubfolderTemplate: text("drive_subfolder_template").array().notNull().default(sql`'{}'::text[]`),
     // Se true, il poller notturno genera lo standup giornaliero per questo
     // progetto. Default false: opt-in esplicito per non generare report (e
     // consumare run dell'agente) su progetti non interessati.
@@ -829,6 +836,9 @@ export const projects = pgTable(
     check("projects_stall_active_days_chk", sql`stall_active_days BETWEEN 1 AND 90`),
     check("projects_stall_todo_days_chk", sql`stall_todo_days BETWEEN 1 AND 90`),
     index("projects_archived_idx").on(table.id).where(sql`archived_at IS NOT NULL`),
+    // Sviluppo prodotti, fetta 5 (0275, review della #228): una cartella è la madre di un progetto solo.
+    uniqueIndex("projects_drive_parent_folder_idx").on(table.driveParentFolderId).where(sql`drive_parent_folder_id IS NOT NULL`),
+    check("projects_drive_subfolder_template_chk", sql`cardinality(drive_subfolder_template) <= 20`),
   ],
 );
 
@@ -2194,6 +2204,16 @@ export const instanceSettings = pgTable("instance_settings", {
   s3SecretKeyLast4: text("s3_secret_key_last4"),
   /** L'interruttore degli allegati (0228, lotto 6): spento, niente caricamenti nuovi; la lettura resta. */
   attachmentsSwitch: boolean("attachments_switch").notNull().default(true),
+  /**
+   * Il service account Google dell'istanza (0275, sviluppo prodotti, fetta 5, D5):
+   * la chiave JSON cifrata (AES-256-GCM, `secrets.ts`), mai restituita; esce
+   * solo come email e «configurato il…». Le prime tre tutte null o tutte
+   * valorizzate (CHECK `instance_settings_google_sa_chk`).
+   */
+  googleSaKeyEncrypted: text("google_sa_key_encrypted"),
+  googleSaEmail: text("google_sa_email"),
+  googleSaConfiguredAt: timestamp("google_sa_configured_at", { withTimezone: true }),
+  googleSaConfiguredBy: uuid("google_sa_configured_by").references((): AnyPgColumn => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
@@ -7564,8 +7584,60 @@ export const driveFolderLinks = pgTable(
     leaseUntil: timestamp("lease_until", { withTimezone: true }),
     /** Il motivo dell'ultima sincronizzazione fallita (per i log; non esce verso i client). */
     syncError: text("sync_error"),
+    /**
+     * Il traguardo della cartella (0275, sviluppo prodotti, fetta 5, D10): uno per
+     * traguardo, dello stesso progetto (FK composta); eliminare il traguardo la
+     * slega (`ON DELETE SET NULL ("milestone_id")`, scritto nell'SQL).
+     */
+    milestoneId: uuid("milestone_id"),
+    /** Creata dal service account dell'istanza (0275, S6): nessuna casella (CHECK), si legge con l'account dell'istanza. */
+    viaServiceAccount: boolean("via_service_account").notNull().default(false),
   },
-  (table) => [uniqueIndex("drive_folder_links_project_folder_idx").on(table.projectId, table.googleFolderId)],
+  (table) => [
+    uniqueIndex("drive_folder_links_project_folder_idx").on(table.projectId, table.googleFolderId),
+    foreignKey({ name: "drive_folder_links_milestone_fk", columns: [table.milestoneId, table.projectId], foreignColumns: [milestones.id, milestones.projectId] }),
+    uniqueIndex("drive_folder_links_milestone_idx").on(table.milestoneId).where(sql`${table.milestoneId} is not null`),
+    check("drive_folder_links_service_account_chk", sql`${table.viaServiceAccount} = false or ${table.accountId} is null`),
+  ],
+);
+
+/**
+ * La creazione della cartella di un traguardo (0275, sviluppo prodotti, fetta 5,
+ * D11): la riga `pending` si scrive PRIMA di chiamare Google e il suo id va
+ * nelle `appProperties` della cartella, così un tentativo rifatto la ritrova
+ * invece di crearne una seconda; una sola in corso per traguardo.
+ */
+export const driveFolderCreations = pgTable(
+  "drive_folder_creations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    milestoneId: uuid("milestone_id").notNull(),
+    requestedBy: uuid("requested_by").references(() => users.id, { onDelete: "set null" }),
+    /** Da dove (D12): il bottone, un passo d'automazione, l'API. */
+    via: text("via").$type<"button" | "automation" | "api">().notNull(),
+    idempotencyKey: text("idempotency_key").notNull(),
+    status: text("status").$type<"pending" | "done" | "failed">().notNull().default("pending"),
+    googleFolderId: text("google_folder_id"),
+    folderLinkId: uuid("folder_link_id").references(() => driveFolderLinks.id, { onDelete: "set null" }),
+    /** Il motivo di un fallimento (un codice, mai una risposta grezza di Google). */
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Il lease (review della #228): aggiornato dopo ogni chiamata a Google; più vecchio di 2 minuti = abbandonata. */
+    heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Le sottocartelle del modello create o ritrovate (review della #228): non si collegano a mano da un altro progetto. */
+    googleSubfolderIds: text("google_subfolder_ids").array().notNull().default(sql`'{}'::text[]`),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (table) => [
+    foreignKey({ name: "drive_folder_creations_milestone_fk", columns: [table.milestoneId, table.projectId], foreignColumns: [milestones.id, milestones.projectId] }).onDelete("cascade"),
+    uniqueIndex("drive_folder_creations_key_idx").on(table.idempotencyKey),
+    uniqueIndex("drive_folder_creations_pending_idx").on(table.milestoneId).where(sql`${table.status} = 'pending'`),
+    check("drive_folder_creations_via_chk", sql`${table.via} in ('button', 'automation', 'api')`),
+    check("drive_folder_creations_status_chk", sql`${table.status} in ('pending', 'done', 'failed')`),
+  ],
 );
 
 /**
@@ -7870,6 +7942,12 @@ export const driveFiles = pgTable(
     /** L'indirizzo di quella casella (0168, trigger): come `drive_folder_links.account_email`. */
     googleAccountEmail: text("google_account_email"),
     folderLinkId: uuid("folder_link_id").references(() => driveFolderLinks.id, { onDelete: "set null" }),
+    /**
+     * La sottocartella diretta che contiene il file, in una cartella del service
+     * account (0275, sviluppo prodotti, fetta 5, S7: la sincronizzazione scende di
+     * un livello); null in cima alla cartella e per le cartelle collegate a mano.
+     */
+    googleSubfolderName: text("google_subfolder_name"),
     /** La cartella nativa (0257); null = la radice. Solo un caricato ne ha una (CHECK). Nessun ON DELETE: le cartelle hanno la lapide. */
     folderId: uuid("folder_id").references(() => driveFolders.id),
     /** Un file di cartella nascosto (`drive.manage`): la sincronizzazione non lo rimette. */
@@ -8127,7 +8205,7 @@ export const automationRunOrigin = pgEnum("automation_run_origin", ["manual", "s
 /** `mail_received` (0170, F2): lo scrive il poller Google, non un trigger (C-F2-0). */
 export const automationEventKind = pgEnum("automation_event_kind", ["task_created", "task_closed", "request_created", "request_converted", "milestone_reached", "mail_received", "source_event", "milestone_created"]);
 /** `email` (0170, F2): `object_id` è la riga `mail_outgoing`. `run` (0174, F4): l'esecuzione figlia di «avvia un'altra». */
-export const automationEffectKind = pgEnum("automation_effect_kind", ["task", "milestone", "request", "notification", "email", "run", "find", "decision", "decision_record", "task_update"]);
+export const automationEffectKind = pgEnum("automation_effect_kind", ["task", "milestone", "request", "notification", "email", "run", "find", "decision", "decision_record", "task_update", "drive_folder_create"]);
 
 /**
  * Un'automazione: di progetto (codice `<PRJ>-A<seq>`) o GENERALE (`project_id`

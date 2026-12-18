@@ -21,6 +21,7 @@ import type {
   DriveUploadResult,
 } from "../../types";
 import { appClient } from "./client";
+import { liveDriveMilestones } from "./driveMilestones";
 import { downloadByPath } from "./download";
 import { googleDriveFunctions } from "./google";
 import { partialNamespace } from "./notIntegrated";
@@ -127,6 +128,8 @@ function rowOf(raw: ServerDriveFileRow, codes: Map<string, string> | null): Driv
           id: r.folder.id,
           name: r.folder.name,
           status: r.folder.status === "expired" ? "expired" : "ok",
+          // Sviluppo prodotti, fetta 5 (S7): la sottocartella del modello (un server di prima non la dà).
+          ...(r.folder.subfolder ? { subfolder: r.folder.subfolder } : {}),
         }
       : null,
     hiddenBy: r.hiddenBy ? { personId: r.hiddenBy.personId ?? "", at: r.hiddenBy.at } : null,
@@ -642,6 +645,8 @@ export const driveFunctions: Partial<Drive> = {
   retryExtraction,
   // Il cassetto Google (area 6, fetta 1): l'account delle caselle, comune a Posta e Calendario.
   ...googleDriveFunctions,
+  // Sviluppo prodotti, fetta 5: la madre e il modello del progetto, la cartella del traguardo.
+  ...liveDriveMilestones,
 };
 
 export const drive: Drive = partialNamespace<Drive>("drive", driveFunctions);

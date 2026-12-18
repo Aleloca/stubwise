@@ -69,6 +69,9 @@ const PROBES: readonly [phrase: string, action: string][] = [
   ["sposta la task a giovedì", "tasks.update"],
   ["approva il piano", "tickets.approvePlan"],
   ["manda la bozza", "mail.send"],
+  // Sviluppo prodotti, fetta 5.
+  ["crea la cartella Google del traguardo", "drive.createMilestoneFolder"],
+  ["cartella madre del Drive del progetto", "drive.settings"],
 ];
 
 describe("find_actions trova le azioni dell'app con le parole di chi chiede", async () => {

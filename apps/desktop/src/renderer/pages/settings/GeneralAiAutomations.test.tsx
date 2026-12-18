@@ -70,6 +70,7 @@ describe("la colonna e le rotte di Settings", () => {
       "clients",
       "task-types",
       "fields",
+      "drive",
       "ai",
       "automations",
       "repositories",

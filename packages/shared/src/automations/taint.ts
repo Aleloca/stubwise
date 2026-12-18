@@ -217,6 +217,9 @@ function picksWithTainted(step: Step, keys: ReadonlySet<string>, untrusted: Read
     // Sviluppo prodotti, fetta 4.2: la task su cui si agisce, chi decide, chi ha deciso, l'incaricato.
     case "findTask":
       return ref(step.milestoneKey);
+    // Sviluppo prodotti, fetta 5: il traguardo dove nasce la cartella.
+    case "createDriveFolder":
+      return ref(step.milestoneKey);
     case "askDecision":
       return ref(step.taskKey) || ref(refOf(step.who)) || [step.question, ...step.options].some((t) => templateUses(untrusted, t));
     case "recordDecision":

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   automationEffects,
+  driveFolderLinks,
   automationRunInputs,
   automationRuns,
   automations,
@@ -37,6 +38,8 @@ import {
   loadTaskSubject,
   milestoneNameTaken,
   projectPermissionsOfUser,
+  createMilestoneFolder,
+  recordFolderCreatedByAutomation,
   publishNotification,
   StartAfterDueError,
   writeFieldValuesTx,
@@ -70,7 +73,9 @@ import {
   type CustomFieldValue,
   type EffectOutcome,
   type EffectRequest,
+  driveFolderUrl,
 } from "@stubwise/shared";
+import type { FetchImpl } from "@stubwise/google";
 import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { ancestorsOf, MAX_ACTIVE_RUNS } from "./consumer.js";
 
@@ -109,6 +114,8 @@ export interface EffectEnv {
   now: string;
   /** La casella scelta all'accensione (area 7, F2): l'id, e l'indirizzo per le frasi. */
   mailbox?: { accountId: string | null; address: string | null };
+  /** Sviluppo prodotti, fetta 5: per il service account dell'istanza (la chiave si decifra con questa). */
+  drive?: { encryptionKey: Buffer; fetchImpl?: FetchImpl };
 }
 
 /**
@@ -328,6 +335,8 @@ export async function executeEffect(eff: EffectRequest, env: EffectEnv): Promise
   const owner = env.automation.ownerId;
   if (!owner) return noOwner();
   const key = effectKey(env.runId, eff.path);
+  // Sviluppo prodotti, fetta 5: la cartella parla con Google, quindi fuori da una transazione lunga.
+  if (eff.kind === "createDriveFolder") return executeDriveFolder(eff, env, owner, key);
   try {
     return await actionInTx(eff, env, owner, key);
   } catch (error) {
@@ -790,3 +799,33 @@ async function codesOf(tx: Tx, kind: string, objectId: string | null): Promise<s
   }
   return [objectId];
 }
+
+/**
+ * Sviluppo prodotti, fetta 5 (D3, S5): «crea cartella Google». La crea il
+ * service account dell'istanza (mai la casella di qualcuno), con la stessa
+ * funzione del bottone (`createMilestoneFolder`), la chiave dell'effetto come
+ * chiave d'idempotenza e il proprietario come autore nel registro. Il
+ * proprietario deve avere `drive.manage` nel progetto, ricontrollato qui.
+ * Un passo rifatto ridà la stessa cartella.
+ */
+async function executeDriveFolder(eff: { path: string; args: Record<string, unknown> }, env: EffectEnv, owner: string, key: string): Promise<EffectOutcome> {
+  const projectId = env.automation.projectId;
+  if (!projectId || !env.drive) return notAvailable();
+  const outputs = (url: string, nome: string) => ({ url, nome });
+  const [prev] = await env.db.select().from(automationEffects).where(eq(automationEffects.idempotencyKey, key));
+  if (prev?.objectId) {
+    const [link] = await env.db.select({ name: driveFolderLinks.name, googleFolderId: driveFolderLinks.googleFolderId }).from(driveFolderLinks).where(eq(driveFolderLinks.id, prev.objectId));
+    if (link) return withFields(done([], projectId), outputs(driveFolderUrl(link.googleFolderId), link.name));
+  }
+  const perms = await projectPermissionsOfUser(env.db, owner, projectId);
+  if (!perms?.has("drive.manage")) return failed("permission_lost", { code: "driveManageLost" }, "Permesso perso: il proprietario non gestisce più il Drive del progetto.");
+  const milestoneId = (eff.args as { milestoneId?: string }).milestoneId ?? "";
+  const r = await createMilestoneFolder(
+    { db: env.db, encryptionKey: env.drive.encryptionKey, ...(env.drive.fetchImpl ? { fetchImpl: env.drive.fetchImpl } : {}) },
+    { projectId, milestoneId, requestedBy: owner, via: "automation", idempotencyKey: key, record: recordFolderCreatedByAutomation(owner) },
+  );
+  if (!r.ok) return failed(r.error, { code: "driveFolder", params: { error: r.error } }, `La cartella Google del traguardo non è stata creata (${r.error}).`);
+  await env.db.insert(automationEffects).values({ runId: env.runId, path: eff.path, round: ROUND, idempotencyKey: key, kind: "drive_folder_create", objectId: r.folder.linkId }).onConflictDoNothing();
+  return withFields(done([], projectId, r.existing ? "Il traguardo aveva già la cartella: si usa quella." : undefined), outputs(r.folder.url, r.folder.name));
+}
+

@@ -102,6 +102,10 @@ export function missingOf(step: Step, general: boolean): string[] {
       if (blank(step.taskKey)) out.push("taskKey");
       if (!step.statusId && !step.assignee && !step.startDate && !step.dueDate && (step.fields?.length ?? 0) === 0) out.push("changes");
       break;
+    // Sviluppo prodotti, fetta 5: il traguardo della cartella.
+    case "createDriveFolder":
+      if (blank(step.milestoneKey)) out.push("milestoneKey");
+      break;
   }
   if (target?.mode === "own" && general) out.push("where");
   if (target?.mode === "fixed" && blank(target.projectId)) out.push("project");
@@ -275,7 +279,7 @@ export function stepProblems(
   if (codes.has("project_only"))
     out.push({
       field: "project",
-      text: t(step.kind === "findTask" || step.kind === "updateTask" ? "automations.builder.problem.projectOnlyStep" : "automations.builder.problem.projectOnly"),
+      text: t(step.kind === "findTask" || step.kind === "updateTask" || step.kind === "createDriveFolder" ? "automations.builder.problem.projectOnlyStep" : "automations.builder.problem.projectOnly"),
     });
   if (codes.has("bad_name") && (step.kind === "createTask" || step.kind === "findTask"))
     out.push({ field: "as", text: t(`automations.builder.problem.badName.${badNameReason(flow, path, step.as ?? "", ctx.sources, ctx.customFields)}`, { name: step.as ?? "" }) });

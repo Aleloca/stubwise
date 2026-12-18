@@ -397,6 +397,13 @@ function checkStep(step: Step, path: string, scope: Scope, ctx: ValidateContext,
         add(path, "unknown_ref", "Il tipo di task del passo non c'è più.");
       checkApproval(step.approval, null, path, ctx, add);
       return;
+    // Sviluppo prodotti, fetta 5 (D3): la cartella del traguardo, col service account.
+    case "createDriveFolder":
+      if (ctx.projectId === null) add(path, "project_only", "«Crea cartella Google» vale solo nel progetto dell'automazione.");
+      if (blank(step.milestoneKey)) add(path, "incomplete", "Manca il traguardo.");
+      else checkKey(step.milestoneKey, scope, path, add);
+      checkApproval(step.approval, null, path, ctx, add);
+      return;
     case "askDecision": {
       const who = Object.values(step.who)[0] ?? "";
       requireText(
@@ -602,7 +609,7 @@ function startRootsOf(flow: AutomationFlow, sources: AutomationSource[]): Set<st
     ...WAIT_REPLY_FIELDS,
     ...triggerFields(flow, sources),
   ].map((f) => f.key.split(".")[0]!);
-  return new Set([...keys, ...RESERVED, "decisione"]);
+  return new Set([...keys, ...RESERVED, "decisione", "cartella"]);
 }
 
 /**

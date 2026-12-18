@@ -12,7 +12,7 @@ import {
 } from "@stubwise/db";
 import { automationCustomFieldsOf, liveTaskTypeFieldsOf, loadPlanWorld } from "@stubwise/notifications";
 import {
-  AUTOMATION_W42_AVAILABILITY,
+  AUTOMATION_W5_AVAILABILITY,
   effectiveInstancePermissions,
   projectOf,
   validateFlow,
@@ -303,7 +303,7 @@ export async function configErrorsOf(db: Db | Tx, a: Pick<AutomationRecord, "pro
       return approversIn(world, ownerId, who, p).length > 0;
     },
     departmentSees: (departmentId, projectId) => world.departmentRecipients(departmentId, projectId).length > 0,
-    available: AUTOMATION_W42_AVAILABILITY,
+    available: AUTOMATION_W5_AVAILABILITY,
     // Sviluppo prodotti, fetta 4.1 (D3): i campi personalizzati del progetto sono dati dell'inizio.
     customFields: await automationCustomFieldsOf(db, a.projectId),
     // Review D4: un tipo archiviato o un campo che il tipo non ha più si dicono.

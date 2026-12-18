@@ -547,6 +547,23 @@ export interface Milestone {
   closed: boolean;
   /** Creato da un'esecuzione di un'automazione (area 7). */
   automationRef?: AutomationRef;
+  /**
+   * Sviluppo prodotti, fetta 5: la cartella Google del traguardo, DERIVATA a
+   * lettura dalla cartella collegata al progetto che lo nomina (D10: una per
+   * traguardo). Assente o null = nessuna.
+   */
+  driveFolder?: MilestoneDriveFolder | null;
+}
+
+/** La cartella Google di un traguardo, come la legge chi guarda il traguardo. */
+export interface MilestoneDriveFolder {
+  /** La cartella collegata al progetto (`FolderLink.id`). */
+  linkId: string;
+  name: string;
+  /** Il link della cartella su Google. */
+  url: string;
+  /** Creata dal service account dell'istanza (non collegata a mano da una persona). */
+  viaServiceAccount: boolean;
 }
 
 /**
@@ -2385,6 +2402,12 @@ export interface DriveFile {
    * Google collegata (`folderLinkId`).
    */
   driveFolderId: string | null;
+  /**
+   * Sviluppo prodotti, fetta 5 (S7): la sottocartella del modello in cui sta un
+   * file di una cartella creata dal service account («Analysis»); null o
+   * assente = direttamente nella cartella.
+   */
+  googleSubfolder?: string | null;
 }
 
 /**
@@ -2490,6 +2513,35 @@ export interface GoogleAccount {
 export type GoogleFeature = "markRead" | "calendarWrite" | "drive";
 
 /**
+ * Sviluppo prodotti, fetta 5: il service account Google DELL'ISTANZA (D5). La
+ * chiave non sta qui: nel prototipo non esce mai, e fuori dal livello dati
+ * restano solo l'email, quando e chi.
+ */
+export interface ServiceAccountRecord {
+  email: string;
+  configuredAt: string;
+  configuredById: string | null;
+}
+
+/** Una cartella che il service account raggiunge (lato Google, simulato). */
+export interface ServiceAccountFolder {
+  googleFolderId: string;
+  name: string;
+  /** Sta in un Drive condiviso (D1): solo lì si crea. */
+  sharedDrive: boolean;
+  /** La cartella in cui sta (null: in cima). */
+  parentId: string | null;
+}
+
+/** La madre e il modello delle sottocartelle di un progetto (D2, D8). */
+export interface ProjectDriveSettingsRecord {
+  projectId: string;
+  parentFolderId: string | null;
+  parentFolderName: string | null;
+  subfolders: string[];
+}
+
+/**
  * Una cartella Google collegata a un progetto: Stubwise la legge con
  * l'account di chi l'ha collegata, e tutti i membri ne leggono i file.
  */
@@ -2503,6 +2555,10 @@ export interface FolderLink {
   status: "ok" | "expired";
   /** Quando ha smesso di aggiornarsi (`expired`), altrimenti `null`. */
   expiredAt: string | null;
+  /** Sviluppo prodotti, fetta 5 (D10): il traguardo a cui è legata; null o assente = nessuno. */
+  milestoneId?: string | null;
+  /** Sviluppo prodotti, fetta 5 (S6): creata e letta dal service account dell'istanza. */
+  viaServiceAccount?: boolean;
   /**
    * L'ultima sincronizzazione riuscita con Google (al collegamento, «Sync
    * now» o quella di ogni giorno, QB1 = b *(M)*); `null` se non ce n'è stata.
@@ -2596,7 +2652,11 @@ export interface DriveFileRow extends Omit<DriveFile, "text"> {
   /** L'ultima apertura contata, di chiunque (per «Recenti»). */
   lastOpenedAt: string | null;
   summaryLine: string | null;
-  folder: { id: string; name: string; status: FolderLink["status"] } | null;
+  /**
+   * La cartella Google collegata da cui viene; `subfolder` (sviluppo prodotti,
+   * fetta 5, S7) la sottocartella del modello in cui sta il file, se c'è.
+   */
+  folder: { id: string; name: string; status: FolderLink["status"]; subfolder?: string | null } | null;
   /** Il percorso della cartella nativa dalla radice (es. «Contratti/2026»); null alla radice. */
   driveFolderPath: string | null;
   /** Chi l'ha nascosto e quando (solo per un nascosto). */
@@ -2660,6 +2720,12 @@ export interface FolderLinkView extends FolderLink {
    * l'ha collegata è stato scollegato (non solo scaduto il collegamento).
    */
   accessLost: boolean;
+  /**
+   * Sviluppo prodotti, fetta 5: il nome del traguardo a cui è legata (con
+   * `milestoneId`); null o assente = nessuno. «Collega una cartella del
+   * progetto» lo dice prima di toglierla a quel traguardo.
+   */
+  milestoneName?: string | null;
 }
 
 /** Una cartella nel selettore di «Collega una cartella». */

@@ -111,6 +111,9 @@ export const REAUTH_REQUIRED: ReadonlySet<ApiFnName> = new Set<ApiFnName>([
   "instance.createGoogleApp",
   "instance.replaceGoogleSecret",
   "instance.deleteGoogleApp",
+  // Sviluppo prodotti, fetta 5: la chiave del service account Google (config.reauth sul server).
+  "instance.setGoogleServiceAccount",
+  "instance.removeGoogleServiceAccount",
   "instance.saveStorage",
   "instance.createWebhook",
   "instance.updateWebhook",

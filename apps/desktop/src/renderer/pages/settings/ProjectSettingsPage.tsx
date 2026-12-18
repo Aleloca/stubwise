@@ -10,6 +10,7 @@ import { ApiKeysSettings } from "./ApiKeysSettings";
 import { ClientsSettings } from "./ClientsSettings";
 import { TaskTypesSettings } from "./TaskTypesSettings";
 import { CustomFieldsSettings } from "./CustomFieldsSettings";
+import { DriveSettings } from "./DriveSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { IntegrationSettings } from "./IntegrationSettings";
 import { MembersSettings } from "./MembersSettings";
@@ -62,6 +63,8 @@ function Section({ project, section }: { project: Project; section: ProjectSetti
       return <TaskTypesSettings project={project} />;
     case "fields":
       return <CustomFieldsSettings project={project} />;
+    case "drive":
+      return <DriveSettings project={project} />;
     case "api-keys":
       return <ApiKeysSettings project={project} />;
     case "changelog":

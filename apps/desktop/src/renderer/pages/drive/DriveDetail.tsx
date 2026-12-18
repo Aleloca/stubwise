@@ -387,7 +387,15 @@ function FileBody({ file, onClose }: { file: DriveFileDetail; onClose: () => voi
           </Field>
           <Field label={t("drive.detail.fields.source")}>
             {google ? t("drive.detail.sourceGoogle") : t("drive.detail.sourceUpload")}
-            {file.folder && <span className="text-ink-muted"> · {t("drive.folder.in", { name: file.folder.name })}</span>}
+            {file.folder && (
+              <span className="text-ink-muted">
+                {" · "}
+                {t("drive.folder.in", {
+                  // Sviluppo prodotti, fetta 5 (S7): con la sottocartella del modello, «Spring campaign / Analysis».
+                  name: file.folder.subfolder ? `${file.folder.name} / ${file.folder.subfolder}` : file.folder.name,
+                })}
+              </span>
+            )}
           </Field>
           <Field label={t("drive.detail.fields.addedBy")}>
             {t("drive.detail.addedOn", {

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { driveContentJobs, driveFileChunks, driveFiles, driveFolderLinks, driveOpens, encrypt, googleAccounts, googleWorkspaces, projectMembers, projects, type Db } from "@stubwise/db";
+import { driveContentJobs, driveFileChunks, driveFiles, driveFolderCreations, driveFolderLinks, driveOpens, encrypt, googleAccounts, googleWorkspaces, milestones, projectMembers, projects, type Db } from "@stubwise/db";
 import type { TestDb } from "@stubwise/db/testing";
 import { startTestDb } from "@stubwise/db/testing";
 import { createFakeEmbeddingClient } from "@stubwise/embeddings";
@@ -284,3 +284,78 @@ describe("togliere e aprire un riferimento", () => {
     expect((await call({ cookie: adminCookie }, "GET", `/drive/files/${added.id}`)).statusCode).toBe(200);
   });
 });
+
+describe("sviluppo prodotti, fetta 5: il Drive di un altro progetto non si collega a mano (review della #228)", () => {
+  const folderMeta = { mimeType: "application/vnd.google-apps.folder" };
+
+  it("la madre di un progetto (anche di questo) → 409 `folder_in_use`, niente collegato", async () => {
+    const [a, b] = [await project(), await project()];
+    const parentId = `parent-${randomUUID()}`;
+    await db.update(projects).set({ driveParentFolderId: parentId }).where(eq(projects.id, a.id));
+    metas[parentId] = { ...folderMeta, name: "Prodotti" };
+    const lead = await person();
+    await addMember(app, b.id, lead.id, "project_lead");
+    await addMember(app, a.id, lead.id, "project_lead");
+    for (const target of [b.id, a.id]) {
+      const res = await call(lead.headers, "POST", `/projects/${target}/drive/google/folders`, { googleFolderId: parentId });
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toMatchObject({ code: "folder_in_use" });
+    }
+    expect(await db.select().from(driveFolderLinks).where(eq(driveFolderLinks.googleFolderId, parentId))).toEqual([]);
+  });
+
+  it("la cartella del service account di un altro progetto → 409 `folder_in_use`; una normale di un altro progetto si collega", async () => {
+    const [a, b] = [await project(), await project()];
+    const saFolder = `sa-${randomUUID()}`;
+    const manual = `man-${randomUUID()}`;
+    await db.insert(driveFolderLinks).values([
+      { projectId: a.id, googleFolderId: saFolder, name: "Lancio", viaServiceAccount: true },
+      { projectId: a.id, googleFolderId: manual, name: "Brief" },
+    ]);
+    metas[saFolder] = { ...folderMeta, name: "Lancio" };
+    metas[manual] = { ...folderMeta, name: "Brief" };
+    const lead = await person();
+    await addMember(app, b.id, lead.id, "project_lead");
+    const res = await call(lead.headers, "POST", `/projects/${b.id}/drive/google/folders`, { googleFolderId: saFolder });
+    expect(res.json()).toMatchObject({ code: "folder_in_use" });
+    expect((await call(lead.headers, "POST", `/projects/${b.id}/drive/google/folders`, { googleFolderId: manual })).statusCode).toBe(201);
+  });
+
+  it("una sottocartella del modello creata per un altro progetto → 409 `folder_in_use`; nel proprio progetto si collega (ultimo giro della #228)", async () => {
+    const [a, b] = [await project(), await project()];
+    const [m] = await db.insert(milestones).values({ projectId: a.id, name: "Lancio" }).returning();
+    const sub = `sub-${randomUUID()}`;
+    await db.insert(driveFolderCreations).values({ projectId: a.id, milestoneId: m!.id, via: "button", idempotencyKey: randomUUID(), status: "done", googleSubfolderIds: [sub] });
+    metas[sub] = { ...folderMeta, name: "Documenti" };
+    const lead = await person();
+    await addMember(app, a.id, lead.id, "project_lead");
+    await addMember(app, b.id, lead.id, "project_lead");
+    const res = await call(lead.headers, "POST", `/projects/${b.id}/drive/google/folders`, { googleFolderId: sub });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ code: "folder_in_use" });
+    expect((await call(lead.headers, "POST", `/projects/${a.id}/drive/google/folders`, { googleFolderId: sub })).statusCode).toBe(201);
+  });
+
+  it("una cartella NON registrata dentro una cartella SA di un altro progetto, o dentro una madre: 409 `folder_in_use` (i genitori da Google)", async () => {
+    const [a, b] = [await project(), await project()];
+    const saFolder = `sa-${randomUUID()}`;
+    const parent = `madre-${randomUUID()}`;
+    await db.insert(driveFolderLinks).values({ projectId: a.id, googleFolderId: saFolder, name: "Lancio", viaServiceAccount: true });
+    await db.update(projects).set({ driveParentFolderId: parent }).where(eq(projects.id, a.id));
+    const handMade = `hand-${randomUUID()}`;
+    const underParent = `under-${randomUUID()}`;
+    const elsewhere = `free-${randomUUID()}`;
+    metas[handMade] = { ...folderMeta, name: "Fatta a mano", parents: [saFolder] };
+    metas[underParent] = { ...folderMeta, name: "Nella madre", parents: [parent] };
+    metas[elsewhere] = { ...folderMeta, name: "Libera", parents: ["root-x"] };
+    const lead = await person();
+    await addMember(app, b.id, lead.id, "project_lead");
+    for (const id of [handMade, underParent]) {
+      const res = await call(lead.headers, "POST", `/projects/${b.id}/drive/google/folders`, { googleFolderId: id });
+      expect(res.statusCode, id).toBe(409);
+      expect(res.json()).toMatchObject({ code: "folder_in_use" });
+    }
+    expect((await call(lead.headers, "POST", `/projects/${b.id}/drive/google/folders`, { googleFolderId: elsewhere })).statusCode).toBe(201);
+  });
+});
+

@@ -10388,3 +10388,77 @@ deploy o di un rollback che la tocca.
 
   **Rollback**: server e caddy alle immagini `pre-227`, insieme; nessuna
   pulizia.
+
+- **«Sviluppo prodotti, fetta 5: Drive per traguardo e cartelle del service account» (18 dic 2026)**:
+  Design §F di `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-18-sviluppo-prodotti-5-drive-plan.md`, regole
+  `docs/invariants/drive.md`, `automations.md`, `change-log.md`,
+  `mail-calendar.md`.
+  Cosa cambia:
+  - Un **service account Google dell'istanza** (Admin → Integrazioni →
+    Google, `integrations.manage`, con la riconferma): la chiave JSON cifrata
+    su `instance_settings`, mai restituita. Crea e legge le cartelle dei
+    traguardi in un Drive condiviso di cui è «Gestore contenuti»; nessuna
+    delega a livello di dominio. Nessuna casella delle persone cambia scope:
+    niente riconsenso.
+  - **Impostazioni del progetto → Drive**: la cartella madre (un link di un
+    Drive condiviso, verificato col service account) e il modello delle
+    sottocartelle (un livello, al più 20).
+  - **La cartella del traguardo**: creata dal bottone, dall'API pubblica
+    (anche chiavi e app OAuth: rotta di progetto) o dal passo d'automazione
+    «Crea cartella Google» (senza approvazione); una cartella collegata a mano
+    si lega, si sposta, si slega. Il traguardo porta `driveFolder`.
+  - La sincronizzazione delle cartelle del service account le legge con
+    l'account dell'istanza e scende di UN livello (i file delle sottocartelle,
+    «Analisi / nome file»).
+  - API: rotte nuove sotto `/api/projects/:projectId/drive/settings` e
+    `/api/projects/:projectId/milestones/:milestoneId/drive-folder`, campi
+    additivi `driveFolder` del traguardo e `folder.subfolder` dei file
+    (`docs/api/changes.json`). Nessun changeset: l'MCP passa dal catalogo.
+
+  **Migrazione 0275** (additiva): `ADD VALUE 'drive_folder_create'` ad
+  `automation_effect_kind` in uno statement a sé; colonne del service account
+  su `instance_settings` (CHECK tutte o nessuna); madre e modello su
+  `projects`; `drive_folder_links.milestone_id` (FK composta su
+  `milestones (id, project_id)`, `SET NULL`, unica) e `via_service_account`
+  (CHECK senza casella); `drive_files.google_subfolder_name`; tabella
+  `drive_folder_creations`.
+
+  Nessuna env nuova: il worker passa all'esecutore delle automazioni la
+  `ENCRYPTION_KEY` che ha già (senza, il passo risponde `not_available`).
+
+  **Ordine**:
+  1. backup del DB;
+  2. **`server`**, healthy e con la 0275 applicata:
+     `select count(*) from information_schema.columns where table_name='drive_folder_links' and column_name='via_service_account';`
+     deve dare 1;
+  3. **`worker`** (la sincronizzazione col service account e il passo), senza
+     job né generazioni Docs in corso;
+  4. **`caddy`** (il desktop col service account, la sezione Drive e la
+     scheda del traguardo).
+
+  **Dopo il deploy, a mano** (il maintainer, con un account vero):
+  1. creare il service account nella Google Cloud Console (nessuna delega a
+     livello di dominio), scaricare la chiave JSON e incollarla in Admin →
+     Integrazioni → Google;
+  2. aggiungere l'email del service account al Drive condiviso come «Gestore
+     contenuti»;
+  3. le tre prove del piano: (a) con lo scope `drive.file` il service account
+     NON crea dentro una madre creata da una persona (se invece ci riesce,
+     scendere a `drive.file` in `SERVICE_ACCOUNT_DRIVE_SCOPE`); (b) con
+     `drive` crea e legge, e NON vede un Drive condiviso in cui non è membro;
+     (c) «Gestore contenuti» basta per le sottocartelle e la lettura;
+  4. in un progetto: incollare la madre e creare la cartella di un traguardo
+     di prova; controllare le sottocartelle su Google e la voce del registro.
+
+  **Rollback**:
+  - caddy da solo: sicuro;
+  - **worker vecchio NON sicuro** con automazioni che hanno il passo nuovo
+    (l'esecutore vecchio non lo conosce): prima metterle in pausa. Si
+    trovano con
+    `select a.code from automations a join automation_versions v on v.automation_id = a.id where a.status='active' and v.flow::text like '%"createDriveFolder"%';`;
+  - server vecchio (col caddy insieme): le cartelle del service account
+    (`account_id` null) risultano scadute e i loro file «accesso perso»,
+    senza perdere righe; `milestone_id`, le colonne nuove e la chiave cifrata
+    restano e sono ignorate;
+  - le cartelle create su Google restano: Stubwise non cancella mai su Google.

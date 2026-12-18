@@ -5,6 +5,7 @@ import {
   AUTOMATION_F4_AVAILABILITY,
   AUTOMATION_W41_AVAILABILITY,
   AUTOMATION_W42_AVAILABILITY,
+  AUTOMATION_W5_AVAILABILITY,
   type AutomationAvailability,
 } from "@stubwise/shared";
 import { isAppBuild } from "./build";
@@ -69,6 +70,8 @@ const INTEGRATED: Record<IntegrationTarget["kind"], ReadonlySet<string>> = {
     "task-types",
     // Campi personalizzati (Sviluppo prodotti, fetta 1b): `GET/POST /api/projects/:id/fields`.
     "fields",
+    // Sviluppo prodotti, fetta 5: la cartella madre e il modello delle sottocartelle (`/api/projects/:id/drive/settings`).
+    "drive",
     // API pubbliche, fetta 1: le chiavi API del progetto (`GET /api/projects/:id/api-keys`).
     "api-keys",
     "statuses",
@@ -156,6 +159,8 @@ const INTEGRATED: Record<IntegrationTarget["kind"], ReadonlySet<string>> = {
     "automations-w41",
     // Sviluppo prodotti, fetta 4.2: trova task, chiedi e registra una decisione, aggiorna task.
     "automations-w42",
+    // Sviluppo prodotti, fetta 5: il passo «crea cartella Google» (la cartella del traguardo, col service account).
+    "automations-w5",
     // Area 8, fetta 1 (R-1 = a): le PR aperte, la coda, il merge in due passi,
     // «Chiedi modifiche», «Solo analisi» e le note della PR. I rilasci
     // (`releases`), gli ambienti (`environments`) e le impostazioni del
@@ -533,6 +538,7 @@ export function richTaskAvailable(isOn: (feature: string) => boolean = featureIn
  */
 export function automationAvailability(): AutomationAvailability | undefined {
   if (!isAppBuild()) return undefined;
+  if (featureIntegrated("automations-w5")) return AUTOMATION_W5_AVAILABILITY;
   if (featureIntegrated("automations-w42")) return AUTOMATION_W42_AVAILABILITY;
   if (featureIntegrated("automations-w41")) return AUTOMATION_W41_AVAILABILITY;
   if (featureIntegrated("automations-f4")) return AUTOMATION_F4_AVAILABILITY;

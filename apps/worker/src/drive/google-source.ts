@@ -5,7 +5,7 @@ import { driveFolderLinks, googleAccounts, type Db } from "@stubwise/db";
 import { GoogleApiError, openDriveFileStream, refreshAccessToken, type FetchImpl } from "@stubwise/google";
 import { loadGoogleAccountCredentials } from "@stubwise/google/credentials";
 import { DRIVE_FILE_MAX_BYTES } from "@stubwise/shared";
-import { DRIVE_READONLY_SCOPE, folderLinkExpiredSql } from "@stubwise/notifications";
+import { DRIVE_READONLY_SCOPE, folderLinkExpiredSql, serviceAccountAccessToken } from "@stubwise/notifications";
 import { eq } from "drizzle-orm";
 import { DriveObjectTooLarge } from "./storage-read.js";
 
@@ -29,22 +29,40 @@ export type GoogleDriveSource = (file: { googleFileId: string; mime: string; goo
 export function createGoogleDriveSource(deps: { db: Db; encryptionKey: Buffer; fetchImpl?: FetchImpl; refresh?: typeof refreshAccessToken }): GoogleDriveSource {
   const options = deps.fetchImpl ? { fetchImpl: deps.fetchImpl } : {};
   return async (file) => {
-    if (!file.googleAccountId) return { gone: "access_lost" };
+    let viaServiceAccount = false;
     if (file.folderLinkId) {
-      const [link] = await deps.db.select({ expired: folderLinkExpiredSql(driveFolderLinks) }).from(driveFolderLinks).where(eq(driveFolderLinks.id, file.folderLinkId));
+      const [link] = await deps.db
+        .select({ expired: folderLinkExpiredSql(driveFolderLinks), via: driveFolderLinks.viaServiceAccount })
+        .from(driveFolderLinks)
+        .where(eq(driveFolderLinks.id, file.folderLinkId));
       if (!link || link.expired) return { gone: "access_lost" };
+      viaServiceAccount = link.via;
     }
-    const [account] = await deps.db
-      .select({ disabledAt: googleAccounts.disabledAt, scopes: googleAccounts.scopes })
-      .from(googleAccounts)
-      .where(eq(googleAccounts.id, file.googleAccountId));
-    if (!account || account.disabledAt || !account.scopes.includes(DRIVE_READONLY_SCOPE)) return { gone: "access_lost" };
-    const credentials = await loadGoogleAccountCredentials(deps.db, deps.encryptionKey, file.googleAccountId);
-    if (!credentials) return { gone: "access_lost" };
+    let accessToken: string;
+    if (viaServiceAccount) {
+      // Sviluppo prodotti, fetta 5 (S6): un file di una cartella del service account si legge con l'account dell'istanza.
+      const t = await serviceAccountAccessToken(deps.db, deps.encryptionKey, options);
+      if (!t.ok) return { gone: "access_lost" };
+      accessToken = t.accessToken;
+    } else {
+      if (!file.googleAccountId) return { gone: "access_lost" };
+      const [account] = await deps.db
+        .select({ disabledAt: googleAccounts.disabledAt, scopes: googleAccounts.scopes })
+        .from(googleAccounts)
+        .where(eq(googleAccounts.id, file.googleAccountId));
+      if (!account || account.disabledAt || !account.scopes.includes(DRIVE_READONLY_SCOPE)) return { gone: "access_lost" };
+      const credentials = await loadGoogleAccountCredentials(deps.db, deps.encryptionKey, file.googleAccountId);
+      if (!credentials) return { gone: "access_lost" };
+      try {
+        accessToken = (await (deps.refresh ?? refreshAccessToken)({ clientId: credentials.clientId, clientSecret: credentials.clientSecret, refreshToken: credentials.refreshToken }, options)).accessToken;
+      } catch (err) {
+        if (err instanceof GoogleApiError && err.code === "invalid_grant") return { gone: "access_lost" };
+        throw err;
+      }
+    }
     let opened: { body: ReadableStream<Uint8Array>; mime: string };
     try {
-      const tokens = await (deps.refresh ?? refreshAccessToken)({ clientId: credentials.clientId, clientSecret: credentials.clientSecret, refreshToken: credentials.refreshToken }, options);
-      opened = await openDriveFileStream({ accessToken: tokens.accessToken, fileId: file.googleFileId, mimeType: file.mime }, options);
+      opened = await openDriveFileStream({ accessToken, fileId: file.googleFileId, mimeType: file.mime }, options);
     } catch (err) {
       if (err instanceof GoogleApiError && (err.code === "file_not_found" || err.code === "insufficient_scope" || err.code === "invalid_grant")) return { gone: "access_lost" };
       throw err;

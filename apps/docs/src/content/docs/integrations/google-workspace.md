@@ -141,6 +141,26 @@ A mailbox is always personal: only its owner reads its mail, and only its
 owner can disconnect it. Administrators can't see or disconnect someone
 else's mailbox.
 
+## The service account for milestone folders
+
+Milestone folders (see [Drive](/docs/app/drive/)) are created by a **service
+account of the instance**, not by anyone's mailbox. It's optional: without it,
+people can still link folders by hand.
+
+1. In the Google Cloud project, **create a service account** and a **JSON
+   key** for it. Don't enable domain-wide delegation: Stubwise never uses it.
+2. Enable the **Google Drive API** in the same project.
+3. In **Administration → Integrations → Google**, under **Service account**,
+   paste the JSON key. Stubwise checks it with Google before saving it, keeps
+   it encrypted and never shows it again: you see the account's email and
+   when it was set.
+4. In Google Drive, add the service account's email to the **shared drive**
+   that holds the projects' folders, as **Content manager**. The service
+   account sees only the shared drives you add it to.
+
+Setting or removing the key asks you to confirm your identity again, like the
+other secrets of the instance.
+
 ## Maintenance
 
 From the **⋯** menu of an app:

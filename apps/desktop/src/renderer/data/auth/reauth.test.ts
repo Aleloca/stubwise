@@ -78,6 +78,9 @@ const EXPECTED_REAUTH: readonly ApiFnName[] = [
   "instance.createGoogleApp",
   "instance.replaceGoogleSecret",
   "instance.deleteGoogleApp",
+  // Sviluppo prodotti, fetta 5: la chiave del service account Google (config.reauth sul server).
+  "instance.setGoogleServiceAccount",
+  "instance.removeGoogleServiceAccount",
   "instance.saveStorage",
   "instance.createWebhook",
   "instance.updateWebhook",

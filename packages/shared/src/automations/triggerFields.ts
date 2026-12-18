@@ -92,6 +92,12 @@ export const TASK_OUTPUT_FIELDS: DataField[] = [
 ];
 
 /** Cosa scrive un «trova task» (sviluppo prodotti, fetta 4.2, D9), relativo al nome: anche `trovata`. */
+/** Sviluppo prodotti, fetta 5 (S5): i dati che scrive «crea cartella Google». */
+export const DRIVE_FOLDER_FIELDS: DataField[] = [
+  { key: "cartella.url", label: "Link della cartella", type: "text" },
+  { key: "cartella.nome", label: "Nome della cartella", type: "text" },
+];
+
 export const FIND_OUTPUT_FIELDS: DataField[] = [
   { key: "trovata", label: "Task trovata", type: "boolean" },
   ...TASK_OUTPUT_FIELDS,

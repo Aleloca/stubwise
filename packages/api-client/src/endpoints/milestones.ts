@@ -1,16 +1,26 @@
-import { customFieldDraftsViewSchema, milestoneActivityViewSchema, milestoneSchema, milestoneWithCountsSchema } from "@stubwise/shared";
+import {
+  customFieldDraftsViewSchema,
+  milestoneActivityViewSchema,
+  milestoneDriveFolderSchema,
+  milestoneSchema,
+  milestoneWithCountsSchema,
+} from "@stubwise/shared";
 import type {
   CustomFieldDraftsView,
   CustomFieldValueEntry,
   Milestone,
   MilestoneActivityView,
   MilestoneDraft,
+  MilestoneDriveFolder,
   MilestonePatch,
   MilestoneWithCounts,
   Reader,
 } from "@stubwise/shared";
 import type { ApiRequest } from "../client.js";
 import { seg } from "../query.js";
+import { z } from "zod";
+
+const createdDriveFolderSchema = z.object({ folder: milestoneDriveFolderSchema, existing: z.boolean() });
 
 /**
  * I traguardi (milestone) di un progetto, sulle rotte esistenti
@@ -55,6 +65,26 @@ export function createMilestonesEndpoints(request: ApiRequest) {
     /** Scarta le bozze delle chiavi date (tutte senza); i valori confermati restano. */
     discardFieldDrafts(id: string, keys?: string[]): Promise<Reader<MilestoneWithCounts>> {
       return request("POST", `/api/milestones/${seg(id)}/fields/discard`, keys?.length ? { keys } : {}, milestoneWithCountsSchema);
+    },
+    /**
+     * Sviluppo prodotti, fetta 5: crea la cartella Google del traguardo col
+     * service account dell'istanza (`drive.manage`). 201 con `existing:
+     * false` = creata adesso; 200 con `existing: true` = il traguardo aveva
+     * già una cartella (anche collegata a mano: `folder.viaServiceAccount` è
+     * quello vero) e non se ne crea un'altra. 409 `parent_not_set`,
+     * `creation_in_progress` e quelli della madre; 502 `google_failed`,
+     * `token_failed`.
+     */
+    createDriveFolder(projectId: string, milestoneId: string): Promise<Reader<{ folder: MilestoneDriveFolder; existing: boolean }>> {
+      return request("POST", `/api/projects/${seg(projectId)}/milestones/${seg(milestoneId)}/drive-folder`, undefined, createdDriveFolderSchema);
+    },
+    /** Lega (o sposta qui) una cartella già collegata al progetto; 409 `milestone_has_folder`. */
+    setDriveFolder(projectId: string, milestoneId: string, folderLinkId: string): Promise<Reader<MilestoneDriveFolder>> {
+      return request("PUT", `/api/projects/${seg(projectId)}/milestones/${seg(milestoneId)}/drive-folder`, { folderLinkId }, milestoneDriveFolderSchema);
+    },
+    /** Slega: la cartella resta collegata al progetto. */
+    unsetDriveFolder(projectId: string, milestoneId: string): Promise<void> {
+      return request("DELETE", `/api/projects/${seg(projectId)}/milestones/${seg(milestoneId)}/drive-folder`);
     },
     /** La storia del traguardo: per ora i cambi dei campi confermati. */
     activity(id: string): Promise<Reader<MilestoneActivityView>> {

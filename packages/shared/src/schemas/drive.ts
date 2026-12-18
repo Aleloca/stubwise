@@ -129,7 +129,16 @@ export const driveFileRowSchema = z.object({
   /** L'ultima modifica su Google (un riferimento) o il caricamento. */
   modifiedAt: z.iso.datetime().nullable().default(null),
   /** La cartella collegata da cui viene, se viene da una cartella. */
-  folder: z.object({ id: z.uuid(), name: z.string(), status: z.enum(["ok", "expired"]) }).nullable().default(null),
+  folder: z
+    .object({
+      id: z.uuid(),
+      name: z.string(),
+      status: z.enum(["ok", "expired"]),
+      /** Sviluppo prodotti, fetta 5 (S7): la sottocartella diretta in una cartella del service account («Analisi / nome»). */
+      subfolder: z.string().nullable().default(null),
+    })
+    .nullable()
+    .default(null),
   hidden: z.boolean().default(false),
   hiddenBy: z.object({ personId: personRefSchema.nullable(), at: z.iso.datetime() }).nullable().default(null),
   /**
@@ -249,6 +258,11 @@ export const driveFolderLinkSchema = z.object({
   /** I file (non nascosti) che porta. */
   fileCount: z.number().int().default(0),
   accessLost: z.boolean().default(false),
+  /** Sviluppo prodotti, fetta 5 (D10): il traguardo a cui è legata, e il suo nome; null se nessuno. */
+  milestoneId: z.uuid().nullable().default(null),
+  milestoneName: z.string().nullable().default(null),
+  /** Creata dal service account dell'istanza (S6). */
+  viaServiceAccount: z.boolean().default(false),
 });
 export type DriveFolderLink = z.infer<typeof driveFolderLinkSchema>;
 export const driveFolderLinkListSchema = z.object({ items: z.array(driveFolderLinkSchema).default([]) });

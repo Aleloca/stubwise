@@ -17,7 +17,7 @@ import type {
 import { can, viewerFor, type Permission } from "../viewer";
 import { driveTypeOf, isOpenCounted, uniqueNameIn, UPLOAD_LIMIT_BYTES } from "./content";
 import { driveFolderById } from "./folderTree";
-import { driveRow } from "./reads";
+import { driveRow, milestoneOfLink } from "./reads";
 import {
   canSeeDriveProject,
   driveFileFor,
@@ -320,6 +320,7 @@ const linkView = (link: FolderLink): FolderLinkView => ({
   accessLost: state.driveFiles.some(
     (f) => f.folderLinkId === link.id && f.unavailable === "access_lost",
   ),
+  ...milestoneOfLink(link),
 });
 
 /**
@@ -342,6 +343,17 @@ export async function linkFolder(
     (l) => l.projectId === projectId && l.googleFolderId === googleFolderId,
   );
   if (linked) throw new Error("already_linked");
+  // Sviluppo prodotti, fetta 5 (come il server, review della #228): la madre di un qualunque
+  // progetto, o una cartella del service account di un altro progetto (anche una sua
+  // sottocartella del modello), non si collega a mano.
+  const saOfOther = (id: string) => state.folderLinks.some((l) => l.googleFolderId === id && l.viaServiceAccount && l.projectId !== projectId);
+  const sub = state.serviceAccountFolders.find((f) => f.googleFolderId === googleFolderId);
+  if (
+    state.projectDriveSettings.some((s) => s.parentFolderId === googleFolderId) ||
+    saOfOther(googleFolderId) ||
+    (sub?.parentId != null && saOfOther(sub.parentId))
+  )
+    throw new Error("folder_in_use");
   const link: FolderLink = {
     id: newId("fl"),
     projectId,

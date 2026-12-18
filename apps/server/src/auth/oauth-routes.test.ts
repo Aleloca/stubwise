@@ -131,3 +131,57 @@ describe("D11 e D10 via HTTP, coi corpi validi", () => {
     expect((await app.inject({ method: "GET", url: "/api/filters", headers: { cookie: seeded.memberCookie } })).statusCode).toBe(200);
   });
 });
+
+// Sviluppo prodotti, fetta 5 (merge della #226 nella #228): le rotte nuove per
+// il token di un'app. Nessuna è `user`: la cartella del traguardo e le
+// impostazioni Drive sono di PROGETTO (decide lo scope e il permesso della
+// persona nel progetto), il service account in Admin → Google è d'ISTANZA
+// (lettura: il token non ha permessi d'istanza; scrittura e rimozione: con la
+// riconferma, fuori dalla superficie pubblica).
+describe("fetta 5: la cartella Google del traguardo e il service account d'istanza", () => {
+  // Fastify registra la rotta `/` di un plugin col prefisso sia come `/x` sia come `/x/`.
+  const configOf = (key: string) => routes.find((r) => r.key === key || r.key === `${key}/`)?.config;
+  const MILESTONE_ROUTES = [
+    "GET /api/projects/:projectId/drive/settings",
+    "PUT /api/projects/:projectId/drive/settings",
+    "POST /api/projects/:projectId/milestones/:milestoneId/drive-folder",
+    "PUT /api/projects/:projectId/milestones/:milestoneId/drive-folder",
+    "DELETE /api/projects/:projectId/milestones/:milestoneId/drive-folder",
+  ];
+
+  it("le rotte di progetto passano allo scope; il service account è d'istanza o fuori dalla superficie pubblica", () => {
+    for (const key of MILESTONE_ROUTES) {
+      const config = configOf(key);
+      expect(config, key).toBeDefined();
+      expect(config!.access?.kind, key).toBe("project");
+      expect(key in OAUTH_USER_ROUTES, key).toBe(false);
+      const [method, url] = key.split(" ");
+      expect(oauthRouteRefusal(method!, url!, config), key).toBeNull();
+    }
+    const get = configOf("GET /api/settings/google-service-account");
+    expect(get?.access).toMatchObject({ kind: "instance" });
+    for (const key of ["PUT /api/settings/google-service-account", "DELETE /api/settings/google-service-account"]) {
+      const [method, url] = key.split(" ");
+      expect(oauthRouteRefusal(method!, url!, configOf(key)), key).toMatchObject({ code: "oauth_not_allowed" });
+    }
+  });
+
+  it("via HTTP: il service account mai col token; le impostazioni Drive solo nei progetti dello scope", async () => {
+    const { projectId: b } = await seedRepository(t.db);
+    await addMember(app, b, seeded.memberId, "project_lead");
+    const tok = await createOAuthToken(app, { userId: seeded.memberId, projectIds: [a] });
+    const read = await app.inject({ method: "GET", url: "/api/settings/google-service-account", headers: tok.headers });
+    expect(read.statusCode, read.body).toBe(403);
+    for (const method of ["PUT", "DELETE"] as const) {
+      const res = await app.inject({ method, url: "/api/settings/google-service-account", headers: { ...tok.headers, "content-type": "application/json" }, payload: method === "PUT" ? { key: "{}" } : {} });
+      expect(res.statusCode, `${method}: ${res.body}`).toBe(403);
+      expect(res.json()).toMatchObject({ code: "oauth_not_allowed" });
+    }
+    const inScope = await app.inject({ method: "GET", url: `/api/projects/${a}/drive/settings`, headers: tok.headers });
+    expect(inScope.statusCode, inScope.body).toBe(200);
+    const outOfScope = await app.inject({ method: "GET", url: `/api/projects/${b}/drive/settings`, headers: tok.headers });
+    expect(outOfScope.statusCode, outOfScope.body).toBe(404);
+    const viaCookie = await app.inject({ method: "GET", url: `/api/projects/${b}/drive/settings`, headers: { cookie: seeded.memberCookie } });
+    expect(viaCookie.statusCode, viaCookie.body).toBe(200);
+  });
+});

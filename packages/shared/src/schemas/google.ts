@@ -109,6 +109,22 @@ export const googleWorkspaceSchema = z.object({
 });
 export type GoogleWorkspace = z.infer<typeof googleWorkspaceSchema>;
 
+/**
+ * Il service account Google dell'istanza (sviluppo prodotti, fetta 5, D5): la
+ * chiave non esce MAI, nemmeno in parte; si vede l'email dell'account e
+ * «configurato il…». Ogni campo nuovo nasce col default (CLAUDE.md).
+ */
+export const googleServiceAccountSchema = z.object({
+  configured: z.boolean(),
+  email: z.string().nullable().default(null),
+  configuredAt: z.string().nullable().default(null),
+  configuredBy: z.object({ id: z.string(), email: z.string() }).nullable().default(null),
+});
+export type GoogleServiceAccount = z.infer<typeof googleServiceAccountSchema>;
+
+/** Impostare il service account: la chiave JSON scaricata dalla Google Cloud Console. */
+export const googleServiceAccountKeySchema = z.object({ key: z.string().min(2).max(20_000) });
+
 /** Creazione: nome, domini, e le due metà delle credenziali OAuth. */
 export const googleWorkspaceDraftSchema = z.object({
   name: z.string().trim().min(1).max(200),

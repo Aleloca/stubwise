@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { driveContentJobs, driveFiles, driveFolderLinks, encrypt, googleAccounts, googleWorkspaces, projectMembers, roles, users } from "@stubwise/db";
+import { driveContentJobs, driveFiles, driveFolderLinks, encrypt, googleAccounts, googleWorkspaces, instanceSettings, projectMembers, roles, users } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import type { DriveListedFile } from "@stubwise/google";
 import { and, eq } from "drizzle-orm";
@@ -24,13 +24,19 @@ let listing: DriveListedFile[] = [];
 /** Le cartelle per cui Google risponde con un errore (5xx, 429…). */
 const failing = new Set<string>();
 let refreshes = 0;
+/** Sviluppo prodotti, fetta 5: i file per cartella (se c'è), le sottocartelle, il token del service account. */
+let byFolder: Record<string, DriveListedFile[]> = {};
+let subfoldersOf: Record<string, { id: string; name: string }[]> = {};
+let saToken: string | null = "at-sa";
 const client: FolderSyncClient = {
   refreshAccessToken: async (input) => (refreshes++, { accessToken: `at:${input.refreshToken}`, expiresInSeconds: 3600, refreshToken: null, scopes: [], tokenType: "Bearer", idToken: null }),
   listFolderFiles: async (input) => {
     if (failing.has(input.folderId)) throw new Error("Google 503");
     tokens.push(input.accessToken);
-    return listing.slice(0, input.max);
+    return (byFolder[input.folderId] ?? listing).slice(0, input.max);
   },
+  listSubfolders: async (input) => (tokens.push(input.accessToken), (subfoldersOf[input.parentId] ?? []).slice(0, input.max)),
+  serviceAccountToken: async () => saToken,
 };
 const gfile = (id: string, over: Partial<DriveListedFile> = {}): DriveListedFile => ({ id, name: `File ${id}`, mimeType: "application/vnd.google-apps.document", modifiedAt: new Date("2026-11-10T09:00:00.000Z"), sizeBytes: null, owner: "ada@acme.com", ownerName: "Ada", ...over });
 
@@ -44,6 +50,9 @@ beforeAll(async () => {
 beforeEach(async () => {
   tokens.length = 0;
   listing = [];
+  byFolder = {};
+  subfoldersOf = {};
+  saToken = "at-sa";
   failing.clear();
   refreshes = 0;
   await setRole(userId, "project_lead");
@@ -215,3 +224,78 @@ describe("syncDueFolderLinks", () => {
     expect(await refsOf()).toEqual([]);
   });
 });
+
+describe("le cartelle del service account (sviluppo prodotti, fetta 5, S6/S7)", () => {
+  async function saLink() {
+    const values = { googleSaKeyEncrypted: "x", googleSaEmail: "sa@p.iam.gserviceaccount.com", googleSaConfiguredAt: new Date() };
+    await t.db.insert(instanceSettings).values({ id: 1, ...values }).onConflictDoUpdate({ target: instanceSettings.id, set: values });
+    const [link] = await t.db
+      .insert(driveFolderLinks)
+      .values({ projectId, googleFolderId: `sa-${randomUUID()}`, name: "Lancio", linkedBy: userId, viaServiceAccount: true, syncRequestedAt: new Date() })
+      .returning();
+    return link!;
+  }
+
+  it("si legge col service account, in cima e nelle sottocartelle dirette, che il riferimento ricorda; nessuna casella", async () => {
+    const link = await saLink();
+    byFolder[link.googleFolderId] = [gfile("top")];
+    subfoldersOf[link.googleFolderId] = [{ id: "sub-a", name: "Analisi" }, { id: "sub-o", name: "Offerte" }];
+    byFolder["sub-a"] = [gfile("a1")];
+    byFolder["sub-o"] = [gfile("o1")];
+    expect(await syncDueFolderLinks(deps())).toBe(1);
+    const refs = await refsOf();
+    expect(refs.map((r) => [r.googleFileId, r.googleSubfolderName]).sort()).toEqual([["a1", "Analisi"], ["o1", "Offerte"], ["top", null]]);
+    expect(refs.every((r) => r.googleAccountId === null && r.folderLinkId === link.id)).toBe(true);
+    expect(new Set(tokens)).toEqual(new Set(["at-sa"]));
+    expect(refreshes).toBe(0);
+  });
+
+  it("un file in una sotto-sottocartella non entra (un livello solo)", async () => {
+    const link = await saLink();
+    byFolder[link.googleFolderId] = [];
+    subfoldersOf[link.googleFolderId] = [{ id: "sub-a", name: "Analisi" }];
+    subfoldersOf["sub-a"] = [{ id: "deep", name: "Interviste" }];
+    byFolder["sub-a"] = [gfile("a1")];
+    byFolder["deep"] = [gfile("deep1")];
+    await syncDueFolderLinks(deps());
+    expect((await refsOf()).map((r) => r.googleFileId)).toEqual(["a1"]);
+  });
+
+  it("il tetto conta i file di tutti i livelli insieme, e una lista tagliata non fa sparire niente", async () => {
+    const link = await saLink();
+    byFolder[link.googleFolderId] = [gfile("t1"), gfile("t2")];
+    subfoldersOf[link.googleFolderId] = [{ id: "sub-a", name: "Analisi" }];
+    byFolder["sub-a"] = [gfile("a1"), gfile("a2")];
+    await syncDueFolderLinks(deps({ maxFiles: 3 }));
+    expect((await refsOf()).map((r) => r.googleFileId).sort()).toEqual(["a1", "t1", "t2"]);
+    // Un altro giro col tetto: «a2» non è mai entrato, e nessuno dei tre sparisce.
+    await t.db.update(driveFolderLinks).set({ syncRequestedAt: new Date() }).where(eq(driveFolderLinks.id, link.id));
+    await syncDueFolderLinks(deps({ maxFiles: 3 }));
+    expect((await refsOf()).filter((r) => r.unavailable === null)).toHaveLength(3);
+  });
+
+  it("non scade per chi l'ha chiesta (fuori dal progetto), scade senza il service account", async () => {
+    const link = await saLink();
+    byFolder[link.googleFolderId] = [gfile("x")];
+    await setRole(userId, null);
+    expect(await syncDueFolderLinks(deps())).toBe(1);
+    await t.db.update(instanceSettings).set({ googleSaKeyEncrypted: null, googleSaEmail: null, googleSaConfiguredAt: null });
+    await t.db.update(driveFolderLinks).set({ syncRequestedAt: new Date() }).where(eq(driveFolderLinks.id, link.id));
+    expect(await syncDueFolderLinks(deps())).toBe(0);
+  });
+
+  it("più sottocartelle del tetto: la lista è incompleta, e niente sparisce (review della #228, 5)", async () => {
+    const link = await saLink();
+    byFolder[link.googleFolderId] = [gfile("top")];
+    subfoldersOf[link.googleFolderId] = [];
+    await syncDueFolderLinks(deps());
+    expect((await refsOf()).map((r) => r.googleFileId)).toEqual(["top"]);
+    // Ora 51 sottocartelle, e «top» non c'è più in cima: non deve diventare `deleted`.
+    byFolder[link.googleFolderId] = [];
+    subfoldersOf[link.googleFolderId] = Array.from({ length: 51 }, (_, i) => ({ id: `s${i}`, name: `S${i}` }));
+    await t.db.update(driveFolderLinks).set({ syncRequestedAt: new Date() }).where(eq(driveFolderLinks.id, link.id));
+    await syncDueFolderLinks(deps());
+    expect((await refsOf()).find((r) => r.googleFileId === "top")!.unavailable).toBeNull();
+  });
+});
+
