@@ -274,7 +274,7 @@ export async function setJobProvider(db: Db, jobId: string, providerId: string):
 }
 
 export interface CompleteJobInput {
-  status: "pr_opened" | "skipped";
+  status: "pr_opened" | "skipped" | "completed";
   log: string;
   prUrl?: string;
 }

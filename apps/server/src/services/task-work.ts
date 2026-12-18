@@ -80,6 +80,8 @@ function runOutcome(status: AiJobStatus): Run["outcome"] {
     case "pr_opened":
     case "pr_merged":
     case "pr_closed":
+    // Sviluppo prodotti, fetta 4b: un'analisi finita senza PR.
+    case "completed":
       return "ok";
     case "failed":
       return "failed";

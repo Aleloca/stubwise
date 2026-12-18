@@ -11,6 +11,7 @@ import { join } from "node:path";
 import type { ModelResolver } from "./agent/model-settings.js";
 import type { AgentRunner } from "./agent/runner.js";
 import type { MirrorManager } from "./git/mirrors.js";
+import { runAnalysis, type AnalysisOutcome } from "./analysis/run.js";
 import { runCorrection, type CorrectionDeps, type CorrectionOutcome } from "./pipeline/correction.js";
 import { runFix, type FixDeps, type FixOutcome } from "./pipeline/fix.js";
 import type { PublishFn } from "./pipeline/notify.js";
@@ -128,7 +129,7 @@ interface JobRun {
 
 const NOT_LIMITED: JobRun = { limited: false, limitText: null };
 
-function jobRunOf(outcome: FixOutcome | TriageOutcome | CorrectionOutcome): JobRun {
+function jobRunOf(outcome: FixOutcome | TriageOutcome | CorrectionOutcome | AnalysisOutcome): JobRun {
   return typeof outcome === "object" && outcome.kind === "limit"
     ? { limited: true, limitText: outcome.text }
     : NOT_LIMITED;
@@ -180,6 +181,14 @@ async function runJobWithProvider(
   const providerFnOpt = deps.getProviderFn ? { getProviderFn: deps.getProviderFn } : {};
   const fixDeps: FixDeps = { ...commonDeps, ...providerFnOpt };
   const correctionDeps: CorrectionDeps = { ...commonDeps, ...providerFnOpt };
+
+  // ANALISI (sviluppo prodotti, fetta 4b): un lavoro senza repository, sul web,
+  // che scrive solo bozze. Prima di tutto il resto: niente triage, niente
+  // worktree, niente piano. Il ramo eredita da qui la scelta dell'account col
+  // failover (solo "limit"), il hold, il blocco e «Annulla il lavoro».
+  if (job.workKind === "analysis") {
+    return jobRunOf(await runAnalysis({ db: deps.db, runner, ...providerOpt }, job));
+  }
 
   // CORREZIONE POST-PR: un job con `correction_id` non è un fix. Il ramo sta
   // PRIMA di quello di ripresa e non passa MAI dal triage né da `resolveFixMode`:

@@ -136,6 +136,19 @@ describe("lo Stato dell'istanza", () => {
     }
   });
 
+  it("sviluppo prodotti, fetta 4b: un'analisi `completed` è finita, non lavoro della coda, e chiude come «superato» un fallito di prima", async () => {
+    const s = await seedTicket(db);
+    const failedBefore = await job(s.ticketId, { status: "failed", finishedAt: minutesAgo(30), createdAt: minutesAgo(40) });
+    const done = await job(s.ticketId, { status: "completed", workKind: "analysis", finishedAt: minutesAgo(5), createdAt: minutesAgo(10) });
+    const { body } = await status();
+    const byId = new Map(body.jobs.map((j) => [j.id, j]));
+    expect(byId.has(done.id)).toBe(false);
+    expect(byId.get(failedBefore.id)).toMatchObject({ superseded: true, retry: "unavailable" });
+    const queue = body.queues.find((q) => q.projectId === s.projectId);
+    expect(queue?.running ?? 0).toBe(0);
+    expect(queue?.waiting ?? 0).toBe(0);
+  });
+
   it("un job fermo che aspetta una persona (held senza correzione, piano da approvare) non è lavoro della coda", async () => {
     const s = await seedTicket(db);
     const held = await job(s.ticketId, { status: "held" });

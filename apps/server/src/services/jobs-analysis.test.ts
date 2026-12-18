@@ -87,6 +87,15 @@ describe("startRun: la strada dell'analisi (fetta 4b)", () => {
     expect(await startRun(db, { ticketId, actor: operator })).toMatchObject({ ok: false, error: "job_in_flight" });
   });
 
+  it("dopo un'analisi `completed` (stato nuovo della 4b) si rilancia: nessun `job_in_flight`, stesso job di nuovo in coda", async () => {
+    const ticketId = await seedTask({ taskTypeId: analysisTypeId });
+    const first = (await startRun(db, { ticketId, actor: operator })) as { jobId: string };
+    await db.update(aiJobs).set({ status: "completed", finishedAt: new Date() }).where(eq(aiJobs.id, first.jobId));
+    const again = await startRun(db, { ticketId, actor: operator });
+    expect(again).toMatchObject({ ok: true, jobId: first.jobId, status: "queued" });
+    expect(await jobOf(first.jobId)).toMatchObject({ status: "queued", workKind: "analysis", finishedAt: null });
+  });
+
   it("un rilancio dopo un lavoro finito ricicla il job, e il tipo cambiato nel frattempo cambia la strada", async () => {
     const ticketId = await seedTask({ taskTypeId: codeTypeId });
     const first = (await startRun(db, { ticketId, actor: operator })) as { jobId: string };

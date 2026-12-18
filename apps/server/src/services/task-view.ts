@@ -267,6 +267,8 @@ export function claudeStateOf(status: AiJobStatus | null): ClaudeWorkStateView {
       return "stopped";
     case "pr_opened":
     case "pr_merged":
+    // Sviluppo prodotti, fetta 4b: un'analisi finita (bozze scritte).
+    case "completed":
       return "done";
     case "skipped":
       return "none";

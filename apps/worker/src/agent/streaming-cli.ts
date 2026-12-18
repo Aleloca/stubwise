@@ -13,6 +13,7 @@ import {
   AgentRunError,
   AgentTimeoutError,
   type AgentRunner,
+  type AgentToolEvent,
   type AgentRunOptions,
   type AgentRunResult,
   type AgentRunSession,
@@ -377,6 +378,8 @@ export class StreamingClaudeRunner implements AgentRunner {
     /** Interventi davvero scritti su stdin in questo segmento. */
     let inputsDelivered = 0;
     let started = false;
+    // Il nome di ogni chiamata a uno strumento, per il suo risultato (`onToolEvent`).
+    const toolNames = new Map<string, string>();
     let grace: NodeJS.Timeout | null = null;
     const clearGrace = () => {
       if (grace !== null) clearTimeout(grace);
@@ -587,6 +590,13 @@ export class StreamingClaudeRunner implements AgentRunner {
           }
         }
       }
+      if (opts.onToolEvent !== undefined) {
+        try {
+          for (const te of toolEventsOf(ev, toolNames)) opts.onToolEvent(te);
+        } catch (error) {
+          this.log(`onToolEvent fallito: ${errorText(error)}`);
+        }
+      }
       tracker.observe(ev);
       const caps = capabilitiesOf(ev);
       if (caps !== null && !started) {
@@ -737,4 +747,38 @@ export class StreamingClaudeRunner implements AgentRunner {
       lines.close();
     }
   }
+}
+
+/**
+ * Le chiamate e i risultati degli strumenti di un evento dello stream
+ * (`onToolEvent`): `tool_use` nei messaggi `assistant`, `tool_result` nei
+ * messaggi `user` (non l'eco di un intervento). `names` ricorda il nome di
+ * ogni chiamata per il suo risultato.
+ */
+export function toolEventsOf(ev: Record<string, unknown>, names: Map<string, string>): AgentToolEvent[] {
+  if (ev["isReplay"] === true) return [];
+  const message = ev["message"] as { content?: unknown } | undefined;
+  const content = Array.isArray(message?.content) ? (message!.content as Record<string, unknown>[]) : [];
+  const out: AgentToolEvent[] = [];
+  if (ev["type"] === "assistant") {
+    for (const c of content) {
+      if ((c["type"] === "tool_use" || c["type"] === "server_tool_use") && typeof c["id"] === "string" && typeof c["name"] === "string") {
+        names.set(c["id"], c["name"]);
+        out.push({ kind: "use", id: c["id"], name: c["name"], input: c["input"] });
+      }
+    }
+  } else if (ev["type"] === "user") {
+    for (const c of content) {
+      if (c["type"] !== "tool_result" || typeof c["tool_use_id"] !== "string") continue;
+      const raw = c["content"];
+      const text =
+        typeof raw === "string"
+          ? raw
+          : Array.isArray(raw)
+            ? raw.map((p) => (p && typeof p === "object" && typeof (p as { text?: unknown }).text === "string" ? (p as { text: string }).text : "")).join("\n")
+            : "";
+      out.push({ kind: "result", id: c["tool_use_id"], name: names.get(c["tool_use_id"]) ?? null, isError: c["is_error"] === true, text });
+    }
+  }
+  return out;
 }

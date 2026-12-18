@@ -26,7 +26,7 @@
  */
 
 /** I nativi che un run del worker può avere. Nessun altro entra in un elenco. */
-export type NativeTool = "Read" | "Write" | "Edit" | "Glob" | "Grep" | "Bash" | "NotebookEdit" | "Skill" | "Task";
+export type NativeTool = "Read" | "Write" | "Edit" | "Glob" | "Grep" | "Bash" | "NotebookEdit" | "Skill" | "Task" | "WebSearch" | "WebFetch";
 
 /**
  * Gli elenchi per tipo di run. Bash non sta negli elenchi di lettura: entra
@@ -60,6 +60,11 @@ export const NATIVE_TOOLS = {
    * headless), skill e sottoagenti.
    */
   fixExecute: ["Read", "Write", "Edit", "Glob", "Grep", "Bash", "NotebookEdit", "Skill", "Task"],
+  /**
+   * Il lavoro di analisi su una task senza codice (sviluppo prodotti, fetta 4b):
+   * SOLO il web, nient'altro. WebFetch passa dalla guardia (`analysis/webfetch-guard.ts`).
+   */
+  web: ["WebSearch", "WebFetch"],
 } as const satisfies Record<string, readonly NativeTool[]>;
 
 /** Un elenco con Bash aggiunto se un pattern `Bash(...)` è fra gli allowedTools. */

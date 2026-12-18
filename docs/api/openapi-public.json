@@ -140195,7 +140195,8 @@
                           "skipped",
                           "pr_closed",
                           "awaiting_plan_approval",
-                          "awaiting_input"
+                          "awaiting_input",
+                          "completed"
                         ],
                         "type": "string"
                       },

@@ -20,6 +20,8 @@ const TABLE: Array<[AiJobStatus, WorkState]> = [
   ["failed", "failed"],
   ["skipped", "skipped"],
   ["pr_closed", "rejected"],
+  // Sviluppo prodotti, fetta 4b: un'analisi finita senza PR è «fatta», come una PR mergiata.
+  ["completed", "done"],
 ];
 
 describe("workStateFor", () => {

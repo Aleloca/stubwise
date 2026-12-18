@@ -27,6 +27,7 @@ const ALLOWED: Readonly<Record<string, string>> = {
   "apps/server/src/routes/webhooks.ts": "il merge o la chiusura di una PR: un fatto già avvenuto su GitHub",
   "apps/server/src/routes/project-statuses.ts": "la rimappatura di uno stato cancellato: il flusso, non il progresso",
   "apps/worker/src/pipeline/fix.ts": "i passi di un lavoro di Claude già partito (il claim ha guardato il blocco)",
+  "apps/worker/src/analysis/finish.ts": "i passi di un'analisi di Claude già partita (il claim ha guardato il blocco; sviluppo prodotti, fetta 4b)",
 };
 const USES = /\ballowBlockedTransitions\b|stubwise\.block_check/;
 

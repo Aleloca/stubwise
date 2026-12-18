@@ -31,7 +31,18 @@ describe("NATIVE_TOOLS", () => {
       "WebSearch",
     ];
     for (const [kind, tools] of Object.entries(NATIVE_TOOLS)) {
+      // L'eccezione dichiarata (sviluppo prodotti, fetta 4b): il lavoro di analisi ha il web, e SOLO quello.
+      if (kind === "web") continue;
       for (const tool of tools) expect(forbidden, `${kind}: ${tool}`).not.toContain(tool);
+    }
+  });
+
+  it("il web sta SOLO nell'elenco dell'analisi, che non ha nient'altro (fetta 4b)", () => {
+    expect(NATIVE_TOOLS.web).toEqual(["WebSearch", "WebFetch"]);
+    for (const [kind, tools] of Object.entries(NATIVE_TOOLS)) {
+      if (kind === "web") continue;
+      expect(tools as readonly string[], kind).not.toContain("WebSearch");
+      expect(tools as readonly string[], kind).not.toContain("WebFetch");
     }
   });
 

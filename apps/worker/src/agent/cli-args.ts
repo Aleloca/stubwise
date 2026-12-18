@@ -88,6 +88,10 @@ export function buildCliArgs(opts: AgentRunOptions, format: CliFormat): string[]
   if (opts.settingSources !== undefined) {
     args.push("--setting-sources", opts.settingSources);
   }
+  // Il file di settings del run (fetta 4b: la guardia di WebFetch). Omesso → argv invariato.
+  if (opts.settingsFile !== undefined) {
+    args.push("--settings", opts.settingsFile);
+  }
   // Tool nativi (10 nov 2026, CLI 2.1.322): SEMPRE `--tools`, con l'elenco del
   // run o la stringa vuota come argomento a sé (nessun nativo, anche quando il
   // run non dichiara niente: fail-closed). Vedi `native-tools.ts`.

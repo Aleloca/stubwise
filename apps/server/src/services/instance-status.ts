@@ -195,7 +195,7 @@ export async function instanceStatus(db: Db, viewer: Viewer, now = new Date()): 
   const laterJobs = ticketIds.length
     ? await db.select({ ticketId: aiJobs.ticketId, createdAt: aiJobs.createdAt, status: aiJobs.status }).from(aiJobs).where(inArray(aiJobs.ticketId, ticketIds))
     : [];
-  const TERMINAL = new Set(["failed", "pr_opened", "pr_merged", "pr_closed", "skipped"]);
+  const TERMINAL = new Set(["failed", "pr_opened", "pr_merged", "pr_closed", "skipped", "completed"]);
   const closed = new Set<string>(CLOSED_TICKET_STATUSES as readonly string[]);
   for (const j of jobs) {
     const code = `${codeOf(j.projectId)}-${j.ticketNumber}`;
@@ -426,7 +426,7 @@ export async function retryFactsOf(db: Db, jobId: string): Promise<(RetryFacts &
     .select({ status: aiJobs.status })
     .from(aiJobs)
     .where(and(eq(aiJobs.ticketId, j.ticketId), ne(aiJobs.id, jobId), sql`${aiJobs.createdAt} > (SELECT created_at FROM ai_jobs WHERE id = ${jobId})`));
-  const TERMINAL = new Set(["failed", "pr_opened", "pr_merged", "pr_closed", "skipped"]);
+  const TERMINAL = new Set(["failed", "pr_opened", "pr_merged", "pr_closed", "skipped", "completed"]);
   return {
     status: j.status,
     isCorrection: j.correctionId !== null,
