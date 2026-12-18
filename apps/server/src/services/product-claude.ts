@@ -12,8 +12,7 @@ import {
   releases,
   tickets,
   users,
-  type Db,
-} from "@stubwise/db";
+  type Db, currentOAuthScope } from "@stubwise/db";
 import {
   applyBlockOps,
   productBlockSchema,
@@ -140,7 +139,10 @@ export async function productSourceViews(db: Db, viewer: Viewer, refs: readonly 
   const nameOf = await namesFor(db, viewer, owners);
   for (const r of raw) {
     // N-2 = a: la posta la apre SOLO chi ha la casella, mai un admin per il ruolo.
-    const canOpen = r.mailOwner ? r.ownerId === viewer.id : !(r.kind === "task" && hiddenTasks.has(r.id));
+    // «Accedi con Stubwise» (D10, review #226): col token di un'app nessuna fonte della posta
+    // né riunione si apre, e il titolo (l'oggetto, il titolo della riunione) non esce.
+    const personalForToken = currentOAuthScope() !== null && (r.mailOwner || r.kind === "meeting");
+    const canOpen = personalForToken ? false : r.mailOwner ? r.ownerId === viewer.id : !(r.kind === "task" && hiddenTasks.has(r.id));
     out.set(key(r.kind, r.id), {
       kind: r.kind,
       canOpen,

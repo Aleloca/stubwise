@@ -196,6 +196,8 @@ function viewOf(e: Any, viewer: Viewer): ChangeEntryView {
     undoOf: e.undoOf ?? null,
     // «via Claude Code» (D4 della parità MCP): solo se vero.
     ...(e.viaClaudeCode ? { viaClaudeCode: true } : {}),
+    // «via <app>» (fetta 6): solo se c'è.
+    ...(e.viaApp ? { viaApp: e.viaApp } : {}),
     // F6: una voce che chi guarda non deve leggere (un progetto eliminato che
     // non conosceva) arriva `hidden`: niente id (il server ci mette un
     // segnaposto), la chiave «un progetto che non vedi».

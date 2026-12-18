@@ -1,3 +1,4 @@
+import { runTitlesFor } from "../automations/runs.js";
 import {
   aiJobs,
   aiProviders,
@@ -227,11 +228,14 @@ export async function instanceStatus(db: Db, viewer: Viewer, now = new Date()): 
 
   // 2. Le esecuzioni delle automazioni di progetto ferme al passo di Claude (budget o pausa).
   const waitingRuns = await db
-    .select({ id: automationRuns.id, n: automationRuns.n, title: automationRuns.title, cursor: automationRuns.cursor, dueAt: automationRuns.dueAt, startedAt: automationRuns.startedAt, code: automations.code, projectId: automations.projectId })
+    .select({ run: automationRuns, automation: automations })
     .from(automationRuns)
     .innerJoin(automations, eq(automations.id, automationRuns.automationId))
     .where(and(eq(automationRuns.status, "running"), isNotNull(automations.projectId), sql`${automationRuns.cursor} -> 'aiWaiting' IS NOT NULL AND ${automationRuns.cursor} -> 'aiWaiting' <> 'null'::jsonb`));
-  for (const r of waitingRuns) {
+  // Il titolo con la maschera di `runRowOf` (review #226): può portare l'oggetto di una mail.
+  const waitingTitles = await runTitlesFor(db, viewer, waitingRuns);
+  for (const { run, automation } of waitingRuns) {
+    const r = { id: run.id, n: run.n, title: waitingTitles.get(run.id) ?? automation.name, cursor: run.cursor, startedAt: run.startedAt, code: automation.code, projectId: automation.projectId };
     const w = (r.cursor as { aiWaiting?: { reason: string; byId?: string | null; since?: string } }).aiWaiting;
     const block: AiBlockView | null = w?.reason === "monthly_budget" ? { reason: "monthly_budget", byId: null, byName: "", since: null } : w?.reason === "queue_paused" ? (pausedBlock(r.projectId) ?? { reason: "queue_paused", byId: w.byId ?? null, byName: "", since: w.since ?? now.toISOString() }) : null;
     raw.push({ id: r.id, kind: "automation", projectId: r.projectId, projectCode: codeOf(r.projectId), title: r.title, code: `${r.code} #${r.n}`, state: "waiting", waiting: block, since: (r.startedAt ?? now).toISOString(), href: null, summary: null, startFailed: false, superseded: false });

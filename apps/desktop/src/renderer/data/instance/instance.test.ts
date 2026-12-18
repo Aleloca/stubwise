@@ -27,7 +27,8 @@ const ACQ = "prj-acq";
 const STW = "prj-stw";
 
 // API pubbliche, fetta 1: «API keys» dopo Outgoing webhooks.
-const INSTANCE_SECTIONS = ["ai", "git-accounts", "plugins", "google", "storage", "webhooks", "api-keys"];
+// «Accedi con Stubwise» (sviluppo prodotti, fetta 6): `oauth-apps` dopo le chiavi.
+const INSTANCE_SECTIONS = ["ai", "git-accounts", "plugins", "google", "storage", "webhooks", "api-keys", "oauth-apps"];
 const ESTATE_SECTIONS = ["servers", "repositories", "status"];
 const NINE_B = [...INSTANCE_SECTIONS, ...ESTATE_SECTIONS];
 

@@ -89,6 +89,10 @@ const EVENT_KINDS: Record<string, string> = {
   // cassaforte, e la raffica di letture (la soglia d'avviso del tetto C2).
   vault_seal_added: "vault_seal_added",
   vault_reveal_burst: "vault_reveal_burst",
+  // «Accedi con Stubwise» (fetta 6): il consenso a un'app esterna, la revoca, il refresh riusato.
+  oauth_consent: "oauth_consent",
+  oauth_revoked: "oauth_revoked",
+  oauth_refresh_reuse: "oauth_refresh_reuse",
 };
 
 /** Un tipo del server come tipo del prototipo; uno ignoto (un server più nuovo) è `other`. */

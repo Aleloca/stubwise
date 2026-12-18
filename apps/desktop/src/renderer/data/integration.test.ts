@@ -97,6 +97,7 @@ const ALL: IntegrationTarget[] = [
       "prefs-account",
       "prefs-security",
       "prefs-tokens",
+      "prefs-connected-apps",
       "prefs-claude-code",
       "prefs-look",
       "prefs-mailboxes",
@@ -172,6 +173,7 @@ describe("isIntegrated", () => {
         "feature:prefs-security",
         // Area 9, F1, R4c e R4d: Tokens, Claude Code, Language & theme.
         "feature:prefs-tokens",
+        "feature:prefs-connected-apps",
         "feature:prefs-claude-code",
         "feature:prefs-look",
         // Area 9, F1, R10: «Restore» e «Move to New» dell'Inbox.
@@ -208,6 +210,7 @@ describe("isIntegrated", () => {
         // API pubbliche, fetta 1: le chiavi API (progetto e Amministrazione).
         "projectSettings:api-keys",
         "admin:api-keys",
+        "admin:oauth-apps",
         // Area 9, F2: il registro delle modifiche.
         "projectSettings:changelog",
         // Area 8, fetta 1: «Repositories» ridotta al blocco «Releases».

@@ -20,6 +20,9 @@ export type {
   MySecurity,
   MyProfile,
   TokenView,
+  OAuthAuthorizeInfo,
+  OAuthAuthorizeParams,
+  OAuthGrantView,
 } from "../me";
 
 /** Le aree che una scrittura delle Preferenze ricarica: «me» e la riconferma («admin»). */
@@ -199,6 +202,36 @@ export function useCreateToken() {
 
 export function useRevokeToken() {
   return useMeWrite((id: string) => api.me.revokeToken(id));
+}
+
+// --- App collegate («Accedi con Stubwise», sviluppo prodotti, fetta 6) --------
+
+/** Le mie app collegate: i progetti in cui possono agire per me. */
+export function useMyOAuthGrants() {
+  const me = useSessionPersonId();
+  return useQuery({ queryKey: queryKeys.me(me, "oauthGrants"), queryFn: () => api.me.listOAuthGrants() });
+}
+
+/** La pagina del consenso: cosa chiede l'app (solo i progetti che vedo) e se il consenso c'è già. */
+export function useOAuthAuthorizeInfo(params: api.me.OAuthAuthorizeParams | null) {
+  const me = useSessionPersonId();
+  return useQuery({
+    queryKey: queryKeys.me(me, "oauthAuthorize", params),
+    queryFn: () => api.me.getOAuthAuthorizeInfo(params!),
+    enabled: params !== null,
+  });
+}
+
+/** «Consenti» o «Annulla»: l'indirizzo dove mandare il browser. Mai al caricamento. */
+export function useDecideOAuthAuthorize() {
+  // Nessuna invalidazione (review #226, rilievo 9): rileggere «me» rifarebbe la
+  // pagina e, col consenso già dato, un secondo POST. Il codice non resta in cache.
+  return useMutation({ mutationFn: (body: api.me.OAuthAuthorizeParams & { decision: "allow" | "deny" }) => api.me.decideOAuthAuthorize(body), gcTime: 0 });
+}
+
+/** «Scollega»: l'app non può più agire per me. */
+export function useRevokeOAuthGrant() {
+  return useMeWrite((appId: string) => api.me.revokeOAuthGrant(appId));
 }
 
 /** Il comando di Claude Code (+R) col suo token nuovo: una volta. */

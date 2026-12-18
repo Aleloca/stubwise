@@ -1,9 +1,14 @@
 import { randomBytes } from "node:crypto";
-import { and, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { Db } from "@stubwise/db";
 import {
   apiKeys,
+  oauthAppProjects,
+  oauthApps,
+  oauthGrants,
+  oauthTokens,
+  setOAuthScope,
   verifyWebhookRenderToken,
   CHAT_TOOL_TOKEN_PREFIX,
   claudeChatToolTokens,
@@ -21,7 +26,7 @@ import {
 } from "@stubwise/shared";
 import { apiError } from "../errors.js";
 import { isCrossOriginWrite } from "./same-origin.js";
-import { API_KEY_PREFIX, hashServerKey, PAT_PREFIX } from "../routes/shared.js";
+import { API_KEY_PREFIX, hashServerKey, OAUTH_ACCESS_PREFIX, PAT_PREFIX } from "../routes/shared.js";
 
 export const SESSION_COOKIE = "stubwise_session";
 
@@ -125,6 +130,21 @@ export interface SessionUser {
    * fuori dal suo tetto (`accessPreHandler`).
    */
   webhookRender?: true;
+  /**
+   * «Accedi con Stubwise» (fetta 6): la richiesta arriva col token d'accesso
+   * di un'app esterna (`stw_oat_…`, {@link findOAuthUser}). L'utente è la
+   * PERSONA, senza permessi d'istanza; i progetti li restringe lo scope
+   * (`@stubwise/db`, `oauth-scope.ts`), e `assertOAuthScope` (access.ts) si
+   * rifiuta di andare avanti se quello scope non è nel contesto. Nessuna
+   * `sessionId` né `patId`: la riconferma non è mai soddisfatta.
+   */
+  oauthAppId?: string;
+  /** Il token d'accesso della richiesta (`oauth_tokens.id`); solo con `oauthAppId`. */
+  oauthTokenId?: string;
+  /** `progetti dell'app ∩ progetti consentiti`, calcolato all'autenticazione; solo con `oauthAppId`. */
+  oauthProjectIds?: readonly string[];
+  /** Il tetto dell'app della richiesta (`oauth_apps.rate_limit_per_minute`); solo con `oauthAppId`. */
+  oauthRateLimitPerMinute?: number;
   /** Il tipo del PAT della richiesta (`personal_access_tokens.kind`); assente senza PAT. */
   patKind?: "manual" | "mobile" | "desktop";
   /**
@@ -455,6 +475,79 @@ export async function findApiKeyUser(db: Db, authorization: string | undefined):
 }
 
 /**
+ * «Accedi con Stubwise» (fetta 6): risolve la PERSONA da `Authorization:
+ * Bearer stw_oat_…`, il token d'accesso di un'app esterna. Vale solo un token
+ * d'accesso (mai un refresh) non revocato e non scaduto, di un consenso non
+ * revocato, di un'app non disattivata, di una persona attiva (mai Claude né
+ * l'utente di una chiave). Nessuna cache: revoca, disattivazione e progetti
+ * tolti all'app valgono dalla richiesta dopo.
+ *
+ * - I permessi d'istanza sono VUOTI (decisione del 17 dic 2026): niente
+ *   `instance.full_admin`, quindi nessuna scorciatoia «tutti i progetti»; il
+ *   full admin resta membro implicito, ma solo dentro lo scope (gli helper).
+ * - Lo scope (`progetti dell'app ∩ consentiti`) si calcola qui e lo scrive nel
+ *   contesto {@link requireAuth}.
+ */
+export async function findOAuthUser(db: Db, authorization: string | undefined): Promise<SessionUser | null> {
+  if (!authorization) return null;
+  const token = /^Bearer\s+(.+)$/i.exec(authorization)?.[1];
+  if (!token || !token.startsWith(OAUTH_ACCESS_PREFIX)) return null;
+  const [row] = await db
+    .select({
+      tokenId: oauthTokens.id,
+      tokenExpiresAt: oauthTokens.expiresAt,
+      lastUsedAt: oauthTokens.lastUsedAt,
+      appId: oauthApps.id,
+      rateLimitPerMinute: oauthApps.rateLimitPerMinute,
+      consentedProjectIds: oauthGrants.projectIds,
+      ...sessionUserSelection,
+    })
+    .from(oauthTokens)
+    .innerJoin(oauthGrants, eq(oauthGrants.id, oauthTokens.grantId))
+    .innerJoin(oauthApps, eq(oauthApps.id, oauthGrants.appId))
+    .innerJoin(users, eq(users.id, oauthGrants.userId))
+    .innerJoin(roles, eq(roles.id, users.instanceRoleId))
+    .where(
+      and(
+        eq(oauthTokens.tokenHash, hashServerKey(token)),
+        eq(oauthTokens.kind, "access"),
+        isNull(oauthTokens.revokedAt),
+        gt(oauthTokens.expiresAt, sql`now()`),
+        isNull(oauthGrants.revokedAt),
+        isNull(oauthApps.disabledAt),
+        eq(users.isAgent, false),
+        eq(users.isApiKey, false),
+        isNull(users.deactivatedAt),
+      ),
+    );
+  if (!row) return null;
+  // Lo scope: i progetti dell'app di ADESSO (togliere un progetto vale subito)
+  // che la persona ha consentito (aggiungerne uno chiede un nuovo consenso).
+  const consented = row.consentedProjectIds;
+  const allowed =
+    consented.length === 0
+      ? []
+      : await db
+          .select({ projectId: oauthAppProjects.projectId })
+          .from(oauthAppProjects)
+          .where(and(eq(oauthAppProjects.appId, row.appId), inArray(oauthAppProjects.projectId, consented)));
+  if (!row.lastUsedAt || row.lastUsedAt.getTime() < Date.now() - LAST_USED_DEBOUNCE_MS) {
+    await db.update(oauthTokens).set({ lastUsedAt: new Date() }).where(eq(oauthTokens.id, row.tokenId)).catch(() => undefined);
+  }
+  return {
+    // Nessun permesso d'istanza, e `role` (derivato da `users.role`, letto
+    // ancora da chi non è passato ai permessi) è `member`: un `role === "admin"`
+    // non deve aprire nulla al token di un admin.
+    ...toSessionUser({ ...row, instanceRolePermissions: [] }),
+    role: "member",
+    oauthAppId: row.appId,
+    oauthTokenId: row.tokenId,
+    oauthProjectIds: allowed.map((r) => r.projectId).sort(),
+    oauthRateLimitPerMinute: row.rateLimitPerMinute,
+  };
+}
+
+/**
  * Il token di RESA dei webhook delle chiavi (`stw_whr_…`, fetta 3 di «API
  * pubbliche»): lo emette il worker per chiedere la rotta GET che dà `data` di
  * un evento COME LA CHIAVE. Verificato il token (HMAC da `ENCRYPTION_KEY`,
@@ -504,6 +597,22 @@ export async function requireAuth(
       return;
     }
     request.user = renderUser;
+    return;
+  }
+  // «Accedi con Stubwise» (fetta 6): ogni Bearer `stw_o…` (accesso, refresh,
+  // segreto, codice) non ricade MAI sul cookie; vale solo un accesso valido, e
+  // lo scope va nel contesto della richiesta o la richiesta si ferma.
+  if (request.headers.authorization?.match(/^Bearer\s+stw_o/i)) {
+    const oauthUser = await findOAuthUser(request.server.db, request.headers.authorization);
+    if (!oauthUser) {
+      await apiError(reply, 401, "unauthorized", "Authentication required");
+      return;
+    }
+    if (!setOAuthScope({ actorId: oauthUser.id, appId: oauthUser.oauthAppId!, projectIds: oauthUser.oauthProjectIds! })) {
+      await apiError(reply, 500, "oauth_scope_missing", "Internal error");
+      return;
+    }
+    request.user = oauthUser;
     return;
   }
   const patUser = await findPatUser(request.server.db, request.headers.authorization);

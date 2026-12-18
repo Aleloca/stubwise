@@ -1877,6 +1877,13 @@
       "when": 1808006400000,
       "tag": "0273_automation_decisions",
       "breakpoints": true
+    },
+    {
+      "idx": 274,
+      "version": "7",
+      "when": 1808092800000,
+      "tag": "0274_oauth_apps",
+      "breakpoints": true
     }
   ]
 }

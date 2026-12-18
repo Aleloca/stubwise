@@ -8,6 +8,7 @@ import {
   emailProposals,
   googleAccounts,
   projectAccess,
+  inOAuthScopeSql,
   projectAccessPermissionsSql,
   projectStatuses,
   projects,
@@ -123,6 +124,8 @@ function viewerIsProjectLead(viewerId: string): SQL<boolean> {
   return sql<boolean>`exists (
     select 1 from ${projectAccess} pa_l join ${roles} ro_l on ro_l.id = pa_l.role_id
     where pa_l.project_id = ${closures.projectId} and pa_l.user_id = ${viewerId}::uuid and ro_l.preset_key = 'project_lead'
+      -- «Accedi con Stubwise» (fetta 6): col token di un'app, solo nei progetti dello scope.
+      and ${inOAuthScopeSql(sql`pa_l.project_id`, sql`pa_l.user_id`)}
   )`;
 }
 

@@ -142,6 +142,31 @@ export interface NightlyRow {
   summary: string | null;
 }
 
+/** Un'app esterna OAuth (fetta 6): del segreto solo il riferimento al custode. */
+export interface OAuthAppRecord {
+  id: string;
+  name: string;
+  clientId: string;
+  redirectUris: string[];
+  projectIds: string[];
+  rateLimitPerMinute: number;
+  disabledAt: string | null;
+  secretRotatedAt: string | null;
+  createdAt: string;
+  createdById: string | null;
+  secretId: string;
+}
+
+/** Il consenso di una persona a un'app (fetta 6): i progetti consentiti. */
+export interface OAuthGrantRecord {
+  appId: string;
+  personId: string;
+  projectIds: string[];
+  createdAt: string;
+  revokedAt: string | null;
+  lastUsedAt: string | null;
+}
+
 /**
  * Una chiave API (API pubbliche, fetta 1): il segreto sta nel caveau
  * (`secretId`), mai qui; `null` dopo la revoca e per le chiavi del seme, il
@@ -225,6 +250,9 @@ export interface InstanceState {
   /** I webhook delle chiavi e le loro consegne (fetta 3 delle API pubbliche). */
   apiKeyWebhooks: ApiKeyWebhookRecord[];
   apiKeyWebhookDeliveries: ApiKeyWebhookDeliveryRecord[];
+  /** «Accedi con Stubwise» (sviluppo prodotti, fetta 6): le app esterne e i consensi. */
+  oauthApps: OAuthAppRecord[];
+  oauthGrants: OAuthGrantRecord[];
   queuePauses: QueuePause[];
   /** Seme nel Task 2. */
   usage: UsageRecord[];

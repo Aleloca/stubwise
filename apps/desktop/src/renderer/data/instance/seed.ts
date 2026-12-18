@@ -371,6 +371,9 @@ export function seedInstanceState(): InstanceState {
       },
     ],
     // La coda di STW in pausa da Roberta, ieri alle 18:00.
+    // «Accedi con Stubwise» (fetta 6): nessuna app all'avvio; la crea chi ha `oauth_apps.manage`.
+    oauthApps: [],
+    oauthGrants: [],
     queuePauses: [{ projectId: "prj-stw", byId: "p-roberta", at: at(-1, "18:00") }],
     usage: seedUsage(),
     nightly: NIGHTLY_ROWS.map((r) => ({ ...r })),
@@ -407,6 +410,8 @@ export function emptyInstanceState(): InstanceState {
     apiKeys: [],
     apiKeyWebhooks: [],
     apiKeyWebhookDeliveries: [],
+    oauthApps: [],
+    oauthGrants: [],
     queuePauses: [],
     usage: [],
     nightly: [],

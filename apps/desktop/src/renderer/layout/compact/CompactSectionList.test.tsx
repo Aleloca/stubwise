@@ -35,7 +35,7 @@ describe("il primo livello nel compatto", () => {
     const user = userEvent.setup();
     const router = renderRoute("/preferences", "p-giulia");
     const nav = await screen.findByRole("navigation", { name: "Preferences sections" });
-    expect(within(nav).getAllByRole("link").length).toBe(6);
+    expect(within(nav).getAllByRole("link").length).toBe(7);
     await user.click(within(nav).getByRole("link", { name: "Language & theme" }));
     await waitFor(() => expect(pathOf(router)).toBe("/preferences/look"));
   });

@@ -142,6 +142,17 @@ export {
   type ApiKeyPatch,
   type ApiKeyView,
 } from "./apiKeys";
+// «Accedi con Stubwise» (sviluppo prodotti, fetta 6): le app esterne OAuth.
+export {
+  createOAuthApp,
+  listOAuthApps,
+  regenerateOAuthAppSecret,
+  revokeOAuthAppForAll,
+  setOAuthAppDisabled,
+  updateOAuthApp,
+  type OAuthAppInput,
+  type OAuthAppView,
+} from "./oauthApps";
 export { getAiBlock, getQueuePause, getUploadsAllowed } from "./blocks";
 export {
   aiBlockFor,

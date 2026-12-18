@@ -98,6 +98,8 @@ const INTEGRATED: Record<IntegrationTarget["kind"], ReadonlySet<string>> = {
   admin: new Set([
     // API pubbliche, fetta 1: le chiavi API (`/api/api-keys`).
     "api-keys",
+    // «Accedi con Stubwise» (sviluppo prodotti, fetta 6): le app OAuth (`/api/oauth-apps`).
+    "oauth-apps",
     "departments",
     "servers",
     "who-can",
@@ -207,6 +209,8 @@ const INTEGRATED: Record<IntegrationTarget["kind"], ReadonlySet<string>> = {
     // Area 9, F1, R4c e R4d: Tokens e Claude Code (`/api/pats`), Language &
     // theme (gli stessi controlli del menu del profilo).
     "prefs-tokens",
+    // «Accedi con Stubwise» (fetta 6): le app collegate (`/api/me/oauth-grants`).
+    "prefs-connected-apps",
     "prefs-claude-code",
     "prefs-look",
     // Area 9, F1, R10: «Restore» e «Move to New» dell'Inbox.

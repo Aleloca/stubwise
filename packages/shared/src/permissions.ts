@@ -75,6 +75,10 @@ export const INSTANCE_PERMISSIONS = [
   // o con un ruolo d'istanza. Nessun preset: il full admin l'ha implicito.
   // Una chiave su progetti scelti la gestisce chi ha `project.settings.manage`.
   "api_keys.manage",
+  // «Accedi con Stubwise» (sviluppo prodotti, fetta 6, 17 dic 2026): le app
+  // esterne OAuth. Nessun preset: il full admin (il preset Admin) l'ha
+  // implicito, come `api_keys.manage`.
+  "oauth_apps.manage",
 ] as const;
 
 /**

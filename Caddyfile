@@ -78,7 +78,9 @@
 	# sono uuid, quindi non collide mai con ingest/config/commands.
 	# /go/* sono i rimandi dei link del web vecchio verso la nuova app
 	# (`apps/server/src/routes/go.ts`).
-	@backend path /api/* /ingest/* /webhooks/* /widget/* /monitor/ingest /monitor/config /monitor/commands /monitor/commands/* /go/*
+	# «Accedi con Stubwise» (fetta 6): /oauth/authorize è l'endpoint d'autorizzazione
+	# delle app esterne; il server lo rimanda alla pagina del consenso con la query intatta.
+	@backend path /api/* /ingest/* /webhooks/* /widget/* /monitor/ingest /monitor/config /monitor/commands /monitor/commands/* /go/* /oauth/authorize
 	handle @backend {
 		reverse_proxy {$SERVER_UPSTREAM:server:3000}
 	}

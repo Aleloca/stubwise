@@ -1,4 +1,4 @@
-import { googleAccounts, projectAccess, users, type Db } from "@stubwise/db";
+import { googleAccounts, inOAuthScopeSql, projectAccess, users, type Db } from "@stubwise/db";
 import { userIsFullAdmin } from "@stubwise/notifications";
 import type { MailRecipientSuggestion } from "@stubwise/shared";
 import { and, asc, eq, ne, sql } from "drizzle-orm";
@@ -43,6 +43,8 @@ export async function suggestRecipients(
           inner join ${projectAccess} mine on mine.project_id = theirs.project_id
           -- Le righe delle chiavi API (0259) non sono persone.
           where theirs.user_id = ${users.id} and mine.user_id = ${viewer.id} and theirs.source <> 'api_key'
+              -- «Accedi con Stubwise» (fetta 6): col token di un'app, solo i progetti dello scope.
+              and ${inOAuthScopeSql(sql`mine.project_id`, sql`mine.user_id`)}
         )
       )`;
   const team = await db

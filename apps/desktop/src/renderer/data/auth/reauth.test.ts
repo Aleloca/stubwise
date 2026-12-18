@@ -86,6 +86,13 @@ const EXPECTED_REAUTH: readonly ApiFnName[] = [
   // API pubbliche, fetta 1: creare e rigenerare una chiave consegnano il segreto.
   "instance.createApiKey",
   "instance.regenerateApiKey",
+  // «Accedi con Stubwise» (sviluppo prodotti, fetta 6): come le quattro rotte del
+  // server con `config.reauth` — creare e rigenerare consegnano il segreto, la
+  // modifica sceglie dove arrivano i codici, «fai uscire tutti» revoca per tutti.
+  "instance.createOAuthApp",
+  "instance.updateOAuthApp",
+  "instance.regenerateOAuthAppSecret",
+  "instance.revokeOAuthAppForAll",
   // Fetta 3: i webhook delle chiavi.
   "instance.createKeyWebhook",
   "instance.rotateKeyWebhookSecret",

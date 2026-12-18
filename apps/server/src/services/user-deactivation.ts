@@ -14,6 +14,7 @@ import {
   users,
   type Db,
 } from "@stubwise/db";
+import { revokeUserOAuthTokens } from "./oauth-revoke.js";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { recordSecurityEvent } from "../auth/second-factor/security-events.js";
 import { personObject, recordChange } from "./change-log.js";
@@ -87,6 +88,9 @@ export async function deactivateUser(db: Db, actor: Actor, userId: string, reass
       .where(and(eq(deviceTokens.userId, userId), isNull(deviceTokens.disabledAt)));
     await tx.delete(sessions).where(eq(sessions.userId, userId));
     await tx.delete(personalAccessTokens).where(eq(personalAccessTokens.userId, userId));
+    // «Accedi con Stubwise» (fetta 6): i token delle app esterne cadono, così una
+    // riattivazione non li fa rivivere.
+    await revokeUserOAuthTokens(tx, userId);
     await tx.delete(desktopHandoffs).where(eq(desktopHandoffs.userId, userId));
     await tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, userId));
     // Un cambio dell'email in attesa non sopravvive (review di F1): sennò il

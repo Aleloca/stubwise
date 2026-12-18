@@ -47,6 +47,10 @@ describe("i link della nuova app (app-links)", () => {
       "https://s.example/#/desktop-login?challenge=c&state=s&device=Mac+di+Ada",
     );
     expect(appPath({ to: "adminPerson", personId: "p/1" })).toBe("/#/admin/people/p%2F1");
+    // «Accedi con Stubwise»: la query del consenso passa così com'è, byte per byte.
+    const raw = "client_id=stw_oci_x&redirect_uri=https%3A%2F%2Fa.example%2Fcb&state=%22abc%22";
+    expect(appPath({ to: "oauthAuthorize", rawQuery: raw })).toBe(`/#/oauth/authorize?${raw}`);
+    expect(appPath({ to: "oauthAuthorize", rawQuery: "" })).toBe("/#/oauth/authorize");
     expect(appPath({ to: "route", route: "/projects?view=person" })).toBe("/#/projects?view=person");
     // Un indirizzo che non è un percorso dell'app: la Home, mai un `/#x`.
     expect(appPath({ to: "route", route: "https://evil.example.com" })).toBe("/#/home");
