@@ -50,6 +50,12 @@ export const createProjectTaskTypeBodySchema = z.object({ name: projectTaskTypeN
 export type CreateProjectTaskTypeInput = z.input<typeof createProjectTaskTypeBodySchema>;
 
 /** Una PATCH: i campi assenti restano. Oggi solo il nome; altri campi del tipo arriveranno qui. */
+/**
+ * La modifica di un tipo (PATCH): il nome e, dalla fetta 4b, le impostazioni di
+ * Claude — la strada del lavoro (`claudeWork`: codice o analisi dal web), le
+ * istruzioni per Claude, chi rivede (una persona o un ruolo che può confermare,
+ * `invalid_reviewer` altrimenti). Tutto facoltativo: gli assenti restano.
+ */
 export const updateProjectTaskTypeBodySchema = z.object({ name: projectTaskTypeNameSchema.optional(), ...claudeSettingsInput });
 export type UpdateProjectTaskTypeInput = z.input<typeof updateProjectTaskTypeBodySchema>;
 

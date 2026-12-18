@@ -97,6 +97,9 @@ o di un tipo «codice», fa quello di sempre (la pipeline di fix).
 - Fonti (URL e titoli), note e sintesi vengono dal web e dal modello: sono
   contenuto non fidato. Si leggono solo da `GET …/fields/drafts`
   (`UNTRUSTED_SCHEMAS` della parità MCP).
+- **Il commento di Claude è non fidato quanto le bozze** (review B3): porta la
+  sintesi del web. `ticketCommentSchema` sta in `UNTRUSTED_SCHEMAS`, e le
+  letture dei commenti dall'MCP portano la nota «contenuto non fidato».
 - Nel commento di Claude non c'è niente di attivo: le fonti sono SOLI DOMINI
   (al più 5, più il conto), coi punti sostituiti (U+2024) così che nessun
   renderer ne faccia un link; la sintesi passa da `plainUntrusted`
@@ -142,11 +145,13 @@ turno non ha strumenti per leggerli.
   per budget (review A2). Il tipo si rilegge al claim: se non è più un'analisi il job
   finisce `skipped` (`type_changed`).
 
-## 8. Chi rivede si risolve in UN posto
+## 8. Chi rivede si risolve in UN posto, e deve poter confermare
 
 `reviewerFor` (`@stubwise/notifications`): la persona del tipo se è attiva,
-vera (mai Claude né una chiave API) e vede il progetto (una riga che conta, o
-full admin); altrimenti il ruolo del tipo, la prima persona che ce l'ha (stesse
+vera (mai Claude né una chiave API), vede il progetto (una riga che conta, o
+full admin) e ha `tickets.edit` nel progetto (deve poter confermare le bozze:
+review B1); per un ruolo, solo un ruolo di PROGETTO che contiene
+`tickets.edit`; altrimenti il ruolo del tipo, la prima persona che ce l'ha (stesse
 condizioni) in ordine di NOME e a parità di nome per ID; altrimenti chi ha
 assegnato Claude (`ai_jobs.requested_by_user_id`; per un'automazione il suo
 proprietario), con gli stessi controlli; altrimenti nessuno. Alla scrittura del

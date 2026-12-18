@@ -2207,9 +2207,17 @@
       {
         "kind": "added",
         "where": "PUT /api/projects/{}/task-types/order 200:items[].reviewer"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/instance/status 200:jobs[].workKind"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tickets/{}/jobs 200:[].workKind"
       }
     ],
     "date": "2026-12-18",
-    "note": "Claude on tasks without code: a task type says which kind of work Claude does when assigned (`claudeWork`: `code`, the default, or `analysis`), carries the instructions for Claude (`claudeInstructions`) and who reviews the result (`reviewer`: a person or a project role). The meta of a field draft names where its sources come from (`provider`, `web` for an analysis; null for drafts written before). A run of a task says its kind of work (`workKind`: `code` or `analysis`). A job has a new status, `completed`: Claude's work finished without a pull request (an analysis); like `pr_merged`, it is terminal and successful. The automation test context says which task types of a project are analyses and whether the owner can start Claude's work (`analysisTaskTypeIds`, `ownerCan.startRuns`)."
+    "note": "Claude on tasks without code: a task type says which kind of work Claude does when assigned (`claudeWork`: `code`, the default, or `analysis`), carries the instructions for Claude (`claudeInstructions`) and who reviews the result (`reviewer`: a person or a project role). The meta of a field draft names where its sources come from (`provider`, `web` for an analysis; null for drafts written before). A run of a task, a job of a ticket and a job of the instance status say their kind of work (`workKind`: `code` or `analysis`). A job has a new status, `completed`: Claude's work finished without a pull request (an analysis); like `pr_merged`, it is terminal and successful. The automation test context says which task types of a project are analyses and whether the owner can start Claude's work (`analysisTaskTypeIds`, `ownerCan.startRuns`)."
   }
 ]

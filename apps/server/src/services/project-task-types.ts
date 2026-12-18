@@ -3,6 +3,7 @@ import type { InstancePermission } from "@stubwise/shared";
 import { projectAccess, projectAccessRowCounts, projects, projectTaskTypes, roles, tickets, userIsFullAdmin, users, type Db } from "@stubwise/db";
 import type { CreateProjectTaskTypeInput, ProjectTaskType, TaskTypeReviewer, UpdateProjectTaskTypeInput } from "@stubwise/shared";
 import { isUniqueViolation } from "../routes/shared.js";
+import { projectPermissionsOfUser } from "@stubwise/notifications";
 import { recordChange, type ChangeInput } from "./change-log.js";
 import { projectObject } from "./project-settings-log.js";
 import { visibleTasksCondition } from "./task-view.js";
@@ -67,12 +68,21 @@ async function checkReviewer(db: Db | Tx, projectId: string, reviewer: TaskTypeR
         ),
       );
     if (!access) throw invalidReviewer();
+    // Review della 4b (B1): chi rivede deve poter confermare le bozze.
+    if ((await projectPermissionsOfUser(db, person.id, projectId))?.has("tickets.edit") !== true) throw invalidReviewer();
     return { reviewerUserId: person.id, reviewerRole: null };
   }
+  // B1: solo un ruolo di PROGETTO che contiene `tickets.edit`.
   const [role] = await db
     .select({ id: roles.id })
     .from(roles)
-    .where(sql`${roles.presetKey} = ${reviewer.role} or ${roles.id}::text = ${reviewer.role}`)
+    .where(
+      and(
+        sql`(${roles.presetKey} = ${reviewer.role} or ${roles.id}::text = ${reviewer.role})`,
+        eq(roles.scope, "project"),
+        sql`${roles.permissions} @> array['tickets.edit']::text[]`,
+      ),
+    )
     .limit(1);
   if (!role) throw invalidReviewer();
   return { reviewerUserId: null, reviewerRole: reviewer.role };
@@ -95,14 +105,24 @@ async function claudeSettingsOf(
   return out;
 }
 
-/** Una voce del registro per ogni impostazione di Claude cambiata (`params.setting`). */
-function claudeSettingChanges(before: TypeRow, after: TypeRow): { setting: string; before: string | null; after: string | null }[] {
-  const out: { setting: string; before: string | null; after: string | null }[] = [];
-  if (before.claudeWork !== after.claudeWork) out.push({ setting: "claudeWork", before: before.claudeWork, after: after.claudeWork });
-  if (before.claudeInstructions !== after.claudeInstructions) out.push({ setting: "claudeInstructions", before: before.claudeInstructions, after: after.claudeInstructions });
-  const rb = reviewerText(reviewerOf(before));
-  const ra = reviewerText(reviewerOf(after));
-  if (rb !== ra) out.push({ setting: "reviewer", before: rb, after: ra });
+/**
+ * Una voce del registro per ogni impostazione di Claude cambiata (review della
+ * 4b, B2): `params.setting` e i soli valori leggibili, mai prima/dopo grezzi.
+ * La strada (`work`), chi rivede (`reviewerRole` o `reviewerName`, il nome di
+ * allora), e per le istruzioni NIENTE testo: la frase dice solo che sono
+ * cambiate.
+ */
+async function claudeSettingChanges(db: Db | Tx, before: TypeRow, after: TypeRow): Promise<Record<string, string>[]> {
+  const out: Record<string, string>[] = [];
+  if (before.claudeWork !== after.claudeWork) out.push({ setting: "claudeWork", work: after.claudeWork });
+  if (before.claudeInstructions !== after.claudeInstructions) out.push({ setting: "claudeInstructions" });
+  if (reviewerText(reviewerOf(before)) !== reviewerText(reviewerOf(after))) {
+    if (after.reviewerRole) out.push({ setting: "reviewer", reviewerRole: after.reviewerRole });
+    else if (after.reviewerUserId) {
+      const [p] = await db.select({ name: sql<string>`coalesce(nullif(${users.displayName}, ''), ${users.email})` }).from(users).where(eq(users.id, after.reviewerUserId));
+      out.push({ setting: "reviewer", reviewerName: p?.name ?? "" });
+    } else out.push({ setting: "reviewer" });
+  }
   return out;
 }
 
@@ -237,13 +257,8 @@ export async function updateProjectTaskType(
         data: { object: typeObject(updated), before: current.name, after: updated.name },
       });
     }
-    for (const change of claudeSettingChanges(current, updated)) {
-      await recordChange(tx, {
-        type: "project.task_type_updated",
-        actor: actorOf(actor),
-        projectId,
-        data: { object: typeObject(updated), before: change.before, after: change.after, params: { setting: change.setting } },
-      });
+    for (const params of await claudeSettingChanges(tx, current, updated)) {
+      await recordChange(tx, { type: "project.task_type_updated", actor: actorOf(actor), projectId, data: { object: typeObject(updated), params } });
     }
     return updated;
   });

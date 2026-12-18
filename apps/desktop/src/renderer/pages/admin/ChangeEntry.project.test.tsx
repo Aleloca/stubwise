@@ -103,6 +103,28 @@ describe("una voce per gruppo, in inglese e in italiano", () => {
     await waitFor(() => expect(lines()).toEqual(["Roberta Fontana ha modificato l'azienda Vetreria Nord. | Fornitore → Cliente · Fornitore"]));
   });
 
+  it("Sviluppo prodotti, fetta 4b (review B2): una frase per impostazione di Claude del tipo, valori leggibili, le istruzioni mai stampate", async () => {
+    as(ROBERTA);
+    expect((await projectSettings.updateProjectTaskType("prj-mkx", "ptt-mkx-brief", { claudeWork: "analysis", claudeInstructions: "Segreto commerciale", reviewer: { role: "project_lead" } })).ok).toBe(true);
+    await openAdminLog(ROBERTA);
+    await waitFor(() =>
+      expect(lines()).toEqual([
+        "Roberta Fontana set who reviews the task type Brief: Project Lead.",
+        "Roberta Fontana changed the instructions for Claude of the task type Brief.",
+        "Roberta Fontana set Claude's work on the task type Brief: Analysis.",
+      ]),
+    );
+    expect(document.body.textContent).not.toContain("Segreto commerciale");
+    act(() => setLanguage("it"));
+    await waitFor(() =>
+      expect(lines()).toEqual([
+        "Roberta Fontana ha impostato chi rivede il tipo di task Brief: Project Lead.",
+        "Roberta Fontana ha cambiato le istruzioni per Claude del tipo di task Brief.",
+        "Roberta Fontana ha impostato il lavoro di Claude sul tipo di task Brief: Analisi.",
+      ]),
+    );
+  });
+
   it("project: l'account eliminato si legge «(deleted)», col nome di allora", async () => {
     as(ROBERTA);
     await projectSettings.setProjectAi(ACQ, { providerId: "prv-backup-max", exclusive: false });

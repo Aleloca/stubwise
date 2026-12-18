@@ -1,5 +1,6 @@
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { projectAccess, projectAccessRowCounts, projectTaskTypes, roles, userIsFullAdmin, users, type Db } from "@stubwise/db";
+import { projectPermissionsOfUser } from "./project-access.js";
 
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 
@@ -8,8 +9,8 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
  * fetta 4b, P1; `docs/invariants/task-analysis.md`): la regola in UN posto.
  *
  * 1. La persona del tipo, se c'è e se «c'è ancora»: attiva, vera (mai Claude
- *    né una chiave API), con accesso al progetto (una riga che conta, o full
- *    admin).
+ *    né una chiave API), con accesso al progetto e `tickets.edit` (deve poter
+ *    confermare: review B1).
  * 2. Il ruolo del tipo: chi lo ha nel progetto e «c'è ancora», in ordine di
  *    NOME (il nome visibile, o l'email) e a parità di nome per ID; il primo.
  * 3. Altrimenti chi ha assegnato Claude (`requestedByUserId`: per
@@ -41,21 +42,37 @@ const personOk = and(isNull(users.deactivatedAt), eq(users.isAgent, false), eq(u
 const seesProject = (projectId: string) =>
   sql<boolean>`(exists (select 1 from ${projectAccess} where ${projectAccess.projectId} = ${projectId} and ${projectAccess.userId} = ${users.id} and ${projectAccessRowCounts}) or ${userIsFullAdmin(users.id)})`;
 
+/**
+ * Chi rivede deve poter CONFERMARE le bozze (review della 4b, B1): una persona
+ * vera, attiva, con `tickets.edit` nel progetto (i full admin ce l'hanno).
+ */
 async function eligible(db: Db | Tx, projectId: string, userId: string): Promise<boolean> {
   const [row] = await db.select({ id: users.id }).from(users).where(and(eq(users.id, userId), personOk, seesProject(projectId)));
-  return Boolean(row);
+  if (!row) return false;
+  return (await projectPermissionsOfUser(db, userId, projectId))?.has("tickets.edit") === true;
 }
 
 /** Il primo, per nome e poi per id, fra chi ha il ruolo (chiave del preset o id) nel progetto. */
 async function firstHolderOfRole(db: Db | Tx, projectId: string, role: string): Promise<string | null> {
   const name = sql<string>`coalesce(nullif(${users.displayName}, ''), ${users.email})`;
-  const [row] = await db
+  const rows = await db
     .selectDistinct({ id: users.id, name })
     .from(projectAccess)
     .innerJoin(roles, eq(roles.id, projectAccess.roleId))
     .innerJoin(users, eq(users.id, projectAccess.userId))
-    .where(and(eq(projectAccess.projectId, projectId), projectAccessRowCounts, sql`(${roles.presetKey} = ${role} or ${roles.id}::text = ${role})`, personOk))
-    .orderBy(asc(name), asc(users.id))
-    .limit(1);
-  return row?.id ?? null;
+    .where(
+      and(
+        eq(projectAccess.projectId, projectId),
+        projectAccessRowCounts,
+        sql`(${roles.presetKey} = ${role} or ${roles.id}::text = ${role})`,
+        // B1: solo un ruolo di progetto che può confermare.
+        eq(roles.scope, "project"),
+        sql`${roles.permissions} @> array['tickets.edit']::text[]`,
+        personOk,
+      ),
+    )
+    .orderBy(asc(name), asc(users.id));
+  // Il primo che può ancora confermare (un permesso tolto a lui personalmente lo salta).
+  for (const r of rows) if (await eligible(db, projectId, r.id)) return r.id;
+  return null;
 }

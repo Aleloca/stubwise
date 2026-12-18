@@ -220,11 +220,13 @@ describe("le impostazioni di Claude del tipo (fetta 4b)", () => {
     await patch(lead, tt.id, { claudeWork: "analysis", claudeInstructions: "Prezzi", reviewer: { role: "project_lead" } });
     await patch(lead, tt.id, { claudeWork: "analysis", claudeInstructions: "Prezzi" });
     const log = (await logOf(tt.id)).filter((e) => e.type === "project.task_type_updated");
-    expect(log.map((e) => [(e.data.params as { setting?: string }).setting, e.data.before, e.data.after])).toEqual([
-      ["claudeWork", "code", "analysis"],
-      ["claudeInstructions", null, "Prezzi"],
-      ["reviewer", null, "role:project_lead"],
+    // Review B2: i valori leggibili nei parametri; le istruzioni mai stampate, né prima/dopo grezzi.
+    expect(log.map((e) => [e.data.params, e.data.before ?? null, e.data.after ?? null])).toEqual([
+      [{ setting: "claudeWork", work: "analysis" }, null, null],
+      [{ setting: "claudeInstructions" }, null, null],
+      [{ setting: "reviewer", reviewerRole: "project_lead" }, null, null],
     ]);
+    expect(JSON.stringify(log)).not.toContain("Prezzi");
   });
 
   it("chi rivede: un full admin va bene; Claude, un disattivato, chi non vede il progetto, un ruolo che non c'è sono 400 `invalid_reviewer`", async () => {
@@ -239,6 +241,17 @@ describe("le impostazioni di Claude del tipo (fetta 4b)", () => {
     }
     // Niente è cambiato: chi rivede resta l'admin.
     expect(((await list(lead)).find((x) => x.id === tt.id) as WithClaude | undefined)?.reviewer).toEqual({ personId: adminId });
+  });
+
+  it("review B1: chi rivede deve poter confermare — un Viewer (persona) e il ruolo viewer sono `invalid_reviewer`; un ruolo d'istanza no", async () => {
+    const tt = (await create(lead, unique("Conferma"))) as WithClaude;
+    const viewer = await createUserWithSession(app, `viewer-${randomUUID().slice(0, 6)}@example.com`);
+    await addMember(app, projectId, viewer.id, "viewer");
+    for (const reviewer of [{ personId: viewer.id }, { role: "viewer" }, { role: "admin" }]) {
+      const res = await patch(lead, tt.id, { reviewer });
+      expect([res.statusCode, (res.json() as { code: string }).code], JSON.stringify(reviewer)).toEqual([400, "invalid_reviewer"]);
+    }
+    expect((await patch(lead, tt.id, { reviewer: { role: "developer" } })).statusCode).toBe(200);
   });
 
   it("chi non gestisce il progetto non cambia le impostazioni di Claude (403); una strada sconosciuta o istruzioni troppo lunghe sono 400", async () => {

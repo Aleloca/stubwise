@@ -42,8 +42,12 @@ function viewOf(me: string, t: ProjectTaskTypeRecord): ProjectTaskType {
 // --- le impostazioni di Claude (sviluppo prodotti, fetta 4b) ---------------------
 
 const INSTRUCTIONS_MAX = 4000;
-/** I ruoli di progetto che il prototipo offre come «chi rivede» (il server accetta anche gli id dei ruoli). */
-export const REVIEWER_ROLES = PRESET_ROLES.filter((r) => r.scope === "project").map((r) => r.key);
+/**
+ * I ruoli di progetto che il prototipo offre come «chi rivede»: quelli che possono
+ * CONFERMARE le bozze (`tickets.edit`, review della 4b, B1). Il server accetta
+ * anche gli id dei ruoli personalizzati con lo stesso permesso.
+ */
+export const REVIEWER_ROLES = PRESET_ROLES.filter((r) => r.scope === "project" && (r.permissions as readonly string[]).includes("tickets.edit")).map((r) => r.key);
 
 type ClaudePatch = { claudeWork?: "code" | "analysis"; claudeInstructions?: string | null; reviewer?: ProjectTaskType["reviewer"] };
 
@@ -52,7 +56,8 @@ function reviewerOk(projectId: string, reviewer: NonNullable<ProjectTaskType["re
   if ("role" in reviewer) return REVIEWER_ROLES.includes(reviewer.role);
   const person = PEOPLE.find((p) => p.id === reviewer.personId);
   if (!person || person.isClaude || person.isApiKey) return false;
-  return assigneeStatusOf(person.id) === "active" && openProject(person.id, projectId) !== null;
+  // B1: deve poter confermare le bozze.
+  return assigneeStatusOf(person.id) === "active" && openProject(person.id, projectId) !== null && canI(person.id, "tickets.edit", projectId);
 }
 
 /** Le impostazioni di Claude della richiesta, o il rifiuto; gli assenti restano. */
@@ -160,14 +165,15 @@ export async function updateProjectTaskType(
   if (renamed) taskType.name = name;
   Object.assign(taskType, claude.set);
   if (renamed) recordChange({ kind: "project.task_type_updated", actorId: me, projectId, object: typeObject(taskType), before: before.name, after: name });
-  const changes: [string, string | null, string | null][] = [
-    ["claudeWork", before.work, taskType.claudeWork ?? "code"],
-    ["claudeInstructions", before.instructions, taskType.claudeInstructions ?? null],
-    ["reviewer", before.reviewer, reviewerText(taskType.reviewer)],
-  ];
-  for (const [setting, from, to] of changes) {
-    if (from !== to) recordChange({ kind: "project.task_type_updated", actorId: me, projectId, object: typeObject(taskType), before: from, after: to, params: { setting } });
+  // Review B2: una voce per impostazione, coi soli valori leggibili; le istruzioni mai stampate.
+  const changes: Record<string, string>[] = [];
+  if (before.work !== (taskType.claudeWork ?? "code")) changes.push({ setting: "claudeWork", work: taskType.claudeWork ?? "code" });
+  if (before.instructions !== (taskType.claudeInstructions ?? null)) changes.push({ setting: "claudeInstructions" });
+  if (before.reviewer !== reviewerText(taskType.reviewer)) {
+    const r = taskType.reviewer;
+    changes.push(!r ? { setting: "reviewer" } : "role" in r ? { setting: "reviewer", reviewerRole: r.role } : { setting: "reviewer", reviewerName: PEOPLE.find((p) => p.id === r.personId)?.name ?? "" });
   }
+  for (const params of changes) recordChange({ kind: "project.task_type_updated", actorId: me, projectId, object: typeObject(taskType), params });
   return { ok: true, taskType: viewOf(me, taskType) };
 }
 

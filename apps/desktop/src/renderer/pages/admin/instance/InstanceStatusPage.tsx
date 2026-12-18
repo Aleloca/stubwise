@@ -721,9 +721,12 @@ function JobRow({
             </span>
           )}
           <span className="shrink-0 text-ink">
-            {t(`admin.status.work.kinds.${job.kind}`, {
-              defaultValue: t("admin.status.work.kinds.other"),
-            })}
+            {/* Fetta 4b (review B4): un lavoro di una task fatto sul web, senza codice. */}
+            {job.kind === "task_run" && job.workKind === "analysis"
+              ? t("admin.status.work.kinds.task_analysis")
+              : t(`admin.status.work.kinds.${job.kind}`, {
+                  defaultValue: t("admin.status.work.kinds.other"),
+                })}
           </span>
           <span title={job.title} className="min-w-0 truncate text-ink-muted">
             {job.title}

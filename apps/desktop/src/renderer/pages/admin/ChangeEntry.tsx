@@ -179,6 +179,11 @@ function contextOf(entry: ChangeEntryView): string | undefined {
       return entry.objectLabelKey === "changelog.values.hiddenProject" ? "hidden" : undefined;
     case "repository.deleted":
       return entry.params.formerProject ? "from" : undefined;
+    // Sviluppo prodotti, fetta 4b (review B2): una frase per impostazione di Claude del tipo.
+    case "project.task_type_updated":
+      return entry.params.setting === "claudeWork" || entry.params.setting === "claudeInstructions" || entry.params.setting === "reviewer"
+        ? entry.params.setting
+        : undefined;
     // Clienti di progetto: il tipo del contatto, mai il valore (`params.contactKind`).
     case "project.client_contact_added":
     case "project.client_contact_removed":
@@ -440,6 +445,11 @@ function useSentenceValues() {
       project: entry.projectCode ?? entry.params.project ?? "",
       role: entry.params.role ?? entry.after ?? "",
       permission: words(permission),
+      // Fetta 4b (B2): la strada di Claude e chi rivede, in parole.
+      work: entry.params.work ? t(`changelog.values.claudeWork.${entry.params.work}`, entry.params.work) : "",
+      reviewer: entry.params.reviewerRole
+        ? t(`automations.roles.${entry.params.reviewerRole}`, entry.params.reviewerRole)
+        : (entry.params.reviewerName ?? t("changelog.values.reviewerAssigner")),
       // `project.deleted` (area 9c, Task 11): quanti repository restano senza
       // progetto sceglie la frase («… 1 repository is now in no project.»).
       ...countOf(entry),

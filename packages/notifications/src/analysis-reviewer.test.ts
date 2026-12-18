@@ -65,7 +65,8 @@ describe("reviewerFor (fetta 4b)", () => {
 
   it("un ruolo: il primo per nome, a parità di nome per id; mai Claude né un disattivato", async () => {
     // Un ruolo nuovo, solo per questo test: i preset hanno già membri dagli altri.
-    const [role] = await db.insert(roles).values({ name: `Rivede ${randomUUID().slice(0, 4)}`, scope: "project", permissions: ["tickets.view_all"] }).returning({ id: roles.id });
+    // Un ruolo che può confermare (B1: `tickets.edit`).
+    const [role] = await db.insert(roles).values({ name: `Rivede ${randomUUID().slice(0, 4)}`, scope: "project", permissions: ["tickets.view_all", "tickets.edit"] }).returning({ id: roles.id });
     const add = async (name: string, opts: { deactivated?: boolean } = {}) => {
       const id = await person(name, opts);
       await db.insert(projectMembers).values({ userId: id, projectId, roleId: role!.id });
@@ -97,5 +98,19 @@ describe("reviewerFor (fetta 4b)", () => {
     const owner = await person("Altrove", { preset: "developer" });
     const [row] = await db.insert(projectTaskTypes).values({ projectId: other, name: "X", position: 1, reviewerUserId: owner }).returning({ id: projectTaskTypes.id });
     expect(await reviewerFor(db, { projectId, taskTypeId: row!.id, requestedByUserId: null })).toBeNull();
+  });
+});
+
+describe("reviewerFor: chi rivede deve poter confermare (review della 4b, B1)", () => {
+  it("una persona Viewer (senza tickets.edit) vale come «manca»; un ruolo senza tickets.edit non dà nessuno", async () => {
+    const viewer = await person("Solo lettura", { preset: "viewer" });
+    const assigner = await person("Assegna B1", { preset: "developer" });
+    expect(await reviewerFor(db, { projectId, taskTypeId: await type({ userId: viewer }), requestedByUserId: assigner })).toBe(assigner);
+    expect(await reviewerFor(db, { projectId, taskTypeId: await type({ role: "viewer" }), requestedByUserId: null })).toBeNull();
+  });
+
+  it("chi ha assegnato senza tickets.edit non è il ripiego: nessuno", async () => {
+    const viewer = await person("Assegna senza modifica", { preset: "viewer" });
+    expect(await reviewerFor(db, { projectId, taskTypeId: null, requestedByUserId: viewer })).toBeNull();
   });
 });

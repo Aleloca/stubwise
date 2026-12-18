@@ -12922,6 +12922,7 @@
         "list": "Lavori",
         "kinds": {
           "task_run": "Esecuzione della task",
+          "task_analysis": "Analisi della task",
           "correction": "Correzione",
           "pr_review": "Revisione della PR",
           "server_analysis": "Analisi del server",
@@ -13535,6 +13536,9 @@
         "client_contact_removed_domain": "<actor>{{actor}}</actor> ha tolto un contatto per dominio da <object>{{object}}</object>.",
         "task_type_created": "<actor>{{actor}}</actor> ha aggiunto il tipo di task <object>{{object}}</object>.",
         "task_type_updated": "<actor>{{actor}}</actor> ha rinominato il tipo di task <object>{{object}}</object>.",
+        "task_type_updated_claudeWork": "<actor>{{actor}}</actor> ha impostato il lavoro di Claude sul tipo di task <object>{{object}}</object>: {{work}}.",
+        "task_type_updated_claudeInstructions": "<actor>{{actor}}</actor> ha cambiato le istruzioni per Claude del tipo di task <object>{{object}}</object>.",
+        "task_type_updated_reviewer": "<actor>{{actor}}</actor> ha impostato chi rivede il tipo di task <object>{{object}}</object>: {{reviewer}}.",
         "task_type_archived": "<actor>{{actor}}</actor> ha archiviato il tipo di task <object>{{object}}</object>.",
         "task_types_reordered": "<actor>{{actor}}</actor> ha riordinato i tipi di task di <object>{{object}}</object>.",
         "api_key_created": "<actor>{{actor}}</actor> ha creato la chiave API <object>{{object}}</object>.",
@@ -13743,6 +13747,8 @@
       }
     },
     "values": {
+      "claudeWork": { "code": "Codice", "analysis": "Analisi" },
+      "reviewerAssigner": "chi ha assegnato Claude",
       "on": "Acceso",
       "off": "Spento",
       "model": {

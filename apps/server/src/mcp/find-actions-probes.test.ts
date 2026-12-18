@@ -29,6 +29,9 @@ const PROBES: readonly [phrase: string, action: string][] = [
   ["cambia i ruoli di un'azienda del progetto", "clients.update"],
   ["aggiungi un tipo di task al progetto", "taskTypes.create"],
   ["i tipi di task di un progetto", "taskTypes.list"],
+  // Sviluppo prodotti, fetta 4b (review B5).
+  ["fai fare a Claude l'analisi dal web sulle task di un tipo", "taskTypes.update"],
+  ["chi rivede il lavoro di Claude su un tipo di task", "taskTypes.update"],
   ["i campi personalizzati di un progetto", "fields.list"],
   ["aggiungi un gruppo di campi personalizzati", "fieldGroups.create"],
   ["scrivi i valori dei campi personalizzati di una task", "tasks.fields.set"],

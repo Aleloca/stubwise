@@ -60,6 +60,8 @@ function toPublicAiJob(row: AiJobRow): z.infer<typeof aiJobSchema> {
     finishedAt: row.finishedAt?.toISOString() ?? null,
     providerLabel: row.provider?.label ?? null,
     providerKind: row.provider?.kind ?? null,
+    // Fetta 4b (review B4): codice o analisi.
+    workKind: row.workKind,
     requestedByUserId: row.requestedByUserId,
     // Riassunto "in breve" del piano parcheggiato su questo job (fase 5):
     // azzerato insieme a `planText` quando il piano viene rifiutato, quindi non

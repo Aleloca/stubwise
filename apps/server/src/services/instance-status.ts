@@ -161,7 +161,8 @@ export async function instanceStatus(db: Db, viewer: Viewer, now = new Date()): 
   const pausedBlock = (projectId: string | null): AiBlockView | null => queuedJobBlock("queued", pausedOf(projectId));
   const codeOf = (projectId: string | null) => (projectId ? (projectById.get(projectId)?.code ?? "") : "");
 
-  type Raw = Omit<InstanceJob, "workerId" | "retry" | "retryNeeds" | "retryBlock" | "retryStopsAtPlan"> & { retryFacts?: RetryFacts };
+  // `workKind` (fetta 4b) solo sui lavori delle task: gli altri valgono `code`, il default dello schema.
+  type Raw = Omit<InstanceJob, "workerId" | "retry" | "retryNeeds" | "retryBlock" | "retryStopsAtPlan" | "workKind"> & { workKind?: InstanceJob["workKind"]; retryFacts?: RetryFacts };
   const raw: Raw[] = [];
 
   // 1. I job delle task (fix e correzioni): in corso, in coda, fermi, falliti negli ultimi 7 giorni.
@@ -175,6 +176,7 @@ export async function instanceStatus(db: Db, viewer: Viewer, now = new Date()): 
       startedAt: aiJobs.startedAt,
       finishedAt: aiJobs.finishedAt,
       failureSummary: aiJobs.failureSummary,
+      workKind: aiJobs.workKind,
       ticketTitle: tickets.title,
       ticketNumber: tickets.number,
       ticketStatus: ticketStatusSql,
@@ -205,6 +207,7 @@ export async function instanceStatus(db: Db, viewer: Viewer, now = new Date()): 
     raw.push({
       id: j.id,
       kind,
+      workKind: j.workKind,
       projectId: j.projectId,
       projectCode: codeOf(j.projectId),
       title: j.ticketTitle,
@@ -338,7 +341,7 @@ export async function instanceStatus(db: Db, viewer: Viewer, now = new Date()): 
 
   const jobsView: InstanceJob[] = shown.map(({ retryFacts, ...j }) => {
     const r = retryFacts ? retryCheck(retryFacts, permsOf(j.projectId), budgetReached, now) : { retry: "unavailable" as const, retryNeeds: null, retryBlock: null, retryStopsAtPlan: false };
-    return { ...j, workerId: workerOfJob.get(j.id) ?? null, retry: r.retry, retryNeeds: r.retryNeeds, retryBlock: r.retryBlock, retryStopsAtPlan: r.retryStopsAtPlan };
+    return { ...j, workKind: j.workKind ?? "code", workerId: workerOfJob.get(j.id) ?? null, retry: r.retry, retryNeeds: r.retryNeeds, retryBlock: r.retryBlock, retryStopsAtPlan: r.retryStopsAtPlan };
   });
 
   // Le code: i progetti visibili con lavoro o in pausa.

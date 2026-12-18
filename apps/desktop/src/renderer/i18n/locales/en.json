@@ -12922,6 +12922,7 @@
         "list": "Work",
         "kinds": {
           "task_run": "Task run",
+          "task_analysis": "Task analysis",
           "correction": "Correction",
           "pr_review": "PR review",
           "server_analysis": "Server analysis",
@@ -13535,6 +13536,9 @@
         "client_contact_removed_domain": "<actor>{{actor}}</actor> removed a domain contact from <object>{{object}}</object>.",
         "task_type_created": "<actor>{{actor}}</actor> added the task type <object>{{object}}</object>.",
         "task_type_updated": "<actor>{{actor}}</actor> renamed the task type <object>{{object}}</object>.",
+        "task_type_updated_claudeWork": "<actor>{{actor}}</actor> set Claude's work on the task type <object>{{object}}</object>: {{work}}.",
+        "task_type_updated_claudeInstructions": "<actor>{{actor}}</actor> changed the instructions for Claude of the task type <object>{{object}}</object>.",
+        "task_type_updated_reviewer": "<actor>{{actor}}</actor> set who reviews the task type <object>{{object}}</object>: {{reviewer}}.",
         "task_type_archived": "<actor>{{actor}}</actor> archived the task type <object>{{object}}</object>.",
         "task_types_reordered": "<actor>{{actor}}</actor> reordered the task types of <object>{{object}}</object>.",
         "api_key_created": "<actor>{{actor}}</actor> created the API key <object>{{object}}</object>.",
@@ -13743,6 +13747,8 @@
       }
     },
     "values": {
+      "claudeWork": { "code": "Code", "analysis": "Analysis" },
+      "reviewerAssigner": "whoever assigned Claude",
       "on": "On",
       "off": "Off",
       "model": {

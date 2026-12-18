@@ -58,7 +58,7 @@ export async function projectTaskTypeRoutes(instance: FastifyInstance): Promise<
   app.post(
     "/:projectId/task-types",
     {
-      config: { access: MANAGE, mcp: { action: "taskTypes.create", summary: "Aggiungi un tipo di task al progetto, in fondo all'elenco.", effect: "write" } },
+      config: { access: MANAGE, mcp: { action: "taskTypes.create", summary: "Aggiungi un tipo di task al progetto, in fondo all'elenco (anche il lavoro di Claude: codice o analisi dal web, le istruzioni per Claude, chi rivede).", effect: "write" } },
       schema: { params: projectParams, body: createProjectTaskTypeBodySchema, response: { 201: projectTaskTypeSchema, ...errors } },
     },
     async (request, reply) => handle(reply, async () => reply.code(201).send(await createProjectTaskType(app.db, request.user!, request.params.projectId, request.body))),
@@ -80,7 +80,13 @@ export async function projectTaskTypeRoutes(instance: FastifyInstance): Promise<
   app.patch(
     "/:projectId/task-types/:taskTypeId",
     {
-      config: { access: MANAGE, mcp: { action: "taskTypes.update", summary: "Rinomina un tipo di task del progetto.", effect: "write" } },
+      config: { access: MANAGE, mcp: {
+          action: "taskTypes.update",
+          summary: "Modifica un tipo di task del progetto: il nome, e il lavoro di Claude sulle sue task (codice o analisi dal web), le istruzioni per Claude, chi rivede (una persona o un ruolo che può confermare).",
+          effect: "write",
+          note: "claudeWork 'analysis': assegnare Claude a una task del tipo fa cercare sul web e scrivere le bozze dei campi, che una persona conferma. reviewer: { personId } o { role }, oppure null (chi ha assegnato Claude).",
+        },
+      },
       schema: { params: typeParams, body: updateProjectTaskTypeBodySchema, response: { 200: projectTaskTypeSchema, ...errors } },
     },
     async (request, reply) => handle(reply, () => updateProjectTaskType(app.db, request.user!, request.params.projectId, request.params.taskTypeId, request.body)),

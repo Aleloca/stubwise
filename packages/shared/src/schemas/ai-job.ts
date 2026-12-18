@@ -94,5 +94,7 @@ export const aiJobSchema = z.object({
   // fallimento, best-effort: vedi il docblock di `ai_jobs.failure_summary`).
   // Opzionale oltre che nullable per non rompere i client già installati.
   failureSummary: z.string().nullable().optional(),
+  // Sviluppo prodotti, fetta 4b (review B4): la strada del lavoro. Additivo.
+  workKind: z.enum(["code", "analysis"]).default("code"),
 });
 export type AiJob = z.infer<typeof aiJobSchema>;
