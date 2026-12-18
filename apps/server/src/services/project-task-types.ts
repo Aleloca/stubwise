@@ -1,7 +1,7 @@
 import { and, asc, count, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import type { InstancePermission } from "@stubwise/shared";
-import { projects, projectTaskTypes, tickets, type Db } from "@stubwise/db";
-import type { CreateProjectTaskTypeInput, ProjectTaskType, UpdateProjectTaskTypeInput } from "@stubwise/shared";
+import { projectAccess, projectAccessRowCounts, projects, projectTaskTypes, roles, tickets, userIsFullAdmin, users, type Db } from "@stubwise/db";
+import type { CreateProjectTaskTypeInput, ProjectTaskType, TaskTypeReviewer, UpdateProjectTaskTypeInput } from "@stubwise/shared";
 import { isUniqueViolation } from "../routes/shared.js";
 import { recordChange, type ChangeInput } from "./change-log.js";
 import { projectObject } from "./project-settings-log.js";
@@ -39,6 +39,72 @@ export class ProjectTaskTypeError extends Error {
 const notFound = () => new ProjectTaskTypeError(404, "not_found", "Not found");
 const nameTaken = () => new ProjectTaskTypeError(409, "name_taken", "A task type with this name already exists in this project");
 const archivedAlready = () => new ProjectTaskTypeError(400, "task_type_archived", "This task type is archived");
+const invalidReviewer = () =>
+  new ProjectTaskTypeError(400, "invalid_reviewer", "The reviewer must be an active person with access to the project, or a role of the project");
+
+/**
+ * Chi rivede dopo un'analisi (sviluppo prodotti, fetta 4b, P1), verificato alla
+ * scrittura: una persona attiva, vera (mai Claude né una chiave API), con
+ * accesso al progetto; o un ruolo che esiste (la chiave di un preset o l'id
+ * di un ruolo, come le automazioni). Al lavoro la regola si rifà
+ * (`reviewerFor`): chi nel frattempo è uscito vale come «manca».
+ */
+async function checkReviewer(db: Db | Tx, projectId: string, reviewer: TaskTypeReviewer): Promise<{ reviewerUserId: string | null; reviewerRole: string | null }> {
+  if ("personId" in reviewer) {
+    const [person] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.id, reviewer.personId), isNull(users.deactivatedAt), eq(users.isAgent, false), eq(users.isApiKey, false)));
+    if (!person) throw invalidReviewer();
+    // L'accesso: una riga che conta della vista, o un full admin (membro implicito di ogni progetto).
+    const [access] = await db
+      .select({ ok: sql<boolean>`true` })
+      .from(users)
+      .where(
+        and(
+          eq(users.id, reviewer.personId),
+          sql`(exists (select 1 from ${projectAccess} where ${projectAccess.projectId} = ${projectId} and ${projectAccess.userId} = ${reviewer.personId} and ${projectAccessRowCounts}) or ${userIsFullAdmin(users.id)})`,
+        ),
+      );
+    if (!access) throw invalidReviewer();
+    return { reviewerUserId: person.id, reviewerRole: null };
+  }
+  const [role] = await db
+    .select({ id: roles.id })
+    .from(roles)
+    .where(sql`${roles.presetKey} = ${reviewer.role} or ${roles.id}::text = ${reviewer.role}`)
+    .limit(1);
+  if (!role) throw invalidReviewer();
+  return { reviewerUserId: null, reviewerRole: reviewer.role };
+}
+
+const reviewerOf = (r: Pick<TypeRow, "reviewerUserId" | "reviewerRole">): TaskTypeReviewer | null =>
+  r.reviewerUserId ? { personId: r.reviewerUserId } : r.reviewerRole ? { role: r.reviewerRole } : null;
+const reviewerText = (r: TaskTypeReviewer | null) => (r === null ? null : "personId" in r ? `person:${r.personId}` : `role:${r.role}`);
+
+/** Le impostazioni di Claude della richiesta, pronte per la riga; gli assenti restano. */
+async function claudeSettingsOf(
+  db: Db | Tx,
+  projectId: string,
+  body: Pick<UpdateProjectTaskTypeInput, "claudeWork" | "claudeInstructions" | "reviewer">,
+): Promise<Partial<Pick<TypeRow, "claudeWork" | "claudeInstructions" | "reviewerUserId" | "reviewerRole">>> {
+  const out: Partial<Pick<TypeRow, "claudeWork" | "claudeInstructions" | "reviewerUserId" | "reviewerRole">> = {};
+  if (body.claudeWork !== undefined) out.claudeWork = body.claudeWork;
+  if (body.claudeInstructions !== undefined) out.claudeInstructions = body.claudeInstructions?.trim() ? body.claudeInstructions.trim() : null;
+  if (body.reviewer !== undefined) Object.assign(out, body.reviewer === null ? { reviewerUserId: null, reviewerRole: null } : await checkReviewer(db, projectId, body.reviewer));
+  return out;
+}
+
+/** Una voce del registro per ogni impostazione di Claude cambiata (`params.setting`). */
+function claudeSettingChanges(before: TypeRow, after: TypeRow): { setting: string; before: string | null; after: string | null }[] {
+  const out: { setting: string; before: string | null; after: string | null }[] = [];
+  if (before.claudeWork !== after.claudeWork) out.push({ setting: "claudeWork", before: before.claudeWork, after: after.claudeWork });
+  if (before.claudeInstructions !== after.claudeInstructions) out.push({ setting: "claudeInstructions", before: before.claudeInstructions, after: after.claudeInstructions });
+  const rb = reviewerText(reviewerOf(before));
+  const ra = reviewerText(reviewerOf(after));
+  if (rb !== ra) out.push({ setting: "reviewer", before: rb, after: ra });
+  return out;
+}
 
 const typeObject = (t: Pick<TypeRow, "id" | "name">) => ({ type: "project_task_type", id: t.id, label: t.name });
 const actorOf = (actor: Actor): ChangeInput["actor"] => ({ id: actor.id, email: actor.email, ...(actor.isAgent ? { isAgent: true } : {}) });
@@ -91,6 +157,9 @@ async function views(db: Db, rows: TypeRow[], viewer: Viewer): Promise<ProjectTa
     archivedAt: r.archivedAt?.toISOString() ?? null,
     taskCount: countOf.get(r.id) ?? 0,
     createdAt: r.createdAt.toISOString(),
+    claudeWork: r.claudeWork,
+    claudeInstructions: r.claudeInstructions,
+    reviewer: reviewerOf(r),
   }));
 }
 
@@ -107,6 +176,7 @@ export async function createProjectTaskType(db: Db, actor: Actor, projectId: str
   const name = body.name.trim();
   const row = await db.transaction(async (tx) => {
     if (await nameInUse(tx, projectId, name)) throw nameTaken();
+    const claude = await claudeSettingsOf(tx, projectId, body);
     // In fondo, dopo tutti (anche gli archiviati: tornerebbero in mezzo se un giorno si riattivassero).
     const [{ last }] = (await tx.select({ last: max(projectTaskTypes.position) }).from(projectTaskTypes).where(eq(projectTaskTypes.projectId, projectId))) as [
       { last: number | null },
@@ -115,7 +185,7 @@ export async function createProjectTaskType(db: Db, actor: Actor, projectId: str
     try {
       [created] = (await tx
         .insert(projectTaskTypes)
-        .values({ projectId, name, position: (last ?? 0) + 1, createdByUserId: actor.id })
+        .values({ projectId, name, position: (last ?? 0) + 1, createdByUserId: actor.id, ...claude })
         .returning()) as [TypeRow];
     } catch (error) {
       if (isUniqueViolation(error)) throw nameTaken();
@@ -127,7 +197,11 @@ export async function createProjectTaskType(db: Db, actor: Actor, projectId: str
   return (await views(db, [row], actor))[0]!;
 }
 
-/** Rinomina (oggi l'unico campo). Un tipo archiviato non si tocca. Lo stesso nome non è un cambio. */
+/**
+ * Rinomina e, dalla fetta 4b, le impostazioni di Claude (strada, istruzioni,
+ * chi rivede). Un tipo archiviato non si tocca. Lo stesso valore non è un
+ * cambio; ogni cambio lascia la sua voce nel registro.
+ */
 export async function updateProjectTaskType(
   db: Db,
   actor: Actor,
@@ -137,15 +211,17 @@ export async function updateProjectTaskType(
 ): Promise<ProjectTaskType> {
   const current = await typeOfProject(db, projectId, taskTypeId);
   if (current.archivedAt) throw archivedAlready();
-  const name = body.name?.trim();
-  if (name === undefined || name === current.name) return (await views(db, [current], actor))[0]!;
+  const trimmed = body.name?.trim();
+  const name = trimmed === undefined || trimmed === current.name ? undefined : trimmed;
   const row = await db.transaction(async (tx) => {
-    if (await nameInUse(tx, projectId, name, taskTypeId)) throw nameTaken();
+    if (name !== undefined && (await nameInUse(tx, projectId, name, taskTypeId))) throw nameTaken();
+    const claude = await claudeSettingsOf(tx, projectId, body);
+    if (name === undefined && Object.keys(claude).length === 0) return current;
     let updated: TypeRow | undefined;
     try {
       [updated] = await tx
         .update(projectTaskTypes)
-        .set({ name, updatedAt: new Date() })
+        .set({ ...(name !== undefined ? { name } : {}), ...claude, updatedAt: new Date() })
         .where(and(eq(projectTaskTypes.id, taskTypeId), isNull(projectTaskTypes.archivedAt)))
         .returning();
     } catch (error) {
@@ -153,12 +229,22 @@ export async function updateProjectTaskType(
       throw error;
     }
     if (!updated) throw archivedAlready();
-    await recordChange(tx, {
-      type: "project.task_type_updated",
-      actor: actorOf(actor),
-      projectId,
-      data: { object: typeObject(updated), before: current.name, after: updated.name },
-    });
+    if (name !== undefined) {
+      await recordChange(tx, {
+        type: "project.task_type_updated",
+        actor: actorOf(actor),
+        projectId,
+        data: { object: typeObject(updated), before: current.name, after: updated.name },
+      });
+    }
+    for (const change of claudeSettingChanges(current, updated)) {
+      await recordChange(tx, {
+        type: "project.task_type_updated",
+        actor: actorOf(actor),
+        projectId,
+        data: { object: typeObject(updated), before: change.before, after: change.after, params: { setting: change.setting } },
+      });
+    }
     return updated;
   });
   return (await views(db, [row], actor))[0]!;

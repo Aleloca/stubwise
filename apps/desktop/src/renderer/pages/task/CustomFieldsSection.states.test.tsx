@@ -42,7 +42,7 @@ const draftOf = (fieldId: string, key: string, v: CustomFieldDraftView["value"])
   key,
   value: v,
   rows: null,
-  meta: { sources: [{ url: "javascript:alert(1)", title: "Bad source" }], estimate: false, note: null },
+  meta: { sources: [{ url: "javascript:alert(1)", title: "Bad source" }], estimate: false, note: null, provider: null },
   byId: null,
   at: "2026-12-14T09:00:00Z",
 });

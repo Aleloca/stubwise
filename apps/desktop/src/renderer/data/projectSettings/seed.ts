@@ -307,7 +307,7 @@ export const CUSTOM_FIELD_VALUES: CustomFieldValueRecord[] = [
     updatedById: null,
     draft: {
       value: "Families renovating a kitchen, 35–55, in northern Italy.",
-      meta: { sources: [{ url: "https://example.com/kitchen-market-report", title: "Kitchen market report" }], estimate: true, note: "From two market reports; the age range is an estimate." },
+      meta: { sources: [{ url: "https://example.com/kitchen-market-report", title: "Kitchen market report" }], estimate: true, note: "From two market reports; the age range is an estimate.", provider: "web" },
       byId: "p-claude",
       at: "2026-10-04T09:00:00Z",
     },
@@ -328,7 +328,7 @@ export const CUSTOM_FIELD_VALUES: CustomFieldValueRecord[] = [
         { id: "cfr-mkx-2", cells: { name: "Casa Legno", price: 7600, rating: 3.8 } },
         { id: "cfr-mkx-3", cells: { name: "Linea Sud", price: 9400, link: "https://example.com/linea-sud", rating: 4.5 } },
       ],
-      meta: { sources: [{ url: "https://example.com/linea-sud", title: "Linea Sud catalogue" }], estimate: false, note: "A third competitor from the 2026 catalogue." },
+      meta: { sources: [{ url: "https://example.com/linea-sud", title: "Linea Sud catalogue" }], estimate: false, note: "A third competitor from the 2026 catalogue.", provider: "web" },
       byId: "p-claude",
       at: "2026-10-07T09:00:00Z",
     },
@@ -345,7 +345,7 @@ export const CUSTOM_FIELD_VALUES: CustomFieldValueRecord[] = [
     updatedById: null,
     draft: {
       value: "2027-03-15",
-      meta: { sources: [{ url: "https://example.com/trade-fair-calendar", title: "Trade fair calendar" }], estimate: true, note: "Two weeks before the spring trade fair." },
+      meta: { sources: [{ url: "https://example.com/trade-fair-calendar", title: "Trade fair calendar" }], estimate: true, note: "Two weeks before the spring trade fair.", provider: "web" },
       byId: "p-claude",
       at: "2026-10-04T09:30:00Z",
     },

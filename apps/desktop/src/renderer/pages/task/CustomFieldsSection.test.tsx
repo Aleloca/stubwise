@@ -88,7 +88,7 @@ describe("Task → campi personalizzati", () => {
     const user = userEvent.setup();
     state.customFieldValues.find((v) => v.fieldId === "cf-mkx-budget")!.draft = {
       value: 20000,
-      meta: { sources: [], estimate: false, note: null },
+      meta: { sources: [], estimate: false, note: null, provider: null },
       byId: "p-claude",
       at: "2026-12-14T10:00:00Z",
     };

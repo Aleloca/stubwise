@@ -1,10 +1,11 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, asc, eq } from "drizzle-orm";
-import { changeLog, projects, projectTaskTypes, tickets } from "@stubwise/db";
+import { changeLog, projects, projectTaskTypes, tickets, users } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { buildApp } from "../app.js";
 import { addMember, createUserWithSession, seedUsers } from "../test/fixtures.js";
+import { agentUserId } from "../services/claude-assign.js";
 
 // I tipi di task del progetto (Sviluppo prodotti, fetta 1a, 14 dic 2026; piano
 // `docs/plans/2026-12-14-sviluppo-prodotti-1a-tipi-task-plan.md`, Task 3): la sezione
@@ -19,11 +20,12 @@ type U = Awaited<ReturnType<typeof createUserWithSession>>;
 let lead: U;
 let dev: U;
 let outsider: U;
+let adminId: string;
 
 beforeAll(async () => {
   t = await startTestDb();
   app = buildApp({ db: t.db, sessionSecret: "x".repeat(40), publicUrl: "https://stubwise.example", encryptionKey: randomBytes(32).toString("base64") });
-  await seedUsers(app);
+  ({ adminId } = await seedUsers(app));
   ({ projectId } = await seedRepository(t.db));
   const [other] = await t.db.insert(projects).values({ name: "Altro", slug: `altro-${randomUUID().slice(0, 6)}`, ingestionKey: randomUUID() }).returning();
   otherProjectId = other!.id;
@@ -191,5 +193,60 @@ describe("riordinare", () => {
     }
     const rows = await t.db.select({ name: projectTaskTypes.name, position: projectTaskTypes.position }).from(projectTaskTypes).where(eq(projectTaskTypes.projectId, p)).orderBy(asc(projectTaskTypes.position));
     expect(rows.map((r) => r.name)).toEqual(["A", "B", "Via"]);
+  });
+});
+
+// Sviluppo prodotti, fetta 4b (piano `docs/plans/2026-12-18-sviluppo-prodotti-4b-analisi-plan.md`):
+// la strada del lavoro di Claude, le istruzioni e chi rivede, sul tipo.
+describe("le impostazioni di Claude del tipo (fetta 4b)", () => {
+  type WithClaude = TaskType & { claudeWork: string; claudeInstructions: string | null; reviewer: { personId: string } | { role: string } | null };
+  const patch = (u: U, id: string, body: Record<string, unknown>) => as(u, "PATCH", `${base()}/${id}`, body);
+
+  it("un tipo nasce sulla strada del codice; si crea e si modifica come analisi, con istruzioni e chi rivede", async () => {
+    const plain = (await create(lead, unique("Codice"))) as WithClaude;
+    expect(plain).toMatchObject({ claudeWork: "code", claudeInstructions: null, reviewer: null });
+    const res = await as(lead, "POST", base(), { name: unique("Analisi"), claudeWork: "analysis", claudeInstructions: "  Cerca 5 concorrenti.  ", reviewer: { role: "project_lead" } });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json()).toMatchObject({ claudeWork: "analysis", claudeInstructions: "Cerca 5 concorrenti.", reviewer: { role: "project_lead" } });
+    const upd = await patch(lead, plain.id, { claudeWork: "analysis", reviewer: { personId: dev.id } });
+    expect(upd.statusCode, upd.body).toBe(200);
+    expect(upd.json()).toMatchObject({ claudeWork: "analysis", reviewer: { personId: dev.id }, name: plain.name });
+    // Istruzioni vuote = nessuna; reviewer null lo toglie.
+    expect((await patch(lead, plain.id, { claudeInstructions: "   ", reviewer: null })).json()).toMatchObject({ claudeInstructions: null, reviewer: null });
+  });
+
+  it("ogni impostazione cambiata lascia la sua voce (`params.setting`); lo stesso valore non ne scrive", async () => {
+    const tt = (await create(lead, unique("Registro"))) as WithClaude;
+    await patch(lead, tt.id, { claudeWork: "analysis", claudeInstructions: "Prezzi", reviewer: { role: "project_lead" } });
+    await patch(lead, tt.id, { claudeWork: "analysis", claudeInstructions: "Prezzi" });
+    const log = (await logOf(tt.id)).filter((e) => e.type === "project.task_type_updated");
+    expect(log.map((e) => [(e.data.params as { setting?: string }).setting, e.data.before, e.data.after])).toEqual([
+      ["claudeWork", "code", "analysis"],
+      ["claudeInstructions", null, "Prezzi"],
+      ["reviewer", null, "role:project_lead"],
+    ]);
+  });
+
+  it("chi rivede: un full admin va bene; Claude, un disattivato, chi non vede il progetto, un ruolo che non c'è sono 400 `invalid_reviewer`", async () => {
+    const tt = (await create(lead, unique("Rivede"))) as WithClaude;
+    expect((await patch(lead, tt.id, { reviewer: { personId: adminId } })).statusCode).toBe(200);
+    const gone = await createUserWithSession(app, `gone-${randomUUID().slice(0, 6)}@example.com`);
+    await addMember(app, projectId, gone.id, "developer");
+    await t.db.update(users).set({ deactivatedAt: new Date() }).where(eq(users.id, gone.id));
+    for (const reviewer of [{ personId: (await agentUserId(t.db))! }, { personId: gone.id }, { personId: outsider.id }, { role: "ruolo_che_non_esiste" }]) {
+      const res = await patch(lead, tt.id, { reviewer });
+      expect([res.statusCode, (res.json() as { code: string }).code], JSON.stringify(reviewer)).toEqual([400, "invalid_reviewer"]);
+    }
+    // Niente è cambiato: chi rivede resta l'admin.
+    expect(((await list(lead)).find((x) => x.id === tt.id) as WithClaude | undefined)?.reviewer).toEqual({ personId: adminId });
+  });
+
+  it("chi non gestisce il progetto non cambia le impostazioni di Claude (403); una strada sconosciuta o istruzioni troppo lunghe sono 400", async () => {
+    const tt = await create(lead, unique("Permessi"));
+    expect((await patch(dev, tt.id, { claudeWork: "analysis" })).statusCode).toBe(403);
+    expect((await patch(lead, tt.id, { claudeWork: "docs" })).statusCode).toBe(400);
+    expect((await patch(lead, tt.id, { claudeInstructions: "a".repeat(4001) })).statusCode).toBe(400);
+    const [row] = await t.db.select().from(projectTaskTypes).where(eq(projectTaskTypes.id, tt.id));
+    expect(row).toMatchObject({ claudeWork: "code", claudeInstructions: null });
   });
 });

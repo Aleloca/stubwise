@@ -63,6 +63,12 @@ export const customFieldDraftMetaSchema = z.object({
   sources: z.array(z.object({ url: z.string(), title: z.string().optional() })).default([]),
   estimate: z.boolean().default(false),
   note: z.string().nullable().default(null),
+  /**
+   * Da dove vengono le fonti (sviluppo prodotti, fetta 4b, P6): il web pubblico
+   * in v1. Una stringa aperta nella RISPOSTA (un fornitore nuovo da un server
+   * più nuovo si legge); assente su una bozza di prima = null.
+   */
+  provider: z.string().nullable().default(null),
 });
 export type CustomFieldDraftMeta = z.infer<typeof customFieldDraftMetaSchema>;
 
@@ -71,6 +77,7 @@ export const customFieldDraftMetaInputSchema = z.object({
   sources: z.array(z.object({ url: httpUrl(MAX_CUSTOM_LINK), title: z.string().max(300).optional() })).max(20).default([]),
   estimate: z.boolean().default(false),
   note: z.string().max(2000).nullable().default(null),
+  provider: z.enum(["web"]).optional(),
 });
 
 /** Il valore di un campo nella vista della task: il CONFERMATO e il segnale della bozza. */
