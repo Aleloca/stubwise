@@ -26,7 +26,11 @@ export type LookupAll = (host: string) => Promise<readonly { address: string }[]
 
 /** Il tetto della risoluzione (review della 4b, A3): oltre, la guardia NEGA. Sotto il timeout dell'hook. */
 export const LOOKUP_TIMEOUT_MS = 5_000;
-/** Il timeout dell'hook nel file di settings del run, in secondi (il CLI lo applica). */
+/**
+ * Il timeout dell'hook nel file di settings del run, in secondi. OLTRE questo
+ * tempo il CLI non aspetta più l'hook e la chiamata PROSEGUE (un hook scaduto non
+ * è un diniego): per questo la risoluzione ha il suo tetto, ben sotto.
+ */
 export const GUARD_HOOK_TIMEOUT_S = 10;
 
 /** Un `lookup` col tetto: allo scadere lancia `ETIMEOUT`, cioè un diniego. */
@@ -49,11 +53,20 @@ export function withTimeout(lookup: LookupAll, ms: number = LOOKUP_TIMEOUT_MS): 
 
 /**
  * L'hook intero, senza processo (review della 4b, A3): legge l'evento, decide e
- * dice cosa scrivere e con quale codice uscire. Qualunque errore, anche fuori
- * dalla decisione, è un diniego con uscita 2 (per il CLI un errore bloccante:
- * la chiamata non parte). `decideWebFetch` di suo non lancia.
+ * dice cosa scrivere e con quale codice uscire. OGNI diniego esce con 2 e il
+ * motivo su stderr: per il CLI l'uscita 2 di un `PreToolUse` è un errore
+ * BLOCCANTE (la chiamata non parte, lo stderr torna al modello), mentre il JSON
+ * su stdout il CLI lo legge solo con l'uscita 0. Qualunque errore, anche fuori
+ * dalla decisione, è lo stesso diniego. Un sì esce con 0 e non scrive niente.
+ *
+ * `decide` si inietta solo nei test, per esercitare il ramo dell'errore.
  */
-export async function guardMain(raw: string, lookup: LookupAll, timeoutMs: number = LOOKUP_TIMEOUT_MS): Promise<{ stdout: string; stderr: string; code: 0 | 2 }> {
+export async function guardMain(
+  raw: string,
+  lookup: LookupAll,
+  timeoutMs: number = LOOKUP_TIMEOUT_MS,
+  decide: typeof decideWebFetch = decideWebFetch,
+): Promise<{ stdout: string; stderr: string; code: 0 | 2 }> {
   try {
     let input: unknown = null;
     try {
@@ -61,10 +74,11 @@ export async function guardMain(raw: string, lookup: LookupAll, timeoutMs: numbe
     } catch {
       input = null;
     }
-    const decision = await decideWebFetch(input, withTimeout(lookup, timeoutMs));
-    return { stdout: hookOutput(decision), stderr: "", code: 0 };
+    const decision = await decide(input, withTimeout(lookup, timeoutMs));
+    if (decision.allow) return { stdout: "", stderr: "", code: 0 };
+    return { stdout: "", stderr: denyMessage(decision.reason), code: 2 };
   } catch {
-    return { stdout: "", stderr: `${GUARD_DENIED_PREFIX} errore della guardia`, code: 2 };
+    return { stdout: "", stderr: denyMessage("errore della guardia"), code: 2 };
   }
 }
 
@@ -95,12 +109,9 @@ export async function decideWebFetch(input: unknown, lookup: LookupAll): Promise
   }
 }
 
-/** La risposta dell'hook al CLI: un diniego con il motivo (mai la query string), o niente. */
-export function hookOutput(decision: GuardDecision): string {
-  if (decision.allow) return "";
-  return JSON.stringify({
-    hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: `${GUARD_DENIED_PREFIX} ${decision.reason}` },
-  });
+/** Il testo del diniego per il CLI (stderr): il prefisso e il motivo, mai l'URL né la query string. */
+export function denyMessage(reason: string): string {
+  return `${GUARD_DENIED_PREFIX} ${reason}`;
 }
 
 /** Il prefisso del diniego: il runner lo riconosce nel `tool_result` e lo mette nel log del job. */

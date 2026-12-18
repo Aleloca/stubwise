@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { aiJobs, projectTaskTypes, tickets, users, type Db } from "@stubwise/db";
+import { aiJobs, automationRuns, automations, projectTaskTypes, tickets, users, type Db } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import { PRESET_ROLES, type ProjectPermission } from "@stubwise/shared";
 import { createTicket } from "../db/tickets.js";
@@ -61,6 +61,16 @@ describe("startRun: la strada dell'analisi (fetta 4b)", () => {
     expect(result).toMatchObject({ ok: true, status: "queued" });
     const job = await jobOf((result as { jobId: string }).jobId);
     expect(job).toMatchObject({ workKind: "analysis", status: "queued", planApprovalRequired: false, resumeMode: null, planText: null, requestedByUserId: operator.id });
+  });
+
+  it("review della 4b (A1): un avvio da persona azzera l'esecuzione d'origine del job riciclato", async () => {
+    const ticketId = await seedTask({ taskTypeId: analysisTypeId });
+    const [a] = await db.insert(automations).values({ code: "TST-A1", seq: 1, name: "Auto", projectId, ownerId: operator.id, status: "active", activeSince: new Date() }).returning({ id: automations.id });
+    const [run] = await db.insert(automationRuns).values({ automationId: a!.id, n: 1, version: 1, title: "Run", origin: "stubwise", event: {}, projectIds: [projectId] }).returning({ id: automationRuns.id });
+    const [old] = await db.insert(aiJobs).values({ ticketId, workKind: "analysis", status: "failed", automationRunId: run!.id }).returning({ id: aiJobs.id });
+    const result = await startRun(db, { ticketId, actor: operator });
+    expect(result).toMatchObject({ ok: true, jobId: old!.id, status: "queued" });
+    expect(await jobOf(old!.id)).toMatchObject({ status: "queued", automationRunId: null, requestedByUserId: operator.id });
   });
 
   it("il controllo: un tipo «codice» col piano salvato passa dal gate come sempre, job `code`", async () => {

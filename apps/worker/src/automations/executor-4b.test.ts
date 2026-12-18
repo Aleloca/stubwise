@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { aiJobs, automationEvents, automationRunLog, automationRuns, automations, automationVersions, milestones, projectMembers, projects, projectTaskTypes, roles, tickets, users } from "@stubwise/db";
+import { aiJobs, automationEvents, automationRunLog, automationRuns, automations, automationVersions, customFieldGroups, customFields, milestones, projectMembers, projects, projectTaskTypes, roles, tickets, ticketStatusSql, users } from "@stubwise/db";
 import { seedRepository, startTestDb, type TestDb } from "@stubwise/db/testing";
 import type { AutomationFlow, Step } from "@stubwise/shared";
 import { and, eq, sql } from "drizzle-orm";
@@ -143,16 +143,25 @@ describe("review della 4b, A1: gli eventi dell'analisi portano l'esecuzione d'or
     await t.db.execute(sql`create trigger test_4b_publish after update on tickets for each row execute function test_4b_publish()`);
     try {
       const { analysis } = await types();
+      // Un campo del tipo e un esito che lo riempie: la fine dell'analisi gira DAVVERO (review della verifica, A1).
+      const [group] = await t.db.insert(customFieldGroups).values({ projectId, name: `Mercato ${seq++}`, appliesTo: "task_type", taskTypeId: analysis.id, position: 1 }).returning({ id: customFieldGroups.id });
+      await t.db.insert(customFields).values({ projectId, groupId: group!.id, key: "prezzo", label: "Prezzo", type: "number", config: { decimals: 0 }, position: 1 });
       const target = await ticket({ taskTypeId: analysis.id });
       const run = await runOf([updateToClaude()], { task: { id: target.id } });
       await executeDueRuns({ db: t.db });
       const [job] = await t.db.select().from(aiJobs).where(eq(aiJobs.ticketId, target.id));
       expect(job!.automationRunId).toBe(run.id);
       await t.db.update(aiJobs).set({ status: "triaging" }).where(eq(aiJobs.id, job!.id));
-      const runner: AgentRunner = { async run() { return { output: '{"fields":[],"summary":""}', exitCode: 0 }; } };
+      const output = JSON.stringify({ fields: [{ key: "prezzo", value: 25, sources: [{ url: "https://shop.example/a", title: "Negozio" }], estimate: false, note: null }], summary: "Fatto." });
+      const runner: AgentRunner = { async run() { return { output, exitCode: 0 }; } };
       await runAnalysis({ db: t.db, guardPresent: () => true, runner }, { ...job!, status: "triaging" });
+      // La fine è girata: job `completed` e la task in revisione (il cambio di stato della FINE).
+      expect((await t.db.select({ s: aiJobs.status }).from(aiJobs).where(eq(aiJobs.id, job!.id)))[0]!.s).toBe("completed");
+      const [after] = await t.db.select({ status: ticketStatusSql }).from(tickets).where(eq(tickets.id, target.id));
+      expect(after!.status).toBe("in_review");
       const events = await t.db.select({ origin: automationEvents.originRunId }).from(automationEvents).where(and(eq(automationEvents.objectId, target.id), eq(automationEvents.kind, "source_event")));
-      expect(events.length).toBeGreaterThan(0);
+      // Due cambi di stato: l'avvio (in lavorazione) e la fine (in revisione), entrambi con l'origine.
+      expect(events.length).toBe(2);
       expect(events.every((e) => e.origin === run.id)).toBe(true);
 
       // Il controllo: un'analisi avviata da una persona (nessuna origine) scrive eventi senza origine.

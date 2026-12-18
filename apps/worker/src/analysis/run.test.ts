@@ -193,16 +193,38 @@ describe("runAnalysis (fetta 4b)", () => {
     expect((await commentsOf(ticketId))[0]).toContain("Prezzo medio");
   });
 
-  it("review A2: un'analisi non manuale a budget mensile finito va `held` per budget e il runner non parte; una manuale parte", async () => {
-    const exhausted = async () => ({ exhausted: true });
-    const { job } = await analysisJob();
+  it("review A2: un'analisi non manuale a budget mensile finito va `held` per budget come il fix (commento e `job.budget_held`), il runner non parte; una manuale parte", async () => {
+    const exhausted = async () => ({ exhausted: true, limitUsd: 10, spentUsd: 12 });
+    const { ticketId, job } = await analysisJob();
     const { runner, calls } = fakeRunner(GOOD);
-    expect(await runAnalysis({ db: t.db, guardPresent: () => true, runner, budgetState: exhausted }, { ...job, manualTrigger: false })).toBe("held");
+    const events: { kind: string; scope?: string; limitUsd?: number; spentUsd?: number }[] = [];
+    const publish = async (_db: unknown, event: unknown) => {
+      events.push(event as (typeof events)[number]);
+    };
+    expect(await runAnalysis({ db: t.db, guardPresent: () => true, runner, budgetState: exhausted, publish: publish as never }, { ...job, manualTrigger: false })).toBe("held");
     expect(calls).toEqual([]);
     expect(await jobOf(job.id)).toMatchObject({ status: "held", heldReason: "budget" });
+    const said = await commentsOf(ticketId);
+    expect(said).toHaveLength(1);
+    expect(said[0]).toContain("12.0000");
+    expect(events).toMatchObject([{ kind: "job.budget_held", scope: "monthly", limitUsd: 10, spentUsd: 12 }]);
+
     const { job: manual } = await analysisJob();
     await t.db.update(aiJobs).set({ manualTrigger: true }).where(eq(aiJobs.id, manual.id));
     expect(await runAnalysis({ db: t.db, guardPresent: () => true, runner, budgetState: exhausted }, { ...manual, manualTrigger: true })).toBe("completed");
+  });
+
+  it("verifica della review, A2: «Annulla il lavoro» chiesto prima del budget finito chiude `skipped`, senza la notifica del budget", async () => {
+    const exhausted = async () => ({ exhausted: true, limitUsd: 10, spentUsd: 12 });
+    const { job } = await analysisJob();
+    await t.db.update(aiJobs).set({ cancelRequestedAt: new Date() }).where(eq(aiJobs.id, job.id));
+    const events: unknown[] = [];
+    const publish = async (_db: unknown, event: unknown) => {
+      events.push(event);
+    };
+    expect(await runAnalysis({ db: t.db, guardPresent: () => true, runner: fakeRunner(GOOD).runner, budgetState: exhausted, publish: publish as never }, { ...job, manualTrigger: false })).toBe("skipped");
+    expect((await jobOf(job.id)).status).toBe("skipped");
+    expect(events).toEqual([]);
   });
 
   it("review A3: senza la guardia compilata l'analisi fallisce `analysis_guard_missing` e il runner non parte", async () => {
@@ -286,5 +308,14 @@ describe("review della 4b, A6: WebSearch non disponibile solo se lo dice", () =>
     expect(watchWith("Claude requested permissions to use WebSearch, but you haven't granted it yet.")).toBe(true);
     expect(watchWith("Request timed out")).toBe(false);
     expect(watchWith("ECONNRESET")).toBe(false);
+  });
+
+  it("verifica della review, A6: un 503 transitorio («Service temporarily unavailable») NON ferma", () => {
+    expect(watchWith("Service temporarily unavailable")).toBe(false);
+    expect(watchWith("Web search failed: 503 Service Unavailable")).toBe(false);
+    expect(watchWith("Servizio temporaneamente non disponibile")).toBe(false);
+    expect(watchWith("Search provider disabled temporarily, retry later")).toBe(false);
+    // Il controllo: lo strumento nominato come non disponibile, in italiano, ferma.
+    expect(watchWith("La ricerca web non è disponibile per questo account")).toBe(true);
   });
 });

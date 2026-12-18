@@ -187,7 +187,7 @@ async function runJobWithProvider(
   // worktree, niente piano. Il ramo eredita da qui la scelta dell'account col
   // failover (solo "limit"), il hold, il blocco e «Annulla il lavoro».
   if (job.workKind === "analysis") {
-    return jobRunOf(await runAnalysis({ db: deps.db, runner, ...providerOpt }, job));
+    return jobRunOf(await runAnalysis({ db: deps.db, runner, ...providerOpt, ...notifyOpts }, job));
   }
 
   // CORREZIONE POST-PR: un job con `correction_id` non è un fix. Il ramo sta

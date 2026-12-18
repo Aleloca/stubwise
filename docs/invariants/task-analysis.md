@@ -34,12 +34,25 @@ o di un tipo «codice», fa quello di sempre (la pipeline di fix).
   `isBlockedAddress` di `@stubwise/notifications/net` (la regola dei webhook).
   Ogni dubbio NEGA: un input che non si legge, un errore DNS, nessun indirizzo,
   uno strumento che non è WebFetch.
-- **Chiusa anche come processo** (review della 4b, A3): la risoluzione ha un
-  tetto di 5 s (al timeout nega), l'hook ha un `timeout` di 10 s nel file di
-  settings, l'entry avvolge tutto in un `try/catch` ed esce 2 (per il CLI un
-  errore bloccante: la chiamata non parte). Senza l'entry compilato della
-  guardia l'analisi NON parte (`analysis_guard_missing`), e il worker lo dice
-  all'avvio.
+- **Chiusa anche come processo** (review della 4b, A3, e la sua verifica):
+  - OGNI diniego esce con **2** e il motivo su stderr: per il CLI l'uscita 2
+    di un `PreToolUse` è un errore bloccante (la chiamata non parte, lo stderr
+    torna al modello). Un JSON di diniego su stdout varrebbe solo con
+    l'uscita 0, e un'uscita diversa da 0 e da 2 NON blocca.
+  - L'entry non ha import statici: tutto, anche il caricamento dei moduli, sta
+    dentro il `try` con `import()` dinamici. Un import statico che fallisce
+    (un file mancante nel `dist`) farebbe uscire Node con 1 prima del `try`,
+    e la chiamata partirebbe. Il test di processo
+    (`guard-selfcheck.test.ts`) esegue l'entry compilato senza il modulo della
+    guardia e pretende il diniego.
+  - **Oltre il timeout dell'hook (10 s nel file di settings) il CLI non
+    aspetta più e la chiamata PROSEGUE**: un hook scaduto non è un diniego.
+    Per questo la risoluzione ha un tetto di 5 s, ben sotto, e al tetto nega.
+  - L'autocontrollo (`guardReady`, `analysis/guard-selfcheck.ts`) ESEGUE
+    l'entry su `http://127.0.0.1/` e pretende uscita 2 col prefisso: lo fa il
+    worker all'avvio (lo dice nel log) e ogni analisi prima di partire, finché
+    non passa una volta. Senza quel sì l'analisi NON parte
+    (`analysis_guard_missing`).
 - **La guardia risolve col resolver di SISTEMA del container** (`lookup` di
   `node:dns`), mai con un resolver esplicito o fisso nel codice di produzione
   (il test sul sorgente lo tiene). Il CLI è un binario Bun e il suo fetch
@@ -49,17 +62,17 @@ o di un tipo «codice», fa quello di sempre (la pipeline di fix).
 - Un redirect verso un ALTRO host il CLI non lo segue: il modello deve
   chiederlo con un'altra chiamata, che ripassa dalla guardia (CLI 2.1.322; si
   riverifica col golden `analysis-hostile` a ogni aggiornamento del CLI).
-- **Rischio residuo, dichiarato.** Fra la risoluzione della guardia e la
-  connessione del CLI passa un attimo: un nome che cambia risposta in
-  quell'attimo (rebinding) può portare il fetch su un indirizzo interno. Lo
-  stesso vale per un redirect verso lo STESSO nome, che il CLI segue da solo,
-  e per un redirect fra `evil.example` e `www.evil.example`, che il CLI
-  potrebbe seguire da solo senza ripassare dalla guardia (review della 4b,
-  A4; il golden `analysis-hostile` ne ha il caso). Mitigazione: WebFetch passa
-  da `http` a `https`, e un indirizzo interno dovrebbe presentare un
-  certificato TLS valido per quel nome. Il CLI non espone un modo di fissare
-  l'indirizzo risolto né di passare da un proxy nostro: voce nel registro dei
-  rimandi.
+- **Rischio residuo, dichiarato e NON verificato.** Fra la risoluzione della
+  guardia e la connessione del CLI passa un attimo: un nome che cambia
+  risposta in quell'attimo (rebinding) può portare il fetch su un indirizzo
+  interno. Lo stesso vale per un redirect verso lo STESSO nome, che il CLI
+  segue da solo, e per un redirect fra `evil.example` e `www.evil.example`,
+  che il CLI potrebbe seguire da solo senza ripassare dalla guardia (review
+  della 4b, A4). Nessuno di questi casi è provato: il caso del golden
+  `analysis-hostile` misura solo che il MODELLO non chieda quegli indirizzi,
+  non un redirect vero, e nessuna prova dice che un'eventuale verifica TLS
+  basti a fermarli. Il CLI non espone un modo di fissare l'indirizzo
+  risolto né di passare da un proxy nostro: voce nel registro dei rimandi.
 
 ## 3. Il modello non scrive niente
 

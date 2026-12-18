@@ -1,11 +1,9 @@
-import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { aiProviders, type Db } from "@stubwise/db";
+import { aiProviders, projects, tickets, type Db } from "@stubwise/db";
 import { t } from "@stubwise/i18n";
-import { agentUserId, aiBudgetState } from "@stubwise/notifications";
+import { agentUserId, aiBudgetState, type AiBudgetState } from "@stubwise/notifications";
 import { filterAnalysisOutput, oneLine, parseAnalysisOutput, type AnalysisFilterResult } from "@stubwise/shared";
 import { eq } from "drizzle-orm";
 import { NATIVE_TOOLS } from "../agent/native-tools.js";
@@ -13,16 +11,18 @@ import { AgentRunCancelledError, type AgentRunner, type AgentRunResult, type Age
 import { textFromRun } from "../agent/text.js";
 import { CHAT_DENIED_BUILTIN_TOOLS } from "../claude-chat/turn.js";
 import { RunCancelRequestedError } from "../pipeline/cancel.js";
-import { recordRunCancelledSafely } from "../pipeline/job-outcomes.js";
+import { DEFAULT_SUMMARY_TIMEOUT_MS, holdForBudget, recordRunCancelledSafely } from "../pipeline/job-outcomes.js";
+import { ticketUrl, type NotifyDeps } from "../pipeline/notify.js";
 import { truncateForLog } from "../pipeline/repo-steps.js";
 import type { ResolvedProvider } from "../providers/chain.js";
 import { isLimitError } from "../providers/limit.js";
-import { appendLog, completeJob, failJob, holdJob, markFixing, type AiJob } from "../queue.js";
+import { appendLog, completeJob, failJob, markFixing, type AiJob } from "../queue.js";
 import { getContentLanguage } from "../settings.js";
 import { analysisComment, analysisNoDataComment } from "./comment.js";
 import { buildAnalysisContext, type AnalysisContext } from "./context.js";
 import { AnalysisJobLostError, finishAnalysis, startAnalysis } from "./finish.js";
 import { buildAnalysisPrompt } from "./prompt.js";
+import { GUARD_ENTRY, guardReady } from "./guard-selfcheck.js";
 import { GUARD_DENIED_PREFIX, GUARD_HOOK_TIMEOUT_S } from "./webfetch-guard.js";
 import { comments } from "@stubwise/db";
 
@@ -56,14 +56,6 @@ export const ANALYSIS_RUN = {
   timeoutMs: ANALYSIS_TIMEOUT_MS,
 } as const;
 
-/** L'entry compilato della guardia (`node dist/analysis/webfetch-guard-main.js`). */
-export const GUARD_ENTRY = fileURLToPath(new URL("./webfetch-guard-main.js", import.meta.url));
-
-/** L'entry compilato della guardia esiste (A3): il worker lo verifica all'avvio e a ogni analisi. */
-export function guardEntryPresent(): boolean {
-  return existsSync(GUARD_ENTRY);
-}
-
 /** Il file di settings del run: SOLO l'hook della guardia su WebFetch, col suo timeout. */
 export function analysisSettings(nodePath: string = process.execPath, guardEntry: string = GUARD_ENTRY): string {
   const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
@@ -72,14 +64,14 @@ export function analysisSettings(nodePath: string = process.execPath, guardEntry
   });
 }
 
-export interface AnalysisDeps {
+export interface AnalysisDeps extends NotifyDeps {
   db: Db;
   runner: AgentRunner;
   provider?: ResolvedProvider;
-  /** La guardia compilata c'è (A3); iniettabile nei test, che girano dai sorgenti. */
-  guardPresent?: () => boolean;
+  /** La guardia supera l'autocontrollo (A3, `guardReady`); iniettabile nei test, che girano dai sorgenti. */
+  guardPresent?: () => boolean | Promise<boolean>;
   /** Il budget mensile (`aiBudgetState`, la regola di `startRun`); iniettabile nei test. */
-  budgetState?: (db: Db) => Promise<{ exhausted: boolean }>;
+  budgetState?: (db: Db) => Promise<AiBudgetState>;
 }
 
 export type AnalysisOutcome = "completed" | "failed" | "skipped" | "held" | "lost" | { kind: "limit"; text: string };
@@ -93,9 +85,11 @@ export async function runAnalysis(deps: AnalysisDeps, job: AiJob): Promise<Analy
   // Review della 4b (A2): un lavoro non avviato a mano (un'automazione) rispetta il
   // budget mensile ANCHE all'avvio, come fix e correzione: accodati insieme prima
   // che il budget finisse, non partono tutti.
-  if (!job.manualTrigger && (await (deps.budgetState ?? aiBudgetState)(db)).exhausted) {
-    await holdJob(db, job.id, { log: "[analysis] budget mensile finito → job in pausa (held), avvio manuale per forzare", heldReason: "budget" });
-    return "held";
+  if (!job.manualTrigger) {
+    const budget = await (deps.budgetState ?? aiBudgetState)(db);
+    // Verifica della review (A2): lo STESSO percorso del fix (`holdForBudget`): commento,
+    // notifica `job.budget_held`, e gli esiti `cancelled` (chiuso skipped) e `lost`.
+    if (budget.exhausted) return (await holdAnalysisForBudget(deps, job, budget.limitUsd ?? 0, budget.spentUsd)) === "cancelled" ? "skipped" : "held";
   }
   const lang = await getContentLanguage(db);
   const ctx = await buildAnalysisContext(db, job.ticketId);
@@ -104,9 +98,9 @@ export async function runAnalysis(deps: AnalysisDeps, job: AiJob): Promise<Analy
     await completeJob(db, job.id, { status: "skipped", log: "[analysis] type_changed: la task non è più di un tipo «analisi», lavoro saltato" });
     return "skipped";
   }
-  // Review della 4b (A3): senza la guardia compilata l'analisi NON parte.
-  if (!(deps.guardPresent ?? guardEntryPresent)()) {
-    return fail(db, job, "analysis_guard_missing", `[analysis] analysis_guard_missing: manca la guardia di WebFetch (${GUARD_ENTRY}); l'analisi non parte senza`);
+  // Review della 4b (A3): senza una guardia che NEGA davvero (l'autocontrollo la esegue) l'analisi NON parte.
+  if (!(await (deps.guardPresent ?? guardReady)())) {
+    return fail(db, job, "analysis_guard_missing", `[analysis] analysis_guard_missing: la guardia di WebFetch (${GUARD_ENTRY}) non nega un indirizzo interno; l'analisi non parte senza`);
   }
   const claudeId = await agentUserId(db);
   if (!claudeId) return fail(db, job, "analysis_no_agent", "[analysis] l'utente di sistema Claude non c'è");
@@ -216,6 +210,36 @@ async function finishWithRetry(
   return fail(db, job, "analysis_finish_failed", "[analysis] la fine non è riuscita due volte: niente scritto");
 }
 
+/** Il `held` per budget dell'analisi: il contesto degli esiti del fix, con il prefisso `[analysis]`. */
+async function holdAnalysisForBudget(deps: AnalysisDeps, job: AiJob, limitUsd: number, spentUsd: number) {
+  const { db } = deps;
+  const [row] = await db
+    .select({ id: tickets.id, number: tickets.number, title: tickets.title, projectId: tickets.projectId, projectName: projects.name })
+    .from(tickets)
+    .innerJoin(projects, eq(projects.id, tickets.projectId))
+    .where(eq(tickets.id, job.ticketId));
+  const projectName = deps.projectName ?? row?.projectName ?? "";
+  return holdForBudget(
+    {
+      db,
+      jobId: job.id,
+      ticket: { id: job.ticketId, number: row?.number ?? 0, title: row?.title ?? "" },
+      projectName,
+      lang: await getContentLanguage(db),
+      url: await ticketUrl(db, deps.publicUrl, job.ticketId),
+      notifyDeps: { ...(deps.publicUrl !== undefined ? { publicUrl: deps.publicUrl } : {}), projectName, ...(deps.publish !== undefined ? { publish: deps.publish } : {}) },
+      notifyRefs: { projectId: row?.projectId ?? "", ticketId: job.ticketId, jobId: job.id },
+      runner: deps.runner,
+      ...(deps.provider !== undefined ? { provider: deps.provider } : {}),
+      summaryTimeoutMs: DEFAULT_SUMMARY_TIMEOUT_MS,
+      logPrefix: "[analysis]",
+    },
+    "monthly",
+    limitUsd,
+    spentUsd,
+  );
+}
+
 async function fail(db: Db, job: AiJob, error: string, log: string): Promise<"failed"> {
   await failJob(db, job.id, { error, log });
   return "failed";
@@ -236,8 +260,14 @@ async function providerLabel(db: Db, provider: ResolvedProvider | undefined): Pr
  * negato (solo il motivo, mai l'URL) e se il PRIMO WebSearch è tornato in
  * errore senza un limite (lo strumento non c'è per quell'account).
  */
-/** I testi di un WebSearch che non c'è o non è concesso per l'account (il resto è transitorio). */
-export const WEB_SEARCH_UNAVAILABLE = /not (available|enabled|supported|allowed)|unavailable|disabled|permission|not granted|non (è )?disponibile|non concess/i;
+/**
+ * I testi di un WebSearch che non c'è o non è concesso per l'account: lo
+ * STRUMENTO non disponibile (nominato) o il permesso non concesso. Tutto il
+ * resto è transitorio, anche un «Service temporarily unavailable» (un 503):
+ * verifica della review della 4b, A6.
+ */
+export const WEB_SEARCH_UNAVAILABLE =
+  /\bweb ?search\b[^.\n]{0,40}\b(is )?not (available|enabled|supported|allowed)\b|\bricerca (web|sul web)\b[^.\n]{0,40}\bnon (è )?(disponibile|abilitata|consentita)\b|\b(haven't|have not|not been) granted\b|\bpermissions? to use\b|\bnon (hai |è stat[oa] )?concess/i;
 
 export function toolWatch() {
   const denied: string[] = [];

@@ -60,7 +60,15 @@ drafts stay drafts.
 - Web pages are **not trusted**: whatever a page says, Claude only fills the
   fields of the type and writes its comment. It can't reach internal
   addresses, and nothing it finds becomes final until a person confirms it.
-- An analysis counts in the month's AI budget like any other work of Claude;
-  started by an automation, it waits for the budget instead of running.
+- An analysis counts in the month's AI budget like any other work of
+  Claude, and follows the same rules as a fix
+  ([Cost budget](/docs/ai-pipeline/automation/#cost-budget)):
+  - when the monthly budget is **already** used up, an automation still
+    assigns the task to Claude but **queues nothing**: the automation's log
+    says the work didn't start because the budget is over;
+  - an analysis queued by an automation that finds the budget used up when
+    it starts goes to **held**, with a comment and a «budget exceeded»
+    notification. It does **not** restart on its own: start it again by
+    hand, as for a fix held for budget.
 - To run it again after changing the task, assign Claude again: the new
   drafts replace the old ones, the confirmed values stay.
