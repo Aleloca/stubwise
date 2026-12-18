@@ -208,6 +208,9 @@ const LOCAL_FIELD_LABELS: Record<string, string> = {
   "task.scadenza": "automations.fieldLabels.taskDue",
   "traguardo.id": "automations.fieldLabels.milestoneId",
   "traguardo.data": "automations.fieldLabels.milestoneDate",
+  // Sviluppo prodotti, fetta 5: i dati di «crea cartella Google».
+  "cartella.url": "automations.fieldLabels.folderUrl",
+  "cartella.nome": "automations.fieldLabels.folderName",
 };
 
 /** Gli stessi dati dentro una frase, con l'articolo dove la lingua lo vuole (area 10b). */
@@ -468,6 +471,10 @@ export function stepSentence(
       details.push(t("automations.steps.changes", { count }));
       return { text: t("automations.steps.updateTask", { task: step.taskKey ? `{{${step.taskKey}}}` : "" }), details };
     }
+    // Sviluppo prodotti, fetta 5: il traguardo come gettone; la crea il service account.
+    case "createDriveFolder":
+      details.push(t("automations.steps.byServiceAccount"));
+      return { text: t("automations.steps.createDriveFolder", { milestone: step.milestoneKey ? `{{${step.milestoneKey}}}` : "" }), details };
   }
 }
 
@@ -541,7 +548,10 @@ export function reasonWords(
   if (typeof params.role === "string")
     params.role = t(`automations.roles.${params.role}`, { defaultValue: params.role });
   // Il codice del mittente della Posta (`emailFailed`, F2) si dice in parole.
-  if (typeof params.error === "string") params.error = errorWords(params.error, t);
+  // Sviluppo prodotti, fetta 5: il codice della cartella Google (quelli delle rotte) in parole.
+  if (why.code === "driveFolder" && typeof params.error === "string")
+    params.error = t(`automations.driveErrors.${params.error}`, { defaultValue: t("automations.driveErrors.other") });
+  else if (typeof params.error === "string") params.error = errorWords(params.error, t);
   // Il guasto del provider di Claude (F3): il codice in parole, mai il testo grezzo.
   if ((why.code === "providerError" || why.code === "providerFailed") && typeof params.code === "string")
     params.code = t(`automations.providerCodes.${params.code}`, {

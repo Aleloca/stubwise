@@ -417,6 +417,23 @@ export function EntrySentence({
         </>
       );
     }
+    // Sviluppo prodotti, fetta 5: la cartella creata (o quella che il traguardo aveva già), col link a Google.
+    case "createDriveFolder": {
+      const url = str(entry.output["cartella.url"]);
+      return (
+        <>
+          {t("automations.log.driveFolder", { name: str(entry.output["cartella.nome"]) })}
+          {url.startsWith("https://drive.google.com/") && (
+            <>
+              {" "}
+              <a href={url} target="_blank" rel="noreferrer" className="underline underline-offset-4">
+                {t("automations.log.openOnGoogle")}
+              </a>
+            </>
+          )}
+        </>
+      );
+    }
   }
   return null;
 }

@@ -41,3 +41,11 @@ export {
   moveDriveFile,
   updateDriveFolder,
 } from "./folders";
+// Sviluppo prodotti, fetta 5: la madre e il modello del progetto, la cartella del traguardo.
+export {
+  createMilestoneFolder,
+  getProjectDriveSettings,
+  setMilestoneFolder,
+  unsetMilestoneFolder,
+  updateProjectDriveSettings,
+} from "./milestoneFolders";

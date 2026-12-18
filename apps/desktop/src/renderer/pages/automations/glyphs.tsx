@@ -183,6 +183,8 @@ const STEP_MARKS: Record<Step["kind"] | "trigger", ReactNode> = {
       <path d="M5.5 10.5 9.75 6.25l1 1L6.5 11.5H5.5z" />
     </>
   ),
+  // Sviluppo prodotti, fetta 5: una cartella con il «+».
+  createDriveFolder: <path d="M2.25 4.25h4l1.25 1.5h6.25v6.5H2.25zM8 7.5v3M6.5 9h3" />,
 };
 
 /** Il tipo di un passo (o l'inizio): un glifo lineare, mai un colore. */

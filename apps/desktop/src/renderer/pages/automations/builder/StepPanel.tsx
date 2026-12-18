@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { AskDecisionForm, FindTaskForm, RecordDecisionForm, UpdateTaskForm } from "./DecisionForms";
+import { AskDecisionForm, CreateDriveFolderForm, FindTaskForm, RecordDecisionForm, UpdateTaskForm } from "./DecisionForms";
 import { ancestorsAt } from "@stubwise/shared";
 import { templateRefs } from "@stubwise/shared";
 import type { Step } from "../../../data/types";
@@ -186,5 +186,8 @@ function Form(props: FormProps) {
       return <RecordDecisionForm {...props} step={step} />;
     case "updateTask":
       return <UpdateTaskForm {...props} step={step} />;
+    // Sviluppo prodotti, fetta 5.
+    case "createDriveFolder":
+      return <CreateDriveFolderForm {...props} step={step} />;
   }
 }

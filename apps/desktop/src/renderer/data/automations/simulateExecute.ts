@@ -19,6 +19,7 @@ import {
 } from "./plans";
 import { configErrorsOf } from "./reads";
 import { canStartRun } from "./runner";
+import { driveFolderStep } from "./driveFolder";
 import { foundTasksFor } from "./effects";
 import { automationById, canSeeAutomation } from "./visibility";
 
@@ -98,6 +99,11 @@ export const storeSimWorld: SimWorld = {
   configErrors: (a, flow, ownerId) => configErrorsOf(a, flow, ownerId),
   // Sviluppo prodotti, fetta 4.2: le task vere che troverebbe (solo lettura).
   findTasks: (owner, plan) => foundTasksFor(owner, plan),
+  // Sviluppo prodotti, fetta 5: i controlli della cartella del traguardo, senza crearla.
+  driveFolder: (owner, projectId, milestoneId) => {
+    const r = driveFolderStep(owner, projectId, milestoneId, false);
+    return r.ok ? { ok: true, url: r.outputs.url, nome: r.outputs.nome } : r;
+  },
   outside: {
     claude: (step, vars, ownerId) => fakeClaude(step, vars, ownerId),
     resolveProject: (eff, ownerId) => resolveProject(eff, ownerId),

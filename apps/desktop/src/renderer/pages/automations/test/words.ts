@@ -148,6 +148,11 @@ export function rowOutcome(
       return t("automations.test.row.decisionRecorded") + tail;
     case "updateTask":
       return t("automations.test.row.taskUpdated") + tail;
+    // Sviluppo prodotti, fetta 5: la cartella non nasce, il nome sì (quello del traguardo).
+    case "createDriveFolder": {
+      const name = last?.output["cartella.nome"];
+      return t("automations.test.row.driveFolder", { name: typeof name === "string" ? name : "" }) + tail;
+    }
     case "wait": {
       const out = last?.output ?? {};
       if (out["risposta.arrivata"] === true) return t("automations.test.row.reply");

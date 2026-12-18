@@ -17,6 +17,7 @@ import { runHref } from "../routes";
 import { familyOf, holdAutomationSignals, newId, state, visibleProjectIds } from "../store";
 import type { Automation, AutomationRun } from "../types";
 import { fakeClaude } from "./claudeFake";
+import { driveFolderStep } from "./driveFolder";
 import {
   asFailure,
   bouncedFailure,
@@ -386,6 +387,21 @@ function updateTask(eff: ActionEffect, env: EffectEnv, owner: string) {
   return done([task.code], plan.projectId, plan.reason);
 }
 
+/**
+ * «Crea cartella Google» (sviluppo prodotti, fetta 5, S5): col service account
+ * dell'istanza (`driveFolder.ts`); scrive `cartella.url` e `cartella.nome`.
+ */
+function createDriveFolder(eff: ActionEffect, env: EffectEnv, owner: string) {
+  const projectId = env.automation.projectId;
+  const milestoneId = (eff.args as { milestoneId?: string }).milestoneId ?? "";
+  const r = driveFolderStep(owner, projectId, milestoneId, true);
+  if (!r.ok) return r.outcome;
+  return withFields(
+    done([], projectId ?? undefined, r.existing ? "Il traguardo aveva già la cartella: si usa quella." : undefined),
+    { url: r.outputs.url, nome: r.outputs.nome },
+  );
+}
+
 // --- l'esecutore ------------------------------------------------------------------
 
 /** Esegue un effetto a nome del proprietario e restituisce l'input da rimettere nel motore. */
@@ -425,6 +441,8 @@ export function executeEffect(eff: EffectRequest, env: EffectEnv): EffectOutcome
         return recordDecision(eff, env, owner);
       case "updateTask":
         return updateTask(eff, env, owner);
+      case "createDriveFolder":
+        return createDriveFolder(eff, env, owner);
     }
   } catch (error) {
     return asFailure(error, owner);

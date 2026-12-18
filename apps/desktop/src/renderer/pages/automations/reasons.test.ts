@@ -123,3 +123,43 @@ describe("i problemi del flusso", () => {
     }
   });
 });
+
+// Sviluppo prodotti, fetta 5: «crea cartella Google» fallita. Il worker scrive
+// `driveFolder` col codice della rotta in `params.error`: la frase lo dice in
+// parole (`automations.driveErrors.<codice>`), mai il codice grezzo.
+describe("la cartella Google del traguardo", () => {
+  const CODES = [
+    "service_account_missing",
+    "token_failed",
+    "parent_not_set",
+    "parent_missing",
+    "parent_not_folder",
+    "parent_not_shared_drive",
+    "parent_unreachable",
+    "creation_in_progress",
+    "google_failed",
+    "milestone_not_found",
+  ];
+
+  it("ogni codice delle rotte ha le sue parole, in inglese e in italiano", () => {
+    const enErrors = (en.automations as unknown as { driveErrors: Record<string, string> }).driveErrors;
+    const itErrors = (it_.automations as unknown as { driveErrors: Record<string, string> }).driveErrors;
+    for (const code of CODES) {
+      expect(enErrors[code], code).toBeTypeOf("string");
+      expect(itErrors[code], code).toBeTypeOf("string");
+    }
+  });
+
+  it("la motivazione col codice in parole, al condizionale nella prova; un codice ignoto non esce grezzo", () => {
+    const t = i18n.getFixedT("en");
+    expect(reasonWords({ code: "driveFolder", params: { error: "parent_unreachable" } }, t)).toBe(
+      "The milestone's Google folder wasn't created: the service account can't reach the project's parent folder.",
+    );
+    expect(reasonWords({ code: "driveFolder", params: { error: "parent_not_set" } }, t, { would: true })).toBe(
+      "The milestone's Google folder wouldn't be created: the project has no parent folder (Settings → Drive).",
+    );
+    const unknown = reasonWords({ code: "driveFolder", params: { error: "brand_new_code" } }, t);
+    expect(unknown).toBe("The milestone's Google folder wasn't created: something went wrong.");
+    expect(reasonWords({ code: "driveManageLost" }, t)).toBe("Permission lost: the owner no longer manages the project's Drive.");
+  });
+});

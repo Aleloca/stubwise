@@ -34,6 +34,8 @@ export const MKX_CAMPAIGN_FOLDER: FolderLink = {
   status: "ok",
   expiredAt: null,
   lastSyncedAt: at(0, "02:00"),
+  // Sviluppo prodotti, fetta 5 (D10): collegata a mano e legata al traguardo «Spring campaign».
+  milestoneId: "ms-mkx-1",
 };
 
 /** Collegata da Laura, il cui account è scaduto: chi gestisce il Drive di STW vede «Ricollega». */

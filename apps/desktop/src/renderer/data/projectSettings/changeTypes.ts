@@ -184,6 +184,7 @@ export const SECTION_OF_KIND: Readonly<Record<string, ProjectSettingsSection>> =
   "project.client_archived": "clients",
   "project.client_contact_added": "clients",
   "project.client_contact_removed": "clients",
+  "project.drive_settings_changed": "drive",
   "project.task_type_created": "task-types",
   "project.task_type_updated": "task-types",
   "project.task_type_archived": "task-types",

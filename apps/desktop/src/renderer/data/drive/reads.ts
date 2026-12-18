@@ -79,7 +79,15 @@ export function driveRow(
     opens90d: opens90d(file, now(), opens),
     lastOpenedAt: opens.reduce<string | null>((m, o) => (m === null || o.at > m ? o.at : m), null),
     summaryLine: summaryLineOf(file.summary),
-    folder: link ? { id: link.id, name: link.name, status: link.status } : null,
+    folder: link
+      ? {
+          id: link.id,
+          name: link.name,
+          status: link.status,
+          // Sviluppo prodotti, fetta 5 (S7): la sottocartella del modello, se il file ci sta.
+          ...(file.googleSubfolder ? { subfolder: file.googleSubfolder } : {}),
+        }
+      : null,
     driveFolderPath: driveFolderPathOf(file.driveFolderId),
     // R.1414 (scelta A di 46): chi l'ha aggiunto, segnaposto se chi guarda non lo conosce.
     addedById: mask(file.addedById),

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ADMIN_SECTIONS, APP_ROUTES, PROJECT_SECTIONS, PROJECT_SETTINGS_SECTIONS } from "./routes";
-import { AUTOMATION_W42_AVAILABILITY } from "@stubwise/shared";
+import { AUTOMATION_W42_AVAILABILITY, AUTOMATION_W5_AVAILABILITY } from "@stubwise/shared";
 import {
   CHAT_LATER_FEATURES,
   automationAvailability,
@@ -85,6 +85,7 @@ const ALL: IntegrationTarget[] = [
       "automations-f4",
       "automations-w41",
       "automations-w42",
+      "automations-w5",
       "releases-prs",
       "releases",
       "releases-repo-settings",
@@ -149,6 +150,8 @@ describe("isIntegrated", () => {
         "feature:automations-w41",
         // Sviluppo prodotti, fetta 4.2: trova task, decisioni, aggiorna task.
         "feature:automations-w42",
+        // Sviluppo prodotti, fetta 5: «crea cartella Google».
+        "feature:automations-w5",
         // Area 8, fetta 1: le PR aperte (la sezione Releases, senza rilasci né ambienti).
         "projectSection:releases",
         "feature:releases-prs",
@@ -205,6 +208,8 @@ describe("isIntegrated", () => {
         "projectSettings:task-types",
         // Sviluppo prodotti, fetta 1b: i campi personalizzati.
         "projectSettings:fields",
+        // Sviluppo prodotti, fetta 5: la cartella madre del Drive e il modello delle sottocartelle.
+        "projectSettings:drive",
         // API pubbliche, fetta 1: le chiavi API (progetto e Amministrazione).
         "projectSettings:api-keys",
         "admin:api-keys",
@@ -392,8 +397,10 @@ describe("isIntegrated", () => {
     expect(isIntegrated({ kind: "feature", name: "automations-f4" })).toBe(true);
     expect(isIntegrated({ kind: "feature", name: "automations-w41" })).toBe(true);
     expect(isIntegrated({ kind: "feature", name: "automations-w42" })).toBe(true);
-    // Sviluppo prodotti, fetta 4.2: sopra la 4.1, i quattro passi nuovi.
-    expect(automationAvailability()).toBe(AUTOMATION_W42_AVAILABILITY);
+    expect(isIntegrated({ kind: "feature", name: "automations-w5" })).toBe(true);
+    // Sviluppo prodotti, fetta 5: sopra la 4.2, «crea cartella Google».
+    expect(automationAvailability()).toBe(AUTOMATION_W5_AVAILABILITY);
+    expect(AUTOMATION_W5_AVAILABILITY.steps).toEqual([...AUTOMATION_W42_AVAILABILITY.steps, "createDriveFolder"]);
   });
 
   it("review D11: i dettagli del «crea task» ricco nel prototipo e nella build app con `automations-w41`", () => {

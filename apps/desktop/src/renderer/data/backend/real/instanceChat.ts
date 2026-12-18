@@ -4,6 +4,7 @@ import { partialNamespace } from "./notIntegrated";
 import { liveModels } from "./aiModels";
 import { liveGitAccounts } from "./gitAccounts";
 import { liveGoogleApps } from "./googleApps";
+import { liveServiceAccount } from "./driveMilestones";
 import { liveInstanceStatus } from "./instanceStatus";
 import { livePlugins } from "./plugins";
 import { liveStorage } from "./storage";
@@ -36,6 +37,8 @@ export const instance: typeof Fake.instance = partialNamespace<typeof Fake.insta
   ...liveModels,
   // Area 9, F3: Google Workspace.
   ...liveGoogleApps,
+  // Sviluppo prodotti, fetta 5: il service account Google dell'istanza.
+  ...liveServiceAccount,
   // Area 9, F3: Git accounts.
   ...liveGitAccounts,
   // Area 9, F3: Plugins.

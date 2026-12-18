@@ -26,6 +26,8 @@ const GROUPS: { key: string; kinds: Step["kind"][] }[] = [
       "updateTask",
       "askDecision",
       "recordDecision",
+      // Sviluppo prodotti, fetta 5.
+      "createDriveFolder",
     ],
   },
   { key: "wait", kinds: ["wait"] },

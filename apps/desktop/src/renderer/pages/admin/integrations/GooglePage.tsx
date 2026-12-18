@@ -11,6 +11,7 @@ import {
   EditGoogleAppDialog,
   ReplaceGoogleSecretDialog,
 } from "./GoogleAppDialog";
+import { GoogleServiceAccountSection } from "./GoogleServiceAccount";
 import { Dot, IntegrationPage } from "./parts";
 
 // Google Workspace (shape admin-integrations.md «Google Workspace»): le app
@@ -68,6 +69,8 @@ export function GooglePage() {
           ))}
         </ul>
       )}
+      {/* Sviluppo prodotti, fetta 5: il service account che crea le cartelle dei traguardi. */}
+      <GoogleServiceAccountSection />
       {dialog?.kind === "add" && (
         <AddGoogleAppDialog
           apps={apps.data ?? []}

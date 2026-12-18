@@ -330,3 +330,36 @@ export function UpdateTaskForm({ step, path, set, problems }: KindProps<"updateT
   );
 }
 
+
+/**
+ * Sviluppo prodotti, fetta 5 (D3, S5): «crea cartella Google». Il traguardo si
+ * sceglie fra i dati che portano l'id di un traguardo (l'evento, la task
+ * dell'evento, un «crea task»/«trova task» con un nome); la cartella la crea
+ * il service account dell'istanza nella madre del progetto, con le
+ * sottocartelle del modello. Un traguardo che ha già la cartella: il passo
+ * riesce ed espone quella. Scrive `cartella.url` e `cartella.nome`.
+ */
+export function CreateDriveFolderForm({ step, path, set, problems }: KindProps<"createDriveFolder">) {
+  const { t } = useTranslation();
+  const b = useBuilder();
+  const milestone = useFieldProblem(problems, "milestoneKey");
+  const project = useFieldProblem(problems, "project");
+  const keys = keysByOrigin(b, availableFields(b.flow, path, b.sources, b.customFields));
+  return (
+    <Section title={t("automations.builder.panel.what")}>
+      <Field label={t("automations.builder.panel.driveFolder.milestone")} required>
+        <KeySelect
+          label={t("automations.builder.panel.driveFolder.milestone")}
+          value={step.milestoneKey || null}
+          keys={keys.milestones}
+          none={t("automations.builder.panel.driveFolder.chooseMilestone")}
+          onChange={(milestoneKey) => set({ milestoneKey: milestoneKey ?? "" })}
+        />
+        {milestone.error}
+      </Field>
+      {project.error}
+      <Note>{t("automations.builder.panel.driveFolder.note")}</Note>
+      <Note>{t("automations.builder.panel.driveFolder.outputs")}</Note>
+    </Section>
+  );
+}

@@ -287,3 +287,94 @@ export async function deleteGoogleApp(id: string): Promise<InstanceResult> {
   });
   return { ok: true };
 }
+
+// --- Sviluppo prodotti, fetta 5: il service account Google dell'istanza -----------
+
+/**
+ * Il service account Google dell'istanza come lo legge chi gestisce le
+ * integrazioni: se c'è, l'email, quando e da chi. La chiave non esce MAI (D5),
+ * nemmeno in parte. `configuredBy.label`: il nome nel prototipo, l'email del
+ * server nella build app.
+ */
+export interface GoogleServiceAccountView {
+  configured: boolean;
+  email: string | null;
+  configuredAt: string | null;
+  configuredBy: { id: string; label: string } | null;
+}
+
+const SA_OBJECT_ID = "instance";
+const saObject = (email: string) => ({ type: "google_service_account", id: SA_OBJECT_ID, label: email });
+
+function serviceAccountView(): GoogleServiceAccountView {
+  const sa = state.serviceAccount;
+  if (!sa) return { configured: false, email: null, configuredAt: null, configuredBy: null };
+  const label = sa.configuredById ? nameOf(sa.configuredById) : null;
+  return {
+    configured: true,
+    email: sa.email,
+    configuredAt: sa.configuredAt,
+    configuredBy: sa.configuredById && label ? { id: sa.configuredById, label } : null,
+  };
+}
+
+/**
+ * L'email di una chiave JSON di un service account, o null se non lo è (come
+ * `parseServiceAccountKey` del server: tipo `service_account`, email, chiave
+ * privata PEM). Il prototipo non chiede il token a Google: una chiave ben
+ * fatta passa (il server rifiuta con `token_failed` quella che Google non accetta).
+ */
+function serviceAccountEmailOf(key: string): string | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(key);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null) return null;
+  const k = parsed as Record<string, unknown>;
+  if (k.type !== "service_account") return null;
+  if (typeof k.client_email !== "string" || !k.client_email.includes("@")) return null;
+  if (typeof k.private_key !== "string" || !k.private_key.includes("-----BEGIN PRIVATE KEY-----")) return null;
+  return k.client_email;
+}
+
+/** Il service account (`integrations.manage`): mai la chiave. */
+export async function getGoogleServiceAccount(): Promise<GoogleServiceAccountView> {
+  const me = await gate("instance.getGoogleServiceAccount");
+  if (!canI(me, MANAGE)) throw forbidden();
+  return serviceAccountView();
+}
+
+/**
+ * Imposta (o sostituisce) la chiave (+R). Una chiave che non è di un service
+ * account è `invalid` col motivo `invalid_key`, prima della riconferma.
+ */
+export async function setGoogleServiceAccount(key: string): Promise<InstanceResult<{ serviceAccount: GoogleServiceAccountView }>> {
+  const me = await writer("instance.setGoogleServiceAccount");
+  if (!canI(me, MANAGE)) return refuse.forbidden();
+  const email = serviceAccountEmailOf(key.trim());
+  if (!email) return refuse.invalid("invalid_key");
+  const blocked = reauthRefusal(me, "instance.setGoogleServiceAccount");
+  if (blocked) return blocked;
+  state.serviceAccount = { email, configuredAt: now(), configuredById: me };
+  recordChange({ kind: "google_service_account.configured", actorId: me, projectId: null, object: saObject(email) });
+  return { ok: true, serviceAccount: serviceAccountView() };
+}
+
+/**
+ * Toglie la chiave (+R). Le cartelle già create restano su Google e collegate
+ * al progetto; senza service account non si creano cartelle nuove (D9).
+ * Toglierla quando non c'è non scrive niente.
+ */
+export async function removeGoogleServiceAccount(): Promise<InstanceResult> {
+  const me = await writer("instance.removeGoogleServiceAccount");
+  if (!canI(me, MANAGE)) return refuse.forbidden();
+  const blocked = reauthRefusal(me, "instance.removeGoogleServiceAccount");
+  if (blocked) return blocked;
+  const old = state.serviceAccount;
+  if (!old) return { ok: true };
+  state.serviceAccount = null;
+  recordChange({ kind: "google_service_account.removed", actorId: me, projectId: null, object: saObject(old.email) });
+  return { ok: true };
+}

@@ -299,6 +299,8 @@ export function useFieldGroups(path: string): Group[] {
               (s.kind === "claude" && s.fields.some((x) => x.key === f.key)) ||
               // Sviluppo prodotti, fetta 4.1: i dati di un «crea task» con un nome.
               (s.kind === "createTask" && !!s.as && f.key.startsWith(`${s.as}.`)) ||
+              // Sviluppo prodotti, fetta 5: i dati della cartella Google.
+              (s.kind === "createDriveFolder" && f.key.startsWith("cartella.")) ||
               (s.kind === "wait" && "replyTo" in s.for && reply.has(f.key)),
           );
       if (!owner) {

@@ -41,6 +41,7 @@ import {
   readableProductPages,
 } from "./productDocs/reads";
 import { knownApiKeyUsers } from "./instance/apiKeys";
+import { milestoneDriveFolderOf } from "./drive/milestoneFolders";
 import { manualStartBlockFor } from "./instance/blocks";
 import { waitingBlockIn } from "./instance/queue";
 import { assigneeStatusOf } from "./admin/people";
@@ -341,7 +342,11 @@ export async function listMilestones(projectId?: string): Promise<Milestone[]> {
   const visible = visibleProjectIds(me);
   return state.milestones
     .filter((m) => visible.has(m.projectId) && (!projectId || m.projectId === projectId))
-    .map(copy);
+    // Sviluppo prodotti, fetta 5: la cartella Google del traguardo, derivata a lettura (come il server).
+    .map((m) => {
+      const driveFolder = milestoneDriveFolderOf(m.id);
+      return driveFolder ? { ...copy(m), driveFolder } : copy(m);
+    });
 }
 
 /**

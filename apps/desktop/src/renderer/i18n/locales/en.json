@@ -2493,7 +2493,48 @@
         "tasksError": "Couldn't load the tasks.",
         "loading": "Loading…",
         "changed": "{{who}} changed {{field}}",
-        "confirmedDraft": "{{who}} confirmed Claude's draft for {{field}}"
+        "confirmedDraft": "{{who}} confirmed Claude's draft for {{field}}",
+        "folder": {
+          "title": "Google folder",
+          "open": "Open on Google",
+          "move": "Move…",
+          "unlink": "Unlink",
+          "unlinked": "“{{name}}” unlinked: it stays linked to the project.",
+          "none": "No Google folder yet.",
+          "viaServiceAccount": "Created by the instance's service account in the project's parent folder.",
+          "create": "Create Google folder",
+          "creating": "Creating…",
+          "created": "Google folder “{{name}}” created.",
+          "createHint": "The instance's service account creates it in the project's parent folder, with the project's subfolders.",
+          "link": "Link a project folder…",
+          "linked": "“{{name}}” linked to this milestone.",
+          "moved": "“{{name}}” moved to {{milestone}}.",
+          "linkLabel": "A Google folder already linked to the project",
+          "noProjectFolders": "No Google folder is linked to the project yet: link one from the Drive.",
+          "choose": "Choose a folder",
+          "linkSubmit": "Link",
+          "cancel": "Cancel",
+          "moveLabel": "Move the folder to another milestone",
+          "noOtherMilestones": "The project has no other milestones.",
+          "chooseMilestone": "Choose a milestone",
+          "hasFolder": "{{name}} (already has a folder)",
+          "moveSubmit": "Move",
+          "errors": {
+            "failed": "It didn't go through. Try again.",
+            "forbidden": "You can no longer manage this project's Drive.",
+            "not_found": "This milestone or folder isn't available any more.",
+            "parent_not_set": "The project has no parent folder: set it in the project's Settings → Drive.",
+            "milestone_has_folder": "The milestone already has a folder.",
+            "creation_in_progress": "The folder is already being created: wait a moment.",
+            "google_failed": "Google didn't create the folder. Try again.",
+            "service_account_missing": "The instance has no Google service account: ask someone who manages integrations.",
+            "token_failed": "Google didn't accept the instance's service account: ask someone who manages integrations.",
+            "parent_missing": "The project's parent folder doesn't exist any more on Google.",
+            "parent_not_folder": "The project's parent folder isn't a folder.",
+            "parent_not_shared_drive": "The project's parent folder isn't in a shared drive.",
+            "parent_unreachable": "The service account can't reach the project's parent folder any more."
+          }
+        }
       }
     },
     "brief": {
@@ -3171,7 +3212,8 @@
       "archive": "Archive",
       "api-keys": "API keys",
       "task-types": "Task types",
-      "fields": "Fields"
+      "fields": "Fields",
+      "drive": "Drive"
     },
     "members": {
       "intro": "Who works on {{code}}, with which role, and what each person can do beyond it.",
@@ -3831,6 +3873,60 @@
       "done": "{{code}} is archived. Its members find it in Archived.",
       "openArchived": "Open Archived",
       "already": "Someone already archived {{code}}."
+    },
+    "drive": {
+      "intro": "Where the instance's service account creates {{project}}'s milestone folders, and which subfolders each one gets.",
+      "cancel": "Cancel",
+      "noServiceAccount": {
+        "title": "No Google service account.",
+        "body": "Milestone folders can’t be created until someone who manages integrations sets it in Admin → Google Workspace."
+      },
+      "parent": {
+        "title": "Parent folder",
+        "intro": "A folder in a shared drive where the service account is a “Content manager”. Each milestone folder is created inside it.",
+        "none": "No parent folder yet.",
+        "open": "Open on Google",
+        "change": "Change",
+        "remove": "Remove",
+        "linkLabel": "Link of the parent folder",
+        "linkHint": "Copy it from the address bar of the folder in Google Drive.",
+        "save": "Save",
+        "saved": "Parent folder saved.",
+        "removed": "Parent folder removed."
+      },
+      "subfolders": {
+        "title": "Subfolders",
+        "intro": "Created inside each milestone folder, one level only, at most {{max}}.",
+        "none": "No subfolders.",
+        "nameLabel": "Subfolder {{n}}",
+        "removeLabel": "Remove {{name}}",
+        "remove": "Remove",
+        "add": "Add subfolder",
+        "save": "Save subfolders",
+        "saved": "Subfolders saved.",
+        "atMax": "That’s the maximum: {{max}} subfolders.",
+        "errors": {
+          "too_many": "At most {{max}} subfolders.",
+          "empty_name": "Write a name, or remove this subfolder.",
+          "name_too_long": "At most 100 characters.",
+          "slash_in_name": "A name can’t contain “/”.",
+          "duplicate_name": "Another subfolder already has this name."
+        }
+      },
+      "errors": {
+        "load": "Couldn't load the Drive settings.",
+        "failed": "Couldn't save. Try again.",
+        "forbidden": "You can no longer change these settings.",
+        "not_found": "This project isn't available any more.",
+        "invalid_folder_link": "Paste the link of a Google Drive folder.",
+        "invalid_subfolders": "Check the subfolders.",
+        "service_account_missing": "The instance has no Google service account: ask someone who manages integrations.",
+        "token_failed": "Google didn't accept the instance's service account: ask someone who manages integrations.",
+        "parent_missing": "That folder doesn't exist any more on Google.",
+        "parent_not_folder": "That link isn't a folder.",
+        "parent_not_shared_drive": "The parent folder must be in a shared drive, not in someone’s My Drive.",
+        "parent_unreachable": "The service account can’t reach that folder: add it to the shared drive as “Content manager”."
+      }
     }
   },
   "export": {
@@ -7686,7 +7782,8 @@
       "findTask": "Find task",
       "askDecision": "Ask a decision",
       "recordDecision": "Record a decision",
-      "updateTask": "Update task"
+      "updateTask": "Update task",
+      "createDriveFolder": "Create Google folder"
     },
     "steps": {
       "createTask": "Create a task “{{title}}”",
@@ -7727,7 +7824,9 @@
       "noDeadline": "waits for the answer, with no deadline",
       "decidedBy": "decided by {{name}}",
       "changes_one": "{{count}} change",
-      "changes_other": "{{count}} changes"
+      "changes_other": "{{count}} changes",
+      "createDriveFolder": "Create the Google folder of {{milestone}}",
+      "byServiceAccount": "by the instance's service account"
     },
     "roles": {
       "project_lead": "Project Lead",
@@ -7752,7 +7851,8 @@
       "findTask": "finding a task",
       "askDecision": "a decision request",
       "recordDecision": "a decision log entry",
-      "updateTask": "a task update"
+      "updateTask": "a task update",
+      "createDriveFolder": "a Google folder"
     },
     "branch": {
       "yes": "If yes",
@@ -8123,7 +8223,11 @@
       "claudeNotHere": "Assigning to Claude from an automation isn't possible yet.",
       "blockedByOpen": "The task is blocked by {{task}}, which is still open.",
       "blockedByHidden": "The task is blocked by a task that is still open.",
-      "decisionWithdrawn": "The decision was withdrawn."
+      "decisionWithdrawn": "The decision was withdrawn.",
+      "driveFolder": "The milestone's Google folder wasn't created: {{error}}",
+      "driveFolder_would": "The milestone's Google folder wouldn't be created: {{error}}",
+      "driveManageLost": "Permission lost: the owner no longer manages the project's Drive.",
+      "driveManageLost_would": "The owner doesn't manage the project's Drive: the step would fail."
     },
     "created": {
       "task_one": "{{count}} task",
@@ -8335,7 +8439,9 @@
       "decided": "{{who}} decided “{{answer}}”",
       "decisionWithdrawn": "The decision was withdrawn",
       "recordedDecision": "Recorded the decision “{{title}}”",
-      "updatedTask": "Updated task"
+      "updatedTask": "Updated task",
+      "driveFolder": "Google folder “{{name}}”",
+      "openOnGoogle": "Open on Google"
     },
     "notVisible": {
       "automation": "This automation doesn't exist or you can't see it.",
@@ -8642,7 +8748,8 @@
         "findTask": "Find a task",
         "askDecision": "Ask for a decision",
         "recordDecision": "Record a decision",
-        "updateTask": "Update a task"
+        "updateTask": "Update a task",
+        "createDriveFolder": "Create a Google folder"
       },
       "kindBody": {
         "createTask": "A task for a person, a department or a role",
@@ -8659,7 +8766,8 @@
         "findTask": "The first task in a milestone, of a type",
         "askDecision": "Someone decides; the run waits for the answer",
         "recordDecision": "An entry in the project decision log",
-        "updateTask": "Status, assignee, dates or fields of a task"
+        "updateTask": "Status, assignee, dates or fields of a task",
+        "createDriveFolder": "The milestone's folder, with the project's subfolders"
       },
       "lane": {
         "if": "If {{when}}",
@@ -8699,7 +8807,8 @@
         "fromStep": {
           "claude": "Step {{n}} · Claude",
           "wait": "Step {{n}} · Wait for a reply",
-          "createTask": "Step {{n}} · Create a task"
+          "createTask": "Step {{n}} · Create a task",
+          "createDriveFolder": "Step {{n}} · Google folder"
         },
         "other": "Other data",
         "tokenTitle": "{{type}}",
@@ -8741,7 +8850,8 @@
         "decision": "Incomplete: write the decision",
         "changes": "Incomplete: choose at least one thing to change",
         "whoDecides": "Incomplete: choose who decides",
-        "whoRoleDecides": "A general automation has no project: choose a person to decide"
+        "whoRoleDecides": "A general automation has no project: choose a person to decide",
+        "milestoneKey": "Incomplete: choose the milestone"
       },
       "short": {
         "incomplete": "Incomplete",
@@ -8914,6 +9024,12 @@
           "assigneeKind": "Assignee: unchanged or a new one",
           "change": "Change",
           "updateNote": "Empty fields stay as they are. A task blocked by an open one can't be closed."
+        },
+        "driveFolder": {
+          "milestone": "Milestone",
+          "chooseMilestone": "Choose the milestone",
+          "note": "The instance's service account creates it in the project's parent folder (Settings → Drive), named after the milestone, with the project's subfolders. If the milestone already has a folder, the step uses that one.",
+          "outputs": "The next steps can use the folder's link and name."
         }
       },
       "where": {
@@ -9197,7 +9313,8 @@
         "notFound": "would find no task",
         "decisionAsked": "would ask, then wait",
         "decisionRecorded": "would record the decision",
-        "taskUpdated": "would update the task"
+        "taskUpdated": "would update the task",
+        "driveFolder": "Would create the folder “{{name}}”"
       },
       "rounds": {
         "of": "Round {{n}} of {{total}}",
@@ -9442,7 +9559,8 @@
         "findTask": "Find a task?",
         "askDecision": "Ask {{name}} for a decision?",
         "recordDecision": "Record this decision?",
-        "updateTask": "Update this task?"
+        "updateTask": "Update this task?",
+        "createDriveFolder": "Create this Google folder?"
       },
       "project": "Project",
       "whichProjectNoClient": "Which project should this run work in?",
@@ -9476,9 +9594,24 @@
       "taskStart": "Task start",
       "taskDue": "Task due date",
       "milestoneId": "Milestone id",
-      "milestoneDate": "Milestone date"
+      "milestoneDate": "Milestone date",
+      "folderUrl": "Folder link",
+      "folderName": "Folder name"
     },
-    "createdByClaude": "Created by Claude on behalf of {{name}}"
+    "createdByClaude": "Created by Claude on behalf of {{name}}",
+    "driveErrors": {
+      "service_account_missing": "the instance has no Google service account.",
+      "token_failed": "Google didn't accept the instance's service account.",
+      "parent_not_set": "the project has no parent folder (Settings → Drive).",
+      "parent_missing": "the project's parent folder doesn't exist any more.",
+      "parent_not_folder": "the project's parent folder isn't a folder.",
+      "parent_not_shared_drive": "the project's parent folder isn't in a shared drive.",
+      "parent_unreachable": "the service account can't reach the project's parent folder.",
+      "creation_in_progress": "the folder was already being created.",
+      "google_failed": "Google didn't create it.",
+      "milestone_not_found": "the milestone doesn't exist, or isn't in this project.",
+      "other": "something went wrong."
+    }
   },
   "alerts": {
     "title": "Notifications",
@@ -12350,6 +12483,39 @@
         "done": "{{name}} deleted.",
         "inUseTitle_one": "{{name}} still has {{count}} connected mailbox",
         "inUseTitle_other": "{{name}} still has {{count}} connected mailboxes"
+      },
+      "serviceAccount": {
+        "title": "Service account",
+        "intro": "Stubwise uses the instance's Google service account to create each milestone's folder in a shared drive, with the subfolders the project asks for. Nobody's mailbox is involved.",
+        "set": "Set key…",
+        "replace": "Replace key…",
+        "remove": "Remove…",
+        "loadError": "Couldn't load the service account.",
+        "empty": "No service account yet: milestone folders can’t be created.",
+        "configuredOn": "Set on {{date}}",
+        "configuredBy": "by {{name}}",
+        "howCreate": "Create a service account in Google Cloud, give it a JSON key, and paste the key here.",
+        "howShare": "In Google Drive, add its email to the shared drive as “Content manager”.",
+        "howParent": "In each project's Settings → Drive, paste the link of the parent folder in that shared drive.",
+        "noDelegation": "No domain-wide delegation: the service account only sees the shared drives it’s a member of.",
+        "errors": {
+          "empty": "Paste the JSON key.",
+          "invalid_key": "This isn't the JSON key of a Google service account.",
+          "token_failed": "Google didn't accept this key: check that it's still active."
+        },
+        "setAction": "set the Google service account",
+        "removeAction": "remove the Google service account",
+        "saved": "Service account {{email}} set.",
+        "removed": "Service account removed.",
+        "setTitle": "Set the service account key",
+        "replaceTitle": "Replace the service account key",
+        "save": "Save key",
+        "keyLabel": "JSON key",
+        "keyPlaceholder": "{ \"type\": \"service_account\", … }",
+        "keyHint": "Stubwise keeps it encrypted and never shows it again: only the account's email stays visible.",
+        "removeTitle": "Remove the service account?",
+        "removeSubmit": "Remove",
+        "removeBody": "Without {{email}}, Stubwise can’t create milestone folders or read the ones it created. The folders stay on Google."
       }
     },
     "storage": {

@@ -139,6 +139,13 @@ export interface SimWorld extends PlanWorld {
    * server non porta le task): la prova non le cerca e dice «nessuna».
    */
   findTasks?(owner: string, plan: FindPlan): FoundTask[];
+  /**
+   * Sviluppo prodotti, fetta 5: «crea cartella Google» nella prova, coi
+   * controlli dell'esecutore e senza creare niente (`cartella.url` e
+   * `cartella.nome` finti). Assente (la build app): la prova dice che la
+   * cartella nascerebbe, con un link e un nome segnaposto.
+   */
+  driveFolder?(owner: string, projectId: string | null, milestoneId: string): { ok: true; url: string; nome: string } | { ok: false; outcome: EffectOutcome };
   /** Solo il prototipo: i passi fuori dalla fetta 1. */
   /** Ognuno c'è dove la build offre il suo passo (nella build app, dalla F2, l'email). */
   outside?: {
@@ -152,7 +159,7 @@ export interface SimWorld extends PlanWorld {
 
 const copy = <T>(x: T): T => structuredClone(x);
 /** Sviluppo prodotti, fetta 4.2: i passi senza un'anteprima a sé (`plan42`). */
-const FOUR_TWO = new Set(["findTask", "askDecision", "recordDecision", "updateTask"]);
+const FOUR_TWO = new Set(["findTask", "askDecision", "recordDecision", "updateTask", "createDriveFolder"]);
 const invalid = (what: string) => new Error(`invalid: ${what}`);
 
 export function createSimulator(w: SimWorld) {
@@ -305,6 +312,13 @@ export function createSimulator(w: SimWorld) {
       case "updateTask": {
         const p = planUpdateTask(w, eff, a, owner);
         return p.ok ? ok(p.plan.reason) : { ok: false, input: p.outcome.input };
+      }
+      // Sviluppo prodotti, fetta 5: la cartella non nasce; i suoi dati finti per i passi dopo.
+      case "createDriveFolder": {
+        const milestoneId = (eff.args as { milestoneId?: string }).milestoneId ?? "";
+        if (!w.driveFolder) return ok(undefined, { url: "https://drive.google.com/drive/folders/…", nome: "…" });
+        const r = w.driveFolder(owner, a.projectId, milestoneId);
+        return r.ok ? ok(undefined, { url: r.url, nome: r.nome }) : { ok: false, input: r.outcome.input };
       }
     }
     throw invalid("step");
