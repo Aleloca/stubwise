@@ -52,7 +52,7 @@ Dell'orchestratore (18 dic 2026):
 - **Aggiunte**: hook su WebFetch fail-closed con tutti gli indirizzi risolti
   (v4 e v6) e il rebinding dichiarato come rischio residuo; tetti a
   `summary`, `note` e titoli delle fonti, solo URL `http(s)`; il commento
-  finale mostra fonti e testi come non fidati; migrazioni 0276 e 0277 con il
+  finale mostra fonti e testi come non fidati; migrazioni 0279 e 0280 con il
   ricontrollo finale dopo l'unione di main; golden a tre scenari, 3 corse,
   solo dopo il via.
 
@@ -377,8 +377,8 @@ campo (sopra). Un lavoro in corso → `job_in_flight` (oggi).
 
 - `AI_OPERATIONS` += `task_analysis` (con l'etichetta della pagina Utilizzo e
   il gruppo «Lavoro sulle task» accanto a `fix_plan`/`fix_execute`); il CHECK
-  di `ai_model_settings` (0276).
-- `agent_run_phase` += `analysis` (0277, statement a sé).
+  di `ai_model_settings` (0279).
+- `agent_run_phase` += `analysis` (0280, statement a sé).
 - `TrackingAgentRunner`: `usage: { operation: "task_analysis", projectId,
   jobId, phase: "analysis" }`, `record: true` (nessun writer storico qui).
 - Il budget mensile vale come per un fix (sopra).
@@ -431,11 +431,11 @@ punto di contatto sono le migrazioni (lui 0278).
 
 ### Migrazioni
 
-Ramo: 0276 e 0277 (stubwise-54, fetta 7: 0278; l'ordine di merge lo decide
+Ramo: 0279 e 0280 (stubwise-54, fetta 7: 0278; l'ordine di merge lo decide
 46, e chi mergia per SECONDO rinumera e dà `when` maggiori di tutto ciò che è
 in main, passo 15).
 
-- **0276_task_analysis** (additiva):
+- **0279_task_analysis** (additiva):
   - `project_task_types.claude_work text not null default 'code'` + CHECK
     (`'code'`, `'analysis'`);
   - `project_task_types.claude_instructions text` + CHECK (`char_length ≤
@@ -445,7 +445,7 @@ in main, passo 15).
   - `ai_jobs.work_kind text not null default 'code'` + CHECK;
   - il CHECK di `ai_model_settings` (e di `agent_runs.operation` se c'è) con
     `task_analysis`.
-- **0277_analysis_phase**: `ALTER TYPE agent_run_phase ADD VALUE 'analysis'`
+- **0280_analysis_phase**: `ALTER TYPE agent_run_phase ADD VALUE 'analysis'`
   da sola (il valore non si usa nello stesso batch).
 
 Rollback: le immagini vecchie ignorano le colonne nuove (additive). NON
@@ -540,8 +540,8 @@ golden di CLAUDE.md (la scrive 46).
 Ogni passo: test del file toccato per intero, lint dei file toccati, commit
 con percorsi espliciti, push. Il giro completo resta di 46.
 
-1. **Migrazioni 0276 e 0277** + `schema.ts` + test di migrazione
-   (`packages/db/src/migration-0276.test.ts`: default, CHECK, al più un «chi
+1. **Migrazioni 0279 e 0280** + `schema.ts` + test di migrazione
+   (`packages/db/src/migration-0279.test.ts`: default, CHECK, al più un «chi
    rivede», `ADD VALUE` dopo).
 2. **Shared**: `projectTaskTypeSchema` (+ `claudeWork`, `claudeInstructions`,
    `reviewer`, con `.default()` e il test senza i campi), body di POST/PATCH;
@@ -592,7 +592,7 @@ con percorsi espliciti, push. Il giro completo resta di 46.
     `web_search_unavailable`.
 14. **Golden** `task-analysis` (3 scenari × 3 corse), solo dopo il via.
 15. **Dopo l'unione di main**: ricontrollo della numerazione delle migrazioni
-    e del `when` (maggiore di tutto ciò che è in main), rinumerando se la 0276
+    e del `when` (maggiore di tutto ciò che è in main), rinumerando se la 0279
     di stubwise-54 è entrata prima; rigenerare `changes.json` con
     `pnpm api:snapshot`, mai a mano.
 
@@ -618,7 +618,7 @@ fetta 4b»:
 
 - **Lo stato `completed`** (decisione di 46, A): `ai_job_status` non aveva uno
   stato «riuscito senza PR»; il piano diceva «job → done». `completed` è
-  terminale e riuscito; nella 0277 (statement a sé, nessun default né seed);
+  terminale e riuscito; nella 0280 (statement a sé, nessun default né seed);
   le liste terminali in SQL e TS controllate a una a una (nessuna lista per
   esclusione lo rende vivo); rollback con la query `completed → skipped`.
 - **La fine sta nel worker** (approvata da 46): `apps/worker/src/analysis/finish.ts`

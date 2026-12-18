@@ -1,5 +1,21 @@
 import { and, eq, isNotNull } from "drizzle-orm";
-import { backlogItems, comments, docPageCodes, docPages, issueWebhookRenderToken, productPages, projects, releaseNotesWritten, releases, tickets, type Db } from "@stubwise/db";
+import {
+  backlogItems,
+  comments,
+  decisionRequests,
+  docPageCodes,
+  docPages,
+  issueWebhookRenderToken,
+  milestones,
+  productPages,
+  projectClients,
+  projectDecisions,
+  projects,
+  releaseNotesWritten,
+  releases,
+  tickets,
+  type Db,
+} from "@stubwise/db";
 import { DATA_EVENT_CATALOG, type DataEventType } from "@stubwise/shared";
 
 /**
@@ -65,6 +81,21 @@ export async function renderPath(db: Db, event: RenderableEvent): Promise<string
       return str(p.code) ? `/api/releases/${seg(str(p.code)!)}` : null;
     case "release.note_published":
       return str(p.id) ? `/api/release-notes/${seg(str(p.id)!)}` : null;
+    // Sviluppo prodotti, fetta 7 (0278).
+    case "milestone.created":
+    case "milestone.updated":
+      return str(p.id) ? `/api/milestones/${seg(str(p.id)!)}` : null;
+    case "decision_request.created":
+    case "decision_request.answered":
+    case "decision_request.withdrawn":
+      return str(p.id) ? `/api/decisions/${seg(str(p.id)!)}` : null;
+    case "decision.recorded":
+    case "decision.updated":
+      return str(p.id) && str(p.projectId) ? `/api/projects/${seg(str(p.projectId)!)}/decisions/${seg(str(p.id)!)}` : null;
+    case "company.created":
+    case "company.updated":
+    case "company.archived":
+      return str(p.id) && str(p.projectId) ? `/api/projects/${seg(str(p.projectId)!)}/clients/${seg(str(p.id)!)}` : null;
     default:
       return null;
   }
@@ -90,6 +121,14 @@ async function objectExists(db: Db, event: RenderableEvent): Promise<boolean> {
       return event.type === "release.created"
         ? one(db.select({ id: releases.id }).from(releases).where(eq(releases.id, id)))
         : one(db.select({ id: releaseNotesWritten.id }).from(releaseNotesWritten).where(eq(releaseNotesWritten.id, id)));
+    case "milestones":
+      return one(db.select({ id: milestones.id }).from(milestones).where(eq(milestones.id, id)));
+    case "decisions":
+      return event.type.startsWith("decision_request.")
+        ? one(db.select({ id: decisionRequests.id }).from(decisionRequests).where(eq(decisionRequests.id, id)))
+        : one(db.select({ id: projectDecisions.id }).from(projectDecisions).where(eq(projectDecisions.id, id)));
+    case "companies":
+      return one(db.select({ id: projectClients.id }).from(projectClients).where(eq(projectClients.id, id)));
     default:
       return false;
   }

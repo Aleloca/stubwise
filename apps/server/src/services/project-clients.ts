@@ -143,6 +143,16 @@ export async function listProjectClients(
 }
 
 /**
+ * Un'azienda del progetto, archiviata compresa (Sviluppo prodotti, fetta 7: la
+ * resa dei webhook `company.*`); i contatti solo a chi gestisce, come l'elenco.
+ */
+export async function getProjectClient(db: Db, permissions: ReadonlySet<string>, projectId: string, clientId: string): Promise<ProjectClient | null> {
+  const rows = await db.select().from(projectClients).where(and(eq(projectClients.projectId, projectId), eq(projectClients.id, clientId)));
+  if (rows.length === 0) return null;
+  return (await views(db, rows, canManage(permissions)))[0] ?? null;
+}
+
+/**
  * La cartella radice del ruolo («Clienti», «Fornitori», «Partner») viva alla
  * radice del Drive (senza maiuscole), creata se non c'è. Sotto il lock del Drive.
  */

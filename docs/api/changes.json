@@ -2044,7 +2044,57 @@
     "changes": [
       {
         "kind": "added",
+        "where": "GET /api/decisions param:query:projectId"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/decisions/{}"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/bulk"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/clients/{}"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/decisions param:query:before"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/decisions/{}"
+      }
+    ],
+    "date": "2026-12-18",
+    "note": "Product development, slice 7 (reading a whole project for external apps). New: GET /api/projects/{projectId}/bulk reads a project in a few pages (definitions, companies, milestones with custom fields and Google folder, decision requests, tasks by number with an opaque cursor); GET /api/decisions/{id}, GET /api/projects/{projectId}/decisions/{decisionId} and GET /api/projects/{projectId}/clients/{clientId} read one object (they also render the new webhook events); projectId filter on GET /api/decisions; before=<id of the last entry> pages the decision log. Webhooks of API keys get new events: milestone.created/updated/deleted, decision_request.created/answered/withdrawn, decision.recorded/updated, company.created/updated/archived (companies are the API's clients/clientId), and task.updated with changes [\"links\"]. All additive."
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "where": "GET /api/automations/{}/test/client-project 200:project.analysisTaskTypeIds"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/automations/{}/test/client-project 200:project.ownerCan.startRuns"
+      },
+      {
+        "kind": "added",
         "where": "GET /api/milestones/{}/fields/drafts 200:drafts[].meta.provider"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/bulk 200:first.taskTypes[].claudeInstructions"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/bulk 200:first.taskTypes[].claudeWork"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/bulk 200:first.taskTypes[].reviewer"
       },
       {
         "kind": "added",
@@ -2065,6 +2115,14 @@
       {
         "kind": "added",
         "where": "GET /api/tasks/{}/fields/drafts 200:drafts[].meta.provider"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tasks/{}/work 200:runs[].workKind"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/tickets/{}/jobs 200:[].status=enum:\"completed\""
       },
       {
         "kind": "added",
@@ -2132,6 +2190,14 @@
       },
       {
         "kind": "added",
+        "where": "POST /api/tasks/{}/cancel-run 200:runs[].workKind"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/tasks/{}/cancel-run 202:runs[].workKind"
+      },
+      {
+        "kind": "added",
         "where": "PUT /api/projects/{}/task-types/order 200:items[].claudeInstructions"
       },
       {
@@ -2141,30 +2207,6 @@
       {
         "kind": "added",
         "where": "PUT /api/projects/{}/task-types/order 200:items[].reviewer"
-      },
-      {
-        "kind": "added",
-        "where": "GET /api/tasks/{}/work 200:runs[].workKind"
-      },
-      {
-        "kind": "added",
-        "where": "POST /api/tasks/{}/cancel-run 200:runs[].workKind"
-      },
-      {
-        "kind": "added",
-        "where": "POST /api/tasks/{}/cancel-run 202:runs[].workKind"
-      },
-      {
-        "kind": "added",
-        "where": "GET /api/tickets/{}/jobs 200:[].status=enum:\"completed\""
-      },
-      {
-        "kind": "added",
-        "where": "GET /api/automations/{}/test/client-project 200:project.analysisTaskTypeIds"
-      },
-      {
-        "kind": "added",
-        "where": "GET /api/automations/{}/test/client-project 200:project.ownerCan.startRuns"
       }
     ],
     "date": "2026-12-18",

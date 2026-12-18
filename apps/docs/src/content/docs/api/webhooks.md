@@ -28,6 +28,17 @@ the key's page in the app.
 | `product_page.deleted` | A product doc page is deleted | `{ id, title }` |
 | `release.created` | A release is recorded (a merged PR or a push) | `GET /api/releases/:code` |
 | `release.note_published` | The release note of a release is written | `GET /api/release-notes/:id` |
+| `milestone.created` | A milestone is created | `GET /api/milestones/:id` |
+| `milestone.updated` | A public field of a milestone changes, one of its custom field values changes (`customFields`), or its Google folder is linked, renamed or unlinked (`driveFolder`) | `GET /api/milestones/:id` |
+| `milestone.deleted` | A milestone is deleted | `{ id, projectId, name }` |
+| `decision_request.created` | Someone is asked for a decision on a task | `GET /api/decisions/:id` |
+| `decision_request.answered` | The decision request is answered | `GET /api/decisions/:id` |
+| `decision_request.withdrawn` | The decision request is withdrawn | `GET /api/decisions/:id` |
+| `decision.recorded` | An entry is written in the project's decision log | `GET /api/projects/:projectId/decisions/:decisionId` |
+| `decision.updated` | A decision log entry is corrected, or superseded by another (`supersededById`) | `GET /api/projects/:projectId/decisions/:decisionId` |
+| `company.created` | A company is added to the project | `GET /api/projects/:projectId/clients/:clientId` |
+| `company.updated` | A company's name, roles, owner or folder changes, or it is restored | `GET /api/projects/:projectId/clients/:clientId` |
+| `company.archived` | A company is archived (it still exists: `data` has `archivedAt`) | `GET /api/projects/:projectId/clients/:clientId` |
 | `webhook.ping` | You press "Test" on the webhook | `{ webhookId }` |
 
 `data` is built **when the event is delivered**, by calling the `GET` route as
@@ -35,6 +46,20 @@ the key: it has the same shape as the API, and it only contains what the key
 can read at that moment. Deleted objects carry a small snapshot taken when
 they were deleted. Updates that change nothing public (a page view, a counter)
 send nothing.
+
+`company.*` events are about the project's companies (clients, suppliers,
+partners), which the API calls `clients` and `clientId`. A change to a
+company's **contacts** sends no event: contacts are visible only to people who
+manage the project. A read-only key (the Viewer role) gets `contacts: null`;
+they can be read only with the token of a person who manages the project.
+
+Adding or removing a link between two tasks (parent, "blocked by", related)
+sends a `task.updated` with `changes: ["links"]` to **both** tasks (a task's
+`links` lists the links it starts; for the other task, what changed is what
+points to it, such as its `blockedBy`). When a
+blocking task is closed or reopened, the tasks it blocks get **no** event of
+their own: their `blockedBy` is computed when you read them, so work it out
+from `links` and the statuses you already have, or read the task again.
 
 Documentation events need `docs.view` in the project. If the key loses access
 to a project (removed from its scope, lower role, revoked), pending deliveries
@@ -60,8 +85,22 @@ Stubwise sends a `POST` with `content-type: application/json` and this body:
 - `changes` is present on `*.updated` events: the API fields that changed. If
   the same object changes again before the first delivery is sent, the two
   sets of changes are merged into one delivery.
+- One change in Stubwise is **one event per object**: if a single operation
+  touches the same object several times (a task and its links created
+  together, several custom fields saved at once), you get one event, with the
+  `changes` merged; an object created in that operation gets only its
+  `*.created` (`decision.recorded` for the decision log). This holds also for a
+  webhook subscribed **only** to `*.updated`: it does not get the changes made
+  in the operation that created the object. If you want every change,
+  subscribe to the creations too.
 - The order of events is **not guaranteed**.
 - New event types and new fields may appear: ignore what you don't know.
+- People you can't see appear as placeholders (`hidden-1`, `hidden-2`…)
+  instead of their id, with no name. A placeholder is **not an identity**: it
+  holds only inside one response, and every webhook delivery (and every page
+  of the [bulk read](/docs/api/bulk/)) starts again from `hidden-1`. Don't
+  store it and don't compare it across responses: show it as "someone you
+  can't see".
 
 Headers:
 

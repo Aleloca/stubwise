@@ -218,6 +218,7 @@ export default defineConfig({
             { label: "Overview", slug: "api" },
             { label: "API keys", slug: "api/keys" },
             { label: "Sign in with Stubwise", slug: "api/sign-in" },
+            { label: "Reading a whole project", slug: "api/bulk" },
             { label: "Compatibility", slug: "api/compatibility" },
             { label: "Errors", slug: "api/errors" },
             { label: "Examples", slug: "api/examples" },

@@ -35,6 +35,10 @@ const PROBES: readonly [phrase: string, action: string][] = [
   ["conferma le bozze dei campi personalizzati di una task", "tasks.fields.confirm"],
   ["scrivi i valori dei campi personalizzati di un traguardo", "milestones.fields.set"],
   ["la storia di un traguardo", "milestones.activity"],
+  // Sviluppo prodotti, fetta 7: la lettura in blocco e le GET di resa.
+  ["leggi tutto il progetto in blocco", "projects.bulk"],
+  ["read the whole project in bulk", "projects.bulk"],
+  ["una richiesta di decisione per id", "decisions.get"],
   ["elenca le chiavi API", "apiKeys.list"],
   ["revoca una chiave API", "apiKeys.revoke"],
   ["webhook di una chiave API", "apiKeys.webhooks"],

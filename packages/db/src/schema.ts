@@ -209,7 +209,7 @@ export const agentRunPhase = pgEnum("agent_run_phase", [
   // Lotto 9, voce 2 (a), 0235: il progetto di un appuntamento con più
   // candidati (operazione `mail_classify`, fuori dal tetto della posta).
   "calendar_classify",
-  // Sviluppo prodotti, fetta 4b, 0277: il lavoro di analisi su una task senza codice.
+  // Sviluppo prodotti, fetta 4b, 0280: il lavoro di analisi su una task senza codice.
   "analysis",
 ]);
 
@@ -1668,7 +1668,7 @@ export const aiJobs = pgTable(
     //  "fix"    → salta il triage, va al fix (può ri-fermarsi sul gate del piano);
     //  "execute"→ salta triage E pianificazione, esegue usando plan_text.
     resumeMode: resumeMode("resume_mode"),
-    /** Sviluppo prodotti, fetta 4b (0276): la strada del lavoro, decisa da `startRun` dal tipo della task. */
+    /** Sviluppo prodotti, fetta 4b (0279): la strada del lavoro, decisa da `startRun` dal tipo della task. */
     workKind: text("work_kind").$type<"code" | "analysis">().notNull().default("code"),
     // Piano prodotto dalla fase di pianificazione, persistito tra il parcheggio
     // in awaiting_plan_approval e la ripresa in esecuzione (resume_mode="execute").
@@ -4932,6 +4932,8 @@ export const dataEvents = pgTable(
   (table) => [
     index("data_events_pending_idx").on(table.occurredAt).where(sql`${table.dispatchedAt} is null`),
     index("data_events_dispatched_idx").on(table.dispatchedAt).where(sql`${table.dispatchedAt} is not null`),
+    // 0278 (sviluppo prodotti, fetta 7): la coalescenza per oggetto e transazione.
+    index("data_events_pending_object_idx").on(table.objectId, table.txid).where(sql`${table.dispatchedAt} is null`),
   ],
 );
 
@@ -7735,7 +7737,7 @@ export const projectTaskTypes = pgTable(
     createdByUserId: uuid("created_by_user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-    /** Sviluppo prodotti, fetta 4b (0276): la strada del lavoro di Claude su una task di questo tipo. */
+    /** Sviluppo prodotti, fetta 4b (0279): la strada del lavoro di Claude su una task di questo tipo. */
     claudeWork: text("claude_work").$type<"code" | "analysis">().notNull().default("code"),
     /** Le istruzioni per Claude (cosa cercare, quanti concorrenti…), ≤ 4000 caratteri; null = nessuna. */
     claudeInstructions: text("claude_instructions"),

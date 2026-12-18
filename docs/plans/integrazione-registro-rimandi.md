@@ -2518,6 +2518,40 @@ sono fatte: il design è chiuso. Da qui:
 - **Le conseguenze di una voce del registro nel prototipo** *(S)*: la voce di
   un'automazione le porta, quelle scritte a mano no (il modulo non le chiede).
 
+## Sviluppo prodotti, fetta 7 — API e webhook per l'app esterna (18 dic 2026, `docs/plans/2026-12-18-sviluppo-prodotti-7-api-plan.md`)
+
+- **Webhook sulle app OAuth** *(M, maintainer, P1)*: oggi l'app esterna li
+  riceve con una CHIAVE API di sola lettura (ruolo Viewer, solo il suo
+  progetto) e agisce come la persona col token. Un webhook dell'app vuole
+  un'identità per il filtro dei permessi all'invio (un'app non è una persona):
+  è una fetta a sé.
+- **Eventi per il `blockedBy` derivato** *(M, D-T4)*: chiudere o riaprire un
+  bloccante non pubblica niente sulle task bloccate e sui loro discendenti;
+  l'app lo ricalcola da `links` e dagli stati. Pubblicarli vorrebbe una
+  cascata nel trigger dello stato.
+- **Eventi per i contatti delle aziende** *(S, D-T8)*: niente evento, perché li
+  vede solo chi gestisce il progetto; l'app li rilegge quando le servono.
+- **Una task nasce senza date** *(S)*: `POST /api/tasks` non accetta
+  `startDate` né `dueDate`; serve una PATCH dopo (due eventi: `task.created` e
+  `task.updated`). Additivo quando servirà.
+- **Il cursore del registro con `decidedAt` corretto** *(S)*: il keyset segue
+  l'ordine dell'elenco (`decided_at`, `id`); una voce a cui si corregge la data
+  mentre si sfoglia può cambiare pagina. L'app la riceve comunque con
+  `decision.updated`. Allo stesso modo una voce creata durante lo sfoglio con un
+  `decidedAt` nel passato può finire dietro il cursore: la copre «webhook
+  prima, poi lettura» (`decision.recorded`).
+- **Segnaposto stabili delle persone** *(M, review della #229)*: `hidden-N`
+  vale dentro una risposta; ogni pagina della lettura in blocco e ogni resa di
+  un webhook ricomincia da `hidden-1`. Un segnaposto stabile per chi guarda
+  permetterebbe all'app di riconoscere la stessa persona nascosta fra pagine.
+- **Un cursore su `GET /api/decisions`** *(S, review della #229)*: l'elenco dà
+  al più 500 richieste, la lettura in blocco 2000 con `truncated`; oltre non
+  c'è strada.
+- **`companies[].responsibleUserId` e `project.memberIds` in chiaro** *(S,
+  review della #229)*: nella lettura in blocco restano come nelle loro rotte
+  singole (non sono una regressione); vanno allineate alla maschera delle task
+  in una fetta a sé.
+
 ## Sviluppo prodotti, fetta 4b — Claude su task senza codice (18 dic 2026, `docs/plans/2026-12-18-sviluppo-prodotti-4b-analisi-plan.md`)
 
 - **Fornitore di ricerca a pagamento** *(M, P6)*: una fetta a sé, con un

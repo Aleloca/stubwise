@@ -10463,6 +10463,72 @@ deploy o di un rollback che la tocca.
     restano e sono ignorate;
   - le cartelle create su Google restano: Stubwise non cancella mai su Google.
 
+- **«Sviluppo prodotti, fetta 7: API e webhook per l'app esterna» (18 dic 2026)**:
+  Design §I di `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, piano
+  `docs/plans/2026-12-18-sviluppo-prodotti-7-api-plan.md`, regole
+  `docs/invariants/api-webhooks.md`, `public-api.md`, `oauth.md`.
+  Cosa cambia:
+  - **Eventi nuovi per i webhook delle chiavi**: `milestone.created/updated/deleted`
+    (anche valori dei campi e cartella del traguardo), `task.updated` con
+    `changes: ["links"]` (legami fra task), `decision_request.created/answered/withdrawn`,
+    `decision.recorded/updated`, `company.created/updated/archived`. Un evento
+    per oggetto e transazione. Nessun evento per i contatti delle aziende né
+    per il `blockedBy` derivato.
+  - **Rotte nuove**: `GET /api/projects/:projectId/bulk` (la lettura in blocco),
+    `GET /api/decisions/:id`, `GET /api/projects/:projectId/decisions/:decisionId`,
+    `GET /api/projects/:projectId/clients/:clientId`; `?projectId=` su
+    `GET /api/decisions`, `?before=<id>` sul registro decisioni. Tutto additivo
+    (`docs/api/changes.json`). Nessun changeset: l'MCP le trova dal catalogo.
+  - Il desktop: i tre gruppi di eventi nuovi nella pagina dei webhook di una
+    chiave.
+
+  **Migrazione 0278** (additiva): il CHECK `data_events_type_chk` allargato,
+  la funzione `data_publish_coalesced`, i trigger su `milestones`,
+  `ticket_links` (per istruzione), `decision_requests`, `project_decisions`,
+  `project_clients`, `drive_folder_links` e il ramo dei traguardi di
+  `custom_field_values_data_event`; l'indice `data_events_pending_object_idx`.
+  I trigger non scrivono nulla finché nessun webhook acceso vuole i tipi nuovi.
+  Nessuna env nuova.
+
+  **Ordine**:
+  1. backup del DB;
+  2. **`server`**, healthy e con la 0278 applicata:
+     `select count(*) from pg_proc where proname = 'data_publish_coalesced';`
+     deve dare 1;
+  3. SUBITO il **`worker`**: uno vecchio non sa rendere i tipi nuovi (le loro
+     consegne restano `pending` e si ritentano, senza perdite, ma finché il
+     worker non è nuovo non partono);
+  4. **`caddy`** (i gruppi nuovi nella pagina dei webhook).
+
+  **Dopo il deploy**: per l'app esterna, l'admin crea una chiave di sola
+  lettura (ruolo Viewer, solo il progetto dell'app) con un webhook sui tipi
+  che servono; il giro è nella guida (`/guide/api/bulk/`).
+
+  **Rollback**:
+  - caddy da solo: sicuro;
+  - **server vecchio NON sicuro finché un webhook ha un tipo nuovo in
+    `events`**: il server vecchio non conosce quei valori e va in 500 sulle
+    risposte dei webhook delle chiavi. Prima della discesa:
+    ```sql
+    select w.id, w.name, w.events from api_key_webhooks w
+    where w.events && array['milestone.created','milestone.updated','milestone.deleted',
+      'decision_request.created','decision_request.answered','decision_request.withdrawn',
+      'decision.recorded','decision.updated','company.created','company.updated','company.archived']::text[];
+    ```
+    Pulizia, in quest'ordine: (1) togliere i tipi nuovi da `events`; un
+    webhook che resterebbe senza eventi (`cardinality >= 1`) si spegne
+    (`enabled = false`) invece; (2) cancellare le consegne mai inviate di quei
+    tipi (`delete from api_key_webhook_deliveries where status = 'pending' and event_type in (…)`)
+    e gli eventi non smistati (`delete from data_events where dispatched_at is null and type in (…)`);
+    (3) scendere col worker; (4) server e caddy insieme.
+  - La 0278 può restare: col server vecchio i trigger non scrivono nulla
+    (nessun webhook vuole i tipi nuovi) e il CHECK più largo è innocuo. I
+    `task.updated` `["links"]` restano: `links` è un valore nuovo di `changes`,
+    non un tipo, e non blocca la discesa.
+  - Per tornare al DB di prima (facoltativo, dopo la pulizia):
+    `drop trigger milestones_data_event on milestones; drop trigger ticket_links_data_event_ins on ticket_links; drop trigger ticket_links_data_event_upd on ticket_links; drop trigger ticket_links_data_event_del on ticket_links; drop trigger decision_requests_data_event on decision_requests; drop trigger project_decisions_data_event on project_decisions; drop trigger project_clients_data_event on project_clients; drop trigger drive_folder_links_milestone_data_event on drive_folder_links;`
+    poi la `custom_field_values_data_event` della 0268 e il CHECK della 0260.
+
 - **«Sviluppo prodotti, fetta 4b: Claude su task senza codice» (18 dic 2026)**:
   Design §J di `docs/plans/2026-12-14-sviluppo-prodotti-design.md`, piano
   `docs/plans/2026-12-18-sviluppo-prodotti-4b-analisi-plan.md`, regole
@@ -10490,14 +10556,14 @@ deploy o di un rollback che la tocca.
     lo stato `completed` dei job (`docs/api/changes.json`). Nessun changeset:
     l'MCP passa dal catalogo.
 
-  **Migrazioni 0276 e 0277** (additive): colonne `claude_work`,
+  **Migrazioni 0279 e 0280** (additive): colonne `claude_work`,
   `claude_instructions`, `reviewer_user_id`, `reviewer_role` di
   `project_task_types` coi loro CHECK; `ai_jobs.work_kind` col CHECK; i CHECK
   delle operazioni di `agent_runs` e `ai_model_settings` con
   `task_analysis`; poi, a sé, `ADD VALUE 'analysis'` ad `agent_run_phase` e
   `ADD VALUE 'completed'` ad `ai_job_status` (nessun default né seed li usa
-  nel batch). ⚠️ Al merge si rinumerano dopo la 0278 della fetta 7 (0279 e
-  0280, idx uguali al numero, `when` maggiori): il passo 15 del piano.
+  nel batch). Rinumerate dopo la 0278 della fetta 7 (idx uguali al numero,
+  `when` maggiori della 0278).
 
   **Ordine**: backup del DB; **server** (healthy, migrazioni applicate) →
   **SUBITO il worker** (un worker vecchio prenderebbe un job `analysis` come

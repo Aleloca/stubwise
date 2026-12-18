@@ -5,7 +5,7 @@ import { agentRuns, aiJobs, aiModelSettings, projectTaskTypes, users } from "./s
 import { expectSqlState, seedTicket, startTestDb, type TestDb } from "./testing.js";
 
 /**
- * Migrazioni 0276 e 0277 (con lo stato `completed`) (Sviluppo prodotti, fetta 4b, piano
+ * Migrazioni 0279 e 0280 (con lo stato `completed`) (Sviluppo prodotti, fetta 4b, piano
  * `docs/plans/2026-12-18-sviluppo-prodotti-4b-analisi-plan.md`): la strada del
  * lavoro di Claude sul tipo di task, le istruzioni, chi rivede, la strada sul
  * job, l'operazione `task_analysis` e la fase `analysis`.
@@ -25,7 +25,7 @@ afterAll(async () => {
 const taskType = (over: Partial<typeof projectTaskTypes.$inferInsert> = {}) =>
   t.db.insert(projectTaskTypes).values({ projectId, name: `Tipo ${randomUUID().slice(0, 6)}`, position: 0, ...over }).returning();
 
-describe("migrazione 0276: il tipo di task e il lavoro di Claude", () => {
+describe("migrazione 0279: il tipo di task e il lavoro di Claude", () => {
   it("un tipo nasce sulla strada del codice, senza istruzioni né chi rivede", async () => {
     const [type] = await taskType();
     expect(type).toMatchObject({ claudeWork: "code", claudeInstructions: null, reviewerUserId: null, reviewerRole: null });
@@ -70,12 +70,12 @@ describe("migrazione 0276: il tipo di task e il lavoro di Claude", () => {
     await t.db.insert(aiModelSettings).values({ operation: "task_analysis", model: "sonnet" });
     await expectSqlState(t.db.execute(sql`insert into ai_model_settings (operation, model) values ('analisi_libera', 'sonnet')`), "23514");
     const [job] = await t.db.insert(aiJobs).values({ ticketId, workKind: "analysis" }).returning();
-    // 0277: la fase `analysis` (un valore d'enum nuovo, in una migrazione a sé).
+    // 0280: la fase `analysis` (un valore d'enum nuovo, in una migrazione a sé).
     const [run] = await t.db.insert(agentRuns).values({ operation: "task_analysis", projectId, jobId: job!.id, phase: "analysis", model: "sonnet" }).returning();
     expect(run).toMatchObject({ operation: "task_analysis", phase: "analysis" });
   });
 
-  it("0277: lo stato `completed` di un job finito senza PR", async () => {
+  it("0280: lo stato `completed` di un job finito senza PR", async () => {
     const [job] = await t.db.insert(aiJobs).values({ ticketId, workKind: "analysis", status: "completed", finishedAt: new Date() }).returning();
     expect(job!.status).toBe("completed");
   });

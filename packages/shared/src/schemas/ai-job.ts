@@ -41,7 +41,7 @@ export const aiJobStatusSchema = z.enum([
   // un job attivo e non lo prende in carico: nessun heartbeat, nessun recupero
   // da orfano.
   "awaiting_input",
-  // "completed" (sviluppo prodotti, fetta 4b, 0277): un lavoro di Claude finito
+  // "completed" (sviluppo prodotti, fetta 4b, 0280): un lavoro di Claude finito
   // SENZA PR, oggi solo l'analisi su una task senza codice (bozze scritte, task
   // in revisione). Terminale e riuscito, come `pr_opened` per un fix.
   "completed",

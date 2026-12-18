@@ -25,7 +25,7 @@ describe("migrazione 0262", () => {
   });
 
   it("il CHECK delle operazioni elenca ESATTAMENTE `AI_OPERATIONS` nell'ULTIMA migrazione che lo riscrive, uguale nelle due tabelle", () => {
-    // Dalla 0262 l'hanno riscritto altre (la 0276, `task_analysis`): vale l'ultima.
+    // Dalla 0262 l'hanno riscritto altre (la 0279, `task_analysis`): vale l'ultima.
     const dir = new URL("../drizzle/", import.meta.url);
     const last = readdirSync(dir)
       .filter((f) => f.endsWith(".sql"))

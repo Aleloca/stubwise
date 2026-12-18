@@ -4,7 +4,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { apiError } from "../errors.js";
-import { answerDecision, listDecisions, withdrawDecision, type CloseResult } from "../services/decisions.js";
+import { answerDecision, getDecision, listDecisions, withdrawDecision, type CloseResult } from "../services/decisions.js";
 import { authErrorResponses, errorSchema } from "./shared.js";
 
 /**
@@ -30,18 +30,23 @@ function sendClose(reply: FastifyReply, result: CloseResult) {
   }
 }
 
+/** Le chiavi persona delle richieste di decisione (registro, A11 r.1414); le usa anche la lettura in blocco. */
+export const DECISION_PERSON_KEYS: ReadonlySet<string> = new Set(["askedById", "askedOfId", "byId"]);
+
 export async function decisionRoutes(instance: FastifyInstance): Promise<void> {
   const app = instance.withTypeProvider<ZodTypeProvider>();
 
   // Registro, A11 r.1414: chi guarda non riceve l'id di chi non conosce.
-  registerPersonMask(app, new Set(["askedById", "askedOfId", "byId"]));
+  registerPersonMask(app, DECISION_PERSON_KEYS);
 
   app.get(
     "/",
     {
-      config: { access: { kind: "user" }, mcp: { action: "decisions.list", summary: "Le richieste di decisione fra persone, con domanda e opzioni, filtrabili per task, per chi deve decidere (`askedOfId=me`) e per aperte o chiuse.", effect: "read", note: "Si risponde col tool `answer_decision_request`." } },
+      config: { access: { kind: "user" }, mcp: { action: "decisions.list", summary: "Le richieste di decisione fra persone, con domanda e opzioni, filtrabili per progetto, per task, per chi deve decidere (`askedOfId=me`) e per aperte o chiuse.", effect: "read", note: "Si risponde col tool `answer_decision_request`." } },
       schema: {
         querystring: z.object({
+          /** Sviluppo prodotti, fetta 7: le richieste delle task di un progetto. Additivo. */
+          projectId: z.uuid().optional(),
           taskId: z.uuid().optional(),
           askedOfId: z.union([z.uuid(), z.literal("me")]).optional(),
           open: z.enum(["true", "false"]).transform((v) => v === "true").optional(),
@@ -50,6 +55,17 @@ export async function decisionRoutes(instance: FastifyInstance): Promise<void> {
       },
     },
     async (request) => listDecisions(app.db, request.user!, request.query),
+  );
+
+  // Sviluppo prodotti, fetta 7: una richiesta per id, la resa dei webhook `decision_request.*`.
+  // Una richiesta di una task che chi guarda non vede è 404, come l'elenco.
+  app.get(
+    "/:id",
+    {
+      config: { access: { kind: "user" }, mcp: { action: "decisions.get", summary: "Una richiesta di decisione per id: domanda, opzioni, risposta o ritiro.", effect: "read", note: "Si risponde col tool `answer_decision_request`." } },
+      schema: { params: idParamsSchema, response: { 200: decisionRequestViewSchema, 404: errorSchema, ...authErrorResponses } },
+    },
+    async (request, reply) => (await getDecision(app.db, request.user!, request.params.id)) ?? apiError(reply, 404, "not_found", "Not found"),
   );
 
   const closeResponses = {

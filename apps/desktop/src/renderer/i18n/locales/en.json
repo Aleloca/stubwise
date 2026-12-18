@@ -15475,7 +15475,10 @@
         "requests": "Requests",
         "comments": "Comments",
         "docs": "Docs",
-        "releases": "Releases"
+        "releases": "Releases",
+        "milestones": "Milestones",
+        "decisions": "Decisions",
+        "companies": "Companies"
       },
       "create": "Create webhook",
       "save": "Save",

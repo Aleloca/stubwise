@@ -29,6 +29,10 @@ Only **confidential clients** are supported: your app needs a backend that
 keeps the client secret. Browser-only and native apps without a backend are not
 supported yet.
 
+OAuth apps do not have webhooks. An app that wants to be told when something
+changes also gets a read-only [API key](/docs/api/keys/) with a webhook, from
+an admin: see [Reading a whole project](/docs/api/bulk/#a-key-and-a-sign-in-why-an-app-needs-both).
+
 ## Register the app
 
 An admin with the **manage OAuth apps** permission registers the app in
