@@ -53,7 +53,7 @@ describe("il costruttore con un destinatario scelto da Claude su un dato di fuor
     renderRoute(`/automations/${a.code}/edit?step=e1`, LAURA);
     await screen.findByRole("tree");
     const row = () => screen.getByRole("tree").querySelector<HTMLElement>('[data-tree-row="e1"]')!;
-    await waitFor(() => expect(row()).toHaveTextContent("Asks first: Claude picks who"));
+    await waitFor(() => expect(row()).toHaveTextContent("Asks first: data from outside or picked by Claude"));
     const subject = await screen.findByRole("textbox", { name: "Subject" });
     subject.textContent = "Ciao di nuovo";
     fireEvent.input(subject);
@@ -65,6 +65,6 @@ describe("il costruttore con un destinatario scelto da Claude su un dato di fuor
     const group = screen.getByRole("radiogroup", { name: "Before it runs" });
     expect(within(group).getByRole("radio", { name: /Runs by itself/ })).toBeDisabled();
     expect(group.parentElement).toHaveTextContent(/came from outside/);
-    await waitFor(() => expect(row()).not.toHaveTextContent("Asks first: Claude picks who"));
+    await waitFor(() => expect(row()).not.toHaveTextContent("Asks first: data from outside or picked by Claude"));
   });
 });

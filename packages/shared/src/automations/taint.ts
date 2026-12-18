@@ -1,4 +1,4 @@
-import { passThrough, triggerFields, visitSteps } from "./fields.js";
+import { passThrough, reachingSteps, triggerFields, visitSteps } from "./fields.js";
 import { STUBWISE_TRIGGER_FIELDS, WAIT_REPLY_FIELDS } from "./triggerFields.js";
 import type { AutomationFlow, AutomationSource, Condition, Step } from "./types.js";
 
@@ -130,6 +130,57 @@ function taint(flow: AutomationFlow, sources: AutomationSource[], opts: TaintOpt
   return { all: keys, derived };
 }
 
+/**
+ * Ritocco dopo la #225: i dati che una SCELTA di Claude (chi decide, la task,
+ * l'incaricato, il padre, il traguardo di «trova task»), anche da dati fidati,
+ * rende non fidati per i testi del registro e delle domande. Non scrive dati
+ * di Claude (`claude_in_decision` guarda solo i testi), ma citarli chiede
+ * l'approvazione. Un insieme a sé, non in `all`: non viene da fuori e non
+ * nasconde niente a chi guarda una run. Si calcola sui soli passi che girano
+ * PRIMA del passo al percorso `path` (review della #227: `reachingSteps`, e
+ * per `decisione` l'ultimo «chiedi»).
+ */
+function pickedBefore(flow: AutomationFlow, path: string): Set<string> {
+  const { steps: context, lastAsks } = reachingSteps(flow.steps, path);
+  const claude = new Set<string>();
+  const picked = new Set<string>();
+  for (const s of context) if (s.kind === "claude") for (const k of keysOf(s.fields)) claude.add(k);
+  // Verifica della #227 (decisione dell'orchestratrice): le uscite di «trova
+  // task» sono SEMPRE non fidate. La task trovata può portare un testo scritto
+  // da Claude o da fuori in un'esecuzione precedente, o da un'altra
+  // automazione: un'analisi del flusso non lo vede, l'approvazione di una
+  // persona sì.
+  for (const s of context) if (s.kind === "findTask" && s.as.trim() !== "") picked.add(s.as.trim());
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const s of context) {
+      if (s.kind === "forEach" && isTainted(claude, s.list) && !claude.has(s.as)) {
+        claude.add(s.as);
+        changed = true;
+      }
+      const through = passThrough(s);
+      if (!through) continue;
+      if (!claude.has(through.root) && through.texts.some((k) => isTainted(claude, k))) {
+        claude.add(through.root);
+        changed = true;
+      }
+      if (!picked.has(through.root) && (through.picks.some((k) => isTainted(claude, k)) || through.refs.some((k) => isTainted(picked, k)))) {
+        picked.add(through.root);
+        changed = true;
+      }
+    }
+  }
+  // `decisione.*` citata dal passo vale la risposta dell'ultimo «chiedi»
+  // (review della #227): è scelta da Claude solo se lo è in uno di quelli.
+  const lastPicked = lastAsks.some((a) => {
+    const t = passThrough(a);
+    return !!t && (t.picks.some((k) => isTainted(claude, k)) || t.refs.some((k) => isTainted(picked, k)));
+  });
+  picked.delete("decisione");
+  if (lastPicked) picked.add("decisione");
+  return picked;
+}
+
 const TOKEN = /\{\{\s*([^}]+?)\s*\}\}/g;
 const templateUses = (keys: ReadonlySet<string>, template: string) =>
   [...template.matchAll(TOKEN)].some((m) => isTainted(keys, m[1]!));
@@ -190,7 +241,8 @@ export function untrustedTargets(
   const { derived: keys, all } = taint(flow, sources, opts);
   const out: { stepId: string; path: string; approved: boolean }[] = [];
   visitSteps(flow.steps, (step, path) => {
-    if (picksWithTainted(step, keys, all))
+    const texts = step.kind === "askDecision" || step.kind === "recordDecision" ? new Set([...all, ...pickedBefore(flow, path)]) : all;
+    if (picksWithTainted(step, keys, texts))
       out.push({
         stepId: step.id,
         path,

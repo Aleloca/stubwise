@@ -7826,7 +7826,7 @@
       "limit": "Supera uno dei limiti di sicurezza",
       "department_cant_see": "Nessuno del reparto che avvisa vede il progetto",
       "not_available": "Non è ancora disponibile in questa app",
-      "untrusted_target": "Claude sceglie a chi va con un dato arrivato da fuori: deve chiedere l'approvazione",
+      "untrusted_target": "Usa un dato arrivato da fuori o scelto da Claude (per scegliere a chi o dove va, o in un testo del registro o di una domanda): deve chiedere l'approvazione",
       "project_only": "Tipo, azienda fissa e valori dei campi valgono solo nel progetto dell'automazione",
       "bad_name": "Il nome per i passi dopo non si può usare",
       "claude_in_decision": "Il registro decisioni non accetta dati scritti da Claude"
@@ -8776,7 +8776,7 @@
         "department_cant_see": "Nessuno del reparto vede il progetto",
         "departmentCantSee": "Nessuno di {{name}} vede {{code}}",
         "not_available": "In arrivo",
-        "untrusted_target": "Chiede prima: sceglie Claude a chi",
+        "untrusted_target": "Chiede prima: un dato da fuori o scelto da Claude",
         "project_only": "Solo in un progetto",
         "claude_in_decision": "Dati scritti da Claude",
         "bad_name": "Nome non valido"
@@ -8933,7 +8933,8 @@
           "unchanged": "Invariato",
           "assigneeKind": "Incaricato: invariato o uno nuovo",
           "change": "Cambia",
-          "updateNote": "I campi vuoti restano come sono. Una task bloccata da una aperta non si chiude."
+          "updateNote": "I campi vuoti restano come sono. Una task bloccata da una aperta non si chiude.",
+          "otherTypeField": "Un valore per «{{key}}», un campo non di questo tipo"
         }
       },
       "where": {
@@ -8961,7 +8962,7 @@
         "role": "Un ruolo nel progetto",
         "owner": "Il proprietario (chi l'ha accesa)",
         "clientCheck": "Per il progetto del cliente, se lo vede si controlla quando l'esecuzione arriva qui.",
-        "untrusted": "Claude sceglie a chi va con un dato arrivato da fuori: per questo qualcuno lo approva prima."
+        "untrusted": "Il passo usa un dato arrivato da fuori o scelto da Claude: per questo qualcuno lo approva prima."
       },
       "claude": {
         "rule": "Claude sceglie solo una di queste uscite e compila questi campi. Non agisce mai da solo: le azioni sono i passi che aggiungi tu.",

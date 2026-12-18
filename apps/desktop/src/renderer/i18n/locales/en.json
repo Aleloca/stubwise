@@ -7826,7 +7826,7 @@
       "limit": "It goes over one of the safety limits",
       "department_cant_see": "Nobody in the department it notifies can see the project",
       "not_available": "This isn't available in this app yet",
-      "untrusted_target": "Claude picks who this goes to from something that came from outside: it must ask for approval",
+      "untrusted_target": "Uses something that came from outside or that Claude picked (to choose who or where this goes, or in a decision log or question text): it must ask for approval",
       "project_only": "Task type, a fixed company and field values work only in this automation's own project",
       "bad_name": "The name for later steps can't be used",
       "claude_in_decision": "The decision log doesn't take data written by Claude"
@@ -8776,7 +8776,7 @@
         "department_cant_see": "Nobody in the department sees the project",
         "departmentCantSee": "Nobody in {{name}} sees {{code}}",
         "not_available": "Coming soon",
-        "untrusted_target": "Asks first: Claude picks who",
+        "untrusted_target": "Asks first: data from outside or picked by Claude",
         "project_only": "Only in a project",
         "claude_in_decision": "Data written by Claude",
         "bad_name": "Name not valid"
@@ -8933,7 +8933,8 @@
           "unchanged": "Unchanged",
           "assigneeKind": "Assignee: unchanged or a new one",
           "change": "Change",
-          "updateNote": "Empty fields stay as they are. A task blocked by an open one can't be closed."
+          "updateNote": "Empty fields stay as they are. A task blocked by an open one can't be closed.",
+          "otherTypeField": "A value for “{{key}}”, a field this task's type doesn't have"
         }
       },
       "where": {
@@ -8961,7 +8962,7 @@
         "role": "A role in the project",
         "owner": "The owner (whoever turned it on)",
         "clientCheck": "For the client's project, whether they can see it is checked when the run gets here.",
-        "untrusted": "Claude picks who this goes to from something that came from outside, so someone approves it first."
+        "untrusted": "This step uses something that came from outside or that Claude picked, so someone approves it first."
       },
       "claude": {
         "rule": "Claude only picks one of these outcomes and fills these fields. It never acts on its own: actions are the steps you add.",

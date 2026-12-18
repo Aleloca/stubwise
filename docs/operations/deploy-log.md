@@ -10358,3 +10358,33 @@ deploy o di un rollback che la tocca.
   ```
   Le persone rientrano nelle app senza rivedere il consenso, che resta (review
   della #226, rilievo 5).
+
+- **«Sviluppo prodotti, fetta 4.2: i ritocchi della review» (18 dic 2026)**:
+  PR #227, regole `docs/invariants/automations.md` (sezione 4.2). Cosa
+  cambia, tutto nella validazione delle automazioni (`packages/shared`), che
+  il server applica alla pubblicazione e il costruttore mostra:
+  - «di Claude» (`claude_in_decision`, il flusso non si pubblica) sono solo i
+    TESTI che Claude scrive: titolo, descrizione, date e valori di «crea
+    task», domanda e opzioni di «chiedi una decisione». Una sua SCELTA (chi
+    decide, task, incaricato, padre, bloccanti, traguardo, azienda) rende i
+    dati non fidati: chi li cita nel registro o in una domanda chiede
+    l'approvazione (`untrusted_target`);
+  - il controllo guarda tutto ciò che può girare prima del passo (rami e
+    corpi dei giri interi), e per `decisione.*` citata direttamente l'ultimo
+    «chiedi»;
+  - le uscite di «trova task» sono SEMPRE non fidate: un testo letto dal
+    database (anche scritto da un'altra esecuzione o automazione) entra nel
+    registro o in una domanda solo con l'approvazione;
+  - «aggiorna task» mostra e fa togliere i valori dei campi che il tipo
+    della task non ha.
+
+  Nessuna migrazione, nessuna env, nessun changeset. Le automazioni GIÀ
+  pubblicate non si rivalidano: le regole nuove valgono alla prossima
+  pubblicazione.
+
+  **Ordine**: `server`, poi `caddy`. Il worker non cambia comportamento
+  (esegue il flusso pubblicato; l'approvazione è un'impostazione del passo),
+  ma si ribuilda alla prima occasione per tenere allineato `@stubwise/shared`.
+
+  **Rollback**: server e caddy alle immagini `pre-227`, insieme; nessuna
+  pulizia.

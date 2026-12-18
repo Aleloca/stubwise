@@ -15,6 +15,8 @@ import {
   ancestorsAt,
   childLists,
   passThrough,
+  reachingSteps,
+  taskTexts,
   scopeAt,
   triggerFields,
   visitSteps,
@@ -120,7 +122,7 @@ export function validateFlow(flow: AutomationFlow, ctx: ValidateContext): FlowIs
   // --- i campi tinti usati come destinazione (F3-1 = a) -----------------------
   for (const t of untrustedTargets(flow, ctx.sources))
     if (!t.approved)
-      add(t.path, "untrusted_target", "Sceglie a chi va con un dato che arriva da fuori: deve chiedere l'approvazione.");
+      add(t.path, "untrusted_target", "Usa un dato arrivato da fuori o scelto da Claude (per scegliere a chi o dove va, o in un testo del registro o di una domanda): deve chiedere l'approvazione.");
 
   // --- l'inizio e il titolo ---------------------------------------------------
   const t = flow.trigger;
@@ -543,26 +545,33 @@ function checkStep(step: Step, path: string, scope: Scope, ctx: ValidateContext,
  */
 function checkNoClaude(step: Extract<Step, { kind: "recordDecision" }>, path: string, flow: AutomationFlow, add: Add): void {
   const fromClaude: string[] = [];
-  const context = [...ancestorsAt(flow.steps, path), ...scopeAt(flow, path).preceding];
+  // Review della #227: solo i passi che girano prima; per `decisione` citata
+  // direttamente conta l'ultimo «chiedi» (`lastAsks`), sotto.
+  const { steps: context, lastAsks } = reachingSteps(flow.steps, path);
   for (const s of context) {
     if (s.kind === "claude") fromClaude.push(...s.fields.map((f) => f.key).filter((k) => !blank(k)));
   }
   const isClaude = (r: string) => fromClaude.some((k) => under(r, k));
   // Fino al punto fisso (review PR #225, I2): gli elementi dei «per ogni» su un
   // elenco di Claude (un ciclo nel ciclo segue la catena), e i dati di un passo
-  // che ne legge uno — «crea task» con un titolo di Claude, una domanda con
-  // un'opzione di Claude: per essere conservativi, TUTTI i suoi dati sono di
-  // Claude. «Trova task» no: i dati della task trovata vengono dal database,
-  // scritti da persone; se il traguardo viene da un dato non fidato sono non
-  // fidati, e il testo che li cita chiede l'approvazione (la tinta).
+  // che ci SCRIVE un testo di Claude — «crea task» con un titolo di Claude, una
+  // domanda con un'opzione di Claude: per essere conservativi, TUTTI i suoi
+  // dati sono di Claude. Una SCELTA di Claude (chi decide, la task, l'incaricato,
+  // il padre, il traguardo di «trova task») no: i dati restano scritti da
+  // persone o dal database, ma non fidati, e il testo che li cita chiede
+  // l'approvazione (la tinta, `untrusted_target`).
   for (let changed = true; changed; ) {
     changed = false;
     for (const s of context) {
       let root: string | null = null;
       if (s.kind === "forEach" && !blank(s.as) && isClaude(s.list)) root = s.as;
-      else if (s.kind !== "findTask") {
+      // Review della #227, D1: una task scritta prima con un testo di Claude
+      // può essere quella che «trova task» ritrova nel database. Conservativo:
+      // allora le uscite del «trova task» sono di Claude.
+      else if (s.kind === "findTask" && !blank(s.as) && context.some((w) => taskTexts(w).some(isClaude))) root = s.as.trim();
+      else {
         const p = passThrough(s);
-        if (p && p.refs.some(isClaude)) root = p.root;
+        if (p && p.texts.some(isClaude)) root = p.root;
       }
       if (root !== null && !fromClaude.includes(root)) {
         fromClaude.push(root);
@@ -572,7 +581,13 @@ function checkNoClaude(step: Extract<Step, { kind: "recordDecision" }>, path: st
   }
   const refs = [step.title, step.decision, step.context, step.consequences].flatMap(templateRefs);
   if (step.decidedBy && "personRef" in step.decidedBy) refs.push(step.decidedBy.personRef);
-  if (refs.some((r) => fromClaude.some((k) => under(r, k))))
+  // `decisione.*` vale la risposta dell'ultimo «chiedi»: è di Claude solo se lo
+  // è un testo di quelli; le altre radici (anche quelle ricavate da una
+  // risposta di prima) restano quelle del punto fisso.
+  const lastIsClaude = lastAsks.some((a) => passThrough(a)?.texts.some(isClaude));
+  const citesClaude = (r: string) =>
+    under(r, "decisione") ? lastIsClaude : fromClaude.some((k) => k !== "decisione" && under(r, k));
+  if (refs.some(citesClaude))
     add(path, "claude_in_decision", "Il registro decisioni non riporta dati scritti da Claude: usa i dati del flusso.");
 }
 

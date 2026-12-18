@@ -515,10 +515,43 @@ della v1), migrazione 0273.
   dentro i suoi rami e negli elementi di un «per ogni» su un suo elenco), nei
   testi o in «ha deciso», è `claude_in_decision` e il flusso non si pubblica.
   Il dato si segue anche attraverso un altro passo (review PR #225): i dati di
-  un «crea task» o di un «chiedi una decisione» che legge un dato di Claude
-  sono TUTTI di Claude (conservativo). «Trova task» no: i dati della task
-  trovata vengono dal database, scritti da persone; se il traguardo viene da
-  un dato non fidato sono non fidati (sotto).
+  un «crea task» o di un «chiedi una decisione» che ci SCRIVE un testo di
+  Claude (titolo, descrizione, valori, date; domanda, opzioni) sono TUTTI di
+  Claude (conservativo). Una SCELTA di Claude (chi decide, la task,
+  l'incaricato, il padre, i bloccanti, il traguardo, l'azienda; il traguardo di
+  «trova task») no (ritocco dopo la #225): i dati restano scritti da persone o
+  dal database, ma sono NON fidati, e un testo che li cita chiede
+  l'approvazione (sotto). La divisione sta in `passThrough` (`texts` e
+  `picks`); le scelte di Claude da dati fidati stanno in un insieme a sé della
+  tinta, non in `taintedKeys`: non vengono da fuori e non nascondono niente a
+  chi guarda una run. Contano i passi che POSSONO girare prima
+  (`reachingSteps`, review della #227), senza inseguire la precisione: l'intero
+  sottoalbero di ogni fratello precedente a ogni livello (un ramo può essere
+  stato preso), i passi che contengono e, per un giro, l'intero corpo (gira
+  già nel giro prima). Una task creata dalla risposta di un «chiedi» di Claude
+  resta di Claude anche se dopo c'è un altro «chiedi». Solo `decisione.*`
+  citata DIRETTAMENTE dal passo vale la risposta dell'ultimo «chiedi» prima
+  (`lastAsks`: l'ultimo, più quelli nei sottoalberi dei fratelli dopo di lui e,
+  in un giro, tutti quelli del corpo). Accettato, conservativo: una radice
+  ricavata da `decisione` resta di Claude anche quando, all'esecuzione, la
+  risposta che legge è quella di un «chiedi» fisso venuto dopo quello di
+  Claude. **Il passaggio dal database** (review della #227, D1): se prima di
+  un «trova task» può girare un «crea task» (anche senza nome) o un «aggiorna
+  task» che scrive un TESTO di Claude (titolo, descrizione, date, valori), la
+  task trovata può essere quella: le uscite del «trova task» sono di Claude
+  (`taskTexts`). **E le uscite di «trova task» sono SEMPRE non fidate**
+  (verifica della #227, decisione dell'orchestratrice): la task trovata può
+  portare un testo scritto da fuori o da Claude in un'esecuzione precedente o
+  da un'altra automazione, che nessuna analisi del flusso vede. Un testo del
+  registro o di una domanda che le cita chiede l'approvazione
+  (`untrusted_target`), qualunque cosa ci sia prima. Per ogni testo letto dal
+  database la difesa è l'approvazione di una persona, come per una bozza
+  pubblicata. Limite dichiarato: i dati dell'evento (`task.*`, `traguardo.*`)
+  sono il contenuto dell'oggetto così com'è nel progetto, e restano fidati
+  come prima. Conservativo e accettato (review della #227): un valore di un campo
+  personalizzato di «crea task» è un TESTO anche quando il campo è
+  un'azienda, quindi un'azienda scelta da Claude lì dà `claude_in_decision`,
+  non l'approvazione.
   **Decisione del maintainer (17 dic 2026): un testo FISSO scritto da Claude
   in una bozza di automazione va bene** — la bozza la pubblica una persona, e
   il testo conta come suo. Restano vietati due casi: i dati che Claude produce
@@ -551,8 +584,9 @@ della v1), migrazione 0273.
 - **Solo nelle automazioni di progetto** «trova task» e «aggiorna task»
   (`project_only`); una task di un altro progetto è `task_other_project`. Una
   chiave che sceglie la task o la persona da un dato di fuori chiede
-  l'approvazione (tinta); la task trovata in un traguardo scelto da Claude è
-  scelta da Claude, e aggiornarla chiede l'approvazione.
+  l'approvazione (tinta); la task trovata in un traguardo che Claude ha
+  ricavato da un dato di fuori è scelta da Claude (F3-1), e aggiornarla chiede
+  l'approvazione.
 - **Una persona disattivata** (`users.deactivated_at`) non è incaricata né
   decide, e non conta fra chi ha un ruolo: «crea task» e «aggiorna task»
   falliscono `assignee_deactivated` (review PR #225).
