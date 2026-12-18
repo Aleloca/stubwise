@@ -14,9 +14,10 @@ describe("il catalogo degli eventi sui dati", () => {
     expect(Object.keys(DATA_EVENT_CATALOG).sort()).toEqual([...DATA_EVENT_TYPES].sort());
   });
 
-  it("le cancellazioni sono esattamente quattro, e non hanno una rotta di resa", () => {
+  it("le cancellazioni sono esattamente cinque, e non hanno una rotta di resa", () => {
     const deletions = DATA_EVENT_TYPES.filter((t) => DATA_EVENT_CATALOG[t].deletion);
-    expect(deletions.sort()).toEqual(["comment.deleted", "doc_page.deleted", "product_page.deleted", "task.deleted"]);
+    // `milestone.deleted` (fetta 7): la fotografia `{ id, projectId, name }` scritta dal trigger.
+    expect(deletions.sort()).toEqual(["comment.deleted", "doc_page.deleted", "milestone.deleted", "product_page.deleted", "task.deleted"]);
     for (const t of deletions) expect(DATA_EVENT_CATALOG[t].render).toBeNull();
   });
 
@@ -36,5 +37,20 @@ describe("il catalogo degli eventi sui dati", () => {
     expect(dataEventEnvelopeSchema.safeParse(base).success).toBe(true);
     expect(dataEventEnvelopeSchema.parse({ ...base, changes: ["statusId"] }).changes).toEqual(["statusId"]);
     expect(dataEventEnvelopeSchema.safeParse({ ...base, type: "task.exploded" }).success).toBe(false);
+  });
+
+  it("fetta 7: i tipi dell'app esterna nei loro gruppi, `company.archived` non è una cancellazione (la riga resta)", () => {
+    const groupOf = (g: string) => DATA_EVENT_TYPES.filter((t) => DATA_EVENT_CATALOG[t].group === g);
+    expect(groupOf("milestones")).toEqual(["milestone.created", "milestone.updated", "milestone.deleted"]);
+    expect(groupOf("decisions")).toEqual([
+      "decision_request.created",
+      "decision_request.answered",
+      "decision_request.withdrawn",
+      "decision.recorded",
+      "decision.updated",
+    ]);
+    expect(groupOf("companies")).toEqual(["company.created", "company.updated", "company.archived"]);
+    expect(DATA_EVENT_CATALOG["company.archived"]).toMatchObject({ deletion: false, render: "/api/projects/:projectId/clients/:clientId" });
+    expect(DATA_EVENT_TYPES.at(-1)).toBe("webhook.ping");
   });
 });
