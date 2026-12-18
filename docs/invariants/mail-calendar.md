@@ -235,7 +235,12 @@
   `missing`, PRIMA di qualunque chiamata. Il poller non scrive mai su Google:
   rilegge `UNREAD` dalla history. Chi aggiunge una scrittura (bozze, invio,
   calendario) la fa partire da una rotta chiamata da un gesto, con lo stesso
-  ordine.
+  ordine. **La regola riguarda le caselle delle PERSONE** (sviluppo prodotti,
+  fetta 5, decisione del maintainer del 18 dic 2026): il service account
+  dell'istanza, che crea le cartelle dei traguardi in un Drive condiviso
+  (`docs/invariants/drive.md`), ne è fuori per costruzione: non è la casella
+  di nessuno, e la sua creazione parte anche da un passo d'automazione o
+  dall'API.
   **Aprire una conversazione È il gesto che la segna letta** *(O)*,
   decisione dell'orchestratrice dalla review del renderer della F1, come il
   prototipo con D5 = b): il renderer chiama la rotta dopo 1 s di permanenza

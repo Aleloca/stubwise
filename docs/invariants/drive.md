@@ -238,6 +238,59 @@ test `apps/server/src/routes/drive.test.ts`.
   - **«Save to Drive» resta una COPIA**: un riferimento Google è un'altra cosa.
 
 
+## La cartella del traguardo e il service account (sviluppo prodotti, fetta 5, 18 dic 2026)
+
+Piano `docs/plans/2026-12-18-sviluppo-prodotti-5-drive-plan.md` (D1–D12 e
+S1–S7, decisioni del maintainer e dell'orchestratrice). Migrazione 0275.
+
+- **Un TERZO tipo di riferimento: le cartelle del service account
+  dell'istanza.** Oltre ai file caricati e ai riferimenti letti con la casella
+  di chi li ha aggiunti o collegati (B3), una cartella creata dal service
+  account (`drive_folder_links.via_service_account`, CHECK: nessuna casella)
+  e i suoi file (`drive_files.google_account_id` null) si leggono con
+  l'account DELL'ISTANZA, mai con la casella di qualcuno. Le cartelle restano
+  dell'azienda anche quando chi le ha chieste se ne va.
+- **«Scaduta» e «accesso perso» si derivano anche per loro**, nella stessa
+  regola (`folderLinkExpiredSql`, un ramo per `via_service_account`): una
+  cartella del service account scade solo se l'istanza non ha più il service
+  account; la casella e `drive.manage` di chi l'ha chiesta non contano. Rimesso
+  il service account, tornano senza riscrivere niente.
+- **Il service account**: una chiave JSON per istanza, cifrata su
+  `instance_settings` (`encrypt` di `secrets.ts`), letta e decifrata SOLO da
+  `loadServiceAccount` (`@stubwise/notifications`); esce come email e
+  «configurato il…», mai la chiave. La gestisce `integrations.manage`;
+  impostarla e toglierla chiede la riconferma. Il JWT non porta MAI `sub`:
+  niente delega a livello di dominio (test sul sorgente). Lo scope è `drive`
+  (S1): il confine è l'appartenenza del service account al Drive condiviso
+  («Gestore contenuti»). Il token sta in cache per processo, e una chiave
+  nuova la invalida.
+- **La madre e il modello** (D2, D8, S3): un link incollato di una cartella
+  di un Drive condiviso, verificato col service account prima di salvarlo
+  (`canAddChildren`); il modello è un livello, al più 20 nomi, senza `/`, né
+  vuoti, né doppioni (`checkSubfolderTemplate`). Li cambia
+  `project.settings.manage`.
+- **Una creazione sola per traguardo, idempotente** (D11,
+  `createMilestoneFolder`, l'unico scrittore verso il Drive insieme alle
+  funzioni di `packages/google/src/drive.ts`): la riga `pending` di
+  `drive_folder_creations` si scrive PRIMA di Google (una per traguardo), e la
+  cartella porta nelle `appProperties` il TRAGUARDO: un tentativo rifatto, da
+  qualunque porta (bottone, API, automazione), la ritrova e completa le
+  sottocartelle mancanti. Stubwise non cancella mai su Google.
+- **Una cartella per traguardo** (D10, indice unico): creata dal service
+  account o collegata a mano; una collegata a mano si lega, si sposta e si
+  slega, e resta letta con la casella di chi l'ha collegata (B3/B4). Il nome
+  si fissa alla creazione (S2). Eliminare il traguardo la slega (FK `SET NULL`).
+- **Chi**: creare, legare, slegare `drive.manage` nel progetto (D7); il
+  traguardo porta `driveFolder`, derivato a lettura. Le rotte sono tutte del
+  PROGETTO: col token di un'app passano allo scope (D3), non sono contenuto
+  personale.
+- **La sincronizzazione delle cartelle del service account scende di UN
+  livello** (S7): i file delle sottocartelle dirette entrano con
+  `google_subfolder_name` («Analisi / nome file»); una sotto-sottocartella no;
+  il tetto di 500 file conta tutti i livelli insieme. Le cartelle collegate a
+  mano restano a un livello (scendere vorrebbe dire leggere di più con la
+  casella di una persona).
+
 ## Le cartelle (4 dic 2026)
 
 Fetta 1 di clienti e cartelle del Drive (design

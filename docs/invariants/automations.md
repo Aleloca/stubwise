@@ -558,3 +558,31 @@ della v1), migrazione 0273.
   falliscono `assignee_deactivated` (review PR #225).
 - Un worker vecchio risponde `not_available` sui quattro passi: non scrive
   niente.
+
+## Sviluppo prodotti, fetta 5: «crea cartella Google» (18 dic 2026)
+
+Piano `docs/plans/2026-12-18-sviluppo-prodotti-5-drive-plan.md` (D3, S5).
+
+- **Il passo `createDriveFolder`** crea la cartella Google del traguardo della
+  chiave (`traguardo.id` dell'evento, o un traguardo creato prima) col service
+  account dell'istanza, con la STESSA funzione del bottone
+  (`createMilestoneFolder`, `docs/invariants/drive.md`) e la chiave
+  dell'effetto come chiave d'idempotenza: un passo rifatto ridà la stessa
+  cartella. Solo nelle automazioni di progetto (`project_only`); il
+  proprietario deve avere `drive.manage` nel progetto, ricontrollato prima
+  dell'effetto (`driveManageLost`).
+- **Senza approvazione di suo** (decisione del maintainer): non tocca la
+  casella di nessuno. Resta la regola F3-1: un traguardo scelto da un dato di
+  fuori (Claude che legge un'email) chiede l'approvazione.
+- **Scrive `cartella.url` e `cartella.nome`** per i passi dopo (un'email col
+  link): `cartella` è una radice fissa e riservata, come `decisione`, e vale
+  l'ultimo passo. Un traguardo che ha già la cartella: il passo riesce ed
+  espone quella.
+- **Un errore della madre o del service account fa fallire il passo** col
+  motivo (`driveFolder`, il codice in `params.error`), senza creare niente.
+- **Il registro** lo scrive il worker con `recordFolderCreatedByAutomation`
+  (l'unica eccezione allo scrittore del server, `change-log.md`), con
+  `via: automation`. Un worker senza `ENCRYPTION_KEY` passato all'esecutore
+  risponde `not_available`.
+- **Il token delle app** (fetta 6) non crea né modifica automazioni (D11):
+  il passo è raggiungibile solo da un'automazione accesa da una persona.

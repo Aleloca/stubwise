@@ -152,6 +152,34 @@ to reconnect** for the others. Only the person who linked it can bring it back
 with their account; anyone else with `drive.manage` can only unlink it and
 link it again.
 
+### A milestone's Google folder
+
+A milestone can have **one Google folder**. There are two ways to give it one,
+both for people with **Manage the Drive** in the project:
+
+- **Create Google folder**, on the milestone. Stubwise's own service account
+  creates the folder inside the project's **parent folder** in a shared drive,
+  named after the milestone, with the project's subfolders (for example
+  *Analysis*, *Documents*, *Offers*). It doesn't use anyone's Google account,
+  and the folder belongs to the organization, not to the person who asked.
+  The same action is available from the API and as the automation step
+  **Create Google folder**, whose later steps can use the folder's link
+  (`cartella.url`) and name (`cartella.nome`).
+- **Link a folder of the project**: pick a Google folder already linked to the
+  project. You can later move it to another milestone or unlink it; unlinking
+  keeps it linked to the project.
+
+The parent folder and the subfolders are set in **Project settings → Drive**
+by people who manage the project: paste the link of a folder in a shared
+drive. Stubwise checks that its service account can create folders there. The
+subfolders are one level, at most 20 names.
+
+Folders created by the service account are read with the service account:
+their files show up in Drive, including the files inside the subfolders
+(shown as *Analysis / file name*), but not deeper than that. If the instance
+loses its service account, those files show as **access lost** until it's set
+again. Stubwise never deletes anything on Google.
+
 ### Remove or hide
 
 - **Remove from project** — for a file added one by one, or a folder file that
