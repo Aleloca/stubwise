@@ -258,6 +258,11 @@ export const driveFolderLinkSchema = z.object({
   /** I file (non nascosti) che porta. */
   fileCount: z.number().int().default(0),
   accessLost: z.boolean().default(false),
+  /** Sviluppo prodotti, fetta 5 (D10): il traguardo a cui è legata, e il suo nome; null se nessuno. */
+  milestoneId: z.uuid().nullable().default(null),
+  milestoneName: z.string().nullable().default(null),
+  /** Creata dal service account dell'istanza (S6). */
+  viaServiceAccount: z.boolean().default(false),
 });
 export type DriveFolderLink = z.infer<typeof driveFolderLinkSchema>;
 export const driveFolderLinkListSchema = z.object({ items: z.array(driveFolderLinkSchema).default([]) });

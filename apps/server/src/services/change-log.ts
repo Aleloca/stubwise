@@ -1,8 +1,8 @@
 import { currentViaClient } from "../mcp/via-client.js";
-import { maskedUrl, maskUrlCredentials } from "./url-credentials.js";
+import { maskedUrl } from "./url-credentials.js";
 import { changeLog, users, type Db } from "@stubwise/db";
 import { sql } from "drizzle-orm";
-import { CHANGE_DATA_SCHEMAS, changeLogTypeOf, type ChangeData, type ChangeLogKind } from "@stubwise/shared";
+import { CHANGE_DATA_SCHEMAS, CHANGE_LOG_ALLOWED_KEY_NAMES, changeLogTypeOf, HIDDEN_IN_LOG, scrubChangeLogData, type ChangeData, type ChangeLogKind } from "@stubwise/shared";
 
 /**
  * Area 9, F2 (D-3, D-4; docs/invariants/change-log.md): lo SCRITTORE del
@@ -80,22 +80,7 @@ export async function recordChange(tx: Tx | Db, entry: ChangeInput): Promise<str
  * per il nome innocuo di un campo (un `presetKey`, un `colorToken`).
  */
 function scrubLogData(data: ChangeInput["data"]): ChangeInput["data"] {
-  const json = (text: string | null | undefined): string | null | undefined => {
-    if (typeof text !== "string") return text;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      return maskUrlCredentials(text);
-    }
-    return JSON.stringify(scrubValue(parsed));
-  };
-  return {
-    ...data,
-    ...(data.before !== undefined ? { before: json(data.before) } : {}),
-    ...(data.after !== undefined ? { after: json(data.after) } : {}),
-    ...(data.params !== undefined ? { params: scrubValue(data.params) as ChangeData["params"] } : {}),
-  };
+  return scrubChangeLogData(data);
 }
 
 /**
@@ -123,19 +108,8 @@ export function scrubForRead(type: string, data: ChangeInput["data"]): ChangeInp
   return { ...scrubbed, before: url(scrubbed.before), after: url(scrubbed.after) };
 }
 
-function scrubValue(value: unknown): unknown {
-  if (typeof value === "string") return maskUrlCredentials(value);
-  if (Array.isArray(value)) return value.map(scrubValue);
-  if (value !== null && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, isSecretLogKey(k) && v !== null && v !== "" ? HIDDEN_IN_LOG : scrubValue(v)]));
-  }
-  return value;
-}
-
-/** Il valore di un campo dall'aria segreta, come entra nel registro. */
-export const HIDDEN_IN_LOG = "[nascosto]";
-
-const isSecretLogKey = (key: string) => !ALLOWED_KEY_NAMES.has(key) && /secret|token|password|key|dsn/i.test(key);
+// La maschera e il segnaposto stanno in `@stubwise/shared` (`change-log-scrub.ts`, fetta 5).
+export { HIDDEN_IN_LOG };
 
 
 /**
@@ -162,13 +136,7 @@ export function forbiddenChangeLogKeys(source: string): string[] {
   return found;
 }
 
-/**
- * Le eccezioni DICHIARATE, che non sono segreti: le ultime 4 cifre di una
- * chiave, e l'id della chiave d'accesso S3 (il nome dell'utente S3, la chiave
- * del campo `storage.changed` nel prototipo; il secret ha la sua voce
- * «sostituito»). Una nuova eccezione si aggiunge qui, mai aggirando il test.
- */
-const ALLOWED_KEY_NAMES: ReadonlySet<string> = new Set(["keyLast4", "accessKeyId"]);
+const ALLOWED_KEY_NAMES = CHANGE_LOG_ALLOWED_KEY_NAMES;
 
 /** Le chiavi proibite in un pezzo di sorgente qualunque (un helper che costruisce `data`). */
 export function forbiddenKeysIn(text: string): string[] {

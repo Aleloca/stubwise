@@ -81,7 +81,8 @@ export function toPublicMilestone(row: MilestoneRow): Omit<z.infer<typeof milest
     closedAt: row.closedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     automationCreated: row.automationRunId !== null,
-    // Sviluppo prodotti, fetta 5: chi ha bisogno della cartella la deriva (`driveFoldersOfMilestones`).
+    // Sviluppo prodotti, fetta 5: null qui; OGNI rotta che restituisce un traguardo esistente la deriva
+    // con `driveFoldersOfMilestones` (dettaglio, elenco, modifica, il prossimo del polso). Un traguardo appena creato non ne ha.
     driveFolder: null,
   };
 }

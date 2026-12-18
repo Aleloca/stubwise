@@ -35,7 +35,7 @@ const client: FolderSyncClient = {
     tokens.push(input.accessToken);
     return (byFolder[input.folderId] ?? listing).slice(0, input.max);
   },
-  listSubfolders: async (input) => (tokens.push(input.accessToken), subfoldersOf[input.parentId] ?? []),
+  listSubfolders: async (input) => (tokens.push(input.accessToken), (subfoldersOf[input.parentId] ?? []).slice(0, input.max)),
   serviceAccountToken: async () => saToken,
 };
 const gfile = (id: string, over: Partial<DriveListedFile> = {}): DriveListedFile => ({ id, name: `File ${id}`, mimeType: "application/vnd.google-apps.document", modifiedAt: new Date("2026-11-10T09:00:00.000Z"), sizeBytes: null, owner: "ada@acme.com", ownerName: "Ada", ...over });
@@ -283,4 +283,19 @@ describe("le cartelle del service account (sviluppo prodotti, fetta 5, S6/S7)", 
     await t.db.update(driveFolderLinks).set({ syncRequestedAt: new Date() }).where(eq(driveFolderLinks.id, link.id));
     expect(await syncDueFolderLinks(deps())).toBe(0);
   });
+
+  it("più sottocartelle del tetto: la lista è incompleta, e niente sparisce (review della #228, 5)", async () => {
+    const link = await saLink();
+    byFolder[link.googleFolderId] = [gfile("top")];
+    subfoldersOf[link.googleFolderId] = [];
+    await syncDueFolderLinks(deps());
+    expect((await refsOf()).map((r) => r.googleFileId)).toEqual(["top"]);
+    // Ora 51 sottocartelle, e «top» non c'è più in cima: non deve diventare `deleted`.
+    byFolder[link.googleFolderId] = [];
+    subfoldersOf[link.googleFolderId] = Array.from({ length: 51 }, (_, i) => ({ id: `s${i}`, name: `S${i}` }));
+    await t.db.update(driveFolderLinks).set({ syncRequestedAt: new Date() }).where(eq(driveFolderLinks.id, link.id));
+    await syncDueFolderLinks(deps());
+    expect((await refsOf()).find((r) => r.googleFileId === "top")!.unavailable).toBeNull();
+  });
 });
+

@@ -268,14 +268,26 @@ S1–S7, decisioni del maintainer e dell'orchestratrice). Migrazione 0275.
   di un Drive condiviso, verificato col service account prima di salvarlo
   (`canAddChildren`); il modello è un livello, al più 20 nomi, senza `/`, né
   vuoti, né doppioni (`checkSubfolderTemplate`). Li cambia
-  `project.settings.manage`.
+  `project.settings.manage`; una patch identica non riverifica e non scrive
+  il registro. **La madre non è una cartella già collegata a un QUALUNQUE
+  progetto, né la madre di un altro** (409 `parent_in_use`, review della
+  #228): i file di un progetto finirebbero nel Drive, nella ricerca e in
+  Claude dell'altro. Per il resto il confine è l'appartenenza del service
+  account ai Drive condivisi: chi lo configura sceglie dove può scrivere.
 - **Una creazione sola per traguardo, idempotente** (D11,
   `createMilestoneFolder`, l'unico scrittore verso il Drive insieme alle
   funzioni di `packages/google/src/drive.ts`): la riga `pending` di
   `drive_folder_creations` si scrive PRIMA di Google (una per traguardo), e la
   cartella porta nelle `appProperties` il TRAGUARDO: un tentativo rifatto, da
-  qualunque porta (bottone, API, automazione), la ritrova e completa le
-  sottocartelle mancanti. Stubwise non cancella mai su Google.
+  qualunque porta (bottone, API, automazione) e con qualunque chiave, la
+  ritrova e completa le sottocartelle mancanti. Ogni uscita non riuscita
+  porta la riga a `failed`, e una `pending` più vecchia di 5 minuti (un
+  processo morto) si riprende: nessuna riga orfana blocca il traguardo
+  (review della #228). Una chiave già `done` ridà il suo esito senza Google.
+  Una cartella ritrovata e slegata si RI-LEGA; una legata a un ALTRO
+  traguardo non gli si toglie, se ne crea una nuova. Un traguardo eliminato
+  a metà dà `milestone_not_found` e la cartella resta su Google: Stubwise non
+  cancella mai su Google.
 - **Una cartella per traguardo** (D10, indice unico): creata dal service
   account o collegata a mano; una collegata a mano si lega, si sposta e si
   slega, e resta letta con la casella di chi l'ha collegata (B3/B4). Il nome
@@ -287,7 +299,8 @@ S1–S7, decisioni del maintainer e dell'orchestratrice). Migrazione 0275.
 - **La sincronizzazione delle cartelle del service account scende di UN
   livello** (S7): i file delle sottocartelle dirette entrano con
   `google_subfolder_name` («Analisi / nome file»); una sotto-sottocartella no;
-  il tetto di 500 file conta tutti i livelli insieme. Le cartelle collegate a
+  il tetto di 500 file conta tutti i livelli insieme; oltre 50 sottocartelle
+  la lista è incompleta e niente diventa «sparito». Le cartelle collegate a
   mano restano a un livello (scendere vorrebbe dire leggere di più con la
   casella di una persona).
 

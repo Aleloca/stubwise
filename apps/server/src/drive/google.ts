@@ -1,4 +1,4 @@
-import { driveFiles, driveFolderLinks, googleAccounts, insertDriveReference, tombstoneDriveFiles, type Db } from "@stubwise/db";
+import { driveFiles, driveFolderLinks, googleAccounts, insertDriveReference, milestones, tombstoneDriveFiles, type Db } from "@stubwise/db";
 import { DRIVE_FOLDER_MIME, getDriveFile as getGoogleFile, GOOGLE_EXPORT_MIME, GoogleApiError, listDriveFiles as listGoogleFiles, listDriveFolders, missingGoogleScopes, refreshAccessToken, type DriveListedFile } from "@stubwise/google";
 import { loadGoogleAccountCredentials } from "@stubwise/google/credentials";
 import { driveContentKindOf, driveFileTypeOf, googleOpenUrl, type DriveFileRow, type DriveFolderLink, type GoogleFileChoice, type GoogleFolderChoice } from "@stubwise/shared";
@@ -206,10 +206,12 @@ async function folderViews(db: Db, where: ReturnType<typeof and>): Promise<Drive
       link: driveFolderLinks,
       disabledAt: googleAccounts.disabledAt,
       expired: linkExpiredSql,
+      milestoneName: milestones.name,
       fileCount: sql<number>`(select count(*)::int from ${driveFiles} f where f.folder_link_id = ${driveFolderLinks.id} and f.deleted_at is null and not f.hidden)`,
     })
     .from(driveFolderLinks)
     .leftJoin(googleAccounts, eq(googleAccounts.id, driveFolderLinks.accountId))
+    .leftJoin(milestones, eq(milestones.id, driveFolderLinks.milestoneId))
     .where(where)
     .orderBy(asc(driveFolderLinks.name));
   return rows.map((r) => {
@@ -226,6 +228,9 @@ async function folderViews(db: Db, where: ReturnType<typeof and>): Promise<Drive
       lastSyncedAt: r.link.syncedAt?.toISOString() ?? null,
       fileCount: r.fileCount,
       accessLost: expired && r.fileCount > 0,
+      milestoneId: r.link.milestoneId,
+      milestoneName: r.link.milestoneId ? r.milestoneName : null,
+      viaServiceAccount: r.link.viaServiceAccount,
     };
   });
 }

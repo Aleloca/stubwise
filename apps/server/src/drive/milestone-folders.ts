@@ -11,7 +11,7 @@ import {
   type RecordFolderCreated,
 } from "@stubwise/notifications";
 import { checkSubfolderTemplate, driveFolderUrl, parseDriveFolderLink, type MilestoneDriveFolder, type ProjectDriveSettings } from "@stubwise/shared";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, ne } from "drizzle-orm";
 import { recordChange, type ChangeInput } from "../services/change-log.js";
 import { projectObject } from "../services/project-settings-log.js";
 import { DriveError } from "./service.js";
@@ -71,24 +71,35 @@ export async function updateDriveSettings(
   projectId: string,
   patch: { parentFolder?: string | null | undefined; subfolders?: string[] | undefined },
 ): Promise<ProjectDriveSettings> {
+  const [current] = await deps.db
+    .select({ parent: projects.driveParentFolderId, subfolders: projects.driveSubfolderTemplate })
+    .from(projects)
+    .where(eq(projects.id, projectId));
   const set: Partial<typeof projects.$inferInsert> = {};
   if (patch.subfolders !== undefined) {
     const t = checkSubfolderTemplate(patch.subfolders);
     if (!t.ok) throw new DriveError(400, "invalid_subfolders", `Subfolder ${t.index + 1}: ${t.error}`);
-    set.driveSubfolderTemplate = t.names;
+    // Uguale a prima: niente da scrivere (review della #228, 14).
+    if (JSON.stringify(t.names) !== JSON.stringify(current?.subfolders ?? [])) set.driveSubfolderTemplate = t.names;
   }
   if (patch.parentFolder === null) {
-    set.driveParentFolderId = null;
-    set.driveParentFolderName = null;
+    if (current?.parent) {
+      set.driveParentFolderId = null;
+      set.driveParentFolderName = null;
+    }
   } else if (patch.parentFolder !== undefined) {
     const id = parseDriveFolderLink(patch.parentFolder);
     if (!id) throw new DriveError(400, "invalid_folder_link", "Paste the link of a Google Drive folder.");
-    const token = await serviceAccountTokenFor(deps);
-    if (!token.ok) throw parentError(token.error);
-    const parent = await checkParentFolder(token.accessToken, id, deps);
-    if (!parent.ok) throw parentError(parent.error);
-    set.driveParentFolderId = id;
-    set.driveParentFolderName = parent.name;
+    // La stessa madre di prima: non si riverifica e non si riscrive (review della #228, 14).
+    if (id !== current?.parent) {
+      await assertParentFree(deps.db, projectId, id);
+      const token = await serviceAccountTokenFor(deps);
+      if (!token.ok) throw parentError(token.error);
+      const parent = await checkParentFolder(token.accessToken, id, deps);
+      if (!parent.ok) throw parentError(parent.error);
+      set.driveParentFolderId = id;
+      set.driveParentFolderName = parent.name;
+    }
   }
   if (Object.keys(set).length > 0) {
     await deps.db.transaction(async (tx) => {
@@ -97,6 +108,22 @@ export async function updateDriveSettings(
     });
   }
   return getDriveSettings(deps.db, projectId);
+}
+
+/**
+ * La madre non può essere una cartella già collegata a un QUALUNQUE progetto
+ * (a mano o dal service account: i file finirebbero nel Drive, nella ricerca e
+ * in Claude di quel progetto), né la madre di un altro progetto (review della
+ * #228, 4, decisione dell'orchestratrice).
+ */
+async function assertParentFree(db: Db, projectId: string, folderId: string): Promise<void> {
+  const [linked] = await db.select({ id: driveFolderLinks.id }).from(driveFolderLinks).where(eq(driveFolderLinks.googleFolderId, folderId)).limit(1);
+  const [otherParent] = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(and(eq(projects.driveParentFolderId, folderId), ne(projects.id, projectId)))
+    .limit(1);
+  if (linked || otherParent) throw new DriveError(409, "parent_in_use", "This folder is already used by a project: pick a folder no project links or uses as its parent.");
 }
 
 // --- Le cartelle dei traguardi (task 7) -----------------------------------
@@ -166,7 +193,7 @@ export async function createFolderForMilestone(
     if (r.error in PARENT_MESSAGES) throw parentError(r.error as DriveParentError);
     throw new DriveError(CREATE_STATUS[r.error], r.error, CREATE_MESSAGES[r.error] ?? r.error);
   }
-  return { folder: { linkId: r.folder.linkId, name: r.folder.name, url: r.folder.url, viaServiceAccount: true }, existing: r.existing };
+  return { folder: { linkId: r.folder.linkId, name: r.folder.name, url: r.folder.url, viaServiceAccount: r.folder.viaServiceAccount }, existing: r.existing };
 }
 
 /**

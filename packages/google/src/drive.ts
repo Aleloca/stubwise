@@ -314,9 +314,22 @@ export async function findFoldersByAppProperty(
   return page.files.map((f) => ({ id: f.id, name: f.name }));
 }
 
-/** Le sottocartelle (non cestinate) di `parentId`, per nome: le sottocartelle del modello già create. */
-export async function listSubfolders(input: { accessToken: string; parentId: string }, options: GoogleClientOptions = {}): Promise<{ id: string; name: string }[]> {
+/**
+ * Le sottocartelle (non cestinate) di `parentId`, tutte le pagine fino a `max`
+ * (review della #228, 5): chi vuole sapere se ce ne sono di più ne chiede una
+ * in più del suo tetto.
+ */
+export async function listSubfolders(
+  input: { accessToken: string; parentId: string; max: number },
+  options: GoogleClientOptions = {},
+): Promise<{ id: string; name: string }[]> {
   const q = [`trashed = false`, `mimeType = '${DRIVE_FOLDER_MIME}'`, `${quoted(input.parentId)} in parents`].join(" and ");
-  const page = await listPage({ accessToken: input.accessToken, q, corpora: "allDrives", pageSize: 100 }, options);
-  return page.files.map((f) => ({ id: f.id, name: f.name }));
+  const out: { id: string; name: string }[] = [];
+  let pageToken: string | undefined;
+  do {
+    const page = await listPage({ accessToken: input.accessToken, q, corpora: "allDrives", pageSize: 100, ...(pageToken ? { pageToken } : {}) }, options);
+    out.push(...page.files.map((f) => ({ id: f.id, name: f.name })));
+    pageToken = page.nextPageToken ?? undefined;
+  } while (pageToken && out.length < input.max);
+  return out.slice(0, input.max);
 }

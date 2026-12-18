@@ -1,7 +1,7 @@
 import { changeLog, driveFolderCreations, driveFolderLinks, milestones, projects, users, type Db } from "@stubwise/db";
 import { createDriveFolder, findFoldersByAppProperty, GoogleApiError, getFolderForCreation, listSubfolders, type FetchImpl } from "@stubwise/google";
-import { CHANGE_DATA_SCHEMAS, driveFolderUrl } from "@stubwise/shared";
-import { and, eq, sql } from "drizzle-orm";
+import { CHANGE_DATA_SCHEMAS, driveFolderUrl, scrubChangeLogData } from "@stubwise/shared";
+import { and, eq, inArray, lt, sql } from "drizzle-orm";
 import { serviceAccountAccessToken } from "./google-service-account.js";
 
 /**
@@ -80,6 +80,8 @@ export interface MilestoneFolder {
   googleFolderId: string;
   name: string;
   url: string;
+  /** Creata dal service account (S6), o collegata a mano da una persona. */
+  viaServiceAccount: boolean;
 }
 
 /**
@@ -99,19 +101,33 @@ export type RecordFolderCreated = (
 export const MILESTONE_PROPERTY = "stubwiseMilestone";
 export const CREATION_PROPERTY = "stubwiseCreation";
 
+/** Dopo quanto una creazione `pending` si considera abbandonata (un processo morto, un errore non gestito). */
+export const DRIVE_CREATION_STALE_MS = 5 * 60_000;
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /**
  * Crea la cartella di un traguardo dentro la madre del progetto, con le
  * sottocartelle del modello, e la collega al traguardo (D3, D10, D11).
  *
- * IDEMPOTENTE: la riga `pending` si scrive PRIMA di chiamare Google (una sola
- * per traguardo, e per `idempotencyKey`), e il traguardo va nelle
- * `appProperties` della cartella. Un tentativo rifatto (un worker morto fra
- * Google e la transazione, un effetto rieseguito, il bottone dopo
- * un'automazione fallita) ritrova la cartella per quella proprietà e completa
- * le sottocartelle che mancano: una cartella sola per traguardo.
+ * IDEMPOTENTE:
+ * - la riga `pending` si scrive PRIMA di Google, una sola per traguardo; ogni
+ *   uscita non riuscita la porta a `failed` (anche un errore inatteso), e una
+ *   `pending` più vecchia di {@link DRIVE_CREATION_STALE_MS} (un processo
+ *   morto) si considera abbandonata e si riprende (review della #228, 1);
+ * - la cartella porta nelle `appProperties` il TRAGUARDO: un tentativo rifatto,
+ *   da qualunque porta e con qualunque chiave, la ritrova e completa le
+ *   sottocartelle che mancano;
+ * - una chiave già `done` restituisce il suo esito senza chiamare Google (7).
+ *
+ * Una cartella ritrovata per `appProperties` che è collegata al progetto ma
+ * slegata si RI-LEGA al traguardo; una legata a un ALTRO traguardo non gli si
+ * toglie: se ne crea una nuova (decisione dell'orchestratrice, review 2).
+ * Un traguardo eliminato a metà dà `milestone_not_found`, e la cartella già
+ * creata resta su Google: Stubwise non cancella mai su Google.
  *
  * Un traguardo che ha già una cartella non ne crea un'altra: `existing` la
- * restituisce (S5: il passo d'automazione riesce ed espone quella).
+ * restituisce (S5).
  */
 export async function createMilestoneFolder(
   deps: DriveCreateDeps,
@@ -125,6 +141,8 @@ export async function createMilestoneFolder(
   },
 ): Promise<{ ok: true; folder: MilestoneFolder; existing: boolean } | { ok: false; error: DriveCreateError }> {
   const { db } = deps;
+  // Un id che non è un uuid (vuoto, o un testo di Claude) non è un traguardo (review 3).
+  if (!UUID_RE.test(input.milestoneId)) return { ok: false, error: "milestone_not_found" };
   const [m] = await db
     .select({ id: milestones.id, name: milestones.name })
     .from(milestones)
@@ -133,86 +151,178 @@ export async function createMilestoneFolder(
   const linked = await folderOfMilestone(db, m.id);
   if (linked) return { ok: true, folder: linked, existing: true };
 
+  // La stessa chiave già fatta: il suo esito, senza Google (review 7).
+  const [same] = await db.select().from(driveFolderCreations).where(eq(driveFolderCreations.idempotencyKey, input.idempotencyKey));
+  if (same?.status === "done" && same.folderLinkId) {
+    const folder = await folderOfLink(db, same.folderLinkId);
+    if (folder) return { ok: true, folder, existing: false };
+  }
+
   const [p] = await db
     .select({ parent: projects.driveParentFolderId, subfolders: projects.driveSubfolderTemplate })
     .from(projects)
     .where(eq(projects.id, input.projectId));
   if (!p?.parent) return { ok: false, error: "parent_not_set" };
 
-  // La riga «in corso»: la stessa chiave la riprende (anche dopo un fallimento),
-  // un'altra chiave sullo stesso traguardo trova l'indice parziale occupato.
+  // Una `pending` abbandonata (più vecchia della soglia) non blocca più il traguardo.
+  await db
+    .update(driveFolderCreations)
+    .set({ status: "failed", error: "stale", finishedAt: new Date() })
+    .where(
+      and(
+        eq(driveFolderCreations.milestoneId, m.id),
+        eq(driveFolderCreations.status, "pending"),
+        lt(driveFolderCreations.createdAt, new Date(Date.now() - DRIVE_CREATION_STALE_MS)),
+      ),
+    );
   let creationId: string;
   try {
     const [row] = await db
       .insert(driveFolderCreations)
       .values({ projectId: input.projectId, milestoneId: m.id, requestedBy: input.requestedBy, via: input.via, idempotencyKey: input.idempotencyKey })
-      .onConflictDoUpdate({ target: driveFolderCreations.idempotencyKey, set: { status: "pending", error: null, finishedAt: null } })
+      .onConflictDoUpdate({
+        target: driveFolderCreations.idempotencyKey,
+        set: { status: "pending", error: null, finishedAt: null, createdAt: new Date() },
+        setWhere: sql`${driveFolderCreations.status} <> 'done'`,
+      })
       .returning({ id: driveFolderCreations.id });
-    creationId = row!.id;
+    if (!row) return { ok: false, error: "creation_in_progress" };
+    creationId = row.id;
   } catch (error) {
-    if (isUniqueViolation(error)) return { ok: false, error: "creation_in_progress" };
+    const e = pgError(error);
+    if (e?.code === "23505") return { ok: false, error: "creation_in_progress" };
+    if (e?.code === "23503") return { ok: false, error: "milestone_not_found" };
     throw error;
   }
-  const fail = async (error: DriveCreateError) => {
-    await db.update(driveFolderCreations).set({ status: "failed", error, finishedAt: new Date() }).where(eq(driveFolderCreations.id, creationId));
-    return { ok: false as const, error };
-  };
 
-  const token = await serviceAccountTokenFor(deps);
-  if (!token.ok) return fail(token.error);
-  const parent = await checkParentFolder(token.accessToken, p.parent, deps);
-  if (!parent.ok) return fail(parent.error);
-
-  let googleFolderId: string;
+  let outcome: DriveCreateError | "done" = "google_failed";
   try {
-    const at = token.accessToken;
-    const opts = googleOptions(deps);
-    const found = await findFoldersByAppProperty({ accessToken: at, parentId: p.parent, key: MILESTONE_PROPERTY, value: m.id }, opts);
-    googleFolderId =
-      found[0]?.id ??
-      (await createDriveFolder({ accessToken: at, name: m.name, parentId: p.parent, appProperties: { [MILESTONE_PROPERTY]: m.id, [CREATION_PROPERTY]: creationId } }, opts)).id;
-    await db.update(driveFolderCreations).set({ googleFolderId }).where(eq(driveFolderCreations.id, creationId));
-    if (p.subfolders.length > 0) {
-      const have = new Set((await listSubfolders({ accessToken: at, parentId: googleFolderId }, opts)).map((s) => s.name.toLocaleLowerCase()));
-      for (const name of p.subfolders) if (!have.has(name.toLocaleLowerCase())) await createDriveFolder({ accessToken: at, name, parentId: googleFolderId }, opts);
+    const result = await createAndLink(deps, input, m, { parent: p.parent, subfolders: p.subfolders }, creationId);
+    outcome = result.ok ? "done" : result.error;
+    return result;
+  } catch (error) {
+    if (error instanceof GoogleApiError) {
+      outcome = "google_failed";
+      return { ok: false, error: "google_failed" };
     }
-  } catch (error) {
-    if (error instanceof GoogleApiError) return fail("google_failed");
     throw error;
+  } finally {
+    // Ogni uscita non riuscita, anche un errore inatteso, chiude la riga (review 1).
+    if (outcome !== "done") {
+      await db
+        .update(driveFolderCreations)
+        .set({ status: "failed", error: outcome, finishedAt: new Date() })
+        .where(and(eq(driveFolderCreations.id, creationId), eq(driveFolderCreations.status, "pending")));
+    }
+  }
+}
+
+async function createAndLink(
+  deps: DriveCreateDeps,
+  input: { projectId: string; requestedBy: string | null; via: DriveCreationVia; record: RecordFolderCreated },
+  m: { id: string; name: string },
+  p: { parent: string; subfolders: string[] },
+  creationId: string,
+): Promise<{ ok: true; folder: MilestoneFolder; existing: boolean } | { ok: false; error: DriveCreateError }> {
+  const { db } = deps;
+  const token = await serviceAccountTokenFor(deps);
+  if (!token.ok) return { ok: false, error: token.error };
+  const parent = await checkParentFolder(token.accessToken, p.parent, deps);
+  if (!parent.ok) return { ok: false, error: parent.error };
+
+  const at = token.accessToken;
+  const opts = googleOptions(deps);
+  // Le cartelle già fatte per questo traguardo: una legata a un ALTRO traguardo non si prende (review 2).
+  const found = await findFoldersByAppProperty({ accessToken: at, parentId: p.parent, key: MILESTONE_PROPERTY, value: m.id }, opts);
+  const links = found.length
+    ? await db
+        .select({ googleFolderId: driveFolderLinks.googleFolderId, milestoneId: driveFolderLinks.milestoneId })
+        .from(driveFolderLinks)
+        .where(and(eq(driveFolderLinks.projectId, input.projectId), inArray(driveFolderLinks.googleFolderId, found.map((f) => f.id))))
+    : [];
+  const takenElsewhere = new Set(links.filter((l) => l.milestoneId !== null && l.milestoneId !== m.id).map((l) => l.googleFolderId));
+  const usable = found.find((f) => !takenElsewhere.has(f.id));
+  const googleFolderId =
+    usable?.id ??
+    (await createDriveFolder({ accessToken: at, name: m.name, parentId: p.parent, appProperties: { [MILESTONE_PROPERTY]: m.id, [CREATION_PROPERTY]: creationId } }, opts)).id;
+  await db.update(driveFolderCreations).set({ googleFolderId }).where(eq(driveFolderCreations.id, creationId));
+  if (p.subfolders.length > 0) {
+    const have = new Set((await listSubfolders({ accessToken: at, parentId: googleFolderId, max: SUBFOLDERS_LIST_MAX }, opts)).map((s) => s.name.toLocaleLowerCase()));
+    for (const name of p.subfolders) if (!have.has(name.toLocaleLowerCase())) await createDriveFolder({ accessToken: at, name, parentId: googleFolderId }, opts);
   }
 
   try {
-    const folder = await db.transaction(async (tx) => {
-      const [link] = await tx
-        .insert(driveFolderLinks)
-        .values({ projectId: input.projectId, googleFolderId, name: m.name, milestoneId: m.id, viaServiceAccount: true, linkedBy: input.requestedBy, syncRequestedAt: new Date() })
-        .returning({ id: driveFolderLinks.id });
-      await tx.update(driveFolderCreations).set({ status: "done", folderLinkId: link!.id, finishedAt: new Date() }).where(eq(driveFolderCreations.id, creationId));
-      const out: MilestoneFolder = { linkId: link!.id, googleFolderId, name: m.name, url: driveFolderUrl(googleFolderId) };
+    const { folder, existing } = await db.transaction(async (tx) => {
+      const [existingLink] = await tx
+        .select()
+        .from(driveFolderLinks)
+        .where(and(eq(driveFolderLinks.projectId, input.projectId), eq(driveFolderLinks.googleFolderId, googleFolderId)))
+        .for("update");
+      let linkId: string;
+      let name = m.name;
+      let viaServiceAccount = true;
+      if (existingLink?.milestoneId === m.id) {
+        // Un'altra richiesta l'ha appena legata a questo traguardo: c'era già.
+        await tx.update(driveFolderCreations).set({ status: "done", folderLinkId: existingLink.id, finishedAt: new Date() }).where(eq(driveFolderCreations.id, creationId));
+        return {
+          folder: { linkId: existingLink.id, googleFolderId, name: existingLink.name, url: driveFolderUrl(googleFolderId), viaServiceAccount: existingLink.viaServiceAccount },
+          existing: true,
+        };
+      }
+      if (existingLink) {
+        // Già collegata al progetto (creata e poi slegata): si ri-lega al traguardo.
+        if (existingLink.milestoneId !== null) throw new FolderTakenRace();
+        await tx.update(driveFolderLinks).set({ milestoneId: m.id, syncRequestedAt: new Date() }).where(eq(driveFolderLinks.id, existingLink.id));
+        linkId = existingLink.id;
+        name = existingLink.name;
+        viaServiceAccount = existingLink.viaServiceAccount;
+      } else {
+        const [link] = await tx
+          .insert(driveFolderLinks)
+          .values({ projectId: input.projectId, googleFolderId, name: m.name, milestoneId: m.id, viaServiceAccount: true, linkedBy: input.requestedBy, syncRequestedAt: new Date() })
+          .returning({ id: driveFolderLinks.id });
+        linkId = link!.id;
+      }
+      await tx.update(driveFolderCreations).set({ status: "done", folderLinkId: linkId, finishedAt: new Date() }).where(eq(driveFolderCreations.id, creationId));
+      const out: MilestoneFolder = { linkId, googleFolderId, name, url: driveFolderUrl(googleFolderId), viaServiceAccount };
       await input.record(tx as unknown as Db, { projectId: input.projectId, folder: out, milestone: m, via: input.via });
-      return out;
+      return { folder: out, existing: false };
     });
-    return { ok: true, folder, existing: false };
+    return { ok: true, folder, existing };
   } catch (error) {
-    // Nel frattempo qualcuno ha legato un'altra cartella al traguardo: quella su
-    // Google resta (Stubwise non cancella mai su Google), e la creazione fallisce.
-    if (isUniqueViolation(error)) return fail("milestone_has_folder");
+    const e = pgError(error);
+    // Nel frattempo qualcuno ha legato un'altra cartella al traguardo (il vincolo per NOME):
+    // quella su Google resta (Stubwise non cancella mai su Google).
+    if (error instanceof FolderTakenRace || (e?.code === "23505" && e.constraint === "drive_folder_links_milestone_idx")) return { ok: false, error: "milestone_has_folder" };
+    // Il traguardo eliminato a metà: la cartella resta su Google.
+    if (e?.code === "23503") return { ok: false, error: "milestone_not_found" };
     throw error;
   }
 }
+
+/** Quante sottocartelle si leggono per completare il modello (che ne ha al più 20). */
+const SUBFOLDERS_LIST_MAX = 100;
+
+class FolderTakenRace extends Error {}
 
 /** La cartella legata al traguardo, se c'è. */
 export async function folderOfMilestone(db: Db, milestoneId: string): Promise<MilestoneFolder | null> {
-  const [l] = await db
-    .select({ id: driveFolderLinks.id, googleFolderId: driveFolderLinks.googleFolderId, name: driveFolderLinks.name })
-    .from(driveFolderLinks)
-    .where(eq(driveFolderLinks.milestoneId, milestoneId));
-  return l ? { linkId: l.id, googleFolderId: l.googleFolderId, name: l.name, url: driveFolderUrl(l.googleFolderId) } : null;
+  const [l] = await db.select().from(driveFolderLinks).where(eq(driveFolderLinks.milestoneId, milestoneId));
+  return l ? { linkId: l.id, googleFolderId: l.googleFolderId, name: l.name, url: driveFolderUrl(l.googleFolderId), viaServiceAccount: l.viaServiceAccount } : null;
 }
 
-function isUniqueViolation(error: unknown): boolean {
-  const e = error as { code?: string; cause?: { code?: string } } | null;
-  return e?.code === "23505" || e?.cause?.code === "23505";
+async function folderOfLink(db: Db, linkId: string): Promise<MilestoneFolder | null> {
+  const [l] = await db.select().from(driveFolderLinks).where(eq(driveFolderLinks.id, linkId));
+  return l ? { linkId: l.id, googleFolderId: l.googleFolderId, name: l.name, url: driveFolderUrl(l.googleFolderId), viaServiceAccount: l.viaServiceAccount } : null;
+}
+
+/** Il codice e il vincolo di un errore di Postgres (anche dentro la `cause` di Drizzle). */
+function pgError(error: unknown): { code?: string; constraint?: string } | null {
+  const e = error as { code?: string; constraint_name?: string; cause?: { code?: string; constraint_name?: string } } | null;
+  if (!e) return null;
+  if (e.code) return { code: e.code, ...(e.constraint_name ? { constraint: e.constraint_name } : {}) };
+  if (e.cause?.code) return { code: e.cause.code, ...(e.cause.constraint_name ? { constraint: e.cause.constraint_name } : {}) };
+  return null;
 }
 
 /**
@@ -225,16 +335,17 @@ function isUniqueViolation(error: unknown): boolean {
 export const recordFolderCreatedByAutomation =
   (ownerId: string): RecordFolderCreated =>
   async (tx, e) => {
-    const [owner] = await tx.select({ email: users.email }).from(users).where(eq(users.id, ownerId));
-    const data = CHANGE_DATA_SCHEMAS["drive.folder_created"]!.parse({
-      object: { type: "drive_folder", id: e.folder.linkId, label: e.folder.name },
-      params: { via: e.via, milestone: e.milestone.name },
-    });
+    const [owner] = await tx.select({ email: users.email, isApiKey: users.isApiKey }).from(users).where(eq(users.id, ownerId));
+    // La stessa maschera e lo stesso schema di `recordChange` (review della #228, 8).
+    const data = CHANGE_DATA_SCHEMAS["drive.folder_created"]!.parse(
+      scrubChangeLogData({ object: { type: "drive_folder", id: e.folder.linkId, label: e.folder.name }, params: { via: e.via, milestone: e.milestone.name } }),
+    );
     await tx.insert(changeLog).values({
       at: sql`clock_timestamp()`,
-      actorUserId: ownerId,
+      actorUserId: owner ? ownerId : null,
       actorEmail: owner?.email ?? "system",
-      actorKind: owner ? "user" : "system",
+      // Come `recordChange`: una chiave API (un utente di servizio) è `api_key`, si ricava dall'utente.
+      actorKind: !owner ? "system" : owner.isApiKey ? "api_key" : "user",
       type: "drive.folder_created",
       projectId: e.projectId,
       subjectKind: data.object.type,

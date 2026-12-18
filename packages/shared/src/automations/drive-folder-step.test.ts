@@ -64,6 +64,6 @@ describe("«crea cartella Google»: il motore", () => {
     expect(s2.state.vars).toMatchObject({ "cartella.url": "https://drive.google.com/drive/folders/g1", "cartella.nome": "Lancio" });
     expect(s2.log.at(-1)).toMatchObject({ stepId: "cf", outcome: "ok", output: { "cartella.nome": "Lancio" } });
     expect(s2.effects[0]).toMatchObject({ kind: "sendEmail" });
-    expect((s2.effects[0] as { args: { body: string } }).args.body).toBe("Ecco: https://drive.google.com/drive/folders/g1");
+    expect((s2.effects[0] as unknown as { args: { body: string } }).args.body).toBe("Ecco: https://drive.google.com/drive/folders/g1");
   });
 });

@@ -38,7 +38,9 @@ const SA = JSON.stringify({ type: "service_account", client_email: "sa@p.iam.gse
 const PARENT = "1PaReNtFoLdErIdXyZ0123";
 
 let creates: { name: string; parent: string; id: string }[] = [];
+let googleCalls = 0;
 const google: FetchImpl = async (input, init) => {
+  googleCalls += 1;
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   if (url.hostname === "oauth2.googleapis.com") return json({ access_token: "at-sa", expires_in: 3600 });
@@ -66,6 +68,7 @@ beforeAll(async () => {
 }, 120_000);
 beforeEach(async () => {
   creates = [];
+  googleCalls = 0;
   resetServiceAccountTokenCache();
   ({ projectId } = await seedRepository(t.db));
   code = `W${randomUUID().replace(/-/g, "").slice(0, 4).toUpperCase()}`;
@@ -129,9 +132,10 @@ describe("«crea cartella Google» nell'esecutore", () => {
     const env: EffectEnv = { db: t.db, runId: run.id, runNumber: 1, automation, now: new Date().toISOString(), drive: { encryptionKey: KEY, fetchImpl: google } };
     const eff = { kind: "createDriveFolder" as const, stepId: "cf", path: "0", args: { milestoneId: m.id } };
     const first = await executeEffect(eff, env);
-    const before = creates.length;
+    // La scorciatoia di `automation_effects` (review della #228, 9): rifatto, nessuna chiamata a Google.
+    googleCalls = 0;
     const again = await executeEffect(eff, env);
-    expect(creates.length).toBe(before);
+    expect(googleCalls).toBe(0);
     expect("input" in again && again.input).toMatchObject({ ok: true, fields: "input" in first && first.input.kind === "effect_result" ? first.input.fields : {} });
   });
 
@@ -173,4 +177,16 @@ describe("«crea cartella Google» nell'esecutore", () => {
     expect(JSON.stringify((await reload(run.id)).log)).toContain("notAvailable");
     expect(creates).toEqual([]);
   });
+
+  it("un traguardo che non è un uuid (vuoto, o un testo di Claude): il passo fallisce col motivo, mai `internal_error` (review della #228, 3)", async () => {
+    const m = await milestone();
+    const { automation, run } = await runOf([folder], m);
+    const env: EffectEnv = { db: t.db, runId: run.id, runNumber: 1, automation, now: new Date().toISOString(), drive: { encryptionKey: KEY, fetchImpl: google } };
+    for (const milestoneId of ["", "il traguardo di primavera"]) {
+      const out = await executeEffect({ kind: "createDriveFolder", stepId: "cf", path: `x${milestoneId.length}`, args: { milestoneId } }, env);
+      expect(out).toMatchObject({ input: { ok: false, why: { code: "driveFolder", params: { error: "milestone_not_found" } } } });
+    }
+    expect(googleCalls).toBe(0);
+  });
 });
+

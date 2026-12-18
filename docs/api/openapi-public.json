@@ -31205,6 +31205,30 @@
                       ],
                       "default": null
                     },
+                    "milestoneId": {
+                      "anyOf": [
+                        {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "milestoneName": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
                     "name": {
                       "type": "string"
                     },
@@ -31220,6 +31244,10 @@
                         "expired"
                       ],
                       "type": "string"
+                    },
+                    "viaServiceAccount": {
+                      "default": false,
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -31233,7 +31261,10 @@
                     "expiredAt",
                     "lastSyncedAt",
                     "fileCount",
-                    "accessLost"
+                    "accessLost",
+                    "milestoneId",
+                    "milestoneName",
+                    "viaServiceAccount"
                   ],
                   "type": "object"
                 }
@@ -31460,6 +31491,30 @@
                             ],
                             "default": null
                           },
+                          "milestoneId": {
+                            "anyOf": [
+                              {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          },
+                          "milestoneName": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          },
                           "name": {
                             "type": "string"
                           },
@@ -31475,6 +31530,10 @@
                               "expired"
                             ],
                             "type": "string"
+                          },
+                          "viaServiceAccount": {
+                            "default": false,
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -31488,7 +31547,10 @@
                           "expiredAt",
                           "lastSyncedAt",
                           "fileCount",
-                          "accessLost"
+                          "accessLost",
+                          "milestoneId",
+                          "milestoneName",
+                          "viaServiceAccount"
                         ],
                         "type": "object"
                       },
@@ -66584,6 +66646,30 @@
                       ],
                       "default": null
                     },
+                    "milestoneId": {
+                      "anyOf": [
+                        {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
+                    "milestoneName": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "default": null
+                    },
                     "name": {
                       "type": "string"
                     },
@@ -66599,6 +66685,10 @@
                         "expired"
                       ],
                       "type": "string"
+                    },
+                    "viaServiceAccount": {
+                      "default": false,
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -66612,7 +66702,10 @@
                     "expiredAt",
                     "lastSyncedAt",
                     "fileCount",
-                    "accessLost"
+                    "accessLost",
+                    "milestoneId",
+                    "milestoneName",
+                    "viaServiceAccount"
                   ],
                   "type": "object"
                 }
@@ -66851,6 +66944,30 @@
                             ],
                             "default": null
                           },
+                          "milestoneId": {
+                            "anyOf": [
+                              {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          },
+                          "milestoneName": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ],
+                            "default": null
+                          },
                           "name": {
                             "type": "string"
                           },
@@ -66866,6 +66983,10 @@
                               "expired"
                             ],
                             "type": "string"
+                          },
+                          "viaServiceAccount": {
+                            "default": false,
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -66879,7 +67000,10 @@
                           "expiredAt",
                           "lastSyncedAt",
                           "fileCount",
-                          "accessLost"
+                          "accessLost",
+                          "milestoneId",
+                          "milestoneName",
+                          "viaServiceAccount"
                         ],
                         "type": "object"
                       },

@@ -261,3 +261,61 @@ describe("i file di una cartella del service account nel Drive (task 8, S6/S7)",
   });
 });
 
+describe("review della #228 (server)", () => {
+  /** Una madre nuova per ogni test: gli altri test hanno già usato `PARENT` come madre di altri progetti. */
+  const freshParent = () => {
+    const id = `1Fr${randomUUID().replace(/-/g, "").slice(0, 20)}`;
+    folders[id] = {};
+    return id;
+  };
+
+  it("4: la madre non può essere una cartella collegata a un qualunque progetto, né la madre di un altro: 409 `parent_in_use`", async () => {
+    const [a, b] = [await project(), await project()];
+    const linkedId = "1LiNkEdFoLdErIdXyZ0123";
+    await db.insert(driveFolderLinks).values({ projectId: b.id, googleFolderId: linkedId, name: "Di B" });
+    folders[linkedId] = {};
+    const res = await call(adminCookie, "PUT", `/projects/${a.id}/drive/settings`, { parentFolder: linkedId });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ code: "parent_in_use" });
+    const parentB = freshParent();
+    expect((await call(adminCookie, "PUT", `/projects/${b.id}/drive/settings`, { parentFolder: parentB })).statusCode).toBe(200);
+    const taken = await call(adminCookie, "PUT", `/projects/${a.id}/drive/settings`, { parentFolder: parentB });
+    expect(taken.json()).toMatchObject({ code: "parent_in_use" });
+    // La propria madre si può riscrivere (è la stessa).
+    expect((await call(adminCookie, "PUT", `/projects/${b.id}/drive/settings`, { parentFolder: parentB })).statusCode).toBe(200);
+  });
+
+  it("14: una patch identica non riverifica la madre e non scrive il registro", async () => {
+    const p = await project();
+    const parent = freshParent();
+    expect((await call(adminCookie, "PUT", `/projects/${p.id}/drive/settings`, { parentFolder: parent, subfolders: ["Analisi"] })).statusCode).toBe(200);
+    const count = async () => (await db.select().from(changeLog).where(and(eq(changeLog.projectId, p.id), eq(changeLog.type, "project.drive_settings_changed")))).length;
+    expect(await count()).toBe(1);
+    delete folders[parent]; // se la riverificasse, risponderebbe 409
+    const same = await call(adminCookie, "PUT", `/projects/${p.id}/drive/settings`, { parentFolder: `https://drive.google.com/drive/folders/${parent}`, subfolders: [" Analisi "] });
+    expect(same.statusCode).toBe(200);
+    expect(await count()).toBe(1);
+    expect((await call(adminCookie, "PUT", `/projects/${p.id}/drive/settings`, { subfolders: ["Analisi", "Offerte"] })).statusCode).toBe(200);
+    expect(await count()).toBe(2);
+  });
+
+  it("15: una cartella collegata a mano già sul traguardo esce con `viaServiceAccount: false` (200, existing)", async () => {
+    const p = await project();
+    await db.update(projects).set({ driveParentFolderId: PARENT }).where(eq(projects.id, p.id));
+    const [m] = await db.insert(milestones).values({ projectId: p.id, name: "Brief" }).returning();
+    await db.insert(driveFolderLinks).values({ projectId: p.id, googleFolderId: `m-${randomUUID()}`, name: "A mano", milestoneId: m!.id });
+    const res = await call(adminCookie, "POST", `/projects/${p.id}/milestones/${m!.id}/drive-folder`);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ existing: true, folder: { viaServiceAccount: false } });
+  });
+
+  it("6: il prossimo traguardo del polso porta la sua cartella", async () => {
+    const p = await project();
+    const [m] = await db.insert(milestones).values({ projectId: p.id, name: "Prossimo", dueDate: new Date(Date.now() + 86_400_000) }).returning();
+    await db.insert(driveFolderLinks).values({ projectId: p.id, googleFolderId: `m-${randomUUID()}`, name: "Cartella", milestoneId: m!.id });
+    const res = await call(adminCookie, "GET", `/projects/pulses?projectIds=${p.id}`);
+    const item = (res.json() as { items: { nextMilestone: { id: string; driveFolder: unknown } | null }[] }).items[0]!;
+    expect(item.nextMilestone).toMatchObject({ id: m!.id, driveFolder: { name: "Cartella" } });
+  });
+});
+

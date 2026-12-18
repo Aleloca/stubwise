@@ -21,13 +21,22 @@ type Folder = { id: string; name: string; parent: string; props: Record<string, 
 let drive: Map<string, Folder>;
 let creates = 0;
 let failCreateAfter: number | null = null;
-let parentMeta: Record<string, unknown> | null = {};
+let parentMeta: Record<string, unknown> | number | null = {};
+let googleCalls = 0;
+/** Chiamata dentro la POST di creazione (per simulare ciò che succede mentre Google lavora). */
+let onCreate: (() => Promise<void>) | null = null;
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const google: FetchImpl = async (input, init) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
   if (url.hostname === "oauth2.googleapis.com") return json({ access_token: "at", expires_in: 3600 });
+  googleCalls += 1;
   if ((init?.method ?? "GET") === "POST") {
+    if (onCreate) {
+      const hook = onCreate;
+      onCreate = null;
+      await hook();
+    }
     if (failCreateAfter !== null && creates >= failCreateAfter) return json({ error: { code: 500, message: "backend" } }, 500);
     creates += 1;
     const body = JSON.parse(String(init!.body)) as { name: string; parents: string[]; appProperties?: Record<string, string> };
@@ -38,6 +47,7 @@ const google: FetchImpl = async (input, init) => {
   const last = decodeURIComponent(url.pathname.split("/").pop()!);
   if (last !== "files") {
     if (last !== PARENT || parentMeta === null) return json({ error: { code: 404 } }, 404);
+    if (typeof parentMeta === "number") return json({ error: { code: parentMeta } }, parentMeta);
     return json({ id: PARENT, name: "Prodotti", mimeType: "application/vnd.google-apps.folder", driveId: "d1", capabilities: { canAddChildren: true }, ...parentMeta });
   }
   const q = url.searchParams.get("q")!;
@@ -74,6 +84,8 @@ beforeEach(() => {
   creates = 0;
   failCreateAfter = null;
   parentMeta = {};
+  googleCalls = 0;
+  onCreate = null;
   recorded.length = 0;
   recordFails = 0;
   resetServiceAccountTokenCache();
@@ -168,17 +180,95 @@ describe("createMilestoneFolder", () => {
     expect(await create(randomUUID())).toEqual({ ok: false, error: "milestone_not_found" });
   });
 
-  it("una cartella legata a mano nel frattempo: `milestone_has_folder`, e quella su Google resta", async () => {
+  it("una cartella legata nel frattempo al traguardo: `milestone_has_folder` dal VINCOLO vero, e quella su Google resta", async () => {
     const m = await milestone();
-    let linkedMeanwhile = false;
-    const recordAndRace: RecordFolderCreated = async () => {
-      if (!linkedMeanwhile) {
-        linkedMeanwhile = true;
-        throw Object.assign(new Error("duplicate"), { code: "23505" });
-      }
+    const race: RecordFolderCreated = async (tx) => {
+      // Un'altra riga per lo stesso traguardo nella stessa transazione: viola `drive_folder_links_milestone_idx`.
+      await tx.insert(driveFolderLinks).values({ projectId, googleFolderId: `other-${randomUUID()}`, name: "Altra", milestoneId: m.id });
     };
-    const r = await createMilestoneFolder({ db: t.db, encryptionKey: KEY, fetchImpl: google }, { projectId, milestoneId: m.id, requestedBy: null, via: "button", idempotencyKey: randomUUID(), record: recordAndRace });
+    const r = await createMilestoneFolder({ db: t.db, encryptionKey: KEY, fetchImpl: google }, { projectId, milestoneId: m.id, requestedBy: null, via: "button", idempotencyKey: randomUUID(), record: race });
     expect(r).toEqual({ ok: false, error: "milestone_has_folder" });
     expect(childrenOf(PARENT)).toHaveLength(1);
+    expect((await t.db.select().from(driveFolderCreations).where(eq(driveFolderCreations.milestoneId, m.id)))[0]).toMatchObject({ status: "failed", error: "milestone_has_folder" });
   });
+
+  // --- Review della #228 ---------------------------------------------------
+
+  it("1: Google cade nel controllo della madre; il bottone riprova con una chiave DIVERSA e riesce (nessuna `pending` orfana)", async () => {
+    const m = await milestone();
+    parentMeta = 503;
+    expect(await create(m.id, { key: "btn-a" })).toEqual({ ok: false, error: "google_failed" });
+    expect((await t.db.select().from(driveFolderCreations).where(eq(driveFolderCreations.milestoneId, m.id)))[0]).toMatchObject({ status: "failed" });
+    parentMeta = {};
+    expect(await create(m.id, { key: "btn-b" })).toMatchObject({ ok: true, existing: false });
+  });
+
+  it("1: un errore inatteso porta la riga a `failed`; una `pending` più vecchia di 5 minuti si riprende", async () => {
+    const m = await milestone();
+    recordFails = 1;
+    await expect(create(m.id, { key: "k-x" })).rejects.toThrow();
+    expect((await t.db.select().from(driveFolderCreations).where(eq(driveFolderCreations.idempotencyKey, "k-x")))[0]).toMatchObject({ status: "failed" });
+    const m2 = await milestone();
+    await t.db.insert(driveFolderCreations).values({ projectId, milestoneId: m2.id, via: "button", idempotencyKey: `dead-${randomUUID()}`, createdAt: new Date(Date.now() - 6 * 60_000) });
+    expect(await create(m2.id)).toMatchObject({ ok: true });
+    const fresh = await milestone();
+    await t.db.insert(driveFolderCreations).values({ projectId, milestoneId: fresh.id, via: "button", idempotencyKey: `live-${randomUUID()}` });
+    expect(await create(fresh.id)).toEqual({ ok: false, error: "creation_in_progress" });
+  });
+
+  it("2: la cartella creata e poi slegata si ritrova e si RI-LEGA, senza crearne un'altra né un 409", async () => {
+    const m = await milestone();
+    const first = await create(m.id);
+    if (!first.ok) throw new Error("creazione");
+    await t.db.update(driveFolderLinks).set({ milestoneId: null }).where(eq(driveFolderLinks.id, first.folder.linkId));
+    const before = creates;
+    const again = await create(m.id);
+    expect(again).toMatchObject({ ok: true, existing: false, folder: { linkId: first.folder.linkId } });
+    expect(creates).toBe(before);
+  });
+
+  it("2: la cartella spostata su un ALTRO traguardo non gli si toglie: se ne crea una nuova", async () => {
+    const m = await milestone();
+    const other = await milestone();
+    const first = await create(m.id);
+    if (!first.ok) throw new Error("creazione");
+    await t.db.update(driveFolderLinks).set({ milestoneId: other.id }).where(eq(driveFolderLinks.id, first.folder.linkId));
+    const again = await create(m.id);
+    expect(again).toMatchObject({ ok: true, existing: false });
+    if (!again.ok) return;
+    expect(again.folder.googleFolderId).not.toBe(first.folder.googleFolderId);
+    expect((await t.db.select().from(driveFolderLinks).where(eq(driveFolderLinks.id, first.folder.linkId)))[0]!.milestoneId).toBe(other.id);
+  });
+
+  it("3: un id che non è un uuid è `milestone_not_found`, senza toccare il DB né Google", async () => {
+    expect(await create("")).toEqual({ ok: false, error: "milestone_not_found" });
+    expect(await create("il traguardo di primavera")).toEqual({ ok: false, error: "milestone_not_found" });
+    expect(googleCalls).toBe(0);
+  });
+
+  it("7: una chiave già `done` restituisce il suo esito senza chiamare Google", async () => {
+    const m = await milestone();
+    const first = await create(m.id, { key: "k-done" });
+    if (!first.ok) throw new Error("creazione");
+    await t.db.update(driveFolderLinks).set({ milestoneId: null }).where(eq(driveFolderLinks.id, first.folder.linkId));
+    googleCalls = 0;
+    expect(await create(m.id, { key: "k-done" })).toMatchObject({ ok: true, folder: { linkId: first.folder.linkId } });
+    expect(googleCalls).toBe(0);
+  });
+
+  it("7: il traguardo eliminato mentre Google crea: `milestone_not_found`, e la cartella resta su Google", async () => {
+    const m = await milestone();
+    onCreate = async () => {
+      await t.db.delete(milestones).where(eq(milestones.id, m.id));
+    };
+    expect(await create(m.id)).toEqual({ ok: false, error: "milestone_not_found" });
+    expect(childrenOf(PARENT)).toHaveLength(1);
+  });
+
+  it("15: una cartella collegata a mano già sul traguardo esce col suo `viaServiceAccount` vero", async () => {
+    const m = await milestone();
+    await t.db.insert(driveFolderLinks).values({ projectId, googleFolderId: `manual-${randomUUID()}`, name: "A mano", milestoneId: m.id });
+    expect(await create(m.id)).toMatchObject({ ok: true, existing: true, folder: { viaServiceAccount: false, name: "A mano" } });
+  });
+
 });

@@ -103,6 +103,16 @@ describe("le scritture del Drive (fetta 5)", () => {
     expect(await findFoldersByAppProperty({ accessToken: "at", parentId: "m", key: "stubwiseCreation", value: "k'1" }, { fetchImpl: impl })).toEqual([{ id: "c1", name: "Lancio" }]);
     expect(calls[0]!.params.get("q")).toBe("trashed = false and mimeType = 'application/vnd.google-apps.folder' and 'm' in parents and appProperties has { key='stubwiseCreation' and value='k\\'1' }");
     expect(calls[0]!.params.get("corpora")).toBe("allDrives");
-    expect(await listSubfolders({ accessToken: "at", parentId: "c1" }, { fetchImpl: impl })).toEqual([{ id: "s1", name: "Analisi" }]);
+    expect(await listSubfolders({ accessToken: "at", parentId: "c1", max: 10 }, { fetchImpl: impl })).toEqual([{ id: "s1", name: "Analisi" }]);
+  });
+
+  it("le sottocartelle si leggono pagina dopo pagina, fino al tetto (review della #228, 5)", async () => {
+    const { impl, calls } = fakeFetch([
+      jsonResponse({ files: [{ id: "a", name: "A" }, { id: "b", name: "B" }], nextPageToken: "p2" }),
+      jsonResponse({ files: [{ id: "c", name: "C" }], nextPageToken: "p3" }),
+    ]);
+    expect((await listSubfolders({ accessToken: "at", parentId: "c1", max: 3 }, { fetchImpl: impl })).map((f) => f.id)).toEqual(["a", "b", "c"]);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.params.get("pageToken")).toBe("p2");
   });
 });

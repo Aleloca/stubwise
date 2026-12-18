@@ -1819,5 +1819,59 @@
     ],
     "date": "2026-12-18",
     "note": ""
+  },
+  {
+    "changes": [
+      {
+        "kind": "added",
+        "where": "GET /api/drive/google/links 200:items[].milestoneId"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/drive/google/links 200:items[].milestoneName"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/drive/google/links 200:items[].viaServiceAccount"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/drive/google/links 200:items[].milestoneId"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/drive/google/links 200:items[].milestoneName"
+      },
+      {
+        "kind": "added",
+        "where": "GET /api/projects/{}/drive/google/links 200:items[].viaServiceAccount"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/drive/google/folders/{}/sync 200:milestoneId"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/drive/google/folders/{}/sync 200:milestoneName"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/drive/google/folders/{}/sync 200:viaServiceAccount"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/drive/google/folders 201:milestoneId"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/drive/google/folders 201:milestoneName"
+      },
+      {
+        "kind": "added",
+        "where": "POST /api/projects/{}/drive/google/folders 201:viaServiceAccount"
+      }
+    ],
+    "date": "2026-12-18",
+    "note": ""
   }
 ]

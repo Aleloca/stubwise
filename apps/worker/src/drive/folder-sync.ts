@@ -60,22 +60,27 @@ export const realFolderSyncClient: FolderSyncClient = {
 /** Un file visto, con la sottocartella diretta che lo contiene (S7; null in cima). */
 type SeenFile = DriveListedFile & { subfolder: string | null };
 
+/** Al più tante sottocartelle per cartella; oltre, la lista è tagliata (review della #228, 5). */
+export const FOLDER_SYNC_MAX_SUBFOLDERS = 50;
+
 /**
  * I file di una cartella: in cima e, per una cartella del service account,
  * anche nelle sottocartelle DIRETTE (S7: le sottocartelle del modello tengono
  * i file). Un livello solo: una sotto-sottocartella non entra. Il tetto conta
  * i file di tutti i livelli insieme; uno in più del tetto dice che la lista è
- * tagliata.
+ * tagliata. Più di {@link FOLDER_SYNC_MAX_SUBFOLDERS} sottocartelle rendono
+ * la lista incompleta: allora niente sparisce.
  */
-async function listFilesOf(client: FolderSyncClient, link: Link, accessToken: string, cap: number): Promise<SeenFile[]> {
+async function listFilesOf(client: FolderSyncClient, link: Link, accessToken: string, cap: number): Promise<{ files: SeenFile[]; subfoldersComplete: boolean }> {
   const out: SeenFile[] = (await client.listFolderFiles({ accessToken, folderId: link.googleFolderId, max: cap })).map((f) => ({ ...f, subfolder: null }));
-  if (!link.viaServiceAccount) return out;
-  for (const sub of await client.listSubfolders({ accessToken, parentId: link.googleFolderId })) {
+  if (!link.viaServiceAccount) return { files: out, subfoldersComplete: true };
+  const subs = await client.listSubfolders({ accessToken, parentId: link.googleFolderId, max: FOLDER_SYNC_MAX_SUBFOLDERS + 1 });
+  for (const sub of subs.slice(0, FOLDER_SYNC_MAX_SUBFOLDERS)) {
     if (out.length >= cap) break;
     const files = await client.listFolderFiles({ accessToken, folderId: sub.id, max: cap - out.length });
     out.push(...files.map((f) => ({ ...f, subfolder: sub.name })));
   }
-  return out.slice(0, cap);
+  return { files: out.slice(0, cap), subfoldersComplete: subs.length <= FOLDER_SYNC_MAX_SUBFOLDERS };
 }
 
 export interface FolderSyncDeps {
@@ -131,8 +136,8 @@ async function syncOne(deps: FolderSyncDeps, link: Link, now: Date): Promise<{ a
   }
   const max = deps.maxFiles ?? FOLDER_SYNC_MAX_FILES;
   // Uno in più del tetto: dice se la lista è stata tagliata (allora niente sparisce).
-  const listed = await listFilesOf(client, link, accessToken, max + 1);
-  const complete = listed.length <= max;
+  const { files: listed, subfoldersComplete } = await listFilesOf(client, link, accessToken, max + 1);
+  const complete = listed.length <= max && subfoldersComplete;
   const seen = listed.slice(0, max);
 
   const existing = await deps.db
